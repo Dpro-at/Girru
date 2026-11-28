@@ -17,6 +17,7 @@ import { handleError } from '../error-handler.js';
 import { requestRestart } from '../restart-request.js';
 import { BackupError, backUpNow, backupStatus, deleteBackup, getBackup, requestRestore, setBackupsFolder, setBackupKeepDays, type BackupKind } from '../../services/backups.js';
 import { addDestination, listDestinations, pushToDestination, removeDestination, testDestination, testDestinationConfig } from '../../services/backup-destinations.js';
+import { startCloudConnect, pollCloudConnect, cancelCloudConnect } from '../../services/cloud-connect.js';
 import { listSshHostsWithKey } from '../../discovery/service.js';
 
 const POSTGRES = { available: false, reason: 'On PostgreSQL, back up the database with pg_dump outside the app' };
@@ -66,6 +67,19 @@ export async function backupRoutes(fastify: FastifyInstance) {
   fastify.get('/api/backups/ssh-hosts', async (request, reply) => {
     try { const owner = getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; return { hosts: await listSshHostsWithKey(owner) }; } catch (err) { return fail(reply, err, 'SSH hosts'); }
   });
+  // Cloud "Connect" (BACKUP-02 cloud phase): bring-your-own-credentials, secret-less OAuth on
+  // 127.0.0.1. Start opens the owner's browser; poll reports progress; cancel frees the port.
+  // No token is ever in a response — only a flow id, a status, and an opaque connection id.
+  fastify.post<{ Body: { provider?: unknown; appKey?: unknown } | undefined }>('/api/backups/cloud/connect', async (request, reply) => {
+    try { const owner = getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; return startCloudConnect(request.body?.provider, request.body?.appKey, owner); } catch (err) { return fail(reply, err, 'Connect start'); }
+  });
+  fastify.get<{ Params: { flowId: string } }>('/api/backups/cloud/connect/:flowId', async (request, reply) => {
+    try { const owner = getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; return pollCloudConnect(request.params.flowId, owner); } catch (err) { return fail(reply, err, 'Connect poll'); }
+  });
+  fastify.post<{ Params: { flowId: string } }>('/api/backups/cloud/connect/:flowId/cancel', async (request, reply) => {
+    try { const owner = getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; return cancelCloudConnect(request.params.flowId, owner); } catch (err) { return fail(reply, err, 'Connect cancel'); }
+  });
+
   fastify.delete<{ Params: { destId: string } }>('/api/backups/destinations/:destId', async (request, reply) => {
     try { getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; await removeDestination(request.params.destId); return { deleted: true }; } catch (err) { return fail(reply, err, 'Remove destination'); }
   });

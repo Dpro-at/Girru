@@ -33,8 +33,10 @@ test('destinations: the page can list/add/push/test/remove a place, and secrets 
   // the self-hosted types, with their own settings and secrets (secrets allowed inbound, never echoed)
   ['POST','/api/backups/destinations',{type:'sftp',host:'nas',username:'u',password:'p'}],['POST','/api/backups/destinations',{type:'sftp',host:'nas',username:'u',privateKey:'K',port:2222,path:'b',passphrase:'x',label:'NAS'}],
   ['POST','/api/backups/destinations',{type:'webdav',url:'https://dav/me',username:'u',password:'p'}],['POST','/api/backups/destinations',{type:'s3',endpoint:'https://s3',bucket:'b',accessKeyId:'AK',secretAccessKey:'SK',region:'eu',prefix:'g'}],
-  // cloud types pass the gate so the server can answer "needs_connect"
-  ['POST','/api/backups/destinations',{type:'gdrive'}],['POST','/api/backups/destinations',{type:'dropbox',label:'Dropbox'}],
+  // cloud types still to build pass the gate so the server can answer "needs_connect"
+  ['POST','/api/backups/destinations',{type:'gdrive'}],['POST','/api/backups/destinations',{type:'onedrive',label:'OneDrive'}],
+  // Dropbox is connectable now: Add carries the Connect flow's opaque connection reference (+ optional account), never a token
+  ['POST','/api/backups/destinations',{type:'dropbox',connectionId:'cred_11111111-2222-3333-4444-555555555555'}],['POST','/api/backups/destinations',{type:'dropbox',connectionId:'cred_11111111-2222-3333-4444-555555555555',account:'me@x',label:'Dropbox'}],
   // pre-save Test takes the same per-kind shape as Add
   ['POST','/api/backups/destinations/test',{type:'folder',folder:'/Volumes/Drive'}],['POST','/api/backups/destinations/test',{type:'webdav',url:'https://dav/me',username:'u',password:'p'}],['POST','/api/backups/destinations/test',{type:'s3',endpoint:'https://s3',bucket:'b',accessKeyId:'AK',secretAccessKey:'SK'}],
   ['DELETE',`/api/backups/destinations/${did}`],['POST',`/api/backups/destinations/${did}/test`],['POST',`/api/backups/destinations/${did}/push`],['POST',`/api/backups/destinations/${did}/push`,{backupId:id}]]){
@@ -44,8 +46,9 @@ test('destinations: the page can list/add/push/test/remove a place, and secrets 
   // self-hosted: missing a required field, an unknown key, no secret, a bad port
   ['POST','/api/backups/destinations',{type:'sftp',host:'nas',username:'u'}],['POST','/api/backups/destinations',{type:'sftp',host:'nas',username:'u',password:'p',evil:1}],['POST','/api/backups/destinations',{type:'sftp',host:'nas',username:'u',password:'p',port:0}],
   ['POST','/api/backups/destinations',{type:'webdav',url:'https://dav',username:'u'}],['POST','/api/backups/destinations',{type:'s3',endpoint:'https://s3',bucket:'b',accessKeyId:'AK'}],
-  // cloud with stray settings, and an unknown type
+  // cloud with stray settings, an unknown type, and Dropbox missing its connection or carrying a stray key
   ['POST','/api/backups/destinations',{type:'gdrive',folder:'/x'}],['POST','/api/backups/destinations',{type:'ftp',host:'h'}],
+  ['POST','/api/backups/destinations',{type:'dropbox'}],['POST','/api/backups/destinations',{type:'dropbox',connectionId:'cred_x',evil:1}],['POST','/api/backups/destinations',{type:'dropbox',connectionId:'cred_x',password:'p'}],
   // pre-save Test: wrong method, and a config missing a required field
   ['GET','/api/backups/destinations/test'],['POST','/api/backups/destinations/test',{type:'folder'}],['POST','/api/backups/destinations/test',{type:'s3',endpoint:'https://s3',bucket:'b',accessKeyId:'AK'}]]){
   assert.equal(allowed(m,p,b),false,`${m} ${p}`);assert.equal(allowedRequest(m,p,b),false,`client ${m} ${p}`);
@@ -95,4 +98,29 @@ test('ssh-hosts: the SFTP step may read the owner’s servers, names only, no se
  assert.deepEqual(Object.keys(proj.hosts[0]).sort(),['alias','host','keyName','login','port']);
  assert.equal(proj.hosts[0].keyName,'id_ed25519');assert.equal(proj.hosts[1].keyName,null);
  assert.ok(!JSON.stringify(proj).includes('nope')&&!JSON.stringify(proj).includes('extra'));
+});
+test('cloud connect: start/poll/cancel pass the gate, and no token or URL is ever in a response',()=>{
+ const fid='0123456789abcdef0123456789abcdef';
+ for(const [m,p,b] of [['POST','/api/backups/cloud/connect',{provider:'dropbox',appKey:'abc123'}],['GET',`/api/backups/cloud/connect/${fid}`],['POST',`/api/backups/cloud/connect/${fid}/cancel`]]){
+  assert.ok(allowedBackups(m,p,b),`${m} ${p}`);assert.ok(allowed(m,p,b),`bridge ${m} ${p}`);assert.ok(allowedRequest(m,p,b),`client ${m} ${p}`);
+ }
+ for(const [m,p,b] of [['POST','/api/backups/cloud/connect',{}],['POST','/api/backups/cloud/connect',{provider:'dropbox'}],['POST','/api/backups/cloud/connect',{provider:'dropbox',appKey:'x',evil:1}],
+  ['GET','/api/backups/cloud/connect/not-a-flow'],['GET',`/api/backups/cloud/connect/${fid}`,{}],['PUT',`/api/backups/cloud/connect/${fid}`],['POST',`/api/backups/cloud/connect/${fid}/cancel`,{x:1}]]){
+  assert.equal(allowed(m,p,b),false,`bridge ${m} ${p}`);assert.equal(allowedRequest(m,p,b),false,`client ${m} ${p}`);
+ }
+ // start → a flow id only; poll(connected) → an opaque connection reference + account, never a token; error → a message; cancel → a flag.
+ assert.deepEqual(backupsResponse('/api/backups/cloud/connect',200,{flowId:fid,secret:'nope'}),{flowId:fid});
+ assert.deepEqual(backupsResponse('/api/backups/cloud/connect',200,{flowId:'bad'}),{flowId:''});
+ const connected=backupsResponse(`/api/backups/cloud/connect/${fid}`,200,{status:'connected',connectionId:'cred_11111111-2222-3333-4444-555555555555',account:'me@dropbox.test',refresh_token:'LEAK',access_token:'LEAK2'});
+ assert.deepEqual(connected,{status:'connected',connectionId:'cred_11111111-2222-3333-4444-555555555555',account:'me@dropbox.test'});
+ assert.ok(!JSON.stringify(connected).includes('LEAK'));
+ assert.deepEqual(backupsResponse(`/api/backups/cloud/connect/${fid}`,200,{status:'connected',connectionId:'not-a-cred'}),{status:'connected',connectionId:'',account:null});
+ assert.deepEqual(backupsResponse(`/api/backups/cloud/connect/${fid}`,200,{status:'waiting',connectionId:'cred_11111111-2222-3333-4444-555555555555'}),{status:'waiting'});
+ assert.deepEqual(backupsResponse(`/api/backups/cloud/connect/${fid}`,200,{status:'error',error:'Couldn’t connect'}),{status:'error',error:'Couldn’t connect'});
+ assert.deepEqual(backupsResponse(`/api/backups/cloud/connect/${fid}/cancel`,200,{cancelled:true,extra:1}),{cancelled:true});
+ // a Dropbox place shows its account only; the connection reference and any token are stripped.
+ const dbxraw={destinations:[{id:'11111111-2222-3333-4444-555555555555',type:'dropbox',label:'Dropbox',config:{account:'me@dropbox.test',refresh_token:'LEAK'},credentialId:'cred_z',enabled:true,createdAt:'2026-11-28T00:00:00.000Z',status:{lastPushAt:null,lastOkAt:null,lastError:null,lastErrorAt:null,lastVerifiedAt:null,backups:0}}]};
+ const dbx=backupsResponse('/api/backups/destinations',200,dbxraw).destinations[0];
+ assert.deepEqual(dbx.config,{account:'me@dropbox.test'});
+ assert.ok(!JSON.stringify(dbx).includes('LEAK')&&!JSON.stringify(dbx).includes('cred_z'));
 });

@@ -10,6 +10,9 @@ const iso = x => typeof x === 'string' && !Number.isNaN(Date.parse(x)) ? x : nul
 const num = x => Number.isFinite(x) && x >= 0 ? x : 0;
 
 const DEST_ID = /^[0-9a-f-]{36}$/i;
+const FLOW_ID = /^[0-9a-f]{32}$/i;
+/** A vault connection reference (`cred_<uuid>`) from the Connect flow; never a secret. */
+const CONN_ID = /^cred_[0-9a-f-]{36}$/i;
 // What the page may send to add each kind of place. Secrets (password, privateKey,
 // passphrase, secretAccessKey) are allowed IN here so the server can store them in
 // the vault; they are never echoed back (see the destination() projector below).
@@ -18,12 +21,14 @@ const DEST_FIELDS = {
   sftp: { str: { host: 255, username: 128, path: 1024, password: 1024, privateKey: 16384, passphrase: 1024 }, num: ['port'], req: ['host', 'username'], oneOf: ['password', 'privateKey'] },
   webdav: { str: { url: 1024, username: 128, password: 1024 }, req: ['url', 'username', 'password'] },
   s3: { str: { endpoint: 1024, bucket: 63, accessKeyId: 128, secretAccessKey: 1024, region: 64, prefix: 512 }, req: ['endpoint', 'bucket', 'accessKeyId', 'secretAccessKey'] },
+  // Dropbox carries no pasted secret: connectionId references the vault sign-in the Connect flow stored; account is a display-only email.
+  dropbox: { str: { connectionId: 64, account: 256 }, req: ['connectionId'] },
 };
 const labelOk = (l) => l === undefined || (typeof l === 'string' && l.length <= 120);
 function allowAddDestination(body) {
   if (!record(body) || typeof body.type !== 'string' || !body.type || body.type.length > 16) return false;
-  // Cloud places carry no settings here; the server answers "needs_connect".
-  if (body.type === 'gdrive' || body.type === 'dropbox' || body.type === 'onedrive') return Object.keys(body).every((k) => k === 'type' || k === 'label') && labelOk(body.label);
+  // Cloud places still to build carry no settings here; the server answers "needs_connect". (Dropbox is connectable now, so it goes through DEST_FIELDS below.)
+  if (body.type === 'gdrive' || body.type === 'onedrive') return Object.keys(body).every((k) => k === 'type' || k === 'label') && labelOk(body.label);
   const spec = DEST_FIELDS[body.type];
   if (!spec) return false;
   const allowed = new Set(['type', 'label', ...Object.keys(spec.str || {}), ...(spec.num || [])]);
@@ -41,6 +46,9 @@ function parse(path) {
   if (path === '/api/backups/destinations') return { kind: 'destinations' };
   if (path === '/api/backups/ssh-hosts') return { kind: 'ssh-hosts' };
   if (path === '/api/backups/destinations/test') return { kind: 'dest-try' };
+  if (path === '/api/backups/cloud/connect') return { kind: 'cloud-connect' };
+  const cm = /^\/api\/backups\/cloud\/connect\/([^/?#]+)(?:\/(cancel))?$/.exec(path);
+  if (cm) return FLOW_ID.test(cm[1]) ? { kind: cm[2] ? 'cloud-cancel' : 'cloud-poll', flowId: cm[1] } : null;
   const dm = /^\/api\/backups\/destinations\/([^/?#]+)(?:\/(push|test))?$/.exec(path);
   if (dm) return DEST_ID.test(dm[1]) ? { kind: 'dest-' + (dm[2] || 'one'), destId: dm[1] } : null;
   const m = /^\/api\/backups\/([^/?#]+)(?:\/(restore|show))?$/.exec(path);
@@ -62,6 +70,9 @@ export function allowedBackups(method, path, body) {
     return method === 'POST' && allowAddDestination(body);
   }
   if (r.kind === 'dest-try') return method === 'POST' && allowAddDestination(body);
+  if (r.kind === 'cloud-connect') return method === 'POST' && record(body) && Object.keys(body).every((k) => k === 'provider' || k === 'appKey') && typeof body.provider === 'string' && body.provider.length > 0 && body.provider.length <= 16 && typeof body.appKey === 'string' && body.appKey.length > 0 && body.appKey.length <= 128;
+  if (r.kind === 'cloud-poll') return method === 'GET' && body === undefined;
+  if (r.kind === 'cloud-cancel') return method === 'POST' && body === undefined;
   if (r.kind === 'ssh-hosts') return method === 'GET' && body === undefined;
   if (r.kind === 'dest-test') return method === 'POST' && body === undefined;
   if (r.kind === 'dest-push') return method === 'POST' && (body === undefined || (record(body) && Object.keys(body).every(k => k === 'backupId') && (body.backupId === undefined || (typeof body.backupId === 'string' && ID.test(body.backupId)))));
@@ -96,7 +107,7 @@ const DEST_TYPES = ['folder', 'sftp', 'webdav', 's3', 'gdrive', 'dropbox', 'oned
 // secrets live in the vault, keyed by credentialId, which is also never projected).
 const SAFE_CONFIG = {
   folder: ['folder'], sftp: ['host', 'port', 'username', 'path', 'hostKeyHash'], webdav: ['url', 'username'],
-  s3: ['endpoint', 'region', 'bucket', 'prefix', 'accessKeyId'], gdrive: [], dropbox: [], onedrive: [],
+  s3: ['endpoint', 'region', 'bucket', 'prefix', 'accessKeyId'], gdrive: [], dropbox: ['account'], onedrive: [],
 };
 /** A backup place: its label and non-secret settings plus status — never any secret. */
 function destination(d) {
@@ -137,6 +148,14 @@ export function backupsResponse(path, status_, body) {
   if (r.kind === 'destinations') return record(v.destination) ? { destination: destination(v.destination) } : { destinations: Array.isArray(v.destinations) ? v.destinations.slice(0, 50).map(destination) : [] };
   if (r.kind === 'dest-push') return { destination: destination(v.destination) };
   if (r.kind === 'dest-test' || r.kind === 'dest-try') return { ok: v.ok === true };
+  if (r.kind === 'cloud-connect') return { flowId: FLOW_ID.test(v.flowId) ? v.flowId : '' };
+  if (r.kind === 'cloud-poll') {
+    const status = v.status === 'connected' || v.status === 'error' ? v.status : 'waiting';
+    if (status === 'connected') return { status, connectionId: CONN_ID.test(v.connectionId) ? v.connectionId : '', account: typeof v.account === 'string' ? v.account.slice(0, 256) : null };
+    if (status === 'error') return { status, error: str(v.error, 200) };
+    return { status };
+  }
+  if (r.kind === 'cloud-cancel') return { cancelled: v.cancelled === true };
   if (r.kind === 'ssh-hosts') return { hosts: Array.isArray(v.hosts) ? v.hosts.slice(0, 200).map(sshHost) : [] };
   if (r.kind === 'dest-one') return { deleted: v.deleted === true };
   if (r.kind === 'restore') return { restarting: v.restarting === true, undoId: ID.test(v.undoId) ? v.undoId : '' };

@@ -36,14 +36,17 @@ import { getCredentialVault } from '../encryption/credential-vault.js';
 import { nodeHttpTransport, readText, drain, type HttpTransport } from './net/http-client.js';
 import { ssh2SftpTransport, type SftpTransport } from './net/sftp-client.js';
 import { signS3, encodePath, rfc3986, EMPTY_SHA256, UNSIGNED_PAYLOAD } from './net/s3-sigv4.js';
+import { dropboxAccessToken, dropboxUpload, dropboxDownload, dropboxList, dropboxDelete, __clearDropboxTokenCache } from './net/dropbox-client.js';
 
 export type DestinationType = 'folder' | 'sftp' | 'webdav' | 's3' | 'gdrive' | 'dropbox' | 'onedrive';
-/** Types the owner can add today; others are shown as "coming" and never faked. */
+/** Self-hosted types the owner can add today; others are shown as "coming" and never faked. */
 export const AVAILABLE_TYPES: readonly DestinationType[] = ['folder', 'sftp', 'webdav', 's3'];
 /** Direct places still to build (none left). */
 export const COMING_TYPES: readonly DestinationType[] = [];
-/** Cloud places that wait on the Girru Connect sign-in broker (GIRRU-CONNECT-01); the token would live only on the computer. */
-export const CLOUD_TYPES: readonly DestinationType[] = ['gdrive', 'dropbox', 'onedrive'];
+/** Cloud places the owner can connect today (bring-your-own-credentials, secret-less OAuth; the token lives only on the computer). */
+export const CLOUD_AVAILABLE_TYPES: readonly DestinationType[] = ['dropbox'];
+/** Cloud places still to build (reuse the same connect plumbing next). */
+export const CLOUD_TYPES: readonly DestinationType[] = ['gdrive', 'onedrive'];
 const ALL_TYPES: readonly DestinationType[] = ['folder', 'sftp', 'webdav', 's3', 'gdrive', 'dropbox', 'onedrive'];
 
 export interface DestinationStatus {
@@ -100,6 +103,18 @@ async function vault() { const v = getCredentialVault(); if (!v.rows) await v.in
 async function storeSecret(ownerId: string, destId: string, secret: Record<string, string>): Promise<string> {
   const v = await vault();
   const cred = await v.store({ name: `backup-destination:${destId}`, type: 'secret', data: secret, service: 'backup-destination', ownerId: ownerId || 'girru-backups', ownerType: ownerId ? 'user' : 'system' });
+  return cred.id;
+}
+/**
+ * Keep a cloud place's OAuth sign-in (a refresh token + the owner's own app id) in
+ * the vault and hand back only its id, so the Connect flow (cloud-connect.ts) never
+ * puts a token in a response. The id becomes the destination's credentialId when the
+ * owner adds the place; until then it is an unattached connection the owner can use.
+ */
+export async function storeCloudConnection(ownerId: string, provider: string, token: { refresh_token: string; client_id: string; scope: string }): Promise<string> {
+  if (!token.refresh_token || !token.client_id) throw new BackupError(502, 'no_token', 'The sign-in could not be saved');
+  const v = await vault();
+  const cred = await v.store({ name: `backup-connection:${provider}:${uuidv4()}`, type: 'oauth_token', data: { refresh_token: token.refresh_token, client_id: token.client_id, scope: token.scope }, service: 'backup-destination', ownerId: ownerId || 'girru-backups', ownerType: ownerId ? 'user' : 'system' });
   return cred.id;
 }
 async function credsFor(dest: Destination): Promise<Record<string, string>> {
@@ -404,7 +419,53 @@ const sftpAdapter: Adapter = {
   },
 };
 
-const ADAPTERS: Record<string, Adapter> = { folder: folderAdapter, sftp: sftpAdapter, webdav: webdavAdapter, s3: s3Adapter };
+// --- Dropbox adapter (bring-your-own-credentials, secret-less OAuth) ---------
+// The owner's app is a scoped "App folder" app, so every path is relative to that
+// folder (which starts at "/") and Girru can touch nothing else in the account. The
+// refresh token + app id live in the vault; an access token is refreshed on demand.
+
+/** The folder a Dropbox place nests its blobs under, inside the app folder root. */
+const dropboxDir = (): string => '/' + remoteParts().join('/');
+const dropboxPath = (name: string): string => dropboxDir() + '/' + assertName(name);
+async function dropboxToken(dest: Destination): Promise<string> {
+  const creds = await credsFor(dest);
+  try { return await dropboxAccessToken(creds, TRANSPORTS.http); }
+  catch (e) { throw new BackupError(502, 'no_credentials', e instanceof Error ? e.message.slice(0, 160) : 'This Dropbox place could not sign in'); }
+}
+const dropboxAdapter: Adapter = {
+  type: 'dropbox',
+  async ensure(dest) { await remoteProbe(dropboxAdapter, dest); },
+  async put(dest, name, localFile) {
+    const tok = await dropboxToken(dest);
+    try { await dropboxUpload(dropboxPath(name), localFile, tok, TRANSPORTS.http); }
+    catch (e) { throw asPlaceError(e, 'Dropbox did not accept the backup'); }
+  },
+  async get(dest, name, localFile) {
+    const tok = await dropboxToken(dest);
+    try { await dropboxDownload(dropboxPath(name), localFile, tok, TRANSPORTS.http); }
+    catch (e) { throw asPlaceError(e, 'The backup is not on Dropbox'); }
+  },
+  async list(dest) {
+    const tok = await dropboxToken(dest);
+    try { return (await dropboxList(dropboxDir(), tok, TRANSPORTS.http)).filter((n) => NAME_RE.test(n)); }
+    catch { return []; }
+  },
+  async remove(dest, name) {
+    const tok = await dropboxToken(dest);
+    try { await dropboxDelete(dropboxPath(name), tok, TRANSPORTS.http); } catch { /* already gone */ }
+  },
+};
+/** Carry a known HTTP status from the Dropbox client onto a BackupError, else a generic place error. */
+function asPlaceError(e: unknown, fallback: string): BackupError {
+  if (e instanceof BackupError) return e;
+  const status = (e as { status?: number } | null)?.status;
+  const msg = e instanceof Error ? e.message.slice(0, 160) : fallback;
+  if (status === 404) return new BackupError(404, 'not_on_place', msg);
+  if (status === 401) return new BackupError(401, 'place_error', msg);
+  return new BackupError(502, 'place_error', msg || fallback);
+}
+
+const ADAPTERS: Record<string, Adapter> = { folder: folderAdapter, sftp: sftpAdapter, webdav: webdavAdapter, s3: s3Adapter, dropbox: dropboxAdapter };
 function adapterFor(dest: Destination): Adapter {
   const a = ADAPTERS[dest.type];
   if (!a) throw new BackupError(400, 'type_not_ready', `Backups to ${dest.type} are not available yet`);
@@ -443,7 +504,9 @@ function requireSecureUrl(raw: string, field: string): URL {
   return u;
 }
 
-interface Built { config: Record<string, string>; secret: Record<string, string> | null; dupKey: string }
+interface Built { config: Record<string, string>; secret: Record<string, string> | null; dupKey: string; existingCredentialId?: string }
+/** A vault credential id, as the vault mints them (`cred_<uuid>`). */
+const CRED_ID_RE = /^cred_[0-9a-f-]{36}$/i;
 
 function cleanFolderInput(input: Record<string, unknown>): Built {
   const folder = cleanFolder(input.folder);
@@ -500,12 +563,21 @@ function cleanS3Input(o: Record<string, unknown>): Built {
   return { config: { endpoint: u.origin, region, bucket, ...(prefix ? { prefix } : {}), accessKeyId }, secret: { secretAccessKey }, dupKey: `${u.origin}/${bucket}/${prefix}` };
 }
 
+/** Dropbox carries no pasted secret: its sign-in was made by the Connect flow and already sits in the vault, referenced by connectionId. */
+function cleanDropboxInput(o: Record<string, unknown>): Built {
+  const connectionId = reqStr(o.connectionId, 'connection', 64);
+  if (!CRED_ID_RE.test(connectionId)) throw new BackupError(400, 'invalid_connection', 'Connect to Dropbox first');
+  const account = optStr(o.account, 'account', 256);
+  return { config: { ...(account ? { account } : {}) }, secret: null, existingCredentialId: connectionId, dupKey: connectionId };
+}
+
 function buildInput(type: DestinationType, o: Record<string, unknown>): Built {
   switch (type) {
     case 'folder': return cleanFolderInput(o);
     case 'sftp': return cleanSftpInput(o);
     case 'webdav': return cleanWebdavInput(o);
     case 's3': return cleanS3Input(o);
+    case 'dropbox': return cleanDropboxInput(o);
     default: throw new BackupError(400, 'invalid_type', 'Unknown place');
   }
 }
@@ -517,10 +589,11 @@ function dupKeyOf(d: Destination): string {
     case 'sftp': return `${c.username}@${c.host}:${c.port || 22}/${(c.path ?? '')}`;
     case 'webdav': return trimSlash(c.url ?? '');
     case 's3': return `${c.endpoint}/${c.bucket}/${c.prefix ?? ''}`;
+    case 'dropbox': return d.credentialId ?? d.id;
     default: return d.id;
   }
 }
-const DEFAULT_LABEL: Record<string, string> = { folder: 'External folder', sftp: 'SFTP server', webdav: 'WebDAV', s3: 'S3 storage' };
+const DEFAULT_LABEL: Record<string, string> = { folder: 'External folder', sftp: 'SFTP server', webdav: 'WebDAV', s3: 'S3 storage', dropbox: 'Dropbox' };
 
 // --- the owner's actions -----------------------------------------------------
 
@@ -531,8 +604,9 @@ export async function listDestinations(): Promise<DestinationView[]> {
 
 /** The kind the owner may add today, or the right refusal for a coming / cloud / unknown one. */
 function resolveKind(type: unknown): DestinationType {
-  if (typeof type === 'string' && (CLOUD_TYPES as readonly string[]).includes(type)) throw new BackupError(400, 'needs_connect', 'Cloud backups arrive with Girru Connect sign-in — coming soon');
   if (typeof type === 'string' && (AVAILABLE_TYPES as readonly string[]).includes(type)) return type as DestinationType;
+  if (typeof type === 'string' && (CLOUD_AVAILABLE_TYPES as readonly string[]).includes(type)) return type as DestinationType;
+  if (typeof type === 'string' && (CLOUD_TYPES as readonly string[]).includes(type)) throw new BackupError(400, 'needs_connect', 'That cloud place arrives with Girru Connect — coming soon');
   if (typeof type === 'string' && (COMING_TYPES as readonly string[]).includes(type)) throw new BackupError(400, 'type_not_ready', `Backups to ${type} are coming soon`);
   throw new BackupError(400, 'invalid_type', 'Unknown place');
 }
@@ -547,12 +621,14 @@ export async function addDestination(input: unknown, ownerId = ''): Promise<Dest
   if (list.some((d) => d.type === kind && dupKeyOf(d) === built.dupKey)) throw new BackupError(409, 'exists', 'That place is already added');
 
   const id = uuidv4();
-  const credentialId = built.secret && Object.keys(built.secret).length ? await storeSecret(ownerId, id, built.secret) : null;
+  // A cloud place reuses the sign-in the Connect flow already stored (existingCredentialId);
+  // the others store the pasted secret now. Only a secret we create here is forgotten on failure.
+  const credentialId = built.existingCredentialId ?? (built.secret && Object.keys(built.secret).length ? await storeSecret(ownerId, id, built.secret) : null);
   const dest: Destination = { id, type: kind, label, config: built.config, credentialId, enabled: true, createdAt: new Date().toISOString() };
   // Prove it works before saving it, so a broken place is never added. ensure may
   // record the SFTP host key fingerprint into dest.config so it is pinned from now on.
   try { await adapterFor(dest).ensure(dest); }
-  catch (err) { await forgetSecret(credentialId); throw err; }
+  catch (err) { if (!built.existingCredentialId) await forgetSecret(credentialId); throw err; }
   list.push(dest);
   await saveDestinations(list);
   return { ...dest, status: emptyStatus() };
@@ -566,6 +642,8 @@ export async function removeDestination(id: string): Promise<void> {
   await saveDestinations(list.filter((d) => d.id !== id));
   // Leave the owner's backups where they are; only forget the place, its secret and its status.
   await forgetSecret(found.credentialId);
+  if (found.type === 'dropbox') __clearDropboxTokenCache(); // drop any cached access token for the gone sign-in
+
   try { const s = readState(); if (SAFE_ID.test(id) && Object.hasOwn(s, id)) { delete s[id]; writePrivate(stateFile(), s); } } catch { /* best effort */ }
 }
 
@@ -593,11 +671,12 @@ export async function testDestinationConfig(input: unknown, ownerId = ''): Promi
   const kind = resolveKind(o.type);
   const built = buildInput(kind, o);
   const id = uuidv4();
-  const credentialId = built.secret && Object.keys(built.secret).length ? await storeSecret(ownerId, id, built.secret) : null;
+  const credentialId = built.existingCredentialId ?? (built.secret && Object.keys(built.secret).length ? await storeSecret(ownerId, id, built.secret) : null);
   const dest: Destination = { id, type: kind, label: 'test', config: built.config, credentialId, enabled: true, createdAt: new Date().toISOString() };
   try { await adapterFor(dest).ensure(dest); return { ok: true }; }
   catch (err) { throw err instanceof BackupError ? err : new BackupError(502, 'unreachable', err instanceof Error ? err.message.slice(0, 200) : 'The place could not be reached'); }
-  finally { await forgetSecret(credentialId); }
+  // Only a throwaway secret we created for this test is removed; a cloud connection the owner made stays for Add.
+  finally { if (!built.existingCredentialId) await forgetSecret(credentialId); }
 }
 
 /**

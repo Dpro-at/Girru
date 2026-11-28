@@ -112,12 +112,16 @@ test('a place is owner-only, validated, and coming types are honest', async () =
   assert.equal((await call('d-owner', 'POST', '/api/backups/destinations', { type: 'folder', folder: join(data, 'x') })).statusCode, 400);
   // The self-hosted types need their own settings; a folder-shaped body is refused.
   for (const type of ['sftp', 'webdav', 's3']) assert.equal((await call('d-owner', 'POST', '/api/backups/destinations', { type, folder: drive })).statusCode, 400, type);
-  // Cloud types wait on Girru Connect and say so, rather than pretending to work.
-  for (const type of ['gdrive', 'dropbox', 'onedrive']) {
+  // Cloud types still to build wait on Girru Connect and say so, rather than pretending to work.
+  for (const type of ['gdrive', 'onedrive']) {
     const r = await call('d-owner', 'POST', '/api/backups/destinations', { type });
     assert.equal(r.statusCode, 400, type);
     assert.equal(r.json().code, 'needs_connect', type);
   }
+  // Dropbox is connectable now: without a Connect reference it is refused as not-yet-connected, not "coming".
+  const dbx = await call('d-owner', 'POST', '/api/backups/destinations', { type: 'dropbox' });
+  assert.equal(dbx.statusCode, 400);
+  assert.equal(dbx.json().code, 'invalid_connection');
 });
 
 test('a place whose folder is swapped for a symlink is refused (no write-through)', async () => {

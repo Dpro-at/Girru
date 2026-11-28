@@ -103,6 +103,13 @@ button.backups-kind:hover{background:var(--row-active)}
 .backups-reassure svg{flex:none;margin-top:2px;color:#3FB97B}
 .backups-add-actions{display:flex;align-items:center;gap:8px}
 .backups-test-ok{display:inline-flex;align-items:center;gap:5px;color:#3FB97B;font-size:12.5px;font-weight:500}
+/* Cloud "Connect" (Dropbox): the connected account line, a fixed folder, the help toggle and the Connect / Cancel buttons. */
+.backups-acc{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text);border:1px solid var(--border);background:var(--row-active);border-radius:9px;padding:8px 10px;margin:0 0 10px}
+.backups-dot{width:8px;height:8px;border-radius:50%;background:#3FB97B;flex:none}
+.backups-folder-static{flex:1;min-width:0;color:var(--muted);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.backups-help-toggle{margin:8px 0 0;font-size:12px}
+.backups-connect{margin-top:12px;display:inline-flex;align-items:center;gap:7px}
+.backups-cancel-connect{margin-top:10px;display:inline-flex;align-items:center;gap:6px}
 .backups-keepfor{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px}
 .backups-chip{border:1px solid var(--border);border-radius:8px;background:transparent;color:var(--text);font:inherit;font-size:12.5px;padding:6px 12px;cursor:pointer}
 .backups-chip[aria-pressed=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent)}
