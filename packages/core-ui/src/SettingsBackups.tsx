@@ -13,9 +13,10 @@ export type DestStatus={lastPushAt:string|null;lastOkAt:string|null;lastError:st
 /** One of the owner's SSH servers (from ~/.ssh/config discovery), offered in the SFTP step — names only. */
 export type SshHost={alias:string;host:string|null;port:number|null;login:string|null;keyName:string|null};
 export type Destination={id:string;type:DestType;label:string;folder:string;config:Record<string,string>;enabled:boolean;createdAt:string;status:DestStatus};
-/** Direct (self-hosted) places the owner can add today, then cloud places that wait on Girru Connect sign-in. */
+/** Self-hosted places the owner can add today, cloud places they can connect today (BYOC), and cloud places still to come. */
 const DEST_DIRECT:DestType[]=['folder','sftp','webdav','s3'];
-const DEST_CLOUD:DestType[]=['gdrive','dropbox','onedrive'];
+const DEST_CLOUD_READY:DestType[]=['dropbox'];
+const DEST_CLOUD_COMING:DestType[]=['gdrive','onedrive'];
 const DEST_LABELS:Record<DestType,string>={folder:'External drive or NAS folder',sftp:'SFTP server',webdav:'WebDAV',s3:'S3-compatible storage',gdrive:'Google Drive',dropbox:'Dropbox',onedrive:'OneDrive'};
 const DEST_ICON:Record<DestType,UiIconName>={folder:'folder',sftp:'server',webdav:'globe',s3:'box',gdrive:'globe',dropbox:'globe',onedrive:'globe'};
 /** One-line description shown beside each kind when adding a place. */
@@ -37,6 +38,7 @@ function placeLocation(d:Destination):string{
  if(d.type==='sftp')return `${c.username?c.username+'@':''}${c.host||''}${c.port&&c.port!=='22'?':'+c.port:''}${c.path?'/'+c.path:''}`;
  if(d.type==='webdav')return c.url||'';
  if(d.type==='s3')return `${c.bucket||''}${c.endpoint?' · '+c.endpoint.replace(/^https?:\/\//,''):''}`;
+ if(d.type==='dropbox')return c.account?`${c.account} · Apps/Girru Backups`:'Apps/Girru Backups';
  return DEST_LABELS[d.type];
 }
 export type BackupStatus={available:true;folder:string;cloud:boolean;defaultFolder:string;runsAt:string;keeps:{days:number;sundays:number;beforeUpdateDays:number;min:number;max:number;presets:number[]};running:boolean;last:Backup|null;next:string;lastError:{message:string;at:string}|null;lastRestore:{id:string;at:string;ok:boolean;error?:string}|null;backups:Backup[]}|{available:false;reason:string};
@@ -204,9 +206,34 @@ function AddPlaceSheet({client,onClose,onSaved}:{client:SessionClient;onClose:()
  const [auth,setAuth]=useState<'password'|'key'>('password');
  const [test,setTest]=useState<'idle'|'checking'|'ok'>('idle');
  const [hosts,setHosts]=useState<SshHost[]|null>(null),[keyName,setKeyName]=useState('');
+ // Cloud "Connect" (Dropbox): the owner's app key, then a browser sign-in that resolves to an opaque connection id.
+ const [appKey,setAppKey]=useState(''),[cloud,setCloud]=useState<'idle'|'connecting'|'connected'>('idle'),[flowId,setFlowId]=useState('');
+ const [connectionId,setConnectionId]=useState(''),[account,setAccount]=useState(''),[showHelp,setShowHelp]=useState(false);
  const [error,setError]=useState(''),[busy,setBusy]=useState(false);
  const v=(k:string)=>f[k]??'';
  const set=(k:string)=>(e:{target:{value:string}})=>{setF(s=>({...s,[k]:e.target.value}));setTest('idle');};
+ const pickType=(t:DestType)=>{setType(t);setTest('idle');setError('');setCloud('idle');setFlowId('');setConnectionId('');setAccount('');};
+ // While connecting, poll the flow until the owner has approved in their browser (or it fails/cancels).
+ useEffect(()=>{
+  if(cloud!=='connecting'||!flowId)return;
+  let stop=false;
+  const tick=async()=>{
+   try{const r=await client.request({method:'GET',path:`/api/backups/cloud/connect/${encodeURIComponent(flowId)}`});if(stop)return;
+    if(r.status!==200){setCloud('idle');setFlowId('');setError(err(r,'The sign-in could not be checked.'));return;}
+    const b=r.body as {status:string;connectionId?:string;account?:string|null;error?:string};
+    if(b.status==='connected'){setConnectionId(b.connectionId||'');setAccount(b.account||'');setCloud('connected');setFlowId('');setTest('idle');}
+    else if(b.status==='error'){setCloud('idle');setFlowId('');setError(b.error||'Couldn’t connect — check the app key and try again.');}
+   }catch{/* transient; keep polling */}
+  };
+  const t=window.setInterval(()=>void tick(),1500);void tick();
+  return()=>{stop=true;window.clearInterval(t);};
+ },[cloud,flowId,client]);
+ const connect=async()=>{
+  if(busy||!appKey.trim())return;setBusy(true);setError('');
+  try{const r=await client.request({method:'POST',path:'/api/backups/cloud/connect',body:{provider:'dropbox',appKey:appKey.trim()}});if(r.status!==200){setError(err(r,'The sign-in could not be started.'));return;}setFlowId((r.body as {flowId:string}).flowId);setCloud('connecting');}
+  finally{setBusy(false);}
+ };
+ const cancelConnect=()=>{const id=flowId;setCloud('idle');setFlowId('');if(id)void client.request({method:'POST',path:`/api/backups/cloud/connect/${encodeURIComponent(id)}/cancel`});};
  // The owner's own servers, loaded once when they reach the SFTP step.
  useEffect(()=>{if(type!=='sftp'||hosts!==null)return;void client.request({method:'GET',path:'/api/backups/ssh-hosts'}).then(r=>{setHosts(r.status===200?((r.body as {hosts:SshHost[]}).hosts??[]):[]);}).catch(()=>setHosts([]));},[type,hosts,client]);
  const useHost=(h:SshHost)=>{setF(s=>({...s,host:h.host||h.alias,port:h.port?String(h.port):'22',...(h.login?{username:h.login}:{})}));setKeyName(h.keyName||'');setTest('idle');};
@@ -216,7 +243,8 @@ function AddPlaceSheet({client,onClose,onSaved}:{client:SessionClient;onClose:()
   type==='folder'?!!v('folder').trim():
   type==='sftp'?!!v('host').trim()&&!!v('username').trim()&&(auth==='password'?!!v('password'):!!v('privateKey')):
   type==='webdav'?!!v('url').trim()&&!!v('username').trim()&&!!v('password'):
-  type==='s3'?!!v('endpoint').trim()&&!!v('bucket').trim()&&!!v('accessKeyId').trim()&&!!v('secretAccessKey'):false;
+  type==='s3'?!!v('endpoint').trim()&&!!v('bucket').trim()&&!!v('accessKeyId').trim()&&!!v('secretAccessKey'):
+  type==='dropbox'?cloud==='connected'&&!!connectionId:false;
  const buildBody=():Record<string,unknown>=>{
   const b:Record<string,unknown>={type};
   if(label.trim())b.label=label.trim();
@@ -224,6 +252,7 @@ function AddPlaceSheet({client,onClose,onSaved}:{client:SessionClient;onClose:()
   if(type==='sftp'){b.host=v('host').trim();b.username=v('username').trim();if(v('port').trim())b.port=v('port').trim();if(v('path').trim())b.path=v('path').trim();if(auth==='password')b.password=v('password');else{b.privateKey=v('privateKey');if(v('passphrase'))b.passphrase=v('passphrase');}}
   if(type==='webdav'){b.url=v('url').trim();b.username=v('username').trim();b.password=v('password');}
   if(type==='s3'){b.endpoint=v('endpoint').trim();b.bucket=v('bucket').trim();if(v('region').trim())b.region=v('region').trim();if(v('prefix').trim())b.prefix=v('prefix').trim();b.accessKeyId=v('accessKeyId').trim();b.secretAccessKey=v('secretAccessKey');}
+  if(type==='dropbox'){b.connectionId=connectionId;if(account)b.account=account;}
   return b;
  };
  const runTest=async()=>{
@@ -239,24 +268,34 @@ function AddPlaceSheet({client,onClose,onSaved}:{client:SessionClient;onClose:()
  const field=(k:string,span:string,props:Record<string,unknown>={})=><label className="backups-field"><span>{span}</span><input value={v(k)} onChange={set(k)} spellCheck={false} {...props}/></label>;
  const reassure=type==='folder'
   ?'Encrypted here before it leaves — the place only ever holds scrambled data. A cloud-synced folder is fine too.'
+  :type==='dropbox'
+  ?'Girru uploads only encrypted files — Dropbox can’t read them. Your sign-in stays in your vault on this computer.'
   :'Encrypted here before it leaves — the place only ever holds scrambled data; your sign-in is kept in your vault.';
+ // Dropbox before it is connected has its own Connect button in the body, so the footer shows only Cancel.
+ const cloudPending=type==='dropbox'&&cloud!=='connected';
  const actions=step===1
   ?<><button type="button" onClick={onClose}>Cancel</button><button type="button" className="primary" onClick={()=>{setError('');setStep(2);}}>Next</button></>
-  :<><button type="button" onClick={onClose}>Cancel</button><span className="backups-add-actions">{test==='ok'?<span className="backups-test-ok"><UiIcon name="check" size={13}/>Reachable</span>:<button type="button" disabled={busy||!canSave} onClick={()=>void runTest()}>{test==='checking'?'Checking…':'Test'}</button>}<button type="button" className="primary" disabled={busy||!canSave} onClick={()=>void save()}>{busy&&test!=='checking'?'Adding…':'Add place'}</button></span></>;
+  :<><button type="button" onClick={onClose}>Cancel</button>{!cloudPending&&<span className="backups-add-actions">{test==='ok'?<span className="backups-test-ok"><UiIcon name="check" size={13}/>Reachable</span>:<button type="button" disabled={busy||!canSave} onClick={()=>void runTest()}>{test==='checking'?'Checking…':'Test'}</button>}<button type="button" className="primary" disabled={busy||!canSave} onClick={()=>void save()}>{busy&&test!=='checking'?'Adding…':'Add place'}</button></span>}</>;
  return <Sheet title="Add a place for backups" onClose={onClose} actions={actions}>
   {step===1?<>
    <div className="backups-step">Step 1 of 2 — choose the kind of place</div>
    <div className="backups-kgroup">On your own storage</div>
    <div className="backups-kinds" role="radiogroup" aria-label="Kind of place">
-    {DEST_DIRECT.map(t=><button key={t} type="button" role="radio" aria-checked={type===t} className="backups-kind" onClick={()=>{setType(t);setTest('idle');}}>
+    {DEST_DIRECT.map(t=><button key={t} type="button" role="radio" aria-checked={type===t} className="backups-kind" onClick={()=>pickType(t)}>
      <span className="backups-place-ico"><UiIcon name={DEST_ICON[t]} size={16}/></span>
      <span className="backups-kind-main"><b>{DEST_LABELS[t]}</b><small>{DEST_DESC[t]}</small></span>
      <span className="backups-kind-radio" aria-hidden="true"/></button>)}
    </div>
-   <div className="backups-kgroup">Cloud — arrives with Girru Connect</div>
+   <div className="backups-kgroup">Cloud — your own account, encrypted</div>
+   <div className="backups-kinds" role="radiogroup" aria-label="Cloud place">
+    {DEST_CLOUD_READY.map(t=><button key={t} type="button" role="radio" aria-checked={type===t} className="backups-kind" onClick={()=>pickType(t)}>
+     <span className="backups-place-ico"><UiIcon name={DEST_ICON[t]} size={16}/></span>
+     <span className="backups-kind-main"><b>{DEST_LABELS[t]}</b><small>{DEST_DESC[t]}</small></span>
+     <span className="backups-kind-radio" aria-hidden="true"/></button>)}
+   </div>
    <div className="backups-kind is-coming" aria-disabled="true">
     <span className="backups-place-ico"><UiIcon name="globe" size={16}/></span>
-    <span className="backups-kind-main"><b>{DEST_CLOUD.map(t=>DEST_LABELS[t]).join(' · ')}</b><small>Sign-in stays on this computer</small></span>
+    <span className="backups-kind-main"><b>{DEST_CLOUD_COMING.map(t=>DEST_LABELS[t]).join(' · ')}</b><small>Arrives with Girru Connect — coming soon</small></span>
     <span className="backups-chip-status is-base">Coming</span></div>
   </>:<>
    <button type="button" className="backups-back" onClick={()=>{setError('');setStep(1);}}><UiIcon name="chevron" size={13}/>Kinds</button>
@@ -310,8 +349,30 @@ function AddPlaceSheet({client,onClose,onSaved}:{client:SessionClient;onClose:()
     <div className="backups-kgroup">Sign-in</div>
     <div className="backups-fields"><div className="backups-grid2">{field('accessKeyId','Access key ID',{'aria-label':'S3 access key id',autoComplete:'off'})}{field('secretAccessKey','Secret key',{type:'password','aria-label':'S3 secret key',autoComplete:'off'})}</div></div>
    </>}
-   <label className="backups-field" style={{marginTop:'11px'}}><span>Name (optional)</span><input value={label} onChange={e=>setLabel(e.target.value)} placeholder={DEST_LABELS[type]} aria-label="Place name"/></label>
-   <div className="backups-reassure"><UiIcon name="lock" size={14}/><span>{reassure}</span></div>
+   {type==='dropbox'&&(cloud==='connected'?<>
+    <div className="backups-kgroup" style={{marginTop:0}}>Connected</div>
+    {account&&<div className="backups-acc"><span className="backups-dot" aria-hidden="true"/>{account} · signed in</div>}
+    <label className="backups-field"><span>Folder</span><div className="backups-folder-static" dir="ltr">Apps / Girru Backups</div></label>
+    <p className="fine-print">Girru keeps your backups inside its own folder in your Dropbox — it can’t see anything else in your account.</p>
+   </>:cloud==='connecting'?<>
+    <div className="backups-kgroup" style={{marginTop:0}}>Connecting</div>
+    <p className="backups-notice" role="status">Opened your browser. Approve Girru there, then come back — this finishes on its own.</p>
+    <button type="button" className="tool backups-cancel-connect" onClick={cancelConnect}><UiIcon name="close" size={14}/>Cancel</button>
+   </>:<>
+    <div className="backups-kgroup" style={{marginTop:0}}>Your Dropbox app key</div>
+    <div className="backups-fields"><label className="backups-field"><span>App key</span><input value={appKey} onChange={e=>{setAppKey(e.target.value);setError('');}} autoFocus spellCheck={false} placeholder="e.g. 9x2k…" aria-label="Dropbox app key" autoComplete="off" onKeyDown={(e:KeyboardEvent)=>{if(e.key==='Enter'&&appKey.trim())void connect();}}/></label></div>
+    <button type="button" className="link backups-help-toggle" aria-expanded={showHelp} onClick={()=>setShowHelp(h=>!h)}>How to get this (5 min, free)</button>
+    {showHelp&&<ol className="backups-steps">
+     <li>In your Dropbox account open <b>App Console → Create app</b>.</li>
+     <li>Pick <b>Scoped access</b>, then <b>App folder</b> — Girru only ever touches its own folder.</li>
+     <li>On <b>Permissions</b>, tick <code>files.content.read</code>, <code>files.content.write</code> and <code>files.metadata.read/write</code>.</li>
+     <li>On <b>Settings</b>, add the redirect URI <code>http://localhost:53682/</code>, then copy the <b>App key</b> here.</li>
+    </ol>}
+    <button type="button" className="primary backups-connect" disabled={busy||!appKey.trim()} onClick={()=>void connect()}><UiIcon name="link" size={14}/>Connect Dropbox</button>
+    <div className="backups-reassure"><UiIcon name="lock" size={14}/><span>It’s your own Dropbox app — Girru keeps nothing on its servers.</span></div>
+   </>)}
+   {!cloudPending&&<><label className="backups-field" style={{marginTop:'11px'}}><span>Name (optional)</span><input value={label} onChange={e=>setLabel(e.target.value)} placeholder={DEST_LABELS[type]} aria-label="Place name"/></label>
+   <div className="backups-reassure"><UiIcon name="lock" size={14}/><span>{reassure}</span></div></>}
   </>}
   {error&&<p className="backups-alert" role="alert">{error}</p>}
  </Sheet>;
