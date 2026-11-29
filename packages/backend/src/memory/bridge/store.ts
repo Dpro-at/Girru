@@ -97,6 +97,32 @@ export async function patchFolder(ownerId: string, projectId: string, patch: Par
   return folderSettings(ownerId, projectId);
 }
 
+// --- write journal of the Girru section (MEM-TRUST-01 part 2, migration 210) ---
+
+/** Failed writes in a row after which the files show "Could not write" and the round stops retrying the same inputs. */
+export const MAX_WRITE_ATTEMPTS = 5;
+export interface WriteState { pendingHash: string | null; attempts: number; error: string | null }
+const NO_WRITE: WriteState = { pendingHash: null, attempts: 0, error: null };
+
+/** Kept apart from FolderSettings so the settings answers stay as they were. */
+export async function writeState(ownerId: string, projectId: string): Promise<WriteState> {
+  const r = await q.one<{ pending_hash: string | null; write_attempts: number | string | null; write_error: string | null }>(
+    'SELECT pending_hash, write_attempts, write_error FROM memory_bridge_folders WHERE owner_id = ? AND project_id = ?', ownerId, projectId);
+  return r ? { pendingHash: r.pending_hash ?? null, attempts: Number(r.write_attempts) || 0, error: r.write_error ?? null } : NO_WRITE;
+}
+
+/** Set the journal as a whole (before the first file, after the last one, or back to what it was when nothing was written). */
+export async function setWriteState(ownerId: string, projectId: string, w: WriteState): Promise<void> {
+  await q.run('UPDATE memory_bridge_folders SET pending_hash = ?, write_attempts = ?, write_error = ? WHERE owner_id = ? AND project_id = ?',
+    w.pendingHash, w.attempts, w.error ? w.error.slice(0, 300) : null, ownerId, projectId);
+}
+
+/** A write that failed: one more attempt, with the reason (no file text). pending_hash stays: the files are not all written. */
+export async function failWrite(ownerId: string, projectId: string, error: string): Promise<void> {
+  await q.run('UPDATE memory_bridge_folders SET write_attempts = write_attempts + 1, write_error = ? WHERE owner_id = ? AND project_id = ?',
+    error.slice(0, 300), ownerId, projectId);
+}
+
 /** STORE-MAP-01 P6: allow (or stop) the company's pinned facts reaching coding tools in this project. */
 export async function setCompanyFacts(ownerId: string, projectId: string, allowed: boolean): Promise<FolderSettings> {
   await patchFolder(ownerId, projectId, {});

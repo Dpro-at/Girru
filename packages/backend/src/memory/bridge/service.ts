@@ -44,6 +44,7 @@ import { ContractError, validateVerb, verbOfTool, type MemoryVerb } from '../con
 import {
   allFolderSettings, audit, auditLog, bridgeOwner, setCompanyFacts, clientEnabled, clientStates, folderSettings, lastCalls, listRegistrations, patchFolder,
   projectForFolder, saveBridgeHandoff, setClientEnabled, copyAppHandoffStep,
+  failWrite, MAX_WRITE_ATTEMPTS, setWriteState, writeState,
 } from './store.js';
 
 export class BridgeError extends Error {
@@ -128,6 +129,30 @@ export async function cleanUpTools(ownerId: string) {
 
 async function assertManagedProjectionAllowed(project:Project){if(await sql().read(encryptedProjectionHeldStep(projectScope(project))))throw new ManagedFileError('Encrypted memory projection hold',409,'encrypted_hold');}
 
+/**
+ * MEM-TRUST-01 part 2: write the section inside the folder's write journal.
+ * `pending_hash` is set to the inputs before the first file and cleared only
+ * after `after()` stored brief_hash, so a stop in between (a crash, a restart,
+ * a full disk) is known on the next round: the files are Girru's unfinished
+ * write, shown as "Waiting" and written again, never taken for an outside edit.
+ * A refusal that writes nothing (stale preview, a conflict) puts the journal
+ * back as it was. Only for a folder that already has its settings row.
+ */
+async function journaledWrite(ownerId: string, projectId: string, hash: string, write: () => FilesPreview, after: () => Promise<void>): Promise<FilesPreview> {
+  const before = await writeState(ownerId, projectId);
+  const same = before.pendingHash === hash;
+  await setWriteState(ownerId, projectId, { pendingHash: hash, attempts: same ? before.attempts : 0, error: same ? before.error : null });
+  let r: FilesPreview;
+  try { r = write(); } catch (err) {
+    if (err instanceof ManagedFileError && (err.code === 'preview_stale' || err.code === 'conflict')) await setWriteState(ownerId, projectId, before);
+    else await failWrite(ownerId, projectId, String((err as Error)?.message ?? err));
+    throw err;
+  }
+  await after();
+  await setWriteState(ownerId, projectId, { pendingHash: null, attempts: 0, error: null });
+  return r;
+}
+
 export async function filesPreview(ownerId: string, projectId: unknown): Promise<FilesPreview> {
   assertNoDefaultMemoryAccess();
   const p = await ownProject(ownerId, projectId);
@@ -148,8 +173,9 @@ export async function filesApply(ownerId: string, projectId: unknown, input: { p
   const brief = await projectBrief(ownerId, p);
   const extras = await extrasOf(p.id);
   await assertManagedProjectionAllowed(p);
-  const result = await wrap(() => applyFiles(p.id, brief, p.folder, f.gitExclude, input.previewHash as string, extras));
-  await patchFolder(ownerId, p.id, { filesEnabled: true, briefHash: sectionHash(brief, extras), confirmed: true, written: true });
+  const h = sectionHash(brief, extras);
+  const result = await wrap(() => journaledWrite(ownerId, p.id, h, () => applyFiles(p.id, brief, p.folder, f.gitExclude, input.previewHash as string, extras),
+    async () => { await patchFolder(ownerId, p.id, { filesEnabled: true, briefHash: h, confirmed: true, written: true }); }));
   await audit(ownerId, 'files-written', { projectId: p.id, note: `${result.changes} file(s) by ${actor}` });
   return result;
   }));
@@ -251,16 +277,22 @@ async function writeSectionIfChanged(ownerId: string, p: Project & { folder: str
   const brief = await projectBrief(ownerId, p);
   const extras = await extrasOf(p.id);
   const h = sectionHash(brief, extras);
-  if (h === current.briefHash) return;
+  const w = await writeState(ownerId, p.id);
+  // MEM-TRUST-01 part 2: an unfinished write (pending set) is finished even when the inputs are back
+  // to what was last stored (an Undo after an interrupted write), so the files never keep it.
+  if (h === current.briefHash && w.pendingHash === null) return;
+  // The same inputs failed five times in a row: shown as "Could not write"; the owner's ⌘R or new inputs try again.
+  if (w.pendingHash === h && w.attempts >= MAX_WRITE_ATTEMPTS) return;
   try {
     await assertManagedProjectionAllowed(p);
-    const r = applyFiles(p.id, brief, p.folder, current.gitExclude, null, extras);
-    await patchFolder(ownerId, p.id, { briefHash: h, written: true });
+    const r = await journaledWrite(ownerId, p.id, h, () => applyFiles(p.id, brief, p.folder, current.gitExclude, null, extras),
+      async () => { await patchFolder(ownerId, p.id, { briefHash: h, written: true }); });
     if (r.changes) { out.written += r.changes; await audit(ownerId, 'files-synced', { projectId: p.id, note: `${r.changes} file(s)` }); }
   } catch (err) {
-    if (!(err instanceof ManagedFileError)) throw err;
     out.conflicts++;
-    await audit(ownerId, 'files-conflict', { projectId: p.id, note: err.message });
+    if (err instanceof ManagedFileError) { await audit(ownerId, 'files-conflict', { projectId: p.id, note: err.message }); return; }
+    // A disk error in one folder never stops the round for the others (journaledWrite counted it).
+    console.warn('[Memory bridge] files could not be written:', (err as Error)?.message);
   }
 }
 
@@ -337,6 +369,7 @@ export async function autoConnect(ownerId: string, allowed: boolean): Promise<{ 
       const extras = await extrasOf(p.id);
       await assertManagedProjectionAllowed(p);
       applyFiles(p.id, brief, p.folder, true, null, extras);
+      // No settings row yet, so no journal: an interrupted first write is written again because the folder is still unknown.
       await patchFolder(ownerId, p.id, { filesEnabled: true, briefHash: sectionHash(brief, extras), confirmed: true, written: true });
       await audit(ownerId, 'files-written', { projectId: p.id, note: 'automatic' });
       out.folders.push(p.id);
@@ -391,9 +424,10 @@ export async function writeUnifiedSection(projectId: string): Promise<FilesPrevi
   await assertManagedProjectionAllowed(project);
   const i = await sectionInputs(projectId);
   await assertManagedProjectionAllowed(i.project);
-  const r = await wrap(async () => applyFiles(projectId, i.brief, i.project.folder, i.gitExclude, null, i.extras));
-  if (i.brief) await patchFolder(i.ownerId, projectId, { briefHash: sectionHash(i.brief, i.extras), written: true });
-  return r;
+  const write = () => applyFiles(projectId, i.brief, i.project.folder, i.gitExclude, null, i.extras);
+  if (!i.brief) return wrap(async () => write());
+  const h = sectionHash(i.brief, i.extras);
+  return wrap(() => journaledWrite(i.ownerId, projectId, h, write, async () => { await patchFolder(i.ownerId, projectId, { briefHash: h, written: true }); }));
   }));
 }
 
