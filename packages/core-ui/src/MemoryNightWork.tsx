@@ -16,6 +16,10 @@ export type NightEvent = { at: string; kind: 'start' | 'read' | 'idea' | 'summar
 type State = { settings: NightSettings | null; last: NightReport | null; report: NightReport | null; busy: boolean; notice: string | null; running: boolean; step: NightStep | null;
   now: NightNow | null; events: NightEvent[]; waiting: NightWaiting | null; /** When this page saw it finish (ms), for "Just finished". */ finishedAt: number | null };
 
+/** MEM-LIVE-02: controllers that watch (the footer). Run now or Stop on one page tells the others at once. */
+const watchers = new Set<NightWorkController>();
+const nudgeOthers = (from: NightWorkController) => { for (const w of watchers) if (w !== from) void w.load(); };
+
 export class NightWorkController {
   private state: State = { settings: null, last: null, report: null, busy: false, notice: null, running: false, step: null, now: null, events: [], waiting: null, finishedAt: null };
   #idleMs = 0;
@@ -47,7 +51,7 @@ export class NightWorkController {
     }
   }
   /** Keep reading while it rests too (the footer: it may start on its own at night). */
-  watch(idleMs: number) { this.#disposed = false; this.#idleMs = idleMs; void this.load(); }
+  watch(idleMs: number) { this.#disposed = false; this.#idleMs = idleMs; watchers.add(this); void this.load(); }
   async loadReport() {
     try { const r = await this.client.request({ method: 'GET', path: '/api/memory/scopes/night/report' }); if (r.status === 200) this.publish({ report: (r.body as { report: NightReport | null }).report }); } catch { /* no row */ }
   }
@@ -66,6 +70,7 @@ export class NightWorkController {
     try { const r = await this.client.request({ method: 'POST', path: '/api/memory/scopes/night/run' }); this.publish({ busy: false, running: r.status === 200 || this.state.running, notice: r.status === 200 ? 'Started. It stops on its own when it is done.' : 'Did not start.' }); }
     catch { this.publish({ busy: false, notice: 'Did not start (no connection).' }); }
     await this.load();
+    nudgeOthers(this);
   }
   /** Stop: it ends after the file it is on; Run now goes on later. */
   async stop() {
@@ -73,8 +78,9 @@ export class NightWorkController {
     try { const r = await this.client.request({ method: 'POST', path: '/api/memory/scopes/night/stop' }); const stopped = r.status === 200 && (r.body as { stopped?: boolean }).stopped === true; this.publish({ busy: false, notice: stopped ? 'It stops after the file it is on.' : 'Nothing is running.' }); }
     catch { this.publish({ busy: false, notice: 'Not stopped (no connection).' }); }
     await this.load();
+    nudgeOthers(this);
   }
-  dispose() { this.#disposed = true; clearTimeout(this.#watch); this.listeners.clear(); }
+  dispose() { watchers.delete(this); this.#disposed = true; clearTimeout(this.#watch); this.listeners.clear(); }
   async done() {
     try { await this.client.request({ method: 'POST', path: '/api/memory/scopes/night/report/done' }); } catch { /* the row goes anyway */ }
     this.publish({ report: null });
@@ -90,9 +96,24 @@ export function nightPillWord(ns: { running: boolean; now: NightNow | null; even
     return n.step === 'summaries' ? 'Night work: writing summaries' : 'Night work: tidying';
   }
   if (ns.waiting) return 'Night work waits: little free RAM';
+  const end = nightPillEnd(ns);
+  return end !== null && nowMs - end < 60_000 ? ns.events[0]!.text.slice(0, 80) : null;
+}
+/** MEM-LIVE-02 (Mohamed 2026-11-29): the footer says one word, its dot's colour shows the state; the long words go in the tooltip. */
+export function nightPillShort(ns: Parameters<typeof nightPillWord>[0], nowMs = Date.now()): { word: 'Working' | 'Waiting' | 'Done' | 'Stopped'; state: 'working' | 'waiting' | 'done' | 'stopped' } | null {
+  if (ns.running) return { word: 'Working', state: 'working' };
+  if (ns.waiting) return { word: 'Waiting', state: 'waiting' };
+  const end = nightPillEnd(ns);
+  if (end === null || nowMs - end >= 60_000) return null;
+  return ns.events[0]!.kind === 'stopped' ? { word: 'Stopped', state: 'stopped' } : { word: 'Done', state: 'done' };
+}
+/** When the last run ended, for the footer's one minute of "Done: …" (MEM-LIVE-02: also a run too short for the footer to see running). */
+export function nightPillEnd(ns: { finishedAt: number | null; events: NightEvent[] }): number | null {
   const top = ns.events[0];
-  if (ns.finishedAt !== null && nowMs - ns.finishedAt < 60_000 && top && (top.kind === 'done' || top.kind === 'stopped')) return top.text.slice(0, 80);
-  return null;
+  if (!top || (top.kind !== 'done' && top.kind !== 'stopped')) return null;
+  if (ns.finishedAt !== null) return ns.finishedAt;
+  const at = Date.parse(top.at);
+  return Number.isNaN(at) ? null : at;
 }
 
 const time = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }); };

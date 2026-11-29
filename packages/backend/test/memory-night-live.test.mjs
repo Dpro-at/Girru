@@ -144,3 +144,16 @@ test('ideas: one line per new idea with its id and project, never its text; extr
   assert.equal(withRef.find((e) => e.ref === 'prop-1').project, 'girru');
   assert.equal(ev.find((e) => !e.ref).text, '3 more ideas wait for you in Needs you');
 });
+
+// MEM-LIVE-02: a run that finds nothing new saves no report, yet its list stays and says so plainly.
+test('nothing new: the list stays after the run and says so', async () => {
+  const Q = 'quiet-owner';
+  db.prepare(`INSERT INTO users (id, email, username, password_hash, role, status, email_verified) VALUES (?, ?, ?, 'x', 'owner', 'active', 1)`).run(Q, `${Q}@example.test`, Q);
+  const steps = { async readFiles() { return { files: 0, projects: 0, proposals: 0 }; }, async summaries() { return []; }, async tidy() { return { keys: 0, duplicates: 0 }; } };
+  await N.runNightWork(Q, { force: true, state, now, steps });
+  assert.equal(await N.nightReport(Q), null, 'no morning row for a quiet run');
+  const ev = await N.nightEvents(Q);
+  assert.equal(ev[0].kind, 'done');
+  assert.equal(ev[0].text, 'Done: nothing new to read');
+  assert.equal(ev.at(-1).kind, 'start');
+});

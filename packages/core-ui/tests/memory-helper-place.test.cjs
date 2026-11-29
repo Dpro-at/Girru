@@ -65,6 +65,7 @@ test('the RAM line names RAM; the night bar shows the hours; the sentence says w
   assert.equal((bar.match(/helper-night-band/g) ?? []).length, 2, 'a window over midnight is two bands');
   assert.match(bar, /Works every night from 22:00 to 06:00/);
   assert.equal(lastNightSentence(null), 'It has not run yet. Tonight it starts on its own.');
+  assert.equal(lastNightSentence(null, true), '', 'it ran but found nothing new: the list says so');
   assert.equal(lastNightSentence({ files: 12, summaries: ['a', 'b'], stopped: 'done' }), 'Last night it read 12 files, wrote 2 summaries.');
   assert.match(lastNightSentence({ files: 0, summaries: [], stopped: 'low_ram' }), /too little free RAM/);
 });

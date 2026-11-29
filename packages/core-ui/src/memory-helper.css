@@ -125,3 +125,33 @@
 .helper-pill[data-state="waiting"] { color:var(--mem-warn); border-color:color-mix(in srgb,var(--mem-warn) 35%,var(--border)); }
 .helper-pill[data-state="waiting"] .helper-dot { background:var(--mem-warn); }
 .night-waiting { display:flex; align-items:center; gap:8px; color:var(--mem-warn); }
+/* MEM-LIVE-02: in the footer, working night work reads clearly (accent text, a soft tint), not grey. */
+.shell-footer .helper-pill.status-item[data-state="working"] { color:var(--accent, var(--text)); background:color-mix(in srgb,var(--accent, var(--text)) 12%,transparent); font-weight:500; }
+.shell-footer .helper-pill.status-item[data-state="waiting"] { color:var(--mem-warn); }
+/* MEM-LIVE-02 (board v5): one column, one clear state card on top, then what it did. */
+.helper-place { grid-template-columns:minmax(0,1fr); max-inline-size:760px; margin-inline:auto; inline-size:100%; }
+.night-card { --tone:var(--mem-ok); display:grid; gap:14px; padding:20px 22px; border-radius:14px; background:var(--surface); box-shadow:inset 0 0 0 1px var(--border); }
+.night-card[data-state="working"] { --tone:var(--accent, #3B7BF6); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tone) 70%,var(--border)); }
+.night-card[data-state="waiting"] { --tone:var(--mem-warn); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tone) 70%,var(--border)); }
+.night-card[data-state="off"] { --tone:var(--text-3, var(--muted)); }
+.night-card[data-state="first"] { --tone:var(--accent, #3B7BF6); }
+.night-card-head { display:flex; align-items:center; gap:16px; min-inline-size:0; }
+.night-card-mark { flex:none; display:grid; place-items:center; inline-size:52px; block-size:52px; border-radius:50%; color:var(--tone); background:color-mix(in srgb,var(--tone) 16%,transparent); }
+.night-card[data-state="working"] .night-card-mark { animation:night-card-pulse 1.8s ease-in-out infinite; }
+@keyframes night-card-pulse { 0%,100% { box-shadow:0 0 0 0 color-mix(in srgb,var(--tone) 35%,transparent); } 50% { box-shadow:0 0 0 8px color-mix(in srgb,var(--tone) 0%,transparent); } }
+@media (prefers-reduced-motion: reduce) { .night-card[data-state="working"] .night-card-mark { animation:none; } }
+.night-card-words { display:grid; gap:4px; min-inline-size:0; }
+.night-card-words b { font-size:20px; color:var(--tone); }
+.night-card[data-state="off"] .night-card-words b { color:var(--text); }
+.night-card-words span { font-size:13px; line-height:1.5; color:var(--text-2, var(--muted)); }
+.night-card-action { margin-inline-start:auto; flex:none; }
+.night-card-action button { display:inline-flex; align-items:center; gap:6px; }
+.night-card-live { display:grid; gap:10px; }
+.helper-list { display:grid; gap:6px; }
+.helper-list h3 { margin:0; padding-inline-start:2px; font-size:12px; font-weight:500; color:var(--text-3, var(--muted)); }
+.helper-ideas { margin:0; }
+/* MEM-LIVE-02: one word in the footer; the dot's colour says the state. */
+.helper-pill[data-state="working"] .helper-dot { background:var(--accent, #3B7BF6); }
+.helper-pill[data-state="done"] .helper-dot { background:var(--mem-ok); }
+.helper-pill[data-state="stopped"] .helper-dot { background:var(--text-3, var(--muted)); }
+.shell-footer .helper-pill.status-item[data-state="done"] { color:var(--mem-ok); }

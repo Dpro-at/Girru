@@ -190,6 +190,8 @@ const progress = new Map<string, NightStep>();
 const stopAsked = new Set<string>();
 /** MEM-LIVE-01: what a run is doing now, and what it did (newest first). */
 const live = new Map<string, NightNow & { events: NightEvent[] }>();
+/** MEM-LIVE-02: what the last run in this process did, kept also when nothing was new (a quiet run saves no report). */
+const recent = new Map<string, NightEvent[]>();
 /** MEM-LIVE-01: owners whose night work is due but waits (too little free RAM), and since when. */
 export interface NightWaiting { reason: 'low_ram'; since: string }
 const waiting = new Map<string, NightWaiting>();
@@ -204,6 +206,7 @@ export function nightRunning(ownerId: string): { running: boolean; step: NightSt
 export async function nightEvents(ownerId: string): Promise<NightEvent[]> {
   const l = live.get(ownerId);
   if (l) return l.events.slice();
+  const r = recent.get(ownerId); if (r) return r.slice();
   return (await lastNight(ownerId))?.events ?? [];
 }
 
@@ -278,9 +281,12 @@ export async function runNightWork(ownerId: string, deps: NightDeps & { force?: 
         if (stopAsked.has(ownerId)) { report.stopped = 'stopped'; break; }
       }
     } catch { report.stopped = 'error'; }
-    if (report.stopped === 'done') say('done', `Done: ${report.files} ${report.files === 1 ? 'file' : 'files'} read, ${report.summaries.length} ${report.summaries.length === 1 ? 'summary' : 'summaries'}, ${report.proposals} ${report.proposals === 1 ? 'idea' : 'ideas'}`);
+    const nothing = !report.files && !report.proposals && !report.summaries.length;
+    if (report.stopped === 'done' && nothing) say('done', 'Done: nothing new to read');
+    else if (report.stopped === 'done') say('done', `Done: ${report.files} ${report.files === 1 ? 'file' : 'files'} read, ${report.summaries.length} ${report.summaries.length === 1 ? 'summary' : 'summaries'}, ${report.proposals} ${report.proposals === 1 ? 'idea' : 'ideas'}`);
     else say('stopped', STOP_TEXT[report.stopped]);
     report.events = l.events.slice(0, MAX_SAVED_EVENTS);
+    recent.set(ownerId, report.events.slice());
     progress.delete(ownerId); stopAsked.delete(ownerId);
     // The night writer leaves the RAM when the work ends (RAM limit, MEM-PANEL-01).
     const writer = chosenWorker(); if (writer) await unloadModel(writer).catch(() => false);
