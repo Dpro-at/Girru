@@ -577,6 +577,9 @@ export async function executeChatTurn(reply: AgentReply, input: ChatTurnInput): 
     // the memories that match this message. A turn for an outsider opens no
     // drawers and gets no handoff note.
     const turnStartedAt = Date.now();
+    // MEM-TRUST-01 Phase 0: step times before the model (measurement only).
+    const clock = currentChatRun()?.clock;
+    clock?.skip(turnStartedAt);
     let pack: ContextPack | null = null;
     let recall: MessageRecall = { text: '', items: [], hit: false };
     const lastUser = messages[messages.length - 1];
@@ -584,14 +587,18 @@ export async function executeChatTurn(reply: AgentReply, input: ChatTurnInput): 
     try {
       const drawers = await readableDrawers(agentConfig?.id, memoryDrawers, userId);
       loadedDrawers = drawers;
+      clock?.mark('drawers');
       pack = await consumeAdmittedMemory({userId,agentId:agentConfig?.id??'',drawers,project:drawers.find(d=>d.kind==='project')?.key??null,delegatedFrom:[],audience:channelTurn?'outsider':'owner',runId:input.runId??currentChatRun()?.runId},()=>contextPack({userId,agentId:agentConfig?.id??null,drawers,persona:resolvedSystemPrompt,scopeFacts:pinnedFacts,handoff:includeAgentMemory&&!channelTurn?input.handoff??null:null}));
       const admittedPack=pack;
       observeAdmittedContext(admittedPack.items);
       resolvedSystemPrompt = admittedPack.text;
+      clock?.mark('pack');
       // MEM-ACC-02: the recall query carries the names of what the conversation is about (no model).
       const recallQuery = await chatRecallQuery({ ownerId: userId, message: messageText(lastUser?.content), history: messages.slice(0, -1).slice(-60).map((m) => messageText(m.content)).filter(Boolean), openProjectSlug: drawers.find((d) => d.kind === 'project')?.key ?? null, drawers });
+      clock?.mark('query');
       recall = await consumeAdmittedMemory({userId,agentId:agentConfig?.id??'',drawers,project:drawers.find(d=>d.kind==='project')?.key??null,delegatedFrom:[],audience:channelTurn?'outsider':'owner',runId:input.runId??currentChatRun()?.runId},()=>messageRecall({userId,drawers,query:recallQuery.query,parts:recallQuery.parts,focus:recallQuery.focus,pack:admittedPack,agentId:agentConfig?.id??null}));
       observeAdmittedContext(recall.items);
+      clock?.mark('recall'); clock?.rerank(recall.engine);
     } catch (err) {
       taintRunAdmission('incomplete-memory-context');
       safeConsole.log('[Chat] Memory context unavailable', safeErrorFields(err));
@@ -690,6 +697,7 @@ export async function executeChatTurn(reply: AgentReply, input: ChatTurnInput): 
     { const run = currentChatRun(); if (run) run.usage = { model: resolvedModel, tokensIn: estimateTokens(resolvedSystemPrompt) + estimateTokens(systemPromptAppend ?? '') + turnMessages.reduce((n, m) => n + estimateTokens(messageText(m.content)), 0) }; }
     // MEM-CACHE-01: the reply trace (never for a turn that answers an outsider).
     const traceRun = !channelTurn && input.runId ? input.runId : undefined;
+    if (clock) { clock.mark('modelSetup'); clock.model(resolvedProvider, resolvedModel); }
     if (traceRun) {
       const promptTokens = estimateTokens(resolvedSystemPrompt) + estimateTokens(systemPromptAppend ?? '')
         + turnMessages.reduce((n, m) => n + estimateTokens(messageText(m.content)), 0);
@@ -710,12 +718,15 @@ export async function executeChatTurn(reply: AgentReply, input: ChatTurnInput): 
             // P9 (PRIV2): ids only; the places that stayed on this computer for this provider.
             ...(withheldLocal.length ? { staysLocal: withheldLocal.map(drawerId), provider: resolvedProvider } : {}),
           },
+          // MEM-TRUST-01 Phase 0: the steps so far; first word and completion are added when the reply ends.
+          ...(clock ? { timings: { ...clock.t, steps: { ...clock.t.steps } } } : {}),
         },
         packHit: !!pack?.hit, packChars: pack?.memoryChars ?? 0, promptTokens,
       })).catch((err) => safeConsole.log('[Chat] Recall trace not stored', safeErrorFields(err)));
     }
     if (stream) watchFirstWord(reply.raw as any, turnStartedAt, (ms) => {
       recordTtft(ms);
+      clock?.firstVisible(ms);
       if (traceRun) void consumeAdmittedMemory({userId,agentId:agentConfig?.id??'',drawers:loadedDrawers,project:loadedDrawers.find(d=>d.kind==='project')?.key??null,delegatedFrom:[],audience:'owner',runId:traceRun},()=>setTraceTtft(traceRun,ms)).catch(()=>{});
     });
     // CHAT-PRO-02 G: an LM Studio turn needs an LM Studio model id (`lmstudio:<name>`).

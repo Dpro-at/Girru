@@ -24,6 +24,7 @@ import { all, columnExists, one, run, sql, tableExists, type Step } from '../../
 import { percentile } from './metrics.js';
 import type { TraceItem } from './pack.js';
 import { parseDrawerId, drawerId as drawerIdOf } from '../drawers.js';
+import { readTimings, type TurnTimings } from './timings.js';
 
 export interface TraceContext {
   /** Messages of the conversation sent to the model in full. */
@@ -39,6 +40,8 @@ export interface TraceContext {
   numCtx: number;
   /** Drawers the reply loaded, and open drawers the agent may not read (MEM-GAPS-02). Absent on older traces. */
   drawers?: { loaded: string[]; noAccess: string[] };
+  /** MEM-TRUST-01 Phase 0: where the reply's time went (timings.ts). Absent on older traces. */
+  timings?: TurnTimings | null;
 }
 
 /** Why a drawer of the owner was not loaded into a reply. */
@@ -136,7 +139,8 @@ export async function memoryUsage(userId: string, memoryId: string, limit = 10):
 }
 
 async function saveTraceCurrent(t: TraceRecord): Promise<void> {
-  const selected=selectedMemoryExecution();if(selected){await selected.trace(t);return;}
+  // MEM-TRUST-01 Phase 0: the encrypted store accepts only its reviewed trace fields; timings stay out of it.
+  const selected=selectedMemoryExecution();if(selected){await selected.trace(t?.context && 'timings' in t.context ? { ...t, context: (({ timings: _t, ...rest }) => rest)(t.context) } : t);return;}
   if (!ID.test(t.runId) || !(await tableReady())) return;
   const createdAt = new Date().toISOString();
   const uses = await usesTableReady();
@@ -157,6 +161,22 @@ async function saveTraceCurrent(t: TraceRecord): Promise<void> {
 }
 
 /** Time to the first word of the reply, once per run. */
+/**
+ * MEM-TRUST-01 Phase 0: the reply's finished timings (first visible answer,
+ * completion, scheduler) go into the trace's context. This user's row only.
+ * The encrypted store keeps the timings saved with the trace (no update yet).
+ */
+async function setTraceTimingsCurrent(userId: string, runId: string, timings: TurnTimings): Promise<void> {
+  if (selectedMemoryExecution()) return;
+  if (!ID.test(runId) || !(await tableReady())) return;
+  await sql().tx(function* () {
+    const row = yield* one<{ context: string }>('SELECT context FROM memory_recall_traces WHERE run_id = ? AND user_id = ?', runId, userId);
+    if (!row) return;
+    const context = parse<Record<string, unknown>>(row.context, {});
+    yield* run('UPDATE memory_recall_traces SET context = ? WHERE run_id = ? AND user_id = ?', JSON.stringify({ ...context, timings }), runId, userId);
+  });
+}
+
 async function setTraceTtftCurrent(runId: string, ms: number): Promise<void> {
   const selected=selectedMemoryExecution();if(selected){await selected.traceTiming(runId,ms);return;}
   if (!ID.test(runId) || !(await tableReady())) return;
@@ -265,6 +285,7 @@ async function view(row: TraceRow): Promise<TraceView> {
   });
   const message = await sql().read(one<{ id: string }>("SELECT id FROM chat_messages WHERE run_id = ? AND role = 'assistant'", row.run_id)).catch(() => undefined);
   const context = parse<TraceContext>(row.context, {} as TraceContext);
+  context.timings = readTimings(context.timings);
   const drawers = context.drawers && Array.isArray(context.drawers.loaded) && Array.isArray(context.drawers.noAccess) ? context.drawers : null;
   return {
     runId: row.run_id, messageId: message?.id ?? null, sessionId: row.session_id, agentId: row.agent_id, createdAt: row.created_at,
@@ -319,3 +340,4 @@ export async function deleteSessionTraces(sessionId: string): Promise<void> {
 
 export function saveTrace(...args:Parameters<typeof saveTraceCurrent>):ReturnType<typeof saveTraceCurrent>{return consumeCurrentEncryptedMemoryScope(()=>saveTraceCurrent(...args));}
 export function setTraceTtft(...args:Parameters<typeof setTraceTtftCurrent>):ReturnType<typeof setTraceTtftCurrent>{return consumeCurrentEncryptedMemoryScope(()=>setTraceTtftCurrent(...args));}
+export function setTraceTimings(...args:Parameters<typeof setTraceTimingsCurrent>):ReturnType<typeof setTraceTimingsCurrent>{return consumeCurrentEncryptedMemoryScope(()=>setTraceTimingsCurrent(...args));}

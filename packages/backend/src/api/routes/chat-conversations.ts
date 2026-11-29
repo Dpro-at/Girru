@@ -83,6 +83,8 @@ import { refreshSummaries, type HistoryTurn } from '../../memory/context/summari
 import { approvalOutcomes, toolWorkRecords, type ApprovalOutcome } from '../../services/chat-tool-history.js';
 import { projectKeyOf } from '../../memory/project-keys.js';
 import { approvalNeeded } from '../../services/task-file-trust.js';
+import { TurnClock } from '../../memory/context/timings.js';
+import { setTraceTimings } from '../../memory/context/trace.js';
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{7,127}$/;
 /** A model id the chat may pick (local model names like qwen3.5:9b, or claude-…). */
@@ -194,6 +196,8 @@ interface TurnStart { code: number; body: Record<string, unknown>; retryAfter?: 
  * continuation after the owner decides a waiting approval (CHAT-BUILD-01).
  */
 export async function startTurn(t: { userId: string; role: string; c: Conversation; runId: string; message: string; queuedKey?: string; displayMessage?: string; model?: string; agentId?: string; images?: string[]; continuationMessageId?: string; onFinished?: (status: string) => Promise<void>; participantReply?: boolean; participantContext?: string; canStart?: () => Promise<boolean>; effectFence?:()=>Promise<boolean> }): Promise<TurnStart> {
+  // MEM-TRUST-01 Phase 0: the reply's times are measured from here (request accepted).
+  const arrivedAt = Date.now();
   await ensureChatRecovery();
   const { userId, c } = t;
   const b = { runId: t.runId, message: t.message, model: t.model, agentId: t.agentId };
@@ -291,7 +295,7 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
     // CHAT-BUILD-01 stage 3: the chat's Mode and Thinking, and the project's added folders the agent may read.
     chatMode: c.mode ?? 'auto', thinking: c.thinking ?? 'normal', ...(project?.folders.length ? { readRoots: project.folders.map((f) => f.path) } : {}),
     // CHAT-BUILD-01 stage 5: Steer now, and notices from tools (text that tried to give orders).
-    takeSteers: () => chatRuns.get(b.runId)?.takeSteers() ?? [], notice: (code, text) => chatRuns.get(b.runId)?.notice(code, text) };
+    takeSteers: () => chatRuns.get(b.runId)?.takeSteers() ?? [], notice: (code, text) => chatRuns.get(b.runId)?.notice(code, text), clock: new TurnClock(arrivedAt) };
   if(t.effectFence){const beforeTool=runContext.beforeTool.bind(runContext);runContext.beforeTool=async(name,params)=>{if(!await t.effectFence!()){chatRuns.get(b.runId)?.requestStop();throw Error('device_execution_fenced');}return beforeTool(name,params);};}
   if (t.canStart && !await t.canStart()) { await recoverStaleRun(b.runId).catch(() => false); return send(409, { code: 'group_paused' }); }
   chatRuns.start({
@@ -315,6 +319,8 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
       // CHAT-BUILD-01 stage 4: the stored reply keeps its model and estimated tokens (tokens by model).
       if (runContext.usage) await q.run("UPDATE chat_messages SET model = ?, tokens_in = ?, tokens_out = ? WHERE run_id = ? AND role = 'assistant'",
         runContext.usage.model.slice(0, 120), Math.round(runContext.usage.tokensIn), Math.ceil((chatRuns.get(b.runId)?.answer.length ?? 0) / 4), b.runId).catch(() => undefined);
+      // MEM-TRUST-01 Phase 0: first visible answer and completion go into the reply trace.
+      if (runContext.clock) await setTraceTimings(userId, b.runId, runContext.clock.complete()).catch(() => undefined);
       // MEM-CACHE-01: after the reply, the local model may rewrite a few quick summaries of older turns.
       void refreshSummaries({ sessionId: c.id, userId, turns }).catch(() => 0);
     },

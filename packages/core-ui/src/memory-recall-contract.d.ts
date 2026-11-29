@@ -22,6 +22,8 @@ export type RecallTrace = {
     summaries: Array<{ id: string; turns: number; source: SummarySource }>;
     fromCache: { pack: boolean; recall: boolean };
     budgetTokens: number; numCtx: number; packChars: number; promptTokens: number; ttftMs: number | null;
+    /** MEM-TRUST-01 Phase 0: where the reply's time went (absent on older traces). */
+    timings?: ReplyTimings;
     /** Drawers the reply loaded; open drawers this agent may not read. Absent on older traces. */
     drawers?: { loaded: string[]; noAccess: string[] };
   };
@@ -50,3 +52,17 @@ export function memoryRecallPath(path: string): { route: 'metrics' | 'message' |
 export function memoryRecallRoute(path: string): boolean;
 export function allowedMemoryRecall(method: string, path: string, body?: unknown): boolean;
 export function memoryRecallResponse(path: string, status: number, body: unknown): unknown;
+
+/** MEM-TRUST-01 Phase 0: one reply's timings, in milliseconds (memory/context/timings.ts). */
+export interface ReplyTimings {
+  provider: string | null; model: string | null;
+  /** true = the local model was already loaded; false = loaded for this reply; null = not known. */
+  modelLoaded: boolean | null; modelLoadMs: number | null;
+  /** Request accepted → memory work starts. */
+  beforeTurnMs: number | null;
+  steps: Partial<Record<'drawers' | 'pack' | 'query' | 'recall' | 'modelSetup', number>>;
+  rerankMs: number | null; fellBack: boolean | null;
+  scheduler: { waitedMs: number; ranDuringReply: number } | null;
+  /** Request accepted → first word shown / reply finished. */
+  firstVisibleMs: number | null; completeMs: number | null;
+}

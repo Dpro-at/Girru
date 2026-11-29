@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { ToolResult } from '../tools/types.js';
+import type { TurnClock } from '../memory/context/timings.js';
 
 /** Trusted execution context, never read from model arguments or HTTP bodies. */
 /** CHAT-BUILD-01 stage 3 (CH3): how freely the team works in this chat; never looser than the agent's own rules. */
@@ -20,6 +21,8 @@ export interface ChatRunContext {
   /** A notice shown in the chat (a tool result that tried to give orders, the chat summed up). */
   notice?: (code: string, text?: string) => void;
   failed?: boolean;
+  /** MEM-TRUST-01 Phase 0: where this reply's time goes (measurement only). */
+  clock?: TurnClock;
   beforeTool(name: string, params: Record<string, unknown>): Promise<string>;
   afterTool(id: string, result: ToolResult): Promise<void>;
 }
