@@ -26,7 +26,9 @@ function useStore<S>(c: { subscribe: (fn: () => void) => () => void; getSnapshot
   return useSyncExternalStore(c.subscribe, c.getSnapshot, c.getSnapshot);
 }
 
-export function StateChip({ state }: { state: FileState }) {
+export function StateChip({ state, off = false }: { state: FileState; off?: boolean }) {
+  // MEM-TRUST-01 (B5): files off = nothing is written, whatever Girru would write.
+  if (off && state !== 'folder_not_found') return <span className="dk-chip dk-state" data-tone="mute">Off</span>;
   return <span className="dk-chip dk-state" data-tone={STATE_TONE[state]}>{STATE_WORD[state]}</span>;
 }
 
@@ -71,13 +73,14 @@ export function ProjectFilesView({ c, onMenu, searchRef }: { c: ProjectFilesCont
     onContextMenu={e => { c.select(p.projectId); onMenu(e, p); }}>
     <span className="dk-row-icon"><Tile name={p.name}/></span>
     <span className="dk-row-text"><span className="dk-row-main">{p.name}</span><span className="dk-row-sub" title={p.folder ?? undefined}>{projectLine(p)}</span></span>
-    <StateChip state={p.state}/>
+    <StateChip state={p.state} off={!p.writeFiles}/>
   </div>;
   return <div className="dk-list" tabIndex={0} role="listbox" aria-label="Projects" onKeyDown={keys}>
     <div className="dk-pad"><label className="dk-search"><UiIcon name="search" size={13}/><input ref={searchRef} type="search" placeholder="Search projects" aria-label={`Search projects (${mod}F)`} value={s.query} onChange={e => c.setQuery(e.target.value)}/></label></div>
     {g.needs.length > 0 && <section className="dk-list-group"><h3>Needs you</h3>{g.needs.map(row)}</section>}
     {g.rest.length > 0 && <section className="dk-list-group"><h3>Up to date</h3>{g.rest.map(row)}</section>}
-    {!g.needs.length && !g.rest.length && <div className="dk-empty"><p>No project matches.</p></div>}
+    {g.off.length > 0 && <section className="dk-list-group"><h3>Files off</h3>{g.off.map(row)}</section>}
+    {!g.needs.length && !g.rest.length && !g.off.length && <div className="dk-empty"><p>No project matches.</p></div>}
   </div>;
 }
 
@@ -108,7 +111,7 @@ export function ProjectFilesInspector({ c, d, project, onMenu, client, onFileMen
         <span className="dk-row-sub">{f.what}{f.state === 'changed_in_both' ? ' · changed in the folder and in Girru' : f.version !== null ? ` · version ${f.version}` : ''}</span>
         {f.reason && f.state !== 'up_to_date' && <span className="dk-row-sub">{f.reason}</span>}</span>
       {client && path && <OpenInCodeIcon client={client} path={path} say={say}/>}
-      <StateChip state={f.state}/>
+      <StateChip state={f.state} off={!p.writeFiles}/>
       {f.state === 'changed_in_both' && comparable(f.path) && <span className="actions dk-pf-actions">
         <button type="button" disabled={s.busy} onClick={() => void c.openCompare(p.projectId, f.path)}>Compare…</button>
         <button type="button" className="primary" disabled={s.busy} onClick={() => void applyGirru(c, d, p, f.path)}>Use Girru’s version</button></span>}

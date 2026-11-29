@@ -108,6 +108,14 @@ export class MemoryExplorerController extends Store<ExplorerState> {
     } catch { if (this.getSnapshot().open === id) this.publish({ versions: [] }); }
   }
   close() { this.publish({ open: null, versions: null, full: null, detail: null, editing: false, moving: false, confirmForget: false }); }
+  /** MEM-TRUST-01 (B3): after an Undo the list and the open memory's panel are read again, so neither keeps the undone text. */
+  async afterUndo() {
+    const open = this.getSnapshot().open;
+    await this.load();
+    if (!open) return;
+    if (this.item(open)) await this.openMemory(open);
+    else this.close();
+  }
   setSource(source: string) { this.publish({ source }); void this.load(); }
   setAgent(agent: string) { this.publish({ agent }); void this.load(); }
   setTrust(trust: ExplorerState['trust']) { this.publish({ trust }); void this.load(); }
@@ -146,8 +154,9 @@ export class MemoryExplorerController extends Store<ExplorerState> {
       const changed = r.status === 409 ? (r.body as { code?: string; current?: { content: string; version: number } } | null) : null;
       if (changed?.code === 'version_conflict' && changed.current) { this.publish({ busy: false, conflict: changed.current }); return false; }
       if (r.status !== 200) { this.publish({ busy: false, notice: 'The change was not saved.' }); return false; }
-      const m = (r.body as { memory: MemoryItem }).memory;
-      this.publish({ busy: false, editing: false, conflict: null, items: s.items.map(x => (x.id === i.id ? { ...x, preview: m.content.slice(0, 400), importance: m.importance } : x)) });
+      const { memory: m, readable } = r.body as { memory: MemoryItem; readable?: { title: string; lines: string } };
+      // MEM-TRUST-01 (B2): the row shows its title and lines, so both follow the saved text (the server's own wording; none -> the preview).
+      this.publish({ busy: false, editing: false, conflict: null, items: s.items.map(x => (x.id === i.id ? { ...x, preview: m.content.slice(0, 400), importance: m.importance, title: readable?.title ?? '', lines: readable?.lines ?? '' } : x)) });
       await this.openMemory(i.id);
       return true;
     } catch { this.publish({ busy: false, notice: 'The change was not saved (no connection).' }); return false; }

@@ -144,3 +144,19 @@ test('task page: number and who worked on it only when the backend sends a numbe
   } else assert.fail('the task route parses');
   assert.equal(workedWhen('2026-11-03', '2026-11-03T09:30', new Date(2026, 10, 3, 12)), 'today 09:30');
 });
+
+test('MEM-TRUST-01 B5: files off is never "Writing…" or "Up to date"; it has its own group and an Off chip', () => {
+  const React = require('../node_modules/react');
+  const { renderToStaticMarkup } = require('../node_modules/react-dom/server');
+  const { StateChip } = require('../src/MemoryProjectFiles.tsx');
+  const off = proj('d', 'Demo', 'waiting', [file('AGENTS.md', 'waiting')], { writeFiles: false });
+  const on = proj('e', 'Echo', 'up_to_date', []);
+  assert.equal(projectLine(off), 'Files are not written', 'no "Writing…" while files are off');
+  const g = groupProjects([off, on]);
+  assert.deepEqual(g.off.map(p => p.projectId), ['d']);
+  assert.deepEqual(g.rest.map(p => p.projectId), ['e'], 'files off is not listed under "Up to date"');
+  assert.deepEqual(g.needs, []);
+  const chip = renderToStaticMarkup(React.createElement(StateChip, { state: 'waiting', off: true }));
+  assert.ok(chip.includes('>Off<') && !chip.includes('Waiting'), chip);
+  assert.ok(renderToStaticMarkup(React.createElement(StateChip, { state: 'folder_not_found', off: true })).includes('Folder not found'), 'a missing folder still says so');
+});

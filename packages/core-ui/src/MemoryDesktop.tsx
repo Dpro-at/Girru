@@ -218,7 +218,7 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
       else if (cmd && key === 'e' && !e.shiftKey && p9Ref.current && k.d.getSnapshot().place.startsWith('people:') && !k.d.getSnapshot().extra) { e.preventDefault(); setSheet({ kind: 'export-person', key: k.d.getSnapshot().place.slice(7) }); }
       else if (cmd && key === 'n' && !e.shiftKey) { e.preventDefault(); k.x.startAdd(); setSheet({ kind: 'remember' }); }
       else if (cmd && key === 'f') { e.preventDefault(); searchRef.current?.focus(); }
-      else if (cmd && key === 'z' && !e.shiftKey && !typing) { e.preventDefault(); void k.d.undo().then(() => { void k.x.load(); void k.sc.load(true); }); }
+      else if (cmd && key === 'z' && !e.shiftKey && !typing) { e.preventDefault(); void k.d.undo().then(() => { void k.x.afterUndo(); void k.sc.load(true); }); }
       else if (cmd && e.shiftKey && key === 'm') { e.preventDefault(); k.d.setExtra('map'); }
       else if (cmd && e.shiftKey && key === 'v' && !typing && p9bRef.current) { const id = k.x.getSnapshot().open; if (id && k.tr.getSnapshot().trust[id]?.level !== 'verified') { e.preventDefault(); void k.tr.verify(id); } }
       else if (cmd && key === 'm' && !typing) { const i = k.x.item(k.x.getSnapshot().open); if (i) { e.preventDefault(); void k.mv.open({ id: i.id, text: i.preview, drawerId: i.drawerId, topicKey: i.topicKey }); } }
@@ -392,7 +392,7 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
           <Popover open={filters} onClose={() => setFilters(false)} label="Filter"><FilterPopover k={k} tree={ss.tree} agents={ss.agents}/></Popover></span>}
         {place === 'needs' && p9b && !ds.extra && <NeedsViews c={tr} waiting={decide}/>}
         {place === 'needs' && needsView === 'decide' && <IconButton icon={ds.needsMode === 'one' ? 'list' : 'inbox'} label={ds.needsMode === 'one' ? 'Show as a list' : 'One at a time'} onClick={() => d.setNeedsMode(ds.needsMode === 'one' ? 'list' : 'one')}/>}
-        {ds.undoDepth > 0 && <IconButton icon="undo" label="Undo" shortcut={`${mod}Z`} disabled={ds.busy} onClick={() => void d.undo().then(() => { void x.load(); void sc.load(true); })}/>}
+        {ds.undoDepth > 0 && <IconButton icon="undo" label="Undo" shortcut={`${mod}Z`} disabled={ds.busy} onClick={() => void d.undo().then(() => { void x.afterUndo(); void sc.load(true); })}/>}
         {place === 'helper' && !ds.extra && onOpenSettings && <IconButton icon="gear" label="Memory helper settings" onClick={() => onOpenSettings('schedule')}/>}
         <IconButton icon="more" label="More" onClick={e => menu.at(e, moreMenu)}/>
       </header>
@@ -408,7 +408,7 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
     </div>
     {inspector && <aside className="dk-inspector" aria-label="Details">{inspector}</aside>}
     <ContextMenu menu={menu.menu} onClose={menu.close}/>
-    {sheet?.kind === 'remember' && xs.adding && <RememberSheet k={k} onClose={() => { x.cancelAdd(); setSheet(null); }} onSaved={() => { setSheet(null); d.say(xs.adding?.drawer.kind === 'project' ? `Remembered in ${xs.adding.drawer.key}.` : 'Remembered.'); void sc.load(true); }}/>}
+    {sheet?.kind === 'remember' && xs.adding && <RememberSheet k={k} onClose={() => { x.cancelAdd(); setSheet(null); }} onSaved={() => { setSheet(null); d.say(xs.adding?.drawer.kind === 'project' ? `Remembered in ${ss?.tree?.projects.find(p => p.slug === xs.adding!.drawer.key)?.name ?? drawerName(`project:${xs.adding.drawer.key}`)}.` : 'Remembered.'); void sc.load(true); }}/>}
     {sheet?.kind === 'history' && <HistorySheet k={k} onClose={() => setSheet(null)}/>}
     {sheet?.kind === 'weekly' && <WeeklySheet k={k} onClose={() => setSheet(null)} onOpen={() => { setSheet(null); d.open('all'); x.setSince('7'); }} onSettings={() => { setSheet(null); onOpenSettings?.('rules'); }}/>}
     {sheet?.kind === 'group' && <GroupSheet k={k} projects={sheet.projects} onClose={() => setSheet(null)}/>}
@@ -425,7 +425,7 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
     {p9 && sheet?.kind === 'forget-person' && <ForgetPersonSheet c={pp} personKey={sheet.key} onClose={() => setSheet(null)} onExport={() => setSheet({ kind: 'export-person', key: sheet.key })}
       onForgotten={text => { setSheet(null); if (d.getSnapshot().place === `people:${sheet.key}`) d.open('people'); d.say(text); void x.load(); void sc.load(true); void rv.load(); }}/>}
     {p6 && <CompareSheet c={pf} d={d}/>}
-    <Notice toast={ds.toast} onUndo={() => void d.undo().then(() => { void x.load(); void sc.load(true); })} onShow={ds.toast?.show ? () => d.open(ds.toast!.show!) : undefined} onDone={id => d.dismiss(id)}/>
+    <Notice toast={ds.toast} onUndo={() => void d.undo().then(() => { void x.afterUndo(); void sc.load(true); })} onShow={ds.toast?.show ? () => d.open(ds.toast!.show!) : undefined} onDone={id => d.dismiss(id)}/>
     <Notice toast={trustToast} onUndo={() => { void trustUndo.current?.(); trustUndo.current = null; setTrustToast(null); }} onDone={id => setTrustToast(t => (t?.id === id ? null : t))}/>
   </section></P3.Provider>;
 }

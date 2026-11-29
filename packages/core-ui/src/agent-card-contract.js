@@ -118,6 +118,10 @@ function persona(x) {
     locked: x.locked === true, note: typeof x.note === 'string' ? str(x.note, 500) : null, source: str(x.source, 20), createdAt: typeof x.createdAt === 'string' ? str(x.createdAt, 40) : null };
 }
 
+/** MEM-TRUST-01 (B2): `{ title, lines }` of a saved memory (memory/readable.ts limits 90 / 240), else null. */
+function readableOf(x) {
+  return record(x) && typeof x.title === 'string' && typeof x.lines === 'string' ? { title: x.title.slice(0, 120), lines: x.lines.slice(0, 300) } : null;
+}
 export function memoryItem(x) {
   if (!record(x) || !memoryId(x.id) || !memoryTypes.includes(x.type) || typeof x.content !== 'string') fail();
   const imp = Number.isInteger(x.importance) ? x.importance : Number.isFinite(x.importanceScore) ? Math.round(x.importanceScore * 10) : 5;
@@ -183,7 +187,8 @@ export function agentCardResponse(path, status, body) {
       if (!Array.isArray(body.drawers)) fail();
       return { drawers: body.drawers.filter(d => record(d) && drawerKinds.includes(d.kind)).slice(0, 1000).map(d => ({ kind: d.kind, ...(typeof d.key === 'string' ? { key: str(d.key, 128) } : {}), count: Number.isSafeInteger(d.count) ? d.count : 0 })) };
     case 'search': return { memories: (Array.isArray(body.memories) ? body.memories : Array.isArray(body.results) ? body.results.map(r => r.memory ?? r) : []).slice(0, 50).map(memoryItem) };
-    case 'memory': return record(body.memory) ? { memory: memoryItem(body.memory) } : { ok: body.success === true };
+    // MEM-TRUST-01 (B2): a saved memory's list title and lines (server wording), bounded like the explorer row.
+    case 'memory': return record(body.memory) ? { memory: memoryItem(body.memory), ...(readableOf(body.readable) ? { readable: readableOf(body.readable) } : {}) } : { ok: body.success === true };
     case 'memory-forget': return { ok: body.success === true };
     case 'memory-versions':
       if (!Array.isArray(body.versions)) fail();

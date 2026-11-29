@@ -35,7 +35,7 @@ function backend() {
       { version: 1, change: 'create', type: 'fact', content: 'Likes tea.', createdAt: '2026-07-30T08:00:00.000Z', createdBy: 'import', reason: null, proposalId: null },
       { version: 2, change: 'update', type: 'fact', content: 'Mohamed drinks tea every morning.', createdAt: '2026-08-12T08:00:00.000Z', createdBy: 'f3a1-owner-uuid', reason: null, proposalId: null },
       { version: 3, change: 'update', type: 'fact', content: 'صار ما يشرب شاي، بس قهوة بدون سكر.', createdAt: '2026-10-21T08:00:00.000Z', createdBy: 'f3a1-owner-uuid', reason: null, proposalId: 'p-1' }] });
-    if (r.path === `/api/memory/${id(1)}` && r.method === 'PUT') return project(200, { memory: { id: id(1), type: 'fact', content: r.body.content, importance: 8, drawer: { kind: 'owner' }, createdAt: '2026-10-21T09:00:00.000Z' } });
+    if (r.path === `/api/memory/${id(1)}` && r.method === 'PUT') return project(200, { memory: { id: id(1), type: 'fact', content: r.body.content, importance: 8, drawer: { kind: 'owner' }, createdAt: '2026-10-21T09:00:00.000Z' }, readable: { title: `T:${r.body.content}`, lines: 'L' } });
     if (r.path === `/api/memory/${id(1)}/move`) return project(200, { memory: { id: id(1) }, from: 'owner', to: r.body.drawer });
     if (r.path.endsWith('/forget')) return project(200, { success: true });
     if (r.path === '/api/memory/search') return project(200, { memories: [{ id: id(1), type: 'fact', content: 'صار ما يشرب شاي', importance: 8, drawer: { kind: 'owner' }, createdAt: '2026-10-21T08:00:00.000Z', topicKey: 'owner-drinks' }] });
@@ -103,4 +103,20 @@ test('embedded agent explorer never widens its scope or uses global meaning sear
  assert.equal(c.getSnapshot().scope,'agent:sample-main');assert.ok(calls.length>=2);
  for(const r of calls){assert.equal(r.method,'GET');assert.equal(new URLSearchParams(r.path.split('?')[1]).get('scope'),'agent:sample-main');}
  const html=renderToStaticMarkup(React.createElement(Explorer,{c,agents:{'sample-main':'Example'}}));assert.doesNotMatch(html,/Any agent|All drawers/);assert.match(html,/Search this agent/);c.dispose();
+});
+
+test('MEM-TRUST-01 B2/B3: a saved edit renames its list row; Undo reads the open memory again', async () => {
+  const { client, calls } = backend();
+  const c = new MemoryExplorerController(client);
+  await c.load(); await c.openMemory(id(1));
+  c.startEdit(); c.editDraft('Coffee, no sugar.'); assert.equal(await c.saveEdit(), true);
+  const row1 = c.item(id(1));
+  assert.equal(row1.title, 'T:Coffee, no sugar.', 'the row title follows the saved text (B2)');
+  assert.equal(row1.lines, 'L');
+  const before = calls.filter(r => r.path === `/api/memory/${id(1)}/versions`).length;
+  await c.afterUndo();
+  assert.equal(c.getSnapshot().open, id(1), 'the memory stays open');
+  assert.equal(calls.filter(r => r.path === `/api/memory/${id(1)}/versions`).length, before + 1, 'its panel is read again (B3)');
+  assert.equal(c.getSnapshot().full, 'صار ما يشرب شاي، بس قهوة بدون سكر.', 'the panel shows the text the server has now');
+  c.dispose();
 });
