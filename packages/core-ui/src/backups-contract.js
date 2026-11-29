@@ -21,14 +21,15 @@ const DEST_FIELDS = {
   sftp: { str: { host: 255, username: 128, path: 1024, password: 1024, privateKey: 16384, passphrase: 1024 }, num: ['port'], req: ['host', 'username'], oneOf: ['password', 'privateKey'] },
   webdav: { str: { url: 1024, username: 128, password: 1024 }, req: ['url', 'username', 'password'] },
   s3: { str: { endpoint: 1024, bucket: 63, accessKeyId: 128, secretAccessKey: 1024, region: 64, prefix: 512 }, req: ['endpoint', 'bucket', 'accessKeyId', 'secretAccessKey'] },
-  // Dropbox carries no pasted secret: connectionId references the vault sign-in the Connect flow stored; account is a display-only email.
+  // A connected cloud place carries no pasted secret: connectionId references the vault sign-in the Connect flow stored; account is a display-only email.
   dropbox: { str: { connectionId: 64, account: 256 }, req: ['connectionId'] },
+  gdrive: { str: { connectionId: 64, account: 256 }, req: ['connectionId'] },
 };
 const labelOk = (l) => l === undefined || (typeof l === 'string' && l.length <= 120);
 function allowAddDestination(body) {
   if (!record(body) || typeof body.type !== 'string' || !body.type || body.type.length > 16) return false;
-  // Cloud places still to build carry no settings here; the server answers "needs_connect". (Dropbox is connectable now, so it goes through DEST_FIELDS below.)
-  if (body.type === 'gdrive' || body.type === 'onedrive') return Object.keys(body).every((k) => k === 'type' || k === 'label') && labelOk(body.label);
+  // Cloud places still to build carry no settings here; the server answers "needs_connect". (Dropbox and Google Drive are connectable now, so they go through DEST_FIELDS below.)
+  if (body.type === 'onedrive') return Object.keys(body).every((k) => k === 'type' || k === 'label') && labelOk(body.label);
   const spec = DEST_FIELDS[body.type];
   if (!spec) return false;
   const allowed = new Set(['type', 'label', ...Object.keys(spec.str || {}), ...(spec.num || [])]);
@@ -70,7 +71,7 @@ export function allowedBackups(method, path, body) {
     return method === 'POST' && allowAddDestination(body);
   }
   if (r.kind === 'dest-try') return method === 'POST' && allowAddDestination(body);
-  if (r.kind === 'cloud-connect') return method === 'POST' && record(body) && Object.keys(body).every((k) => k === 'provider' || k === 'appKey') && typeof body.provider === 'string' && body.provider.length > 0 && body.provider.length <= 16 && typeof body.appKey === 'string' && body.appKey.length > 0 && body.appKey.length <= 128;
+  if (r.kind === 'cloud-connect') return method === 'POST' && record(body) && Object.keys(body).every((k) => k === 'provider' || k === 'appKey' || k === 'appSecret') && typeof body.provider === 'string' && body.provider.length > 0 && body.provider.length <= 16 && typeof body.appKey === 'string' && body.appKey.length > 0 && body.appKey.length <= 128 && (body.appSecret === undefined || (typeof body.appSecret === 'string' && body.appSecret.length > 0 && body.appSecret.length <= 512));
   if (r.kind === 'cloud-poll') return method === 'GET' && body === undefined;
   if (r.kind === 'cloud-cancel') return method === 'POST' && body === undefined;
   if (r.kind === 'ssh-hosts') return method === 'GET' && body === undefined;
@@ -107,7 +108,7 @@ const DEST_TYPES = ['folder', 'sftp', 'webdav', 's3', 'gdrive', 'dropbox', 'oned
 // secrets live in the vault, keyed by credentialId, which is also never projected).
 const SAFE_CONFIG = {
   folder: ['folder'], sftp: ['host', 'port', 'username', 'path', 'hostKeyHash'], webdav: ['url', 'username'],
-  s3: ['endpoint', 'region', 'bucket', 'prefix', 'accessKeyId'], gdrive: [], dropbox: ['account'], onedrive: [],
+  s3: ['endpoint', 'region', 'bucket', 'prefix', 'accessKeyId'], gdrive: ['account'], dropbox: ['account'], onedrive: [],
 };
 /** A backup place: its label and non-secret settings plus status — never any secret. */
 function destination(d) {
