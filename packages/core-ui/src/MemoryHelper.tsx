@@ -14,7 +14,7 @@ import { MEMORY_HELPER_PATH, MEMORY_HELPER_RETRY_PATH, MEMORY_HELPER_SETTINGS_PA
 import type { HelperRam, HelperReply, HelperSettings, HelperSettingsReply, HelperStatus, WorkerCandidate } from './memory-helper-contract.js';
 import { Popover } from './desktop-ui';
 import { UiIcon } from './ui-icons';
-import { NightWorkController, nightPillWord, nightPillEnd } from './MemoryNightWork';
+import { NightWorkController, nightPillWord, nightPillEnd, nightPillShort } from './MemoryNightWork';
 
 export type HelperState = Readonly<{
   /** `off`: the switch is off or this person may not see it (404/403); nothing shows. */
@@ -248,10 +248,12 @@ export function FooterHelperPill({ client, onOpen }: { client: Requester; onOpen
   if (!onOpen) return st.status.phase === 'ready' ? null : <Pill st={st} c={c} place="footer"/>;
   const s = st.status, w = stepWord(s, st.needsYou);
   const nightWord = w.word === 'Ready' ? nightPillWord(ns) : null;
-  const label = nightWord ? `Memory helper · ${nightWord}` : w.word === 'Ready' ? 'Memory helper' : `Memory helper · ${w.word}`;
-  return <button type="button" className="status-item helper-pill" data-state={ns.running && nightWord ? 'working' : nightWord && ns.waiting ? 'waiting' : s.phase === 'ready' && !st.needsYou ? 'ready' : st.needsYou ? 'needs-you' : s.phase === 'fallback' ? 'paused' : 'working'}
-    title="Memory helper (Memory › Memory helper)" aria-label={label} onClick={onOpen}>
-    <span className="helper-dot" aria-hidden="true"/><UiIcon name="brain" size={12}/><span>{label}</span>
+  const short = w.word === 'Ready' ? nightPillShort(ns) : null;
+  const word = short ? short.word : w.word === 'Ready' ? 'Memory helper' : w.word;
+  const state = short ? short.state : s.phase === 'ready' && !st.needsYou ? 'ready' : st.needsYou ? 'needs-you' : s.phase === 'fallback' ? 'paused' : 'working';
+  const tip = `Memory helper${nightWord ? ` · ${nightWord}` : w.word === 'Ready' ? '' : ` · ${w.word}`} (opens Memory › Memory helper)`;
+  return <button type="button" className="status-item helper-pill" data-state={state} title={tip} aria-label={tip} onClick={onOpen}>
+    <span className="helper-dot" aria-hidden="true"/><UiIcon name="brain" size={12}/><span>{word}</span>
   </button>;
 }
 

@@ -99,6 +99,14 @@ export function nightPillWord(ns: { running: boolean; now: NightNow | null; even
   const end = nightPillEnd(ns);
   return end !== null && nowMs - end < 60_000 ? ns.events[0]!.text.slice(0, 80) : null;
 }
+/** MEM-LIVE-02 (Mohamed 2026-11-29): the footer says one word, its dot's colour shows the state; the long words go in the tooltip. */
+export function nightPillShort(ns: Parameters<typeof nightPillWord>[0], nowMs = Date.now()): { word: 'Working' | 'Waiting' | 'Done' | 'Stopped'; state: 'working' | 'waiting' | 'done' | 'stopped' } | null {
+  if (ns.running) return { word: 'Working', state: 'working' };
+  if (ns.waiting) return { word: 'Waiting', state: 'waiting' };
+  const end = nightPillEnd(ns);
+  if (end === null || nowMs - end >= 60_000) return null;
+  return ns.events[0]!.kind === 'stopped' ? { word: 'Stopped', state: 'stopped' } : { word: 'Done', state: 'done' };
+}
 /** When the last run ended, for the footer's one minute of "Done: …" (MEM-LIVE-02: also a run too short for the footer to see running). */
 export function nightPillEnd(ns: { finishedAt: number | null; events: NightEvent[] }): number | null {
   const top = ns.events[0];

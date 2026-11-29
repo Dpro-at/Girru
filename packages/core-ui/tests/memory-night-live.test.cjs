@@ -121,3 +121,34 @@ test('Run now on the page makes the footer read again at once', async () => {
   assert.ok(paths.footer.length > before, 'the footer read again');
   footer.dispose(); page.dispose();
 });
+
+// MEM-LIVE-02 (board v5): the top card says the state in one word, with one sentence and one button.
+test('the state card: working, waiting, off, first night, resting', () => {
+  const { nightCardState, nightCardLine, NightStateCard } = require('../src/MemoryHelperPlace.tsx');
+  const settings = { enabled: true, from: '01:00', to: '06:00' };
+  const base = { running: false, waiting: null, settings, last: null, events: [], now: null };
+  assert.equal(nightCardState({ ...base, running: true }), 'working');
+  assert.equal(nightCardState({ ...base, waiting: { reason: 'low_ram', since: 'x' } }), 'waiting');
+  assert.equal(nightCardState({ ...base, settings: { ...settings, enabled: false } }), 'off');
+  assert.equal(nightCardState(base), 'first');
+  const quiet = [{ at: '2026-11-29T02:18:00.000Z', kind: 'done', text: 'Done: nothing new to read', project: null }];
+  assert.equal(nightCardState({ ...base, events: quiet }), 'resting');
+  assert.match(nightCardLine('resting', { ...base, events: quiet }), /^Last run .+: nothing new to read · next run tonight at 01:00$/);
+  const working = [{ at: '2026-11-29T01:04:00.000Z', kind: 'start', text: 'Started (Run now)', project: null }];
+  assert.match(nightCardLine('working', { ...base, now: NOW, events: working }), /^Reading the files that changed · started .+ with Run now$/);
+  const html = renderToStaticMarkup(React.createElement(NightStateCard, { state: 'working', line: 'x', now: NOW, step: 'read', projectName: s => s, button: React.createElement('button', null, 'Stop') }));
+  assert.ok(html.includes('data-state="working"') && html.includes('Working now') && html.includes('docs/storage-map.md') && html.includes('Stop'));
+  const off = renderToStaticMarkup(React.createElement(NightStateCard, { state: 'off', line: 'y', now: null, step: null, projectName: s => s, button: null }));
+  assert.ok(off.includes('Night work is off') && !off.includes('night-card-live'));
+});
+
+test('footer: one word, its dot colour by state', () => {
+  const { nightPillShort } = require('../src/MemoryNightWork.tsx');
+  const at = Date.parse('2026-11-29T02:00:00.000Z');
+  assert.deepEqual(nightPillShort({ running: true, now: NOW, events: [], finishedAt: null }), { word: 'Working', state: 'working' });
+  assert.deepEqual(nightPillShort({ running: false, now: null, events: [], finishedAt: null, waiting: { reason: 'low_ram', since: 'x' } }), { word: 'Waiting', state: 'waiting' });
+  const done = [{ at: '2026-11-29T02:00:00.000Z', kind: 'done', text: 'Done: 81 files read, 0 summaries, 0 ideas', project: null }];
+  assert.deepEqual(nightPillShort({ running: false, now: null, events: done, finishedAt: null }, at + 1_000), { word: 'Done', state: 'done' });
+  assert.deepEqual(nightPillShort({ running: false, now: null, events: [{ ...done[0], kind: 'stopped' }], finishedAt: null }, at + 1_000), { word: 'Stopped', state: 'stopped' });
+  assert.equal(nightPillShort({ running: false, now: null, events: done, finishedAt: null }, at + 61_000), null);
+});
