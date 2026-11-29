@@ -27,7 +27,7 @@ import { redactImportText } from '../import/redact.js';
 import { chunkMarkdown } from '../import/pipeline.js';
 import { learn } from '../learning.js';
 import { storeP6Enabled } from '../../services/store-p6.js';
-import { projectDrawer } from './brief.js';
+import { projectDrawer, withoutFactMarks } from './brief.js';
 import { claudeProjectDir, type BridgeClient } from './clients.js';
 import { outsideManaged, MAX_MANAGED_FILE_BYTES } from './managed-files.js';
 import { audit, markChunk, seenChunks } from './store.js';
@@ -79,6 +79,8 @@ export async function runBackflow(ownerId: string, project: Project, opts: { hom
     if (text.includes('\0')) continue;
     out.files++;
     if (src.outsideOnly) text = outsideManaged(text);
+    // MEM-TRUST-01: a line copied from Girru's section keeps no hidden memory id in a proposal.
+    text = withoutFactMarks(text);
     let clean: string;
     try { clean = redactImportText(text).text; } catch { continue; }
     // Opaque per-file key: the path never leaves this function.

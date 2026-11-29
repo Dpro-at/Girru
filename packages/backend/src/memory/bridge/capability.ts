@@ -28,6 +28,7 @@ export const TOOL_SCOPE: Record<string, CapabilityScope> = {
   latest_handoff: 'brief:read',
   project_design: 'brief:read',
   memory_search: 'memory:read',
+  memory_where: 'memory:read',
   memory_propose: 'memory:propose',
   handoff_write: 'handoff:write',
   // STORE-MAP-01 P6: the one memory contract (AG2); writes through a coding app are reviewed, so save and supersede need propose.

@@ -5,7 +5,7 @@ import {assertNoDefaultMemoryAccess} from '../encryption/execution-context.js';
  *
  *   owner        status, kill switch per CLI, managed files (preview -> confirm),
  *                registration (preview -> confirm -> undo), back-flow, sync
- *   MCP server   read tools (project_brief, pinned_facts, latest_handoff, memory_search, project_design)
+ *   MCP server   read tools (project_brief, pinned_facts, latest_handoff, memory_search, memory_where, project_design)
  *                and write tools that only create review proposals (memory_propose)
  *                or handoff notes (handoff_write), for the project whose folder the
  *                CLI runs in; nothing for a folder Girru does not know
@@ -433,7 +433,7 @@ export async function writeUnifiedSection(projectId: string): Promise<FilesPrevi
 
 // --- MCP server ------------------------------------------------------------
 
-export const MCP_TOOLS = ['project_brief', 'pinned_facts', 'latest_handoff', 'memory_search', 'project_design', 'memory_propose', 'handoff_write'] as const;
+export const MCP_TOOLS = ['project_brief', 'pinned_facts', 'latest_handoff', 'memory_search', 'memory_where', 'project_design', 'memory_propose', 'handoff_write'] as const;
 export type McpTool = (typeof MCP_TOOLS)[number];
 
 /** Session start of the MCP server: install proof -> the CLI's token (only while the CLI is on). */
@@ -538,6 +538,17 @@ export async function mcpCall(c: unknown, token: unknown, cwd: unknown, tool: un
       let results = hits.slice(0, limit).map((h) => ({ id: h.memory.id, content: clean(h.memory.content), score: Number(h.similarity.toFixed(3)) }));
       if (p6) results = capAnswer(results);
       return { text: results.length ? results.map((r) => `- ${r.content}`).join('\n') : 'Nothing found in this project.', data: { results } };
+    }
+    case 'memory_where': {
+      // MEM-TRUST-01 (per-fact ids): which of this project's files hold one memory, and at which version.
+      const { memoryWhere, whereText, WhereError } = await import('./where.js');
+      try {
+        const w = await memoryWhere(ownerId, project, a.id, company);
+        return { text: whereText(w), data: { where: w } };
+      } catch (err) {
+        if (err instanceof WhereError) throw new BridgeError(err.message, err.status, err.code);
+        throw err;
+      }
     }
     case 'project_design': {
       // DESIGN-FIND-01: the design Girru found for this project (the same text as DESIGN.md's Girru section).

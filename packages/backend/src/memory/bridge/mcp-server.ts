@@ -10,7 +10,7 @@
  *                                   instance.json and gets the CLI's token (kept in memory only)
  *   3 POST /api/memory-bridge/mcp/call      each tool call, with the folder the CLI runs in
  *
- * Read tools: project_brief, pinned_facts, latest_handoff, memory_search, project_design.
+ * Read tools: project_brief, pinned_facts, latest_handoff, memory_search, memory_where, project_design.
  * Write tools: memory_propose (a review proposal; the owner approves it in
  * Girru) and handoff_write (done / left / next notes). Nothing is ever written
  * straight into memory. A folder Girru does not know gets nothing.
@@ -35,6 +35,7 @@ export const BRIDGE_TOOL_DEFINITIONS = [
   { name: 'pinned_facts', description: "The facts the owner pinned for this work: company rules, the project's department and the project itself. They hold unless the owner changes them.", inputSchema: { type: 'object', properties: {} } },
   { name: 'latest_handoff', description: 'The newest done / left / next note left in this project by any agent (Girru, Claude Code, Codex, Gemini, Antigravity).', inputSchema: { type: 'object', properties: {} } },
   { name: 'memory_search', description: "Search this project's approved Girru memory.", inputSchema: { type: 'object', properties: { query: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 20 } }, required: ['query'] } },
+  { name: 'memory_where', description: "Where one memory or pinned fact appears in this project's files (.girru/brief.md, AGENTS.md) and whether each file has its newest version. Each line Girru writes ends with a hidden <!-- girru:m=<id> v=<n> --> (memory) or <!-- girru:p=<id> --> (pinned fact) marker; pass that id.", inputSchema: { type: 'object', properties: { id: { type: 'string', maxLength: 80 } }, required: ['id'] } },
   { name: 'project_design', description: "The design Girru found for this project: colours (the main one marked), fonts, logos and quoted repository rule references with owner confirmation status. Read it before you change any screen; DESIGN.md in the folder holds the same section.", inputSchema: { type: 'object', properties: {} } },
   { name: 'memory_propose', description: 'Propose a lasting fact, decision or correction for this project. It is NOT saved directly: the owner reviews it in Girru first. One idea per call; never include keys, passwords or tokens.', inputSchema: { type: 'object', properties: { content: { type: 'string', maxLength: 4000 } }, required: ['content'] } },
   { name: 'handoff_write', description: 'Before you stop, leave a short handoff for the next agent in this project (of any brand): what is done, what is left, next steps, open questions. Never include secrets.', inputSchema: { type: 'object', properties: { done: list('What is finished'), left: list('What is still open'), next: list('The next steps'), questions: list('Open questions for the owner') } } },
