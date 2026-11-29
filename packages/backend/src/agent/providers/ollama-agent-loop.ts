@@ -203,6 +203,8 @@ export async function runOllamaAgentLoop(o: OllamaLoopOptions): Promise<AgentLoo
       let json: any;
       try { json = JSON.parse(t); } catch { return; }
       if (json.error) throw new ModelUnavailable(500);
+      // MEM-TRUST-01 Phase 0: was the model already loaded (measurement only)?
+      if (json.done === true) currentChatRun()?.clock?.modelLoad(json.load_duration);
       const m = json.message ?? {};
       if (typeof m.thinking === 'string' && m.thinking) { thinking += m.thinking; o.write({ type: 'reasoning', content: m.thinking }); }
       if (typeof m.content === 'string' && m.content) { content += m.content; o.write({ type: 'text', content: m.content }); }

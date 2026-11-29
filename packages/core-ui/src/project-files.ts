@@ -45,6 +45,8 @@ export const comparable = (path: string) => path !== '.girru/tasks.md';
 
 /** The second line of a project row in plain words. */
 export function projectLine(p: ProjectFiles, now = Date.now()): string {
+  // MEM-TRUST-01 (B5): with files off Girru writes nothing, so no "Writing…" or "Up to date" for it.
+  if (!p.writeFiles && p.state !== 'folder_not_found') return 'Files are not written';
   const changed = p.files.filter(f => f.state === 'changed_in_both').length;
   switch (p.state) {
     case 'folder_not_found': return p.folder ? `Folder not found · ${p.folder}` : 'Folder not found';
@@ -55,11 +57,12 @@ export function projectLine(p: ProjectFiles, now = Date.now()): string {
   }
 }
 
-/** Projects split into "Needs you" and "Up to date", filtered by a search. */
-export function groupProjects(projects: readonly ProjectFiles[], query = ''): { needs: ProjectFiles[]; rest: ProjectFiles[] } {
+/** Projects split into "Needs you", "Up to date" and "Files off" (MEM-TRUST-01 B5), filtered by a search. */
+export function groupProjects(projects: readonly ProjectFiles[], query = ''): { needs: ProjectFiles[]; rest: ProjectFiles[]; off: ProjectFiles[] } {
   const q = query.trim().toLowerCase();
   const shown = q ? projects.filter(p => p.name.toLowerCase().includes(q) || (p.folder ?? '').toLowerCase().includes(q)) : [...projects];
-  return { needs: shown.filter(p => p.needsYou), rest: shown.filter(p => !p.needsYou) };
+  const on = shown.filter(p => p.writeFiles);
+  return { needs: on.filter(p => p.needsYou), rest: on.filter(p => !p.needsYou), off: shown.filter(p => !p.writeFiles) };
 }
 
 /** The bridge project of a memory project: the same id (projects by id, P3), else the one project with the same name. */
@@ -109,7 +112,7 @@ export class ProjectFilesController extends Store<ProjectFilesState> {
   setQuery(query: string) { this.publish({ query }); }
   /** Arrow keys: the next or previous project in the shown order. */
   step(by: 1 | -1) {
-    const s = this.getSnapshot(); const g = groupProjects(s.projects, s.query); const flat = [...g.needs, ...g.rest];
+    const s = this.getSnapshot(); const g = groupProjects(s.projects, s.query); const flat = [...g.needs, ...g.rest, ...g.off];
     if (!flat.length) return;
     const at = flat.findIndex(p => p.projectId === s.selected);
     this.select(flat[Math.max(0, Math.min(flat.length - 1, at < 0 ? 0 : at + by))].projectId);

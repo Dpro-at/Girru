@@ -354,8 +354,26 @@ export async function projectionTick(now = Date.now()): Promise<void> {
       if (s.status === 'waiting' && !settled(scope, s.latestSeq, now)) continue;
       pending.delete(scope);
       await runBriefProjection(scope).catch((err) => console.warn('[Store pilot] projection failed:', (err as Error)?.message));
+      await followWithSection(scope);
     }
   } finally { busy = false; }
+}
+
+/**
+ * MEM-TRUST-01 (B1): the same memory change that rewrote `.girru/brief.md` also
+ * reaches the Girru section of AGENTS.md (and its pointer files) in the same
+ * tick, so the two never disagree for up to a minute after an edit or an Undo.
+ * The minute round in bridge/sync.ts stays as the safety net. Never throws.
+ */
+async function followWithSection(scope: string): Promise<void> {
+  try {
+    const info = await scopeInfo(scope);
+    if (!info?.enabled) return;
+    const { syncProjectSection } = await import('../bridge/service.js');
+    await syncProjectSection(info.ownerId, info.projectId);
+  } catch (err) {
+    console.warn('[Store pilot] section follow-up failed:', (err as Error)?.message);
+  }
 }
 
 export function startProjectionWorker(everyMs = 1500): void {

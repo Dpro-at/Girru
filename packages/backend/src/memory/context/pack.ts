@@ -106,6 +106,8 @@ export interface MessageRecall {
   text: string;
   items: TraceItem[];
   hit: boolean;
+  /** MEM-TRUST-01 Phase 0: the quality re-rank of this recall (absent from the cache or the older path). */
+  engine?: { rerankMs: number; fellBack: boolean };
 }
 
 interface Row {
@@ -281,16 +283,17 @@ export const ALREADY_ASKED = '[Memory: nothing reliable is stored about this, an
 async function engineRecall(input: { userId: string; drawers: readonly DrawerRef[]; parts?: readonly string[]; focus?: { names: readonly string[]; others: readonly string[] } | null; pack: ContextPack; agentId?: string | null }, key: string, query: string, docHits: readonly DocHit[] = []): Promise<MessageRecall> {
   // KNOW-INDEX-01: a document that answers it means the owner need not be asked (MD8 asks only when nothing is known).
   const r = await qualityRecall({ userId: input.userId, drawers: input.drawers, query, parts: input.parts, focus: input.focus, agentId: input.agentId ?? null, limit: MAX_RECALL, skip: new Set(input.pack.ids), ask: docHits.length === 0 });
+  const engine = { rerankMs: r.rerankMs, fellBack: r.fellBack };
   if (!r.reliable && docHits.length) {
     const docPart = documentBlock(docHits, 0);
     const out = { text: docPart.text, items: docPart.items };
     recalls.set(key, input.userId, out);
-    return { ...out, hit: false };
+    return { ...out, hit: false, engine };
   }
   if (!r.reliable) {
     // A greeting or an order: no memory line, as before. A question: ask once, then "already asked".
-    if (!r.questionLike) return { text: '', items: [], hit: false };
-    return { text: r.question?.alreadyAsked ? ALREADY_ASKED : NO_RELIABLE_MEMORY, items: [], hit: false };
+    if (!r.questionLike) return { text: '', items: [], hit: false, engine };
+    return { text: r.question?.alreadyAsked ? ALREADY_ASKED : NO_RELIABLE_MEMORY, items: [], hit: false, engine };
   }
   const items: TraceItem[] = r.items.map((x) => ({
     kind: 'memory', id: x.memory.id, drawer: x.memory.drawer ? drawerId(x.memory.drawer) : null, why: x.why, score: Math.round(x.score * 1000) / 1000,
@@ -322,7 +325,7 @@ async function engineRecall(input: { userId: string; drawers: readonly DrawerRef
   const text = [memText, docPart.text].filter(Boolean).join('\n');
   const out = { text, items: [...kept, ...docPart.items] };
   recalls.set(key, input.userId, out);
-  return { ...out, hit: false };
+  return { ...out, hit: false, engine };
 }
 
 const NO_DOC_SCOPES: DocScopes = { sources: [], token: '' };

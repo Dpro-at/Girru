@@ -21,6 +21,7 @@ import type { Tool, ToolResult, ToolExecutionContext } from '../types.js';
 import { all, one, sql } from '../../repositories/sql-steps.js';
 import { traceForMessage, traceForRun, traceMetrics, type TraceView } from '../../memory/context/trace.js';
 import { cacheMetrics } from '../../memory/context/metrics.js';
+import { beforeModelMs, TURN_STEPS, type TurnTimings } from '../../memory/context/timings.js';
 import { reviewOwner } from './review.js';
 import { toolMemoryDrawers } from './scope.js';
 import { drawerId } from '../../memory/drawers.js';
@@ -55,6 +56,14 @@ const fail = (msg: string): ToolResult => ({ content: [{ type: 'text', text: `me
 const ok = (text: string, data: Record<string, unknown>): ToolResult => ({ content: [{ type: 'text', text }], data: { success: true, ...data } } as ToolResult);
 const OPS = ['trace', 'summaries', 'metrics'] as const;
 
+/** MEM-TRUST-01 Phase 0: where the reply's time went, in one line. */
+function timingText(t: TurnTimings): string {
+  const steps = TURN_STEPS.map((k) => (typeof t.steps[k] === 'number' ? `${k} ${t.steps[k]}` : '')).filter(Boolean).join(', ');
+  const model = t.model ? `${t.provider ?? 'model'} ${t.model}${t.modelLoaded === null ? '' : t.modelLoaded ? ' (already loaded)' : ' (loaded for this reply)'}` : 'model not recorded';
+  return `Time: ${model}; memory work ${beforeModelMs(t)} ms (${steps})${t.rerankMs !== null ? `, re-rank ${t.rerankMs} ms${t.fellBack ? ' (fell back)' : ''}` : ''}`
+    + `${t.firstVisibleMs !== null ? `; first word ${t.firstVisibleMs} ms` : ''}${t.completeMs !== null ? `, done ${t.completeMs} ms` : ''} after the message arrived.`;
+}
+
 function traceText(t: TraceView): string {
   const c = t.context;
   const lines = t.items.map((i) => {
@@ -70,6 +79,7 @@ function traceText(t: TraceView): string {
       ? [`Not loaded: ${[...t.notLoaded.drawers.map((d) => `${d.drawer} (${d.why.replace('_', ' ')})`), ...(t.notLoaded.more ? [`${t.notLoaded.more} other drawer(s)`] : [])].join(', ')}.`]
       : []),
     `Context: ${c.keptTurns} turn(s) in full, ${c.summarisedTurns} as summaries, ${c.droppedTurns} left out; pack ${c.fromCache?.pack ? 'from cache' : 'built'}, ${c.packChars} memory characters, ~${c.promptTokens} prompt tokens${c.ttftMs !== null ? `, first word after ${c.ttftMs} ms` : ''}.`,
+    ...(c.timings ? [timingText(c.timings)] : []),
   ].join('\n');
 }
 

@@ -100,6 +100,23 @@ function item(i) {
   };
 }
 
+const TIMING_STEPS = ['drawers', 'pack', 'query', 'recall', 'modelSetup'];
+const ms = x => (typeof x === 'number' && Number.isFinite(x) && x >= 0 && x < 1e9 ? Math.round(x * 10) / 10 : null);
+/** MEM-TRUST-01 Phase 0: a reply's timings (memory/context/timings.ts), field by field; null when absent. */
+function timings(x) {
+  if (!record(x) || x.v !== 1) return null;
+  const steps = {};
+  if (record(x.steps)) for (const k of TIMING_STEPS) if (ms(x.steps[k]) !== null) steps[k] = ms(x.steps[k]);
+  const s = record(x.scheduler) && ms(x.scheduler.waitedMs) !== null ? { waitedMs: ms(x.scheduler.waitedMs), ranDuringReply: count(x.scheduler.ranDuringReply) } : null;
+  const text = (v, n) => (typeof v === 'string' && !badChars.test(v) ? clip(v, n) : null);
+  return {
+    v: 1, provider: text(x.provider, 40), model: text(x.model, 120),
+    modelLoaded: typeof x.modelLoaded === 'boolean' ? x.modelLoaded : null, modelLoadMs: ms(x.modelLoadMs),
+    beforeTurnMs: ms(x.beforeTurnMs), steps, rerankMs: ms(x.rerankMs), fellBack: typeof x.fellBack === 'boolean' ? x.fellBack : null,
+    scheduler: s, firstVisibleMs: ms(x.firstVisibleMs), completeMs: ms(x.completeMs),
+  };
+}
+
 function trace(t) {
   if (!record(t) || !validRunId(t.runId) || !Array.isArray(t.items) || t.items.length > 64 || !record(t.context)) fail();
   const c = t.context;
@@ -112,6 +129,8 @@ function trace(t) {
       fromCache: { pack: record(c.fromCache) && c.fromCache.pack === true, recall: record(c.fromCache) && c.fromCache.recall === true },
       budgetTokens: count(c.budgetTokens), numCtx: count(c.numCtx), packChars: count(c.packChars), promptTokens: count(c.promptTokens), ttftMs: num(c.ttftMs),
       // MEM-GAPS-02: the drawers the reply loaded (absent on older traces).
+      // MEM-TRUST-01 Phase 0: where the reply's time went (absent on older traces).
+      ...(timings(c.timings) ? { timings: timings(c.timings) } : {}),
       ...(record(c.drawers) && Array.isArray(c.drawers.loaded) ? { drawers: { loaded: c.drawers.loaded.slice(0, 64).filter(drawerId), noAccess: (Array.isArray(c.drawers.noAccess) ? c.drawers.noAccess : []).slice(0, 64).filter(drawerId) } } : {}),
     },
     // The owner's drawers this reply did not load and why; null for older traces.

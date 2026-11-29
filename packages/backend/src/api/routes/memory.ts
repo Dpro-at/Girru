@@ -19,6 +19,7 @@ import { MemoryCursorError } from '../../memory/display-page.js';
 import { TopicKeyError, normalizeTopicKey, suggestTopicKey } from '../../memory/topic-key.js';
 import { TopicKeyTakenError } from '../../memory/storage.js';
 import { MemoryVersionConflictError } from '../../memory/learning.js';
+import { readableMemory } from '../../memory/readable.js';
 
 const MAX_CONTENT = 50_000;
 const MAX_METADATA_JSON = 64 * 1024;
@@ -328,9 +329,11 @@ export async function memoryRoutes(fastify: FastifyInstance,options:{skipLegacyI
         const updated = await memoryRepo.update(actorOf(request), id, updates, 'api', rawVersion as number | undefined);
         if (hiddenNow.length && keyOwner) await recordHiddenKeys(keyOwner, id, 'memory', hiddenNow).catch(() => undefined);
 
+        // MEM-TRUST-01 (B2): the list row's own title and lines, so the Memory page shows the saved text at once.
         return {
           success: true,
-          memory: updated
+          memory: updated,
+          ...(updated && typeof updated.content === 'string' ? { readable: readableMemory(updated.content) } : {})
         };
       } catch (err: any) {
         if (err instanceof MemoryVersionConflictError) return reply.code(409).send({ error: err.message, code: 'version_conflict', current: err.current });
