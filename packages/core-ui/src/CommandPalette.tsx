@@ -1,43 +1,62 @@
 import {Icon} from './icons';
+import { UiIcon } from './ui-icons';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import type { ChatSearchController, ChatSearchState } from './chat-search';
 import { HitSnippet, resultTitle } from './ChatSearch';
+import { showAllLabel } from './palette-memory';
+import type { PaletteMemoryController, PaletteMemoryHit, PaletteMemoryState } from './palette-memory';
 
 export type Command = { id: string; label: string; group: string; hint?: string; icon?: ReactNode; keywords?: string; detail?: ReactNode; run: () => void };
 /** CHAT-PRO-02 D: the ⌘K box also searches inside the chats. */
 export type PaletteSearch = { controller: ChatSearchController; onOpen: (conversationId: string, messageId: string | null) => void };
+/** MemorySearchProject S1a: the ⌘K box also finds memories; Enter opens one in Memory, "Show all" opens Memory with the search. */
+export type PaletteMemory = { controller: PaletteMemoryController; onOpen: (hit: PaletteMemoryHit) => void; onShowAll: (query: string) => void };
 
 const noSearch = () => () => {};
 const idleSearch = (): ChatSearchState => ({ query: '', phase: 'idle', results: [], truncated: false });
+const IDLE_MEMORY: PaletteMemoryState = { query: '', phase: 'idle', hits: [], total: 0 };
+const idleMemory = () => IDLE_MEMORY;
 /** Hits from inside the chats the ⌘K box lists. */
 export const PALETTE_HITS = 12;
 
+/** S1a: the "Memories" rows for this query: the best three, then "Show all" when more matched. */
+export function memoryRows(mem: PaletteMemoryState, query: string, memory: PaletteMemory): Command[] {
+  if (mem.phase !== 'ready' || mem.query !== query.trim() || !mem.hits.length) return [];
+  return [
+    ...mem.hits.map(h => ({ id: `mem-${h.id}`, icon: <Icon name="database"/>, group: 'Memories', label: h.text, detail: <span className="cmdk-sub">{h.where}</span>, run: () => memory.onOpen(h) })),
+    ...(mem.total > mem.hits.length ? [{ id: 'mem-all', icon: <UiIcon name="search" size={14}/>, group: 'Memories', label: showAllLabel(mem.total), detail: <span className="cmdk-sub">Opens Memory with this search</span>, run: () => memory.onShowAll(mem.query) }] : []),
+  ];
+}
+
 /** The ⌘K command box: a floating HUD at the top centre; type to filter, arrows to move, Enter to run, Esc to close. */
-export function CommandPalette({ open, commands, onClose, search }: { open: boolean; commands: readonly Command[]; onClose: () => void; search?: PaletteSearch }) {
+export function CommandPalette({ open, commands, onClose, search, memory }: { open: boolean; commands: readonly Command[]; onClose: () => void; search?: PaletteSearch; memory?: PaletteMemory }) {
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const found = useSyncExternalStore(search ? search.controller.subscribe : noSearch, search ? search.controller.getSnapshot : idleSearch, search ? search.controller.getSnapshot : idleSearch);
+  const mem = useSyncExternalStore(memory ? memory.controller.subscribe : noSearch, memory ? memory.controller.getSnapshot : idleMemory, memory ? memory.controller.getSnapshot : idleMemory);
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const matched = commands.filter(c => !q || c.label.toLowerCase().includes(q) || c.group.toLowerCase().includes(q) || c.keywords?.toLowerCase().includes(q));
+    const commandHits = commands.filter(c => !q || c.label.toLowerCase().includes(q) || c.group.toLowerCase().includes(q) || c.keywords?.toLowerCase().includes(q));
+    const memoryHits = memory ? memoryRows(mem, query, memory) : [];
+    const matched = [...commandHits, ...memoryHits];
     if (!search || found.phase !== 'ready' || found.query !== query.trim()) return matched;
     const hits: Command[] = found.results.flatMap(r => r.hits.filter(h => h.kind !== 'title').map(h => ({
       id: `hit-${h.messageId}`, icon:<Icon name="message-circle"/>, group: 'In conversations', label: resultTitle(r), detail: <HitSnippet hit={h}/>,
       run: () => search.onOpen(r.conversationId, h.messageId),
     }))).slice(0, PALETTE_HITS);
     return [...matched, ...hits];
-  }, [commands, query, found, search]);
-  useEffect(() => { if (open) { setQuery(''); setIndex(0); search?.controller.clear(); setTimeout(() => input.current?.focus(), 0); } }, [open]);
-  useEffect(() => { if (open) search?.controller.setQuery(query); }, [query]);
+  }, [commands, query, found, search, mem, memory]);
+  useEffect(() => { if (open) { setQuery(''); setIndex(0); search?.controller.clear(); memory?.controller.clear(); setTimeout(() => input.current?.focus(), 0); } }, [open]);
+  useEffect(() => { if (open) { search?.controller.setQuery(query); memory?.controller.setQuery(query); } }, [query]);
   useEffect(() => { setIndex(0); }, [query]);
   if (!open) return null;
   const run = (c: Command | undefined) => { if (!c) return; onClose(); c.run(); };
   let lastGroup = '';
   return <div className="cmdk-layer" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
     <div className="cmdk" role="dialog" aria-label="Commands" aria-modal="true">
-      <input ref={input} className="cmdk-input" aria-label="Type a command" placeholder={search ? 'Type a command, a page or words from a chat…' : 'Type a command or a page…'} value={query}
+      <input ref={input} className="cmdk-input" aria-label="Type a command" placeholder={search || memory ? 'Type a command, a page, a memory or words from a chat…' : 'Type a command or a page…'} value={query}
         onChange={e => setQuery(e.target.value)}
         onKeyDown={e => {
           if (e.key === 'Escape') { e.preventDefault(); onClose(); }
@@ -55,8 +74,8 @@ export function CommandPalette({ open, commands, onClose, search }: { open: bool
             </button>
           </li>;
         })}
-        {search && found.phase === 'searching' && <li className="cmdk-empty" role="status">Searching the chats…</li>}
-        {list.length === 0 && found.phase !== 'searching' && <li className="cmdk-empty">Nothing matches “{query}”.</li>}
+        {((search && found.phase === 'searching') || (memory && mem.phase === 'searching')) && <li className="cmdk-empty" role="status">{search && found.phase === 'searching' ? 'Searching the chats…' : 'Searching memory…'}</li>}
+        {list.length === 0 && found.phase !== 'searching' && mem.phase !== 'searching' && <li className="cmdk-empty">Nothing matches “{query}”.</li>}
       </ul>
     </div>
   </div>;

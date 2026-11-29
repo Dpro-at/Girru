@@ -1595,6 +1595,7 @@ button.status-item:hover { background:var(--row-hover); color:var(--text); }
 .cmdk .cmdk-hit { display:flex; flex-direction:column; gap:2px; min-inline-size:0; }
 .cmdk .cmdk-hit .hit-snippet { color:var(--text-3); font-size:11.5px; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow-wrap:anywhere; }
 .cmdk .cmdk-hit mark { background:color-mix(in srgb,var(--accent) 22%,transparent); color:var(--text); border-radius:2px; padding:0 1px; }
+.cmdk .cmdk-hit .cmdk-sub { color:var(--text-3); font-size:11.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .app-shell [data-message-id][data-highlight] { animation:hit-flash 2.4s ease-out; border-radius:6px; }
 @keyframes hit-flash { 0%, 35% { box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 55%,transparent); background:color-mix(in srgb,var(--accent) 8%,transparent); } 100% { box-shadow:0 0 0 2px transparent; background:transparent; } }
 @media (prefers-reduced-motion: reduce) { .app-shell [data-message-id][data-highlight] { animation:none; box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 55%,transparent); } }

@@ -55,6 +55,7 @@ import type { FooterEntry } from './ShellFooter';
 import { footerFor } from './footer-prefs';
 import type { FooterSection } from './footer-prefs';
 import { ChatSearchController } from './chat-search';
+import { PaletteMemoryController } from './palette-memory';
 import { chatFromLink } from './chat-actions';
 import type { Command } from './CommandPalette';
 import { accountRoleLabel, isDeveloperBuild } from './developer-build';
@@ -139,6 +140,9 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   // CHAT-PRO-02 D: search inside the chats (the sidebar box and the ⌘K box each keep their own).
   const [search, setSearch] = useState<{ side: ChatSearchController; palette: ChatSearchController }>();
   useEffect(() => { const s = { side: new ChatSearchController(client), palette: new ChatSearchController(client) }; setSearch(s); return () => { s.side.dispose(); s.palette.dispose(); }; }, [client]);
+  // MemorySearchProject S1a: ⌘K also finds memories (not on the phone, not for guests).
+  const [paletteMemory, setPaletteMemory] = useState<PaletteMemoryController>();
+  useEffect(() => { const m = new PaletteMemoryController(client); setPaletteMemory(m); return () => m.dispose(); }, [client]);
   const [board, setBoard] = useState<BoardController>();
   useEffect(() => { const b = new BoardController(client); setBoard(b); return () => b.dispose(); }, [client]);
   // A place renamed or made in GenVR also renames its chat project and chat: coming back to Chat shows the new names at once.
@@ -342,7 +346,8 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
     {owner && mode === 'live' && !phone && <NewPhoneNotice client={client} onSettings={() => openSettings('phone')}/>}
     {owner && mode === 'live' && !phone && page !== 'computers' && <ComputerJoinNotice client={client} enabled={owner && mode === 'live'} onOpen={() => setPage('computers')}/>}
     <CommandPalette open={palette} commands={commands} onClose={() => setPalette(false)}
-      search={chat && search && user.role !== 'guest' ? { controller: search.palette, onOpen: (id, messageId) => { void chat.openAt(id, messageId); setPage('chat'); } } : undefined}/>
+      search={chat && search && user.role !== 'guest' ? { controller: search.palette, onOpen: (id, messageId) => { void chat.openAt(id, messageId); setPage('chat'); } } : undefined}
+      memory={paletteMemory && !phone && user.role !== 'guest' ? { controller: paletteMemory, onOpen: h => { setMemoryFocus(f => ({ drawerId: h.drawerId, memoryId: h.id, n: (f?.n ?? 0) + 1 })); setPage('memory'); }, onShowAll: q => { setMemoryFocus(f => ({ query: q, n: (f?.n ?? 0) + 1 })); setPage('memory'); } } : undefined}/>
   </div></ComputerDevicesProvider>;
 }
 
