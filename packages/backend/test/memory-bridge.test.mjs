@@ -205,8 +205,14 @@ test('MCP: switched off -> refused; on -> read tools serve the project of the fo
   const pinned = (await claude.tool('pinned_facts')).text;
   assert.match(pinned, /We review every change\.[\s\S]*Alpha ships weekly\./);
   assert.ok(!pinned.includes('release script') && !pinned.includes(SECRET));
-  assert.match((await claude.tool('project_brief')).text, /### Pinned facts\n- We review every change\.\n- Alpha ships weekly\.[\s\S]*### Approved project memory\n[\s\S]*release script/);
+  // MEM-TRUST-01: each line carries the hidden id of the pinned fact (p=) or memory (m=, with its version).
+  assert.match((await claude.tool('project_brief')).text, /### Pinned facts\n- We review every change\. <!-- girru:p=[\w-]+ -->\n- Alpha ships weekly\.[^\n]* <!-- girru:p=[\w-]+ -->[\s\S]*### Approved project memory\n[\s\S]*release script[^\n]* <!-- girru:m=[\w-]+ v=1 -->/);
   assert.match((await claude.tool('memory_search', { query: 'release script' })).text, /release script/);
+  // MEM-TRUST-01: memory_where takes the id of a marker and answers for this project only.
+  const briefText = (await claude.tool('project_brief')).text;
+  const memId = /release script[^\n]* <!-- girru:m=([\w-]+) v=1 -->/.exec(briefText)[1];
+  assert.match((await claude.tool('memory_where', { id: memId })).text, /^This memory \(version 1\)/);
+  assert.match((await claude.tool('memory_where', { id: 'not-a-memory-of-this-project' })).text, /^Not found in this project/);
   await claude.close();
 
   const elsewhere = await mcp('claude-code', other);
@@ -394,7 +400,7 @@ test('the real stdio server starts the way a CLI starts it, lists its tools and 
   const c = new Client({ name: 'stdio-test', version: '1' });
   await c.connect(transport);
   const tools = (await c.listTools()).tools.map((t) => t.name).sort();
-  assert.deepEqual(tools, ['handoff_write', 'latest_handoff', 'memory_propose', 'memory_search', 'pinned_facts', 'project_brief', 'project_design']);
+  assert.deepEqual(tools, ['handoff_write', 'latest_handoff', 'memory_propose', 'memory_search', 'memory_where', 'pinned_facts', 'project_brief', 'project_design']);
   const r = await c.callTool({ name: 'project_brief', arguments: {} });
   // The CLI's process starts with the memory switches at their defaults (on): with P9 a read
   // while Girru is away answers that memory is offline instead of failing (handoff-queue.ts).

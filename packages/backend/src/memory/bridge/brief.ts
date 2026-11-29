@@ -22,6 +22,7 @@ import { CLIENT_NAMES, SERVER_NAME, type BridgeClient } from './clients.js';
 import { projectKeyOf } from '../project-keys.js';
 import { graphClusters } from '../graph/clusters.js';
 import { storeP7Enabled } from '../../services/store-p7.js';
+import { selectedMemoryExecution } from '../encryption/execution-context.js';
 
 export const MAX_PINNED = 40;
 const MAX_FACT_CHARS = 400;
@@ -29,7 +30,7 @@ const MAX_HANDOFF_ITEM = 300;
 
 /** An owner-pinned fact of the project's scope ('company', 'department:<id>', 'project:<slug>'). */
 export interface PinnedFact { id: string; scope: string; content: string }
-export interface ApprovedMemory { id: string; type: string; importance: number; content: string; /** Drawer id the memory came from (S4 check). */ drawer?: string }
+export interface ApprovedMemory { id: string; type: string; importance: number; content: string; /** Drawer id the memory came from (S4 check). */ drawer?: string; /** Its newest version number (memory_versions), null when unknown. */ version?: number | null }
 export interface BriefHandoff { from: string; createdAt: string; done: string[]; left: string[]; next: string[]; questions: string[] }
 /** P7 (A3, M6): one line of the topic index. `key` is what memory_search finds the details by. */
 export interface BriefTopic { key: string; kind: 'topic' | 'cluster'; label: string }
@@ -71,13 +72,44 @@ export async function approvedMemories(ownerId: string, project: Pick<Project, '
   const drawers = await bridgeDrawers(ownerId, project);
   if (drawers.length === 0) return [];
   const rows = await getMemoryStorage().getByDrawers(ownerId, drawers);
-  return rows
+  const picked = rows
     .map((m) => ({ m, at: new Date(m.createdAt as any).getTime() || 0, imp: Number(m.importance ?? 5) }))
     .sort((a, b) => b.imp - a.imp || b.at - a.at)
     .slice(0, limit)
     .map(({ m, imp }) => ({ id: m.id, type: String(m.type), importance: imp, content: clean(m.content), drawer: m.drawer ? drawerId(m.drawer) : undefined }))
     .filter((f) => f.content);
+  const versions = await latestVersions(ownerId, picked.map((m) => m.id));
+  return picked.map((m) => ({ ...m, version: versions.get(m.id) ?? null }));
 }
+
+/**
+ * MEM-TRUST-01 (per-fact ids): the newest version of each memory, in one query.
+ * Not read while encrypted memory is selected (the marker then carries no version).
+ */
+export async function latestVersions(ownerId: string, ids: readonly string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (!ids.length || selectedMemoryExecution()) return out;
+  const rows = await q.all<{ memory_id: string; v: number | string | null }>(
+    `SELECT memory_id, MAX(version) AS v FROM memory_versions WHERE user_id = ? AND memory_id IN (${ids.map(() => '?').join(', ')}) GROUP BY memory_id`, ownerId, ...ids);
+  for (const r of rows) { const v = Number(r.v); if (Number.isSafeInteger(v) && v > 0) out.set(r.memory_id, v); }
+  return out;
+}
+
+/**
+ * MEM-TRUST-01 (per-fact ids): the hidden marker after each line of the brief, so a
+ * line in a project file names the memory (m=, with its version) or the pinned fact
+ * (p=) it came from. Markdown viewers do not show it; `memory_where` reads it back.
+ */
+export const FACT_MARK_RE = /<!-- girru:([mp])=([A-Za-z0-9_-]{1,80})(?: v=(\d{1,9}))? -->/g;
+export const memoryMark = (m: Pick<ApprovedMemory, 'id' | 'version'>): string => `<!-- girru:m=${m.id}${m.version ? ` v=${m.version}` : ''} -->`;
+export const pinnedMark = (f: Pick<PinnedFact, 'id'>): string => `<!-- girru:p=${f.id} -->`;
+export interface FactMark { kind: 'memory' | 'pinned'; id: string; version: number | null }
+/** Every marker in a text (a project file), in order. */
+export function factMarks(text: string): FactMark[] {
+  return [...text.matchAll(FACT_MARK_RE)].map((x) => ({ kind: x[1] === 'm' ? 'memory' : 'pinned', id: x[2], version: x[3] ? Number(x[3]) : null }));
+}
+/** A text without Girru's markers (what a person or an outside reader means). */
+export const withoutFactMarks = (text: string): string => text.replace(FACT_MARK_RE, '').replace(/[ \t]+$/gm, '');
 
 const ts = (s: string): number => Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : `${s.replace(' ', 'T')}Z`) || 0;
 const items = (v: unknown): string[] => { try { const a = typeof v === 'string' ? JSON.parse(v) : v; return Array.isArray(a) ? a.map((x) => clean(String(x), MAX_HANDOFF_ITEM)).filter(Boolean) : []; } catch { return []; } };
@@ -212,10 +244,10 @@ export function briefMarkdown(b: ProjectBrief): string {
     ...standingRules().map((r) => `- ${r}`),
     '',
     '### Pinned facts',
-    ...(b.facts.length ? b.facts.map((f) => `- ${f.content}`) : ['- (none pinned yet)']),
+    ...(b.facts.length ? b.facts.map((f) => `- ${f.content} ${pinnedMark(f)}`) : ['- (none pinned yet)']),
     '',
     '### Approved project memory',
-    ...(b.memories.length ? b.memories.map((f) => `- ${f.content}`) : ['- (none approved yet)']),
+    ...(b.memories.length ? b.memories.map((f) => `- ${f.content} ${memoryMark(f)}`) : ['- (none approved yet)']),
   ];
   if (b.topics) {
     lines.push('', '### Working with tasks and handoffs', ...WORK_GUIDE.map((r) => `- ${r}`));
