@@ -34,9 +34,10 @@ test('destinations: the page can list/add/push/test/remove a place, and secrets 
   ['POST','/api/backups/destinations',{type:'sftp',host:'nas',username:'u',password:'p'}],['POST','/api/backups/destinations',{type:'sftp',host:'nas',username:'u',privateKey:'K',port:2222,path:'b',passphrase:'x',label:'NAS'}],
   ['POST','/api/backups/destinations',{type:'webdav',url:'https://dav/me',username:'u',password:'p'}],['POST','/api/backups/destinations',{type:'s3',endpoint:'https://s3',bucket:'b',accessKeyId:'AK',secretAccessKey:'SK',region:'eu',prefix:'g'}],
   // cloud types still to build pass the gate so the server can answer "needs_connect"
-  ['POST','/api/backups/destinations',{type:'gdrive'}],['POST','/api/backups/destinations',{type:'onedrive',label:'OneDrive'}],
-  // Dropbox is connectable now: Add carries the Connect flow's opaque connection reference (+ optional account), never a token
+  ['POST','/api/backups/destinations',{type:'onedrive',label:'OneDrive'}],
+  // Dropbox and Google Drive are connectable now: Add carries the Connect flow's opaque connection reference (+ optional account), never a token
   ['POST','/api/backups/destinations',{type:'dropbox',connectionId:'cred_11111111-2222-3333-4444-555555555555'}],['POST','/api/backups/destinations',{type:'dropbox',connectionId:'cred_11111111-2222-3333-4444-555555555555',account:'me@x',label:'Dropbox'}],
+  ['POST','/api/backups/destinations',{type:'gdrive',connectionId:'cred_11111111-2222-3333-4444-555555555555'}],['POST','/api/backups/destinations',{type:'gdrive',connectionId:'cred_11111111-2222-3333-4444-555555555555',account:'me@gmail.test',label:'Drive'}],
   // pre-save Test takes the same per-kind shape as Add
   ['POST','/api/backups/destinations/test',{type:'folder',folder:'/Volumes/Drive'}],['POST','/api/backups/destinations/test',{type:'webdav',url:'https://dav/me',username:'u',password:'p'}],['POST','/api/backups/destinations/test',{type:'s3',endpoint:'https://s3',bucket:'b',accessKeyId:'AK',secretAccessKey:'SK'}],
   ['DELETE',`/api/backups/destinations/${did}`],['POST',`/api/backups/destinations/${did}/test`],['POST',`/api/backups/destinations/${did}/push`],['POST',`/api/backups/destinations/${did}/push`,{backupId:id}]]){
@@ -46,9 +47,10 @@ test('destinations: the page can list/add/push/test/remove a place, and secrets 
   // self-hosted: missing a required field, an unknown key, no secret, a bad port
   ['POST','/api/backups/destinations',{type:'sftp',host:'nas',username:'u'}],['POST','/api/backups/destinations',{type:'sftp',host:'nas',username:'u',password:'p',evil:1}],['POST','/api/backups/destinations',{type:'sftp',host:'nas',username:'u',password:'p',port:0}],
   ['POST','/api/backups/destinations',{type:'webdav',url:'https://dav',username:'u'}],['POST','/api/backups/destinations',{type:'s3',endpoint:'https://s3',bucket:'b',accessKeyId:'AK'}],
-  // cloud with stray settings, an unknown type, and Dropbox missing its connection or carrying a stray key
+  // cloud with stray settings, an unknown type, and a connectable cloud place missing its connection or carrying a stray key
   ['POST','/api/backups/destinations',{type:'gdrive',folder:'/x'}],['POST','/api/backups/destinations',{type:'ftp',host:'h'}],
   ['POST','/api/backups/destinations',{type:'dropbox'}],['POST','/api/backups/destinations',{type:'dropbox',connectionId:'cred_x',evil:1}],['POST','/api/backups/destinations',{type:'dropbox',connectionId:'cred_x',password:'p'}],
+  ['POST','/api/backups/destinations',{type:'gdrive'}],['POST','/api/backups/destinations',{type:'gdrive',connectionId:'cred_x',evil:1}],
   // pre-save Test: wrong method, and a config missing a required field
   ['GET','/api/backups/destinations/test'],['POST','/api/backups/destinations/test',{type:'folder'}],['POST','/api/backups/destinations/test',{type:'s3',endpoint:'https://s3',bucket:'b',accessKeyId:'AK'}]]){
   assert.equal(allowed(m,p,b),false,`${m} ${p}`);assert.equal(allowedRequest(m,p,b),false,`client ${m} ${p}`);
@@ -101,10 +103,10 @@ test('ssh-hosts: the SFTP step may read the owner’s servers, names only, no se
 });
 test('cloud connect: start/poll/cancel pass the gate, and no token or URL is ever in a response',()=>{
  const fid='0123456789abcdef0123456789abcdef';
- for(const [m,p,b] of [['POST','/api/backups/cloud/connect',{provider:'dropbox',appKey:'abc123'}],['GET',`/api/backups/cloud/connect/${fid}`],['POST',`/api/backups/cloud/connect/${fid}/cancel`]]){
+ for(const [m,p,b] of [['POST','/api/backups/cloud/connect',{provider:'dropbox',appKey:'abc123'}],['POST','/api/backups/cloud/connect',{provider:'gdrive',appKey:'1234-abc.apps.googleusercontent.com',appSecret:'GOCSPX-abc'}],['GET',`/api/backups/cloud/connect/${fid}`],['POST',`/api/backups/cloud/connect/${fid}/cancel`]]){
   assert.ok(allowedBackups(m,p,b),`${m} ${p}`);assert.ok(allowed(m,p,b),`bridge ${m} ${p}`);assert.ok(allowedRequest(m,p,b),`client ${m} ${p}`);
  }
- for(const [m,p,b] of [['POST','/api/backups/cloud/connect',{}],['POST','/api/backups/cloud/connect',{provider:'dropbox'}],['POST','/api/backups/cloud/connect',{provider:'dropbox',appKey:'x',evil:1}],
+ for(const [m,p,b] of [['POST','/api/backups/cloud/connect',{}],['POST','/api/backups/cloud/connect',{provider:'dropbox'}],['POST','/api/backups/cloud/connect',{provider:'dropbox',appKey:'x',evil:1}],['POST','/api/backups/cloud/connect',{provider:'gdrive',appKey:'x',appSecret:''}],
   ['GET','/api/backups/cloud/connect/not-a-flow'],['GET',`/api/backups/cloud/connect/${fid}`,{}],['PUT',`/api/backups/cloud/connect/${fid}`],['POST',`/api/backups/cloud/connect/${fid}/cancel`,{x:1}]]){
   assert.equal(allowed(m,p,b),false,`bridge ${m} ${p}`);assert.equal(allowedRequest(m,p,b),false,`client ${m} ${p}`);
  }
@@ -123,4 +125,9 @@ test('cloud connect: start/poll/cancel pass the gate, and no token or URL is eve
  const dbx=backupsResponse('/api/backups/destinations',200,dbxraw).destinations[0];
  assert.deepEqual(dbx.config,{account:'me@dropbox.test'});
  assert.ok(!JSON.stringify(dbx).includes('LEAK')&&!JSON.stringify(dbx).includes('cred_z'));
+ // a Google Drive place likewise shows its account only; the internal folder id and any token are stripped.
+ const gdraw={destinations:[{id:'22222222-3333-4444-5555-666666666666',type:'gdrive',label:'Drive',config:{account:'me@gmail.test',driveFolderId:'id-9',refresh_token:'LEAK'},credentialId:'cred_q',enabled:true,createdAt:'2026-11-28T00:00:00.000Z',status:{lastPushAt:null,lastOkAt:null,lastError:null,lastErrorAt:null,lastVerifiedAt:null,backups:0}}]};
+ const gd=backupsResponse('/api/backups/destinations',200,gdraw).destinations[0];
+ assert.deepEqual(gd.config,{account:'me@gmail.test'});
+ assert.ok(!JSON.stringify(gd).includes('LEAK')&&!JSON.stringify(gd).includes('id-9')&&!JSON.stringify(gd).includes('cred_q'));
 });

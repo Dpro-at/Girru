@@ -37,6 +37,7 @@ import { nodeHttpTransport, readText, drain, type HttpTransport } from './net/ht
 import { ssh2SftpTransport, type SftpTransport } from './net/sftp-client.js';
 import { signS3, encodePath, rfc3986, EMPTY_SHA256, UNSIGNED_PAYLOAD } from './net/s3-sigv4.js';
 import { dropboxAccessToken, dropboxUpload, dropboxDownload, dropboxList, dropboxDelete, __clearDropboxTokenCache } from './net/dropbox-client.js';
+import { driveAccessToken, driveResolveDir, driveUpload, driveDownload, driveList, driveDelete, __clearDriveTokenCache } from './net/drive-client.js';
 
 export type DestinationType = 'folder' | 'sftp' | 'webdav' | 's3' | 'gdrive' | 'dropbox' | 'onedrive';
 /** Self-hosted types the owner can add today; others are shown as "coming" and never faked. */
@@ -44,9 +45,9 @@ export const AVAILABLE_TYPES: readonly DestinationType[] = ['folder', 'sftp', 'w
 /** Direct places still to build (none left). */
 export const COMING_TYPES: readonly DestinationType[] = [];
 /** Cloud places the owner can connect today (bring-your-own-credentials, secret-less OAuth; the token lives only on the computer). */
-export const CLOUD_AVAILABLE_TYPES: readonly DestinationType[] = ['dropbox'];
+export const CLOUD_AVAILABLE_TYPES: readonly DestinationType[] = ['dropbox', 'gdrive'];
 /** Cloud places still to build (reuse the same connect plumbing next). */
-export const CLOUD_TYPES: readonly DestinationType[] = ['gdrive', 'onedrive'];
+export const CLOUD_TYPES: readonly DestinationType[] = ['onedrive'];
 const ALL_TYPES: readonly DestinationType[] = ['folder', 'sftp', 'webdav', 's3', 'gdrive', 'dropbox', 'onedrive'];
 
 export interface DestinationStatus {
@@ -111,10 +112,12 @@ async function storeSecret(ownerId: string, destId: string, secret: Record<strin
  * puts a token in a response. The id becomes the destination's credentialId when the
  * owner adds the place; until then it is an unattached connection the owner can use.
  */
-export async function storeCloudConnection(ownerId: string, provider: string, token: { refresh_token: string; client_id: string; scope: string }): Promise<string> {
+export async function storeCloudConnection(ownerId: string, provider: string, token: { refresh_token: string; client_id: string; scope: string; client_secret?: string }): Promise<string> {
   if (!token.refresh_token || !token.client_id) throw new BackupError(502, 'no_token', 'The sign-in could not be saved');
   const v = await vault();
-  const cred = await v.store({ name: `backup-connection:${provider}:${uuidv4()}`, type: 'oauth_token', data: { refresh_token: token.refresh_token, client_id: token.client_id, scope: token.scope }, service: 'backup-destination', ownerId: ownerId || 'girru-backups', ownerType: ownerId ? 'user' : 'system' });
+  const data: Record<string, string> = { refresh_token: token.refresh_token, client_id: token.client_id, scope: token.scope };
+  if (token.client_secret) data.client_secret = token.client_secret; // some providers (Google Desktop app) need a non-confidential secret to refresh
+  const cred = await v.store({ name: `backup-connection:${provider}:${uuidv4()}`, type: 'oauth_token', data, service: 'backup-destination', ownerId: ownerId || 'girru-backups', ownerType: ownerId ? 'user' : 'system' });
   return cred.id;
 }
 async function credsFor(dest: Destination): Promise<Record<string, string>> {
@@ -465,7 +468,49 @@ function asPlaceError(e: unknown, fallback: string): BackupError {
   return new BackupError(502, 'place_error', msg || fallback);
 }
 
-const ADAPTERS: Record<string, Adapter> = { folder: folderAdapter, sftp: sftpAdapter, webdav: webdavAdapter, s3: s3Adapter, dropbox: dropboxAdapter };
+// --- Google Drive adapter (bring-your-own-credentials, drive.file scope only) ----
+// The owner's app asks for ONLY drive.file, so Girru sees and touches only the files
+// it creates. Blobs are nested in a folder it makes ("girru-offsite/<workspace>");
+// the refresh token + app id + app secret live in the vault, an access token is
+// refreshed on demand. Drive is a store of file IDs, so names are resolved to ids.
+
+async function driveToken(dest: Destination): Promise<string> {
+  const creds = await credsFor(dest);
+  try { return await driveAccessToken(creds, TRANSPORTS.http); }
+  catch (e) { throw new BackupError(502, 'no_credentials', e instanceof Error ? e.message.slice(0, 160) : 'This Google Drive place could not sign in'); }
+}
+/** The app folder's id, found-or-made from the workspace path; cached on the place so one push resolves it once. */
+async function driveDirId(dest: Destination, token: string): Promise<string> {
+  if (dest.config.driveFolderId) return dest.config.driveFolderId;
+  const id = await driveResolveDir(remoteParts(), token, TRANSPORTS.http, true);
+  dest.config.driveFolderId = id;
+  return id;
+}
+const driveAdapter: Adapter = {
+  type: 'gdrive',
+  async ensure(dest) { await remoteProbe(driveAdapter, dest); },
+  async put(dest, name, localFile) {
+    const tok = await driveToken(dest); const dir = await driveDirId(dest, tok);
+    try { await driveUpload(dir, assertName(name), localFile, tok, TRANSPORTS.http); }
+    catch (e) { throw asPlaceError(e, 'Google Drive did not accept the backup'); }
+  },
+  async get(dest, name, localFile) {
+    const tok = await driveToken(dest); const dir = await driveDirId(dest, tok);
+    try { await driveDownload(dir, assertName(name), localFile, tok, TRANSPORTS.http); }
+    catch (e) { throw asPlaceError(e, 'The backup is not on Drive'); }
+  },
+  async list(dest) {
+    const tok = await driveToken(dest); const dir = await driveDirId(dest, tok);
+    try { return (await driveList(dir, tok, TRANSPORTS.http)).filter((n) => NAME_RE.test(n)); }
+    catch { return []; }
+  },
+  async remove(dest, name) {
+    const tok = await driveToken(dest); const dir = await driveDirId(dest, tok);
+    try { await driveDelete(dir, assertName(name), tok, TRANSPORTS.http); } catch { /* already gone */ }
+  },
+};
+
+const ADAPTERS: Record<string, Adapter> = { folder: folderAdapter, sftp: sftpAdapter, webdav: webdavAdapter, s3: s3Adapter, dropbox: dropboxAdapter, gdrive: driveAdapter };
 function adapterFor(dest: Destination): Adapter {
   const a = ADAPTERS[dest.type];
   if (!a) throw new BackupError(400, 'type_not_ready', `Backups to ${dest.type} are not available yet`);
@@ -563,10 +608,10 @@ function cleanS3Input(o: Record<string, unknown>): Built {
   return { config: { endpoint: u.origin, region, bucket, ...(prefix ? { prefix } : {}), accessKeyId }, secret: { secretAccessKey }, dupKey: `${u.origin}/${bucket}/${prefix}` };
 }
 
-/** Dropbox carries no pasted secret: its sign-in was made by the Connect flow and already sits in the vault, referenced by connectionId. */
-function cleanDropboxInput(o: Record<string, unknown>): Built {
+/** A cloud place (Dropbox, Google Drive) carries no pasted secret: its sign-in was made by the Connect flow and already sits in the vault, referenced by connectionId. */
+function cleanConnectionInput(o: Record<string, unknown>): Built {
   const connectionId = reqStr(o.connectionId, 'connection', 64);
-  if (!CRED_ID_RE.test(connectionId)) throw new BackupError(400, 'invalid_connection', 'Connect to Dropbox first');
+  if (!CRED_ID_RE.test(connectionId)) throw new BackupError(400, 'invalid_connection', 'Connect the cloud place first');
   const account = optStr(o.account, 'account', 256);
   return { config: { ...(account ? { account } : {}) }, secret: null, existingCredentialId: connectionId, dupKey: connectionId };
 }
@@ -577,7 +622,8 @@ function buildInput(type: DestinationType, o: Record<string, unknown>): Built {
     case 'sftp': return cleanSftpInput(o);
     case 'webdav': return cleanWebdavInput(o);
     case 's3': return cleanS3Input(o);
-    case 'dropbox': return cleanDropboxInput(o);
+    case 'dropbox': return cleanConnectionInput(o);
+    case 'gdrive': return cleanConnectionInput(o);
     default: throw new BackupError(400, 'invalid_type', 'Unknown place');
   }
 }
@@ -590,10 +636,11 @@ function dupKeyOf(d: Destination): string {
     case 'webdav': return trimSlash(c.url ?? '');
     case 's3': return `${c.endpoint}/${c.bucket}/${c.prefix ?? ''}`;
     case 'dropbox': return d.credentialId ?? d.id;
+    case 'gdrive': return d.credentialId ?? d.id;
     default: return d.id;
   }
 }
-const DEFAULT_LABEL: Record<string, string> = { folder: 'External folder', sftp: 'SFTP server', webdav: 'WebDAV', s3: 'S3 storage', dropbox: 'Dropbox' };
+const DEFAULT_LABEL: Record<string, string> = { folder: 'External folder', sftp: 'SFTP server', webdav: 'WebDAV', s3: 'S3 storage', dropbox: 'Dropbox', gdrive: 'Google Drive' };
 
 // --- the owner's actions -----------------------------------------------------
 
@@ -643,6 +690,7 @@ export async function removeDestination(id: string): Promise<void> {
   // Leave the owner's backups where they are; only forget the place, its secret and its status.
   await forgetSecret(found.credentialId);
   if (found.type === 'dropbox') __clearDropboxTokenCache(); // drop any cached access token for the gone sign-in
+  if (found.type === 'gdrive') __clearDriveTokenCache();
 
   try { const s = readState(); if (SAFE_ID.test(id) && Object.hasOwn(s, id)) { delete s[id]; writePrivate(stateFile(), s); } } catch { /* best effort */ }
 }

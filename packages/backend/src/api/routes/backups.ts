@@ -70,8 +70,8 @@ export async function backupRoutes(fastify: FastifyInstance) {
   // Cloud "Connect" (BACKUP-02 cloud phase): bring-your-own-credentials, secret-less OAuth on
   // 127.0.0.1. Start opens the owner's browser; poll reports progress; cancel frees the port.
   // No token is ever in a response — only a flow id, a status, and an opaque connection id.
-  fastify.post<{ Body: { provider?: unknown; appKey?: unknown } | undefined }>('/api/backups/cloud/connect', async (request, reply) => {
-    try { const owner = getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; return startCloudConnect(request.body?.provider, request.body?.appKey, owner); } catch (err) { return fail(reply, err, 'Connect start'); }
+  fastify.post<{ Body: { provider?: unknown; appKey?: unknown; appSecret?: unknown } | undefined }>('/api/backups/cloud/connect', async (request, reply) => {
+    try { const owner = getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; return startCloudConnect(request.body?.provider, request.body?.appKey, owner, request.body?.appSecret); } catch (err) { return fail(reply, err, 'Connect start'); }
   });
   fastify.get<{ Params: { flowId: string } }>('/api/backups/cloud/connect/:flowId', async (request, reply) => {
     try { const owner = getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; return pollCloudConnect(request.params.flowId, owner); } catch (err) { return fail(reply, err, 'Connect poll'); }

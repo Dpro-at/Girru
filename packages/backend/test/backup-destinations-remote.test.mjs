@@ -238,8 +238,8 @@ test('a place can be tested from a not-yet-saved config, saving nothing and keep
   // No place was saved, and the WebDAV test left no credential behind in the vault.
   assert.equal(await places(), before, 'testing adds no place');
   assert.equal(await creds(), credsBefore, 'testing leaves no secret in the vault');
-  // Owner only; a folder inside the data folder is refused; cloud still says needs_connect.
+  // Owner only; a folder inside the data folder is refused; a still-to-build cloud type says needs_connect.
   assert.equal((await call('d-user', 'POST', '/api/backups/destinations/test', { type: 'folder', folder: fdir })).statusCode, 403);
   assert.equal((await call('d-owner', 'POST', '/api/backups/destinations/test', { type: 'folder', folder: join(data, 'x') })).statusCode, 400);
-  assert.equal((await call('d-owner', 'POST', '/api/backups/destinations/test', { type: 'gdrive' })).json().code, 'needs_connect');
+  assert.equal((await call('d-owner', 'POST', '/api/backups/destinations/test', { type: 'onedrive' })).json().code, 'needs_connect');
 });
