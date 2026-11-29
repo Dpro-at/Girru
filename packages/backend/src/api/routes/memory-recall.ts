@@ -25,7 +25,7 @@ import type { Actor } from '../../repositories/actor.js';
 import { requestMeta } from '../../repositories/audit.js';
 import { actorOrReply, requireOwner, sendScopeError } from '../../repositories/scope.js';
 import { all, one, sql } from '../../repositories/sql-steps.js';
-import { traceForMessage, traceForRun, traceMetrics, type TraceView } from '../../memory/context/trace.js';
+import { replySpeed, traceForMessage, traceForRun, traceMetrics, type TraceView } from '../../memory/context/trace.js';
 import { cacheMetrics } from '../../memory/context/metrics.js';
 import { contextBudget } from '../../memory/context/budget.js';
 import { contextCacheEntries, dropContextCache } from '../../memory/context/cache.js';
@@ -148,6 +148,8 @@ export async function memoryRecallRoutes(fastify: FastifyInstance) {
     return {
       process: { ...cacheMetrics(), entries: { context: contextCacheEntries(), embedding: getEmbeddingService().cache.entries } },
       recent: await traceMetrics(owner.userId!),
+      // MEM-TRUST-01 (board RT2): times only over the last 50 replies.
+      speed: await replySpeed(owner.userId!),
       budget: { numCtx: budget.numCtx, promptTokens: budget.promptTokens, summaryTokens: budget.summaryTokens, keepAlive: budget.keepAlive },
     };
   });

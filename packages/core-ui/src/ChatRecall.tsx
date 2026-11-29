@@ -11,6 +11,7 @@ import { IconButton } from './desktop-ui';
 import { citeLabel } from './doc-index';
 import { canRevealFile, codeOffered, finderWord, openInCode, revealFile } from './code-open';
 import type { RecallItem, RecallTrace } from './memory-recall-contract.js';
+import { firstWordLine, memorySteps, seconds, timeParts } from './reply-timings';
 
 const WHY: Record<string, string> = { pinned: 'Pinned', topic: 'Topic', graph: 'Map', meaning: 'Meaning', keyword: 'Words', handoff: 'Handoff', document: 'File' };
 const scopeWord = (d: string | null) => (!d || d === 'company' ? 'Company' : d.startsWith('department:') ? `Department · ${d.slice(11)}` : drawerName(d));
@@ -36,7 +37,12 @@ export function RecallChip({ c, turn }: { c: ChatRecallController; turn: { key: 
   // Board M28 H1: one quiet chip; it opens what the reply used.
   const docs = t.items.filter(i => i.kind === 'document').length, mems = t.items.length - docs;
   const words = [mems || !docs ? `${mems} ${mems === 1 ? 'memory' : 'memories'}` : '', docs ? `${docs} ${docs === 1 ? 'document' : 'documents'}` : ''].filter(Boolean).join(' · ');
-  return <button type="button" className="recall-chip" aria-expanded={open} title="What this reply used" onClick={() => c.toggle(turn.key)}><UiIcon name="layers" size={12}/>Used {words}<span className="recall-chevron" data-open={open || undefined}><UiIcon name="chevron" size={10}/></span></button>;
+  // Board RT1 (approved 2026-11-29): the first word's time, and why only when a reply was slow.
+  const fw = firstWordLine(t.context.timings);
+  return <>
+    <button type="button" className="recall-chip" aria-expanded={open} title="What this reply used" onClick={() => c.toggle(turn.key)}><UiIcon name="layers" size={12}/>Used {words}<span className="recall-chevron" data-open={open || undefined}><UiIcon name="chevron" size={10}/></span></button>
+    {fw && <span className="recall-time">· {fw.text}{fw.reason && <span className="recall-time-why"> ({fw.reason})</span>}</span>}
+  </>;
 }
 
 /** "What this reply used" (boards M15, M28 H1): why · what · where, with Correct, Move… and Move to Trash (undo) as icons. */
@@ -104,6 +110,28 @@ export function HandoffCard({ c, agentId, agentName }: { c: ChatRecallController
   </section>;
 }
 
+/** Board RT1 (approved 2026-11-29): one bar until the first word, three lines, and the folded memory steps. */
+function TimeWent({ t }: { t: NonNullable<RecallTrace['context']['timings']> }) {
+  const [open, setOpen] = useState(false);
+  const parts = timeParts(t);
+  const total = parts ? parts.reduce((n, p) => n + p.ms, 0) : 0;
+  const steps = memorySteps(t);
+  const said = parts ? parts.map(p => `${p.label.toLowerCase()} ${seconds(p.ms)}`).join(', ') : '';
+  return <div className="time-went">
+    <h4>Where the time went</h4>
+    {parts && total > 0 && <div className="time-bar" role="img" aria-label={`${seconds(t.firstVisibleMs)} until the first word: ${said}`}>
+      {parts.map(p => <span key={p.key} data-part={p.key} style={{ inlineSize: `${Math.max(2, (p.ms / total) * 100)}%` }}/>)}
+    </div>}
+    <div className="time-rows">
+      {parts?.map(p => <span key={p.key}><i data-part={p.key} aria-hidden="true"/><span>{p.label}{p.key === 'start' && <span className="fine-print"> (it was not loaded)</span>}</span><span>{seconds(p.ms)}</span></span>)}
+      <span><i aria-hidden="true"/><span className="fine-print">First word · reply done</span><span>{seconds(t.firstVisibleMs)} · {seconds(t.completeMs)}</span></span>
+    </div>
+    {steps.length > 0 && <button type="button" className="link-button time-steps-toggle" aria-expanded={open} onClick={() => setOpen(!open)}><UiIcon name="chevron" size={10}/>Memory steps</button>}
+    {open && <div className="time-steps">{steps.map(x => <span key={x.label}><span>{x.label}</span><span>{x.value}</span></span>)}</div>}
+    <span className="fine-print">Times only. Nothing of the conversation is kept for this.</span>
+  </div>;
+}
+
 /** Details › How this reply's context was built (board M15): kept / summarised / dropped turns, cache, size, time; the stored summaries on request. */
 export function ContextCard({ trace, c }: { trace: RecallTrace | null; c?: ChatRecallController }) {
   const s = useSyncExternalStore(c?.subscribe ?? noop, c?.getSnapshot ?? none, c?.getSnapshot ?? none);
@@ -118,13 +146,15 @@ export function ContextCard({ trace, c }: { trace: RecallTrace | null; c?: ChatR
     ['Recall from cache', x.fromCache.recall ? 'yes' : 'no', x.fromCache.recall ? 'ok' : undefined],
     ['Prompt size', x.promptTokens ? `${x.promptTokens.toLocaleString('en')} tokens` : '—'],
     ['Budget · model window', x.budgetTokens || x.numCtx ? `${k(x.budgetTokens)} · ${k(x.numCtx)}` : '—'],
-    ['Time to first word', x.ttftMs !== null ? `${(x.ttftMs / 1000).toFixed(1)} s` : '—'],
   ];
+  // Board RT1: with timings the one "Time to first word" line becomes "Where the time went".
+  if (!x.timings) rows.push(['Time to first word', x.ttftMs !== null ? `${(x.ttftMs / 1000).toFixed(1)} s` : '—']);
   return <>
     <section className="panel-card" aria-label="Context">
       <h3>How this reply’s context was built</h3>
       <div className="context-rows">{rows.map(([label, value, tone]) => <span key={label}><span>{label}</span><span data-tone={tone}>{value}</span></span>)}</div>
       {c && x.summaries.length > 0 && <button type="button" className="link-button" aria-expanded={s?.showSummaries} onClick={() => void c.toggleSummaries()}>{s?.showSummaries ? 'Hide' : 'Read'} the {x.summaries.length} {x.summaries.length === 1 ? 'summary' : 'summaries'} of turns 1–{x.summarisedTurns} ›</button>}
+      {x.timings && <TimeWent t={x.timings}/>}
     </section>
     {s?.showSummaries && (s.summaries === null ? <p className="fine-print" role="status">Reading the summaries…</p> : s.summaries.map((m, n) => <section key={m.id} className="panel-card" aria-label="Summary">
       <span className="fine-print">Summary {n + 1} of {s.summaries!.length} · turns {m.firstTurn}–{m.lastTurn} · {m.source === 'model' ? 'local model' : m.source === 'fallback' ? 'kept automatically' : 'inline'}</span>

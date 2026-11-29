@@ -121,3 +121,27 @@ test('a chat reply stores provider, model, step times, first word and completion
   // Idempotent: the desktop bridge and the browser both project it.
   assert.deepEqual(contract.memoryRecallResponse(`/api/memory/recall/messages/${msg.id}`, 200, projected), projected);
 });
+
+test('Health and memory_doctor: reply speed over the last replies, times only', async () => {
+  // The reply of the test above left one trace with timings.
+  const m = await ok('GET', '/api/memory/cache/metrics');
+  assert.ok(m.speed && m.speed.replies >= 1, 'the cache metrics carry the reply speed');
+  assert.equal(m.speed.modelStarted, 1);
+  assert.equal(m.speed.modelKnown, 1);
+  assert.ok(m.speed.memoryMs.usual >= 0 && m.speed.firstWordMs.usual >= 0);
+  assert.equal(m.speed.backgroundDuringReply, 0);
+  assert.doesNotMatch(JSON.stringify(m.speed), /launch|rt-owner|run-/);
+  const { replySpeed, replySpeedText, SLOW_MEMORY_MS } = await import(join(backendDir, 'src/memory/context/trace.ts'));
+  const text = replySpeedText(await replySpeed(OWNER));
+  assert.match(text, /^Reply speed, last \d+ repl/);
+  assert.match(text, /Local model started for a reply: 1 of 1/);
+  assert.match(text, /Background work during a reply: never/);
+  assert.equal(replySpeedText(null), 'Reply speed: no reply has times yet.');
+  assert.equal(SLOW_MEMORY_MS, 250);
+  // The agent's health check prints the same lines.
+  const { memoryDoctorTool } = await import(join(backendDir, 'src/tools/memory/doctor.ts'));
+  const r = await memoryDoctorTool.execute({}, { userId: OWNER });
+  assert.equal(r.error, undefined, r.content?.[0]?.text);
+  assert.match(r.content[0].text, /Reply speed, last \d+ repl/);
+  assert.equal(r.data.speed.modelStarted, 1);
+});
