@@ -110,7 +110,7 @@ function timings(x) {
   const s = record(x.scheduler) && ms(x.scheduler.waitedMs) !== null ? { waitedMs: ms(x.scheduler.waitedMs), ranDuringReply: count(x.scheduler.ranDuringReply) } : null;
   const text = (v, n) => (typeof v === 'string' && !badChars.test(v) ? clip(v, n) : null);
   return {
-    provider: text(x.provider, 40), model: text(x.model, 120),
+    v: 1, provider: text(x.provider, 40), model: text(x.model, 120),
     modelLoaded: typeof x.modelLoaded === 'boolean' ? x.modelLoaded : null, modelLoadMs: ms(x.modelLoadMs),
     beforeTurnMs: ms(x.beforeTurnMs), steps, rerankMs: ms(x.rerankMs), fellBack: typeof x.fellBack === 'boolean' ? x.fellBack : null,
     scheduler: s, firstVisibleMs: ms(x.firstVisibleMs), completeMs: ms(x.completeMs),

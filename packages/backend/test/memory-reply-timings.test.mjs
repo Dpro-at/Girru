@@ -118,4 +118,6 @@ test('a chat reply stores provider, model, step times, first word and completion
   const projected = contract.memoryRecallResponse(`/api/memory/recall/messages/${msg.id}`, 200, { trace });
   assert.equal(projected.trace.context.timings.model, t.model);
   assert.equal(projected.trace.context.timings.completeMs, t.completeMs);
+  // Idempotent: the desktop bridge and the browser both project it.
+  assert.deepEqual(contract.memoryRecallResponse(`/api/memory/recall/messages/${msg.id}`, 200, projected), projected);
 });

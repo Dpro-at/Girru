@@ -55,6 +55,7 @@ export function memoryRecallResponse(path: string, status: number, body: unknown
 
 /** MEM-TRUST-01 Phase 0: one reply's timings, in milliseconds (memory/context/timings.ts). */
 export interface ReplyTimings {
+  v: 1;
   provider: string | null; model: string | null;
   /** true = the local model was already loaded; false = loaded for this reply; null = not known. */
   modelLoaded: boolean | null; modelLoadMs: number | null;
