@@ -125,3 +125,5 @@ a536b729febec9294239b27b5cb2590eea637fb5:packages/backend/test/device-coop.test.
 08fb58e3fd82d33e99861b070784b185378f5eee:packages/backend/src/memory/encryption/rotation-copy.ts:generic-api-key:17
 # Source code, not a credential: the variable assignment receiptKey=verificationKey matched the generic detector.
 2f632ed4ae052845e7e03393d0556fad2e255f16:packages/backend/src/memory/encryption/rotation-copy.ts:generic-api-key:17
+# Fake Google Drive OAuth client secret in the Drive backup test fixture (GOCSPX-test-…), not an issued secret.
+a742e03d1b98d34889a50b6c32f2d469141351cf:packages/backend/test/backup-destinations-gdrive.test.mjs:generic-api-key:63
