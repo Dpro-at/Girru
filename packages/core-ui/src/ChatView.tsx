@@ -502,6 +502,8 @@ export function ChatView({ embeddedCode=false, onOpenCode, controller, mode, pro
   return <MarkdownActionsContext.Provider value={mdActions}><MomentsContext.Provider value={moments}><div className="chat-layout" data-code-expanded={embeddedCode&&codeExpanded||undefined} data-panel={pane ?? 'rail'} data-empty={empty || undefined} data-max={(maximized && termOpen) || undefined}>
   {embeddedCode&&<CodeChatResize onResize={()=>setCodeExpanded(false)}/>}
   <div className="chat-screen" onDragOver={e=>{if(e.dataTransfer.types.includes('Files'))e.preventDefault();}} onDrop={e=>{if(e.dataTransfer.files.length){e.preventDefault();void onFiles(e.dataTransfer.files);}}}>
+    {/* START-SCREEN: ambient ASCII embers fill the whole chat screen (behind the composer), so the fire rises from the window's bottom edge; fades while typing. */}
+    {empty && !embeddedCode && <EmberBackdrop dim={!!s.draft}/>}
     {embeddedCode&&<div className="code-chat-heading"><strong>{activeConv?.title||'Chat'}</strong><button type="button" className="tool" aria-label={codeExpanded?'Narrow chat':'Expand chat'} aria-expanded={codeExpanded} title={codeExpanded?'Narrow chat':'Expand chat'} onClick={()=>setCodeExpanded(v=>!v)}><UiIcon name="expand" size={14}/></button></div>}
     {/* CH1: the chat's tools sit in the window's title bar (Terminal · Add to board · ⋯ · side panel); no second bar. */}
     {active && titleSlot && createPortal(<span className="chat-title-tools" role="toolbar" aria-label="This chat"><ComputerExecutionBadge sessionId={s.activeId}/>{client&&s.activeId&&owner&&<ComputerTaskRequest client={client} conversationId={s.activeId}/>}
@@ -525,8 +527,6 @@ export function ChatView({ embeddedCode=false, onOpenCode, controller, mode, pro
         <button type="button" onClick={() => void trust?.set(outsideNotice.project.id, false)}>Trust it</button>
         <IconButton icon="close" label="OK, keep it outside" onClick={() => void trust?.set(outsideNotice.project.id, true)}/></div>}
     <div className="chat-thread" ref={thread} onScroll={onScroll} aria-label="Conversation">
-      {/* START-SCREEN: ambient ASCII embers behind an empty chat; fades while typing. */}
-      {empty && !embeddedCode && <EmberBackdrop dim={!!s.draft}/>}
       {s.threadPhase === 'loading' && <div className="chat-opening" role="status"><p className="chat-opening-head"><ChatOrb state="load"/>Loading the chat…</p><div className="sk" style={{ inlineSize: '70%' }}/><div className="sk" style={{ inlineSize: '90%' }}/><div className="sk" style={{ inlineSize: '55%' }}/></div>}
       {empty ? <div className="chat-empty">
         {/* CHAT-BUILD-01 stage 3 (CH5): one sentence and three ideas. */}
