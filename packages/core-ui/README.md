@@ -25,7 +25,9 @@ not reservations and do not establish global or server uniqueness.
 The shell uses system fonts, light/dark semantic tokens, logical CSS, visible focus,
 a skip link, bidi-isolated identity, native modal command dialog and labelled
 combobox/listbox. Command-K or Ctrl-K opens the palette; arrows select, Enter
-navigates, Escape dismisses. Native dialog supplies modal focus containment;
+navigates, Escape dismisses. Besides commands and pages it lists chat hits and
+the three best memories by meaning (`POST /api/memory/search`); Enter opens a
+memory in Memory, and "Show all" opens Memory with the same search. Native dialog supplies modal focus containment;
 closing returns focus and navigation focuses the destination heading. No actual
 browser, screen-reader, focus-containment or responsive-rendering pass is claimed.
 English, Arabic RTL and German catalogs are included; translations are drafts.

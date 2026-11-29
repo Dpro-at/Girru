@@ -85,7 +85,7 @@ const SOURCE_LABEL: Record<string, string> = { owner: 'You', agent: 'An agent', 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent ?? '');
 const mod = isMac ? '⌘' : 'Ctrl+';
 
-export type MemoryFocus = { drawerId: string; memoryId: string; n: number } | { scope: string; n: number } | { handoffs: true; n: number } | { helper: true; n: number };
+export type MemoryFocus = { drawerId: string; memoryId: string; n: number } | { scope: string; n: number } | { handoffs: true; n: number } | { helper: true; n: number } | { query: string; n: number };
 export type SettingsTarget = 'rules' | 'folders' | 'sources' | 'projects' | 'access' | 'health' | 'schedule';
 
 /** Controllers of the window, made once per client. */
@@ -188,6 +188,13 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
     if (!focus || !k) return;
     if ('handoffs' in focus) { k.d.setExtra('handoffs'); return; }
     if ('helper' in focus) { k.d.setExtra(null); k.d.open('helper'); return; }
+    // S1a: "Show all" from ⌘K opens all memory with the same search by meaning.
+    if ('query' in focus) {
+      k.d.setExtra(null); k.d.open('all');
+      const scope = placeScope('all');
+      if (scope && k.x.getSnapshot().scope !== scope) k.x.setScope(scope);
+      k.x.setQuery(focus.query); void k.x.searchMeaning(); return;
+    }
     if ('scope' in focus && focus.scope.startsWith('task:')) {
       taskScope.current = focus.scope; k.d.setExtra(null);
       if (k.d.getSnapshot().place === 'tasks') k.x.setScope(focus.scope); else k.d.open('tasks');
@@ -441,6 +448,8 @@ function MemorySidebar({ trust, k, p6, p9, peopleLocal, onPersonMenu, filesNeedY
   const ds = useStore(d)!, xs = useStore(x)!, ss = useStore(sc)!;
   const [drop, setDrop] = useState<string | null>(null);
   const [query, setQuery] = useState(xs.query);
+  // A search started outside the box (⌘K "Show all") shows in it.
+  useEffect(() => { setQuery(xs.query); }, [xs.query]);
   const tree = ss.tree;
   const projects = (tree?.projects ?? []).filter(p => !p.archived && !p.mergedInto && !p.trashedAt).sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.name.localeCompare(b.name));
   const groups = Array.isArray(ds.groups) ? (ds.groups as readonly ProjectGroup[]) : [];
