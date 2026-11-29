@@ -12,7 +12,9 @@ import { autoConnect, syncOwner } from './service.js';
 import { allowedFolders } from '../../discovery/places.js';
 
 const EVERY_MS = 60_000;
+const FIRST_MS = 5_000;
 let timer: ReturnType<typeof setInterval> | undefined;
+let first: ReturnType<typeof setTimeout> | undefined;
 let running = false;
 
 export async function syncMemoryBridge(): Promise<{ written: number; proposed: number; conflicts: number } | null> {
@@ -38,9 +40,15 @@ export function startMemoryBridgeSync(): void {
   };
   timer = setInterval(tick, EVERY_MS);
   timer.unref?.();
+  // MEM-TRUST-01 part 2: one round soon after start, so a write the last run left unfinished
+  // (the write journal's pending_hash) is finished in seconds, not after the first minute.
+  first = setTimeout(tick, FIRST_MS);
+  first.unref?.();
 }
 
 export function stopMemoryBridgeSync(): void {
   if (timer) clearInterval(timer);
+  if (first) clearTimeout(first);
   timer = undefined;
+  first = undefined;
 }

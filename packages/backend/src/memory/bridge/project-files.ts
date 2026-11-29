@@ -32,7 +32,7 @@ import { MANAGED_FILES, MAX_MANAGED_FILE_BYTES, ManagedFileError, managedPart, p
 import { readRegularFile } from './regular-file.js';
 import { BridgeError, extrasOf, filesApply, filesPreview, sectionHash, setFolder } from './service.js';
 import { CURSOR_RULE, CURSOR_RULE_TEXT } from './layout.js';
-import { audit, folderSettings } from './store.js';
+import { audit, folderSettings, MAX_WRITE_ATTEMPTS, writeState } from './store.js';
 import { BRIEF_CONSUMER, getState, runBriefProjection, withBriefProjectionBarrier } from '../outbox/projection.js';
 import { disableScope, enableScope, latestSeq, projectScope, scopeInfo } from '../outbox/events.js';
 import { pilotProjectId } from '../outbox/pilot.js';
@@ -75,7 +75,8 @@ const textOf = (b: Buffer | null | 'bad'): string | null => (b === null || b ===
 
 /** One file's state with what Girru would write and what the folder holds (Girru's part only). */
 interface Detail { file: ProjectFile; girru: string | null; folderText: string | null; before: Buffer | null; marks?: ReturnType<typeof managedPart>['marks'] }
-interface Inspected { view: ProjectFiles; project: Project; root: string | null; details: Map<string, Detail> }
+/** `stopped`: files shown as Could not write only because the section's last writes failed five times in a row (MEM-TRUST-01 part 2); ⌘R tries them again. */
+interface Inspected { view: ProjectFiles; project: Project; root: string | null; details: Map<string, Detail>; stopped: ReadonlySet<string> }
 
 const file = (p: string, state: FileState, reason?: string, version: number | null = null): ProjectFile => ({ path: p, what: WHAT[p], version, state, ...(reason ? { reason } : {}) });
 
@@ -90,6 +91,7 @@ async function inspect(ownerId: string, p: Project): Promise<Inspected> {
   const details = new Map<string, Detail>();
   const add = (d: Detail) => { details.set(d.file.path, d); };
   let version: number | null = null;
+  const stopped = new Set<string>();
   if (!root) {
     for (const x of [BRIEF, TASKS_FILE, ...MANAGED_FILES]) add({ file: file(x, 'folder_not_found', 'The project folder is not on this computer'), girru: null, folderText: null, before: null });
   } else {
@@ -123,7 +125,11 @@ async function inspect(ownerId: string, p: Project): Promise<Inspected> {
       problem = err.message;
     }
     // Girru's inputs are what it last wrote: a Girru part that differs now was changed in the folder.
-    const sameInputs = f.filesEnabled && f.briefHash === sectionHash(brief, extras);
+    // MEM-TRUST-01 part 2: not while a write of Girru's is unfinished (pending): then the difference
+    // is Girru's own interrupted write, shown as Waiting and written again by the next round.
+    const w = await writeState(ownerId, p.id);
+    const sameInputs = f.filesEnabled && f.briefHash === sectionHash(brief, extras) && w.pendingHash === null;
+    const gaveUp = f.filesEnabled && w.pendingHash !== null && w.attempts >= MAX_WRITE_ATTEMPTS;
     for (const name of MANAGED_FILES) {
       const part = managedPart(brief, root, name, extras);
       const pl = plan?.files.find((x) => x.relative === name);
@@ -131,6 +137,7 @@ async function inspect(ownerId: string, p: Project): Promise<Inspected> {
       if (!pl) { state = 'could_not_write'; reason = problem ?? undefined; }
       else if (pl.action === 'conflict') { state = 'could_not_write'; reason = pl.reason; }
       else if (pl.action === 'unchanged') state = 'up_to_date';
+      else if (gaveUp) { state = 'could_not_write'; reason = w.error ?? 'Girru tried several times and stopped'; stopped.add(name); }
       else state = pl.action === 'update' && sameInputs && part.current !== null && part.current !== part.girru ? 'changed_in_both' : 'waiting';
       const whole = part.whole === null ? null : Buffer.from(part.whole, 'utf8');
       add({ file: file(name, state, reason), girru: part.girru, folderText: part.current, before: whole, marks: part.marks });
@@ -145,7 +152,7 @@ async function inspect(ownerId: string, p: Project): Promise<Inspected> {
   const files = PROJECT_FILE_PATHS.map((x) => details.get(x)?.file).filter((x): x is ProjectFile => !!x);
   const state = ORDER.find((s) => files.some((x) => x.state === s)) ?? 'up_to_date';
   return {
-    project: p, root, details,
+    project: p, root, details, stopped,
     view: {
       projectId: p.id, name: p.name, folder: p.folder, writeFiles: f.filesEnabled, companyFacts: !!f.companyFacts,
       state, needsYou: NEEDS_YOU.has(state), writtenAt: f.writtenAt, version, files,
@@ -207,7 +214,8 @@ export async function rewriteFiles(ownerId: string, projectId: unknown): Promise
   if (!i.root) throw new BridgeError('The project folder is not on this computer', 409, 'folder_not_found');
   const st = (x: string) => i.details.get(x)?.file.state;
   // The three memory files are written together (all or nothing), only while the owner's switch is on.
-  const trio = MANAGED_FILES.map(st);
+  // A section whose round stopped after failed writes (could_not_write from the journal) is tried again here.
+  const trio = MANAGED_FILES.map((x) => (i.stopped.has(x) ? 'waiting' : st(x)));
   if (i.view.writeFiles && trio.some((s) => s === 'waiting') && trio.every((s) => s === 'waiting' || s === 'up_to_date')) {
     const preview = await filesPreview(ownerId, p.id);
     await filesApply(ownerId, p.id, { previewHash: preview.previewHash, confirm: true }, 'owner: write again');

@@ -100,7 +100,7 @@ Agents cannot write their own notes; only the owner saves them.
 | `GET /api/store-switches` | also `p6: true` while the switch is on |
 | `GET /api/memory/project-files` | `{ projects }`, needs-you first, then by name. Each: `projectId`, `name`, `folder`, `writeFiles`, `companyFacts`, `state`, `needsYou`, `writtenAt`, `version`, `files[{ path, what, version, state, reason? }]`; `state` is `up_to_date`, `waiting`, `changed_in_both`, `folder_not_found` or `could_not_write` |
 | `GET /api/memory/project-files/:projectId/compare?path=` | `{ path, version, girruText, folderText }` (Girru's part only for `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`) |
-| `POST /api/memory/project-files/:projectId/rewrite` | writes the files again, never over a file changed in both → `{ project }` |
+| `POST /api/memory/project-files/:projectId/rewrite` | writes the files again, never over a file changed in both; also retries files that stopped after five failed writes → `{ project }` |
 | `POST /api/memory/project-files/:projectId/use-girru` | `{ path }` → `{ project, undo }`; the folder's text becomes a proposal with reason `repository-file` |
 | `POST /api/memory/project-files/:projectId/undo` | `{ undo }` → `{ project }`; `409 undo_expired` once the file changed |
 | `PATCH /api/memory/project-files/:projectId` | `{ writeFiles?, companyFacts? }` → `{ project }` |

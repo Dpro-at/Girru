@@ -10,7 +10,7 @@ function* assertNoUncoveredControlCopiesStep(ownerId:string):Step<void>{
    ?yield* one<{n:number|string}>("SELECT count(*) n FROM chat_projects WHERE user_id=? AND folder IS NOT NULL AND trim(folder)<>''",ownerId)
    :table==='memory_project_design'
    ?yield* one<{n:number|string}>("SELECT count(*) n FROM memory_project_design WHERE owner_id=? AND (trim(found)<>'{}' OR previous IS NOT NULL OR file_written_at IS NOT NULL)",ownerId)
-   :yield* one<{n:number|string}>('SELECT count(*) n FROM memory_bridge_folders WHERE owner_id=? AND (files_enabled<>0 OR written_at IS NOT NULL OR brief_hash IS NOT NULL)',ownerId);
+   :yield* one<{n:number|string}>('SELECT count(*) n FROM memory_bridge_folders WHERE owner_id=? AND (files_enabled<>0 OR written_at IS NOT NULL OR brief_hash IS NOT NULL OR pending_hash IS NOT NULL)',ownerId);
   if(!row||!Number.isSafeInteger(Number(row.n))||Number(row.n)!==0)throw new MemoryCipherError();
  }
  if(yield* tableExists('projection_state')){

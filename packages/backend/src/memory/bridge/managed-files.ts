@@ -275,6 +275,19 @@ export function managedPart(brief: ProjectBrief, folderRaw: string | null, name:
   return { folder, marks, girru, current: split ? split.inside.trim() : null, whole: cur.text, problem: null };
 }
 
+const STALE_TEMP_MS = 60_000;
+const TEMP_RE = /^\.(.+)\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.tmp$/;
+/** MEM-TRUST-01 part 2: this writer's temp files a crash left beside `name` (older than a minute, plain files only). */
+function removeStaleTemps(dir: string, name: string): void {
+  let names: string[];
+  try { names = fs.readdirSync(dir); } catch { return; }
+  const now = Date.now();
+  for (const n of names) {
+    if (TEMP_RE.exec(n)?.[1] !== name) continue;
+    try { const st = fs.lstatSync(path.join(dir, n)); if (st.isFile() && now - st.mtimeMs > STALE_TEMP_MS) fs.rmSync(path.join(dir, n), { force: true }); } catch { /* gone already */ }
+  }
+}
+
 function writeAtomic(folder: string, relative: string, abs: string, text: string, mode: number | null): void {
   // STORE-MAP-01 P7 (SEC2-6): the one safe file writer.
   if (storeP7Enabled()) {
@@ -283,6 +296,7 @@ function writeAtomic(folder: string, relative: string, abs: string, text: string
     return;
   }
   fs.mkdirSync(path.dirname(abs), { recursive: true });
+  removeStaleTemps(path.dirname(abs), path.basename(abs));
   const tmp = path.join(path.dirname(abs), `.${path.basename(abs)}.${randomUUID()}.tmp`);
   fs.writeFileSync(tmp, text, { flag: 'wx', mode: mode ?? 0o644 });
   try { if (mode !== null) fs.chmodSync(tmp, mode); fs.renameSync(tmp, abs); } catch (e) { fs.rmSync(tmp, { force: true }); throw e; }
