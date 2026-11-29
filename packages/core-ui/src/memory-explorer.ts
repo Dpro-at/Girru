@@ -13,7 +13,9 @@ import type { Drawer, MemoryItem, MemoryType, MemoryVersion } from './agent-card
 export type NewMemory = { type: MemoryType; content: string; importance: number; drawer: Drawer; topicKey: string };
 export type ExplorerState = Readonly<{
   phase: 'idle' | 'loading' | 'ready' | 'error'; notice?: string; busy: boolean;
-  scope: string; query: string; meaning: boolean; type: string; topic: '' | 'has' | 'none';
+  scope: string; query: string; meaning: boolean;
+  /** S1b: the project a meaning search looked in first (its key), or null for all memory. */
+  meaningIn: string | null; type: string; topic: '' | 'has' | 'none';
   /** MEM-GAPS-02 filters: who saved it, how important, how recent (days). */
   source: string; agent: string; importance: '' | '8-10' | '5-7' | '1-4'; since: '' | '7' | '30' | '90';
   items: readonly ExplorerItem[]; total: number; nextCursor: string | null; facets: ExplorerPage['facets'];
@@ -31,12 +33,18 @@ const asItem = (m: MemoryItem): ExplorerItem => ({
   id: m.id, type: m.type, preview: m.content.slice(0, 400), drawerId: m.drawer.key ? `${m.drawer.kind}:${m.drawer.key}` : m.drawer.kind, topicKey: m.topicKey ?? null,
   importance: m.importance, layer: m.layer ?? 'factual', createdAt: m.createdAt.slice(0, 19), sourceAgentId: null,
 });
+/** The project's own memories first, the rest after, each in the search's order. */
+export function projectFirst(items: ExplorerItem[], project: string | null): ExplorerItem[] {
+  if (!project) return items;
+  const mine = `project:${project}`;
+  return [...items.filter(i => i.drawerId === mine), ...items.filter(i => i.drawerId !== mine)];
+}
 const EMPTY_FACETS = { type: {}, layer: {}, drawer: {} };
 
 export class MemoryExplorerController extends Store<ExplorerState> {
   #ticket = 0;
   constructor(client: Requester,readonly fixedScope?:string) {
-    super({ phase: 'idle', busy: false, scope: fixedScope??'company', query: '', meaning: false, type: '', topic: '', source: '', agent: '', importance: '', since: '', items: [], total: 0, nextCursor: null, facets: EMPTY_FACETS,
+    super({ phase: 'idle', busy: false, scope: fixedScope??'company', query: '', meaning: false, meaningIn: null, type: '', topic: '', source: '', agent: '', importance: '', since: '', items: [], total: 0, nextCursor: null, facets: EMPTY_FACETS,
       open: null, versions: null, full: null, detail: null, editing: false, draft: '', draftImportance: 5, moving: false, moveTo: '', confirmForget: false,
       checked: [], bulk: null, bulkTo: '', adding: null, trust: '', replaced: false, conflict: null }, client);
   }
@@ -50,7 +58,7 @@ export class MemoryExplorerController extends Store<ExplorerState> {
   /** First page of the current scope, search and filters (words; the server counts). */
   async load() {
     const t = ++this.#ticket;
-    this.publish({ phase: this.getSnapshot().phase === 'ready' ? 'ready' : 'loading', busy: true, notice: undefined, meaning: false });
+    this.publish({ phase: this.getSnapshot().phase === 'ready' ? 'ready' : 'loading', busy: true, notice: undefined, meaning: false, meaningIn: null });
     try {
       const r = await this.req('GET', this.path());
       if (t !== this.#ticket) return;
@@ -81,11 +89,14 @@ export class MemoryExplorerController extends Store<ExplorerState> {
     const t = ++this.#ticket;
     this.publish({ busy: true, notice: undefined });
     try {
-      const r = await this.req('POST', '/api/memory/search', { query: q.slice(0, 500), limit: 50 });
+      // S1b: inside a project the search looks in that project first; its memories lead the list.
+      const scope = this.getSnapshot().scope;
+      const project = scope.startsWith('project:') ? scope.slice(8) : null;
+      const r = await this.req('POST', '/api/memory/search', project ? { query: q.slice(0, 500), limit: 50, project } : { query: q.slice(0, 500), limit: 50 });
       if (t !== this.#ticket) return;
       if (r.status !== 200) { this.publish({ busy: false, notice: 'The meaning search did not answer.' }); return; }
-      const found = ((r.body as { memories: MemoryItem[] }).memories ?? []).map(asItem);
-      this.publish({ phase: 'ready', busy: false, meaning: true, items: found, total: found.length, nextCursor: null });
+      const found = projectFirst(((r.body as { memories: MemoryItem[] }).memories ?? []).map(asItem), project);
+      this.publish({ phase: 'ready', busy: false, meaning: true, meaningIn: project, items: found, total: found.length, nextCursor: null });
     } catch { this.publish({ busy: false, notice: 'The meaning search did not answer (no connection).' }); }
   }
 

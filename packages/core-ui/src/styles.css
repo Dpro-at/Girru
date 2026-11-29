@@ -4382,3 +4382,7 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .chat-ember[data-dim] { animation:none; opacity:.04; transition:opacity .6s ease; }
 @keyframes chat-ember-breathe { 0%, 100% { opacity:.1; } 50% { opacity:.4; } }
 @media (prefers-reduced-motion: reduce) { .chat-ember { animation:none; opacity:.22; } }
+
+/* S1b: the Memory search box shows its key. */
+.dk-search .dk-search-key { margin-inline-start:auto; font:inherit; font-size:10.5px; color:var(--text-3); border:1px solid var(--border); border-radius:4px; padding:0 4px; line-height:16px; flex:none; }
+.dk-search:focus-within .dk-search-key { display:none; }
