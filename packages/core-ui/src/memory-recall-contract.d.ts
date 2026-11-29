@@ -40,6 +40,17 @@ export type CacheMetrics = {
   };
   recent: { turns: number; packHitRate: number | null; avgPackChars: number | null; avgPromptTokens: number | null; ttftMs: { p50: number | null; p90: number | null } };
   budget: { numCtx: number; promptTokens: number; summaryTokens: number; keepAlive: string };
+  /** MEM-TRUST-01 (board RT2): reply speed over the last 50 replies with times; null when none. */
+  speed: ReplySpeed | null;
+};
+export type ReplySpeed = {
+  replies: number;
+  memoryMs: { usual: number | null; slowest: number | null };
+  firstWordMs: { usual: number | null; slow: number | null };
+  modelStarted: number; modelKnown: number;
+  backgroundDuringReply: number;
+  /** Memory work was over 0.25 s on most of these replies. */
+  slow: boolean;
 };
 export type TurnSummary = { id: string; level: number; firstTurn: number; lastTurn: number; turns: number; text: string; source: SummarySource; createdAt: string };
 export function recallMessagePath(id: string): string;

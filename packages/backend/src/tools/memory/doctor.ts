@@ -44,7 +44,10 @@ call memory_doctor_fix with that reportHash (the owner approves the fix).`,
     if (context?.toolPolicy) return fail('not available when answering someone else');
     try {
       const report = await repositories.memory.doctorCheck(toolActor(context));
-      return { content: [{ type: 'text', text: summary(report) }], data: { success: true, ...report } } as ToolResult;
+      // MEM-TRUST-01 (board RT3): the same reply speed lines as Health (times only).
+      const { replySpeed, replySpeedText } = await import('../../memory/context/trace.js');
+      const speed = await replySpeed(toolMemoryUser(context)!).catch(() => null);
+      return { content: [{ type: 'text', text: `${summary(report)}\n\n${replySpeedText(speed)}` }], data: { success: true, ...report, speed } } as ToolResult;
     } catch (err) {
       if (err instanceof ScopeError) return fail(err.message);
       throw err;

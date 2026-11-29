@@ -24,7 +24,7 @@ import { all, columnExists, one, run, sql, tableExists, type Step } from '../../
 import { percentile } from './metrics.js';
 import type { TraceItem } from './pack.js';
 import { parseDrawerId, drawerId as drawerIdOf } from '../drawers.js';
-import { readTimings, type TurnTimings } from './timings.js';
+import { beforeModelMs, readTimings, type TurnTimings } from './timings.js';
 
 export interface TraceContext {
   /** Messages of the conversation sent to the model in full. */
@@ -329,6 +329,69 @@ export async function traceMetrics(userId: string, limit = 200) {
     avgPromptTokens: avg((r) => r.prompt_tokens),
     ttftMs: { p50: percentile(ttft, 50), p90: percentile(ttft, 90) },
   };
+}
+
+/** Memory work above this on most replies turns Health's speed line amber (MEMORY_PLAN target; D-REPLY-SPEED-BOARD 3). */
+export const SLOW_MEMORY_MS = 250;
+export interface ReplySpeed {
+  /** Replies of the window that carry timings (older traces have none). */
+  replies: number;
+  /** Memory work before the model: the middle value and the slowest. */
+  memoryMs: { usual: number | null; slowest: number | null };
+  /** Request accepted → first word: the middle value and the one 9 in 10 were faster than. */
+  firstWordMs: { usual: number | null; slow: number | null };
+  /** Replies for which the local model was started (not in memory yet), of those that say. */
+  modelStarted: number;
+  modelKnown: number;
+  /** Background jobs that ran while a reply was written (should stay 0). */
+  backgroundDuringReply: number;
+  /** Memory work was over SLOW_MEMORY_MS on most of these replies. */
+  slow: boolean;
+}
+
+/**
+ * MEM-TRUST-01 (board RT2): times only over the owner's last `limit` replies
+ * with timings, for Health and memory_doctor. No text, no ids. Null while
+ * encrypted memory is selected (its traces keep no timings).
+ */
+export async function replySpeed(userId: string, limit = 50): Promise<ReplySpeed | null> {
+  if (selectedMemoryExecution() || (await selectedEncryptedOwnerRuntime(userId))) return null;
+  if (!(await tableReady())) return null;
+  const rows = await sql().read(all<{ context: string | null }>(
+    'SELECT context FROM memory_recall_traces WHERE user_id = ? ORDER BY created_at DESC, run_id DESC LIMIT ?', userId, Math.max(limit * 4, limit)));
+  const list: TurnTimings[] = [];
+  for (const r of rows) {
+    let t: TurnTimings | null = null;
+    try { t = readTimings(r.context ? JSON.parse(r.context)?.timings : null); } catch { t = null; }
+    if (t) list.push(t);
+    if (list.length >= limit) break;
+  }
+  const mem = list.map(beforeModelMs);
+  const first = list.map((t) => t.firstVisibleMs).filter((v): v is number => typeof v === 'number');
+  const known = list.filter((t) => t.modelLoaded !== null);
+  const slowCount = mem.filter((v) => v > SLOW_MEMORY_MS).length;
+  return {
+    replies: list.length,
+    memoryMs: { usual: mem.length ? percentile(mem, 50) : null, slowest: mem.length ? Math.max(...mem) : null },
+    firstWordMs: { usual: first.length ? percentile(first, 50) : null, slow: first.length ? percentile(first, 90) : null },
+    modelStarted: known.filter((t) => t.modelLoaded === false).length,
+    modelKnown: known.length,
+    backgroundDuringReply: list.reduce((n, t) => n + (t.scheduler?.ranDuringReply ?? 0), 0),
+    slow: list.length > 0 && slowCount * 2 > list.length,
+  };
+}
+
+/** The four lines of Health's "Reply speed" in plain words (memory_doctor prints the same). */
+export function replySpeedText(s: ReplySpeed | null): string {
+  if (!s || !s.replies) return 'Reply speed: no reply has times yet.';
+  const sec = (ms: number | null) => (ms === null ? '—' : ms < 1000 ? `${(ms / 1000).toFixed(2)} s` : `${(ms / 1000).toFixed(1)} s`);
+  return [
+    `Reply speed, last ${s.replies} replies:`,
+    `- Memory ready: usually ${sec(s.memoryMs.usual)}, slowest ${sec(s.memoryMs.slowest)}${s.slow ? ` (over ${SLOW_MEMORY_MS / 1000} s on most replies)` : ''}`,
+    `- First word: usually ${sec(s.firstWordMs.usual)}, slow ones ${sec(s.firstWordMs.slow)}`,
+    `- Local model started for a reply: ${s.modelKnown ? `${s.modelStarted} of ${s.modelKnown}` : 'not known'}`,
+    `- Background work during a reply: ${s.backgroundDuringReply ? `${s.backgroundDuringReply} time(s)` : 'never'}`,
+  ].join('\n');
 }
 
 /** Remove the traces of a conversation (it was deleted). */

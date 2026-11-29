@@ -161,6 +161,22 @@ function metrics(b) {
       ttftMs: { p50: num(record(r.ttftMs) ? r.ttftMs.p50 : null), p90: num(record(r.ttftMs) ? r.ttftMs.p90 : null) },
     },
     budget: { numCtx: count(g.numCtx), promptTokens: count(g.promptTokens), summaryTokens: count(g.summaryTokens), keepAlive: clip(g.keepAlive, 12) },
+    speed: replySpeed(b.speed),
+  };
+}
+
+/** MEM-TRUST-01 (board RT2): times only over the last replies; null when none (or encrypted memory). Same result when applied twice. */
+function replySpeed(x) {
+  if (!record(x)) return null;
+  const m = record(x.memoryMs) ? x.memoryMs : {};
+  const f = record(x.firstWordMs) ? x.firstWordMs : {};
+  return {
+    replies: count(x.replies),
+    memoryMs: { usual: num(m.usual), slowest: num(m.slowest) },
+    firstWordMs: { usual: num(f.usual), slow: num(f.slow) },
+    modelStarted: count(x.modelStarted), modelKnown: count(x.modelKnown),
+    backgroundDuringReply: count(x.backgroundDuringReply),
+    slow: x.slow === true,
   };
 }
 

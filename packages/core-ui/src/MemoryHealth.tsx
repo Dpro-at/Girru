@@ -6,6 +6,7 @@ import type { RulesDraft } from './memory-health';
 import { ago, drawerName } from './memory-store';
 import { SafeFixDialog } from './MemoryDialogs';
 import type { CacheMetrics } from './memory-recall-contract.js';
+import { SLOW_MEMORY_MS, speedRows } from './reply-timings';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const scopeName = (x: string) => (x === 'default' ? 'default' : x === 'company' ? 'company' : x.startsWith('department:') ? `department ${x.slice(11)}` : drawerName(x));
@@ -25,6 +26,21 @@ export function SpeedCard({ m, title = 'Speed' }: { m: CacheMetrics | null; titl
     <span className="mem-line"><span>Summary budget</span><span>{m ? (m.budget.summaryTokens > 0 ? `${(m.budget.summaryTokens / 1000).toFixed(1)}k tokens` : 'off') : '—'}</span></span>
     <span className="mem-line"><span>Model kept loaded</span><span>{m?.budget.keepAlive || '—'}</span></span>
     <span className="fine-print">A cache entry is dropped when its scope changes; nothing to clear by hand.</span>
+  </section>;
+}
+
+/**
+ * Board RT2 (approved 2026-11-29): reply speed over the last 50 replies, as lines
+ * (no tiles). Its own card until Health gets the five-row layout (P9a), where it
+ * becomes the Remembering row's inspector.
+ */
+export function ReplySpeedCard({ m }: { m: CacheMetrics | null }) {
+  const rows = speedRows(m?.speed);
+  return <section className="mem-card" aria-label="Reply speed" data-attention={m?.speed?.slow || undefined}>
+    <div className="mem-card-head"><h3>Reply speed</h3><span className="fine-print">{m?.speed?.replies ? `last ${m.speed.replies} replies` : ''}</span></div>
+    {rows ? rows.map(r => <span key={r.label} className="mem-line"><span>{r.label}</span><span>{r.value}</span></span>) : <p className="fine-print">No reply has times yet. Send a message in Chat.</p>}
+    {m?.speed?.slow && <p className="card-notice" role="status">Memory took more than {SLOW_MEMORY_MS / 1000} s on most replies.</p>}
+    <span className="fine-print">The slowest memory times are usually the first reply after Girru starts. Times only: nothing of the conversations is kept for this.</span>
   </section>;
 }
 
@@ -73,6 +89,7 @@ export function HealthView({ c, conflicts, onReview, onFiles, part }: { c: Memor
         <span className="mem-secret-note">Secrets are never saved to memory: they go to the key store.</span>
       </section>}
       {part !== 'rules' && <div className="mem-col">
+        <ReplySpeedCard m={m}/>
         <SpeedCard m={m}/>
         <section className="mem-card" aria-label="Backup">
           <h3>Backup and export</h3>

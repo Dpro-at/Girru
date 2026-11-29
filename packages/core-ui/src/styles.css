@@ -2028,6 +2028,25 @@ button.status-item:hover { background:var(--row-hover); color:var(--text); }
 .context-rows { display:grid; gap:4px; font-size:12px; color:var(--text-2); }
 .context-rows > span { display:flex; justify-content:space-between; gap:12px; }
 .context-rows > span > span:last-child { color:var(--text); text-align:end; }
+/* MEM-TRUST-01 board RT1: where a reply's time went (meaning colours: memory = link blue, model start = muted, model = light). */
+.recall-time { font-size:12px; color:var(--text-2); margin-inline-start:6px; }
+.recall-time-why { color:var(--text-3, var(--text-2)); }
+.time-went { display:grid; gap:8px; margin-block-start:12px; padding-block-start:12px; border-block-start:1px solid var(--border); }
+.time-went h4 { margin:0; font-size:13px; }
+.time-bar { display:flex; block-size:10px; border-radius:5px; overflow:hidden; background:var(--border); }
+.time-bar > span[data-part="memory"], .time-rows i[data-part="memory"] { background:var(--mem-link); }
+.time-bar > span[data-part="start"], .time-rows i[data-part="start"] { background:color-mix(in srgb,var(--text-2) 55%,transparent); }
+.time-bar > span[data-part="model"], .time-rows i[data-part="model"] { background:color-mix(in srgb,var(--text) 75%,transparent); }
+.time-rows { display:grid; gap:6px; font-size:12px; color:var(--text-2); }
+.time-rows > span { display:grid; grid-template-columns:10px 1fr auto; gap:8px; align-items:center; }
+.time-rows i { inline-size:10px; block-size:10px; border-radius:3px; }
+.time-rows > span > span:last-child { color:var(--text); text-align:end; }
+.time-steps-toggle { justify-self:start; display:inline-flex; align-items:center; gap:4px; }
+.time-steps-toggle[aria-expanded="true"] svg { transform:rotate(90deg); }
+.time-steps { display:grid; gap:4px; padding-inline-start:16px; font-size:12px; color:var(--text-2); }
+.time-steps > span { display:flex; justify-content:space-between; gap:12px; }
+.time-steps > span > span:last-child { color:var(--text); }
+.mem-card[data-attention] { box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--warn, #E0A33A) 60%,transparent); }
 /* MEM-UI-01 (board M6): agent card › Memory */
 .agent-memory { container-type:inline-size; }
 .agent-memory-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr); gap:16px; align-items:start; }
