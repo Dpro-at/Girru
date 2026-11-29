@@ -99,3 +99,25 @@ test('ideas: the title comes from Needs you, the contract keeps only a safe id, 
   assert.ok(list.includes('Idea: Release notes are written in English'));
   assert.ok(list.includes('>Idea for you in Needs you<'), 'no title yet: the plain words');
 });
+
+// MEM-LIVE-02: a run too short for the footer to see running still shows its end, and Run now tells the footer at once.
+test('footer words: a short run shows its end by the time it ended', () => {
+  const at = Date.parse('2026-11-29T02:00:00.000Z');
+  const done = [{ at: '2026-11-29T02:00:00.000Z', kind: 'done', text: 'Done: nothing new to read', project: null }];
+  assert.equal(nightPillWord({ running: false, now: null, events: done, finishedAt: null }, at + 5_000), 'Done: nothing new to read');
+  assert.equal(nightPillWord({ running: false, now: null, events: done, finishedAt: null }, at + 61_000), null);
+});
+
+test('Run now on the page makes the footer read again at once', async () => {
+  const paths = { page: [], footer: [] };
+  const mk = who => ({ request: async r => { paths[who].push(`${r.method} ${r.path}`); return { status: 200, body: r.method === 'POST' ? { started: true } : memoryPagesResponse('/api/memory/scopes/night', 200, { settings: { enabled: true, from: '01:00', to: '06:00' }, last: null, running: false, step: null, now: null, events: [] }) }; } });
+  const footer = new NightWorkController(mk('footer'));
+  footer.watch(600_000);
+  await new Promise(r => setTimeout(r, 5));
+  const before = paths.footer.length;
+  const page = new NightWorkController(mk('page'));
+  await page.runNow();
+  await new Promise(r => setTimeout(r, 5));
+  assert.ok(paths.footer.length > before, 'the footer read again');
+  footer.dispose(); page.dispose();
+});

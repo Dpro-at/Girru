@@ -14,7 +14,7 @@ import { MEMORY_HELPER_PATH, MEMORY_HELPER_RETRY_PATH, MEMORY_HELPER_SETTINGS_PA
 import type { HelperRam, HelperReply, HelperSettings, HelperSettingsReply, HelperStatus, WorkerCandidate } from './memory-helper-contract.js';
 import { Popover } from './desktop-ui';
 import { UiIcon } from './ui-icons';
-import { NightWorkController, nightPillWord } from './MemoryNightWork';
+import { NightWorkController, nightPillWord, nightPillEnd } from './MemoryNightWork';
 
 export type HelperState = Readonly<{
   /** `off`: the switch is off or this person may not see it (404/403); nothing shows. */
@@ -242,7 +242,8 @@ export function FooterHelperPill({ client, onOpen }: { client: Requester; onOpen
   const snap = (): Parameters<typeof nightPillWord>[0] => (night ? night.getSnapshot() : empty);
   const ns = useSyncExternalStore(night ? night.subscribe : () => () => {}, snap, snap);
   const [, tick] = useState(0);
-  useEffect(() => { if (ns.finishedAt === null) return; const t = setTimeout(() => tick(n => n + 1), Math.max(0, 60_000 - (Date.now() - ns.finishedAt)) + 50); return () => clearTimeout(t); }, [ns.finishedAt]);
+  const pillEnd = nightPillEnd(ns);
+  useEffect(() => { if (pillEnd === null) return; const t = setTimeout(() => tick(n => n + 1), Math.max(0, 60_000 - (Date.now() - pillEnd)) + 50); return () => clearTimeout(t); }, [pillEnd]);
   if (st.phase !== 'ready' || !st.status || chosenBasic(st.status)) return null;
   if (!onOpen) return st.status.phase === 'ready' ? null : <Pill st={st} c={c} place="footer"/>;
   const s = st.status, w = stepWord(s, st.needsYou);

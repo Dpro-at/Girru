@@ -125,3 +125,6 @@
 .helper-pill[data-state="waiting"] { color:var(--mem-warn); border-color:color-mix(in srgb,var(--mem-warn) 35%,var(--border)); }
 .helper-pill[data-state="waiting"] .helper-dot { background:var(--mem-warn); }
 .night-waiting { display:flex; align-items:center; gap:8px; color:var(--mem-warn); }
+/* MEM-LIVE-02: in the footer, working night work reads clearly (accent text, a soft tint), not grey. */
+.shell-footer .helper-pill.status-item[data-state="working"] { color:var(--accent, var(--text)); background:color-mix(in srgb,var(--accent, var(--text)) 12%,transparent); font-weight:500; }
+.shell-footer .helper-pill.status-item[data-state="waiting"] { color:var(--mem-warn); }
