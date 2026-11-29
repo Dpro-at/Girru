@@ -238,25 +238,52 @@ export async function syncOwner(ownerId: string): Promise<{ written: number; pro
     await withBriefProjectionBarrier(projectScope(p),async()=>{
       if(await sql().read(encryptedProjectionHeldStep(projectScope(p)))){out.conflicts++;return;}
       const current=await folderSettings(ownerId,p.id);
-    if (current.filesEnabled) {
-      const brief = await projectBrief(ownerId, p);
-      const extras = await extrasOf(p.id);
-      const h = sectionHash(brief, extras);
-      if (h !== current.briefHash) {
-        try {
-          await assertManagedProjectionAllowed(p);
-          const r = applyFiles(p.id, brief, p.folder, current.gitExclude, null, extras);
-          await patchFolder(ownerId, p.id, { briefHash: h, written: true });
-          if (r.changes) { out.written += r.changes; await audit(ownerId, 'files-synced', { projectId: p.id, note: `${r.changes} file(s)` }); }
-        } catch (err) {
-          if (!(err instanceof ManagedFileError)) throw err;
-          out.conflicts++;
-          await audit(ownerId, 'files-conflict', { projectId: p.id, note: err.message });
-        }
-      }
-    }
-    if (current.backflowEnabled) out.proposed += (await runBackflow(ownerId, p, { home: where().home })).proposed;
+      await writeSectionIfChanged(ownerId, { ...p, folder: p.folder! }, current, out);
+      if (current.backflowEnabled) out.proposed += (await runBackflow(ownerId, p, { home: where().home })).proposed;
     });
+  }
+  return out;
+}
+
+/** The Girru section of one project folder, rewritten when its inputs changed (inside the markers only). */
+async function writeSectionIfChanged(ownerId: string, p: Project & { folder: string }, current: Awaited<ReturnType<typeof folderSettings>>, out: { written: number; conflicts: number }): Promise<void> {
+  if (!current.filesEnabled) return;
+  const brief = await projectBrief(ownerId, p);
+  const extras = await extrasOf(p.id);
+  const h = sectionHash(brief, extras);
+  if (h === current.briefHash) return;
+  try {
+    await assertManagedProjectionAllowed(p);
+    const r = applyFiles(p.id, brief, p.folder, current.gitExclude, null, extras);
+    await patchFolder(ownerId, p.id, { briefHash: h, written: true });
+    if (r.changes) { out.written += r.changes; await audit(ownerId, 'files-synced', { projectId: p.id, note: `${r.changes} file(s)` }); }
+  } catch (err) {
+    if (!(err instanceof ManagedFileError)) throw err;
+    out.conflicts++;
+    await audit(ownerId, 'files-conflict', { projectId: p.id, note: err.message });
+  }
+}
+
+/**
+ * MEM-TRUST-01 (B1): the Girru section of one project, brought up to date at once.
+ * The brief projection calls this right after it wrote `.girru/brief.md`, so
+ * AGENTS.md (and the pointer files) never lag a minute behind it after an edit or
+ * an Undo. Same rules as the minute round: outside projects, held encrypted
+ * projections and folders with files off are left alone. Never throws.
+ */
+export async function syncProjectSection(ownerId: string, projectId: string): Promise<{ written: number; conflicts: number }> {
+  assertNoDefaultMemoryAccess();
+  const out = { written: 0, conflicts: 0 };
+  try {
+    const p = await findProject(ownerId, projectId);
+    if (!p?.folder || await isOutsideProject(ownerId, p.id)) return out;
+    const folder = p.folder;
+    await withBriefProjectionBarrier(projectScope(p), async () => {
+      if (await sql().read(encryptedProjectionHeldStep(projectScope(p)))) { out.conflicts++; return; }
+      await writeSectionIfChanged(ownerId, { ...p, folder }, await folderSettings(ownerId, p.id), out);
+    });
+  } catch (err) {
+    console.warn('[Memory bridge] section sync failed:', (err as Error)?.message);
   }
   return out;
 }
