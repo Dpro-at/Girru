@@ -72,3 +72,26 @@ test('a past question puts the memory true at that date first; "before the switc
   R.preferPastSiblings(none, 0.9, { monthEnd: null, older: false });
   assert.deepEqual(order(none), ['new', 'old'], 'not a past question: unchanged');
 });
+
+test('the replaced older memory is labelled OUTDATED for the model; a plain sibling and other topics are not', async () => {
+  const list = [row(mem('plan', 'Falcon: plan to move production hosting to Frankfurt in May 2026.', 2), 0.76), row(mem('host', 'Falcon: the move to Frankfurt was cancelled; production stays on Vienna.', 4), 0.67), row(mem('tech', 'Falcon: the backend is written in Go.', 5), 0.5)];
+  const outdated = R.demoteOlderSiblings(list, 0.76);
+  assert.deepEqual([...outdated], ['plan']);
+  const P = await import(pathToFileURL(join(process.cwd(), 'src/memory/context/pack.ts')).href);
+  const line = P.evidenceLine(1, { id: 'plan', content: 'Falcon: plan to move production hosting to Frankfurt in May 2026.', createdAt: '2026-02-01' }, 'medium', 'Falcon', true);
+  assert.match(line, /Status: OUTDATED \(a newer memory says this changed or was cancelled; not current\)/);
+  assert.match(P.evidenceLine(2, { id: 'host', content: 'x', createdAt: '2026-04-01' }, 'medium', 'Falcon'), /Status: current/);
+});
+
+test('a dialect or Arabic cancellation pairs with its plan on three shared words; two are not enough', () => {
+  for (const [plan, cancel] of [
+    ['كويل: ناوين ننقل الهوستنگ لHetzner in Falkenstein بأيار 2026.', 'كويل: لغينا النقل لHetzner in Falkenstein، البرودكشن يبقى على DigitalOcean in Amsterdam.'],
+    ['مشروع فالكون: خطة لنقل الاستضافة إلى فرانكفورت في أيار 2026.', 'مشروع فالكون: أُلغي النقل إلى فرانكفورت؛ الإنتاج يبقى على فيينا.'],
+  ]) {
+    const list = [row(mem('plan', plan, 2), 0.3), row(mem('host', cancel, 4), 0.23)];
+    assert.deepEqual([...R.demoteOlderSiblings(list, 0.3)], ['plan'], cancel);
+    assert.deepEqual(order(list), ['host', 'plan']);
+  }
+  const loose = [row(mem('a', 'Falcon: the Frankfurt office opens in May with a bigger sales team.', 2), 0.5), row(mem('b', 'Falcon: the Frankfurt trip for the client workshop was cancelled by the client.', 4), 0.4)];
+  assert.equal(R.demoteOlderSiblings(loose, 0.5).size, 0, 'two shared words: not the same thing');
+});

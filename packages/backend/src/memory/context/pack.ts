@@ -255,8 +255,9 @@ const isoDay = (v: Date | string | undefined): string => {
 };
 
 /** One recalled memory as an evidence line. `project`: the project it is about, or the drawer it is in. */
-export function evidenceLine(k: number, m: { id: string; content: string; status?: string; createdAt?: Date | string }, band: string, project: string): string {
-  const status = (m.status as string) === 'replaced' ? 'REPLACED (was true before, no longer current)' : 'current';
+export function evidenceLine(k: number, m: { id: string; content: string; status?: string; createdAt?: Date | string }, band: string, project: string, outdated = false): string {
+  // Phase 4: a still-active memory that a newer one says changed or cancelled is labelled so the model never takes it as current.
+  const status = (m.status as string) === 'replaced' ? 'REPLACED (was true before, no longer current)' : outdated ? 'OUTDATED (a newer memory says this changed or was cancelled; not current)' : 'current';
   return `- [${k}] Project: ${project} · Saved: ${isoDay(m.createdAt)} · Status: ${status} · confidence ${band} · Memory ${m.id}: ${oneLine(m.content, RECALL_CHARS)}`;
 }
 
@@ -301,11 +302,11 @@ async function engineRecall(input: { userId: string; drawers: readonly DrawerRef
   const evidence = process.env.GIRRU_RECALL_EVIDENCE !== '0';
   const labels = evidence ? await projectLabels(input.userId, r.items.map((x) => x.memory)) : [];
   const line = (x: (typeof r.items)[number], i: number) => {
-    if (evidence) return evidenceLine(i + 1, x.memory as { id: string; content: string; status?: string; createdAt?: Date | string }, x.band, labels[i]);
+    if (evidence) return evidenceLine(i + 1, x.memory as { id: string; content: string; status?: string; createdAt?: Date | string }, x.band, labels[i], x.outdated === true);
     const when = storeP2Enabled() ? asOf(x.memory) : '';
     // MD3: the confidence goes inside the same brackets as the date (one short word).
     // MEM-HIST-01: a replaced fact (recalled for a question about the past) says so, so it is never taken as current.
-    const conf = `${(x.memory.status as string) === 'replaced' ? 'replaced, no longer current · ' : ''}confidence ${x.band}`;
+    const conf = `${(x.memory.status as string) === 'replaced' ? 'replaced, no longer current · ' : x.outdated ? 'outdated, a newer memory changed it · ' : ''}confidence ${x.band}`;
     return `- ${oneLine(x.memory.content, RECALL_CHARS)}${when ? `${when.slice(0, -1)} · ${conf})` : ` (${conf})`}`;
   };
   // A hard size budget: lines are added best first until ENGINE_RECALL_CHARS (at least one line), so a
