@@ -66,7 +66,8 @@ I built this system for myself — and now for the community. *(Working across s
 
 > **Memory is the core of Girru.** Our memory is new, and we improve it every week. Here is where it stands today:
 >
-> - ⚡ **1 million memories searched in 36 ms** on your own computer — no cloud search, no server.
+> - ⚡ **1 million memories searched in 36 ms** on your own computer, with the local model `qwen3-embedding:0.6b` — no cloud search, no server.
+- 💨 **Replies don't wait for memory:** about **20 ms** of memory work before a reply; the first reply after a start drops from 825 ms to 66 ms *(next release)*.
 > - 🎯 **96 %** of follow-up questions find the right memory, even without naming the project.
 > - 🔐 **0 leaks** between projects, people and accounts in our tests.
 > - 🕰️ **Always current:** a new fact replaces the old one, and the old one stays in History.
@@ -147,11 +148,14 @@ Memory is the core of Girru. Every agent, chat and coding tool works from the sa
 
 ### ⚡ Fast at any size
 
+Memory search runs on your own computer with the local search model **`qwen3-embedding:0.6b`** (about 640 MB). It only turns text into meaning for search and never chats; the time it takes is included in every number below. Your chat model is your own choice, so we measure the memory work before a reply, not the model's answer time.
+
 | Measured | Result |
 |---|---|
 | 1 million memories | **36 ms** on a Mac (Apple M6) · 90 ms on a Windows PC (was 32.6 s, same results) |
 | 10 million memories | **0.27 s** on the PC |
 | First reply after a start (100,000 memories) | memory work **825 ms → 66 ms** — the index now loads in the background *(next release)* |
+| Every later reply (100,000 memories) | memory work about **20 ms** |
 | Speed gate in the tests *(main branch)* | the backend tests fail if memory work before a reply passes **250 ms** (first reply) or **100 ms** (later replies) |
 
 ### 🎯 Finds the right memory
