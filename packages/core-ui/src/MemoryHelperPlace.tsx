@@ -10,7 +10,7 @@ import { UiIcon } from './ui-icons';
 import type { UiIconName } from './ui-icons';
 import type { Requester } from './memory-store';
 import type { HelperRam, HelperStatus, WorkerCandidate } from './memory-helper-contract.js';
-import { stepWord, timeLeft, useMemoryHelper } from './MemoryHelper';
+import { ollamaRow, stepWord, timeLeft, useMemoryHelper } from './MemoryHelper';
 import type { HelperState } from './MemoryHelper';
 import { NightWorkController, NightWorkSettings } from './MemoryNightWork';
 import type { NightEvent, NightNow, NightReport, NightSettings, NightStep } from './MemoryNightWork';
@@ -180,9 +180,16 @@ export function MemoryHelperPlace({ client, night, projectName = s => s, onOpenN
   const list = state === 'working' ? ns.events.slice(0, 5) : allEvents ? ns.events : ns.events.slice(0, 5);
   return <div className="helper-place">
     <div className="helper-main">
-      {st.needsYou && <div className="helper-paused" role="status"><b>Needs you</b>
-        <p>{s.reason === 'runtime_missing' ? 'The local runtime is not on this computer, so memory finds things only by exact words for now.' : 'The search part is missing, so memory finds things only by exact words for now.'}</p>
-        <button type="button" disabled={st.busy} onClick={() => void c.retry()}>Try again</button></div>}
+      {/* Board MH-I3: Memory › Memory helper shows the same card as the footer: Ollama is needed, and Install. */}
+      {st.needsYou && (s.reason === 'runtime_missing'
+        ? <div className="helper-paused" role="status"><b>Memory needs Ollama</b>
+          <p>{st.install?.phase === 'terminal' && st.install.command ? `Run this in Girru's terminal, then type your password: ${st.install.command}`
+            : 'It is not on this computer, so memory finds things only by exact words. Girru installs Ollama and the search model (640 MB, once); everything stays on this computer.'}</p>
+          {st.install && ['downloading', 'verifying', 'installing', 'failed'].includes(st.install.phase) && <p className="fine-print" role="status">{ollamaRow(s, st.install).line}</p>}
+          <button type="button" className="primary" disabled={st.busy || (!!st.install && ['downloading', 'verifying', 'installing'].includes(st.install.phase))} onClick={() => void c.installRuntime()}>{st.install?.phase === 'failed' ? 'Try again' : 'Install Ollama'}</button></div>
+        : <div className="helper-paused" role="status"><b>Needs you</b>
+          <p>The search part is missing, so memory finds things only by exact words for now.</p>
+          <button type="button" disabled={st.busy} onClick={() => void c.retry()}>Try again</button></div>)}
       <NightStateCard state={state} line={nightCardLine(state, ns)} now={ns.now} step={ns.step} projectName={projectName} button={button}/>
       {ns.notice && state !== 'working' && !/^(Done|Started)/.test(ns.notice) && <p className="fine-print" role="status">{ns.notice}</p>}
       {ideas > 0 && state !== 'working' && <p className="helper-ideas">{onOpenNeeds ? <button type="button" className="link-button" onClick={onOpenNeeds}>{ideas} {ideas === 1 ? 'idea waits' : 'ideas wait'} for you in Needs you</button> : `${ideas} ideas wait for you`}</p>}
