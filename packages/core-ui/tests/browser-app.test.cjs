@@ -107,3 +107,9 @@ test('BR11: page menu choices pass the bridge only in their exact shape; the sen
  assert.match(shell,/const bareAddress=\(url:string\)=>\{try\{const u=new URL\(url\);return u\.origin\+u\.pathname;/);
  assert.match(shell,/`Address: \$\{bare\}`/);
 });
+test('BR11: the bridge lets a new chat carry its Browser page, in the exact shape only',()=>{
+ const {allowedConversation}=require('../src/conversation-contract.js');
+ assert.equal(allowedConversation('POST','/api/chat/conversations',{origin:{kind:'browser',title:'Ads',url:'https://ads.google.com/'}}),true);
+ assert.equal(allowedConversation('POST','/api/chat/conversations',{origin:{kind:'browser',title:'x',url:'file:///etc/passwd'}}),false);
+ assert.equal(allowedConversation('POST','/api/chat/conversations',{origin:'browser'}),false);
+});
