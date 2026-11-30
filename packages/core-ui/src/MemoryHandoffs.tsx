@@ -5,6 +5,7 @@ import { MemoryHandoffsController } from './memory-handoffs';
 import type { HandoffDraft, HandoffFilter } from './memory-handoffs';
 import { agentLabel, ago } from './memory-store';
 import type { CodingHandoff, Handoff } from './memory-pages-contract.js';
+import { ExactItems } from './HandoffExact';
 
 const APP: Record<string, { mark: string; name: string }> = { 'claude-code': { mark: 'CC', name: 'Claude Code' }, codex: { mark: 'CX', name: 'Codex' }, 'gemini-cli': { mark: 'GE', name: 'Gemini CLI' }, antigravity: { mark: 'AG', name: 'Antigravity' } };
 const KINDS: Array<{ value: HandoffFilter; label: string }> = [{ value: 'all', label: 'All' }, { value: 'conversation', label: 'Chats' }, { value: 'task', label: 'Board tasks' }, { value: 'coding', label: 'Coding apps' }];
@@ -82,6 +83,7 @@ export function HandoffsView({ c, onOpenChat, onOpenCard }: { c: MemoryHandoffsC
               <textarea rows={3} dir="auto" value={s.draft.blockers} placeholder="One blocker per line. Leave empty when nothing blocks it." onChange={e => c.edit({ blockers: e.target.value })}/></label>}
             {s.current?.files && <div className="mem-handoff-field"><span>Files touched <small className="fine-print">(listed by the agent, read only)</small></span>
               <p dir="ltr" className="mem-handoff-files">{s.current.files.length ? s.current.files.join('\n') : '—'}</p></div>}
+            {s.current?.exact?.length ? <div className="mem-handoff-field"><span data-tone="exact">Exact <small className="fine-print">(kept exactly as the agent saved them, read only)</small></span><ExactItems h={s.current}/></div> : null}
           </div>
           <div className="actions">
             <button type="button" className="primary" disabled={s.busy || !c.changed()} onClick={() => void c.save()}>{c.changed() && !c.textChanged() && s.current ? 'Save' : `Save as version ${(s.current?.version ?? 0) + 1}`}</button>
