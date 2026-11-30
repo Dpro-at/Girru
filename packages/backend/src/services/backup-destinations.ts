@@ -38,6 +38,7 @@ import { ssh2SftpTransport, type SftpTransport } from './net/sftp-client.js';
 import { signS3, encodePath, rfc3986, EMPTY_SHA256, UNSIGNED_PAYLOAD } from './net/s3-sigv4.js';
 import { dropboxAccessToken, dropboxUpload, dropboxDownload, dropboxList, dropboxDelete, __clearDropboxTokenCache } from './net/dropbox-client.js';
 import { driveAccessToken, driveResolveDir, driveUpload, driveDownload, driveList, driveDelete, __clearDriveTokenCache } from './net/drive-client.js';
+import { onedriveAccessToken, onedriveUpload, onedriveDownload, onedriveList, onedriveDelete, __clearOneDriveTokenCache } from './net/onedrive-client.js';
 
 export type DestinationType = 'folder' | 'sftp' | 'webdav' | 's3' | 'gdrive' | 'dropbox' | 'onedrive';
 /** Self-hosted types the owner can add today; others are shown as "coming" and never faked. */
@@ -45,9 +46,9 @@ export const AVAILABLE_TYPES: readonly DestinationType[] = ['folder', 'sftp', 'w
 /** Direct places still to build (none left). */
 export const COMING_TYPES: readonly DestinationType[] = [];
 /** Cloud places the owner can connect today (bring-your-own-credentials, secret-less OAuth; the token lives only on the computer). */
-export const CLOUD_AVAILABLE_TYPES: readonly DestinationType[] = ['dropbox', 'gdrive'];
-/** Cloud places still to build (reuse the same connect plumbing next). */
-export const CLOUD_TYPES: readonly DestinationType[] = ['onedrive'];
+export const CLOUD_AVAILABLE_TYPES: readonly DestinationType[] = ['dropbox', 'gdrive', 'onedrive'];
+/** Cloud places still to build (none left). */
+export const CLOUD_TYPES: readonly DestinationType[] = [];
 const ALL_TYPES: readonly DestinationType[] = ['folder', 'sftp', 'webdav', 's3', 'gdrive', 'dropbox', 'onedrive'];
 
 export interface DestinationStatus {
@@ -510,7 +511,41 @@ const driveAdapter: Adapter = {
   },
 };
 
-const ADAPTERS: Record<string, Adapter> = { folder: folderAdapter, sftp: sftpAdapter, webdav: webdavAdapter, s3: s3Adapter, dropbox: dropboxAdapter, gdrive: driveAdapter };
+// --- OneDrive adapter (Microsoft Graph, device-code BYOC, AppFolder scope) ---
+// The app folder Girru owns; names are addressed by path, so no folder ids to resolve.
+
+async function onedriveToken(dest: Destination): Promise<string> {
+  const creds = await credsFor(dest);
+  try { return await onedriveAccessToken(creds, TRANSPORTS.http); }
+  catch (e) { throw new BackupError(502, 'no_credentials', e instanceof Error ? e.message.slice(0, 160) : 'This OneDrive place could not sign in'); }
+}
+/** The app-folder path segments for one blob, e.g. ["girru-offsite", "<workspace>", "<name>"]. */
+const onedriveParts = (name: string): string[] => [...remoteParts(), assertName(name)];
+const onedriveAdapter: Adapter = {
+  type: 'onedrive',
+  async ensure(dest) { await remoteProbe(onedriveAdapter, dest); },
+  async put(dest, name, localFile) {
+    const tok = await onedriveToken(dest);
+    try { await onedriveUpload(onedriveParts(name), localFile, tok, TRANSPORTS.http); }
+    catch (e) { throw asPlaceError(e, 'OneDrive did not accept the backup'); }
+  },
+  async get(dest, name, localFile) {
+    const tok = await onedriveToken(dest);
+    try { await onedriveDownload(onedriveParts(name), localFile, tok, TRANSPORTS.http); }
+    catch (e) { throw asPlaceError(e, 'The backup is not on OneDrive'); }
+  },
+  async list(dest) {
+    const tok = await onedriveToken(dest);
+    try { return (await onedriveList(remoteParts(), tok, TRANSPORTS.http)).filter((n) => NAME_RE.test(n)); }
+    catch { return []; }
+  },
+  async remove(dest, name) {
+    const tok = await onedriveToken(dest);
+    try { await onedriveDelete(onedriveParts(name), tok, TRANSPORTS.http); } catch { /* already gone */ }
+  },
+};
+
+const ADAPTERS: Record<string, Adapter> = { folder: folderAdapter, sftp: sftpAdapter, webdav: webdavAdapter, s3: s3Adapter, dropbox: dropboxAdapter, gdrive: driveAdapter, onedrive: onedriveAdapter };
 function adapterFor(dest: Destination): Adapter {
   const a = ADAPTERS[dest.type];
   if (!a) throw new BackupError(400, 'type_not_ready', `Backups to ${dest.type} are not available yet`);
@@ -624,6 +659,7 @@ function buildInput(type: DestinationType, o: Record<string, unknown>): Built {
     case 's3': return cleanS3Input(o);
     case 'dropbox': return cleanConnectionInput(o);
     case 'gdrive': return cleanConnectionInput(o);
+    case 'onedrive': return cleanConnectionInput(o);
     default: throw new BackupError(400, 'invalid_type', 'Unknown place');
   }
 }
@@ -637,10 +673,11 @@ function dupKeyOf(d: Destination): string {
     case 's3': return `${c.endpoint}/${c.bucket}/${c.prefix ?? ''}`;
     case 'dropbox': return d.credentialId ?? d.id;
     case 'gdrive': return d.credentialId ?? d.id;
+    case 'onedrive': return d.credentialId ?? d.id;
     default: return d.id;
   }
 }
-const DEFAULT_LABEL: Record<string, string> = { folder: 'External folder', sftp: 'SFTP server', webdav: 'WebDAV', s3: 'S3 storage', dropbox: 'Dropbox', gdrive: 'Google Drive' };
+const DEFAULT_LABEL: Record<string, string> = { folder: 'External folder', sftp: 'SFTP server', webdav: 'WebDAV', s3: 'S3 storage', dropbox: 'Dropbox', gdrive: 'Google Drive', onedrive: 'OneDrive' };
 
 // --- the owner's actions -----------------------------------------------------
 
@@ -691,6 +728,7 @@ export async function removeDestination(id: string): Promise<void> {
   await forgetSecret(found.credentialId);
   if (found.type === 'dropbox') __clearDropboxTokenCache(); // drop any cached access token for the gone sign-in
   if (found.type === 'gdrive') __clearDriveTokenCache();
+  if (found.type === 'onedrive') __clearOneDriveTokenCache();
 
   try { const s = readState(); if (SAFE_ID.test(id) && Object.hasOwn(s, id)) { delete s[id]; writePrivate(stateFile(), s); } } catch { /* best effort */ }
 }

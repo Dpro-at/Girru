@@ -24,12 +24,12 @@ const DEST_FIELDS = {
   // A connected cloud place carries no pasted secret: connectionId references the vault sign-in the Connect flow stored; account is a display-only email.
   dropbox: { str: { connectionId: 64, account: 256 }, req: ['connectionId'] },
   gdrive: { str: { connectionId: 64, account: 256 }, req: ['connectionId'] },
+  onedrive: { str: { connectionId: 64, account: 256 }, req: ['connectionId'] },
 };
 const labelOk = (l) => l === undefined || (typeof l === 'string' && l.length <= 120);
 function allowAddDestination(body) {
   if (!record(body) || typeof body.type !== 'string' || !body.type || body.type.length > 16) return false;
-  // Cloud places still to build carry no settings here; the server answers "needs_connect". (Dropbox and Google Drive are connectable now, so they go through DEST_FIELDS below.)
-  if (body.type === 'onedrive') return Object.keys(body).every((k) => k === 'type' || k === 'label') && labelOk(body.label);
+  // Dropbox, Google Drive and OneDrive are connectable now: each carries the Connect flow's opaque reference, handled by DEST_FIELDS below.
   const spec = DEST_FIELDS[body.type];
   if (!spec) return false;
   const allowed = new Set(['type', 'label', ...Object.keys(spec.str || {}), ...(spec.num || [])]);
@@ -108,7 +108,7 @@ const DEST_TYPES = ['folder', 'sftp', 'webdav', 's3', 'gdrive', 'dropbox', 'oned
 // secrets live in the vault, keyed by credentialId, which is also never projected).
 const SAFE_CONFIG = {
   folder: ['folder'], sftp: ['host', 'port', 'username', 'path', 'hostKeyHash'], webdav: ['url', 'username'],
-  s3: ['endpoint', 'region', 'bucket', 'prefix', 'accessKeyId'], gdrive: ['account'], dropbox: ['account'], onedrive: [],
+  s3: ['endpoint', 'region', 'bucket', 'prefix', 'accessKeyId'], gdrive: ['account'], dropbox: ['account'], onedrive: ['account'],
 };
 /** A backup place: its label and non-secret settings plus status — never any secret. */
 function destination(d) {
@@ -154,7 +154,12 @@ export function backupsResponse(path, status_, body) {
     const status = v.status === 'connected' || v.status === 'error' ? v.status : 'waiting';
     if (status === 'connected') return { status, connectionId: CONN_ID.test(v.connectionId) ? v.connectionId : '', account: typeof v.account === 'string' ? v.account.slice(0, 256) : null };
     if (status === 'error') return { status, error: str(v.error, 200) };
-    return { status };
+    // Device-code (OneDrive) waiting: show the owner the short code + verification URL. Nothing secret.
+    return {
+      status,
+      ...(typeof v.userCode === 'string' && v.userCode ? { userCode: v.userCode.slice(0, 32) } : {}),
+      ...(typeof v.verificationUri === 'string' && /^https:\/\//.test(v.verificationUri) ? { verificationUri: v.verificationUri.slice(0, 256) } : {}),
+    };
   }
   if (r.kind === 'cloud-cancel') return { cancelled: v.cancelled === true };
   if (r.kind === 'ssh-hosts') return { hosts: Array.isArray(v.hosts) ? v.hosts.slice(0, 200).map(sshHost) : [] };

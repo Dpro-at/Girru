@@ -104,7 +104,7 @@ test('add a folder place, push, and the place holds only ciphertext that restore
   assert.ok(existsSync(join(restored, 'manifest.json')));
 });
 
-test('a place is owner-only, validated, and coming types are honest', async () => {
+test('a place is owner-only, validated, and cloud types need a connection', async () => {
   // Only the owner.
   assert.equal((await call('d-user', 'GET', '/api/backups/destinations')).statusCode, 403);
   assert.equal((await call('d-user', 'POST', '/api/backups/destinations', { type: 'folder', folder: drive })).statusCode, 403);
@@ -112,14 +112,8 @@ test('a place is owner-only, validated, and coming types are honest', async () =
   assert.equal((await call('d-owner', 'POST', '/api/backups/destinations', { type: 'folder', folder: join(data, 'x') })).statusCode, 400);
   // The self-hosted types need their own settings; a folder-shaped body is refused.
   for (const type of ['sftp', 'webdav', 's3']) assert.equal((await call('d-owner', 'POST', '/api/backups/destinations', { type, folder: drive })).statusCode, 400, type);
-  // Cloud types still to build wait on Girru Connect and say so, rather than pretending to work.
-  for (const type of ['onedrive']) {
-    const r = await call('d-owner', 'POST', '/api/backups/destinations', { type });
-    assert.equal(r.statusCode, 400, type);
-    assert.equal(r.json().code, 'needs_connect', type);
-  }
-  // Dropbox and Google Drive are connectable now: without a Connect reference each is refused as not-yet-connected, not "coming".
-  for (const type of ['dropbox', 'gdrive']) {
+  // Dropbox, Google Drive and OneDrive are all connectable now: without a Connect reference each is refused as not-yet-connected.
+  for (const type of ['dropbox', 'gdrive', 'onedrive']) {
     const r = await call('d-owner', 'POST', '/api/backups/destinations', { type });
     assert.equal(r.statusCode, 400, type);
     assert.equal(r.json().code, 'invalid_connection', type);
