@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import type {SessionClient} from './session';
-import {BROWSER_APP_PATH,browserAddress} from './browser-app-contract.js';
+import {BROWSER_APP_PATH,browserAddress,type StartShortcut,type StartView} from './browser-app-contract.js';
+import {BrowserStart} from './BrowserStart';
 import {BrowserNativePrompt,type NativeBrowserPrompt} from './BrowserNativePrompt';
 import {BrowserDeviceMenu} from './BrowserDeviceMenu';
 import type {BrowserViewport,DevicePreset} from './browser-devices';
@@ -19,7 +20,8 @@ const layoutBridge=()=>(window as unknown as {dproApp?:{browserLayout?:(value:La
  * content area of this page (inside the Girru window); this component reports where that area is and
  * hides the view while a Girru menu or request covers it.
  */
-export function BrowserWorkspace({client,active,onSettings}:{client:SessionClient;active:boolean;onSettings?:()=>void}){
+export function BrowserWorkspace({client,active,onSettings,ownerName}:{client:SessionClient;active:boolean;onSettings?:()=>void;ownerName?:string}){
+ const [start,setStart]=useState<StartView|null>(null);
  const [state,setState]=useState<BrowserState>(empty),[address,setAddress]=useState(''),[problem,setProblem]=useState(''),[ready,setReady]=useState(false);
  const [prompts,setPrompts]=useState<NativeBrowserPrompt[]>([]),[menuOpen,setMenuOpen]=useState(false);
  const [presets,setPresets]=useState<DevicePreset[]>([]),[deviceModes,setDeviceModes]=useState<Record<string,string>>({});
@@ -35,10 +37,15 @@ export function BrowserWorkspace({client,active,onSettings}:{client:SessionClien
  useEffect(()=>{if(!active||!ready)return;let alive=true,busy=false;const read=async()=>{if(busy)return;busy=true;try{const value=await call({action:'prompts'});if(alive&&Array.isArray(value.prompts))setPrompts(value.prompts as NativeBrowserPrompt[]);}catch{}finally{busy=false;}};void read();const timer=setInterval(()=>void read(),350);return()=>{alive=false;clearInterval(timer);setPrompts([]);};},[active,ready,client]);
  useEffect(()=>{if(!active||!ready)return;let alive=true;void call({action:'devices'}).then(value=>{if(alive&&Array.isArray(value.presets))setPresets(value.presets as DevicePreset[]);}).catch(()=>{});return()=>{alive=false;};},[active,ready,client]);
  useEffect(()=>{setAddress(tab?.url||'');},[tab?.url,tab?.id]);
+ // BR7: the owner's start page (shortcuts, search engine). Read again each time the page opens.
+ useEffect(()=>{if(!active||!ready)return;let alive=true;void call({action:'start'}).then(v=>{if(alive&&v.start)setStart(v.start as StartView);}).catch(()=>{});return()=>{alive=false;};},[active,ready,client]);
+ const onStart=!!tab&&tab.agentId==='owner'&&!tab.url;
+ const saveShortcuts=async(list:StartShortcut[])=>{try{const v=await call({action:'set-shortcuts',shortcuts:list.map(x=>x.id?{id:x.id,name:x.name,url:x.url}:{name:x.name,url:x.url})});if(v.start)setStart(v.start as StartView);return true;}catch{return false;}};
+ const openFromStart=async(url:string,newTab:boolean)=>{await run(newTab?{action:'new',url}:{action:'navigate',id:tab?.id,url});await refresh();};
  // Menus inside this page (device size) are <details>; while one is open the web view steps aside.
  useEffect(()=>{const el=root.current;if(!el)return;const toggle=()=>setMenuOpen(!!el.querySelector('details[open]'));el.addEventListener('toggle',toggle,true);return()=>el.removeEventListener('toggle',toggle,true);},[]);
  // Report the content area to the desktop app; any Girru dialog elsewhere (⌘K, sheets) also hides the view.
- const show=active&&ready&&!!tab&&!problem&&!prompts.length&&!menuOpen;
+ const show=active&&ready&&!!tab&&!onStart&&!problem&&!prompts.length&&!menuOpen;
  useEffect(()=>{
   const send=layoutBridge();if(!send)return;
   let frame=0;const report=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{const el=surface.current;const covered=!!document.querySelector('dialog[open], [aria-modal="true"]');if(!el||!show||covered){send({visible:false});return;}const r=el.getBoundingClientRect();send({x:r.left,y:r.top,width:r.width,height:r.height,visible:r.width>0&&r.height>0});});};
@@ -50,7 +57,7 @@ export function BrowserWorkspace({client,active,onSettings}:{client:SessionClien
   if(!tab)return;const tabId=tab.id,previous=deviceModes[tabId];setDeviceModes(value=>({...value,[tabId]:id}));
   const result=await run(viewport?{action:'viewport',id:tabId,...viewport}:{action:'viewport',id:tabId,reset:true});if(!result){setDeviceModes(value=>({...value,[tabId]:previous||'fit'}));throw Error('Viewport unavailable');}await refresh();
  };
- const navigate=async()=>{const url=browserAddress(address);if(!url){setProblem('Enter a web address or search words.');return;}await run({action:'navigate',id:tab?.id,url});await refresh();};
+ const navigate=async()=>{const url=browserAddress(address,start?.searchEngine);if(!url){setProblem('Enter a web address or search words.');return;}await run({action:'navigate',id:tab?.id,url});await refresh();};
  const agent=agentOf(tab);
  return <div className="browser-workspace" ref={root}>
   {prompts[0]&&<BrowserNativePrompt key={prompts[0].id} prompt={prompts[0]} onRespond={async(prompt,button)=>{await call({action:'respond-prompt',prompt,button});const value=await call({action:'prompts'});setPrompts(value.prompts as NativeBrowserPrompt[]);await refresh();}}/>}
@@ -58,9 +65,9 @@ export function BrowserWorkspace({client,active,onSettings}:{client:SessionClien
    const a=agentOf(t),title=t.title||'New tab';
    return <div className="browser-tab" key={t.id} data-active={t.id===tab?.id}><button role="tab" aria-selected={t.id===tab?.id} title={a?`${title}\n${a.name}${a.department?' · '+a.department:''}`:title} onClick={()=>void run({action:'select',id:t.id}).then(()=>refresh())}>{a?<span className="browser-tab-avatar" aria-hidden="true" style={{background:avatarColor(a.id)}}>{a.name.slice(0,1).toUpperCase()}</span>:<UiIcon name="globe" size={14}/>}<span className="browser-tab-title">{title}</span>{a&&<span className="browser-tab-owner">{a.name}</span>}</button><button className="tool" aria-label={`Close ${title}`} title="Close tab (⌘W)" onClick={()=>void run({action:'close',id:t.id}).then(()=>refresh())}><UiIcon name="close" size={12}/></button></div>;
   })}<button className="tool browser-new-tab" title="New tab (⌘T)" aria-label="New browser tab" onClick={()=>void run({action:'new'}).then(()=>refresh())}><UiIcon name="plus" size={16}/></button></div>
-  <div className="browser-toolbar"><button className="tool" aria-label="Back" title="Back" onClick={()=>void run({action:'back',id:tab?.id})}><UiIcon name="arrow-left" size={16}/></button><button className="tool" aria-label="Forward" title="Forward" onClick={()=>void run({action:'forward',id:tab?.id})}><UiIcon name="arrow-right" size={16}/></button><button className="tool" aria-label="Reload" title="Reload (⌘R)" onClick={()=>void run({action:'reload',id:tab?.id})}><UiIcon name="refresh" size={16}/></button><form onSubmit={e=>{e.preventDefault();void navigate();}}><UiIcon name="globe" size={14}/><input ref={addressField} value={address} onChange={e=>setAddress(e.target.value)} aria-label="Search or enter an address" placeholder="Search Google or enter an address"/></form><BrowserDeviceMenu presets={presets} selected={device} viewport={tab?.viewport||null} onChoose={chooseDevice}/>{onSettings&&<button className="tool" aria-label="Browser settings" title="Browser settings" onClick={onSettings}><UiIcon name="gear" size={16}/></button>}</div>
+  <div className="browser-toolbar"><button className="tool" aria-label="Back" title="Back" onClick={()=>void run({action:'back',id:tab?.id})}><UiIcon name="arrow-left" size={16}/></button><button className="tool" aria-label="Forward" title="Forward" onClick={()=>void run({action:'forward',id:tab?.id})}><UiIcon name="arrow-right" size={16}/></button><button className="tool" aria-label="Reload" title="Reload (⌘R)" onClick={()=>void run({action:'reload',id:tab?.id})}><UiIcon name="refresh" size={16}/></button><form onSubmit={e=>{e.preventDefault();void navigate();}}><UiIcon name="globe" size={14}/><input ref={addressField} value={address} onChange={e=>setAddress(e.target.value)} aria-label="Search or enter an address" placeholder={`Search ${({google:'Google',duckduckgo:'DuckDuckGo',bing:'Bing',brave:'Brave'})[start?.searchEngine||'google']} or enter an address`}/></form><BrowserDeviceMenu presets={presets} selected={device} viewport={tab?.viewport||null} onChoose={chooseDevice}/>{onSettings&&<button className="tool" aria-label="Browser settings" title="Browser settings" onClick={onSettings}><UiIcon name="gear" size={16}/></button>}</div>
   {agent&&tab&&<div className="browser-driving" role="status"><span className="browser-tab-avatar" aria-hidden="true" style={{background:avatarColor(agent.id)}}>{agent.name.slice(0,1).toUpperCase()}</span><span>{tab.paused?<>You have this tab. <b>{agent.name}</b> is waiting.</>:tab.driver?<><b>{tab.driver}</b> is using this tab.</>:<><b>{agent.name}</b>’s tab.</>}</span><span className="browser-driving-space"/>{tab.paused?<button onClick={()=>void run({action:'release',id:tab.id}).then(()=>refresh())}>Give back</button>:<button className="primary" onClick={()=>void run({action:'takeover',id:tab.id}).then(()=>refresh())}>Take over</button>}</div>}
   {problem&&<div className="browser-problem" role="alert">{problem}<button onClick={()=>{setProblem('');void run({action:'open'}).then(value=>{if(value){setReady(true);void refresh();}});}}>Try again</button></div>}
-  <div ref={surface} className="browser-content" aria-label="Web page">{!desktop?<p role="status">Browser works in the Girru desktop app.</p>:!ready?<p role="status">Opening Browser…</p>:null}</div>
+  <div ref={surface} className="browser-content" aria-label="Web page">{!desktop?<p role="status">Browser works in the Girru desktop app.</p>:!ready?<p role="status">Opening Browser…</p>:onStart&&start?<BrowserStart view={start} ownerName={ownerName} onOpen={(url,newTab)=>void openFromStart(url,newTab)} onSave={saveShortcuts}/>:null}</div>
  </div>;
 }

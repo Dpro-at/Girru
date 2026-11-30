@@ -56,7 +56,33 @@ test('BROWSER-IN-01: take over, settings and clear data keep a closed schema', (
  for(const action of ['settings','clear-data'])assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action}),true);
  assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'set-settings',askDownloads:false}),true);
  for(const body of [{action:'set-settings',askDownloads:'no'},{action:'set-settings',askDownloads:true,path:'/x'},{action:'set-settings'},{action:'clear-data',partition:'x'}])assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,body),false);
- assert.deepEqual(browserAppResponse(200,{settings:{askDownloads:false,secret:'x'}}),{settings:{askDownloads:false}});
+ assert.deepEqual(browserAppResponse(200,{settings:{askDownloads:false,secret:'x'}}),{settings:{askDownloads:false,searchEngine:'google',showShortcuts:true}});
  const s=browserAppResponse(200,{active:null,tabs:[{id,agentId:'a',title:'t',url:'',viewport:null,driver:'Sara',paused:true,token:'secret'}],agents:[]});
  assert.equal(s.tabs[0].driver,'Sara');assert.equal(s.tabs[0].paused,true);assert.equal('token' in s.tabs[0],false);
+});
+test('BR7: the start page — shortcuts, search engine and icons pass the bridge only in their exact shape',()=>{
+ const {startView,searchAddress,browserAddress}=require('../src/browser-app-contract.js');
+ const id='0f8fad5b-d9cb-469f-a165-70867728950e';
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'start'}),true);
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'set-shortcuts',shortcuts:[{id,name:'Mail',url:'https://mail.google.com/'},{name:'Notion',url:'https://notion.so/'}]}),true);
+ for(const shortcuts of [[{name:'x',url:'javascript:alert(1)'}],[{name:'x',url:'https://a.example/',icon:'data:image/png;base64,AA=='}],Array(21).fill({name:'x',url:'https://a.example/'}),[{name:'x'.repeat(61),url:'https://a.example/'}]])
+  assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'set-shortcuts',shortcuts}),false);
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'set-settings',searchEngine:'duckduckgo',showShortcuts:false}),true);
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'set-settings',searchEngine:'evil.example'}),false);
+ const view=startView({searchEngine:'bing',showShortcuts:true,shortcuts:[{id,name:'Gmail',url:'https://mail.google.com/',builtin:'gmail'},{id,name:'Evil',url:'https://e.example/',icon:'javascript:alert(1)'},{id:'x',name:'Bad id',url:'https://b.example/'},{id,name:'Page',url:'file:///etc/passwd'}]});
+ assert.deepEqual(view,{searchEngine:'bing',showShortcuts:true,shortcuts:[{id,name:'Gmail',url:'https://mail.google.com/',builtin:'gmail'},{id,name:'Evil',url:'https://e.example/'}]});
+ assert.deepEqual(browserAppResponse(200,{start:view}),{start:view});
+ assert.deepEqual(browserAppResponse(200,{settings:{askDownloads:false,searchEngine:'brave',showShortcuts:false}}),{settings:{askDownloads:false,searchEngine:'brave',showShortcuts:false}});
+ assert.equal(searchAddress('duckduckgo','a b'),'https://duckduckgo.com/?q=a%20b');
+ assert.equal(browserAddress('girru news','brave'),'https://search.brave.com/search?q=girru%20news');
+ assert.equal(browserAddress('notion.so','brave'),'https://notion.so');
+});
+test('BR7: the start page shows in empty owner tabs only and keeps the icons inside Girru',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const page=fs.readFileSync(path.join(__dirname,'..','src','BrowserWorkspace.tsx'),'utf8'),start=fs.readFileSync(path.join(__dirname,'..','src','BrowserStart.tsx'),'utf8'),icons=fs.readFileSync(path.join(__dirname,'..','src','browser-start-icons.ts'),'utf8');
+ assert.match(page,/const onStart=!!tab&&tab\.agentId==='owner'&&!tab\.url;/);
+ assert.match(page,/!onStart&&!problem/,'the web view steps aside while the start page shows');
+ assert.match(start,/'Remove'/);assert.match(start,/undo:true/);assert.match(start,/draggable/);
+ assert.doesNotMatch(icons,/https?:\/\/(?!www\.w3\.org)/,'no icon is loaded from the internet');
+ for(const key of ['gmail','google-ads','github','notion','stripe','linkedin','youtube-studio','girru'])assert.match(icons,new RegExp(`'${key}': 'data:image/svg\\+xml;base64,`));
 });

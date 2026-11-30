@@ -76,7 +76,7 @@ test('site permissions ask the owner; settings save', async () => {
   assert.equal(owner.check(null, 'geolocation', 'https://maps.example'), true, 'remembered for this session');
   owner.request(f.views[0].webContents, 'usb', v => { answer = v; }, { requestingUrl: 'https://maps.example/' });
   assert.equal(answer, false, 'unknown permissions are refused');
-  assert.deepEqual(await browser.command({ action: 'settings' }), { settings: { askDownloads: true } });
+  assert.deepEqual(await browser.command({ action: 'settings' }), { settings: { askDownloads: true, searchEngine: 'google', showShortcuts: true } });
   await browser.command({ action: 'set-settings', askDownloads: false });
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')), { askDownloads: false });
   await browser.command({ action: 'clear-data' });
@@ -117,5 +117,27 @@ test('agents get their own tab and sign-in store through the loopback broker', a
   assert.match(paused.content[0].text, /taken over/);
   await browser.command({ action: 'release', id: tab.id });
   assert.equal((await post({ url: admin.url, token: 'f'.repeat(64) }, '/call', {})).status, 403);
+  await browser.close();
+});
+
+test('BR7: the start page is the owner’s; an agent changes it only after the owner says yes', async () => {
+  const f = fakeElectron(), dir = temp();
+  const browser = installBrowserView({ electron: f.electron, getWindow: () => f.win, getOrigin: () => 'http://127.0.0.1:5000', profileDir: dir, downloadsDir: path.join(dir, 'dl') });
+  await browser.open();
+  assert.equal((await browser.command({ action: 'start' })).start.shortcuts.length, 8);
+  const admin = JSON.parse(fs.readFileSync(browser.connectionFile, 'utf8'));
+  const post = (c, route, body) => fetch(c.url + route, { method: 'POST', headers: { Authorization: 'Bearer ' + c.token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+  const paired = await post(admin, '/agents', { id: 'e'.repeat(40), name: 'Sara', workspaceId: 'w' });
+  const agent = JSON.parse(fs.readFileSync(paired.connectionFile, 'utf8'));
+  assert.match((await post(agent, '/call', { name: 'browser_start_shortcuts', arguments: { action: 'list' } })).content[0].text, /1\. Gmail/);
+  const answer = async label => { for (let i = 0; i < 50; i++) { const { prompts } = await browser.command({ action: 'prompts' }); if (prompts.length) return browser.command({ action: 'respond-prompt', prompt: prompts[0].id, button: prompts[0].actions.find(a => a.label === label).id }); await new Promise(r => setTimeout(r, 10)); } throw Error('no prompt'); };
+  const no = post(agent, '/call', { name: 'browser_start_shortcuts', arguments: { action: 'add', name: 'Stripe docs', url: 'https://docs.stripe.com/' } });
+  await answer('Don’t add');
+  assert.equal((await no).isError, true);
+  const yes = post(agent, '/call', { name: 'browser_start_shortcuts', arguments: { action: 'add', name: 'Stripe docs', url: 'https://docs.stripe.com/' } });
+  await answer('Add');
+  assert.equal((await yes).isError, undefined);
+  assert.equal((await browser.command({ action: 'start' })).start.shortcuts.at(-1).name, 'Stripe docs');
+  assert.equal((await post(agent, '/call', { name: 'browser_start_shortcuts', arguments: { action: 'add', url: 'javascript:alert(1)' } })).isError, true);
   await browser.close();
 });

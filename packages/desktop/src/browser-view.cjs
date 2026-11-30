@@ -11,6 +11,7 @@ const { randomBytes, randomUUID, createHash } = require('node:crypto');
 const { webAddress, agentMayLoad } = require('./browser-guard.cjs');
 const { createTabAutomation, runAgentCommand } = require('./browser-agent.cjs');
 const PRESETS = require('./browser-device-presets.json');
+const { createStartStore } = require('./browser-start.cjs');
 
 const LAYOUT = 'dpro:browser-layout';
 const PERMISSION_LABELS = { media: 'Camera or microphone', geolocation: 'Location', notifications: 'Notifications', 'clipboard-read': 'Clipboard', midi: 'MIDI devices', 'midiSysex': 'MIDI devices', pointerLock: 'Pointer lock', fullscreen: 'Full screen', 'window-management': 'Window management', 'local-fonts': 'Local fonts', 'idle-detection': 'Idle detection', 'storage-access': 'Storage access', 'top-level-storage-access': 'Storage access' };
@@ -44,6 +45,8 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
   const connectionFile = path.join(profileDir, 'connections', 'owner-runtime.json');
   const settingsFile = path.join(profileDir, 'settings.json');
   let settings = { askDownloads: true };
+  // The owner's start page (shortcuts, search engine); site icons come through the owner's own session.
+  const start = createStartStore({ profileDir, fetch: url => prepare(partitionFor('owner'), false).fetch(url, { redirect: 'follow' }) });
   void fs.readFile(settingsFile, 'utf8').then(raw => { const v = JSON.parse(raw); if (typeof v.askDownloads === 'boolean') settings.askDownloads = v.askDownloads; }).catch(() => {});
 
   const window = () => { const w = getWindow(); return w && !w.isDestroyed() ? w : null; };
@@ -152,6 +155,7 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     wc.on('page-title-updated', changed);
     wc.on('did-navigate', changed);
     wc.on('did-navigate-in-page', changed);
+    if (agentId === 'owner') wc.on('page-favicon-updated', (_e, icons) => { void start.pageIcon(wc.getURL(), icons).catch(() => {}); });
     // The first load of a new tab; an agent's first navigate waits for it, or the two loads race.
     tab.ready = wc.loadURL(url && webAddress(url) ? url : 'about:blank').catch(() => {});
     return tab;
@@ -210,9 +214,12 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
         }
         changed(); return { ok: true };
       }
-      case 'settings': return { settings: { ...settings } };
+      case 'settings': { const v = await start.view(); return { settings: { ...settings, searchEngine: v.searchEngine, showShortcuts: v.showShortcuts } }; }
+      case 'start': return { start: await start.view() };
+      case 'set-shortcuts': return { start: await start.setShortcuts(body.shortcuts) };
       case 'set-settings': {
         if (typeof body.askDownloads === 'boolean') settings.askDownloads = body.askDownloads;
+        if (body.searchEngine !== undefined || body.showShortcuts !== undefined) await start.setSettings({ searchEngine: body.searchEngine, showShortcuts: body.showShortcuts });
         await fs.mkdir(profileDir, { recursive: true, mode: 0o700 });
         await fs.writeFile(settingsFile, JSON.stringify(settings), { mode: 0o600 });
         return { ok: true };
@@ -271,6 +278,7 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
   }
 
   async function agentCall(agent, name, args) {
+    if (name === 'browser_start_shortcuts') return startShortcutsTool(agent, args);
     const mine = () => [...tabs.values()].filter(t => t.agentId === agent.id);
     let tab = mine().find(t => t.id === agent.current) || mine()[0];
     if (!tab && name !== 'browser_tabs') { tab = createTab(agent.id); agent.current = tab.id; changed(); }
@@ -291,6 +299,32 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     });
     changed();
     return result;
+  }
+
+  // The owner's start page belongs to the owner: an agent may list it, and changes only after the owner says yes.
+  async function startShortcutsTool(agent, args) {
+    const text = t => ({ content: [{ type: 'text', text: t }] });
+    const v = await start.view();
+    if (args.action === 'list' || args.action === undefined) return text(v.shortcuts.map((s, i) => `${i + 1}. ${s.name} — ${s.url}`).join('\n') || 'No shortcuts.');
+    if (args.action === 'add') {
+      const url = webAddress(String(args.url || ''))?.href;
+      if (!url || url === 'about:blank') return { ...text('A web address (http or https) is required.'), isError: true };
+      if (v.shortcuts.length >= 20) return { ...text('The start page already has 20 shortcuts.'), isError: true };
+      const name = String(args.name || '').slice(0, 60);
+      const label = await ask([`${agent.name} wants to add a shortcut to your start page`, name || url, url], ['Don’t add', 'Add']);
+      if (label !== 'Add') return { ...text('The owner said no.'), isError: true };
+      await start.setShortcuts([...v.shortcuts, { name, url }]);
+      return text('Added to the owner’s start page.');
+    }
+    if (args.action === 'remove') {
+      const hit = v.shortcuts.find(s => s.url === args.url || s.name.toLowerCase() === String(args.name || '').toLowerCase());
+      if (!hit) return { ...text('No such shortcut.'), isError: true };
+      const label = await ask([`${agent.name} wants to remove a shortcut from your start page`, hit.name, hit.url], ['Keep it', 'Remove']);
+      if (label !== 'Remove') return { ...text('The owner said no.'), isError: true };
+      await start.setShortcuts(v.shortcuts.filter(s => s.id !== hit.id));
+      return text('Removed from the owner’s start page.');
+    }
+    return { ...text('action must be list, add or remove.'), isError: true };
   }
 
   ipcMain.on(LAYOUT, (event, value) => {
