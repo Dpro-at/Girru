@@ -63,7 +63,10 @@ export async function meetingRoster(owner: string, raw: Record<string, any>) {
 export async function createMeeting(owner: string, raw: unknown) {
  const b = keys(raw, ['requestId', 'title', 'objective', 'selection', 'projectId']);
  if (!meetingId(b.requestId)) invalid('A request id is required');
- const title = text(b.title, 160), objective = text(b.objective, 4000), selection = selectionInput(b.selection);
+ // MEETING-JOIN-01: no selection = start at once with only the main agent; the topic and question come from the first message.
+ const hostOnly = b.selection === undefined;
+ const title = b.title === undefined ? MEETING_TITLE : text(b.title, 160), objective = b.objective === undefined ? '' : text(b.objective, 4000, !hostOnly);
+ const selection: Selection = hostOnly ? { mode: 'agents', departments: [], agentIds: [], headsOnly: false } : selectionInput(b.selection);
  if (b.projectId !== undefined && b.projectId !== null && !meetingId(b.projectId)) invalid('Invalid project');
  const hash = await fingerprint({ title, objective, selection, projectId: b.projectId ?? null }, b.requestId);
  const id = b.requestId, conversationId = randomUUID(), now = new Date().toISOString();
@@ -71,16 +74,19 @@ export async function createMeeting(owner: string, raw: unknown) {
   const existing = yield* one<Row>('SELECT * FROM meetings WHERE id = ?', id);
   if (existing) { if (existing.owner_id !== owner) missing(); if (existing.request_hash !== hash) conflict('This request was already used for another meeting'); return; }
   if (b.projectId && !(yield* one('SELECT id FROM chat_projects WHERE id = ? AND user_id = ?', b.projectId, owner))) invalid('Project not found');
-  const filter = selectionWhere(selection), agents = yield* all<Agent>(`SELECT a.id,a.name,a.department,a.role FROM agents_config a WHERE ${filter.where} ORDER BY lower(a.name),a.id`, ...filter.args);
-  if (!agents.length || agents.length > 5000) invalid('Select between 1 and 5000 agents');
+  const filter = selectionWhere(selection), agents = hostOnly ? [] : yield* all<Agent>(`SELECT a.id,a.name,a.department,a.role FROM agents_config a WHERE ${filter.where} ORDER BY lower(a.name),a.id`, ...filter.args);
+  if (!hostOnly && (!agents.length || agents.length > 5000)) invalid('Select between 1 and 5000 agents');
   if (selection.mode === 'agents' && agents.length !== selection.agentIds.length) invalid('One or more selected agents are unavailable');
   if (selection.mode === 'departments' && selection.departments.some(d => !agents.some(a => a.department?.toLowerCase() === d))) invalid(selection.headsOnly ? 'One selected department has no head. Choose its agents instead.' : 'One selected department has no agents');
   const coordinator=(yield* one<Agent>('SELECT id,name,department,role FROM agents_config WHERE is_primary=1 ORDER BY id LIMIT 1'))??agents[0];
+  if(!coordinator)invalid('Girru has no main agent to hold the meeting');
   if(!agents.some(a=>a.id===coordinator.id))agents.push(coordinator);
   if(agents.length>5000)invalid('A meeting supports at most 5000 participants including its coordinator');
   yield* run('INSERT INTO chat_sessions (id,user_id,title,model,agent_id,project_id,mode,thinking) VALUES (?,?,?,?,?,?,?,?)', conversationId, owner, title, 'default', coordinator.id, b.projectId ?? null, 'ask', null);
-  yield* run('INSERT INTO meetings (id,owner_id,conversation_id,request_hash,title,objective,selection,created_at,updated_at,coordinator_agent_id) VALUES (?,?,?,?,?,?,?,?,?,?)', id, owner, conversationId, hash, title, objective, JSON.stringify(selection), now, now, coordinator.id);
+  yield* run('INSERT INTO meetings (id,owner_id,conversation_id,request_hash,title,objective,selection,created_at,updated_at,coordinator_agent_id) VALUES (?,?,?,?,?,?,?,?,?,?)', id, owner, conversationId, hash, title, objective, JSON.stringify(hostOnly ? { ...selection, agentIds: [coordinator.id] } : selection), now, now, coordinator.id);
   for (let i = 0; i < agents.length; i++) yield* run('INSERT INTO meeting_participants(meeting_id,agent_id,position) VALUES (?,?,?)', id, agents[i].id, i);
+  // Only the main agent: no opening round to step through; the owner simply talks.
+  if (hostOnly) yield* run('UPDATE meetings SET cursor = 1 WHERE id = ?', id);
  }, { immediate: true });
  return getMeeting(owner, id);
 }
@@ -217,6 +223,24 @@ export async function approveMeeting(owner:string,id:string,raw:unknown) {
  },{immediate:true});return getMeeting(owner,id);
 }
 
+export const MEETING_TITLE = 'Meeting';
+/**
+ * MEETING-JOIN-01: a meeting started in one click has no question yet; the owner's first
+ * message becomes it, and names the meeting and its chat while they still carry the default title.
+ * The version stays: naming is not an attendance or review change, so open panels need no reload.
+ */
+export async function nameMeetingFromFirstMessage(owner: string, conversation: string, message: string) {
+ const question = message.trim().slice(0, 4000);
+ if (!question || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/u.test(question)) return;
+ const clean = redactImportText(question).text, line = clean.split('\n').find(l => l.trim())?.trim() ?? '';
+ const title = line.length > 80 ? line.slice(0, 79).trimEnd() + '…' : line;
+ await sql().tx(function* () {
+  const row = yield* one<Row>("SELECT * FROM meetings WHERE owner_id=? AND conversation_id=? AND objective=''", owner, conversation);
+  if (!row) return;
+  yield* run("UPDATE meetings SET objective=?, title=CASE WHEN title=? AND ?<>'' THEN ? ELSE title END, updated_at=CURRENT_TIMESTAMP WHERE id=? AND objective=''", clean, MEETING_TITLE, title, title, row.id);
+  if (title && row.title === MEETING_TITLE) yield* run('UPDATE chat_sessions SET title=? WHERE id=? AND user_id=? AND title=?', title, conversation, owner, MEETING_TITLE);
+ });
+}
 /** The ordinary chat composer may address only an invited participant while a meeting is active. */
 export async function assertMeetingWriter(owner: string, conversation: string, agentId?: string | null) {
  const row = await q.one<Row>('SELECT * FROM meetings WHERE owner_id = ? AND conversation_id = ?', owner, conversation);
