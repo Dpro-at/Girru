@@ -15,7 +15,7 @@ function fakeElectron() {
     constructor() { super(); this.url = 'about:blank'; this.title = ''; this.zoom = 1; this.emulation = null; this.navigationHistory = { canGoBack: () => false, canGoForward: () => false, goBack() {}, goForward() {} };
       this.debugger = { attached: false, isAttached() { return this.attached; }, attach() { this.attached = true; }, detach() { this.attached = false; },
         sendCommand: async method => method === 'Accessibility.getFullAXTree' ? { nodes: [{ nodeId: '1', role: { value: 'RootWebArea' }, name: { value: 'Example' }, childIds: ['2'] }, { nodeId: '2', parentId: '1', role: { value: 'button' }, name: { value: 'Send' }, backendDOMNodeId: 7 }] } : {} }; }
-    loadURL(u) { this.url = u; this.title = u === 'about:blank' ? '' : 'Page ' + u; return Promise.resolve(); }
+    loadURL(u) { if (this.pending) this.raced = true; this.pending = true; return new Promise(r => setTimeout(() => { this.pending = false; this.url = u; this.title = u === 'about:blank' ? '' : 'Page ' + u; r(); }, 5)); }
     getURL() { return this.url; } getTitle() { return this.title; } getZoomFactor() { return this.zoom; }
     setWindowOpenHandler(fn) { this.openHandler = fn; } reload() { this.reloaded = true; } close() { this.closed = true; }
     enableDeviceEmulation(v) { this.emulation = v; } disableDeviceEmulation() { this.emulation = null; }
@@ -100,10 +100,17 @@ test('agents get their own tab and sign-in store through the loopback broker', a
   assert.match(snap.content[0].text, /button "Send" \[ref=e1\]/);
   const agentView = f.views.find(v => v.opts.webPreferences.partition.startsWith('persist:girru-browser-agent-'));
   assert.ok(agentView, 'the agent works in its own tab with its own sign-ins');
+  const second = await (await post(agent, '/call', { name: 'browser_navigate', arguments: { url: 'http://93.184.215.14/' } })).json();
+  assert.match(second.content[0].text, /Page URL: http:\/\/93\.184\.215\.14\//, 'the first navigate of a new tab lands');
+  const fresh = await (await post(agent, '/call', { name: 'browser_tabs', arguments: { action: 'new' } })).json();
+  assert.ok(!fresh.isError);
+  const onNew = await (await post(agent, '/call', { name: 'browser_navigate', arguments: { url: 'http://93.184.215.14/' } })).json();
+  assert.match(onNew.content[0].text, /Page URL: http:\/\/93\.184\.215\.14\//);
+  assert.ok(f.views.every(v => !v.webContents.raced), 'a navigate never races the new tab\'s first load');
   const blocked = await (await post(agent, '/call', { name: 'browser_navigate', arguments: { url: 'http://127.0.0.1:41521/' } })).json();
   assert.equal(blocked.isError, true);
   const state = await browser.command({ action: 'state' });
-  const tab = state.tabs.find(t => t.agentId === id);
+  const tab = state.tabs.filter(t => t.agentId === id).at(-1); // the agent's current tab
   assert.equal(state.agents[0].name, 'Sara');
   await browser.command({ action: 'takeover', id: tab.id });
   const paused = await (await post(agent, '/call', { name: 'browser_snapshot', arguments: {} })).json();

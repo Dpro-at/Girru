@@ -152,8 +152,8 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     wc.on('page-title-updated', changed);
     wc.on('did-navigate', changed);
     wc.on('did-navigate-in-page', changed);
-    if (url && webAddress(url)) void wc.loadURL(url).catch(() => {});
-    else void wc.loadURL('about:blank').catch(() => {});
+    // The first load of a new tab; an agent's first navigate waits for it, or the two loads race.
+    tab.ready = wc.loadURL(url && webAddress(url) ? url : 'about:blank').catch(() => {});
     return tab;
   }
 

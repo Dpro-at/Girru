@@ -106,7 +106,10 @@ async function runAgentCommand({ name, args = {}, tab, tabs, mayLoad }) {
       case 'browser_navigate': {
         const url = String(args.url || '');
         if (!(await mayLoad(url))) return fail('This address is not allowed for agents.');
-        await wc.loadURL(url).catch(() => {});
+        if (tab.ready) await tab.ready;
+        let failed = null;
+        await wc.loadURL(url).catch(e => { failed = e; });
+        if (failed && wc.getURL() === 'about:blank') return fail('The page did not open: ' + String(failed.code || failed.message || 'error').slice(0, 200));
         return text(await auto.snapshot());
       }
       case 'browser_navigate_back': if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack(); await wait(400); return text(await auto.snapshot());
