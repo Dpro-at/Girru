@@ -445,7 +445,12 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
         const t = name === 'browser_type' ? tab.automation.describe?.(args.ref) : await tab.automation.focused?.();
         const strictest = ['pay', 'post', 'form'].find(k => r.ask[k]) || null;
         const enter = typedSubmit || /^(enter|return|\r|\n)$/i.test(String(args.key || '')); // Space only presses buttons and boxes; Enter also sends forms
-        asks.push(t ? [classify(name === 'browser_type' ? 'button' : (t.role || 'button'), t.name, enter) || (name === 'browser_type' ? 'form' : null), t] : [strictest, { role: 'button', name: 'the focused control' }]);
+        // Space in a plain text field only types; anything else a key presses is checked, and an unknown target is
+        // asked as the strictest rule that is on.
+        const textEntry = t && ['textbox', 'searchbox', 'combobox', 'spinbutton'].includes(t.role);
+        if (name === 'browser_type') asks.push([classify('button', t?.name || '', true) || 'form', t || { role: 'button', name: '' }]);
+        else if (!t) asks.push([strictest, { role: 'button', name: 'the focused control' }]);
+        else if (!(textEntry && !enter)) asks.push([classify(textEntry ? 'button' : (['button', 'link', 'menuitem', 'checkbox', 'switch'].includes(t.role) ? t.role : 'button'), t.name, true) || 'form', t]);
       }
       else if (name === 'browser_fill_form' && Array.isArray(args.fields)) for (const f of args.fields.slice(0, 50)) if (f && (f.type === 'checkbox' || f.type === 'radio')) { const t = tab.automation.describe?.(f.ref) || { role: 'checkbox', name: '' }; asks.push([classify(['checkbox', 'radio', 'switch'].includes(t.role) ? 'checkbox' : 'button', t.name), t]); }
       const found = asks.find(([k]) => k && r.ask[k]);

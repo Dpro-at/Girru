@@ -82,14 +82,16 @@ function createTabAutomation(webContents) {
   }
   // BR4: what a ref is (role and name from the last snapshot), so the owner can be asked before it is pressed.
   const describe = ref => info.get(String(ref)) || null;
-  // The control that really has focus (what Enter or Space would press), from Chromium's accessibility tree.
+  // The control that really has focus (what Enter or Space would press), from Chromium's own accessibility tree:
+  // the node marked focused. Page scripts cannot change it. null when it cannot be told (nothing focused, or the
+  // focus is inside a frame, which this tree shows only as the frame).
   async function focused() {
     try {
-      const { result } = await send('Runtime.evaluate', { expression: 'document.activeElement', returnByValue: false });
-      if (!result?.objectId) return null;
-      const { nodes } = await send('Accessibility.getPartialAXTree', { objectId: result.objectId, fetchRelatives: false });
-      const n = nodes?.find(x => !x.ignored) || nodes?.[0];
-      return n ? { role: n.role?.value || '', name: String(n.name?.value || '').replace(/\s+/g, ' ').trim().slice(0, 200) } : null;
+      const { nodes } = await send('Accessibility.getFullAXTree', {});
+      const n = (nodes || []).find(x => !x.ignored && (x.properties || []).some(p => p.name === 'focused' && p.value?.value === true));
+      const role = n?.role?.value || '';
+      if (!n || ['Iframe', 'iframe', 'RootWebArea', 'WebArea', 'document'].includes(role)) return null;
+      return { role, name: String(n.name?.value || '').replace(/\s+/g, ' ').trim().slice(0, 200) };
     } catch { return null; }
   }
   return { send, snapshot, focused, mouse, type: (ref, t, submit) => { lastField = String(ref); return type(ref, t, submit); }, key, call, describe, lastField: () => lastField, detach: () => { try { if (dbg.isAttached()) dbg.detach(); } catch { /* gone */ } } };

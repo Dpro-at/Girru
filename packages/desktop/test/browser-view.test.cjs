@@ -337,3 +337,20 @@ test('BR4: an agent limited to listed sites cannot open others, even when the re
   assert.equal(cancelled, true, 'a request without a tab still follows the rules of that store’s agent');
   await browser.close();
 });
+
+test('BR4: a key press is checked against the focused control in Chromium’s own tree; unknown focus asks', async () => {
+  const f = fakeElectron(), dir = temp();
+  const browser = installBrowserView({ electron: f.electron, getWindow: () => f.win, getOrigin: () => 'http://127.0.0.1:5000', profileDir: dir, downloadsDir: path.join(dir, 'dl') });
+  await browser.open();
+  await browser.command({ action: 'set-agent-rules', agentKey: 'agent-k', rules: { ask: { form: false, pay: true, post: false } } });
+  const admin = conn(browser.connectionFile);
+  const post = (c, route, body) => fetch(c.url + route, { method: 'POST', headers: { Authorization: 'Bearer ' + c.token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+  const k = conn((await post(admin, '/agents', { agentKey: 'agent-k', id: '3'.repeat(40), name: 'Kai', workspaceId: 'w' })).connectionFile);
+  await post(k, '/call', { name: 'browser_snapshot', arguments: {} });
+  const answer = async label => { for (let i = 0; i < 50; i++) { const { prompts } = await browser.command({ action: 'prompts' }); if (prompts.length) { await browser.command({ action: 'respond-prompt', prompt: prompts[0].id, button: prompts[0].actions.find(a => a.label === label).id }); return prompts[0]; } await new Promise(r => setTimeout(r, 10)); } throw Error('no prompt'); };
+  // The fake tree marks nothing focused: unknown, so the strictest rule that is on (pay) asks.
+  const key = post(k, '/call', { name: 'browser_press_key', arguments: { key: 'Enter' } });
+  assert.match((await answer('Block')).texts[0], /Kai wants to pay or buy/);
+  assert.match((await key).content[0].text, /owner said no/);
+  await browser.close();
+});
