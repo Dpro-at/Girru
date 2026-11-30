@@ -34,7 +34,9 @@ export function attendanceCommand(message: string, departments: string[]): Comma
   const names = departments.filter(name => [name.replace(/[_-]/g, ' '), ...(deptAliases[name.toLowerCase()] ?? [])].some(alias => normalized.includes(' ' + tokens(alias).join(' ') + ' ')));
   if (host && (keep || only && (join || leave))) return { mode: 'keep', hostOnly: true, selection: { mode: 'all', departments: [], agentIds: [], headsOnly: false } };
   if (join && leave && !keep) return 'clarify';
-  if (!names.length && (parts.includes('قسم') || parts.includes('department')) && !normalized.includes(' كل قسم ')) return 'clarify';
+  // "department heads" (no department named) means the heads of every department (MEETING-JOIN-02 chat suggestion).
+  const everyHead = heads && / department (?:heads|managers|leaders) /u.test(normalized);
+  if (!names.length && !everyHead && (parts.includes('قسم') || parts.includes('department')) && !normalized.includes(' كل قسم ')) return 'clarify';
   if (!names.length && /(?:اقسام|departments)/u.test(text) && !allPeople && !heads) return 'clarify';
   if (!names.length && !heads && !allPeople) return null;
   return { mode: only && join ? 'replace' : keep ? 'keep' : leave ? 'dismiss' : 'invite', selection: { mode: names.length ? 'departments' : 'all', departments: names, agentIds: [], headsOnly: heads } };

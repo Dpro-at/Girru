@@ -506,6 +506,10 @@ export function ChatView({ embeddedCode=false, onOpenCode, controller, mode, pro
     agentAbout: (id?: string) => s.agents.find(a => a.id === id)?.about, subAgentOf: (id?: string) => s.agents.find(a => a.id === id)?.subAgentOf, onStop: () => void controller.stopAll(), agentName: (id?: string) => (id ? s.agents.find(a => a.id === id)?.name ?? id : nameOf(convAgentId)),
     onSwitchAuto: () => controller.selectModel('auto'), onReviewChanges: () => {panes?.clearReply();setPane('changes');}, onReviewFile:(messageId:string,path:string,changes:import('./conversation-contract.js').WireChanges)=>{if(panes&&s.activeId){setPane('changes');void panes.openReplyDiff(s.activeId,messageId,path,changes);}}, onChanged: () => void controller.refreshGit(), onDecided: () => { void controller.pickUpContinuation(); void controller.refreshList(); },
     onStartFresh: (summary: string) => { const title = activeConv?.title ?? 'the last chat'; controller.newChat(); controller.edit(`Continue from “${title}”. ${summary}`.slice(0, 4000)); } };
+  // MEETING-JOIN-02: an empty meeting chat suggests whom to invite; a suggestion is sent as the owner's message (the main agent invites).
+  const [inviteRequest, setInviteRequest] = useState<{ n: number; scope: 'all' | 'departments' }>({ n: 0, scope: 'departments' });
+  const meetingLive = !!meetingMeta && (meetingMeta.state === 'active' || meetingMeta.state === 'paused');
+  const meetingChips = meetingLive && owner ? MEETING_SUGGESTIONS : [];
   const meetingUndo = meetingMeta && client && (meetingMeta.state === 'active' || meetingMeta.state === 'paused') ? async (previous: string[]) => { const r = await undoAttendance(client, meetingMeta, previous); setMeetingMeta(r.meeting); controller.meetingChanged(); } : null;
   return <MeetingUndoContext.Provider value={meetingUndo}><MarkdownActionsContext.Provider value={mdActions}><MomentsContext.Provider value={moments}><div className="chat-layout" data-code-expanded={embeddedCode&&codeExpanded||undefined} data-panel={pane ?? 'rail'} data-empty={empty || undefined} data-max={(maximized && termOpen) || undefined}>
   {embeddedCode&&<CodeChatResize onResize={()=>setCodeExpanded(false)}/>}
@@ -541,10 +545,13 @@ export function ChatView({ embeddedCode=false, onOpenCode, controller, mode, pro
       {empty ? <div className="chat-empty">
         {/* CHAT-BUILD-01 stage 3 (CH5): one sentence and three ideas. */}
         <span className="chat-empty-tile" aria-hidden="true"><UiIcon name="message" size={22}/></span>
-        <h2 className="chat-wordmark">{embeddedCode?'What are we working on?':'What should the team do?'}</h2>
+        {meetingChips.length > 0 ? <><h2 className="chat-wordmark">The meeting has started</h2>
+          <p className="chat-tagline">Talk to the main agent: say what you want to decide, and who should join.</p>
+          <div className="meeting-chips" role="group" aria-label="Suggestions">{meetingChips.map(c => <button key={c.label} type="button" onClick={() => c.send ? void controller.send(c.send) : (setPane('people'), setInviteRequest(r => ({ n: r.n + 1, scope: 'departments' })))}>{c.label}</button>)}</div>
+        </> : <><h2 className="chat-wordmark">{embeddedCode?'What are we working on?':'What should the team do?'}</h2>
         <p className="chat-tagline">{mode === 'mock'
           ? 'Offline practice: replies are fictional and nothing leaves this page.'
-          : embeddedCode ? 'Ask about this project, review changes, or work with your agent.' : 'Write it the way you would tell a person. The team picks who does what.'}</p>
+          : embeddedCode ? 'Ask about this project, review changes, or work with your agent.' : 'Write it the way you would tell a person. The team picks who does what.'}</p></>}
         {/* CH5 first run: nothing on this computer can answer yet (no local model, no key, no signed-in coding app). */}
         {mode === 'live' && owner && s.modelsLoaded && s.models.length === 0 && onSetUpModel && <div className="first-run-card" role="note">
           <UiIcon name="cpu" size={20}/>
@@ -650,7 +657,7 @@ export function ChatView({ embeddedCode=false, onOpenCode, controller, mode, pro
       onSchedule={() => setScheduleOpen(true)} onAddFolder={() => project && setProjectSheet({ id: project.id })} onChooseFolder={!s.activeId || !s.turns.length ? () => setProjectSheet({ id: null }) : undefined} onOpenMemory={onOpenMemoryPage} onContinue={() => setChatSheet('continue')} focusPart={focusPart}
       switcher={<PaneSwitch items={paneButtons} pane={pane} onPane={setPane}/>}/>
     : pane === null && !embeddedCode && !phone && <DetailsRail controller={controller} client={client} onOpen={openPart}/>}
-  {pane === 'people' && meetingMeta && client && <MeetingPeople key={meetingMeta.id} client={client} meeting={meetingMeta} onChanged={m => { setMeetingMeta(m); controller.meetingChanged(); }} onAnswer={a => controller.setMeetingReplyAgent(a)} onClose={() => setPane(null)}/>}
+  {pane === 'people' && meetingMeta && client && <MeetingPeople key={meetingMeta.id} client={client} meeting={meetingMeta} inviteRequest={inviteRequest} onChanged={m => { setMeetingMeta(m); controller.meetingChanged(); }} onAnswer={a => controller.setMeetingReplyAgent(a)} onClose={() => setPane(null)}/>}
   {phone && pane !== null && <button type="button" className="phone-scrim" aria-label="Close the details" onClick={() => setPane(null)}/>}
   {scheduleOpen && client && s.activeId && <ScheduleSheet client={client} chatId={s.activeId} onClose={() => setScheduleOpen(false)}/>}
   {panes && (pane === 'changes' || pane === 'files') && <aside className="chat-panel chat-pane" aria-label={pane === 'changes' ? 'Changes' : 'Files'} onKeyDown={e => { if (e.key === 'Escape') setPane(null); }}><PaneSwitch items={paneButtons} pane={pane} onPane={setPane}/>
@@ -1048,6 +1055,12 @@ function Thinking({ part, live }: { part: Extract<Part, { kind: 'reasoning' }>; 
 }
 
 /** One model step's tool calls; in a long live step the older rows fold under a count. */
+/** MEETING-JOIN-02 (board 2): what an empty meeting chat suggests. With `send` the text goes as the owner's message; without it the Invite picker opens on Departments. */
+export const MEETING_SUGGESTIONS: readonly { label: string; send?: string }[] = [
+  { label: 'Invite the department heads', send: 'Invite the department heads' },
+  { label: 'Invite everyone', send: 'Invite everyone' },
+  { label: 'Invite a department…' },
+];
 /** MEETING-JOIN-01: the main agent's meeting_attendance result as an action card with Undo (while the meeting is open here). */
 export const MeetingUndoContext = createContext<((previous: string[]) => Promise<void>) | null>(null);
 export function meetingInviteSummary(output: string): { text: string; previous: string[] } {

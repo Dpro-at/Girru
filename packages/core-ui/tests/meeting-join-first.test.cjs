@@ -21,24 +21,38 @@ test('attendance replies keep who was there before (Undo) and who changed, nothi
  assert.equal(allowedMeetings('POST','/api/meetings/m1/attendance',{requestId:'u-1',expectedVersion:4,mode:'replace',selection:{mode:'agents',departments:[],agentIds:['main'],headsOnly:false}}),true);
 });
 
-test('the Invite button sends exactly the chosen scope',()=>{
+test('the Invite picker sends exactly the chosen scope (Everyone or Departments, no single-agent tab)',()=>{
  const {inviteSelection}=require('../src/MeetingPeople.tsx');
- assert.deepEqual(inviteSelection('all',new Set(),new Set(),true),{mode:'all',departments:[],agentIds:[],headsOnly:true});
- assert.deepEqual(inviteSelection('departments',new Set(['legal','finance']),new Set(),true),{mode:'departments',departments:['finance','legal'],agentIds:[],headsOnly:true});
- assert.equal(inviteSelection('departments',new Set(),new Set(),false),null);
- assert.deepEqual(inviteSelection('agents',new Set(['x']),new Set(['b','a']),true),{mode:'agents',departments:[],agentIds:['a','b'],headsOnly:false});
- assert.equal(inviteSelection('agents',new Set(),new Set(),false),null);
+ assert.deepEqual(inviteSelection('all',new Set(),true),{mode:'all',departments:[],agentIds:[],headsOnly:true});
+ assert.deepEqual(inviteSelection('departments',new Set(['legal','finance']),true),{mode:'departments',departments:['finance','legal'],agentIds:[],headsOnly:true});
+ assert.equal(inviteSelection('departments',new Set(),false),null);
 });
 
-test('People panel: who is in, Everyone · Departments · People, heads only, one Invite button',()=>{
+test('v2 side panel: titled "In the meeting", lists only who is in, Invite… opens the picker on demand',()=>{
  const React=require('react'),{renderToStaticMarkup}=require('react-dom/server'),{MeetingPeople}=require('../src/MeetingPeople.tsx');
  const client={getSnapshot:()=>({user:{id:'o',username:'mohamed',role:'owner'}}),request:async()=>({status:200,body:{}})};
  const html=renderToStaticMarkup(React.createElement(MeetingPeople,{client,meeting,onChanged(){},onAnswer(){},onClose(){}}));
- for(const t of['aria-label="People"','In the meeting','Everyone','Departments','People','Only department heads','Nobody chosen yet','aria-label="Hide people"'])assert.ok(html.includes(t),t);
- assert.equal((html.match(/class="primary"/g)||[]).length,1,'one main button');
- assert.match(html,/<button[^>]*class="primary"[^>]*disabled/);
+ for(const t of['aria-label="In the meeting"','<b>In the meeting</b>','aria-label="Who is in the meeting"','aria-haspopup="dialog"','aria-expanded="false"','Invite…','1 in the meeting'])assert.ok(html.includes(t),t);
+ for(const t of['Everyone','Departments','Only department heads','>People<','class="primary"'])assert.ok(!html.includes(t),'no picker until asked: '+t);
  const done=renderToStaticMarkup(React.createElement(MeetingPeople,{client,meeting:{...meeting,state:'completed'},onChanged(){},onAnswer(){},onClose(){}}));
- assert.ok(!done.includes('Only department heads')&&!done.includes('class="primary"'),'a finished meeting only lists people');
+ assert.ok(!done.includes('Invite…'),'a finished meeting only lists people');
+ const src2=src('MeetingPeople.tsx');
+ assert.ok(src2.includes("[['all', 'Everyone'], ['departments', 'Departments']]")&&!src2.includes("'agents', 'People'"),'picker has two choices');
+});
+
+test('agent rows line up with "You": buttons do not centre their content',()=>{
+ const css=src('styles.css');
+ assert.ok(css.includes('.app-shell .meeting-person { display:flex; align-items:center; justify-content:flex-start;'));
+ assert.ok(/button \{[^}]*justify-content:center/.test(css),'the base button rule that caused the stagger still exists');
+});
+
+test('an empty meeting chat suggests whom to invite; suggestions are sent as the owner\'s words',()=>{
+ const {MEETING_SUGGESTIONS}=require('../src/ChatView.tsx'),view=src('ChatView.tsx');
+ assert.deepEqual(MEETING_SUGGESTIONS.map(c=>c.label),['Invite the department heads','Invite everyone','Invite a department…']);
+ assert.equal(MEETING_SUGGESTIONS[0].send,'Invite the department heads');assert.equal(MEETING_SUGGESTIONS[2].send,undefined);
+ assert.ok(view.includes("c.send ? void controller.send(c.send) : (setPane('people'), setInviteRequest(r => ({ n: r.n + 1, scope: 'departments' })))"));
+ assert.ok(view.includes('meetingChips.length > 0 ?')&&view.includes('const empty = s.turns.length === 0'),'only while the meeting chat is empty');
+ assert.ok(view.includes('inviteRequest={inviteRequest}'));
 });
 
 test('the main agent\'s invitation shows as a card with Undo from the tool\'s last line',()=>{
@@ -49,7 +63,7 @@ test('the main agent\'s invitation shows as a card with Undo from the tool\'s la
  assert.deepEqual(meetingInviteSummary('x\nBefore this change: ../a, ok.').previous,['ok']);
 });
 
-test('wiring: one click starts at once, People is a side panel, ⇧⌘M and ⌥⌘I, no set-up sheet',()=>{
+test('wiring: one click starts at once, the meeting panel is a side panel, ⇧⌘M and ⌥⌘I, no set-up sheet',()=>{
  const view=src('ChatView.tsx'),meetings=src('Meetings.tsx');
  assert.ok(!meetings.includes('function NewMeeting')&&!meetings.includes('Review invited agents')&&!meetings.includes('What should we decide?'));
  assert.match(meetings,/meetingRequest\(client, 'POST', ROOT, \{ requestId: uuid\(\)/);

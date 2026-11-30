@@ -4446,28 +4446,32 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .setup-kind-icon { width:26px; height:26px; flex:none !important; display:grid; place-items:center; border-radius:7px; color:var(--accent); background:color-mix(in srgb, var(--accent) 14%, transparent); }
 
 /* MEETING-JOIN-01: the meeting's People panel (side panel) and the main agent's invitation card. */
-.app-shell .meeting-people { overflow:hidden; }
+.app-shell .meeting-people { overflow:hidden; position:relative; }
 .app-shell .meeting-people-head { display:flex; align-items:center; gap:8px; min-block-size:44px; padding:0 8px 0 14px; border-block-end:1px solid var(--stroke-3); }
 .app-shell .meeting-people-head b { flex:1; font-size:13px; }
-.app-shell .meeting-people-sec { display:grid; gap:6px; padding:12px 14px; border-block-end:1px solid color-mix(in srgb,var(--text) 6%,transparent); }
-.app-shell .meeting-people-sec h3 { margin:0; font-size:11px; font-weight:600; color:var(--text-3); }
-.app-shell .meeting-people-invite { flex:1; min-block-size:0; overflow:auto; align-content:start; border-block-end:0; }
-.app-shell .meeting-person { display:flex; align-items:center; gap:10px; inline-size:100%; min-block-size:36px; padding:2px 6px; border-radius:6px; background:transparent; box-shadow:none; color:var(--text); text-align:start; font:inherit; }
+.app-shell .meeting-person { display:flex; align-items:center; justify-content:flex-start; gap:10px; inline-size:100%; margin:0; min-block-size:36px; padding:2px 6px; border-radius:6px; background:transparent; box-shadow:none; color:var(--text); text-align:start; font:inherit; }
 .app-shell button.meeting-person:hover, .app-shell button.meeting-person:focus-visible { background:var(--row-hover); }
 .app-shell .meeting-person > span { display:grid; line-height:1.25; min-inline-size:0; }
 .app-shell .meeting-person b { font-size:12.5px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .app-shell .meeting-person small { font-size:11px; color:var(--text-3); }
-.app-shell .meeting-scope { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:2px; padding:2px; border-radius:8px; background:color-mix(in srgb,var(--text) 6%,transparent); }
+.app-shell .meeting-scope { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:2px; padding:2px; border-radius:8px; background:color-mix(in srgb,var(--text) 6%,transparent); }
 .app-shell .meeting-scope button { min-block-size:26px; padding:0 6px; border-radius:6px; background:transparent; box-shadow:none; color:var(--text-2); font-size:12px; }
 .app-shell .meeting-scope button[aria-checked="true"] { background:var(--canvas); color:var(--text); font-weight:600; box-shadow:0 0 0 1px var(--stroke-3); }
 .app-shell .meeting-people-find { min-block-size:28px; }
-.app-shell .meeting-people-list { display:grid; gap:1px; }
+.app-shell .meeting-people-list { display:grid; align-content:start; gap:1px; flex:1; min-block-size:0; overflow:auto; padding:8px 8px; }
+.app-shell .meeting-department-choices { display:grid; gap:1px; max-block-size:260px; overflow:auto; }
+.app-shell .meeting-invite-picker { position:absolute; inset-inline:10px; inset-block-end:56px; z-index:3; display:grid; gap:8px; padding:12px; border-radius:10px; background:var(--canvas); box-shadow:0 0 0 1px var(--stroke-3), 0 16px 48px rgba(0,0,0,.35); }
+.app-shell .meeting-invite-picker h3 { margin:0; font-size:12px; font-weight:600; }
+.app-shell .meeting-invite-actions { display:flex; align-items:center; gap:8px; }
+.app-shell .meeting-invite-actions .meeting-fine { flex:1; margin:0; }
+.app-shell .meeting-chips { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin-block-start:6px; }
+.app-shell .meeting-chips button { min-block-size:30px; padding:0 14px; border-radius:15px; background:transparent; box-shadow:inset 0 0 0 1px var(--stroke-3); color:var(--text); font-size:12.5px; }
+.app-shell .meeting-chips button:hover { background:var(--row-hover); }
 .app-shell .meeting-people .meeting-check { display:flex; align-items:center; gap:10px; min-block-size:32px; padding:0 6px; border-radius:6px; font-size:12.5px; }
 .app-shell .meeting-people .meeting-check > span { flex:1; }
 .app-shell .meeting-people .meeting-check small { color:var(--text-3); font-size:11px; }
 .app-shell .meeting-people .meeting-check[data-on] { background:var(--row-active); }
 .app-shell .meeting-people .meeting-check[data-off] { opacity:.55; }
-.app-shell .meeting-people .meeting-roster { min-block-size:0; }
 .app-shell .meeting-people-foot { display:flex; align-items:center; gap:8px; padding:10px 14px; border-block-start:1px solid var(--stroke-3); }
 .app-shell .meeting-people-foot .meeting-fine { flex:1; margin:0; }
 .app-shell .meeting-people .meeting-notice { margin:8px 14px; }

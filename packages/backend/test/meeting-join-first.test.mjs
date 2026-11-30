@@ -82,3 +82,11 @@ test('the tool is offered only to the meeting\'s main agent, never in an ordinar
  assert.ok(!(await names(ctx({sessionId:other}))).includes('meeting_attendance'));
  const reg=await createAgentToolsRegistry(ctx({sessionId:other}));const r=await reg.execute('meeting_attendance',{who:'everyone'});assert.ok(r.error,'refused outside a meeting');
 });
+
+test('chat suggestions: "department heads" means every head; one unnamed department still asks',async()=>{
+ const A=await load('src/services/meeting-attendance.ts'),all={mode:'all',departments:[],agentIds:[],headsOnly:true};
+ assert.deepEqual(A.attendanceCommand('Invite the department heads',['finance','legal']),{mode:'invite',selection:all});
+ assert.deepEqual(A.attendanceCommand('Invite everyone',['finance','legal']),{mode:'invite',selection:{...all,headsOnly:false}});
+ assert.equal(A.attendanceCommand('Invite the head of the department',['finance','legal']),'clarify');
+ assert.deepEqual(A.attendanceCommand('Invite the finance department heads',['finance','legal']).selection,{mode:'departments',departments:['finance'],agentIds:[],headsOnly:true});
+});
