@@ -69,6 +69,7 @@ Girru's memory is the centre of the system. You explain something once, and ever
 | **Memory doctor** | A health check that finds duplicates and other problems. A fix runs only after you confirm it. | ✅ Built |
 | **Handoff notes** | When a chat goes quiet or a task run ends, a short note (done, left, next) is written so the next agent can continue. | ✅ Built |
 | **Corrected after use and open questions** | Memories that were corrected after a reply used them, and questions memory could not answer, wait in Needs you. Answer a question in place and it becomes a verified fact. | ✅ Built |
+| **Night self-test** | Every question you answered becomes a test. Each night Girru asks it again and checks your answer still comes first; the morning report says how many passed, and each failure keeps a reason. It never changes a memory. | ✅ Built (next release) |
 | **Memory health** | Remembering, saving, backups, coding apps and background jobs, each "ok" or "needs you". A read-only check runs at night and never fixes anything by itself. | ✅ Built |
 
 ### Access and privacy

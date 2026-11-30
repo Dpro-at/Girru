@@ -12,8 +12,9 @@
  *      (bridge/owner-file-links.ts).
  *   3. Write the summaries: today per project with work (on Monday the week, on the
  *      1st the month), from the handoffs (MR6), kept in memory_project_summaries.
- *   4. Tidy: hide keys found in memories (MR2); count duplicates for the owner.
- *      It never forgets anything on its own.
+ *   4. Tidy: hide keys found in memories (MR2); count duplicates for the owner;
+ *      the self-test asks again every question the owner answered and checks the
+ *      answer still comes first (quality/self-test.ts). It never forgets anything on its own.
  * One morning report row in Needs you; a quiet night makes no row. A computer that
  * is off at night does it the next time it is idle for 20 minutes. No paid calls:
  * only the local memory helper ever reads text. Night work replaces the
@@ -124,7 +125,7 @@ interface StepHooks {
 interface NightSteps {
   readFiles(ownerId: string, hooks?: StepHooks): Promise<{ files: number; projects: number; proposals: number; bySlug?: Record<string, number>; ideas?: Array<{ id: string; project: string | null }> }>;
   summaries(ownerId: string, now: Date, hooks?: StepHooks): Promise<string[] | { names: string[]; slugs: string[] }>;
-  tidy(ownerId: string): Promise<{ keys: number; duplicates: number }>;
+  tidy(ownerId: string, hooks?: StepHooks): Promise<{ keys: number; duplicates: number; selfTest?: string | null }>;
 }
 
 const DEFAULT_STEPS: NightSteps = {
@@ -169,12 +170,15 @@ const DEFAULT_STEPS: NightSteps = {
     }
     return { names: written, slugs };
   },
-  async tidy(ownerId) {
+  async tidy(ownerId, hooks = {}) {
     const { hideKeysInSavedMemories } = await import('./hidden-keys.js');
     const keys = (await hideKeysInSavedMemories(ownerId).catch(() => ({ keys: 0 }))).keys;
     // Duplicates are counted for the owner, never joined or forgotten on their own.
     const dup = await sql().read(one<{ n: number }>(`SELECT COUNT(*) AS n FROM (SELECT content FROM memories WHERE user_id = ? GROUP BY drawer_kind, drawer_key, content HAVING COUNT(*) > 1) d`, ownerId)).catch(() => null);
-    return { keys, duplicates: Number(dup?.n ?? 0) };
+    // Phase 4 step 7: the self-test from the questions the owner answered (reads and ranks only).
+    let selfTest: string | null = null;
+    try { const { runSelfTest, selfTestLine } = await import('./quality/self-test.js'); selfTest = selfTestLine(await runSelfTest(ownerId, { shouldStop: hooks.shouldStop })); } catch { /* no tests yet */ }
+    return { keys, duplicates: Number(dup?.n ?? 0), selfTest };
   },
 };
 
@@ -277,8 +281,9 @@ export async function runNightWork(ownerId: string, deps: NightDeps & { force?: 
           if (Array.isArray(r)) report.summaries = r;
           else { report.summaries = r.names; for (const slug of r.slugs) byProject(report, slug).summary = true; }
         } else {
-          const t = await steps.tidy(ownerId);
-          Object.assign(report, t);
+          const t = await steps.tidy(ownerId, hooks);
+          Object.assign(report, { keys: t.keys, duplicates: t.duplicates });
+          if (t.selfTest) say('tidy', t.selfTest);
           say('tidy', t.keys || t.duplicates ? `Tidied: ${t.keys} hidden ${t.keys === 1 ? 'key' : 'keys'}, ${t.duplicates} ${t.duplicates === 1 ? 'duplicate' : 'duplicates'} found` : 'Tidied: nothing to fix');
         }
         l.file = null; l.project = null;
