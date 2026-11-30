@@ -16,6 +16,7 @@ import { redactImportText } from '../import/redact.js';
 import { drawerId, type DrawerRef } from '../drawers.js';
 import { pinnedFactsForReply } from '../scopes/pinned.js';
 import { storeP9Enabled } from '../../services/store-p9.js';
+import { storeP8Enabled } from '../../services/store-p8.js';
 import { cloudSafeDrawers, cloudSafePinnedAllow } from '../stays-local.js';
 import { latestBridgeHandoff } from './store.js';
 import { CLIENT_NAMES, SERVER_NAME, type BridgeClient } from './clients.js';
@@ -31,7 +32,7 @@ const MAX_HANDOFF_ITEM = 300;
 /** An owner-pinned fact of the project's scope ('company', 'department:<id>', 'project:<slug>'). */
 export interface PinnedFact { id: string; scope: string; content: string }
 export interface ApprovedMemory { id: string; type: string; importance: number; content: string; /** Drawer id the memory came from (S4 check). */ drawer?: string; /** Its newest version number (memory_versions), null when unknown. */ version?: number | null }
-export interface BriefHandoff { from: string; createdAt: string; done: string[]; left: string[]; next: string[]; questions: string[] }
+export interface BriefHandoff { from: string; createdAt: string; done: string[]; left: string[]; next: string[]; questions: string[]; blockers?: string[]; files?: string[] }
 /** P7 (A3, M6): one line of the topic index. `key` is what memory_search finds the details by. */
 export interface BriefTopic { key: string; kind: 'topic' | 'cluster'; label: string }
 export interface ProjectBrief { projectId: string; name: string; slug: string; facts: PinnedFact[]; memories: ApprovedMemory[]; handoff: BriefHandoff | null; topics?: BriefTopic[] }
@@ -116,16 +117,22 @@ const items = (v: unknown): string[] => { try { const a = typeof v === 'string' 
 
 /** The newest handoff in the project: Girru agents' notes and outside CLIs' notes, whichever is newer. */
 export async function projectHandoff(ownerId: string, projectId: string): Promise<BriefHandoff | null> {
-  const own = await q.one<{ agent_id: string; created_at: string; done: string; remaining: string; next_steps: string; open_questions: string; name: string | null }>(
-    `SELECT h.agent_id, h.created_at, h.done, h.remaining, h.next_steps, h.open_questions, a.name
+  const own = await q.one<{ id: string; agent_id: string; created_at: string; done: string; remaining: string; next_steps: string; open_questions: string; name: string | null }>(
+    `SELECT h.id, h.agent_id, h.created_at, h.done, h.remaining, h.next_steps, h.open_questions, a.name
      FROM agent_handoffs h LEFT JOIN agents_config a ON a.id = h.agent_id
      WHERE h.owner_id = ? AND h.project_id = ? AND h.scope_kind <> 'project' ORDER BY h.created_at DESC, h.version DESC LIMIT 1`, ownerId, projectId);
   const outside = await latestBridgeHandoff(ownerId, projectId);
   const a: BriefHandoff | null = own ? { from: `Girru agent ${clean(own.name || own.agent_id, 60)}`, createdAt: own.created_at, done: items(own.done), left: items(own.remaining), next: items(own.next_steps), questions: items(own.open_questions) } : null;
   const b: BriefHandoff | null = outside ? { from: CLIENT_NAMES[outside.client as BridgeClient] ?? outside.client, createdAt: outside.createdAt, done: items(outside.done), left: items(outside.left), next: items(outside.next), questions: items(outside.questions) } : null;
-  if (!a) return b;
-  if (!b) return a;
-  return ts(b.createdAt) >= ts(a.createdAt) ? b : a;
+  const pick = !a ? b : !b ? a : ts(b.createdAt) >= ts(a.createdAt) ? b : a;
+  // HANDOFF-SMART-REVIEW: the agreed handoff also names what blocks the work and the files it changed (M8, D28);
+  // the next agent reads them here, not only on the task page.
+  if (pick && storeP8Enabled()) {
+    const id = pick === a ? own!.id : outside!.id;
+    const x = await q.one<{ blockers: string; files_touched: string }>('SELECT blockers, files_touched FROM agent_handoffs WHERE id = ? AND owner_id = ?', id, ownerId);
+    if (x) { pick.blockers = items(x.blockers); pick.files = items(x.files_touched); }
+  }
+  return pick;
 }
 
 /**
@@ -201,7 +208,7 @@ export async function projectBrief(ownerId: string, project: Project, company = 
 export function handoffText(h: BriefHandoff): string {
   const out = [`Latest handoff — from ${h.from}, ${h.createdAt}`];
   const section = (title: string, list: string[]) => { if (list.length) out.push(`${title}:`, ...list.map((i) => `- ${i}`)); };
-  section('Done', h.done); section('Left', h.left); section('Next', h.next); section('Open questions', h.questions);
+  section('Done', h.done); section('Left', h.left); section('Next', h.next); section('Blockers', h.blockers ?? []); section('Files touched', h.files ?? []); section('Open questions', h.questions);
   return out.join('\n');
 }
 
@@ -214,7 +221,7 @@ export const STANDING_RULES: readonly string[] = [
   "Keep DESIGN.md current: change colours, fonts and logos in their source files (Tailwind, CSS, tokens, brand kit) and write lasting design rules in DESIGN.md outside Girru's markers; Girru keeps its own section.",
   'Keep the project docs in order: plans and open work in BACKLOG.md, progress and handover in HANDOFF.md, decisions in DECISIONS.md; make small edits and never rewrite another author\'s entry.',
   "Save what you learn to the right project with `memory_propose` (one fact per call, never a secret); a lesson about another project belongs to that project.",
-  'Before you stop, leave `handoff_write` notes (done / left / next / questions) for the next agent of any brand.',
+  'Before you stop, leave `handoff_write` notes (done / left / next / blockers / files you changed / questions, and the task T-n when you worked on one) for the next agent of any brand.',
 ];
 
 /** The standing rules; with GIRRU_STORE_P2 on, the save criteria (MD4) come first. */

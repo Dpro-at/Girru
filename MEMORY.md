@@ -23,7 +23,7 @@ One fact per line, with its status. Our memory is new, and we improve it every w
 | "No reliable memory" instead of a guess; each reply records which memories it used | ✅ Built |
 | Important memories wait for your approval; every change is versioned and can be undone | ✅ Built |
 | Night work (01:00–06:00, idle and charging): reads changed files, runs imports, writes daily summaries, never forgets on its own | ✅ Built |
-| One handoff format (Done / Left / Next / Open questions) for every agent and coding tool | ✅ Built |
+| One handoff format (Done / Left / Next / Blockers / Files touched / Open questions) for every agent and coding tool | ✅ Built |
 | Claude Code, Codex, Gemini CLI, Antigravity, Cursor and Copilot read the same project memory at once | ✅ Built |
 | First reply after a start no longer waits: memory work 825 ms → 66 ms at 100,000 memories | 🆕 Next release, measured |
 | Current fact ranks above the one it replaced: 84 % (was 64 %) | 🆕 Next release, measured |
@@ -39,7 +39,7 @@ One fact per line, with its status. Our memory is new, and we improve it every w
 | **Place** (drawer) | Where a memory belongs: you, a project, lessons, a task or people. Access is set per place. |
 | **Pinned fact** | A fact loaded first in every reply, for the whole company, a department or one project. |
 | **Needs you** | The list of things waiting for your decision: important new memories, conflicts, proposed updates. |
-| **Handoff** | The short note an agent or coding tool leaves when it stops: Done, Left, Next, Open questions. |
+| **Handoff** | The short note an agent or coding tool leaves when it stops: Done, Left, Next, Blockers, Files touched, Open questions. |
 | **Night work** | What the memory helper does at night while the computer rests. |
 | **Memory helper** | A small local model used only to search memory by meaning; it never chats. |
 | **History** | Every earlier version of a memory, kept when it is replaced. |
@@ -56,7 +56,7 @@ One fact per line, with its status. Our memory is new, and we improve it every w
 | 🧑‍⚖️ **Careful, not confident** | It says "no reliable memory" instead of guessing, shows how sure it is, and records which memories each reply used. |
 | 🔐 **Private and in your control** | It stays on your computer. Each agent's access is set by company, department and project. Important memories wait for your approval; every change is versioned and can be undone. |
 | 💻 **One memory for your coding tools** | Claude Code, Codex, Antigravity, Gemini CLI, Cursor and Copilot read the same project memory, at the same time, without overwriting each other. |
-| 🤝 **Smart handoffs** | Every agent and coding tool leaves the same short note before it stops — done, left, next, open questions — so the next one continues instead of starting over. |
+| 🤝 **Smart handoffs** | Every agent and coding tool leaves the same short note before it stops — done, left, next, what blocks it, the files it changed, open questions — so the next one continues instead of starting over. |
 | 🔁 **Memory and files stay in step** | Every line Girru writes into your project files carries the memory's number; Girru shows where each memory appears and keeps the copies current. |
 | 🌙 **Works while you sleep** | At night, while the computer rests, it reads what changed, sums up each project's day and brings new facts to you — and never forgets anything on its own. |
 | ⚡ **Fast at any size** | 1 million memories searched in 36 ms on a Mac; the first reply after a start does not wait for the index. |
@@ -141,7 +141,7 @@ On Girru's own documentation (real questions, real files), the answer was in the
 
 Work rarely ends in one session. Girru makes every agent and every coding tool hand over in **one shared, structured format**, so whoever comes next — another agent, another tool, or you tomorrow — knows exactly where things stand.
 
-- ✅ **One format for everyone:** each note has the same four parts — **Done**, **Left**, **Next** and **Open questions**. Girru's own agents and Claude Code, Codex, Gemini CLI and Antigravity (through the memory server's `handoff_write`) all write it the same way.
+- ✅ **One format for everyone:** each note has the same parts — **Done**, **Left**, **Next**, **Blockers**, **Files touched** and **Open questions** (the last three only when there are any). Girru's own agents and Claude Code, Codex, Gemini CLI and Antigravity (through the memory server's `handoff_write`) all write it the same way.
 - ✅ **Written even when nobody remembers to:** when a chat goes quiet or a task run ends without a note, Girru writes one with the free local model; if no model answers, a plain note from the last turns is kept instead.
 - ✅ **The next session starts from it:** a new conversation in the same project starts from the newest note; coding tools read the latest handoff at the start (`latest_handoff`).
 - ✅ **Reaches the next tool at once:** a note one tool leaves is in the memory the next tool reads, straight away.
