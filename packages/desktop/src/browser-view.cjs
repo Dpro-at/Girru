@@ -22,6 +22,16 @@ function userAgent(fallback) {
   return String(fallback || '').replace(/\s(Electron|Girru|Dpro)\/\S+/g, '');
 }
 
+/** Move a finished download into place without ever replacing a file: "name (1).ext", "name (2).ext", … */
+async function keepDownload(from, dir, name) {
+  const ext = path.extname(name), base = name.slice(0, name.length - ext.length);
+  for (let i = 0; i < 1000; i++) {
+    const to = path.join(dir, i ? `${base} (${i})${ext}` : name);
+    try { await fs.link(from, to); await fs.unlink(from); return to; } catch (e) { if (e.code !== 'EEXIST') throw e; }
+  }
+  throw new Error('no free download name');
+}
+
 function installBrowserView({ electron, getWindow, getOrigin, profileDir, downloadsDir }) {
   const { ipcMain, WebContentsView, session, app } = electron;
   const tabs = new Map(); // id -> { id, agentId, view, viewport, automation, driver, driverUntil }
@@ -83,7 +93,7 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
       void (owner && !settings.askDownloads ? Promise.resolve('Download') : ask(['Download this file?', name, who], ['Cancel', 'Download'])).then(async label => {
         if (label !== 'Download') return item.cancel();
         await fs.mkdir(downloadsDir, { recursive: true });
-        item.once('done', async (_e, state) => { if (state === 'completed') await fs.rename(item.getSavePath(), path.join(downloadsDir, name)).catch(() => {}); });
+        item.once('done', async (_e, state) => { if (state === 'completed') await keepDownload(item.getSavePath(), downloadsDir, name).catch(() => {}); });
         item.resume();
       });
     });
@@ -310,4 +320,4 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
   };
 }
 
-module.exports = { installBrowserView, userAgent };
+module.exports = { keepDownload, installBrowserView, userAgent };
