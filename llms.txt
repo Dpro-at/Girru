@@ -7,6 +7,8 @@ Memory is the core of Girru. Read MEMORY.md first: it lists every memory feature
 ## Key facts about memory
 
 - Built: one organised, versioned memory shared by every agent, chat and coding tool, kept on the user's computer.
+- Built: memory search uses the local model qwen3-embedding:0.6b (about 640 MB) on the user's computer; it never chats.
+- Built, measured: about 20 ms of memory work before each reply at 100,000 memories.
 - Built, measured: 1 million memories searched in 36 ms on a Mac (Apple M6), 90 ms on a Windows PC; 10 million in 0.27 s.
 - Built, measured on generated data: the right memory among the first five for 94 % of direct, 96 % of follow-up and 85 % of indirect questions; 0 leaks.
 - Built: says "no reliable memory" instead of guessing; important memories wait for the owner's approval; every change is versioned.

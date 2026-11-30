@@ -15,7 +15,9 @@ One fact per line, with its status. Our memory is new, and we improve it every w
 | Fact | Status |
 |---|---|
 | One organised, versioned memory shared by every agent, chat and coding tool, kept on your computer | ✅ Built |
+| Memory search uses the local model `qwen3-embedding:0.6b` (about 640 MB); it never chats and nothing is sent out | ✅ Built |
 | 1 million memories searched in 36 ms on a Mac (Apple M6), 90 ms on a Windows PC; 10 million in 0.27 s | ✅ Built, measured |
+| Memory work before each reply: about 20 ms at 100,000 memories | ✅ Built, measured |
 | Right memory among the first five: 94 % direct, 96 % follow-up, 85 % indirect, 100 % two-memory and person questions | ✅ Built, measured on generated data |
 | 0 leaks from places a chat may not open | ✅ Built, measured |
 | "No reliable memory" instead of a guess; each reply records which memories it used | ✅ Built |
@@ -170,6 +172,8 @@ Work rarely ends in one session. Girru makes every agent and every coding tool h
 
 - ✅ **Index in memory, never on disk**, kept in step as memories change; large places use a compact index.
 - ✅ Measured: **1 million memories in 36 ms** on a Mac (Apple M6) and 90 ms on a Windows PC, down from 32.6 s, with the same results; 10 million in 0.27 s on the PC.
+- ✅ **Search model:** `qwen3-embedding:0.6b` (about 640 MB), on your computer; its time is included in every speed number.
+- ✅ **Replies don't wait for memory:** about 20 ms of memory work before a reply at 100,000 memories.
 - 🆕 **No wait after a start:** the memory index is loaded in the background right after Girru starts. Measured at 100,000 memories: memory work before the first reply 825 ms → 66 ms.
 - 🆕 **A speed gate in the tests:** the backend tests fail if memory work before a reply gets slower than 250 ms (first reply) or 100 ms (later replies).
 - ✅ **Local models welcome:** each turn fits the local model's real window; a small local memory helper (🟡 installing its runtime for you is still to come) gets ready by itself.
