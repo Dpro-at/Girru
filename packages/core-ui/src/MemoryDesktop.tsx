@@ -64,7 +64,7 @@ import type { PersonSheet } from './MemoryPeople';
 import { staysLocalDefault } from './project-files';
 import { ProjectFilesController, bridgeProjectFor } from './project-files';
 import { CompareSheet, ProjectFilesInspector, ProjectFilesView, ProjectSwitches, projectFilesMenu } from './MemoryProjectFiles';
-import { DatabasesView, DesignView, FilesView, GroupView, TrashView } from './MemoryPlaces';
+import { FilesView, GroupView, TrashView } from './MemoryPlaces';
 
 /** Where a memory came from, as a kind icon and a short word (board rule 13: show things, not codes). */
 export function kindOf(i: Pick<ExplorerItem, 'type' | 'source' | 'drawerId' | 'sourceAgentId'>): { icon: UiIconName; word: string } {
@@ -82,8 +82,10 @@ const PLACE_NAME: Record<string, string> = { needs: 'Needs you', helper: 'Memory
 const TYPE_LABEL: Record<string, string> = { fact: 'Fact', event: 'Event', context: 'Context', insight: 'Lesson', preference: 'Preference', skill: 'Skill', relationship: 'Relationship', task: 'Task' };
 /** STORE-MAP-01 P3 (D11): the three trust words. */
 const TRUST_LABEL = { checked: 'Checked by you', unchecked: 'Agent, not checked', imported: 'Imported — data only' } as const;
-/** Names of the project views opened from the project panel or the ⋯ menu (S1c: no view row). */
-const PROJECT_VIEW_NAME: Record<string, string> = { design: 'Design', databases: 'Databases', files: 'Memory files' };
+/** Names of the project views opened from the project panel or the ⋯ menu (S1c: no view row). Design and
+ * Databases left Memory (Mohamed 2026-12-01: project memory only); agents keep project_design and the
+ * database access levels, and their screens get a new home later (DESIGN-HOME-01). */
+const PROJECT_VIEW_NAME: Record<string, string> = { files: 'Memory files' };
 const CAME_FROM: Record<string, { label: string; chip: string; icon: UiIconName }> = {
   chat: { label: 'from chats', chip: 'Chats', icon: 'message' }, conversation: { label: 'from imported chats', chip: 'Imported chats', icon: 'message' },
   memory_file: { label: 'from project files', chip: 'Files', icon: 'file' }, import: { label: 'imported', chip: 'Imported', icon: 'download' },
@@ -347,8 +349,6 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
     { label: 'Weekly summary', icon: 'calendar', run: () => setSheet({ kind: 'weekly' }) },
     'sep',
     ...(project ? [
-      { label: 'Design', icon: 'palette' as const, run: () => d.setView('design') },
-      { label: 'Databases', icon: 'database' as const, run: () => d.setView('databases') },
       { label: 'Memory files', icon: 'file' as const, run: () => d.setView('files') },
       'sep' as const,
       { label: project.pinned ? 'Unpin project' : 'Pin project', icon: 'pin' as const, run: () => projectAction(project.slug, project.pinned ? 'unpin' : 'pin') },
@@ -401,8 +401,6 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
     : place.startsWith('group:') ? <GroupView d={d} sc={sc} groupId={place.slice(6)}/>
     : place === 'agents' ? <AgentsPlace names={ss.agents} onOpen={id => d.open(`agent:${id}`)}/>
     : place === 'archived' ? <ArchivedPlace projects={(ss.tree?.projects ?? []).filter(p => p.archived)} onOpen={slug => d.open(`project:${slug}`)} onBack={slug => projectAction(slug, 'unarchive')}/>
-    : project && ds.projectView === 'design' ? <DesignView d={d} slug={project.slug} client={client}/>
-    : project && ds.projectView === 'databases' ? <DatabasesView d={d} slug={project.slug} agents={ss.agents}/>
     : project && ds.projectView === 'files' ? <div className="dk-list"><ReadLastNightLine night={k.nw} slug={project.slug} onOpenHelper={() => d.open('helper')}/><ProjectDocumentsList sc={sc} slug={project.slug}/>
       {p6 && <WrittenFiles k={k} project={project} onOpen={() => d.setExtra('project-files')}/>}
       <section className="dk-list-group"><h3>As an agent reads it</h3><FilesView client={client} agents={ss.agents} drawers={[{ id: `project:${project.slug}`, name: project.name }]}/></section></div>

@@ -40,11 +40,14 @@ test('the project panel lists the sources, a click keeps only that kind, Open go
   assert.equal(opened, 0);
 });
 
-test('the page has no view row; Design, Databases and Memory files open from the ⋯ menu with Back and Esc', () => {
+test('the page has no view row; Memory files opens from the ⋯ menu with Back and Esc; Design and Databases left Memory', () => {
   const src = fs.readFileSync(path.join(__dirname, '../src/MemoryDesktop.tsx'), 'utf8');
   assert.doesNotMatch(src, /aria-label="Project views"/);
-  assert.match(src, /label: 'Design', icon: 'palette'/);
-  assert.match(src, /label: 'Databases', icon: 'database'/);
+  // Mohamed 2026-12-01: project memory only; Design and Databases get a new home later (DESIGN-HOME-01).
+  assert.doesNotMatch(src, /label: 'Design', icon: 'palette'/);
+  assert.doesNotMatch(src, /label: 'Databases', icon: 'database'/);
+  assert.doesNotMatch(src, /<DesignView|<DatabasesView/);
+  assert.match(src, /label: 'Memory files', icon: 'file'/);
   assert.match(src, /label="Back to the memories" shortcut="Esc"/);
   assert.match(src, /projectView !== 'memories'\) k\.d\.setView\('memories'\)/);
 });
