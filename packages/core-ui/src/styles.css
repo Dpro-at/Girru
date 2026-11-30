@@ -4396,3 +4396,13 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 /* MemorySearchProject S1f: source chips on top of the memory list. */
 .dk-list > .dk-chips { padding:6px 12px 2px; }
 .dk-chips .dk-chip-button { display:inline-flex; align-items:center; gap:5px; }
+
+/* MemorySearchProject S1e: "Where it appears" in a memory's panel. */
+.dk-where { margin-top: 12px; border-top: 1px solid var(--line, rgba(127,127,127,.2)); padding-top: 10px; }
+.dk-where h3 { font-size: 12px; font-weight: 600; margin: 0 0 6px; }
+.dk-where-number { display: flex; gap: 8px; align-items: baseline; }
+.dk-where-rows { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 6px; }
+.dk-where-rows li { display: flex; gap: 8px; align-items: flex-start; }
+.dk-where-rows li > span { display: grid; gap: 1px; min-width: 0; }
+.dk-where-rows small { color: var(--muted, #8A95AA); }
+.dk-where-rows li[data-attention] small { color: var(--warn, #c98a1b); }

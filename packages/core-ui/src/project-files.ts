@@ -12,9 +12,9 @@ import type { Requester } from './memory-store';
 import type { Place } from './memory-desktop';
 import {
   PLACE_SETTINGS_PATH, PROJECT_FILES_NEEDS_PATH, PROJECT_FILES_PATH,
-  placeSettingPath, projectFilesActionPath, projectFilesComparePath, projectFilesPath, taskProblemPath,
+  placeSettingPath, projectFilesActionPath, projectFilesComparePath, projectFilesPath, projectFilesWherePath, taskProblemPath,
 } from './project-files-contract.js';
-import type { FileCompare, FileState, PlaceSettings, ProblemAction, ProjectFiles, TaskProblem } from './project-files-contract.js';
+import type { FileCompare, FileState, MemoryWhere, PlaceSettings, ProblemAction, ProjectFiles, TaskProblem } from './project-files-contract.js';
 
 export type Missing = 'missing';
 export type CompareOpen = Readonly<{ projectId: string; path: string; data: FileCompare | null; busy: boolean }>;
@@ -123,6 +123,16 @@ export class ProjectFilesController extends Store<ProjectFilesState> {
     this.publish({ projects: [...projects].sort((a, b) => Number(b.needsYou) - Number(a.needsYou) || a.name.localeCompare(b.name)) });
   }
   private fail(r: { status: number; body: unknown }, fallback: string) { this.say(r.status === 404 && !codeOf(r as never) ? 'Project files are not available yet.' : NOTICES[codeOf(r as never) ?? ''] ?? fallback); }
+
+  /** S1e: where one memory appears in this project's files; null when it is not there, 'error' when the answer did not come. */
+  async where(projectId: string, memoryId: string): Promise<MemoryWhere | null | 'error'> {
+    try {
+      const r = await this.req('GET', projectFilesWherePath(projectId, memoryId));
+      if (r.status === 404) return null;
+      if (r.status !== 200) return 'error';
+      return (r.body as { where: MemoryWhere }).where ?? null;
+    } catch { return 'error'; }
+  }
 
   /** ⌘R: write the files again (a file changed in both stays as it is). */
   async rewrite(id: string): Promise<boolean> {
