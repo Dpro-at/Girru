@@ -1,6 +1,6 @@
 // The Memory window as a desktop program (boards M21–M24, M32, M34): the
 // section's own sidebar (places, groups of projects, Also), a quiet list and
-// an inspector for the selected memory, one main button (Remember), a ⋯ menu
+// an inspector for the selected memory, one main button (Add), a ⋯ menu
 // and right-click menus for everything else, sheets for short tasks, and Undo
 // (⌘Z and the notice) for every reversible change.
 import { OutsideTag, useOutsideProjects } from './outside-projects';
@@ -234,7 +234,7 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
   const open = xs?.open ? xs.items.find(i => i.id === xs.open) ?? null : null;
   const selection = xs?.checked ?? [];
 
-  // Window keys: ⌘N Remember, ⌘F search, ⌘Z undo, ⌘⇧M map, ⌘M move, Delete → Trash, Enter edit, Esc closes.
+  // Window keys: ⌘N Add, ⌘F search, ⌘Z undo, ⌘⇧M map, ⌘M move, Delete → Trash, Enter edit, Esc closes.
   useEffect(() => {
     if (!active || !owner || !k) return;
     const onKey = (e: KeyboardEvent) => {
@@ -524,7 +524,7 @@ function MemorySidebar({ trust, k, p6, p9, peopleLocal, onPersonMenu, filesNeedY
     <div className="dk-side-top">
       <label className="dk-search"><UiIcon name="search" size={13}/><input ref={searchRef} type="search" placeholder="Search memory" aria-label="Search memory" value={query}
         onChange={e => search(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }}/><kbd className="dk-search-key" aria-hidden="true">{mod}F</kbd></label>
-      <button type="button" className="primary dk-main" title={`Remember (${mod}N)`} onClick={onRemember}><UiIcon name="plus" size={12}/>Remember</button>
+      <button type="button" className="primary dk-main" title={`Add (${mod}N)`} onClick={onRemember}><UiIcon name="plus" size={12}/>Add</button>
     </div>
     {row('needs', 'inbox', 'Needs you', waiting, true)}
     {row('helper', 'brain', 'Memory helper')}
@@ -959,7 +959,7 @@ function RememberSheet({ k, onClose, onSaved }: { k: K; onClose: () => void; onS
     }
     await x.saveAdd(); const after = x.getSnapshot(); if (!after.adding && after.result !== before) onSaved();
   };
-  return <Sheet title="Remember" onClose={onClose} actions={<><button type="button" onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={s.busy || !a.content.trim()} onClick={() => void save()}>Remember</button></>}>
+  return <Sheet title="Add" onClose={onClose} actions={<><button type="button" onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={s.busy || !a.content.trim()} onClick={() => void save()}>Remember</button></>}>
     <label className="dk-field">What to remember<textarea autoFocus rows={3} dir="auto" value={a.content} maxLength={50000} onChange={e => x.editAdd({ content: e.target.value })}
       onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void save(); } }}/></label>
     <label className="dk-field">Where<select value={where.endsWith(':') ? `${a.drawer.kind}:` : where} onChange={e => setWhere(e.target.value)}>
