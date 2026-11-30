@@ -29,7 +29,7 @@ import { getMemoryStorage } from '../storage.js';
 import { graphRecall } from '../graph/recall.js';
 import { agentProfile, rankedScore, type AgentProfile } from '../agent-relevance.js';
 import { getEmbeddingService } from '../embedding.js';
-import { lexicalTokens } from '../text-normalize.js';
+import { lexicalTokens, normalizeArabicLetters } from '../text-normalize.js';
 import { nameMatcher } from '../context/query.js';
 import { redactImportText } from '../import/redact.js';
 import type { DrawerRef } from '../drawers.js';
@@ -61,6 +61,21 @@ export const SIBLING_JACCARD = 0.4;
 export const STALE_SIBLING = 0.8;
 /** The newer sibling may be at most this much less confident and still win. */
 const SIBLING_TRUST_SLACK = 0.1;
+/**
+ * Memory Phase 4 (current first): words that say a value changed or a plan was dropped. A newer sibling
+ * with one of them replaces the older one even when they share fewer words ("the server database is
+ * MariaDB" -> "the server database is now ClickHouse"; "plan to move hosting to X" -> "the move to X was
+ * cancelled"). English, German, Arabic (MSA and dialect), after normalizeArabicLetters and without marks.
+ */
+const CHANGE_WORDS = new Set([
+  'now', 'switched', 'changed', 'instead', 'anymore', 'longer', 'became', 'cancelled', 'canceled', 'dropped', 'stays', 'replaced', 'moved',
+  'jetzt', 'nun', 'inzwischen', 'gewechselt', 'stattdessen', 'abgesagt', 'abgeblasen', 'storniert', 'bleibt', 'umgestellt',
+  'الان', 'الآن', 'حاليا', 'صار', 'صارت', 'اصبح', 'اصبحت', 'بدل', 'بدلا', 'الغي', 'الغيت', 'لغينا', 'الغاء', 'يبقى', 'تبقى', 'هسه', 'هسا', 'هلق', 'انتقلنا', 'بدلناها', 'بدلنا',
+].map((w) => normalizeArabicLetters(w).replace(/\p{M}/gu, '')));
+/** A newer sibling that says it changed: enough shared words of the shorter text (no all-words share needed). */
+const CHANGE_OVERLAP = 0.5;
+const rawWords = (t: string) => normalizeArabicLetters(t).replace(/\p{M}/gu, '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+export const saysItChanged = (t: string) => rawWords(t).some((w) => CHANGE_WORDS.has(w));
 /** A memory found only through the graph counts this share of its graph score. */
 export const GRAPH_ONLY = 0.6;
 const GRAPH_BOTH_BONUS = 0.05;
@@ -160,6 +175,8 @@ export function demoteOlderSiblings(list: Array<{ c: Candidate; score: number; c
   const strong = list.filter((x) => x.c.base >= best * 0.5).slice(0, POOL);
   const words = new Map(strong.map((x) => [x.c.m.id, new Set(lexicalTokens(x.c.m.content))]));
   const older = new Set<string>();
+  /** Phase 4: an older memory that a newer one says it replaced always ranks below that newer one. */
+  const newerOf = new Map<string, Array<{ score: number }>>();
   for (let i = 0; i < strong.length; i++) {
     for (let j = i + 1; j < strong.length; j++) {
       const a = strong[i].c.m, b = strong[j].c.m;
@@ -169,16 +186,25 @@ export function demoteOlderSiblings(list: Array<{ c: Candidate; score: number; c
       if (min < 2) continue;
       let shared = 0;
       for (const t of wa) if (wb.has(t)) shared++;
-      // Both: most words of the shorter one, and a good share of all words (a shared label alone is no topic).
-      if (shared / min < SIBLING_OVERLAP || shared / (wa.size + wb.size - shared) < SIBLING_JACCARD) continue;
       const ta = new Date(a.createdAt).getTime(), tb = new Date(b.createdAt).getTime();
       if (ta === tb) continue;
       const [o, nw] = ta < tb ? [strong[i], strong[j]] : [strong[j], strong[i]];
+      // Both: most words of the shorter one, and a good share of all words (a shared label alone is no topic);
+      // or (Phase 4) the newer one says it changed and shares at least two words and half of the shorter one.
+      const sibling = shared / min >= SIBLING_OVERLAP && shared / (wa.size + wb.size - shared) >= SIBLING_JACCARD;
+      // A text that itself says it changed ("is now X") is the current one: a later explanation ("why we moved") never pushes it down.
+      const replaces = shared >= 2 && shared / min >= CHANGE_OVERLAP && saysItChanged(nw.c.m.content) && !saysItChanged(o.c.m.content);
+      if (!sibling && !replaces) continue;
       if ((nw.confidence ?? 0.6) + SIBLING_TRUST_SLACK < (o.confidence ?? 0.6)) continue;
       older.add(o.c.m.id);
+      if (replaces) newerOf.set(o.c.m.id, [...(newerOf.get(o.c.m.id) ?? []), nw]);
     }
   }
   for (const x of list) if (older.has(x.c.m.id)) x.score *= STALE_SIBLING;
+  for (const x of list) {
+    const nw = newerOf.get(x.c.m.id);
+    if (nw) x.score = Math.min(x.score, ...nw.map((n) => n.score * 0.98));
+  }
 }
 
 /** Normalized question text for "asked once" (same words, any order or case). */
