@@ -66,10 +66,11 @@ test('rows are plain names with status only when there is something', () => {
   assert.doesNotMatch(html, /session-kind|<select/, 'no separate session selector or project select');
 });
 
-test('signed out: one screen, one action', () => {
-  const html = renderToStaticMarkup(React.createElement(PublicShell, { setup: 'login' }, React.createElement('i')));
-  assert.equal((html.match(/<button/g) || []).length, 1);
-  assert.match(html, />Sign in</);
+test('signed out: one window, the card is all there is (SIGNIN-01)', () => {
+  const html = renderToStaticMarkup(React.createElement(PublicShell, {}, React.createElement('i')));
+  assert.equal((html.match(/<button/g) || []).length, 0, 'the shell adds no button of its own');
+  assert.match(html, /aria-label="Sign in to Girru"/);
+  assert.doesNotMatch(html, /class="sidebar"|Welcome to Girru/);
 });
 
 test('the sidebar layout is saved per person through the backend, never in browser storage', () => {

@@ -1,0 +1,56 @@
+// SIGNIN-01 (D-ONE-SIGNIN): one sign-in in the Girru window. The Account step of "Set up Girru"
+// (Create your account ⇄ Sign in), a returning sign-in with no second owner, and no sign-in in a
+// plain web browser on this computer. Fictional data only.
+globalThis.window = { location: { hash: '', pathname: '/', search: '', hostname: '127.0.0.1', origin: 'http://127.0.0.1:42522' }, history: { replaceState() {} } };
+require('./load.cjs');
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const React = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
+const { SessionClient } = require('../src/session.ts');
+const { AuthBoundary } = require('../src/AuthBoundary.tsx');
+const complete = { status: 200, body: { setupComplete: true, setupRequired: false, message: 'Setup already completed' } };
+const render = client => renderToStaticMarkup(React.createElement(AuthBoundary, { client }, 'PRIVATE_SENTINEL'));
+async function liveClient(reply = complete) {
+  const client = new SessionClient({ live: async () => reply });
+  client.selectMode('live'); await client.discoverSetup();
+  return client;
+}
+
+test('a plain web browser on this computer gets no sign-in form: Girru signs in only in its window', async () => {
+  delete globalThis.window.dproApp;
+  const html = render(await liveClient());
+  assert.match(html, /Open Girru on this computer/);
+  assert.doesNotMatch(html, /type="password"|auth-email|Continue with Google|PRIVATE_SENTINEL/);
+});
+
+test('inside the Girru window: Sign in with email, password (show), no second owner, no technical lines', async () => {
+  globalThis.window.dproApp = { onNavigate: () => () => {}, info: async () => ({}) };
+  try {
+    const html = render(await liveClient());
+    assert.match(html, /aria-label="Sign in to Girru"/);
+    assert.match(html, /<h2>Sign in<\/h2>/);
+    assert.match(html, /id="auth-email"/); assert.match(html, /id="auth-password"/); assert.match(html, /aria-label="Show password"/);
+    assert.match(html, /No account\? The owner adds you in People\./, 'a second owner cannot be created here');
+    assert.doesNotMatch(html, /Create an account|setup-steps|Welcome to Girru|masked-only|Setup reports complete|Girru · Account/);
+    assert.equal((html.match(/class="primary"/g) || []).length, 1, 'one main button');
+  } finally { delete globalThis.window.dproApp; }
+});
+
+test('a server or remote Girru opened by its own address (not this computer) still signs in', async () => {
+  globalThis.window.location.hostname = 'girru.example.invalid';
+  try { assert.match(render(await liveClient()), /<h2>Sign in<\/h2>/); }
+  finally { globalThis.window.location.hostname = '127.0.0.1'; }
+});
+
+test('source: Create ⇄ Sign in are linked; joining uses Google and the existing join road; Terms before every new owner', () => {
+  const auth = fs.readFileSync(path.join(__dirname, '../src/AuthBoundary.tsx'), 'utf8');
+  assert.match(auth, /Already have a Girru account\? <button[^>]*onClick=\{\(\) => setMode\('join'\)\}>Sign in</);
+  assert.match(auth, /New to Girru\? <button[^\n]{0,160}>Create an account</);
+  assert.match(auth, /writeSetupEntry\('signin'\)/, 'joining an account from another computer continues on the join road after sign-in');
+  assert.match(auth, /client\.createOwnerAfterTerms\(/, 'an email owner reads and accepts the Terms first');
+  const session = fs.readFileSync(path.join(__dirname, '../src/session.ts'), 'utf8');
+  assert.match(session, /if\(pending\.owner\)\{this\.#publish\(\{\.\.\.this\.#state,legalConsent:undefined\}\);return this\.createOwner\(\{\.\.\.pending\.owner,legalAcceptance\}\);\}/);
+});

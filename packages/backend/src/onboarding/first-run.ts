@@ -57,7 +57,7 @@ export async function firstRunState(userId: string): Promise<FirstRunState> {
 }
 
 /** Remembers the step reached, so a restart continues where the owner left. */
-export async function saveFirstRunStep(userId: string, step: FirstRunStep, workspaceType?: WorkspaceType, companyName?: string): Promise<FirstRunState> {
+export async function saveFirstRunStep(userId: string, step: FirstRunStep, workspaceType?: WorkspaceType, companyName?: string, kind?: string): Promise<FirstRunState> {
   const discoveryStatus = (await firstRunDiscovery(userId)).status;
   /* A scan that is still running may carry on in the background (the owner pressed Continue); only a scan that never started or failed blocks the next step. */
   const discoveryDone = discoveryStatus === 'done' || discoveryStatus === 'scanning';
@@ -67,7 +67,7 @@ export async function saveFirstRunStep(userId: string, step: FirstRunStep, works
     const a = answersOf(row?.answers);
     if (!row || row.completed !== 0 || a.firstRun !== true) return;
     if (a.firstRunStep === 'discovery' && step !== 'discovery' && !discoveryDone) throw Object.assign(new Error('Discovery must complete first'), {code:'discovery_required'});
-    yield* run('UPDATE onboarding_state SET answers = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?', JSON.stringify({ ...a, ...(a.firstRunStep === 'discovery' && step !== 'discovery' && discoveryDone ? {firstRunDiscovery:true} : {}), firstRunStep: step, ...(workspaceType ? { workspaceType, companyName: workspaceType === 'company' ? companyName : undefined, companyKind: workspaceType === 'company' ? a.companyKind : undefined } : {}) }), userId);
+    yield* run('UPDATE onboarding_state SET answers = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?', JSON.stringify({ ...a, ...(a.firstRunStep === 'discovery' && step !== 'discovery' && discoveryDone ? {firstRunDiscovery:true} : {}), firstRunStep: step, ...(workspaceType ? { workspaceType, companyName: workspaceType === 'company' ? companyName : undefined, companyKind: workspaceType === 'company' ? kind ?? a.companyKind : undefined } : {}) }), userId);
   });
   return firstRunState(userId);
 }

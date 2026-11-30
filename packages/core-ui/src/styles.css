@@ -4414,3 +4414,32 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .dk-update-before { background: rgba(214, 69, 69, .08); text-decoration: line-through; text-decoration-color: rgba(214, 69, 69, .5); }
 .dk-update-after { background: rgba(46, 160, 67, .10); }
 .dk-update-before small, .dk-update-after small { text-decoration: none; color: var(--muted, #8A95AA); }
+
+/* SIGNIN-01 (D-ONE-SIGNIN): signing in is the Account step of "Set up Girru" — one card in the setup window. */
+.sign-in-window { position:relative; }
+.sign-in-window > .setup-pane.sign-in-pane { width:min(440px,100%); flex:0 1 auto; margin-block:auto 0; padding-block-end:8px; }
+.sign-in-window > .setup-steps + .setup-pane.sign-in-pane { margin-block-start:0; }
+.sign-in-pane .public-mark { display:block; }
+.sign-in-pane .public-mark .dpro-mark { inline-size:40px; block-size:40px; }
+.sign-in-pane h2 { display:flex; align-items:center; gap:8px; }
+.sign-in-pane.owner-setup > label { margin-top:4px; }
+.sign-in-pane button.google-button { inline-size:100%; min-height:36px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); font:inherit; font-weight:550; }
+.sign-in-pane button.google-button.primary { background:var(--accent); color:var(--on-accent, #fff); border-color:transparent; }
+.sign-in-or { display:flex; align-items:center; gap:10px; margin:4px 0 !important; color:var(--text-3) !important; font-size:12px !important; }
+.sign-in-or::before, .sign-in-or::after { content:''; flex:1; border-top:1px solid var(--border); }
+.sign-in-switch { margin:0; color:var(--text-3); font-size:12.5px; }
+.sign-in-switch .link-button { padding:0; border:0; background:none; color:var(--accent); font:inherit; cursor:pointer; }
+.sign-in-pane .setup-actions { flex-wrap:wrap; }
+.sign-in-person { display:flex; align-items:center; gap:12px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--surface); }
+.sign-in-person .team-avatar { border-radius:50%; }
+.sign-in-person small { display:block; color:var(--text-3); font-size:12px; }
+.sign-in-notice { width:min(440px,100%); margin:0 0 12px !important; }
+.sign-in-sheet { position:fixed; inset:0; z-index:30; display:grid; place-items:center; padding:24px; background:color-mix(in srgb, #000 55%, transparent); }
+.sign-in-sheet > .legal-consent { width:min(520px,100%); max-height:calc(100dvh - 48px); overflow:auto; padding:18px 20px; border:1px solid var(--border); border-radius:12px; background:var(--surface); box-shadow:0 18px 40px rgba(0,0,0,.35); }
+.sign-in-wait { align-items:center; text-align:center; }
+.sign-in-wait .setup-actions { justify-content:center; }
+.sign-in-spinner { inline-size:28px; block-size:28px; border-radius:50%; border:3px solid var(--border); border-top-color:var(--accent); animation:sign-in-spin 0.9s linear infinite; }
+@keyframes sign-in-spin { to { transform:rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .sign-in-spinner { animation:none; } }
+.auth-verification .link-button { display:inline-flex; align-items:center; gap:6px; justify-self:start; padding:0; border:0; background:none; color:var(--accent); font:inherit; cursor:pointer; }
+.sign-in-pane.recovery-codes ul { list-style:none; padding:0; margin:0; display:grid; grid-template-columns:1fr 1fr; gap:6px; }

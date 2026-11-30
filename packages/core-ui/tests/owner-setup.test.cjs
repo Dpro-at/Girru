@@ -16,7 +16,9 @@ const { AuthBoundary } = require('../src/AuthBoundary.tsx');
 const { OWNER_SETUP_PATH, validOwnerSetupBody, ownerSetupResponse, setupCodeFromFragment } = require('../src/owner-setup-contract.js');
 const { createApplicationServer, allowed } = require('../scripts/application-server.cjs');
 
-const owner = { name: 'Fictional Owner', email: 'owner@example.invalid', password: 'fictional-pass-1234', setupToken: CODE };
+// SIGNIN-01: every new owner carries the accepted Terms/Privacy version (fictional hash).
+const legalAcceptance = { accepted: true, version: 'test.1', contentSha256: 'a'.repeat(64) };
+const owner = { name: 'Fictional Owner', email: 'owner@example.invalid', password: 'fictional-pass-1234', setupToken: CODE, legalAcceptance };
 const required = { setupComplete: false, setupRequired: true, message: 'Setup required' };
 function clientFor(transport, mode = 'mock') {
   const calls = [];
@@ -37,7 +39,8 @@ test('contract: exact body; replies keep only reviewed codes at their status; fr
   assert.equal(validOwnerSetupBody({ ...owner, workspaceType: 'individual', companyName: 'Example Company' }), false);
   for (const workspaceType of [null, undefined, 'owner', 'other', {}, []]) assert.equal(validOwnerSetupBody({ ...owner, workspaceType }), false);
   for (const bad of [null, [], {}, { ...owner, extra: 1 }, { ...owner, setupToken: CODE + 'x' }, { ...owner, setupToken: undefined },
-    { ...owner, password: 'short' }, { ...owner, email: 'no-at' }, { ...owner, name: ' padded ' }, { ...owner, name: '' }, { ...owner, role: 'owner' }]) {
+    { ...owner, password: 'short' }, { ...owner, email: 'no-at' }, { ...owner, name: ' padded ' }, { ...owner, name: '' }, { ...owner, role: 'owner' },
+    { ...owner, legalAcceptance: undefined }, { ...owner, legalAcceptance: { ...legalAcceptance, accepted: false } }, { ...owner, legalAcceptance: { ...legalAcceptance, contentSha256: 'x' } }, { ...owner, legalAcceptance: { ...legalAcceptance, extra: 1 } }]) {
     assert.equal(validOwnerSetupBody(bad), false, JSON.stringify(bad));
   }
   assert.deepEqual(ownerSetupResponse(200, { success: true, message: 'x', user: { id: '1' } }), { success: true });
@@ -90,19 +93,38 @@ test('refusals keep the user signed out with a fixed code; setup_complete moves 
   assert.equal(s.client.getSnapshot().setup, 'login');
 });
 
-test('screen: the welcome has one Google Get started action before any credentials', async () => {
+test('screen: the Account step of Set up Girru — Google or email, one main button, a link to Sign in', async () => {
   const s = clientFor(createLoginMock(undefined, 'first-run')); s.client.selectMode('mock'); await s.client.discoverSetup();
   const html = render(s.client);
-  assert.match(html, /Welcome to Girru/);
-  assert.match(html, /aria-label="Welcome to Girru"/);
-  assert.match(html, />Get started</);
-  assert.doesNotMatch(html, /Your company of AI agents, on this computer|>Create account<|>Sign in</);
-  assert.doesNotMatch(html, /Who is Girru for/, 'individual or company is asked in the first run, after Google');
-  assert.doesNotMatch(html, /type="password"|owner-email/);
-  assert.doesNotMatch(html, /Repeat the password|Check setup again|Setup code received/);
+  assert.match(html, /aria-label="Set up Girru"/);
+  assert.match(html, /aria-current="step"[^>]*>Account</, 'setup steps with Account first');
+  assert.match(html, /<h2>Create your account<\/h2>/);
+  assert.match(html, /id="owner-name"/); assert.match(html, /id="owner-email"/); assert.match(html, /type="password"[^>]*id="owner-password"|id="owner-password"[^>]*type="password"/);
+  assert.match(html, /aria-label="Show password"/); assert.match(html, /aria-label="Suggest a strong password"/);
+  assert.match(html, /Already have a Girru account\?/); assert.match(html, />Sign in</);
+  assert.equal((html.match(/class="primary"/g) || []).length, 1, 'one main button');
+  assert.doesNotMatch(html, /Welcome to Girru|Get started|More ways|I used Girru before|Who is Girru for/, 'no welcome page, no menu; who Girru is for comes after the account');
+  assert.doesNotMatch(html, /Repeat the password|Check setup again|Setup code received|masked-only|Setup reports complete/);
   assert.ok(!html.includes(CODE), 'code not rendered');
   assert.equal(globalThis.window.location.hash, '', 'fragment removed from the address bar');
-  assert.doesNotMatch(html, /finish it from the CLI/);
+});
+
+test('email owner: the Terms come first; the owner is created only after Agree, with that exact version', async () => {
+  const policy = { version: 'test.1', contentSha256: 'a'.repeat(64), effectiveAt: '2020-01-01', locale: 'en', termsUrl: 'https://girru.dev/terms/', privacyUrl: 'https://girru.dev/privacy/',
+    documents: { terms: { title: 'Terms of Use', sections: [{ title: 'T', paragraphs: ['t'] }] }, privacy: { title: 'Privacy Policy', sections: [{ title: 'P', paragraphs: ['p'] }] } } };
+  const mock = createLoginMock(undefined, 'first-run');
+  const s = clientFor(async r => r.path === '/api/auth/google/policy' ? { status: 200, body: policy } : mock(r)); s.client.selectMode('mock'); await s.client.discoverSetup();
+  const { legalAcceptance: _drop, ...input } = owner;
+  await s.client.createOwnerAfterTerms(input);
+  assert.equal(s.client.getSnapshot().legalConsent.status, 'ready');
+  assert.equal(s.calls.some(r => r.path === OWNER_SETUP_PATH), false, 'nothing created before Agree');
+  s.client.cancelLegalConsent();
+  assert.equal(s.client.getSnapshot().legalConsent, undefined); assert.equal(s.client.getSnapshot().phase, 'signed-out');
+  await s.client.createOwnerAfterTerms(input);
+  assert.deepEqual(await s.client.acceptLegalConsent(), { ok: true });
+  const sent = s.calls.find(r => r.path === OWNER_SETUP_PATH);
+  assert.deepEqual(sent.body.legalAcceptance, { accepted: true, version: policy.version, contentSha256: policy.contentSha256 });
+  assert.equal(s.client.getSnapshot().phase, 'authenticated');
 });
 
 const listen = server => new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', () => resolve(server.address().port)); });

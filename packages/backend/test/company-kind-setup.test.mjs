@@ -1,6 +1,7 @@
 // ONBOARD-COMPANYTYPE-01: "What does your company do?" is answered right after the company name,
 // saved with the owner, returned by /api/first-run, and the UI list matches the backend kinds.
 // Run: node --import tsx --test test/company-kind-setup.test.mjs
+import {legalFixture} from './helpers/legal-policy-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -33,7 +34,9 @@ const ui = await import(new URL('../../core-ui/src/company-kinds.js', import.met
 const db = getDatabase();
 await db.initialize();
 const app = Fastify();
-await app.register(setupRoutes);
+const legal = legalFixture();
+const { PublishedLegalPolicies } = await import('../src/auth/legal-policy.ts');
+await app.register(setupRoutes, { policies: new PublishedLegalPolicies(legal.fetcher) });
 await app.register(authRoutes);
 await app.register(firstRunRoutes, { discovery: { home: dir, roots: [dir] } });
 await app.ready();
@@ -55,18 +58,22 @@ test('only a general, known or custom kind is accepted, the same way on both sid
 
 test('setup refuses a kind without a company or an unknown kind, and creates no owner', async () => {
   for (const payload of [{ ...OWNER, companyKind: KIND }, { ...OWNER, workspaceType: 'individual', companyKind: KIND }, { ...OWNER, workspaceType: 'company', companyName: 'Example Company', companyKind: 'unknown kind' }]) {
-    const r = await app.inject({ method: 'POST', url: '/api/setup/admin', payload: { ...payload, setupToken: issueSetupToken() } });
+    const r = await app.inject({ method: 'POST', url: '/api/setup/admin', payload: { ...payload, setupToken: issueSetupToken(), legalAcceptance: legal.acceptance } });
     assert.equal(r.statusCode, 400); assert.equal(r.json().code, 'missing_fields');
   }
   assert.equal((await app.inject({ method: 'GET', url: '/api/setup/status' })).json().setupRequired, true);
 });
 
 test('the kind is saved with the owner, returned by /api/first-run and dropped when the workspace becomes personal', async () => {
-  assert.equal((await app.inject({ method: 'POST', url: '/api/setup/admin', payload: { ...OWNER, workspaceType: 'company', companyName: 'Example Company', companyKind: KIND, setupToken: issueSetupToken() } })).statusCode, 200);
+  assert.equal((await app.inject({ method: 'POST', url: '/api/setup/admin', payload: { ...OWNER, workspaceType: 'company', companyName: 'Example Company', companyKind: KIND, setupToken: issueSetupToken(), legalAcceptance: legal.acceptance } })).statusCode, 200);
   const token = (await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: OWNER.email, password: OWNER.password } })).json().token;
   const call = (method, url, payload) => app.inject({ method, url, payload, headers: { authorization: `Bearer ${token}` } });
   assert.deepEqual((await call('GET', '/api/first-run')).json(), { pending: true, step: 'discovery', workspaceType: 'company', companyName: 'Example Company', companyKind: KIND });
   assert.equal((await call('PUT', '/api/first-run', { step: 'discovery', workspaceType: 'company', companyName: 'Renamed Company' })).json().companyKind, KIND, 'renaming keeps the kind');
   const personal = (await call('PUT', '/api/first-run', { step: 'discovery', workspaceType: 'individual' })).json();
   assert.equal(Object.hasOwn(personal, 'companyKind'), false);
+  // SIGNIN-01: setup (after the account) saves what the company does; a kind needs a company and a known kind.
+  assert.equal((await call('PUT', '/api/first-run', { step: 'discovery', workspaceType: 'company', companyName: 'Example Company', companyKind: KIND })).json().companyKind, KIND);
+  assert.equal((await call('PUT', '/api/first-run', { step: 'discovery', workspaceType: 'individual', companyKind: KIND })).statusCode, 400);
+  assert.equal((await call('PUT', '/api/first-run', { step: 'discovery', workspaceType: 'company', companyName: 'Example Company', companyKind: 'unknown kind' })).statusCode, 400);
 });

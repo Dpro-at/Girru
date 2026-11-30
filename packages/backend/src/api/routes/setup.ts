@@ -14,6 +14,7 @@ import { sendInternalError } from '../error-handler.js';
 import { safeErrorFields } from '../../services/safe-error-log.js';
 import { checkSetupToken, consumeSetupToken, isLoopbackPeer } from '../../auth/setup-token.js';
 import { startFirstRunStep, validCompanyKind, validCompanyName } from '../../onboarding/first-run.js';
+import { PublishedLegalPolicies, recordLegalAcceptance, type LegalPolicies, type LegalReceipt } from '../../auth/legal-policy.js';
 
 const execAsync = promisify(exec);
 
@@ -53,7 +54,13 @@ export async function setupStateForReadOnlyStage(): Promise<{ ownerExists: boole
 // SECURITY (S0-Q.2): setup steps that change the system only run before setup is complete.
 const SETUP_ONLY_ROUTES = new Set(['/api/setup/check', '/api/setup/database', '/api/setup/python', '/api/setup/complete']);
 
-export default async function setupRoutes(fastify: FastifyInstance) {
+/** SIGNIN-01 (D-ONE-SIGNIN): every new owner accepts the published Terms and Privacy Policy first, by email as by Google. */
+const LEGAL_CODES: Record<string, [number, string]> = {
+  google_policy_acceptance_required: [400, 'legal_required'],
+  google_policy_changed: [409, 'legal_changed'],
+};
+export default async function setupRoutes(fastify: FastifyInstance, options: { policies?: LegalPolicies } = {}) {
+  const policies = options.policies ?? new PublishedLegalPolicies();
   fastify.addHook('onRequest', async (request, reply) => {
     const route = request.routeOptions?.url;
     if (!route || !SETUP_ONLY_ROUTES.has(route)) return;
@@ -185,6 +192,7 @@ export default async function setupRoutes(fastify: FastifyInstance) {
       workspaceType?: 'individual' | 'company';
       companyName?: string;
       companyKind?: string;
+      legalAcceptance?: unknown;
     };
   }>('/api/setup/admin', async (request: FastifyRequest<{
     Body: {
@@ -195,6 +203,7 @@ export default async function setupRoutes(fastify: FastifyInstance) {
       workspaceType?: 'individual' | 'company';
       companyName?: string;
       companyKind?: string;
+      legalAcceptance?: unknown;
     };
   }>, reply: FastifyReply) => {
     try {
@@ -268,6 +277,15 @@ export default async function setupRoutes(fastify: FastifyInstance) {
         });
       }
 
+      // Terms and Privacy Policy, checked against the published version (never a stale copy).
+      let receipt: LegalReceipt;
+      try {
+        receipt = await policies.accept(body.legalAcceptance);
+      } catch (error) {
+        const [status, code] = LEGAL_CODES[error instanceof Error ? error.message : ''] ?? [503, 'legal_unavailable'];
+        return reply.status(status).send({ error: 'Terms not accepted', code, message: 'Read and accept the Terms of Use and Privacy Policy first' });
+      }
+
       // Hash password
       const passwordHash = await bcrypt.hash(password, 10);
 
@@ -289,6 +307,8 @@ export default async function setupRoutes(fastify: FastifyInstance) {
           message: 'An owner account already exists'
         });
       }
+
+      await recordLegalAcceptance(userId, receipt);
 
       // One use only: the owner exists now, so the token is gone.
       try {

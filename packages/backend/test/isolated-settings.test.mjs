@@ -4,6 +4,7 @@
 // on the real buildServer() route table with read-only stage off.
 // Throwaway temp data root; fetch is stubbed (no network); app.inject only.
 // Run: node --import tsx --test test/isolated-settings.test.mjs
+import {legalFixture} from './helpers/legal-policy-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
@@ -27,7 +28,8 @@ Object.assign(process.env, {
 });
 
 const realFetch = globalThis.fetch;
-globalThis.fetch = async () => { throw new Error('network disabled in test'); };
+const legal = legalFixture();
+globalThis.fetch = async (url, init) => { if (String(url).startsWith('https://girru.dev/')) return legal.fetcher(String(url), init); throw new Error('network disabled in test'); };
 const quiet = { log: console.log, warn: console.warn, info: console.info };
 console.log = () => {}; console.info = () => {}; console.warn = () => {};
 
@@ -63,7 +65,7 @@ function call(target, method, url, { payload, headers = {}, auth = true } = {}) 
 
 test('ISO-2: isolated mode refuses a remote provider at the settings layer (403 isolated_mode)', async () => {
   const { issueSetupToken } = await import(join(backendDir, 'src/auth/setup-token.ts'));
-  assert.equal((await call(appIsolated, 'POST', '/api/setup/admin', { payload: { ...owner, setupToken: issueSetupToken() } })).statusCode, 200);
+  assert.equal((await call(appIsolated, 'POST', '/api/setup/admin', { payload: { ...owner, setupToken: issueSetupToken(), legalAcceptance: legal.acceptance } })).statusCode, 200);
   const login = await call(appIsolated, 'POST', '/api/auth/login', { payload: { email: owner.email, password: owner.password }, auth: false });
   assert.equal(login.statusCode, 200, login.body);
   token = login.json().token ?? login.json().accessToken;

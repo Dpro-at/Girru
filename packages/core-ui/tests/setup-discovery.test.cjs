@@ -35,17 +35,17 @@ for (const scenario of ['first-run', 'existing-owner', 'error']) test(`offline d
   await assert.rejects(s.client.request({ method: 'GET', path: '/api/memory/proposals' }), /blocked/);
   const html = render(s.client); assert.doesNotMatch(html, /Signed in as|aria-label="Memory review"/);
   if (scenario === 'existing-owner') {
-    assert.match(html, /Setup reports complete/); assert.match(html, /type="password"/);
+    assert.match(html, /<h2>Sign in<\/h2>/); assert.match(html, /type="password"/);
     await s.client.login('wrong', 'wrong'); assert.equal(s.client.getSnapshot().setup, 'login'); assert.match(render(s.client), /Check your credentials/);
     await s.client.login('demo@example.invalid', 'mock-only'); assert.equal(s.client.getSnapshot().phase, 'authenticated');
     assert.deepEqual(s.calls.slice(-2).map(r => r.path), ['/api/auth/login', '/api/auth/me']);
   } else if (scenario === 'first-run') {
     // A bare first-run URL has no setup code. It directs the owner to the local app.
-    assert.match(html, /Open Girru on this computer to start registration/); assert.doesNotMatch(html, /type="password"|Get started/);
+    assert.match(html, /Open Girru on this computer to create your account/); assert.doesNotMatch(html, /type="password"|Get started/);
     assert.doesNotMatch(html, /Check your credentials/);
     await s.client.login('demo@example.invalid', 'mock-only'); assert.equal(s.calls.length, 1);
   } else {
-    assert.match(html, /Setup status unavailable/);
+    assert.match(html, /Girru is not answering yet/); assert.match(html, />Try again</);
     assert.doesNotMatch(html, /type="password"|Check your credentials/);
     await s.client.login('demo@example.invalid', 'mock-only'); assert.equal(s.calls.length, 1);
   }
@@ -81,7 +81,7 @@ for (const action of ['cancel', 'fixture', 'mock', 'live']) test(`late discovery
   const client = new SessionClient({ mock: transport, live: transport }); client.selectMode('mock');
   const check = client.discoverSetup(); assert.equal(client.getSnapshot().setup, 'checking');
   await client.discoverSetup(); await client.login('demo@example.invalid', 'mock-only');
-  assert.match(render(client), /Cancel setup check/); assert.doesNotMatch(render(client), /type="password"/);
+  assert.match(render(client), /Getting Girru ready/); assert.doesNotMatch(render(client), /type="password"/);
   if (action === 'cancel') client.cancel(); else client.selectMode(action);
   const snapshot = client.getSnapshot(); assert.equal(request.signal.aborted, true);
   d.resolve(ok(complete)); await check; assert.equal(client.getSnapshot(), snapshot);

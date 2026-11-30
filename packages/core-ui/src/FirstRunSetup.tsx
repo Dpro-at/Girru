@@ -9,7 +9,8 @@ import { ClaudeCodeIcon, CodexIcon, GeminiIcon } from './brand-icons';
 import { TerminalPane } from './TerminalPane';
 import { TerminalPrefsController, TerminalTabs } from './terminal';
 import { CompanyController } from './company';
-import { TeamFlow } from './CompanyWizard';
+import { KindStep, TeamFlow } from './CompanyWizard';
+import { COMPANY_KIND_CHOICES } from './company-kinds.js';
 import { WorkspaceTypeStep, type WorkspaceType } from './WorkspaceTypeStep';
 import { useAppTheme } from './app-navigation';
 import { PhoneSetupStep } from './PhonePairing';
@@ -87,12 +88,18 @@ export function FirstRunSetup({ client, initialStep, workspaceType: initialType,
   const [companyName, setCompanyName] = useState(initialName);
   const [savingType, setSavingType] = useState(false);
   const [typeNotice, setTypeNotice] = useState<string>();
-  const chooseType = async (type: WorkspaceType, name?: string) => {
+  // SIGNIN-01: who Girru is for and what the company does are asked here, right after the account, for Google and email alike.
+  const [kind, setKind] = useState(companyKind);
+  const [askKind, setAskKind] = useState(false);
+  const [kindQuery, setKindQuery] = useState('');
+  const chooseType = async (type: WorkspaceType, name?: string, chosenKind?: string) => {
     setSavingType(true); setTypeNotice(undefined);
     try {
-      const r = await client.request({ method: 'PUT', path: '/api/first-run', body: { step, workspaceType: type, ...(type === 'company' ? { companyName: name } : {}) } } as never);
+      const r = await client.request({ method: 'PUT', path: '/api/first-run', body: { step, workspaceType: type, ...(type === 'company' ? { companyName: name } : {}), ...(type === 'company' && chosenKind !== undefined ? { companyKind: chosenKind } : {}) } } as never);
       if (r.status !== 200 || (r.body as { workspaceType?: string })?.workspaceType !== type) throw Error();
       setWorkspaceType(type); setCompanyName(name);
+      if (chosenKind !== undefined) { setKind(chosenKind); setAskKind(false); }
+      else if (type === 'company' && kind === undefined) setAskKind(true);
     } catch { setTypeNotice('Could not save your choice. Try again.'); }
     finally { setSavingType(false); }
   };
@@ -156,13 +163,16 @@ export function FirstRunSetup({ client, initialStep, workspaceType: initialType,
           </section>
         : <><SetupRoad at={4}/><ToolsStep client={client} terminal={terminal} onNext={() => void finish()} transferSource={joined?.from}/></>}
     </>
+    : askKind && workspaceType === 'company' ? <><SetupSteps current="Account"/><KindStep workspaceType="company" value={kind} query={kindQuery} busy={savingType} more={0}
+      kinds={COMPANY_KIND_CHOICES.filter(k => k.label.toLowerCase().includes(kindQuery.trim().toLowerCase()))} onQuery={setKindQuery} onMore={() => undefined}
+      onBack={() => { setAskKind(false); setWorkspaceType(undefined); }} onDone={id => void chooseType('company', companyName, id)}/>{typeNotice && <p className="setup-note" role="alert">{typeNotice}</p>}</>
     : !workspaceType || (workspaceType === 'company' && !companyName) ? <WorkspaceTypeStep value={workspaceType} companyName={companyName} busy={savingType} notice={typeNotice} onNext={(type, name) => void chooseType(type, name)}/> : <>
     {step !== 'discovery' && <SetupOrb/>}
     <SetupSteps current={step === 'discovery' ? 'Your files' : step === 'tools' || step === 'model' ? 'AI tools' : step === 'phone' ? 'Phone' : 'Team'}/>
     {stepNotice && <p className="setup-note" role="alert">{stepNotice}</p>}
     {step === 'discovery' && <DiscoveryStep client={client} onNext={() => go('tools')}/>}
     {(step === 'tools' || step === 'model') && <ToolsStep client={client} terminal={terminal} onNext={() => go(teamCompleted ? 'phone' : 'team')}/>}
-    {step === 'team' && <TeamStep client={client} workspaceType={workspaceType} companyKind={workspaceType === 'company' ? companyKind : undefined} onReady={() => { setTeamCompleted(true); void go('phone'); }} onBack={() => go('tools')}/>}
+    {step === 'team' && <TeamStep client={client} workspaceType={workspaceType} companyKind={workspaceType === 'company' ? kind : undefined} onReady={() => { setTeamCompleted(true); void go('phone'); }} onBack={() => go('tools')}/>}
     {step === 'phone' && <PhoneSetupStep client={client} onBack={() => setStep('tools')} onDone={finish}/>}
     </>}
     {/* MODELS-01-INSTALL (M1–M2): the memory helper installs itself; one quiet pill in the step's bottom bar, no step and no choice. */}

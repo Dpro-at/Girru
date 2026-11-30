@@ -226,12 +226,12 @@ test('Cancel cannot bypass conflict review; dispose prevents new reads/writes', 
   s.c.dispose(); const count = s.calls.length; await s.c.list(); await s.c.select('sample-main'); await s.c.generate(); await s.c.save();
   assert.equal(s.calls.length, count);
 });
-test('signed-out live and mock entry keep the account form behind the public shell', async () => {
+test('signed-out live and mock entry open the sign-in card at once and show nothing private (SIGNIN-01)', async () => {
   for (const mode of ['live', 'mock']) {
     const client = new SessionClient({ [mode]: createLoginMock() }); client.selectMode(mode); await client.discoverSetup();
-    const html = renderToStaticMarkup(React.createElement(AuthBoundary, { client }, 'fixture'));
-    assert.match(html, /Welcome to Girru/);
-    assert.doesNotMatch(html, /name="password"|name="username"|method="post"/);
+    const html = renderToStaticMarkup(React.createElement(AuthBoundary, { client }, 'PRIVATE_FIXTURE_SENTINEL'));
+    assert.match(html, /<h2>Sign in<\/h2>/);
+    assert.doesNotMatch(html, /PRIVATE_FIXTURE_SENTINEL|Welcome to Girru|class="sidebar"/);
   }
 });
 

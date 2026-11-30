@@ -9,12 +9,19 @@ export const SETUP_CODE = /^[A-Za-z0-9_-]{43}$/;
 export const OWNER_SETUP_CODES = Object.freeze([
   'setup_token_missing', 'setup_token_invalid', 'setup_token_expired', 'setup_not_local', 'setup_complete',
   'missing_fields', 'weak_password', 'invalid_email', 'user_exists',
+  'legal_required', 'legal_changed', 'legal_unavailable',
 ]);
-const STATUS_FOR = { setup_token_missing: 403, setup_token_invalid: 403, setup_token_expired: 403, setup_not_local: 403, setup_complete: 403, missing_fields: 400, weak_password: 400, invalid_email: 400, user_exists: 409 };
+const STATUS_FOR = { setup_token_missing: 403, setup_token_invalid: 403, setup_token_expired: 403, setup_not_local: 403, setup_complete: 403, missing_fields: 400, weak_password: 400, invalid_email: 400, user_exists: 409, legal_required: 400, legal_changed: 409, legal_unavailable: 503 };
 export const validCompanyName = value => typeof value === 'string' && value.length > 0 && [...value].length <= 100 && value === value.trim() && !/[\u0000-\u001f\u007f]/.test(value);
+/** SIGNIN-01: the Terms/Privacy acceptance every new owner sends (same shape as for Google). */
+export const validLegalAcceptance = v => v !== null && typeof v === 'object' && !Array.isArray(v)
+  && Object.keys(v).sort().join(',') === 'accepted,contentSha256,version' && v.accepted === true
+  && typeof v.version === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(v.version)
+  && typeof v.contentSha256 === 'string' && /^[a-f0-9]{64}$/.test(v.contentSha256);
 export function validOwnerSetupBody(body) {
   return body !== null && typeof body === 'object' && !Array.isArray(body)
-    && Object.keys(body).every(k => ['name', 'email', 'password', 'setupToken', 'workspaceType', 'companyName', 'companyKind'].includes(k))
+    && Object.keys(body).every(k => ['name', 'email', 'password', 'setupToken', 'workspaceType', 'companyName', 'companyKind', 'legalAcceptance'].includes(k))
+    && validLegalAcceptance(body.legalAcceptance)
     && ['name', 'email', 'password', 'setupToken'].every(k => Object.hasOwn(body, k))
     && (!Object.hasOwn(body, 'workspaceType') || ['individual', 'company'].includes(body.workspaceType))
     && (body.workspaceType === 'company' ? validCompanyName(body.companyName) : !Object.hasOwn(body, 'companyName'))

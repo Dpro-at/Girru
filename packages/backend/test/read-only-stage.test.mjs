@@ -14,6 +14,7 @@
 //    403 { error: 'Forbidden', code: 'read_only_stage' }.
 // Throwaway temp data root; all network is blocked by the spies; app.inject only.
 // Run: node --import tsx --test test/read-only-stage.test.mjs
+import {legalFixture} from './helpers/legal-policy-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
@@ -46,6 +47,9 @@ await import(join(backendDir, 'src/config/load-env.ts'));
 const { buildServer } = await import(join(backendDir, 'src/api/app.ts'));
 const { initializeBackend } = await import(join(backendDir, 'src/api/startup.ts'));
 const { READ_ONLY_SAFE_READS } = await import(join(backendDir, 'src/api/read-only-stage.ts'));
+const legal = legalFixture();
+const realFetchForLegal = globalThis.fetch;
+globalThis.fetch = async (url, init) => String(url).startsWith('https://girru.dev/') ? legal.fetcher(String(url), init) : realFetchForLegal(url, init);
 const app = await buildServer({ logger: false });
 await initializeBackend(app);
 await app.ready();
@@ -123,7 +127,7 @@ test('setup before completion: only the exact routes; query, slash and case tric
   }
   assertReadOnly(await req('GET', '/api/setup/check'), 'GET /api/setup/check spawns host commands');
   const { issueSetupToken } = await import(join(backendDir, 'src/auth/setup-token.ts'));
-  const created = await req('POST', '/api/setup/admin', { payload: { ...owner, setupToken: issueSetupToken() } });
+  const created = await req('POST', '/api/setup/admin', { payload: { ...owner, setupToken: issueSetupToken(), legalAcceptance: legal.acceptance } });
   assert.equal(created.statusCode, 200, created.body);
   // An owner now exists: admin is closed even before complete.
   assertReadOnly(await req('POST', '/api/setup/admin', { payload: { ...owner, email: 'second@example.test' } }), 'second admin');
