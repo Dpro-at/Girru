@@ -35,7 +35,7 @@ export type UpdatePreview = { path: string; line: number; before: string; after:
 export function projectFilesUpdatePath(projectId: string, q?: { id: string; path: string; line: number }): string;
 export function taskProblemPath(id: string): string;
 export function placeSettingPath(place: string): string;
-export function projectFilesPathOf(path: string): { route: 'list' | 'needs' | 'places' | 'compare' | 'rewrite' | 'use-girru' | 'undo' | 'project' | 'problem' | 'place'; id?: string; file?: string } | null;
+export function projectFilesPathOf(path: string): { route: 'list' | 'needs' | 'places' | 'compare' | 'rewrite' | 'use-girru' | 'undo' | 'project' | 'problem' | 'place' | 'where' | 'update-preview' | 'update-apply' | 'update-undo'; id?: string; file?: string; memoryId?: string; line?: number } | null;
 export function projectFilesRoute(path: string): boolean;
 export function allowedProjectFiles(method: string, path: string, body?: unknown): boolean;
 export function projectFilesResponse(path: string, status: number, body: unknown): unknown;

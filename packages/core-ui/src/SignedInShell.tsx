@@ -163,6 +163,8 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   const phone = isPhoneShell();
   const [rail, setRail] = useState(!phone);
   useEffect(() => { if (phone) setRail(false); }, [phone, chatState?.activeId]);
+  // Live check: the command box shows a project's name, never its id.
+  useEffect(() => { paletteMemory?.setProjectNames(Object.fromEntries((chatState?.projects ?? []).flatMap(p => [[p.id, p.name], ...(p.slug ? [[p.slug, p.name]] : [])]))); }, [paletteMemory, chatState?.projects]);
   // With the phone keyboard up the page keeps its place: its height follows the visible part, and it never scrolls (no sideways slide).
   useEffect(() => {
     const vv = phone ? window.visualViewport : null; if (!vv) return;

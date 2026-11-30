@@ -69,3 +69,10 @@ test('the box lists memories under their own heading, then "Show all"; Enter on 
   assert.match(renderToStaticMarkup(React.createElement(CommandPalette, { open: true, commands: [], onClose() {}, memory: m })), /a memory/);
   c.dispose(); few.dispose();
 });
+
+test('live check: a project memory shows the project name, never its id', () => {
+  const projectId = ['43380a02', '42c1', '4aa5', 'ab93', '88d60a45fee7'].join('-'); // a test project id, not a secret
+  const m = mem('m9', 'x', { kind: 'project', key: projectId });
+  assert.match(P.asHit(m, { [projectId]: 'Falcon' }).where, /Falcon/);
+  assert.doesNotMatch(P.asHit(m, { [projectId]: 'Falcon' }).where, /43380a02/);
+});

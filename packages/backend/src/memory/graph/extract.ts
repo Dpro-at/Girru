@@ -238,7 +238,22 @@ function modelDisabled(): boolean {
  * Entities and links of a memory: the local model first, the deterministic
  * fallback when no model answers or its answer holds no entity. Never throws.
  */
+/**
+ * Live check: a project drawer's key is the project's id since P3; the map names the project by its
+ * name (people never see an id). Falls back to the key when no project of this owner has it.
+ */
+async function namedDrawer(userId: string, drawer: DrawerRef | null | undefined): Promise<DrawerRef | null | undefined> {
+  if (drawer?.kind !== 'project' || !drawer.key) return drawer;
+  try {
+    const { sql, one } = await import('../../repositories/sql-steps.js');
+    const row = await sql().read(one<{ name: string | null }>('SELECT name FROM chat_projects WHERE user_id = ? AND (id = ? OR slug = ?) LIMIT 1', userId, drawer.key, drawer.key));
+    const name = row?.name?.trim();
+    return name ? { ...drawer, key: name } : drawer;
+  } catch { return drawer; }
+}
+
 export async function extractGraph(content: string, opts: { userId: string; drawer?: DrawerRef | null }): Promise<GraphExtraction> {
+  opts = { ...opts, drawer: await namedDrawer(opts.userId, opts.drawer) };
   const text = String(content || '').slice(0, 4000);
   if (!text.trim()) return { entities: [], links: [], method: 'fallback' };
   if (!modelDisabled()) {

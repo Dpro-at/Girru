@@ -112,7 +112,7 @@ export async function runSelfTest(ownerId: string, opts: { limit?: number; shoul
 /** The night report's line, in plain words (no question text). */
 export function selfTestLine(r: SelfTestReport): string | null {
   if (!r.tests) return null;
-  if (!r.failed) return `Self-test: all ${r.tests} answered ${r.tests === 1 ? 'question still finds its answer' : 'questions still find their answers'}`;
+  if (!r.failed) return r.tests === 1 ? 'Self-test: the answered question still finds its answer' : `Self-test: all ${r.tests} answered questions still find their answers`;
   return `Self-test: ${r.passed} of ${r.tests} answered questions still find their answers · ${r.failed} ${r.failed === 1 ? 'needs' : 'need'} a look`;
 }
 

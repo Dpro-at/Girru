@@ -185,7 +185,7 @@ const INSTALL_FAILED: Readonly<Record<string, string>> = {
 };
 
 /** The Ollama row: what it says and which button it shows (pure). Ollama is needed for memory; the chat model stays optional. */
-export function ollamaRow(s: HelperStatus | null, i: HelperInstall | null): { line: string; state: 'ok' | 'warn' | 'problem' | null; action: 'install' | 'retry' | null } {
+export function ollamaRow(s: HelperStatus | null, i: HelperInstall | null): { line: string; state: 'ok' | 'warn' | 'problem' | null; action: 'install' | 'retry' | 'check' | null } {
   if (i && i.phase === 'downloading') return { line: `Installing Ollama · downloading${i.sizeBytes ? ` ${Math.min(99, Math.floor((i.completedBytes / i.sizeBytes) * 100))}%` : '…'}`, state: 'warn', action: null };
   if (i && i.phase === 'verifying') return { line: 'Installing Ollama · checking it is the real Ollama', state: 'warn', action: null };
   if (i && i.phase === 'installing') return { line: 'Installing Ollama…', state: 'warn', action: null };
@@ -196,6 +196,8 @@ export function ollamaRow(s: HelperStatus | null, i: HelperInstall | null): { li
   if (s.phase === 'ready') return { line: 'Installed · memory ready', state: 'ok', action: null };
   if (s.phase === 'downloading') return { line: `Installed · getting memory ready${s.sizeBytes ? ` ${Math.min(99, Math.floor((s.completedBytes / s.sizeBytes) * 100))}%` : ''}`, state: 'warn', action: null };
   if (s.runtime.installed || s.runtime.running || i?.phase === 'done') return { line: 'Installed · getting memory ready', state: 'warn', action: null };
+  // Live check: the helper has not looked yet (background work off): offer a check instead of waiting forever.
+  if (s.phase === 'waiting') return { line: 'Not checked yet', state: null, action: 'check' };
   return { line: 'Looking at this computer…', state: null, action: null };
 }
 
