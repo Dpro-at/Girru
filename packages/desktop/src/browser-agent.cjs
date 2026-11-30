@@ -82,7 +82,17 @@ function createTabAutomation(webContents) {
   }
   // BR4: what a ref is (role and name from the last snapshot), so the owner can be asked before it is pressed.
   const describe = ref => info.get(String(ref)) || null;
-  return { send, snapshot, mouse, type: (ref, t, submit) => { lastField = String(ref); return type(ref, t, submit); }, key, call, describe, lastField: () => lastField, detach: () => { try { if (dbg.isAttached()) dbg.detach(); } catch { /* gone */ } } };
+  // The control that really has focus (what Enter or Space would press), from Chromium's accessibility tree.
+  async function focused() {
+    try {
+      const { result } = await send('Runtime.evaluate', { expression: 'document.activeElement', returnByValue: false });
+      if (!result?.objectId) return null;
+      const { nodes } = await send('Accessibility.getPartialAXTree', { objectId: result.objectId, fetchRelatives: false });
+      const n = nodes?.find(x => !x.ignored) || nodes?.[0];
+      return n ? { role: n.role?.value || '', name: String(n.name?.value || '').replace(/\s+/g, ' ').trim().slice(0, 200) } : null;
+    } catch { return null; }
+  }
+  return { send, snapshot, focused, mouse, type: (ref, t, submit) => { lastField = String(ref); return type(ref, t, submit); }, key, call, describe, lastField: () => lastField, detach: () => { try { if (dbg.isAttached()) dbg.detach(); } catch { /* gone */ } } };
 }
 
 /**
@@ -124,7 +134,8 @@ async function runAgentCommand({ name, args = {}, tab, tabs, mayLoad }) {
         for (const f of fields) {
           if (f.type === 'checkbox' || f.type === 'radio') { const on = await auto.call(f.ref, 'function(){return !!this.checked}'); if (on !== (String(f.value) === 'true')) await auto.mouse(f.ref, 1); }
           else if (f.type === 'combobox') await auto.call(f.ref, 'function(v){for(const o of this.options||[])o.selected=(o.value===v||o.label===v);this.dispatchEvent(new Event("change",{bubbles:true}))}', [String(f.value)]);
-          else await auto.type(f.ref, String(f.value ?? '').slice(0, 4096), false);
+          // A form fill never sends the form: line breaks are left out (sending is a press the owner may approve).
+          else await auto.type(f.ref, String(f.value ?? '').replace(/[\r\n]+/g, ' ').slice(0, 4096), false);
         }
         return text(await auto.snapshot());
       }

@@ -37,3 +37,11 @@ test('BR4: sites and what needs asking', () => {
   assert.match(describeRules(cleanRules({ sites: 'only', siteList: ['notion.so'] }), 'Sara'), /only these sites: notion\.so/);
   assert.match(describeRules(cleanRules({ use: false }), 'Adam'), /may not use the Browser/);
 });
+
+test('BR4: a form fill never sends: line breaks are left out of filled text', async () => {
+  const { runAgentCommand } = require('../src/browser-agent.cjs');
+  const typed = [];
+  const tab = { view: { webContents: { getURL: () => 'https://a.example/', getTitle: () => 'A' } }, automation: { type: async (ref, value) => typed.push(value), snapshot: async () => 'snap', call: async () => false, mouse: async () => {} } };
+  await runAgentCommand({ name: 'browser_fill_form', args: { fields: [{ ref: 'e1', type: 'textbox', value: 'line one\nline two\r\n' }] }, tab, tabs: {}, mayLoad: async () => true });
+  assert.deepEqual(typed, ['line one line two ']);
+});

@@ -440,7 +440,13 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
       const typedSubmit = name === 'browser_type' && (args.submit === true || /[\r\n]/.test(String(args.text ?? '')));
       const asks = [];
       if (name === 'browser_click' || name === 'browser_hover') { if (name === 'browser_click') { const t = tab.automation.describe?.(args.ref) || { role: 'button', name: '' }; asks.push([classify(t.role, t.name), t]); } }
-      else if (pressKey || typedSubmit) { const t = tab.automation.describe?.(name === 'browser_type' ? args.ref : tab.automation.lastField?.()) || { role: 'button', name: '' }; asks.push([classify('button', t.name, true), t]); }
+      else if (pressKey || typedSubmit) {
+        // What the key really presses: the field being typed into, or whatever has focus. Unknown: ask as the strictest kind.
+        const t = name === 'browser_type' ? tab.automation.describe?.(args.ref) : await tab.automation.focused?.();
+        const strictest = ['pay', 'post', 'form'].find(k => r.ask[k]) || null;
+        const enter = typedSubmit || /^(enter|return|\r|\n)$/i.test(String(args.key || '')); // Space only presses buttons and boxes; Enter also sends forms
+        asks.push(t ? [classify(name === 'browser_type' ? 'button' : (t.role || 'button'), t.name, enter) || (name === 'browser_type' ? 'form' : null), t] : [strictest, { role: 'button', name: 'the focused control' }]);
+      }
       else if (name === 'browser_fill_form' && Array.isArray(args.fields)) for (const f of args.fields.slice(0, 50)) if (f && (f.type === 'checkbox' || f.type === 'radio')) { const t = tab.automation.describe?.(f.ref) || { role: 'checkbox', name: '' }; asks.push([classify(['checkbox', 'radio', 'switch'].includes(t.role) ? 'checkbox' : 'button', t.name), t]); }
       const found = asks.find(([k]) => k && r.ask[k]);
       const kind = found ? found[0] : null, target = found ? found[1] : null;
