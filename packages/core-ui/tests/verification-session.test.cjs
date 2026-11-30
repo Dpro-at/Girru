@@ -16,7 +16,7 @@ test('challenge leaves no authenticated access and snapshots omit proof and pass
  assert.doesNotMatch(JSON.stringify(f.client.getSnapshot()),/private-password|aaaaaaaa|bbbbbbbb/);
  await assert.rejects(f.client.request({method:'GET',path:'/api/auth/me'}));
  const html=renderToStaticMarkup(React.createElement(AuthBoundary,{client:f.client,initialPage:'account'},'fiction'));
- assert.match(html,/Verify your sign-in/);assert.match(html,/one-time-code/);assert.doesNotMatch(html,/aaaaaaaa|bbbbbbbb|private-password/);
+ assert.match(html,/Enter your code/);assert.match(html,/one-time-code/);assert.doesNotMatch(html,/aaaaaaaa|bbbbbbbb|private-password/);
  f.client.cancel();assert.equal(f.client.getSnapshot().phase,'signed-out');await f.client.completeVerification('private-password','012345');assert.equal(f.calls.length,1);
 });
 test('explicit proof completion alone follows normal login/me and stores only terminal session',async()=>{

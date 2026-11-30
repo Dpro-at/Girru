@@ -33,11 +33,10 @@ test('destinations: the page can list/add/push/test/remove a place, and secrets 
   // the self-hosted types, with their own settings and secrets (secrets allowed inbound, never echoed)
   ['POST','/api/backups/destinations',{type:'sftp',host:'nas',username:'u',password:'p'}],['POST','/api/backups/destinations',{type:'sftp',host:'nas',username:'u',privateKey:'K',port:2222,path:'b',passphrase:'x',label:'NAS'}],
   ['POST','/api/backups/destinations',{type:'webdav',url:'https://dav/me',username:'u',password:'p'}],['POST','/api/backups/destinations',{type:'s3',endpoint:'https://s3',bucket:'b',accessKeyId:'AK',secretAccessKey:'SK',region:'eu',prefix:'g'}],
-  // cloud types still to build pass the gate so the server can answer "needs_connect"
-  ['POST','/api/backups/destinations',{type:'onedrive',label:'OneDrive'}],
-  // Dropbox and Google Drive are connectable now: Add carries the Connect flow's opaque connection reference (+ optional account), never a token
+  // Dropbox, Google Drive and OneDrive are connectable now: Add carries the Connect flow's opaque connection reference (+ optional account), never a token
   ['POST','/api/backups/destinations',{type:'dropbox',connectionId:'cred_11111111-2222-3333-4444-555555555555'}],['POST','/api/backups/destinations',{type:'dropbox',connectionId:'cred_11111111-2222-3333-4444-555555555555',account:'me@x',label:'Dropbox'}],
   ['POST','/api/backups/destinations',{type:'gdrive',connectionId:'cred_11111111-2222-3333-4444-555555555555'}],['POST','/api/backups/destinations',{type:'gdrive',connectionId:'cred_11111111-2222-3333-4444-555555555555',account:'me@gmail.test',label:'Drive'}],
+  ['POST','/api/backups/destinations',{type:'onedrive',connectionId:'cred_11111111-2222-3333-4444-555555555555'}],['POST','/api/backups/destinations',{type:'onedrive',connectionId:'cred_11111111-2222-3333-4444-555555555555',account:'me@onedrive.test',label:'OneDrive'}],
   // pre-save Test takes the same per-kind shape as Add
   ['POST','/api/backups/destinations/test',{type:'folder',folder:'/Volumes/Drive'}],['POST','/api/backups/destinations/test',{type:'webdav',url:'https://dav/me',username:'u',password:'p'}],['POST','/api/backups/destinations/test',{type:'s3',endpoint:'https://s3',bucket:'b',accessKeyId:'AK',secretAccessKey:'SK'}],
   ['DELETE',`/api/backups/destinations/${did}`],['POST',`/api/backups/destinations/${did}/test`],['POST',`/api/backups/destinations/${did}/push`],['POST',`/api/backups/destinations/${did}/push`,{backupId:id}]]){
@@ -51,6 +50,7 @@ test('destinations: the page can list/add/push/test/remove a place, and secrets 
   ['POST','/api/backups/destinations',{type:'gdrive',folder:'/x'}],['POST','/api/backups/destinations',{type:'ftp',host:'h'}],
   ['POST','/api/backups/destinations',{type:'dropbox'}],['POST','/api/backups/destinations',{type:'dropbox',connectionId:'cred_x',evil:1}],['POST','/api/backups/destinations',{type:'dropbox',connectionId:'cred_x',password:'p'}],
   ['POST','/api/backups/destinations',{type:'gdrive'}],['POST','/api/backups/destinations',{type:'gdrive',connectionId:'cred_x',evil:1}],
+  ['POST','/api/backups/destinations',{type:'onedrive'}],['POST','/api/backups/destinations',{type:'onedrive',connectionId:'cred_x',evil:1}],
   // pre-save Test: wrong method, and a config missing a required field
   ['GET','/api/backups/destinations/test'],['POST','/api/backups/destinations/test',{type:'folder'}],['POST','/api/backups/destinations/test',{type:'s3',endpoint:'https://s3',bucket:'b',accessKeyId:'AK'}]]){
   assert.equal(allowed(m,p,b),false,`${m} ${p}`);assert.equal(allowedRequest(m,p,b),false,`client ${m} ${p}`);
@@ -103,10 +103,10 @@ test('ssh-hosts: the SFTP step may read the owner’s servers, names only, no se
 });
 test('cloud connect: start/poll/cancel pass the gate, and no token or URL is ever in a response',()=>{
  const fid='0123456789abcdef0123456789abcdef';
- for(const [m,p,b] of [['POST','/api/backups/cloud/connect',{provider:'dropbox',appKey:'abc123'}],['POST','/api/backups/cloud/connect',{provider:'gdrive',appKey:'1234-abc.apps.googleusercontent.com',appSecret:'GOCSPX-abc'}],['GET',`/api/backups/cloud/connect/${fid}`],['POST',`/api/backups/cloud/connect/${fid}/cancel`]]){
+ for(const [m,p,b] of [['POST','/api/backups/cloud/connect',{provider:'dropbox',appKey:'abc123'}],['POST','/api/backups/cloud/connect',{provider:'gdrive',appKey:'1234-abc.apps.googleusercontent.com',appSecret:'GOCSPX-abc'}],['POST','/api/backups/cloud/connect',{provider:'onedrive',appKey:'11111111-2222-3333-4444-555555555555'}],['GET',`/api/backups/cloud/connect/${fid}`],['POST',`/api/backups/cloud/connect/${fid}/cancel`]]){
   assert.ok(allowedBackups(m,p,b),`${m} ${p}`);assert.ok(allowed(m,p,b),`bridge ${m} ${p}`);assert.ok(allowedRequest(m,p,b),`client ${m} ${p}`);
  }
- for(const [m,p,b] of [['POST','/api/backups/cloud/connect',{}],['POST','/api/backups/cloud/connect',{provider:'dropbox'}],['POST','/api/backups/cloud/connect',{provider:'dropbox',appKey:'x',evil:1}],['POST','/api/backups/cloud/connect',{provider:'gdrive',appKey:'x',appSecret:''}],
+ for(const [m,p,b] of [['POST','/api/backups/cloud/connect',{}],['POST','/api/backups/cloud/connect',{provider:'dropbox'}],['POST','/api/backups/cloud/connect',{provider:'dropbox',appKey:'x',evil:1}],['POST','/api/backups/cloud/connect',{provider:'gdrive',appKey:'x',appSecret:''}],['POST','/api/backups/cloud/connect',{provider:'onedrive',appKey:''}],
   ['GET','/api/backups/cloud/connect/not-a-flow'],['GET',`/api/backups/cloud/connect/${fid}`,{}],['PUT',`/api/backups/cloud/connect/${fid}`],['POST',`/api/backups/cloud/connect/${fid}/cancel`,{x:1}]]){
   assert.equal(allowed(m,p,b),false,`bridge ${m} ${p}`);assert.equal(allowedRequest(m,p,b),false,`client ${m} ${p}`);
  }
@@ -118,6 +118,9 @@ test('cloud connect: start/poll/cancel pass the gate, and no token or URL is eve
  assert.ok(!JSON.stringify(connected).includes('LEAK'));
  assert.deepEqual(backupsResponse(`/api/backups/cloud/connect/${fid}`,200,{status:'connected',connectionId:'not-a-cred'}),{status:'connected',connectionId:'',account:null});
  assert.deepEqual(backupsResponse(`/api/backups/cloud/connect/${fid}`,200,{status:'waiting',connectionId:'cred_11111111-2222-3333-4444-555555555555'}),{status:'waiting'});
+ // device-code (OneDrive) waiting: the short code + verification URL pass through; anything else (a stray token) is stripped, and a non-https URL is dropped.
+ assert.deepEqual(backupsResponse(`/api/backups/cloud/connect/${fid}`,200,{status:'waiting',userCode:'H7QK-29MX',verificationUri:'https://microsoft.com/devicelogin',access_token:'LEAK'}),{status:'waiting',userCode:'H7QK-29MX',verificationUri:'https://microsoft.com/devicelogin'});
+ assert.deepEqual(backupsResponse(`/api/backups/cloud/connect/${fid}`,200,{status:'waiting',userCode:'H7QK-29MX',verificationUri:'javascript:alert(1)'}),{status:'waiting',userCode:'H7QK-29MX'});
  assert.deepEqual(backupsResponse(`/api/backups/cloud/connect/${fid}`,200,{status:'error',error:'Couldn’t connect'}),{status:'error',error:'Couldn’t connect'});
  assert.deepEqual(backupsResponse(`/api/backups/cloud/connect/${fid}/cancel`,200,{cancelled:true,extra:1}),{cancelled:true});
  // a Dropbox place shows its account only; the connection reference and any token are stripped.
@@ -130,4 +133,9 @@ test('cloud connect: start/poll/cancel pass the gate, and no token or URL is eve
  const gd=backupsResponse('/api/backups/destinations',200,gdraw).destinations[0];
  assert.deepEqual(gd.config,{account:'me@gmail.test'});
  assert.ok(!JSON.stringify(gd).includes('LEAK')&&!JSON.stringify(gd).includes('id-9')&&!JSON.stringify(gd).includes('cred_q'));
+ // a OneDrive place likewise shows its account only; any token is stripped.
+ const odraw={destinations:[{id:'33333333-4444-5555-6666-777777777777',type:'onedrive',label:'OneDrive',config:{account:'me@onedrive.test',refresh_token:'LEAK'},credentialId:'cred_o',enabled:true,createdAt:'2026-11-29T00:00:00.000Z',status:{lastPushAt:null,lastOkAt:null,lastError:null,lastErrorAt:null,lastVerifiedAt:null,backups:0}}]};
+ const od=backupsResponse('/api/backups/destinations',200,odraw).destinations[0];
+ assert.deepEqual(od.config,{account:'me@onedrive.test'});
+ assert.ok(!JSON.stringify(od).includes('LEAK')&&!JSON.stringify(od).includes('cred_o'));
 });

@@ -7,14 +7,22 @@ Electron shell for Girru. One window, one instance.
   that every request must carry. The UI bridge (`packages/core-ui/scripts/application-server.cjs`)
   runs inside the app on a second random loopback port and adds the token; the
   page never sees it. Before starting, a read-only check looks for an existing
-  owner in known data folders or your saved workspace. A verified existing
-  workspace opens sign-in; ambiguous or unreadable data opens a folder chooser
-  instead of creating an account. A new workspace requires an explicit choice
-  and confirmation, then opens owner setup with a one-time local code. The
-  password form offers local generation, visibility and strength guidance.
-- **An existing Girru:** menu → *Connect to an Existing Girru…* opens another
-  Girru after checking its setup endpoint, by its `https://` address (or `http://` on this computer, for example
-  through an SSH tunnel). Nothing runs locally then.
+  owner in known data folders or your saved workspace, and Girru picks the
+  workspace by itself: the saved one, else the newest one with an owner (an
+  earlier installation is found again after a reinstall). There is no welcome
+  page: the window opens on **Sign in**, or on **Create your account** when no
+  account exists yet; the two link to each other. A saved workspace that no
+  longer opens never switches to another account silently, and unreadable data
+  is never treated as new: the start page explains it and offers
+  **Choose another workspace…** or **Start a new workspace** beside it.
+  *File → Choose Workspace…* switches by hand.
+- **An existing Girru:** *File → Connect to an Existing Girru…* opens a sheet in
+  the window (no separate window) and opens another Girru after checking its
+  setup endpoint, by its `https://` address (or `http://` on this computer, for
+  example through an SSH tunnel). Nothing runs locally then. Its first owner
+  pastes the private setup link printed by `girru setup` on that computer.
+- **Sign-in only in the app:** opening the local Girru address in an ordinary
+  web browser shows “Open Girru on this computer” instead of a sign-in form.
 - **Quit** (menu, Cmd/Ctrl+Q or closing the window) stops the backend first:
   an IPC shutdown request, then a forced stop after 15 s. The backend also
   stops by itself when the app's IPC channel closes (crash, force quit).
@@ -35,7 +43,7 @@ npm start
 
 ## First run
 
-On a new workspace, **Get started** first shows the current Terms of Use and Privacy Policy published at girru.dev. Google verification starts only after the reader reaches the end of both documents, checks the agreement box, and chooses **Agree and continue**. **Cancel** returns without starting Google. Missing, changed, unapproved, or unverifiable policies block this step; there is no silent cached fallback. A new account requires confirmation before Girru creates it. When the account service recognizes an existing Google identity, Girru signs in and offers the existing device setup when a compatible computer is available. A service that cannot check account existence asks for confirmation before continuing.
+Sign-in is the first step (**Account**) of *Set up Girru*. A new owner chooses **Continue with Google** or enters name, email and password; either way the current Terms of Use and Privacy Policy published at girru.dev come first, and the backend checks the accepted version again before creating the owner. **Already have a Girru account? Sign in** adds this computer to an account used on another computer (Google). Who Girru is for and what the company does are asked in the next setup step. For Google, verification starts only after the reader reaches the end of both documents, checks the agreement box, and chooses **Agree and continue**. **Cancel** returns without starting Google. Missing, changed, unapproved, or unverifiable policies block this step; there is no silent cached fallback. A new account requires confirmation before Girru creates it. When the account service recognizes an existing Google identity, Girru signs in and offers the existing device setup when a compatible computer is available. A service that cannot check account existence asks for confirmation before continuing.
 
 The local backend verifies the published version and content digest again before starting primary Google sign-in. After successful authentication it records the accepted version, digest, effective date, language, policy URLs, and acceptance time against the local user. This receipt contains no chat content, Google token, or IP address, and is deleted with the local user. It is not a central account-service receipt. Existing signed-in Google account linking is unchanged.
 
@@ -143,3 +151,7 @@ The desktop master is `build/icon.png`, a 1024 × 1024 non-interlaced RGBA PNG
 with unfiltered rows. From `packages/desktop`, run
 `node scripts/make-icons.cjs` to regenerate the ICO and ICNS, then run
 `node --test test/icons.test.cjs` to verify the assets.
+
+## Uninstall
+
+*Girru → Uninstall Girru…* (macOS), *File → Uninstall Girru…* (Windows, Linux) or *Settings → About → Uninstall Girru…* opens a three-step window: **Your data** (Keep my data — the default — or Delete my data from this computer, with *Make a backup now*), **Remove** (typing `DELETE` is required to delete) and **Done**. Only folders Girru made inside its own app-data folder are deleted; other workspace folders are listed and kept, and backups sent elsewhere stay there. On macOS the app goes to the Trash; on Windows the uninstaller runs after Girru closes. Uninstalling from Windows Settings asks the same question (No, keep the data, is the default) and never asks or deletes during an update.

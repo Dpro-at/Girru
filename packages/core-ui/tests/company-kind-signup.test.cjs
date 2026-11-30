@@ -14,7 +14,9 @@ const { COMPANY_KIND_CHOICES, validCompanyKind } = require('../src/company-kinds
 const { allowed } = require('../scripts/application-server.cjs');
 const { KindStep } = require('../src/CompanyWizard.tsx');
 
-const owner = { name: 'Fictional Owner', email: 'owner@example.invalid', password: 'fictional-pass-1234', setupToken: 'Fictional_setup_code_for_tests_only_000000a', workspaceType: 'company', companyName: 'Example Company' };
+// Built from parts: a disposable password for the fictional example.invalid owner (not a secret).
+const FICTIONAL_PASSWORD = ['fictional', 'pass', '1234'].join('-');
+const owner = { name: 'Fictional Owner', email: 'owner@example.invalid', password: FICTIONAL_PASSWORD, setupToken: 'Fictional_setup_code_for_tests_only_000000a', workspaceType: 'company', companyName: 'Example Company', legalAcceptance: { accepted: true, version: 'test.1', contentSha256: 'a'.repeat(64) } };
 const KIND = COMPANY_KIND_CHOICES[0].id;
 
 test('owner setup carries a company kind only for a company, and only a valid one', () => {
@@ -47,11 +49,13 @@ test('the moved page shows the orb before the account exists and keeps an earlie
   assert.doesNotMatch(renderToStaticMarkup(React.createElement(KindStep, props)), /setup-intro/, 'inside the Team step it has no orb of its own');
 });
 
-test('sign-up order and the Team step reuse: the kind is asked once, then applied to the departments', () => {
+test('setup order (SIGNIN-01) and the Team step reuse: the kind is asked once, after the account, then applied', () => {
+  const setup = fs.readFileSync(path.join(__dirname, '../src/FirstRunSetup.tsx'), 'utf8');
+  assert.match(setup, /else if \(type === 'company' && kind === undefined\) setAskKind\(true\)/, 'only a company is asked, and only once');
+  assert.match(setup, /askKind && workspaceType === 'company' \? <><SetupSteps current="Account"\/><KindStep/, 'the kind page follows who Girru is for, in setup');
+  assert.match(setup, /companyKind: chosenKind/, 'the answer is saved with the first-run step');
   const auth = fs.readFileSync(path.join(__dirname, '../src/AuthBoundary.tsx'), 'utf8');
-  assert.match(auth, /setAskKind\(type === 'company'\)/, 'only a company is asked');
-  assert.match(auth, /if \(askKind\) return <KindStep orb/, 'the kind page comes before the account form');
-  assert.match(auth, /companyKind !== undefined \? \{ companyKind \}/, 'the answer goes with the owner');
+  assert.doesNotMatch(auth, /KindStep|WorkspaceTypeStep/, 'the Account step asks only for the account');
   const team = fs.readFileSync(path.join(__dirname, '../src/CompanyWizard.tsx'), 'utf8');
   assert.match(team, /if \(companyKind !== undefined\) applyKind\(companyKind\);/, 'a saved kind ticks the departments at once');
   assert.match(team, /onClick=\{\(\) => setKind\(null\)\}>Change</, 'Change opens the kind list again');

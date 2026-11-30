@@ -43,6 +43,7 @@ import { GENVR_RUNTIME } from './genvr-contract';
 import type {SettingsTab} from './AppSettings';
 import { AppSettings } from './AppSettings';
 import { useAppNavigation, useAppTheme } from './app-navigation';
+import { ConnectSheet } from './ConnectSheet';
 import { MemoryWindow } from './MemoryDesktop';
 import type { MemoryFocus, SettingsTarget } from './MemoryDesktop';
 import type { MemorySettingsPane } from './MemorySettings';
@@ -144,7 +145,8 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   const toggleTheme = () => { const next = theme === 'dark' ? 'light' : 'dark'; const system = window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; appearance.setPreference(next === system ? 'system' : next); };
   const [chat, setChat] = useState<ConversationsController>();
   useEffect(()=>{chat?.setOrigin(page==='browser'&&browserChat&&browserTab?.agentId==='owner'&&browserTab.url?{kind:'browser',title:browserTab.title.slice(0,200),url:bareAddress(browserTab.url)}:null);},[chat,page,browserChat,browserTab?.id,browserTab?.title,browserTab?.url]);
-  useAppNavigation(destination => { if (destination === 'new-chat') { chat?.newChat(); setPage('chat'); } else setPage(destination === 'home' ? 'chat' : destination); });
+  const [connect, setConnect] = useState(false);
+  useAppNavigation(destination => { if (destination === 'connect') { setConnect(true); return; } if (destination === 'new-chat') { chat?.newChat(); setPage('chat'); } else setPage(destination === 'home' ? 'chat' : destination); });
   // A window opened for one chat (⌘O) carries `#chat=<id>`: open that chat once the list is in.
   useEffect(() => { const c = new ConversationsController(client); setChat(c); const linked = chatFromLink(window.location.hash);
     void c.load().then(() => {
@@ -191,6 +193,8 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   const phone = isPhoneShell();
   const [rail, setRail] = useState(!phone);
   useEffect(() => { if (phone) setRail(false); }, [phone, chatState?.activeId]);
+  // Live check: the command box shows a project's name, never its id.
+  useEffect(() => { paletteMemory?.setProjectNames(Object.fromEntries((chatState?.projects ?? []).flatMap(p => [[p.id, p.name], ...(p.slug ? [[p.slug, p.name]] : [])]))); }, [paletteMemory, chatState?.projects]);
   // With the phone keyboard up the page keeps its place: its height follows the visible part, and it never scrolls (no sideways slide).
   useEffect(() => {
     const vv = phone ? window.visualViewport : null; if (!vv) return;
@@ -379,6 +383,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
     <CommandPalette open={palette} commands={commands} onClose={() => setPalette(false)}
       search={chat && search && user.role !== 'guest' ? { controller: search.palette, onOpen: (id, messageId) => { void chat.openAt(id, messageId); setPage('chat'); } } : undefined}
       memory={paletteMemory && !phone && user.role !== 'guest' ? { controller: paletteMemory, onOpen: h => { setMemoryFocus(f => ({ drawerId: h.drawerId, memoryId: h.id, n: (f?.n ?? 0) + 1 })); setPage('memory'); }, onShowAll: q => { setMemoryFocus(f => ({ query: q, n: (f?.n ?? 0) + 1 })); setPage('memory'); } } : undefined}/>
+    {connect && <ConnectSheet onClose={() => setConnect(false)}/>}
   </div></ComputerDevicesProvider>;
 }
 

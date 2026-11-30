@@ -30,7 +30,7 @@ test('bundled permissions IPC rejects remote frames and cannot continue before f
   const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
   const { pathToFileURL } = require('node:url');
   const source = fs.readFileSync(path.join(__dirname, '../src/main.cjs'), 'utf8');
-  const start = source.indexOf('// Native permission controls'), end = source.indexOf('const fromWelcome =', start);
+  const start = source.indexOf('// Native permission controls'), end = source.indexOf('const fromFailed =', start);
   const PAGES = '/test/pages', frame = { url: pathToFileURL(path.join(PAGES, 'permissions.html')).href }, contents = { mainFrame: frame };
   const handlers = {}, writes = []; let status = 'not-determined', advanced = 0, filesAllowed = false;
   const context = { notificationControl: { view: () => ({ notifications: 'not-requested' }) }, mainWindow: { webContents: contents }, PAGES, path, pathToFileURL, process: { platform: 'darwin' }, require: () => ({ permissionStatus, requestMicrophone, createFilePermissions: () => ({ check: async () => ({ files: filesAllowed }), view: () => ({ files: filesAllowed, folders: [] }) }) }), electron: { systemPreferences: { getMediaAccessStatus: () => status } }, shell: {}, ipcMain: { handle: (name, fn) => { handlers[name] = fn; } }, fs: { writeFileSync: (...args) => writes.push(args) }, settingsDir: () => '/test/profile', applyMode: async () => { advanced++; } };

@@ -1,5 +1,6 @@
 // F-01 / F-03: a fresh database goes setup -> owner -> login, end to end.
 // Run: node --import tsx --test test/first-run.test.mjs
+import {legalFixture} from './helpers/legal-policy-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, existsSync } from 'node:fs';
@@ -26,7 +27,9 @@ const db = getDatabase();
 await db.initialize();
 
 const app = Fastify();
-await app.register(setupRoutes);
+const legal = legalFixture();
+const { PublishedLegalPolicies } = await import('../src/auth/legal-policy.ts');
+await app.register(setupRoutes, { policies: new PublishedLegalPolicies(legal.fetcher) });
 await app.register(authRoutes);
 await app.register(credentialsRoutes); // F-03: must register on a fresh DB
 await app.ready();
@@ -55,7 +58,7 @@ test('fresh install: setup is required and the wizard steps are open', async () 
 
 test('setup -> owner -> complete', async () => {
   // INSTALLER-07: `agent-player setup` issues the one-time token.
-  const admin = await post('/api/setup/admin', { ...OWNER, setupToken: issueSetupToken() });
+  const admin = await post('/api/setup/admin', { ...OWNER, setupToken: issueSetupToken(), legalAcceptance: legal.acceptance });
   assert.equal(admin.statusCode, 200, admin.body);
 
   // An owner now exists: status says done (so the UI goes to login) and the

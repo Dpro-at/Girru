@@ -1,5 +1,6 @@
 // FIRSTRUN-01: a new owner gets the setup steps once; tools, local model and the Welcome chat.
 // Run: node --import tsx --test test/first-run-steps.test.mjs
+import {legalFixture} from './helpers/legal-policy-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync, chmodSync } from 'node:fs';
@@ -32,7 +33,9 @@ const { sql, one } = await import('../src/repositories/sql-steps.js');
 const db = getDatabase();
 await db.initialize();
 const app = Fastify();
-await app.register(setupRoutes);
+const legal = legalFixture();
+const { PublishedLegalPolicies } = await import('../src/auth/legal-policy.ts');
+await app.register(setupRoutes, { policies: new PublishedLegalPolicies(legal.fetcher) });
 await app.register(authRoutes);
 await app.register(firstRunRoutes,{discovery:{home:dir,roots:[dir]}});
 await app.ready();
@@ -43,7 +46,7 @@ let token = '';
 const call = (method, url, payload) => app.inject({ method, url, payload, headers: { authorization: `Bearer ${token}` } });
 
 test('a new owner discovers device sources before tools or agents; progress is owner-only and steps are remembered', async () => {
-  assert.equal((await app.inject({ method: 'POST', url: '/api/setup/admin', payload: { ...OWNER, workspaceType: 'company', companyName: 'Example Company', setupToken: issueSetupToken() } })).statusCode, 200);
+  assert.equal((await app.inject({ method: 'POST', url: '/api/setup/admin', payload: { ...OWNER, workspaceType: 'company', companyName: 'Example Company', setupToken: issueSetupToken(), legalAcceptance: legal.acceptance } })).statusCode, 200);
   token = (await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: OWNER.email, password: OWNER.password } })).json().token;
   assert.deepEqual((await call('GET', '/api/first-run')).json(), { pending: true, step: 'discovery', workspaceType: 'company', companyName: 'Example Company' });
   assert.equal((await call('PUT','/api/first-run',{step:'tools'})).statusCode,409,'discovery cannot be skipped');

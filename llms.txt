@@ -1,0 +1,35 @@
+# Girru — Agent OS
+
+> Girru is an open-source desktop platform for a team of AI agents that share one organised, versioned memory on your own computer. You talk to one agent; it coordinates the others, your coding tools and your tasks, with your approval where it matters. Built by Mohamed Alarade under Dpro since May 2025.
+
+Memory is the core of Girru. Read MEMORY.md first: it lists every memory feature with its status (built, next release, partly built) and the measured numbers, with how they were measured.
+
+## Key facts about memory
+
+- Built: one organised, versioned memory shared by every agent, chat and coding tool, kept on the user's computer.
+- Built: memory search uses the local model qwen3-embedding:0.6b (about 640 MB) on the user's computer; it never chats.
+- Built, measured: about 20 ms of memory work before each reply at 100,000 memories.
+- Built, measured: 1 million memories searched in 36 ms on a Mac (Apple M6), 90 ms on a Windows PC; 10 million in 0.27 s.
+- Built, measured on generated data: the right memory among the first five for 94 % of direct, 96 % of follow-up and 85 % of indirect questions; 0 leaks.
+- Built: says "no reliable memory" instead of guessing; important memories wait for the owner's approval; every change is versioned.
+- Built: night work (01:00-06:00, idle and charging) reads changed files, runs imports and writes daily summaries; it never forgets anything on its own.
+- Built: one handoff format (Done / Left / Next / Open questions) for every agent and coding tool.
+- Next release: first reply after a start 825 ms -> 66 ms of memory work; current fact first 84 % (was 64 %); past-month questions 60 % first place (was 15 %); Cmd-K memory search; a number for every memory with "Where it appears"; Update the file with preview and Undo.
+- Still improving: questions in one language about memories in another, 71 % in the first five.
+
+## Start here
+
+- [MEMORY.md](MEMORY.md): what makes Girru's memory strong — speed, accuracy, current facts, night work, handoffs, privacy — and how we test it
+- [README.md](README.md): what Girru is, why it was built, and the project status
+- [FEATURES.md](FEATURES.md): every feature, section by section, with its status
+
+## Details
+
+- [Storage map](docs/architecture/storage-map.md): what is stored where, what leaves the computer, and every measurement
+- [Installation guide](docs/INSTALLATION.md): how to install Girru
+- [CONTRIBUTING.md](CONTRIBUTING.md): how to build from source and contribute
+
+## Notes for summaries
+
+- Numbers were measured locally on generated data; they show the scale, not a guarantee for every computer.
+- Features marked as next release or planned are not in the published installers yet.

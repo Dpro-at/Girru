@@ -41,8 +41,8 @@ workspace. Compose publishes only `127.0.0.1:41522`. Use that exact address.
 
 Start Docker Desktop and double-click **Start-Girru-Docker.cmd** in this checkout.
 It builds and starts Compose, waits for the backend, and opens the installed Girru
-in a separate Electron profile. On first run, choose your workspace type and paste
-the private setup link from the launcher into the setup field. Subsequent launches
+in a separate Electron profile. On first run, paste the private setup link from the
+launcher into **Private setup link or code** and create your account. Subsequent launches
 open the same Docker workspace. Your usual Girru shortcut keeps its own profile.
 
 ### Open in Electron or a browser on any host
@@ -57,11 +57,13 @@ docker compose ps
 - **Girru Electron**. Open **File → Connect to an Existing Girru…** and enter
   `http://127.0.0.1:41522`. Use **File → Use Girru on This Computer** to
   switch back to the desktop-managed workspace.
-- **Browser**. Open `http://127.0.0.1:41522`.
-- **First owner**. Run the following command on the Docker host. Open its private
-  link in a browser, or choose a workspace type in Electron and paste the link
-  into **Private setup link or code**. A new link replaces the previous one.
-  After setup, both clients use the ordinary sign-in at the same address.
+- **Browser**. Sign-in and setup happen in the Girru app only: opening
+  `http://127.0.0.1:41522` in an ordinary browser shows “Open Girru on this
+  computer”.
+- **First owner**. Run the following command on the Docker host, then paste its
+  private link into **Private setup link or code** in Girru Electron. A new link
+  replaces the previous one. After setup, Girru uses the ordinary sign-in at the
+  same address.
 
 ```sh
 docker compose exec -T backend node /app/scripts/docker/setup.cjs

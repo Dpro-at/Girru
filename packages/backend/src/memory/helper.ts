@@ -22,8 +22,8 @@
  *    or at the next start) goes on from there. Failures are retried later
  *    (1 min, 5 min, 30 min, 2 h, then every 6 h); meanwhile the hash fallback
  *    stays in use.
- *  - Installing the runtime itself needs the owner's approval of the board,
- *    so a missing runtime is reported ("runtime_missing"), never installed.
+ *  - A missing runtime is reported ("runtime_missing"); the owner's Install click
+ *    (board MH-I, memory/runtime-install.ts) installs it, then this job goes on.
  *  - The state holds codes, counts and model names only: no memory text, no
  *    paths, no error text from elsewhere.
  */
@@ -31,6 +31,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import os from 'node:os';
 import { defaultOllamaUrl } from '../config/ollama-url.js';
 import { defaultDataDir } from '../config/secrets-bootstrap.js';
 import { memoryHelperEnabled } from '../services/memory-helper-switch.js';
@@ -101,8 +102,14 @@ async function findOllama(): Promise<string | null> {
     for (const e of exts) { const f = path.join(dir, 'ollama' + e); if (await exists(f)) return f; }
   }
   if (process.platform === 'darwin') {
-    const inApp = '/Applications/Ollama.app/Contents/Resources/ollama';
-    if (await exists(inApp)) return inApp;
+    // MH-I: Girru installs Ollama.app into the user's own Applications folder.
+    for (const inApp of ['/Applications/Ollama.app/Contents/Resources/ollama', path.join(os.homedir(), 'Applications', 'Ollama.app', 'Contents', 'Resources', 'ollama')]) {
+      if (await exists(inApp)) return inApp;
+    }
+  }
+  if (process.platform === 'win32' && process.env.LOCALAPPDATA) {
+    const exe = path.join(process.env.LOCALAPPDATA, 'Programs', 'Ollama', 'ollama.exe');
+    if (await exists(exe)) return exe;
   }
   return null;
 }

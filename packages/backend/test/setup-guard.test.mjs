@@ -1,5 +1,6 @@
 // S0-Q.2: first-owner guard, post-setup lock, and no fixed-password accounts.
 // Run: node --import tsx --test test/setup-guard.test.mjs
+import {legalFixture} from './helpers/legal-policy-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -24,7 +25,9 @@ const db = getDatabase();
 await db.initialize();
 
 const app = Fastify();
-await app.register(setupRoutes);
+const legal = legalFixture();
+const { PublishedLegalPolicies } = await import('../src/auth/legal-policy.ts');
+await app.register(setupRoutes, { policies: new PublishedLegalPolicies(legal.fetcher) });
 await app.register(authRoutes);
 await app.ready();
 
@@ -53,12 +56,19 @@ test('first owner: weak or published passwords are rejected, then only one owner
   const weak = await post('/api/setup/admin', { name: 'Owner', email: 'owner@example.test', password: 'admin123', setupToken });
   assert.equal(weak.statusCode, 400);
 
-  const ok = await post('/api/setup/admin', { name: 'Owner', email: 'owner@example.test', password: 'a-strong-passphrase-42', setupToken });
+  // SIGNIN-01: no owner without the published Terms and Privacy Policy, by email as by Google.
+  const noTerms = await post('/api/setup/admin', { name: 'Owner', email: 'owner@example.test', password: 'a-strong-passphrase-42', setupToken });
+  assert.equal(noTerms.statusCode, 400); assert.equal(JSON.parse(noTerms.body).code, 'legal_required');
+  const oldTerms = await post('/api/setup/admin', { name: 'Owner', email: 'owner@example.test', password: 'a-strong-passphrase-42', setupToken, legalAcceptance: { ...legal.acceptance, contentSha256: '0'.repeat(64) } });
+  assert.equal(oldTerms.statusCode, 409); assert.equal(JSON.parse(oldTerms.body).code, 'legal_changed');
+  assert.equal(db.prepare('SELECT 1 FROM users WHERE email = ?').get('owner@example.test'), undefined);
+  const ok = await post('/api/setup/admin', { name: 'Owner', email: 'owner@example.test', password: 'a-strong-passphrase-42', setupToken, legalAcceptance: legal.acceptance });
   assert.equal(ok.statusCode, 200, ok.body);
   const row = db.prepare('SELECT role FROM users WHERE email = ?').get('owner@example.test');
   assert.equal(row.role, 'owner');
+  assert.equal(db.prepare('SELECT policy_version FROM user_legal_acceptances').get().policy_version, legal.acceptance.version);
 
-  const second = await post('/api/setup/admin', { name: 'Intruder', email: 'intruder@example.test', password: 'another-strong-pass-42', setupToken: issueSetupToken() });
+  const second = await post('/api/setup/admin', { name: 'Intruder', email: 'intruder@example.test', password: 'another-strong-pass-42', setupToken: issueSetupToken(), legalAcceptance: legal.acceptance });
   assert.equal(second.statusCode, 403);
   assert.equal(db.prepare('SELECT 1 FROM users WHERE email = ?').get('intruder@example.test'), undefined);
 });

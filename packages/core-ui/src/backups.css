@@ -110,6 +110,8 @@ button.backups-kind:hover{background:var(--row-active)}
 .backups-help-toggle{margin:8px 0 0;font-size:12px}
 .backups-connect{margin-top:12px;display:inline-flex;align-items:center;gap:7px}
 .backups-cancel-connect{margin-top:10px;display:inline-flex;align-items:center;gap:6px}
+.backups-devicecode{display:flex;justify-content:center;border:1px solid var(--border);background:var(--row-active);border-radius:9px;padding:10px;margin:10px 0}
+.backups-devicecode code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:17px;font-weight:600;letter-spacing:.14em;color:var(--text)}
 .backups-keepfor{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px}
 .backups-chip{border:1px solid var(--border);border-radius:8px;background:transparent;color:var(--text);font:inherit;font-size:12.5px;padding:6px 12px;cursor:pointer}
 .backups-chip[aria-pressed=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent)}

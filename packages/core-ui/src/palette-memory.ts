@@ -23,9 +23,11 @@ export type PaletteMemoryState = Readonly<{
 
 const IDLE: PaletteMemoryState = Object.freeze({ query: '', phase: 'idle', hits: [], total: 0 });
 
-export function asHit(m: MemoryItem): PaletteMemoryHit {
+/** Live check: a project drawer's key is its id (or slug); people see its name, never the id. */
+export function asHit(m: MemoryItem, names: Readonly<Record<string, string>> = {}): PaletteMemoryHit {
   const drawerId = m.drawer.key ? `${m.drawer.kind}:${m.drawer.key}` : m.drawer.kind;
-  return { id: m.id, drawerId, text: oneLine(m.content).slice(0, 160), where: drawerName(drawerId) };
+  const name = m.drawer.kind === 'project' && m.drawer.key ? names[m.drawer.key] : undefined;
+  return { id: m.id, drawerId, text: oneLine(m.content).slice(0, 160), where: name ? drawerName(`project:${name}`) : drawerName(drawerId) };
 }
 
 /** "Show all 7 memories"; "Show all memories" when the search hit its limit. */
@@ -36,7 +38,10 @@ export function showAllLabel(total: number): string {
 export class PaletteMemoryController extends Store<PaletteMemoryState> {
   #ticket = 0;
   #timer: ReturnType<typeof setTimeout> | null = null;
+  #names: Readonly<Record<string, string>> = {};
   constructor(client: Requester) { super(IDLE, client); }
+  /** Project id or slug → its name (the shell's project list). */
+  setProjectNames(names: Readonly<Record<string, string>>) { this.#names = names; }
 
   /** Two characters or more search after a pause; less clears. */
   setQuery(raw: string) {
@@ -56,7 +61,7 @@ export class PaletteMemoryController extends Store<PaletteMemoryState> {
       const r = await this.req('POST', '/api/memory/search', { query: query.slice(0, 500), limit: SEARCH_LIMIT });
       if (t !== this.#ticket) return;
       if (r.status !== 200) { this.publish({ query, phase: 'error', hits: [], total: 0 }); return; }
-      const found = ((r.body as { memories?: MemoryItem[] }).memories ?? []).map(asHit);
+      const found = ((r.body as { memories?: MemoryItem[] }).memories ?? []).map((m) => asHit(m, this.#names));
       this.publish({ query, phase: 'ready', hits: found.slice(0, PALETTE_MEMORIES), total: found.length });
     } catch { if (t === this.#ticket) this.publish({ query, phase: 'error', hits: [], total: 0 }); }
   }

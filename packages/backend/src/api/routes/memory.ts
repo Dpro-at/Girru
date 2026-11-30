@@ -438,6 +438,18 @@ export async function memoryRoutes(fastify: FastifyInstance,options:{skipLegacyI
       });
     } catch (err) { return memoryError(reply, err); }
 
+    // Live check (Phase 4 current first): an older memory that a newer one says changed or cancelled
+    // ranks below it here too (the ⌘K box and Memory search), unless the question asks about the past.
+    try {
+      const { demoteOlderSiblings } = await import('../../memory/quality/recall.js');
+      const { asksAboutThePast } = await import('../../memory/quality/intent.js');
+      if (!asksAboutThePast(body.query) && results.length > 1) {
+        const list = results.map((r: any, i: number) => ({ c: { m: r.memory, base: Number(r.similarity) || 0, why: 'search' as const }, score: Number(r.similarity) || 0, confidence: 0.6, i, r }));
+        demoteOlderSiblings(list as never, Math.max(...list.map((x: { score: number }) => x.score)));
+        results = list.sort((a: { score: number; i: number }, b: { score: number; i: number }) => b.score - a.score || a.i - b.i).map((x: { r: unknown }) => x.r) as typeof results;
+      }
+    } catch { /* keep the search order */ }
+
     return {
       success: true,
       count: results.length,

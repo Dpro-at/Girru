@@ -1,32 +1,25 @@
-import {DproMark} from './DproMark';
-import { useEffect,useState } from 'react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { ConnectSheet } from './ConnectSheet';
 import { useAppNavigation, useAppTheme } from './app-navigation';
-import type { AppDestination } from './app-navigation';
+import { SetupSteps } from './FirstRunSetup';
+import { SetupRoad } from './ComputerStart';
 /**
- * CHAT-BUILD-01 (CH11): signed out is one screen with one action. No sidebar,
- * no locked sections, no Settings and no footer: nothing private shows before
- * sign-in. About stays in the program menu (Girru › About Girru).
+ * SIGNIN-01 (D-ONE-SIGNIN): signed out is the "Set up Girru" window itself. One card, no welcome page,
+ * no sidebar, no Settings and no footer: nothing private shows before sign-in (CH11). A new owner sees the
+ * setup steps with Account first; the steps after it (files, AI tools, team, phone) follow once signed in.
+ * `blocking` (recovery codes) keeps the same window; the codes must be dealt with before anything else.
  */
-export function PublicShell({ children, setup, notice, initialPage = 'home', blocking=false, accountStep=false }: { children: ReactNode; setup?: string; notice?: ReactNode; initialPage?: 'home' | 'account';blocking?:boolean;accountStep?:boolean }) {
-  const [page, setPage] = useState<'home' | 'account'>(accountStep?'account':initialPage);
-  useEffect(()=>{if(accountStep)setPage('account');},[accountStep]);
-  const activePage=blocking?'account':page;
+export function PublicShell({ children, steps = false, road = false, blocking = false }: { children: ReactNode; steps?: boolean; road?: boolean; blocking?: boolean }) {
   const appearance = useAppTheme();
-  // The program menu may ask for Settings while signed out: sign-in comes first.
-  useAppNavigation((to: AppDestination) => setPage(to === 'home' ? 'home' : 'account'));
-  return <div className="shell app-shell public-shell" data-theme={appearance.theme} lang="en" dir="ltr">
-    <header className="titlebar" inert={blocking}><span className="sidebar-brand"><DproMark/>Girru</span></header>
-    <main className="page-area public-content">{notice && <p role="status" className="page-notice">{notice}</p>}
-      {activePage === 'home' ? <section className="public-welcome" aria-label="Welcome">
-        <span className="public-mark" aria-hidden="true"><DproMark/></span>
-        <h1>Welcome to Girru</h1>
-        <p>Your agents and your work stay private until you sign in.</p>
-        <button className="primary" onClick={() => setPage('account')}>{setup === 'required' ? 'Finish workspace setup' : 'Sign in'}</button>
-        {setup === 'required' && <p className="fine-print">This workspace still needs its first owner.</p>}
-        {setup === 'unavailable' && <p className="fine-print" role="status">Girru’s engine is not answering yet. Sign in works once it starts.</p>}
-      </section>
-      : <div className={`public-account${setup === 'required' ? ' first-run-account' : ''}`}>{!blocking&&setup!=='required'&&<button onClick={() => setPage('home')}>Back</button>}{children}</div>}
+  // The program menu may ask for Settings or Account while signed out: sign-in comes first, so stay here.
+  // File › Connect to an Existing Girru… still works here (SIGNIN-01 D5).
+  const [connect, setConnect] = useState(false);
+  useAppNavigation(destination => { if (destination === 'connect') setConnect(true); });
+  return <div className="shell app-shell first-run-shell public-shell" data-theme={appearance.theme} data-blocking={blocking || undefined} lang="en" dir="ltr">
+    <main className="first-run-setup sign-in-window" aria-label={steps ? 'Set up Girru' : 'Sign in to Girru'}>
+      {steps && (road ? <SetupRoad at={1}/> : <SetupSteps current="Account"/>)}
+      {children}
     </main>
+    {connect && <ConnectSheet onClose={() => setConnect(false)}/>}
   </div>;
 }

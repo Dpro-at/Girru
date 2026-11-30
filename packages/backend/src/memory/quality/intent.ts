@@ -81,3 +81,29 @@ const QUESTION = /[?؟]|\b(what|who|whom|whose|where|when|which|how|why|do you (
 export function isMemoryQuestion(query: string, contentWords: number): boolean {
   return contentWords >= 2 && QUESTION.test(String(query ?? '').slice(0, 2000));
 }
+
+/**
+ * Memory Phase 4 (answer for the date asked): the end of the month a past question names, as a time
+ * ("in January 2026", "im März", "بشباط", "في كانون الثاني"), or null. Without a year: this year, or
+ * last year when that month is still ahead. Rules only; months in English, German and Arabic.
+ */
+const MONTH_INDEX: ReadonlyArray<[RegExp, number]> = [
+  [/\b(january|januar)\b|يناير|كانون الثاني/iu, 0], [/\b(february|februar)\b|فبراير|شباط/iu, 1], [/\b(march|märz|maerz)\b|مارس|آذار|اذار/iu, 2],
+  [/\b(april)\b|أبريل|ابريل|نيسان/iu, 3], [/\b(may|mai)\b|مايو|أيار|ايار/iu, 4], [/\b(june|juni)\b|يونيو|حزيران/iu, 5], [/\b(july|juli)\b|يوليو|تموز/iu, 6],
+  [/\b(august)\b|أغسطس|اغسطس|(^|[\sبفي])آب|(^|[\sبفي])اب(?=[\s؟?.,]|$)/iu, 7], [/\b(september)\b|سبتمبر|أيلول|ايلول/iu, 8], [/\b(october|oktober)\b|أكتوبر|اكتوبر|تشرين الأول|تشرين الاول/iu, 9],
+  [/\b(november)\b|نوفمبر|تشرين الثاني/iu, 10], [/\b(december|dezember)\b|ديسمبر|كانون الأول|كانون الاول/iu, 11],
+];
+export function askedMonthEnd(query: string, now = Date.now()): number | null {
+  const q = String(query ?? '').slice(0, 2000);
+  if (!(MONTH.test(q) || AR_MONTH.test(q))) return null;
+  const hit = MONTH_INDEX.find(([re]) => re.test(q));
+  if (!hit) return null;
+  const y = /\b(19|20)\d{2}\b/.exec(q);
+  const today = new Date(now);
+  let year = y ? Number(y[0]) : today.getUTCFullYear();
+  if (!y && hit[1] > today.getUTCMonth()) year -= 1;
+  return Date.UTC(year, hit[1] + 1, 1) - 1;
+}
+
+/** "before the switch", "used to", "früher", "قبل التغيير": the older state is asked, without a date. */
+export const asksTheOlderState = (query: string): boolean => PAST_STATE.test(String(query ?? '').slice(0, 2000));

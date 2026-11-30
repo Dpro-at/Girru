@@ -20,7 +20,7 @@ Being in the source does not always mean it is in an installer. The [changelog](
 
 ## 🧠 Memory
 
-Girru's memory is the centre of the system. You explain something once, and every agent, chat and coding tool can work from it, within the access you allow.
+Girru's memory is the centre of the system. You explain something once, and every agent, chat and coding tool can work from it, within the access you allow. [MEMORY.md](MEMORY.md) explains what makes it strong, with measured numbers.
 
 ### Organised memory
 
@@ -69,6 +69,7 @@ Girru's memory is the centre of the system. You explain something once, and ever
 | **Memory doctor** | A health check that finds duplicates and other problems. A fix runs only after you confirm it. | ✅ Built |
 | **Handoff notes** | When a chat goes quiet or a task run ends, a short note (done, left, next) is written so the next agent can continue. | ✅ Built |
 | **Corrected after use and open questions** | Memories that were corrected after a reply used them, and questions memory could not answer, wait in Needs you. Answer a question in place and it becomes a verified fact. | ✅ Built |
+| **Night self-test** | Every question you answered becomes a test. Each night Girru asks it again and checks your answer still comes first; the morning report says how many passed, and each failure keeps a reason. It never changes a memory. | ✅ Built (next release) |
 | **Memory health** | Remembering, saving, backups, coding apps and background jobs, each "ok" or "needs you". A read-only check runs at night and never fixes anything by itself. | ✅ Built |
 
 ### Access and privacy
@@ -83,7 +84,7 @@ Girru's memory is the centre of the system. You explain something once, and ever
 | **One person: export and forget** | Everything about one person in one file, and forget it in one action. | ✅ Built |
 | **Forgotten stays forgotten** | Forgetting removes the text and its copies; restoring an older backup does not bring it back. | ✅ Built |
 | **Sensitive facts wait for you** | Facts about health, religion, politics and other special categories are never saved by an agent on its own. Other people's contact or bank details in imports are flagged. | ✅ Built |
-| **Memory helper** | A small local model, used only for memory search, that gets ready by itself in the background. Until then memory uses an offline search that is weaker across languages. Installing the local runtime for you is still to come. | 🟡 Partly built |
+| **Memory helper** | A small local model, used only for memory search, that gets ready by itself in the background. Until then memory uses an offline search that is weaker across languages. When Ollama (the free program that runs it) is missing, Setup › Your AI tools and the helper's card say it is needed for memory and install it on your click: only from ollama.com, signature checked first (macOS, Windows; on Linux Girru types the official command into its terminal for your password). The chat model stays optional. | ✅ Built (next release) |
 
 ### One memory for your coding tools
 
@@ -121,12 +122,13 @@ Girru's memory is the centre of the system. You explain something once, and ever
 |---|---|---|
 | **Desktop app** | Girru runs as a desktop app on macOS and Windows, with a Linux build, and keeps its data on your computer. | ✅ Built |
 | **Run here or connect** | Run Girru on this computer, or connect the app to a Girru you already run elsewhere. | ✅ Built |
-| **Owner account** | The first person creates the owner account with a one-time setup code shown on this computer. | ✅ Built |
+| **Owner account** | Sign-in is the first setup step: create the owner account with Google or email and password after accepting the Terms, or sign in; the one-time setup code stays on this computer. | ✅ Built |
 | **Find what you already have** | First run looks for your projects, notes and AI tools, and you tick which folders and drives Girru may read. | ✅ Built |
 | **Your AI tools** | First run finds the coding tools installed on your computer and lets you sign in to them in a built-in terminal. | ✅ Built |
 | **Local model check** | First run recommends a free local model that fits this computer. | ✅ Built |
 | **Your team** | Pick a company size and departments, and Girru proposes a team you hire in one step. | ✅ Built |
-| **Earlier workspace** | Pick up a workspace you used before, or start a separate new one. | ✅ Built |
+| **Earlier workspace** | Girru finds a workspace you used before by itself, also after a reinstall; switch in File › Choose Workspace…. | ✅ Built |
+| **Uninstall** | Uninstall Girru asks whether to keep or delete this computer's data first; deleting needs a typed confirmation. | ✅ Built |
 | **System permissions** | One screen asks for microphone, folder, disk and notification access. | ✅ Built |
 | **Menus, tray and windows** | Native menus, a tray menu with quick actions, and chats in their own windows. | ✅ Built |
 | **Bottom bar** | Choose which sections appear in the bottom bar, drag them into order, and show Approvals only when something is waiting. | ✅ Built |
