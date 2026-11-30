@@ -28,17 +28,19 @@ function SiteIcon({link}:{link:BookmarkLink}){
  return <span className="bm-icon" data-letter style={{background:c}}>{(link.name||'?').slice(0,1).toUpperCase()}</span>;
 }
 
-/** A folder's bookmarks, dropped under its button; a folder inside opens to the side. */
-function FolderMenu({folder,onOpen,onClose,onContext,side}:{folder:BookmarkFolder|{id:'other';name:string;children:BookmarkItem[]};onOpen:(url:string,newTab:boolean)=>void;onClose:()=>void;onContext:(e:ReactMouseEvent,item:BookmarkItem)=>void;side?:boolean}){
- const ref=useRef<HTMLDivElement>(null),[sub,setSub]=useState<string|null>(null);
- useEffect(()=>{const away=(e:Event)=>{if(!side&&!ref.current?.contains(e.target as Node)&&!(e.target as HTMLElement).closest?.('.dk-menu'))onClose();};const key=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.preventDefault();onClose();}};window.addEventListener('mousedown',away,true);window.addEventListener('keydown',key,true);ref.current?.querySelector<HTMLButtonElement>('button')?.focus();return()=>{window.removeEventListener('mousedown',away,true);window.removeEventListener('keydown',key,true);};},[]);
- const links=folder.children.filter((x):x is BookmarkLink=>x.type==='link');
- return <div ref={ref} className="bm-menu" role="menu" aria-label={folder.name} data-side={side||undefined} data-covers-page>
+/** A folder's bookmarks as one plain list under its button; a folder inside shows as a small heading with its sites under it. */
+function FolderMenu({folder,onOpen,onClose,onContext}:{folder:BookmarkFolder|{id:'other';name:string;children:BookmarkItem[]};onOpen:(url:string,newTab:boolean)=>void;onClose:()=>void;onContext:(e:ReactMouseEvent,item:BookmarkItem)=>void}){
+ const ref=useRef<HTMLDivElement>(null);
+ useEffect(()=>{const away=(e:Event)=>{if(!ref.current?.contains(e.target as Node)&&!(e.target as HTMLElement).closest?.('.dk-menu'))onClose();};const key=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.preventDefault();onClose();}};window.addEventListener('mousedown',away,true);window.addEventListener('keydown',key,true);ref.current?.querySelector<HTMLButtonElement>('button')?.focus();return()=>{window.removeEventListener('mousedown',away,true);window.removeEventListener('keydown',key,true);};},[]);
+ const all:BookmarkLink[]=[];
+ const link=(x:BookmarkLink,inner=false)=>{all.push(x);return <button key={x.id} type="button" role="menuitem" title={x.url} data-inner={inner||undefined} onClick={e=>{onOpen(x.url,e.metaKey||e.ctrlKey);onClose();}} onAuxClick={e=>{if(e.button===1){onOpen(x.url,true);onClose();}}} onContextMenu={e=>onContext(e,x)}><SiteIcon link={x}/><span>{x.name}</span></button>;};
+ const rows=folder.children.map(x=>x.type==='folder'
+  ?<div key={x.id} role="group" aria-label={x.name}><p className="bm-menu-head" onContextMenu={e=>onContext(e,x)}><UiIcon name="folder" size={12}/>{x.name}</p>{x.children.length?x.children.map(y=>y.type==='link'?link(y,true):null):<p className="bm-menu-empty" data-inner>Empty</p>}</div>
+  :link(x));
+ return <div ref={ref} className="bm-menu" role="menu" aria-label={folder.name} data-covers-page>
   {!folder.children.length&&<p className="bm-menu-empty">Empty</p>}
-  {folder.children.map(x=>x.type==='folder'
-   ?<div key={x.id} className="bm-menu-sub"><button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={sub===x.id} onClick={()=>setSub(s=>s===x.id?null:x.id)} onMouseEnter={()=>setSub(x.id)} onContextMenu={e=>onContext(e,x)}><UiIcon name="folder" size={14}/><span>{x.name}</span><UiIcon name="arrow-right" size={12}/></button>{sub===x.id&&<FolderMenu folder={x} side onOpen={onOpen} onClose={onClose} onContext={onContext}/>}</div>
-   :<button key={x.id} type="button" role="menuitem" title={x.url} onMouseEnter={()=>setSub(null)} onClick={e=>{onOpen(x.url,e.metaKey||e.ctrlKey);onClose();}} onAuxClick={e=>{if(e.button===1){onOpen(x.url,true);onClose();}}} onContextMenu={e=>onContext(e,x)}><SiteIcon link={x}/><span>{x.name}</span></button>)}
-  {links.length>1&&<><hr/><button type="button" role="menuitem" onClick={()=>{links.forEach(l=>onOpen(l.url,true));onClose();}}><UiIcon name="open" size={14}/><span>Open all ({links.length})</span><small>new tabs</small></button></>}
+  {rows}
+  {all.length>1&&<><hr/><button type="button" role="menuitem" onClick={()=>{all.forEach(l=>onOpen(l.url,true));onClose();}}><UiIcon name="open" size={14}/><span>Open all ({all.length})</span></button></>}
  </div>;
 }
 
