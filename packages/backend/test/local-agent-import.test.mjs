@@ -398,3 +398,16 @@ test('first-run inventory preparation preserves explicit off and enables only an
  const enabled=await A.enableFirstRunAutomaticImport('inventory-new-owner');assert.equal(enabled.enabled,true);assert.equal(enabled.intervalMinutes,15);
  assert.ok(!Object.hasOwn(enabled,'configured'));assert.ok(!Object.hasOwn(enabled,'pending'),'private scan state never reaches the wire');
 });
+
+test('MEM-IMPORT-SELF: a project note is learned from without Girru\'s own section and line markers', async () => {
+ const {scanProjectDocuments,readProjectDocument}=await loadFile(join(backendDir,'src/memory/import/project-documents.ts'));
+ const {GIRRU_START,GIRRU_END}=await loadFile(join(backendDir,'src/memory/bridge/managed-files.ts'));
+ const folder=join(dir,'self-notes');mkdirSync(folder,{recursive:true});
+ const own='Our own rule: release on Tuesdays after the smoke test.';
+ writeFileSync(join(folder,'AGENTS.md'),`${own}\n\n${GIRRU_START}\n## Girru project memory: Falcon\n\nShared memory for every coding agent working in this folder.\n- Falcon uses ClickHouse. <!-- girru:m=abc v=2 -->\n${GIRRU_END}\n`);
+ const scan=await scanProjectDocuments('li-owner',[folder]);
+ const doc=scan.documents.find(d=>/AGENTS\.md$/.test(d.name??d.file??''))??scan.documents[0];
+ const read=await readProjectDocument('li-owner',doc.id);
+ assert.match(read.text,/Our own rule: release on Tuesdays/);
+ assert.doesNotMatch(read.text,/Shared memory for every coding agent|girru:m=|Falcon uses ClickHouse/);
+});

@@ -76,7 +76,10 @@ export async function readProjectDocument(user: string,id: string) {
  if(!/^[a-f0-9]{32}$/.test(id))return null;
  const entry=(await catalog(user))[id];if(!entry)return null;
  const {text}=await read(entry);if(hash(text)!==entry.digest)throw Error('Document changed. Scan the folder again before importing.');
- return {entry,text};
+ // MEM-IMPORT-SELF (Mac live check): Girru's own section of AGENTS.md / CLAUDE.md / GEMINI.md (between its markers) and its
+ // per-line memory markers are Girru's memory already; only the owner's own text is learned from.
+ const {outsideManaged}=await import('../bridge/managed-files.js');const {withoutFactMarks}=await import('../bridge/brief.js');
+ return {entry,text:withoutFactMarks(outsideManaged(text))};
 }
 /** DISCOVER-01: add one known project note to the private catalog (same checks as a folder scan); returns its document id. */
 export async function registerProjectDocument(user: string, root: string, file: string) {
