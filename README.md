@@ -60,6 +60,10 @@ I built it for my own work first. At my day job I look after the backend and the
 
 Today I run all of it through Girru. My agents work on several of my computers at the same time; they share one memory, hand work to each other, and I lead them all by talking to one agent that runs the whole process for me. Every step that matters waits for my approval. Work flows, and in my daily use hallucinations have become rare.
 
+In the end, Girru became my 💸 **real money printer** 💸 — not by magic, but through the work it keeps moving and the follow-up it never forgets. My agents also run an old YouTube channel of mine, and its earnings have doubled, thanks to the productivity and the discipline that came with it.
+
+*This is my own experience, not a promise: your results depend on your work.*
+
 I built this system for myself — and now for the community. *(Working across several computers is how I use Girru today; making it a ready-made feature for everyone is on the roadmap.)*
 
 ## 🧠 A memory that works for you
