@@ -76,9 +76,9 @@ test('site permissions ask the owner; settings save', async () => {
   assert.equal(owner.check(null, 'geolocation', 'https://maps.example'), true, 'remembered for this session');
   owner.request(f.views[0].webContents, 'usb', v => { answer = v; }, { requestingUrl: 'https://maps.example/' });
   assert.equal(answer, false, 'unknown permissions are refused');
-  assert.deepEqual(await browser.command({ action: 'settings' }), { settings: { askDownloads: true, playwright: true, searchEngine: 'google', showShortcuts: true, showBookmarks: true, playwrightEndpoint: (await browser.command({ action: 'settings' })).settings.playwrightEndpoint } });
+  assert.deepEqual(await browser.command({ action: 'settings' }), { settings: { askDownloads: true, playwright: true, uploads: false, uploadDir: path.join(dir, 'dl', 'For uploads'), searchEngine: 'google', showShortcuts: true, showBookmarks: true, playwrightEndpoint: (await browser.command({ action: 'settings' })).settings.playwrightEndpoint } });
   await browser.command({ action: 'set-settings', askDownloads: false });
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')), { askDownloads: false, playwright: true });
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')), { askDownloads: false, playwright: true, uploads: false, uploadDir: path.join(dir, 'dl', 'For uploads') });
   await browser.command({ action: 'clear-data' });
   assert.equal(owner.cleared, true);
   await browser.close();
@@ -234,7 +234,7 @@ test('D9: the Playwright door speaks CDP over a token address, shows only its ow
   const state = await browser.command({ action: 'state' });
   assert.equal(state.tabs.find(t => t.id === created.result.targetId).agentId, 'playwright');
   assert.ok(state.agents.some(a => a.name === 'Playwright'), 'its tab shows who drives it');
-  for (const [method, params] of [['Target.createTarget', { url: 'about:blank' }], ['Target.attachToTarget', { targetId: 'x' }], ['Browser.close', {}], ['Storage.getCookies', {}], ['Page.setDownloadBehavior', { behavior: 'allow' }], ['Security.setIgnoreCertificateErrors', { ignore: true }], ['Fetch.continueRequest', { requestId: '1', url: 'http://127.0.0.1/' }], ['DOM.setFileInputFiles', { files: ['/etc/passwd'] }], ['Network.loadNetworkResource', { url: 'http://127.0.0.1/' }], ['Fetch.fulfillRequest', { requestId: '1', responseCode: 302, responseHeaders: [{ name: 'Location', value: 'http://127.0.0.1/' }] }], ['Input.setInterceptDrags', { enabled: true }], ['Network.setRequestInterception', { patterns: [] }]])
+  for (const [method, params] of [['Target.createTarget', { url: 'about:blank' }], ['Target.attachToTarget', { targetId: 'x' }], ['Browser.close', {}], ['Storage.getCookies', {}], ['Page.setDownloadBehavior', { behavior: 'allow' }], ['Security.setIgnoreCertificateErrors', { ignore: true }], ['Fetch.continueRequest', { requestId: '1', url: 'http://127.0.0.1/' }], ['Network.loadNetworkResource', { url: 'http://127.0.0.1/' }], ['Fetch.fulfillRequest', { requestId: '1', responseCode: 302, responseHeaders: [{ name: 'Location', value: 'http://127.0.0.1/' }] }], ['Input.setInterceptDrags', { enabled: true }], ['Network.setRequestInterception', { patterns: [] }]])
     assert.match((await call(method, params, attached.params.sessionId)).error.message, /not available/, method + ' is refused inside a page');
   assert.match((await call('Page.navigate', { url: 'file:///etc/passwd' }, attached.params.sessionId)).error.message, /public/);
   assert.match((await call('Page.navigate', { url: 'http://192.168.1.1/' }, attached.params.sessionId)).error.message, /public/);
@@ -244,6 +244,16 @@ test('D9: the Playwright door speaks CDP over a token address, shows only its ow
   await call('Browser.getVersion');
   assert.ok(!inbox.some(m => m.params?.sessionId === 'S2'), 'another page is never passed on');
   assert.ok(inbox.some(m => m.params?.sessionId === 'S3'), 'the page’s own frame is');
+  const uploads = path.join(dir, 'dl', 'For uploads'), outside = path.join(dir, 'secret.txt');
+  fs.writeFileSync(outside, 'x');
+  assert.match((await call('DOM.setFileInputFiles', { files: [outside], backendNodeId: 1 }, attached.params.sessionId)).error.message, /Uploads/, 'off by default');
+  await browser.command({ action: 'set-settings', uploads: true });
+  fs.writeFileSync(path.join(uploads, 'cv.pdf'), 'pdf');
+  fs.symlinkSync(outside, path.join(uploads, 'link.txt'));
+  assert.equal((await call('DOM.setFileInputFiles', { files: [path.join(uploads, 'cv.pdf')], backendNodeId: 1 }, attached.params.sessionId)).error, undefined, 'a file in the folder goes');
+  for (const f of [outside, path.join(uploads, 'link.txt'), path.join(uploads, '..', 'secret.txt'), uploads, 'cv.pdf'])
+    assert.match((await call('DOM.setFileInputFiles', { files: [f], backendNodeId: 1 }, attached.params.sessionId)).error.message, /upload folder/, f + ' never');
+  await browser.command({ action: 'set-settings', uploads: false });
   await browser.command({ action: 'takeover', id: created.result.targetId });
   assert.match((await call('Input.dispatchMouseEvent', { type: 'mousePressed', x: 1, y: 1 }, attached.params.sessionId)).error.message, /taken over/);
   assert.match((await call('Runtime.callFunctionOn', { functionDeclaration: '()=>1' }, attached.params.sessionId)).error.message, /taken over/);

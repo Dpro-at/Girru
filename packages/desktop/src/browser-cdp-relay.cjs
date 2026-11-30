@@ -7,6 +7,8 @@
 // The WebSocket framing below is Girru's own small implementation of RFC 6455 (no package).
 const http = require('node:http');
 const { createHash, randomBytes, randomUUID } = require('node:crypto');
+const fs = require('node:fs/promises');
+const nodePath = require('node:path');
 
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const MAX_IN = 16 * 1024 * 1024;
@@ -16,9 +18,27 @@ const PAGE_DOMAINS = new Set(['Page', 'Runtime', 'DOM', 'DOMSnapshot', 'CSS', 'N
 const PAGE_TARGET = new Set(['Target.setAutoAttach', 'Target.detachFromTarget']);
 const BLOCKED = new Set(['Page.setDownloadBehavior', 'Page.crash', 'Page.close', 'Network.setBypassServiceWorker', 'Network.clearBrowserCookies', 'Network.clearBrowserCache', 'Security.setIgnoreCertificateErrors',
   // Files on this computer never go into a page through the door (uploads, dropped files).
-  'DOM.setFileInputFiles', 'Page.handleFileChooser', 'Input.setInterceptDrags', 'Input.dispatchDragEvent',
+  'Page.handleFileChooser', 'Input.setInterceptDrags', 'Input.dispatchDragEvent',
   // Requests are never loaded or rerouted outside the page's own network guard.
   'Network.loadNetworkResource', 'Network.setRequestInterception', 'Network.continueInterceptedRequest', 'Fetch.continueResponse']);
+/**
+ * BR19: files for a page come only from the owner's upload folder, and only while uploads are on. Every path is
+ * resolved (links followed) and must be a file inside that folder.
+ */
+async function uploadAllowed(files, dir) {
+  if (!dir || !Array.isArray(files) || !files.length || files.length > 20) return false;
+  let root;
+  try { root = await fs.realpath(dir); } catch { return false; }
+  for (const f of files) {
+    if (typeof f !== 'string' || !nodePath.isAbsolute(f)) return false;
+    let real;
+    try { real = await fs.realpath(f); } catch { return false; }
+    if (!real.startsWith(root + nodePath.sep)) return false;
+    try { if (!(await fs.stat(real)).isFile()) return false; } catch { return false; }
+  }
+  return true;
+}
+
 /** Whether a command may go to a page session. */
 function pageMethodAllowed(method, params) {
   if (BLOCKED.has(method)) return false;
@@ -162,7 +182,9 @@ function createCdpRelay(hooks) {
         if (!msg.sessionId) return reply(await browserCommand(msg.method, msg.params || {}));
         const s = sessions.get(msg.sessionId);
         if (!s || !hooks.tabs().some(t => t.id === s.tab.id)) throw Error('No such session');
-        if (!pageMethodAllowed(msg.method, msg.params)) throw Error(`${msg.method} is not available in Girru’s Browser`);
+        if (msg.method === 'DOM.setFileInputFiles') {
+          if (!(await uploadAllowed(msg.params?.files, hooks.uploadDir?.()))) throw Error('Uploads through Girru’s Browser are off, or the file is not in the upload folder (Settings › Browser)');
+        } else if (!pageMethodAllowed(msg.method, msg.params)) throw Error(`${msg.method} is not available in Girru’s Browser`);
         // The owner has taken this tab over: reading is fine, anything else waits until they give it back.
         if (hooks.paused(s.tab.id) && !READ_ONLY.test(msg.method)) throw Error('The owner has taken over this tab. Wait until they give it back.');
         // Page opens go to public web addresses only (the network guard checks again for every request).
@@ -228,4 +250,4 @@ function createCdpRelay(hooks) {
   };
 }
 
-module.exports = { createCdpRelay, wsConnection, pageMethodAllowed };
+module.exports = { createCdpRelay, wsConnection, pageMethodAllowed, uploadAllowed };
