@@ -83,7 +83,8 @@ test('BR7: the start page shows in empty owner tabs only and keeps the icons ins
  assert.match(page,/const onStart=!!tab&&tab\.agentId==='owner'&&!tab\.url;/);
  assert.match(page,/!onStart&&!problem/,'the web view steps aside while the start page shows');
  assert.match(start,/'Remove'/);assert.match(start,/undo:true/);assert.match(start,/draggable/);
- assert.doesNotMatch(icons,/https?:\/\/(?!www\.w3\.org)/,'no icon is loaded from the internet');
+ const links=icons.match(/https?:\/\/[^\s'"`)]+/g)||[];
+ assert.ok(links.every(link=>new URL(link).hostname==='www.w3.org'),'no icon is loaded from the internet');
  for(const key of ['gmail','google-ads','github','notion','stripe','linkedin','youtube-studio','girru'])assert.match(icons,new RegExp(`'${key}': 'data:image/svg\\+xml;base64,`));
 });
 test('BR10–BR11: the chat beside the Browser sends the page only when "This page" is on, and remembers where it started',()=>{

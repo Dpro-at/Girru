@@ -5,6 +5,13 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
+// Connection details are taken from what Girru writes (kept in memory here), the same data a real
+// program reads from the connection file; the tests never read tokens back from disk.
+const fsp = require('node:fs/promises');
+const written = new Map();
+const realWrite = fsp.writeFile;
+fsp.writeFile = async (file, data, options) => { if (typeof file === 'string' && file.includes(`${path.sep}connections${path.sep}`)) written.set(file, String(data)); return realWrite(file, data, options); };
+const conn = file => JSON.parse(written.get(file));
 const { installBrowserView } = require('../src/browser-view.cjs');
 
 function fakeElectron() {
@@ -89,13 +96,13 @@ test('agents get their own tab and sign-in store through the loopback broker', a
   const f = fakeElectron(), dir = temp();
   const browser = installBrowserView({ electron: f.electron, getWindow: () => f.win, getOrigin: () => 'http://127.0.0.1:5000', profileDir: dir, downloadsDir: path.join(dir, 'dl') });
   await browser.open();
-  const admin = JSON.parse(fs.readFileSync(browser.connectionFile, 'utf8'));
+  const admin = conn(browser.connectionFile);
   assert.equal(admin.presentation, 'embedded');
   const post = (c, route, body) => fetch(c.url + route, { method: 'POST', headers: { Authorization: 'Bearer ' + c.token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const id = 'a'.repeat(40);
   const paired = await (await post(admin, '/agents', { id, name: 'Sara', department: 'Marketing', workspaceId: 'w1' })).json();
   assert.equal(paired.connectionFile, path.join(dir, 'connections', id + '.json'));
-  const agent = JSON.parse(fs.readFileSync(paired.connectionFile, 'utf8'));
+  const agent = conn(paired.connectionFile);
   assert.equal((await post(agent, '/agents', { id: 'b'.repeat(40) })).status, 404, 'agents cannot register others');
   const snap = await (await post(agent, '/call', { name: 'browser_snapshot', arguments: {} })).json();
   assert.match(snap.content[0].text, /button "Send" \[ref=e1\]/);
@@ -126,10 +133,10 @@ test('BR7: the start page is the owner’s; an agent changes it only after the o
   const browser = installBrowserView({ electron: f.electron, getWindow: () => f.win, getOrigin: () => 'http://127.0.0.1:5000', profileDir: dir, downloadsDir: path.join(dir, 'dl') });
   await browser.open();
   assert.equal((await browser.command({ action: 'start' })).start.shortcuts.length, 8);
-  const admin = JSON.parse(fs.readFileSync(browser.connectionFile, 'utf8'));
+  const admin = conn(browser.connectionFile);
   const post = (c, route, body) => fetch(c.url + route, { method: 'POST', headers: { Authorization: 'Bearer ' + c.token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
   const paired = await post(admin, '/agents', { id: 'e'.repeat(40), name: 'Sara', workspaceId: 'w' });
-  const agent = JSON.parse(fs.readFileSync(paired.connectionFile, 'utf8'));
+  const agent = conn(paired.connectionFile);
   assert.match((await post(agent, '/call', { name: 'browser_start_shortcuts', arguments: { action: 'list' } })).content[0].text, /1\. Gmail/);
   const answer = async label => { for (let i = 0; i < 50; i++) { const { prompts } = await browser.command({ action: 'prompts' }); if (prompts.length) return browser.command({ action: 'respond-prompt', prompt: prompts[0].id, button: prompts[0].actions.find(a => a.label === label).id }); await new Promise(r => setTimeout(r, 10)); } throw Error('no prompt'); };
   const no = post(agent, '/call', { name: 'browser_start_shortcuts', arguments: { action: 'add', name: 'Stripe docs', url: 'https://docs.stripe.com/' } });
@@ -185,9 +192,9 @@ test('BR18: an agent lists bookmarks and adds one only after the owner says yes'
   const browser = installBrowserView({ electron: f.electron, getWindow: () => f.win, getOrigin: () => 'http://127.0.0.1:5000', profileDir: dir, downloadsDir: path.join(dir, 'dl') });
   await browser.open();
   await browser.command({ action: 'set-bookmarks', bar: [{ type: 'folder', name: 'Clients', children: [{ type: 'link', name: 'Acme', url: 'https://acme.example/' }] }], other: [] });
-  const admin = JSON.parse(fs.readFileSync(browser.connectionFile, 'utf8'));
+  const admin = conn(browser.connectionFile);
   const post = (c, route, body) => fetch(c.url + route, { method: 'POST', headers: { Authorization: 'Bearer ' + c.token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
-  const agent = JSON.parse(fs.readFileSync((await post(admin, '/agents', { id: 'f'.repeat(40), name: 'Omar', workspaceId: 'w' })).connectionFile, 'utf8'));
+  const agent = conn((await post(admin, '/agents', { id: 'f'.repeat(40), name: 'Omar', workspaceId: 'w' })).connectionFile);
   assert.match((await post(agent, '/call', { name: 'browser_bookmarks', arguments: {} })).content[0].text, /Acme — https:\/\/acme\.example\/ \(Bookmarks bar › Clients\)/);
   const answer = async label => { for (let i = 0; i < 50; i++) { const { prompts } = await browser.command({ action: 'prompts' }); if (prompts.length) return browser.command({ action: 'respond-prompt', prompt: prompts[0].id, button: prompts[0].actions.find(a => a.label === label).id }); await new Promise(r => setTimeout(r, 10)); } throw Error('no prompt'); };
   const yes = post(agent, '/call', { name: 'browser_bookmarks', arguments: { action: 'add', name: 'Docs', url: 'https://93.184.215.14/' } });
@@ -202,9 +209,9 @@ test('BR2: an agent tab keeps a short History of what the agent did, never what 
   const f = fakeElectron(), dir = temp();
   const browser = installBrowserView({ electron: f.electron, getWindow: () => f.win, getOrigin: () => 'http://127.0.0.1:5000', profileDir: dir, downloadsDir: path.join(dir, 'dl') });
   await browser.open();
-  const admin = JSON.parse(fs.readFileSync(browser.connectionFile, 'utf8'));
+  const admin = conn(browser.connectionFile);
   const post = (c, route, body) => fetch(c.url + route, { method: 'POST', headers: { Authorization: 'Bearer ' + c.token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
-  const agent = JSON.parse(fs.readFileSync((await post(admin, '/agents', { id: '9'.repeat(40), name: 'Sara', workspaceId: 'w' })).connectionFile, 'utf8'));
+  const agent = conn((await post(admin, '/agents', { id: '9'.repeat(40), name: 'Sara', workspaceId: 'w' })).connectionFile);
   await post(agent, '/call', { name: 'browser_navigate', arguments: { url: 'http://93.184.215.14/report' } });
   await post(agent, '/call', { name: 'browser_type', arguments: { ref: 'e1', element: 'Password', text: 'secret-value' } });
   const tab = (await browser.command({ action: 'state' })).tabs.find(t => t.agentId === '9'.repeat(40));
@@ -270,9 +277,9 @@ test('agent and Playwright tabs keep a real size off-screen while not shown, so 
   const f = fakeElectron(), dir = temp();
   const browser = installBrowserView({ electron: f.electron, getWindow: () => f.win, getOrigin: () => 'http://127.0.0.1:5000', profileDir: dir, downloadsDir: path.join(dir, 'dl') });
   await browser.open();
-  const admin = JSON.parse(fs.readFileSync(browser.connectionFile, 'utf8'));
+  const admin = conn(browser.connectionFile);
   const post = (c, route, body) => fetch(c.url + route, { method: 'POST', headers: { Authorization: 'Bearer ' + c.token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
-  const agent = JSON.parse(fs.readFileSync((await post(admin, '/agents', { id: '8'.repeat(40), name: 'Sara', workspaceId: 'w' })).connectionFile, 'utf8'));
+  const agent = conn((await post(admin, '/agents', { id: '8'.repeat(40), name: 'Sara', workspaceId: 'w' })).connectionFile);
   await post(agent, '/call', { name: 'browser_snapshot', arguments: {} });
   const view = f.views.find(v => v.opts.webPreferences.partition.startsWith('persist:girru-browser-agent-'));
   assert.equal(view.opts.webPreferences.backgroundThrottling, false);
