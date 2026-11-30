@@ -83,7 +83,7 @@ Girru's memory is the centre of the system. You explain something once, and ever
 | **One person: export and forget** | Everything about one person in one file, and forget it in one action. | ✅ Built |
 | **Forgotten stays forgotten** | Forgetting removes the text and its copies; restoring an older backup does not bring it back. | ✅ Built |
 | **Sensitive facts wait for you** | Facts about health, religion, politics and other special categories are never saved by an agent on its own. Other people's contact or bank details in imports are flagged. | ✅ Built |
-| **Memory helper** | A small local model, used only for memory search, that gets ready by itself in the background. Until then memory uses an offline search that is weaker across languages. Installing the local runtime for you is still to come. | 🟡 Partly built |
+| **Memory helper** | A small local model, used only for memory search, that gets ready by itself in the background. Until then memory uses an offline search that is weaker across languages. When Ollama (the free program that runs it) is missing, Setup › Your AI tools and the helper's card say it is needed for memory and install it on your click: only from ollama.com, signature checked first (macOS, Windows; on Linux Girru types the official command into its terminal for your password). The chat model stays optional. | ✅ Built (next release) |
 
 ### One memory for your coding tools
 

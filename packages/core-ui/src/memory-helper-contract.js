@@ -12,6 +12,12 @@
 export const MEMORY_HELPER_PATH = '/api/memory/helper';
 export const MEMORY_HELPER_RETRY_PATH = '/api/memory/helper/retry';
 export const MEMORY_HELPER_SETTINGS_PATH = '/api/memory/helper/settings';
+/** Board MH-I: install Ollama now (the owner's click). */
+export const MEMORY_HELPER_INSTALL_PATH = '/api/memory/helper/install';
+const INSTALL_PHASES = ['idle', 'downloading', 'verifying', 'installing', 'done', 'failed', 'terminal'];
+const INSTALL_ERRORS = ['network', 'stalled', 'disk_full', 'too_large', 'signature', 'install', 'unsupported', 'not_https'];
+/** The only command the page may type into Girru's terminal for it (Linux): the official installer, sent by the server. */
+export const OLLAMA_LINUX_COMMAND_RE = /^curl -fsSL https:\/\/ollama\.com\/install\.sh \| sh$/;
 const RAM_MODES = ['auto', 'light', 'custom'];
 export const HELPER_PHASES = ['waiting', 'checking', 'starting_runtime', 'downloading', 'verifying', 'reembedding', 'ready', 'fallback'];
 const REASONS = ['hash_chosen', 'not_loopback', 'runtime_missing', 'runtime_not_running', 'download_failed', 'model_not_answering'];
@@ -20,10 +26,10 @@ const count = x => (Number.isFinite(x) && x >= 0 ? Math.floor(x) : 0);
 const when = x => (typeof x === 'string' && x.length <= 40 && Number.isFinite(Date.parse(x)) ? x : null);
 const name = x => (typeof x === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/.test(x) ? x : null);
 
-export function memoryHelperRoute(path) { return path === MEMORY_HELPER_PATH || path === MEMORY_HELPER_RETRY_PATH || path === MEMORY_HELPER_SETTINGS_PATH; }
+export function memoryHelperRoute(path) { return path === MEMORY_HELPER_PATH || path === MEMORY_HELPER_RETRY_PATH || path === MEMORY_HELPER_SETTINGS_PATH || path === MEMORY_HELPER_INSTALL_PATH; }
 export function allowedMemoryHelper(method, path, body) {
   if (path === MEMORY_HELPER_PATH) return method === 'GET' && body === undefined;
-  if (path === MEMORY_HELPER_RETRY_PATH) return method === 'POST' && body === undefined;
+  if (path === MEMORY_HELPER_RETRY_PATH || path === MEMORY_HELPER_INSTALL_PATH) return method === 'POST' && body === undefined;
   if (path === MEMORY_HELPER_SETTINGS_PATH) {
     if (method !== 'PUT' || !record(body) || !Object.keys(body).length || Object.keys(body).some(k => k !== 'ram' && k !== 'worker')) return false;
     if ('ram' in body) {
@@ -53,6 +59,14 @@ export function helperStatus(x) {
   };
 }
 
+/** MH-I: how installing Ollama stands (phase, bytes, a code; the Linux command only when it is the official one). */
+export function helperInstall(x) {
+  const v = record(x) ? x : {};
+  const phase = INSTALL_PHASES.includes(v.phase) ? v.phase : 'idle';
+  return { phase, completedBytes: count(v.completedBytes), sizeBytes: Number.isFinite(v.sizeBytes) && v.sizeBytes > 0 ? Math.floor(v.sizeBytes) : null,
+    error: INSTALL_ERRORS.includes(v.error) ? v.error : null, command: phase === 'terminal' && typeof v.command === 'string' && OLLAMA_LINUX_COMMAND_RE.test(v.command) ? v.command : null };
+}
+
 /** MEM-PANEL-01: the RAM line (bytes; unknown available = null). */
 export function helperRam(x) {
   const v = record(x) ? x : {};
@@ -73,7 +87,8 @@ export function memoryHelperResponse(path, status, body) {
   if (status !== 200) return { code: record(body) && typeof body.code === 'string' && /^[a-z_]{1,40}$/.test(body.code) ? body.code : 'unavailable' };
   const v = record(body) ? body : {};
   if (path === MEMORY_HELPER_RETRY_PATH) return { started: v.started === true };
+  if (path === MEMORY_HELPER_INSTALL_PATH) return { install: helperInstall(v.install) };
   if (path === MEMORY_HELPER_SETTINGS_PATH) return { settings: helperSettings(v.settings), ram: helperRam(v.ram), candidates: helperCandidates(v.candidates) };
   const row = record(v.row) ? v.row : {};
-  return { status: helperStatus(v.status), row: { state: row.state === 'needs_you' ? 'needs_you' : 'ok' }, ram: helperRam(v.ram), settings: helperSettings(v.settings), candidates: helperCandidates(v.candidates) };
+  return { status: helperStatus(v.status), row: { state: row.state === 'needs_you' ? 'needs_you' : 'ok' }, ram: helperRam(v.ram), settings: helperSettings(v.settings), candidates: helperCandidates(v.candidates), install: helperInstall(v.install) };
 }

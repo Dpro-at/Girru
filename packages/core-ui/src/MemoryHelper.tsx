@@ -10,8 +10,8 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { Store } from './memory-store';
 import type { Requester } from './memory-store';
-import { MEMORY_HELPER_PATH, MEMORY_HELPER_RETRY_PATH, MEMORY_HELPER_SETTINGS_PATH } from './memory-helper-contract.js';
-import type { HelperRam, HelperReply, HelperSettings, HelperSettingsReply, HelperStatus, WorkerCandidate } from './memory-helper-contract.js';
+import { MEMORY_HELPER_INSTALL_PATH, MEMORY_HELPER_PATH, MEMORY_HELPER_RETRY_PATH, MEMORY_HELPER_SETTINGS_PATH } from './memory-helper-contract.js';
+import type { HelperInstall, HelperRam, HelperReply, HelperSettings, HelperSettingsReply, HelperStatus, WorkerCandidate } from './memory-helper-contract.js';
 import { Popover } from './desktop-ui';
 import { UiIcon } from './ui-icons';
 import { NightWorkController, nightPillWord, nightPillEnd, nightPillShort } from './MemoryNightWork';
@@ -24,17 +24,20 @@ export type HelperState = Readonly<{
   rate: number | null; busy: boolean;
   /** MEM-PANEL-01: the RAM line, the settings and the models that could be the night writer. */
   ram: HelperRam | null; settings: HelperSettings | null; candidates: readonly WorkerCandidate[];
+  /** Board MH-I: installing Ollama (null until the first read). */
+  install: HelperInstall | null;
 }>;
 
 /** Sent after a try now, so every place showing the helper reads it again. */
 const HELPER_CHANGED = 'girru:memory-helper';
 const ACTIVE = new Set(['waiting', 'checking', 'starting_runtime', 'downloading', 'verifying', 'reembedding']);
+const INSTALLING = new Set(['downloading', 'verifying', 'installing']);
 
 export class MemoryHelperController extends Store<HelperState> {
   #timer: ReturnType<typeof setTimeout> | undefined;
   #last: { at: number; bytes: number } | null = null;
   constructor(client: Requester, private readonly watchWhenReady = false) {
-    super({ phase: 'loading', status: null, needsYou: false, rate: null, busy: false, ram: null, settings: null, candidates: [] }, client);
+    super({ phase: 'loading', status: null, needsYou: false, rate: null, busy: false, ram: null, settings: null, candidates: [], install: null }, client);
   }
   async load(): Promise<void> {
     let r;
@@ -42,9 +45,9 @@ export class MemoryHelperController extends Store<HelperState> {
     if (this.disposed) return;
     if (!r || (r.status !== 200 && r.status !== 404 && r.status !== 403)) { this.publish({ phase: this.getSnapshot().status ? 'ready' : 'error' }); this.#next(10_000); return; }
     if (r.status !== 200) { this.publish({ phase: 'off', status: null }); return; }
-    const { status, row, ram, settings, candidates } = r.body as HelperReply;
-    this.publish({ phase: 'ready', status, needsYou: row.state === 'needs_you', rate: this.#rate(status), ram: ram ?? null, settings: settings ?? null, candidates: candidates ?? [] });
-    this.#next(ACTIVE.has(status.phase) ? 1_500 : status.phase === 'fallback' ? 30_000 : this.watchWhenReady ? 60_000 : null);
+    const { status, row, ram, settings, candidates, install } = r.body as HelperReply;
+    this.publish({ phase: 'ready', status, needsYou: row.state === 'needs_you', rate: this.#rate(status), ram: ram ?? null, settings: settings ?? null, candidates: candidates ?? [], install: install ?? null });
+    this.#next(ACTIVE.has(status.phase) || (install && INSTALLING.has(install.phase)) ? 1_500 : status.phase === 'fallback' ? 30_000 : this.watchWhenReady ? 60_000 : null);
   }
   /** "Try now" / "Try again": the job goes on where it stopped. */
   async retry(): Promise<void> {
@@ -54,6 +57,18 @@ export class MemoryHelperController extends Store<HelperState> {
     // The other places (footer pill, Health row) read again too, so they never disagree for long.
     if (typeof window !== 'undefined') window.dispatchEvent(new Event(HELPER_CHANGED));
     await this.load();
+  }
+  /** Board MH-I: the owner's Install click. Returns the install state (Linux: the command for Girru's terminal). */
+  async installRuntime(): Promise<HelperInstall | null> {
+    this.publish({ busy: true });
+    let r;
+    try { r = await this.req('POST', MEMORY_HELPER_INSTALL_PATH); } catch { r = null; }
+    this.publish({ busy: false });
+    const install = r && r.status === 200 ? (r.body as { install: HelperInstall }).install : null;
+    if (install) this.publish({ install });
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event(HELPER_CHANGED));
+    await this.load();
+    return install;
   }
   /** Settings › Memory › Memory helper: the RAM limit or the night writer. Returns null when saved, else a plain reason. */
   async saveSettings(patch: Partial<{ ram: { mode: 'auto' | 'light' | 'custom'; customGb?: number }; worker: string | null }>): Promise<string | null> {
@@ -162,6 +177,28 @@ export function rowWords(s: HelperStatus, needsYou: boolean): { line: string; wo
   }
 }
 
+// ---- Board MH-I: the Ollama row of Setup › Your AI tools ----------------------------------
+
+const INSTALL_FAILED: Readonly<Record<string, string>> = {
+  network: 'no connection', stalled: 'no connection', disk_full: 'the disk is full', too_large: 'the download was too large',
+  signature: 'the download was not signed by Ollama', not_https: 'the download was not secure', unsupported: 'not on this system', install: 'the installer stopped',
+};
+
+/** The Ollama row: what it says and which button it shows (pure). Ollama is needed for memory; the chat model stays optional. */
+export function ollamaRow(s: HelperStatus | null, i: HelperInstall | null): { line: string; state: 'ok' | 'warn' | 'problem' | null; action: 'install' | 'retry' | null } {
+  if (i && i.phase === 'downloading') return { line: `Installing Ollama · downloading${i.sizeBytes ? ` ${Math.min(99, Math.floor((i.completedBytes / i.sizeBytes) * 100))}%` : '…'}`, state: 'warn', action: null };
+  if (i && i.phase === 'verifying') return { line: 'Installing Ollama · checking it is the real Ollama', state: 'warn', action: null };
+  if (i && i.phase === 'installing') return { line: 'Installing Ollama…', state: 'warn', action: null };
+  if (i && i.phase === 'terminal') return { line: 'Finish in the terminal below: press Enter, then type your password', state: 'warn', action: null };
+  if (i && i.phase === 'failed' && s?.reason === 'runtime_missing') return { line: `Could not install · ${INSTALL_FAILED[i.error ?? 'install'] ?? 'try again'}`, state: 'problem', action: 'retry' };
+  if (!s) return { line: 'Looking at this computer…', state: null, action: null };
+  if (s.reason === 'runtime_missing') return { line: 'Not installed · needed for memory', state: null, action: 'install' };
+  if (s.phase === 'ready') return { line: 'Installed · memory ready', state: 'ok', action: null };
+  if (s.phase === 'downloading') return { line: `Installed · getting memory ready${s.sizeBytes ? ` ${Math.min(99, Math.floor((s.completedBytes / s.sizeBytes) * 100))}%` : ''}`, state: 'warn', action: null };
+  if (s.runtime.installed || s.runtime.running || i?.phase === 'done') return { line: 'Installed · getting memory ready', state: 'warn', action: null };
+  return { line: 'Looking at this computer…', state: null, action: null };
+}
+
 // ---- The pill and its popover (M1–M3) --------------------------------------------------
 
 function Progress({ s }: { s: HelperStatus }) {
@@ -169,7 +206,7 @@ function Progress({ s }: { s: HelperStatus }) {
 }
 
 /** The popover the pill opens (M1): what it is, how far, and after a failure what happens next. */
-export function HelperDetails({ st, onRetry }: { st: HelperState; onRetry: () => void }) {
+export function HelperDetails({ st, onRetry, onInstall }: { st: HelperState; onRetry: () => void; onInstall?: () => void }) {
   const s = st.status; if (!s) return null;
   const size = s.sizeBytes ? `${mb(s.sizeBytes)} MB` : 'about 640 MB';
   const failed = s.phase === 'fallback' && !chosenBasic(s);
@@ -183,11 +220,14 @@ export function HelperDetails({ st, onRetry }: { st: HelperState; onRetry: () =>
     {s.phase === 'downloading' && <><Progress s={s}/><p className="fine-print" role="status">{mb(s.completedBytes)} of {mb(s.sizeBytes)} MB{timeLeft(s, st.rate) ? ` · ${timeLeft(s, st.rate)}` : ''}</p></>}
     {s.phase === 'reembedding' && <p className="fine-print" role="status">Updating the memories saved so far…</p>}
     {failed && <div className="helper-paused" role="status">
-      <b>{s.reason === 'runtime_missing' ? 'Waiting for the local runtime' : 'Download paused'}</b>
+      <b>{s.reason === 'runtime_missing' ? 'Memory needs Ollama' : 'Download paused'}</b>
       <p>{s.reason === 'runtime_missing'
-        ? 'The local runtime is not on this computer yet. Memory works meanwhile with basic recall.'
+        ? (st.install?.phase === 'terminal' && st.install.command ? `Run this in Girru's terminal, then type your password: ${st.install.command}`
+          : 'It is not on this computer, so memory finds things only by exact words. Girru installs Ollama and the search model (640 MB, once); everything stays on this computer.')
         : `${s.error === 'network' || s.error === 'stalled' ? 'No connection right now. ' : ''}Girru tries again by itself${when ? ` ${when}` : ''} and goes on where it stopped. Memory works meanwhile with basic recall.`}</p>
-      <button type="button" disabled={st.busy} onClick={onRetry}>Try now</button>
+      {s.reason === 'runtime_missing' && onInstall
+        ? <button type="button" className="primary" disabled={st.busy || (!!st.install && ['downloading', 'verifying', 'installing'].includes(st.install.phase))} onClick={onInstall}>{st.install && ['downloading', 'verifying', 'installing'].includes(st.install.phase) ? ollamaRow(s, st.install).line : 'Install Ollama'}</button>
+        : <button type="button" disabled={st.busy} onClick={onRetry}>Try now</button>}
     </div>}
   </div>;
 }
@@ -203,7 +243,7 @@ function Pill({ st, c, place }: { st: HelperState; c: MemoryHelperController; pl
       {ready ? <UiIcon name="check" size={12}/> : <span className="helper-dot" aria-hidden="true"/>}
       <span>{words}</span>
     </button>
-    <Popover open={open} onClose={() => setOpen(false)} label="Memory helper"><HelperDetails st={st} onRetry={() => void c.retry()}/></Popover>
+    <Popover open={open} onClose={() => setOpen(false)} label="Memory helper"><HelperDetails st={st} onRetry={() => void c.retry()} onInstall={() => void c.installRuntime()}/></Popover>
   </span>;
 }
 
