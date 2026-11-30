@@ -27,7 +27,10 @@ a skip link, bidi-isolated identity, native modal command dialog and labelled
 combobox/listbox. Command-K or Ctrl-K opens the palette; arrows select, Enter
 navigates, Escape dismisses. Besides commands and pages it lists chat hits and
 the three best memories by meaning (`POST /api/memory/search`); Enter opens a
-memory in Memory, and "Show all" opens Memory with the same search. Native dialog supplies modal focus containment;
+memory in Memory, and "Show all" opens Memory with the same search. A project in Memory
+opens on its memories with no view row; its panel shows where the memories came from
+(a click keeps only that kind) and opens its memory files, while Design and Databases
+open from the ⋯ menu, each with Back and Escape. Native dialog supplies modal focus containment;
 closing returns focus and navigation focuses the destination heading. No actual
 browser, screen-reader, focus-containment or responsive-rendering pass is claimed.
 English, Arabic RTL and German catalogs are included; translations are drafts.

@@ -4386,3 +4386,10 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 /* S1b: the Memory search box shows its key. */
 .dk-search .dk-search-key { margin-inline-start:auto; font:inherit; font-size:10.5px; color:var(--text-3); border:1px solid var(--border); border-radius:4px; padding:0 4px; line-height:16px; flex:none; }
 .dk-search:focus-within .dk-search-key { display:none; }
+
+/* MemorySearchProject S1c: project panel "Where its memories came from" rows (click = only that kind) and the "› view" crumb. */
+.dk-came { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.dk-came-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 6px; border: 0; border-radius: 6px; background: transparent; color: inherit; text-align: start; cursor: pointer; }
+.dk-came-row:hover { background: var(--hover, rgba(127,127,127,.12)); }
+.dk-came-row[aria-pressed="true"] { background: var(--accent-soft, rgba(127,127,127,.18)); color: var(--accent, inherit); }
+.dk-crumb { font-weight: 400; color: var(--muted, inherit); }
