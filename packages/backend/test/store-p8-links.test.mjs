@@ -224,6 +224,9 @@ test('dpro-memory handoff_write and the contract verb take blockers, files and a
     // Without a task the answers are the ones of today.
     assert.doesNotMatch((await mcpCall('claude-code', tok, folder, 'project_brief')).text, /### Task T-12/);
     // HANDOFF-SMART-REVIEW: the project's latest handoff (no task) also names the blockers and files.
+    // Each note says its format (1 today), saved and in the answer's data.
+    assert.equal(row.format, 1);
+    assert.equal((await mcpCall('claude-code', tok, folder, 'latest_handoff')).data.handoff.format, 1);
     assert.match((await mcpCall('claude-code', tok, folder, 'latest_handoff')).text, /Blockers:\n- CI is red\nFiles touched:\n- src\/login.ts/);
     // The contract verb (a session Girru started, P6) with the same fields.
     process.env.GIRRU_STORE_P6 = '1';
