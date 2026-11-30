@@ -20,7 +20,7 @@ Being in the source does not always mean it is in an installer. The [changelog](
 
 ## 🧠 Memory
 
-Girru's memory is the centre of the system. You explain something once, and every agent, chat and coding tool can work from it, within the access you allow.
+Girru's memory is the centre of the system. You explain something once, and every agent, chat and coding tool can work from it, within the access you allow. [MEMORY.md](MEMORY.md) explains what makes it strong, with measured numbers.
 
 ### Organised memory
 

@@ -121,7 +121,7 @@ Memory is the core of Girru. Every agent, chat and coding tool works from the sa
 
 **Unified memory does not mean unrestricted access.** Ownership, scope, and permissions remain part of the system.
 
-See [FEATURES.md](FEATURES.md#-memory) for every memory feature and its status, and the [storage map](docs/architecture/storage-map.md) for what is stored where, what leaves your computer, how to export or forget it, and the numbers measured locally.
+**Read [MEMORY.md](MEMORY.md) for what makes Girru's memory strong, with measured numbers.** See [FEATURES.md](FEATURES.md#-memory) for every memory feature and its status, and the [storage map](docs/architecture/storage-map.md) for what is stored where, what leaves your computer, how to export or forget it, and the numbers measured locally.
 
 Cross-provider coverage is expanding. Sharing context does not transfer a provider’s underlying model or change its training.
 
