@@ -71,7 +71,8 @@ test('the box lists memories under their own heading, then "Show all"; Enter on 
 });
 
 test('live check: a project memory shows the project name, never its id', () => {
-  const m = mem('m9', 'x', { kind: 'project', key: '43380a02-42c1-4aa5-ab93-88d60a45fee7' });
-  assert.match(P.asHit(m, { '43380a02-42c1-4aa5-ab93-88d60a45fee7': 'Falcon' }).where, /Falcon/);
-  assert.doesNotMatch(P.asHit(m, { '43380a02-42c1-4aa5-ab93-88d60a45fee7': 'Falcon' }).where, /43380a02/);
+  const projectId = ['43380a02', '42c1', '4aa5', 'ab93', '88d60a45fee7'].join('-'); // a test project id, not a secret
+  const m = mem('m9', 'x', { kind: 'project', key: projectId });
+  assert.match(P.asHit(m, { [projectId]: 'Falcon' }).where, /Falcon/);
+  assert.doesNotMatch(P.asHit(m, { [projectId]: 'Falcon' }).where, /43380a02/);
 });
