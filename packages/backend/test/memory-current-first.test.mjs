@@ -43,3 +43,32 @@ test('an explanation of the change never pushes down the memory that says it cha
   assert.equal(R.saysItChanged('داتابيس السيرفر هسه ClickHouse'), true);
   assert.equal(R.saysItChanged('the server database is MariaDB'), false);
 });
+
+const I = await import(pathToFileURL(join(process.cwd(), 'src/memory/quality/intent.ts')).href);
+
+test('the asked month: English, German, Arabic and dialect; no year means the last such month', () => {
+  const now = Date.UTC(2026, 10, 30); // 30 Nov 2026
+  assert.equal(I.askedMonthEnd('What was the server database in January 2026?', now), Date.UTC(2026, 1, 1) - 1);
+  assert.equal(I.askedMonthEnd('Was war die Datenbank im März?', now), Date.UTC(2026, 3, 1) - 1);
+  assert.equal(I.askedMonthEnd('بشباط شنو چانت خطتنا للهوستنگ؟', now), Date.UTC(2026, 2, 1) - 1);
+  assert.equal(I.askedMonthEnd('in December', Date.UTC(2026, 5, 1)), Date.UTC(2026, 0, 1) - 1, 'December not reached yet: last year');
+  assert.equal(I.askedMonthEnd('Which database do we use now?', now), null);
+  assert.equal(I.asksTheOlderState('What was it before the switch?'), true);
+});
+
+test('a past question puts the memory true at that date first; "before the switch" puts the older first', () => {
+  const old = mem('old', 'Falcon: the server database is MariaDB.', 1);
+  const nw = mem('new', 'Falcon: the server database is now ClickHouse (we switched in March 2026).', 3);
+  const list = [row(nw, 0.9), row(old, 0.72)];
+  R.preferPastSiblings(list, 0.9, { monthEnd: Date.UTC(2026, 1, 1) - 1, older: false });
+  assert.deepEqual(order(list), ['old', 'new'], 'January: the old one');
+  const later = [row(nw, 0.9), row(old, 0.72)];
+  R.preferPastSiblings(later, 0.9, { monthEnd: Date.UTC(2026, 4, 1) - 1, older: false });
+  assert.deepEqual(order(later), ['new', 'old'], 'April: the switch had happened');
+  const before = [row(nw, 0.9), row(old, 0.72)];
+  R.preferPastSiblings(before, 0.9, { monthEnd: null, older: true });
+  assert.deepEqual(order(before), ['old', 'new']);
+  const none = [row(nw, 0.9), row(old, 0.72)];
+  R.preferPastSiblings(none, 0.9, { monthEnd: null, older: false });
+  assert.deepEqual(order(none), ['new', 'old'], 'not a past question: unchanged');
+});
