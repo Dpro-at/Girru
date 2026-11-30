@@ -43,13 +43,25 @@ async function discover(node, backendDir, dirs, savedDir, probeCandidate = probe
   return Promise.all(dirs.map(dir => saved && dir === savedDir ? saved : probeCandidate(node, backendDir, dir)));
 }
 
+/**
+ * SIGNIN-01 (D-ONE-SIGNIN): Girru picks the workspace by itself — no welcome page, no choice to make.
+ * The saved one when it still opens; else the newest workspace that has an owner (an earlier installation is
+ * found by itself, also after the program was removed and installed again). Data that cannot be opened is never
+ * treated as a new installation and never touched: { kind: 'unreadable' } or, for a saved folder that is gone,
+ * { kind: 'missing' } — the start page then explains it and offers a new workspace beside it.
+ * File › Choose Workspace… stays for switching by hand.
+ */
 function decide(rows, savedDir) {
   const saved = savedDir && rows.find(r => r.dir === savedDir);
-  if (saved?.state === 'existing') return { kind: 'existing', dir: saved.dir };
-  // Never interpret a broken database or stale saved selection as a new installation.
-  if (savedDir || rows.some(r => r.state === 'unreadable')) return { kind: 'choose' };
-  if (rows.length > 0 && rows.every(r => r.state === 'missing')) return { kind: 'new' };
+  if (saved?.state === 'existing' || saved?.state === 'unconfigured') return { kind: 'existing', dir: saved.dir };
+  // A saved workspace that no longer opens never silently switches to another account's workspace.
+  if (savedDir) return { kind: saved?.state === 'unreadable' ? 'unreadable' : 'missing' };
   const owners = rows.filter(r => r.state === 'existing');
-  return owners.length === 1 ? { kind: 'existing', dir: owners[0].dir } : { kind: 'choose' };
+  if (owners.length) {
+    const used = r => { const t = typeof r.lastUsed === 'string' ? Date.parse(`${r.lastUsed.replace(' ', 'T')}Z`) : NaN; return Number.isFinite(t) ? t : -Infinity; };
+    return { kind: 'existing', dir: owners.reduce((best, r) => used(r) > used(best) ? r : best, owners[0]).dir };
+  }
+  if (rows.some(r => r.state === 'unreadable')) return { kind: 'unreadable' };
+  return { kind: 'new' };
 }
 module.exports = { candidates, probe, decide, discover };

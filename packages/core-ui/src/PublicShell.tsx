@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { ConnectSheet } from './ConnectSheet';
 import { useAppNavigation, useAppTheme } from './app-navigation';
 import { SetupSteps } from './FirstRunSetup';
 /**
@@ -10,11 +11,14 @@ import { SetupSteps } from './FirstRunSetup';
 export function PublicShell({ children, steps = false, blocking = false }: { children: ReactNode; steps?: boolean; blocking?: boolean }) {
   const appearance = useAppTheme();
   // The program menu may ask for Settings or Account while signed out: sign-in comes first, so stay here.
-  useAppNavigation(() => {});
+  // File › Connect to an Existing Girru… still works here (SIGNIN-01 D5).
+  const [connect, setConnect] = useState(false);
+  useAppNavigation(destination => { if (destination === 'connect') setConnect(true); });
   return <div className="shell app-shell first-run-shell public-shell" data-theme={appearance.theme} data-blocking={blocking || undefined} lang="en" dir="ltr">
     <main className="first-run-setup sign-in-window" aria-label={steps ? 'Set up Girru' : 'Sign in to Girru'}>
       {steps && <SetupSteps current="Account"/>}
       {children}
     </main>
+    {connect && <ConnectSheet onClose={() => setConnect(false)}/>}
   </div>;
 }

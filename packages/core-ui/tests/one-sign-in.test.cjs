@@ -54,3 +54,23 @@ test('source: Create ⇄ Sign in are linked; joining uses Google and the existin
   const session = fs.readFileSync(path.join(__dirname, '../src/session.ts'), 'utf8');
   assert.match(session, /if\(pending\.owner\)\{this\.#publish\(\{\.\.\.this\.#state,legalConsent:undefined\}\);return this\.createOwner\(\{\.\.\.pending\.owner,legalAcceptance\}\);\}/);
 });
+
+test('Connect is a sheet in the Girru window (signed in or out); Uninstall Girru… sits in Settings › About for the owner', () => {
+  const { ConnectSheet } = require('../src/ConnectSheet.tsx');
+  const html = renderToStaticMarkup(React.createElement(ConnectSheet, { onClose() {} }));
+  assert.match(html, /Connect to Girru on another computer/); assert.match(html, /id="connect-url"/);
+  for (const file of ['PublicShell.tsx', 'SignedInShell.tsx']) assert.match(fs.readFileSync(path.join(__dirname, '../src', file), 'utf8'), /destination === 'connect'/, file);
+  const settings = fs.readFileSync(path.join(__dirname, '../src/AppSettings.tsx'), 'utf8');
+  assert.match(settings, /owner&&info\?\.connection==='local'&&typeof window!=='undefined'&&window\.dproApp\?\.uninstall&&<PreferenceRow title="Uninstall Girru"/);
+});
+
+test('a Girru on a server opened in the app without a setup link asks for the private link; a plain browser does not', async () => {
+  const required = { status: 200, body: { setupComplete: false, setupRequired: true, message: 'Setup required' } };
+  globalThis.window.dproApp = { onNavigate: () => () => {}, info: async () => ({}) };
+  try {
+    const html = render(await liveClient(required));
+    assert.match(html, /Private setup link or code/); assert.match(html, /id="setup-code"/);
+    assert.doesNotMatch(html, /id="owner-password"/, 'no account form before a valid code');
+  } finally { delete globalThis.window.dproApp; }
+  assert.match(render(await liveClient(required)), /Open Girru on this computer/);
+});

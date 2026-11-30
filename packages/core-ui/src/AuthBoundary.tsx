@@ -160,9 +160,19 @@ function AccountStep({ client, setupCode, notice, onNotice, onGoogle }: { client
   const [name, setName] = useState(''); const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
   const google = useGoogleAvailable(client);
   const strength = passwordStrength(password);
-  const code = setupCode ?? '';
+  // A Girru on a server or in Docker, opened through File › Connect…, has no setup link in the window:
+  // the owner pastes the private link (or its code) printed on that computer (board FR2b). Kept in memory only.
+  const [pasted, setPasted] = useState('');
+  const pastedCode = setupCodeFromFragment(pasted.trim().replace(/^[^#]*(?=#setup=)/, '')) ?? (SETUP_CODE.test(pasted.trim()) ? pasted.trim() : null);
+  const code = setupCode ?? pastedCode ?? '';
   const busy = state.phase === 'signing-in' || state.legalConsent?.status === 'loading';
-  if (!SETUP_CODE.test(code)) return <section className="setup-pane sign-in-pane" aria-label="Create your account"><h2>Create your account</h2><p role="status">Open Girru on this computer to create your account.</p></section>;
+  if (!SETUP_CODE.test(code)) return <section className="setup-pane sign-in-pane owner-setup" aria-label="Create your account"><h2>Create your account</h2>
+    {typeof window !== 'undefined' && window.dproApp
+      ? <><p>This Girru runs on another computer. Paste the private setup link it printed (run <code>girru setup</code> there).</p>
+        <label htmlFor="setup-code">Private setup link or code</label><input id="setup-code" autoComplete="off" spellCheck={false} value={pasted} onChange={e => setPasted(e.target.value)}/>
+        {pasted.trim() && !pastedCode && <p className="owner-field-error" role="alert">That is not a Girru setup link or code.</p>}</>
+      : <p role="status">Open Girru on this computer to create your account.</p>}
+  </section>;
   const fieldError = (n: keyof typeof ownerSetupNotices) => notice === n ? <p className="owner-field-error" role="alert">{ownerSetupNotices[n]}</p> : null;
   if (mode === 'join') return <section className="setup-pane sign-in-pane" aria-label="Sign in">
     <h2>Sign in</h2>

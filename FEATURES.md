@@ -122,12 +122,13 @@ Girru's memory is the centre of the system. You explain something once, and ever
 |---|---|---|
 | **Desktop app** | Girru runs as a desktop app on macOS and Windows, with a Linux build, and keeps its data on your computer. | ✅ Built |
 | **Run here or connect** | Run Girru on this computer, or connect the app to a Girru you already run elsewhere. | ✅ Built |
-| **Owner account** | The first person creates the owner account with a one-time setup code shown on this computer. | ✅ Built |
+| **Owner account** | Sign-in is the first setup step: create the owner account with Google or email and password after accepting the Terms, or sign in; the one-time setup code stays on this computer. | ✅ Built |
 | **Find what you already have** | First run looks for your projects, notes and AI tools, and you tick which folders and drives Girru may read. | ✅ Built |
 | **Your AI tools** | First run finds the coding tools installed on your computer and lets you sign in to them in a built-in terminal. | ✅ Built |
 | **Local model check** | First run recommends a free local model that fits this computer. | ✅ Built |
 | **Your team** | Pick a company size and departments, and Girru proposes a team you hire in one step. | ✅ Built |
-| **Earlier workspace** | Pick up a workspace you used before, or start a separate new one. | ✅ Built |
+| **Earlier workspace** | Girru finds a workspace you used before by itself, also after a reinstall; switch in File › Choose Workspace…. | ✅ Built |
+| **Uninstall** | Uninstall Girru asks whether to keep or delete this computer's data first; deleting needs a typed confirmation. | ✅ Built |
 | **System permissions** | One screen asks for microphone, folder, disk and notification access. | ✅ Built |
 | **Menus, tray and windows** | Native menus, a tray menu with quick actions, and chats in their own windows. | ✅ Built |
 | **Bottom bar** | Choose which sections appear in the bottom bar, drag them into order, and show Approvals only when something is waiting. | ✅ Built |
