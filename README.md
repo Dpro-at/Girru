@@ -66,7 +66,7 @@ My agents work on several of my computers at the same time. They pass tasks to e
 
 Today I enjoy my time. I follow my work by message from my phone or my watch, and I sit at the computer for an hour or two a day to check that everything runs well. I still keep a few jobs for myself, just to stay busy — Girru could easily take over my daily invoices and send them to the companies too.
 
-In the end, Girru became my 💸 **real money printer** 💸 — not by magic, but through the work it keeps moving and the follow-up it never forgets. My agents also run an old YouTube channel of mine, and its earnings have doubled, thanks to the productivity and the discipline that came with it.
+In the end, Girru became 💸 **my money machine** 💸 — not by magic, but through the work it keeps moving and the follow-up it never forgets. My agents also run an old YouTube channel of mine, and its earnings have doubled, thanks to the productivity and the discipline that came with it.
 
 *This is my own experience, not a promise: your results depend on your work.*
 
