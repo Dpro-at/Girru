@@ -253,7 +253,7 @@ test('HANDOFF-EXACT: exact items are kept byte for byte with their hash, refused
     assert.equal(row.exact_hash, createHash('sha256').update(JSON.stringify(exact), 'utf8').digest('hex'));
     assert.equal(row.format, 2);
     const latest = await mcpCall('claude-code', tok, folder, 'latest_handoff');
-    assert.ok(latest.text.includes(`Exact items (unchanged; sha256 ${row.exact_hash}`), latest.text);
+    assert.ok(latest.text.includes(`Exact items (unchanged since saved; sha256 ${row.exact_hash}`), latest.text);
     for (const item of exact) assert.ok(latest.text.includes(`- ${JSON.stringify(item)}`), item);
     assert.deepEqual([latest.data.handoff.exact, latest.data.handoff.exactOk], [exact, true]);
     // A note whose items no longer match their hash is flagged, never shown as unchanged.
@@ -263,7 +263,7 @@ test('HANDOFF-EXACT: exact items are kept byte for byte with their hash, refused
     assert.equal(changed.data.handoff.exactOk, false);
     // Refused, not changed: a secret, an item that is too long, a control character.
     const secret = ['sk', 'ant', 'x'.repeat(24)].join('-');
-    for (const [bad, why] of [[[`key ${secret}`], /looks like a secret/], [['x'.repeat(2001)], /longer than 2000/], [['a\u0007b'], /control character/]]) {
+    for (const [bad, why] of [[[`key ${secret}`], /looks like a secret/], [['x'.repeat(2001)], /longer than 2000/], [['a\u0007b'], /control character/], [['ok\u202Egnp.exe'], /invisible or direction-changing/], [['a\u200Bb'], /invisible or direction-changing/]]) {
       await assert.rejects(mcpCall('claude-code', tok, folder, 'handoff_write', { done: ['x'], exact: bad }), (e) => why.test(e.message));
     }
     // The contract verb keeps the spaces too (other lists are trimmed).
