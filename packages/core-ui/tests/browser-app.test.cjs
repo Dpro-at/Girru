@@ -56,7 +56,7 @@ test('BROWSER-IN-01: take over, settings and clear data keep a closed schema', (
  for(const action of ['settings','clear-data'])assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action}),true);
  assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'set-settings',askDownloads:false}),true);
  for(const body of [{action:'set-settings',askDownloads:'no'},{action:'set-settings',askDownloads:true,path:'/x'},{action:'set-settings'},{action:'clear-data',partition:'x'}])assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,body),false);
- assert.deepEqual(browserAppResponse(200,{settings:{askDownloads:false,secret:'x'}}),{settings:{askDownloads:false,searchEngine:'google',showShortcuts:true,showBookmarks:true,playwright:true,uploads:false,uploadDir:'',playwrightEndpoint:null}});
+ assert.deepEqual(browserAppResponse(200,{settings:{askDownloads:false,secret:'x'}}),{settings:{askDownloads:false,searchEngine:'google',showShortcuts:true,showBookmarks:true,playwright:true,playwrightEndpoint:null}});
  const s=browserAppResponse(200,{active:null,tabs:[{id,agentId:'a',title:'t',url:'',viewport:null,driver:'Sara',paused:true,token:'secret'}],agents:[]});
  assert.equal(s.tabs[0].driver,'Sara');assert.equal(s.tabs[0].paused,true);assert.equal('token' in s.tabs[0],false);
 });
@@ -72,7 +72,7 @@ test('BR7: the start page — shortcuts, search engine and icons pass the bridge
  const view=startView({searchEngine:'bing',showShortcuts:true,shortcuts:[{id,name:'Gmail',url:'https://mail.google.com/',builtin:'gmail'},{id,name:'Evil',url:'https://e.example/',icon:'javascript:alert(1)'},{id:'x',name:'Bad id',url:'https://b.example/'},{id,name:'Page',url:'file:///etc/passwd'}]});
  assert.deepEqual(view,{searchEngine:'bing',showShortcuts:true,shortcuts:[{id,name:'Gmail',url:'https://mail.google.com/',builtin:'gmail'},{id,name:'Evil',url:'https://e.example/'}]});
  assert.deepEqual(browserAppResponse(200,{start:view}),{start:view});
- assert.deepEqual(browserAppResponse(200,{settings:{askDownloads:false,searchEngine:'brave',showShortcuts:false}}),{settings:{askDownloads:false,searchEngine:'brave',showShortcuts:false,showBookmarks:true,playwright:true,uploads:false,uploadDir:'',playwrightEndpoint:null}});
+ assert.deepEqual(browserAppResponse(200,{settings:{askDownloads:false,searchEngine:'brave',showShortcuts:false}}),{settings:{askDownloads:false,searchEngine:'brave',showShortcuts:false,showBookmarks:true,playwright:true,playwrightEndpoint:null}});
  assert.equal(searchAddress('duckduckgo','a b'),'https://duckduckgo.com/?q=a%20b');
  assert.equal(browserAddress('girru news','brave'),'https://search.brave.com/search?q=girru%20news');
  assert.equal(browserAddress('notion.so','brave'),'https://notion.so');
@@ -144,10 +144,4 @@ test('D9: the Playwright door setting and its address pass the bridge in their e
  const ok='http://127.0.0.1:51234/'+'a'.repeat(48);
  assert.equal(browserAppResponse(200,{settings:{playwright:true,playwrightEndpoint:ok}}).settings.playwrightEndpoint,ok);
  assert.equal(browserAppResponse(200,{settings:{playwright:true,playwrightEndpoint:'http://0.0.0.0:9222/'}}).settings.playwrightEndpoint,null);
-});
-test('BR19: the uploads switch and folder pass the bridge in their exact shape',()=>{
- assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'set-settings',uploads:true}),true);
- assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'set-settings',uploadDir:'/'}),false,'the folder is chosen only in the system folder picker');
- assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'pick-upload-folder'}),true);
- assert.deepEqual(browserAppResponse(200,{settings:{uploads:true,uploadDir:'/Users/x/Downloads/Girru/For uploads'}}).settings.uploads,true);
 });

@@ -45,7 +45,7 @@ async function keepDownload(from, dir, name) {
 }
 
 function installBrowserView({ electron, getWindow, getOrigin, profileDir, downloadsDir }) {
-  const { ipcMain, WebContentsView, session, app, Menu, clipboard, dialog } = electron;
+  const { ipcMain, WebContentsView, session, app, Menu, clipboard } = electron;
   const requests = []; // BR11: what the owner chose in a page's right-click menu, for the Browser page to act on
   const tabs = new Map(); // id -> { id, agentId, view, viewport, automation, driver, driverUntil }
   const agents = new Map(); // id -> { id, name, department, workspaceId, token }
@@ -56,15 +56,14 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
   const paused = new Set();
   const connectionFile = path.join(profileDir, 'connections', 'owner-runtime.json');
   const settingsFile = path.join(profileDir, 'settings.json');
-  // BR19: uploads through the Playwright door are off unless the owner turns them on, and then only from one folder.
-  let settings = { askDownloads: true, playwright: true, uploads: false, uploadDir: path.join(downloadsDir, 'For uploads') };
+  let settings = { askDownloads: true, playwright: true };
   // The owner's start page (shortcuts, search engine); site icons come through the owner's own session.
   // Icons are fetched with a session of their own (no owner sign-ins, nothing kept), public addresses only.
   const iconSession = () => { const ses = session.fromPartition('girru-browser-icons'); if (!configured.has('icons')) { configured.add('icons'); ses.setUserAgent?.(userAgent(app.userAgentFallback)); ses.setPermissionRequestHandler?.((_w, _p, cb) => cb(false)); } return ses; };
   const iconFetch = (url, opts) => iconSession().fetch(url, { ...opts, redirect: 'manual', credentials: 'omit' });
   const start = createStartStore({ profileDir, mayLoad: agentMayLoad, fetch: iconFetch });
   const bookmarks = createBookmarkStore({ profileDir, mayLoad: agentMayLoad, fetch: iconFetch });
-  void fs.readFile(settingsFile, 'utf8').then(raw => { const v = JSON.parse(raw); if (typeof v.askDownloads === 'boolean') settings.askDownloads = v.askDownloads; if (typeof v.playwright === 'boolean') settings.playwright = v.playwright; if (typeof v.uploads === 'boolean') settings.uploads = v.uploads; if (typeof v.uploadDir === 'string' && path.isAbsolute(v.uploadDir)) settings.uploadDir = v.uploadDir; }).catch(() => {});
+  void fs.readFile(settingsFile, 'utf8').then(raw => { const v = JSON.parse(raw); if (typeof v.askDownloads === 'boolean') settings.askDownloads = v.askDownloads; if (typeof v.playwright === 'boolean') settings.playwright = v.playwright; }).catch(() => {});
 
   const window = () => { const w = getWindow(); return w && !w.isDestroyed() ? w : null; };
   const trusted = event => {
@@ -299,24 +298,11 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
       case 'set-shortcuts': return { start: await start.setShortcuts(body.shortcuts) };
       case 'set-settings': {
         if (typeof body.askDownloads === 'boolean') settings.askDownloads = body.askDownloads;
-        if (typeof body.uploads === 'boolean') { settings.uploads = body.uploads; if (body.uploads) await fs.mkdir(settings.uploadDir, { recursive: true }).catch(() => {}); }
         if (typeof body.playwright === 'boolean' && body.playwright !== settings.playwright) { settings.playwright = body.playwright; await playwrightDoor(settings.playwright); }
         if (typeof body.showBookmarks === 'boolean') await bookmarks.setShowBar(body.showBookmarks);
         if (body.searchEngine !== undefined || body.showShortcuts !== undefined) await start.setSettings({ searchEngine: body.searchEngine, showShortcuts: body.showShortcuts });
         await fs.mkdir(profileDir, { recursive: true, mode: 0o700 });
         await fs.writeFile(settingsFile, JSON.stringify(settings), { mode: 0o600 });
-        return { ok: true };
-      }
-      case 'pick-upload-folder': {
-        if (!dialog) throw Error('No folder picker here');
-        const r = await dialog.showOpenDialog(window() || undefined, { title: 'Files programs may upload', defaultPath: settings.uploadDir, properties: ['openDirectory', 'createDirectory'] });
-        if (!r.canceled && r.filePaths[0]) {
-          const dir = r.filePaths[0];
-          if (path.resolve(dir) === path.parse(dir).root || path.resolve(dir) === app.getPath?.('home')) throw Error('Choose a folder just for uploads, not the whole disk or home folder');
-          settings.uploadDir = dir;
-          await fs.mkdir(profileDir, { recursive: true, mode: 0o700 });
-          await fs.writeFile(settingsFile, JSON.stringify(settings), { mode: 0o600 });
-        }
         return { ok: true };
       }
       case 'clear-data': {
@@ -412,7 +398,6 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     closeTab: id => { closeTab(id); changed(); },
     paused: id => paused.has(id),
     mayLoad: agentMayLoad,
-    uploadDir: () => (settings.uploads ? settings.uploadDir : null),
   });
   async function playwrightDoor(on) {
     if (on) {
