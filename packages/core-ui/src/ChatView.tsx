@@ -521,7 +521,9 @@ export function ChatView({ embeddedCode=false, onOpenCode, controller, mode, pro
       {onOpenCode && !phone && <button type="button" className="tool" aria-label="Open in Code" title="Open this project in Code" onClick={()=>void openChatCode()}><UiIcon name="code" size={15}/></button>}
       {canBoard && !phone && <button type="button" className="tool chat-to-board" onClick={() => cardForm ? setCardForm(null) : openCardForm()} aria-pressed={!!cardForm} aria-label="Add to board" title="Add to board (⌘B)">
         <UiIcon name="board" size={15}/></button>}
-      {((s.activeId && activeConv) || canMeet) && <button type="button" className="tool chat-more" aria-label="More for this chat" title="New meeting · Rename · Pin · Export · Remember the whole chat · Delete…" aria-haspopup="menu"
+      {/* MEETING-JOIN-01 (Mohamed): a clear, labelled button, not only inside ⋯. Hidden while a meeting is on (its bar is there). */}
+      {canMeet && !meetingMeta && <button type="button" className="chat-start-meeting" aria-label="Start meeting" title="Start a meeting with the main agent (⇧⌘M)" onClick={() => setMeetingCreate(n => n + 1)}><UiIcon name="users" size={14}/><span>Meeting</span></button>}
+      {((s.activeId && activeConv) || canMeet) && <button type="button" className="tool chat-more" aria-label="More for this chat" title="Start meeting · Rename · Pin · Export · Remember the whole chat · Delete…" aria-haspopup="menu"
         onClick={e => moreMenu.at(e, moreItems())}><UiIcon name="more" size={15}/></button>}
       <button type="button" className="tool" aria-pressed={pane !== null} aria-label={pane !== null ? 'Hide the side panel' : 'Show the side panel'} title={pane !== null ? 'Hide the side panel (⌥⌘I)' : 'Show the side panel (⌥⌘I)'}
         onClick={() => setPane(p => p === null ? 'details' : null)}><UiIcon name="inspector" size={15}/></button>

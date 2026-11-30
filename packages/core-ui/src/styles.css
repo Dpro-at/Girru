@@ -4473,3 +4473,5 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .app-shell .meeting-people .meeting-notice { margin:8px 14px; }
 .app-shell .meeting-invite-card { display:flex; align-items:center; gap:8px; margin:4px 0; padding:8px 10px; border-radius:8px; background:var(--canvas); box-shadow:inset 0 0 0 1px var(--stroke-3); font-size:12.5px; }
 .app-shell .meeting-invite-card > span { flex:1; }
+.app-shell .chat-start-meeting { display:inline-flex; align-items:center; gap:6px; min-block-size:26px; padding:0 10px; border-radius:7px; background:color-mix(in srgb,var(--accent) 12%,transparent); color:var(--accent); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 30%,transparent); font-size:12px; font-weight:600; }
+.app-shell .chat-start-meeting:hover { background:color-mix(in srgb,var(--accent) 18%,transparent); }

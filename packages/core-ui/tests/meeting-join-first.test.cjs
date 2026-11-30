@@ -59,3 +59,9 @@ test('wiring: one click starts at once, People is a side panel, ⇧⌘M and ⌥�
  assert.ok(view.includes("const own = meetingOn.current ? 'people' : 'details'"));
  assert.ok(view.includes("c.name === 'meeting_attendance' && !c.running && !c.isError && c.output ? <MeetingInviteCard"));
 });
+
+test('a clear labelled Meeting button sits in the chat toolbar (not only inside ⋯)',()=>{
+ const view=src('ChatView.tsx');
+ assert.ok(view.includes('{canMeet && !meetingMeta && <button type="button" className="chat-start-meeting" aria-label="Start meeting"'));
+ assert.ok(view.includes('<UiIcon name="users" size={14}/><span>Meeting</span></button>'));
+});
