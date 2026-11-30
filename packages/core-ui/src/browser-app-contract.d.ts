@@ -9,3 +9,5 @@ export type StartView={searchEngine:SearchEngine;showShortcuts:boolean;shortcuts
 export function startView(value:unknown):StartView;
 export function searchAddress(engine:SearchEngine,words:string):string;
 export function browserAddress(value:unknown,engine?:SearchEngine):string|null;
+export type PageContext={title:string;url:string;selection:string;text:string};
+export type PageRequest={id:string;kind:'ask'|'task'|'memory'|'watch'|'shortcut';tabId:string;selection:string;title:string;url:string};

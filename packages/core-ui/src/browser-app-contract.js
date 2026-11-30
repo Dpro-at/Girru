@@ -9,7 +9,8 @@ export function allowedBrowserApp(method,path,body){
  if(method!=='POST'||!object(body))return false;
  const keys=Object.keys(body),id=body.id===undefined||typeof body.id==='string'&&/^[a-f0-9-]{36}$/.test(body.id),only=names=>id&&keys.every(k=>['action','id',...names].includes(k));
  if(body.action==='respond-prompt')return keys.length===3&&keys.every(k=>['action','prompt','button'].includes(k))&&[body.prompt,body.button].every(x=>typeof x==='string'&&/^[A-Fa-f0-9-]{36}$/.test(x));
- if(['open','state','onboard','prompts','devices','settings','clear-data','start'].includes(body.action))return keys.join()==='action';
+ if(['open','state','onboard','prompts','devices','settings','clear-data','start','requests'].includes(body.action))return keys.join()==='action';
+ if(body.action==='page-context')return only([])&&typeof body.id==='string';
  if(body.action==='set-settings')return keys.length>=2&&keys.every(k=>['action','askDownloads','searchEngine','showShortcuts'].includes(k))&&(body.askDownloads===undefined||typeof body.askDownloads==='boolean')&&(body.showShortcuts===undefined||typeof body.showShortcuts==='boolean')&&(body.searchEngine===undefined||SEARCH_ENGINES.includes(body.searchEngine));
  if(body.action==='set-shortcuts')return keys.length===2&&Array.isArray(body.shortcuts)&&body.shortcuts.length<=20&&body.shortcuts.every(x=>object(x)&&Object.keys(x).every(k=>['id','name','url'].includes(k))&&(x.id===undefined||typeof x.id==='string'&&/^[a-f0-9-]{36}$/.test(x.id))&&typeof x.name==='string'&&x.name.length<=60&&web(x.url)&&x.url.length<=2048);
  if(['back','forward','reload','takeover','release'].includes(body.action))return only([]);
@@ -33,6 +34,8 @@ export function browserAppResponse(status,body){
  if(Number.isSafeInteger(body?.seq))return {seq:body.seq,...(typeof body.image==='string'&&body.image.length<=6000000&&/^[A-Za-z0-9+/]*={0,2}$/.test(body.image)?{image:body.image}:{})};
  if(body?.settings&&typeof body.settings==='object')return {settings:{askDownloads:body.settings.askDownloads!==false,searchEngine:SEARCH_ENGINES.includes(body.settings.searchEngine)?body.settings.searchEngine:'google',showShortcuts:body.settings.showShortcuts!==false}};
  if(object(body?.start)&&Array.isArray(body.start.shortcuts))return {start:startView(body.start)};
+ if(object(body?.page))return {page:{title:String(body.page.title||'').slice(0,200),url:web(body.page.url)?body.page.url:'',selection:String(body.page.selection||'').slice(0,4000),text:String(body.page.text||'').slice(0,20000)}};
+ if(Array.isArray(body?.requests))return {requests:body.requests.slice(0,8).filter(x=>object(x)&&['ask','task','memory','watch','shortcut'].includes(x.kind)&&typeof x.tabId==='string').map(x=>({id:String(x.id).slice(0,40),kind:x.kind,tabId:x.tabId.slice(0,40),selection:String(x.selection||'').slice(0,4000),title:String(x.title||'').slice(0,200),url:web(x.url)?x.url:''}))};
  if(body?.ok===true)return {ok:true};
  return {available:body?.available===true,running:body?.running===true};
 }

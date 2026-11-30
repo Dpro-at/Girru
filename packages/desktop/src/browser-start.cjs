@@ -63,32 +63,70 @@ function iconAddress(html, pageUrl) {
   return new URL('/favicon.ico', pageUrl).href;
 }
 
+const ICON_TIMEOUT_MS = 8000;
+
 /**
- * fetch(url) → { ok, status, headers: { get(name) }, arrayBuffer() } — the owner session's fetch, so the
- * request looks like the owner opening that site. Never throws; returns a data URL or null.
+ * Reads one address for the start page with a separate session (no owner sign-ins), public addresses only:
+ * every redirect hop is checked with mayLoad, the body is read in pieces and dropped past `limit`, and the
+ * whole read stops after ICON_TIMEOUT_MS. fetch(url, { signal }) must not follow redirects by itself.
  */
-async function fetchIcon(fetch, siteUrl) {
-  const read = async (url, limit) => {
-    const r = await fetch(url);
-    if (!r.ok) return null;
-    const bytes = Buffer.from(await r.arrayBuffer());
-    return bytes.length > limit ? null : { bytes, type: String(r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase(), url: r.url || url };
-  };
+async function guardedRead(fetch, mayLoad, url, limit) {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), ICON_TIMEOUT_MS);
   try {
-    const page = await read(siteUrl, MAX_PAGE_BYTES).catch(() => null);
+    let where = url;
+    for (let hop = 0; hop < 4; hop++) {
+      if (!webUrl(where) || !(await mayLoad(where))) return null;
+      const r = await fetch(where, { signal: stop.signal });
+      if (r.status >= 300 && r.status < 400) {
+        const next = r.headers.get('location');
+        if (!next) return null;
+        where = new URL(next, where).href;
+        continue;
+      }
+      if (!r.ok) return null;
+      if (Number(r.headers.get('content-length') || 0) > limit) return null;
+      const type = String(r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      const chunks = []; let size = 0;
+      if (r.body && typeof r.body.getReader === 'function') {
+        const reader = r.body.getReader();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          size += value.length;
+          if (size > limit) { stop.abort(); return null; }
+          chunks.push(Buffer.from(value));
+        }
+      } else {
+        const all = Buffer.from(await r.arrayBuffer());
+        if (all.length > limit) return null;
+        chunks.push(all); size = all.length;
+      }
+      return { bytes: Buffer.concat(chunks, size), type, url: where };
+    }
+    return null;
+  } catch { return null; } finally { clearTimeout(timer); }
+}
+
+function iconData(icon, where) {
+  if (!icon || !icon.bytes.length) return null;
+  // Some sites send .ico files without a type, or as octet-stream; anything else must say it is an image.
+  const type = icon.type === 'image/vnd.microsoft.icon' || (where.endsWith('.ico') && ['', 'application/octet-stream'].includes(icon.type)) ? 'image/x-icon' : icon.type;
+  if (!ICON_TYPES.test(type)) return null;
+  const url = `data:${type};base64,${icon.bytes.toString('base64')}`;
+  return validIcon(url) ? url : null;
+}
+
+/** A site's own icon as a data URL, or null. Never throws. */
+async function fetchIcon(fetch, siteUrl, mayLoad = async () => true) {
+  try {
+    const page = await guardedRead(fetch, mayLoad, siteUrl, MAX_PAGE_BYTES);
     const where = page && page.type === 'text/html' ? iconAddress(page.bytes.toString('utf8'), page.url) : new URL('/favicon.ico', siteUrl).href;
-    if (!webUrl(where)) return null;
-    const icon = await read(where, MAX_ICON_BYTES);
-    if (!icon || !icon.bytes.length) return null;
-    // Some sites send .ico files without a type, or as octet-stream; anything else must say it is an image.
-    const type = icon.type === 'image/vnd.microsoft.icon' || (where.endsWith('.ico') && ['', 'application/octet-stream'].includes(icon.type)) ? 'image/x-icon' : icon.type;
-    if (!ICON_TYPES.test(type)) return null;
-    const url = `data:${type};base64,${icon.bytes.toString('base64')}`;
-    return validIcon(url) ? url : null;
+    return iconData(await guardedRead(fetch, mayLoad, where, MAX_ICON_BYTES), where);
   } catch { return null; }
 }
 
-function createStartStore({ profileDir, fetch }) {
+function createStartStore({ profileDir, fetch, mayLoad = async () => true }) {
   const file = path.join(profileDir, 'start.json');
   let data = null, loading = null;
   const pending = new Set();
@@ -117,7 +155,7 @@ function createStartStore({ profileDir, fetch }) {
     for (const s of data.shortcuts) {
       if (s.builtin || s.icon || pending.has(s.url) || !fetch) continue;
       pending.add(s.url);
-      void fetchIcon(fetch, s.url).then(async icon => {
+      void fetchIcon(fetch, s.url, mayLoad).then(async icon => {
         pending.delete(s.url);
         const now = data.shortcuts.find(x => x.url === s.url && !x.builtin);
         if (icon && now) { now.icon = icon; await save().catch(() => {}); }
@@ -157,10 +195,8 @@ function createStartStore({ profileDir, fetch }) {
       if (!s || !where || !fetch || pending.has(s.url)) return;
       pending.add(s.url);
       try {
-        const r = await fetch(where);
-        const bytes = r.ok ? Buffer.from(await r.arrayBuffer()) : null;
-        const type = String(r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-        if (bytes && bytes.length && bytes.length <= MAX_ICON_BYTES && ICON_TYPES.test(type)) { s.icon = `data:${type};base64,${bytes.toString('base64')}`; await save(); }
+        const icon = iconData(await guardedRead(fetch, mayLoad, where, MAX_ICON_BYTES), where);
+        if (icon) { s.icon = icon; await save(); }
       } catch { /* keep the letter */ } finally { pending.delete(s.url); }
     },
     searchUrl: words => searchUrl(data?.searchEngine || 'google', words),

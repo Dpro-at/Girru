@@ -141,3 +141,25 @@ test('BR7: the start page is the owner’s; an agent changes it only after the o
   assert.equal((await post(agent, '/call', { name: 'browser_start_shortcuts', arguments: { action: 'add', url: 'javascript:alert(1)' } })).isError, true);
   await browser.close();
 });
+
+test('BR10–BR11: the owner’s page is read only on request, and the page menu hands Girru’s actions to the Browser page', async () => {
+  const f = fakeElectron(), dir = temp();
+  let template = null;
+  f.electron.Menu = { buildFromTemplate: t => { template = t; return { popup() {} }; } };
+  const browser = installBrowserView({ electron: f.electron, getWindow: () => f.win, getOrigin: () => 'http://127.0.0.1:5000', profileDir: dir, downloadsDir: path.join(dir, 'dl') });
+  await browser.open();
+  const wc = f.views[0].webContents;
+  await wc.loadURL('https://ads.example/report');
+  wc.executeJavaScriptInIsolatedWorld = async (world, scripts) => { assert.notEqual(world, 0, 'never the page’s own world'); assert.equal(scripts.length, 1); return { selection: '€1.67', text: 'Brand — Display €1,640' }; };
+  const { tabs } = await browser.command({ action: 'state' });
+  assert.deepEqual((await browser.command({ action: 'page-context', id: tabs[0].id })).page, { title: 'Page https://ads.example/report', url: 'https://ads.example/report', selection: '€1.67', text: 'Brand — Display €1,640' });
+  wc.emit('context-menu', {}, { selectionText: '€1.67', isEditable: false });
+  const labels = template.map(i => i.label || i.role || '—');
+  assert.deepEqual(labels.slice(0, 3), ['Ask Girru', 'Add task…', 'Save to memory']);
+  assert.ok(labels.includes('Watch this page…') && labels.includes('Add to start page'));
+  template.find(i => i.label === 'Add task…').click();
+  const { requests } = await browser.command({ action: 'requests' });
+  assert.equal(requests.length, 1); assert.equal(requests[0].kind, 'task'); assert.equal(requests[0].selection, '€1.67'); assert.equal(requests[0].tabId, tabs[0].id);
+  assert.equal((await browser.command({ action: 'requests' })).requests.length, 0, 'each request is handed over once');
+  await browser.close();
+});

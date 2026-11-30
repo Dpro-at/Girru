@@ -34,7 +34,8 @@ async function keepDownload(from, dir, name) {
 }
 
 function installBrowserView({ electron, getWindow, getOrigin, profileDir, downloadsDir }) {
-  const { ipcMain, WebContentsView, session, app } = electron;
+  const { ipcMain, WebContentsView, session, app, Menu, clipboard } = electron;
+  const requests = []; // BR11: what the owner chose in a page's right-click menu, for the Browser page to act on
   const tabs = new Map(); // id -> { id, agentId, view, viewport, automation, driver, driverUntil }
   const agents = new Map(); // id -> { id, name, department, workspaceId, token }
   const prompts = new Map(); // id -> { id, texts, actions, resolve }
@@ -46,7 +47,9 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
   const settingsFile = path.join(profileDir, 'settings.json');
   let settings = { askDownloads: true };
   // The owner's start page (shortcuts, search engine); site icons come through the owner's own session.
-  const start = createStartStore({ profileDir, fetch: url => prepare(partitionFor('owner'), false).fetch(url, { redirect: 'follow' }) });
+  // Icons are fetched with a session of their own (no owner sign-ins, nothing kept), public addresses only.
+  const iconSession = () => { const ses = session.fromPartition('girru-browser-icons'); if (!configured.has('icons')) { configured.add('icons'); ses.setUserAgent?.(userAgent(app.userAgentFallback)); ses.setPermissionRequestHandler?.((_w, _p, cb) => cb(false)); } return ses; };
+  const start = createStartStore({ profileDir, mayLoad: agentMayLoad, fetch: (url, opts) => iconSession().fetch(url, { ...opts, redirect: 'manual', credentials: 'omit' }) });
   void fs.readFile(settingsFile, 'utf8').then(raw => { const v = JSON.parse(raw); if (typeof v.askDownloads === 'boolean') settings.askDownloads = v.askDownloads; }).catch(() => {});
 
   const window = () => { const w = getWindow(); return w && !w.isDestroyed() ? w : null; };
@@ -155,10 +158,38 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     wc.on('page-title-updated', changed);
     wc.on('did-navigate', changed);
     wc.on('did-navigate-in-page', changed);
+    if (agentId === 'owner') wc.on('context-menu', (_e, params) => pageMenu(tab, params));
     if (agentId === 'owner') wc.on('page-favicon-updated', (_e, icons) => { void start.pageIcon(wc.getURL(), icons).catch(() => {}); });
     // The first load of a new tab; an agent's first navigate waits for it, or the two loads race.
     tab.ready = wc.loadURL(url && webAddress(url) ? url : 'about:blank').catch(() => {});
     return tab;
+  }
+
+  // BR11: the right-click menu inside a page — the system's own menu, with Girru's actions where the text is.
+  function pageMenu(tab, params) {
+    if (!Menu || typeof Menu.buildFromTemplate !== 'function') return;
+    const wc = tab.view.webContents;
+    const selection = String(params.selectionText || '').trim().slice(0, 4000);
+    const request = kind => () => { requests.push({ id: randomUUID(), kind, tabId: tab.id, selection, title: wc.getTitle().slice(0, 200), url: wc.getURL() }); if (requests.length > 8) requests.shift(); };
+    const items = [];
+    if (params.linkURL && webAddress(params.linkURL)) items.push({ label: 'Open link in new tab', click: () => { const t = createTab('owner', params.linkURL); active = t.id; changed(); } }, { label: 'Copy link address', click: () => clipboard?.writeText(params.linkURL) }, { type: 'separator' });
+    if (selection) items.push({ label: 'Ask Girru', accelerator: 'CmdOrCtrl+J', click: request('ask') }, { label: 'Add task…', click: request('task') }, { label: 'Save to memory', click: request('memory') }, { type: 'separator' });
+    if (params.isEditable) items.push({ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }, { type: 'separator' });
+    else if (selection) items.push({ role: 'copy' }, { type: 'separator' });
+    items.push({ label: 'Back', enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() }, { label: 'Reload', click: () => wc.reload() }, { type: 'separator' });
+    if (!selection) items.push({ label: 'Ask Girru about this page', click: request('ask') });
+    items.push({ label: 'Watch this page…', click: request('watch') }, { label: 'Add to start page', click: request('shortcut') });
+    Menu.buildFromTemplate(items).popup({ window: window() || undefined });
+  }
+
+  /** BR10: the page as the owner's message sees it — only when the owner sends it. Read in an isolated world. */
+  async function pageContext(tab) {
+    const wc = tab.view.webContents;
+    const code = `(() => { const s = String(getSelection() || '').trim().slice(0, 4000); const b = document.body ? document.body.innerText : ''; return { selection: s, text: String(b).replace(/\\n{3,}/g, '\\n\\n').slice(0, 20000) }; })()`;
+    let read = { selection: '', text: '' };
+    try { const v = typeof wc.executeJavaScriptInIsolatedWorld === 'function' ? await wc.executeJavaScriptInIsolatedWorld(4242, [{ code }]) : null; if (v && typeof v === 'object') read = { selection: String(v.selection || '').slice(0, 4000), text: String(v.text || '').slice(0, 20000) }; } catch { /* the page is still loading; send what is known */ }
+    const url = wc.getURL();
+    return { title: wc.getTitle().slice(0, 200), url: url === 'about:blank' ? '' : url, ...read };
   }
 
   function closeTab(id) {
@@ -216,6 +247,8 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
       }
       case 'settings': { const v = await start.view(); return { settings: { ...settings, searchEngine: v.searchEngine, showShortcuts: v.showShortcuts } }; }
       case 'start': return { start: await start.view() };
+      case 'page-context': { if (!t || t.agentId !== 'owner') throw Error('Your tabs only'); return { page: await pageContext(t) }; }
+      case 'requests': return { requests: requests.splice(0) };
       case 'set-shortcuts': return { start: await start.setShortcuts(body.shortcuts) };
       case 'set-settings': {
         if (typeof body.askDownloads === 'boolean') settings.askDownloads = body.askDownloads;
@@ -309,6 +342,7 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     if (args.action === 'add') {
       const url = webAddress(String(args.url || ''))?.href;
       if (!url || url === 'about:blank') return { ...text('A web address (http or https) is required.'), isError: true };
+      if (!(await agentMayLoad(url))) return { ...text('Only public web addresses can go on the start page.'), isError: true };
       if (v.shortcuts.length >= 20) return { ...text('The start page already has 20 shortcuts.'), isError: true };
       const name = String(args.name || '').slice(0, 60);
       const label = await ask([`${agent.name} wants to add a shortcut to your start page`, name || url, url], ['Don’t add', 'Add']);

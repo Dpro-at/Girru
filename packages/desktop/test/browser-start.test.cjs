@@ -55,3 +55,15 @@ test('search engine and show shortcuts are the owner’s choice', async () => {
   assert.equal(searchUrl('brave', 'x'), 'https://search.brave.com/search?q=x');
   await assert.rejects(store.setSettings({ searchEngine: 'evil' }));
 });
+
+test('icon fetches stay on public addresses, follow at most a few checked redirects and stop past the size limit', async () => {
+  const mayLoad = async u => !/127\.0\.0\.1|169\.254/.test(u);
+  const redirect = to => ({ ok: false, status: 302, headers: { get: n => n === 'location' ? to : null } });
+  const seen = [];
+  const fetch = async u => { seen.push(u); return u === 'https://a.example/' ? redirect('http://169.254.169.254/latest') : reply('x', 'image/png', u); };
+  assert.equal(await fetchIcon(fetch, 'https://a.example/', mayLoad), data('x'), 'a private redirect is never followed; /favicon.ico is used');
+  assert.ok(!seen.some(u => u.includes('169.254')));
+  const big = { ok: true, status: 200, headers: { get: n => n === 'content-length' ? String(10 * 1024 * 1024) : 'image/png' }, arrayBuffer: async () => { throw Error('must not read'); } };
+  assert.equal(await fetchIcon(async () => big, 'https://b.example/', mayLoad), null);
+});
+function data(text) { return 'data:image/png;base64,' + Buffer.from(text).toString('base64'); }
