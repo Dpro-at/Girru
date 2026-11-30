@@ -45,7 +45,7 @@ type Chat = Conversation & { schedule?: { next?: string } };
  * someone works, an amber number when approvals wait for the owner.
  * Row actions are on right-click (or the menu key).
  */
-export function ConversationList({ controller, onOpen, search, onNewChat, onAddToBoard, trustClient }: { controller: ConversationsController; onOpen: () => void; search?: ChatSearchController; onNewChat?: () => void; onAddToBoard?: (id: string) => void; /** REPO-TRUST-01: the owner's session, for the outside tag and its two actions. */ trustClient?: { request: (r: never) => Promise<{ status: number; body: unknown }> } }) {
+export function ConversationList({ controller, onOpen, search, onNewChat, onAddToBoard, trustClient, onOpenInBrowser }: { controller: ConversationsController; onOpen: () => void; search?: ChatSearchController; onNewChat?: () => void; onAddToBoard?: (id: string) => void; /** REPO-TRUST-01: the owner's session, for the outside tag and its two actions. */ trustClient?: { request: (r: never) => Promise<{ status: number; body: unknown }> }; /** BR11: a chat started beside a Browser page opens that page again. */ onOpenInBrowser?: (url: string) => void }) {
   const trust = useOutsideProjects(trustClient);
   const [trustToast, setTrustToast] = useState<{ id: number; text: string; undo: boolean } | null>(null);
   const trustUndo = useRef<(() => Promise<void>) | null>(null);
@@ -96,6 +96,7 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
   const rowItems = (c: Chat): MenuItem[] => [
     { label: 'Open', icon: 'message', run: () => open(c) },
     { label: 'Open in a new window', icon: 'open', shortcut: '⌘O', run: () => openChatWindow(c.id) },
+    ...(c.origin && onOpenInBrowser ? [{ label: 'Open page in Browser', icon: 'globe' as const, run: () => onOpenInBrowser(c.origin!.url) }] : []),
     ...(s.access !== 'denied' ? [{ label: 'Continue in another folder…', icon: 'folder' as const, run: () => setContinueFrom(c.id) }] : []),
     { label: 'Rename', icon: 'pencil', run: () => setRenaming(c.id) },
     { label: c.pinned ? 'Unpin' : 'Pin', icon: 'pin', shortcut: '⌘P', run: () => void controller.pin(c.id, !c.pinned) },

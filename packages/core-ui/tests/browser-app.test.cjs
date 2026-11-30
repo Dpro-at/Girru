@@ -130,3 +130,11 @@ test('BR13–BR18: bookmarks pass the bridge only as a tree of web addresses, tw
  assert.match(page,/\.dk-menu, \[data-covers-page\]/,'the web view steps aside under Girru menus and cards');
  assert.match(page,/k==='d'&&!e\.shiftKey/);assert.match(page,/k==='b'&&e\.shiftKey/);
 });
+test('BR2/BR11: History and Open page in Browser',()=>{
+ const id='0f8fad5b-d9cb-469f-a165-70867728950e';
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'history',id}),true);
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'history'}),false);
+ assert.deepEqual(browserAppResponse(200,{history:[{at:1,agent:'Sara',text:'Opened ads.google.com',extra:'x'}]}),{history:[{at:1,agent:'Sara',text:'Opened ads.google.com'}]});
+ const list=require('node:fs').readFileSync(require('node:path').join(__dirname,'..','src','ConversationList.tsx'),'utf8');
+ assert.match(list,/c\.origin && onOpenInBrowser \? \[\{ label: 'Open page in Browser'/);
+});

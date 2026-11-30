@@ -114,6 +114,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot, client.getSnapshot);
   const [page, setPage] = useState<Page>('chat');
   // BR10: Girru's chat beside the Browser (like Code). The page goes with a message only when "This page" is on.
+  const [browserOpen,setBrowserOpen]=useState<{url:string;n:number}|null>(null);
   const [browserChat,setBrowserChat]=useState(false),[browserTab,setBrowserTab]=useState<BrowserActiveTab|null>(null),[browserAttach,setBrowserAttach]=useState(true);
   const readBrowserPage=async()=>{if(!browserTab||browserTab.agentId!=='owner'||!browserTab.url)return null;const r=await client.request({method:'POST',path:BROWSER_APP_PATH,body:{action:'page-context',id:browserTab.id}} as never);if(r.status!==200)return null;const p=(r.body as {page?:{title:string;url:string;selection:string;text:string}}).page;if(!p)return null;
    // The address goes without its query and #part: they can carry sign-in codes or private ids.
@@ -318,7 +319,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
       {placeParent[page]&&<button type="button" className="agent-return place-return" onClick={()=>setPage(placeParent[page]!)}><UiIcon name="arrow-left" size={13}/>{PARENT_LABEL[placeParent[page]!]}</button>}
       <div className="section-sidebar" ref={setSlot} hidden={page === 'chat'}/>
       {page === 'chat' && <div className="session-list">
-        {chat && <ConversationList controller={chat} search={user.role === 'guest' ? undefined : search?.side} onOpen={() => setPage('chat')} onNewChat={newChat} onAddToBoard={user.role === 'owner' ? id => { void chat.open(id).then(() => setBoardRequest(n => n + 1)); setPage('chat'); } : undefined} trustClient={user.role === 'owner' ? client : undefined}/>}
+        {chat && <ConversationList onOpenInBrowser={owner&&browser.available?url=>{setBrowserOpen(r=>({url,n:(r?.n??0)+1}));setPage('browser');}:undefined} controller={chat} search={user.role === 'guest' ? undefined : search?.side} onOpen={() => setPage('chat')} onNewChat={newChat} onAddToBoard={user.role === 'owner' ? id => { void chat.open(id).then(() => setBoardRequest(n => n + 1)); setPage('chat'); } : undefined} trustClient={user.role === 'owner' ? client : undefined}/>}
       </div>}
       {!phone&&<div className="sidebar-footer">
         <details className="account-menu"><summary className="user-chip" title="Account">
@@ -355,7 +356,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
         <section className="page page-ui mem-desk" hidden={page !== 'terminal'}><TerminalSection client={client} active={page === 'terminal'} slot={slot} onOpenTerminal={openTerminal}/></section>
       </>}
       <section className="page page-ui" hidden={page!=='code'||!!chat}><p role="status" className="fine-print">Select Code in the bottom bar to open or reconnect the project editor.</p></section>
-      <section className="page page-browser" hidden={page!=='browser'}><BrowserWorkspace client={client} active={page==='browser'} onPageRequest={pageRequest} chatOpen={browserChat} onToggleChat={()=>setBrowserChat(v=>!v)} onActiveTab={setBrowserTab} ownerName={(displayName(user)||'').split(' ')[0]||undefined} onSettings={()=>openSettings('browser')}/></section>
+      <section className="page page-browser" hidden={page!=='browser'}><BrowserWorkspace openRequest={browserOpen} client={client} active={page==='browser'} onPageRequest={pageRequest} chatOpen={browserChat} onToggleChat={()=>setBrowserChat(v=>!v)} onActiveTab={setBrowserTab} ownerName={(displayName(user)||'').split(' ')[0]||undefined} onSettings={()=>openSettings('browser')}/></section>
       {pageTask&&<Sheet title="Add task" onClose={()=>setPageTask(null)} actions={<><button type="button" onClick={()=>setPageTask(null)}>Cancel</button><button type="button" className="primary" disabled={!pageTask.title.trim()} onClick={()=>void addPageTask()}>Add to board</button></>}><form className="browser-start-form" onSubmit={e=>{e.preventDefault();void addPageTask();}}><label>Title<input autoFocus value={pageTask.title} maxLength={120} onChange={e=>setPageTask(t=>t&&({...t,title:e.target.value}))}/></label><p className="settings-page-desc">From {pageTask.request.title||bareAddress(pageTask.request.url)}. It goes to the first column of your board.</p><button type="submit" hidden/></form></Sheet>}
       {pageWatch&&client&&<ScheduleTaskSheet client={client} agents={chatState?.agents??[]} projects={chatState?.projects??[]} models={chatState?.models??[]} initialInstructions={`Open ${bareAddress(pageWatch.url)} (${pageWatch.title}) and check${pageWatch.selection?` “${pageWatch.selection.slice(0,300)}”`:' the page'}. Tell me only when it changed since the last check, and what changed.`} onClose={made=>{setPageWatch(null);if(made)setPageToast({id:Date.now(),text:'Watching this page. See it in Runs › Scheduled.',undo:false});}}/>}
       <QuietNotice toast={pageToast} onUndo={()=>setPageToast(null)} onDone={id=>setPageToast(t=>t?.id===id?null:t)}/>

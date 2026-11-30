@@ -181,3 +181,19 @@ test('BR18: an agent lists bookmarks and adds one only after the owner says yes'
   assert.equal((await post(agent, '/call', { name: 'browser_bookmarks', arguments: { action: 'add', url: 'http://192.168.1.1/' } })).isError, true, 'private addresses never');
   await browser.close();
 });
+
+test('BR2: an agent tab keeps a short History of what the agent did, never what it typed', async () => {
+  const f = fakeElectron(), dir = temp();
+  const browser = installBrowserView({ electron: f.electron, getWindow: () => f.win, getOrigin: () => 'http://127.0.0.1:5000', profileDir: dir, downloadsDir: path.join(dir, 'dl') });
+  await browser.open();
+  const admin = JSON.parse(fs.readFileSync(browser.connectionFile, 'utf8'));
+  const post = (c, route, body) => fetch(c.url + route, { method: 'POST', headers: { Authorization: 'Bearer ' + c.token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+  const agent = JSON.parse(fs.readFileSync((await post(admin, '/agents', { id: '9'.repeat(40), name: 'Sara', workspaceId: 'w' })).connectionFile, 'utf8'));
+  await post(agent, '/call', { name: 'browser_navigate', arguments: { url: 'http://93.184.215.14/report' } });
+  await post(agent, '/call', { name: 'browser_type', arguments: { ref: 'e1', element: 'Password', text: 'secret-value' } });
+  const tab = (await browser.command({ action: 'state' })).tabs.find(t => t.agentId === '9'.repeat(40));
+  const { history } = await browser.command({ action: 'history', id: tab.id });
+  assert.deepEqual(history.map(h => `${h.agent}: ${h.text}`), ['Sara: Typed in a field', 'Sara: Opened 93.184.215.14']);
+  assert.doesNotMatch(JSON.stringify(history), /secret-value/);
+  await browser.close();
+});

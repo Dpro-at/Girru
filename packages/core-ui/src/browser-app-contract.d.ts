@@ -17,3 +17,4 @@ export type BookmarkItem=BookmarkLink|BookmarkFolder;
 export type BookmarksView={bar:BookmarkItem[];other:BookmarkItem[];showBar:boolean};
 export function bookmarkTree(bar:unknown,other:unknown):boolean;
 export function bookmarksView(value:unknown):BookmarksView;
+export type HistoryLine={at:number;agent:string;text:string};

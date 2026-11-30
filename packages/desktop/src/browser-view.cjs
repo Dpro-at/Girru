@@ -18,6 +18,15 @@ const LAYOUT = 'dpro:browser-layout';
 const PERMISSION_LABELS = { media: 'Camera or microphone', geolocation: 'Location', notifications: 'Notifications', 'clipboard-read': 'Clipboard', midi: 'MIDI devices', 'midiSysex': 'MIDI devices', pointerLock: 'Pointer lock', fullscreen: 'Full screen', 'window-management': 'Window management', 'local-fonts': 'Local fonts', 'idle-detection': 'Idle detection', 'storage-access': 'Storage access', 'top-level-storage-access': 'Storage access' };
 const DRIVE_MS = 15000;
 const hash = v => createHash('sha256').update(v).digest('hex').slice(0, 32);
+// BR2: one line per agent action for the tab's History menu. Typed text and form values are never kept.
+const ACTION_WORDS = { browser_navigate: 'Opened', browser_navigate_back: 'Went back', browser_click: 'Clicked', browser_hover: 'Pointed at', browser_type: 'Typed in a field', browser_fill_form: 'Filled a form', browser_select_option: 'Chose an option', browser_press_key: 'Pressed a key', browser_take_screenshot: 'Took a screenshot', browser_wait_for: 'Waited', browser_tabs: 'Changed tabs' };
+function historyLine(name, args) {
+  const word = ACTION_WORDS[name];
+  if (!word) return null;
+  if (name === 'browser_navigate') { try { return `${word} ${new URL(String(args.url)).hostname}`; } catch { return word; } }
+  if (name === 'browser_click' || name === 'browser_hover') { const el = String(args.element || '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 60); return el ? `${word} “${el}”` : word; }
+  return word;
+}
 
 function userAgent(fallback) {
   // A plain Chrome user agent: some sites refuse sign-in when they see "Electron".
@@ -254,6 +263,7 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
       case 'start': return { start: await start.view() };
       case 'page-context': { if (!t || t.agentId !== 'owner') throw Error('Your tabs only'); return { page: await pageContext(t) }; }
       case 'requests': return { requests: requests.splice(0) };
+      case 'history': return { history: t ? [...(t.history || [])].reverse() : [] };
       case 'set-shortcuts': return { start: await start.setShortcuts(body.shortcuts) };
       case 'set-settings': {
         if (typeof body.askDownloads === 'boolean') settings.askDownloads = body.askDownloads;
@@ -328,6 +338,8 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
       if (tab.driverUntil > now && tab.driver !== agent.id && name !== 'browser_snapshot' && name !== 'browser_take_screenshot') return { content: [{ type: 'text', text: `${agents.get(tab.driver)?.name || 'Another agent'} is using this tab. Read it with snapshot, or try again shortly.` }], isError: true };
       if (name !== 'browser_snapshot' && name !== 'browser_take_screenshot') { tab.driver = agent.id; tab.driverUntil = now + DRIVE_MS; }
     }
+    const line = tab ? historyLine(name, args) : null;
+    if (line) { tab.history = [...(tab.history || []), { at: Date.now(), agent: agent.name, text: line }].slice(-50); }
     const result = await runAgentCommand({
       name, args, tab, mayLoad: agentMayLoad,
       tabs: {

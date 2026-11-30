@@ -67,3 +67,9 @@
 .bm-places .bm-new-folder{color:var(--accent,#9dbbff)}
 .bm-places input{margin:4px}
 .bm-star-actions{display:flex;justify-content:space-between;gap:8px}
+.browser-history-slot{position:relative;display:flex}
+.browser-history-button{background:none;border:0;color:var(--muted,#9aa4b2)}
+.browser-history{left:auto;right:0;top:32px;min-width:300px}
+.browser-history-line{display:flex;align-items:baseline;gap:8px;margin:0;padding:6px 10px;font-size:12.5px}
+.browser-history-line span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.browser-history-line time{color:var(--muted,#7c8696);font-size:11px}
