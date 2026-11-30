@@ -54,17 +54,23 @@ An open-source operating system for AI agents—bringing your agents, models, to
 
 ## 👋 Why I built Girru
 
-I'm **Mohamed Alarade**, and I build Girru under **[Dpro](https://dpro.at/en/)**, my own company. I have been building it since May 2025, for the community and for professional developers who carry more work than one person can.
+I'm **Mohamed Alarade** — known in the community as **[9MTM](https://github.com/9mtm)** — founder of **[Dpro](https://dpro.at/en/)** and creator of Girru. I have been building it since May 2025, for the community and for professional developers who carry more work than one person can.
 
-I built it for my own work first. At my day job I look after the backend and the security of the servers behind **[these projects](https://alarade.at/projects.html)**. Many of them are very sensitive: some belong to business owners, with complex payment flows and millions of euros moving every year. That is why everything has to be run safely. I also have my own clients, and two online stores with daily orders, customers and messages. For a long time this took my days and my nights, without a break.
+I built it for my own work first. At my day job I look after the backend and the security of the servers behind **[these projects](https://alarade.at/projects.html)**. Many of them are very sensitive: some belong to business owners, with complex payment flows and millions of euros moving every year. That is why everything has to be run safely.
 
-Today I run all of it through Girru. My agents work on several of my computers at the same time; they share one memory, hand work to each other, and I lead them all by talking to one agent that runs the whole process for me. Every step that matters waits for my approval. Work flows, and in my daily use hallucinations have become rare.
+I also have my own clients: companies whose backend, servers and security I run — building, monitoring and keeping their systems working. Many of these systems are very sensitive, so commitment and precision are required; there is no room for mistakes. On top of that come two online stores with daily orders, customers and messages. For a long time this took my days and my nights, without a break, and I hired freelancers on outside contracts to keep up.
+
+**Now it is just me and Girru.**
+
+My agents work on several of my computers at the same time. They pass tasks to each other and share one memory across every computer and every agent, and I lead them all by talking to one agent that runs the whole process for me. Every step that matters waits for my approval. Work flows, and in my daily use hallucinations have become rare.
+
+Today I enjoy my time. I follow my work by message from my phone or my watch, and I sit at the computer for an hour or two a day to check that everything runs well. I still keep a few jobs for myself, just to stay busy — Girru could easily take over my daily invoices and send them to the companies too.
 
 In the end, Girru became my 💸 **real money printer** 💸 — not by magic, but through the work it keeps moving and the follow-up it never forgets. My agents also run an old YouTube channel of mine, and its earnings have doubled, thanks to the productivity and the discipline that came with it.
 
 *This is my own experience, not a promise: your results depend on your work.*
 
-I built this system for myself — and now for the community. *(Working across several computers is how I use Girru today; making it a ready-made feature for everyone is on the roadmap.)*
+**Why didn't I share it sooner?** I did — under its old name, Agent Player. For more than a year and a half I simply didn't care about promoting it. Now I'm sharing it with the community. *(Working across several computers is how I use Girru today; making it a ready-made feature for everyone is on the roadmap.)*
 
 ## 🧠 A memory that works for you
 
