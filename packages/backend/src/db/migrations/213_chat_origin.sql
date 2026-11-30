@@ -1,4 +1,4 @@
--- Migration 211: where a chat was started (BROWSER-IN-01, board BR11)
+-- Migration 213: where a chat was started (BROWSER-IN-01, board BR11)
 --
 -- chat_sessions.origin  JSON { "kind": "browser", "title": "...", "url": "https://..." } when the
 --                       owner started the chat beside a Browser page; NULL for every other chat.
