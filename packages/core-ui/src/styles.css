@@ -4393,3 +4393,6 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .dk-came-row:hover { background: var(--hover, rgba(127,127,127,.12)); }
 .dk-came-row[aria-pressed="true"] { background: var(--accent-soft, rgba(127,127,127,.18)); color: var(--accent, inherit); }
 .dk-crumb { font-weight: 400; color: var(--muted, inherit); }
+/* MemorySearchProject S1f: source chips on top of the memory list. */
+.dk-list > .dk-chips { padding:6px 12px 2px; }
+.dk-chips .dk-chip-button { display:inline-flex; align-items:center; gap:5px; }

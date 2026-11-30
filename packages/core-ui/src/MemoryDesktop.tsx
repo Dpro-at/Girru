@@ -83,14 +83,26 @@ const TYPE_LABEL: Record<string, string> = { fact: 'Fact', event: 'Event', conte
 const TRUST_LABEL = { checked: 'Checked by you', unchecked: 'Agent, not checked', imported: 'Imported — data only' } as const;
 /** Names of the project views opened from the project panel or the ⋯ menu (S1c: no view row). */
 const PROJECT_VIEW_NAME: Record<string, string> = { design: 'Design', databases: 'Databases', files: 'Memory files' };
-const CAME_FROM: Record<string, { label: string; icon: UiIconName }> = {
-  chat: { label: 'from chats', icon: 'message' }, conversation: { label: 'from imported chats', icon: 'message' },
-  memory_file: { label: 'from project files', icon: 'file' }, import: { label: 'imported', icon: 'download' },
-  owner: { label: 'added by you', icon: 'pencil' }, agent: { label: 'saved by agents', icon: 'users' },
-  learning: { label: 'learned', icon: 'layers' }, retention: { label: 'from summaries', icon: 'note' }, outsider: { label: 'from outside senders', icon: 'inbox' },
+const CAME_FROM: Record<string, { label: string; chip: string; icon: UiIconName }> = {
+  chat: { label: 'from chats', chip: 'Chats', icon: 'message' }, conversation: { label: 'from imported chats', chip: 'Imported chats', icon: 'message' },
+  memory_file: { label: 'from project files', chip: 'Files', icon: 'file' }, import: { label: 'imported', chip: 'Imported', icon: 'download' },
+  owner: { label: 'added by you', chip: 'Added by you', icon: 'pencil' }, agent: { label: 'saved by agents', chip: 'Agents', icon: 'users' },
+  learning: { label: 'learned', chip: 'Lessons', icon: 'layers' }, retention: { label: 'from summaries', chip: 'Summaries', icon: 'note' }, outsider: { label: 'from outside senders', chip: 'Outside senders', icon: 'inbox' },
 };
+/**
+ * MemorySearchProject S1f: chips on top of the list keep only one kind of source (All shows every memory).
+ * Shown when the list has two kinds or more, or while one kind is kept. Same filter as Filter › From.
+ */
+export function SourceChips({ source, active, onPick }: { source: Readonly<Record<string, number>> | undefined; active: string; onPick: (source: string) => void }) {
+  const kinds = cameFrom(source);
+  if (kinds.length < 2 && !active) return null;
+  return <div className="dk-chips" role="group" aria-label="Where they came from">
+    <button type="button" className="dk-chip-button" aria-pressed={!active} onClick={() => onPick('')}>All</button>
+    {kinds.map(c => <button key={c.source} type="button" className="dk-chip-button" aria-pressed={active === c.source} title={`Only the ones ${c.label} (${c.n})`} onClick={() => onPick(active === c.source ? '' : c.source)}><UiIcon name={c.icon} size={12}/>{c.chip}</button>)}
+  </div>;
+}
 /** "Where its memories came from" (S1c): one row per source that has memories, largest first. */
-export function cameFrom(source: Readonly<Record<string, number>> | undefined): Array<{ source: string; n: number; label: string; icon: UiIconName }> {
+export function cameFrom(source: Readonly<Record<string, number>> | undefined): Array<{ source: string; n: number; label: string; chip: string; icon: UiIconName }> {
   return Object.entries(source ?? {}).filter(([k, n]) => n > 0 && CAME_FROM[k]).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ source: k, n, ...CAME_FROM[k]! }));
 }
 const SOURCE_LABEL: Record<string, string> = { owner: 'You', agent: 'An agent', chat: 'A chat', conversation: 'An imported chat', learning: 'Learning', import: 'Import', memory_file: 'Project notes', outsider: 'Outside sender', retention: 'Summary' };
@@ -619,6 +631,7 @@ function MemoryList({ k, p9b = false, pinned, showPinned, onMenu, onPinnedMenu, 
   return <div className="dk-list" ref={bodyRef} tabIndex={0} role="listbox" aria-label="Memories" aria-multiselectable="true" onKeyDown={keys}>
     {s.result && <p className="dk-inline-ok" role="status">{s.result}</p>}
     {s.meaning && <MeaningNotice k={k} projectName={s.meaningIn ? projectName ?? s.meaningIn : null}/>}
+    {!s.meaning && <SourceChips source={s.facets.source} active={s.source} onPick={v => x.setSource(v)}/>}
     {showPinned && pinned.length > 0 && !s.query && <section className="dk-list-group"><h3>Pinned for every agent</h3>
       {pinned.map(f => <div key={f.id} className="dk-row" role="option" aria-selected={false} onContextMenu={e => onPinnedMenu(e, f)}>
         <span className="dk-row-icon"><UiIcon name="pin" size={14}/></span><span className="dk-row-text"><span className="dk-row-main" dir="auto"><WithSwatches text={oneLine(f.text)}/></span><span className="dk-row-sub">Pinned · {f.scope === 'company' ? 'company rule' : 'for this project'}</span></span>
