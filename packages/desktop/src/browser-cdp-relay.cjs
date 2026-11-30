@@ -14,12 +14,17 @@ const MAX_IN = 16 * 1024 * 1024;
 // browser, storage of other sites, downloads or certificate checks.
 const PAGE_DOMAINS = new Set(['Page', 'Runtime', 'DOM', 'DOMSnapshot', 'CSS', 'Network', 'Fetch', 'Emulation', 'Input', 'Accessibility', 'Log', 'Performance', 'Overlay', 'IO', 'Inspector', 'Animation', 'Debugger', 'Profiler']);
 const PAGE_TARGET = new Set(['Target.setAutoAttach', 'Target.detachFromTarget']);
-const BLOCKED = new Set(['Page.setDownloadBehavior', 'Page.crash', 'Page.close', 'Network.setBypassServiceWorker', 'Network.clearBrowserCookies', 'Network.clearBrowserCache', 'Security.setIgnoreCertificateErrors']);
+const BLOCKED = new Set(['Page.setDownloadBehavior', 'Page.crash', 'Page.close', 'Network.setBypassServiceWorker', 'Network.clearBrowserCookies', 'Network.clearBrowserCache', 'Security.setIgnoreCertificateErrors',
+  // Files on this computer never go into a page through the door (uploads, dropped files).
+  'DOM.setFileInputFiles', 'Page.handleFileChooser', 'Input.setInterceptDrags', 'Input.dispatchDragEvent',
+  // Requests are never loaded or rerouted outside the page's own network guard.
+  'Network.loadNetworkResource', 'Network.setRequestInterception', 'Network.continueInterceptedRequest', 'Fetch.continueResponse']);
 /** Whether a command may go to a page session. */
 function pageMethodAllowed(method, params) {
   if (BLOCKED.has(method)) return false;
   if (PAGE_TARGET.has(method)) return true;
   if (method === 'Fetch.continueRequest' && params && params.url !== undefined) return false; // no rewriting where a request goes
+  if (method === 'Fetch.fulfillRequest' && params && Number(params.responseCode) >= 300 && Number(params.responseCode) < 400) return false; // no made-up redirects
   return PAGE_DOMAINS.has(method.split('.')[0]);
 }
 // While the owner has a tab, only reading: screenshots, the page tree and switching events on or off.
