@@ -172,3 +172,34 @@ test('a write by another connection drops the store (data_version)', async () =>
   const hits = S.searchStore(OWNER, open, { userId: OWNER, query: 'zebraquartz', drawers: OPEN, limit: 5 }, { vector: QUERIES[1].vector, model: MODEL, dims: DIMS, semantic: true });
   assert.ok(hits.some((h) => h.id === 'r-00001' && h.lexical > 0));
 });
+
+test('Phase 3 warm-up: the owner\'s drawers are loaded before the first search, the same results follow, a drawer loads once', async () => {
+  for (const k of ['GIRRU_RECALL_EXACT_MAX', 'GIRRU_RECALL_ANN_MIN']) delete process.env[k];
+  const q = { text: 'deploy item', vector: QUERIES[1].vector };
+  forgetRecallIndex();
+  const cold = (await run({}, q, 8)).hits;
+  forgetRecallIndex();
+  const w = await S.warmRecallStore(OWNER);
+  assert.equal(w.drawers, 2, 'owner and project alpha');
+  assert.equal(w.rows, db.prepare('SELECT COUNT(*) AS n FROM memories WHERE user_id = ?').get(OWNER).n);
+  const stats = S.recallStoreStats();
+  assert.deepEqual(stats.userIds, [OWNER], 'only this owner, nothing of another');
+  const open = await S.openStore(OWNER, OPEN);
+  const qv = { vector: q.vector, model: MODEL, dims: DIMS, semantic: true };
+  const after = S.searchStore(OWNER, open, { userId: OWNER, query: q.text, drawers: OPEN, limit: 8 }, qv).map((h) => h.id);
+  assert.deepEqual(after, cold.map((h) => h.id), 'the same memories in the same order');
+
+  // A warm-up and a search asking at the same time share one load.
+  forgetRecallIndex();
+  const [a, b] = await Promise.all([S.warmRecallStore(OWNER), S.openStore(OWNER, OPEN)]);
+  assert.ok(a.drawers >= 1 && b);
+  const s2 = S.recallStoreStats();
+  assert.equal(s2.entries, w.rows, 'each memory once');
+
+  // A row budget stops it; the switch turns the owners' warm-up off.
+  forgetRecallIndex();
+  assert.equal((await S.warmRecallStore(OWNER, { maxRows: 10 })).drawers, 0);
+  process.env.GIRRU_RECALL_WARM = '0';
+  try { assert.deepEqual(await S.warmOwnersRecall(), []); } finally { delete process.env.GIRRU_RECALL_WARM; }
+  forgetRecallIndex();
+});

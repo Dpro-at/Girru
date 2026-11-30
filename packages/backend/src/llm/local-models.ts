@@ -31,6 +31,10 @@ interface TagsResponse {
 const capabilityCache = new Map<string, string[] | null>();
 let listCache: { at: number; models: LocalModelInfo[] } | null = null;
 const LIST_TTL_MS = 5_000;
+/** A known list older than LIST_TTL_MS is still used (refreshed in the background) up to this age. */
+export const LIST_STALE_MS = 10 * 60_000;
+let inflight: Promise<LocalModelInfo[]> | null = null;
+let cacheEpoch = 0;
 
 async function capabilitiesOf(name: string, digest: string | undefined): Promise<string[] | null> {
   const key = `${name}@${digest ?? ''}`;
@@ -61,31 +65,59 @@ export function isChatModel(name: string, capabilities: string[] | null): boolea
   return !/embed/i.test(name);
 }
 
-/** Installed Ollama models with their chat capability; [] when Ollama does not answer. */
+/**
+ * Installed Ollama models with their chat capability; throws when Ollama does not answer.
+ *
+ * Phase 3 (reply speed): a reply never waits for this list once it is known.
+ * Within LIST_TTL_MS the stored list is used; after that, up to LIST_STALE_MS,
+ * the stored list is still returned at once and one refresh runs in the
+ * background. Only the first call (or a list older than LIST_STALE_MS) waits.
+ * Concurrent callers share one request.
+ */
 export async function listLocalModels(): Promise<LocalModelInfo[]> {
-  if (listCache && Date.now() - listCache.at < LIST_TTL_MS) return listCache.models;
-  const res = await fetch(`${OLLAMA_URL}/api/tags`, { signal: AbortSignal.timeout(2000) });
-  if (!res.ok) throw new Error(`ollama tags ${res.status}`);
-  const data = await res.json() as TagsResponse;
-  const models = await Promise.all((data.models ?? []).map(async (m) => {
-    const caps = await capabilitiesOf(m.name, m.digest);
-    return {
-      name: m.name,
-      size: m.size,
-      modifiedAt: m.modified_at,
-      digest: m.digest,
-      details: m.details,
-      capabilities: caps ?? [],
-      chat: isChatModel(m.name, caps),
-    };
-  }));
-  listCache = { at: Date.now(), models };
-  return models;
+  const now = Date.now();
+  if (listCache && now - listCache.at < LIST_TTL_MS) return listCache.models;
+  if (listCache && now - listCache.at < LIST_STALE_MS) {
+    if (!inflight) void refreshList().catch(() => undefined);
+    return listCache.models;
+  }
+  return refreshList();
+}
+
+/** One request to Ollama at a time; every caller waiting on it gets the same answer. */
+function refreshList(): Promise<LocalModelInfo[]> {
+  if (inflight) return inflight;
+  const epoch = cacheEpoch;
+  const run = (async () => {
+    const res = await fetch(`${OLLAMA_URL}/api/tags`, { signal: AbortSignal.timeout(2000) });
+    if (!res.ok) throw new Error(`ollama tags ${res.status}`);
+    const data = await res.json() as TagsResponse;
+    const models = await Promise.all((data.models ?? []).map(async (m) => {
+      const caps = await capabilitiesOf(m.name, m.digest);
+      return {
+        name: m.name,
+        size: m.size,
+        modifiedAt: m.modified_at,
+        digest: m.digest,
+        details: m.details,
+        capabilities: caps ?? [],
+        chat: isChatModel(m.name, caps),
+      };
+    }));
+    // A clear while this ran (a model was installed or removed) wins over this older answer.
+    if (epoch === cacheEpoch) listCache = { at: Date.now(), models };
+    return models;
+  })();
+  inflight = run;
+  run.then(() => { if (inflight === run) inflight = null; }, () => { if (inflight === run) inflight = null; });
+  return run;
 }
 
 /** Drop the cached model list (tests, or after a model is installed). */
 export function clearLocalModelCache(): void {
   listCache = null;
+  inflight = null;
+  cacheEpoch++;
   capabilityCache.clear();
 }
 

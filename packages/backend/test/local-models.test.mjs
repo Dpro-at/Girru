@@ -27,6 +27,7 @@ const MODELS = {
 };
 let installed = Object.keys(MODELS);
 let ollamaDown = false;
+let tagCalls = 0;
 const chatBodies = [];
 const stub = createServer((req, res) => {
   let raw = '';
@@ -34,6 +35,7 @@ const stub = createServer((req, res) => {
   req.on('end', () => {
     if (ollamaDown) { res.writeHead(503); res.end(); return; }
     if (req.method === 'GET' && req.url === '/api/tags') {
+      tagCalls++;
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ models: installed.map((name, i) => ({ name, model: name, size: 1e9 + i, digest: `d${i}`, modified_at: '2026-10-20T00:00:00Z' })) }));
       return;
@@ -167,3 +169,26 @@ test('with only an embedding model installed the run ends with local_model_missi
 });
 
 test.after(async () => { await app.close(); stub.close(); });
+
+test('reply speed: a known model list is used at once and refreshed in the background; callers share one request', async () => {
+  const realNow = Date.now;
+  let shift = 0;
+  Date.now = () => realNow() + shift;
+  try {
+    setInstalled(['llama3.2:3b']); lm.clearLocalModelCache(); tagCalls = 0;
+    const [a, b] = await Promise.all([lm.listLocalModels(), lm.listLocalModels()]);
+    assert.equal(tagCalls, 1, 'two callers, one request');
+    assert.deepEqual(a.map((m) => m.name), ['llama3.2:3b']); assert.equal(a, b);
+    // Older than 5 s: the stored list comes back without waiting, one refresh runs behind it.
+    installed = ['llama3.2:3b', 'qwen3.5:9b-q4_K_M']; shift += 6_000;
+    const stale = await lm.listLocalModels();
+    assert.deepEqual(stale.map((m) => m.name), ['llama3.2:3b']);
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(tagCalls, 2);
+    assert.deepEqual((await lm.listLocalModels()).map((m) => m.name), ['llama3.2:3b', 'qwen3.5:9b-q4_K_M']);
+    // Much older (over LIST_STALE_MS): the caller waits for a fresh list.
+    installed = ['llama3.2:3b']; shift += lm.LIST_STALE_MS + 1;
+    assert.deepEqual((await lm.listLocalModels()).map((m) => m.name), ['llama3.2:3b']);
+    assert.equal(tagCalls, 3);
+  } finally { Date.now = realNow; lm.clearLocalModelCache(); }
+});
