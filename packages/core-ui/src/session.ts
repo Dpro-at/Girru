@@ -103,6 +103,9 @@ export type User = Readonly<{ id: string; email: string; username: string; role:
 /** What the UI calls the account: the name typed at setup, else the user name. */
 export const displayName = (u: User): string => u.name ?? u.username;
 type BoundaryNotice = 'published_password' | 'account_inactive' | 'rate_limited' | 'origin_not_allowed' | 'host_not_allowed';
+type GoogleSetup={setupToken:string;name?:string;workspaceType?:'individual'|'company';companyName?:string;companyKind?:string;unifiedWelcome?:true};
+/** What waits for the Terms: a Google start (new owner) or an email owner (SIGNIN-01). */
+type LegalPending={owner?:Omit<OwnerSetupBody,'legalAcceptance'>;setup?:GoogleSetup};
 export type SessionState = Readonly<{ mode: Mode; epoch: number; legalConsent?:LegalConsentState; retryAfterSeconds?: number; googleAccountConfirmation?: boolean; setup?: 'checking' | 'required' | 'login' | 'unavailable'; phase: 'signed-out' | 'signing-in' | 'verifying' | 'recovery-codes' | 'authenticated' | 'signing-out'; verification?:Readonly<{method:'totp'|'recovery';expiresAt:number;provider?:'google'}>; user?: User; notice?: BoundaryNotice | 'invalid' | 'denied' | 'limited' | 'unavailable' | 'expired' | 'logout-confirmed' | 'logout-unknown' | 'recovered' | 'google-not-linked' }>;
 import { SessionFailure } from './session-failure';
 export { SessionFailure } from './session-failure';
@@ -513,7 +516,7 @@ export class SessionClient {
     const epoch = this.#state.epoch;
     let result: ReturnType<typeof ownerSetupResponse>;
     try {
-      const response = await this.#send('POST', OWNER_SETUP_PATH, { name: input.name, email: input.email, password: input.password, setupToken: input.setupToken, ...(input.workspaceType ? { workspaceType: input.workspaceType } : {}), ...(input.workspaceType === 'company' ? { companyName: input.companyName } : {}), ...(input.workspaceType === 'company' && input.companyKind !== undefined ? { companyKind: input.companyKind } : {}) }, undefined, epoch);
+      const response = await this.#send('POST', OWNER_SETUP_PATH, { name: input.name, email: input.email, password: input.password, setupToken: input.setupToken, legalAcceptance: input.legalAcceptance, ...(input.workspaceType ? { workspaceType: input.workspaceType } : {}), ...(input.workspaceType === 'company' ? { companyName: input.companyName } : {}), ...(input.workspaceType === 'company' && input.companyKind !== undefined ? { companyKind: input.companyKind } : {}) }, undefined, epoch);
       result = ownerSetupResponse(response.status, response.body);
     } catch { return { ok: false, code: 'unavailable' }; }
     if (!result) return { ok: false, code: 'unavailable' };
@@ -533,18 +536,26 @@ export class SessionClient {
   #googlePendingNonce:string|undefined;
   #googleFlow:{flowId:string;clientNonce:string;setupToken?:string}|undefined;
   #legalGeneration=0;
-  #legalPending:{setup?:{setupToken:string;name?:string;workspaceType?:'individual'|'company';companyName?:string;companyKind?:string;unifiedWelcome?:true}}|undefined;
+  #legalPending:LegalPending|undefined;
   async loginGoogle(setup?:{setupToken:string;name?:string;workspaceType?:'individual'|'company';companyName?:string;companyKind?:string;unifiedWelcome?:true}){
     if(this.#state.mode!=='live'||this.#state.phase!=='signed-out'||(setup?this.#state.setup!=='required':this.#state.setup!=='login')||this.#state.legalConsent?.status==='loading')return;
     // The Terms/Privacy consent gate is shown only for a NEW owner (setup). A returning sign-in goes straight to Google.
     if(!setup){await this.#beginGoogle(undefined);return;}
-    const generation=++this.#legalGeneration,epoch=this.#state.epoch;this.#legalPending={setup};this.#publish({...this.#state,legalConsent:{status:'loading'}});
+    await this.#loadLegal({setup});}
+  /** SIGNIN-01: a new owner by email reads and accepts the same Terms first; the owner is created only after Agree. */
+  async createOwnerAfterTerms(input:Omit<OwnerSetupBody,'legalAcceptance'>){
+    if(this.#state.mode==='fixture'||this.#state.phase!=='signed-out'||this.#state.setup!=='required'||this.#state.legalConsent?.status==='loading')return;
+    await this.#loadLegal({owner:input});}
+  async #loadLegal(pending:LegalPending){
+    const generation=++this.#legalGeneration,epoch=this.#state.epoch;this.#legalPending=pending;this.#publish({...this.#state,legalConsent:{status:'loading'}});
     try{const response=await this.#send('GET','/api/auth/google/policy',undefined,undefined,epoch);if(generation!==this.#legalGeneration||epoch!==this.#state.epoch)return;if(response.status!==200)throw Error();const policy=parseLegalPolicy(response.body);this.#publish({...this.#state,legalConsent:{status:'ready',policy}});}
     catch{if(generation===this.#legalGeneration&&epoch===this.#state.epoch)this.#publish({...this.#state,legalConsent:{status:'failed'}});}
   }
   cancelLegalConsent(){this.#legalGeneration++;this.#legalPending=undefined;this.#publish({...this.#state,legalConsent:undefined});}
-  retryLegalConsent(){if(this.#state.legalConsent?.status==='failed'&&this.#legalPending)void this.loginGoogle(this.#legalPending.setup);}
-  async acceptLegalConsent(){const policy=this.#state.legalConsent?.status==='ready'?this.#state.legalConsent.policy:undefined,pending=this.#legalPending;if(!policy||!pending)return;const setup=pending.setup;this.#legalPending=undefined;await this.#beginGoogle(setup,{accepted:true,version:policy.version,contentSha256:policy.contentSha256});}
+  retryLegalConsent(){const pending=this.#legalPending;if(this.#state.legalConsent?.status!=='failed'||!pending)return;if(pending.owner){this.#publish({...this.#state,legalConsent:undefined});void this.createOwnerAfterTerms(pending.owner);}else void this.loginGoogle(pending.setup);}
+  async acceptLegalConsent():Promise<{ok:true}|{ok:false;code:OwnerSetupCode|'unavailable'}|undefined>{const policy=this.#state.legalConsent?.status==='ready'?this.#state.legalConsent.policy:undefined,pending=this.#legalPending;if(!policy||!pending)return;const legalAcceptance={accepted:true as const,version:policy.version,contentSha256:policy.contentSha256};this.#legalPending=undefined;
+    if(pending.owner){this.#publish({...this.#state,legalConsent:undefined});return this.createOwner({...pending.owner,legalAcceptance});}
+    await this.#beginGoogle(pending.setup,legalAcceptance);return;}
   async #beginGoogle(setup:{setupToken:string;name?:string;workspaceType?:'individual'|'company';companyName?:string;companyKind?:string;unifiedWelcome?:true}|undefined,legalAcceptance?:LegalAcceptance){
     if(this.#state.mode!=='live'||this.#state.phase!=='signed-out'||(setup?this.#state.setup!=='required':this.#state.setup!=='login'))return;
     const keep=this.#nextKeep;this.#reset('live','signing-in',undefined,this.#state.setup);const epoch=this.#state.epoch;

@@ -40,6 +40,7 @@ import { GENVR_RUNTIME } from './genvr-contract';
 import type {SettingsTab} from './AppSettings';
 import { AppSettings } from './AppSettings';
 import { useAppNavigation, useAppTheme } from './app-navigation';
+import { ConnectSheet } from './ConnectSheet';
 import { MemoryWindow } from './MemoryDesktop';
 import type { MemoryFocus, SettingsTarget } from './MemoryDesktop';
 import type { MemorySettingsPane } from './MemorySettings';
@@ -130,7 +131,8 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   // The title-bar switch goes back to "system" when it lands on the system's own theme.
   const toggleTheme = () => { const next = theme === 'dark' ? 'light' : 'dark'; const system = window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; appearance.setPreference(next === system ? 'system' : next); };
   const [chat, setChat] = useState<ConversationsController>();
-  useAppNavigation(destination => { if (destination === 'new-chat') { chat?.newChat(); setPage('chat'); } else setPage(destination === 'home' ? 'chat' : destination); });
+  const [connect, setConnect] = useState(false);
+  useAppNavigation(destination => { if (destination === 'connect') { setConnect(true); return; } if (destination === 'new-chat') { chat?.newChat(); setPage('chat'); } else setPage(destination === 'home' ? 'chat' : destination); });
   // A window opened for one chat (⌘O) carries `#chat=<id>`: open that chat once the list is in.
   useEffect(() => { const c = new ConversationsController(client); setChat(c); const linked = chatFromLink(window.location.hash);
     void c.load().then(() => {
@@ -350,6 +352,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
     <CommandPalette open={palette} commands={commands} onClose={() => setPalette(false)}
       search={chat && search && user.role !== 'guest' ? { controller: search.palette, onOpen: (id, messageId) => { void chat.openAt(id, messageId); setPage('chat'); } } : undefined}
       memory={paletteMemory && !phone && user.role !== 'guest' ? { controller: paletteMemory, onOpen: h => { setMemoryFocus(f => ({ drawerId: h.drawerId, memoryId: h.id, n: (f?.n ?? 0) + 1 })); setPage('memory'); }, onShowAll: q => { setMemoryFocus(f => ({ query: q, n: (f?.n ?? 0) + 1 })); setPage('memory'); } } : undefined}/>
+    {connect && <ConnectSheet onClose={() => setConnect(false)}/>}
   </div></ComputerDevicesProvider>;
 }
 

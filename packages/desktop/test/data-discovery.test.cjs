@@ -35,13 +35,17 @@ test('read-only discovery distinguishes owner, system accounts, empty and corrup
 test('fail closed on ambiguity, unreadable database or stale selection', () => {
   const one = { dir: '/a', state: 'existing' }, two = { dir:'/b', state:'existing' };
   assert.deepEqual(decide([one]),{kind:'existing',dir:'/a'});
-  assert.equal(decide([one,two]).kind,'choose');
-  assert.equal(decide([one,{dir:'/bad',state:'unreadable'}]).kind,'choose');
-  assert.equal(decide([one],'/missing').kind,'choose');
-  assert.equal(decide([{dir:'/empty',state:'unconfigured'}]).kind,'choose');
+  // SIGNIN-01: no choice screen. The newest workspace with an owner wins; broken data is never treated as new.
+  assert.deepEqual(decide([{...one,lastUsed:'2026-01-01 10:00:00'},{...two,lastUsed:'2026-11-01 10:00:00'}]),{kind:'existing',dir:two.dir});
+  assert.deepEqual(decide([{...one,lastUsed:'2026-12-01 10:00:00'},{...two,lastUsed:'2026-11-01 10:00:00'}]),{kind:'existing',dir:'/a'});
+  assert.deepEqual(decide([one,{dir:'/bad',state:'unreadable'}]),{kind:'existing',dir:'/a'});
+  assert.deepEqual(decide([{dir:'/bad',state:'unreadable'}]),{kind:'unreadable'});
+  assert.deepEqual(decide([one],'/missing'),{kind:'missing'},'a saved workspace that is gone never switches account silently');
+  assert.deepEqual(decide([{dir:'/fresh',state:'missing'}],'/stale'),{kind:'missing'});
+  assert.deepEqual(decide([{dir:'/empty',state:'unconfigured'}]),{kind:'new'});
+  assert.deepEqual(decide([{dir:'/empty',state:'unconfigured'}],'/empty'),{kind:'existing',dir:'/empty'});
   assert.deepEqual(decide([{dir:'/fresh',state:'missing'}]),{kind:'new'});
-  assert.equal(decide([{dir:'/fresh',state:'missing'}],'/stale').kind,'choose');
-  assert.equal(decide([]).kind,'choose');
+  assert.deepEqual(decide([]),{kind:'new'});
   assert.deepEqual(decide([one,two],'/b'),{kind:'existing',dir:'/b'});
 });
 test('explicit test data prevents discovery escaping into personal paths', () => {
@@ -60,13 +64,13 @@ test('an unavailable saved workspace is probed once and never silently switches 
  const {discover}=require('../src/data-discovery.cjs');
  for(const state of ['missing','unreadable','unconfigured']){
   const calls=[];const rows=await discover('node','backend',['/other','/saved'],'/saved',async(_,__,dir)=>{calls.push(dir);return {dir,state:dir==='/saved'?state:'existing'};});
-  assert.deepEqual(calls,['/saved','/other']);assert.equal(rows.length,2);assert.equal(decide(rows,'/saved').kind,'choose');
+  assert.deepEqual(calls,['/saved','/other']);assert.equal(rows.length,2);assert.deepEqual(decide(rows,'/saved'),state==='unconfigured'?{kind:'existing',dir:'/saved'}:{kind:state==='unreadable'?'unreadable':'missing'});
  }
 });
 test('fresh installs and explicit folder-picker scans retain full ambiguity checks',async()=>{
  const {discover}=require('../src/data-discovery.cjs');const calls=[];
  const rows=await discover('node','backend',['/a','/b'],null,async(_,__,dir)=>{calls.push(dir);return {dir,state:'existing'};});
- assert.deepEqual(calls,['/a','/b']);assert.equal(decide(rows).kind,'choose');
+ assert.deepEqual(calls,['/a','/b']);assert.equal(decide(rows).kind,'existing');
  const explicit=await discover('node','backend',['/test'],'/saved',async(_,__,dir)=>({dir,state:'existing'}));assert.deepEqual(explicit,[{dir:'/test',state:'existing'}]);
 });
 

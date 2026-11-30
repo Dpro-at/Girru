@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import type { NabuBridge } from './workspace-modes';
 import type { SessionClient } from './session';
-export type AppDestination = 'home' | 'settings' | 'account' | 'about' | 'new-chat' | 'agents' | 'library' | 'board' | 'memory';
+export type AppDestination = 'home' | 'settings' | 'account' | 'about' | 'new-chat' | 'agents' | 'library' | 'board' | 'memory' | 'connect';
 type AppInfo = { version: string; connection: 'local' | 'remote'; memoryEncrypted?: boolean | null };
-declare global { interface Window { dproApp?: { nabu?: NabuBridge; setSetupWindow?: (compact: boolean) => Promise<boolean>; openLocalModelProvider?: (provider:'ollama'|'lmstudio')=>Promise<boolean>; onNavigate: (fn: (page: AppDestination) => void) => () => void; info: () => Promise<AppInfo> }; } }
+declare global { interface Window { dproApp?: { nabu?: NabuBridge; /** SIGNIN-01: the owner's name of the local workspace, for the sign-in card (no other detail). */ workspaceOwner?: () => Promise<{ name: string } | null>; connect?: (url: string) => Promise<{ ok: boolean; error?: string }>; uninstall?: () => Promise<boolean>; setSetupWindow?: (compact: boolean) => Promise<boolean>; openLocalModelProvider?: (provider:'ollama'|'lmstudio')=>Promise<boolean>; onNavigate: (fn: (page: AppDestination) => void) => () => void; info: () => Promise<AppInfo> }; } }
 export function useAppNavigation(open: (page: AppDestination) => void) {
-  useEffect(() => window.dproApp?.onNavigate(page => { if (['home', 'settings', 'account', 'about', 'new-chat', 'agents', 'library', 'board', 'memory'].includes(page)) open(page); }), [open]);
+  useEffect(() => window.dproApp?.onNavigate(page => { if (['home', 'settings', 'account', 'about', 'new-chat', 'agents', 'library', 'board', 'memory', 'connect'].includes(page)) open(page); }), [open]);
 }
 export function useAppInfo() {
   const [info, setInfo] = useState<AppInfo | null>(null);

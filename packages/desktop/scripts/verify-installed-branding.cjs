@@ -88,7 +88,7 @@ async function waitForPage(child) {
       const name = new URL(page.url).pathname.split('/').at(-1);
       if (name !== lastPage) console.log(`First launch: ${name}`);
       lastPage = name;
-      if (!clicked.has(name) && ['permissions.html', 'welcome.html', 'failed.html'].includes(name)) {
+      if (!clicked.has(name) && ['permissions.html', 'failed.html'].includes(name)) {
         const { ws, call } = await connect(page);
         try {
           const result = await call('Runtime.evaluate', {

@@ -8,6 +8,7 @@
 // Real buildServer() route table (host check, CSRF, auth gate); throwaway
 // temp data root; fetch stubbed (no network); app.inject only.
 // Run: node --import tsx --test test/setup-token.test.mjs
+import {legalFixture} from './helpers/legal-policy-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -31,7 +32,8 @@ Object.assign(process.env, {
 });
 
 const realFetch = globalThis.fetch;
-globalThis.fetch = async () => { throw new Error('network disabled in test'); };
+const legal = legalFixture();
+globalThis.fetch = async (url, init) => { if (String(url).startsWith('https://girru.dev/')) return legal.fetcher(String(url), init); throw new Error('network disabled in test'); };
 const quiet = { log: console.log, warn: console.warn, info: console.info };
 console.log = () => {}; console.info = () => {}; console.warn = () => {};
 
@@ -52,7 +54,7 @@ test.after(async () => {
 
 const ORIGIN = 'http://127.0.0.1:42522';
 const tokenFile = join(dataDir, SETUP_TOKEN_FILE);
-const owner = { name: 'Fictional Owner', email: 'owner@example.test', password: `T-${randomBytes(12).toString('hex')}-a1!` };
+const owner = { name: 'Fictional Owner', email: 'owner@example.test', password: `T-${randomBytes(12).toString('hex')}-a1!`, legalAcceptance: legal.acceptance };
 
 function claim(payload, remoteAddress = '127.0.0.1') {
   return app.inject({

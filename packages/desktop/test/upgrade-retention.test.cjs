@@ -30,6 +30,6 @@ test('replacement app and two fresh discovery processes retain selected account,
 });
 test('corrupted saved selection never falls back silently to another owner', () => {
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'dpro-selection-'));
- try {for(const raw of ['{broken',JSON.stringify({dir:'relative-data'}),'{}']) {fs.writeFileSync(path.join(root,'workspace.json'),raw);assert.equal(readSelection(root),INVALID_SELECTION);assert.equal(decide([{dir:'/another-owner',state:'existing'}],readSelection(root)).kind,'choose');}}
+ try {for(const raw of ['{broken',JSON.stringify({dir:'relative-data'}),'{}']) {fs.writeFileSync(path.join(root,'workspace.json'),raw);assert.equal(readSelection(root),INVALID_SELECTION);assert.equal(decide([{dir:'/another-owner',state:'existing'}],readSelection(root)).kind,'missing');}}
  finally{fs.rmSync(root,{recursive:true,force:true});}
 });

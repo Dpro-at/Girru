@@ -1,5 +1,5 @@
 'use strict';
-// Buttons of the app's own local pages (starting / failed / connect) only.
+// Buttons of the app's own local pages (permissions / starting / failed / uninstall) only.
 // Pages from a Girru server (local or remote) get nothing from here.
 const { contextBridge, ipcRenderer } = require('electron');
 
@@ -12,13 +12,16 @@ if (window.location.protocol === 'file:') {
     enableFiles: () => ipcRenderer.invoke('dpro:permissions-files'),
     enableMicrophone: () => ipcRenderer.invoke('dpro:permissions-microphone'),
     permissionsNext: () => ipcRenderer.invoke('dpro:permissions-next'),
-    discoverData: () => ipcRenderer.invoke('dpro:discover-data'),
-    findData: () => ipcRenderer.invoke('dpro:find-data'),
-    selectData: dir => ipcRenderer.invoke('dpro:select-data', String(dir)),
-    newWorkspace: confirmed => ipcRenderer.invoke('dpro:new-workspace', confirmed === true),
+    // SIGNIN-01: from the start page, when earlier data cannot be opened (made beside it, never over it).
+    startNewWorkspace: () => ipcRenderer.invoke('dpro:failed-new-workspace'),
+    onShowConnect: callback => { const listener = () => callback(); ipcRenderer.on('dpro:show-connect', listener); return () => ipcRenderer.removeListener('dpro:show-connect', listener); },
+    uninstallInfo: () => ipcRenderer.invoke('dpro:uninstall-info'),
+    uninstallRun: (deleteData, confirm) => ipcRenderer.invoke('dpro:uninstall-run', { deleteData: deleteData === true, confirm: String(confirm ?? '') }),
+    uninstallBackup: () => ipcRenderer.invoke('dpro:uninstall-backup'),
+    uninstallClose: () => ipcRenderer.invoke('dpro:uninstall-close'),
     connect: url => ipcRenderer.invoke('dpro:connect', String(url)),
     useLocal: () => ipcRenderer.invoke('dpro:use-local'),
-    retry: () => ipcRenderer.invoke('dpro:retry'),
+      retry: () => ipcRenderer.invoke('dpro:retry'),
     updateFromFailed: () => ipcRenderer.invoke('dpro:failed-update'),
     restoreFromFailed: () => ipcRenderer.invoke('dpro:failed-restore'),
     otherWorkspace: () => ipcRenderer.invoke('dpro:failed-workspace'),
@@ -53,6 +56,10 @@ contextBridge.exposeInMainWorld('dproApp', {
   },
   chooseProjectFolders: options => ipcRenderer.invoke('dpro:choose-project-folders', options),
   openChatWindow: id => ipcRenderer.invoke('dpro:open-chat-window', String(id)),
+  // SIGNIN-01: the owner's name for the sign-in card; Connect as a sheet; Uninstall Girru… (each checked by the app).
+  workspaceOwner: () => ipcRenderer.invoke('dpro:workspace-owner'),
+  connect: url => ipcRenderer.invoke('dpro:connect', String(url)),
+  uninstall: () => ipcRenderer.invoke('dpro:open-uninstall'),
   setSetupWindow: compact => ipcRenderer.invoke('dpro:setup-window', compact === true),
   // WIN-01: the app menu (File, Edit, View, Window, Help) under the bar's ☰ button on Windows.
   openAppMenu: (x, y) => ipcRenderer.invoke('dpro:app-menu', { x: Number(x), y: Number(y) }),
@@ -74,7 +81,7 @@ contextBridge.exposeInMainWorld('dproApp', {
     },
   },
   onNavigate: callback => {
-    const listener = (_event, destination) => { if (['home', 'settings', 'account', 'about', 'new-chat', 'agents', 'library', 'board', 'memory'].includes(destination)) callback(destination); };
+    const listener = (_event, destination) => { if (['home', 'settings', 'account', 'about', 'new-chat', 'agents', 'library', 'board', 'memory', 'connect'].includes(destination)) callback(destination); };
     ipcRenderer.on('dpro:navigate', listener);
     return () => ipcRenderer.removeListener('dpro:navigate', listener);
   },

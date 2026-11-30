@@ -17,7 +17,7 @@ import { firstRunDiscovery, startFirstRunDiscovery, stopFirstRunDiscovery } from
 import { isLoopbackPeer } from '../../auth/setup-token.js';
 import { authorizeActiveRole } from '../../auth/route-guards.js';
 import { handleError } from '../error-handler.js';
-import { validCompanyName, FIRST_RUN_STEPS, aiTools, changeAiTool, finishFirstRun, firstRunState, localModelCommand, localModelStep, saveFirstRunStep, type FirstRunStep } from '../../onboarding/first-run.js';
+import { validCompanyName, validCompanyKind, FIRST_RUN_STEPS, aiTools, changeAiTool, finishFirstRun, firstRunState, localModelCommand, localModelStep, saveFirstRunStep, type FirstRunStep } from '../../onboarding/first-run.js';
 
 const owner = (request: FastifyRequest, reply: FastifyReply) => authorizeActiveRole(request, reply, ['owner'] as const);
 
@@ -36,10 +36,12 @@ export async function firstRunRoutes(fastify: FastifyInstance, options: {discove
 
   fastify.put('/api/first-run', async (request, reply) => {
     const userId = owner(request, reply); if (userId === null) return reply;
-    const body = request.body as { step?: unknown; workspaceType?: unknown; companyName?: unknown } | null;
-    if (!body || typeof body !== 'object' || Object.keys(body).some(k => !['step', 'workspaceType', 'companyName'].includes(k)) || (Object.hasOwn(body, 'workspaceType') && !['individual', 'company'].includes(body.workspaceType as string)) || !(FIRST_RUN_STEPS as readonly unknown[]).includes(body.step)) return reply.code(400).send({ error: 'Invalid first-run step' });
+    const body = request.body as { step?: unknown; workspaceType?: unknown; companyName?: unknown; companyKind?: unknown } | null;
+    if (!body || typeof body !== 'object' || Object.keys(body).some(k => !['step', 'workspaceType', 'companyName', 'companyKind'].includes(k)) || (Object.hasOwn(body, 'workspaceType') && !['individual', 'company'].includes(body.workspaceType as string)) || !(FIRST_RUN_STEPS as readonly unknown[]).includes(body.step)) return reply.code(400).send({ error: 'Invalid first-run step' });
     if (body.workspaceType === 'company' ? !validCompanyName(body.companyName) : Object.hasOwn(body, 'companyName')) return reply.code(400).send({ error: 'Invalid company name' });
-    try { return await saveFirstRunStep(userId, body.step as FirstRunStep, body.workspaceType as 'individual' | 'company' | undefined, body.companyName as string | undefined); } catch (error) { if((error as any)?.code==='discovery_required')return reply.code(409).send({code:'discovery_required'});return handleError(reply, error, 'internal', '[FirstRun]'); }
+    // SIGNIN-01: what the company does is asked in setup now (after the account), for Google and email alike.
+    if (Object.hasOwn(body, 'companyKind') && (body.workspaceType !== 'company' || !validCompanyKind(body.companyKind))) return reply.code(400).send({ error: 'Invalid company kind' });
+    try { return await saveFirstRunStep(userId, body.step as FirstRunStep, body.workspaceType as 'individual' | 'company' | undefined, body.companyName as string | undefined, body.companyKind as string | undefined); } catch (error) { if((error as any)?.code==='discovery_required')return reply.code(409).send({code:'discovery_required'});return handleError(reply, error, 'internal', '[FirstRun]'); }
   });
 
   fastify.get('/api/first-run/tools', async (request, reply) => {

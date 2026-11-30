@@ -30,7 +30,7 @@ let discovered = [];
 const PAGES = path.join(__dirname, 'pages');
 const PAGES_URL = `${pathToFileURL(PAGES).href}/`;
 let mainWindow = null;
-let connectWindow = null;
+let uninstallWindow = null;
 let runtime = null;
 let log = null;
 let appOrigin = null;
@@ -116,7 +116,7 @@ function altOpensMenu(win) {
 ipcMain.handle('dpro:app-menu', (event, at) => {
   if (process.platform !== 'win32' || event.senderFrame !== event.sender.mainFrame) return null;
   const win = BrowserWindow.fromWebContents(event.sender);
-  if (!win || win === connectWindow) return null;
+  if (!win || win === uninstallWindow) return null;
   const x = Number.isFinite(at?.x) ? Math.max(0, Math.min(4000, Math.round(at.x))) : 8, y = Number.isFinite(at?.y) ? Math.max(0, Math.min(4000, Math.round(at.y))) : BAR_HEIGHT;
   Menu.getApplicationMenu()?.popup({ window: win, x, y });
   return null;
@@ -126,7 +126,7 @@ const HEX = /^#[0-9a-f]{6}$/i;
 ipcMain.on('dpro:window-bar', (event, value) => {
   if (process.platform !== 'win32' || !value || typeof value !== 'object' || !HEX.test(value.color) || !HEX.test(value.symbol)) return;
   const win = BrowserWindow.fromWebContents(event.sender);
-  if (!win || event.senderFrame !== event.sender.mainFrame || win === connectWindow) return;
+  if (!win || event.senderFrame !== event.sender.mainFrame || win === uninstallWindow) return;
   try { win.setTitleBarOverlay({ color: value.color, symbolColor: value.symbol, height: BUTTONS_HEIGHT }); } catch { /* an older system without the overlay */ }
 });
 
@@ -169,7 +169,6 @@ ipcMain.handle('dpro:open-chat-window', async (event, id) => {
 function showPage(name, query = {}) {
   appOrigin = null;
   for (const win of chatWindows) win.close();
-  if (name === 'welcome.html') setSetupWindow(true);
   return mainWindow.loadFile(path.join(PAGES, name), { query });
 }
 
@@ -267,7 +266,7 @@ async function applyMode() {
       try { const saved = JSON.parse(fs.readFileSync(path.join(settingsDir(), 'workspace.json'), 'utf8')); if (saved.newWorkspace === true && saved.dir.startsWith(path.join(settingsDir(), 'workspaces') + path.sep) && discovered.find(r => r.dir === saved.dir)?.state === 'unconfigured') decision = { kind: 'existing', dir: saved.dir }; } catch { /* no confirmed new workspace */ }
       if (decision.kind === 'new') {const allocated=require('./memory-native-control.cjs').allocateNativeControlWorkspace(settingsDir());selectedData=allocated.root;nativeControlEnrollment=allocated.proof;}
       else if (decision.kind === 'existing') selectedData = decision.dir;
-      else return showPage('welcome.html');
+      else return showPage('failed.html', { kind: decision.kind === 'unreadable' ? 'unreadable_data' : 'missing_workspace' });
       if (!readSelection()) {
         const file = path.join(settingsDir(), 'workspace.json');
         fs.writeFileSync(file + '.tmp', JSON.stringify({ dir: selectedData }), { mode: 0o600 }); fs.renameSync(file + '.tmp', file);
@@ -338,7 +337,6 @@ ipcMain.handle('dpro:permissions-next', async event => {
   await applyMode();
   return true;
 });
-const fromWelcome = event => mainWindow && event.sender === mainWindow.webContents && mainWindow.webContents.getURL().split('?')[0] === pathToFileURL(path.join(PAGES, 'welcome.html')).href;
 const fromFailed = event => mainWindow && event.sender === mainWindow.webContents && mainWindow.webContents.getURL().split('?')[0] === pathToFileURL(path.join(PAGES, 'failed.html')).href;
 ipcMain.handle('dpro:show-log-folder', event => {
   if (!fromFailed(event)) return false;
@@ -353,7 +351,12 @@ ipcMain.handle('dpro:setup-window', (event, compact) => {
   setSetupWindow(compact);
   return true;
 });
-ipcMain.handle('dpro:discover-data', event => fromWelcome(event) ? discovered : []);
+// SIGNIN-01: the sign-in card shows whose workspace this is (the owner's name only), on this computer's own app page.
+ipcMain.handle('dpro:workspace-owner', event => {
+  if (!fromAppPage(event) || !appOrigin.startsWith('http://127.0.0.1:')) return null;
+  const row = discovered.find(r => r.dir === dataDir() && r.state === 'existing');
+  return typeof row?.ownerName === 'string' && row.ownerName.trim() ? { name: row.ownerName.trim().slice(0, 100) } : null;
+});
 // A project's folder in Finder / Explorer (right-click › Show in Finder), asked for by a window of the app.
 ipcMain.handle('dpro:reveal-folder', async (event, folder) => {
   const sender = BrowserWindow.fromWebContents(event.sender);
@@ -377,63 +380,47 @@ ipcMain.handle('dpro:reveal-file', async (event, file) => {
   shell.showItemInFolder(file);
   return true;
 });
-ipcMain.handle('dpro:find-data', async event => {
-  if (!fromWelcome(event)) return { ok: false };
-  const result = await dialog.showOpenDialog(mainWindow, { title: 'Choose the folder containing agent-player.db', properties: ['openDirectory', 'showHiddenFiles'] });
-  if (!result.canceled) await scanData(result.filePaths[0]);
-  return { ok: true };
-});
-ipcMain.handle('dpro:select-data', async (event, dir) => {
-  if (!fromWelcome(event) || !discovered.some(r => r.dir === dir && r.state === 'existing')) return { ok: false };
-  const payload = resolvePayload({ packaged: app.isPackaged, resourcesPath: process.resourcesPath });
-  if ((await discovery.probe(payload.node, payload.backendDir, dir)).state !== 'existing') return { error: 'The existing account could not be verified. No new account was created.' };
-  selectedData = dir;
-  const file = path.join(settingsDir(), 'workspace.json');
-  fs.writeFileSync(file + '.tmp', JSON.stringify({ dir }), { mode: 0o600 }); fs.renameSync(file + '.tmp', file);
-  await applyMode(); return { ok: true };
-});
-ipcMain.handle('dpro:new-workspace', async (event, confirmed) => {
-  if (!fromWelcome(event) || confirmed !== true) return { ok: false };
+// SIGNIN-01: earlier data that cannot be opened (or a saved workspace that is gone) is explained on the start page;
+// a new workspace is made beside it, never over it, and only when the person asks for it there.
+ipcMain.handle('dpro:failed-new-workspace', async event => {
+  if (!fromFailed(event) || runtime) return { ok: false };
   const allocated=require('./memory-native-control.cjs').allocateNativeControlWorkspace(settingsDir());selectedData=allocated.root;nativeControlEnrollment=allocated.proof;
-  const file = path.join(settingsDir(), 'workspace.json');
-  fs.writeFileSync(file, JSON.stringify({ dir: selectedData, newWorkspace: true }), { mode: 0o600 });
+  fs.writeFileSync(path.join(settingsDir(), 'workspace.json'), JSON.stringify({ dir: selectedData, newWorkspace: true }), { mode: 0o600 });
   await startLocal(); return { ok: true };
 });
 
-function openConnectWindow() {
-  if (connectWindow) return connectWindow.focus();
-  connectWindow = new BrowserWindow({
-    parent: mainWindow || undefined, modal: Boolean(mainWindow), width: 520, height: 360, resizable: false,
-    title: 'Connect to an existing Girru', show: false,
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(__dirname, 'preload.cjs') },
-  });
-  connectWindow.setMenu(null);
-  connectWindow.once('ready-to-show', () => connectWindow.show());
-  connectWindow.webContents.on('will-navigate', event => event.preventDefault());
-  connectWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  connectWindow.on('closed', () => { connectWindow = null; });
-  const { remoteUrl } = loadSettings(settingsDir());
-  connectWindow.loadFile(path.join(PAGES, 'connect.html'), { query: remoteUrl ? { current: remoteUrl } : {} });
+// SIGNIN-01 (D5): "Connect to an existing Girru" is a sheet in the main window, not a small window of its own.
+// The Girru page shows it (File menu); before the engine runs, the start page shows the same form.
+function openConnect() {
+  if (!mainWindow) return;
+  if (appOrigin && appOrigin.startsWith('http://127.0.0.1:')) navigate('connect');
+  else if (appOrigin) void dialog.showMessageBox(mainWindow, { type: 'info', message: 'Use Girru on this computer first', detail: 'File › Use Girru on This Computer, then File › Connect to an Existing Girru….' });
+  else if (mainWindow.webContents.getURL().split('?')[0] === pathToFileURL(path.join(PAGES, 'failed.html')).href) mainWindow.webContents.send('dpro:show-connect');
 }
 
-const fromConnectWindow = event => connectWindow && event.sender === connectWindow.webContents;
+// Only this computer's own Girru page or the app's start page may ask; a page from another Girru never may.
+const fromLocalAppPage = event => fromAppPage(event) && appOrigin.startsWith('http://127.0.0.1:');
+const fromConnectForm = event => fromLocalAppPage(event) || fromFailed(event);
 
 ipcMain.handle('dpro:connect', async (event, input) => {
-  if (!fromConnectWindow(event)) return { ok: false };
+  if (!fromConnectForm(event)) return { ok: false };
   const origin = remoteOrigin(input);
   if (!origin) return { ok: false, error: 'Use an https:// address, or http:// on this computer (127.0.0.1 or localhost).' };
+  // The switch is confirmed in a native dialog that names the address, so a page cannot do it on its own.
+  if (fromAppPage(event)) {
+    const answer = await dialog.showMessageBox(mainWindow, { type: 'question', message: `Connect to ${origin}?`, detail: 'This closes your session on this computer and opens that Girru. You sign in there as usual.', buttons: ['Cancel', 'Connect'], defaultId: 0, cancelId: 0 });
+    if (answer.response !== 1) return { ok: false, error: 'Not connected.' };
+  }
   try { await require('./connection-check.cjs').checkConnection(origin); } catch (error) { return { ok: false, error: error.message }; }
   saveSettings(settingsDir(), { mode: 'remote', remoteUrl: origin });
-  connectWindow.close();
   await applyMode();
   return { ok: true };
 });
 
 ipcMain.handle('dpro:use-local', async event => {
-  if (!fromConnectWindow(event) && !(mainWindow && event.sender === mainWindow.webContents && !appOrigin)) return { ok: false };
+  if (!fromFailed(event)) return { ok: false };
   const settings = loadSettings(settingsDir());
   saveSettings(settingsDir(), { mode: 'local', remoteUrl: settings.remoteUrl });
-  if (connectWindow) connectWindow.close();
   await applyMode();
   return { ok: true };
 });
@@ -465,8 +452,8 @@ ipcMain.handle('dpro:failed-workspace', async event => {
 });
 
 ipcMain.handle('dpro:open-connect', event => {
-  if (!(mainWindow && event.sender === mainWindow.webContents && !appOrigin)) return { ok: false };
-  openConnectWindow();
+  if (!fromFailed(event)) return { ok: false };
+  openConnect();
   return { ok: true };
 });
 
@@ -524,30 +511,122 @@ ipcMain.handle('dpro:app-update-install', async event => {
   return answer.response === 1 ? updater.install() : updater.view();
 });
 ipcMain.handle('dpro:app-update-page', event => { if (fromAppPage(event) && updater?.view().update) void shell.openExternal(updater.view().update.page); return null; });
-async function chooseWorkspace() {
-  const result = await dialog.showMessageBox(mainWindow, { type: 'question', message: 'Open another workspace?', detail: 'This closes your current session and stops this local engine. Your saved conversations and keys stay in their existing folders.', buttons: ['Cancel', 'Choose workspace'], defaultId: 0, cancelId: 0 });
-  if (result.response !== 1) return;
-  await stopLocal(); selectedData = null; await scanData(); await showPage('welcome.html');
+/** SIGNIN-01: File › Choose Workspace… — a native choice of the workspaces Girru found (or another folder); no welcome page. */
+async function selectWorkspace(dir) {
+  const payload = resolvePayload({ packaged: app.isPackaged, resourcesPath: process.resourcesPath });
+  if ((await discovery.probe(payload.node, payload.backendDir, dir)).state !== 'existing') {
+    await dialog.showMessageBox(mainWindow, { type: 'warning', message: 'That workspace could not be opened.', detail: 'No account was created and nothing was changed.' });
+    return false;
+  }
+  await stopLocal(); selectedData = dir;
+  const file = path.join(settingsDir(), 'workspace.json');
+  fs.writeFileSync(file + '.tmp', JSON.stringify({ dir }), { mode: 0o600 }); fs.renameSync(file + '.tmp', file);
+  await applyMode(); return true;
 }
+async function chooseWorkspace() {
+  await scanData();
+  const owners = discovered.filter(r => r.state === 'existing');
+  const label = (r, i) => `${typeof r.ownerName === 'string' && r.ownerName.trim() ? r.ownerName.trim() : `Workspace ${i + 1}`}${r.dir === dataDir() ? ' (open now)' : ''}`;
+  const buttons = [...owners.map(label), 'Another folder…', 'Cancel'];
+  const result = await dialog.showMessageBox(mainWindow, { type: 'question', message: 'Choose a workspace', detail: 'Switching closes this session and stops this local engine. Nothing is deleted.', buttons, defaultId: buttons.length - 1, cancelId: buttons.length - 1 });
+  if (result.response === buttons.length - 1) return;
+  if (result.response < owners.length) { if (owners[result.response].dir !== dataDir() || !runtime) await selectWorkspace(owners[result.response].dir); return; }
+  const picked = await dialog.showOpenDialog(mainWindow, { title: 'Choose the folder containing agent-player.db', properties: ['openDirectory', 'showHiddenFiles'] });
+  if (!picked.canceled && picked.filePaths[0]) { await scanData(picked.filePaths[0]); await selectWorkspace(fs.realpathSync(picked.filePaths[0])); }
+}
+
+// SIGNIN-01 (SI6–SI8): Uninstall Girru — a small window in the same design that asks, clearly, whether to keep or delete
+// this computer's data. Only folders Girru made inside its own app-data folder are ever deleted; anything else is listed and kept.
+function uninstallPlan() {
+  const root = fs.realpathSync(settingsDir());
+  const inside = dir => { try { const r = path.relative(root, fs.realpathSync(dir)); return r !== '' && !r.startsWith('..') && !path.isAbsolute(r); } catch { return false; } };
+  const workspaces = [...new Set([dataDir(), ...discovered.filter(r => r.state !== 'missing').map(r => r.dir)])].filter(d => fs.existsSync(d));
+  const appBundle = app.isPackaged && process.platform === 'darwin' ? path.resolve(path.dirname(process.execPath), '..', '..') : null;
+  return {
+    root,
+    deleted: workspaces.filter(inside),
+    kept: workspaces.filter(d => !inside(d)),
+    app: process.platform === 'darwin' ? (appBundle && appBundle.endsWith('.app') ? appBundle : null)
+      : process.platform === 'win32' ? (app.isPackaged ? path.join(path.dirname(process.execPath), 'Uninstall Girru.exe') : null)
+      : (process.env.APPIMAGE || null),
+  };
+}
+function openUninstallWindow() {
+  if (uninstallWindow) return uninstallWindow.focus();
+  uninstallWindow = new BrowserWindow({
+    parent: mainWindow || undefined, modal: Boolean(mainWindow), width: 620, height: 600, resizable: false, minimizable: false,
+    title: 'Uninstall Girru', show: false,
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(__dirname, 'preload.cjs') },
+  });
+  uninstallWindow.setMenu(null);
+  uninstallWindow.once('ready-to-show', () => uninstallWindow.show());
+  uninstallWindow.webContents.on('will-navigate', event => event.preventDefault());
+  uninstallWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  uninstallWindow.on('closed', () => { uninstallWindow = null; });
+  uninstallWindow.loadFile(path.join(PAGES, 'uninstall.html'));
+}
+const fromUninstall = event => !!uninstallWindow && event.sender === uninstallWindow.webContents && event.senderFrame === uninstallWindow.webContents.mainFrame;
+ipcMain.handle('dpro:open-uninstall', event => { if (!fromAppPage(event)) return false; openUninstallWindow(); return true; });
+ipcMain.handle('dpro:uninstall-info', event => {
+  if (!fromUninstall(event)) return null;
+  const plan = uninstallPlan();
+  const row = discovered.find(r => r.dir === dataDir() && r.state === 'existing');
+  return { platform: process.platform, owner: typeof row?.ownerName === 'string' ? row.ownerName.slice(0, 100) : null, agents: Number.isSafeInteger(row?.agents) ? row.agents : null, keptFolders: plan.kept, removesApp: !!plan.app };
+});
+ipcMain.handle('dpro:uninstall-backup', event => {
+  if (!fromUninstall(event)) return false;
+  uninstallWindow.close(); navigate('settings');
+  return true;
+});
+let uninstallAfterQuit = null;
+ipcMain.handle('dpro:uninstall-run', async (event, choice) => {
+  if (!fromUninstall(event) || !choice || typeof choice !== 'object' || typeof choice.deleteData !== 'boolean') return { ok: false };
+  if (choice.deleteData && choice.confirm !== 'DELETE') return { ok: false, error: 'Type DELETE to confirm.' };
+  const plan = uninstallPlan();
+  try {
+    if (choice.deleteData) {
+      await stopLocal();
+      for (const dir of plan.deleted) fs.rmSync(dir, { recursive: true, force: true });
+      log?.write(`uninstall: deleted ${plan.deleted.length} workspace folder(s) inside the app-data folder; kept ${plan.kept.length} outside it`);
+    }
+    if (plan.app && process.platform === 'win32') uninstallAfterQuit = { file: plan.app, args: ['/S', ...(choice.deleteData ? ['--delete-app-data'] : [])] };
+    else if (plan.app) await shell.trashItem(plan.app);
+    if (choice.deleteData && process.platform !== 'win32') { uninstallAfterQuit = { removeRoot: plan.root }; }
+    return { ok: true, deleted: choice.deleteData, removedApp: !!plan.app };
+  } catch (error) {
+    log?.write(`uninstall failed: ${error.message}`);
+    return { ok: false, error: 'Girru could not finish. Nothing more was removed.' };
+  }
+});
+ipcMain.handle('dpro:uninstall-close', event => { if (!fromUninstall(event)) return false; app.quit(); return true; });
+app.on('will-quit', () => {
+  if (!uninstallAfterQuit) return;
+  try {
+    if (uninstallAfterQuit.file) require('node:child_process').spawn(uninstallAfterQuit.file, uninstallAfterQuit.args, { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    // macOS/Linux: the rest of the app-data folder (settings, logs, keys) goes once Girru has stopped using it.
+    if (uninstallAfterQuit.removeRoot) fs.rmSync(uninstallAfterQuit.removeRoot, { recursive: true, force: true });
+  } catch (error) { log?.write(`uninstall after quit failed: ${error.message}`); }
+});
 function buildMenu() {
   const mac = process.platform === 'darwin';
   const settings = { label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: () => navigate('settings') };
   const about = { label: 'About Girru', click: () => app.showAboutPanel() };
+  const uninstall = { label: 'Uninstall Girru…', click: openUninstallWindow };
   app.setAboutPanelOptions({ applicationName: 'Girru', applicationVersion: app.getVersion() });
   const template = [
-    ...(mac ? [{ label: 'Girru', submenu: [about, settings, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] }] : []),
+    ...(mac ? [{ label: 'Girru', submenu: [about, settings, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, uninstall, { role: 'quit' }] }] : []),
     { label: 'File', submenu: [
       { label: 'Choose Workspace…', click: chooseWorkspace },
       { label: 'Use Girru on This Computer', click: async () => { saveSettings(settingsDir(), { ...loadSettings(settingsDir()), mode: 'local' }); await applyMode(); } },
-      { label: 'Connect to an Existing Girru…', click: openConnectWindow },
+      { label: 'Connect to an Existing Girru…', click: openConnect },
       { type: 'separator' }, { label: 'Account…', click: () => navigate('account') },
-      ...(!mac ? [settings, about, { role: 'quit' }] : []),
+      ...(!mac ? [settings, about, uninstall, { role: 'quit' }] : []),
     ] },
     { role: 'editMenu' },
     { label: 'View', submenu: [{ label: 'Welcome / Workspace', click: () => navigate('home') }, { type: 'separator' }, { role: 'reload' }, { role: 'forceReload' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }, ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' }])] },
     { role: 'windowMenu' },
     { label: 'Help', submenu: [
-      { label: 'Getting Started', click: () => dialog.showMessageBox(mainWindow, { message: 'Getting started with Girru', detail: 'Open your existing workspace from File, then sign in with its existing account. Conversations and tools stay locked until sign-in. Settings contains appearance, account access and version information.' }) },
+      { label: 'Getting Started', click: () => dialog.showMessageBox(mainWindow, { message: 'Getting started with Girru', detail: 'Girru opens your workspace by itself. Sign in, or create your account if this computer has none; setup then walks you through your files, AI tools and team. Nothing private shows before sign-in. File › Choose Workspace… switches workspace; File › Connect to an Existing Girru… opens one on another computer.' }) },
       { label: 'Show Log Folder', click: () => shell.openPath(path.join(app.getPath('userData'), 'logs')) },
       { label: 'Version & Updates', click: () => navigate('about') },
     ] },
