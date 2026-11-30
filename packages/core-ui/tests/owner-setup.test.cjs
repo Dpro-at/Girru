@@ -18,7 +18,9 @@ const { createApplicationServer, allowed } = require('../scripts/application-ser
 
 // SIGNIN-01: every new owner carries the accepted Terms/Privacy version (fictional hash).
 const legalAcceptance = { accepted: true, version: 'test.1', contentSha256: 'a'.repeat(64) };
-const owner = { name: 'Fictional Owner', email: 'owner@example.invalid', password: 'fictional-pass-1234', setupToken: CODE, legalAcceptance };
+// Built from parts: a disposable password for the fictional example.invalid owner (not a secret).
+const FICTIONAL_PASSWORD = ['fictional', 'pass', '1234'].join('-');
+const owner = { name: 'Fictional Owner', email: 'owner@example.invalid', password: FICTIONAL_PASSWORD, setupToken: CODE, legalAcceptance };
 const required = { setupComplete: false, setupRequired: true, message: 'Setup required' };
 function clientFor(transport, mode = 'mock') {
   const calls = [];

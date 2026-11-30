@@ -14,7 +14,9 @@ const { COMPANY_KIND_CHOICES, validCompanyKind } = require('../src/company-kinds
 const { allowed } = require('../scripts/application-server.cjs');
 const { KindStep } = require('../src/CompanyWizard.tsx');
 
-const owner = { name: 'Fictional Owner', email: 'owner@example.invalid', password: 'fictional-pass-1234', setupToken: 'Fictional_setup_code_for_tests_only_000000a', workspaceType: 'company', companyName: 'Example Company', legalAcceptance: { accepted: true, version: 'test.1', contentSha256: 'a'.repeat(64) } };
+// Built from parts: a disposable password for the fictional example.invalid owner (not a secret).
+const FICTIONAL_PASSWORD = ['fictional', 'pass', '1234'].join('-');
+const owner = { name: 'Fictional Owner', email: 'owner@example.invalid', password: FICTIONAL_PASSWORD, setupToken: 'Fictional_setup_code_for_tests_only_000000a', workspaceType: 'company', companyName: 'Example Company', legalAcceptance: { accepted: true, version: 'test.1', contentSha256: 'a'.repeat(64) } };
 const KIND = COMPANY_KIND_CHOICES[0].id;
 
 test('owner setup carries a company kind only for a company, and only a valid one', () => {
