@@ -34,7 +34,7 @@ export function usePermissionSave(card:AgentCardController,onDone:PartDone){
 }
 
 /** MC3: what the agent may do (three choices per action) and which connection tools it may use. */
-export function AgentPermissions({card,onDone,onOpenMcp}:{card:AgentCardController;onDone:PartDone;onOpenMcp?:()=>void}){
+export function AgentPermissions({card,onDone,onOpenMcp,onOpenBrowser}:{card:AgentCardController;onDone:PartDone;onOpenMcp?:()=>void;onOpenBrowser?:()=>void}){
  const s=useSyncExternalStore(card.subscribe,card.getSnapshot,card.getSnapshot);
  const {commit,ask}=usePermissionSave(card,onDone);
  const [servers,setServers]=useState<Connector[]|null>(null),[failed,setFailed]=useState(false),[open,setOpen]=useState<string|null>(null),[retry,setRetry]=useState(0);
@@ -50,7 +50,7 @@ export function AgentPermissions({card,onDone,onOpenMcp}:{card:AgentCardControll
     <span className="dk-segmented" role="radiogroup" aria-label={ACTIONS[c]?.label??c}>{MODES.map(([m,label])=><button type="button" key={m} role="radio" aria-checked={d.modes[c]===m} aria-pressed={d.modes[c]===m} disabled={busy} onClick={()=>commit(()=>card.setMode(c,m),`${ACTIONS[c]?.label??c}: ${label}`)}>{label}</button>)}</span></div>)}
    <small className="ag-muted">“Ask me” sends a request to Approvals each time.</small>
   </section>
-  <section aria-label="Connections and tools" className="ag-perm-col"><div className="ag-head-row"><h3>Connections it may use</h3>{onOpenMcp&&<button type="button" className="link-button" onClick={onOpenMcp}>MCP connections</button>}</div>
+  <section aria-label="Connections and tools" className="ag-perm-col"><div className="ag-head-row"><h3>Connections it may use</h3>{onOpenMcp&&<button type="button" className="link-button" onClick={onOpenMcp}>MCP connections</button>}{onOpenBrowser&&<button type="button" className="link-button" onClick={onOpenBrowser}>Browser settings</button>}</div>
    {failed?<p role="status">Connections could not be read. <button type="button" className="link-button" onClick={()=>setRetry(n=>n+1)}>Try again</button></p>:!servers?<p className="ag-muted" role="status">Loading connections…</p>:!servers.length?<p className="ag-muted">No connections yet. Add one in MCP connections.</p>:
    servers.map(server=>{const prefix=`mcp__${server.name}__`,tools=g.available.filter(t=>t.name.startsWith(prefix)),usable=tools.filter(t=>t.allowedByServer),on=tools.filter(t=>gd.includes(t.name)),state=!on.length?0:on.length>=usable.length?1:.5;
     return <div key={server.id} className="ag-server"><div className="ag-server-head"><span className="ag-letter" aria-hidden="true">{server.name.slice(0,1).toUpperCase()}</span>

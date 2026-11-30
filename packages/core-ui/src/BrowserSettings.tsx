@@ -2,9 +2,13 @@ import {useEffect,useState} from 'react';
 import type {SessionClient} from './session';
 import {BROWSER_APP_PATH,type SearchEngine} from './browser-app-contract.js';
 import {PreferenceGroup,PreferenceRow} from './Preferences';
+import {BrowserAgentRules} from './BrowserAgentRules';
 
 /** BROWSER-IN-01: Settings › Apps › Browser, General (boards BR3). Changes save by themselves. */
-export function BrowserSettings({client,onPermissions}:{client:SessionClient;onPermissions?:()=>void}){
+export function BrowserSettings({client,onPermissions,focusAgent}:{client:SessionClient;onPermissions?:()=>void;focusAgent?:string|null}){
+ // BR3/BR4: two parts — General, and Agents and work (each Girru agent's Browser rules).
+ const [part,setPart]=useState<'general'|'agents'>(focusAgent?'agents':'general');
+ useEffect(()=>{if(focusAgent)setPart('agents');},[focusAgent]);
  const [engine,setEngine]=useState<SearchEngine>('google'),[showShortcuts,setShowShortcuts]=useState(true),[showBookmarks,setShowBookmarks]=useState(true),[door,setDoor]=useState<{on:boolean;endpoint:string|null}>({on:true,endpoint:null}),[copied,setCopied]=useState(false);
  const [askDownloads,setAskDownloads]=useState<boolean|null>(null),[note,setNote]=useState(''),[busy,setBusy]=useState(false);
  const call=async(body:Record<string,unknown>)=>{const r=await client.request({method:'POST',path:BROWSER_APP_PATH,body} as never);if(r.status!==200)throw Error();return r.body as Record<string,unknown>;};
@@ -12,7 +16,9 @@ export function BrowserSettings({client,onPermissions}:{client:SessionClient;onP
  const setAsk=async(value:boolean)=>{const before=askDownloads;setAskDownloads(value);setNote('');try{await call({action:'set-settings',askDownloads:value});}catch{setAskDownloads(before);setNote('This setting could not be saved. Try again.');}};
  const setStart=async(change:{searchEngine?:SearchEngine;showShortcuts?:boolean})=>{const before={engine,showShortcuts};if(change.searchEngine)setEngine(change.searchEngine);if(change.showShortcuts!==undefined)setShowShortcuts(change.showShortcuts);setNote('');try{await call({action:'set-settings',...change});}catch{setEngine(before.engine);setShowShortcuts(before.showShortcuts);setNote('This setting could not be saved. Try again.');}};
  const clear=async()=>{setBusy(true);setNote('');try{await call({action:'clear-data'});setNote('Your sign-ins and site data in Browser are cleared.');}catch{setNote('Could not clear them. Try again.');}finally{setBusy(false);}};
- return <>
+ const parts=<div className="browser-settings-parts" role="radiogroup" aria-label="Browser settings part">{([['general','General'],['agents','Agents and work']] as const).map(([v,l])=><button key={v} type="button" role="radio" aria-checked={part===v} onClick={()=>setPart(v)}>{l}</button>)}</div>;
+ if(part==='agents')return <>{parts}<BrowserAgentRules client={client} focus={focusAgent}/></>;
+ return <>{parts}
   <PreferenceGroup title="Start page">
    <PreferenceRow title="Search with" description="Words typed in the address field or on the start page.">
     <select aria-label="Search with" value={engine} disabled={askDownloads===null} onChange={e=>void setStart({searchEngine:e.target.value as SearchEngine})}><option value="google">Google</option><option value="duckduckgo">DuckDuckGo</option><option value="bing">Bing</option><option value="brave">Brave</option></select>

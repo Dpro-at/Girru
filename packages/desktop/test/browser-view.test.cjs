@@ -287,3 +287,46 @@ test('agent and Playwright tabs keep a real size off-screen while not shown, so 
   assert.equal(f.views[0].opts.webPreferences.backgroundThrottling, true, 'the owner’s tabs rest when not shown');
   await browser.close();
 });
+
+test('BR4: an agent’s rules are kept: no Browser, listed sites only, and asking before it posts', async () => {
+  const f = fakeElectron(), dir = temp();
+  const browser = installBrowserView({ electron: f.electron, getWindow: () => f.win, getOrigin: () => 'http://127.0.0.1:5000', profileDir: dir, downloadsDir: path.join(dir, 'dl') });
+  await browser.open();
+  const admin = conn(browser.connectionFile);
+  const post = (c, route, body) => fetch(c.url + route, { method: 'POST', headers: { Authorization: 'Bearer ' + c.token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+  await browser.command({ action: 'set-agent-rules', agentKey: 'agent-sara', rules: { use: false } });
+  const sara = conn((await post(admin, '/agents', { id: '7'.repeat(40), name: 'Sara', agentKey: 'agent-sara', workspaceId: 'w' })).connectionFile);
+  assert.match((await post(sara, '/call', { name: 'browser_snapshot', arguments: {} })).content[0].text, /not allowed Sara to use the Browser/);
+  assert.match((await post(sara, '/call', { name: 'browser_rules', arguments: {} })).content[0].text, /may not use the Browser/);
+  await browser.command({ action: 'set-agent-rules', agentKey: 'agent-sara', rules: { sites: 'only', siteList: ['example.com'] } });
+  assert.match((await post(sara, '/call', { name: 'browser_snapshot', arguments: {} })).content[0].text, /button "Send" \[ref=e1\]/);
+  const view = f.views.find(v => v.opts.webPreferences.partition.startsWith('persist:girru-browser-agent-'));
+  const ses = f.sessions.get(view.opts.webPreferences.partition);
+  const verdict = url => new Promise(r => ses.guard({ url, webContentsId: view.webContents.id }, v => r(v.cancel)));
+  view.webContents.id = 777;
+  assert.equal(await verdict('http://93.184.215.14/'), true, 'not a listed site');
+  const answer = async label => { for (let i = 0; i < 50; i++) { const { prompts } = await browser.command({ action: 'prompts' }); if (prompts.length) { await browser.command({ action: 'respond-prompt', prompt: prompts[0].id, button: prompts[0].actions.find(a => a.label === label).id }); return prompts[0]; } await new Promise(r => setTimeout(r, 10)); } throw Error('no prompt'); };
+  const click = post(sara, '/call', { name: 'browser_click', arguments: { ref: 'e1', element: 'Send' } });
+  const asked = await answer('Block');
+  assert.match(asked.texts[0], /Sara wants to post or publish/);
+  assert.match((await click).content[0].text, /owner said no/);
+  assert.deepEqual((await browser.command({ action: 'agent-rules' })).agentRules['agent-sara'].siteList, ['example.com']);
+  await browser.close();
+});
+
+test('BR4: an agent limited to listed sites cannot open others, even when the request names no tab', async () => {
+  const f = fakeElectron(), dir = temp();
+  const browser = installBrowserView({ electron: f.electron, getWindow: () => f.win, getOrigin: () => 'http://127.0.0.1:5000', profileDir: dir, downloadsDir: path.join(dir, 'dl') });
+  await browser.open();
+  await browser.command({ action: 'set-agent-rules', agentKey: 'agent-omar', rules: { sites: 'only', siteList: ['93.184.215.14.example'] } });
+  const admin = conn(browser.connectionFile);
+  const post = (c, route, body) => fetch(c.url + route, { method: 'POST', headers: { Authorization: 'Bearer ' + c.token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+  const omar = conn((await post(admin, '/agents', { id: '5'.repeat(40), name: 'Omar', agentKey: 'agent-omar', workspaceId: 'w' })).connectionFile);
+  const nav = await post(omar, '/call', { name: 'browser_navigate', arguments: { url: 'http://93.184.215.14/' } });
+  assert.equal(nav.isError, true, 'not a listed site');
+  const view = f.views.find(v => v.opts.webPreferences.partition.startsWith('persist:girru-browser-agent-'));
+  const ses = f.sessions.get(view.opts.webPreferences.partition);
+  const cancelled = await new Promise(r => ses.guard({ url: 'http://93.184.215.14/x' }, v => r(v.cancel)));
+  assert.equal(cancelled, true, 'a request without a tab still follows the rules of that store’s agent');
+  await browser.close();
+});

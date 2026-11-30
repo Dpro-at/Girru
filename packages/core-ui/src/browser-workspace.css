@@ -90,3 +90,28 @@
 .browser-dock-bar .tool{width:24px;height:24px;padding:4px}
 .browser-dock-bar .tool[aria-pressed=true]{color:var(--accent,#9dbbff)}
 .browser-dock-tools{flex:1;min-height:0;background:#1e1e1e}
+
+/* BROWSER-IN-01 (BR3/BR4): Settings › Apps › Browser parts and Agents and work. */
+.browser-settings-parts{display:inline-flex;gap:2px;padding:2px;margin:0 0 14px;border-radius:8px;background:var(--surface,#1a1f29);box-shadow:inset 0 0 0 1px var(--line,#2a3140)}
+.browser-settings-parts button{height:28px;padding:0 14px;border:0;border-radius:6px;background:none;color:var(--muted,#8a93a2);font:inherit;font-size:12.5px}
+.browser-settings-parts button[aria-checked=true]{background:var(--surface-hover,#2a303b);color:var(--text,#fff)}
+.browser-rules{display:grid;grid-template-columns:minmax(180px,240px) minmax(0,1fr);gap:18px;align-items:start}
+@media(max-width:760px){.browser-rules{grid-template-columns:1fr}}
+.browser-rules-list{display:flex;flex-direction:column;gap:2px}
+.browser-rules-list button{display:flex;align-items:center;gap:10px;padding:8px;border:0;border-radius:7px;background:none;color:inherit;font:inherit;text-align:left}
+.browser-rules-list button[aria-current]{background:var(--surface-hover,#24324a)}
+.browser-rules-list button>span:last-child{display:flex;flex-direction:column;min-width:0}
+.browser-rules-list small{font-size:11.5px;color:var(--muted,#7c8696);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.browser-rules-avatar{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;color:#08090c}
+.browser-rules-choice{display:flex;flex-direction:column;gap:4px}
+.browser-rules-choice button{display:flex;align-items:flex-start;gap:10px;padding:8px 10px;border:0;border-radius:8px;background:none;color:inherit;font:inherit;text-align:left}
+.browser-rules-choice button[aria-checked=true]{background:var(--surface-hover,#1f2633)}
+.browser-rules-choice button>span:last-child{display:flex;flex-direction:column;gap:2px}
+.browser-rules-choice small{font-size:12px;color:var(--muted,#7c8696)}
+.browser-rules-dot{flex:none;width:14px;height:14px;margin-top:2px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--muted,#7c8696)}
+.browser-rules-choice button[aria-checked=true] .browser-rules-dot{box-shadow:inset 0 0 0 4px var(--accent,#4c82f7)}
+.browser-rules-sites{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:4px 0 8px}
+.browser-rules-site{display:inline-flex;align-items:center;gap:2px;height:26px;padding:0 4px 0 9px;border-radius:13px;background:var(--surface,#1a1f29);box-shadow:inset 0 0 0 1px var(--line,#2a3140);font-size:12.5px}
+.browser-rules-site .tool{width:20px;height:20px;padding:3px}
+.browser-rules-sites form{display:flex;gap:6px}
+.browser-rules-sites input{height:28px;min-width:200px}
