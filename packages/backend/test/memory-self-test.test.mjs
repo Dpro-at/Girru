@@ -35,6 +35,7 @@ db.prepare(`INSERT INTO users (id, email, username, password_hash, role, status)
 const { getMemoryStorage } = await import(join(backendDir, 'src/memory/storage.ts'));
 await getMemoryStorage().initialize();
 const { newMemory, saveVersioned } = await import(join(backendDir, 'src/memory/learning.ts'));
+db.prepare('CREATE TABLE memory_self_tests (owner_id TEXT, id TEXT, question TEXT)').run(); // an early build's table
 const S = await import(join(backendDir, 'src/memory/quality/self-test.ts'));
 const { getMemoryIndexer } = await import(join(backendDir, 'src/memory/indexer.ts'));
 test.after(() => { try { getMemoryIndexer().close(); } catch { /* not opened */ } closeDatabase(); process.chdir(backendDir); rmSync(dir, { recursive: true, force: true }); });
@@ -57,6 +58,7 @@ test('an answered question becomes a test and passes while its answer comes firs
   const row = await S.selfTestRow(OWNER, a.id);
   assert.equal(row.last_result, 'pass'); assert.equal(row.reason, null); assert.ok(row.rank >= 1 && row.rank <= 3);
   assert.equal(S.selfTestLine(r), 'Self-test: all 2 answered questions still find their answers');
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'memory_self_tests'").get().n, 0, 'the early table with question text is gone');
   assert.equal(await S.harvestSelfTests(OWNER), 0, 'a question becomes a test once');
 });
 
@@ -80,7 +82,7 @@ test('a failure keeps one reason (pure); a test whose memory is gone is dropped'
   assert.equal(again.tests, 2);
   assert.equal(await S.selfTestRow(OWNER, gone.id), undefined);
   // No question text is copied; when the open question itself is cleaned or forgotten, its test goes too.
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM pragma_table_info('memory_self_tests') WHERE name = 'question'").get().n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM pragma_table_info('memory_self_test_runs') WHERE name = 'question'").get().n, 0);
   const cleaned = await answered('Where is the Falcon backup kept?', 'Falcon: backups are kept in Vienna.');
   await S.runSelfTest(OWNER);
   db.prepare('DELETE FROM memory_open_questions WHERE id = ?').run(cleaned.id);
