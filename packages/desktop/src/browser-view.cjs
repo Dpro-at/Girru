@@ -13,6 +13,7 @@ const { createTabAutomation, runAgentCommand } = require('./browser-agent.cjs');
 const PRESETS = require('./browser-device-presets.json');
 const { createStartStore } = require('./browser-start.cjs');
 const { createBookmarkStore } = require('./browser-bookmarks.cjs');
+const { createCdpRelay } = require('./browser-cdp-relay.cjs');
 
 const LAYOUT = 'dpro:browser-layout';
 const PERMISSION_LABELS = { media: 'Camera or microphone', geolocation: 'Location', notifications: 'Notifications', 'clipboard-read': 'Clipboard', midi: 'MIDI devices', 'midiSysex': 'MIDI devices', pointerLock: 'Pointer lock', fullscreen: 'Full screen', 'window-management': 'Window management', 'local-fonts': 'Local fonts', 'idle-detection': 'Idle detection', 'storage-access': 'Storage access', 'top-level-storage-access': 'Storage access' };
@@ -55,14 +56,14 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
   const paused = new Set();
   const connectionFile = path.join(profileDir, 'connections', 'owner-runtime.json');
   const settingsFile = path.join(profileDir, 'settings.json');
-  let settings = { askDownloads: true };
+  let settings = { askDownloads: true, playwright: true };
   // The owner's start page (shortcuts, search engine); site icons come through the owner's own session.
   // Icons are fetched with a session of their own (no owner sign-ins, nothing kept), public addresses only.
   const iconSession = () => { const ses = session.fromPartition('girru-browser-icons'); if (!configured.has('icons')) { configured.add('icons'); ses.setUserAgent?.(userAgent(app.userAgentFallback)); ses.setPermissionRequestHandler?.((_w, _p, cb) => cb(false)); } return ses; };
   const iconFetch = (url, opts) => iconSession().fetch(url, { ...opts, redirect: 'manual', credentials: 'omit' });
   const start = createStartStore({ profileDir, mayLoad: agentMayLoad, fetch: iconFetch });
   const bookmarks = createBookmarkStore({ profileDir, mayLoad: agentMayLoad, fetch: iconFetch });
-  void fs.readFile(settingsFile, 'utf8').then(raw => { const v = JSON.parse(raw); if (typeof v.askDownloads === 'boolean') settings.askDownloads = v.askDownloads; }).catch(() => {});
+  void fs.readFile(settingsFile, 'utf8').then(raw => { const v = JSON.parse(raw); if (typeof v.askDownloads === 'boolean') settings.askDownloads = v.askDownloads; if (typeof v.playwright === 'boolean') settings.playwright = v.playwright; }).catch(() => {});
 
   const window = () => { const w = getWindow(); return w && !w.isDestroyed() ? w : null; };
   const trusted = event => {
@@ -160,7 +161,7 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     tabs.set(id, tab);
     const wc = view.webContents;
     wc.setWindowOpenHandler(({ url: next }) => {
-      if (webAddress(next) && tabs.size < 48) { const t = createTab(agentId, next); if (agentId === 'owner') active = t.id; changed(); }
+      if (webAddress(next) && tabs.size < 48) { const t = createTab(agentId, next); if (agentId === 'owner') active = t.id; if (agentId === 'playwright') relay.tabOpened({ id: t.id, webContents: t.view.webContents }); changed(); }
       return { action: 'deny' };
     });
     const stopOther = (event, next) => { if (!webAddress(next)) event.preventDefault(); };
@@ -214,6 +215,7 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
   function closeTab(id) {
     const t = tabs.get(id);
     if (!t) return;
+    if (t.agentId === 'playwright') relay.tabClosed(id);
     tabs.delete(id);
     t.automation.detach();
     const w = window();
@@ -264,7 +266,7 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
         }
         changed(); return { ok: true };
       }
-      case 'settings': { const v = await start.view(), b = await bookmarks.view(); return { settings: { ...settings, searchEngine: v.searchEngine, showShortcuts: v.showShortcuts, showBookmarks: b.showBar } }; }
+      case 'settings': { const v = await start.view(), b = await bookmarks.view(); return { settings: { ...settings, searchEngine: v.searchEngine, showShortcuts: v.showShortcuts, showBookmarks: b.showBar, playwrightEndpoint: settings.playwright ? relay.endpoint : null } }; }
       case 'bookmarks': return { bookmarks: await bookmarks.view() };
       case 'set-bookmarks': return { bookmarks: await bookmarks.setTree({ bar: body.bar, other: body.other }) };
       case 'start': return { start: await start.view() };
@@ -275,6 +277,7 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
       case 'set-shortcuts': return { start: await start.setShortcuts(body.shortcuts) };
       case 'set-settings': {
         if (typeof body.askDownloads === 'boolean') settings.askDownloads = body.askDownloads;
+        if (typeof body.playwright === 'boolean' && body.playwright !== settings.playwright) { settings.playwright = body.playwright; await playwrightDoor(settings.playwright); }
         if (typeof body.showBookmarks === 'boolean') await bookmarks.setShowBar(body.showBookmarks);
         if (body.searchEngine !== undefined || body.showShortcuts !== undefined) await start.setSettings({ searchEngine: body.searchEngine, showShortcuts: body.showShortcuts });
         await fs.mkdir(profileDir, { recursive: true, mode: 0o700 });
@@ -361,6 +364,35 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     return result;
   }
 
+  // D9: the Playwright door — Playwright (connectOverCDP) or Playwright MCP (--cdp-endpoint) drive their own
+  // Browser tabs through a token-protected loopback relay. Its tabs keep their own sign-ins and reach public
+  // addresses only, like an agent's; the owner's tabs and Girru's window are never part of it.
+  const PLAYWRIGHT = 'playwright';
+  const playwrightFile = path.join(profileDir, 'connections', 'playwright.json');
+  const relay = createCdpRelay({
+    product: 'Girru/' + (app.getVersion?.() || '0') + ' (Chrome ' + (process.versions.chrome || '') + ')',
+    userAgent: userAgent(app.userAgentFallback),
+    tabs: () => [...tabs.values()].filter(t => t.agentId === PLAYWRIGHT).map(t => ({ id: t.id, webContents: t.view.webContents })),
+    createTab: async url => { if (url !== 'about:blank' && !(await agentMayLoad(url))) throw Error('Only public web addresses'); const t = createTab(PLAYWRIGHT, url); changed(); return { id: t.id, webContents: t.view.webContents }; },
+    closeTab: id => { closeTab(id); changed(); },
+    paused: id => paused.has(id),
+  });
+  async function playwrightDoor(on) {
+    if (on) {
+      if (!agents.has(PLAYWRIGHT)) agents.set(PLAYWRIGHT, { id: PLAYWRIGHT, name: 'Playwright', department: 'Program on this computer', workspaceId: PLAYWRIGHT, token: null });
+      const endpoint = await relay.start();
+      await fs.mkdir(path.dirname(playwrightFile), { recursive: true, mode: 0o700 });
+      await fs.writeFile(playwrightFile, JSON.stringify({ schema: 1, endpoint }), { mode: 0o600 });
+      return endpoint;
+    }
+    await relay.stop();
+    for (const t of [...tabs.values()]) if (t.agentId === PLAYWRIGHT) closeTab(t.id);
+    agents.delete(PLAYWRIGHT);
+    await fs.rm(playwrightFile, { force: true }).catch(() => {});
+    changed();
+    return null;
+  }
+
   // The owner's start page belongs to the owner: an agent may list it, and changes only after the owner says yes.
   async function startShortcutsTool(agent, args) {
     const text = t => ({ content: [{ type: 'text', text: t }] });
@@ -430,6 +462,7 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     async status() { return { available: !!window(), running: tabs.size > 0 }; },
     async open() {
       await startBroker();
+      if (settings.playwright) await playwrightDoor(true).catch(() => {});
       if (![...tabs.values()].some(t => t.agentId === 'owner')) { const t = createTab('owner'); active = t.id; changed(); }
       return { available: true, running: true };
     },
@@ -439,6 +472,8 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
       for (const p of prompts.values()) p.resolve('');
       for (const id of [...tabs.keys()]) closeTab(id);
       if (broker) { broker.server.closeAllConnections(); await new Promise(r => broker.server.close(r)); broker = null; }
+      await relay.stop().catch(() => {});
+      await fs.rm(playwrightFile, { force: true }).catch(() => {});
       await fs.rm(connectionFile, { force: true }).catch(() => {});
     },
   };

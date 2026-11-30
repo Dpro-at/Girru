@@ -13,8 +13,8 @@ function fakeElectron() {
   const views = [];
   class WebContents extends EventEmitter {
     constructor() { super(); this.url = 'about:blank'; this.title = ''; this.zoom = 1; this.emulation = null; this.navigationHistory = { canGoBack: () => false, canGoForward: () => false, goBack() {}, goForward() {} };
-      this.debugger = { attached: false, isAttached() { return this.attached; }, attach() { this.attached = true; }, detach() { this.attached = false; },
-        sendCommand: async method => method === 'Accessibility.getFullAXTree' ? { nodes: [{ nodeId: '1', role: { value: 'RootWebArea' }, name: { value: 'Example' }, childIds: ['2'] }, { nodeId: '2', parentId: '1', role: { value: 'button' }, name: { value: 'Send' }, backendDOMNodeId: 7 }] } : {} }; }
+      this.debugger = Object.assign(new EventEmitter(), { calls: [], attached: false, isAttached() { return this.attached; }, attach() { this.attached = true; }, detach() { this.attached = false; },
+        sendCommand: async function (method, params, session) { this.calls.push([method, session]); return method === 'Accessibility.getFullAXTree' ? { nodes: [{ nodeId: '1', role: { value: 'RootWebArea' }, name: { value: 'Example' }, childIds: ['2'] }, { nodeId: '2', parentId: '1', role: { value: 'button' }, name: { value: 'Send' }, backendDOMNodeId: 7 }] } : method === 'Runtime.evaluate' ? { result: { type: 'number', value: 2 } } : {}; } }); }
     loadURL(u) { if (this.pending) this.raced = true; this.pending = true; return new Promise(r => setTimeout(() => { this.pending = false; this.url = u; this.title = u === 'about:blank' ? '' : 'Page ' + u; r(); }, 5)); }
     getURL() { return this.url; } getTitle() { return this.title; } getZoomFactor() { return this.zoom; }
     setWindowOpenHandler(fn) { this.openHandler = fn; } reload() { this.reloaded = true; } close() { this.closed = true; }
@@ -76,9 +76,9 @@ test('site permissions ask the owner; settings save', async () => {
   assert.equal(owner.check(null, 'geolocation', 'https://maps.example'), true, 'remembered for this session');
   owner.request(f.views[0].webContents, 'usb', v => { answer = v; }, { requestingUrl: 'https://maps.example/' });
   assert.equal(answer, false, 'unknown permissions are refused');
-  assert.deepEqual(await browser.command({ action: 'settings' }), { settings: { askDownloads: true, searchEngine: 'google', showShortcuts: true, showBookmarks: true } });
+  assert.deepEqual(await browser.command({ action: 'settings' }), { settings: { askDownloads: true, playwright: true, searchEngine: 'google', showShortcuts: true, showBookmarks: true, playwrightEndpoint: (await browser.command({ action: 'settings' })).settings.playwrightEndpoint } });
   await browser.command({ action: 'set-settings', askDownloads: false });
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')), { askDownloads: false });
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')), { askDownloads: false, playwright: true });
   await browser.command({ action: 'clear-data' });
   assert.equal(owner.cleared, true);
   await browser.close();
@@ -111,7 +111,7 @@ test('agents get their own tab and sign-in store through the loopback broker', a
   assert.equal(blocked.isError, true);
   const state = await browser.command({ action: 'state' });
   const tab = state.tabs.filter(t => t.agentId === id).at(-1); // the agent's current tab
-  assert.equal(state.agents[0].name, 'Sara');
+  assert.ok(state.agents.some(a => a.name === 'Sara'));
   await browser.command({ action: 'takeover', id: tab.id });
   const paused = await (await post(agent, '/call', { name: 'browser_snapshot', arguments: {} })).json();
   assert.match(paused.content[0].text, /taken over/);
@@ -200,5 +200,45 @@ test('BR2: an agent tab keeps a short History of what the agent did, never what 
   const { history } = await browser.command({ action: 'history', id: tab.id });
   assert.deepEqual(history.map(h => `${h.agent}: ${h.text}`), ['Sara: Typed in a field', 'Sara: Opened 93.184.215.14']);
   assert.doesNotMatch(JSON.stringify(history), /secret-value/);
+  await browser.close();
+});
+
+
+test('D9: the Playwright door speaks CDP over a token address, shows only its own tabs, and can be turned off', async () => {
+  const f = fakeElectron(), dir = temp();
+  const browser = installBrowserView({ electron: f.electron, getWindow: () => f.win, getOrigin: () => 'http://127.0.0.1:5000', profileDir: dir, downloadsDir: path.join(dir, 'dl') });
+  await browser.open();
+  const { settings } = await browser.command({ action: 'settings' });
+  assert.match(settings.playwrightEndpoint, /^http:\/\/127\.0\.0\.1:\d+\/[a-f0-9]{48}$/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'connections', 'playwright.json'), 'utf8')).endpoint, settings.playwrightEndpoint);
+  const port = new URL(settings.playwrightEndpoint).port;
+  assert.equal((await fetch(`http://127.0.0.1:${port}/json/version`)).status, 404, 'no token, nothing');
+  assert.equal((await fetch(settings.playwrightEndpoint + '/json/version', { headers: { Origin: 'https://evil.example' } })).status, 403, 'web pages are refused');
+  const version = await (await fetch(settings.playwrightEndpoint + '/json/version')).json();
+  const ws = new WebSocket(version.webSocketDebuggerUrl);
+  const inbox = []; let waiters = [];
+  ws.onmessage = e => { const m = JSON.parse(e.data); inbox.push(m); waiters = waiters.filter(w => !w(m)); };
+  await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+  let next = 1;
+  const call = (method, params = {}, sessionId) => new Promise(r => { const id = next++; waiters.push(m => (m.id === id ? (r(m), true) : false)); ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); });
+  assert.match((await call('Browser.getVersion')).result.product, /^Girru\//);
+  assert.deepEqual((await call('Target.getTargets')).result.targetInfos, [], 'the owner’s tab is never shown');
+  await call('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
+  const created = await call('Target.createTarget', { url: 'http://93.184.215.14/' });
+  const attached = inbox.find(m => m.method === 'Target.attachedToTarget');
+  assert.equal(attached.params.targetInfo.targetId, created.result.targetId);
+  const evalReply = await call('Runtime.evaluate', { expression: '1+1' }, attached.params.sessionId);
+  assert.deepEqual(evalReply.result, { result: { type: 'number', value: 2 } });
+  assert.equal(evalReply.sessionId, attached.params.sessionId);
+  assert.match((await call('Target.createTarget', { url: 'http://127.0.0.1:41521/' })).error.message, /public/, 'private addresses never');
+  const state = await browser.command({ action: 'state' });
+  assert.equal(state.tabs.find(t => t.id === created.result.targetId).agentId, 'playwright');
+  assert.ok(state.agents.some(a => a.name === 'Playwright'), 'its tab shows who drives it');
+  await browser.command({ action: 'takeover', id: created.result.targetId });
+  assert.match((await call('Input.dispatchMouseEvent', { type: 'mousePressed', x: 1, y: 1 }, attached.params.sessionId)).error.message, /taken over/);
+  await browser.command({ action: 'set-settings', playwright: false });
+  assert.equal((await browser.command({ action: 'settings' })).settings.playwrightEndpoint, null);
+  assert.equal(fs.existsSync(path.join(dir, 'connections', 'playwright.json')), false);
+  assert.ok(!(await browser.command({ action: 'state' })).tabs.some(t => t.agentId === 'playwright'), 'its tabs close with it');
   await browser.close();
 });
