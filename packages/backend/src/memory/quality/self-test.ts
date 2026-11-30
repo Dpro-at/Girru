@@ -13,8 +13,10 @@
  *   other_project_first  a memory of another place ranks above it
  *   other_memory_first   something else ranks above it
  *
- * Tests are kept in memory_self_tests (the redacted question, the memory id, the last result and
- * reason); a test whose memory is gone is dropped. Reads and ranks only: it never changes a
+ * memory_self_tests keeps ids and results only (the open question's id, the memory id, the last
+ * result, reason and rank): never the question text, which is read from memory_open_questions at run
+ * time, so encryption and forgetting stay with that table. A test whose memory or open question is
+ * gone (forgotten, deleted, or cleaned after QUESTION_KEEP_DAYS) is dropped. Reads and ranks only: it never changes a
  * memory. At most SELF_TEST_LIMIT tests a night, oldest run first; it stops when asked to.
  */
 import { all, one, run, sql } from '../../repositories/sql-steps.js';
@@ -29,22 +31,22 @@ export type SelfTestReason = 'no_reliable_memory' | 'not_found' | 'older_memory_
 export interface SelfTestReport { tests: number; passed: number; failed: number; reasons: Partial<Record<SelfTestReason, number>> }
 
 function* ensure() {
-  yield* run(`CREATE TABLE IF NOT EXISTS memory_self_tests (owner_id TEXT NOT NULL, id TEXT NOT NULL, question TEXT NOT NULL, memory_id TEXT NOT NULL,
+  yield* run(`CREATE TABLE IF NOT EXISTS memory_self_tests (owner_id TEXT NOT NULL, id TEXT NOT NULL, memory_id TEXT NOT NULL,
     source TEXT NOT NULL, created_at TEXT NOT NULL, last_run_at TEXT, last_result TEXT, reason TEXT, rank INTEGER, PRIMARY KEY (owner_id, id))`);
 }
 
 /** New tests from the questions the owner answered since the last night. */
 export async function harvestSelfTests(ownerId: string): Promise<number> {
-  const answered = await sql().read(all<{ id: string; question: string; resolved_memory_id: string }>(
-    `SELECT id, question, resolved_memory_id FROM memory_open_questions WHERE user_id = ? AND status = 'resolved' AND resolved_memory_id IS NOT NULL`, ownerId)).catch(() => []);
+  const answered = await sql().read(all<{ id: string; resolved_memory_id: string }>(
+    `SELECT id, resolved_memory_id FROM memory_open_questions WHERE user_id = ? AND status = 'resolved' AND resolved_memory_id IS NOT NULL`, ownerId)).catch(() => []);
   if (!answered.length) return 0;
   const at = new Date().toISOString();
   return sql().tx(function* () {
     yield* ensure();
     let n = 0;
     for (const q of answered) {
-      const r = yield* run(`INSERT INTO memory_self_tests (owner_id, id, question, memory_id, source, created_at) VALUES (?, ?, ?, ?, 'answered', ?) ON CONFLICT (owner_id, id) DO NOTHING`,
-        ownerId, q.id, q.question.slice(0, 300), q.resolved_memory_id, at);
+      const r = yield* run(`INSERT INTO memory_self_tests (owner_id, id, memory_id, source, created_at) VALUES (?, ?, ?, 'answered', ?) ON CONFLICT (owner_id, id) DO NOTHING`,
+        ownerId, q.id, q.resolved_memory_id, at);
       n += r.changes;
     }
     return n;
@@ -56,9 +58,12 @@ export interface SelfTestRow { id: string; question: string; memoryId: string; l
 export async function selfTests(ownerId: string): Promise<SelfTestRow[]> {
   return sql().tx(function* () {
     yield* ensure();
-    const rows = yield* all<{ id: string; question: string; memory_id: string; last_result: string | null; reason: string | null; rank: number | null; last_run_at: string | null }>(
-      `SELECT id, question, memory_id, last_result, reason, rank, last_run_at FROM memory_self_tests WHERE owner_id = ? ORDER BY COALESCE(last_run_at, '') ASC, created_at ASC`, ownerId);
-    return rows.map((r) => ({ id: r.id, question: r.question, memoryId: r.memory_id, lastResult: (r.last_result as 'pass' | 'fail' | null) ?? null,
+    // The question text stays in memory_open_questions (its own encryption and forgetting); a test without it is gone.
+    const rows = yield* all<{ id: string; question: string | null; memory_id: string; last_result: string | null; reason: string | null; rank: number | null; last_run_at: string | null }>(
+      `SELECT t.id, q.question, t.memory_id, t.last_result, t.reason, t.rank, t.last_run_at FROM memory_self_tests t
+         LEFT JOIN memory_open_questions q ON q.id = t.id AND q.user_id = t.owner_id AND q.status = 'resolved'
+        WHERE t.owner_id = ? ORDER BY COALESCE(t.last_run_at, '') ASC, t.created_at ASC`, ownerId);
+    return rows.map((r) => ({ id: r.id, question: r.question ?? '', memoryId: r.memory_id, lastResult: (r.last_result as 'pass' | 'fail' | null) ?? null,
       reason: (r.reason as SelfTestReason | null) ?? null, rank: r.rank === null ? null : Number(r.rank), lastRunAt: r.last_run_at }));
   });
 }
@@ -84,7 +89,7 @@ export async function runSelfTest(ownerId: string, opts: { limit?: number; shoul
   const storage = getMemoryStorage();
   for (const t of (await selfTests(ownerId)).slice(0, opts.limit ?? SELF_TEST_LIMIT)) {
     if (opts.shouldStop?.()) break;
-    const m = await storage.getOwned(ownerId, t.memoryId).catch(() => null);
+    const m = t.question ? await storage.getOwned(ownerId, t.memoryId).catch(() => null) : null;
     if (!m || !m.drawer) { await sql().tx(function* () { yield* ensure(); yield* run('DELETE FROM memory_self_tests WHERE owner_id = ? AND id = ?', ownerId, t.id); }); continue; }
     // The drawers a chat about it would open: the answer's own place and the owner's.
     const drawers: DrawerRef[] = [m.drawer, ...(m.drawer.kind === 'owner' ? [] : [{ kind: 'owner' } as DrawerRef])];

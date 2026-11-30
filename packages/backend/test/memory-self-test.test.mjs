@@ -79,6 +79,13 @@ test('a failure keeps one reason (pure); a test whose memory is gone is dropped'
   const again = await S.runSelfTest(OWNER);
   assert.equal(again.tests, 2);
   assert.equal(await S.selfTestRow(OWNER, gone.id), undefined);
+  // No question text is copied; when the open question itself is cleaned or forgotten, its test goes too.
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM pragma_table_info('memory_self_tests') WHERE name = 'question'").get().n, 0);
+  const cleaned = await answered('Where is the Falcon backup kept?', 'Falcon: backups are kept in Vienna.');
+  await S.runSelfTest(OWNER);
+  db.prepare('DELETE FROM memory_open_questions WHERE id = ?').run(cleaned.id);
+  await S.runSelfTest(OWNER);
+  assert.equal(await S.selfTestRow(OWNER, cleaned.id), undefined);
   assert.match(S.selfTestLine({ tests: 3, passed: 2, failed: 1, reasons: { not_found: 1 } }), /2 of 3 answered questions still find their answers · 1 needs a look/);
   assert.equal(S.selfTestLine({ tests: 0, passed: 0, failed: 0, reasons: {} }), null);
 });
