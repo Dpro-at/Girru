@@ -393,16 +393,24 @@ ipcMain.handle('dpro:failed-new-workspace', async event => {
 // The Girru page shows it (File menu); before the engine runs, the start page shows the same form.
 function openConnect() {
   if (!mainWindow) return;
-  if (appOrigin) navigate('connect');
+  if (appOrigin && appOrigin.startsWith('http://127.0.0.1:')) navigate('connect');
+  else if (appOrigin) void dialog.showMessageBox(mainWindow, { type: 'info', message: 'Use Girru on this computer first', detail: 'File › Use Girru on This Computer, then File › Connect to an Existing Girru….' });
   else if (mainWindow.webContents.getURL().split('?')[0] === pathToFileURL(path.join(PAGES, 'failed.html')).href) mainWindow.webContents.send('dpro:show-connect');
 }
 
-const fromConnectForm = event => fromAppPage(event) || fromFailed(event);
+// Only this computer's own Girru page or the app's start page may ask; a page from another Girru never may.
+const fromLocalAppPage = event => fromAppPage(event) && appOrigin.startsWith('http://127.0.0.1:');
+const fromConnectForm = event => fromLocalAppPage(event) || fromFailed(event);
 
 ipcMain.handle('dpro:connect', async (event, input) => {
   if (!fromConnectForm(event)) return { ok: false };
   const origin = remoteOrigin(input);
   if (!origin) return { ok: false, error: 'Use an https:// address, or http:// on this computer (127.0.0.1 or localhost).' };
+  // The switch is confirmed in a native dialog that names the address, so a page cannot do it on its own.
+  if (fromAppPage(event)) {
+    const answer = await dialog.showMessageBox(mainWindow, { type: 'question', message: `Connect to ${origin}?`, detail: 'This closes your session on this computer and opens that Girru. You sign in there as usual.', buttons: ['Cancel', 'Connect'], defaultId: 0, cancelId: 0 });
+    if (answer.response !== 1) return { ok: false, error: 'Not connected.' };
+  }
   try { await require('./connection-check.cjs').checkConnection(origin); } catch (error) { return { ok: false, error: error.message }; }
   saveSettings(settingsDir(), { mode: 'remote', remoteUrl: origin });
   await applyMode();
@@ -410,7 +418,7 @@ ipcMain.handle('dpro:connect', async (event, input) => {
 });
 
 ipcMain.handle('dpro:use-local', async event => {
-  if (!fromConnectForm(event) && !(mainWindow && event.sender === mainWindow.webContents && !appOrigin)) return { ok: false };
+  if (!fromFailed(event)) return { ok: false };
   const settings = loadSettings(settingsDir());
   saveSettings(settingsDir(), { mode: 'local', remoteUrl: settings.remoteUrl });
   await applyMode();

@@ -21,7 +21,7 @@ if (window.location.protocol === 'file:') {
     uninstallClose: () => ipcRenderer.invoke('dpro:uninstall-close'),
     connect: url => ipcRenderer.invoke('dpro:connect', String(url)),
     useLocal: () => ipcRenderer.invoke('dpro:use-local'),
-    retry: () => ipcRenderer.invoke('dpro:retry'),
+      retry: () => ipcRenderer.invoke('dpro:retry'),
     updateFromFailed: () => ipcRenderer.invoke('dpro:failed-update'),
     restoreFromFailed: () => ipcRenderer.invoke('dpro:failed-restore'),
     otherWorkspace: () => ipcRenderer.invoke('dpro:failed-workspace'),
@@ -59,7 +59,6 @@ contextBridge.exposeInMainWorld('dproApp', {
   // SIGNIN-01: the owner's name for the sign-in card; Connect as a sheet; Uninstall Girru… (each checked by the app).
   workspaceOwner: () => ipcRenderer.invoke('dpro:workspace-owner'),
   connect: url => ipcRenderer.invoke('dpro:connect', String(url)),
-  useLocal: () => ipcRenderer.invoke('dpro:use-local'),
   uninstall: () => ipcRenderer.invoke('dpro:open-uninstall'),
   setSetupWindow: compact => ipcRenderer.invoke('dpro:setup-window', compact === true),
   // WIN-01: the app menu (File, Edit, View, Window, Help) under the bar's ☰ button on Windows.

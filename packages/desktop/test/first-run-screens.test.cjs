@@ -133,3 +133,11 @@ test('startup screen announces real stages without claiming a numeric percentage
   assert.equal(status.textContent, 'Starting the local engine…');
 });
 
+
+test('connect: only the local Girru page or the start page may ask, and the page cannot switch without a native confirm', () => {
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.cjs'), 'utf8');
+  assert.match(main, /const fromLocalAppPage = event => fromAppPage\(event\) && appOrigin\.startsWith\('http:\/\/127\.0\.0\.1:'\);/);
+  assert.match(main, /if \(fromAppPage\(event\)\) \{\n    const answer = await dialog\.showMessageBox\(mainWindow, \{ type: 'question', message: `Connect to \$\{origin\}\?`/);
+  assert.match(main, /ipcMain\.handle\('dpro:use-local', async event => \{\n  if \(!fromFailed\(event\)\) return \{ ok: false \};/);
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.cjs'), 'utf8'), /useLocal: \(\) => ipcRenderer\.invoke\('dpro:use-local'\),\n  uninstall/);
+});
