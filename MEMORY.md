@@ -8,6 +8,40 @@ This page explains what makes it strong. [FEATURES.md](FEATURES.md#-memory) list
 
 > **Status.** ✅ = built in this repository's main branch. 🆕 = built recently and included from the next release. 🟡 = partly built. Numbers were measured locally on generated data unless a line says otherwise; they show the scale, not a guarantee for every computer.
 
+## Key facts
+
+One fact per line, with its status. Our memory is new, and we improve it every week.
+
+| Fact | Status |
+|---|---|
+| One organised, versioned memory shared by every agent, chat and coding tool, kept on your computer | ✅ Built |
+| 1 million memories searched in 36 ms on a Mac (Apple M6), 90 ms on a Windows PC; 10 million in 0.27 s | ✅ Built, measured |
+| Right memory among the first five: 94 % direct, 96 % follow-up, 85 % indirect, 100 % two-memory and person questions | ✅ Built, measured on generated data |
+| 0 leaks from places a chat may not open | ✅ Built, measured |
+| "No reliable memory" instead of a guess; each reply records which memories it used | ✅ Built |
+| Important memories wait for your approval; every change is versioned and can be undone | ✅ Built |
+| Night work (01:00–06:00, idle and charging): reads changed files, runs imports, writes daily summaries, never forgets on its own | ✅ Built |
+| One handoff format (Done / Left / Next / Open questions) for every agent and coding tool | ✅ Built |
+| Claude Code, Codex, Gemini CLI, Antigravity, Cursor and Copilot read the same project memory at once | ✅ Built |
+| First reply after a start no longer waits: memory work 825 ms → 66 ms at 100,000 memories | 🆕 Next release, measured |
+| Current fact ranks above the one it replaced: 84 % (was 64 %) | 🆕 Next release, measured |
+| Question about a past month gets the fact true then in first place: 60 % (was 15 %) | 🆕 Next release, measured |
+| ⌘K finds memories; a number for every memory and "Where it appears"; Update the file with preview and Undo | 🆕 Next release |
+| A question in one language about a memory in another: 71 % in the first five | ✅ Built, still improving |
+
+## Words we use
+
+| Word | Meaning |
+|---|---|
+| **Memory** | One saved fact, decision, lesson or note, with its source, date, version and how sure Girru is. |
+| **Place** (drawer) | Where a memory belongs: you, a project, lessons, a task or people. Access is set per place. |
+| **Pinned fact** | A fact loaded first in every reply, for the whole company, a department or one project. |
+| **Needs you** | The list of things waiting for your decision: important new memories, conflicts, proposed updates. |
+| **Handoff** | The short note an agent or coding tool leaves when it stops: Done, Left, Next, Open questions. |
+| **Night work** | What the memory helper does at night while the computer rests. |
+| **Memory helper** | A small local model used only to search memory by meaning; it never chats. |
+| **History** | Every earlier version of a memory, kept when it is replaced. |
+
 ---
 
 ## The strengths at a glance
@@ -22,6 +56,7 @@ This page explains what makes it strong. [FEATURES.md](FEATURES.md#-memory) list
 | 💻 **One memory for your coding tools** | Claude Code, Codex, Antigravity, Gemini CLI, Cursor and Copilot read the same project memory, at the same time, without overwriting each other. |
 | 🤝 **Smart handoffs** | Every agent and coding tool leaves the same short note before it stops — done, left, next, open questions — so the next one continues instead of starting over. |
 | 🔁 **Memory and files stay in step** | Every line Girru writes into your project files carries the memory's number; Girru shows where each memory appears and keeps the copies current. |
+| 🌙 **Works while you sleep** | At night, while the computer rests, it reads what changed, sums up each project's day and brings new facts to you — and never forgets anything on its own. |
 | ⚡ **Fast at any size** | 1 million memories searched in 36 ms on a Mac; the first reply after a start does not wait for the index. |
 
 ---
@@ -119,6 +154,18 @@ Work rarely ends in one session. Girru makes every agent and every coding tool h
 - 🆕 **The other way:** when you change such a line and it no longer matches, night work brings it to Needs you as a proposed update of the memory.
 - 🆕 **Interrupted writes recover:** a sync or Undo that stopped half-way is finished on the next round, so a file never stays different from memory.
 
+## 🌙 Works while you sleep
+
+- ✅ **Night work, on by default:** between 01:00 and 06:00, only while the computer is idle and on its charger. It stops as soon as you use the computer, unplug it, or the hours end.
+- ✅ **Reads what changed:** new and changed project files are read for memory; each project's Files view says what was read and when.
+- ✅ **Imports wait for you:** the imports you turned on run at night, and new facts wait in Needs you instead of being saved on their own.
+- ✅ **Sums up the day:** a short summary for each project that had work today, a week summary on Mondays and a month summary on the 1st.
+- ✅ **Keeps things clean, safely:** it hides any keys it finds and counts duplicates. It never forgets or deletes anything on its own; the memory doctor shows duplicates and a fix runs only after you confirm.
+- ✅ **Within your limits:** it uses a model already on your computer, within a RAM limit you set (a quarter of the computer's RAM by default), and waits when free RAM is low.
+- ✅ **A morning report:** one short report of what it did; while it runs you can watch each step and the file it is on.
+- ✅ **A read-only health check** runs every night too, and never fixes anything by itself.
+- 🆕 **Files and memory in step:** when you changed a line of your own file that is linked to a memory, night work finds it and brings it to Needs you as a proposed update of that memory, by its number.
+
 ## ⚡ Fast at any size
 
 - ✅ **Index in memory, never on disk**, kept in step as memories change; large places use a compact index.
@@ -126,6 +173,48 @@ Work rarely ends in one session. Girru makes every agent and every coding tool h
 - 🆕 **No wait after a start:** the memory index is loaded in the background right after Girru starts. Measured at 100,000 memories: memory work before the first reply 825 ms → 66 ms.
 - 🆕 **A speed gate in the tests:** the backend tests fail if memory work before a reply gets slower than 250 ms (first reply) or 100 ms (later replies).
 - ✅ **Local models welcome:** each turn fits the local model's real window; a small local memory helper (🟡 installing its runtime for you is still to come) gets ready by itself.
+
+---
+
+## 🧪 How we test
+
+Every number on this page comes from tests in this repository, run on our own computers. The full method, the code version and every run are in the [storage map](docs/architecture/storage-map.md#measured-on-this-computer).
+
+**Setup**
+
+- **Search model:** `qwen3-embedding:0.6b` (about 640 MB), running locally; the time to read each question with it is included in the speed numbers. Your chat model is your choice, so we measure the memory work before a reply, not the model's own answer time.
+- **Computers:** a Mac (Apple M6, 32 GB) and a Windows PC (Intel i9-14900F, 64 GB).
+- **Data:** generated. The accuracy test hides a world of ten projects and fifteen people — about 1,280 questions with known answers, conversations and topic switches, in English, Arabic, Iraqi dialect and German — among 2,000 other memories, on the same path a chat reply uses.
+
+**Search speed** (median / slowest 5 %)
+
+| Memories | Mac | Windows PC | Windows PC before |
+|---|---|---|---|
+| 100,000 | 34 / 47 ms | 95 / 114 ms | 807 ms |
+| 1,000,000 | 36 / 49 ms | 90 / 105 ms | 32.6 s |
+| 3,000,000 | – | 109 / 127 ms | – |
+| 10,000,000 | – | 266 / 575 ms | – |
+
+At 1 million memories the index uses about 1.3–1.5 GB of RAM; it is kept in memory and never written to disk.
+
+**Fewer tokens per turn**
+
+| | Before | Now |
+|---|---|---|
+| A chat turn | 12,958 | 10,294 |
+| The start of a coding tool's memory session | 3,476 | 1,537 |
+| A chat turn for a local model with an 8k window | 10,805 | 2,562 |
+
+**Working together**
+
+- Every installed provider passed the same memory scenario (save, recall, replace, handoff, propose, a refused wrong argument, and a recall that returns the new fact) through each way it connects: subscription command-line tools, the memory server (MCP), and a local model.
+- With several programs using memory at once, the slowest searches during a save fell from 3.5 s to 19 ms, and a handoff is visible to the next tool at once (it took 2.3 s).
+
+**Where we are still improving**
+
+- A question in one language about a memory written in another finds it in the first five **71 %** of the time (96 % in the same language).
+- Questions about a past month put the right fact first **60 %** of the time, and indirect questions find it **85 %** of the time.
+- These are measurements on generated data. Real use is what we measure next.
 
 ---
 
