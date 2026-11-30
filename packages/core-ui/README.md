@@ -32,7 +32,8 @@ opens on its memories with no view row; its panel shows where the memories came 
 (a click keeps only that kind) and opens its memory files, while Design and Databases
 open from the ⋯ menu, each with Back and Escape. Memory files lists the files read for
 memory, the memory files Girru writes into the folder with how each stands, and the
-memory file as an agent reads it. Native dialog supplies modal focus containment;
+memory file as an agent reads it. Chips on top of the memory list keep only one kind of
+source (chats, files, added by you, …); All shows every memory again. Native dialog supplies modal focus containment;
 closing returns focus and navigation focuses the destination heading. No actual
 browser, screen-reader, focus-containment or responsive-rendering pass is claimed.
 English, Arabic RTL and German catalogs are included; translations are drafts.
