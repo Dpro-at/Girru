@@ -36,7 +36,10 @@ memory file as an agent reads it. Chips on top of the memory list keep only one 
 source (chats, files, added by you, …); All shows every memory again. A project memory's
 panel shows Where it appears: its number and version, and each of Girru's files that
 holds it (same as the memory, or an older copy, with Write the files again), from
-`GET /api/memory/project-files/:projectId/where?id=`, the same answer as `memory_where`. Native dialog supplies modal focus containment;
+`GET /api/memory/project-files/:projectId/where?id=`, the same answer as `memory_where`. Your own
+Markdown and text files that hold it are listed too, with the line and whether it says the same,
+something else or only mentions it; Update the file shows that one line before and after, writes
+it only as shown (`…/update-file`), and Undo puts the file back. Native dialog supplies modal focus containment;
 closing returns focus and navigation focuses the destination heading. No actual
 browser, screen-reader, focus-containment or responsive-rendering pass is claimed.
 English, Arabic RTL and German catalogs are included; translations are drafts.

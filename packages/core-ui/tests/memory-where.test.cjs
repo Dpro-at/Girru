@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const React = require('../node_modules/react');
 const { renderToStaticMarkup } = require('../node_modules/react-dom/server');
 const W = require('../src/MemoryProjectWork.tsx');
-const { projectFilesWherePath } = require('../src/project-files-contract.js');
+const { projectFilesWherePath, projectFilesUpdatePath } = require('../src/project-files-contract.js');
 const { ProjectFilesController } = require('../src/project-files.ts');
 
 const where = (over = {}) => ({ id: 'a1b2c3d4e5f6', kind: 'memory', version: 3, inBrief: true, files: [{ path: 'AGENTS.md', version: 3, current: true }, { path: '.girru/brief.md', version: 3, current: true }], folderMissing: false, ...over });
@@ -57,4 +57,44 @@ test('the controller asks the project\'s where route; 404 is "not there", other 
   assert.match(calls[0].path, /\/where\?id=a1%20b$/);
   assert.equal(await c.where('p1', 'x'), null);
   assert.equal(await c.where('p1', 'x'), 'error');
+});
+
+test('part 2: the owner\'s files after Girru\'s; only a line that says something else offers "Update the file"', () => {
+  const w = where({ ownerFiles: [
+    { path: 'docs/CONTRIBUTING.md', line: 12, text: 'Release notes in Arabic and English', state: 'different' },
+    { path: 'README.md', line: 3, text: 'Release notes are written in English', state: 'same' },
+    { path: 'docs/notes.md', line: null, text: null, state: 'mentions' },
+  ] });
+  const r = W.whereRows(w);
+  assert.deepEqual(r.rows.slice(3).map((x) => [x.name, x.line, !!x.update]), [
+    ['docs/CONTRIBUTING.md · line 12 (your file)', 'says something else: “Release notes in Arabic and English”', true],
+    ['README.md · line 3 (your file)', 'says the same', false],
+    ['docs/notes.md (your file)', 'mentions it', false],
+  ]);
+  const picked = [];
+  const html = renderToStaticMarkup(React.createElement(W.WhereItAppears, { where: w, onUpdate: (f) => picked.push(f) }));
+  assert.equal((html.match(/>Update the file<\/button>/g) || []).length, 1);
+  assert.match(html, /you see the change first, and Undo works/);
+  // Only owner files and no Girru file: no "not in the project files" note.
+  assert.equal(W.whereRows(where({ files: [], ownerFiles: w.ownerFiles })).note, null);
+  const sheet = renderToStaticMarkup(React.createElement(W.UpdatePreviewBody, { preview: { path: 'docs/CONTRIBUTING.md', line: 12, before: '- Release notes in Arabic and English', after: '- Release notes are written in English', previewHash: 'h' } }));
+  assert.match(sheet, /line 12\. Only this line changes/);
+  assert.match(sheet, /dk-update-before[^>]*><small>Now<\/small>- Release notes in Arabic and English/);
+});
+
+test('part 2: preview, write and undo go to the project\'s update-file route; a refusal says why', async () => {
+  const calls = []; const notices = [];
+  const preview = { path: 'docs/C.md', line: 7, before: 'a', after: 'b', previewHash: 'h' };
+  const answers = [{ status: 200, body: { preview } }, { status: 200, body: { path: 'docs/C.md', line: 7, undo: 'ofu_1' } }, { status: 200, body: { path: 'docs/C.md' } }, { status: 409, body: { error: 'The file changed since the preview; look again', code: 'changed' } }];
+  const c = new ProjectFilesController({ request: async (r) => { calls.push(r); return answers.shift(); } });
+  c.say = (t) => notices.push(t);
+  assert.deepEqual(await c.previewUpdate('p1', { id: 'm1', path: 'docs/C.md', line: 7 }), preview);
+  assert.equal(calls[0].path, projectFilesUpdatePath('p1', { id: 'm1', path: 'docs/C.md', line: 7 }));
+  assert.match(calls[0].path, /update-file\?id=m1&path=docs%2FC\.md&line=7$/);
+  assert.equal(await c.applyUpdate('p1', 'm1', preview), 'ofu_1');
+  assert.deepEqual(calls[1], { method: 'POST', path: projectFilesUpdatePath('p1'), body: { id: 'm1', path: 'docs/C.md', line: 7, previewHash: 'h' } });
+  assert.equal(await c.undoUpdate('p1', 'ofu_1'), true);
+  assert.deepEqual(calls[2], { method: 'POST', path: `${projectFilesUpdatePath('p1')}/undo`, body: { undo: 'ofu_1' } });
+  assert.equal(await c.applyUpdate('p1', 'm1', preview), null);
+  assert.deepEqual(notices, ['The file changed since the preview; look again']);
 });
