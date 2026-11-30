@@ -20,7 +20,7 @@ import { q } from '../../repositories/sql-steps.js';
 import { getMemoryStorage } from '../storage.js';
 import { redactImportText } from '../import/redact.js';
 import { CLIENT_NAMES, type BridgeClient } from '../bridge/clients.js';
-import { HandoffInputError, MAX_ITEMS, cleanList, toHandoff, type Handoff, type HandoffLinks, type HandoffScope } from './store.js';
+import { HandoffInputError, MAX_ITEMS, cleanList, exactLines, toHandoff, type Handoff, type HandoffLinks, type HandoffScope } from './store.js';
 
 const redact = (t: string) => redactImportText(String(t ?? '')).text;
 
@@ -32,6 +32,8 @@ export interface WireHandoff {
   id: string; format: number; agentId: string; agentName: string; app: string | null; fromAgentId: string | null; fromAgentName: string | null; at: string;
   done: string[]; left: string[]; next: string[]; blockers: string[]; files: string[]; questions: string[];
   cardId: string | null; taskNo: string | null; conversationId: string | null; conversationTitle: string | null;
+  /** HANDOFF-EXACT: present only when the note has exact items. */
+  exact?: string[]; exactHash?: string | null; exactOk?: boolean;
 }
 
 interface CardRef { id: string; board_id: string; task_id: string | null; conversation_id: string | null }
@@ -87,6 +89,7 @@ export async function wireHandoffs(ownerId: string, rows: Handoff[]): Promise<Wi
       done: h.done, left: h.left, next: h.next, blockers: h.blockers ?? [], files: h.files ?? [], questions: h.questions,
       cardId: h.cardId ?? null, taskNo: h.taskNo ?? null, conversationId: h.conversationId ?? null,
       conversationTitle: h.conversationId ? (titles.get(h.conversationId)?.trim() || null) : null,
+      ...(h.exact?.length ? { exact: h.exact, exactHash: h.exactHash ?? null, exactOk: h.exactOk } : {}),
     };
   });
 }
@@ -183,6 +186,7 @@ export function wireHandoffNote(h: WireHandoff): string {
   const out = [`Latest handoff${h.taskNo ? ` for ${h.taskNo}` : ''} — from ${who}, ${h.at}${h.conversationTitle ? ` (chat: ${h.conversationTitle})` : ''}`];
   const section = (title: string, list: string[]) => { if (list.length) out.push(`${title}:`, ...list.map((i) => `- ${i}`)); };
   section('Done', h.done); section('Left', h.left); section('Next', h.next); section('Blockers', h.blockers); section('Files touched', h.files); section('Open questions', h.questions);
+  out.push(...exactLines(h));
   return out.join('\n');
 }
 

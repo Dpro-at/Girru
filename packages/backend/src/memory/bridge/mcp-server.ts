@@ -141,7 +141,8 @@ function p8Definitions(): Array<{ name: string; description: string; inputSchema
     if (t.name === 'handoff_write') {
       return { ...t, description: `${t.description} Name what blocks the work in blockers, the files you changed in files, and the task (T-12) when you worked on one.`,
         inputSchema: { type: 'object', properties: { ...t.inputSchema.properties, blockers: list('What blocks the work now'), files: { type: 'array', items: { type: 'string' }, description: 'Files you changed, as paths in the project (up to 30)' },
-          task: { type: 'string', description: 'Optional task number you worked on, like T-12' } } } };
+          task: { type: 'string', description: 'Optional task number you worked on, like T-12' },
+          exact: { type: 'array', items: { type: 'string' }, description: 'Items the next agent or a program must get exactly as written (ids, commands, expected output), up to 12; kept byte for byte with a hash, never a secret' } } } };
     }
     return { ...t };
   });
