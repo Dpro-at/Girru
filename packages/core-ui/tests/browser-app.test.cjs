@@ -97,3 +97,13 @@ test('BR10–BR11: the chat beside the Browser sends the page only when "This pa
  assert.match(shell,/browserTab\.agentId!=='owner'/,'an agent tab is never sent as the owner’s page');
  assert.match(list,/From Browser · /);
 });
+test('BR11: page menu choices pass the bridge only in their exact shape; the sent address drops its query',()=>{
+ const id='0f8fad5b-d9cb-469f-a165-70867728950e';
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'requests'}),true);
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'page-context',id}),true);
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'page-context'}),false);
+ assert.deepEqual(browserAppResponse(200,{requests:[{id:'r1',kind:'task',tabId:id,selection:'x',title:'T',url:'https://a.example/p?token=1'},{id:'r2',kind:'run-shell',tabId:id}]}),{requests:[{id:'r1',kind:'task',tabId:id,selection:'x',title:'T',url:'https://a.example/p?token=1'}]});
+ const shell=require('node:fs').readFileSync(require('node:path').join(__dirname,'..','src','SignedInShell.tsx'),'utf8');
+ assert.match(shell,/const bareAddress=\(url:string\)=>\{try\{const u=new URL\(url\);return u\.origin\+u\.pathname;/);
+ assert.match(shell,/`Address: \$\{bare\}`/);
+});

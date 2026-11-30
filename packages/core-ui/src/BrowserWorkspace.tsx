@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import type {SessionClient} from './session';
-import {BROWSER_APP_PATH,browserAddress,type StartShortcut,type StartView} from './browser-app-contract.js';
+import {BROWSER_APP_PATH,browserAddress,type PageRequest,type StartShortcut,type StartView} from './browser-app-contract.js';
+import {Notice} from './desktop-ui';
 import {BrowserStart} from './BrowserStart';
 import {BrowserNativePrompt,type NativeBrowserPrompt} from './BrowserNativePrompt';
 import {BrowserDeviceMenu} from './BrowserDeviceMenu';
@@ -21,7 +22,8 @@ const layoutBridge=()=>(window as unknown as {dproApp?:{browserLayout?:(value:La
  * hides the view while a Girru menu or request covers it.
  */
 export type BrowserActiveTab={id:string;agentId:string;title:string;url:string};
-export function BrowserWorkspace({client,active,onSettings,ownerName,chatOpen=false,onToggleChat,onActiveTab}:{client:SessionClient;active:boolean;onSettings?:()=>void;ownerName?:string;chatOpen?:boolean;onToggleChat?:()=>void;onActiveTab?:(tab:BrowserActiveTab|null)=>void}){
+export function BrowserWorkspace({client,active,onSettings,ownerName,chatOpen=false,onToggleChat,onActiveTab,onPageRequest}:{client:SessionClient;active:boolean;onSettings?:()=>void;ownerName?:string;chatOpen?:boolean;onToggleChat?:()=>void;onActiveTab?:(tab:BrowserActiveTab|null)=>void;onPageRequest?:(request:PageRequest)=>void}){
+ const [toast,setToast]=useState<{id:number;text:string;undo:boolean}|null>(null);
  const [start,setStart]=useState<StartView|null>(null);
  const [state,setState]=useState<BrowserState>(empty),[address,setAddress]=useState(''),[problem,setProblem]=useState(''),[ready,setReady]=useState(false);
  const [prompts,setPrompts]=useState<NativeBrowserPrompt[]>([]),[menuOpen,setMenuOpen]=useState(false);
@@ -35,13 +37,15 @@ export function BrowserWorkspace({client,active,onSettings,ownerName,chatOpen=fa
  const run=async(body:Record<string,unknown>)=>{try{setProblem('');return await call(body);}catch{setProblem('Browser could not complete this action. Try again.');return null;}};
  const refresh=async()=>{try{const value=await call({action:'state'});setState(value as unknown as BrowserState);}catch{setProblem('Browser disconnected. Open it again to continue.');}};
  useEffect(()=>{if(!active)return;let alive=true,initializing=true;void call({action:'open'}).then(async()=>{initializing=false;if(alive){setProblem('');setReady(true);await refresh();}}).catch(()=>{if(alive)setProblem('Browser could not start. Try again.');});const timer=setInterval(()=>{if(alive&&!initializing)void refresh().catch(()=>{});},800);return()=>{alive=false;clearInterval(timer);};},[active,client]);
- useEffect(()=>{if(!active||!ready)return;let alive=true,busy=false;const read=async()=>{if(busy)return;busy=true;try{const value=await call({action:'prompts'});if(alive&&Array.isArray(value.prompts))setPrompts(value.prompts as NativeBrowserPrompt[]);}catch{}finally{busy=false;}};void read();const timer=setInterval(()=>void read(),350);return()=>{alive=false;clearInterval(timer);setPrompts([]);};},[active,ready,client]);
+ useEffect(()=>{if(!active||!ready)return;let alive=true,busy=false;const read=async()=>{if(busy)return;busy=true;try{const value=await call({action:'prompts'});if(alive&&Array.isArray(value.prompts))setPrompts(value.prompts as NativeBrowserPrompt[]);const asked=await call({action:'requests'});if(alive&&Array.isArray(asked.requests))for(const r of asked.requests as PageRequest[])void handleRequest(r);}catch{}finally{busy=false;}};void read();const timer=setInterval(()=>void read(),350);return()=>{alive=false;clearInterval(timer);setPrompts([]);};},[active,ready,client]);
  useEffect(()=>{if(!active||!ready)return;let alive=true;void call({action:'devices'}).then(value=>{if(alive&&Array.isArray(value.presets))setPresets(value.presets as DevicePreset[]);}).catch(()=>{});return()=>{alive=false;};},[active,ready,client]);
  useEffect(()=>{setAddress(tab?.url||'');},[tab?.url,tab?.id]);
  useEffect(()=>{onActiveTab?.(tab?{id:tab.id,agentId:tab.agentId,title:tab.title,url:tab.url}:null);},[tab?.id,tab?.title,tab?.url,tab?.agentId]);
  // BR7: the owner's start page (shortcuts, search engine). Read again each time the page opens.
  useEffect(()=>{if(!active||!ready)return;let alive=true;void call({action:'start'}).then(v=>{if(alive&&v.start)setStart(v.start as StartView);}).catch(()=>{});return()=>{alive=false;};},[active,ready,client]);
  const onStart=!!tab&&tab.agentId==='owner'&&!tab.url;
+ // BR11: what the owner chose in a page's right-click menu. Add to start page happens here; the rest go to the shell.
+ const handleRequest=async(r:PageRequest)=>{if(r.kind!=='shortcut'){onPageRequest?.(r);return;}if(!r.url)return;const v=await call({action:'start'}).catch(()=>null);const list=(v?.start as StartView|undefined)?.shortcuts;if(!list)return;if(list.some(x=>x.url===r.url)){setToast({id:Date.now(),text:'Already on your start page',undo:false});return;}if(list.length>=20){setToast({id:Date.now(),text:'The start page already has 20 shortcuts',undo:false});return;}if(await saveShortcuts([...list,{id:'',name:r.title.slice(0,60),url:r.url}]))setToast({id:Date.now(),text:`Added “${r.title.slice(0,40)||r.url}” to your start page`,undo:false});};
  const saveShortcuts=async(list:StartShortcut[])=>{try{const v=await call({action:'set-shortcuts',shortcuts:list.map(x=>x.id?{id:x.id,name:x.name,url:x.url}:{name:x.name,url:x.url})});if(v.start)setStart(v.start as StartView);return true;}catch{return false;}};
  const openFromStart=async(url:string,newTab:boolean)=>{await run(newTab?{action:'new',url}:{action:'navigate',id:tab?.id,url});await refresh();};
  // Menus inside this page (device size) are <details>; while one is open the web view steps aside.
@@ -70,6 +74,7 @@ export function BrowserWorkspace({client,active,onSettings,ownerName,chatOpen=fa
   <div className="browser-toolbar"><button className="tool" aria-label="Back" title="Back" onClick={()=>void run({action:'back',id:tab?.id})}><UiIcon name="arrow-left" size={16}/></button><button className="tool" aria-label="Forward" title="Forward" onClick={()=>void run({action:'forward',id:tab?.id})}><UiIcon name="arrow-right" size={16}/></button><button className="tool" aria-label="Reload" title="Reload (⌘R)" onClick={()=>void run({action:'reload',id:tab?.id})}><UiIcon name="refresh" size={16}/></button><form onSubmit={e=>{e.preventDefault();void navigate();}}><UiIcon name="globe" size={14}/><input ref={addressField} value={address} onChange={e=>setAddress(e.target.value)} aria-label="Search or enter an address" placeholder={`Search ${({google:'Google',duckduckgo:'DuckDuckGo',bing:'Bing',brave:'Brave'})[start?.searchEngine||'google']} or enter an address`}/></form><BrowserDeviceMenu presets={presets} selected={device} viewport={tab?.viewport||null} onChoose={chooseDevice}/>{onToggleChat&&<button className="tool" aria-label="Chat beside the page" title="Chat beside the page (⌘J)" aria-pressed={chatOpen} onClick={onToggleChat}><UiIcon name="sidebar" size={16}/></button>}{onSettings&&<button className="tool" aria-label="Browser settings" title="Browser settings" onClick={onSettings}><UiIcon name="gear" size={16}/></button>}</div>
   {agent&&tab&&<div className="browser-driving" role="status"><span className="browser-tab-avatar" aria-hidden="true" style={{background:avatarColor(agent.id)}}>{agent.name.slice(0,1).toUpperCase()}</span><span>{tab.paused?<>You have this tab. <b>{agent.name}</b> is waiting.</>:tab.driver?<><b>{tab.driver}</b> is using this tab.</>:<><b>{agent.name}</b>’s tab.</>}</span><span className="browser-driving-space"/>{tab.paused?<button onClick={()=>void run({action:'release',id:tab.id}).then(()=>refresh())}>Give back</button>:<button className="primary" onClick={()=>void run({action:'takeover',id:tab.id}).then(()=>refresh())}>Take over</button>}</div>}
   {problem&&<div className="browser-problem" role="alert">{problem}<button onClick={()=>{setProblem('');void run({action:'open'}).then(value=>{if(value){setReady(true);void refresh();}});}}>Try again</button></div>}
+  <Notice toast={toast} onUndo={()=>setToast(null)} onDone={id=>setToast(t=>t?.id===id?null:t)}/>
   <div ref={surface} className="browser-content" aria-label="Web page">{!desktop?<p role="status">Browser works in the Girru desktop app.</p>:!ready?<p role="status">Opening Browser…</p>:onStart&&start?<BrowserStart view={start} ownerName={ownerName} onOpen={(url,newTab)=>void openFromStart(url,newTab)} onSave={saveShortcuts}/>:null}</div>
  </div>;
 }

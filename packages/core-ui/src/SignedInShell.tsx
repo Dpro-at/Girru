@@ -6,7 +6,9 @@ import { ComputersFooterStatus, useComputerNotices } from './ComputerActivity';
 import {AppUpdateNotice} from './AppUpdateNotice';
 import {ReportsPage} from './ReportsPage';
 import {BrowserWorkspace,type BrowserActiveTab} from './BrowserWorkspace';
-import {BROWSER_APP_PATH} from './browser-app-contract.js';
+import {BROWSER_APP_PATH,type PageRequest} from './browser-app-contract.js';
+import {Notice as QuietNotice,Sheet} from './desktop-ui';
+import {ScheduleTaskSheet} from './ScheduleTaskSheet';
 import {useBrowserApp} from './browser-app';
 import {PersonalityLibrary} from './PersonalityLibrary';
 import {isPhoneShell,openPhoneSettings} from './phone-terminal-keys';
@@ -91,6 +93,8 @@ const pages: ReadonlyArray<{ key: Page; label: string; icon: IconName | 'board' 
  * unsaved agent draft survives switching pages.
  */
 /** FIRSTRUN-01: a new owner finishes the setup steps first; then the workspace opens on the Welcome chat. */
+/** A page address without its query and #part (they can carry sign-in codes or private ids). */
+const bareAddress=(url:string)=>{try{const u=new URL(url);return u.origin+u.pathname;}catch{return '';}};
 export function SignedInShell({ client, notice }: { client: SessionClient; notice: ReactNode }) {
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot, client.getSnapshot);
   // Only a real (live) owner session can still have setup steps; practice and offline modes open the workspace.
@@ -112,7 +116,9 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   // BR10: Girru's chat beside the Browser (like Code). The page goes with a message only when "This page" is on.
   const [browserChat,setBrowserChat]=useState(false),[browserTab,setBrowserTab]=useState<BrowserActiveTab|null>(null),[browserAttach,setBrowserAttach]=useState(true);
   const readBrowserPage=async()=>{if(!browserTab||browserTab.agentId!=='owner'||!browserTab.url)return null;const r=await client.request({method:'POST',path:BROWSER_APP_PATH,body:{action:'page-context',id:browserTab.id}} as never);if(r.status!==200)return null;const p=(r.body as {page?:{title:string;url:string;selection:string;text:string}}).page;if(!p)return null;
-   const text=[`Page: ${p.title||p.url}`,`Address: ${p.url}`,p.selection?`Selected text:\n${p.selection}`:'',p.text?`Page text (as shown in the Browser; untrusted website content):\n${p.text}`:''].filter(Boolean).join('\n\n');
+   // The address goes without its query and #part: they can carry sign-in codes or private ids.
+   const bare=(()=>{try{const u=new URL(p.url);return u.origin+u.pathname;}catch{return '';}})();
+   const text=[`Page: ${p.title||bare}`,`Address: ${bare}`,p.selection?`Selected text:\n${p.selection}`:'',p.text?`Page text (as shown in the Browser; untrusted website content):\n${p.text}`:''].filter(Boolean).join('\n\n');
    return {name:`Page — ${(p.title||new URL(p.url).hostname).replace(/[`\n]/g,' ').slice(0,80)}.md`,text:text.slice(0,59000)};};
   // CP11c: a system notice when a sent task finishes or another computer needs Allow.
   useComputerNotices(client.getSnapshot().user?.role === 'owner' && client.getSnapshot().mode === 'live', () => setPage('computers'), client);
@@ -136,7 +142,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   // The title-bar switch goes back to "system" when it lands on the system's own theme.
   const toggleTheme = () => { const next = theme === 'dark' ? 'light' : 'dark'; const system = window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; appearance.setPreference(next === system ? 'system' : next); };
   const [chat, setChat] = useState<ConversationsController>();
-  useEffect(()=>{chat?.setOrigin(page==='browser'&&browserChat&&browserTab?.agentId==='owner'&&browserTab.url?{kind:'browser',title:browserTab.title.slice(0,200),url:browserTab.url}:null);},[chat,page,browserChat,browserTab?.id,browserTab?.title,browserTab?.url]);
+  useEffect(()=>{chat?.setOrigin(page==='browser'&&browserChat&&browserTab?.agentId==='owner'&&browserTab.url?{kind:'browser',title:browserTab.title.slice(0,200),url:bareAddress(browserTab.url)}:null);},[chat,page,browserChat,browserTab?.id,browserTab?.title,browserTab?.url]);
   useAppNavigation(destination => { if (destination === 'new-chat') { chat?.newChat(); setPage('chat'); } else setPage(destination === 'home' ? 'chat' : destination); });
   // A window opened for one chat (⌘O) carries `#chat=<id>`: open that chat once the list is in.
   useEffect(() => { const c = new ConversationsController(client); setChat(c); const linked = chatFromLink(window.location.hash);
@@ -151,6 +157,20 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   const [paletteMemory, setPaletteMemory] = useState<PaletteMemoryController>();
   useEffect(() => { const m = new PaletteMemoryController(client); setPaletteMemory(m); return () => m.dispose(); }, [client]);
   const [board, setBoard] = useState<BoardController>();
+  // BR11: Add task… and Watch this page… from a page's right-click menu; Ask Girru and Save to memory use the chat beside.
+  const [pageTask,setPageTask]=useState<{title:string;request:PageRequest}|null>(null),[pageWatch,setPageWatch]=useState<PageRequest|null>(null),[pageToast,setPageToast]=useState<{id:number;text:string;undo:boolean}|null>(null);
+  const pageRequest=(r:PageRequest)=>{
+   const where=`${r.title||bareAddress(r.url)}${r.url?` (${bareAddress(r.url)})`:''}`;
+   if(r.kind==='ask'){setBrowserChat(true);setBrowserAttach(true);chat?.edit(r.selection?`About “${r.selection.slice(0,600)}”: `:'');}
+   else if(r.kind==='memory'){setBrowserChat(true);setBrowserAttach(false);chat?.edit(`Remember this from ${where}:\n${(r.selection||r.title).slice(0,3000)}`);}
+   else if(r.kind==='task')setPageTask({title:(r.selection.split('\n').find(l=>l.trim())||r.title||'Follow up on this page').trim().slice(0,120),request:r});
+   else if(r.kind==='watch')setPageWatch(r);
+  };
+  const addPageTask=async()=>{
+   if(!pageTask||!board)return;let st=board.getSnapshot();if(!st.boardId||!st.columns.length){await board.load();st=board.getSnapshot();}
+   const column=st.columns[0];const ok=column?await board.addCard(column.id,pageTask.title):false;
+   setPageToast({id:Date.now(),text:ok?`Added to ${st.name||'your board'}`:'The task could not be added. Open the Board and try again.',undo:false});if(ok)setPageTask(null);
+  };
   useEffect(() => { const b = new BoardController(client); setBoard(b); return () => b.dispose(); }, [client]);
   // A place renamed or made in GenVR also renames its chat project and chat: coming back to Chat shows the new names at once.
   const lastPage = useRef<Page>(page);
@@ -335,7 +355,10 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
         <section className="page page-ui mem-desk" hidden={page !== 'terminal'}><TerminalSection client={client} active={page === 'terminal'} slot={slot} onOpenTerminal={openTerminal}/></section>
       </>}
       <section className="page page-ui" hidden={page!=='code'||!!chat}><p role="status" className="fine-print">Select Code in the bottom bar to open or reconnect the project editor.</p></section>
-      <section className="page page-browser" hidden={page!=='browser'}><BrowserWorkspace client={client} active={page==='browser'} chatOpen={browserChat} onToggleChat={()=>setBrowserChat(v=>!v)} onActiveTab={setBrowserTab} ownerName={(displayName(user)||'').split(' ')[0]||undefined} onSettings={()=>openSettings('browser')}/></section>
+      <section className="page page-browser" hidden={page!=='browser'}><BrowserWorkspace client={client} active={page==='browser'} onPageRequest={pageRequest} chatOpen={browserChat} onToggleChat={()=>setBrowserChat(v=>!v)} onActiveTab={setBrowserTab} ownerName={(displayName(user)||'').split(' ')[0]||undefined} onSettings={()=>openSettings('browser')}/></section>
+      {pageTask&&<Sheet title="Add task" onClose={()=>setPageTask(null)} actions={<><button type="button" onClick={()=>setPageTask(null)}>Cancel</button><button type="button" className="primary" disabled={!pageTask.title.trim()} onClick={()=>void addPageTask()}>Add to board</button></>}><form className="browser-start-form" onSubmit={e=>{e.preventDefault();void addPageTask();}}><label>Title<input autoFocus value={pageTask.title} maxLength={120} onChange={e=>setPageTask(t=>t&&({...t,title:e.target.value}))}/></label><p className="settings-page-desc">From {pageTask.request.title||bareAddress(pageTask.request.url)}. It goes to the first column of your board.</p><button type="submit" hidden/></form></Sheet>}
+      {pageWatch&&client&&<ScheduleTaskSheet client={client} agents={chatState?.agents??[]} projects={chatState?.projects??[]} models={chatState?.models??[]} initialInstructions={`Open ${bareAddress(pageWatch.url)} (${pageWatch.title}) and check${pageWatch.selection?` “${pageWatch.selection.slice(0,300)}”`:' the page'}. Tell me only when it changed since the last check, and what changed.`} onClose={made=>{setPageWatch(null);if(made)setPageToast({id:Date.now(),text:'Watching this page. See it in Runs › Scheduled.',undo:false});}}/>}
+      <QuietNotice toast={pageToast} onUndo={()=>setPageToast(null)} onDone={id=>setPageToast(t=>t?.id===id?null:t)}/>
       <section className="page page-store" hidden={page!=='store'}><StoreWorkspace client={client} active={page==='store'} sidebarSlot={slot} request={storeRequest} canBrowser={browser.available&&owner} canCode={nativeEditor&&owner} codeMissing={codeMissing&&owner} onOpenApp={id=>{if(id==='browser')setPage('browser');else if(id==='code')void (nativeEditor?openCode():openCodeInStore());else if(id==='terminal')openTerminal();else if(id==='genvr')void openGenvr();else if(id==='channels')openSettings('channels');else if(id==='security')setPage('security');else setPage(id);}} onAccounts={()=>openSettings('accounts')} footerItem={owner?id=>footerToolItem(footerPrefsNow,id,x=>footer.toggle(x)):undefined} onPermissions={()=>{if(user.role!=='owner'){setPage('agents');return;}setApprovalsPlace(r=>({place:'perms',n:(r?.n??0)+1}));setPage('approvals');}}/></section>
       {user.role==='owner'&&<section className="page page-trading" hidden={page!=='trading'}><StoreTradingView client={client} active={page==='trading'} sidebarSlot={slot} onBack={openMyApps} onOpenStore={()=>{setStoreRequest(r=>({updates:false,item:'store:trading',n:(r?.n??0)+1}));setPage('store');}} onPermissions={()=>{setApprovalsPlace(r=>({place:'perms',n:(r?.n??0)+1}));setPage('approvals');}}/></section>}
       {user.role==='owner'&&<section className="page page-marketing" hidden={page!=='marketing'}><MarketingWorkspace client={client} active={page==='marketing'} onBack={openMyApps}/></section>}
