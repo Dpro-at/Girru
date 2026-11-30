@@ -55,8 +55,17 @@ export interface HandoffBody {
 /** P8: the links a handoff is saved with (from trusted context, never model input). */
 export interface HandoffLinks { cardId?: string | null; taskNo?: string | null; conversationId?: string | null; fromAgentId?: string | null }
 
+/**
+ * HANDOFF-SMART-REVIEW: the handoff format notes are written in now. Format 1 = done, left, next,
+ * open questions, blockers, files touched, and the task, chat, card and hand-over links. Raise it
+ * (and add a migration step for older notes) when the parts change.
+ */
+export const HANDOFF_FORMAT = 1;
+
 export interface Handoff extends HandoffBody {
   id: string;
+  /** The format the note was written in (HANDOFF_FORMAT at the time). P8 only, like the other new parts. */
+  format?: number;
   agentId: string;
   kind: HandoffKind;
   scopeId: string;
@@ -79,7 +88,7 @@ export class HandoffInputError extends Error {}
 
 interface Row {
   id: string; owner_id: string; agent_id: string; scope_kind: HandoffKind; scope_id: string; project_id: string | null; version: number;
-  done: string; remaining: string; next_steps: string; open_questions: string; source: HandoffSource; run_id: string | null; created_at: string;
+  done: string; remaining: string; next_steps: string; open_questions: string; source: HandoffSource; run_id: string | null; created_at: string; format?: number | null;
   blockers?: string; files_touched?: string; card_id?: string | null; task_no?: string | null; conversation_id?: string | null; from_agent_id?: string | null; client?: string | null;
 }
 
@@ -129,7 +138,7 @@ export function toHandoff(r: Row): Handoff {
   };
   // P8: the new fields only while the switch is on, so every answer stays as it was with it off.
   if (storeP8Enabled()) {
-    Object.assign(h, { blockers: parseList(r.blockers ?? '[]'), files: parseList(r.files_touched ?? '[]'), cardId: r.card_id ?? null, taskNo: r.task_no ?? null,
+    Object.assign(h, { format: Number(r.format ?? 1) || 1, blockers: parseList(r.blockers ?? '[]'), files: parseList(r.files_touched ?? '[]'), cardId: r.card_id ?? null, taskNo: r.task_no ?? null,
       conversationId: r.conversation_id ?? null, fromAgentId: r.from_agent_id ?? null, client: r.client ?? null });
   }
   return h;

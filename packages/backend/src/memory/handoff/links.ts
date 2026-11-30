@@ -29,7 +29,7 @@ export const TASK_NO = /^T-\d{1,6}$/;
 
 /** The handoff as the window shows it (wire shape of the P8 contract). */
 export interface WireHandoff {
-  id: string; agentId: string; agentName: string; app: string | null; fromAgentId: string | null; fromAgentName: string | null; at: string;
+  id: string; format: number; agentId: string; agentName: string; app: string | null; fromAgentId: string | null; fromAgentName: string | null; at: string;
   done: string[]; left: string[]; next: string[]; blockers: string[]; files: string[]; questions: string[];
   cardId: string | null; taskNo: string | null; conversationId: string | null; conversationTitle: string | null;
 }
@@ -82,7 +82,7 @@ export async function wireHandoffs(ownerId: string, rows: Handoff[]): Promise<Wi
   return rows.map((h) => {
     const app = appName(h.client ?? (h.agentId.startsWith('app:') ? h.agentId.slice(4) : null));
     return {
-      id: h.id, agentId: h.agentId, agentName: names.get(h.agentId) ?? (h.agentId.startsWith('app:') ? app ?? 'Coding app' : h.agentId === '_main' ? 'Main agent' : 'Former agent'), app,
+      id: h.id, format: h.format ?? 1, agentId: h.agentId, agentName: names.get(h.agentId) ?? (h.agentId.startsWith('app:') ? app ?? 'Coding app' : h.agentId === '_main' ? 'Main agent' : 'Former agent'), app,
       fromAgentId: h.fromAgentId ?? null, fromAgentName: h.fromAgentId ? names.get(h.fromAgentId) ?? 'Former agent' : null, at: h.createdAt,
       done: h.done, left: h.left, next: h.next, blockers: h.blockers ?? [], files: h.files ?? [], questions: h.questions,
       cardId: h.cardId ?? null, taskNo: h.taskNo ?? null, conversationId: h.conversationId ?? null,
