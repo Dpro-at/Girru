@@ -176,7 +176,7 @@ test('LOCAL-ONLY-01: with P8 on a local model gets exactly the tools it gets wit
     useRemoteModelTools(remote);
     const names = remote.getToolsForAPI().map((t) => t.name);
     assert.ok(names.includes('run_note'));
-    assert.deepEqual(Object.keys(remote.getToolsForAPI().find((t) => t.name === 'handoff_save').input_schema.properties), ['done', 'left', 'next', 'questions', 'blockers', 'files']);
+    assert.deepEqual(Object.keys(remote.getToolsForAPI().find((t) => t.name === 'handoff_save').input_schema.properties), ['done', 'left', 'next', 'questions', 'blockers', 'files', 'exact']);
     // A channel turn never gets them.
     const channel = await createAgentToolsRegistry(chatCtx(chatA.id, { toolPolicy: { allowedTools: new Set(['memory_search']) }, chatPlan: false }));
     useRemoteModelTools(channel);
@@ -224,9 +224,9 @@ test('dpro-memory handoff_write and the contract verb take blockers, files and a
     // Without a task the answers are the ones of today.
     assert.doesNotMatch((await mcpCall('claude-code', tok, folder, 'project_brief')).text, /### Task T-12/);
     // HANDOFF-SMART-REVIEW: the project's latest handoff (no task) also names the blockers and files.
-    // Each note says its format (1 today), saved and in the answer's data.
-    assert.equal(row.format, 1);
-    assert.equal((await mcpCall('claude-code', tok, folder, 'latest_handoff')).data.handoff.format, 1);
+    // Each note says its format (2 since exact items), saved and in the answer's data.
+    assert.equal(row.format, 2);
+    assert.equal((await mcpCall('claude-code', tok, folder, 'latest_handoff')).data.handoff.format, 2);
     assert.match((await mcpCall('claude-code', tok, folder, 'latest_handoff')).text, /Blockers:\n- CI is red\nFiles touched:\n- src\/login.ts/);
     // The contract verb (a session Girru started, P6) with the same fields.
     process.env.GIRRU_STORE_P6 = '1';
@@ -237,8 +237,41 @@ test('dpro-memory handoff_write and the contract verb take blockers, files and a
       assert.deepEqual([vr.card_id, vr.task_no, JSON.parse(vr.blockers)], [card.id, 'T-12', ['Needs a reviewer']]);
       await s.end();
     } finally { process.env.GIRRU_STORE_P6 = '0'; }
-    assert.deepEqual(Object.keys(K.mcpContractTools().find((t) => t.name === 'memory_handoff').inputSchema.properties), ['done', 'left', 'next', 'questions', 'request_id', 'blockers', 'files', 'task']);
+    assert.deepEqual(Object.keys(K.mcpContractTools().find((t) => t.name === 'memory_handoff').inputSchema.properties), ['done', 'left', 'next', 'questions', 'request_id', 'blockers', 'files', 'exact', 'task']);
     assert.deepEqual(bridgeTools(false).find((t) => t.name === 'latest_handoff').inputSchema.properties.task.type, 'string');
+  });
+});
+
+test('HANDOFF-EXACT: exact items are kept byte for byte with their hash, refused instead of changed, and a changed item is flagged', async () => {
+  await p8(async () => {
+    const { createHash } = await import('node:crypto');
+    // Spaces, a tab, a line break, Markdown and non-Latin text all come back exactly.
+    const exact = ['  run: npm test -- --grep "login"  ', 'id\t7f3a-01', 'line one\nline two', '**not bold** `not code`', 'تم — 完成'];
+    const w = await mcpCall('claude-code', tok, folder, 'handoff_write', { done: ['Checked the fix'], exact });
+    const row = db.prepare('SELECT exact, exact_hash, format FROM agent_handoffs WHERE id = ?').get(w.data.handoffId);
+    assert.deepEqual(JSON.parse(row.exact), exact);
+    assert.equal(row.exact_hash, createHash('sha256').update(JSON.stringify(exact), 'utf8').digest('hex'));
+    assert.equal(row.format, 2);
+    const latest = await mcpCall('claude-code', tok, folder, 'latest_handoff');
+    assert.ok(latest.text.includes(`Exact items (unchanged since saved; sha256 ${row.exact_hash}`), latest.text);
+    for (const item of exact) assert.ok(latest.text.includes(`- ${JSON.stringify(item)}`), item);
+    assert.deepEqual([latest.data.handoff.exact, latest.data.handoff.exactOk], [exact, true]);
+    // A note whose items no longer match their hash is flagged, never shown as unchanged.
+    db.prepare('UPDATE agent_handoffs SET exact = ? WHERE id = ?').run(JSON.stringify(['run: npm test']), w.data.handoffId);
+    const changed = await mcpCall('claude-code', tok, folder, 'latest_handoff');
+    assert.match(changed.text, /WARNING: they no longer match their saved hash/);
+    assert.equal(changed.data.handoff.exactOk, false);
+    // Refused, not changed: a secret, an item that is too long, a control character.
+    const secret = ['sk', 'ant', 'x'.repeat(24)].join('-');
+    for (const [bad, why] of [[[`key ${secret}`], /looks like a secret/], [['x'.repeat(2001)], /longer than 2000/], [['a\u0007b'], /control character/], [['ok\u202Egnp.exe'], /invisible or direction-changing/], [['a\u200Bb'], /invisible or direction-changing/]]) {
+      await assert.rejects(mcpCall('claude-code', tok, folder, 'handoff_write', { done: ['x'], exact: bad }), (e) => why.test(e.message));
+    }
+    // The contract verb keeps the spaces too (other lists are trimmed).
+    assert.deepEqual(K.validateVerb('handoff', { exact: ['  a  '], left: ['  b  '] }).exact, ['  a  ']);
+    // A note without exact items is format 2 as well, and says nothing about exact items.
+    const plain = await mcpCall('claude-code', tok, folder, 'handoff_write', { done: ['Plain note'] });
+    assert.deepEqual({ ...db.prepare('SELECT exact, exact_hash, format FROM agent_handoffs WHERE id = ?').get(plain.data.handoffId) }, { exact: '[]', exact_hash: null, format: 2 });
+    assert.doesNotMatch((await mcpCall('claude-code', tok, folder, 'latest_handoff')).text, /Exact items/);
   });
 });
 

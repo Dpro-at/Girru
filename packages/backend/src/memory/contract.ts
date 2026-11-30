@@ -58,6 +58,8 @@ export const MAX_FILES = 30;
 const P8_HANDOFF: Record<string, Prop> = {
   blockers: lines('What blocks the work now'),
   files: lines('Files you changed, as paths in the project', MAX_FILES),
+  // HANDOFF-EXACT: kept byte for byte with a hash; never trimmed, shortened or redacted (refused instead).
+  exact: { type: 'array', maxItems: 12, items: { type: 'string', maxLength: 2000 }, description: 'Items the next agent or a program must get exactly as written (ids, commands, expected output), up to 12; never a secret' },
   task: { type: 'string', maxLength: 12, description: 'Optional task number in the project\'s task file, like T-12' },
 };
 
@@ -97,7 +99,7 @@ export interface ValidArgs {
   query?: string; limit?: number; content?: string; topicKey?: string | null; id?: string; requestId?: string | null;
   done?: string[]; left?: string[]; next?: string[]; questions?: string[];
   /** P8 only. */
-  blockers?: string[]; files?: string[]; task?: string;
+  blockers?: string[]; files?: string[]; task?: string; exact?: string[];
 }
 
 /**
@@ -132,7 +134,7 @@ export function validateVerb(verb: MemoryVerb, raw: unknown): ValidArgs {
       if (!Array.isArray(v) || v.length > p.maxItems || v.some((x) => typeof x !== 'string' || x.length > p.items.maxLength)) {
         throw new ContractError(`${k} must be a list of up to ${p.maxItems} lines of at most ${p.items.maxLength} characters`);
       }
-      (out as Record<string, unknown>)[k] = (v as string[]).map((x) => x.trim()).filter(Boolean);
+      (out as Record<string, unknown>)[k] = k === 'exact' ? [...(v as string[])] : (v as string[]).map((x) => x.trim()).filter(Boolean);
     }
   }
   return out;

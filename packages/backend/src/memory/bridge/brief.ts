@@ -17,6 +17,7 @@ import { drawerId, type DrawerRef } from '../drawers.js';
 import { pinnedFactsForReply } from '../scopes/pinned.js';
 import { storeP9Enabled } from '../../services/store-p9.js';
 import { storeP8Enabled } from '../../services/store-p8.js';
+import { exactHash, exactLines } from '../handoff/store.js';
 import { cloudSafeDrawers, cloudSafePinnedAllow } from '../stays-local.js';
 import { latestBridgeHandoff } from './store.js';
 import { CLIENT_NAMES, SERVER_NAME, type BridgeClient } from './clients.js';
@@ -32,7 +33,7 @@ const MAX_HANDOFF_ITEM = 300;
 /** An owner-pinned fact of the project's scope ('company', 'department:<id>', 'project:<slug>'). */
 export interface PinnedFact { id: string; scope: string; content: string }
 export interface ApprovedMemory { id: string; type: string; importance: number; content: string; /** Drawer id the memory came from (S4 check). */ drawer?: string; /** Its newest version number (memory_versions), null when unknown. */ version?: number | null }
-export interface BriefHandoff { from: string; createdAt: string; done: string[]; left: string[]; next: string[]; questions: string[]; blockers?: string[]; files?: string[]; format?: number }
+export interface BriefHandoff { from: string; createdAt: string; done: string[]; left: string[]; next: string[]; questions: string[]; blockers?: string[]; files?: string[]; format?: number; exact?: string[]; exactHash?: string | null; exactOk?: boolean }
 /** P7 (A3, M6): one line of the topic index. `key` is what memory_search finds the details by. */
 export interface BriefTopic { key: string; kind: 'topic' | 'cluster'; label: string }
 export interface ProjectBrief { projectId: string; name: string; slug: string; facts: PinnedFact[]; memories: ApprovedMemory[]; handoff: BriefHandoff | null; topics?: BriefTopic[] }
@@ -129,8 +130,13 @@ export async function projectHandoff(ownerId: string, projectId: string): Promis
   // the next agent reads them here, not only on the task page.
   if (pick && storeP8Enabled()) {
     const id = pick === a ? own!.id : outside!.id;
-    const x = await q.one<{ blockers: string; files_touched: string; format: number | null }>('SELECT blockers, files_touched, format FROM agent_handoffs WHERE id = ? AND owner_id = ?', id, ownerId);
-    if (x) { pick.blockers = items(x.blockers); pick.files = items(x.files_touched); pick.format = Number(x.format ?? 1) || 1; }
+    const x = await q.one<{ blockers: string; files_touched: string; format: number | null; exact: string | null; exact_hash: string | null }>('SELECT blockers, files_touched, format, exact, exact_hash FROM agent_handoffs WHERE id = ? AND owner_id = ?', id, ownerId);
+    if (x) { pick.blockers = items(x.blockers); pick.files = items(x.files_touched); pick.format = Number(x.format ?? 1) || 1;
+      // Exact items are read as saved (never cleaned or shortened), or their hash would not match.
+      let exact: string[] = [];
+      try { const v = JSON.parse(x.exact ?? '[]'); if (Array.isArray(v)) exact = v.filter((i): i is string => typeof i === 'string'); } catch { /* not a list: no exact items */ }
+      if (exact.length) Object.assign(pick, { exact, exactHash: x.exact_hash, exactOk: x.exact_hash === exactHash(exact) });
+    }
   }
   return pick;
 }
@@ -209,6 +215,7 @@ export function handoffText(h: BriefHandoff): string {
   const out = [`Latest handoff — from ${h.from}, ${h.createdAt}`];
   const section = (title: string, list: string[]) => { if (list.length) out.push(`${title}:`, ...list.map((i) => `- ${i}`)); };
   section('Done', h.done); section('Left', h.left); section('Next', h.next); section('Blockers', h.blockers ?? []); section('Files touched', h.files ?? []); section('Open questions', h.questions);
+  out.push(...exactLines(h));
   return out.join('\n');
 }
 
