@@ -12,6 +12,8 @@
 //   --worker on|off     (default off) on = background work keeps asking the local
 //                       scheduler for a slot while the replies run (LAT rule 6); each
 //                       job holds its slot for --job-ms (150) and does nothing else
+//   --warm on|off       (default off) on = load the owner's memory index first, as the
+//                       server does after it starts (Phase 3); the warm-up time is reported
 //   --out f.json        also write the report to a file
 //   --record "label"    append the run to docs/internal/memory-search-results.json
 // Run from packages/backend:
@@ -29,6 +31,7 @@ const size = Number(argValue('size', '10000'));
 const turns = Math.max(2, Number(argValue('turns', '12')));
 const model = argValue('model', 'stub');
 const worker = argValue('worker', 'off') === 'on';
+const warm = argValue('warm', 'off') === 'on';
 const stubMs = Number(argValue('stub-ms', '300'));
 const jobMs = Number(argValue('job-ms', '150'));
 const record = argValue('record', null);
@@ -91,6 +94,9 @@ const T = await import(moduleUrl(backendDir, 'src/memory/context/timings.ts'));
 const { inBackgroundSlot } = await import(moduleUrl(backendDir, 'src/llm/local-scheduler.ts'));
 const app = await quietly(() => buildServer({ logger: false }));
 await quietly(() => app.ready());
+// Phase 3: what the server does after it listens (the owner's first message comes after this).
+let warmUp = null;
+if (warm) { const { warmOwnersRecall } = await import(moduleUrl(backendDir, 'src/memory/recall-store.ts')); warmUp = (await warmOwnersRecall())[0] ?? null; }
 
 const headers = { authorization: `Bearer ${generateToken(OWNER, 1)}` };
 const inject = (method, url, payload) => quietly(() => app.inject({ method, url, headers, ...(payload ? { payload } : {}) }));
@@ -137,7 +143,7 @@ const view = (list) => ({
   scheduler: { waitedMs: stat(list.map((t) => t.scheduler?.waitedMs)), ranDuringReply: list.reduce((a, t) => a + (t.scheduler?.ranDuringReply ?? 0), 0) },
 });
 const report = {
-  kind: 'reply-latency', size, turns, model: stub ? `stub (${stubMs} ms)` : model, worker: worker ? `on (${jobMs} ms jobs, ${jobs} ran)` : 'off',
+  kind: 'reply-latency', size, turns, warmUp: warm ? warmUp : 'off', model: stub ? `stub (${stubMs} ms)` : model, worker: worker ? `on (${jobMs} ms jobs, ${jobs} ran)` : 'off',
   seedMs, cold: view(done.slice(0, 1)), warm: view(done.slice(1)),
 };
 console.log(JSON.stringify(report, null, 2));

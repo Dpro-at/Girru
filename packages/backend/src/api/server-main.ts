@@ -95,6 +95,9 @@ async function start() {
 
     if (summary.background) {
       void resumePendingImports().catch(() => console.warn('[Memory import] Saved progress unavailable; no new import started.')).finally(() => { startAutomaticProjectImports(); startDiscoveryWatch(); });
+      // Memory Phase 3 (reply speed): the owner's memory index is loaded now, in the background, so the
+      // first reply after a start does not wait for it (RAM only, within the recall store's cap; GIRRU_RECALL_WARM=0 turns it off).
+      setTimeout(() => { void import('../memory/recall-store.js').then((m) => m.warmOwnersRecall()).catch(() => undefined); }, 1500).unref?.();
       // MEM-READ-01 MR9: night work (01:00–06:00, idle and charging) checks every 5 minutes.
       void import('../memory/night-work.js').then((m) => m.startNightWork()).catch(() => undefined);
       // TASKLOG-01: read the projects' task files and watch them for changes from the coding apps.

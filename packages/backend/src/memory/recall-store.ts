@@ -42,6 +42,8 @@ import { LEGACY_HASH_MODEL } from './embedding.js';
 import { DRAWER_KEY_SQL, DRAWER_KIND_SQL, normalizeDrawer, type DrawerRef } from './drawers.js';
 
 const IDLE_MS = 30 * 60 * 1000;
+/** Drawers being loaded now (user + drawer id), shared by the warm-up and searches. */
+const loadingDrawers = new Map<string, Promise<Drawer | null>>();
 const PAGE = 5000;
 
 type Vec = Float32Array | Float64Array;
@@ -655,16 +657,69 @@ export async function openStore(userId: string, drawers: DrawerRef[]): Promise<O
     if ((kind as string) === 'agent' || (kind === 'project' && archived.has(key))) continue;
     let d = u.drawers.get(id);
     if (!d) {
-      const loaded = await loadDrawer(u, userId, kind, key);
+      // Phase 3: a drawer is loaded once even when the warm-up and a search ask for it together.
+      const lk = `${userId}\u0001${id}`;
+      let loading = loadingDrawers.get(lk);
+      if (!loading) {
+        const mine = u;
+        loading = loadDrawer(mine, userId, kind, key).then((loaded) => {
+          if (loaded && users.get(userId) === mine) { mine.drawers.set(id, loaded); applyChanges(mine, userId); } // writes made while it loaded
+          return loaded;
+        }).finally(() => loadingDrawers.delete(lk));
+        loadingDrawers.set(lk, loading);
+      }
+      const loaded = await loading;
       if (!loaded) return null;
+      if (users.get(userId) !== u || u.drawers.get(id) !== loaded) return null; // dropped by compact meanwhile: the P9 path this time
       d = loaded;
-      u.drawers.set(id, d);
-      applyChanges(u, userId); // writes made while it loaded
-      if (users.get(userId) !== u) return null; // dropped by compact meanwhile: the P9 path this time
     }
     out.push(d);
   }
   return { drawers: out, store: u };
+}
+
+/** Phase 3 (reply speed): at most this many memories are loaded by the warm-up (the RAM cap still applies). */
+export function warmMaxRows(): number {
+  const n = Number(process.env.GIRRU_RECALL_WARM_MAX);
+  return process.env.GIRRU_RECALL_WARM_MAX !== undefined && Number.isFinite(n) && n >= 0 ? n : 200_000;
+}
+
+/**
+ * Phase 3 (reply speed): load an owner's memory drawers into the recall store
+ * before the first search, so the first reply after a start does not wait for
+ * it. Largest drawers first; agents' own notes and archived projects are never
+ * loaded (openStore skips them); it stops at warmMaxRows() memories, at the RAM
+ * cap, or when `shouldStop` says so. Process memory only, like every search
+ * (S7); an idle store is still dropped after IDLE_MS.
+ */
+export async function warmRecallStore(userId: string, opts: { maxRows?: number; shouldStop?: () => boolean } = {}): Promise<{ drawers: number; rows: number; ms: number }> {
+  const t0 = Date.now();
+  const out = { drawers: 0, rows: 0, ms: 0 };
+  if (!ready()) return out;
+  const max = opts.maxRows ?? warmMaxRows();
+  const db: any = getDatabase().getDb();
+  const list = db.prepare(`SELECT ${DRAWER_KIND_SQL} AS kind, ${DRAWER_KEY_SQL} AS key, COUNT(*) AS n FROM memories WHERE user_id = ?
+    GROUP BY ${DRAWER_KIND_SQL}, ${DRAWER_KEY_SQL} ORDER BY n DESC`).all(userId) as Array<{ kind: string; key: string | null; n: number }>;
+  for (const x of list) {
+    if (opts.shouldStop?.() || x.kind === 'agent') continue;
+    if (out.rows + Number(x.n) > max) continue;
+    const open = await openStore(userId, [{ kind: x.kind, key: x.key || null } as DrawerRef]);
+    if (!open) break; // past the RAM cap, or not the main connection
+    if (open.drawers.length) { out.drawers++; out.rows += Number(x.n); }
+    await yieldNow();
+  }
+  out.ms = Date.now() - t0;
+  return out;
+}
+
+/** Phase 3: warm the recall store of every active owner on this computer (called once after the server listens). */
+export async function warmOwnersRecall(): Promise<Array<{ drawers: number; rows: number; ms: number }>> {
+  if (!ready() || process.env.GIRRU_RECALL_WARM === '0') return [];
+  const db: any = getDatabase().getDb();
+  const owners = db.prepare(`SELECT id FROM users WHERE role = 'owner' AND status = 'active'`).all() as Array<{ id: string }>;
+  const out = [];
+  for (const o of owners) out.push(await warmRecallStore(o.id));
+  return out;
 }
 
 /**
