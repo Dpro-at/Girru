@@ -191,7 +191,14 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     items.push({ label: 'Back', enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() }, { label: 'Reload', click: () => wc.reload() }, { type: 'separator' });
     if (!selection) items.push({ label: 'Ask Girru about this page', click: request('ask') });
     items.push({ label: 'Watch this page…', click: request('watch') }, { label: 'Add to start page', click: request('shortcut') });
+    // Developer tools (Elements, Console, Network…) for this page, in their own window, on the clicked element.
+    items.push({ type: 'separator' }, { label: 'Inspect', accelerator: 'Alt+CmdOrCtrl+I', click: () => inspect(tab, params.x, params.y) });
     Menu.buildFromTemplate(items).popup({ window: window() || undefined });
+  }
+
+  function inspect(tab, x, y) {
+    const wc = tab.view.webContents;
+    try { if (!wc.isDevToolsOpened?.()) wc.openDevTools({ mode: 'detach', activate: true }); if (Number.isFinite(x) && Number.isFinite(y)) wc.inspectElement(x, y); } catch { /* the page is gone */ }
   }
 
   /** BR10: the page as the owner's message sees it — only when the owner sends it. Read in an isolated world. */
@@ -263,6 +270,7 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
       case 'start': return { start: await start.view() };
       case 'page-context': { if (!t || t.agentId !== 'owner') throw Error('Your tabs only'); return { page: await pageContext(t) }; }
       case 'requests': return { requests: requests.splice(0) };
+      case 'devtools': { if (!t || t.agentId !== 'owner') throw Error('Your tabs only'); inspect(t); return { ok: true }; }
       case 'history': return { history: t ? [...(t.history || [])].reverse() : [] };
       case 'set-shortcuts': return { start: await start.setShortcuts(body.shortcuts) };
       case 'set-settings': {

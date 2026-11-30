@@ -157,6 +157,11 @@ test('BR10–BR11: the owner’s page is read only on request, and the page menu
   const labels = template.map(i => i.label || i.role || '—');
   assert.deepEqual(labels.slice(0, 3), ['Ask Girru', 'Add task…', 'Save to memory']);
   assert.ok(labels.includes('Watch this page…') && labels.includes('Add to start page'));
+  assert.equal(labels.at(-1), 'Inspect', 'developer tools on the clicked element');
+  let inspected = null; wc.openDevTools = o => { wc.devtools = o; }; wc.isDevToolsOpened = () => false; wc.inspectElement = (x, y) => { inspected = [x, y]; };
+  wc.emit('context-menu', {}, { selectionText: '', x: 12, y: 34 }); template.at(-1).click();
+  assert.deepEqual(inspected, [12, 34]); assert.equal(wc.devtools.mode, 'detach');
+  wc.emit('context-menu', {}, { selectionText: '€1.67', isEditable: false });
   template.find(i => i.label === 'Add task…').click();
   const { requests } = await browser.command({ action: 'requests' });
   assert.equal(requests.length, 1); assert.equal(requests[0].kind, 'task'); assert.equal(requests[0].selection, '€1.67'); assert.equal(requests[0].tabId, tabs[0].id);

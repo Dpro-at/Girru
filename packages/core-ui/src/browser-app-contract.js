@@ -13,6 +13,7 @@ export function allowedBrowserApp(method,path,body){
  if(body.action==='set-bookmarks')return keys.length===3&&keys.includes('bar')&&keys.includes('other')&&bookmarkTree(body.bar,body.other);
  if(body.action==='page-context')return only([])&&typeof body.id==='string';
  if(body.action==='history')return only([])&&typeof body.id==='string';
+ if(body.action==='devtools')return only([])&&typeof body.id==='string';
  if(body.action==='set-settings')return keys.length>=2&&keys.every(k=>['action','askDownloads','searchEngine','showShortcuts','showBookmarks'].includes(k))&&(body.showBookmarks===undefined||typeof body.showBookmarks==='boolean')&&(body.askDownloads===undefined||typeof body.askDownloads==='boolean')&&(body.showShortcuts===undefined||typeof body.showShortcuts==='boolean')&&(body.searchEngine===undefined||SEARCH_ENGINES.includes(body.searchEngine));
  if(body.action==='set-shortcuts')return keys.length===2&&Array.isArray(body.shortcuts)&&body.shortcuts.length<=20&&body.shortcuts.every(x=>object(x)&&Object.keys(x).every(k=>['id','name','url'].includes(k))&&(x.id===undefined||typeof x.id==='string'&&/^[a-f0-9-]{36}$/.test(x.id))&&typeof x.name==='string'&&x.name.length<=60&&web(x.url)&&x.url.length<=2048);
  if(['back','forward','reload','takeover','release'].includes(body.action))return only([]);
