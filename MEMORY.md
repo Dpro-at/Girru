@@ -20,6 +20,7 @@ This page explains what makes it strong. [FEATURES.md](FEATURES.md#-memory) list
 | 🧑‍⚖️ **Careful, not confident** | It says "no reliable memory" instead of guessing, shows how sure it is, and records which memories each reply used. |
 | 🔐 **Private and in your control** | It stays on your computer. Each agent's access is set by company, department and project. Important memories wait for your approval; every change is versioned and can be undone. |
 | 💻 **One memory for your coding tools** | Claude Code, Codex, Antigravity, Gemini CLI, Cursor and Copilot read the same project memory, at the same time, without overwriting each other. |
+| 🤝 **Smart handoffs** | Every agent and coding tool leaves the same short note before it stops — done, left, next, open questions — so the next one continues instead of starting over. |
 | 🔁 **Memory and files stay in step** | Every line Girru writes into your project files carries the memory's number; Girru shows where each memory appears and keeps the copies current. |
 | ⚡ **Fast at any size** | 1 million memories searched in 36 ms on a Mac; the first reply after a start does not wait for the index. |
 
@@ -93,10 +94,22 @@ On Girru's own documentation (real questions, real files), the answer was in the
 - ✅ **One brief, every tool:** Girru writes one project brief into `AGENTS.md`; `CLAUDE.md` and `GEMINI.md` point to it, and Cursor and Copilot get it too.
 - ✅ **Memory server (MCP):** coding tools read the brief, pinned facts and the latest handoff, search project memory, suggest memories and leave handoff notes — one session per project, every read logged.
 - ✅ **All at once, no overwrites:** several tools read the same memory at the same time; when two edit the same memory from the same version, one is saved and the other is refused with the newer text.
-- ✅ **Handoffs:** when a chat or a run ends, a short note (done, left, next) lets the next agent or tool continue; months of notes read as Today, Earlier this week, and so on.
+- ✅ **Handoffs between tools:** see [Smart handoffs](#-smart-handoffs) below.
 - ✅ **Your text stays yours:** Girru writes only inside its own marked section.
 - ✅ **Learns back:** notes you write in your coding tools' own memory files come back as suggestions for you to review.
 - ✅ **Brings in what you have:** past coding chats on this computer, project documents and the names and tables of a project's local databases (never their data or passwords) — redacted, and reviewed by you first.
+
+## 🤝 Smart handoffs
+
+Work rarely ends in one session. Girru makes every agent and every coding tool hand over in **one shared, structured format**, so whoever comes next — another agent, another tool, or you tomorrow — knows exactly where things stand.
+
+- ✅ **One format for everyone:** each note has the same four parts — **Done**, **Left**, **Next** and **Open questions**. Girru's own agents and Claude Code, Codex, Gemini CLI and Antigravity (through the memory server's `handoff_write`) all write it the same way.
+- ✅ **Written even when nobody remembers to:** when a chat goes quiet or a task run ends without a note, Girru writes one with the free local model; if no model answers, a plain note from the last turns is kept instead.
+- ✅ **The next session starts from it:** a new conversation in the same project starts from the newest note; coding tools read the latest handoff at the start (`latest_handoff`).
+- ✅ **Reaches the next tool at once:** a note one tool leaves is in the memory the next tool reads, straight away.
+- ✅ **Tied to the task:** a task number (T-n) brings together its notes, handoffs, chats and its line in the project's task file; a card shows "blocked" when the newest handoff names a blocker. Each task in `.girru/tasks.md` keeps the same Done / Left / Next / Log lists.
+- ✅ **Easy to read later:** months of notes read as Today, Earlier this week, Earlier this month, Earlier this year and Older; the notes themselves are never rewritten or shortened.
+- ✅ **Safe and versioned:** keys, tokens and passwords are hidden before a note is saved; every save is a new version; notes are never read across owners.
 
 ## 🔁 Memory and files stay in step
 
