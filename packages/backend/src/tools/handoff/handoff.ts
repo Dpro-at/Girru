@@ -76,6 +76,8 @@ export const handoffSaveToolP8: Tool = {
       ...handoffSaveTool.input_schema.properties,
       blockers: list('What blocks the work now (leave out when nothing does)'),
       files: list('Files you changed, as paths in the project', MAX_FILES),
+      // HANDOFF-EXACT: kept byte for byte with a hash.
+      exact: { type: 'array', items: { type: 'string' }, description: 'Items the next agent or a program must get exactly as written (ids, commands, expected output), up to 12 of at most 2000 characters; kept byte for byte with a hash, never a secret' },
     },
   },
 };

@@ -203,6 +203,7 @@ export const teamDelegateToolP8: Tool = {
     handoff: { type: 'object', description: 'Optional handoff for the agent: where the task stands.', properties: {
       done: handoverList('What is finished'), left: handoverList('What is still open'), next: handoverList('The next steps'),
       blockers: handoverList('What blocks the work'), files: handoverList('Files changed so far', 30),
+      exact: { type: 'array', items: { type: 'string' }, description: 'Items the next agent or a program must get exactly as written (ids, commands, expected output), up to 12 of at most 2000 characters; kept byte for byte with a hash, never a secret' },
     } },
   }, required: ['agent_id', 'request'] },
 };

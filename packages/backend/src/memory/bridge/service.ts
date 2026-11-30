@@ -23,7 +23,7 @@ import type { Project } from '../../repositories/chat-conversations.js';
 import { findProject, listProjects } from '../../repositories/chat-conversations.js';
 import { getMemoryStorage } from '../storage.js';
 import { learn } from '../learning.js';
-import { cleanHandoff, HandoffInputError } from '../handoff/store.js';
+import { cleanHandoff, exactUpdate, HandoffInputError } from '../handoff/store.js';
 import { bridgeClients, CLIENT_NAMES, clientConfigFile, isBridgeClient, launchReady, serverLaunch, type BridgeClient, type BridgeEnv } from './clients.js';
 import { recordHealthEvent } from '../health.js';
 import { briefHash, briefMarkdown, bridgeDrawers, clean, handoffText, projectBrief, projectDrawer, projectHandoff, pinnedFacts } from './brief.js';
@@ -709,7 +709,7 @@ async function contractCall(ownerId: string, cl: BridgeClient, project: Project,
     return once(ownerId, a.requestId, verb, () => saveOrSay(ownerId, cl, project.id, note('memory_handoff'), async () => {
       let body;
       const p8 = storeP8Enabled();
-      try { body = cleanHandoff({ done: a.done ?? [], left: a.left ?? [], next: a.next ?? [], questions: a.questions ?? [], ...(p8 ? { blockers: a.blockers ?? [], files: a.files ?? [] } : {}) }, p8); } catch (err) {
+      try { body = cleanHandoff({ done: a.done ?? [], left: a.left ?? [], next: a.next ?? [], questions: a.questions ?? [], ...(p8 ? { blockers: a.blockers ?? [], files: a.files ?? [], exact: a.exact ?? [] } : {}) }, p8); } catch (err) {
         if (err instanceof HandoffInputError) throw new BridgeError(err.message, 400, 'invalid_argument');
         throw err;
       }
@@ -765,11 +765,13 @@ async function taskCard(ownerId: string, projectId: string, task: unknown): Prom
  * P8: a coding app's note in the one handoff table too (same id; copyAppHandoffStep is
  * idempotent, as P4 does it), with its blockers, files and task, so the task page shows it.
  */
-async function linkAppHandoff(ownerId: string, projectId: string, cl: BridgeClient, saved: { id: string; createdAt: string }, body: { done: string[]; left: string[]; next: string[]; questions: string[]; blockers?: string[]; files?: string[] }, card: { id: string; taskNo: string } | null): Promise<void> {
+async function linkAppHandoff(ownerId: string, projectId: string, cl: BridgeClient, saved: { id: string; createdAt: string }, body: { done: string[]; left: string[]; next: string[]; questions: string[]; blockers?: string[]; files?: string[]; exact?: string[] }, card: { id: string; taskNo: string } | null): Promise<void> {
   const id = saved.id;
   await sql().tx(function* () {
     yield* copyAppHandoffStep(ownerId, { id, project_id: projectId, client: cl, done: JSON.stringify(body.done), remaining: JSON.stringify(body.left), next_steps: JSON.stringify(body.next), open_questions: JSON.stringify(body.questions), created_at: saved.createdAt });
   }, { immediate: true });
   await q.run('UPDATE agent_handoffs SET blockers = ?, files_touched = ?, card_id = ?, task_no = ? WHERE id = ? AND owner_id = ?',
     JSON.stringify(body.blockers ?? []), JSON.stringify(body.files ?? []), card?.id ?? null, card?.taskNo ?? null, id, ownerId);
+  // HANDOFF-EXACT: the exact items, their hash and the format the note is written in.
+  await q.run(...exactUpdate(id, body.exact));
 }
