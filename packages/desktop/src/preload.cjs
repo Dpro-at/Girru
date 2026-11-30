@@ -52,6 +52,8 @@ contextBridge.exposeInMainWorld('dproApp', {
     },
   },
   chooseProjectFolders: options => ipcRenderer.invoke('dpro:choose-project-folders', options),
+  // BROWSER-IN-01: where the Browser page's content area is, so its pages are placed there (no other data).
+  browserLayout: value => ipcRenderer.send('dpro:browser-layout', value && typeof value === 'object' ? { x: Number(value.x), y: Number(value.y), width: Number(value.width), height: Number(value.height), visible: value.visible === true } : { visible: false }),
   openChatWindow: id => ipcRenderer.invoke('dpro:open-chat-window', String(id)),
   setSetupWindow: compact => ipcRenderer.invoke('dpro:setup-window', compact === true),
   // WIN-01: the app menu (File, Edit, View, Window, Help) under the bar's ☰ button on Windows.

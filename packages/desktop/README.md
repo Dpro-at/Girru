@@ -109,23 +109,13 @@ Updates replace application binaries while retaining the selected workspace and 
 
 For packaging diagnostics, the workflow platform selector can verify one platform independently. Draft publication is allowed only with the default all-platform selection.
 
-### Browser workspace (local development)
+### Browser (inside the Girru window)
 
-The optional full-Chromium Browser runtime is developed in the [applications repository](https://github.com/Dpro-at/girru-store/tree/main/apps/browser). A local trial can select its source root with `DPRO_BROWSER_ROOT` and a dedicated browser profile with `DPRO_BROWSER_PROFILE`. Never select an existing Chrome or Girru application data directory as the browser runtime profile.
+Browser pages open inside the Girru window. Each tab is a sandboxed `WebContentsView` that uses Girru's own Chromium (no Node, no preload, context isolation) and is placed over the Browser page's content area; no tab ever opens a window of its own, and links that ask for a new window open as a new tab. Chrome Web Store extensions are not supported. The page hides the view while a Girru menu or request covers it.
 
-Browser opens inside the normal Girru workspace with Girru tabs, address/navigation controls and device sizes. An offscreen transparent CEF Chrome sidecar supplies the active page over a loopback-only frame/input bridge. This local surface is not native NSView reparenting; a macOS owner-only sheet forwards native Chrome permission text and live enabled actions. The tested Chrome Web Store extension installed successfully through this sheet. Optional extension permissions, file dialogs, clipboard edge cases, web-page accessibility and media performance need separate acceptance before production distribution. The current native bootstrap has been tested only on macOS arm64.
+Your tabs share one sign-in store; each agent works in its own tab with its own sign-in store, and agent tabs can reach only public web addresses (never this computer or the private network, by name or after DNS). Camera, microphone, location and notification requests from any site ask the owner in Girru; agents cannot allow them. Downloads go to `Downloads/Girru`; agent downloads always ask the owner, and owner downloads ask unless turned off in Settings › Apps › Browser. The user agent sent to sites omits the Electron and Girru names.
 
-`/api/browser/app` is handled by the local UI bridge after an authenticated-owner check. Its closed command schema does not accept executable paths, connection credentials, arbitrary scripts or agent identities. Credentials stay in the dedicated private browser profile. The backend receives only the fixed `DPRO_BROWSER_CONNECTION_FILE` location through trusted desktop startup configuration.
-
-Installing the separate Browser extension registers `browser_workspace`. Existing agent tool grants and approval rules still apply; installation never enables it for all staff. Pairing uses the backend's actual agent/chat context, and each agent's MCP scope contains only its assigned tabs. Actual Chrome profile discovery does not automatically import credentials or delegate imported owner sessions to agents.
-
-### Optional GenVR runtime
-
-GenVR opens its existing Store page when its runtime is absent. The desktop host supplies `GIRRU_APP_RUNTIMES_DIR`; a source/web deployment must explicitly configure the same absolute runtime folder for its backend and local UI bridge. Such deployments need a manual restart after adding or removing the runtime. Remote backends do not install a runtime on the viewing computer.
-
-Only the SDK version pinned by the running Girru build is accepted. A newer incompatible Store archive requires updating Girru. Archive integrity is checked before installation; program files are protected from agent filesystem edits. Account settings and worlds survive removal. Re-adding or relocating the managed MCP launch resets agent tool grants, which must be reviewed again.
-
-On AppImage or translocated macOS installations whose Node executable path changes at each launch, the managed MCP launch is re-approved and its agent grants are reset on each restart. Review GenVR agent permissions again in those environments.
+`/api/browser/app` is handled by the local UI bridge after an authenticated-owner check. Its closed command schema does not accept executable paths, connection credentials, arbitrary scripts or agent identities. Agents use their tabs through a loopback-only broker (the backend receives only the fixed `DPRO_BROWSER_CONNECTION_FILE` location; each agent gets its own connection file and token), which drives the tab with Chromium's protocol on that tab only; Girru never opens a remote-debugging port. One agent acts in a tab at a time, and Take over pauses agents in that tab until the owner gives it back. `DPRO_BROWSER_PROFILE` can choose a dedicated browser data directory for local trials.
 
 ### Agent Connect channels
 
@@ -133,9 +123,9 @@ Channels use the existing Agent Connect package as a separate Store app. The cor
 
 ### Optional Call Center, Trading and Browser
 
-The core payload omits Twilio and Puppeteer. Call Center installs its reviewed provider program from the Store; it preserves old phone data through the existing backup-first namespace migration. Trading installs its existing practice renderer while the trusted paper proof and ledger host remain in Girru. Browser installs the existing Puppeteer engine; API/tool grants and public-network restrictions stay in the core. All three use owner-controlled activation in My apps and require a restart when indicated. Removal retains data and permissions and retires active hosts.
+The core payload omits Twilio and Puppeteer. Call Center installs its reviewed provider program from the Store; it preserves old phone data through the existing backup-first namespace migration. Trading installs its existing practice renderer while the trusted paper proof and ledger host remain in Girru. Browser is a separate Store app: until it is added, the Browser page and its settings are hidden (the in-window Browser above is the planned single engine; the older Puppeteer engine is still what the Store item installs until it is replaced). All three use owner-controlled activation in My apps and require a restart when indicated. Removal retains data and permissions and retires active hosts.
 
-Trading renderer code is trusted same-origin application code, not an isolated third-party sandbox. Adding the app does not by itself grant paper execution authority. Browser Get installs only the program and pinned SDK archives, without downloading Chrome or importing browser profiles. A compatible cached browser or absolute operator `GIRRU_BROWSER_EXECUTABLE` is required. The native browser workspace evaluation remains separate.
+Trading renderer code is trusted same-origin application code, not an isolated third-party sandbox. Adding the app does not by itself grant paper execution authority. Browser Get installs only the program and pinned SDK archives, without downloading Chrome or importing browser profiles. A compatible cached browser or absolute operator `GIRRU_BROWSER_EXECUTABLE` is required.
 
 
 ## Application icons

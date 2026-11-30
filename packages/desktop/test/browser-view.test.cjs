@@ -1,0 +1,114 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { EventEmitter } = require('node:events');
+const { installBrowserView } = require('../src/browser-view.cjs');
+
+function fakeElectron() {
+  const listeners = {};
+  const sessions = new Map();
+  const views = [];
+  class WebContents extends EventEmitter {
+    constructor() { super(); this.url = 'about:blank'; this.title = ''; this.zoom = 1; this.emulation = null; this.navigationHistory = { canGoBack: () => false, canGoForward: () => false, goBack() {}, goForward() {} };
+      this.debugger = { attached: false, isAttached() { return this.attached; }, attach() { this.attached = true; }, detach() { this.attached = false; },
+        sendCommand: async method => method === 'Accessibility.getFullAXTree' ? { nodes: [{ nodeId: '1', role: { value: 'RootWebArea' }, name: { value: 'Example' }, childIds: ['2'] }, { nodeId: '2', parentId: '1', role: { value: 'button' }, name: { value: 'Send' }, backendDOMNodeId: 7 }] } : {} }; }
+    loadURL(u) { this.url = u; this.title = u === 'about:blank' ? '' : 'Page ' + u; return Promise.resolve(); }
+    getURL() { return this.url; } getTitle() { return this.title; } getZoomFactor() { return this.zoom; }
+    setWindowOpenHandler(fn) { this.openHandler = fn; } reload() { this.reloaded = true; } close() { this.closed = true; }
+    enableDeviceEmulation(v) { this.emulation = v; } disableDeviceEmulation() { this.emulation = null; }
+    isDestroyed() { return false; }
+  }
+  class WebContentsView { constructor(opts) { this.opts = opts; this.webContents = new WebContents(); this.visible = true; this.bounds = null; views.push(this); } setVisible(v) { this.visible = v; } setBounds(b) { this.bounds = b; } }
+  const children = [];
+  const win = Object.assign(new EventEmitter(), { isDestroyed: () => false, webContents: { mainFrame: { url: 'http://127.0.0.1:5000/' }, getZoomFactor: () => 1 }, contentView: { children, addChildView: v => children.push(v), removeChildView: v => children.splice(children.indexOf(v), 1) } });
+  const session = { fromPartition: p => { if (!sessions.has(p)) { const s = Object.assign(new EventEmitter(), { partition: p, setUserAgent(u) { this.ua = u; }, setPermissionCheckHandler(f) { this.check = f; }, setPermissionRequestHandler(f) { this.request = f; }, webRequest: { onBeforeRequest(f) { s.guard = f; } }, clearStorageData: async () => { s.cleared = true; } }); sessions.set(p, s); } return sessions.get(p); } };
+  const electron = { ipcMain: { on: (c, f) => { listeners[c] = f; }, removeAllListeners() {} }, WebContentsView, session, app: { userAgentFallback: 'Mozilla/5.0 Chrome/140 Electron/44.9.3 Safari/537.36' } };
+  return { electron, win, views, sessions, listeners, children };
+}
+
+const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'girru-browser-'));
+
+test('Browser pages are views inside the Girru window, placed where the page says', async () => {
+  const f = fakeElectron(), dir = temp();
+  const browser = installBrowserView({ electron: f.electron, getWindow: () => f.win, getOrigin: () => 'http://127.0.0.1:5000', profileDir: dir, downloadsDir: path.join(dir, 'dl') });
+  await browser.open();
+  assert.equal(f.children.length, 1, 'one view, a child of the Girru window');
+  const opts = f.views[0].opts.webPreferences;
+  assert.equal(opts.sandbox, true); assert.equal(opts.nodeIntegration, false); assert.equal(opts.contextIsolation, true); assert.equal(opts.partition, 'persist:girru-browser-owner');
+  assert.doesNotMatch(f.sessions.get('persist:girru-browser-owner').ua, /Electron/);
+  // Only the Girru window's own main frame may place the view.
+  const event = { sender: f.win.webContents, senderFrame: f.win.webContents.mainFrame };
+  f.listeners['dpro:browser-layout'](event, { x: 10, y: 80, width: 800, height: 500, visible: true });
+  assert.deepEqual(f.views[0].bounds, { x: 10, y: 80, width: 800, height: 500 }); assert.equal(f.views[0].visible, true);
+  f.listeners['dpro:browser-layout']({ sender: {}, senderFrame: {} }, { x: 0, y: 0, width: 1, height: 1, visible: true });
+  assert.deepEqual(f.views[0].bounds, { x: 10, y: 80, width: 800, height: 500 }, 'other senders are ignored');
+  f.listeners['dpro:browser-layout'](event, { visible: false });
+  assert.equal(f.views[0].visible, false, 'hidden while a Girru menu or another page shows');
+  // A link that opens a new window becomes a tab instead.
+  const opened = f.views[0].webContents.openHandler({ url: 'https://example.com/' });
+  assert.deepEqual(opened, { action: 'deny' }); assert.equal(f.children.length, 2);
+  const nonWeb = f.views[0].webContents.openHandler({ url: 'file:///etc/passwd' });
+  assert.deepEqual(nonWeb, { action: 'deny' }); assert.equal(f.children.length, 2);
+  const state = await browser.command({ action: 'state' });
+  assert.equal(state.tabs.length, 2);
+  await browser.command({ action: 'close', id: state.tabs[0].id });
+  assert.equal((await browser.command({ action: 'state' })).tabs.length, 1);
+  await assert.rejects(browser.command({ action: 'navigate', id: state.tabs[1].id, url: 'javascript:alert(1)' }));
+  await browser.close();
+  assert.equal(f.children.length, 0);
+  assert.equal(fs.existsSync(path.join(dir, 'connections', 'owner-runtime.json')), false);
+});
+
+test('site permissions ask the owner; settings save', async () => {
+  const f = fakeElectron(), dir = temp();
+  const browser = installBrowserView({ electron: f.electron, getWindow: () => f.win, getOrigin: () => 'http://127.0.0.1:5000', profileDir: dir, downloadsDir: path.join(dir, 'dl') });
+  await browser.open();
+  const owner = f.sessions.get('persist:girru-browser-owner');
+  let answer = null;
+  owner.request(f.views[0].webContents, 'geolocation', v => { answer = v; }, { requestingUrl: 'https://maps.example/' });
+  const { prompts } = await browser.command({ action: 'prompts' });
+  assert.equal(prompts.length, 1); assert.equal(prompts[0].texts[1], 'https://maps.example');
+  await browser.command({ action: 'respond-prompt', prompt: prompts[0].id, button: prompts[0].actions.find(a => a.label === 'Allow').id });
+  assert.equal(answer, true);
+  assert.equal(owner.check(null, 'geolocation', 'https://maps.example'), true, 'remembered for this session');
+  owner.request(f.views[0].webContents, 'usb', v => { answer = v; }, { requestingUrl: 'https://maps.example/' });
+  assert.equal(answer, false, 'unknown permissions are refused');
+  assert.deepEqual(await browser.command({ action: 'settings' }), { settings: { askDownloads: true } });
+  await browser.command({ action: 'set-settings', askDownloads: false });
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')), { askDownloads: false });
+  await browser.command({ action: 'clear-data' });
+  assert.equal(owner.cleared, true);
+  await browser.close();
+});
+
+test('agents get their own tab and sign-in store through the loopback broker', async () => {
+  const f = fakeElectron(), dir = temp();
+  const browser = installBrowserView({ electron: f.electron, getWindow: () => f.win, getOrigin: () => 'http://127.0.0.1:5000', profileDir: dir, downloadsDir: path.join(dir, 'dl') });
+  await browser.open();
+  const admin = JSON.parse(fs.readFileSync(browser.connectionFile, 'utf8'));
+  assert.equal(admin.presentation, 'embedded');
+  const post = (c, route, body) => fetch(c.url + route, { method: 'POST', headers: { Authorization: 'Bearer ' + c.token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const id = 'a'.repeat(40);
+  const paired = await (await post(admin, '/agents', { id, name: 'Sara', department: 'Marketing', workspaceId: 'w1' })).json();
+  assert.equal(paired.connectionFile, path.join(dir, 'connections', id + '.json'));
+  const agent = JSON.parse(fs.readFileSync(paired.connectionFile, 'utf8'));
+  assert.equal((await post(agent, '/agents', { id: 'b'.repeat(40) })).status, 404, 'agents cannot register others');
+  const snap = await (await post(agent, '/call', { name: 'browser_snapshot', arguments: {} })).json();
+  assert.match(snap.content[0].text, /button "Send" \[ref=e1\]/);
+  const agentView = f.views.find(v => v.opts.webPreferences.partition.startsWith('persist:girru-browser-agent-'));
+  assert.ok(agentView, 'the agent works in its own tab with its own sign-ins');
+  const blocked = await (await post(agent, '/call', { name: 'browser_navigate', arguments: { url: 'http://127.0.0.1:41521/' } })).json();
+  assert.equal(blocked.isError, true);
+  const state = await browser.command({ action: 'state' });
+  const tab = state.tabs.find(t => t.agentId === id);
+  assert.equal(state.agents[0].name, 'Sara');
+  await browser.command({ action: 'takeover', id: tab.id });
+  const paused = await (await post(agent, '/call', { name: 'browser_snapshot', arguments: {} })).json();
+  assert.match(paused.content[0].text, /taken over/);
+  await browser.command({ action: 'release', id: tab.id });
+  assert.equal((await post({ url: admin.url, token: 'f'.repeat(64) }, '/call', {})).status, 403);
+  await browser.close();
+});

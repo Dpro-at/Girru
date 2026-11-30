@@ -30,12 +30,12 @@ test('browser address construction keeps local projects local and rejects creden
  assert.equal(browserAddress('design ideas'),'https://www.google.com/search?q=design%20ideas');
  for(const input of ['file:///private','javascript:alert(1)','https://name:password@example.com'])assert.equal(browserAddress(input),null);
 });
-test('delayed browser input and frames can stay bound to their original tab',()=>{
+test('BROWSER-IN-01: the page is a real view placed by the desktop app, not pictures and forwarded input',()=>{
  const id='11111111-1111-4111-8111-111111111111';
  assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'input',id,kind:'text',text:'hello'}),true);
  assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'frame',id,after:0}),true);
  assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'input',id:'../other',kind:'text',text:'hello'}),false);
- const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/BrowserWorkspace.tsx'),'utf8');assert.match(source,/call\(\{action:'input',id,\.\.\.body\}\)/);
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/BrowserWorkspace.tsx'),'utf8');assert.doesNotMatch(source,/action:'(input|frame)'/);assert.match(source,/browserLayout/);assert.match(source,/dialog\[open\]/,'the view steps aside for Girru dialogs');
 });
 test('native browser prompts preserve all permission text and only accept exact issued actions',()=>{
  const id='11111111-1111-4111-8111-111111111111';
@@ -46,4 +46,17 @@ test('native browser prompts preserve all permission text and only accept exact 
  assert.deepEqual(browserAppResponse(200,{ok:true,prompts:[request]}),{prompts:[{id,texts:request.texts,actions:[{id,label:'Cancel',enabled:true}]}]});
  for(const texts of [['Add Example?','x'.repeat(4097)],Array(513).fill('Permission')])assert.deepEqual(browserAppResponse(200,{prompts:[{...request,texts}]}),{prompts:[]},'incomplete permission descriptions must not be presented as complete');
  assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'respond-prompt',prompt:'../other',button:id}),false);
+});
+
+test('BROWSER-IN-01: take over, settings and clear data keep a closed schema', () => {
+ const {allowedBrowserApp,browserAppResponse,BROWSER_APP_PATH}=require('../src/browser-app-contract.js');
+ const id='0f8fad5b-d9cb-469f-a165-70867728950e';
+ for(const action of ['takeover','release'])assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action,id}),true);
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'takeover',id,agentId:'x'}),false);
+ for(const action of ['settings','clear-data'])assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action}),true);
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'set-settings',askDownloads:false}),true);
+ for(const body of [{action:'set-settings',askDownloads:'no'},{action:'set-settings',askDownloads:true,path:'/x'},{action:'set-settings'},{action:'clear-data',partition:'x'}])assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,body),false);
+ assert.deepEqual(browserAppResponse(200,{settings:{askDownloads:false,secret:'x'}}),{settings:{askDownloads:false}});
+ const s=browserAppResponse(200,{active:null,tabs:[{id,agentId:'a',title:'t',url:'',viewport:null,driver:'Sara',paused:true,token:'secret'}],agents:[]});
+ assert.equal(s.tabs[0].driver,'Sara');assert.equal(s.tabs[0].paused,true);assert.equal('token' in s.tabs[0],false);
 });

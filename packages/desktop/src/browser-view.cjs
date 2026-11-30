@@ -1,0 +1,313 @@
+'use strict';
+// BROWSER-IN-01: the Browser app's pages live inside the Girru window. Each tab is a sandboxed
+// WebContentsView (Girru's own Chromium) placed where the Browser page's content area is; nothing opens
+// a window of its own. The owner's tabs share one sign-in store; each agent has its own. Agents reach
+// their tabs through a loopback broker (same connection files as the Browser app's tool), never through
+// a debugging port. Site permissions and downloads ask the owner through the Browser page.
+const http = require('node:http');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { randomBytes, randomUUID, createHash } = require('node:crypto');
+const { webAddress, agentMayLoad } = require('./browser-guard.cjs');
+const { createTabAutomation, runAgentCommand } = require('./browser-agent.cjs');
+const PRESETS = require('./browser-device-presets.json');
+
+const LAYOUT = 'dpro:browser-layout';
+const PERMISSION_LABELS = { media: 'Camera or microphone', geolocation: 'Location', notifications: 'Notifications', 'clipboard-read': 'Clipboard', midi: 'MIDI devices', 'midiSysex': 'MIDI devices', pointerLock: 'Pointer lock', fullscreen: 'Full screen', 'window-management': 'Window management', 'local-fonts': 'Local fonts', 'idle-detection': 'Idle detection', 'storage-access': 'Storage access', 'top-level-storage-access': 'Storage access' };
+const DRIVE_MS = 15000;
+const hash = v => createHash('sha256').update(v).digest('hex').slice(0, 32);
+
+function userAgent(fallback) {
+  // A plain Chrome user agent: some sites refuse sign-in when they see "Electron".
+  return String(fallback || '').replace(/\s(Electron|Girru|Dpro)\/\S+/g, '');
+}
+
+function installBrowserView({ electron, getWindow, getOrigin, profileDir, downloadsDir }) {
+  const { ipcMain, WebContentsView, session, app } = electron;
+  const tabs = new Map(); // id -> { id, agentId, view, viewport, automation, driver, driverUntil }
+  const agents = new Map(); // id -> { id, name, department, workspaceId, token }
+  const prompts = new Map(); // id -> { id, texts, actions, resolve }
+  const grants = new Map(); // partition|origin|permission -> true
+  const configured = new Set();
+  let active = null, area = null, visible = false, broker = null;
+  const paused = new Set();
+  const connectionFile = path.join(profileDir, 'connections', 'owner-runtime.json');
+  const settingsFile = path.join(profileDir, 'settings.json');
+  let settings = { askDownloads: true };
+  void fs.readFile(settingsFile, 'utf8').then(raw => { const v = JSON.parse(raw); if (typeof v.askDownloads === 'boolean') settings.askDownloads = v.askDownloads; }).catch(() => {});
+
+  const window = () => { const w = getWindow(); return w && !w.isDestroyed() ? w : null; };
+  const trusted = event => {
+    const w = window(), origin = getOrigin();
+    if (!w || !origin || event.sender !== w.webContents || event.senderFrame !== w.webContents.mainFrame) return false;
+    try { return new URL(event.senderFrame.url).origin === origin && /^http:\/\/127\.0\.0\.1:\d+$/.test(origin); } catch { return false; }
+  };
+
+  function ask(texts, labels) {
+    return new Promise(resolve => {
+      const id = randomUUID();
+      const actions = labels.map(label => ({ id: randomUUID(), label, enabled: true }));
+      prompts.set(id, { id, texts, actions, resolve: label => { prompts.delete(id); resolve(label); } });
+    });
+  }
+
+  function partitionFor(agentId) {
+    if (agentId === 'owner') return 'persist:girru-browser-owner';
+    const a = agents.get(agentId);
+    return 'persist:girru-browser-agent-' + hash(a?.workspaceId || agentId);
+  }
+
+  function prepare(partition, forAgent) {
+    const ses = session.fromPartition(partition);
+    if (configured.has(partition)) return ses;
+    configured.add(partition);
+    ses.setUserAgent(userAgent(app.userAgentFallback));
+    ses.setPermissionCheckHandler((_wc, permission, origin) => grants.has(`${partition}|${origin}|${permission}`));
+    ses.setPermissionRequestHandler((wc, permission, callback, details) => {
+      let origin = '';
+      try { origin = new URL(details.requestingUrl || wc.getURL()).origin; } catch { return callback(false); }
+      if (!/^https?:/.test(origin) || !PERMISSION_LABELS[permission]) return callback(false);
+      const key = `${partition}|${origin}|${permission}`;
+      if (grants.has(key)) return callback(true);
+      const tab = [...tabs.values()].find(t => t.view.webContents === wc);
+      const who = tab && tab.agentId !== 'owner' ? `Asked in ${agents.get(tab.agentId)?.name || 'an agent'}’s tab. Only you can allow this.` : 'Asked in your tab.';
+      void ask(['Allow website access?', origin, PERMISSION_LABELS[permission], who], ['Block', 'Allow']).then(label => { if (label === 'Allow') grants.set(key, true); callback(label === 'Allow'); });
+    });
+    ses.on('will-download', (_event, item, wc) => {
+      const name = path.basename(item.getFilename() || 'download').replace(/[\x00-\x1f/\\:]/g, '_').slice(0, 200) || 'download';
+      item.setSavePath(path.join(downloadsDir, `.${randomUUID()}.part`));
+      item.pause();
+      const tab = [...tabs.values()].find(t => t.view.webContents === wc);
+      const who = tab && tab.agentId !== 'owner' ? `${agents.get(tab.agentId)?.name || 'An agent'} wants to download it.` : 'Download it?';
+      const owner = !tab || tab.agentId === 'owner';
+      void (owner && !settings.askDownloads ? Promise.resolve('Download') : ask(['Download this file?', name, who], ['Cancel', 'Download'])).then(async label => {
+        if (label !== 'Download') return item.cancel();
+        await fs.mkdir(downloadsDir, { recursive: true });
+        item.once('done', async (_e, state) => { if (state === 'completed') await fs.rename(item.getSavePath(), path.join(downloadsDir, name)).catch(() => {}); });
+        item.resume();
+      });
+    });
+    if (forAgent) {
+      ses.webRequest.onBeforeRequest(async (details, callback) => {
+        if (details.url.startsWith('devtools:') || details.url.startsWith('data:') || details.url.startsWith('blob:')) return callback({});
+        callback({ cancel: !(await agentMayLoad(details.url)) });
+      });
+    }
+    return ses;
+  }
+
+  function layout() {
+    const w = window();
+    if (!w) return;
+    for (const t of tabs.values()) {
+      const show = visible && area && t.id === active;
+      if (!show) { t.view.setVisible(false); continue; }
+      const zoom = w.webContents.getZoomFactor();
+      let { x, y, width, height } = area;
+      x = Math.round(x * zoom); y = Math.round(y * zoom); width = Math.round(width * zoom); height = Math.round(height * zoom);
+      if (t.viewport) {
+        const vw = Math.min(width, Math.round(t.viewport.width * zoom)), vh = Math.min(height, Math.round(t.viewport.height * zoom));
+        x += Math.round((width - vw) / 2); y += Math.round((height - vh) / 2); width = vw; height = vh;
+      }
+      t.view.setBounds({ x, y, width: Math.max(1, width), height: Math.max(1, height) });
+      t.view.setVisible(true);
+    }
+  }
+
+  const changed = () => layout();
+  const hooked = new WeakSet();
+
+  function createTab(agentId, url) {
+    const w = window();
+    if (!w) throw Error('No window');
+    if (tabs.size >= 48) throw Error('Too many tabs');
+    if (!hooked.has(w)) { hooked.add(w); w.once('closed', () => { for (const t of tabs.values()) t.automation.detach(); tabs.clear(); active = null; }); }
+    const partition = partitionFor(agentId);
+    prepare(partition, agentId !== 'owner');
+    const view = new WebContentsView({ webPreferences: { partition, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, webviewTag: false, spellcheck: true, safeDialogs: true } });
+    view.setVisible(false);
+    w.contentView.addChildView(view);
+    const id = randomUUID();
+    const tab = { id, agentId, view, viewport: null, automation: createTabAutomation(view.webContents), driver: null, driverUntil: 0 };
+    tabs.set(id, tab);
+    const wc = view.webContents;
+    wc.setWindowOpenHandler(({ url: next }) => {
+      if (webAddress(next) && tabs.size < 48) { const t = createTab(agentId, next); if (agentId === 'owner') active = t.id; changed(); }
+      return { action: 'deny' };
+    });
+    const stopOther = (event, next) => { if (!webAddress(next)) event.preventDefault(); };
+    wc.on('will-navigate', stopOther);
+    wc.on('will-redirect', stopOther);
+    wc.on('will-attach-webview', e => e.preventDefault());
+    wc.on('page-title-updated', changed);
+    wc.on('did-navigate', changed);
+    wc.on('did-navigate-in-page', changed);
+    if (url && webAddress(url)) void wc.loadURL(url).catch(() => {});
+    else void wc.loadURL('about:blank').catch(() => {});
+    return tab;
+  }
+
+  function closeTab(id) {
+    const t = tabs.get(id);
+    if (!t) return;
+    tabs.delete(id);
+    t.automation.detach();
+    const w = window();
+    try { if (w && w.contentView.children.includes(t.view)) w.contentView.removeChildView(t.view); t.view.webContents.close(); } catch { /* gone */ }
+    if (active === id) active = [...tabs.values()].find(x => x.agentId === 'owner')?.id || [...tabs.keys()][0] || null;
+  }
+
+  function state() {
+    const now = Date.now();
+    return {
+      active,
+      tabs: [...tabs.values()].map(t => {
+        const wc = t.view.webContents, url = wc.getURL();
+        return { id: t.id, agentId: t.agentId, title: wc.getTitle() || 'New tab', url: url === 'about:blank' ? '' : url, viewport: t.viewport, driver: t.driverUntil > now ? agents.get(t.driver)?.name || null : null, paused: paused.has(t.id) };
+      }),
+      agents: [...agents.values()].map(a => ({ id: a.id, name: a.name, department: a.department })),
+    };
+  }
+
+  async function command(body) {
+    const t = body.id ? tabs.get(body.id) : tabs.get(active);
+    switch (body.action) {
+      case 'state': return state();
+      case 'devices': return { presets: PRESETS };
+      case 'prompts': return { prompts: [...prompts.values()].map(p => ({ id: p.id, texts: p.texts, actions: p.actions })) };
+      case 'respond-prompt': {
+        const p = prompts.get(body.prompt), a = p?.actions.find(x => x.id === body.button);
+        if (!p || !a) throw Error('Unknown prompt');
+        p.resolve(a.label); return { ok: true };
+      }
+      case 'new': { const n = createTab('owner', body.url); active = n.id; changed(); return { ok: true }; }
+      case 'select': if (t) { active = t.id; changed(); } return { ok: true };
+      case 'close': if (t) { closeTab(t.id); changed(); } return { ok: true };
+      case 'navigate': {
+        if (!t || !webAddress(body.url)) throw Error('Not allowed');
+        if (t.agentId !== 'owner' && !(await agentMayLoad(body.url))) throw Error('Not allowed');
+        void t.view.webContents.loadURL(body.url).catch(() => {}); return { ok: true };
+      }
+      case 'back': if (t?.view.webContents.navigationHistory.canGoBack()) t.view.webContents.navigationHistory.goBack(); return { ok: true };
+      case 'forward': if (t?.view.webContents.navigationHistory.canGoForward()) t.view.webContents.navigationHistory.goForward(); return { ok: true };
+      case 'reload': t?.view.webContents.reload(); return { ok: true };
+      case 'viewport': {
+        if (!t) throw Error('No tab');
+        if (body.reset) { t.viewport = null; t.view.webContents.disableDeviceEmulation(); }
+        else {
+          t.viewport = { width: body.width, height: body.height, mobile: body.mobile === true };
+          t.view.webContents.enableDeviceEmulation({ screenPosition: body.mobile ? 'mobile' : 'desktop', screenSize: { width: body.width, height: body.height }, viewPosition: { x: 0, y: 0 }, deviceScaleFactor: 0, viewSize: { width: body.width, height: body.height }, scale: 1 });
+        }
+        changed(); return { ok: true };
+      }
+      case 'settings': return { settings: { ...settings } };
+      case 'set-settings': {
+        if (typeof body.askDownloads === 'boolean') settings.askDownloads = body.askDownloads;
+        await fs.mkdir(profileDir, { recursive: true, mode: 0o700 });
+        await fs.writeFile(settingsFile, JSON.stringify(settings), { mode: 0o600 });
+        return { ok: true };
+      }
+      case 'clear-data': {
+        const partition = partitionFor('owner');
+        await session.fromPartition(partition).clearStorageData();
+        for (const k of [...grants.keys()]) if (k.startsWith(partition + '|')) grants.delete(k);
+        return { ok: true };
+      }
+      case 'takeover': if (t) { paused.add(t.id); changed(); } return { ok: true };
+      case 'release': if (t) { paused.delete(t.id); changed(); } return { ok: true };
+      // Frames and forwarded input belonged to the old separate browser; the page is real now.
+      case 'frame': return { seq: 0 };
+      case 'input': case 'onboard': return { ok: true };
+      default: throw Error('Unknown browser command');
+    }
+  }
+
+  async function startBroker() {
+    if (broker) return broker;
+    const dir = path.dirname(connectionFile), admin = randomBytes(32).toString('hex');
+    const byToken = token => [...agents.values()].find(a => a.token === token);
+    const server = http.createServer(async (req, res) => {
+      const send = (status, data) => { res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); res.end(JSON.stringify(data)); };
+      if (req.headers.origin || !/^127\.0\.0\.1:\d+$/.test(req.headers.host || '')) return send(403, { error: 'Local application requests only.' });
+      if (req.method !== 'POST') return send(405, { error: 'POST required.' });
+      const token = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization || '')?.[1];
+      const isAdmin = token === admin, agent = token && !isAdmin ? byToken(token) : null;
+      if (!isAdmin && !agent) return send(403, { error: 'Browser connection required.' });
+      try {
+        let size = 0; const chunks = [];
+        for await (const chunk of req) { size += chunk.length; if (size > 65536) { req.destroy(); return; } chunks.push(chunk); }
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+        if (isAdmin && req.url === '/agents') {
+          if (typeof body.id !== 'string' || !/^[a-f0-9]{40}$/.test(body.id)) return send(400, { error: 'Invalid identity.' });
+          const existing = agents.get(body.id);
+          const a = existing || { id: body.id, token: randomBytes(32).toString('hex') };
+          Object.assign(a, { name: String(body.name || 'Agent').slice(0, 80), department: String(body.department || '').slice(0, 80), workspaceId: typeof body.workspaceId === 'string' ? body.workspaceId.slice(0, 80) : body.id });
+          agents.set(a.id, a);
+          const file = path.join(dir, a.id + '.json');
+          await fs.writeFile(file, JSON.stringify({ schema: 1, url: `http://127.0.0.1:${server.address().port}`, token: a.token }), { mode: 0o600 });
+          changed();
+          return send(200, { id: a.id, connectionFile: file });
+        }
+        if (!agent || req.url !== '/call') return send(404, { error: 'Unknown browser request.' });
+        return send(200, await agentCall(agent, String(body.name || ''), body.arguments && typeof body.arguments === 'object' ? body.arguments : {}));
+      } catch { return send(400, { error: 'Browser request could not be completed.' }); }
+    });
+    server.requestTimeout = 60000; server.headersTimeout = 10000;
+    await new Promise(r => server.listen(0, '127.0.0.1', r));
+    await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+    await fs.writeFile(connectionFile, JSON.stringify({ schema: 1, presentation: 'embedded', url: `http://127.0.0.1:${server.address().port}`, token: admin }), { mode: 0o600 });
+    broker = { server };
+    return broker;
+  }
+
+  async function agentCall(agent, name, args) {
+    const mine = () => [...tabs.values()].filter(t => t.agentId === agent.id);
+    let tab = mine().find(t => t.id === agent.current) || mine()[0];
+    if (!tab && name !== 'browser_tabs') { tab = createTab(agent.id); agent.current = tab.id; changed(); }
+    if (tab && paused.has(tab.id)) return { content: [{ type: 'text', text: 'The owner has taken over this tab. Wait until they give it back.' }], isError: true };
+    if (tab) {
+      const now = Date.now();
+      if (tab.driverUntil > now && tab.driver !== agent.id && name !== 'browser_snapshot' && name !== 'browser_take_screenshot') return { content: [{ type: 'text', text: `${agents.get(tab.driver)?.name || 'Another agent'} is using this tab. Read it with snapshot, or try again shortly.` }], isError: true };
+      if (name !== 'browser_snapshot' && name !== 'browser_take_screenshot') { tab.driver = agent.id; tab.driverUntil = now + DRIVE_MS; }
+    }
+    const result = await runAgentCommand({
+      name, args, tab, mayLoad: agentMayLoad,
+      tabs: {
+        list: () => mine().map(t => ({ id: t.id, title: t.view.webContents.getTitle(), url: t.view.webContents.getURL(), active: t.id === agent.current })),
+        create: async url => { if (url && !(await agentMayLoad(url))) throw Error('Not allowed'); const t = createTab(agent.id, url); agent.current = t.id; changed(); return t; },
+        select: id => { agent.current = id; },
+        close: id => { closeTab(id); changed(); },
+      },
+    });
+    changed();
+    return result;
+  }
+
+  ipcMain.on(LAYOUT, (event, value) => {
+    if (!trusted(event) || !value || typeof value !== 'object') return;
+    const ok = n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 20000;
+    visible = value.visible === true;
+    area = ok(value.x) && ok(value.y) && ok(value.width) && ok(value.height) ? { x: value.x, y: value.y, width: value.width, height: value.height } : null;
+    layout();
+  });
+
+  return {
+    connectionFile,
+    async status() { return { available: !!window(), running: tabs.size > 0 }; },
+    async open() {
+      await startBroker();
+      if (![...tabs.values()].some(t => t.agentId === 'owner')) { const t = createTab('owner'); active = t.id; changed(); }
+      return { available: true, running: true };
+    },
+    command,
+    // Stops tabs and the agent broker (Girru restarting or quitting); the window keeps its layout listener.
+    async close() {
+      for (const p of prompts.values()) p.resolve('');
+      for (const id of [...tabs.keys()]) closeTab(id);
+      if (broker) { broker.server.closeAllConnections(); await new Promise(r => broker.server.close(r)); broker = null; }
+      await fs.rm(connectionFile, { force: true }).catch(() => {});
+    },
+  };
+}
+
+module.exports = { installBrowserView, userAgent };
