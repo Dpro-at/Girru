@@ -52,7 +52,7 @@ export async function changeMeetingAttendance(owner: string, id: string, raw: un
   if(!scope)throw new MeetingError(404,'not_found','Meeting not found');
   const message = chat ? (await vaultSecretsInText(owner, scope.conversation_id, chat.message)).text : '';
   const userId = orderedId(), assistantId = orderedId();
-  const result = await sql().tx(function* (): Step<{receipt:Receipt; replayed:boolean; session:string; active:string|null; coordinator:string}> {
+  const result = await sql().tx(function* (): Step<{receipt:Receipt; replayed:boolean; session:string; active:string|null; coordinator:string; previous?:string[]; joinedIds?:string[]; leftIds?:string[]}> {
     const row = yield* one<Row>('SELECT * FROM meetings WHERE id=? AND owner_id=?', id, owner);
     if (!row) throw new MeetingError(404,'not_found','Meeting not found');
     const old = yield* one<Receipt>('SELECT * FROM meeting_attendance_changes WHERE id=?', b.requestId);
@@ -91,13 +91,14 @@ export async function changeMeetingAttendance(owner: string, id: string, raw: un
       yield* run("INSERT INTO chat_messages(id,session_id,role,content,run_id,status) VALUES(?,?,'user',?,?,'complete')",userId,row.conversation_id,message,chat.runId);
       yield* run("INSERT INTO chat_messages(id,session_id,role,content,run_id,status,agent_id) VALUES(?,?,'assistant',?,?,'complete',?)",assistantId,row.conversation_id,answer,chat.runId,coordinator);
     }
-    return{receipt:{id:b.requestId,meeting_id:id,owner_id:owner,request_digest:hash,joined,left_count:left,present:after.size,result_version:Number(row.version)+1},replayed:false,session:row.conversation_id,active:row.active_run_id,coordinator};
+    return{receipt:{id:b.requestId,meeting_id:id,owner_id:owner,request_digest:hash,joined,left_count:left,present:after.size,result_version:Number(row.version)+1},replayed:false,session:row.conversation_id,active:row.active_run_id,coordinator,previous:[...current].sort(),joinedIds:[...after].filter(id=>!current.has(id)),leftIds:[...current].filter(id=>!after.has(id))};
   },{immediate:true});
   if(!result.replayed){
     const active=chatRuns.activeFor(result.session);
     if(active){await stopReplyRound(owner,active.id);if(active.agentId && !await q.one('SELECT agent_id FROM meeting_participants WHERE meeting_id=? AND agent_id=? AND attending=1',id,active.agentId) && active.agentId!==result.coordinator){active.requestStop();stopDelegations(result.session);}}
   }
-  return{meeting:await getMeeting(owner,id),joined:Number(result.receipt.joined),left:Number(result.receipt.left_count),present:Number(result.receipt.present),replayed:result.replayed};
+  // MEETING-JOIN-01: who was present before (Undo puts exactly them back) and who changed (the People panel and the agent's card name them).
+  return{meeting:await getMeeting(owner,id),joined:Number(result.receipt.joined),left:Number(result.receipt.left_count),present:Number(result.receipt.present),replayed:result.replayed,previous:result.previous??[],joinedIds:result.joinedIds??[],leftIds:result.leftIds??[]};
 }
 
 export async function meetingAttendanceChat(owner: string, session: string, runId: string, message: string, queuedKey?: string) {

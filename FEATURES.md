@@ -163,9 +163,9 @@ Girru's memory is the centre of the system. You explain something once, and ever
 
 | Feature | What it does | Status |
 |---|---|---|
-| **Meetings in chat** | Invite departments, chosen agents or only department heads into one shared chat. | ✅ Built |
+| **Meetings in chat** | Start a meeting in one click and talk with the main agent at once. Invite everyone, whole departments, chosen agents or only department heads from the People panel beside the meeting. | ✅ Built |
 | **Turns** | Agents take turns one by one, or the meeting runs on its own. | ✅ Built |
-| **Live attendance** | Invite, dismiss, keep or replace attendees while the meeting runs. | ✅ Built |
+| **Live attendance** | Invite, dismiss, keep or replace attendees while the meeting runs, from the People panel or by asking the main agent ("invite only the heads of Finance and Legal"). Every change can be undone. | ✅ Built |
 | **Call screen** | A call stage with a side chat, camera on or off, screen or window sharing, and the current frame added to your next message. | ✅ Built |
 | **Spoken turns** | Speak, and a pause ends your turn. Speech is turned into text on your computer. | ✅ Built |
 | **Decisions become tasks** | You review the meeting summary, and the decisions you approve become board cards. | ✅ Built |
