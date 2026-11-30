@@ -103,7 +103,7 @@ export function PhoneSetupView({ pairing, now, onBack, onSkip }: { pairing: Pick
         <div className="phone-card-text"><b>2. Scan with the app</b><small>Open Girru on your phone, tap Pair, and point it at this code.</small><PairingStatus view={pairing.view} now={now} onRenew={pairing.renew}/></div></div>
     </div>
     <PathChoice path={pairing.path} onPath={pairing.setPath} notice={pairing.notice}/>
-    <div className="setup-actions"><button type="button" onClick={onBack}>Back</button><span className="phone-later">You can do this later in Settings › Phone.</span><button type="button" onClick={onSkip}>Skip for now</button></div>
+    <div className="setup-actions"><button type="button" onClick={onBack}>Back</button><span className="phone-later">You can do this later in Settings › Phone.</span><button type="button" className="primary" onClick={onSkip}>Skip for now</button></div>
     {pairing.view.state === 'request' && pairing.view.request && <AllowPhoneDialog request={pairing.view.request} busy={pairing.busy} onAllow={() => void pairing.allow()} onDeny={() => void pairing.deny()}/>}
   </section>;
 }

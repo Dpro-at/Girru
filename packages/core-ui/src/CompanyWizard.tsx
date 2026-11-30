@@ -259,6 +259,14 @@ export function personalityLine(share: Share, entries: readonly Pick<Entry, 'id'
 
 
 /** FR7a: one optional question before the departments, for a company or one person. */
+/** Rule 13 (show things): one icon from the Girru set for each kind of work, by its label. */
+const KIND_ICONS: Record<string, Parameters<typeof UiIcon>[0]['name']> = {
+  'Office and online work': 'briefcase', 'Healthcare': 'heart', 'Tourism and hospitality': 'map', 'Food and catering': 'store',
+  'Construction and trades': 'tool', 'Real estate and architecture': 'building', 'Manufacturing': 'factory', 'Engineering and vehicles': 'gear',
+  'Transport and mobility': 'globe', 'Energy and utilities': 'bulb', 'Telecom and electrical': 'wifi', 'Agriculture and environment': 'sun',
+  'Animals, forestry and gardens': 'home', 'Fashion, crafts and printing': 'palette', 'Cleaning and beauty': 'sparkle', 'Events': 'calendar',
+  'Care and family support': 'users', 'Nonprofit and community': 'group', 'Public and emergency services': 'shield',
+};
 export function KindStep({ workspaceType, kinds, more, query, busy, orb, value, onQuery, onMore, onBack, onDone }: { workspaceType?: WorkspaceType; kinds: readonly Pick<CompanyKind, 'id' | 'label'>[]; more: number; query: string; busy: boolean;
   orb?: boolean; value?: string; onQuery: (q: string) => void; onMore: () => void; onBack: () => void; onDone: (id: string) => void }) {
   const [pick, setPick] = useState(value?.startsWith('custom:') ? '__custom' : value ?? '');
@@ -272,9 +280,9 @@ export function KindStep({ workspaceType, kinds, more, query, busy, orb, value, 
     <div className="setup-kinds" role="radiogroup" aria-label="Your work">
       {[{ id: '', label: 'Office and online work' }, ...kinds].map(k =>
         <label key={k.id || 'general'} className="setup-kind" data-on={pick === k.id || undefined}>
-          <input type="radio" name="kind" disabled={busy} checked={pick === k.id} onChange={() => setPick(k.id)}/><span>{k.label}</span></label>)}
+          <input type="radio" name="kind" disabled={busy} checked={pick === k.id} onChange={() => setPick(k.id)}/><span className="setup-kind-icon" aria-hidden="true"><UiIcon name={KIND_ICONS[k.label] ?? 'briefcase'} size={15}/></span><span>{k.label}</span></label>)}
     </div>
-    <label className="setup-kind" data-on={pick === '__custom' || undefined}><input type="radio" name="kind" disabled={busy} checked={pick === '__custom'} onChange={() => setPick('__custom')}/><span>Other company specialty</span></label>
+    <label className="setup-kind" data-on={pick === '__custom' || undefined}><input type="radio" name="kind" disabled={busy} checked={pick === '__custom'} onChange={() => setPick('__custom')}/><span className="setup-kind-icon" aria-hidden="true"><UiIcon name="plus" size={15}/></span><span>Other company specialty</span></label>
     {pick === '__custom' && <label className="setup-company-name">Company specialty<input type="text" maxLength={64} value={customKind} disabled={busy} placeholder="Enter your company specialty" onChange={e => setCustomKind(e.target.value)}/><small>Up to 64 letters, numbers, spaces, hyphens or underscores. Added to your team departments.</small></label>}
     {more > 0 && <button type="button" className="link-button" onClick={onMore}>Show {more} more</button>}
     <div className="setup-actions"><button type="button" disabled={busy} onClick={onBack}>Back</button>

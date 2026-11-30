@@ -4443,3 +4443,4 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 @media (prefers-reduced-motion: reduce) { .sign-in-spinner { animation:none; } }
 .auth-verification .link-button { display:inline-flex; align-items:center; gap:6px; justify-self:start; padding:0; border:0; background:none; color:var(--accent); font:inherit; cursor:pointer; }
 .sign-in-pane.recovery-codes ul { list-style:none; padding:0; margin:0; display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.setup-kind-icon { width:26px; height:26px; flex:none !important; display:grid; place-items:center; border-radius:7px; color:var(--accent); background:color-mix(in srgb, var(--accent) 14%, transparent); }

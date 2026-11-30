@@ -48,9 +48,10 @@ export function whatComes(resources: Resource[]) {
 const portable = (status: Status | null | undefined, resources: Resource[]) => resources.filter(r => (status?.coverage ?? []).some((c: {category: string; available: boolean; continuity: boolean}) => c.category === r.category && c.available && c.continuity));
 
 /** CP12 E: the four steps of a new computer, the same on every screen of that road. */
-const ROAD = ['Sign in', 'Name', 'New or Same as', 'AI tools'] as const;
+// SIGNIN-01: the join road uses the same step dots as Set up Girru, starting with the same Account step.
+const ROAD = ['Account', 'Name', 'New or Same as', 'AI tools'] as const;
 export function SetupRoad({at}: {at: 1 | 2 | 3 | 4}) {
-  return <p className="computer-steps computer-join-steps" aria-label={`Step ${at} of ${ROAD.length}`}>{ROAD.map((s, i) => i + 1 === at ? <b key={s}>{i + 1} {s}</b> : <span key={s}>{i + 1} {s}</span>)}</p>;
+  return <ol className="setup-steps computer-join-steps" aria-label={`Setup steps, step ${at} of ${ROAD.length}`}>{ROAD.map((s, i) => <li key={s} aria-current={i + 1 === at ? 'step' : undefined} data-done={i + 1 < at || undefined}>{s}</li>)}</ol>;
 }
 
 export function JoinStart({client, onFresh, onSame}: {client: SessionClient; onFresh: () => void; onSame: (from: string, comes: string, name: string) => void}) {

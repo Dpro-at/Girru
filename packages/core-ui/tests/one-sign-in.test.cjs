@@ -74,3 +74,14 @@ test('a Girru on a server opened in the app without a setup link asks for the pr
   } finally { delete globalThis.window.dproApp; }
   assert.match(render(await liveClient(required)), /Open Girru on this computer/);
 });
+
+test('one step bar: the join road uses the same dots and starts with Account; kinds have icons; Skip for now is the main button', () => {
+  const { SetupRoad } = require('../src/ComputerStart.tsx');
+  const road = renderToStaticMarkup(React.createElement(SetupRoad, { at: 3 }));
+  assert.match(road, /<ol class="setup-steps computer-join-steps"/); assert.match(road, /data-done="true">Account</); assert.match(road, /aria-current="step">New or Same as</);
+  assert.doesNotMatch(road, /Sign in/);
+  const { KindStep } = require('../src/CompanyWizard.tsx'); const { COMPANY_KIND_CHOICES } = require('../src/company-kinds.js');
+  const kinds = renderToStaticMarkup(React.createElement(KindStep, { workspaceType: 'company', kinds: COMPANY_KIND_CHOICES, more: 0, query: '', busy: false, onQuery() {}, onMore() {}, onBack() {}, onDone() {} }));
+  assert.equal((kinds.match(/class="setup-kind-icon"/g) || []).length, COMPANY_KIND_CHOICES.length + 2, 'every kind, Office and Other have an icon');
+  assert.match(fs.readFileSync(path.join(__dirname, '../src/PhonePairing.tsx'), 'utf8'), /className="primary" onClick=\{onSkip\}>Skip for now</);
+});

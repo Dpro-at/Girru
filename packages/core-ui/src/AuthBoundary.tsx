@@ -90,6 +90,7 @@ function SessionWorkspace({ client, setupCode }: { client: SessionClient; setupC
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot, client.getSnapshot);
   const [ownerNotice, setOwnerNotice] = useState<keyof typeof ownerSetupNotices | null>(null);
   const [viaGoogle, setViaGoogle] = useState(false);
+  const [mode, setMode] = useState<'create' | 'join'>(() => readSetupEntry() === 'signin' ? 'join' : 'create');
   useEffect(() => { if (state.phase !== 'signing-in') setViaGoogle(false); }, [state.phase]);
   useEffect(() => {
     if (state.setup === 'required') void window.dproApp?.setSetupWindow?.(true).catch(() => {});
@@ -124,9 +125,9 @@ function SessionWorkspace({ client, setupCode }: { client: SessionClient; setupC
           : <p role="status">{state.setup === 'checking' ? 'Starting…' : 'Checking this computer…'}</p>}
         {state.setup !== 'unavailable' && state.setup !== 'checking' && <div className="setup-actions"><button type="button" className="primary" onClick={() => void client.discoverSetup()}>Continue</button></div>}
       </section>
-    : creating ? <AccountStep client={client} setupCode={setupCode} notice={ownerNotice} onNotice={setOwnerNotice} onGoogle={google}/>
+    : creating ? <AccountStep client={client} setupCode={setupCode} mode={mode} setMode={setMode} notice={ownerNotice} onNotice={setOwnerNotice} onGoogle={google}/>
     : <SignInStep client={client} onGoogle={() => google()}/>;
-  return <PublicShell steps={creating && !liveOnlyBrowserBlocked(client)}>
+  return <PublicShell steps={creating && !liveOnlyBrowserBlocked(client)} road={mode === 'join'}>
     {notice}
     {state.legalConsent ? <div className="sign-in-sheet" role="presentation"><LegalConsent state={state.legalConsent} onAgree={() => { void client.acceptLegalConsent().then(r => { if (r && !r.ok) setOwnerNotice(r.code); }); }} onCancel={() => client.cancelLegalConsent()} onRetry={() => client.retryLegalConsent()}/></div> : null}
     {body}
@@ -154,9 +155,8 @@ function PasswordField({ id, value, onChange, disabled, create }: { id: string; 
  * password; the Terms come first either way. "Sign in" at the bottom joins a Girru account from another computer.
  * Who Girru is for and what the company does are asked in the next setup step, for both ways.
  */
-function AccountStep({ client, setupCode, notice, onNotice, onGoogle }: { client: SessionClient; setupCode: string | null; notice: keyof typeof ownerSetupNotices | null; onNotice: (n: keyof typeof ownerSetupNotices | null) => void; onGoogle: (setup: Parameters<SessionClient['loginGoogle']>[0]) => void }) {
+function AccountStep({ client, setupCode, mode, setMode, notice, onNotice, onGoogle }: { client: SessionClient; setupCode: string | null; mode: 'create' | 'join'; setMode: (m: 'create' | 'join') => void; notice: keyof typeof ownerSetupNotices | null; onNotice: (n: keyof typeof ownerSetupNotices | null) => void; onGoogle: (setup: Parameters<SessionClient['loginGoogle']>[0]) => void }) {
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot, client.getSnapshot);
-  const [mode, setMode] = useState<'create' | 'join'>(() => readSetupEntry() === 'signin' ? 'join' : 'create');
   const [name, setName] = useState(''); const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
   const google = useGoogleAvailable(client);
   const strength = passwordStrength(password);
