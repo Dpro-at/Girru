@@ -239,6 +239,8 @@ function SchedulePane({ client, disc, health }: { client: SessionClient; disc: D
   const ds = use(disc); const hs = use(health);
   // MEM-READ-01 MR9: night work replaces the every 15/30/60-minute imports while it is on.
   const night = useMemo(() => new NightWorkController(client as never), [client]);
+  // Stop its 2-second reading while night work runs once the pane closes.
+  useEffect(() => () => night.dispose(), [night]);
   const ns = useSyncExternalStore(night.subscribe, night.getSnapshot, night.getSnapshot);
   const nightOn = ns.settings?.enabled !== false;
   const [note, setNote] = useState<string | null>(null);
