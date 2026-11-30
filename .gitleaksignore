@@ -129,3 +129,7 @@ a536b729febec9294239b27b5cb2590eea637fb5:packages/backend/test/device-coop.test.
 a742e03d1b98d34889a50b6c32f2d469141351cf:packages/backend/test/backup-destinations-gdrive.test.mjs:generic-api-key:63
 # Test project id (a UUID) next to "key:" in the command box name test, not a secret; the next commit builds it from parts.
 3548fc98d95c37752b919981c24c3fd820fdb728:packages/core-ui/tests/palette-memory.test.cjs:generic-api-key:74
+# Same disposable owner-setup password for example.invalid, line moved when the Terms acceptance was added.
+4f89858be976772a0d390e7dfbff5a628f3ef4e2:packages/core-ui/tests/owner-setup.test.cjs:generic-api-key:21
+# Same disposable company-kind owner password for example.invalid, line changed when the Terms acceptance was added.
+4f89858be976772a0d390e7dfbff5a628f3ef4e2:packages/core-ui/tests/company-kind-signup.test.cjs:generic-api-key:17
