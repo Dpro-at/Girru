@@ -170,6 +170,9 @@ export class ConversationsController {
     return [...this.#state.agents].sort((a, b) => b.name.length - a.name.length)
       .find(a => { const i = lower.indexOf(`@${a.name.toLowerCase()}`); const next = lower[i + a.name.length + 1]; return i >= 0 && (i === 0 || /\s/.test(lower[i - 1])) && (next === undefined || !/[\p{L}\p{N}_]/u.test(next)); });
   }
+  #origin: { kind: 'browser'; title: string; url: string } | null = null;
+  /** BROWSER-IN-01 (BR11): a new chat started now remembers this Browser page (null: an ordinary chat). */
+  setOrigin(origin: { kind: 'browser'; title: string; url: string } | null): void { this.#origin = origin; }
   /** Adds text files to the next message; refuses files that are too big or not text. */
   attach(files: readonly { name: string; text: string }[]): string | null {
     const next = [...this.#state.attachments];
@@ -588,7 +591,7 @@ export class ConversationsController {
       let id = this.#state.activeId;
       const named = this.mentioned(message)?.id;
       if (!id) {
-        const c = await this.call('POST', '/api/chat/conversations', { ...(this.#state.model?{model:this.#state.model}:{}), ...(this.#state.mode !== 'auto' ? { mode: this.#state.mode } : {}), ...(this.#state.thinking !== 'normal' && canThink(this.#state.model, this.#state.models) ? { thinking: this.#state.thinking } : {}), ...(this.#state.agentId ? { agentId: this.#state.agentId } : {}), ...(message.includes('@') ? { targetMessage: message } : {}), ...(this.#state.projectFilter ? { projectId: this.#state.projectFilter } : {}) });
+        const c = await this.call('POST', '/api/chat/conversations', { ...(this.#state.model?{model:this.#state.model}:{}), ...(this.#state.mode !== 'auto' ? { mode: this.#state.mode } : {}), ...(this.#state.thinking !== 'normal' && canThink(this.#state.model, this.#state.models) ? { thinking: this.#state.thinking } : {}), ...(this.#state.agentId ? { agentId: this.#state.agentId } : {}), ...(message.includes('@') ? { targetMessage: message } : {}), ...(this.#state.projectFilter ? { projectId: this.#state.projectFilter } : {}), ...(this.#origin ? { origin: this.#origin } : {}) });
         if (!this.live() || seq !== this.#openSeq) return;
         if (c.status === 400 && record(c.body) && c.body.code === 'ambiguous_group_mentions') {
           this.publish({ starting: false, turns: this.#state.turns.filter(t => t !== optimistic), draft: this.#state.draft || message, notice: 'Two agents share a mentioned name. Choose the intended agent before sending.' }); return;

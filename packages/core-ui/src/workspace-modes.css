@@ -28,3 +28,23 @@
 .code-chat-resize {position:absolute;inset-inline-start:0;inset-block:0;inline-size:7px;z-index:8;cursor:col-resize;touch-action:none;background:transparent;outline-offset:-2px}
 .code-chat-resize:hover,.code-chat-resize:focus-visible {background:var(--accent)}
 .app-shell[data-section="code"] .page-chat .chat-layout {position:relative}
+
+/* BROWSER-IN-01 (BR10): Girru's chat beside the Browser, like Code. The web page shrinks; it is never covered. */
+.app-shell[data-section="browser"][data-browser-chat] .page-area {flex-direction:row}
+.app-shell[data-section="browser"][data-browser-chat] .page-browser {order:1;flex:1 1 auto;min-inline-size:0}
+.app-shell[data-section="browser"][data-browser-chat] .page-chat {order:2;flex:none;position:relative;inline-size:min(var(--code-chat-width,400px),calc(100vw - 480px));border-inline-start:1px solid var(--border);background:var(--canvas)}
+.app-shell[data-section="browser"][data-browser-chat] .page-chat .chat-column {inline-size:100%;max-inline-size:none;padding:0}
+.app-shell[data-section="browser"][data-browser-chat] .page-chat .chat-thread {padding:12px}
+.app-shell[data-section="browser"][data-browser-chat] .page-chat .chat-dock {padding:8px 10px 10px}
+.app-shell[data-section="browser"][data-browser-chat] .page-chat .chat-composer-row {flex-wrap:wrap;row-gap:6px}
+.app-shell[data-section="browser"][data-browser-chat] .page-chat .chat-empty {padding:18px 12px}
+.app-shell[data-section="browser"][data-browser-chat] .page-chat .chat-layout {position:relative;grid-template-columns:minmax(0,1fr)}
+.browser-chat-heading {gap:4px}
+.browser-chat-title {flex:1;min-inline-size:0;display:flex;flex-direction:column;gap:2px}
+.browser-chat-title strong {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.browser-chat-page {align-self:flex-start;max-inline-size:100%;display:inline-flex;align-items:center;gap:5px;padding:1px 6px;border:0;border-radius:5px;background:none;color:var(--text-3);font:inherit;font-size:11px;cursor:pointer}
+.browser-chat-page span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.browser-chat-page[aria-pressed="true"] {background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--text-2)}
+.app-shell .chat-row-name:has(.chat-row-origin) {display:flex;flex-direction:column;gap:1px}
+.chat-row-origin {display:flex;align-items:center;gap:4px;min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px;color:var(--text-3)}
+.chat-row-origin svg {flex:none;color:var(--accent)}

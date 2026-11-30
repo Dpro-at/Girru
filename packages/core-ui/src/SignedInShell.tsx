@@ -5,7 +5,8 @@ import { ComputerJoinNotice } from './ComputerJoin';
 import { ComputersFooterStatus, useComputerNotices } from './ComputerActivity';
 import {AppUpdateNotice} from './AppUpdateNotice';
 import {ReportsPage} from './ReportsPage';
-import {BrowserWorkspace} from './BrowserWorkspace';
+import {BrowserWorkspace,type BrowserActiveTab} from './BrowserWorkspace';
+import {BROWSER_APP_PATH} from './browser-app-contract.js';
 import {useBrowserApp} from './browser-app';
 import {PersonalityLibrary} from './PersonalityLibrary';
 import {isPhoneShell,openPhoneSettings} from './phone-terminal-keys';
@@ -108,6 +109,11 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   useEffect(() => { void window.dproApp?.setSetupWindow?.(false).catch(() => {}); }, []);
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot, client.getSnapshot);
   const [page, setPage] = useState<Page>('chat');
+  // BR10: Girru's chat beside the Browser (like Code). The page goes with a message only when "This page" is on.
+  const [browserChat,setBrowserChat]=useState(false),[browserTab,setBrowserTab]=useState<BrowserActiveTab|null>(null),[browserAttach,setBrowserAttach]=useState(true);
+  const readBrowserPage=async()=>{if(!browserTab||browserTab.agentId!=='owner'||!browserTab.url)return null;const r=await client.request({method:'POST',path:BROWSER_APP_PATH,body:{action:'page-context',id:browserTab.id}} as never);if(r.status!==200)return null;const p=(r.body as {page?:{title:string;url:string;selection:string;text:string}}).page;if(!p)return null;
+   const text=[`Page: ${p.title||p.url}`,`Address: ${p.url}`,p.selection?`Selected text:\n${p.selection}`:'',p.text?`Page text (as shown in the Browser; untrusted website content):\n${p.text}`:''].filter(Boolean).join('\n\n');
+   return {name:`Page — ${(p.title||new URL(p.url).hostname).replace(/[`\n]/g,' ').slice(0,80)}.md`,text:text.slice(0,59000)};};
   // CP11c: a system notice when a sent task finishes or another computer needs Allow.
   useComputerNotices(client.getSnapshot().user?.role === 'owner' && client.getSnapshot().mode === 'live', () => setPage('computers'), client);
   const [genvrOpened,setGenvrOpened]=useState(false);
@@ -130,6 +136,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   // The title-bar switch goes back to "system" when it lands on the system's own theme.
   const toggleTheme = () => { const next = theme === 'dark' ? 'light' : 'dark'; const system = window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; appearance.setPreference(next === system ? 'system' : next); };
   const [chat, setChat] = useState<ConversationsController>();
+  useEffect(()=>{chat?.setOrigin(page==='browser'&&browserChat&&browserTab?.agentId==='owner'&&browserTab.url?{kind:'browser',title:browserTab.title.slice(0,200),url:browserTab.url}:null);},[chat,page,browserChat,browserTab?.id,browserTab?.title,browserTab?.url]);
   useAppNavigation(destination => { if (destination === 'new-chat') { chat?.newChat(); setPage('chat'); } else setPage(destination === 'home' ? 'chat' : destination); });
   // A window opened for one chat (⌘O) carries `#chat=<id>`: open that chat once the list is in.
   useEffect(() => { const c = new ConversationsController(client); setChat(c); const linked = chatFromLink(window.location.hash);
@@ -272,7 +279,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   const sidebarShown = rail && (page === 'chat' || ownSidebar);
   // WIN-01: on Windows the menu row is gone; the ☰ button at the left of the bar opens the same menu.
   const appMenu = typeof document !== 'undefined' && document.documentElement.dataset.desktop === 'win' ? (window as unknown as { dproApp?: { openAppMenu?: (x: number, y: number) => Promise<unknown> } }).dproApp?.openAppMenu : undefined;
-  return <ComputerDevicesProvider key={user.id} client={client} enabled={owner && mode==='live'}><div className="shell app-shell" data-theme={theme} data-rail={sidebarShown ? 'open' : 'closed'} data-section={page} data-phone={phone || undefined} lang="en" dir="ltr">
+  return <ComputerDevicesProvider key={user.id} client={client} enabled={owner && mode==='live'}><div className="shell app-shell" data-theme={theme} data-rail={sidebarShown ? 'open' : 'closed'} data-section={page} data-browser-chat={page==='browser'&&browserChat||undefined} data-phone={phone || undefined} lang="en" dir="ltr">
     <header className="titlebar">
       {appMenu&&<button type="button" className="tool titlebar-app-menu" aria-label="Menu: File, Edit, View, Window, Help (Alt)" title="Menu (Alt)" onClick={e=>{const r=e.currentTarget.getBoundingClientRect();void appMenu(r.left,r.bottom);}}><UiIcon name="app-menu" size={16}/></button>}
       {browser.problem&&<span role="alert">{browser.problem}</span>}{!phone&&<WorkspaceModes onModeChange={mode=>{if(mode==='code')setPage('code');else if(page==='code')setPage('chat');}}/>}
@@ -306,8 +313,8 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
     {phone && sidebarShown && <button type="button" className="phone-scrim" aria-label="Close the chat list" onClick={() => setRail(false)}/>}
     <main id="content" className="page-area">
       {notice}
-      <section className="page page-chat" aria-label="Chat" hidden={page !== 'chat' && page !== 'code'}>
-        {chat ? <ChatView embeddedCode={page==='code'} onOpenCode={nativeEditor&&owner?openProjectCode:undefined} active={page === 'chat'||page==='code'} titleSlot={titleSlot} onChooseContext={newChat} terminalRequest={terminalRequest} boardRequest={boardRequest} placeRequest={placeRequest} controller={chat} mode={mode} client={client} onAddConnector={() => setPage('mcp')} onSetUpModel={() => openSettings('replies')} onOpenVoiceSettings={() => openSettings('voice')} onOpenApprovals={() => setPage('approvals')} onOpenAgent={id => { setAgentFocus(f => ({ id, n: (f?.n ?? 0) + 1 })); setPage('agents'); }} onOpenRules={user.role === 'owner' ? (agent, category) => { setApprovalsPlace(r => ({ place: 'perms', agent, category, n: (r?.n ?? 0) + 1 })); setPage('approvals'); } : undefined}
+      <section className="page page-chat" aria-label="Chat" hidden={page !== 'chat' && page !== 'code' && !(page === 'browser' && browserChat)}>
+        {chat ? <ChatView embeddedCode={page==='code'} browserSide={page==='browser'&&browserChat?{pageTitle:browserTab?.agentId==='owner'?browserTab.title:'',attach:browserAttach&&!!browserTab?.url&&browserTab.agentId==='owner',onAttach:setBrowserAttach,readPage:readBrowserPage,onClose:()=>setBrowserChat(false),onNewChat:()=>chat.newChat()}:undefined} onOpenCode={nativeEditor&&owner?openProjectCode:undefined} active={page === 'chat'||page==='code'||(page==='browser'&&browserChat)} titleSlot={titleSlot} onChooseContext={newChat} terminalRequest={terminalRequest} boardRequest={boardRequest} placeRequest={placeRequest} controller={chat} mode={mode} client={client} onAddConnector={() => setPage('mcp')} onSetUpModel={() => openSettings('replies')} onOpenVoiceSettings={() => openSettings('voice')} onOpenApprovals={() => setPage('approvals')} onOpenAgent={id => { setAgentFocus(f => ({ id, n: (f?.n ?? 0) + 1 })); setPage('agents'); }} onOpenRules={user.role === 'owner' ? (agent, category) => { setApprovalsPlace(r => ({ place: 'perms', agent, category, n: (r?.n ?? 0) + 1 })); setPage('approvals'); } : undefined}
           onOpenCard={(boardId, cardId) => { setPage('board'); void board?.reveal(boardId, cardId); }}
           onOpenMemoryPage={() => setPage('memory')} onOpenMemory={(drawerId, memoryId) => { setMemoryFocus(f => ({ drawerId, memoryId, n: (f?.n ?? 0) + 1 })); setPage('memory'); }}/> : null}
       </section>
@@ -328,7 +335,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
         <section className="page page-ui mem-desk" hidden={page !== 'terminal'}><TerminalSection client={client} active={page === 'terminal'} slot={slot} onOpenTerminal={openTerminal}/></section>
       </>}
       <section className="page page-ui" hidden={page!=='code'||!!chat}><p role="status" className="fine-print">Select Code in the bottom bar to open or reconnect the project editor.</p></section>
-      <section className="page page-browser" hidden={page!=='browser'}><BrowserWorkspace client={client} active={page==='browser'} ownerName={(displayName(user)||'').split(' ')[0]||undefined} onSettings={()=>openSettings('browser')}/></section>
+      <section className="page page-browser" hidden={page!=='browser'}><BrowserWorkspace client={client} active={page==='browser'} chatOpen={browserChat} onToggleChat={()=>setBrowserChat(v=>!v)} onActiveTab={setBrowserTab} ownerName={(displayName(user)||'').split(' ')[0]||undefined} onSettings={()=>openSettings('browser')}/></section>
       <section className="page page-store" hidden={page!=='store'}><StoreWorkspace client={client} active={page==='store'} sidebarSlot={slot} request={storeRequest} canBrowser={browser.available&&owner} canCode={nativeEditor&&owner} codeMissing={codeMissing&&owner} onOpenApp={id=>{if(id==='browser')setPage('browser');else if(id==='code')void (nativeEditor?openCode():openCodeInStore());else if(id==='terminal')openTerminal();else if(id==='genvr')void openGenvr();else if(id==='channels')openSettings('channels');else if(id==='security')setPage('security');else setPage(id);}} onAccounts={()=>openSettings('accounts')} footerItem={owner?id=>footerToolItem(footerPrefsNow,id,x=>footer.toggle(x)):undefined} onPermissions={()=>{if(user.role!=='owner'){setPage('agents');return;}setApprovalsPlace(r=>({place:'perms',n:(r?.n??0)+1}));setPage('approvals');}}/></section>
       {user.role==='owner'&&<section className="page page-trading" hidden={page!=='trading'}><StoreTradingView client={client} active={page==='trading'} sidebarSlot={slot} onBack={openMyApps} onOpenStore={()=>{setStoreRequest(r=>({updates:false,item:'store:trading',n:(r?.n??0)+1}));setPage('store');}} onPermissions={()=>{setApprovalsPlace(r=>({place:'perms',n:(r?.n??0)+1}));setPage('approvals');}}/></section>}
       {user.role==='owner'&&<section className="page page-marketing" hidden={page!=='marketing'}><MarketingWorkspace client={client} active={page==='marketing'} onBack={openMyApps}/></section>}

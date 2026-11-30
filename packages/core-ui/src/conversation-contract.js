@@ -159,6 +159,11 @@ export function allowedConversation(method, path, body) {
 }
 
 const savedModel=x=>x===undefined||x===''||(typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:@\/-]{0,99}$/.test(x));
+export function browserOrigin(o) {
+  if (!record(o) || o.kind !== 'browser' || typeof o.title !== 'string' || typeof o.url !== 'string' || o.title.length > 200 || o.url.length > 2048) return null;
+  try { const u = new URL(o.url); if (u.protocol !== 'https:' && u.protocol !== 'http:') return null; } catch { return null; }
+  return { kind: 'browser', title: o.title, url: o.url };
+}
 function conversation(x) {
   if (!record(x) || !uuid(x.id)) throw Error('protocol');
   return { ...(x.model!==undefined&&x.model!==''&&savedModel(x.model)?{model:x.model}:{}), id: x.id, title: typeof x.title === 'string' ? x.title.slice(0, MAX_TITLE) : null, agentId: agentId(x.agentId) ? x.agentId : null, projectId: uuid(x.projectId) ? x.projectId : null,
@@ -168,6 +173,8 @@ function conversation(x) {
     ...(x.running === true ? { running: true } : {}), ...(Number.isSafeInteger(x.waiting) && x.waiting > 0 ? { waiting: Math.min(x.waiting, 999) } : {}),
     ...(CHAT_MODES.includes(x.mode) && x.mode !== 'auto' ? { mode: x.mode } : {}), ...(CHAT_THINKING.includes(x.thinking) && x.thinking !== 'normal' ? { thinking: x.thinking } : {}),
     ...(Array.isArray(x.queued) && queueOk(x.queued) && x.queued.length ? { queued: x.queued.map(q => ({ key: q.key, text: q.text })) } : {}),
+    // BROWSER-IN-01 (BR11): a chat started beside a Browser page shows "From Browser · title".
+    ...(browserOrigin(x.origin) ? { origin: browserOrigin(x.origin) } : {}),
     ...(record(x.meeting) && typeof x.meeting.id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(x.meeting.id) && ['active','paused','review','completed'].includes(x.meeting.state) ? { meeting: { id: x.meeting.id, state: x.meeting.state } } : {}),
     ...(record(x.schedule) && typeof x.schedule.next === 'string' ? { schedule: { next: x.schedule.next.slice(0, 40), paused: x.schedule.paused === true } } : {}) };
 }

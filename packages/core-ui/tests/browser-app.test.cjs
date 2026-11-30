@@ -86,3 +86,14 @@ test('BR7: the start page shows in empty owner tabs only and keeps the icons ins
  assert.doesNotMatch(icons,/https?:\/\/(?!www\.w3\.org)/,'no icon is loaded from the internet');
  for(const key of ['gmail','google-ads','github','notion','stripe','linkedin','youtube-studio','girru'])assert.match(icons,new RegExp(`'${key}': 'data:image/svg\\+xml;base64,`));
 });
+test('BR10–BR11: the chat beside the Browser sends the page only when "This page" is on, and remembers where it started',()=>{
+ const fs=require('node:fs'),path=require('node:path'),read=f=>fs.readFileSync(path.join(__dirname,'..','src',f),'utf8');
+ const {browserOrigin}=require('../src/conversation-contract.js');
+ assert.deepEqual(browserOrigin({kind:'browser',title:'Ads',url:'https://ads.google.com/'}),{kind:'browser',title:'Ads',url:'https://ads.google.com/'});
+ for(const o of [{kind:'browser',title:'x',url:'javascript:alert(1)'},{kind:'other',title:'x',url:'https://a.example/'},null,'browser'])assert.equal(browserOrigin(o),null);
+ const view=read('ChatView.tsx'),shell=read('SignedInShell.tsx'),list=read('ConversationList.tsx');
+ assert.match(view,/if \(browserSide\?\.attach\) \{ const page = await browserSide\.readPage\(\)/,'the page is read only when the message is sent');
+ assert.match(shell,/action:'page-context',id:browserTab\.id/);assert.match(shell,/untrusted website content/);
+ assert.match(shell,/browserTab\.agentId!=='owner'/,'an agent tab is never sent as the owner’s page');
+ assert.match(list,/From Browser · /);
+});
