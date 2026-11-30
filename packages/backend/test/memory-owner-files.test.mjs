@@ -45,6 +45,8 @@ const B = await import(join(backendDir, 'src/memory/bridge/service.ts'));
 const W = await import(join(backendDir, 'src/memory/bridge/where.ts'));
 const O = await import(join(backendDir, 'src/memory/bridge/owner-files.ts'));
 const PF = await import(join(backendDir, 'src/memory/bridge/project-files.ts'));
+const L = await import(join(backendDir, 'src/memory/bridge/owner-file-links.ts'));
+const { getProposal } = await import(join(backendDir, 'src/memory/memory-files.ts'));
 const IX = await import(join(backendDir, 'src/memory/docs/indexer.ts'));
 const { clearDocRecallCache } = await import(join(backendDir, 'src/memory/docs/recall.ts'));
 const { syncMemoryBridge } = await import(join(backendDir, 'src/memory/bridge/sync.ts'));
@@ -107,8 +109,10 @@ test('Update the file: preview, write only as previewed, Undo puts it back; refu
   await assert.rejects(PF.updateFileApply(OWNER, k.project.id, { id: k.memory.id, path: 'docs/CONTRIBUTING.md', line: 7, previewHash: 'nope' }), (e) => e.code === 'changed');
   const done = await PF.updateFileApply(OWNER, k.project.id, { id: k.memory.id, path: 'docs/CONTRIBUTING.md', line: 7, previewHash: preview.previewHash });
   assert.equal(readFileSync(file, 'utf8'), CONTRIBUTING.replace('in Arabic and English', 'in English'));
+  assert.ok((await L.ownerFileLinks(OWNER)).some((l) => l.memoryId === k.memory.id), 'the update is remembered');
   await PF.updateFileUndo(OWNER, k.project.id, done.undo);
   assert.equal(readFileSync(file, 'utf8'), CONTRIBUTING);
+  assert.ok(!(await L.ownerFileLinks(OWNER)).some((l) => l.memoryId === k.memory.id), 'Undo forgets it: no question later');
   await assert.rejects(PF.updateFileUndo(OWNER, k.project.id, done.undo), (e) => e.code === 'undo_expired');
 
   // The file changed after the preview: nothing is written.
@@ -123,4 +127,37 @@ test('Update the file: preview, write only as previewed, Undo puts it back; refu
   }
   const other = await project('Upsilon', 'Upsilon deploys on Fridays.', { 'README.md': '# U\n' });
   await assert.rejects(PF.updateFilePreview(OWNER, k.project.id, { id: other.memory.id, path: 'docs/CONTRIBUTING.md', line: 7 }), (e) => e.status === 404);
+});
+
+test('part 3: a line that said the same and changed comes back to Needs you once, as an update of the memory', async () => {
+  const SAME = '# Notes\n\n- Phi deploys from the main branch every Monday.\n- Other things.\n';
+  const k = await project('Phi', 'Phi deploys from the main branch every Monday.', { 'docs/NOTES.md': SAME });
+  const w = await W.memoryWhere(OWNER, k.project, k.memory.id);
+  assert.equal(w.ownerFiles.find((f) => f.path === 'docs/NOTES.md')?.state, 'same');
+  const link = (await L.ownerFileLinks(OWNER)).find((l) => l.memoryId === k.memory.id);
+  assert.deepEqual([link?.path, link?.lineText], ['docs/NOTES.md', 'Phi deploys from the main branch every Monday.']);
+
+  // Unchanged: nothing asked.
+  assert.equal((await L.checkOwnerFileLinks(OWNER)).proposals, 0);
+  // The owner's file now says something else: one proposal that would update this memory.
+  writeFileSync(join(k.folder, 'docs/NOTES.md'), SAME.replace('every Monday', 'every Monday and Thursday'));
+  const c = await L.checkOwnerFileLinks(OWNER);
+  assert.equal(c.proposals, 1);
+  const pr = await getProposal(OWNER, c.proposalIds[0]);
+  assert.equal(pr.status, 'pending');
+  assert.equal(pr.changes[0].op, 'update');
+  assert.equal(pr.changes[0].id, k.memory.id);
+  assert.match(pr.changes[0].after.content, /every Monday and Thursday/);
+  // Asked once per change.
+  assert.equal((await L.checkOwnerFileLinks(OWNER)).proposals, 0);
+});
+
+test('part 3: Update the file remembers the link; a gone memory drops it', async () => {
+  const k = await project('Chi', 'Release notes are written in English for every release.', { 'docs/CONTRIBUTING.md': CONTRIBUTING });
+  const { preview } = await PF.updateFilePreview(OWNER, k.project.id, { id: k.memory.id, path: 'docs/CONTRIBUTING.md', line: 7 });
+  await PF.updateFileApply(OWNER, k.project.id, { id: k.memory.id, path: 'docs/CONTRIBUTING.md', line: 7, previewHash: preview.previewHash });
+  assert.equal((await L.ownerFileLinks(OWNER)).find((l) => l.memoryId === k.memory.id)?.lineText, 'Release notes are written in English for every release.');
+  await getMemoryStorage().delete(k.memory.id);
+  await L.checkOwnerFileLinks(OWNER);
+  assert.equal((await L.ownerFileLinks(OWNER)).some((l) => l.memoryId === k.memory.id), false);
 });

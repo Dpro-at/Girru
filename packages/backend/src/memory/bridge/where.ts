@@ -90,7 +90,13 @@ export async function memoryWhere(ownerId: string, project: Project, idRaw: unkn
       files.push({ path: rel, version: mark.version, current: kind === 'pinned' || version === null || mark.version === version });
     }
   }
-  const mine = root ? await ownerFiles(ownerId, project, t.content).catch(() => []) : [];
+  // Part 3: a line of the owner's file that says the same is remembered, so a later change comes back to Needs you.
+  const same: Array<{ path: string; line: string; fileSha: string }> = [];
+  const mine = root ? await ownerFiles(ownerId, project, t.content, (path, line, fileSha) => same.push({ path, line, fileSha })).catch(() => []) : [];
+  if (kind === 'memory' && same.length) {
+    const { rememberLink } = await import('./owner-file-links.js');
+    for (const x of same) await rememberLink(ownerId, { projectId: project.id, memoryId: id, path: x.path, lineText: x.line, fileSha: x.fileSha }).catch(() => undefined);
+  }
   return { id, kind, version, inBrief, files, folderMissing: !root, ownerFiles: mine };
 }
 

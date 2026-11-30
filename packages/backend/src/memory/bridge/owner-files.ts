@@ -158,7 +158,7 @@ function readText(root: string, rel: string): Buffer | null {
 }
 
 /** The owner's files that hold `memory` (S1e "Where it appears", your files). */
-export async function ownerFiles(ownerId: string, project: Project, memory: string): Promise<OwnerFile[]> {
+export async function ownerFiles(ownerId: string, project: Project, memory: string, onSame?: (path: string, line: string, fileSha: string) => void): Promise<OwnerFile[]> {
   const text = withoutFactMarks(memory).trim();
   if (!text) return [];
   const out: OwnerFile[] = [];
@@ -166,6 +166,7 @@ export async function ownerFiles(ownerId: string, project: Project, memory: stri
     const bytes = readText(f.root, f.path);
     if (!bytes) continue;
     const hit = closestLine(bytes.toString('utf8'), text);
+    if (hit && onSame && compareLine(hit.text, text) === 'same') onSame(f.path, hit.text, sha(bytes));
     out.push(hit ? { path: f.path, line: hit.line, text: hit.text.slice(0, 300), state: compareLine(hit.text, text) } : { path: f.path, line: null, text: null, state: 'mentions' });
   }
   return out;
@@ -174,7 +175,7 @@ export async function ownerFiles(ownerId: string, project: Project, memory: stri
 // --- Update the file ---------------------------------------------------------
 
 export interface UpdatePreview { path: string; line: number; before: string; after: string; previewHash: string }
-interface UndoEntry { ownerId: string; projectId: string; path: string; before: Buffer; afterSha: string; at: number }
+interface UndoEntry { ownerId: string; projectId: string; path: string; before: Buffer; afterSha: string; at: number; memoryId?: string }
 const undos = new Map<string, UndoEntry>();
 
 /** The memory as one line (Markdown keeps a line per item). */
@@ -209,7 +210,7 @@ export async function previewUpdate(ownerId: string, project: Project, memory: s
 }
 
 /** Writes the previewed line (only while the file is as previewed); returns an Undo token. */
-export async function applyUpdate(ownerId: string, project: Project, memory: string, body: { path?: unknown; line?: unknown; previewHash?: unknown }): Promise<{ path: string; line: number; undo: string }> {
+export async function applyUpdate(ownerId: string, project: Project, memory: string, body: { path?: unknown; line?: unknown; previewHash?: unknown }, memoryId?: string): Promise<{ path: string; line: number; undo: string }> {
   const f = await writableFile(ownerId, project, body.path);
   const p = proposal(f.bytes, Number(body.line), memory, f.rel);
   if (typeof body.previewHash !== 'string' || body.previewHash !== p.previewHash) throw new BridgeError('The file or the memory changed since the preview; look again', 409, 'changed');
@@ -225,8 +226,10 @@ export async function applyUpdate(ownerId: string, project: Project, memory: str
   const now = Date.now();
   for (const [k, v] of undos) if (now - v.at > UNDO_MS) undos.delete(k);
   const token = `ofu_${randomBytes(24).toString('hex')}`;
-  undos.set(token, { ownerId, projectId: project.id, path: f.rel, before: f.bytes, afterSha: sha(next), at: now });
+  undos.set(token, { ownerId, projectId: project.id, path: f.rel, before: f.bytes, afterSha: sha(next), at: now, memoryId });
   await audit(ownerId, 'files-written', { projectId: project.id, note: `${f.rel}: line ${p.line} updated to a memory by owner` });
+  // Part 3: the line now says the same as the memory; a later change in the file comes back to Needs you.
+  if (memoryId) { const { rememberLink } = await import('./owner-file-links.js'); await rememberLink(ownerId, { projectId: project.id, memoryId, path: f.rel, lineText: splitLine(p.after).text, fileSha: sha(next) }); }
   return { path: f.rel, line: p.line, undo: token };
 }
 
@@ -242,6 +245,8 @@ export async function undoUpdate(ownerId: string, project: Project, token: unkno
     throw err;
   }
   undos.delete(token as string);
+  // The owner put the old line back on purpose: the link made by the update goes too (no question about it later).
+  if (e.memoryId) { const { forgetLink } = await import('./owner-file-links.js'); await forgetLink(ownerId, { projectId: project.id, memoryId: e.memoryId, path: e.path }); }
   await audit(ownerId, 'files-written', { projectId: project.id, note: `${e.path}: line put back by owner (undo)` });
   return { path: e.path };
 }

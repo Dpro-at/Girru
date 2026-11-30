@@ -247,7 +247,7 @@ export async function updateFilePreview(ownerId: string, projectId: unknown, q: 
 export async function updateFileApply(ownerId: string, projectId: unknown, body: Record<string, unknown>): Promise<{ path: string; line: number; undo: string }> {
   assertNoDefaultMemoryAccess();
   const p = await filesProject(ownerId, projectId);
-  return applyUpdate(ownerId, p, await updateTarget(ownerId, p, body.id), body);
+  return applyUpdate(ownerId, p, await updateTarget(ownerId, p, body.id), body, typeof body.id === 'string' ? body.id.trim() : undefined);
 }
 
 /** S1e part 2: Undo of "Update the file". */

@@ -7,7 +7,9 @@
  *   1. Read new and changed files: the project document index and the existing
  *      batch import with its cursor (project notes, other agents' memory files).
  *   2. Learn from the day: the same import turns new notes into proposals that
- *      wait in Needs you — nothing goes live alone.
+ *      wait in Needs you — nothing goes live alone. A line of the owner's own file
+ *      that said the same as a memory and changed comes back as a proposal too
+ *      (bridge/owner-file-links.ts).
  *   3. Write the summaries: today per project with work (on Monday the week, on the
  *      1st the month), from the handoffs (MR6), kept in memory_project_summaries.
  *   4. Tidy: hide keys found in memories (MR2); count duplicates for the owner.
@@ -142,6 +144,8 @@ const DEFAULT_STEPS: NightSteps = {
     const before = await pendingProposals(ownerId);
     const seen = new Set((await pendingIdeas(ownerId)).map((i) => i.id));
     try { const { runAutomaticImportNow } = await import('./import/automatic-project-import.js'); await runAutomaticImportNow(ownerId); } catch { /* import off or nothing to do */ }
+    // MemorySearchProject S1e part 3: an owner's file that changed and now says something else than its memory.
+    try { const { checkOwnerFileLinks } = await import('./bridge/owner-file-links.js'); await checkOwnerFileLinks(ownerId, { shouldStop: hooks.shouldStop }); } catch { /* nothing linked */ }
     const ideas = (await pendingIdeas(ownerId)).filter((i) => !seen.has(i.id));
     return { files, projects, proposals: Math.max(0, (await pendingProposals(ownerId)) - before), bySlug, ideas };
   },
