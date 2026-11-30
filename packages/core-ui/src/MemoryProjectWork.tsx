@@ -4,6 +4,7 @@ import { UiIcon } from './ui-icons';
 import { ago } from './memory-store';
 import type { MemoryScopesController } from './memory-scopes';
 import type { PeriodSummary, ProjectDocument, ProjectDocuments } from './memory-pages-contract.js';
+import type { ProjectFile, ProjectFiles } from './project-files-contract.js';
 
 /** Today / This week / Month: quiet rows made from the handoffs, only when there was work. Read more shows each session's handoff. */
 export function WorkStands({ sc, slug }: { sc: MemoryScopesController; slug: string }) {
@@ -60,4 +61,26 @@ export function ProjectDocumentsList({ sc, slug }: { sc: MemoryScopesController;
     {docs.other.length > 0 && <section className="dk-list-group"><h3>Other documents · {docs.other.length}</h3><ul className="dk-doc-list">{docs.other.map(d => <DocRow key={d.path} d={d}/>)}</ul></section>}
     <p className="fine-print">Key files are found by name in the project folder and in .claude / .codex / .gemini / .cursor. They never appear as memories; agents read them as project files.</p>
   </div>;
+}
+
+/** MemorySearchProject S1d: how a memory file Girru writes into the project folder stands, in plain words. */
+export function writtenLine(f: Pick<ProjectFile, 'state' | 'version'>): string {
+  switch (f.state) {
+    case 'up_to_date': return 'Written by Girru · up to date';
+    case 'waiting': return 'Written by Girru · waiting to be updated';
+    case 'changed_in_both': return 'Changed in the folder too · see Needs you';
+    case 'folder_not_found': return 'The project folder was not found';
+    case 'could_not_write': return 'Could not be written · try again from Coding apps';
+  }
+}
+
+/** Memory › a project › Memory files: the files Girru writes for coding apps (only when the project has a folder for them). */
+export function GirruFilesList({ files, onOpen }: { files: ProjectFiles | null; onOpen?: () => void }) {
+  if (!files || !files.files.length) return null;
+  return <section className="dk-list-group"><h3>Memory files Girru writes · {files.files.length}</h3>
+    <ul className="dk-doc-list">{files.files.map(f => <li key={f.path} className="dk-doc" data-attention={f.state !== 'up_to_date' || undefined}>
+      <span className="dk-doc-type"><UiIcon name="file" size={13}/></span>
+      <span className="dk-row-text"><span className="dk-row-main">{f.path}</span><span className="dk-row-sub">{writtenLine(f)}</span></span></li>)}</ul>
+    {onOpen && <p className="fine-print"><button type="button" className="link-button" onClick={onOpen}>Coding apps and these files…</button></p>}
+  </section>;
 }
