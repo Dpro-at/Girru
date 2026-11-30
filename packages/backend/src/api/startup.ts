@@ -251,11 +251,6 @@ export async function initializeBackend(fastify: FastifyInstance): Promise<Start
   await initializeMultiAgent();
   console.log('[Server] ✅ Multi-Agent system initialized\n');
 
-  // Initialize Browser Automation System
-  const { initializeBrowser } = await import('../browser/index.js');
-  await initializeBrowser();
-  console.log('[Server] ✅ Browser automation initialized\n');
-
   // Desktop cleanup on startup — kill any leftover indicator window and restore cursor
   // (handles the case where backend restarted without hide_indicator being called)
   if (background) {

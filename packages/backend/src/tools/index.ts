@@ -24,7 +24,6 @@ export * from './grants.js';
 
 // Re-export organized tools
 export * from './core/index.js';
-export * from './browser/index.js';
 export * from './memory/index.js';
 export * from './desktop/index.js';
 export * from './storage/index.js';
@@ -46,13 +45,6 @@ import {
   webFetchTool,
   executeCodeTool,
 } from './core/index.js';
-
-import {
-  browserNavigateTool,
-  browserScreenshotTool,
-  browserExtractTool,
-  browserInteractTool,
-} from './browser/index.js';
 
 import {
   memorySaveTool,
@@ -145,7 +137,6 @@ const CORE_TOOLS: Tool[] = [
   ...teamAdminTools,workspaceControlApplyTool,teamControlApplyTool,reportPublishTool,displayCatalogueTool,
   specialtyLibraryTool, specialtyApplyTool,
   execTool, runCommandTool, runCommandOwnerTool, readTool, writeTool, editTool, webFetchTool, executeCodeTool, // CP15: commands in the chat's project folder
-  browserNavigateTool, browserScreenshotTool, browserExtractTool, browserInteractTool,
   memorySaveTool, memorySearchTool, memoryReflectTool, memoryStatsTool, memoryEditTool, memoryDeleteTool, memoryForgetTool, memoryGraphTool,
   memoryDoctorTool, memoryDoctorFixTool, memoryMoveTool,
   memoryScopesTool, memoryScopeApplyTool, memoryAccessApplyTool, memoryScopeForgetTool,

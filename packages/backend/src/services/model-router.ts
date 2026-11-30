@@ -55,13 +55,9 @@ export class ModelRouter {
     'exec': 'medium',
     'write': 'medium',
     'memory_save': 'medium',
-    'browser_navigate': 'medium',
-    'browser_screenshot': 'medium',
 
     // Complex tools (advanced operations)
     'execute_code': 'complex',
-    'browser_interact': 'complex',
-    'browser_extract': 'complex',
     'desktop_control': 'complex',
     'memory_reflect': 'complex',
   };

@@ -114,7 +114,6 @@ import { encryptionRoutes } from './routes/encryption.js';
 import { heartbeatRoutes } from './routes/heartbeat.js';
 import { webhooksRoutes } from './routes/webhooks.js';
 import { multiAgentRoutes } from './routes/multi-agent.js';
-import { browserRoutes } from './routes/browser.js';
 import { inboxRoutes } from './routes/inbox.js';
 import { registerAudioRoutes } from './routes/audio.js';
 import { registerAvatarRoutes } from './routes/avatar.js';
@@ -488,7 +487,6 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
   await fastify.register(heartbeatRoutes); // 💓 Heartbeat Monitor
   await fastify.register(webhooksRoutes); // 🪝 Webhooks System
   await fastify.register(multiAgentRoutes); // 🤖 Multi-Agent System
-  await fastify.register(browserRoutes); // 🌐 Browser Automation
   await fastify.register(registerAudioRoutes); // 🎤 Audio (Whisper STT + TTS)
   await fastify.register(registerAvatarRoutes); // 🧑‍🎨 Avatar Settings (Ready Player Me)
   await fastify.register(agentsConfigRoutes);  // 🤖 Agent Configurations CRUD

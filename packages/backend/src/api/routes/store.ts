@@ -41,7 +41,7 @@ export async function storeRoutes(app:FastifyInstance,options:{home?:string}={})
   if(!storeHostApp(id)||Object.keys(request.query as object).length||!value||Object.keys(value).length!==1||!Object.hasOwn(value,'enabled')||typeof value.enabled!=='boolean')return reply.code(400).send({code:'invalid_app_activation'});
   const state=await storeHostStatus(id);if(!state.installed||value.enabled&&!state.ready)return reply.code(409).send({code:'app_not_ready'});
   await q.run("INSERT INTO extension_configs(extension_id,enabled,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(extension_id) DO UPDATE SET enabled=excluded.enabled,updated_at=CURRENT_TIMESTAMP",id,value.enabled?1:0);
-  if(!value.enabled){if(id==='browser')await (await import('../../services/browser-runtime.js')).stopBrowserRuntime();if(id==='call-center')await (await import('../../services/call-center-runtime.js')).stopCallCenterRuntime();retireStoreHostApp(id);if(id==='call-center')(await import('../../services/call-center-runtime.js')).retireCallCenterRuntime();}
+  if(!value.enabled){if(id==='call-center')await (await import('../../services/call-center-runtime.js')).stopCallCenterRuntime();retireStoreHostApp(id);if(id==='call-center')(await import('../../services/call-center-runtime.js')).retireCallCenterRuntime();}
   return {ok:true,enabled:value.enabled,restart:restart()?'auto':'manual'};
  });
  app.get('/api/store',{config:{access:'owner'}},async(request,reply)=>{

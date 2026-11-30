@@ -21,7 +21,6 @@ tools/
 │   ├── execute-code.ts        # NEW: Programmatic tool calling
 │   └── index.ts
 │
-├── browser/                    # 4 tools: navigate, screenshot, extract, interact
 │   ├── navigate.ts
 │   ├── screenshot.ts
 │   ├── extract.ts
@@ -94,14 +93,9 @@ return weather.join('\n');
 - Full JavaScript logic (loops, conditions, etc.)
 - Runs in an isolated, permission-restricted process with a 30s timeout
 
-### Browser Tools (4) — requires Puppeteer
+### Browser
 
-| Tool | File | Description | Examples |
-|------|------|-------------|----------|
-| `browser_navigate` | browser/navigate.ts | Navigate to a URL, return page info | 3 examples |
-| `browser_screenshot` | browser/screenshot.ts | Capture browser screenshots | 3 examples |
-| `browser_extract` | browser/extract.ts | Extract structured data from pages | 3 examples |
-| `browser_interact` | browser/interact.ts | Click, type, fill forms | 2 examples |
+Browser is a Store app. It adds the `browser_workspace` tool, which drives a tab of the agent's own inside the Girru window through the desktop app (see `packages/desktop/README.md`). The core ships no browser engine of its own.
 
 ### Memory Tools — one memory contract
 

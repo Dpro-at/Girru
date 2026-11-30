@@ -244,7 +244,6 @@ export async function removeApp(id: string, options: { confirm?: boolean; restar
     else db.prepare('DELETE FROM extension_configs WHERE extension_id = ?').run(id);
     db.prepare('DELETE FROM app_settings WHERE key = ?').run(KEY(id));
   })();
-  if(retained&&id==='browser')await (await import('./browser-runtime.js')).stopBrowserRuntime();
   if(retained&&id==='call-center')await (await import('./call-center-runtime.js')).stopCallCenterRuntime();
   if(retained&&['call-center','trading','browser'].includes(id))(await import('./store-host-apps.js')).retireStoreHostApp(id as import('./store-host-apps.js').StoreHostApp);
   if(retained&&id==='call-center')(await import('./call-center-runtime.js')).retireCallCenterRuntime();
