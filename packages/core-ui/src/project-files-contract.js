@@ -37,6 +37,8 @@ export const projectFilesComparePath = (id, file) => `${projectFilesPath(id)}/co
 export const projectFilesActionPath = (id, action) => `${projectFilesPath(id)}/${action}`;
 /** MemorySearchProject S1e: which of Girru's files hold one memory, at which version. */
 export const projectFilesWherePath = (id, memoryId) => `${projectFilesPath(id)}/where?id=${encodeURIComponent(memoryId)}`;
+/** S1e part 2: "Update the file" (GET preview with ?id=&path=&line=, POST to write, POST …/undo). */
+export const projectFilesUpdatePath = (id, q) => `${projectFilesPath(id)}/update-file${q ? `?id=${encodeURIComponent(q.id)}&path=${encodeURIComponent(q.path)}&line=${encodeURIComponent(String(q.line))}` : ''}`;
 export const taskProblemPath = id => `${PROJECT_FILES_NEEDS_PATH}/${encodeURIComponent(id)}`;
 export const placeSettingPath = place => `${PLACE_SETTINGS_PATH}/${encodeURIComponent(place)}`;
 

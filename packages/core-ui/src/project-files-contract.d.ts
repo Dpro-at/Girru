@@ -26,7 +26,13 @@ export type MemoryWhere = {
   inBrief: boolean;
   files: Array<{ path: string; version: number | null; current: boolean }>;
   folderMissing: boolean;
+  /** S1e part 2: the owner's own text files that hold it (older answers have none). */
+  ownerFiles?: OwnerFileMatch[];
 };
+export type OwnerFileMatch = { path: string; line: number | null; text: string | null; state: 'same' | 'different' | 'mentions' };
+/** S1e part 2: before -> after for one line of the owner's file. */
+export type UpdatePreview = { path: string; line: number; before: string; after: string; previewHash: string };
+export function projectFilesUpdatePath(projectId: string, q?: { id: string; path: string; line: number }): string;
 export function taskProblemPath(id: string): string;
 export function placeSettingPath(place: string): string;
 export function projectFilesPathOf(path: string): { route: 'list' | 'needs' | 'places' | 'compare' | 'rewrite' | 'use-girru' | 'undo' | 'project' | 'problem' | 'place'; id?: string; file?: string } | null;

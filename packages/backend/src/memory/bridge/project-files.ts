@@ -30,7 +30,8 @@ import { redactImportText } from '../import/redact.js';
 import { briefMarkdown, projectBrief, projectDrawer } from './brief.js';
 import { MANAGED_FILES, MAX_MANAGED_FILE_BYTES, ManagedFileError, managedPart, previewFiles, writeSection, type ManagedName } from './managed-files.js';
 import { readRegularFile } from './regular-file.js';
-import { memoryWhere, WhereError, type MemoryWhere } from './where.js';
+import { memoryWhere, whereTarget, WhereError, type MemoryWhere } from './where.js';
+import { applyUpdate, previewUpdate, undoUpdate, type UpdatePreview } from './owner-files.js';
 import { BridgeError, extrasOf, filesApply, filesPreview, sectionHash, setFolder } from './service.js';
 import { CURSOR_RULE, CURSOR_RULE_TEXT } from './layout.js';
 import { audit, folderSettings, MAX_WRITE_ATTEMPTS, writeState } from './store.js';
@@ -221,6 +222,38 @@ export async function projectWhere(ownerId: string, projectId: unknown, id: unkn
     if (err instanceof WhereError) throw new BridgeError(err.message, err.status, err.code);
     throw err;
   }
+}
+
+/** S1e part 2: the memory's text for "Update the file" (only this project's memory or pinned fact). */
+async function updateTarget(ownerId: string, p: Project, id: unknown): Promise<string> {
+  try {
+    const t = await whereTarget(ownerId, p, id, true);
+    if (!t) throw new BridgeError('Not found', 404, 'not_found');
+    return t.content;
+  } catch (err) {
+    if (err instanceof WhereError) throw new BridgeError(err.message, err.status, err.code);
+    throw err;
+  }
+}
+
+/** S1e part 2: before → after for one line of the owner's own file; nothing is written. */
+export async function updateFilePreview(ownerId: string, projectId: unknown, q: { id?: unknown; path?: unknown; line?: unknown }): Promise<{ preview: UpdatePreview }> {
+  assertNoDefaultMemoryAccess();
+  const p = await filesProject(ownerId, projectId);
+  return { preview: await previewUpdate(ownerId, p, await updateTarget(ownerId, p, q.id), q.path, q.line) };
+}
+
+/** S1e part 2: "Update the file" after the preview; -> { path, line, undo }. */
+export async function updateFileApply(ownerId: string, projectId: unknown, body: Record<string, unknown>): Promise<{ path: string; line: number; undo: string }> {
+  assertNoDefaultMemoryAccess();
+  const p = await filesProject(ownerId, projectId);
+  return applyUpdate(ownerId, p, await updateTarget(ownerId, p, body.id), body);
+}
+
+/** S1e part 2: Undo of "Update the file". */
+export async function updateFileUndo(ownerId: string, projectId: unknown, token: unknown): Promise<{ path: string }> {
+  assertNoDefaultMemoryAccess();
+  return undoUpdate(ownerId, await filesProject(ownerId, projectId), token);
 }
 
 // --- writes -----------------------------------------------------------------

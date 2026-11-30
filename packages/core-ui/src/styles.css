@@ -4406,3 +4406,9 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .dk-where-rows li > span { display: grid; gap: 1px; min-width: 0; }
 .dk-where-rows small { color: var(--muted, #8A95AA); }
 .dk-where-rows li[data-attention] small { color: var(--warn, #c98a1b); }
+.dk-where-rows .link-button { justify-self: start; }
+.dk-update-preview p { margin: 6px 0; }
+.dk-update-before, .dk-update-after { display: grid; gap: 2px; padding: 6px 8px; border-radius: 6px; }
+.dk-update-before { background: rgba(214, 69, 69, .08); text-decoration: line-through; text-decoration-color: rgba(214, 69, 69, .5); }
+.dk-update-after { background: rgba(46, 160, 67, .10); }
+.dk-update-before small, .dk-update-after small { text-decoration: none; color: var(--muted, #8A95AA); }

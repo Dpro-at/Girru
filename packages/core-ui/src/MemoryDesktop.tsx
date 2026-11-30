@@ -35,8 +35,8 @@ import { HiddenKeysController, KeyText, hiddenSummary } from './memory-hidden-ke
 import { NightWorkController } from './MemoryNightWork';
 import { MemoryHelperPlace, ReadLastNightLine } from './MemoryHelperPlace';
 import { DocumentEditor, MarkdownDocument } from './DocumentEditor';
-import { GirruFilesList, ProjectDocumentsList, WhereItAppears, WorkStands } from './MemoryProjectWork';
-import type { MemoryWhere } from './project-files-contract.js';
+import { GirruFilesList, ProjectDocumentsList, UpdatePreviewBody, WhereItAppears, WorkStands } from './MemoryProjectWork';
+import type { MemoryWhere, OwnerFileMatch, UpdatePreview } from './project-files-contract.js';
 
 /** MEM-READ-01 MR1: how a memory came ("Imported", "Saved by you", "Learned"), else its kind. */
 /** MR1: the inspector shows the title on top and the text without an imported file name or the repeated title. */
@@ -738,9 +738,25 @@ function MemoryWhereLoader({ k, memoryId, slug, name, versions }: { k: K; memory
     void k.pf.where(projectId, memoryId).then(w => { if (live) setWhere(w); });
     return () => { live = false; };
   }, [k.pf, projectId, memoryId, versions, round, fs.phase]);
-  return <WhereItAppears where={where} busy={fs.busy}
-    onWriteAgain={projectId ? () => void k.pf.rewrite(projectId).then(() => setRound(n => n + 1)) : undefined}
-    onCopy={() => { void navigator.clipboard?.writeText(memoryId); k.d.say('Memory number copied'); }}/>;
+  const [update, setUpdate] = useState<UpdatePreview | null>(null);
+  const openUpdate = (f: OwnerFileMatch) => { if (projectId && f.line) void k.pf.previewUpdate(projectId, { id: memoryId, path: f.path, line: f.line }).then(setUpdate); };
+  const writeUpdate = (p: UpdatePreview) => {
+    if (!projectId) return;
+    void k.pf.applyUpdate(projectId, memoryId, p).then(token => {
+      if (!token) return;
+      setUpdate(null); setRound(n => n + 1);
+      k.d.remember(`Updated ${p.path}, line ${p.line}.`, async () => { const ok = await k.pf.undoUpdate(projectId, token); setRound(n => n + 1); return ok; });
+    });
+  };
+  return <>
+    <WhereItAppears where={where} busy={fs.busy}
+      onWriteAgain={projectId ? () => void k.pf.rewrite(projectId).then(() => setRound(n => n + 1)) : undefined}
+      onCopy={() => { void navigator.clipboard?.writeText(memoryId); k.d.say('Memory number copied'); }}
+      onUpdate={projectId ? openUpdate : undefined}/>
+    {update && <Sheet title="Update the file" onClose={() => setUpdate(null)} actions={<><button type="button" onClick={() => setUpdate(null)}>Cancel</button>
+      <button type="button" className="primary" disabled={fs.busy} onClick={() => writeUpdate(update)}>Update the file</button></>}>
+      <UpdatePreviewBody preview={update}/></Sheet>}
+  </>;
 }
 
 /** MR7: a size in tokens, short ("18.4k"). */

@@ -122,7 +122,9 @@ generated from that one definition, and the server checks every argument itself:
   write tools `memory_propose` and `handoff_write`. See [`memory/bridge/mcp-server.ts`](../memory/bridge/mcp-server.ts).
   `memory_where` takes the id of a hidden `<!-- girru:m=<id> v=<n> -->` (memory) or
   `<!-- girru:p=<id> -->` (pinned fact) marker and tells which of the project's files hold it and
-  whether each has the newest version.
+  whether each has the newest version. It also lists the project's own Markdown and text files that
+  hold the memory (found by meaning, with the line and whether it says the same, something else or
+  only mentions it); it never changes them: the owner updates a line with "Update the file".
 - **Native tools:** the contract's native definitions are not added to every turn (that would
   grow the prompt of local models); they load on demand.
 - **Tools on demand (`GIRRU_STORE_P2B`, [`on-demand.ts`](on-demand.ts)):** a turn carries the

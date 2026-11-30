@@ -4,7 +4,7 @@ import { UiIcon } from './ui-icons';
 import { ago } from './memory-store';
 import type { MemoryScopesController } from './memory-scopes';
 import type { PeriodSummary, ProjectDocument, ProjectDocuments } from './memory-pages-contract.js';
-import type { MemoryWhere, ProjectFile, ProjectFiles } from './project-files-contract.js';
+import type { MemoryWhere, OwnerFileMatch, ProjectFile, ProjectFiles, UpdatePreview } from './project-files-contract.js';
 import type { UiIconName } from './ui-icons';
 
 /** Today / This week / Month: quiet rows made from the handoffs, only when there was work. Read more shows each session's handoff. */
@@ -89,7 +89,7 @@ export function GirruFilesList({ files, onOpen }: { files: ProjectFiles | null; 
 /** MemorySearchProject S1e: the names people know for the files Girru writes memories into. */
 const WHERE_FILE_NAME: Readonly<Record<string, string>> = { 'AGENTS.md': 'AGENTS.md · Girru section', '.girru/brief.md': '.girru/brief.md' };
 
-export type WhereRow = Readonly<{ key: string; icon: UiIconName; name: string; line: string; attention: boolean }>;
+export type WhereRow = Readonly<{ key: string; icon: UiIconName; name: string; line: string; attention: boolean; /** An owner's file line that says something else: "Update the file" offers the change. */ update?: OwnerFileMatch }>;
 
 /**
  * S1e "Where it appears": the memory itself, then each of Girru's files that holds it
@@ -106,8 +106,13 @@ export function whereRows(w: MemoryWhere): { rows: WhereRow[]; note: string | nu
     line: f.current ? 'same as memory · written by Girru' : `an older copy${f.version ? ` (version ${f.version})` : ''} · Girru writes it again on its next round`,
     attention: !f.current,
   });
+  for (const f of w.ownerFiles ?? []) rows.push({
+    key: `own:${f.path}`, icon: 'file', name: `${f.path}${f.line ? ` · line ${f.line}` : ''} (your file)`,
+    line: f.state === 'same' ? 'says the same' : f.state === 'different' ? `says something else${f.text ? `: “${f.text}”` : ''}` : 'mentions it',
+    attention: f.state === 'different', ...(f.state === 'different' && f.line ? { update: f } : {}),
+  });
   const note = w.folderMissing ? 'The project folder is not on this computer, so no file holds it here.'
-    : w.files.length ? null
+    : w.files.length || (w.ownerFiles ?? []).length ? null
     : w.inBrief ? 'Not in the project files yet. Girru writes them on its next round.'
     : 'Not in the project files: only the most important memories are written there.';
   return { rows, note, stale: w.files.some((f) => !f.current) };
@@ -117,7 +122,7 @@ export function whereRows(w: MemoryWhere): { rows: WhereRow[]; note: string | nu
 export const memoryNumber = (id: string): string => `#${id.replace(/^mem[_-]?/i, '').slice(0, 8)}`;
 
 /** S1e: the "Where it appears" part of a memory's panel (pure; the window loads the answer). */
-export function WhereItAppears({ where, busy = false, onWriteAgain, onCopy }: { where: MemoryWhere | null | 'error' | 'loading'; busy?: boolean; onWriteAgain?: () => void; onCopy?: () => void }) {
+export function WhereItAppears({ where, busy = false, onWriteAgain, onCopy, onUpdate }: { where: MemoryWhere | null | 'error' | 'loading'; busy?: boolean; onWriteAgain?: () => void; onCopy?: () => void; onUpdate?: (f: OwnerFileMatch) => void }) {
   if (where === 'loading') return <section className="dk-where" aria-label="Where it appears"><h3>Where it appears</h3><p className="fine-print">Looking in the project files…</p></section>;
   if (where === 'error') return <section className="dk-where" aria-label="Where it appears"><h3>Where it appears</h3><p className="fine-print">Could not look in the project files just now.</p></section>;
   if (!where) return null;
@@ -127,9 +132,19 @@ export function WhereItAppears({ where, busy = false, onWriteAgain, onCopy }: { 
     <p className="fine-print dk-where-number">Memory <span title={where.id}>{memoryNumber(where.id)}</span>{where.version ? ` · version ${where.version}` : ''}
       {onCopy && <button type="button" className="link-button" onClick={onCopy}>Copy its number</button>}</p>
     <ul className="dk-where-rows">{r.rows.map((x) => <li key={x.key} data-attention={x.attention || undefined}>
-      <UiIcon name={x.icon} size={13}/><span><b>{x.name}</b><small>{x.line}</small></span></li>)}</ul>
+      <UiIcon name={x.icon} size={13}/><span><b>{x.name}</b><small>{x.line}</small>
+        {x.update && onUpdate && <button type="button" className="link-button" disabled={busy} onClick={() => onUpdate(x.update!)}>Update the file</button>}</span></li>)}</ul>
     {r.note && <p className="fine-print">{r.note}</p>}
     {r.stale && onWriteAgain && <div className="actions"><button type="button" disabled={busy} onClick={onWriteAgain}>Write the files again</button></div>}
-    <p className="fine-print">Edit it once: Girru’s own files change on their next round. Agents find it by its number with memory_where.</p>
+    <p className="fine-print">Edit it once: Girru’s own files change on their next round. Your own files change only when you press Update (you see the change first, and Undo works). Agents find it by its number with memory_where.</p>
   </section>;
+}
+
+/** S1e part 2: the one line of the owner's file before and after "Update the file" (the sheet's body). */
+export function UpdatePreviewBody({ preview }: { preview: UpdatePreview }) {
+  return <div className="dk-update-preview">
+    <p className="fine-print">{preview.path} · line {preview.line}. Only this line changes.</p>
+    <p className="dk-update-before" dir="auto"><small>Now</small>{preview.before}</p>
+    <p className="dk-update-after" dir="auto"><small>After</small>{preview.after}</p>
+  </div>;
 }

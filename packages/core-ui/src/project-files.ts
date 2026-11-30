@@ -12,9 +12,9 @@ import type { Requester } from './memory-store';
 import type { Place } from './memory-desktop';
 import {
   PLACE_SETTINGS_PATH, PROJECT_FILES_NEEDS_PATH, PROJECT_FILES_PATH,
-  placeSettingPath, projectFilesActionPath, projectFilesComparePath, projectFilesPath, projectFilesWherePath, taskProblemPath,
+  placeSettingPath, projectFilesActionPath, projectFilesComparePath, projectFilesPath, projectFilesUpdatePath, projectFilesWherePath, taskProblemPath,
 } from './project-files-contract.js';
-import type { FileCompare, FileState, MemoryWhere, PlaceSettings, ProblemAction, ProjectFiles, TaskProblem } from './project-files-contract.js';
+import type { FileCompare, FileState, MemoryWhere, PlaceSettings, UpdatePreview, ProblemAction, ProjectFiles, TaskProblem } from './project-files-contract.js';
 
 export type Missing = 'missing';
 export type CompareOpen = Readonly<{ projectId: string; path: string; data: FileCompare | null; busy: boolean }>;
@@ -132,6 +132,29 @@ export class ProjectFilesController extends Store<ProjectFilesState> {
       if (r.status !== 200) return 'error';
       return (r.body as { where: MemoryWhere }).where ?? null;
     } catch { return 'error'; }
+  }
+
+  /** S1e part 2: before -> after for one line of the owner's file (nothing is written); null with a notice when it cannot. */
+  async previewUpdate(projectId: string, q: { id: string; path: string; line: number }): Promise<UpdatePreview | null> {
+    try {
+      const r = await this.req('GET', projectFilesUpdatePath(projectId, q));
+      if (r.status !== 200) { this.say((r.body as { error?: string })?.error ?? 'The file could not be read.'); return null; }
+      return (r.body as { preview: UpdatePreview }).preview;
+    } catch { this.say('The file could not be read (no connection).'); return null; }
+  }
+  /** S1e part 2: writes the previewed line; returns the Undo token, or null with a notice. */
+  async applyUpdate(projectId: string, id: string, p: UpdatePreview): Promise<string | null> {
+    this.publish({ busy: true });
+    try {
+      const r = await this.req('POST', projectFilesUpdatePath(projectId), { id, path: p.path, line: p.line, previewHash: p.previewHash });
+      this.publish({ busy: false });
+      if (r.status !== 200) { this.say((r.body as { error?: string })?.error ?? 'The file was not changed.'); return null; }
+      return (r.body as { undo: string }).undo;
+    } catch { this.publish({ busy: false }); this.say('The file was not changed (no connection).'); return null; }
+  }
+  /** S1e part 2: puts the file back (Undo). */
+  async undoUpdate(projectId: string, token: string): Promise<boolean> {
+    try { const r = await this.req('POST', `${projectFilesUpdatePath(projectId)}/undo`, { undo: token }); return r.status === 200; } catch { return false; }
   }
 
   /** ⌘R: write the files again (a file changed in both stays as it is). */
