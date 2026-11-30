@@ -254,3 +254,18 @@ test('D9: the Playwright door speaks CDP over a token address, shows only its ow
   assert.ok(!(await browser.command({ action: 'state' })).tabs.some(t => t.agentId === 'playwright'), 'its tabs close with it');
   await browser.close();
 });
+
+test('agent and Playwright tabs keep a real size off-screen while not shown, so they still paint', async () => {
+  const f = fakeElectron(), dir = temp();
+  const browser = installBrowserView({ electron: f.electron, getWindow: () => f.win, getOrigin: () => 'http://127.0.0.1:5000', profileDir: dir, downloadsDir: path.join(dir, 'dl') });
+  await browser.open();
+  const admin = JSON.parse(fs.readFileSync(browser.connectionFile, 'utf8'));
+  const post = (c, route, body) => fetch(c.url + route, { method: 'POST', headers: { Authorization: 'Bearer ' + c.token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+  const agent = JSON.parse(fs.readFileSync((await post(admin, '/agents', { id: '8'.repeat(40), name: 'Sara', workspaceId: 'w' })).connectionFile, 'utf8'));
+  await post(agent, '/call', { name: 'browser_snapshot', arguments: {} });
+  const view = f.views.find(v => v.opts.webPreferences.partition.startsWith('persist:girru-browser-agent-'));
+  assert.equal(view.opts.webPreferences.backgroundThrottling, false);
+  assert.deepEqual(view.bounds, { x: -30000, y: 0, width: 1280, height: 800 }); assert.equal(view.visible, true);
+  assert.equal(f.views[0].opts.webPreferences.backgroundThrottling, true, 'the owner’s tabs rest when not shown');
+  await browser.close();
+});

@@ -130,7 +130,18 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     if (!w) return;
     for (const t of tabs.values()) {
       const show = visible && area && t.id === active;
-      if (!show) { t.view.setVisible(false); continue; }
+      if (!show) {
+        // Agent and Playwright tabs keep working while not shown: a normal size, outside the window, so the page
+        // still lays out and paints (screenshots, clicks). The owner's other tabs simply hide.
+        if (t.agentId !== 'owner') {
+          t.view.setBounds({ x: -30000, y: 0, width: t.viewport?.width || 1280, height: t.viewport?.height || 800 }); t.view.setVisible(true);
+          // Chromium gives a view outside the window no viewport; a fixed screen size keeps the page laid out.
+          t.offscreen = true;
+          if (t.ready2) offscreenSize(t);
+        }
+        else t.view.setVisible(false);
+        continue;
+      }
       const zoom = w.webContents.getZoomFactor();
       let { x, y, width, height } = area;
       x = Math.round(x * zoom); y = Math.round(y * zoom); width = Math.round(width * zoom); height = Math.round(height * zoom);
@@ -138,11 +149,19 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
         const vw = Math.min(width, Math.round(t.viewport.width * zoom)), vh = Math.min(height, Math.round(t.viewport.height * zoom));
         x += Math.round((width - vw) / 2); y += Math.round((height - vh) / 2); width = vw; height = vh;
       }
+      if (t.offscreen && !t.viewport) { try { t.view.webContents.disableDeviceEmulation(); } catch { /* gone */ } }
+      t.offscreen = false;
       t.view.setBounds({ x, y, width: Math.max(1, width), height: Math.max(1, height) });
       t.view.setVisible(true);
     }
   }
 
+  // Chromium gives a view outside the window no viewport; a fixed screen size keeps an agent's page laid out.
+  // Only after the page has its renderer (setting it earlier crashes Electron).
+  function offscreenSize(t) {
+    if (!t.offscreen || t.viewport) return;
+    try { t.view.webContents.enableDeviceEmulation({ screenPosition: 'desktop', screenSize: { width: 1280, height: 800 }, viewPosition: { x: 0, y: 0 }, deviceScaleFactor: 0, viewSize: { width: 1280, height: 800 }, scale: 1 }); } catch { /* gone */ }
+  }
   const changed = () => layout();
   const hooked = new WeakSet();
 
@@ -153,11 +172,12 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     if (!hooked.has(w)) { hooked.add(w); w.once('closed', () => { for (const t of tabs.values()) t.automation.detach(); tabs.clear(); active = null; }); }
     const partition = partitionFor(agentId);
     prepare(partition, agentId !== 'owner');
-    const view = new WebContentsView({ webPreferences: { partition, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, webviewTag: false, spellcheck: true, safeDialogs: true } });
+    const view = new WebContentsView({ webPreferences: { partition, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, webviewTag: false, spellcheck: true, safeDialogs: true, backgroundThrottling: agentId === 'owner' } });
     view.setVisible(false);
     w.contentView.addChildView(view);
+    if (agentId !== 'owner') { view.setBounds({ x: -30000, y: 0, width: 1280, height: 800 }); view.setVisible(true); }
     const id = randomUUID();
-    const tab = { id, agentId, view, viewport: null, automation: createTabAutomation(view.webContents), driver: null, driverUntil: 0 };
+    const tab = { id, agentId, view, viewport: null, automation: createTabAutomation(view.webContents), driver: null, driverUntil: 0, offscreen: agentId !== 'owner' };
     tabs.set(id, tab);
     const wc = view.webContents;
     wc.setWindowOpenHandler(({ url: next }) => {
@@ -171,6 +191,7 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     wc.on('page-title-updated', changed);
     wc.on('did-navigate', changed);
     wc.on('did-navigate-in-page', changed);
+    wc.on('dom-ready', () => { tab.ready2 = true; offscreenSize(tab); });
     if (agentId === 'owner') wc.on('context-menu', (_e, params) => pageMenu(tab, params));
     if (agentId === 'owner') wc.on('page-favicon-updated', (_e, icons) => { void start.pageIcon(wc.getURL(), icons).catch(() => {}); });
     // The first load of a new tab; an agent's first navigate waits for it, or the two loads race.
@@ -373,7 +394,7 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     product: 'Girru/' + (app.getVersion?.() || '0') + ' (Chrome ' + (process.versions.chrome || '') + ')',
     userAgent: userAgent(app.userAgentFallback),
     tabs: () => [...tabs.values()].filter(t => t.agentId === PLAYWRIGHT).map(t => ({ id: t.id, webContents: t.view.webContents })),
-    createTab: async url => { if (url !== 'about:blank' && !(await agentMayLoad(url))) throw Error('Only public web addresses'); const t = createTab(PLAYWRIGHT, url); changed(); return { id: t.id, webContents: t.view.webContents }; },
+    createTab: async url => { if (url !== 'about:blank' && !(await agentMayLoad(url))) throw Error('Only public web addresses'); const t = createTab(PLAYWRIGHT, url); changed(); await t.ready; return { id: t.id, webContents: t.view.webContents }; },
     closeTab: id => { closeTab(id); changed(); },
     paused: id => paused.has(id),
     mayLoad: agentMayLoad,

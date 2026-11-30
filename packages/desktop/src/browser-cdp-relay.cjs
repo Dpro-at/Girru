@@ -78,7 +78,16 @@ function createCdpRelay(hooks) {
   const clients = new Set();
   let server = null;
 
-  const targetInfo = tab => ({ targetId: tab.id, type: 'page', title: tab.webContents.getTitle(), url: tab.webContents.getURL(), attached: true, canAccessOpener: false, browserContextId: 'girru' });
+  // Chromium's own id of each tab's page target (it equals the main frame's id, which Playwright relies on).
+  const cdpIds = new Map(); // tabId → target id
+  async function cdpId(tab) {
+    if (cdpIds.has(tab.id)) return cdpIds.get(tab.id);
+    const dbg = tab.webContents.debugger;
+    try { if (!dbg.isAttached()) dbg.attach('1.3'); const v = await dbg.sendCommand('Target.getTargetInfo'); if (v?.targetInfo?.targetId) { cdpIds.set(tab.id, v.targetInfo.targetId); return v.targetInfo.targetId; } } catch { /* fall back to Girru's id */ }
+    return tab.id;
+  }
+  const byTarget = targetId => hooks.tabs().find(t => t.id === targetId || cdpIds.get(t.id) === targetId);
+  const targetInfo = tab => ({ targetId: cdpIds.get(tab.id) || tab.id, type: 'page', title: tab.webContents.getTitle(), url: tab.webContents.getURL(), attached: true, canAccessOpener: false, browserContextId: 'girru' });
 
   function client(ws) {
     const sessions = new Map(); // sessionId → { tab, child } (child = a debugger session inside the page, e.g. an iframe)
@@ -88,8 +97,9 @@ function createCdpRelay(hooks) {
     const send = msg => ws.send(JSON.stringify(msg));
     const event = (method, params, sessionId) => send(sessionId ? { method, params, sessionId } : { method, params });
 
-    function attach(tab) {
+    async function attach(tab) {
       if (bySession.has(tab.id)) return bySession.get(tab.id);
+      await cdpId(tab);
       const dbg = tab.webContents.debugger;
       try { if (!dbg.isAttached()) dbg.attach('1.3'); } catch { return null; }
       const sessionId = randomUUID().replace(/-/g, '').toUpperCase();
@@ -112,12 +122,14 @@ function createCdpRelay(hooks) {
       if (l) { l.dbg.removeListener('message', l.message); l.dbg.removeListener('detach', l.detach); listeners.delete(tabId); }
       for (const [id, s] of sessions) if (s.tab.id === tabId) sessions.delete(id);
       bySession.delete(tabId);
-      if (sessionId) event('Target.detachedFromTarget', { sessionId, targetId: tabId });
-      if (destroyed && discover) event('Target.targetDestroyed', { targetId: tabId });
+      const targetId = cdpIds.get(tabId) || tabId;
+      if (sessionId) event('Target.detachedFromTarget', { sessionId, targetId });
+      if (destroyed && discover) event('Target.targetDestroyed', { targetId });
     }
-    function announce(tab) {
+    async function announce(tab) {
+      await cdpId(tab);
       if (discover) event('Target.targetCreated', { targetInfo: { ...targetInfo(tab), attached: false } });
-      if (autoAttach) { const sessionId = attach(tab); if (sessionId) event('Target.attachedToTarget', { sessionId, targetInfo: targetInfo(tab), waitingForDebugger: false }); }
+      if (autoAttach) { const sessionId = await attach(tab); if (sessionId) event('Target.attachedToTarget', { sessionId, targetInfo: targetInfo(tab), waitingForDebugger: false }); }
     }
 
     async function browserCommand(method, params) {
@@ -126,14 +138,14 @@ function createCdpRelay(hooks) {
         case 'Browser.setDownloadBehavior': case 'Browser.grantPermissions': case 'Browser.resetPermissions': case 'Browser.setWindowBounds': return {};
         case 'Browser.getWindowForTarget': return { windowId: 1, bounds: { left: 0, top: 0, width: 1280, height: 800, windowState: 'normal' } };
         case 'Browser.close': return {}; // never closes Girru; the client simply disconnects
-        case 'Target.setDiscoverTargets': discover = params?.discover === true; if (discover) for (const t of hooks.tabs()) event('Target.targetCreated', { targetInfo: { ...targetInfo(t), attached: bySession.has(t.id) } }); return {};
-        case 'Target.setAutoAttach': autoAttach = params?.autoAttach === true; if (autoAttach) for (const t of hooks.tabs()) if (!bySession.has(t.id)) announce(t); return {};
-        case 'Target.getTargets': return { targetInfos: hooks.tabs().map(targetInfo) };
-        case 'Target.getTargetInfo': { const t = hooks.tabs().find(x => x.id === params?.targetId); return { targetInfo: t ? targetInfo(t) : { targetId: browserId, type: 'browser', title: '', url: '', attached: true, canAccessOpener: false } }; }
+        case 'Target.setDiscoverTargets': discover = params?.discover === true; if (discover) for (const t of hooks.tabs()) { await cdpId(t); event('Target.targetCreated', { targetInfo: { ...targetInfo(t), attached: bySession.has(t.id) } }); } return {};
+        case 'Target.setAutoAttach': autoAttach = params?.autoAttach === true; if (autoAttach) for (const t of hooks.tabs()) if (!bySession.has(t.id)) await announce(t); return {};
+        case 'Target.getTargets': { const all = hooks.tabs(); for (const t of all) await cdpId(t); return { targetInfos: all.map(targetInfo) }; }
+        case 'Target.getTargetInfo': { const t = byTarget(params?.targetId); return { targetInfo: t ? targetInfo(t) : { targetId: browserId, type: 'browser', title: '', url: '', attached: true, canAccessOpener: false } }; }
         case 'Target.getBrowserContexts': return { browserContextIds: [] };
-        case 'Target.createTarget': { const t = await hooks.createTab(typeof params?.url === 'string' && params.url ? params.url : 'about:blank'); announce(t); return { targetId: t.id }; }
-        case 'Target.closeTarget': { const t = hooks.tabs().find(x => x.id === params?.targetId); if (!t) throw Error('No such target'); drop(t.id, true); hooks.closeTab(t.id); return { success: true }; }
-        case 'Target.attachToTarget': { const t = hooks.tabs().find(x => x.id === params?.targetId); if (!t) throw Error('No such target'); const sessionId = attach(t); if (!sessionId) throw Error('The page could not be attached'); event('Target.attachedToTarget', { sessionId, targetInfo: targetInfo(t), waitingForDebugger: false }); return { sessionId }; }
+        case 'Target.createTarget': { const t = await hooks.createTab(typeof params?.url === 'string' && params.url ? params.url : 'about:blank'); await announce(t); return { targetId: cdpIds.get(t.id) || t.id }; }
+        case 'Target.closeTarget': { const t = byTarget(params?.targetId); if (!t) throw Error('No such target'); drop(t.id, true); hooks.closeTab(t.id); return { success: true }; }
+        case 'Target.attachToTarget': { const t = byTarget(params?.targetId); if (!t) throw Error('No such target'); const sessionId = await attach(t); if (!sessionId) throw Error('The page could not be attached'); event('Target.attachedToTarget', { sessionId, targetInfo: targetInfo(t), waitingForDebugger: false }); return { sessionId }; }
         case 'Target.detachFromTarget': { const s = sessions.get(params?.sessionId); if (s && !s.child) drop(s.tab.id, false); return {}; }
         case 'Target.createBrowserContext': throw Error('Girru’s Browser has one context for this door; use the default context');
         default: throw Error(`${method} is not available in Girru’s Browser`);
@@ -211,8 +223,8 @@ function createCdpRelay(hooks) {
       await new Promise(r => server.close(r));
       server = null;
     },
-    tabOpened(tab) { for (const c of clients) c.announce?.(tab); },
-    tabClosed(tabId) { for (const c of clients) c.forget?.(tabId); },
+    tabOpened(tab) { for (const c of clients) void c.announce?.(tab); },
+    tabClosed(tabId) { for (const c of clients) c.forget?.(tabId); cdpIds.delete(tabId); },
   };
 }
 
