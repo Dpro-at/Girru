@@ -35,7 +35,7 @@ import { HiddenKeysController, KeyText, hiddenSummary } from './memory-hidden-ke
 import { NightWorkController } from './MemoryNightWork';
 import { MemoryHelperPlace, ReadLastNightLine } from './MemoryHelperPlace';
 import { DocumentEditor, MarkdownDocument } from './DocumentEditor';
-import { ProjectDocumentsList, WorkStands } from './MemoryProjectWork';
+import { GirruFilesList, ProjectDocumentsList, WorkStands } from './MemoryProjectWork';
 
 /** MEM-READ-01 MR1: how a memory came ("Imported", "Saved by you", "Learned"), else its kind. */
 /** MR1: the inspector shows the title on top and the text without an imported file name or the repeated title. */
@@ -390,7 +390,9 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
     : place === 'archived' ? <ArchivedPlace projects={(ss.tree?.projects ?? []).filter(p => p.archived)} onOpen={slug => d.open(`project:${slug}`)} onBack={slug => projectAction(slug, 'unarchive')}/>
     : project && ds.projectView === 'design' ? <DesignView d={d} slug={project.slug} client={client}/>
     : project && ds.projectView === 'databases' ? <DatabasesView d={d} slug={project.slug} agents={ss.agents}/>
-    : project && ds.projectView === 'files' ? <div className="dk-list"><ReadLastNightLine night={k.nw} slug={project.slug} onOpenHelper={() => d.open('helper')}/><ProjectDocumentsList sc={sc} slug={project.slug}/><FilesView client={client} agents={ss.agents} drawers={[{ id: `project:${project.slug}`, name: project.name }]}/></div>
+    : project && ds.projectView === 'files' ? <div className="dk-list"><ReadLastNightLine night={k.nw} slug={project.slug} onOpenHelper={() => d.open('helper')}/><ProjectDocumentsList sc={sc} slug={project.slug}/>
+      {p6 && <WrittenFiles k={k} project={project} onOpen={() => d.setExtra('project-files')}/>}
+      <section className="dk-list-group"><h3>As an agent reads it</h3><FilesView client={client} agents={ss.agents} drawers={[{ id: `project:${project.slug}`, name: project.name }]}/></section></div>
     : <MemoryList k={k} projectName={project?.name} footer={project ? <WorkStands sc={sc} slug={project.slug}/> : undefined} p9b={p9b} pinned={ds.pinned} showPinned={place === 'all' || !!project} onMenu={(e, i) => menu.at(e, memoryMenu(i))} onPinnedMenu={(e, f) => menu.at(e, [{ label: 'Edit…', icon: 'pencil', run: () => setSheet({ kind: 'edit-pinned', fact: f }) }, { label: 'Unpin', icon: 'pin', run: () => void d.unpin(f) }])}
       empty={project ? <><p>Nothing remembered here yet. Girru remembers on its own while you chat. You can add something yourself too.</p><button type="button" className="primary" onClick={() => { x.startAdd(); setSheet({ kind: 'remember' }); }}>Remember</button></>
         : xs.query ? <p>No memory matches. Put words in "quotes" for exact words.</p> : <p>Nothing here yet. Girru remembers on its own while you chat.</p>}/>;
@@ -713,6 +715,13 @@ const kTokens = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 
 /** MR7: folded parts and the panel's shown/hidden choice last while the app runs (the app keeps no browser storage). */
 const panelPrefs = { folded: [] as string[], hidden: false };
 function readFolded(): string[] { return [...panelPrefs.folded]; }
+
+/** MemorySearchProject S1d: the memory files Girru writes into this project's folder, with how each stands. */
+export function WrittenFiles({ k, project, onOpen }: { k: Pick<K, 'pf'>; project: Pick<TreeProject, 'slug' | 'name'>; onOpen?: () => void }) {
+  const fs = useStore(k.pf)!;
+  useEffect(() => { if (fs.phase === 'idle') void k.pf.load(); }, [k.pf]);
+  return <GirruFilesList files={fs.phase === 'ready' ? bridgeProjectFor(project.slug, project.name, fs.projects) : null} onOpen={onOpen}/>;
+}
 
 /** A part of the project panel you can fold, like Chat's side panel; remembered on this computer. */
 function PanelPart({ id, title, aside, folded, onFold, children }: { id: string; title: string; aside?: ReactNode; folded: boolean; onFold: (id: string) => void; children: ReactNode }) {
