@@ -81,6 +81,18 @@ const PLACE_NAME: Record<string, string> = { needs: 'Needs you', helper: 'Memory
 const TYPE_LABEL: Record<string, string> = { fact: 'Fact', event: 'Event', context: 'Context', insight: 'Lesson', preference: 'Preference', skill: 'Skill', relationship: 'Relationship', task: 'Task' };
 /** STORE-MAP-01 P3 (D11): the three trust words. */
 const TRUST_LABEL = { checked: 'Checked by you', unchecked: 'Agent, not checked', imported: 'Imported — data only' } as const;
+/** Names of the project views opened from the project panel or the ⋯ menu (S1c: no view row). */
+const PROJECT_VIEW_NAME: Record<string, string> = { design: 'Design', databases: 'Databases', files: 'Memory files' };
+const CAME_FROM: Record<string, { label: string; icon: UiIconName }> = {
+  chat: { label: 'from chats', icon: 'message' }, conversation: { label: 'from imported chats', icon: 'message' },
+  memory_file: { label: 'from project files', icon: 'file' }, import: { label: 'imported', icon: 'download' },
+  owner: { label: 'added by you', icon: 'pencil' }, agent: { label: 'saved by agents', icon: 'users' },
+  learning: { label: 'learned', icon: 'layers' }, retention: { label: 'from summaries', icon: 'note' }, outsider: { label: 'from outside senders', icon: 'inbox' },
+};
+/** "Where its memories came from" (S1c): one row per source that has memories, largest first. */
+export function cameFrom(source: Readonly<Record<string, number>> | undefined): Array<{ source: string; n: number; label: string; icon: UiIconName }> {
+  return Object.entries(source ?? {}).filter(([k, n]) => n > 0 && CAME_FROM[k]).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ source: k, n, ...CAME_FROM[k]! }));
+}
 const SOURCE_LABEL: Record<string, string> = { owner: 'You', agent: 'An agent', chat: 'A chat', conversation: 'An imported chat', learning: 'Learning', import: 'Import', memory_file: 'Project notes', outsider: 'Outside sender', retention: 'Summary' };
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent ?? '');
 const mod = isMac ? '⌘' : 'Ctrl+';
@@ -233,7 +245,13 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
         const xs2 = k.x.getSnapshot(); const ids = xs2.checked.length ? [...xs2.checked] : xs2.open ? [xs2.open] : [];
         if (ids.length) { e.preventDefault(); void trashIds(ids); }
       }
-      else if (e.key === 'Escape' && !typing) { if (k.x.getSnapshot().checked.length) k.x.checkAllShown(false); else k.x.close(); }
+      else if (e.key === 'Escape' && !typing) {
+        const xs2 = k.x.getSnapshot(); const ds2 = k.d.getSnapshot();
+        if (xs2.checked.length) k.x.checkAllShown(false);
+        else if (xs2.open) k.x.close();
+        else if (ds2.place.startsWith('project:') && !ds2.extra && ds2.projectView !== 'memories') k.d.setView('memories');
+        else k.x.close();
+      }
     };
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
   }, [active, owner, k]);
@@ -316,6 +334,10 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
     { label: 'Weekly summary', icon: 'calendar', run: () => setSheet({ kind: 'weekly' }) },
     'sep',
     ...(project ? [
+      { label: 'Design', icon: 'palette' as const, run: () => d.setView('design') },
+      { label: 'Databases', icon: 'database' as const, run: () => d.setView('databases') },
+      { label: 'Memory files', icon: 'file' as const, run: () => d.setView('files') },
+      'sep' as const,
       { label: project.pinned ? 'Unpin project' : 'Pin project', icon: 'pin' as const, run: () => projectAction(project.slug, project.pinned ? 'unpin' : 'pin') },
       { label: 'Add a folder…', icon: 'folder' as const, run: () => onOpenSettings?.('projects') },
       { label: 'Move to group…', icon: 'group' as const, run: () => setSheet({ kind: 'group', projects: [project.slug] }) },
@@ -342,12 +364,13 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
 
   // ---- the content of the open place ----
   const place = ds.place;
+  const projectSub = project && !ds.extra && ds.projectView !== 'memories' ? PROJECT_VIEW_NAME[ds.projectView] : null;
   const title = ds.extra === 'map' ? 'Map' : ds.extra === 'handoffs' ? 'Handoff notes' : ds.extra === 'files' ? 'Open as files' : ds.extra === 'project-files' ? 'Project files'
     : project ? project.name : place.startsWith('group:') ? (Array.isArray(ds.groups) ? (ds.groups as readonly ProjectGroup[]).find(g => g.id === place.slice(6))?.name ?? 'Group' : 'Group')
     : place.startsWith('agent:') ? ss.agents[place.slice(6)] ?? 'Agent' : person ? personName(person) : xs.query && !place.startsWith('project:') && placeScope(place) ? 'Search' : PLACE_NAME[place] ?? 'Memory';
   const sub = ds.extra === 'map' ? 'people, projects and topics in memory' : ds.extra === 'handoffs' ? 'what agents left for the next session' : ds.extra === 'files' ? 'read-only view of the memory files per agent' : ds.extra === 'project-files' ? 'what Girru writes into each project folder for coding apps'
     : place === 'needs' && needsView !== 'decide' ? '' : place === 'needs' ? `${decide} ${decide === 1 ? 'question' : 'questions'}` : place === 'trash' ? `kept ${ds.trash && ds.trash !== 'missing' ? (ds.trash.trashDays ? `${ds.trash.trashDays} days` : 'until you empty it') : '30 days'}, then forgotten`
-    : project ? `${project.memories} ${project.memories === 1 ? 'memory' : 'memories'}${project.archived ? ' · archived' : ''}` : placeScope(place) && xs.phase === 'ready' ? `${xs.total} ${xs.total === 1 ? 'memory' : 'memories'}` : '';
+    : projectSub ? '' : project ? `${project.memories} ${project.memories === 1 ? 'memory' : 'memories'}${project.archived ? ' · archived' : ''}` : placeScope(place) && xs.phase === 'ready' ? `${xs.total} ${xs.total === 1 ? 'memory' : 'memories'}` : '';
   const listPlace = !ds.extra && !!placeScope(place) && (!project || ds.projectView === 'memories');
   const filterCount = [xs.type, xs.topic, xs.source, xs.agent, xs.importance, xs.since].filter(Boolean).length;
 
@@ -378,22 +401,21 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
     : place === 'needs' && needsView === 'questions' ? <QuestionInspector c={tr} names={ss.agents} drawers={[{ id: 'owner', name: 'About you' }, ...(ss.tree?.projects ?? []).filter(p => !p.archived && !p.mergedInto && !p.trashedAt).map(p => ({ id: `project:${p.slug}`, name: p.name }))]}/>
     : xs.open && open && listPlace ? <MemoryInspector k={k} item={open} p9b={p9b} onHistory={() => setSheet({ kind: 'history' })} onTrash={() => void trashIds([open.id])}/>
     : person ? <PersonInspector c={pp} personKey={person} staysLocal={peopleLocal}/>
-    : project && (ds.details === 'project' || !panelHidden) ? <ProjectInspector k={k} p6={p6} project={project} onSettings={onOpenSettings} onGroup={() => setSheet({ kind: 'group', projects: [project.slug] })}/>
+    : project && !projectSub && (ds.details === 'project' || !panelHidden) ? <ProjectInspector k={k} p6={p6} project={project} onOpenFiles={() => d.setView('files')} onSettings={onOpenSettings} onGroup={() => setSheet({ kind: 'group', projects: [project.slug] })}/>
     : null;
 
   return <P3.Provider value={p3}><section className="dk-mem" aria-label="Memory" data-inspector={inspector ? 'open' : undefined} data-inline-sidebar={sidebarSlot ? undefined : 'true'}>
     {sidebarSlot ? (active ? createPortal(sidebar, sidebarSlot) : null) : sidebar}
     <div className="dk-content">
       <header className="dk-toolbar">
-        {ds.extra && !filesOpen && <IconButton icon="arrow-left" label="Back to the list" onClick={() => d.setExtra(null)}/>}
+        {ds.extra && !filesOpen && <IconButton icon="arrow-left" label="Back to the list" shortcut="Esc" onClick={() => d.setExtra(null)}/>}
+        {projectSub && <IconButton icon="arrow-left" label="Back to the memories" shortcut="Esc" onClick={() => d.setView('memories')}/>}
         <div className="dk-title">
-          {project && !ds.extra ? <button type="button" className="dk-title-button" title="Show or hide the project panel (⌥⌘I)" aria-pressed={!panelHidden} onClick={togglePanel}><Tile name={project.name}/><h2>{title}</h2></button> : person && !ds.extra ? <span className="dk-title-person"><Avatar name={title}/><h2>{title}</h2></span> : <h2>{title}</h2>}
+          {projectSub && project ? <span className="dk-title-person"><Tile name={project.name}/><h2>{title} <span className="dk-crumb">› {projectSub}</span></h2></span>
+            : project && !ds.extra ? <button type="button" className="dk-title-button" title="Show or hide the project panel (⌥⌘I)" aria-pressed={!panelHidden} onClick={togglePanel}><Tile name={project.name}/><h2>{title}</h2></button> : person && !ds.extra ? <span className="dk-title-person"><Avatar name={title}/><h2>{title}</h2></span> : <h2>{title}</h2>}
           {sub && <span className="dk-sub">{sub}</span>}
         </div>
         <ImportStatus client={client} active={active} onReview={() => d.open('needs')}/>
-        {project && !ds.extra && <div className="dk-segmented" role="group" aria-label="Project views">
-          {([['memories', 'layers'], ['design', 'palette'], ['databases', 'database'], ['files', 'file']] as const).map(([v, icon]) => <button key={v} type="button" aria-pressed={ds.projectView === v} title={`${v[0].toUpperCase() + v.slice(1)} of this project`} onClick={() => d.setView(v)}><UiIcon name={icon} size={13}/>{v[0].toUpperCase() + v.slice(1)}</button>)}
-        </div>}
         <span className="dk-toolbar-gap"/>
         {listPlace && <span className="dk-anchor" data-popover-anchor><IconButton icon="filter" label="Filter" pressed={filters || filterCount > 0} badge={filterCount || undefined} onClick={() => setFilters(v => !v)}/>
           <Popover open={filters} onClose={() => setFilters(false)} label="Filter"><FilterPopover k={k} tree={ss.tree} agents={ss.agents}/></Popover></span>}
@@ -704,9 +726,11 @@ function PanelPart({ id, title, aside, folded, onFold, children }: { id: string;
  * MEM-READ-01 MR7: the project's side panel, like Chat's: a status line (memory in tokens, what an agent loads per reply),
  * then parts to fold — Read by (each agent's Read only / Read + write, changed here with Undo), Coding apps, Size, Project.
  */
-function ProjectInspector({ k, p6 = false, project, onSettings, onGroup }: { k: K; p6?: boolean; project: TreeProject; onSettings?: (t: SettingsTarget) => void; onGroup: () => void }) {
-  const { d, sc, disc, pf } = k;
-  const ss = useStore(sc)!; const ds = useStore(d)!; const dv = useStore(disc); const fs = useStore(pf)!;
+export function ProjectInspector({ k, p6 = false, project, onSettings, onGroup, onOpenFiles }: { k: K; p6?: boolean; project: TreeProject; onSettings?: (t: SettingsTarget) => void; onGroup: () => void; onOpenFiles: () => void }) {
+  const { d, sc, disc, pf, x } = k;
+  const ss = useStore(sc)!; const ds = useStore(d)!; const dv = useStore(disc); const fs = useStore(pf)!; const xs = useStore(x)!;
+  // MemorySearchProject S1c: counts by source of this project's list (the explorer's facets; no extra request).
+  const came = xs.scope === `project:${project.slug}` && xs.phase === 'ready' ? cameFrom(xs.facets.source) : null;
   useEffect(() => { if (!dv?.view) void disc.load(); }, [disc]);
   useEffect(() => { if (p6 && fs.phase === 'idle') void pf.load(); }, [p6, pf]);
   // P6c1: the memory project's folder for coding apps (same id with P3, else the one with the same name).
@@ -732,7 +756,13 @@ function ProjectInspector({ k, p6 = false, project, onSettings, onGroup }: { k: 
   }
   return <div className="dk-insp dk-project-panel">
     <div className="dk-insp-head"><Tile name={project.name} size={28}/><div><h3>{project.name}</h3>
-      <p className="fine-print dk-status-line">{size ? <>≈ {kTokens(size.total)} tokens of memory · agents load ≈ {kTokens(size.perReply)} per reply</> : folders.length > 1 ? `One project made of ${folders.length} folders. Their memory is kept together.` : 'Its memory, design and databases.'}</p></div></div>
+      <p className="fine-print dk-status-line">{size ? <>≈ {kTokens(size.total)} tokens of memory · agents load ≈ {kTokens(size.perReply)} per reply</> : folders.length > 1 ? `One project made of ${folders.length} folders. Their memory is kept together.` : 'Its memory.'}</p></div></div>
+    <PanelPart id="came" title="Where its memories came from" folded={folded.includes('came')} onFold={fold}>
+      {came === null ? <p className="fine-print">Counting…</p> : came.length ? <ul className="dk-came">{came.map(c => <li key={c.source}>
+        <button type="button" className="dk-came-row" aria-pressed={xs.source === c.source} title={xs.source === c.source ? 'Show every memory' : `Show only the ones ${c.label}`} onClick={() => x.setSource(xs.source === c.source ? '' : c.source)}>
+          <UiIcon name={c.icon} size={13}/><span>{c.n} {c.label}</span></button></li>)}</ul>
+        : <p className="fine-print">Nothing remembered here yet.</p>}
+    </PanelPart>
     <PanelPart id="readers" title="Read by" folded={folded.includes('readers')} onFold={fold}
       aside={<>{ss.usage === null ? '…' : `${readers.length} ${readers.length === 1 ? 'agent' : 'agents'} · ${writers} can write`} · <button type="button" className="link-button" onClick={() => onSettings?.('access')}>Change…</button></>}>
       {readers.length ? <ul className="dk-readers">{(allReaders ? readers : readers.slice(0, 6)).map(u => <li key={u.agentId}><Avatar name={u.name}/><span className="dk-reader-name"><b>{u.name}</b><span className="fine-print">{u.why}</span></span>
@@ -743,6 +773,9 @@ function ProjectInspector({ k, p6 = false, project, onSettings, onGroup }: { k: 
     </PanelPart>
     {p6 && (fs.phase === 'ready' || fs.phase === 'loading') && <PanelPart id="apps" title="Coding apps" folded={folded.includes('apps')} onFold={fold}>
       {files ? <ProjectSwitches c={pf} d={d} project={files}/> : fs.phase === 'ready' && <p className="fine-print">This project has no folder for coding apps yet.</p>}</PanelPart>}
+    <PanelPart id="files" title="Memory files" folded={folded.includes('files')} onFold={fold} aside={<button type="button" className="link-button" onClick={onOpenFiles}>Open</button>}>
+      <p className="fine-print">{size ? `${size.keyFiles.count + size.documents.count} ${size.keyFiles.count + size.documents.count === 1 ? 'file' : 'files'} read for memory, and the memory files Girru writes.` : 'The files read for memory, and the memory files Girru writes.'}</p>
+    </PanelPart>
     <PanelPart id="size" title="Size" aside={size ? `≈ ${kTokens(size.total)} tokens` : '…'} folded={folded.includes('size')} onFold={fold}>
       {size ? <><dl className="dk-facts dk-size">
         <dt>{size.memories.count} {size.memories.count === 1 ? 'memory' : 'memories'}</dt><dd>≈ {kTokens(size.memories.tokens)}</dd>
