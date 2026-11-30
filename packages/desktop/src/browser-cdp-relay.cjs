@@ -10,6 +10,21 @@ const { createHash, randomBytes, randomUUID } = require('node:crypto');
 
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const MAX_IN = 16 * 1024 * 1024;
+// Inside a page, only the page's own domains Playwright uses. Nothing that reaches other targets, the
+// browser, storage of other sites, downloads or certificate checks.
+const PAGE_DOMAINS = new Set(['Page', 'Runtime', 'DOM', 'DOMSnapshot', 'CSS', 'Network', 'Fetch', 'Emulation', 'Input', 'Accessibility', 'Log', 'Performance', 'Overlay', 'IO', 'Inspector', 'Animation', 'Debugger', 'Profiler']);
+const PAGE_TARGET = new Set(['Target.setAutoAttach', 'Target.detachFromTarget']);
+const BLOCKED = new Set(['Page.setDownloadBehavior', 'Page.crash', 'Page.close', 'Network.setBypassServiceWorker', 'Network.clearBrowserCookies', 'Network.clearBrowserCache', 'Security.setIgnoreCertificateErrors']);
+/** Whether a command may go to a page session. */
+function pageMethodAllowed(method, params) {
+  if (BLOCKED.has(method)) return false;
+  if (PAGE_TARGET.has(method)) return true;
+  if (method === 'Fetch.continueRequest' && params && params.url !== undefined) return false; // no rewriting where a request goes
+  return PAGE_DOMAINS.has(method.split('.')[0]);
+}
+// While the owner has a tab, only reading: screenshots, the page tree and switching events on or off.
+const READ_ONLY = /^(Page\.(captureScreenshot|getFrameTree|getLayoutMetrics|getNavigationHistory)|DOM\.(getDocument|describeNode|getBoxModel|getContentQuads|querySelector|querySelectorAll|getOuterHTML)|Accessibility\.(getFullAXTree|getPartialAXTree)|[A-Za-z]+\.(enable|disable))$/;
+const CHILD_TYPES = new Set(['iframe', 'worker', 'shared_worker']);
 
 /** One WebSocket connection over a raw socket: text messages in and out, ping/pong, close. */
 function wsConnection(socket, onMessage, onClose) {
@@ -76,7 +91,8 @@ function createCdpRelay(hooks) {
       sessions.set(sessionId, { tab, child: null });
       bySession.set(tab.id, sessionId);
       const message = (_e, method, params, childSession) => {
-        if (method === 'Target.attachedToTarget' && params?.sessionId) sessions.set(params.sessionId, { tab, child: params.sessionId });
+        // Only the page's own frames and workers come through; anything else stays out of reach.
+        if (method === 'Target.attachedToTarget') { if (!CHILD_TYPES.has(params?.targetInfo?.type)) return; if (params?.sessionId) sessions.set(params.sessionId, { tab, child: params.sessionId }); }
         if (method === 'Target.detachedFromTarget' && params?.sessionId) sessions.delete(params.sessionId);
         event(method, params, childSession || sessionId);
       };
@@ -129,8 +145,11 @@ function createCdpRelay(hooks) {
         if (!msg.sessionId) return reply(await browserCommand(msg.method, msg.params || {}));
         const s = sessions.get(msg.sessionId);
         if (!s || !hooks.tabs().some(t => t.id === s.tab.id)) throw Error('No such session');
-        // The owner has taken this tab over: reading is fine, acting waits until they give it back.
-        if (hooks.paused(s.tab.id) && /^(Input\.|Page\.navigate|Runtime\.evaluate|Runtime\.callFunctionOn)/.test(msg.method)) throw Error('The owner has taken over this tab. Wait until they give it back.');
+        if (!pageMethodAllowed(msg.method, msg.params)) throw Error(`${msg.method} is not available in Girru’s Browser`);
+        // The owner has taken this tab over: reading is fine, anything else waits until they give it back.
+        if (hooks.paused(s.tab.id) && !READ_ONLY.test(msg.method)) throw Error('The owner has taken over this tab. Wait until they give it back.');
+        // Page opens go to public web addresses only (the network guard checks again for every request).
+        if (msg.method === 'Page.navigate' && !(await hooks.mayLoad(String(msg.params?.url || '')))) throw Error('Only public web addresses');
         const dbg = s.tab.webContents.debugger;
         reply(await (s.child ? dbg.sendCommand(msg.method, msg.params || {}, s.child) : dbg.sendCommand(msg.method, msg.params || {})));
       } catch (e) { fail(e); }
@@ -192,4 +211,4 @@ function createCdpRelay(hooks) {
   };
 }
 
-module.exports = { createCdpRelay, wsConnection };
+module.exports = { createCdpRelay, wsConnection, pageMethodAllowed };

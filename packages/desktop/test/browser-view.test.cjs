@@ -234,8 +234,20 @@ test('D9: the Playwright door speaks CDP over a token address, shows only its ow
   const state = await browser.command({ action: 'state' });
   assert.equal(state.tabs.find(t => t.id === created.result.targetId).agentId, 'playwright');
   assert.ok(state.agents.some(a => a.name === 'Playwright'), 'its tab shows who drives it');
+  for (const [method, params] of [['Target.createTarget', { url: 'about:blank' }], ['Target.attachToTarget', { targetId: 'x' }], ['Browser.close', {}], ['Storage.getCookies', {}], ['Page.setDownloadBehavior', { behavior: 'allow' }], ['Security.setIgnoreCertificateErrors', { ignore: true }], ['Fetch.continueRequest', { requestId: '1', url: 'http://127.0.0.1/' }]])
+    assert.match((await call(method, params, attached.params.sessionId)).error.message, /not available/, method + ' is refused inside a page');
+  assert.match((await call('Page.navigate', { url: 'file:///etc/passwd' }, attached.params.sessionId)).error.message, /public/);
+  assert.match((await call('Page.navigate', { url: 'http://192.168.1.1/' }, attached.params.sessionId)).error.message, /public/);
+  const dbgEvents = f.views.find(v => v.webContents.debugger.calls.length).webContents.debugger;
+  dbgEvents.emit('message', {}, 'Target.attachedToTarget', { sessionId: 'S2', targetInfo: { type: 'page', targetId: 'other' } }, undefined);
+  dbgEvents.emit('message', {}, 'Target.attachedToTarget', { sessionId: 'S3', targetInfo: { type: 'iframe', targetId: 'frame' } }, undefined);
+  await call('Browser.getVersion');
+  assert.ok(!inbox.some(m => m.params?.sessionId === 'S2'), 'another page is never passed on');
+  assert.ok(inbox.some(m => m.params?.sessionId === 'S3'), 'the page’s own frame is');
   await browser.command({ action: 'takeover', id: created.result.targetId });
   assert.match((await call('Input.dispatchMouseEvent', { type: 'mousePressed', x: 1, y: 1 }, attached.params.sessionId)).error.message, /taken over/);
+  assert.match((await call('Runtime.callFunctionOn', { functionDeclaration: '()=>1' }, attached.params.sessionId)).error.message, /taken over/);
+  assert.equal((await call('Page.captureScreenshot', {}, attached.params.sessionId)).error, undefined, 'reading is fine');
   await browser.command({ action: 'set-settings', playwright: false });
   assert.equal((await browser.command({ action: 'settings' })).settings.playwrightEndpoint, null);
   assert.equal(fs.existsSync(path.join(dir, 'connections', 'playwright.json')), false);

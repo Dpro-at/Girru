@@ -118,7 +118,7 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     });
     if (forAgent) {
       ses.webRequest.onBeforeRequest(async (details, callback) => {
-        if (details.url.startsWith('devtools:') || details.url.startsWith('data:') || details.url.startsWith('blob:')) return callback({});
+        if (details.url.startsWith('data:') || details.url.startsWith('blob:')) return callback({});
         callback({ cancel: !(await agentMayLoad(details.url)) });
       });
     }
@@ -376,6 +376,7 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     createTab: async url => { if (url !== 'about:blank' && !(await agentMayLoad(url))) throw Error('Only public web addresses'); const t = createTab(PLAYWRIGHT, url); changed(); return { id: t.id, webContents: t.view.webContents }; },
     closeTab: id => { closeTab(id); changed(); },
     paused: id => paused.has(id),
+    mayLoad: agentMayLoad,
   });
   async function playwrightDoor(on) {
     if (on) {
