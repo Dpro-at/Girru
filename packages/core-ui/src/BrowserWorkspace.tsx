@@ -8,10 +8,11 @@ import {BrowserNativePrompt,type NativeBrowserPrompt} from './BrowserNativePromp
 import {BrowserDeviceMenu} from './BrowserDeviceMenu';
 import type {BrowserViewport,DevicePreset} from './browser-devices';
 import {UiIcon} from './ui-icons';
-type Tab={id:string;agentId:string;title:string;url:string;viewport:{width:number;height:number;mobile:boolean}|null;driver:string|null;paused:boolean};
+type Tab={id:string;agentId:string;title:string;url:string;viewport:{width:number;height:number;mobile:boolean}|null;driver:string|null;paused:boolean;devtools?:{side:'right'|'bottom';size:number}|null};
 type Agent={id:string;name:string;department:string};
 type BrowserState={active:string|null;tabs:Tab[];agents:Agent[]};
-type Layout={x:number;y:number;width:number;height:number;visible:boolean}|{visible:false};
+type Rect={x:number;y:number;width:number;height:number};
+type Layout=(Rect&{visible:boolean;devtools?:Rect})|{visible:false};
 const empty:BrowserState={active:null,tabs:[],agents:[]};
 const AVATAR=['#E7A35B','#6BC6A3','#C59BF0','#F28DB2','#9DBBFF','#E6C35C'];
 const avatarColor=(id:string)=>AVATAR[[...id].reduce((n,c)=>n+c.charCodeAt(0),0)%AVATAR.length];
@@ -29,7 +30,7 @@ export function BrowserWorkspace({client,active,onSettings,ownerName,chatOpen=fa
  const [state,setState]=useState<BrowserState>(empty),[address,setAddress]=useState(''),[problem,setProblem]=useState(''),[ready,setReady]=useState(false);
  const [prompts,setPrompts]=useState<NativeBrowserPrompt[]>([]),[menuOpen,setMenuOpen]=useState(false);
  const [presets,setPresets]=useState<DevicePreset[]>([]),[deviceModes,setDeviceModes]=useState<Record<string,string>>({});
- const root=useRef<HTMLDivElement>(null),surface=useRef<HTMLDivElement>(null),addressField=useRef<HTMLInputElement>(null);
+ const root=useRef<HTMLDivElement>(null),surface=useRef<HTMLDivElement>(null),pageArea=useRef<HTMLDivElement>(null),devArea=useRef<HTMLDivElement>(null),addressField=useRef<HTMLInputElement>(null);
  const tab=state.tabs.find(t=>t.id===state.active)||state.tabs[0];
  const agentOf=(t?:Tab)=>t&&t.agentId!=='owner'?state.agents.find(a=>a.id===t.agentId):undefined;
  const device=tab?(deviceModes[tab.id]??(tab.viewport?'custom':'fit')):'fit';
@@ -41,6 +42,11 @@ export function BrowserWorkspace({client,active,onSettings,ownerName,chatOpen=fa
  useEffect(()=>{if(!active||!ready)return;let alive=true,busy=false;const read=async()=>{if(busy)return;busy=true;try{const value=await call({action:'prompts'});if(alive&&Array.isArray(value.prompts))setPrompts(value.prompts as NativeBrowserPrompt[]);const asked=await call({action:'requests'});if(alive&&Array.isArray(asked.requests))for(const r of asked.requests as PageRequest[])void handleRequest(r);}catch{}finally{busy=false;}};void read();const timer=setInterval(()=>void read(),350);return()=>{alive=false;clearInterval(timer);setPrompts([]);};},[active,ready,client]);
  useEffect(()=>{if(!active||!ready)return;let alive=true;void call({action:'devices'}).then(value=>{if(alive&&Array.isArray(value.presets))setPresets(value.presets as DevicePreset[]);}).catch(()=>{});return()=>{alive=false;};},[active,ready,client]);
  useEffect(()=>{setAddress(tab?.url||'');},[tab?.url,tab?.id]);
+ // BR20: developer tools docked under or beside the page (the desktop app draws them in their own view).
+ const dock=tab&&tab.agentId==='owner'&&tab.url&&tab.devtools?tab.devtools:null;
+ const [dockSize,setDockSize]=useState<number|null>(null);
+ useEffect(()=>{setDockSize(null);},[dock?.side,dock?.size]);
+ const dragDock=(e:React.PointerEvent<HTMLDivElement>)=>{const box=surface.current?.getBoundingClientRect();if(!box||!dock)return;const el=e.currentTarget;el.setPointerCapture(e.pointerId);let last=dock.size;const move=(ev:PointerEvent)=>{const f=dock.side==='bottom'?(box.bottom-ev.clientY)/box.height:(box.right-ev.clientX)/box.width;last=Math.min(0.85,Math.max(0.15,f));setDockSize(last);};const up=()=>{el.removeEventListener('pointermove',move);el.removeEventListener('pointerup',up);void run({action:'devtools-dock',size:Math.round(last*100)/100}).then(()=>refresh());};el.addEventListener('pointermove',move);el.addEventListener('pointerup',up);};
  // BR2: the agent tab's History (what each agent did here, newest first).
  const [history,setHistory]=useState<HistoryLine[]|null>(null);
  const showHistory=async()=>{if(history){setHistory(null);return;}if(!tab)return;try{const v=await call({action:'history',id:tab.id});setHistory((v.history as HistoryLine[])||[]);}catch{setHistory([]);}};
@@ -69,11 +75,11 @@ export function BrowserWorkspace({client,active,onSettings,ownerName,chatOpen=fa
  const show=active&&ready&&!!tab&&!onStart&&!problem&&!prompts.length&&!menuOpen;
  useEffect(()=>{
   const send=layoutBridge();if(!send)return;
-  let frame=0;const report=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{const el=surface.current;const covered=!!document.querySelector('dialog[open], [aria-modal="true"], .dk-menu, [data-covers-page]');if(!el||!show||covered){send({visible:false});return;}const r=el.getBoundingClientRect();send({x:r.left,y:r.top,width:r.width,height:r.height,visible:r.width>0&&r.height>0});});};
-  report();const observer=new ResizeObserver(report);if(surface.current)observer.observe(surface.current);const watch=new MutationObserver(report);watch.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open','aria-modal','hidden','data-covers-page'],childList:true});window.addEventListener('resize',report);
+  let frame=0;const report=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{const el=surface.current;const covered=!!document.querySelector('dialog[open], [aria-modal="true"], .dk-menu, [data-covers-page]');if(!el||!show||covered){send({visible:false});return;}const page=pageArea.current||el,r=page.getBoundingClientRect(),d=devArea.current?.getBoundingClientRect();send({x:r.left,y:r.top,width:r.width,height:r.height,visible:r.width>0&&r.height>0,...(d&&d.width>0&&d.height>0?{devtools:{x:d.left,y:d.top,width:d.width,height:d.height}}:{})});});};
+  report();const observer=new ResizeObserver(report);if(surface.current)observer.observe(surface.current);if(pageArea.current)observer.observe(pageArea.current);if(devArea.current)observer.observe(devArea.current);const watch=new MutationObserver(report);watch.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open','aria-modal','hidden','data-covers-page'],childList:true});window.addEventListener('resize',report);
   return()=>{cancelAnimationFrame(frame);observer.disconnect();watch.disconnect();window.removeEventListener('resize',report);send({visible:false});};
- },[show]);
- useEffect(()=>{const keys=(e:KeyboardEvent)=>{if(!active||!(e.metaKey||e.ctrlKey))return;const k=e.key.toLowerCase();if(k==='l'){e.preventDefault();addressField.current?.focus();addressField.current?.select();}else if(k==='t'){e.preventDefault();void run({action:'new'}).then(()=>refresh());}else if(k==='w'&&tab){e.preventDefault();void run({action:'close',id:tab.id}).then(()=>refresh());}else if(k==='r'&&tab){e.preventDefault();void run({action:'reload',id:tab.id});}else if(k==='j'&&onToggleChat){e.preventDefault();onToggleChat();}else if(k==='i'&&e.altKey&&tab&&tab.agentId==='owner'&&tab.url){e.preventDefault();void run({action:'devtools',id:tab.id});}else if(k==='d'&&!e.shiftKey){e.preventDefault();void star();}else if(k==='b'&&e.shiftKey&&bm.view){e.preventDefault();void bm.setShowBar(!bm.view.showBar);}};window.addEventListener('keydown',keys);return()=>window.removeEventListener('keydown',keys);},[active,tab?.id,tab?.url,bm.view,marked]);
+ },[show,!!dock,dock?.side,dockSize]);
+ useEffect(()=>{const keys=(e:KeyboardEvent)=>{if(!active||!(e.metaKey||e.ctrlKey))return;const k=e.key.toLowerCase();if(k==='l'){e.preventDefault();addressField.current?.focus();addressField.current?.select();}else if(k==='t'){e.preventDefault();void run({action:'new'}).then(()=>refresh());}else if(k==='w'&&tab){e.preventDefault();void run({action:'close',id:tab.id}).then(()=>refresh());}else if(k==='r'&&tab){e.preventDefault();void run({action:'reload',id:tab.id});}else if(k==='j'&&onToggleChat){e.preventDefault();onToggleChat();}else if(k==='i'&&e.altKey&&tab&&tab.agentId==='owner'&&tab.url){e.preventDefault();void run({action:'devtools',id:tab.id}).then(()=>refresh());}else if(k==='d'&&!e.shiftKey){e.preventDefault();void star();}else if(k==='b'&&e.shiftKey&&bm.view){e.preventDefault();void bm.setShowBar(!bm.view.showBar);}};window.addEventListener('keydown',keys);return()=>window.removeEventListener('keydown',keys);},[active,tab?.id,tab?.url,bm.view,marked]);
  const chooseDevice=async(id:string,viewport:BrowserViewport|null)=>{
   if(!tab)return;const tabId=tab.id,previous=deviceModes[tabId];setDeviceModes(value=>({...value,[tabId]:id}));
   const result=await run(viewport?{action:'viewport',id:tabId,...viewport}:{action:'viewport',id:tabId,reset:true});if(!result){setDeviceModes(value=>({...value,[tabId]:previous||'fit'}));throw Error('Viewport unavailable');}await refresh();
@@ -91,6 +97,16 @@ export function BrowserWorkspace({client,active,onSettings,ownerName,chatOpen=fa
   {agent&&tab&&<div className="browser-driving" role="status"><span className="browser-tab-avatar" aria-hidden="true" style={{background:avatarColor(agent.id)}}>{agent.name.slice(0,1).toUpperCase()}</span><span>{tab.paused?<>You have this tab. <b>{agent.name}</b> is waiting.</>:tab.driver?<><b>{tab.driver}</b> is using this tab.</>:<><b>{agent.name}</b>’s tab.</>}</span><span className="browser-driving-space"/><span className="browser-history-slot"><button type="button" className="browser-history-button" aria-haspopup="menu" aria-expanded={!!history} onClick={()=>void showHistory()}>History</button>{history&&<div className="bm-menu browser-history" role="menu" aria-label="What agents did in this tab" data-covers-page>{history.length?history.map((h,i)=><p key={i} className="browser-history-line"><b>{h.agent}</b><span>{h.text}</span><time dateTime={new Date(h.at).toISOString()}>{new Date(h.at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</time></p>):<p className="bm-menu-empty">Nothing yet. Each action an agent takes here shows up in this list.</p>}</div>}</span>{tab.paused?<button onClick={()=>void run({action:'release',id:tab.id}).then(()=>refresh())}>Give back</button>:<button className="primary" onClick={()=>void run({action:'takeover',id:tab.id}).then(()=>refresh())}>Take over</button>}</div>}
   {problem&&<div className="browser-problem" role="alert">{problem}<button onClick={()=>{setProblem('');void run({action:'open'}).then(value=>{if(value){setReady(true);void refresh();}});}}>Try again</button></div>}
   <Notice toast={toast} onUndo={()=>setToast(null)} onDone={id=>setToast(t=>t?.id===id?null:t)}/>
-  <div ref={surface} className="browser-content" aria-label="Web page">{!desktop?<p role="status">Browser works in the Girru desktop app.</p>:!ready?<p role="status">Opening Browser…</p>:onStart&&start?<BrowserStart view={start} ownerName={ownerName} onOpen={(url,newTab)=>void openFromStart(url,newTab)} onSave={saveShortcuts}/>:null}</div>
+  <div ref={surface} className="browser-content" aria-label="Web page">{!desktop?<p role="status">Browser works in the Girru desktop app.</p>:!ready?<p role="status">Opening Browser…</p>:onStart&&start?<BrowserStart view={start} ownerName={ownerName} onOpen={(url,newTab)=>void openFromStart(url,newTab)} onSave={saveShortcuts}/>:dock?<div className="browser-dock" data-side={dock.side}>
+   <div ref={pageArea} className="browser-dock-page" style={{flexBasis:`${(1-(dockSize??dock.size))*100}%`}}/>
+   <div className="browser-dock-line" role="separator" aria-orientation={dock.side==='bottom'?'horizontal':'vertical'} aria-label="Resize developer tools" title="Drag to resize" onPointerDown={dragDock}/>
+   <div className="browser-dock-panel" style={{flexBasis:`${(dockSize??dock.size)*100}%`}}>
+    <div className="browser-dock-bar"><UiIcon name="terminal" size={13}/><b>Developer tools</b><span>· {tab!.title}</span><span className="browser-dock-space"/>
+     <button type="button" className="tool" aria-label="Dock to the right" title="Dock to the right" aria-pressed={dock.side==='right'} onClick={()=>void run({action:'devtools-dock',side:'right'}).then(()=>refresh())}><UiIcon name="sidebar" size={14}/></button>
+     <button type="button" className="tool" aria-label="Dock at the bottom" title="Dock at the bottom" aria-pressed={dock.side==='bottom'} onClick={()=>void run({action:'devtools-dock',side:'bottom'}).then(()=>refresh())}><UiIcon name="layers" size={14}/></button>
+     <button type="button" className="tool" aria-label="Close developer tools" title="Close (⌥⌘I)" onClick={()=>void run({action:'devtools',id:tab!.id}).then(()=>refresh())}><UiIcon name="close" size={12}/></button></div>
+    <div ref={devArea} className="browser-dock-tools"/>
+   </div>
+  </div>:null}</div>
  </div>;
 }

@@ -73,3 +73,20 @@
 .browser-history-line{display:flex;align-items:baseline;gap:8px;margin:0;padding:6px 10px;font-size:12.5px}
 .browser-history-line span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .browser-history-line time{color:var(--muted,#7c8696);font-size:11px}
+
+/* BROWSER-IN-01 (BR20): developer tools docked under or beside the page. */
+.browser-content:has(.browser-dock){align-items:stretch;justify-content:stretch}
+.browser-dock{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+.browser-dock[data-side=right]{flex-direction:row}
+.browser-dock-page{flex-grow:0;flex-shrink:0;min-width:0;min-height:0}
+.browser-dock-line{flex:none;height:5px;cursor:row-resize;background:var(--line,#2a3140);touch-action:none}
+.browser-dock[data-side=right] .browser-dock-line{height:auto;width:5px;cursor:col-resize}
+.browser-dock-line:hover{background:var(--accent,#4c82f7)}
+.browser-dock-panel{flex-grow:0;flex-shrink:0;display:flex;flex-direction:column;min-width:0;min-height:0}
+.browser-dock-bar{flex:none;display:flex;align-items:center;gap:6px;height:30px;padding:0 6px 0 10px;background:var(--surface,#14171c);border-bottom:1px solid var(--line,#22262e);font-size:12px;color:var(--muted,#9aa4b2)}
+.browser-dock-bar b{color:var(--text,#d9e0e6);font-weight:600}
+.browser-dock-bar span:not(.browser-dock-space){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.browser-dock-space{flex:1}
+.browser-dock-bar .tool{width:24px;height:24px;padding:4px}
+.browser-dock-bar .tool[aria-pressed=true]{color:var(--accent,#9dbbff)}
+.browser-dock-tools{flex:1;min-height:0;background:#1e1e1e}

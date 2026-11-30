@@ -52,18 +52,18 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
   const prompts = new Map(); // id -> { id, texts, actions, resolve }
   const grants = new Map(); // partition|origin|permission -> true
   const configured = new Set();
-  let active = null, area = null, visible = false, broker = null;
+  let active = null, area = null, devArea = null, visible = false, broker = null;
   const paused = new Set();
   const connectionFile = path.join(profileDir, 'connections', 'owner-runtime.json');
   const settingsFile = path.join(profileDir, 'settings.json');
-  let settings = { askDownloads: true, playwright: true };
+  let settings = { askDownloads: true, playwright: true, devtoolsSide: 'bottom', devtoolsSize: 0.4 };
   // The owner's start page (shortcuts, search engine); site icons come through the owner's own session.
   // Icons are fetched with a session of their own (no owner sign-ins, nothing kept), public addresses only.
   const iconSession = () => { const ses = session.fromPartition('girru-browser-icons'); if (!configured.has('icons')) { configured.add('icons'); ses.setUserAgent?.(userAgent(app.userAgentFallback)); ses.setPermissionRequestHandler?.((_w, _p, cb) => cb(false)); } return ses; };
   const iconFetch = (url, opts) => iconSession().fetch(url, { ...opts, redirect: 'manual', credentials: 'omit' });
   const start = createStartStore({ profileDir, mayLoad: agentMayLoad, fetch: iconFetch });
   const bookmarks = createBookmarkStore({ profileDir, mayLoad: agentMayLoad, fetch: iconFetch });
-  void fs.readFile(settingsFile, 'utf8').then(raw => { const v = JSON.parse(raw); if (typeof v.askDownloads === 'boolean') settings.askDownloads = v.askDownloads; if (typeof v.playwright === 'boolean') settings.playwright = v.playwright; }).catch(() => {});
+  void fs.readFile(settingsFile, 'utf8').then(raw => { const v = JSON.parse(raw); if (typeof v.askDownloads === 'boolean') settings.askDownloads = v.askDownloads; if (typeof v.playwright === 'boolean') settings.playwright = v.playwright; if (v.devtoolsSide === 'right' || v.devtoolsSide === 'bottom') settings.devtoolsSide = v.devtoolsSide; if (typeof v.devtoolsSize === 'number' && v.devtoolsSize >= 0.15 && v.devtoolsSize <= 0.85) settings.devtoolsSize = v.devtoolsSize; }).catch(() => {});
 
   const window = () => { const w = getWindow(); return w && !w.isDestroyed() ? w : null; };
   const trusted = event => {
@@ -130,6 +130,7 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     if (!w) return;
     for (const t of tabs.values()) {
       const show = visible && area && t.id === active;
+      if (t.devtools) { const dShow = show && devArea; if (dShow) { const zf = w.webContents.getZoomFactor(); t.devtools.view.setBounds({ x: Math.round(devArea.x * zf), y: Math.round(devArea.y * zf), width: Math.max(1, Math.round(devArea.width * zf)), height: Math.max(1, Math.round(devArea.height * zf)) }); } t.devtools.view.setVisible(!!dShow); }
       if (!show) {
         // Agent and Playwright tabs keep working while not shown: a normal size, outside the window, so the page
         // still lays out and paints (screenshots, clicks). The owner's other tabs simply hide.
@@ -218,9 +219,34 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     Menu.buildFromTemplate(items).popup({ window: window() || undefined });
   }
 
+  // BR20: developer tools docked inside Girru — Chromium's own DevTools, drawn in a view of their own that the
+  // Browser page places under (or beside) the page. Each owner tab keeps its own.
+  function openDock(tab) {
+    if (tab.devtools) return;
+    const w = window();
+    if (!w) return;
+    const dt = new WebContentsView();
+    dt.setVisible(false);
+    w.contentView.addChildView(dt);
+    tab.devtools = { view: dt };
+    try { tab.view.webContents.setDevToolsWebContents(dt.webContents); tab.view.webContents.openDevTools({ mode: 'detach', activate: false }); } catch { closeDock(tab); return; }
+    tab.view.webContents.once?.('devtools-closed', () => closeDock(tab));
+  }
+  function closeDock(tab) {
+    const d = tab.devtools;
+    if (!d) return;
+    tab.devtools = null;
+    try { if (tab.view.webContents.isDevToolsOpened?.()) tab.view.webContents.closeDevTools(); } catch { /* gone */ }
+    const w = window();
+    try { if (w && w.contentView.children.includes(d.view)) w.contentView.removeChildView(d.view); d.view.webContents.close?.(); } catch { /* gone */ }
+    changed();
+  }
   function inspect(tab, x, y) {
-    const wc = tab.view.webContents;
-    try { if (!wc.isDevToolsOpened?.()) wc.openDevTools({ mode: 'detach', activate: true }); if (Number.isFinite(x) && Number.isFinite(y)) wc.inspectElement(x, y); } catch { /* the page is gone */ }
+    if (tab.agentId !== 'owner') return;
+    openDock(tab);
+    active = tab.id;
+    try { if (Number.isFinite(x) && Number.isFinite(y)) tab.view.webContents.inspectElement(x, y); } catch { /* the page is gone */ }
+    changed();
   }
 
   /** BR10: the page as the owner's message sees it — only when the owner sends it. Read in an isolated world. */
@@ -237,6 +263,7 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     const t = tabs.get(id);
     if (!t) return;
     if (t.agentId === 'playwright') relay.tabClosed(id);
+    if (t.devtools) closeDock(t);
     tabs.delete(id);
     t.automation.detach();
     const w = window();
@@ -250,7 +277,7 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
       active,
       tabs: [...tabs.values()].map(t => {
         const wc = t.view.webContents, url = wc.getURL();
-        return { id: t.id, agentId: t.agentId, title: wc.getTitle() || 'New tab', url: url === 'about:blank' ? '' : url, viewport: t.viewport, driver: t.driverUntil > now ? agents.get(t.driver)?.name || null : null, paused: paused.has(t.id) };
+        return { id: t.id, agentId: t.agentId, title: wc.getTitle() || 'New tab', url: url === 'about:blank' ? '' : url, viewport: t.viewport, driver: t.driverUntil > now ? agents.get(t.driver)?.name || null : null, paused: paused.has(t.id), ...(t.devtools ? { devtools: { side: settings.devtoolsSide, size: settings.devtoolsSize } } : {}) };
       }),
       agents: [...agents.values()].map(a => ({ id: a.id, name: a.name, department: a.department })),
     };
@@ -293,7 +320,14 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
       case 'start': return { start: await start.view() };
       case 'page-context': { if (!t || t.agentId !== 'owner') throw Error('Your tabs only'); return { page: await pageContext(t) }; }
       case 'requests': return { requests: requests.splice(0) };
-      case 'devtools': { if (!t || t.agentId !== 'owner') throw Error('Your tabs only'); inspect(t); return { ok: true }; }
+      case 'devtools': { if (!t || t.agentId !== 'owner') throw Error('Your tabs only'); if (t.devtools) closeDock(t); else inspect(t); return { ok: true }; }
+      case 'devtools-dock': {
+        if (body.side === 'right' || body.side === 'bottom') settings.devtoolsSide = body.side;
+        if (typeof body.size === 'number' && body.size >= 0.15 && body.size <= 0.85) settings.devtoolsSize = body.size;
+        await fs.mkdir(profileDir, { recursive: true, mode: 0o700 });
+        await fs.writeFile(settingsFile, JSON.stringify(settings), { mode: 0o600 });
+        changed(); return { ok: true };
+      }
       case 'history': return { history: t ? [...(t.history || [])].reverse() : [] };
       case 'set-shortcuts': return { start: await start.setShortcuts(body.shortcuts) };
       case 'set-settings': {
@@ -476,6 +510,8 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     const ok = n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 20000;
     visible = value.visible === true;
     area = ok(value.x) && ok(value.y) && ok(value.width) && ok(value.height) ? { x: value.x, y: value.y, width: value.width, height: value.height } : null;
+    const d = value.devtools;
+    devArea = d && ok(d.x) && ok(d.y) && ok(d.width) && ok(d.height) ? { x: d.x, y: d.y, width: d.width, height: d.height } : null;
     layout();
   });
 

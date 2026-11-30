@@ -145,3 +145,13 @@ test('D9: the Playwright door setting and its address pass the bridge in their e
  assert.equal(browserAppResponse(200,{settings:{playwright:true,playwrightEndpoint:ok}}).settings.playwrightEndpoint,ok);
  assert.equal(browserAppResponse(200,{settings:{playwright:true,playwrightEndpoint:'http://0.0.0.0:9222/'}}).settings.playwrightEndpoint,null);
 });
+test('BR20: docked developer tools pass the bridge in their exact shape',()=>{
+ const id='0f8fad5b-d9cb-469f-a165-70867728950e';
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'devtools-dock',side:'right',size:0.3}),true);
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'devtools-dock',side:'left'}),false);
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'devtools-dock',size:2}),false);
+ const st=browserAppResponse(200,{active:id,tabs:[{id,agentId:'owner',title:'T',url:'https://a.example/',devtools:{side:'bottom',size:0.4}},{id:'x',agentId:'owner',devtools:{side:'top',size:9}}],agents:[]});
+ assert.deepEqual(st.tabs.map(t=>t.devtools),[{side:'bottom',size:0.4},null]);
+ const page=require('node:fs').readFileSync(require('node:path').join(__dirname,'..','src','BrowserWorkspace.tsx'),'utf8');
+ assert.match(page,/devtools:\{x:d\.left,y:d\.top,width:d\.width,height:d\.height\}/,'the tools get their own place inside the window');
+});

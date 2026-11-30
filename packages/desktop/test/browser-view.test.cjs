@@ -19,6 +19,7 @@ function fakeElectron() {
     getURL() { return this.url; } getTitle() { return this.title; } getZoomFactor() { return this.zoom; }
     setWindowOpenHandler(fn) { this.openHandler = fn; } reload() { this.reloaded = true; } close() { this.closed = true; }
     enableDeviceEmulation(v) { this.emulation = v; } disableDeviceEmulation() { this.emulation = null; }
+    setDevToolsWebContents(d) { this.dtHost = d; } openDevTools(o) { this.dtOpts = o; this.dtOpen = true; } isDevToolsOpened() { return !!this.dtOpen; } closeDevTools() { this.dtOpen = false; } inspectElement(x, y) { this.inspected = [x, y]; }
     isDestroyed() { return false; }
   }
   class WebContentsView { constructor(opts) { this.opts = opts; this.webContents = new WebContents(); this.visible = true; this.bounds = null; views.push(this); } setVisible(v) { this.visible = v; } setBounds(b) { this.bounds = b; } }
@@ -76,9 +77,9 @@ test('site permissions ask the owner; settings save', async () => {
   assert.equal(owner.check(null, 'geolocation', 'https://maps.example'), true, 'remembered for this session');
   owner.request(f.views[0].webContents, 'usb', v => { answer = v; }, { requestingUrl: 'https://maps.example/' });
   assert.equal(answer, false, 'unknown permissions are refused');
-  assert.deepEqual(await browser.command({ action: 'settings' }), { settings: { askDownloads: true, playwright: true, searchEngine: 'google', showShortcuts: true, showBookmarks: true, playwrightEndpoint: (await browser.command({ action: 'settings' })).settings.playwrightEndpoint } });
+  assert.deepEqual(await browser.command({ action: 'settings' }), { settings: { askDownloads: true, playwright: true, devtoolsSide: 'bottom', devtoolsSize: 0.4, searchEngine: 'google', showShortcuts: true, showBookmarks: true, playwrightEndpoint: (await browser.command({ action: 'settings' })).settings.playwrightEndpoint } });
   await browser.command({ action: 'set-settings', askDownloads: false });
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')), { askDownloads: false, playwright: true });
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')), { askDownloads: false, playwright: true, devtoolsSide: 'bottom', devtoolsSize: 0.4 });
   await browser.command({ action: 'clear-data' });
   assert.equal(owner.cleared, true);
   await browser.close();
@@ -158,9 +159,19 @@ test('BR10–BR11: the owner’s page is read only on request, and the page menu
   assert.deepEqual(labels.slice(0, 3), ['Ask Girru', 'Add task…', 'Save to memory']);
   assert.ok(labels.includes('Watch this page…') && labels.includes('Add to start page'));
   assert.equal(labels.at(-1), 'Inspect', 'developer tools on the clicked element');
-  let inspected = null; wc.openDevTools = o => { wc.devtools = o; }; wc.isDevToolsOpened = () => false; wc.inspectElement = (x, y) => { inspected = [x, y]; };
   wc.emit('context-menu', {}, { selectionText: '', x: 12, y: 34 }); template.at(-1).click();
-  assert.deepEqual(inspected, [12, 34]); assert.equal(wc.devtools.mode, 'detach');
+  assert.deepEqual(wc.inspected, [12, 34]);
+  const dock = f.children.find(v => v.webContents === wc.dtHost);
+  assert.ok(dock, 'the developer tools are a view inside the Girru window, not a window of their own');
+  const st = await browser.command({ action: 'state' });
+  assert.deepEqual(st.tabs[0].devtools, { side: 'bottom', size: 0.4 });
+  const event = { sender: f.win.webContents, senderFrame: f.win.webContents.mainFrame };
+  f.listeners['dpro:browser-layout'](event, { x: 0, y: 80, width: 800, height: 300, visible: true, devtools: { x: 0, y: 410, width: 800, height: 200 } });
+  assert.deepEqual(dock.bounds, { x: 0, y: 410, width: 800, height: 200 }); assert.equal(dock.visible, true);
+  await browser.command({ action: 'devtools-dock', side: 'right', size: 0.3 });
+  assert.deepEqual((await browser.command({ action: 'state' })).tabs[0].devtools, { side: 'right', size: 0.3 });
+  await browser.command({ action: 'devtools', id: st.tabs[0].id });
+  assert.equal(f.children.includes(dock), false, 'closing removes the view'); assert.equal(wc.dtOpen, false);
   wc.emit('context-menu', {}, { selectionText: '€1.67', isEditable: false });
   template.find(i => i.label === 'Add task…').click();
   const { requests } = await browser.command({ action: 'requests' });
