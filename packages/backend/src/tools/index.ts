@@ -6,6 +6,7 @@ import {workspaceControlApplyTool,teamControlApplyTool} from './tasks/workspace-
 import {displayCatalogueTool} from './display-catalogue.js';
 import {reportPublishTool} from './tasks/report-publication.js';
 import {teamAdminTools} from './tasks/team-admin.js';
+import {meetingAttendanceTool,meetingHost,meetingHostSync} from './meetings/attendance.js';
 import {mainAdminEligible,mainAdminEligibleSync} from './tasks/team-admin-authority.js';
 import {specialtyLibraryTool,specialtyApplyTool} from './specialties.js';
 import { teamListTool, teamDelegateTool, teamDelegateToolP8, teamResultsTool } from './tasks/team.js';
@@ -134,7 +135,7 @@ const extensionTools: Tool[] = [];
 /** Built-in tools, in registration order. */
 const CORE_TOOLS: Tool[] = [
   teamListTool, teamDelegateTool, teamResultsTool, quickHelperTool, quickHelperResultTool,
-  ...teamAdminTools,workspaceControlApplyTool,teamControlApplyTool,reportPublishTool,displayCatalogueTool,
+  ...teamAdminTools,meetingAttendanceTool,workspaceControlApplyTool,teamControlApplyTool,reportPublishTool,displayCatalogueTool,
   specialtyLibraryTool, specialtyApplyTool,
   execTool, runCommandTool, runCommandOwnerTool, readTool, writeTool, editTool, webFetchTool, executeCodeTool, // CP15: commands in the chat's project folder
   memorySaveTool, memorySearchTool, memoryReflectTool, memoryStatsTool, memoryEditTool, memoryDeleteTool, memoryForgetTool, memoryGraphTool,
@@ -228,7 +229,7 @@ function runScope(context: ToolExecutionContext): RunScope {
  * throws when an agentId is given; use createAgentToolsRegistry).
  */
 export function createToolsRegistry(context: ToolExecutionContext): ToolsRegistry {
-  context={...context,memoryDrawers:narrowProjectMemorySync(context),teamAdminAvailable:mainAdminEligibleSync(context)};
+  context={...context,memoryDrawers:narrowProjectMemorySync(context),teamAdminAvailable:mainAdminEligibleSync(context),meetingHost:meetingHostSync(context)};
   // MCP tools: the cache or a synchronous SQLite read; on PostgreSQL the
   // cache only (B2.2c; use createAgentToolsRegistry to get them for sure).
   const registry = buildToolsRegistry(context, getMcpToolsSync());
@@ -252,7 +253,7 @@ export function createToolsRegistry(context: ToolExecutionContext): ToolsRegistr
  * drivers; B2.2b-3). Use it wherever the caller can await.
  */
 export async function createAgentToolsRegistry(context: ToolExecutionContext): Promise<ToolsRegistry> {
-  context={...context,memoryDrawers:await narrowProjectMemory(context),teamAdminAvailable:await mainAdminEligible(context)};
+  context={...context,memoryDrawers:await narrowProjectMemory(context),teamAdminAvailable:await mainAdminEligible(context),meetingHost:!!await meetingHost(context)};
   const registry = buildToolsRegistry(context, await getMcpTools());
   if (!context.grants) {
     registry.updateContext({

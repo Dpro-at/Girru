@@ -6,6 +6,7 @@ import { useOutsideProjects } from './outside-projects';
 import {CodeChatResize} from './CodeChatResize';
 import { DepartmentBadge } from './DepartmentBadge';
 import { MeetingPanels } from './MeetingPanels';
+import { MeetingPeople, undoAttendance } from './MeetingPeople';
 import { Meetings } from './Meetings';
 import { meetingSummaryText } from './meeting-summary';
 import type { MeetingRecord } from './meetings-contract.js';
@@ -22,7 +23,7 @@ import {DocumentEditor} from './DocumentEditor';
 import { RecoveryApprovals } from './RecoveryApprovals';
 import { ChatAvatar } from './ChatAvatar';
 import {CodingSessions} from './CodingSessions';
-import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import type { KeyboardEvent, ReactNode } from 'react';
 import type { ConversationsController, ModelOption } from './conversations';
@@ -318,11 +319,15 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
   useEffect(() => { if (placeRequest > 0) openPart('place'); }, [placeRequest]);
   // CH3 ⇧⌘Z: the changes cards on screen register here, so the key redoes the newest undone one.
   const changeCards = useRef(new Map<string, { undone: boolean; redo: () => void }>()).current;
+  // In a meeting ⌥⌘I shows its People panel; ⇧⌘M starts a meeting (owner, desktop chat).
+  const meetingOn = useRef(false), meetingAllowed = useRef(false);
+  useEffect(() => { meetingOn.current = !!meetingMeta && meetingMeta.state !== 'completed'; if (!meetingMeta) setPane(p => p === 'people' ? 'details' : p); }, [meetingMeta]);
   // ⌥⌘I hides or shows the side panel, ⌃` the terminal, ⌘. stops everything in this chat.
   useEffect(() => {
     if (!active) return;
     const key = (e: globalThis.KeyboardEvent) => {
-      if (e.metaKey && e.altKey && e.code === 'KeyI') { e.preventDefault(); setPane(p => (p === 'details' ? null : 'details')); }
+      if (e.metaKey && e.altKey && e.code === 'KeyI') { e.preventDefault(); const own = meetingOn.current ? 'people' : 'details'; setPane(p => (p === own ? null : own)); }
+      else if (e.metaKey && e.shiftKey && !e.altKey && e.code === 'KeyM' && meetingAllowed.current) { e.preventDefault(); setMeetingCreate(n => n + 1); }
       // A narrow window shows the side panel over the chat: Esc closes it from anywhere (menus and sheets close first).
       else if (e.key === 'Escape' && !e.defaultPrevented && window.innerWidth <= 1100 && !document.querySelector('[role="dialog"], .dk-menu')) setPane(p => (p ? null : p));
       else if (e.ctrlKey && e.shiftKey && !e.metaKey && e.code === 'Backquote' && terminal && client?.getSnapshot().user?.role === 'owner') { e.preventDefault(); setTermOpen(true); terminal.tabs.add(); }
@@ -423,7 +428,9 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
   };
   const openChatCode=async()=>{if(!onOpenCode)return;if(!await controller.ensureCodeConversation())return;const folder=controller.activeProject()?.folder??await controller.editorDirectory();if(folder)onOpenCode(folder);};
   const canMeet = !phone && !compact && mode === 'live' && !!client && client.getSnapshot().user?.role === 'owner';
-  const meetingItem: MenuItem = { label: 'New meeting…', icon: 'users', run: () => setMeetingCreate(n => n + 1) };
+  meetingAllowed.current = canMeet;
+  // MEETING-JOIN-01: one click starts the meeting with the main agent; invitations are on the People panel.
+  const meetingItem: MenuItem = { label: 'Start meeting', icon: 'users', shortcut: '⇧⌘M', run: () => setMeetingCreate(n => n + 1) };
   const moreItems = (): MenuItem[] => {
     if (!s.activeId || !activeConv) return canMeet ? [meetingItem] : [];
     const id = s.activeId;
@@ -507,7 +514,8 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
     agentAbout: (id?: string) => s.agents.find(a => a.id === id)?.about, subAgentOf: (id?: string) => s.agents.find(a => a.id === id)?.subAgentOf, onStop: () => void controller.stopAll(), agentName: (id?: string) => (id ? s.agents.find(a => a.id === id)?.name ?? id : nameOf(convAgentId)),
     onSwitchAuto: () => controller.selectModel('auto'), onReviewChanges: () => {panes?.clearReply();setPane('changes');}, onReviewFile:(messageId:string,path:string,changes:import('./conversation-contract.js').WireChanges)=>{if(panes&&s.activeId){setPane('changes');void panes.openReplyDiff(s.activeId,messageId,path,changes);}}, onChanged: () => void controller.refreshGit(), onDecided: () => { void controller.pickUpContinuation(); void controller.refreshList(); },
     onStartFresh: (summary: string) => { const title = activeConv?.title ?? 'the last chat'; controller.newChat(); controller.edit(`Continue from “${title}”. ${summary}`.slice(0, 4000)); } };
-  return <MarkdownActionsContext.Provider value={mdActions}><MomentsContext.Provider value={moments}><div className="chat-layout" data-code-expanded={embeddedCode&&codeExpanded||undefined} data-panel={pane ?? 'rail'} data-empty={empty || undefined} data-max={(maximized && termOpen) || undefined}>
+  const meetingUndo = meetingMeta && client && (meetingMeta.state === 'active' || meetingMeta.state === 'paused') ? async (previous: string[]) => { const r = await undoAttendance(client, meetingMeta, previous); setMeetingMeta(r.meeting); controller.meetingChanged(); } : null;
+  return <MeetingUndoContext.Provider value={meetingUndo}><MarkdownActionsContext.Provider value={mdActions}><MomentsContext.Provider value={moments}><div className="chat-layout" data-code-expanded={embeddedCode&&codeExpanded||undefined} data-panel={pane ?? 'rail'} data-empty={empty || undefined} data-max={(maximized && termOpen) || undefined}>
   {compact&&<CodeChatResize onResize={()=>setCodeExpanded(false)}/>}
   <div className="chat-screen" onDragOver={e=>{if(e.dataTransfer.types.includes('Files'))e.preventDefault();}} onDrop={e=>{if(e.dataTransfer.files.length){e.preventDefault();void onFiles(e.dataTransfer.files);}}}>
     {/* START-SCREEN: ambient ASCII embers fill the whole chat screen (behind the composer), so the fire rises from the window's bottom edge; fades while typing. */}
@@ -525,13 +533,15 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
       {onOpenCode && !phone && <button type="button" className="tool" aria-label="Open in Code" title="Open this project in Code" onClick={()=>void openChatCode()}><UiIcon name="code" size={15}/></button>}
       {canBoard && !phone && <button type="button" className="tool chat-to-board" onClick={() => cardForm ? setCardForm(null) : openCardForm()} aria-pressed={!!cardForm} aria-label="Add to board" title="Add to board (⌘B)">
         <UiIcon name="board" size={15}/></button>}
-      {((s.activeId && activeConv) || canMeet) && <button type="button" className="tool chat-more" aria-label="More for this chat" title="New meeting · Rename · Pin · Export · Remember the whole chat · Delete…" aria-haspopup="menu"
+      {/* MEETING-JOIN-01 (Mohamed): a clear, labelled button, not only inside ⋯. Hidden while a meeting is on (its bar is there). */}
+      {canMeet && !meetingMeta && <button type="button" className="chat-start-meeting" aria-label="Start meeting" title="Start a meeting with the main agent (⇧⌘M)" onClick={() => setMeetingCreate(n => n + 1)}><UiIcon name="users" size={14}/><span>Meeting</span></button>}
+      {((s.activeId && activeConv) || canMeet) && <button type="button" className="tool chat-more" aria-label="More for this chat" title="Start meeting · Rename · Pin · Export · Remember the whole chat · Delete…" aria-haspopup="menu"
         onClick={e => moreMenu.at(e, moreItems())}><UiIcon name="more" size={15}/></button>}
       <button type="button" className="tool" aria-pressed={pane !== null} aria-label={pane !== null ? 'Hide the side panel' : 'Show the side panel'} title={pane !== null ? 'Hide the side panel (⌥⌘I)' : 'Show the side panel (⌥⌘I)'}
         onClick={() => setPane(p => p === null ? 'details' : null)}><UiIcon name="inspector" size={15}/></button>
     </span>, titleSlot)}
     {phone && mode === 'live' && client && <PhoneMeetingBar client={client} controller={controller} active={active}/>}
-    {!phone && !compact && mode === 'live' && client && client.getSnapshot().user?.role === 'owner' && <Meetings key={s.activeId ?? 'new'} client={client} controller={controller} active={active} onMeetingChanged={setMeetingMeta} createRequest={meetingCreate} callTarget={meetingStage} onCallChanged={setMeetingCall} onOpenCard={onOpenCard}/>}
+    {!phone && !compact && mode === 'live' && client && client.getSnapshot().user?.role === 'owner' && <Meetings key={s.activeId ?? 'new'} client={client} controller={controller} active={active} onMeetingChanged={setMeetingMeta} createRequest={meetingCreate} onStarted={() => setPane('people')} onOpenPeople={() => setPane('people')} callTarget={meetingStage} onCallChanged={setMeetingCall} onOpenCard={onOpenCard}/>}
     <MeetingPanels active={meetingCall} onStage={setMeetingStage}>
     {mode === 'live' && avatarOn && !meetingMeta && <ChatAvatar turns={s.turns} agentId={convAgentId ?? s.agentId ?? ''} agentName={nameOf(convAgentId ?? s.agentId)} onClose={toggleAvatar}/>}
     {outsideNotice && <div className="outside-notice" role="status"><UiIcon name="shield" size={16}/>
@@ -652,6 +662,7 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
       onSchedule={() => setScheduleOpen(true)} onAddFolder={() => project && setProjectSheet({ id: project.id })} onChooseFolder={!s.activeId || !s.turns.length ? () => setProjectSheet({ id: null }) : undefined} onOpenMemory={onOpenMemoryPage} onContinue={() => setChatSheet('continue')} focusPart={focusPart}
       switcher={<PaneSwitch items={paneButtons} pane={pane} onPane={setPane}/>}/>
     : pane === null && !compact && !phone && <DetailsRail controller={controller} client={client} onOpen={openPart}/>}
+  {pane === 'people' && meetingMeta && client && <MeetingPeople key={meetingMeta.id} client={client} meeting={meetingMeta} onChanged={m => { setMeetingMeta(m); controller.meetingChanged(); }} onAnswer={a => controller.setMeetingReplyAgent(a)} onClose={() => setPane(null)}/>}
   {phone && pane !== null && <button type="button" className="phone-scrim" aria-label="Close the details" onClick={() => setPane(null)}/>}
   {scheduleOpen && client && s.activeId && <ScheduleSheet client={client} chatId={s.activeId} onClose={() => setScheduleOpen(false)}/>}
   {panes && (pane === 'changes' || pane === 'files') && <aside className="chat-panel chat-pane" aria-label={pane === 'changes' ? 'Changes' : 'Files'} onKeyDown={e => { if (e.key === 'Escape') setPane(null); }}><PaneSwitch items={paneButtons} pane={pane} onPane={setPane}/>
@@ -659,7 +670,7 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
   </aside>}
 
   <ContextMenu menu={fileCtl.menu} onClose={fileCtl.close}/>
-  </div></MomentsContext.Provider></MarkdownActionsContext.Provider>;
+  </div></MomentsContext.Provider></MarkdownActionsContext.Provider></MeetingUndoContext.Provider>;
 }
 
 const PHONE_OFF = /^(Open in a new window|Open in Code|Continue in another folder|Show the agent as an avatar|Hide the avatar)/;
@@ -1049,12 +1060,28 @@ function Thinking({ part, live }: { part: Extract<Part, { kind: 'reasoning' }>; 
 }
 
 /** One model step's tool calls; in a long live step the older rows fold under a count. */
+/** MEETING-JOIN-01: the main agent's meeting_attendance result as an action card with Undo (while the meeting is open here). */
+export const MeetingUndoContext = createContext<((previous: string[]) => Promise<void>) | null>(null);
+export function meetingInviteSummary(output: string): { text: string; previous: string[] } {
+  const lines = output.trim().split('\n'), before = /^Before this change: (.*)\.$/.exec(lines[lines.length - 1] ?? '');
+  const previous = before ? before[1].split(',').map(x => x.trim()).filter(x => /^[A-Za-z0-9_-]{1,64}$/.test(x)) : [];
+  return { text: (before ? lines.slice(0, -1) : lines).join(' ').replace(/ The owner can undo this in the meeting\./, ''), previous };
+}
+function MeetingInviteCard({ call }: { call: ToolCall }) {
+  const undo = useContext(MeetingUndoContext), [state, setState] = useState<'idle' | 'busy' | 'undone' | 'failed'>('idle');
+  const v = meetingInviteSummary(call.output ?? '');
+  return <div className="meeting-invite-card" role="group" aria-label="Meeting invitation">
+    <UiIcon name="users" size={14}/><span dir="auto">{state === 'undone' ? 'Undone: attendance is back as before.' : v.text}</span>
+    {undo && v.previous.length > 0 && state !== 'undone' && <button type="button" className="link-button" disabled={state === 'busy'} onClick={() => { setState('busy'); undo(v.previous).then(() => setState('undone'), () => setState('failed')); }}>{state === 'failed' ? 'Undo failed — retry' : 'Undo'}</button>}
+  </div>;
+}
+
 function ToolStep({ calls, live }: { calls: readonly ToolCall[]; live: boolean }) {
   const [all, setAll] = useState(false);
   const hidden = live && !all && calls.length > LIVE_ROWS ? calls.length - LIVE_ROWS : 0;
   return <div className="scaffold tool-step">
     {hidden > 0 && <button type="button" className="scaffold-row muted" onClick={() => setAll(true)}>{hidden} earlier {hidden === 1 ? 'step' : 'steps'}</button>}
-    {calls.slice(hidden).map(c => live && c.name === 'team_delegate' ? <DelegationCard key={c.id} call={c}/> : <div key={c.id}><ToolRow call={c}/>{live && c.approvalId && <ApprovalCard call={c}/>}</div>)}
+    {calls.slice(hidden).map(c => c.name === 'meeting_attendance' && !c.running && !c.isError && c.output ? <MeetingInviteCard key={c.id} call={c}/> : live && c.name === 'team_delegate' ? <DelegationCard key={c.id} call={c}/> : <div key={c.id}><ToolRow call={c}/>{live && c.approvalId && <ApprovalCard call={c}/>}</div>)}
   </div>;
 }
 

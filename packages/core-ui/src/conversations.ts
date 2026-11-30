@@ -158,6 +158,8 @@ export class ConversationsController {
   /** In an open conversation: which agent writes the next replies ('' = the conversation's own agent). */
   setReplyAgent(agentId: string) { if (agentId === '' || this.#state.agents.some(a => a.id === agentId)) this.publish({ replyAgent: agentId }); }
   /** A paged meeting roster may include an invited agent outside the loaded chat picker page. */
+  /** MEETING-JOIN-01: attendance changed elsewhere (People panel, the agent's card): the meeting bar reloads. */
+  meetingChanged() { this.publish({ meetingRevision: (this.#state.meetingRevision ?? 0) + 1 }); }
   setMeetingReplyAgent(agent: AgentChoice) {
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(agent.id) || !agent.name || agent.name.length > 200) return;
     const agents = this.#state.agents.some(a => a.id === agent.id) ? this.#state.agents.map(a => a.id === agent.id ? { ...a, name: agent.name, department: agent.department } : a) : [...this.#state.agents, { id: agent.id, name: agent.name, department: agent.department }];
