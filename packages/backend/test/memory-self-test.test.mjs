@@ -91,3 +91,7 @@ test('a failure keeps one reason (pure); a test whose memory is gone is dropped'
   assert.match(S.selfTestLine({ tests: 3, passed: 2, failed: 1, reasons: { not_found: 1 } }), /2 of 3 answered questions still find their answers · 1 needs a look/);
   assert.equal(S.selfTestLine({ tests: 0, passed: 0, failed: 0, reasons: {} }), null);
 });
+
+test('the wording for one question', () => {
+  assert.equal(S.selfTestLine({ tests: 1, passed: 1, failed: 0, reasons: {} }), 'Self-test: the answered question still finds its answer');
+});

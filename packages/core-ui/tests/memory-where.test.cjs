@@ -98,3 +98,29 @@ test('part 2: preview, write and undo go to the project\'s update-file route; a 
   assert.equal(await c.applyUpdate('p1', 'm1', preview), null);
   assert.deepEqual(notices, ['The file changed since the preview; look again']);
 });
+
+test('live check fix: the real session contract lets where and update-file through, with safe fields only', () => {
+  const { allowedRequest } = require('../src/session.ts');
+  const C2 = require('../src/project-files-contract.js');
+  const id = '43380a02-42c1-4aa5-ab93-88d60a45fee7', mem = '51718b8e-af95-4e18-98e0-449665c47f0e';
+  const wherePath = projectFilesWherePath(id, mem);
+  assert.equal(allowedRequest('GET', wherePath), true);
+  assert.equal(allowedRequest('GET', `${projectFilesWherePath(id, mem)}&x=1`), false);
+  const prev = projectFilesUpdatePath(id, { id: mem, path: 'docs/NOTES.md', line: 7 });
+  assert.equal(allowedRequest('GET', prev), true);
+  for (const bad of ['.girru/brief.md', '../x.md', '/etc/x.md', 'docs/a.pdf']) assert.equal(allowedRequest('GET', projectFilesUpdatePath(id, { id: mem, path: bad, line: 1 })), false, bad);
+  const h = 'a'.repeat(64);
+  assert.equal(allowedRequest('POST', projectFilesUpdatePath(id), { id: mem, path: 'docs/NOTES.md', line: 7, previewHash: h }), true);
+  assert.equal(allowedRequest('POST', projectFilesUpdatePath(id), { id: mem, path: 'docs/NOTES.md', line: 7, previewHash: h, extra: 1 }), false);
+  assert.equal(allowedRequest('POST', `${projectFilesUpdatePath(id)}/undo`, { undo: 'ofu_abc' }), true);
+  const w = C2.projectFilesResponse(wherePath, 200, { where: { id: mem, kind: 'memory', version: 2, inBrief: true, folderMissing: false, secret: 'x',
+    files: [{ path: 'AGENTS.md', version: 2, current: true }, { path: '/etc/passwd', version: 1, current: true }],
+    ownerFiles: [{ path: 'docs/NOTES.md', line: 7, text: 'Release notes in Arabic and English', state: 'different' }, { path: '../up.md', line: 1, text: 'x', state: 'same' }] } });
+  assert.deepEqual(w.where.files, [{ path: 'AGENTS.md', version: 2, current: true }]);
+  assert.deepEqual(w.where.ownerFiles, [{ path: 'docs/NOTES.md', line: 7, text: 'Release notes in Arabic and English', state: 'different' }]);
+  assert.equal('secret' in w.where, false);
+  assert.throws(() => C2.projectFilesResponse(wherePath, 200, { where: { id: 'another-id' } }));
+  const p = C2.projectFilesResponse(prev, 200, { preview: { path: 'docs/NOTES.md', line: 7, before: 'a', after: 'b', previewHash: h } });
+  assert.deepEqual(p.preview, { path: 'docs/NOTES.md', line: 7, before: 'a', after: 'b', previewHash: h });
+  assert.deepEqual(C2.projectFilesResponse(prev, 409, { code: 'changed', error: 'x' }), { code: 'changed' });
+});

@@ -19,6 +19,11 @@ const record = x => !!x && typeof x === 'object' && !Array.isArray(x);
 const onlyKeys = (x, keys) => Object.keys(x).every(k => keys.includes(k));
 const plainId = x => typeof x === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(x);
 const undoToken = x => typeof x === 'string' && /^[A-Za-z0-9_.:+/=-]{1,512}$/.test(x);
+/** S1e: one of the owner's own text files, relative to the project folder (never Girru's files, never outside). */
+const ownerPath = x => typeof x === 'string' && x.length <= 300 && /\.(md|markdown|mdx|txt|text|rst)$/i.test(x) && !/^\.girru\//.test(x)
+  && !x.startsWith('/') && !x.includes('\\') && !x.split('/').some(part => part === '..' || part === '.' || part === '') && !/[\u0000-\u001f]/.test(x);
+const lineNo = x => Number.isSafeInteger(x) && x >= 1 && x <= 100000;
+const hash64 = x => typeof x === 'string' && /^[a-f0-9]{64}$/.test(x);
 
 export const FILE_STATES = ['up_to_date', 'waiting', 'changed_in_both', 'folder_not_found', 'could_not_write'];
 /** The files Girru writes into a project folder (what the backend's layout returns). */
@@ -56,7 +61,21 @@ export function projectFilesPathOf(path) {
     const file = p ? decoded(p[1], x => PROJECT_FILE_PATHS.includes(x)) : null;
     return id && file ? { route: 'compare', id, file } : null;
   }
+  // S1e: where a memory appears; the owner's file update (GET preview with ?id=&path=&line=).
+  if ((m = /^\/api\/memory\/project-files\/([^/]+)\/where$/.exec(base)) && m[1] !== 'needs-you') {
+    const id = decoded(m[1], plainId); const q2 = raw && /^id=([^&]+)$/.exec(raw); const memoryId = q2 ? decoded(q2[1], plainId) : null;
+    return id && memoryId ? { route: 'where', id, memoryId } : null;
+  }
+  if ((m = /^\/api\/memory\/project-files\/([^/]+)\/update-file$/.exec(base)) && m[1] !== 'needs-you' && raw !== null) {
+    const id = decoded(m[1], plainId); const q3 = /^id=([^&]+)&path=([^&]+)&line=([0-9]{1,6})$/.exec(raw);
+    const memoryId = q3 ? decoded(q3[1], plainId) : null; const file = q3 ? decoded(q3[2], ownerPath) : null;
+    return id && memoryId && file && lineNo(Number(q3[3])) ? { route: 'update-preview', id, memoryId, file, line: Number(q3[3]) } : null;
+  }
   if (raw !== null) return null;
+  if ((m = /^\/api\/memory\/project-files\/([^/]+)\/update-file(\/undo)?$/.exec(base)) && m[1] !== 'needs-you') {
+    const id = decoded(m[1], plainId);
+    return id ? { route: m[2] ? 'update-undo' : 'update-apply', id } : null;
+  }
   if (base === PROJECT_FILES_PATH) return { route: 'list' };
   if (base === PROJECT_FILES_NEEDS_PATH) return { route: 'needs' };
   if (base === PLACE_SETTINGS_PATH) return { route: 'places' };
@@ -84,6 +103,10 @@ export function allowedProjectFiles(method, path, body) {
         && ['writeFiles', 'companyFacts'].every(k => body[k] === undefined || typeof body[k] === 'boolean');
     case 'problem': return method === 'POST' && record(body) && Object.keys(body).length === 1 && PROBLEM_ACTIONS.includes(body.action);
     case 'place': return method === 'PUT' && record(body) && Object.keys(body).length === 1 && typeof body.staysLocal === 'boolean';
+    case 'where': case 'update-preview': return get;
+    case 'update-apply': return method === 'POST' && record(body) && onlyKeys(body, ['id', 'path', 'line', 'previewHash']) && Object.keys(body).length === 4
+      && plainId(body.id) && ownerPath(body.path) && lineNo(body.line) && hash64(body.previewHash);
+    case 'update-undo': return method === 'POST' && record(body) && Object.keys(body).length === 1 && undoToken(body.undo);
   }
   return false;
 }
@@ -102,6 +125,16 @@ const list = (x, max) => (Array.isArray(x) ? x.slice(0, max) : []);
 const state = x => (FILE_STATES.includes(x) ? x : 'could_not_write');
 const NEEDS = ['changed_in_both', 'folder_not_found', 'could_not_write'];
 
+/** S1e: where one memory appears (Girru's files and the owner's own), safe fields only. */
+const OWNER_STATES = ['same', 'different', 'mentions'];
+function whereOf(w, memoryId) {
+  if (!record(w) || w.id !== memoryId) fail();
+  return {
+    id: memoryId, kind: w.kind === 'pinned' ? 'pinned' : 'memory', version: versionOf(w.version), inBrief: w.inBrief === true, folderMissing: w.folderMissing === true,
+    files: list(w.files, 10).filter(f => record(f) && PROJECT_FILE_PATHS.includes(f.path)).map(f => ({ path: f.path, version: versionOf(f.version), current: f.current === true })),
+    ownerFiles: list(w.ownerFiles, 5).filter(f => record(f) && ownerPath(f.path)).map(f => ({ path: f.path, line: lineNo(f.line) ? f.line : null, text: typeof f.text === 'string' ? clip(f.text, 300) : null, state: OWNER_STATES.includes(f.state) ? f.state : 'mentions' })),
+  };
+}
 function file(f) {
   return { path: PROJECT_FILE_PATHS.includes(f.path) ? f.path : clip(f.path, 200), what: clip(f.what, 200), version: versionOf(f.version), state: state(f.state), ...(typeof f.reason === 'string' && f.reason ? { reason: clip(f.reason, 300) } : {}) };
 }
@@ -123,7 +156,7 @@ function problem(x) {
   };
 }
 
-const CODES = ['not_found', 'folder_not_found', 'bad_path', 'undo_expired', 'could_not_write', 'bad_place', 'invalid_request', 'invalid_board', 'conflict'];
+const CODES = ['not_found', 'folder_not_found', 'bad_path', 'undo_expired', 'could_not_write', 'bad_place', 'invalid_request', 'invalid_board', 'conflict', 'changed', 'same', 'outside_project'];
 
 export function projectFilesResponse(path, status, body) {
   const p = projectFilesPathOf(path);
@@ -137,6 +170,14 @@ export function projectFilesResponse(path, status, body) {
     case 'use-girru': return { project: project(body.project), undo: undoToken(body.undo) ? body.undo : fail() };
     case 'needs': return { items: list(body.items, 200).map(problem).filter(Boolean) };
     case 'problem': return { ok: body.ok === true };
+    case 'where': return { where: whereOf(body.where, p.memoryId) };
+    case 'update-preview': {
+      const v = record(body.preview) ? body.preview : fail();
+      if (v.path !== p.file || v.line !== p.line || !hash64(v.previewHash)) fail();
+      return { preview: { path: p.file, line: p.line, before: clip(v.before, 2000), after: clip(v.after, 2000), previewHash: v.previewHash } };
+    }
+    case 'update-apply': return { path: ownerPath(body.path) ? body.path : fail(), line: lineNo(body.line) ? body.line : fail(), undo: undoToken(body.undo) ? body.undo : fail() };
+    case 'update-undo': return { path: ownerPath(body.path) ? body.path : fail() };
     case 'places': {
       const places = {};
       if (record(body.places)) for (const [k, v] of Object.entries(body.places).slice(0, 600)) if (placeKey(k) && record(v)) places[k] = { staysLocal: v.staysLocal === true };

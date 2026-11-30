@@ -271,7 +271,8 @@ function OllamaRowText({ client, terminal }: { client: SessionClient; terminal: 
   const install = () => void c.installRuntime().then(i => { if (i?.phase === 'terminal' && i.command) terminal.type('Ollama', i.command); });
   return <>
     <span className="setup-row-text"><b>Ollama</b><small data-state={r.state ?? undefined} role="status">{r.line}</small></span>
-    {r.action && <button type="button" className={r.action === 'install' ? 'primary' : undefined} disabled={st.busy} onClick={install}><UiIcon name="download" size={13}/>{r.action === 'install' ? 'Install' : 'Try again'}</button>}
+    {r.action === 'check' ? <button type="button" disabled={st.busy} onClick={() => void c.retry()}>Check now</button>
+      : r.action && <button type="button" className={r.action === 'install' ? 'primary' : undefined} disabled={st.busy} onClick={install}><UiIcon name="download" size={13}/>{r.action === 'install' ? 'Install' : 'Try again'}</button>}
   </>;
 }
 

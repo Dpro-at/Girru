@@ -22,6 +22,7 @@ test('the row: needed for memory → installing steps → getting memory ready �
   assert.match(H.ollamaRow(st(), inst({ phase: 'terminal', command: LINUX })).line, /terminal below/);
   assert.equal(H.ollamaRow(st({ phase: 'downloading', reason: null, completedBytes: 320 * MB, runtime: { installed: true, running: true } }), inst({ phase: 'done' })).line, 'Installed · getting memory ready 50%');
   assert.deepEqual(H.ollamaRow(st({ phase: 'ready', reason: null, runtime: { installed: true, running: true } }), inst()), { line: 'Installed · memory ready', state: 'ok', action: null });
+  assert.deepEqual(H.ollamaRow(st({ phase: 'waiting', reason: null }), inst()), { line: 'Not checked yet', state: null, action: 'check' }, 'never stuck on looking');
 });
 
 test('the contract: POST install without a body; the reply keeps only safe fields; only the official Linux command passes', () => {
