@@ -76,6 +76,12 @@ const CHANGE_WORDS = new Set([
 const CHANGE_OVERLAP = 0.5;
 const rawWords = (t: string) => normalizeArabicLetters(t).replace(/\p{M}/gu, '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 export const saysItChanged = (t: string) => rawWords(t).some((w) => CHANGE_WORDS.has(w));
+/** A plan that was dropped: then three shared words are enough (Arabic and dialect pairs share few whole words). */
+const CANCEL_WORDS = new Set(['cancelled', 'canceled', 'dropped', 'abgesagt', 'abgeblasen', 'storniert', 'الغي', 'الغيت', 'لغينا', 'الغاء', 'الغوا', 'تلغي']
+  .map((w) => normalizeArabicLetters(w).replace(/\p{M}/gu, '')));
+export const saysCancelled = (t: string) => rawWords(t).some((w) => CANCEL_WORDS.has(w));
+const CANCEL_MIN_SHARED = 3;
+const CANCEL_OVERLAP = 0.3;
 /** A memory found only through the graph counts this share of its graph score. */
 export const GRAPH_ONLY = 0.6;
 const GRAPH_BOTH_BONUS = 0.05;
@@ -96,6 +102,8 @@ export interface QualityItem {
   confidence: number;
   band: ConfidenceBand;
   verified: boolean;
+  /** Phase 4: a newer memory of the same thing says this one changed or was cancelled (it is not current). */
+  outdated?: boolean;
 }
 
 export interface QualityRecall {
@@ -171,7 +179,7 @@ export function rerankScore(c: Candidate, ctx: { intent: RecallIntent; now: numb
  * STALE_SIBLING (in place) — unless the newer one is clearly less trusted
  * (a tool's newer text never pushes down the owner's fact).
  */
-export function demoteOlderSiblings(list: Array<{ c: Candidate; score: number; confidence?: number }>, best: number): void {
+export function demoteOlderSiblings(list: Array<{ c: Candidate; score: number; confidence?: number }>, best: number): Set<string> {
   const strong = list.filter((x) => x.c.base >= best * 0.5).slice(0, POOL);
   const words = new Map(strong.map((x) => [x.c.m.id, new Set(lexicalTokens(x.c.m.content))]));
   const older = new Set<string>();
@@ -193,7 +201,8 @@ export function demoteOlderSiblings(list: Array<{ c: Candidate; score: number; c
       // or (Phase 4) the newer one says it changed and shares at least two words and half of the shorter one.
       const sibling = shared / min >= SIBLING_OVERLAP && shared / (wa.size + wb.size - shared) >= SIBLING_JACCARD;
       // A text that itself says it changed ("is now X") is the current one: a later explanation ("why we moved") never pushes it down.
-      const replaces = shared >= 2 && shared / min >= CHANGE_OVERLAP && saysItChanged(nw.c.m.content) && !saysItChanged(o.c.m.content);
+      const replaces = !saysItChanged(o.c.m.content) && ((shared >= 2 && shared / min >= CHANGE_OVERLAP && saysItChanged(nw.c.m.content))
+        || (shared >= CANCEL_MIN_SHARED && shared / min >= CANCEL_OVERLAP && saysCancelled(nw.c.m.content)));
       if (!sibling && !replaces) continue;
       if ((nw.confidence ?? 0.6) + SIBLING_TRUST_SLACK < (o.confidence ?? 0.6)) continue;
       older.add(o.c.m.id);
@@ -205,6 +214,7 @@ export function demoteOlderSiblings(list: Array<{ c: Candidate; score: number; c
     const nw = newerOf.get(x.c.m.id);
     if (nw) x.score = Math.min(x.score, ...nw.map((n) => n.score * 0.98));
   }
+  return new Set(newerOf.keys());
 }
 
 /** In a past question, a pair counts with fewer shared words (the older and newer state of one thing). */
@@ -328,7 +338,7 @@ export async function qualityRecall(input: QualityRecallInput): Promise<QualityR
   const ranked = fellBack
     ? candidates.map((c) => ({ c, score: c.base, ...confidenceOf(c.m, new Map()) }))
     : scored;
-  if (!fellBack && !past) demoteOlderSiblings(ranked, best);
+  const outdated = !fellBack && !past ? demoteOlderSiblings(ranked, best) : new Set<string>();
   if (!fellBack && past) preferPastSiblings(ranked, best, { monthEnd: askedMonthEnd(input.query, now), older: asksTheOlderState(input.query) });
   ranked.sort((a, b) => b.score - a.score);
 
@@ -347,6 +357,7 @@ export async function qualityRecall(input: QualityRecallInput): Promise<QualityR
   const graphIntent = intent === 'person' || intent === 'history';
   const items = ranked.filter((x) => x.score >= top * ITEM_SHARE || (graphIntent && x.c.why === 'graph' && graphKept++ < GRAPH_KEPT)).slice(0, limit).map((x) => ({
     memory: x.c.m, score: x.score, base: x.c.base, why: x.c.why, confidence: x.confidence, band: bandOf(x.confidence), verified: x.verified,
+    ...(outdated.has(x.c.m.id) ? { outdated: true } : {}),
   }));
   return { items, intent, reliable: true, questionLike: questionLike, best, fellBack, rerankMs, question: null };
 }
