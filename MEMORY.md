@@ -112,6 +112,7 @@ On Girru's own documentation (real questions, real files), the answer was in the
 - ✅ **Why this answer:** each reply records which memories it used and why; you can open that record.
 - ✅ **Memory as evidence:** each recalled memory reaches the reply with its project, date, whether it is current, and how sure Girru is.
 - ✅ **Corrected after use:** memories corrected after a reply used them come back to you to check.
+- 🆕 **It tests itself at night:** every question you answered becomes a test. Each night Girru asks it again and checks your answer still comes first; the morning report says how many passed, and a failure keeps its reason.
 - 🆕 **Where the time went:** each reply shows when its first word came and, for a slow one, why (memory or starting the local model).
 
 ## 🔐 Private and in your control
