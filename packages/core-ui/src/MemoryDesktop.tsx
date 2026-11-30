@@ -368,7 +368,7 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
     : project && ds.projectView === 'design' ? <DesignView d={d} slug={project.slug} client={client}/>
     : project && ds.projectView === 'databases' ? <DatabasesView d={d} slug={project.slug} agents={ss.agents}/>
     : project && ds.projectView === 'files' ? <div className="dk-list"><ReadLastNightLine night={k.nw} slug={project.slug} onOpenHelper={() => d.open('helper')}/><ProjectDocumentsList sc={sc} slug={project.slug}/><FilesView client={client} agents={ss.agents} drawers={[{ id: `project:${project.slug}`, name: project.name }]}/></div>
-    : <MemoryList k={k} footer={project ? <WorkStands sc={sc} slug={project.slug}/> : undefined} p9b={p9b} pinned={ds.pinned} showPinned={place === 'all' || !!project} onMenu={(e, i) => menu.at(e, memoryMenu(i))} onPinnedMenu={(e, f) => menu.at(e, [{ label: 'Edit…', icon: 'pencil', run: () => setSheet({ kind: 'edit-pinned', fact: f }) }, { label: 'Unpin', icon: 'pin', run: () => void d.unpin(f) }])}
+    : <MemoryList k={k} projectName={project?.name} footer={project ? <WorkStands sc={sc} slug={project.slug}/> : undefined} p9b={p9b} pinned={ds.pinned} showPinned={place === 'all' || !!project} onMenu={(e, i) => menu.at(e, memoryMenu(i))} onPinnedMenu={(e, f) => menu.at(e, [{ label: 'Edit…', icon: 'pencil', run: () => setSheet({ kind: 'edit-pinned', fact: f }) }, { label: 'Unpin', icon: 'pin', run: () => void d.unpin(f) }])}
       empty={project ? <><p>Nothing remembered here yet. Girru remembers on its own while you chat. You can add something yourself too.</p><button type="button" className="primary" onClick={() => { x.startAdd(); setSheet({ kind: 'remember' }); }}>Remember</button></>
         : xs.query ? <p>No memory matches. Put words in "quotes" for exact words.</p> : <p>Nothing here yet. Girru remembers on its own while you chat.</p>}/>;
 
@@ -486,7 +486,7 @@ function MemorySidebar({ trust, k, p6, p9, peopleLocal, onPersonMenu, filesNeedY
   return <nav className="dk-sidebar" aria-label="Memory places">
     <div className="dk-side-top">
       <label className="dk-search"><UiIcon name="search" size={13}/><input ref={searchRef} type="search" placeholder="Search memory" aria-label="Search memory" value={query}
-        onChange={e => search(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }}/></label>
+        onChange={e => search(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }}/><kbd className="dk-search-key" aria-hidden="true">{mod}F</kbd></label>
       <button type="button" className="primary dk-main" title={`Remember (${mod}N)`} onClick={onRemember}><UiIcon name="plus" size={12}/>Remember</button>
     </div>
     {row('needs', 'inbox', 'Needs you', waiting, true)}
@@ -539,7 +539,15 @@ function MemorySidebar({ trust, k, p6, p9, peopleLocal, onPersonMenu, filesNeedY
 }
 
 // ---------------------------------------------------------------- list
-function MemoryList({ k, p9b = false, pinned, showPinned, onMenu, onPinnedMenu, empty, footer }: { k: K; footer?: ReactNode; p9b?: boolean; pinned: readonly PinnedFact[]; showPinned: boolean; onMenu: (e: React.MouseEvent, i: ExplorerItem) => void; onPinnedMenu: (e: React.MouseEvent, f: PinnedFact) => void; empty: ReactNode }) {
+/** S1b: what a meaning search looked in; inside a project one click searches all memory. */
+export function MeaningNotice({ k, projectName }: { k: K; projectName: string | null }) {
+  const words = <button type="button" className="link-button" onClick={() => void k.x.load()}>Word matches only</button>;
+  if (!projectName) return <p className="dk-inline-ok">Found by meaning. {words}</p>;
+  const all = () => { k.d.setExtra(null); k.d.open('all'); const scope = placeScope('all'); if (scope && k.x.getSnapshot().scope !== scope) k.x.setScope(scope); void k.x.searchMeaning(); };
+  return <p className="dk-inline-ok">Found by meaning in <b>{projectName}</b> · <button type="button" className="link-button" onClick={all}>Search all memory</button> · {words}</p>;
+}
+
+function MemoryList({ k, p9b = false, pinned, showPinned, onMenu, onPinnedMenu, empty, footer, projectName }: { k: K; footer?: ReactNode; projectName?: string; p9b?: boolean; pinned: readonly PinnedFact[]; showPinned: boolean; onMenu: (e: React.MouseEvent, i: ExplorerItem) => void; onPinnedMenu: (e: React.MouseEvent, f: PinnedFact) => void; empty: ReactNode }) {
   const { x } = k;
   const s = useStore(x)!;
   const trust = useStore(k.tr)?.trust;
@@ -586,7 +594,7 @@ function MemoryList({ k, p9b = false, pinned, showPinned, onMenu, onPinnedMenu, 
   const count = s.items.length + (showPinned ? pinned.length : 0);
   return <div className="dk-list" ref={bodyRef} tabIndex={0} role="listbox" aria-label="Memories" aria-multiselectable="true" onKeyDown={keys}>
     {s.result && <p className="dk-inline-ok" role="status">{s.result}</p>}
-    {s.meaning && <p className="dk-inline-ok">Found by meaning. <button type="button" className="link-button" onClick={() => void x.load()}>Show word matches</button></p>}
+    {s.meaning && <MeaningNotice k={k} projectName={s.meaningIn ? projectName ?? s.meaningIn : null}/>}
     {showPinned && pinned.length > 0 && !s.query && <section className="dk-list-group"><h3>Pinned for every agent</h3>
       {pinned.map(f => <div key={f.id} className="dk-row" role="option" aria-selected={false} onContextMenu={e => onPinnedMenu(e, f)}>
         <span className="dk-row-icon"><UiIcon name="pin" size={14}/></span><span className="dk-row-text"><span className="dk-row-main" dir="auto"><WithSwatches text={oneLine(f.text)}/></span><span className="dk-row-sub">Pinned · {f.scope === 'company' ? 'company rule' : 'for this project'}</span></span>

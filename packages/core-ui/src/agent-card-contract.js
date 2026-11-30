@@ -91,7 +91,7 @@ export function allowedAgentCard(method, path, body) {
       || (method === 'POST' && record(body) && onlyKeys(body, ['type', 'content', 'importance', 'drawer', 'topicKey']) && memoryTypes.includes(body.type) && (body.topicKey === undefined || topicKey(body.topicKey))
         && text(body.content, MAX_MEMORY, true) && (body.importance === undefined || importance(body.importance)) && (body.drawer === undefined || validDrawer(body.drawer)));
     case 'drawers': return method === 'GET' && body === undefined;
-    case 'search': return method === 'POST' && record(body) && onlyKeys(body, ['query', 'limit']) && line(body.query, 500) && (body.limit === undefined || (Number.isInteger(body.limit) && body.limit >= 1 && body.limit <= 50));
+    case 'search': return method === 'POST' && record(body) && onlyKeys(body, ['query', 'limit', 'project']) && line(body.query, 500) && (body.project === undefined || (line(body.project, 128) && body.project.length > 0)) && (body.limit === undefined || (Number.isInteger(body.limit) && body.limit >= 1 && body.limit <= 50));
     case 'memory': return (method === 'DELETE' && body === undefined)
       || (method === 'PUT' && record(body) && onlyKeys(body, ['content', 'importance', 'type', 'expectedVersion']) && Object.keys(body).filter(k => k !== 'expectedVersion').length > 0
         && (body.content === undefined || text(body.content, MAX_MEMORY, true)) && (body.importance === undefined || importance(body.importance)) && (body.type === undefined || memoryTypes.includes(body.type))
