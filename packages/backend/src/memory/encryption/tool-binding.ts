@@ -17,7 +17,7 @@ export function createEncryptedMemoryToolBinding(input:{runtime:Runtime;resolveR
    if(context.delegation||context.handoffTools===false||!toolOwnerTurn(context))return refused();
    const scope=context.taskId&&context.taskRun?{kind:'task' as const,id:context.taskId,runId:context.taskRun.runId}:context.chatPlan===true&&context.sessionId?{kind:'conversation' as const,id:context.sessionId}:null;if(!scope)return refused();
    if(name==='handoff_read'){if(Object.keys(params).length)return refused();const note=await runtime.readHandoffForRun({run,scope});return{content:[{type:'text',text:note?JSON.stringify(note):'No handoff note yet.'}]};}
-   if(Object.keys(params).some(key=>!['done','left','next','questions','blockers','files'].includes(key)))return refused();const saved=await runtime.saveHandoffForRun({run,scope,body:params});return{content:[{type:'text',text:JSON.stringify(saved)}],data:{success:true,...saved}};
+   if(Object.keys(params).some(key=>!['done','left','next','questions','blockers','files','exact'].includes(key)))return refused();const saved=await runtime.saveHandoffForRun({run,scope,body:params});return{content:[{type:'text',text:JSON.stringify(saved)}],data:{success:true,...saved}};
   }
   if(name==='memory_search'){
    if(Object.keys(params).some(key=>!['query','limit'].includes(key))||typeof params.query!=='string'||params.limit!==undefined&&(!Number.isInteger(params.limit)||Number(params.limit)<1||Number(params.limit)>50))return refused();
