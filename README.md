@@ -495,9 +495,9 @@ For source development, start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Girru already runs real work every day — mine first. Now I'm looking for **strategic investors and partners** who share the vision of open, independent AI that people and companies control themselves.
 
-**With or without investment, Girru keeps going.** I use it in my own work every day, so I will keep building it either way. Investment only makes the work faster: a team, stronger infrastructure, and the roadmap sooner. Funding is an accelerator, not a condition for Girru's future.
+Girru is already part of my daily work, so its development is secure — and I'm committed to it for the long run. The right partners would help it grow faster and further: a stronger team, better infrastructure, and the roadmap within reach sooner. I would be glad to build that future together.
 
-If you believe in open-source, user-controlled AI infrastructure, let's talk: **[m.alarade@dpro.at](mailto:m.alarade@dpro.at)**
+If this vision speaks to you, I'd love to hear from you: **[m.alarade@dpro.at](mailto:m.alarade@dpro.at)**
 
 💛 **Want to support Girru without investing?** [Become a sponsor](https://github.com/sponsors/9mtm) — it helps pay for servers, model testing and more development time.
 
