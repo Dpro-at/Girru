@@ -34,7 +34,7 @@ import { nameMatcher } from '../context/query.js';
 import { redactImportText } from '../import/redact.js';
 import type { DrawerRef } from '../drawers.js';
 import type { Memory } from '../types.js';
-import { asksAboutThePast, classifyIntent, fitsIntent, isMemoryQuestion, type RecallIntent } from './intent.js';
+import { askedMonthEnd, asksAboutThePast, asksTheOlderState, classifyIntent, fitsIntent, isMemoryQuestion, type RecallIntent } from './intent.js';
 import { bandOf, confidenceOf, trustRows, type ConfidenceBand, type TrustRow } from './trust.js';
 import { askOnce } from './pipeline.js';
 
@@ -207,6 +207,45 @@ export function demoteOlderSiblings(list: Array<{ c: Candidate; score: number; c
   }
 }
 
+/** In a past question, a pair counts with fewer shared words (the older and newer state of one thing). */
+const PAST_OVERLAP = 0.3;
+
+/**
+ * Memory Phase 4 (answer for the date asked): in a question about a past date ("in January", "بشباط") the
+ * memory that was true then ranks first among two memories of the same thing: the newest one saved by the end
+ * of that month above those saved after it. "Before the switch" without a date: the older of the pair first.
+ * Pairs: the same drawer, at least two shared words and PAST_OVERLAP of the shorter text, and one of them says
+ * it changed (or they are siblings by the usual rule). Only reorders inside a pair; nothing is dropped.
+ */
+export function preferPastSiblings(list: Array<{ c: Candidate; score: number }>, best: number, asked: { monthEnd: number | null; older: boolean }): void {
+  if (asked.monthEnd === null && !asked.older) return;
+  const strong = list.filter((x) => x.c.base >= best * 0.5).slice(0, POOL);
+  const words = new Map(strong.map((x) => [x.c.m.id, new Set(lexicalTokens(x.c.m.content))]));
+  for (let i = 0; i < strong.length; i++) {
+    for (let j = i + 1; j < strong.length; j++) {
+      const a = strong[i], b = strong[j];
+      const ma = a.c.m, mb = b.c.m;
+      if ((ma.drawer?.kind ?? '') !== (mb.drawer?.kind ?? '') || (ma.drawer?.key ?? '') !== (mb.drawer?.key ?? '')) continue;
+      const wa = words.get(ma.id)!, wb = words.get(mb.id)!;
+      const min = Math.min(wa.size, wb.size);
+      if (min < 2) continue;
+      let shared = 0;
+      for (const t of wa) if (wb.has(t)) shared++;
+      const sibling = shared / min >= SIBLING_OVERLAP && shared / (wa.size + wb.size - shared) >= SIBLING_JACCARD;
+      const change = shared >= 2 && shared / min >= PAST_OVERLAP && (saysItChanged(ma.content) || saysItChanged(mb.content));
+      if (!sibling && !change) continue;
+      const ta = new Date(ma.createdAt).getTime(), tb = new Date(mb.createdAt).getTime();
+      if (!Number.isFinite(ta) || !Number.isFinite(tb) || ta === tb) continue;
+      const [o, nw] = ta < tb ? [a, b] : [b, a];
+      const tOld = Math.min(ta, tb), tNew = Math.max(ta, tb);
+      // The one true at the asked date: saved by then (the newest such). After the date: the older one.
+      const wantOlder = asked.monthEnd !== null ? tOld <= asked.monthEnd && tNew > asked.monthEnd : asked.older;
+      const [up, down] = wantOlder ? [o, nw] : [nw, o];
+      if (up.score <= down.score) up.score = down.score * 1.02;
+    }
+  }
+}
+
 /** Normalized question text for "asked once" (same words, any order or case). */
 export function questionHash(userId: string, query: string): string {
   const words = [...new Set(lexicalTokens(query))].sort().join(' ') || query.trim().toLowerCase();
@@ -290,6 +329,7 @@ export async function qualityRecall(input: QualityRecallInput): Promise<QualityR
     ? candidates.map((c) => ({ c, score: c.base, ...confidenceOf(c.m, new Map()) }))
     : scored;
   if (!fellBack && !past) demoteOlderSiblings(ranked, best);
+  if (!fellBack && past) preferPastSiblings(ranked, best, { monthEnd: askedMonthEnd(input.query, now), older: asksTheOlderState(input.query) });
   ranked.sort((a, b) => b.score - a.score);
 
   if (!reliable) {
