@@ -76,7 +76,7 @@ test('site permissions ask the owner; settings save', async () => {
   assert.equal(owner.check(null, 'geolocation', 'https://maps.example'), true, 'remembered for this session');
   owner.request(f.views[0].webContents, 'usb', v => { answer = v; }, { requestingUrl: 'https://maps.example/' });
   assert.equal(answer, false, 'unknown permissions are refused');
-  assert.deepEqual(await browser.command({ action: 'settings' }), { settings: { askDownloads: true, searchEngine: 'google', showShortcuts: true } });
+  assert.deepEqual(await browser.command({ action: 'settings' }), { settings: { askDownloads: true, searchEngine: 'google', showShortcuts: true, showBookmarks: true } });
   await browser.command({ action: 'set-settings', askDownloads: false });
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')), { askDownloads: false });
   await browser.command({ action: 'clear-data' });
@@ -161,5 +161,23 @@ test('BR10–BR11: the owner’s page is read only on request, and the page menu
   const { requests } = await browser.command({ action: 'requests' });
   assert.equal(requests.length, 1); assert.equal(requests[0].kind, 'task'); assert.equal(requests[0].selection, '€1.67'); assert.equal(requests[0].tabId, tabs[0].id);
   assert.equal((await browser.command({ action: 'requests' })).requests.length, 0, 'each request is handed over once');
+  await browser.close();
+});
+
+test('BR18: an agent lists bookmarks and adds one only after the owner says yes', async () => {
+  const f = fakeElectron(), dir = temp();
+  const browser = installBrowserView({ electron: f.electron, getWindow: () => f.win, getOrigin: () => 'http://127.0.0.1:5000', profileDir: dir, downloadsDir: path.join(dir, 'dl') });
+  await browser.open();
+  await browser.command({ action: 'set-bookmarks', bar: [{ type: 'folder', name: 'Clients', children: [{ type: 'link', name: 'Acme', url: 'https://acme.example/' }] }], other: [] });
+  const admin = JSON.parse(fs.readFileSync(browser.connectionFile, 'utf8'));
+  const post = (c, route, body) => fetch(c.url + route, { method: 'POST', headers: { Authorization: 'Bearer ' + c.token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+  const agent = JSON.parse(fs.readFileSync((await post(admin, '/agents', { id: 'f'.repeat(40), name: 'Omar', workspaceId: 'w' })).connectionFile, 'utf8'));
+  assert.match((await post(agent, '/call', { name: 'browser_bookmarks', arguments: {} })).content[0].text, /Acme — https:\/\/acme\.example\/ \(Bookmarks bar › Clients\)/);
+  const answer = async label => { for (let i = 0; i < 50; i++) { const { prompts } = await browser.command({ action: 'prompts' }); if (prompts.length) return browser.command({ action: 'respond-prompt', prompt: prompts[0].id, button: prompts[0].actions.find(a => a.label === label).id }); await new Promise(r => setTimeout(r, 10)); } throw Error('no prompt'); };
+  const yes = post(agent, '/call', { name: 'browser_bookmarks', arguments: { action: 'add', name: 'Docs', url: 'https://93.184.215.14/' } });
+  await answer('Add');
+  assert.equal((await yes).isError, undefined);
+  assert.equal((await browser.command({ action: 'bookmarks' })).bookmarks.bar.at(-1).url, 'https://93.184.215.14/');
+  assert.equal((await post(agent, '/call', { name: 'browser_bookmarks', arguments: { action: 'add', url: 'http://192.168.1.1/' } })).isError, true, 'private addresses never');
   await browser.close();
 });

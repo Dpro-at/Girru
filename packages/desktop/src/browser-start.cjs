@@ -203,4 +203,4 @@ function createStartStore({ profileDir, fetch, mayLoad = async () => true }) {
   };
 }
 
-module.exports = { createStartStore, fetchIcon, iconAddress, searchUrl, SUGGESTED, ENGINES, MAX_SHORTCUTS };
+module.exports = { createStartStore, fetchIcon, iconAddress, searchUrl, webUrl, validIcon, SUGGESTED, ENGINES, MAX_SHORTCUTS };

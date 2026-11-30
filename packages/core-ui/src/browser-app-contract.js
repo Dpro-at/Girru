@@ -9,9 +9,10 @@ export function allowedBrowserApp(method,path,body){
  if(method!=='POST'||!object(body))return false;
  const keys=Object.keys(body),id=body.id===undefined||typeof body.id==='string'&&/^[a-f0-9-]{36}$/.test(body.id),only=names=>id&&keys.every(k=>['action','id',...names].includes(k));
  if(body.action==='respond-prompt')return keys.length===3&&keys.every(k=>['action','prompt','button'].includes(k))&&[body.prompt,body.button].every(x=>typeof x==='string'&&/^[A-Fa-f0-9-]{36}$/.test(x));
- if(['open','state','onboard','prompts','devices','settings','clear-data','start','requests'].includes(body.action))return keys.join()==='action';
+ if(['open','state','onboard','prompts','devices','settings','clear-data','start','requests','bookmarks'].includes(body.action))return keys.join()==='action';
+ if(body.action==='set-bookmarks')return keys.length===3&&keys.includes('bar')&&keys.includes('other')&&bookmarkTree(body.bar,body.other);
  if(body.action==='page-context')return only([])&&typeof body.id==='string';
- if(body.action==='set-settings')return keys.length>=2&&keys.every(k=>['action','askDownloads','searchEngine','showShortcuts'].includes(k))&&(body.askDownloads===undefined||typeof body.askDownloads==='boolean')&&(body.showShortcuts===undefined||typeof body.showShortcuts==='boolean')&&(body.searchEngine===undefined||SEARCH_ENGINES.includes(body.searchEngine));
+ if(body.action==='set-settings')return keys.length>=2&&keys.every(k=>['action','askDownloads','searchEngine','showShortcuts','showBookmarks'].includes(k))&&(body.showBookmarks===undefined||typeof body.showBookmarks==='boolean')&&(body.askDownloads===undefined||typeof body.askDownloads==='boolean')&&(body.showShortcuts===undefined||typeof body.showShortcuts==='boolean')&&(body.searchEngine===undefined||SEARCH_ENGINES.includes(body.searchEngine));
  if(body.action==='set-shortcuts')return keys.length===2&&Array.isArray(body.shortcuts)&&body.shortcuts.length<=20&&body.shortcuts.every(x=>object(x)&&Object.keys(x).every(k=>['id','name','url'].includes(k))&&(x.id===undefined||typeof x.id==='string'&&/^[a-f0-9-]{36}$/.test(x.id))&&typeof x.name==='string'&&x.name.length<=60&&web(x.url)&&x.url.length<=2048);
  if(['back','forward','reload','takeover','release'].includes(body.action))return only([]);
  if(body.action==='new')return only(['url'])&&(body.url===undefined||web(body.url));
@@ -32,7 +33,8 @@ export function browserAppResponse(status,body){
  if(Array.isArray(body?.presets))return {presets:body.presets.slice(0,96).filter(p=>object(p)&&typeof p.id==='string'&&/^[a-z0-9-]{1,80}$/.test(p.id)&&typeof p.name==='string'&&p.name.length>0&&p.name.length<=80&&typeof p.group==='string'&&p.group.length<=50&&['phone','foldable','tablet','laptop','desktop','tv'].includes(p.kind)&&Number.isInteger(p.width)&&Number.isInteger(p.height)&&number(p.width,240,8192)&&number(p.height,240,8192)&&typeof p.mobile==='boolean').map(p=>({id:p.id,name:p.name,group:p.group,kind:p.kind,width:p.width,height:p.height,mobile:p.mobile}))};
  if(Array.isArray(body?.prompts))return {prompts:body.prompts.slice(0,8).filter(p=>object(p)&&typeof p.id==='string'&&/^[A-Fa-f0-9-]{36}$/.test(p.id)&&Array.isArray(p.texts)&&p.texts.length>0&&p.texts.length<=512&&p.texts.every(t=>typeof t==='string'&&t.length<=4096)&&Array.isArray(p.actions)&&p.actions.length>0&&p.actions.length<=16&&p.actions.every(a=>object(a)&&typeof a.id==='string'&&/^[A-Fa-f0-9-]{36}$/.test(a.id)&&typeof a.label==='string'&&a.label.length>0&&a.label.length<=4096&&typeof a.enabled==='boolean')).map(p=>({id:p.id,texts:p.texts,actions:p.actions.map(a=>({id:a.id,label:a.label,enabled:a.enabled}))}))};
  if(Number.isSafeInteger(body?.seq))return {seq:body.seq,...(typeof body.image==='string'&&body.image.length<=6000000&&/^[A-Za-z0-9+/]*={0,2}$/.test(body.image)?{image:body.image}:{})};
- if(body?.settings&&typeof body.settings==='object')return {settings:{askDownloads:body.settings.askDownloads!==false,searchEngine:SEARCH_ENGINES.includes(body.settings.searchEngine)?body.settings.searchEngine:'google',showShortcuts:body.settings.showShortcuts!==false}};
+ if(body?.settings&&typeof body.settings==='object')return {settings:{askDownloads:body.settings.askDownloads!==false,searchEngine:SEARCH_ENGINES.includes(body.settings.searchEngine)?body.settings.searchEngine:'google',showShortcuts:body.settings.showShortcuts!==false,showBookmarks:body.settings.showBookmarks!==false}};
+ if(object(body?.bookmarks)&&Array.isArray(body.bookmarks.bar))return {bookmarks:bookmarksView(body.bookmarks)};
  if(object(body?.start)&&Array.isArray(body.start.shortcuts))return {start:startView(body.start)};
  if(object(body?.page))return {page:{title:String(body.page.title||'').slice(0,200),url:web(body.page.url)?body.page.url:'',selection:String(body.page.selection||'').slice(0,4000),text:String(body.page.text||'').slice(0,20000)}};
  if(Array.isArray(body?.requests))return {requests:body.requests.slice(0,8).filter(x=>object(x)&&['ask','task','memory','watch','shortcut'].includes(x.kind)&&typeof x.tabId==='string').map(x=>({id:String(x.id).slice(0,40),kind:x.kind,tabId:x.tabId.slice(0,40),selection:String(x.selection||'').slice(0,4000),title:String(x.title||'').slice(0,200),url:web(x.url)?x.url:''}))};
@@ -45,6 +47,21 @@ const BUILTIN=['gmail','google-ads','github','notion','stripe','linkedin','youtu
 /** BR7: the owner's start page as the desktop app sends it. Icons are images only (data addresses). */
 export function startView(v){
  return {searchEngine:SEARCH_ENGINES.includes(v.searchEngine)?v.searchEngine:'google',showShortcuts:v.showShortcuts!==false,shortcuts:v.shortcuts.slice(0,20).filter(x=>object(x)&&typeof x.id==='string'&&/^[a-f0-9-]{36}$/.test(x.id)&&web(x.url)).map(x=>({id:x.id,name:String(x.name||'').slice(0,60),url:x.url,...(BUILTIN.includes(x.builtin)?{builtin:x.builtin}:{}),...(typeof x.icon==='string'&&x.icon.length<=70000&&ICON.test(x.icon)?{icon:x.icon}:{})}))};
+}
+/** BR13–BR18: the bookmarks tree the owner sends: links and folders two levels deep, web addresses only, at most 500 links. */
+export function bookmarkTree(bar,other){
+ let links=0,folders=0;
+ const ok=(list,depth)=>Array.isArray(list)&&list.length<=500&&list.every(x=>{
+  if(!object(x)||(x.id!==undefined&&!(typeof x.id==='string'&&/^[a-f0-9-]{36}$/.test(x.id)))||typeof x.name!=='string'||x.name.length>80)return false;
+  if(x.type==='folder')return Object.keys(x).every(k=>['id','type','name','children'].includes(k))&&depth<2&&++folders<=100&&ok(x.children,depth+1);
+  return x.type==='link'&&Object.keys(x).every(k=>['id','type','name','url'].includes(k))&&web(x.url)&&x.url.length<=2048&&++links<=500;
+ });
+ return ok(bar,0)&&ok(other,0);
+}
+/** The bookmarks as the desktop app sends them back; icons are images only. */
+export function bookmarksView(v){
+ const clean=(list,depth)=>(Array.isArray(list)?list:[]).slice(0,500).filter(x=>object(x)&&typeof x.id==='string'&&/^[a-f0-9-]{36}$/.test(x.id)).flatMap(x=>x.type==='folder'&&depth<2?[{id:x.id,type:'folder',name:String(x.name||'Folder').slice(0,80),children:clean(x.children,depth+1)}]:x.type==='link'&&web(x.url)?[{id:x.id,type:'link',name:String(x.name||'').slice(0,80),url:x.url,...(typeof x.icon==='string'&&x.icon.length<=70000&&ICON.test(x.icon)?{icon:x.icon}:{})}]:[]);
+ return {bar:clean(v.bar,0),other:clean(v.other,0),showBar:v.showBar!==false};
 }
 /** Words typed in the address field go to the owner's search engine. */
 export function searchAddress(engine,words){

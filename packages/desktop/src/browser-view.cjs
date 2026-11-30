@@ -12,6 +12,7 @@ const { webAddress, agentMayLoad } = require('./browser-guard.cjs');
 const { createTabAutomation, runAgentCommand } = require('./browser-agent.cjs');
 const PRESETS = require('./browser-device-presets.json');
 const { createStartStore } = require('./browser-start.cjs');
+const { createBookmarkStore } = require('./browser-bookmarks.cjs');
 
 const LAYOUT = 'dpro:browser-layout';
 const PERMISSION_LABELS = { media: 'Camera or microphone', geolocation: 'Location', notifications: 'Notifications', 'clipboard-read': 'Clipboard', midi: 'MIDI devices', 'midiSysex': 'MIDI devices', pointerLock: 'Pointer lock', fullscreen: 'Full screen', 'window-management': 'Window management', 'local-fonts': 'Local fonts', 'idle-detection': 'Idle detection', 'storage-access': 'Storage access', 'top-level-storage-access': 'Storage access' };
@@ -49,7 +50,9 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
   // The owner's start page (shortcuts, search engine); site icons come through the owner's own session.
   // Icons are fetched with a session of their own (no owner sign-ins, nothing kept), public addresses only.
   const iconSession = () => { const ses = session.fromPartition('girru-browser-icons'); if (!configured.has('icons')) { configured.add('icons'); ses.setUserAgent?.(userAgent(app.userAgentFallback)); ses.setPermissionRequestHandler?.((_w, _p, cb) => cb(false)); } return ses; };
-  const start = createStartStore({ profileDir, mayLoad: agentMayLoad, fetch: (url, opts) => iconSession().fetch(url, { ...opts, redirect: 'manual', credentials: 'omit' }) });
+  const iconFetch = (url, opts) => iconSession().fetch(url, { ...opts, redirect: 'manual', credentials: 'omit' });
+  const start = createStartStore({ profileDir, mayLoad: agentMayLoad, fetch: iconFetch });
+  const bookmarks = createBookmarkStore({ profileDir, mayLoad: agentMayLoad, fetch: iconFetch });
   void fs.readFile(settingsFile, 'utf8').then(raw => { const v = JSON.parse(raw); if (typeof v.askDownloads === 'boolean') settings.askDownloads = v.askDownloads; }).catch(() => {});
 
   const window = () => { const w = getWindow(); return w && !w.isDestroyed() ? w : null; };
@@ -245,13 +248,16 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
         }
         changed(); return { ok: true };
       }
-      case 'settings': { const v = await start.view(); return { settings: { ...settings, searchEngine: v.searchEngine, showShortcuts: v.showShortcuts } }; }
+      case 'settings': { const v = await start.view(), b = await bookmarks.view(); return { settings: { ...settings, searchEngine: v.searchEngine, showShortcuts: v.showShortcuts, showBookmarks: b.showBar } }; }
+      case 'bookmarks': return { bookmarks: await bookmarks.view() };
+      case 'set-bookmarks': return { bookmarks: await bookmarks.setTree({ bar: body.bar, other: body.other }) };
       case 'start': return { start: await start.view() };
       case 'page-context': { if (!t || t.agentId !== 'owner') throw Error('Your tabs only'); return { page: await pageContext(t) }; }
       case 'requests': return { requests: requests.splice(0) };
       case 'set-shortcuts': return { start: await start.setShortcuts(body.shortcuts) };
       case 'set-settings': {
         if (typeof body.askDownloads === 'boolean') settings.askDownloads = body.askDownloads;
+        if (typeof body.showBookmarks === 'boolean') await bookmarks.setShowBar(body.showBookmarks);
         if (body.searchEngine !== undefined || body.showShortcuts !== undefined) await start.setSettings({ searchEngine: body.searchEngine, showShortcuts: body.showShortcuts });
         await fs.mkdir(profileDir, { recursive: true, mode: 0o700 });
         await fs.writeFile(settingsFile, JSON.stringify(settings), { mode: 0o600 });
@@ -312,6 +318,7 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
 
   async function agentCall(agent, name, args) {
     if (name === 'browser_start_shortcuts') return startShortcutsTool(agent, args);
+    if (name === 'browser_bookmarks') return bookmarksTool(agent, args);
     const mine = () => [...tabs.values()].filter(t => t.agentId === agent.id);
     let tab = mine().find(t => t.id === agent.current) || mine()[0];
     if (!tab && name !== 'browser_tabs') { tab = createTab(agent.id); agent.current = tab.id; changed(); }
@@ -359,6 +366,35 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
       return text('Removed from the owner’s start page.');
     }
     return { ...text('action must be list, add or remove.'), isError: true };
+  }
+
+  // BR18: the owner's bookmarks. An agent may list them; it adds or removes one only after the owner says yes.
+  async function bookmarksTool(agent, args) {
+    const text = t => ({ content: [{ type: 'text', text: t }] });
+    const fail = t => ({ ...text(t), isError: true });
+    const all = await bookmarks.list();
+    if (args.action === 'list' || args.action === undefined) return text(all.map((b, i) => `${i + 1}. ${b.name} — ${b.url} (${b.where})`).join('\n') || 'No bookmarks.');
+    const tree = await bookmarks.view();
+    if (args.action === 'add') {
+      const url = webAddress(String(args.url || ''))?.href;
+      if (!url || url === 'about:blank') return fail('A web address (http or https) is required.');
+      if (!(await agentMayLoad(url))) return fail('Only public web addresses can be bookmarked.');
+      const name = String(args.name || '').slice(0, 80);
+      const label = await ask([`${agent.name} wants to add a bookmark`, name || url, url, 'It goes to the end of your bookmarks bar.'], ['Don’t add', 'Add']);
+      if (label !== 'Add') return fail('The owner said no.');
+      await bookmarks.setTree({ bar: [...tree.bar, { type: 'link', name, url }], other: tree.other });
+      return text('Added to the owner’s bookmarks bar.');
+    }
+    if (args.action === 'remove') {
+      const hit = all.find(b => b.url === args.url || b.name.toLowerCase() === String(args.name || '').toLowerCase());
+      if (!hit) return fail('No such bookmark.');
+      const label = await ask([`${agent.name} wants to remove a bookmark`, hit.name, hit.url], ['Keep it', 'Remove']);
+      if (label !== 'Remove') return fail('The owner said no.');
+      const drop = list => list.filter(x => x.type === 'folder' || x.url !== hit.url).map(x => (x.type === 'folder' ? { ...x, children: drop(x.children) } : x));
+      await bookmarks.setTree({ bar: drop(tree.bar), other: drop(tree.other) });
+      return text('Removed from the owner’s bookmarks.');
+    }
+    return fail('action must be list, add or remove.');
   }
 
   ipcMain.on(LAYOUT, (event, value) => {

@@ -56,7 +56,7 @@ test('BROWSER-IN-01: take over, settings and clear data keep a closed schema', (
  for(const action of ['settings','clear-data'])assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action}),true);
  assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'set-settings',askDownloads:false}),true);
  for(const body of [{action:'set-settings',askDownloads:'no'},{action:'set-settings',askDownloads:true,path:'/x'},{action:'set-settings'},{action:'clear-data',partition:'x'}])assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,body),false);
- assert.deepEqual(browserAppResponse(200,{settings:{askDownloads:false,secret:'x'}}),{settings:{askDownloads:false,searchEngine:'google',showShortcuts:true}});
+ assert.deepEqual(browserAppResponse(200,{settings:{askDownloads:false,secret:'x'}}),{settings:{askDownloads:false,searchEngine:'google',showShortcuts:true,showBookmarks:true}});
  const s=browserAppResponse(200,{active:null,tabs:[{id,agentId:'a',title:'t',url:'',viewport:null,driver:'Sara',paused:true,token:'secret'}],agents:[]});
  assert.equal(s.tabs[0].driver,'Sara');assert.equal(s.tabs[0].paused,true);assert.equal('token' in s.tabs[0],false);
 });
@@ -72,7 +72,7 @@ test('BR7: the start page — shortcuts, search engine and icons pass the bridge
  const view=startView({searchEngine:'bing',showShortcuts:true,shortcuts:[{id,name:'Gmail',url:'https://mail.google.com/',builtin:'gmail'},{id,name:'Evil',url:'https://e.example/',icon:'javascript:alert(1)'},{id:'x',name:'Bad id',url:'https://b.example/'},{id,name:'Page',url:'file:///etc/passwd'}]});
  assert.deepEqual(view,{searchEngine:'bing',showShortcuts:true,shortcuts:[{id,name:'Gmail',url:'https://mail.google.com/',builtin:'gmail'},{id,name:'Evil',url:'https://e.example/'}]});
  assert.deepEqual(browserAppResponse(200,{start:view}),{start:view});
- assert.deepEqual(browserAppResponse(200,{settings:{askDownloads:false,searchEngine:'brave',showShortcuts:false}}),{settings:{askDownloads:false,searchEngine:'brave',showShortcuts:false}});
+ assert.deepEqual(browserAppResponse(200,{settings:{askDownloads:false,searchEngine:'brave',showShortcuts:false}}),{settings:{askDownloads:false,searchEngine:'brave',showShortcuts:false,showBookmarks:true}});
  assert.equal(searchAddress('duckduckgo','a b'),'https://duckduckgo.com/?q=a%20b');
  assert.equal(browserAddress('girru news','brave'),'https://search.brave.com/search?q=girru%20news');
  assert.equal(browserAddress('notion.so','brave'),'https://notion.so');
@@ -112,4 +112,21 @@ test('BR11: the bridge lets a new chat carry its Browser page, in the exact shap
  assert.equal(allowedConversation('POST','/api/chat/conversations',{origin:{kind:'browser',title:'Ads',url:'https://ads.google.com/'}}),true);
  assert.equal(allowedConversation('POST','/api/chat/conversations',{origin:{kind:'browser',title:'x',url:'file:///etc/passwd'}}),false);
  assert.equal(allowedConversation('POST','/api/chat/conversations',{origin:'browser'}),false);
+});
+test('BR13–BR18: bookmarks pass the bridge only as a tree of web addresses, two levels deep',()=>{
+ const {bookmarkTree,bookmarksView}=require('../src/browser-app-contract.js');
+ const id='0f8fad5b-d9cb-469f-a165-70867728950e',id2='1f8fad5b-d9cb-469f-a165-70867728950e';
+ const bar=[{id,type:'link',name:'Stripe',url:'https://docs.stripe.com/'},{type:'folder',name:'Clients',children:[{type:'folder',name:'Archive',children:[{type:'link',name:'Old',url:'https://old.example/'}]}]}];
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'set-bookmarks',bar,other:[]}),true);
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'bookmarks'}),true);
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'set-settings',showBookmarks:false}),true);
+ assert.equal(bookmarkTree([{type:'folder',name:'a',children:[{type:'folder',name:'b',children:[{type:'folder',name:'c',children:[]}]}]}],[]),false,'three levels');
+ assert.equal(bookmarkTree([{type:'link',name:'x',url:'javascript:alert(1)'}],[]),false);
+ assert.equal(bookmarkTree([{type:'link',name:'x',url:'https://a.example/',icon:'data:image/png;base64,AA=='}],[]),false,'icons never come from the page');
+ assert.equal(bookmarkTree(Array.from({length:501},(_,i)=>({type:'link',name:'x',url:`https://a${i}.example/`})),[]),false);
+ const v=bookmarksView({bar:[{id,type:'link',name:'A',url:'https://a.example/',icon:'javascript:x'},{id:id2,type:'folder',name:'F',children:[{id,type:'link',name:'B',url:'file:///x'}]}],other:[],showBar:false});
+ assert.deepEqual(v,{bar:[{id,type:'link',name:'A',url:'https://a.example/'},{id:id2,type:'folder',name:'F',children:[]}],other:[],showBar:false});
+ const page=require('node:fs').readFileSync(require('node:path').join(__dirname,'..','src','BrowserWorkspace.tsx'),'utf8');
+ assert.match(page,/\.dk-menu, \[data-covers-page\]/,'the web view steps aside under Girru menus and cards');
+ assert.match(page,/k==='d'&&!e\.shiftKey/);assert.match(page,/k==='b'&&e\.shiftKey/);
 });
