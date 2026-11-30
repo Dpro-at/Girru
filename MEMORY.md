@@ -176,7 +176,8 @@ Work rarely ends in one session. Girru makes every agent and every coding tool h
 - ✅ **Replies don't wait for memory:** about 20 ms of memory work before a reply at 100,000 memories.
 - 🆕 **No wait after a start:** the memory index is loaded in the background right after Girru starts. Measured at 100,000 memories: memory work before the first reply 825 ms → 66 ms.
 - 🆕 **A speed gate in the tests:** the backend tests fail if memory work before a reply gets slower than 250 ms (first reply) or 100 ms (later replies).
-- ✅ **Local models welcome:** each turn fits the local model's real window; a small local memory helper (🟡 installing its runtime for you is still to come) gets ready by itself.
+- ✅ **Local models welcome:** each turn fits the local model's real window; a small local memory helper gets ready by itself.
+- 🆕 **Ollama on one click:** when Ollama (the free program that runs the search model) is missing, Setup › Your AI tools and the memory helper's card say it is needed for memory and install it when you press Install — only from ollama.com, with its signature checked before anything runs (macOS and Windows; on Linux Girru types the official command into its terminal for your password). The search model is required; the chat model stays optional.
 
 ---
 

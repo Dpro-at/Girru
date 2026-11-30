@@ -13,7 +13,7 @@ import { TeamFlow } from './CompanyWizard';
 import { WorkspaceTypeStep, type WorkspaceType } from './WorkspaceTypeStep';
 import { useAppTheme } from './app-navigation';
 import { PhoneSetupStep } from './PhonePairing';
-import { SetupHelperPill } from './MemoryHelper';
+import { SetupHelperPill, ollamaRow, useMemoryHelper } from './MemoryHelper';
 
 /** FIRSTRUN-01 (boards FR2–FR3): the steps after the owner account, in the one setup window. */
 export type FirstRunStep = 'discovery' | 'tools' | 'model' | 'team' | 'phone';
@@ -247,7 +247,7 @@ function ToolsStep({ client, terminal, onNext, transferSource }: { client: Sessi
     </li>)}
       <li>
         <div className="setup-row">
-          <span className="setup-row-text"><b>Ollama</b><small>Local model · Optional</small></span>
+          <OllamaRowText client={client} terminal={terminal}/>
           <button type="button" aria-expanded={modelsOpen} onClick={() => setModelsOpen(!modelsOpen)}>{modelsOpen ? 'Hide models' : 'Choose model'}</button>
         </div>
         {modelsOpen && <LocalModelPicker client={client} terminal={terminal}/>}
@@ -257,6 +257,22 @@ function ToolsStep({ client, terminal, onNext, transferSource }: { client: Sessi
     {transferSource && <p className="fine-print">In Computers on {transferSource}, approve the transfer. Then open Computers on this device and select Apply all.</p>}
     <div className="setup-actions"><button type="button" className="primary" disabled={!tools} onClick={onNext}>Continue</button></div>
   </section>;
+}
+
+/**
+ * Board MH-I (approved 2026-11-30): Ollama is needed for memory (its small search model), so the row says so and
+ * installs it on the owner's click; the chat model under "Choose model" stays optional. Linux: the official command
+ * goes to Girru's terminal for the owner's password.
+ */
+function OllamaRowText({ client, terminal }: { client: SessionClient; terminal: Terminal }) {
+  const [st, c] = useMemoryHelper(client, false);
+  if (st.phase === 'off') return <span className="setup-row-text"><b>Ollama</b><small>Local model · Optional</small></span>;
+  const r = ollamaRow(st.status, st.install);
+  const install = () => void c.installRuntime().then(i => { if (i?.phase === 'terminal' && i.command) terminal.type('Ollama', i.command); });
+  return <>
+    <span className="setup-row-text"><b>Ollama</b><small data-state={r.state ?? undefined} role="status">{r.line}</small></span>
+    {r.action && <button type="button" className={r.action === 'install' ? 'primary' : undefined} disabled={st.busy} onClick={install}><UiIcon name="download" size={13}/>{r.action === 'install' ? 'Install' : 'Try again'}</button>}
+  </>;
 }
 
 function LocalModelPicker({ client, terminal }: { client: SessionClient; terminal: Terminal }) {
