@@ -10,6 +10,7 @@ const C = require('../src/memory-helper-contract.js');
 const H = require('../src/MemoryHelper.tsx');
 
 const MB = 1024 * 1024;
+const LINUX = 'curl -fsSL https://ollama.com/install.sh | sh';
 const st = (over = {}) => ({ enabled: true, phase: 'fallback', reason: 'runtime_missing', error: null, model: 'qwen3-embedding:0.6b', completedBytes: 0, sizeBytes: 640 * MB, percent: null, attempts: 1, nextTryAt: null, readyAt: null, remaining: 0, runtime: { installed: false, running: false }, worker: null, ...over });
 const inst = (over = {}) => ({ phase: 'idle', completedBytes: 0, sizeBytes: null, error: null, command: null, ...over });
 
@@ -18,7 +19,7 @@ test('the row: needed for memory → installing steps → getting memory ready �
   assert.equal(H.ollamaRow(st(), inst({ phase: 'downloading', completedBytes: 50 * MB, sizeBytes: 200 * MB })).line, 'Installing Ollama · downloading 25%');
   assert.match(H.ollamaRow(st(), inst({ phase: 'verifying' })).line, /checking it is the real Ollama/);
   assert.deepEqual(H.ollamaRow(st(), inst({ phase: 'failed', error: 'signature' })), { line: 'Could not install · the download was not signed by Ollama', state: 'problem', action: 'retry' });
-  assert.match(H.ollamaRow(st(), inst({ phase: 'terminal', command: C.OLLAMA_LINUX_COMMAND })).line, /terminal below/);
+  assert.match(H.ollamaRow(st(), inst({ phase: 'terminal', command: LINUX })).line, /terminal below/);
   assert.equal(H.ollamaRow(st({ phase: 'downloading', reason: null, completedBytes: 320 * MB, runtime: { installed: true, running: true } }), inst({ phase: 'done' })).line, 'Installed · getting memory ready 50%');
   assert.deepEqual(H.ollamaRow(st({ phase: 'ready', reason: null, runtime: { installed: true, running: true } }), inst()), { line: 'Installed · memory ready', state: 'ok', action: null });
 });
@@ -27,8 +28,8 @@ test('the contract: POST install without a body; the reply keeps only safe field
   assert.equal(C.allowedMemoryHelper('POST', C.MEMORY_HELPER_INSTALL_PATH, undefined), true);
   assert.equal(C.allowedMemoryHelper('POST', C.MEMORY_HELPER_INSTALL_PATH, { url: 'x' }), false);
   assert.equal(C.allowedMemoryHelper('GET', C.MEMORY_HELPER_INSTALL_PATH), false);
-  const r = C.memoryHelperResponse(C.MEMORY_HELPER_INSTALL_PATH, 200, { install: { phase: 'terminal', command: C.OLLAMA_LINUX_COMMAND, path: '/tmp/x' } });
-  assert.deepEqual(r, { install: { phase: 'terminal', completedBytes: 0, sizeBytes: null, error: null, command: C.OLLAMA_LINUX_COMMAND } });
+  const r = C.memoryHelperResponse(C.MEMORY_HELPER_INSTALL_PATH, 200, { install: { phase: 'terminal', command: LINUX, path: '/tmp/x' } });
+  assert.deepEqual(r, { install: { phase: 'terminal', completedBytes: 0, sizeBytes: null, error: null, command: LINUX } });
   assert.equal(C.helperInstall({ phase: 'terminal', command: 'rm -rf ~' }).command, null, 'any other command is dropped');
   assert.equal(C.helperInstall({ phase: 'weird', error: 'ENOENT /Users/x' }).phase, 'idle');
 });

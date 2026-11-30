@@ -19,7 +19,7 @@ export const MEMORY_HELPER_PATH: '/api/memory/helper';
 export const MEMORY_HELPER_RETRY_PATH: '/api/memory/helper/retry';
 export const MEMORY_HELPER_SETTINGS_PATH: '/api/memory/helper/settings';
 export const MEMORY_HELPER_INSTALL_PATH: '/api/memory/helper/install';
-export const OLLAMA_LINUX_COMMAND: string;
+export const OLLAMA_LINUX_COMMAND_RE: RegExp;
 export function helperInstall(x: unknown): HelperInstall;
 export function helperRam(x: unknown): HelperRam;
 export function helperSettings(x: unknown): HelperSettings;

@@ -16,8 +16,8 @@ export const MEMORY_HELPER_SETTINGS_PATH = '/api/memory/helper/settings';
 export const MEMORY_HELPER_INSTALL_PATH = '/api/memory/helper/install';
 const INSTALL_PHASES = ['idle', 'downloading', 'verifying', 'installing', 'done', 'failed', 'terminal'];
 const INSTALL_ERRORS = ['network', 'stalled', 'disk_full', 'too_large', 'signature', 'install', 'unsupported', 'not_https'];
-/** The only command the page may type into Girru's terminal for it (Linux). */
-export const OLLAMA_LINUX_COMMAND = 'curl -fsSL https://ollama.com/install.sh | sh';
+/** The only command the page may type into Girru's terminal for it (Linux): the official installer, sent by the server. */
+export const OLLAMA_LINUX_COMMAND_RE = /^curl -fsSL https:\/\/ollama\.com\/install\.sh \| sh$/;
 const RAM_MODES = ['auto', 'light', 'custom'];
 export const HELPER_PHASES = ['waiting', 'checking', 'starting_runtime', 'downloading', 'verifying', 'reembedding', 'ready', 'fallback'];
 const REASONS = ['hash_chosen', 'not_loopback', 'runtime_missing', 'runtime_not_running', 'download_failed', 'model_not_answering'];
@@ -64,7 +64,7 @@ export function helperInstall(x) {
   const v = record(x) ? x : {};
   const phase = INSTALL_PHASES.includes(v.phase) ? v.phase : 'idle';
   return { phase, completedBytes: count(v.completedBytes), sizeBytes: Number.isFinite(v.sizeBytes) && v.sizeBytes > 0 ? Math.floor(v.sizeBytes) : null,
-    error: INSTALL_ERRORS.includes(v.error) ? v.error : null, command: phase === 'terminal' && v.command === OLLAMA_LINUX_COMMAND ? OLLAMA_LINUX_COMMAND : null };
+    error: INSTALL_ERRORS.includes(v.error) ? v.error : null, command: phase === 'terminal' && typeof v.command === 'string' && OLLAMA_LINUX_COMMAND_RE.test(v.command) ? v.command : null };
 }
 
 /** MEM-PANEL-01: the RAM line (bytes; unknown available = null). */
