@@ -133,7 +133,7 @@ function useControllers(client: SessionClient) {
     const hk = new HiddenKeysController(client);
     const nw = new NightWorkController(client as never);
     setC({ d, x, sc, rv, mv, map, ho, disc, pf, pp, tr, hk, nw });
-    return () => { d.dispose(); x.dispose(); sc.dispose(); rv.dispose(); mv.dispose(); map.dispose(); ho.dispose(); disc.dispose(); pf.dispose(); pp.dispose(); tr.dispose(); };
+    return () => { d.dispose(); x.dispose(); sc.dispose(); rv.dispose(); mv.dispose(); map.dispose(); ho.dispose(); disc.dispose(); pf.dispose(); pp.dispose(); tr.dispose(); nw.dispose(); };
   }, [client]);
   return c;
 }
