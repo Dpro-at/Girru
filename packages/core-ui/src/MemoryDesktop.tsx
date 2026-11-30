@@ -35,7 +35,8 @@ import { HiddenKeysController, KeyText, hiddenSummary } from './memory-hidden-ke
 import { NightWorkController } from './MemoryNightWork';
 import { MemoryHelperPlace, ReadLastNightLine } from './MemoryHelperPlace';
 import { DocumentEditor, MarkdownDocument } from './DocumentEditor';
-import { GirruFilesList, ProjectDocumentsList, WorkStands } from './MemoryProjectWork';
+import { GirruFilesList, ProjectDocumentsList, WhereItAppears, WorkStands } from './MemoryProjectWork';
+import type { MemoryWhere } from './project-files-contract.js';
 
 /** MEM-READ-01 MR1: how a memory came ("Imported", "Saved by you", "Learned"), else its kind. */
 /** MR1: the inspector shows the title on top and the text without an imported file name or the repeated title. */
@@ -413,7 +414,7 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
     : ds.extra ? null
     : place === 'needs' && needsView === 'corrected' ? <CorrectedInspector c={tr} names={ss.agents} onOpenChat={onOpenChat}/>
     : place === 'needs' && needsView === 'questions' ? <QuestionInspector c={tr} names={ss.agents} drawers={[{ id: 'owner', name: 'About you' }, ...(ss.tree?.projects ?? []).filter(p => !p.archived && !p.mergedInto && !p.trashedAt).map(p => ({ id: `project:${p.slug}`, name: p.name }))]}/>
-    : xs.open && open && listPlace ? <MemoryInspector k={k} item={open} p9b={p9b} onHistory={() => setSheet({ kind: 'history' })} onTrash={() => void trashIds([open.id])}/>
+    : xs.open && open && listPlace ? <MemoryInspector k={k} item={open} p6={p6} p9b={p9b} onHistory={() => setSheet({ kind: 'history' })} onTrash={() => void trashIds([open.id])}/>
     : person ? <PersonInspector c={pp} personKey={person} staysLocal={peopleLocal}/>
     : project && !projectSub && (ds.details === 'project' || !panelHidden) ? <ProjectInspector k={k} p6={p6} project={project} onOpenFiles={() => d.setView('files')} onSettings={onOpenSettings} onGroup={() => setSheet({ kind: 'group', projects: [project.slug] })}/>
     : null;
@@ -675,7 +676,7 @@ function MemoryEditSheet({ k, item, onSaved }: { k: K; item: ExplorerItem; onSav
     footer={<label className="doc-importance">Importance<input type="range" min={1} max={10} value={s.draftImportance} onChange={e => x.editImportance(Number(e.target.value))}/><b>{s.draftImportance}</b></label>}/>;
 }
 
-function MemoryInspector({ k, item, p9b = false, onHistory, onTrash, onChecked }: { k: K; item: ExplorerItem; p9b?: boolean; onHistory: () => void; onTrash: () => void; onChecked?: (id: string) => void }) {
+function MemoryInspector({ k, item, p6 = false, p9b = false, onHistory, onTrash, onChecked }: { k: K; item: ExplorerItem; p6?: boolean; p9b?: boolean; onHistory: () => void; onTrash: () => void; onChecked?: (id: string) => void }) {
   const { x, d, mv, sc, tr } = k;
   const s = useStore(x)!; const ss = useStore(sc)!; const ts = useStore(tr)!;
   const t = p9b ? ts.trust[item.id] : undefined;
@@ -719,8 +720,27 @@ function MemoryInspector({ k, item, p9b = false, onHistory, onTrash, onChecked }
       {item.topicKey && <><dt>Topic</dt><dd>{item.topicKey.replace(/-/g, ' ')}</dd></>}
       <dt>History</dt><dd><button type="button" className="link-button" onClick={onHistory}>{s.versions ? `${s.versions.length} ${s.versions.length === 1 ? 'version' : 'versions'}` : 'versions'}</button></dd>
     </dl>
+    {p6 && item.drawerId.startsWith('project:') && <MemoryWhereLoader k={k} memoryId={item.id} slug={item.drawerId.slice(8)} name={ss.tree?.projects.find(p => p.slug === item.drawerId.slice(8))?.name ?? ''} versions={s.versions?.length ?? 0}/>}
     <p className="fine-print">Right-click a memory for the same actions. Move to Trash and Move undo with {mod}Z.</p>
   </div>;
+}
+
+/** MemorySearchProject S1e: loads "Where it appears" for a project memory (asked again after an edit makes a new version). */
+function MemoryWhereLoader({ k, memoryId, slug, name, versions }: { k: K; memoryId: string; slug: string; name: string; versions: number }) {
+  const fs = useStore(k.pf)!;
+  const [where, setWhere] = useState<MemoryWhere | null | 'error' | 'loading'>('loading');
+  const [round, setRound] = useState(0);
+  useEffect(() => { if (fs.phase === 'idle') void k.pf.load(); }, [k.pf]);
+  const projectId = fs.phase === 'ready' ? bridgeProjectFor(slug, name, fs.projects)?.projectId ?? null : null;
+  useEffect(() => {
+    if (!projectId) { setWhere(fs.phase === 'ready' || fs.phase === 'missing' ? null : 'loading'); return; }
+    let live = true; setWhere(w => (w && w !== 'error' && w !== 'loading' && w.id === memoryId ? w : 'loading'));
+    void k.pf.where(projectId, memoryId).then(w => { if (live) setWhere(w); });
+    return () => { live = false; };
+  }, [k.pf, projectId, memoryId, versions, round, fs.phase]);
+  return <WhereItAppears where={where} busy={fs.busy}
+    onWriteAgain={projectId ? () => void k.pf.rewrite(projectId).then(() => setRound(n => n + 1)) : undefined}
+    onCopy={() => { void navigator.clipboard?.writeText(memoryId); k.d.say('Memory number copied'); }}/>;
 }
 
 /** MR7: a size in tokens, short ("18.4k"). */

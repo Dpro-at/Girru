@@ -4,7 +4,8 @@ import { UiIcon } from './ui-icons';
 import { ago } from './memory-store';
 import type { MemoryScopesController } from './memory-scopes';
 import type { PeriodSummary, ProjectDocument, ProjectDocuments } from './memory-pages-contract.js';
-import type { ProjectFile, ProjectFiles } from './project-files-contract.js';
+import type { MemoryWhere, ProjectFile, ProjectFiles } from './project-files-contract.js';
+import type { UiIconName } from './ui-icons';
 
 /** Today / This week / Month: quiet rows made from the handoffs, only when there was work. Read more shows each session's handoff. */
 export function WorkStands({ sc, slug }: { sc: MemoryScopesController; slug: string }) {
@@ -82,5 +83,53 @@ export function GirruFilesList({ files, onOpen }: { files: ProjectFiles | null; 
       <span className="dk-doc-type"><UiIcon name="file" size={13}/></span>
       <span className="dk-row-text"><span className="dk-row-main">{f.path}</span><span className="dk-row-sub">{writtenLine(f)}</span></span></li>)}</ul>
     {onOpen && <p className="fine-print"><button type="button" className="link-button" onClick={onOpen}>Coding apps and these files…</button></p>}
+  </section>;
+}
+
+/** MemorySearchProject S1e: the names people know for the files Girru writes memories into. */
+const WHERE_FILE_NAME: Readonly<Record<string, string>> = { 'AGENTS.md': 'AGENTS.md · Girru section', '.girru/brief.md': '.girru/brief.md' };
+
+export type WhereRow = Readonly<{ key: string; icon: UiIconName; name: string; line: string; attention: boolean }>;
+
+/**
+ * S1e "Where it appears": the memory itself, then each of Girru's files that holds it
+ * (same as the memory, or an older copy Girru writes again), and a note when no file holds it.
+ */
+export function whereRows(w: MemoryWhere): { rows: WhereRow[]; note: string | null; stale: boolean } {
+  const rows: WhereRow[] = [{
+    key: 'memory', icon: w.kind === 'pinned' ? 'pin' : 'brain',
+    name: w.kind === 'pinned' ? 'Girru memory (pinned)' : 'Girru memory (the original)',
+    line: w.version ? `version ${w.version}` : w.kind === 'pinned' ? 'pinned for every agent' : 'the newest version', attention: false,
+  }];
+  for (const f of w.files) rows.push({
+    key: f.path, icon: 'file', name: WHERE_FILE_NAME[f.path] ?? f.path,
+    line: f.current ? 'same as memory · written by Girru' : `an older copy${f.version ? ` (version ${f.version})` : ''} · Girru writes it again on its next round`,
+    attention: !f.current,
+  });
+  const note = w.folderMissing ? 'The project folder is not on this computer, so no file holds it here.'
+    : w.files.length ? null
+    : w.inBrief ? 'Not in the project files yet. Girru writes them on its next round.'
+    : 'Not in the project files: only the most important memories are written there.';
+  return { rows, note, stale: w.files.some((f) => !f.current) };
+}
+
+/** S1e: the memory's number as people read it ("#3f9a1c02"); the full id is what agents pass to memory_where. */
+export const memoryNumber = (id: string): string => `#${id.replace(/^mem[_-]?/i, '').slice(0, 8)}`;
+
+/** S1e: the "Where it appears" part of a memory's panel (pure; the window loads the answer). */
+export function WhereItAppears({ where, busy = false, onWriteAgain, onCopy }: { where: MemoryWhere | null | 'error' | 'loading'; busy?: boolean; onWriteAgain?: () => void; onCopy?: () => void }) {
+  if (where === 'loading') return <section className="dk-where" aria-label="Where it appears"><h3>Where it appears</h3><p className="fine-print">Looking in the project files…</p></section>;
+  if (where === 'error') return <section className="dk-where" aria-label="Where it appears"><h3>Where it appears</h3><p className="fine-print">Could not look in the project files just now.</p></section>;
+  if (!where) return null;
+  const r = whereRows(where);
+  return <section className="dk-where" aria-label="Where it appears">
+    <h3>Where it appears</h3>
+    <p className="fine-print dk-where-number">Memory <span title={where.id}>{memoryNumber(where.id)}</span>{where.version ? ` · version ${where.version}` : ''}
+      {onCopy && <button type="button" className="link-button" onClick={onCopy}>Copy its number</button>}</p>
+    <ul className="dk-where-rows">{r.rows.map((x) => <li key={x.key} data-attention={x.attention || undefined}>
+      <UiIcon name={x.icon} size={13}/><span><b>{x.name}</b><small>{x.line}</small></span></li>)}</ul>
+    {r.note && <p className="fine-print">{r.note}</p>}
+    {r.stale && onWriteAgain && <div className="actions"><button type="button" disabled={busy} onClick={onWriteAgain}>Write the files again</button></div>}
+    <p className="fine-print">Edit it once: Girru’s own files change on their next round. Agents find it by its number with memory_where.</p>
   </section>;
 }

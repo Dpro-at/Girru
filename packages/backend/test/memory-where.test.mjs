@@ -38,6 +38,7 @@ await getMemoryStorage().initialize();
 const { newMemory, saveVersioned } = await import(join(backendDir, 'src/memory/learning.ts'));
 const B = await import(join(backendDir, 'src/memory/bridge/service.ts'));
 const W = await import(join(backendDir, 'src/memory/bridge/where.ts'));
+const PF = await import(join(backendDir, 'src/memory/bridge/project-files.ts'));
 const { factMarks, withoutFactMarks } = await import(join(backendDir, 'src/memory/bridge/brief.ts'));
 const { addPinnedFact } = await import(join(backendDir, 'src/memory/scopes/pinned.ts'));
 const { projectKeyOf } = await import(join(backendDir, 'src/memory/project-keys.ts'));
@@ -110,4 +111,15 @@ test('a memory outside the files, and markers stripped from a copied line', asyn
   assert.deepEqual(w.files, []);
   assert.match(W.whereText(w), /in the brief but not yet in the project files/);
   assert.equal(withoutFactMarks(`- Nu uses Postgres. <!-- girru:m=${n.memory.id} v=3 -->\n- Other`), '- Nu uses Postgres.\n- Other');
+});
+
+test('S1e: the details panel asks the same for the owner\'s project; another project\'s memory and a bad id are refused', async () => {
+  const x = await projectWith('Xi', 'Xi ships on Tuesdays.');
+  const y = await projectWith('Omicron', 'Omicron ships on Mondays.');
+  const { where } = await PF.projectWhere(OWNER, x.project.id, x.memory.id);
+  assert.equal(where.kind, 'memory');
+  assert.deepEqual(where.files, [{ path: 'AGENTS.md', version: 1, current: true }]);
+  await assert.rejects(PF.projectWhere(OWNER, x.project.id, y.memory.id), (err) => err.status === 404);
+  await assert.rejects(PF.projectWhere(OWNER, x.project.id, '../x'), (err) => err.status === 400);
+  await assert.rejects(PF.projectWhere(OWNER, 'no-such-project', x.memory.id), (err) => err.status === 404);
 });

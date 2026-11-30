@@ -17,6 +17,16 @@ export const PLACE_SETTINGS_PATH: '/api/memory/place-settings';
 export function projectFilesPath(projectId: string): string;
 export function projectFilesComparePath(projectId: string, file: string): string;
 export function projectFilesActionPath(projectId: string, action: 'rewrite' | 'use-girru' | 'undo'): string;
+export function projectFilesWherePath(projectId: string, memoryId: string): string;
+/** MemorySearchProject S1e: the answer of GET …/where (the same as the memory_where MCP tool). */
+export type MemoryWhere = {
+  id: string;
+  kind: 'memory' | 'pinned';
+  version: number | null;
+  inBrief: boolean;
+  files: Array<{ path: string; version: number | null; current: boolean }>;
+  folderMissing: boolean;
+};
 export function taskProblemPath(id: string): string;
 export function placeSettingPath(place: string): string;
 export function projectFilesPathOf(path: string): { route: 'list' | 'needs' | 'places' | 'compare' | 'rewrite' | 'use-girru' | 'undo' | 'project' | 'problem' | 'place'; id?: string; file?: string } | null;

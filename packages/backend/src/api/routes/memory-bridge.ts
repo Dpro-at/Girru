@@ -18,6 +18,7 @@ import type {createEncryptedMemoryBridgeAdapter} from '../../memory/encryption/b
  * STORE-MAP-01 P6 screens (only while GIRRU_STORE_P6 is on; otherwise not registered):
  *   GET   /api/memory/project-files                             every project's files and their states, needs-you first
  *   GET   /api/memory/project-files/:projectId/compare?path=    Girru's version beside the folder's
+ *   GET   /api/memory/project-files/:projectId/where?id=        S1e: which of Girru's files hold one memory, at which version
  *   POST  /api/memory/project-files/:projectId/rewrite          writes the files again (never over a file changed in both)
  *   POST  /api/memory/project-files/:projectId/use-girru        { path } Girru's version; the folder text becomes a proposal -> { project, undo }
  *   POST  /api/memory/project-files/:projectId/undo             { undo } puts the folder text back, withdraws the proposal
@@ -54,7 +55,7 @@ import { storeP7Enabled } from '../../services/store-p7.js';
 import { layoutApply, layoutPreview } from '../../memory/bridge/layout.js';
 import { approveTaskFile, revokeTaskFile, taskTrust, TaskTrustError } from '../../services/task-file-trust.js';
 import { storeP3Enabled } from '../../services/store-p3.js';
-import { compareFile, listProjectFiles, patchProjectFiles, rewriteFiles, undoUseGirru, useGirruVersion } from '../../memory/bridge/project-files.js';
+import { compareFile, listProjectFiles, projectWhere, patchProjectFiles, rewriteFiles, undoUseGirru, useGirruVersion } from '../../memory/bridge/project-files.js';
 import { numberProblems, resolveNumberProblem } from '../../services/task-file.js';
 import { BoardError } from '../../services/task-board.js';
 import { PlaceSettingsError, placeSettings, setPlaceSetting } from '../../memory/place-settings.js';
@@ -115,6 +116,7 @@ export async function memoryBridgeRoutes(fastify: FastifyInstance,options:{encry
     fastify.get('/api/memory/project-files/needs-you', { config }, asOwner(async (o) => ({ items: await numberProblems(o) })));
     fastify.post('/api/memory/project-files/needs-you/:id', { config }, asOwner((o, r) => resolveNumberProblem(o, r.params.id, bodyOf(r).action)));
     fastify.get('/api/memory/project-files/:projectId/compare', { config }, asOwner((o, r) => compareFile(o, r.params.projectId, r.query?.path)));
+    fastify.get('/api/memory/project-files/:projectId/where', { config }, asOwner((o, r) => projectWhere(o, r.params.projectId, r.query?.id)));
     fastify.post('/api/memory/project-files/:projectId/rewrite', { config }, asOwner((o, r) => rewriteFiles(o, r.params.projectId)));
     fastify.post('/api/memory/project-files/:projectId/use-girru', { config }, asOwner((o, r) => useGirruVersion(o, r.params.projectId, bodyOf(r).path)));
     fastify.post('/api/memory/project-files/:projectId/undo', { config }, asOwner((o, r) => undoUseGirru(o, r.params.projectId, bodyOf(r).undo)));

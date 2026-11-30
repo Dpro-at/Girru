@@ -30,6 +30,7 @@ import { redactImportText } from '../import/redact.js';
 import { briefMarkdown, projectBrief, projectDrawer } from './brief.js';
 import { MANAGED_FILES, MAX_MANAGED_FILE_BYTES, ManagedFileError, managedPart, previewFiles, writeSection, type ManagedName } from './managed-files.js';
 import { readRegularFile } from './regular-file.js';
+import { memoryWhere, WhereError, type MemoryWhere } from './where.js';
 import { BridgeError, extrasOf, filesApply, filesPreview, sectionHash, setFolder } from './service.js';
 import { CURSOR_RULE, CURSOR_RULE_TEXT } from './layout.js';
 import { audit, folderSettings, MAX_WRITE_ATTEMPTS, writeState } from './store.js';
@@ -202,6 +203,24 @@ export async function compareFile(ownerId: string, projectId: unknown, relative:
   const i = await inspect(ownerId, await filesProject(ownerId, projectId));
   const d = writable(i, rel);
   return { path: rel, version: d.file.version, girruText: d.girru!, folderText: d.folderText };
+}
+
+/**
+ * MemorySearchProject S1e: "Where it appears" in the memory's details panel.
+ * The same answer as the memory_where MCP tool, for the owner's own project:
+ * which of Girru's files hold the memory and whether each has its newest version.
+ */
+export async function projectWhere(ownerId: string, projectId: unknown, id: unknown): Promise<{ where: MemoryWhere }> {
+  assertNoDefaultMemoryAccess();
+  const p = await filesProject(ownerId, projectId);
+  try {
+    const where = await memoryWhere(ownerId, p, id, true);
+    if (!where) throw new BridgeError('Not found', 404, 'not_found');
+    return { where };
+  } catch (err) {
+    if (err instanceof WhereError) throw new BridgeError(err.message, err.status, err.code);
+    throw err;
+  }
 }
 
 // --- writes -----------------------------------------------------------------

@@ -35,6 +35,8 @@ export const PLACE_SETTINGS_PATH = '/api/memory/place-settings';
 export const projectFilesPath = id => `/api/memory/project-files/${encodeURIComponent(id)}`;
 export const projectFilesComparePath = (id, file) => `${projectFilesPath(id)}/compare?path=${encodeURIComponent(file)}`;
 export const projectFilesActionPath = (id, action) => `${projectFilesPath(id)}/${action}`;
+/** MemorySearchProject S1e: which of Girru's files hold one memory, at which version. */
+export const projectFilesWherePath = (id, memoryId) => `${projectFilesPath(id)}/where?id=${encodeURIComponent(memoryId)}`;
 export const taskProblemPath = id => `${PROJECT_FILES_NEEDS_PATH}/${encodeURIComponent(id)}`;
 export const placeSettingPath = place => `${PLACE_SETTINGS_PATH}/${encodeURIComponent(place)}`;
 
