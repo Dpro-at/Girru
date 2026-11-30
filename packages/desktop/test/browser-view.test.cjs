@@ -100,10 +100,10 @@ test('agents get their own tab and sign-in store through the loopback broker', a
   assert.equal(admin.presentation, 'embedded');
   const post = (c, route, body) => fetch(c.url + route, { method: 'POST', headers: { Authorization: 'Bearer ' + c.token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const id = 'a'.repeat(40);
-  const paired = await (await post(admin, '/agents', { id, name: 'Sara', department: 'Marketing', workspaceId: 'w1' })).json();
+  const paired = await (await post(admin, '/agents', { agentKey: 'agent-sara1', id, name: 'Sara', department: 'Marketing', workspaceId: 'w1' })).json();
   assert.equal(paired.connectionFile, path.join(dir, 'connections', id + '.json'));
   const agent = conn(paired.connectionFile);
-  assert.equal((await post(agent, '/agents', { id: 'b'.repeat(40) })).status, 404, 'agents cannot register others');
+  assert.equal((await post(agent, '/agents', { agentKey: 'agent-t1', id: 'b'.repeat(40) })).status, 404, 'agents cannot register others');
   const snap = await (await post(agent, '/call', { name: 'browser_snapshot', arguments: {} })).json();
   assert.match(snap.content[0].text, /button "Send" \[ref=e1\]/);
   const agentView = f.views.find(v => v.opts.webPreferences.partition.startsWith('persist:girru-browser-agent-'));
@@ -135,7 +135,7 @@ test('BR7: the start page is the owner’s; an agent changes it only after the o
   assert.equal((await browser.command({ action: 'start' })).start.shortcuts.length, 8);
   const admin = conn(browser.connectionFile);
   const post = (c, route, body) => fetch(c.url + route, { method: 'POST', headers: { Authorization: 'Bearer ' + c.token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
-  const paired = await post(admin, '/agents', { id: 'e'.repeat(40), name: 'Sara', workspaceId: 'w' });
+  const paired = await post(admin, '/agents', { agentKey: 'agent-t2', id: 'e'.repeat(40), name: 'Sara', workspaceId: 'w' });
   const agent = conn(paired.connectionFile);
   assert.match((await post(agent, '/call', { name: 'browser_start_shortcuts', arguments: { action: 'list' } })).content[0].text, /1\. Gmail/);
   const answer = async label => { for (let i = 0; i < 50; i++) { const { prompts } = await browser.command({ action: 'prompts' }); if (prompts.length) return browser.command({ action: 'respond-prompt', prompt: prompts[0].id, button: prompts[0].actions.find(a => a.label === label).id }); await new Promise(r => setTimeout(r, 10)); } throw Error('no prompt'); };
@@ -194,7 +194,7 @@ test('BR18: an agent lists bookmarks and adds one only after the owner says yes'
   await browser.command({ action: 'set-bookmarks', bar: [{ type: 'folder', name: 'Clients', children: [{ type: 'link', name: 'Acme', url: 'https://acme.example/' }] }], other: [] });
   const admin = conn(browser.connectionFile);
   const post = (c, route, body) => fetch(c.url + route, { method: 'POST', headers: { Authorization: 'Bearer ' + c.token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
-  const agent = conn((await post(admin, '/agents', { id: 'f'.repeat(40), name: 'Omar', workspaceId: 'w' })).connectionFile);
+  const agent = conn((await post(admin, '/agents', { agentKey: 'agent-t3', id: 'f'.repeat(40), name: 'Omar', workspaceId: 'w' })).connectionFile);
   assert.match((await post(agent, '/call', { name: 'browser_bookmarks', arguments: {} })).content[0].text, /Acme — https:\/\/acme\.example\/ \(Bookmarks bar › Clients\)/);
   const answer = async label => { for (let i = 0; i < 50; i++) { const { prompts } = await browser.command({ action: 'prompts' }); if (prompts.length) return browser.command({ action: 'respond-prompt', prompt: prompts[0].id, button: prompts[0].actions.find(a => a.label === label).id }); await new Promise(r => setTimeout(r, 10)); } throw Error('no prompt'); };
   const yes = post(agent, '/call', { name: 'browser_bookmarks', arguments: { action: 'add', name: 'Docs', url: 'https://93.184.215.14/' } });
@@ -211,7 +211,7 @@ test('BR2: an agent tab keeps a short History of what the agent did, never what 
   await browser.open();
   const admin = conn(browser.connectionFile);
   const post = (c, route, body) => fetch(c.url + route, { method: 'POST', headers: { Authorization: 'Bearer ' + c.token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
-  const agent = conn((await post(admin, '/agents', { id: '9'.repeat(40), name: 'Sara', workspaceId: 'w' })).connectionFile);
+  const agent = conn((await post(admin, '/agents', { agentKey: 'agent-t4', id: '9'.repeat(40), name: 'Sara', workspaceId: 'w' })).connectionFile);
   await post(agent, '/call', { name: 'browser_navigate', arguments: { url: 'http://93.184.215.14/report' } });
   await post(agent, '/call', { name: 'browser_type', arguments: { ref: 'e1', element: 'Password', text: 'secret-value' } });
   const tab = (await browser.command({ action: 'state' })).tabs.find(t => t.agentId === '9'.repeat(40));
@@ -279,7 +279,7 @@ test('agent and Playwright tabs keep a real size off-screen while not shown, so 
   await browser.open();
   const admin = conn(browser.connectionFile);
   const post = (c, route, body) => fetch(c.url + route, { method: 'POST', headers: { Authorization: 'Bearer ' + c.token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
-  const agent = conn((await post(admin, '/agents', { id: '8'.repeat(40), name: 'Sara', workspaceId: 'w' })).connectionFile);
+  const agent = conn((await post(admin, '/agents', { agentKey: 'agent-t5', id: '8'.repeat(40), name: 'Sara', workspaceId: 'w' })).connectionFile);
   await post(agent, '/call', { name: 'browser_snapshot', arguments: {} });
   const view = f.views.find(v => v.opts.webPreferences.partition.startsWith('persist:girru-browser-agent-'));
   assert.equal(view.opts.webPreferences.backgroundThrottling, false);
@@ -310,6 +310,13 @@ test('BR4: an agent’s rules are kept: no Browser, listed sites only, and askin
   const asked = await answer('Block');
   assert.match(asked.texts[0], /Sara wants to post or publish/);
   assert.match((await click).content[0].text, /owner said no/);
+  const enter = post(sara, '/call', { name: 'browser_press_key', arguments: { key: ' ' } });
+  assert.match((await answer('Block')).texts[0], /Sara wants to/, 'Space presses a control too');
+  assert.match((await enter).content[0].text, /owner said no/);
+  const typed = post(sara, '/call', { name: 'browser_type', arguments: { ref: 'e1', text: 'hello\n' } });
+  assert.match((await answer('Block')).texts[0], /Sara wants to/, 'a typed line break sends the form');
+  assert.match((await typed).content[0].text, /owner said no/);
+  assert.equal((await post(admin, '/agents', { id: '4'.repeat(40), name: 'NoKey' })).error, 'The Girru agent is required.');
   assert.deepEqual((await browser.command({ action: 'agent-rules' })).agentRules['agent-sara'].siteList, ['example.com']);
   await browser.close();
 });

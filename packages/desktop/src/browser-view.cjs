@@ -127,7 +127,8 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     ses.webRequest.onBeforeRequest(async (details, callback) => {
       if (details.url.startsWith('data:') || details.url.startsWith('blob:')) return callback({});
       const tab = Number.isInteger(details.webContentsId) ? [...tabs.values()].find(t => t.view.webContents.id === details.webContentsId) : undefined;
-      if (tab ? tab.agentId === 'owner' : (ownerPartition(partition) && !forAgent)) return callback({});
+      const lent = ownerPartition(partition) && [...agents.values()].some(a => a.rules?.signins === 'owner' && [...tabs.values()].some(t => t.agentId === a.id));
+      if (tab ? tab.agentId === 'owner' : (ownerPartition(partition) && !forAgent && !lent)) return callback({});
       // Requests that name no tab are checked against every agent using this sign-in store.
       const users = tab ? [agents.get(tab.agentId)].filter(Boolean) : [...agents.values()].filter(a => [...tabs.values()].some(t => t.agentId === a.id) && partitionFor(a.id) === partition);
       const blocked = users.some(a => a.rules && !siteAllowed(a.rules, details.url));
@@ -393,7 +394,9 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
           if (typeof body.id !== 'string' || !/^[a-f0-9]{40}$/.test(body.id)) return send(400, { error: 'Invalid identity.' });
           const existing = agents.get(body.id);
           const a = existing || { id: body.id, token: randomBytes(32).toString('hex') };
-          a.girruId = typeof body.agentKey === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(body.agentKey) ? body.agentKey : (a.girruId || null);
+          // The Girru agent id links the owner's rules; without it nothing is registered (no rules, no Browser).
+          if (typeof body.agentKey !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(body.agentKey)) return send(400, { error: 'The Girru agent is required.' });
+          a.girruId = body.agentKey;
           a.rules = await rules.get(a.girruId);
           Object.assign(a, { name: String(body.name || 'Agent').slice(0, 80), department: String(body.department || '').slice(0, 80), workspaceId: typeof body.workspaceId === 'string' ? body.workspaceId.slice(0, 80) : body.id });
           agents.set(a.id, a);
@@ -431,8 +434,16 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     }
     // BR4: before pressing what pays, posts or sends a form, the owner is asked (when the agent's rules say so).
     if (tab && agent.id !== 'playwright') {
-      const target = name === 'browser_click' ? tab.automation.describe?.(args.ref) : (name === 'browser_press_key' && /^enter$/i.test(String(args.key || ''))) || (name === 'browser_type' && args.submit === true) ? (tab.automation.describe?.(name === 'browser_type' ? args.ref : tab.automation.lastField?.()) || { role: 'button', name: '' }) : null;
-      const kind = target ? classify(name === 'browser_click' ? target.role : 'button', target.name, name !== 'browser_click') : null;
+      // Everything that presses a control or sends a form: clicks, ticking boxes in a form fill, Enter or Space,
+      // and typed text with a line break or submit.
+      const pressKey = name === 'browser_press_key' && /^(enter|return|space| |\r|\n)$/i.test(String(args.key || ''));
+      const typedSubmit = name === 'browser_type' && (args.submit === true || /[\r\n]/.test(String(args.text ?? '')));
+      const asks = [];
+      if (name === 'browser_click' || name === 'browser_hover') { if (name === 'browser_click') { const t = tab.automation.describe?.(args.ref) || { role: 'button', name: '' }; asks.push([classify(t.role, t.name), t]); } }
+      else if (pressKey || typedSubmit) { const t = tab.automation.describe?.(name === 'browser_type' ? args.ref : tab.automation.lastField?.()) || { role: 'button', name: '' }; asks.push([classify('button', t.name, true), t]); }
+      else if (name === 'browser_fill_form' && Array.isArray(args.fields)) for (const f of args.fields.slice(0, 50)) if (f && (f.type === 'checkbox' || f.type === 'radio')) { const t = tab.automation.describe?.(f.ref) || { role: 'checkbox', name: '' }; asks.push([classify(['checkbox', 'radio', 'switch'].includes(t.role) ? 'checkbox' : 'button', t.name), t]); }
+      const found = asks.find(([k]) => k && r.ask[k]);
+      const kind = found ? found[0] : null, target = found ? found[1] : null;
       if (kind && r.ask[kind]) {
         let host = ''; try { host = new URL(tab.view.webContents.getURL()).hostname; } catch { /* blank */ }
         const label = await ask([`${agent.name} wants to ${ASK_WORDS[kind]}`, target.name ? `“${target.name.slice(0, 120)}”${host ? ' on ' + host : ''}` : host, 'Asked because of this agent’s Browser rules.'], ['Block', 'Allow once']);
