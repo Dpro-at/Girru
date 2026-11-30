@@ -46,7 +46,7 @@ An open-source operating system for AI agents—bringing your agents, models, to
 
 **🏗️ A product of Dpro. Building since May 2025.**
 
-[🌐 Website](https://girru.dev/) · [⬇️ Download](https://github.com/Dpro-at/Girru/releases) · [🧩 Store](https://github.com/Dpro-at/girru-store) · [✅ Features](FEATURES.md) · [📜 Changelog](https://girru.dev/changelog/) · [🤝 Contribute](CONTRIBUTING.md)
+[🌐 Website](https://girru.dev/) · [⬇️ Download](https://github.com/Dpro-at/Girru/releases) · [🧩 Store](https://github.com/Dpro-at/girru-store) · [✅ Features](FEATURES.md) · [📜 Changelog](https://girru.dev/changelog/) · [🤝 Contribute](CONTRIBUTING.md) · [🚀 Invest](#-invest-in-girru) · [💛 Sponsor](https://github.com/sponsors/9mtm)
 
 </div>
 
@@ -374,21 +374,24 @@ Bring conversations into your workspace through supported integrations.
 
 Each channel has its own setup, credentials, permissions, and supported operations. Consult the documentation for your installed version.
 
-## 🧩 Extend your workspace
+## 🧩 Extend your workspace — real use cases, and your own
 
-Add capabilities through supported apps, extensions, and MCP integrations.
+The **[Girru Store](https://github.com/Dpro-at/girru-store)** is where apps, MCP servers, skills and specialties live. We built the first apps around **real, very different use cases** — to show what Girru can do, and to open the door to what you will build with it:
 
-The [Girru Store](https://github.com/Dpro-at/girru-store) is the separate catalogue for apps, MCP servers, skills, and specialties. Apps and extensions add executable capabilities; skills provide reusable guidance; specialties describe agent jobs. Girru reads the generated catalogue, while installation and tool access remain subject to host compatibility and owner permissions.
+| Use case | What we built |
+|---|---|
+| 🛡️ **Server security** | Watch the servers and sites you own — scans, findings and a server overview |
+| 📣 **Marketing** | SEO reports, content and social planning, and social publishing you approve |
+| 💻 **Daily engineering** | A code editor, a terminal and a full browser beside your agents |
+| 💬 **Channels** | Your messaging channels, added when you need them |
+| 🎮 **Game and 3D design** | GenVR worlds and game production for your agents *(in development)* |
+| 📈 **Trading** | Market tools and trading workflows *(in development)* |
 
-Specialised areas include:
+**Then build your own.** Have your own invoicing system? Build an app or an MCP server for it and connect it to Girru, and your agents work with it directly — one complete agent for your company. The Store already holds dozens of skills and over a hundred specialties, and anyone can contribute new ones.
 
-- 📈 Market tools and trading workflows.
-- 🔎 SEO and research.
-- 🛡️ Security-related workflows.
-- 🖥️ Monitoring and operational tools.
-- 🌍 Creative environments and GenVR integration.
+Girru is made for daily work in **tech companies, large and small — and for freelancers too**.
 
-Configure what your work requires. Each integration has its own permissions, dependencies, availability, and operating requirements.
+Each app has its own permissions, dependencies and requirements, and installation always stays subject to your approval.
 
 ## 🌍 GenVR — worlds your agents can work inside
 
@@ -487,6 +490,18 @@ Visit the **[Releases page](https://github.com/Dpro-at/Girru/releases)** for pub
 For setup instructions, see the [installation guide](docs/INSTALLATION.md).
 
 For source development, start with [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## 🚀 Invest in Girru
+
+Girru already runs real work every day — mine first. Now I'm looking for **strategic investors and partners** who share the vision of open, independent AI that people and companies control themselves.
+
+**With or without investment, Girru keeps going.** I use it in my own work every day, so I will keep building it either way. Investment only makes the work faster: a team, stronger infrastructure, and the roadmap sooner. Funding is an accelerator, not a condition for Girru's future.
+
+If you believe in open-source, user-controlled AI infrastructure, let's talk: **[m.alarade@dpro.at](mailto:m.alarade@dpro.at)**
+
+💛 **Want to support Girru without investing?** [Become a sponsor](https://github.com/sponsors/9mtm) — it helps pay for servers, model testing and more development time.
+
+🌐 [girru.dev](https://girru.dev/)
 
 ## 🤝 Build with us
 
