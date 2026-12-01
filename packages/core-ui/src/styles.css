@@ -4518,12 +4518,26 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .app-shell .meeting-invite-card > span { flex:1; }
 .app-shell .chat-start-meeting { display:inline-flex; align-items:center; gap:6px; min-block-size:26px; padding:0 10px; border-radius:7px; background:color-mix(in srgb,var(--accent) 12%,transparent); color:var(--accent); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 30%,transparent); font-size:12px; font-weight:600; }
 .app-shell .chat-start-meeting:hover { background:color-mix(in srgb,var(--accent) 18%,transparent); }
-/* CHAT-MODES-01: Chat / Code switch at the top of the chat sidebar, then the Chat places. */
-.chat-mode-switch { display:grid; grid-template-columns:1fr 1fr; gap:2px; padding:2px; margin:0 0 8px; border-radius:8px; background:color-mix(in srgb, var(--text) 6%, transparent); }
-.chat-mode-switch button { display:flex; align-items:center; justify-content:center; block-size:26px; border:0; border-radius:6px; background:transparent; color:var(--text-2); }
-.chat-mode-switch button[aria-checked="true"] { background:var(--surface); color:var(--text); box-shadow:0 1px 2px #0003; }
-.chat-nav { display:flex; flex-direction:column; gap:1px; margin:4px 0 8px; }
-.chat-nav-row { display:flex; align-items:center; gap:8px; block-size:30px; padding:0 8px; border:0; border-radius:6px; background:transparent; color:var(--text-2); text-align:start; }
+/* CHAT-MODES-01: the chat sidebar as a desktop chat app: a small Chat / Code switch, the places one per line,
+   then the list under a quiet heading; a row shows its name, and a type icon on the right only when it is not a plain chat. */
+.app-shell .chat-sidebar { display:flex; flex-direction:column; gap:0; }
+.chat-mode-switch { align-self:flex-end; display:inline-grid; grid-template-columns:auto auto; gap:2px; padding:2px; margin:0 0 6px; border-radius:8px; background:color-mix(in srgb, var(--text) 7%, transparent); }
+.chat-mode-switch button { display:flex; align-items:center; justify-content:center; inline-size:30px; block-size:24px; border:0; border-radius:6px; background:transparent; color:var(--text-3); }
+.chat-mode-switch button[aria-checked="true"] { background:var(--surface); color:var(--text); box-shadow:0 1px 2px #0004; }
+.chat-nav { display:flex; flex-direction:column; gap:1px; margin:0 0 14px; }
+.chat-nav-row { display:flex; align-items:center; gap:10px; block-size:32px; padding:0 8px; border:0; border-radius:7px; background:transparent; color:var(--text); font-size:13.5px; text-align:start; }
+.chat-nav-row svg { color:var(--text-2); }
 .chat-nav-row span:first-of-type { flex:1; }
-.chat-nav-row:hover { background:color-mix(in srgb, var(--text) 6%, transparent); }
-.chat-nav-row[aria-pressed="true"] { background:color-mix(in srgb, var(--accent) 14%, transparent); color:var(--text); }
+.chat-nav-row:hover { background:color-mix(in srgb, var(--text) 7%, transparent); }
+.chat-nav-row[aria-pressed="true"] { background:color-mix(in srgb, var(--text) 10%, transparent); }
+.chat-list-head { display:flex; align-items:center; gap:4px; margin:0 0 4px; padding:0 4px 0 8px; }
+.chat-list-title { display:inline-flex; align-items:center; gap:4px; border:0; background:transparent; padding:2px 0; color:var(--text-3); font-size:12px; }
+.chat-list-title svg { transition:transform .15s; }
+.chat-list-title[aria-expanded="false"] svg { transform:rotate(-90deg); }
+.chat-list-more { margin-inline-start:auto; inline-size:24px; block-size:24px; display:inline-flex; align-items:center; justify-content:center; border:0; border-radius:6px; background:transparent; color:var(--text-3); opacity:0; }
+.chat-list-head:hover .chat-list-more, .chat-list-more:focus-visible { opacity:1; }
+.app-shell .chat-sidebar .chat-section-title { display:none; }
+.app-shell .chat-sidebar .chat-row { block-size:32px; border-radius:7px; font-size:13.5px; }
+/* Type icon on the right, and none for a plain chat. */
+.app-shell .chat-sidebar .chat-row-type { order:9; margin-inline-start:auto; color:var(--text-3); }
+.app-shell .chat-sidebar .chat-row-type[aria-label="Chat"] { display:none; }

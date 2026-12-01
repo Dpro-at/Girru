@@ -57,8 +57,8 @@ test('rows are plain names with status only when there is something', () => {
   const state = { access: 'ready', listPhase: 'ready', conversations: list, projects: [], activeId: null, runId: null, sidebar: DEFAULT_PREFS };
   const controller = { subscribe: () => () => {}, getSnapshot: () => state, load() {}, open() {}, loadSidebar() {}, saveSidebar() {} };
   const html = renderToStaticMarkup(React.createElement(ConversationList, { controller, onOpen: () => {}, onNewChat: () => {} }));
-  assert.match(html, /aria-label="Search chats \(⌘F\)"/);
-  assert.match(html, /aria-label="New chat"/);
+  assert.match(html, /title="Search \(⌘F\)"/);
+  assert.match(html, /title="New chat \(⌘N\)"/);
   assert.match(html, />Recents</);
   assert.equal((html.match(/class="chat-row-waits"/g) || []).length, 1);
   assert.match(html, /aria-label="2 waiting for you">2</);
@@ -103,7 +103,7 @@ test('CHAT-MODES-01: a project chat opens the sidebar in Code (projects only); o
   const code = render(list[0].id);
   assert.match(code, /role="radio" aria-checked="true" aria-label="Code"/);
   assert.match(code, /class="chat-project-row"[^>]*title="Girru · \/fiction\/girru"/);
-  assert.doesNotMatch(code, /<span>Meetings<\/span>/); assert.doesNotMatch(code, />Hello</);
+  assert.match(code, /aria-pressed="true" title="Projects"/, 'Projects is the place shown'); assert.doesNotMatch(code, />Hello</); assert.doesNotMatch(code, />Weekly sync</);
   const chatMode = render(list[1].id);
   assert.match(chatMode, /role="radio" aria-checked="true" aria-label="Chat"/);
   assert.match(chatMode, />Recents</); assert.match(chatMode, />Hello</);
