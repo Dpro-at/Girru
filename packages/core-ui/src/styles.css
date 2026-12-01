@@ -4521,9 +4521,6 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 /* CHAT-MODES-01: the chat sidebar as a desktop chat app: a small Chat / Code switch, the places one per line,
    then the list under a quiet heading; a row shows its name, and a type icon on the right only when it is not a plain chat. */
 .app-shell .chat-sidebar { display:flex; flex-direction:column; gap:0; }
-.chat-mode-switch { align-self:flex-end; display:inline-grid; grid-template-columns:auto auto; gap:2px; padding:2px; margin:0 0 6px; border-radius:8px; background:color-mix(in srgb, var(--text) 7%, transparent); }
-.chat-mode-switch button { display:flex; align-items:center; justify-content:center; inline-size:30px; block-size:24px; border:0; border-radius:6px; background:transparent; color:var(--text-3); }
-.chat-mode-switch button[aria-checked="true"] { background:var(--surface); color:var(--text); box-shadow:0 1px 2px #0004; }
 .chat-nav { display:flex; flex-direction:column; gap:1px; margin:0 0 14px; }
 .chat-nav-row { display:flex; align-items:center; gap:10px; block-size:32px; padding:0 8px; border:0; border-radius:7px; background:transparent; color:var(--text); font-size:13.5px; text-align:start; }
 .chat-nav-row svg { color:var(--text-2); }

@@ -90,14 +90,13 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
   const projectName = (id: string | null) => (id ? s.projects.find(p => p.id === id)?.name ?? null : null);
   const chats = s.conversations as readonly Chat[];
   const view = useMemo(() => sections(chats, s.projects.map(p => p.id), q), [chats, s.projects, q]);
-  // CHAT-MODES-01: Chat (ordinary chats, meetings, scheduled) and Code (projects and their chats), like a desktop chat app.
-  const modeOf = (): ChatMode => { const pid = s.conversations.find(c => c.id === s.activeId)?.projectId; return pid && s.projects.some(p => p.id === pid) ? 'code' : s.activeId ? 'chat' : sidebarMode.mode; };
-  const [mode, setModeState] = useState<ChatMode>(modeOf);
-  const setMode = (m: ChatMode) => { sidebarMode.mode = m; setModeState(m); setPlace('recents'); };
-  const [place, setPlace] = useState<'recents' | 'meetings' | 'scheduled'>('recents');
-  // Opening a chat of a project moves the switch to Code; any other chat to Chat.
+  // CHAT-MODES-01: the sidebar shows one place at a time: Recents (ordinary chats), Projects, Meetings or Scheduled.
+  const placeOf = (): ChatPlace => { const pid = s.conversations.find(c => c.id === s.activeId)?.projectId; return pid && s.projects.some(p => p.id === pid) ? 'projects' : sidebarPlace.place === 'projects' && s.activeId ? 'recents' : sidebarPlace.place; };
+  const [place, setPlaceState] = useState<ChatPlace>(placeOf);
+  const setPlace = (p: ChatPlace) => { sidebarPlace.place = p; setPlaceState(p); };
+  // Opening a chat of a project shows Projects; opening another chat from Projects shows Recents.
   const activeProject = s.conversations.find(c => c.id === s.activeId)?.projectId ?? null;
-  useEffect(() => { if (!s.activeId) return; const m: ChatMode = activeProject && s.projects.some(p => p.id === activeProject) ? 'code' : 'chat'; if (m !== sidebarMode.mode) { sidebarMode.mode = m; setModeState(m); } }, [s.activeId, activeProject]);
+  useEffect(() => { if (!s.activeId) return; const inProject = !!activeProject && s.projects.some(p => p.id === activeProject); if (inProject && place !== 'projects') setPlace('projects'); else if (!inProject && place === 'projects') setPlace('recents'); }, [s.activeId, activeProject]);
 
   const open = (c: Chat) => { void controller.open(c.id); onOpen(); };
   const archive = async (c: Chat, archived: boolean) => {
@@ -194,10 +193,6 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
 
   if (s.listPhase === 'loading' && !s.conversations.length) return <p className="session-empty">Loading chats…</p>;
   if (s.listPhase === 'error' && !s.conversations.length) return <p className="session-empty">Chats could not be loaded. <button type="button" className="link-button" onClick={() => void controller.load()}>Try again</button></p>;
-  const modeSwitch = <div className="chat-mode-switch" role="radiogroup" aria-label="Chat or Code">
-    <button type="button" role="radio" aria-checked={mode === 'chat'} aria-label="Chat" title="Chat: conversations, meetings and scheduled chats" onClick={() => setMode('chat')}><UiIcon name="message" size={14}/></button>
-    <button type="button" role="radio" aria-checked={mode === 'code'} aria-label="Code" title="Code: projects and their chats" onClick={() => setMode('code')}><UiIcon name="code" size={14}/></button>
-  </div>;
   // CHAT-MODES-01: the places, one per line, as in a desktop chat app; the count shows only when there is something.
   const navItem = (key: string, icon: UiIconName, label: string, run: () => void, pressed = false, count = 0, shortcut?: string) =>
     <button key={key} type="button" className="chat-nav-row" aria-pressed={pressed || undefined} title={shortcut ? `${label} (${shortcut})` : label} onClick={run}>
@@ -205,24 +200,23 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
   const nav = <nav className="chat-nav" aria-label="Chat places">
     {onNewChat && navItem('new', 'compose', 'New chat', onNewChat, false, 0, '⌘N')}
     {navItem('search', 'search', 'Search', () => { setSearchOpen(v => !v || !!query); setTimeout(() => searchBox.current?.focus(), 0); }, searchOpen || !!query, 0, '⌘F')}
-    {navItem('projects', 'folder', 'Projects', () => setMode('code'), mode === 'code')}
-    {navItem('meetings', 'users', 'Meetings', () => { if (mode !== 'chat') setMode('chat'); setPlace(place === 'meetings' ? 'recents' : 'meetings'); }, mode === 'chat' && place === 'meetings', view.meetings.length)}
-    {navItem('scheduled', 'clock', 'Scheduled', () => { if (mode !== 'chat') setMode('chat'); setPlace(place === 'scheduled' ? 'recents' : 'scheduled'); }, mode === 'chat' && place === 'scheduled', view.scheduled.length)}
+    {navItem('projects', 'folder', 'Projects', () => setPlace(place === 'projects' ? 'recents' : 'projects'), place === 'projects')}
+    {navItem('meetings', 'users', 'Meetings', () => setPlace(place === 'meetings' ? 'recents' : 'meetings'), place === 'meetings', view.meetings.length)}
+    {navItem('scheduled', 'clock', 'Scheduled', () => setPlace(place === 'scheduled' ? 'recents' : 'scheduled'), place === 'scheduled', view.scheduled.length)}
   </nav>;
   const header = (searchOpen || query) ? <div className="chat-sidebar-top">
     <label className="conversation-search"><UiIcon name="search" size={13}/><input ref={searchBox} className="conversation-filter" type="search" placeholder="Search chats" aria-label="Search chats (⌘F)" title="Search chats (⌘F)" value={query}
       maxLength={400} onChange={e => type(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); if (query) type(''); else setSearchOpen(false); } }} onBlur={() => { if (!query) setSearchOpen(false); }}/></label>
   </div> : null;
   const moreItems: MenuItem[] = [...(s.access !== 'denied' ? [{ label: 'New project…', icon: 'folder' as const, run: () => setProjectForm({ id: null }) }] : []), ...sectionItems];
-  const listTitle = mode === 'code' ? 'Projects' : place === 'meetings' ? 'Meetings' : place === 'scheduled' ? 'Scheduled' : 'Recents';
+  const listTitle = place === 'projects' ? 'Projects' : place === 'meetings' ? 'Meetings' : place === 'scheduled' ? 'Scheduled' : 'Recents';
   const listHead = <div className="chat-list-head">
     <button type="button" className="chat-list-title" aria-expanded={!recentsFolded} onClick={() => setRecentsFolded(v => !v)}>{listTitle}<UiIcon name="chevron-down" size={11}/></button>
     <button type="button" className="chat-list-more" aria-label="More for the chat list" title="New project · Edit sidebar" onClick={(e: ReactMouseEvent) => menu.at(e, moreItems)}><UiIcon name="more" size={14}/></button>
   </div>;
-  return <div ref={rootRef} className="conversations chat-sidebar" data-mode={mode}>
+  return <div ref={rootRef} className="conversations chat-sidebar" >
     {/* CH9: a hidden section that needs the owner still shows a small amber dot on the sidebar edge. */}
     {hiddenNeeds && <button type="button" className="chat-edge-dot" aria-label="A hidden section has something waiting for you" title="A hidden section has something waiting for you · Edit sidebar…" onClick={() => setEditing(true)}/>}
-    {modeSwitch}
     {nav}
     {header}
     {continueFrom && <ContinueElsewhere controller={controller} chatId={continueFrom} onDone={() => { setContinueFrom(null); onOpen(); }}/>}
@@ -235,11 +229,11 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
     {editing ? <SidebarEditor prefs={prefs} onDone={p => { setPrefs(p); setEditing(false); }} onCancel={() => setEditing(false)}/>
       : searching ? <SearchResults state={found} projectName={projectName} onOpen={openHit}/>
       : !s.conversations.length ? <p className="session-empty">No chats yet. Start one with New chat.</p>
-      : <>{!q && listHead}{!recentsFolded && (mode === 'code' ? ['projects' as ChatSection, ...(shown.includes('running') ? ['running' as ChatSection] : [])]
+      : <>{!q && listHead}{!recentsFolded && (place === 'projects' ? ['projects' as ChatSection, ...(shown.includes('running') ? ['running' as ChatSection] : [])]
           : place === 'meetings' ? ['meetings' as ChatSection] : place === 'scheduled' ? ['scheduled' as ChatSection]
           : shown.filter(id => !['projects', 'meetings', 'scheduled'].includes(id))).map(body)}
-        {mode === 'code' && !s.projects.some(p => view.projects.has(p.id)) && !q && <p className="session-empty">No project chats yet. Choose a project under the message box, or right-click New chat for a new project.</p>}
-        {mode === 'chat' && place !== 'recents' && !inSection(place).length && <p className="session-empty">{place === 'meetings' ? 'No meetings yet. Start one with Meeting in a chat.' : 'No scheduled chats.'}</p>}
+        {place === 'projects' && !s.projects.some(p => view.projects.has(p.id)) && !q && <p className="session-empty">No project chats yet. Choose a project under the message box, or right-click New chat for a new project.</p>}
+        {(place === 'meetings' || place === 'scheduled') && !inSection(place).length && <p className="session-empty">{place === 'meetings' ? 'No meetings yet. Start one with Meeting in a chat.' : 'No scheduled chats.'}</p>}
         {q && !shown.some(id => inSection(id).length) && <p className="session-empty">No match.</p>}</>}
     <ContextMenu menu={menu.menu} onClose={menu.close}/>
     <Notice toast={toast} onDone={id => setToast(t => (t?.id === id ? null : t))}
@@ -249,9 +243,9 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
 }
 
 const title = (c: Conversation) => c.title || c.preview || 'New chat';
-export type ChatMode = 'chat' | 'code';
-/** The switch's position for this window (it follows the chat you open). */
-const sidebarMode: { mode: ChatMode } = { mode: 'chat' };
+export type ChatPlace = 'recents' | 'projects' | 'meetings' | 'scheduled';
+/** The place shown in this window (it follows the chat you open). */
+const sidebarPlace: { place: ChatPlace } = { place: 'recents' };
 
 /** Splits the chats into the sidebar sections (a chat may also show under Running now). */
 export function sections(chats: readonly Chat[], projectIds: readonly string[], q = '') {

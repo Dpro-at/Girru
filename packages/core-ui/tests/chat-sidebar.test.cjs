@@ -94,19 +94,19 @@ test('meetings have their own section by their names, never under a project or O
   assert.deepEqual(v.projects.get(P).map(c => c.title), ['Chat 4']);
 });
 
-test('CHAT-MODES-01: a project chat opens the sidebar in Code (projects only); otherwise Chat with Meetings, Scheduled and Recents', () => {
+test('CHAT-MODES-01: a project chat shows the Projects place; any other chat shows Recents, with Meetings and Scheduled as places', () => {
   const proj = { id: P, name: 'Girru', folder: '/fiction/girru' };
   const list = [chat(1, { projectId: P, title: 'Fix the footer' }), chat(2, { title: 'Hello' }), chat(3, { title: 'Weekly sync', meeting: { id: 'm1', state: 'active' } })];
   const render = activeId => { const state = { access: 'ready', listPhase: 'ready', conversations: list, projects: [proj], activeId, runId: null, sidebar: DEFAULT_PREFS, projectFilter: '' };
     const controller = { subscribe: () => () => {}, getSnapshot: () => state, loadSidebar() {}, saveSidebar() {} };
     return renderToStaticMarkup(React.createElement(ConversationList, { controller, onOpen() {} })); };
-  const code = render(list[0].id);
-  assert.match(code, /role="radio" aria-checked="true" aria-label="Code"/);
-  assert.match(code, /class="chat-project-row"[^>]*title="Girru · \/fiction\/girru"/);
-  assert.match(code, /aria-pressed="true" title="Projects"/, 'Projects is the place shown'); assert.doesNotMatch(code, />Hello</); assert.doesNotMatch(code, />Weekly sync</);
-  const chatMode = render(list[1].id);
-  assert.match(chatMode, /role="radio" aria-checked="true" aria-label="Chat"/);
-  assert.match(chatMode, />Recents</); assert.match(chatMode, />Hello</);
-  assert.match(chatMode, /<span>Meetings<\/span>/); assert.match(chatMode, /<span>Scheduled<\/span>/);
-  assert.doesNotMatch(chatMode, /class="chat-project-row"/); assert.doesNotMatch(chatMode, />Weekly sync</);
+  const projects = render(list[0].id);
+  assert.doesNotMatch(projects, /chat-mode-switch/, 'no second Chat / Code switch in the sidebar');
+  assert.match(projects, /aria-pressed="true" title="Projects"/);
+  assert.match(projects, /class="chat-project-row"[^>]*title="Girru · \/fiction\/girru"/);
+  assert.doesNotMatch(projects, />Hello</); assert.doesNotMatch(projects, />Weekly sync</);
+  const recents = render(list[1].id);
+  assert.match(recents, />Recents</); assert.match(recents, />Hello</);
+  assert.match(recents, /<span>Meetings<\/span><span class="chat-row-time">1<\/span>/); assert.match(recents, /<span>Scheduled<\/span>/);
+  assert.doesNotMatch(recents, /class="chat-project-row"/); assert.doesNotMatch(recents, />Weekly sync</);
 });
