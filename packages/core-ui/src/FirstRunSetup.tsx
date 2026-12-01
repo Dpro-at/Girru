@@ -231,9 +231,10 @@ export function DiscoveryInventoryView({ result, error = false, onRetry, onNext 
     <dl className="setup-discovery-counts">{(Object.keys(labels) as Array<keyof typeof labels>).map(key => <div key={key}><UiIcon name={key === 'projects' ? 'folder' : key === 'ssh' ? 'key' : key === 'skills' ? 'sparkle' : key === 'mcp' ? 'tool' : 'file'} size={20}/><dt>{labels[key]}</dt><dd>{(result?.counts[key] ?? 0).toLocaleString('en-US')}</dd></div>)}</dl>
     <p className="fine-print">{result?.scanned ?? 0} entries checked{result?.denied ? ` · ${result.denied} ${result.denied === 1 ? 'folder' : 'folders'} denied access` : ''}{result?.unavailable ? ` · ${result.unavailable} ${result.unavailable === 1 ? 'folder' : 'folders'} unavailable` : ''}.</p>
     {result?.limited && <p className="setup-note">Some locations could not be fully searched. The results show what Girru could reach.</p>}
+    {result?.status === 'scanning' && !error && <p className="fine-print">You can go on now. Girru keeps searching in the background.</p>}
     <div className="setup-actions">
       {(error || result?.status === 'error') && <button type="button" onClick={onRetry}>Try again</button>}
-      <button type="button" className="primary" disabled={error || result?.status !== 'done'} onClick={onNext}>Next</button>
+      <button type="button" className="primary" disabled={error || (result?.status !== 'done' && result?.status !== 'scanning')} onClick={onNext}>Next</button>
     </div>
   </section>;
 }
