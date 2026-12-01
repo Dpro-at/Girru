@@ -105,7 +105,8 @@ export const displayName = (u: User): string => u.name ?? u.username;
 type BoundaryNotice = 'published_password' | 'account_inactive' | 'rate_limited' | 'origin_not_allowed' | 'host_not_allowed';
 type GoogleSetup={setupToken:string;name?:string;workspaceType?:'individual'|'company';companyName?:string;companyKind?:string;unifiedWelcome?:true};
 /** What waits for the Terms: a Google start (new owner) or an email owner (SIGNIN-01). */
-type LegalPending={owner?:Omit<OwnerSetupBody,'legalAcceptance'>;setup?:GoogleSetup};
+/** owner: email sign-up; setup: Terms before Google (older setup without the unified welcome); googleNew: Google already said this email is a NEW Girru account. */
+type LegalPending={owner?:Omit<OwnerSetupBody,'legalAcceptance'>;setup?:GoogleSetup;googleNew?:{epoch:number;keep:TokenKeep|undefined}};
 export type SessionState = Readonly<{ mode: Mode; epoch: number; legalConsent?:LegalConsentState; retryAfterSeconds?: number; googleAccountConfirmation?: boolean; setup?: 'checking' | 'required' | 'login' | 'unavailable'; phase: 'signed-out' | 'signing-in' | 'verifying' | 'recovery-codes' | 'authenticated' | 'signing-out'; verification?:Readonly<{method:'totp'|'recovery';expiresAt:number;provider?:'google'}>; user?: User; notice?: BoundaryNotice | 'invalid' | 'denied' | 'limited' | 'unavailable' | 'expired' | 'logout-confirmed' | 'logout-unknown' | 'recovered' | 'google-not-linked' }>;
 import { SessionFailure } from './session-failure';
 export { SessionFailure } from './session-failure';
@@ -539,22 +540,24 @@ export class SessionClient {
   #legalPending:LegalPending|undefined;
   async loginGoogle(setup?:{setupToken:string;name?:string;workspaceType?:'individual'|'company';companyName?:string;companyKind?:string;unifiedWelcome?:true}){
     if(this.#state.mode!=='live'||this.#state.phase!=='signed-out'||(setup?this.#state.setup!=='required':this.#state.setup!=='login')||this.#state.legalConsent?.status==='loading')return;
-    // The Terms/Privacy consent gate is shown only for a NEW owner (setup). A returning sign-in goes straight to Google.
-    if(!setup){await this.#beginGoogle(undefined);return;}
+    // The Terms/Privacy gate is shown only for a NEW Girru account. A returning sign-in goes straight to Google; the unified
+    // welcome asks Google first and shows the Terms only when the email is not yet a Girru account (#beginGoogle).
+    if(!setup||setup.unifiedWelcome){await this.#beginGoogle(setup);return;}
     await this.#loadLegal({setup});}
   /** SIGNIN-01: a new owner by email reads and accepts the same Terms first; the owner is created only after Agree. */
   async createOwnerAfterTerms(input:Omit<OwnerSetupBody,'legalAcceptance'>){
     if(this.#state.mode==='fixture'||this.#state.phase!=='signed-out'||this.#state.setup!=='required'||this.#state.legalConsent?.status==='loading')return;
     await this.#loadLegal({owner:input});}
   async #loadLegal(pending:LegalPending){
-    const generation=++this.#legalGeneration,epoch=this.#state.epoch;this.#legalPending=pending;this.#publish({...this.#state,legalConsent:{status:'loading'}});
-    try{const response=await this.#send('GET','/api/auth/google/policy',undefined,undefined,epoch);if(generation!==this.#legalGeneration||epoch!==this.#state.epoch)return;if(response.status!==200)throw Error();const policy=parseLegalPolicy(response.body);this.#publish({...this.#state,legalConsent:{status:'ready',policy}});}
-    catch{if(generation===this.#legalGeneration&&epoch===this.#state.epoch)this.#publish({...this.#state,legalConsent:{status:'failed'}});}
+    const generation=++this.#legalGeneration,epoch=this.#state.epoch,newGoogleAccount=pending.googleNew?{newGoogleAccount:true as const}:{};this.#legalPending=pending;this.#publish({...this.#state,legalConsent:{status:'loading',...newGoogleAccount}});
+    try{const response=await this.#send('GET','/api/auth/google/policy',undefined,undefined,epoch);if(generation!==this.#legalGeneration||epoch!==this.#state.epoch)return;if(response.status!==200)throw Error();const policy=parseLegalPolicy(response.body);this.#publish({...this.#state,legalConsent:{status:'ready',policy,...newGoogleAccount}});}
+    catch{if(generation===this.#legalGeneration&&epoch===this.#state.epoch)this.#publish({...this.#state,legalConsent:{status:'failed',...newGoogleAccount}});}
   }
-  cancelLegalConsent(){this.#legalGeneration++;this.#legalPending=undefined;this.#publish({...this.#state,legalConsent:undefined});}
-  retryLegalConsent(){const pending=this.#legalPending;if(this.#state.legalConsent?.status!=='failed'||!pending)return;if(pending.owner){this.#publish({...this.#state,legalConsent:undefined});void this.createOwnerAfterTerms(pending.owner);}else void this.loginGoogle(pending.setup);}
+  cancelLegalConsent(){const googleNew=this.#legalPending?.googleNew;this.#legalGeneration++;this.#legalPending=undefined;if(googleNew){this.cancel();return;}this.#publish({...this.#state,legalConsent:undefined});}
+  retryLegalConsent(){const pending=this.#legalPending;if(this.#state.legalConsent?.status!=='failed'||!pending)return;if(pending.googleNew){void this.#loadLegal(pending);return;}if(pending.owner){this.#publish({...this.#state,legalConsent:undefined});void this.createOwnerAfterTerms(pending.owner);}else void this.loginGoogle(pending.setup);}
   async acceptLegalConsent():Promise<{ok:true}|{ok:false;code:OwnerSetupCode|'unavailable'}|undefined>{const policy=this.#state.legalConsent?.status==='ready'?this.#state.legalConsent.policy:undefined,pending=this.#legalPending;if(!policy||!pending)return;const legalAcceptance={accepted:true as const,version:policy.version,contentSha256:policy.contentSha256};this.#legalPending=undefined;
     if(pending.owner){this.#publish({...this.#state,legalConsent:undefined});return this.createOwner({...pending.owner,legalAcceptance});}
+    if(pending.googleNew){const flow=this.#googleFlow,{epoch,keep}=pending.googleNew;if(!flow||epoch!==this.#state.epoch)return;this.#publish({...this.#state,legalConsent:undefined});try{await this.#finishGoogle(flow,epoch,keep,undefined,false,true,legalAcceptance);}catch(error){if(epoch===this.#state.epoch)this.#reset('live','signed-out',googleNotice(error),this.#state.setup);}return;}
     await this.#beginGoogle(pending.setup,legalAcceptance);return;}
   async #beginGoogle(setup:{setupToken:string;name?:string;workspaceType?:'individual'|'company';companyName?:string;companyKind?:string;unifiedWelcome?:true}|undefined,legalAcceptance?:LegalAcceptance){
     if(this.#state.mode!=='live'||this.#state.phase!=='signed-out'||(setup?this.#state.setup!=='required':this.#state.setup!=='login'))return;
@@ -563,7 +566,7 @@ export class SessionClient {
     this.#googlePendingNonce=clientNonce;try{const started=await this.#send('POST','/api/auth/google/start',{kind:setup?'setup':'signin',clientNonce,...setup,...(legalAcceptance?{legalAcceptance}:{})},undefined,epoch);
       if(started.status!==200||!record(started.body)||typeof started.body.flowId!=='string')throw Error();
       const flow={flowId:started.body.flowId,clientNonce,...(setup?{setupToken:setup.setupToken}:{})};this.#googleFlow=flow;this.#googlePendingNonce=undefined;
-      for(let n=0;n<240;n++){if(epoch!==this.#state.epoch)return;const status=await this.#send('POST','/api/auth/google/status',{flowId:flow.flowId,clientNonce},undefined,epoch);if(status.status!==200||!record(status.body)||status.body.state==='failed')throw Error();if(status.body.state==='ready'){if(setup?.unifiedWelcome&&status.body.requiresAccountCreation===true){this.#publish({...this.#state,googleAccountConfirmation:true});return;}await this.#finishGoogle(flow,epoch,keep);return;}await new Promise(resolve=>setTimeout(resolve,1000));}throw Error();
+      for(let n=0;n<240;n++){if(epoch!==this.#state.epoch)return;const status=await this.#send('POST','/api/auth/google/status',{flowId:flow.flowId,clientNonce},undefined,epoch);if(status.status!==200||!record(status.body)||status.body.state==='failed')throw Error();if(status.body.state==='ready'){if(setup?.unifiedWelcome&&status.body.requiresAccountCreation===true){if(legalAcceptance)this.#publish({...this.#state,googleAccountConfirmation:true});else await this.#loadLegal({googleNew:{epoch,keep}});return;}await this.#finishGoogle(flow,epoch,keep);return;}await new Promise(resolve=>setTimeout(resolve,1000));}throw Error();
     }catch(error){if(epoch===this.#state.epoch)this.#reset('live','signed-out',googleNotice(error),this.#state.setup);}
   }
   async confirmGoogleAccountCreation() {
@@ -574,8 +577,8 @@ export class SessionClient {
     try { await this.#finishGoogle(flow,epoch,this.#nextKeep,undefined,false,true); }
     catch(error) { if(epoch===this.#state.epoch)this.#reset('live','signed-out',googleNotice(error),this.#state.setup); }
   }
-  async #finishGoogle(flow:{flowId:string;clientNonce:string;setupToken?:string},epoch:number,keep:TokenKeep|undefined,verification?:{challenge:string;nonce:string;code:string},recovery=false,confirmAccountCreation=false){
-    const response=await this.#send('POST','/api/auth/google/finish',{...flow,...(confirmAccountCreation?{confirmAccountCreation:true}:{}),...(verification?{verification}:{}),...(recovery?{recovery:true}:{})},undefined,epoch);
+  async #finishGoogle(flow:{flowId:string;clientNonce:string;setupToken?:string},epoch:number,keep:TokenKeep|undefined,verification?:{challenge:string;nonce:string;code:string},recovery=false,confirmAccountCreation=false,legalAcceptance?:LegalAcceptance){
+    const response=await this.#send('POST','/api/auth/google/finish',{...flow,...(confirmAccountCreation?{confirmAccountCreation:true}:{}),...(legalAcceptance?{legalAcceptance}:{}),...(verification?{verification}:{}),...(recovery?{recovery:true}:{})},undefined,epoch);
     if(epoch!==this.#state.epoch)return;if(response.status!==200)throw Error(response.status===409&&record(response.body)&&response.body.code==='google_account_not_linked'?GOOGLE_NOT_LINKED:'');const continuation=loginContinuation(response.body);
     if(continuation){if('verificationRequired' in continuation){if(continuation.expiresAt<=Date.now()||continuation.expiresAt>Date.now()+305000||continuation.verificationMethod!==(recovery?'recovery':'totp'))throw Error();this.#verification={email:'',challenge:continuation.challenge,nonce:continuation.nonce,method:continuation.verificationMethod,expiresAt:continuation.expiresAt};this.#googleFlow=flow;this.#publish({...this.#state,phase:'verifying',verification:{method:continuation.verificationMethod,expiresAt:continuation.expiresAt,provider:'google'}});return;}if(!recovery||!verification)throw Error();this.#googleFlow=undefined;keep?.save(null);this.#reset('live','signed-out','recovered','login');return;}
     if(recovery||!record(response.body)||typeof response.body.token!=='string'||!validDeviceToken(response.body.deviceToken))throw Error();const loginUser=user(response.body.user),token=response.body.token;const me=await this.#send('GET','/api/auth/me',undefined,token,epoch);if(epoch!==this.#state.epoch)return;if(me.status!==200||!record(me.body))throw Error();const current=user(me.body.user);if(current.id!==loginUser.id)throw Error();this.#googleFlow=undefined;this.#token=token;this.#keep=keep;keep?.save(token);this.#publish({mode:'live',phase:'authenticated',epoch,user:current});

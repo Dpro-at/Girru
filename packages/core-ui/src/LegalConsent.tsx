@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {canAgreeToPolicy,type LegalPolicy} from './legal-policy-contract.js';
-export interface LegalConsentState {status:'loading'|'ready'|'failed';policy?:LegalPolicy}
+/** newGoogleAccount: Google already confirmed the person and said this email is not yet a Girru account. */
+export interface LegalConsentState {status:'loading'|'ready'|'failed';policy?:LegalPolicy;newGoogleAccount?:true}
 export function LegalConsent({state,onAgree,onCancel,onRetry}:{state:LegalConsentState;onAgree:()=>void;onCancel:()=>void;onRetry:()=>void}){
  const reader=useRef<HTMLDivElement>(null),heading=useRef<HTMLHeadingElement>(null);
  const [readToEnd,setReadToEnd]=useState(false),[checked,setChecked]=useState(false),[showCue,setShowCue]=useState(false);
@@ -10,7 +11,7 @@ export function LegalConsent({state,onAgree,onCancel,onRetry}:{state:LegalConsen
  const ready=state.status==='ready'&&!!state.policy;
  return <section className="legal-consent setup-pane" aria-labelledby="legal-consent-title" onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();onCancel();}}}>
   <h1 id="legal-consent-title" ref={heading} tabIndex={-1}>Before you continue</h1>
-  <p id="legal-read-help">Read the Terms of Use and Privacy Policy, then confirm below. Nothing is created and Google is not opened before you agree.</p>
+  <p id="legal-read-help">{state.newGoogleAccount?'Google confirmed it is you. This email is new to Girru: read the Terms of Use and Privacy Policy, then confirm below. Your account is created only after you agree.':'Read the Terms of Use and Privacy Policy, then confirm below. Nothing is created and Google is not opened before you agree.'}</p>
   <div className="legal-consent-reader-wrap">
    <div className="legal-consent-reader" ref={reader} id="legal-policy-reader" tabIndex={0} role="region" aria-label="Terms of Use and Privacy Policy" aria-describedby="legal-read-help" aria-busy={state.status==='loading'} onScroll={sync}>
     {state.status==='loading'&&<p role="status">Loading the current policies…</p>}
