@@ -112,6 +112,14 @@ The desktop shell starts the backend and UI bridge together on random loopback p
 
 Follow the current first-run flow, including Google verification for a new account. Configure a supported local model or provider through the app's AI tools. A Claude API key is not a universal development prerequisite; local models, supported subscription connections, and API providers have different setup requirements.
 
+### Dev mode with live reload
+
+```sh
+npm --prefix packages/desktop run dev
+```
+
+Runs the same desktop app from source with live reload, in its own development profile (`~/.girru-dev-profile`, or `GIRRU_PROFILE_DIR`): a saved screen file shows in the window in about two seconds without a UI build, a saved backend file restarts the engine, and a saved desktop file starts the app again. `npm run girru:dev` from the repository root does the same. `npm run girru:dev:real` runs it on a copy of your installed Girru's data, so you can sign in with your own account; the original data is never changed. Details are in the [desktop README](packages/desktop/README.md#dev-mode-with-live-reload).
+
 See the [desktop README](packages/desktop/README.md) for startup, workspace selection, optional runtimes, and packaging.
 
 ### Work on UI fixtures only

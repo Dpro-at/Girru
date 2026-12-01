@@ -6,7 +6,7 @@
   "stepPhone": "Phone",
   "stepsLabel": "Setup steps",
   "terminalLabel": "Terminal · {name}",
-  "terminalNote": "{name}: running in Girru's terminal. You can watch it here.",
+  "terminalNote": "{name}: running here. You can type in the terminal.",
   "saveChoiceFailed": "Could not save your choice. Try again.",
   "saveStepFailed": "Could not save this step. Try again before continuing.",
   "finishFailed": "Could not finish setup. Try again.",
@@ -65,5 +65,14 @@
   "sizeGb": "{size} GB",
   "ollamaNote": "Girru runs local models with Ollama, a free program. {download}, open it once, then come back and press Install.",
   "downloadOllama": "Download Ollama",
-  "finishing": "Finishing setup…"
+  "finishing": "Finishing setup…",
+  "terminalWidth": "Terminal width",
+  "terminalResize": "Drag to resize · double-click to reset",
+  "toolSignedInClose": "{name} is signed in. Close the terminal, then press Continue.",
+  "toolWaiting": "Waiting for {name}. The row turns green by itself.",
+  "inTerminal": "In terminal",
+  "inTerminalLabel": "{name} is in the terminal",
+  "showTerminal": "Show terminal",
+  "signInAgain": "Sign in again",
+  "installAgain": "Install again"
 }

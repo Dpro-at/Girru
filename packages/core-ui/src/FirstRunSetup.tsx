@@ -2,7 +2,7 @@ import {JoinStart, NameThisComputer, SetupRoad, quietDiscovery, readSetupEntry, 
 import {useAccountStatus} from './ComputerJoin';
 import { DiscoveryStream } from './DiscoveryStream';
 import { SetupOrb } from './SetupOrb';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import type { SessionClient } from './session';
 import { UiIcon } from './ui-icons';
 import { ClaudeCodeIcon, CodexIcon, GeminiIcon } from './brand-icons';
@@ -65,15 +65,48 @@ export function setupTab<T extends { key: string }>(tabs: { getSnapshot(): { tab
   if (free) { tabs.select(free.key); return free; }
   return tabs.add();
 }
+/** SETUP-TERM-01 (board approved 2026-12-01): the setup terminal is a side panel the owner can resize. */
+export const SETUP_TERM_DEFAULT = 520;
+export const SETUP_TERM_MIN = 360;
+const SETUP_TERM_KEY = 'girru.setupTerminalWidth';
+/** A panel width kept between 360 px and 70% of the window. */
+export function clampSetupTermWidth(width: number, windowWidth: number): number {
+  const max = Math.max(SETUP_TERM_MIN, Math.floor(windowWidth * 7 / 10));
+  return Math.round(Math.min(max, Math.max(SETUP_TERM_MIN, Number.isFinite(width) ? width : SETUP_TERM_DEFAULT)));
+}
+const savedSetupTermWidth = () => { try { const v = Number(localStorage.getItem(SETUP_TERM_KEY)); return v > 0 ? v : SETUP_TERM_DEFAULT; } catch { return SETUP_TERM_DEFAULT; } };
+/** ⇧⌘↩ (⇧Ctrl↩ on Windows and Linux) maximizes or restores the setup terminal. */
+export const isSetupTermMaxKey = (e: { key: string; shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }) => e.key === 'Enter' && e.shiftKey && (e.metaKey || e.ctrlKey);
+
 /** Runs a fixed command in Girru's terminal when the owner presses Install or Sign in (Mohamed 2026-10-30: no extra Enter); the output stays in view. */
 export function useSetupTerminal(client: SessionClient) {
   const { t: tx } = useI18n();
   const t = useMemo(() => ({ tabs: new TerminalTabs(client), prefs: new TerminalPrefsController(client) }), [client]);
   const [shown, setShown] = useState<string | null>(null);
+  const [label, setLabel] = useState<string | null>(null);
+  const [maximized, setMaximized] = useState(false);
+  const [width, setWidth] = useState(savedSetupTermWidth);
   const used = useMemo(() => new Set<string>(), [t]);
   useEffect(() => () => t.tabs.dispose(), [t]);
-  const type = (label: string, command: string) => {
-    setShown(label);
+  const close = () => { setShown(null); setMaximized(false); };
+  const show = () => { if (label) setShown(label); };
+  const resize = (next: number, save = true) => {
+    const w = clampSetupTermWidth(next, window.innerWidth);
+    setWidth(w);
+    if (save) try { localStorage.setItem(SETUP_TERM_KEY, String(w)); } catch { /* kept for this window only */ }
+  };
+  // Esc closes the panel unless the terminal itself has the keys (a tool may need Esc); ⇧⌘↩ maximizes or restores.
+  useEffect(() => {
+    if (!shown) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (isSetupTermMaxKey(e)) { e.preventDefault(); e.stopPropagation(); setMaximized(v => !v); return; }
+      if (e.key === 'Escape' && !(document.activeElement as Element | null)?.closest?.('.term-body')) { e.preventDefault(); close(); }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [shown]);
+  const type = (name: string, command: string) => {
+    setShown(name); setLabel(name);
     const tab = setupTab(t.tabs, used);
     if (!tab) return;
     used.add(tab.key);
@@ -81,11 +114,30 @@ export function useSetupTerminal(client: SessionClient) {
     let typed = false;
     const off = tab.terminal.onOutput(() => { if (typed) return; typed = true; setTimeout(() => { off(); tab.terminal.write(CLEAR_LINE + command + '\r'); }, 150); });
   };
-  const pane = shown ? <div className="setup-terminal" aria-label={tx('setup.terminalLabel', { name: shown })}>
-    <p className="setup-terminal-note"><UiIcon name="terminal" size={13}/>{tx('setup.terminalNote', { name: shown })}</p>
-    <TerminalPane tabs={t.tabs} prefs={t.prefs} projectId={null} maximized={false} onToggleMax={() => {}} onClose={() => setShown(null)}/>
-  </div> : null;
-  return { type, pane, open: !!shown };
+  const startDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const grip = e.currentTarget; grip.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) => resize(window.innerWidth - ev.clientX, false);
+    const up = (ev: PointerEvent) => { grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); resize(window.innerWidth - ev.clientX); };
+    grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up);
+  };
+  const gripKey = (e: ReactKeyboardEvent) => {
+    const step = e.key === 'ArrowLeft' ? 20 : e.key === 'ArrowRight' ? -20 : 0;
+    if (step) { e.preventDefault(); resize(width + step); }
+    else if (e.key === 'Home') { e.preventDefault(); resize(SETUP_TERM_DEFAULT); }
+  };
+  const pane = (status?: ReactNode) => shown ? <aside className="setup-terminal" aria-label={tx('setup.terminalLabel', { name: shown })} data-max={maximized || undefined}>
+    {!maximized && <div className="setup-terminal-grip" role="separator" aria-orientation="vertical" aria-label={tx('setup.terminalWidth')} tabIndex={0}
+      aria-valuenow={width} aria-valuemin={SETUP_TERM_MIN} title={tx('setup.terminalResize')}
+      onPointerDown={startDrag} onDoubleClick={() => resize(SETUP_TERM_DEFAULT)} onKeyDown={gripKey}/>}
+    <div className="setup-terminal-body">
+      <TerminalPane tabs={t.tabs} prefs={t.prefs} projectId={null} maximized={maximized} onToggleMax={() => setMaximized(v => !v)} onClose={close} canAddTabs={false} maxShortcut="⇧⌘↩"/>
+      <p className="setup-terminal-note" role="status">{status ?? <><UiIcon name="terminal" size={13}/>{tx('setup.terminalNote', { name: shown })}</>}</p>
+    </div>
+  </aside> : null;
+  /** Placed on the setup window: the list makes room for the panel, or the panel fills the window. */
+  const shell = { 'data-setup-term': shown ? (maximized ? 'max' : 'side') : undefined, style: shown ? { ['--setup-term-w' as string]: `${width}px` } : undefined };
+  return { type, pane, show, close, shell, label, open: !!shown };
 }
 
 export function FirstRunSetup({ client, initialStep, workspaceType: initialType, companyName: initialName, companyKind, onDone }: { client: SessionClient; initialStep: FirstRunStep; workspaceType?: WorkspaceType; companyName?: string; companyKind?: string; onDone: (chatId: string | null) => void }) {
@@ -157,7 +209,7 @@ export function FirstRunSetup({ client, initialStep, workspaceType: initialType,
     }
   };
   const appearance = useAppTheme();
-  return <div className="shell app-shell first-run-shell" data-theme={appearance.theme} lang={i18n.lang} dir={i18n.dir}><main className="first-run-setup" aria-label={t('setup.windowLabel')}>
+  return <div className="shell app-shell first-run-shell" data-theme={appearance.theme} lang={i18n.lang} dir={i18n.dir} {...terminal.shell}><main className="first-run-setup" aria-label={t('setup.windowLabel')}>
     {!named ? <NameThisComputer client={client} onDone={() => setNamed(true)}/>
     : entry === 'signin' ? <JoinStart client={client} onFresh={() => { writeSetupEntry(null); setEntry(null); setAlone(true); }} onSame={(from, comes, name) => { writeSetupEntry('same'); setJoined({ from, comes, name }); setEntry('same'); }}/>
     : entry === 'same' ? <>
@@ -255,17 +307,25 @@ function ToolsStep({ client, terminal, onNext, transferSource }: { client: Sessi
   const [failed, setFailed] = useState(false);
   const read = async () => { const r = await get<{ tools: AiTool[] }>(client, '/api/first-run/tools'); if (r) { setTools(r.tools); setFailed(false); } else if (!tools) setFailed(true); };
   useEffect(() => { void read(); }, [client]);
+  // Leaving this step hides the panel (its shells keep running), so the next step gets the whole window.
+  useEffect(() => () => terminal.close(), []);
   // While the terminal is open, look again every few seconds: a row turns green by itself after sign-in.
   useEffect(() => { if (!terminal.open) return; const timer = setInterval(() => void read(), 3000); return () => clearInterval(timer); }, [terminal.open]);
   const none = !!tools && !tools.some(tool => tool.installed);
+  const working = tools?.find(tool => tool.name === terminal.label);
+  const terminalStatus = !working ? undefined : working.signedIn
+    ? <span data-state="ok"><UiIcon name="check" size={13}/>{t('setup.toolSignedInClose', { name: working.name })}</span>
+    : <><UiIcon name="clock" size={13}/>{t('setup.toolWaiting', { name: working.name })}</>;
   return <section className="setup-pane" aria-label={t('setup.toolsTitle')}>
     <h2>{t('setup.toolsTitle')}</h2>
     <p>{none ? t('setup.toolsNone') : t('setup.toolsChoose')}</p>
-    {!tools ? (failed ? <p role="alert">{t('setup.toolsCheckFailed')}</p> : <p role="status">{t('setup.lookingAtComputer')}</p>) : <ul className="setup-rows">{tools.map(tool => <li key={tool.id} className="setup-row">
+    {!tools ? (failed ? <p role="alert">{t('setup.toolsCheckFailed')}</p> : <p role="status">{t('setup.lookingAtComputer')}</p>) : <ul className="setup-rows">{tools.map(tool => <li key={tool.id} className="setup-row" data-active={(terminal.open && terminal.label === tool.name) || undefined}>
       <span className="setup-mark" data-tool={tool.id} aria-hidden="true">{tool.id === 'claude' ? <ClaudeCodeIcon size={18}/> : tool.id === 'codex' ? <CodexIcon size={18}/> : <GeminiIcon size={18}/>}</span>
       <span className="setup-row-text"><b>{tool.name}</b><small data-state={tool.signedIn ? 'ok' : tool.installed ? 'warn' : undefined}>
         {tool.signedIn ? t('setup.toolSignedIn') : tool.installed ? t('setup.toolNotSignedIn') : tool.needs === 'node' ? t('setup.toolNeedsNode') : t('setup.toolNotInstalled')}</small></span>
       {tool.signedIn ? <UiIcon name="check" size={16}/>
+        : terminal.label === tool.name && terminal.open ? <button type="button" className="setup-in-terminal" aria-label={t('setup.inTerminalLabel', { name: tool.name })} disabled>{t('setup.inTerminal')}</button>
+        : terminal.label === tool.name ? <span className="setup-row-actions"><button type="button" className="setup-in-terminal" onClick={terminal.show}><UiIcon name="terminal" size={13}/>{t('setup.showTerminal')}</button>{(tool.installed || tool.install) && <button type="button" onClick={() => terminal.type(tool.name, tool.installed ? tool.signIn : tool.install!)}>{t(tool.installed ? 'setup.signInAgain' : 'setup.installAgain')}</button>}</span>
         : tool.installed ? <button type="button" onClick={() => terminal.type(tool.name, tool.signIn)}>{t('setup.signIn')}</button>
         : tool.install ? <button type="button" onClick={() => terminal.type(tool.name, tool.install!)}><UiIcon name="download" size={13}/>{t('setup.install')}</button> : null}
     </li>)}
@@ -277,7 +337,7 @@ function ToolsStep({ client, terminal, onNext, transferSource }: { client: Sessi
         {modelsOpen && <LocalModelPicker client={client} terminal={terminal}/>}
       </li>
     </ul>}
-    {terminal.pane}
+    {terminal.pane(terminalStatus)}
     {transferSource && <p className="fine-print">{t('setup.transferNote', { computer: transferSource })}</p>}
     <div className="setup-actions">{failed && !tools && <button type="button" onClick={() => { setFailed(false); void read(); }}>{t('setup.tryAgain')}</button>}<button type="button" className="primary" disabled={!tools && !failed} onClick={onNext}>{t('setup.continue')}</button></div>
   </section>;

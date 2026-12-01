@@ -21,7 +21,7 @@ const xtermOptions = (p: TerminalPrefs) => ({
  * (new tab, clear, settings, maximize) and a status line. The look is the
  * owner's saved terminal settings, applied live.
  */
-export function TerminalPane({ tabs, prefs, projectId, maximized, onToggleMax, onClose }: { tabs: TerminalTabs; prefs: TerminalPrefsController; projectId: string | null; maximized: boolean; onToggleMax: () => void; onClose?: () => void }) {
+export function TerminalPane({ tabs, prefs, projectId, maximized, onToggleMax, onClose, canAddTabs = true, maxShortcut }: { tabs: TerminalTabs; prefs: TerminalPrefsController; projectId: string | null; maximized: boolean; onToggleMax: () => void; onClose?: () => void; canAddTabs?: boolean; maxShortcut?: string }) {
   const t = useSyncExternalStore(tabs.subscribe, tabs.getSnapshot, tabs.getSnapshot);
   const p = useSyncExternalStore(prefs.subscribe, prefs.getSnapshot, prefs.getSnapshot);
   const [settings, setSettings] = useState(false);
@@ -113,14 +113,14 @@ export function TerminalPane({ tabs, prefs, projectId, maximized, onToggleMax, o
     <div className="term-bar">
       <div className="term-tabs" role="tablist" aria-label="Terminals">
         {t.tabs.map(x => <TabButton key={x.key} n={x.n} terminal={x.terminal} active={x.key === t.active} onSelect={() => tabs.select(x.key)} onClose={() => closeTab(x.key)}/>)}
-        <button type="button" className="term-tool" aria-label="New terminal" title={!tabs.canAdd() ? `Up to ${MAX_TERMINAL_TABS} terminals` : 'New terminal (⌃⇧`)'}
-          disabled={!tabs.canAdd()} onClick={() => tabs.add()}><UiIcon name="plus" size={12}/></button>
+        {canAddTabs && <button type="button" className="term-tool" aria-label="New terminal" title={!tabs.canAdd() ? `Up to ${MAX_TERMINAL_TABS} terminals` : 'New terminal (⌃⇧`)'}
+          disabled={!tabs.canAdd()} onClick={() => tabs.add()}><UiIcon name="plus" size={12}/></button>}
       </div>
       <div className="term-actions">
         <button type="button" className="term-tool" aria-label="Stop" title="Stop what runs here (⌃C)" disabled={!active} onClick={() => active?.terminal.write('\x03')}><UiIcon name="stop" size={12}/></button>
         <button type="button" className="term-tool" aria-label="Clear" title="Clear the screen" disabled={!active} onClick={() => active?.terminal.clear()}><UiIcon name="eraser" size={12}/></button>
         <button type="button" className="term-tool" aria-label="Terminal settings" aria-expanded={settings} title="Theme, font and cursor" onClick={() => setSettings(v => !v)}><UiIcon name="gear" size={12}/></button>
-        <button type="button" className="term-tool" aria-label={maximized ? 'Restore' : 'Maximize'} title={maximized ? 'Restore' : 'Maximize'} onClick={onToggleMax}><UiIcon name={maximized ? 'shrink' : 'expand'} size={12}/></button>
+        <button type="button" className="term-tool" aria-label={maximized ? 'Restore' : 'Maximize'} title={`${maximized ? 'Restore' : 'Maximize'}${maxShortcut ? ` (${maxShortcut})` : ''}`} aria-pressed={maximized} onClick={onToggleMax}><UiIcon name={maximized ? 'shrink' : 'expand'} size={12}/></button>
         {onClose && <button type="button" className="term-tool" aria-label="Hide terminal" title="Hide terminal (shells keep running)" onClick={onClose}><UiIcon name="close" size={11}/></button>}
       </div>
     </div>

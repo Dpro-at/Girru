@@ -19,7 +19,9 @@
     "dist:mac": "electron-builder --mac dmg zip --publish never",
     "dist:dir": "electron-builder --dir --publish never",
     "dist:win": "electron-builder --win nsis --publish never",
-    "dist:linux": "electron-builder --linux AppImage --publish never"
+    "dist:linux": "electron-builder --linux AppImage --publish never",
+    "dev": "node scripts/dev.cjs",
+    "dev:real": "node scripts/dev.cjs --real-copy"
   },
   "devDependencies": {
     "electron": "44.9.3",

@@ -467,3 +467,22 @@ test('embedded desktop bridge serves only its selected workspace Store renderer 
  const one=await first.request('/store-apps/trading/client.js?v='+a.sha),two=await second.request('/store-apps/trading/client.js?v='+b.sha);
  assert.equal(one.status,200);assert.equal(one.text,a.bytes.toString());assert.equal(two.status,200);assert.equal(two.text,b.bytes.toString());assert.equal((await first.request('/store-apps/trading/client.js?v='+b.sha)).status,409);
 });
+
+test('dev mode forwards pages and modules to the local Vite server and allows only its reload socket', async t => {
+  const seen = [];
+  const vite = http.createServer((req, res) => { seen.push({ url: req.url, host: req.headers.host, auth: req.headers.authorization ?? null }); res.setHeader('Content-Type', req.url === '/' ? 'text/html' : 'text/javascript'); res.setHeader('Set-Cookie', 'leak=1'); res.end(req.url === '/' ? '<html>dev</html>' : 'export {}'); });
+  const vitePort = await listen(vite); t.after(() => close(vite));
+  const app = createApplicationServer({ channel: 'candidate', upstreamPort: 1, devUiPort: vitePort });
+  const port = await listen(app); t.after(() => close(app));
+  const get = path => new Promise((resolve, reject) => http.get({ host: '127.0.0.1', port, path, headers: { Origin: `http://127.0.0.1:${port}` } }, res => { const c = []; res.on('data', d => c.push(d)); res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, text: Buffer.concat(c).toString() })); }).on('error', reject));
+  const page = await get('/memory');
+  assert.equal(page.status, 200); assert.equal(page.text, '<html>dev</html>');
+  assert.match(page.headers['content-security-policy'], new RegExp(`connect-src 'self' ws://127\\.0\\.0\\.1:${vitePort};`));
+  assert.match(page.headers['content-security-policy'], /script-src 'self';/, 'scripts stay same-origin');
+  assert.equal(page.headers['set-cookie'], undefined, 'only content headers come through');
+  const mod = await get('/src/main.tsx?t=123');
+  assert.equal(mod.status, 200);
+  assert.deepEqual(seen.map(s => s.url), ['/', '/src/main.tsx?t=123']);
+  assert.ok(seen.every(s => s.host === `127.0.0.1:${vitePort}` && s.auth === null));
+  assert.throws(() => createApplicationServer({ channel: 'candidate', upstreamPort: 1, devUiPort: 'http://evil.invalid' }));
+});

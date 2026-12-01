@@ -29,7 +29,7 @@ export function ReplyAppsSettings({client,onOpenChat,onOpenStore}:{client:Sessio
    const note=tool?(tool.signedIn?'Installed · signed in':tool.installed?'Installed · sign in to use it in Chat':tool.needs==='node'?'Not installed · needs Node.js first':tool.install?'Not installed':signIn):ready?'Signs in from your terminal':signIn;
    const action=tool&&!tool.signedIn?(tool.installed?<button type="button" onClick={()=>terminal.type(name,tool.signIn)}>Sign in</button>:tool.install?<button type="button" onClick={()=>terminal.type(name,tool.install!)}><UiIcon name="download" size={13}/>Install</button>:null):null;
    return <div className="preference-row" key={id}><span className="preference-icon"><Icon size={18}/></span><div className="preference-label"><strong>{name}</strong><small>{note}{line&&app&&<> · <button type="button" className="link-button" onClick={()=>onOpenStore?onOpenStore(app):setSheet(app)}>{line}</button></>}</small></div>{action}<span className="preference-status st-state" data-state={state}><i aria-hidden="true"/>{label}</span></div>;})}
-  {terminal.pane}
+  {terminal.pane()}
   <PreferenceRow title="Reply source" description="Choose the app used for a conversation in Chat." icon="message"><button type="button" className="tool" title="Refresh coding app availability" aria-label="Refresh coding app availability" onClick={()=>{setApps(null);setTools(null);setRefresh(n=>n+1);}}><UiIcon name="refresh" size={14}/></button>{onOpenChat&&<button type="button" onClick={onOpenChat}>Open Chat</button>}</PreferenceRow>
   {sheet&&plugins&&<PluginsSheet app={sheet} items={plugins} onClose={()=>setSheet(null)}/>}</PreferenceGroup>;
 }

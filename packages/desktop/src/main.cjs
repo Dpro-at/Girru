@@ -19,6 +19,10 @@ const { pathToFileURL } = require('node:url');
 const { createLocalRuntime, restartLocalRuntime, openLog } = require('./local-runtime.cjs');
 const { startProblemOf, failedParams, workspaceStartReason } = require('./start-problem.cjs');
 const { resolvePayload, backendArgs, checkPayload } = require('./payload.cjs');
+// Desktop dev mode (source only, `npm run dev`): live UI reload, engine restart on backend saves, relaunch on desktop saves.
+const devModule = require('./dev-mode.cjs');
+const dev = devModule.devMode({ packaged: app.isPackaged });
+let devVite = null, devWatchers = [], devRelaunch = false;
 const { loadSettings, saveSettings, remoteOrigin } = require('./settings.cjs');
 const { installNabuEditor } = require('./nabu-editor.cjs');
 const { pageText } = require('./page-text.cjs');
@@ -203,7 +207,7 @@ async function startLocal() {
   await showPage('starting.html', { status: 'Checking the installation files…' });
   try {
     const payload = resolvePayload({ packaged: app.isPackaged, resourcesPath: process.resourcesPath });
-    const problems = checkPayload(payload);
+    const problems = checkPayload(payload).filter(problem => !(dev && problem === 'app UI not built'));
     if (problems.length) return showPage('failed.html', { reason: problems.join(', ') });
     startupStatus('Preparing your workspace…');
     log = log || openLog(path.join(app.getPath('userData'), 'logs', 'backend.log'));
@@ -224,11 +228,12 @@ async function startLocal() {
       memoryControlBootstrap:async()=>{if(nativeControl.kind!=='new-app-owned-control')return {control:null,selection:{selected:false,profileId:null,mode:'none'}};if(!nativeControl.isCurrent())throw new Error('memory_control_bootstrap_unavailable');const selection=await memoryOwnerFactory.selectionState(),control=await nativeControlAuthority.bootstrap({launchId:controlLaunchId});if(!nativeControl.isCurrent())throw new Error('memory_control_bootstrap_unavailable');return {control,selection};},
       node: payload.node,
       // No short start limit: backend-process waits while the engine keeps making progress (slow first starts on Windows).
+      ...(dev ? { bridgePort: dev.uiPort + 1 } : {}),
       args: backendArgs(payload.backendDir),
       cwd: path.basename(dataDir()) === '.data' ? path.dirname(dataDir()) : dataDir(),
       dataDir: dataDir(),
       extraEnv: { MCP_SERVERS_DIR: mcpServersDir(), DPRO_BROWSER_CONNECTION_FILE:browserRuntime.connectionFile, AGENT_TERMINAL: 'true', DPRO_SUBSCRIPTION_CHAT: '1', GIRRU_APP_RUNTIMES_DIR: appRuntimesDir(), GIRRU_CODE_RUNTIME_BUNDLED: codeRuntime()?.source === 'bundled' ? '1' : '0', ...(path.basename(dataDir()) === '.data' ? { AGENT_PLAYER_DATA_DIR: undefined } : {}) },
-      createBridge: ({ upstreamPort, launchToken }) => createApplicationServer({ packageRoot: payload.coreUiDir, genvrRuntimesDir:appRuntimesDir(), storeAppsDataDir:dataDir(), channel: 'candidate', upstreamPort, launchToken, browserController:browserRuntime }),
+      createBridge: ({ upstreamPort, launchToken }) => createApplicationServer({ devUiPort: dev ? dev.uiPort : null, packageRoot: payload.coreUiDir, genvrRuntimesDir:appRuntimesDir(), storeAppsDataDir:dataDir(), channel: 'candidate', upstreamPort, launchToken, browserController:browserRuntime }),
       onLog: line => log.write(line),
       onBackendExit: ({ code, signal }) => {
         // Restore and Store runtime changes rebuild both the engine and its UI bridge.
@@ -238,6 +243,7 @@ async function startLocal() {
         runtime = null;
       },
     });
+    if (dev && !devVite) { startupStatus('Starting the live UI server…'); devVite = await devModule.startViteServer({ coreUiDir: payload.coreUiDir, port: dev.uiPort, node: payload.node, onLog: line => log.write(line) }); }
     startupStatus('Starting the local engine…');
     const slowStart = setTimeout(() => startupStatus('The first start on this computer can take a few minutes…'), 20_000);
     let started;
@@ -246,6 +252,7 @@ async function startLocal() {
     startupStatus('Opening your workspace…');
     await mainWindow.loadURL(started.url);
     updater?.startedFine(); // STORE-MAP-01 P3: this version works, the one it replaced can go
+    if (dev && !devWatchers.length) watchForDevChanges(payload);
   } catch (error) {
     runtime = null;
     log?.write(`start failed: ${error.message}`);
@@ -271,6 +278,27 @@ async function stopLocal() {
 }
 
 // A failure while choosing or preparing the workspace shows the failed page instead of leaving the start page waiting.
+/** Dev mode: a saved backend file restarts the engine; a saved desktop file relaunches the app. UI files reload through Vite. */
+function watchForDevChanges(payload) {
+  // A live reload drops the one-time setup code from the address; until the owner exists, hand the reloaded page a fresh one.
+  mainWindow?.webContents.on('did-navigate', (_event, url) => {
+    if (!appOrigin || url !== `${appOrigin}/`) return;
+    const code = require('./setup-code.cjs').issueSetupCode(dataDir());
+    if (code) void mainWindow.loadURL(`${appOrigin}/#setup=${code}`);
+  });
+  devWatchers.push(devModule.watchSources({ dirs: [path.join(payload.backendDir, 'src')], onChange: files => {
+    if (quitting || !runtime) return;
+    log?.write(`dev: ${files.length} backend file(s) changed; restarting the engine`);
+    const previous = runtime; runtime = null;
+    void restartLocalRuntime(previous, startLocal, () => quitting).catch(error => log?.write(`dev restart failed: ${error.message}`));
+  } }));
+  // The app's UI server (core-ui/scripts) runs inside this process too, so its changes also relaunch.
+  devWatchers.push(devModule.watchSources({ dirs: [__dirname, path.join(payload.coreUiDir, 'scripts')], onChange: () => {
+    if (quitting) return;
+    log?.write('dev: desktop files changed; relaunching');
+    devRelaunch = true; app.quit();
+  } }));
+}
 async function applyMode() {
   try { return await chooseMode(); }
   catch (error) {
@@ -699,13 +727,15 @@ app.on('before-quit', event => {
       catch { log?.write('Session storage could not be flushed before shutdown.'); }
       // Each step runs even when an earlier one fails, so this computer's keys are always unlocked for the next start.
       try { await stopLocal(); } catch (error) { log?.write(`Local stop failed before quit: ${error.message}`); }
+      for (const close of devWatchers.splice(0)) close();
+      devVite?.stop(); devVite = null;
       try { await desktopDeviceCustody?.close(); } catch (error) { log?.write(`Device keys could not be released: ${error.message}`); }
       try { nativeControlAuthority?.close(); } catch { /* closing anyway */ } nativeControlAuthority=null;nativeControlRoot=null;nativeControlLease=null;
     }
     return true;
   })
     .catch(error => { quitting = false; if (log) log.write(`stop failed: ${error.message}`); editorLog?.write(`Editor shutdown failed: ${error.message}`); return false; })
-    .then(allowed => { if (allowed === false) return; stopped = true; if (log) log.close(); editorLog?.close(); app.quit(); });
+    .then(allowed => { if (allowed === false) return; stopped = true; if (log) log.close(); editorLog?.close(); if (devRelaunch) app.exit(devModule.RELAUNCH_CODE); else app.quit(); });
 });
 
 app.on('web-contents-created', (_event, contents) => {
