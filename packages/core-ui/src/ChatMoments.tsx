@@ -28,7 +28,7 @@ export type Moments = {
   client?: SessionClient; conversationId?: string | null; agentName?: (id?: string) => string;
   /** CH6: an agent's short description, whose sub-agent it is, and the step each delegated agent runs now (while a reply works). */
   agentAbout?: (id?: string) => string | undefined; subAgentOf?: (id?: string) => string | undefined; steps?: readonly { agentId: string; tool: string; at: string }[];
-  onSwitchAuto?: () => void; onStartFresh?: (summary: string) => void; onReviewChanges?: () => void; onReviewFile?:(messageId:string,path:string,changes:WireChanges)=>void; onChanged?: () => void; onDecided?: () => void; onOpenApprovals?: () => void; onStop?: () => void;
+  onSwitchAuto?: () => void; onSignIn?: (notice: string) => void; onStartFresh?: (summary: string) => void; onReviewChanges?: () => void; onReviewFile?:(messageId:string,path:string,changes:WireChanges)=>void; onChanged?: () => void; onDecided?: () => void; onOpenApprovals?: () => void; onStop?: () => void;
   /** CH3 ⇧⌘Z: each changes card on screen, by message id — whether its changes are undone, and its own Redo. */
   changeCards?: Map<string, { undone: boolean; redo: () => void }>;
   /** CH6/CH10 team moments: put text in the box (never sent by itself), open an agent's page, open what an agent may do for one action. */
@@ -72,7 +72,11 @@ export function NoticeCard({ part }: { part: Extract<Part, { kind: 'notice' }> }
   if (part.code === 'choices') { const options = (part.text ?? '').split('\n').map(t => t.trim()).filter(Boolean).slice(0, 8);
     return options.length ? <div className="moment-choices" role="group" aria-label="Quick answers">{options.map(o => <button key={o} type="button" className="moment-choice" disabled={!m.onDraft} onClick={() => m.onDraft?.(o)}>{o}</button>)}</div> : null; }
   if (part.code === 'images_not_seen') return <p className="moment-line"><UiIcon name="image" size={12}/>{part.text ?? 'This model does not see images in this chat.'}</p>;
-  if (part.code === 'not_signed_in') return <p className="moment-line"><UiIcon name="alert" size={12}/>{part.text ?? 'The coding app is not signed in on this computer.'}</p>;
+  // A coding app that is not signed in: one click opens Girru's Terminal with its own sign-in command running.
+  if (part.code === 'not_signed_in') return <div className="moment-card" data-tone="needs" role="note">
+    <p><UiIcon name="alert" size={14}/>{part.text ?? 'The coding app is not signed in on this computer.'}</p>
+    {m.onSignIn && <div className="moment-actions"><button type="button" className="moment-main" onClick={() => m.onSignIn!(part.text ?? '')}><UiIcon name="terminal" size={13}/>Sign in in Terminal</button></div>}
+  </div>;
   if (part.code === 'plan_limit' && shown) return <p className="moment-line"><UiIcon name="pulse" size={12}/>Kept the model. It answers again when its plan allows.</p>;
   if (part.code === 'plan_limit') return <div className="moment-card" data-tone="needs" role="note">
     <p><UiIcon name="pulse" size={14}/>{part.text ?? 'The coding app hit its plan limit.'}</p>
