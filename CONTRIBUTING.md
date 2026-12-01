@@ -4,18 +4,33 @@ Girru's current application is the Electron desktop shell in `packages/desktop`,
 
 **Building an app, extension, MCP listing, skill, or specialty? Start with [Girru Store](https://github.com/Dpro-at/girru-store).** This repository owns the shared workspace and runtime; the Store repository owns the catalogue and distributable items.
 
+## How we work
+
+1. **Pick a task.** Public tasks are on the [Girru task board](https://github.com/orgs/Dpro-at/projects/3). Choose an item in **Todo** that nobody is assigned to and comment on its issue to say you are taking it. If nothing on the board fits, open an [issue](https://github.com/Dpro-at/Girru/issues) that describes the problem or idea and wait for a maintainer's reply before starting large work.
+2. **Choose the repository and folder** with the table below. Most new capabilities belong in Girru Store, not in the core.
+3. **Create a branch** named `<area>/<task>` in lowercase with hyphens, for example `memory/add-button`, `store/trading-icon`, or `docs/contributing-guide`. The area is the part of the product you change. Do not put tool, assistant, or personal names in branch names.
+4. **Make one focused change**, with its tests and documentation, and run the [checks](#validate-your-change) for the area you touched.
+5. **Open a pull request** against `main` that links the issue or board item. Let the required checks pass and answer review. A maintainer merges it.
+
+Write commit messages as one short sentence in the imperative that says what changes, for example `Hide the Phone step in Set up Girru for now`. Commit messages, pull requests, code comments and committed documentation carry no tool or assistant attribution lines.
+
 ## Choose the right repository
 
 | What you want to contribute | Where to work |
 |---|---|
-| An installable app or extension package | [Girru Store](https://github.com/Dpro-at/girru-store), under `apps/<id>/` |
-| An MCP server listing | Girru Store, under `mcp/<id>/` |
-| A reusable written workflow (skill) | Girru Store, under `skills/<id>/` |
-| An agent job or role (specialty) | Girru Store, under `specialties/<id>/` |
-| Shared UI, memory, agent execution, permissions, or desktop integration | This Girru repository |
+| An installable app or extension package | [Girru Store](https://github.com/Dpro-at/girru-store): `apps/<id>/manifest.json` and `apps/<id>/package/` |
+| An MCP server listing | Girru Store: `mcp/<id>/manifest.json` |
+| A reusable written workflow (skill) | Content in this repository at `packages/backend/skills/<id>/SKILL.md`; the Store listing at `skills/<id>/manifest.json` in Girru Store |
+| An agent job or role (specialty) | Content in this repository: `packages/backend/src/services/company-specialties.ts` and `packages/backend/skills/professional-role-profiles.json`; the Store listing at `specialties/<id>/manifest.json` |
+| A working style (personality) | This repository: the personality library (see [personalities](docs/contributing/personalities.md)); owners can also create personal profiles in the app without a code change |
+| A tool or MCP client behaviour shared by all agents | This repository: `packages/backend/src/tools/` and `packages/backend/src/mcp-client/` |
+| Shared UI, memory, agent execution, permissions, or desktop integration | This repository: `packages/core-ui/`, `packages/backend/`, `packages/desktop/` |
+| Translations of the core interface | This repository; see [translations](docs/contributing/translations.md) |
 | A reusable messaging transport or GenVR SDK feature | The owning repository in the [ecosystem map](docs/ecosystem/repositories.md) |
 
 Skills provide written guidance; extensions and tools provide executable capabilities. Installing an item or assigning a skill does not grant an agent permission to use tools. A Store listing that needs new host support also requires a compatible implementation in Girru.
+
+The Store shows a skill or specialty listing only when its content already ships with Girru: a skill needs `packages/backend/skills/<id>/SKILL.md`, and a specialty needs its entry in the company specialty list. A new skill or specialty is therefore two pull requests: the content here first, then the listing in Girru Store. An app is self-contained in the Store.
 
 Read the [contribution map](docs/contributing/README.md), [architecture](docs/architecture/overview.md), and [shared contributor workflow](docs/contributing/agent-workflow.md) before changing an unfamiliar area.
 
@@ -58,7 +73,7 @@ Fork [Dpro-at/Girru](https://github.com/Dpro-at/Girru), then run:
 git clone https://github.com/YOUR_USERNAME/Girru.git
 cd Girru
 git remote add upstream https://github.com/Dpro-at/Girru.git
-git switch -c my-change
+git switch -c docs/fix-setup-typo
 
 npm ci --prefix packages/backend
 npm ci --prefix packages/core-ui
@@ -134,7 +149,7 @@ Store item folders and the generated Store index belong to the separate [girru-s
 ## Development guidelines
 
 - Keep changes focused and reuse the owning package's existing services, components, and contracts.
-- Use English for public documentation, code comments, and commit messages. Put translated interface strings in the active screen's catalogues and preserve RTL behaviour.
+- Use English for public documentation, code comments, and commit messages. Interface text is English today; follow the [translation guide](docs/contributing/translations.md) before adding text in another language, and preserve RTL behaviour.
 - Use TypeScript for current UI and backend code, and executable JavaScript for extension runtime entries. Do not put uncompiled TypeScript syntax in `.js` files.
 - Reuse the core UI's existing icons, notifications, dialogs, styling, and accessibility patterns. Bundled Tabler assets are available in `packages/core-ui/assets/tabler`; legacy Lucide/Sonner guidance is not a requirement for the current UI.
 - Preserve authenticated owner and agent context, tool grants, approval checks, and data ownership. Never hardcode a user ID or trust a client-supplied identity as authority.
@@ -194,10 +209,10 @@ For documentation-only changes, check links, paths, command names, examples, and
 
 ## Pull requests
 
-1. Make one focused change on a branch in the appropriate repository.
+1. Make one focused change on an `<area>/<task>` branch in the appropriate repository.
 2. Add relevant tests and update affected documentation in the same change.
-3. Use descriptive Conventional Commit messages such as `feat:`, `fix:`, `docs:`, or `test:`.
-4. Explain the problem, resulting behaviour, how it was checked, and any remaining limitations. Link related issues and include screenshots for visible UI changes, using synthetic data.
+3. Use short imperative commit messages that describe the change (see [How we work](#how-we-work)).
+4. Link the issue or task board item. Explain the problem, resulting behaviour, how it was checked, and any remaining limitations. Link related issues and include screenshots for visible UI changes, using synthetic data.
 5. For changes spanning Girru and the Store or an SDK, link the related pull requests and specify minimum compatible versions and release order.
 6. Let the required checks finish and address maintainer review before merging. Avoid force-pushing after review starts.
 
