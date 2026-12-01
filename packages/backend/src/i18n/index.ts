@@ -1,78 +1,121 @@
 /**
- * Backend i18n Initialization
+ * The server's own words in more than one language (I18N-01).
  *
- * Provides translation support for API responses, error messages, and extension backends.
- * Uses a separate i18next instance from the frontend.
+ * Text lives with the rest of Girru's text in `locales/<code>/server.json` (and
+ * `server-<app>.json` for an app's own server words) at the repository root,
+ * staged as `payload/locales` in the desktop app. A key is `<file>.<name>`, e.g.
+ * `server.notFound`. English is the only source: a missing translation falls
+ * back to English, a missing English key shows the key. Placeholders are `{name}`.
  *
- * To add a new language:
- * 1. Create translation files in packages/backend/src/i18n/locales/{code}/
- * 2. Add the locale to the resources object below
+ * Extensions keep their own `i18n/<locale>.json` files and i18next's `{{name}}`
+ * placeholders; their keys are `ext-<id>:<key>`.
  */
 
-import i18next, {type i18n} from 'i18next';
-import { readFileSync, existsSync } from 'fs';
-import { join } from 'path';
-import { fileURLToPath } from 'url';
-import { dirname } from 'path';
+import i18next, { type i18n } from 'i18next';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
+type Messages = Readonly<Record<string, string>>;
+type Vars = Readonly<Record<string, unknown>>;
 
-/**
- * Load a locale file from disk
- */
-function loadLocaleFile(locale: string, namespace: string): Record<string, string> {
-  const filePath = join(__dirname, 'locales', locale, `${namespace}.json`);
-  if (existsSync(filePath)) {
-    return JSON.parse(readFileSync(filePath, 'utf-8'));
+const CODE = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
+const CHINESE: Record<string, string> = { 'zh-cn': 'zh-Hans', 'zh-sg': 'zh-Hans', 'zh-hans': 'zh-Hans', 'zh-tw': 'zh-Hant', 'zh-hk': 'zh-Hant', 'zh-mo': 'zh-Hant', 'zh-hant': 'zh-Hant' };
+
+/** The nearest `locales` folder above this file that holds English. */
+export function findLocalesDir(from: string = dirname(fileURLToPath(import.meta.url))): string | null {
+  let dir = from;
+  for (let i = 0; i < 6; i++) {
+    const candidate = join(dir, 'locales');
+    if (existsSync(join(candidate, 'en', 'meta.json'))) return candidate;
+    const parent = dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
   }
-  return {};
+  return null;
 }
 
-// Create backend i18next instance
-const backendI18n: i18n = i18next.createInstance();
+function readStrings(file: string): Record<string, string> {
+  try {
+    const data: unknown = JSON.parse(readFileSync(file, 'utf8'));
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return {};
+    return Object.fromEntries(Object.entries(data).filter((e): e is [string, string] => typeof e[1] === 'string'));
+  } catch { return {}; }
+}
 
-backendI18n.init({
-  lng: 'en',
-  fallbackLng: 'en',
-  defaultNS: 'errors',
-  ns: ['errors', 'auth', 'system'],
-  resources: {
-    en: {
-      errors: loadLocaleFile('en', 'errors'),
-      auth: loadLocaleFile('en', 'auth'),
-      system: loadLocaleFile('en', 'system'),
-    },
-    // To add more languages, add them here:
-    // ar: {
-    //   errors: loadLocaleFile('ar', 'errors'),
-    //   auth: loadLocaleFile('ar', 'auth'),
-    //   system: loadLocaleFile('ar', 'system'),
-    // },
-  },
-  interpolation: {
-    escapeValue: false,
-  },
-});
+const SERVER_FILE = /^(server(?:-[a-z0-9-]+)?)\.json$/;
 
-export default backendI18n;
+/** Every language folder's `server*.json` as `<file>.<key>`; English always present (possibly empty). */
+export function loadServerMessages(dir: string | null = findLocalesDir()): Map<string, Messages> {
+  const out = new Map<string, Messages>([['en', {}]]);
+  if (!dir) return out;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !CODE.test(entry.name)) continue;
+    if (!existsSync(join(dir, entry.name, 'meta.json'))) continue;
+    const messages: Record<string, string> = {};
+    for (const file of readdirSync(join(dir, entry.name))) {
+      const area = SERVER_FILE.exec(file)?.[1];
+      if (!area) continue;
+      for (const [key, value] of Object.entries(readStrings(join(dir, entry.name, file)))) messages[`${area}.${key}`] = value;
+    }
+    out.set(entry.name, messages);
+  }
+  return out;
+}
+
+const SERVER = loadServerMessages();
+
+/** The text for `key` in `lang`, else English, else the key; `{name}` is filled from `vars`. */
+export function translateServer(messages: ReadonlyMap<string, Messages>, lang: string, key: string, vars?: Vars): string {
+  const text = messages.get(lang)?.[key] ?? messages.get('en')?.[key] ?? key;
+  if (!vars) return text;
+  return text.replace(/\{([A-Za-z][A-Za-z0-9_]*)\}/g, (whole, name: string) => {
+    const value = vars[name];
+    return typeof value === 'string' || typeof value === 'number' ? String(value) : whole;
+  });
+}
 
 /**
- * Get a translator function for a specific locale
- * Used in request handlers to translate based on the user's preferred language
+ * The language for an `Accept-Language` header among the server's languages:
+ * the exact tag, then Chinese script (zh-TW → zh-Hant), then the base language
+ * (never across Chinese scripts); otherwise English. Weights (`;q=`) are honoured.
  */
-export function getTranslator(locale: string = 'en') {
-  return backendI18n.getFixedT(locale);
+export function pickServerLanguage(header: unknown, available: Iterable<string> = SERVER.keys()): string {
+  if (typeof header !== 'string' || header.length > 500) return 'en';
+  const codes = [...available];
+  const tags = header.split(',').map((part, index) => {
+    const [tag = '', ...params] = part.trim().split(';');
+    const q = params.map(p => /^\s*q=([0-9.]+)\s*$/.exec(p)?.[1]).find(Boolean);
+    return { tag: tag.trim().toLowerCase(), q: q === undefined ? 1 : Number(q), index };
+  }).filter(t => t.tag && t.tag !== '*' && t.q > 0).sort((a, b) => b.q - a.q || a.index - b.index);
+  for (const { tag } of tags) {
+    const base = tag.split('-')[0];
+    const wanted = CHINESE[tag] ?? (base === 'zh' ? 'zh-Hans' : undefined);
+    const hit = codes.find(c => c.toLowerCase() === tag)
+      ?? (wanted ? codes.find(c => c === wanted) : undefined)
+      ?? (base === 'zh' ? undefined : codes.find(c => c.toLowerCase() === base) ?? codes.find(c => c.toLowerCase().split('-')[0] === base));
+    if (hit) return hit;
+  }
+  return 'en';
 }
 
-/**
- * Register extension translations on the backend
- * Called by extension SDK when extensions load their i18n files
- */
-export function registerExtensionBackendTranslations(
-  extensionId: string,
-  locale: string,
-  translations: Record<string, string>
-) {
-  backendI18n.addResourceBundle(locale, `ext-${extensionId}`, translations, true, true);
+// Extensions' own translations (i18next, `{{name}}` placeholders).
+const extensionI18n: i18n = i18next.createInstance();
+void extensionI18n.init({ lng: 'en', fallbackLng: 'en', resources: {}, interpolation: { escapeValue: false } });
+
+export type ServerTranslate = (key: string, vars?: Record<string, unknown>) => string;
+
+/** A translator for one request's language. `ext-<id>:<key>` goes to the extension's files. */
+export function getTranslator(locale: string = 'en'): ServerTranslate {
+  const extension = extensionI18n.getFixedT(locale);
+  return (key, vars) => key.startsWith('ext-')
+    ? String(extension(key, vars ?? {}))
+    : translateServer(SERVER, locale, key, vars);
 }
+
+/** Called by the extension SDK when an extension loads its i18n files. */
+export function registerExtensionBackendTranslations(extensionId: string, locale: string, translations: Record<string, string>) {
+  extensionI18n.addResourceBundle(locale, `ext-${extensionId}`, translations, true, true);
+}
+
+export default extensionI18n;

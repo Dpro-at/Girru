@@ -38,6 +38,20 @@ function parseArgs(argv) {
   return options;
 }
 
+/** I18N-01: the language files read outside the interface bundle (server and desktop pages). */
+const RUNTIME_LOCALE_FILE = /^(?:meta|desktop|server(?:-[a-z0-9-]+)?)\.json$/;
+function stageLocales(from, to) {
+  for (const entry of fs.readdirSync(from, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(entry.name)) continue;
+    for (const file of fs.readdirSync(path.join(from, entry.name))) {
+      if (!RUNTIME_LOCALE_FILE.test(file)) continue;
+      fs.mkdirSync(path.join(to, entry.name), { recursive: true });
+      fs.copyFileSync(path.join(from, entry.name, file), path.join(to, entry.name, file));
+    }
+  }
+  if (!fs.existsSync(path.join(to, 'en', 'desktop.json')) || !fs.existsSync(path.join(to, 'en', 'server.json'))) throw new Error('English language files are missing');
+}
+
 const copy = (from, to, filter) => fs.cpSync(from, to, { recursive: true, verbatimSymlinks: true, filter });
 const noSecrets = src => !/(^|[\\/])\.env(\.|$)(?!example)/.test(src) && !src.split(path.sep).includes('.data');
 
@@ -93,6 +107,7 @@ function stage(options) {
 
   for (const part of BACKEND_PARTS) copy(path.join(backend, part), path.join(out, 'backend', part), noSecrets);
   compileBackend(path.join(backend, 'src'), path.join(out, 'backend', 'src'), ts, compiler);
+  stageLocales(path.join(packages, '..', 'locales'), path.join(out, 'locales'));
   // The selected Node child shares only the closed proof codec, never native custody or credentials.
   fs.mkdirSync(path.join(out, 'identity', 'src'), { recursive: true });
   for (const shared of ['memory-native-proof.cjs', 'memory-native-owner-wire.cjs']) fs.copyFileSync(path.join(packages, 'identity', 'src', shared), path.join(out, 'identity', 'src', shared));
@@ -142,4 +157,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { stage, parseArgs, BACKEND_PARTS, refuseDevAccounts, missingPackages, stageUiBridge };
+module.exports = { stage, stageLocales, parseArgs, BACKEND_PARTS, refuseDevAccounts, missingPackages, stageUiBridge };

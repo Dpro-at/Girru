@@ -1,5 +1,6 @@
 'use strict';
 const api = window.dproDesktop;
+const t = window.girruT;
 const toggle = document.getElementById('microphone');
 const files = document.getElementById('files');
 const next = document.getElementById('next');
@@ -8,8 +9,8 @@ let busy = false;
 function showNotifications(value) {
   const sent = value?.notifications === 'sent';
   document.getElementById('notifications').setAttribute('aria-checked', String(sent));
-  document.getElementById('notifications-label').textContent = sent ? 'Test sent' : 'Enable';
-  document.getElementById('notifications-status').textContent = ({ 'not-requested': 'Not requested', requested: 'Request sent. Check the system prompt or notification settings.', sent: 'Test sent. System Settings controls delivery.', failed: 'Test failed. Check notification settings and app signing.', unavailable: 'Unavailable on this device' })[value?.notifications] || 'Not requested';
+  document.getElementById('notifications-label').textContent = t(sent ? 'desktop.notificationsTestSent' : 'desktop.enable');
+  document.getElementById('notifications-status').textContent = t(({ 'not-requested': 'desktop.permissionsNotRequested', requested: 'desktop.notificationsRequested', sent: 'desktop.notificationsSent', failed: 'desktop.notificationsFailed', unavailable: 'desktop.notificationsUnavailable' })[value?.notifications] || 'desktop.permissionsNotRequested');
 }
 function show(value) {
   if (!value) throw new Error('Unavailable');
@@ -20,36 +21,36 @@ function show(value) {
   next.disabled = busy || !value.files;
   files.setAttribute('aria-checked', String(value.files));
   files.disabled = busy;
-  document.getElementById('files-status').textContent = value.files ? 'Enabled' : (value.folders?.map(folder => `${folder.name}: ${folder.status === 'granted' ? 'Allowed' : folder.status === 'denied' ? 'Not allowed' : folder.status === 'missing' ? 'Not present' : 'Unavailable'}`).join(' · ') || 'Not requested');
-  document.getElementById('files-label').textContent = value.files ? 'Enabled' : value.folders?.some(folder => folder.status === 'denied') ? 'Open settings' : 'Enable';
-  document.getElementById('microphone-status').textContent = granted ? 'Enabled' : value.microphone === 'denied' ? 'Not enabled' : value.microphone === 'restricted' ? 'Restricted by your device administrator' : 'Not enabled yet';
-  document.getElementById('microphone-label').textContent = granted ? 'Enabled' : value.microphone === 'denied' ? 'Open settings' : 'Enable';
-  document.getElementById('help').textContent = value.files ? 'Protected-folder access is enabled. Choose Next to continue.' : 'Click Enable to request access. Previously denied requests must be changed in System Settings.';
+  document.getElementById('files-status').textContent = value.files ? t('desktop.enabled') : (value.folders?.map(folder => t('desktop.folderStatus', { name: folder.name, status: t(folder.status === 'granted' ? 'desktop.folderAllowed' : folder.status === 'denied' ? 'desktop.folderDenied' : folder.status === 'missing' ? 'desktop.folderMissing' : 'desktop.folderUnavailable') })).join(' · ') || t('desktop.permissionsNotRequested'));
+  document.getElementById('files-label').textContent = t(value.files ? 'desktop.enabled' : value.folders?.some(folder => folder.status === 'denied') ? 'desktop.openSettings' : 'desktop.enable');
+  document.getElementById('microphone-status').textContent = t(granted ? 'desktop.enabled' : value.microphone === 'denied' ? 'desktop.permissionsNotEnabled' : value.microphone === 'restricted' ? 'desktop.microphoneRestricted' : 'desktop.permissionsNotEnabledYet');
+  document.getElementById('microphone-label').textContent = t(granted ? 'desktop.enabled' : value.microphone === 'denied' ? 'desktop.openSettings' : 'desktop.enable');
+  document.getElementById('help').textContent = t(value.files ? 'desktop.permissionsHelpEnabled' : 'desktop.permissionsHelpRequest');
   if (value.platform === 'win32') { document.getElementById('files').closest('.permission-row').hidden = true; document.getElementById('full-disk-row').hidden = true; }
 }
-async function refresh() { if (busy) return; try { show(await api.permissionStatus()); } catch { error.textContent = 'Permission status is unavailable. Focus this window to try again.'; } }
+async function refresh() { if (busy) return; try { show(await api.permissionStatus()); } catch { error.textContent = t('desktop.permissionsStatusUnavailable'); } }
 toggle.addEventListener('click', async () => {
   busy = true; toggle.disabled = true; next.disabled = true; error.textContent = '';
   try { const value = await api.enableMicrophone(); busy = false; show(value); }
-  catch { busy = false; toggle.disabled = false; error.textContent = 'The permission request could not open. Try again.'; }
+  catch { busy = false; toggle.disabled = false; error.textContent = t('desktop.permissionsRequestFailed'); }
 });
 files.addEventListener('click', async () => {
   busy = true; files.disabled = true; toggle.disabled = true; next.disabled = true; error.textContent = '';
-  try { const value = await api.enableFiles(); busy = false; show(value); } catch { busy = false; files.disabled = false; error.textContent = 'File access could not be checked. Try again.'; await refresh(); }
+  try { const value = await api.enableFiles(); busy = false; show(value); } catch { busy = false; files.disabled = false; error.textContent = t('desktop.permissionsFilesFailed'); await refresh(); }
 });
 document.getElementById('notifications').addEventListener('click', async () => {
   const button = document.getElementById('notifications'); button.disabled = true;
   try { showNotifications(await api.enableNotifications());  }
-  catch { error.textContent = 'Notifications could not be requested. Try System Settings.'; }
+  catch { error.textContent = t('desktop.notificationsRequestFailed'); }
   finally { button.disabled = false; }
 });
-document.getElementById('notification-settings').addEventListener('click', async () => { try { await api.notificationSettings(); } catch { error.textContent = 'Notification settings could not open.'; } });
+document.getElementById('notification-settings').addEventListener('click', async () => { try { await api.notificationSettings(); } catch { error.textContent = t('desktop.notificationsSettingsFailed'); } });
 document.getElementById('full-disk').addEventListener('click', async () => {
   const button = document.getElementById('full-disk'); button.disabled = true;
-  try { const result = await api.fullDiskSettings(); document.getElementById('full-disk-label').textContent = 'Check settings'; document.getElementById('full-disk-status').textContent = result?.status === 'unavailable' ? 'The protected-resource check is unavailable on this device.' : 'Access check attempted. Look for Girru in Full Disk Access and enable it yourself. This check does not confirm full disk access.'; }
-  catch { error.textContent = 'The access request or System Settings could not open.'; }
+  try { const result = await api.fullDiskSettings(); document.getElementById('full-disk-label').textContent = t('desktop.fullDiskCheckSettings'); document.getElementById('full-disk-status').textContent = t(result?.status === 'unavailable' ? 'desktop.fullDiskUnavailable' : 'desktop.fullDiskAttempted'); }
+  catch { error.textContent = t('desktop.fullDiskFailed'); }
   finally { button.disabled = false; }
 });
-next.addEventListener('click', async () => { next.disabled = true; try { if (!await api.permissionsNext()) await refresh(); } catch { error.textContent = 'Could not continue. Try again.'; await refresh(); } });
+next.addEventListener('click', async () => { next.disabled = true; try { if (!await api.permissionsNext()) await refresh(); } catch { error.textContent = t('desktop.permissionsContinueFailed'); await refresh(); } });
 window.addEventListener('focus', refresh);
 void refresh();

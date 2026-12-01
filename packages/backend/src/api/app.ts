@@ -170,6 +170,7 @@ import { registerAuthGate } from '../auth/auth-gate.js';
 import { registerPublicStatic } from './static-access.js';
 import { registerGlobalErrorHandler } from './error-handler.js';
 import { registerLaunchToken } from './launch-token.js';
+import { pickServerLanguage } from '../i18n/index.js';
 
 export interface BuildServerOptions {
   /** Actual SAME-control-process private native service; absent stays unavailable. */
@@ -368,22 +369,9 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
     docs: '/docs'
   }));
 
-  // i18n: Detect locale from request and attach to request object
-  // Priority: 1) User preference from DB (via auth), 2) Accept-Language header, 3) 'en'
+  // I18N-01: the request's language for the server's own words (Accept-Language; English otherwise).
   fastify.addHook('preHandler', async (request) => {
-    let locale = 'en';
-    try {
-      const acceptLang = request.headers['accept-language'];
-      if (acceptLang) {
-        const preferred = acceptLang.split(',')[0]?.split('-')[0]?.trim();
-        if (preferred) {
-          locale = preferred;
-        }
-      }
-    } catch {
-      // Ignore parsing errors
-    }
-    (request as any).locale = locale;
+    (request as any).locale = pickServerLanguage(request.headers['accept-language']);
   });
 
   // Register routes

@@ -51,7 +51,7 @@ test('microphone switch tracks approval independently; folder access enables Nex
   const elements = new Map();
   for (const id of ['microphone', 'next', 'error', 'microphone-status', 'microphone-label', 'help', 'files', 'files-status', 'files-label', 'full-disk', 'notifications', 'notifications-status', 'notification-settings', 'notifications-label', 'full-disk-label', 'full-disk-status', 'full-disk-row']) elements.set(id, { disabled: true, textContent: '', attrs: {}, handlers: {}, setAttribute(k,v) { this.attrs[k] = v; }, addEventListener(k,v) { this.handlers[k] = v; } });
   let approve; const nativeRequest = new Promise(resolve => { approve = resolve; });
-  const context = { window: { dproDesktop: { permissionStatus: async () => ({ platform: 'darwin', microphone: 'not-determined', files: false }), enableMicrophone: () => nativeRequest, enableFiles: async () => ({ platform: 'darwin', microphone: 'denied', files: true }) }, addEventListener() {} }, document: { getElementById: id => elements.get(id) } };
+  const context = { window: { girruT: require('./page-words.cjs').englishT, dproDesktop: { permissionStatus: async () => ({ platform: 'darwin', microphone: 'not-determined', files: false }), enableMicrophone: () => nativeRequest, enableFiles: async () => ({ platform: 'darwin', microphone: 'denied', files: true }) }, addEventListener() {} }, document: { getElementById: id => elements.get(id) } };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/pages/permissions.js'), 'utf8'), context);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(elements.get('next').disabled, true);

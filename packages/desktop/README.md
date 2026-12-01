@@ -80,7 +80,7 @@ The first start on a new computer can take a few minutes (Windows antivirus scan
 ## Local app build
 
 ```sh
-npm run stage      # compiles the backend and copies Node, runtime modules and UI into payload/
+npm run stage      # compiles the backend and copies Node, runtime modules, UI and the server/desktop language files into payload/
 npm run stage:code # optional: bundles the Code editor (Nabu, ../../../nabu-code) into nabu-runtime/
 npm run dist:mac   # DMG + ZIP in release/  (dist:win = NSIS, dist:linux = AppImage)
 ```

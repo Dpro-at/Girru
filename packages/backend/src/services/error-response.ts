@@ -34,16 +34,16 @@ export interface ErrorResponse {
 }
 
 /**
- * Translation keys for safe error messages (resolved via i18n at runtime)
+ * Translation keys for safe error messages (locales/<code>/server.json, I18N-01)
  */
 const SAFE_ERROR_KEYS: Record<ErrorCategory, string> = {
-  validation: 'validation',
-  authentication: 'authentication',
-  authorization: 'authorization',
-  not_found: 'notFound',
-  conflict: 'conflict',
-  rate_limit: 'rateLimit',
-  internal: 'internal',
+  validation: 'server.validation',
+  authentication: 'server.authentication',
+  authorization: 'server.authorization',
+  not_found: 'server.notFound',
+  conflict: 'server.conflict',
+  rate_limit: 'server.rateLimit',
+  internal: 'server.internal',
 };
 
 /**

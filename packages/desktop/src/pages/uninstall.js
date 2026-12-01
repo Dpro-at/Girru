@@ -2,6 +2,7 @@
 // SIGNIN-01 (SI6–SI8): Uninstall Girru. Keep is the default; Delete needs DELETE typed. The app (main process)
 // decides what may be deleted: only folders Girru made inside its own app-data folder.
 const api = window.dproDesktop;
+const t = window.girruT;
 const $ = id => document.getElementById(id);
 const step = name => {
   for (const s of ['data', 'delete', 'done']) { $(`step-${s}`).hidden = s !== name; }
@@ -14,20 +15,20 @@ async function run(deleteData) {
   if (busy) return; busy = true; $('error').textContent = '';
   try {
     const result = await api.uninstallRun(deleteData, $('confirm').value);
-    if (!result?.ok) { $('error').textContent = result?.error || 'Girru could not finish. Nothing more was removed.'; if (!deleteData) step('data'); return; }
-    $('done-text').textContent = result.deleted
-      ? 'Your data on this computer was deleted. Girru closes now.'
-      : 'Your data was kept. Install Girru again and sign in to continue.';
-    if (!result.removedApp) $('done-text').textContent += ' This copy runs from source, so the program itself stays.';
+    if (!result?.ok) { $('error').textContent = result?.error || t('desktop.uninstallFailed'); if (!deleteData) step('data'); return; }
+    $('done-text').textContent = t(result.deleted ? 'desktop.uninstallDoneDeleted' : 'desktop.uninstallDoneKept');
+    if (!result.removedApp) $('done-text').textContent += ` ${t('desktop.uninstallFromSource')}`;
     step('done');
   } finally { busy = false; }
 }
 void api.uninstallInfo().then(info => {
   if (!info) return;
-  if (info.owner) $('warn-text').textContent = `This cannot be undone. ${info.owner}’s workspace${Number.isSafeInteger(info.agents) ? ` (${info.agents} ${info.agents === 1 ? 'agent' : 'agents'})` : ''} and its local backups will be deleted from this computer.`;
+  if (info.owner) $('warn-text').textContent = Number.isSafeInteger(info.agents)
+    ? t('desktop.uninstallWarnOwnerAgents', { owner: info.owner, count: info.agents })
+    : t('desktop.uninstallWarnOwner', { owner: info.owner });
   if (Array.isArray(info.keptFolders) && info.keptFolders.length) {
     $('kept').hidden = false;
-    $('kept').textContent = `Kept in any case (not made by this app): ${info.keptFolders.join(', ')}`;
+    $('kept').textContent = t('desktop.uninstallKeptFolders', { folders: info.keptFolders.join(', ') });
   }
 }).catch(() => {});
 $('cancel').addEventListener('click', () => window.close());
