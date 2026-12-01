@@ -144,6 +144,8 @@ test('source boundary: only injected session transport may network; no browser s
     let source = fs.readFileSync(path.join(root, 'src', name), 'utf8');
     // Only a validated, non-sensitive theme preference may persist in browser storage.
     if (name === 'app-navigation.ts') source = source.replace("localStorage.getItem('dpro.theme')", 'undefined').replace("localStorage.setItem('dpro.theme', value)", 'undefined');
+    // Only a validated, non-sensitive language preference (I18N-01) may persist too.
+    if (name === 'i18n.tsx') source = source.replace("localStorage.getItem('girru.language')", 'undefined').replace("localStorage.setItem('girru.language', value)", 'undefined');
     // Marketing persists bounded, user-and-connection-scoped draft content only.
     if(name==='MarketingSocial.tsx'){assert.equal((source.match(/\blocalStorage\b/g)||[]).length,1);assert.match(source,/draftStore\(localStorage,client\.getSnapshot\(\)\.user!\.id,status\.connectionId!\)/);source=source.replace('localStorage','reviewedDraftStorage');}
     // dev-session-keep.ts alone may use session storage, and only for the local test build.

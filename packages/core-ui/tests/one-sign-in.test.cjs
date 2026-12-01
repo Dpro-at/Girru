@@ -47,8 +47,11 @@ test('a server or remote Girru opened by its own address (not this computer) sti
 
 test('source: Create ⇄ Sign in are linked; joining uses Google and the existing join road; Terms before every new owner', () => {
   const auth = fs.readFileSync(path.join(__dirname, '../src/AuthBoundary.tsx'), 'utf8');
-  assert.match(auth, /Already have a Girru account\? <button[^>]*onClick=\{\(\) => setMode\('join'\)\}>Sign in</);
-  assert.match(auth, /New to Girru\? <button[^\n]{0,160}>Create an account</);
+  assert.match(auth, /\{t\('signin\.haveAccount'\)\} <button[^>]*onClick=\{\(\) => setMode\('join'\)\}>\{t\('signin\.signInTitle'\)\}</);
+  assert.match(auth, /\{t\('signin\.newToGirru'\)\} <button[^\n]{0,160}>\{t\('signin\.createAnAccount'\)\}</);
+  const en = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../locales/en/signin.json'), 'utf8'));
+  assert.equal(en.haveAccount, 'Already have a Girru account?'); assert.equal(en.signInTitle, 'Sign in');
+  assert.equal(en.newToGirru, 'New to Girru?'); assert.equal(en.createAnAccount, 'Create an account');
   assert.match(auth, /writeSetupEntry\('signin'\)/, 'joining an account from another computer continues on the join road after sign-in');
   assert.match(auth, /client\.createOwnerAfterTerms\(/, 'an email owner reads and accepts the Terms first');
   const session = fs.readFileSync(path.join(__dirname, '../src/session.ts'), 'utf8');

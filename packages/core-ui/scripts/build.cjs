@@ -31,6 +31,14 @@ function loadDevAccounts(file = path.join(root, 'dev-accounts.local.json')) {
     return { label: typeof a.label === 'string' && a.label ? a.label : a.email, email: a.email, password: a.password };
   });
 }
+/**
+ * I18N-01: every language except English becomes one chunk (`assets/locale-<code>-<hash>.js`),
+ * loaded only when that language is shown. English stays in the main bundle.
+ */
+function localeChunk(id) {
+  const m = /[\\/]locales[\\/]([a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*)[\\/][a-z][a-z0-9-]*\.json$/.exec(id);
+  return m && m[1] !== 'en' ? `locale-${m[1]}` : undefined;
+}
 async function main(args = process.argv.slice(2)) {
   const { channel, entryMode, devQuickLogin } = parseBuildArgs(args);
   const devAccounts = devQuickLogin ? loadDevAccounts() : null;
@@ -46,7 +54,7 @@ async function main(args = process.argv.slice(2)) {
         { tag: 'meta', attrs: { name: 'core-ui-dev-quick-login', content: devQuickLogin ? 'enabled' : 'disabled' }, injectTo: 'head' },
       ] }],
       css: { postcss: { plugins: [] } },
-      build: { outDir: output, emptyOutDir: false, license: true, assetsInlineLimit(file,bytes) { if (file.includes('/agent-connect-dpro/studio/icons/') && file.endsWith('.svg') && bytes.length <= 16384) return true; return undefined; } } });
+      build: { outDir: output, emptyOutDir: false, license: true, rollupOptions: { output: { manualChunks: localeChunk } }, assetsInlineLimit(file,bytes) { if (file.includes('/agent-connect-dpro/studio/icons/') && file.endsWith('.svg') && bytes.length <= 16384) return true; return undefined; } } });
     copyNotices(output);
     completeBuild(root, buildId, channel);
     console.log(`${channel} build: ${output}\nManifest: ${path.join(root, 'dist', `${channel}.json`)}`);
@@ -56,5 +64,5 @@ async function main(args = process.argv.slice(2)) {
     throw error;
   }
 }
-module.exports = { parseBuildArgs, loadDevAccounts };
+module.exports = { parseBuildArgs, loadDevAccounts, localeChunk };
 if (require.main === module) main().catch(() => { console.error('Build failed; preview disabled for this result. Previous outputs retained.'); process.exitCode = 1; });

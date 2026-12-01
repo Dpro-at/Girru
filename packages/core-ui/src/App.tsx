@@ -1,5 +1,6 @@
 import {DproMark} from './DproMark';
 import { AuthBoundary } from './AuthBoundary';
+import { I18nProvider } from './i18n';
 import type { SessionClient } from './session';
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { catalogs } from './catalogs';
@@ -11,7 +12,7 @@ import type { IconName } from './icons';
 const icons: Record<Destination, IconName> = { chat: 'message-circle', agents: 'user', memory: 'database', tasks: 'clock', settings: 'settings', channels: 'messages' };
 
 export function App({ seed, client }: { seed?: State; client?: SessionClient }) {
-  return <AuthBoundary client={client}><FixtureShell seed={seed}/></AuthBoundary>;
+  return <I18nProvider><AuthBoundary client={client}><FixtureShell seed={seed}/></AuthBoundary></I18nProvider>;
 }
 function FixtureShell({ seed }: { seed?: State }) {
   const [state, dispatch] = useReducer(reducer, seed ?? initialState());

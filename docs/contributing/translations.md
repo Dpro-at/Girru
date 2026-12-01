@@ -2,17 +2,60 @@
 
 This page explains how languages work today in the Girru core and in Store items, and how to help with translation.
 
-## The core interface today
+## The core interface
 
-The current interface in `packages/core-ui/` shows English only. The signed-in shell sets `lang="en"` and `dir="ltr"`, and most visible text is still written directly in the screen components. `packages/core-ui/src/catalogs.ts` (English, Arabic and German) only serves the fixture interface and a few early screens; it is not the source for the real workspace.
+Interface text lives in one folder per language at the repository root:
 
-The backend has English message files in `packages/backend/src/i18n/locales/en/` (`errors`, `auth`, `system`) used for API errors and extension backends. The desktop start pages in `packages/desktop/src/pages/` are English HTML.
+```
+locales/
+  en/                 English: the only source
+    meta.json         name, native name, direction, status
+    signin.json       one flat JSON file per area of the app
+    setup.json
+  ar/
+    meta.json
+    signin.json       only the keys you have translated
+```
 
-Making the core translatable is planned work: a shared set of locale files, a language setting, moving each screen's text into those files, and right-to-left (RTL) layout. Follow the translation items on the [Girru task board](https://github.com/orgs/Dpro-at/projects/3). Until the shared locale files exist there is nothing to translate in the core, so:
+- **English is the source.** New text is always added to `locales/en/` first. A language may be partial: any key it does not have shows in English.
+- **`meta.json`** gives `name` (in English), `nativeName`, `dir` (`ltr`, or `rtl` for Arabic, Hebrew, Persian, Urdu…) and `status`. A new language starts as `draft`. It becomes `reviewed` only after a native speaker has checked it. When a computer is set to a language, Girru uses it automatically only if it is `reviewed`. A `draft` language is shown only when someone chooses it.
+- **Keys** are plain names such as `signInTitle`. In the app a key is written `<area>.<key>`, for example `signin.signInTitle`.
+- **Placeholders** such as `{name}` or `{count}` are filled in by the app. Keep them exactly; you may move them inside the sentence.
+- **Plural forms** use the key with `_one`, `_other` and, where your language needs them, `_zero`, `_two`, `_few` or `_many` (the CLDR plural forms). English has `_one` and `_other`; add the forms your language uses.
+- Girru picks the language from Settings or from the computer's language. Until the Language setting is in Settings, it follows the computer.
 
-- Do not add a new translation framework, a second catalogue, or translated text directly inside components.
-- Do not open a pull request that translates core screens before the matching board item is ready to pick.
-- Small RTL fixes that replace physical CSS (`left`, `right`, `margin-left`) with logical properties (`inset-inline-start`, `margin-inline-start`, `text-align: start`) are welcome now.
+Screens move to the language files one at a time. Today: sign-in and the setup window (`AuthBoundary.tsx`, `FirstRunSetup.tsx`, `PublicShell.tsx`). Other screens still have their text in the components. Moving a screen is a good first task: follow the items on the [Girru task board](https://github.com/orgs/Dpro-at/projects/3).
+
+The backend messages (`packages/backend/src/i18n/locales/en/`) and the desktop start pages (`packages/desktop/src/pages/`) are not in the shared folder yet.
+
+### Translate a language
+
+1. Find or open the issue for your language on the task board and say which areas you will take.
+2. Create `locales/<code>/` if it does not exist: copy `locales/en/meta.json` and set `name`, `nativeName`, `dir` and `"status": "draft"`. Codes look like `ar`, `de`, `pt-BR`, `zh-Hans`.
+3. Copy an area file from `locales/en/` and translate the values only.
+4. Run the check from `packages/core-ui`: `node scripts/i18n-check.cjs`.
+5. Open one pull request per area file.
+
+### Move a screen's text
+
+1. Add the English text to `locales/en/<area>.json` with a clear key.
+2. In the component, use `const { t } = useI18n();` and `t('<area>.<key>')`. For a link or `<code>` inside a sentence, use `tn('<area>.<key>', { link: <a …>…</a> })` with a `{link}` placeholder.
+3. Add the file to `MOVED` in `packages/core-ui/scripts/i18n-check.cjs`. The check then refuses hard-coded words in it. Parts that are only for developers keep `lang="en"`.
+4. The English shown must stay exactly the same.
+
+### Check
+
+`node scripts/i18n-check.cjs` (in `packages/core-ui`, also run by the core UI tests) refuses:
+
+- keys English does not have;
+- changed placeholders;
+- HTML in a value;
+- a bad `meta.json`;
+- English keys nothing uses;
+- keys the app uses that English lacks;
+- hard-coded words in a moved screen.
+
+Right-to-left layout is still in progress: until the screens use logical CSS properties, an `rtl` language may look wrong.
 
 ## Rules for every translation
 

@@ -15,6 +15,7 @@ import { WorkspaceTypeStep, type WorkspaceType } from './WorkspaceTypeStep';
 import { useAppTheme } from './app-navigation';
 import { PhoneSetupStep } from './PhonePairing';
 import { SetupHelperPill, ollamaRow, useMemoryHelper } from './MemoryHelper';
+import { useI18n } from './i18n';
 
 /** FIRSTRUN-01 (boards FR2–FR3): the steps after the owner account, in the one setup window. */
 export type FirstRunStep = 'discovery' | 'tools' | 'model' | 'team' | 'phone';
@@ -22,15 +23,17 @@ const ALL_STEPS = ['Account', 'Your files', 'AI tools', 'Team', 'Phone'] as cons
 /** The Phone step is hidden in setup for now (owner, 2026-12-01); pairing stays in Settings › Phone. Set true to bring it back. */
 export const SETUP_PHONE_STEP = false;
 const STEPS = ALL_STEPS.filter(s => SETUP_PHONE_STEP || s !== 'Phone');
+const STEP_KEYS = { Account: 'setup.stepAccount', 'Your files': 'setup.stepFiles', 'AI tools': 'setup.stepTools', Team: 'setup.stepTeam', Phone: 'setup.stepPhone' } as const;
 export type AiTool = { id: 'claude' | 'codex' | 'gemini'; name: string; installed: boolean; signedIn: boolean; install: string | null; signIn: string; needs?: 'node'; removable?: boolean };
 type LocalChoice = { id: string; label: string; sizeGb: number; note: string; minMemoryGb: number; installed?: boolean };
 type LocalStep = { memoryGb: number; recommended: string; choices: LocalChoice[]; ollama: boolean; installed: string[]; download: string | null; commands: Record<string, string | null> };
 
 /** The step dots at the top of the setup window. */
 export function SetupSteps({ current }: { current: (typeof ALL_STEPS)[number] }) {
+  const { t } = useI18n();
   const at = STEPS.indexOf(current);
-  return <ol className="setup-steps" aria-label="Setup steps">{STEPS.map((s, i) =>
-    <li key={s} aria-current={i === at ? 'step' : undefined} data-done={i < at || undefined}>{s}</li>)}</ol>;
+  return <ol className="setup-steps" aria-label={t('setup.stepsLabel')}>{STEPS.map((s, i) =>
+    <li key={s} aria-current={i === at ? 'step' : undefined} data-done={i < at || undefined}>{t(STEP_KEYS[s])}</li>)}</ol>;
 }
 
 async function get<T>(client: SessionClient, path: string): Promise<T | null> {
@@ -64,6 +67,7 @@ export function setupTab<T extends { key: string }>(tabs: { getSnapshot(): { tab
 }
 /** Runs a fixed command in Girru's terminal when the owner presses Install or Sign in (Mohamed 2026-10-30: no extra Enter); the output stays in view. */
 export function useSetupTerminal(client: SessionClient) {
+  const { t: tx } = useI18n();
   const t = useMemo(() => ({ tabs: new TerminalTabs(client), prefs: new TerminalPrefsController(client) }), [client]);
   const [shown, setShown] = useState<string | null>(null);
   const used = useMemo(() => new Set<string>(), [t]);
@@ -77,14 +81,16 @@ export function useSetupTerminal(client: SessionClient) {
     let typed = false;
     const off = tab.terminal.onOutput(() => { if (typed) return; typed = true; setTimeout(() => { off(); tab.terminal.write(CLEAR_LINE + command + '\r'); }, 150); });
   };
-  const pane = shown ? <div className="setup-terminal" aria-label={`Terminal · ${shown}`}>
-    <p className="setup-terminal-note"><UiIcon name="terminal" size={13}/>{shown}: running in Girru's terminal. You can watch it here.</p>
+  const pane = shown ? <div className="setup-terminal" aria-label={tx('setup.terminalLabel', { name: shown })}>
+    <p className="setup-terminal-note"><UiIcon name="terminal" size={13}/>{tx('setup.terminalNote', { name: shown })}</p>
     <TerminalPane tabs={t.tabs} prefs={t.prefs} projectId={null} maximized={false} onToggleMax={() => {}} onClose={() => setShown(null)}/>
   </div> : null;
   return { type, pane, open: !!shown };
 }
 
 export function FirstRunSetup({ client, initialStep, workspaceType: initialType, companyName: initialName, companyKind, onDone }: { client: SessionClient; initialStep: FirstRunStep; workspaceType?: WorkspaceType; companyName?: string; companyKind?: string; onDone: (chatId: string | null) => void }) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const [step, setStep] = useState<FirstRunStep>(initialStep);
   const [stepNotice, setStepNotice] = useState<string>();
   const [workspaceType, setWorkspaceType] = useState(initialType);
@@ -103,7 +109,7 @@ export function FirstRunSetup({ client, initialStep, workspaceType: initialType,
       setWorkspaceType(type); setCompanyName(name);
       if (chosenKind !== undefined) { setKind(chosenKind); setAskKind(false); }
       else if (type === 'company' && kind === undefined) setAskKind(true);
-    } catch { setTypeNotice('Could not save your choice. Try again.'); }
+    } catch { setTypeNotice(t('setup.saveChoiceFailed')); }
     finally { setSavingType(false); }
   };
   // DEVICES-PROJECT-01 (CP1–CP2): “Sign in” on the welcome joins an account that may already have computers.
@@ -133,7 +139,7 @@ export function FirstRunSetup({ client, initialStep, workspaceType: initialType,
     setStepNotice(undefined);
     const response = await save(client, s);
     if (response?.status === 200) setStep(s);
-    else setStepNotice('Could not save this step. Try again before continuing.');
+    else setStepNotice(t('setup.saveStepFailed'));
   };
   const finish = async () => {
     if (finishing.current) return;
@@ -145,24 +151,24 @@ export function FirstRunSetup({ client, initialStep, workspaceType: initialType,
       writeSetupEntry(null);
       onDone((r.body as { conversationId?: string } | null)?.conversationId ?? null);
     } catch {
-      setStepNotice('Could not finish setup. Try again.');
+      setStepNotice(t('setup.finishFailed'));
     } finally {
       finishing.current = false;
     }
   };
   const appearance = useAppTheme();
-  return <div className="shell app-shell first-run-shell" data-theme={appearance.theme} lang="en" dir="ltr"><main className="first-run-setup" aria-label="Set up Girru">
+  return <div className="shell app-shell first-run-shell" data-theme={appearance.theme} lang={i18n.lang} dir={i18n.dir}><main className="first-run-setup" aria-label={t('setup.windowLabel')}>
     {!named ? <NameThisComputer client={client} onDone={() => setNamed(true)}/>
     : entry === 'signin' ? <JoinStart client={client} onFresh={() => { writeSetupEntry(null); setEntry(null); setAlone(true); }} onSame={(from, comes, name) => { writeSetupEntry('same'); setJoined({ from, comes, name }); setEntry('same'); }}/>
     : entry === 'same' ? <>
       {stepNotice && <p className="setup-note" role="alert">{stepNotice}</p>}
       {step === 'discovery' ? <section className="setup-note join-scan" role="status" aria-live="polite">
             <SetupRoad at={4}/>
-            {scanFailed ? <><p>Looking through this computer did not finish.</p><div className="setup-actions"><button type="button" className="primary" onClick={() => void startSame()}>Try again</button></div></>
-            : <><p><b>Getting this computer ready</b></p>
-              <p>Girru is looking through this computer for your projects and notes. Nothing leaves this computer. On a big disk this can take a few minutes. You do not need to do anything on {joined?.from ?? 'your other computer'} now.</p>
-              {scan && scan.status === 'scanning' && <p>{scan.scanned.toLocaleString()} files looked at · {scan.projects} projects · {scan.notes} notes</p>}
-              {scan && scan.status === 'scanning' && <div className="setup-actions"><button type="button" className="primary" onClick={() => void continueInBackground()}>Continue, keep looking in the background</button></div>}</>}
+            {scanFailed ? <><p>{t('setup.scanUnfinished')}</p><div className="setup-actions"><button type="button" className="primary" onClick={() => void startSame()}>{t('setup.tryAgain')}</button></div></>
+            : <><p><b>{t('setup.gettingReady')}</b></p>
+              <p>{t('setup.gettingReadyBody', { computer: joined?.from ?? t('setup.yourOtherComputer') })}</p>
+              {scan && scan.status === 'scanning' && <p>{t('setup.scanProgress', { files: scan.scanned, projects: String(scan.projects), notes: String(scan.notes) })}</p>}
+              {scan && scan.status === 'scanning' && <div className="setup-actions"><button type="button" className="primary" onClick={() => void continueInBackground()}>{t('setup.continueInBackground')}</button></div>}</>}
           </section>
         : <><SetupRoad at={4}/><ToolsStep client={client} terminal={terminal} onNext={() => void finish()} transferSource={joined?.from}/></>}
     </>
@@ -220,21 +226,22 @@ export function DiscoveryStep({ client, onNext }: { client: SessionClient; onNex
 }
 
 export function DiscoveryInventoryView({ result, error = false, onRetry, onNext }: { result: SetupDiscovery | null; error?: boolean; onRetry: () => void; onNext: () => void }) {
+  const { t } = useI18n();
   const running = !error && (!result || result.status === 'idle' || result.status === 'scanning');
-  const labels = { projects: 'Projects', memories: 'Memory files', notes: 'Project notes', skills: 'Skills', mcp: 'MCP connections', ssh: 'SSH identities' } as const;
-  return <section className="setup-pane setup-discovery" data-running={running || undefined} aria-label="Find your files">
-    <h2>Discovering your work</h2>
-    <p>Finding projects, memory and tools on this computer.</p>
+  const labels = { projects: 'setup.countProjects', memories: 'setup.countMemories', notes: 'setup.countNotes', skills: 'setup.countSkills', mcp: 'setup.countMcp', ssh: 'setup.countSsh' } as const;
+  return <section className="setup-pane setup-discovery" data-running={running || undefined} aria-label={t('setup.findFilesLabel')}>
+    <h2>{t('setup.discoveringTitle')}</h2>
+    <p>{t('setup.discoveringBody')}</p>
     <div className="setup-discovery-visual"><DiscoveryStream items={result?.samples?.length ? result.samples : (result?.folderNames ?? []).map(name => ({ kind: 'folder' as const, name }))}/><SetupOrb large active={running}/></div>
-    {(running || result?.status === 'done') && <div className="setup-search-progress" data-complete={result?.status === 'done' || undefined}><progress aria-label={running ? 'Searching this computer' : 'Search complete'} {...(running ? {} : {value:1,max:1})}/><span aria-hidden="true"/></div>}
-    <p role="status">{error ? 'Could not read the search progress. Try again.' : result?.notice || 'Starting the search…'}</p>
-    <dl className="setup-discovery-counts">{(Object.keys(labels) as Array<keyof typeof labels>).map(key => <div key={key}><UiIcon name={key === 'projects' ? 'folder' : key === 'ssh' ? 'key' : key === 'skills' ? 'sparkle' : key === 'mcp' ? 'tool' : 'file'} size={20}/><dt>{labels[key]}</dt><dd>{(result?.counts[key] ?? 0).toLocaleString('en-US')}</dd></div>)}</dl>
-    <p className="fine-print">{result?.scanned ?? 0} entries checked{result?.denied ? ` · ${result.denied} ${result.denied === 1 ? 'folder' : 'folders'} denied access` : ''}{result?.unavailable ? ` · ${result.unavailable} ${result.unavailable === 1 ? 'folder' : 'folders'} unavailable` : ''}.</p>
-    {result?.limited && <p className="setup-note">Some locations could not be fully searched. The results show what Girru could reach.</p>}
-    {result?.status === 'scanning' && !error && <p className="fine-print">You can go on now. Girru keeps searching in the background.</p>}
+    {(running || result?.status === 'done') && <div className="setup-search-progress" data-complete={result?.status === 'done' || undefined}><progress aria-label={running ? t('setup.searching') : t('setup.searchComplete')} {...(running ? {} : {value:1,max:1})}/><span aria-hidden="true"/></div>}
+    <p role="status">{error ? t('setup.progressUnreadable') : result?.notice || t('setup.searchStarting')}</p>
+    <dl className="setup-discovery-counts">{(Object.keys(labels) as Array<keyof typeof labels>).map(key => <div key={key}><UiIcon name={key === 'projects' ? 'folder' : key === 'ssh' ? 'key' : key === 'skills' ? 'sparkle' : key === 'mcp' ? 'tool' : 'file'} size={20}/><dt>{t(labels[key])}</dt><dd>{(result?.counts[key] ?? 0).toLocaleString('en-US')}</dd></div>)}</dl>
+    <p className="fine-print">{t('setup.entriesChecked', { scanned: String(result?.scanned ?? 0) })}{result?.denied ? t('setup.foldersDenied', { count: result.denied }) : ''}{result?.unavailable ? t('setup.foldersUnavailable', { count: result.unavailable }) : ''}{t('setup.sentenceEnd')}</p>
+    {result?.limited && <p className="setup-note">{t('setup.partialSearch')}</p>}
+    {result?.status === 'scanning' && !error && <p className="fine-print">{t('setup.goOnNow')}</p>}
     <div className="setup-actions">
-      {(error || result?.status === 'error') && <button type="button" onClick={onRetry}>Try again</button>}
-      <button type="button" className="primary" disabled={error || (result?.status !== 'done' && result?.status !== 'scanning')} onClick={onNext}>Next</button>
+      {(error || result?.status === 'error') && <button type="button" onClick={onRetry}>{t('setup.tryAgain')}</button>}
+      <button type="button" className="primary" disabled={error || (result?.status !== 'done' && result?.status !== 'scanning')} onClick={onNext}>{t('setup.next')}</button>
     </div>
   </section>;
 }
@@ -242,36 +249,37 @@ export function DiscoveryInventoryView({ result, error = false, onRetry, onNext 
 type Terminal = ReturnType<typeof useSetupTerminal>;
 
 function ToolsStep({ client, terminal, onNext, transferSource }: { client: SessionClient; terminal: Terminal; onNext: () => void; transferSource?: string }) {
+  const { t } = useI18n();
   const [tools, setTools] = useState<AiTool[] | null>(null);
   const [modelsOpen, setModelsOpen] = useState(false);
   const [failed, setFailed] = useState(false);
   const read = async () => { const r = await get<{ tools: AiTool[] }>(client, '/api/first-run/tools'); if (r) { setTools(r.tools); setFailed(false); } else if (!tools) setFailed(true); };
   useEffect(() => { void read(); }, [client]);
   // While the terminal is open, look again every few seconds: a row turns green by itself after sign-in.
-  useEffect(() => { if (!terminal.open) return; const t = setInterval(() => void read(), 3000); return () => clearInterval(t); }, [terminal.open]);
-  const none = !!tools && !tools.some(t => t.installed);
-  return <section className="setup-pane" aria-label="Your AI tools">
-    <h2>Your AI tools</h2>
-    <p>{none ? 'None of them is on this computer yet.' : 'Choose which tools your agents can use.'}</p>
-    {!tools ? (failed ? <p role="alert">Girru could not check the AI tools on this computer. You can try again, or continue and add them later.</p> : <p role="status">Looking at this computer…</p>) : <ul className="setup-rows">{tools.map(t => <li key={t.id} className="setup-row">
-      <span className="setup-mark" data-tool={t.id} aria-hidden="true">{t.id === 'claude' ? <ClaudeCodeIcon size={18}/> : t.id === 'codex' ? <CodexIcon size={18}/> : <GeminiIcon size={18}/>}</span>
-      <span className="setup-row-text"><b>{t.name}</b><small data-state={t.signedIn ? 'ok' : t.installed ? 'warn' : undefined}>
-        {t.signedIn ? 'Installed · signed in' : t.installed ? 'Installed · not signed in' : t.needs === 'node' ? 'Not installed · needs Node.js first' : 'Not installed'}</small></span>
-      {t.signedIn ? <UiIcon name="check" size={16}/>
-        : t.installed ? <button type="button" onClick={() => terminal.type(t.name, t.signIn)}>Sign in</button>
-        : t.install ? <button type="button" onClick={() => terminal.type(t.name, t.install!)}><UiIcon name="download" size={13}/>Install</button> : null}
+  useEffect(() => { if (!terminal.open) return; const timer = setInterval(() => void read(), 3000); return () => clearInterval(timer); }, [terminal.open]);
+  const none = !!tools && !tools.some(tool => tool.installed);
+  return <section className="setup-pane" aria-label={t('setup.toolsTitle')}>
+    <h2>{t('setup.toolsTitle')}</h2>
+    <p>{none ? t('setup.toolsNone') : t('setup.toolsChoose')}</p>
+    {!tools ? (failed ? <p role="alert">{t('setup.toolsCheckFailed')}</p> : <p role="status">{t('setup.lookingAtComputer')}</p>) : <ul className="setup-rows">{tools.map(tool => <li key={tool.id} className="setup-row">
+      <span className="setup-mark" data-tool={tool.id} aria-hidden="true">{tool.id === 'claude' ? <ClaudeCodeIcon size={18}/> : tool.id === 'codex' ? <CodexIcon size={18}/> : <GeminiIcon size={18}/>}</span>
+      <span className="setup-row-text"><b>{tool.name}</b><small data-state={tool.signedIn ? 'ok' : tool.installed ? 'warn' : undefined}>
+        {tool.signedIn ? t('setup.toolSignedIn') : tool.installed ? t('setup.toolNotSignedIn') : tool.needs === 'node' ? t('setup.toolNeedsNode') : t('setup.toolNotInstalled')}</small></span>
+      {tool.signedIn ? <UiIcon name="check" size={16}/>
+        : tool.installed ? <button type="button" onClick={() => terminal.type(tool.name, tool.signIn)}>{t('setup.signIn')}</button>
+        : tool.install ? <button type="button" onClick={() => terminal.type(tool.name, tool.install!)}><UiIcon name="download" size={13}/>{t('setup.install')}</button> : null}
     </li>)}
       <li>
         <div className="setup-row">
           <OllamaRowText client={client} terminal={terminal}/>
-          <button type="button" aria-expanded={modelsOpen} onClick={() => setModelsOpen(!modelsOpen)}>{modelsOpen ? 'Hide models' : 'Choose model'}</button>
+          <button type="button" aria-expanded={modelsOpen} onClick={() => setModelsOpen(!modelsOpen)}>{modelsOpen ? t('setup.hideModels') : t('setup.chooseModel')}</button>
         </div>
         {modelsOpen && <LocalModelPicker client={client} terminal={terminal}/>}
       </li>
     </ul>}
     {terminal.pane}
-    {transferSource && <p className="fine-print">In Computers on {transferSource}, approve the transfer. Then open Computers on this device and select Apply all.</p>}
-    <div className="setup-actions">{failed && !tools && <button type="button" onClick={() => { setFailed(false); void read(); }}>Try again</button>}<button type="button" className="primary" disabled={!tools && !failed} onClick={onNext}>Continue</button></div>
+    {transferSource && <p className="fine-print">{t('setup.transferNote', { computer: transferSource })}</p>}
+    <div className="setup-actions">{failed && !tools && <button type="button" onClick={() => { setFailed(false); void read(); }}>{t('setup.tryAgain')}</button>}<button type="button" className="primary" disabled={!tools && !failed} onClick={onNext}>{t('setup.continue')}</button></div>
   </section>;
 }
 
@@ -281,34 +289,36 @@ function ToolsStep({ client, terminal, onNext, transferSource }: { client: Sessi
  * goes to Girru's terminal for the owner's password.
  */
 function OllamaRowText({ client, terminal }: { client: SessionClient; terminal: Terminal }) {
+  const { t } = useI18n();
   const [st, c] = useMemoryHelper(client, false);
-  if (st.phase === 'off') return <span className="setup-row-text"><b>Ollama</b><small>Local model · Optional</small></span>;
+  if (st.phase === 'off') return <span className="setup-row-text"><b>Ollama</b><small>{t('setup.ollamaOptional')}</small></span>;
   const r = ollamaRow(st.status, st.install);
   const install = () => void c.installRuntime().then(i => { if (i?.phase === 'terminal' && i.command) terminal.type('Ollama', i.command); });
   return <>
     <span className="setup-row-text"><b>Ollama</b><small data-state={r.state ?? undefined} role="status">{r.line}</small></span>
-    {r.action === 'check' ? <button type="button" disabled={st.busy} onClick={() => void c.retry()}>Check now</button>
-      : r.action && <button type="button" className={r.action === 'install' ? 'primary' : undefined} disabled={st.busy} onClick={install}><UiIcon name="download" size={13}/>{r.action === 'install' ? 'Install' : 'Try again'}</button>}
+    {r.action === 'check' ? <button type="button" disabled={st.busy} onClick={() => void c.retry()}>{t('setup.checkNow')}</button>
+      : r.action && <button type="button" className={r.action === 'install' ? 'primary' : undefined} disabled={st.busy} onClick={install}><UiIcon name="download" size={13}/>{r.action === 'install' ? t('setup.install') : t('setup.tryAgain')}</button>}
   </>;
 }
 
 function LocalModelPicker({ client, terminal }: { client: SessionClient; terminal: Terminal }) {
+  const { t, tn } = useI18n();
   const [info, setInfo] = useState<LocalStep | null>(null);
   const [pick, setPick] = useState('');
   const [started, setStarted] = useState(false);
   useEffect(() => { void get<LocalStep>(client, '/api/first-run/local-model').then(r => { if (r) { setInfo(r); setPick(''); } }); }, [client]);
   const has = !!info?.choices.find(c => c.id === pick)?.installed;
   const command = info?.commands[pick] ?? null;
-  const install = () => { if (command) { terminal.type('Local model', command); setStarted(true); } };
-  return <div aria-label="Ollama models">
-    {!info ? <p role="status">Looking at this computer…</p> : <div role="radiogroup" aria-label="Local model" className="setup-rows">{info.choices.map(c =>
+  const install = () => { if (command) { terminal.type(t('setup.localModel'), command); setStarted(true); } };
+  return <div aria-label={t('setup.ollamaModels')}>
+    {!info ? <p role="status">{t('setup.lookingAtComputer')}</p> : <div role="radiogroup" aria-label={t('setup.localModel')} className="setup-rows">{info.choices.map(c =>
       <label key={c.id} className="setup-row setup-choice" data-on={pick === c.id || undefined}>
         <input type="radio" name="local-model" aria-label={c.label} checked={pick === c.id} onChange={() => { setPick(c.id); setStarted(false); }}/>
-        <span className="setup-row-text"><b>{c.label} {c.id === info.recommended && <span className="badge setup-recommended">Recommended for this computer</span>}</b><small>{c.installed ? 'Already on this computer.' : info.memoryGb < c.minMemoryGb ? `Too big for this computer: it can slow it down or make it stop. ${c.note}` : c.note}</small></span>
-        {c.sizeGb > 0 && <span className="setup-size">{c.sizeGb} GB</span>}
+        <span className="setup-row-text"><b>{c.label} {c.id === info.recommended && <span className="badge setup-recommended">{t('setup.recommended')}</span>}</b><small>{c.installed ? t('setup.alreadyHere') : info.memoryGb < c.minMemoryGb ? t('setup.tooBig', { note: c.note }) : c.note}</small></span>
+        {c.sizeGb > 0 && <span className="setup-size">{t('setup.sizeGb', { size: c.sizeGb })}</span>}
       </label>)}</div>}
-    {info?.download && !info.ollama && <p className="setup-note" role="note"><UiIcon name="info" size={14}/>Girru runs local models with Ollama, a free program. <a href={info.download} target="_blank" rel="noreferrer">Download Ollama</a>, open it once, then come back and press Install.</p>}
-    <div className="setup-actions"><button type="button" disabled={!command || has || started} onClick={install}>Install</button></div>
+    {info?.download && !info.ollama && <p className="setup-note" role="note"><UiIcon name="info" size={14}/>{tn('setup.ollamaNote', { download: <a href={info.download} target="_blank" rel="noreferrer">{t('setup.downloadOllama')}</a> })}</p>}
+    <div className="setup-actions"><button type="button" disabled={!command || has || started} onClick={install}>{t('setup.install')}</button></div>
   </div>;
 }
 
@@ -320,6 +330,7 @@ function TeamStep({ client, workspaceType, companyKind, onReady, onBack }: { cli
 
 /** A setup saved at the hidden Phone step simply finishes. */
 function FinishHiddenPhone({ onFinish }: { onFinish: () => Promise<void> }) {
+  const { t } = useI18n();
   useEffect(() => { void onFinish(); }, []);
-  return <p className="setup-note" role="status">Finishing setup…</p>;
+  return <p className="setup-note" role="status">{t('setup.finishing')}</p>;
 }
