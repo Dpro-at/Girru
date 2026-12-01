@@ -12,7 +12,7 @@ export function appOf(name: string): ModelApp | null {
   const n = name.trim().toLowerCase();
   if (n === 'claude code' || n === 'claude') return { id: 'subscription:claude', name: 'Claude Code' };
   if (n === 'codex') return { id: 'subscription:codex', name: 'Codex' };
-  if (n === 'gemini' || n === 'antigravity') return { id: 'subscription:gemini', name: 'Gemini' };
+  if (n === 'gemini' || n === 'antigravity') return { id: 'subscription:gemini', name: 'Antigravity' };
   return null;
 }
 export function AppLogo({ name, size = 12 }: { name: string; size?: number }) {

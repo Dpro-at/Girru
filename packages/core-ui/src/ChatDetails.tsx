@@ -70,7 +70,7 @@ const localModel = (m: string) => !/^(claude-|subscription:)/.test(m);
 export type ModelApp = { id: 'subscription:claude' | 'subscription:codex' | 'subscription:gemini' | 'claude' | 'local'; name: string };
 export function modelApp(model: string): ModelApp | null {
   if (!model || model === 'auto') return null;
-  for (const [id, name] of [['subscription:claude', 'Claude Code'], ['subscription:codex', 'Codex'], ['subscription:gemini', 'Gemini']] as const) if (model === id || model.startsWith(`${id}/`) || model.startsWith(`${id}:`)) return { id, name };
+  for (const [id, name] of [['subscription:claude', 'Claude Code'], ['subscription:codex', 'Codex'], ['subscription:gemini', 'Antigravity']] as const) if (model === id || model.startsWith(`${id}/`) || model.startsWith(`${id}:`)) return { id, name };
   return /^claude-/.test(model) ? { id: 'claude', name: 'Claude' } : { id: 'local', name: 'On this computer' };
 }
 export function AppMark({ app, size = 12 }: { app: ModelApp; size?: number }) {

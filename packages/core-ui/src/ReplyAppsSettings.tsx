@@ -11,7 +11,7 @@ import type {AiTool} from './FirstRunSetup';
 type HealthState='ok'|'not_installed'|'not_signed_in'|'plan_blocked'|'no_answer';
 /** What a real test answered (AI-HEALTH-01). */
 const HEALTH_LABEL:Record<HealthState|'testing',string>={testing:'Testing…',ok:'Connected',not_installed:'Not on this computer',not_signed_in:'Not signed in',plan_blocked:'Plan does not allow it',no_answer:'No answer'};
-const APPS=[{id:'subscription:claude',name:'Claude Code',plugins:'claude-code' as CodingApp,Icon:ClaudeCodeIcon,signIn:'Run claude in your terminal to sign in'},{id:'subscription:codex',name:'Codex',plugins:'codex' as CodingApp,Icon:CodexIcon,signIn:'Run codex login in your terminal to sign in'},{id:'subscription:gemini',name:'Google Gemini',plugins:null,Icon:GeminiIcon,signIn:'Antigravity CLI · run agy in your terminal to sign in'}] as const;
+const APPS=[{id:'subscription:claude',name:'Claude Code',plugins:'claude-code' as CodingApp,Icon:ClaudeCodeIcon,signIn:'Run claude in your terminal to sign in'},{id:'subscription:codex',name:'Codex',plugins:'codex' as CodingApp,Icon:CodexIcon,signIn:'Run codex login in your terminal to sign in'},{id:'subscription:gemini',name:'Antigravity',plugins:null,Icon:GeminiIcon,signIn:'Antigravity CLI · run agy in your terminal to sign in'}] as const;
 /**
  * Each coding app: installed here? signed in? (the same check as first-run setup, /api/first-run/tools).
  * Install and Sign in type a fixed command into Girru's terminal on this page; the row turns ready by itself.
