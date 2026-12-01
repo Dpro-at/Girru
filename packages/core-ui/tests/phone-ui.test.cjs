@@ -23,9 +23,11 @@ test('countdown and plain times', () => {
   assert.equal(ago('2026-11-02T09:00:00.000Z', NOW), 'yesterday');
 });
 
-test('setup step D1: Phone is the last dot; QR, countdown, two paths, Back and Skip', () => {
-  const dots = renderToStaticMarkup(h(SetupSteps, { current: 'Phone' }));
-  assert.match(dots, /Team<\/li><li aria-current="step">Phone<\/li><\/ol>$/);
+test('setup step D1 (hidden in setup for now): Team is the last dot; the view keeps QR, countdown, two paths, Back and Skip', () => {
+  assert.equal(require('../src/FirstRunSetup.tsx').SETUP_PHONE_STEP, false);
+  const dots = renderToStaticMarkup(h(SetupSteps, { current: 'Team' }));
+  assert.match(dots, /<li aria-current="step">Team<\/li><\/ol>$/);
+  assert.doesNotMatch(dots, /Phone/);
   const html = renderToStaticMarkup(h(P.PhoneSetupView, { pairing: pairing(waiting), now: NOW, onBack: noop, onSkip: noop }));
   assert.match(html, /Girru on your phone/);
   assert.match(html, /<svg class="phone-qr"[^>]*role="img" aria-label="Pairing code"/);
