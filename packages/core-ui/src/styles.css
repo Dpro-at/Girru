@@ -4518,3 +4518,12 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .app-shell .meeting-invite-card > span { flex:1; }
 .app-shell .chat-start-meeting { display:inline-flex; align-items:center; gap:6px; min-block-size:26px; padding:0 10px; border-radius:7px; background:color-mix(in srgb,var(--accent) 12%,transparent); color:var(--accent); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 30%,transparent); font-size:12px; font-weight:600; }
 .app-shell .chat-start-meeting:hover { background:color-mix(in srgb,var(--accent) 18%,transparent); }
+/* CHAT-MODES-01: Chat / Code switch at the top of the chat sidebar, then the Chat places. */
+.chat-mode-switch { display:grid; grid-template-columns:1fr 1fr; gap:2px; padding:2px; margin:0 0 8px; border-radius:8px; background:color-mix(in srgb, var(--text) 6%, transparent); }
+.chat-mode-switch button { display:flex; align-items:center; justify-content:center; block-size:26px; border:0; border-radius:6px; background:transparent; color:var(--text-2); }
+.chat-mode-switch button[aria-checked="true"] { background:var(--surface); color:var(--text); box-shadow:0 1px 2px #0003; }
+.chat-nav { display:flex; flex-direction:column; gap:1px; margin:4px 0 8px; }
+.chat-nav-row { display:flex; align-items:center; gap:8px; block-size:30px; padding:0 8px; border:0; border-radius:6px; background:transparent; color:var(--text-2); text-align:start; }
+.chat-nav-row span:first-of-type { flex:1; }
+.chat-nav-row:hover { background:color-mix(in srgb, var(--text) 6%, transparent); }
+.chat-nav-row[aria-pressed="true"] { background:color-mix(in srgb, var(--accent) 14%, transparent); color:var(--text); }

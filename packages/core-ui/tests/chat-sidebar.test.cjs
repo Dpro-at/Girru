@@ -59,7 +59,7 @@ test('rows are plain names with status only when there is something', () => {
   const html = renderToStaticMarkup(React.createElement(ConversationList, { controller, onOpen: () => {}, onNewChat: () => {} }));
   assert.match(html, /aria-label="Search chats \(⌘F\)"/);
   assert.match(html, /aria-label="New chat"/);
-  assert.match(html, />Other chats</);
+  assert.match(html, />Recents</);
   assert.equal((html.match(/class="chat-row-waits"/g) || []).length, 1);
   assert.match(html, /aria-label="2 waiting for you">2</);
   assert.equal((html.match(/class="chat-row-working"/g) || []).length, 1, 'in Other chats (Running now is shown via Edit)');
@@ -84,7 +84,7 @@ test('the sidebar layout is saved per person through the backend, never in brows
   assert.doesNotMatch(src, /localStorage|sessionStorage/);
 });
 
-test('normal, scheduled and meeting chats share sidebar rows with explicit type markers',()=>{const list=[chat(1),chat(2,{schedule:{next:'Tomorrow',paused:false}}),chat(3,{meeting:{id:'meeting-3',state:'active'}})],state={access:'ready',listPhase:'ready',conversations:list,projects:[],activeId:null,runId:null,sidebar:DEFAULT_PREFS};const controller={subscribe:()=>()=>{},getSnapshot:()=>state,loadSidebar(){},saveSidebar(){}};const html=renderToStaticMarkup(React.createElement(ConversationList,{controller,onOpen(){}}));assert.match(html,/class="chat-row-type" aria-label="Chat"/);assert.match(html,/class="chat-row-type" aria-label="Scheduled chat"/);assert.match(html,/class="chat-row-type" aria-label="Meeting"/);const wire=conversationResponse('/api/chat/conversations',200,{conversations:[{...list[2],meeting:{id:'meeting-3',state:'active',private:'secret'}}]}).conversations[0];assert.deepEqual(wire.meeting,{id:'meeting-3',state:'active'});assert.doesNotMatch(JSON.stringify(wire),/secret/);assert.equal(conversationResponse('/api/chat/conversations',200,{conversations:[{...list[2],meeting:{id:'../bad',state:'active'}}]}).conversations[0].meeting,undefined);});
+test('normal, scheduled and meeting chats share sidebar rows with explicit type markers',()=>{const list=[chat(1),chat(2,{schedule:{next:'Tomorrow',paused:false}}),chat(3,{meeting:{id:'meeting-3',state:'active'}})],state={access:'ready',listPhase:'ready',conversations:list,projects:[],activeId:null,runId:null,sidebar:DEFAULT_PREFS};const controller={subscribe:()=>()=>{},getSnapshot:()=>state,loadSidebar(){},saveSidebar(){}};const html=renderToStaticMarkup(React.createElement(ConversationList,{controller,onOpen(){}}));assert.match(html,/class="chat-row-type" aria-label="Chat"/);assert.match(html,/class="chat-row-type" aria-label="Scheduled chat"/);assert.doesNotMatch(html,/class="chat-row-type" aria-label="Meeting"/,'CHAT-MODES-01: meetings are not mixed into Recents');assert.match(html,/<span>Meetings<\/span><span class="chat-row-time">1<\/span>/,'the Meetings place counts them');const wire=conversationResponse('/api/chat/conversations',200,{conversations:[{...list[2],meeting:{id:'meeting-3',state:'active',private:'secret'}}]}).conversations[0];assert.deepEqual(wire.meeting,{id:'meeting-3',state:'active'});assert.doesNotMatch(JSON.stringify(wire),/secret/);assert.equal(conversationResponse('/api/chat/conversations',200,{conversations:[{...list[2],meeting:{id:'../bad',state:'active'}}]}).conversations[0].meeting,undefined);});
 
 test('meetings have their own section by their names, never under a project or Other chats', () => {
   const meeting = { id: 'm1', state: 'active' };
@@ -92,4 +92,21 @@ test('meetings have their own section by their names, never under a project or O
   assert.deepEqual(v.meetings.map(c => c.title), ['Q1 hiring plan', 'Design review']);
   assert.deepEqual(v.other.map(c => c.title), ['Chat 3']);
   assert.deepEqual(v.projects.get(P).map(c => c.title), ['Chat 4']);
+});
+
+test('CHAT-MODES-01: a project chat opens the sidebar in Code (projects only); otherwise Chat with Meetings, Scheduled and Recents', () => {
+  const proj = { id: P, name: 'Girru', folder: '/fiction/girru' };
+  const list = [chat(1, { projectId: P, title: 'Fix the footer' }), chat(2, { title: 'Hello' }), chat(3, { title: 'Weekly sync', meeting: { id: 'm1', state: 'active' } })];
+  const render = activeId => { const state = { access: 'ready', listPhase: 'ready', conversations: list, projects: [proj], activeId, runId: null, sidebar: DEFAULT_PREFS, projectFilter: '' };
+    const controller = { subscribe: () => () => {}, getSnapshot: () => state, loadSidebar() {}, saveSidebar() {} };
+    return renderToStaticMarkup(React.createElement(ConversationList, { controller, onOpen() {} })); };
+  const code = render(list[0].id);
+  assert.match(code, /role="radio" aria-checked="true" aria-label="Code"/);
+  assert.match(code, /class="chat-project-row"[^>]*title="Girru · \/fiction\/girru"/);
+  assert.doesNotMatch(code, /<span>Meetings<\/span>/); assert.doesNotMatch(code, />Hello</);
+  const chatMode = render(list[1].id);
+  assert.match(chatMode, /role="radio" aria-checked="true" aria-label="Chat"/);
+  assert.match(chatMode, />Recents</); assert.match(chatMode, />Hello</);
+  assert.match(chatMode, /<span>Meetings<\/span>/); assert.match(chatMode, /<span>Scheduled<\/span>/);
+  assert.doesNotMatch(chatMode, /class="chat-project-row"/); assert.doesNotMatch(chatMode, />Weekly sync</);
 });

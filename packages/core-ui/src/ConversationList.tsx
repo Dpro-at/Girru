@@ -88,6 +88,14 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
   const projectName = (id: string | null) => (id ? s.projects.find(p => p.id === id)?.name ?? null : null);
   const chats = s.conversations as readonly Chat[];
   const view = useMemo(() => sections(chats, s.projects.map(p => p.id), q), [chats, s.projects, q]);
+  // CHAT-MODES-01: Chat (ordinary chats, meetings, scheduled) and Code (projects and their chats), like a desktop chat app.
+  const modeOf = (): ChatMode => { const pid = s.conversations.find(c => c.id === s.activeId)?.projectId; return pid && s.projects.some(p => p.id === pid) ? 'code' : s.activeId ? 'chat' : sidebarMode.mode; };
+  const [mode, setModeState] = useState<ChatMode>(modeOf);
+  const setMode = (m: ChatMode) => { sidebarMode.mode = m; setModeState(m); setPlace('recents'); };
+  const [place, setPlace] = useState<'recents' | 'meetings' | 'scheduled'>('recents');
+  // Opening a chat of a project moves the switch to Code; any other chat to Chat.
+  const activeProject = s.conversations.find(c => c.id === s.activeId)?.projectId ?? null;
+  useEffect(() => { if (!s.activeId) return; const m: ChatMode = activeProject && s.projects.some(p => p.id === activeProject) ? 'code' : 'chat'; if (m !== sidebarMode.mode) { sidebarMode.mode = m; setModeState(m); } }, [s.activeId, activeProject]);
 
   const open = (c: Chat) => { void controller.open(c.id); onOpen(); };
   const archive = async (c: Chat, archived: boolean) => {
@@ -145,7 +153,7 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
       </button>;
   const withChildren = (list: readonly Chat[]) => list.flatMap(c => [row(c), ...(view.children.get(c.id) ?? []).map(k => row(k, true))]);
   const title_ = (id: ChatSection) => CHAT_SECTIONS.find(x => x.id === id)!.name;
-  const heading = (id: ChatSection) => <p className="chat-section-title" onContextMenu={(e: ReactMouseEvent) => menu.at(e, sectionItems)} onKeyDown={e => keyMenu(e, sectionItems)} tabIndex={-1}>{title_(id)}</p>;
+  const heading = (id: ChatSection) => <p className="chat-section-title" onContextMenu={(e: ReactMouseEvent) => menu.at(e, sectionItems)} onKeyDown={e => keyMenu(e, sectionItems)} tabIndex={-1}>{id === 'other' ? 'Recents' : title_(id)}</p>;
   const shown = prefs.order.filter(id => !prefs.hidden.includes(id));
   // A hidden section that needs the owner still shows a small amber dot on the sidebar edge.
   const inSection = (id: ChatSection): readonly Chat[] => (id === 'projects' ? [...view.projects.values()].flat() : view[id]);
@@ -184,6 +192,14 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
 
   if (s.listPhase === 'loading' && !s.conversations.length) return <p className="session-empty">Loading chats…</p>;
   if (s.listPhase === 'error' && !s.conversations.length) return <p className="session-empty">Chats could not be loaded. <button type="button" className="link-button" onClick={() => void controller.load()}>Try again</button></p>;
+  const modeSwitch = <div className="chat-mode-switch" role="radiogroup" aria-label="Chat or Code">
+    <button type="button" role="radio" aria-checked={mode === 'chat'} aria-label="Chat" title="Chat: conversations, meetings and scheduled chats" onClick={() => setMode('chat')}><UiIcon name="message" size={14}/></button>
+    <button type="button" role="radio" aria-checked={mode === 'code'} aria-label="Code" title="Code: projects and their chats" onClick={() => setMode('code')}><UiIcon name="code" size={14}/></button>
+  </div>;
+  const navRow = (id: 'meetings' | 'scheduled', label: string, icon: 'users' | 'clock', count: number) =>
+    <button type="button" className="chat-nav-row" aria-pressed={place === id} onClick={() => setPlace(place === id ? 'recents' : id)}>
+      <UiIcon name={icon} size={14}/><span>{label}</span>{count > 0 && <span className="chat-row-time">{count}</span>}</button>;
+  const nav = mode === 'chat' && !q ? <nav className="chat-nav" aria-label="Chat places">{navRow('meetings', 'Meetings', 'users', view.meetings.length)}{navRow('scheduled', 'Scheduled', 'clock', view.scheduled.length)}</nav> : null;
   const header = <div className="chat-sidebar-top">
     <label className="conversation-search"><UiIcon name="search" size={13}/><input ref={searchBox} className="conversation-filter" type="search" placeholder="Search chats" aria-label="Search chats (⌘F)" title="Search chats (⌘F)" value={query}
       maxLength={400} onChange={e => type(e.target.value)} onKeyDown={e => { if (e.key === 'Escape' && query) { e.preventDefault(); type(''); } }}/></label>
@@ -196,6 +212,7 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
   return <div className="conversations chat-sidebar">
     {/* CH9: a hidden section that needs the owner still shows a small amber dot on the sidebar edge. */}
     {hiddenNeeds && <button type="button" className="chat-edge-dot" aria-label="A hidden section has something waiting for you" title="A hidden section has something waiting for you · Edit sidebar…" onClick={() => setEditing(true)}/>}
+    {modeSwitch}
     {header}
     {continueFrom && <ContinueElsewhere controller={controller} chatId={continueFrom} onDone={() => { setContinueFrom(null); onOpen(); }}/>}
     {projectForm && <ProjectSheet controller={controller} id={projectForm.id} onClose={() => setProjectForm(null)}/>}
@@ -207,7 +224,12 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
     {editing ? <SidebarEditor prefs={prefs} onDone={p => { setPrefs(p); setEditing(false); }} onCancel={() => setEditing(false)}/>
       : searching ? <SearchResults state={found} projectName={projectName} onOpen={openHit}/>
       : !s.conversations.length ? <p className="session-empty">No chats yet. Start one with New chat.</p>
-      : <>{shown.map(body)}{q && !shown.some(id => inSection(id).length) && <p className="session-empty">No match.</p>}</>}
+      : <>{nav}{(mode === 'code' ? ['projects' as ChatSection, ...(shown.includes('running') ? ['running' as ChatSection] : [])]
+          : place === 'meetings' ? ['meetings' as ChatSection] : place === 'scheduled' ? ['scheduled' as ChatSection]
+          : shown.filter(id => !['projects', 'meetings', 'scheduled'].includes(id))).map(body)}
+        {mode === 'code' && !s.projects.some(p => view.projects.has(p.id)) && !q && <p className="session-empty">No project chats yet. Choose a project under the message box, or right-click New chat for a new project.</p>}
+        {mode === 'chat' && place !== 'recents' && !inSection(place).length && <p className="session-empty">{place === 'meetings' ? 'No meetings yet. Start one with Meeting in a chat.' : 'No scheduled chats.'}</p>}
+        {q && !shown.some(id => inSection(id).length) && <p className="session-empty">No match.</p>}</>}
     <ContextMenu menu={menu.menu} onClose={menu.close}/>
     <Notice toast={toast} onDone={id => setToast(t => (t?.id === id ? null : t))}
       onUndo={() => { const t = toast; setToast(null); const c = t && chats.find(x => x.id === t.chat); if (c) void controller.archive(c.id, !c.archived); }}/>
@@ -216,6 +238,9 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
 }
 
 const title = (c: Conversation) => c.title || c.preview || 'New chat';
+export type ChatMode = 'chat' | 'code';
+/** The switch's position for this window (it follows the chat you open). */
+const sidebarMode: { mode: ChatMode } = { mode: 'chat' };
 
 /** Splits the chats into the sidebar sections (a chat may also show under Running now). */
 export function sections(chats: readonly Chat[], projectIds: readonly string[], q = '') {
