@@ -24,7 +24,7 @@ const packages = path.resolve(here, '..');
 const out = path.join(here, 'payload');
 
 /** Backend parts the server needs at run time (no tests, no one-off maintenance scripts). */
-const BACKEND_PARTS = ['extensions', 'skills', 'python-scripts'];
+const BACKEND_PARTS = ['extensions', 'skills', 'python-scripts', 'legal'];
 /** Bridge parts: its scripts and the plain-JS contracts it requires. */
 const CORE_UI_SCRIPTS = ['marketing-oauth.cjs', 'marketing-success.cjs', 'store-app-assets.cjs', 'application-server.cjs', 'build-artifacts.cjs', 'preview.cjs', 'memory-response.cjs', 'genvr-assets.cjs', 'genvr-studio-host.cjs', 'genvr-runtime-path.cjs', 'genvr-host.js', 'genvr-avatar-host.js', 'genvr-market-host.js', 'voice-library-host.cjs', 'voice-runtime.cjs', 'chat-voice-host.cjs', 'chat-voice-worker.py', 'portable-voice-host.cjs', 'portable-voice-worker.py', 'portable-voice-models.json'];
 

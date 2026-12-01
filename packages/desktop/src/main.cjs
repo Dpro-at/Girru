@@ -210,7 +210,7 @@ async function startLocal() {
       memoryOwnerFactory,
       memoryControlBootstrap:async()=>{if(nativeControl.kind!=='new-app-owned-control')return {control:null,selection:{selected:false,profileId:null,mode:'none'}};if(!nativeControl.isCurrent())throw new Error('memory_control_bootstrap_unavailable');const selection=await memoryOwnerFactory.selectionState(),control=await nativeControlAuthority.bootstrap({launchId:controlLaunchId});if(!nativeControl.isCurrent())throw new Error('memory_control_bootstrap_unavailable');return {control,selection};},
       node: payload.node,
-      readyTimeoutMs: 30000,
+      // No short start limit: backend-process waits while the engine keeps making progress (slow first starts on Windows).
       args: backendArgs(payload.backendDir),
       cwd: path.basename(dataDir()) === '.data' ? path.dirname(dataDir()) : dataDir(),
       dataDir: dataDir(),
@@ -226,7 +226,9 @@ async function startLocal() {
       },
     });
     startupStatus('Starting the local engine…');
-    const started = await runtime.start();
+    const slowStart = setTimeout(() => startupStatus('The first start on this computer can take a few minutes…'), 20_000);
+    let started;
+    try { started = await runtime.start(); } finally { clearTimeout(slowStart); }
     appOrigin = started.origin;
     startupStatus('Opening your workspace…');
     await mainWindow.loadURL(started.url);
