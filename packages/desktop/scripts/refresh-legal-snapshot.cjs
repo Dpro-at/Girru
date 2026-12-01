@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Pull the current approved Terms and Privacy policy from girru.dev into
+ * Put the current approved Terms and Privacy policy from girru.dev into
  * packages/backend/legal/policy-snapshot.json before a release is staged.
  *
  * The app still reads the live policy first. The bundled copy is used only
@@ -8,20 +8,26 @@
  * connection), so a first start never stops on "policies could not be verified".
  * The backend checks the copy with the same rules as the live policy.
  *
- * Usage: node packages/desktop/scripts/refresh-legal-snapshot.cjs [--check]
- *   --check  fail when the committed copy differs from the live policy (nothing is written)
+ * The download is done by curl (see the release workflow); this script only
+ * checks the downloaded files and writes the bundled copy:
+ *
+ *   curl -fsS --proto =https https://girru.dev/legal/policy.json  -o <dir>/policy.json
+ *   curl -fsS --proto =https https://girru.dev/legal/content.json -o <dir>/content.json
+ *   curl -fsS --proto =https https://girru.dev/legal/policy.json  -o <dir>/policy-again.json
+ *   node packages/desktop/scripts/refresh-legal-snapshot.cjs <dir>
  */
 const fs = require('node:fs');
 const path = require('node:path');
-const { createHash } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 
 const ORIGIN = 'https://girru.dev';
 const FILE = path.resolve(__dirname, '..', '..', 'backend', 'legal', 'policy-snapshot.json');
+const MAX_BYTES = 524288;
 
-async function get(pathname) {
-  const response = await fetch(ORIGIN + pathname, { headers: { Accept: 'application/json' }, redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(30000) });
-  if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) throw new Error(`${pathname} answered ${response.status}`);
-  return response.json();
+function readJson(file) {
+  const text = fs.readFileSync(file, 'utf8');
+  if (Buffer.byteLength(text) > MAX_BYTES) throw new Error(`${path.basename(file)} is too large`);
+  return JSON.parse(text);
 }
 
 /** The approval checks the build can make; the backend repeats all of them on every load. */
@@ -34,27 +40,30 @@ function verify(manifest, content) {
   return hash;
 }
 
-async function refresh({ check = false } = {}) {
-  const manifest = await get('/legal/policy.json');
-  const content = await get('/legal/content.json');
+/** Checks the three downloaded files and writes the bundled copy in one step (temp file, then rename). */
+function refresh(dir, file = FILE) {
+  const manifest = readJson(path.join(dir, 'policy.json'));
+  const content = readJson(path.join(dir, 'content.json'));
+  const again = readJson(path.join(dir, 'policy-again.json'));
   const hash = verify(manifest, content);
-  const again = await get('/legal/policy.json');
-  if (again.version !== manifest.version || again.approval?.contentSha256 !== hash) throw new Error('the policy changed while it was read; run again');
+  if (again.version !== manifest.version || again.approval?.contentSha256 !== hash) throw new Error('the policy changed while it was downloaded; run again');
   const text = JSON.stringify({ schema: 1, source: ORIGIN, manifest, content }, null, 2) + '\n';
-  const current = fs.existsSync(FILE) ? fs.readFileSync(FILE, 'utf8') : '';
-  if (check) {
-    if (current !== text) throw new Error(`the bundled policy copy is older than girru.dev (${manifest.version}); run this script without --check`);
-    return { version: manifest.version, changed: false };
-  }
-  fs.mkdirSync(path.dirname(FILE), { recursive: true });
-  if (current !== text) fs.writeFileSync(FILE, text);
-  return { version: manifest.version, changed: current !== text };
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const temp = `${file}.${randomUUID()}.tmp`;
+  fs.writeFileSync(temp, text, { flag: 'wx' });
+  fs.renameSync(temp, file);
+  return { version: manifest.version };
 }
 
 if (require.main === module) {
-  refresh({ check: process.argv.includes('--check') })
-    .then(({ version, changed }) => console.log(`Policy ${version}: bundled copy ${changed ? 'updated' : 'current'}`))
-    .catch(error => { console.error(`Policy refresh failed: ${error.message}`); process.exitCode = 1; });
+  try {
+    const dir = process.argv[2];
+    if (!dir) throw new Error('give the folder that holds the downloaded policy.json, content.json and policy-again.json');
+    console.log(`Policy ${refresh(path.resolve(dir)).version}: bundled copy written`);
+  } catch (error) {
+    console.error(`Policy refresh failed: ${error.message}`);
+    process.exitCode = 1;
+  }
 }
 
 module.exports = { refresh, verify, FILE };
