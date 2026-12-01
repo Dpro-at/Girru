@@ -82,7 +82,8 @@ async function waitForPage(child) {
     } catch (error) {
       if (error.cause?.code !== 'ECONNREFUSED') throw error;
     }
-    const page = pages?.find(entry => entry.type === 'page');
+    // Between two pages Electron briefly lists the window with an empty URL; wait for the next one.
+    const page = pages?.find(entry => entry.type === 'page' && /^(file|http):/.test(entry.url ?? ''));
     if (page && /^http:\/\/127\.0\.0\.1:/.test(page.url)) return page;
     if (page) {
       const name = new URL(page.url).pathname.split('/').at(-1);
