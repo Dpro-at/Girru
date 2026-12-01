@@ -24,3 +24,11 @@ test('anything else is not a start problem', () => {
   const p = failedParams({ kind: 'migration_failed', step: 'a\nb'.repeat(100), errorId: 'E-1' });
   assert.ok(!/\n/.test(p.step) && p.step.length <= 80);
 });
+
+test('a workspace that cannot be prepared gets plain words, and the start page never waits on it', () => {
+  const { workspaceStartReason } = require('../src/start-problem.cjs');
+  assert.match(workspaceStartReason(new Error('memory_owned_control_unavailable')), /folder must belong to you and be private to you/);
+  assert.equal(workspaceStartReason(new Error('EACCES: /secret/path')), 'Girru could not prepare your workspace.', 'no raw error or path reaches the page');
+  const main = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/main.cjs'), 'utf8');
+  assert.match(main, /async function applyMode\(\) \{\n  try \{ return await chooseMode\(\); \}\n  catch \(error\) \{[\s\S]{0,300}showPage\('failed\.html', \{ reason: workspaceStartReason\(error\) \}\)/);
+});

@@ -17,7 +17,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { createLocalRuntime, restartLocalRuntime, openLog } = require('./local-runtime.cjs');
-const { startProblemOf, failedParams } = require('./start-problem.cjs');
+const { startProblemOf, failedParams, workspaceStartReason } = require('./start-problem.cjs');
 const { resolvePayload, backendArgs, checkPayload } = require('./payload.cjs');
 const { loadSettings, saveSettings, remoteOrigin } = require('./settings.cjs');
 const { installNabuEditor } = require('./nabu-editor.cjs');
@@ -257,7 +257,16 @@ async function stopLocal() {
   await browserRuntime?.close();
 }
 
+// A failure while choosing or preparing the workspace shows the failed page instead of leaving the start page waiting.
 async function applyMode() {
+  try { return await chooseMode(); }
+  catch (error) {
+    log = log || openLog(path.join(app.getPath('userData'), 'logs', 'backend.log'));
+    log.write(`workspace start failed: ${String(error?.message || error).slice(0, 200)}`);
+    return showPage('failed.html', { reason: workspaceStartReason(error) });
+  }
+}
+async function chooseMode() {
   const settings = loadSettings(settingsDir());
   if (settings.mode === 'remote' && settings.remoteUrl) {
     await stopLocal();
