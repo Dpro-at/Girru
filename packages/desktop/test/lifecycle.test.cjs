@@ -112,6 +112,26 @@ test('no ready message in time: start fails and the process is gone', async t =>
   assert.equal(alive(pids[0]), false);
 });
 
+test('a slow start that keeps making progress is not stopped by the quiet limit', async t => {
+  const dir = tmp();
+  // 600 ms of steady progress against a 200 ms quiet limit: the old fixed limit stopped this.
+  const backend = await startBackend({ node: process.execPath, args: [FAKE], cwd: dir, env: fakeEnv(dir, { FAKE_MODE: 'slow-progress', FAKE_DELAY_MS: '600' }), readyTimeoutMs: 200 });
+  t.after(() => backend.stop());
+  assert.ok(backend.port > 0);
+  await backend.stop();
+});
+
+test('a start that keeps logging but never gets ready stops at the total limit', async t => {
+  const dir = tmp();
+  const pids = [];
+  const spawn = (...a) => { const c = require('node:child_process').spawn(...a); pids.push(c.pid); return c; };
+  const begun = Date.now();
+  await assert.rejects(startBackend({ node: process.execPath, args: [FAKE], cwd: dir, env: fakeEnv(dir, { FAKE_MODE: 'busy-never-ready' }), spawn, readyTimeoutMs: 200, readyMaxMs: 700 }), /did not start in time/);
+  assert.ok(Date.now() - begun >= 650, 'the total limit, not the quiet limit, ended the start');
+  await new Promise(r => setTimeout(r, 300));
+  assert.equal(alive(pids[0]), false);
+});
+
 test('a backend that reports a non-loopback address is refused', async t => {
   const dir = tmp();
   await assert.rejects(startBackend({ node: process.execPath, args: [FAKE], cwd: dir, env: fakeEnv(dir, { FAKE_MODE: 'wrong-host' }) }), /not bound to 127\.0\.0\.1/);

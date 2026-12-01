@@ -12,6 +12,12 @@ const server = http.createServer((req, res) => {
 server.listen(Number(process.env.PORT), process.env.HOST, () => {
   console.log(`listening, token=${process.env.AGENT_PLAYER_LAUNCH_TOKEN}`);
   if (mode === 'never-ready') return;
+  // A slow first start: keeps logging progress, then reports ready after FAKE_DELAY_MS.
+  if (mode === 'slow-progress' || mode === 'busy-never-ready') {
+    const tick = setInterval(() => console.log('[Database] still setting up...'), 40);
+    if (mode === 'busy-never-ready') return;
+    return setTimeout(() => { clearInterval(tick); process.send({ type: 'listening', host: process.env.HOST, port: server.address().port }); }, Number(process.env.FAKE_DELAY_MS || 600));
+  }
   process.send({ type: 'listening', host: mode === 'wrong-host' ? '0.0.0.0' : process.env.HOST, port: server.address().port });
 });
 const shutdown = () => server.close(() => process.exit(0));

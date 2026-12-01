@@ -103,7 +103,7 @@ test('first-run discovery accepts only fixed requests and bounded public counts'
   assert.deepEqual(firstRunResponse('/api/first-run', 200, { pending: true, step: 'discovery' }), { pending: true, step: 'discovery' });
 });
 
-test('setup discovery shows inventory categories and blocks Next until the scan finishes', () => {
+test('setup discovery shows inventory categories and blocks Next until the scan has started', () => {
   const { DiscoveryStep } = require('../src/FirstRunSetup.tsx');
   const client = { request() { throw Error('render must not start a request'); } };
   const html = renderToStaticMarkup(React.createElement(DiscoveryStep, { client, onNext() {} }));
@@ -128,6 +128,17 @@ test('completed discovery shows public counts and enables Next; errors keep it b
   const failed = renderToStaticMarkup(React.createElement(DiscoveryInventoryView, { ...props, error: true }));
   assert.match(failed, /disabled=""[^>]*>Next/);
   assert.match(failed, /Try again/);
+});
+
+test('a running search lets the owner go on while it continues in the background', () => {
+  const { DiscoveryInventoryView } = require('../src/FirstRunSetup.tsx');
+  const result = { status: 'scanning', scanned: 24565, counts: { projects: 281, memories: 110, notes: 657, skills: 194, mcp: 20, ssh: 1 }, denied: 37, unavailable: 2, limited: true, notice: 'Searching…' };
+  const html = renderToStaticMarkup(React.createElement(DiscoveryInventoryView, { result, onRetry() {}, onNext() {} }));
+  assert.doesNotMatch(html, /disabled=""[^>]*>Next/);
+  assert.match(html, /keeps searching in the background/);
+  const failed = renderToStaticMarkup(React.createElement(DiscoveryInventoryView, { result: { ...result, status: 'error' }, onRetry() {}, onNext() {} }));
+  assert.match(failed, /disabled=""[^>]*>Next/);
+  assert.doesNotMatch(failed, /keeps searching/);
 });
 
 test('discovery folder labels remain bounded basenames through both bridge projections', () => {

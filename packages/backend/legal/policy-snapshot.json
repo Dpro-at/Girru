@@ -1,0 +1,302 @@
+{
+  "schema": 1,
+  "source": "https://girru.dev",
+  "manifest": {
+    "schema": 1,
+    "product": "Girru",
+    "version": "2026-11-26.2",
+    "effectiveAt": "2026-11-26",
+    "locale": "en",
+    "status": "approved",
+    "termsUrl": "https://girru.dev/terms/",
+    "privacyUrl": "https://girru.dev/privacy/",
+    "imprintUrl": "https://girru.dev/imprint/",
+    "accessibilityUrl": "https://girru.dev/accessibility/",
+    "contentUrl": "https://girru.dev/legal/content.json",
+    "approval": {
+      "reviewedBy": "Mohamed Alarade",
+      "reviewedAt": "2026-11-26",
+      "contentSha256": "9fedd32092e7d808d44f12448923a143175831d78daa6f75d5a595209524d63c"
+    }
+  },
+  "content": {
+    "schema": 1,
+    "product": "Girru",
+    "locale": "en",
+    "version": "2026-11-26.2",
+    "status": "approved",
+    "documents": {
+      "terms": {
+        "title": "Terms of Use",
+        "description": "Girru Terms of Use covering the agent workspace, account services, connected tools and user responsibilities.",
+        "status": "approved",
+        "sections": [
+          {
+            "id": "scope",
+            "title": "1. Provider and scope",
+            "paragraphs": [
+              "Girru is published by Dpro GmbH, Wipplingerstraße 20/18, 1010 Vienna, Austria. Contact office@dpro.at. Company registration and contact details are available on the Imprint page.",
+              "These Terms concern girru.dev and any Dpro-operated Girru account or collaboration service that presents these Terms for acceptance. Girru is an agent OS and bot workspace that can coordinate agents, models and tools. An installation may be local or connected to services selected by its operator."
+            ]
+          },
+          {
+            "id": "licence",
+            "title": "2. Open-source software",
+            "paragraphs": [
+              "Girru is published as open-source software under the MIT licence. The licence included with your copy governs the rights to use, copy, modify and distribute that software. Third-party components retain their own licences. These Terms do not withdraw rights granted by those licences.",
+              "A software download does not by itself create an agreement for paid support, hosting or managed services."
+            ]
+          },
+          {
+            "id": "eligibility",
+            "title": "3. Eligibility and account information",
+            "paragraphs": [
+              "Dpro-operated account services are intended for adults aged 18 or over. If you use them for an organisation, you must have authority to act for it. This account-service condition does not alter the software licence.",
+              "Provide accurate account information and keep credentials, recovery information and device approvals secure. Do not allow another person to use your account without authorisation. Contact office@dpro.at if you suspect unauthorised access to a Dpro-operated account."
+            ]
+          },
+          {
+            "id": "permissions",
+            "title": "4. Agents, bots and permissions",
+            "paragraphs": [
+              "You choose the models, tools, connected accounts and permissions available to your agents. Grant access only to information and resources you are authorised to use. Review the scope of a permission before enabling it.",
+              "Agents may generate content or propose and perform actions within their configured permissions. Review outputs and consequential actions, including changes to files, messages, deployments and transactions. AI output can be inaccurate, incomplete or unsuitable for your purpose. An approval control does not guarantee the accuracy or safety of the proposed action."
+            ]
+          },
+          {
+            "id": "third-parties",
+            "title": "5. Connected providers",
+            "paragraphs": [
+              "Using a model, API, messaging channel or other external tool may send the data needed for that function to its provider. Its own terms, privacy practices, availability and charges apply. You are responsible for the subscriptions, API keys and permissions you choose to connect.",
+              "Dpro does not promise that an independent provider will remain available or maintain a particular model, price or feature. Local-model operation and external connections have different data flows; see the Privacy Policy on this website.",
+              "The public Store lists published catalogue items and their supplied descriptions and permissions. Listing does not guarantee compatibility with every Girru version or platform. Review the item and its access requirements before adding it inside Girru. Store contribution submissions are reviewed through the repository contribution process; a submission is not a promise of publication."
+            ]
+          },
+          {
+            "id": "content",
+            "title": "6. Your content and collaboration",
+            "paragraphs": [
+              "These Terms do not transfer ownership of your projects, prompts, files or other content to Dpro. You must have the rights needed to process or share the content you provide.",
+              "When you link people, approve devices or share work, check the recipient and scope. Other participants may receive the information you choose to share and may retain their own copies. Removing a connection does not automatically remove copies already delivered to another participant."
+            ]
+          },
+          {
+            "id": "acceptable-use",
+            "title": "7. Acceptable use",
+            "paragraphs": [
+              "Do not use Dpro-operated services for unlawful activity, to infringe another person’s rights, to distribute malicious software, to gain unauthorised access, or to bypass security and approval controls. Do not deliberately interfere with the service or access another user’s data without permission.",
+              "These conditions concern use of the services and do not prevent lawful security reporting or exercise of rights under an applicable open-source licence."
+            ]
+          },
+          {
+            "id": "charges",
+            "title": "8. Charges",
+            "paragraphs": [
+              "These Terms do not create a payment obligation. Any Dpro charge for a separate paid service must be stated and agreed before purchase. Fees charged by independent model or tool providers are governed by your arrangements with those providers."
+            ]
+          },
+          {
+            "id": "availability",
+            "title": "9. Availability and changes",
+            "paragraphs": [
+              "Features may differ by version, platform, configuration and release status. A feature illustration is not a promise that every installation includes that feature. Dpro does not promise uninterrupted operation of online services.",
+              "Dpro may update services or restrict access where reasonably necessary for security, maintenance, compliance with law or a material breach of these Terms. Where reasonably practicable, Dpro will explain the restriction and a way to contact us. Mandatory consumer protections remain unaffected."
+            ]
+          },
+          {
+            "id": "ending",
+            "title": "10. Ending use",
+            "paragraphs": [
+              "You may stop using Girru and disconnect connected services. Uninstalling local software does not by itself close external accounts or delete copies held by other recipients. Contact office@dpro.at about closure of a Dpro-operated account and associated data.",
+              "Ending access to an online service does not revoke rights granted by the MIT licence to a copy of the software. Retention obligations and privacy rights are addressed separately in the Privacy Policy."
+            ]
+          },
+          {
+            "id": "liability",
+            "title": "11. Responsibility and mandatory rights",
+            "paragraphs": [
+              "The software licence contains its own warranty and liability provisions. Nothing in these Terms excludes or limits liability where that is prohibited by applicable law, or removes mandatory consumer rights.",
+              "These Terms do not promise that AI output is accurate or that every risk can be prevented. Responsibility for a particular loss is determined by the applicable licence, any separate agreement and applicable law."
+            ]
+          },
+          {
+            "id": "law",
+            "title": "12. Applicable law and disputes",
+            "paragraphs": [
+              "Austrian law applies to these Terms. If you are a consumer, this does not deprive you of mandatory protections provided by the law applicable to you. Jurisdiction is determined by applicable law; these Terms do not require a consumer to waive a legally protected place of jurisdiction.",
+              "Please contact office@dpro.at about a dispute so we can try to resolve it."
+            ]
+          },
+          {
+            "id": "updates",
+            "title": "13. Updates to these Terms",
+            "paragraphs": [
+              "The effective date and version identify the applicable text. Material changes requiring renewed agreement will be presented for acceptance before they apply through that acceptance flow. Visiting a page or remaining silent is not treated as renewed acceptance.",
+              "Changes to the software licence or a third-party provider’s terms follow the rules applicable to those documents."
+            ]
+          },
+          {
+            "id": "contact",
+            "title": "14. Contact",
+            "paragraphs": [
+              "Dpro GmbH · Wipplingerstraße 20/18, 1010 Vienna, Austria · office@dpro.at · +43 676 905 4441. See the Imprint page for the full publisher details."
+            ]
+          }
+        ],
+        "sources": [
+          {
+            "title": "Dpro: Girru product",
+            "url": "https://dpro.at/clients/girru/"
+          },
+          {
+            "title": "Existing Dpro terms (not approved Girru terms)",
+            "url": "https://dpro.at/terms-of-use/"
+          }
+        ]
+      },
+      "privacy": {
+        "title": "Privacy Policy",
+        "description": "How Girru handles website requests, local workspaces, Google sign-in, account metadata and connections to AI providers.",
+        "status": "approved",
+        "sections": [
+          {
+            "id": "controller",
+            "title": "1. Controller and scope",
+            "paragraphs": [
+              "Dpro GmbH, Wipplingerstraße 20/18, 1010 Vienna, Austria, is responsible for the operation of girru.dev and any Girru account service operated by Dpro. Contact office@dpro.at for privacy questions or rights requests. Publisher details are available on the Imprint page.",
+              "This policy distinguishes the website, data stored in your installation and data processed by connected services. If an organisation or another operator runs your installation or account service, contact that operator about processing it controls. A third-party provider may have its own role and privacy policy."
+            ]
+          },
+          {
+            "id": "website",
+            "title": "2. Visiting girru.dev",
+            "paragraphs": [
+              "Delivering a web page involves technical request data, such as an IP address, requested address and request time. Hosting infrastructure may also process browser information and error or security logs for delivery, troubleshooting and protection against misuse.",
+              "The website bundles its fonts and scripts. It does not include an active advertising pixel or web-analytics integration. GitHub repository statistics and release information are retrieved when the site is built, rather than by sending visitor data to GitHub for that purpose. Following a GitHub, download or other external link connects your browser to the destination provider.",
+              "The public Store catalogue is fetched from the published repository when this website is built. Search and category filtering happen in your browser; search text is not sent to the Store repository. “Add your app” opens the contribution instructions on GitHub, where any submission is handled through GitHub rather than a form on this website."
+            ]
+          },
+          {
+            "id": "browser",
+            "title": "3. Browser storage",
+            "paragraphs": [
+              "The website’s accessibility and cookie-preference controls store preferences in your browser when used. The download animation uses a session-storage flag to remember whether it has been shown in that tab. These preferences are not chat or project content. You can clear them using your browser’s site-data controls.",
+              "The local policy-consent demonstration keeps its state in memory. It does not create an account, start Google sign-in or store a real consent record."
+            ]
+          },
+          {
+            "id": "workspace",
+            "title": "4. Local workspace data",
+            "paragraphs": [
+              "Girru can store projects, conversations, task history, agent configuration, shared project memory, credentials and settings in the installation you operate. These categories are needed for the features you choose to use. Local storage is separate from the central account-metadata database.",
+              "Local operation does not mean every feature is offline. A connected model or tool receives information needed for the operation you request or permit. Device cooperation may share selected information with approved recipients. Review connections and permissions before enabling them."
+            ]
+          },
+          {
+            "id": "google",
+            "title": "5. Google sign-in",
+            "paragraphs": [
+              "Primary Google sign-in requests identity and verified email scopes (openid email); device-identity flows may request openid alone. Those scopes do not grant Gmail or Google Drive access. Separate integrations, if enabled by you, can have their own permissions.",
+              "The local account stores a verified email, local user ID, username, chosen display name, role, account status and timestamps, together with the Google issuer/subject mapping. Workspace setup may store the workspace type and company information you supply.",
+              "Google processes its own sign-in interaction under its privacy practices. Identity proofs, one-time authorisation codes and verification material may be processed temporarily to complete the requested login.",
+              "Before primary Google sign-in starts, Girru displays the current Terms of Use and Privacy Policy. Continuing requires reaching the end of both documents, selecting the agreement checkbox and choosing “Agree and continue”. Loading the documents or cancelling this screen does not create an acceptance record.",
+              "After successful authentication, the installation stores a local acceptance record linked to your local user ID. It contains the policy version, a SHA-256 digest identifying the accepted content, the effective date, language, Terms and Privacy URLs, and the time you confirmed agreement. The record documents which policies you accepted. Repeated acceptance of the same version and content retains the first record.",
+              "This record is stored in the installation’s workspace database. The sign-in flow does not send it to Dpro’s central account service. It contains no conversation, task, file or agent-memory content, IP address, or Google ID, access or refresh token. Retrieving the policies from girru.dev still involves the technical website request data described in section 2."
+            ]
+          },
+          {
+            "id": "account-service",
+            "title": "6. Account and device metadata",
+            "paragraphs": [
+              "If you connect to a Dpro-operated Girru account service, its account database processes Google issuer and subject identifiers; account and device IDs; device public keys and chosen labels; operating-system family and app version; approval and revocation state; hashes of rotating session credentials; and security epochs, challenges and event records.",
+              "Account two-step verification, when enabled, adds an encrypted authenticator secret and security counters. People features add a public account ID, an optional nickname and connection metadata between accounts. These support login, device linking, cooperation and account protection.",
+              "This account-metadata database does not store chat, task, report, file or agent-memory content, private device keys, or retained Google ID/access/refresh tokens. Temporary processing during verification or token exchange is distinct from retaining those tokens in the account database. This statement does not describe every separate provider, relay or operator’s logs."
+            ]
+          },
+          {
+            "id": "connections",
+            "title": "7. AI providers, tools and recipients",
+            "paragraphs": [
+              "When you use an external AI provider or tool, the information required for the selected operation may leave your device. Depending on your request and permissions, it can include prompts, relevant conversation context, retrieved memory, files or tool results. Local-model configurations have a different data flow.",
+              "Recipients are determined by your chosen providers, integrations and approved collaborators. They may include model/API providers, messaging services and other devices or people you connect. Their retention, model-training practices and processing locations are governed by their arrangements and policies.",
+              "Dpro also uses website hosting and communication infrastructure to provide its website and answer enquiries. Personal information may be disclosed when required by law or where necessary for legal advice or the handling of a legal claim. This policy does not grant permission to send your workspace content to an arbitrary recipient."
+            ]
+          },
+          {
+            "id": "purposes",
+            "title": "8. Purposes and legal bases",
+            "paragraphs": [
+              "For Dpro-operated services, account creation, requested login and the account functions you request are processed to provide the service under Article 6(1)(b) GDPR. Security, abuse prevention and maintaining a functioning website are based on legitimate interests under Article 6(1)(f). An enquiry may be handled under Article 6(1)(b), or Article 6(1)(f) where there is no contractual purpose.",
+              "Where a legal obligation requires processing, Article 6(1)(c) applies. Where optional processing requires consent, Article 6(1)(a) applies and consent may be withdrawn. Reading or acknowledging this policy does not constitute blanket consent to all processing.",
+              "The operator of a workspace remains responsible for determining the appropriate basis for personal data it places in projects or shares with connected tools."
+            ]
+          },
+          {
+            "id": "retention",
+            "title": "9. Retention and deletion",
+            "paragraphs": [
+              "Retention depends on the purpose of the information: an active account and its device relationships, session validation, security investigation, correspondence, or a legal obligation. Data should not be retained longer than needed for the applicable purpose. Expiring session/challenge records and security events are subject to the account service’s deletion mechanisms.",
+              "Deleting local files or uninstalling Girru does not automatically delete an external account, provider-held data, another participant’s copies or operational backups. Contact office@dpro.at about Dpro-held account information and deletion requests. Ask an independent installation or provider operator about data it holds.",
+              "Hosting logs, operational backups and any legal or security hold have separate retention considerations. No fixed retention period is promised here without verification of the actual service configuration.",
+              "The local acceptance record is kept with the local user account and is deleted from the active workspace database when that local user is deleted. Backups or exported copies of the database may retain a copy; deleting the active record does not automatically remove those copies. This describes deletion of a local user, not deletion of a separate central account."
+            ]
+          },
+          {
+            "id": "transfers",
+            "title": "10. Processing locations and transfers",
+            "paragraphs": [
+              "Your device, your installation operator and the providers you choose determine where local and connected processing takes place. A provider or its support infrastructure may process information outside the European Economic Area.",
+              "For processing for which Dpro is responsible, applicable transfer requirements must be met. Contact office@dpro.at for information about the providers, locations and safeguards applicable to the service you use. This policy does not assert that every provider processes only in Austria or the EU, or that a particular transfer mechanism applies without verification."
+            ]
+          },
+          {
+            "id": "security",
+            "title": "11. Security",
+            "paragraphs": [
+              "The account implementation uses controls including device public keys, approval and revocation states, hashed rotating session credentials and encrypted authenticator secrets where two-step verification is enabled. Protection also depends on the host, application version, configuration and operational controls.",
+              "No internet transmission, device or storage system is guaranteed to be completely secure. Keep your system updated and review device approvals and connected-service permissions. Report a suspected issue to office@dpro.at without sending passwords, private keys or sensitive project content."
+            ]
+          },
+          {
+            "id": "rights",
+            "title": "12. Your rights",
+            "paragraphs": [
+              "Depending on the processing and applicable law, you can request access, correction, erasure, restriction or portability of your personal data, and object to processing based on legitimate interests. Where processing relies on your consent, you can withdraw it without affecting prior lawful processing.",
+              "Contact office@dpro.at. We may need information to establish which account or request belongs to you, but you should not send passwords or private keys. Legal requirements may limit an erasure request in a particular case.",
+              "You may complain to the Austrian Data Protection Authority, Österreichische Datenschutzbehörde, or another competent supervisory authority. Its website is https://www.dsb.gv.at/."
+            ]
+          },
+          {
+            "id": "children",
+            "title": "13. Children",
+            "paragraphs": [
+              "Dpro-operated account services are intended for adults under the Terms of Use. If you believe a child has provided personal information to such a service, contact office@dpro.at so the matter can be reviewed."
+            ]
+          },
+          {
+            "id": "updates",
+            "title": "14. Updates and contact",
+            "paragraphs": [
+              "The version and effective date identify this policy. Changes will be reflected on this page; a change that requires renewed agreement will use a new policy version. This notice does not itself change the permissions granted to your agents or connected providers.",
+              "Privacy contact: Dpro GmbH, Wipplingerstraße 20/18, 1010 Vienna, Austria · office@dpro.at."
+            ]
+          }
+        ],
+        "sources": [
+          {
+            "title": "Dpro privacy notice",
+            "url": "https://dpro.at/datenschutzrichtlinie/"
+          },
+          {
+            "title": "Dpro: Girru product",
+            "url": "https://dpro.at/clients/girru/"
+          },
+          {
+            "title": "Official Dpro Girru source: account service",
+            "url": "https://github.com/Dpro-at/Girru/tree/main/packages/account-service"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -15,7 +15,12 @@
 const { spawn: nodeSpawn } = require('node:child_process');
 const { randomBytes } = require('node:crypto');
 
-const READY_TIMEOUT_MS = 90_000;
+// Startup waits while the backend makes progress: any output line or IPC message
+// restarts the quiet clock. A first start on Windows (antivirus scans every module,
+// first-time database setup) can take minutes, so only a backend that stays
+// silent for READY_QUIET_MS, or runs past READY_MAX_MS in total, counts as stuck.
+const READY_QUIET_MS = 120_000;
+const READY_MAX_MS = 15 * 60_000;
 const STOP_GRACE_MS = 15_000;
 const LOG_TAIL_LINES = 40;
 
@@ -40,6 +45,9 @@ function backendEnv({ base = process.env, dataDir, token, allowedOrigin, extra =
   return {
     ...env,
     NODE_ENV: 'production',
+    // Trust the certificates the computer trusts (Windows store, macOS keychain), like a browser does,
+    // so HTTPS still works behind antivirus web shields and company proxies.
+    NODE_USE_SYSTEM_CA: '1',
     HOST: '127.0.0.1',
     PORT: '0',
     AGENT_PLAYER_DATA_DIR: dataDir,
@@ -62,12 +70,14 @@ function redactor(secrets) {
  * Start the backend; resolves once it listens.
  * options: node (path of the bundled Node), args (e.g. ['--import', <tsx loader>, 'src/api/server.ts']),
  * cwd, env (from backendEnv), secrets (values to redact), onLog(line), onExit({ code, signal }) after ready,
- * spawn (tests), readyTimeoutMs.
+ * spawn (tests), readyTimeoutMs (longest silence while starting), readyMaxMs (longest start in total).
  */
-function startBackend({ node, args, cwd, env, secrets = [], onLog = () => {}, onExit = () => {}, spawn = nodeSpawn, readyTimeoutMs = READY_TIMEOUT_MS, signal, deviceCustody, memoryOwnerFactory, memoryControlBootstrap }) {
+function startBackend({ node, args, cwd, env, secrets = [], onLog = () => {}, onExit = () => {}, spawn = nodeSpawn, readyTimeoutMs = READY_QUIET_MS, readyMaxMs = READY_MAX_MS, signal, deviceCustody, memoryOwnerFactory, memoryControlBootstrap }) {
   const redact = redactor([env.AGENT_PLAYER_LAUNCH_TOKEN, ...secrets]);
   const tail = [];
+  let progress = () => {};
   const log = line => {
+    progress();
     const clean = redact(line);
     tail.push(clean);
     if (tail.length > LOG_TAIL_LINES) tail.shift();
@@ -115,19 +125,24 @@ function startBackend({ node, args, cwd, env, secrets = [], onLog = () => {}, on
     const fail = (message, code) => {
       if (failed) return;
       failed = true;
-      clearTimeout(timer);
+      clearTimeout(timer); clearTimeout(maxTimer); progress = () => {};
       signal?.removeEventListener('abort', cancel);
       const error = new Error(message);
       error.logTail = tail.slice();
       if (code) error.code = code;
       reject(error);
     };
-    const timer = setTimeout(() => {
-      if (ready) return;
+    const giveUp = () => {
+      if (ready || timedOut || failed) return;
       timedOut = true;
+      clearTimeout(timer); clearTimeout(maxTimer); progress = () => {};
       // Finish cleanup before allowing a retry to touch the same workspace.
       stopChild(child, () => exited, exitedPromise, 2000).then(() => fail('The backend did not start in time.', 'STARTUP_TIMEOUT'));
-    }, readyTimeoutMs);
+    };
+    let timer = setTimeout(giveUp, readyTimeoutMs);
+    const maxTimer = setTimeout(giveUp, Math.max(readyMaxMs, readyTimeoutMs));
+    progress = () => { if (ready || timedOut || failed) return; clearTimeout(timer); timer = setTimeout(giveUp, readyTimeoutMs); };
+    child.on('message', () => progress());
     signal?.addEventListener('abort', cancel, { once: true });
     if (signal?.aborted) cancel();
     child.once('error', error => { if (!ready) fail(`The backend could not be started (${error.code || 'error'}).`); });
@@ -140,7 +155,7 @@ function startBackend({ node, args, cwd, env, secrets = [], onLog = () => {}, on
       }
       ready = true;
       signal?.removeEventListener('abort', cancel);
-      clearTimeout(timer);
+      clearTimeout(timer); clearTimeout(maxTimer); progress = () => {};
       let stopping = false;
       exitedPromise.then(result => { if (!stopping) onExit(result); });
       resolve({
@@ -180,4 +195,4 @@ async function stopChild(child, isExited, exitedPromise, graceMs) {
   return { ...(await exitedPromise), forced };
 }
 
-module.exports = { startBackend, backendEnv, newLaunchToken, redactor, READY_TIMEOUT_MS, STOP_GRACE_MS };
+module.exports = { startBackend, backendEnv, newLaunchToken, redactor, READY_QUIET_MS, READY_MAX_MS, STOP_GRACE_MS };
