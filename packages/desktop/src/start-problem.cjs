@@ -28,4 +28,10 @@ function failedParams(problem) {
   return p;
 }
 
-module.exports = { startProblemOf, failedParams };
+/** Plain words for a failure before the engine starts (choosing or preparing the workspace folder). */
+function workspaceStartReason(error) {
+  if (error?.message === 'memory_owned_control_unavailable') return 'Girru could not prepare its workspace folder. The folder must belong to you and be private to you.';
+  return 'Girru could not prepare your workspace.';
+}
+
+module.exports = { startProblemOf, failedParams, workspaceStartReason };
