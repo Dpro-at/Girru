@@ -19,10 +19,10 @@ const { issueSetupCode } = require('./setup-code.cjs');
 
 const HOST = '127.0.0.1';
 
-function listen(server) {
+function listen(server, port = 0) {
   return new Promise((resolve, reject) => {
     server.once('error', reject);
-    server.listen({ host: HOST, port: 0, exclusive: true }, () => { server.off('error', reject); resolve(server.address().port); });
+    server.listen({ host: HOST, port, exclusive: true }, () => { server.off('error', reject); resolve(server.address().port); });
   });
 }
 
@@ -38,7 +38,7 @@ function closeServer(server) {
  * onLog(line), onBackendExit(result) (unexpected stop after start), extraEnv, baseEnv, spawn, readyTimeoutMs.
  */
 function createLocalRuntime(options) {
-  const { node, args, cwd, dataDir, createBridge, onLog = () => {}, onBackendExit = () => {}, extraEnv, baseEnv, spawn, readyTimeoutMs,deviceCustody,memoryOwnerFactory,memoryControlBootstrap } = options;
+  const { node, args, cwd, dataDir, createBridge, onLog = () => {}, onBackendExit = () => {}, extraEnv, baseEnv, spawn, readyTimeoutMs, bridgePort = 0,deviceCustody,memoryOwnerFactory,memoryControlBootstrap } = options;
   let backend = null, bridge = null, state = 'idle';
   let startupAbort, pendingBackend;
 
@@ -50,7 +50,7 @@ function createLocalRuntime(options) {
       fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
       const token = newLaunchToken();
       bridge = createBridge({ upstreamPort: () => (backend && backend.running ? backend.port : null), launchToken: token });
-      const uiPort = await listen(bridge);
+      const uiPort = await listen(bridge, bridgePort); // 0 = a free port; dev mode keeps one fixed port so the sign-in survives engine restarts
       const origin = `http://${HOST}:${uiPort}`;
       const launch = () => (pendingBackend = startBackend({
         node, args, cwd, spawn, readyTimeoutMs, onLog,deviceCustody,memoryOwnerFactory,memoryControlBootstrap, signal: startupAbort.signal,
