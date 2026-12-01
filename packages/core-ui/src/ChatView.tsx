@@ -89,7 +89,8 @@ export const LIVE_ROWS = 4;
 /** The server's automatic message after an approval is decided (CONTINUE_MESSAGE): shown as a quiet line, not as the owner's words. */
 const APPROVAL_CONTINUE = 'I decided the waiting approval. Continue the task with its result.';
 
-export function ChatView({ embeddedCode=false, onOpenCode, controller, mode, productName = 'Girru', client, onAddConnector, onOpenCard, onOpenMemory, onOpenMemoryPage, onChooseContext, onSetUpModel, onOpenVoiceSettings, onOpenApprovals, onOpenAgent, onOpenRules, terminalRequest = 0, boardRequest = 0, placeRequest = 0, active = true, titleSlot = null }: { embeddedCode?:boolean; onOpenCode?:(folder:string,file?:string)=>void; titleSlot?: HTMLElement | null; placeRequest?: number; controller: ConversationsController; mode: 'live' | 'mock'; productName?: string; terminalRequest?: number; boardRequest?: number; client?: SessionClient; onChooseContext?:()=>void; onAddConnector?: () => void; onSetUpModel?: () => void; onOpenVoiceSettings?: () => void; onOpenApprovals?: () => void; onOpenAgent?: (agentId: string) => void; onOpenRules?: (agentId: string, category: string) => void; onOpenCard?: (boardId: string, cardId: string) => void; onOpenMemory?: (drawerId: string, memoryId: string) => void; onOpenMemoryPage?: () => void; active?: boolean }) {
+export type BrowserSide = { pageTitle: string; attach: boolean; onAttach: (on: boolean) => void; readPage: () => Promise<{ name: string; text: string } | null>; onClose: () => void; onNewChat: () => void };
+export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controller, mode, productName = 'Girru', client, onAddConnector, onOpenCard, onOpenMemory, onOpenMemoryPage, onChooseContext, onSetUpModel, onOpenVoiceSettings, onOpenApprovals, onOpenAgent, onOpenRules, terminalRequest = 0, boardRequest = 0, placeRequest = 0, active = true, titleSlot = null }: { embeddedCode?:boolean; browserSide?: BrowserSide; onOpenCode?:(folder:string,file?:string)=>void; titleSlot?: HTMLElement | null; placeRequest?: number; controller: ConversationsController; mode: 'live' | 'mock'; productName?: string; terminalRequest?: number; boardRequest?: number; client?: SessionClient; onChooseContext?:()=>void; onAddConnector?: () => void; onSetUpModel?: () => void; onOpenVoiceSettings?: () => void; onOpenApprovals?: () => void; onOpenAgent?: (agentId: string) => void; onOpenRules?: (agentId: string, category: string) => void; onOpenCard?: (boardId: string, cardId: string) => void; onOpenMemory?: (drawerId: string, memoryId: string) => void; onOpenMemoryPage?: () => void; active?: boolean }) {
   const s = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const [meetingMeta, setMeetingMeta] = useState<MeetingRecord | null>(null);
   // Mohamed: New meeting lives in the chat's ⋯ menu; the meeting bar shows only while a meeting is on.
@@ -159,7 +160,13 @@ export function ChatView({ embeddedCode=false, onOpenCode, controller, mode, pro
   // Coming back to the chat from another page (an approval allowed in Approvals) picks up the continued reply at once.
   useEffect(() => { if (mode === 'live' && active && s.activeId) void controller.refreshActive(); }, [controller, mode, active, s.activeId]);
 
-  const submit = () => { if (s.draft.trim() || s.attachments.length) { setFollowing(true); void controller.send(); } };
+  // BR10: beside the Browser, "This page" goes with the message as an attached page (read only now, when sent).
+  const submit = async () => {
+    if (!s.draft.trim() && !s.attachments.length) return;
+    setFollowing(true);
+    if (browserSide?.attach) { const page = await browserSide.readPage().catch(() => null); if (page) controller.attach([page]); }
+    void controller.send();
+  };
   const picker = useRef<HTMLInputElement>(null);
   const [mic, setMic] = useState<MicController | null>(null);
   useEffect(() => {
@@ -281,7 +288,8 @@ export function ChatView({ embeddedCode=false, onOpenCode, controller, mode, pro
   const phone = isPhoneShell();
   const [pane, setPane] = useState<PaneName | null>(phone ? null : 'details');
   const [codeExpanded,setCodeExpanded]=useState(false);
-  useEffect(()=>{if(embeddedCode)setPane(null);},[embeddedCode]);
+  const compact = embeddedCode || !!browserSide;
+  useEffect(()=>{if(compact)setPane(null);},[compact]);
   const [focusPart, setFocusPart] = useState<{ id: PanelPart; n: number } | null>(null);
   const [termOpen, setTermOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
@@ -419,7 +427,7 @@ export function ChatView({ embeddedCode=false, onOpenCode, controller, mode, pro
     openRemember(last, s.turns.filter(t => t.content.trim()).map(t => `${t.role === 'user' ? 'You' : nameOf(t.agentId ?? convAgentId)}: ${t.content.trim()}`).join('\n\n'));
   };
   const openChatCode=async()=>{if(!onOpenCode)return;if(!await controller.ensureCodeConversation())return;const folder=controller.activeProject()?.folder??await controller.editorDirectory();if(folder)onOpenCode(folder);};
-  const canMeet = !phone && !embeddedCode && mode === 'live' && !!client && client.getSnapshot().user?.role === 'owner';
+  const canMeet = !phone && !compact && mode === 'live' && !!client && client.getSnapshot().user?.role === 'owner';
   meetingAllowed.current = canMeet;
   // MEETING-JOIN-01: one click starts the meeting with the main agent; invitations are on the People panel.
   const meetingItem: MenuItem = { label: 'Start meeting', icon: 'users', shortcut: '⇧⌘M', run: () => setMeetingCreate(n => n + 1) };
@@ -512,10 +520,14 @@ export function ChatView({ embeddedCode=false, onOpenCode, controller, mode, pro
   const meetingChips = meetingLive && owner ? MEETING_SUGGESTIONS : [];
   const meetingUndo = meetingMeta && client && (meetingMeta.state === 'active' || meetingMeta.state === 'paused') ? async (previous: string[]) => { const r = await undoAttendance(client, meetingMeta, previous); setMeetingMeta(r.meeting); controller.meetingChanged(); } : null;
   return <MeetingUndoContext.Provider value={meetingUndo}><MarkdownActionsContext.Provider value={mdActions}><MomentsContext.Provider value={moments}><div className="chat-layout" data-code-expanded={embeddedCode&&codeExpanded||undefined} data-panel={pane ?? 'rail'} data-empty={empty || undefined} data-max={(maximized && termOpen) || undefined}>
-  {embeddedCode&&<CodeChatResize onResize={()=>setCodeExpanded(false)}/>}
+  {compact&&<CodeChatResize onResize={()=>setCodeExpanded(false)}/>}
   <div className="chat-screen" onDragOver={e=>{if(e.dataTransfer.types.includes('Files'))e.preventDefault();}} onDrop={e=>{if(e.dataTransfer.files.length){e.preventDefault();void onFiles(e.dataTransfer.files);}}}>
     {/* START-SCREEN: ambient ASCII embers fill the whole chat screen (behind the composer), so the fire rises from the window's bottom edge; fades while typing. */}
-    {empty && !embeddedCode && <EmberBackdrop dim={!!s.draft}/>}
+    {empty && !compact && <EmberBackdrop dim={!!s.draft}/>}
+    {browserSide&&<div className="code-chat-heading browser-chat-heading"><span className="browser-chat-title"><strong>{activeConv?.title||'New chat'}</strong><button type="button" className="browser-chat-page" aria-pressed={browserSide.attach} title={browserSide.attach?'This page goes with your message. Click to leave it out.':'Click to send this page with your message.'} onClick={()=>browserSide.onAttach(!browserSide.attach)}><UiIcon name="globe" size={11}/><span>{browserSide.attach?'This page':'Page left out'}{browserSide.pageTitle?` · ${browserSide.pageTitle}`:''}</span></button></span>
+      <button type="button" className="tool" aria-label="Open another chat" title="Open another chat (⌘O)" aria-haspopup="menu" onClick={e=>moreMenu.at(e,s.conversations.filter(c=>!c.archived).slice(0,14).map(c=>({label:c.title||'Untitled chat',icon:'message' as const,checked:c.id===s.activeId,run:()=>void controller.open(c.id)})))}><UiIcon name="message" size={14}/></button>
+      <button type="button" className="tool" aria-label="New chat here" title="New chat here" onClick={browserSide.onNewChat}><UiIcon name="plus" size={14}/></button>
+      <button type="button" className="tool" aria-label="Close chat" title="Close chat (⌘J)" onClick={browserSide.onClose}><UiIcon name="close" size={13}/></button></div>}
     {embeddedCode&&<div className="code-chat-heading"><strong>{activeConv?.title||'Chat'}</strong><button type="button" className="tool" aria-label={codeExpanded?'Narrow chat':'Expand chat'} aria-expanded={codeExpanded} title={codeExpanded?'Narrow chat':'Expand chat'} onClick={()=>setCodeExpanded(v=>!v)}><UiIcon name="expand" size={14}/></button></div>}
     {/* CH1: the chat's tools sit in the window's title bar (Terminal · Add to board · ⋯ · side panel); no second bar. */}
     {active && titleSlot && createPortal(<span className="chat-title-tools" role="toolbar" aria-label="This chat"><ComputerExecutionBadge sessionId={s.activeId}/>{client&&s.activeId&&owner&&<ComputerTaskRequest client={client} conversationId={s.activeId}/>}
@@ -533,7 +545,7 @@ export function ChatView({ embeddedCode=false, onOpenCode, controller, mode, pro
         onClick={() => setPane(p => p === null ? 'details' : null)}><UiIcon name="inspector" size={15}/></button>
     </span>, titleSlot)}
     {phone && mode === 'live' && client && <PhoneMeetingBar client={client} controller={controller} active={active}/>}
-    {!phone && !embeddedCode && mode === 'live' && client && client.getSnapshot().user?.role === 'owner' && <Meetings key={s.activeId ?? 'new'} client={client} controller={controller} active={active} onMeetingChanged={setMeetingMeta} createRequest={meetingCreate} onStarted={() => setPane('people')} onOpenPeople={() => setPane('people')} callTarget={meetingStage} onCallChanged={setMeetingCall} onOpenCard={onOpenCard}/>}
+    {!phone && !compact && mode === 'live' && client && client.getSnapshot().user?.role === 'owner' && <Meetings key={s.activeId ?? 'new'} client={client} controller={controller} active={active} onMeetingChanged={setMeetingMeta} createRequest={meetingCreate} onStarted={() => setPane('people')} onOpenPeople={() => setPane('people')} callTarget={meetingStage} onCallChanged={setMeetingCall} onOpenCard={onOpenCard}/>}
     <MeetingPanels active={meetingCall} onStage={setMeetingStage}>
     {mode === 'live' && avatarOn && !meetingMeta && <ChatAvatar turns={s.turns} agentId={convAgentId ?? s.agentId ?? ''} agentName={nameOf(convAgentId ?? s.agentId)} onClose={toggleAvatar}/>}
     {outsideNotice && <div className="outside-notice" role="status"><UiIcon name="shield" size={16}/>
@@ -548,10 +560,10 @@ export function ChatView({ embeddedCode=false, onOpenCode, controller, mode, pro
         {meetingChips.length > 0 ? <><h2 className="chat-wordmark">The meeting has started</h2>
           <p className="chat-tagline">Talk to the main agent: say what you want to decide, and who should join.</p>
           <div className="meeting-chips" role="group" aria-label="Suggestions">{meetingChips.map(c => <button key={c.label} type="button" onClick={() => c.send ? void controller.send(c.send) : (setPane('people'), setInviteRequest(r => ({ n: r.n + 1, scope: 'departments' })))}>{c.label}</button>)}</div>
-        </> : <><h2 className="chat-wordmark">{embeddedCode?'What are we working on?':'What should the team do?'}</h2>
+        </> : <><h2 className="chat-wordmark">{browserSide?'Ask about this page':embeddedCode?'What are we working on?':'What should the team do?'}</h2>
         <p className="chat-tagline">{mode === 'mock'
           ? 'Offline practice: replies are fictional and nothing leaves this page.'
-          : embeddedCode ? 'Ask about this project, review changes, or work with your agent.' : 'Write it the way you would tell a person. The team picks who does what.'}</p></>}
+          : browserSide ? 'Ask a question, or ask an agent to do something on this page.' : embeddedCode ? 'Ask about this project, review changes, or work with your agent.' : 'Write it the way you would tell a person. The team picks who does what.'}</p></>}
         {/* CH5 first run: nothing on this computer can answer yet (no local model, no key, no signed-in coding app). */}
         {mode === 'live' && owner && s.modelsLoaded && s.models.length === 0 && onSetUpModel && <div className="first-run-card" role="note">
           <UiIcon name="cpu" size={20}/>
@@ -656,7 +668,7 @@ export function ChatView({ embeddedCode=false, onOpenCode, controller, mode, pro
       onOpenPane={(p, file) => { if (p === 'terminal') setTermOpen(true); else { setPane(p); if (p === 'files' && file) void panes?.openFile(file); } }} onStop={() => void controller.stopAll()}
       onSchedule={() => setScheduleOpen(true)} onAddFolder={() => project && setProjectSheet({ id: project.id })} onChooseFolder={!s.activeId || !s.turns.length ? () => setProjectSheet({ id: null }) : undefined} onOpenMemory={onOpenMemoryPage} onContinue={() => setChatSheet('continue')} focusPart={focusPart}
       switcher={<PaneSwitch items={paneButtons} pane={pane} onPane={setPane}/>}/>
-    : pane === null && !embeddedCode && !phone && <DetailsRail controller={controller} client={client} onOpen={openPart}/>}
+    : pane === null && !compact && !phone && <DetailsRail controller={controller} client={client} onOpen={openPart}/>}
   {pane === 'people' && meetingMeta && client && <MeetingPeople key={meetingMeta.id} client={client} meeting={meetingMeta} inviteRequest={inviteRequest} onChanged={m => { setMeetingMeta(m); controller.meetingChanged(); }} onAnswer={a => controller.setMeetingReplyAgent(a)} onClose={() => setPane(null)}/>}
   {phone && pane !== null && <button type="button" className="phone-scrim" aria-label="Close the details" onClick={() => setPane(null)}/>}
   {scheduleOpen && client && s.activeId && <ScheduleSheet client={client} chatId={s.activeId} onClose={() => setScheduleOpen(false)}/>}

@@ -42,7 +42,7 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { authenticateActiveUser } from '../../auth/route-guards.js';
 import {
-  addUserMessage, createConversation, createProject, deleteConversation, deleteProject, findConversation, findProject, gitInfo,
+  addUserMessage, chatOrigin, createConversation, createProject, deleteConversation, deleteProject, findConversation, findProject, gitInfo,
   listConversationMessages, listConversations, pageConversationMessages, CHAT_MODES, CHAT_THINKING, listProjects, patchConversation, patchProject, ProjectInputError, type Conversation, type ConversationMessage,
 } from '../../repositories/chat-conversations.js';
 import { ProjectPathError, gitChanges, gitFileDiff, listFolder, readFolderFile, readFolderPdf, readFolderMedia, readFolderOffice } from '../../repositories/project-files.js';
@@ -673,7 +673,10 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
     // CHAT-BUILD-01 stage 3: Mode and Thinking chosen before the first message are saved with the new chat itself.
     if (b.mode !== undefined && !(CHAT_MODES as readonly unknown[]).includes(b.mode)) return bad(reply, 'mode must be auto, ask, accept_edits or plan');
     if (b.thinking !== undefined && !(CHAT_THINKING as readonly unknown[]).includes(b.thinking)) return bad(reply, 'thinking must be quick, normal or deep');
-    return reply.code(201).send({ conversation: await createConversation(caller(request), { title: cleanTitle(b.title), agentId: b.agentId, projectId: b.projectId, model: b.model, mode: b.mode, thinking: b.thinking }) });
+    // BROWSER-IN-01 (BR11): a chat started beside a Browser page remembers that page (the owner's own chats only).
+    if (b.origin !== undefined && (b.origin === null ? false : !chatOrigin(b.origin))) return bad(reply, 'origin must be a Browser page');
+    const origin = b.origin && (request as any).chatUserRole === 'owner' ? chatOrigin(b.origin) : null;
+    return reply.code(201).send({ conversation: await createConversation(caller(request), { title: cleanTitle(b.title), agentId: b.agentId, projectId: b.projectId, model: b.model, mode: b.mode, thinking: b.thinking, origin }) });
   });
 
   fastify.put('/api/chat/conversations/:id', async (request: Req, reply) => {

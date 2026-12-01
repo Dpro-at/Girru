@@ -10,6 +10,7 @@ import type { UiIconName } from './ui-icons';
 import { AppLogo, TaskWorkedOn, appOf } from './BoardTaskFile';
 import type { TaskDetail, TaskMark } from './board';
 import { ago } from './memory-store';
+import { ExactItems, exactItemsText } from './HandoffExact';
 import { countLine, handedWords, handoffLine, linksText, whoWords } from './task-links';
 import type { TaskLinksController } from './task-links';
 import type { TaskHandoff, TaskLinks } from './task-links-contract.js';
@@ -93,7 +94,7 @@ export function LinkedList({ links, onClose, onOpenMemory, onOpenChat, onShowFil
 // Middle: "Latest handoff"
 // ---------------------------------------------------------------------------
 
-const TONE: Record<string, string | undefined> = { Done: 'ok', Left: 'warn', Next: undefined, Blockers: 'bad', 'Files touched': undefined, 'Questions for you': 'bad' };
+const TONE: Record<string, string | undefined> = { Done: 'ok', Left: 'warn', Next: undefined, Blockers: 'bad', Exact: 'exact', 'Files touched': undefined, 'Questions for you': 'bad' };
 function Field({ label, items, mono, children }: { label: string; items: readonly string[]; mono?: boolean; children?: ReactNode }) {
   return <div className="tp-handoff-field"><span data-tone={TONE[label]} className={label === 'Next' ? 'mem-link-text' : undefined}>{label}</span>
     {children ?? <span className={mono ? 'tp-handoff-files' : undefined} dir="auto">{items.map((t, i) => <span key={i}>{t}</span>)}</span>}</div>;
@@ -118,6 +119,7 @@ function HandoffBlock({ h, c, onOpenChat, canEdit }: { h: TaskHandoff; c: TaskLi
       </form> : <span className="tp-handoff-blockers" dir="auto">{h.blockers.length ? h.blockers.map((t, i) => <span key={i}>{t}</span>) : <span className="fine-print">None</span>}
         {canEdit && <Tool icon="pencil" label="Edit the blockers" disabled={s.busy} onClick={() => setEdit(h.blockers.join('\n'))}/>}</span>}
     </Field>}
+    {h.exact?.length ? <Field label="Exact" items={[]}><ExactItems h={h}/></Field> : null}
     {h.files.length > 0 && <Field label="Files touched" items={h.files} mono/>}
     {h.questions.length > 0 && <Field label="Questions for you" items={h.questions}/>}
   </div>;
@@ -142,6 +144,7 @@ export function LatestHandoffCard({ c, links, detail, onOpenChat, onOpenMemory, 
         {onOpenMemory && <Tool icon="history" label={`All handoffs${links.taskNo ? ` of ${links.taskNo}` : ''} in Memory › Handoffs`} onClick={() => onOpenMemory({ handoffs: true })}/>}
         {open && <span className="tp-menu"><Tool icon="more" label="More: copy, open in Memory to edit" expanded={menu} onClick={() => setMenu(!menu)}/>{menu && <span role="menu" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setMenu(false); } }}>
           <button role="menuitem" type="button" onClick={() => { setMenu(false); copy(open); }}><UiIcon name="copy" size={13}/>Copy this handoff</button>
+          {open.exact?.length ? <button role="menuitem" type="button" onClick={() => { setMenu(false); void navigator.clipboard?.writeText(exactItemsText(open)); }}><UiIcon name="copy" size={13}/>Copy exact items with their fingerprint</button> : null}
           {onOpenMemory && <button role="menuitem" type="button" onClick={() => { setMenu(false); onOpenMemory({ handoffs: true }); }}><UiIcon name="open" size={13}/>Open in Memory to edit</button>}</span>}</span>}
       </span></header>
     <div className="tp-card-body tp-file">

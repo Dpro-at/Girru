@@ -19,6 +19,7 @@ import {SpecialtyUpdates} from './SpecialtyUpdates';
 import {SettingsBackups} from './SettingsBackups';
 import {PhoneSettings} from './PhoneSettings';
 import {AppUpdateSettings,appUpdateBridge} from './AppUpdateSettings';
+import {BrowserSettings} from './BrowserSettings';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { SessionClient } from './session';
@@ -31,7 +32,7 @@ import { McpSection } from './ToolSections';
 import type { UiIconName } from './ui-icons';
 /** Places that are sections of their own; their Settings rows open them. MCP connections stays in Settings with its places nested, like Memory. */
 type Tool='mcp'|'library';
-type Place='voice'|'general'|'account'|'replies'|'move'|'permissions'|'verification'|'approval-rules'|'keys'|'ssh-keys'|'accounts'|'channels'|'phone'|'computers'|'memory'|'departments'|'apps'|Tool|'backups'|'about';
+type Place='browser'|'voice'|'general'|'account'|'replies'|'move'|'permissions'|'verification'|'approval-rules'|'keys'|'ssh-keys'|'accounts'|'channels'|'phone'|'computers'|'memory'|'departments'|'apps'|Tool|'backups'|'about';
 /** Old names ('models', 'sharing', 'connections') still open their places. */
 export type SettingsTab=Place|'models'|'sharing'|'connections';
 type Row={value:Place;label:string;icon:UiIconName;words:string;note?:string;jump?:boolean};
@@ -54,6 +55,7 @@ const ROWS:Record<Place,Row>={
  mcp:{value:'mcp',label:'MCP connections',icon:'tool',words:'mcp connections connectors tools servers add import coding apps genvr-local',note:'Tools your agents reach through MCP servers.'},
  memory:{value:'memory',label:'Memory',icon:'database',words:MEMORY_PANES.map(p=>p.label).join(' ')+' memory rules sources access night idle charging schedule library folders hidden keys',note:'Memory rules, sources and access.'},
  departments:{value:'departments',label:'Departments',icon:'building',words:'departments teams groups rename move agents new department',note:'The departments of your agents.'},
+ browser:{value:'browser',label:'Browser',icon:'globe',words:'browser web pages downloads sites camera microphone location sign-ins cookies clear agents tabs',note:'Web pages inside Girru, for you and your agents.'},
  apps:{value:'apps',label:'My apps',icon:'layers',words:'applications my apps store add-ons catalogue private',jump:true},
  library:{value:'library',label:'Library',icon:'book',words:'personalities specialties skills library',jump:true},
  backups:{value:'backups',label:'Backups',icon:'shield',words:'backup back up restore daily copy save data folder keep undo',note:'Your data, saved every day by itself.'},
@@ -70,7 +72,7 @@ const ROWS:Record<Place,Row>={
  * Memory has its own sub-places); without a slot (signed out, tests) the same
  * places sit on the left of the page.
  */
-export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,onOpenTerminal, signedIn, preference, onTheme, onAccount, onAgents, client, aboutOnly = false, initialTab = 'general', initialMemoryPane = 'rules', sidebarSlot, active = true, onOpenMemory, onOpenChat, onOpenApps, onOpenTool, onOpenGenvr, onApprovals, onBoard, onAgent, mcpOpenId }: { onOpenDeviceChat?:(id:string)=>void;onOpenChannelsStore?:()=>void;onOpenStore?: (local: 'claude-code' | 'codex') => void;onOpenTerminal?:()=>void; signedIn: boolean; preference: ThemePreference; onTheme: (v: ThemePreference) => void; onAccount: () => void; onAgents?: () => void; client?: SessionClient; aboutOnly?: boolean; initialTab?: SettingsTab; initialMemoryPane?: MemorySettingsPane; sidebarSlot?: HTMLElement | null; active?: boolean; onOpenMemory?: () => void; onOpenChat?: () => void; onOpenApps?: () => void; onOpenTool?: (tool: Tool) => void; onOpenGenvr?: () => void; onApprovals?: () => void; onBoard?: () => void; onAgent?: (id: string) => void; mcpOpenId?: string }) {
+export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,onOpenTerminal, signedIn, preference, onTheme, onAccount, onAgents, client, aboutOnly = false, initialTab = 'general', initialMemoryPane = 'rules', sidebarSlot, active = true, onOpenMemory, onOpenChat, onOpenApps, onOpenTool, onOpenGenvr, onApprovals, onBoard, onAgent, mcpOpenId, browserApp = false }: { onOpenDeviceChat?:(id:string)=>void;onOpenChannelsStore?:()=>void;onOpenStore?: (local: 'claude-code' | 'codex') => void;onOpenTerminal?:()=>void; signedIn: boolean; preference: ThemePreference; onTheme: (v: ThemePreference) => void; onAccount: () => void; onAgents?: () => void; client?: SessionClient; aboutOnly?: boolean; initialTab?: SettingsTab; initialMemoryPane?: MemorySettingsPane; sidebarSlot?: HTMLElement | null; active?: boolean; onOpenMemory?: () => void; onOpenChat?: () => void; onOpenApps?: () => void; onOpenTool?: (tool: Tool) => void; onOpenGenvr?: () => void; onApprovals?: () => void; onBoard?: () => void; onAgent?: (id: string) => void; mcpOpenId?: string; browserApp?: boolean }) {
   const named=(t:SettingsTab):Place=>t==='models'?'replies':t==='sharing'?'move':t==='connections'?'accounts':t;
   const [query,setQuery]=useState('');const search=useRef<HTMLInputElement>(null);
   const info=useAppInfo();const [tab,setTab]=useState<Place>(named(initialTab));
@@ -85,6 +87,7 @@ export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,o
     {name:'Application',keys:['general','account','replies',...ownerOnly(['voice','move'])]},
     {name:'Security',keys:[...ownerOnly(['permissions']),...(user?.role!=='guest'?['verification' as const]:[]),...ownerOnly(['approval-rules']),'keys',...ownerOnly(['ssh-keys'])]},
     {name:'Connections',keys:ownerOnly(['accounts','channels','phone','computers',...(client?['mcp' as const]:[]),'memory'])},
+    ...(owner&&browserApp?[{name:'Apps',keys:['browser' as const]}]:[]),
     {name:'Workspace',keys:[...ownerOnly(['departments']),...(onOpenApps?['apps' as const]:[]),...(onOpenTool?ownerOnly(['library']):[])]},
     {name:'',keys:[...ownerOnly(['backups']),'about']},
   ]:[{name:'Application',keys:['general','account','replies']},{name:'',keys:['about']}];
@@ -127,6 +130,7 @@ export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,o
       {active_==='keys'&&live&&<SavedKeys client={client!} owner={owner} page/>}
       {active_==='ssh-keys'&&owner&&<SshKeysSettings client={client!} active={active}/>}
       {active_==='accounts'&&owner&&<ConnectionsSettings client={client!} onOpenGenvr={onOpenGenvr}/>}
+      {active_==='browser'&&owner&&browserApp&&<BrowserSettings client={client!} onPermissions={()=>setTab('permissions')}/>}
       {active_==='departments'&&owner&&<DepartmentsSettings client={client!} onAgent={onAgent}/>}
       {active_==='channels'&&owner&&<AgentConnectSettings client={client!} onOpenStore={onOpenChannelsStore}/>}
       {active_==='computers'&&owner&&<ComputerSettings client={client!} onApprovals={onApprovals}/>}

@@ -22,3 +22,11 @@ test('exact items are encrypted text, the format stays a plain number, and the r
   const h = toHandoff(open);
   assert.deepEqual([h.exact, h.exactOk, h.format], [exact, true, HANDOFF_FORMAT]);
 });
+
+test('only the handoff format is a number; the bundle tables keep their text format (PostgreSQL types are strict)', async () => {
+  const { ownedMemorySchemaDefinitions } = await import('../src/memory/encryption/owned-profile-schema.ts');
+  const type = (table, field) => ownedMemorySchemaDefinitions().find(s => s.table === table).columns.find(c => c.name === field).type;
+  assert.equal(type('agent_handoffs', 'format'), 'INTEGER');
+  assert.equal(type('memory_encryption_auxiliary', 'format'), 'TEXT');
+  assert.equal(type('memory_encryption_legacy_graph', 'format'), 'TEXT');
+});

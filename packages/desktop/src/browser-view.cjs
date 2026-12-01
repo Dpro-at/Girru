@@ -1,0 +1,540 @@
+'use strict';
+// BROWSER-IN-01: the Browser app's pages live inside the Girru window. Each tab is a sandboxed
+// WebContentsView (Girru's own Chromium) placed where the Browser page's content area is; nothing opens
+// a window of its own. The owner's tabs share one sign-in store; each agent has its own. Agents reach
+// their tabs through a loopback broker (same connection files as the Browser app's tool), never through
+// a debugging port. Site permissions and downloads ask the owner through the Browser page.
+const http = require('node:http');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { randomBytes, randomUUID, createHash } = require('node:crypto');
+const { webAddress, agentMayLoad } = require('./browser-guard.cjs');
+const { createTabAutomation, runAgentCommand } = require('./browser-agent.cjs');
+const PRESETS = require('./browser-device-presets.json');
+const { createStartStore } = require('./browser-start.cjs');
+const { createBookmarkStore } = require('./browser-bookmarks.cjs');
+const { createCdpRelay } = require('./browser-cdp-relay.cjs');
+
+const LAYOUT = 'dpro:browser-layout';
+const PERMISSION_LABELS = { media: 'Camera or microphone', geolocation: 'Location', notifications: 'Notifications', 'clipboard-read': 'Clipboard', midi: 'MIDI devices', 'midiSysex': 'MIDI devices', pointerLock: 'Pointer lock', fullscreen: 'Full screen', 'window-management': 'Window management', 'local-fonts': 'Local fonts', 'idle-detection': 'Idle detection', 'storage-access': 'Storage access', 'top-level-storage-access': 'Storage access' };
+const DRIVE_MS = 15000;
+const hash = v => createHash('sha256').update(v).digest('hex').slice(0, 32);
+// BR2: one line per agent action for the tab's History menu. Typed text and form values are never kept.
+const ACTION_WORDS = { browser_navigate: 'Opened', browser_navigate_back: 'Went back', browser_click: 'Clicked', browser_hover: 'Pointed at', browser_type: 'Typed in a field', browser_fill_form: 'Filled a form', browser_select_option: 'Chose an option', browser_press_key: 'Pressed a key', browser_take_screenshot: 'Took a screenshot', browser_wait_for: 'Waited', browser_tabs: 'Changed tabs' };
+function historyLine(name, args) {
+  const word = ACTION_WORDS[name];
+  if (!word) return null;
+  if (name === 'browser_navigate') { try { return `${word} ${new URL(String(args.url)).hostname}`; } catch { return word; } }
+  if (name === 'browser_click' || name === 'browser_hover') { const el = String(args.element || '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 60); return el ? `${word} “${el}”` : word; }
+  return word;
+}
+
+function userAgent(fallback) {
+  // A plain Chrome user agent: some sites refuse sign-in when they see "Electron".
+  return String(fallback || '').replace(/\s(Electron|Girru|Dpro)\/\S+/g, '');
+}
+
+/** Move a finished download into place without ever replacing a file: "name (1).ext", "name (2).ext", … */
+async function keepDownload(from, dir, name) {
+  const ext = path.extname(name), base = name.slice(0, name.length - ext.length);
+  for (let i = 0; i < 1000; i++) {
+    const to = path.join(dir, i ? `${base} (${i})${ext}` : name);
+    try { await fs.link(from, to); await fs.unlink(from); return to; } catch (e) { if (e.code !== 'EEXIST') throw e; }
+  }
+  throw new Error('no free download name');
+}
+
+function installBrowserView({ electron, getWindow, getOrigin, profileDir, downloadsDir }) {
+  const { ipcMain, WebContentsView, session, app, Menu, clipboard } = electron;
+  const requests = []; // BR11: what the owner chose in a page's right-click menu, for the Browser page to act on
+  const tabs = new Map(); // id -> { id, agentId, view, viewport, automation, driver, driverUntil }
+  const agents = new Map(); // id -> { id, name, department, workspaceId, token }
+  const prompts = new Map(); // id -> { id, texts, actions, resolve }
+  const grants = new Map(); // partition|origin|permission -> true
+  const configured = new Set();
+  let active = null, area = null, devArea = null, visible = false, broker = null;
+  const paused = new Set();
+  const connectionFile = path.join(profileDir, 'connections', 'owner-runtime.json');
+  const settingsFile = path.join(profileDir, 'settings.json');
+  let settings = { askDownloads: true, playwright: true, devtoolsSide: 'bottom', devtoolsSize: 0.4 };
+  // The owner's start page (shortcuts, search engine); site icons come through the owner's own session.
+  // Icons are fetched with a session of their own (no owner sign-ins, nothing kept), public addresses only.
+  const iconSession = () => { const ses = session.fromPartition('girru-browser-icons'); if (!configured.has('icons')) { configured.add('icons'); ses.setUserAgent?.(userAgent(app.userAgentFallback)); ses.setPermissionRequestHandler?.((_w, _p, cb) => cb(false)); } return ses; };
+  const iconFetch = (url, opts) => iconSession().fetch(url, { ...opts, redirect: 'manual', credentials: 'omit' });
+  const start = createStartStore({ profileDir, mayLoad: agentMayLoad, fetch: iconFetch });
+  const bookmarks = createBookmarkStore({ profileDir, mayLoad: agentMayLoad, fetch: iconFetch });
+  void fs.readFile(settingsFile, 'utf8').then(raw => { const v = JSON.parse(raw); if (typeof v.askDownloads === 'boolean') settings.askDownloads = v.askDownloads; if (typeof v.playwright === 'boolean') settings.playwright = v.playwright; if (v.devtoolsSide === 'right' || v.devtoolsSide === 'bottom') settings.devtoolsSide = v.devtoolsSide; if (typeof v.devtoolsSize === 'number' && v.devtoolsSize >= 0.15 && v.devtoolsSize <= 0.85) settings.devtoolsSize = v.devtoolsSize; }).catch(() => {});
+
+  const window = () => { const w = getWindow(); return w && !w.isDestroyed() ? w : null; };
+  const trusted = event => {
+    const w = window(), origin = getOrigin();
+    if (!w || !origin || event.sender !== w.webContents || event.senderFrame !== w.webContents.mainFrame) return false;
+    try { return new URL(event.senderFrame.url).origin === origin && /^http:\/\/127\.0\.0\.1:\d+$/.test(origin); } catch { return false; }
+  };
+
+  function ask(texts, labels) {
+    return new Promise(resolve => {
+      const id = randomUUID();
+      const actions = labels.map(label => ({ id: randomUUID(), label, enabled: true }));
+      prompts.set(id, { id, texts, actions, resolve: label => { prompts.delete(id); resolve(label); } });
+    });
+  }
+
+  function partitionFor(agentId) {
+    if (agentId === 'owner') return 'persist:girru-browser-owner';
+    const a = agents.get(agentId);
+    return 'persist:girru-browser-agent-' + hash(a?.workspaceId || agentId);
+  }
+
+  function prepare(partition, forAgent) {
+    const ses = session.fromPartition(partition);
+    if (configured.has(partition)) return ses;
+    configured.add(partition);
+    ses.setUserAgent(userAgent(app.userAgentFallback));
+    ses.setPermissionCheckHandler((_wc, permission, origin) => grants.has(`${partition}|${origin}|${permission}`));
+    ses.setPermissionRequestHandler((wc, permission, callback, details) => {
+      let origin = '';
+      try { origin = new URL(details.requestingUrl || wc.getURL()).origin; } catch { return callback(false); }
+      if (!/^https?:/.test(origin) || !PERMISSION_LABELS[permission]) return callback(false);
+      const key = `${partition}|${origin}|${permission}`;
+      if (grants.has(key)) return callback(true);
+      const tab = [...tabs.values()].find(t => t.view.webContents === wc);
+      const who = tab && tab.agentId !== 'owner' ? `Asked in ${agents.get(tab.agentId)?.name || 'an agent'}’s tab. Only you can allow this.` : 'Asked in your tab.';
+      void ask(['Allow website access?', origin, PERMISSION_LABELS[permission], who], ['Block', 'Allow']).then(label => { if (label === 'Allow') grants.set(key, true); callback(label === 'Allow'); });
+    });
+    ses.on('will-download', (_event, item, wc) => {
+      const name = path.basename(item.getFilename() || 'download').replace(/[\x00-\x1f/\\:]/g, '_').slice(0, 200) || 'download';
+      item.setSavePath(path.join(downloadsDir, `.${randomUUID()}.part`));
+      item.pause();
+      const tab = [...tabs.values()].find(t => t.view.webContents === wc);
+      const who = tab && tab.agentId !== 'owner' ? `${agents.get(tab.agentId)?.name || 'An agent'} wants to download it.` : 'Download it?';
+      const owner = !tab || tab.agentId === 'owner';
+      void (owner && !settings.askDownloads ? Promise.resolve('Download') : ask(['Download this file?', name, who], ['Cancel', 'Download'])).then(async label => {
+        if (label !== 'Download') return item.cancel();
+        await fs.mkdir(downloadsDir, { recursive: true });
+        item.once('done', async (_e, state) => { if (state === 'completed') await keepDownload(item.getSavePath(), downloadsDir, name).catch(() => {}); });
+        item.resume();
+      });
+    });
+    if (forAgent) {
+      ses.webRequest.onBeforeRequest(async (details, callback) => {
+        if (details.url.startsWith('data:') || details.url.startsWith('blob:')) return callback({});
+        callback({ cancel: !(await agentMayLoad(details.url)) });
+      });
+    }
+    return ses;
+  }
+
+  function layout() {
+    const w = window();
+    if (!w) return;
+    for (const t of tabs.values()) {
+      const show = visible && area && t.id === active;
+      if (t.devtools) { const dShow = show && devArea; if (dShow) { const zf = w.webContents.getZoomFactor(); t.devtools.view.setBounds({ x: Math.round(devArea.x * zf), y: Math.round(devArea.y * zf), width: Math.max(1, Math.round(devArea.width * zf)), height: Math.max(1, Math.round(devArea.height * zf)) }); } t.devtools.view.setVisible(!!dShow); }
+      if (!show) {
+        // Agent and Playwright tabs keep working while not shown: a normal size, outside the window, so the page
+        // still lays out and paints (screenshots, clicks). The owner's other tabs simply hide.
+        if (t.agentId !== 'owner') {
+          t.view.setBounds({ x: -30000, y: 0, width: t.viewport?.width || 1280, height: t.viewport?.height || 800 }); t.view.setVisible(true);
+          // Chromium gives a view outside the window no viewport; a fixed screen size keeps the page laid out.
+          t.offscreen = true;
+          if (t.ready2) offscreenSize(t);
+        }
+        else t.view.setVisible(false);
+        continue;
+      }
+      const zoom = w.webContents.getZoomFactor();
+      let { x, y, width, height } = area;
+      x = Math.round(x * zoom); y = Math.round(y * zoom); width = Math.round(width * zoom); height = Math.round(height * zoom);
+      if (t.viewport) {
+        const vw = Math.min(width, Math.round(t.viewport.width * zoom)), vh = Math.min(height, Math.round(t.viewport.height * zoom));
+        x += Math.round((width - vw) / 2); y += Math.round((height - vh) / 2); width = vw; height = vh;
+      }
+      if (t.offscreen && !t.viewport) { try { t.view.webContents.disableDeviceEmulation(); } catch { /* gone */ } }
+      t.offscreen = false;
+      t.view.setBounds({ x, y, width: Math.max(1, width), height: Math.max(1, height) });
+      t.view.setVisible(true);
+    }
+  }
+
+  // Chromium gives a view outside the window no viewport; a fixed screen size keeps an agent's page laid out.
+  // Only after the page has its renderer (setting it earlier crashes Electron).
+  function offscreenSize(t) {
+    if (!t.offscreen || t.viewport) return;
+    try { t.view.webContents.enableDeviceEmulation({ screenPosition: 'desktop', screenSize: { width: 1280, height: 800 }, viewPosition: { x: 0, y: 0 }, deviceScaleFactor: 0, viewSize: { width: 1280, height: 800 }, scale: 1 }); } catch { /* gone */ }
+  }
+  const changed = () => layout();
+  const hooked = new WeakSet();
+
+  function createTab(agentId, url) {
+    const w = window();
+    if (!w) throw Error('No window');
+    if (tabs.size >= 48) throw Error('Too many tabs');
+    if (!hooked.has(w)) { hooked.add(w); w.once('closed', () => { for (const t of tabs.values()) t.automation.detach(); tabs.clear(); active = null; }); }
+    const partition = partitionFor(agentId);
+    prepare(partition, agentId !== 'owner');
+    const view = new WebContentsView({ webPreferences: { partition, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, webviewTag: false, spellcheck: true, safeDialogs: true, backgroundThrottling: agentId === 'owner' } });
+    view.setVisible(false);
+    w.contentView.addChildView(view);
+    if (agentId !== 'owner') { view.setBounds({ x: -30000, y: 0, width: 1280, height: 800 }); view.setVisible(true); }
+    const id = randomUUID();
+    const tab = { id, agentId, view, viewport: null, automation: createTabAutomation(view.webContents), driver: null, driverUntil: 0, offscreen: agentId !== 'owner' };
+    tabs.set(id, tab);
+    const wc = view.webContents;
+    wc.setWindowOpenHandler(({ url: next }) => {
+      if (webAddress(next) && tabs.size < 48) { const t = createTab(agentId, next); if (agentId === 'owner') active = t.id; if (agentId === 'playwright') relay.tabOpened({ id: t.id, webContents: t.view.webContents }); changed(); }
+      return { action: 'deny' };
+    });
+    const stopOther = (event, next) => { if (!webAddress(next)) event.preventDefault(); };
+    wc.on('will-navigate', stopOther);
+    wc.on('will-redirect', stopOther);
+    wc.on('will-attach-webview', e => e.preventDefault());
+    wc.on('page-title-updated', changed);
+    wc.on('did-navigate', changed);
+    wc.on('did-navigate-in-page', changed);
+    wc.on('dom-ready', () => { tab.ready2 = true; offscreenSize(tab); });
+    if (agentId === 'owner') wc.on('context-menu', (_e, params) => pageMenu(tab, params));
+    if (agentId === 'owner') wc.on('page-favicon-updated', (_e, icons) => { void start.pageIcon(wc.getURL(), icons).catch(() => {}); });
+    // The first load of a new tab; an agent's first navigate waits for it, or the two loads race.
+    tab.ready = wc.loadURL(url && webAddress(url) ? url : 'about:blank').catch(() => {});
+    return tab;
+  }
+
+  // BR11: the right-click menu inside a page — the system's own menu, with Girru's actions where the text is.
+  function pageMenu(tab, params) {
+    if (!Menu || typeof Menu.buildFromTemplate !== 'function') return;
+    const wc = tab.view.webContents;
+    const selection = String(params.selectionText || '').trim().slice(0, 4000);
+    const request = kind => () => { requests.push({ id: randomUUID(), kind, tabId: tab.id, selection, title: wc.getTitle().slice(0, 200), url: wc.getURL() }); if (requests.length > 8) requests.shift(); };
+    const items = [];
+    if (params.linkURL && webAddress(params.linkURL)) items.push({ label: 'Open link in new tab', click: () => { const t = createTab('owner', params.linkURL); active = t.id; changed(); } }, { label: 'Copy link address', click: () => clipboard?.writeText(params.linkURL) }, { type: 'separator' });
+    if (selection) items.push({ label: 'Ask Girru', accelerator: 'CmdOrCtrl+J', click: request('ask') }, { label: 'Add task…', click: request('task') }, { label: 'Save to memory', click: request('memory') }, { type: 'separator' });
+    if (params.isEditable) items.push({ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }, { type: 'separator' });
+    else if (selection) items.push({ role: 'copy' }, { type: 'separator' });
+    items.push({ label: 'Back', enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() }, { label: 'Reload', click: () => wc.reload() }, { type: 'separator' });
+    if (!selection) items.push({ label: 'Ask Girru about this page', click: request('ask') });
+    items.push({ label: 'Watch this page…', click: request('watch') }, { label: 'Add to start page', click: request('shortcut') });
+    // Developer tools (Elements, Console, Network…) for this page, in their own window, on the clicked element.
+    items.push({ type: 'separator' }, { label: 'Inspect', accelerator: 'Alt+CmdOrCtrl+I', click: () => inspect(tab, params.x, params.y) });
+    Menu.buildFromTemplate(items).popup({ window: window() || undefined });
+  }
+
+  // BR20: developer tools docked inside Girru — Chromium's own DevTools, drawn in a view of their own that the
+  // Browser page places under (or beside) the page. Each owner tab keeps its own.
+  function openDock(tab) {
+    if (tab.devtools) return;
+    const w = window();
+    if (!w) return;
+    const dt = new WebContentsView();
+    dt.setVisible(false);
+    w.contentView.addChildView(dt);
+    tab.devtools = { view: dt };
+    try { tab.view.webContents.setDevToolsWebContents(dt.webContents); tab.view.webContents.openDevTools({ mode: 'detach', activate: false }); } catch { closeDock(tab); return; }
+    tab.view.webContents.once?.('devtools-closed', () => closeDock(tab));
+  }
+  function closeDock(tab) {
+    const d = tab.devtools;
+    if (!d) return;
+    tab.devtools = null;
+    try { if (tab.view.webContents.isDevToolsOpened?.()) tab.view.webContents.closeDevTools(); } catch { /* gone */ }
+    const w = window();
+    try { if (w && w.contentView.children.includes(d.view)) w.contentView.removeChildView(d.view); d.view.webContents.close?.(); } catch { /* gone */ }
+    changed();
+  }
+  function inspect(tab, x, y) {
+    if (tab.agentId !== 'owner') return;
+    openDock(tab);
+    active = tab.id;
+    try { if (Number.isFinite(x) && Number.isFinite(y)) tab.view.webContents.inspectElement(x, y); } catch { /* the page is gone */ }
+    changed();
+  }
+
+  /** BR10: the page as the owner's message sees it — only when the owner sends it. Read in an isolated world. */
+  async function pageContext(tab) {
+    const wc = tab.view.webContents;
+    const code = `(() => { const s = String(getSelection() || '').trim().slice(0, 4000); const b = document.body ? document.body.innerText : ''; return { selection: s, text: String(b).replace(/\\n{3,}/g, '\\n\\n').slice(0, 20000) }; })()`;
+    let read = { selection: '', text: '' };
+    try { const v = typeof wc.executeJavaScriptInIsolatedWorld === 'function' ? await wc.executeJavaScriptInIsolatedWorld(4242, [{ code }]) : null; if (v && typeof v === 'object') read = { selection: String(v.selection || '').slice(0, 4000), text: String(v.text || '').slice(0, 20000) }; } catch { /* the page is still loading; send what is known */ }
+    const url = wc.getURL();
+    return { title: wc.getTitle().slice(0, 200), url: url === 'about:blank' ? '' : url, ...read };
+  }
+
+  function closeTab(id) {
+    const t = tabs.get(id);
+    if (!t) return;
+    if (t.agentId === 'playwright') relay.tabClosed(id);
+    if (t.devtools) closeDock(t);
+    tabs.delete(id);
+    t.automation.detach();
+    const w = window();
+    try { if (w && w.contentView.children.includes(t.view)) w.contentView.removeChildView(t.view); t.view.webContents.close(); } catch { /* gone */ }
+    if (active === id) active = [...tabs.values()].find(x => x.agentId === 'owner')?.id || [...tabs.keys()][0] || null;
+  }
+
+  function state() {
+    const now = Date.now();
+    return {
+      active,
+      tabs: [...tabs.values()].map(t => {
+        const wc = t.view.webContents, url = wc.getURL();
+        return { id: t.id, agentId: t.agentId, title: wc.getTitle() || 'New tab', url: url === 'about:blank' ? '' : url, viewport: t.viewport, driver: t.driverUntil > now ? agents.get(t.driver)?.name || null : null, paused: paused.has(t.id), ...(t.devtools ? { devtools: { side: settings.devtoolsSide, size: settings.devtoolsSize } } : {}) };
+      }),
+      agents: [...agents.values()].map(a => ({ id: a.id, name: a.name, department: a.department })),
+    };
+  }
+
+  async function command(body) {
+    const t = body.id ? tabs.get(body.id) : tabs.get(active);
+    switch (body.action) {
+      case 'state': return state();
+      case 'devices': return { presets: PRESETS };
+      case 'prompts': return { prompts: [...prompts.values()].map(p => ({ id: p.id, texts: p.texts, actions: p.actions })) };
+      case 'respond-prompt': {
+        const p = prompts.get(body.prompt), a = p?.actions.find(x => x.id === body.button);
+        if (!p || !a) throw Error('Unknown prompt');
+        p.resolve(a.label); return { ok: true };
+      }
+      case 'new': { const n = createTab('owner', body.url); active = n.id; changed(); return { ok: true }; }
+      case 'select': if (t) { active = t.id; changed(); } return { ok: true };
+      case 'close': if (t) { closeTab(t.id); changed(); } return { ok: true };
+      case 'navigate': {
+        if (!t || !webAddress(body.url)) throw Error('Not allowed');
+        if (t.agentId !== 'owner' && !(await agentMayLoad(body.url))) throw Error('Not allowed');
+        void t.view.webContents.loadURL(body.url).catch(() => {}); return { ok: true };
+      }
+      case 'back': if (t?.view.webContents.navigationHistory.canGoBack()) t.view.webContents.navigationHistory.goBack(); return { ok: true };
+      case 'forward': if (t?.view.webContents.navigationHistory.canGoForward()) t.view.webContents.navigationHistory.goForward(); return { ok: true };
+      case 'reload': t?.view.webContents.reload(); return { ok: true };
+      case 'viewport': {
+        if (!t) throw Error('No tab');
+        if (body.reset) { t.viewport = null; t.view.webContents.disableDeviceEmulation(); }
+        else {
+          t.viewport = { width: body.width, height: body.height, mobile: body.mobile === true };
+          t.view.webContents.enableDeviceEmulation({ screenPosition: body.mobile ? 'mobile' : 'desktop', screenSize: { width: body.width, height: body.height }, viewPosition: { x: 0, y: 0 }, deviceScaleFactor: 0, viewSize: { width: body.width, height: body.height }, scale: 1 });
+        }
+        changed(); return { ok: true };
+      }
+      case 'settings': { const v = await start.view(), b = await bookmarks.view(); return { settings: { ...settings, searchEngine: v.searchEngine, showShortcuts: v.showShortcuts, showBookmarks: b.showBar, playwrightEndpoint: settings.playwright ? relay.endpoint : null } }; }
+      case 'bookmarks': return { bookmarks: await bookmarks.view() };
+      case 'set-bookmarks': return { bookmarks: await bookmarks.setTree({ bar: body.bar, other: body.other }) };
+      case 'start': return { start: await start.view() };
+      case 'page-context': { if (!t || t.agentId !== 'owner') throw Error('Your tabs only'); return { page: await pageContext(t) }; }
+      case 'requests': return { requests: requests.splice(0) };
+      case 'devtools': { if (!t || t.agentId !== 'owner') throw Error('Your tabs only'); if (t.devtools) closeDock(t); else inspect(t); return { ok: true }; }
+      case 'devtools-dock': {
+        if (body.side === 'right' || body.side === 'bottom') settings.devtoolsSide = body.side;
+        if (typeof body.size === 'number' && body.size >= 0.15 && body.size <= 0.85) settings.devtoolsSize = body.size;
+        await fs.mkdir(profileDir, { recursive: true, mode: 0o700 });
+        await fs.writeFile(settingsFile, JSON.stringify(settings), { mode: 0o600 });
+        changed(); return { ok: true };
+      }
+      case 'history': return { history: t ? [...(t.history || [])].reverse() : [] };
+      case 'set-shortcuts': return { start: await start.setShortcuts(body.shortcuts) };
+      case 'set-settings': {
+        if (typeof body.askDownloads === 'boolean') settings.askDownloads = body.askDownloads;
+        if (typeof body.playwright === 'boolean' && body.playwright !== settings.playwright) { settings.playwright = body.playwright; await playwrightDoor(settings.playwright); }
+        if (typeof body.showBookmarks === 'boolean') await bookmarks.setShowBar(body.showBookmarks);
+        if (body.searchEngine !== undefined || body.showShortcuts !== undefined) await start.setSettings({ searchEngine: body.searchEngine, showShortcuts: body.showShortcuts });
+        await fs.mkdir(profileDir, { recursive: true, mode: 0o700 });
+        await fs.writeFile(settingsFile, JSON.stringify(settings), { mode: 0o600 });
+        return { ok: true };
+      }
+      case 'clear-data': {
+        const partition = partitionFor('owner');
+        await session.fromPartition(partition).clearStorageData();
+        for (const k of [...grants.keys()]) if (k.startsWith(partition + '|')) grants.delete(k);
+        return { ok: true };
+      }
+      case 'takeover': if (t) { paused.add(t.id); changed(); } return { ok: true };
+      case 'release': if (t) { paused.delete(t.id); changed(); } return { ok: true };
+      // Frames and forwarded input belonged to the old separate browser; the page is real now.
+      case 'frame': return { seq: 0 };
+      case 'input': case 'onboard': return { ok: true };
+      default: throw Error('Unknown browser command');
+    }
+  }
+
+  async function startBroker() {
+    if (broker) return broker;
+    const dir = path.dirname(connectionFile), admin = randomBytes(32).toString('hex');
+    const byToken = token => [...agents.values()].find(a => a.token === token);
+    const server = http.createServer(async (req, res) => {
+      const send = (status, data) => { res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); res.end(JSON.stringify(data)); };
+      if (req.headers.origin || !/^127\.0\.0\.1:\d+$/.test(req.headers.host || '')) return send(403, { error: 'Local application requests only.' });
+      if (req.method !== 'POST') return send(405, { error: 'POST required.' });
+      const token = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization || '')?.[1];
+      const isAdmin = token === admin, agent = token && !isAdmin ? byToken(token) : null;
+      if (!isAdmin && !agent) return send(403, { error: 'Browser connection required.' });
+      try {
+        let size = 0; const chunks = [];
+        for await (const chunk of req) { size += chunk.length; if (size > 65536) { req.destroy(); return; } chunks.push(chunk); }
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+        if (isAdmin && req.url === '/agents') {
+          if (typeof body.id !== 'string' || !/^[a-f0-9]{40}$/.test(body.id)) return send(400, { error: 'Invalid identity.' });
+          const existing = agents.get(body.id);
+          const a = existing || { id: body.id, token: randomBytes(32).toString('hex') };
+          Object.assign(a, { name: String(body.name || 'Agent').slice(0, 80), department: String(body.department || '').slice(0, 80), workspaceId: typeof body.workspaceId === 'string' ? body.workspaceId.slice(0, 80) : body.id });
+          agents.set(a.id, a);
+          const file = path.join(dir, a.id + '.json');
+          await fs.writeFile(file, JSON.stringify({ schema: 1, url: `http://127.0.0.1:${server.address().port}`, token: a.token }), { mode: 0o600 });
+          changed();
+          return send(200, { id: a.id, connectionFile: file });
+        }
+        if (!agent || req.url !== '/call') return send(404, { error: 'Unknown browser request.' });
+        return send(200, await agentCall(agent, String(body.name || ''), body.arguments && typeof body.arguments === 'object' ? body.arguments : {}));
+      } catch { return send(400, { error: 'Browser request could not be completed.' }); }
+    });
+    server.requestTimeout = 60000; server.headersTimeout = 10000;
+    await new Promise(r => server.listen(0, '127.0.0.1', r));
+    await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+    await fs.writeFile(connectionFile, JSON.stringify({ schema: 1, presentation: 'embedded', url: `http://127.0.0.1:${server.address().port}`, token: admin }), { mode: 0o600 });
+    broker = { server };
+    return broker;
+  }
+
+  async function agentCall(agent, name, args) {
+    if (name === 'browser_start_shortcuts') return startShortcutsTool(agent, args);
+    if (name === 'browser_bookmarks') return bookmarksTool(agent, args);
+    const mine = () => [...tabs.values()].filter(t => t.agentId === agent.id);
+    let tab = mine().find(t => t.id === agent.current) || mine()[0];
+    if (!tab && name !== 'browser_tabs') { tab = createTab(agent.id); agent.current = tab.id; changed(); }
+    if (tab && paused.has(tab.id)) return { content: [{ type: 'text', text: 'The owner has taken over this tab. Wait until they give it back.' }], isError: true };
+    if (tab) {
+      const now = Date.now();
+      if (tab.driverUntil > now && tab.driver !== agent.id && name !== 'browser_snapshot' && name !== 'browser_take_screenshot') return { content: [{ type: 'text', text: `${agents.get(tab.driver)?.name || 'Another agent'} is using this tab. Read it with snapshot, or try again shortly.` }], isError: true };
+      if (name !== 'browser_snapshot' && name !== 'browser_take_screenshot') { tab.driver = agent.id; tab.driverUntil = now + DRIVE_MS; }
+    }
+    const line = tab ? historyLine(name, args) : null;
+    if (line) { tab.history = [...(tab.history || []), { at: Date.now(), agent: agent.name, text: line }].slice(-50); }
+    const result = await runAgentCommand({
+      name, args, tab, mayLoad: agentMayLoad,
+      tabs: {
+        list: () => mine().map(t => ({ id: t.id, title: t.view.webContents.getTitle(), url: t.view.webContents.getURL(), active: t.id === agent.current })),
+        create: async url => { if (url && !(await agentMayLoad(url))) throw Error('Not allowed'); const t = createTab(agent.id, url); agent.current = t.id; changed(); return t; },
+        select: id => { agent.current = id; },
+        close: id => { closeTab(id); changed(); },
+      },
+    });
+    changed();
+    return result;
+  }
+
+  // D9: the Playwright door — Playwright (connectOverCDP) or Playwright MCP (--cdp-endpoint) drive their own
+  // Browser tabs through a token-protected loopback relay. Its tabs keep their own sign-ins and reach public
+  // addresses only, like an agent's; the owner's tabs and Girru's window are never part of it.
+  const PLAYWRIGHT = 'playwright';
+  const playwrightFile = path.join(profileDir, 'connections', 'playwright.json');
+  const relay = createCdpRelay({
+    product: 'Girru/' + (app.getVersion?.() || '0') + ' (Chrome ' + (process.versions.chrome || '') + ')',
+    userAgent: userAgent(app.userAgentFallback),
+    tabs: () => [...tabs.values()].filter(t => t.agentId === PLAYWRIGHT).map(t => ({ id: t.id, webContents: t.view.webContents })),
+    createTab: async url => { if (url !== 'about:blank' && !(await agentMayLoad(url))) throw Error('Only public web addresses'); const t = createTab(PLAYWRIGHT, url); changed(); await t.ready; return { id: t.id, webContents: t.view.webContents }; },
+    closeTab: id => { closeTab(id); changed(); },
+    paused: id => paused.has(id),
+    mayLoad: agentMayLoad,
+  });
+  async function playwrightDoor(on) {
+    if (on) {
+      if (!agents.has(PLAYWRIGHT)) agents.set(PLAYWRIGHT, { id: PLAYWRIGHT, name: 'Playwright', department: 'Program on this computer', workspaceId: PLAYWRIGHT, token: null });
+      const endpoint = await relay.start();
+      await fs.mkdir(path.dirname(playwrightFile), { recursive: true, mode: 0o700 });
+      await fs.writeFile(playwrightFile, JSON.stringify({ schema: 1, endpoint }), { mode: 0o600 });
+      return endpoint;
+    }
+    await relay.stop();
+    for (const t of [...tabs.values()]) if (t.agentId === PLAYWRIGHT) closeTab(t.id);
+    agents.delete(PLAYWRIGHT);
+    await fs.rm(playwrightFile, { force: true }).catch(() => {});
+    changed();
+    return null;
+  }
+
+  // The owner's start page belongs to the owner: an agent may list it, and changes only after the owner says yes.
+  async function startShortcutsTool(agent, args) {
+    const text = t => ({ content: [{ type: 'text', text: t }] });
+    const v = await start.view();
+    if (args.action === 'list' || args.action === undefined) return text(v.shortcuts.map((s, i) => `${i + 1}. ${s.name} — ${s.url}`).join('\n') || 'No shortcuts.');
+    if (args.action === 'add') {
+      const url = webAddress(String(args.url || ''))?.href;
+      if (!url || url === 'about:blank') return { ...text('A web address (http or https) is required.'), isError: true };
+      if (!(await agentMayLoad(url))) return { ...text('Only public web addresses can go on the start page.'), isError: true };
+      if (v.shortcuts.length >= 20) return { ...text('The start page already has 20 shortcuts.'), isError: true };
+      const name = String(args.name || '').slice(0, 60);
+      const label = await ask([`${agent.name} wants to add a shortcut to your start page`, name || url, url], ['Don’t add', 'Add']);
+      if (label !== 'Add') return { ...text('The owner said no.'), isError: true };
+      await start.setShortcuts([...v.shortcuts, { name, url }]);
+      return text('Added to the owner’s start page.');
+    }
+    if (args.action === 'remove') {
+      const hit = v.shortcuts.find(s => s.url === args.url || s.name.toLowerCase() === String(args.name || '').toLowerCase());
+      if (!hit) return { ...text('No such shortcut.'), isError: true };
+      const label = await ask([`${agent.name} wants to remove a shortcut from your start page`, hit.name, hit.url], ['Keep it', 'Remove']);
+      if (label !== 'Remove') return { ...text('The owner said no.'), isError: true };
+      await start.setShortcuts(v.shortcuts.filter(s => s.id !== hit.id));
+      return text('Removed from the owner’s start page.');
+    }
+    return { ...text('action must be list, add or remove.'), isError: true };
+  }
+
+  // BR18: the owner's bookmarks. An agent may list them; it adds or removes one only after the owner says yes.
+  async function bookmarksTool(agent, args) {
+    const text = t => ({ content: [{ type: 'text', text: t }] });
+    const fail = t => ({ ...text(t), isError: true });
+    const all = await bookmarks.list();
+    if (args.action === 'list' || args.action === undefined) return text(all.map((b, i) => `${i + 1}. ${b.name} — ${b.url} (${b.where})`).join('\n') || 'No bookmarks.');
+    const tree = await bookmarks.view();
+    if (args.action === 'add') {
+      const url = webAddress(String(args.url || ''))?.href;
+      if (!url || url === 'about:blank') return fail('A web address (http or https) is required.');
+      if (!(await agentMayLoad(url))) return fail('Only public web addresses can be bookmarked.');
+      const name = String(args.name || '').slice(0, 80);
+      const label = await ask([`${agent.name} wants to add a bookmark`, name || url, url, 'It goes to the end of your bookmarks bar.'], ['Don’t add', 'Add']);
+      if (label !== 'Add') return fail('The owner said no.');
+      await bookmarks.setTree({ bar: [...tree.bar, { type: 'link', name, url }], other: tree.other });
+      return text('Added to the owner’s bookmarks bar.');
+    }
+    if (args.action === 'remove') {
+      const hit = all.find(b => b.url === args.url || b.name.toLowerCase() === String(args.name || '').toLowerCase());
+      if (!hit) return fail('No such bookmark.');
+      const label = await ask([`${agent.name} wants to remove a bookmark`, hit.name, hit.url], ['Keep it', 'Remove']);
+      if (label !== 'Remove') return fail('The owner said no.');
+      const drop = list => list.filter(x => x.type === 'folder' || x.url !== hit.url).map(x => (x.type === 'folder' ? { ...x, children: drop(x.children) } : x));
+      await bookmarks.setTree({ bar: drop(tree.bar), other: drop(tree.other) });
+      return text('Removed from the owner’s bookmarks.');
+    }
+    return fail('action must be list, add or remove.');
+  }
+
+  ipcMain.on(LAYOUT, (event, value) => {
+    if (!trusted(event) || !value || typeof value !== 'object') return;
+    const ok = n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 20000;
+    visible = value.visible === true;
+    area = ok(value.x) && ok(value.y) && ok(value.width) && ok(value.height) ? { x: value.x, y: value.y, width: value.width, height: value.height } : null;
+    const d = value.devtools;
+    devArea = d && ok(d.x) && ok(d.y) && ok(d.width) && ok(d.height) ? { x: d.x, y: d.y, width: d.width, height: d.height } : null;
+    layout();
+  });
+
+  return {
+    connectionFile,
+    async status() { return { available: !!window(), running: tabs.size > 0 }; },
+    async open() {
+      await startBroker();
+      if (settings.playwright) await playwrightDoor(true).catch(() => {});
+      if (![...tabs.values()].some(t => t.agentId === 'owner')) { const t = createTab('owner'); active = t.id; changed(); }
+      return { available: true, running: true };
+    },
+    command,
+    // Stops tabs and the agent broker (Girru restarting or quitting); the window keeps its layout listener.
+    async close() {
+      for (const p of prompts.values()) p.resolve('');
+      for (const id of [...tabs.keys()]) closeTab(id);
+      if (broker) { broker.server.closeAllConnections(); await new Promise(r => broker.server.close(r)); broker = null; }
+      await relay.stop().catch(() => {});
+      await fs.rm(playwrightFile, { force: true }).catch(() => {});
+      await fs.rm(connectionFile, { force: true }).catch(() => {});
+    },
+  };
+}
+
+module.exports = { keepDownload, installBrowserView, userAgent };

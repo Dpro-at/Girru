@@ -112,7 +112,7 @@ Girru's memory is the centre of the system. You explain something once, and ever
 | **Import past coding chats** | Reads conversations saved on this computer by Claude Code, Codex and Antigravity (and older Gemini CLI chats). They are redacted and you review them first. | ✅ Built |
 | **Project documents** | You choose project documents to learn from. The originals are never changed. | ✅ Built |
 | **Scheduled project import** | An opt-in schedule that keeps a project's facts up to date. | ✅ Built |
-| **Project databases** | Girru finds a project's local databases (names and tables only, never data or passwords). You decide how much each agent can see. | ✅ Built |
+| **Project databases** | Girru finds a project's local databases (names and tables only, never data or passwords). You decide how much each agent can see. | ✅ Built (its screen is moving out of Memory to its own place) |
 
 ---
 
