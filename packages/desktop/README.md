@@ -55,6 +55,16 @@ Starts the app from source in a separate development profile (`~/.girru-dev-prof
 
 Before the owner account exists, each reload gets a fresh setup code by itself. `GIRRU_DEV_UI_PORT` picks the live UI port (default 41522; the app's server uses the next port). Dev mode is never turned on in a packaged app.
 
+From the repository root, `npm run girru:dev` does the same.
+
+#### On a copy of your own data
+
+```sh
+npm run dev:real
+```
+
+Copies the installed Girru's data (macOS `~/Library/Application Support/Dpro`, Windows `%APPDATA%\Dpro`, Linux `~/.config/Dpro`, or `GIRRU_REAL_PROFILE`) into `~/.girru-dev-real` and runs dev mode on that copy, so you sign in with your own account and see your own agents and chats. The copy's saved workspace points at its own copied folder: the installed app's data is never opened or changed. Caches and the saved list of found workspaces are left out. Quit the installed Girru first, so its data is copied in one piece. The copy is made once and kept between runs; `npm run dev:real -- --refresh` copies your data again and replaces the old copy. From the repository root: `npm run girru:dev:real` (add `-- --refresh` to copy again). Only workspaces kept inside the installed app's folder can be copied this way.
+
 ## First run
 
 Sign-in is the first step (**Account**) of *Set up Girru*. A new owner chooses **Continue with Google** or enters name, email and password. The current Terms of Use and Privacy Policy published at girru.dev are shown only for a new Girru account, and the backend checks the accepted version again before creating the owner. **Already have a Girru account? Sign in** adds this computer to an account used on another computer (Google). Who Girru is for and what the company does are asked in the next setup step. With email and password the Terms come first; **Cancel** returns without creating anything. With Google, Girru first asks Google who you are. When the account service recognizes the email as an existing Girru account, Girru signs in directly with no Terms page and offers the existing device setup when a compatible computer is available. When the email is new to Girru, or the service cannot check, the Terms open next: the account is created only after the reader reaches the end of both documents, checks the agreement box, and chooses **Agree and continue**. **Cancel** stops the Google sign-in and creates nothing. Girru reads the policy from girru.dev first. When the site cannot be reached (no internet, or a connection blocked or inspected by antivirus or a company proxy), it uses the approved copy that was pulled from girru.dev when the app was built, checked with the same rules. A site that answers with a missing, changed or unapproved policy still blocks account creation, and so does a bundled copy that fails the checks. The local engine trusts the certificates the computer trusts, as a browser does. A returning sign-in on a computer that is already set up never shows the Terms.

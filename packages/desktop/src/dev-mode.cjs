@@ -69,4 +69,38 @@ function watchSources({ dirs, onChange, debounceMs = 400, watch = fs.watch }) {
   return () => { clearTimeout(timer); for (const w of watchers) w.close(); };
 }
 
-module.exports = { devMode, startViteServer, watchSources, DEFAULT_UI_PORT, RELAUNCH_CODE, IGNORED };
+/** The installed app's profile folder (settings, workspace, logs) on this system. */
+function installedProfile({ platform = process.platform, env = process.env, home = require('node:os').homedir() } = {}) {
+  if (env.GIRRU_REAL_PROFILE) return path.resolve(env.GIRRU_REAL_PROFILE);
+  if (platform === 'darwin') return path.join(home, 'Library', 'Application Support', 'Dpro');
+  if (platform === 'win32') return path.join(env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'Dpro');
+  return path.join(env.XDG_CONFIG_HOME || path.join(home, '.config'), 'Dpro');
+}
+/** Caches and locks the copy does not need; the browser rebuilds them. */
+const SKIP_IN_COPY = new Set(['Cache', 'Code Cache', 'GPUCache', 'DawnGraphiteCache', 'DawnWebGPUCache', 'GraphiteDawnCache', 'GPUPersistentCache', 'Shared Dictionary', 'blob_storage', 'SingletonLock', 'SingletonSocket', 'SingletonCookie', 'lockfile', 'logs', 'workspace-discovery.json']);
+const RUNNING_MARKS = ['SingletonLock', 'SingletonSocket', 'lockfile'];
+
+/**
+ * Dev mode on real data: copies the installed app's profile into `target` (once, or again with refresh)
+ * and points the copy's saved workspace at its own copied folder, so the original is never opened or changed.
+ * Returns { copied }.
+ */
+function copyRealProfile({ source, target, refresh = false }) {
+  source = path.resolve(source); target = path.resolve(target);
+  if (target === source || target.startsWith(source + path.sep) || source.startsWith(target + path.sep)) throw new Error('The copy must be in a folder of its own, outside the installed app\'s folder.');
+  const ready = fs.existsSync(path.join(target, 'workspace.json'));
+  if (ready && !refresh) return { copied: false };
+  if (!fs.existsSync(source)) throw new Error(`The installed Girru has no data here yet: ${source}`);
+  if (RUNNING_MARKS.some(name => { try { fs.lstatSync(path.join(source, name)); return true; } catch { return false; } })) throw new Error('Quit the installed Girru first, so its data is copied in one piece.');
+  const saved = JSON.parse(fs.readFileSync(path.join(source, 'workspace.json'), 'utf8'));
+  if (typeof saved.dir !== 'string' || !(path.resolve(saved.dir) + path.sep).startsWith(source + path.sep)) throw new Error('The installed Girru keeps its workspace outside its own folder; dev mode copies only workspaces inside it.');
+  fs.rmSync(target, { recursive: true, force: true });
+  fs.mkdirSync(target, { recursive: true, mode: 0o700 });
+  fs.cpSync(source, target, { recursive: true, verbatimSymlinks: true, filter: from => !SKIP_IN_COPY.has(path.basename(from)) || path.dirname(from) !== source });
+  const dir = path.join(target, path.relative(source, path.resolve(saved.dir)));
+  fs.writeFileSync(path.join(target, 'workspace.json'), JSON.stringify({ ...saved, dir }), { mode: 0o600 });
+  if (process.platform !== 'win32') fs.chmodSync(target, 0o700);
+  return { copied: true };
+}
+
+module.exports = { devMode, startViteServer, watchSources, installedProfile, copyRealProfile, DEFAULT_UI_PORT, RELAUNCH_CODE, IGNORED };
