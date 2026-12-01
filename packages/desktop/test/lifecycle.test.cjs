@@ -114,8 +114,9 @@ test('no ready message in time: start fails and the process is gone', async t =>
 
 test('a slow start that keeps making progress is not stopped by the quiet limit', async t => {
   const dir = tmp();
-  // 600 ms of steady progress against a 200 ms quiet limit: the old fixed limit stopped this.
-  const backend = await startBackend({ node: process.execPath, args: [FAKE], cwd: dir, env: fakeEnv(dir, { FAKE_MODE: 'slow-progress', FAKE_DELAY_MS: '600' }), readyTimeoutMs: 200 });
+  // 5 s of steady progress against a 2 s quiet limit: the old fixed limit stopped this.
+  // The quiet limit leaves room for a slow runner to start Node before the first line.
+  const backend = await startBackend({ node: process.execPath, args: [FAKE], cwd: dir, env: fakeEnv(dir, { FAKE_MODE: 'slow-progress', FAKE_DELAY_MS: '5000' }), readyTimeoutMs: 2000 });
   t.after(() => backend.stop());
   assert.ok(backend.port > 0);
   await backend.stop();
@@ -126,8 +127,8 @@ test('a start that keeps logging but never gets ready stops at the total limit',
   const pids = [];
   const spawn = (...a) => { const c = require('node:child_process').spawn(...a); pids.push(c.pid); return c; };
   const begun = Date.now();
-  await assert.rejects(startBackend({ node: process.execPath, args: [FAKE], cwd: dir, env: fakeEnv(dir, { FAKE_MODE: 'busy-never-ready' }), spawn, readyTimeoutMs: 200, readyMaxMs: 700 }), /did not start in time/);
-  assert.ok(Date.now() - begun >= 650, 'the total limit, not the quiet limit, ended the start');
+  await assert.rejects(startBackend({ node: process.execPath, args: [FAKE], cwd: dir, env: fakeEnv(dir, { FAKE_MODE: 'busy-never-ready' }), spawn, readyTimeoutMs: 2000, readyMaxMs: 5000 }), /did not start in time/);
+  assert.ok(Date.now() - begun >= 4900, 'the total limit, not the quiet limit, ended the start');
   await new Promise(r => setTimeout(r, 300));
   assert.equal(alive(pids[0]), false);
 });
