@@ -5,7 +5,7 @@ const React = require('../node_modules/react');
 const { renderToStaticMarkup } = require('../node_modules/react-dom/server');
 const { allowedRequest } = require('../src/session.ts');
 const { allowedFirstRun, firstRunResponse, firstRunRoute } = require('../src/first-run-contract.js');
-const { SetupSteps, setupTab } = require('../src/FirstRunSetup.tsx');
+const { SetupSteps, setupTab, clampSetupTermWidth, isSetupTermMaxKey, SETUP_TERM_DEFAULT, SETUP_TERM_MIN } = require('../src/FirstRunSetup.tsx');
 const { NoticeCard, MomentsContext } = require('../src/ChatMoments.tsx');
 
 test('FIRSTRUN-01 contract: only the reviewed paths and their exact shapes pass', () => {
@@ -173,4 +173,20 @@ test('a setup command never goes into a tab that already ran one (a sign-in stil
   assert.equal(state.active, 't2');
   state.tabs = [...state.tabs, { key: 'mine' }];
   assert.equal(setupTab(tabs, used).key, 'mine', 'a tab the owner opened and nothing typed in is used first');
+});
+
+test('SETUP-TERM-01: the setup terminal panel keeps between 360 px and 70% of the window', () => {
+  assert.equal(SETUP_TERM_MIN, 360); assert.equal(SETUP_TERM_DEFAULT, 520);
+  assert.equal(clampSetupTermWidth(100, 1440), 360, 'never narrower than 360 px');
+  assert.equal(clampSetupTermWidth(1400, 1440), 1008, 'never wider than 70% of the window');
+  assert.equal(clampSetupTermWidth(640.4, 1440), 640);
+  assert.equal(clampSetupTermWidth(Number.NaN, 1440), 520, 'a bad saved width falls back to the default');
+  assert.equal(clampSetupTermWidth(900, 400), 360, 'a tiny window still keeps the minimum');
+});
+
+test('SETUP-TERM-01: ⇧⌘↩ (⇧Ctrl↩) maximizes or restores; plain Enter goes to the terminal', () => {
+  assert.equal(isSetupTermMaxKey({ key: 'Enter', shiftKey: true, metaKey: true, ctrlKey: false }), true);
+  assert.equal(isSetupTermMaxKey({ key: 'Enter', shiftKey: true, metaKey: false, ctrlKey: true }), true);
+  assert.equal(isSetupTermMaxKey({ key: 'Enter', shiftKey: false, metaKey: false, ctrlKey: false }), false);
+  assert.equal(isSetupTermMaxKey({ key: 'Enter', shiftKey: true, metaKey: false, ctrlKey: false }), false);
 });

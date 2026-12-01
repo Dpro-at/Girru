@@ -107,4 +107,7 @@ test('terminal settings: known keys only on both sides; saved after a pause; tab
   const html = renderToStaticMarkup(React.createElement(TerminalPane, { tabs, prefs, projectId: null, maximized: false, onToggleMax: () => {} }));
   assert.match(html, /aria-label="New terminal"/); assert.match(html, /aria-label="Terminal settings"/); assert.match(html, /aria-label="Maximize"/);
   assert.match(html, /role="tab"/);
+  const setup = renderToStaticMarkup(React.createElement(TerminalPane, { tabs, prefs, projectId: null, maximized: true, onToggleMax: () => {}, canAddTabs: false, maxShortcut: '⇧⌘↩' }));
+  assert.doesNotMatch(setup, /aria-label="New terminal"/, 'the setup terminal has no new-tab button');
+  assert.match(setup, /aria-label="Restore" title="Restore \(⇧⌘↩\)" aria-pressed="true"/, 'maximized shows Restore with its shortcut');
 });
