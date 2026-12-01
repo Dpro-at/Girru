@@ -6,7 +6,11 @@ export type TaskHandoff = {
   fromAgentId: string | null; fromAgentName: string | null; at: string;
   done: string[]; left: string[]; next: string[]; blockers: string[]; files: string[]; questions: string[];
   cardId: string | null; taskNo: string | null; conversationId: string | null; conversationTitle: string | null;
-};
+  /** HANDOFF-EXACT (P8e): only when the note has exact items. */
+} & ExactItems;
+/** HANDOFF-EXACT (P8e): items kept exactly as saved, their fingerprint, and whether they still match it. */
+export type ExactItems = { exact?: string[]; exactHash?: string | null; exactOk?: boolean };
+export function exactItemsOf(h: unknown): ExactItems;
 export type TaskLinks = {
   taskNo: string | null; notesPlace: { place: string; count: number } | null;
   /** Newest first. */

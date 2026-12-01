@@ -512,6 +512,16 @@ function link(l) {
   if (!record(l) || !plainId(l.id) || !LINK_STATUSES.includes(l.status)) fail();
   return { id: l.id, type: clip(l.type, 32), status: l.status, from: ends(l.from), to: ends(l.to), memoryIds: list(l.memoryIds, 50).filter(plainId), createdAt: when(l.createdAt) };
 }
+// HANDOFF-EXACT (board P8e): a handoff's exact items, kept exactly as sent (never trimmed or clipped), with their
+// fingerprint and whether they still match it; anything out of shape drops the whole set. Same rule as task-links-contract.js.
+function exactItemsOf(h) {
+  const x = h && typeof h === 'object' ? h.exact : undefined;
+  if (!Array.isArray(x) || x.length === 0 || x.length > 12) return {};
+  let total = 0;
+  for (const i of x) { if (typeof i !== 'string' || !i.length || i.length > 2000) return {}; total += i.length; }
+  if (total > 8000) return {};
+  return { exact: [...x], exactHash: typeof h.exactHash === 'string' && /^[0-9a-f]{64}$/.test(h.exactHash) ? h.exactHash : null, exactOk: h.exactOk === true };
+}
 const items = x => list(x, MAX_HANDOFF_ITEMS).filter(i => typeof i === 'string').map(i => clip(i, MAX_HANDOFF_ITEM));
 function handoff(h) {
   if (!record(h) || !plainId(h.id) || !HANDOFF_KINDS.includes(h.kind)) fail();
@@ -527,6 +537,7 @@ function handoff(h) {
     ...(plainId(h.boardId) ? { boardId: h.boardId } : {}),
     ...(Array.isArray(h.blockers) ? { blockers: items(h.blockers) } : {}),
     ...(Array.isArray(h.files) ? { files: list(h.files, 40).filter(i => typeof i === 'string').map(i => clip(i, MAX_HANDOFF_ITEM)) } : {}),
+    ...exactItemsOf(h),
   };
 }
 function exported(b, id) {
