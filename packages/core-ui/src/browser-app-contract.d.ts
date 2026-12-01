@@ -18,3 +18,5 @@ export type BookmarksView={bar:BookmarkItem[];other:BookmarkItem[];showBar:boole
 export function bookmarkTree(bar:unknown,other:unknown):boolean;
 export function bookmarksView(value:unknown):BookmarksView;
 export type HistoryLine={at:number;agent:string;text:string};
+export type AgentRules={use:boolean;signins:'own'|'team'|'owner';sites:'all'|'only';siteList:string[];ask:{form:boolean;pay:boolean;post:boolean};afterTask:'keep'|'clear'};
+export function agentRulesShape(value:unknown):boolean;

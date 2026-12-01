@@ -101,7 +101,7 @@ test('owner chat (no channel turn) still gets the normal tool set', async () => 
     payload: { stream: false, messages: [{ role: 'user', content: 'hi' }] } });
   assert.equal(res.statusCode, 200);
   const names = offeredTools(modelRequests[0]);
-  for (const t of ['read', 'write', 'memory_search', 'browser_navigate', 'credentials_save', 'telegram_send']) assert.ok(names.includes(t), `owner chat offers ${t}`);
+  for (const t of ['read', 'write', 'memory_search', 'web_fetch', 'credentials_save', 'telegram_send']) assert.ok(names.includes(t), `owner chat offers ${t}`);
   assert.ok(!names.includes('exec'), 'exec stays off without AGENT_EXEC_TOOLS');
 });
 

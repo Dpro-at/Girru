@@ -107,7 +107,7 @@ test('A9 + A10: members stay on the inspector; the dead Agent connections view i
   assert.match(page, /open && controller && personality && owner/);
   assert.match(page, /onOpenMcp=\{onOpenMcp\} onOpenApprovals=\{onOpenApprovals\}/);
   const card = src('AgentCard.tsx');
-  assert.match(card, /<AgentPermissions card=\{card\} onDone=\{onDone\} onOpenMcp=\{onOpenMcp\}\/>/);
+  assert.match(card, /<AgentPermissions card=\{card\} onDone=\{onDone\} onOpenMcp=\{onOpenMcp\} onOpenBrowser=\{onBrowserRules\?\(\)=>onBrowserRules\(s\.agentId\):undefined\}\/>/, 'BR4: the Browser settings link opens this agent’s rules');
   assert.match(card, /<ActivityPart card=\{card\} onOpenApprovals=\{onOpenApprovals\}\/>/);
 });
 

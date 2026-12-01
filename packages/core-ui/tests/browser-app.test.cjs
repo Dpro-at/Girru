@@ -156,3 +156,11 @@ test('BR20: docked developer tools pass the bridge in their exact shape',()=>{
  const page=require('node:fs').readFileSync(require('node:path').join(__dirname,'..','src','BrowserWorkspace.tsx'),'utf8');
  assert.match(page,/devtools:\{x:d\.left,y:d\.top,width:d\.width,height:d\.height\}/,'the tools get their own place inside the window');
 });
+test('BR4: agent rules pass the bridge only in their exact shape, keyed by a Girru agent id',()=>{
+ const rules={use:true,signins:'own',sites:'only',siteList:['notion.so'],ask:{form:true,pay:true,post:false},afterTask:'clear'};
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'agent-rules'}),true);
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'set-agent-rules',agentKey:'agent-1',rules}),true);
+ for(const bad of [{...rules,signins:'root'},{...rules,siteList:['https://notion.so']},{...rules,ask:{form:true}},{...rules,extra:1}])assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'set-agent-rules',agentKey:'agent-1',rules:bad}),false);
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'set-agent-rules',agentKey:'../x',rules}),false);
+ assert.deepEqual(browserAppResponse(200,{agentRules:{'agent-1':rules,'../bad':rules,'agent-2':{use:'yes'}}}),{agentRules:{'agent-1':rules}});
+});

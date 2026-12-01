@@ -9,7 +9,8 @@ export function allowedBrowserApp(method,path,body){
  if(method!=='POST'||!object(body))return false;
  const keys=Object.keys(body),id=body.id===undefined||typeof body.id==='string'&&/^[a-f0-9-]{36}$/.test(body.id),only=names=>id&&keys.every(k=>['action','id',...names].includes(k));
  if(body.action==='respond-prompt')return keys.length===3&&keys.every(k=>['action','prompt','button'].includes(k))&&[body.prompt,body.button].every(x=>typeof x==='string'&&/^[A-Fa-f0-9-]{36}$/.test(x));
- if(['open','state','onboard','prompts','devices','settings','clear-data','start','requests','bookmarks'].includes(body.action))return keys.join()==='action';
+ if(['open','state','onboard','prompts','devices','settings','clear-data','start','requests','bookmarks','agent-rules'].includes(body.action))return keys.join()==='action';
+ if(body.action==='set-agent-rules')return keys.length===3&&typeof body.agentKey==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(body.agentKey)&&agentRulesShape(body.rules);
  if(body.action==='set-bookmarks')return keys.length===3&&keys.includes('bar')&&keys.includes('other')&&bookmarkTree(body.bar,body.other);
  if(body.action==='page-context')return only([])&&typeof body.id==='string';
  if(body.action==='history')return only([])&&typeof body.id==='string';
@@ -37,6 +38,7 @@ export function browserAppResponse(status,body){
  if(Array.isArray(body?.prompts))return {prompts:body.prompts.slice(0,8).filter(p=>object(p)&&typeof p.id==='string'&&/^[A-Fa-f0-9-]{36}$/.test(p.id)&&Array.isArray(p.texts)&&p.texts.length>0&&p.texts.length<=512&&p.texts.every(t=>typeof t==='string'&&t.length<=4096)&&Array.isArray(p.actions)&&p.actions.length>0&&p.actions.length<=16&&p.actions.every(a=>object(a)&&typeof a.id==='string'&&/^[A-Fa-f0-9-]{36}$/.test(a.id)&&typeof a.label==='string'&&a.label.length>0&&a.label.length<=4096&&typeof a.enabled==='boolean')).map(p=>({id:p.id,texts:p.texts,actions:p.actions.map(a=>({id:a.id,label:a.label,enabled:a.enabled}))}))};
  if(Number.isSafeInteger(body?.seq))return {seq:body.seq,...(typeof body.image==='string'&&body.image.length<=6000000&&/^[A-Za-z0-9+/]*={0,2}$/.test(body.image)?{image:body.image}:{})};
  if(body?.settings&&typeof body.settings==='object')return {settings:{askDownloads:body.settings.askDownloads!==false,searchEngine:SEARCH_ENGINES.includes(body.settings.searchEngine)?body.settings.searchEngine:'google',showShortcuts:body.settings.showShortcuts!==false,showBookmarks:body.settings.showBookmarks!==false,playwright:body.settings.playwright!==false,playwrightEndpoint:typeof body.settings.playwrightEndpoint==='string'&&/^http:\/\/127\.0\.0\.1:\d{1,5}\/[a-f0-9]{48}$/.test(body.settings.playwrightEndpoint)?body.settings.playwrightEndpoint:null}};
+ if(object(body?.agentRules))return {agentRules:Object.fromEntries(Object.entries(body.agentRules).slice(0,5000).filter(([k,v])=>/^[A-Za-z0-9_-]{1,80}$/.test(k)&&agentRulesShape(v)).map(([k,v])=>[k,{use:v.use,signins:v.signins,sites:v.sites,siteList:v.siteList,ask:{form:v.ask.form,pay:v.ask.pay,post:v.ask.post},afterTask:v.afterTask}]))};
  if(object(body?.bookmarks)&&Array.isArray(body.bookmarks.bar))return {bookmarks:bookmarksView(body.bookmarks)};
  if(object(body?.start)&&Array.isArray(body.start.shortcuts))return {start:startView(body.start)};
  if(object(body?.page))return {page:{title:String(body.page.title||'').slice(0,200),url:web(body.page.url)?body.page.url:'',selection:String(body.page.selection||'').slice(0,4000),text:String(body.page.text||'').slice(0,20000)}};
@@ -51,6 +53,10 @@ const BUILTIN=['gmail','google-ads','github','notion','stripe','linkedin','youtu
 /** BR7: the owner's start page as the desktop app sends it. Icons are images only (data addresses). */
 export function startView(v){
  return {searchEngine:SEARCH_ENGINES.includes(v.searchEngine)?v.searchEngine:'google',showShortcuts:v.showShortcuts!==false,shortcuts:v.shortcuts.slice(0,20).filter(x=>object(x)&&typeof x.id==='string'&&/^[a-f0-9-]{36}$/.test(x.id)&&web(x.url)).map(x=>({id:x.id,name:String(x.name||'').slice(0,60),url:x.url,...(BUILTIN.includes(x.builtin)?{builtin:x.builtin}:{}),...(typeof x.icon==='string'&&x.icon.length<=70000&&ICON.test(x.icon)?{icon:x.icon}:{})}))};
+}
+/** BR4: one agent's Browser rules in their exact shape. */
+export function agentRulesShape(r){
+ return object(r)&&Object.keys(r).every(k=>['use','signins','sites','siteList','ask','afterTask'].includes(k))&&typeof r.use==='boolean'&&['own','team','owner'].includes(r.signins)&&['all','only'].includes(r.sites)&&Array.isArray(r.siteList)&&r.siteList.length<=100&&r.siteList.every(x=>typeof x==='string'&&/^[a-z0-9.-]{1,253}$/.test(x))&&object(r.ask)&&Object.keys(r.ask).every(k=>['form','pay','post'].includes(k))&&['form','pay','post'].every(k=>typeof r.ask[k]==='boolean')&&['keep','clear'].includes(r.afterTask);
 }
 /** BR13–BR18: the bookmarks tree the owner sends: links and folders two levels deep, web addresses only, at most 500 links. */
 export function bookmarkTree(bar,other){

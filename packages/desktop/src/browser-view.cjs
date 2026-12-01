@@ -14,6 +14,7 @@ const PRESETS = require('./browser-device-presets.json');
 const { createStartStore } = require('./browser-start.cjs');
 const { createBookmarkStore } = require('./browser-bookmarks.cjs');
 const { createCdpRelay } = require('./browser-cdp-relay.cjs');
+const { createRulesStore, cleanRules, siteAllowed, classify, describeRules, ACTION_WORDS: ASK_WORDS } = require('./browser-agent-rules.cjs');
 
 const LAYOUT = 'dpro:browser-layout';
 const PERMISSION_LABELS = { media: 'Camera or microphone', geolocation: 'Location', notifications: 'Notifications', 'clipboard-read': 'Clipboard', midi: 'MIDI devices', 'midiSysex': 'MIDI devices', pointerLock: 'Pointer lock', fullscreen: 'Full screen', 'window-management': 'Window management', 'local-fonts': 'Local fonts', 'idle-detection': 'Idle detection', 'storage-access': 'Storage access', 'top-level-storage-access': 'Storage access' };
@@ -61,6 +62,7 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
   // Icons are fetched with a session of their own (no owner sign-ins, nothing kept), public addresses only.
   const iconSession = () => { const ses = session.fromPartition('girru-browser-icons'); if (!configured.has('icons')) { configured.add('icons'); ses.setUserAgent?.(userAgent(app.userAgentFallback)); ses.setPermissionRequestHandler?.((_w, _p, cb) => cb(false)); } return ses; };
   const iconFetch = (url, opts) => iconSession().fetch(url, { ...opts, redirect: 'manual', credentials: 'omit' });
+  const rules = createRulesStore(profileDir); // BR4: the owner's Browser rules for each Girru agent
   const start = createStartStore({ profileDir, mayLoad: agentMayLoad, fetch: iconFetch });
   const bookmarks = createBookmarkStore({ profileDir, mayLoad: agentMayLoad, fetch: iconFetch });
   void fs.readFile(settingsFile, 'utf8').then(raw => { const v = JSON.parse(raw); if (typeof v.askDownloads === 'boolean') settings.askDownloads = v.askDownloads; if (typeof v.playwright === 'boolean') settings.playwright = v.playwright; if (v.devtoolsSide === 'right' || v.devtoolsSide === 'bottom') settings.devtoolsSide = v.devtoolsSide; if (typeof v.devtoolsSize === 'number' && v.devtoolsSize >= 0.15 && v.devtoolsSize <= 0.85) settings.devtoolsSize = v.devtoolsSize; }).catch(() => {});
@@ -83,8 +85,12 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
   function partitionFor(agentId) {
     if (agentId === 'owner') return 'persist:girru-browser-owner';
     const a = agents.get(agentId);
-    return 'persist:girru-browser-agent-' + hash(a?.workspaceId || agentId);
+    // BR4: its own sign-ins (default), its team's, or the owner's (then only for the sites the owner listed).
+    if (a?.rules?.signins === 'owner') return 'persist:girru-browser-owner';
+    if (a?.rules?.signins === 'team' && a.department) return 'persist:girru-browser-team-' + hash(a.department.toLowerCase());
+    return 'persist:girru-browser-agent-' + hash(a?.girruId || a?.workspaceId || agentId);
   }
+  const ownerPartition = partition => partition === 'persist:girru-browser-owner';
 
   function prepare(partition, forAgent) {
     const ses = session.fromPartition(partition);
@@ -116,12 +122,18 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
         item.resume();
       });
     });
-    if (forAgent) {
-      ses.webRequest.onBeforeRequest(async (details, callback) => {
-        if (details.url.startsWith('data:') || details.url.startsWith('blob:')) return callback({});
-        callback({ cancel: !(await agentMayLoad(details.url)) });
-      });
-    }
+    // Agent tabs reach public addresses only, and only the sites their rules allow. The owner's own tabs pass;
+    // in an agent's session anything not tied to an owner tab is checked like an agent's.
+    ses.webRequest.onBeforeRequest(async (details, callback) => {
+      if (details.url.startsWith('data:') || details.url.startsWith('blob:')) return callback({});
+      const tab = Number.isInteger(details.webContentsId) ? [...tabs.values()].find(t => t.view.webContents.id === details.webContentsId) : undefined;
+      const lent = ownerPartition(partition) && [...agents.values()].some(a => a.rules?.signins === 'owner' && [...tabs.values()].some(t => t.agentId === a.id));
+      if (tab ? tab.agentId === 'owner' : (ownerPartition(partition) && !forAgent && !lent)) return callback({});
+      // Requests that name no tab are checked against every agent using this sign-in store.
+      const users = tab ? [agents.get(tab.agentId)].filter(Boolean) : [...agents.values()].filter(a => [...tabs.values()].some(t => t.agentId === a.id) && partitionFor(a.id) === partition);
+      const blocked = users.some(a => a.rules && !siteAllowed(a.rules, details.url));
+      callback({ cancel: blocked || !(await agentMayLoad(details.url)) });
+    });
     return ses;
   }
 
@@ -264,6 +276,8 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     if (!t) return;
     if (t.agentId === 'playwright') relay.tabClosed(id);
     if (t.devtools) closeDock(t);
+    const owner = agents.get(t.agentId);
+    if (owner?.rules?.afterTask === 'clear' && owner.rules.signins === 'own' && ![...tabs.values()].some(x => x.id !== id && x.agentId === t.agentId)) void session.fromPartition(partitionFor(t.agentId)).clearStorageData().catch(() => {});
     tabs.delete(id);
     t.automation.detach();
     const w = window();
@@ -318,6 +332,13 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
       case 'bookmarks': return { bookmarks: await bookmarks.view() };
       case 'set-bookmarks': return { bookmarks: await bookmarks.setTree({ bar: body.bar, other: body.other }) };
       case 'start': return { start: await start.view() };
+      case 'agent-rules': return { agentRules: await rules.all() };
+      case 'set-agent-rules': {
+        const saved = await rules.set(String(body.agentKey || ''), body.rules);
+        // Live agents follow at once; their tabs close, since sign-ins or sites may have changed.
+        for (const a of agents.values()) if (a.girruId === body.agentKey) { a.rules = saved; for (const t of [...tabs.values()]) if (t.agentId === a.id) closeTab(t.id); }
+        changed(); return { agentRules: await rules.all() };
+      }
       case 'page-context': { if (!t || t.agentId !== 'owner') throw Error('Your tabs only'); return { page: await pageContext(t) }; }
       case 'requests': return { requests: requests.splice(0) };
       case 'devtools': { if (!t || t.agentId !== 'owner') throw Error('Your tabs only'); if (t.devtools) closeDock(t); else inspect(t); return { ok: true }; }
@@ -373,6 +394,10 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
           if (typeof body.id !== 'string' || !/^[a-f0-9]{40}$/.test(body.id)) return send(400, { error: 'Invalid identity.' });
           const existing = agents.get(body.id);
           const a = existing || { id: body.id, token: randomBytes(32).toString('hex') };
+          // The Girru agent id links the owner's rules; without it nothing is registered (no rules, no Browser).
+          if (typeof body.agentKey !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(body.agentKey)) return send(400, { error: 'The Girru agent is required.' });
+          a.girruId = body.agentKey;
+          a.rules = await rules.get(a.girruId);
           Object.assign(a, { name: String(body.name || 'Agent').slice(0, 80), department: String(body.department || '').slice(0, 80), workspaceId: typeof body.workspaceId === 'string' ? body.workspaceId.slice(0, 80) : body.id });
           agents.set(a.id, a);
           const file = path.join(dir, a.id + '.json');
@@ -395,6 +420,9 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
   async function agentCall(agent, name, args) {
     if (name === 'browser_start_shortcuts') return startShortcutsTool(agent, args);
     if (name === 'browser_bookmarks') return bookmarksTool(agent, args);
+    const r = agent.rules || cleanRules({});
+    if (name === 'browser_rules') return { content: [{ type: 'text', text: describeRules(r, agent.name) }] };
+    if (!r.use) return { content: [{ type: 'text', text: `The owner has not allowed ${agent.name} to use the Browser. Ask the owner; they can change it in Settings › Apps › Browser.` }], isError: true };
     const mine = () => [...tabs.values()].filter(t => t.agentId === agent.id);
     let tab = mine().find(t => t.id === agent.current) || mine()[0];
     if (!tab && name !== 'browser_tabs') { tab = createTab(agent.id); agent.current = tab.id; changed(); }
@@ -404,13 +432,42 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
       if (tab.driverUntil > now && tab.driver !== agent.id && name !== 'browser_snapshot' && name !== 'browser_take_screenshot') return { content: [{ type: 'text', text: `${agents.get(tab.driver)?.name || 'Another agent'} is using this tab. Read it with snapshot, or try again shortly.` }], isError: true };
       if (name !== 'browser_snapshot' && name !== 'browser_take_screenshot') { tab.driver = agent.id; tab.driverUntil = now + DRIVE_MS; }
     }
+    // BR4: before pressing what pays, posts or sends a form, the owner is asked (when the agent's rules say so).
+    if (tab && agent.id !== 'playwright') {
+      // Everything that presses a control or sends a form: clicks, ticking boxes in a form fill, Enter or Space,
+      // and typed text with a line break or submit.
+      const pressKey = name === 'browser_press_key' && /^(enter|return|space| |\r|\n)$/i.test(String(args.key || ''));
+      const typedSubmit = name === 'browser_type' && (args.submit === true || /[\r\n]/.test(String(args.text ?? '')));
+      const asks = [];
+      if (name === 'browser_click' || name === 'browser_hover') { if (name === 'browser_click') { const t = tab.automation.describe?.(args.ref) || { role: 'button', name: '' }; asks.push([classify(t.role, t.name), t]); } }
+      else if (pressKey || typedSubmit) {
+        // What the key really presses: the field being typed into, or whatever has focus. Unknown: ask as the strictest kind.
+        const t = name === 'browser_type' ? tab.automation.describe?.(args.ref) : await tab.automation.focused?.();
+        const strictest = ['pay', 'post', 'form'].find(k => r.ask[k]) || null;
+        const enter = typedSubmit || /^(enter|return|\r|\n)$/i.test(String(args.key || '')); // Space only presses buttons and boxes; Enter also sends forms
+        // Space in a plain text field only types; anything else a key presses is checked, and an unknown target is
+        // asked as the strictest rule that is on.
+        const textEntry = t && ['textbox', 'searchbox', 'combobox', 'spinbutton'].includes(t.role);
+        if (name === 'browser_type') asks.push([classify('button', t?.name || '', true) || 'form', t || { role: 'button', name: '' }]);
+        else if (!t) asks.push([strictest, { role: 'button', name: 'the focused control' }]);
+        else if (!(textEntry && !enter)) asks.push([classify(textEntry ? 'button' : (['button', 'link', 'menuitem', 'checkbox', 'switch'].includes(t.role) ? t.role : 'button'), t.name, true) || 'form', t]);
+      }
+      else if (name === 'browser_fill_form' && Array.isArray(args.fields)) for (const f of args.fields.slice(0, 50)) if (f && (f.type === 'checkbox' || f.type === 'radio')) { const t = tab.automation.describe?.(f.ref) || { role: 'checkbox', name: '' }; asks.push([classify(['checkbox', 'radio', 'switch'].includes(t.role) ? 'checkbox' : 'button', t.name), t]); }
+      const found = asks.find(([k]) => k && r.ask[k]);
+      const kind = found ? found[0] : null, target = found ? found[1] : null;
+      if (kind && r.ask[kind]) {
+        let host = ''; try { host = new URL(tab.view.webContents.getURL()).hostname; } catch { /* blank */ }
+        const label = await ask([`${agent.name} wants to ${ASK_WORDS[kind]}`, target.name ? `“${target.name.slice(0, 120)}”${host ? ' on ' + host : ''}` : host, 'Asked because of this agent’s Browser rules.'], ['Block', 'Allow once']);
+        if (label !== 'Allow once') return { content: [{ type: 'text', text: 'The owner said no. Do not try again unless the owner asks you to.' }], isError: true };
+      }
+    }
     const line = tab ? historyLine(name, args) : null;
     if (line) { tab.history = [...(tab.history || []), { at: Date.now(), agent: agent.name, text: line }].slice(-50); }
     const result = await runAgentCommand({
-      name, args, tab, mayLoad: agentMayLoad,
+      name, args, tab, mayLoad: async url => siteAllowed(r, url) && agentMayLoad(url),
       tabs: {
         list: () => mine().map(t => ({ id: t.id, title: t.view.webContents.getTitle(), url: t.view.webContents.getURL(), active: t.id === agent.current })),
-        create: async url => { if (url && !(await agentMayLoad(url))) throw Error('Not allowed'); const t = createTab(agent.id, url); agent.current = t.id; changed(); return t; },
+        create: async url => { if (url && (!siteAllowed(r, url) || !(await agentMayLoad(url)))) throw Error('Not allowed'); const t = createTab(agent.id, url); agent.current = t.id; changed(); return t; },
         select: id => { agent.current = id; },
         close: id => { closeTab(id); changed(); },
       },
