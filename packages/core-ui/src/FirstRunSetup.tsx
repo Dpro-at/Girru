@@ -18,13 +18,16 @@ import { SetupHelperPill, ollamaRow, useMemoryHelper } from './MemoryHelper';
 
 /** FIRSTRUN-01 (boards FR2–FR3): the steps after the owner account, in the one setup window. */
 export type FirstRunStep = 'discovery' | 'tools' | 'model' | 'team' | 'phone';
-const STEPS = ['Account', 'Your files', 'AI tools', 'Team', 'Phone'] as const;
+const ALL_STEPS = ['Account', 'Your files', 'AI tools', 'Team', 'Phone'] as const;
+/** The Phone step is hidden in setup for now (owner, 2026-12-01); pairing stays in Settings › Phone. Set true to bring it back. */
+export const SETUP_PHONE_STEP = false;
+const STEPS = ALL_STEPS.filter(s => SETUP_PHONE_STEP || s !== 'Phone');
 export type AiTool = { id: 'claude' | 'codex' | 'gemini'; name: string; installed: boolean; signedIn: boolean; install: string | null; signIn: string; needs?: 'node'; removable?: boolean };
 type LocalChoice = { id: string; label: string; sizeGb: number; note: string; minMemoryGb: number; installed?: boolean };
 type LocalStep = { memoryGb: number; recommended: string; choices: LocalChoice[]; ollama: boolean; installed: string[]; download: string | null; commands: Record<string, string | null> };
 
 /** The step dots at the top of the setup window. */
-export function SetupSteps({ current }: { current: (typeof STEPS)[number] }) {
+export function SetupSteps({ current }: { current: (typeof ALL_STEPS)[number] }) {
   const at = STEPS.indexOf(current);
   return <ol className="setup-steps" aria-label="Setup steps">{STEPS.map((s, i) =>
     <li key={s} aria-current={i === at ? 'step' : undefined} data-done={i < at || undefined}>{s}</li>)}</ol>;
@@ -171,9 +174,10 @@ export function FirstRunSetup({ client, initialStep, workspaceType: initialType,
     <SetupSteps current={step === 'discovery' ? 'Your files' : step === 'tools' || step === 'model' ? 'AI tools' : step === 'phone' ? 'Phone' : 'Team'}/>
     {stepNotice && <p className="setup-note" role="alert">{stepNotice}</p>}
     {step === 'discovery' && <DiscoveryStep client={client} onNext={() => go('tools')}/>}
-    {(step === 'tools' || step === 'model') && <ToolsStep client={client} terminal={terminal} onNext={() => go(teamCompleted ? 'phone' : 'team')}/>}
-    {step === 'team' && <TeamStep client={client} workspaceType={workspaceType} companyKind={workspaceType === 'company' ? kind : undefined} onReady={() => { setTeamCompleted(true); void go('phone'); }} onBack={() => go('tools')}/>}
-    {step === 'phone' && <PhoneSetupStep client={client} onBack={() => setStep('tools')} onDone={finish}/>}
+    {(step === 'tools' || step === 'model') && <ToolsStep client={client} terminal={terminal} onNext={() => teamCompleted ? (SETUP_PHONE_STEP ? void go('phone') : void finish()) : void go('team')}/>}
+    {step === 'team' && <TeamStep client={client} workspaceType={workspaceType} companyKind={workspaceType === 'company' ? kind : undefined} onReady={() => { setTeamCompleted(true); if (SETUP_PHONE_STEP) void go('phone'); else void finish(); }} onBack={() => go('tools')}/>}
+    {step === 'phone' && !SETUP_PHONE_STEP && <FinishHiddenPhone onFinish={finish}/>}
+    {step === 'phone' && SETUP_PHONE_STEP && <PhoneSetupStep client={client} onBack={() => setStep('tools')} onDone={finish}/>}
     </>}
     {/* MODELS-01-INSTALL (M1–M2): the memory helper installs itself; one quiet pill in the step's bottom bar, no step and no choice. */}
     <SetupHelperPill client={client}/>
@@ -310,4 +314,10 @@ function TeamStep({ client, workspaceType, companyKind, onReady, onBack }: { cli
   const controller = useMemo(() => new CompanyController(client), [client]);
   useEffect(() => () => controller.dispose(), [controller]);
   return <TeamFlow controller={controller} workspaceType={workspaceType} companyKind={companyKind} mode="setup" onBack={onBack} onHired={onReady}/>;
+}
+
+/** A setup saved at the hidden Phone step simply finishes. */
+function FinishHiddenPhone({ onFinish }: { onFinish: () => Promise<void> }) {
+  useEffect(() => { void onFinish(); }, []);
+  return <p className="setup-note" role="status">Finishing setup…</p>;
 }
