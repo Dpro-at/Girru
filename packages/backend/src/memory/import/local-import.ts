@@ -72,12 +72,12 @@ export class ItemUnreadable extends Error {}
  */
 export function personalFact(text: string): boolean {
   const t = text.toLowerCase();
-  // Who the person is: personal wherever it appears.
   // A technical document (several sections) is about a project, whatever words it contains.
   if (/(^|\s)#{1,2}\s+\S/.test(t) && !/^\s*(?:###\s*)?user[-_ ]/.test(t) && (t.match(/(^|\s)##\s/g)?.length ?? 0) >= 1 && !/\buser profile\s*:/.test(t)) return false;
   if (/^\s*(?:###\s*)?user profile\s*:/.test(t)) return true;
   // Memory files about the person name themselves so (user-…, "who the user is", "the user is from …").
   if (/^\s*(?:###\s*)?user[-_ ][a-z0-9-]*\s*:|\bwho the user is\b|\bthe user is (?:from|a|an|the)\b|\bcollaboration style\b|\b(?:mo|mohamed)(?:'s)? (?:is|role|prefers)\b/.test(t)) return true;
+  // Who the person is: personal wherever it appears.
   const identity = /\b(ceo|cto|founder|co-?founder|his name|her name|their name|is named|full name|speaks|native language|mother tongue|job title|works as|owner of (?:the )?company)\b|اسمه|لغته|يسكن/.test(t);
   // How the person likes to work: personal only when no project thing is named in it.
   const preference = /\b(prefers?|preference|likes?|dislikes?|wants to be|working style|habit|in (?:simple )?(?:arabic|english|german)|chat(?:s)? in|replies in|calls? (?:him|her|them)|address(?:es)? (?:him|her|them))\b|يفضل|بالعربي/.test(t);

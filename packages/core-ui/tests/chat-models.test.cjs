@@ -29,8 +29,8 @@ test('the contract keeps Gemini Pro / Flash with their notes and only a real thi
   assert.deepEqual(gemini.variants, [{ id: 'gemini-3.1-pro', label: 'Gemini Pro', note: 'Long documents and research' }, { id: 'gemini-3.8-flash', label: 'Gemini Flash', note: 'Quick' }]);
   assert.equal(gemini.think, undefined);
   assert.deepEqual(models.filter(m => m.think).map(m => m.id), ['subscription:claude', 'subscription:codex', 'qwen3:8b', 'claude-sonnet-4-5-20250929']);
-  assert.equal(answersLabel('subscription:gemini/gemini-3.1-pro', models, 'normal'), 'Gemini · Gemini Pro');
-  assert.equal(answersLabel('subscription:gemini/gemini-3.8-flash', models, 'normal'), 'Gemini · Gemini Flash');
+  assert.equal(answersLabel('subscription:gemini/gemini-3.1-pro', models, 'normal'), 'Antigravity · Gemini Pro');
+  assert.equal(answersLabel('subscription:gemini/gemini-3.8-flash', models, 'normal'), 'Antigravity · Gemini Flash');
 });
 
 test('canThink: Claude, Claude Code, Codex and thinking local models; never Gemini, LM Studio or a plain local model', () => {
@@ -39,7 +39,7 @@ test('canThink: Claude, Claude Code, Codex and thinking local models; never Gemi
   for (const m of [`subscription:codex:${'a'.repeat(32)}`, 'subscription:gemini', 'subscription:gemini/gemini-3.1-pro', 'llama3.2:3b', 'lmstudio:qwen/qwen3-8b', 'gone:1b']) assert.equal(canThink(m, models), false, m);
   // The muted word is left out for a model that cannot think; the saved value is unchanged.
   assert.equal(answersLabel('llama3.2:3b', models, 'deep'), 'llama3.2:3b');
-  assert.equal(answersLabel('subscription:gemini/gemini-3.8-flash', models, 'quick'), 'Gemini · Gemini Flash');
+  assert.equal(answersLabel('subscription:gemini/gemini-3.8-flash', models, 'quick'), 'Antigravity · Gemini Flash');
   assert.equal(answersLabel('subscription:codex/gpt-5.5', models, 'deep'), 'Codex · GPT-5.5 · Deep');
 });
 
@@ -50,7 +50,7 @@ test('the pill shows the muted thinking word only for a model that can think', (
   assert.match(pill('qwen3:8b', 'deep'), /class="pill-muted">Deep</);
   assert.doesNotMatch(pill('llama3.2:3b', 'deep'), /pill-muted/);
   assert.doesNotMatch(pill('subscription:gemini/gemini-3.1-pro', 'quick'), /pill-muted/);
-  assert.match(pill('subscription:gemini/gemini-3.1-pro', 'quick'), /aria-label="Answers with: Gemini · Gemini Pro"/);
+  assert.match(pill('subscription:gemini/gemini-3.1-pro', 'quick'), /aria-label="Answers with: Antigravity · Gemini Pro"/);
   const code = src('ChatComposerControls.tsx');
   assert.match(code, /\{thinks && <div className="pop-think">/, 'the segmented control is drawn only when the model can think');
   assert.match(code, /\{v\.note && <small>\{v\.note\}<\/small>\}/, 'a variant shows its note');
