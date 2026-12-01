@@ -2298,6 +2298,8 @@ button.status-item:hover { background:var(--row-hover); color:var(--text); }
 .dk-more-row { text-align:center; padding:8px; color:var(--text-3); font-size:12px; }
 .dk-empty { display:grid; justify-items:center; align-content:center; gap:10px; padding:48px 24px; color:var(--text-3); text-align:center; }
 .dk-empty p { max-inline-size:44ch; color:var(--text-2) !important; }
+/* The empty state's own action sits centered under its text, as a plain button (the toolbar keeps the one filled button). */
+.app-shell .dk-empty > .dk-empty-action { justify-self:center; display:inline-flex; align-items:center; gap:6px; }
 .dk-inline-ok, .dk-inline-notice { margin:8px 16px !important; font-size:12px !important; padding:6px 10px; border-radius:6px; }
 .dk-inline-ok { background:var(--mem-ok-bg); color:var(--mem-ok) !important; }
 .dk-inline-notice { background:var(--mem-warn-bg); color:var(--mem-warn) !important; }
@@ -3125,6 +3127,8 @@ button.danger-solid { background:var(--danger); color:#fff; }
 .app-shell .chat-composer textarea { min-block-size:20px; padding-block:0; line-height:1.4; font-size:13.5px; }
 .app-shell .chat-composer-row { min-block-size:28px; }
 .app-shell .statusbar .status-item { line-height:13px; }
+/* With names shown, a little less space between items so all the names fit in a usual window. */
+.app-shell .shell-footer:not([data-icons-only]) .statusbar-group .status-item { padding-inline:5px; }
 .shell[data-theme="dark"] .app-shell .statusbar .status-item[aria-current=page], .app-shell[data-theme="dark"] .statusbar .status-item[aria-current=page] { background:#232832; color:var(--text); }
 /* CH3 match (2026-10-28): the composer measured against its board. */
 .app-shell .chat-composer .chat-attachments { display:flex; flex-wrap:wrap; gap:6px; margin:0; padding:0; }
@@ -3598,7 +3602,7 @@ dialog.company-planner[open] { display:flex; flex-direction:column; }
 .setup-pane > * { flex-shrink:0; }
 .setup-pane > h2 { font-size:23px; line-height:1.3; }
 .setup-pane > p { max-width:66ch; }
-.setup-pane .setup-actions, .owner-setup > .setup-actions { position:sticky; bottom:0; z-index:2; min-height:64px; margin-top:auto; padding:16px 0 8px; background:var(--canvas); border-top:1px solid var(--border); }
+.setup-pane .setup-actions, .owner-setup > .setup-actions { position:static; min-height:64px; margin-top:auto; padding:16px 0 8px; background:none; border-top:0; }
 .setup-actions > button { flex-shrink:0; min-width:64px; }
 .setup-actions > .primary { min-width:104px; }
 .setup-pane .setup-search { flex-shrink:0; min-height:36px; height:auto; }
@@ -3666,14 +3670,19 @@ label.setup-kind { display:flex; align-items:center; justify-content:flex-start;
 .first-run-shell .primary,.first-run-account .primary{background:linear-gradient(#629aff,#3475f5);border:1px solid #80aeff66;color:white;min-width:120px;box-shadow:0 3px 10px #0003}
 .first-run-shell input:not([type=radio]):not([type=checkbox]),.first-run-account input:not([type=radio]):not([type=checkbox]){background:#ffffff06;border:1px solid var(--border);border-radius:8px;color:var(--text);min-height:40px}
 .first-run-shell input[type=radio],.first-run-account input[type=radio]{width:17px;height:17px;accent-color:var(--accent);flex:none;margin:0}
-.first-run-shell .setup-actions,.first-run-account .setup-actions{position:sticky;bottom:0;background:#10141ff2;border-top:1px solid var(--border);padding:18px 4px;min-height:75px;backdrop-filter:blur(16px);margin-top:auto;z-index:2;width:100%}
+/* The page's buttons sit on the page itself, at its end: no separate bar, line or box. */
+.first-run-shell .setup-actions,.first-run-account .setup-actions{position:static;background:none;border-top:0;padding:22px 4px 18px;min-height:75px;backdrop-filter:none;margin-top:auto;width:100%}
+.first-run-shell .primary:disabled,.first-run-account .primary:disabled{background:#ffffff0d;border-color:var(--border);color:#ffffff59;box-shadow:none;cursor:default}
+.first-run-account .sign-in-lead{margin:-2px 0 10px;text-align:center;color:var(--text-2)}
 .first-run-shell .setup-audience,.first-run-account .setup-audience{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin:18px 0}
 .first-run-shell .setup-audience .setup-row,.first-run-account .setup-audience .setup-row{min-height:120px;display:flex;align-items:center;flex-direction:row}
-.first-run-account{background:radial-gradient(ellipse at 50% 20%,#202034,#0e1119 65%);padding:24px 36px 0}
-.first-run-account .owner-setup{width:min(600px,100%);margin:auto;min-height:100%;gap:9px}
+.first-run-account{background:radial-gradient(ellipse at 50% 20%,#202034,#0e1119 65%);padding:32px 36px 0}
+/* Every sign-up and setup page starts at the same height, so the steps and title never jump between pages. */
+.first-run-account{align-content:start}
+.first-run-account .owner-setup{width:min(600px,100%);margin:0 auto;min-height:100%;gap:9px}
 .first-run-account .owner-setup>.setup-orb{margin:0 auto 10px}
 .first-run-account .owner-setup>.setup-steps{justify-content:center;margin-bottom:12px}
-.first-run-account .setup-pane{width:min(800px,100%);margin:auto}
+.first-run-account .setup-pane{width:min(800px,100%);margin:0 auto}
 .first-run-account .owner-setup>p{text-align:center;color:var(--text-2)}
 .first-run-account .owner-setup>label{margin-top:9px}
 .first-run-shell .setup-kinds,.first-run-account .setup-kinds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -3728,7 +3737,9 @@ label.setup-kind { display:flex; align-items:center; justify-content:flex-start;
 @media(max-height:780px){.first-run-shell>.first-run-setup{padding-top:10px;gap:6px}.setup-orb{width:64px;height:64px}.setup-orb-large{width:190px;height:190px}.first-run-setup>.setup-steps{margin-bottom:8px}.first-run-setup>.setup-pane{gap:10px}.first-run-shell .setup-kind{min-height:36px;padding:7px 10px}.first-run-shell .setup-departments button{min-height:58px}.first-run-shell .setup-counts button{height:62px}.setup-discovery-visual{margin-top:28px}.first-run-shell .setup-actions{min-height:64px;padding:14px 4px}}
 @media(prefers-reduced-motion:reduce){.setup-discovery-symbols svg,.setup-discovery>progress:indeterminate{animation:none!important}}
 
-.first-run-shell .setup-review-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 24px;padding:4px 0 12px}
+.first-run-shell .setup-review-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:0 24px;padding:4px 0 12px}
+/* One department: one centered row, not half of a two-column grid. */
+.first-run-shell .setup-review-grid:has(> :only-child){width:min(560px,100%);margin-inline:auto}
 .first-run-shell .setup-review-row{display:grid;grid-template-columns:24px minmax(0,1fr) 30px 18px;align-items:center;gap:12px;text-align:start;min-height:46px;padding:10px 14px;border:0;border-bottom:1px solid var(--border);border-radius:0;background:#ffffff03;color:var(--text)}
 .setup-review-row>b{font-size:13px;font-weight:500}.setup-review-row>span{font-variant-numeric:tabular-nums;font-size:15px;text-align:end}.setup-review-row>svg{color:var(--text-2)}
 .first-run-shell .setup-review-row:hover{background:#6696ff15}
@@ -4453,9 +4464,6 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .sign-in-switch { margin:0; color:var(--text-3); font-size:12.5px; }
 .sign-in-switch .link-button { padding:0; border:0; background:none; color:var(--accent); font:inherit; cursor:pointer; }
 .sign-in-pane .setup-actions { flex-wrap:wrap; }
-.sign-in-person { display:flex; align-items:center; gap:12px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--surface); }
-.sign-in-person .team-avatar { border-radius:50%; }
-.sign-in-person small { display:block; color:var(--text-3); font-size:12px; }
 .sign-in-notice { width:min(440px,100%); margin:0 0 12px !important; }
 .sign-in-sheet { position:fixed; inset:0; z-index:30; display:grid; place-items:center; padding:24px; background:color-mix(in srgb, #000 55%, transparent); }
 .sign-in-sheet > .legal-consent { width:min(520px,100%); max-height:calc(100dvh - 48px); overflow:auto; padding:18px 20px; border:1px solid var(--border); border-radius:12px; background:var(--surface); box-shadow:0 18px 40px rgba(0,0,0,.35); }

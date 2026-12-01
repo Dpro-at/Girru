@@ -229,9 +229,9 @@ function SignInStep({ client, onGoogle }: { client: SessionClient; onGoogle: () 
     e.preventDefault(); const submitted = password; setPassword(''); void client.login(email, submitted);
   }}>
     <span className="public-mark" aria-hidden="true"><DproMark/></span>
-    <h2>{t('signin.signInTitle')}</h2>
+    {/* The owner's name greets them; it is not a card, since there is nothing to choose. */}
+    {owner ? <><h2>{t('signin.welcomeBack', { name: owner })}</h2><p className="sign-in-lead">{t('signin.signInHere')}</p></> : <h2>{t('signin.signInTitle')}</h2>}
     {state.mode === 'mock' && <p>{t('signin.mockCredentials')}</p>}
-    {owner && <div className="sign-in-person"><span className="team-avatar" aria-hidden="true">{[...owner][0].toUpperCase()}</span><span><b><bdi>{owner}</bdi></b><small>{t('signin.ownerHere')}</small></span></div>}
     {googleButton && <>{googleButton}<p className="sign-in-or" aria-hidden="true"><span>{t('signin.orWithEmail')}</span></p></>}
     <label htmlFor="auth-email">{t('signin.email')}</label><input id="auth-email" type="email" name={state.mode === 'live' ? 'username' : undefined} autoComplete={state.mode === 'live' ? 'username' : 'off'} required value={email} onChange={e => setEmail(e.target.value)} disabled={busy}/>
     <label htmlFor="auth-password">{t('signin.password')}</label>

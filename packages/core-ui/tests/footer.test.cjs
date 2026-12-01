@@ -17,7 +17,7 @@ test('footer shows the usual sections including Reports (Library, Runs and Store
  const c=new FooterController({request:async()=>({status:200,body:{footer:footerPrefs(null)}})}),e=(current=false,badge)=>({available:true,current,run(){},badge});
  const entries={chat:e(),agents:e(),library:e(),board:e(),runs:e(),reports:e(),memory:e(),approvals:e(false,'3'),store:e(),computers:e(false),marketing:e(),security:e(),genvr:e(),terminal:e(),code:e(),browser:{available:false,current:false,run(){}},skills:e(true),personalities:e(),specialties:e()};
  const html=renderToStaticMarkup(React.createElement(ShellFooter,{controller:c,entries,status:null,settingsCurrent:false,onSettings(){},onCustomize(){}}));
- for(const s of ['Chat','Agents','Library','Board','Runs','Reports','Memory','Approvals','Store','Skills','Settings'])assert.match(html,new RegExp('>'+s+'<'));
+ for(const s of ['Chat','Agents','Library','Board','Runs','Reports','Memory','Approvals','App Store','Skills','Settings'])assert.match(html,new RegExp('>'+s+'<'));
  for(const s of ['Apps','GenVR','Terminal','Personalities','MCP connections'])assert.doesNotMatch(html,new RegExp('>'+s+'<'));
  assert.match(html,/Choose what the footer shows/);
 });

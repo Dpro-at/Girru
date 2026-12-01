@@ -7,8 +7,11 @@ const devices = [{ id: 'self', label: 'Office PC', status: 'approved' }, { id: '
 test('the road comes from the account after a restart, never from browser storage', () => {
   assert.equal(S.setupRoad(undefined), null);
   assert.equal(S.setupRoad({ connected: false }), null);
-  assert.equal(S.setupRoad({ connected: true, view: { deviceId: 'self', deviceStatus: 'pending', devices } }), 'signin');
-  assert.equal(S.setupRoad({ connected: true, workspaces: [], view: { deviceId: 'self', deviceStatus: 'approved', devices } }), 'signin');
+  assert.equal(S.setupRoad({ connected: true, view: { deviceId: 'self', deviceStatus: 'pending', devices } }, true), 'signin');
+  assert.equal(S.setupRoad({ connected: true, workspaces: [], view: { deviceId: 'self', deviceStatus: 'approved', devices } }, true), 'signin');
+  assert.equal(S.SETUP_SAME_AS, false, 'the Same as / Start fresh page is off for now (owner, 2026-12-01)');
+  assert.equal(S.setupRoad({ connected: true, view: { deviceId: 'self', deviceStatus: 'pending', devices } }), null, 'with it off, a new computer of the account goes to the usual setup');
+  assert.equal(S.setupRoad({ connected: true, workspaces: [], view: { deviceId: 'self', deviceStatus: 'approved', devices } }), null);
   assert.equal(S.setupRoad({ connected: true, workspaces: [], view: { deviceId: 'self', deviceStatus: 'approved', devices: [devices[0]] } }), null, 'first computer of an account: the usual first run');
   assert.equal(S.setupRoad({ connected: true, workspaces: [{ id: 'w', label: 'W', mode: 'continuity', state: 'waiting_source_review' }], view: { deviceId: 'self', deviceStatus: 'approved', devices } }), 'same');
   assert.equal(S.setupRoad({ connected: true, workspaces: [{ id: 'w', label: 'W', mode: 'independent', state: 'ready' }], view: { deviceId: 'self', deviceStatus: 'approved', devices } }), null);

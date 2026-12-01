@@ -405,7 +405,7 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
       {p6 && <WrittenFiles k={k} project={project} onOpen={() => d.setExtra('project-files')}/>}
       <section className="dk-list-group"><h3>As an agent reads it</h3><FilesView client={client} agents={ss.agents} drawers={[{ id: `project:${project.slug}`, name: project.name }]}/></section></div>
     : <MemoryList k={k} projectName={project?.name} footer={project ? <WorkStands sc={sc} slug={project.slug}/> : undefined} p9b={p9b} pinned={ds.pinned} showPinned={place === 'all' || !!project} onMenu={(e, i) => menu.at(e, memoryMenu(i))} onPinnedMenu={(e, f) => menu.at(e, [{ label: 'Edit…', icon: 'pencil', run: () => setSheet({ kind: 'edit-pinned', fact: f }) }, { label: 'Unpin', icon: 'pin', run: () => void d.unpin(f) }])}
-      empty={project ? <><p>Nothing remembered here yet. Girru remembers on its own while you chat. You can add something yourself too.</p><button type="button" className="primary" onClick={() => { x.startAdd(); setSheet({ kind: 'remember' }); }}>Remember</button></>
+      empty={project ? <><p>Nothing remembered here yet. Girru remembers on its own while you chat. You can add something yourself too.</p><button type="button" className="dk-empty-action" onClick={() => { x.startAdd(); setSheet({ kind: 'remember' }); }}><UiIcon name="plus" size={12}/>Add</button></>
         : xs.query ? <p>No memory matches. Put words in "quotes" for exact words.</p> : <p>Nothing here yet. Girru remembers on its own while you chat.</p>}/>;
 
   const inspector = filesOpen ? (filesProject ? <ProjectFilesInspector c={pf} d={d} project={filesProject} onMenu={filesMenu} client={client} onFileMenu={(e, path) => menu.at(e, fileMenu(client, path, null, t => d.say(t)))}/> : null)
@@ -425,7 +425,7 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
         {projectSub && <IconButton icon="arrow-left" label="Back to the memories" shortcut="Esc" onClick={() => d.setView('memories')}/>}
         <div className="dk-title">
           {projectSub && project ? <span className="dk-title-person"><Tile name={project.name}/><h2>{title} <span className="dk-crumb">› {projectSub}</span></h2></span>
-            : project && !ds.extra ? <button type="button" className="dk-title-button" title="Show or hide the project panel (⌥⌘I)" aria-pressed={!panelHidden} onClick={togglePanel}><Tile name={project.name}/><h2>{title}</h2></button> : person && !ds.extra ? <span className="dk-title-person"><Avatar name={title}/><h2>{title}</h2></span> : <h2>{title}</h2>}
+            : project && !ds.extra ? <button type="button" className="dk-title-button" title="Project settings (⌥⌘I)" aria-pressed={!panelHidden} onClick={togglePanel}><Tile name={project.name}/><h2>{title}</h2></button> : person && !ds.extra ? <span className="dk-title-person"><Avatar name={title}/><h2>{title}</h2></span> : <h2>{title}</h2>}
           {sub && <span className="dk-sub">{sub}</span>}
         </div>
         <ImportStatus client={client} active={active} onReview={() => d.open('needs')}/>
@@ -435,6 +435,7 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
         {place === 'needs' && p9b && !ds.extra && <NeedsViews c={tr} waiting={decide}/>}
         {place === 'needs' && needsView === 'decide' && <IconButton icon={ds.needsMode === 'one' ? 'list' : 'inbox'} label={ds.needsMode === 'one' ? 'Show as a list' : 'One at a time'} onClick={() => d.setNeedsMode(ds.needsMode === 'one' ? 'list' : 'one')}/>}
         {ds.undoDepth > 0 && <IconButton icon="undo" label="Undo" shortcut={`${mod}Z`} disabled={ds.busy} onClick={() => void d.undo().then(() => { void x.afterUndo(); void sc.load(true); })}/>}
+        {project && !ds.extra && !projectSub && <IconButton icon="gear" label="Project settings" shortcut="⌥⌘I" pressed={!panelHidden || ds.details === 'project'} onClick={togglePanel}/>}
         {place === 'helper' && !ds.extra && onOpenSettings && <IconButton icon="gear" label="Memory helper settings" onClick={() => onOpenSettings('schedule')}/>}
         <IconButton icon="more" label="More" onClick={e => menu.at(e, moreMenu)}/>
       </header>
@@ -760,7 +761,8 @@ function MemoryWhereLoader({ k, memoryId, slug, name, versions }: { k: K; memory
 /** MR7: a size in tokens, short ("18.4k"). */
 const kTokens = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : String(n));
 /** MR7: folded parts and the panel's shown/hidden choice last while the app runs (the app keeps no browser storage). */
-const panelPrefs = { folded: [] as string[], hidden: false };
+/** The project panel starts closed: the middle shows the project's memories, and Project settings (⌥⌘I) opens the panel. */
+const panelPrefs = { folded: [] as string[], hidden: true };
 function readFolded(): string[] { return [...panelPrefs.folded]; }
 
 /** MemorySearchProject S1d: the memory files Girru writes into this project's folder, with how each stands. */
@@ -957,7 +959,7 @@ function RememberSheet({ k, onClose, onSaved }: { k: K; onClose: () => void; onS
     }
     await x.saveAdd(); const after = x.getSnapshot(); if (!after.adding && after.result !== before) onSaved();
   };
-  return <Sheet title="Add" onClose={onClose} actions={<><button type="button" onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={s.busy || !a.content.trim()} onClick={() => void save()}>Remember</button></>}>
+  return <Sheet title="Add" onClose={onClose} actions={<><button type="button" onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={s.busy || !a.content.trim()} onClick={() => void save()}>Add</button></>}>
     <label className="dk-field">What to remember<textarea autoFocus rows={3} dir="auto" value={a.content} maxLength={50000} onChange={e => x.editAdd({ content: e.target.value })}
       onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void save(); } }}/></label>
     <label className="dk-field">Where<select value={where.endsWith(':') ? `${a.drawer.kind}:` : where} onChange={e => setWhere(e.target.value)}>

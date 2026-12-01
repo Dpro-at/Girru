@@ -32,7 +32,7 @@ export function AppsWorkspace({client,active,sidebarSlot,onOpen,onSettings,onPer
  return <section className="apps-workspace" data-inline-sidebar={!sidebarSlot||undefined} aria-label="Apps" onKeyDown={e=>{if(e.defaultPrevented||e.currentTarget.querySelector('dialog[open]'))return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){e.preventDefault();searchInput.current?.focus();}}}>{active&&sidebarSlot?createPortal(nav,sidebarSlot):!sidebarSlot?nav:null}
  <div className="apps-main">
   <header className="apps-toolbar"><h2>My apps</h2>
-   {owner&&<>{onStore&&<button className="tool" title="Find more in the Store" aria-label="Find more in the Store" onClick={onStore}><UiIcon name="store" size={15}/></button>}<button className="tool" title="Look again" aria-label="Refresh applications" onClick={()=>setRefresh(n=>n+1)}><UiIcon name="refresh" size={15}/></button></>}
+   {owner&&<>{onStore&&<button className="tool" title="Find more in the App Store" aria-label="Find more in the App Store" onClick={onStore}><UiIcon name="store" size={15}/></button>}<button className="tool" title="Look again" aria-label="Refresh applications" onClick={()=>setRefresh(n=>n+1)}><UiIcon name="refresh" size={15}/></button></>}
   </header>
   <div className="apps-mine">
    <WorkspaceApplications client={client} active={active} query={query} refresh={refresh} onOpen={onOpen} onCode={onCode} onPermissions={onPermissions} onAccountConnections={()=>onSettings?.('accounts')} footerItem={id=>footerToolItem(footerPrefs,id,x=>footer.toggle(x))}/>

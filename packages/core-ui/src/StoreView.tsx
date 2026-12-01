@@ -13,7 +13,7 @@ import {WorkspaceApplications} from './WorkspaceApplications';
 /** APPS-06 (board Apps6): the four steps of adding an app from the Girru Store. */
 /** A size in MB for the download line (one decimal under 10 MB). */
 const mb=(n:number)=>{const v=n/1048576;return `${v<10?v.toFixed(1):Math.round(v)} MB`;};
-const ADD_STEPS:[string,string][]=[['getting','Getting it from the Girru Store'],['checking','Checking it is exactly what was reviewed'],['setting-up','Setting it up in your data folder'],['adding','Adding its page and tools']];
+const ADD_STEPS:[string,string][]=[['getting','Getting it from the App Store'],['checking','Checking it is exactly what was reviewed'],['setting-up','Setting it up in your data folder'],['adding','Adding its page and tools']];
 const plainTable=(t:string,app:string)=>t.replace(new RegExp('^'+app.replace(/-/g,'_')+'_'),'').replace(/_/g,' ');
 import {initial} from './memory-desktop';
 import {skillTitle} from './skill-display';
@@ -162,7 +162,7 @@ export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPe
   {owner&&data&&LOCAL_APPS.some(([src])=>data.items.some(x=>x.source===src))&&<><p className="section-label dk-label st-local-label">On this computer</p>
    {LOCAL_APPS.filter(([src])=>data.items.some(x=>x.source===src)).map(([src,label])=><button type="button" key={src} className="nav-item dk-place" title={`Add-ons turned on in ${label} on this computer`} aria-current={view.local===src&&!searching?'page':undefined} onClick={()=>show({kind:'all',category:'all',local:src})}><UiIcon name="code" size={15}/><span className="dk-place-name">{label}</span></button>)}</>}
  </nav>;
- return <section className="store-workspace" data-inline-sidebar={!sidebarSlot||undefined} aria-label="Store" onKeyDown={onKey}>{active&&sidebarSlot?createPortal(nav,sidebarSlot):!sidebarSlot?nav:null}
+ return <section className="store-workspace" data-inline-sidebar={!sidebarSlot||undefined} aria-label="App Store" onKeyDown={onKey}>{active&&sidebarSlot?createPortal(nav,sidebarSlot):!sidebarSlot?nav:null}
  <div className="apps-main st-store">
   <header className="apps-toolbar">{item&&<IconButton icon="arrow-left" label="Back" shortcut="⌘[" onClick={()=>setPage(null)}/>}<h2>{title}</h2>
    {mine?<span className="st-tools"><IconButton icon="refresh" label="Look again" onClick={()=>setMineRefresh(n=>n+1)}/>
@@ -187,7 +187,7 @@ export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPe
      {searching&&<p className="st-help st-found">{items.length} found. Results from Girru, Claude Code and Codex together; the chip says where each comes from.</p>}
      {view.local&&<p className="st-help">Turned on in {localTitle} itself. Girru shows them here and never copies their keys; turn one off in {localTitle}.</p>}</section>}
    {data&&data.limited.includes('registry')&&!item&&<p className="st-help">Girru’s registry could not be read; the rest of the store is shown.</p>}
-   {data&&data.limited.includes('store')&&!item&&<p className="st-offline" role="status"><UiIcon name="refresh" size={13}/>{data.storeAsOf?`No internet — showing the store from ${new Date(data.storeAsOf).toLocaleDateString(undefined,{day:'numeric',month:'short'})}.`:'The Girru Store could not be read; the apps that come with Girru are shown.'}<button type="button" className="link" onClick={onReload}>Try again</button></p>}
+   {data&&data.limited.includes('store')&&!item&&<p className="st-offline" role="status"><UiIcon name="refresh" size={13}/>{data.storeAsOf?`No internet — showing the store from ${new Date(data.storeAsOf).toLocaleDateString(undefined,{day:'numeric',month:'short'})}.`:'The App Store could not be read; the apps that come with Girru are shown.'}<button type="button" className="link" onClick={onReload}>Try again</button></p>}
   </div>}
   {updatesOpen&&<Sheet title="Updates" onClose={()=>setUpdatesOpen(false)} actions={<button type="button" className="primary" onClick={()=>setUpdatesOpen(false)}>Done</button>}>
    {updates.length?<ul className="st-updates">{updates.map(x=><li key={x.id}><StoreIcon item={x} size={28}/><span><strong>{itemName(x)}</strong><small>{x.version} → {x.update}</small></span><button type="button" onClick={()=>{setUpdatesOpen(false);setPage(x.id);}}>Details</button></li>)}</ul>
@@ -209,7 +209,7 @@ export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPe
    <ul className="st-asks"><li><UiIcon name="shield" size={13}/>Girru saves a copy of that data first, then removes it.</li><li><UiIcon name="undo" size={13}/>Add {itemName(removing.item)} again later and the copy comes back.</li><li><UiIcon name="check" size={13}/>Your chats, agents and memory stay as they are.</li></ul>
   </Sheet>}
   {folderOpen&&<Sheet title="Add an app from a folder" onClose={()=>setFolderOpen(false)} actions={<><button type="button" onClick={()=>setFolderOpen(false)}>Cancel</button><button type="button" className="primary" disabled={busy||!folder.trim()} onClick={()=>void addFolder()}>Add app</button></>}>
-   <p>For an app you made yourself or got outside the Girru Store. It stays on this computer and is never listed in the Store.</p>
+   <p>For an app you made yourself or got outside the App Store. It stays on this computer and is never listed in the App Store.</p>
    <label className="st-folder"><span>Folder, inside your home folder</span><input type="text" value={folder} onChange={e=>setFolder(e.target.value)} placeholder="~/Projects/my-app" spellCheck={false} autoFocus onKeyDown={e=>{if(e.key==='Enter'&&folder.trim()&&!busy){e.preventDefault();void addFolder();}}}/></label>
    <ul className="st-asks"><li><UiIcon name="check" size={13}/>Girru checks its app file, its files and that it makes only its own tables.</li><li><UiIcon name="shield" size={13}/>It gets only the permissions you give it, like any app.</li><li><UiIcon name="info" size={13}/>Nobody reviewed it. Add it only if you trust where it came from.</li></ul>
    {problem&&<p className="st-problem" role="alert">{problem}</p>}
