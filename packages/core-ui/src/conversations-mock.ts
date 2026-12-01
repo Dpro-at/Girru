@@ -25,7 +25,7 @@ export function createConversationsMock(options: { stepMs?: number } = {}) {
   const runs = new Map<string, Run>();
   const projects = new Map<string, Proj>();
   let n = 0; let clock = 0;
-  let sidebar: Record<string, unknown> = { order: ['scheduled', 'running', 'pinned', 'projects', 'other', 'archived'], hidden: ['running', 'archived'], folded: [] };
+  let sidebar: Record<string, unknown> = { order: ['scheduled', 'running', 'pinned', 'projects', 'other', 'meetings', 'archived'], hidden: ['running', 'archived'], folded: [] };
   const now = () => `2026-10-15 12:${String(Math.floor(clock / 60) % 60).padStart(2, '0')}:${String(clock++ % 60).padStart(2, '0')}`;
   // Fictional backend fixture only; live target decisions come from the backend.
   const fixtureMention = (text: unknown) => typeof text === 'string' && /(?:^|\s)@Offline helper(?:$|[^\p{L}\p{N}_])/iu.test(text) ? 'sample-helper' : undefined;

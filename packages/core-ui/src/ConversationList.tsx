@@ -152,7 +152,9 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
   const hiddenNeeds = prefs.hidden.some(id => inSection(id).some(c => c.waiting));
   const body = (id: ChatSection) => {
     if (id === 'projects') {
-      const projects = s.projects.filter(p => view.projects.has(p.id) || !q);
+      // Only projects with chats (and the one chosen for a new chat): an empty discovered folder is not listed here.
+      // Every project stays in Memory and the composer's project picker; its first chat brings it into this list.
+      const projects = s.projects.filter(p => view.projects.has(p.id) || (!q && p.id === s.projectFilter));
       if (!projects.length) return null;
       return <section key={id} aria-label="Projects">{heading(id)}{projects.map(p => {
         const list = view.projects.get(p.id) ?? [];
@@ -230,13 +232,15 @@ export function sections(chats: readonly Chat[], projectIds: readonly string[], 
   const live = top.filter(c => !c.archived);
   const known = new Set(projectIds);
   const projects = new Map<string, Chat[]>();
-  for (const c of live) if (!c.pinned && c.projectId && known.has(c.projectId)) projects.set(c.projectId, [...(projects.get(c.projectId) ?? []), c]);
+  // Meetings have their own section, by their names; they never mix into a project or Other chats.
+  for (const c of live) if (!c.pinned && !c.meeting && c.projectId && known.has(c.projectId)) projects.set(c.projectId, [...(projects.get(c.projectId) ?? []), c]);
   return {
     scheduled: live.filter(c => !!c.schedule),
     running: chats.filter(c => c.running && !c.archived && match(c)),
     pinned: live.filter(c => c.pinned),
     projects,
-    other: live.filter(c => !c.pinned && !(c.projectId && known.has(c.projectId))),
+    other: live.filter(c => !c.pinned && !c.meeting && !(c.projectId && known.has(c.projectId))),
+    meetings: live.filter(c => !c.pinned && !!c.meeting),
     archived: top.filter(c => c.archived),
     children,
   } as Record<Exclude<ChatSection, 'projects'>, Chat[]> & { projects: Map<string, Chat[]>; children: Map<string, Chat[]> };
