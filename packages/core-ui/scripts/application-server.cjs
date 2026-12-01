@@ -378,7 +378,25 @@ const launchTokenShape = /^[A-Za-z0-9_-]{43}$/;
  * launchToken (desktop app) is the per-launch secret the backend requires on
  * every request; it is added here and never reaches the page.
  */
-function createApplicationServer({ healthCheck = null, browserController = null, packageRoot = root, genvrRuntimesDir = process.env.GIRRU_APP_RUNTIMES_DIR, storeAppsDataDir, channel, stage1ReadOnly = false, upstreamPort = 42521, launchToken = null, timeoutMs = 10000, streamTimeoutMs = CHAT_DEADLINE_MS, streamIdleMs = CHAT_IDLE_MS, runStreamMs = RUN_STREAM_MS, runIdleMs = RUN_IDLE_MS } = {}) {
+/** Development only: forwards a page or module request to the local Vite server (same path and query, app routes to /). */
+const DEV_APP_ROUTES = new Set(['/', '/chat', '/agents', '/memory', '/tasks', '/settings', '/channels']);
+function proxyDevUi(req, res, raw, port, send) {
+  const pathOnly = raw.split('?')[0];
+  const target = DEV_APP_ROUTES.has(pathOnly) ? '/' : raw;
+  const upstream = http.request({ host: HOST, port, method: req.method, path: target, headers: { host: `${HOST}:${port}`, accept: req.headers.accept || '*/*', 'accept-encoding': 'identity', ...(req.headers['if-none-match'] ? { 'if-none-match': req.headers['if-none-match'] } : {}) } }, response => {
+    const headers = {};
+    for (const key of ['content-type', 'etag', 'cache-control']) if (response.headers[key]) headers[key] = response.headers[key];
+    if (res.destroyed || res.headersSent) { response.resume(); return; }
+    res.writeHead(response.statusCode || 502, headers);
+    response.pipe(res);
+  });
+  upstream.on('error', () => send(502, { code: 'dev_ui_unavailable' }));
+  upstream.end();
+}
+
+function createApplicationServer({ healthCheck = null, browserController = null, packageRoot = root, genvrRuntimesDir = process.env.GIRRU_APP_RUNTIMES_DIR, storeAppsDataDir, channel, stage1ReadOnly = false, upstreamPort = 42521, launchToken = null, timeoutMs = 10000, streamTimeoutMs = CHAT_DEADLINE_MS, streamIdleMs = CHAT_IDLE_MS, runStreamMs = RUN_STREAM_MS, runIdleMs = RUN_IDLE_MS, devUiPort = null } = {}) {
+  // Development only (desktop dev mode): pages come from a local Vite server on this port instead of the verified build.
+  if (devUiPort !== null && !(Number.isInteger(devUiPort) && devUiPort >= 1 && devUiPort <= 65535)) throw Error('Invalid development UI port');
   if(storeAppsDataDir!==undefined&&(typeof storeAppsDataDir!=='string'||!path.isAbsolute(storeAppsDataDir)))throw Error('Invalid Store workspace.');
   if (typeof stage1ReadOnly !== 'boolean') throw Error('Invalid stage1 configuration');
   const validPort = x => Number.isInteger(x) && x >= 1 && x <= 65535;
@@ -394,7 +412,8 @@ function createApplicationServer({ healthCheck = null, browserController = null,
   let studioToken = null, genvrRetired = false;
   void studio.token().then(t => { if(!genvrRetired)studioToken = t; }, () => {});
   const serveGenVR = createGenVRAssets(packageRoot, () => studioToken, {runtime:genvrRuntime});
-  const assets = readCurrent(packageRoot, channel); // Pin validated bytes for this server lifetime.
+  const assets = devUiPort === null ? readCurrent(packageRoot, channel) : null; // Pin validated bytes for this server lifetime.
+  const devCsp = devUiPort === null ? null : HEADERS['Content-Security-Policy'].replace("connect-src 'self'", `connect-src 'self' ws://${HOST}:${devUiPort}`) + "; worker-src 'self' blob:";
   const server = http.createServer({ maxHeaderSize: 16384, requestTimeout: 10000, headersTimeout: 10000 }, async (req, res) => {
     for (const [k, v] of Object.entries(HEADERS)) res.setHeader(k, v);
     // Explicit chat talk mode uses only this origin's microphone and generated local audio.
@@ -402,6 +421,7 @@ function createApplicationServer({ healthCheck = null, browserController = null,
       res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=()');
       res.setHeader('Content-Security-Policy', HEADERS['Content-Security-Policy']);
     }
+    if (devCsp) res.setHeader('Content-Security-Policy', devCsp);
     const send = (status, body = null, type = 'application/json; charset=utf-8') => {
       if (res.destroyed || res.writableEnded) return;
       if (res.headersSent) { res.destroy(); return; }
@@ -457,6 +477,11 @@ function createApplicationServer({ healthCheck = null, browserController = null,
       try { if (await studio.handle(req, res, studioPath)) return; } catch { return send(500); }
     }
     if (!raw.startsWith('/api/') && serveGenVR(req, res, requestPath(raw))) return;
+    if (!raw.startsWith('/api/') && devUiPort !== null) {
+      if (!['GET', 'HEAD'].includes(req.method)) return send(405);
+      if (req.headers.authorization || req.headers['transfer-encoding'] || Number(req.headers['content-length'] || 0)) return send(400);
+      return proxyDevUi(req, res, raw, devUiPort, send);
+    }
     if (!raw.startsWith('/api/')) {
       if (!['GET', 'HEAD'].includes(req.method)) return send(405);
       if (raw.includes('?') || req.headers.authorization || req.headers['transfer-encoding'] || Number(req.headers['content-length'] || 0)) return send(400);
