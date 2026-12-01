@@ -82,7 +82,8 @@ async function waitForPage(child) {
     } catch (error) {
       if (error.cause?.code !== 'ECONNREFUSED') throw error;
     }
-    const page = pages?.find(entry => entry.type === 'page');
+    // Between two pages Electron briefly lists the window with an empty URL; wait for the next one.
+    const page = pages?.find(entry => entry.type === 'page' && /^(file|http):/.test(entry.url ?? ''));
     if (page && /^http:\/\/127\.0\.0\.1:/.test(page.url)) return page;
     if (page) {
       const name = new URL(page.url).pathname.split('/').at(-1);
@@ -131,17 +132,15 @@ async function inspect(executable, icon, root) {
     const connection = await connect(await waitForPage(child));
     ws = connection.ws;
     const { call } = connection;
-    const expected = fs.readFileSync(path.join(desktop, '..', 'core-ui', 'src', 'girru-mark.png')).toString('base64');
-    const expression = `[...document.querySelectorAll('.setup-welcome img.dpro-mark')].some(image =>
-      image.complete && image.naturalWidth === 128 && image.getBoundingClientRect().width >= 80 &&
-      image.src === ${JSON.stringify(`data:image/png;base64,${expected}`)})`;
+    // The first screen is the Account step of Set up Girru (no welcome page and no in-page logo since one sign-in).
+    const expression = `(() => { const pane = document.querySelector('.first-run-setup .sign-in-pane'); return !!pane && pane.getBoundingClientRect().width > 0; })()`;
     let visible = false;
     for (let retry = 0; retry < 60 && !visible; retry++) {
       const result = await call('Runtime.evaluate', { expression, returnByValue: true });
       visible = result.result.value === true;
       if (!visible) await delay(500);
     }
-    assert.ok(visible, 'The approved larger transparent mark must appear in the installed welcome screen');
+    assert.ok(visible, 'The installed app must open on the Set up Girru account step');
     const imageSource = `data:image/png;base64,${fs.readFileSync(icon).toString('base64')}`;
     const nativeIcon = await call('Runtime.evaluate', {
       expression: `(async () => {
@@ -163,7 +162,7 @@ async function inspect(executable, icon, root) {
     const screenshot = await call('Page.captureScreenshot', { format: 'png' });
     fs.copyFileSync(icon, path.join(release, 'installed-platform-icon.png'));
     fs.writeFileSync(path.join(release, 'installed-welcome.png'), Buffer.from(screenshot.data, 'base64'));
-    console.log('Installed platform icon and transparent welcome mark verified.');
+    console.log('Installed platform icon and first-run account step verified.');
   } finally {
     ws?.close();
     child.kill();
