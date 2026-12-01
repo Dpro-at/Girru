@@ -146,7 +146,7 @@ export function allowedConversation(method, path, body) {
     && (body.folder === undefined || folderOk(body.folder)) && (body.repoUrl === undefined || repoOk(body.repoUrl));
   if (method === 'PUT' && p.kind === 'project') return record(body) && Object.keys(body).length > 0 && onlyKeys(body, ['name', 'folder', 'repoUrl', 'folders'])
     && (body.name === undefined || (title(body.name) && body.name.trim().length > 0)) && (body.folder === undefined || body.folder === null || folderOk(body.folder)) && (body.repoUrl === undefined || body.repoUrl === null || repoOk(body.repoUrl));
-  if (method === 'POST' && p.kind === 'list') return record(body) && (body.targetMessage === undefined || text(body.targetMessage, MAX_MESSAGE)) && onlyKeys(body, ['title', 'agentId', 'projectId', 'model', 'mode', 'thinking', 'targetMessage']) && (body.title === undefined || title(body.title)) && (body.agentId === undefined || agentId(body.agentId)) && (body.projectId === undefined || uuid(body.projectId)) && savedModel(body.model)
+  if (method === 'POST' && p.kind === 'list') return record(body) && (body.targetMessage === undefined || text(body.targetMessage, MAX_MESSAGE)) && onlyKeys(body, ['title', 'agentId', 'projectId', 'model', 'mode', 'thinking', 'targetMessage', 'origin']) && (body.origin === undefined || browserOrigin(body.origin) !== null) && (body.title === undefined || title(body.title)) && (body.agentId === undefined || agentId(body.agentId)) && (body.projectId === undefined || uuid(body.projectId)) && savedModel(body.model)
     && (body.mode === undefined || CHAT_MODES.includes(body.mode)) && (body.thinking === undefined || CHAT_THINKING.includes(body.thinking));
   if (method === 'POST' && p.kind === 'images') return record(body) && onlyKeys(body, ['data', 'name']) && typeof body.data === 'string' && body.data.length > 0 && body.data.length <= MAX_IMAGE_CHARS && /^[A-Za-z0-9+/]+={0,2}$/.test(body.data) && (body.name === undefined || (typeof body.name === 'string' && body.name.length <= 200));
   if (method === 'GET' && p.kind === 'image') return body === undefined;
@@ -159,6 +159,11 @@ export function allowedConversation(method, path, body) {
 }
 
 const savedModel=x=>x===undefined||x===''||(typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:@\/-]{0,99}$/.test(x));
+export function browserOrigin(o) {
+  if (!record(o) || o.kind !== 'browser' || typeof o.title !== 'string' || typeof o.url !== 'string' || o.title.length > 200 || o.url.length > 2048) return null;
+  try { const u = new URL(o.url); if (u.protocol !== 'https:' && u.protocol !== 'http:') return null; } catch { return null; }
+  return { kind: 'browser', title: o.title, url: o.url };
+}
 function conversation(x) {
   if (!record(x) || !uuid(x.id)) throw Error('protocol');
   return { ...(x.model!==undefined&&x.model!==''&&savedModel(x.model)?{model:x.model}:{}), id: x.id, title: typeof x.title === 'string' ? x.title.slice(0, MAX_TITLE) : null, agentId: agentId(x.agentId) ? x.agentId : null, projectId: uuid(x.projectId) ? x.projectId : null,
@@ -168,6 +173,8 @@ function conversation(x) {
     ...(x.running === true ? { running: true } : {}), ...(Number.isSafeInteger(x.waiting) && x.waiting > 0 ? { waiting: Math.min(x.waiting, 999) } : {}),
     ...(CHAT_MODES.includes(x.mode) && x.mode !== 'auto' ? { mode: x.mode } : {}), ...(CHAT_THINKING.includes(x.thinking) && x.thinking !== 'normal' ? { thinking: x.thinking } : {}),
     ...(Array.isArray(x.queued) && queueOk(x.queued) && x.queued.length ? { queued: x.queued.map(q => ({ key: q.key, text: q.text })) } : {}),
+    // BROWSER-IN-01 (BR11): a chat started beside a Browser page shows "From Browser · title".
+    ...(browserOrigin(x.origin) ? { origin: browserOrigin(x.origin) } : {}),
     ...(record(x.meeting) && typeof x.meeting.id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(x.meeting.id) && ['active','paused','review','completed'].includes(x.meeting.state) ? { meeting: { id: x.meeting.id, state: x.meeting.state } } : {}),
     ...(record(x.schedule) && typeof x.schedule.next === 'string' ? { schedule: { next: x.schedule.next.slice(0, 40), paused: x.schedule.paused === true } } : {}) };
 }

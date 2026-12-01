@@ -45,7 +45,7 @@ type Chat = Conversation & { schedule?: { next?: string } };
  * someone works, an amber number when approvals wait for the owner.
  * Row actions are on right-click (or the menu key).
  */
-export function ConversationList({ controller, onOpen, search, onNewChat, onAddToBoard, trustClient }: { controller: ConversationsController; onOpen: () => void; search?: ChatSearchController; onNewChat?: () => void; onAddToBoard?: (id: string) => void; /** REPO-TRUST-01: the owner's session, for the outside tag and its two actions. */ trustClient?: { request: (r: never) => Promise<{ status: number; body: unknown }> } }) {
+export function ConversationList({ controller, onOpen, search, onNewChat, onAddToBoard, trustClient, onOpenInBrowser }: { controller: ConversationsController; onOpen: () => void; search?: ChatSearchController; onNewChat?: () => void; onAddToBoard?: (id: string) => void; /** REPO-TRUST-01: the owner's session, for the outside tag and its two actions. */ trustClient?: { request: (r: never) => Promise<{ status: number; body: unknown }> }; /** BR11: a chat started beside a Browser page opens that page again. */ onOpenInBrowser?: (url: string) => void }) {
   const trust = useOutsideProjects(trustClient);
   const [trustToast, setTrustToast] = useState<{ id: number; text: string; undo: boolean } | null>(null);
   const trustUndo = useRef<(() => Promise<void>) | null>(null);
@@ -96,6 +96,7 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
   const rowItems = (c: Chat): MenuItem[] => [
     { label: 'Open', icon: 'message', run: () => open(c) },
     { label: 'Open in a new window', icon: 'open', shortcut: '⌘O', run: () => openChatWindow(c.id) },
+    ...(c.origin && onOpenInBrowser ? [{ label: 'Open page in Browser', icon: 'globe' as const, run: () => onOpenInBrowser(c.origin!.url) }] : []),
     ...(s.access !== 'denied' ? [{ label: 'Continue in another folder…', icon: 'folder' as const, run: () => setContinueFrom(c.id) }] : []),
     { label: 'Rename', icon: 'pencil', run: () => setRenaming(c.id) },
     { label: c.pinned ? 'Unpin' : 'Pin', icon: 'pin', shortcut: '⌘P', run: () => void controller.pin(c.id, !c.pinned) },
@@ -137,7 +138,7 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
         onClick={() => open(c)} onContextMenu={(e: ReactMouseEvent) => menu.at(e, rowItems(c))} onKeyDown={e => keyMenu(e, rowItems(c))}
         draggable={s.access !== 'denied' && s.projects.length > 0} onDragStart={e => { e.dataTransfer.setData(CHAT_DRAG, c.id); e.dataTransfer.effectAllowed = 'move'; }}>
         <span className="chat-row-type" aria-label={c.meeting ? 'Meeting' : c.schedule ? 'Scheduled chat' : 'Chat'} title={c.meeting ? `Meeting · ${c.meeting.state === 'completed' ? 'Finished' : c.meeting.state}` : c.schedule ? 'Scheduled chat' : 'Chat'}><UiIcon name={c.meeting ? 'users' : c.schedule ? 'calendar' : 'message'} size={12}/></span>
-        <span className="chat-row-name" dir="auto">{title(c)}<ComputerExecutionBadge sessionId={c.id}/></span>
+        <span className="chat-row-name" dir="auto">{title(c)}<ComputerExecutionBadge sessionId={c.id}/>{c.origin&&<small className="chat-row-origin" title={c.origin.url}><UiIcon name="globe" size={10}/>From Browser · {c.origin.title||new URL(c.origin.url).hostname}</small>}</span>
         {(c.running || (c.id === s.activeId && !!s.runId)) && <span className="chat-row-working" title="Working now" aria-label="Working now"/>}
         {c.waiting ? <span className="chat-row-waits" title={`${c.waiting} ${c.waiting === 1 ? 'approval waits' : 'approvals wait'} for you`} aria-label={`${c.waiting} waiting for you`}>{c.waiting}</span> : null}
         <span className="chat-row-time">{c.schedule?.next ?? shortTime(c.updatedAt)}</span>
