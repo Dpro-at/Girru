@@ -244,7 +244,8 @@ type Terminal = ReturnType<typeof useSetupTerminal>;
 function ToolsStep({ client, terminal, onNext, transferSource }: { client: SessionClient; terminal: Terminal; onNext: () => void; transferSource?: string }) {
   const [tools, setTools] = useState<AiTool[] | null>(null);
   const [modelsOpen, setModelsOpen] = useState(false);
-  const read = async () => { const r = await get<{ tools: AiTool[] }>(client, '/api/first-run/tools'); if (r) setTools(r.tools); };
+  const [failed, setFailed] = useState(false);
+  const read = async () => { const r = await get<{ tools: AiTool[] }>(client, '/api/first-run/tools'); if (r) { setTools(r.tools); setFailed(false); } else if (!tools) setFailed(true); };
   useEffect(() => { void read(); }, [client]);
   // While the terminal is open, look again every few seconds: a row turns green by itself after sign-in.
   useEffect(() => { if (!terminal.open) return; const t = setInterval(() => void read(), 3000); return () => clearInterval(t); }, [terminal.open]);
@@ -252,7 +253,7 @@ function ToolsStep({ client, terminal, onNext, transferSource }: { client: Sessi
   return <section className="setup-pane" aria-label="Your AI tools">
     <h2>Your AI tools</h2>
     <p>{none ? 'None of them is on this computer yet.' : 'Choose which tools your agents can use.'}</p>
-    {!tools ? <p role="status">Looking at this computer…</p> : <ul className="setup-rows">{tools.map(t => <li key={t.id} className="setup-row">
+    {!tools ? (failed ? <p role="alert">Girru could not check the AI tools on this computer. You can try again, or continue and add them later.</p> : <p role="status">Looking at this computer…</p>) : <ul className="setup-rows">{tools.map(t => <li key={t.id} className="setup-row">
       <span className="setup-mark" data-tool={t.id} aria-hidden="true">{t.id === 'claude' ? <ClaudeCodeIcon size={18}/> : t.id === 'codex' ? <CodexIcon size={18}/> : <GeminiIcon size={18}/>}</span>
       <span className="setup-row-text"><b>{t.name}</b><small data-state={t.signedIn ? 'ok' : t.installed ? 'warn' : undefined}>
         {t.signedIn ? 'Installed · signed in' : t.installed ? 'Installed · not signed in' : t.needs === 'node' ? 'Not installed · needs Node.js first' : 'Not installed'}</small></span>
@@ -270,7 +271,7 @@ function ToolsStep({ client, terminal, onNext, transferSource }: { client: Sessi
     </ul>}
     {terminal.pane}
     {transferSource && <p className="fine-print">In Computers on {transferSource}, approve the transfer. Then open Computers on this device and select Apply all.</p>}
-    <div className="setup-actions"><button type="button" className="primary" disabled={!tools} onClick={onNext}>Continue</button></div>
+    <div className="setup-actions">{failed && !tools && <button type="button" onClick={() => { setFailed(false); void read(); }}>Try again</button>}<button type="button" className="primary" disabled={!tools && !failed} onClick={onNext}>Continue</button></div>
   </section>;
 }
 
