@@ -106,10 +106,15 @@ export function keychainItem(service: string, home: string): Promise<boolean> {
  * (older version, timeout), then the saved-login check below decides.
  */
 export function claudeAuthStatus(bin: string, home: string): Promise<boolean | null> {
+  // A Windows .cmd/.bat shim (an npm install) is never started: Node refuses it without a shell (EINVAL),
+  // and a shell is not used for tools. The saved-login check below answers instead.
+  if (/\.(cmd|bat)$/i.test(bin)) return Promise.resolve(null);
   return new Promise(resolve => {
-    execFile(bin, ['auth', 'status', '--json'], { env: { ...process.env, HOME: home }, timeout: 10000, maxBuffer: 64 * 1024, windowsHide: true }, (_error, stdout) => {
-      try { const v = JSON.parse(String(stdout)); resolve(typeof v?.loggedIn === 'boolean' ? v.loggedIn : null); } catch { resolve(null); }
-    });
+    try {
+      execFile(bin, ['auth', 'status', '--json'], { env: { ...process.env, HOME: home }, timeout: 10000, maxBuffer: 64 * 1024, windowsHide: true }, (_error, stdout) => {
+        try { const v = JSON.parse(String(stdout)); resolve(typeof v?.loggedIn === 'boolean' ? v.loggedIn : null); } catch { resolve(null); }
+      });
+    } catch { resolve(null); }
   });
 }
 async function claudeSignedIn(home: string, platform: NodeJS.Platform, keychain: (service: string, home: string) => Promise<boolean>): Promise<boolean> {

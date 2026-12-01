@@ -91,3 +91,10 @@ test('/api/credentials is registered on the fresh database (owner token, S0-Q.14
   const res = await get('/api/credentials', { authorization: `Bearer ${login.json().token}` });
   assert.equal(res.statusCode, 200, res.body);
 });
+
+test('a Windows .cmd shim is never started to check the Claude sign-in', async () => {
+  const { claudeAuthStatus } = await import('../src/onboarding/first-run.ts');
+  assert.equal(await claudeAuthStatus('C:\\Users\\someone\\AppData\\Roaming\\npm\\claude.cmd', '/nonexistent-home'), null);
+  assert.equal(await claudeAuthStatus('C:\\tools\\claude.BAT', '/nonexistent-home'), null);
+  assert.equal(await claudeAuthStatus('/nonexistent/claude', '/nonexistent-home'), null, 'a missing program answers null, it does not throw');
+});
