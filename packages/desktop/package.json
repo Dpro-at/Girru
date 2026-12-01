@@ -1,7 +1,7 @@
 {
   "name": "@agent-player/desktop",
   "productName": "Girru",
-  "version": "1.4.5",
+  "version": "1.4.6",
   "private": true,
   "description": "Girru desktop app",
   "license": "MIT",
@@ -113,7 +113,7 @@
     "@electron/get": "5.1.0",
     "@electron/asar": "4.3.1",
     "@electron/universal": "3.0.6",
-    "glob": "14.0.3",
-    "minimatch": "11.0.1"
+    "glob": "14.0.7",
+    "minimatch": "11.0.10"
   }
 }

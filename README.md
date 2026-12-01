@@ -200,16 +200,16 @@ A newer memory that says something changed ("is now", "switched", "was cancelled
 - 🧑‍⚖️ **Careful, not confident.** It says "no reliable memory" instead of guessing, shows how sure it is, and records which memories each reply used and why.
 - ✅ **Learns with your approval.** Routine facts are saved on their own; important ones wait for you. Contradictions are flagged, every change is versioned, and deleted memories go to a Trash you can restore from.
 - 💻 **One memory for your coding tools.** One project brief reaches Claude Code, Codex, Gemini CLI, Antigravity, Cursor and Copilot together, through `AGENTS.md` and a memory server (MCP). Several tools read the same memory at once; when two edit the same memory from the same version, one is saved and the other is refused with the newer text.
-- 🤝 **Smart handoffs.** Every agent and coding tool leaves the same short note before it stops — **Done**, **Left**, **Next** and **Open questions** — so whoever comes next continues instead of starting over. If nobody writes one, Girru writes it with the local model.
+- 🤝 **Smart handoffs.** Every agent and coding tool leaves the same short note before it stops — **Done**, **Left**, **Next**, **Blockers**, **Files touched** and **Open questions**, plus exact items kept byte for byte with a fingerprint — so whoever comes next continues instead of starting over. If nobody writes one, Girru writes it with the local model.
 - 🌙 **Works while you sleep.** Between 01:00 and 06:00, while the computer is idle and charging, it reads new and changed project files, runs the imports you turned on, writes a summary of each project's day (and week and month), hides any keys it finds and counts duplicates. New facts wait for your approval, nothing is forgotten on its own, and a morning report says what it did. It stops as soon as you use the computer.
 - 🩺 **Checks its own health.** A read-only check every night and a memory doctor that finds duplicates; a fix runs only after you confirm.
 - 📥 **Brings in what you have.** Import past coding conversations and project documents. Secrets are hidden first, and you review before anything is kept.
 - 🔐 **Private by design.** It stays on your computer. Each agent's read and write access is set by company, department and project. Keys and passwords are hidden before anything is saved, and sensitive facts (health, religion, politics) are never saved by an agent on its own. Mark a place, such as People, to reach only a local model; export or forget everything about one person in one action.
 - 🖥️ **Local models only, if you like.** Each turn fits the local model's real window, and a small local memory helper, used only for search, gets ready by itself.
 
-### 🆕 Coming in the next release
+### 🆕 New in Girru 1.4.6
 
-Built in the main branch after release 1.4.5:
+Released in Girru 1.4.6:
 
 - **⌘K finds memories** by meaning, in any language, from anywhere in the app; a project opens straight on its own memories.
 - **A number for every memory.** Each line Girru writes into your project files carries the memory's number, and **Where it appears** lists every file that holds it and whether each copy is current.

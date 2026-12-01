@@ -87,7 +87,8 @@ export type TimelineEntry = { memoryId: string; createdAt: string; drawer: strin
 export type EntityDetail = { entity: GraphEntity; links: GraphLink[]; timeline: TimelineEntry[] };
 export type Handoff = { id: string; agentId: string; kind: HandoffKind; scopeId: string; projectId: string | null; version: number; source: 'agent' | 'model' | 'fallback' | 'owner'; createdAt: string; done: string[]; left: string[]; next: string[]; questions: string[]; /** The chat or board card name (list only). */ title?: string | null;
   /** STORE-MAP-01 P8 (only while its switch is on): the board task, its blockers (editable) and the files touched (read only). */
-  cardId?: string; taskNo?: string; boardId?: string; blockers?: string[]; files?: string[] };
+  cardId?: string; taskNo?: string; boardId?: string; blockers?: string[]; files?: string[];
+  /** HANDOFF-EXACT (P8e). */ exact?: string[]; exactHash?: string | null; exactOk?: boolean };
 export type CodingHandoff = { id: string; projectId: string; client: 'claude-code' | 'codex' | 'gemini-cli' | 'antigravity'; done: string[]; left: string[]; next: string[]; questions: string[]; createdAt: string };
 export type OwnRules = { routine: RoutineRule | null; important: ImportantRule | null; contradiction: ContradictionRule | null; reviewerAgentId: string | null; weeklyDay: number | null; weeklyHour: number | null; updatedAt: string | null };
 export type ScopeRules = { scope: string; own: OwnRules; effective: { routine: RoutineRule; important: ImportantRule; contradiction: ContradictionRule; from: { routine: string; important: string; contradiction: string }; reviewerAgentId: string | null; weekly: { day: number; hour: number }; trashDays: number } };

@@ -71,6 +71,19 @@ const lines = (x, max = 12) => (Array.isArray(x) ? x.filter(l => typeof l === 's
 const nameOrNull = x => (typeof x === 'string' && x.trim() ? clip(x, 120) : null);
 const idOrNull = x => (plainId(x) ? x : null);
 
+/**
+ * HANDOFF-EXACT (board P8e): a handoff's exact items, kept exactly as sent (never trimmed or clipped), with
+ * their fingerprint and whether they still match it. Anything out of shape drops the whole set.
+ */
+export function exactItemsOf(h) {
+  const x = h && typeof h === 'object' ? h.exact : undefined;
+  if (!Array.isArray(x) || x.length === 0 || x.length > 12) return {};
+  let total = 0;
+  for (const i of x) { if (typeof i !== 'string' || !i.length || i.length > 2000) return {}; total += i.length; }
+  if (total > 8000) return {};
+  return { exact: [...x], exactHash: typeof h.exactHash === 'string' && /^[0-9a-f]{64}$/.test(h.exactHash) ? h.exactHash : null, exactOk: h.exactOk === true };
+}
+
 /** One handoff as the window shows it (D25, D26). */
 export function handoffOf(h) {
   if (!record(h) || !plainId(h.id)) return null;
@@ -79,6 +92,7 @@ export function handoffOf(h) {
     fromAgentId: idOrNull(h.fromAgentId), fromAgentName: nameOrNull(h.fromAgentName), at: when(h.at),
     done: lines(h.done), left: lines(h.left), next: lines(h.next), blockers: lines(h.blockers, MAX_BLOCKERS), files: lines(h.files, 40), questions: lines(h.questions),
     cardId: idOrNull(h.cardId), taskNo: taskNo(h.taskNo), conversationId: idOrNull(h.conversationId), conversationTitle: nameOrNull(h.conversationTitle),
+    ...exactItemsOf(h),
   };
 }
 
