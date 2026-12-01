@@ -9,18 +9,20 @@ export const FIRST_RUN_PATH = '/api/first-run';
 // 'phone' is the last step; until the backend stores it, the page keeps it to itself (MOB-ONBOARD-01).
 const STEPS = ['discovery', 'tools', 'model', 'team', 'phone'];
 const TOOLS = ['claude', 'codex', 'gemini'];
+export const HEALTH_STATES = ['ok', 'not_installed', 'not_signed_in', 'plan_blocked', 'no_answer'];
 const record = x => typeof x === 'object' && x !== null && !Array.isArray(x);
 const text = (x, max) => typeof x === 'string' && x.length <= max;
 const command = x => x === null || (text(x, 300) && !/[\r\n]/.test(x));
 
 export function firstRunRoute(path) {
-  return path === FIRST_RUN_PATH || path === `${FIRST_RUN_PATH}/discovery` || path === `${FIRST_RUN_PATH}/tools` || path === `${FIRST_RUN_PATH}/local-model` || path === `${FIRST_RUN_PATH}/finish`;
+  return path === FIRST_RUN_PATH || path === `${FIRST_RUN_PATH}/discovery` || path === `${FIRST_RUN_PATH}/tools` || path === `${FIRST_RUN_PATH}/tools/check` || path === `${FIRST_RUN_PATH}/local-model` || path === `${FIRST_RUN_PATH}/finish`;
 }
 export function allowedFirstRun(method, path, body) {
   if (!firstRunRoute(path)) return false;
   if (path === FIRST_RUN_PATH && method === 'PUT') return record(body) && Object.keys(body).every(k => ['step', 'workspaceType', 'companyName'].includes(k)) && STEPS.includes(body.step) && (!Object.hasOwn(body, 'workspaceType') || ['individual', 'company'].includes(body.workspaceType)) && (body.workspaceType === 'company' ? validCompanyName(body.companyName) : !Object.hasOwn(body, 'companyName'));
   if (path === `${FIRST_RUN_PATH}/discovery`) return ['GET', 'POST'].includes(method) && body === undefined;
   if (path === `${FIRST_RUN_PATH}/finish`) return method === 'POST' && body === undefined;
+  if (path === `${FIRST_RUN_PATH}/tools/check`) return method === 'POST' && record(body) && Object.keys(body).length === 1 && TOOLS.includes(body.id);
   return method === 'GET' && body === undefined;
 }
 const code = status => ({ code: status === 401 ? 'unauthorized' : status === 403 ? 'forbidden' : status === 400 ? 'invalid_input' : 'unavailable' });
@@ -46,6 +48,11 @@ export function firstRunResponse(path, status, body) {
   if (path === `${FIRST_RUN_PATH}/finish`) {
     if (body.conversationId !== null && !text(body.conversationId, 128)) throw Error('protocol');
     return { conversationId: body.conversationId };
+  }
+  // AI-HEALTH-01: only the outcome of the "reply yes" test comes back.
+  if (path === `${FIRST_RUN_PATH}/tools/check`) {
+    if (!TOOLS.includes(body.id) || !HEALTH_STATES.includes(body.state) || !Number.isSafeInteger(body.ms) || body.ms < 0) throw Error('protocol');
+    return { id: body.id, state: body.state, ms: body.ms };
   }
   if (path === `${FIRST_RUN_PATH}/tools`) {
     if (!Array.isArray(body.tools) || body.tools.length > 6) throw Error('protocol');
