@@ -5,9 +5,9 @@ const {accountSettingsResponse,allowedAccountSettings}=require('../src/account-s
 const {verificationResponse,allowedVerification}=require('../src/verification-contract.js');
 function fake(role){const state={calls:0};return {state,client:{getSnapshot:()=>({phase:'authenticated',mode:'live',user:{role,email:'f@example.invalid',username:'Fiction'}}),subscribe:()=>()=>{},request:async()=>{state.calls++;throw Error('Unexpected render-time request');}}};}
 const page=(role,initialTab,extra={})=>{const {client,state}=fake(role);const html=renderToStaticMarkup(React.createElement(AppSettings,{signedIn:true,preference:'system',onTheme(){},onAccount(){},client,initialTab,onOpenApps(){},onOpenTool(){},...extra}));return {html,state};};
-test('old section names still open their places (models, sharing)',()=>{
+test('old section names still open their places (models); Share settings is off and its name opens General',()=>{
  assert.match(page('owner','models').html,/Primary reply engine[\s\S]*Cloud coding apps[\s\S]*Local models/);
- assert.match(page('owner','sharing').html,/Keys, accounts, conversations, memories and private project files are excluded/);
+ assert.doesNotMatch(page('owner','sharing').html,/Keys, accounts, conversations, memories and private project files are excluded/);
 });
 test('Account keeps the old role help and device line; it lists devices and two-step without render-time requests',()=>{
  const {html,state}=page('owner','account');

@@ -36,7 +36,9 @@ export function TeamFlow({ controller, mode, workspaceType, companyKind, onBack,
   const busy = ['loading', 'planning', 'hiring'].includes(s.phase);
   const bulk = s.total !== undefined || s.shares.length > 0 || !!s.batch;
   const entries = useLibrary(controller.client, s.shares, busy, controller);
-  useEffect(() => { if (!s.catalogue && s.owner && s.phase !== 'loading') void controller.loadCatalogue(); }, [s.owner, s.catalogue]);
+  // Ask again whenever the list is missing and nothing is loading: a session renewal right after setup cancels the first
+  // request and sets the phase back to idle, which once left this step on "Reading the departments…" for good.
+  useEffect(() => { if (!s.catalogue && s.owner && s.phase === 'idle') void controller.loadCatalogue(); }, [s.owner, s.catalogue, s.phase]);
   // In setup, the hired team is shown as soon as everyone is hired (Mohamed 2026-10-30).
   const allHired = s.step === 'done' && (!s.batch || !s.batch.failed);
   useEffect(() => { if (allHired && mode === 'setup') onHired?.(); }, [allHired]);

@@ -45,7 +45,11 @@ body{background:radial-gradient(ellipse at 50% 20%,#202034,#0e1119 65%)}
 .permission-row h2{font-size:14px}.permission-row p{font-size:12px;max-width:65ch}.permission-row small{font-size:11px}
 .permission-row h2 small{margin-inline-start:6px;font-weight:400}
 .permissions-page>p{font-size:11px;line-height:1.5}
-.permissions-page footer{bottom:0;padding:16px 0;background:#10141ff2;border-top:1px solid var(--line);backdrop-filter:blur(16px)}
-.permissions-page footer .primary{background:linear-gradient(#629aff,#3475f5);border:1px solid #80aeff66}
+/* One calm surface: no separate bar under the page; the button sits on the page's own background. */
+.permissions-page footer{position:static;padding:20px 0 24px;background:none;border-top:0;backdrop-filter:none}
+.permissions-page footer .primary{background:var(--accent);border:1px solid var(--accent);color:#fff;min-height:36px;border-radius:9px;font-weight:600}
+.permissions-page footer .primary:not(:disabled):hover{filter:brightness(1.08)}
+/* Not ready yet: a plain quiet button, never a faded blue. */
+.permissions-page footer .primary:disabled{opacity:1;background:#ffffff0d;border-color:var(--line);color:#ffffff59}
 @media(max-height:780px){.permissions-page{padding-top:12px}#permission-orb{width:64px;height:64px}.permission-row{padding:12px 0}.permission-list{margin-top:14px}}
 @media(max-width:600px){.permissions-page{padding:18px 20px 0}.permission-list{padding:0 12px}.permission-row{gap:12px}}

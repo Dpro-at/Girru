@@ -139,3 +139,20 @@ test('ephemeral fictional HTTP bridge: catalogue, plan and hires end to end with
   assert.deepEqual(upstream.filter(u => u.path.startsWith('/api/onboarding') || u.path === '/api/agents').map(u => `${u.method} ${u.path}`),
     ['GET /api/onboarding/team-catalogue', 'GET /api/onboarding/team-batches', 'POST /api/onboarding/team-plan', 'POST /api/agents']);
 });
+
+test('a session renewal during the departments read leaves the step ready to ask again, never stuck', async t => {
+  let release; const gate = new Promise(r => { release = r; });
+  const { client, w } = await fixture(t, base => async r => { if (r.path === '/api/onboarding/team-catalogue') await gate; return base(r); });
+  const first = w.loadCatalogue();
+  assert.equal(w.getSnapshot().phase, 'loading');
+  await client.login('demo@example.invalid', 'mock-only'); // a renewed session cancels the read in flight
+  release(); await first;
+  const s = w.getSnapshot();
+  assert.equal(s.catalogue, undefined);
+  assert.equal(s.owner, true);
+  assert.equal(s.phase, 'idle', 'idle is what makes the step ask again');
+  await w.loadCatalogue();
+  assert.ok(w.getSnapshot().catalogue?.sizes.length, 'asked again, the list arrives');
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/CompanyWizard.tsx'), 'utf8');
+  assert.match(src, /s\.phase === 'idle'\) void controller\.loadCatalogue\(\); \}, \[s\.owner, s\.catalogue, s\.phase\]\)/, 'the step re-reads when the phase returns to idle');
+});

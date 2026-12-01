@@ -99,8 +99,12 @@ export class MemoryHelperController extends Store<HelperState> {
 
 /** One controller per place; it reads now and keeps reading while the helper works. */
 export function useMemoryHelper(client: Requester, watchWhenReady = false): [HelperState, MemoryHelperController] {
-  const c = useMemo(() => new MemoryHelperController(client, watchWhenReady), [client, watchWhenReady]);
+  // A closed controller is made again: React's dev double-mount (StrictMode) closes the first one, which once left
+  // the Ollama row on "Looking at this computer…".
+  const [made, remake] = useState(0);
+  const c = useMemo(() => new MemoryHelperController(client, watchWhenReady), [client, watchWhenReady, made]);
   useEffect(() => {
+    if (c.disposed) { remake(n => n + 1); return; }
     void c.load();
     const back = () => { if (c.getSnapshot().phase !== 'off') void c.load(); };
     const again = () => { void c.load(); };

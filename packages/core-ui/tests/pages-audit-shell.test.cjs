@@ -6,7 +6,7 @@ test('Personalities stays mounted so an unsaved draft survives a section switch'
 });
 test('⌘K reaches every Store, Library and Settings place; the approvals count stays on the footer badge',()=>{
  for(const s of ['Store › My apps','Store › Find more','Store › My apps › Trading','Settings › ${label}','Settings › MCP connections','Library › Personalities','Library › Specialties','Library › Skills'])assert.ok(shell.includes(s),s);
- assert.match(shell,/id:'go-store',group:'Store'/);assert.match(shell,/id:'store-updates'/);
+ assert.match(shell,/id:'go-store',group:'App Store'/);assert.match(shell,/id:'store-updates'/);
  assert.match(shell,/id:'coding-app-plugins'/);
  for(const p of ['channels','accounts','departments','replies','keys','move','about'])assert.match(shell,new RegExp(`\\['${p}',`));
  // RUNS-01: Scheduled tasks left Settings for the Runs section; ⌘K still finds it by the old words.

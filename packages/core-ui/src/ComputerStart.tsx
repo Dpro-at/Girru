@@ -17,9 +17,16 @@ let entry: SetupEntry | null = null;
 export function readSetupEntry(): SetupEntry | null { return entry; }
 export function writeSetupEntry(value: SetupEntry | null) { entry = value; }
 /** The road read from the account: a computer still waiting, or one that chose “Same as”, keeps its road after a restart. */
-export function setupRoad(status: Status | null | undefined): SetupEntry | null {
+/**
+ * The "How should this computer start? Same as … / Start fresh" page with its code check is off for now
+ * (owner, 2026-12-01): a computer signed in to the account sets up on its own, with no device check.
+ * A later device check comes only with two-step verification the owner turns on. Set true to bring it back.
+ */
+export const SETUP_SAME_AS = false;
+export function setupRoad(status: Status | null | undefined, sameAs: boolean = SETUP_SAME_AS): SetupEntry | null {
   if (!status?.connected) return null;
   if (status.workspaces?.some(w => w.mode === 'continuity')) return 'same';
+  if (!sameAs) return null;
   const view = status.view;
   if (view?.deviceStatus === 'pending') return 'signin';
   if (view?.deviceStatus === 'approved' && !status.workspaces?.length && (view.devices ?? []).some(d => d.id !== view.deviceId && d.status === 'approved')) return 'signin';

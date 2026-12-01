@@ -383,8 +383,10 @@ function LocalModelPicker({ client, terminal }: { client: SessionClient; termina
 }
 
 function TeamStep({ client, workspaceType, companyKind, onReady, onBack }: { client: SessionClient; workspaceType: WorkspaceType; companyKind?: string; onReady: () => void; onBack: () => void }) {
-  const controller = useMemo(() => new CompanyController(client), [client]);
-  useEffect(() => () => controller.dispose(), [controller]);
+  // Made and closed by the same effect, so React's dev double-mount (StrictMode) never leaves a closed controller on screen.
+  const [controller, setController] = useState<CompanyController | null>(null);
+  useEffect(() => { const c = new CompanyController(client); setController(c); return () => c.dispose(); }, [client]);
+  if (!controller) return null;
   return <TeamFlow controller={controller} workspaceType={workspaceType} companyKind={companyKind} mode="setup" onBack={onBack} onHired={onReady}/>;
 }
 
