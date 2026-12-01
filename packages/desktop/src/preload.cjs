@@ -55,6 +55,8 @@ contextBridge.exposeInMainWorld('dproApp', {
     },
   },
   chooseProjectFolders: options => ipcRenderer.invoke('dpro:choose-project-folders', options),
+  // BROWSER-IN-01: where the Browser page's content area is, so its pages are placed there (no other data).
+  browserLayout: value => ipcRenderer.send('dpro:browser-layout', value && typeof value === 'object' ? { x: Number(value.x), y: Number(value.y), width: Number(value.width), height: Number(value.height), visible: value.visible === true, ...(value.devtools && typeof value.devtools === 'object' ? { devtools: { x: Number(value.devtools.x), y: Number(value.devtools.y), width: Number(value.devtools.width), height: Number(value.devtools.height) } } : {}) } : { visible: false }),
   openChatWindow: id => ipcRenderer.invoke('dpro:open-chat-window', String(id)),
   // SIGNIN-01: the owner's name for the sign-in card; Connect as a sheet; Uninstall Girru… (each checked by the app).
   workspaceOwner: () => ipcRenderer.invoke('dpro:workspace-owner'),

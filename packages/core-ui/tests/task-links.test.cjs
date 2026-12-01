@@ -204,3 +204,32 @@ test('P8 off: the task page and the board card are as today (no Linked group, no
   assert.ok(!calls.some(p => /\/links$/.test(p)), 'the links are never asked for while P8 is off');
   b.dispose();
 });
+
+test('HANDOFF-EXACT (board P8e): exact items pass both contracts untouched, show with a tick or a warning, fold when many, and the ⋯ menu copies them with the fingerprint', async () => {
+  const { exactItemsOf } = require('../src/task-links-contract.js');
+  const { ExactItems, exactItemsText } = require('../src/HandoffExact.tsx');
+  const hash = 'a'.repeat(64), exact = ['  npm test -- --grep "sign-in"  ', 'id\t7f3a'];
+  // Untouched (spaces, tab); a set out of shape is dropped whole; a bad fingerprint becomes null.
+  assert.deepEqual(exactItemsOf({ exact, exactHash: hash, exactOk: true }), { exact, exactHash: hash, exactOk: true });
+  for (const bad of [[], ['x'.repeat(2001)], Array(13).fill('x'), [''], [1], 'x']) assert.deepEqual(exactItemsOf({ exact: bad, exactHash: hash, exactOk: true }), {}, JSON.stringify(bad).slice(0, 30));
+  assert.equal(exactItemsOf({ exact, exactHash: '<b>', exactOk: 'yes' }).exactHash, null);
+  assert.equal(exactItemsOf({ exact, exactHash: hash, exactOk: 'yes' }).exactOk, false);
+  // The task page: through the wire contract, an Exact row with each item and one Copy button.
+  const wire = { ...WIRE, handoffs: [H({ exact, exactHash: hash, exactOk: true })] };
+  const c = new TaskLinksController(backend({ [`GET ${LINKS}`]: { status: 200, body: wire } })); await c.load('b1', 'c1');
+  const links = c.getSnapshot().links;
+  assert.deepEqual(links.handoffs[0].exact, exact);
+  const mid = renderToStaticMarkup(React.createElement(LatestHandoffCard, { c, links, detail: null }));
+  for (const w of ['>Exact<', 'Unchanged since saved', `sha256 ${hash}`, '  npm test -- --grep &quot;sign-in&quot;  ', 'aria-label="Copy exactly"', '1 more exact item']) assert.ok(mid.includes(w), w);
+  // Changed after it was saved: a warning, never the tick.
+  const changed = renderToStaticMarkup(React.createElement(ExactItems, { h: { exact, exactHash: hash, exactOk: false } }));
+  assert.ok(changed.includes('Changed after it was saved — do not rely on these')); assert.ok(!changed.includes('Unchanged since saved'));
+  // No exact items: no Exact row at all.
+  const plain = renderToStaticMarkup(React.createElement(LatestHandoffCard, { c: new TaskLinksController(backend({ [`GET ${LINKS}`]: { status: 200, body: WIRE } })), links: { ...links, handoffs: [H({})] }, detail: null }));
+  assert.ok(!plain.includes('>Exact<'));
+  assert.equal(exactItemsText({ exact, exactHash: hash }), `${JSON.stringify(exact[0])}\n${JSON.stringify(exact[1])}\nsha256 ${hash}`);
+  // Memory › Handoffs: the memory contract keeps them too, read only in the open note.
+  const row = { id: 'h3', agentId: 'omar', kind: 'task', scopeId: 'run-1', projectId: null, version: 3, source: 'agent', createdAt: '2026-11-03 10:00:00', done: ['a'], left: [], next: [], questions: [], exact, exactHash: hash, exactOk: true };
+  const kept = memoryPagesResponse('/api/handoffs/task/run-1', 200, { handoff: row, history: [row] });
+  assert.deepEqual([kept.handoff.exact, kept.handoff.exactOk], [exact, true]);
+});

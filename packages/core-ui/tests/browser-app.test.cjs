@@ -30,12 +30,12 @@ test('browser address construction keeps local projects local and rejects creden
  assert.equal(browserAddress('design ideas'),'https://www.google.com/search?q=design%20ideas');
  for(const input of ['file:///private','javascript:alert(1)','https://name:password@example.com'])assert.equal(browserAddress(input),null);
 });
-test('delayed browser input and frames can stay bound to their original tab',()=>{
+test('BROWSER-IN-01: the page is a real view placed by the desktop app, not pictures and forwarded input',()=>{
  const id='11111111-1111-4111-8111-111111111111';
  assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'input',id,kind:'text',text:'hello'}),true);
  assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'frame',id,after:0}),true);
  assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'input',id:'../other',kind:'text',text:'hello'}),false);
- const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/BrowserWorkspace.tsx'),'utf8');assert.match(source,/call\(\{action:'input',id,\.\.\.body\}\)/);
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/BrowserWorkspace.tsx'),'utf8');assert.doesNotMatch(source,/action:'(input|frame)'/);assert.match(source,/browserLayout/);assert.match(source,/dialog\[open\]/,'the view steps aside for Girru dialogs');
 });
 test('native browser prompts preserve all permission text and only accept exact issued actions',()=>{
  const id='11111111-1111-4111-8111-111111111111';
@@ -46,4 +46,113 @@ test('native browser prompts preserve all permission text and only accept exact 
  assert.deepEqual(browserAppResponse(200,{ok:true,prompts:[request]}),{prompts:[{id,texts:request.texts,actions:[{id,label:'Cancel',enabled:true}]}]});
  for(const texts of [['Add Example?','x'.repeat(4097)],Array(513).fill('Permission')])assert.deepEqual(browserAppResponse(200,{prompts:[{...request,texts}]}),{prompts:[]},'incomplete permission descriptions must not be presented as complete');
  assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'respond-prompt',prompt:'../other',button:id}),false);
+});
+
+test('BROWSER-IN-01: take over, settings and clear data keep a closed schema', () => {
+ const {allowedBrowserApp,browserAppResponse,BROWSER_APP_PATH}=require('../src/browser-app-contract.js');
+ const id='0f8fad5b-d9cb-469f-a165-70867728950e';
+ for(const action of ['takeover','release'])assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action,id}),true);
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'takeover',id,agentId:'x'}),false);
+ for(const action of ['settings','clear-data'])assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action}),true);
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'set-settings',askDownloads:false}),true);
+ for(const body of [{action:'set-settings',askDownloads:'no'},{action:'set-settings',askDownloads:true,path:'/x'},{action:'set-settings'},{action:'clear-data',partition:'x'}])assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,body),false);
+ assert.deepEqual(browserAppResponse(200,{settings:{askDownloads:false,secret:'x'}}),{settings:{askDownloads:false,searchEngine:'google',showShortcuts:true,showBookmarks:true,playwright:true,playwrightEndpoint:null}});
+ const s=browserAppResponse(200,{active:null,tabs:[{id,agentId:'a',title:'t',url:'',viewport:null,driver:'Sara',paused:true,token:'secret'}],agents:[]});
+ assert.equal(s.tabs[0].driver,'Sara');assert.equal(s.tabs[0].paused,true);assert.equal('token' in s.tabs[0],false);
+});
+test('BR7: the start page — shortcuts, search engine and icons pass the bridge only in their exact shape',()=>{
+ const {startView,searchAddress,browserAddress}=require('../src/browser-app-contract.js');
+ const id='0f8fad5b-d9cb-469f-a165-70867728950e';
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'start'}),true);
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'set-shortcuts',shortcuts:[{id,name:'Mail',url:'https://mail.google.com/'},{name:'Notion',url:'https://notion.so/'}]}),true);
+ for(const shortcuts of [[{name:'x',url:'javascript:alert(1)'}],[{name:'x',url:'https://a.example/',icon:'data:image/png;base64,AA=='}],Array(21).fill({name:'x',url:'https://a.example/'}),[{name:'x'.repeat(61),url:'https://a.example/'}]])
+  assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'set-shortcuts',shortcuts}),false);
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'set-settings',searchEngine:'duckduckgo',showShortcuts:false}),true);
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'set-settings',searchEngine:'evil.example'}),false);
+ const view=startView({searchEngine:'bing',showShortcuts:true,shortcuts:[{id,name:'Gmail',url:'https://mail.google.com/',builtin:'gmail'},{id,name:'Evil',url:'https://e.example/',icon:'javascript:alert(1)'},{id:'x',name:'Bad id',url:'https://b.example/'},{id,name:'Page',url:'file:///etc/passwd'}]});
+ assert.deepEqual(view,{searchEngine:'bing',showShortcuts:true,shortcuts:[{id,name:'Gmail',url:'https://mail.google.com/',builtin:'gmail'},{id,name:'Evil',url:'https://e.example/'}]});
+ assert.deepEqual(browserAppResponse(200,{start:view}),{start:view});
+ assert.deepEqual(browserAppResponse(200,{settings:{askDownloads:false,searchEngine:'brave',showShortcuts:false}}),{settings:{askDownloads:false,searchEngine:'brave',showShortcuts:false,showBookmarks:true,playwright:true,playwrightEndpoint:null}});
+ assert.equal(searchAddress('duckduckgo','a b'),'https://duckduckgo.com/?q=a%20b');
+ assert.equal(browserAddress('girru news','brave'),'https://search.brave.com/search?q=girru%20news');
+ assert.equal(browserAddress('notion.so','brave'),'https://notion.so');
+});
+test('BR7: the start page shows in empty owner tabs only and keeps the icons inside Girru',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const page=fs.readFileSync(path.join(__dirname,'..','src','BrowserWorkspace.tsx'),'utf8'),start=fs.readFileSync(path.join(__dirname,'..','src','BrowserStart.tsx'),'utf8'),icons=fs.readFileSync(path.join(__dirname,'..','src','browser-start-icons.ts'),'utf8');
+ assert.match(page,/const onStart=!!tab&&tab\.agentId==='owner'&&!tab\.url;/);
+ assert.match(page,/!onStart&&!problem/,'the web view steps aside while the start page shows');
+ assert.match(start,/'Remove'/);assert.match(start,/undo:true/);assert.match(start,/draggable/);
+ const links=icons.match(/https?:\/\/[^\s'"`)]+/g)||[];
+ assert.ok(links.every(link=>new URL(link).hostname==='www.w3.org'),'no icon is loaded from the internet');
+ for(const key of ['gmail','google-ads','github','notion','stripe','linkedin','youtube-studio','girru'])assert.match(icons,new RegExp(`'${key}': 'data:image/svg\\+xml;base64,`));
+});
+test('BR10–BR11: the chat beside the Browser sends the page only when "This page" is on, and remembers where it started',()=>{
+ const fs=require('node:fs'),path=require('node:path'),read=f=>fs.readFileSync(path.join(__dirname,'..','src',f),'utf8');
+ const {browserOrigin}=require('../src/conversation-contract.js');
+ assert.deepEqual(browserOrigin({kind:'browser',title:'Ads',url:'https://ads.google.com/'}),{kind:'browser',title:'Ads',url:'https://ads.google.com/'});
+ for(const o of [{kind:'browser',title:'x',url:'javascript:alert(1)'},{kind:'other',title:'x',url:'https://a.example/'},null,'browser'])assert.equal(browserOrigin(o),null);
+ const view=read('ChatView.tsx'),shell=read('SignedInShell.tsx'),list=read('ConversationList.tsx');
+ assert.match(view,/if \(browserSide\?\.attach\) \{ const page = await browserSide\.readPage\(\)/,'the page is read only when the message is sent');
+ assert.match(shell,/action:'page-context',id:browserTab\.id/);assert.match(shell,/untrusted website content/);
+ assert.match(shell,/browserTab\.agentId!=='owner'/,'an agent tab is never sent as the owner’s page');
+ assert.match(list,/From Browser · /);
+});
+test('BR11: page menu choices pass the bridge only in their exact shape; the sent address drops its query',()=>{
+ const id='0f8fad5b-d9cb-469f-a165-70867728950e';
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'requests'}),true);
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'page-context',id}),true);
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'page-context'}),false);
+ assert.deepEqual(browserAppResponse(200,{requests:[{id:'r1',kind:'task',tabId:id,selection:'x',title:'T',url:'https://a.example/p?token=1'},{id:'r2',kind:'run-shell',tabId:id}]}),{requests:[{id:'r1',kind:'task',tabId:id,selection:'x',title:'T',url:'https://a.example/p?token=1'}]});
+ const shell=require('node:fs').readFileSync(require('node:path').join(__dirname,'..','src','SignedInShell.tsx'),'utf8');
+ assert.match(shell,/const bareAddress=\(url:string\)=>\{try\{const u=new URL\(url\);return u\.origin\+u\.pathname;/);
+ assert.match(shell,/`Address: \$\{bare\}`/);
+});
+test('BR11: the bridge lets a new chat carry its Browser page, in the exact shape only',()=>{
+ const {allowedConversation}=require('../src/conversation-contract.js');
+ assert.equal(allowedConversation('POST','/api/chat/conversations',{origin:{kind:'browser',title:'Ads',url:'https://ads.google.com/'}}),true);
+ assert.equal(allowedConversation('POST','/api/chat/conversations',{origin:{kind:'browser',title:'x',url:'file:///etc/passwd'}}),false);
+ assert.equal(allowedConversation('POST','/api/chat/conversations',{origin:'browser'}),false);
+});
+test('BR13–BR18: bookmarks pass the bridge only as a tree of web addresses, two levels deep',()=>{
+ const {bookmarkTree,bookmarksView}=require('../src/browser-app-contract.js');
+ const id='0f8fad5b-d9cb-469f-a165-70867728950e',id2='1f8fad5b-d9cb-469f-a165-70867728950e';
+ const bar=[{id,type:'link',name:'Stripe',url:'https://docs.stripe.com/'},{type:'folder',name:'Clients',children:[{type:'folder',name:'Archive',children:[{type:'link',name:'Old',url:'https://old.example/'}]}]}];
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'set-bookmarks',bar,other:[]}),true);
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'bookmarks'}),true);
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'set-settings',showBookmarks:false}),true);
+ assert.equal(bookmarkTree([{type:'folder',name:'a',children:[{type:'folder',name:'b',children:[{type:'folder',name:'c',children:[]}]}]}],[]),false,'three levels');
+ assert.equal(bookmarkTree([{type:'link',name:'x',url:'javascript:alert(1)'}],[]),false);
+ assert.equal(bookmarkTree([{type:'link',name:'x',url:'https://a.example/',icon:'data:image/png;base64,AA=='}],[]),false,'icons never come from the page');
+ assert.equal(bookmarkTree(Array.from({length:501},(_,i)=>({type:'link',name:'x',url:`https://a${i}.example/`})),[]),false);
+ const v=bookmarksView({bar:[{id,type:'link',name:'A',url:'https://a.example/',icon:'javascript:x'},{id:id2,type:'folder',name:'F',children:[{id,type:'link',name:'B',url:'file:///x'}]}],other:[],showBar:false});
+ assert.deepEqual(v,{bar:[{id,type:'link',name:'A',url:'https://a.example/'},{id:id2,type:'folder',name:'F',children:[]}],other:[],showBar:false});
+ const page=require('node:fs').readFileSync(require('node:path').join(__dirname,'..','src','BrowserWorkspace.tsx'),'utf8');
+ assert.match(page,/\.dk-menu, \[data-covers-page\]/,'the web view steps aside under Girru menus and cards');
+ assert.match(page,/k==='d'&&!e\.shiftKey/);assert.match(page,/k==='b'&&e\.shiftKey/);
+});
+test('BR2/BR11: History and Open page in Browser',()=>{
+ const id='0f8fad5b-d9cb-469f-a165-70867728950e';
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'history',id}),true);
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'history'}),false);
+ assert.deepEqual(browserAppResponse(200,{history:[{at:1,agent:'Sara',text:'Opened ads.google.com',extra:'x'}]}),{history:[{at:1,agent:'Sara',text:'Opened ads.google.com'}]});
+ const list=require('node:fs').readFileSync(require('node:path').join(__dirname,'..','src','ConversationList.tsx'),'utf8');
+ assert.match(list,/c\.origin && onOpenInBrowser \? \[\{ label: 'Open page in Browser'/);
+});
+test('D9: the Playwright door setting and its address pass the bridge in their exact shape',()=>{
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'set-settings',playwright:false}),true);
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'set-settings',playwright:'yes'}),false);
+ const ok='http://127.0.0.1:51234/'+'a'.repeat(48);
+ assert.equal(browserAppResponse(200,{settings:{playwright:true,playwrightEndpoint:ok}}).settings.playwrightEndpoint,ok);
+ assert.equal(browserAppResponse(200,{settings:{playwright:true,playwrightEndpoint:'http://0.0.0.0:9222/'}}).settings.playwrightEndpoint,null);
+});
+test('BR20: docked developer tools pass the bridge in their exact shape',()=>{
+ const id='0f8fad5b-d9cb-469f-a165-70867728950e';
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'devtools-dock',side:'right',size:0.3}),true);
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'devtools-dock',side:'left'}),false);
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'devtools-dock',size:2}),false);
+ const st=browserAppResponse(200,{active:id,tabs:[{id,agentId:'owner',title:'T',url:'https://a.example/',devtools:{side:'bottom',size:0.4}},{id:'x',agentId:'owner',devtools:{side:'top',size:9}}],agents:[]});
+ assert.deepEqual(st.tabs.map(t=>t.devtools),[{side:'bottom',size:0.4},null]);
+ const page=require('node:fs').readFileSync(require('node:path').join(__dirname,'..','src','BrowserWorkspace.tsx'),'utf8');
+ assert.match(page,/devtools:\{x:d\.left,y:d\.top,width:d\.width,height:d\.height\}/,'the tools get their own place inside the window');
 });

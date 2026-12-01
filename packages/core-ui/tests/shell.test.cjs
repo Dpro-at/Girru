@@ -153,7 +153,8 @@ test('source boundary: only injected session transport may network; no browser s
       // Browser navigation builds owner-entered destinations; it performs no network I/O.
       assert.doesNotMatch(source, /\bfetch\b/, name);
       const addresses = [...new Set(source.match(/https?:\/\/[^']*/g) ?? [])].sort();
-      assert.deepEqual(addresses, ['http://', 'https://', 'https://www.google.com/search?q=']);
+      // BR9: the owner's search engine (chosen in Settings) is one of these four.
+      assert.deepEqual(addresses, ['http://', 'https://', 'https://duckduckgo.com/?q=', 'https://search.brave.com/search?q=', 'https://www.bing.com/search?q=', 'https://www.google.com/search?q=']);
       source = source.replace(/https?:\/\/[^']*/g, '');
     }
     if (name === 'DproAccountPanel.tsx') {

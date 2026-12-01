@@ -18,9 +18,9 @@ export function suggestAgent(text:string,agents:readonly AgentChoice[]):string{
  const byDept=agents.filter(a=>a.department&&words(a.department).some(x=>w.has(x)||w.has(x.replace(/s$/,''))));
  return (byDept[0]??main)?.id??'';
 }
-export function ScheduleTaskSheet({client,agents,projects,models=[],onClose}:{client:SessionClient;agents:readonly AgentChoice[];projects:readonly Project[];models?:readonly ModelOption[];onClose:(made?:string)=>void}){
+export function ScheduleTaskSheet({client,agents,projects,models=[],onClose,initialInstructions=''}:{client:SessionClient;agents:readonly AgentChoice[];projects:readonly Project[];models?:readonly ModelOption[];onClose:(made?:string)=>void;initialInstructions?:string}){
  const dialog=useRef<HTMLDialogElement>(null),box=useRef<HTMLTextAreaElement>(null);
- const [instructions,setInstructions]=useState(''),[agentId,setAgentId]=useState(''),[picked,setPicked]=useState(false);
+ const [instructions,setInstructions]=useState(initialInstructions.slice(0,5000)),[agentId,setAgentId]=useState(''),[picked,setPicked]=useState(false);
  const [every,setEvery]=useState<Every>('daily'),[at,setAt]=useState('09:00'),[weekday,setWeekday]=useState(1);
  const [advanced,setAdvanced]=useState(false),[projectId,setProjectId]=useState(''),[notify,setNotify]=useState<'important'|'all'|'none'>('important'),[newChat,setNewChat]=useState(true),[thinking,setThinking]=useState<'quick'|'normal'|'deep'>('normal'),[model,setModel]=useState('');
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
