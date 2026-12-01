@@ -4,7 +4,7 @@ import { runEventWire } from '../../agent/contracts/events.js';
 import { preferredMention } from '../../agent/context/target.js';
 import { meetingAttendanceChat } from '../../services/meeting-attendance.js';
 import { dispatchReplyRound, replyRoundStatus, replyRoundWriter, stopReplyRound } from '../../services/chat-reply-rounds.js';
-import { assertMeetingWriter, invalidateMeetingSummary, MeetingError } from '../../services/meetings.js';
+import { assertMeetingWriter, invalidateMeetingSummary, MeetingError, nameMeetingFromFirstMessage } from '../../services/meetings.js';
 import {subscriptionModel,subscriptionEnabled,chatWorkspace,removeChatWorkspace} from '../../services/subscription-chat.js';
 import {projectFolders} from '../../services/project-folder-picker.js';
 /**
@@ -762,7 +762,7 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
     try { await assertMeetingWriter(userId, c.id, b.agentId ?? c.agentId); } catch (error) { if(error instanceof MeetingError) return reply.code(error.status).send({code:error.code,error:error.message});throw error; }
     const input = { userId, role: (request as any).chatUserRole, c, runId: b.runId, message: b.message, queuedKey: b.queuedKey, model: b.model, agentId: b.agentId, images: b.images };
     const out = await dispatchReplyRound(input, startTurn) ?? await startTurn(input);
-    if (out.code === 202) await invalidateMeetingSummary(userId, c.id);
+    if (out.code === 202) { await invalidateMeetingSummary(userId, c.id); if ((request as any).chatUserRole === 'owner') await nameMeetingFromFirstMessage(userId, c.id, b.message); }
     if (out.retryAfter) reply.header('Retry-After', out.retryAfter);
     return reply.code(out.code).send(out.body);
   });
