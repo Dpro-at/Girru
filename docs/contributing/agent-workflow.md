@@ -2,12 +2,13 @@
 
 This is the public workflow for human contributors and coding assistants. Local private instructions may add constraints; they must never be copied into a public change.
 
-1. Read the documentation index and choose the contribution type and owning repository.
-2. Inspect current source, nearby tests and existing extension points. Reuse the existing controller, service or contract instead of creating a parallel implementation.
-3. Define the expected behaviour, acceptance checks and scope. Preserve unrelated work and user data.
-4. Implement a focused change. Keep owner identity, grants, approvals and external-effect boundaries intact.
-5. Run checks appropriate to the changed area using isolated fixtures. Report actual outcomes and remaining limits.
-6. Update affected documentation and examples. Follow the repository review process before publishing.
+1. Take a task from the [task board](https://github.com/orgs/Dpro-at/projects/3) or an agreed issue. Read the [contribution map](README.md) and choose the contribution type and owning repository.
+2. Work on an `<area>/<task>` branch, for example `memory/add-button`. Branch names, commits and pull requests carry no tool or assistant names or attribution lines.
+3. Inspect current source, nearby tests and existing extension points. Reuse the existing controller, service or contract instead of creating a parallel implementation.
+4. Define the expected behaviour, acceptance checks and scope. Preserve unrelated work and user data.
+5. Implement a focused change. Keep owner identity, grants, approvals and external-effect boundaries intact.
+6. Run checks appropriate to the changed area using isolated fixtures. Report actual outcomes and remaining limits.
+7. Update affected documentation and examples. Follow the repository review process before publishing.
 
 ## Documentation is part of completion
 

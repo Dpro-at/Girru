@@ -11,6 +11,8 @@ A specialty defines a job: role instructions, relevant skills and capability req
 - Distribution: `packages/backend/src/services/specialty-distribution.ts`.
 - Public discovery: separate Store `specialties/<id>/manifest.json`.
 
+Girru shows a Store specialty listing only when the specialty is in the company specialty list in `company-specialties.ts` (`packages/backend/src/services/store-catalogue.ts` matches the listing id to it). A new public specialty is therefore a change here first, then a listing pull request in Girru Store.
+
 Choose between an owner-created template, a Store item and a bundled template change. Do not change application catalogue code to create a private workspace template.
 
 ## Requirements
