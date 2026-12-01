@@ -8,8 +8,11 @@
  * - a language folder has no valid meta.json, or a file is not a flat JSON object of strings;
  * - a translation has a key English does not have, or its `{placeholders}` differ from English;
  * - a value contains HTML tags;
- * - a key used in the app screens is missing from English, or an English key is used nowhere;
- * - a screen already moved to the language files (MOVED below) shows hard-coded English again.
+ * - a key used in the code is missing from English, or an English key is used nowhere. Each part
+ *   is checked against its own code (PARTS below): the interface, the server (server.json,
+ *   server-<app>.json) and the desktop window (desktop.json);
+ * - a screen already moved to the language files (MOVED below) shows hard-coded English again,
+ *   and a desktop page shows text without a data-t key.
  * Product names (Girru, Dpro, Ollama…) may stay as they are; developer-only parts carry lang="en".
  */
 const fs = require('node:fs');
@@ -19,6 +22,16 @@ const ui = path.resolve(__dirname, '..');
 const repo = path.resolve(ui, '..', '..');
 const LOCALES = path.join(repo, 'locales');
 const SRC = path.join(ui, 'src');
+const DESKTOP = path.join(repo, 'packages', 'desktop', 'src');
+const SERVER = path.join(repo, 'packages', 'backend', 'src');
+/** Which language files each part of Girru loads, and where its code is. */
+const PARTS = [
+  { name: 'server', owns: area => /^server(?:-|$)/.test(area), dir: SERVER, ext: /\.ts$/ },
+  { name: 'desktop', owns: area => area === 'desktop', dir: DESKTOP, ext: /\.(?:c?js|html)$/ },
+  { name: 'phone', owns: area => area === 'phone', dir: null },
+  { name: 'interface', owns: () => true, dir: SRC, ext: /\.(?:tsx?|c?js)$/ },
+];
+const partOf = area => PARTS.find(p => p.owns(area));
 const CODE = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 const AREA = /^[a-z][a-z0-9-]*\.json$/;
 const KEY = /^[A-Za-z][A-Za-z0-9]*(?:_(?:zero|one|two|few|many|other))?$/;
@@ -77,17 +90,17 @@ function checkLocales(root = LOCALES) {
   return { problems, languages };
 }
 
-function sourceFiles(dir = SRC) {
-  return fs.readdirSync(dir, { recursive: true }).filter(f => /\.(?:tsx?|c?js)$/.test(f) && !/\.d\.[cm]?ts$/.test(f)).map(f => path.join(dir, f));
+function sourceFiles(dir = SRC, ext = /\.(?:tsx?|c?js)$/) {
+  return fs.readdirSync(dir, { recursive: true }).filter(f => ext.test(f) && !/\.d\.[cm]?ts$/.test(f) && !f.split(path.sep).includes('node_modules')).map(f => path.join(dir, f));
 }
 
 function checkKeys(english, files = sourceFiles()) {
   const problems = [];
   const areas = Object.keys(english);
   if (!areas.length) return problems;
-  const pattern = new RegExp(`['"\`]((?:${areas.join('|')})\\.[A-Za-z][A-Za-z0-9]*)['"\`]`, 'g');
+  const pattern = new RegExp(`['"\`:]((?:${areas.join('|')})\\.[A-Za-z][A-Za-z0-9]*)['"\`;]`, 'g');
   const used = new Set();
-  for (const file of files) for (const m of fs.readFileSync(file, 'utf8').matchAll(pattern)) used.add(m[1]);
+  for (const file of files) for (const m of fs.readFileSync(file, 'utf8').matchAll(pattern)) if (!m[1].endsWith('.json')) used.add(m[1]); // a file name, not a key
   const defined = new Set();
   for (const [area, data] of Object.entries(english)) for (const key of Object.keys(data)) defined.add(`${area}.${key.replace(PLURAL, '')}`);
   for (const key of used) if (!defined.has(key)) problems.push(`"${key}" is used in the app but missing from locales/en/${key.split('.')[0]}.json`);
@@ -131,14 +144,50 @@ function hardCoded(file, ts = require(path.join(ui, 'node_modules', 'typescript'
   return found;
 }
 
+/** Text in a desktop page (pages/*.html) that has no data-t key, and literal words a page script shows. */
+function hardCodedPage(file) {
+  const found = [];
+  const text = fs.readFileSync(file, 'utf8');
+  const name = path.basename(file);
+  if (file.endsWith('.html')) {
+    const body = text.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, '');
+    for (const m of body.matchAll(/<([a-z0-9]+)((?:[^>"']|"[^"]*"|'[^']*')*)>([^<]+)/gi)) {
+      const words = m[3].replace(/\s+/g, ' ').trim();
+      if (/[A-Za-z]{2,}/.test(words) && !NAMES.has(words) && !/\bdata-t="/.test(m[2]) && !/^\//.test(m[1])) found.push(`${name}: "${words}"`);
+    }
+    for (const m of body.matchAll(/<[a-z0-9]+((?:[^>"']|"[^"]*"|'[^']*')*)>/gi)) {
+      const attrs = m[1];
+      const translated = (/data-t-attr="([^"]*)"/.exec(attrs)?.[1] ?? '').split(';').map(p => p.split(':')[0].trim());
+      for (const a of attrs.matchAll(/\b(aria-label|placeholder|title|alt|aria-valuetext)="([^"]*)"/g)) {
+        if (/[A-Za-z]{2,}/.test(a[2]) && !NAMES.has(a[2]) && !/^https?:/.test(a[2]) && !translated.includes(a[1])) found.push(`${name}: ${a[1]}="${a[2]}"`);
+      }
+    }
+  } else {
+    for (const m of text.matchAll(/\.(?:textContent|placeholder|title)\s*\+?=\s*(['"`])((?:(?!\1).)*)\1/g)) {
+      if (/[A-Za-z]{2,}/.test(m[2].replace(/\$\{[^}]*\}/g, ''))) found.push(`${name}: "${m[2]}"`);
+    }
+  }
+  return found;
+}
+
 function run({ root = LOCALES } = {}) {
   const { problems, languages } = checkLocales(root);
-  if (languages.en) problems.push(...checkKeys(languages.en));
+  if (languages.en) {
+    for (const part of PARTS) {
+      if (!part.dir) continue;
+      const english = Object.fromEntries(Object.entries(languages.en).filter(([area]) => partOf(area) === part));
+      problems.push(...checkKeys(english, sourceFiles(part.dir, part.ext)));
+    }
+  }
   for (const name of MOVED) for (const hit of hardCoded(path.join(SRC, name))) problems.push(`hard-coded text (move it to locales/en): ${hit}`);
+  const pages = path.join(DESKTOP, 'pages');
+  for (const file of fs.readdirSync(pages).filter(f => /\.(?:html|js)$/.test(f) && !['page-text.js', 'permission-orb.js'].includes(f))) {
+    for (const hit of hardCodedPage(path.join(pages, file))) problems.push(`hard-coded text in a desktop page (give it a desktop.* key): ${hit}`);
+  }
   return problems;
 }
 
-module.exports = { checkLocales, checkKeys, hardCoded, run, MOVED };
+module.exports = { checkLocales, checkKeys, hardCoded, hardCodedPage, run, MOVED, PARTS };
 if (require.main === module) {
   const problems = run();
   if (problems.length) { console.error(problems.map(p => `✖ ${p}`).join('\n')); process.exitCode = 1; }

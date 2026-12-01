@@ -4,26 +4,26 @@
 <body><main class="card failed">
 <img class="brand-mark" src="brand.svg" alt="Girru">
 <svg class="icon alert" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6"/><path d="M12 16.5v.5"/></svg>
-<h1 id="title">Girru could not start</h1>
+<h1 id="title" data-t="desktop.failedTitle">Girru could not start</h1>
 <p class="lead" id="lead" hidden></p>
 <p class="reason" id="reason"></p>
 <p class="error-id" id="error-id" hidden></p>
 <form id="connect-form" class="connect-form" hidden novalidate>
-  <h2>Connect to Girru on another computer</h2>
-  <p>Its https:// address (or http:// on this computer, for example through an SSH tunnel). You sign in there as usual.</p>
-  <label for="url">Address</label>
+  <h2 data-t="desktop.connectTitle">Connect to Girru on another computer</h2>
+  <p data-t="desktop.connectBody">Its https:// address (or http:// on this computer, for example through an SSH tunnel). You sign in there as usual.</p>
+  <label for="url" data-t="desktop.connectAddress">Address</label>
   <input id="url" type="url" placeholder="https://girru.example.com" autocomplete="url" spellcheck="false" required>
   <p class="error" id="connect-error" role="alert"></p>
-  <div class="row end"><button type="button" id="connect-cancel">Cancel</button><button class="primary" type="submit">Connect</button></div>
+  <div class="row end"><button type="button" id="connect-cancel" data-t="desktop.cancel">Cancel</button><button class="primary" type="submit" data-t="desktop.connectButton">Connect</button></div>
 </form>
 <div class="row end" id="actions">
-  <button id="logs"><svg class="icon" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3"/><path d="M13 15h4"/></svg>Show the log</button>
-  <button id="workspace" hidden>Choose another workspace…</button>
-  <button id="update" class="primary" hidden>Update Girru</button>
+  <button id="logs"><svg class="icon" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3"/><path d="M13 15h4"/></svg><span data-t="desktop.failedShowLog">Show the log</span></button>
+  <button id="workspace" hidden data-t="desktop.failedChooseWorkspace">Choose another workspace…</button>
+  <button id="update" class="primary" hidden data-t="desktop.failedUpdate">Update Girru</button>
   <button id="restore" class="primary" hidden></button>
-  <button id="new-workspace" class="primary" hidden>Start a new workspace</button>
-  <button class="primary" id="retry"><svg class="icon" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></svg>Try again</button>
+  <button id="new-workspace" class="primary" hidden data-t="desktop.failedNewWorkspace">Start a new workspace</button>
+  <button class="primary" id="retry"><svg class="icon" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></svg><span data-t="desktop.failedTryAgain">Try again</span></button>
 </div>
-<div class="links"><button class="text-button" id="copy-id" hidden>Copy error id</button><button class="text-button" id="connect">Connect to Girru on another computer…</button><button class="text-button" id="local" hidden>Use Girru on this computer</button></div>
-</main><script src="failed.js"></script></body>
+<div class="links"><button class="text-button" id="copy-id" hidden data-t="desktop.failedCopyId">Copy error id</button><button class="text-button" id="connect" data-t="desktop.failedConnectOther">Connect to Girru on another computer…</button><button class="text-button" id="local" hidden data-t="desktop.failedUseLocal">Use Girru on this computer</button></div>
+</main><script src="page-text.js"></script><script src="failed.js"></script></body>
 </html>

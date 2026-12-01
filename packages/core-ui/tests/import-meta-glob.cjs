@@ -3,7 +3,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 function toRegExp(pattern) {
-  return new RegExp('^' + pattern.split('*').map(p => p.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]+') + '$');
+  const escape = p => p.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
+  // `**/` matches any folders (as in the bundler's negative patterns), `*` one name part.
+  return new RegExp('^' + pattern.split('**/').map(part => part.split('*').map(escape).join('[^/]+')).join('(?:.*/)?') + '$');
 }
 function walk(dir, depth, prefix, out) {
   let entries;

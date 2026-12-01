@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { englishT } = require('./page-words.cjs');
 
 const pages = path.join(__dirname, '..', 'src', 'pages');
 class Element {
@@ -24,7 +25,7 @@ class Node extends Element {
 function page(file, ids, api, search = '') {
   const elements = Object.fromEntries(ids.map(id => [id, new Node(id)]));
   const context = {
-    window: { location: { search }, dproDesktop: api, close() { context.closed = true; } },
+    window: { location: { search }, dproDesktop: api, girruT: englishT, close() { context.closed = true; } },
     URLSearchParams, Number,
     navigator: {},
     document: { getElementById: id => elements[id] ?? (elements[id] = new Node(id)), querySelector: () => ({ value: context.choice ?? 'keep' }), addEventListener() {} },
@@ -121,6 +122,7 @@ test('startup screen announces real stages without claiming a numeric percentage
     window: {
       location: { search: '?status=Preparing%20your%20workspace%E2%80%A6' },
       dproDesktop: { onStartupStatus: callback => { receive = callback; } },
+      girruT: englishT,
     },
     URLSearchParams,
     document: { getElementById: id => id === 'start-status' ? status : null },

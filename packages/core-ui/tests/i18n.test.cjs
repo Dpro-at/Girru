@@ -7,7 +7,7 @@ const path = require('node:path');
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 const i18n = require('../src/i18n.tsx');
-const { checkLocales, checkKeys, hardCoded, run } = require('../scripts/i18n-check.cjs');
+const { checkLocales, checkKeys, hardCoded, hardCodedPage, run, PARTS } = require('../scripts/i18n-check.cjs');
 
 const lang = (code, dir = 'ltr', status = 'reviewed') => ({ code, name: code, nativeName: code, dir, status });
 
@@ -111,4 +111,23 @@ test('check script: catches wrong placeholders, unknown keys, HTML, bad meta and
   ]);
   assert.deepEqual(hardCoded(src).map(h => h.replace(/^App\.tsx:\d+: /, '')), ['"Close it"', '"Plain words"', '"Wait…"']);
   fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('check script: each part owns its files, and desktop pages need a data-t key for every word', () => {
+  const part = area => PARTS.find(p => p.owns(area)).name;
+  assert.deepEqual(['server', 'server-trading', 'desktop', 'phone', 'signin', 'trading'].map(part), ['server', 'server', 'desktop', 'phone', 'interface', 'interface']);
+  assert.equal(Object.keys(i18n.ENGLISH).some(k => /^(?:server|server-[a-z0-9-]+|desktop|phone)\./.test(k)), false, 'server and desktop words are not in the interface bundle');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pages-'));
+  try {
+    const html = path.join(root, 'page.html');
+    fs.writeFileSync(html, '<title>Girru</title><h1 data-t="desktop.a">Fine</h1><p>Plain words</p><input placeholder="Find it" aria-label="Find it" data-t-attr="aria-label:desktop.b"><img alt="Girru"><script>const x = "ignored";</script>');
+    assert.deepEqual(hardCodedPage(html), ['page.html: "Plain words"', 'page.html: placeholder="Find it"']);
+    const js = path.join(root, 'page.js');
+    fs.writeFileSync(js, "a.textContent = t('desktop.a'); b.textContent += ` ${t('desktop.b')}`; c.textContent = 'Loose words';");
+    assert.deepEqual(hardCodedPage(js), ['page.js: "Loose words"']);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  const src = path.join(os.tmpdir(), `keys-${process.pid}.html`);
+  fs.writeFileSync(src, '<b data-t="desktop.a"></b><i data-t-attr="title:desktop.b;aria-label:desktop.c"></i>');
+  try { assert.deepEqual(checkKeys({ desktop: { a: '', b: '', c: '', d: '' } }, [src]), ['locales/en/desktop.json: "d" is not used anywhere']); }
+  finally { fs.rmSync(src, { force: true }); }
 });

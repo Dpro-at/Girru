@@ -2,31 +2,38 @@
 
 This page explains how languages work today in the Girru core and in Store items, and how to help with translation.
 
-## The core interface
+## Girru's own text
 
-Interface text lives in one folder per language at the repository root:
+All of Girru's own text (the interface, its built-in apps, the server and the desktop window) lives in one folder per language at the repository root:
 
 ```
 locales/
   en/                 English: the only source
     meta.json         name, native name, direction, status
-    signin.json       one flat JSON file per area of the app
+    common.json       interface: one flat JSON file per area…
+    signin.json
     setup.json
-  ar/
+    trading.json      …and one per built-in app (browser, memory, trading…)
+    server.json       the server's own messages
+    server-<app>.json an app's server words, only when people see them
+    desktop.json      the desktop window: start pages, permissions, uninstall
+  de/
     meta.json
-    signin.json       only the keys you have translated
+    signin.json       only the files and keys you have translated
 ```
+
+The file name decides which part of Girru reads it. `server.json` and `server-<app>.json` are read by the server, `desktop.json` by the desktop window, and `phone.json` (later) by the phone app. Every other file belongs to the interface and loads with its screens. A volunteer can take one file, for example one app, without touching the rest.
+
+Not translated: text written for the agents (prompts, MCP tool descriptions, skills), logs, code, product names, and what people or agents write themselves.
 
 - **English is the source.** New text is always added to `locales/en/` first. A language may be partial: any key it does not have shows in English.
 - **`meta.json`** gives `name` (in English), `nativeName`, `dir` (`ltr`, or `rtl` for Arabic, Hebrew, Persian, Urdu…) and `status`. A new language starts as `draft`. It becomes `reviewed` only after a native speaker has checked it. When a computer is set to a language, Girru uses it automatically only if it is `reviewed`. A `draft` language is shown only when someone chooses it.
-- **Keys** are plain names such as `signInTitle`. In the app a key is written `<area>.<key>`, for example `signin.signInTitle`.
+- **Keys** are plain names such as `signInTitle`. In the code a key is written `<file>.<key>`, for example `signin.signInTitle`, `server.notFound` or `desktop.failedTitle`.
 - **Placeholders** such as `{name}` or `{count}` are filled in by the app. Keep them exactly; you may move them inside the sentence.
 - **Plural forms** use the key with `_one`, `_other` and, where your language needs them, `_zero`, `_two`, `_few` or `_many` (the CLDR plural forms). English has `_one` and `_other`; add the forms your language uses.
-- Girru picks the language from Settings or from the computer's language. Until the Language setting is in Settings, it follows the computer.
+- Girru picks the language from Settings or from the computer's language. Until the Language setting is in Settings, it follows the computer. The server answers in the language of the request (`Accept-Language`) when it has it. The desktop pages follow the computer's language, again only to a `reviewed` translation.
 
-Screens move to the language files one at a time. Today: sign-in and the setup window (`AuthBoundary.tsx`, `FirstRunSetup.tsx`, `PublicShell.tsx`). Other screens still have their text in the components. Moving a screen is a good first task: follow the items on the [Girru task board](https://github.com/orgs/Dpro-at/projects/3).
-
-The backend messages (`packages/backend/src/i18n/locales/en/`) and the desktop start pages (`packages/desktop/src/pages/`) are not in the shared folder yet.
+Text moves to the language files one part at a time. Today: sign-in and the setup window (`AuthBoundary.tsx`, `FirstRunSetup.tsx`, `PublicShell.tsx`), the server's general error messages, and the desktop window's pages (starting, could not start, permissions, uninstall, screen picker). Other screens and the desktop menus and dialogs still have their text in the code. Moving a screen is a good first task: follow the items on the [Girru task board](https://github.com/orgs/Dpro-at/projects/3).
 
 ### Translate a language
 
@@ -43,6 +50,10 @@ The backend messages (`packages/backend/src/i18n/locales/en/`) and the desktop s
 3. Add the file to `MOVED` in `packages/core-ui/scripts/i18n-check.cjs`. The check then refuses hard-coded words in it. Parts that are only for developers keep `lang="en"`.
 4. The English shown must stay exactly the same.
 
+Server words: add them to `locales/en/server.json` (or `server-<app>.json`) and use `getTranslator(request.locale)('server.<key>')` from `packages/backend/src/i18n/index.ts`.
+
+Desktop pages (`packages/desktop/src/pages/`): give each element its key with `data-t="desktop.<key>"` and keep its English text in the HTML; attributes use `data-t-attr="aria-label:desktop.<key>"`. Page scripts use `window.girruT('desktop.<key>', { name })`. The pages load `page-text.js` first.
+
 ### Check
 
 `node scripts/i18n-check.cjs` (in `packages/core-ui`, also run by the core UI tests) refuses:
@@ -53,7 +64,9 @@ The backend messages (`packages/backend/src/i18n/locales/en/`) and the desktop s
 - a bad `meta.json`;
 - English keys nothing uses;
 - keys the app uses that English lacks;
-- hard-coded words in a moved screen.
+- hard-coded words in a moved screen or a desktop page.
+
+Each part is checked against its own code: interface keys against `packages/core-ui/src`, server keys against `packages/backend/src`, desktop keys against `packages/desktop/src`.
 
 Right-to-left layout is still in progress: until the screens use logical CSS properties, an `rtl` language may look wrong.
 

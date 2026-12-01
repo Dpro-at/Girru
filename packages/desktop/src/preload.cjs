@@ -4,6 +4,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 if (window.location.protocol === 'file:') {
+  // I18N-01: the page's words (English underneath), applied by pages/page-text.js.
+  contextBridge.exposeInMainWorld('girruPageText', ipcRenderer.sendSync('girru:page-text'));
   contextBridge.exposeInMainWorld('dproDesktop', {
     enableNotifications: () => ipcRenderer.invoke('dpro:permissions-notifications'),
     notificationSettings: () => ipcRenderer.invoke('dpro:permissions-notification-settings'),

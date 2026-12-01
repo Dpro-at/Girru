@@ -21,6 +21,7 @@ const { startProblemOf, failedParams, workspaceStartReason } = require('./start-
 const { resolvePayload, backendArgs, checkPayload } = require('./payload.cjs');
 const { loadSettings, saveSettings, remoteOrigin } = require('./settings.cjs');
 const { installNabuEditor } = require('./nabu-editor.cjs');
+const { pageText } = require('./page-text.cjs');
 
 const discovery = require('./data-discovery.cjs');
 // Keep the existing profile before Electron derives storage from the display name.
@@ -122,6 +123,18 @@ ipcMain.handle('dpro:app-menu', (event, at) => {
   const x = Number.isFinite(at?.x) ? Math.max(0, Math.min(4000, Math.round(at.x))) : 8, y = Number.isFinite(at?.y) ? Math.max(0, Math.min(4000, Math.round(at.y))) : BAR_HEIGHT;
   Menu.getApplicationMenu()?.popup({ window: win, x, y });
   return null;
+});
+// I18N-01: the words for Girru's own local pages (pages/page-text.js), in the computer's language
+// when a reviewed translation exists. Only the app's own file pages ask; anything else gets nothing.
+let pageWords = null;
+ipcMain.on('girru:page-text', event => {
+  let own = false;
+  try { own = event.senderFrame === event.sender.mainFrame && new URL(event.senderFrame.url).protocol === 'file:' && event.senderFrame.url.startsWith(PAGES_URL); } catch { /* invalid frame */ }
+  if (own && !pageWords) {
+    const payload = resolvePayload({ packaged: app.isPackaged, resourcesPath: process.resourcesPath });
+    pageWords = pageText(payload.localesDir, app.getPreferredSystemLanguages());
+  }
+  event.returnValue = own ? pageWords : null;
 });
 const HEX = /^#[0-9a-f]{6}$/i;
 // The page tells the window its bar colours (light or dark), so the Windows buttons match the bar.

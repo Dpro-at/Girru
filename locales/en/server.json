@@ -5,6 +5,5 @@
   "notFound": "Resource not found",
   "conflict": "Resource conflict",
   "rateLimit": "Too many requests",
-  "internal": "Internal server error",
-  "invalidToken": "Invalid or expired token"
+  "internal": "Internal server error"
 }
