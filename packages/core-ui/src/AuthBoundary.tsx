@@ -152,7 +152,7 @@ function PasswordField({ id, value, onChange, disabled, create }: { id: string; 
 }
 /**
  * SIGNIN-01 board SI1: the Account step of "Set up Girru". A new owner: Continue with Google, or name, email and
- * password; the Terms come first either way. "Sign in" at the bottom joins a Girru account from another computer.
+ * password. The Terms are shown only for a new Girru account: first for email, after Google for a new Google email. "Sign in" at the bottom joins a Girru account from another computer.
  * Who Girru is for and what the company does are asked in the next setup step, for both ways.
  */
 function AccountStep({ client, setupCode, mode, setMode, notice, onNotice, onGoogle }: { client: SessionClient; setupCode: string | null; mode: 'create' | 'join'; setMode: (m: 'create' | 'join') => void; notice: keyof typeof ownerSetupNotices | null; onNotice: (n: keyof typeof ownerSetupNotices | null) => void; onGoogle: (setup: Parameters<SessionClient['loginGoogle']>[0]) => void }) {

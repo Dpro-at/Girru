@@ -1,3 +1,11 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {allowedGoogleAuth,googleAuthResponse} from '../src/google-auth-contract.js';
 const nonce='a'.repeat(43),flow={flowId:'disposable-flow',clientNonce:nonce};
 test('opaque Google flow references stay in bounded POST bodies and reject identity/token claims',()=>{assert.equal(allowedGoogleAuth('POST','/api/auth/google/start',{kind:'signin',clientNonce:nonce,legalAcceptance:{accepted:true,version:'test.1',contentSha256:'a'.repeat(64)}}),true);assert.equal(allowedGoogleAuth('GET','/api/auth/google/status?flowId=secret'),false);for(const key of ['idToken','accessToken','issuer','subject'])assert.equal(allowedGoogleAuth('POST','/api/auth/google/finish',{...flow,[key]:'untrusted'}),false);assert.equal(allowedGoogleAuth('POST','/api/auth/google/finish',{...flow,password:'x'}),false);assert.equal(allowedGoogleAuth('POST','/api/auth/google/link/finish',{...flow,password:'local-password'}),true);assert.deepEqual(googleAuthResponse('/api/auth/google/status',200,{available:false,secret:'discard'}),{available:false});assert.deepEqual(googleAuthResponse('/api/auth/google/status',200,{state:'ready',idToken:'discard'}),{state:'ready'});});
+test('Terms travel with Google only for a new account: unified setup may start without them, finish carries them only with account creation',()=>{const acceptance={accepted:true,version:'test.1',contentSha256:'a'.repeat(64)},setup={kind:'setup',clientNonce:nonce,setupToken:'s'.repeat(43)};
+ assert.equal(allowedGoogleAuth('POST','/api/auth/google/start',{...setup,unifiedWelcome:true}),true);
+ assert.equal(allowedGoogleAuth('POST','/api/auth/google/start',setup),false);
+ assert.equal(allowedGoogleAuth('POST','/api/auth/google/start',{...setup,legalAcceptance:acceptance}),true);
+ assert.equal(allowedGoogleAuth('POST','/api/auth/google/finish',{...flow,confirmAccountCreation:true,legalAcceptance:acceptance}),true);
+ assert.equal(allowedGoogleAuth('POST','/api/auth/google/finish',{...flow,legalAcceptance:acceptance}),false);
+ assert.equal(allowedGoogleAuth('POST','/api/auth/google/finish',{...flow,confirmAccountCreation:true,legalAcceptance:{...acceptance,accepted:false}}),false);
+ assert.equal(allowedGoogleAuth('POST','/api/auth/google/link/finish',{...flow,confirmAccountCreation:true,legalAcceptance:acceptance}),false);});
