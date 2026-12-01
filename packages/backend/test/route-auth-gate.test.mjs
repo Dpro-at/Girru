@@ -266,7 +266,6 @@ const OWNER_ONLY = [
   ['POST', '/api/database/query'], ['POST', '/api/database/restore'], ['GET', '/api/database/stats'],
   ['POST', '/api/sandbox/execute'], ['PUT', '/api/sandbox/config'],
   ['POST', '/api/system/restart'],
-  ['POST', '/api/browser/sessions'], ['POST', '/api/browser/sessions/:id/evaluate'],
   ['GET', '/api/claude-local/sessions'],
   ['POST', '/api/encryption/keys/rotate'], ['POST', '/api/vault/credentials'],
   ['POST', '/api/gateway/message'], ['GET', '/api/gateway/sessions/:userId'],

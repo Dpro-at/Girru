@@ -27,22 +27,6 @@
         {
           "name": "ask_coding_app",
           "fingerprint": null
-        },
-        {
-          "name": "browser_navigate",
-          "fingerprint": null
-        },
-        {
-          "name": "browser_extract",
-          "fingerprint": null
-        },
-        {
-          "name": "browser_screenshot",
-          "fingerprint": null
-        },
-        {
-          "name": "browser_interact",
-          "fingerprint": null
         }
       ],
       "memoryRead": [
@@ -67,6 +51,10 @@
         {
           "name": "Authorised project editing and installed test execution",
           "toolName": "ask_coding_app"
+        },
+        {
+          "name": "Browser app from the Store, to open and check web pages",
+          "toolName": "browser_workspace"
         }
       ]
     },
@@ -90,18 +78,6 @@
         {
           "name": "memory_search",
           "fingerprint": null
-        },
-        {
-          "name": "browser_navigate",
-          "fingerprint": null
-        },
-        {
-          "name": "browser_extract",
-          "fingerprint": null
-        },
-        {
-          "name": "browser_screenshot",
-          "fingerprint": null
         }
       ],
       "memoryRead": [
@@ -122,7 +98,12 @@
         "money": "off",
         "settings": "off"
       },
-      "requirements": []
+      "requirements": [
+        {
+          "name": "Browser app from the Store, to open and check web pages",
+          "toolName": "browser_workspace"
+        }
+      ]
     },
     {
       "name": "QA engineer",
@@ -143,22 +124,6 @@
         {
           "name": "memory_search",
           "fingerprint": null
-        },
-        {
-          "name": "browser_navigate",
-          "fingerprint": null
-        },
-        {
-          "name": "browser_extract",
-          "fingerprint": null
-        },
-        {
-          "name": "browser_screenshot",
-          "fingerprint": null
-        },
-        {
-          "name": "browser_interact",
-          "fingerprint": null
         }
       ],
       "memoryRead": [
@@ -179,7 +144,12 @@
         "money": "off",
         "settings": "off"
       },
-      "requirements": []
+      "requirements": [
+        {
+          "name": "Browser app from the Store, to open and check web pages",
+          "toolName": "browser_workspace"
+        }
+      ]
     },
     {
       "name": "Test automation engineer",
@@ -257,22 +227,6 @@
         {
           "name": "ask_coding_app",
           "fingerprint": null
-        },
-        {
-          "name": "browser_navigate",
-          "fingerprint": null
-        },
-        {
-          "name": "browser_extract",
-          "fingerprint": null
-        },
-        {
-          "name": "browser_screenshot",
-          "fingerprint": null
-        },
-        {
-          "name": "browser_interact",
-          "fingerprint": null
         }
       ],
       "memoryRead": [
@@ -297,6 +251,10 @@
         {
           "name": "Authorised project editing and installed test execution",
           "toolName": "ask_coding_app"
+        },
+        {
+          "name": "Browser app from the Store, to open and check web pages",
+          "toolName": "browser_workspace"
         }
       ]
     },
