@@ -126,8 +126,9 @@ test('check script: each part owns its files, and desktop pages need a data-t ke
     fs.writeFileSync(js, "a.textContent = t('desktop.a'); b.textContent += ` ${t('desktop.b')}`; c.textContent = 'Loose words';");
     assert.deepEqual(hardCodedPage(js), ['page.js: "Loose words"']);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
-  const src = path.join(os.tmpdir(), `keys-${process.pid}.html`);
+  const keysDir = fs.mkdtempSync(path.join(os.tmpdir(), 'keys-'));
+  const src = path.join(keysDir, 'page.html');
   fs.writeFileSync(src, '<b data-t="desktop.a"></b><i data-t-attr="title:desktop.b;aria-label:desktop.c"></i>');
   try { assert.deepEqual(checkKeys({ desktop: { a: '', b: '', c: '', d: '' } }, [src]), ['locales/en/desktop.json: "d" is not used anywhere']); }
-  finally { fs.rmSync(src, { force: true }); }
+  finally { fs.rmSync(keysDir, { recursive: true, force: true }); }
 });

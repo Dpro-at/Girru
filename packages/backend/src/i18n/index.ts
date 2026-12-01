@@ -101,7 +101,7 @@ export function pickServerLanguage(header: unknown, available: Iterable<string> 
 
 // Extensions' own translations (i18next, `{{name}}` placeholders).
 const extensionI18n: i18n = i18next.createInstance();
-void extensionI18n.init({ lng: 'en', fallbackLng: 'en', resources: {}, interpolation: { escapeValue: false }, showSupportNotice: false });
+void extensionI18n.init({ lng: 'en', fallbackLng: 'en', resources: {}, interpolation: { escapeValue: false } });
 
 export type ServerTranslate = (key: string, vars?: Record<string, unknown>) => string;
 

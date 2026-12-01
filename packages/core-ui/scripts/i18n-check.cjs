@@ -150,12 +150,13 @@ function hardCodedPage(file) {
   const text = fs.readFileSync(file, 'utf8');
   const name = path.basename(file);
   if (file.endsWith('.html')) {
-    const body = text.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, '');
-    for (const m of body.matchAll(/<([a-z0-9]+)((?:[^>"']|"[^"]*"|'[^']*')*)>([^<]+)/gi)) {
+    // This only reads the app's own pages; script and style contents are skipped, never removed.
+    for (const m of text.matchAll(/<([a-z0-9]+)((?:[^>"']|"[^"]*"|'[^']*')*)>([^<]+)/gi)) {
+      if (['script', 'style'].includes(m[1].toLowerCase())) continue;
       const words = m[3].replace(/\s+/g, ' ').trim();
-      if (/[A-Za-z]{2,}/.test(words) && !NAMES.has(words) && !/\bdata-t="/.test(m[2]) && !/^\//.test(m[1])) found.push(`${name}: "${words}"`);
+      if (/[A-Za-z]{2,}/.test(words) && !NAMES.has(words) && !/\bdata-t="/.test(m[2])) found.push(`${name}: "${words}"`);
     }
-    for (const m of body.matchAll(/<[a-z0-9]+((?:[^>"']|"[^"]*"|'[^']*')*)>/gi)) {
+    for (const m of text.matchAll(/<[a-z0-9]+((?:[^>"']|"[^"]*"|'[^']*')*)>/gi)) {
       const attrs = m[1];
       const translated = (/data-t-attr="([^"]*)"/.exec(attrs)?.[1] ?? '').split(';').map(p => p.split(':')[0].trim());
       for (const a of attrs.matchAll(/\b(aria-label|placeholder|title|alt|aria-valuetext)="([^"]*)"/g)) {
