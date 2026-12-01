@@ -205,7 +205,6 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
   const nav = <nav className="chat-nav" aria-label="Chat places">
     {onNewChat && navItem('new', 'compose', 'New chat', onNewChat, false, 0, '⌘N')}
     {navItem('search', 'search', 'Search', () => { setSearchOpen(v => !v || !!query); setTimeout(() => searchBox.current?.focus(), 0); }, searchOpen || !!query, 0, '⌘F')}
-    {navItem('projects', 'folder', 'Projects', () => setPlace(place === 'projects' ? 'recents' : 'projects'), place === 'projects')}
     {navItem('scheduled', 'clock', 'Scheduled', () => setPlace(place === 'scheduled' ? 'recents' : 'scheduled'), place === 'scheduled', view.scheduled.length)}
   </nav>;
   const header = (searchOpen || query) ? <div className="chat-sidebar-top">

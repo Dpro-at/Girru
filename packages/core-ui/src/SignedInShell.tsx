@@ -7,7 +7,7 @@ import {AppUpdateNotice} from './AppUpdateNotice';
 import {ReportsPage} from './ReportsPage';
 import {BrowserWorkspace,type BrowserActiveTab} from './BrowserWorkspace';
 import {BROWSER_APP_PATH,type PageRequest} from './browser-app-contract.js';
-import {Notice as QuietNotice,Sheet} from './desktop-ui';
+import {Notice as QuietNotice,Sheet,ContextMenu,useMenu} from './desktop-ui';
 import {ScheduleTaskSheet} from './ScheduleTaskSheet';
 import {useBrowserApp} from './browser-app';
 import {PersonalityLibrary} from './PersonalityLibrary';
@@ -298,6 +298,9 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   const active = chatState?.conversations.find(c => c.id === chatState.activeId);
   // CHAT-BUILD-01 stage 2 (CH1): the top bar names the chat and, muted, its project (hover = full path; a click opens Details › Place).
   const activeProject = active?.projectId ? chatState?.projects.find(p => p.id === active.projectId) : undefined;
+  // CHAT-MODES-01: the chat's name in the title bar opens its menu; Rename edits it in place.
+  const titleMenu = useMenu();
+  const [renamingTitle, setRenamingTitle] = useState(false);
   const pageTitle = page === 'computers'?'Computers':page === 'browser'?'Browser':page === 'rules'?'Rules':page === 'code'?'Code':page === 'store'?'App Store':page === 'library'?'Library':page === 'personalities'?'Personalities':page === 'trading'?'Trading':page === 'marketing'?'Marketing':page === 'security'?'Security':page === 'specialties'?'Specialties':page === 'chat' && active ? (active.title || 'Chat') : page === 'skills' ? 'Skills' : page === 'mcp' ? 'MCP connections' : page === 'terminal' ? 'Terminal' : pages.find(p => p.key === page)?.label ?? '';
   const footer=footerFor(client);
   const {prefs:footerPrefsNow}=useSyncExternalStore(footer.subscribe,footer.getSnapshot,footer.getSnapshot);
@@ -324,15 +327,26 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
       </div>
       {/* CHAT-MODES-01: one switch for the three ways of working: Chat, Meeting and Code. */}
       {!phone && chat && <div className="titlebar-modes" role="radiogroup" aria-label="Chat, Meeting or Code">
-        <button type="button" role="radio" aria-checked={page === 'chat' && places.place !== 'meetings'} aria-label="Chat" title="Chat" onClick={() => { chatPlace.set(places.place === 'meetings' ? 'recents' : places.place); setPage('chat'); }}><UiIcon name="message" size={14}/></button>
+        <button type="button" role="radio" aria-checked={page === 'chat' && (places.place === 'recents' || places.place === 'scheduled')} aria-label="Chat" title="Chat" onClick={() => { if (places.place === 'meetings' || places.place === 'projects') chatPlace.set('recents'); setPage('chat'); }}><UiIcon name="message" size={14}/></button>
         <button type="button" role="radio" aria-checked={page === 'chat' && places.place === 'meetings'} aria-label="Meeting" title="Meetings" onClick={() => { chatPlace.set('meetings'); setPage('chat'); }}><UiIcon name="users" size={14}/></button>
-        {owner && (nativeEditor || codeMissing) && <button type="button" role="radio" aria-checked={page === 'code'} aria-label="Code" title={nativeEditor ? 'Code' : 'Code · get it from the App Store'} onClick={() => void (nativeEditor ? openCode() : openCodeInStore())}><UiIcon name="code" size={14}/></button>}
+        {/* Code is the chats inside projects; the Code editor keeps its own place (footer, Open in Code). */}
+        <button type="button" role="radio" aria-checked={page === 'chat' && places.place === 'projects'} aria-label="Code" title="Code: projects and their chats" onClick={() => { chatPlace.set('projects'); setPage('chat'); }}><UiIcon name="code" size={14}/></button>
       </div>}
-      <p className="titlebar-title">{page === 'chat' && activeProject && <span className="titlebar-tile" aria-hidden="true"><UiIcon name="folder" size={12}/></span>}{pageTitle}{page === 'chat' && activeProject && <button type="button" className="titlebar-project" title={activeProject.folder ?? activeProject.name} aria-label={`${activeProject.name} · show its folder in Details`} onClick={() => setPlaceRequest(n => n + 1)}>{activeProject.name}</button>}</p>
+      <p className="titlebar-title">{page === 'chat' && activeProject && <span className="titlebar-tile" aria-hidden="true"><UiIcon name="folder" size={12}/></span>}{page === 'chat' && active && chat ? (renamingTitle
+        ? <input className="titlebar-rename" autoFocus aria-label="Chat name" defaultValue={active.title ?? ''} maxLength={120}
+            onKeyDown={e => { if (e.key === 'Enter') { void chat.rename(active.id, e.currentTarget.value); setRenamingTitle(false); } else if (e.key === 'Escape') setRenamingTitle(false); }}
+            onBlur={e => { if (e.currentTarget.value !== (active.title ?? '')) void chat.rename(active.id, e.currentTarget.value); setRenamingTitle(false); }}/>
+        : <button type="button" className="titlebar-chat" aria-haspopup="menu" title="Rename, pin or archive this chat" onClick={e => titleMenu.at(e, [
+            { label: 'Rename', icon: 'pencil', run: () => setRenamingTitle(true) },
+            { label: active.pinned ? 'Unpin' : 'Pin', icon: 'pin', run: () => void chat.pin(active.id, !active.pinned) },
+            'sep',
+            { label: active.archived ? 'Unarchive' : 'Archive', icon: 'archive', run: () => void chat.archive(active.id, !active.archived) },
+          ])}>{pageTitle}<UiIcon name="chevron-down" size={12}/></button>) : pageTitle}{page === 'chat' && activeProject && <button type="button" className="titlebar-project" title={activeProject.folder ?? activeProject.name} aria-label={`${activeProject.name} · show its folder in Details`} onClick={() => setPlaceRequest(n => n + 1)}>{activeProject.name}</button>}</p>
       {/* CH1/SH1: Commands sits in the middle of the title bar; the theme lives in Settings › General and in Commands. */}
       {!phone&&<button type="button" className="titlebar-cmdk" onClick={() => {if(page==='code'&&window.dproApp?.nabu?.showCommands)void window.dproApp.nabu.showCommands();else setPalette(true);}} aria-label={page==='code'?'Code commands':'Search or run a command (⌘K)'}><UiIcon name="search" size={13}/>Commands<kbd>⌘K</kbd></button>}
       {owner && mode === 'live' && <AppUpdateNotice onOpen={()=>openSettings('about')}/>}
       <div className="titlebar-tools end" ref={setTitleSlot}/>
+      <ContextMenu menu={titleMenu.menu} onClose={titleMenu.close}/>
     </header>
     <aside className="sidebar">
       {/* The open section owns the sidebar: the chat list only in Chat; other sections render their places into the slot. */}

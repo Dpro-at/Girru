@@ -4544,3 +4544,17 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .titlebar-modes button:hover { color:var(--text); }
 .titlebar-modes button[aria-checked="true"] { background:var(--surface); color:var(--text); box-shadow:0 1px 2px #0004; }
 .titlebar-tools .tool:disabled { opacity:.35; }
+.titlebar-chat { display:inline-flex; align-items:center; gap:6px; max-inline-size:420px; border:0; border-radius:6px; padding:3px 8px; background:transparent; color:var(--text); font:inherit; font-weight:600; -webkit-app-region:no-drag; }
+.titlebar-chat:hover { background:color-mix(in srgb, var(--text) 8%, transparent); }
+.titlebar-chat svg { color:var(--text-3); flex:none; }
+.titlebar-rename { inline-size:280px; block-size:26px; border-radius:6px; padding:0 8px; font:inherit; -webkit-app-region:no-drag; }
+/* CHAT-MODES-01: the right panel as its own column: each part separated by a thin line, a clear heading, roomier rows;
+   the icons in a row sit plain (no filled square), as in a desktop chat app. */
+.app-shell .chat-details { background:color-mix(in srgb, var(--text) 2.5%, var(--canvas)); border-inline-start:1px solid var(--border); }
+.app-shell .details-part { border-block-end:1px solid var(--border); padding:12px 0; }
+.app-shell .details-part:last-child { border-block-end:0; }
+.app-shell .details-head { min-block-size:28px; }
+.app-shell .details-fold { font-size:13px; font-weight:600; color:var(--text); }
+.app-shell .chat-details .details-row { padding:6px 4px; font-size:13px; }
+.app-shell .chat-details .details-row b { font-size:13px; }
+.app-shell .chat-details .details-icon { background:transparent; color:var(--text-3); }

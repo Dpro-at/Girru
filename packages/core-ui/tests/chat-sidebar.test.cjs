@@ -94,7 +94,7 @@ test('meetings have their own section by their names, never under a project or O
   assert.deepEqual(v.projects.get(P).map(c => c.title), ['Chat 4']);
 });
 
-test('CHAT-MODES-01: a project chat shows the Projects place; any other chat shows Recents, with Projects and Scheduled as places', () => {
+test('CHAT-MODES-01: a project chat shows the Projects place; any other chat shows Recents, with Scheduled as a place', () => {
   const proj = { id: P, name: 'Girru', folder: '/fiction/girru' };
   const list = [chat(1, { projectId: P, title: 'Fix the footer' }), chat(2, { title: 'Hello' }), chat(3, { title: 'Weekly sync', meeting: { id: 'm1', state: 'active' } })];
   const render = activeId => { const state = { access: 'ready', listPhase: 'ready', conversations: list, projects: [proj], activeId, runId: null, sidebar: DEFAULT_PREFS, projectFilter: '' };
@@ -102,7 +102,7 @@ test('CHAT-MODES-01: a project chat shows the Projects place; any other chat sho
     return renderToStaticMarkup(React.createElement(ConversationList, { controller, onOpen() {} })); };
   const projects = render(list[0].id);
   assert.doesNotMatch(projects, /chat-mode-switch/, 'no second Chat / Code switch in the sidebar');
-  assert.match(projects, /aria-pressed="true" title="Projects"/);
+  assert.doesNotMatch(projects, /title="Projects"/, 'Projects is the title bar Code switch, not a sidebar place');
   assert.match(projects, /class="chat-project-row"[^>]*title="Girru · \/fiction\/girru"/);
   assert.doesNotMatch(projects, />Hello</); assert.doesNotMatch(projects, />Weekly sync</);
   const recents = render(list[1].id);
