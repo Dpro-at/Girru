@@ -8,6 +8,7 @@ import type { ChatSearchController, ChatSearchState } from './chat-search';
 import { validQuery } from './chat-search-contract.js';
 import { SearchResults } from './ChatSearch';
 import { UiIcon, type UiIconName } from './ui-icons';
+import { chatPlace, type ChatPlace } from './chat-place';
 import { ContextMenu, Notice, Sheet, useMenu } from './desktop-ui';
 import type { MenuItem } from './desktop-ui';
 import { ContinueElsewhere, canRevealFolder, openChatWindow, revealFolder } from './chat-actions';
@@ -91,11 +92,15 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
   const chats = s.conversations as readonly Chat[];
   const view = useMemo(() => sections(chats, s.projects.map(p => p.id), q), [chats, s.projects, q]);
   // CHAT-MODES-01: the sidebar shows one place at a time: Recents (ordinary chats), Projects, Meetings or Scheduled.
-  const placeOf = (): ChatPlace => { const pid = s.conversations.find(c => c.id === s.activeId)?.projectId; return pid && s.projects.some(p => p.id === pid) ? 'projects' : sidebarPlace.place === 'projects' && s.activeId ? 'recents' : sidebarPlace.place; };
-  const [place, setPlaceState] = useState<ChatPlace>(placeOf);
-  const setPlace = (p: ChatPlace) => { sidebarPlace.place = p; setPlaceState(p); };
+  // The place is shared with the title bar's Chat · Meeting switch (chat-place.ts).
+  const stored = useSyncExternalStore(chatPlace.subscribe, chatPlace.getSnapshot, chatPlace.getSnapshot).place;
+  const openProject = (() => { const pid = s.conversations.find(c => c.id === s.activeId)?.projectId; return !!pid && s.projects.some(p => p.id === pid); })();
+  // Before the first effect (and in a static render) a project chat already shows Projects.
+  const place: ChatPlace = openProject && stored === 'recents' ? 'projects' : stored;
+  const setPlace = (p: ChatPlace) => chatPlace.set(p);
   // Opening a chat of a project shows Projects; opening another chat from Projects shows Recents.
   const activeProject = s.conversations.find(c => c.id === s.activeId)?.projectId ?? null;
+  useEffect(() => { chatPlace.visited(s.activeId); }, [s.activeId]);
   useEffect(() => { if (!s.activeId) return; const inProject = !!activeProject && s.projects.some(p => p.id === activeProject); if (inProject && place !== 'projects') setPlace('projects'); else if (!inProject && place === 'projects') setPlace('recents'); }, [s.activeId, activeProject]);
 
   const open = (c: Chat) => { void controller.open(c.id); onOpen(); };
@@ -201,7 +206,6 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
     {onNewChat && navItem('new', 'compose', 'New chat', onNewChat, false, 0, '⌘N')}
     {navItem('search', 'search', 'Search', () => { setSearchOpen(v => !v || !!query); setTimeout(() => searchBox.current?.focus(), 0); }, searchOpen || !!query, 0, '⌘F')}
     {navItem('projects', 'folder', 'Projects', () => setPlace(place === 'projects' ? 'recents' : 'projects'), place === 'projects')}
-    {navItem('meetings', 'users', 'Meetings', () => setPlace(place === 'meetings' ? 'recents' : 'meetings'), place === 'meetings', view.meetings.length)}
     {navItem('scheduled', 'clock', 'Scheduled', () => setPlace(place === 'scheduled' ? 'recents' : 'scheduled'), place === 'scheduled', view.scheduled.length)}
   </nav>;
   const header = (searchOpen || query) ? <div className="chat-sidebar-top">
@@ -243,9 +247,7 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
 }
 
 const title = (c: Conversation) => c.title || c.preview || 'New chat';
-export type ChatPlace = 'recents' | 'projects' | 'meetings' | 'scheduled';
-/** The place shown in this window (it follows the chat you open). */
-const sidebarPlace: { place: ChatPlace } = { place: 'recents' };
+
 
 /** Splits the chats into the sidebar sections (a chat may also show under Running now). */
 export function sections(chats: readonly Chat[], projectIds: readonly string[], q = '') {

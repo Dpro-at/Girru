@@ -4538,3 +4538,9 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 /* Type icon on the right, and none for a plain chat. */
 .app-shell .chat-sidebar .chat-row-type { order:9; margin-inline-start:auto; color:var(--text-3); }
 .app-shell .chat-sidebar .chat-row-type[aria-label="Chat"] { display:none; }
+/* CHAT-MODES-01: Chat · Meeting · Code in the title bar, a small quiet segmented switch. */
+.titlebar-modes { display:inline-grid; grid-auto-flow:column; gap:2px; padding:2px; margin-inline-start:6px; border-radius:8px; background:color-mix(in srgb, var(--text) 7%, transparent); -webkit-app-region:no-drag; }
+.titlebar-modes button { display:flex; align-items:center; justify-content:center; inline-size:30px; block-size:24px; border:0; border-radius:6px; background:transparent; color:var(--text-3); }
+.titlebar-modes button:hover { color:var(--text); }
+.titlebar-modes button[aria-checked="true"] { background:var(--surface); color:var(--text); box-shadow:0 1px 2px #0004; }
+.titlebar-tools .tool:disabled { opacity:.35; }

@@ -50,6 +50,7 @@ import type { MemorySettingsPane } from './MemorySettings';
 import { SkillsSection, TerminalSection } from './ToolSections';
 import { Icon } from './icons';
 import type { IconName } from './icons';
+import { chatPlace } from './chat-place';
 import { UiIcon } from './ui-icons';
 import { CommandPalette } from './CommandPalette';
 import { NewPhoneNotice, SidebarPhoneButton } from './PhonePairing';
@@ -150,6 +151,10 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   useEffect(()=>{chat?.setOrigin(page==='browser'&&browserChat&&browserTab?.agentId==='owner'&&browserTab.url?{kind:'browser',title:browserTab.title.slice(0,200),url:bareAddress(browserTab.url)}:null);},[chat,page,browserChat,browserTab?.id,browserTab?.title,browserTab?.url]);
   const [connect, setConnect] = useState(false);
   useAppNavigation(destination => { if (destination === 'connect') { setConnect(true); return; } if (destination === 'new-chat') { chat?.newChat(); setPage('chat'); } else setPage(destination === 'home' ? 'chat' : destination); });
+  const places = useSyncExternalStore(chatPlace.subscribe, chatPlace.getSnapshot, chatPlace.getSnapshot);
+  const goStep = (by: -1 | 1) => { const id = chatPlace.step(by); if (id && chat) { setPage('chat'); void chat.open(id); } };
+  useEffect(() => { const key = (e: KeyboardEvent) => { if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || (e.key !== '[' && e.key !== ']')) return; e.preventDefault(); goStep(e.key === '[' ? -1 : 1); };
+    window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key); }, [chat]);
   // A window opened for one chat (⌘O) carries `#chat=<id>`: open that chat once the list is in.
   useEffect(() => { const c = new ConversationsController(client); setChat(c); const linked = chatFromLink(window.location.hash);
     void c.load().then(() => {
@@ -313,7 +318,16 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
       {browser.problem&&<span role="alert">{browser.problem}</span>}{!phone&&<WorkspaceModes onModeChange={mode=>{if(mode==='code')setPage('code');else if(page==='code')setPage('chat');}}/>}
       <div className="titlebar-tools">
         <button type="button" className="tool" aria-label={phone ? (rail ? 'Close the chat list' : 'Chats') : rail ? 'Hide the sidebar' : 'Show the sidebar'} title={phone ? undefined : rail ? 'Hide the sidebar (⌘\\)' : 'Show the sidebar (⌘\\)'} aria-pressed={rail} onClick={() => setRail(v => !v)}><UiIcon name="sidebar" size={14}/></button>
+        {/* CHAT-MODES-01: Back and Forward through the chats opened in this window. */}
+        {!phone && chat && <><button type="button" className="tool" aria-label="Back" title="Back (⌘[)" disabled={!places.at || places.at <= 0} onClick={() => goStep(-1)}><UiIcon name="chevron-left" size={14}/></button>
+          <button type="button" className="tool" aria-label="Forward" title="Forward (⌘])" disabled={places.at < 0 || places.at >= places.history.length - 1} onClick={() => goStep(1)}><UiIcon name="chevron" size={14}/></button></>}
       </div>
+      {/* CHAT-MODES-01: one switch for the three ways of working: Chat, Meeting and Code. */}
+      {!phone && chat && <div className="titlebar-modes" role="radiogroup" aria-label="Chat, Meeting or Code">
+        <button type="button" role="radio" aria-checked={page === 'chat' && places.place !== 'meetings'} aria-label="Chat" title="Chat" onClick={() => { chatPlace.set(places.place === 'meetings' ? 'recents' : places.place); setPage('chat'); }}><UiIcon name="message" size={14}/></button>
+        <button type="button" role="radio" aria-checked={page === 'chat' && places.place === 'meetings'} aria-label="Meeting" title="Meetings" onClick={() => { chatPlace.set('meetings'); setPage('chat'); }}><UiIcon name="users" size={14}/></button>
+        {owner && (nativeEditor || codeMissing) && <button type="button" role="radio" aria-checked={page === 'code'} aria-label="Code" title={nativeEditor ? 'Code' : 'Code · get it from the App Store'} onClick={() => void (nativeEditor ? openCode() : openCodeInStore())}><UiIcon name="code" size={14}/></button>}
+      </div>}
       <p className="titlebar-title">{page === 'chat' && activeProject && <span className="titlebar-tile" aria-hidden="true"><UiIcon name="folder" size={12}/></span>}{pageTitle}{page === 'chat' && activeProject && <button type="button" className="titlebar-project" title={activeProject.folder ?? activeProject.name} aria-label={`${activeProject.name} · show its folder in Details`} onClick={() => setPlaceRequest(n => n + 1)}>{activeProject.name}</button>}</p>
       {/* CH1/SH1: Commands sits in the middle of the title bar; the theme lives in Settings › General and in Commands. */}
       {!phone&&<button type="button" className="titlebar-cmdk" onClick={() => {if(page==='code'&&window.dproApp?.nabu?.showCommands)void window.dproApp.nabu.showCommands();else setPalette(true);}} aria-label={page==='code'?'Code commands':'Search or run a command (⌘K)'}><UiIcon name="search" size={13}/>Commands<kbd>⌘K</kbd></button>}

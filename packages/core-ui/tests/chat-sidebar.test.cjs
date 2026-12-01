@@ -84,7 +84,7 @@ test('the sidebar layout is saved per person through the backend, never in brows
   assert.doesNotMatch(src, /localStorage|sessionStorage/);
 });
 
-test('normal, scheduled and meeting chats share sidebar rows with explicit type markers',()=>{const list=[chat(1),chat(2,{schedule:{next:'Tomorrow',paused:false}}),chat(3,{meeting:{id:'meeting-3',state:'active'}})],state={access:'ready',listPhase:'ready',conversations:list,projects:[],activeId:null,runId:null,sidebar:DEFAULT_PREFS};const controller={subscribe:()=>()=>{},getSnapshot:()=>state,loadSidebar(){},saveSidebar(){}};const html=renderToStaticMarkup(React.createElement(ConversationList,{controller,onOpen(){}}));assert.match(html,/class="chat-row-type" aria-label="Chat"/);assert.match(html,/class="chat-row-type" aria-label="Scheduled chat"/);assert.doesNotMatch(html,/class="chat-row-type" aria-label="Meeting"/,'CHAT-MODES-01: meetings are not mixed into Recents');assert.match(html,/<span>Meetings<\/span><span class="chat-row-time">1<\/span>/,'the Meetings place counts them');const wire=conversationResponse('/api/chat/conversations',200,{conversations:[{...list[2],meeting:{id:'meeting-3',state:'active',private:'secret'}}]}).conversations[0];assert.deepEqual(wire.meeting,{id:'meeting-3',state:'active'});assert.doesNotMatch(JSON.stringify(wire),/secret/);assert.equal(conversationResponse('/api/chat/conversations',200,{conversations:[{...list[2],meeting:{id:'../bad',state:'active'}}]}).conversations[0].meeting,undefined);});
+test('normal, scheduled and meeting chats share sidebar rows with explicit type markers',()=>{const list=[chat(1),chat(2,{schedule:{next:'Tomorrow',paused:false}}),chat(3,{meeting:{id:'meeting-3',state:'active'}})],state={access:'ready',listPhase:'ready',conversations:list,projects:[],activeId:null,runId:null,sidebar:DEFAULT_PREFS};const controller={subscribe:()=>()=>{},getSnapshot:()=>state,loadSidebar(){},saveSidebar(){}};const html=renderToStaticMarkup(React.createElement(ConversationList,{controller,onOpen(){}}));assert.match(html,/class="chat-row-type" aria-label="Chat"/);assert.match(html,/class="chat-row-type" aria-label="Scheduled chat"/);assert.doesNotMatch(html,/class="chat-row-type" aria-label="Meeting"/,'CHAT-MODES-01: meetings are not mixed into Recents');assert.doesNotMatch(html,/<span>Meetings<\/span>/,'Meetings is in the title bar switch, not the sidebar');const wire=conversationResponse('/api/chat/conversations',200,{conversations:[{...list[2],meeting:{id:'meeting-3',state:'active',private:'secret'}}]}).conversations[0];assert.deepEqual(wire.meeting,{id:'meeting-3',state:'active'});assert.doesNotMatch(JSON.stringify(wire),/secret/);assert.equal(conversationResponse('/api/chat/conversations',200,{conversations:[{...list[2],meeting:{id:'../bad',state:'active'}}]}).conversations[0].meeting,undefined);});
 
 test('meetings have their own section by their names, never under a project or Other chats', () => {
   const meeting = { id: 'm1', state: 'active' };
@@ -94,7 +94,7 @@ test('meetings have their own section by their names, never under a project or O
   assert.deepEqual(v.projects.get(P).map(c => c.title), ['Chat 4']);
 });
 
-test('CHAT-MODES-01: a project chat shows the Projects place; any other chat shows Recents, with Meetings and Scheduled as places', () => {
+test('CHAT-MODES-01: a project chat shows the Projects place; any other chat shows Recents, with Projects and Scheduled as places', () => {
   const proj = { id: P, name: 'Girru', folder: '/fiction/girru' };
   const list = [chat(1, { projectId: P, title: 'Fix the footer' }), chat(2, { title: 'Hello' }), chat(3, { title: 'Weekly sync', meeting: { id: 'm1', state: 'active' } })];
   const render = activeId => { const state = { access: 'ready', listPhase: 'ready', conversations: list, projects: [proj], activeId, runId: null, sidebar: DEFAULT_PREFS, projectFilter: '' };
@@ -107,6 +107,6 @@ test('CHAT-MODES-01: a project chat shows the Projects place; any other chat sho
   assert.doesNotMatch(projects, />Hello</); assert.doesNotMatch(projects, />Weekly sync</);
   const recents = render(list[1].id);
   assert.match(recents, />Recents</); assert.match(recents, />Hello</);
-  assert.match(recents, /<span>Meetings<\/span><span class="chat-row-time">1<\/span>/); assert.match(recents, /<span>Scheduled<\/span>/);
+  assert.doesNotMatch(recents, /<span>Meetings<\/span>/, 'Meetings is in the title bar switch'); assert.match(recents, /<span>Scheduled<\/span>/);
   assert.doesNotMatch(recents, /class="chat-project-row"/); assert.doesNotMatch(recents, />Weekly sync</);
 });
