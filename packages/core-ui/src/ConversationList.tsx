@@ -101,7 +101,8 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
   // Opening a chat of a project shows Projects; opening another chat from Projects shows Recents.
   const activeProject = s.conversations.find(c => c.id === s.activeId)?.projectId ?? null;
   useEffect(() => { chatPlace.visited(s.activeId); }, [s.activeId]);
-  useEffect(() => { if (!s.activeId) return; const inProject = !!activeProject && s.projects.some(p => p.id === activeProject); if (inProject && place !== 'projects') setPlace('projects'); else if (!inProject && place === 'projects') setPlace('recents'); }, [s.activeId, activeProject]);
+  // The title bar switch reads the same store, so it always matches the list (a project chat = Code).
+  useEffect(() => { if (!s.activeId) return; const inProject = !!activeProject && s.projects.some(p => p.id === activeProject); if (inProject && stored !== 'projects') setPlace('projects'); else if (!inProject && stored === 'projects') setPlace('recents'); }, [s.activeId, activeProject]);
 
   const open = (c: Chat) => { void controller.open(c.id); onOpen(); };
   const archive = async (c: Chat, archived: boolean) => {

@@ -277,7 +277,8 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
   }, []);
   // CHAT-BUILD-01 stage 3 (CH5): a new chat opens at once, in the project you are in — no dialog.
-  const newChat = () => { const c = chat?.getSnapshot(); const p = c?.conversations.find(x => x.id === c.activeId)?.projectId ?? c?.projectFilter ?? ''; chat?.filterProject(p); chat?.newChat(); setPage('chat'); };
+  // CHAT-MODES-01: a new chat in Chat (or Meeting) has no project; in Code it stays in the project of the open chat.
+  const newChat = () => { const c = chat?.getSnapshot(); const p = chatPlace.getSnapshot().place === 'projects' ? c?.conversations.find(x => x.id === c.activeId)?.projectId ?? c?.projectFilter ?? '' : ''; if (p === '' && chatPlace.getSnapshot().place === 'meetings') chatPlace.set('recents'); chat?.filterProject(p); chat?.newChat(); setPage('chat'); };
   const commands: Command[] = [
     ...pages.filter(p=>p.key!=='genvr'&&(p.key!=='approvals'||user.role!=='guest')&&(p.key!=='runs'||user.role!=='guest')&&(!['library','reports'].includes(p.key)||user.role==='owner')).map(p => ({ id: `go-${p.key}`, group: 'Go to', label: p.label, icon:p.icon==='board'||p.icon==='book'||p.icon==='play'?<UiIcon name={p.icon} size={14}/>:<Icon name={p.icon}/>, run: () => setPage(p.key) })),
     ...tools.map(t=>({...t,id:'tool-'+t.id,group:'Tools',keywords:t.id==='terminal'?'console shell':t.id==='genvr'?'spaces worlds':'editor'})),
@@ -321,9 +322,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
       {browser.problem&&<span role="alert">{browser.problem}</span>}{!phone&&<WorkspaceModes onModeChange={mode=>{if(mode==='code')setPage('code');else if(page==='code')setPage('chat');}}/>}
       <div className="titlebar-tools">
         <button type="button" className="tool" aria-label={phone ? (rail ? 'Close the chat list' : 'Chats') : rail ? 'Hide the sidebar' : 'Show the sidebar'} title={phone ? undefined : rail ? 'Hide the sidebar (⌘\\)' : 'Show the sidebar (⌘\\)'} aria-pressed={rail} onClick={() => setRail(v => !v)}><UiIcon name="sidebar" size={14}/></button>
-        {/* CHAT-MODES-01: Back and Forward through the chats opened in this window. */}
-        {!phone && chat && <><button type="button" className="tool" aria-label="Back" title="Back (⌘[)" disabled={!places.at || places.at <= 0} onClick={() => goStep(-1)}><UiIcon name="chevron-left" size={14}/></button>
-          <button type="button" className="tool" aria-label="Forward" title="Forward (⌘])" disabled={places.at < 0 || places.at >= places.history.length - 1} onClick={() => goStep(1)}><UiIcon name="chevron" size={14}/></button></>}
+        {/* CHAT-MODES-01: Back and Forward through the opened chats are keyboard only (⌘[ and ⌘]). */}
       </div>
       {/* CHAT-MODES-01: one switch for the three ways of working: Chat, Meeting and Code. */}
       {!phone && chat && <div className="titlebar-modes" role="radiogroup" aria-label="Chat, Meeting or Code">
