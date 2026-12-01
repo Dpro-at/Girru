@@ -698,3 +698,7 @@ workspace account listing was also verified read-only against SEO Agent; this di
 not reconnect platforms, change accounts or publish content.
 
 Continuation: [Marketing integration handoff](../../docs/MARKETING_HANDOFF.md).
+
+## First run: the AI tools terminal
+
+In the **Your AI tools** step, **Sign in** and **Install** run the tool's command in Girru's terminal, which opens as a panel on the right of the setup window. Drag the line between the list and the panel to resize it (360 px up to 70% of the window). The width is kept on this computer, and a double-click on the line restores the default. **Maximize** (⇧⌘↩, or ⇧Ctrl↩ on Windows and Linux) gives the terminal the whole window, and the same button restores it. Esc closes the panel when the terminal itself does not have the keyboard, so a tool that needs Esc still gets it. On windows narrower than 1000 px, the panel covers the list. The row of the tool being worked on shows **Show terminal** to bring the panel back. In Settings → Coding apps, the same terminal stays under the list and can be maximized.

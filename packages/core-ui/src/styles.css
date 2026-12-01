@@ -3492,9 +3492,32 @@ button.danger-solid { background:var(--danger); color:#fff; }
 .setup-recommended { font-weight:500; }
 .setup-size { font-size:12px; color:var(--text-2); }
 .setup-note { display:flex; gap:8px; align-items:flex-start; margin:0; padding:9px 10px; border-radius:8px; background:color-mix(in srgb, var(--warning, #e8c48a) 12%, transparent); color:var(--text); font-size:12px; line-height:1.5; }
-.setup-terminal { display:flex; flex-direction:column; gap:6px; }
-.setup-terminal .terminal-pane { height:200px; border-radius:10px; overflow:hidden; box-shadow:inset 0 0 0 1px var(--border); }
+.setup-terminal { display:flex; gap:0; }
+.setup-terminal-body { flex:1; min-width:0; display:flex; flex-direction:column; gap:6px; }
+.setup-terminal .terminal-pane { height:clamp(200px,40vh,420px); border-radius:10px; overflow:hidden; box-shadow:inset 0 0 0 1px var(--border); }
 .setup-terminal-note { display:flex; gap:6px; align-items:center; margin:0; font-size:12px; color:var(--text-2); }
+.setup-terminal-note [data-state="ok"] { display:inline-flex; gap:6px; align-items:center; color:var(--success, #3fb27f); }
+.setup-terminal-grip { display:none; }
+/* SETUP-TERM-01: in the setup window the terminal is a side panel the owner resizes; maximized it fills the window (Settings too). */
+.first-run-shell[data-setup-term="side"] > .first-run-setup { padding-inline-end:calc(var(--setup-term-w, 520px) + 28px); }
+.first-run-shell .setup-terminal { position:fixed; inset-block:0; inset-inline-end:0; inline-size:var(--setup-term-w, 520px); z-index:40; background:var(--canvas); box-shadow:-1px 0 0 var(--border); }
+.first-run-shell .setup-terminal-body { padding:10px 10px 8px 0; }
+.first-run-shell .setup-terminal .terminal-pane { flex:1; height:auto; min-height:0; }
+.first-run-shell .setup-terminal-grip { display:flex; flex:0 0 10px; cursor:col-resize; align-items:center; justify-content:center; touch-action:none; outline:none; }
+.first-run-shell .setup-terminal-grip::after { content:""; inline-size:3px; block-size:36px; border-radius:2px; background:var(--border-strong, var(--border)); }
+.first-run-shell .setup-terminal-grip:hover::after, .first-run-shell .setup-terminal-grip:focus-visible::after { background:var(--accent); }
+.setup-terminal[data-max] { position:fixed; inset:0; inline-size:auto; z-index:60; background:var(--canvas); }
+.setup-terminal[data-max] .setup-terminal-body { padding:10px; }
+.setup-terminal[data-max] .terminal-pane { flex:1; height:auto; min-height:0; }
+.setup-row[data-active], .first-run-shell .setup-row[data-active] { border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
+.setup-row-actions { display:flex; gap:6px; align-items:center; }
+.setup-in-terminal { display:inline-flex; gap:6px; align-items:center; }
+@media (max-width: 999px) {
+  .first-run-shell[data-setup-term="side"] > .first-run-setup { padding-inline-end:28px; }
+  .first-run-shell .setup-terminal { inline-size:100%; }
+  .first-run-shell .setup-terminal-grip { display:none; }
+  .first-run-shell .setup-terminal-body { padding:10px; }
+}
 .setup-actions { margin-top:auto; padding-top:16px; display:flex; align-items:center; gap:10px; }
 .setup-actions .primary { margin-inline-start:auto; min-height:34px; }
 .setup-counts { display:flex; gap:8px; flex-wrap:wrap; }
