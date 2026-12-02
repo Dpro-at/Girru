@@ -15,15 +15,6 @@ Your messaging channels, added when you need them.
 <td><a href="https://girru.dev/apps/agent-connect/"><img src="https://raw.githubusercontent.com/Dpro-at/girru-store/main/apps/agent-connect/media/screenshot-workspace-v1.png" alt="Actual Girru Agent Connect screenshot: Telegram setup in a separate local demo workspace. No account keys or trusted sender IDs have been entered." width="420"></a></td>
 </tr></table>
 
-## [Browser](https://girru.dev/apps/browser/)
-
-Browse the web inside Girru, with your agents in their own tabs.
-
-<table><tr><th>Cover</th><th>Application screenshot</th></tr><tr>
-<td><a href="https://girru.dev/apps/browser/"><img src="https://raw.githubusercontent.com/Dpro-at/girru-store/main/apps/browser/media/cover-v1.jpg" alt="Girru mascots researching with a sculptural purple browser window." width="420"></a></td>
-<td>A screenshot of the current Browser is not published yet.</td>
-</tr></table>
-
 ## [Code](https://girru.dev/apps/code/)
 
 The project editor beside your chats.
@@ -44,7 +35,7 @@ The project editor beside your chats.
 
 ## [Marketing](https://girru.dev/apps/seo/)
 
-Connect SEO Agent reports and approved social publishing.
+SEO Agent reports and keywords, and social post drafts. Publishing is in development.
 
 <table><tr><th>Cover</th><th>Application screenshot</th></tr><tr>
 <td><a href="https://girru.dev/apps/seo/"><img src="https://raw.githubusercontent.com/Dpro-at/girru-store/main/apps/seo/media/cover-v1.jpg" alt="Girru mascots planning content around a calendar and campaign desk." width="420"></a></td>
