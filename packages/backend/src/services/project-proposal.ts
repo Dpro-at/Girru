@@ -59,12 +59,13 @@ export interface FolderFacts {
 function readSmall(root: string, name: string): string | null {
   if (SECRET_NAME.test(name) || name.includes('/') || name.includes('\\')) return null;
   const file = path.join(root, name);
-  let st: fs.Stats;
-  try { st = fs.lstatSync(file); } catch { return null; }
-  if (!st.isFile()) return null; // links and folders are never read
   if (path.dirname(file) !== root) return null;
-  const fd = fs.openSync(file, 'r');
+  // Open first (never following a link), then check what was opened: no gap between check and read.
+  let fd: number;
+  try { fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0)); } catch { return null; }
   try {
+    const st = fs.fstatSync(fd);
+    if (!st.isFile()) return null; // links and folders are never read
     const buf = Buffer.alloc(Math.min(st.size, MAX_FILE_BYTES));
     const n = fs.readSync(fd, buf, 0, buf.length, 0);
     return buf.subarray(0, n).toString('utf8');
