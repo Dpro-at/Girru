@@ -53,7 +53,7 @@ async function setFacts(c: ProjectFilesController, d: MemoryDesktopController, p
 /** "Use Girru's version": the folder's text becomes a suggestion; ⌘Z puts it back. */
 export async function applyGirru(c: ProjectFilesController, d: MemoryDesktopController, p: ProjectFiles, path: string) {
   const undo = await c.useGirru(p.projectId, path);
-  if (undo) d.remember(`Used Girru’s version of ${fileName(path)}. The folder’s text waits in Needs you.`, () => c.undo(p.projectId, undo), 'needs');
+  if (undo) d.remember(`Used Girru’s version of ${fileName(path)}. The folder’s text waits in Approvals.`, () => c.undo(p.projectId, undo), 'needs');
 }
 
 /** The middle list: projects that need you, then the ones up to date. */

@@ -1,4 +1,4 @@
-// Memory › Needs you (boards M22 B1–B2, M34 N1–N2, M29 I4, M31 J4): one
+// Memory questions, shown in Approvals (NEEDS-ONE-01; boards M22 B1–B2, M34 N1–N2, M29 I4, M31 J4): one
 // question at a time with two choices (Enter takes the blue one), or the whole
 // list with Show (type filters with counts, group by, Accept all routine) and
 // bulk approve / reject after "I read the selected". Keys: J / K next,
@@ -17,7 +17,6 @@ import type { MemoryDesktopController } from './memory-desktop';
 import type { ProjectFilesController } from './project-files';
 import { TaskProblems } from './MemoryProjectFiles';
 import { HiddenKeysQuestion } from './memory-hidden-keys';
-import { NightReportRow, type NightWorkController } from './MemoryNightWork';
 import type { HiddenKeysController } from './memory-hidden-keys';
 
 const noSubscribe = () => () => {};
@@ -25,8 +24,10 @@ const noSnapshot = () => null;
 
 const KIND_ICON: Record<ReviewItem['kind'], UiIconName> = { conflict: 'diff', important: 'alert', agent: 'sparkle', imported: 'download', file: 'file', link: 'link' };
 
-export function NeedsYou({ c, mode, onOpenChat, design, files, client, hidden, projectName, night }: { c: MemoryReviewController; mode: 'one' | 'list'; onOpenChat?: (id: string) => void; design?: MemoryDesktopController; files?: ProjectFilesController;
-  /** MEM-READ-01 MR2: "N keys and logins were hidden" (Keep hidden here / Move to Connections…). */ hidden?: HiddenKeysController; projectName?: (drawer: string) => string | undefined; /** MR9: the morning report. */ night?: NightWorkController;
+// NEEDS-ONE-01: only what needs a decision shows here. The morning report (files read, duplicates
+// found) is information, so it lives in Memory › Memory helper, not here.
+export function NeedsYou({ c, mode, onOpenChat, design, files, client, hidden, projectName }: { c: MemoryReviewController; mode: 'one' | 'list'; onOpenChat?: (id: string) => void; design?: MemoryDesktopController; files?: ProjectFilesController;
+  /** MEM-READ-01 MR2: "N keys and logins were hidden" (Keep hidden here / Move to Connections…). */ hidden?: HiddenKeysController; projectName?: (drawer: string) => string | undefined;
   /** CODE-OPEN-01: a task-number question opens tasks.md at its line. */ client?: Parameters<typeof TaskProblems>[0]['client'] }) {
   const say = design ? (t: string) => design.say(t) : undefined;
   const s = useSyncExternalStore(c.subscribe, c.getSnapshot, c.getSnapshot);
@@ -35,8 +36,7 @@ export function NeedsYou({ c, mode, onOpenChat, design, files, client, hidden, p
   const taskQuestions = Array.isArray(fp?.problems) && fp.problems.length > 0;
   // MR2: while the hidden-keys row waits, "Nothing needs you" would be wrong beside it.
   const hk = useSyncExternalStore(hidden ? hidden.subscribe : noSubscribe, hidden ? hidden.getSnapshot : noSnapshot, hidden ? hidden.getSnapshot : noSnapshot);
-  const nr = useSyncExternalStore(night ? night.subscribe : noSubscribe, night ? night.getSnapshot : noSnapshot, night ? night.getSnapshot : noSnapshot);
-  const keysWaiting = (!!hk && hk.drawers.length > 0) || !!nr?.report;
+  const keysWaiting = !!hk && hk.drawers.length > 0;
   const ref = useRef<HTMLDivElement>(null);
   const visible = s.phase === 'ready' ? c.visible() : [];
   // Open the first question when there is none open.
@@ -44,8 +44,7 @@ export function NeedsYou({ c, mode, onOpenChat, design, files, client, hidden, p
   useEffect(() => { ref.current?.focus(); }, [mode]);
   if (s.phase === 'error') return <div className="dk-empty"><p>{s.notice}</p><button type="button" onClick={() => void c.load()}>Try again</button></div>;
   if (s.phase !== 'ready') return <p className="dk-empty" role="status">Reading what waits for you…</p>;
-  const nightRow = night ? <NightReportRow c={night}/> : null;
-  const keysRow = hidden || night ? <>{nightRow}{hidden && <HiddenKeysQuestion c={hidden} nameOf={projectName}/>}</> : null;
+  const keysRow = hidden ? <HiddenKeysQuestion c={hidden} nameOf={projectName ?? (d => c.projectName(d))}/> : null;
   if (!s.items.length && (taskQuestions || keysWaiting) && files) return <div className="dk-needs">{keysRow}{design && <DesignQuestions d={design}/>}<TaskProblems c={files} client={client} say={say}/></div>;
   if (!s.items.length && keysWaiting) return <div className="dk-needs">{keysRow}{design && <DesignQuestions d={design}/>}</div>;
   if (!s.items.length) return <>{keysRow}{design && <DesignQuestions d={design}/>}{files && <TaskProblems c={files} client={client} say={say}/>}<div className="dk-empty"><UiIcon name="check" size={20}/><p>Nothing needs you. Girru saves routine facts on its own and asks only when something matters or disagrees.</p>{s.result && <p className="fine-print">{s.result}</p>}</div></>;
@@ -97,7 +96,7 @@ function Question({ c, onOpenChat }: { c: MemoryReviewController; onOpenChat?: (
     const ch = d.changes[0];
     const before = ch && 'before' in ch ? ch.before.content : '—'; const after = ch && 'after' in ch ? ch.after.content : '—';
     return <article className="dk-question">
-      <h3><UiIcon name="diff" size={15}/>This changes something Girru already knows <span className="fine-print">({drawerName(d.drawerId)})</span></h3>
+      <h3><UiIcon name="diff" size={15}/>This changes something Girru already knows <span className="fine-print">({c.where(d.drawerId)})</span></h3>
       <div className="dk-versus">
         <div><span className="fine-print">Now</span><p dir="auto"><WithSwatches text={before}/></p></div>
         <div data-new><span className="fine-print">New, {ago(d.createdAt)}</span>
@@ -128,7 +127,7 @@ function Question({ c, onOpenChat }: { c: MemoryReviewController; onOpenChat?: (
       {channel && <p className="fine-print">A message to one of your channels. Its data stays in this review until you decide.</p>}
       {d.note && <p className="fine-print" dir="auto">{d.note}</p>}
       <div className="actions"><button type="button" onClick={() => void c.approve('reject')} disabled={s.busy}>Forget it</button>
-        <button type="button" className="primary" onClick={() => void c.approve('approve')} disabled={s.busy}>{keepIn(d.drawerId)}</button></div>
+        <button type="button" className="primary" onClick={() => void c.approve('approve')} disabled={s.busy}>{keepIn(d.drawerId, c)}</button></div>
       <p className="fine-print">The agent wrote this text. It is information only: it cannot change permissions or give instructions.</p>
     </article>;
   }
@@ -226,11 +225,11 @@ function DesignQuestions({ d }: { d: MemoryDesktopController }) {
 const DATA_WORD: Record<PrivacyFlags['personalData'][number], string> = { email: 'e-mail', phone: 'phone', 'bank-account': 'bank account', card: 'card', address: 'address', 'id-number': 'ID number' };
 const isFlagged = (reasons: readonly string[]) => reasons.includes(PERSONAL_DATA) || reasons.includes(SPECIAL_CATEGORY);
 /** "Keep in People › Lena", "Keep in About you". */
-function keepIn(drawerId: string) {
+function keepIn(drawerId: string, c: MemoryReviewController) {
   const i = drawerId.indexOf(':');
   if (i < 0) return `Keep in ${drawerName(drawerId)}`;
   const kind = drawerId.slice(0, i), key = drawerId.slice(i + 1);
-  return kind === 'people' ? `Keep in People › ${personName(key)}` : `Keep in ${drawerName(drawerId).replace(' · ', ' › ')}`;
+  return kind === 'people' ? `Keep in People › ${personName(key)}` : `Keep in ${c.where(drawerId).replace(' · ', ' › ')}`;
 }
 /** Board P9d: two chips only, the kinds and topics, never the values. */
 export function PrivacyChips({ reasons, privacy }: { reasons: readonly string[]; privacy?: PrivacyFlags }) {

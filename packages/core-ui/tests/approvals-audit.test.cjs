@@ -82,7 +82,7 @@ test('A3: one agent\'s requests: exact path, owner contract, merged Activity ite
  const card=src('AgentCard.tsx'),part=card.slice(card.indexOf('function ActivityPart'),card.indexOf('const noop'));assert.match(part,/agentApprovals\(card\.client as never,s\.agentId,abort\.signal\)/);assert.match(part,/i\.approvalId&&onOpenApprovals\?<button/);assert.match(part,/if\(!owner\)\{setAsked\(\[\]\);return;\}/);
 });
 test('placeRequest opens a place once per request number; owner places stay owner-only',()=>{
- const s=src('HumanReviewsPage.tsx');assert.match(s,/placeRequest\?:ApprovalsPlaceRequest\|null/);assert.match(s,/if\(id==='reviews'\|\|owner&&\(id==='pending'\|\|rulePlaces\.includes\(id\)\|\|approvalPlaces\.some\(p=>p\.id===id\)\)\)choose\(id\);\},\[placeRequest\?\.n\]\)/);
+ const s=src('HumanReviewsPage.tsx');assert.match(s,/placeRequest\?:ApprovalsPlaceRequest\|null/);assert.match(s,/if\(id==='reviews'\|\|owner&&\(id==='pending'\|\|id==='memory'\|\|rulePlaces\.includes\(id\)\|\|approvalPlaces\.some\(p=>p\.id===id\)\)\)choose\(id\);\},\[placeRequest\?\.n\]\)/);
  assert.doesNotMatch(s,/ReviewerDirectory/);assert.match(s,/<h2>Reviewers<\/h2><ReviewersPlace/);
 });
 test('12: approval colours come from light/dark tokens; narrow window stacks the permissions inspector',()=>{

@@ -1,4 +1,4 @@
-// MEM-READ-01 MR9: Settings › Memory › Night work, and the morning report row in Needs you.
+// MEM-READ-01 MR9: Settings › Memory › Night work, and the morning report in Memory › Memory helper (NEEDS-ONE-01).
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { UiIcon } from './ui-icons';
 
@@ -12,7 +12,7 @@ export type NightNow = { step: NightStep | null; file: string | null; project: s
 /** Due tonight but waiting for free RAM (the computer has less than 2 GB free). */
 export type NightWaiting = { reason: 'low_ram'; since: string };
 export type NightEvent = { at: string; kind: 'start' | 'read' | 'idea' | 'summary' | 'tidy' | 'done' | 'stopped'; text: string; project: string | null;
-  /** An idea's id: its title comes from Needs you (decrypted there, never kept in the night list). */ ref?: string };
+  /** An idea's id: its title comes from the memory questions (decrypted there, never kept in the night list). */ ref?: string };
 type State = { settings: NightSettings | null; last: NightReport | null; report: NightReport | null; busy: boolean; notice: string | null; running: boolean; step: NightStep | null;
   now: NightNow | null; events: NightEvent[]; waiting: NightWaiting | null; /** When this page saw it finish (ms), for "Just finished". */ finishedAt: number | null };
 
@@ -138,7 +138,7 @@ export function NightWorkSettings({ c }: { c: NightWorkController }) {
         <label> to <input type="time" value={to} disabled={!s.settings.enabled || s.busy} onChange={e => setTo(e.target.value)} onBlur={() => { if (to !== s.settings!.to) void c.save({ to }); }}/></label></span></div>
     <ol className="mem-night-steps">
       <li><b>Read new and changed files</b> in your projects, a batch at a time, from where it stopped.</li>
-      <li><b>Learn from the day's chats and tasks:</b> short facts, each with the words it rests on. They wait for you in Needs you.</li>
+      <li><b>Learn from the day's chats and tasks:</b> short facts, each with the words it rests on. They wait for you in Approvals.</li>
       <li><b>Write the summaries:</b> today per project; on Monday the week; on the 1st the month.</li>
       <li><b>Tidy:</b> hide keys it finds and count duplicates. It never forgets anything on its own.</li>
     </ol>
@@ -148,7 +148,7 @@ export function NightWorkSettings({ c }: { c: NightWorkController }) {
   </section>;
 }
 
-/** Memory › Needs you: the morning report, one row. A quiet night makes no row. */
+/** Memory › Memory helper: the morning report, one row (information only; it asks nothing). A quiet night makes no row. */
 export function NightReportRow({ c, onReview }: { c: NightWorkController; onReview?: () => void }) {
   const s = useSyncExternalStore(c.subscribe, c.getSnapshot, c.getSnapshot);
   useEffect(() => { void c.loadReport(); }, [c]);

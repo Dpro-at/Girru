@@ -1,7 +1,8 @@
 // MEM-PANEL-01 (board v3) + MEM-LIVE-02 (board v5, approved 2026-11-29): Memory ›
-// Memory helper, its own place right under Needs you (the footer pill opens it):
+// Memory helper, its own place at the top of Memory (the footer pill opens it):
 // one card on top says the state (Working now / Resting / Waiting / Off / first
-// night) with its one button, then what it did, then its tools as rows whose
+// night) with its one button, then the morning report and what it did (NEEDS-ONE-01:
+// reports such as "Found 3 duplicates" live here; decisions go to Approvals), then its tools as rows whose
 // details open in a sheet. The RAM limit and the hours live in Settings › Memory ›
 // Memory helper.
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
@@ -12,7 +13,7 @@ import type { Requester } from './memory-store';
 import type { HelperRam, HelperStatus, WorkerCandidate } from './memory-helper-contract.js';
 import { ollamaRow, stepWord, timeLeft, useMemoryHelper } from './MemoryHelper';
 import type { HelperState } from './MemoryHelper';
-import { NightWorkController, NightWorkSettings } from './MemoryNightWork';
+import { NightReportRow, NightWorkController, NightWorkSettings } from './MemoryNightWork';
 import type { NightEvent, NightNow, NightReport, NightSettings, NightStep } from './MemoryNightWork';
 
 const GIB = 1024 ** 3;
@@ -79,7 +80,7 @@ export function NightSteps({ step, finished }: { step: NightStep | null; finishe
   </ol>;
 }
 
-/** What it did, newest first. An idea row shows its title from Needs you and opens that idea. */
+/** What it did, newest first. An idea row shows its title from Approvals › Memory questions and opens that idea. */
 export function NightEventList({ events, projectName, onOpenNeeds, onOpenIdea, ideaTitle, label }: { events: NightEvent[]; projectName: (slug: string) => string; onOpenNeeds?: () => void;
   onOpenIdea?: (id: string) => void; ideaTitle?: (id: string) => string | undefined; label: string }) {
   return <ul className="night-events" aria-label={label}>
@@ -192,7 +193,8 @@ export function MemoryHelperPlace({ client, night, projectName = s => s, onOpenN
           <button type="button" disabled={st.busy} onClick={() => void c.retry()}>Try again</button></div>)}
       <NightStateCard state={state} line={nightCardLine(state, ns)} now={ns.now} step={ns.step} projectName={projectName} button={button}/>
       {ns.notice && state !== 'working' && !/^(Done|Started)/.test(ns.notice) && <p className="fine-print" role="status">{ns.notice}</p>}
-      {ideas > 0 && state !== 'working' && <p className="helper-ideas">{onOpenNeeds ? <button type="button" className="link-button" onClick={onOpenNeeds}>{ideas} {ideas === 1 ? 'idea waits' : 'ideas wait'} for you in Needs you</button> : `${ideas} ideas wait for you`}</p>}
+      {ideas > 0 && state !== 'working' && <p className="helper-ideas">{onOpenNeeds ? <button type="button" className="link-button" onClick={onOpenNeeds}>{ideas} {ideas === 1 ? 'idea waits' : 'ideas wait'} for you in Approvals</button> : `${ideas} ideas wait for you`}</p>}
+      {state !== 'working' && <NightReportRow c={night} onReview={onOpenNeeds}/>}
       {(state === 'working' || state === 'resting') && ns.events.length > 0 && <section className="helper-list" aria-label={state === 'working' ? 'What it is doing' : 'Last run'}>
         <h3>{state === 'working' ? 'What it is doing' : 'Last run'}</h3>
         <NightEventList events={list} projectName={projectName} onOpenNeeds={onOpenNeeds} onOpenIdea={onOpenIdea} ideaTitle={ideaTitle} label={state === 'working' ? 'What it is doing' : 'Last run'}/>
