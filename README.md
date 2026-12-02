@@ -4,6 +4,8 @@
 
 <img src="docs/images/readme/team-work.gif" alt="Girru agents working together around a shared table, coordinating tasks and returning results." width="600">
 
+<h3><a href="SCREENSHOTS.md">📷 See Girru in screenshots →</a></h3>
+
 <p>
   <a href="https://girru.dev/"><img src="docs/images/readme/os-apple.svg" alt="" height="28">&nbsp; macOS</a> &nbsp;&nbsp;
   <a href="https://girru.dev/"><img src="docs/images/readme/os-windows.svg" alt="" height="28">&nbsp; Windows</a> &nbsp;&nbsp;
@@ -52,7 +54,7 @@ An open-source operating system for AI agents—bringing your agents, models, to
 
 **🏗️ A product of Dpro. Building since May 2025.**
 
-[🌐 Website](https://girru.dev/) · [📷 Screenshots](SCREENSHOTS.md) · [🧩 Store](https://github.com/Dpro-at/girru-store) · [✅ Features](FEATURES.md) · [📜 Changelog](https://girru.dev/changelog/) · [🤝 Contribute](CONTRIBUTING.md) · [💛 Sponsor](https://github.com/sponsors/9mtm)
+[🌐 Website](https://girru.dev/) · [🧩 Store](https://github.com/Dpro-at/girru-store) · [✅ Features](FEATURES.md) · [📜 Changelog](https://girru.dev/changelog/) · [🤝 Contribute](CONTRIBUTING.md) · [💛 Sponsor](https://github.com/sponsors/9mtm)
 
 </div>
 
