@@ -140,7 +140,9 @@ export async function readStore(ownerId:string,source:LocalCatalogue=localCatalo
  const installedStore=await installedApps();
  const items:StoreEntry[]=index.items.map(x=>{
   const state:StoreState=x.id.startsWith('girru:')?'included':x.id.startsWith('registry:')?(registry.has(x.id)?'installed':'available'):x.id.startsWith('store:')?(registry.has(x.id)?'installed':source.addable?.().has(x.id)?'available':'elsewhere'):'elsewhere';
-  if(x.id==='store:browser'){
+  // Browser 2.0 is a plain package that uses the Chromium inside Girru; only an older Store that
+  // still offers the separate Browser download keeps the runtime rules below.
+  if(x.id==='store:browser'&&source.browserRuntime?.()){
    const runtime=source.browserRuntime?.()??null,platform=runtimePlatform(),archive=platform&&runtime?.archives[platform],installed=installedBrowserWorkspace(),complete=registry.has(x.id)&&!!installed;
    const state:StoreState=!browserWorkspaceStoreActive()?'elsewhere':complete?'installed':archive&&source.addable?.().has(x.id)?'available':'elsewhere';
    return {...x,version:runtime?.version??x.version,state,present:complete,update:complete&&archive&&installed!.version!==runtime!.version?runtime!.version:null,hash:browserWorkspaceReviewHash({...x,version:runtime?.version??x.version},runtime)};
@@ -179,9 +181,10 @@ export async function installFromStore(ownerId:string,id:string,hash:string,opti
   const r=await startCodeInstall({repo:async()=>repo,fetch:options.fetch});
   return r.ok?{ok:true,state:'adding',job:r.job.id}:{ok:false,code:r.code,message:r.message};
  }
- // The owner workspace needs its full native runtime as well as the separate automation host.
- if(id==='store:browser'){
-  const repo=await (options.repo??readStoreRepo)(),runtime=repo.runtimes?.[BROWSER_ITEM],item=repo.index?.items.find(x=>x.id===BROWSER_ITEM),platform=runtimePlatform();
+ // An older Store's Browser needs its separate native download; Browser 2.0 (no runtime) is a plain package below.
+ const browserRepo=id==='store:browser'?await (options.repo??readStoreRepo)():null;
+ if(browserRepo?.runtimes?.[BROWSER_ITEM]){
+  const repo=browserRepo,runtime=repo.runtimes?.[BROWSER_ITEM],item=repo.index?.items.find(x=>x.id===BROWSER_ITEM),platform=runtimePlatform();
   if(!browserWorkspaceStoreActive()||!runtime||!platform||!runtime.archives[platform]||!item||!repo.packages?.[BROWSER_ITEM])return{ok:false,code:'not_installable',message:'The Store has no full Browser workspace for this desktop yet.'};
   if(browserWorkspaceReviewHash({...item,id,version:runtime.version},runtime)!==hash)return{ok:false,code:'changed',message:'Browser changed; review its permissions and download again.'};
   const job=startAdd('browser',{repo:async()=>repo,runtimeFetch:options.fetch,restart:options.restart,finishRuntime:async job=>installBrowserWorkspace(job,runtime,options.fetch)});
@@ -189,7 +192,7 @@ export async function installFromStore(ownerId:string,id:string,hash:string,opti
  }
  // APPS-06: an app from the Girru Store is added by a job the window follows.
  if(id.startsWith('store:')){
-  const app=id.slice(6),repo=await (options.repo??readStoreRepo)();
+  const app=id.slice(6),repo=browserRepo??await (options.repo??readStoreRepo)();
   const x=repo.index?.items.find(i=>i.id==='girru:'+app);
   if(!x||!repo.packages?.['girru:'+app])return {ok:false,code:'not_found',message:'This app is not in the Girru Store any more.'};
   if(consentHash({id,version:x.version,permissions:x.permissions})!==hash)return {ok:false,code:'changed',message:'This app changed since you saw it. Read what it asks for again.'};
