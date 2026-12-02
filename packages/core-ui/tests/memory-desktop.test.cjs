@@ -234,3 +234,40 @@ test('restoring Trash refreshes dependent memory lists only after a successful m
   assert.equal(await failed.restore({ id: 'missing', kind: 'memory', drawer: 'owner' }), false);
   assert.equal(refreshes, 2, 'a failed restore must not report a successful mutation');
 });
+
+test('About you: the cleanup notice shows once with Undo; Ask my AI apps reports what each app added', async () => {
+  for (const [m, p] of [['GET', '/api/memory/about-you/cleanup'], ['POST', '/api/memory/about-you/cleanup/seen'], ['POST', '/api/memory/about-you/cleanup/undo'], ['POST', '/api/memory/about-you/ask-apps']]) assert.equal(both(m, p), true, `${m} ${p}`);
+  for (const [m, p, b] of [['POST', '/api/memory/about-you/cleanup'], ['POST', '/api/memory/about-you/cleanup/undo', { all: true }], ['GET', '/api/memory/about-you/ask-apps'], ['POST', '/api/memory/about-you/ask-apps', { apps: ['claude'] }]]) assert.equal(both(m, p, b), false, `${m} ${p}`);
+  const status = memoryDesktopResponse('/api/memory/about-you/cleanup', 200, { ran: true, batchId: 'b-1', moved: 3, trashed: 2, lessons: 1, total: 6, notice: true, undone: false, ranAt: 'x', secret: 'y' });
+  assert.deepEqual(status, { ran: true, moved: 3, trashed: 2, lessons: 1, total: 6, notice: true, undone: false }, 'counts and flags only');
+  assert.deepEqual(memoryDesktopResponse('/api/memory/about-you/cleanup/undo', 409, { code: 'already_undone', error: 'x' }), { code: 'already_undone' });
+
+  let restored = 0;
+  const b = backend({
+    'GET /api/memory/about-you/cleanup': { status: 200, body: status },
+    'POST /api/memory/about-you/cleanup/seen': { status: 200, body: { ...status, notice: false } },
+    'POST /api/memory/about-you/cleanup/undo': { status: 200, body: { restored: 6, failed: 0, status: { ...status, notice: false, undone: true } } },
+  });
+  const d = new MemoryDesktopController(b, () => { restored++; });
+  assert.equal(await d.aboutYouCleanup(), true);
+  assert.equal(d.getSnapshot().toast.text, 'Moved 6 notes out of About you.');
+  assert.equal(d.getSnapshot().toast.undo, true, 'one notice with Undo');
+  assert.equal(d.getSnapshot().toast.show, 'owner');
+  assert.equal(await d.aboutYouCleanup(), false, 'checked once per window');
+  assert.equal(await d.undo(), true);
+  assert.deepEqual(b.calls, ['GET /api/memory/about-you/cleanup', 'POST /api/memory/about-you/cleanup/seen', 'POST /api/memory/about-you/cleanup/undo']);
+  assert.equal(restored, 1, 'the lists reload after Undo');
+  // Nothing moved (or shown before): no notice.
+  const quiet = new MemoryDesktopController(backend({ 'GET /api/memory/about-you/cleanup': { status: 200, body: { ...status, notice: false } } }));
+  assert.equal(await quiet.aboutYouCleanup(), false); assert.equal(quiet.getSnapshot().toast, null);
+
+  const ask = new MemoryDesktopController(backend({ 'POST /api/memory/about-you/ask-apps': { status: 200, body: { saved: 3, apps: [{ id: 'claude', name: 'Claude Code', state: 'saved', saved: 3 }, { id: 'codex', name: 'Codex', state: 'not_connected', saved: 0 }] } } }));
+  assert.equal(await ask.askApps(), 3);
+  assert.equal(ask.getSnapshot().toast.text, 'Added 3 facts about you from Claude Code.');
+  const none = new MemoryDesktopController(backend({ 'POST /api/memory/about-you/ask-apps': { status: 200, body: { saved: 0, apps: [{ id: 'codex', name: 'Codex', state: 'not_connected', saved: 0 }] } } }));
+  assert.equal(await none.askApps(), 0);
+  assert.match(none.getSnapshot().toast.text, /No AI app is connected/);
+  // A fact from an app names the app as where it came from.
+  assert.deepEqual(kindOf({ type: 'fact', source: 'coding_app', drawerId: 'owner', sourceAgentId: null }), { icon: 'code', word: 'From a coding app' });
+  assert.equal(memoryPagesResponse('/api/memory/scopes/memories?scope=owner', 200, { scope: 'owner', items: [{ id: 'm-9', type: 'fact', preview: 'You build desktop apps.', drawerId: 'owner', topicKey: null, importance: 6, layer: 'factual', createdAt: '2026-12-02 10:00:00', sourceAgentId: null, source: 'coding_app', sourceApp: 'Claude Code' }], nextCursor: null, total: 1, facets: { type: {}, layer: {}, drawer: {} } })?.items?.[0]?.sourceApp, 'Claude Code');
+});

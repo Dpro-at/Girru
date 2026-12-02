@@ -94,7 +94,7 @@ export const DRAWER_KINDS = ['owner', 'project', 'experience', 'task', 'people']
 export const SCOPE_COLUMNS = ['company', 'department'];
 export const ACCESS_COLUMNS = [...DRAWER_KINDS, ...SCOPE_COLUMNS];
 /** metadata.source values the explorer filters on. */
-export const MEMORY_SOURCES = ['owner', 'agent', 'outsider', 'chat', 'conversation', 'learning', 'import', 'memory_file', 'retention'];
+export const MEMORY_SOURCES = ['owner', 'agent', 'outsider', 'chat', 'conversation', 'learning', 'import', 'memory_file', 'retention', 'coding_app'];
 export const PROJECT_ACTIONS = ['pin', 'unpin', 'archive', 'unarchive', 'move', 'merge', 'forget'];
 export const ACCESS_MODES = ['allow', 'deny', 'inherit'];
 export const DOCTOR_KINDS = ['duplicate', 'expired', 'embedding-missing', 'embedding-stale', 'orphan-versions', 'broken-drawer', 'topic-key-invalid', 'graph-orphan'];
@@ -431,6 +431,8 @@ function explorerItem(i) {
     trust: TRUST_WORDS.includes(i.trust) ? i.trust : null, supersededBy: plainId(i.supersededBy) ? i.supersededBy : null, validTo: whenOrNull(i.validTo),
     // MEM-READ-01 MR1: the row's title and clean lines.
     ...(typeof i.title === 'string' && i.title ? { title: clip(i.title, 120) } : {}), ...(typeof i.lines === 'string' && i.lines ? { lines: clip(i.lines, 300) } : {}),
+    // About you: the coding app whose answer this fact is.
+    ...(typeof i.sourceApp === 'string' && i.sourceApp ? { sourceApp: clip(i.sourceApp, 40) } : {}),
   };
 }
 function fact(f) {

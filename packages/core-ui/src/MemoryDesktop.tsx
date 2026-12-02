@@ -71,6 +71,7 @@ export function kindOf(i: Pick<ExplorerItem, 'type' | 'source' | 'drawerId' | 's
   if (i.source === 'chat' || i.source === 'conversation') return { icon: 'message', word: 'From a chat' };
   if (i.source === 'memory_file') return { icon: 'file', word: 'From project notes' };
   if (i.source === 'import') return { icon: 'download', word: 'Imported' };
+  if (i.source === 'coding_app') return { icon: 'code', word: 'From a coding app' };
   if (i.source === 'owner') return { icon: 'avatar', word: 'Saved by you' };
   if (i.source === 'agent' || i.sourceAgentId) return { icon: 'sparkle', word: 'Learned' };
   if (i.type === 'event') return { icon: 'calendar', word: 'Event' };
@@ -107,7 +108,7 @@ export function SourceChips({ source, active, onPick }: { source: Readonly<Recor
 export function cameFrom(source: Readonly<Record<string, number>> | undefined): Array<{ source: string; n: number; label: string; chip: string; icon: UiIconName }> {
   return Object.entries(source ?? {}).filter(([k, n]) => n > 0 && CAME_FROM[k]).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ source: k, n, ...CAME_FROM[k]! }));
 }
-const SOURCE_LABEL: Record<string, string> = { owner: 'You', agent: 'An agent', chat: 'A chat', conversation: 'An imported chat', learning: 'Learning', import: 'Import', memory_file: 'Project notes', outsider: 'Outside sender', retention: 'Summary' };
+const SOURCE_LABEL: Record<string, string> = { owner: 'You', agent: 'An agent', chat: 'A chat', conversation: 'An imported chat', learning: 'Learning', import: 'Import', memory_file: 'Project notes', outsider: 'Outside sender', retention: 'Summary', coding_app: 'A coding app' };
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent ?? '');
 const mod = isMac ? '⌘' : 'Ctrl+';
 
@@ -180,6 +181,7 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
   useEffect(() => {
     if (!active || !owner || !k) return;
     void k.sc.load(); void k.d.loadGroups(); void k.rv.load();
+    void k.d.aboutYouCleanup(); // one notice with Undo when older imports' notes were moved out of About you
     if (k.x.getSnapshot().phase === 'idle') k.x.setScope('company');
   }, [active, owner, k]);
   // P6: which projects need you (the sidebar badge) and the task-number questions.
@@ -422,6 +424,7 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
         {ds.undoDepth > 0 && <IconButton icon="undo" label="Undo" shortcut={`${mod}Z`} disabled={ds.busy} onClick={() => void d.undo().then(() => { void x.afterUndo(); void sc.load(true); })}/>}
         {project && !ds.extra && !projectSub && <IconButton icon="gear" label="Project settings" shortcut="⌥⌘I" pressed={!panelHidden || ds.details === 'project'} onClick={togglePanel}/>}
         {place === 'helper' && !ds.extra && onOpenSettings && <IconButton icon="gear" label="Memory helper settings" onClick={() => onOpenSettings('schedule')}/>}
+        {place === 'owner' && !ds.extra && <IconButton icon="sparkle" label="Ask my AI apps what they know about you" disabled={ds.busy} onClick={() => void d.askApps().then(n => { if (n > 0) void x.load(); })}/>}
         <IconButton icon="more" label="More" onClick={e => menu.at(e, moreMenu)}/>
       </header>
       {selection.length > 0 && listPlace && <div className="dk-bulk" role="toolbar" aria-label="Selected memories">
@@ -627,7 +630,7 @@ function MemoryList({ k, p9b = false, pinned, showPinned, onMenu, onPinnedMenu, 
         <span className="dk-row-icon" title={kind.word}><UiIcon name={kind.icon} size={14}/></span>
         <span className="dk-row-text"><span className="dk-row-main dk-row-title" dir="auto"><KeyText text={i.title || oneLine(i.preview)}/></span>
           {i.lines && <span className="dk-row-lines" dir="auto"><KeyText text={i.lines}/></span>}
-          <span className="dk-row-sub">{i.supersededBy ? 'Not true any more · ' : ''}{FROM_WORD[i.source ?? ''] ?? kind.word} · {ago(i.createdAt)}{!i.drawerId.startsWith('project:') || placeScope(k.d.getSnapshot().place) === 'company' ? ` · ${placeName(i.drawerId)}` : ''}{hiddenSummary(i.preview) ? <span className="dk-key-count"><UiIcon name="lock" size={10}/>{hiddenSummary(i.preview)}</span> : null}
+          <span className="dk-row-sub">{i.supersededBy ? 'Not true any more · ' : ''}{i.sourceApp ? `From ${i.sourceApp}` : FROM_WORD[i.source ?? ''] ?? kind.word} · {ago(i.createdAt)}{!i.drawerId.startsWith('project:') || placeScope(k.d.getSnapshot().place) === 'company' ? ` · ${placeName(i.drawerId)}` : ''}{hiddenSummary(i.preview) ? <span className="dk-key-count"><UiIcon name="lock" size={10}/>{hiddenSummary(i.preview)}</span> : null}
             {s.open !== i.id && <> · <button type="button" className="link-button dk-read-more" tabIndex={-1}>Read more</button></>}</span></span>
         {p9b && <TrustChip t={trust?.[i.id]}/>}
       </div>; })}
@@ -666,7 +669,7 @@ function MemoryInspector({ k, item, p6 = false, p9b = false, onHistory, onTrash,
   const insMenu = useMenu();
   useEffect(() => { if (p9b) void tr.loadTrust([item.id]); }, [p9b, item.id, s.full]);
   const det = s.detail; const kind = kindOf(item); const p3 = useContext(P3); const v = det?.id === item.id ? det.validity ?? null : null;
-  const by = item.sourceAgentId ? ss.agents[item.sourceAgentId] ?? 'An agent' : SOURCE_LABEL[item.source ?? ''] ?? kind.word;
+  const by = item.sourceAgentId ? ss.agents[item.sourceAgentId] ?? 'An agent' : item.sourceApp ?? SOURCE_LABEL[item.source ?? ''] ?? kind.word;
   const before = { content: s.full ?? item.preview, importance: item.importance };
   return <div className="dk-insp">
     {s.editing && <MemoryEditSheet k={k} item={item} onSaved={() => { d.edited(item.id, before); tr.forgetTrust(item.id); }}/>}

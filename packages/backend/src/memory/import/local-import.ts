@@ -336,16 +336,17 @@ async function runImport(job: SavedImport, extract: ExtractFn, home: string | un
       const project = matchProject(realCwd, root, projects);
       const projectKey = (project ? projectKeyOf(project) : null) ?? rootDrawerKey(root, home ?? os.homedir());
       const checkpoint: SessionCheckpoint = { id, source: found.source, archive: archiveName, dropped: dropped + (prior?.dropped ?? 0), previews: prior?.previews.filter(p => p.count !== undefined) ?? [] };
-      // MEMORY-SCOPE-01: inside a project folder, only what really reads as being about the person goes to About you;
-      // the rest of what the model marked "owner" (a project's rules, tasks, releases…) goes to that project.
-      const aboutOwner = (m: (typeof memories)[number]) => m.scope === 'owner' && (!projectKey || m.personal === true || personalFact(`${m.title} ${m.content}`));
-      const groups: [string | null, typeof memories][] = [[projectKey ? `project:${projectKey}` : null, memories.filter(m => !aboutOwner(m))], [null, memories.filter(aboutOwner)]];
+      // MEMORY-SCOPE-01 (owner decision 2026-12-02): About you gets only what really reads as being about the person;
+      // the rest (a project's rules, tasks, releases…) goes to that project, or is left out when no project folder is known.
+      // Every group names its drawer, so nothing from an import ever lands in Lessons (only a real outcome makes a lesson).
+      const aboutOwner = (m: (typeof memories)[number]) => m.scope === 'owner' && (m.personal === true || personalFact(`${m.title} ${m.content}`));
+      const groups: [string | null, typeof memories][] = [[projectKey ? `project:${projectKey}` : null, memories.filter(m => !aboutOwner(m))], ['owner', memories.filter(aboutOwner)]];
       for (const [drawer, list] of groups) {
-        if (!list.length) continue;
+        if (!list.length || !drawer) continue;
         const md = list.map(m => `### ${m.title}\n\n${m.content}`).join('\n\n');
         // The pipeline knows Claude Code and Codex; other sources go in as Markdown named after them.
         const kind = found.source === 'claude-code' || found.source === 'codex' ? found.source : 'text';
-        const preview = await createPreview(job.userId, { files: [{ name: `${who} ${day}.md`, content: md }], source: kind, ...(drawer ? { drawer } : {}) });
+        const preview = await createPreview(job.userId, { files: [{ name: `${who} ${day}.md`, content: md }], source: kind, drawer });
         checkpoint.previews.push({ id: preview.batchId, version: preview.version, hash: preview.contentHash, key: randomUUID(), include: preview.items.some(i => i.include) });
       }
       job.current = checkpoint;
@@ -399,6 +400,8 @@ async function runImport(job: SavedImport, extract: ExtractFn, home: string | un
   }
   if (halted()) return;
   job.status = 'done';
+  // About you: also ask the owner's connected coding apps what they know about the owner (at most weekly, background).
+  void import('../about-you.js').then(m => m.askAppsAfterImport(job.userId)).catch(() => null);
   job.notice = job.automatic ? `Automatic import processed ${job.proposed} memories. Open Memory for saved items or any remaining reviews.` : `${job.proposed} memories are waiting for your approval. ${job.skipped} already imported sources were skipped.${job.dropped ? ` ${job.dropped} unsure or repeated ones were left out.` : ''}`;
   await saveImport(job);
 }

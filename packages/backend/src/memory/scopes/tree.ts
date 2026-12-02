@@ -225,6 +225,8 @@ export interface ExplorerItem {
   id: string; type: string; preview: string; drawerId: string; topicKey: string | null; importance: number; layer: string; createdAt: string; sourceAgentId: string | null;
   /** Who or what saved it (metadata.source: owner, agent, import, chat, ...), else null. */
   source: string | null;
+  /** The coding app whose answer it is (metadata.app, source coding_app), else absent. */
+  sourceApp?: string;
   /** Replies that used it (reply trace, MEM-GAPS-02). */
   usedIn: number;
   /** STORE-MAP-01 P3: checked | unchecked | imported, else null (not filled yet). */
@@ -239,7 +241,7 @@ export interface ExplorerItem {
 export interface ExplorerPage { scope: string; items: ExplorerItem[]; nextCursor: string | null; total: number; facets: { type: Record<string, number>; layer: Record<string, number>; drawer: Record<string, number>; source: Record<string, number> } }
 
 /** Values of memories.metadata.source the explorer filters on (MEM-GAPS-02). */
-export const MEMORY_SOURCES = ['owner', 'agent', 'outsider', 'chat', 'conversation', 'learning', 'import', 'memory_file', 'retention'] as const;
+export const MEMORY_SOURCES = ['owner', 'agent', 'outsider', 'chat', 'conversation', 'learning', 'import', 'memory_file', 'retention', 'coding_app'] as const;
 /** SQL condition: memories.metadata names this source (metadata is written by JSON.stringify: no spaces). */
 const SOURCE_SQL = "metadata LIKE ? ESCAPE '\\'";
 const sourceParam = (source: string) => `%"source":"${escLike(source)}"%`;
@@ -365,7 +367,7 @@ export async function exploreScope(ownerId: string, input: ExplorerInput): Promi
       id: r.id, type: r.type, preview: r.content.length > PREVIEW_CHARS ? `${r.content.slice(0, PREVIEW_CHARS)}…` : r.content,
       drawerId: drawerIdOf(r.drawer_kind, r.drawer_key), topicKey: r.topic_key, importance: Math.round((r.importance_score ?? 0.5) * 10),
       layer: r.memory_layer ?? 'factual', createdAt: r.created_at, sourceAgentId: r.source_agent_id ?? null,
-      source: sourceOf(r.metadata), usedIn: 0, trust: r.trust ?? null, supersededBy: r.superseded_by ?? null, validTo: r.valid_to ?? null,
+      source: sourceOf(r.metadata), ...appOf(r.metadata), usedIn: 0, trust: r.trust ?? null, supersededBy: r.superseded_by ?? null, validTo: r.valid_to ?? null,
       ...readableMemory(r.content),
     }));
     const last = items[items.length - 1];
@@ -379,6 +381,14 @@ export async function exploreScope(ownerId: string, input: ExplorerInput): Promi
     for (const i of page.items) i.usedIn = used.get(i.id) ?? 0;
     return page;
   });
+}
+
+function appOf(metadata: string | null): { sourceApp?: string } {
+  if (!metadata || !metadata.includes('"app"')) return {};
+  try {
+    const v = JSON.parse(metadata) as { source?: unknown; app?: unknown };
+    return v?.source === 'coding_app' && typeof v.app === 'string' && v.app ? { sourceApp: v.app.slice(0, 40) } : {};
+  } catch { return {}; }
 }
 
 function sourceOf(metadata: string | null): string | null {

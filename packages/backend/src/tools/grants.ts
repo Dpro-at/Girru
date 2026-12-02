@@ -67,6 +67,8 @@ export const DEFAULT_AGENT_TOOLS: readonly string[] = [
   'memory_scope_forget', // MEM-SCALE-01: forget a whole project; every call needs owner approval
   'memory_trash', // MEM-TRASH-01: read-only Trash list; owner's own turns only
   'memory_restore', // MEM-TRASH-01: undo a delete (memory or project); owner's own turns only
+  'memory_about_you', // About you cleanup: status and Undo; owner's own turns only
+  'memory_about_you_ask', // asks the owner's coding apps what they know about the owner; every call needs owner approval
   'memory_trash_empty', // MEM-TRASH-01: forget what is in the Trash; every call needs owner approval
   'memory_helper_status', // MEM-PANEL-01: read-only helper state, RAM and last night; owner's own turns only
   'memory_helper_settings', // MEM-PANEL-01: RAM limit and night writer; every call needs owner approval

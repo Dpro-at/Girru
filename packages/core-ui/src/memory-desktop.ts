@@ -99,6 +99,48 @@ export class MemoryDesktopController extends Store<DesktopState> {
     return ok;
   }
 
+  // ---- About you (facts about the owner only) ----
+  #cleanupChecked = false;
+  /**
+   * Once per window: the backend's one-time About you cleanup. When it moved
+   * notes and that was not shown yet, one notice says so with Undo (⌘Z too);
+   * Undo brings back exactly what it moved.
+   */
+  async aboutYouCleanup(): Promise<boolean> {
+    if (this.#cleanupChecked) return false;
+    this.#cleanupChecked = true;
+    let s: { notice?: boolean; total?: number } | null = null;
+    try { const r = await this.req('GET', '/api/memory/about-you/cleanup'); s = r.status === 200 ? r.body as { notice?: boolean; total?: number } : null; } catch { return false; }
+    if (!s?.notice || !s.total) return false;
+    const n = s.total;
+    this.remember(`Moved ${n} ${n === 1 ? 'note' : 'notes'} out of About you.`, async () => {
+      try { const r = await this.req('POST', '/api/memory/about-you/cleanup/undo'); if (r.status !== 200) return false; } catch { return false; }
+      this.onRestore();
+      if (this.getSnapshot().place === 'trash') void this.loadTrash();
+      return true;
+    }, 'owner');
+    try { await this.req('POST', '/api/memory/about-you/cleanup/seen'); } catch { /* shown again next time */ }
+    return true;
+  }
+  /** "Ask my AI apps": each connected coding app says what it knows about the owner; new facts land in About you. */
+  async askApps(): Promise<number> {
+    this.publish({ busy: true });
+    this.say('Asking your AI apps what they know about you…');
+    try {
+      const r = await this.req('POST', '/api/memory/about-you/ask-apps');
+      this.publish({ busy: false });
+      if (r.status !== 200) { this.say('Your AI apps could not be asked. Try again.'); return 0; }
+      const out = r.body as { saved?: number; apps?: Array<{ name: string; state: string; saved: number }> };
+      const apps = out.apps ?? [];
+      const answered = apps.filter(a => a.state === 'saved').map(a => a.name);
+      const saved = out.saved ?? 0;
+      if (!apps.length || apps.every(a => a.state === 'not_connected')) this.say('No AI app is connected. Connect one in Settings, then ask again.');
+      else if (saved > 0) this.say(`Added ${saved} ${saved === 1 ? 'fact' : 'facts'} about you from ${answered.join(' and ')}.`);
+      else this.say(answered.length ? 'Your AI apps told nothing new about you.' : 'Your AI apps did not answer. Try again later.');
+      return saved;
+    } catch { this.publish({ busy: false }); this.say('Your AI apps could not be asked (no connection).'); return 0; }
+  }
+
   // ---- Move to Trash (one or several memories) ----
   async trash(items: ReadonlyArray<{ id: string; text: string }>): Promise<boolean> {
     if (!items.length) return false;

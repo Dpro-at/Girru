@@ -97,6 +97,7 @@ export const APPROVAL_REQUIRED_TOOLS: Readonly<Record<string, ApprovalCategory>>
   discovery_apply: 'settings', // DISCOVER-01: imports memories, skills, MCP servers (tokens), SSH hosts from this computer; the approval is the confirm
   // handing work to the owner's signed-in coding app (CORE-ROUTE-01)
   ask_coding_app: 'other',
+  memory_about_you_ask: 'other', // runs each signed-in coding app once and saves its facts into About you; the approval is the confirm
 };
 
 /** Pending approvals per agent before new requests are refused. */
