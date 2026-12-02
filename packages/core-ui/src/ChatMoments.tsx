@@ -6,6 +6,7 @@ import {editReview} from './edit-review';
 // said while it worked, text that tried to give orders, the chat summed up, a plan limit, undo what an
 // agent changed — and the task list above the box. Each is one sentence and at most one action.
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { ReactNode } from 'react';
 import type {WireChanges} from './conversation-contract.js';
 import type { SessionClient } from './session';
@@ -39,7 +40,11 @@ export type Moments = {
   /** CHAT-CONTENT-01: a file the reply named: open it beside the chat (mark = text to find in it), or its right-click menu. */
   onOpenFile?: (path: string, mark?: string) => void; onFileMenu?: (e: React.MouseEvent, path: string) => void;
   onOpenChat?: (id: string) => void; onStopChat?: (id: string) => void; chatState?: (id: string) => { running: boolean; waiting: number; title?: string } | undefined;
+  /** APPROVAL-CALM-01 (CH16): the place above the message box where the calm box of what waits shows, one at a time. */
+  dock?: ApprovalDock;
 };
+/** APPROVAL-CALM-01: the waiting asks of this chat in order; `index` is the one shown (1 of N, ⌥⌘↓ / ⌥⌘↑). */
+export type ApprovalDock = { el: HTMLElement | null; ids: readonly string[]; index: number; add: (id: string) => void; remove: (id: string) => void; step: (by: number) => void };
 export const MomentsContext = createContext<Moments>({});
 
 /** CP15: one plain line on what a command may do, shown on its Run card. */
@@ -107,7 +112,7 @@ export const DENY_UNDO_MS = 6000;
  * CH6 Change the task… (a waiting hand-off only): the owner rewrites the task in the long-text editor; the server makes a
  * new paramsHash over the edited text, so Allow once covers exactly it. `onTask` hears the task the card will allow. */
 export function ApprovalCard({ call, who, what, onTask }: { call: ToolCall; who?: string; what?: string; onTask?: (text: string, changed: boolean) => void }) {
-  const { nativeCode, client, conversationId, onOpenApprovals, onOpenRules, onDecided, folder } = useContext(MomentsContext);
+  const { nativeCode, client, conversationId, onOpenApprovals, onOpenRules, onDecided, folder, dock } = useContext(MomentsContext);
   const [state, setState] = useState<'waiting' | 'busy' | 'review' | 'saidNo' | 'allowed' | 'denied' | 'gone'>('waiting');
   const denyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const more = useMenu();
@@ -168,64 +173,104 @@ export function ApprovalCard({ call, who, what, onTask }: { call: ToolCall; who?
   const deny = () => { if (state !== 'review' || !detail) { void sendDeny(); return; } setState('saidNo'); denyTimer.current = setTimeout(() => void sendDeny(), DENY_UNDO_MS); };
   const allowNow = () => { if (denyTimer.current) clearTimeout(denyTimer.current); denyTimer.current = null; setState('review'); if (detail?.verificationRequired) setVerify(true); else void allow(); };
   useEffect(() => () => { if (denyTimer.current) { clearTimeout(denyTimer.current); void client?.request({ method: 'POST', path: `/api/approvals/${id}/deny` } as never).catch(() => null); } }, []);
+  // APPROVAL-CALM-01: while it waits, the ask is listed in the dock above the message box (one box at a time).
+  const waiting = state === 'waiting' || state === 'busy' || state === 'review';
+  const [later, setLater] = useState(false);
+  useEffect(() => { if (!dock || !id || !waiting || later) return; dock.add(id); return () => dock.remove(id); }, [!!dock, id, waiting, later]);
   if (!client || !id) return null;
   const commandText = call.name === 'run_command_owner' ? (() => { try { const p = JSON.parse(call.input) as { command?: unknown }; return typeof p.command === 'string' ? p.command : null; } catch { return null; } })() : null;
   const title = commandText ? `run ${commandText.split('\n')[0].slice(0, 80)}` : requestTitle(call.name, null);
   const said = what ?? title;
   if (state === 'allowed') return <p className="moment-line"><UiIcon name="check" size={12}/>Allowed: {title}. The chat carries on with the result.</p>;
   if (state === 'denied') return <p className="moment-line"><UiIcon name="close" size={12}/>You said no: {said}. It did not run.</p>;
-  if (state === 'saidNo') return <div className="moment-card team-moment" data-tone="no" role="status">
-    <p><UiIcon name="close" size={14}/>You said no: {said}.</p>
-    <div className="moment-actions"><button type="button" className="moment-main" onClick={allowNow}>Allow now</button></div>
-  </div>;
+  if (state === 'saidNo') return <p className="moment-line" role="status"><UiIcon name="close" size={12}/>You said no: {said}.<button type="button" className="link-button" onClick={allowNow}>Allow now</button></p>;
   if (state === 'gone') return <p className="moment-line">{notice || 'This request is no longer waiting. See Approvals.'}</p>;
   const view = detail ? paramView(detail.params, detail.maskedFields ?? []) : null;
   const fileReview=detail?editReview(detail.toolName,detail.params,detail.maskedFields??[]):null;
   const reviewComplete=!!fileReview||!!view?.complete;
-  if(nativeCode&&fileReview&&detail)return <><NativeFileReview value={{id,path:fileReview.path,before:(detail.params as Record<string,string>).before,after:(detail.params as Record<string,string>).after}} onDecision={decision=>{if(state==='review'){if(decision==='approve'){if(detail.verificationRequired)setVerify(true);else void allow();}else void sendDeny();}}}/>{verify&&<ApprovalVerificationSheet client={client} id={detail.id} paramsHash={detail.paramsHash} toolName={title} onClose={()=>setVerify(false)} onApprove={receipt=>{setVerify(false);void allow(receipt);}}/>}</>;
-  // CP15 Run card: the exact command, where it runs and what it may do; Run / Not now.
+  const sheet = verify && detail && <ApprovalVerificationSheet client={client} id={detail.id} paramsHash={detail.paramsHash} toolName={title} onClose={() => setVerify(false)} onApprove={receipt => { setVerify(false); void allow(receipt); }}/>;
+  if(nativeCode&&fileReview&&detail)return <><NativeFileReview value={{id,path:fileReview.path,before:(detail.params as Record<string,string>).before,after:(detail.params as Record<string,string>).after}} onDecision={decision=>{if(state==='review'){if(decision==='approve'){if(detail.verificationRequired)setVerify(true);else void allow();}else void sendDeny();}}}/>{sheet}</>;
   const command = call.name === 'run_command_owner' ? (() => { const p = (detail?.params ?? (() => { try { return JSON.parse(call.input); } catch { return {}; } })()) as { command?: unknown }; return typeof p.command === 'string' ? p.command : null; })() : null;
-  if (command !== null) {
-    const name = folder ? folder.split(/[\\/]/).filter(Boolean).at(-1) : null;
-    const hint = commandHint(command);
-    return <div className="moment-card command-card" data-tone="needs">
-      <small className="moment-hint" dir="ltr">{name ? <>Run in {name} · {folder}</> : 'Run in this chat’s project folder'}</small>
-      <pre className="tool-cmd" dir="ltr"><code>{command}</code></pre>
-      <div className="moment-actions">
-        {state === 'review' ? <button type="button" className="moment-main" onClick={() => (detail?.verificationRequired ? setVerify(true) : void allow())}>Run</button>
-          : <button type="button" className="moment-main" disabled={state === 'busy'} onClick={() => void review()}>Review…</button>}
-        <button type="button" className="link-button" disabled={state === 'busy'} onClick={() => void deny()}>Not now</button>
-        <span style={{ flex: 1 }}/>{hint && <small className="moment-hint">{hint}</small>}
-      </div>
-      {notice && <p className="moment-hint" role="status">{notice}</p>}
-      {verify && detail && <ApprovalVerificationSheet client={client} id={detail.id} paramsHash={detail.paramsHash} toolName={title} onClose={() => setVerify(false)} onApprove={receipt => { setVerify(false); void allow(receipt); }}/>}
-    </div>;
-  }
-  return <div className="moment-card" data-tone="needs">
-    <p><UiIcon name="alert" size={14}/><span><b>{who ?? 'The agent'}</b> wants to: {title}</span></p>
-    {fileReview?<FileEditReview review={fileReview}/>:view && (view.complete ? <dl className="approval-plain">{view.rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd dir="auto">{v}</dd></div>)}</dl>
-      : <p className="moment-hint">The full request is too long to show here. Check it in Approvals.</p>)}
-    <div className="moment-actions">
-      {state === 'review' && reviewComplete
-        ? <button type="button" className="moment-main" onClick={() => (detail?.verificationRequired ? setVerify(true) : void allow())}>Allow once</button>
-        : <button type="button" className="moment-main" disabled={state === 'busy'} onClick={() => void review()}>Review…</button>}
-      <button type="button" className="link-button" disabled={state === 'busy'} onClick={() => void deny()}>Deny</button>
-      {state === 'review' && reviewComplete && taskOf(detail) !== null && (() => {
-        const hidden = (detail?.maskedFields ?? []).some(f => f === 'request' || f.startsWith('request.'));
-        return <button type="button" className="link-button" disabled={hidden} title={hidden ? 'Part of this task is hidden; change it in Approvals or ask the lead again' : 'Change the task before you allow it'}
-          onClick={() => { setTaskError(''); setTask(taskOf(detail)); }}>Change the task…</button>;
-      })()}
-      <span className="moment-hint">Also in Approvals</span>
-      {onOpenApprovals && <button type="button" className="dk-icon moment-more" aria-label="More for this request" title="More for this request"
-        onClick={e => more.at(e, [{ label: 'Open in Approvals', icon: 'open', run: onOpenApprovals }, alwaysAllow(detail, onOpenRules ?? (() => onOpenApprovals()))])}><UiIcon name="more" size={14}/></button>}
-    </div>
+  const who_ = who ?? 'The agent';
+  const place = folder ? folder.split(/[\\/]/).filter(Boolean).at(-1) : null;
+  const hand = taskOf(detail) !== null || call.name === 'team_delegate';
+  // Two plain sentences, one question; the exact request stays folded under “Show …” (what is shown is what is allowed).
+  const ask = calmAsk({ who: who_, what: said, command, place, hint: command !== null ? commandHint(command) : '', file: fileReview?.path ?? null, hand });
+  const canAnswer = state === 'review' && (command !== null || reviewComplete);
+  const main = () => { if (canAnswer) { if (detail?.verificationRequired) setVerify(true); else void allow(); } };
+  const menuItems: MenuItem[] = onOpenApprovals ? [{ label: 'Open in Approvals', icon: 'open', run: onOpenApprovals }, alwaysAllow(detail, onOpenRules ?? (() => onOpenApprovals()))] : [];
+  const details = command !== null ? <pre className="tool-cmd" dir="ltr"><code>{command}</code></pre>
+    : fileReview ? <FileEditReview review={fileReview}/>
+    : view ? (view.complete ? <dl className="approval-plain">{view.rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd dir="auto">{v}</dd></div>)}</dl>
+      : <p className="moment-hint">The full request is too long to show here. Check it in Approvals.</p>) : <p className="moment-hint">Reading the request…</p>;
+  const changeTask = state === 'review' && reviewComplete && taskOf(detail) !== null && (() => {
+    const hidden = (detail?.maskedFields ?? []).some(f => f === 'request' || f.startsWith('request.'));
+    return <button type="button" className="link-button" disabled={hidden} title={hidden ? 'Part of this task is hidden; change it in Approvals or ask the lead again' : 'Change the task before you allow it'}
+      onClick={() => { setTaskError(''); setTask(taskOf(detail)); }}>Change the task…</button>;
+  })();
+  const index = dock ? dock.ids.indexOf(id) : -1;
+  const box = <ApprovalBox recap={ask.recap} question={ask.question} main={ask.main} other={ask.other} busy={state === 'busy'} ready={canAnswer}
+    onMain={main} onOther={() => void deny()} onLater={dock ? () => setLater(true) : undefined}
+    show={ask.show} details={<>{details}{changeTask}</>} count={dock && dock.ids.length > 1 && index >= 0 ? { at: index + 1, of: dock.ids.length, step: dock.step } : undefined}
+    notice={notice} onMenu={menuItems.length ? e => more.at(e, menuItems) : undefined}/>;
+  const shown = !dock?.el ? 'inline' : !later && index === dock.index ? 'dock' : 'none';
+  return <>
+    {shown !== 'inline' && <p className="moment-line approval-wait" onContextMenu={menuItems.length ? e => { e.preventDefault(); more.at(e, menuItems); } : undefined}>
+      <span className="approval-wait-dot" aria-hidden="true"/>{later ? <>Waits for you: {said}.<button type="button" className="link-button" onClick={() => setLater(false)}>Answer now</button></> : <>Waits for you: {said}.</>}</p>}
+    {shown === 'inline' ? box : shown === 'dock' && dock?.el ? createPortal(box, dock.el) : null}
     <ContextMenu menu={more.menu} onClose={more.close}/>
-    {notice && <p className="moment-hint" role="status">{notice}</p>}
     {task !== null && detail && <DocumentEditor title={what ? `Change the task · ${what}` : 'Change the task'} files={[{ id: 'task', name: 'Task.md', content: task }]} maxLength={TASK_MAX}
-      note="Allow once runs only the saved text. Nothing runs until you allow it." saveLabel="Save the task" message={taskError}
+      note="Allow runs only the saved text. Nothing runs until you allow it." saveLabel="Save the task" message={taskError}
       onChange={(_, text) => { setTask(text); setTaskError(''); }} onSave={() => void saveTask()} onClose={() => { setTask(null); setTaskError(''); }}/>}
-    {verify && detail && <ApprovalVerificationSheet client={client} id={detail.id} paramsHash={detail.paramsHash} toolName={title} onClose={() => setVerify(false)} onApprove={receipt => { setVerify(false); void allow(receipt); }}/>}
-  </div>;
+    {sheet}
+  </>;
+}
+
+/** APPROVAL-CALM-01 (CH16): the words of one ask — who wants what and what it changes, one question, the two buttons
+ * (light = the recommended answer), and the label of the folded exact details. */
+export function calmAsk({ who, what, command, place, hint, file, hand }: { who: string; what: string; command: string | null; place?: string | null; hint?: string; file?: string | null; hand?: boolean }) {
+  const clean = (t: string) => t.replace(/[.\s]+$/, '');
+  if (command !== null) return { recap: `${who} wants to run a command${place ? ` in ${place}` : ' in this chat’s folder'}. ${hint ? clean(hint) + '.' : 'Nothing runs until you answer.'}`, question: 'Run this command now?', main: 'Run', other: 'Not now', show: 'the command' };
+  if (file) return { recap: `${who} wants to change ${file.split(/[\\/]/).at(-1)}. Nothing else changes.`, question: 'Make this change?', main: 'Allow', other: 'Deny', show: 'the change' };
+  if (hand) return { recap: `${who} wants to ${clean(what)}. Nothing runs until you answer.`, question: `${clean(what).replace(/^hand this/, 'Hand this part')}?`.replace(/^./, c => c.toUpperCase()), main: 'Allow', other: 'Deny', show: 'the task' };
+  return { recap: `${who} wants to: ${clean(what)}. Nothing runs until you answer.`, question: 'Allow this once?', main: 'Allow', other: 'Deny', show: 'details' };
+}
+
+/** APPROVAL-CALM-01 (CH16): one calm box for every ask — two sentences, one question, the recommended answer light and
+ * first, the other dark, X = later (never a no), the exact details folded under “Show …”, 1 of N when several wait.
+ * ⌘↩ answers with the light button; Esc is later. */
+export function ApprovalBox({ recap, question, main, other, onMain, onOther, onLater, details, show, ready = true, busy, count, notice, onMenu }: {
+  recap: ReactNode; question: ReactNode; main: string; other: string; onMain: () => void; onOther: () => void; onLater?: () => void;
+  details?: ReactNode; show?: string; ready?: boolean; busy?: boolean; count?: { at: number; of: number; step: (by: number) => void }; notice?: string; onMenu?: (e: React.MouseEvent) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const keys = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape' && onLater) { e.preventDefault(); onLater(); }
+    else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && ready && !busy) { e.preventDefault(); onMain(); }
+    else if (count && e.altKey && (e.metaKey || e.ctrlKey) && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); count.step(e.key === 'ArrowDown' ? 1 : -1); }
+  };
+  return <section className="approval-box" role="group" aria-label="Waits for you" onKeyDown={keys} onContextMenu={onMenu ? e => { e.preventDefault(); onMenu(e); } : undefined}>
+    <div className="approval-box-head">
+      {count && <span className="approval-box-count"><button type="button" className="dk-icon" aria-label="Previous request" title="Previous request (⌥⌘↑)" onClick={() => count.step(-1)}><UiIcon name="chevron-left" size={12}/></button>
+        {count.at} of {count.of}<button type="button" className="dk-icon" aria-label="Next request" title="Next request (⌥⌘↓)" onClick={() => count.step(1)}><UiIcon name="chevron" size={12}/></button></span>}
+      <span style={{ flex: 1 }}/>
+      {onMenu && <button type="button" className="dk-icon" aria-label="More for this request" title="More for this request" onClick={onMenu}><UiIcon name="more" size={14}/></button>}
+      {onLater && <button type="button" className="dk-icon" aria-label="Later" title="Later — it stays in Approvals (Esc)" onClick={onLater}><UiIcon name="close" size={13}/></button>}
+    </div>
+    <p className="approval-box-recap" dir="auto">{recap}</p>
+    {details && show && <div className="approval-box-details">
+      <button type="button" className="link-button" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? `Hide ${show}` : `Show ${show}`}</button>
+      {open && <div className="approval-box-exact">{details}</div>}
+    </div>}
+    <div className="approval-box-ask">
+      <b dir="auto">{question}</b>
+      <span className="approval-box-buttons">
+        <button type="button" className="approval-main" disabled={!ready || busy} title={`${main} (⌘↩)`} onClick={onMain}>{main}</button>
+        <button type="button" className="approval-other" disabled={busy} onClick={onOther}>{other}</button>
+      </span>
+    </div>
+    {notice && <p className="moment-hint" role="status">{notice}</p>}
+  </section>;
 }
 
 /** CH6/CH10 Stop asking for one person: "What agents may do" with that agent and action picked (its Allow is the rule).

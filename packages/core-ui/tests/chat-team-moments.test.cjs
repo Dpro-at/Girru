@@ -75,9 +75,9 @@ test('you said no: Allow now while the no is not sent yet allows it with the rev
   const client = fakeClient();
   const call = { id: 'c', name: 'team_delegate', input: '{}', running: false, approvalId: AID };
   const { container } = await mount(t, React.createElement(MomentsContext.Provider, { value: { client, conversationId: CID } }, React.createElement(ApprovalCard, { call, who: 'The lead', what: 'hand this to QA Tester' })));
-  assert.ok(button(container, 'Allow once'), 'reviewed at once');
+  assert.ok(button(container, 'Allow') && !button(container, 'Allow').disabled, 'reviewed at once: Allow works with no extra step');
   await act(async () => { button(container, 'Deny').click(); });
-  assert.equal(container.querySelector('.team-moment p').textContent, 'You said no: hand this to QA Tester.');
+  assert.equal(container.querySelector('.moment-line').textContent, 'You said no: hand this to QA Tester.Allow now');
   assert.ok(DENY_UNDO_MS > 0);
   assert.equal(client.sent.filter(r => r.method === 'POST').length, 0, 'the no waits for its few seconds');
   await act(async () => { button(container, 'Allow now').click(); });

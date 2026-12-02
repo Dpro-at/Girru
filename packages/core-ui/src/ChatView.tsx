@@ -23,7 +23,7 @@ import {DocumentEditor} from './DocumentEditor';
 import { RecoveryApprovals } from './RecoveryApprovals';
 import { ChatAvatar } from './ChatAvatar';
 import {CodingSessions} from './CodingSessions';
-import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { mentionList, splitTags } from './mention-suggest';
 import { departmentIcon, departmentName } from './agent-look';
 import { createPortal } from 'react-dom';
@@ -535,7 +535,16 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
   const mdActions = { ...(folder ? { openFile: (rel: string) => openBeside(rel) } : {}), ...(folder && client ? { openInCode: (rel: string) => void openInCodeFile(client, joinPath(folder, rel), null, say) } : {}),
     ...(owner && terminal ? { runCommand: runInTerminal, commandRun } : {}), ...(folder ? { folderName: folder.split(/[\\/]/).filter(Boolean).at(-1) } : {}) };
   useEffect(()=>{panes?.clearReply();},[panes,s.activeId]);
-  const moments = { client, conversationId: s.activeId, onOpenApprovals, steps, changeCards, nativeCode:embeddedCode, folder,
+  // APPROVAL-CALM-01 (CH16 D1): what waits for you shows above the message box, one calm box at a time (1 of N).
+  const [dockEl, setDockEl] = useState<HTMLElement | null>(null);
+  const [dockIds, setDockIds] = useState<readonly string[]>([]);
+  const [dockAt, setDockAt] = useState(0);
+  const dockAdd = useCallback((id: string) => setDockIds(v => (v.includes(id) ? v : [...v, id])), []);
+  const dockRemove = useCallback((id: string) => setDockIds(v => v.filter(x => x !== id)), []);
+  const dockStep = useCallback((by: number) => setDockAt(i => i + by), []);
+  const dockIndex = dockIds.length ? ((dockAt % dockIds.length) + dockIds.length) % dockIds.length : 0;
+  const approvalDock = useMemo(() => ({ el: dockEl, ids: dockIds, index: dockIndex, add: dockAdd, remove: dockRemove, step: dockStep }), [dockEl, dockIds, dockIndex, dockAdd, dockRemove, dockStep]);
+  const moments = { client, conversationId: s.activeId, onOpenApprovals, steps, changeCards, nativeCode:embeddedCode, folder, dock: approvalDock,
     ...(folder ? { onOpenFile: openBeside } : {}), ...(folder && client ? { onFileMenu: (e: React.MouseEvent, rel: string) => fileCtl.at(e, fileMenu(client, joinPath(folder, rel), null, say)) } : {}),
     // CH6/CH10 team moments: Hand it again adds to the box (never sends), Set a model opens the agent, Always allow opens What agents may do.
     onOpenAgent, onOpenRules, onAnswer: (text: string) => { void controller.send(text); },
@@ -652,7 +661,7 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
           <button type="button" className="ghost-action" aria-label="Remove from the queue" onClick={() => controller.removeQueued(q.key)}><UiIcon name="trash" size={13}/></button>
         </li>)}
       </ul>}
-
+      <div className="approval-dock" ref={setDockEl}/>
       <form className="chat-composer" method="post" onSubmit={e => { e.preventDefault(); submit(); }}
         onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={e => { if (e.dataTransfer.files.length) { e.preventDefault(); void onFiles(e.dataTransfer.files); } }}>
         <label htmlFor="chat-input" className="sr-only">Message</label>

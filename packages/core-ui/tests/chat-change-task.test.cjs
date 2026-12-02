@@ -81,13 +81,14 @@ const type = async (container, text) => { const input = container.querySelector(
 test('Change the task… opens the editor with the request; Save replaces it and Allow once sends the new hash', async t => {
   const client = fakeClient();
   const { container } = await mount(t, React.createElement(MomentsContext.Provider, { value: { client, conversationId: CID, agentName: names } }, React.createElement(DelegationCard, { call })));
-  const actions = [...container.querySelectorAll('.moment-actions button')].map(b => b.textContent);
-  assert.deepEqual(actions.slice(0, 3), ['Allow once', 'Deny', 'Change the task…'], 'the CH6 board order');
-  await act(async () => { button(container, 'Change the task…').click(); });
+  const actions = [...container.querySelectorAll('.approval-box-buttons button')].map(b => b.textContent);
+  assert.deepEqual(actions, ['Allow', 'Deny'], 'CH16 calm box: the light answer first, then the dark one');
+  assert.equal(button(container, 'Change the task…'), undefined, 'the task and its Change link stay folded under Show the task');
+  await act(async () => { button(container, 'Show the task')?.click(); }); await act(async () => { button(container, 'Change the task…').click(); });
   const editor = container.querySelector('dialog.document-editor');
   assert.ok(editor, 'the long-text editor opens');
   assert.equal(editor.querySelector('.doc-input').textContent, 'Check the hero', 'prefilled with the request');
-  assert.match(editor.textContent, /Allow once runs only the saved text/);
+  assert.match(editor.textContent, /Allow runs only the saved text/);
   await type(container, 'Only check the footer links.');
   await act(async () => { button(container, 'Save the task').click(); });
   await act(async () => {});
@@ -98,7 +99,7 @@ test('Change the task… opens the editor with the request; Save replaces it and
   assert.equal(container.querySelector('.handoff-ask').textContent, 'Only check the footer links.', 'the card shows the new text');
   assert.match(container.querySelector('.handoff-changed').textContent, /You changed the task/);
   assert.ok([...container.querySelectorAll('dd')].some(d => d.textContent === 'Only check the footer links.'), 'the reviewed details are the new ones');
-  await act(async () => { button(container, 'Allow once').click(); });
+  await act(async () => { button(container, 'Allow').click(); });
   await act(async () => {});
   const approve = client.sent.find(r => r.path.endsWith('/approve'));
   assert.deepEqual(approve.body, { paramsHash: NEW }, 'Allow once covers the edited text only');
@@ -107,13 +108,13 @@ test('Change the task… opens the editor with the request; Save replaces it and
 test('Cancel keeps the request; an empty task is not sent; a request that changed meanwhile is read again', async t => {
   const client = fakeClient({ editStatus: 409 });
   const { container } = await mount(t, React.createElement(MomentsContext.Provider, { value: { client, conversationId: CID, agentName: names } }, React.createElement(DelegationCard, { call })));
-  await act(async () => { button(container, 'Change the task…').click(); });
+  await act(async () => { button(container, 'Show the task')?.click(); }); await act(async () => { button(container, 'Change the task…').click(); });
   await type(container, 'Something else');
   await act(async () => { button(container, 'Cancel').click(); });
   assert.equal(container.querySelector('dialog.document-editor'), null);
   assert.equal(client.sent.filter(r => r.path.endsWith('/request')).length, 0, 'Cancel sends nothing');
   assert.equal(container.querySelector('.handoff-ask').textContent, 'Check the hero');
-  await act(async () => { button(container, 'Change the task…').click(); });
+  await act(async () => { button(container, 'Show the task')?.click(); }); await act(async () => { button(container, 'Change the task…').click(); });
   await type(container, '   ');
   await act(async () => { button(container, 'Save the task').click(); });
   assert.equal(client.sent.filter(r => r.path.endsWith('/request')).length, 0, 'an empty task is not sent');
@@ -123,7 +124,7 @@ test('Cancel keeps the request; an empty task is not sent; a request that change
   await act(async () => {});
   assert.equal(client.sent.filter(r => r.path.endsWith('/request')).length, 1);
   assert.match(container.textContent, /the task was not changed/);
-  await act(async () => { button(container, 'Allow once').click(); });
+  await act(async () => { button(container, 'Allow').click(); });
   await act(async () => {});
   assert.equal(client.sent.find(r => r.path.endsWith('/approve')).body.paramsHash, 'c'.repeat(64), 'Allow once uses the hash read again, never the old one');
 });
@@ -132,9 +133,11 @@ test('no Change the task for other tools; disabled while part of the task is hid
   const other = fakeClient({ toolName: 'telegram_send' });
   const plain = { ...call, name: 'telegram_send', input: '{}' };
   const a = await mount(t, React.createElement(MomentsContext.Provider, { value: { client: other, conversationId: CID } }, React.createElement(ApprovalCard, { call: plain })));
-  assert.ok(button(a.container, 'Allow once'));
+  assert.ok(button(a.container, 'Allow'));
+  await act(async () => { button(a.container, 'Show details').click(); });
   assert.equal(button(a.container, 'Change the task…'), undefined);
   const hidden = fakeClient({ maskedFields: ['request'] });
   const b = await mount(t, React.createElement(MomentsContext.Provider, { value: { client: hidden, conversationId: CID } }, React.createElement(ApprovalCard, { call })));
+  await act(async () => { button(b.container, 'Show the task').click(); });
   assert.equal(button(b.container, 'Change the task…').disabled, true);
 });

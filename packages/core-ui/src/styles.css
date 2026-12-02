@@ -4569,3 +4569,31 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .app-shell .chat-details .details-row { padding:6px 4px; font-size:13px; }
 .app-shell .chat-details .details-row b { font-size:13px; }
 .app-shell .chat-details .details-icon { background:transparent; color:var(--text-3); }
+
+/* APPROVAL-CALM-01 (CH16): every ask is one calm box, like the next-step box — no amber frames or warning icons.
+   Two sentences, one question, the recommended answer light and first, the other dark; X = later. */
+.app-shell .approval-dock:empty { display:none; }
+.app-shell .approval-dock { inline-size:100%; max-inline-size:768px; margin:0 auto 8px; }
+.app-shell .approval-box { display:flex; flex-direction:column; gap:10px; padding:14px 16px 16px; border-radius:14px; background:var(--surface); box-shadow:inset 0 0 0 1px var(--stroke-3); color:var(--text); font-size:13px; text-align:start; }
+.shell[data-theme="dark"] .app-shell .approval-box, .app-shell[data-theme="dark"] .approval-box { background:#1B1D22; box-shadow:inset 0 0 0 1px #2B2E35; color:#E3E6EA; }
+.app-shell .approval-box-head { display:flex; align-items:center; gap:4px; min-block-size:4px; margin:-6px -8px -8px 0; color:var(--text-3); font-size:11.5px; }
+.app-shell .approval-box-count { display:inline-flex; align-items:center; gap:2px; }
+.app-shell .approval-box-recap { margin:0; line-height:1.55; color:var(--text-2); }
+.app-shell .approval-box-details { display:flex; flex-direction:column; align-items:flex-start; gap:8px; }
+.app-shell .approval-box-details > .link-button { font-size:12px; color:var(--text-3); }
+.app-shell .approval-box-exact { align-self:stretch; display:flex; flex-direction:column; gap:8px; max-block-size:260px; overflow:auto; }
+.app-shell .approval-box-exact pre { margin:0; }
+.app-shell .approval-box-ask { display:flex; align-items:center; flex-wrap:wrap; gap:10px 16px; }
+.app-shell .approval-box-ask > b { flex:1 1 220px; font-weight:600; line-height:1.45; }
+.app-shell .approval-box-buttons { display:inline-flex; gap:8px; }
+.app-shell .approval-box-buttons button { min-block-size:30px; padding:0 14px; border-radius:8px; border:0; font-size:12.5px; font-weight:500; cursor:pointer; }
+.app-shell .approval-main { background:#15171B; color:#F4F5F6; }
+.app-shell .approval-other { background:var(--row-hover); color:var(--text); }
+.shell[data-theme="dark"] .app-shell .approval-main, .app-shell[data-theme="dark"] .approval-main { background:#E8EAED; color:#15171B; }
+.shell[data-theme="dark"] .app-shell .approval-other, .app-shell[data-theme="dark"] .approval-other { background:#2E3138; color:#E3E6EA; }
+.app-shell .approval-box-buttons button:disabled { opacity:.5; cursor:default; }
+.app-shell .approval-wait-dot { inline-size:6px; block-size:6px; border-radius:50%; background:var(--needs); flex:none; }
+/* The loud amber frame on asks and hand-offs goes; the dot and the dock keep the “needs you” signal. */
+.app-shell .moment-card[data-tone="needs"], .shell[data-theme="dark"] .app-shell .moment-card[data-tone="needs"], .app-shell[data-theme="dark"] .moment-card[data-tone="needs"],
+.shell[data-theme="dark"] .app-shell .moment-card.handoff[data-tone=needs], .app-shell[data-theme="dark"] .moment-card.handoff[data-tone=needs] { background:var(--row-hover); box-shadow:none; color:inherit; }
+.app-shell .moment-card.handoff[data-tone=needs] .handoff-verb { color:inherit; }
