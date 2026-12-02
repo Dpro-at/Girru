@@ -10,6 +10,7 @@ import { parseProposal } from './memory';
 import type { Proposal, ProposalSummary } from './memory';
 import type { DecideResult, GraphLink, ReviewGroup, ReviewGroupBy, RoutinePreview } from './memory-pages-contract.js';
 import { queryString } from './memory-pages-contract.js';
+import { chatProposalsPath } from './chat-memory-contract.js';
 
 export type ReviewKind = 'conflict' | 'important' | 'agent' | 'imported' | 'file' | 'link';
 export type ReviewFilter = 'all' | ReviewKind;
@@ -67,7 +68,8 @@ const linkText = (l: GraphLink) => `${l.from.name} — ${l.type.replace(/_/g, ' 
 
 export class MemoryReviewController extends Store<ReviewState> {
   #ticket = 0;
-  constructor(client: Requester, private readonly onChanged: () => void = () => {}) {
+  /** NEEDS-ONE-01: with a chat's id, only the questions that chat raised (no map links: they belong to no chat). */
+  constructor(client: Requester, private readonly onChanged: () => void = () => {}, readonly conversationId: string | null = null) {
     super({ phase: 'idle', items: [], texts: {}, filter: 'all', open: null, checked: [], detail: null, detailBusy: false, busy: false, editing: null, confirmBulk: null, agents: {}, projects: {}, openProjects: [], groupBy: 'kind', groups: null, group: null, routine: null }, client);
   }
 
@@ -141,9 +143,10 @@ export class MemoryReviewController extends Store<ReviewState> {
     const t = ++this.#ticket;
     if (this.getSnapshot().phase !== 'ready') this.publish({ phase: 'loading', notice: undefined });
     try {
+      const chat = this.conversationId;
       const [p, l, a, tree] = await Promise.all([
-        this.req('GET', '/api/memory/proposals?status=pending'),
-        this.read<{ links: GraphLink[] }>('/api/memory/graph/links?status=pending&limit=500'),
+        this.req('GET', chat ? chatProposalsPath(chat) : '/api/memory/proposals?status=pending'),
+        chat ? Promise.resolve(null) : this.read<{ links: GraphLink[] }>('/api/memory/graph/links?status=pending&limit=500'),
         this.read<{ agents: Array<{ id: string; name?: string }> }>('/api/agents'),
         this.read<{ projects?: Array<{ slug: string; name: string; archived?: boolean; mergedInto?: string | null; trashedAt?: string; notProject?: boolean }> }>('/api/memory/scopes/tree'),
       ]);
@@ -272,6 +275,21 @@ export class MemoryReviewController extends Store<ReviewState> {
       const r = await this.req('POST', `/api/memory/proposals/${encodeURIComponent(item.id)}/${action}`, { expectedReviewHash: hash });
       return r.status === 200 ? true : decisionNotice(codeOf(r));
     } catch { return 'No connection: the outcome is unknown.'; }
+  }
+
+  /**
+   * NEEDS-ONE-01: one choice on one question from outside the inbox (a chat card): reads it again (its
+   * current review hash), then decides it with the same actions as Approvals › Memory questions.
+   */
+  async choose(key: string, choice: 'approve' | 'reject' | 'keep_new' | 'keep_old'): Promise<boolean> {
+    if (this.getSnapshot().busy) return false;
+    await this.openItem(key);
+    const s = this.getSnapshot();
+    if (s.open !== key || (!s.detail && !s.items.find(i => i.key === key)?.link)) { if (!s.detail) void this.load(); return false; }
+    const before = s.items.length;
+    if (choice === 'keep_new' || choice === 'keep_old') { if (!s.detail?.conflictWith) return false; await this.decide(choice); }
+    else await this.approve(choice);
+    return this.getSnapshot().items.length < before;
   }
 
   askBulk(action: 'approve' | 'reject') { this.publish({ confirmBulk: action }); }

@@ -49,6 +49,7 @@ import { approxTokens, duration, groupLabel, liveCalls, livePhase, planOf, split
 import type { CardSuggestion, ComputerOffer, ProjectAsk } from './turns';
 import { ComputerOfferCard } from './ComputerOfferCard';
 import { ProjectProposalCard } from './ProjectProposalCard';
+import { ChatMemoryQuestions } from './ChatMemoryQuestions';
 import { ChatCardsController, activityLine, cardDraftFrom } from './chat-board';
 import type { ChatCard, ChatProgress } from './chat-board';
 import type { Priority } from './board';
@@ -93,7 +94,7 @@ const APPROVAL_CONTINUE = 'I decided the waiting approval. Continue the task wit
 export type BrowserSide = { pageTitle: string; attach: boolean; onAttach: (on: boolean) => void; readPage: () => Promise<{ name: string; text: string } | null>; onClose: () => void; onNewChat: () => void };
 /** Clears what is typed on the shell's line first (Ctrl+U; Esc in PowerShell). */
 const SIGN_IN_CLEAR = typeof navigator !== 'undefined' && /win/i.test(navigator.platform) ? '\u001b' : '\u0015';
-export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controller, mode, productName = 'Girru', client, onAddConnector, onOpenCard, onOpenMemory, onOpenMemoryPage, onChooseContext, onSetUpModel, onOpenVoiceSettings, onOpenApprovals, onOpenAgent, onOpenRules, terminalRequest = 0, boardRequest = 0, placeRequest = 0, active = true, titleSlot = null }: { embeddedCode?:boolean; browserSide?: BrowserSide; onOpenCode?:(folder:string,file?:string)=>void; titleSlot?: HTMLElement | null; placeRequest?: number; controller: ConversationsController; mode: 'live' | 'mock'; productName?: string; terminalRequest?: number; boardRequest?: number; client?: SessionClient; onChooseContext?:()=>void; onAddConnector?: () => void; onSetUpModel?: () => void; onOpenVoiceSettings?: () => void; onOpenApprovals?: () => void; onOpenAgent?: (agentId: string) => void; onOpenRules?: (agentId: string, category: string) => void; onOpenCard?: (boardId: string, cardId: string) => void; onOpenMemory?: (drawerId: string, memoryId: string) => void; onOpenMemoryPage?: () => void; active?: boolean }) {
+export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controller, mode, productName = 'Girru', client, onAddConnector, onOpenCard, onOpenMemory, onOpenMemoryPage, onChooseContext, onSetUpModel, onOpenVoiceSettings, onOpenApprovals, onOpenMemoryQuestion, onMemoryDecided, onOpenAgent, onOpenRules, terminalRequest = 0, boardRequest = 0, placeRequest = 0, active = true, titleSlot = null }: { embeddedCode?:boolean; browserSide?: BrowserSide; onOpenCode?:(folder:string,file?:string)=>void; titleSlot?: HTMLElement | null; placeRequest?: number; controller: ConversationsController; mode: 'live' | 'mock'; productName?: string; terminalRequest?: number; boardRequest?: number; client?: SessionClient; onChooseContext?:()=>void; onAddConnector?: () => void; onSetUpModel?: () => void; onOpenVoiceSettings?: () => void; onOpenApprovals?: () => void; /** NEEDS-ONE-01: Approvals › Memory questions at one item. */ onOpenMemoryQuestion?: (item: string) => void; onMemoryDecided?: () => void; onOpenAgent?: (agentId: string) => void; onOpenRules?: (agentId: string, category: string) => void; onOpenCard?: (boardId: string, cardId: string) => void; onOpenMemory?: (drawerId: string, memoryId: string) => void; onOpenMemoryPage?: () => void; active?: boolean }) {
   const s = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const [meetingMeta, setMeetingMeta] = useState<MeetingRecord | null>(null);
   // Mohamed: New meeting lives in the chat's ⋯ menu; the meeting bar shows only while a meeting is on.
@@ -400,7 +401,10 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
   }, [active, canRemember, s.turns]);
   const byRun = proposalsByRun(mem?.memories ?? [], s.turns);
-  useEffect(() => { if (wasRunning.current && !running) { void cardsCtl?.refresh(); void memCtl?.refresh(); } wasRunning.current = running; }, [running, cardsCtl, memCtl]);
+  // NEEDS-ONE-01: memory questions from this chat; the ones a reply already shows with Accept / Reject are left out.
+  const shownInline = new Set([...byRun.values()].flat().map(m => m.proposalId).filter((id): id is string => !!id && !!mem?.reviews[id]));
+  const [repliesEnded, setRepliesEnded] = useState(0);
+  useEffect(() => { if (wasRunning.current && !running) { void cardsCtl?.refresh(); void memCtl?.refresh(); setRepliesEnded(n => n + 1); } wasRunning.current = running; }, [running, cardsCtl, memCtl]);
   const [cardForm, setCardForm] = useState<CardFormSeed | null>(null);
   const openCardForm = (seed?: CardSuggestion) => {
     const draft = cardDraftFrom(s.turns, activeConv?.title ?? null);
@@ -603,6 +607,7 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
             proposals={t.runId && memCtl ? <MemoryProposals controller={memCtl} items={byRun.get(t.runId) ?? []}/> : null} recall={recallCtl} onWrongPlace={moveCtl ? m => void moveCtl.open(m) : undefined}/>)}
         {moveCtl && <MoveDialog c={moveCtl} from="From a reply’s “wrong place”"/>}
         {cardsCtl && <ChatCards controller={cardsCtl} nameOf={id => s.agents.find(a => a.id === id)?.name ?? 'Former agent'} onOpen={onOpenCard}/>}
+        {owner && client && s.activeId && <ChatMemoryQuestions client={client} conversationId={s.activeId} active={active} refresh={repliesEnded} skip={shownInline} onOpen={onOpenMemoryQuestion} onChanged={onMemoryDecided}/>}
         {s.starting && !s.turns.some(t => t.status === 'running') && <WorkingRow since={Date.now()} label="Starting"/>}
       </div>}
     </div>

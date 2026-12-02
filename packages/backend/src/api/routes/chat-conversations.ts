@@ -292,7 +292,7 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
   const state = checkpointFolder ? await snapshotState(checkpointFolder).catch(() => 'blocked' as const) : null;
   const before = state === 'blocked' ? null : state;
   starting.delete(b.runId);
-  const runContext: ChatRunContext = { runId: b.runId, ...journalContext(journal, reviewTools, () => { const run = chatRuns.get(b.runId); if (run) { run.error = 'checkpoint_failed'; run.requestStop(); } }),
+  const runContext: ChatRunContext = { runId: b.runId, conversationId: c.id, ...journalContext(journal, reviewTools, () => { const run = chatRuns.get(b.runId); if (run) { run.error = 'checkpoint_failed'; run.requestStop(); } }),
     // CHAT-BUILD-01 stage 3: the chat's Mode and Thinking, and the project's added folders the agent may read.
     chatMode: c.mode ?? 'auto', thinking: c.thinking ?? 'normal', ...(project?.folders.length ? { readRoots: project.folders.map((f) => f.path) } : {}),
     // CHAT-BUILD-01 stage 5: Steer now, and notices from tools (text that tried to give orders).

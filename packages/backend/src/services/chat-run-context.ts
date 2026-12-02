@@ -10,6 +10,8 @@ export interface ChatRunContext {
   reviewTools: boolean;
   /** RUNS-01: this reply's run id, so work it starts (hand-offs, coding apps, small helpers) shows as its sub-tasks. */
   runId?: string;
+  /** NEEDS-ONE-01: the conversation this reply belongs to, so a memory question it raises can show in that chat. */
+  conversationId?: string;
   chatMode?: ChatMode;
   thinking?: ChatThinking;
   /** The project's added folders the agent may read (absolute paths). */

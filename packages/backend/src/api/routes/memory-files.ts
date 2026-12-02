@@ -10,7 +10,7 @@
  *   POST /api/memory/files/:drawer/export        write the readable file (DB -> file)
  *   POST /api/memory/files/:drawer/proposal      { content? , note? } edited text, or
  *                                                the exported file as saved on disk
- *   GET  /api/memory/proposals?status=           proposals, newest first
+ *   GET  /api/memory/proposals?status=&conversation=  proposals, newest first (conversation: one chat's only)
  *   GET  /api/memory/proposals/:id               one proposal with its diff and reviewHash
  *   POST /api/memory/proposals/:id/approve       { expectedReviewHash } apply as a new version (audited)
  *   POST /api/memory/proposals/:id/reject        { expectedReviewHash, note? } nothing changes (audited)
@@ -170,7 +170,10 @@ export async function memoryFilesRoutes(fastify: FastifyInstance) {
     if (ownerId === null) return reply;
     const status = (request.query as any)?.status;
     if (status !== undefined && !STATUSES.has(status)) return reply.code(400).send({ error: 'Invalid status' });
-    return { proposals: (await repositories.memory.proposals(actorOf(request), status)).map(summary) };
+    // NEEDS-ONE-01: ?conversation=<chat id> lists only the questions that chat raised.
+    const conversation = (request.query as any)?.conversation;
+    if (conversation !== undefined && (typeof conversation !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(conversation))) return reply.code(400).send({ error: 'Invalid conversation' });
+    return { proposals: (await repositories.memory.proposals(actorOf(request), status, conversation)).map(summary) };
   });
 
   // MEM-GAPS-02: the inbox at scale.

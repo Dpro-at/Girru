@@ -14,6 +14,8 @@ export interface ProposalSummary {
   appliedRevision: number | null; reasons: string[]; importBatchId: string | null;
   /** CORE-MEM-CONFLICT: the memory a conflict proposal contradicts, and how it was decided. */
   conflictWith?: string; decision?: 'keep_new' | 'keep_old' | 'keep_both';
+  /** NEEDS-ONE-01: the chat that raised it (only when it came from a chat). */
+  conversationId?: string;
   /** STORE-MAP-01 P9 (board P9d): personal-data kinds and sensitive topics of a flagged memory. */
   privacy?: PrivacyFlags;
 }
@@ -82,6 +84,7 @@ function summary(value: unknown): ProposalSummary {
     ...(p.conflictWith ? { conflictWith: identifier(p.conflictWith) } : {}),
     ...(p.decision ? { decision: ['keep_new', 'keep_old', 'keep_both'].includes(p.decision as string) ? p.decision as 'keep_new' | 'keep_old' | 'keep_both' : bad() } : {}),
     ...(privacyOf(p.privacy) ? { privacy: privacyOf(p.privacy) } : {}),
+    ...(typeof p.conversationId === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{7,63}$/.test(p.conversationId) ? { conversationId: p.conversationId } : {}),
   };
 }
 function exactKeys(value: Record<string, unknown>, keys: string[]) {

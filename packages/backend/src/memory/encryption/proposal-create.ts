@@ -1,4 +1,5 @@
 import {stampEncryptedProposalRunLineage} from './memory-lineage.js';
+import {currentChatRun} from '../../services/chat-run-context.js';
 import {beforeEncryptedMemoryEffect,memoryEffectDigest} from './memory-effect.js';
 import {captureEncryptedRunWriteAdmission,isTrustedEncryptedRunWriteAdmission,observeEncryptedRunFieldProducer} from './run-admission.js';
 import {memoryControlQuery} from './control-runner.js';
@@ -33,7 +34,7 @@ export async function queueAuthenticatedEncryptedAddition(input:{producerAdmissi
    const revision=yield* drawerRevisionStep(auth.ownerId,drawer),baseHash=encryptedAdditionBaseHash(auth.ownerId,drawer,revision),surface=memoryRowSurfaceManifest().find(s=>s.table==='memory_file_proposals')!;
    if(revision!==preparedRevision)throw new MemoryCipherError();
    const row:Record<string,unknown>=Object.fromEntries([surface.owner,surface.id,...surface.bound,...surface.clear,...surface.text,...surface.binary].map(field=>[field,null]));
-   Object.assign(row,{id,user_id:auth.ownerId,agent_id:runScope.agentId,drawer_kind:drawer.kind,drawer_key:drawer.key??'',base_hash:baseHash,base_revision:revision,changes:JSON.stringify(changes),status:'pending',source:'agent',created_by:'agent:'+runScope.agentId,created_at:new Date().toISOString(),reasons:JSON.stringify(reasons)});
+   Object.assign(row,{id,user_id:auth.ownerId,agent_id:runScope.agentId,drawer_kind:drawer.kind,drawer_key:drawer.key??'',base_hash:baseHash,base_revision:revision,changes:JSON.stringify(changes),status:'pending',source:'agent',created_by:'agent:'+runScope.agentId,created_at:new Date().toISOString(),reasons:JSON.stringify(reasons),conversation_id:currentChatRun()?.conversationId??null});
    if(input.producerAdmission)row.note=stampEncryptedProposalRunLineage(row,input.producerAdmission,operationKey);
    const cipher=encryptMemoryRow('memory_file_proposals',input.producerAdmission?attachEncryptedRunProducer('memory_file_proposals',row,lease.scope,input.producerAdmission):row,lease.scope,operationKey,material.id),fields=Object.keys(cipher);yield* run(`INSERT INTO memory_file_proposals(${fields.join(',')}) VALUES(${fields.map(()=>'?').join(',')})`,...fields.map(f=>cipher[f] as SqlParam));
    const stored=yield* one<Record<string,unknown>>('SELECT * FROM memory_file_proposals WHERE id=? AND user_id=?',id,auth.ownerId);if(!stored||decryptMemoryRow('memory_file_proposals',stored,lease.scope,operationKey,material.id).changes!==row.changes||!lease.isCurrent()||input.producerAdmission&&!isTrustedEncryptedRunWriteAdmission(input.producerAdmission))throw new MemoryCipherError();

@@ -12,6 +12,8 @@ export type ChatMemory = {
 };
 export function chatMemoryPath(path: string): string | null;
 export function chatMemoriesPath(id: string): string;
+export function chatProposalsPath(id: string): string;
+export function chatProposalsOf(path: string): string | null;
 export function validRemember(x: unknown): boolean;
 export function chatMemoryRoute(path: string): boolean;
 export function allowedChatMemory(method: string, path: string, body?: unknown): boolean;
