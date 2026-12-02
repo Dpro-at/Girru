@@ -494,13 +494,15 @@ export function openPlanReminder(messages: readonly ConversationMessage[]): stri
  * "continue"). The owner gates are the same as for a typed message.
  */
 export async function continueAfterApproval(approvalId: string): Promise<TurnStart | null> {
-  const a = await q.one<{ user_id: string | null; session_id: string | null; agent_id: string | null }>('SELECT user_id, session_id, agent_id FROM tool_approvals WHERE id = ?', approvalId);
+  const a = await q.one<{ user_id: string | null; session_id: string | null; agent_id: string | null; requested_at: string | null }>('SELECT user_id, session_id, agent_id, requested_at FROM tool_approvals WHERE id = ?', approvalId);
   if (!a?.user_id || !a.session_id) return null;
   const c = await findConversation(a.user_id, a.session_id);
   if (!c) return null;
   await recordReportApprovalDecision(approvalId);
   if (chatRuns.activeFor(c.id)) return null;
-  const waiting = await q.one("SELECT id FROM tool_approvals WHERE user_id = ? AND session_id = ? AND status IN ('pending','approved') LIMIT 1", a.user_id, c.id);
+  // Only a request of the same reply (asked at the same time or later) holds the chat; one left waiting from an
+  // earlier reply used to stop every later continuation, so the owner had to type "continue".
+  const waiting = await q.one("SELECT id FROM tool_approvals WHERE user_id = ? AND session_id = ? AND status IN ('pending','approved') AND requested_at >= ? LIMIT 1", a.user_id, c.id, a.requested_at ?? '');
   if (waiting) return null;
   const user = await q.one<{ role: string; status: string }>('SELECT role, status FROM users WHERE id = ?', a.user_id);
   if (!user || user.status !== 'active' || user.role === 'guest') return null;

@@ -65,3 +65,26 @@ test('CP15 MCP: off until the owner turns it on; owner only; known commands run,
   assert.equal(done.result.error, undefined, JSON.stringify(done.result));
   assert.equal(existsSync(join(project, 'note.txt')), false);
 });
+
+test('a command that cannot run never shows a Run card: commands off, or longer than the limit', async () => {
+  db.prepare(`INSERT INTO agents_config (id, name, provider, model, is_primary) VALUES ('cr-agent', 'Main', 'ollama', 'qwen-test', 1)`).run();
+  assert.equal((await call('cr-owner', { on: true }, '/api/me/agent-commands', 'PUT')).statusCode, 200);
+  const { createToolsRegistry } = await import('../src/tools/index.ts');
+  const grants = await import('../src/tools/grants.ts');
+  await grants.setAgentGrants('cr-agent', { grants: ['run_command', 'run_command_owner'] }, 'cr-owner', createToolsRegistry({ workspaceDir: project }).listRegistered());
+  const registry = createToolsRegistry({ userId: 'cr-owner', accessOwnerId: 'cr-owner', agentId: 'cr-agent', workspaceDir: project, fileReadRoot: project });
+  const rows = () => db.prepare("SELECT COUNT(*) AS n FROM tool_approvals WHERE tool_name = 'run_command_owner'").get().n;
+  const before = rows();
+  const long = await registry.execute('run_command_owner', { command: `echo ${'x'.repeat(8100)}` });
+  assert.equal(long.error, 'command_too_long', JSON.stringify(long));
+  assert.match(long.content[0].text, /at most 8000/);
+  assert.equal(rows(), before, 'no card for a command that is too long');
+  assert.equal((await call('cr-owner', { on: false }, '/api/me/agent-commands', 'PUT')).statusCode, 200);
+  const off = await registry.execute('run_command_owner', { command: 'rm -rf build' });
+  assert.equal(off.error, 'agent_commands_off', JSON.stringify(off));
+  assert.equal(rows(), before, 'no card while commands are off');
+  assert.equal((await call('cr-owner', { on: true }, '/api/me/agent-commands', 'PUT')).statusCode, 200);
+  const asks = await registry.execute('run_command_owner', { command: 'rm -rf build' });
+  assert.equal(asks.details?.status, 'pending_approval', JSON.stringify(asks));
+  assert.equal(rows(), before + 1, 'a command that can run still waits for the owner');
+});
