@@ -5,6 +5,8 @@
 //
 //   GET  /api/chat/conversations/:id/memories   memories and agent proposals from the conversation
 //   POST /api/chat/conversations/:id/memories   "Remember this" { messageId | runId, content, drawer, type?, importance? }
+//   GET  /api/memory/proposals?status=pending&conversation=:id   NEEDS-ONE-01: the memory questions this chat
+//        raised (the proposal list, filtered; projected like the full list)
 import { validRunId } from './conversation-contract.js';
 
 const record = x => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -25,6 +27,13 @@ export function chatMemoryPath(path) {
   return m && conversationId(m[1]) ? m[1] : null;
 }
 export const chatMemoriesPath = id => `/api/chat/conversations/${id}/memories`;
+/** NEEDS-ONE-01: the waiting memory questions one chat raised. */
+export const chatProposalsPath = id => `/api/memory/proposals?status=pending&conversation=${id}`;
+/** The conversation id of a chat's waiting-questions path, or null. */
+export function chatProposalsOf(path) {
+  const m = typeof path === 'string' ? /^\/api\/memory\/proposals\?status=pending&conversation=([^&#]+)$/.exec(path) : null;
+  return m && conversationId(m[1]) ? m[1] : null;
+}
 
 export function validRemember(b) {
   if (!record(b) || !Object.keys(b).every(k => ['messageId', 'runId', 'content', 'drawer', 'type', 'importance'].includes(k))) return false;

@@ -49,6 +49,7 @@ import { replaceStep } from './validity.js';
 import { storeP9Enabled } from '../services/store-p9.js';
 import { storeP9bEnabled } from '../services/store-p9b.js';
 import { sourceOfProposal, stored } from './quality/pipeline.js';
+import { currentChatRun } from '../services/chat-run-context.js';
 
 export const MAX_FILE_BYTES = 1024 * 1024;
 export const MAX_CHANGES = 500;
@@ -107,6 +108,8 @@ export interface MemoryProposal {
    * `expectedReviewHash`, so a decision only applies to what was shown.
    */
   reviewHash: string;
+  /** NEEDS-ONE-01: the chat whose reply raised it (set only when it came from a chat). */
+  conversationId?: string;
 }
 
 /** The owner's choices for a conflict proposal (CORE-MEM-CONFLICT). */
@@ -485,6 +488,7 @@ function rowToProposal(row: any): MemoryProposal {
     conflictWith: row.conflict_with ?? null,
     decision: isConflictDecision(row.decision) ? row.decision : null,
     reviewHash,
+    ...(typeof row.conversation_id === 'string' && row.conversation_id ? { conversationId: row.conversation_id } : {}),
   };
 }
 
@@ -529,6 +533,14 @@ export interface ChangeProposalInput {
   skipPendingLimit?: boolean;
   /** CORE-MEM-CONFLICT: the existing memory the change contradicts (its one change updates it). */
   conflictWith?: string | null;
+  /** NEEDS-ONE-01: the chat it came from; defaults to the chat reply running now (none outside a chat). */
+  conversationId?: string | null;
+}
+
+/** The chat a new proposal or question came from: the given one, else the chat reply running now. */
+export function sourceConversation(given?: string | null): string | null {
+  const id = given === undefined ? currentChatRun()?.conversationId : given;
+  return typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(id) ? id : null;
 }
 
 export async function createChangeProposal(input: ChangeProposalInput): Promise<MemoryProposal> {
@@ -536,7 +548,7 @@ export async function createChangeProposal(input: ChangeProposalInput): Promise<
   const { hideKeysInChanges, recordHiddenKeys } = await import('./hidden-keys.js');
   const where = drawerId(normalizeDrawer(input.drawer));
   const prepared = await hideKeysInChanges(input.userId, input.changes, where);
-  const proposal = await sql().tx(() => createChangeProposalStep({ ...input, changes: prepared.changes }));
+  const proposal = await sql().tx(() => createChangeProposalStep({ ...input, changes: prepared.changes, conversationId: sourceConversation(input.conversationId) }));
   await recordHiddenKeys(input.userId, null, where, prepared.hidden).catch(() => undefined);
   return proposal;
 }
@@ -562,11 +574,11 @@ export function* createChangeProposalStep(input: ChangeProposalInput): Step<Memo
   const revision = yield* drawerRevisionStep(input.userId, d);
   const id = uuidv4();
   yield* run(`
-    INSERT INTO memory_file_proposals (id, user_id, agent_id, drawer_kind, drawer_key, base_hash, base_revision, changes, status, source, note, created_by, reasons, import_batch_id, conflict_with)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?)
+    INSERT INTO memory_file_proposals (id, user_id, agent_id, drawer_kind, drawer_key, base_hash, base_revision, changes, status, source, note, created_by, reasons, import_batch_id, conflict_with, conversation_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)
   `, id, input.userId, input.agentId, d.kind, d.key || '', drawerHash(current), revision,
     JSON.stringify(input.changes), input.source, typeof input.note === 'string' ? input.note.slice(0, 500) : null,
-    input.createdBy, JSON.stringify(input.reasons.slice(0, 20)), input.importBatchId ?? null, input.conflictWith ?? null);
+    input.createdBy, JSON.stringify(input.reasons.slice(0, 20)), input.importBatchId ?? null, input.conflictWith ?? null, sourceConversation(input.conversationId));
   return (yield* getProposalStep(input.userId, id))!;
 }
 
@@ -627,7 +639,14 @@ export async function listPendingProposals(userId: string, limit = 2000): Promis
   return rows.map(rowToProposal);
 }
 
-export async function listProposals(userId: string, status?: string): Promise<MemoryProposal[]> {
+export async function listProposals(userId: string, status?: string, conversationId?: string): Promise<MemoryProposal[]> {
+  // NEEDS-ONE-01: the questions one chat raised (a chat shows them as cards).
+  if (conversationId) {
+    const rows = status
+      ? await sql().read(all('SELECT * FROM memory_file_proposals WHERE user_id = ? AND conversation_id = ? AND status = ? ORDER BY created_at DESC, id LIMIT 200', userId, conversationId, status))
+      : await sql().read(all('SELECT * FROM memory_file_proposals WHERE user_id = ? AND conversation_id = ? ORDER BY created_at DESC, id LIMIT 200', userId, conversationId));
+    return rows.map(rowToProposal);
+  }
   const rows = status
     ? await sql().read(all('SELECT * FROM memory_file_proposals WHERE user_id = ? AND status = ? ORDER BY created_at DESC, id LIMIT 200', userId, status))
     : await sql().read(all('SELECT * FROM memory_file_proposals WHERE user_id = ? ORDER BY created_at DESC, id LIMIT 200', userId));

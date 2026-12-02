@@ -11,7 +11,7 @@ import type {EncryptedOpenQuestion} from '../../memory/encryption/questions-gate
  *   GET   /api/memory/trust-waiting              { corrected, questions } that wait (the Needs you badge)
  *   GET   /api/memory/corrected                  corrected after use: was / now and the replies that used it
  *   POST  /api/memory/corrected/:id              { checked: boolean } Mark as checked (false = Undo)
- *   GET   /api/memory/open-questions             the questions agents asked once
+ *   GET   /api/memory/open-questions             the questions agents asked once (?conversation=<chat id>: that chat's only)
  *   POST  /api/memory/open-questions/:id/answer  { text, drawer? } saved as the owner's own fact; resolves it
  *   POST  /api/memory/open-questions/:id/forget  forget it (no confirmation)
  *   POST  /api/memory/open-questions/:id/restore Undo of forget (10 minutes)
@@ -57,8 +57,10 @@ export async function storeP9bRoutes(fastify: FastifyInstance,options:{getEncryp
     if (typeof checked !== 'boolean') throw new TrustViewError('checked must be true or false', 400, 'invalid');
     return encrypted?encrypted.ownerCorrectedChecked(r.params.id,checked):setCorrectedChecked(o,r.params.id,checked);
   }));
-  const ownerQuestion=(row:EncryptedOpenQuestion)=>({id:row.id,question:row.question.slice(0,300),agentId:row.agentId,status:row.status==='open'&&Date.parse(row.askedAt)<Date.now()-OPEN_QUESTION_DAYS*86400000?'expired':row.status,askedAt:row.askedAt,resolvedAt:row.resolvedAt,resolvedMemoryId:row.resolvedMemoryId,endsAt:new Date(Date.parse(row.askedAt)+OPEN_QUESTION_DAYS*86400000).toISOString()});
-  fastify.get('/api/memory/open-questions', { config }, asOwner(async (o,_r,_reply,encrypted) => ({ items:encrypted?(await encrypted.ownerQuestions({})).filter(row=>Date.parse(row.askedAt)>=Date.now()-QUESTION_KEEP_DAYS*86400000).sort((a,b)=>b.askedAt.localeCompare(a.askedAt)||a.id.localeCompare(b.id)).slice(0,200).map(ownerQuestion).sort((a,b)=>Number(a.status!=='open')-Number(b.status!=='open')):await openQuestions(o) })));
+  const ownerQuestion=(row:EncryptedOpenQuestion)=>({id:row.id,question:row.question.slice(0,300),agentId:row.agentId,status:row.status==='open'&&Date.parse(row.askedAt)<Date.now()-OPEN_QUESTION_DAYS*86400000?'expired':row.status,askedAt:row.askedAt,resolvedAt:row.resolvedAt,resolvedMemoryId:row.resolvedMemoryId,endsAt:new Date(Date.parse(row.askedAt)+OPEN_QUESTION_DAYS*86400000).toISOString(),...(row.conversationId?{conversationId:row.conversationId}:{})});
+  // NEEDS-ONE-01: ?conversation=<chat id> keeps only the questions asked in that chat.
+  const chatOf=(r:Req)=>{const c=r.query?.conversation;if(c===undefined)return undefined;if(typeof c!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(c))throw new TrustViewError('Invalid conversation',400,'invalid');return c;};
+  fastify.get('/api/memory/open-questions', { config }, asOwner(async (o,r,_reply,encrypted) => {const chat=chatOf(r);return{ items:encrypted?(await encrypted.ownerQuestions({})).filter(row=>chat===undefined||row.conversationId===chat).filter(row=>Date.parse(row.askedAt)>=Date.now()-QUESTION_KEEP_DAYS*86400000).sort((a,b)=>b.askedAt.localeCompare(a.askedAt)||a.id.localeCompare(b.id)).slice(0,200).map(ownerQuestion).sort((a,b)=>Number(a.status!=='open')-Number(b.status!=='open')):await openQuestions(o,chat) };}));
   fastify.post('/api/memory/open-questions/:id/answer', { config }, asOwner(async (o, r,_reply,encrypted) => {
     const b = bodyOf(r);
     const text = typeof b.text === 'string' ? b.text.trim() : '';

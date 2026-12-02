@@ -23,7 +23,9 @@ import {DocumentEditor} from './DocumentEditor';
 import { RecoveryApprovals } from './RecoveryApprovals';
 import { ChatAvatar } from './ChatAvatar';
 import {CodingSessions} from './CodingSessions';
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { mentionList, splitTags } from './mention-suggest';
+import { departmentIcon, departmentName } from './agent-look';
 import { createPortal } from 'react-dom';
 import type { KeyboardEvent, ReactNode } from 'react';
 import type { ConversationsController, ModelOption } from './conversations';
@@ -49,6 +51,7 @@ import { approxTokens, duration, groupLabel, liveCalls, livePhase, planOf, split
 import type { CardSuggestion, ComputerOffer, ProjectAsk } from './turns';
 import { ComputerOfferCard } from './ComputerOfferCard';
 import { ProjectProposalCard } from './ProjectProposalCard';
+import { ChatMemoryQuestions } from './ChatMemoryQuestions';
 import { ChatCardsController, activityLine, cardDraftFrom } from './chat-board';
 import type { ChatCard, ChatProgress } from './chat-board';
 import type { Priority } from './board';
@@ -93,7 +96,7 @@ const APPROVAL_CONTINUE = 'I decided the waiting approval. Continue the task wit
 export type BrowserSide = { pageTitle: string; attach: boolean; onAttach: (on: boolean) => void; readPage: () => Promise<{ name: string; text: string } | null>; onClose: () => void; onNewChat: () => void };
 /** Clears what is typed on the shell's line first (Ctrl+U; Esc in PowerShell). */
 const SIGN_IN_CLEAR = typeof navigator !== 'undefined' && /win/i.test(navigator.platform) ? '\u001b' : '\u0015';
-export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controller, mode, productName = 'Girru', client, onAddConnector, onOpenCard, onOpenMemory, onOpenMemoryPage, onChooseContext, onSetUpModel, onOpenVoiceSettings, onOpenApprovals, onOpenAgent, onOpenRules, terminalRequest = 0, boardRequest = 0, placeRequest = 0, active = true, titleSlot = null }: { embeddedCode?:boolean; browserSide?: BrowserSide; onOpenCode?:(folder:string,file?:string)=>void; titleSlot?: HTMLElement | null; placeRequest?: number; controller: ConversationsController; mode: 'live' | 'mock'; productName?: string; terminalRequest?: number; boardRequest?: number; client?: SessionClient; onChooseContext?:()=>void; onAddConnector?: () => void; onSetUpModel?: () => void; onOpenVoiceSettings?: () => void; onOpenApprovals?: () => void; onOpenAgent?: (agentId: string) => void; onOpenRules?: (agentId: string, category: string) => void; onOpenCard?: (boardId: string, cardId: string) => void; onOpenMemory?: (drawerId: string, memoryId: string) => void; onOpenMemoryPage?: () => void; active?: boolean }) {
+export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controller, mode, productName = 'Girru', client, onAddConnector, onOpenCard, onOpenMemory, onOpenMemoryPage, onChooseContext, onSetUpModel, onOpenVoiceSettings, onOpenApprovals, onOpenMemoryQuestion, onMemoryDecided, onOpenAgent, onOpenRules, terminalRequest = 0, boardRequest = 0, placeRequest = 0, active = true, titleSlot = null }: { embeddedCode?:boolean; browserSide?: BrowserSide; onOpenCode?:(folder:string,file?:string)=>void; titleSlot?: HTMLElement | null; placeRequest?: number; controller: ConversationsController; mode: 'live' | 'mock'; productName?: string; terminalRequest?: number; boardRequest?: number; client?: SessionClient; onChooseContext?:()=>void; onAddConnector?: () => void; onSetUpModel?: () => void; onOpenVoiceSettings?: () => void; onOpenApprovals?: () => void; /** NEEDS-ONE-01: Approvals › Memory questions at one item. */ onOpenMemoryQuestion?: (item: string) => void; onMemoryDecided?: () => void; onOpenAgent?: (agentId: string) => void; onOpenRules?: (agentId: string, category: string) => void; onOpenCard?: (boardId: string, cardId: string) => void; onOpenMemory?: (drawerId: string, memoryId: string) => void; onOpenMemoryPage?: () => void; active?: boolean }) {
   const s = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const [meetingMeta, setMeetingMeta] = useState<MeetingRecord | null>(null);
   // Mohamed: New meeting lives in the chat's ⋯ menu; the meeting bar shows only while a meeting is on.
@@ -201,9 +204,15 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
     } catch { setAttachError('The file could not be read.'); }
     if (picker.current) picker.current.value = '';
   };
-  // CHAT-PRO-02 I: "@" at the start of a word suggests agents; picking one fills in its name.
+  // CHAT-PRO-02 I / CHAT-MENTION-01: "@" at the start of a word suggests agents, then departments
+  // (a department's head answers); picking one fills in its name.
   const mention = /(^|\s)@([^\s@]{0,40})$/.exec(s.draft);
-  const suggestions = mention && s.agents.length > 1 ? s.agents.filter(a => a.name.toLowerCase().startsWith(mention[2].toLowerCase())).slice(0, 6) : [];
+  // Esc closes the list until the draft changes.
+  const [mentionOff, setMentionOff] = useState<string | null>(null);
+  const mentionShown = mention && mentionOff !== s.draft ? mentionList(s.agents, mention[2]) : null;
+  const suggestions = mentionShown?.rows ?? [];
+  // CH13 (4/4): every agent and department name, so a sent "@Name" shows in the accent colour.
+  const tagNames = [...s.agents.map(a => a.name), ...new Set(s.agents.map(a => a.department ? departmentName(a.department) : '').filter(Boolean))];
   const [pick, setPick] = useState(0);
   const choose = (name: string) => { if (!mention) return; controller.edit(`${s.draft.slice(0, s.draft.length - mention[2].length - 1)}@${name} `); setPick(0); input.current?.focus(); };
   // CHAT-BUILD-01 stage 3 (CH3): the composer's popovers, the chat's keys and "/" commands.
@@ -255,6 +264,7 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setPick(p => (p + (e.key === 'ArrowDown' ? 1 : slash.length - 1)) % slash.length); return; }
       if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); runSlash(slash[Math.min(pick, slash.length - 1)].c); return; }
     }
+    if (mentionShown && e.key === 'Escape') { e.preventDefault(); setMentionOff(s.draft); return; }
     if (suggestions.length) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setPick(p => (p + (e.key === 'ArrowDown' ? 1 : suggestions.length - 1)) % suggestions.length); return; }
       if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); choose(suggestions[Math.min(pick, suggestions.length - 1)].name); return; }
@@ -400,7 +410,10 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
   }, [active, canRemember, s.turns]);
   const byRun = proposalsByRun(mem?.memories ?? [], s.turns);
-  useEffect(() => { if (wasRunning.current && !running) { void cardsCtl?.refresh(); void memCtl?.refresh(); } wasRunning.current = running; }, [running, cardsCtl, memCtl]);
+  // NEEDS-ONE-01: memory questions from this chat; the ones a reply already shows with Accept / Reject are left out.
+  const shownInline = new Set([...byRun.values()].flat().map(m => m.proposalId).filter((id): id is string => !!id && !!mem?.reviews[id]));
+  const [repliesEnded, setRepliesEnded] = useState(0);
+  useEffect(() => { if (wasRunning.current && !running) { void cardsCtl?.refresh(); void memCtl?.refresh(); setRepliesEnded(n => n + 1); } wasRunning.current = running; }, [running, cardsCtl, memCtl]);
   const [cardForm, setCardForm] = useState<CardFormSeed | null>(null);
   const openCardForm = (seed?: CardSuggestion) => {
     const draft = cardDraftFrom(s.turns, activeConv?.title ?? null);
@@ -595,7 +608,7 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
         {s.turns.map((t, i) => t.role === 'user' && t.content.startsWith(APPROVAL_CONTINUE)
           ? <p key={t.key} className="moment-line"><UiIcon name="check" size={12}/>Decided. The agent carries on with the result.</p>
           : t.role === 'user'
-          ? <UserMessage key={t.key} turn={t} highlight={flash === t.key} onKey={client ? setKeysOpen : undefined} onEdit={running ? undefined : text => { controller.edit(text); input.current?.focus(); }} onRemember={canRemember && messageRef(t) ? () => openRemember(t, t.content) : undefined}/>
+          ? <UserMessage key={t.key} turn={t} tagNames={tagNames} highlight={flash === t.key} onKey={client ? setKeysOpen : undefined} onEdit={running ? undefined : text => { controller.edit(text); input.current?.focus(); }} onRemember={canRemember && messageRef(t) ? () => openRemember(t, t.content) : undefined}/>
           : <AssistantTurn recovery={t.code === 'run_interrupted' && client && s.activeId ? <RecoveryApprovals key={`${s.activeId}:${client.getSnapshot().epoch}`} client={client} conversationId={s.activeId}/> : undefined} key={t.key} turn={t} highlight={flash === t.key} writer={nameOf(t.agentId ?? convAgentId)} writerDepartment={departmentOf(t.agentId ?? convAgentId)} writerRole={s.agents.find(a => a.id === (t.agentId ?? convAgentId))?.primary || (!(t.agentId ?? convAgentId) && s.agents.some(a => a.primary)) ? 'main agent' : undefined} last={i === s.turns.length - 1} onRetry={lastUser ? () => void controller.send(t.code === 'run_interrupted' ? 'Continue the interrupted work from the saved checkpoints. Review what is already done and inspect unknown outcomes before repeating any action. Ask me to approve each tool call.' : lastUser.content) : undefined}
             projectCard={owner && i === s.turns.length - 1 ? (a => <ProjectProposalCard controller={controller} ask={a}/>) : undefined}
             offerCard={owner && client && i === s.turns.length - 1 ? (o => <ComputerOfferCard client={client} offer={o} conversationId={s.activeId} onKeepHere={() => void controller.send('Keep it here: do this work on this computer.')}/>) : undefined}
@@ -603,6 +616,7 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
             proposals={t.runId && memCtl ? <MemoryProposals controller={memCtl} items={byRun.get(t.runId) ?? []}/> : null} recall={recallCtl} onWrongPlace={moveCtl ? m => void moveCtl.open(m) : undefined}/>)}
         {moveCtl && <MoveDialog c={moveCtl} from="From a reply’s “wrong place”"/>}
         {cardsCtl && <ChatCards controller={cardsCtl} nameOf={id => s.agents.find(a => a.id === id)?.name ?? 'Former agent'} onOpen={onOpenCard}/>}
+        {owner && client && s.activeId && <ChatMemoryQuestions client={client} conversationId={s.activeId} active={active} refresh={repliesEnded} skip={shownInline} onOpen={onOpenMemoryQuestion} onChanged={onMemoryDecided}/>}
         {s.starting && !s.turns.some(t => t.status === 'running') && <WorkingRow since={Date.now()} label="Starting"/>}
       </div>}
     </div>
@@ -612,7 +626,8 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
     {shortcutsOpen && <KeysSheet onClose={() => setShortcutsOpen(false)}/>}
     {projectSheet && <ProjectSheet controller={controller} id={projectSheet.id} folder={projectSheet.folder} onClose={() => setProjectSheet(null)}/>}
     {longDraft&&<DocumentEditor title="Message draft" files={[{id:'message',name:'message.md',content:s.draft}]} maxLength={100000} onChange={(_,text)=>controller.edit(text)} onClose={()=>setLongDraft(false)}/>}
-    <div className="chat-dock">
+    {/* CH13: while the "@" or "/" list is open the dock must not clip it (it scrolls otherwise). */}
+    <div className="chat-dock" data-popup={(mentionShown && s.agents.length > 0) || slash.length > 0 || undefined}>
       <TaskList turns={s.turns} who={nameOf(convAgentId)} waits={activeConv?.waiting ?? 0}/>
       {s.notice && <p className="chat-notice" role="status">{s.notice}</p>}
       {mem?.notice && !remember && <p className="chat-notice" role="status">{mem.notice} <button type="button" className="link-button" onClick={() => memCtl?.clearNotice()}>OK</button></p>}
@@ -650,9 +665,14 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
           {attachError && <span className="attach-chip bad" role="alert"><UiIcon name="alert" size={13}/><span className="attach-name">{attachError}</span></span>}
         </div>}
         {slash.length > 0 && <SlashList query={slashQuery!} index={pick} onPick={runSlash}/>}
-        {suggestions.length > 0 && <ul className="mention-list" role="listbox" aria-label="Agents">{suggestions.map((a, i) =>
-          <li key={a.id} role="option" aria-selected={i === Math.min(pick, suggestions.length - 1)}><button type="button" onMouseDown={e => { e.preventDefault(); choose(a.name); }}>
-            <span className="avatar" aria-hidden="true">{a.name.slice(0, 1).toUpperCase()}</span>{a.name}<DepartmentBadge department={a.department} compact/></button></li>)}</ul>}
+        {mentionShown && s.agents.length > 0 && (mentionShown.title === 'none'
+          ? <div className="mention-list mention-empty" role="status"><b>No agent or department named “{mentionShown.typed}”</b><small>Keep typing, or remove letters to see the names again.</small></div>
+          : <ul className="mention-list" role="listbox" aria-label="Agents and departments">{suggestions.map((a, i) => <Fragment key={a.key}>
+          {i === 0 && <li role="presentation" className="mention-group">{mentionShown.title === 'closest' ? 'Closest names' : a.kind === 'agent' ? 'Agents' : 'Departments'}</li>}
+          {i > 0 && a.kind === 'department' && suggestions[i - 1].kind !== 'department' && mentionShown.title !== 'closest' && <li role="presentation" className="mention-group">Departments</li>}
+          <li role="option" aria-selected={i === Math.min(pick, suggestions.length - 1)}><button type="button" title={a.kind === 'department' ? (a.noHead ? `${a.name} has no head yet: ${a.head ?? 'its first agent'} answers` : `The head of ${a.name} answers`) : undefined} onMouseDown={e => { e.preventDefault(); choose(a.name); }}>
+            {a.kind === 'agent' ? <><span className="avatar" aria-hidden="true">{a.name.slice(0, 1).toUpperCase()}</span>{a.name}<small className="mention-note">{a.department ? `${departmentName(a.department)}${a.head ? ' · head' : ''}` : a.primary ? 'Main agent' : 'No department'}</small></>
+              : <><span className="mention-dept" aria-hidden="true"><UiIcon name={departmentIcon(a.department)} size={12}/></span>{a.name}<small className="mention-note">{a.noHead ? `No head yet · ${a.head ?? 'its first agent'} answers` : `${a.head} answers`}</small></>}</button></li></Fragment>)}</ul>)}
         <textarea id="chat-input" ref={input} rows={1} dir="auto" value={s.draft} maxLength={100000}
           placeholder={running ? 'Steer the work now, or ⌥Enter to send it after this reply' : agentName ? `Message ${agentName}` : s.turns.length ? 'Reply, or type @ to bring in a teammate…' : 'Ask anything, add files, or type @…'}
           onChange={e => controller.edit(e.target.value)} onPaste={e=>{if(e.clipboardData.files.length){e.preventDefault();void onFiles(e.clipboardData.files);}}} onKeyDown={onKeyDown} disabled={s.access === 'denied'}/>
@@ -863,7 +883,7 @@ function ChatImage({ id, name }: { id: string; name: string }) {
   return src ? <img className="user-image" src={src} alt={name} title={name}/> : <span className="user-image placeholder" title={name}><UiIcon name="image" size={14}/></span>;
 }
 
-function UserMessage({ turn, onRemember, onKey, onEdit, highlight }: { turn: Turn; onRemember?: () => void; onKey?: (id: string) => void; onEdit?: (text: string) => void; highlight?: boolean }) {
+function UserMessage({ turn, onRemember, onKey, onEdit, highlight, tagNames = [] }: { turn: Turn; onRemember?: () => void; onKey?: (id: string) => void; onEdit?: (text: string) => void; highlight?: boolean; tagNames?: readonly string[] }) {
   const [open, setOpen] = useState(false);
   // CH2: files sent with the message show as chips in the bubble, not as their text.
   const { text, files } = splitAttached(turn.content);
@@ -872,7 +892,7 @@ function UserMessage({ turn, onRemember, onKey, onEdit, highlight }: { turn: Tur
   return <div className="chat-user" data-pending={turn.pending || undefined} data-message-id={turn.key} data-highlight={highlight || undefined}>
     <div className="user-bubble" data-folded={long && !open || undefined}>
       <p className="sr-only">You</p>
-      <div className="turn-text" dir="auto">{splitSecrets(text).map((p, i) => p.kind === 'text' ? p.text
+      <div className="turn-text" dir="auto">{splitSecrets(text).map((p, i) => p.kind === 'text' ? splitTags(p.text, tagNames).map((x, j) => x.tag ? <span key={`${i}-${j}`} className="chat-tag">{x.text}</span> : x.text)
         : <SecretChip key={i} type={p.type} id={p.id} onOpen={onKey}/>)}</div>
       {files.length > 0 && <span className="user-files">{files.map(f => <span key={f.name} className="user-file" title={`${f.name} · ${f.kb} KB`}><UiIcon name="file" size={12}/>{f.name}</span>)}</span>}
       {turn.parts.map((p, i) => p.kind === 'images' ? <div key={i} className="user-images">{p.images.map(img => <ChatImage key={img.id} id={img.id} name={img.name}/>)}</div> : null)}

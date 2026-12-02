@@ -1,6 +1,6 @@
 import {consumeAdmittedMemory,scopeAdmittedMemory} from './run-admission-entry.js';
 import {withRunAdmission,beforeAdmittedModel,taintRunAdmission,observeAdmittedContext,executeAdmittedTool,admittedModelStep,beforeAdmittedTools,runInputDigest} from './run-admission-entry.js';
-import { preferredMention } from '../context/target.js';
+import { preferredTarget } from '../context/target.js';
 import { subscriptionToolLoop } from './subscription-turn.js';
 import { teamContext } from '../../services/agent-org.js';
 import { rulesContext } from '../../services/agent-rules.js';
@@ -352,8 +352,8 @@ export async function executeChatTurn(reply: AgentReply, input: ChatTurnInput): 
     if (!input.targetResolved && !input.channelTurn && targetText.includes('@')) {
       const owner = await sql().read(one<{ role: string }>('SELECT role FROM users WHERE id=?', userId));
       if (owner?.role === 'owner') {
-        const team = await sql().read(all<{ id: string; name: string }>('SELECT id,name FROM agents_config ORDER BY id LIMIT 5001'));
-        try { agentId = preferredMention(targetText, team) ?? agentId; }
+        const team = await sql().read(all<{ id: string; name: string; department: string | null; role: string | null }>('SELECT id,name,department,role FROM agents_config ORDER BY id LIMIT 5001'));
+        try { agentId = preferredTarget(targetText, team) ?? agentId; }
         catch { return reply.code(400).send({ code: 'ambiguous_group_mentions', error: 'Choose the intended agent.' }); }
       }
     }

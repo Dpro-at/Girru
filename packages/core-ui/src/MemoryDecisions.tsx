@@ -75,7 +75,7 @@ export function useMemoryDecisionCount(client: SessionClient, enabled: boolean) 
   return { count, reload };
 }
 
-/** Another page asks to open one memory question (a night idea, an import to review). */
+/** Another page asks to open one memory question (a night idea, an import to review, a chat's card: "p:<id>" or "q:<id>"). */
 export type MemoryDecisionsFocus = Readonly<{ item?: string; n: number }>;
 
 type C = { d: MemoryDesktopController; rv: MemoryReviewController; tr: MemoryTrustController; pf: ProjectFilesController; hk: HiddenKeysController };
@@ -122,7 +122,13 @@ export function MemoryDecisions({ client, active, focus, onOpenChat, onChanged }
   }, [active, k, p9b, rs?.phase, ts?.waiting]);
   // A question asked for from another page (Memory helper's idea): show it.
   const wanted = useRef<string | null>(null);
-  useEffect(() => { if (!focus || !k) return; wanted.current = focus.item ?? null; if (k.tr.getSnapshot().view !== 'decide') k.tr.setView('decide'); }, [focus?.n, k]);
+  useEffect(() => {
+    if (!focus || !k) return;
+    // NEEDS-ONE-01: a chat's card opens its open question ("q:<id>") in Open questions.
+    const asked = p9b && focus.item?.startsWith('q:') ? focus.item.slice(2) : null;
+    if (asked) { wanted.current = null; entered.current = true; k.tr.setView('questions'); k.tr.select(asked); return; }
+    wanted.current = focus.item ?? null; if (k.tr.getSnapshot().view !== 'decide') k.tr.setView('decide');
+  }, [focus?.n, k]);
   useEffect(() => {
     const key = wanted.current;
     if (!key || !k || rs?.phase !== 'ready') return;

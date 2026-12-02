@@ -49,6 +49,7 @@ import { personalDataKinds, specialCategory } from '../personal-data.js';
 import { lexicalTokens } from '../text-normalize.js';
 import { corroborateStep, trustRows, trustTablesReady, type TrustKind, type TrustSource } from './trust.js';
 import type { Memory } from '../types.js';
+import { currentChatRun } from '../../services/chat-run-context.js';
 
 /** What a learned candidate says about where it came from. */
 export interface CaptureOrigin {
@@ -263,6 +264,8 @@ export async function askOnce(userId: string, agentId: string | null, question: 
  const selected=selectedMemoryExecution();if(selected)return selected.askQuestion(userId,agentId,question);
   if (!(await trustTablesReady())) return null;
   const since = new Date(Date.now() - OPEN_QUESTION_DAYS * 86_400_000).toISOString();
+  // NEEDS-ONE-01: asked during a chat reply, the question shows in that chat too.
+  const chat = currentChatRun()?.conversationId ?? null;
   return sql().tx(function* (): Step<{ id: string; alreadyAsked: boolean }> {
     yield* run(`UPDATE memory_open_questions SET status = 'expired' WHERE user_id = ? AND status = 'open' AND asked_at < ?`, userId, since);
     yield* run(`DELETE FROM memory_open_questions WHERE user_id = ? AND status <> 'open' AND asked_at < ?`,
@@ -271,8 +274,8 @@ export async function askOnce(userId: string, agentId: string | null, question: 
       `SELECT id FROM memory_open_questions WHERE user_id = ? AND question_hash = ? AND status = 'open' ORDER BY asked_at DESC LIMIT 1`, userId, questionHash);
     if (known) return { id: known.id, alreadyAsked: true };
     const id = `oq-${uuidv4()}`;
-    yield* run(`INSERT INTO memory_open_questions (id, user_id, agent_id, question_hash, question, status, asked_at) VALUES (?, ?, ?, ?, ?, 'open', ?)`,
-      id, userId, agentId, questionHash, question, nowIso());
+    yield* run(`INSERT INTO memory_open_questions (id, user_id, agent_id, question_hash, question, status, asked_at, conversation_id) VALUES (?, ?, ?, ?, ?, 'open', ?, ?)`,
+      id, userId, agentId, questionHash, question, nowIso(), chat);
     return { id, alreadyAsked: false };
   });
 }

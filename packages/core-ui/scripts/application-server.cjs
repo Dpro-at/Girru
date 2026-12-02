@@ -48,7 +48,7 @@ const { allowedAgentCard, cardRoute, agentCardResponse } = require('../src/agent
 const { allowedConnector, connectorRoute, connectorResponse } = require('../src/connectors-contract.js');
 const { allowedLocalImport, localImportRoute, localImportResponse } = require('../src/local-import-contract.js');
 const { allowedChatBoard, chatBoardRoute, chatBoardResponse } = require('../src/chat-board-contract.js');
-const { allowedChatMemory, chatMemoryRoute, chatMemoryResponse } = require('../src/chat-memory-contract.js');
+const { allowedChatMemory, chatMemoryRoute, chatMemoryResponse, chatProposalsOf } = require('../src/chat-memory-contract.js');
 const { allowedChatSearch, chatSearchRoute, chatSearchResponse } = require('../src/chat-search-contract.js');
 const { allowedChatExport, chatExportRoute, chatExportResponse } = require('../src/chat-export-contract.js');
 const { allowedChatSecrets, chatSecretsRoute, chatSecretsResponse } = require('../src/chat-secrets-contract.js');
@@ -215,7 +215,7 @@ function allowed(method, target, body) {
     return target === '/api/agents/name-suggestion' && record(body) && Object.keys(body).length === 2 && languages.includes(body.language) && Array.isArray(body.exclude) && body.exclude.length <= 100 && body.exclude.every(x => typeof x === 'string' && x.length <= 200);
   }
   if (method !== 'GET' || body !== undefined) return false;
-  if (['/api/setup/status', '/api/auth/me', '/api/memory/proposals', '/api/memory/proposals?status=pending'].includes(target)) return true;
+  if (['/api/setup/status', '/api/auth/me', '/api/memory/proposals', '/api/memory/proposals?status=pending'].includes(target) || chatProposalsOf(target) !== null) return true;
   if (/^\/api\/memory\/proposals\/[A-Za-z0-9-]{1,64}$/.test(target)) return true;
   const m = /^\/api\/memory\/files\/([^/?#]+)\?agentId=([^&#]+)$/.exec(target);
   if (!m) return false;

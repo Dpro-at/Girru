@@ -22,7 +22,7 @@ export type ProjectOptions = WireProjectOptions;
 /** PROJECT-CHAT-01: a project's profile (department and agent ids; readers [] = every agent). */
 export type ProjectProfile = { description?: string; departments?: string[]; readers?: string[] };
 /** about: the first words of the agent's description ("Frontend developer"), shown after its name; subAgentOf: whose sub-agent it is. */
-export type AgentChoice = Readonly<{ id: string; name: string; department?: string | null; primary?: boolean; about?: string; subAgentOf?: string }>;
+export type AgentChoice = Readonly<{ id: string; name: string; department?: string | null; primary?: boolean; about?: string; subAgentOf?: string; role?: string | null }>;
 export type ModelOption = Readonly<{ id: string; provider: 'ollama' | 'claude' | 'lmstudio' | 'subscription'; label: string; size: string; think?: boolean; sessionPrefix?: string; variants?: readonly Readonly<{ id: string; label: string; note?: string }>[] }>;
 /** Capability display comes from the backend catalogue; Auto/agent-default remains server-resolved. */
 export const canThink = (model: string, models: readonly ModelOption[]): boolean => {
@@ -446,14 +446,18 @@ export class ConversationsController {
     }).finally(()=>{this.#pendingModelWrites--;});
   }
 
+  // CHAT-MENTION-01: a meeting speaker added to the list early must not stop the full list from loading.
+  #agentsLoaded = false;
   async loadAgents() {
-    if (!this.live() || this.client.getSnapshot().user?.role !== 'owner' || this.#state.agents.length) return;
+    if (!this.live() || this.client.getSnapshot().user?.role !== 'owner' || this.#agentsLoaded) return;
+    this.#agentsLoaded = true;
     try {
       const r = await this.client.request({ method: 'GET', path: '/api/agents' });
-      if (!this.live() || r.status !== 200 || !record(r.body) || !Array.isArray(r.body.agents)) return;
+      if (!this.live()) return;
+      if (r.status !== 200 || !record(r.body) || !Array.isArray(r.body.agents)) { this.#agentsLoaded = false; return; }
       const about = (d: unknown) => { const t = typeof d === 'string' ? d.split(/[.\n]/)[0].trim() : ''; return t && t.length <= 64 ? t : ''; };
-      this.publish({ agents: (r.body.agents as { id: string; name?: string; department?: string | null; isPrimary?: boolean; description?: string; subAgentOf?: string | null }[]).map(a => ({ id: a.id, name: a.name ?? a.id, department: typeof a.department === 'string' ? a.department : null, ...(a.isPrimary ? { primary: true } : {}), ...(about(a.description) ? { about: about(a.description) } : {}), ...(typeof a.subAgentOf === 'string' && a.subAgentOf ? { subAgentOf: a.subAgentOf } : {}) })) });
-    } catch { /* the picker stays on the primary agent */ }
+      this.publish({ agents: (r.body.agents as { id: string; name?: string; department?: string | null; isPrimary?: boolean; description?: string; subAgentOf?: string | null; role?: string | null }[]).map(a => ({ id: a.id, name: a.name ?? a.id, department: typeof a.department === 'string' ? a.department : null, ...(a.isPrimary ? { primary: true } : {}), ...(about(a.description) ? { about: about(a.description) } : {}), ...(typeof a.subAgentOf === 'string' && a.subAgentOf ? { subAgentOf: a.subAgentOf } : {}), ...(typeof a.role === 'string' && a.role ? { role: a.role } : {}) })) });
+    } catch { this.#agentsLoaded = false; /* the picker stays on the primary agent; the next list load tries again */ }
   }
 
   /** CH11: the chat that is open is kept on the server, so the next sign-in opens it again. */

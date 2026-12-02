@@ -230,16 +230,21 @@ export interface OpenQuestion {
   askedAt: string; resolvedAt: string | null; resolvedMemoryId: string | null;
   /** When an open question ends if nobody answers it. */
   endsAt: string;
+  /** NEEDS-ONE-01: the chat in which the agent asked it (set only when it came from a chat). */
+  conversationId?: string;
 }
 const questionOf = (r: any): OpenQuestion => ({
   id: r.id, question: clip(r.question, 300), agentId: r.agent_id ?? null, status: r.status, askedAt: r.asked_at, resolvedAt: r.resolved_at ?? null,
   resolvedMemoryId: r.resolved_memory_id ?? null, endsAt: new Date(new Date(r.asked_at).getTime() + OPEN_QUESTION_DAYS * 86_400_000).toISOString(),
+  ...(typeof r.conversation_id === 'string' && r.conversation_id ? { conversationId: r.conversation_id } : {}),
 });
 
-const selectedQuestionOf=(value:EncryptedOpenQuestion):OpenQuestion=>questionOf({id:value.id,question:value.question,agent_id:value.agentId,status:value.status,asked_at:value.askedAt,resolved_at:value.resolvedAt,resolved_memory_id:value.resolvedMemoryId});
+const selectedQuestionOf=(value:EncryptedOpenQuestion):OpenQuestion=>questionOf({id:value.id,question:value.question,agent_id:value.agentId,status:value.status,asked_at:value.askedAt,resolved_at:value.resolvedAt,resolved_memory_id:value.resolvedMemoryId,conversation_id:value.conversationId??null});
 
 /** The questions of the last QUESTION_KEEP_DAYS days: waiting first, then newest (questions past their time read "expired"). */
-export async function openQuestions(userId: string): Promise<OpenQuestion[]> {
+export async function openQuestions(userId: string, conversationId?: string): Promise<OpenQuestion[]> {
+  // NEEDS-ONE-01: one chat's questions (the chat shows them as cards).
+  if (conversationId) return (await openQuestions(userId)).filter((q) => q.conversationId === conversationId);
  const selected=selectedMemoryExecution();if(selected){const since=Date.now()-QUESTION_KEEP_DAYS*86400000,expired=Date.now()-OPEN_QUESTION_DAYS*86400000;return(await selected.questions(userId)).filter(row=>Date.parse(row.askedAt)>=since).sort((a,b)=>b.askedAt.localeCompare(a.askedAt)||a.id.localeCompare(b.id)).slice(0,200).map(row=>selectedQuestionOf(row.status==='open'&&Date.parse(row.askedAt)<expired?{...row,status:'expired'}:row)).sort((a,b)=>Number(a.status!=='open')-Number(b.status!=='open'));}
   if (!(await ready())) return [];
   const since = new Date(Date.now() - QUESTION_KEEP_DAYS * 86_400_000).toISOString();
@@ -301,8 +306,8 @@ export async function restoreQuestion(userId: string, id: string): Promise<OpenQ
   const kept = forgotten.get(k);
   if (!kept || Date.now() - kept.at > UNDO_MS) { forgotten.delete(k); throw new TrustViewError('This can no longer be undone', 410, 'gone'); }
   const r = kept.row as any;
-  await sql().read(run(`INSERT INTO memory_open_questions (id, user_id, agent_id, question_hash, question, status, resolved_memory_id, asked_at, resolved_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, r.id, r.user_id, r.agent_id ?? null, r.question_hash, r.question, r.status, r.resolved_memory_id ?? null, r.asked_at, r.resolved_at ?? null));
+  await sql().read(run(`INSERT INTO memory_open_questions (id, user_id, agent_id, question_hash, question, status, resolved_memory_id, asked_at, resolved_at, conversation_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, r.id, r.user_id, r.agent_id ?? null, r.question_hash, r.question, r.status, r.resolved_memory_id ?? null, r.asked_at, r.resolved_at ?? null, r.conversation_id ?? null));
   forgotten.delete(k);
   return question(userId, id);
 }

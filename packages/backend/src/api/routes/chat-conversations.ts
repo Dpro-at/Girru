@@ -1,7 +1,7 @@
 import {admitReportRun,finishReportRun,reportCanStart,reconcileReportAttempts,recordReportApprovalDecision,decidedReportApprovals,resumeReportAfterApproval,isBoardReport,captureBoardReport} from '../../services/reports.js';
 import { sessionRunFinished } from '../../services/session-run-hooks.js';
 import { runEventWire } from '../../agent/contracts/events.js';
-import { preferredMention } from '../../agent/context/target.js';
+import { preferredTarget } from '../../agent/context/target.js';
 import { meetingAttendanceChat } from '../../services/meeting-attendance.js';
 import { dispatchReplyRound, replyRoundStatus, replyRoundWriter, stopReplyRound } from '../../services/chat-reply-rounds.js';
 import { assertMeetingWriter, invalidateMeetingSummary, MeetingError, nameMeetingFromFirstMessage } from '../../services/meetings.js';
@@ -292,7 +292,7 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
   const state = checkpointFolder ? await snapshotState(checkpointFolder).catch(() => 'blocked' as const) : null;
   const before = state === 'blocked' ? null : state;
   starting.delete(b.runId);
-  const runContext: ChatRunContext = { runId: b.runId, ...journalContext(journal, reviewTools, () => { const run = chatRuns.get(b.runId); if (run) { run.error = 'checkpoint_failed'; run.requestStop(); } }),
+  const runContext: ChatRunContext = { runId: b.runId, conversationId: c.id, ...journalContext(journal, reviewTools, () => { const run = chatRuns.get(b.runId); if (run) { run.error = 'checkpoint_failed'; run.requestStop(); } }),
     // CHAT-BUILD-01 stage 3: the chat's Mode and Thinking, and the project's added folders the agent may read.
     chatMode: c.mode ?? 'auto', thinking: c.thinking ?? 'normal', ...(project?.folders.length ? { readRoots: project.folders.map((f) => f.path) } : {}),
     // CHAT-BUILD-01 stage 5: Steer now, and notices from tools (text that tried to give orders).
@@ -673,8 +673,8 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
     if (b.targetMessage !== undefined && (typeof b.targetMessage !== 'string' || b.targetMessage.length > MESSAGE_CHARS)) return bad(reply, 'invalid target message');
     if (b.targetMessage !== undefined && (request as any).chatUserRole === 'owner') {
       try {
-        const team = await agentNames();
-        b.agentId = preferredMention(b.targetMessage, [...team].map(([id, name]) => ({ id, name }))) ?? b.agentId;
+        const team = await q.all<{ id: string; name: string; department: string | null; role: string | null }>('SELECT id,name,department,role FROM agents_config ORDER BY id LIMIT 5001');
+        b.agentId = preferredTarget(b.targetMessage, team) ?? b.agentId;
       } catch { return reply.code(400).send({ code: 'ambiguous_group_mentions', error: 'Choose the intended agent.' }); }
     }
 

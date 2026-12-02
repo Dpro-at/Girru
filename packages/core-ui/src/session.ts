@@ -46,7 +46,7 @@ import { allowedAgentCard, cardRoute, agentCardResponse } from './agent-card-con
 import { allowedConnector, connectorRoute, connectorResponse } from './connectors-contract.js';
 import { allowedLocalImport, localImportRoute, localImportResponse } from './local-import-contract.js';
 import { allowedChatBoard, chatBoardRoute, chatBoardResponse } from './chat-board-contract.js';
-import { allowedChatMemory, chatMemoryRoute, chatMemoryResponse } from './chat-memory-contract.js';
+import { allowedChatMemory, chatMemoryRoute, chatMemoryResponse, chatProposalsOf } from './chat-memory-contract.js';
 import { allowedChatSearch, chatSearchRoute, chatSearchResponse } from './chat-search-contract.js';
 import { allowedChatExport, chatExportRoute, chatExportResponse } from './chat-export-contract.js';
 import { allowedChatSecrets, chatSecretsRoute, chatSecretsResponse, CLEANUP_PATH } from './chat-secrets-contract.js';
@@ -211,7 +211,7 @@ export function allowedRequest(method: string, path: string, body?: unknown): bo
       && body.exclude.every(x => typeof x === 'string' && x.length <= 200);
   }
   if (method !== 'GET' || body !== undefined) return false;
-  if (path === '/api/setup/status' || path === '/api/auth/me' || path === '/api/memory/proposals' || path === '/api/memory/proposals?status=pending') return true;
+  if (path === '/api/setup/status' || path === '/api/auth/me' || path === '/api/memory/proposals' || path === '/api/memory/proposals?status=pending' || chatProposalsOf(path) !== null) return true;
   const proposal = /^\/api\/memory\/proposals\/([^/?#]+)$/.exec(path);
   if (proposal) return /^[A-Za-z0-9-]{1,64}$/.test(proposal[1]);
   const drawer = /^\/api\/memory\/files\/([^/?#]+)\?agentId=([^&#]+)$/.exec(path);

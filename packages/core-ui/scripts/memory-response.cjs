@@ -1,5 +1,6 @@
 // Wire projection for the bounded memory review routes. Text is never sanitized.
 const { privacyOf } = require('../src/memory-people-contract.js');
+const { chatProposalsOf } = require('../src/chat-memory-contract.js');
 const record = x => x !== null && typeof x === 'object' && !Array.isArray(x);
 const bad = () => { throw Error('Invalid memory response'); };
 const obj = x => record(x) ? x : bad();
@@ -47,6 +48,8 @@ function summary(x) {
     // CORE-MEM-CONFLICT: only on a conflict proposal.
     ...(x.conflictWith ? { conflictWith: id(x.conflictWith) } : {}),
     ...(x.decision ? { decision: ['keep_new', 'keep_old', 'keep_both'].includes(x.decision) ? x.decision : bad() } : {}),
+    // NEEDS-ONE-01: the chat that raised it (only when it came from a chat).
+    ...(typeof x.conversationId === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{7,63}$/.test(x.conversationId) ? { conversationId: x.conversationId } : {}),
     // STORE-MAP-01 P9: personal-data kinds and sensitive topics (never the values).
     ...(privacyOf(x.privacy) ? { privacy: privacyOf(x.privacy) } : {}),
   };
@@ -61,7 +64,7 @@ function memoryResponse(target, body) {
   if (target.startsWith('/api/memory/files/')) {
     return { drawer: drawer(body.drawer, body.drawerId), drawerId: text(body.drawerId, 150), agentId: id(body.agentId), revision: int(body.revision), hash: hash(body.hash), count: int(body.count), content: text(body.content, 2000000) };
   }
-  if (target === '/api/memory/proposals' || target === '/api/memory/proposals?status=pending') {
+  if (target === '/api/memory/proposals' || target === '/api/memory/proposals?status=pending' || chatProposalsOf(target) !== null) {
     return { proposals: list(body.proposals, x => {
       const s = summary(x); const c = obj(x.counts);
       return { ...s, counts: { add: int(c.add), update: int(c.update), delete: int(c.delete) } };

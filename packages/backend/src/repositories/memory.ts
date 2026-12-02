@@ -107,7 +107,8 @@ export interface MemoryRepository extends MemoryRecallRepository, MemoryOwnerRep
   exportDrawer(actor: Actor | null | undefined, agentId: string, drawer: DrawerRef): Promise<DrawerFileView>;
   readExportedDrawer(actor: Actor | null | undefined, agentId: string, drawer: DrawerRef): Promise<string>;
   createProposal(actor: Actor | null | undefined, input: { agentId: string; drawer: DrawerRef; text: string; source: 'upload' | 'file'; note: string | null }): Promise<MemoryProposal>;
-  proposals(actor: Actor | null | undefined, status?: string): Promise<MemoryProposal[]>;
+  /** NEEDS-ONE-01: `conversationId` keeps only what that chat raised. */
+  proposals(actor: Actor | null | undefined, status?: string, conversationId?: string): Promise<MemoryProposal[]>;
   proposal(actor: Actor | null | undefined, id: string): Promise<MemoryProposal>;
   /** `expectedReviewHash` = the reviewHash the caller reviewed (UI-IP-04). */
   approveProposal(actor: Actor | null | undefined, id: string, expectedReviewHash: unknown): Promise<ApplyResult>;
@@ -304,8 +305,8 @@ export const memoryRepository: MemoryRepository = {
     return createProposal({ userId, ...input });
   },
 
-  async proposals(actor, status) {
-    return listProposals(owner(actor), status);
+  async proposals(actor, status, conversationId) {
+    return listProposals(owner(actor), status, conversationId);
   },
 
   async proposal(actor, id) {

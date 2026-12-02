@@ -207,7 +207,18 @@ A newer memory that says something changed ("is now", "switched", "was cancelled
 - 🔐 **Private by design.** It stays on your computer. Each agent's read and write access is set by company, department and project. Keys and passwords are hidden before anything is saved, and sensitive facts (health, religion, politics) are never saved by an agent on its own. Mark a place, such as People, to reach only a local model; export or forget everything about one person in one action.
 - 🖥️ **Local models only, if you like.** Each turn fits the local model's real window, and a small local memory helper, used only for search, gets ready by itself.
 
-### 🆕 New in Girru 1.4.6
+### 🆕 New in Girru 1.4.8
+
+- **Tag with @ again.** Type @ in a chat to see your agents, then your departments. Tagging a department sends the message to its head, and the tagged agent answers in the same chat, even in a meeting it was not part of.
+- **Chat, Meeting and Code** sit in the title bar, with Back and Forward; the chat sidebar shows places, projects and meetings on their own.
+- **Meetings that get things done:** decisions and problems become tasks you approve one by one, and you can invite agents into any chat and dismiss them.
+- **Create a project from the chat** with one confirmation card.
+- **Memory questions** show as cards in their chat and in Approvals; **About you** can be cleaned once, with Undo.
+- **Coding apps:** sign in from the chat notice, and the connection test is real.
+- **Setup and sign-up** are quieter, the setup terminal opens in a side panel, and a workspace that cannot be prepared shows a clear page instead of waiting.
+- Security fixes in the build tools and backend libraries.
+
+### New in Girru 1.4.6
 
 Released in Girru 1.4.6:
 
