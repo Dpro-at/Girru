@@ -27,6 +27,12 @@
  *   GET   /api/memory/projects/:slug/databases        { databases, access: [{ agentId, level }], defaultLevel }
  *   PATCH /api/memory/projects/:slug/databases        { agentId, level: exists | tables | data | null }
  *
+ * About you (owner decision 2026-12-02: About you holds facts about the owner only)
+ *   GET  /api/memory/about-you/cleanup              { ran, moved, trashed, lessons, total, notice, undone } (runs the one-time cleanup first if it never ran)
+ *   POST /api/memory/about-you/cleanup/seen         the one notice was shown
+ *   POST /api/memory/about-you/cleanup/undo         everything that batch moved goes back -> { restored, failed, status }
+ *   POST /api/memory/about-you/ask-apps             asks each connected coding app what it knows about the owner -> { apps, saved }
+ *
  * Errors: 400 { error, code }, 404 not_found, 409 (no_change, not_in_trash, name_taken, too_many).
  */
 
@@ -42,6 +48,7 @@ import { emptyTrash, listTrash, restoreMemory, restoreProject, trashProject } fr
 import { designConflicts, getDesign, logoFile, patchDesign, undoDesign } from '../../memory/project-design.js';
 import { getDatabases, setDatabaseAccess } from '../../memory/project-databases.js';
 import { readRegularFile } from '../../services/read-regular-file.js';
+import { aboutYouCleanupStatus, askAppsAboutMe, CleanupUndoError, markCleanupSeen, runAboutYouCleanup, undoAboutYouCleanup } from '../../memory/about-you.js';
 
 function body(request: FastifyRequest): Record<string, unknown> {
   const b = request.body;
@@ -63,7 +70,7 @@ export async function memoryDesktopRoutes(fastify: FastifyInstance) {
       try {
         return await handler(owner, request, reply);
       } catch (err) {
-        if (err instanceof ScopeInputError) return reply.code(err.status).send({ error: err.message, code: err.code });
+        if (err instanceof ScopeInputError || err instanceof CleanupUndoError) return reply.code(err.status).send({ error: err.message, code: err.code });
         throw err;
       }
     },
@@ -97,6 +104,26 @@ export async function memoryDesktopRoutes(fastify: FastifyInstance) {
   route('POST', '/api/memory/trash/projects/:slug/restore', async (owner, request) => {
     const out = await restoreProject(owner.userId!, param(request, 'slug'), owner.userId!);
     audit(request, owner, 'memory_scope.project_restore', 'memory_project', out.project, { restored: out.restored });
+    return out;
+  });
+
+  // ---- About you ----
+  route('GET', '/api/memory/about-you/cleanup', async (owner, request) => {
+    const before = await aboutYouCleanupStatus(owner.userId!);
+    if (before.ran) return before;
+    const r = await runAboutYouCleanup(owner.userId!);
+    audit(request, owner, 'memory.about_you_cleanup', 'memory_drawer', 'owner', { batchId: r.batchId, moved: r.moved.length, trashed: r.trashed.length, lessons: r.lessons.length });
+    return aboutYouCleanupStatus(owner.userId!);
+  });
+  route('POST', '/api/memory/about-you/cleanup/seen', async (owner) => markCleanupSeen(owner.userId!));
+  route('POST', '/api/memory/about-you/cleanup/undo', async (owner, request) => {
+    const out = await undoAboutYouCleanup(owner.userId!, owner.userId!);
+    audit(request, owner, 'memory.about_you_cleanup_undo', 'memory_drawer', 'owner', { batchId: out.status.batchId, restored: out.restored, failed: out.failed });
+    return out;
+  });
+  route('POST', '/api/memory/about-you/ask-apps', async (owner, request) => {
+    const out = await askAppsAboutMe(owner.userId!);
+    audit(request, owner, 'memory.about_you_ask_apps', 'memory_drawer', 'owner', { saved: out.saved, apps: out.apps.map((a) => `${a.id}:${a.state}`) });
     return out;
   });
 

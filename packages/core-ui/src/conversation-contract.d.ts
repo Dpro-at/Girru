@@ -1,6 +1,12 @@
 export const CONVERSATIONS_PATH: '/api/chat/conversations';
 export const PROJECTS_PATH: '/api/chat/projects';
-export type WireProject = { id: string; name: string; slug: string; folder: string | null; repoUrl: string | null; folders?: { path: string; write: boolean }[] };
+export type WireProject = { id: string; name: string; slug: string; folder: string | null; repoUrl: string | null; folders?: { path: string; write: boolean }[]; description?: string; departments?: string[]; readers?: string[] };
+export const PROJECT_PROPOSE_PATH: '/api/chat/projects/propose';
+export const PROJECT_OPTIONS_PATH: '/api/chat/project-options';
+/** PROJECT-CHAT-01: what a folder would become; `everyone` = every agent reads it. */
+export type WireNamed = { id: string; name: string };
+export type WireProjectProposal = { folder: string; name: string; description: string; departments: WireNamed[]; readers: WireNamed[]; everyone: boolean; existing: WireNamed | null; unknown: string[]; kinds: string[] };
+export type WireProjectOptions = { departments: WireNamed[]; agents: (WireNamed & { departmentId: string | null; primary: boolean })[] };
 export type ChatMode = 'auto' | 'ask' | 'accept_edits' | 'plan';
 export type ChatThinking = 'quick' | 'normal' | 'deep';
 export const CHAT_MODES: readonly ChatMode[];
@@ -30,7 +36,7 @@ export const RUN_IDLE_MS: number;
 export const RUN_FRAME_BYTES: number;
 export function validRunId(x: unknown): x is string;
 export type ConversationPath =
-  | { kind: 'list' | 'projects' | 'transcribe' | 'approval' | 'folder-picker' | 'sidebar' | 'panel' | 'last' | 'chat-settings' } | { kind: 'chat-usage' | 'chat-team' | 'chat-schedule' | 'chat-stop'; id: string } | { kind: 'app-stop'; id: string; run: string } | { kind: 'variables'; id: string } | { kind: 'variable'; id: string; name: string } | { kind: 'one' | 'messages' | 'runs' | 'project' | 'project-git' | 'project-pr'; id: string }
+  | { kind: 'list' | 'projects' | 'transcribe' | 'approval' | 'folder-picker' | 'sidebar' | 'panel' | 'last' | 'chat-settings' | 'project-propose' | 'project-options' } | { kind: 'chat-usage' | 'chat-team' | 'chat-schedule' | 'chat-stop'; id: string } | { kind: 'app-stop'; id: string; run: string } | { kind: 'variables'; id: string } | { kind: 'variable'; id: string; name: string } | { kind: 'one' | 'messages' | 'runs' | 'project' | 'project-git' | 'project-pr'; id: string }
   | { kind: 'images'; id: string } | { kind: 'image'; id: string; image: string } | { kind: 'events'; run: string; after: number } | { kind: 'stop'; run: string }
   | {kind:'reply-changes';id:string;messageId:string} | {kind:'reply-diff';id:string;messageId:string;rel:string}
   | { kind: 'project-changes'; id: string } | { kind: 'project-diff' | 'project-tree' | 'project-file' | 'project-pdf'; id: string; rel: string };
@@ -41,7 +47,7 @@ export function conversationResponse(path: string, status: number, body: unknown
 
 export type BrowserOrigin = { kind: 'browser'; title: string; url: string };
 export function browserOrigin(value: unknown): BrowserOrigin | null;
-export type WireConversation = { origin?: BrowserOrigin; model?: string; id: string; title: string | null; agentId: string | null; projectId: string | null; pinned: boolean; preview: string; createdAt: string; updatedAt: string; archived?: boolean; parentId?: string; running?: boolean; waiting?: number; mode?: ChatMode; thinking?: ChatThinking; queued?: { key: string; text: string }[]; schedule?: { next: string; paused: boolean }; meeting?: { id: string; state: 'active' | 'paused' | 'review' | 'completed' } };
+export type WireConversation = { origin?: BrowserOrigin; model?: string; id: string; title: string | null; agentId: string | null; projectId: string | null; pinned: boolean; preview: string; createdAt: string; updatedAt: string; archived?: boolean; parentId?: string; running?: boolean; waiting?: number; mode?: ChatMode; thinking?: ChatThinking; queued?: { key: string; text: string }[]; schedule?: { next: string; paused: boolean }; meeting?: { id: string; state: 'active' | 'paused' | 'review' | 'completed'; inChat?: true } };
 export type WireToolCall = { id: string; name: string; input: string; output?: string; isError?: boolean; ms?: number; approvalId?: string };
 export type WirePart = { kind: 'text'; text: string } | { kind: 'reasoning'; text: string; ms?: number } | { kind: 'tools'; step: number; calls: WireToolCall[] }
   | { kind: 'steer'; text: string; step: number } | { kind: 'notice'; code: 'injection' | 'summarized' | 'plan_limit' | 'images_not_seen' | 'not_signed_in'; text?: string }

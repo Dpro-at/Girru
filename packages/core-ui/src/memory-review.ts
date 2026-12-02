@@ -21,6 +21,10 @@ export type ReviewState = Readonly<{
   detail: Proposal | null; detailBusy: boolean; busy: boolean;
   editing: string | null; confirmBulk: 'approve' | 'reject' | null; result?: string;
   agents: Readonly<Record<string, string>>;
+  /** NEEDS-ONE-01: project names by slug, so a question says "Flowxtra", never the project's id. */
+  projects: Readonly<Record<string, string>>;
+  /** Projects an answer may be kept in (not archived, merged or in Trash), by slug. */
+  openProjects: readonly string[];
   /** MEM-GAPS-02: waiting reviews grouped by scope / department / agent (one group opens as a filter). */
   groupBy: 'kind' | ReviewGroupBy; groups: readonly ReviewGroup[] | null; group: string | null;
   /** "Accept all routine": the previewed list (approved only with its hash). */
@@ -64,7 +68,7 @@ const linkText = (l: GraphLink) => `${l.from.name} — ${l.type.replace(/_/g, ' 
 export class MemoryReviewController extends Store<ReviewState> {
   #ticket = 0;
   constructor(client: Requester, private readonly onChanged: () => void = () => {}) {
-    super({ phase: 'idle', items: [], texts: {}, filter: 'all', open: null, checked: [], detail: null, detailBusy: false, busy: false, editing: null, confirmBulk: null, agents: {}, groupBy: 'kind', groups: null, group: null, routine: null }, client);
+    super({ phase: 'idle', items: [], texts: {}, filter: 'all', open: null, checked: [], detail: null, detailBusy: false, busy: false, editing: null, confirmBulk: null, agents: {}, projects: {}, openProjects: [], groupBy: 'kind', groups: null, group: null, routine: null }, client);
   }
 
   visible(): ReviewItem[] {
@@ -89,7 +93,16 @@ export class MemoryReviewController extends Store<ReviewState> {
     const s = this.getSnapshot();
     if (s.groupBy === 'agent') return key.startsWith('agent:') ? agentLabel(key, s.agents) : key === 'owner' || key === 'you' ? 'You' : key;
     if (s.groupBy === 'department') return key === 'company' ? 'Company (no project)' : key.replace(/^department:/, '');
-    return key === 'company' ? 'Company' : drawerName(key);
+    return key === 'company' ? 'Company' : this.where(key);
+  }
+  /** A drawer in plain words: "About you", "Projects · Flowxtra" (the project's name, not its id). */
+  where(drawerId: string): string {
+    if (drawerId.startsWith('project:')) { const name = this.getSnapshot().projects[drawerId.slice(8)]; if (name) return `Projects · ${name}`; }
+    return drawerName(drawerId);
+  }
+  /** A project's name from its drawer ("project:<slug>"), when known. */
+  projectName(drawerId: string): string | undefined {
+    return drawerId.startsWith('project:') ? this.getSnapshot().projects[drawerId.slice(8)] : undefined;
   }
 
   /** Step 1: what "accept all routine" would approve (the open group, or everything). */
@@ -128,10 +141,11 @@ export class MemoryReviewController extends Store<ReviewState> {
     const t = ++this.#ticket;
     if (this.getSnapshot().phase !== 'ready') this.publish({ phase: 'loading', notice: undefined });
     try {
-      const [p, l, a] = await Promise.all([
+      const [p, l, a, tree] = await Promise.all([
         this.req('GET', '/api/memory/proposals?status=pending'),
         this.read<{ links: GraphLink[] }>('/api/memory/graph/links?status=pending&limit=500'),
         this.read<{ agents: Array<{ id: string; name?: string }> }>('/api/agents'),
+        this.read<{ projects?: Array<{ slug: string; name: string; archived?: boolean; mergedInto?: string | null; trashedAt?: string; notProject?: boolean }> }>('/api/memory/scopes/tree'),
       ]);
       if (t !== this.#ticket) return;
       if (p.status !== 200) { this.publish({ phase: 'error', notice: p.status === 401 || p.status === 403 ? 'Only the owner reviews memory.' : 'The review list could not be loaded.' }); return; }
@@ -145,7 +159,11 @@ export class MemoryReviewController extends Store<ReviewState> {
       const keys = new Set(items.map(i => i.key));
       const s = this.getSnapshot();
       const open = s.open && keys.has(s.open) ? s.open : items[0]?.key ?? null;
-      this.publish({ phase: 'ready', items, texts, open, checked: s.checked.filter(k => keys.has(k)), agents: a ? Object.fromEntries(a.agents.map(x => [x.id, x.name ?? x.id])) : s.agents });
+      this.publish({ phase: 'ready', items, texts, open, checked: s.checked.filter(k => keys.has(k)), agents: a ? Object.fromEntries(a.agents.map(x => [x.id, x.name ?? x.id])) : s.agents,
+        ...(Array.isArray(tree?.projects) ? (() => {
+          const known = tree.projects.filter(x => x && typeof x.slug === 'string' && typeof x.name === 'string');
+          return { projects: Object.fromEntries(known.map(x => [x.slug, x.name])), openProjects: known.filter(x => !x.archived && !x.mergedInto && !x.trashedAt && !x.notProject).map(x => x.slug) };
+        })() : {}) });
       if (open && open !== s.open) void this.openItem(open);
       else if (open && !this.getSnapshot().detail) void this.openItem(open);
       void this.loadTexts(t, items.filter(i => i.summary && !texts[i.key]));
@@ -274,7 +292,7 @@ export class MemoryReviewController extends Store<ReviewState> {
   }
   label(i: ReviewItem): string {
     if (i.link) return 'Map';
-    return `${drawerName(i.drawerId)} · ${agentLabel(i.agent, this.getSnapshot().agents)}`;
+    return `${this.where(i.drawerId)} · ${agentLabel(i.agent, this.getSnapshot().agents)}`;
   }
 }
 

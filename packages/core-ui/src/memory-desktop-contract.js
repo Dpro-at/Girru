@@ -53,6 +53,11 @@ export function memoryDesktopPath(path) {
   if (path === '/api/memory/trash') return { route: 'trash' };
   if (path === '/api/memory/trash/empty') return { route: 'trash-empty' };
   if (path === '/api/memory/groups') return { route: 'groups' };
+  // About you: the one-time cleanup (status, the notice was seen, Undo) and asking the coding apps about the owner.
+  if (path === '/api/memory/about-you/cleanup') return { route: 'about-you-cleanup' };
+  if (path === '/api/memory/about-you/cleanup/seen') return { route: 'about-you-seen' };
+  if (path === '/api/memory/about-you/cleanup/undo') return { route: 'about-you-undo' };
+  if (path === '/api/memory/about-you/ask-apps') return { route: 'about-you-ask' };
   if ((m = /^\/api\/memory\/([^/]+)\/restore$/.exec(path)) && memoryId(m[1])) return { route: 'restore', id: m[1] };
   if ((m = /^\/api\/memory\/groups\/([^/]+)$/.exec(path)) && groupId(m[1])) return { route: 'group', id: m[1] };
   if ((m = /^\/api\/memory\/groups\/([^/]+)\/projects$/.exec(path)) && groupId(m[1])) return { route: 'group-projects', id: m[1] };
@@ -77,7 +82,8 @@ export function allowedMemoryDesktop(method, path, body) {
       return method === 'POST' && record(body) && onlyKeys(body, ['confirm', 'ids', 'projects']) && body.confirm === 'EMPTY'
         && (body.ids === undefined || list(body.ids, memoryId)) && (body.projects === undefined || list(body.projects, slug));
     case 'restore': case 'project-trash': case 'project-restore': case 'design-undo': return method === 'POST' && body === undefined;
-    case 'design-conflicts': return get;
+    case 'design-conflicts': case 'about-you-cleanup': return get;
+    case 'about-you-seen': case 'about-you-undo': case 'about-you-ask': return method === 'POST' && body === undefined;
     case 'groups':
       return get || (method === 'POST' && record(body) && onlyKeys(body, ['name', 'label', 'shareWithin', 'projects']) && name(body.name, 80)
         && (body.label === undefined || body.label === null || name(body.label, 40)) && (body.shareWithin === undefined || typeof body.shareWithin === 'boolean')
@@ -100,7 +106,7 @@ export function allowedMemoryDesktop(method, path, body) {
   return false;
 }
 
-const CODES = { 400: ['invalid_input', 'confirm_required'], 403: ['forbidden'], 404: ['not_found'], 409: ['name_taken', 'not_in_trash', 'nothing_to_restore', 'no_change', 'too_many', 'in_other_group', 'stale_review'] };
+const CODES = { 400: ['invalid_input', 'confirm_required'], 403: ['forbidden'], 404: ['not_found'], 409: ['name_taken', 'not_in_trash', 'nothing_to_restore', 'no_change', 'too_many', 'in_other_group', 'stale_review', 'already_undone'] };
 const when = x => str(x, 40);
 function trashItem(x) {
   if (!record(x) || !memoryId(x.id) || x.withProject === true) return null; // memories trashed with their project show as the project's row
@@ -138,6 +144,10 @@ function database(x) {
     tables: Array.isArray(x.tables) ? x.tables.filter(t => typeof t === 'string').slice(0, 200).map(t => t.slice(0, 120)) : [], tableCount: n(x.tableCount), tablesNote: str(x.tablesNote, 200), bytes: n(x.bytes) };
 }
 const level = x => (DATABASE_LEVELS.includes(x) ? x : 'exists');
+/** The About you cleanup status: counts and flags only. */
+const cleanupStatus = b => (record(b) ? { ran: b.ran === true, moved: n(b.moved), trashed: n(b.trashed), lessons: n(b.lessons), total: n(b.total), notice: b.notice === true, undone: b.undone === true }
+  : { ran: false, moved: 0, trashed: 0, lessons: 0, total: 0, notice: false, undone: false });
+const APP_IDS = ['claude', 'codex', 'gemini'], APP_STATES = ['saved', 'not_connected', 'no_answer'];
 
 export function memoryDesktopResponse(path, status, body) {
   const p = memoryDesktopPath(path);
@@ -169,6 +179,11 @@ export function memoryDesktopResponse(path, status, body) {
       const g = group(body.group); if (!g || g.id !== p.id) throw Error('protocol'); return { group: g };
     }
     case 'design': case 'design-undo': return { project: p.id, ...design(body) };
+    case 'about-you-cleanup': case 'about-you-seen': return cleanupStatus(body);
+    case 'about-you-undo': return { restored: n(body.restored), failed: n(body.failed), status: cleanupStatus(body.status) };
+    case 'about-you-ask':
+      return { saved: n(body.saved), apps: (Array.isArray(body.apps) ? body.apps : []).slice(0, 10).filter(a => record(a) && APP_IDS.includes(a.id) && APP_STATES.includes(a.state))
+        .map(a => ({ id: a.id, name: str(a.name, 40) ?? a.id, state: a.state, saved: n(a.saved) })) };
     case 'design-conflicts':
       return { conflicts: (Array.isArray(body.conflicts) ? body.conflicts : []).slice(0, 100).filter(x => record(x) && slug(x.project)).map(x => ({ project: x.project, ...conflict(x) })).filter(x => x.kind) };
     case 'databases':

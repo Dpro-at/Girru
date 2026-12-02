@@ -173,3 +173,47 @@ shareWithin = true lets an agent working on one project of the group read the ot
     });
   },
 };
+
+/** About you (owner decision 2026-12-02): the same status / Undo / ask as /api/memory/about-you*. */
+export const memoryAboutYouTool: Tool = {
+  name: 'memory_about_you',
+  description: `About you holds facts about the owner only. op "status" (default): what the one-time cleanup moved out
+of About you (to projects or the Trash) and how many import-made Lessons went to the Trash. op "undo": everything
+that cleanup moved goes back (the same as Undo on its notice). Use memory_about_you_ask to ask the owner's coding apps.`,
+  input_schema: { type: 'object', properties: { op: { type: 'string', enum: ['status', 'undo'] } } },
+  async execute(params: { op?: unknown }, context?: ToolExecutionContext): Promise<ToolResult> {
+    return gated('memory_about_you', context, async (ownerId, by) => {
+      const A = await import('../../memory/about-you.js');
+      if (params.op === 'undo') {
+        try {
+          const out = await A.undoAboutYouCleanup(ownerId, by);
+          auditTool(context, 'memory.about_you_cleanup_undo', 'memory_drawer', 'owner', { batchId: out.status.batchId, restored: out.restored, failed: out.failed });
+          return ok(`Undone: ${out.restored} notes are back${out.failed ? `, ${out.failed} could not come back` : ''}.`, out);
+        } catch (err) {
+          if (err instanceof A.CleanupUndoError) return fail('memory_about_you', err.message);
+          throw err;
+        }
+      }
+      if (params.op !== undefined && params.op !== 'status') return fail('memory_about_you', 'op must be status or undo');
+      const s = await A.aboutYouCleanupStatus(ownerId);
+      const text = !s.ran ? 'The About you cleanup has not run yet.'
+        : `About you cleanup ${s.undone ? '(undone) ' : ''}: ${s.moved} notes moved to their projects, ${s.trashed} to the Trash, ${s.lessons} import-made lessons to the Trash.`;
+      return ok(text, { status: s });
+    });
+  },
+};
+
+export const memoryAboutYouAskTool: Tool = {
+  name: 'memory_about_you_ask',
+  description: `Ask each of the owner's connected, signed-in coding apps "what do you know about me" (read only, in an empty
+folder, with a time limit) and save each new fact into About you with the app as its source, after the owner approves this call.`,
+  input_schema: { type: 'object', properties: {} },
+  async execute(_params: Record<string, unknown>, context?: ToolExecutionContext): Promise<ToolResult> {
+    return gated('memory_about_you_ask', context, async (ownerId) => {
+      const out = await (await import('../../memory/about-you.js')).askAppsAboutMe(ownerId);
+      auditTool(context, 'memory.about_you_ask_apps', 'memory_drawer', 'owner', { saved: out.saved, apps: out.apps.map((a) => `${a.id}:${a.state}`) });
+      const apps = out.apps.map((a) => `- ${a.name}: ${a.state === 'saved' ? `${a.saved} new facts` : a.state === 'not_connected' ? 'not connected' : 'no answer'}`);
+      return ok([`Saved ${out.saved} new facts into About you.`, ...apps].join('\n'), out as unknown as Record<string, unknown>);
+    });
+  },
+};

@@ -20,10 +20,10 @@ const fingerprint = (value: unknown, requestId: string): Promise<string> => new 
  scrypt(JSON.stringify(value), `girru-meeting-v1:${requestId}`, 64, { N: 16384, r: 8, p: 1 }, (error, key) => error ? reject(error) : resolve(key.toString('hex')));
 });
 export type Selection = { mode: 'all' | 'departments' | 'agents'; departments: string[]; agentIds: string[]; headsOnly: boolean };
-export type Meeting = { id: string; conversationId: string; title: string; objective: string; state: string; version: number; count: number; cursor: number; activeRunId: string | null; speaker: Agent | null; summary: string; selection: Selection; decisions: Decision[]; reviewReady: boolean; coordinator: Agent | null };
+export type Meeting = { id: string; conversationId: string; title: string; objective: string; state: string; version: number; count: number; cursor: number; activeRunId: string | null; speaker: Agent | null; summary: string; selection: Selection; decisions: Decision[]; reviewReady: boolean; coordinator: Agent | null; inChat: boolean };
 export type Agent = { id: string; name: string; department: string | null; role: string | null };
 export type Decision = { id: string; title: string; description: string; agentId: string | null; department: string | null; dueDate: string | null; enabled: boolean; boardId: string | null; cardId: string | null };
-type Row = { id: string; owner_id: string; conversation_id: string; request_hash: string; title: string; objective: string; state: string; version: number; cursor: number; active_run_id: string | null; summary: string; review_run_id: string | null; selection: string; coordinator_agent_id: string | null };
+type Row = { id: string; owner_id: string; conversation_id: string; request_hash: string; title: string; objective: string; state: string; version: number; cursor: number; active_run_id: string | null; summary: string; review_run_id: string | null; selection: string; coordinator_agent_id: string | null; in_chat?: number };
 const locks = new Map<string, Promise<unknown>>();
 export async function meetingLock<T>(id: string, work: () => Promise<T>): Promise<T> { const previous = locks.get(id) ?? Promise.resolve(); const next = previous.catch(() => {}).then(work); locks.set(id, next); try { return await next; } finally { if (locks.get(id) === next) locks.delete(id); } }
 export function selectionInput(value: unknown): Selection {
@@ -61,8 +61,14 @@ export async function meetingRoster(owner: string, raw: Record<string, any>) {
  return { agents, total: Number(count?.n ?? 0), offset, nextOffset: offset + agents.length < Number(count?.n ?? 0) ? offset + agents.length : null };
 }
 export async function createMeeting(owner: string, raw: unknown) {
- const b = keys(raw, ['requestId', 'title', 'objective', 'selection', 'projectId']);
+ const b = keys(raw, ['requestId', 'title', 'objective', 'selection', 'projectId', 'conversationId']);
  if (!meetingId(b.requestId)) invalid('A request id is required');
+ // INVITE-ANY-CHAT-01: guests for an existing chat; the chat keeps its project and place.
+ if (b.conversationId !== undefined) {
+  if (['title', 'objective', 'selection', 'projectId'].some(k => b[k] !== undefined)) invalid('A chat keeps its own title and project');
+  if (!meetingId(b.conversationId)) invalid('Invalid conversation');
+  return (await startMeetingInChat(owner, b.conversationId, { requestId: b.requestId })).meeting;
+ }
  // MEETING-JOIN-01: no selection = start at once with only the main agent; the topic and question come from the first message.
  const hostOnly = b.selection === undefined;
  const title = b.title === undefined ? MEETING_TITLE : text(b.title, 160), objective = b.objective === undefined ? '' : text(b.objective, 4000, !hostOnly);
@@ -90,6 +96,41 @@ export async function createMeeting(owner: string, raw: unknown) {
  }, { immediate: true });
  return getMeeting(owner, id);
 }
+/**
+ * INVITE-ANY-CHAT-01: the owner invites agents into an ordinary or project chat. The chat becomes
+ * a live meeting on the SAME conversation (its history, project and sidebar place stay; in_chat=1
+ * keeps it out of the Meetings list) with the chat's own agent as coordinator and, at first, the
+ * only participant. Guests are then added by changeMeetingAttendance. One meeting per chat: a
+ * repeated call returns the meeting already there (created=false).
+ */
+export async function startMeetingInChat(owner: string, conversationId: string, options: { requestId?: string; coordinatorId?: string } = {}): Promise<{ meeting: Meeting; created: boolean }> {
+ if (!meetingId(conversationId)) missing();
+ const id = options.requestId ?? randomUUID();
+ if (!meetingId(id)) invalid('A request id is required');
+ const hash = await fingerprint({ conversationId, inChat: true }, id), now = new Date().toISOString();
+ const out = await sql().tx(function* (): Step<{ id: string; created: boolean }> {
+  const existing = yield* one<Row>('SELECT * FROM meetings WHERE conversation_id = ?', conversationId);
+  if (existing) { if (existing.owner_id !== owner) missing(); return { id: existing.id, created: false }; }
+  if (yield* one('SELECT id FROM meetings WHERE id = ?', id)) conflict('This request was already used for another meeting');
+  const chat = yield* one<{ title: string | null; agent_id: string | null; archived_at: string | null }>('SELECT title, agent_id, archived_at FROM chat_sessions WHERE id = ? AND user_id = ?', conversationId, owner);
+  if (!chat) missing();
+  if (chat!.archived_at) conflict('Restore the chat before inviting anyone');
+  const wanted = options.coordinatorId ?? chat!.agent_id;
+  const coordinator = (wanted ? yield* one<Agent>('SELECT id,name,department,role FROM agents_config WHERE id = ?', wanted) : undefined)
+   ?? (yield* one<Agent>('SELECT id,name,department,role FROM agents_config WHERE is_primary=1 ORDER BY id LIMIT 1'));
+  if (!coordinator) invalid('This chat has no agent to hold the meeting');
+  const title = (chat!.title ?? '').trim().slice(0, 160) || 'Chat';
+  // The objective is set, so the next owner message does not rename the chat (nameMeetingFromFirstMessage).
+  yield* run('INSERT INTO meetings (id,owner_id,conversation_id,request_hash,title,objective,selection,cursor,created_at,updated_at,coordinator_agent_id,in_chat) VALUES (?,?,?,?,?,?,?,?,?,?,?,1)', id, owner, conversationId, hash, title, title, JSON.stringify({ mode: 'agents', departments: [], agentIds: [coordinator!.id], headsOnly: false }), 1, now, now, coordinator!.id);
+  yield* run('INSERT INTO meeting_participants(meeting_id,agent_id,position) VALUES (?,?,0)', id, coordinator!.id);
+  return { id, created: true };
+ }, { immediate: true });
+ return { meeting: await getMeeting(owner, out.id), created: out.created };
+}
+/** INVITE-ANY-CHAT-01: undo a meeting just started for a chat whose first invitation failed (nothing else happened in it). */
+export async function dropUnusedChatMeeting(owner: string, id: string) {
+ await q.run("DELETE FROM meetings WHERE id = ? AND owner_id = ? AND in_chat = 1 AND version = 1 AND active_run_id IS NULL AND NOT EXISTS (SELECT 1 FROM meeting_attendance_changes c WHERE c.meeting_id = meetings.id) AND NOT EXISTS (SELECT 1 FROM meeting_turns t WHERE t.meeting_id = meetings.id)", id, owner);
+}
 async function reconcile(owner: string, id: string) {
  const row = await sql().read(owned(owner, id)); if (!row.active_run_id) return row;
  const live = chatRuns.get(row.active_run_id); if (live?.status === 'running') return row;
@@ -102,14 +143,15 @@ async function reconcile(owner: string, id: string) {
  return sql().read(owned(owner, id));
 }
 export async function getMeeting(owner: string, id: string): Promise<Meeting> {
- if (!meetingId(id)) missing(); const row = await reconcile(owner, id);
+ if (!meetingId(id)) missing(); const reconciled = await reconcile(owner, id);
+ const row = await harvestProposals(owner, reconciled) ? await sql().read(owned(owner, id)) : reconciled;
  const count = await q.one<{ n: number }>('SELECT COUNT(*) AS n FROM meeting_participants WHERE meeting_id = ? AND attending=1', id);
  const speaker = row.active_run_id ? await q.one<Agent>('SELECT a.id,a.name,a.department,a.role FROM meeting_turns t JOIN agents_config a ON a.id=t.agent_id WHERE t.run_id = ?', row.active_run_id) : undefined;
- const decisions = await q.all<{ id: string; title: string; description: string; agent_id: string | null; department: string | null; due_date: string | null; enabled: number; board_id: string | null; card_id: string | null }>('SELECT * FROM meeting_decisions WHERE meeting_id = ? ORDER BY position', id);
+ const decisions = await q.all<{ id: string; title: string; description: string; agent_id: string | null; department: string | null; due_date: string | null; enabled: number; board_id: string | null; card_id: string | null }>('SELECT * FROM meeting_decisions WHERE meeting_id = ? AND enabled <> ? ORDER BY position', id, DISMISSED);
  const ready = await q.one("SELECT run_id FROM meeting_turns WHERE meeting_id = ? AND kind = 'summary' AND status = 'complete' LIMIT 1", id);
  const passed = await q.one<{n:number}>('SELECT COUNT(*) AS n FROM meeting_participants WHERE meeting_id = ? AND attending=1 AND position < ?', id, Number(row.cursor));
  const coordinator=row.coordinator_agent_id?await q.one<Agent>('SELECT id,name,department,role FROM agents_config WHERE id=?',row.coordinator_agent_id):undefined;
- return { coordinator:coordinator??null, id, conversationId: row.conversation_id, title: row.title, objective: row.objective, state: row.state, version: Number(row.version), count: Number(count?.n ?? 0), cursor: Number(passed?.n ?? 0), activeRunId: row.active_run_id, speaker: speaker ?? null, summary: row.summary, selection: JSON.parse(row.selection), reviewReady: !!ready, decisions: decisions.map(d => ({ id: d.id, title: d.title, description: d.description, agentId: d.agent_id, department: d.department, dueDate: d.due_date, enabled: !!d.enabled, boardId: d.board_id, cardId: d.card_id })) };
+ return { coordinator:coordinator??null, inChat: Number(row.in_chat ?? 0) === 1, id, conversationId: row.conversation_id, title: row.title, objective: row.objective, state: row.state, version: Number(row.version), count: Number(count?.n ?? 0), cursor: Number(passed?.n ?? 0), activeRunId: row.active_run_id, speaker: speaker ?? null, summary: row.summary, selection: JSON.parse(row.selection), reviewReady: !!ready, decisions: decisions.map(d => ({ id: d.id, title: d.title, description: d.description, agentId: d.agent_id, department: d.department, dueDate: d.due_date, enabled: !!d.enabled, boardId: d.board_id, cardId: d.card_id })) };
 }
 export async function meetingsFor(owner: string, conversationId?: string) {
  if (conversationId !== undefined && !meetingId(conversationId)) invalid('Invalid conversation');
@@ -152,7 +194,7 @@ export async function nextMeetingTurn(owner: string, id: string, raw: unknown, s
  if ('replay' in reserved) return { runId: reserved.replay, replayed: true };
  const { findConversation } = await import('../repositories/chat-conversations.js');
  const c = await findConversation(owner, reserved.row.conversation_id); if (!c) missing();
- const prompt = kind === 'summary' ? `Meeting: ${reserved.row.title}\nObjective: ${reserved.row.objective}\nSummarize this meeting from the recorded discussion. Return only JSON with "summary" (text) and "decisions" (array, maximum 30 items). Each actionable item has "title", "description", "agentId" (only an exact participant id if known, otherwise null), "assigneeName" (exact recorded participant name, otherwise null), "department" (or null). With no recorded discussion, return an empty decisions array. Separate decisions from speculation. Do not execute actions or create tasks; the owner reviews all proposals.` : `Meeting: ${reserved.row.title}\nObjective: ${reserved.row.objective}\nYou are ${reserved.agent!.name} from ${reserved.agent!.department ?? 'the team'}. Contribute as yourself, considering the prior participants' replies. Keep your contribution focused on this agenda. Do not impersonate other participants. Decisions are proposals until the owner approves them.${message ? '\nOwner: '+message : '\nGive your contribution to the discussion.'}`;
+ const prompt = kind === 'summary' ? summaryPrompt(reserved.row, await realDepartments()) : `Meeting: ${reserved.row.title}\nObjective: ${reserved.row.objective}\nYou are ${reserved.agent!.name} from ${reserved.agent!.department ?? 'the team'}. Contribute as yourself, considering the prior participants' replies. Keep your contribution focused on this agenda. Do not impersonate other participants. Decisions are proposals until the owner approves them.${message ? '\nOwner: '+message : '\nGive your contribution to the discussion.'}`;
  try {
   const out = await start({ userId: owner, role: 'owner', c, runId: reserved.runId, message: prompt, displayMessage: kind === 'summary' ? 'Finish the meeting and prepare its decisions for review.' : message || `Invite ${reserved.agent!.name} to contribute to “${reserved.row.title}”.`, agentId: reserved.agent!.id, ...(c?.model ? { model: c.model } : {}), ...(b.images?.length ? { images: b.images } : {}) });
   if (out.code !== 202) throw new MeetingError(out.code, 'meeting_turn_failed', typeof out.body.error === 'string' ? out.body.error : 'The turn could not start');
@@ -177,30 +219,20 @@ export async function saveMeetingDecisions(owner: string, id: string, raw: unkno
   const row = yield* owned(owner,id); if (row.state !== 'review' || row.active_run_id || row.version !== b.expectedVersion) conflict('Finish the discussion and reload the latest review');
   for(const d of decisions) if(d.agentId && !(yield* one('SELECT agent_id FROM meeting_participants WHERE meeting_id = ? AND agent_id = ?',id,d.agentId))) invalid('Assign decisions to an invited agent');
   const changed = yield* run('UPDATE meetings SET summary = ?, version = version+1 WHERE id = ? AND owner_id = ? AND version = ?',summary,id,owner,b.expectedVersion); if(!changed.changes)conflict('Review changed');
-  yield* run('DELETE FROM meeting_decisions WHERE meeting_id = ?',id);
-  for(let i=0;i<decisions.length;i++){const d=decisions[i];yield* run('INSERT INTO meeting_decisions(id,meeting_id,title,description,agent_id,department,due_date,enabled,position) VALUES(?,?,?,?,?,?,?,?,?)',d.id,id,d.title,d.description,d.agentId,d.department,d.dueDate,d.enabled?1:0,i);}
+  // Approved (on the board) and dismissed proposals stay as they are; a stale draft cannot bring them back.
+  yield* run('DELETE FROM meeting_decisions WHERE meeting_id = ? AND card_id IS NULL AND enabled <> ?',id,DISMISSED);
+  for(let i=0;i<decisions.length;i++){const d=decisions[i];if(yield* one('SELECT id FROM meeting_decisions WHERE id = ?',d.id))continue;yield* run('INSERT INTO meeting_decisions(id,meeting_id,title,description,agent_id,department,due_date,enabled,position) VALUES(?,?,?,?,?,?,?,?,?)',d.id,id,d.title,d.description,d.agentId,d.department,d.dueDate,d.enabled?1:0,i);}
  },{immediate:true}); return getMeeting(owner,id);
 }
 export async function proposeMeetingReview(owner: string,id: string) {
+ // getMeeting has already turned the latest summary into proposed tasks (harvestProposals).
  const meeting=await getMeeting(owner,id);if(meeting.activeRunId)conflict('Wait for the summary reply');
  if(meeting.state==='completed')return meeting;
- const answer=await q.one<{content:string;run_id:string}>("SELECT m.content,t.run_id FROM meeting_turns t JOIN chat_messages m ON m.run_id=t.run_id AND m.session_id=? AND m.role='assistant' WHERE t.meeting_id=? AND t.kind='summary' AND t.status='complete' ORDER BY m.created_at DESC, m.id DESC LIMIT 1",meeting.conversationId,id);
+ const answer=await latestSummary(meeting.conversationId,id);
  if(!answer)conflict('Ask for a meeting summary first');
- let parsed:any;try{const raw=answer!.content.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');parsed=JSON.parse(raw);}catch{invalid('The summary was not structured. You can write or edit the review yourself');}
- const summary=text(parsed.summary,20000);if(!Array.isArray(parsed.decisions)||parsed.decisions.length>30)invalid('Invalid proposed decisions');
- const decisions=[];
- for(const item of parsed.decisions){
-  const o=object(item); let agent=meetingId(o.agentId)?await q.one<Agent>('SELECT a.id,a.name,a.department,a.role FROM meeting_participants p JOIN agents_config a ON a.id=p.agent_id WHERE p.meeting_id=? AND a.id=?',id,o.agentId):undefined;
-  if(!agent && typeof o.assigneeName==='string' && o.assigneeName.length<=160){
-   const matches=await q.all<Agent>('SELECT a.id,a.name,a.department,a.role FROM meeting_participants p JOIN agents_config a ON a.id=p.agent_id WHERE p.meeting_id=? AND a.name=? LIMIT 2',id,o.assigneeName);
-   if(matches.length===1)agent=matches[0];
-  }
-  decisions.push({id:randomUUID(),title:text(o.title,160),description:text(o.description??'',8000,false),agentId:agent?.id??null,department:agent?.department??null,dueDate:null,enabled:true});
- }
+ if(!parseMeetingSummary(answer!.content))invalid('The summary was not structured. You can write or edit the review yourself');
  if(meeting.state!=='review')await changeMeetingState(owner,id,{expectedVersion:meeting.version,state:'review'});
- const latest=await getMeeting(owner,id),row=await sql().read(owned(owner,id));if(row.review_run_id===answer!.run_id)return latest;
- const result=await saveMeetingDecisions(owner,id,{expectedVersion:latest.version,summary,decisions});
- await q.run('UPDATE meetings SET review_run_id=? WHERE id=? AND owner_id=?',answer!.run_id,id,owner);return result;
+ return getMeeting(owner,id);
 }
 export async function approveMeeting(owner:string,id:string,raw:unknown) {
  const b=keys(raw,['expectedVersion','boardId']);if(!Number.isSafeInteger(b.expectedVersion)||!meetingId(b.boardId))invalid('Choose a task board');
@@ -209,13 +241,14 @@ export async function approveMeeting(owner:string,id:string,raw:unknown) {
   if(row.state!=='review'||row.active_run_id||row.version!==b.expectedVersion)conflict('Reload and review the latest decisions');
   if(!(yield* one('SELECT id FROM boards WHERE id=? AND owner_id=? AND archived=0',b.boardId,owner)))invalid('Task board not found');
   const column=yield* one<{id:string}>('SELECT id FROM board_columns WHERE board_id=? ORDER BY position LIMIT 1',b.boardId);if(!column)invalid('The task board has no column');
-  const decisions=yield* all<{id:string;title:string;description:string;agent_id:string|null;department:string|null;due_date:string|null;enabled:number}>('SELECT * FROM meeting_decisions WHERE meeting_id=? ORDER BY position',id);
-  for(const d of decisions.filter(d=>d.enabled)){
+  const decisions=(yield* all<{id:string;title:string;description:string;agent_id:string|null;department:string|null;due_date:string|null;enabled:number;card_id:string|null}>('SELECT * FROM meeting_decisions WHERE meeting_id=? ORDER BY position',id)).filter(d=>Number(d.enabled)===1);
+  // A proposal approved on its own already has its card.
+  for(const d of decisions.filter(d=>!d.card_id)){
    if(!d.agent_id||!(yield* one('SELECT agent_id FROM meeting_participants WHERE meeting_id=? AND agent_id=?',id,d.agent_id)))invalid('Choose an invited agent for every selected task');
    const card=yield* createCardSteps(owner,b.boardId,{columnId:column!.id,title:d.title,description:d.description,agents:[d.agent_id],departments:d.department?[d.department]:[],...(d.due_date?{dueDate:d.due_date}:{})},{conversationId:row.conversation_id});
    yield* run('UPDATE meeting_decisions SET board_id=?,card_id=? WHERE id=? AND meeting_id=?',b.boardId,card.id,d.id,id);
   }
-  const note=cleanHandoff({done:[row.title,row.summary.slice(0,300)],next:decisions.filter(d=>d.enabled).slice(0,8).map(d=>d.title),left:[],questions:[]});
+  const note=cleanHandoff({done:[row.title,row.summary.slice(0,300)],next:decisions.slice(0,8).map(d=>d.title),left:[],questions:[]});
   const agent=yield* one<{agent_id:string}>('SELECT agent_id FROM meeting_participants WHERE meeting_id=? ORDER BY position LIMIT 1',id);const agentId=agent?.agent_id??MAIN_AGENT;
   const top=yield* one<{v:number}>('SELECT MAX(version) AS v FROM agent_handoffs WHERE owner_id=? AND agent_id=? AND scope_kind=? AND scope_id=?',owner,agentId,'conversation',row.conversation_id);
   yield* run('INSERT INTO agent_handoffs(id,owner_id,agent_id,scope_kind,scope_id,version,done,remaining,next_steps,open_questions,source) VALUES(?,?,?,?,?,?,?,?,?,?,?)',randomUUID(),owner,agentId,'conversation',row.conversation_id,Number(top?.v??0)+1,JSON.stringify(note.done),JSON.stringify(note.left),JSON.stringify(note.next),JSON.stringify(note.questions),'owner');
@@ -253,4 +286,119 @@ export async function assertMeetingWriter(owner: string, conversation: string, a
 /** A new owner contribution invalidates the earlier generated summary, retaining the editable draft until the next review. */
 export async function invalidateMeetingSummary(owner: string, conversation: string) {
  await sql().tx(function*(){const row=yield* one<Row>("SELECT * FROM meetings WHERE owner_id=? AND conversation_id=? AND state='active'",owner,conversation);if(!row)return;yield* run("UPDATE meeting_turns SET status='superseded' WHERE meeting_id=? AND kind='summary'",row.id);yield* run('UPDATE meetings SET version=version+1 WHERE id=?',row.id);},{immediate:true});
+}
+
+/*
+ * MEET-TASKS-01: problems and decisions in a meeting become proposed tasks.
+ * When a summary turn completes, its JSON reply is read once (review_run_id marks the run) and
+ * every proposal is saved with a short why and one of the workspace's departments. A new summary
+ * replaces the still-open proposals; approved (card created) and dismissed ones are kept and never
+ * proposed again. Each proposal is approved (a card on the department's board) or dismissed on its
+ * own, so the owner does not have to finish the meeting first.
+ */
+const DISMISSED = -1;
+const DEPARTMENT = /^[a-z0-9][a-z0-9 _-]{0,63}$/;
+const taskKey = (title: string) => title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const departmentKey = (name: string) => name.trim().toLowerCase().replace(/[\s_-]+/g, ' ');
+const clean = (v: unknown, max: number): string | null => { if (typeof v !== 'string') return null; const t = v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/gu, ' ').trim().slice(0, max); return t ? redactImportText(t).text : null; };
+/** The departments the workspace's agents belong to (the lower-case names meeting decisions use). */
+export async function realDepartments(): Promise<string[]> {
+ return (await q.all<{ name: string }>("SELECT DISTINCT lower(department) AS name FROM agents_config WHERE department IS NOT NULL AND department <> '' ORDER BY 1")).map(d => d.name).filter(d => DEPARTMENT.test(d)).slice(0, 200);
+}
+function summaryPrompt(row: Row, departments: string[]) {
+ return `Meeting: ${row.title}\nObjective: ${row.objective}\nSummarize this meeting from the recorded discussion. Return only JSON with "summary" (text) and "decisions" (array, maximum 30 items). `
+  + 'Every decision that was made and every problem, risk or open issue that was raised becomes one proposed task, even when nobody asked for a task. '
+  + 'Each item has "title" (a short task to do), "description" (one or two sentences: why, naming the problem or decision from the discussion), "kind" ("decision" or "problem"), '
+  + '"agentId" (only an exact participant id if known, otherwise null), "assigneeName" (exact recorded participant name, otherwise null), '
+  + `"department" (${departments.length ? `exactly one of: ${departments.join(', ')}; null if unsure` : 'null'}). `
+  + 'Do not repeat an item, and do not invent work that was not discussed. With no recorded discussion, return an empty decisions array. Do not execute actions or create tasks; the owner approves each proposal.';
+}
+/** Reads a summary reply: plain JSON, fenced JSON, or JSON with a sentence around it. Null when it is not a summary. */
+export function parseMeetingSummary(content: string): { summary: string; items: Record<string, unknown>[] } | null {
+ const raw = content.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''), from = raw.indexOf('{'), to = raw.lastIndexOf('}');
+ for (const candidate of from >= 0 && to > from && (from > 0 || to < raw.length - 1) ? [raw, raw.slice(from, to + 1)] : [raw]) {
+  try {
+   const v = JSON.parse(candidate);
+   if (v && typeof v === 'object' && !Array.isArray(v) && typeof v.summary === 'string' && Array.isArray(v.decisions)) return { summary: v.summary, items: v.decisions.slice(0, 30).filter((x: unknown) => !!x && typeof x === 'object' && !Array.isArray(x)) };
+  } catch { /* try the next reading */ }
+ }
+ return null;
+}
+function latestSummary(conversationId: string, id: string) {
+ return q.one<{ content: string; run_id: string }>("SELECT m.content,t.run_id FROM meeting_turns t JOIN chat_messages m ON m.run_id=t.run_id AND m.session_id=? AND m.role='assistant' WHERE t.meeting_id=? AND t.kind='summary' AND t.status='complete' ORDER BY m.created_at DESC, m.id DESC LIMIT 1", conversationId, id);
+}
+/** Saves the proposals of a newly completed summary once. True when the meeting changed. */
+async function harvestProposals(owner: string, row: Row): Promise<boolean> {
+ if (row.active_run_id || row.state === 'completed') return false;
+ const answer = await latestSummary(row.conversation_id, row.id);
+ if (!answer || answer.run_id === row.review_run_id) return false;
+ const parsed = parseMeetingSummary(answer.content), known = await realDepartments(), items: Omit<Decision, 'id' | 'enabled' | 'boardId' | 'cardId' | 'dueDate'>[] = [];
+ for (const o of parsed?.items ?? []) {
+  const title = clean(o.title, 160); if (!title) continue;
+  let agent = meetingId(o.agentId) ? await q.one<Agent>('SELECT a.id,a.name,a.department,a.role FROM meeting_participants p JOIN agents_config a ON a.id=p.agent_id WHERE p.meeting_id=? AND a.id=?', row.id, o.agentId) : undefined;
+  if (!agent && typeof o.assigneeName === 'string' && o.assigneeName.length <= 160) {
+   const matches = await q.all<Agent>('SELECT a.id,a.name,a.department,a.role FROM meeting_participants p JOIN agents_config a ON a.id=p.agent_id WHERE p.meeting_id=? AND a.name=? LIMIT 2', row.id, o.assigneeName);
+   if (matches.length === 1) agent = matches[0];
+  }
+  const asked = typeof o.department === 'string' ? known.find(k => departmentKey(k) === departmentKey(o.department as string)) : undefined;
+  const own = agent?.department?.toLowerCase();
+  items.push({ title, description: clean(o.description ?? o.why, 8000) ?? '', agentId: agent?.id ?? null, department: asked ?? (own && DEPARTMENT.test(own) ? own : null) });
+ }
+ return sql().tx(function* () {
+  const fresh = yield* owned(owner, row.id);
+  if (fresh.review_run_id === answer.run_id || fresh.active_run_id || fresh.state === 'completed') return false;
+  // An unreadable reply changes nothing; the review explains it and the owner can write the tasks.
+  if (!parsed) { yield* run('UPDATE meetings SET review_run_id=? WHERE id=?', answer.run_id, row.id); return false; }
+  const kept = yield* all<{ title: string }>('SELECT title FROM meeting_decisions WHERE meeting_id=? AND (card_id IS NOT NULL OR enabled=?)', row.id, DISMISSED);
+  const seen = new Set(kept.map(k => taskKey(k.title)));
+  yield* run('DELETE FROM meeting_decisions WHERE meeting_id=? AND card_id IS NULL AND enabled<>?', row.id, DISMISSED);
+  let position = Number((yield* one<{ p: number | null }>('SELECT MAX(position) AS p FROM meeting_decisions WHERE meeting_id=?', row.id))?.p ?? -1) + 1;
+  for (const d of items) {
+   const key = taskKey(d.title); if (!key || seen.has(key)) continue; seen.add(key);
+   yield* run('INSERT INTO meeting_decisions(id,meeting_id,title,description,agent_id,department,due_date,enabled,position) VALUES(?,?,?,?,?,?,?,?,?)', randomUUID(), row.id, d.title, d.description, d.agentId, d.department, null, 1, position++);
+  }
+  yield* run('UPDATE meetings SET summary=?, review_run_id=?, version=version+1 WHERE id=?', clean(parsed.summary, 20000) ?? '', answer.run_id, row.id);
+  return true;
+ }, { immediate: true });
+}
+type DecisionRow = { id: string; title: string; description: string; agent_id: string | null; department: string | null; due_date: string | null; enabled: number; board_id: string | null; card_id: string | null };
+function* proposal(owner: string, id: string, decisionId: unknown): Step<{ row: Row; d: DecisionRow }> {
+ if (!meetingId(id)) missing();
+ const row = yield* owned(owner, id);
+ if (!meetingId(decisionId)) invalid('Invalid proposed task');
+ const d = yield* one<DecisionRow>('SELECT * FROM meeting_decisions WHERE id=? AND meeting_id=?', decisionId as string, id);
+ return { row, d: d ?? missing() };
+}
+/** The department's own board, else the company board, else the first open board. */
+function* boardFor(owner: string, department: string | null): Step<string | null> {
+ const own = department ? yield* one<{ id: string }>('SELECT b.id FROM boards b JOIN board_departments d ON d.board_id=b.id WHERE b.owner_id=? AND b.archived=0 AND lower(d.department)=? AND (SELECT COUNT(*) FROM board_departments x WHERE x.board_id=b.id)=1 ORDER BY b.created_at,b.id LIMIT 1', owner, department) : undefined;
+ const company = own ?? (yield* one<{ id: string }>('SELECT b.id FROM boards b WHERE b.owner_id=? AND b.archived=0 AND NOT EXISTS (SELECT 1 FROM board_departments d WHERE d.board_id=b.id) ORDER BY b.created_at,b.id LIMIT 1', owner));
+ return (company ?? (yield* one<{ id: string }>('SELECT id FROM boards WHERE owner_id=? AND archived=0 ORDER BY created_at,id LIMIT 1', owner)))?.id ?? null;
+}
+/** One click: the proposal becomes a card on the board of its department (or the board the owner names). Repeating it changes nothing. */
+export async function approveMeetingDecision(owner: string, id: string, decisionId: string, raw: unknown = {}) {
+ const b = keys(raw ?? {}, ['boardId']); if (b.boardId !== undefined && !meetingId(b.boardId)) invalid('Choose a task board');
+ // The first board of a new workspace is made the same way the Tasks page makes it.
+ if (!(await q.one('SELECT id FROM boards WHERE owner_id=? LIMIT 1', owner))) { const { listBoards } = await import('./task-board.js'); await listBoards(owner); }
+ await sql().tx(function* () {
+  const { row, d } = yield* proposal(owner, id, decisionId);
+  if (d.card_id) return;
+  if (Number(d.enabled) === DISMISSED) conflict('This proposed task was dismissed');
+  const boardId = b.boardId ?? (yield* boardFor(owner, d.department));
+  if (!boardId || !(yield* one('SELECT id FROM boards WHERE id=? AND owner_id=? AND archived=0', boardId, owner))) invalid('Task board not found');
+  const column = yield* one<{ id: string }>('SELECT id FROM board_columns WHERE board_id=? ORDER BY position LIMIT 1', boardId); if (!column) invalid('The task board has no column');
+  const agent = d.agent_id && (yield* one('SELECT agent_id FROM meeting_participants WHERE meeting_id=? AND agent_id=?', id, d.agent_id)) ? d.agent_id : null;
+  const card = yield* createCardSteps(owner, boardId!, { columnId: column!.id, title: d.title, description: d.description, agents: agent ? [agent] : [], ...(d.department ? { departments: [d.department] } : {}), ...(d.due_date ? { dueDate: d.due_date } : {}) }, { conversationId: row.conversation_id });
+  yield* run('UPDATE meeting_decisions SET board_id=?,card_id=?,enabled=1 WHERE id=? AND meeting_id=?', boardId, card.id, d.id, id);
+ }, { immediate: true });
+ return getMeeting(owner, id);
+}
+/** Dismiss hides a proposal; a later summary does not propose the same task again. */
+export async function dismissMeetingDecision(owner: string, id: string, decisionId: string) {
+ await sql().tx(function* () {
+  const { d } = yield* proposal(owner, id, decisionId);
+  if (d.card_id) conflict('This task is already on the board');
+  yield* run('UPDATE meeting_decisions SET enabled=? WHERE id=? AND meeting_id=?', DISMISSED, d.id, id);
+ }, { immediate: true });
+ return getMeeting(owner, id);
 }

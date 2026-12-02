@@ -30,7 +30,6 @@ import type { MemoryType } from './agent-card-contract.js';
 import { Avatar, ContextMenu, IconButton, Notice, Popover, Sheet, Tile, WithSwatches, useMenu } from './desktop-ui';
 import type { MenuItem } from './desktop-ui';
 import type { ProjectGroup } from './memory-desktop-contract.js';
-import { NeedsYou } from './MemoryNeeds';
 import { HiddenKeysController, KeyText, hiddenSummary } from './memory-hidden-keys';
 import { NightWorkController } from './MemoryNightWork';
 import { MemoryHelperPlace, ReadLastNightLine } from './MemoryHelperPlace';
@@ -57,7 +56,7 @@ const FROM_WORD: Record<string, string> = { import: 'Imported', memory_file: 'Im
 import { useStoreP3, useStoreP6, useStoreP8, useStoreP9, useStoreP9b } from './store-switches';
 import { MemoryTrustController } from './memory-trust';
 import { fileMenu } from './CodeOpen';
-import { CorrectedInspector, CorrectedView, HowSureRows, NeedsViews, QuestionInspector, QuestionsView, TrustChip, VERIFY_SHORTCUT } from './MemoryTrust';
+import { HowSureRows, TrustChip, VERIFY_SHORTCUT } from './MemoryTrust';
 import { MemoryPeopleController, personName } from './memory-people';
 import { ExportPersonSheet, ForgetPersonSheet, PersonInspector, personMenu } from './MemoryPeople';
 import type { PersonSheet } from './MemoryPeople';
@@ -72,13 +71,14 @@ export function kindOf(i: Pick<ExplorerItem, 'type' | 'source' | 'drawerId' | 's
   if (i.source === 'chat' || i.source === 'conversation') return { icon: 'message', word: 'From a chat' };
   if (i.source === 'memory_file') return { icon: 'file', word: 'From project notes' };
   if (i.source === 'import') return { icon: 'download', word: 'Imported' };
+  if (i.source === 'coding_app') return { icon: 'code', word: 'From a coding app' };
   if (i.source === 'owner') return { icon: 'avatar', word: 'Saved by you' };
   if (i.source === 'agent' || i.sourceAgentId) return { icon: 'sparkle', word: 'Learned' };
   if (i.type === 'event') return { icon: 'calendar', word: 'Event' };
   if (i.type === 'relationship') return { icon: 'link', word: 'Who works with whom' };
   return { icon: 'sparkle', word: 'Remembered' };
 }
-const PLACE_NAME: Record<string, string> = { needs: 'Needs you', helper: 'Memory helper', all: 'All memories', owner: 'About you', experience: 'Lessons', tasks: 'Tasks', people: 'People', agents: 'Agents', archived: 'Archived', trash: 'Trash' };
+const PLACE_NAME: Record<string, string> = { helper: 'Memory helper', all: 'All memories', owner: 'About you', experience: 'Lessons', tasks: 'Tasks', people: 'People', agents: 'Agents', archived: 'Archived', trash: 'Trash' };
 const TYPE_LABEL: Record<string, string> = { fact: 'Fact', event: 'Event', context: 'Context', insight: 'Lesson', preference: 'Preference', skill: 'Skill', relationship: 'Relationship', task: 'Task' };
 /** STORE-MAP-01 P3 (D11): the three trust words. */
 const TRUST_LABEL = { checked: 'Checked by you', unchecked: 'Agent, not checked', imported: 'Imported — data only' } as const;
@@ -108,7 +108,7 @@ export function SourceChips({ source, active, onPick }: { source: Readonly<Recor
 export function cameFrom(source: Readonly<Record<string, number>> | undefined): Array<{ source: string; n: number; label: string; chip: string; icon: UiIconName }> {
   return Object.entries(source ?? {}).filter(([k, n]) => n > 0 && CAME_FROM[k]).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ source: k, n, ...CAME_FROM[k]! }));
 }
-const SOURCE_LABEL: Record<string, string> = { owner: 'You', agent: 'An agent', chat: 'A chat', conversation: 'An imported chat', learning: 'Learning', import: 'Import', memory_file: 'Project notes', outsider: 'Outside sender', retention: 'Summary' };
+const SOURCE_LABEL: Record<string, string> = { owner: 'You', agent: 'An agent', chat: 'A chat', conversation: 'An imported chat', learning: 'Learning', import: 'Import', memory_file: 'Project notes', outsider: 'Outside sender', retention: 'Summary', coding_app: 'A coding app' };
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent ?? '');
 const mod = isMac ? '⌘' : 'Ctrl+';
 
@@ -146,10 +146,11 @@ function useStore<S>(store: { subscribe: (fn: () => void) => () => void; getSnap
   return useSyncExternalStore(store?.subscribe ?? noop, store?.getSnapshot ?? (() => undefined), store?.getSnapshot ?? (() => undefined)) as S | undefined;
 }
 
-export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpenChat, onOpenCard, onOpenSettings, onOpenStore }: {
+export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpenChat, onOpenCard, onOpenSettings, onOpenStore, onOpenDecisions }: {
   client: SessionClient; active?: boolean; focus?: MemoryFocus | null; sidebarSlot?: HTMLElement | null;
   onOpenChat?: (conversationId: string) => void; onOpenCard?: (boardId: string, cardId: string) => void; onOpenSettings?: (target: SettingsTarget) => void;
   /** MEM-PANEL-01: Memory helper › Add a tool opens the Store. */ onOpenStore?: () => void;
+  /** NEEDS-ONE-01: memory questions live in Approvals › Memory questions; `item` opens one (`p:<id>`). */ onOpenDecisions?: (item?: string) => void;
 }) {
   const owner = useSyncExternalStore(client.subscribe, client.getSnapshot, client.getSnapshot).user?.role === 'owner';
   const trust = useOutsideProjects(owner ? client : null);
@@ -180,6 +181,7 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
   useEffect(() => {
     if (!active || !owner || !k) return;
     void k.sc.load(); void k.d.loadGroups(); void k.rv.load();
+    void k.d.aboutYouCleanup(); // one notice with Undo when older imports' notes were moved out of About you
     if (k.x.getSnapshot().phase === 'idle') k.x.setScope('company');
   }, [active, owner, k]);
   // P6: which projects need you (the sidebar badge) and the task-number questions.
@@ -190,16 +192,12 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
   // P9b: what waits (the badge) and how sure the shown memories are.
   useEffect(() => { if (active && owner && k && p9b) void k.tr.loadWaiting(); }, [active, owner, k, p9b, ds?.place]);
   useEffect(() => { if (k && p9b && xs?.phase === 'ready' && xs.items.length) void k.tr.loadTrust(xs.items.slice(0, 200).map(i => i.id)); }, [k, p9b, xs?.items]);
-  // P9b: entering Needs you with nothing to decide opens the first view that has something.
-  const needsEntered = useRef(false);
+  // NEEDS-ONE-01: Needs you left Memory. Anything that still opens it (an old notice's Show) opens Approvals › Memory questions.
+  const openDecisions = useRef(onOpenDecisions); openDecisions.current = onOpenDecisions;
   useEffect(() => {
-    if (!k || !p9b || ds?.place !== 'needs') { needsEntered.current = false; return; }
-    if (needsEntered.current || rs?.phase !== 'ready') return;
-    const w = k.tr.getSnapshot().waiting;
-    if (rs.items.length || (!w.corrected && !w.questions)) { needsEntered.current = rs.items.length > 0; return; }
-    needsEntered.current = true;
-    if (k.tr.getSnapshot().view === 'decide') k.tr.setView(w.corrected ? 'corrected' : 'questions');
-  }, [k, p9b, ds?.place, rs?.phase, ts?.waiting]);
+    if (!k || ds?.place !== 'needs') return;
+    k.d.open('all'); openDecisions.current?.();
+  }, [k, ds?.place]);
   // The list follows the place.
   useEffect(() => {
     if (!k || !ds) return;
@@ -207,7 +205,6 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
     const scope = ds.place === 'tasks' && taskScope.current ? taskScope.current : placeScope(ds.place);
     if (scope && k.x.getSnapshot().scope !== scope) k.x.setScope(scope);
     if (ds.place.startsWith('project:')) k.sc.select(ds.place);
-    if (ds.place === 'needs' && k.rv.getSnapshot().phase !== 'ready') void k.rv.load();
   }, [ds?.place, k]);
   useEffect(() => { if (k && ds?.extra === 'map') void k.map.load(); if (k && ds?.extra === 'handoffs') void k.ho.load(); }, [ds?.extra, k]);
   // "Open in Memory" from a chat or an agent.
@@ -285,9 +282,6 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
   const peopleLocal = p6 && fs.phase === 'ready' ? pf.staysLocal('people') : staysLocalDefault('people');
   const openPerson = (s: PersonSheet) => setSheet(s);
 
-  const decide = (rs.phase === 'ready' ? rs.items.length : ss.tree?.company.pendingReviews ?? 0) + (p6 ? pf.problemCount() : 0);
-  const waiting = decide + (p9b ? ts.waiting.corrected + ts.waiting.questions : 0);
-  const needsView = p9b ? ts.view : 'decide';
   const filesOpen = p6 && ds.extra === 'project-files';
   const filesProject = filesOpen ? pf.project(fs.selected) : null;
   const filesMenu = (e: React.MouseEvent, p: import('./project-files-contract.js').ProjectFiles) => menu.at(e, projectFilesMenu(pf, d, p));
@@ -372,7 +366,7 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
     try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/markdown' })); a.download = `${e.project}-memory.md`; a.click(); URL.revokeObjectURL(a.href); d.say(`Exported ${e.files.length} files.`); } catch { d.say('The export could not be saved.'); }
   }
 
-  const sidebar = <MemorySidebar trust={trust} k={k} p6={p6} p9={p9} peopleLocal={peopleLocal} onPersonMenu={(e, key) => menu.at(e, personMenu(key, openPerson))} filesNeedYou={p6 ? pf.needsCount() : 0} waiting={waiting} searchRef={searchRef} onRemember={() => { x.startAdd(); setSheet({ kind: 'remember' }); }} menu={menu} projectMenu={projectMenu}
+  const sidebar = <MemorySidebar trust={trust} k={k} p6={p6} p9={p9} peopleLocal={peopleLocal} onPersonMenu={(e, key) => menu.at(e, personMenu(key, openPerson))} filesNeedYou={p6 ? pf.needsCount() : 0} searchRef={searchRef} onRemember={() => { x.startAdd(); setSheet({ kind: 'remember' }); }} menu={menu} projectMenu={projectMenu}
     onNewGroup={projects => setSheet({ kind: 'group', projects })} onRenameGroup={id => setSheet({ kind: 'rename-group', id })}/>;
 
   // ---- the content of the open place ----
@@ -382,7 +376,7 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
     : project ? project.name : place.startsWith('group:') ? (Array.isArray(ds.groups) ? (ds.groups as readonly ProjectGroup[]).find(g => g.id === place.slice(6))?.name ?? 'Group' : 'Group')
     : place.startsWith('agent:') ? ss.agents[place.slice(6)] ?? 'Agent' : person ? personName(person) : xs.query && !place.startsWith('project:') && placeScope(place) ? 'Search' : PLACE_NAME[place] ?? 'Memory';
   const sub = ds.extra === 'map' ? 'people, projects and topics in memory' : ds.extra === 'handoffs' ? 'what agents left for the next session' : ds.extra === 'files' ? 'read-only view of the memory files per agent' : ds.extra === 'project-files' ? 'what Girru writes into each project folder for coding apps'
-    : place === 'needs' && needsView !== 'decide' ? '' : place === 'needs' ? `${decide} ${decide === 1 ? 'question' : 'questions'}` : place === 'trash' ? `kept ${ds.trash && ds.trash !== 'missing' ? (ds.trash.trashDays ? `${ds.trash.trashDays} days` : 'until you empty it') : '30 days'}, then forgotten`
+    : place === 'trash' ? `kept ${ds.trash && ds.trash !== 'missing' ? (ds.trash.trashDays ? `${ds.trash.trashDays} days` : 'until you empty it') : '30 days'}, then forgotten`
     : projectSub ? '' : project ? `${project.memories} ${project.memories === 1 ? 'memory' : 'memories'}${project.archived ? ' · archived' : ''}` : placeScope(place) && xs.phase === 'ready' ? `${xs.total} ${xs.total === 1 ? 'memory' : 'memories'}` : '';
   const listPlace = !ds.extra && !!placeScope(place) && (!project || ds.projectView === 'memories');
   const filterCount = [xs.type, xs.topic, xs.source, xs.agent, xs.importance, xs.since].filter(Boolean).length;
@@ -391,11 +385,8 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
     : ds.extra === 'handoffs' ? <HandoffsView c={k.ho} onOpenChat={onOpenChat} onOpenCard={p8 ? onOpenCard : undefined}/>
     : filesOpen ? <ProjectFilesView c={pf} onMenu={filesMenu} searchRef={filesSearchRef}/>
     : ds.extra === 'files' ? <FilesView client={client} agents={ss.agents} drawers={[{ id: 'owner', name: 'About you' }, { id: 'experience', name: 'Lessons' }, ...(ss.tree?.projects ?? []).filter(p => !p.archived && !p.mergedInto && !p.trashedAt).map(p => ({ id: `project:${p.slug}`, name: p.name }))]}/>
-    : place === 'needs' && needsView === 'corrected' ? <CorrectedView c={tr} names={ss.agents}/>
-    : place === 'needs' && needsView === 'questions' ? <QuestionsView c={tr} names={ss.agents}/>
-    : place === 'needs' ? <NeedsYou c={rv} mode={ds.needsMode} onOpenChat={onOpenChat} design={d} files={p6 ? pf : undefined} client={client} hidden={k.hk} night={k.nw} projectName={dr => dr.startsWith('project:') ? ss.tree?.projects.find(p => p.slug === dr.slice(8))?.name : undefined}/>
-    : place === 'helper' ? <MemoryHelperPlace client={client} night={k.nw} projectName={slug => ss.tree?.projects.find(p => p.slug === slug)?.name ?? slug} onOpenNeeds={() => d.open('needs')}
-      ideaTitle={id => rs?.texts[`p:${id}`]} onOpenIdea={id => { d.open('needs'); if (rs?.items.some(i => i.key === `p:${id}`)) void rv.openItem(`p:${id}`); }}
+    : place === 'helper' ? <MemoryHelperPlace client={client} night={k.nw} projectName={slug => ss.tree?.projects.find(p => p.slug === slug)?.name ?? slug} onOpenNeeds={onOpenDecisions ? () => onOpenDecisions() : undefined}
+      ideaTitle={id => rs?.texts[`p:${id}`]} onOpenIdea={onOpenDecisions ? id => onOpenDecisions(`p:${id}`) : undefined}
         onOpenSettings={pane => onOpenSettings?.(pane)} onOpenStore={onOpenStore}/>
     : place === 'trash' ? <TrashView d={d} me={client.getSnapshot().user?.id} onAsk={ids => setSheet({ kind: 'forget', ids })}/>
     : place.startsWith('group:') ? <GroupView d={d} sc={sc} groupId={place.slice(6)}/>
@@ -410,8 +401,6 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
 
   const inspector = filesOpen ? (filesProject ? <ProjectFilesInspector c={pf} d={d} project={filesProject} onMenu={filesMenu} client={client} onFileMenu={(e, path) => menu.at(e, fileMenu(client, path, null, t => d.say(t)))}/> : null)
     : ds.extra ? null
-    : place === 'needs' && needsView === 'corrected' ? <CorrectedInspector c={tr} names={ss.agents} onOpenChat={onOpenChat}/>
-    : place === 'needs' && needsView === 'questions' ? <QuestionInspector c={tr} names={ss.agents} drawers={[{ id: 'owner', name: 'About you' }, ...(ss.tree?.projects ?? []).filter(p => !p.archived && !p.mergedInto && !p.trashedAt).map(p => ({ id: `project:${p.slug}`, name: p.name }))]}/>
     : xs.open && open && listPlace ? <MemoryInspector k={k} item={open} p6={p6} p9b={p9b} onHistory={() => setSheet({ kind: 'history' })} onTrash={() => void trashIds([open.id])}/>
     : person ? <PersonInspector c={pp} personKey={person} staysLocal={peopleLocal}/>
     : project && !projectSub && (ds.details === 'project' || !panelHidden) ? <ProjectInspector k={k} p6={p6} project={project} onOpenFiles={() => d.setView('files')} onSettings={onOpenSettings} onGroup={() => setSheet({ kind: 'group', projects: [project.slug] })}/>
@@ -428,15 +417,14 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
             : project && !ds.extra ? <button type="button" className="dk-title-button" title="Project settings (⌥⌘I)" aria-pressed={!panelHidden} onClick={togglePanel}><Tile name={project.name}/><h2>{title}</h2></button> : person && !ds.extra ? <span className="dk-title-person"><Avatar name={title}/><h2>{title}</h2></span> : <h2>{title}</h2>}
           {sub && <span className="dk-sub">{sub}</span>}
         </div>
-        <ImportStatus client={client} active={active} onReview={() => d.open('needs')}/>
+        <ImportStatus client={client} active={active} onReview={onOpenDecisions ? () => onOpenDecisions() : undefined}/>
         <span className="dk-toolbar-gap"/>
         {listPlace && <span className="dk-anchor" data-popover-anchor><IconButton icon="filter" label="Filter" pressed={filters || filterCount > 0} badge={filterCount || undefined} onClick={() => setFilters(v => !v)}/>
           <Popover open={filters} onClose={() => setFilters(false)} label="Filter"><FilterPopover k={k} tree={ss.tree} agents={ss.agents}/></Popover></span>}
-        {place === 'needs' && p9b && !ds.extra && <NeedsViews c={tr} waiting={decide}/>}
-        {place === 'needs' && needsView === 'decide' && <IconButton icon={ds.needsMode === 'one' ? 'list' : 'inbox'} label={ds.needsMode === 'one' ? 'Show as a list' : 'One at a time'} onClick={() => d.setNeedsMode(ds.needsMode === 'one' ? 'list' : 'one')}/>}
         {ds.undoDepth > 0 && <IconButton icon="undo" label="Undo" shortcut={`${mod}Z`} disabled={ds.busy} onClick={() => void d.undo().then(() => { void x.afterUndo(); void sc.load(true); })}/>}
         {project && !ds.extra && !projectSub && <IconButton icon="gear" label="Project settings" shortcut="⌥⌘I" pressed={!panelHidden || ds.details === 'project'} onClick={togglePanel}/>}
         {place === 'helper' && !ds.extra && onOpenSettings && <IconButton icon="gear" label="Memory helper settings" onClick={() => onOpenSettings('schedule')}/>}
+        {place === 'owner' && !ds.extra && <IconButton icon="sparkle" label="Ask my AI apps what they know about you" disabled={ds.busy} onClick={() => void d.askApps().then(n => { if (n > 0) void x.load(); })}/>}
         <IconButton icon="more" label="More" onClick={e => menu.at(e, moreMenu)}/>
       </header>
       {selection.length > 0 && listPlace && <div className="dk-bulk" role="toolbar" aria-label="Selected memories">
@@ -468,7 +456,7 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
     {p9 && sheet?.kind === 'forget-person' && <ForgetPersonSheet c={pp} personKey={sheet.key} onClose={() => setSheet(null)} onExport={() => setSheet({ kind: 'export-person', key: sheet.key })}
       onForgotten={text => { setSheet(null); if (d.getSnapshot().place === `people:${sheet.key}`) d.open('people'); d.say(text); void x.load(); void sc.load(true); void rv.load(); }}/>}
     {p6 && <CompareSheet c={pf} d={d}/>}
-    <Notice toast={ds.toast} onUndo={() => void d.undo().then(() => { void x.afterUndo(); void sc.load(true); })} onShow={ds.toast?.show ? () => d.open(ds.toast!.show!) : undefined} onDone={id => d.dismiss(id)}/>
+    <Notice toast={ds.toast} onUndo={() => void d.undo().then(() => { void x.afterUndo(); void sc.load(true); })} onShow={ds.toast?.show ? () => { if (ds.toast!.show === 'needs') onOpenDecisions?.(); else d.open(ds.toast!.show!); } : undefined} onDone={id => d.dismiss(id)}/>
     <Notice toast={trustToast} onUndo={() => { void trustUndo.current?.(); trustUndo.current = null; setTrustToast(null); }} onDone={id => setTrustToast(t => (t?.id === id ? null : t))}/>
   </section></P3.Provider>;
 }
@@ -476,8 +464,8 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
 // ---------------------------------------------------------------- sidebar
 type K = NonNullable<ReturnType<typeof useControllers>>;
 
-function MemorySidebar({ trust, k, p6, p9, peopleLocal, onPersonMenu, filesNeedYou, waiting, searchRef, onRemember, menu, projectMenu, onNewGroup, onRenameGroup }: {
-  trust: OutsideProjects | null; k: K; p6: boolean; p9: boolean; peopleLocal: boolean; onPersonMenu: (e: React.MouseEvent, key: string) => void; filesNeedYou: number; waiting: number; searchRef: React.RefObject<HTMLInputElement | null>; onRemember: () => void; menu: ReturnType<typeof useMenu>;
+function MemorySidebar({ trust, k, p6, p9, peopleLocal, onPersonMenu, filesNeedYou, searchRef, onRemember, menu, projectMenu, onNewGroup, onRenameGroup }: {
+  trust: OutsideProjects | null; k: K; p6: boolean; p9: boolean; peopleLocal: boolean; onPersonMenu: (e: React.MouseEvent, key: string) => void; filesNeedYou: number; searchRef: React.RefObject<HTMLInputElement | null>; onRemember: () => void; menu: ReturnType<typeof useMenu>;
   projectMenu: (p: TreeProject) => MenuItem[]; onNewGroup: (projects: string[]) => void; onRenameGroup: (id: string) => void;
 }) {
   const { d, x, sc } = k;
@@ -525,7 +513,6 @@ function MemorySidebar({ trust, k, p6, p9, peopleLocal, onPersonMenu, filesNeedY
         onChange={e => search(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }}/><kbd className="dk-search-key" aria-hidden="true">{mod}F</kbd></label>
       <button type="button" className="primary dk-main" title={`Add (${mod}N)`} onClick={onRemember}><UiIcon name="plus" size={12}/>Add</button>
     </div>
-    {row('needs', 'inbox', 'Needs you', waiting, true)}
     {row('helper', 'brain', 'Memory helper')}
     {row('all', 'layers', 'All memories')}
     {row('owner', 'avatar', 'About you', tree?.company.drawers.owner)}
@@ -643,7 +630,7 @@ function MemoryList({ k, p9b = false, pinned, showPinned, onMenu, onPinnedMenu, 
         <span className="dk-row-icon" title={kind.word}><UiIcon name={kind.icon} size={14}/></span>
         <span className="dk-row-text"><span className="dk-row-main dk-row-title" dir="auto"><KeyText text={i.title || oneLine(i.preview)}/></span>
           {i.lines && <span className="dk-row-lines" dir="auto"><KeyText text={i.lines}/></span>}
-          <span className="dk-row-sub">{i.supersededBy ? 'Not true any more · ' : ''}{FROM_WORD[i.source ?? ''] ?? kind.word} · {ago(i.createdAt)}{!i.drawerId.startsWith('project:') || placeScope(k.d.getSnapshot().place) === 'company' ? ` · ${placeName(i.drawerId)}` : ''}{hiddenSummary(i.preview) ? <span className="dk-key-count"><UiIcon name="lock" size={10}/>{hiddenSummary(i.preview)}</span> : null}
+          <span className="dk-row-sub">{i.supersededBy ? 'Not true any more · ' : ''}{i.sourceApp ? `From ${i.sourceApp}` : FROM_WORD[i.source ?? ''] ?? kind.word} · {ago(i.createdAt)}{!i.drawerId.startsWith('project:') || placeScope(k.d.getSnapshot().place) === 'company' ? ` · ${placeName(i.drawerId)}` : ''}{hiddenSummary(i.preview) ? <span className="dk-key-count"><UiIcon name="lock" size={10}/>{hiddenSummary(i.preview)}</span> : null}
             {s.open !== i.id && <> · <button type="button" className="link-button dk-read-more" tabIndex={-1}>Read more</button></>}</span></span>
         {p9b && <TrustChip t={trust?.[i.id]}/>}
       </div>; })}
@@ -682,7 +669,7 @@ function MemoryInspector({ k, item, p6 = false, p9b = false, onHistory, onTrash,
   const insMenu = useMenu();
   useEffect(() => { if (p9b) void tr.loadTrust([item.id]); }, [p9b, item.id, s.full]);
   const det = s.detail; const kind = kindOf(item); const p3 = useContext(P3); const v = det?.id === item.id ? det.validity ?? null : null;
-  const by = item.sourceAgentId ? ss.agents[item.sourceAgentId] ?? 'An agent' : SOURCE_LABEL[item.source ?? ''] ?? kind.word;
+  const by = item.sourceAgentId ? ss.agents[item.sourceAgentId] ?? 'An agent' : item.sourceApp ?? SOURCE_LABEL[item.source ?? ''] ?? kind.word;
   const before = { content: s.full ?? item.preview, importance: item.importance };
   return <div className="dk-insp">
     {s.editing && <MemoryEditSheet k={k} item={item} onSaved={() => { d.edited(item.id, before); tr.forgetTrust(item.id); }}/>}
@@ -896,7 +883,7 @@ function FilterPopover({ k, tree, agents }: { k: K; tree: import('./memory-pages
 }
 
 /** An import runs quietly in the toolbar: progress, Pause/Resume, Review them now (board M34 N5). */
-function ImportStatus({ client, active, onReview }: { client: SessionClient; active: boolean; onReview: () => void }) {
+function ImportStatus({ client, active, onReview }: { client: SessionClient; active: boolean; /** Opens Approvals › Memory questions. */ onReview?: () => void }) {
   const [auto, setAuto] = useState<{ status: string; lastProposed: number } | null>(null);
   const [job, setJob] = useState<{ id: string; status: string; done: number; total: number; proposed: number } | null>(null);
   const [open, setOpen] = useState(false);
@@ -930,7 +917,7 @@ function ImportStatus({ client, active, onReview }: { client: SessionClient; act
     <button type="button" className="dk-status" onClick={() => setOpen(v => !v)}><span className="dk-spinner" data-paused={job?.status === 'paused' || undefined}/>{job?.status === 'paused' ? 'Import paused' : auto?.status === 'scanning' ? 'Reading this computer' : 'Importing'}{job ? ` · ${job.done} of ${job.total}` : ''}</button>
     <Popover open={open} onClose={() => setOpen(false)} label="Import">
       <div className="dk-filter"><h4>Importing</h4><p>{job ? `${job.done} of ${job.total} read by the local model. ` : ''}{(job?.proposed ?? auto?.lastProposed) ? `${job?.proposed ?? auto?.lastProposed} facts wait for you; routine ones are saved.` : 'Routine facts are saved on their own.'}</p>
-        <div className="actions">{job && (job.status === 'paused' ? <button type="button" onClick={() => void act('resume')}>Resume</button> : <button type="button" onClick={() => void act('pause')}>Pause</button>)}<button type="button" className="primary" onClick={() => { setOpen(false); onReview(); }}>Review them now</button></div></div>
+        <div className="actions">{job && (job.status === 'paused' ? <button type="button" onClick={() => void act('resume')}>Resume</button> : <button type="button" onClick={() => void act('pause')}>Pause</button>)}{onReview && <button type="button" className="primary" title="Opens Approvals › Memory questions" onClick={() => { setOpen(false); onReview(); }}>Review them now</button>}</div></div>
     </Popover>
   </span>;
 }

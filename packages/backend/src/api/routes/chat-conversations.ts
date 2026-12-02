@@ -42,9 +42,10 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { authenticateActiveUser } from '../../auth/route-guards.js';
 import {
-  addUserMessage, chatOrigin, createConversation, createProject, deleteConversation, deleteProject, findConversation, findProject, gitInfo,
-  listConversationMessages, listConversations, pageConversationMessages, CHAT_MODES, CHAT_THINKING, listProjects, patchConversation, patchProject, ProjectInputError, type Conversation, type ConversationMessage,
+  addUserMessage, chatOrigin, createConversation, deleteConversation, deleteProject, findConversation, findProject, gitInfo,
+  listConversationMessages, listConversations, pageConversationMessages, CHAT_MODES, CHAT_THINKING, listProjects, patchConversation, ProjectInputError, type Conversation, type ConversationMessage,
 } from '../../repositories/chat-conversations.js';
+import { createProjectWithProfile, projectOptions, proposeProject, updateProjectProfile } from '../../services/project-proposal.js';
 import { ProjectPathError, gitChanges, gitFileDiff, listFolder, readFolderFile, readFolderPdf, readFolderMedia, readFolderOffice } from '../../repositories/project-files.js';
 import { MAX_AUDIO_BYTES, STT_LANGUAGES, SttError, sttSetup, transcribe } from '../../services/local-stt.js';
 import { QueuedTurnChangedError, acceptChatRun, approvalResultsSince, recoverChatRuns, recoverStaleRun, needsRecoveryReview, journalContext, finishChatRun, recoveryApprovalResults } from '../../repositories/chat-recovery.js';
@@ -449,10 +450,11 @@ function sidebarChangeOk(x: unknown): boolean {
 }
 
 /** Status for the sidebar: `running` (a turn is answering) and `waiting` (approvals waiting for the owner). */
-export async function withStatus(userId: string, list: Conversation[]): Promise<Array<Conversation & { running?: true; waiting?: number; schedule?: { next: string; paused: boolean }; meeting?: { id: string; state: string } }>> {
+export async function withStatus(userId: string, list: Conversation[]): Promise<Array<Conversation & { running?: true; waiting?: number; schedule?: { next: string; paused: boolean }; meeting?: { id: string; state: string; inChat?: true } }>> {
   if (!list.length) return [];
-  const meetingRows = await q.all<{id:string;conversation_id:string;state:string}>(`SELECT id,conversation_id,state FROM meetings WHERE owner_id=? AND conversation_id IN (${list.map(() => '?').join(',')})`,userId,...list.map(c=>c.id));
-  const meetings = new Map(meetingRows.map(m=>[m.conversation_id,{id:m.id,state:m.state}]));
+  const meetingRows = await q.all<{id:string;conversation_id:string;state:string;in_chat:number}>(`SELECT id,conversation_id,state,in_chat FROM meetings WHERE owner_id=? AND conversation_id IN (${list.map(() => '?').join(',')})`,userId,...list.map(c=>c.id));
+  // INVITE-ANY-CHAT-01: inChat = a chat with invited guests; it stays in Recents or its project, not under Meetings.
+  const meetings = new Map(meetingRows.map(m=>[m.conversation_id,{id:m.id,state:m.state,...(Number(m.in_chat)===1?{inChat:true as const}:{})}]));
   const schedules = await schedulesByChat(userId);
   const waiting = new Map((await q.all<{ session_id: string; n: number }>("SELECT session_id, COUNT(*) AS n FROM tool_approvals WHERE user_id = ? AND status = 'pending' AND session_id IS NOT NULL GROUP BY session_id", userId).catch(() => []))
     .map((r) => [r.session_id, Number(r.n)]));
@@ -728,7 +730,8 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
   fastify.get('/api/chat/conversations/:id/messages', async (request: Req, reply) => {
     const c = await findConversation(caller(request), request.params.id!);
     if (!c) return notFound(reply);
-    const meetingMeta=await q.one<{id:string;state:string}>('SELECT id,state FROM meetings WHERE owner_id=? AND conversation_id=?',caller(request),c.id);
+    const meetingRow=await q.one<{id:string;state:string;in_chat:number}>('SELECT id,state,in_chat FROM meetings WHERE owner_id=? AND conversation_id=?',caller(request),c.id);
+    const meetingMeta=meetingRow?{id:meetingRow.id,state:meetingRow.state,...(Number(meetingRow.in_chat)===1?{inChat:true}:{})}:undefined;
     const visibleConversation=meetingMeta?{...c,meeting:meetingMeta}:c;
     const round = await replyRoundStatus(caller(request), c.id);
     const active = chatRuns.activeFor(c.id);
@@ -868,16 +871,32 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
   fastify.get('/api/chat/projects', { config: { access: 'owner' } }, async (request) => ({ projects: await listProjects(caller(request)) }));
   fastify.post('/api/chat/projects', { config: { access: 'owner' } }, async (request: Req, reply) => {
     const b: any = request.body ?? {};
-    if (typeof b.name !== 'string' || (b.folder !== undefined && b.folder !== null && typeof b.folder !== 'string') || (b.repoUrl !== undefined && b.repoUrl !== null && typeof b.repoUrl !== 'string')) return bad(reply, 'name, folder and repoUrl must be text');
+    // PROJECT-CHAT-01: only the folder is needed; a missing name, description, departments or readers is filled from the folder.
+    if ((b.name !== undefined && typeof b.name !== 'string') || (b.folder !== undefined && b.folder !== null && typeof b.folder !== 'string') || (b.repoUrl !== undefined && b.repoUrl !== null && typeof b.repoUrl !== 'string') || (b.description !== undefined && typeof b.description !== 'string')) return bad(reply, 'name, folder, repoUrl and description must be text');
     if (b.folders !== undefined && !Array.isArray(b.folders)) return bad(reply, 'folders must be a list');
+    if ((b.departments !== undefined && !Array.isArray(b.departments)) || (b.readers !== undefined && !Array.isArray(b.readers))) return bad(reply, 'departments and readers must be lists');
     if (typeof b.folder !== 'string' || !b.folder.trim()) return reply.code(400).send({ code: 'invalid_project', error: 'Choose a working folder for this project. Use General chat without a folder.' });
-    try { return reply.code(201).send({ project: await createProject(caller(request), { name: b.name, folder: b.folder, repoUrl: b.repoUrl, folders: b.folders }) }); } catch (err) { return projectError(reply, err); }
+    try {
+      const out = await createProjectWithProfile(caller(request), { name: b.name, folder: b.folder, repoUrl: b.repoUrl, folders: b.folders, description: b.description, departments: b.departments, readers: b.readers });
+      return reply.code(201).send({ project: out.project, ...(out.readersApplied ? {} : { readersApplied: false }) });
+    } catch (err) { return projectError(reply, err); }
   });
+  // PROJECT-CHAT-01: what a folder would become (read only; the chat card and New project show it before anything is made).
+  fastify.post('/api/chat/projects/propose', { config: { access: 'owner', rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (request: Req, reply) => {
+    const b: any = request.body ?? {};
+    if (!b || typeof b !== 'object' || Array.isArray(b) || Object.keys(b).some((k) => !['folder', 'name', 'description', 'departments', 'readers'].includes(k)) || typeof b.folder !== 'string') return bad(reply, 'Body must be { folder, name?, description?, departments?, readers? }');
+    try { const { options: _options, ...proposal } = await proposeProject(caller(request), b); return { proposal }; } catch (err) { return projectError(reply, err); }
+  });
+  fastify.get('/api/chat/project-options', { config: { access: 'owner' } }, async (request) => ({ options: await projectOptions(caller(request)) }));
   fastify.put('/api/chat/projects/:id', { config: { access: 'owner' } }, async (request: Req, reply) => {
     const b: any = request.body ?? {};
-    for (const k of ['name', 'folder', 'repoUrl']) if (b[k] !== undefined && b[k] !== null && typeof b[k] !== 'string') return bad(reply, `${k} must be text`);
+    for (const k of ['name', 'folder', 'repoUrl', 'description']) if (b[k] !== undefined && b[k] !== null && typeof b[k] !== 'string') return bad(reply, `${k} must be text`);
     if (b.folders !== undefined && !Array.isArray(b.folders)) return bad(reply, 'folders must be a list');
-    try { const p = await patchProject(caller(request), request.params.id!, { name: b.name, folder: b.folder, repoUrl: b.repoUrl, folders: b.folders }); return p ? { project: p } : notFound(reply); } catch (err) { return projectError(reply, err); }
+    if ((b.departments !== undefined && !Array.isArray(b.departments)) || (b.readers !== undefined && !Array.isArray(b.readers))) return bad(reply, 'departments and readers must be lists');
+    try {
+      const out = await updateProjectProfile(caller(request), request.params.id!, { name: b.name, folder: b.folder, repoUrl: b.repoUrl, folders: b.folders, description: b.description, departments: b.departments, readers: b.readers });
+      return out ? { project: out.project, ...(out.readersApplied ? {} : { readersApplied: false }) } : notFound(reply);
+    } catch (err) { return projectError(reply, err); }
   });
   fastify.delete('/api/chat/projects/:id', { config: { access: 'owner' } }, async (request: Req, reply) => {
     if (!(await deleteProject(caller(request), request.params.id!))) return notFound(reply);

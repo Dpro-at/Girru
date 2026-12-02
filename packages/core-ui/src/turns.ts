@@ -306,12 +306,28 @@ export function turnOffer(parts: readonly Part[]): ComputerOffer | null {
   return offer;
 }
 
+/** PROJECT-CHAT-01: the agent's project proposal for a folder (the newest successful one): what it asked for. The card reads the folder's proposal itself. */
+export const PROJECT_TOOL = 'project_propose';
+export type ProjectAsk = Readonly<{ folder: string; name?: string; description?: string; departments?: readonly string[]; readers?: readonly string[] }>;
+export function turnProjectAsk(parts: readonly Part[]): ProjectAsk | null {
+  let ask: ProjectAsk | null = null;
+  const list = (v: unknown) => Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim().length > 0 && x.length <= 128).map(x => x.trim()).slice(0, 100) : undefined;
+  for (const p of parts) if (p.kind === 'tools') for (const c of p.calls) {
+    if (c.name !== PROJECT_TOOL || c.isError || c.output === undefined || /already the project/.test(c.output)) continue;
+    const a = args(c.input);
+    if (typeof a.folder !== 'string' || !a.folder.trim() || a.folder.length > 1024) continue;
+    ask = { folder: a.folder.trim(), ...(typeof a.name === 'string' && a.name.trim() ? { name: a.name.trim().slice(0, 80) } : {}), ...(typeof a.description === 'string' && a.description.trim() ? { description: a.description.trim().slice(0, 500) } : {}),
+      ...(list(a.departments)?.length ? { departments: list(a.departments) } : {}), ...(list(a.readers)?.length ? { readers: list(a.readers) } : {}) };
+  }
+  return ask;
+}
+
 /** The parts without plan updates and card suggestions: both are shown on their own, not as tool work. */
 export function withoutPlan(parts: readonly Part[]): Part[] {
   const out: Part[] = [];
   for (const p of parts) {
     if (p.kind !== 'tools') { out.push(p); continue; }
-    const calls = p.calls.filter(c => c.name !== PLAN_TOOL && c.name !== SUGGEST_TOOL && c.name !== CHOICE_TOOL && c.name !== SESSION_START && c.name !== OFFER_TOOL);
+    const calls = p.calls.filter(c => c.name !== PLAN_TOOL && c.name !== SUGGEST_TOOL && c.name !== CHOICE_TOOL && c.name !== SESSION_START && c.name !== OFFER_TOOL && !(c.name === PROJECT_TOOL && !c.isError && c.output !== undefined && !/already the project/.test(c.output)));
     if (calls.length) out.push(calls.length === p.calls.length ? p : { ...p, calls });
   }
   return out;

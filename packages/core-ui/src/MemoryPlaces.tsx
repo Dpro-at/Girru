@@ -196,6 +196,6 @@ export function FilesView({ client, drawers, agents }: { client: SessionClient; 
       : file === 'none' ? <div className="dk-empty"><UiIcon name="file" size={20}/><p>{agents[agent] ?? 'This agent'} does not read this place, so it has no file here. Pick another agent.</p></div>
       : file === 'error' ? <p className="dk-empty">The file could not be read.</p>
       : <div className="dk-file-text" dir="auto"><Markdown text={readableDrawer(file.content)}/></div>}
-    <p className="fine-print">Read-only. Edits made in these files come back as questions in Needs you.</p>
+    <p className="fine-print">Read-only. Edits made in these files come back as questions in Approvals.</p>
   </div>;
 }

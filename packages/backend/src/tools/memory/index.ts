@@ -21,6 +21,6 @@ export { memoryPersonExportTool, memoryPersonForgetTool, memoryPrivacyReviewTool
 export { memoryTrustReviewTool, memoryCorrectedCheckedTool, memoryQuestionAnswerTool, memoryQuestionForgetTool } from './trust.js'; // STORE-MAP-01 P9b screens
 export { projectTrustReviewTool, projectTrustApplyTool } from './project-trust.js'; // REPO-TRUST-01: Outside projects
 export { memoryRecallTool } from './recall.js';
-export { memoryTrashTool, memoryRestoreTool, memoryTrashEmptyTool, memoryProjectTrashTool, memoryGroupsTool, memoryGroupApplyTool } from './desktop.js';
+export { memoryTrashTool, memoryRestoreTool, memoryTrashEmptyTool, memoryProjectTrashTool, memoryGroupsTool, memoryGroupApplyTool, memoryAboutYouTool, memoryAboutYouAskTool } from './desktop.js';
 export { memoryHelperStatusTool, memoryHelperSettingsTool, memoryNightRunTool, memoryNightStopTool } from './helper.js';
 export { projectDesignTool, projectDesignApplyTool, projectDatabasesTool, projectDatabasesApplyTool } from './project-tech.js';

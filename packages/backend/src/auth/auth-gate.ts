@@ -201,6 +201,7 @@ export const TIER_RULES: readonly Rule[] = [
   { methods: '*', prefix: '/api/memory/trash', access: 'owner' },     // Trash: list, empty (forget), projects in the Trash (MEM-TRASH-01)
   { methods: ['POST'], exact: '/api/memory/:id/restore', access: 'owner' }, // restore a memory from the Trash (MEM-TRASH-01)
   { methods: '*', prefix: '/api/memory/groups', access: 'owner' },    // groups of projects + share within (MEM-UX-02)
+  { methods: '*', prefix: '/api/memory/about-you', access: 'owner' }, // About you cleanup (status, Undo) and asking the coding apps about the owner
   { methods: '*', prefix: '/api/memory/projects', access: 'owner' },  // a project's design and databases (DESIGN-FIND-01, PROJECT-TECH-01)
   { methods: ['POST'], exact: '/api/task-runs/:id/steps/:index/resolve', access: 'owner' }, // decide an interrupted step's outcome (CORE-08)
   { methods: ['POST'], exact: '/api/task-runs/:id/review', access: 'owner' }, // accept/reject a result that needs review (R1)

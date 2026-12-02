@@ -100,7 +100,8 @@ test('import: secrets removed before the archive and the model; archive is priva
   let job = await L.startImport('li-owner', ids, { extract, home: dir });
   job = await finishImport(job);
   assert.equal(job.status, 'done', job.notice); assert.equal(job.errors, 0);
-  assert.equal(job.proposed, 3);
+  // "Deploys happen on Fridays only" is a project rule from a folder no project claims: it is left out, never About you.
+  assert.equal(job.proposed, 2);
   assert.ok(seen.every((t) => !t.includes(SECRET)) && seen.some((t) => t.includes('[REDACTED:')), 'the model never sees the secret');
   assert.ok(seen.every((t) => !t.includes('TOOL OUTPUT') && !t.includes('private') && !t.includes('subagent text')));
   const arch = join(dir, '.dpro', 'imports');
@@ -109,7 +110,8 @@ test('import: secrets removed before the archive and the model; archive is priva
   if (process.platform !== 'win32') assert.equal(statSync(join(arch, 'claude-code', files[0])).mode & 0o777, 0o600);
   assert.ok(!readFileSync(join(arch, 'claude-code', files[0]), 'utf8').includes(SECRET), 'the archive holds the redacted text only');
   const props = db.prepare("SELECT drawer_kind, drawer_key FROM memory_file_proposals WHERE status = 'pending'").all().map((r) => (r.drawer_key ? `${r.drawer_kind}:${r.drawer_key}` : r.drawer_kind)).sort();
-  assert.deepEqual(props, ['owner', 'owner', `project:${projectKeyOf(created)}`], 'project facts go to the matching project drawer');
+  assert.deepEqual(props, ['owner', `project:${projectKeyOf(created)}`], 'project facts go to the matching project drawer; About you gets only personal facts');
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM memory_file_proposals WHERE drawer_kind = 'experience'").get().n, 0, 'the import never writes into Lessons');
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM memories').get().n, 0, 'nothing is remembered before approval');
   const imported = await L.importedSessions('li-owner');
   assert.equal(imported.size, 2);
@@ -276,6 +278,8 @@ test('one project file: selected-folder discovery, redacted preview, durable imp
  const route=await call('POST','/api/memory/import/local/documents',{roots:[folder]});assert.equal(route.statusCode,200);
  assert.equal((await call('GET','/api/memory/import/local/documents/'+id,undefined,'li-user')).statusCode,403);
  assert.ok(!(await call('GET','/api/memory/import/local/documents/'+id)).body.includes(SECRET));
+ // A project fact goes to its project (never About you): the folder belongs to an owner's project here.
+ await createProject('li-owner',{name:'Project docs',folder});
  let extracted=0;const extract=async(text,ctx)=>{extracted++;assert.equal(ctx.source,'project-files');assert.ok(!text.includes(SECRET));return [{title:'Aurora approvals',content:fact,scope:'owner',evidence:fact}]};
  const wait=async j=>{for(let i=0;i<100&&j.status==='running';i++){await new Promise(r=>setTimeout(r,10));j=await L.getJob('li-owner',j.id)}return j;};
  let job=await wait(await L.startImport('li-owner',[id],{home:dir,extract}));assert.equal(job.status,'done');assert.equal(job.proposed,1);
@@ -303,6 +307,7 @@ test('automatic import persists an opt-in schedule, catches up due work and save
  const folder=join(dir,'automatic-project');mkdirSync(folder);const fact='The Borealis project stores deployment evidence in signed release manifests.';
  writeFileSync(join(folder,'AGENTS.md'),fact);
  const docs=await scanProjectDocuments('auto-owner',[folder]),id=docs.documents[0].id;
+ await createProject('auto-owner',{name:'Automatic project',folder});
  let calls=0,scans=0;const opts={now:1000,home:dir,pollMs:5,scan:async()=>{scans++;return {documents:[{id}],nextCursor:null}},extract:async()=>{calls++;return [{title:'Borealis evidence',content:fact,scope:'owner',evidence:fact}]}};
  await A.configureAutomaticImport('auto-owner',{enabled:true,intervalMinutes:60},1000);
  // Night work is on by default; the interval timer still runs the import in the day, so a computer that sleeps at night

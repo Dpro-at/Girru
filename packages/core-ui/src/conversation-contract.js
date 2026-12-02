@@ -6,6 +6,12 @@ import { approvalPath, allowedApproval, approvalResponse } from './recovery-appr
 
 export const CONVERSATIONS_PATH = '/api/chat/conversations';
 export const PROJECTS_PATH = '/api/chat/projects';
+export const PROJECT_PROPOSE_PATH = '/api/chat/projects/propose';
+export const PROJECT_OPTIONS_PATH = '/api/chat/project-options';
+/** PROJECT-CHAT-01: department and agent ids of a project's profile. */
+const idList = x => Array.isArray(x) && x.length <= 200 && x.every(v => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(v));
+const nameList = x => Array.isArray(x) && x.length <= 100 && x.every(v => typeof v === 'string' && v.length > 0 && v.length <= 128 && !/[\u0000-\u001F]/.test(v));
+const descriptionOk = x => typeof x === 'string' && x.length <= 500 && !/[\u0000-\u0008\u000B-\u001F\u007F]/.test(x);
 const folderOk = x => typeof x === 'string' && x.length <= 1024 && !/[\u0000-\u001F]/.test(x);
 /** CHAT-BUILD-01 stage 3 (CH5): a project's added folders, read only unless write. */
 const foldersOk = x => Array.isArray(x) && x.length <= 8 && x.every(f => record(f) && onlyKeys(f, ['path', 'write']) && folderOk(f.path) && f.path.length > 0 && (f.write === undefined || typeof f.write === 'boolean'));
@@ -70,6 +76,9 @@ export function conversationPath(path) {
   if (path === '/api/chat/last') return { kind: 'last' };
   if (path === '/api/chat/settings') return { kind: 'chat-settings' };
   if (path === PROJECTS_PATH) return { kind: 'projects' };
+  // PROJECT-CHAT-01: what a folder would become (read only), and the lists a project picks from.
+  if (path === PROJECT_PROPOSE_PATH) return { kind: 'project-propose' };
+  if (path === PROJECT_OPTIONS_PATH) return { kind: 'project-options' };
   let pm = /^\/api\/chat\/projects\/([^/?#]+)$/.exec(path);
   if (pm) return uuid(pm[1]) ? { kind: 'project', id: pm[1] } : null;
   pm = /^\/api\/chat\/projects\/([^/?#]+)\/variables$/.exec(path);
@@ -134,6 +143,9 @@ export function allowedConversation(method, path, body) {
   if (p.kind === 'last') return method === 'GET' ? body === undefined : method === 'PUT' && record(body) && onlyKeys(body, ['last']) && (body.last === null || uuid(body.last));
   if (p.kind === 'sidebar') return method === 'GET' ? body === undefined : method === 'PUT' && record(body) && Object.keys(body).length > 0 && onlyKeys(body, ['order', 'hidden', 'folded'])
     && (body.order === undefined || sectionList(body.order)) && (body.hidden === undefined || sectionList(body.hidden)) && (body.folded === undefined || folderList(body.folded));
+  if (p.kind === 'project-options') return method === 'GET' && body === undefined;
+  if (p.kind === 'project-propose') return method === 'POST' && record(body) && onlyKeys(body, ['folder', 'name', 'description', 'departments', 'readers']) && folderOk(body.folder) && body.folder.trim().length > 0
+    && (body.name === undefined || title(body.name)) && (body.description === undefined || descriptionOk(body.description)) && (body.departments === undefined || nameList(body.departments)) && (body.readers === undefined || nameList(body.readers));
   if (method === 'GET') return body === undefined && ['list', 'messages', 'events', 'projects', 'project-git', 'project-pr', 'project-changes', 'project-diff', 'reply-changes', 'reply-diff', 'project-tree', 'project-file', 'project-pdf', 'project-media', 'project-office', 'transcribe', 'variables', 'image'].includes(p.kind);
   if (method === 'POST' && p.kind === 'transcribe') return record(body) && onlyKeys(body, ['audio', 'language']) && typeof body.audio === 'string' && body.audio.length > 0 && body.audio.length <= MAX_AUDIO_CHARS && /^[A-Za-z0-9+/]+={0,2}$/.test(body.audio)
     && (body.language === undefined || STT_LANGUAGES.includes(body.language));
@@ -142,9 +154,11 @@ export function allowedConversation(method, path, body) {
   if (p.kind === 'variables') return method === 'GET' && body === undefined;
   if (p.kind === 'variable') return method === 'DELETE' ? body === undefined : method === 'PUT' && record(body) && onlyKeys(body, ['value']) && typeof body.value === 'string' && body.value.length > 0 && body.value.length <= 8000 && !body.value.includes('\u0000');
   if ((method === 'POST' && p.kind === 'projects') || (method === 'PUT' && p.kind === 'project')) { if (body?.folders !== undefined && !foldersOk(body.folders)) return false; }
-  if (method === 'POST' && p.kind === 'projects') return record(body) && onlyKeys(body, ['name', 'folder', 'repoUrl', 'folders']) && title(body.name) && body.name.trim().length > 0
+  if (((method === 'POST' && p.kind === 'projects') || (method === 'PUT' && p.kind === 'project')) && record(body) && ((body.description !== undefined && body.description !== null && !descriptionOk(body.description)) || (body.departments !== undefined && !idList(body.departments)) || (body.readers !== undefined && !idList(body.readers)))) return false;
+  // PROJECT-CHAT-01: New project needs only the folder (the name is filled from it).
+  if (method === 'POST' && p.kind === 'projects') return record(body) && onlyKeys(body, ['name', 'folder', 'repoUrl', 'folders', 'description', 'departments', 'readers']) && (body.name === undefined || (title(body.name) && body.name.trim().length > 0))
     && (body.folder === undefined || folderOk(body.folder)) && (body.repoUrl === undefined || repoOk(body.repoUrl));
-  if (method === 'PUT' && p.kind === 'project') return record(body) && Object.keys(body).length > 0 && onlyKeys(body, ['name', 'folder', 'repoUrl', 'folders'])
+  if (method === 'PUT' && p.kind === 'project') return record(body) && Object.keys(body).length > 0 && onlyKeys(body, ['name', 'folder', 'repoUrl', 'folders', 'description', 'departments', 'readers'])
     && (body.name === undefined || (title(body.name) && body.name.trim().length > 0)) && (body.folder === undefined || body.folder === null || folderOk(body.folder)) && (body.repoUrl === undefined || body.repoUrl === null || repoOk(body.repoUrl));
   if (method === 'POST' && p.kind === 'list') return record(body) && (body.targetMessage === undefined || text(body.targetMessage, MAX_MESSAGE)) && onlyKeys(body, ['title', 'agentId', 'projectId', 'model', 'mode', 'thinking', 'targetMessage', 'origin']) && (body.origin === undefined || browserOrigin(body.origin) !== null) && (body.title === undefined || title(body.title)) && (body.agentId === undefined || agentId(body.agentId)) && (body.projectId === undefined || uuid(body.projectId)) && savedModel(body.model)
     && (body.mode === undefined || CHAT_MODES.includes(body.mode)) && (body.thinking === undefined || CHAT_THINKING.includes(body.thinking));
@@ -175,7 +189,7 @@ function conversation(x) {
     ...(Array.isArray(x.queued) && queueOk(x.queued) && x.queued.length ? { queued: x.queued.map(q => ({ key: q.key, text: q.text })) } : {}),
     // BROWSER-IN-01 (BR11): a chat started beside a Browser page shows "From Browser · title".
     ...(browserOrigin(x.origin) ? { origin: browserOrigin(x.origin) } : {}),
-    ...(record(x.meeting) && typeof x.meeting.id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(x.meeting.id) && ['active','paused','review','completed'].includes(x.meeting.state) ? { meeting: { id: x.meeting.id, state: x.meeting.state } } : {}),
+    ...(record(x.meeting) && typeof x.meeting.id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(x.meeting.id) && ['active','paused','review','completed'].includes(x.meeting.state) ? { meeting: { id: x.meeting.id, state: x.meeting.state, ...(x.meeting.inChat === true ? { inChat: true } : {}) } } : {}),
     ...(record(x.schedule) && typeof x.schedule.next === 'string' ? { schedule: { next: x.schedule.next.slice(0, 40), paused: x.schedule.paused === true } } : {}) };
 }
 
@@ -213,7 +227,19 @@ function message(x) {
 function project(x) {
   if (!record(x) || !uuid(x.id) || typeof x.name !== 'string') throw Error('protocol');
   return { id: x.id, name: x.name.slice(0, 80), slug: str(x.slug, 64), folder: typeof x.folder === 'string' ? x.folder.slice(0, 1024) : null, repoUrl: typeof x.repoUrl === 'string' ? x.repoUrl.slice(0, 300) : null,
-    folders: Array.isArray(x.folders) ? x.folders.slice(0, 8).filter(f => record(f) && typeof f.path === 'string').map(f => ({ path: f.path.slice(0, 1024), write: f.write === true })) : [] };
+    folders: Array.isArray(x.folders) ? x.folders.slice(0, 8).filter(f => record(f) && typeof f.path === 'string').map(f => ({ path: f.path.slice(0, 1024), write: f.write === true })) : [],
+    description: typeof x.description === 'string' ? x.description.slice(0, 500) : '', departments: idList(x.departments) ? x.departments : [], readers: idList(x.readers) ? x.readers : [] };
+}
+const named = x => Array.isArray(x) ? x.slice(0, 500).filter(n => record(n) && typeof n.id === 'string' && n.id.length > 0 && n.id.length <= 128 && typeof n.name === 'string').map(n => ({ id: n.id, name: n.name.slice(0, 120) })) : [];
+/** PROJECT-CHAT-01: a proposal for a folder (reviewed fields only). */
+function proposal(x) {
+  if (!record(x) || typeof x.folder !== 'string' || typeof x.name !== 'string') throw Error('protocol');
+  const facts = record(x.facts) ? x.facts : {};
+  return { folder: x.folder.slice(0, 1024), name: x.name.slice(0, 80), description: typeof x.description === 'string' ? x.description.slice(0, 500) : '',
+    departments: named(x.departments), readers: named(x.readers), everyone: x.everyone === true,
+    existing: record(x.existing) && uuid(x.existing.id) && typeof x.existing.name === 'string' ? { id: x.existing.id, name: x.existing.name.slice(0, 80) } : null,
+    unknown: Array.isArray(x.unknown) ? x.unknown.filter(u => typeof u === 'string').slice(0, 20).map(u => u.slice(0, 80)) : [],
+    kinds: Array.isArray(facts.kinds) ? facts.kinds.filter(k => typeof k === 'string').slice(0, 12).map(k => k.slice(0, 24)) : [] };
 }
 
 function replyRound(x) {
@@ -244,8 +270,14 @@ export function conversationResponse(path, status, body) {
     return {path:body.path,parent:body.parent,selectable:body.selectable,truncated:body.truncated,entries:body.entries.map(e=>{if(!record(e)||!valid(e.name)||/[\\/]/.test(e.name)||!valid(e.path)||![body.path.replace(/[\\/]$/,'')+'/'+e.name,body.path.replace(/[\\/]$/,'')+'\\'+e.name].includes(e.path))throw Error('protocol');return {name:e.name,path:e.path};})};
   }
   if (p.kind === 'variables' || p.kind === 'variable') { if (!Array.isArray(body.variables)) throw Error('protocol'); return { variables: body.variables.filter(n => typeof n === 'string' && /^[A-Z_][A-Z0-9_]{0,63}$/.test(n)).slice(0, 32) }; }
+  if (p.kind === 'project-propose') return { proposal: proposal(body.proposal) };
+  if (p.kind === 'project-options') {
+    const o = record(body.options) ? body.options : null;
+    if (!o) throw Error('protocol');
+    return { options: { departments: named(o.departments), agents: Array.isArray(o.agents) ? named(o.agents).map((a, i) => ({ ...a, departmentId: typeof o.agents[i]?.departmentId === 'string' ? o.agents[i].departmentId.slice(0, 128) : null, primary: o.agents[i]?.primary === true })) : [] } };
+  }
   if (p.kind === 'projects' && status === 200) { if (!Array.isArray(body.projects)) throw Error('protocol'); return { projects: body.projects.slice(0, 500).map(project) }; }
-  if (p.kind === 'projects' || (p.kind === 'project' && record(body.project))) return { project: project(body.project) };
+  if (p.kind === 'projects' || (p.kind === 'project' && record(body.project))) return { project: project(body.project), ...(body.readersApplied === false ? { readersApplied: false } : {}) };
   if (p.kind === 'project') { if (body.ok !== true) throw Error('protocol'); return { ok: true }; }
   if (p.kind === 'project-pr') {
     const pr = record(body.pr) ? body.pr : null;

@@ -62,7 +62,7 @@ import {
   memoryScopeApplyTool,
   memoryAccessApplyTool,
   memoryScopeForgetTool,
-  memoryTrashTool, memoryRestoreTool, memoryTrashEmptyTool, memoryProjectTrashTool, memoryGroupsTool, memoryGroupApplyTool,
+  memoryTrashTool, memoryRestoreTool, memoryTrashEmptyTool, memoryProjectTrashTool, memoryGroupsTool, memoryGroupApplyTool, memoryAboutYouTool, memoryAboutYouAskTool,
   memoryHelperStatusTool, memoryHelperSettingsTool, memoryNightRunTool, memoryNightStopTool,
   projectDesignTool, projectDesignApplyTool, projectDatabasesTool, projectDatabasesApplyTool,
   memoryMoveTool,
@@ -111,6 +111,7 @@ import { sessionTools } from './tasks/sessions.js';
 import { askCodingAppTool } from './cli/ask-coding-app.js';
 import { boardSuggestCardTool } from './board/board-suggest.js';
 import { computerOfferTool } from './computer-offer.js';
+import { projectProposeTool } from './project-propose.js';
 import { ruleSuggestTool } from './rules/rule-suggest.js';
 import { handoffReadTool, handoffSaveTool, handoffSaveToolP8 } from './handoff/handoff.js';
 import { runNoteTool } from './handoff/run-note.js';
@@ -143,7 +144,7 @@ const CORE_TOOLS: Tool[] = [
   memoryScopesTool, memoryScopeApplyTool, memoryAccessApplyTool, memoryScopeForgetTool,
   projectDesignTool, projectDesignApplyTool, projectDatabasesTool, projectDatabasesApplyTool, // DESIGN-FIND-01 / PROJECT-TECH-01: reads for the project's runs; changes need owner approval
   memoryHelperStatusTool, memoryHelperSettingsTool, memoryNightRunTool, memoryNightStopTool, // MEM-PANEL-01: owner-only helper status, Run now / Stop; settings need owner approval
-  memoryTrashTool, memoryRestoreTool, memoryTrashEmptyTool, memoryProjectTrashTool, memoryGroupsTool, memoryGroupApplyTool, // MEM-UX-02: owner-only Trash + groups; empty / project trash / group changes need owner approval
+  memoryTrashTool, memoryRestoreTool, memoryTrashEmptyTool, memoryProjectTrashTool, memoryGroupsTool, memoryGroupApplyTool, memoryAboutYouTool, memoryAboutYouAskTool, // MEM-UX-02: owner-only Trash + groups; empty / project trash / group changes need owner approval
   memoryBridgeTool, memoryBridgeApplyTool, // MEM-BRIDGE-01: owner-only; apply needs owner approval
   projectSyncTool, projectSyncApplyTool, // PROJECT-SYNC-01: one preview for files + handoff + facts; apply needs owner approval
   discoveryTool, discoveryApplyTool, // DISCOVER-01: what coding agents left on this computer; owner-only; apply needs owner approval
@@ -165,6 +166,7 @@ const CORE_TOOLS: Tool[] = [
   ruleSuggestTool, // RULES-01: suggests a rule; only the owner turns it into one (self-only, no grant)
   boardSuggestCardTool, // CHAT-PRO-02 I step 2: suggests a board card; only the owner creates it (self-only, no grant)
   computerOfferTool, // CP11a: offers steps for other computers; only the owner sends them (self-only, no grant)
+  projectProposeTool, // PROJECT-CHAT-01: proposes a project for a folder; only the owner's Confirm creates it (self-only, owner chat only)
   handoffSaveTool, handoffReadTool, // CORE-MEM-HANDOFF: the agent's own done/left/next note for its next session (self-only, no grant)
   askCodingAppTool, // CORE-ROUTE-01: ask the owner's Claude Code / Codex (granted per agent, approved per call, desktop app only)
 ];

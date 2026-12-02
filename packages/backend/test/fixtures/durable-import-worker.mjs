@@ -15,7 +15,8 @@ let calls=0;const extract=async text=>{
  calls++;process.send?.({phase:'extract',calls});
  if(mode==='crash'&&calls===2)await new Promise(()=>{});
  const content=text.split('Owner: ')[1]?.trim();
- return [{title:'Fixture fact',content,scope:'owner',evidence:content}];
+ // Marked personal: these fixtures test durability, not routing (About you takes only personal facts).
+ return [{title:'Fixture fact',content,scope:'owner',personal:true,evidence:content}];
 };
 const wait=async id=>{let j;for(let i=0;i<150;i++){j=await L.getJob('durable-owner',id);if(j?.status!=='running')return j;await new Promise(r=>setTimeout(r,20))}throw Error('Job timeout: '+JSON.stringify({status:j?.status,done:j?.done,total:j?.total,errors:j?.errors,calls}))};
 try {
@@ -52,7 +53,7 @@ try {
   db.prepare("UPDATE memory_import_batches SET expires_at='2000-01-01' WHERE id=?").run(preview.batchId);
   const expired={...replay,id:randomUUID(),ids:[session.id],current:{id:session.id,source:session.source,archive:'fixture.md',dropped:0,previews:[{id:preview.batchId,version:preview.version,hash:preview.contentHash,key:randomUUID(),include:true}]}};
   await S.saveImport(expired);
-  await L.resumePendingImports({home:root,extract:async()=>[{title:'Nimbus database',content:fact,scope:'owner',evidence:fact}]});
+  await L.resumePendingImports({home:root,extract:async()=>[{title:'Nimbus database',content:fact,scope:'owner',personal:true,evidence:fact}]});
   const rebuilt=await wait(expired.id);
   if(rebuilt.status!=='done'||rebuilt.proposed!==1)throw Error('Expired preview failed to resume');
   await L.stopLocalImports();closeDatabase();process.send?.({phase:'pass',calls,proposals:n,processed:3,committedReplay:true});process.exit(0);

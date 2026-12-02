@@ -9,7 +9,7 @@ import { DEFAULT_PREFS, readPrefs } from './chat-sidebar-prefs';
 import { notifyDone } from './ChatMoments';
 import type { SidebarPrefs } from './chat-sidebar-prefs';
 import type { ChatMode, ChatThinking } from './conversation-contract.js';
-import type { RunEvent, WireConversation, WireGit, WireMessage, WireProject } from './conversation-contract.js';
+import type { RunEvent, WireConversation, WireGit, WireMessage, WireProject, WireProjectOptions, WireProjectProposal } from './conversation-contract.js';
 import { applyEvent, fromWire, liveTurn, userTurn } from './turns';
 import { exportConversation } from './chat-export';
 import type { ExportResult } from './chat-export';
@@ -17,6 +17,10 @@ import type { Turn } from './turns';
 
 export type Conversation = WireConversation;
 export type Project = WireProject;
+export type ProjectProposal = WireProjectProposal;
+export type ProjectOptions = WireProjectOptions;
+/** PROJECT-CHAT-01: a project's profile (department and agent ids; readers [] = every agent). */
+export type ProjectProfile = { description?: string; departments?: string[]; readers?: string[] };
 /** about: the first words of the agent's description ("Frontend developer"), shown after its name; subAgentOf: whose sub-agent it is. */
 export type AgentChoice = Readonly<{ id: string; name: string; department?: string | null; primary?: boolean; about?: string; subAgentOf?: string }>;
 export type ModelOption = Readonly<{ id: string; provider: 'ollama' | 'claude' | 'lmstudio' | 'subscription'; label: string; size: string; think?: boolean; sessionPrefix?: string; variants?: readonly Readonly<{ id: string; label: string; note?: string }>[] }>;
@@ -265,24 +269,48 @@ export class ConversationsController {
     if(r.status!==200)throw Error('Folder unavailable');return r.body as never;
   }
   /** Creates a project; resolves with an error message for the form, or null on success. */
-  async createProject(input: { name: string; folder: string; repoUrl: string; folders?: { path: string; write: boolean }[] }): Promise<string | null> {
-    const body: Record<string, unknown> = { name: input.name.trim(), ...(input.folders?.length ? { folders: input.folders } : {}) };
+  // PROJECT-CHAT-01: the name may be left out (it is taken from the folder); `stay` keeps the open chat (the chat card).
+  async createProject(input: { name?: string; folder: string; repoUrl?: string; folders?: { path: string; write: boolean }[] } & ProjectProfile, opts: { stay?: boolean } = {}): Promise<string | null> {
+    const name = (input.name ?? '').trim();
+    const body: Record<string, unknown> = { ...(name ? { name } : {}), ...(input.folders?.length ? { folders: input.folders } : {}) };
     if (input.folder.trim()) body.folder = input.folder.trim();
-    if (input.repoUrl.trim()) body.repoUrl = input.repoUrl.trim();
-    if (!body.name) return 'Give the project a name.';
+    if (input.repoUrl?.trim()) body.repoUrl = input.repoUrl.trim();
+    if (input.description !== undefined) body.description = input.description.trim();
+    if (input.departments) body.departments = input.departments;
+    if (input.readers) body.readers = input.readers;
     if (!body.folder) return 'Choose a working folder for this project, or use General chat.';
     try {
       const r = await this.call('POST', '/api/chat/projects', body);
       if ((r.status === 201 || r.status === 200) && record(r.body) && record(r.body.project)) {
         const p = r.body.project as Project;
         this.lastCreatedProject = p.id;
-        this.publish({ projects: [...this.#state.projects, p].sort((a, b) => a.name.localeCompare(b.name)), projectFilter: p.id });
-        this.newChat();
+        if (opts.stay) this.publish({ projects: [...this.#state.projects, p].sort((a, b) => a.name.localeCompare(b.name)) });
+        else { this.publish({ projects: [...this.#state.projects, p].sort((a, b) => a.name.localeCompare(b.name)), projectFilter: p.id }); this.newChat(); }
         void this.offerDeletedMemory(p);
         return null;
       }
       return r.status === 400 ? 'Check the folder: it must be a full path to an existing folder (not the whole disk or your home folder). The repo must be an https or git@ address.' : 'The project was not created.';
     } catch { return 'The project was not created (no connection).'; }
+  }
+  /** PROJECT-CHAT-01: what a folder would become (nothing is made); a message for the card on failure. */
+  async proposeProject(input: { folder: string; name?: string; description?: string; departments?: string[]; readers?: string[] }): Promise<ProjectProposal | string> {
+    const body: Record<string, unknown> = { folder: input.folder.trim() };
+    if (!body.folder) return 'Choose a folder.';
+    for (const k of ['name', 'description'] as const) { const v = input[k]?.trim(); if (v) body[k] = v; }
+    if (input.departments?.length) body.departments = input.departments;
+    if (input.readers?.length) body.readers = input.readers;
+    try {
+      const r = await this.call('POST', '/api/chat/projects/propose', body);
+      if (r.status === 200 && record(r.body) && record(r.body.proposal)) return r.body.proposal as ProjectProposal;
+      return r.status === 400 ? 'That folder cannot be used: it must be an existing folder (not the whole disk or your home folder).' : 'The folder could not be read.';
+    } catch { return 'The folder could not be read (no connection).'; }
+  }
+  /** PROJECT-CHAT-01: the departments and agents a project can name. */
+  async projectOptions(): Promise<ProjectOptions | null> {
+    try {
+      const r = await this.call('GET', '/api/chat/project-options');
+      return r.status === 200 && record(r.body) && record(r.body.options) ? r.body.options as ProjectOptions : null;
+    } catch { return null; }
   }
   /** P3 (FD1a): a new project starts empty; when a deleted one with its name left memory, ask once (404 while P3 is off). */
   private async offerDeletedMemory(p: Project) {
@@ -300,11 +328,12 @@ export class ConversationsController {
     try { const r = await this.call('POST', `/api/memory/scopes/projects/${encodeURIComponent(o.key)}/adopt`, { projectId: o.projectId }); return r.status === 200; } catch { return false; }
   }
   /** Renames a project or changes its folder or repo (empty folder/repo clears it). */
-  async editProject(id: string, input: { name: string; folder: string; repoUrl: string; folders?: { path: string; write: boolean }[] }): Promise<string | null> {
+  async editProject(id: string, input: { name: string; folder: string; repoUrl: string; folders?: { path: string; write: boolean }[] } & ProjectProfile): Promise<string | null> {
     const name = input.name.trim();
     if (!name) return 'Give the project a name.';
     try {
-      const r = await this.call('PUT', `/api/chat/projects/${id}`, { name, folder: input.folder.trim() || null, repoUrl: input.repoUrl.trim() || null, ...(input.folders ? { folders: input.folders } : {}) });
+      const r = await this.call('PUT', `/api/chat/projects/${id}`, { name, folder: input.folder.trim() || null, repoUrl: input.repoUrl.trim() || null, ...(input.folders ? { folders: input.folders } : {}),
+        ...(input.description !== undefined ? { description: input.description.trim() } : {}), ...(input.departments ? { departments: input.departments } : {}), ...(input.readers ? { readers: input.readers } : {}) });
       if (r.status === 200 && record(r.body) && record(r.body.project)) {
         const p = r.body.project as Project;
         this.publish({ projects: this.#state.projects.map(x => (x.id === id ? p : x)).sort((a, b) => a.name.localeCompare(b.name)) });
@@ -339,12 +368,13 @@ export class ConversationsController {
     this.#codeDrafts.set(this.#state.activeId ?? '_new', { draft: this.#state.draft, attachments: this.#state.attachments, images: this.#state.images });
     return this.#codeDrafts.get(next) ?? {draft:'',attachments:[],images:[]};
   }
-  /** Code uses an ordinary project chat, while a meeting and its unsent draft remain separate. */
+  /** Code uses an ordinary project chat, while a meeting and its unsent draft remain separate. A chat with invited agents (INVITE-ANY-CHAT-01) is still an ordinary chat. */
   async ensureCodeConversation(): Promise<string | null> {
     const current=this.#state.conversations.find(c=>c.id===this.#state.activeId);
-    if(current&&!current.meeting)return current.id;
+    const ordinary=(c:Conversation)=>!c.meeting||c.meeting.inChat===true;
+    if(current&&ordinary(current))return current.id;
     const projectId=current?.projectId??this.#state.projectFilter??'';
-    let target=this.#state.conversations.find(c=>!c.meeting&&(c.projectId??'')===(projectId??''));
+    let target=this.#state.conversations.find(c=>ordinary(c)&&(c.projectId??'')===(projectId??''));
     if(!target){
       try {
         const response=await this.call('POST','/api/chat/conversations',{title:'Code',...(projectId?{projectId}:{}),...(current?.agentId?{agentId:current.agentId}:{})});

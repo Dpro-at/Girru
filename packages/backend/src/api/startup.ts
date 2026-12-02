@@ -380,6 +380,9 @@ export async function initializeBackend(fastify: FastifyInstance): Promise<Start
       console.warn('[Server] Memory jobs not scheduled:', (err as Error).message);
     }
 
+    // About you holds facts about the owner only: the one-time cleanup of older imports (background, never awaited).
+    void import('../memory/about-you.js').then((m) => m.runAboutYouCleanupForOwners()).catch((err) => console.warn('[Server] About you cleanup not started:', (err as Error).message));
+
     // MODELS-01-INSTALL: the memory helper gets ready in the background (never awaited; OPS3).
     try {
       const { memoryHelperEnabled } = await import('../services/memory-helper-switch.js');
