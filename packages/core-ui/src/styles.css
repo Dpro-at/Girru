@@ -1777,6 +1777,7 @@ button.status-item:hover { background:var(--row-hover); color:var(--text); }
 .coding-session-row {display:grid;gap:2px;padding-block:6px}.coding-session-row>button {justify-content:flex-start;text-align:start}.coding-sessions .catalogue-filters {margin-block:8px}
 /* Reserve composer space in layout as history filters and previews grow. */
 .app-shell .chat-dock {position:relative;inset:auto;flex:0 0 auto;max-block-size:60%;overflow:auto;background:var(--canvas)}
+.app-shell .chat-dock[data-popup] {overflow:visible;z-index:5}
 .app-shell .chat-column {padding-block-end:24px}
 .app-shell .chat-jump {position:relative;inset:auto;transform:none;align-self:center;margin-block:-18px 4px;flex-shrink:0}
 .coding-sessions {inline-size:min(48rem,100%);min-inline-size:0}

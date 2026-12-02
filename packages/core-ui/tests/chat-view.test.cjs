@@ -297,5 +297,9 @@ test('team chat: "@Name" or the reply picker chooses who writes; replies show th
   assert.match(html, /aria-label="Who answers: [^"]+"/, "CHAT-BUILD-01: the composer says who answers");
   c.edit('hey @off');
   assert.match(renderToStaticMarkup(React.createElement(ChatView, { controller: c, mode: 'mock' })), /role="listbox" aria-label="Agents and departments"/);
+  // CH13: the dock stops clipping while the list is open (it sat hidden behind overflow:auto).
+  assert.match(renderToStaticMarkup(React.createElement(ChatView, { controller: c, mode: 'mock' })), /class="chat-dock" data-popup="true"/);
+  c.edit('hey');
+  assert.doesNotMatch(renderToStaticMarkup(React.createElement(ChatView, { controller: c, mode: 'mock' })), /data-popup/);
 });
 test('duplicate attachment names do not create ambiguous removal and failed batches stay atomic',async t=>{const {c}=await fixture(t);await c.load();assert.equal(c.attach([{name:'notes.md',text:'first'}]),null);assert.match(c.attach([{name:'notes.md',text:'second'}]),/already attached/);assert.equal(c.getSnapshot().attachments.length,1);assert.equal(c.getSnapshot().attachments[0].text,'first');assert.match(c.attach([{name:'new.md',text:'new'},{name:'notes.md',text:'second'}]),/already attached/);assert.equal(c.getSnapshot().attachments.length,1);});
