@@ -4518,3 +4518,43 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .app-shell .meeting-invite-card > span { flex:1; }
 .app-shell .chat-start-meeting { display:inline-flex; align-items:center; gap:6px; min-block-size:26px; padding:0 10px; border-radius:7px; background:color-mix(in srgb,var(--accent) 12%,transparent); color:var(--accent); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 30%,transparent); font-size:12px; font-weight:600; }
 .app-shell .chat-start-meeting:hover { background:color-mix(in srgb,var(--accent) 18%,transparent); }
+/* CHAT-MODES-01: the chat sidebar as a desktop chat app: a small Chat / Code switch, the places one per line,
+   then the list under a quiet heading; a row shows its name, and a type icon on the right only when it is not a plain chat. */
+.app-shell .chat-sidebar { display:flex; flex-direction:column; gap:0; }
+.chat-nav { display:flex; flex-direction:column; gap:1px; margin:0 0 14px; }
+.chat-nav-row { display:flex; align-items:center; gap:10px; block-size:32px; padding:0 8px; border:0; border-radius:7px; background:transparent; color:var(--text); font-size:13.5px; text-align:start; }
+.chat-nav-row svg { color:var(--text-2); }
+.chat-nav-row span:first-of-type { flex:1; }
+.chat-nav-row:hover { background:color-mix(in srgb, var(--text) 7%, transparent); }
+.chat-nav-row[aria-pressed="true"] { background:color-mix(in srgb, var(--text) 10%, transparent); }
+.chat-list-head { display:flex; align-items:center; gap:4px; margin:0 0 4px; padding:0 4px 0 8px; }
+.chat-list-title { display:inline-flex; align-items:center; gap:4px; border:0; background:transparent; padding:2px 0; color:var(--text-3); font-size:12px; }
+.chat-list-title svg { transition:transform .15s; }
+.chat-list-title[aria-expanded="false"] svg { transform:rotate(-90deg); }
+.chat-list-more { margin-inline-start:auto; inline-size:24px; block-size:24px; display:inline-flex; align-items:center; justify-content:center; border:0; border-radius:6px; background:transparent; color:var(--text-3); opacity:0; }
+.chat-list-head:hover .chat-list-more, .chat-list-more:focus-visible { opacity:1; }
+.app-shell .chat-sidebar .chat-section-title { display:none; }
+.app-shell .chat-sidebar .chat-row { block-size:32px; border-radius:7px; font-size:13.5px; }
+/* Type icon on the right, and none for a plain chat. */
+.app-shell .chat-sidebar .chat-row-type { order:9; margin-inline-start:auto; color:var(--text-3); }
+.app-shell .chat-sidebar .chat-row-type[aria-label="Chat"] { display:none; }
+/* CHAT-MODES-01: Chat · Meeting · Code in the title bar, a small quiet segmented switch. */
+.titlebar-modes { display:inline-grid; grid-auto-flow:column; gap:2px; padding:2px; margin-inline-start:6px; border-radius:8px; background:color-mix(in srgb, var(--text) 7%, transparent); -webkit-app-region:no-drag; }
+.titlebar-modes button { display:flex; align-items:center; justify-content:center; inline-size:30px; block-size:24px; border:0; border-radius:6px; background:transparent; color:var(--text-3); }
+.titlebar-modes button:hover { color:var(--text); }
+.titlebar-modes button[aria-checked="true"] { background:var(--surface); color:var(--text); box-shadow:0 1px 2px #0004; }
+.titlebar-tools .tool:disabled { opacity:.35; }
+.titlebar-chat { display:inline-flex; align-items:center; gap:6px; max-inline-size:420px; border:0; border-radius:6px; padding:3px 8px; background:transparent; color:var(--text); font:inherit; font-weight:600; -webkit-app-region:no-drag; }
+.titlebar-chat:hover { background:color-mix(in srgb, var(--text) 8%, transparent); }
+.titlebar-chat svg { color:var(--text-3); flex:none; }
+.titlebar-rename { inline-size:280px; block-size:26px; border-radius:6px; padding:0 8px; font:inherit; -webkit-app-region:no-drag; }
+/* CHAT-MODES-01: the right panel as its own column: each part separated by a thin line, a clear heading, roomier rows;
+   the icons in a row sit plain (no filled square), as in a desktop chat app. */
+.app-shell .chat-details { background:color-mix(in srgb, var(--text) 2.5%, var(--canvas)); border-inline-start:1px solid var(--border); }
+.app-shell .details-part { border-block-end:1px solid var(--border); padding:12px 0; }
+.app-shell .details-part:last-child { border-block-end:0; }
+.app-shell .details-head { min-block-size:28px; }
+.app-shell .details-fold { font-size:13px; font-weight:600; color:var(--text); }
+.app-shell .chat-details .details-row { padding:6px 4px; font-size:13px; }
+.app-shell .chat-details .details-row b { font-size:13px; }
+.app-shell .chat-details .details-icon { background:transparent; color:var(--text-3); }

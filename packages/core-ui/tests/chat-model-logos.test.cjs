@@ -14,7 +14,7 @@ test('each model id maps to its app; Auto and none have no app; a model on this 
   assert.equal(modelApp('subscription:claude/sonnet').name, 'Claude Code');
   assert.equal(modelApp('subscription:claude:3f2a').name, 'Claude Code', 'a previous session stays the same app');
   assert.equal(modelApp('subscription:codex/gpt-6').name, 'Codex');
-  assert.equal(modelApp('subscription:gemini').name, 'Gemini');
+  assert.equal(modelApp('subscription:gemini').name, 'Antigravity');
   assert.equal(modelApp('claude-opus-5-5').id, 'claude');
   assert.equal(modelApp('qwen3:8b').id, 'local');
   assert.equal(modelApp('auto'), null);
@@ -30,7 +30,7 @@ test('the Models line counts each app once, with the agents that used it and its
     { name: 'QA Google Tester', model: 'subscription:gemini' },
     { name: 'Nobody', model: 'auto' },
   ], [{ model: 'subscription:claude/sonnet', tokensIn: 1000, tokensOut: 500, replies: 2 }, { model: 'qwen3:8b', tokensIn: 9, tokensOut: 9, replies: 1 }], m => `label:${m}`);
-  assert.deepEqual(used.map(u => [u.app.name, u.agents.length, u.tokens]), [['Claude Code', 2, 1500], ['Codex', 1, 0], ['Gemini', 1, 0]]);
+  assert.deepEqual(used.map(u => [u.app.name, u.agents.length, u.tokens]), [['Claude Code', 2, 1500], ['Codex', 1, 0], ['Antigravity', 1, 0]]);
   assert.deepEqual(used[0].agents, [{ name: 'Team Coordinator', label: 'label:subscription:claude/sonnet' }, { name: 'QA Claude Writer', label: 'label:subscription:claude' }]);
 });
 

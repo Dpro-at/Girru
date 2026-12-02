@@ -4,19 +4,21 @@
  *   GET  /api/first-run              -> { pending, step }
  *   PUT  /api/first-run              -> { step: 'tools' | 'model' | 'team' }
  *   GET    /api/first-run/tools      -> { tools: [{ id, name, installed, signedIn, install, signIn, needs?, removable? }] }
+ *   POST   /api/first-run/tools/check   -> { id } -> { id, state, ms }: a real "reply yes" test (owner + loopback)
  *   POST   /api/first-run/tools/gemini  -> confirmed local install (owner + loopback)
  *   DELETE /api/first-run/tools/gemini  -> confirmed local removal (owner + loopback)
  *   GET  /api/first-run/local-model  -> { memoryGb, recommended, choices, ollama, installed, install, download, commands }
  *   POST /api/first-run/finish       -> { conversationId } (the Welcome chat)
  *
- * The commands are fixed strings for the owner to run in Girru's terminal; this
- * route never runs anything.
+ * The commands are fixed strings for the owner to run in Girru's terminal. Only tools/check runs a coding
+ * app itself, with one fixed question and the chat's own restricted options.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { firstRunDiscovery, startFirstRunDiscovery, stopFirstRunDiscovery } from '../../onboarding/discovery.js';
 import { isLoopbackPeer } from '../../auth/setup-token.js';
 import { authorizeActiveRole } from '../../auth/route-guards.js';
 import { handleError } from '../error-handler.js';
+import { checkAiTool, type AiToolId } from '../../onboarding/ai-health.js';
 import { validCompanyName, validCompanyKind, FIRST_RUN_STEPS, aiTools, changeAiTool, finishFirstRun, firstRunState, localModelCommand, localModelStep, saveFirstRunStep, type FirstRunStep } from '../../onboarding/first-run.js';
 
 const owner = (request: FastifyRequest, reply: FastifyReply) => authorizeActiveRole(request, reply, ['owner'] as const);
@@ -47,6 +49,15 @@ export async function firstRunRoutes(fastify: FastifyInstance, options: {discove
   fastify.get('/api/first-run/tools', async (request, reply) => {
     const userId = owner(request, reply); if (userId === null) return reply;
     try { return { tools: await aiTools() }; } catch (error) { if((error as any)?.code==='discovery_required')return reply.code(409).send({code:'discovery_required'});return handleError(reply, error, 'internal', '[FirstRun]'); }
+  });
+
+  // AI-HEALTH-01: one tiny question to the coding app, run the way the chat runs it; only the outcome comes back.
+  fastify.post('/api/first-run/tools/check',async(request,reply)=>{
+    const userId=owner(request,reply);if(userId===null)return reply;
+    if(!isLoopbackPeer(request.raw.socket?.remoteAddress))return reply.code(403).send({code:'not_loopback'});
+    const body=request.body as {id?:unknown}|null;
+    if(!body||typeof body!=='object'||Object.keys(body).some(k=>k!=='id')||!['claude','codex','gemini'].includes(body.id as string))return reply.code(400).send({code:'invalid_input'});
+    try{return await checkAiTool(body.id as AiToolId);}catch(error){return handleError(reply,error,'internal','[FirstRun]');}
   });
 
   for(const method of ['POST','DELETE'] as const)fastify.route({method,url:'/api/first-run/tools/:id',handler:async(request,reply)=>{

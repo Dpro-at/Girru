@@ -49,9 +49,11 @@ export type ImportJob = { id: string; userId: string; total: number; done: numbe
 export function archiveDir(home = os.homedir()) { return path.join(home, '.dpro', 'imports'); }
 
 const PROMPT = `You read a conversation between a person (the owner) and a coding agent. Write down only what is worth remembering for months:
-- the owner's preferences and ways of working,
-- decisions and rules they set,
-- lasting facts about their projects (names, purpose, stack, places, people).
+- facts about the owner themself: name, role, company, languages, how they like to work in every project,
+- decisions and rules they set for the project in this folder,
+- lasting facts about that project (names, purpose, stack, places, people).
+Scope (MEMORY-SCOPE-01): "owner" is ONLY for the person themself, true in any project. A project's rules, decisions,
+tasks, files, code, features, releases, deployments and plans are "project", even when the owner set them.
 Rules:
 - State only what was actually said. Never guess, infer or add details. Never describe the owner's nationality, dialect, language variety, location, age, religion, health or family unless the owner said it about themself in so many words.
 - If you are not sure, leave it out. Fewer, correct memories are better than many.
@@ -62,6 +64,26 @@ Answer with JSON only: {"memories":[{"title":"3-8 words","content":"one plain se
 
 /** The model could not answer for this one conversation or document (it answers for others). */
 export class ItemUnreadable extends Error {}
+
+/**
+ * MEMORY-SCOPE-01: true when a memory reads as being about the person rather than a project: who they are
+ * (name, role, company, languages, where they work) or how they like to work. A project word (file, path,
+ * release, task, feature, code, deploy…) without one of those makes it a project fact.
+ */
+export function personalFact(text: string): boolean {
+  const t = text.toLowerCase();
+  // A technical document (several sections) is about a project, whatever words it contains.
+  if (/(^|\s)#{1,2}\s+\S/.test(t) && !/^\s*(?:###\s*)?user[-_ ]/.test(t) && (t.match(/(^|\s)##\s/g)?.length ?? 0) >= 1 && !/\buser profile\s*:/.test(t)) return false;
+  if (/^\s*(?:###\s*)?user profile\s*:/.test(t)) return true;
+  // Memory files about the person name themselves so (user-…, "who the user is", "the user is from …").
+  if (/^\s*(?:###\s*)?user[-_ ][a-z0-9-]*\s*:|\bwho the user is\b|\bthe user is (?:from|a|an|the)\b|\bcollaboration style\b|\b(?:mo|mohamed)(?:'s)? (?:is|role|prefers)\b/.test(t)) return true;
+  // Who the person is: personal wherever it appears.
+  const identity = /\b(ceo|cto|founder|co-?founder|his name|her name|their name|is named|full name|speaks|native language|mother tongue|job title|works as|owner of (?:the )?company)\b|اسمه|لغته|يسكن/.test(t);
+  // How the person likes to work: personal only when no project thing is named in it.
+  const preference = /\b(prefers?|preference|likes?|dislikes?|wants to be|working style|habit|in (?:simple )?(?:arabic|english|german)|chat(?:s)? in|replies in|calls? (?:him|her|them)|address(?:es)? (?:him|her|them))\b|يفضل|بالعربي/.test(t);
+  const project = /(\.(?:ts|tsx|js|mjs|cjs|json|md|css|py|yml|yaml|sql)\b|[a-z0-9_.-]+\/[a-z0-9_.-]+|\b(?:deploy(?:ed|ment)?|release[ds]?|pr #?\d+|pull request|branch|commit|migration|endpoint|route|api|backlog|roadmap|task|ticket|feature|bug|fix(?:ed)?|tests?|build|repo(?:sitory)?|manifest|plugin|schema|database|component|page|screen|extensions?|store|server|docs?|folders?|files?|rules?|scanner|personality|system|documentation)\b)/.test(t);
+  return identity || (preference && !project);
+}
 /** After this many unreadable items in a row the model itself is in trouble: the import pauses. */
 const MAX_UNREADABLE_IN_ROW = 3;
 
@@ -314,7 +336,10 @@ async function runImport(job: SavedImport, extract: ExtractFn, home: string | un
       const project = matchProject(realCwd, root, projects);
       const projectKey = (project ? projectKeyOf(project) : null) ?? rootDrawerKey(root, home ?? os.homedir());
       const checkpoint: SessionCheckpoint = { id, source: found.source, archive: archiveName, dropped: dropped + (prior?.dropped ?? 0), previews: prior?.previews.filter(p => p.count !== undefined) ?? [] };
-      const groups: [string | null, typeof memories][] = [[projectKey ? `project:${projectKey}` : null, memories.filter(m => m.scope === 'project')], [null, memories.filter(m => m.scope === 'owner')]];
+      // MEMORY-SCOPE-01: inside a project folder, only what really reads as being about the person goes to About you;
+      // the rest of what the model marked "owner" (a project's rules, tasks, releases…) goes to that project.
+      const aboutOwner = (m: (typeof memories)[number]) => m.scope === 'owner' && (!projectKey || m.personal === true || personalFact(`${m.title} ${m.content}`));
+      const groups: [string | null, typeof memories][] = [[projectKey ? `project:${projectKey}` : null, memories.filter(m => !aboutOwner(m))], [null, memories.filter(aboutOwner)]];
       for (const [drawer, list] of groups) {
         if (!list.length) continue;
         const md = list.map(m => `### ${m.title}\n\n${m.content}`).join('\n\n');

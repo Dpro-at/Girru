@@ -190,3 +190,15 @@ test('SETUP-TERM-01: ⇧⌘↩ (⇧Ctrl↩) maximizes or restores; plain Enter g
   assert.equal(isSetupTermMaxKey({ key: 'Enter', shiftKey: false, metaKey: false, ctrlKey: false }), false);
   assert.equal(isSetupTermMaxKey({ key: 'Enter', shiftKey: true, metaKey: false, ctrlKey: false }), false);
 });
+
+test('AI-HEALTH-01: the connection test passes only as POST { id } and only its outcome comes back', () => {
+  const { allowed } = require('../scripts/application-server.cjs');
+  for (const allow of [allowedFirstRun, allowedRequest, allowed]) {
+    assert.equal(allow('POST', '/api/first-run/tools/check', { id: 'claude' }), true);
+    assert.equal(allow('POST', '/api/first-run/tools/check', { id: 'other' }), false);
+    assert.equal(allow('POST', '/api/first-run/tools/check', { id: 'codex', extra: 1 }), false);
+    assert.equal(allow('GET', '/api/first-run/tools/check', undefined), false);
+  }
+  assert.deepEqual(firstRunResponse('/api/first-run/tools/check', 200, { id: 'claude', state: 'ok', ms: 812, answer: 'yes' }), { id: 'claude', state: 'ok', ms: 812 });
+  assert.throws(() => firstRunResponse('/api/first-run/tools/check', 200, { id: 'claude', state: 'great', ms: 1 }));
+});

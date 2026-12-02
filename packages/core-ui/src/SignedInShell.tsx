@@ -7,7 +7,7 @@ import {AppUpdateNotice} from './AppUpdateNotice';
 import {ReportsPage} from './ReportsPage';
 import {BrowserWorkspace,type BrowserActiveTab} from './BrowserWorkspace';
 import {BROWSER_APP_PATH,type PageRequest} from './browser-app-contract.js';
-import {Notice as QuietNotice,Sheet} from './desktop-ui';
+import {Notice as QuietNotice,Sheet,ContextMenu,useMenu} from './desktop-ui';
 import {ScheduleTaskSheet} from './ScheduleTaskSheet';
 import {useBrowserApp} from './browser-app';
 import {PersonalityLibrary} from './PersonalityLibrary';
@@ -50,6 +50,7 @@ import type { MemorySettingsPane } from './MemorySettings';
 import { SkillsSection, TerminalSection } from './ToolSections';
 import { Icon } from './icons';
 import type { IconName } from './icons';
+import { chatPlace } from './chat-place';
 import { UiIcon } from './ui-icons';
 import { CommandPalette } from './CommandPalette';
 import { NewPhoneNotice, SidebarPhoneButton } from './PhonePairing';
@@ -150,6 +151,10 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   useEffect(()=>{chat?.setOrigin(page==='browser'&&browserChat&&browserTab?.agentId==='owner'&&browserTab.url?{kind:'browser',title:browserTab.title.slice(0,200),url:bareAddress(browserTab.url)}:null);},[chat,page,browserChat,browserTab?.id,browserTab?.title,browserTab?.url]);
   const [connect, setConnect] = useState(false);
   useAppNavigation(destination => { if (destination === 'connect') { setConnect(true); return; } if (destination === 'new-chat') { chat?.newChat(); setPage('chat'); } else setPage(destination === 'home' ? 'chat' : destination); });
+  const places = useSyncExternalStore(chatPlace.subscribe, chatPlace.getSnapshot, chatPlace.getSnapshot);
+  const goStep = (by: -1 | 1) => { const id = chatPlace.step(by); if (id && chat) { setPage('chat'); void chat.open(id); } };
+  useEffect(() => { const key = (e: KeyboardEvent) => { if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || (e.key !== '[' && e.key !== ']')) return; e.preventDefault(); goStep(e.key === '[' ? -1 : 1); };
+    window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key); }, [chat]);
   // A window opened for one chat (⌘O) carries `#chat=<id>`: open that chat once the list is in.
   useEffect(() => { const c = new ConversationsController(client); setChat(c); const linked = chatFromLink(window.location.hash);
     void c.load().then(() => {
@@ -272,7 +277,8 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
   }, []);
   // CHAT-BUILD-01 stage 3 (CH5): a new chat opens at once, in the project you are in — no dialog.
-  const newChat = () => { const c = chat?.getSnapshot(); const p = c?.conversations.find(x => x.id === c.activeId)?.projectId ?? c?.projectFilter ?? ''; chat?.filterProject(p); chat?.newChat(); setPage('chat'); };
+  // CHAT-MODES-01: a new chat in Chat (or Meeting) has no project; in Code it stays in the project of the open chat.
+  const newChat = () => { const c = chat?.getSnapshot(); const p = chatPlace.getSnapshot().place === 'projects' ? c?.conversations.find(x => x.id === c.activeId)?.projectId ?? c?.projectFilter ?? '' : ''; if (p === '' && chatPlace.getSnapshot().place === 'meetings') chatPlace.set('recents'); chat?.filterProject(p); chat?.newChat(); setPage('chat'); };
   const commands: Command[] = [
     ...pages.filter(p=>p.key!=='genvr'&&(p.key!=='approvals'||user.role!=='guest')&&(p.key!=='runs'||user.role!=='guest')&&(!['library','reports'].includes(p.key)||user.role==='owner')).map(p => ({ id: `go-${p.key}`, group: 'Go to', label: p.label, icon:p.icon==='board'||p.icon==='book'||p.icon==='play'?<UiIcon name={p.icon} size={14}/>:<Icon name={p.icon}/>, run: () => setPage(p.key) })),
     ...tools.map(t=>({...t,id:'tool-'+t.id,group:'Tools',keywords:t.id==='terminal'?'console shell':t.id==='genvr'?'spaces worlds':'editor'})),
@@ -293,6 +299,9 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   const active = chatState?.conversations.find(c => c.id === chatState.activeId);
   // CHAT-BUILD-01 stage 2 (CH1): the top bar names the chat and, muted, its project (hover = full path; a click opens Details › Place).
   const activeProject = active?.projectId ? chatState?.projects.find(p => p.id === active.projectId) : undefined;
+  // CHAT-MODES-01: the chat's name in the title bar opens its menu; Rename edits it in place.
+  const titleMenu = useMenu();
+  const [renamingTitle, setRenamingTitle] = useState(false);
   const pageTitle = page === 'computers'?'Computers':page === 'browser'?'Browser':page === 'rules'?'Rules':page === 'code'?'Code':page === 'store'?'App Store':page === 'library'?'Library':page === 'personalities'?'Personalities':page === 'trading'?'Trading':page === 'marketing'?'Marketing':page === 'security'?'Security':page === 'specialties'?'Specialties':page === 'chat' && active ? (active.title || 'Chat') : page === 'skills' ? 'Skills' : page === 'mcp' ? 'MCP connections' : page === 'terminal' ? 'Terminal' : pages.find(p => p.key === page)?.label ?? '';
   const footer=footerFor(client);
   const {prefs:footerPrefsNow}=useSyncExternalStore(footer.subscribe,footer.getSnapshot,footer.getSnapshot);
@@ -313,12 +322,30 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
       {browser.problem&&<span role="alert">{browser.problem}</span>}{!phone&&<WorkspaceModes onModeChange={mode=>{if(mode==='code')setPage('code');else if(page==='code')setPage('chat');}}/>}
       <div className="titlebar-tools">
         <button type="button" className="tool" aria-label={phone ? (rail ? 'Close the chat list' : 'Chats') : rail ? 'Hide the sidebar' : 'Show the sidebar'} title={phone ? undefined : rail ? 'Hide the sidebar (⌘\\)' : 'Show the sidebar (⌘\\)'} aria-pressed={rail} onClick={() => setRail(v => !v)}><UiIcon name="sidebar" size={14}/></button>
+        {/* CHAT-MODES-01: Back and Forward through the opened chats are keyboard only (⌘[ and ⌘]). */}
       </div>
-      <p className="titlebar-title">{page === 'chat' && activeProject && <span className="titlebar-tile" aria-hidden="true"><UiIcon name="folder" size={12}/></span>}{pageTitle}{page === 'chat' && activeProject && <button type="button" className="titlebar-project" title={activeProject.folder ?? activeProject.name} aria-label={`${activeProject.name} · show its folder in Details`} onClick={() => setPlaceRequest(n => n + 1)}>{activeProject.name}</button>}</p>
+      {/* CHAT-MODES-01: one switch for the three ways of working: Chat, Meeting and Code. */}
+      {!phone && chat && <div className="titlebar-modes" role="radiogroup" aria-label="Chat, Meeting or Code">
+        <button type="button" role="radio" aria-checked={page === 'chat' && (places.place === 'recents' || places.place === 'scheduled')} aria-label="Chat" title="Chat" onClick={() => { if (places.place === 'meetings' || places.place === 'projects') chatPlace.set('recents'); setPage('chat'); }}><UiIcon name="message" size={14}/></button>
+        <button type="button" role="radio" aria-checked={page === 'chat' && places.place === 'meetings'} aria-label="Meeting" title="Meetings" onClick={() => { chatPlace.set('meetings'); setPage('chat'); }}><UiIcon name="users" size={14}/></button>
+        {/* Code is the chats inside projects; the Code editor keeps its own place (footer, Open in Code). */}
+        <button type="button" role="radio" aria-checked={page === 'chat' && places.place === 'projects'} aria-label="Code" title="Code: projects and their chats" onClick={() => { chatPlace.set('projects'); setPage('chat'); }}><UiIcon name="code" size={14}/></button>
+      </div>}
+      <p className="titlebar-title">{page === 'chat' && activeProject && <span className="titlebar-tile" aria-hidden="true"><UiIcon name="folder" size={12}/></span>}{page === 'chat' && active && chat ? (renamingTitle
+        ? <input className="titlebar-rename" autoFocus aria-label="Chat name" defaultValue={active.title ?? ''} maxLength={120}
+            onKeyDown={e => { if (e.key === 'Enter') { void chat.rename(active.id, e.currentTarget.value); setRenamingTitle(false); } else if (e.key === 'Escape') setRenamingTitle(false); }}
+            onBlur={e => { if (e.currentTarget.value !== (active.title ?? '')) void chat.rename(active.id, e.currentTarget.value); setRenamingTitle(false); }}/>
+        : <button type="button" className="titlebar-chat" aria-haspopup="menu" title="Rename, pin or archive this chat" onClick={e => titleMenu.at(e, [
+            { label: 'Rename', icon: 'pencil', run: () => setRenamingTitle(true) },
+            { label: active.pinned ? 'Unpin' : 'Pin', icon: 'pin', run: () => void chat.pin(active.id, !active.pinned) },
+            'sep',
+            { label: active.archived ? 'Unarchive' : 'Archive', icon: 'archive', run: () => void chat.archive(active.id, !active.archived) },
+          ])}>{pageTitle}<UiIcon name="chevron-down" size={12}/></button>) : pageTitle}{page === 'chat' && activeProject && <button type="button" className="titlebar-project" title={activeProject.folder ?? activeProject.name} aria-label={`${activeProject.name} · show its folder in Details`} onClick={() => setPlaceRequest(n => n + 1)}>{activeProject.name}</button>}</p>
       {/* CH1/SH1: Commands sits in the middle of the title bar; the theme lives in Settings › General and in Commands. */}
       {!phone&&<button type="button" className="titlebar-cmdk" onClick={() => {if(page==='code'&&window.dproApp?.nabu?.showCommands)void window.dproApp.nabu.showCommands();else setPalette(true);}} aria-label={page==='code'?'Code commands':'Search or run a command (⌘K)'}><UiIcon name="search" size={13}/>Commands<kbd>⌘K</kbd></button>}
       {owner && mode === 'live' && <AppUpdateNotice onOpen={()=>openSettings('about')}/>}
       <div className="titlebar-tools end" ref={setTitleSlot}/>
+      <ContextMenu menu={titleMenu.menu} onClose={titleMenu.close}/>
     </header>
     <aside className="sidebar">
       {/* The open section owns the sidebar: the chat list only in Chat; other sections render their places into the slot. */}

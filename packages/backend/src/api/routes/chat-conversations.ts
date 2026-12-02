@@ -418,20 +418,26 @@ export async function runScheduledCard(userId: string, boardId: string, cardId: 
   return out.code < 300 ? 'started' : out.code === 409 || out.code === 429 ? 'busy' : 'failed';
 }
 
-export const SIDEBAR_SECTIONS = ['scheduled', 'running', 'pinned', 'projects', 'other', 'archived'] as const;
+export const SIDEBAR_SECTIONS = ['scheduled', 'running', 'pinned', 'projects', 'other', 'meetings', 'archived'] as const;
 type SidebarSection = typeof SIDEBAR_SECTIONS[number];
 export interface SidebarPrefs { order: SidebarSection[]; hidden: SidebarSection[]; folded: string[] }
 const isSection = (x: unknown): x is SidebarSection => typeof x === 'string' && (SIDEBAR_SECTIONS as readonly string[]).includes(x);
 const FOLDER_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/;
-/** Any saved value made whole: unknown sections dropped, a missing section added at the end; Archived hidden by default. */
+/** Any saved value made whole: unknown sections dropped, a missing section added at the end (Meetings right after Other chats); Archived hidden by default. */
 export function sidebarPrefs(x: unknown): SidebarPrefs {
   const v = x && typeof x === 'object' && !Array.isArray(x) ? x as Record<string, unknown> : {};
   const listed = Array.isArray(v.order) ? [...new Set(v.order.filter(isSection))] : [];
   return {
-    order: [...listed, ...SIDEBAR_SECTIONS.filter((id) => !listed.includes(id))],
+    order: withMissing(listed),
     hidden: Array.isArray(v.hidden) ? [...new Set(v.hidden.filter(isSection))] : ['running', 'archived'],
     folded: Array.isArray(v.folded) ? [...new Set(v.folded.filter((f): f is string => typeof f === 'string' && FOLDER_ID.test(f)))].slice(0, 200) : [],
   };
+}
+/** Missing sections go at the end; Meetings (added 2026-12-02) goes right after Other chats. */
+function withMissing(listed: SidebarSection[]): SidebarSection[] {
+  const out = [...listed];
+  for (const id of SIDEBAR_SECTIONS) if (!out.includes(id)) { const at = id === 'meetings' ? out.indexOf('other') : -1; if (at >= 0) out.splice(at + 1, 0, id); else out.push(id); }
+  return out;
 }
 function sidebarChangeOk(x: unknown): boolean {
   if (!x || typeof x !== 'object' || Array.isArray(x)) return false;

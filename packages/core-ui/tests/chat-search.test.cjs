@@ -120,7 +120,7 @@ test('results render grouped, marked and escaped; the list shows them for 2+ cha
   const { c, search } = await fixture(t);
   c.edit('Hello there'); await c.send(); await until(() => !c.getSnapshot().runId);
   const list = renderToStaticMarkup(React.createElement(ConversationList, { controller: c, onOpen: () => {}, search }));
-  assert.match(list, /placeholder="Search chats"/, 'the search box shows with any number of chats');
+  assert.match(list, /title="Search \(⌘F\)"/, 'CHAT-MODES-01: Search is a place in the list; its box opens on click or ⌘F');
 });
 
 test('opening a hit opens the chat and asks the view to show that message', async t => {

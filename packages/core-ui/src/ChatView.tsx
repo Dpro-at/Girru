@@ -90,6 +90,8 @@ export const LIVE_ROWS = 4;
 const APPROVAL_CONTINUE = 'I decided the waiting approval. Continue the task with its result.';
 
 export type BrowserSide = { pageTitle: string; attach: boolean; onAttach: (on: boolean) => void; readPage: () => Promise<{ name: string; text: string } | null>; onClose: () => void; onNewChat: () => void };
+/** Clears what is typed on the shell's line first (Ctrl+U; Esc in PowerShell). */
+const SIGN_IN_CLEAR = typeof navigator !== 'undefined' && /win/i.test(navigator.platform) ? '\u001b' : '\u0015';
 export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controller, mode, productName = 'Girru', client, onAddConnector, onOpenCard, onOpenMemory, onOpenMemoryPage, onChooseContext, onSetUpModel, onOpenVoiceSettings, onOpenApprovals, onOpenAgent, onOpenRules, terminalRequest = 0, boardRequest = 0, placeRequest = 0, active = true, titleSlot = null }: { embeddedCode?:boolean; browserSide?: BrowserSide; onOpenCode?:(folder:string,file?:string)=>void; titleSlot?: HTMLElement | null; placeRequest?: number; controller: ConversationsController; mode: 'live' | 'mock'; productName?: string; terminalRequest?: number; boardRequest?: number; client?: SessionClient; onChooseContext?:()=>void; onAddConnector?: () => void; onSetUpModel?: () => void; onOpenVoiceSettings?: () => void; onOpenApprovals?: () => void; onOpenAgent?: (agentId: string) => void; onOpenRules?: (agentId: string, category: string) => void; onOpenCard?: (boardId: string, cardId: string) => void; onOpenMemory?: (drawerId: string, memoryId: string) => void; onOpenMemoryPage?: () => void; active?: boolean }) {
   const s = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const [meetingMeta, setMeetingMeta] = useState<MeetingRecord | null>(null);
@@ -493,6 +495,20 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
       if (++tries < 40) setTimeout(put, 150); else say('The Terminal did not open; copy the command instead.'); };
     setTimeout(put, 150);
   };
+  // A coding app that is not signed in: its own sign-in command (the same one setup uses) runs in a new Terminal tab.
+  const signInFromChat = async (notice: string) => {
+    if (!owner || !terminal || !client) return;
+    let tools: { id: string; name: string; installed: boolean; signIn: string }[] = [];
+    try { const r = await client.request({ method: 'GET', path: '/api/first-run/tools' } as never); if (r.status === 200) tools = (r.body as { tools?: typeof tools }).tools ?? []; } catch { /* handled below */ }
+    const tool = tools.find(t => t.installed && notice.startsWith(t.name)) ?? tools.find(t => t.installed && notice.includes(t.name));
+    if (!tool?.signIn) { say('Open Settings › Models to sign in to this coding app.'); return; }
+    const tab = terminal.tabs.add();
+    if (!tab) { say('Close a Terminal tab first, then try again.'); return; }
+    setTermOpen(true);
+    // Typed once the shell has printed its prompt, then run: the owner asked for it with the button.
+    let typed = false;
+    const off = tab.terminal.onOutput(() => { if (typed) return; typed = true; setTimeout(() => { off(); tab.terminal.write(SIGN_IN_CLEAR + tool.signIn + '\r'); }, 150); });
+  };
   const commandRun = (command: string, start = false) => {
     if (!owner || !terminal || !s.activeId) return null;
     const key = `${s.activeId}:${command}`;
@@ -512,7 +528,7 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
     onOpenChat: (id: string) => { void controller.open(id); }, onStopChat: (id: string) => { void controller.stopChat(id); },
     chatState: (id: string) => { const x = s.conversations.find(c => c.id === id) as (typeof s.conversations[number] & { running?: boolean; waiting?: number }) | undefined; return x ? { running: x.running === true, waiting: x.waiting ?? 0, title: x.title ?? undefined } : undefined; }, onDraft: (text: string) => { const d = controller.getSnapshot().draft.trim(); controller.edit(d ? `${d}\n\n${text}` : text); },
     agentAbout: (id?: string) => s.agents.find(a => a.id === id)?.about, subAgentOf: (id?: string) => s.agents.find(a => a.id === id)?.subAgentOf, onStop: () => void controller.stopAll(), agentName: (id?: string) => (id ? s.agents.find(a => a.id === id)?.name ?? id : nameOf(convAgentId)),
-    onSwitchAuto: () => controller.selectModel('auto'), onReviewChanges: () => {panes?.clearReply();setPane('changes');}, onReviewFile:(messageId:string,path:string,changes:import('./conversation-contract.js').WireChanges)=>{if(panes&&s.activeId){setPane('changes');void panes.openReplyDiff(s.activeId,messageId,path,changes);}}, onChanged: () => void controller.refreshGit(), onDecided: () => { void controller.pickUpContinuation(); void controller.refreshList(); },
+    onSwitchAuto: () => controller.selectModel('auto'), onSignIn: (notice: string) => void signInFromChat(notice), onReviewChanges: () => {panes?.clearReply();setPane('changes');}, onReviewFile:(messageId:string,path:string,changes:import('./conversation-contract.js').WireChanges)=>{if(panes&&s.activeId){setPane('changes');void panes.openReplyDiff(s.activeId,messageId,path,changes);}}, onChanged: () => void controller.refreshGit(), onDecided: () => { void controller.pickUpContinuation(); void controller.refreshList(); },
     onStartFresh: (summary: string) => { const title = activeConv?.title ?? 'the last chat'; controller.newChat(); controller.edit(`Continue from “${title}”. ${summary}`.slice(0, 4000)); } };
   // MEETING-JOIN-02: an empty meeting chat suggests whom to invite; a suggestion is sent as the owner's message (the main agent invites).
   const [inviteRequest, setInviteRequest] = useState<{ n: number; scope: 'all' | 'departments' }>({ n: 0, scope: 'departments' });

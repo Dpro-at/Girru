@@ -4,6 +4,7 @@ import { DepartmentBadge } from './DepartmentBadge';
 // what it answers with (provider · model · thinking). Everything else is a key, a popover or a menu.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties } from 'react';
+import { chatPlace } from './chat-place';
 import { createPortal } from 'react-dom';
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import type { ConversationsController, ModelOption } from './conversations';
@@ -26,7 +27,7 @@ export const THINKING: readonly { id: ChatThinking; name: string }[] = [{ id: 'q
 export const COMPOSER_KEYS: readonly [string, string][] = [['Send', 'Enter'], ['New line', '⇧ Enter'], ['Stop', 'Esc'], ['Edit my last message', '↑'], ['New chat', '⌘N'], ['New chat in this project', '⌥⌘N'],['Search chats', '⌘F'], ['Commands', '⌘K'],
   ['Who answers', '⌘J'], ['Answers with', '⇧⌘M'], ['Mode', '⇧⌘P'], ['Add files', '⌘U'], ['Long message editor', '⇧⌘E'], ['Redo the last undone file change', '⇧⌘Z'],['Dictate (hold)', '⌥Space'], ['Keys', '⌘/']];
 export const SLASH: readonly { c: string; d: string }[] = [{ c: '/board', d: 'Add this chat to the board' }, { c: '/remember', d: 'Remember the last answer' }, { c: '/export', d: 'Save the chat as a Markdown file' }, { c: '/note', d: 'Edit "Where we left off"' }, { c: '/agent', d: 'Who answers' }, { c: '/model', d: 'Answers with' }];
-const APPS = [{ id: 'subscription:claude', name: 'Claude Code', Icon: ClaudeCodeIcon }, { id: 'subscription:codex', name: 'Codex', Icon: CodexIcon }, { id: 'subscription:gemini', name: 'Gemini', Icon: GeminiIcon }] as const;
+const APPS = [{ id: 'subscription:claude', name: 'Claude Code', Icon: ClaudeCodeIcon }, { id: 'subscription:codex', name: 'Codex', Icon: CodexIcon }, { id: 'subscription:gemini', name: 'Antigravity', Icon: GeminiIcon }] as const;
 
 /** A small menu above a composer button; Esc or a click outside closes it. Arrows move, Enter picks.
  * Drawn in the window shell (a portal), so the composer box never clips it; kept inside the window. */
@@ -193,6 +194,7 @@ export function projectGroups<P extends { id: string; name: string }>(ordered: r
 /** The project chip of a new chat (until the first message): recent projects (✓ on the current one), no project,
  * a folder on this computer (the folder picker; a folder no project uses opens New project… with it filled in) or New project…. */
 export function ProjectChip({ controller, onNewProject }: { controller: ConversationsController; onNewProject: (folder?: string) => void }) {
+  const place = useSyncExternalStore(chatPlace.subscribe, chatPlace.getSnapshot, chatPlace.getSnapshot).place;
   const s = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
@@ -217,6 +219,8 @@ export function ProjectChip({ controller, onNewProject }: { controller: Conversa
     try { const [first] = await bridge.chooseProjectFolders(); if (first) folderPicked(first); } catch { setPicking(true); }
   };
   if (s.access === 'denied') return null;
+  // CHAT-MODES-01: in Chat (and Meeting) a chat has no project, so there is nothing to choose; Code chooses it here.
+  if (place !== 'projects' && !s.projectFilter) return null;
   const row = (p: (typeof ordered)[number]) => <button key={p.id} type="button" role="radio" aria-checked={p.id === s.projectFilter} className="pop-row" title={p.folder ?? ''} onClick={() => pick(p.id)}>
     <UiIcon name="folder" size={14}/><span className="pop-text"><b>{p.name}</b></span>{p.id === s.projectFilter && <span className="pop-check" aria-hidden="true">✓</span>}</button>;
   return <span className="composer-anchor" data-pop-anchor>

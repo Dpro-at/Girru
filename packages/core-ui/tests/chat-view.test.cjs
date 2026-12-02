@@ -172,6 +172,11 @@ test('projects: create one, chats go into it, the side panel shows its folder an
   assert.doesNotMatch(list, /<select|General chat/);
   await c.moveToProject(conv.id, '');
   assert.equal(c.getSnapshot().conversations.find(x => x.id === conv.id).projectId, null);
+  const listed = () => renderToStaticMarkup(React.createElement(ConversationList, { controller: c, onOpen: () => {} }));
+  // CHAT-MODES-01: the open chat has no project now, so the sidebar is in Chat; projects are listed under Code.
+  assert.doesNotMatch(listed(), /class="chat-project-row"/, 'Chat shows no projects');
+  c.filterProject('');
+  assert.doesNotMatch(listed(), /title="App · \/fiction\/app"/, 'a project with no chats is not listed in the sidebar');
   await c.removeProject(p.id);
   assert.equal(c.getSnapshot().projects.length, 0);
   assert.equal(c.getSnapshot().projectFilter, '');

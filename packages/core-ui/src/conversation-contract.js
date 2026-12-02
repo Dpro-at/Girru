@@ -56,7 +56,7 @@ const partList = x => Array.isArray(x) && x.length <= PANEL_PARTS.length && x.ev
 const scheduleOk = x => record(x) && onlyKeys(x, ['every', 'at', 'weekday', 'message', 'paused']) && ['hourly', 'daily', 'weekly'].includes(x.every) && typeof x.at === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(x.at)
   && (x.weekday === undefined || x.weekday === null || (Number.isInteger(x.weekday) && x.weekday >= 0 && x.weekday <= 6)) && text(x.message, 4000) && x.message.trim().length > 0 && (x.paused === undefined || typeof x.paused === 'boolean');
 const scheduleView = x => (record(x) && ['hourly', 'daily', 'weekly'].includes(x.every) ? { every: x.every, at: str(x.at, 5), weekday: Number.isInteger(x.weekday) ? x.weekday : null, message: str(x.message, 4000), paused: x.paused === true, nextRun: str(x.nextRun, 40), lastRun: typeof x.lastRun === 'string' ? x.lastRun.slice(0, 40) : null } : null);
-const SIDEBAR_SECTIONS = ['scheduled', 'running', 'pinned', 'projects', 'other', 'archived'];
+const SIDEBAR_SECTIONS = ['scheduled', 'running', 'pinned', 'projects', 'other', 'meetings', 'archived'];
 const sectionList = x => Array.isArray(x) && x.length <= SIDEBAR_SECTIONS.length && x.every(s => SIDEBAR_SECTIONS.includes(s)) && new Set(x).size === x.length;
 const folderList = x => Array.isArray(x) && x.length <= 200 && x.every(f => typeof f === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(f));
 

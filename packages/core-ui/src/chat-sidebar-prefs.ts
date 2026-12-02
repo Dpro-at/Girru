@@ -2,13 +2,14 @@
 // Per person (saved by the backend); Reset restores Girru's order. Agents never change it.
 import type { UiIconName } from './ui-icons';
 
-export type ChatSection = 'scheduled' | 'running' | 'pinned' | 'projects' | 'other' | 'archived';
+export type ChatSection = 'scheduled' | 'running' | 'pinned' | 'projects' | 'other' | 'meetings' | 'archived';
 export const CHAT_SECTIONS: readonly { id: ChatSection; name: string; note: string; icon: UiIconName }[] = [
   { id: 'scheduled', name: 'Scheduled', note: 'Chats that run on a schedule · next run', icon: 'clock' },
   { id: 'running', name: 'Running now', note: 'Chats where someone is working', icon: 'pulse' },
   { id: 'pinned', name: 'Pinned', note: 'Chats you keep on top', icon: 'pin' },
   { id: 'projects', name: 'Projects', note: 'Each project and its chats', icon: 'folder' },
   { id: 'other', name: 'Other chats', note: 'Chats without a project', icon: 'message' },
+  { id: 'meetings', name: 'Meetings', note: 'Meetings with your team, by their names', icon: 'users' },
   { id: 'archived', name: 'Archived', note: 'Old chats, still searchable', icon: 'archive' },
 ];
 export type SidebarPrefs = { order: ChatSection[]; hidden: ChatSection[]; folded: string[] };
@@ -23,7 +24,8 @@ export function readPrefs(raw: unknown): SidebarPrefs {
   const o = v as Record<string, unknown>;
   const isSection = (x: unknown): x is ChatSection => typeof x === 'string' && ids.has(x);
   const unique: ChatSection[] = [...new Set((Array.isArray(o.order) ? o.order as unknown[] : []).filter(isSection))];
-  for (const s of DEFAULT_PREFS.order) if (!unique.includes(s)) unique.push(s);
+  // Missing sections go at the end; Meetings (added 2026-12-02) goes right after Other chats.
+  for (const s of DEFAULT_PREFS.order) if (!unique.includes(s)) { const at = s === 'meetings' ? unique.indexOf('other') : -1; if (at >= 0) unique.splice(at + 1, 0, s); else unique.push(s); }
   const hidden: ChatSection[] = Array.isArray(o.hidden) ? [...new Set((o.hidden as unknown[]).filter(isSection))] : DEFAULT_PREFS.hidden;
   const folded: string[] = [...new Set((Array.isArray(o.folded) ? o.folded as unknown[] : []).filter((x): x is string => typeof x === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(x)))].slice(0, 200);
   return { order: unique, hidden, folded };

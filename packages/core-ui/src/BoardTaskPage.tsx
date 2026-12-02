@@ -34,7 +34,7 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
 /** "2 people and 1 agent", leaving out a zero. */
 const onIt = (people: TaskPageData['people']) => { const u = people.filter(p => p.kind === 'user').length, a = people.length - u; return [u && count(u, 'person', 'people'), a && count(a, 'agent', 'agents')].filter(Boolean).join(' and '); };
 const APPS: ReadonlyArray<{ model: string; name: string }> = [
-  { model: '', name: 'Its own model' }, { model: 'subscription:claude', name: 'Claude Code' }, { model: 'subscription:codex', name: 'Codex' }, { model: 'subscription:gemini', name: 'Gemini' },
+  { model: '', name: 'Its own model' }, { model: 'subscription:claude', name: 'Claude Code' }, { model: 'subscription:codex', name: 'Codex' }, { model: 'subscription:gemini', name: 'Antigravity' },
 ];
 
 function Face({ name, agent, size = 20 }: { name: string; agent?: boolean; size?: number }) {
