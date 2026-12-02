@@ -571,6 +571,8 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
 **Mohamed Alarade** ([9MTM](https://github.com/9mtm)) — Creator & Lead Developer
 
+[GitHub: 9mtm](https://github.com/9mtm) · [LinkedIn: 9mtm](https://www.linkedin.com/in/9mtm/) · [X: 9mtm](https://x.com/9__mtm)
+
 **A product of [Dpro](https://dpro.at/en/).**
 
 ## ⚖️ License
