@@ -5,9 +5,9 @@
 <img src="docs/images/readme/team-work.gif" alt="Girru agents working together around a shared table, coordinating tasks and returning results." width="600">
 
 <p>
-  <a href="https://girru.dev/download/"><img src="docs/images/readme/os-apple.svg" alt="" height="28">&nbsp; macOS</a> &nbsp;&nbsp;
-  <a href="https://girru.dev/download/"><img src="docs/images/readme/os-windows.svg" alt="" height="28">&nbsp; Windows</a> &nbsp;&nbsp;
-  <a href="https://girru.dev/download/"><img src="docs/images/readme/os-linux.svg" alt="" height="28">&nbsp; Linux</a> &nbsp;&nbsp;
+  <a href="https://girru.dev/"><img src="docs/images/readme/os-apple.svg" alt="" height="28">&nbsp; macOS</a> &nbsp;&nbsp;
+  <a href="https://girru.dev/"><img src="docs/images/readme/os-windows.svg" alt="" height="28">&nbsp; Windows</a> &nbsp;&nbsp;
+  <a href="https://girru.dev/"><img src="docs/images/readme/os-linux.svg" alt="" height="28">&nbsp; Linux</a> &nbsp;&nbsp;
 </p>
 
 <p>
@@ -52,7 +52,7 @@ An open-source operating system for AI agents—bringing your agents, models, to
 
 **🏗️ A product of Dpro. Building since May 2025.**
 
-[🌐 Website](https://girru.dev/) · [⬇️ Download](https://girru.dev/download/) · [🧩 Store](https://github.com/Dpro-at/girru-store) · [✅ Features](FEATURES.md) · [📜 Changelog](https://girru.dev/changelog/) · [🤝 Contribute](CONTRIBUTING.md) · [🚀 Invest](#-invest-in-girru) · [💛 Sponsor](https://github.com/sponsors/9mtm)
+[🌐 Website](https://girru.dev/) · [⬇️ Get Girru](https://girru.dev/) · [🧩 Store](https://github.com/Dpro-at/girru-store) · [✅ Features](FEATURES.md) · [📜 Changelog](https://girru.dev/changelog/) · [🤝 Contribute](CONTRIBUTING.md) · [🚀 Invest](#-invest-in-girru) · [💛 Sponsor](https://github.com/sponsors/9mtm)
 
 </div>
 
