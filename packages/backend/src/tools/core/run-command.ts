@@ -165,11 +165,14 @@ function projectCwd(context: ToolExecutionContext | undefined): string | null {
   } catch { return null; }
 }
 
+/** The longest command an agent may send in one call. */
+export const MAX_COMMAND = 8000;
+
 function readParams(params: unknown): {command: string; timeout: number} | null {
   if (!params || typeof params !== 'object' || Array.isArray(params)) return null;
   const p = params as Record<string, unknown>;
   if (Object.keys(p).some(k => k !== 'command' && k !== 'timeout')) return null;
-  if (typeof p.command !== 'string' || !p.command.trim() || p.command.length > 8000 || /\x00/.test(p.command)) return null;
+  if (typeof p.command !== 'string' || !p.command.trim() || p.command.length > MAX_COMMAND || /\x00/.test(p.command)) return null;
   const t = p.timeout === undefined ? 60_000 : p.timeout;
   if (typeof t !== 'number' || !Number.isSafeInteger(t) || t < 1) return null;
   return {command: p.command, timeout: Math.min(t, MAX_TIMEOUT)};
@@ -223,6 +226,8 @@ function collectOutput(start: () => ChildProcess, timeout: number): Promise<Comm
 interface CommandPlan {command: string; timeout: number; cwd: string}
 async function prepareCommand(params: unknown, context: ToolExecutionContext | undefined): Promise<CommandPlan | ToolResult> {
   if (!await agentCommandsOn(context?.accessOwnerId ?? context?.userId)) return text('Running commands is off on this computer. The owner can turn it on in Settings › Permissions › Agents can run commands.', 'agent_commands_off');
+  const raw = params && typeof params === 'object' ? (params as Record<string, unknown>).command : undefined;
+  if (typeof raw === 'string' && raw.length > MAX_COMMAND) return text(`This command is ${raw.length} characters; one command may be at most ${MAX_COMMAND}. Split the work into smaller commands (for example, write a file in one command and use it in the next), then call again.`, 'command_too_long');
   const plan = readParams(params);
   if (!plan) return text('Give one command as text (and an optional timeout in milliseconds).', 'invalid_command');
   const cwd = projectCwd(context);
@@ -259,6 +264,8 @@ export const runCommandTool: Tool = {
 export const runCommandOwnerTool: Tool = {
   name: 'run_command_owner',
   requiresApproval: true,
+  // Commands off, a command too long or no project folder: say so at once, never show a Run card that cannot run.
+  async beforeApproval(params, context) { const plan = await prepareCommand(params, context); return 'command' in plan ? null : plan; },
   description: 'Ask the owner to run any other command (builds, tests, installs, pipes, delete, push, outside the folder) in this chat’s project folder. Girru shows the exact command with a Run button; it runs only after the owner presses it.',
   input_schema: schema as any,
   async execute(params, context) {

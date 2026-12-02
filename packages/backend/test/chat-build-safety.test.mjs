@@ -151,6 +151,31 @@ test('an approval the owner decides returns into the chat: the conversation cont
   assert.equal(sent.length, 1, 'the approved call never runs twice');
 });
 
+test('a request left waiting from an earlier reply does not stop the chat from continuing after a later OK', async () => {
+  const c = await newConversation();
+  const ask = async (to) => {
+    script.push(
+      [{ message: { content: '', tool_calls: [{ function: { name: 'x_send_note', arguments: { to } } }] } }, { done: true }],
+      [{ message: { content: 'It waits for your approval.' } }, { done: true }],
+    );
+    const runId = rid();
+    assert.equal((await call('b-owner', 'POST', `/api/chat/conversations/${c.id}/runs`, { runId, message: `Send ${to} a note` })).statusCode, 202);
+    await ended(runId);
+    return db.prepare("SELECT id FROM tool_approvals WHERE session_id = ? AND status = 'pending' ORDER BY requested_at DESC, rowid DESC").get(c.id).id;
+  };
+  const old = await ask('carol');
+  db.prepare("UPDATE tool_approvals SET requested_at = datetime('now', '-10 minutes') WHERE id = ?").run(old);
+  const later = await ask('dave');
+  const detail = await approvals.getApprovalDetail(later);
+  script.push([{ message: { content: 'Done: the note went to dave.' } }, { done: true }]);
+  await approvals.approveAndRun(detail.id, 'b-owner', detail.paramsHash);
+  const cont = `approval-${detail.id}`;
+  for (let i = 0; i < 50 && !chatRuns.get(cont); i++) await new Promise((r) => setTimeout(r, 20));
+  assert.ok(chatRuns.get(cont), 'the chat continued although an older request still waits');
+  await ended(cont);
+  assert.equal(db.prepare('SELECT status FROM tool_approvals WHERE id = ?').get(old).status, 'pending', 'the older request is left for the owner');
+});
+
 test('model choice: a picked Claude model is used as picked; only "auto" lets the router choose', async () => {
   const chat = await import(join(backendDir, 'src/api/routes/chat.ts'));
   assert.equal(chat.AUTO_MODEL, 'auto');

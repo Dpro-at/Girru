@@ -62,6 +62,11 @@ export interface Tool {
   /** Extension tools may ask for one-time owner approval per call (S1.3); built-in risky tools always need it. */
   requiresApproval?: boolean;
   /**
+   * Checked before an approval card is shown: a result here (an error) goes back to the agent at once,
+   * so the owner is never asked to approve a call that cannot run (e.g. commands are off).
+   */
+  beforeApproval?: (params: Record<string, unknown>, context: ToolExecutionContext) => Promise<ToolResult | null>;
+  /**
    * CORE-08: safe to run again with the same input after an interruption
    * (no external side effect, or the tool dedupes by context.taskRun.idempotencyKey).
    * Ignored for tools that need approval or are exec-class. Default: not idempotent.

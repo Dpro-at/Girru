@@ -253,6 +253,9 @@ export class ToolsRegistry {
     let approvalConsumed=!!controlCapability;
     if(category&&!approvalConsumed&&(reviewerRequired||!isConfinedChannelReply(policy,toolName))){if(isWorkspaceControlTool(tool)){controlCapability=consumeControlTicket(options.approvalTicket,toolName);approvalConsumed=!!controlCapability;}else if((tool===computerTaskAcceptTool||tool===computerSyncApplyTool)){computerCapability=consumeComputerTicket(options.approvalTicket,toolName);approvalConsumed=!!computerCapability;}else approvalConsumed=consumeApprovalTicket(options.approvalTicket,toolName);}
     if (category && (reviewerRequired || !isConfinedChannelReply(policy, toolName)) && !approvalConsumed) {
+      // A call that cannot run is refused before the owner sees a card for it.
+      const early = await tool.beforeApproval?.(params, this.context).catch(() => null);
+      if (early) return early;
       try {
         return await requestApproval(tool, params, this.context, category);
       } catch (error: any) {
