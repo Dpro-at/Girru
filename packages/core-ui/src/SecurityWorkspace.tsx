@@ -1,4 +1,4 @@
-import {useEffect, useRef} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {UiIcon} from './ui-icons';
 import type {SessionClient} from './session';
@@ -18,8 +18,18 @@ function currentTheme(): 'dark' | 'light' {
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
-export function SecurityWorkspace({client, active, sidebarSlot, onBack}: {client: SessionClient; active: boolean; sidebarSlot?: HTMLElement | null; onBack: () => void}) {
+export function SecurityWorkspace({client, active, sidebarSlot, onBack, onInstall}: {client: SessionClient; active: boolean; sidebarSlot?: HTMLElement | null; onBack: () => void; onInstall?: () => void}) {
   const frame = useRef<HTMLIFrameElement>(null);
+  // SEC-EMPTY-01: without the Security app the frame would show a blocked page; say so and offer the Store.
+  const [installed, setInstalled] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!active) return;
+    let live = true;
+    client.request({method: 'GET', path: '/api/apps'} as never)
+      .then(r => { if (live) setInstalled(r.status === 200 ? ((r.body as {items?: {id: string}[]}).items ?? []).some(x => x.id === 'app:waf-security') : null); })
+      .catch(() => { if (live) setInstalled(null); });
+    return () => { live = false; };
+  }, [client, active]);
 
   useEffect(() => {
     const origin = window.location.origin;
@@ -49,7 +59,13 @@ export function SecurityWorkspace({client, active, sidebarSlot, onBack}: {client
   return (
     <section className="security-workspace" aria-label="Security" style={{display: 'flex', height: '100%', minHeight: 0}}>
       {active && (sidebarSlot ? createPortal(nav, sidebarSlot) : <aside className="security-fallback-sidebar">{nav}</aside>)}
-      <iframe
+      {installed === false ? (
+        <div className="dk-empty security-missing" style={{flex: 1, display: 'grid', placeContent: 'center', justifyItems: 'center', gap: 12}}>
+          <UiIcon name="shield" size={28}/>
+          <p>Security is not installed.</p>
+          {onInstall && <button type="button" className="primary" onClick={onInstall}><UiIcon name="store" size={15}/>Install</button>}
+        </div>
+      ) : installed === null ? <div style={{flex: 1}}/> : <iframe
         ref={frame}
         title="Security"
         src={UI_PATH}
@@ -57,7 +73,7 @@ export function SecurityWorkspace({client, active, sidebarSlot, onBack}: {client
         // The embedded page is first-party (served by this Girru) but kept sandboxed to scripts and
         // same-origin only — no top navigation, popups, downloads or form posts elsewhere.
         sandbox="allow-scripts allow-same-origin"
-      />
+      />}
     </section>
   );
 }
