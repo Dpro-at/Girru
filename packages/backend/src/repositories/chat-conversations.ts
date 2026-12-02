@@ -254,13 +254,25 @@ export async function addAssistantMessage(sessionId: string, input: { runId: str
 
 /** CHAT-BUILD-01 stage 3 (CH5): a folder added to a project besides its main one; read only unless `write`. */
 export interface ProjectFolder { path: string; write: boolean }
-export interface Project { id: string; name: string; slug: string; folder: string | null; repoUrl: string | null; createdAt: string; updatedAt: string; folders: ProjectFolder[] }
-interface ProjectRow { id: string; user_id: string; name: string; slug: string; folder: string | null; repo_url: string | null; created_at: string; updated_at: string; extra_folders?: string | null }
+/** PROJECT-CHAT-01: `departments` (ids, the first is the memory home) and `readers` (agent ids; [] = every agent). */
+export interface Project { id: string; name: string; slug: string; folder: string | null; repoUrl: string | null; createdAt: string; updatedAt: string; folders: ProjectFolder[]; description: string; departments: string[]; readers: string[] }
+interface ProjectRow { id: string; user_id: string; name: string; slug: string; folder: string | null; repo_url: string | null; created_at: string; updated_at: string; extra_folders?: string | null; description?: string | null; departments?: string | null; readers?: string | null }
 const MAX_FOLDERS = 8;
 function parseFolders(raw: string | null | undefined): ProjectFolder[] {
   try { const v = JSON.parse(raw ?? '[]'); return Array.isArray(v) ? v.filter((f) => f && typeof f.path === 'string').slice(0, MAX_FOLDERS).map((f) => ({ path: f.path, write: f.write === true })) : []; } catch { return []; }
 }
-const toProject = (r: ProjectRow): Project => ({ id: r.id, name: r.name, slug: r.slug, folder: r.folder, repoUrl: r.repo_url, createdAt: r.created_at, updatedAt: r.updated_at, folders: parseFolders(r.extra_folders) });
+const ID_LIST = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
+function parseIds(raw: string | null | undefined): string[] {
+  try { const v = JSON.parse(raw ?? '[]'); return Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && ID_LIST.test(x)))].slice(0, 200) : []; } catch { return []; }
+}
+const toProject = (r: ProjectRow): Project => ({ id: r.id, name: r.name, slug: r.slug, folder: r.folder, repoUrl: r.repo_url, createdAt: r.created_at, updatedAt: r.updated_at, folders: parseFolders(r.extra_folders),
+  description: r.description ?? '', departments: parseIds(r.departments), readers: parseIds(r.readers) });
+/** PROJECT-CHAT-01: a checked id list (departments or agents); existence is checked by the caller. */
+export function checkIds(list: unknown, what: string): string[] {
+  if (!Array.isArray(list) || list.length > 200 || !list.every((x) => typeof x === 'string' && ID_LIST.test(x))) throw new ProjectInputError(`${what} must be a list of ids`);
+  return [...new Set(list as string[])];
+}
+const cleanDescription = (d: string) => d.replace(/\s+/g, ' ').trim().slice(0, 500);
 /** Checked added folders: real directories, not the main folder, no repeats. */
 export function checkFolders(list: unknown, main: string | null): ProjectFolder[] {
   if (!Array.isArray(list) || list.length > MAX_FOLDERS) throw new ProjectInputError(`A project can have at most ${MAX_FOLDERS} added folders`);
@@ -307,7 +319,7 @@ export async function findProject(userId: string, id: string): Promise<Project |
   return r ? toProject(r) : undefined;
 }
 
-export async function createProject(userId: string, input: { name: string; folder?: string | null; repoUrl?: string | null; folders?: unknown }): Promise<Project> {
+export async function createProject(userId: string, input: { name: string; folder?: string | null; repoUrl?: string | null; folders?: unknown; description?: string; departments?: unknown; readers?: unknown }): Promise<Project> {
   const name = input.name.trim().slice(0, 80);
   if (!name) throw new ProjectInputError('Give the project a name');
   const folder = input.folder?.trim() ? checkFolder(input.folder) : null;
@@ -317,11 +329,14 @@ export async function createProject(userId: string, input: { name: string; folde
   for (let n = 2; await q.one('SELECT 1 AS x FROM chat_projects WHERE user_id = ? AND slug = ?', userId, slug); n++) slug = `${projectSlug(name)}-${n}`;
   const id = randomUUID();
   const folders = input.folders === undefined ? [] : checkFolders(input.folders, folder);
-  await q.run('INSERT INTO chat_projects (id, user_id, name, slug, folder, repo_url, extra_folders) VALUES (?, ?, ?, ?, ?, ?, ?)', id, userId, name, slug, folder, repo, JSON.stringify(folders));
+  const departments = input.departments === undefined ? [] : checkIds(input.departments, 'departments');
+  const readers = input.readers === undefined ? [] : checkIds(input.readers, 'readers');
+  await q.run('INSERT INTO chat_projects (id, user_id, name, slug, folder, repo_url, extra_folders, description, departments, readers) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', id, userId, name, slug, folder, repo, JSON.stringify(folders),
+    cleanDescription(input.description ?? '') || null, JSON.stringify(departments), JSON.stringify(readers));
   return (await findProject(userId, id))!;
 }
 
-export async function patchProject(userId: string, id: string, patch: { name?: string; folder?: string | null; repoUrl?: string | null; folders?: unknown }): Promise<Project | undefined> {
+export async function patchProject(userId: string, id: string, patch: { name?: string; folder?: string | null; repoUrl?: string | null; folders?: unknown; description?: string | null; departments?: unknown; readers?: unknown }): Promise<Project | undefined> {
   const fields: string[] = []; const params: Array<string | null> = [];
   if (patch.name !== undefined) { const n = patch.name.trim().slice(0, 80); if (!n) throw new ProjectInputError('Give the project a name'); fields.push('name = ?'); params.push(n); }
   if (patch.folder !== undefined) { fields.push('folder = ?'); params.push(patch.folder?.trim() ? checkFolder(patch.folder) : null); }
@@ -330,6 +345,9 @@ export async function patchProject(userId: string, id: string, patch: { name?: s
     const main = patch.folder !== undefined ? (patch.folder?.trim() ? checkFolder(patch.folder) : null) : (await findProject(userId, id))?.folder ?? null;
     fields.push('extra_folders = ?'); params.push(JSON.stringify(checkFolders(patch.folders, main)));
   }
+  if (patch.description !== undefined) { fields.push('description = ?'); params.push(cleanDescription(patch.description ?? '') || null); }
+  if (patch.departments !== undefined) { fields.push('departments = ?'); params.push(JSON.stringify(checkIds(patch.departments, 'departments'))); }
+  if (patch.readers !== undefined) { fields.push('readers = ?'); params.push(JSON.stringify(checkIds(patch.readers, 'readers'))); }
   if (fields.length) await q.run(`UPDATE chat_projects SET ${fields.join(', ')}, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ?`, ...params, id, userId);
   return findProject(userId, id);
 }

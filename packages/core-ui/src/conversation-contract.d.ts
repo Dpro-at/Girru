@@ -1,6 +1,12 @@
 export const CONVERSATIONS_PATH: '/api/chat/conversations';
 export const PROJECTS_PATH: '/api/chat/projects';
-export type WireProject = { id: string; name: string; slug: string; folder: string | null; repoUrl: string | null; folders?: { path: string; write: boolean }[] };
+export type WireProject = { id: string; name: string; slug: string; folder: string | null; repoUrl: string | null; folders?: { path: string; write: boolean }[]; description?: string; departments?: string[]; readers?: string[] };
+export const PROJECT_PROPOSE_PATH: '/api/chat/projects/propose';
+export const PROJECT_OPTIONS_PATH: '/api/chat/project-options';
+/** PROJECT-CHAT-01: what a folder would become; `everyone` = every agent reads it. */
+export type WireNamed = { id: string; name: string };
+export type WireProjectProposal = { folder: string; name: string; description: string; departments: WireNamed[]; readers: WireNamed[]; everyone: boolean; existing: WireNamed | null; unknown: string[]; kinds: string[] };
+export type WireProjectOptions = { departments: WireNamed[]; agents: (WireNamed & { departmentId: string | null; primary: boolean })[] };
 export type ChatMode = 'auto' | 'ask' | 'accept_edits' | 'plan';
 export type ChatThinking = 'quick' | 'normal' | 'deep';
 export const CHAT_MODES: readonly ChatMode[];
@@ -30,7 +36,7 @@ export const RUN_IDLE_MS: number;
 export const RUN_FRAME_BYTES: number;
 export function validRunId(x: unknown): x is string;
 export type ConversationPath =
-  | { kind: 'list' | 'projects' | 'transcribe' | 'approval' | 'folder-picker' | 'sidebar' | 'panel' | 'last' | 'chat-settings' } | { kind: 'chat-usage' | 'chat-team' | 'chat-schedule' | 'chat-stop'; id: string } | { kind: 'app-stop'; id: string; run: string } | { kind: 'variables'; id: string } | { kind: 'variable'; id: string; name: string } | { kind: 'one' | 'messages' | 'runs' | 'project' | 'project-git' | 'project-pr'; id: string }
+  | { kind: 'list' | 'projects' | 'transcribe' | 'approval' | 'folder-picker' | 'sidebar' | 'panel' | 'last' | 'chat-settings' | 'project-propose' | 'project-options' } | { kind: 'chat-usage' | 'chat-team' | 'chat-schedule' | 'chat-stop'; id: string } | { kind: 'app-stop'; id: string; run: string } | { kind: 'variables'; id: string } | { kind: 'variable'; id: string; name: string } | { kind: 'one' | 'messages' | 'runs' | 'project' | 'project-git' | 'project-pr'; id: string }
   | { kind: 'images'; id: string } | { kind: 'image'; id: string; image: string } | { kind: 'events'; run: string; after: number } | { kind: 'stop'; run: string }
   | {kind:'reply-changes';id:string;messageId:string} | {kind:'reply-diff';id:string;messageId:string;rel:string}
   | { kind: 'project-changes'; id: string } | { kind: 'project-diff' | 'project-tree' | 'project-file' | 'project-pdf'; id: string; rel: string };

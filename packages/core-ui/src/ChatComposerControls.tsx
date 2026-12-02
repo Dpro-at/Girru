@@ -7,7 +7,7 @@ import type { CSSProperties } from 'react';
 import { chatPlace } from './chat-place';
 import { createPortal } from 'react-dom';
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
-import type { ConversationsController, ModelOption } from './conversations';
+import type { ConversationsController, ModelOption, ProjectOptions } from './conversations';
 import { canThink } from './conversations';
 import type { ChatMode, ChatThinking } from './conversation-contract.js';
 import { ProjectFolderPicker } from './ProjectFolderPicker';
@@ -251,7 +251,12 @@ export async function chooseProjectDirectories(multiple: boolean, bridge?: {choo
   return [...new Set(paths.filter(p=>typeof p==='string'&&p.length>0&&p.length<=4096&&!p.includes('\0')&&/^(?:\/|[A-Za-z]:[\/\\]|\\\\)/.test(p)))].slice(0,multiple?8:1);
 }
 
-/** New project / Folders and variables…: name, folders (main + added, read only or read and write) and encrypted variables. */
+/**
+ * New project / Folders and variables…. PROJECT-CHAT-01: New project asks only for the folder;
+ * the name, description, departments and readers are filled from it (the same proposal as the
+ * chat card). The project's settings keep every field: name, description, departments, who may
+ * read it, folders (main + added, read only or read and write) and encrypted variables.
+ */
 export function ProjectSheet({ controller, id, folder, onClose }: { controller: ConversationsController; id: string | null; folder?: string; onClose: () => void }) {
   const s = controller.getSnapshot();
   const current = id ? s.projects.find(p => p.id === id) : undefined;
@@ -266,7 +271,12 @@ export function ProjectSheet({ controller, id, folder, onClose }: { controller: 
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [description, setDescription] = useState(current?.description ?? '');
+  const [departments, setDepartments] = useState<string[]>(current?.departments ?? []);
+  const [readers, setReaders] = useState<string[]>(current?.readers ?? []);
+  const [options, setOptions] = useState<ProjectOptions | null>(null);
   useEffect(() => { if (id) void controller.variables(id).then(v => setVars(v ?? [])); }, [controller, id]);
+  useEffect(() => { if (id) void controller.projectOptions().then(setOptions); }, [controller, id]);
   const [choosing,setChoosing]=useState(false);
   const present=useRef(true);
   useEffect(()=>{present.current=true;return()=>{present.current=false;};},[]);
@@ -287,9 +297,17 @@ export function ProjectSheet({ controller, id, folder, onClose }: { controller: 
   const [saved, setSaved] = useState<string | null>(id);
   const save = async () => {
     setBusy(true); setError(null);
-    const input = { name, folder: main, repoUrl: current?.repoUrl ?? '', folders };
+    // PROJECT-CHAT-01: a new project is the folder's proposal (name, description, departments, readers).
+    let input: Parameters<ConversationsController['createProject']>[0];
+    if (saved) input = { name, folder: main, repoUrl: current?.repoUrl ?? '', folders, description, departments, readers };
+    else {
+      const p = await controller.proposeProject({ folder: main });
+      if (typeof p === 'string') { setBusy(false); setError(p); return; }
+      if (p.existing) { setBusy(false); setError(`This folder is already the project ${p.existing.name}.`); return; }
+      input = { name: p.name, folder: main, folders, description: p.description, departments: p.departments.map(d => d.id), readers: p.everyone ? [] : p.readers.map(r => r.id) };
+    }
     // Once created, the sheet edits that project (a second Save never makes a copy).
-    const err = saved ? await controller.editProject(saved, input) : await controller.createProject(input);
+    const err = saved ? await controller.editProject(saved, { ...input, name: input.name ?? name, repoUrl: input.repoUrl ?? '' }) : await controller.createProject(input);
     if (err) { setBusy(false); setError(err); return; }
     const pid = saved ?? controller.lastCreatedProject;
     if (pid) setSaved(pid);
@@ -305,8 +323,19 @@ export function ProjectSheet({ controller, id, folder, onClose }: { controller: 
       : <button type="button" className="link-button danger" onClick={() => setConfirmDelete(true)}>Delete project…</button>)}
     <span className="dk-spacer"/>
     <button type="button" onClick={onClose}>Cancel</button>
-    <button type="button" className="primary" disabled={busy || choosing || !name.trim() || !main} onClick={() => void save()}>{id ? 'Save' : 'Create project'}</button></>}>
-    <label className="sheet-field"><span>Name</span><input autoFocus value={name} maxLength={80} onChange={e => setName(e.target.value)} placeholder="Project name"/></label>
+    <button type="button" className="primary" disabled={busy || choosing || (!!id && !name.trim()) || !main} onClick={() => void save()}>{id ? 'Save' : busy ? 'Making…' : 'Create project'}</button></>}>
+    {!id && <div className="sheet-field"><span>Folder</span>
+      <div className="sheet-folders">
+        <div className="sheet-folder"><UiIcon name="folder" size={14}/><span className="pop-text"><b>{main ? folderName(main) : 'Choose a folder'}</b><small dir="ltr">{main || 'The folder this project works in'}</small></span>
+          <button type="button" className="link-button" disabled={choosing} onClick={() => void choose('main')}>{main ? 'Change…' : 'Choose…'}</button></div>
+      </div>
+      <small className="fine-print">The name, description, departments and who may read it are filled from the folder. Change them later in the project’s settings.</small></div>}
+    {id && <><label className="sheet-field"><span>Name</span><input autoFocus value={name} maxLength={80} onChange={e => setName(e.target.value)} placeholder="Project name"/></label>
+    <label className="sheet-field"><span>Description</span><textarea rows={2} value={description} maxLength={500} onChange={e => setDescription(e.target.value)} placeholder="What this project is"/></label>
+    {options && <div className="sheet-field"><span>Departments <small className="fine-print">the first is where its memory sits</small></span>
+      <div className="project-offer-picks">{options.departments.map(d => <label key={d.id}><input type="checkbox" checked={departments.includes(d.id)} onChange={() => setDepartments(departments.includes(d.id) ? departments.filter(x => x !== d.id) : [...departments, d.id])}/>{d.name}</label>)}</div></div>}
+    {options && <div className="sheet-field"><span>Who may read it <small className="fine-print">none ticked = every agent</small></span>
+      <div className="project-offer-picks">{options.agents.map(a => <label key={a.id}><input type="checkbox" checked={readers.includes(a.id)} onChange={() => setReaders(readers.includes(a.id) ? readers.filter(x => x !== a.id) : [...readers, a.id])}/>{a.name}</label>)}</div></div>}
     <div className="sheet-field"><span>Folders <button type="button" className="link-button" onClick={() => void choose('add')} disabled={!main||choosing||folders.length>=8}><UiIcon name="plus" size={11}/>Add</button></span>
       <div className="sheet-folders">
         <div className="sheet-folder"><UiIcon name="folder" size={14}/><span className="pop-text"><b>{main ? `${folderName(main)} · main folder` : 'Main folder'}</b><small dir="ltr">{main || 'Choose the folder this project works in'}</small></span>
@@ -324,7 +353,7 @@ export function ProjectSheet({ controller, id, folder, onClose }: { controller: 
       {draftVars.map((v, i) => <div key={i} className="sheet-var"><input aria-label="Variable name" placeholder="NAME" dir="ltr" value={v.name} maxLength={64} onChange={e => setDraftVars(draftVars.map((x, j) => (j === i ? { ...x, name: e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, '_') } : x)))}/>
         <input aria-label="Variable value" type="password" placeholder="Value" value={v.value} maxLength={8000} autoComplete="off" onChange={e => setDraftVars(draftVars.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))}/>
         <button type="button" className="row-tool" aria-label="Remove" onClick={() => setDraftVars(draftVars.filter((_, j) => j !== i))}><UiIcon name="close" size={12}/></button></div>)}
-    </div>
+    </div></>}
     {error && <p className="project-error" role="alert">{error}</p>}
     {picking && <ProjectFolderPicker controller={controller} onClose={() => setPicking(null)} onSelect={p => {
       applyFolders(picking,[p]);

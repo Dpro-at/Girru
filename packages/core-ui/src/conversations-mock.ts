@@ -4,7 +4,7 @@ import { searchPath } from './chat-search-contract.js';
 import { exportPath } from './chat-export-contract.js';
 
 type Msg = { id: string; role: 'user' | 'assistant'; content: string; parts: unknown[] | null; status: 'complete' | 'stopped' | 'error'; runId: string | null; durationMs: number | null; createdAt: string; agentId?: string };
-type Proj = { id: string; name: string; slug: string; folder: string | null; repoUrl: string | null };
+type Proj = { id: string; name: string; slug: string; folder: string | null; repoUrl: string | null; description?: string; departments?: string[]; readers?: string[] };
 type Conv = { queued?: { key: string; text: string }[]; id: string; title: string | null; agentId: string | null; projectId: string | null; pinned: boolean; preview: string; createdAt: string; updatedAt: string; messages: Msg[]; order: number };
 type Run = { id: string; conv: Conv; events: Record<string, unknown>[]; done: boolean; stopped: boolean; started: number; agentId?: string };
 
@@ -17,6 +17,9 @@ const ANSWER = [
   '```ts\nexport function greet(name: string) {\n  return `Hello, ${name}`;\n}\n```\n\n',
   '- [x] Read the notes\n- [ ] Send the summary\n\nمرحباً — Arabic text aligns on its own.',
 ];
+
+const PRACTICE_PROJECT_OPTIONS = { departments: [{ id: 'general', name: 'General' }, { id: 'dept-dev', name: 'Development' }, { id: 'dept-mkt', name: 'Marketing' }],
+  agents: [{ id: 'main', name: 'Main Agent', departmentId: null, primary: true }, { id: 'coder', name: 'Coder', departmentId: 'dept-dev', primary: false }, { id: 'writer', name: 'Writer', departmentId: 'dept-mkt', primary: false }] };
 
 /** Fictional, in-memory conversations and runs for offline practice and tests. Never a live fallback. */
 export function createConversationsMock(options: { stepMs?: number } = {}) {
@@ -136,10 +139,23 @@ export function createConversationsMock(options: { stepMs?: number } = {}) {
     const body = request.body as Record<string, any> | undefined;
     if (!p) return { status: 404, body: { code: 'not_found' } };
     if (p.kind === 'sidebar') { if (request.method === 'PUT') sidebar = { ...sidebar, ...body }; return { status: 200, body: { sidebar } }; }
+    // PROJECT-CHAT-01: a fictional proposal for a folder (practice lists only).
+    if (p.kind === 'project-options') return { status: 200, body: { options: PRACTICE_PROJECT_OPTIONS } };
+    if (p.kind === 'project-propose') {
+      const folder = String(body?.folder ?? '');
+      if (!folder.startsWith('/') && !folder.startsWith('~/')) return { status: 400, body: { code: 'invalid_project' } };
+      const base = folder.split('/').filter(Boolean).at(-1) ?? 'project';
+      const existing = [...projects.values()].find(x => x.folder === folder);
+      const depts = PRACTICE_PROJECT_OPTIONS.departments.filter(d => (body?.departments ?? ['Development']).includes(d.name) || (body?.departments ?? []).includes(d.id));
+      return { status: 200, body: { proposal: { folder, name: body?.name ?? base.charAt(0).toUpperCase() + base.slice(1), description: body?.description ?? 'A practice project.', departments: depts,
+        readers: PRACTICE_PROJECT_OPTIONS.agents.filter(a => a.primary || a.departmentId === 'dept-dev'), everyone: false, existing: existing ? { id: existing.id, name: existing.name } : null, unknown: [], facts: { kinds: ['code'] } } } };
+    }
     if (p.kind === 'projects') {
       if (request.method === 'GET') return { status: 200, body: { projects: [...projects.values()] } };
       if (body?.folder && !String(body.folder).startsWith('/')) return { status: 400, body: { code: 'invalid_project' } };
-      const pr: Proj = { id: `proj-${String(++n).padStart(8, '0')}`, name: body!.name.trim(), slug: body!.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-'), folder: body?.folder || null, repoUrl: body?.repoUrl || null };
+      const name = String(body?.name ?? String(body?.folder ?? '').split('/').filter(Boolean).at(-1) ?? 'Project').trim();
+      const pr: Proj = { id: `proj-${String(++n).padStart(8, '0')}`, name, slug: name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), folder: body?.folder || null, repoUrl: body?.repoUrl || null,
+        description: body?.description ?? '', departments: body?.departments ?? [], readers: body?.readers ?? [] };
       projects.set(pr.id, pr); return { status: 201, body: { project: pr } };
     }
     if(p.kind==='reply-changes')return{status:200,body:{branch:null,notGit:false,truncated:false,changes:[{path:'src/app.ts',status:'modified',added:2,removed:1},{path:'notes/plan.md',status:'added',added:3,removed:0}]}};
