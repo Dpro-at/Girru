@@ -60,12 +60,15 @@ function readSmall(root: string, name: string): string | null {
   if (SECRET_NAME.test(name) || name.includes('/') || name.includes('\\')) return null;
   const file = path.join(root, name);
   if (path.dirname(file) !== root) return null;
-  // Open first (never following a link), then check what was opened: no gap between check and read.
+  // Open first (never following a link; never waiting on a pipe or device), then check what was opened.
   let fd: number;
-  try { fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0)); } catch { return null; }
+  try { fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0)); } catch { return null; }
   try {
     const st = fs.fstatSync(fd);
-    if (!st.isFile()) return null; // links and folders are never read
+    if (!st.isFile()) return null; // folders, pipes and devices are never read
+    // Where the system has no O_NOFOLLOW (Windows), the name must still be the same plain file, not a link.
+    const named = fs.lstatSync(file, { throwIfNoEntry: false });
+    if (!named || named.isSymbolicLink() || !named.isFile() || named.dev !== st.dev || named.ino !== st.ino) return null;
     const buf = Buffer.alloc(Math.min(st.size, MAX_FILE_BYTES));
     const n = fs.readSync(fd, buf, 0, buf.length, 0);
     return buf.subarray(0, n).toString('utf8');
