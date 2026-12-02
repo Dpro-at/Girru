@@ -234,7 +234,7 @@ export function ApprovalCard({ call, who, what, onTask }: { call: ToolCall; who?
   const shown = !dock?.el ? 'inline' : !later && index === dock.index ? 'dock' : 'none';
   return <>
     {shown !== 'inline' && <p className="moment-line approval-wait" onContextMenu={menuItems.length ? e => { e.preventDefault(); more.at(e, menuItems); } : undefined}>
-      <span className="approval-wait-dot" aria-hidden="true"/>{later ? <>Waits for you: {said}.<button type="button" className="link-button" onClick={() => setLater(false)}>Answer now</button></> : <>Waits for you: {said}.</>}</p>}
+      <span className="approval-wait-dot" aria-hidden="true"/><span className="approval-wait-text" title={said}>Waits for you: {said}</span>{later && <button type="button" className="link-button" onClick={() => setLater(false)}>Answer now</button>}</p>}
     {shown === 'inline' ? box : shown === 'dock' && dock?.el ? createPortal(box, dock.el) : null}
     <ContextMenu menu={more.menu} onClose={more.close}/>
     {task !== null && detail && <DocumentEditor title={what ? `Change the task · ${what}` : 'Change the task'} files={[{ id: 'task', name: 'Task.md', content: task }]} maxLength={TASK_MAX}

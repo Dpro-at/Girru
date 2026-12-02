@@ -4597,3 +4597,6 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .app-shell .moment-card[data-tone="needs"], .shell[data-theme="dark"] .app-shell .moment-card[data-tone="needs"], .app-shell[data-theme="dark"] .moment-card[data-tone="needs"],
 .shell[data-theme="dark"] .app-shell .moment-card.handoff[data-tone=needs], .app-shell[data-theme="dark"] .moment-card.handoff[data-tone=needs] { background:var(--row-hover); box-shadow:none; color:inherit; }
 .app-shell .moment-card.handoff[data-tone=needs] .handoff-verb { color:inherit; }
+.app-shell .moment-line.approval-wait { flex-wrap:nowrap; }
+.app-shell .approval-wait-text { flex:0 1 auto; min-inline-size:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.app-shell .moment-line.approval-wait > .link-button { flex:none; }
