@@ -4600,3 +4600,7 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .app-shell .moment-line.approval-wait { flex-wrap:nowrap; }
 .app-shell .approval-wait-text { flex:0 1 auto; min-inline-size:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .app-shell .moment-line.approval-wait > .link-button { flex:none; }
+/* CH16 D4: the Approvals inspector answers in the same calm box. */
+.app-shell .approval-decision > .approval-box { margin:0; }
+.app-shell .approval-decision .approval-box .approval-review-check { font-size:12.5px; color:var(--text-2); }
+.app-shell .approval-decision .approval-box-ask .approval-edit-task { flex-basis:100%; margin:0; }

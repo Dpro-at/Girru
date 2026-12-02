@@ -15,7 +15,7 @@ test('1: request rows have a right-click menu whose Allow once and Reject use th
  // Allow once runs the same allow() as the button (which opens the code sheet when needed) and only when the button could.
  assert.match(s,/shortcut:'A',disabled:!here\|\|!canAllow,run:allow\}/);
  assert.match(s,/shortcut:'R',disabled:!here\|\|!canReject,run:\(\)=>void decide\('deny'\)\}/);
- assert.match(s,/<button title="Reject \(R\)" disabled=\{!canReject\}/);
+ assert.match(s,/<button className="approval-other" title="Reject \(R\)" disabled=\{!canReject\}/);
  assert.match(s,/label:'Show the exact request'/);
  assert.match(s,/<ContextMenu menu=\{menu\.menu\}/);
 });
