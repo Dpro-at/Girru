@@ -71,10 +71,12 @@ function watchSources({ dirs, onChange, debounceMs = 400, watch = fs.watch }) {
 
 /** The installed app's profile folder (settings, workspace, logs) on this system. */
 function installedProfile({ platform = process.platform, env = process.env, home = require('node:os').homedir() } = {}) {
-  if (env.GIRRU_REAL_PROFILE) return path.resolve(env.GIRRU_REAL_PROFILE);
-  if (platform === 'darwin') return path.join(home, 'Library', 'Application Support', 'Dpro');
-  if (platform === 'win32') return path.join(env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'Dpro');
-  return path.join(env.XDG_CONFIG_HOME || path.join(home, '.config'), 'Dpro');
+  // The path rules of the system asked for, not of the one running this (a test on Windows asks for macOS).
+  const p = platform === 'win32' ? path.win32 : path.posix;
+  if (env.GIRRU_REAL_PROFILE) return p.resolve(env.GIRRU_REAL_PROFILE);
+  if (platform === 'darwin') return p.join(home, 'Library', 'Application Support', 'Dpro');
+  if (platform === 'win32') return p.join(env.APPDATA || p.join(home, 'AppData', 'Roaming'), 'Dpro');
+  return p.join(env.XDG_CONFIG_HOME || p.join(home, '.config'), 'Dpro');
 }
 /** Caches and locks the copy does not need; the browser rebuilds them. */
 const SKIP_IN_COPY = new Set(['Cache', 'Code Cache', 'GPUCache', 'DawnGraphiteCache', 'DawnWebGPUCache', 'GraphiteDawnCache', 'GPUPersistentCache', 'Shared Dictionary', 'blob_storage', 'SingletonLock', 'SingletonSocket', 'SingletonCookie', 'lockfile', 'logs', 'workspace-discovery.json']);
