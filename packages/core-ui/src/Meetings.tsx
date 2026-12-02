@@ -38,7 +38,8 @@ export function MeetingRoster({ client, meetingId, departments, headsOnly, selec
 function ReviewMeeting({ client, meeting, onClose, onChanged, onOpenCard }: { client: SessionClient; meeting: MeetingRecord; onClose: () => void; onChanged: (m: MeetingRecord) => void; onOpenCard?: (board: string, card: string) => void }) {
  const [summary, setSummary] = useState(meeting.summary), [decisions, setDecisions] = useState<MeetingDecision[]>(meeting.decisions.map(d => ({ ...d }))), [version, setVersion] = useState(meeting.version), [boards, setBoards] = useState<{ id: string; name: string }[]>([]), [boardId, setBoardId] = useState(''), [assign, setAssign] = useState<string | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState(''), [filter, setFilter] = useState(''), [department, setDepartment] = useState('');
  const [removed, setRemoved] = useState<MeetingDecision | null>(null);
- const completed = meeting.state === 'completed', selected = decisions.filter(d => d.enabled), missing = selected.some(d => !d.agentId);
+ // Tasks approved one by one in the side panel are already on the board and are not created again.
+ const completed = meeting.state === 'completed', selected = decisions.filter(d => d.enabled && !d.cardId), missing = selected.some(d => !d.agentId);
  useEffect(() => { let active = true; void client.request({ method: 'GET', path: '/api/boards' }).then(r => { const values = (r.body as { boards?: { id: string; name: string; archived?: boolean }[] }).boards?.filter(b => !b.archived) ?? []; if (active) { setBoards(values); setBoardId(values[0]?.id ?? ''); } }).catch(() => { if (active) setError('Task boards could not be loaded.'); }); return () => { active = false; }; }, [client]);
  const change = (id: string, patch: Partial<MeetingDecision>) => setDecisions(old => old.map(d => d.id === id ? { ...d, ...patch } : d));
  async function save(approve: boolean) { if (busy) return; setBusy(true); setError(''); try { const payload = decisions.map(({ boardId: _board, cardId: _card, ...d }) => d); const r = await meetingRequest(client, 'PUT', `${ROOT}/${meeting.id}/decisions`, { expectedVersion: version, summary, decisions: payload }); setVersion(r.meeting.version); onChanged(r.meeting); if (approve) { const approved = await meetingRequest(client, 'POST', `${ROOT}/${meeting.id}/approve`, { expectedVersion: r.meeting.version, boardId }); onChanged(approved.meeting); onClose(); } } catch (e) { setError((e as Error).message); } finally { setBusy(false); } }
@@ -110,7 +111,8 @@ export function PhoneMeetingBar({ client, controller, active = true }: { client:
   return () => { live = false; clearInterval(timer); };
  }, [client, chat.activeId, active, chat.meetingRevision]);
  if (!meeting) return null;
- const decided = meeting.decisions.filter(d => d.enabled);
+ // A live meeting's open proposals are not decided yet; only tasks already on the board are.
+ const decided = meeting.decisions.filter(d => d.enabled && (d.cardId || meeting.state === 'review' || meeting.state === 'completed'));
  return <>
   <button type="button" className="phone-meeting-bar" data-state={meeting.state} aria-label={`Meeting in this chat: ${meeting.title}, ${stateWords(meeting)}. Open`} onClick={() => setOpen(true)}>
    <span className="phone-meeting-dot" aria-hidden="true"/>

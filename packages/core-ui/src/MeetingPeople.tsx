@@ -12,6 +12,7 @@ import type { MeetingAgent, MeetingRecord, MeetingSelection } from './meetings-c
 import { Avatar, ContextMenu, useMenu } from './desktop-ui';
 import { UiIcon } from './ui-icons';
 import { meetingRequest } from './Meetings';
+import { DepartmentBadge } from './DepartmentBadge';
 
 type Department = { name: string; total: number; heads: number };
 export type InviteScope = 'all' | 'departments';
@@ -72,6 +73,7 @@ export function MeetingPeople({ client, meeting, onChanged, onAnswer, onClose, i
       </button>)}
       {meeting.count > present.length && present.length > 0 && <p className="meeting-fine">and {(meeting.count - present.length).toLocaleString()} more</p>}
     </div>
+    <MeetingProposals client={client} meeting={meeting} onChanged={onChanged}/>
     {error && <p className="meeting-notice" role="alert">{error}</p>}
     {live && inviting && <InvitePicker client={client} initialScope={scope} busy={busy} onCancel={closePicker}
       onInvite={async (pick, what) => { if (await change('invite', pick, r => r.joined ? `Invited ${r.joined} ${what}` : 'They are already here')) closePicker(); }}/>}
@@ -82,6 +84,35 @@ export function MeetingPeople({ client, meeting, onChanged, onAnswer, onClose, i
     </footer>}
     <ContextMenu menu={menu.menu} onClose={menu.close}/>
   </aside>;
+}
+
+/**
+ * MEET-TASKS-01: problems and decisions from the meeting summary, each a proposed task with its
+ * department. One click adds it to that department's board; Dismiss hides it for good.
+ */
+export function MeetingProposals({ client, meeting, onChanged }: { client: SessionClient; meeting: MeetingRecord; onChanged: (m: MeetingRecord) => void }) {
+  const [busy, setBusy] = useState<string | null>(null), [error, setError] = useState(''), [note, setNote] = useState('');
+  const open = meeting.decisions.filter(d => !d.cardId), added = meeting.decisions.length - open.length;
+  async function act(id: string, verb: 'approve' | 'dismiss', title: string) {
+    if (busy) return; setBusy(id); setError(''); setNote('');
+    try {
+      const r = await meetingRequest(client, 'POST', `/api/meetings/${encodeURIComponent(meeting.id)}/decisions/${encodeURIComponent(id)}/${verb}`, {});
+      onChanged(r.meeting); setNote(verb === 'approve' ? `“${title}” added to the board` : 'Dismissed');
+    } catch (e) { setError((e as Error).message); } finally { setBusy(null); }
+  }
+  if (!open.length && !added && !meeting.reviewReady) return null;
+  return <section className="meeting-proposals" aria-label="Proposed tasks">
+    <h3>Proposed tasks</h3>
+    {!open.length && <p className="meeting-fine">{added ? 'Every proposed task is on the board.' : 'The summary found no problem or decision to act on.'}</p>}
+    <div role="list">{open.map(d => <div key={d.id} role="listitem" className="meeting-proposal" title={d.description || undefined}>
+      <span><b dir="auto">{d.title}</b><small>{d.department ? <DepartmentBadge department={d.department}/> : 'No department'}{d.description ? <> · <span dir="auto">{d.description}</span></> : null}</small></span>
+      <button type="button" className="tool" disabled={!!busy} aria-label={`Add “${d.title}” to the board`} title={d.department ? `Add to the ${departmentLabel(d.department)} board` : 'Add to the company board'} onClick={() => void act(d.id, 'approve', d.title)}><UiIcon name="check" size={14}/></button>
+      <button type="button" className="tool" disabled={!!busy} aria-label={`Dismiss “${d.title}”`} title="Dismiss" onClick={() => void act(d.id, 'dismiss', d.title)}><UiIcon name="close" size={14}/></button>
+    </div>)}</div>
+    {added > 0 && open.length > 0 && <p className="meeting-fine">{added.toLocaleString()} already on the board</p>}
+    {note && <p className="meeting-fine" role="status">{note}</p>}
+    {error && <p className="meeting-notice" role="alert">{error}</p>}
+  </section>;
 }
 
 /** The small picker the Invite… button opens: Everyone or Departments, optionally only heads. */

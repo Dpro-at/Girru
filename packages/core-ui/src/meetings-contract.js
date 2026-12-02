@@ -19,6 +19,9 @@ export function allowedMeetings(method,path,body){const r=route(path);if(!r)retu
  // MEETING-JOIN-01: one click starts a meeting with only the main agent (request id and optional project only).
  if(method==='POST'&&p==='/api/meetings'&&record(b)&&!('title' in b)&&!('objective' in b)&&!('selection' in b))return fields(b,['requestId','projectId'])&&id(b.requestId)&&(b.projectId==null||id(b.projectId));
  if(method==='POST'&&p==='/api/meetings')return fields(b,['requestId','title','objective','selection','projectId'])&&id(b.requestId)&&text(b.title,160)&&b.title.trim().length>0&&text(b.objective,4000)&&b.objective.trim().length>0&&selection(b.selection)&&(b.projectId==null||id(b.projectId));
+ // MEET-TASKS-01: one proposed task at a time (approve may name a board; dismiss takes nothing).
+ const one=/^\/api\/meetings\/[A-Za-z0-9_-]{1,64}\/decisions\/[A-Za-z0-9_-]{1,64}\/(approve|dismiss)$/.exec(p);
+ if(one)return method==='POST'&&(b===undefined||b===null||(one[1]==='approve'?fields(b,['boardId'])&&(b.boardId===undefined||id(b.boardId)):fields(b,[])));
  const m=/^\/api\/meetings\/([A-Za-z0-9_-]{1,64})\/(state|turns|review|decisions|approve|attendance)$/.exec(p);if(!m)return false;
  if(m[2]==='attendance')return method==='POST'&&fields(b,['requestId','expectedVersion','mode','selection'])&&id(b.requestId)&&Number.isSafeInteger(b.expectedVersion)&&['invite','dismiss','keep','replace'].includes(b.mode)&&selection(b.selection);
  if(m[2]==='state')return method==='POST'&&fields(b,['expectedVersion','state'])&&Number.isSafeInteger(b.expectedVersion)&&['active','paused','review'].includes(b.state);
