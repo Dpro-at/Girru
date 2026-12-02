@@ -177,7 +177,9 @@ test('meeting attendance commands through the real chat API change presence with
   const out=await group(c,text);assert.equal(out.statusCode,202,out.body);assert.equal(out.json().completed,true);assert.equal(out.json().assistantMessage.agentId,'r-agent');assert.equal((await M.getMeeting('r-owner',m.id)).count,count);
  }
  const rows=(await call('r-owner','GET',`/api/chat/conversations/${m.conversationId}/messages`)).json().messages;assert.equal(rows.filter(m=>m.role==='user').length,3);assert.equal(rows.filter(m=>m.role==='assistant').length,3);assert.equal(bodies.length,before);
- const absent=await group(c,'@Hayden please answer');assert.equal(absent.statusCode,400);assert.equal(bodies.length,before);
+ // CHAT-MENTION-01 (owner decision 2026-12-02): an owner's @tag of someone absent brings them back in to answer (was refused).
+ script.push(answer('Hayden is back'));const absent=await group(c,'@Hayden please answer');assert.equal(absent.statusCode,202,absent.body);await done(c);assert.equal(bodies.length,before+1);
+ assert.equal((await R.listConversationMessages(c.id)).filter(x=>x.role==='assistant').at(-1).agentId,'r-hayden');
 });
 test('editor directory is owner scoped, reuses the saved project and refuses caller supplied paths',async()=>{
  const c=await R.createConversation('r-owner',{agentId:'r-agent'});
@@ -238,4 +240,21 @@ test('meeting invitations call only current attendees once, coordinate first, an
  // Dismissed participants are absent from subsequent invitations.
  await (await backendModule('src/services/meeting-attendance.ts')).changeMeetingAttendance('r-owner',m.id,{requestId:rid(),expectedVersion:(await M.getMeeting('r-owner',m.id)).version,mode:'dismiss',selection:{mode:'agents',agentIds:['r-hayden'],departments:[],headsOnly:false}});
  script.push(answer('Coordinator'),answer('Charlie'));const out=await group(c,'وينكم؟');assert.equal(out.json().replyRound.total,2);await done(c);assert.equal(bodies.length,first+5);
+});
+
+// CHAT-MENTION-01: tagging someone who is not in the meeting brings them in, and they answer there
+// (before, the send was refused and the message went back to the box).
+test('a tagged agent outside the meeting joins it and answers in the same chat', async () => {
+ const M=await backendModule('src/services/meetings.ts');
+ const m=await M.createMeeting('r-owner',{requestId:rid(),title:'Tag outsider',objective:'Tag check',selection:{mode:'agents',agentIds:['r-hayden'],departments:[],headsOnly:false}}),c={id:m.conversationId};
+ const before=(await M.getMeeting('r-owner',m.id)).version;
+ script.push(answer('Outsider here'));
+ const out=await group(c,'@Outsider hi');assert.equal(out.statusCode,202,out.body);await done(c);
+ assert.equal((await R.listConversationMessages(c.id)).filter(x=>x.role==='assistant').at(-1).agentId,'r-outsider');
+ assert.ok(db.prepare('SELECT 1 FROM meeting_participants WHERE meeting_id=? AND agent_id=? AND attending=1').get(m.id,'r-outsider'));
+ assert.ok((await M.getMeeting('r-owner',m.id)).version>before,'the People panel sees the change');
+ // A department tag in a meeting brings in that department's head.
+ script.push(answer('Sales head here'));
+ const dep=await group(c,'@Sales any news?');assert.equal(dep.statusCode,202,dep.body);await done(c);
+ assert.equal((await R.listConversationMessages(c.id)).filter(x=>x.role==='assistant').at(-1).agentId,'r-outsider');
 });

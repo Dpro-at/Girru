@@ -1,5 +1,6 @@
 import {meetingAudience} from './meeting-reply-intent.js';
 import { mentionTargets } from '../agent/context/target.js';
+import { joinTaggedToMeeting } from './meetings.js';
 /** Group replies use the original agent runtime, one writer at a time. */
 import { randomUUID } from 'node:crypto';
 import { q } from '../repositories/sql-steps.js';
@@ -49,7 +50,8 @@ async function requestedParticipants(input: RoundTurn): Promise<{ ids: string[] 
   if (input.message.includes('@')) {
     const agents = await q.all<{ id: string; name: string; department: string | null; role: string | null }>('SELECT id,name,department,role FROM agents_config ORDER BY id LIMIT 5001');
     const ids = [...new Set(mentionTargets(input.message, agents).map(a => a.id))];
-    if (ids.length) return { ids, context };
+    // CHAT-MENTION-01: in a meeting, a tagged agent who is not present joins it first, then answers.
+    if (ids.length) { const joined = await joinTaggedToMeeting(input.userId, input.c.id, ids); return { ids, context: joined.length ? context + '\nJoined the meeting now because the owner tagged them (data): ' + JSON.stringify(agents.filter(a => joined.includes(a.id)).map(a => a.name)) : context }; }
   }
   if (collectiveReply(input.message)) return { ids: roster.map(person => person.id), context };
   const selection = conversationalSelection(input.message, roster, input.agentId);

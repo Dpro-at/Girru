@@ -402,3 +402,30 @@ export async function dismissMeetingDecision(owner: string, id: string, decision
  }, { immediate: true });
  return getMeeting(owner, id);
 }
+
+/** CHAT-MENTION-01: the owner tagged agents with "@" in a meeting chat: those not present join it
+ * (the owner asked for them by name), so they can answer there. Returns the ids that joined.
+ */
+export async function joinTaggedToMeeting(owner: string, conversation: string, agentIds: readonly string[]): Promise<string[]> {
+  if (!agentIds.length) return [];
+  return sql().tx(function* (): Step<string[]> {
+    const row = yield* one<Row>("SELECT * FROM meetings WHERE owner_id=? AND conversation_id=? AND state='active'", owner, conversation);
+    if (!row) return [];
+    const before = yield* all<{ agent_id: string; position: number; attending: number }>('SELECT agent_id,position,attending FROM meeting_participants WHERE meeting_id=?', row.id);
+    let position = before.reduce((max, p) => Math.max(max, Number(p.position)), -1) + 1;
+    const joined: string[] = [];
+    for (const id of new Set(agentIds)) {
+      if (!(yield* one('SELECT id FROM agents_config WHERE id=?', id))) continue;
+      const had = before.find(p => p.agent_id === id);
+      if (had && Number(had.attending)) continue;
+      if (had) yield* run('UPDATE meeting_participants SET attending=1 WHERE meeting_id=? AND agent_id=?', row.id, id);
+      else yield* run('INSERT INTO meeting_participants(meeting_id,agent_id,position,attending) VALUES(?,?,?,1)', row.id, id, position++);
+      joined.push(id);
+    }
+    if (joined.length) {
+      yield* run('UPDATE meetings SET version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=?', row.id);
+      yield* run("UPDATE meeting_turns SET status='superseded' WHERE meeting_id=? AND kind='summary'", row.id);
+    }
+    return joined;
+  }, { immediate: true });
+}
