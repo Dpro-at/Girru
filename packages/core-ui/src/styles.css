@@ -1385,6 +1385,8 @@ button.status-item:hover { background:var(--row-hover); color:var(--text); }
   background:var(--canvas); border:1px solid var(--stroke-3); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.22); }
 .app-shell .mention-list button { display:flex; align-items:center; gap:8px; inline-size:100%; padding:6px 8px; border:0; border-radius:6px; background:none; color:inherit; font:inherit; font-size:13px; text-align:start; cursor:pointer; }
 .app-shell .mention-list li[aria-selected="true"] button, .app-shell .mention-list button:hover { background:var(--row-hover); }
+.app-shell .mention-list .mention-group { padding:6px 8px 2px; font-size:11px; color:var(--muted); }
+.app-shell .mention-list .mention-note { margin-inline-start:auto; color:var(--muted); font-size:11px; }
 .app-shell .mention-list .avatar, .app-shell .reply-writer .avatar { inline-size:18px; block-size:18px; border-radius:50%; display:inline-grid; place-items:center; font-size:10px; font-weight:600; background:color-mix(in srgb,var(--accent) 22%,transparent); color:var(--accent); flex:none; }
 .app-shell .reply-writer { display:flex; align-items:center; gap:6px; margin:0 0 6px; font-size:12.5px; font-weight:600; }
 

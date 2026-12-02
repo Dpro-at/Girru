@@ -29,3 +29,35 @@ export function mentionedAgents(message: string, agents: readonly MentionAgent[]
 export function preferredMention(message: string, agents: readonly MentionAgent[]): string | undefined {
   return [...mentionedAgents(message, agents)].sort((a, b) => b.name.length - a.name.length)[0]?.id;
 }
+
+/** CHAT-MENTION-01: an agent with the department and role used to find a department's head. */
+export type TeamAgent = MentionAgent & { department?: string | null; role?: string | null };
+
+/** The head of a department: its manager, else the main agent in it, else its first agent. */
+export function departmentHead(department: string, agents: readonly TeamAgent[]): string | undefined {
+  const key = department.trim().toLowerCase();
+  const inside = agents.filter(a => (a.department ?? '').trim().toLowerCase() === key).sort((a, b) => a.id.localeCompare(b.id));
+  return (inside.find(a => a.role === 'manager') ?? inside.find(a => a.role === 'main') ?? inside[0])?.id;
+}
+
+/** "@Ahmed" names that agent; "@Marketing" names the head of that department.
+ * An agent whose name equals a department's name wins over the department.
+ * The order of the mentions in the message is kept; a head named twice appears once.
+ */
+export function mentionTargets(message: string, agents: readonly TeamAgent[]): { id: string; name: string; at: number }[] {
+  const names = new Set(agents.map(a => a.name?.trim().toLowerCase()).filter(Boolean));
+  const departments = [...new Set(agents.map(a => (a.department ?? '').trim().toLowerCase()).filter(d => d && !names.has(d)))];
+  const found = mentionedAgents(message, [...agents, ...departments.map(d => ({ id: `department:${d}`, name: d }))]);
+  const seen = new Set<string>();
+  return found.flatMap(m => {
+    const id = m.id.startsWith('department:') ? departmentHead(m.id.slice('department:'.length), agents) : m.id;
+    if (!id || seen.has(id)) return [];
+    seen.add(id);
+    return [{ ...m, id }];
+  });
+}
+
+/** The first chat agent for a message: the longest name mentioned, an agent or a department's head. */
+export function preferredTarget(message: string, agents: readonly TeamAgent[]): string | undefined {
+  return [...mentionTargets(message, agents)].sort((a, b) => b.name.length - a.name.length)[0]?.id;
+}

@@ -23,7 +23,8 @@ import {DocumentEditor} from './DocumentEditor';
 import { RecoveryApprovals } from './RecoveryApprovals';
 import { ChatAvatar } from './ChatAvatar';
 import {CodingSessions} from './CodingSessions';
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { mentionSuggestions } from './mention-suggest';
 import { createPortal } from 'react-dom';
 import type { KeyboardEvent, ReactNode } from 'react';
 import type { ConversationsController, ModelOption } from './conversations';
@@ -202,9 +203,10 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
     } catch { setAttachError('The file could not be read.'); }
     if (picker.current) picker.current.value = '';
   };
-  // CHAT-PRO-02 I: "@" at the start of a word suggests agents; picking one fills in its name.
+  // CHAT-PRO-02 I / CHAT-MENTION-01: "@" at the start of a word suggests agents, then departments
+  // (a department's head answers); picking one fills in its name.
   const mention = /(^|\s)@([^\s@]{0,40})$/.exec(s.draft);
-  const suggestions = mention && s.agents.length > 1 ? s.agents.filter(a => a.name.toLowerCase().startsWith(mention[2].toLowerCase())).slice(0, 6) : [];
+  const suggestions = mention ? mentionSuggestions(s.agents, mention[2]) : [];
   const [pick, setPick] = useState(0);
   const choose = (name: string) => { if (!mention) return; controller.edit(`${s.draft.slice(0, s.draft.length - mention[2].length - 1)}@${name} `); setPick(0); input.current?.focus(); };
   // CHAT-BUILD-01 stage 3 (CH3): the composer's popovers, the chat's keys and "/" commands.
@@ -655,9 +657,11 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
           {attachError && <span className="attach-chip bad" role="alert"><UiIcon name="alert" size={13}/><span className="attach-name">{attachError}</span></span>}
         </div>}
         {slash.length > 0 && <SlashList query={slashQuery!} index={pick} onPick={runSlash}/>}
-        {suggestions.length > 0 && <ul className="mention-list" role="listbox" aria-label="Agents">{suggestions.map((a, i) =>
-          <li key={a.id} role="option" aria-selected={i === Math.min(pick, suggestions.length - 1)}><button type="button" onMouseDown={e => { e.preventDefault(); choose(a.name); }}>
-            <span className="avatar" aria-hidden="true">{a.name.slice(0, 1).toUpperCase()}</span>{a.name}<DepartmentBadge department={a.department} compact/></button></li>)}</ul>}
+        {suggestions.length > 0 && <ul className="mention-list" role="listbox" aria-label="Agents and departments">{suggestions.map((a, i) => <Fragment key={a.key}>
+          {a.kind === 'department' && (i === 0 || suggestions[i - 1].kind !== 'department') && <li role="presentation" className="mention-group">Departments</li>}
+          <li role="option" aria-selected={i === Math.min(pick, suggestions.length - 1)}><button type="button" title={a.kind === 'department' ? `The head of ${a.name} answers` : undefined} onMouseDown={e => { e.preventDefault(); choose(a.name); }}>
+            {a.kind === 'agent' ? <><span className="avatar" aria-hidden="true">{a.name.slice(0, 1).toUpperCase()}</span>{a.name}<DepartmentBadge department={a.department} compact/></>
+              : <><DepartmentBadge department={a.department}/><small className="mention-note">{a.head ? `${a.head} answers` : 'Its head answers'}</small></>}</button></li></Fragment>)}</ul>}
         <textarea id="chat-input" ref={input} rows={1} dir="auto" value={s.draft} maxLength={100000}
           placeholder={running ? 'Steer the work now, or ⌥Enter to send it after this reply' : agentName ? `Message ${agentName}` : s.turns.length ? 'Reply, or type @ to bring in a teammate…' : 'Ask anything, add files, or type @…'}
           onChange={e => controller.edit(e.target.value)} onPaste={e=>{if(e.clipboardData.files.length){e.preventDefault();void onFiles(e.clipboardData.files);}}} onKeyDown={onKeyDown} disabled={s.access === 'denied'}/>
