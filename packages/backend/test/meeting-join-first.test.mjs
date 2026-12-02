@@ -73,14 +73,15 @@ test('a finished meeting refuses attendance changes',async()=>{
  db.prepare("UPDATE meetings SET state='active' WHERE id=?").run(meeting.id);
 });
 
-test('the tool is offered only to the meeting\'s main agent, never in an ordinary chat',async()=>{
+test('the tool is offered only to the main agent: of the meeting, or of the owner\'s own ordinary chat (INVITE-ANY-CHAT-01)',async()=>{
  const{createAgentToolsRegistry}=await load('src/tools/index.ts');
  const names=async c=>(await createAgentToolsRegistry(c)).getAll().map(t=>t.name);
  assert.ok((await names(ctx())).includes('meeting_attendance'));
  assert.ok(!(await names(ctx({agentId:'sara'}))).includes('meeting_attendance'));
  const other=randomUUID();db.prepare('INSERT INTO chat_sessions(id,user_id,title,model,agent_id) VALUES(?,?,?,?,?)').run(other,'owner-a','Chat','default','main');
- assert.ok(!(await names(ctx({sessionId:other}))).includes('meeting_attendance'));
- const reg=await createAgentToolsRegistry(ctx({sessionId:other}));const r=await reg.execute('meeting_attendance',{who:'everyone'});assert.ok(r.error,'refused outside a meeting');
+ assert.ok((await names(ctx({sessionId:other}))).includes('meeting_attendance'),'the ordinary chat\'s own agent may invite');
+ assert.ok(!(await names(ctx({sessionId:other,agentId:'sara'}))).includes('meeting_attendance'),'never another agent of that chat');
+ const reg=await createAgentToolsRegistry(ctx({sessionId:other,agentId:'sara'}));const r=await reg.execute('meeting_attendance',{who:'everyone'});assert.ok(r.error,'refused for an agent that is not the chat\'s own');
 });
 
 test('chat suggestions: "department heads" means every head; one unnamed department still asks',async()=>{

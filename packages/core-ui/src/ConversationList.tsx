@@ -152,7 +152,7 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
       : <button key={c.id} type="button" className="chat-row" data-child={child || undefined} aria-current={c.id === s.activeId ? 'true' : undefined} title={title(c)}
         onClick={() => open(c)} onContextMenu={(e: ReactMouseEvent) => menu.at(e, rowItems(c))} onKeyDown={e => keyMenu(e, rowItems(c))}
         draggable={s.access !== 'denied' && s.projects.length > 0} onDragStart={e => { e.dataTransfer.setData(CHAT_DRAG, c.id); e.dataTransfer.effectAllowed = 'move'; }}>
-        <span className="chat-row-type" aria-label={c.meeting ? 'Meeting' : c.schedule ? 'Scheduled chat' : 'Chat'} title={c.meeting ? `Meeting · ${c.meeting.state === 'completed' ? 'Finished' : c.meeting.state}` : c.schedule ? 'Scheduled chat' : 'Chat'}><UiIcon name={c.meeting ? 'users' : c.schedule ? 'calendar' : 'message'} size={12}/></span>
+        <span className="chat-row-type" aria-label={c.meeting?.inChat ? 'Chat with invited agents' : c.meeting ? 'Meeting' : c.schedule ? 'Scheduled chat' : 'Chat'} title={c.meeting?.inChat ? 'Chat with invited agents' : c.meeting ? `Meeting · ${c.meeting.state === 'completed' ? 'Finished' : c.meeting.state}` : c.schedule ? 'Scheduled chat' : 'Chat'}><UiIcon name={c.meeting ? 'users' : c.schedule ? 'calendar' : 'message'} size={12}/></span>
         <span className="chat-row-name" dir="auto">{title(c)}<ComputerExecutionBadge sessionId={c.id}/>{c.origin&&<small className="chat-row-origin" title={c.origin.url}><UiIcon name="globe" size={10}/>From Browser · {c.origin.title||new URL(c.origin.url).hostname}</small>}</span>
         {(c.running || (c.id === s.activeId && !!s.runId)) && <span className="chat-row-working" title="Working now" aria-label="Working now"/>}
         {c.waiting ? <span className="chat-row-waits" title={`${c.waiting} ${c.waiting === 1 ? 'approval waits' : 'approvals wait'} for you`} aria-label={`${c.waiting} waiting for you`}>{c.waiting}</span> : null}
@@ -265,14 +265,16 @@ export function sections(chats: readonly Chat[], projectIds: readonly string[], 
   const known = new Set(projectIds);
   const projects = new Map<string, Chat[]>();
   // Meetings have their own section, by their names; they never mix into a project or Other chats.
-  for (const c of live) if (!c.pinned && !c.meeting && c.projectId && known.has(c.projectId)) projects.set(c.projectId, [...(projects.get(c.projectId) ?? []), c]);
+  // INVITE-ANY-CHAT-01: a chat the owner invited agents into stays where it was (its project or Recents).
+  const meeting = (c: Chat) => !!c.meeting && !c.meeting.inChat;
+  for (const c of live) if (!c.pinned && !meeting(c) && c.projectId && known.has(c.projectId)) projects.set(c.projectId, [...(projects.get(c.projectId) ?? []), c]);
   return {
     scheduled: live.filter(c => !!c.schedule),
     running: chats.filter(c => c.running && !c.archived && match(c)),
     pinned: live.filter(c => c.pinned),
     projects,
-    other: live.filter(c => !c.pinned && !c.meeting && !(c.projectId && known.has(c.projectId))),
-    meetings: live.filter(c => !c.pinned && !!c.meeting),
+    other: live.filter(c => !c.pinned && !meeting(c) && !(c.projectId && known.has(c.projectId))),
+    meetings: live.filter(c => !c.pinned && meeting(c)),
     archived: top.filter(c => c.archived),
     children,
   } as Record<Exclude<ChatSection, 'projects'>, Chat[]> & { projects: Map<string, Chat[]>; children: Map<string, Chat[]> };

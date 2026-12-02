@@ -189,7 +189,7 @@ function conversation(x) {
     ...(Array.isArray(x.queued) && queueOk(x.queued) && x.queued.length ? { queued: x.queued.map(q => ({ key: q.key, text: q.text })) } : {}),
     // BROWSER-IN-01 (BR11): a chat started beside a Browser page shows "From Browser · title".
     ...(browserOrigin(x.origin) ? { origin: browserOrigin(x.origin) } : {}),
-    ...(record(x.meeting) && typeof x.meeting.id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(x.meeting.id) && ['active','paused','review','completed'].includes(x.meeting.state) ? { meeting: { id: x.meeting.id, state: x.meeting.state } } : {}),
+    ...(record(x.meeting) && typeof x.meeting.id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(x.meeting.id) && ['active','paused','review','completed'].includes(x.meeting.state) ? { meeting: { id: x.meeting.id, state: x.meeting.state, ...(x.meeting.inChat === true ? { inChat: true } : {}) } } : {}),
     ...(record(x.schedule) && typeof x.schedule.next === 'string' ? { schedule: { next: x.schedule.next.slice(0, 40), paused: x.schedule.paused === true } } : {}) };
 }
 

@@ -450,10 +450,11 @@ function sidebarChangeOk(x: unknown): boolean {
 }
 
 /** Status for the sidebar: `running` (a turn is answering) and `waiting` (approvals waiting for the owner). */
-export async function withStatus(userId: string, list: Conversation[]): Promise<Array<Conversation & { running?: true; waiting?: number; schedule?: { next: string; paused: boolean }; meeting?: { id: string; state: string } }>> {
+export async function withStatus(userId: string, list: Conversation[]): Promise<Array<Conversation & { running?: true; waiting?: number; schedule?: { next: string; paused: boolean }; meeting?: { id: string; state: string; inChat?: true } }>> {
   if (!list.length) return [];
-  const meetingRows = await q.all<{id:string;conversation_id:string;state:string}>(`SELECT id,conversation_id,state FROM meetings WHERE owner_id=? AND conversation_id IN (${list.map(() => '?').join(',')})`,userId,...list.map(c=>c.id));
-  const meetings = new Map(meetingRows.map(m=>[m.conversation_id,{id:m.id,state:m.state}]));
+  const meetingRows = await q.all<{id:string;conversation_id:string;state:string;in_chat:number}>(`SELECT id,conversation_id,state,in_chat FROM meetings WHERE owner_id=? AND conversation_id IN (${list.map(() => '?').join(',')})`,userId,...list.map(c=>c.id));
+  // INVITE-ANY-CHAT-01: inChat = a chat with invited guests; it stays in Recents or its project, not under Meetings.
+  const meetings = new Map(meetingRows.map(m=>[m.conversation_id,{id:m.id,state:m.state,...(Number(m.in_chat)===1?{inChat:true as const}:{})}]));
   const schedules = await schedulesByChat(userId);
   const waiting = new Map((await q.all<{ session_id: string; n: number }>("SELECT session_id, COUNT(*) AS n FROM tool_approvals WHERE user_id = ? AND status = 'pending' AND session_id IS NOT NULL GROUP BY session_id", userId).catch(() => []))
     .map((r) => [r.session_id, Number(r.n)]));
@@ -729,7 +730,8 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
   fastify.get('/api/chat/conversations/:id/messages', async (request: Req, reply) => {
     const c = await findConversation(caller(request), request.params.id!);
     if (!c) return notFound(reply);
-    const meetingMeta=await q.one<{id:string;state:string}>('SELECT id,state FROM meetings WHERE owner_id=? AND conversation_id=?',caller(request),c.id);
+    const meetingRow=await q.one<{id:string;state:string;in_chat:number}>('SELECT id,state,in_chat FROM meetings WHERE owner_id=? AND conversation_id=?',caller(request),c.id);
+    const meetingMeta=meetingRow?{id:meetingRow.id,state:meetingRow.state,...(Number(meetingRow.in_chat)===1?{inChat:true}:{})}:undefined;
     const visibleConversation=meetingMeta?{...c,meeting:meetingMeta}:c;
     const round = await replyRoundStatus(caller(request), c.id);
     const active = chatRuns.activeFor(c.id);

@@ -368,12 +368,13 @@ export class ConversationsController {
     this.#codeDrafts.set(this.#state.activeId ?? '_new', { draft: this.#state.draft, attachments: this.#state.attachments, images: this.#state.images });
     return this.#codeDrafts.get(next) ?? {draft:'',attachments:[],images:[]};
   }
-  /** Code uses an ordinary project chat, while a meeting and its unsent draft remain separate. */
+  /** Code uses an ordinary project chat, while a meeting and its unsent draft remain separate. A chat with invited agents (INVITE-ANY-CHAT-01) is still an ordinary chat. */
   async ensureCodeConversation(): Promise<string | null> {
     const current=this.#state.conversations.find(c=>c.id===this.#state.activeId);
-    if(current&&!current.meeting)return current.id;
+    const ordinary=(c:Conversation)=>!c.meeting||c.meeting.inChat===true;
+    if(current&&ordinary(current))return current.id;
     const projectId=current?.projectId??this.#state.projectFilter??'';
-    let target=this.#state.conversations.find(c=>!c.meeting&&(c.projectId??'')===(projectId??''));
+    let target=this.#state.conversations.find(c=>ordinary(c)&&(c.projectId??'')===(projectId??''));
     if(!target){
       try {
         const response=await this.call('POST','/api/chat/conversations',{title:'Code',...(projectId?{projectId}:{}),...(current?.agentId?{agentId:current.agentId}:{})});

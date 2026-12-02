@@ -7,3 +7,9 @@ test('one-click create sends only the request id; attendance validates and repor
  const body={requestId:'r2',expectedVersion:2,mode:'invite',selection:{mode:'departments',departments:['finance','legal'],agentIds:[],headsOnly:true}};const r=await callTool('meetings',{operation:'attendance',id:'m',body},{backend});assert.equal(r.isError,undefined);assert.deepEqual(calls[1],{method:'POST',path:'/api/meetings/m/attendance',body});assert.deepEqual(r.structuredContent.previous,['main']);
  for(const bad of[{...body,mode:'everyone'},{...body,expectedVersion:'2'},{...body,selection:{...body.selection,departments:['../x']}},{...body,extra:1}])assert.equal((await callTool('meetings',{operation:'attendance',id:'m',body:bad},{backend})).isError,true);
  assert.equal(calls.length,2);});
+// INVITE-ANY-CHAT-01: guests for one of the owner's ordinary or project chats, then the usual attendance call.
+test('create with a conversationId attaches the meeting to that chat and accepts nothing else',async()=>{const calls=[],backend={request:async(method,path,body)=>{calls.push({method,path,body});return{meeting:{id:'m-chat',conversationId:body.conversationId,title:'Budget',state:'active',version:1,count:1}};}};
+ const r=await callTool('meetings',{operation:'create',body:{requestId:'r1',conversationId:'chat-1'}},{backend});assert.equal(r.isError,undefined);
+ assert.deepEqual(calls[0],{method:'POST',path:'/api/meetings',body:{requestId:'r1',conversationId:'chat-1'}});
+ for(const bad of[{requestId:'r2',conversationId:'../x'},{requestId:'r2',conversationId:'chat-1',projectId:'p'},{requestId:'r2',conversationId:'chat-1',title:'x'}])assert.equal((await callTool('meetings',{operation:'create',body:bad},{backend})).isError,true,JSON.stringify(bad));
+ assert.equal(calls.length,1);});

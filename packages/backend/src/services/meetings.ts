@@ -20,10 +20,10 @@ const fingerprint = (value: unknown, requestId: string): Promise<string> => new 
  scrypt(JSON.stringify(value), `girru-meeting-v1:${requestId}`, 64, { N: 16384, r: 8, p: 1 }, (error, key) => error ? reject(error) : resolve(key.toString('hex')));
 });
 export type Selection = { mode: 'all' | 'departments' | 'agents'; departments: string[]; agentIds: string[]; headsOnly: boolean };
-export type Meeting = { id: string; conversationId: string; title: string; objective: string; state: string; version: number; count: number; cursor: number; activeRunId: string | null; speaker: Agent | null; summary: string; selection: Selection; decisions: Decision[]; reviewReady: boolean; coordinator: Agent | null };
+export type Meeting = { id: string; conversationId: string; title: string; objective: string; state: string; version: number; count: number; cursor: number; activeRunId: string | null; speaker: Agent | null; summary: string; selection: Selection; decisions: Decision[]; reviewReady: boolean; coordinator: Agent | null; inChat: boolean };
 export type Agent = { id: string; name: string; department: string | null; role: string | null };
 export type Decision = { id: string; title: string; description: string; agentId: string | null; department: string | null; dueDate: string | null; enabled: boolean; boardId: string | null; cardId: string | null };
-type Row = { id: string; owner_id: string; conversation_id: string; request_hash: string; title: string; objective: string; state: string; version: number; cursor: number; active_run_id: string | null; summary: string; review_run_id: string | null; selection: string; coordinator_agent_id: string | null };
+type Row = { id: string; owner_id: string; conversation_id: string; request_hash: string; title: string; objective: string; state: string; version: number; cursor: number; active_run_id: string | null; summary: string; review_run_id: string | null; selection: string; coordinator_agent_id: string | null; in_chat?: number };
 const locks = new Map<string, Promise<unknown>>();
 export async function meetingLock<T>(id: string, work: () => Promise<T>): Promise<T> { const previous = locks.get(id) ?? Promise.resolve(); const next = previous.catch(() => {}).then(work); locks.set(id, next); try { return await next; } finally { if (locks.get(id) === next) locks.delete(id); } }
 export function selectionInput(value: unknown): Selection {
@@ -61,8 +61,14 @@ export async function meetingRoster(owner: string, raw: Record<string, any>) {
  return { agents, total: Number(count?.n ?? 0), offset, nextOffset: offset + agents.length < Number(count?.n ?? 0) ? offset + agents.length : null };
 }
 export async function createMeeting(owner: string, raw: unknown) {
- const b = keys(raw, ['requestId', 'title', 'objective', 'selection', 'projectId']);
+ const b = keys(raw, ['requestId', 'title', 'objective', 'selection', 'projectId', 'conversationId']);
  if (!meetingId(b.requestId)) invalid('A request id is required');
+ // INVITE-ANY-CHAT-01: guests for an existing chat; the chat keeps its project and place.
+ if (b.conversationId !== undefined) {
+  if (['title', 'objective', 'selection', 'projectId'].some(k => b[k] !== undefined)) invalid('A chat keeps its own title and project');
+  if (!meetingId(b.conversationId)) invalid('Invalid conversation');
+  return (await startMeetingInChat(owner, b.conversationId, { requestId: b.requestId })).meeting;
+ }
  // MEETING-JOIN-01: no selection = start at once with only the main agent; the topic and question come from the first message.
  const hostOnly = b.selection === undefined;
  const title = b.title === undefined ? MEETING_TITLE : text(b.title, 160), objective = b.objective === undefined ? '' : text(b.objective, 4000, !hostOnly);
@@ -90,6 +96,41 @@ export async function createMeeting(owner: string, raw: unknown) {
  }, { immediate: true });
  return getMeeting(owner, id);
 }
+/**
+ * INVITE-ANY-CHAT-01: the owner invites agents into an ordinary or project chat. The chat becomes
+ * a live meeting on the SAME conversation (its history, project and sidebar place stay; in_chat=1
+ * keeps it out of the Meetings list) with the chat's own agent as coordinator and, at first, the
+ * only participant. Guests are then added by changeMeetingAttendance. One meeting per chat: a
+ * repeated call returns the meeting already there (created=false).
+ */
+export async function startMeetingInChat(owner: string, conversationId: string, options: { requestId?: string; coordinatorId?: string } = {}): Promise<{ meeting: Meeting; created: boolean }> {
+ if (!meetingId(conversationId)) missing();
+ const id = options.requestId ?? randomUUID();
+ if (!meetingId(id)) invalid('A request id is required');
+ const hash = await fingerprint({ conversationId, inChat: true }, id), now = new Date().toISOString();
+ const out = await sql().tx(function* (): Step<{ id: string; created: boolean }> {
+  const existing = yield* one<Row>('SELECT * FROM meetings WHERE conversation_id = ?', conversationId);
+  if (existing) { if (existing.owner_id !== owner) missing(); return { id: existing.id, created: false }; }
+  if (yield* one('SELECT id FROM meetings WHERE id = ?', id)) conflict('This request was already used for another meeting');
+  const chat = yield* one<{ title: string | null; agent_id: string | null; archived_at: string | null }>('SELECT title, agent_id, archived_at FROM chat_sessions WHERE id = ? AND user_id = ?', conversationId, owner);
+  if (!chat) missing();
+  if (chat!.archived_at) conflict('Restore the chat before inviting anyone');
+  const wanted = options.coordinatorId ?? chat!.agent_id;
+  const coordinator = (wanted ? yield* one<Agent>('SELECT id,name,department,role FROM agents_config WHERE id = ?', wanted) : undefined)
+   ?? (yield* one<Agent>('SELECT id,name,department,role FROM agents_config WHERE is_primary=1 ORDER BY id LIMIT 1'));
+  if (!coordinator) invalid('This chat has no agent to hold the meeting');
+  const title = (chat!.title ?? '').trim().slice(0, 160) || 'Chat';
+  // The objective is set, so the next owner message does not rename the chat (nameMeetingFromFirstMessage).
+  yield* run('INSERT INTO meetings (id,owner_id,conversation_id,request_hash,title,objective,selection,cursor,created_at,updated_at,coordinator_agent_id,in_chat) VALUES (?,?,?,?,?,?,?,?,?,?,?,1)', id, owner, conversationId, hash, title, title, JSON.stringify({ mode: 'agents', departments: [], agentIds: [coordinator!.id], headsOnly: false }), 1, now, now, coordinator!.id);
+  yield* run('INSERT INTO meeting_participants(meeting_id,agent_id,position) VALUES (?,?,0)', id, coordinator!.id);
+  return { id, created: true };
+ }, { immediate: true });
+ return { meeting: await getMeeting(owner, out.id), created: out.created };
+}
+/** INVITE-ANY-CHAT-01: undo a meeting just started for a chat whose first invitation failed (nothing else happened in it). */
+export async function dropUnusedChatMeeting(owner: string, id: string) {
+ await q.run("DELETE FROM meetings WHERE id = ? AND owner_id = ? AND in_chat = 1 AND version = 1 AND active_run_id IS NULL AND NOT EXISTS (SELECT 1 FROM meeting_attendance_changes c WHERE c.meeting_id = meetings.id) AND NOT EXISTS (SELECT 1 FROM meeting_turns t WHERE t.meeting_id = meetings.id)", id, owner);
+}
 async function reconcile(owner: string, id: string) {
  const row = await sql().read(owned(owner, id)); if (!row.active_run_id) return row;
  const live = chatRuns.get(row.active_run_id); if (live?.status === 'running') return row;
@@ -110,7 +151,7 @@ export async function getMeeting(owner: string, id: string): Promise<Meeting> {
  const ready = await q.one("SELECT run_id FROM meeting_turns WHERE meeting_id = ? AND kind = 'summary' AND status = 'complete' LIMIT 1", id);
  const passed = await q.one<{n:number}>('SELECT COUNT(*) AS n FROM meeting_participants WHERE meeting_id = ? AND attending=1 AND position < ?', id, Number(row.cursor));
  const coordinator=row.coordinator_agent_id?await q.one<Agent>('SELECT id,name,department,role FROM agents_config WHERE id=?',row.coordinator_agent_id):undefined;
- return { coordinator:coordinator??null, id, conversationId: row.conversation_id, title: row.title, objective: row.objective, state: row.state, version: Number(row.version), count: Number(count?.n ?? 0), cursor: Number(passed?.n ?? 0), activeRunId: row.active_run_id, speaker: speaker ?? null, summary: row.summary, selection: JSON.parse(row.selection), reviewReady: !!ready, decisions: decisions.map(d => ({ id: d.id, title: d.title, description: d.description, agentId: d.agent_id, department: d.department, dueDate: d.due_date, enabled: !!d.enabled, boardId: d.board_id, cardId: d.card_id })) };
+ return { coordinator:coordinator??null, inChat: Number(row.in_chat ?? 0) === 1, id, conversationId: row.conversation_id, title: row.title, objective: row.objective, state: row.state, version: Number(row.version), count: Number(count?.n ?? 0), cursor: Number(passed?.n ?? 0), activeRunId: row.active_run_id, speaker: speaker ?? null, summary: row.summary, selection: JSON.parse(row.selection), reviewReady: !!ready, decisions: decisions.map(d => ({ id: d.id, title: d.title, description: d.description, agentId: d.agent_id, department: d.department, dueDate: d.due_date, enabled: !!d.enabled, boardId: d.board_id, cardId: d.card_id })) };
 }
 export async function meetingsFor(owner: string, conversationId?: string) {
  if (conversationId !== undefined && !meetingId(conversationId)) invalid('Invalid conversation');

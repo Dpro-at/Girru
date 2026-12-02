@@ -138,6 +138,6 @@ export interface ToolExecutionContext {
   actor?: import('../repositories/actor.js').Actor;
   /** Server-derived offering hint only; execution revalidates the owner and primary chat. */
   teamAdminAvailable?: boolean;
-  /** MEETING-JOIN-01: trusted registry flag — this run is the main agent of the owner's live meeting (meeting_attendance is offered). */
+  /** MEETING-JOIN-01 / INVITE-ANY-CHAT-01: trusted registry flag — this run is the main agent of the owner's own chat or live meeting (meeting_attendance is offered). */
   meetingHost?: boolean;
 }

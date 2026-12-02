@@ -44,6 +44,7 @@ const selfOnlyOffered = (tool: Tool, context: ToolExecutionContext) => HANDOFF_T
     || !!context.delegation)
   // STORE-MAP-01 P2 (AG1): an agent reads its own guides wherever it runs (registered only while GIRRU_STORE_P2 is on).
   // MEETING-JOIN-01: only the main agent of the owner's own live meeting (flag set by the trusted registry builder).
+  // INVITE-ANY-CHAT-01: also the agent of the owner's own ordinary or project chat (same flag, same gates).
   : tool.name === 'meeting_attendance' ? context.meetingHost === true && context.chatPlan === true && !context.toolPolicy
   : tool.name === 'guide_read' ? !!context.agentId && context.agentId !== 'small-local-agent'
   // STORE-MAP-01 P8 (D27): working notes inside any run (registered only while P8 is on, for models not on this computer).
