@@ -6,7 +6,7 @@ Memory is the core of Girru. Most assistants forget a project the moment a chat 
 
 This page explains what makes it strong. [FEATURES.md](FEATURES.md#-memory) lists every memory feature with its status, and the [storage map](docs/architecture/storage-map.md) says what is stored where, what leaves your computer and how each number below was measured.
 
-> **Status.** ✅ = built in this repository's main branch. 🆕 = built recently and included from the next release. 🟡 = partly built. Numbers were measured locally on generated data unless a line says otherwise; they show the scale, not a guarantee for every computer.
+> **Status.** ✅ = built in this repository's main branch. 🆕 = new in Girru 1.4.6 or later. 🟡 = partly built. Numbers were measured locally on generated data unless a line says otherwise; they show the scale, not a guarantee for every computer.
 
 ## Key facts
 
@@ -24,11 +24,11 @@ One fact per line, with its status. Our memory is new, and we improve it every w
 | Important memories wait for your approval; every change is versioned and can be undone | ✅ Built |
 | Night work (01:00–06:00, idle and charging): reads changed files, runs imports, writes daily summaries, never forgets on its own | ✅ Built |
 | One handoff format (Done / Left / Next / Blockers / Files touched / Open questions) for every agent and coding tool | ✅ Built |
-| Claude Code, Codex, Gemini CLI, Antigravity, Cursor and Copilot read the same project memory at once | ✅ Built |
-| First reply after a start no longer waits: memory work 825 ms → 66 ms at 100,000 memories | 🆕 Next release, measured |
-| Current fact ranks above the one it replaced: 84 % (was 64 %) | 🆕 Next release, measured |
-| Question about a past month gets the fact true then in first place: 60 % (was 15 %) | 🆕 Next release, measured |
-| ⌘K finds memories; a number for every memory and "Where it appears"; Update the file with preview and Undo | 🆕 Next release |
+| Claude Code, Codex, Antigravity, Cursor and Copilot read the same project memory at once | ✅ Built |
+| First reply after a start no longer waits: memory work 825 ms → 66 ms at 100,000 memories | 🆕 Since 1.4.6, measured |
+| Current fact ranks above the one it replaced: 84 % (was 64 %) | 🆕 Since 1.4.6, measured |
+| Question about a past month gets the fact true then in first place: 60 % (was 15 %) | 🆕 Since 1.4.6, measured |
+| ⌘K finds memories; a number for every memory and "Where it appears"; Update the file with preview and Undo | 🆕 Since 1.4.6 |
 | A question in one language about a memory in another: 71 % in the first five | ✅ Built, still improving |
 
 ## Words we use
@@ -55,7 +55,7 @@ One fact per line, with its status. Our memory is new, and we improve it every w
 | 🕰️ **Always current** | A new fact replaces the old one. The current fact comes before the one it replaced, and a question about the past gets the fact that was true then. |
 | 🧑‍⚖️ **Careful, not confident** | It says "no reliable memory" instead of guessing, shows how sure it is, and records which memories each reply used. |
 | 🔐 **Private and in your control** | It stays on your computer. Each agent's access is set by company, department and project. Important memories wait for your approval; every change is versioned and can be undone. |
-| 💻 **One memory for your coding tools** | Claude Code, Codex, Antigravity, Gemini CLI, Cursor and Copilot read the same project memory, at the same time, without overwriting each other. |
+| 💻 **One memory for your coding tools** | Claude Code, Codex, Antigravity, Cursor and Copilot read the same project memory, at the same time, without overwriting each other. |
 | 🤝 **Smart handoffs** | Every agent and coding tool leaves the same short note before it stops — done, left, next, what blocks it, the files it changed, open questions — so the next one continues instead of starting over. |
 | 🔁 **Memory and files stay in step** | Every line Girru writes into your project files carries the memory's number; Girru shows where each memory appears and keeps the copies current. |
 | 🌙 **Works while you sleep** | At night, while the computer rests, it reads what changed, sums up each project's day and brings new facts to you — and never forgets anything on its own. |
@@ -141,7 +141,7 @@ On Girru's own documentation (real questions, real files), the answer was in the
 
 Work rarely ends in one session. Girru makes every agent and every coding tool hand over in **one shared, structured format**, so whoever comes next — another agent, another tool, or you tomorrow — knows exactly where things stand.
 
-- ✅ **One format for everyone:** each note has the same parts — **Done**, **Left**, **Next**, **Blockers**, **Files touched** and **Open questions** (the last three only when there are any). Every note also records which version of this format it was written in, so newer Girru versions can still read older notes. A hand-over can also carry **exact items** (ids, commands, expected output) that are kept byte for byte with a SHA-256 fingerprint; the next agent sees whether they still match, and an item that would have to be changed (too long, or looks like a secret) is refused instead. Girru's own agents and Claude Code, Codex, Gemini CLI and Antigravity (through the memory server's `handoff_write`) all write it the same way.
+- ✅ **One format for everyone:** each note has the same parts — **Done**, **Left**, **Next**, **Blockers**, **Files touched** and **Open questions** (the last three only when there are any). Every note also records which version of this format it was written in, so newer Girru versions can still read older notes. A hand-over can also carry **exact items** (ids, commands, expected output) that are kept byte for byte with a SHA-256 fingerprint; the next agent sees whether they still match, and an item that would have to be changed (too long, or looks like a secret) is refused instead. Girru's own agents and Claude Code, Codex and Antigravity (through the memory server's `handoff_write`) all write it the same way.
 - ✅ **Written even when nobody remembers to:** when a chat goes quiet or a task run ends without a note, Girru writes one with the free local model; if no model answers, a plain note from the last turns is kept instead.
 - ✅ **The next session starts from it:** a new conversation in the same project starts from the newest note; coding tools read the latest handoff at the start (`latest_handoff`).
 - ✅ **Reaches the next tool at once:** a note one tool leaves is in the memory the next tool reads, straight away.

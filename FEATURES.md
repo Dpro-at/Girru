@@ -69,7 +69,7 @@ Girru's memory is the centre of the system. You explain something once, and ever
 | **Memory doctor** | A health check that finds duplicates and other problems. A fix runs only after you confirm it. | ✅ Built |
 | **Handoff notes** | When a chat goes quiet or a task run ends, a short note (done, left, next) is written so the next agent can continue. | ✅ Built |
 | **Corrected after use and open questions** | Memories that were corrected after a reply used them, and questions memory could not answer, wait in Needs you. Answer a question in place and it becomes a verified fact. | ✅ Built |
-| **Night self-test** | Every question you answered becomes a test. Each night Girru asks it again and checks your answer still comes first; the morning report says how many passed, and each failure keeps a reason. It never changes a memory. | ✅ Built (next release) |
+| **Night self-test** | Every question you answered becomes a test. Each night Girru asks it again and checks your answer still comes first; the morning report says how many passed, and each failure keeps a reason. It never changes a memory. | ✅ Built (since 1.4.6) |
 | **Memory health** | Remembering, saving, backups, coding apps and background jobs, each "ok" or "needs you". A read-only check runs at night and never fixes anything by itself. | ✅ Built |
 
 ### Access and privacy
@@ -84,7 +84,7 @@ Girru's memory is the centre of the system. You explain something once, and ever
 | **One person: export and forget** | Everything about one person in one file, and forget it in one action. | ✅ Built |
 | **Forgotten stays forgotten** | Forgetting removes the text and its copies; restoring an older backup does not bring it back. | ✅ Built |
 | **Sensitive facts wait for you** | Facts about health, religion, politics and other special categories are never saved by an agent on its own. Other people's contact or bank details in imports are flagged. | ✅ Built |
-| **Memory helper** | A small local model, used only for memory search, that gets ready by itself in the background. Until then memory uses an offline search that is weaker across languages. When Ollama (the free program that runs it) is missing, Setup › Your AI tools and the helper's card say it is needed for memory and install it on your click: only from ollama.com, signature checked first (macOS, Windows; on Linux Girru types the official command into its terminal for your password). The chat model stays optional. | ✅ Built (next release) |
+| **Memory helper** | A small local model, used only for memory search, that gets ready by itself in the background. Until then memory uses an offline search that is weaker across languages. When Ollama (the free program that runs it) is missing, Setup › Your AI tools and the helper's card say it is needed for memory and install it on your click: only from ollama.com, signature checked first (macOS, Windows; on Linux Girru types the official command into its terminal for your password). The chat model stays optional. | ✅ Built (since 1.4.6) |
 
 ### One memory for your coding tools
 
@@ -94,7 +94,7 @@ Girru's memory is the centre of the system. You explain something once, and ever
 | **Memory server (MCP)** | Coding tools can read the brief, pinned facts and the latest handoff, search project memory, suggest new memories and leave handoff notes. | ✅ Built |
 | **Automatic connection** | Supported coding tools found on your computer are connected to the memory server. You can preview and undo this. | ✅ Built |
 | **Your text stays yours** | Girru writes only inside its own marked section and never changes your own text around it. | ✅ Built |
-| **Several tools at once** | Claude Code, Codex, Gemini CLI and Antigravity can read the same memory at the same time, each in its own program. Measured on this computer with three programs on one memory: searches stay about as fast as for one of them. | ✅ Built |
+| **Several tools at once** | Claude Code, Codex and Antigravity can read the same memory at the same time, each in its own program. Measured on this computer with three programs on one memory: searches stay about as fast as for one of them. | ✅ Built |
 | **No tool overwrites another** | When two tools edit the same memory from the same version, one is saved and the other is refused with the newer text, so neither loses the other's work. | ✅ Built |
 | **A handoff reaches the next tool** | A note one tool leaves is in the memory the next tool reads, straight away. Measured with 100,000 memories: it used to take over two seconds for the other programs to see it, now none. | ✅ Built |
 | **One update for the whole project** | Say "we finished this, update everything" in a Girru chat, and you get one preview of the lot: the section Girru keeps in your project's instruction files, the note for the next tool, and the facts worth keeping. You approve once and it is written together. A folder you asked Girru to leave alone stays untouched, and the facts still wait for your review. | ✅ Built |
@@ -296,7 +296,7 @@ Girru's memory is the centre of the system. You explain something once, and ever
 | **Team invitations** | Invite other people to your workspace, as a Store app. | 🧭 Planned |
 | **Public chat rooms** | A chat room for a website, as a Store app. | 🧭 Planned |
 | **Lighter core** | Apps are downloaded from the Store when you install them, so the core program gets smaller. Code already comes this way. | 🟡 Partly built |
-| **Marketing app** | SEO tools and social posting: connect accounts, schedule and publish. | 🧭 Planned |
+| **Marketing app** | SEO reports and keywords from your connected SEO Agent account, and social post drafts. Publishing and scheduling are not built yet. | 🟡 Partly built |
 
 ## 🔐 Security and privacy
 

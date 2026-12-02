@@ -4,6 +4,8 @@
 
 <img src="docs/images/readme/team-work.gif" alt="Girru agents working together around a shared table, coordinating tasks and returning results." width="600">
 
+<h3><a href="SCREENSHOTS.md">📷 See Girru in screenshots →</a></h3>
+
 <p>
   <a href="https://girru.dev/"><img src="docs/images/readme/os-apple.svg" alt="" height="28">&nbsp; macOS</a> &nbsp;&nbsp;
   <a href="https://girru.dev/"><img src="docs/images/readme/os-windows.svg" alt="" height="28">&nbsp; Windows</a> &nbsp;&nbsp;
@@ -52,7 +54,7 @@ An open-source operating system for AI agents—bringing your agents, models, to
 
 **🏗️ A product of Dpro. Building since May 2025.**
 
-[📷 Screenshots](SCREENSHOTS.md) · [🌐 Website](https://girru.dev/) · [⬇️ Get Girru](https://girru.dev/) · [🧩 Store](https://github.com/Dpro-at/girru-store) · [✅ Features](FEATURES.md) · [📜 Changelog](https://girru.dev/changelog/) · [🤝 Contribute](CONTRIBUTING.md) · [🚀 Invest](#-invest-in-girru) · [💛 Sponsor](https://github.com/sponsors/9mtm)
+[🌐 Website](https://girru.dev/) · [🧩 Store](https://github.com/Dpro-at/girru-store) · [✅ Features](FEATURES.md) · [📜 Changelog](https://girru.dev/changelog/) · [🤝 Contribute](CONTRIBUTING.md) · [💛 Sponsor](https://github.com/sponsors/9mtm)
 
 </div>
 
@@ -119,7 +121,7 @@ You may run into small issues here and there. I'm working on the system continuo
 > **Memory is the core of Girru.** Our memory is new, and we improve it every week. Here is where it stands today:
 >
 > - ⚡ **1 million memories searched in 36 ms** on your own computer, with the local model `qwen3-embedding:0.6b` — no cloud search, no server.
-- 💨 **Replies don't wait for memory:** about **20 ms** of memory work before a reply; the first reply after a start drops from 825 ms to 66 ms *(next release)*.
+> - 💨 **Replies don't wait for memory:** about **20 ms** of memory work before a reply; the first reply after a start drops from 825 ms to 66 ms.
 > - 🎯 **96 %** of follow-up questions find the right memory, even without naming the project.
 > - 🔐 **0 leaks** between projects, people and accounts in our tests.
 > - 🕰️ **Always current:** a new fact replaces the old one, and the old one stays in History.
@@ -194,7 +196,7 @@ Supported local workflows can stay on your machine. External providers receive t
 
 **Explain your project once. Keep its knowledge working for your team.**
 
-Memory is the core of Girru. Every agent, chat and coding tool works from the same organised, versioned knowledge — on your computer, within the access you allow. You don't repeat yourself, and you don't keep separate assistants up to date by hand.
+Every agent, chat and coding tool works from the same organised, versioned knowledge — on your computer, within the access you allow. You don't repeat yourself, and you don't keep separate assistants up to date by hand.
 
 > 📖 **[Read MEMORY.md](MEMORY.md) — what makes Girru's memory strong, with every measured number.**
 
@@ -206,9 +208,9 @@ Memory search runs on your own computer with the local search model **`qwen3-emb
 |---|---|
 | 1 million memories | **36 ms** on a Mac (Apple M6) · 90 ms on a Windows PC (was 32.6 s, same results) |
 | 10 million memories | **0.27 s** on the PC |
-| First reply after a start (100,000 memories) | memory work **825 ms → 66 ms** — the index now loads in the background *(next release)* |
+| First reply after a start (100,000 memories) | memory work **825 ms → 66 ms** — the index now loads in the background |
 | Every later reply (100,000 memories) | memory work about **20 ms** |
-| Speed gate in the tests *(main branch)* | the backend tests fail if memory work before a reply passes **250 ms** (first reply) or **100 ms** (later replies) |
+| Speed gate in the tests | the backend tests fail if memory work before a reply passes **250 ms** (first reply) or **100 ms** (later replies) |
 
 ### 🎯 Finds the right memory
 
@@ -226,7 +228,7 @@ Measured on a generated world of ten projects: about 1,280 questions in English,
 
 ### 🕰️ Always current
 
-Both improvements below are in the main branch and arrive in the next release.
+Both improvements below shipped in Girru 1.4.6.
 
 | Measured | Before | Now |
 |---|---|---|
@@ -241,7 +243,7 @@ A newer memory that says something changed ("is now", "switched", "was cancelled
 - 🔍 **Keywords and meaning together.** Hybrid search in English, Arabic (dialects too), German and more. It follows the conversation, so "and where is it hosted?" is searched for the project you are talking about. A knowledge graph links people, projects and topics.
 - 🧑‍⚖️ **Careful, not confident.** It says "no reliable memory" instead of guessing, shows how sure it is, and records which memories each reply used and why.
 - ✅ **Learns with your approval.** Routine facts are saved on their own; important ones wait for you. Contradictions are flagged, every change is versioned, and deleted memories go to a Trash you can restore from.
-- 💻 **One memory for your coding tools.** One project brief reaches Claude Code, Codex, Gemini CLI, Antigravity, Cursor and Copilot together, through `AGENTS.md` and a memory server (MCP). Several tools read the same memory at once; when two edit the same memory from the same version, one is saved and the other is refused with the newer text.
+- 💻 **One memory for your coding tools.** One project brief reaches Claude Code, Codex, Antigravity, Cursor and Copilot together, through `AGENTS.md` and a memory server (MCP). Several tools read the same memory at once; when two edit the same memory from the same version, one is saved and the other is refused with the newer text.
 - 🤝 **Smart handoffs.** Every agent and coding tool leaves the same short note before it stops — **Done**, **Left**, **Next**, **Blockers**, **Files touched** and **Open questions**, plus exact items kept byte for byte with a fingerprint — so whoever comes next continues instead of starting over. If nobody writes one, Girru writes it with the local model.
 - 🌙 **Works while you sleep.** Between 01:00 and 06:00, while the computer is idle and charging, it reads new and changed project files, runs the imports you turned on, writes a summary of each project's day (and week and month), hides any keys it finds and counts duplicates. New facts wait for your approval, nothing is forgotten on its own, and a morning report says what it did. It stops as soon as you use the computer.
 - 🩺 **Checks its own health.** A read-only check every night and a memory doctor that finds duplicates; a fix runs only after you confirm.
@@ -261,8 +263,6 @@ A newer memory that says something changed ("is now", "switched", "was cancelled
 - Security fixes in the build tools and backend libraries.
 
 ### New in Girru 1.4.6
-
-Released in Girru 1.4.6:
 
 - **⌘K finds memories** by meaning, in any language, from anywhere in the app; a project opens straight on its own memories.
 - **A number for every memory.** Each line Girru writes into your project files carries the memory's number, and **Where it appears** lists every file that holds it and whether each copy is current.
@@ -434,7 +434,7 @@ The **[Girru Store](https://github.com/Dpro-at/girru-store)** is where apps, MCP
 | Use case | What we built |
 |---|---|
 | 🛡️ **Server security** | Watch the servers and sites you own — scans, findings and a server overview |
-| 📣 **Marketing** | SEO reports, content and social planning, and social publishing you approve |
+| 📣 **Marketing** | SEO reports and keywords, plus social post drafts *(publishing in development)* |
 | 💻 **Daily engineering** | A code editor, a terminal and a full browser beside your agents |
 | 💬 **Channels** | Your messaging channels, added when you need them |
 | 🎮 **Game and 3D design** | GenVR worlds and game production for your agents *(in development)* |
@@ -526,7 +526,7 @@ Girru is actively developed. Source branches and local previews can contain capa
 |---|---|
 | 👥 **Agent workspace, conversations, tasks, memory, and configuration** | Implemented; actively improved |
 | 🔑 **Supported subscription, API, and local-model connections** | Available; setup varies |
-| 🧠 **Unified memory, source discovery, and automatic imports** | Implemented and measured ([MEMORY.md](MEMORY.md)); newest abilities arrive in the next release |
+| 🧠 **Unified memory, source discovery, and automatic imports** | Implemented and measured ([MEMORY.md](MEMORY.md)) |
 | 🤝 **Meetings and automatic voice turns** | Development implementation; acceptance ongoing |
 | 🏠 **Local coordination and outbound filtering** | Coverage depends on workflow, integration, and release |
 | 🌍 **GenVR creative production and simulation** | In development |
@@ -538,7 +538,7 @@ See the [changelog](https://girru.dev/changelog/) and release notes for the capa
 
 ## 💻 Get Girru
 
-Visit the **[Releases page](https://github.com/Dpro-at/Girru/releases)** for published installers and platform-specific notes.
+Download Girru for macOS, Windows or Linux from **[girru.dev](https://girru.dev/)**. Release notes for each version are on the [Releases page](https://github.com/Dpro-at/Girru/releases).
 
 For setup instructions, see the [installation guide](docs/INSTALLATION.md).
 
