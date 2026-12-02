@@ -2,6 +2,19 @@
 
 # Girru — Agent OS
 
+<img src="docs/images/readme/team-work.gif" alt="Girru agents working together around a shared table, coordinating tasks and returning results." width="600">
+
+<p>
+  <a href="https://girru.dev/download/"><img src="docs/images/readme/os-apple.svg" alt="" height="28">&nbsp; macOS</a> &nbsp;&nbsp;
+  <a href="https://girru.dev/download/"><img src="docs/images/readme/os-windows.svg" alt="" height="28">&nbsp; Windows</a> &nbsp;&nbsp;
+  <a href="https://girru.dev/download/"><img src="docs/images/readme/os-linux.svg" alt="" height="28">&nbsp; Linux</a> &nbsp;&nbsp;
+</p>
+
+<p>
+  <img src="docs/images/readme/os-android.svg" alt="" height="22"> Android · Coming soon &nbsp;&nbsp;
+  <img src="docs/images/readme/os-apple.svg" alt="" height="22"> iPhone · Coming soon
+</p>
+
 ### 🧭 Talk to one. Get a whole company.
 
 **🤖 Your AI agents. One team. Unified memory.**
@@ -35,18 +48,11 @@ An open-source operating system for AI agents—bringing your agents, models, to
 
 *Mobile and smartwatch companions are on the roadmap.*
 
-<p>
-  <img src="docs/images/readme/gdpr-dsgvo.png" alt="GDPR / DSGVO — design target, not certification" height="34">
-  <img src="docs/images/readme/eu-ai-act.png" alt="EU AI Act — design target, not certification" height="34">
-</p>
-
-*Privacy and AI governance design targets—not certifications.*
-
 **Formerly known as Agent Player.**
 
 **🏗️ A product of Dpro. Building since May 2025.**
 
-[🌐 Website](https://girru.dev/) · [⬇️ Download](https://github.com/Dpro-at/Girru/releases) · [🧩 Store](https://github.com/Dpro-at/girru-store) · [✅ Features](FEATURES.md) · [📜 Changelog](https://girru.dev/changelog/) · [🤝 Contribute](CONTRIBUTING.md) · [🚀 Invest](#-invest-in-girru) · [💛 Sponsor](https://github.com/sponsors/9mtm)
+[🌐 Website](https://girru.dev/) · [⬇️ Download](https://girru.dev/download/) · [🧩 Store](https://github.com/Dpro-at/girru-store) · [✅ Features](FEATURES.md) · [📜 Changelog](https://girru.dev/changelog/) · [🤝 Contribute](CONTRIBUTING.md) · [🚀 Invest](#-invest-in-girru) · [💛 Sponsor](https://github.com/sponsors/9mtm)
 
 </div>
 

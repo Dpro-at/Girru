@@ -9,3 +9,7 @@ The GDPR/DSGVO and EU AI Act PNG badges reuse the existing Dpro brand artwork. T
 Source registries: https://simpleicons.org/ and https://www.svgrepo.com/. Dpro maintains the combined artwork; third-party marks are used only to identify integrations.
 
 Mobile and smartwatch glyphs are original Dpro documentation artwork, distributed under the repository MIT licence. They identify roadmap companion devices, not currently verified device support.
+
+## Operating system marks
+
+Vendored from https://thesvg.org/icons/{slug}/default.svg (theSVG registry). Apple and Linux: CC0-1.0; Windows: MIT; Android: CC-BY-3.0, attribution Google, https://www.android.com/. Android robot is reproduced from work created and shared by Google under the Creative Commons 3.0 Attribution License (https://creativecommons.org/licenses/by/3.0/). Marks identify supported or planned platforms and do not imply endorsement.
