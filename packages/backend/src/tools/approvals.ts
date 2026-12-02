@@ -402,7 +402,9 @@ export async function requestApproval(
       type: 'text',
       text: `Waiting for owner approval: "${tool.name}" was NOT run. Approval request ${id} is pending; ` +
         `the owner must approve it once before it runs. Do not call this tool again for the same action; ` +
-        `tell the user it is waiting for approval. It shows in Approvals › Waiting for me; you never approve it yourself.`,
+        `tell the owner in one plain sentence why you need it. The owner sees the request with its exact details in a box above ` +
+        `the message box (and in Approvals › Waiting for me), so do not repeat the question, the command or the details in your reply. ` +
+        `You never approve it yourself.`,
     }],
     details: { status: 'pending_approval', approvalId: id, tool: tool.name, category },
   };

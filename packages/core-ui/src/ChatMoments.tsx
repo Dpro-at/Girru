@@ -202,6 +202,7 @@ export function ApprovalCard({ call, who, what, onTask }: { call: ToolCall; who?
   const fileReview=detail?editReview(detail.toolName,detail.params,detail.maskedFields??[]):null;
   const reviewComplete=!!fileReview||!!view?.complete;
   const sheet = verify && detail && <ApprovalVerificationSheet client={client} id={detail.id} paramsHash={detail.paramsHash} toolName={title} onClose={() => setVerify(false)} onApprove={receipt => { setVerify(false); void allow(receipt); }}/>;
+  const codeInBox = verify && detail ? <ApprovalVerificationSheet inline client={client} id={detail.id} paramsHash={detail.paramsHash} toolName={title} onClose={() => setVerify(false)} onApprove={receipt => { setVerify(false); void allow(receipt); }}/> : undefined;
   if(nativeCode&&fileReview&&detail)return <><NativeFileReview value={{id,path:fileReview.path,before:(detail.params as Record<string,string>).before,after:(detail.params as Record<string,string>).after}} onDecision={decision=>{if(state==='review'){if(decision==='approve'){if(detail.verificationRequired)setVerify(true);else void allow();}else void sendDeny();}}}/>{sheet}</>;
   const command = call.name === 'run_command_owner' ? (() => { const p = (detail?.params ?? (() => { try { return JSON.parse(call.input); } catch { return {}; } })()) as { command?: unknown }; return typeof p.command === 'string' ? p.command : null; })() : null;
   const who_ = who ?? 'The agent';
@@ -230,7 +231,7 @@ export function ApprovalCard({ call, who, what, onTask }: { call: ToolCall; who?
   const box = <ApprovalBox recap={ask.recap} question={ask.question} main={ask.main} other={ask.other} busy={state === 'busy'} ready={canAnswer}
     onMain={main} onOther={() => void deny()} onLater={dock ? () => setLater(true) : undefined}
     show={ask.show} always={always} details={details || changeTask ? <>{details}{changeTask}</> : undefined} count={dock && dock.ids.length > 1 && index >= 0 ? { at: index + 1, of: dock.ids.length, step: dock.step } : undefined}
-    notice={notice} onMenu={menuItems.length ? e => more.at(e, menuItems) : undefined}/>;
+    notice={notice} code={codeInBox} onMenu={menuItems.length ? e => more.at(e, menuItems) : undefined}/>;
   const shown = !dock?.el ? 'inline' : !later && index === dock.index ? 'dock' : 'none';
   return <>
     {shown !== 'inline' && <p className="moment-line approval-wait" onContextMenu={menuItems.length ? e => { e.preventDefault(); more.at(e, menuItems); } : undefined}>
@@ -240,7 +241,6 @@ export function ApprovalCard({ call, who, what, onTask }: { call: ToolCall; who?
     {task !== null && detail && <DocumentEditor title={what ? `Change the task · ${what}` : 'Change the task'} files={[{ id: 'task', name: 'Task.md', content: task }]} maxLength={TASK_MAX}
       note="Allow runs only the saved text. Nothing runs until you allow it." saveLabel="Save the task" message={taskError}
       onChange={(_, text) => { setTask(text); setTaskError(''); }} onSave={() => void saveTask()} onClose={() => { setTask(null); setTaskError(''); }}/>}
-    {sheet}
   </>;
 }
 
@@ -261,9 +261,9 @@ export const SETTLE_MS = 600;
 /** APPROVAL-CALM-01 (CH16): one calm box for every ask — two sentences, one question, the recommended answer light and
  * first, the other dark, X = later (never a no), the exact details folded under “Show …”, 1 of N when several wait.
  * ⌘↩ answers with the light button; Esc is later. */
-export function ApprovalBox({ recap, question, main, other, onMain, onOther, onLater, details, always, show, ready = true, busy, count, notice, onMenu }: {
+export function ApprovalBox({ recap, question, main, other, onMain, onOther, onLater, details, always, code, show, ready = true, busy, count, notice, onMenu }: {
   recap: ReactNode; question: ReactNode; main: string; other: string; onMain: () => void; onOther: () => void; onLater?: () => void;
-  details?: ReactNode; always?: ReactNode; show?: string; ready?: boolean; busy?: boolean; count?: { at: number; of: number; step: (by: number) => void }; notice?: string; onMenu?: (e: React.MouseEvent) => void;
+  details?: ReactNode; always?: ReactNode; code?: ReactNode; show?: string; ready?: boolean; busy?: boolean; count?: { at: number; of: number; step: (by: number) => void }; notice?: string; onMenu?: (e: React.MouseEvent) => void;
 }) {
   // CH16 rule 5: once “Show …” is opened for a kind of ask (the command, the change, the task), it stays open for that kind.
   const [open, setOpenState] = useState(() => !!show && shownKinds.has(show));
@@ -291,13 +291,13 @@ export function ApprovalBox({ recap, question, main, other, onMain, onOther, onL
       <button type="button" className="link-button" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? `Hide ${show}` : `Show ${show}`}</button>
       {open && <div className="approval-box-exact">{details}</div>}
     </div>}
-    <div className="approval-box-ask">
+    {code ?? <div className="approval-box-ask">
       <b dir="auto">{question}</b>
       <span className="approval-box-buttons">
         <button type="button" className="approval-main" disabled={!ready || busy} title={`${main} (⌘↩)`} onClick={onMain}>{main}</button>
         <button type="button" className="approval-other" disabled={busy} onClick={onOther}>{other}</button>
       </span>
-    </div>
+    </div>}
     {notice && <p className="moment-hint" role="status">{notice}</p>}
   </section>;
 }

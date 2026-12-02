@@ -130,3 +130,15 @@ test('Show stays open for the same kind of ask (CH16 rule 5)', async t => {
   const second = await mount(t, React.createElement(Harness, { client: fakeClient('run_command_owner', { command: long }, {}), calls: [run('b1', long)] }));
   assert.ok(button(second.querySelector('.approval-dock'), 'Hide the whole command'), 'the next command ask opens with its details shown');
 });
+
+test('a request that needs your code shows the six boxes inside the box, not a separate sheet', async t => {
+  const base = fakeClient('telegram_send', { text: 'hi' }, {});
+  const client = { sent: base.sent, getSnapshot: () => ({ epoch: 1, phase: 'authenticated' }), subscribe: () => () => {}, request: async req => { const r = await base.request(req); if (req.method === 'GET') r.body.approval.verificationRequired = true; return r; } };
+  const call = { id: 'm1', name: 'telegram_send', input: '{}', running: false, approvalId: 'a9' };
+  const c = await mount(t, React.createElement(MomentsContext.Provider, { value: { client, conversationId: CID } }, React.createElement(ApprovalCard, { call, who: 'Main Agent' })));
+  await act(async () => { button(c, 'Allow').click(); }); await act(async () => {});
+  assert.ok(c.querySelector('.approval-box .verification-inline'), 'the code is asked inside the box');
+  assert.equal(c.querySelector('dialog.code-sheet'), null);
+  assert.equal(c.querySelector('.approval-box-buttons'), null, 'the box shows one thing to do: the code');
+  assert.equal(base.sent.filter(r => r.path.endsWith('/approve')).length, 0, 'nothing is allowed before the code');
+});

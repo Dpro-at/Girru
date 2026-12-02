@@ -163,7 +163,7 @@ test('only the owner may list, approve or deny', async () => {
 test('agentId filter keeps one agent\'s requests, refuses a bad id and stays owner-only', async () => {
   const id = await requestSend('chat-agent-filter');
   const res = await quietly(() => registry().execute('demo_send', { to: 'x', text: 'y' }));
-  assert.match(res.content[0].text, /Approvals › Waiting for me; you never approve it yourself/);
+  assert.match(res.content[0].text, /Approvals › Waiting for me\), so do not repeat the question[^]*You never approve it yourself/);
   const mine = await app.inject({ method: 'GET', url: '/api/approvals?agentId=ap-agent&limit=100', headers: auth('ap-owner') });
   assert.equal(mine.statusCode, 200, mine.body);
   assert.ok(mine.json().approvals.some((a) => a.id === id));
