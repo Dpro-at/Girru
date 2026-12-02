@@ -21,7 +21,7 @@ test('Store Get installs the reviewed package plus full workspace while agent au
  if(process.platform!=='darwin'||process.arch!=='arm64')return;
  const fixture=offer('1.0.3'),version=fixture.runtime.version,hash=b=>createHash('sha256').update(b).digest('hex');
  const payload={'agentplayer.plugin.json':Buffer.from(JSON.stringify({id:'browser',version,main:'index.js',name:'Browser'})),'index.js':Buffer.from('export default {};'),'app-host.npm':Buffer.from(JSON.stringify({schema:1,host:'browser',protocolVersion:1}))};
- const files=Object.entries(payload).map(([path,bytes])=>({path,size:bytes.length,sha256:hash(bytes)}));
+ const files=Object.entries(payload).map(([path,bytes])=>({path,sha256:hash(bytes),size:bytes.length}));
  const item={id:'girru:browser',kind:'app',source:'girru',name:'Browser',summary:'Synthetic full Browser',description:'Temporary acceptance',icon:'globe',maker:'Girru',version,updated:'2026-11-07',category:'productivity',permissions:['Owner workspace; agent tools require separate grants'],worksWith:[],languages:['English']};
  const repo={index:{schema:1,featured:null,collections:[],items:[item]},packages:{'girru:browser':{files,sha256:hash(JSON.stringify(files))}},runtimes:{'girru:browser':fixture.runtime},asOf:new Date().toISOString(),fresh:true};
  process.env.JWT_SECRET='synthetic-browser-store-jwt-key-'.repeat(3);process.env.NODE_ENV='test';
