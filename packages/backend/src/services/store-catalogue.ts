@@ -28,6 +28,16 @@ const INCLUDED:ReadonlyArray<StoreManifest>=([
  {id:'girru:terminal',name:'Terminal',icon:'terminal',category:'developer',summary:'Your shell next to your agents.',description:'Command sessions on this computer, beside your chats. Agents only run commands you allow.',permissions:['Uses your computer account when you start a shell']},
  {id:'girru:code',name:'Code',icon:'code',category:'developer',summary:'The project editor beside your chats.',description:'Open a project folder and edit it next to your chats, in the Girru desktop app.',permissions:['Opens only in the Girru desktop app that has the editor','Edits files in the project folder you open']},
 ] as const).map(x=>({...x,kind:'app' as const,source:'girru' as const,maker:'Girru',verified:true,version:null,updated:null,permissions:[...x.permissions],worksWith:[],languages:[]}));
+/**
+ * STORE-LABELS-01: price and stage for apps whose store entry does not say it yet. The store
+ * repository's own pricing/plans/stage win when present. No amounts until a real price exists.
+ */
+const LABELS:Record<string,Pick<StoreManifest,'pricing'|'plans'|'stage'>>={
+ seo:{pricing:'free_plan',plans:['Free: one website, without social media.','Pro (yearly subscription): unlimited websites, social media and the SEO Agent connection.']},
+ 'waf-security':{stage:'preview',plans:['Still in development: some parts may change or not work yet.']},
+};
+const labelKey=(id:string)=>id.replace(/^(?:store|registry|girru):/,'');
+const withLabels=(x:StoreManifest):StoreManifest=>{const l=LABELS[labelKey(x.id)];if(!l)return x;return {...x,pricing:x.pricing&&x.pricing!=='free'?x.pricing:l.pricing??x.pricing,plans:x.plans?.length?x.plans:l.plans??x.plans,stage:x.stage==='preview'?'preview':l.stage??x.stage};};
 const INCLUDED_APP:Record<string,string>={'girru:genvr':'genvr','girru:terminal':'terminal','girru:code':'code'};
 /** The id of the app a Girru item opens (for the window's Open button). */
 export const includedApp=(id:string)=>INCLUDED_APP[id]??null;
@@ -83,7 +93,7 @@ export function localCatalogue(options:{home?:string;repo?:()=>Promise<RepoRead>
     {id:'registry',title:'From Girru’s registry',items:items.filter(x=>x.id.startsWith('registry:')).slice(0,8).map(x=>x.id)},
     {id:'claude-code',title:'Claude Code add-ons',items:of('claude-code')},
     {id:'codex',title:'Codex add-ons',items:of('codex')},
-   ].filter(c=>c.items.length),items});
+   ].filter(c=>c.items.length),items:items.map(withLabels)});
   },
  };
 }

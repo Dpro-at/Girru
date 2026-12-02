@@ -35,7 +35,7 @@ export function useShown(reset:unknown){
  return {shown,more:()=>setShown(n=>n+STORE_PART),end};
 }
 /** A private app or a Store app from My apps, as the Store's Remove expects it. */
-export const addedItem=(app:Pick<WorkspaceApp,'name'|'sourceId'|'origin'>&Partial<Pick<WorkspaceApp,'id'>>):StoreItem=>({id:app.id==='genvr'?'girru:genvr':`${app.origin==='private'?'private':'store'}:${app.sourceId}`,kind:'app',source:'girru',name:app.name,summary:'',description:'',icon:'puzzle',maker:'',verified:false,version:null,updated:null,category:'more',permissions:[],worksWith:[],languages:[],state:'installed',present:true,update:null,hash:'0'.repeat(64)});
+export const addedItem=(app:Pick<WorkspaceApp,'name'|'sourceId'|'origin'>&Partial<Pick<WorkspaceApp,'id'>>):StoreItem=>({id:app.id==='genvr'?'girru:genvr':`${app.origin==='private'?'private':'store'}:${app.sourceId}`,kind:'app',source:'girru',name:app.name,summary:'',description:'',icon:'puzzle',maker:'',verified:false,version:null,updated:null,category:'more',permissions:[],worksWith:[],languages:[],pricing:'free',plans:[],stage:'ready',state:'installed',present:true,update:null,hash:'0'.repeat(64)});
 /** SA5: the coding apps whose add-ons get a place of their own ("On this computer"). */
 export const LOCAL_APPS:ReadonlyArray<['claude-code'|'codex',string]>=[['claude-code','Claude Code'],['codex','Codex']];
 export type StoreSort='new'|'az';
@@ -71,10 +71,12 @@ export function useStore(client:SessionClient,enabled:boolean,refresh:number){
 export function StoreIcon({item,size=44}:{item:Pick<StoreItem,'icon'|'name'|'category'>;size?:number}){
  return <span className="st-icon" aria-hidden="true" style={{'--tint':TINT[item.category]??TINT.more,inlineSize:size,blockSize:size,borderRadius:Math.round(size*.26),fontSize:Math.round(size*.42)} as never}>{item.icon&&ICONS.has(item.icon)?<UiIcon name={item.icon as UiIconName} size={Math.round(size*.46)}/>:initial(item.name)}</span>;
 }
+/** STORE-LABELS-01: the price word; never "Free" for an app that has a paid plan. */
+export const priceWord=(x:{pricing?:string})=>x.pricing==='free_plan'?'Free plan':x.pricing==='paid'?'Paid':'Free';
 /** Where it comes from, then Free or Installed (no ratings or install counts until they are real). */
 function Chips({item}:{item:StoreItem}){
  return <span className="st-chips"><span className="st-chip" data-tone={item.source}>{sourceChip(item)}</span>
-  {item.state==='included'||item.state==='installed'?<span className="st-chip" data-tone="ok"><UiIcon name="check" size={11}/>Installed</span>:item.state==='elsewhere'?(item.present&&<span className="st-chip" data-tone="ok">On this computer</span>):<span className="st-chip">Free</span>}</span>;
+  {item.state==='included'||item.state==='installed'?<span className="st-chip" data-tone="ok"><UiIcon name="check" size={11}/>Installed</span>:item.state==='elsewhere'?(item.present&&<span className="st-chip" data-tone="ok">On this computer</span>):<span className="st-chip">{priceWord(item)}</span>}{item.stage==='preview'&&<span className="st-chip" data-tone="preview" title="Not complete yet">In development</span>}</span>;
 }
 
 /**
@@ -249,7 +251,7 @@ function AppPage({item,data,onAct,onUpdate,onRemove,onCategory}:{item:StoreItem;
  return <article className="st-app" aria-label={itemName(item)}>
   <header className="st-app-head"><StoreIcon item={item} size={88}/><div><h3>{itemName(item)}</h3>
    <p className="st-maker">{item.verified&&<UiIcon name="shield" size={13}/>}{item.maker||sourceChip(item)}</p>
-   <p className="st-meta">{category&&<button type="button" className="link-button" onClick={()=>onCategory(category.id)}>{category.title}</button>}<span className="st-chip" data-tone={item.source}>{sourceChip(item)}</span><span>Free</span></p></div>
+   <p className="st-meta">{category&&<button type="button" className="link-button" onClick={()=>onCategory(category.id)}>{category.title}</button>}<span className="st-chip" data-tone={item.source}>{sourceChip(item)}</span><span>{priceWord(item)}</span>{item.stage==='preview'&&<span className="st-chip" data-tone="preview" title="Not complete yet">In development</span>}</p>{item.plans.length>0&&<ul className="st-plans">{item.plans.map(p=><li key={p} dir="auto">{p}</li>)}</ul>}</div>
    <div className="st-app-actions">{label&&item.state==='installed'?<><button type="button" className="primary" onClick={()=>onAct(item)}>{label}</button>{item.update&&<button type="button" onClick={onUpdate}><UiIcon name="download" size={13}/>Update to {item.update}</button>}<button type="button" onClick={onRemove}>Remove</button></>:label?<button type="button" className="primary" onClick={()=>onAct(item)}>{label}</button>:item.state==='installed'?<><span className="st-chip" data-tone="ok"><UiIcon name="check" size={11}/>Installed</span><button type="button" onClick={onRemove}>Remove</button></>:item.present?<span className="st-chip" data-tone="ok">On this computer</span>:null}</div></header>
   <div className="st-app-body"><div>
    <section><h4>What it does</h4><p>{item.description||item.summary||'No description given.'}</p>{item.state==='elsewhere'&&(item.source==='codex'||item.source==='claude-code'?<p className="st-help">Add it in {item.source==='codex'?'Codex':'Claude Code'} itself. Girru does not copy its keys.</p>:<p className="st-help">The Store has no version of it for this Girru yet. Look again later, or update Girru.</p>)}</section>
