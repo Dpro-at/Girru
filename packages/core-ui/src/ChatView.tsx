@@ -24,7 +24,8 @@ import { RecoveryApprovals } from './RecoveryApprovals';
 import { ChatAvatar } from './ChatAvatar';
 import {CodingSessions} from './CodingSessions';
 import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { mentionSuggestions } from './mention-suggest';
+import { mentionList, splitTags } from './mention-suggest';
+import { departmentIcon, departmentName } from './agent-look';
 import { createPortal } from 'react-dom';
 import type { KeyboardEvent, ReactNode } from 'react';
 import type { ConversationsController, ModelOption } from './conversations';
@@ -206,7 +207,12 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
   // CHAT-PRO-02 I / CHAT-MENTION-01: "@" at the start of a word suggests agents, then departments
   // (a department's head answers); picking one fills in its name.
   const mention = /(^|\s)@([^\s@]{0,40})$/.exec(s.draft);
-  const suggestions = mention ? mentionSuggestions(s.agents, mention[2]) : [];
+  // Esc closes the list until the draft changes.
+  const [mentionOff, setMentionOff] = useState<string | null>(null);
+  const mentionShown = mention && mentionOff !== s.draft ? mentionList(s.agents, mention[2]) : null;
+  const suggestions = mentionShown?.rows ?? [];
+  // CH13 (4/4): every agent and department name, so a sent "@Name" shows in the accent colour.
+  const tagNames = [...s.agents.map(a => a.name), ...new Set(s.agents.map(a => a.department ? departmentName(a.department) : '').filter(Boolean))];
   const [pick, setPick] = useState(0);
   const choose = (name: string) => { if (!mention) return; controller.edit(`${s.draft.slice(0, s.draft.length - mention[2].length - 1)}@${name} `); setPick(0); input.current?.focus(); };
   // CHAT-BUILD-01 stage 3 (CH3): the composer's popovers, the chat's keys and "/" commands.
@@ -258,6 +264,7 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setPick(p => (p + (e.key === 'ArrowDown' ? 1 : slash.length - 1)) % slash.length); return; }
       if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); runSlash(slash[Math.min(pick, slash.length - 1)].c); return; }
     }
+    if (mentionShown && e.key === 'Escape') { e.preventDefault(); setMentionOff(s.draft); return; }
     if (suggestions.length) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setPick(p => (p + (e.key === 'ArrowDown' ? 1 : suggestions.length - 1)) % suggestions.length); return; }
       if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); choose(suggestions[Math.min(pick, suggestions.length - 1)].name); return; }
@@ -601,7 +608,7 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
         {s.turns.map((t, i) => t.role === 'user' && t.content.startsWith(APPROVAL_CONTINUE)
           ? <p key={t.key} className="moment-line"><UiIcon name="check" size={12}/>Decided. The agent carries on with the result.</p>
           : t.role === 'user'
-          ? <UserMessage key={t.key} turn={t} highlight={flash === t.key} onKey={client ? setKeysOpen : undefined} onEdit={running ? undefined : text => { controller.edit(text); input.current?.focus(); }} onRemember={canRemember && messageRef(t) ? () => openRemember(t, t.content) : undefined}/>
+          ? <UserMessage key={t.key} turn={t} tagNames={tagNames} highlight={flash === t.key} onKey={client ? setKeysOpen : undefined} onEdit={running ? undefined : text => { controller.edit(text); input.current?.focus(); }} onRemember={canRemember && messageRef(t) ? () => openRemember(t, t.content) : undefined}/>
           : <AssistantTurn recovery={t.code === 'run_interrupted' && client && s.activeId ? <RecoveryApprovals key={`${s.activeId}:${client.getSnapshot().epoch}`} client={client} conversationId={s.activeId}/> : undefined} key={t.key} turn={t} highlight={flash === t.key} writer={nameOf(t.agentId ?? convAgentId)} writerDepartment={departmentOf(t.agentId ?? convAgentId)} writerRole={s.agents.find(a => a.id === (t.agentId ?? convAgentId))?.primary || (!(t.agentId ?? convAgentId) && s.agents.some(a => a.primary)) ? 'main agent' : undefined} last={i === s.turns.length - 1} onRetry={lastUser ? () => void controller.send(t.code === 'run_interrupted' ? 'Continue the interrupted work from the saved checkpoints. Review what is already done and inspect unknown outcomes before repeating any action. Ask me to approve each tool call.' : lastUser.content) : undefined}
             projectCard={owner && i === s.turns.length - 1 ? (a => <ProjectProposalCard controller={controller} ask={a}/>) : undefined}
             offerCard={owner && client && i === s.turns.length - 1 ? (o => <ComputerOfferCard client={client} offer={o} conversationId={s.activeId} onKeepHere={() => void controller.send('Keep it here: do this work on this computer.')}/>) : undefined}
@@ -657,11 +664,14 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
           {attachError && <span className="attach-chip bad" role="alert"><UiIcon name="alert" size={13}/><span className="attach-name">{attachError}</span></span>}
         </div>}
         {slash.length > 0 && <SlashList query={slashQuery!} index={pick} onPick={runSlash}/>}
-        {suggestions.length > 0 && <ul className="mention-list" role="listbox" aria-label="Agents and departments">{suggestions.map((a, i) => <Fragment key={a.key}>
-          {a.kind === 'department' && (i === 0 || suggestions[i - 1].kind !== 'department') && <li role="presentation" className="mention-group">Departments</li>}
-          <li role="option" aria-selected={i === Math.min(pick, suggestions.length - 1)}><button type="button" title={a.kind === 'department' ? `The head of ${a.name} answers` : undefined} onMouseDown={e => { e.preventDefault(); choose(a.name); }}>
-            {a.kind === 'agent' ? <><span className="avatar" aria-hidden="true">{a.name.slice(0, 1).toUpperCase()}</span>{a.name}<DepartmentBadge department={a.department} compact/></>
-              : <><DepartmentBadge department={a.department}/><small className="mention-note">{a.head ? `${a.head} answers` : 'Its head answers'}</small></>}</button></li></Fragment>)}</ul>}
+        {mentionShown && s.agents.length > 0 && (mentionShown.title === 'none'
+          ? <div className="mention-list mention-empty" role="status"><b>No agent or department named “{mentionShown.typed}”</b><small>Keep typing, or remove letters to see the names again.</small></div>
+          : <ul className="mention-list" role="listbox" aria-label="Agents and departments">{suggestions.map((a, i) => <Fragment key={a.key}>
+          {i === 0 && <li role="presentation" className="mention-group">{mentionShown.title === 'closest' ? 'Closest names' : a.kind === 'agent' ? 'Agents' : 'Departments'}</li>}
+          {i > 0 && a.kind === 'department' && suggestions[i - 1].kind !== 'department' && mentionShown.title !== 'closest' && <li role="presentation" className="mention-group">Departments</li>}
+          <li role="option" aria-selected={i === Math.min(pick, suggestions.length - 1)}><button type="button" title={a.kind === 'department' ? (a.noHead ? `${a.name} has no head yet: ${a.head ?? 'its first agent'} answers` : `The head of ${a.name} answers`) : undefined} onMouseDown={e => { e.preventDefault(); choose(a.name); }}>
+            {a.kind === 'agent' ? <><span className="avatar" aria-hidden="true">{a.name.slice(0, 1).toUpperCase()}</span>{a.name}<small className="mention-note">{a.department ? `${departmentName(a.department)}${a.head ? ' · head' : ''}` : a.primary ? 'Main agent' : 'No department'}</small></>
+              : <><span className="mention-dept" aria-hidden="true"><UiIcon name={departmentIcon(a.department)} size={12}/></span>{a.name}<small className="mention-note">{a.noHead ? `No head yet · ${a.head ?? 'its first agent'} answers` : `${a.head} answers`}</small></>}</button></li></Fragment>)}</ul>)}
         <textarea id="chat-input" ref={input} rows={1} dir="auto" value={s.draft} maxLength={100000}
           placeholder={running ? 'Steer the work now, or ⌥Enter to send it after this reply' : agentName ? `Message ${agentName}` : s.turns.length ? 'Reply, or type @ to bring in a teammate…' : 'Ask anything, add files, or type @…'}
           onChange={e => controller.edit(e.target.value)} onPaste={e=>{if(e.clipboardData.files.length){e.preventDefault();void onFiles(e.clipboardData.files);}}} onKeyDown={onKeyDown} disabled={s.access === 'denied'}/>
@@ -872,7 +882,7 @@ function ChatImage({ id, name }: { id: string; name: string }) {
   return src ? <img className="user-image" src={src} alt={name} title={name}/> : <span className="user-image placeholder" title={name}><UiIcon name="image" size={14}/></span>;
 }
 
-function UserMessage({ turn, onRemember, onKey, onEdit, highlight }: { turn: Turn; onRemember?: () => void; onKey?: (id: string) => void; onEdit?: (text: string) => void; highlight?: boolean }) {
+function UserMessage({ turn, onRemember, onKey, onEdit, highlight, tagNames = [] }: { turn: Turn; onRemember?: () => void; onKey?: (id: string) => void; onEdit?: (text: string) => void; highlight?: boolean; tagNames?: readonly string[] }) {
   const [open, setOpen] = useState(false);
   // CH2: files sent with the message show as chips in the bubble, not as their text.
   const { text, files } = splitAttached(turn.content);
@@ -881,7 +891,7 @@ function UserMessage({ turn, onRemember, onKey, onEdit, highlight }: { turn: Tur
   return <div className="chat-user" data-pending={turn.pending || undefined} data-message-id={turn.key} data-highlight={highlight || undefined}>
     <div className="user-bubble" data-folded={long && !open || undefined}>
       <p className="sr-only">You</p>
-      <div className="turn-text" dir="auto">{splitSecrets(text).map((p, i) => p.kind === 'text' ? p.text
+      <div className="turn-text" dir="auto">{splitSecrets(text).map((p, i) => p.kind === 'text' ? splitTags(p.text, tagNames).map((x, j) => x.tag ? <span key={`${i}-${j}`} className="chat-tag">{x.text}</span> : x.text)
         : <SecretChip key={i} type={p.type} id={p.id} onOpen={onKey}/>)}</div>
       {files.length > 0 && <span className="user-files">{files.map(f => <span key={f.name} className="user-file" title={`${f.name} · ${f.kb} KB`}><UiIcon name="file" size={12}/>{f.name}</span>)}</span>}
       {turn.parts.map((p, i) => p.kind === 'images' ? <div key={i} className="user-images">{p.images.map(img => <ChatImage key={img.id} id={img.id} name={img.name}/>)}</div> : null)}
