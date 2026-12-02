@@ -5,7 +5,7 @@ import {editReview} from './edit-review';
 // team of agents trustworthy — Allow once / Deny where an agent waits for you, hand-off cards, what you
 // said while it worked, text that tried to give orders, the chat summed up, a plan limit, undo what an
 // agent changed — and the task list above the box. Each is one sentence and at most one action.
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ReactNode } from 'react';
 import type {WireChanges} from './conversation-contract.js';
@@ -46,6 +46,19 @@ export type Moments = {
 /** APPROVAL-CALM-01: the waiting asks of this chat in order; `index` is the one shown (1 of N, ⌥⌘↓ / ⌥⌘↑). */
 export type ApprovalDock = { el: HTMLElement | null; ids: readonly string[]; index: number; add: (id: string) => void; remove: (id: string) => void; step: (by: number) => void };
 export const MomentsContext = createContext<Moments>({});
+/** APPROVAL-CALM-01: the dock's list of waiting asks. The shown ask is kept by id, never by position, so a request that
+ * finishes elsewhere never moves another one under the pointer. */
+export function useApprovalDock(el: HTMLElement | null): ApprovalDock {
+  const [ids, setIds] = useState<readonly string[]>([]);
+  const [shown, setShown] = useState<string | null>(null);
+  const idsRef = useRef<readonly string[]>([]); idsRef.current = ids;
+  const add = useCallback((id: string) => setIds(v => (v.includes(id) ? v : [...v, id])), []);
+  const remove = useCallback((id: string) => setIds(v => v.filter(x => x !== id)), []);
+  const step = useCallback((by: number) => setShown(cur => { const v = idsRef.current; if (!v.length) return null; const at = Math.max(0, v.indexOf(cur && v.includes(cur) ? cur : v[0])); return v[((at + by) % v.length + v.length) % v.length]; }), []);
+  const current = shown && ids.includes(shown) ? shown : ids[0] ?? null;
+  const index = current ? ids.indexOf(current) : 0;
+  return useMemo(() => ({ el, ids, index, add, remove, step }), [el, ids, index, add, remove, step]);
+}
 
 /** CP15: one plain line on what a command may do, shown on its Run card. */
 export function commandHint(command: string): string {
@@ -199,7 +212,12 @@ export function ApprovalCard({ call, who, what, onTask }: { call: ToolCall; who?
   const canAnswer = state === 'review' && (command !== null || reviewComplete);
   const main = () => { if (canAnswer) { if (detail?.verificationRequired) setVerify(true); else void allow(); } };
   const menuItems: MenuItem[] = onOpenApprovals ? [{ label: 'Open in Approvals', icon: 'open', run: onOpenApprovals }, alwaysAllow(detail, onOpenRules ?? (() => onOpenApprovals()))] : [];
-  const details = command !== null ? <pre className="tool-cmd" dir="ltr"><code>{command}</code></pre>
+  // The command is never folded away: its first lines always show before Run; the whole text when it is longer.
+  const lines = command !== null ? command.split('\n') : [];
+  const shortCmd = command !== null && lines.length <= 3 && command.length <= 240;
+  const always = command !== null ? <pre className="tool-cmd" dir="ltr"><code>{shortCmd ? command : `${lines.slice(0, 3).join('\n').slice(0, 240)}…`}</code></pre> : undefined;
+  if (command !== null && !shortCmd) ask.recap += ` The command is longer: ${lines.length} line${lines.length === 1 ? '' : 's'}; open it before you run it.`;
+  const details = command !== null ? (shortCmd ? null : <pre className="tool-cmd" dir="ltr"><code>{command}</code></pre>)
     : fileReview ? <FileEditReview review={fileReview}/>
     : view ? (view.complete ? <dl className="approval-plain">{view.rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd dir="auto">{v}</dd></div>)}</dl>
       : <p className="moment-hint">The full request is too long to show here. Check it in Approvals.</p>) : <p className="moment-hint">Reading the request…</p>;
@@ -211,7 +229,7 @@ export function ApprovalCard({ call, who, what, onTask }: { call: ToolCall; who?
   const index = dock ? dock.ids.indexOf(id) : -1;
   const box = <ApprovalBox recap={ask.recap} question={ask.question} main={ask.main} other={ask.other} busy={state === 'busy'} ready={canAnswer}
     onMain={main} onOther={() => void deny()} onLater={dock ? () => setLater(true) : undefined}
-    show={ask.show} details={<>{details}{changeTask}</>} count={dock && dock.ids.length > 1 && index >= 0 ? { at: index + 1, of: dock.ids.length, step: dock.step } : undefined}
+    show={ask.show} always={always} details={details || changeTask ? <>{details}{changeTask}</> : undefined} count={dock && dock.ids.length > 1 && index >= 0 ? { at: index + 1, of: dock.ids.length, step: dock.step } : undefined}
     notice={notice} onMenu={menuItems.length ? e => more.at(e, menuItems) : undefined}/>;
   const shown = !dock?.el ? 'inline' : !later && index === dock.index ? 'dock' : 'none';
   return <>
@@ -230,20 +248,26 @@ export function ApprovalCard({ call, who, what, onTask }: { call: ToolCall; who?
  * (light = the recommended answer), and the label of the folded exact details. */
 export function calmAsk({ who, what, command, place, hint, file, hand }: { who: string; what: string; command: string | null; place?: string | null; hint?: string; file?: string | null; hand?: boolean }) {
   const clean = (t: string) => t.replace(/[.\s]+$/, '');
-  if (command !== null) return { recap: `${who} wants to run a command${place ? ` in ${place}` : ' in this chat’s folder'}. ${hint ? clean(hint) + '.' : 'Nothing runs until you answer.'}`, question: 'Run this command now?', main: 'Run', other: 'Not now', show: 'the command' };
-  if (file) return { recap: `${who} wants to change ${file.split(/[\\/]/).at(-1)}. Nothing else changes.`, question: 'Make this change?', main: 'Allow', other: 'Deny', show: 'the change' };
+  if (command !== null) return { recap: `${who} wants to run a command${place ? ` in ${place}` : ' in this chat’s folder'}.${hint ? ` ${clean(hint)}.` : ''}`, question: 'Run this command now?', main: 'Run', other: 'Not now', show: 'the whole command' };
+  if (file) return { recap: `${who} wants to change ${file}.`, question: 'Make this change?', main: 'Allow', other: 'Deny', show: 'the change' };
   if (hand) return { recap: `${who} wants to ${clean(what)}. Nothing runs until you answer.`, question: `${clean(what).replace(/^hand this/, 'Hand this part')}?`.replace(/^./, c => c.toUpperCase()), main: 'Allow', other: 'Deny', show: 'the task' };
   return { recap: `${who} wants to: ${clean(what)}. Nothing runs until you answer.`, question: 'Allow this once?', main: 'Allow', other: 'Deny', show: 'details' };
 }
 
+/** A box that just appeared (or replaced another) waits this long before its main button works. */
+export const SETTLE_MS = 600;
 /** APPROVAL-CALM-01 (CH16): one calm box for every ask — two sentences, one question, the recommended answer light and
  * first, the other dark, X = later (never a no), the exact details folded under “Show …”, 1 of N when several wait.
  * ⌘↩ answers with the light button; Esc is later. */
-export function ApprovalBox({ recap, question, main, other, onMain, onOther, onLater, details, show, ready = true, busy, count, notice, onMenu }: {
+export function ApprovalBox({ recap, question, main, other, onMain, onOther, onLater, details, always, show, ready = true, busy, count, notice, onMenu }: {
   recap: ReactNode; question: ReactNode; main: string; other: string; onMain: () => void; onOther: () => void; onLater?: () => void;
-  details?: ReactNode; show?: string; ready?: boolean; busy?: boolean; count?: { at: number; of: number; step: (by: number) => void }; notice?: string; onMenu?: (e: React.MouseEvent) => void;
+  details?: ReactNode; always?: ReactNode; show?: string; ready?: boolean; busy?: boolean; count?: { at: number; of: number; step: (by: number) => void }; notice?: string; onMenu?: (e: React.MouseEvent) => void;
 }) {
   const [open, setOpen] = useState(false);
+  // Docked, another ask can take this place: the main button waits a moment so a click or ⌘↩ meant for one never answers the next.
+  const [settle, setSettle] = useState(!!onLater);
+  useEffect(() => { if (!onLater) return; setSettle(true); const t = setTimeout(() => setSettle(false), SETTLE_MS); return () => clearTimeout(t); }, [recap, question, !!onLater]);
+  ready = ready && !settle;
   const keys = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape' && onLater) { e.preventDefault(); onLater(); }
     else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && ready && !busy) { e.preventDefault(); onMain(); }
@@ -258,6 +282,7 @@ export function ApprovalBox({ recap, question, main, other, onMain, onOther, onL
       {onLater && <button type="button" className="dk-icon" aria-label="Later" title="Later — it stays in Approvals (Esc)" onClick={onLater}><UiIcon name="close" size={13}/></button>}
     </div>
     <p className="approval-box-recap" dir="auto">{recap}</p>
+    {always}
     {details && show && <div className="approval-box-details">
       <button type="button" className="link-button" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? `Hide ${show}` : `Show ${show}`}</button>
       {open && <div className="approval-box-exact">{details}</div>}

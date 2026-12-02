@@ -12,25 +12,24 @@ Object.assign(globalThis, { window: dom.window, document: dom.window.document, H
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: dom.window.navigator });
 const React = require('../node_modules/react'); const { act } = React;
 const { createRoot } = require('../node_modules/react-dom/client');
-const { ApprovalCard, MomentsContext, calmAsk } = require('../src/ChatMoments.tsx');
+const { ApprovalCard, MomentsContext, calmAsk, SETTLE_MS, useApprovalDock } = require('../src/ChatMoments.tsx');
 const CID = '3f0c2b6e-1d2a-4f4e-9b1a-6c7d8e9f0a1b';
 const HASH = 'a'.repeat(64);
 
-function fakeClient(tool = 'run_command_owner', params = { command: 'npm test' }) {
+/** A fake session client; `byId` gives each request its own command (the stored request, as the server keeps it). */
+function fakeClient(tool = 'run_command_owner', params = { command: 'npm test' }, byId = { a2: { command: 'npm run lint' }, a3: { command: 'npm run build' } }) {
   const sent = [];
   return { sent, request: async req => {
     sent.push(req);
     const id = req.path.split('/')[3];
-    if (req.method === 'GET') return { status: 200, body: { approval: { id, toolName: tool, sessionId: CID, status: 'pending', paramsHash: HASH, params, agentId: 'lead', category: 'other' } } };
+    if (req.method === 'GET') return { status: 200, body: { approval: { id, toolName: tool, sessionId: CID, status: 'pending', paramsHash: HASH, params: byId[id] ?? params, agentId: 'lead', category: 'other' } } };
     return { status: 200, body: {} };
   } };
 }
 const button = (c, label) => [...c.querySelectorAll('button')].find(b => b.textContent === label || b.getAttribute('aria-label') === label);
-/** The chat's dock registry, as ChatView keeps it. */
+/** The chat's dock, the same hook ChatView uses. */
 function Harness({ client, calls }) {
-  const [el, setEl] = React.useState(null); const [ids, setIds] = React.useState([]); const [at, setAt] = React.useState(0);
-  const dock = { el, ids, index: ids.length ? ((at % ids.length) + ids.length) % ids.length : 0,
-    add: id => setIds(v => (v.includes(id) ? v : [...v, id])), remove: id => setIds(v => v.filter(x => x !== id)), step: by => setAt(i => i + by) };
+  const [el, setEl] = React.useState(null); const dock = useApprovalDock(el);
   return React.createElement(MomentsContext.Provider, { value: { client, conversationId: CID, folder: '/work/team-list', dock } },
     React.createElement('div', { className: 'chat' }, calls.map(c => React.createElement(ApprovalCard, { key: c.id, call: c, who: 'Main Agent' }))),
     React.createElement('div', { className: 'approval-dock', ref: setEl }));
@@ -46,9 +45,9 @@ const run = (id, command) => ({ id, name: 'run_command_owner', input: JSON.strin
 test('the words: two sentences, one question, the light answer first; each kind its own', () => {
   const cmd = calmAsk({ who: 'Main Agent', what: 'run npm test', command: 'npm test', place: 'team-list', hint: 'Runs the tests; changes no files.' });
   assert.equal(cmd.recap, 'Main Agent wants to run a command in team-list. Runs the tests; changes no files.');
-  assert.deepEqual([cmd.question, cmd.main, cmd.other, cmd.show], ['Run this command now?', 'Run', 'Not now', 'the command']);
+  assert.deepEqual([cmd.question, cmd.main, cmd.other, cmd.show], ['Run this command now?', 'Run', 'Not now', 'the whole command']);
   const file = calmAsk({ who: 'Main Agent', what: 'Write a file', command: null, file: 'test/paging.test.mjs' });
-  assert.deepEqual([file.recap, file.question, file.main, file.other], ['Main Agent wants to change paging.test.mjs. Nothing else changes.', 'Make this change?', 'Allow', 'Deny']);
+  assert.deepEqual([file.recap, file.question, file.main, file.other], ['Main Agent wants to change test/paging.test.mjs.', 'Make this change?', 'Allow', 'Deny']);
   const hand = calmAsk({ who: 'The lead', what: 'hand this to QA Tester', command: null, hand: true });
   assert.equal(hand.question, 'Hand this part to QA Tester?');
   const other = calmAsk({ who: 'Main Agent', what: 'Send a message', command: null });
@@ -63,18 +62,41 @@ test('docked: the chat keeps a quiet line, the box sits in the dock, one at a ti
   assert.equal(chat.querySelectorAll('.approval-wait').length, 2, 'one quiet line per ask');
   assert.equal(dockEl.querySelectorAll('.approval-box').length, 1, 'one box at a time');
   assert.match(dockEl.textContent, /1 of 2/);
-  assert.equal(dockEl.querySelector('pre'), null, 'the exact command is folded');
+  assert.equal(dockEl.querySelector('pre').textContent, 'npm test', 'a short command always shows before Run');
   assert.equal(c.querySelector('[data-tone="needs"]'), null, 'no amber card');
-  await act(async () => { button(dockEl, 'Show the command').click(); });
-  assert.equal(dockEl.querySelector('pre').textContent, 'npm test');
   await act(async () => { button(dockEl, 'Next request').click(); });
   assert.match(dockEl.textContent, /2 of 2/);
+  assert.equal(button(dockEl, 'Run').disabled, true, 'a box that just took the place waits a moment before Run works');
+  await act(async () => { await new Promise(r => setTimeout(r, SETTLE_MS + 50)); });
   await act(async () => { button(dockEl, 'Run').click(); }); await act(async () => {});
   const approve = client.sent.filter(r => r.method === 'POST');
   assert.deepEqual(approve.map(r => r.path), ['/api/approvals/a2/approve'], 'Run answers the request shown');
   assert.deepEqual(approve[0].body, { paramsHash: HASH }, 'it covers exactly the request that was read');
   assert.match(chat.textContent, /Allowed: run npm run lint/);
   assert.equal(dockEl.querySelectorAll('.approval-box').length, 1); assert.doesNotMatch(dockEl.textContent, /of 2/, 'the other ask is alone now');
+});
+
+test('a long command shows its first lines and says it is longer; the whole text is under Show', async t => {
+  const long = ['echo 1', 'echo 2', 'echo 3', 'rm -rf build'].join('\n');
+  const c = await mount(t, React.createElement(Harness, { client: fakeClient('run_command_owner', { command: long }), calls: [run('a1', long)] }));
+  const dockEl = c.querySelector('.approval-dock');
+  assert.equal(dockEl.querySelector('pre').textContent, 'echo 1\necho 2\necho 3…');
+  assert.match(dockEl.textContent, /The command is longer: 4 lines; open it before you run it\./);
+  await act(async () => { button(dockEl, 'Show the whole command').click(); });
+  assert.ok([...dockEl.querySelectorAll('pre')].some(p => p.textContent === long));
+});
+
+test('the shown ask is kept by id: when another ask finishes, the one on screen stays', async t => {
+  const client = fakeClient();
+  const calls = [run('a1', 'npm test'), run('a2', 'npm run lint'), run('a3', 'npm run build')];
+  const container = document.createElement('div'); document.body.append(container); const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  await act(async () => { root.render(React.createElement(Harness, { client, calls })); }); await act(async () => {}); await act(async () => {});
+  const dockEl = container.querySelector('.approval-dock');
+  await act(async () => { button(dockEl, 'Next request').click(); });
+  assert.match(dockEl.querySelector('pre').textContent, /npm run lint/);
+  await act(async () => { root.render(React.createElement(Harness, { client, calls: calls.slice(1) })); }); await act(async () => {});
+  assert.match(dockEl.querySelector('pre').textContent, /npm run lint/, 'removing a1 does not move a3 under the pointer');
 });
 
 test('X is later: nothing is sent, the box leaves the dock, Answer now brings it back; Esc does the same', async t => {

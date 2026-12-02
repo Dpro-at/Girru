@@ -14,7 +14,7 @@ import { ChatDetails, DetailsRail } from './ChatDetails';
 import { isPhoneShell } from './phone-terminal-keys';
 import { PhoneMeetingBar } from './Meetings';
 import type { PanelPart } from './ChatDetails';
-import { ApprovalCard, ChangesLine, ChoiceCard, DelegationCard, FileChips, MomentsContext, replyFiles, NoticeCard, SessionsCard, StartedByLine, SteerLine, TaskList, TitleFaces, chatPeople, redoTarget } from './ChatMoments';
+import { ApprovalCard, useApprovalDock, ChangesLine, ChoiceCard, DelegationCard, FileChips, MomentsContext, replyFiles, NoticeCard, SessionsCard, StartedByLine, SteerLine, TaskList, TitleFaces, chatPeople, redoTarget } from './ChatMoments';
 import { ScheduleSheet } from './ScheduleSheet';
 import { KeysSheet, ModeButton, ModelButton, PlusButton, ProjectChip, ProjectSheet, SlashList, WhoButton, slashMatches } from './ChatComposerControls';
 import { modelDisplayName } from './model-names';
@@ -537,13 +537,7 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
   useEffect(()=>{panes?.clearReply();},[panes,s.activeId]);
   // APPROVAL-CALM-01 (CH16 D1): what waits for you shows above the message box, one calm box at a time (1 of N).
   const [dockEl, setDockEl] = useState<HTMLElement | null>(null);
-  const [dockIds, setDockIds] = useState<readonly string[]>([]);
-  const [dockAt, setDockAt] = useState(0);
-  const dockAdd = useCallback((id: string) => setDockIds(v => (v.includes(id) ? v : [...v, id])), []);
-  const dockRemove = useCallback((id: string) => setDockIds(v => v.filter(x => x !== id)), []);
-  const dockStep = useCallback((by: number) => setDockAt(i => i + by), []);
-  const dockIndex = dockIds.length ? ((dockAt % dockIds.length) + dockIds.length) % dockIds.length : 0;
-  const approvalDock = useMemo(() => ({ el: dockEl, ids: dockIds, index: dockIndex, add: dockAdd, remove: dockRemove, step: dockStep }), [dockEl, dockIds, dockIndex, dockAdd, dockRemove, dockStep]);
+  const approvalDock = useApprovalDock(dockEl);
   const moments = { client, conversationId: s.activeId, onOpenApprovals, steps, changeCards, nativeCode:embeddedCode, folder, dock: approvalDock,
     ...(folder ? { onOpenFile: openBeside } : {}), ...(folder && client ? { onFileMenu: (e: React.MouseEvent, rel: string) => fileCtl.at(e, fileMenu(client, joinPath(folder, rel), null, say)) } : {}),
     // CH6/CH10 team moments: Hand it again adds to the box (never sends), Set a model opens the agent, Always allow opens What agents may do.
