@@ -121,3 +121,12 @@ test('wiring: ChatView keeps the dock above the message box; the amber frame is 
   const css = fs.readFileSync(path.join(__dirname, '../src/styles.css'), 'utf8');
   assert.match(css, /\.app-shell \.approval-box \{/);
 });
+
+test('Show stays open for the same kind of ask (CH16 rule 5)', async t => {
+  const { shownKinds } = require('../src/ChatMoments.tsx'); shownKinds.clear();
+  const long = ['echo 1', 'echo 2', 'echo 3', 'echo 4'].join('\n');
+  const first = await mount(t, React.createElement(Harness, { client: fakeClient('run_command_owner', { command: long }, {}), calls: [run('a1', long)] }));
+  await act(async () => { button(first.querySelector('.approval-dock'), 'Show the whole command').click(); });
+  const second = await mount(t, React.createElement(Harness, { client: fakeClient('run_command_owner', { command: long }, {}), calls: [run('b1', long)] }));
+  assert.ok(button(second.querySelector('.approval-dock'), 'Hide the whole command'), 'the next command ask opens with its details shown');
+});

@@ -254,6 +254,8 @@ export function calmAsk({ who, what, command, place, hint, file, hand }: { who: 
   return { recap: `${who} wants to: ${clean(what)}. Nothing runs until you answer.`, question: 'Allow this once?', main: 'Allow', other: 'Deny', show: 'details' };
 }
 
+/** Kinds of ask whose exact details the owner keeps open (this window, until it closes). */
+export const shownKinds = new Set<string>();
 /** A box that just appeared (or replaced another) waits this long before its main button works. */
 export const SETTLE_MS = 600;
 /** APPROVAL-CALM-01 (CH16): one calm box for every ask — two sentences, one question, the recommended answer light and
@@ -263,7 +265,9 @@ export function ApprovalBox({ recap, question, main, other, onMain, onOther, onL
   recap: ReactNode; question: ReactNode; main: string; other: string; onMain: () => void; onOther: () => void; onLater?: () => void;
   details?: ReactNode; always?: ReactNode; show?: string; ready?: boolean; busy?: boolean; count?: { at: number; of: number; step: (by: number) => void }; notice?: string; onMenu?: (e: React.MouseEvent) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  // CH16 rule 5: once “Show …” is opened for a kind of ask (the command, the change, the task), it stays open for that kind.
+  const [open, setOpenState] = useState(() => !!show && shownKinds.has(show));
+  const setOpen = (f: (v: boolean) => boolean) => setOpenState(v => { const next = f(v); if (show) { if (next) shownKinds.add(show); else shownKinds.delete(show); } return next; });
   // Docked, another ask can take this place: the main button waits a moment so a click or ⌘↩ meant for one never answers the next.
   const [settle, setSettle] = useState(!!onLater);
   useEffect(() => { if (!onLater) return; setSettle(true); const t = setTimeout(() => setSettle(false), SETTLE_MS); return () => clearTimeout(t); }, [recap, question, !!onLater]);

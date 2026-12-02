@@ -134,10 +134,10 @@ test('no Change the task for other tools; disabled while part of the task is hid
   const plain = { ...call, name: 'telegram_send', input: '{}' };
   const a = await mount(t, React.createElement(MomentsContext.Provider, { value: { client: other, conversationId: CID } }, React.createElement(ApprovalCard, { call: plain })));
   assert.ok(button(a.container, 'Allow'));
-  await act(async () => { button(a.container, 'Show details').click(); });
+  await act(async () => { button(a.container, 'Show details')?.click(); });
   assert.equal(button(a.container, 'Change the task…'), undefined);
   const hidden = fakeClient({ maskedFields: ['request'] });
   const b = await mount(t, React.createElement(MomentsContext.Provider, { value: { client: hidden, conversationId: CID } }, React.createElement(ApprovalCard, { call })));
-  await act(async () => { button(b.container, 'Show the task').click(); });
+  await act(async () => { button(b.container, 'Show the task')?.click(); });
   assert.equal(button(b.container, 'Change the task…').disabled, true);
 });
