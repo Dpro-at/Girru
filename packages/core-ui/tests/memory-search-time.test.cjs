@@ -92,3 +92,24 @@ test('nothing found as an agent teaches one sentence and one action; words only 
   assert.match(html, /Add to memory/);
   c.dispose();
 });
+
+test('the Memory page (MemoryDesktop) shows the same line: time, As menu, and what the agent finds', async () => {
+  const { MeaningNotice } = require('../src/MemoryDesktop.tsx');
+  const { client } = backend(body => (body.asAgent ? nora() : you()));
+  const c = new MemoryExplorerController(client);
+  c.setQuery('release notes');
+  await c.searchMeaning();
+  const k = { x: c, d: {} };
+  let html = renderToStaticMarkup(React.createElement(MeaningNotice, { k, s: c.getSnapshot(), agents: { nora: 'Nora' }, projectName: null }));
+  assert.match(html, /aria-label="Search as"/);
+  assert.match(html, /Found by meaning · <span[^>]*>18 ms<\/span> · /);
+  assert.match(html, /Word matches only/);
+  c.setAs('nora');
+  await new Promise(r => setTimeout(r, 0));
+  html = renderToStaticMarkup(React.createElement(MeaningNotice, { k, s: c.getSnapshot(), agents: { nora: 'Nora' }, projectName: null }));
+  assert.match(html, /As Nora finds it · 1 memory · 1 file part · <span[^>]*>24 ms<\/span>/);
+  // No agents yet: no As menu.
+  html = renderToStaticMarkup(React.createElement(MeaningNotice, { k, s: c.getSnapshot(), agents: {}, projectName: null }));
+  assert.doesNotMatch(html, /Search as/);
+  c.dispose();
+});

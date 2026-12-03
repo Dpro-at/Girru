@@ -14,7 +14,7 @@ import { UiIcon } from './ui-icons';
 import type { UiIconName } from './ui-icons';
 import { MemoryDesktopController, placeScope } from './memory-desktop';
 import type { Place } from './memory-desktop';
-import { MemoryExplorerController } from './memory-explorer';
+import { MemoryExplorerController, searchTime } from './memory-explorer';
 import { MemoryScopesController, effectLines } from './memory-scopes';
 import { MemoryReviewController } from './memory-review';
 import { MemoryMoveController } from './memory-move';
@@ -395,7 +395,7 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
     : project && ds.projectView === 'files' ? <div className="dk-list"><ReadLastNightLine night={k.nw} slug={project.slug} onOpenHelper={() => d.open('helper')}/><ProjectDocumentsList sc={sc} slug={project.slug}/>
       {p6 && <WrittenFiles k={k} project={project} onOpen={() => d.setExtra('project-files')}/>}
       <section className="dk-list-group"><h3>As an agent reads it</h3><FilesView client={client} agents={ss.agents} drawers={[{ id: `project:${project.slug}`, name: project.name }]}/></section></div>
-    : <MemoryList k={k} projectName={project?.name} footer={project ? <WorkStands sc={sc} slug={project.slug}/> : undefined} p9b={p9b} pinned={ds.pinned} showPinned={place === 'all' || !!project} onMenu={(e, i) => menu.at(e, memoryMenu(i))} onPinnedMenu={(e, f) => menu.at(e, [{ label: 'Edit…', icon: 'pencil', run: () => setSheet({ kind: 'edit-pinned', fact: f }) }, { label: 'Unpin', icon: 'pin', run: () => void d.unpin(f) }])}
+    : <MemoryList k={k} onAdd={() => { x.startAdd(); setSheet({ kind: 'remember' }); }} projectName={project?.name} footer={project ? <WorkStands sc={sc} slug={project.slug}/> : undefined} p9b={p9b} pinned={ds.pinned} showPinned={place === 'all' || !!project} onMenu={(e, i) => menu.at(e, memoryMenu(i))} onPinnedMenu={(e, f) => menu.at(e, [{ label: 'Edit…', icon: 'pencil', run: () => setSheet({ kind: 'edit-pinned', fact: f }) }, { label: 'Unpin', icon: 'pin', run: () => void d.unpin(f) }])}
       empty={project ? <><p>Nothing remembered here yet. Girru remembers on its own while you chat. You can add something yourself too.</p><button type="button" className="dk-empty-action" onClick={() => { x.startAdd(); setSheet({ kind: 'remember' }); }}><UiIcon name="plus" size={12}/>Add</button></>
         : xs.query ? <p>No memory matches. Put words in "quotes" for exact words.</p> : <p>Nothing here yet. Girru remembers on its own while you chat.</p>}/>;
 
@@ -562,15 +562,29 @@ function MemorySidebar({ trust, k, p6, p9, peopleLocal, onPersonMenu, filesNeedY
 }
 
 // ---------------------------------------------------------------- list
-/** S1b: what a meaning search looked in; inside a project one click searches all memory. */
-export function MeaningNotice({ k, projectName }: { k: K; projectName: string | null }) {
+/** S1b: what a meaning search looked in; inside a project one click searches all memory.
+ * MEM-SEARCH-TIME-01 (MT1–MT2): how long it took, why when slow, and "As <agent>" (what that agent's own search finds). */
+export function MeaningNotice({ k, projectName, s, agents }: { k: K; projectName: string | null; s?: ExplorerSnap; agents?: Record<string, string> }) {
   const words = <button type="button" className="link-button" onClick={() => void k.x.load()}>Word matches only</button>;
-  if (!projectName) return <p className="dk-inline-ok">Found by meaning. {words}</p>;
+  const info = s?.searchInfo ?? null;
+  const as = s && agents && Object.keys(agents).length > 0 ? <label className="mem-chip-select mem-as" title="Search as… (see what an agent finds)">As<select aria-label="Search as" value={s.as} onChange={e => k.x.setAs(e.target.value)}>
+    <option value="">You</option>
+    {Object.entries(agents).sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+  </select></label> : null;
+  const time = info ? <> · <span className="mem-search-time" title="Time the search took on this computer">{searchTime(info)}</span></> : null;
+  const off = info?.mode === 'words' ? <> · meaning search is off: the memory helper is not running</> : null;
+  const by = info?.mode === 'words' ? 'words only' : 'meaning';
+  if (info?.as && s) {
+    const n = s.items.length; const f = s.docs.length;
+    return <p className="dk-inline-ok mem-search-line" role="status">{as}<span>As {info.as.name} finds it · {n} {n === 1 ? 'memory' : 'memories'}{f ? ` · ${f} file ${f === 1 ? 'part' : 'parts'}` : ''}{time}{off}</span></p>;
+  }
+  if (!projectName) return <p className="dk-inline-ok mem-search-line">{as}<span>Found by {by}{time}{off}{info ? ' · ' : '. '}{words}</span></p>;
   const all = () => { k.d.setExtra(null); k.d.open('all'); const scope = placeScope('all'); if (scope && k.x.getSnapshot().scope !== scope) k.x.setScope(scope); void k.x.searchMeaning(); };
-  return <p className="dk-inline-ok">Found by meaning in <b>{projectName}</b> · <button type="button" className="link-button" onClick={all}>Search all memory</button> · {words}</p>;
+  return <p className="dk-inline-ok mem-search-line">{as}<span>Found by {by} in <b>{projectName}</b>{time}{off} · <button type="button" className="link-button" onClick={all}>Search all memory</button> · {words}</span></p>;
 }
+type ExplorerSnap = ReturnType<MemoryExplorerController['getSnapshot']>;
 
-function MemoryList({ k, p9b = false, pinned, showPinned, onMenu, onPinnedMenu, empty, footer, projectName }: { k: K; footer?: ReactNode; projectName?: string; p9b?: boolean; pinned: readonly PinnedFact[]; showPinned: boolean; onMenu: (e: React.MouseEvent, i: ExplorerItem) => void; onPinnedMenu: (e: React.MouseEvent, f: PinnedFact) => void; empty: ReactNode }) {
+function MemoryList({ k, p9b = false, pinned, showPinned, onMenu, onPinnedMenu, empty, footer, projectName, onAdd }: { k: K; onAdd?: () => void; footer?: ReactNode; projectName?: string; p9b?: boolean; pinned: readonly PinnedFact[]; showPinned: boolean; onMenu: (e: React.MouseEvent, i: ExplorerItem) => void; onPinnedMenu: (e: React.MouseEvent, f: PinnedFact) => void; empty: ReactNode }) {
   const { x } = k;
   const s = useStore(x)!;
   const trust = useStore(k.tr)?.trust;
@@ -617,7 +631,7 @@ function MemoryList({ k, p9b = false, pinned, showPinned, onMenu, onPinnedMenu, 
   const count = s.items.length + (showPinned ? pinned.length : 0);
   return <div className="dk-list" ref={bodyRef} tabIndex={0} role="listbox" aria-label="Memories" aria-multiselectable="true" onKeyDown={keys}>
     {s.result && <p className="dk-inline-ok" role="status">{s.result}</p>}
-    {s.meaning && <MeaningNotice k={k} projectName={s.meaningIn ? projectName ?? s.meaningIn : null}/>}
+    {s.meaning && <MeaningNotice k={k} s={s} agents={ss?.agents} projectName={s.meaningIn ? projectName ?? s.meaningIn : null}/>}
     {!s.meaning && <SourceChips source={s.facets.source} active={s.source} onPick={v => x.setSource(v)}/>}
     {showPinned && pinned.length > 0 && !s.query && <section className="dk-list-group"><h3>Pinned for every agent</h3>
       {pinned.map(f => <div key={f.id} className="dk-row" role="option" aria-selected={false} onContextMenu={e => onPinnedMenu(e, f)}>
@@ -635,7 +649,15 @@ function MemoryList({ k, p9b = false, pinned, showPinned, onMenu, onPinnedMenu, 
         {p9b && <TrustChip t={trust?.[i.id]}/>}
       </div>; })}
     </section>)}
-    {count === 0 && <div className="dk-empty">{empty}</div>}
+    {s.docs.length > 0 && <section className="dk-list-group"><h3>Parts of project files</h3>
+      {s.docs.map((f, n) => <div key={`doc-${n}`} className="dk-row" role="option" aria-selected={false}>
+        <span className="dk-row-icon" title="Part of a project file"><UiIcon name="file" size={14}/></span>
+        <span className="dk-row-text"><span className="dk-row-main" dir="auto" title={f.text}>“{oneLine(f.text).slice(0, 160)}”</span><span className="dk-row-sub">{f.file}{f.page ? ` · page ${f.page}` : ''}</span></span>
+      </div>)}
+    </section>}
+    {count === 0 && s.docs.length === 0 && <div className="dk-empty">{s.searchInfo?.as
+      ? <><p>{s.searchInfo.as.name} finds nothing for “{oneLine(s.query)}”. In a chat {s.searchInfo.as.name} would say it does not have this in memory.</p>{onAdd && <button type="button" className="dk-empty-action" onClick={onAdd}><UiIcon name="plus" size={12}/>Add to memory</button>}</>
+      : empty}</div>}
     {s.nextCursor && <p className="dk-more-row" role="status">{s.busy ? 'Loading more…' : <button type="button" className="link-button" onClick={() => void x.more()}>Load more</button>}</p>}
     {!s.nextCursor && !s.query && footer}
   </div>;
