@@ -39,7 +39,7 @@ export function planSteps(raw: unknown): PlanStep[] | string {
 export const planStepsTool: Tool = {
   name: 'plan_steps',
   selfOnly: true,
-  description: 'Show the owner your plan for a multi-step task as a live checklist. Call it once at the start with every step (the first one "active", the rest "pending"), then call it again with the whole list each time a step finishes ("done") and the next starts ("active"). Use "skipped" for a step you drop. A step may have sub-steps: give them "parent" = the number of their main step (one level only). Before your final answer, mark every step "done" or "skipped". Use it for every task of 3 or more steps; not needed for a quick question or a one-step answer.',
+  description: 'Show the owner your plan for a multi-step task as a live checklist. Call it once at the start with every step (the first one "active", the rest "pending"), then call it again with the whole list each time a step finishes ("done") and the next starts ("active"). Use "skipped" for a step you drop. A step may have sub-steps: give them "parent" = the number of their main step (one level only). Before your final answer, mark every step "done" or "skipped". Use it for every task of 3 or more steps; not needed for a quick question or a one-step answer. The owner sees the plan in the chat’s Tasks tab: tick each step yourself and do not paste the checklist into your reply — say “see Tasks” instead.',
   input_schema: {
     type: 'object',
     properties: {

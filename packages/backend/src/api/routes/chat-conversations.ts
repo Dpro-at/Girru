@@ -1,4 +1,5 @@
 import {admitReportRun,finishReportRun,reportCanStart,reconcileReportAttempts,recordReportApprovalDecision,decidedReportApprovals,resumeReportAfterApproval,isBoardReport,captureBoardReport} from '../../services/reports.js';
+import { chatTasks } from '../../services/chat-tasks.js';
 import { sessionRunFinished } from '../../services/session-run-hooks.js';
 import { runEventWire } from '../../agent/contracts/events.js';
 import { preferredTarget } from '../../agent/context/target.js';
@@ -187,7 +188,7 @@ const ASK_NOTE = 'This chat is in "Ask me" mode: every tool that changes somethi
 const TEAM_NOTE = 'Several agents of the team answer in this conversation. Earlier replies written by another agent start with that agent\'s name in brackets, like [Name]. Build on their work; do not repeat it, and do not write as them.';
 /** CHAT-PRO-02 H: how the agent shows its work in the chat. */
 const SECRET_NOTE = 'Secrets in this chat (keys, tokens, passwords the owner typed or a tool showed) were moved to the encrypted key store; you see a reference like [SECRET:github_token:abc123] instead. Never ask for the value again and never try to reveal it. When a tool needs it, put the reference itself in the tool input; the tool gets the real value after the owner approves that call.';
-const PLAN_NOTE = 'When a request needs several steps (3 or more), first call plan_steps with the whole plan so the owner sees it, then work through it and call plan_steps again with the whole list as each step finishes. Keep steps short. Skip the plan for a quick question or a one-step answer. When the owner gives a larger task that other agents of the team should share, you may call board_suggest_card once; the owner decides whether it becomes a board card. When the owner shares a lasting fact, preference or decision worth keeping, you may call memory_save; in this chat it is shown to the owner, who accepts or rejects it. When a tool answers that it waits for the owner\'s approval, say so in one short line and end your reply: after the owner decides, this chat continues by itself with the result. Never call the same tool again to retry it.';
+const PLAN_NOTE = 'When a request needs several steps (3 or more), first call plan_steps with the whole plan so the owner sees it, then work through it and call plan_steps again with the whole list as each step finishes. Keep steps short. The owner sees the plan in the chat\'s Tasks tab, so never paste the checklist into your reply; point to Tasks instead. Skip the plan for a quick question or a one-step answer. When the owner gives a larger task that other agents of the team should share, you may call board_suggest_card once; the owner decides whether it becomes a board card. When the owner shares a lasting fact, preference or decision worth keeping, you may call memory_save; in this chat it is shown to the owner, who accepts or rejects it. When a tool answers that it waits for the owner\'s approval, say so in one short line and end your reply: after the owner decides, this chat continues by itself with the result. Never call the same tool again to retry it.';
 
 /** CHAT-BUILD-01: what starting a turn answers (the route sends it; an approval continuation only logs it). */
 interface TurnStart { code: number; body: Record<string, unknown>; retryAfter?: string }
@@ -802,6 +803,12 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
     if (err instanceof BoardError) return reply.code(err.status).send({ error: err.message, code: err.code });
     throw err;
   };
+  // CHAT-TASKS-01 (CH14): the chat's tasks (each reply's plan, newest first) and the sessions it started; owner only.
+  fastify.get('/api/chat/conversations/:id/tasks', { config: { access: 'owner' } }, async (request: Req, reply) => {
+    const t = await chatTasks(caller(request), request.params.id!);
+    if (!t) return notFound(reply);
+    return t;
+  });
   fastify.get('/api/chat/conversations/:id/cards', { config: { access: 'owner' } }, async (request: Req, reply) => {
     const userId = caller(request);
     const c = await findConversation(userId, request.params.id!);
