@@ -161,6 +161,8 @@ test('a folder ask names the full path and why; Read only instead narrows it on 
   const c = await mount(t, React.createElement(MomentsContext.Provider, { value: { client, conversationId: CID } }, React.createElement(ApprovalCard, { call, who: 'Main Agent' })));
   assert.match(c.textContent, /Main Agent needs \/Users\/me\/design-kit, which is outside this chat’s folder\./);
   assert.match(c.textContent, /Let Main Agent read and write in design-kit\?/);
+  await act(async () => { button(c, 'Show the folder').click(); });
+  assert.match(c.textContent, /Added to this chat’s project, so its other chats can use it too/);
   await act(async () => { button(c, 'Read only instead').click(); }); await act(async () => {});
   assert.deepEqual(sent.filter(r => r.method === 'POST').map(r => [r.path, r.body]), [['/api/approvals/f1/request', { paramsHash: HASH, request: 'read' }]]);
   assert.match(c.textContent, /Let Main Agent read design-kit\?/);

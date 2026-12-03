@@ -245,7 +245,7 @@ export function ApprovalCard({ call, who, what, onTask }: { call: ToolCall; who?
   const index = dock ? dock.ids.indexOf(id) : -1;
   const box = <ApprovalBox recap={ask.recap} question={folderLink ? <>{ask.question} {folderLink}</> : ask.question} main={ask.main} other={ask.other} busy={state === 'busy'} ready={canAnswer}
     onMain={main} onOther={() => void deny()} onLater={dock ? () => setLater(true) : undefined}
-    show={ask.show} always={always} details={folderAsk ? undefined : details || changeTask ? <>{details}{changeTask}</> : undefined} count={dock && dock.ids.length > 1 && index >= 0 ? { at: index + 1, of: dock.ids.length, step: dock.step } : undefined}
+    show={ask.show} always={always} details={folderAsk ? <><code className="approval-exact" dir="ltr">{folderAsk.path}</code><span className="approval-folder-note">Added to this chat’s project, so its other chats can use it too · remove it any time in Details › Place</span></> : details || changeTask ? <>{details}{changeTask}</> : undefined} count={dock && dock.ids.length > 1 && index >= 0 ? { at: index + 1, of: dock.ids.length, step: dock.step } : undefined}
     notice={notice} code={codeInBox} onMenu={menuItems.length ? e => more.at(e, menuItems) : undefined}/>;
   const shown = !dock?.el ? 'inline' : !later && index === dock.index ? 'dock' : 'none';
   return <>

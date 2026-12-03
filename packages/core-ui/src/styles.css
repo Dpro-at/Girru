@@ -4607,3 +4607,6 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .app-shell .approval-box .verification-inline { display:flex; flex-direction:column; gap:8px; }
 .app-shell .approval-box .verification-inline .actions { display:flex; gap:8px; justify-content:flex-end; }
 .app-shell .approval-box .verification-inline .approval-verification-tool { margin:0; font-weight:600; }
+
+/* CHAT-FOLDER-ASK-01 (CH15): the note under Show the folder. */
+.approval-folder-note{display:block;margin-top:6px;font-size:12px;color:var(--muted,#8A95AA)}
