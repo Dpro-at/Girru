@@ -14,7 +14,7 @@ export function htmlToText(input: unknown): string {
     FORBID_CONTENTS: ['script', 'style', 'template', 'iframe', 'object', 'noscript'],
     RETURN_DOM_FRAGMENT: true,
   });
-  const text = fragment.textContent ?? '';
+  const text = fragment?.textContent ?? '';
   if (Buffer.byteLength(text, 'utf8') > HTML_TEXT_OUTPUT_BYTES) throw new RangeError('extension_html_text_output_too_large');
   return text;
 }
