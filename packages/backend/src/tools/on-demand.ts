@@ -42,7 +42,7 @@ export const MEMORY_VERB_TOOLS = ['memory_search', 'memory_save', 'memory_edit',
 export const PLACE_TOOLS = ['meeting_attendance'] as const;
 
 /** Owner admin tools a small model is not shown in the index (still loadable by name). */
-const ADMIN = /^(memory_(doctor|scope|access|trash|restore|project_trash|group|bridge|review_(decide|routine)|graph_(review|topic|sync)|person|privacy|trust|corrected|question|move|forget|delete)|discovery|project_(design|databases)_apply|credentials_save|skill_install)/;
+const ADMIN = /^(memory_(doctor|scope|access|trash|restore|project_trash|group|bridge|review_(decide|routine)|graph_(review|topic|sync)|person|privacy|trust|corrected|question|move|forget|delete)|discovery|project_(design|databases)_apply|credentials_save|skill_install|girru_update_)/;
 
 const LIMITS: Record<ModelTier, { loaded: number; perLoad: number; line: number }> = {
   small: { loaded: 3, perLoad: 3, line: 60 },
@@ -77,7 +77,9 @@ export class OnDemandTools {
   always(): string[] { return [...MEMORY_VERB_TOOLS, ...PLACE_TOOLS].filter((n) => this.byName.has(n)); }
   loaded(): string[] { return [...this.loadedNames]; }
   has(name: string): boolean { return name === TOOL_LOAD || this.byName.has(name); }
-  groups(): string[] { return [...new Set(this.order.filter((n) => !this.always().includes(n)).map(groupOf))]; }
+  /** Tools the index lists (small models do not see admin tools). */
+  private listed(): string[] { return this.order.filter((n) => !this.always().includes(n) && !(this.tier === 'small' && ADMIN.test(n))); }
+  groups(): string[] { return [...new Set(this.listed().map(groupOf))]; }
 
   /** The tool_load definition (its group list is part of it, so it is stable for one agent). */
   loadDef(): ToolDef {
@@ -109,7 +111,7 @@ export class OnDemandTools {
   /** The short index for the system text (stable for one agent: it never lists what was loaded). */
   index(): string {
     if (this.allInFull) return '';
-    const rest = this.order.filter((n) => !this.always().includes(n) && !(this.tier === 'small' && ADMIN.test(n)));
+    const rest = this.listed();
     if (!rest.length) return '';
     const lines = rest.map((n) => `- ${n}: ${shortLine(this.byName.get(n)!.description, this.limits.line)}`);
     return `## Tool index\nYour memory tools are ready to use. Other tools are listed by name; call ${TOOL_LOAD} with their names to get their full form, then call them.\n${lines.join('\n')}`;
