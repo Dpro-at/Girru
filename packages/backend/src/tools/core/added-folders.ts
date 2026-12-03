@@ -6,7 +6,7 @@
 import path from 'node:path';
 import { findConversation, findProject } from '../../repositories/chat-conversations.js';
 import { canonicalPath, isInside, realPath } from './file-sandbox.js';
-import { folderAskRefusal } from '../folder-guard.js';
+import { folderAskRefusal, NEVER_WRITE_PARTS } from '../folder-guard.js';
 import type { ToolExecutionContext } from '../types.js';
 
 /** The added write folder that holds `target` (an absolute path), or null. */
@@ -23,7 +23,12 @@ export async function addedWriteFolder(context: ToolExecutionContext | undefined
     let root: string;
     try { root = realPath(f.path); } catch { continue; }
     if (folderAskRefusal(root)) continue;
-    if (want === root || isInside(root, want)) return root;
+    if (want === root || isInside(root, want)) {
+      // Never write keys or the repository's own machinery (.git hooks and config) through an added folder.
+      const parts = path.relative(root, want).split(/[\\/]+/);
+      if (parts.some((x, i) => NEVER_WRITE_PARTS.has(x) || NEVER_WRITE_PARTS.has(`${x}/${parts[i + 1] ?? ''}`))) return null;
+      return root;
+    }
   }
   return null;
 }

@@ -51,6 +51,8 @@ export const chatAddFolderTool: Tool = {
     const ask = readAsk(params); if (typeof ask === 'string') return text(`Folder not asked for: ${ask}.`, ask);
     const place = await placeOf(context); if (typeof place === 'string') return text(`Folder not asked for: ${place}.`, place);
     const p = checked(ask.path); if (typeof p !== 'string') return text(`Folder not asked for: ${p.refused}. Do not ask for it again.`, p.refused);
+    // The owner sees exactly the folder that will be added: a link or a short form is refused, never shown as something else.
+    if (p !== ask.path) return text(`Folder not asked for: ask with its real full path: ${p}`, 'not the real path');
     if (p === place.main) return text('That is already this chat’s main folder; you can use it.');
     const have = place.folders.find(f => f.path === p);
     if (have && (have.write || !ask.write)) return text(`That folder is already added (${have.write ? 'read and write' : 'read only'}).`);
@@ -61,6 +63,7 @@ export const chatAddFolderTool: Tool = {
     const ask = readAsk(params); if (typeof ask === 'string') return text(`Folder not added: ${ask}.`, ask);
     const place = context ? await placeOf(context) : 'no chat'; if (typeof place === 'string') return text(`Folder not added: ${place}.`, place);
     const p = checked(ask.path); if (typeof p !== 'string') return text(`Folder not added: ${p.refused}.`, p.refused);
+    if (p !== ask.path) return text('Folder not added: the folder changed since the owner allowed it (it now points somewhere else).', 'changed');
     const folders = [...place.folders.filter(f => f.path !== p), { path: p, write: ask.write }];
     try { await patchProject(place.userId, place.projectId, { folders }); }
     catch (e) { return text(`Folder not added: ${e instanceof ProjectInputError ? e.message : 'the project could not be changed'}.`, 'not added'); }

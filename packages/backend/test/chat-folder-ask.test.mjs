@@ -5,7 +5,7 @@
 // Run: node --import tsx --test test/chat-folder-ask.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, existsSync, realpathSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, existsSync, realpathSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -89,4 +89,20 @@ test('an added write folder takes write and commands; a denied folder is not ask
   const again = await registry.execute('chat_add_folder', { path: third, access: 'read', reason: 'Please.' });
   assert.notEqual(again.details?.status, 'pending_approval'); assert.match(text(again), /already said no/);
   assert.equal(existsSync(join(third, 'x')), false);
+});
+
+test('security: a folder above home, the whole app-settings folders, a link, and .git or key parts inside a write folder are refused', async () => {
+  const home = join(dir, 'home'); mkdirSync(join(home, 'Library'), { recursive: true }); mkdirSync(join(home, 'work'), { recursive: true });
+  assert.match(folderAskRefusal(dir, home), /home folder/, 'a folder that holds the home folder');
+  assert.match(folderAskRefusal(join(home, 'Library'), home), /app settings/);
+  assert.equal(folderAskRefusal(join(home, 'work'), home), null);
+  const link = join(dir, 'team-link'); symlinkSync(other, link);
+  const registry = await createAgentToolsRegistry(ctx());
+  const viaLink = await registry.execute('chat_add_folder', { path: link, access: 'read', reason: 'Read it.' });
+  assert.notEqual(viaLink.details?.status, 'pending_approval'); assert.match(text(viaLink), /real full path/);
+  await chatAddFolderTool.execute({ path: other, access: 'write', reason: 'Write the test.' }, ctx());
+  mkdirSync(join(other, '.git', 'hooks'), { recursive: true });
+  const hook = await writeTool.execute({ path: join(other, '.git', 'hooks', 'pre-commit'), content: 'x' }, ctx());
+  assert.ok(hook.error, 'a .git hook is never written through an added folder');
+  assert.equal(existsSync(join(other, '.git', 'hooks', 'pre-commit')), false);
 });
