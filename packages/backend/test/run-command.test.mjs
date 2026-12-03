@@ -103,3 +103,27 @@ test('review fix: only reading commands skip the chat mode\u2019s OK; pull and f
   for (const ok of ['git status --short', 'git log -1 --oneline', 'ls -la', 'cat README.md']) assert.equal(m.readOnlyCommand(ok, cwd), true, ok);
   for (const no of ['git pull origin main', 'git fetch origin', 'git push', 'rm x']) assert.equal(m.readOnlyCommand(no, cwd), false, no);
 });
+
+// SEC-RUN-VERSION-01: launcher --version checks never start in the project folder,
+// where .yarnrc / rust-toolchain / packageManager could name another program to run.
+test('toolchain version checks run in a neutral folder', async () => {
+  const {isToolchainVersionCheck, runShell} = await import('../src/tools/core/run-command.ts');
+  for (const c of [['yarn', '--version'], ['pnpm', '-v'], ['cargo', '--version'], ['node', '--version'], ['go', 'version']]) assert.equal(isToolchainVersionCheck(c), true, c.join(' '));
+  for (const c of [['git', '--version'], ['ls', '-la'], ['node', '-e'], ['yarn', '--version', 'x'], ['yarn']]) assert.equal(isToolchainVersionCheck(c), false, c.join(' '));
+  const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'run-version-'));
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'run-version-data-'));
+  const prev = process.env.AGENT_PLAYER_DATA_DIR;
+  process.env.AGENT_PLAYER_DATA_DIR = data; // never the real .data
+  try {
+    const r = await runShell(['node', '--version'], dir, 10_000);
+    assert.equal(r.code, 0);
+    assert.match(r.out, /^v\d+\./);
+    const base = path.join(data, 'run', 'version-checks');
+    assert.equal(fs.statSync(base).mode & 0o777, 0o700, 'private folder');
+    assert.deepEqual(fs.readdirSync(base), [], 'check folder removed');
+  } finally {
+    if (prev === undefined) delete process.env.AGENT_PLAYER_DATA_DIR; else process.env.AGENT_PLAYER_DATA_DIR = prev;
+    fs.rmSync(dir, {recursive: true, force: true}); fs.rmSync(data, {recursive: true, force: true});
+  }
+});

@@ -13,7 +13,8 @@ import { addedWriteFolder } from './added-folders.js';
  */
 import {spawn, spawnSync, type ChildProcess} from 'node:child_process';
 import path from 'node:path';
-import {realpathSync, statSync} from 'node:fs';
+import {chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync} from 'node:fs';
+import {dataPath} from '../../config/data-root.js';
 import os from 'node:os';
 import type {Tool, ToolExecutionContext, ToolResult} from '../types.js';
 import {minimalChildEnv, safeChildCwd} from '../exec-policy.js';
@@ -189,12 +190,37 @@ const text = (s: string, error?: string): ToolResult => ({content: [{type: 'text
 interface CommandResult {code: number | null; out: string; timedOut: boolean; ms: number}
 const commandEnv = () => ({...minimalChildEnv(), GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1', GIT_ATTR_NOSYSTEM: '1', GIT_LITERAL_PATHSPECS: '1'});
 
+/**
+ * SEC-RUN-VERSION-01: a --version check of a toolchain launcher (yarn, pnpm, cargo, node...).
+ * Launchers read project files (.yarnrc yarnPath, rust-toolchain path, packageManager,
+ * .tool-versions) that can name another program to run, so these never start in the project.
+ */
+export function isToolchainVersionCheck(command: readonly string[]): boolean {
+  return Array.isArray(command) && command.length === 2 && command[0] !== 'git'
+    && Object.hasOwn(VERSION_FLAGS, command[0]) && VERSION_FLAGS[command[0]].includes(command[1]);
+}
+
 /** Direct argv only. This entry point cannot fall back to interpreting a command string. */
 export function runShell(command: string[], cwd: string, timeout: number): Promise<CommandResult> {
-  return collectOutput(() => {
+  let neutral: string | null = null;
+  // Inside Girru's own data folder (0700), never the shared temp folder, where a parent .yarnrc could be planted.
+  try {
+    if (isToolchainVersionCheck(command)) {
+      const base = dataPath('run', 'version-checks');
+      mkdirSync(base, {recursive: true, mode: 0o700});
+      chmodSync(base, 0o700);
+      neutral = mkdtempSync(path.join(base, 'check-'));
+    }
+  }
+  catch { return Promise.resolve({code: null, out: 'Could not prepare a folder for the version check', timedOut: false, ms: 0}); }
+  const done = collectOutput(() => {
     if (!Array.isArray(command) || !Object.hasOwn(EXECUTABLES, command[0])) throw Error('Command executable is not allowed');
-    return spawn(EXECUTABLES[command[0]], command.slice(1), {cwd, env: commandEnv(), windowsHide: true, windowsVerbatimArguments: false, detached: process.platform !== 'win32', shell: false});
+    const env = neutral ? {...commandEnv(), YARN_IGNORE_PATH: '1', COREPACK_ENABLE_AUTO_PIN: '0', COREPACK_ENABLE_STRICT: '0'} : commandEnv();
+    return spawn(EXECUTABLES[command[0]], command.slice(1), {cwd: neutral ?? cwd, env, windowsHide: true, windowsVerbatimArguments: false, detached: process.platform !== 'win32', shell: false});
   }, timeout);
+  if (!neutral) return done;
+  const dir = neutral;
+  return done.finally(() => { try { rmSync(dir, {recursive: true, force: true}); } catch { /* temp folder */ } });
 }
 
 /** Only the owner tool, reached after the registry consumes an approval ticket, uses a shell. */

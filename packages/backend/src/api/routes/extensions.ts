@@ -11,8 +11,9 @@ import { q, run, sql, tableColumns, tableNames } from '../../repositories/sql-st
 import { getExtensionRunner, extensionsAvailable, EXTENSIONS_SQLITE_ONLY } from '../../plugins/extension-runner.js';
 import { getExtensionTools } from '../../tools/index.js';
 import { readdirSync, existsSync, readFileSync } from 'fs';
-import { resolve, join } from 'path';
+import { resolve, join, sep } from 'path';
 import { validateTableName } from '../../db/sql-utils.js';
+import { coreTableNames } from '../../db/core-tables.js';
 import { requireActiveRole, OWNER_OR_ADMIN } from '../../auth/route-guards.js';
 import { maskSecretFields, restoreMaskedFields } from '../../credentials/secret-mask.js';
 
@@ -20,6 +21,24 @@ import { maskSecretFields, restoreMaskedFields } from '../../credentials/secret-
 // end up in filesystem paths (delete, i18n), so nothing else is accepted.
 const EXTENSION_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
 const LOCALE = /^[a-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})?$/;
+
+/**
+ * SECURITY (SEC-EXT-DEL-01): the tables an extension owns, by literal prefix:
+ * `<id>_` (older extensions) or `app_<id>__` (Store apps). Matched as plain
+ * text, so `_` and `%` in a name are never wildcards; a table Girru's own
+ * schema or migrations create is never included.
+ */
+export function extensionOwnedTables(id: string, allTables: readonly string[], core: ReadonlySet<string> = coreTableNames()): string[] {
+  if (!EXTENSION_ID.test(id)) return [];
+  const lower = id.toLowerCase();
+  const prefixes = [`${lower}_`, `app_${lower.replace(/-/g, '_')}__`];
+  return allTables.filter((name) => {
+    const n = name.toLowerCase();
+    // Girru's own tables are never an extension's, whatever its id.
+    if (core.has(n)) return false;
+    return prefixes.some((p) => n.startsWith(p) && n.length > p.length);
+  });
+}
 
 export async function extensionsRoutes(fastify: FastifyInstance) {
   // SECURITY (S0-Q.7): authorization is decided by the route Fastify actually
@@ -264,13 +283,29 @@ export async function extensionsRoutes(fastify: FastifyInstance) {
   }, async (request, reply) => {
     try {
       const { id } = request.params;
+      const extensionRunner = getExtensionRunner();
+
+      // SECURITY (SEC-EXT-DEL-01): only a real extension can be removed. An unknown
+      // id used to reach the table drop below with its prefix as a LIKE pattern.
+      // A leftover config or migrations row is not enough: the extension must be loaded or have its folder.
+      if (!EXTENSION_ID.test(id)) {
+        return reply.code(400).send({ success: false, error: 'Invalid extension id' });
+      }
+      const inRoot = (root: string) => {
+        const base = resolve(root);
+        const folder = resolve(base, id);
+        return folder.startsWith(base + sep) && existsSync(folder);
+      };
+      const known = extensionRunner.getLoadedExtensions().has(id) || extensionRoots().some(inRoot);
+      if (!known) {
+        return reply.code(404).send({ success: false, error: `Extension "${id}" not found` });
+      }
 
       // 1. Disable extension first (unregister tools, call onDisable)
-      const extensionRunner = getExtensionRunner();
       await extensionRunner.disableExtension(id);
 
-      // 2. Find and drop all extension tables
-      const tables = (await sql().read(tableNames(id))).map((name) => ({ name }));
+      // 2. Find and drop the extension's own tables (literal prefix, no wildcards)
+      const tables = extensionOwnedTables(id, await sql().read(tableNames())).map((name) => ({ name }));
 
       for (const { name } of tables) {
         try {

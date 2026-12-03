@@ -67,6 +67,8 @@ export function createExtensionRouteGuard(
     if (access === 'authenticated') {
       const user = await authenticateActiveUserAsync(request);
       if (!user) return reply.code(401).send({ error: 'Authentication required' });
+      // SEC-EXT-GUEST-01: guest accounts are refused here as on every other route.
+      if (user.role === 'guest') return reply.code(403).send({ error: 'Forbidden', code: 'forbidden' });
       (request as any).authUserId = user.id;
       return;
     }
