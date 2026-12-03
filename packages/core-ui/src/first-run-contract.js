@@ -19,7 +19,7 @@ export function firstRunRoute(path) {
 }
 export function allowedFirstRun(method, path, body) {
   if (!firstRunRoute(path)) return false;
-  if (path === FIRST_RUN_PATH && method === 'PUT') return record(body) && Object.keys(body).every(k => ['step', 'workspaceType', 'companyName'].includes(k)) && STEPS.includes(body.step) && (!Object.hasOwn(body, 'workspaceType') || ['individual', 'company'].includes(body.workspaceType)) && (body.workspaceType === 'company' ? validCompanyName(body.companyName) : !Object.hasOwn(body, 'companyName'));
+  if (path === FIRST_RUN_PATH && method === 'PUT') return record(body) && Object.keys(body).every(k => ['step', 'workspaceType', 'companyName', 'companyKind'].includes(k)) && STEPS.includes(body.step) && (!Object.hasOwn(body, 'workspaceType') || ['individual', 'company'].includes(body.workspaceType)) && (body.workspaceType === 'company' ? validCompanyName(body.companyName) : !Object.hasOwn(body, 'companyName')) && (!Object.hasOwn(body, 'companyKind') || (body.workspaceType === 'company' && validCompanyKind(body.companyKind)));
   if (path === `${FIRST_RUN_PATH}/discovery`) return ['GET', 'POST'].includes(method) && body === undefined;
   if (path === `${FIRST_RUN_PATH}/finish`) return method === 'POST' && body === undefined;
   if (path === `${FIRST_RUN_PATH}/tools/check`) return method === 'POST' && record(body) && Object.keys(body).length === 1 && TOOLS.includes(body.id);
