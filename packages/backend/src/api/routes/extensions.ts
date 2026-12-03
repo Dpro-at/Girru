@@ -11,7 +11,7 @@ import { q, run, sql, tableColumns, tableNames } from '../../repositories/sql-st
 import { getExtensionRunner, extensionsAvailable, EXTENSIONS_SQLITE_ONLY } from '../../plugins/extension-runner.js';
 import { getExtensionTools } from '../../tools/index.js';
 import { readdirSync, existsSync, readFileSync } from 'fs';
-import { resolve, join } from 'path';
+import { resolve, join, sep } from 'path';
 import { validateTableName } from '../../db/sql-utils.js';
 import { coreTableNames } from '../../db/core-tables.js';
 import { requireActiveRole, OWNER_OR_ADMIN } from '../../auth/route-guards.js';
@@ -288,8 +288,15 @@ export async function extensionsRoutes(fastify: FastifyInstance) {
       // SECURITY (SEC-EXT-DEL-01): only a real extension can be removed. An unknown
       // id used to reach the table drop below with its prefix as a LIKE pattern.
       // A leftover config or migrations row is not enough: the extension must be loaded or have its folder.
-      const known = EXTENSION_ID.test(id) && (extensionRunner.getLoadedExtensions().has(id)
-        || extensionRoots().some((root) => existsSync(join(root, id))));
+      if (!EXTENSION_ID.test(id)) {
+        return reply.code(400).send({ success: false, error: 'Invalid extension id' });
+      }
+      const inRoot = (root: string) => {
+        const base = resolve(root);
+        const folder = resolve(base, id);
+        return folder.startsWith(base + sep) && existsSync(folder);
+      };
+      const known = extensionRunner.getLoadedExtensions().has(id) || extensionRoots().some(inRoot);
       if (!known) {
         return reply.code(404).send({ success: false, error: `Extension "${id}" not found` });
       }
