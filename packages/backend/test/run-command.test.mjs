@@ -112,11 +112,18 @@ test('toolchain version checks run in a neutral folder', async () => {
   for (const c of [['git', '--version'], ['ls', '-la'], ['node', '-e'], ['yarn', '--version', 'x'], ['yarn']]) assert.equal(isToolchainVersionCheck(c), false, c.join(' '));
   const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'run-version-'));
-  const before = fs.readdirSync(os.tmpdir()).filter(n => n.startsWith('girru-version-')).length;
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'run-version-data-'));
+  const prev = process.env.AGENT_PLAYER_DATA_DIR;
+  process.env.AGENT_PLAYER_DATA_DIR = data; // never the real .data
   try {
     const r = await runShell(['node', '--version'], dir, 10_000);
     assert.equal(r.code, 0);
     assert.match(r.out, /^v\d+\./);
-    assert.equal(fs.readdirSync(os.tmpdir()).filter(n => n.startsWith('girru-version-')).length, before, 'temp folder removed');
-  } finally { fs.rmSync(dir, {recursive: true, force: true}); }
+    const base = path.join(data, 'run', 'version-checks');
+    assert.equal(fs.statSync(base).mode & 0o777, 0o700, 'private folder');
+    assert.deepEqual(fs.readdirSync(base), [], 'check folder removed');
+  } finally {
+    if (prev === undefined) delete process.env.AGENT_PLAYER_DATA_DIR; else process.env.AGENT_PLAYER_DATA_DIR = prev;
+    fs.rmSync(dir, {recursive: true, force: true}); fs.rmSync(data, {recursive: true, force: true});
+  }
 });

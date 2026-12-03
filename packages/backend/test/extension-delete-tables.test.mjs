@@ -28,7 +28,6 @@ await db.initialize();
 db.prepare(`INSERT INTO users (id, email, username, password_hash, role, status) VALUES ('u-admin', 'a@example.test', 'u-admin', 'x', 'admin', 'active')`).run();
 const admin = `Bearer ${generateToken('u-admin', 1)}`;
 
-db.prepare(`INSERT OR REPLACE INTO extension_configs (extension_id, enabled, config_json) VALUES ('canary', 0, '{}')`).run();
 for (const t of ['canary_items', 'app_canary__notes', 'canaryx_other', 'zz_core_like']) {
   db.exec(`CREATE TABLE IF NOT EXISTS ${t} (id TEXT)`);
 }
@@ -51,6 +50,17 @@ test('owned tables match a literal prefix only', () => {
   assert.deepEqual(extensionOwnedTables('a', all), ['a_b']); // not agents / audit_logs / app_settings
   assert.deepEqual(extensionOwnedTables('my-app', ['app_my_app__x', 'my-app_y', 'my_app_z']), ['app_my_app__x', 'my-app_y']);
   assert.deepEqual(extensionOwnedTables('../x', all), []);
+  // Girru's own tables are never an extension's, whatever its id.
+  assert.deepEqual(extensionOwnedTables('user', ['user_prefs', 'user_custom'], new Set(['user_prefs'])), ['user_custom']);
+  assert.ok(!extensionOwnedTables('user', ['user_prefs']).includes('user_prefs'));
+  assert.ok(!extensionOwnedTables('app', ['app_settings']).includes('app_settings'));
+});
+
+test('a leftover config row alone does not make an id removable', async () => {
+  db.prepare(`INSERT OR REPLACE INTO extension_configs (extension_id, enabled, config_json) VALUES ('user', 0, '{}')`).run();
+  const res = await app.inject({ method: 'DELETE', url: '/api/extensions/user', headers: { authorization: admin } });
+  assert.equal(res.statusCode, 404, res.body);
+  assert.ok(tables().has('user_prefs'));
 });
 
 test('an unknown id is refused and drops nothing', async () => {

@@ -12,7 +12,8 @@
  */
 import {spawn, spawnSync, type ChildProcess} from 'node:child_process';
 import path from 'node:path';
-import {mkdtempSync, realpathSync, rmSync, statSync} from 'node:fs';
+import {chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync} from 'node:fs';
+import {dataPath} from '../../config/data-root.js';
 import os from 'node:os';
 import type {Tool, ToolExecutionContext, ToolResult} from '../types.js';
 import {minimalChildEnv, safeChildCwd} from '../exec-policy.js';
@@ -198,11 +199,19 @@ export function isToolchainVersionCheck(command: readonly string[]): boolean {
 /** Direct argv only. This entry point cannot fall back to interpreting a command string. */
 export function runShell(command: string[], cwd: string, timeout: number): Promise<CommandResult> {
   let neutral: string | null = null;
-  try { if (isToolchainVersionCheck(command)) neutral = mkdtempSync(path.join(os.tmpdir(), 'girru-version-')); }
+  // Inside Girru's own data folder (0700), never the shared temp folder, where a parent .yarnrc could be planted.
+  try {
+    if (isToolchainVersionCheck(command)) {
+      const base = dataPath('run', 'version-checks');
+      mkdirSync(base, {recursive: true, mode: 0o700});
+      chmodSync(base, 0o700);
+      neutral = mkdtempSync(path.join(base, 'check-'));
+    }
+  }
   catch { return Promise.resolve({code: null, out: 'Could not prepare a folder for the version check', timedOut: false, ms: 0}); }
   const done = collectOutput(() => {
     if (!Array.isArray(command) || !Object.hasOwn(EXECUTABLES, command[0])) throw Error('Command executable is not allowed');
-    const env = neutral ? {...commandEnv(), YARN_IGNORE_PATH: '1'} : commandEnv();
+    const env = neutral ? {...commandEnv(), YARN_IGNORE_PATH: '1', COREPACK_ENABLE_AUTO_PIN: '0', COREPACK_ENABLE_STRICT: '0'} : commandEnv();
     return spawn(EXECUTABLES[command[0]], command.slice(1), {cwd: neutral ?? cwd, env, windowsHide: true, windowsVerbatimArguments: false, detached: process.platform !== 'win32', shell: false});
   }, timeout);
   if (!neutral) return done;

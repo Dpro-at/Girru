@@ -520,11 +520,23 @@ async function downloadUrl(url: string, hops = 0): Promise<Buffer> {
   const { checkPublicHttpUrl } = await import('../browser/url-guard.js');
   const verdict = await checkPublicHttpUrl(url);
   if (!verdict.ok) throw new Error(`URL not allowed: ${verdict.reason}`);
+  // Connect to the address that was checked, so DNS cannot change between the check and the request.
+  const host = new URL(url).hostname.replace(/^\[|\]$/g, '');
+  const { isIP } = await import('node:net');
+  const { resolvePublicAddress } = await import('./net/safe-fetch.js');
+  const pinned = isIP(host) ? null : await resolvePublicAddress(host);
+  const lookup = pinned
+    ? (_h: string, opts: any, cb: (...a: any[]) => void) => {
+        const done = typeof opts === 'function' ? opts : cb;
+        if (opts && typeof opts === 'object' && opts.all) done(null, [{ address: pinned.address, family: pinned.family }]);
+        else done(null, pinned.address, pinned.family);
+      }
+    : undefined;
   const { default: https } = await import('https');
   const { default: http } = await import('http');
   return new Promise((resolve, reject) => {
     const client = url.startsWith('https:') ? https : http;
-    client.get(url, (res) => {
+    client.get(url, lookup ? { lookup } as any : {}, (res) => {
       if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume();
         let next: string;

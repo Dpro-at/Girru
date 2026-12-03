@@ -13,6 +13,7 @@ import { getExtensionTools } from '../../tools/index.js';
 import { readdirSync, existsSync, readFileSync } from 'fs';
 import { resolve, join } from 'path';
 import { validateTableName } from '../../db/sql-utils.js';
+import { coreTableNames } from '../../db/core-tables.js';
 import { requireActiveRole, OWNER_OR_ADMIN } from '../../auth/route-guards.js';
 import { maskSecretFields, restoreMaskedFields } from '../../credentials/secret-mask.js';
 
@@ -24,14 +25,17 @@ const LOCALE = /^[a-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})?$/;
 /**
  * SECURITY (SEC-EXT-DEL-01): the tables an extension owns, by literal prefix:
  * `<id>_` (older extensions) or `app_<id>__` (Store apps). Matched as plain
- * text, so `_` and `%` in a name are never wildcards.
+ * text, so `_` and `%` in a name are never wildcards; a table Girru's own
+ * schema or migrations create is never included.
  */
-export function extensionOwnedTables(id: string, allTables: readonly string[]): string[] {
+export function extensionOwnedTables(id: string, allTables: readonly string[], core: ReadonlySet<string> = coreTableNames()): string[] {
   if (!EXTENSION_ID.test(id)) return [];
   const lower = id.toLowerCase();
   const prefixes = [`${lower}_`, `app_${lower.replace(/-/g, '_')}__`];
   return allTables.filter((name) => {
     const n = name.toLowerCase();
+    // Girru's own tables are never an extension's, whatever its id.
+    if (core.has(n)) return false;
     return prefixes.some((p) => n.startsWith(p) && n.length > p.length);
   });
 }
@@ -283,10 +287,9 @@ export async function extensionsRoutes(fastify: FastifyInstance) {
 
       // SECURITY (SEC-EXT-DEL-01): only a real extension can be removed. An unknown
       // id used to reach the table drop below with its prefix as a LIKE pattern.
+      // A leftover config or migrations row is not enough: the extension must be loaded or have its folder.
       const known = extensionRunner.getLoadedExtensions().has(id)
-        || extensionRoots().some((root) => existsSync(join(root, id)))
-        || !!(await q.one('SELECT 1 AS found FROM extension_configs WHERE extension_id = ?', id))
-        || !!(await q.one('SELECT 1 AS found FROM extension_migrations WHERE extension_id = ?', id));
+        || extensionRoots().some((root) => existsSync(join(root, id)));
       if (!known) {
         return reply.code(404).send({ success: false, error: `Extension "${id}" not found` });
       }
