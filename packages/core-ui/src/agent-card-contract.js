@@ -91,7 +91,7 @@ export function allowedAgentCard(method, path, body) {
       || (method === 'POST' && record(body) && onlyKeys(body, ['type', 'content', 'importance', 'drawer', 'topicKey']) && memoryTypes.includes(body.type) && (body.topicKey === undefined || topicKey(body.topicKey))
         && text(body.content, MAX_MEMORY, true) && (body.importance === undefined || importance(body.importance)) && (body.drawer === undefined || validDrawer(body.drawer)));
     case 'drawers': return method === 'GET' && body === undefined;
-    case 'search': return method === 'POST' && record(body) && onlyKeys(body, ['query', 'limit', 'project']) && line(body.query, 500) && (body.project === undefined || (line(body.project, 128) && body.project.length > 0)) && (body.limit === undefined || (Number.isInteger(body.limit) && body.limit >= 1 && body.limit <= 50));
+    case 'search': return method === 'POST' && record(body) && onlyKeys(body, ['query', 'limit', 'project', 'asAgent']) && line(body.query, 500) && (body.asAgent === undefined || (typeof body.asAgent === 'string' && validAgentId(body.asAgent))) && (body.project === undefined || (line(body.project, 128) && body.project.length > 0)) && (body.limit === undefined || (Number.isInteger(body.limit) && body.limit >= 1 && body.limit <= 50));
     case 'memory': return (method === 'DELETE' && body === undefined)
       || (method === 'PUT' && record(body) && onlyKeys(body, ['content', 'importance', 'type', 'expectedVersion']) && Object.keys(body).filter(k => k !== 'expectedVersion').length > 0
         && (body.content === undefined || text(body.content, MAX_MEMORY, true)) && (body.importance === undefined || importance(body.importance)) && (body.type === undefined || memoryTypes.includes(body.type))
@@ -103,6 +103,18 @@ export function allowedAgentCard(method, path, body) {
 }
 
 const str = (x, max) => (typeof x === 'string' ? x.slice(0, max) : '');
+/** MEM-SEARCH-TIME-01: the search time, which search ran, why it was slow, "As <agent>" and the file parts it found (bounded). */
+const SLOW = ['helper-loading', 'first-search', 'slow'];
+function searchTiming(body) {
+  const out = {};
+  if (Number.isFinite(body.tookMs) && body.tookMs >= 0) out.tookMs = Math.min(Math.round(body.tookMs), 3600000);
+  if (body.mode === 'meaning' || body.mode === 'words') out.mode = body.mode;
+  if (SLOW.includes(body.slow)) out.slow = body.slow;
+  if (record(body.as) && typeof body.as.id === 'string' && validAgentId(body.as.id)) out.as = { id: body.as.id, name: str(body.as.name, 120) || body.as.id };
+  if (Array.isArray(body.documents)) out.documents = body.documents.filter(d => record(d) && typeof d.file === 'string' && typeof d.text === 'string').slice(0, 8)
+    .map(d => ({ file: str(d.file, 300), ...(Number.isSafeInteger(d.page) ? { page: d.page } : {}), text: str(d.text, 600) }));
+  return out;
+}
 const fail = () => { throw Error('Invalid agent card response'); };
 /** Who wrote a memory version: an agent id, a short system word, or the owner ("you"; the owner id is never shown). */
 function versionBy(x) {
@@ -186,7 +198,7 @@ export function agentCardResponse(path, status, body) {
     case 'drawers':
       if (!Array.isArray(body.drawers)) fail();
       return { drawers: body.drawers.filter(d => record(d) && drawerKinds.includes(d.kind)).slice(0, 1000).map(d => ({ kind: d.kind, ...(typeof d.key === 'string' ? { key: str(d.key, 128) } : {}), count: Number.isSafeInteger(d.count) ? d.count : 0 })) };
-    case 'search': return { memories: (Array.isArray(body.memories) ? body.memories : Array.isArray(body.results) ? body.results.map(r => r.memory ?? r) : []).slice(0, 50).map(memoryItem) };
+    case 'search': return { memories: (Array.isArray(body.memories) ? body.memories : Array.isArray(body.results) ? body.results.map(r => r.memory ?? r) : []).slice(0, 50).map(memoryItem), ...searchTiming(body) };
     // MEM-TRUST-01 (B2): a saved memory's list title and lines (server wording), bounded like the explorer row.
     case 'memory': return record(body.memory) ? { memory: memoryItem(body.memory), ...(readableOf(body.readable) ? { readable: readableOf(body.readable) } : {}) } : { ok: body.success === true };
     case 'memory-forget': return { ok: body.success === true };

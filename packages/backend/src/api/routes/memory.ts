@@ -14,7 +14,9 @@ import { DrawerInputError, normalizeDrawer, ownerScopeFromInput, selectDrawers, 
 import type { Memory, MemoryType, ImportanceLevel, MultiTierLayer } from '../../memory/types.js';
 import { repositories } from '../../repositories/index.js';
 import { requestMeta } from '../../repositories/audit.js';
-import { ScopeError, sendScopeError } from '../../repositories/scope.js';
+import { ScopeError, actorOrReply, requireOwner, sendScopeError } from '../../repositories/scope.js';
+import { searchAsAgent } from '../../memory/search-as-agent.js';
+import { getEmbeddingService } from '../../memory/embedding.js';
 import { MemoryCursorError } from '../../memory/display-page.js';
 import { TopicKeyError, normalizeTopicKey, suggestTopicKey } from '../../memory/topic-key.js';
 import { TopicKeyTakenError } from '../../memory/storage.js';
@@ -70,6 +72,33 @@ function pickMemoryUpdates(body: unknown): { updates: Partial<Memory> } | { erro
  * caller's own owner drawer + experience + only the named project/task/people
  * drawers. Returns null for invalid input.
  */
+/** A found memory as the Memory page lists it (no vectors, no metadata beyond tags). */
+export function memoryItemOf(m: Memory) {
+  const tags = Array.isArray(m.metadata?.tags) ? (m.metadata.tags as unknown[]).filter((t): t is string => typeof t === 'string') : [];
+  const created = m.createdAt instanceof Date ? m.createdAt : new Date(m.createdAt as unknown as string | number);
+  return {
+    id: m.id, type: m.type, content: m.content,
+    importance: m.importance ?? (typeof m.importanceScore === 'number' ? Math.max(1, Math.min(10, Math.round(m.importanceScore * 10))) : 5),
+    drawer: m.drawer ?? { kind: 'owner' }, layer: m.memoryLayer ?? null,
+    createdAt: Number.isNaN(created.getTime()) ? new Date(0).toISOString() : created.toISOString(),
+    tags, ...(m.topicKey ? { topicKey: m.topicKey } : {}),
+    ...(m.sourceAgentId ? { sourceAgentId: m.sourceAgentId } : {}),
+  };
+}
+
+/** Over this a search is slow and its answer says why. */
+export const SLOW_SEARCH_MS = 250;
+let searchedOnce = false;
+
+/** MEM-SEARCH-TIME-01: the search time, which search ran, and (only when slow) why. */
+export function searchTiming(totalMs: number, embedMs: number, mode: 'meaning' | 'words'): { tookMs: number; mode: 'meaning' | 'words'; slow?: 'helper-loading' | 'first-search' | 'slow' } {
+  const first = !searchedOnce;
+  searchedOnce = true;
+  const tookMs = Math.max(0, Math.round(totalMs));
+  if (tookMs <= SLOW_SEARCH_MS) return { tookMs, mode };
+  return { tookMs, mode, slow: mode === 'meaning' && embedMs > tookMs / 2 ? 'helper-loading' : first ? 'first-search' : 'slow' };
+}
+
 function recallDrawers(input: Record<string, unknown>): { drawers: DrawerRef[] } | null {
   try {
     return { drawers: selectDrawers(ownerScopeFromInput(input)) };
@@ -425,6 +454,37 @@ export async function memoryRoutes(fastify: FastifyInstance,options:{skipLegacyI
     const scope = scoped ? recallDrawers(input) : {};
     if (!scope) return reply.code(400).send({ error: 'Invalid drawer scope' });
 
+    // MEM-SEARCH-TIME-01: the page shows how long the search took on this computer, and why when slow.
+    const started = performance.now();
+    let mode: 'meaning' | 'words' = 'words';
+    let embedMs = 0;
+    try {
+      // The query's vector is cached, so the search below reuses it (this only tells which search ran).
+      const q = await getEmbeddingService().embedQuery(body.query);
+      mode = q.semantic ? 'meaning' : 'words';
+      embedMs = performance.now() - started;
+    } catch { /* the search below falls back to words by itself */ }
+    const timing = () => searchTiming(performance.now() - started, embedMs, mode);
+
+    // "As <agent>": exactly what that agent's memory_search finds in the owner's chat (owner only, read only).
+    const asAgent = (body as Record<string, unknown>).asAgent;
+    if (asAgent !== undefined) {
+      const owner = actorOrReply(reply, actorOf(request), requireOwner);
+      if (owner === null) return reply;
+      const project = typeof input.project === 'string' && input.project ? input.project : null;
+      let found;
+      try {
+        found = typeof asAgent === 'string' ? await searchAsAgent(owner.userId!, asAgent, body.query, project) : null;
+      } catch (err) { return memoryError(reply, err); }
+      if (!found) return reply.code(404).send({ error: 'Agent not found' });
+      const memories = found.memories.map(memoryItemOf);
+      return {
+        success: true, count: memories.length, results: found.memories.map((memory) => ({ memory, similarity: null })), memories,
+        documents: found.documents.map((d) => ({ file: d.file, page: d.page, heading: d.heading, text: d.text.slice(0, 600) })),
+        as: found.agent, ...timing(),
+      };
+    }
+
     let results;
     try {
       results = await memoryRepo.search(actorOf(request), {
@@ -453,7 +513,10 @@ export async function memoryRoutes(fastify: FastifyInstance,options:{skipLegacyI
     return {
       success: true,
       count: results.length,
-      results
+      results,
+      // The Memory page and ⌘K shape (their contract also accepts `results`).
+      memories: results.map((r: { memory: Memory }) => memoryItemOf(r.memory)),
+      ...timing(),
     };
   });
 

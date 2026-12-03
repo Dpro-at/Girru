@@ -27,7 +27,22 @@ export type ExplorerState = Readonly<{
   adding: NewMemory | null;
   /** STORE-MAP-01 P3 (FD3): trust filter, replaced facts shown, and a change made while editing. */
   trust: '' | 'checked' | 'unchecked' | 'imported'; replaced: boolean; conflict: { content: string; version: number } | null;
+  /** MEM-SEARCH-TIME-01: the last meaning search's time and which search ran; "As <agent>" (id, '' = you) and the file parts it found. */
+  searchInfo: SearchInfo | null; as: string; docs: readonly SearchDoc[];
 }>;
+export type SearchInfo = { tookMs: number; mode: 'meaning' | 'words'; slow?: 'helper-loading' | 'first-search' | 'slow'; as?: { id: string; name: string } };
+export type SearchDoc = { file: string; page?: number | null; heading?: string | null; text: string };
+const SLOW_WORDS: Record<string, string> = { 'helper-loading': 'the memory helper was loading', 'first-search': 'first search after Girru started', slow: 'the computer was busy' };
+/** "18 ms", "0.9 s", and the reason in brackets only when it was slow. */
+export function searchTime(i: SearchInfo): string {
+  const t = i.tookMs < 1000 ? `${i.tookMs} ms` : `${(i.tookMs / 1000).toFixed(1)} s`;
+  return i.slow ? `${t} (${SLOW_WORDS[i.slow] ?? 'slow'})` : t;
+}
+const asInfo = (b: unknown): SearchInfo | null => {
+  const x = b as Partial<SearchInfo> | null;
+  if (!x || typeof x.tookMs !== 'number' || (x.mode !== 'meaning' && x.mode !== 'words')) return null;
+  return { tookMs: x.tookMs, mode: x.mode, ...(typeof x.slow === 'string' ? { slow: x.slow } : {}), ...(x.as && typeof x.as.id === 'string' ? { as: { id: x.as.id, name: String(x.as.name ?? x.as.id) } } : {}) };
+};
 
 const asItem = (m: MemoryItem): ExplorerItem => ({
   id: m.id, type: m.type, preview: m.content.slice(0, 400), drawerId: m.drawer.key ? `${m.drawer.kind}:${m.drawer.key}` : m.drawer.kind, topicKey: m.topicKey ?? null,
@@ -46,7 +61,7 @@ export class MemoryExplorerController extends Store<ExplorerState> {
   constructor(client: Requester,readonly fixedScope?:string) {
     super({ phase: 'idle', busy: false, scope: fixedScope??'company', query: '', meaning: false, meaningIn: null, type: '', topic: '', source: '', agent: '', importance: '', since: '', items: [], total: 0, nextCursor: null, facets: EMPTY_FACETS,
       open: null, versions: null, full: null, detail: null, editing: false, draft: '', draftImportance: 5, moving: false, moveTo: '', confirmForget: false,
-      checked: [], bulk: null, bulkTo: '', adding: null, trust: '', replaced: false, conflict: null }, client);
+      checked: [], bulk: null, bulkTo: '', adding: null, trust: '', replaced: false, conflict: null, searchInfo: null, as: '', docs: [] }, client);
   }
 
   private path(cursor?: string | null) {
@@ -58,7 +73,7 @@ export class MemoryExplorerController extends Store<ExplorerState> {
   /** First page of the current scope, search and filters (words; the server counts). */
   async load() {
     const t = ++this.#ticket;
-    this.publish({ phase: this.getSnapshot().phase === 'ready' ? 'ready' : 'loading', busy: true, notice: undefined, meaning: false, meaningIn: null });
+    this.publish({ phase: this.getSnapshot().phase === 'ready' ? 'ready' : 'loading', busy: true, notice: undefined, meaning: false, meaningIn: null, searchInfo: null, docs: [] });
     try {
       const r = await this.req('GET', this.path());
       if (t !== this.#ticket) return;
@@ -92,16 +107,23 @@ export class MemoryExplorerController extends Store<ExplorerState> {
       // S1b: inside a project the search looks in that project first; its memories lead the list.
       const scope = this.getSnapshot().scope;
       const project = scope.startsWith('project:') ? scope.slice(8) : null;
-      const r = await this.req('POST', '/api/memory/search', project ? { query: q.slice(0, 500), limit: 50, project } : { query: q.slice(0, 500), limit: 50 });
+      // MEM-SEARCH-TIME-01: "As <agent>" runs that agent's own memory search (its places, its limit, file parts too).
+      const as = this.getSnapshot().as;
+      const body: Record<string, unknown> = { query: q.slice(0, 500), ...(as ? {} : { limit: 50 }), ...(project ? { project } : {}), ...(as ? { asAgent: as } : {}) };
+      const r = await this.req('POST', '/api/memory/search', body);
       if (t !== this.#ticket) return;
-      if (r.status !== 200) { this.publish({ busy: false, notice: 'The meaning search did not answer.' }); return; }
-      const found = projectFirst(((r.body as { memories: MemoryItem[] }).memories ?? []).map(asItem), project);
-      this.publish({ phase: 'ready', busy: false, meaning: true, meaningIn: project, items: found, total: found.length, nextCursor: null });
+      if (r.status !== 200) { this.publish({ busy: false, notice: as && r.status === 404 ? 'That agent is gone. Searching as you.' : 'The meaning search did not answer.', ...(as && r.status === 404 ? { as: '' } : {}) }); return; }
+      const raw = ((r.body as { memories?: MemoryItem[] }).memories ?? []).map(asItem);
+      const found = as ? raw : projectFirst(raw, project);
+      const docs = ((r.body as { documents?: SearchDoc[] }).documents ?? []).filter(d => d && typeof d.file === 'string' && typeof d.text === 'string');
+      this.publish({ phase: 'ready', busy: false, meaning: true, meaningIn: project, items: found, total: found.length, nextCursor: null, searchInfo: asInfo(r.body), docs });
     } catch { this.publish({ busy: false, notice: 'The meaning search did not answer (no connection).' }); }
   }
 
   setScope(scope: string) { if(this.fixedScope&&scope!==this.fixedScope)return; this.publish({ scope, open: null, versions: null, checked: [], bulk: null, result: undefined }); void this.load(); }
   setQuery(query: string) { this.publish({ query }); }
+  /** MEM-SEARCH-TIME-01: search as you ('') or as one agent; searches again when a search is shown. */
+  setAs(agentId: string) { this.publish({ as: agentId }); if (this.getSnapshot().meaning) void this.searchMeaning(); }
   setType(type: string) { this.publish({ type }); void this.load(); }
   setTopic(topic: '' | 'has' | 'none') { this.publish({ topic }); void this.load(); }
 
