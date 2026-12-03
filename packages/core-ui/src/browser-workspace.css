@@ -16,7 +16,7 @@
 .browser-start-mark{width:46px;height:46px;border-radius:13px;display:grid;place-items:center;background:var(--surface,#1a1f29);box-shadow:0 0 0 1px var(--line,#2a3140)}
 .browser-start-search{display:flex;align-items:center;gap:12px;width:min(620px,100%);height:50px;padding:0 18px;border-radius:25px;background:var(--surface,#1a1f29);box-shadow:0 0 0 1px var(--line,#2a3140),0 8px 24px #0005;color:var(--muted,#7c8696)}
 .browser-start-search:focus-within{box-shadow:0 0 0 2px var(--accent,#4c82f7),0 8px 24px #0005}
-.browser-start-search input{flex:1;min-width:0;height:100%;border:0;background:none;outline:0;color:var(--text,#e5e9f2);font:inherit;font-size:15px}
+.browser-start-search input{flex:1;min-width:0;height:100%;border:0;background:none;outline:0;box-shadow:none;color:var(--text,#e5e9f2);font:inherit;font-size:15px}
 .browser-start-search kbd{font:inherit;font-size:11px;padding:3px 7px;border-radius:6px;box-shadow:inset 0 0 0 1px var(--line,#2a3140);color:var(--muted,#5c6676)}
 .browser-start-grid{display:grid;grid-template-columns:repeat(auto-fill,112px);justify-content:center;gap:10px;width:min(620px,100%)}
 .browser-start-tile{width:112px;height:104px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:0 6px;border:0;border-radius:14px;background:none;color:var(--text,#c9d1db);font:inherit;font-size:12.5px;cursor:pointer}

@@ -164,3 +164,9 @@ test('BR4: agent rules pass the bridge only in their exact shape, keyed by a Gir
  assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'set-agent-rules',agentKey:'../x',rules}),false);
  assert.deepEqual(browserAppResponse(200,{agentRules:{'agent-1':rules,'../bad':rules,'agent-2':{use:'yes'}}}),{agentRules:{'agent-1':rules}});
 });
+
+test('the start page search box keeps its whole focus ring: the field draws no ring of its own over it', () => {
+ const css=require('node:fs').readFileSync(require('node:path').join(__dirname,'..','src','browser-workspace.css'),'utf8');
+ assert.match(css,/\.browser-start-search input\{[^}]*box-shadow:none/);
+ assert.match(css,/\.browser-start-search:focus-within\{box-shadow:0 0 0 2px var\(--accent/);
+});
