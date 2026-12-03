@@ -5,10 +5,10 @@ import {ContextMenu,useMenu} from './desktop-ui';
 import type {MenuItem} from './desktop-ui';
 import {WORKSPACE_APPS_PATH,type WorkspaceApp} from './apps-contract.js';
 
-export const builtinApps=[{id:'terminal',name:'Terminal',icon:'terminal',summary:'Command sessions on this computer.'},{id:'genvr',name:'GenVR',icon:'globe',summary:'Virtual worlds and connected experiences.'},{id:'code',name:'Code',icon:'code',summary:'The project editor beside your chats, in the Girru desktop app.'}] as const;
+export const builtinApps=[{id:'terminal',name:'Terminal',icon:'terminal',summary:'Command sessions on this computer.'},{id:'genvr',name:'GenVR',icon:'box',summary:'Virtual worlds and connected experiences.'},{id:'code',name:'Code',icon:'code',summary:'The project editor beside your chats, in the Girru desktop app.'}] as const;
 const kinds={builtin:'Built-in',mcp:'MCP connection',api:'Account connection',added:'Added app'};
 const states:Record<WorkspaceApp['state'],string>={included:'Included',disabled:'Off',connected:'Connected',connecting:'Connecting…',disconnected:'Disconnected',attention:'Needs attention',not_connected:'Account not connected',expired:'Connect again'};
-const icon=(app:WorkspaceApp)=>app.id==='app:seo'?'chart':app.id==='terminal'?'terminal':app.id==='trading'?'chart':app.id==='genvr'?'globe':app.id==='code'?'code':(app.id==='browser'||app.id==='app:browser')?'globe':app.kind==='added'?'puzzle':'layers';
+const icon=(app:WorkspaceApp)=>app.id==='app:seo'?'send':app.id==='terminal'?'terminal':app.id==='trading'?'chart':app.id==='genvr'?'box':app.id==='code'?'code':(app.id==='browser'||app.id==='app:browser')?'globe':app.kind==='added'?'puzzle':'layers';
 // Status dot only when it says something: green connected, amber needs you.
 const dot=(app:WorkspaceApp)=>app.state==='connected'?'ready':['attention','expired','disconnected'].includes(app.state)?'warn':undefined;
 type TileHandlers={open:()=>void;onAccountConnections:()=>void;onPermissions:()=>void;footer?:MenuItem|null;canOpen?:boolean;remove?:()=>void};
@@ -21,7 +21,7 @@ export function tileActions(app:Pick<WorkspaceApp,'id'|'kind'|'name'>&Partial<Pi
  if(app.kind==='mcp')return [];
  // SA6: an added app (from the Store or a folder) has no page of its own: its tools are for agents.
  if(app.kind==='added'&&(app.id==='browser'||app.id==='app:browser'))return [{label:'Open Browser',icon:'globe',run:h.open,disabled:h.canOpen===false},...(owner&&h.footer?['sep' as const,h.footer]:[])];
- if(app.id==='app:seo')return [{label:'Open Marketing',icon:'chart',run:h.open},...(owner&&h.footer?['sep' as const,h.footer]:[]),...(owner&&h.remove?['sep' as const,{label:'Remove',icon:'trash' as const,run:h.remove}]:[])];
+ if(app.id==='app:seo')return [{label:'Open Marketing',icon:'send',run:h.open},...(owner&&h.footer?['sep' as const,h.footer]:[]),...(owner&&h.remove?['sep' as const,{label:'Remove',icon:'trash' as const,run:h.remove}]:[])];
  if(app.id==='app:trading')return [{label:'Open Trading',icon:'chart',run:h.open},...(owner&&h.remove?['sep' as const,{label:'Remove',icon:'trash' as const,run:h.remove}]:[])];
  if(app.id==='app:agent-connect')return [{label:'Open Agent Connect',icon:'message',run:h.open},...(owner&&h.remove?['sep' as const,{label:'Remove',icon:'trash' as const,run:h.remove}]:[])];
  if(app.kind==='added')return owner&&h.remove?[{label:'Agent permissions…',icon:'shield',run:h.onPermissions},'sep',{label:'Remove',icon:'trash',run:h.remove}]:[];
