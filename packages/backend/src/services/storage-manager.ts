@@ -251,6 +251,9 @@ export class StorageManager {
 
     const ext = mimeType ? mimeToExt(mimeType) : '';
     const filename = givenFilename ?? `${randomUUID()}${ext}`;
+    // SECURITY (SEC-STORAGE-PATH-01): zone, category and file name come from agents and
+    // uploads; none of them may leave the storage folder.
+    assertStorageKeyParts(zone, category, filename);
     const key = `${zone}/${category}/${filename}`;
 
     // Resolve data to Buffer
@@ -499,14 +502,34 @@ function mimeToExt(mime: string): string {
   return map[mime] ?? '';
 }
 
-async function downloadUrl(url: string): Promise<Buffer> {
+/**
+ * SEC-STORAGE-PATH-01: a zone is cache or cdn; a category is one or more plain
+ * folder names; a file name is one plain name. No `..`, separators or control characters.
+ */
+const STORAGE_SEGMENT = /^(?!\.{1,2}$)[^/\\\x00-\x1f\x7f]{1,200}$/;
+export function assertStorageKeyParts(zone: string, category: string, filename: string): void {
+  if (zone !== 'cache' && zone !== 'cdn') throw new Error('Invalid storage zone');
+  if (typeof category !== 'string' || !category || category.length > 500
+    || !category.split('/').every((part) => STORAGE_SEGMENT.test(part))) throw new Error('Invalid storage category');
+  if (typeof filename !== 'string' || !STORAGE_SEGMENT.test(filename)) throw new Error('Invalid file name');
+}
+
+async function downloadUrl(url: string, hops = 0): Promise<Buffer> {
+  // SECURITY (SEC-STORAGE-SSRF-01): agents pass this URL; only public http(s) hosts, checked on every redirect.
+  if (hops > 5) throw new Error('Too many redirects');
+  const { checkPublicHttpUrl } = await import('../browser/url-guard.js');
+  const verdict = await checkPublicHttpUrl(url);
+  if (!verdict.ok) throw new Error(`URL not allowed: ${verdict.reason}`);
   const { default: https } = await import('https');
   const { default: http } = await import('http');
   return new Promise((resolve, reject) => {
-    const client = url.startsWith('https') ? https : http;
+    const client = url.startsWith('https:') ? https : http;
     client.get(url, (res) => {
       if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-        downloadUrl(res.headers.location).then(resolve).catch(reject);
+        res.resume();
+        let next: string;
+        try { next = new URL(res.headers.location, url).toString(); } catch { reject(new Error('Invalid redirect')); return; }
+        downloadUrl(next, hops + 1).then(resolve).catch(reject);
         return;
       }
       const chunks: Buffer[] = [];

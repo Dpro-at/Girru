@@ -242,6 +242,12 @@ export const TIER_RULES: readonly Rule[] = [
   { methods: ['POST'], exact: '/api/inbox/cleanup', access: 'admin' },
   { methods: ['GET'], exact: '/api/dashboard/widgets/team-members', access: 'admin' }, // names + emails
   { methods: ['GET'], exact: '/api/agents/status', access: 'admin' }, // probes providers with stored keys
+  // SEC-STORAGE-IDOR-01: the storage index is not per user; listing, stats, cleanup and delete
+  // are for owner/admin. Upload stays for users; GET by UUID stays a capability URL.
+  { methods: ['GET'], exact: '/api/storage', access: 'admin' },
+  { methods: ['GET'], exact: '/api/storage/stats', access: 'admin' },
+  { methods: ['POST'], exact: '/api/storage/cleanup', access: 'admin' },
+  { methods: ['DELETE'], exact: '/api/storage/:id', access: 'admin' },
 ];
 
 const LEVEL: Record<RouteAccess, number> = { public: 0, optional: 1, service: 2, user: 3, admin: 4, owner: 5 };

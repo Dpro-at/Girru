@@ -21,8 +21,19 @@ export class LocalStorageProvider implements StorageProvider {
     return path.join(this.baseDir, key);
   }
 
+  /** SECURITY (SEC-STORAGE-PATH-01): a written file always stays inside the storage folder. */
+  private resolveWritePath(key: string): string {
+    const base = path.resolve(this.baseDir);
+    const filepath = path.resolve(base, key);
+    const rel = path.relative(base, filepath);
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel) || key.split(/[\\/]/).includes('..')) {
+      throw new Error('Storage key is outside the storage folder');
+    }
+    return filepath;
+  }
+
   async put(key: string, data: Buffer, _mimeType?: string): Promise<void> {
-    const filepath = this.resolvePath(key);
+    const filepath = this.resolveWritePath(key);
     fs.mkdirSync(path.dirname(filepath), { recursive: true });
     fs.writeFileSync(filepath, data);
   }

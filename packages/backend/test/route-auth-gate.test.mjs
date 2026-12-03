@@ -291,6 +291,8 @@ const OWNER_OR_ADMIN = [
   ['POST', '/api/multi-agent/agents'],
   ['PUT', '/api/heartbeat/config'], ['POST', '/api/cost-analytics/cleanup'], ['POST', '/api/inbox/cleanup'],
   ['GET', '/api/dashboard/widgets/team-members'], ['GET', '/api/ai-tools'],
+  // SEC-STORAGE-IDOR-01: the storage index is shared, so list/stats/cleanup/delete are owner/admin.
+  ['GET', '/api/storage'], ['GET', '/api/storage/stats'], ['POST', '/api/storage/cleanup'], ['DELETE', '/api/storage/:id'],
 ];
 
 test('tier table: owner-only and owner/admin routes resolve as designed', () => {
@@ -307,6 +309,9 @@ test('tier table: owner-only and owner/admin routes resolve as designed', () => 
   assert.equal(gate.resolveRouteAccess('POST', '/api/database/query', 'public'), 'owner');
   assert.equal(gate.resolveRouteAccess('GET', '/api/profile', 'public'), 'user');
   assert.equal(gate.resolveRouteAccess('GET', '/api/profile', 'nonsense'), 'owner');
+  // Upload stays for users; reading a file by its UUID stays a capability URL.
+  assert.equal(gate.resolveRouteAccess('POST', '/api/storage/upload'), 'user');
+  assert.equal(gate.resolveRouteAccess('GET', '/api/storage/:id'), 'optional');
 });
 
 test('tiers enforced: user/admin tokens get 403 where the tier is higher (handlers never run)', async () => {

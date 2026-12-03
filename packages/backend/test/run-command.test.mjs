@@ -103,3 +103,20 @@ test('review fix: only reading commands skip the chat mode\u2019s OK; pull and f
   for (const ok of ['git status --short', 'git log -1 --oneline', 'ls -la', 'cat README.md']) assert.equal(m.readOnlyCommand(ok, cwd), true, ok);
   for (const no of ['git pull origin main', 'git fetch origin', 'git push', 'rm x']) assert.equal(m.readOnlyCommand(no, cwd), false, no);
 });
+
+// SEC-RUN-VERSION-01: launcher --version checks never start in the project folder,
+// where .yarnrc / rust-toolchain / packageManager could name another program to run.
+test('toolchain version checks run in a neutral folder', async () => {
+  const {isToolchainVersionCheck, runShell} = await import('../src/tools/core/run-command.ts');
+  for (const c of [['yarn', '--version'], ['pnpm', '-v'], ['cargo', '--version'], ['node', '--version'], ['go', 'version']]) assert.equal(isToolchainVersionCheck(c), true, c.join(' '));
+  for (const c of [['git', '--version'], ['ls', '-la'], ['node', '-e'], ['yarn', '--version', 'x'], ['yarn']]) assert.equal(isToolchainVersionCheck(c), false, c.join(' '));
+  const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'run-version-'));
+  const before = fs.readdirSync(os.tmpdir()).filter(n => n.startsWith('girru-version-')).length;
+  try {
+    const r = await runShell(['node', '--version'], dir, 10_000);
+    assert.equal(r.code, 0);
+    assert.match(r.out, /^v\d+\./);
+    assert.equal(fs.readdirSync(os.tmpdir()).filter(n => n.startsWith('girru-version-')).length, before, 'temp folder removed');
+  } finally { fs.rmSync(dir, {recursive: true, force: true}); }
+});

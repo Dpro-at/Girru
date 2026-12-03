@@ -58,6 +58,7 @@ addUser('u-owner', 'owner');
 addUser('u-admin', 'admin');
 addUser('u-user', 'user');
 addUser('u-suspended', 'user', 'suspended');
+addUser('u-guest', 'guest');
 const token = id => `Bearer ${generateToken(id, 1)}`;
 for (const id of Object.keys(fakeExtensions)) {
   db.prepare(`INSERT OR REPLACE INTO extension_configs (extension_id, enabled) VALUES (?, 1)`).run(id);
@@ -108,6 +109,8 @@ test('routeAccess "authenticated": any active signed-in user', async () => {
   assert.equal((await call('GET', '/api/ext/member-ext/data', 'u-suspended')).statusCode, 401);
   assert.equal((await call('GET', '/api/ext/member-ext/data', 'u-user')).statusCode, 200);
   assert.equal((await call('GET', '/api/ext/member-ext/data', 'u-owner')).statusCode, 200);
+  // SEC-EXT-GUEST-01: a guest account is refused, as on every other route.
+  assert.equal((await call('GET', '/api/ext/member-ext/data', 'u-guest')).statusCode, 403);
 });
 
 test('routeAccess "public" is not a level: the extension stays owner/admin', async () => {
