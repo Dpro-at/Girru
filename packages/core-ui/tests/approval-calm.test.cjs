@@ -142,3 +142,37 @@ test('a request that needs your code shows the six boxes inside the box, not a s
   assert.equal(c.querySelector('.approval-box-buttons'), null, 'the box shows one thing to do: the code');
   assert.equal(base.sent.filter(r => r.path.endsWith('/approve')).length, 0, 'nothing is allowed before the code');
 });
+
+// CHAT-FOLDER-ASK-01 (CH15): an agent asks to add a folder — the full path, the reason, and "Read only instead".
+test('a folder ask names the full path and why; Read only instead narrows it on the server, then Allow covers the read ask', async t => {
+  const { folderWords } = require('../src/ChatMoments.tsx');
+  const w = folderWords('Main Agent', { path: '/Users/me/design-kit', write: true, reason: 'It holds the shared icons.' });
+  assert.deepEqual([w.recap, w.question, w.main, w.other], ['Main Agent needs /Users/me/design-kit, which is outside this chat’s folder. It holds the shared icons.', 'Let Main Agent read and write in design-kit?', 'Allow', 'Deny']);
+  assert.equal(folderWords('Main Agent', { path: '/x/kit', write: false, reason: '' }).question, 'Let Main Agent read kit?');
+  const READ = 'b'.repeat(64); const sent = []; let access = 'write';
+  const client = { sent, request: async req => {
+    sent.push(req);
+    const approval = () => ({ id: 'f1', toolName: 'chat_add_folder', sessionId: CID, status: 'pending', paramsHash: access === 'write' ? HASH : READ, params: { path: '/Users/me/design-kit', access, reason: 'It holds the shared icons.' }, agentId: 'lead', category: 'other' });
+    if (req.method === 'GET') return { status: 200, body: { approval: approval() } };
+    if (req.path.endsWith('/request')) { access = req.body.request; return { status: 200, body: { approval: approval() } }; }
+    return { status: 200, body: {} };
+  } };
+  const call = { id: 'f1', name: 'chat_add_folder', input: '{}', running: false, approvalId: 'f1' };
+  const c = await mount(t, React.createElement(MomentsContext.Provider, { value: { client, conversationId: CID } }, React.createElement(ApprovalCard, { call, who: 'Main Agent' })));
+  assert.match(c.textContent, /Main Agent needs \/Users\/me\/design-kit, which is outside this chat’s folder\./);
+  assert.match(c.textContent, /Let Main Agent read and write in design-kit\?/);
+  await act(async () => { button(c, 'Read only instead').click(); }); await act(async () => {});
+  assert.deepEqual(sent.filter(r => r.method === 'POST').map(r => [r.path, r.body]), [['/api/approvals/f1/request', { paramsHash: HASH, request: 'read' }]]);
+  assert.match(c.textContent, /Let Main Agent read design-kit\?/);
+  assert.equal(button(c, 'Read only instead'), undefined, 'a read ask has no narrower choice');
+  await act(async () => { button(c, 'Allow').click(); }); await act(async () => {});
+  const approve = sent.filter(r => r.path.endsWith('/approve'));
+  assert.deepEqual(approve.map(r => r.body), [{ paramsHash: READ }], 'Allow covers the narrowed request, not the first one');
+});
+
+test('a command in an added folder names that folder in full, from the stored request', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../src/ChatMoments.tsx'), 'utf8');
+  assert.match(src, /const place = addedFolder \?\?/);
+  const cmd = calmAsk({ who: 'Main Agent', what: 'run ls', command: 'ls', place: '/Users/me/design-kit', hint: '' });
+  assert.match(cmd.recap, /in \/Users\/me\/design-kit\./);
+});

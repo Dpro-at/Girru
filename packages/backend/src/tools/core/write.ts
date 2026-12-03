@@ -1,3 +1,5 @@
+import { addedWriteFolder } from './added-folders.js';
+import path from 'node:path';
 /**
  * Write Tool
  *
@@ -46,10 +48,12 @@ export const writeTool: Tool = {
       // Only where the registry offers it as a chat-folder file tool (owner's own chat turn, not a channel,
       // a hand-off or a task run), so it always went through that gate and its approval rule.
       const chatFolder = !!context?.fileReadRoot && context.chatPlan === true && !context.toolPolicy && !context.delegatedFrom?.length && !context.taskId;
-      const folder = chatFolder ? await projectRoot(context!).catch(() => null) : null;
+      // CHAT-FOLDER-ASK-01: an absolute path inside one of the project's added write folders writes there.
+      const added = chatFolder ? await addedWriteFolder(context, filePath) : null;
+      const folder = chatFolder ? added ?? await projectRoot(context!).catch(() => null) : null;
       const root = folder ?? writeRootFor(context);
-      const r = sandboxedWriteFile(root, filePath, content);
-      if (folder) return { content: [{ type: 'text', text: `Wrote ${r.rel} in the project folder (${r.size} bytes).` }], details: { path: r.rel, size: r.size, modified: r.modified, projectFile: true } };
+      const r = sandboxedWriteFile(root, added ? path.relative(added, filePath as string) : filePath, content);
+      if (folder) return { content: [{ type: 'text', text: added ? `Wrote ${r.rel} in the added folder ${added} (${r.size} bytes).` : `Wrote ${r.rel} in the project folder (${r.size} bytes).` }], details: { path: r.rel, size: r.size, modified: r.modified, projectFile: true } };
       // CHAT-LIVE-01: in a project chat the read root is the project; say plainly that this is not the project file.
       const project = !!context?.fileReadRoot;
       const text = project

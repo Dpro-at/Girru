@@ -1,3 +1,4 @@
+import { addedWriteFolder } from './added-folders.js';
 /**
  * CP15 (Mohamed, 2026-11-10): agents run commands in the chat's project folder, for every engine
  * (Claude Code, Codex, Gemini, API and local models).
@@ -152,6 +153,8 @@ export function riskyCommand(command: string, cwd: string): boolean {
   return allowedCommand(command, cwd) === null;
 }
 
+const realishFolder = (p: string) => { try { return realpathSync(p); } catch { return p; } };
+
 /** Review fix: only the chat's own project folder; never the server's folder, its parents, the home folder or the disk root. */
 function projectCwd(context: ToolExecutionContext | undefined): string | null {
   const root = context?.fileReadRoot || context?.workspaceDir;
@@ -168,14 +171,15 @@ function projectCwd(context: ToolExecutionContext | undefined): string | null {
 /** The longest command an agent may send in one call. */
 export const MAX_COMMAND = 8000;
 
-function readParams(params: unknown): {command: string; timeout: number} | null {
+function readParams(params: unknown): {command: string; timeout: number; folder?: string} | null {
   if (!params || typeof params !== 'object' || Array.isArray(params)) return null;
   const p = params as Record<string, unknown>;
-  if (Object.keys(p).some(k => k !== 'command' && k !== 'timeout')) return null;
+  if (Object.keys(p).some(k => k !== 'command' && k !== 'timeout' && k !== 'folder')) return null;
+  if (p.folder !== undefined && (typeof p.folder !== 'string' || !p.folder || p.folder.length > 4096 || p.folder.includes('\0'))) return null;
   if (typeof p.command !== 'string' || !p.command.trim() || p.command.length > MAX_COMMAND || /\x00/.test(p.command)) return null;
   const t = p.timeout === undefined ? 60_000 : p.timeout;
   if (typeof t !== 'number' || !Number.isSafeInteger(t) || t < 1) return null;
-  return {command: p.command, timeout: Math.min(t, MAX_TIMEOUT)};
+  return {command: p.command, timeout: Math.min(t, MAX_TIMEOUT), ...(typeof p.folder === 'string' ? {folder: p.folder} : {})};
 }
 
 /** Review fix: only Girru's own styling reaches the Terminal; control characters from a command or its output are dropped. */
@@ -230,9 +234,15 @@ async function prepareCommand(params: unknown, context: ToolExecutionContext | u
   if (typeof raw === 'string' && raw.length > MAX_COMMAND) return text(`This command is ${raw.length} characters; one command may be at most ${MAX_COMMAND}. Split the work into smaller commands (for example, write a file in one command and use it in the next), then call again.`, 'command_too_long');
   const plan = readParams(params);
   if (!plan) return text('Give one command as text (and an optional timeout in milliseconds).', 'invalid_command');
+  // CHAT-FOLDER-ASK-01: `folder` runs the command in one of the project's added folders that allow writing.
+  if (plan.folder !== undefined) {
+    const added = await addedWriteFolder(context, plan.folder);
+    if (!added || added !== realishFolder(plan.folder)) return text('That folder is not one of this chat’s added folders with write access. Ask with chat_add_folder first.', 'folder_not_added');
+    return {command: plan.command, timeout: plan.timeout, cwd: added};
+  }
   const cwd = projectCwd(context);
   if (!cwd) return text('This chat has no project folder, so commands cannot run here. Choose a folder for the chat first.', 'no_project_folder');
-  return {...plan, cwd};
+  return {command: plan.command, timeout: plan.timeout, cwd};
 }
 
 async function reportCommand(plan: CommandPlan, r: CommandResult, context: ToolExecutionContext | undefined, ownerApproved: boolean): Promise<ToolResult> {
@@ -246,7 +256,7 @@ async function reportCommand(plan: CommandPlan, r: CommandResult, context: ToolE
   return text(`${head}\n${r.out || '(no output)'}`, r.timedOut ? 'timeout' : r.code === 0 ? undefined : 'nonzero_exit');
 }
 
-const schema = {type: 'object', properties: {command: {type: 'string', description: 'One command, run in the chat’s project folder.'}, timeout: {type: 'number', description: 'Milliseconds, at most 120000. Default 60000.'}}, required: ['command'], additionalProperties: false} as const;
+const schema = {type: 'object', properties: {command: {type: 'string', description: 'One command, run in the chat’s project folder.'}, folder: {type: 'string', description: 'Optional: full path of one of the chat’s added folders with write access, to run the command there instead.'}, timeout: {type: 'number', description: 'Milliseconds, at most 120000. Default 60000.'}}, required: ['command'], additionalProperties: false} as const;
 
 export const runCommandTool: Tool = {
   name: 'run_command',

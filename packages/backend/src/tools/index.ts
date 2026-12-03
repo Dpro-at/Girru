@@ -126,6 +126,7 @@ import {
 import { discoveryTool, discoveryApplyTool } from './discovery.js';
 import { phoneDevicesTool } from './phone.js';
 import { approvalsListTool } from './approvals-list.js';
+import { chatAddFolderTool, chatFoldersTool } from './chat-folders.js';
 
 import { getMcpTools, getMcpToolsSync, isMcpToolName } from '../mcp-client/index.js';
 
@@ -149,6 +150,7 @@ const CORE_TOOLS: Tool[] = [
   memoryBridgeTool, memoryBridgeApplyTool, // MEM-BRIDGE-01: owner-only; apply needs owner approval
   projectSyncTool, projectSyncApplyTool, // PROJECT-SYNC-01: one preview for files + handoff + facts; apply needs owner approval
   discoveryTool, discoveryApplyTool, // DISCOVER-01: what coding agents left on this computer; owner-only; apply needs owner approval
+  chatAddFolderTool, chatFoldersTool, // CHAT-FOLDER-ASK-01: ask to add a folder (always the owner's Allow), read the chat's folders
   approvalsListTool, // APPROVAL-CALM-01: the calling agent's own waiting requests in plain words; read only, never another agent's
   phoneDevicesTool, // MOB-PAIR-01: the paired phones, read only and owner-only; no tool pairs, allows or forgets a phone
   memoryReviewTool, memoryReviewDecideTool, memoryReviewRoutineTool, memoryGraphReviewTool, memoryGraphTopicTool, memoryGraphSyncTool, memoryRecallTool, // owner's review inbox, topics + reply trace; decisions need owner approval

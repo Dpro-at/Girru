@@ -7,6 +7,7 @@ export type ApprovalAsk = { summary: string; question: string };
 
 const KNOWN: Readonly<Record<string, [string, string]>> = {
   run_command_owner: ['run a command on this computer', 'Run this command now?'],
+  chat_add_folder: ['use a folder outside this chat’s folder', 'Add this folder to the project?'],
   team_delegate: ['hand a part of the work to another agent', 'Hand this part to the other agent?'],
   telegram_send: ['send a Telegram message for you', 'Send this message?'],
   discord_send: ['send a Discord message for you', 'Send this message?'],
