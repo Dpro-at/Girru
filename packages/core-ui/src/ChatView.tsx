@@ -14,7 +14,7 @@ import { ChatDetails, DetailsRail } from './ChatDetails';
 import { isPhoneShell } from './phone-terminal-keys';
 import { PhoneMeetingBar } from './Meetings';
 import type { PanelPart } from './ChatDetails';
-import { ApprovalCard, useApprovalDock, ChangesLine, ChoiceCard, DelegationCard, FileChips, MomentsContext, replyFiles, NoticeCard, SessionsCard, StartedByLine, SteerLine, TaskList, TitleFaces, chatPeople, redoTarget } from './ChatMoments';
+import { ApprovalCard, useApprovalDock, ChangesLine, ChoiceCard, DelegationCard, FileChips, MomentsContext, replyFiles, NoticeCard, SessionsCard, StartedByLine, SteerLine, TaskList, TitleFaces, chatPeople, redoTarget, FolderRefused, folderOfAsk } from './ChatMoments';
 import { ScheduleSheet } from './ScheduleSheet';
 import { KeysSheet, ModeButton, ModelButton, PlusButton, ProjectChip, ProjectSheet, SlashList, WhoButton, slashMatches } from './ChatComposerControls';
 import { modelDisplayName } from './model-names';
@@ -538,14 +538,19 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
   // APPROVAL-CALM-01 (CH16 D1): what waits for you shows above the message box, one calm box at a time (1 of N).
   const [dockEl, setDockEl] = useState<HTMLElement | null>(null);
   const approvalDock = useApprovalDock(dockEl);
-  const moments = { client, conversationId: s.activeId, onOpenApprovals, steps, changeCards, nativeCode:embeddedCode, folder, dock: approvalDock,
+  // CHAT-FOLDER-ASK-01 (CH15a): folder asks that wait in the dock, for the waiting row in Details › Place.
+  const folderAsks = s.turns.flatMap(t => t.parts.flatMap(p => (p.kind === 'tools' ? p.calls : []))).filter(c => c.name === 'chat_add_folder' && c.approvalId && approvalDock.ids.includes(c.approvalId))
+    .flatMap(c => { const f = folderOfAsk((() => { try { return JSON.parse(c.input); } catch { return null; } })()); return f ? [{ id: c.approvalId!, path: f.path, who: nameOf(convAgentId) }] : []; });
+  // CHAT-FOLDER-ASK-01: the project's added folders (Undo after Allow, "Allow writing too?") and removing one again.
+  const removeFolder = async (path: string) => { const p = controller.activeProject(); if (!p) return false; return (await controller.editProject(p.id, { name: p.name, folder: p.folder ?? '', repoUrl: p.repoUrl ?? '', folders: (p.folders ?? []).filter(f => f.path !== path) })) === null; };
+  const moments = { client, conversationId: s.activeId, onOpenApprovals, steps, changeCards, nativeCode:embeddedCode, folder, dock: approvalDock, projectFolders: project?.folders, onRemoveFolder: removeFolder,
     ...(folder ? { onOpenFile: openBeside } : {}), ...(folder && client ? { onFileMenu: (e: React.MouseEvent, rel: string) => fileCtl.at(e, fileMenu(client, joinPath(folder, rel), null, say)) } : {}),
     // CH6/CH10 team moments: Hand it again adds to the box (never sends), Set a model opens the agent, Always allow opens What agents may do.
     onOpenAgent, onOpenRules, onAnswer: (text: string) => { void controller.send(text); },
     onOpenChat: (id: string) => { void controller.open(id); }, onStopChat: (id: string) => { void controller.stopChat(id); },
     chatState: (id: string) => { const x = s.conversations.find(c => c.id === id) as (typeof s.conversations[number] & { running?: boolean; waiting?: number }) | undefined; return x ? { running: x.running === true, waiting: x.waiting ?? 0, title: x.title ?? undefined } : undefined; }, onDraft: (text: string) => { const d = controller.getSnapshot().draft.trim(); controller.edit(d ? `${d}\n\n${text}` : text); },
     agentAbout: (id?: string) => s.agents.find(a => a.id === id)?.about, subAgentOf: (id?: string) => s.agents.find(a => a.id === id)?.subAgentOf, onStop: () => void controller.stopAll(), agentName: (id?: string) => (id ? s.agents.find(a => a.id === id)?.name ?? id : nameOf(convAgentId)),
-    onSwitchAuto: () => controller.selectModel('auto'), onSignIn: (notice: string) => void signInFromChat(notice), onReviewChanges: () => {panes?.clearReply();setPane('changes');}, onReviewFile:(messageId:string,path:string,changes:import('./conversation-contract.js').WireChanges)=>{if(panes&&s.activeId){setPane('changes');void panes.openReplyDiff(s.activeId,messageId,path,changes);}}, onChanged: () => void controller.refreshGit(), onDecided: () => { void controller.pickUpContinuation(); void controller.refreshList(); },
+    onSwitchAuto: () => controller.selectModel('auto'), onSignIn: (notice: string) => void signInFromChat(notice), onReviewChanges: () => {panes?.clearReply();setPane('changes');}, onReviewFile:(messageId:string,path:string,changes:import('./conversation-contract.js').WireChanges)=>{if(panes&&s.activeId){setPane('changes');void panes.openReplyDiff(s.activeId,messageId,path,changes);}}, onChanged: () => void controller.refreshGit(), onDecided: () => { void controller.pickUpContinuation(); void controller.refreshList(); void controller.loadProjects(); setTimeout(() => void controller.loadProjects(), 2000); },
     onStartFresh: (summary: string) => { const title = activeConv?.title ?? 'the last chat'; controller.newChat(); controller.edit(`Continue from “${title}”. ${summary}`.slice(0, 4000)); } };
   // MEETING-JOIN-02: an empty meeting chat suggests whom to invite; a suggestion is sent as the owner's message (the main agent invites).
   const [inviteRequest, setInviteRequest] = useState<{ n: number; scope: 'all' | 'departments' }>({ n: 0, scope: 'departments' });
@@ -702,7 +707,7 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
     </MeetingPanels>
     {terminal && termOpen && <section className="chat-terminal" aria-label="Terminal"><TerminalPane tabs={terminal.tabs} prefs={terminal.prefs} projectId={folderProject} maximized={maximized} onToggleMax={() => setMaximized(v => !v)} onClose={() => { setMaximized(false); setTermOpen(false); }}/></section>}
   </div>
-  {pane === 'details' ? <ChatDetails controller={controller} client={client} recall={recallCtl} onSettings={onAddConnector} onSignIn={onSetUpModel} onClose={() => setPane(null)}
+  {pane === 'details' ? <ChatDetails controller={controller} client={client} recall={recallCtl} onSettings={onAddConnector} onSignIn={onSetUpModel} onClose={() => setPane(null)} folderAsks={folderAsks} onReviewAsk={id => approvalDock.show?.(id)}
       memoryCard={s.activeId ? <>{recallCtl && <HandoffCard c={recallCtl} agentId={convAgentId || s.agentId || s.agents[0]?.id || ''} agentName={convAgentName}/>}{memCtl && <ChatMemoryCard controller={memCtl} onOpen={onOpenMemory}/>}</> : undefined}
       resultsExtra={withRunNotes(project?.folder && s.git?.branch ? <GitHubCard git={s.git} pr={owner && client ? { client, projectId: project.id } : undefined} onRefresh={() => void controller.refreshGit()}/> : undefined, p8 && owner && client && s.runId ? <ChatRunNotes client={client} runId={s.runId}/> : undefined)}
       placeExtra={client && owner && project ? <>{<GenVRChatPlace key={project.id} client={client} chatProjectId={project.id} projectName={project.name}/>}{project.folder ? <details className="details-more"><summary>Coding sessions in this folder</summary><CodingSessions key={project.id + ':' + project.folder} client={client} controller={controller} folder={project.folder}/></details> : null}</> : undefined}
@@ -1137,7 +1142,7 @@ function ToolStep({ calls, live }: { calls: readonly ToolCall[]; live: boolean }
   const hidden = live && !all && calls.length > LIVE_ROWS ? calls.length - LIVE_ROWS : 0;
   return <div className="scaffold tool-step">
     {hidden > 0 && <button type="button" className="scaffold-row muted" onClick={() => setAll(true)}>{hidden} earlier {hidden === 1 ? 'step' : 'steps'}</button>}
-    {calls.slice(hidden).map(c => c.name === 'meeting_attendance' && !c.running && !c.isError && c.output ? <MeetingInviteCard key={c.id} call={c}/> : live && c.name === 'team_delegate' ? <DelegationCard key={c.id} call={c}/> : <div key={c.id}><ToolRow call={c}/>{live && c.approvalId && <ApprovalCard call={c}/>}</div>)}
+    {calls.slice(hidden).map(c => c.name === 'meeting_attendance' && !c.running && !c.isError && c.output ? <MeetingInviteCard key={c.id} call={c}/> : live && c.name === 'team_delegate' ? <DelegationCard key={c.id} call={c}/> : c.name === 'chat_add_folder' && !c.approvalId && c.isError && !c.running ? <div key={c.id}><ToolRow call={c}/><FolderRefused call={c}/></div> : <div key={c.id}><ToolRow call={c}/>{live && c.approvalId && <ApprovalCard call={c}/>}</div>)}
   </div>;
 }
 

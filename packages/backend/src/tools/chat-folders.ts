@@ -41,7 +41,7 @@ async function deniedHere(sessionId: string, realPath: string): Promise<boolean>
 
 export const chatAddFolderTool: Tool = {
   name: 'chat_add_folder',
-  description: 'Ask the owner to add a folder outside this chat’s folder to the chat’s project, so you can read it (access "read") or also change files and run commands there (access "write"). Give the full path and one plain sentence on why you need it. Nothing is added until the owner allows it; ask only for what you need (prefer "read"). The disk, the home folder, system folders, key or password folders and Girru’s data are always refused. After the owner says no, do not ask for the same folder again in this chat.',
+  description: 'Ask the owner to add a folder outside this chat’s folder to the chat’s project, so you can read it (access "read") or also change files and run commands there (access "write"). Give the full path and one plain sentence on why you need it. Nothing is added until the owner allows it; ask only for what you need (prefer "read"). The disk, the home folder, system folders, key or password folders and Girru’s data are always refused. After the owner says no, do not ask for the same folder again in this chat. Never work around this with cd … && chains or copies of the files; for writing in a folder added read only, ask again with access "write".',
   input_schema: { type: 'object', properties: {
     path: { type: 'string', description: 'Full path of the folder.' },
     access: { type: 'string', enum: ['read', 'write'], description: 'read, or write (read and change files).' },
@@ -64,7 +64,7 @@ export const chatAddFolderTool: Tool = {
     const place = context ? await placeOf(context) : 'no chat'; if (typeof place === 'string') return text(`Folder not added: ${place}.`, place);
     const p = checked(ask.path); if (typeof p !== 'string') return text(`Folder not added: ${p.refused}.`, p.refused);
     if (p !== ask.path) return text('Folder not added: the folder changed since the owner allowed it (it now points somewhere else).', 'changed');
-    const folders = [...place.folders.filter(f => f.path !== p), { path: p, write: ask.write }];
+    const folders = [...place.folders.filter(f => f.path !== p), { path: p, write: ask.write, ...(context?.agentId ? { addedBy: context.agentId } : {}) }];
     try { await patchProject(place.userId, place.projectId, { folders }); }
     catch (e) { return text(`Folder not added: ${e instanceof ProjectInputError ? e.message : 'the project could not be changed'}.`, 'not added'); }
     // Readable from the next step of this reply (writing reads the project fresh each time).

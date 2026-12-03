@@ -524,7 +524,7 @@ export async function denyApproval(id: string, ownerId: string): Promise<Approva
  * Allow once, the one parameter that may change and its limit (the tool's own). Every other parameter, the agent,
  * the run scope and the origin stay exactly as the agent asked; any other tool cannot be edited at all.
  */
-export const EDITABLE_REQUESTS: Readonly<Record<string, { param: string; max: number; only?: readonly string[] }>> = { team_delegate: { param: 'request', max: 12000 }, chat_add_folder: { param: 'access', max: 5, only: ['read'] } };
+export const EDITABLE_REQUESTS: Readonly<Record<string, { param: string; max: number; only?: readonly string[] }>> = { team_delegate: { param: 'request', max: 12000 }, chat_add_folder: { param: 'access', max: 5, only: ['read', 'write'] } };
 
 /**
  * Replace a waiting hand-off's task with the owner's text. The owner sends the paramsHash of the full view they
@@ -540,8 +540,8 @@ export async function editApprovalRequest(id: string, ownerId: string, expectedH
   if (!rule) throw new ApprovalStateError('Only a hand-off’s task or a folder’s access can be changed', 400);
   if (row.status !== 'pending') throw new ApprovalStateError(`Approval is ${row.status}, not pending`, 409);
   if (typeof text !== 'string' || !text.trim() || text.length > rule.max) throw new ApprovalStateError(`The task must be 1 to ${rule.max} characters`, 400);
-  // CH15 “Read only instead”: a folder ask may only be narrowed to read, never widened.
-  if (rule.only && !rule.only.includes(text)) throw new ApprovalStateError('This request can only be changed to read only', 400);
+  // CH15 “Read only instead” / “Read and write instead”: only the owner's own choice between the two, nothing else.
+  if (rule.only && !rule.only.includes(text)) throw new ApprovalStateError('This request can only be changed to read or write', 400);
   if (!sameHash(row.params_hash, expectedHash)) throw new ApprovalStateError('paramsHash does not match the stored parameters; open the full view and change it again', 409);
   const scope = parseRunScope(row.run_scope);
   let params: Record<string, any>;

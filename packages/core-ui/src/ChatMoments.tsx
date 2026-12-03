@@ -42,9 +42,12 @@ export type Moments = {
   onOpenChat?: (id: string) => void; onStopChat?: (id: string) => void; chatState?: (id: string) => { running: boolean; waiting: number; title?: string } | undefined;
   /** APPROVAL-CALM-01 (CH16): the place above the message box where the calm box of what waits shows, one at a time. */
   dock?: ApprovalDock;
+  /** CHAT-FOLDER-ASK-01 (CH15): the project's added folders now (Undo, "Allow writing too?"), and removing one again. */
+  projectFolders?: readonly { path: string; write: boolean; addedBy?: string }[];
+  onRemoveFolder?: (path: string) => Promise<boolean>;
 };
 /** APPROVAL-CALM-01: the waiting asks of this chat in order; `index` is the one shown (1 of N, ⌥⌘↓ / ⌥⌘↑). */
-export type ApprovalDock = { el: HTMLElement | null; ids: readonly string[]; index: number; add: (id: string) => void; remove: (id: string) => void; step: (by: number) => void };
+export type ApprovalDock = { el: HTMLElement | null; ids: readonly string[]; index: number; add: (id: string) => void; remove: (id: string) => void; step: (by: number) => void; show?: (id: string) => void };
 export const MomentsContext = createContext<Moments>({});
 /** APPROVAL-CALM-01: the dock's list of waiting asks. The shown ask is kept by id, never by position, so a request that
  * finishes elsewhere never moves another one under the pointer. */
@@ -57,7 +60,8 @@ export function useApprovalDock(el: HTMLElement | null): ApprovalDock {
   const step = useCallback((by: number) => setShown(cur => { const v = idsRef.current; if (!v.length) return null; const at = Math.max(0, v.indexOf(cur && v.includes(cur) ? cur : v[0])); return v[((at + by) % v.length + v.length) % v.length]; }), []);
   const current = shown && ids.includes(shown) ? shown : ids[0] ?? null;
   const index = current ? ids.indexOf(current) : 0;
-  return useMemo(() => ({ el, ids, index, add, remove, step }), [el, ids, index, add, remove, step]);
+  const show = useCallback((id: string) => setShown(id), []);
+  return useMemo(() => ({ el, ids, index, add, remove, step, show }), [el, ids, index, add, remove, step, show]);
 }
 
 /** CP15: one plain line on what a command may do, shown on its Run card. */
@@ -125,7 +129,8 @@ export const DENY_UNDO_MS = 6000;
  * CH6 Change the task… (a waiting hand-off only): the owner rewrites the task in the long-text editor; the server makes a
  * new paramsHash over the edited text, so Allow once covers exactly it. `onTask` hears the task the card will allow. */
 export function ApprovalCard({ call, who, what, onTask }: { call: ToolCall; who?: string; what?: string; onTask?: (text: string, changed: boolean) => void }) {
-  const { nativeCode, client, conversationId, onOpenApprovals, onOpenRules, onDecided, folder, dock } = useContext(MomentsContext);
+  const { nativeCode, client, conversationId, onOpenApprovals, onOpenRules, onDecided, folder, dock, projectFolders, onRemoveFolder } = useContext(MomentsContext);
+  const [folderUndo, setFolderUndo] = useState<'' | 'busy' | 'done' | 'failed'>('');
   const [state, setState] = useState<'waiting' | 'busy' | 'review' | 'saidNo' | 'allowed' | 'denied' | 'gone'>('waiting');
   const denyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const more = useMenu();
@@ -193,7 +198,17 @@ export function ApprovalCard({ call, who, what, onTask }: { call: ToolCall; who?
   if (!client || !id) return null;
   const commandText = call.name === 'run_command_owner' ? (() => { try { const p = JSON.parse(call.input) as { command?: unknown }; return typeof p.command === 'string' ? p.command : null; } catch { return null; } })() : null;
   const title = commandText ? `run ${commandText.split('\n')[0].slice(0, 80)}` : requestTitle(call.name, null);
-  const said = what ?? title;
+  const askedFolder = call.name === 'chat_add_folder' ? folderOfAsk(detail?.params) ?? folderOfAsk((() => { try { return JSON.parse(call.input); } catch { return null; } })()) : null;
+  const folderName = askedFolder ? baseName(askedFolder.path) : '';
+  const said = what ?? (askedFolder ? `add the ${folderName} folder` : title);
+  if (askedFolder && state === 'allowed') {
+    // CH15b-1: the chat line says what was allowed, with Undo (removes the folder again; the files stay).
+    const have = projectFolders?.find(f => f.path === askedFolder.path);
+    if (folderUndo === 'done') return <p className="moment-line"><UiIcon name="close" size={12}/>Undone: {folderName} is no longer in this project. The files stay.</p>;
+    return <p className="moment-line"><UiIcon name="check" size={12}/>You allowed: {folderName} added to this project · {(have?.write ?? askedFolder.write) ? 'read and write' : 'read only'}
+      {have && onRemoveFolder && <button type="button" className="link-button" disabled={folderUndo === 'busy'} onClick={() => { setFolderUndo('busy'); onRemoveFolder(have.path).then(ok => setFolderUndo(ok ? 'done' : 'failed'), () => setFolderUndo('failed')); }}>{folderUndo === 'failed' ? 'Undo failed — retry' : 'Undo'}</button>}</p>;
+  }
+  if (askedFolder && state === 'denied') return <p className="moment-line"><UiIcon name="close" size={12}/>You said no: {folderName} — {who ?? 'the agent'} goes on without it.</p>;
   if (state === 'allowed') return <p className="moment-line"><UiIcon name="check" size={12}/>Allowed: {title}. The chat carries on with the result.</p>;
   if (state === 'denied') return <p className="moment-line"><UiIcon name="close" size={12}/>You said no: {said}. It did not run.</p>;
   if (state === 'saidNo') return <p className="moment-line" role="status"><UiIcon name="close" size={12}/>You said no: {said}.<button type="button" className="link-button" onClick={allowNow}>Allow now</button></p>;
@@ -212,15 +227,16 @@ export function ApprovalCard({ call, who, what, onTask }: { call: ToolCall; who?
   const hand = taskOf(detail) !== null || call.name === 'team_delegate';
   // Two plain sentences, one question; the exact request stays folded under “Show …” (what is shown is what is allowed).
   // CH15: a folder ask names the full path and the agent's reason; "Read only instead" narrows a write ask (server-checked).
-  const folderAsk = call.name === 'chat_add_folder' && detail && !(detail.maskedFields ?? []).length ? (() => { const p = detail.params as { path?: unknown; access?: unknown; reason?: unknown }; return typeof p?.path === 'string' && (p.access === 'read' || p.access === 'write') ? { path: p.path, write: p.access === 'write', reason: typeof p.reason === 'string' ? p.reason : '' } : null; })() : null;
-  const ask = folderAsk ? folderWords(who_, folderAsk) : calmAsk({ who: who_, what: said, command, place, hint: command !== null ? commandHint(command) : '', file: fileReview?.path ?? null, hand });
-  const readOnly = async () => {
+  const folderAsk = call.name === 'chat_add_folder' && detail && !(detail.maskedFields ?? []).length ? folderOfAsk(detail.params) : null;
+  const upgrade = !!folderAsk?.write && !!projectFolders?.some(f => f.path === folderAsk.path && !f.write);
+  const ask = folderAsk ? folderWords(who_, folderAsk, upgrade) : calmAsk({ who: who_, what: said, command, place, hint: command !== null ? commandHint(command) : '', file: fileReview?.path ?? null, hand });
+  const changeAccess = async (access: 'read' | 'write') => {
     if (!detail || state !== 'review') return;
     setState('busy');
     try {
-      const r = await send(`/api/approvals/${id}/request`, { paramsHash: detail.paramsHash, request: 'read' });
+      const r = await send(`/api/approvals/${id}/request`, { paramsHash: detail.paramsHash, request: access });
       const v = (r.body as any)?.approval as Detail | undefined;
-      if (r.status === 200 && v && v.id === id && v.status === 'pending' && (v.params as { access?: unknown })?.access === 'read') { setDetail(v); setState('review'); return; }
+      if (r.status === 200 && v && v.id === id && v.status === 'pending' && (v.params as { access?: unknown })?.access === access) { setDetail(v); setState('review'); return; }
       setDetail(null); await review(); setNotice('The request changed or stopped waiting. Check it again.');
     } catch { setState('review'); setNotice('No connection. Try again.'); }
   };
@@ -236,7 +252,7 @@ export function ApprovalCard({ call, who, what, onTask }: { call: ToolCall; who?
     : fileReview ? <FileEditReview review={fileReview}/>
     : view ? (view.complete ? <dl className="approval-plain">{view.rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd dir="auto">{v}</dd></div>)}</dl>
       : <p className="moment-hint">The full request is too long to show here. Check it in Approvals.</p>) : <p className="moment-hint">Reading the request…</p>;
-  const folderLink = folderAsk?.write && state === 'review' ? <button type="button" className="link-button" onClick={() => void readOnly()}>Read only instead</button> : null;
+  const folderLink = folderAsk && !upgrade && state === 'review' ? <button type="button" className="link-button" onClick={() => void changeAccess(folderAsk.write ? 'read' : 'write')}>{folderAsk.write ? 'Read only instead' : 'Read and write instead'}</button> : null;
   const changeTask = state === 'review' && reviewComplete && taskOf(detail) !== null && (() => {
     const hidden = (detail?.maskedFields ?? []).some(f => f === 'request' || f.startsWith('request.'));
     return <button type="button" className="link-button" disabled={hidden} title={hidden ? 'Part of this task is hidden; change it in Approvals or ask the lead again' : 'Change the task before you allow it'}
@@ -259,10 +275,35 @@ export function ApprovalCard({ call, who, what, onTask }: { call: ToolCall; who?
   </>;
 }
 
+const baseName = (p: string) => p.split(/[\\/]/).filter(Boolean).at(-1) ?? p;
+/** CHAT-FOLDER-ASK-01: the folder, access and reason of a chat_add_folder request, or null. */
+export function folderOfAsk(p: unknown): { path: string; write: boolean; reason: string } | null {
+  const v = p as { path?: unknown; access?: unknown; reason?: unknown } | null;
+  return v && typeof v.path === 'string' && (v.access === 'read' || v.access === 'write') ? { path: v.path, write: v.access === 'write', reason: typeof v.reason === 'string' ? v.reason : '' } : null;
+}
+/** CH15b-3: the guard's own reasons; only these show the calm "not asked of you" box (other errors stay a tool row). */
+const GUARD_REASONS = ['that is the whole disk', 'that is your whole home folder', 'that is a system folder', 'that folder holds keys or passwords', 'that folder holds keys, passwords or app settings', 'that folder holds Girru’s own data'];
+/** CH15b-3: a folder Girru refused before asking — one calm box with OK; after OK one quiet line. */
+export function FolderRefused({ call, who }: { call: ToolCall; who?: string }) {
+  const [ok, setOk] = useState(false);
+  const out = typeof call.output === 'string' ? call.output : '';
+  const reason = GUARD_REASONS.find(r => out.startsWith(`Folder not asked for: ${r}.`));
+  const asked = folderOfAsk((() => { try { return JSON.parse(call.input); } catch { return null; } })());
+  if (!reason || !asked) return null;
+  const sentence = `${reason.charAt(0).toUpperCase()}${reason.slice(1)}`;
+  if (ok) return <p className="moment-line"><UiIcon name="close" size={12}/>Not asked: {asked.path}. {sentence}.</p>;
+  return <div className="approval-box folder-refused" role="status">
+    <p className="approval-recap">{who ?? 'The agent'} asked for <code dir="ltr">{asked.path}</code>. {sentence}: Girru never gives that to agents, so it was not asked of you.</p>
+    <div className="approval-buttons"><button type="button" className="approval-other" onClick={() => setOk(true)}>OK</button></div>
+  </div>;
+}
+
 /** CHAT-FOLDER-ASK-01 (CH15): the words of a folder ask — the full path, why, and read or read-and-write. */
-export function folderWords(who: string, f: { path: string; write: boolean; reason: string }) {
-  const name = f.path.split(/[\\/]/).filter(Boolean).at(-1) ?? f.path;
+export function folderWords(who: string, f: { path: string; write: boolean; reason: string }, upgrade = false) {
+  const name = baseName(f.path);
   const why = f.reason.trim().replace(/[.\s]+$/, '');
+  // CH15b-4: read only first, now it wants to write — one more calm ask.
+  if (upgrade) return { recap: `${who} wants to write in ${name}. You allowed reading only there.${why ? ` ${why}.` : ''}`, question: `Allow writing in ${name} too?`, main: 'Allow writing', other: 'Not now', show: 'the folder' };
   return { recap: `${who} needs ${f.path}, which is outside this chat’s folder.${why ? ` ${why}.` : ''}`, question: f.write ? `Let ${who} read and write in ${name}?` : `Let ${who} read ${name}?`, main: 'Allow', other: 'Deny', show: 'the folder' };
 }
 

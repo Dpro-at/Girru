@@ -115,7 +115,7 @@ test('terminal: Stop sends ⌃C, ⌃⇧` opens a new tab, your own shell says "�
 
 test('Place: an added folder can be removed (the files stay) and a started chat can continue in another folder', () => {
   const d = src('ChatDetails.tsx');
-  assert.match(d, /folders: \(project\.folders \?\? \[\]\)\.filter\(x => x\.path !== f\.path\)/);
+  assert.match(d, /const remove = \(\) => save\(\(project\.folders \?\? \[\]\)\.filter\(x => x\.path !== f\.path\)\)/);
   assert.match(d, /s\.turns\.length > 0 && <button type="button" className="link-button panel-add" onClick=\{onContinue\}>/);
   assert.match(src('ChatView.tsx'), /onContinue=\{\(\) => setChatSheet\('continue'\)\}/);
 });

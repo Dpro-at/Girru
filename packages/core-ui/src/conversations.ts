@@ -270,7 +270,7 @@ export class ConversationsController {
   }
   /** Creates a project; resolves with an error message for the form, or null on success. */
   // PROJECT-CHAT-01: the name may be left out (it is taken from the folder); `stay` keeps the open chat (the chat card).
-  async createProject(input: { name?: string; folder: string; repoUrl?: string; folders?: { path: string; write: boolean }[] } & ProjectProfile, opts: { stay?: boolean } = {}): Promise<string | null> {
+  async createProject(input: { name?: string; folder: string; repoUrl?: string; folders?: { path: string; write: boolean; addedBy?: string }[] } & ProjectProfile, opts: { stay?: boolean } = {}): Promise<string | null> {
     const name = (input.name ?? '').trim();
     const body: Record<string, unknown> = { ...(name ? { name } : {}), ...(input.folders?.length ? { folders: input.folders } : {}) };
     if (input.folder.trim()) body.folder = input.folder.trim();
@@ -328,7 +328,7 @@ export class ConversationsController {
     try { const r = await this.call('POST', `/api/memory/scopes/projects/${encodeURIComponent(o.key)}/adopt`, { projectId: o.projectId }); return r.status === 200; } catch { return false; }
   }
   /** Renames a project or changes its folder or repo (empty folder/repo clears it). */
-  async editProject(id: string, input: { name: string; folder: string; repoUrl: string; folders?: { path: string; write: boolean }[] } & ProjectProfile): Promise<string | null> {
+  async editProject(id: string, input: { name: string; folder: string; repoUrl: string; folders?: { path: string; write: boolean; addedBy?: string }[] } & ProjectProfile): Promise<string | null> {
     const name = input.name.trim();
     if (!name) return 'Give the project a name.';
     try {

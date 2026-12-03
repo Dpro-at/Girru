@@ -62,18 +62,19 @@ test('a refused folder never reaches the owner; a good ask waits for the owner a
   assert.ok(auto.getAll().some(t => t.name === 'chat_add_folder'));
 });
 
-test('Read only instead can only narrow the ask; it then adds the folder read only', async () => {
+test('the owner picks read or write (nothing else); it then adds the folder read only, says who asked, and a write there gets one clear note', async () => {
   const pending = (await approvals.listApprovals({ status: 'pending' })).find(a => a.toolName === 'chat_add_folder');
   const detail = await approvals.getApprovalDetail(pending.id);
-  await assert.rejects(approvals.editApprovalRequest(pending.id, 'owner', detail.paramsHash, 'admin'), /only be changed to read only/);
+  await assert.rejects(approvals.editApprovalRequest(pending.id, 'owner', detail.paramsHash, 'admin'), /only be changed to read or write/);
   const { detail: narrowed } = await approvals.editApprovalRequest(pending.id, 'owner', detail.paramsHash, 'read');
   assert.equal(narrowed.params.access, 'read');
   const added = await chatAddFolderTool.execute(narrowed.params, ctx());
   assert.equal(added.error, undefined, text(added));
-  assert.deepEqual((await findProject('owner', p.id)).folders, [{ path: other, write: false }]);
+  assert.deepEqual((await findProject('owner', p.id)).folders, [{ path: other, write: false, addedBy: 'main' }]);
   assert.match(text(await chatFoldersTool.execute({}, ctx())), /team-list · read only/);
   const w = await writeTool.execute({ path: join(other, 'notes.md'), content: 'new' }, ctx());
   assert.equal(readFileSync(join(other, 'notes.md'), 'utf8'), 'old\n', 'a read-only folder is never written: ' + text(w));
+  assert.match(text(w), /added for reading only\. To write there, ask the owner once with chat_add_folder/);
 });
 
 test('an added write folder takes write and commands; a denied folder is not asked again in this chat', async () => {

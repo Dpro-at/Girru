@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { addedWriteFolder } from './added-folders.js';
+import { addedWriteFolder, readOnlyAddedFolderNote } from './added-folders.js';
 import {assertProtectedMemoryFileDescriptor,closeProtectedMemoryFileDescriptor} from '../../memory/encryption/protected-filesystem.js';
 import fs from 'node:fs';
 import { isUtf8 } from 'node:buffer';
@@ -55,6 +55,8 @@ export const editTool: Tool = {
       if (!params || Object.keys(params).sort().join(',') !== 'after,before,path') throw Error('Send path, before and after only');
       // CHAT-FOLDER-ASK-01: an absolute path inside one of the project's added write folders edits there.
       const added = await addedWriteFolder(context, params.path);
+      const readOnly = added ? null : await readOnlyAddedFolderNote(context, params.path);
+      if (readOnly) return { content: [{ type: 'text', text: readOnly }], error: readOnly };
       const result = added ? checkedFileEdit(added, path.relative(added, params.path as string), params.before, params.after) : checkedFileEdit(await projectRoot(context), params.path, params.before, params.after);
       return { content: [{ type: 'text', text: `Updated ${result.path}` }], details: result };
     } catch (error) {

@@ -178,3 +178,39 @@ test('a command in an added folder names that folder in full, from the stored re
   const cmd = calmAsk({ who: 'Main Agent', what: 'run ls', command: 'ls', place: '/Users/me/design-kit', hint: '' });
   assert.match(cmd.recap, /in \/Users\/me\/design-kit\./);
 });
+
+test('CH15 leftovers: Allow writing too, Read and write instead, Undo after Allow, a refused folder with OK', async t => {
+  const { folderWords, FolderRefused } = require('../src/ChatMoments.tsx');
+  const up = folderWords('Main Agent', { path: '/w/team-list', write: true, reason: '' }, true);
+  assert.deepEqual([up.recap, up.question, up.main, up.other], ['Main Agent wants to write in team-list. You allowed reading only there.', 'Allow writing in team-list too?', 'Allow writing', 'Not now']);
+  // A read ask offers Read and write instead (the owner's own choice); an allowed ask says so with Undo.
+  const sent = []; let access = 'read'; let status = 'pending';
+  const client = { sent, request: async req => {
+    sent.push(req);
+    const approval = () => ({ id: 'g1', toolName: 'chat_add_folder', sessionId: CID, status, paramsHash: HASH, params: { path: '/w/team-list', access, reason: 'Read the code.' }, agentId: 'lead', category: 'other' });
+    if (req.method === 'GET') return { status: 200, body: { approval: approval() } };
+    if (req.path.endsWith('/request')) { access = req.body.request; return { status: 200, body: { approval: approval() } }; }
+    if (req.path.endsWith('/approve')) { status = 'approved'; return { status: 200, body: {} }; }
+    return { status: 200, body: {} };
+  } };
+  const removed = [];
+  const folders = [{ path: '/w/team-list', write: true, addedBy: 'lead' }];
+  const call = { id: 'g1', name: 'chat_add_folder', input: JSON.stringify({ path: '/w/team-list', access: 'read', reason: 'Read the code.' }), running: false, approvalId: 'g1' };
+  const c = await mount(t, React.createElement(MomentsContext.Provider, { value: { client, conversationId: CID, projectFolders: folders, onRemoveFolder: async p => { removed.push(p); return true; } } }, React.createElement(ApprovalCard, { call, who: 'Main Agent' })));
+  await act(async () => { button(c, 'Read and write instead').click(); }); await act(async () => {});
+  assert.equal(sent.find(r => r.path.endsWith('/request')).body.request, 'write');
+  await act(async () => { button(c, 'Allow').click(); }); await act(async () => {});
+  assert.match(c.textContent, /You allowed: team-list added to this project · read and write/);
+  await act(async () => { button(c, 'Undo').click(); }); await act(async () => {});
+  assert.deepEqual(removed, ['/w/team-list']);
+  assert.match(c.textContent, /no longer in this project\. The files stay\./);
+  // Refused by Girru: one calm box with OK, never an ask; other errors stay a plain tool row.
+  const refused = { id: 'r1', name: 'chat_add_folder', input: JSON.stringify({ path: '/Users/me/.ssh', access: 'read', reason: 'x' }), output: 'Folder not asked for: that folder holds keys or passwords. Do not ask for it again.', isError: true, running: false };
+  const r = await mount(t, React.createElement(FolderRefused, { call: refused, who: 'Main Agent' }));
+  assert.match(r.textContent, /Main Agent asked for \/Users\/me\/\.ssh\. That folder holds keys or passwords: Girru never gives that to agents, so it was not asked of you\./);
+  assert.equal(r.querySelectorAll('button').length, 1);
+  await act(async () => { button(r, 'OK').click(); });
+  assert.match(r.textContent, /^Not asked: \/Users\/me\/\.ssh\./);
+  const other = await mount(t, React.createElement(FolderRefused, { call: { ...refused, output: 'Folder not asked for: the owner already said no.' } }));
+  assert.equal(other.textContent, '');
+});

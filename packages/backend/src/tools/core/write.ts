@@ -1,4 +1,4 @@
-import { addedWriteFolder } from './added-folders.js';
+import { addedWriteFolder, readOnlyAddedFolderNote } from './added-folders.js';
 import path from 'node:path';
 /**
  * Write Tool
@@ -50,6 +50,8 @@ export const writeTool: Tool = {
       const chatFolder = !!context?.fileReadRoot && context.chatPlan === true && !context.toolPolicy && !context.delegatedFrom?.length && !context.taskId;
       // CHAT-FOLDER-ASK-01: an absolute path inside one of the project's added write folders writes there.
       const added = chatFolder ? await addedWriteFolder(context, filePath) : null;
+      const readOnly = chatFolder && !added ? await readOnlyAddedFolderNote(context, filePath) : null;
+      if (readOnly) return { content: [{ type: 'text', text: readOnly }], error: readOnly } as ToolResult;
       const folder = chatFolder ? added ?? await projectRoot(context!).catch(() => null) : null;
       const root = folder ?? writeRootFor(context);
       const r = sandboxedWriteFile(root, added ? path.relative(added, filePath as string) : filePath, content);
