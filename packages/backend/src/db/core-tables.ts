@@ -18,7 +18,7 @@ function sourceFiles(root: string, out: string[] = []): string[] {
     if (e.name === 'node_modules' || e.name.startsWith('.')) continue;
     const full = join(root, e.name);
     if (e.isDirectory()) sourceFiles(full, out);
-    else if (e.isFile() && /\.(ts|js)$/.test(e.name) && !e.name.endsWith('.d.ts')) out.push(full);
+    else if (e.isFile() && /\.(ts|js)$/.test(e.name) && !/\.d\.ts$/.test(e.name)) out.push(full);
   }
   return out;
 }
