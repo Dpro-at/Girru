@@ -1,7 +1,7 @@
 // MEM-UI-01 P3 (board M3): search + filter chips, the memory table (server
 // paged), and the topic history side panel with Edit, Move drawer, Forget.
 import { useSyncExternalStore } from 'react';
-import { MemoryExplorerController } from './memory-explorer';
+import { MemoryExplorerController, searchTime } from './memory-explorer';
 import { ago, agentLabel, drawerName, oneLine } from './memory-store';
 import { drawerKinds, memoryTypes } from './agent-card-contract.js';
 import type { Drawer, MemoryType } from './agent-card-contract.js';
@@ -73,12 +73,24 @@ export function Explorer({ c, agents, onMove }: { c: MemoryExplorerController; a
           <button type="button" className="primary" disabled={!s.bulkTo || s.busy} onClick={() => void c.runBulk()}>Move {s.checked.length}</button><button type="button" onClick={() => c.cancelBulk()}>Cancel</button></>
         : <><span className="mem-warn-text">Forget {s.checked.length} for good? Their history goes too.</span><button type="button" className="danger-solid" disabled={s.busy} onClick={() => void c.runBulk()}>Forget {s.checked.length}</button><button type="button" onClick={() => c.cancelBulk()}>Keep</button></>}
     </div>}
+    {s.meaning && !c.fixedScope && <div className="mem-search-line fine-print" role="status">
+      <label className="mem-chip-select mem-as" title="Search as… (see what an agent finds)">As<select aria-label="Search as" value={s.as} onChange={e => c.setAs(e.target.value)}>
+        <option value="">You</option>
+        {Object.entries(agents).sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+      </select></label>
+      <span>{s.searchInfo?.as ? `As ${s.searchInfo.as.name} finds it · ${s.items.length} ${s.items.length === 1 ? 'memory' : 'memories'}${s.docs.length ? ` · ${s.docs.length} file ${s.docs.length === 1 ? 'part' : 'parts'}` : ''}`
+        : `${s.items.length} found by ${s.searchInfo?.mode === 'words' ? 'words only' : 'meaning'}${s.meaningIn ? ` in ${drawerName(`project:${s.meaningIn}`)}` : ''}`}
+        {s.searchInfo && <> · <span className="mem-search-time" title="Time the search took on this computer">{searchTime(s.searchInfo)}</span></>}</span>
+      {s.searchInfo?.mode === 'words' && <span>· meaning search is off: the memory helper is not running</span>}
+    </div>}
     <div className="mem-explorer-body" data-open={open ? 'true' : undefined}>
       <section className="mem-table" aria-label="Memories">
         <div className="mem-table-head"><input type="checkbox" aria-label="Select all shown" checked={shownAll} onChange={e => c.checkAllShown(e.target.checked)}/><span>Memory</span><span>Topic</span><span>Drawer</span><span>Importance</span><span>Updated</span></div>
         {s.phase === 'loading' && <p className="empty-note" role="status">Loading memory…</p>}
         {s.phase === 'error' && <p className="empty-note">{s.notice} <button type="button" className="link-button" onClick={() => void c.load()}>Try again</button></p>}
-        {s.phase === 'ready' && s.items.length === 0 && <p className="empty-note">{s.query ? 'No memory matches.' : 'This scope has no memories yet.'}</p>}
+        {s.phase === 'ready' && s.items.length === 0 && s.docs.length === 0 && (s.searchInfo?.as
+          ? <p className="empty-note">{s.searchInfo.as.name} finds nothing for “{oneLine(s.query)}”. In a chat {s.searchInfo.as.name} would say it does not have this in memory. <button type="button" className="link-button" onClick={() => c.startAdd()}>Add to memory</button></p>
+          : <p className="empty-note">{s.query ? 'No memory matches.' : 'This scope has no memories yet.'}</p>)}
         {s.items.map(i => <div key={i.id} className="mem-table-row" data-open={i.id === s.open || undefined} id={`memory-${i.id}`}>
           <input type="checkbox" aria-label="Select" checked={s.checked.includes(i.id)} onChange={() => c.toggleCheck(i.id)}/>
           <button type="button" className="mem-table-text" dir="auto" onClick={() => void c.openMemory(i.id)}>{oneLine(i.preview)}</button>
@@ -86,6 +98,11 @@ export function Explorer({ c, agents, onMove }: { c: MemoryExplorerController; a
           <span className="fine-print">{drawerName(i.drawerId)}</span>
           <Bars n={i.importance}/>
           <span className="fine-print">{ago(i.createdAt)}</span>
+        </div>)}
+        {s.docs.map((d, n) => <div key={`doc-${n}`} className="mem-table-row mem-doc-row">
+          <UiIcon name="file" size={13}/>
+          <span className="mem-table-text" dir="auto" title={d.text}>{d.file}{d.page ? ` · page ${d.page}` : ''}: “{oneLine(d.text).slice(0, 160)}”</span>
+          <span className="fine-print">Part of a project file</span>
         </div>)}
         <div className="mem-table-foot fine-print" role="status">
           {s.meaning ? `${s.items.length} found by meaning` : `Showing ${s.items.length} of ${s.total}`}

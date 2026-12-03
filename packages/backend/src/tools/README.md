@@ -135,6 +135,8 @@ generated from that one definition, and the server checks every argument itself:
   drawers only), `memory_corrected_checked`, `memory_question_answer` and `memory_question_forget`.
   When filters a model added hide every match, `memory_search` searches the same words without them
   and says so.
+  `memory_search` answers with `tookMs`; its search (`runMemorySearch`) is the one the owner sees in
+  Memory › search › "As <agent>", so the page and the agent never differ.
 - **The project brief** (`.girru/brief.md`, the Girru section of `AGENTS.md`, the `project_brief`
   answer) explains the task file, when to resume with `project_brief` / `latest_handoff`, when to
   call `handoff_write`, and lists the project's topics by title only; details come from

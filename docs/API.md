@@ -210,6 +210,13 @@ Each answers `404 not_found` while the switch is off. Agents never mark a memory
 | `POST /api/memory/documents/sources/:id/reindex` | look at the files again now (background; `202`) |
 | `POST /api/memory/documents/read-pdf` | `{ data }` (base64, 10 MB at most) → `{ text }` with `--- page N ---` markers, or `{ reason }`; nothing is kept (chat attachments) |
 
+### Memory search: time and "As an agent"
+
+| Route | Body / answer |
+|---|---|
+| `POST /api/memory/search` | `{ query, limit?, project? }` → `{ results, memories, tookMs, mode, slow? }`: the found memories in the shape the Memory page lists, how long the search took on this computer (`tookMs`), which search ran (`mode`: `meaning`, or `words` when the memory helper is not running) and, only when it took over 0.25 s, why (`slow`: `helper-loading`, `first-search` or `slow`). Times only; the words are not kept |
+| `POST /api/memory/search` with `asAgent` | owner only, read only: `{ query, asAgent, project? }` runs that agent's own `memory_search` (the drawers its chat opens, narrowed by its memory permissions, its default limit of 5, parts of project files too) → `{ memories, documents, as: { id, name }, tookMs, mode, slow? }`; `404` for an unknown agent |
+
 ### Store package validation
 
 Store package paths must resolve consistently on Linux, macOS and Windows. Case-folded file/directory collisions, noncanonical `migrations` directory names, trailing dots and Windows device names are refused before activation. During installation, SQL migrations execute only the checksum-verified in-memory bytes that passed the app-table allowlist; the installer never re-reads those statements from an installed path.
