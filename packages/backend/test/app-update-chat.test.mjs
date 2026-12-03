@@ -13,9 +13,9 @@ const textOf = r => r.content.map(c => c.text).join('\n');
 test.afterEach(() => useChannel(undefined));
 
 test('updating waits for the owner every time; reading what is new does not', () => {
-  assert.equal(APPROVAL_REQUIRED_TOOLS.girru_update_install, 'install');
+  assert.equal(APPROVAL_REQUIRED_TOOLS.girru_update_install, 'other', 'no permission mode lifts it');
   assert.equal(APPROVAL_REQUIRED_TOOLS.girru_update_check, undefined);
-  assert.deepEqual(approvalAsk('girru_update_install', 'install'), { summary: 'An agent wants to update Girru to the new version.', question: 'Back up and update Girru now?' });
+  assert.deepEqual(approvalAsk('girru_update_install', 'other'), { summary: 'An agent wants to update Girru to the new version. Nothing runs until you answer.', question: 'Back up and update Girru now?' });
   for (const name of ['girru_update_check', 'girru_update_install']) assert.ok(DEFAULT_AGENT_TOOLS.includes(name), name);
 });
 
