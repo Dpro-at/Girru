@@ -42,6 +42,8 @@ export type Moments = {
   onOpenChat?: (id: string) => void; onStopChat?: (id: string) => void; chatState?: (id: string) => { running: boolean; waiting: number; title?: string } | undefined;
   /** APPROVAL-CALM-01 (CH16): the place above the message box where the calm box of what waits shows, one at a time. */
   dock?: ApprovalDock;
+  /** CHAT-TASKS-01 (CH14): open the Tasks tab on a task (its reply), and a reply's task as the tab shows it. */
+  onOpenTasks?: (id?: string) => void; taskFor?: (key: string) => import('./ChatTasks').TaskView | undefined;
   /** CHAT-FOLDER-ASK-01 (CH15): the project's added folders now (Undo, "Allow writing too?"), and removing one again. */
   projectFolders?: readonly { path: string; write: boolean; addedBy?: string }[];
   onRemoveFolder?: (path: string) => Promise<boolean>;

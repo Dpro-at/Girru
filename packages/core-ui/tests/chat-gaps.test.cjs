@@ -153,7 +153,7 @@ test('small gaps: Esc closes the panel in a narrow window, a rail icon opens its
   assert.match(l, /\{hiddenNeeds && <button type="button" className="chat-edge-dot"/);
   assert.match(src('chat-sidebar-prefs.ts'), /hidden: \['running', 'archived'\]/);
   assert.match(m, /\{waits > 0 && <span className="task-waits">· \{waits\} \{waits === 1 \? 'waits' : 'wait'\} for you<\/span>\}/);
-  assert.match(v, /waits=\{activeConv\?\.waiting \?\? 0\}/);
+  assert.match(v, /tasksOfTurns\(s\.turns, id => nameOf\(id \?\? convAgentId\), activeConv\?\.waiting \?\? 0\)/); // CHAT-TASKS-01: waits mark the open task in Tasks
 });
 
 test('MCP part: real marks from the vendored set, an amber dot when one needs you, View all always', () => {

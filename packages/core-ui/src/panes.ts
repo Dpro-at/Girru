@@ -4,7 +4,7 @@ import type { SessionClient } from './session';
 import { panePath } from './conversation-contract.js';
 import type { WireChanges, WireDiff, WireFile, WireTree } from './conversation-contract.js';
 
-export type PaneName = 'details' | 'changes' | 'files' | 'terminal' | 'people';
+export type PaneName = 'details' | 'tasks' | 'changes' | 'files' | 'terminal' | 'people';
 /** CH4/CH8: a diff in one column ("unified") or old beside new ("split"); kept per person with the side panel's layout. */
 export type DiffView = 'unified' | 'split';
 export const DIFF_VIEW_PATH = '/api/chat/panel';
