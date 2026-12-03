@@ -45,6 +45,7 @@ export type ApprovalStatus = 'pending' | 'approved' | 'denied' | 'executed' | 'f
 
 /** Built-in and known tools that always need approval. */
 export const APPROVAL_REQUIRED_TOOLS: Readonly<Record<string, ApprovalCategory>> = {
+  girru_update_install:'install', // APP-UPDATE-CHAT-01: Girru updates itself only with the owner's Allow
   chat_add_folder:'other', // CHAT-FOLDER-ASK-01: a folder joins the project only with the owner's Allow; no rule lifts it
   run_command_owner:'other', // CP15: a risky command waits for the owner's Run
   workspace_control_apply:'settings', // Internal executor: only a real owner approval ticket admits it.
