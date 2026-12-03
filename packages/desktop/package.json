@@ -80,8 +80,10 @@
         "zip"
       ],
       "category": "public.app-category.developer-tools",
-      "identity": "-",
-      "hardenedRuntime": false,
+      "hardenedRuntime": true,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "notarize": true,
       "extendInfo": {
         "NSCameraUsageDescription": "Girru uses the camera only when you enable video in a meeting.",
         "NSMicrophoneUsageDescription": "Girru uses the microphone when you choose to dictate a message or speak in a meeting.",

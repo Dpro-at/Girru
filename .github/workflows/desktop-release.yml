@@ -40,7 +40,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
-      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      # macOS jobs sign with the Developer ID certificate from CSC_LINK; Windows and Linux stay unsigned.
+      CSC_IDENTITY_AUTO_DISCOVERY: ${{ startsWith(matrix.platform, 'mac') && 'true' || 'false' }}
       PUPPETEER_SKIP_DOWNLOAD: 'true'
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       npm_config_fund: 'false'
@@ -90,8 +91,43 @@ jobs:
           npm prune --omit=dev --prefix packages/backend
           mkdir -p .release-empty-modules
           node packages/desktop/scripts/stage-payload.cjs --root-modules .release-empty-modules
-      - name: Build installers
+      - name: Write the notarization key
+        if: ${{ startsWith(matrix.platform, 'mac') }}
+        shell: bash
+        env:
+          APPLE_API_KEY_CONTENT: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          test -n "$APPLE_API_KEY_CONTENT" || { echo "APPLE_API_KEY secret is missing"; exit 1; }
+          key="$RUNNER_TEMP/notary/AuthKey.p8"
+          mkdir -p "$(dirname "$key")"
+          umask 077
+          printf '%s\n' "$APPLE_API_KEY_CONTENT" > "$key"
+          echo "APPLE_API_KEY=$key" >> "$GITHUB_ENV"
+      - name: Build installers (macOS, signed and notarized)
+        if: ${{ startsWith(matrix.platform, 'mac') }}
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: npm --prefix packages/desktop run ${{ matrix.target }}
+      - name: Build installers
+        if: ${{ !startsWith(matrix.platform, 'mac') }}
+        run: npm --prefix packages/desktop run ${{ matrix.target }}
+      - name: Verify the macOS signature and notarization
+        if: ${{ startsWith(matrix.platform, 'mac') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$(find packages/desktop/release -maxdepth 2 -name '*.app' -type d | head -1)"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          spctl -a -vv -t exec "$app"
+          xcrun stapler validate "$app"
+          for dmg in packages/desktop/release/*.dmg; do
+            codesign --verify --verbose=2 "$dmg" || true
+            spctl -a -vv -t open --context context:primary-signature "$dmg" || true
+          done
+          rm -rf "$RUNNER_TEMP/notary"
       - name: Verify unpacked runtime
         run: node packages/desktop/scripts/verify-release.cjs
       - name: Collect checksummed installers
@@ -134,4 +170,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION=$(node -p "require('./packages/desktop/package.json').version")
-          gh release create "v$VERSION" release-assets/* --draft --target "$GITHUB_SHA" --title "Girru $VERSION" --notes "Current Electron desktop application with background imports and existing workspace reuse. macOS builds are ad-hoc signed and not notarized; Windows builds are unsigned. First-open instructions are in the README. Verify the platform SHA256 manifest before installation."
+          gh release create "v$VERSION" release-assets/* --draft --target "$GITHUB_SHA" --title "Girru $VERSION" --notes "Current Electron desktop application with background imports and existing workspace reuse. macOS builds are signed with Developer ID and notarized by Apple; Windows builds are unsigned. Verify the platform SHA256 manifest before installation."
