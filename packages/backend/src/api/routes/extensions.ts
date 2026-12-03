@@ -288,8 +288,8 @@ export async function extensionsRoutes(fastify: FastifyInstance) {
       // SECURITY (SEC-EXT-DEL-01): only a real extension can be removed. An unknown
       // id used to reach the table drop below with its prefix as a LIKE pattern.
       // A leftover config or migrations row is not enough: the extension must be loaded or have its folder.
-      const known = extensionRunner.getLoadedExtensions().has(id)
-        || extensionRoots().some((root) => existsSync(join(root, id)));
+      const known = EXTENSION_ID.test(id) && (extensionRunner.getLoadedExtensions().has(id)
+        || extensionRoots().some((root) => existsSync(join(root, id))));
       if (!known) {
         return reply.code(404).send({ success: false, error: `Extension "${id}" not found` });
       }
