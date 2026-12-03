@@ -97,7 +97,7 @@ test('you said no: leaving the chat sends the no at once; a no already sent is f
   assert.deepEqual(client.sent.filter(r => r.method === 'POST').map(r => r.path), [`/api/approvals/${AID}/deny`]);
   const denied = fakeClient('denied');
   const again = await mount(t, React.createElement(MomentsContext.Provider, { value: { client: denied, conversationId: CID } }, React.createElement(ApprovalCard, { call, what: 'hand this to QA Tester' })));
-  assert.equal(again.container.textContent, 'You said no: hand this to QA Tester. It did not run.');
+  assert.equal(again.container.textContent, 'You said no: hand this to QA Tester — the agent goes on without it.');
   assert.equal(button(again.container, 'Allow now'), undefined);
 });
 

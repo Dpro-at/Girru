@@ -75,9 +75,9 @@ test('Approvals: Change the task… saves through POST /request, reads the reque
   assert.equal(c.querySelector('dialog.document-editor'), null, 'the editor closes');
   assert.match(c.querySelector('.approval-notice').textContent, /Task changed/);
   assert.ok([...c.querySelectorAll('dd')].some(d => d.textContent === 'Only check the footer links.'), 'the shown request is the new one');
-  assert.equal(button(c, 'Allow once').disabled, true, 'the new request has to be checked again');
+  assert.equal(button(c, 'Allow').disabled, true, 'the new request has to be checked again');
   await check(c);
-  await act(async () => { button(c, 'Allow once').click(); });
+  await act(async () => { button(c, 'Allow').click(); });
   await act(async () => {});
   assert.deepEqual(client.sent.find(r => r.path.endsWith('/approve')).body, { paramsHash: NEW }, 'Allow once covers the edited text only');
 });
@@ -96,7 +96,7 @@ test('Approvals: a request that changed meanwhile is read again; an empty task a
   assert.equal(c.querySelector('dialog.document-editor'), null);
   assert.match(c.querySelector('.approval-notice').textContent, /the task was not changed/);
   await check(c);
-  await act(async () => { button(c, 'Allow once').click(); });
+  await act(async () => { button(c, 'Allow').click(); });
   await act(async () => {});
   assert.equal(client.sent.find(r => r.path.endsWith('/approve')).body.paramsHash, MOVED, 'Allow once uses the hash read again');
   const denied = fakeClient({ editStatus: 403 });
@@ -111,7 +111,7 @@ test('Approvals: a request that changed meanwhile is read again; an empty task a
 
 test('Approvals: no Change the task for other tools; disabled while part of the task is hidden', async t => {
   const other = await mount(t, fakeClient({ toolName: 'telegram_send' }));
-  assert.ok(button(other, 'Allow once'));
+  assert.ok(button(other, 'Allow'));
   assert.equal(button(other, 'Change the task…'), undefined);
   const hidden = await mount(t, fakeClient({ maskedFields: ['request'] }));
   assert.equal(button(hidden, 'Change the task…').disabled, true);

@@ -43,6 +43,8 @@ export type Moments = {
   /** APPROVAL-CALM-01 (CH16): the place above the message box where the calm box of what waits shows, one at a time. */
   dock?: ApprovalDock;
   /** CHAT-TASKS-01 (CH14): open the Tasks tab on a task (its reply), and a reply's task as the tab shows it. */
+  /** APPROVAL-CALM-01 (CH16): Open in Changes — the waiting file change in the side panel's Changes, before it is applied. */
+  onOpenProposed?: (review: import('./edit-review').EditReview) => void;
   onOpenTasks?: (id?: string) => void; taskFor?: (key: string) => import('./ChatTasks').TaskView | undefined;
   /** CHAT-FOLDER-ASK-01 (CH15): the project's added folders now (Undo, "Allow writing too?"), and removing one again. */
   projectFolders?: readonly { path: string; write: boolean; addedBy?: string }[];
@@ -131,7 +133,7 @@ export const DENY_UNDO_MS = 6000;
  * CH6 Change the task… (a waiting hand-off only): the owner rewrites the task in the long-text editor; the server makes a
  * new paramsHash over the edited text, so Allow once covers exactly it. `onTask` hears the task the card will allow. */
 export function ApprovalCard({ call, who, what, onTask }: { call: ToolCall; who?: string; what?: string; onTask?: (text: string, changed: boolean) => void }) {
-  const { nativeCode, client, conversationId, onOpenApprovals, onOpenRules, onDecided, folder, dock, projectFolders, onRemoveFolder } = useContext(MomentsContext);
+  const { nativeCode, client, conversationId, onOpenApprovals, onOpenRules, onDecided, folder, dock, projectFolders, onRemoveFolder, onOpenProposed } = useContext(MomentsContext);
   const [folderUndo, setFolderUndo] = useState<'' | 'busy' | 'done' | 'failed'>('');
   const [state, setState] = useState<'waiting' | 'busy' | 'review' | 'saidNo' | 'allowed' | 'denied' | 'gone'>('waiting');
   const denyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -212,7 +214,8 @@ export function ApprovalCard({ call, who, what, onTask }: { call: ToolCall; who?
   }
   if (askedFolder && state === 'denied') return <p className="moment-line"><UiIcon name="close" size={12}/>You said no: {folderName} — {who ?? 'the agent'} goes on without it.</p>;
   if (state === 'allowed') return <p className="moment-line"><UiIcon name="check" size={12}/>Allowed: {title}. The chat carries on with the result.</p>;
-  if (state === 'denied') return <p className="moment-line"><UiIcon name="close" size={12}/>You said no: {said}. It did not run.</p>;
+  // CH16-6: after the answer the chat keeps one line; a command said “not now”, anything else “no”; the agent goes on without it.
+  if (state === 'denied') return <p className="moment-line"><UiIcon name="close" size={12}/>{commandText !== null ? `You said not now: ${commandText.split('\n')[0].slice(0, 80)}` : `You said no: ${said}`} — {who ?? 'the agent'} goes on without it.</p>;
   if (state === 'saidNo') return <p className="moment-line" role="status"><UiIcon name="close" size={12}/>You said no: {said}.<button type="button" className="link-button" onClick={allowNow}>Allow now</button></p>;
   if (state === 'gone') return <p className="moment-line">{notice || 'This request is no longer waiting. See Approvals.'}</p>;
   const view = detail ? paramView(detail.params, detail.maskedFields ?? []) : null;
@@ -248,7 +251,11 @@ export function ApprovalCard({ call, who, what, onTask }: { call: ToolCall; who?
   // The command is never folded away: its first lines always show before Run; the whole text when it is longer.
   const lines = command !== null ? command.split('\n') : [];
   const shortCmd = command !== null && lines.length <= 3 && command.length <= 240;
-  const always = command !== null ? <pre className="tool-cmd" dir="ltr"><code>{shortCmd ? command : `${lines.slice(0, 3).join('\n').slice(0, 240)}…`}</code></pre> : undefined;
+  // CH16: a file change shows its first changed lines always; the whole change is under Show, and Open in Changes.
+  const changed = fileReview ? fileReview.rows.filter(r => r.kind !== 'context') : [];
+  const always = command !== null ? <pre className="tool-cmd" dir="ltr"><code>{shortCmd ? command : `${lines.slice(0, 3).join('\n').slice(0, 240)}…`}</code></pre>
+    : fileReview ? <div className="approval-file-first"><pre className="tool-cmd" dir="ltr"><code>{changed.slice(0, 6).map(r => `${r.kind === 'del' ? '-' : '+'} ${r.text}`).join('\n')}</code></pre>
+      <span className="moment-hint">{changed.length > 6 ? `… ${changed.length - 6} more ${changed.length - 6 === 1 ? 'line' : 'lines'} · ` : ''}{onOpenProposed && <button type="button" className="link-button" onClick={() => onOpenProposed(fileReview)}>Open in Changes</button>}</span></div> : undefined;
   if (command !== null && !shortCmd) ask.recap += ` The command is longer: ${lines.length} line${lines.length === 1 ? '' : 's'}; open it before you run it.`;
   const details = command !== null ? (shortCmd ? null : <pre className="tool-cmd" dir="ltr"><code>{command}</code></pre>)
     : fileReview ? <FileEditReview review={fileReview}/>

@@ -214,3 +214,29 @@ test('CH15 leftovers: Allow writing too, Read and write instead, Undo after Allo
   const other = await mount(t, React.createElement(FolderRefused, { call: { ...refused, output: 'Folder not asked for: the owner already said no.' } }));
   assert.equal(other.textContent, '');
 });
+
+test('CH16 file change: first changed lines always show, Open in Changes shows the waiting change before it is applied; a no to a command says not now', async t => {
+  const { reviewDiff, editReview } = require('../src/edit-review.ts');
+  const { PanesController } = require('../src/panes.ts');
+  const before = 'a\nb\nc\n', after = 'a\nB\nc\nd\n';
+  const r = editReview('edit', { path: 'src/x.ts', before, after });
+  const d = reviewDiff(r);
+  assert.match(d.diff, /^@@ -\d+,\d+ \+\d+,\d+ @@\n/); assert.match(d.diff, /\n-b\n/); assert.match(d.diff, /\n\+B/); assert.ok(d.added >= 1 && d.removed >= 1);
+  const panes = new PanesController({ request: async () => { throw new Error('a waiting change is never fetched'); } });
+  panes.openProposed({ path: r.path, diff: d.diff, truncated: false, binary: false, hidden: false }, d.added, d.removed);
+  const s = panes.getSnapshot();
+  assert.equal(s.proposed.path, 'src/x.ts'); assert.equal(s.diffs['src/x.ts'].phase, 'ready'); assert.equal(s.changes.data.changes[0].path, 'src/x.ts');
+  await panes.loadChanges(); await panes.toggleDiff('src/x.ts'); await panes.toggleDiff('src/x.ts');
+  assert.equal(panes.getSnapshot().diffs['src/x.ts'].phase, 'ready', 'closing and opening uses the same waiting diff');
+  panes.clearReply(); assert.equal(panes.getSnapshot().proposed, undefined);
+  // In the box: the first changed lines always, and Open in Changes hands the exact review to the side panel.
+  const opened = [];
+  const client = { request: async req => (req.method === 'GET' ? { status: 200, body: { approval: { id: 'e1', toolName: 'edit', sessionId: CID, status: 'pending', paramsHash: HASH, params: { path: 'src/x.ts', before, after }, agentId: 'lead', category: 'files' } } } : { status: 200, body: {} }) };
+  const call = { id: 'e1', name: 'edit', input: '{}', running: false, approvalId: 'e1' };
+  const c = await mount(t, React.createElement(MomentsContext.Provider, { value: { client, conversationId: CID, onOpenProposed: rv => opened.push(rv.path) } }, React.createElement(ApprovalCard, { call, who: 'Main Agent' })));
+  assert.match(c.querySelector('.approval-file-first pre').textContent, /^- b[\s\S]*\+ B/);
+  await act(async () => { button(c, 'Open in Changes').click(); });
+  assert.deepEqual(opened, ['src/x.ts']);
+  const src = fs.readFileSync(path.join(__dirname, '../src/ChatMoments.tsx'), 'utf8');
+  assert.match(src, /`You said not now: \$\{commandText\.split/);
+});
