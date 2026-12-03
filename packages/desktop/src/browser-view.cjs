@@ -562,8 +562,23 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     return fail('action must be list, add or remove.');
   }
 
+  // When the Girru window loads another page (sign-in after a restart, a reload, a crash), the Browser
+  // page cannot say "hide" any more, so the view hides itself until a Browser page places it again.
+  const watched = new WeakSet();
+  const hideAll = () => { visible = false; area = null; devArea = null; layout(); };
+  const watchWindowPage = wc => {
+    if (!wc || typeof wc.on !== 'function' || watched.has(wc)) return;
+    watched.add(wc);
+    wc.on('did-start-navigation', (a, _url, c, d) => {
+      const details = a && typeof a === 'object' && 'isMainFrame' in a ? a : { isSameDocument: c, isMainFrame: d };
+      if (details.isMainFrame !== false && !details.isSameDocument) hideAll();
+    });
+    wc.on('render-process-gone', hideAll);
+  };
+
   ipcMain.on(LAYOUT, (event, value) => {
     if (!trusted(event) || !value || typeof value !== 'object') return;
+    watchWindowPage(event.sender);
     const ok = n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 20000;
     visible = value.visible === true;
     area = ok(value.x) && ok(value.y) && ok(value.width) && ok(value.height) ? { x: value.x, y: value.y, width: value.width, height: value.height } : null;

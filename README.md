@@ -61,7 +61,7 @@ An open-source operating system for AI agents—bringing your agents, models, to
 ---
 
 
-# 💸 How Girru became my money machine 💸
+# 🧭 Why I built Girru
 
 ### The problem
 
@@ -71,11 +71,11 @@ In the mornings I work full-time as a developer at a tech company. Outside of th
 
 Most of our time went into debugging: analyzing client issues and fixing them, sometimes with AI tools and sometimes by hand. Even with AI in the mix, nothing was connected. Projects, developers, teams and AI agents all worked in their own silos, with no shared context and no clear rules.
 
-The income was growing, but so was the work. Every extra dollar cost more hours, and those hours were split between my job and my own businesses. More income always meant more work, and that doesn't scale.
+The work kept growing. Every new client, order or project cost more hours, and those hours were split between my job and my own businesses. More output always meant more work, and that doesn't scale.
 
 ### The solution
 
-I built Girru to break that equation, so the income grows while the work shrinks.
+I built Girru to break that equation, so the output grows while the work shrinks.
 
 Girru is an **Agent Operating System**. Instead of one general assistant, **every person gets their own team of agents**. Each agent follows strict rules, works inside a shared context and is focused on specific tasks. Projects, developers, teams and agents finally work in one organized system instead of scattered tools.
 
@@ -83,10 +83,10 @@ Today I manage all of my work from one place:
 
 - **Client maintenance and debugging.** Agents analyze issues in our clients' systems, track down the cause and help fix it, following the rules we set for each project.
 - **Bigger projects.** Once, twice, at most three times a year, I take on a larger project with my team. The whole project runs through Girru: people, tasks and agents in one place.
-- **My two online stores.** Agents answer customer requests around the clock, analyze the stores and their orders, and run ad campaigns. Together the stores bring in **$8K–14K a month in sales**, and up to **$15K** in the holiday season.
-- **Social media and content.** Agents create posts and stories for YouTube, Instagram and Facebook, find trending topics and publish them. That brings more views, more visitors and more sales. My YouTube channel alone brings in about **$3K a month**.
+- **My two online stores.** Agents answer customer requests around the clock, analyze the stores and their orders, and run ad campaigns.
+- **Social media and content.** Agents create posts and stories for YouTube, Instagram and Facebook, find trending topics and publish them. That brings more views, more visitors and more sales.
 
-I won't promise it will make you millions. That's not the point. The point is a steady income that keeps arriving every month while your day stays yours. For me it works like a paycheck I don't have to clock in for, and it covers more than I need.
+I won't promise miracles. The point is that the work keeps moving while your day stays yours.
 
 **And it doesn't cost much.** Reaching this level of output without Girru would have cost me a lot of time and money. Instead I run all of it with Girru plus ChatGPT, Claude and Gemini subscriptions. Depending on the type and size of your work, a single subscription can be enough.
 
@@ -100,17 +100,11 @@ I build them on purpose, inside the same system. Each app is a working example o
 
 ### Built for sensitive work
 
-At my day job I work at a large tech company that runs online stores and well-known platforms across Europe. I look after the backend and server security for projects that are highly sensitive: they involve complex payment flows and move millions of euros every year.
+My background is backend and server security for highly sensitive systems: complex payment flows, with millions of euros moving every year. In that kind of work there is no room for mistakes.
 
-I use Girru there too, running on a **local model** to investigate and fix server security issues. Nothing leaves our own infrastructure, and it handles that work very efficiently. I manage all of my work, at the job and in my own businesses, from one place.
+Girru can run fully on **local models** when you need it to, so supported workflows stay on your own machine.
 
 That's why security shaped Girru from day one. Anything that acts on your behalf has to run safely.
-
-### Why share it only now?
-
-Actually, I did share it before, under its old name, *Agent Player*. For more than a year and a half I just never got around to promoting it. Now I'm opening it up to the community properly.
-
-*(Today I use Girru to work across several computers. Turning that into a ready-made feature for everyone is on the roadmap.)*
 
 ### Found a problem? Help us fix it
 

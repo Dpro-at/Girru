@@ -31,7 +31,7 @@ function fakeElectron() {
   }
   class WebContentsView { constructor(opts) { this.opts = opts; this.webContents = new WebContents(); this.visible = true; this.bounds = null; views.push(this); } setVisible(v) { this.visible = v; } setBounds(b) { this.bounds = b; } }
   const children = [];
-  const win = Object.assign(new EventEmitter(), { isDestroyed: () => false, webContents: { mainFrame: { url: 'http://127.0.0.1:5000/' }, getZoomFactor: () => 1 }, contentView: { children, addChildView: v => children.push(v), removeChildView: v => children.splice(children.indexOf(v), 1) } });
+  const win = Object.assign(new EventEmitter(), { isDestroyed: () => false, webContents: Object.assign(new EventEmitter(), { mainFrame: { url: 'http://127.0.0.1:5000/' }, getZoomFactor: () => 1 }), contentView: { children, addChildView: v => children.push(v), removeChildView: v => children.splice(children.indexOf(v), 1) } });
   const session = { fromPartition: p => { if (!sessions.has(p)) { const s = Object.assign(new EventEmitter(), { partition: p, setUserAgent(u) { this.ua = u; }, setPermissionCheckHandler(f) { this.check = f; }, setPermissionRequestHandler(f) { this.request = f; }, webRequest: { onBeforeRequest(f) { s.guard = f; } }, clearStorageData: async () => { s.cleared = true; } }); sessions.set(p, s); } return sessions.get(p); } };
   const electron = { ipcMain: { on: (c, f) => { listeners[c] = f; }, removeAllListeners() {} }, WebContentsView, session, app: { userAgentFallback: 'Mozilla/5.0 Chrome/140 Electron/44.9.3 Safari/537.36' } };
   return { electron, win, views, sessions, listeners, children };
@@ -352,5 +352,21 @@ test('BR4: a key press is checked against the focused control in Chromium’s ow
   const key = post(k, '/call', { name: 'browser_press_key', arguments: { key: 'Enter' } });
   assert.match((await answer('Block')).texts[0], /Kai wants to pay or buy/);
   assert.match((await key).content[0].text, /owner said no/);
+  await browser.close();
+});
+
+test('the Browser page hides when the Girru window loads another page (sign-in after a restart, reload, crash)', async () => {
+  const f = fakeElectron(), dir = temp();
+  const browser = installBrowserView({ electron: f.electron, getWindow: () => f.win, getOrigin: () => 'http://127.0.0.1:5000', profileDir: dir, downloadsDir: path.join(dir, 'dl') });
+  await browser.open();
+  const event = { sender: f.win.webContents, senderFrame: f.win.webContents.mainFrame }, place = () => f.listeners['dpro:browser-layout'](event, { x: 10, y: 80, width: 800, height: 500, visible: true });
+  place(); assert.equal(f.views[0].visible, true);
+  f.win.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true }); assert.equal(f.views[0].visible, true, 'a change inside the same page keeps it');
+  f.win.webContents.emit('did-start-navigation', { isMainFrame: false, isSameDocument: false }); assert.equal(f.views[0].visible, true, 'a frame inside the page keeps it');
+  f.win.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false }); assert.equal(f.views[0].visible, false, 'the window loads another page');
+  place(); assert.equal(f.views[0].visible, true, 'the Browser page places it again');
+  f.win.webContents.emit('did-start-navigation', {}, 'http://127.0.0.1:6000/', false, true); assert.equal(f.views[0].visible, false, 'older Electron arguments');
+  place(); f.win.webContents.emit('render-process-gone', {}, { reason: 'crashed' }); assert.equal(f.views[0].visible, false, 'the window page crashed');
+  assert.equal(f.win.webContents.listenerCount('did-start-navigation'), 1, 'watched once');
   await browser.close();
 });
