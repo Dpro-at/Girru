@@ -4569,3 +4569,82 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .app-shell .chat-details .details-row { padding:6px 4px; font-size:13px; }
 .app-shell .chat-details .details-row b { font-size:13px; }
 .app-shell .chat-details .details-icon { background:transparent; color:var(--text-3); }
+
+/* APPROVAL-CALM-01 (CH16): every ask is one calm box, like the next-step box — no amber frames or warning icons.
+   Two sentences, one question, the recommended answer light and first, the other dark; X = later. */
+.app-shell .approval-dock:empty { display:none; }
+.app-shell .approval-dock { inline-size:100%; max-inline-size:768px; margin:0 auto 8px; }
+.app-shell .approval-box { display:flex; flex-direction:column; gap:10px; padding:14px 16px 16px; border-radius:14px; background:var(--surface); box-shadow:inset 0 0 0 1px var(--stroke-3); color:var(--text); font-size:13px; text-align:start; }
+.shell[data-theme="dark"] .app-shell .approval-box, .app-shell[data-theme="dark"] .approval-box { background:#1B1D22; box-shadow:inset 0 0 0 1px #2B2E35; color:#E3E6EA; }
+.app-shell .approval-box-head { display:flex; align-items:center; gap:4px; min-block-size:4px; margin:-6px -8px -8px 0; color:var(--text-3); font-size:11.5px; }
+.app-shell .approval-box-count { display:inline-flex; align-items:center; gap:2px; }
+.app-shell .approval-box-recap { margin:0; line-height:1.55; color:var(--text-2); }
+.app-shell .approval-box-details { display:flex; flex-direction:column; align-items:flex-start; gap:8px; }
+.app-shell .approval-box-details > .link-button { font-size:12px; color:var(--text-3); }
+.app-shell .approval-box-exact { align-self:stretch; display:flex; flex-direction:column; gap:8px; max-block-size:260px; overflow:auto; }
+.app-shell .approval-box-exact pre { margin:0; }
+.app-shell .approval-box-ask { display:flex; align-items:center; flex-wrap:wrap; gap:10px 16px; }
+.app-shell .approval-box-ask > b { flex:1 1 220px; font-weight:600; line-height:1.45; }
+.app-shell .approval-box-buttons { display:inline-flex; gap:8px; }
+.app-shell .approval-box-buttons button { min-block-size:30px; padding:0 14px; border-radius:8px; border:0; font-size:12.5px; font-weight:500; cursor:pointer; }
+.app-shell .approval-main { background:#15171B; color:#F4F5F6; }
+.app-shell .approval-other { background:var(--row-hover); color:var(--text); }
+.shell[data-theme="dark"] .app-shell .approval-main, .app-shell[data-theme="dark"] .approval-main { background:#E8EAED; color:#15171B; }
+.shell[data-theme="dark"] .app-shell .approval-other, .app-shell[data-theme="dark"] .approval-other { background:#2E3138; color:#E3E6EA; }
+.app-shell .approval-box-buttons button:disabled { opacity:.5; cursor:default; }
+.app-shell .approval-wait-dot { inline-size:6px; block-size:6px; border-radius:50%; background:var(--needs); flex:none; }
+/* The loud amber frame on asks and hand-offs goes; the dot and the dock keep the “needs you” signal. */
+.app-shell .moment-card[data-tone="needs"], .shell[data-theme="dark"] .app-shell .moment-card[data-tone="needs"], .app-shell[data-theme="dark"] .moment-card[data-tone="needs"],
+.shell[data-theme="dark"] .app-shell .moment-card.handoff[data-tone=needs], .app-shell[data-theme="dark"] .moment-card.handoff[data-tone=needs] { background:var(--row-hover); box-shadow:none; color:inherit; }
+.app-shell .moment-card.handoff[data-tone=needs] .handoff-verb { color:inherit; }
+.app-shell .moment-line.approval-wait { flex-wrap:nowrap; }
+.app-shell .approval-wait-text { flex:0 1 auto; min-inline-size:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.app-shell .moment-line.approval-wait > .link-button { flex:none; }
+/* CH16 D4: the Approvals inspector answers in the same calm box. */
+.app-shell .approval-decision > .approval-box { margin:0; }
+.app-shell .approval-decision .approval-box .approval-review-check { font-size:12.5px; color:var(--text-2); }
+.app-shell .approval-decision .approval-box-ask .approval-edit-task { flex-basis:100%; margin:0; }
+.app-shell .approval-box .verification-inline { display:flex; flex-direction:column; gap:8px; }
+.app-shell .approval-box .verification-inline .actions { display:flex; gap:8px; justify-content:flex-end; }
+.app-shell .approval-box .verification-inline .approval-verification-tool { margin:0; font-weight:600; }
+
+/* CHAT-FOLDER-ASK-01 (CH15): the note under Show the folder. */
+.approval-folder-note{display:block;margin-top:6px;font-size:12px;color:var(--muted,#8A95AA)}
+
+/* CHAT-TASKS-01 (CH14): the Tasks tab, the task line in the chat, badges on the tab and the panel button. */
+.app-shell .pane-switch > button { position:relative; display:flex; align-items:center; justify-content:center; }
+.app-shell .pane-badge { margin-inline-start:5px; min-inline-size:15px; block-size:15px; padding:0 4px; border-radius:8px; display:inline-grid; place-items:center; font-size:10px; font-weight:600; background:var(--needs); color:#fff; }
+.app-shell .pane-dot { margin-inline-start:5px; inline-size:6px; block-size:6px; border-radius:50%; display:inline-block; background:#4C8DFF; vertical-align:middle; }
+.app-shell .tool .pane-dot { position:absolute; inset-block-start:4px; inset-inline-end:4px; margin:0; }
+.app-shell .pane-dot[data-tone="needs"] { background:var(--needs); }
+.app-shell .task-line { inline-size:100%; border:0; background:transparent; cursor:pointer; text-align:start; font:inherit; display:flex; align-items:center; gap:8px; padding:4px 6px; border-radius:7px; }
+.app-shell .task-line:hover, .app-shell .task-line:focus-visible { background:var(--row-hover); }
+.app-shell .task-line-title { color:var(--text); font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-inline-size:0; }
+.app-shell .task-line-sum { color:var(--text-3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.app-shell .task-line[data-state="waits"] .task-line-sum { color:var(--needs); }
+.app-shell .task-line[data-state="stopped"] .task-line-sum { color:#E0645C; }
+.app-shell .task-dot[data-state="you"] { background:var(--needs); }
+.app-shell .task-dot[data-state="skipped"] { color:var(--text-3); }
+.app-shell .chat-tasks { display:flex; flex-direction:column; gap:8px; font-size:12.5px; }
+.app-shell .tasks-group { margin:6px 2px 0; font-size:11.5px; font-weight:600; color:var(--text-3); cursor:default; }
+.app-shell .tasks-done > summary { cursor:pointer; list-style:none; }
+.app-shell .task-card { border-radius:9px; background:var(--row-hover); padding:2px 2px 6px; }
+.app-shell .task-card[data-state="waits"] { box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--needs) 45%,transparent); }
+.app-shell .task-card-head { inline-size:100%; border:0; background:transparent; font:inherit; color:inherit; display:flex; align-items:center; gap:8px; padding:6px 8px; cursor:pointer; text-align:start; }
+.app-shell .task-card-title { flex:1; min-inline-size:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:500; }
+.app-shell .task-from { color:var(--text-3); font-weight:400; }
+.app-shell .task-card-sum { color:var(--text-3); white-space:nowrap; }
+.app-shell .task-card-who { margin:0 10px 4px; color:var(--text-3); font-size:11.5px; }
+.app-shell .task-card .task-bar { display:block; margin:0 10px 6px; block-size:3px; border-radius:2px; background:var(--secondary); overflow:hidden; }
+.app-shell .task-card .task-bar > span { display:block; block-size:100%; background:#4C8DFF; }
+.app-shell .task-steps { list-style:none; margin:0; padding:0 6px; display:flex; flex-direction:column; gap:2px; outline:none; }
+.app-shell .task-steps li { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:4px 6px; border-radius:6px; cursor:default; }
+.app-shell .task-steps li[data-sub] { padding-inline-start:26px; }
+.app-shell .task-steps li[aria-selected="true"] { background:color-mix(in srgb,var(--text) 6%,transparent); }
+.app-shell .task-steps li[data-state="done"] > span[dir], .app-shell .task-steps li[data-state="skipped"] > span[dir] { color:var(--text-3); }
+.app-shell .task-steps li[data-state="you"] > span[dir] { color:var(--needs); }
+.app-shell .task-step-detail { flex-basis:100%; margin-inline-start:22px; color:var(--text-3); font-size:11.5px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.app-shell .task-running { display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:8px; background:var(--row-hover); }
+.app-shell .task-running > span { flex:1; min-inline-size:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.app-shell .tasks-empty { display:flex; flex-direction:column; align-items:center; gap:8px; padding:28px 10px; text-align:center; color:var(--text-3); }
+.app-shell .tasks-empty p { margin:0; color:var(--text); font-size:13px; }

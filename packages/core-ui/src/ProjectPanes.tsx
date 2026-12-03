@@ -30,13 +30,14 @@ export function ChangesPane({ panes, client, folder }: { panes: PanesController;
   useEffect(() => { const b = box.current; if (!b || typeof ResizeObserver === 'undefined') return; const o = new ResizeObserver(() => setWidth(b.clientWidth || Infinity)); o.observe(b); setWidth(b.clientWidth || Infinity); return () => o.disconnect(); }, [s.projectId]);
   const narrow = width < SPLIT_MIN_WIDTH, view: DiffViewName = s.diffView === 'split' && !narrow ? 'split' : 'unified';
   useEffect(()=>{if(s.focusPath){const row=Array.from(box.current?.querySelectorAll<HTMLElement>('[data-reply-path]')??[]).find(row=>row.dataset.replyPath===s.focusPath);row?.scrollIntoView?.({block:'nearest'});}},[s.focusPath,s.diffs]);
-  if (!s.projectId&&!s.reply) return <p className="pane-empty">Pick a project with a folder to see its changes.</p>;
+  if (!s.projectId&&!s.reply&&!s.proposed) return <p className="pane-empty">Pick a project with a folder to see its changes.</p>;
   const c = s.changes;
   const data = c?.phase === 'ready' ? c.data : null;
   const total = data?.changes.reduce((t, x) => [t[0] + (x.added ?? 0), t[1] + (x.removed ?? 0)], [0, 0]);
   return <div className="pane" aria-label="Changes" ref={box} data-diff={view}>
     <div className="pane-head">
       {s.reply&&<span className="pane-branch">Changes in this reply</span>}
+      {s.proposed&&<span className="pane-branch">Waits for you · not applied yet</span>}
       {/* CH4: the branch on the left, the line counts on the right. */}
       {data?.branch && <span className="pane-branch" dir="ltr" title={`${data.changes.length} ${data.changes.length === 1 ? 'file' : 'files'} changed`}><UiIcon name="branch" size={13}/>{data.branch}</span>}
       {data && total && data.changes.length > 0 && <span className="pane-sum"><span className="plus">+{total[0]}</span> <span className="minus">−{total[1]}</span></span>}

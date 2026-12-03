@@ -4,7 +4,7 @@ import type { SessionClient } from './session';
 import { panePath } from './conversation-contract.js';
 import type { WireChanges, WireDiff, WireFile, WireTree } from './conversation-contract.js';
 
-export type PaneName = 'details' | 'changes' | 'files' | 'terminal' | 'people';
+export type PaneName = 'details' | 'tasks' | 'changes' | 'files' | 'terminal' | 'people';
 /** CH4/CH8: a diff in one column ("unified") or old beside new ("split"); kept per person with the side panel's layout. */
 export type DiffView = 'unified' | 'split';
 export const DIFF_VIEW_PATH = '/api/chat/panel';
@@ -17,6 +17,8 @@ type Load<T> = { phase: 'loading' } | { phase: 'ready'; data: T } | { phase: 'er
 export type PanesState = Readonly<{
   projectId: string | null;
   reply?:{conversationId:string;messageId:string};
+  /** APPROVAL-CALM-01 (CH16): a file change that waits for the owner, shown before it is applied (never fetched). */
+  proposed?: WireDiff;
   focusPath?:string;
   changes?: Load<WireChanges>;
   /** Open diffs, by file path. */
@@ -67,17 +69,25 @@ export class PanesController {
   private current(id: string) { return !this.#disposed && this.#state.projectId === id; }
 
   async loadChanges() {
+    if (this.#state.proposed) return;
     const id = this.#state.projectId,reply=this.#state.reply;if(!id&&!reply)return;
     this.publish({ changes: { phase: 'loading' } });
     const r = await this.get<WireChanges>(reply?`/api/chat/conversations/${reply.conversationId}/messages/${reply.messageId}/changes`:`/api/chat/projects/${id}/changes`);
     if(!this.#disposed&&this.#state.projectId===id&&this.#state.reply===reply)this.publish({ changes: r, diffs: {} });
   }
-  clearReply(){if(this.#state.reply)this.publish({reply:undefined,focusPath:undefined,changes:undefined,diffs:{}});}
+  clearReply(){if(this.#state.reply||this.#state.proposed)this.publish({reply:undefined,proposed:undefined,focusPath:undefined,changes:undefined,diffs:{}});}
+  /** APPROVAL-CALM-01 "Open in Changes": the waiting change as a diff, from the exact request the box shows. */
+  openProposed(diff: WireDiff, added: number, removed: number) {
+    if (this.#disposed) return;
+    this.publish({ reply: undefined, proposed: diff, focusPath: diff.path, changes: { phase: 'ready', data: { branch: null, truncated: false, notGit: false, changes: [{ path: diff.path, status: 'modified', added, removed }] } }, diffs: { [diff.path]: { phase: 'ready', data: diff } } });
+  }
   async openReplyDiff(conversationId:string,messageId:string,path:string,changes:WireChanges){
     if(this.#disposed||!changes.changes.some(file=>file.path===path))return;
     this.publish({reply:{conversationId,messageId},focusPath:path,changes:{phase:'ready',data:changes},diffs:{}});await this.toggleDiff(path);
   }
   async toggleDiff(path: string) {
+    const p = this.#state.proposed;
+    if (p) { if (this.#state.diffs[path]) { const { [path]: _gone, ...rest } = this.#state.diffs; this.publish({ diffs: rest }); } else if (p.path === path) this.publish({ diffs: { ...this.#state.diffs, [path]: { phase: 'ready', data: p } } }); return; }
     const id = this.#state.projectId,reply=this.#state.reply;if(!id&&!reply)return;
     if (this.#state.diffs[path]) { const { [path]: _gone, ...rest } = this.#state.diffs; this.publish({ diffs: rest }); return; }
     const loading={phase:'loading' as const};this.publish({ diffs: { ...this.#state.diffs, [path]: loading } });

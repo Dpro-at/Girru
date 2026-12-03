@@ -15,3 +15,10 @@ export function editReview(tool: string, params: unknown, masked: readonly strin
  for(let i=0;i<Math.min(3,last);i++)rows.push({kind:'context',text:next[next.length-last+i],old:old.length-last+i+1,next:next.length-last+i+1});
  return {path:p.path,rows};
 }
+
+/** APPROVAL-CALM-01: the review as a unified diff (for the Changes pane), and its added / removed counts. */
+export function reviewDiff(r: EditReview): { diff: string; added: number; removed: number } {
+  const first = r.rows[0]; const olds = r.rows.filter(x => x.kind !== 'add').length; const news = r.rows.filter(x => x.kind !== 'del').length;
+  const head = `@@ -${first?.old ?? first?.next ?? 1},${olds} +${first?.next ?? first?.old ?? 1},${news} @@`;
+  return { diff: [head, ...r.rows.map(x => `${x.kind === 'del' ? '-' : x.kind === 'add' ? '+' : ' '}${x.text}`)].join('\n'), added: r.rows.filter(x => x.kind === 'add').length, removed: r.rows.filter(x => x.kind === 'del').length };
+}

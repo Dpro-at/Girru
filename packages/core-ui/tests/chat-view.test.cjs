@@ -272,10 +272,11 @@ test('task plan: the latest plan_steps call shows as a live checklist, not as to
   await c.load(); await new Promise(r => setTimeout(r, 30));
   await c.send('Make a plan for launch week'); await until(() => !c.getSnapshot().runId);
   const html = renderToStaticMarkup(React.createElement(ChatView, { controller: c, mode: 'mock' }));
-  // CHAT-BUILD-01 stage 5 (CH2): the steps live in Tasks above the box; the thread keeps one quiet line.
-  assert.match(html, /aria-label="Tasks"/);
-  assert.match(html, /2 of 3 done/);
-  assert.match(html, /Plan · 2 of 3 done/); // CHAT-LIVE-01: one line in the finished reply, opens to the steps
+  // CHAT-TASKS-01 (CH14): the steps live in the side panel's Tasks tab; the reply keeps the task as one line that opens it.
+  assert.match(html, /class="task-line moment-line" data-state="stopped"/);
+  assert.match(html, /Make a plan for launch week<\/span><span class="task-line-sum">2 of 3 · stopped/);
+  assert.doesNotMatch(html, /class="task-list"/, 'no list above the message box any more');
+  assert.match(html, /role="radio" aria-checked="false" title="Tasks \(⌥⌘T\)">Tasks/, 'Details · Tasks · Changes · Files');
   assert.doesNotMatch(html, /plan steps/i, 'the plan call is not listed as a tool');
 });
 

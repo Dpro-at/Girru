@@ -115,7 +115,7 @@ test('terminal: Stop sends ⌃C, ⌃⇧` opens a new tab, your own shell says "�
 
 test('Place: an added folder can be removed (the files stay) and a started chat can continue in another folder', () => {
   const d = src('ChatDetails.tsx');
-  assert.match(d, /folders: \(project\.folders \?\? \[\]\)\.filter\(x => x\.path !== f\.path\)/);
+  assert.match(d, /const remove = \(\) => save\(\(project\.folders \?\? \[\]\)\.filter\(x => x\.path !== f\.path\)\)/);
   assert.match(d, /s\.turns\.length > 0 && <button type="button" className="link-button panel-add" onClick=\{onContinue\}>/);
   assert.match(src('ChatView.tsx'), /onContinue=\{\(\) => setChatSheet\('continue'\)\}/);
 });
@@ -153,7 +153,7 @@ test('small gaps: Esc closes the panel in a narrow window, a rail icon opens its
   assert.match(l, /\{hiddenNeeds && <button type="button" className="chat-edge-dot"/);
   assert.match(src('chat-sidebar-prefs.ts'), /hidden: \['running', 'archived'\]/);
   assert.match(m, /\{waits > 0 && <span className="task-waits">· \{waits\} \{waits === 1 \? 'waits' : 'wait'\} for you<\/span>\}/);
-  assert.match(v, /waits=\{activeConv\?\.waiting \?\? 0\}/);
+  assert.match(v, /tasksOfTurns\(s\.turns, id => nameOf\(id \?\? convAgentId\), activeConv\?\.waiting \?\? 0\)/); // CHAT-TASKS-01: waits mark the open task in Tasks
 });
 
 test('MCP part: real marks from the vendored set, an amber dot when one needs you, View all always', () => {

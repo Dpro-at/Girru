@@ -1,6 +1,6 @@
 export const CONVERSATIONS_PATH: '/api/chat/conversations';
 export const PROJECTS_PATH: '/api/chat/projects';
-export type WireProject = { id: string; name: string; slug: string; folder: string | null; repoUrl: string | null; folders?: { path: string; write: boolean }[]; description?: string; departments?: string[]; readers?: string[] };
+export type WireProject = { id: string; name: string; slug: string; folder: string | null; repoUrl: string | null; folders?: { path: string; write: boolean; addedBy?: string }[]; description?: string; departments?: string[]; readers?: string[] };
 export const PROJECT_PROPOSE_PATH: '/api/chat/projects/propose';
 export const PROJECT_OPTIONS_PATH: '/api/chat/project-options';
 /** PROJECT-CHAT-01: what a folder would become; `everyone` = every agent reads it. */

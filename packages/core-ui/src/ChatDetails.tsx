@@ -124,7 +124,9 @@ function useLive(client: SessionClient | undefined, chatId: string | null, owner
   return live;
 }
 
-export function ChatDetails({ controller, client, recall, memoryCard, placeExtra, resultsExtra, onOpenPane, onSettings, onClose, onStop, onSchedule, onAddFolder, onChooseFolder, onOpenMemory, onContinue, onSignIn, focusPart, switcher }: {
+export function ChatDetails({ controller, client, recall, memoryCard, placeExtra, resultsExtra, onOpenPane, onSettings, onClose, onStop, onSchedule, onAddFolder, onChooseFolder, onOpenMemory, onContinue, onSignIn, focusPart, switcher, folderAsks = [], onReviewAsk }: {
+  /** CHAT-FOLDER-ASK-01 (CH15a): folders an agent asked for that wait for the owner, and Review (shows that ask above the message box). */
+  folderAsks?: readonly { id: string; path: string; who: string }[]; onReviewAsk?: (id: string) => void;
   switcher?: ReactNode; onSignIn?: () => void; onContinue?: () => void; focusPart?: { id: PanelPart; n: number } | null;
   onChooseFolder?: () => void; onOpenMemory?: () => void;
   controller: ConversationsController; client?: SessionClient; recall?: ChatRecallController | null; memoryCard?: ReactNode; placeExtra?: ReactNode; resultsExtra?: ReactNode;
@@ -205,10 +207,14 @@ export function ChatDetails({ controller, client, recall, memoryCard, placeExtra
         {project?.folder ? <Row icon="folder" name={project.folder} sub={`Main folder${s.git?.branch ? ` · ${s.git.branch}` : ''}${s.turns.length ? ' · fixed since the first message' : ''}`} ltr items={folderItems(project.folder)} onMenu={menu.at}/>
           : <><p className="panel-quiet">No folder yet. A chat without a folder works in a private folder of its own.</p>
             {owner && onChooseFolder && !s.turns.length && <button type="button" className="link-button panel-add" onClick={onChooseFolder}><UiIcon name="folder" size={12}/>Choose a folder</button>}</>}
-        {project?.folders?.map(f => { const remove = () => void controller.editProject(project.id, { name: project.name, folder: project.folder ?? '', repoUrl: project.repoUrl ?? '', folders: (project.folders ?? []).filter(x => x.path !== f.path) });
-          return <Row key={f.path} icon="folder" name={f.path} sub={`Added · ${f.write ? 'read and write' : 'read only'}`} ltr onMenu={menu.at}
-            items={[...folderItems(f.path), ...(owner ? ['sep' as const, { label: 'Remove from this chat', icon: 'trash' as const, run: remove }] : [])]}
+        {project?.folders?.map(f => { const save = (folders: typeof f[]) => void controller.editProject(project.id, { name: project.name, folder: project.folder ?? '', repoUrl: project.repoUrl ?? '', folders });
+          const remove = () => save((project.folders ?? []).filter(x => x.path !== f.path));
+          const access = () => save((project.folders ?? []).map(x => (x.path === f.path ? { ...x, write: !x.write } : x)));
+          return <Row key={f.path} icon="folder" name={f.path} sub={`Added${f.addedBy ? ` by ${nameOf(f.addedBy)}, allowed by you` : ''} · ${f.write ? 'read and write' : 'read only'}`} ltr onMenu={menu.at}
+            items={[...folderItems(f.path), ...(owner ? ['sep' as const, { label: f.write ? 'Make read only' : 'Allow writing', icon: 'pencil' as const, run: access }, { label: 'Remove from this chat', icon: 'trash' as const, run: remove }] : [])]}
             end={owner ? <button type="button" className="link-button" title="Remove this added folder (the files stay)" onClick={remove}>Remove</button> : undefined}/>; })}
+        {folderAsks.map(a => <Row key={a.id} icon="folder" name={a.path} ltr sub={`${a.who} asks to add it · waits for you`} onMenu={menu.at} items={[{ label: 'Copy path', icon: 'copy', run: () => copy(a.path) }]}
+          end={onReviewAsk ? <button type="button" className="link-button" onClick={() => onReviewAsk(a.id)}>Review</button> : undefined}/>)}
         {owner && onContinue && s.activeId && s.turns.length > 0 && <button type="button" className="link-button panel-add" onClick={onContinue}><UiIcon name="folder" size={12}/>Continue in another folder…</button>}
         {live.schedule ? <Row icon="clock" name={scheduleWords(live.schedule)} sub={live.schedule.paused ? 'Schedule · paused' : `Schedule · next ${new Date(live.schedule.nextRun).toLocaleString('en', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}`}
           onMenu={menu.at} items={owner ? [{ label: 'Change…', icon: 'pencil', run: onSchedule }, { label: live.schedule.paused ? 'Resume' : 'Pause', icon: live.schedule.paused ? 'play' : 'pause', run: () => void pause(!live.schedule!.paused) }] : undefined}

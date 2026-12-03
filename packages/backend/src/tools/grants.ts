@@ -102,6 +102,10 @@ export const DEFAULT_AGENT_TOOLS: readonly string[] = [
   'project_trust_review', // REPO-TRUST-01: read-only Outside projects list, owner's own turns
   'project_trust_apply', // REPO-TRUST-01: trust / put outside / own accounts; every call needs one-time owner approval
   'open_in_code', // CODE-OPEN-01: a file in a project or the data folder at a line; every call needs one-time owner approval
+  'chat_folders', // CHAT-FOLDER-ASK-01: read-only, the chat's own folders
+  'chat_add_folder', // CHAT-FOLDER-ASK-01: every call needs the owner's Allow; guard refuses disk, home, system, key and Girru data folders
+  'chat_tasks', 'ui_open_panel', // CHAT-TASKS-01: read only; this chat or a session it started; opening a tab changes nothing
+  'approvals_list', // APPROVAL-CALM-01: read-only; the calling agent's own waiting requests only, in plain words
   'storage_search',
   // BOARD-02: the agent's own board cards only (list, comment, move)
   'board_my_cards',

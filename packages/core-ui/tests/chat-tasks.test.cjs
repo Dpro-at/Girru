@@ -1,0 +1,98 @@
+// CHAT-TASKS-01 (CH14, Mohamed 2026-12-02): tasks live in the side panel's Tasks tab; a task is one reply's plan;
+// the reply keeps one line that opens the tab on it; waits mark the open task; finished tasks fold (D4); sessions this
+// chat started are listed "from" them (D2); the tab never switches by itself (D1, a dot instead).
+require('./load.cjs');
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { JSDOM } = require('../../backend/node_modules/jsdom');
+const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, Event: dom.window.Event, MouseEvent: dom.window.MouseEvent, KeyboardEvent: dom.window.KeyboardEvent, IS_REACT_ACT_ENVIRONMENT: true });
+Object.defineProperty(globalThis, 'navigator', { configurable: true, value: dom.window.navigator });
+const React = require('../node_modules/react'); const { act } = React;
+const { createRoot } = require('../node_modules/react-dom/client');
+const { ChatTasksPanel, TaskLine, tasksOfTurns, taskSummary, checklistText } = require('../src/ChatTasks.tsx');
+
+const planCall = steps => ({ id: Math.random().toString(36).slice(2), name: 'plan_steps', input: JSON.stringify({ steps }), running: false });
+const user = (key, content) => ({ key, role: 'user', content, parts: [], status: 'complete', runId: null, durationMs: null });
+const reply = (key, steps, status = 'complete') => ({ key, role: 'assistant', content: '', parts: [{ kind: 'tools', step: 0, calls: [planCall(steps)] }], status, runId: null, durationMs: null });
+const turns = [
+  user('u1', 'Fix the paging'), reply('r1', [{ title: 'Read', status: 'done' }, { title: 'Fix', status: 'done' }, { title: 'Test', status: 'skipped' }]),
+  user('u2', 'Add a test for 100 agents'), reply('r2', [{ title: 'Write the test', status: 'done' }, { title: 'Run it', status: 'active' }, { title: 'Check paging', status: 'pending', parent: 2 }, { title: 'Commit', status: 'pending' }], 'running'),
+];
+async function mount(t, el) {
+  const container = document.createElement('div'); document.body.append(container); const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  await act(async () => { root.render(el); });
+  return { container, root };
+}
+const button = (c, label) => [...c.querySelectorAll('button')].find(b => b.textContent.startsWith(label) || b.getAttribute('aria-label') === label);
+
+test('a task per plan, newest first; working, done, waits; its words', () => {
+  const tasks = tasksOfTurns(turns, () => 'Main Agent');
+  assert.deepEqual(tasks.map(t => [t.id, t.state, t.done, t.total]), [['r2', 'working', 1, 3], ['r1', 'done', 2, 3]]);
+  assert.equal(tasks[0].title, 'Add a test for 100 agents');
+  assert.equal(taskSummary(tasks[0]), '1 of 3 · Working now: Run it');
+  assert.equal(tasksOfTurns(turns, () => 'Main Agent', 1)[0].state, 'waits', 'something waits in the chat: the open task waits for you');
+  assert.equal(taskSummary(tasksOfTurns(turns, () => 'x', 1)[0]), '1 of 3 · waits for you');
+  assert.equal(checklistText(tasks[1]), 'Fix the paging\n- [x] Read\n- [x] Fix\n- [-] Test');
+});
+
+test('the task line opens the Tasks tab on its task', async t => {
+  const opened = [];
+  const [task] = tasksOfTurns(turns, () => 'Main Agent');
+  const { container } = await mount(t, React.createElement(TaskLine, { task, onOpen: id => opened.push(id) }));
+  assert.match(container.textContent, /Add a test for 100 agents1 of 3 · Working now: Run it/);
+  await act(async () => { container.querySelector('button').click(); });
+  assert.deepEqual(opened, ['r2']);
+});
+
+test('the tab: Now with steps, a selected step, Done folded, sessions from this chat, Stop, Go to it, Skip drafts', async t => {
+  const went = [], drafts = []; let stopped = 0;
+  const own = tasksOfTurns(turns, () => 'Main Agent');
+  const fromSession = { id: 'x1', chatId: 'c2', from: 'Release notes', title: 'Write the notes', who: 'Writer', state: 'working', steps: [{ title: 'Read PRs', status: 'done' }, { title: 'Group', status: 'active' }], done: 1, total: 2 };
+  const { container } = await mount(t, React.createElement(ChatTasksPanel, { tasks: [...own, fromSession], onGoTo: id => went.push(id), onDraft: d => drafts.push(d), onStop: () => stopped++ }));
+  const groups = [...container.querySelectorAll('.tasks-group')].map(g => g.textContent);
+  assert.deepEqual(groups, ['Now', 'Also running in this chat', 'Done in this chat · 1']);
+  assert.equal(container.querySelector('details.tasks-done').open, false, 'finished tasks are folded (D4)');
+  assert.match(container.textContent, /From Release notes · Write the notes/);
+  const steps = container.querySelectorAll('.task-card[data-open] .task-steps li');
+  assert.deepEqual([...steps].map(li => li.dataset.state), ['done', 'active', 'pending', 'pending']);
+  assert.equal(steps[2].dataset.sub, 'true', 'a sub-step is drawn under its step');
+  await act(async () => { steps[1].click(); });
+  assert.match(container.querySelector('.task-step-detail').textContent, /Working now · Main Agent/);
+  await act(async () => { button(container.querySelector('.task-step-detail'), 'Go to it in the chat').click(); });
+  assert.deepEqual(went, ['r2']);
+  // Right-click a step: Skip this step only drafts a message (never sends); Stop the task stops the chat's work.
+  await act(async () => { steps[3].dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, clientX: 5, clientY: 5 })); });
+  const menu = () => [...document.querySelectorAll('[role="menu"] button, .dk-menu button')];
+  assert.ok(menu().some(b => /Copy as a checklist/.test(b.textContent)));
+  await act(async () => { menu().find(b => /Skip this step/.test(b.textContent)).click(); });
+  assert.deepEqual(drafts, ['Skip this step: Commit']);
+  await act(async () => { container.querySelector('.task-card[data-open]').dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, clientX: 5, clientY: 5 })); });
+  await act(async () => { menu().find(b => /Stop the task/.test(b.textContent)).click(); });
+  assert.equal(stopped, 1);
+});
+
+test('empty tab: one sentence and one action; focus from a task line opens a finished task', async t => {
+  let added = 0;
+  const empty = await mount(t, React.createElement(ChatTasksPanel, { tasks: [], onAddToBoard: () => added++ }));
+  assert.match(empty.container.textContent, /No tasks in this chat yetWhen work takes 3 or more steps the agent makes a plan, and it shows here\./);
+  await act(async () => { button(empty.container, 'Add to board').click(); });
+  assert.equal(added, 1);
+  const own = tasksOfTurns(turns, () => 'Main Agent');
+  const f = await mount(t, React.createElement(ChatTasksPanel, { tasks: own, focus: { id: 'r1', n: 1 } }));
+  assert.equal(f.container.querySelector('details.tasks-done').open, true);
+  assert.equal(f.container.querySelector('.task-card[data-open]').getAttribute('aria-label'), 'Task Fix the paging');
+});
+
+test('wiring: Details · Tasks · Changes · Files, ⌥⌘T, no list above the box, the board card in the tab, ui_open_panel only while live', () => {
+  const v = fs.readFileSync(path.join(__dirname, '../src/ChatView.tsx'), 'utf8');
+  assert.match(v, /\{ name: 'details', icon: 'info', label: 'Details' \},\n    \{ name: 'tasks', icon: 'list', label: 'Tasks'/);
+  assert.match(v, /e\.altKey && e\.code === 'KeyT'\) \{ e\.preventDefault\(\); setPane\(p => \(p === 'tasks' \? null : 'tasks'\)\)/);
+  assert.doesNotMatch(v, /<TaskList /);
+  assert.match(v, /board=\{cardsCtl \? <ChatCards /);
+  assert.match(v, /if \(!lastReply \|\| lastReply\.status !== 'running'\) return;/);
+  assert.match(v, /dot: pane !== 'tasks' && tasksBusy/, 'D1: a dot, never a switch');
+});

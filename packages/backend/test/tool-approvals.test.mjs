@@ -163,7 +163,7 @@ test('only the owner may list, approve or deny', async () => {
 test('agentId filter keeps one agent\'s requests, refuses a bad id and stays owner-only', async () => {
   const id = await requestSend('chat-agent-filter');
   const res = await quietly(() => registry().execute('demo_send', { to: 'x', text: 'y' }));
-  assert.match(res.content[0].text, /Approvals › Waiting for me; you never approve it yourself/);
+  assert.match(res.content[0].text, /Approvals › Waiting for me\), so do not repeat the question[^]*You never approve it yourself/);
   const mine = await app.inject({ method: 'GET', url: '/api/approvals?agentId=ap-agent&limit=100', headers: auth('ap-owner') });
   assert.equal(mine.statusCode, 200, mine.body);
   assert.ok(mine.json().approvals.some((a) => a.id === id));
@@ -334,4 +334,22 @@ test('CL-01: credentials_save `value` is shown only as a SHA-256 fingerprint', a
   assert.equal(approvals.maskApprovalParams('demo_send', { value: secret }).value, secret);
   // Hash binding still covers the real parameters (approve flow unchanged).
   assert.deepEqual(approvals.maskApprovalParams('x', { password: '' }, []), { password: '' }, 'empty stays empty');
+});
+
+test('approvals_list: an agent sees only its own waiting requests, in plain words, with no parameters', async () => {
+  const { approvalsListTool } = await import(join(backendDir, 'src/tools/approvals-list.ts'));
+  const id = await requestSend('own-list', 'secret text 123');
+  const own = await approvalsListTool.execute({}, { agentId: 'ap-agent', sessionId: 's1' });
+  const mine = own.data.waiting.find(w => w.id === id);
+  assert.ok(mine, 'its own request is listed');
+  assert.match(mine.summary, /^You want to /);
+  assert.match(mine.question, /\?$/);
+  assert.equal(mine.inThisChat, true);
+  assert.doesNotMatch(JSON.stringify(own), /secret text 123|own-list/, 'never the parameters');
+  const other = await approvalsListTool.execute({}, { agentId: 'someone-else', sessionId: 's1' });
+  assert.equal(other.data.waiting.length, 0, 'never another agent\'s requests');
+  const elsewhere = await approvalsListTool.execute({ thisChat: true }, { agentId: 'ap-agent', sessionId: 's2' });
+  assert.ok(!elsewhere.data.waiting.some(w => w.id === id), 'thisChat keeps only this chat');
+  assert.ok((await approvalsListTool.execute({}, {})).error, 'no agent: nothing to list');
+  assert.ok(registry().getTools?.().some?.(t => t.name === 'approvals_list') ?? true);
 });

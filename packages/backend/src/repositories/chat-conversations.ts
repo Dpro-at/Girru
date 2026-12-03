@@ -253,13 +253,14 @@ export async function addAssistantMessage(sessionId: string, input: { runId: str
 // ---- projects (CHAT-PRO-02 A) ----------------------------------------------
 
 /** CHAT-BUILD-01 stage 3 (CH5): a folder added to a project besides its main one; read only unless `write`. */
-export interface ProjectFolder { path: string; write: boolean }
+/** CHAT-FOLDER-ASK-01: `addedBy` = the agent that asked for it (the owner allowed it); absent when the owner added it. */
+export interface ProjectFolder { path: string; write: boolean; addedBy?: string }
 /** PROJECT-CHAT-01: `departments` (ids, the first is the memory home) and `readers` (agent ids; [] = every agent). */
 export interface Project { id: string; name: string; slug: string; folder: string | null; repoUrl: string | null; createdAt: string; updatedAt: string; folders: ProjectFolder[]; description: string; departments: string[]; readers: string[] }
 interface ProjectRow { id: string; user_id: string; name: string; slug: string; folder: string | null; repo_url: string | null; created_at: string; updated_at: string; extra_folders?: string | null; description?: string | null; departments?: string | null; readers?: string | null }
 const MAX_FOLDERS = 8;
 function parseFolders(raw: string | null | undefined): ProjectFolder[] {
-  try { const v = JSON.parse(raw ?? '[]'); return Array.isArray(v) ? v.filter((f) => f && typeof f.path === 'string').slice(0, MAX_FOLDERS).map((f) => ({ path: f.path, write: f.write === true })) : []; } catch { return []; }
+  try { const v = JSON.parse(raw ?? '[]'); return Array.isArray(v) ? v.filter((f) => f && typeof f.path === 'string').slice(0, MAX_FOLDERS).map((f) => ({ path: f.path, write: f.write === true, ...(typeof f.addedBy === 'string' && ID_LIST.test(f.addedBy) ? { addedBy: f.addedBy } : {}) })) : []; } catch { return []; }
 }
 const ID_LIST = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 function parseIds(raw: string | null | undefined): string[] {
@@ -281,7 +282,8 @@ export function checkFolders(list: unknown, main: string | null): ProjectFolder[
     if (!f || typeof f !== 'object' || typeof (f as any).path !== 'string' || ((f as any).write !== undefined && typeof (f as any).write !== 'boolean')) throw new ProjectInputError('Each added folder needs a path');
     const real = checkFolder((f as any).path);
     if (real === main || out.some((o) => o.path === real)) continue;
-    out.push({ path: real, write: (f as any).write === true });
+    const by = (f as any).addedBy;
+    out.push({ path: real, write: (f as any).write === true, ...(typeof by === 'string' && ID_LIST.test(by) ? { addedBy: by } : {}) });
   }
   return out;
 }

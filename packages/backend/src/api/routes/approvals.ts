@@ -36,11 +36,13 @@ import {
   APPROVAL_TTL_HOURS,
 } from '../../tools/approvals.js';
 import { isoPlusHours, isoUtc } from '../timestamps.js';
+import { approvalAsk, type ApprovalAsk } from '../../tools/approval-ask.js';
 
 /** API view of an approval record: ISO UTC timestamps + absolute expiresAt. */
-function view<T extends { requestedAt: string; decidedAt: string | null; executedAt: string | null; editedAt?: string | null }>(r: T): T & { expiresAt: string | null } {
+function view<T extends { requestedAt: string; decidedAt: string | null; executedAt: string | null; editedAt?: string | null; toolName: string; category: string | null }>(r: T): T & { expiresAt: string | null; ask: ApprovalAsk } {
   return {
     ...r,
+    ask: approvalAsk(r.toolName, r.category),
     ...(r.editedAt !== undefined ? { editedAt: isoUtc(r.editedAt) } : {}),
     requestedAt: isoUtc(r.requestedAt) as string,
     decidedAt: isoUtc(r.decidedAt),
