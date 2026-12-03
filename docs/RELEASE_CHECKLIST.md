@@ -272,45 +272,40 @@ Number of errors: 0
 
 ### macOS Code Signing + Notarization
 
-**Requirements:**
-- Apple Developer ID certificate
-- Xcode Command Line Tools
-- App-specific password (for notarization)
+The release workflow (`.github/workflows/desktop-release.yml`) signs and
+notarizes the macOS builds; nothing is signed by hand.
 
-**Process:**
+**Requirements:**
+- Apple Developer Program membership ($99/year) with a **Developer ID
+  Application** certificate.
+- An App Store Connect API key for notarization.
+- The repository secrets listed in `.github/workflows/README.md`
+  (`CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_API_KEY`, `APPLE_API_KEY_ID`,
+  `APPLE_API_ISSUER`). Certificates, keys and team details never go in the
+  repository.
+
+**What the workflow does:** electron-builder signs every executable in
+`Girru.app` with the hardened runtime and
+`packages/desktop/build/entitlements.mac.plist`, sends the app to Apple for
+notarization and staples the ticket. The job then runs:
 
 ```bash
-# 1. Sign the app
-codesign --force --deep --sign "Developer ID Application: Your Name (TEAM_ID)" \
-  "agent-player-installer-1.3.0-macos-universal.dmg"
-
-# 2. Verify signature
-codesign -vvv --deep --strict "agent-player-installer-1.3.0-macos-universal.dmg"
-spctl -a -vvv -t install "agent-player-installer-1.3.0-macos-universal.dmg"
-
-# 3. Notarize with Apple
-xcrun notarytool submit "agent-player-installer-1.3.0-macos-universal.dmg" \
-  --apple-id "your@email.com" \
-  --password "app-specific-password" \
-  --team-id "TEAM_ID" \
-  --wait
-
-# 4. Staple notarization ticket
-xcrun stapler staple "agent-player-installer-1.3.0-macos-universal.dmg"
-
-# 5. Verify notarization
-xcrun stapler validate "agent-player-installer-1.3.0-macos-universal.dmg"
+codesign --verify --deep --strict --verbose=2 Girru.app
+spctl -a -vv -t exec Girru.app
+xcrun stapler validate Girru.app
 ```
 
-**Expected Output:**
-```
-Successfully signed: agent-player-installer-1.3.0-macos-universal.dmg
-The staple and validate action worked!
+**Check a downloaded release on a Mac:**
+
+```bash
+spctl -a -vv -t exec /Applications/Girru.app   # expect: accepted, source=Notarized Developer ID
+xcrun stapler validate /Applications/Girru.app
 ```
 
-**Requirements:**
-- Apple Developer Program membership: $99/year
-- Create app-specific password: https://appleid.apple.com/
+**Signing locally (optional):** with the certificate in your login Keychain,
+`npm --prefix packages/desktop run dist:mac` signs automatically. For
+notarization set `APPLE_API_KEY` (path to the `.p8`), `APPLE_API_KEY_ID` and
+`APPLE_API_ISSUER` in the environment first.
 
 ---
 

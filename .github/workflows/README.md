@@ -23,7 +23,24 @@ Draft creation requires all four platforms to pass and an explicit
 `publish_draft=true` input. A platform-specific run cannot create a draft.
 The workflow does not publish a draft publicly. Inspect the checksums and verify
 an upgrade with synthetic existing accounts, conversations, and encrypted keys
-before promoting a release. Current macOS builds are unsigned and not notarized.
+before promoting a release.
+
+macOS jobs sign the app with the team's Developer ID Application certificate
+(hardened runtime, `packages/desktop/build/entitlements.mac.plist`), notarize
+it with Apple and check the signature, Gatekeeper assessment and stapled ticket
+before collecting the installers. They need these repository secrets, used
+only by the macOS jobs and never printed:
+
+| Secret | Value |
+|---|---|
+| `CSC_LINK` | Developer ID Application certificate and key as a base64 `.p12` |
+| `CSC_KEY_PASSWORD` | Password of that `.p12` |
+| `APPLE_API_KEY` | Contents of the App Store Connect API key (`AuthKey_<id>.p8`) |
+| `APPLE_API_KEY_ID` | That key's ID |
+| `APPLE_API_ISSUER` | The team's App Store Connect issuer ID |
+
+Without them the macOS jobs stop at "Write the notarization key". Windows and
+Linux builds are unsigned and unchanged.
 
 ## Security Scanning
 
