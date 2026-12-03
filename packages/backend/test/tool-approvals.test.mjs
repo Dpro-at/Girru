@@ -335,3 +335,21 @@ test('CL-01: credentials_save `value` is shown only as a SHA-256 fingerprint', a
   // Hash binding still covers the real parameters (approve flow unchanged).
   assert.deepEqual(approvals.maskApprovalParams('x', { password: '' }, []), { password: '' }, 'empty stays empty');
 });
+
+test('approvals_list: an agent sees only its own waiting requests, in plain words, with no parameters', async () => {
+  const { approvalsListTool } = await import(join(backendDir, 'src/tools/approvals-list.ts'));
+  const id = await requestSend('own-list', 'secret text 123');
+  const own = await approvalsListTool.execute({}, { agentId: 'ap-agent', sessionId: 's1' });
+  const mine = own.data.waiting.find(w => w.id === id);
+  assert.ok(mine, 'its own request is listed');
+  assert.match(mine.summary, /^You want to /);
+  assert.match(mine.question, /\?$/);
+  assert.equal(mine.inThisChat, true);
+  assert.doesNotMatch(JSON.stringify(own), /secret text 123|own-list/, 'never the parameters');
+  const other = await approvalsListTool.execute({}, { agentId: 'someone-else', sessionId: 's1' });
+  assert.equal(other.data.waiting.length, 0, 'never another agent\'s requests');
+  const elsewhere = await approvalsListTool.execute({ thisChat: true }, { agentId: 'ap-agent', sessionId: 's2' });
+  assert.ok(!elsewhere.data.waiting.some(w => w.id === id), 'thisChat keeps only this chat');
+  assert.ok((await approvalsListTool.execute({}, {})).error, 'no agent: nothing to list');
+  assert.ok(registry().getTools?.().some?.(t => t.name === 'approvals_list') ?? true);
+});

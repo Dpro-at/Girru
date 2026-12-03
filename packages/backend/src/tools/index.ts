@@ -125,6 +125,7 @@ import {
 } from './skill-install.js';
 import { discoveryTool, discoveryApplyTool } from './discovery.js';
 import { phoneDevicesTool } from './phone.js';
+import { approvalsListTool } from './approvals-list.js';
 
 import { getMcpTools, getMcpToolsSync, isMcpToolName } from '../mcp-client/index.js';
 
@@ -148,6 +149,7 @@ const CORE_TOOLS: Tool[] = [
   memoryBridgeTool, memoryBridgeApplyTool, // MEM-BRIDGE-01: owner-only; apply needs owner approval
   projectSyncTool, projectSyncApplyTool, // PROJECT-SYNC-01: one preview for files + handoff + facts; apply needs owner approval
   discoveryTool, discoveryApplyTool, // DISCOVER-01: what coding agents left on this computer; owner-only; apply needs owner approval
+  approvalsListTool, // APPROVAL-CALM-01: the calling agent's own waiting requests in plain words; read only, never another agent's
   phoneDevicesTool, // MOB-PAIR-01: the paired phones, read only and owner-only; no tool pairs, allows or forgets a phone
   memoryReviewTool, memoryReviewDecideTool, memoryReviewRoutineTool, memoryGraphReviewTool, memoryGraphTopicTool, memoryGraphSyncTool, memoryRecallTool, // owner's review inbox, topics + reply trace; decisions need owner approval
   memoryLessonsTool, memoryLessonsReviewTool, // MEM-RSI-01: owner-only evidence-gated lessons; review (reverse/confirm/forget) needs owner approval
