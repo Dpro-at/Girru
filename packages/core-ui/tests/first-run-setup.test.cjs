@@ -15,6 +15,13 @@ test('FIRSTRUN-01 contract: only the reviewed paths and their exact shapes pass'
   assert.equal(allowedFirstRun('PUT', '/api/first-run', { step: 'team' }), true);
   assert.equal(allowedFirstRun('PUT', '/api/first-run', { step: 'team', extra: 1 }), false);
   assert.equal(allowedFirstRun('PUT', '/api/first-run', { step: 'anything' }), false);
+  // The company step saves what the company does through the same bridge.
+  const { COMPANY_KIND_CHOICES } = require('../src/company-kinds.js');
+  const company = { step: 'tools', workspaceType: 'company', companyName: 'Example Company' };
+  assert.equal(allowedFirstRun('PUT', '/api/first-run', { ...company, companyKind: COMPANY_KIND_CHOICES[0].id }), true);
+  assert.equal(allowedFirstRun('PUT', '/api/first-run', { ...company, companyKind: 'custom:Robot repair' }), true);
+  assert.equal(allowedFirstRun('PUT', '/api/first-run', { ...company, companyKind: 'unknown kind' }), false);
+  assert.equal(allowedFirstRun('PUT', '/api/first-run', { step: 'tools', workspaceType: 'individual', companyKind: COMPANY_KIND_CHOICES[0].id }), false);
   assert.equal(allowedFirstRun('POST', '/api/first-run/finish', undefined), true);
   assert.equal(allowedFirstRun('POST', '/api/first-run/tools', undefined), false);
   assert.equal(allowedRequest('GET', '/api/first-run/local-model', undefined), true, 'the page client allows it too');
