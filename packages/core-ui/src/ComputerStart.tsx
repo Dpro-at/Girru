@@ -26,10 +26,13 @@ export const SETUP_SAME_AS = false;
 export function setupRoad(status: Status | null | undefined, sameAs: boolean = SETUP_SAME_AS): SetupEntry | null {
   if (!status?.connected) return null;
   if (status.workspaces?.some(w => w.mode === 'continuity')) return 'same';
-  if (!sameAs) return null;
   const view = status.view;
+  /* SYNC-BACKUP-01 (owner, 2026-12-04): an owner who already uses Girru on another computer never
+     sets up from zero again. This computer brings the data from that one; no workspace questions. */
+  const hasOthers = (view?.devices ?? []).some(d => d.id !== view?.deviceId && d.status === 'approved');
+  if (!sameAs) return hasOthers && !status.workspaces?.length && (view?.deviceStatus === 'pending' || view?.deviceStatus === 'approved') ? 'signin' : null;
   if (view?.deviceStatus === 'pending') return 'signin';
-  if (view?.deviceStatus === 'approved' && !status.workspaces?.length && (view.devices ?? []).some(d => d.id !== view.deviceId && d.status === 'approved')) return 'signin';
+  if (view?.deviceStatus === 'approved' && !status.workspaces?.length && hasOthers) return 'signin';
   return null;
 }
 
@@ -96,7 +99,7 @@ export function JoinStart({client, onFresh, onSame}: {client: SessionClient; onF
   // CP16 A: this computer does not trust the source yet: one code compare on both screens.
   const [pinNeeded, setPinNeeded] = useState(false);
   useEffect(() => {
-    if (!approved || choice !== 'same' || !from || status?.workspaces?.length) return;
+    if (!SETUP_SAME_AS || !approved || choice !== 'same' || !from || status?.workspaces?.length) return;
     let live = true;
     const load = async () => {
       try {
@@ -126,6 +129,12 @@ export function JoinStart({client, onFresh, onSame}: {client: SessionClient; onF
     <p className="computer-join fine-print"><button type="button" className="link-button" onClick={() => leave(onFresh)}>Set up this computer on its own instead</button></p>
   </>;
   if (!others.length || status.workspaces?.length) return <p role="status" className="setup-note">Opening…</p>;
+  /* SYNC-BACKUP-01: with the Same as / Start fresh page off, the data simply comes from the other computer (JoinBring). */
+  if (!SETUP_SAME_AS) return <section className="setup-note join-scan" role="status" aria-live="polite">
+    <p><b>{`Your data comes from ${from?.label ?? 'your other computer'}`}</b></p>
+    <p>{`Keep Girru open on ${from?.label ?? 'your other computer'}. If it asks about ${self?.label ?? 'this computer'}, press Keep. Your agents, projects, memory and chats then come here, and Girru starts again once.`}</p>
+    <p className="computer-join fine-print"><button type="button" className="link-button" onClick={() => leave(onFresh)}>Set up this computer on its own instead</button></p>
+  </section>;
 
   const resources = portable(status, preview?.resources ?? []);
   const items = whatComes(resources);

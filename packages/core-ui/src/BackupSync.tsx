@@ -129,7 +129,7 @@ export function JoinBring({client}:{client:SessionClient}){
   <p className="fine-print">{step.note||'Local AI models and folder access stay per computer; Girru asks for them when needed.'}</p>
  </Sheet>;
  return <Sheet title="Bringing your data…" onClose={()=>{}}>
-  <p role="status">{step.phase==='waiting'?`${step.from.label} is sending its newest data first…`:`From ${step.from.label}. Girru restarts once at the end.`}</p>
+  <p role="status">{step.phase==='waiting'?`Waiting for ${step.from.label}. If Girru there asks about this computer, press Keep; then it sends its newest data first.`:`From ${step.from.label}. Girru restarts once at the end.`}</p>
  </Sheet>;
 }
 
