@@ -166,7 +166,7 @@ const fakeOpen = (url) => {
 };
 
 Dest.__setRemoteTransports({ http: fakeDrive });
-Connect.__setCloudConnectDeps({ transport: fakeDrive, openBrowser: fakeOpen });
+Connect.__setCloudConnectDeps({ transport: fakeDrive, openBrowser: fakeOpen, loopbackPort: 0 }); // any free port: test files run in parallel
 
 async function connectDrive() {
   const { flowId } = await ok(call('d-owner', 'POST', '/api/backups/cloud/connect', { provider: 'gdrive', appKey: CLIENT_ID, appSecret: CLIENT_SECRET }));

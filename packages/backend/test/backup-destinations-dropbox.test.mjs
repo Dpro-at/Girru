@@ -121,7 +121,7 @@ const fakeOpen = (url) => {
 };
 
 Dest.__setRemoteTransports({ http: fakeDropbox });
-Connect.__setCloudConnectDeps({ transport: fakeDropbox, openBrowser: fakeOpen });
+Connect.__setCloudConnectDeps({ transport: fakeDropbox, openBrowser: fakeOpen, loopbackPort: 0 }); // any free port: test files run in parallel
 
 async function connectDropbox() {
   const { flowId } = await ok(call('d-owner', 'POST', '/api/backups/cloud/connect', { provider: 'dropbox', appKey: 'abc123appkey' }));

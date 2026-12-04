@@ -82,7 +82,7 @@ const PROVIDERS: Record<CloudProvider, ProviderSpec> = {
 };
 const PROVIDER_IDS = Object.keys(PROVIDERS) as CloudProvider[];
 
-interface Deps { transport: HttpTransport; openBrowser?: OpenBrowser }
+interface Deps { transport: HttpTransport; openBrowser?: OpenBrowser; loopbackPort?: number }
 let DEPS: Deps = { transport: nodeHttpTransport };
 /** Test seam: inject a fake HTTP transport and a browser opener that simulates the redirect. */
 export function __setCloudConnectDeps(d: Partial<Deps>): void { DEPS = { ...DEPS, ...d }; }
@@ -143,7 +143,7 @@ export function startCloudConnect(provider: unknown, appKey: unknown, ownerId: s
     return { flowId: id };
   }
 
-  void runLoopbackAuth({ authorizeBase: spec.authorizeBase!, clientId: key, scope: spec.scope, extraParams: spec.extraParams, openBrowser: DEPS.openBrowser, signal: controller.signal })
+  void runLoopbackAuth({ authorizeBase: spec.authorizeBase!, clientId: key, scope: spec.scope, extraParams: spec.extraParams, openBrowser: DEPS.openBrowser, port: DEPS.loopbackPort, signal: controller.signal })
     .then(async ({ code, codeVerifier, redirectUri }) => {
       const tok = await spec.exchange!({ clientId: key, clientSecret: secret, code, codeVerifier, redirectUri, transport: DEPS.transport });
       await finishConnect(tok);
