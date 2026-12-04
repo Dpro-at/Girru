@@ -136,8 +136,8 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name:'workspace_backups',title:'Backups',
-    description:'Owner-session only. Girru backs up the whole data folder by itself every day at 03:00 (or on waking after it) and before every update, to a folder outside the data folder that only the owner can open; it keeps 14 days and 4 Sundays. status reads it: the folder, when the next one runs, the last one and whether it passed its check, a failure if the last try failed, and the list. Only on the owner\u2019s explicit instruction: back_up_now (one backup now; kind before_update before you update Girru). Restoring a backup replaces the owner\u2019s data, so the owner does it in Settings \u203a Backups; this tool never restores, deletes or moves backups.',
-    inputSchema:{type:'object',properties:{operation:{type:'string',enum:['status','back_up_now']},kind:{type:'string',enum:['manual','before_update']}},required:['operation'],additionalProperties:false},
+    description:'Owner-session only. Girru backs up the whole data folder by itself every day at 03:00 (or on waking after it) and before every update, to a folder outside the data folder that only the owner can open; it keeps 14 days and 4 Sundays. status reads it: the folder, when the next one runs, the last one and whether it passed its check, a failure if the last try failed, and the list. Only on the owner\u2019s explicit instruction: back_up_now (one backup now; kind before_update before you update Girru). Sync (when the owner turned Sync on for one backup place, so their computers share the same data): sync_status reads which place syncs, when the last sync was and from which computer, whether this computer changed since, whether another computer sent newer data, and a failure. Only on the owner\u2019s explicit instruction: sync_now sends this computer\u2019s data to the sync place. Bringing another computer\u2019s data replaces the owner\u2019s, so the owner does it with the sync button in the footer; when newer data waits or both computers changed, tell the owner. Restoring a backup replaces the owner\u2019s data, so the owner does it in Settings \u203a Backups; this tool never restores, brings, deletes or moves backups.',
+    inputSchema:{type:'object',properties:{operation:{type:'string',enum:['status','back_up_now','sync_status','sync_now']},kind:{type:'string',enum:['manual','before_update']}},required:['operation'],additionalProperties:false},
   },
   {
     name:'skill_library',title:'Skill library',
@@ -712,7 +712,7 @@ async function accountSettingsTool(args:Record<string,unknown>,{backend}:Handler
  throw new InputError('operation must be two_step, devices, sign_out_device, updates or check_updates');
 }
 
-const BACKUPS_REFUSED='Restoring, deleting or moving backups is done by the owner in Settings \u203a Backups. This tool reads the backups (status) and, on the owner\u2019s instruction, makes one now (back_up_now).';
+const BACKUPS_REFUSED='Restoring, deleting or moving backups is done by the owner in Settings \u203a Backups. This tool reads the backups (status) and, on the owner\u2019s instruction, makes one now (back_up_now); sync_status reads the sync and sync_now sends this computer\u2019s data. Bringing another computer\u2019s data is the owner\u2019s, with the footer sync button.';
 async function workspaceBackupsTool(args:Record<string,unknown>,{backend}:HandlerDeps):Promise<ToolCallResult>{
  if(args.operation==='status'){only(args,['operation']);return ok('Backups: every day at 03:00 and before every update, kept outside the data folder.',await backend.request('GET','/api/backups'));}
  if(args.operation==='back_up_now'){
@@ -721,7 +721,29 @@ async function workspaceBackupsTool(args:Record<string,unknown>,{backend}:Handle
   const r=obj(await backend.request('POST','/api/backups',{kind:args.kind==='before_update'?'before-update':'manual'}));
   return ok(obj(r.backup).checked===false?'Backed up, but a part did not pass its check: tell the owner.':'Backed up and checked.',r);
  }
+ // SYNC-BACKUP-01: read the sync; send only. Bringing another computer's data is the owner's (footer button).
+ if(args.operation==='sync_status'){only(args,['operation']);const r=obj(await backend.request('GET','/api/backups/sync'));return ok(syncWords(r),r);}
+ if(args.operation==='sync_now'){
+  only(args,['operation']);
+  const r=obj(await backend.request('POST','/api/backups/sync',{onlySend:true}));
+  const said=r.result==='off'?'Sync is off: no backup place syncs. The owner turns it on in Settings \u203a Backups.'
+   :r.result==='sent'?'Sent this computer\u2019s data to the sync place.'
+   :r.result==='both-changed'?'Both computers changed since the last sync: ask the owner which to keep (the sync button in the footer).'
+   :r.result==='other-active'?`${String(r.computer??'Another computer')} is working on the owner\u2019s Girru now, so this computer does not sync. Only the owner moves work here (the sync button in the footer).`
+   :r.result==='standby'?'The owner chose Not now: this computer works on its own and does not sync until the owner moves work here.'
+   :'Up to date. If another computer sent newer data, the owner brings it with the sync button in the footer.';
+  return ok(said,r);
+ }
  throw new InputError(BACKUPS_REFUSED);
+}
+function syncWords(r:Record<string,any>):string{
+ if(!record(r.place))return 'Sync is off: no backup place syncs.';
+ const from=record(r.lastSyncFrom)&&typeof r.lastSyncFrom.computer==='string'?` from ${r.lastSyncFrom.computer}`:'';
+ const last=typeof r.lastSyncAt==='string'?`Last sync ${r.lastSyncAt}${from}.`:'Not synced yet.';
+ const newer=record(r.newer)?(r.newer.bothChanged?' Both computers changed: the owner chooses which to keep.':' Newer data from another computer waits: the owner brings it with the footer sync button.'):'';
+ const err=record(r.error)?` The last try failed: ${String(r.error.message)}. Tell the owner.`:'';
+ const other=record(r.otherActive)?` ${String(r.otherActive.computer)} is working now, so this computer does not sync until the owner moves work here.`:r.standby===true?' The owner chose Not now: this computer works on its own.':'';
+ return `Syncs through ${String(r.place.label)}. ${last}${other}${newer}${err}`;
 }
 
 const record=(x:unknown):x is Record<string,any>=>!!x&&typeof x==='object'&&!Array.isArray(x);

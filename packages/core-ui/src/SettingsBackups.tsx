@@ -12,7 +12,12 @@ export type DestType='folder'|'sftp'|'webdav'|'s3'|'gdrive'|'dropbox'|'onedrive'
 export type DestStatus={lastPushAt:string|null;lastOkAt:string|null;lastError:string|null;lastErrorAt:string|null;lastVerifiedAt:string|null;backups:number};
 /** One of the owner's SSH servers (from ~/.ssh/config discovery), offered in the SFTP step — names only. */
 export type SshHost={alias:string;host:string|null;port:number|null;login:string|null;keyName:string|null};
-export type Destination={id:string;type:DestType;label:string;folder:string;config:Record<string,string>;enabled:boolean;createdAt:string;status:DestStatus};
+export type Destination={id:string;type:DestType;label:string;folder:string;config:Record<string,string>;enabled:boolean;sync?:boolean;createdAt:string;status:DestStatus};
+/** SYNC-BACKUP-01: what the footer button and the Backups page know about the sync. */
+export type SyncStatus={place:{id:string;label:string;type:string}|null;lastSyncAt:string|null;lastSyncFrom:{computer:string;instance:string}|null;lastDirection:'sent'|'brought'|null;changed:boolean;
+ newer:{id:string;createdAt:string;origin:{computer:string;instance:string}|null;bothChanged:boolean}|null;error:{message:string;at:string}|null;thisComputer:string;running:boolean;
+ /** SB3a: another computer works now (stale: not seen for a while); standby: Not now was chosen. */
+ otherActive?:{computer:string;at:string;lastSyncAt:string|null;stale:boolean}|null;standby?:boolean};
 /** Self-hosted places the owner can add today, cloud places they can connect today (BYOC), and cloud places still to come. */
 const DEST_DIRECT:DestType[]=['folder','sftp','webdav','s3'];
 const DEST_CLOUD_READY:DestType[]=['dropbox','gdrive','onedrive'];
@@ -58,6 +63,14 @@ export function backupWhen(at:string,now=new Date()){
  return d.toLocaleDateString(undefined,{month:'short',day:'numeric',...(d.getFullYear()!==now.getFullYear()?{year:'numeric'}:{})});
 }
 const lower=(t:string)=>t.charAt(0).toLowerCase()+t.slice(1);
+/** "synced 12 min ago from Mac Studio": the place card and the footer button's tooltip. */
+export function lastSyncWords(s:Pick<SyncStatus,'lastSyncAt'|'lastSyncFrom'|'thisComputer'>,now=new Date()):string{
+ if(!s.lastSyncAt)return 'not synced yet';
+ const from=s.lastSyncFrom?.computer;
+ return `synced ${lower(backupWhen(s.lastSyncAt,now))}${from?` from ${from===s.thisComputer?'this computer':from}`:''}`;
+}
+/** Sync is for places outside this computer: never a folder on this disk (an external drive or a network share is fine). */
+export const canSync=(d:Pick<Destination,'type'|'folder'>)=>d.type!=='folder'||/^\/Volumes\//.test(d.folder)||/^\\\\/.test(d.folder)||/^\/(mnt|media)\//.test(d.folder);
 /** When the next one runs: "now", "today 03:00", "tomorrow 03:00". */
 export function nextWhen(at:string,now=new Date()){
  const d=new Date(at);if(d<=now)return 'now';
@@ -86,6 +99,7 @@ export function SettingsBackups({client,active=true}:{client:SessionClient;activ
  const [status,setStatus]=useState<BackupStatus|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
  const [selected,setSelected]=useState(''),[sheet,setSheet]=useState<null|'restore'|'delete'|'folder'|'retention'|'addplace'>(null),[restarting,setRestarting]=useState<null|boolean>(null);
  const [dests,setDests]=useState<Destination[]>([]),[busyPlace,setBusyPlace]=useState('');
+ const [sync,setSync]=useState<SyncStatus|null>(null),[undoSync,setUndoSync]=useState<null|{id:string;on:boolean}>(null);
  const list=useRef<HTMLDivElement>(null);
  const load=useCallback(async()=>{
   const r=await client.request({method:'GET',path:'/api/backups'});
@@ -94,9 +108,11 @@ export function SettingsBackups({client,active=true}:{client:SessionClient;activ
   if(s.available)setSelected(old=>s.backups.some(b=>b.id===old)?old:s.backups[0]?.id??'');
   const d=await client.request({method:'GET',path:'/api/backups/destinations'});
   if(d.status===200)setDests((d.body as {destinations:Destination[]}).destinations??[]);
+  const y=await client.request({method:'GET',path:'/api/backups/sync'});
+  if(y.status===200)setSync(y.body as SyncStatus);
  },[client]);
  useEffect(()=>{if(active)void load();},[active,load]);
- useEffect(()=>{if(!notice)return;const t=window.setTimeout(()=>setNotice(''),6000);return()=>window.clearTimeout(t);},[notice]);
+ useEffect(()=>{if(!notice)return;const t=window.setTimeout(()=>{setNotice('');setUndoSync(null);},6000);return()=>window.clearTimeout(t);},[notice]);
  const backUp=async()=>{
   if(busy)return;setBusy(true);setNotice('');setError('');
   try{const r=await client.request({method:'POST',path:'/api/backups',body:{}});if(r.status!==200){setError(err(r,'The backup could not be made.'));return;}const b=(r.body as {backup:Backup}).backup;setNotice(b.checked?'Backed up and checked.':'Backed up, but a part did not pass its check.');setSelected(b.id);await load();}
@@ -122,6 +138,21 @@ export function SettingsBackups({client,active=true}:{client:SessionClient;activ
   try{const r=await client.request({method:'POST',path:`/api/backups/destinations/${encodeURIComponent(id)}/push`});if(r.status!==200){setError(err(r,'The backup could not be sent to that place.'));}else{setNotice('Backup sent and checked at the place.');}await load();}
   finally{setBusyPlace('');}
  };
+/** Board SB1: only one place syncs. Turning it on here turns it off on the other, with Undo. */
+ const setPlaceSync=async(d:Destination,on:boolean,undoing=false)=>{
+  if(busyPlace)return;setBusyPlace(d.id);setError('');
+  try{
+   const r=await client.request({method:'PUT',path:`/api/backups/destinations/${encodeURIComponent(d.id)}/sync`,body:{on}});
+   if(r.status!==200){setError(err(r,on?'Sync could not be turned on for that place.':'Sync could not be turned off.'));return;}
+   const {previous}=r.body as {syncId:string|null;previous:string|null};
+   const was=dests.find(x=>x.id===previous);
+   if(undoing){setNotice('Undone.');setUndoSync(null);}
+   else{setNotice(on?(was&&was.id!==d.id?`Sync moved to “${d.label}” from “${was.label}”.`:`Sync is on for “${d.label}”. Your other computers can bring your data from there.`):`Sync is off. “${d.label}” keeps your backups.`);
+    setUndoSync(on?(was&&was.id!==d.id?{id:was.id,on:true}:{id:d.id,on:false}):{id:d.id,on:true});}
+   await load();
+  }finally{setBusyPlace('');}
+ };
+ const undoPlaceSync=()=>{const u=undoSync;const d=u&&dests.find(x=>x.id===u.id);if(u&&d)void setPlaceSync(d,u.on,true);};
  const removePlace=async(id:string)=>{
   if(busyPlace)return;setBusyPlace(id);setError('');
   try{const r=await client.request({method:'DELETE',path:`/api/backups/destinations/${encodeURIComponent(id)}`});if(r.status!==200){setError(err(r,'That place could not be removed.'));return;}setNotice('Place removed. The backups already on it stay.');await load();}
@@ -140,7 +171,7 @@ export function SettingsBackups({client,active=true}:{client:SessionClient;activ
   {s.lastError&&<p className="backups-alert" role="alert"><UiIcon name="alert" size={14}/>The last backup failed ({backupWhen(s.lastError.at,now)}): {s.lastError.message}. Girru tries again within the hour, or back up now.</p>}
   {s.lastRestore&&!s.lastRestore.ok&&<p className="backups-alert" role="alert"><UiIcon name="alert" size={14}/>The last restore did not finish: {s.lastRestore.error}. Your data is in the backup made just before it.</p>}
   {error&&<p className="backups-alert" role="alert">{error}</p>}
-  {notice&&<p role="status" className="backups-notice">{notice}</p>}
+  {notice&&<p role="status" className="backups-notice">{notice}{undoSync&&<> <button type="button" className="link-button" onClick={undoPlaceSync}>Undo</button></>}</p>}
   <div className="backups-props">
    <div className="backups-prop"><UiIcon name="refresh" size={14}/><span>Runs</span><strong>Every day {s.runsAt} · and before every update</strong></div>
    <div className="backups-prop backups-kept"><UiIcon name="folder" size={14}/><span>Kept in</span><strong>{base(s.folder)}<span className="backups-path" dir="ltr">{home(s.folder)}</span></strong><span className="backups-prop-acts">{canRevealFolder()&&<button type="button" className="link" onClick={()=>revealFolder(s.folder)}>Reveal</button>}<button type="button" className="link" onClick={()=>setSheet('folder')}>Change</button></span></div>
@@ -153,9 +184,10 @@ export function SettingsBackups({client,active=true}:{client:SessionClient;activ
    <ul className="backups-places-list">
     <li className="backups-place"><span className="backups-place-ico"><UiIcon name="folder" size={16}/></span><div className="backups-place-main"><strong>This computer</strong><small dir="ltr">{base(s.folder)} · always on</small></div><span className="backups-chip-status is-base">Baseline</span></li>
     {dests.map(d=>{const chip=placeChip(d.status);return <li key={d.id} className="backups-place"><span className="backups-place-ico"><UiIcon name={DEST_ICON[d.type]} size={16}/></span>
-     <div className="backups-place-main"><strong>{d.label}</strong><small dir="ltr">{placeLocation(d)}{d.status.lastOkAt?` · sent ${lower(backupWhen(d.status.lastOkAt,now))}`:''}</small>{chip.kind==='err'&&<small className="backups-place-err">{d.status.lastError}</small>}</div>
+     <div className="backups-place-main"><strong>{d.label}</strong><small dir="ltr">{placeLocation(d)}{d.sync&&sync?.place?.id===d.id?` · ${lastSyncWords(sync,now)}`:d.status.lastOkAt?` · sent ${lower(backupWhen(d.status.lastOkAt,now))}`:''}</small>{chip.kind==='err'&&<small className="backups-place-err">{d.status.lastError}</small>}</div>
      <span className={`backups-chip-status is-${chip.kind}`}>{chip.label}</span>
      <div className="backups-place-actions">
+      {canSync(d)&&<label className="backups-sync" title={d.sync?'This place syncs your data between your computers':'Sync your data between your computers through this place (only one place syncs)'}><input type="checkbox" checked={!!d.sync} disabled={!!busyPlace} onChange={e=>void setPlaceSync(d,e.currentTarget.checked)}/>Sync</label>}
       <button type="button" className="tool" disabled={!!busyPlace} onClick={()=>void pushPlace(d.id)} title="Send the latest backup to this place">{busyPlace===d.id?'Sending…':'Send now'}</button>
       <details className="st-menu"><summary className="tool" title="More" aria-label="More"><UiIcon name="more" size={15}/></summary><div role="menu"><button type="button" role="menuitem" disabled={!!busyPlace} onClick={e=>{(e.currentTarget.closest('details') as HTMLDetailsElement).open=false;void removePlace(d.id);}}><UiIcon name="trash" size={14}/>Remove this place…</button></div></details>
      </div></li>;})}

@@ -60,7 +60,13 @@ const STATE_FILE = 'backups-state.json';
 export const RESTORE_MARKER = 'restore-pending.json';
 /** Top-level names in the data root that are never part of a backup. */
 const KEY_FILE = 'backups.key';
-const SKIP_TOP = new Set(['backups', 'logs', 'tmp', 'run', 'home', 'browser', 'python', 'node_modules', STATE_FILE, RESTORE_MARKER, KEY_FILE, LEDGER_KEY_FILE, REPLAY_MARKER]);
+/** SYNC-BACKUP-01: each computer's own sync state; never saved, so a sync never brings another computer's. */
+export const SYNC_STATE_FILE = 'backup-sync-state.json';
+/** SB2: keys carried from the owner's first computer, waiting for the restore that brings its data (never in a backup). */
+export const JOIN_FILE = 'sync-join-pending.json';
+/** The data keys a computer hands to the owner's new computer; the sign-in secret (JWT_SECRET) stays per computer. */
+export const CARRIED_SECRETS = ['MASTER_ENCRYPTION_KEY', 'ENCRYPTION_KEY', 'WORKFLOW_SECRET'] as const;
+const SKIP_TOP = new Set(['backups', 'logs', 'tmp', 'run', 'home', 'browser', 'python', 'node_modules', STATE_FILE, RESTORE_MARKER, KEY_FILE, SYNC_STATE_FILE, JOIN_FILE, 'secrets.before-join.env', LEDGER_KEY_FILE, REPLAY_MARKER]);
 /** The SQLite stores Girru itself writes (relative to the data root). Every other file, uploads included, is copied byte for byte. */
 const STORES = ['audit/audit.db', 'encryption/keys.db', 'encryption/credentials.db', 'multi-agent/orchestrator.db', 'webhooks/webhooks.db', 'memory/memory.db'];
 /** Saved, but a restore leaves the current ones (configuration and identity). */
@@ -312,6 +318,9 @@ async function sha256(file: string): Promise<string> {
 /** Before a restore: the signature, and every stored file a plain file with its recorded hash. */
 async function verified(dir: string, m: Manifest): Promise<string | null> {
   if (!signed(m)) return 'The backup is not signed by this workspace';
+  return partsBad(dir, m);
+}
+async function partsBad(dir: string, m: Manifest): Promise<string | null> {
   for (const e of m.entries) {
     if (typeof e.sha256 !== 'string') return 'A part of the backup has no checksum';
     const f = path.join(dir, e.root, e.path);
@@ -527,6 +536,43 @@ async function make(kind: BackupKind, now: Date): Promise<BackupInfo> {
   }
 }
 
+// --- sync (SYNC-BACKUP-01) -------------------------------------------------------------
+
+/**
+ * A backup brought from the sync place was made and signed on another of the
+ * owner's computers. Its encrypted copy already proved it was sealed with the
+ * owner's key; here every part is checked against its recorded hash and the list
+ * is signed for this workspace, so the normal restore can use it.
+ */
+export async function adoptBroughtBackup(id: string): Promise<BackupInfo> {
+  if (!ID.test(id)) throw new BackupError(404, 'not_found', 'Backup not found');
+  const dir = path.join(workspaceBackupsDir(), id);
+  const m = readManifest(dir);
+  if (!m || m.id !== id || !BACKUP_KINDS.includes(m.kind) || typeof m.at !== 'string') throw new BackupError(409, 'not_verified', 'The brought backup has no valid list');
+  const bad = await partsBad(dir, m);
+  if (bad) throw new BackupError(409, 'not_verified', bad);
+  m.mac = macOf(m, backupKey(true)!);
+  writePrivate(path.join(dir, MANIFEST), m);
+  const all = manifests();
+  return info(all.find((x) => x.id === id) ?? m, all);
+}
+
+/** Files a sync never counts as a change: Girru's own backup bookkeeping. */
+const NOT_A_CHANGE = /^backup-[a-z-]+\.json$/;
+/**
+ * A quick fingerprint of what a backup would save (each file's name, size and
+ * change time), so sync sends only when something changed. Reads no contents.
+ */
+export function dataFingerprint(): string {
+  const h = createHash('sha256');
+  for (const [rootKind, root] of Object.entries(roots()) as Array<[Root, string]>) {
+    if (rootKind === 'config') continue;
+    const files = walk(root, rootKind).filter((f) => !(rootKind === 'data' && NOT_A_CHANGE.test(f.rel))).sort((a, b) => a.rel.localeCompare(b.rel));
+    for (const { rel, st } of files) h.update(`${rootKind}\0${rel.split(path.sep).join('/')}\0${st.size}\0${Math.floor(st.mtimeMs)}\n`);
+  }
+  return h.digest('hex');
+}
+
 /** Retention, plus folders a crashed backup left without a manifest (older than an hour). */
 export function prune(now: Date = new Date()): string[] {
   const base = workspaceBackupsDir();
@@ -608,6 +654,50 @@ async function gunzipTo(src: string, dest: string) {
  * removed first, so a restore that fails never repeats. Returns what happened.
  */
 export async function applyPendingRestore(): Promise<{ id: string; ok: boolean; error?: string } | null> {
+  const done = await applyPendingRestoreOnce();
+  settleJoin(done);
+  return done;
+}
+
+/**
+ * SB2: a new computer that brought the owner's data also got the keys that open it
+ * (they sealed keys.db and credentials.db on the first computer). They go into
+ * secrets.env only after that exact backup was put in place; otherwise they are dropped.
+ * The values it replaces are kept beside it (secrets.before-join.env), private.
+ */
+function settleJoin(done: { id: string; ok: boolean } | null): void {
+  const file = path.join(dataRoot(), JOIN_FILE);
+  if (!fs.existsSync(file)) return;
+  try {
+    const carried = readJson<{ backupId?: unknown; secrets?: Record<string, unknown> }>(file);
+    if (!done || !done.ok || !carried || carried.backupId !== done.id || !carried.secrets) return;
+    const values = new Map<string, string>();
+    for (const name of CARRIED_SECRETS) {
+      const v = carried.secrets[name];
+      if (typeof v !== 'string' || v.length < 32 || v.length > 512 || !/^[\x21-\x7e]+$/.test(v)) return;
+      values.set(name, v);
+    }
+    const target = path.join(dataRoot(), 'secrets.env');
+    let text = '';
+    try { text = fs.readFileSync(target, 'utf8'); } catch { /* a new computer may have none yet */ }
+    if (text) { fs.writeFileSync(path.join(dataRoot(), 'secrets.before-join.env'), text, { mode: 0o600 }); }
+    const lines = text ? text.split(/\r?\n/) : ['# Girru secrets: created automatically, private to this user (0600).'];
+    const seen = new Set<string>();
+    const next = lines.map((line) => {
+      const m = /^\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=/.exec(line);
+      if (!m || !values.has(m[1])) return line;
+      seen.add(m[1]);
+      return `${m[1]}=${values.get(m[1])}`;
+    });
+    while (next.length && next[next.length - 1] === '') next.pop();
+    for (const [k, v] of values) if (!seen.has(k)) next.push(`${k}=${v}`);
+    const tmp = `${target}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, next.join('\n') + '\n', { mode: 0o600 });
+    fs.renameSync(tmp, target);
+  } finally { fs.rmSync(file, { force: true }); }
+}
+
+async function applyPendingRestoreOnce(): Promise<{ id: string; ok: boolean; error?: string } | null> {
   assertNoRawProtectedMemoryCopy();
   const marker = path.join(dataRoot(), RESTORE_MARKER);
   const ask = readJson<{ id?: unknown; folder?: unknown }>(marker);

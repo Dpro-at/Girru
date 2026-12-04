@@ -60,7 +60,7 @@ test('destinations: the page can list/add/push/test/remove a place, and secrets 
  const proj=backupsResponse('/api/backups/destinations',200,raw);
  assert.equal(proj.destinations.length,1);
  const d=proj.destinations[0];
- assert.deepEqual(Object.keys(d).sort(),['config','createdAt','enabled','folder','id','label','status','type']);
+ assert.deepEqual(Object.keys(d).sort(),['config','createdAt','enabled','folder','id','label','status','sync','type']);
  assert.equal(d.folder,'/Volumes/Drive');assert.deepEqual(d.config,{folder:'/Volumes/Drive'});assert.equal(d.status.backups,2);
  assert.ok(!JSON.stringify(proj).includes('nope'));assert.ok(!JSON.stringify(proj).includes('cred_x'));assert.ok(!JSON.stringify(proj).includes('password'));
  // A remote place shows its non-secret settings; its secret fields are stripped even if present in config.

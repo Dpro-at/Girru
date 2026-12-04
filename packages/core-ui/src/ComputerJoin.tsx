@@ -1,4 +1,5 @@
 import type React from 'react';
+import {COMPUTER_JOINED_EVENT} from './BackupSync';
 import {useEffect, useRef, useState} from 'react';
 import type {SessionClient} from './session';
 import {Sheet} from './desktop-ui';
@@ -94,6 +95,8 @@ export function AddThisComputer({client, status, knownName}: {client: SessionCli
   const [ended, setEnded] = useState<'refused' | 'late' | null>(null);
   useEffect(() => {
     if (waiting) { if (waitStarted.current === null) waitStarted.current = Date.now(); setEnded(null); return; }
+    // SB2: your other computer said Allow: this computer now brings your data from it (JoinBring).
+    if (waitStarted.current !== null && status?.view?.deviceStatus === 'approved') { waitStarted.current = null; window.dispatchEvent(new Event(COMPUTER_JOINED_EVENT)); return; }
     if (waitStarted.current !== null && status !== undefined && status?.view?.deviceStatus !== 'approved') { setEnded(Date.now() - waitStarted.current >= 9 * 60_000 ? 'late' : 'refused'); waitStarted.current = null; }
   }, [waiting, status?.view?.deviceStatus]);
   if (ended && !flow) return <div className="computer-join" role="alert">

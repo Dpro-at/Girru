@@ -8,6 +8,9 @@
  *   POST   /api/backups/:id/restore  backs up first, then restarts into that backup
  *   POST   /api/backups/:id/show     shows the backup in Finder / Explorer
  *   DELETE /api/backups/:id          deletes one backup
+ *   GET    /api/backups/sync         SYNC-BACKUP-01: the sync place, last sync and from which computer
+ *   POST   /api/backups/sync         { keep?: 'here' | 'there' } sync now (may restart to bring newer data); { onlySend: true } never brings (MCP)
+ *   PUT    /api/backups/destinations/:destId/sync  { on } only one place syncs; returns the previous one for Undo
  */
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { execFile } from 'node:child_process';
@@ -16,7 +19,8 @@ import { dbDriver } from '../../db/pg/config.js';
 import { handleError } from '../error-handler.js';
 import { requestRestart } from '../restart-request.js';
 import { BackupError, backUpNow, backupStatus, deleteBackup, getBackup, requestRestore, setBackupsFolder, setBackupKeepDays, type BackupKind } from '../../services/backups.js';
-import { addDestination, listDestinations, pushToDestination, removeDestination, testDestination, testDestinationConfig } from '../../services/backup-destinations.js';
+import { addDestination, listDestinations, pushToDestination, removeDestination, setSyncDestination, testDestination, testDestinationConfig } from '../../services/backup-destinations.js';
+import { moveHere, standBy, syncNow, syncStatus } from '../../services/backup-sync.js';
 import { startCloudConnect, pollCloudConnect, cancelCloudConnect } from '../../services/cloud-connect.js';
 import { listSshHostsWithKey } from '../../discovery/service.js';
 
@@ -88,6 +92,70 @@ export async function backupRoutes(fastify: FastifyInstance) {
   });
   fastify.post<{ Params: { destId: string }; Body: { backupId?: unknown } | undefined }>('/api/backups/destinations/:destId/push', async (request, reply) => {
     try { getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; const bid = typeof request.body?.backupId === 'string' ? request.body.backupId : undefined; return { destination: await pushToDestination(request.params.destId, bid) }; } catch (err) { return fail(reply, err, 'Push'); }
+  });
+
+  // Sync (SYNC-BACKUP-01): one place syncs the whole workspace between the owner's computers.
+  fastify.get('/api/backups/sync', async (request, reply) => {
+    try { getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; return await syncStatus(); } catch (err) { return fail(reply, err, 'Sync status'); }
+  });
+  fastify.post<{ Body: { keep?: unknown; onlySend?: unknown; move?: unknown; force?: unknown; standby?: unknown } | undefined }>('/api/backups/sync', async (request, reply) => {
+    try {
+      getUserIdFromRequest(request);
+      if (!sqliteOnly(reply)) return;
+      const keep = request.body?.keep, onlySend = request.body?.onlySend;
+      const { move, force, standby } = request.body ?? {};
+      // SB3a: Move work here (force: the other computer did not answer, use the last sync), or Not now.
+      if (move !== undefined || force !== undefined || standby !== undefined) {
+        const others = Object.keys(request.body ?? {}).filter((k) => !['move', 'force', 'standby'].includes(k));
+        if (others.length) return reply.code(400).send({ error: 'move or standby, alone', code: 'invalid_move' });
+        if (standby === true && move === undefined && force === undefined) return standBy();
+        if (move !== true || (force !== undefined && force !== true) || standby !== undefined) return reply.code(400).send({ error: 'move is true; force is true or left out', code: 'invalid_move' });
+        const r = await moveHere(force === true);
+        return r.result === 'brought' ? { ...r, restarting: requestRestart() } : r;
+      }
+      if (keep !== undefined && keep !== 'here' && keep !== 'there') return reply.code(400).send({ error: "keep must be 'here' or 'there'", code: 'invalid_keep' });
+      if (onlySend !== undefined && (onlySend !== true || keep !== undefined)) return reply.code(400).send({ error: 'onlySend is true, without keep', code: 'invalid_only_send' });
+      // The MCP tool sends only: bringing data replaces the owner's, so only the owner does it.
+      const r = await syncNow(onlySend ? 'agent' : 'button', keep);
+      return r.result === 'brought' ? { ...r, restarting: requestRestart() } : r;
+    } catch (err) { return fail(reply, err, 'Sync'); }
+  });
+  // SYNC-BACKUP-01 SB2: a new computer brings the owner's data from the computer that allowed it.
+  const joinFail = (reply: FastifyReply, err: unknown) => {
+    const m = err instanceof Error ? err.message : '';
+    if (/^account_[a-z_]{1,60}$/.test(m)) return reply.code(409).send({ error: 'Your other computer could not be reached. Try again.', code: m });
+    return fail(reply, err, 'Bring your data');
+  };
+  fastify.get('/api/backups/join', async (request, reply) => {
+    try {
+      getUserIdFromRequest(request);
+      if (!sqliteOnly(reply)) return;
+      const { actorOf } = await import('../../auth/auth-gate.js');
+      const { dproAccountRuntime } = await import('../../accounts/runtime.js');
+      const actor = actorOf(request);
+      if (!actor) return reply.code(401).send({ error: 'Sign in first', code: 'unauthorized' });
+      return { from: await dproAccountRuntime().joinSource(actor).catch(() => null) };
+    } catch (err) { return joinFail(reply, err); }
+  });
+  fastify.post<{ Body: { deviceId?: unknown; confirmed?: unknown } | undefined }>('/api/backups/join', async (request, reply) => {
+    try {
+      getUserIdFromRequest(request);
+      if (!sqliteOnly(reply)) return;
+      const { actorOf } = await import('../../auth/auth-gate.js');
+      const { dproAccountRuntime } = await import('../../accounts/runtime.js');
+      const actor = actorOf(request);
+      if (!actor) return reply.code(401).send({ error: 'Sign in first', code: 'unauthorized' });
+      const r = await dproAccountRuntime().bringFromComputer(actor, request.body ?? {});
+      return r.result === 'brought' ? { ...r, restarting: requestRestart() } : r;
+    } catch (err) { return joinFail(reply, err); }
+  });
+  fastify.put<{ Params: { destId: string }; Body: { on?: unknown } | undefined }>('/api/backups/destinations/:destId/sync', async (request, reply) => {
+    try {
+      getUserIdFromRequest(request);
+      if (!sqliteOnly(reply)) return;
+      if (typeof request.body?.on !== 'boolean') return reply.code(400).send({ error: 'on must be true or false', code: 'invalid_on' });
+      return await setSyncDestination(request.params.destId, request.body.on);
+    } catch (err) { return fail(reply, err, 'Sync place'); }
   });
 
   fastify.post<{ Params: { id: string } }>('/api/backups/:id/restore', async (request, reply) => {

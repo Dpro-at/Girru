@@ -158,6 +158,9 @@ async function shutdown(code = 0): Promise<void> {
   const force = setTimeout(() => { try { (fastify.server as { closeAllConnections?: () => void }).closeAllConnections?.(); } catch { /* already closed */ } }, 5000);
   force.unref();
   try {
+    // SYNC-BACKUP-01: a normal close sends what changed to the sync place (bounded). A restart does not:
+    // it is a restore or an update, and the next start syncs.
+    if (code === 0) await import('../services/backup-sync.js').then((m) => m.syncOnQuit()).catch(() => undefined);
     await stopSubscriptionProcesses();
     // Closing Fastify runs channel transport shutdown hooks before process exit.
     await stopAutomaticProjectImports();

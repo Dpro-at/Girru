@@ -30,8 +30,9 @@ import { createHash, randomBytes } from 'node:crypto';
 import { v4 as uuidv4 } from 'uuid';
 import { pipeline } from 'node:stream/promises';
 import { dataRoot, realish } from '../config/data-root.js';
-import { BackupError, backupStatus, getBackup, workspaceName } from './backups.js';
-import { encryptBackupArchive } from './backup-archive.js';
+import { BackupError, backupStatus, getBackup, workspaceName, workspaceBackupsDir, adoptBroughtBackup } from './backups.js';
+import { encryptBackupArchive, decryptBackupArchive, readArchiveMeta } from './backup-archive.js';
+import { thisComputerLabel } from '../accounts/this-computer.js';
 import { getCredentialVault } from '../encryption/credential-vault.js';
 import { nodeHttpTransport, readText, drain, type HttpTransport } from './net/http-client.js';
 import { ssh2SftpTransport, type SftpTransport } from './net/sftp-client.js';
@@ -68,6 +69,8 @@ export interface Destination {
   credentialId: string | null;
   enabled: boolean;
   createdAt: string;
+  /** SYNC-BACKUP-01: this place also syncs the whole workspace between the owner's computers (at most one place). */
+  sync?: boolean;
 }
 export interface DestinationView extends Destination { status: DestinationStatus }
 
@@ -76,10 +79,14 @@ const STATE_FILE = 'backup-destinations-state.json';
 const APP_SETTINGS_SQL = 'CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)';
 const ID_RE = /^[0-9a-f-]{36}$/i;
 const REMOTE_DIR = 'girru-offsite';
+/** SYNC-BACKUP-01: the one folder every computer of the owner reads and writes on a sync place. */
+export const SYNC_DIR = 'girru-sync';
 /** A backup blob or its sidecar; the only names a place ever holds (plus a throwaway probe). */
 const NAME_RE = /^[0-9]{8}-[0-9]{6}-[a-z-]+\.gbk(\.meta\.json)?$/;
+/** SB3a: the one other name a sync place holds: which computer is working now. */
+export const ACTIVE_FILE = 'girru-active.json';
 function assertName(name: string): string {
-  if (!NAME_RE.test(name) && !name.startsWith('.probe-')) throw new BackupError(400, 'invalid_name', 'Bad backup name');
+  if (!NAME_RE.test(name) && !name.startsWith('.probe-') && name !== ACTIVE_FILE) throw new BackupError(400, 'invalid_name', 'Bad backup name');
   return name;
 }
 
@@ -218,7 +225,7 @@ const folderAdapter: Adapter = {
 function assertRealBase(dest: Destination, base: string): void {
   const folder = dest.config.folder;
   try {
-    const expected = path.join(fs.realpathSync(folder), REMOTE_DIR, workspaceName());
+    const expected = path.join(fs.realpathSync(folder), REMOTE_DIR, placeFolder(dest));
     if (fs.realpathSync(base) !== expected) throw new BackupError(400, 'invalid_destination', 'The backup folder on the place is not where it should be');
   } catch (err) {
     if (err instanceof BackupError) throw err;
@@ -226,11 +233,11 @@ function assertRealBase(dest: Destination, base: string): void {
   }
 }
 
-/** The folder a place writes into: <chosen folder>/girru-offsite/<workspace>. One workspace never mixes with another. */
+/** The folder a place writes into: <chosen folder>/girru-offsite/<workspace> (or …/girru-sync on the sync place). One workspace never mixes with another. */
 function folderBase(dest: Destination): string {
   const folder = dest.config.folder;
   if (!folder) throw new BackupError(400, 'invalid_destination', 'This place has no folder');
-  return path.join(folder, REMOTE_DIR, workspaceName());
+  return path.join(folder, REMOTE_DIR, placeFolder(dest));
 }
 function folderTarget(dest: Destination, name: string): string {
   assertName(name);
@@ -243,7 +250,9 @@ function folderTarget(dest: Destination, name: string): string {
 // --- remote helpers (shared by the HTTP and SFTP adapters) -------------------
 
 /** The path segments every remote place nests its blobs under. */
-const remoteParts = (): string[] => [REMOTE_DIR, workspaceName()];
+const remoteParts = (dest: Destination): string[] => [REMOTE_DIR, placeFolder(dest)];
+/** This computer's own folder, or the shared sync folder when the place syncs (SYNC-BACKUP-01). */
+function placeFolder(dest: Destination): string { return dest.sync ? SYNC_DIR : workspaceName(); }
 
 /** Prove a remote place is writable: put a throwaway probe and remove it. */
 async function remoteProbe(adapter: Adapter, dest: Destination): Promise<void> {
@@ -266,7 +275,7 @@ function webdavAuth(dest: Destination, creds: Record<string, string>): Record<st
 const trimSlash = (s: string) => s.replace(/\/+$/, '');
 function webdavBaseUrl(dest: Destination): string {
   let u = trimSlash(dest.config.url);
-  for (const s of remoteParts()) u += '/' + encodeURIComponent(s);
+  for (const s of remoteParts(dest)) u += '/' + encodeURIComponent(s);
   return u;
 }
 function webdavObjUrl(dest: Destination, name: string): string { return webdavBaseUrl(dest) + '/' + encodeURIComponent(assertName(name)); }
@@ -285,7 +294,7 @@ const webdavAdapter: Adapter = {
   async ensure(dest) {
     // Create girru-offsite and the workspace collection, parents first.
     let u = trimSlash(dest.config.url);
-    for (const s of remoteParts()) {
+    for (const s of remoteParts(dest)) {
       u += '/' + encodeURIComponent(s);
       const res = await webdavSend(dest, 'MKCOL', u);
       await drain(res.body);
@@ -325,7 +334,7 @@ const webdavAdapter: Adapter = {
 
 function s3Prefix(dest: Destination): string {
   const p = dest.config.prefix ? dest.config.prefix.replace(/^\/+|\/+$/g, '') + '/' : '';
-  return `${p}${REMOTE_DIR}/${workspaceName()}/`;
+  return `${p}${REMOTE_DIR}/${placeFolder(dest)}/`;
 }
 const s3Key = (dest: Destination, name: string) => s3Prefix(dest) + assertName(name);
 async function s3Send(dest: Destination, method: string, opts: { key?: string; query?: Record<string, string>; payloadSha256: string; bodyFile?: string }) {
@@ -375,7 +384,7 @@ const s3Adapter: Adapter = {
 
 function sftpRemoteDir(dest: Destination): string {
   const root = trimSlash(dest.config.path ?? '');
-  return (root ? root + '/' : '') + remoteParts().join('/');
+  return (root ? root + '/' : '') + remoteParts(dest).join('/');
 }
 const sftpRemotePath = (dest: Destination, name: string) => sftpRemoteDir(dest) + '/' + assertName(name);
 async function sftpConnect(dest: Destination) {
@@ -429,8 +438,8 @@ const sftpAdapter: Adapter = {
 // refresh token + app id live in the vault; an access token is refreshed on demand.
 
 /** The folder a Dropbox place nests its blobs under, inside the app folder root. */
-const dropboxDir = (): string => '/' + remoteParts().join('/');
-const dropboxPath = (name: string): string => dropboxDir() + '/' + assertName(name);
+const dropboxDir = (dest: Destination): string => '/' + remoteParts(dest).join('/');
+const dropboxPath = (dest: Destination, name: string): string => dropboxDir(dest) + '/' + assertName(name);
 async function dropboxToken(dest: Destination): Promise<string> {
   const creds = await credsFor(dest);
   try { return await dropboxAccessToken(creds, TRANSPORTS.http); }
@@ -441,22 +450,22 @@ const dropboxAdapter: Adapter = {
   async ensure(dest) { await remoteProbe(dropboxAdapter, dest); },
   async put(dest, name, localFile) {
     const tok = await dropboxToken(dest);
-    try { await dropboxUpload(dropboxPath(name), localFile, tok, TRANSPORTS.http); }
+    try { await dropboxUpload(dropboxPath(dest, name), localFile, tok, TRANSPORTS.http); }
     catch (e) { throw asPlaceError(e, 'Dropbox did not accept the backup'); }
   },
   async get(dest, name, localFile) {
     const tok = await dropboxToken(dest);
-    try { await dropboxDownload(dropboxPath(name), localFile, tok, TRANSPORTS.http); }
+    try { await dropboxDownload(dropboxPath(dest, name), localFile, tok, TRANSPORTS.http); }
     catch (e) { throw asPlaceError(e, 'The backup is not on Dropbox'); }
   },
   async list(dest) {
     const tok = await dropboxToken(dest);
-    try { return (await dropboxList(dropboxDir(), tok, TRANSPORTS.http)).filter((n) => NAME_RE.test(n)); }
+    try { return (await dropboxList(dropboxDir(dest), tok, TRANSPORTS.http)).filter((n) => NAME_RE.test(n)); }
     catch { return []; }
   },
   async remove(dest, name) {
     const tok = await dropboxToken(dest);
-    try { await dropboxDelete(dropboxPath(name), tok, TRANSPORTS.http); } catch { /* already gone */ }
+    try { await dropboxDelete(dropboxPath(dest, name), tok, TRANSPORTS.http); } catch { /* already gone */ }
   },
 };
 /** Carry a known HTTP status from the Dropbox client onto a BackupError, else a generic place error. */
@@ -482,9 +491,10 @@ async function driveToken(dest: Destination): Promise<string> {
 }
 /** The app folder's id, found-or-made from the workspace path; cached on the place so one push resolves it once. */
 async function driveDirId(dest: Destination, token: string): Promise<string> {
-  if (dest.config.driveFolderId) return dest.config.driveFolderId;
-  const id = await driveResolveDir(remoteParts(), token, TRANSPORTS.http, true);
-  dest.config.driveFolderId = id;
+  const cache = dest.sync ? 'driveSyncFolderId' : 'driveFolderId';
+  if (dest.config[cache]) return dest.config[cache];
+  const id = await driveResolveDir(remoteParts(dest), token, TRANSPORTS.http, true);
+  dest.config[cache] = id;
   return id;
 }
 const driveAdapter: Adapter = {
@@ -520,28 +530,28 @@ async function onedriveToken(dest: Destination): Promise<string> {
   catch (e) { throw new BackupError(502, 'no_credentials', e instanceof Error ? e.message.slice(0, 160) : 'This OneDrive place could not sign in'); }
 }
 /** The app-folder path segments for one blob, e.g. ["girru-offsite", "<workspace>", "<name>"]. */
-const onedriveParts = (name: string): string[] => [...remoteParts(), assertName(name)];
+const onedriveParts = (dest: Destination, name: string): string[] => [...remoteParts(dest), assertName(name)];
 const onedriveAdapter: Adapter = {
   type: 'onedrive',
   async ensure(dest) { await remoteProbe(onedriveAdapter, dest); },
   async put(dest, name, localFile) {
     const tok = await onedriveToken(dest);
-    try { await onedriveUpload(onedriveParts(name), localFile, tok, TRANSPORTS.http); }
+    try { await onedriveUpload(onedriveParts(dest, name), localFile, tok, TRANSPORTS.http); }
     catch (e) { throw asPlaceError(e, 'OneDrive did not accept the backup'); }
   },
   async get(dest, name, localFile) {
     const tok = await onedriveToken(dest);
-    try { await onedriveDownload(onedriveParts(name), localFile, tok, TRANSPORTS.http); }
+    try { await onedriveDownload(onedriveParts(dest, name), localFile, tok, TRANSPORTS.http); }
     catch (e) { throw asPlaceError(e, 'The backup is not on OneDrive'); }
   },
   async list(dest) {
     const tok = await onedriveToken(dest);
-    try { return (await onedriveList(remoteParts(), tok, TRANSPORTS.http)).filter((n) => NAME_RE.test(n)); }
+    try { return (await onedriveList(remoteParts(dest), tok, TRANSPORTS.http)).filter((n) => NAME_RE.test(n)); }
     catch { return []; }
   },
   async remove(dest, name) {
     const tok = await onedriveToken(dest);
-    try { await onedriveDelete(onedriveParts(name), tok, TRANSPORTS.http); } catch { /* already gone */ }
+    try { await onedriveDelete(onedriveParts(dest, name), tok, TRANSPORTS.http); } catch { /* already gone */ }
   },
 };
 
@@ -778,6 +788,7 @@ export async function pushToDestination(id: string, backupId?: string): Promise<
   try {
     const blob = path.join(staging, `${target.id}.gbk`);
     const meta = await encryptBackupArchive(target.id, target.dir, blob);
+    addOrigin(`${blob}.meta.json`);
     await adapter.ensure(dest);
     await adapter.put(dest, `${target.id}.gbk`, blob);
     await adapter.put(dest, `${target.id}.gbk.meta.json`, `${blob}.meta.json`);
@@ -786,7 +797,7 @@ export async function pushToDestination(id: string, backupId?: string): Promise<
     await adapter.get(dest, `${target.id}.gbk`, check);
     const got = await fileSha256(check);
     if (got !== meta.cipherSha256) throw new BackupError(502, 'verify_failed', 'The place did not store the backup correctly');
-    const kept = await mirrorRetention(dest, adapter);
+    const kept = dest.sync ? await syncRetention(dest, adapter) : await mirrorRetention(dest, adapter);
     patchStatus(id, { lastOkAt: new Date().toISOString(), lastVerifiedAt: new Date().toISOString(), lastError: null, lastErrorAt: null, backups: kept });
   } catch (err) {
     const msg = err instanceof Error ? err.message.slice(0, 200) : 'The backup could not be sent';
@@ -814,6 +825,167 @@ async function mirrorRetention(dest: Destination, adapter: Adapter): Promise<num
     }
   }
   return ids.size;
+}
+
+/** SYNC-BACKUP-01: how many backups the shared sync folder keeps, from every computer together. */
+export const SYNC_KEEP = 10;
+/**
+ * The sync folder holds every computer's backups, so a computer must never remove
+ * another's backup only because it is not local: keep the newest SYNC_KEEP, oldest go.
+ */
+async function syncRetention(dest: Destination, adapter: Adapter): Promise<number> {
+  const ids = (await adapter.list(dest)).map((n) => /^([0-9]{8}-[0-9]{6}-[a-z-]+)\.gbk$/.exec(n)?.[1]).filter((x): x is string => !!x).sort().reverse();
+  for (const old of ids.slice(SYNC_KEEP)) {
+    await adapter.remove(dest, `${old}.gbk`).catch(() => undefined);
+    await adapter.remove(dest, `${old}.gbk.meta.json`).catch(() => undefined);
+  }
+  return Math.min(ids.length, SYNC_KEEP);
+}
+
+/** Which computer sent a backup: shown as "synced … from Mac Studio". Not secret, not trusted for anything else. */
+export interface BackupOrigin { computer: string; instance: string }
+function thisInstance(): string {
+  try { const id = (JSON.parse(fs.readFileSync(path.join(dataRoot(), 'instance.json'), 'utf8')) as { id?: unknown }).id; return typeof id === 'string' && /^[0-9a-f-]{8,}$/i.test(id) ? id.slice(0, 8) : 'local'; } catch { return 'local'; }
+}
+export function thisOrigin(): BackupOrigin { return { computer: thisComputerLabel().slice(0, 80), instance: thisInstance() }; }
+function addOrigin(metaFile: string): void {
+  const meta = JSON.parse(fs.readFileSync(metaFile, 'utf8')) as Record<string, unknown>;
+  writePrivate(metaFile, { ...meta, origin: thisOrigin() });
+}
+function cleanOrigin(o: unknown): BackupOrigin | null {
+  const r = o as Partial<BackupOrigin> | null;
+  if (!r || typeof r.computer !== 'string' || typeof r.instance !== 'string') return null;
+  const computer = r.computer.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80);
+  return computer && /^[0-9a-z-]{1,40}$/i.test(r.instance) ? { computer, instance: r.instance } : null;
+}
+
+// --- sync (SYNC-BACKUP-01) -----------------------------------------------------
+
+/** The place that syncs, if one does. */
+export async function syncDestination(): Promise<Destination | null> {
+  return (await loadDestinations()).find((d) => d.sync === true) ?? null;
+}
+
+/**
+ * Turn sync on for one place (and off on every other: only one place syncs), or
+ * off for it. Returns the place that synced before, for Undo.
+ */
+export async function setSyncDestination(placeId: string, on: boolean): Promise<{ syncId: string | null; previous: string | null }> {
+  if (!ID_RE.test(placeId)) throw new BackupError(404, 'not_found', 'Place not found');
+  const list = await loadDestinations();
+  if (!list.some((d) => d.id === placeId)) throw new BackupError(404, 'not_found', 'Place not found');
+  const previous = list.find((d) => d.sync === true)?.id ?? null;
+  // Turning it off on a place that does not sync changes nothing.
+  const id = on ? placeId : previous === placeId ? null : previous;
+  for (const d of list) { if (d.id === id) d.sync = true; else delete d.sync; }
+  if (id !== null) {
+    // Make sure the shared folder can be made before saying yes.
+    const dest = list.find((d) => d.id === id)!;
+    await adapterFor(dest).ensure(dest);
+  }
+  await saveDestinations(list);
+  return { syncId: id, previous };
+}
+
+export interface PlaceBackup { id: string; createdAt: string; origin: BackupOrigin | null }
+/** The backups on the sync place, newest first, each with the computer that sent it. */
+export async function listSyncBackups(dest: Destination): Promise<PlaceBackup[]> {
+  const adapter = adapterFor(dest);
+  const ids = (await adapter.list(dest)).map((n) => /^([0-9]{8}-[0-9]{6}-[a-z-]+)\.gbk$/.exec(n)?.[1]).filter((x): x is string => !!x && LOCAL_ID.test(x));
+  const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'girru-sync-list-'));
+  const out: PlaceBackup[] = [];
+  try {
+    for (const id of ids) {
+      const file = path.join(staging, `${id}.meta.json`);
+      try {
+        await adapter.get(dest, `${id}.gbk.meta.json`, file);
+        const meta = readArchiveMeta(file);
+        if (meta.id !== id) continue;
+        out.push({ id, createdAt: meta.createdAt, origin: cleanOrigin((meta as unknown as { origin?: unknown }).origin) });
+      } catch { /* a half-sent or foreign file is skipped */ }
+    }
+  } finally { fs.rmSync(staging, { recursive: true, force: true }); }
+  return out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+const LOCAL_ID = /^\d{8}-\d{6}-(daily|manual|before-update|before-restore)$/;
+
+/**
+ * Bring one backup from the sync place into this computer's backups: download,
+ * decrypt (the seal proves it was made with this owner's key), check every part
+ * and sign it for this workspace. Nothing in the data folder changes here.
+ */
+/**
+ * SB3a: which computer works on the owner's Girru now. A hint for the owner's own
+ * computers, not a lock or a secret: it holds a computer name and times only.
+ */
+export interface ActiveMarker { computer: string; instance: string; at: string; lastSyncAt: string | null; released: boolean }
+export async function readActive(dest: Destination): Promise<ActiveMarker | null> {
+  const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'girru-sync-active-'));
+  try {
+    const file = path.join(staging, ACTIVE_FILE);
+    try { await adapterFor(dest).get(dest, ACTIVE_FILE, file); } catch { return null; }
+    // One open file: size checked on it, then at most 4 KB read from it (no check-then-read race, no large read).
+    const fd = fs.openSync(file, 'r');
+    let raw: Buffer;
+    try {
+      if (fs.fstatSync(fd).size > 4096) return null;
+      const buf = Buffer.alloc(4097);
+      const n = fs.readSync(fd, buf, 0, 4097, 0);
+      if (n > 4096) return null;
+      raw = buf.subarray(0, n);
+    } finally { fs.closeSync(fd); }
+    const v = JSON.parse(raw.toString('utf8')) as Partial<ActiveMarker>;
+    if (typeof v.computer !== 'string' || typeof v.instance !== 'string' || typeof v.at !== 'string' || Number.isNaN(Date.parse(v.at))) return null;
+    return { computer: v.computer.slice(0, 80), instance: v.instance.slice(0, 64), at: v.at, lastSyncAt: typeof v.lastSyncAt === 'string' && !Number.isNaN(Date.parse(v.lastSyncAt)) ? v.lastSyncAt : null, released: v.released === true };
+  } catch { return null; } finally { fs.rmSync(staging, { recursive: true, force: true }); }
+}
+export async function writeActive(dest: Destination, released: boolean, lastSyncAt: string | null): Promise<void> {
+  const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'girru-sync-active-'));
+  try {
+    const file = path.join(staging, ACTIVE_FILE);
+    const me = thisOrigin();
+    fs.writeFileSync(file, JSON.stringify({ computer: me.computer, instance: me.instance, at: new Date().toISOString(), lastSyncAt, released }), { mode: 0o600 });
+    await adapterFor(dest).put(dest, ACTIVE_FILE, file);
+  } finally { fs.rmSync(staging, { recursive: true, force: true }); }
+}
+
+/** SYNC-BACKUP-01 SB2: which of the owner's keys sealed a backup on the place (read from the label; only used to pick the key to hand over). */
+export async function placeKeyId(dest: Destination, backupId: string): Promise<string> {
+  if (!LOCAL_ID.test(backupId)) throw new BackupError(400, 'invalid_name', 'Bad backup name');
+  const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'girru-sync-meta-'));
+  try {
+    const file = path.join(staging, 'meta.json');
+    await adapterFor(dest).get(dest, `${backupId}.gbk.meta.json`, file);
+    return readArchiveMeta(file).keyId;
+  } finally { fs.rmSync(staging, { recursive: true, force: true }); }
+}
+
+/** SB2: the place's sign-in, only to hand it to the owner's own new computer over the sealed computer link. */
+export async function placeSignIn(dest: Destination): Promise<Record<string, string>> { return credsFor(dest); }
+
+/** SB2: use a place on this computer for one step without saving it: its sign-in is kept only for that step. */
+export async function withPlaceSignIn<T>(ownerId: string, dest: Destination, secret: Record<string, string>, fn: (d: Destination) => Promise<T>): Promise<T> {
+  const credentialId = Object.keys(secret).length ? await storeSecret(ownerId, dest.id, secret) : null;
+  try { return await fn({ ...dest, credentialId }); } finally { await forgetSecret(credentialId); }
+}
+
+export async function bringFromPlace(dest: Destination, backupId: string, keys?: { getKey(id: string): Promise<Buffer> }): Promise<void> {
+  if (!LOCAL_ID.test(backupId)) throw new BackupError(400, 'invalid_name', 'Bad backup name');
+  const target = path.join(workspaceBackupsDir(), backupId);
+  if (fs.existsSync(target)) return; // already here (this computer sent it, or brought it before)
+  const adapter = adapterFor(dest);
+  const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'girru-sync-bring-'));
+  try {
+    const blob = path.join(staging, `${backupId}.gbk`);
+    await adapter.get(dest, `${backupId}.gbk`, blob);
+    await adapter.get(dest, `${backupId}.gbk.meta.json`, `${blob}.meta.json`);
+    const meta = readArchiveMeta(`${blob}.meta.json`);
+    fs.mkdirSync(workspaceBackupsDir(), { recursive: true, mode: 0o700 });
+    try { await decryptBackupArchive(blob, meta, target, keys as Parameters<typeof decryptBackupArchive>[3], backupId); }
+    catch (err) { throw new BackupError(409, 'cannot_open', err instanceof Error && /key/i.test(err.message) ? 'This computer does not have the key for that backup yet' : 'The backup on the place could not be opened'); }
+    try { await adoptBroughtBackup(backupId); }
+    catch (err) { fs.rmSync(target, { recursive: true, force: true }); throw err; }
+  } finally { fs.rmSync(staging, { recursive: true, force: true }); }
 }
 
 function listLocalBackupIds(): string[] {
