@@ -924,8 +924,16 @@ export async function readActive(dest: Destination): Promise<ActiveMarker | null
   try {
     const file = path.join(staging, ACTIVE_FILE);
     try { await adapterFor(dest).get(dest, ACTIVE_FILE, file); } catch { return null; }
-    const raw = fs.readFileSync(file);
-    if (raw.length > 4096) return null;
+    // One open file: size checked on it, then at most 4 KB read from it (no check-then-read race, no large read).
+    const fd = fs.openSync(file, 'r');
+    let raw: Buffer;
+    try {
+      if (fs.fstatSync(fd).size > 4096) return null;
+      const buf = Buffer.alloc(4097);
+      const n = fs.readSync(fd, buf, 0, 4097, 0);
+      if (n > 4096) return null;
+      raw = buf.subarray(0, n);
+    } finally { fs.closeSync(fd); }
     const v = JSON.parse(raw.toString('utf8')) as Partial<ActiveMarker>;
     if (typeof v.computer !== 'string' || typeof v.instance !== 'string' || typeof v.at !== 'string' || Number.isNaN(Date.parse(v.at))) return null;
     return { computer: v.computer.slice(0, 80), instance: v.instance.slice(0, 64), at: v.at, lastSyncAt: typeof v.lastSyncAt === 'string' && !Number.isNaN(Date.parse(v.lastSyncAt)) ? v.lastSyncAt : null, released: v.released === true };
