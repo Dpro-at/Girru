@@ -72,7 +72,7 @@ function redactor(secrets) {
  * cwd, env (from backendEnv), secrets (values to redact), onLog(line), onExit({ code, signal }) after ready,
  * spawn (tests), readyTimeoutMs (longest silence while starting), readyMaxMs (longest start in total).
  */
-function startBackend({ node, args, cwd, env, secrets = [], onLog = () => {}, onExit = () => {}, spawn = nodeSpawn, readyTimeoutMs = READY_QUIET_MS, readyMaxMs = READY_MAX_MS, signal, deviceCustody, memoryOwnerFactory, memoryControlBootstrap }) {
+function startBackend({ node, args, cwd, env, secrets = [], onLog = () => {}, onExit = () => {}, spawn = nodeSpawn, readyTimeoutMs = READY_QUIET_MS, readyMaxMs = READY_MAX_MS, signal, deviceCustody, appUpdate, memoryOwnerFactory, memoryControlBootstrap }) {
   const redact = redactor([env.AGENT_PLAYER_LAUNCH_TOKEN, ...secrets]);
   const tail = [];
   let progress = () => {};
@@ -96,6 +96,17 @@ function startBackend({ node, args, cwd, env, secrets = [], onLog = () => {}, on
     stream.on('end', () => { if (rest) log(rest); rest = ''; });
   }
   let custodyPending=0,custodyLastId=0;
+  // APP-UPDATE-CHAT-01: an agent asks the app about its own update. Two operations only; the app decides the rest.
+  let updateLastId=0,updatePending=false;
+  child.on('message',async message=>{
+    if(!appUpdate||!message||message.type!=='app-update-request')return;
+    if(!Number.isSafeInteger(message.id)||message.id<=updateLastId||updatePending||!['check','install'].includes(message.operation))return;
+    updateLastId=message.id;updatePending=true;
+    const version=typeof message.version==='string'&&/^\d+\.\d+\.\d+$/.test(message.version)?message.version:null;
+    try{const result=await appUpdate(message.operation,version);if(child.connected)child.send({type:'app-update-response',id:message.id,result});}
+    catch(error){if(child.connected)child.send({type:'app-update-response',id:message.id,error:/^update_[a-z_]+$/.test(error?.message??'')?error.message:'update_failed'});}
+    finally{updatePending=false;}
+  });
   child.on('message',async message=>{if(!deviceCustody||!message||message.type!=='device-custody-request')return;if(!Number.isSafeInteger(message.id)||message.id<=custodyLastId||custodyPending>=8||typeof message.operation!=='string'||JSON.stringify(message).length>270000)return;custodyLastId=message.id;custodyPending++;try{const result=await deviceCustody(message.operation,message.input);if(child.connected)child.send({type:'device-custody-response',id:message.id,result});}catch(error){if(child.connected)child.send({type:'device-custody-response',id:message.id,error:/^device_[a-z_]+$/.test(error?.message??'')?error.message:'device_custody_refused'});}finally{custodyPending--;}});
   let exited = false;
   let timedOut = false;

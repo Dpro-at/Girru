@@ -224,6 +224,7 @@ async function startLocal() {
     const controlLaunchId=require('node:crypto').randomBytes(32).toString('base64url');
     runtime = createLocalRuntime({
       deviceCustody:deviceBroker,
+      appUpdate:agentAppUpdate,
       memoryOwnerFactory,
       memoryControlBootstrap:async()=>{if(nativeControl.kind!=='new-app-owned-control')return {control:null,selection:{selected:false,profileId:null,mode:'none'}};if(!nativeControl.isCurrent())throw new Error('memory_control_bootstrap_unavailable');const selection=await memoryOwnerFactory.selectionState(),control=await nativeControlAuthority.bootstrap({launchId:controlLaunchId});if(!nativeControl.isCurrent())throw new Error('memory_control_bootstrap_unavailable');return {control,selection};},
       node: payload.node,
@@ -556,6 +557,28 @@ function startUpdater() {
   const daily = () => { void updater.checkIfDue(); };
   setTimeout(daily, 60_000).unref?.();
   setInterval(daily, 3_600_000).unref?.();
+}
+/**
+ * APP-UPDATE-CHAT-01: what an agent may ask about Girru's own update. "check" reads the newest release and its notes;
+ * "install" runs only after the owner allowed this exact request in the chat (the engine checks that before asking),
+ * and starts the same backup → checksum → install → reopen as the Update button.
+ */
+async function agentAppUpdate(operation, version = null) {
+  if (!updater) throw new Error('update_unavailable');
+  if (operation === 'check') {
+    const v = await updater.check();
+    return { current: v.version, error: v.error || null, update: v.update ? { version: v.update.version, publishedAt: v.update.publishedAt, notes: v.update.notes, canInstall: v.update.canInstall } : null };
+  }
+  if (operation === 'install') {
+    const v = updater.view();
+    if (!v.update) throw new Error('update_none');
+    if (!v.update.canInstall) throw new Error('update_manual');
+    if (v.busy) throw new Error('update_busy');
+    if (v.update.version !== version) throw new Error('update_changed');
+    setTimeout(() => { void updater.install(); }, 1500).unref?.(); // let the agent's answer reach the chat first
+    return { started: true, version: v.update.version };
+  }
+  throw new Error('update_failed');
 }
 ipcMain.handle('dpro:app-update-state', event => fromAppPage(event) && updater ? updater.view() : null);
 ipcMain.handle('dpro:app-update-check', event => fromAppPage(event) && updater ? updater.check() : null);

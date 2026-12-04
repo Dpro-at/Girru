@@ -172,6 +172,15 @@ generated from that one definition, and the server checks every argument itself:
 |------|------|-------------|----------|
 | `credentials_save` | credentials/credentials-save.ts | Securely store credentials | 3 examples |
 
+### Girru Update Tools (2)
+
+The owner can say "update Girru" in a chat. The agent reads what is new, tells the owner, and updates only after the owner's Allow. They work only in the installed Girru app.
+
+| Tool | File | Description | Approval |
+|------|------|-------------|----------|
+| `girru_update_check` | app-update.ts | Newest Girru release and its notes (read only) | None |
+| `girru_update_install` | app-update.ts | Back up, check the download, install and reopen, the same as the top-bar Update button | Every call |
+
 ## Usage
 
 ```typescript
