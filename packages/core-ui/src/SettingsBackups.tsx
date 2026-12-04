@@ -43,7 +43,7 @@ const folderPicker=()=>typeof window==='undefined'?undefined:(window as unknown 
 function placeLocation(d:Destination):string{
  const c=d.config||{};
  if(d.type==='folder')return home(d.folder||c.folder||'');
- if(d.type==='sftp')return `${c.username?c.username+'@':''}${c.host||''}${c.port&&c.port!=='22'?':'+c.port:''}${c.path?'/'+c.path:''}`;
+ if(d.type==='sftp')return `${c.username?c.username+'@':''}${c.host||''}${c.port&&c.port!=='22'?':'+c.port:''}${c.path?(c.path.startsWith('/')?'':'/')+c.path:''}`;
  if(d.type==='webdav')return c.url||'';
  if(d.type==='s3')return `${c.bucket||''}${c.endpoint?' · '+c.endpoint.replace(/^https?:\/\//,''):''}`;
  if(d.type==='dropbox')return c.account?`${c.account} · Apps/Girru Backups`:'Apps/Girru Backups';
@@ -97,7 +97,7 @@ const err=(r:{status:number;body:unknown},fallback:string)=>{const b=r.body as {
  */
 export function SettingsBackups({client,active=true}:{client:SessionClient;active?:boolean}){
  const [status,setStatus]=useState<BackupStatus|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
- const [selected,setSelected]=useState(''),[sheet,setSheet]=useState<null|'restore'|'delete'|'folder'|'retention'|'addplace'>(null),[restarting,setRestarting]=useState<null|boolean>(null);
+ const [selected,setSelected]=useState(''),[sheet,setSheet]=useState<null|'restore'|'delete'|'folder'|'retention'|'addplace'>(null),[restarting,setRestarting]=useState<null|boolean>(null),[folderPlace,setFolderPlace]=useState<Destination|null>(null);
  const [dests,setDests]=useState<Destination[]>([]),[busyPlace,setBusyPlace]=useState('');
  const [sync,setSync]=useState<SyncStatus|null>(null),[undoSync,setUndoSync]=useState<null|{id:string;on:boolean}>(null);
  const list=useRef<HTMLDivElement>(null);
@@ -189,7 +189,7 @@ export function SettingsBackups({client,active=true}:{client:SessionClient;activ
      <div className="backups-place-actions">
       {canSync(d)&&<label className="backups-sync" title={d.sync?'This place syncs your data between your computers':'Sync your data between your computers through this place (only one place syncs)'}><input type="checkbox" checked={!!d.sync} disabled={!!busyPlace} onChange={e=>void setPlaceSync(d,e.currentTarget.checked)}/>Sync</label>}
       <button type="button" className="tool" disabled={!!busyPlace} onClick={()=>void pushPlace(d.id)} title="Send the latest backup to this place">{busyPlace===d.id?'Sending…':'Send now'}</button>
-      <details className="st-menu"><summary className="tool" title="More" aria-label="More"><UiIcon name="more" size={15}/></summary><div role="menu"><button type="button" role="menuitem" disabled={!!busyPlace} onClick={e=>{(e.currentTarget.closest('details') as HTMLDetailsElement).open=false;void removePlace(d.id);}}><UiIcon name="trash" size={14}/>Remove this place…</button></div></details>
+      <details className="st-menu"><summary className="tool" title="More" aria-label="More"><UiIcon name="more" size={15}/></summary><div role="menu">{canChangeFolder(d)&&<button type="button" role="menuitem" disabled={!!busyPlace||!!d.sync} title={d.sync?'Turn Sync off before changing the folder':undefined} onClick={e=>{(e.currentTarget.closest('details') as HTMLDetailsElement).open=false;setFolderPlace(d);}}><UiIcon name="folder" size={14}/>Change folder…</button>}<button type="button" role="menuitem" disabled={!!busyPlace} onClick={e=>{(e.currentTarget.closest('details') as HTMLDetailsElement).open=false;void removePlace(d.id);}}><UiIcon name="trash" size={14}/>Remove this place…</button></div></details>
      </div></li>;})}
    </ul>
   </section>
@@ -224,6 +224,7 @@ export function SettingsBackups({client,active=true}:{client:SessionClient;activ
   </Sheet>}
   {sheet==='folder'&&<FolderSheet client={client} status={s} onClose={()=>setSheet(null)} onSaved={async()=>{setSheet(null);setNotice('New backups go to the new folder. The old ones stay where they are.');await load();}}/>}
   {sheet==='retention'&&<RetentionSheet client={client} status={s} onClose={()=>setSheet(null)} onSaved={async(days)=>{setSheet(null);setNotice(`Backups are now kept for ${days} days. Older ones are removed, but never your last ${Math.max(3,s.keeps.min)}.`);await load();}}/>}
+  {folderPlace&&<PlaceFolderSheet client={client} place={folderPlace} onClose={()=>setFolderPlace(null)} onSaved={async()=>{setFolderPlace(null);setNotice('New backups go to the new folder. The old ones stay where they were.');await load();}}/>}
   {sheet==='addplace'&&<AddPlaceSheet client={client} onClose={()=>setSheet(null)} onSaved={async(label)=>{setSheet(null);setNotice(`Added “${label}”. Use “Send now” to copy your latest backup there.`);await load();}}/>}
  </div>;
 }
@@ -363,7 +364,7 @@ function AddPlaceSheet({client,onClose,onSaved}:{client:SessionClient;onClose:()
     <div className="backups-kgroup">Where</div>
     <div className="backups-fields">
      {field('host','Host',{autoFocus:true,placeholder:'backup.example.com','aria-label':'SFTP host'})}
-     <div className="backups-grid2">{field('port','Port',{type:'number',min:1,max:65535,'aria-label':'SFTP port'})}{field('path','Folder on the server (optional)',{placeholder:'backups','aria-label':'Remote folder'})}</div>
+     <div className="backups-grid2">{field('port','Port',{type:'number',min:1,max:65535,'aria-label':'SFTP port'})}{field('path','Folder on the server (optional)',{placeholder:'/srv/backups or backups','aria-label':'Remote folder',title:'A full path starting with / or a folder inside your home folder'})}</div>
     </div>
     <div className="backups-kgroup">Sign-in</div>
     <div className="backups-fields">
@@ -492,6 +493,32 @@ function FolderSheet({client,status,onClose,onSaved}:{client:SessionClient;statu
   <label className="backups-field"><span>Folder</span><input autoFocus value={folder} onChange={e=>setFolder(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')void save();}} aria-label="Backup folder" spellCheck={false}/></label>
   <p className="fine-print">A folder on this computer, outside the data folder. Girru makes it if it is not there, and only you can open it.{status.folder!==status.defaultFolder&&<> <button type="button" className="link" onClick={()=>setFolder(home(status.defaultFolder))}>Use the usual folder</button></>}</p>
   {cloud&&<p className="backups-alert" role="alert"><UiIcon name="alert" size={14}/>This folder syncs to the cloud. Backups hold the keys to your saved secrets.</p>}
+  {error&&<p className="backups-alert" role="alert">{error}</p>}
+ </Sheet>;
+}
+
+/** Places whose folder the owner can change (the cloud ones keep their own app folder). */
+export const canChangeFolder=(d:Pick<Destination,'type'>)=>d.type==='sftp'||d.type==='s3'||d.type==='webdav'||d.type==='folder';
+/** The folder a place keeps backups in, as the owner edits it. */
+export function placeFolderValue(d:Pick<Destination,'type'|'config'|'folder'>):string{
+ const c=d.config||{};
+ return d.type==='sftp'?c.path??'':d.type==='s3'?c.prefix??'':d.type==='webdav'?c.url??'':c.folder??d.folder??'';
+}
+const PLACE_FOLDER:Record<string,{label:string;hint:string;placeholder:string}>={
+ sftp:{label:'Folder on the server',hint:'A full path such as /srv/backups, or a folder inside the user\u2019s home folder. Empty means the home folder.',placeholder:'/srv/backups'},
+ s3:{label:'Folder in the bucket',hint:'Empty means the top of the bucket.',placeholder:'girru'},
+ webdav:{label:'Address',hint:'The same server, with the folder you want at the end.',placeholder:'https://dav.example.com/remote.php/dav/files/me'},
+ folder:{label:'Folder',hint:'A drive or NAS folder, outside the data folder.',placeholder:'/Volumes/Backup Drive'},
+};
+function PlaceFolderSheet({client,place,onClose,onSaved}:{client:SessionClient;place:Destination;onClose:()=>void;onSaved:()=>void}){
+ const [folder,setFolder]=useState(placeFolderValue(place)),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const words=PLACE_FOLDER[place.type]??PLACE_FOLDER.folder,pick=place.type==='folder'?folderPicker():undefined;
+ const required=place.type==='folder'||place.type==='webdav';
+ const save=async()=>{setBusy(true);setError('');try{const r=await client.request({method:'PUT',path:`/api/backups/destinations/${encodeURIComponent(place.id)}/folder`,body:{folder:folder.trim()}});if(r.status!==200){setError(err(r,'That folder cannot be used.'));return;}onSaved();}finally{setBusy(false);}};
+ const choose=async()=>{if(!pick)return;const got=await pick({multiple:false}).catch(()=>[] as string[]);if(got[0])setFolder(got[0]);};
+ return <Sheet title={`Where \u201c${place.label}\u201d keeps backups`} onClose={onClose} actions={<><button type="button" onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={busy||(required&&!folder.trim())} onClick={()=>void save()}>{busy?'Checking\u2026':'Use this folder'}</button></>}>
+  <label className="backups-field"><span>{words.label}</span><div className="backups-folderpick"><input autoFocus value={folder} onChange={e=>setFolder(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!busy)void save();}} placeholder={words.placeholder} aria-label={words.label} spellCheck={false} dir="ltr"/>{pick&&<button type="button" className="tool" onClick={()=>void choose()}>Choose\u2026</button>}</div></label>
+  <p className="fine-print">{words.hint} Girru checks the new folder before it is used; backups already sent stay in the old one.</p>
   {error&&<p className="backups-alert" role="alert">{error}</p>}
  </Sheet>;
 }

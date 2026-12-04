@@ -171,8 +171,8 @@ test('source boundary: only injected session transport may network; no browser s
       // The Dropbox loopback redirect URI shown in setup help — a fixed value the owner registers, never a transport target.
       assert.ok(source.includes('http://localhost:53682/'), name);
       source = source.replace('http://localhost:53682/', 'loopback-redirect-help');
-      // Two owner-entered address placeholders (WebDAV, S3 endpoint); requests still use the injected session transport.
-      assert.deepEqual(source.match(/https?:\/\/[^']+/g), ['https://dav.example.com/remote.php/dav/files/me', 'https://s3.eu-central-1.amazonaws.com']);
+      // Owner-entered address placeholders (WebDAV when adding and when changing its folder, S3 endpoint); requests still use the injected session transport.
+      assert.deepEqual(source.match(/https?:\/\/[^']+/g), ['https://dav.example.com/remote.php/dav/files/me', 'https://s3.eu-central-1.amazonaws.com', 'https://dav.example.com/remote.php/dav/files/me']);
       assert.match(source, /await client\.request\(/);
       source = source.replace(/https?:\/\/[^']+/g, 'owner-entered-address-placeholder');
     }

@@ -136,8 +136,8 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name:'workspace_backups',title:'Backups',
-    description:'Owner-session only. Girru backs up the whole data folder by itself every day at 03:00 (or on waking after it) and before every update, to a folder outside the data folder that only the owner can open; it keeps 14 days and 4 Sundays. status reads it: the folder, when the next one runs, the last one and whether it passed its check, a failure if the last try failed, and the list. Only on the owner\u2019s explicit instruction: back_up_now (one backup now; kind before_update before you update Girru). Sync (when the owner turned Sync on for one backup place, so their computers share the same data): sync_status reads which place syncs, when the last sync was and from which computer, whether this computer changed since, whether another computer sent newer data, and a failure. Only on the owner\u2019s explicit instruction: sync_now sends this computer\u2019s data to the sync place. Bringing another computer\u2019s data replaces the owner\u2019s, so the owner does it with the sync button in the footer; when newer data waits or both computers changed, tell the owner. Restoring a backup replaces the owner\u2019s data, so the owner does it in Settings \u203a Backups; this tool never restores, brings, deletes or moves backups.',
-    inputSchema:{type:'object',properties:{operation:{type:'string',enum:['status','back_up_now','sync_status','sync_now']},kind:{type:'string',enum:['manual','before_update']}},required:['operation'],additionalProperties:false},
+    description:'Owner-session only. Girru backs up the whole data folder by itself every day at 03:00 (or on waking after it) and before every update, to a folder outside the data folder that only the owner can open; it keeps 14 days and 4 Sundays. status reads it: the folder, when the next one runs, the last one and whether it passed its check, a failure if the last try failed, and the list. Only on the owner\u2019s explicit instruction: back_up_now (one backup now; kind before_update before you update Girru). Sync (when the owner turned Sync on for one backup place, so their computers share the same data): sync_status reads which place syncs, when the last sync was and from which computer, whether this computer changed since, whether another computer sent newer data, and a failure. Only on the owner\u2019s explicit instruction: sync_now sends this computer\u2019s data to the sync place. Bringing another computer\u2019s data replaces the owner\u2019s, so the owner does it with the sync button in the footer; when newer data waits or both computers changed, tell the owner. Restoring a backup replaces the owner\u2019s data, so the owner does it in Settings \u203a Backups; this tool never restores, brings, deletes or moves backups. Places (where copies go): places lists them (name, kind, folder, whether it syncs; never a sign-in); only on the owner\u2019s explicit instruction set_place_folder (id, folder) changes where one keeps backups \u2014 Girru checks the new folder first, old copies stay in the old one, the sync place keeps its folder, and Dropbox, Google Drive and OneDrive keep their own app folder. Adding or removing a place is done by the owner in Settings \u203a Backups.',
+    inputSchema:{type:'object',properties:{operation:{type:'string',enum:['status','back_up_now','sync_status','sync_now','places','set_place_folder']},kind:{type:'string',enum:['manual','before_update']},id:{type:'string',pattern:'^[0-9a-f-]{36}$',description:'place id (set_place_folder)'},folder:{type:'string',maxLength:1024,description:'the new folder (set_place_folder): SFTP a full path like /srv/backups or a folder in the home folder, S3 the folder in the bucket, WebDAV the address on the same server, drive/NAS a full path'}},required:['operation'],additionalProperties:false},
   },
   {
     name:'skill_library',title:'Skill library',
@@ -712,7 +712,7 @@ async function accountSettingsTool(args:Record<string,unknown>,{backend}:Handler
  throw new InputError('operation must be two_step, devices, sign_out_device, updates or check_updates');
 }
 
-const BACKUPS_REFUSED='Restoring, deleting or moving backups is done by the owner in Settings \u203a Backups. This tool reads the backups (status) and, on the owner\u2019s instruction, makes one now (back_up_now); sync_status reads the sync and sync_now sends this computer\u2019s data. Bringing another computer\u2019s data is the owner\u2019s, with the footer sync button.';
+const BACKUPS_REFUSED='Restoring, deleting or moving backups is done by the owner in Settings \u203a Backups. This tool reads the backups (status) and, on the owner\u2019s instruction, makes one now (back_up_now); sync_status reads the sync and sync_now sends this computer\u2019s data; places lists the backup places and set_place_folder changes where one keeps backups. Bringing another computer\u2019s data is the owner\u2019s, with the footer sync button.';
 async function workspaceBackupsTool(args:Record<string,unknown>,{backend}:HandlerDeps):Promise<ToolCallResult>{
  if(args.operation==='status'){only(args,['operation']);return ok('Backups: every day at 03:00 and before every update, kept outside the data folder.',await backend.request('GET','/api/backups'));}
  if(args.operation==='back_up_now'){
@@ -722,6 +722,19 @@ async function workspaceBackupsTool(args:Record<string,unknown>,{backend}:Handle
   return ok(obj(r.backup).checked===false?'Backed up, but a part did not pass its check: tell the owner.':'Backed up and checked.',r);
  }
  // SYNC-BACKUP-01: read the sync; send only. Bringing another computer's data is the owner's (footer button).
+ if(args.operation==='places'){
+  only(args,['operation']);
+  const r=obj(await backend.request('GET','/api/backups/destinations'));
+  const places=(Array.isArray(r.destinations)?r.destinations:[]).slice(0,50).map((d:unknown)=>{const v=obj(d),c=obj(v.config);const t=String(v.type??'');return{id:text(v.id,64),name:text(v.label,120),kind:t,folder:text(t==='sftp'?c.path:t==='s3'?c.prefix:t==='webdav'?c.url:c.folder,1024)||null,sync:v.sync===true};});
+  return ok(places.length?'Places where encrypted copies of the backups go.':'No backup places yet; the owner adds one in Settings \u203a Backups.',{places});
+ }
+ if(args.operation==='set_place_folder'){
+  only(args,['operation','id','folder']);
+  if(typeof args.id!=='string'||!/^[0-9a-f-]{36}$/.test(args.id))throw new InputError('set_place_folder needs the place id (from places)');
+  if(typeof args.folder!=='string'||args.folder.length>1024)throw new InputError('set_place_folder needs folder');
+  const r=obj(await backend.request('PUT','/api/backups/destinations/'+args.id+'/folder',{folder:args.folder.trim()}));
+  return ok('Done: new copies go to the new folder (Girru checked it). Copies already sent stay in the old one.',{place:{id:text(obj(r.destination).id,64),name:text(obj(r.destination).label,120)}});
+ }
  if(args.operation==='sync_status'){only(args,['operation']);const r=obj(await backend.request('GET','/api/backups/sync'));return ok(syncWords(r),r);}
  if(args.operation==='sync_now'){
   only(args,['operation']);

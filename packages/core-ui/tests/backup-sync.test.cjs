@@ -2,7 +2,7 @@
 require('./load.cjs');
 const {test}=require('node:test'),assert=require('node:assert/strict'),React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
 const {allowedBackups,backupsResponse}=require('../src/backups-contract.js');const {allowed}=require('../scripts/application-server.cjs');const {allowedRequest}=require('../src/session.ts');
-const {lastSyncWords,canSync}=require('../src/SettingsBackups.tsx');const {BothChangedSheet,FooterSyncButton,JoinBring,MoveWorkSheet}=require('../src/BackupSync.tsx');
+const {lastSyncWords,canSync,canChangeFolder,placeFolderValue}=require('../src/SettingsBackups.tsx');const {BothChangedSheet,FooterSyncButton,JoinBring,MoveWorkSheet}=require('../src/BackupSync.tsx');
 const did='11111111-2222-3333-4444-555555555555',bid='20261203-140500-manual';
 
 test('sync requests: only these shapes pass, in all three gates',()=>{
@@ -97,4 +97,24 @@ test('SB3a sheet: one main button; off or not answering offers the last sync ins
  assert.equal((on.match(/class="primary"/g)||[]).length,1);
  const off=renderToStaticMarkup(React.createElement(MoveWorkSheet,{computer:'Mac Studio',lastSyncAt:'2026-12-04T13:55:00.000Z',unreachable:true,busy:false,onMove(){},onNotNow(){}}));
  assert.match(off,/Use the sync from .+ and work here/);assert.match(off,/stays on Mac Studio/);
+});
+
+test('place folder: one shape passes in all three gates; the answer is the place without secrets',()=>{
+ for(const b of [{folder:'/srv/backups'},{folder:'backups'},{folder:''}]){
+  assert.ok(allowedBackups('PUT',`/api/backups/destinations/${did}/folder`,b));assert.ok(allowed('PUT',`/api/backups/destinations/${did}/folder`,b));assert.ok(allowedRequest('PUT',`/api/backups/destinations/${did}/folder`,b));
+ }
+ for(const [m,p,b] of [['POST',`/api/backups/destinations/${did}/folder`,{folder:'x'}],['PUT',`/api/backups/destinations/${did}/folder`,{folder:7}],['PUT',`/api/backups/destinations/${did}/folder`,{folder:'x',password:'y'}],['PUT',`/api/backups/destinations/${did}/folder`],['PUT','/api/backups/destinations/not-an-id/folder',{folder:'x'}],['PUT',`/api/backups/destinations/${did}/folder`,{folder:'x'.repeat(1025)}]]){
+  assert.equal(allowed(m,p,b),false,`${m} ${p}`);assert.equal(allowedRequest(m,p,b),false,`client ${m} ${p}`);
+ }
+ const r=backupsResponse(`/api/backups/destinations/${did}/folder`,200,{destination:{id:did,type:'sftp',label:'S',config:{host:'h',path:'/srv/b',password:'x'},enabled:true,createdAt:'2026-12-04T00:00:00.000Z',status:{}}});
+ assert.equal(r.destination.config.path,'/srv/b');assert.ok(!JSON.stringify(r).includes('"x"'));
+});
+
+test('place folder: which places can change it and what the sheet starts from',()=>{
+ for(const t of ['sftp','s3','webdav','folder'])assert.equal(canChangeFolder({type:t}),true,t);
+ for(const t of ['dropbox','gdrive','onedrive'])assert.equal(canChangeFolder({type:t}),false,t);
+ assert.equal(placeFolderValue({type:'sftp',config:{path:'/srv/b'},folder:''}),'/srv/b');
+ assert.equal(placeFolderValue({type:'s3',config:{prefix:'girru'},folder:''}),'girru');
+ assert.equal(placeFolderValue({type:'webdav',config:{url:'https://d/x'},folder:''}),'https://d/x');
+ assert.equal(placeFolderValue({type:'folder',config:{folder:'/Volumes/B'},folder:''}),'/Volumes/B');
 });

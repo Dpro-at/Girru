@@ -383,8 +383,8 @@ const s3Adapter: Adapter = {
 // --- SFTP adapter (ssh2, host-key pinned) ------------------------------------
 
 function sftpRemoteDir(dest: Destination): string {
-  const root = trimSlash(dest.config.path ?? '');
-  return (root ? root + '/' : '') + remoteParts(dest).join('/');
+  const root = dest.config.path === '/' ? '/' : trimSlash(dest.config.path ?? '');
+  return (root ? root.replace(/\/?$/, '/') : '') + remoteParts(dest).join('/');
 }
 const sftpRemotePath = (dest: Destination, name: string) => sftpRemoteDir(dest) + '/' + assertName(name);
 async function sftpConnect(dest: Destination) {
@@ -612,13 +612,24 @@ function cleanFolder(input: unknown): string {
   if (inside(folder, data) || inside(data, folder)) throw new BackupError(400, 'invalid_folder', 'Backups must be kept outside the data folder');
   return folder;
 }
+/** A full path ("/srv/backups") is kept as typed; a bare name ("backups") is inside the user's home folder. */
+function cleanSftpPath(input: unknown): string {
+  const typed = optStr(input, 'path', 1024).replace(/\/{2,}/g, '/');
+  const dir = typed === '/' ? '/' : typed.replace(/\/+$/, '');
+  if (/(^|\/)\.\.(\/|$)/.test(dir)) throw new BackupError(400, 'invalid_path', 'The folder is not valid');
+  return dir;
+}
+function cleanS3Prefix(input: unknown): string {
+  const prefix = optStr(input, 'prefix', 512).replace(/^\/+|\/+$/g, '');
+  if (/(^|\/)\.\.(\/|$)/.test(prefix)) throw new BackupError(400, 'invalid_prefix', 'The prefix is not valid');
+  return prefix;
+}
 function cleanSftpInput(o: Record<string, unknown>): Built {
   const host = reqStr(o.host, 'host', 255);
   if (/\s/.test(host)) throw new BackupError(400, 'invalid_host', 'The host is not valid');
   const port = cleanPort(o.port);
   const username = reqStr(o.username, 'username', 128);
-  const dir = optStr(o.path, 'path', 1024).replace(/^\/+|\/+$/g, '');
-  if (/(^|\/)\.\.(\/|$)/.test(dir)) throw new BackupError(400, 'invalid_path', 'The folder is not valid');
+  const dir = cleanSftpPath(o.path);
   const password = optSecret(o.password, 1024, 'password');
   const privateKey = optSecret(o.privateKey, 1 << 14, 'privateKey');
   const passphrase = optSecret(o.passphrase, 1024, 'passphrase');
@@ -645,8 +656,7 @@ function cleanS3Input(o: Record<string, unknown>): Built {
   if (!/^[a-z0-9-]+$/i.test(region)) throw new BackupError(400, 'invalid_region', 'The region is not valid');
   const bucket = reqStr(o.bucket, 'bucket', 63);
   if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/i.test(bucket)) throw new BackupError(400, 'invalid_bucket', 'The bucket name is not valid');
-  const prefix = optStr(o.prefix, 'prefix', 512).replace(/^\/+|\/+$/g, '');
-  if (/(^|\/)\.\.(\/|$)/.test(prefix)) throw new BackupError(400, 'invalid_prefix', 'The prefix is not valid');
+  const prefix = cleanS3Prefix(o.prefix);
   const accessKeyId = reqStr(o.accessKeyId, 'accessKeyId', 128);
   const secretAccessKey = optSecret(o.secretAccessKey, 1024, 'secretAccessKey');
   if (!secretAccessKey) throw new BackupError(400, 'no_secret', 'Give the secret key');
@@ -678,7 +688,7 @@ function dupKeyOf(d: Destination): string {
   const c = d.config;
   switch (d.type) {
     case 'folder': return c.folder ?? '';
-    case 'sftp': return `${c.username}@${c.host}:${c.port || 22}/${(c.path ?? '')}`;
+    case 'sftp': return `${c.username}@${c.host}:${c.port || 22}${c.path?.startsWith('/') ? '' : '/'}${(c.path ?? '')}`;
     case 'webdav': return trimSlash(c.url ?? '');
     case 's3': return `${c.endpoint}/${c.bucket}/${c.prefix ?? ''}`;
     case 'dropbox': return d.credentialId ?? d.id;
@@ -741,6 +751,36 @@ export async function removeDestination(id: string): Promise<void> {
   if (found.type === 'onedrive') __clearOneDriveTokenCache();
 
   try { const s = readState(); if (SAFE_ID.test(id) && Object.hasOwn(s, id)) { delete s[id]; writePrivate(stateFile(), s); } } catch { /* best effort */ }
+}
+
+/**
+ * Change where a place keeps backups: the folder on an SFTP server (a full path or one inside
+ * the user's home), the folder in an S3 bucket, the WebDAV address (same server only, so the
+ * saved sign-in never goes to another host) or the drive/NAS folder. The new folder is reached
+ * and checked before it is saved; backups already at the old folder stay there. The sync place
+ * keeps its folder (the other computers read it), so Sync is turned off first.
+ */
+export async function setDestinationFolder(id: string, input: unknown): Promise<DestinationView> {
+  if (typeof input !== 'string' || input.length > 1024) throw new BackupError(400, 'invalid_folder', 'Give the folder');
+  const list = await loadDestinations();
+  const dest = list.find((d) => d.id === id);
+  if (!ID_RE.test(id) || !dest) throw new BackupError(404, 'not_found', 'Place not found');
+  if (dest.sync) throw new BackupError(409, 'sync_place', 'This place syncs your computers; turn Sync off before changing its folder');
+  const config = { ...dest.config };
+  if (dest.type === 'sftp') { const dir = cleanSftpPath(input); if (dir) config.path = dir; else delete config.path; }
+  else if (dest.type === 's3') { const prefix = cleanS3Prefix(input); if (prefix) config.prefix = prefix; else delete config.prefix; }
+  else if (dest.type === 'folder') config.folder = cleanFolder(input);
+  else if (dest.type === 'webdav') {
+    const u = requireSecureUrl(reqStr(input, 'url', 1024), 'url');
+    if (u.origin !== new URL(dest.config.url).origin) throw new BackupError(400, 'other_server', 'The address must stay on the same server; add a new place for another server');
+    config.url = trimSlash(u.toString());
+  } else throw new BackupError(400, 'no_folder', 'This place keeps backups in its own app folder');
+  const next: Destination = { ...dest, config };
+  if (list.some((d) => d.id !== id && d.type === next.type && dupKeyOf(d) === dupKeyOf(next))) throw new BackupError(409, 'exists', 'That place is already added');
+  await adapterFor(next).ensure(next);
+  await saveDestinations(list.map((d) => (d.id === id ? next : d)));
+  patchStatus(id, { lastError: null, lastErrorAt: null });
+  return { ...next, status: statusOf(id) };
 }
 
 async function getDestination(id: string): Promise<Destination> {

@@ -11,6 +11,7 @@
  *   GET    /api/backups/sync         SYNC-BACKUP-01: the sync place, last sync and from which computer
  *   POST   /api/backups/sync         { keep?: 'here' | 'there' } sync now (may restart to bring newer data); { onlySend: true } never brings (MCP)
  *   PUT    /api/backups/destinations/:destId/sync  { on } only one place syncs; returns the previous one for Undo
+ *   PUT    /api/backups/destinations/:destId/folder { folder } where that place keeps backups (checked before saved)
  */
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { execFile } from 'node:child_process';
@@ -19,7 +20,7 @@ import { dbDriver } from '../../db/pg/config.js';
 import { handleError } from '../error-handler.js';
 import { requestRestart } from '../restart-request.js';
 import { BackupError, backUpNow, backupStatus, deleteBackup, getBackup, requestRestore, setBackupsFolder, setBackupKeepDays, type BackupKind } from '../../services/backups.js';
-import { addDestination, listDestinations, pushToDestination, removeDestination, setSyncDestination, testDestination, testDestinationConfig } from '../../services/backup-destinations.js';
+import { addDestination, listDestinations, pushToDestination, removeDestination, setDestinationFolder, setSyncDestination, testDestination, testDestinationConfig } from '../../services/backup-destinations.js';
 import { moveHere, standBy, syncNow, syncStatus } from '../../services/backup-sync.js';
 import { startCloudConnect, pollCloudConnect, cancelCloudConnect } from '../../services/cloud-connect.js';
 import { listSshHostsWithKey } from '../../discovery/service.js';
@@ -86,6 +87,9 @@ export async function backupRoutes(fastify: FastifyInstance) {
 
   fastify.delete<{ Params: { destId: string } }>('/api/backups/destinations/:destId', async (request, reply) => {
     try { getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; await removeDestination(request.params.destId); return { deleted: true }; } catch (err) { return fail(reply, err, 'Remove destination'); }
+  });
+  fastify.put<{ Params: { destId: string }; Body: { folder?: unknown } | undefined }>('/api/backups/destinations/:destId/folder', async (request, reply) => {
+    try { getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; return { destination: await setDestinationFolder(request.params.destId, request.body?.folder) }; } catch (err) { return fail(reply, err, 'Place folder'); }
   });
   fastify.post<{ Params: { destId: string } }>('/api/backups/destinations/:destId/test', async (request, reply) => {
     try { getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; return await testDestination(request.params.destId); } catch (err) { return fail(reply, err, 'Test destination'); }

@@ -79,6 +79,7 @@ Use these MCP tools through the owner's authenticated local session.
 - `status` reads the folder, the next run, the last backup and whether it passed its check, and a failure if the last try failed. Tell the owner about a failure.
 - `back_up_now` makes one now, only when the owner asks; use kind `before_update` right before you update Girru.
 - Restoring replaces the owner's data, so only the owner does it, in Settings › Backups (Girru backs up first, so a restore can be undone). Deleting a backup and changing the folder are done there too.
+- Places (where encrypted copies go: SFTP, WebDAV, S3, a drive or NAS, a cloud drive): `places` lists them with their folder and whether one syncs, never a sign-in. Only when the owner asks, `set_place_folder` (id, folder) changes where one keeps backups: on SFTP a full path such as `/srv/backups`, or a folder inside the user's home; on S3 the folder in the bucket; on WebDAV the address on the same server; a drive or NAS a full path. Girru checks the new folder first; copies already sent stay in the old one. The sync place keeps its folder (turn Sync off first), and Dropbox, Google Drive and OneDrive keep their own app folder. Adding or removing a place is the owner's, in Settings › Backups.
 
 ### Backups and sync
 

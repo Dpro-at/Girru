@@ -8,7 +8,7 @@ test('backups MCP tool: reads, backs up now on instruction; never restores, dele
  for(const input of [{operation:'restore',id:'20261029-030000-daily'},{operation:'delete'},{operation:'folder',folder:'/tmp'},{operation:'status',id:'x'},{operation:'back_up_now',kind:'daily'}])assert.equal((await callTool('workspace_backups',input,{backend})).isError,true,JSON.stringify(input));
  assert.equal(calls.length,before);
  const def=TOOL_DEFINITIONS.find(t=>t.name==='workspace_backups');
- assert.deepEqual(def.inputSchema.properties.operation.enum,['status','back_up_now','sync_status','sync_now']);
+ assert.deepEqual(def.inputSchema.properties.operation.enum,['status','back_up_now','sync_status','sync_now','places','set_place_folder']);
 });
 test('backups MCP tool, sync (SYNC-BACKUP-01): reads the sync, sends only, never brings another computer\'s data',async()=>{
  const calls=[];let answer={};
@@ -23,5 +23,16 @@ test('backups MCP tool, sync (SYNC-BACKUP-01): reads the sync, sends only, never
  }
  const before=calls.length;
  for(const input of [{operation:'sync_now',keep:'there'},{operation:'sync_status',id:'x'},{operation:'restore_from_place'},{operation:'sync_bring'}])assert.equal((await callTool('workspace_backups',input,{backend})).isError,true,JSON.stringify(input));
+ assert.equal(calls.length,before);
+});
+test('backups MCP tool, places: lists without sign-ins; changes one folder on instruction',async()=>{
+ const id='11111111-2222-3333-4444-555555555555',calls=[];
+ const backend={async request(method,path,body){calls.push({method,path,body});return method==='GET'?{destinations:[{id,type:'sftp',label:'Server',config:{host:'h',path:'/srv/b',password:'never'},sync:false}]}:{destination:{id,label:'Server'}};}};
+ const r=await callTool('workspace_backups',{operation:'places'},{backend});
+ assert.notEqual(r.isError,true);assert.ok(!JSON.stringify(r).includes('never'));assert.match(JSON.stringify(r),/\/srv\/b/);
+ assert.notEqual((await callTool('workspace_backups',{operation:'set_place_folder',id,folder:' /srv/new '},{backend})).isError,true);
+ assert.deepEqual(calls.at(-1),{method:'PUT',path:`/api/backups/destinations/${id}/folder`,body:{folder:'/srv/new'}});
+ const before=calls.length;
+ for(const input of [{operation:'set_place_folder',id:'../x',folder:'/a'},{operation:'set_place_folder',id},{operation:'set_place_folder',id,folder:'/a',password:'p'},{operation:'places',id}])assert.equal((await callTool('workspace_backups',input,{backend})).isError,true,JSON.stringify(input));
  assert.equal(calls.length,before);
 });
