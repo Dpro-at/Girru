@@ -6,6 +6,10 @@ import type {UiIconName} from './ui-icons';
 import {Sheet} from './desktop-ui';
 import {canRevealFolder,revealFolder} from './chat-actions';
 
+/** Settings › Backups says this when the sync place changes, so the footer sync button appears or goes at once. */
+export const SYNC_CHANGED_EVENT='girru:sync-place-changed';
+const announceSyncChange=()=>{if(typeof window!=='undefined')window.dispatchEvent(new Event(SYNC_CHANGED_EVENT));};
+
 type Kind='daily'|'manual'|'before-update'|'before-restore';
 export type Backup={id:string;kind:Kind;at:string;checked:boolean;size:number;parts:{data:boolean;audit:boolean;keys:boolean};keepUntil:string|null};
 export type DestType='folder'|'sftp'|'webdav'|'s3'|'gdrive'|'dropbox'|'onedrive';
@@ -149,13 +153,14 @@ export function SettingsBackups({client,active=true}:{client:SessionClient;activ
    if(undoing){setNotice('Undone.');setUndoSync(null);}
    else{setNotice(on?(was&&was.id!==d.id?`Sync moved to “${d.label}” from “${was.label}”.`:`Sync is on for “${d.label}”. Your other computers can bring your data from there.`):`Sync is off. “${d.label}” keeps your backups.`);
     setUndoSync(on?(was&&was.id!==d.id?{id:was.id,on:true}:{id:d.id,on:false}):{id:d.id,on:true});}
+   announceSyncChange();
    await load();
   }finally{setBusyPlace('');}
  };
  const undoPlaceSync=()=>{const u=undoSync;const d=u&&dests.find(x=>x.id===u.id);if(u&&d)void setPlaceSync(d,u.on,true);};
  const removePlace=async(id:string)=>{
   if(busyPlace)return;setBusyPlace(id);setError('');
-  try{const r=await client.request({method:'DELETE',path:`/api/backups/destinations/${encodeURIComponent(id)}`});if(r.status!==200){setError(err(r,'That place could not be removed.'));return;}setNotice('Place removed. The backups already on it stay.');await load();}
+  try{const r=await client.request({method:'DELETE',path:`/api/backups/destinations/${encodeURIComponent(id)}`});if(r.status!==200){setError(err(r,'That place could not be removed.'));return;}setNotice('Place removed. The backups already on it stay.');announceSyncChange();await load();}
   finally{setBusyPlace('');}
  };
  const onListKey=(e:KeyboardEvent)=>{

@@ -2,7 +2,7 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import type {SessionClient} from './session';
 import {UiIcon} from './ui-icons';
 import {ContextMenu,Sheet,useMenu} from './desktop-ui';
-import {backupWhen,lastSyncWords} from './SettingsBackups';
+import {backupWhen,lastSyncWords,SYNC_CHANGED_EVENT} from './SettingsBackups';
 import type {SyncStatus} from './SettingsBackups';
 export type {SyncStatus};
 
@@ -18,8 +18,8 @@ export function useSyncStatus(client:SessionClient,enabled:boolean){
  useEffect(()=>{
   if(!enabled){setS(null);return;}
   let stopped=false;const look=()=>{if(!stopped)void load().catch(()=>{});};
-  look();const t=window.setInterval(look,300_000);window.addEventListener('focus',look);
-  return()=>{stopped=true;window.clearInterval(t);window.removeEventListener('focus',look);};
+  look();const t=window.setInterval(look,300_000);window.addEventListener('focus',look);window.addEventListener(SYNC_CHANGED_EVENT,look);
+  return()=>{stopped=true;window.clearInterval(t);window.removeEventListener('focus',look);window.removeEventListener(SYNC_CHANGED_EVENT,look);};
  },[enabled,load]);
  return [s,load] as const;
 }
