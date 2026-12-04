@@ -51,6 +51,8 @@ export interface LoopbackAuthInput {
   timeoutMs?: number;
   /** Abort the flow (owner pressed Cancel): closes the server and rejects. */
   signal?: AbortSignal;
+  /** Tests only: listen on another port (0 = any free one) so parallel test files never share 53682. */
+  port?: number;
 }
 export interface LoopbackAuthResult {
   code: string;
@@ -73,6 +75,8 @@ export function runLoopbackAuth(input: LoopbackAuthInput): Promise<LoopbackAuthR
   const challenge = b64url(createHash('sha256').update(codeVerifier).digest());
   const state = b64url(randomBytes(24));
 
+  const port = input.port ?? LOOPBACK_PORT;
+  let redirectUri = REDIRECT_URI;
   return new Promise<LoopbackAuthResult>((resolve, reject) => {
     let settled = false;
     const server = http.createServer();
@@ -94,7 +98,7 @@ export function runLoopbackAuth(input: LoopbackAuthInput): Promise<LoopbackAuthR
 
     server.on('request', (req, res) => {
       let query: URLSearchParams;
-      try { query = new URL(req.url ?? '/', REDIRECT_URI).searchParams; } catch { res.writeHead(400); res.end(); return; }
+      try { query = new URL(req.url ?? '/', redirectUri).searchParams; } catch { res.writeHead(400); res.end(); return; }
       // Only the redirect we expect, carrying our state, is honoured. Anything else gets a bare 404.
       if (!query.has('code') && !query.has('error')) { res.writeHead(404); res.end(); return; }
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
@@ -104,18 +108,19 @@ export function runLoopbackAuth(input: LoopbackAuthInput): Promise<LoopbackAuthR
       if (providerError) { finish(new Error('The provider refused the sign-in')); return; }
       const code = query.get('code') ?? '';
       if (!code) { finish(new Error('The provider returned no code — try again')); return; }
-      finish(null, { code, codeVerifier, redirectUri: REDIRECT_URI });
+      finish(null, { code, codeVerifier, redirectUri });
     });
     server.on('error', (e) => finish(e instanceof Error ? e : new Error('The sign-in server could not start')));
 
-    server.listen(LOOPBACK_PORT, LOOPBACK_HOST, () => {
+    server.listen(port, LOOPBACK_HOST, () => {
       // Confirm we really got the fixed loopback port; a mismatch would break the registered redirect URI.
       const addr = server.address() as AddressInfo | null;
-      if (!addr || addr.port !== LOOPBACK_PORT) { finish(new Error('The sign-in port is busy — close other apps and try again')); return; }
+      if (!addr || (port !== 0 && addr.port !== port)) { finish(new Error('The sign-in port is busy — close other apps and try again')); return; }
+      if (port !== LOOPBACK_PORT) redirectUri = `http://localhost:${addr.port}/`;
       const u = new URL(input.authorizeBase);
       u.searchParams.set('client_id', input.clientId);
       u.searchParams.set('response_type', 'code');
-      u.searchParams.set('redirect_uri', REDIRECT_URI);
+      u.searchParams.set('redirect_uri', redirectUri);
       u.searchParams.set('code_challenge', challenge);
       u.searchParams.set('code_challenge_method', 'S256');
       u.searchParams.set('state', state);
