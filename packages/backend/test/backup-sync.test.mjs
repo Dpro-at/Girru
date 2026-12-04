@@ -89,8 +89,14 @@ test('Sync now sends this computer\'s data with its name, then nothing until som
   assert.equal(s.lastDirection, 'sent'); assert.equal(s.changed, false); assert.equal(s.error, null);
   // The hourly timer does not send again within the hour, even after a change.
   writeFileSync(join(data, 'agents', 'g-lead', 'rules.md'), 'be kind, always\n');
+  let told = 0; Sync.setSyncSignal(async () => { told++; return 1; });
   assert.equal((await Sync.syncNow('auto')).result, 'up-to-date');
+  assert.equal(told, 0, 'the timer does not tell the other computers');
   assert.equal((await Sync.syncNow('button')).result, 'sent');
+  assert.equal(told, 1, 'Sync now tells the other computers that are on');
+  assert.equal((await Sync.syncNow('button')).result, 'up-to-date');
+  assert.equal(told, 1, 'nothing synced, nobody told');
+  Sync.setSyncSignal(null);
   // Girru's own bookkeeping files are not a change.
   writeFileSync(join(data, 'backup-destinations-state.json'), '{}\n');
   assert.equal((await ok(call('s-owner', 'GET', '/api/backups/sync'))).changed, false);
@@ -115,6 +121,8 @@ test('newer data from another computer: nothing changed here, so Sync now brings
   const id = await fromMacStudio('from mac studio 1\n');
   // On close and on the timer it is only noted, never a restart under the owner.
   assert.equal((await Sync.syncNow('quit')).result, 'up-to-date');
+  // A signal from another computer only notes it too: no restart under whoever works here.
+  assert.equal((await Sync.syncNow('signal')).result, 'up-to-date');
   assert.equal((await ok(call('s-owner', 'GET', '/api/backups/sync'))).newer.origin.computer, 'Mac Studio');
   const r = await ok(call('s-owner', 'POST', '/api/backups/sync', {}));
   assert.equal(r.result, 'brought'); assert.equal(r.backupId, id); assert.equal(r.from.computer, 'Mac Studio');
@@ -156,6 +164,17 @@ test('the sync folder keeps the newest ten from every computer; sync state is ne
   const m = JSON.parse(readFileSync(join(B.getBackup(last.id).dir, 'manifest.json'), 'utf8'));
   assert.ok(!m.entries.some((e) => e.path === B.SYNC_STATE_FILE), 'each computer keeps its own sync state');
   assert.ok(existsSync(join(data, B.SYNC_STATE_FILE)));
+});
+
+test('an old backup dressed up as the newest (its label edited on the place) is never brought back', async () => {
+  const oldest = blobs()[0].replace(/\.gbk$/, '');
+  const metaFile = join(syncDir, `${oldest}.gbk.meta.json`), was = readFileSync(metaFile, 'utf8');
+  writeFileSync(metaFile, JSON.stringify({ ...JSON.parse(was), createdAt: '2099-01-01T00:00:00.000Z', origin: { computer: 'Mac Studio', instance: 'abcdef12' } }));
+  try {
+    await assert.rejects(Sync.syncNow('button'), (e) => e.code === 'not_newer');
+    assert.equal(existsSync(join(data, 'restore-pending.json')), false, 'nothing is put in place');
+    assert.equal((await ok(call('s-owner', 'GET', '/api/backups/sync'))).newer, null);
+  } finally { writeFileSync(metaFile, was); }
 });
 
 test('a backup that was not sealed with this owner\'s key is refused and leaves nothing', async () => {

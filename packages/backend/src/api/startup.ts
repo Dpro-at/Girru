@@ -298,7 +298,8 @@ export async function initializeBackend(fastify: FastifyInstance): Promise<Start
     const { startDailyBackups } = await import('../services/backups.js');
     startDailyBackups();
     // SYNC-BACKUP-01: when a place syncs, bring newer data on start, send changes hourly.
-    const { startBackupSync } = await import('../services/backup-sync.js');
+    const { startBackupSync, setSyncSignal } = await import('../services/backup-sync.js');
+    setSyncSignal(async () => { const { dproAccountRuntime } = await import('../accounts/runtime.js'); return dproAccountRuntime().signalOwnComputers(); });
     startBackupSync();
 
     // CORE-MEM-HANDOFF: one generated handoff note per idle conversation /

@@ -7,6 +7,10 @@
  *   - sends a backup there when something changed, at most every hour, and when Girru closes;
  *   - on start, brings a newer one if this computer changed nothing since its last sync;
  *   - on Sync now: brings the newest if it is another computer's, else sends its own.
+ * After a Sync now that sent or brought, every other computer of the owner that is on
+ * gets a "sync now" signal through the computer link (reason 'signal'): it sends what
+ * changed there and notes newer data (the footer dot), but never restarts under
+ * whoever works on it; it brings on its next start or Sync now.
  * An agent may send (reason 'agent') but never brings: bringing replaces the owner's
  * data, so only the owner does it (the footer button or Settings › Backups).
  * When both this computer and the place changed, nothing is overwritten: the owner
@@ -16,7 +20,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { dataRoot } from '../config/data-root.js';
-import { BackupError, backUpNow, backupStatus, dataFingerprint, requestRestore, SYNC_STATE_FILE } from './backups.js';
+import { BackupError, backUpNow, backupStatus, dataFingerprint, getBackup, requestRestore, SYNC_STATE_FILE } from './backups.js';
 import { bringFromPlace, listSyncBackups, pushToDestination, syncDestination, thisOrigin, type BackupOrigin, type PlaceBackup } from './backup-destinations.js';
 
 /** At most one automatic send per hour. */
@@ -29,6 +33,8 @@ const LOOK_EVERY_MS = 15 * 60_000;
 interface SyncState {
   /** The backup on the place this computer last sent or brought. */
   lastSyncedId?: string | null;
+  /** That backup's own time, read from its signed manifest (never from the label beside it on the place). */
+  lastSyncedBackupAt?: string | null;
   /** The data fingerprint right after that sync. */
   fingerprint?: string | null;
   lastSyncAt?: string | null;
@@ -62,9 +68,15 @@ function settleBrought(): void {
   const done = 'lastRestore' in s ? s.lastRestore : null;
   if (done && done.id === st.bringing) {
     patchState(done.ok
-      ? { lastSyncedId: st.bringing, fingerprint: dataFingerprint(), bringing: null, newer: null, lastError: null, lastErrorAt: null }
+      ? { lastSyncedId: st.bringing, lastSyncedBackupAt: checkedAt(st.bringing) ?? st.lastSyncedBackupAt ?? null, fingerprint: dataFingerprint(), bringing: null, newer: null, lastError: null, lastErrorAt: null }
       : { bringing: null, lastError: done.error ?? 'The synced data could not be put in place', lastErrorAt: new Date().toISOString() });
   }
+}
+
+/** A backup's time from its checked manifest on this computer, or null. */
+function checkedAt(id: string | null | undefined): string | null {
+  if (!id) return null;
+  try { const b = getBackup(id); return b.checked ? b.at : null; } catch { return null; }
 }
 
 const changedHere = (st: SyncState) => !st.lastSyncedId || st.fingerprint !== dataFingerprint();
@@ -103,7 +115,11 @@ export async function syncStatus(): Promise<SyncStatus> {
   };
 }
 
-export type SyncReason = 'button' | 'auto' | 'start' | 'quit' | 'agent';
+export type SyncReason = 'button' | 'auto' | 'start' | 'quit' | 'agent' | 'signal';
+
+/** Set at start-up: tells the owner's other computers that are on to sync (returns how many were told). */
+let signalOthers: (() => Promise<number>) | null = null;
+export function setSyncSignal(fn: (() => Promise<number>) | null): void { signalOthers = fn; }
 export type SyncResult =
   | { result: 'off' }
   | { result: 'up-to-date' }
@@ -120,7 +136,10 @@ let running: Promise<SyncResult> | null = null;
  */
 export function syncNow(reason: SyncReason = 'button', keep?: 'here' | 'there'): Promise<SyncResult> {
   if (running) return running;
-  running = once(reason, keep).finally(() => { running = null; });
+  running = once(reason, keep).then((r) => {
+    if (reason === 'button' && (r.result === 'sent' || r.result === 'brought') && signalOthers) void signalOthers().catch(() => 0);
+    return r;
+  }).finally(() => { running = null; });
   return running;
 }
 
@@ -146,8 +165,16 @@ async function once(reason: SyncReason, keep?: 'here' | 'there'): Promise<SyncRe
         return { result: 'both-changed', there: newest, here: { computer: thisOrigin().computer } };
       }
       // On close and on the hourly timer Girru does not restart under the owner: it only notes it.
-      if (reason === 'quit' || reason === 'auto' || reason === 'agent') { patchState({ newer: { ...newest, bothChanged: false } }); return { result: 'up-to-date' }; }
+      if (reason === 'quit' || reason === 'auto' || reason === 'agent' || reason === 'signal') { patchState({ newer: { ...newest, bothChanged: false } }); return { result: 'up-to-date' }; }
       await bringFromPlace(dest, newest.id);
+      // The label beside a backup on the place (its time and computer) is not sealed, so
+      // anyone who can write there could dress an old backup up as the newest. Decide by
+      // the time inside the backup itself, which the owner's key sealed: never go back.
+      const broughtAt = checkedAt(newest.id), syncedAt = checkedAt(st.lastSyncedId) ?? st.lastSyncedBackupAt ?? null;
+      if (!broughtAt || (syncedAt && broughtAt <= syncedAt)) {
+        patchState({ newer: null });
+        throw new BackupError(409, 'not_newer', 'The backup on the place is not newer than this computer\'s last sync, so it was not brought');
+      }
       const { undoId } = await requestRestore(newest.id);
       patchState({ bringing: newest.id, lastSyncAt: now(), lastSyncFrom: newest.origin, lastDirection: 'brought', lastError: null, lastErrorAt: null });
       return { result: 'brought', backupId: newest.id, from: newest.origin, undoId, restart: true };
@@ -158,7 +185,7 @@ async function once(reason: SyncReason, keep?: 'here' | 'there'): Promise<SyncRe
     const backup = await backUpNow('manual');
     if (!backup.checked) throw new BackupError(409, 'not_checked', 'The new backup did not pass its check, so it was not sent');
     await pushToDestination(dest.id, backup.id);
-    patchState({ lastSyncedId: backup.id, fingerprint, lastSyncAt: now(), lastSyncFrom: thisOrigin(), lastDirection: 'sent', newer: null, lastError: null, lastErrorAt: null });
+    patchState({ lastSyncedId: backup.id, lastSyncedBackupAt: backup.at, fingerprint, lastSyncAt: now(), lastSyncFrom: thisOrigin(), lastDirection: 'sent', newer: null, lastError: null, lastErrorAt: null });
     return { result: 'sent', backupId: backup.id };
   } catch (err) {
     patchState({ lastError: err instanceof Error ? err.message.slice(0, 200) : 'The sync failed', lastErrorAt: now() });

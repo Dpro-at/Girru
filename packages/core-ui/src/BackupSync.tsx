@@ -51,7 +51,7 @@ export function FooterSyncButton({client,onOpenBackups}:{client:SessionClient;on
  if(!s?.place)return null;
  const tip=s.error?`Sync: ${s.place.label} could not be reached (${s.error.message}). Press to try again.`
   :s.newer&&!s.newer.bothChanged?`Sync now: newer data from ${s.newer.origin?.computer??'another computer'} is waiting · ${lastSyncWords(s)}`
-  :`Sync now: brings the latest if there is one, or sends this computer’s · ${lastSyncWords(s)}`;
+  :`Sync now: brings the latest if there is one, or sends this computer’s, and tells your other computers to sync · ${lastSyncWords(s)}`;
  return <>
   <button type="button" className="status-item footer-sync" data-busy={busy||s.running||undefined} title={tip} aria-label={tip} onClick={()=>void sync()}
    onContextMenu={e=>{e.stopPropagation();at(e,[{label:'Sync now',icon:'refresh',run:()=>void sync()},'sep',{label:'Sync settings…',icon:'gear',run:onOpenBackups}]);}}>

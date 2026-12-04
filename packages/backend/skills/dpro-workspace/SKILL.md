@@ -83,7 +83,7 @@ Use these MCP tools through the owner's authenticated local session.
 ### Backups and sync
 
 - The owner can turn on Sync for one backup place outside this computer (SFTP, WebDAV, S3, a cloud drive or a NAS). Then their computers share the same Girru data through it: agents, projects, memory and chats. Project folders never travel; local models, folder access, the terminal and running work stay per computer.
-- Girru sends this computer's data there by itself when something changed (at most every hour) and when it closes; on start it brings newer data from another computer if nothing changed here. The sync button beside Memory helper in the footer does it now.
+- Girru sends this computer's data there by itself when something changed (at most every hour) and when it closes; on start it brings newer data from another computer if nothing changed here. The sync button beside Memory helper in the footer does it now. That button also tells the owner's other computers that are on to look at the place; they send what changed there and show that newer data waits, without restarting under whoever works on them. Girru only brings a backup that is really newer than its last sync, judged by the time sealed inside it.
 - `sync_status` says which place syncs, when the last sync was and from which computer, and whether newer data or a failure waits. You may tell the owner when the last sync was.
 - `sync_now` sends this computer's data, only when the owner asks. You never bring another computer's data: that replaces the owner's, so the owner does it with the footer sync button. When both computers changed, the owner chooses which to keep (the other is kept as a backup); tell them and do not choose.
 
