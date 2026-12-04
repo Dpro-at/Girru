@@ -27,12 +27,13 @@ test('backups MCP tool, sync (SYNC-BACKUP-01): reads the sync, sends only, never
 });
 test('backups MCP tool, places: lists without sign-ins; changes one folder on instruction',async()=>{
  const id='11111111-2222-3333-4444-555555555555',calls=[];
- const backend={async request(method,path,body){calls.push({method,path,body});return method==='GET'?{destinations:[{id,type:'sftp',label:'Server',config:{host:'h',path:'/srv/b',password:'never'},sync:false}]}:{destination:{id,label:'Server'}};}};
+ const drive='22222222-3333-4444-5555-666666666666';
+ const backend={async request(method,path,body){calls.push({method,path,body});return method==='GET'?{destinations:[{id,type:'sftp',label:'Server',config:{host:'h',path:'/srv/b',password:'never'},sync:false},{id:drive,type:'folder',label:'Drive',config:{folder:'/Volumes/B'}}]}:{destination:{id,label:'Server'}};}};
  const r=await callTool('workspace_backups',{operation:'places'},{backend});
  assert.notEqual(r.isError,true);assert.ok(!JSON.stringify(r).includes('never'));assert.match(JSON.stringify(r),/\/srv\/b/);
- assert.notEqual((await callTool('workspace_backups',{operation:'set_place_folder',id,folder:' /srv/new '},{backend})).isError,true);
+ assert.notEqual((await callTool('workspace_backups',{operation:'set_place_folder',id,folder:' /srv/new ',confirmed:true},{backend})).isError,true);
  assert.deepEqual(calls.at(-1),{method:'PUT',path:`/api/backups/destinations/${id}/folder`,body:{folder:'/srv/new'}});
- const before=calls.length;
- for(const input of [{operation:'set_place_folder',id:'../x',folder:'/a'},{operation:'set_place_folder',id},{operation:'set_place_folder',id,folder:'/a',password:'p'},{operation:'places',id}])assert.equal((await callTool('workspace_backups',input,{backend})).isError,true,JSON.stringify(input));
- assert.equal(calls.length,before);
+ const puts=()=>calls.filter(c=>c.method==='PUT').length,before=puts();
+ for(const input of [{operation:'set_place_folder',id:'../x',folder:'/a',confirmed:true},{operation:'set_place_folder',id,confirmed:true},{operation:'set_place_folder',id,folder:'/a'},{operation:'set_place_folder',id,folder:'/a',confirmed:true,password:'p'},{operation:'set_place_folder',id:drive,folder:'/tmp',confirmed:true},{operation:'places',id}])assert.equal((await callTool('workspace_backups',input,{backend})).isError,true,JSON.stringify(input));
+ assert.equal(puts(),before,'no change is sent');
 });
