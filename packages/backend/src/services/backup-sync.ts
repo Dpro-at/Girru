@@ -21,7 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { dataRoot } from '../config/data-root.js';
 import { BackupError, backUpNow, backupStatus, dataFingerprint, getBackup, requestRestore, SYNC_STATE_FILE } from './backups.js';
-import { bringFromPlace, listSyncBackups, pushToDestination, syncDestination, thisOrigin, type BackupOrigin, type PlaceBackup } from './backup-destinations.js';
+import { bringFromPlace, listSyncBackups, pushToDestination, readActive, syncDestination, thisOrigin, writeActive, type ActiveMarker, type BackupOrigin, type PlaceBackup } from './backup-destinations.js';
 
 /** At most one automatic send per hour. */
 export const SYNC_EVERY_MS = 3_600_000;
@@ -29,6 +29,14 @@ export const SYNC_EVERY_MS = 3_600_000;
 const TICK_MS = 5 * 60_000;
 /** How often the place itself is asked whether another computer sent something. */
 const LOOK_EVERY_MS = 15 * 60_000;
+/** SB3a: the active computer refreshes its marker this often; one not seen for longer is off or unreachable. */
+const ACTIVE_REFRESH_MS = 10 * 60_000;
+export const ACTIVE_STALE_MS = 45 * 60_000;
+/** SB3a: how long Move work here waits for the other computer to send its newest data and step back. */
+let MOVE_WAIT_MS = 60_000;
+let MOVE_STEP_MS = 3000;
+/** Tests only: shorter waits for Move work here. */
+export function __setMoveWait(totalMs: number, stepMs: number): void { MOVE_WAIT_MS = totalMs; MOVE_STEP_MS = stepMs; }
 
 interface SyncState {
   /** The backup on the place this computer last sent or brought. */
@@ -45,6 +53,10 @@ interface SyncState {
   lastErrorAt?: string | null;
   /** A backup brought and waiting for the restart that puts it in place. */
   bringing?: string | null;
+  /** SB3a: another computer works on the owner's Girru (seen on the place). */
+  otherActive?: ActiveMarker | null;
+  /** SB3a: the owner said Not now: this computer works on its own and does not sync until work moves here. */
+  standby?: boolean;
   /** What the place had that this computer does not, at the last look. */
   newer?: (PlaceBackup & { bothChanged: boolean }) | null;
 }
@@ -95,7 +107,14 @@ export interface SyncStatus {
   error: { message: string; at: string } | null;
   thisComputer: string;
   running: boolean;
+  /** SB3a: another computer is working now (stale: not seen for a while, likely off). */
+  otherActive: { computer: string; at: string; lastSyncAt: string | null; stale: boolean } | null;
+  /** SB3a: Not now was chosen; nothing syncs until work moves here. */
+  standby: boolean;
 }
+
+const stale = (m: ActiveMarker) => Date.now() - Date.parse(m.at) > ACTIVE_STALE_MS;
+const otherView = (m: ActiveMarker | null | undefined) => m ? { computer: m.computer, at: m.at, lastSyncAt: m.lastSyncAt, stale: stale(m) } : null;
 
 export async function syncStatus(): Promise<SyncStatus> {
   settleBrought();
@@ -112,20 +131,28 @@ export async function syncStatus(): Promise<SyncStatus> {
     error: dest ? error : null,
     thisComputer: thisOrigin().computer,
     running: !!running,
+    otherActive: dest ? otherView(st.otherActive) : null,
+    standby: dest ? st.standby === true : false,
   };
 }
 
-export type SyncReason = 'button' | 'auto' | 'start' | 'quit' | 'agent' | 'signal';
+export type SyncReason = 'button' | 'auto' | 'start' | 'quit' | 'agent' | 'signal' | 'release' | 'move';
 
 /** Set at start-up: tells the owner's other computers that are on to sync (returns how many were told). */
 let signalOthers: (() => Promise<number>) | null = null;
 export function setSyncSignal(fn: (() => Promise<number>) | null): void { signalOthers = fn; }
+/** SB3a: asks the owner's other computers that are on to send their newest data and step back. */
+let askRelease: (() => Promise<number>) | null = null;
+export function setReleaseSignal(fn: (() => Promise<number>) | null): void { askRelease = fn; }
 export type SyncResult =
   | { result: 'off' }
   | { result: 'up-to-date' }
   | { result: 'sent'; backupId: string }
   | { result: 'brought'; backupId: string; from: BackupOrigin | null; undoId: string; restart: true }
-  | { result: 'both-changed'; there: PlaceBackup; here: { computer: string } };
+  | { result: 'both-changed'; there: PlaceBackup; here: { computer: string } }
+  | { result: 'other-active'; computer: string; at: string; lastSyncAt: string | null; stale: boolean }
+  | { result: 'other-unreachable'; computer: string; lastSyncAt: string | null }
+  | { result: 'standby' };
 
 let running: Promise<SyncResult> | null = null;
 
@@ -145,7 +172,7 @@ export function noteJoined(backupId: string, from: BackupOrigin | null): void {
 export function syncNow(reason: SyncReason = 'button', keep?: 'here' | 'there'): Promise<SyncResult> {
   if (running) return running;
   running = once(reason, keep).then((r) => {
-    if (reason === 'button' && (r.result === 'sent' || r.result === 'brought') && signalOthers) void signalOthers().catch(() => 0);
+    if ((reason === 'button' || reason === 'move') && (r.result === 'sent' || r.result === 'brought') && signalOthers) void signalOthers().catch(() => 0);
     return r;
   }).finally(() => { running = null; });
   return running;
@@ -159,6 +186,37 @@ async function once(reason: SyncReason, keep?: 'here' | 'there'): Promise<SyncRe
   try {
     const st = readState();
     if (st.bringing) return { result: 'up-to-date' }; // a restart is already on its way
+    const mine = thisOrigin().instance;
+    const marker = await readActive(dest);
+    const other = marker && !marker.released && marker.instance !== mine ? marker : null;
+    // SB3a: another computer asked this one to step back: send what changed here, then say so on the place.
+    if (reason === 'release') {
+      if (!marker || marker.instance !== mine || marker.released) return { result: 'up-to-date' };
+      let sentAt = st.lastSyncAt ?? null;
+      if (!st.lastSyncedId || st.fingerprint !== dataFingerprint()) {
+        const fp = dataFingerprint();
+        const backup = await backUpNow('manual');
+        if (!backup.checked) throw new BackupError(409, 'not_checked', 'The new backup did not pass its check, so it was not sent');
+        await pushToDestination(dest.id, backup.id);
+        sentAt = now();
+        patchState({ lastSyncedId: backup.id, lastSyncedBackupAt: backup.at, fingerprint: fp, lastSyncAt: sentAt, lastSyncFrom: thisOrigin(), lastDirection: 'sent', lastError: null, lastErrorAt: null });
+      }
+      await writeActive(dest, true, sentAt);
+      return { result: 'sent', backupId: readState().lastSyncedId ?? '' };
+    }
+    // SB3a: one computer works at a time. Another one is working: say so, and do not sync until work moves here.
+    if (other && reason !== 'move') {
+      patchState({ otherActive: other, newer: null });
+      return { result: 'other-active', ...otherView(other)! };
+    }
+    if (st.standby && reason !== 'move') { patchState({ otherActive: other }); return { result: 'standby' }; }
+    if (reason === 'move' || !other) patchState({ otherActive: null, standby: false });
+    // This computer is the one working now (it is open and syncing): keep the marker fresh; on close it steps back.
+    const claim = async () => {
+      if (reason === 'quit') { await writeActive(dest, true, readState().lastSyncAt ?? null).catch(() => undefined); return; }
+      const m = marker;
+      if (!m || m.instance !== mine || m.released || Date.now() - Date.parse(m.at) > ACTIVE_REFRESH_MS || reason !== 'auto') await writeActive(dest, false, readState().lastSyncAt ?? null).catch(() => undefined);
+    };
     const fingerprint = dataFingerprint();
     const changed = !st.lastSyncedId || st.fingerprint !== fingerprint;
     const list = await listSyncBackups(dest);
@@ -173,7 +231,7 @@ async function once(reason: SyncReason, keep?: 'here' | 'there'): Promise<SyncRe
         return { result: 'both-changed', there: newest, here: { computer: thisOrigin().computer } };
       }
       // On close and on the hourly timer Girru does not restart under the owner: it only notes it.
-      if (reason === 'quit' || reason === 'auto' || reason === 'agent' || reason === 'signal') { patchState({ newer: { ...newest, bothChanged: false } }); return { result: 'up-to-date' }; }
+      if (reason === 'quit' || reason === 'auto' || reason === 'agent' || reason === 'signal') { patchState({ newer: { ...newest, bothChanged: false } }); await claim(); return { result: 'up-to-date' }; }
       await bringFromPlace(dest, newest.id);
       // The label beside a backup on the place (its time and computer) is not sealed, so
       // anyone who can write there could dress an old backup up as the newest. Decide by
@@ -185,15 +243,17 @@ async function once(reason: SyncReason, keep?: 'here' | 'there'): Promise<SyncRe
       }
       const { undoId } = await requestRestore(newest.id);
       patchState({ bringing: newest.id, lastSyncAt: now(), lastSyncFrom: newest.origin, lastDirection: 'brought', lastError: null, lastErrorAt: null });
+      await claim();
       return { result: 'brought', backupId: newest.id, from: newest.origin, undoId, restart: true };
     }
 
-    if (!changed && newest) { patchState({ newer: null }); return { result: 'up-to-date' }; }
-    if (reason === 'auto' && st.lastSyncAt && Date.now() - new Date(st.lastSyncAt).getTime() < SYNC_EVERY_MS) return { result: 'up-to-date' };
+    if (!changed && newest) { patchState({ newer: null }); await claim(); return { result: 'up-to-date' }; }
+    if (reason === 'auto' && st.lastSyncAt && Date.now() - new Date(st.lastSyncAt).getTime() < SYNC_EVERY_MS) { await claim(); return { result: 'up-to-date' }; }
     const backup = await backUpNow('manual');
     if (!backup.checked) throw new BackupError(409, 'not_checked', 'The new backup did not pass its check, so it was not sent');
     await pushToDestination(dest.id, backup.id);
     patchState({ lastSyncedId: backup.id, lastSyncedBackupAt: backup.at, fingerprint, lastSyncAt: now(), lastSyncFrom: thisOrigin(), lastDirection: 'sent', newer: null, lastError: null, lastErrorAt: null });
+    await claim();
     return { result: 'sent', backupId: backup.id };
   } catch (err) {
     patchState({ lastError: err instanceof Error ? err.message.slice(0, 200) : 'The sync failed', lastErrorAt: now() });
@@ -215,6 +275,7 @@ let timer: NodeJS.Timeout | null = null;
 /** On start: bring newer data if nothing changed here (one restart), then keep the timer. */
 export function startBackupSync(): void {
   if (timer) return;
+  patchState({ standby: false }); // SB3a: each time Girru opens it asks once
   timer = setInterval(() => { void syncTick().catch(() => undefined); }, TICK_MS);
   timer.unref();
   setTimeout(async () => {
@@ -230,6 +291,32 @@ export function stopBackupSync(): void { if (timer) { clearInterval(timer); time
 export async function syncOnQuit(limitMs = 12_000): Promise<void> {
   stopBackupSync();
   if (!(await syncDestination().catch(() => null))) return;
-  if (!changedHere(readState())) return;
   await Promise.race([syncNow('quit').catch(() => undefined), new Promise((r) => setTimeout(r, limitMs).unref())]);
+}
+
+/** SB3a Not now: this computer works on its own and does not sync until work moves here. */
+export function standBy(): { standby: true } { patchState({ standby: true }); return { standby: true }; }
+
+/**
+ * SB3a Move work here: the computer that is working sends its newest data and steps back
+ * (asked through the computer link), then this computer brings it and works. When that
+ * computer does not answer in time, the owner may use the last sync instead (force).
+ */
+export async function moveHere(force = false): Promise<SyncResult> {
+  const dest = await syncDestination();
+  if (!dest) return { result: 'off' };
+  const mine = thisOrigin().instance;
+  const first = await readActive(dest);
+  if (!force && first && !first.released && first.instance !== mine) {
+    if (askRelease) await askRelease().catch(() => 0);
+    const until = Date.now() + MOVE_WAIT_MS;
+    let m: ActiveMarker | null = first;
+    while (Date.now() < until) {
+      await new Promise((r) => setTimeout(r, MOVE_STEP_MS));
+      m = await readActive(dest);
+      if (!m || m.released || m.instance === mine) break;
+    }
+    if (m && !m.released && m.instance !== mine) return { result: 'other-unreachable', computer: m.computer, lastSyncAt: m.lastSyncAt };
+  }
+  return syncNow('move');
 }

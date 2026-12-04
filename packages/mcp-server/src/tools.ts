@@ -729,6 +729,8 @@ async function workspaceBackupsTool(args:Record<string,unknown>,{backend}:Handle
   const said=r.result==='off'?'Sync is off: no backup place syncs. The owner turns it on in Settings \u203a Backups.'
    :r.result==='sent'?'Sent this computer\u2019s data to the sync place.'
    :r.result==='both-changed'?'Both computers changed since the last sync: ask the owner which to keep (the sync button in the footer).'
+   :r.result==='other-active'?`${String(r.computer??'Another computer')} is working on the owner\u2019s Girru now, so this computer does not sync. Only the owner moves work here (the sync button in the footer).`
+   :r.result==='standby'?'The owner chose Not now: this computer works on its own and does not sync until the owner moves work here.'
    :'Up to date. If another computer sent newer data, the owner brings it with the sync button in the footer.';
   return ok(said,r);
  }
@@ -740,7 +742,8 @@ function syncWords(r:Record<string,any>):string{
  const last=typeof r.lastSyncAt==='string'?`Last sync ${r.lastSyncAt}${from}.`:'Not synced yet.';
  const newer=record(r.newer)?(r.newer.bothChanged?' Both computers changed: the owner chooses which to keep.':' Newer data from another computer waits: the owner brings it with the footer sync button.'):'';
  const err=record(r.error)?` The last try failed: ${String(r.error.message)}. Tell the owner.`:'';
- return `Syncs through ${String(r.place.label)}. ${last}${newer}${err}`;
+ const other=record(r.otherActive)?` ${String(r.otherActive.computer)} is working now, so this computer does not sync until the owner moves work here.`:r.standby===true?' The owner chose Not now: this computer works on its own.':'';
+ return `Syncs through ${String(r.place.label)}. ${last}${other}${newer}${err}`;
 }
 
 const record=(x:unknown):x is Record<string,any>=>!!x&&typeof x==='object'&&!Array.isArray(x);

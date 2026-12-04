@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useState} from 'react';
+import {useCallback,useEffect,useRef,useState} from 'react';
 import type {SessionClient} from './session';
 import {UiIcon} from './ui-icons';
 import {ContextMenu,Sheet,useMenu} from './desktop-ui';
@@ -8,7 +8,7 @@ export type {SyncStatus};
 
 export type SyncOrigin={computer:string;instance:string};
 type PlaceBackup={id:string;createdAt:string;origin:SyncOrigin|null};
-export type SyncResult={result:'off'|'up-to-date'}|{result:'sent';backupId:string}|{result:'brought';backupId:string;from:SyncOrigin|null;undoId:string;restarting:boolean}|{result:'both-changed';there:PlaceBackup|null;here:{computer:string}};
+export type SyncResult={result:'off'|'up-to-date'|'standby'}|{result:'other-active';computer:string;at:string;lastSyncAt:string|null;stale:boolean}|{result:'other-unreachable';computer:string;lastSyncAt:string|null}|{result:'sent';backupId:string}|{result:'brought';backupId:string;from:SyncOrigin|null;undoId:string;restarting:boolean}|{result:'both-changed';there:PlaceBackup|null;here:{computer:string}};
 
 const lower=(t:string)=>t.charAt(0).toLowerCase()+t.slice(1);
 /** Read the sync once, again every 5 minutes and when the window comes back. */
@@ -32,32 +32,41 @@ export function useSyncStatus(client:SessionClient,enabled:boolean){
  */
 export function FooterSyncButton({client,onOpenBackups}:{client:SessionClient;onOpenBackups:()=>void}){
  const [s,load]=useSyncStatus(client,true);
+ const [move,setMove]=useState<null|{computer:string;lastSyncAt:string|null;unreachable:boolean}>(null),asked=useRef('');
  const [busy,setBusy]=useState(false),[said,setSaid]=useState(''),[choose,setChoose]=useState<{there:PlaceBackup|null}|null>(null),[restarting,setRestarting]=useState<null|{from:string;restarting:boolean}>(null);
  const {menu,at,close}=useMenu();
  useEffect(()=>{if(!said)return;const t=window.setTimeout(()=>setSaid(''),6000);return()=>window.clearTimeout(t);},[said]);
- const sync=async(keep?:'here'|'there')=>{
+ // SB3a: when another computer works, ask once each time Girru opens (not after Not now).
+ useEffect(()=>{const o=s?.otherActive;if(!o||s?.standby||asked.current===o.computer+o.at.slice(0,10))return;asked.current=o.computer+o.at.slice(0,10);setMove({computer:o.computer,lastSyncAt:o.lastSyncAt,unreachable:o.stale});},[s?.otherActive?.computer,s?.standby]);
+ const sync=async(keep?:'here'|'there',moveBody?:{move:true;force?:true}|{standby:true})=>{
   if(busy)return;setBusy(true);setSaid('');
   try{
-   const r=await client.request({method:'POST',path:'/api/backups/sync',body:keep?{keep}:{}});
+   const r=await client.request({method:'POST',path:'/api/backups/sync',body:moveBody??(keep?{keep}:{})});
+   if(moveBody&&'standby' in moveBody){setMove(null);setSaid('Working on its own');return;}
    if(r.status!==200){setSaid((r.body as {error?:string})?.error??'The sync did not work.');return;}
    const x=r.body as SyncResult;
-   if(x.result==='both-changed'){setChoose({there:x.there});return;}
-   setChoose(null);
+   if(x.result==='both-changed'){setMove(null);setChoose({there:x.there});return;}
+   if(x.result==='other-active'){setMove({computer:x.computer,lastSyncAt:x.lastSyncAt,unreachable:x.stale});return;}
+   if(x.result==='other-unreachable'){setMove({computer:x.computer,lastSyncAt:x.lastSyncAt,unreachable:true});return;}
+   setChoose(null);setMove(null);
+   if(x.result==='standby'){setSaid('Not syncing (Not now)');return;}
    if(x.result==='brought'){setRestarting({from:x.from?.computer??'your other computer',restarting:x.restarting});return;}
-   setSaid(x.result==='sent'?'Synced':'Up to date');
+   setSaid(moveBody?'Work moved here':x.result==='sent'?'Synced':'Up to date');
   }catch{setSaid('The sync did not work.');}
   finally{setBusy(false);void load().catch(()=>{});}
  };
  if(!s?.place)return null;
- const tip=s.error?`Sync: ${s.place.label} could not be reached (${s.error.message}). Press to try again.`
+ const o=s.otherActive;
+ const tip=o?`${o.computer} is working on your Girru · press to move work here`:s.standby?'This computer works on its own (Not now) · press to move work here':s.error?`Sync: ${s.place.label} could not be reached (${s.error.message}). Press to try again.`
   :s.newer&&!s.newer.bothChanged?`Sync now: newer data from ${s.newer.origin?.computer??'another computer'} is waiting · ${lastSyncWords(s)}`
   :`Sync now: brings the latest if there is one, or sends this computer’s, and tells your other computers to sync · ${lastSyncWords(s)}`;
  return <>
-  <button type="button" className="status-item footer-sync" data-busy={busy||s.running||undefined} title={tip} aria-label={tip} onClick={()=>void sync()}
+  <button type="button" className="status-item footer-sync" data-busy={busy||s.running||undefined} title={tip} aria-label={tip} onClick={()=>{if(o||s.standby){setMove({computer:o?.computer??'your other computer',lastSyncAt:o?.lastSyncAt??null,unreachable:!!o?.stale});return;}void sync();}}
    onContextMenu={e=>{e.stopPropagation();at(e,[{label:'Sync now',icon:'refresh',run:()=>void sync()},'sep',{label:'Sync settings…',icon:'gear',run:onOpenBackups}]);}}>
-   <UiIcon name="refresh" size={13}/>{said&&<span role="status">{said}</span>}{(s.error||s.newer)&&<span className={s.error?'footer-warn-dot':'footer-new-dot'} aria-hidden="true"/>}
+   <UiIcon name="refresh" size={13}/>{said&&<span role="status">{said}</span>}{(s.error||s.newer||o)&&<span className={s.error?'footer-warn-dot':'footer-new-dot'} aria-hidden="true"/>}
   </button>
   <ContextMenu menu={menu} onClose={close}/>
+  {move&&!choose&&<MoveWorkSheet {...move} busy={busy} onMove={force=>void sync(undefined,force?{move:true,force:true}:{move:true})} onNotNow={()=>void sync(undefined,{standby:true})}/>}
   {choose&&<BothChangedSheet there={choose.there} here={s.thisComputer} busy={busy} onKeep={k=>void sync(k)} onClose={()=>setChoose(null)}/>}
   {restarting&&<Sheet title={`Bringing your data from ${restarting.from}`} onClose={()=>setRestarting(null)}><p>{restarting.restarting?'Girru backs up this computer first, puts the synced data in place and starts again. Then you sign in again.':'Girru puts the synced data in place the next time it starts. Start Girru again to finish.'}</p></Sheet>}
  </>;
@@ -121,5 +130,23 @@ export function JoinBring({client}:{client:SessionClient}){
  </Sheet>;
  return <Sheet title="Bringing your data…" onClose={()=>{}}>
   <p role="status">{step.phase==='waiting'?`${step.from.label} is sending its newest data first…`:`From ${step.from.label}. Girru restarts once at the end.`}</p>
+ </Sheet>;
+}
+
+const clock=(iso:string|null)=>{if(!iso)return '';const d=new Date(iso);return Number.isNaN(d.getTime())?'':d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});};
+/**
+ * Board SB3a: one computer works at a time. Another one is working: move the work here
+ * (it sends its newest data first, then this computer brings it), or Not now (this
+ * computer works on its own and does not sync). When it is off or does not answer,
+ * the last sync can be used instead; what was changed there since stays there.
+ */
+export function MoveWorkSheet({computer,lastSyncAt,unreachable,busy,onMove,onNotNow}:{computer:string;lastSyncAt:string|null;unreachable:boolean;busy:boolean;onMove:(force:boolean)=>void;onNotNow:()=>void}){
+ const at=clock(lastSyncAt),since=lastSyncAt?lower(backupWhen(lastSyncAt)):'';
+ return <Sheet title={`Girru is open on ${computer}`} onClose={onNotNow} actions={<><button type="button" disabled={busy} onClick={onNotNow}>Not now</button>
+  <button type="button" className="primary" disabled={busy} onClick={()=>onMove(unreachable)}>{busy?'Moving…':unreachable?(at?`Use the sync from ${at} and work here`:'Use the last sync and work here'):'Move work here'}</button></>}>
+  {unreachable
+   ?<p>{`${computer} is off or does not answer. You can work here with its last sync${since?` (${since})`:''}; anything changed there since then stays on ${computer}.`}</p>
+   :<p>{`${since?`Its last sync was ${since}. `:''}Move your work here? ${computer} sends its newest data first, then this computer brings it.`}</p>}
+  <p className="fine-print">Not now: this computer works on its own and does not sync until you move work here.</p>
  </Sheet>;
 }

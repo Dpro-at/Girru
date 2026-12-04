@@ -15,7 +15,9 @@ export type SshHost={alias:string;host:string|null;port:number|null;login:string
 export type Destination={id:string;type:DestType;label:string;folder:string;config:Record<string,string>;enabled:boolean;sync?:boolean;createdAt:string;status:DestStatus};
 /** SYNC-BACKUP-01: what the footer button and the Backups page know about the sync. */
 export type SyncStatus={place:{id:string;label:string;type:string}|null;lastSyncAt:string|null;lastSyncFrom:{computer:string;instance:string}|null;lastDirection:'sent'|'brought'|null;changed:boolean;
- newer:{id:string;createdAt:string;origin:{computer:string;instance:string}|null;bothChanged:boolean}|null;error:{message:string;at:string}|null;thisComputer:string;running:boolean};
+ newer:{id:string;createdAt:string;origin:{computer:string;instance:string}|null;bothChanged:boolean}|null;error:{message:string;at:string}|null;thisComputer:string;running:boolean;
+ /** SB3a: another computer works now (stale: not seen for a while); standby: Not now was chosen. */
+ otherActive?:{computer:string;at:string;lastSyncAt:string|null;stale:boolean}|null;standby?:boolean};
 /** Self-hosted places the owner can add today, cloud places they can connect today (BYOC), and cloud places still to come. */
 const DEST_DIRECT:DestType[]=['folder','sftp','webdav','s3'];
 const DEST_CLOUD_READY:DestType[]=['dropbox','gdrive','onedrive'];

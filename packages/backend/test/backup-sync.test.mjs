@@ -187,6 +187,78 @@ test('a backup that was not sealed with this owner\'s key is refused and leaves 
   assert.ok((await ok(call('s-owner', 'GET', '/api/backups/sync'))).error, 'the footer can show the yellow dot');
 });
 
+const activeFile = join(syncDir, Dest.ACTIVE_FILE);
+const readMarker = () => JSON.parse(readFileSync(activeFile, 'utf8'));
+const macStudioWorks = (at = new Date().toISOString(), released = false) => writeFileSync(activeFile, JSON.stringify({ computer: 'Mac Studio', instance: 'abcdef12', at, lastSyncAt: '2026-12-04T14:05:00.000Z', released }));
+
+test('SB3a: this computer marks itself as the one working; on close it steps back', async () => {
+  // Earlier tests left Mac Studio backups on the place; this part starts from this computer's own sync.
+  for (const n of blobs()) { const meta = JSON.parse(readFileSync(join(syncDir, `${n}.meta.json`), 'utf8')); if (meta.origin?.instance === 'abcdef12') { rmSync(join(syncDir, n)); rmSync(join(syncDir, `${n}.meta.json`)); } }
+  writeFileSync(join(data, 'agents', 'g-lead', 'n.md'), 'sb3a');
+  assert.equal((await Sync.syncNow('button')).result, 'sent');
+  const m = readMarker();
+  assert.equal(m.instance, Dest.thisOrigin().instance); assert.equal(m.released, false);
+  assert.ok(!blobs().includes(Dest.ACTIVE_FILE), 'the marker is never taken for a backup');
+  await Sync.syncOnQuit(5000);
+  assert.equal(readMarker().released, true, 'closing Girru lets another computer work');
+});
+
+test('SB3a: while Mac Studio works, this computer asks and does not sync; Not now keeps it on its own', async () => {
+  macStudioWorks();
+  writeFileSync(join(data, 'agents', 'g-lead', 'n.md'), 'sb3a changed');
+  const r = await ok(call('s-owner', 'POST', '/api/backups/sync', {}));
+  assert.equal(r.result, 'other-active'); assert.equal(r.computer, 'Mac Studio'); assert.equal(r.stale, false);
+  const before = blobs().length;
+  assert.equal((await Sync.syncNow('quit')).result, 'other-active');
+  assert.equal((await Sync.syncNow('auto')).result, 'other-active');
+  assert.equal(blobs().length, before, 'nothing was sent over the other computer’s work');
+  assert.equal(readMarker().instance, 'abcdef12', 'the other computer’s marker is left alone');
+  const s = await ok(call('s-owner', 'GET', '/api/backups/sync'));
+  assert.equal(s.otherActive.computer, 'Mac Studio'); assert.equal(s.standby, false);
+  assert.deepEqual(await ok(call('s-owner', 'POST', '/api/backups/sync', { standby: true })), { standby: true });
+  macStudioWorks(undefined, true); // Mac Studio closed
+  assert.equal((await Sync.syncNow('auto')).result, 'standby', 'Not now holds until work moves here');
+  macStudioWorks(new Date(Date.now() - 2 * 3_600_000).toISOString());
+  Sync.startBackupSync(); Sync.stopBackupSync(); // opening Girru again asks again
+  const again = await Sync.syncNow('button');
+  assert.equal(again.result, 'other-active'); assert.equal(again.stale, true, 'not seen for hours: likely off');
+});
+
+test('SB3a: Move work here asks the other computer to step back, then this one works', async () => {
+  macStudioWorks();
+  let asked = 0;
+  Sync.setReleaseSignal(async () => { asked++; setTimeout(() => macStudioWorks(undefined, true), 50); return 1; });
+  Sync.__setMoveWait(3000, 100);
+  const r = await ok(call('s-owner', 'POST', '/api/backups/sync', { move: true }));
+  assert.equal(asked, 1);
+  assert.ok(['sent', 'up-to-date'].includes(r.result), JSON.stringify(r));
+  assert.equal(readMarker().instance, Dest.thisOrigin().instance); assert.equal(readMarker().released, false);
+  const s = await ok(call('s-owner', 'GET', '/api/backups/sync'));
+  assert.equal(s.otherActive, null); assert.equal(s.standby, false);
+  Sync.setReleaseSignal(null);
+});
+
+test('SB3a: the other computer does not answer: the owner may use the last sync and work here', async () => {
+  macStudioWorks();
+  Sync.__setMoveWait(300, 100);
+  const r = await ok(call('s-owner', 'POST', '/api/backups/sync', { move: true }));
+  assert.deepEqual(r, { result: 'other-unreachable', computer: 'Mac Studio', lastSyncAt: '2026-12-04T14:05:00.000Z' });
+  assert.equal(readMarker().instance, 'abcdef12');
+  const f = await ok(call('s-owner', 'POST', '/api/backups/sync', { move: true, force: true }));
+  assert.ok(['sent', 'up-to-date'].includes(f.result), JSON.stringify(f));
+  assert.equal(readMarker().instance, Dest.thisOrigin().instance);
+  for (const bad of [{ move: true, keep: 'here' }, { standby: false }, { force: true }, { move: 'yes' }, { standby: true, move: true }]) await ok(call('s-owner', 'POST', '/api/backups/sync', bad), 400);
+});
+
+test('SB3a: asked to step back, this computer sends what changed, then marks itself released', async () => {
+  writeFileSync(join(data, 'agents', 'g-lead', 'n.md'), 'before stepping back');
+  const before = blobs().length;
+  assert.equal((await Sync.syncNow('release')).result, 'sent');
+  assert.ok(blobs().length >= Math.min(before + 1, Dest.SYNC_KEEP));
+  assert.equal(readMarker().released, true);
+  assert.equal((await Sync.syncNow('release')).result, 'up-to-date', 'already stepped back: nothing more');
+});
+
 test('sync off: status says off and Sync now does nothing', async () => {
   await ok(call('s-owner', 'PUT', `/api/backups/destinations/${a.id}/sync`, { on: false }));
   assert.equal((await ok(call('s-owner', 'POST', '/api/backups/sync', {}))).result, 'off');

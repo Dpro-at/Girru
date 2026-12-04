@@ -20,7 +20,7 @@ import { handleError } from '../error-handler.js';
 import { requestRestart } from '../restart-request.js';
 import { BackupError, backUpNow, backupStatus, deleteBackup, getBackup, requestRestore, setBackupsFolder, setBackupKeepDays, type BackupKind } from '../../services/backups.js';
 import { addDestination, listDestinations, pushToDestination, removeDestination, setSyncDestination, testDestination, testDestinationConfig } from '../../services/backup-destinations.js';
-import { syncNow, syncStatus } from '../../services/backup-sync.js';
+import { moveHere, standBy, syncNow, syncStatus } from '../../services/backup-sync.js';
 import { startCloudConnect, pollCloudConnect, cancelCloudConnect } from '../../services/cloud-connect.js';
 import { listSshHostsWithKey } from '../../discovery/service.js';
 
@@ -98,11 +98,21 @@ export async function backupRoutes(fastify: FastifyInstance) {
   fastify.get('/api/backups/sync', async (request, reply) => {
     try { getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; return await syncStatus(); } catch (err) { return fail(reply, err, 'Sync status'); }
   });
-  fastify.post<{ Body: { keep?: unknown; onlySend?: unknown } | undefined }>('/api/backups/sync', async (request, reply) => {
+  fastify.post<{ Body: { keep?: unknown; onlySend?: unknown; move?: unknown; force?: unknown; standby?: unknown } | undefined }>('/api/backups/sync', async (request, reply) => {
     try {
       getUserIdFromRequest(request);
       if (!sqliteOnly(reply)) return;
       const keep = request.body?.keep, onlySend = request.body?.onlySend;
+      const { move, force, standby } = request.body ?? {};
+      // SB3a: Move work here (force: the other computer did not answer, use the last sync), or Not now.
+      if (move !== undefined || force !== undefined || standby !== undefined) {
+        const others = Object.keys(request.body ?? {}).filter((k) => !['move', 'force', 'standby'].includes(k));
+        if (others.length) return reply.code(400).send({ error: 'move or standby, alone', code: 'invalid_move' });
+        if (standby === true && move === undefined && force === undefined) return standBy();
+        if (move !== true || (force !== undefined && force !== true) || standby !== undefined) return reply.code(400).send({ error: 'move is true; force is true or left out', code: 'invalid_move' });
+        const r = await moveHere(force === true);
+        return r.result === 'brought' ? { ...r, restarting: requestRestart() } : r;
+      }
       if (keep !== undefined && keep !== 'here' && keep !== 'there') return reply.code(400).send({ error: "keep must be 'here' or 'there'", code: 'invalid_keep' });
       if (onlySend !== undefined && (onlySend !== true || keep !== undefined)) return reply.code(400).send({ error: 'onlySend is true, without keep', code: 'invalid_only_send' });
       // The MCP tool sends only: bringing data replaces the owner's, so only the owner does it.

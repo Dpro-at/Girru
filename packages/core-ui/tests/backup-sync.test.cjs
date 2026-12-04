@@ -2,7 +2,7 @@
 require('./load.cjs');
 const {test}=require('node:test'),assert=require('node:assert/strict'),React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
 const {allowedBackups,backupsResponse}=require('../src/backups-contract.js');const {allowed}=require('../scripts/application-server.cjs');const {allowedRequest}=require('../src/session.ts');
-const {lastSyncWords,canSync}=require('../src/SettingsBackups.tsx');const {BothChangedSheet,FooterSyncButton,JoinBring}=require('../src/BackupSync.tsx');
+const {lastSyncWords,canSync}=require('../src/SettingsBackups.tsx');const {BothChangedSheet,FooterSyncButton,JoinBring,MoveWorkSheet}=require('../src/BackupSync.tsx');
 const did='11111111-2222-3333-4444-555555555555',bid='20261203-140500-manual';
 
 test('sync requests: only these shapes pass, in all three gates',()=>{
@@ -74,4 +74,27 @@ test('SB2 join: only these shapes pass; answers never carry a key, a sign-in or 
 test('SB2: the bringing sheet shows nothing until a computer allowed this one',()=>{
  const client={request:async()=>({status:200,body:{from:null}})};
  assert.equal(renderToStaticMarkup(React.createElement(JoinBring,{client})),'');
+});
+
+test('SB3a: move and Not now requests; the other computer is a name and times only',()=>{
+ for(const b of [{move:true},{move:true,force:true},{standby:true}]){
+  assert.ok(allowed('POST','/api/backups/sync',b),JSON.stringify(b));assert.ok(allowedRequest('POST','/api/backups/sync',b),JSON.stringify(b));
+ }
+ for(const b of [{move:false},{force:true},{standby:false},{move:true,standby:true},{move:true,keep:'here'},{move:true,force:false},{standby:true,force:true}]){
+  assert.equal(allowed('POST','/api/backups/sync',b),false,JSON.stringify(b));assert.equal(allowedRequest('POST','/api/backups/sync',b),false,JSON.stringify(b));
+ }
+ const st=backupsResponse('/api/backups/sync',200,{place:{id:did,label:'S',type:'sftp'},lastSyncAt:null,lastSyncFrom:null,lastDirection:null,changed:false,newer:null,error:null,thisComputer:'A',running:false,
+  otherActive:{computer:'Mac Studio',instance:'abcdef12',at:'2026-12-04T14:00:00.000Z',lastSyncAt:'2026-12-04T13:55:00.000Z',stale:false},standby:true});
+ assert.deepEqual(st.otherActive,{computer:'Mac Studio',at:'2026-12-04T14:00:00.000Z',lastSyncAt:'2026-12-04T13:55:00.000Z',stale:false});assert.equal(st.standby,true);
+ assert.deepEqual(backupsResponse('/api/backups/sync',200,{result:'other-active',computer:'Mac Studio',instance:'x',at:'2026-12-04T14:00:00.000Z',lastSyncAt:null,stale:true}),{result:'other-active',computer:'Mac Studio',at:'2026-12-04T14:00:00.000Z',lastSyncAt:null,stale:true});
+ assert.deepEqual(backupsResponse('/api/backups/sync',200,{result:'other-unreachable',computer:'Mac Studio',lastSyncAt:'2026-12-04T13:55:00.000Z'}),{result:'other-unreachable',computer:'Mac Studio',lastSyncAt:'2026-12-04T13:55:00.000Z'});
+ assert.deepEqual(backupsResponse('/api/backups/sync',200,{result:'standby'}),{result:'standby'});
+});
+
+test('SB3a sheet: one main button; off or not answering offers the last sync instead',()=>{
+ const on=renderToStaticMarkup(React.createElement(MoveWorkSheet,{computer:'Mac Studio',lastSyncAt:'2026-12-04T13:55:00.000Z',unreachable:false,busy:false,onMove(){},onNotNow(){}}));
+ assert.match(on,/Girru is open on Mac Studio/);assert.match(on,/Move work here/);assert.match(on,/sends its newest data first/);assert.match(on,/Not now/);
+ assert.equal((on.match(/class="primary"/g)||[]).length,1);
+ const off=renderToStaticMarkup(React.createElement(MoveWorkSheet,{computer:'Mac Studio',lastSyncAt:'2026-12-04T13:55:00.000Z',unreachable:true,busy:false,onMove(){},onNotNow(){}}));
+ assert.match(off,/Use the sync from .+ and work here/);assert.match(off,/stays on Mac Studio/);
 });

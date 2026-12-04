@@ -84,7 +84,15 @@ export function allowedBackups(method, path, body) {
   if (r.kind === 'dest-sync') return method === 'PUT' && record(body) && Object.keys(body).length === 1 && typeof body.on === 'boolean';
   if (r.kind === 'sync') {
     if (method === 'GET') return body === undefined;
-    return method === 'POST' && (body === undefined || (record(body) && Object.keys(body).every(k => k === 'keep') && (body.keep === undefined || body.keep === 'here' || body.keep === 'there')));
+    if (method !== 'POST') return false;
+    if (body === undefined) return true;
+    if (!record(body)) return false;
+    const keys = Object.keys(body).sort().join(',');
+    // SB3a: Move work here (force: the other computer did not answer), or Not now.
+    if (keys === 'move') return body.move === true;
+    if (keys === 'force,move') return body.move === true && body.force === true;
+    if (keys === 'standby') return body.standby === true;
+    return Object.keys(body).every(k => k === 'keep') && (body.keep === undefined || body.keep === 'here' || body.keep === 'there');
   }
   // SB2: a new computer brings the owner's data from the computer that allowed it (owner, explicit).
   if (r.kind === 'join') {
@@ -157,6 +165,7 @@ function syncStatus(v) {
     changed: v.changed === true, newer: newer ? { ...newer, bothChanged: v.newer.bothChanged === true } : null,
     error: e ? { message: str(e.message, 300), at: iso(e.at) ?? new Date(0).toISOString() } : null,
     thisComputer: str(v.thisComputer, 80), running: v.running === true,
+    otherActive: otherActive(v.otherActive), standby: v.standby === true,
   };
 }
 const JOIN_DEVICE = /^[a-f0-9-]{36}$/;
@@ -172,12 +181,18 @@ function joinAnswer(v) {
   if (result === 'none') return { result, reason: v.reason === 'sync_off' ? 'sync_off' : 'nothing_to_bring' };
   return { result };
 }
-const RESULTS = ['off', 'up-to-date', 'sent', 'brought', 'both-changed'];
+/** SB3a: the computer that works now: a name and times only. */
+function otherActive(o) {
+  return record(o) && typeof o.computer === 'string' && o.computer.trim() ? { computer: o.computer.slice(0, 80), at: iso(o.at) ?? new Date(0).toISOString(), lastSyncAt: iso(o.lastSyncAt), stale: o.stale === true } : null;
+}
+const RESULTS = ['off', 'up-to-date', 'sent', 'brought', 'both-changed', 'other-active', 'other-unreachable', 'standby'];
 function syncResult(v) {
   const result = RESULTS.includes(v.result) ? v.result : 'off';
   if (result === 'sent') return { result, backupId: ID.test(v.backupId) ? v.backupId : '' };
   if (result === 'brought') return { result, backupId: ID.test(v.backupId) ? v.backupId : '', from: origin(v.from), undoId: ID.test(v.undoId) ? v.undoId : '', restarting: v.restarting === true };
   if (result === 'both-changed') return { result, there: placeBackup(v.there), here: { computer: str(record(v.here) ? v.here.computer : '', 80) } };
+  if (result === 'other-active') return { result, ...(otherActive(v) ?? { computer: 'Your other computer', at: new Date(0).toISOString(), lastSyncAt: null, stale: false }) };
+  if (result === 'other-unreachable') return { result, computer: str(v.computer, 80) || 'Your other computer', lastSyncAt: iso(v.lastSyncAt) };
   return { result };
 }
 

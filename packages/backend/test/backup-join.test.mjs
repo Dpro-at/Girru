@@ -98,6 +98,9 @@ test('the new computer brings the newest data; its keys change only after that r
   const r = await Join.joinFromHandover({ ...h, secrets: firstKeys }, 's-owner');
   assert.equal(r.backupId, sent); assert.ok(r.undoId, 'the new computer is backed up first');
   assert.ok(existsSync(marker));
+  const active = JSON.parse(readFileSync(join(placeA, 'girru-offsite', Dest.SYNC_DIR, Dest.ACTIVE_FILE), 'utf8'));
+  assert.equal(active.released, false, 'the new computer works now; the first one waits until work moves back');
+  assert.equal(active.instance, Dest.thisOrigin().instance);
   assert.equal(statSync(joinFile).mode & 0o777, 0o600);
   assert.equal(readFileSync(secretsFile, 'utf8').includes(firstKeys.MASTER_ENCRYPTION_KEY), false, 'nothing changes before the restart');
   const s = await ok(call('s-owner', 'GET', '/api/backups/sync'));

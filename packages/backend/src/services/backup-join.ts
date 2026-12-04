@@ -16,7 +16,7 @@ import path from 'node:path';
 import { dataRoot } from '../config/data-root.js';
 import { getKeyManager } from '../encryption/key-manager.js';
 import { BackupError, CARRIED_SECRETS, JOIN_FILE, requestRestore } from './backups.js';
-import { bringFromPlace, listSyncBackups, placeKeyId, placeSignIn, syncDestination, withPlaceSignIn, type BackupOrigin, type Destination } from './backup-destinations.js';
+import { bringFromPlace, listSyncBackups, placeKeyId, placeSignIn, syncDestination, withPlaceSignIn, writeActive, type BackupOrigin, type Destination } from './backup-destinations.js';
 import { noteJoined, syncRunning } from './backup-sync.js';
 
 export interface Handover {
@@ -93,6 +93,8 @@ export async function joinFromHandover(raw: unknown, ownerId: string): Promise<{
     try { ({ undoId } = await requestRestore(h.backup.id)); }
     catch (err) { fs.rmSync(joinFile, { force: true }); throw err; }
     noteJoined(h.backup.id, h.backup.origin);
+    // SB2d/SB3a: this computer works now; the first computer waits until work moves back.
+    await withPlaceSignIn(ownerId, dest, h.signIn, (d) => writeActive(d, false, new Date().toISOString())).catch(() => undefined);
     return { backupId: h.backup.id, from: h.backup.origin, undoId };
   } finally { key.fill(0); }
 }

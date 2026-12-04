@@ -83,8 +83,10 @@ const REMOTE_DIR = 'girru-offsite';
 export const SYNC_DIR = 'girru-sync';
 /** A backup blob or its sidecar; the only names a place ever holds (plus a throwaway probe). */
 const NAME_RE = /^[0-9]{8}-[0-9]{6}-[a-z-]+\.gbk(\.meta\.json)?$/;
+/** SB3a: the one other name a sync place holds: which computer is working now. */
+export const ACTIVE_FILE = 'girru-active.json';
 function assertName(name: string): string {
-  if (!NAME_RE.test(name) && !name.startsWith('.probe-')) throw new BackupError(400, 'invalid_name', 'Bad backup name');
+  if (!NAME_RE.test(name) && !name.startsWith('.probe-') && name !== ACTIVE_FILE) throw new BackupError(400, 'invalid_name', 'Bad backup name');
   return name;
 }
 
@@ -912,6 +914,32 @@ const LOCAL_ID = /^\d{8}-\d{6}-(daily|manual|before-update|before-restore)$/;
  * decrypt (the seal proves it was made with this owner's key), check every part
  * and sign it for this workspace. Nothing in the data folder changes here.
  */
+/**
+ * SB3a: which computer works on the owner's Girru now. A hint for the owner's own
+ * computers, not a lock or a secret: it holds a computer name and times only.
+ */
+export interface ActiveMarker { computer: string; instance: string; at: string; lastSyncAt: string | null; released: boolean }
+export async function readActive(dest: Destination): Promise<ActiveMarker | null> {
+  const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'girru-sync-active-'));
+  try {
+    const file = path.join(staging, ACTIVE_FILE);
+    try { await adapterFor(dest).get(dest, ACTIVE_FILE, file); } catch { return null; }
+    if (fs.statSync(file).size > 4096) return null;
+    const v = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<ActiveMarker>;
+    if (typeof v.computer !== 'string' || typeof v.instance !== 'string' || typeof v.at !== 'string' || Number.isNaN(Date.parse(v.at))) return null;
+    return { computer: v.computer.slice(0, 80), instance: v.instance.slice(0, 64), at: v.at, lastSyncAt: typeof v.lastSyncAt === 'string' && !Number.isNaN(Date.parse(v.lastSyncAt)) ? v.lastSyncAt : null, released: v.released === true };
+  } catch { return null; } finally { fs.rmSync(staging, { recursive: true, force: true }); }
+}
+export async function writeActive(dest: Destination, released: boolean, lastSyncAt: string | null): Promise<void> {
+  const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'girru-sync-active-'));
+  try {
+    const file = path.join(staging, ACTIVE_FILE);
+    const me = thisOrigin();
+    fs.writeFileSync(file, JSON.stringify({ computer: me.computer, instance: me.instance, at: new Date().toISOString(), lastSyncAt, released }), { mode: 0o600 });
+    await adapterFor(dest).put(dest, ACTIVE_FILE, file);
+  } finally { fs.rmSync(staging, { recursive: true, force: true }); }
+}
+
 /** SYNC-BACKUP-01 SB2: which of the owner's keys sealed a backup on the place (read from the label; only used to pick the key to hand over). */
 export async function placeKeyId(dest: Destination, backupId: string): Promise<string> {
   if (!LOCAL_ID.test(backupId)) throw new BackupError(400, 'invalid_name', 'Bad backup name');
