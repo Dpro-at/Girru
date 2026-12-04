@@ -60,7 +60,9 @@ const STATE_FILE = 'backups-state.json';
 export const RESTORE_MARKER = 'restore-pending.json';
 /** Top-level names in the data root that are never part of a backup. */
 const KEY_FILE = 'backups.key';
-const SKIP_TOP = new Set(['backups', 'logs', 'tmp', 'run', 'home', 'browser', 'python', 'node_modules', STATE_FILE, RESTORE_MARKER, KEY_FILE, LEDGER_KEY_FILE, REPLAY_MARKER]);
+/** SYNC-BACKUP-01: each computer's own sync state; never saved, so a sync never brings another computer's. */
+export const SYNC_STATE_FILE = 'backup-sync-state.json';
+const SKIP_TOP = new Set(['backups', 'logs', 'tmp', 'run', 'home', 'browser', 'python', 'node_modules', STATE_FILE, RESTORE_MARKER, KEY_FILE, SYNC_STATE_FILE, LEDGER_KEY_FILE, REPLAY_MARKER]);
 /** The SQLite stores Girru itself writes (relative to the data root). Every other file, uploads included, is copied byte for byte. */
 const STORES = ['audit/audit.db', 'encryption/keys.db', 'encryption/credentials.db', 'multi-agent/orchestrator.db', 'webhooks/webhooks.db', 'memory/memory.db'];
 /** Saved, but a restore leaves the current ones (configuration and identity). */
@@ -312,6 +314,9 @@ async function sha256(file: string): Promise<string> {
 /** Before a restore: the signature, and every stored file a plain file with its recorded hash. */
 async function verified(dir: string, m: Manifest): Promise<string | null> {
   if (!signed(m)) return 'The backup is not signed by this workspace';
+  return partsBad(dir, m);
+}
+async function partsBad(dir: string, m: Manifest): Promise<string | null> {
   for (const e of m.entries) {
     if (typeof e.sha256 !== 'string') return 'A part of the backup has no checksum';
     const f = path.join(dir, e.root, e.path);
@@ -525,6 +530,43 @@ async function make(kind: BackupKind, now: Date): Promise<BackupInfo> {
     patchState({ lastError: err instanceof BackupError ? err.message : 'The backup could not be made', lastErrorAt: new Date().toISOString() });
     throw err;
   }
+}
+
+// --- sync (SYNC-BACKUP-01) -------------------------------------------------------------
+
+/**
+ * A backup brought from the sync place was made and signed on another of the
+ * owner's computers. Its encrypted copy already proved it was sealed with the
+ * owner's key; here every part is checked against its recorded hash and the list
+ * is signed for this workspace, so the normal restore can use it.
+ */
+export async function adoptBroughtBackup(id: string): Promise<BackupInfo> {
+  if (!ID.test(id)) throw new BackupError(404, 'not_found', 'Backup not found');
+  const dir = path.join(workspaceBackupsDir(), id);
+  const m = readManifest(dir);
+  if (!m || m.id !== id || !BACKUP_KINDS.includes(m.kind) || typeof m.at !== 'string') throw new BackupError(409, 'not_verified', 'The brought backup has no valid list');
+  const bad = await partsBad(dir, m);
+  if (bad) throw new BackupError(409, 'not_verified', bad);
+  m.mac = macOf(m, backupKey(true)!);
+  writePrivate(path.join(dir, MANIFEST), m);
+  const all = manifests();
+  return info(all.find((x) => x.id === id) ?? m, all);
+}
+
+/** Files a sync never counts as a change: Girru's own backup bookkeeping. */
+const NOT_A_CHANGE = /^backup-[a-z-]+\.json$/;
+/**
+ * A quick fingerprint of what a backup would save (each file's name, size and
+ * change time), so sync sends only when something changed. Reads no contents.
+ */
+export function dataFingerprint(): string {
+  const h = createHash('sha256');
+  for (const [rootKind, root] of Object.entries(roots()) as Array<[Root, string]>) {
+    if (rootKind === 'config') continue;
+    const files = walk(root, rootKind).filter((f) => !(rootKind === 'data' && NOT_A_CHANGE.test(f.rel))).sort((a, b) => a.rel.localeCompare(b.rel));
+    for (const { rel, st } of files) h.update(`${rootKind}\0${rel.split(path.sep).join('/')}\0${st.size}\0${Math.floor(st.mtimeMs)}\n`);
+  }
+  return h.digest('hex');
 }
 
 /** Retention, plus folders a crashed backup left without a manifest (older than an hour). */

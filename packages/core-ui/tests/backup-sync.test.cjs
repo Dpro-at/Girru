@@ -1,0 +1,54 @@
+// SYNC-BACKUP-01 (boards SB1, SB3b): the Sync switch on a place, the footer sync button and the both-changed choice.
+require('./load.cjs');
+const {test}=require('node:test'),assert=require('node:assert/strict'),React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
+const {allowedBackups,backupsResponse}=require('../src/backups-contract.js');const {allowed}=require('../scripts/application-server.cjs');const {allowedRequest}=require('../src/session.ts');
+const {lastSyncWords,canSync}=require('../src/SettingsBackups.tsx');const {BothChangedSheet,FooterSyncButton}=require('../src/BackupSync.tsx');
+const did='11111111-2222-3333-4444-555555555555',bid='20261203-140500-manual';
+
+test('sync requests: only these shapes pass, in all three gates',()=>{
+ for(const [m,p,b] of [['GET','/api/backups/sync'],['POST','/api/backups/sync'],['POST','/api/backups/sync',{}],['POST','/api/backups/sync',{keep:'here'}],['POST','/api/backups/sync',{keep:'there'}],['PUT',`/api/backups/destinations/${did}/sync`,{on:true}],['PUT',`/api/backups/destinations/${did}/sync`,{on:false}]]){
+  assert.ok(allowedBackups(m,p,b),`${m} ${p}`);assert.ok(allowed(m,p,b),`bridge ${m} ${p}`);assert.ok(allowedRequest(m,p,b),`client ${m} ${p}`);
+ }
+ for(const [m,p,b] of [['GET','/api/backups/sync',{}],['POST','/api/backups/sync',{keep:'both'}],['POST','/api/backups/sync',{keep:'here',force:true}],['DELETE','/api/backups/sync'],
+  ['PUT',`/api/backups/destinations/${did}/sync`,{on:'yes'}],['PUT',`/api/backups/destinations/${did}/sync`,{on:true,folder:'x'}],['POST',`/api/backups/destinations/${did}/sync`,{on:true}],['PUT','/api/backups/destinations/not-an-id/sync',{on:true}]]){
+  assert.equal(allowed(m,p,b),false,`${m} ${p}`);assert.equal(allowedRequest(m,p,b),false,`client ${m} ${p}`);
+ }
+});
+
+test('sync answers: only what the page shows, the same when projected twice',()=>{
+ const raw={place:{id:did,label:'SFTP server',type:'sftp',config:{host:'h'}},lastSyncAt:'2026-12-03T14:05:00.000Z',lastSyncFrom:{computer:'Mac Studio',instance:'abcdef12'},lastDirection:'brought',changed:false,
+  newer:{id:bid,createdAt:'2026-12-03T15:00:00.000Z',origin:{computer:'Office PC',instance:'12345678'},bothChanged:true,secret:'x'},error:null,thisComputer:'MacBook Air',running:false,fingerprint:'must-never-return'};
+ const once=backupsResponse('/api/backups/sync',200,raw);
+ assert.deepEqual(once,backupsResponse('/api/backups/sync',200,once));
+ assert.ok(!JSON.stringify(once).includes('must-never-return'));assert.equal(once.place.config,undefined);assert.equal(once.newer.secret,undefined);
+ assert.equal(once.newer.bothChanged,true);
+ assert.deepEqual(backupsResponse('/api/backups/sync',200,{result:'sent',backupId:bid,extra:1}),{result:'sent',backupId:bid});
+ assert.deepEqual(backupsResponse('/api/backups/sync',200,{result:'brought',backupId:bid,from:{computer:'Mac Studio',instance:'abcdef12'},undoId:'20261203-140600-before-restore',restart:true,restarting:true}),
+  {result:'brought',backupId:bid,from:{computer:'Mac Studio',instance:'abcdef12'},undoId:'20261203-140600-before-restore',restarting:true});
+ assert.equal(backupsResponse('/api/backups/sync',200,{result:'both-changed',there:{id:'../x'},here:{computer:'A'}}).there,null);
+ assert.deepEqual(backupsResponse(`/api/backups/destinations/${did}/sync`,200,{syncId:did,previous:null}),{syncId:did,previous:null});
+ const list=backupsResponse('/api/backups/destinations',200,{destinations:[{id:did,type:'sftp',label:'S',config:{},enabled:true,sync:true,createdAt:'2026-12-03T00:00:00.000Z',status:{}}]});
+ assert.equal(list.destinations[0].sync,true);
+});
+
+test('words: when and from which computer; the Sync switch only on places outside this disk',()=>{
+ const now=new Date('2026-12-03T14:17:00.000Z');
+ assert.equal(lastSyncWords({lastSyncAt:null,lastSyncFrom:null,thisComputer:'A'},now),'not synced yet');
+ assert.match(lastSyncWords({lastSyncAt:'2026-12-03T14:05:00.000Z',lastSyncFrom:{computer:'Mac Studio',instance:'x'},thisComputer:'A'},now),/^synced .+ from Mac Studio$/);
+ assert.match(lastSyncWords({lastSyncAt:'2026-12-03T14:05:00.000Z',lastSyncFrom:{computer:'A',instance:'x'},thisComputer:'A'},now),/from this computer$/);
+ assert.equal(canSync({type:'sftp',folder:''}),true);assert.equal(canSync({type:'dropbox',folder:''}),true);
+ assert.equal(canSync({type:'folder',folder:'/Volumes/Backup Drive'}),true);assert.equal(canSync({type:'folder',folder:'\\\\nas\\share'}),true);
+ assert.equal(canSync({type:'folder',folder:'/Users/me/Backups'}),false);
+});
+
+test('both changed: one choice, this computer first, the other kept as a backup',()=>{
+ const html=renderToStaticMarkup(React.createElement(BothChangedSheet,{there:{id:bid,createdAt:'2026-12-03T14:05:00.000Z',origin:{computer:'Mac Studio',instance:'x'}},here:'MacBook Air',busy:false,onKeep(){},onClose(){}}));
+ assert.match(html,/Both computers changed/);assert.match(html,/kept as a backup/);
+ assert.match(html,/aria-checked="true"[^>]*><strong>This computer<\/strong><small>MacBook Air/);assert.match(html,/Mac Studio/);
+ assert.match(html,/Keep this computer/);assert.equal((html.match(/class="primary"/g)||[]).length,1);
+});
+
+test('the footer button shows nothing until it knows a place syncs',()=>{
+ const client={request:async()=>({status:200,body:{place:null}})};
+ assert.equal(renderToStaticMarkup(React.createElement(FooterSyncButton,{client,onOpenBackups(){}})),'');
+});

@@ -122,3 +122,17 @@ button.backups-kind:hover{background:var(--row-active)}
 .app-update-notes{margin:10px 0;padding:12px;border-radius:10px;box-shadow:inset 0 0 0 1px var(--border);font-size:12.5px}
 .app-update-notes ul{margin:6px 0 0;padding-inline-start:18px;color:var(--muted);line-height:1.6}
 .app-update-error{display:flex;align-items:flex-start;gap:6px;color:var(--danger)}
+
+/* SYNC-BACKUP-01: the Sync switch on a place card, the footer sync button, the both-changed choice. */
+.backups-sync{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text);padding:0 8px;cursor:pointer;white-space:nowrap}
+.backups-sync input{margin:0;width:14px;height:14px;accent-color:var(--accent)}
+.shell-footer .footer-sync{gap:5px}
+.shell-footer .footer-sync[data-busy] svg{animation:chat-spin 1s linear infinite}
+.shell-footer .footer-sync span[role=status]{font-size:11.5px;color:var(--text-2)}
+.shell-footer .footer-warn-dot,.shell-footer .footer-new-dot{display:inline-block;flex:0 0 7px;width:7px;height:7px!important;min-height:0!important;padding:0;border-radius:50%;background:var(--warning,#E0A63A);align-self:center}
+.shell-footer .footer-new-dot{background:var(--accent)}
+.sync-choice{display:flex;gap:10px;margin-top:12px}
+.sync-choice button{flex:1;display:flex;flex-direction:column;gap:3px;align-items:flex-start;padding:10px 12px;border-radius:9px;text-align:start;background:var(--surface-2,transparent);box-shadow:inset 0 0 0 1px var(--border)}
+.sync-choice button[aria-checked=true]{box-shadow:inset 0 0 0 1.5px var(--accent)}
+.sync-choice small{color:var(--text-2);font-size:11.5px}
+@media (prefers-reduced-motion: reduce){.shell-footer .footer-sync[data-busy] svg{animation:none}}

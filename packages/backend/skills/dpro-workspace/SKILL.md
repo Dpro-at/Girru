@@ -80,6 +80,13 @@ Use these MCP tools through the owner's authenticated local session.
 - `back_up_now` makes one now, only when the owner asks; use kind `before_update` right before you update Girru.
 - Restoring replaces the owner's data, so only the owner does it, in Settings › Backups (Girru backs up first, so a restore can be undone). Deleting a backup and changing the folder are done there too.
 
+### Backups and sync
+
+- The owner can turn on Sync for one backup place outside this computer (SFTP, WebDAV, S3, a cloud drive or a NAS). Then their computers share the same Girru data through it: agents, projects, memory and chats. Project folders never travel; local models, folder access, the terminal and running work stay per computer.
+- Girru sends this computer's data there by itself when something changed (at most every hour) and when it closes; on start it brings newer data from another computer if nothing changed here. The sync button beside Memory helper in the footer does it now.
+- `sync_status` says which place syncs, when the last sync was and from which computer, and whether newer data or a failure waits. You may tell the owner when the last sync was.
+- `sync_now` sends this computer's data, only when the owner asks. You never bring another computer's data: that replaces the owner's, so the owner does it with the footer sync button. When both computers changed, the owner chooses which to keep (the other is kept as a backup); tell them and do not choose.
+
 ## Memory helper (tool `memory_helper`; in Girru `memory_helper_status`, `memory_helper_settings`, `memory_night_run`, `memory_night_stop`)
 
 - The memory helper is Memory › Memory helper (the footer pill opens it). It finds memories by meaning in any language and works every night (01:00–06:00, only while the computer rests and charges): it reads new and changed files, turns notes into ideas that wait in Needs you, writes summaries per project and tidies. It never forgets anything by itself.

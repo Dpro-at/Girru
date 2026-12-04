@@ -48,9 +48,10 @@ function parse(path) {
   if (path === '/api/backups/ssh-hosts') return { kind: 'ssh-hosts' };
   if (path === '/api/backups/destinations/test') return { kind: 'dest-try' };
   if (path === '/api/backups/cloud/connect') return { kind: 'cloud-connect' };
+  if (path === '/api/backups/sync') return { kind: 'sync' };
   const cm = /^\/api\/backups\/cloud\/connect\/([^/?#]+)(?:\/(cancel))?$/.exec(path);
   if (cm) return FLOW_ID.test(cm[1]) ? { kind: cm[2] ? 'cloud-cancel' : 'cloud-poll', flowId: cm[1] } : null;
-  const dm = /^\/api\/backups\/destinations\/([^/?#]+)(?:\/(push|test))?$/.exec(path);
+  const dm = /^\/api\/backups\/destinations\/([^/?#]+)(?:\/(push|test|sync))?$/.exec(path);
   if (dm) return DEST_ID.test(dm[1]) ? { kind: 'dest-' + (dm[2] || 'one'), destId: dm[1] } : null;
   const m = /^\/api\/backups\/([^/?#]+)(?:\/(restore|show))?$/.exec(path);
   if (!m || !ID.test(m[1])) return null;
@@ -78,6 +79,12 @@ export function allowedBackups(method, path, body) {
   if (r.kind === 'dest-test') return method === 'POST' && body === undefined;
   if (r.kind === 'dest-push') return method === 'POST' && (body === undefined || (record(body) && Object.keys(body).every(k => k === 'backupId') && (body.backupId === undefined || (typeof body.backupId === 'string' && ID.test(body.backupId)))));
   if (r.kind === 'dest-one') return method === 'DELETE' && body === undefined;
+  // SYNC-BACKUP-01: turn sync on/off for one place; read the sync; sync now (with the owner's both-changed answer).
+  if (r.kind === 'dest-sync') return method === 'PUT' && record(body) && Object.keys(body).length === 1 && typeof body.on === 'boolean';
+  if (r.kind === 'sync') {
+    if (method === 'GET') return body === undefined;
+    return method === 'POST' && (body === undefined || (record(body) && Object.keys(body).every(k => k === 'keep') && (body.keep === undefined || body.keep === 'here' || body.keep === 'there')));
+  }
   if (r.kind === 'restore' || r.kind === 'show') return method === 'POST' && body === undefined;
   return method === 'DELETE' && body === undefined;
 }
@@ -120,9 +127,39 @@ function destination(d) {
   for (const k of (SAFE_CONFIG[type] || [])) { const val = cfg[k]; if (typeof val === 'string') config[k] = val.slice(0, 1024); else if (typeof val === 'number') config[k] = String(val); }
   return {
     id: str(v.id, 64), type, label: str(v.label, 120),
-    folder: str(cfg.folder, 1024), config, enabled: v.enabled === true, createdAt: iso(v.createdAt) ?? new Date(0).toISOString(),
+    folder: str(cfg.folder, 1024), config, enabled: v.enabled === true, sync: v.sync === true, createdAt: iso(v.createdAt) ?? new Date(0).toISOString(),
     status: { lastPushAt: iso(s.lastPushAt), lastOkAt: iso(s.lastOkAt), lastError: typeof s.lastError === 'string' ? s.lastError.slice(0, 300) : null, lastErrorAt: iso(s.lastErrorAt), lastVerifiedAt: iso(s.lastVerifiedAt), backups: num(s.backups) },
   };
+}
+
+/** Which computer sent a sync: a name to show, nothing more. */
+function origin(o) {
+  return record(o) && typeof o.computer === 'string' && o.computer.trim() ? { computer: o.computer.slice(0, 80), instance: str(o.instance, 40) } : null;
+}
+function placeBackup(p) {
+  const v = record(p) ? p : {};
+  return ID.test(v.id) ? { id: v.id, createdAt: iso(v.createdAt) ?? new Date(0).toISOString(), origin: origin(v.origin) } : null;
+}
+const DIRECTIONS = ['sent', 'brought'];
+/** SYNC-BACKUP-01: the sync place and the last sync, for the footer button and the Backups page. */
+function syncStatus(v) {
+  const place = record(v.place) && DEST_ID.test(v.place.id) ? { id: v.place.id, label: str(v.place.label, 120), type: DEST_TYPES.includes(v.place.type) ? v.place.type : 'folder' } : null;
+  const newer = record(v.newer) ? placeBackup(v.newer) : null;
+  const e = record(v.error) ? v.error : null;
+  return {
+    place, lastSyncAt: iso(v.lastSyncAt), lastSyncFrom: origin(v.lastSyncFrom), lastDirection: DIRECTIONS.includes(v.lastDirection) ? v.lastDirection : null,
+    changed: v.changed === true, newer: newer ? { ...newer, bothChanged: v.newer.bothChanged === true } : null,
+    error: e ? { message: str(e.message, 300), at: iso(e.at) ?? new Date(0).toISOString() } : null,
+    thisComputer: str(v.thisComputer, 80), running: v.running === true,
+  };
+}
+const RESULTS = ['off', 'up-to-date', 'sent', 'brought', 'both-changed'];
+function syncResult(v) {
+  const result = RESULTS.includes(v.result) ? v.result : 'off';
+  if (result === 'sent') return { result, backupId: ID.test(v.backupId) ? v.backupId : '' };
+  if (result === 'brought') return { result, backupId: ID.test(v.backupId) ? v.backupId : '', from: origin(v.from), undoId: ID.test(v.undoId) ? v.undoId : '', restarting: v.restarting === true };
+  if (result === 'both-changed') return { result, there: placeBackup(v.there), here: { computer: str(record(v.here) ? v.here.computer : '', 80) } };
+  return { result };
 }
 
 /** One SSH server the owner can pick for an SFTP place: names and addresses only, never a key's contents. */
@@ -164,6 +201,8 @@ export function backupsResponse(path, status_, body) {
   if (r.kind === 'cloud-cancel') return { cancelled: v.cancelled === true };
   if (r.kind === 'ssh-hosts') return { hosts: Array.isArray(v.hosts) ? v.hosts.slice(0, 200).map(sshHost) : [] };
   if (r.kind === 'dest-one') return { deleted: v.deleted === true };
+  if (r.kind === 'dest-sync') return { syncId: DEST_ID.test(v.syncId) ? v.syncId : null, previous: DEST_ID.test(v.previous) ? v.previous : null };
+  if (r.kind === 'sync') return typeof v.result === 'string' ? syncResult(v) : syncStatus(v);
   if (r.kind === 'restore') return { restarting: v.restarting === true, undoId: ID.test(v.undoId) ? v.undoId : '' };
   if (r.kind === 'show') return { shown: v.shown === true };
   return { deleted: v.deleted === true };

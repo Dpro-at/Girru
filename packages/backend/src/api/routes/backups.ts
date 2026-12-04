@@ -8,6 +8,9 @@
  *   POST   /api/backups/:id/restore  backs up first, then restarts into that backup
  *   POST   /api/backups/:id/show     shows the backup in Finder / Explorer
  *   DELETE /api/backups/:id          deletes one backup
+ *   GET    /api/backups/sync         SYNC-BACKUP-01: the sync place, last sync and from which computer
+ *   POST   /api/backups/sync         { keep?: 'here' | 'there' } sync now (may restart to bring newer data); { onlySend: true } never brings (MCP)
+ *   PUT    /api/backups/destinations/:destId/sync  { on } only one place syncs; returns the previous one for Undo
  */
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { execFile } from 'node:child_process';
@@ -16,7 +19,8 @@ import { dbDriver } from '../../db/pg/config.js';
 import { handleError } from '../error-handler.js';
 import { requestRestart } from '../restart-request.js';
 import { BackupError, backUpNow, backupStatus, deleteBackup, getBackup, requestRestore, setBackupsFolder, setBackupKeepDays, type BackupKind } from '../../services/backups.js';
-import { addDestination, listDestinations, pushToDestination, removeDestination, testDestination, testDestinationConfig } from '../../services/backup-destinations.js';
+import { addDestination, listDestinations, pushToDestination, removeDestination, setSyncDestination, testDestination, testDestinationConfig } from '../../services/backup-destinations.js';
+import { syncNow, syncStatus } from '../../services/backup-sync.js';
 import { startCloudConnect, pollCloudConnect, cancelCloudConnect } from '../../services/cloud-connect.js';
 import { listSshHostsWithKey } from '../../discovery/service.js';
 
@@ -88,6 +92,31 @@ export async function backupRoutes(fastify: FastifyInstance) {
   });
   fastify.post<{ Params: { destId: string }; Body: { backupId?: unknown } | undefined }>('/api/backups/destinations/:destId/push', async (request, reply) => {
     try { getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; const bid = typeof request.body?.backupId === 'string' ? request.body.backupId : undefined; return { destination: await pushToDestination(request.params.destId, bid) }; } catch (err) { return fail(reply, err, 'Push'); }
+  });
+
+  // Sync (SYNC-BACKUP-01): one place syncs the whole workspace between the owner's computers.
+  fastify.get('/api/backups/sync', async (request, reply) => {
+    try { getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; return await syncStatus(); } catch (err) { return fail(reply, err, 'Sync status'); }
+  });
+  fastify.post<{ Body: { keep?: unknown; onlySend?: unknown } | undefined }>('/api/backups/sync', async (request, reply) => {
+    try {
+      getUserIdFromRequest(request);
+      if (!sqliteOnly(reply)) return;
+      const keep = request.body?.keep, onlySend = request.body?.onlySend;
+      if (keep !== undefined && keep !== 'here' && keep !== 'there') return reply.code(400).send({ error: "keep must be 'here' or 'there'", code: 'invalid_keep' });
+      if (onlySend !== undefined && (onlySend !== true || keep !== undefined)) return reply.code(400).send({ error: 'onlySend is true, without keep', code: 'invalid_only_send' });
+      // The MCP tool sends only: bringing data replaces the owner's, so only the owner does it.
+      const r = await syncNow(onlySend ? 'agent' : 'button', keep);
+      return r.result === 'brought' ? { ...r, restarting: requestRestart() } : r;
+    } catch (err) { return fail(reply, err, 'Sync'); }
+  });
+  fastify.put<{ Params: { destId: string }; Body: { on?: unknown } | undefined }>('/api/backups/destinations/:destId/sync', async (request, reply) => {
+    try {
+      getUserIdFromRequest(request);
+      if (!sqliteOnly(reply)) return;
+      if (typeof request.body?.on !== 'boolean') return reply.code(400).send({ error: 'on must be true or false', code: 'invalid_on' });
+      return await setSyncDestination(request.params.destId, request.body.on);
+    } catch (err) { return fail(reply, err, 'Sync place'); }
   });
 
   fastify.post<{ Params: { id: string } }>('/api/backups/:id/restore', async (request, reply) => {

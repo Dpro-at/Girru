@@ -297,6 +297,9 @@ export async function initializeBackend(fastify: FastifyInstance): Promise<Start
     // BACKUP-01: the daily backup at 03:00 (or on waking after it).
     const { startDailyBackups } = await import('../services/backups.js');
     startDailyBackups();
+    // SYNC-BACKUP-01: when a place syncs, bring newer data on start, send changes hourly.
+    const { startBackupSync } = await import('../services/backup-sync.js');
+    startBackupSync();
 
     // CORE-MEM-HANDOFF: one generated handoff note per idle conversation /
     // ended task run that has none (local model, fallback when none answers).
