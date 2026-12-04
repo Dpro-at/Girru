@@ -129,6 +129,14 @@ export type SyncResult =
 
 let running: Promise<SyncResult> | null = null;
 
+/** SB2: a sync is running right now (the first computer is still sending its newest data). */
+export function syncRunning(): boolean { return !!running; }
+
+/** SB2: this new computer brought the owner's data; the restart puts it in place and settles it. */
+export function noteJoined(backupId: string, from: BackupOrigin | null): void {
+  patchState({ bringing: backupId, lastSyncAt: new Date().toISOString(), lastSyncFrom: from, lastDirection: 'brought', newer: null, lastError: null, lastErrorAt: null });
+}
+
 /**
  * Sync once. `keep` answers the both-changed question: 'here' sends this
  * computer's data (the other stays on the place as a backup), 'there' brings the

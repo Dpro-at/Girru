@@ -110,6 +110,35 @@ export async function backupRoutes(fastify: FastifyInstance) {
       return r.result === 'brought' ? { ...r, restarting: requestRestart() } : r;
     } catch (err) { return fail(reply, err, 'Sync'); }
   });
+  // SYNC-BACKUP-01 SB2: a new computer brings the owner's data from the computer that allowed it.
+  const joinFail = (reply: FastifyReply, err: unknown) => {
+    const m = err instanceof Error ? err.message : '';
+    if (/^account_[a-z_]{1,60}$/.test(m)) return reply.code(409).send({ error: 'Your other computer could not be reached. Try again.', code: m });
+    return fail(reply, err, 'Bring your data');
+  };
+  fastify.get('/api/backups/join', async (request, reply) => {
+    try {
+      getUserIdFromRequest(request);
+      if (!sqliteOnly(reply)) return;
+      const { actorOf } = await import('../../auth/auth-gate.js');
+      const { dproAccountRuntime } = await import('../../accounts/runtime.js');
+      const actor = actorOf(request);
+      if (!actor) return reply.code(401).send({ error: 'Sign in first', code: 'unauthorized' });
+      return { from: await dproAccountRuntime().joinSource(actor).catch(() => null) };
+    } catch (err) { return joinFail(reply, err); }
+  });
+  fastify.post<{ Body: { deviceId?: unknown; confirmed?: unknown } | undefined }>('/api/backups/join', async (request, reply) => {
+    try {
+      getUserIdFromRequest(request);
+      if (!sqliteOnly(reply)) return;
+      const { actorOf } = await import('../../auth/auth-gate.js');
+      const { dproAccountRuntime } = await import('../../accounts/runtime.js');
+      const actor = actorOf(request);
+      if (!actor) return reply.code(401).send({ error: 'Sign in first', code: 'unauthorized' });
+      const r = await dproAccountRuntime().bringFromComputer(actor, request.body ?? {});
+      return r.result === 'brought' ? { ...r, restarting: requestRestart() } : r;
+    } catch (err) { return joinFail(reply, err); }
+  });
   fastify.put<{ Params: { destId: string }; Body: { on?: unknown } | undefined }>('/api/backups/destinations/:destId/sync', async (request, reply) => {
     try {
       getUserIdFromRequest(request);

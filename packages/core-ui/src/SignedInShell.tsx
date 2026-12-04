@@ -57,7 +57,7 @@ import { CommandPalette } from './CommandPalette';
 import { NewPhoneNotice, SidebarPhoneButton } from './PhonePairing';
 import { ShellFooter } from './ShellFooter';
 import { FooterHelperPill } from './MemoryHelper';
-import { FooterSyncButton } from './BackupSync';
+import { FooterSyncButton, JoinBring } from './BackupSync';
 import type { FooterEntry } from './ShellFooter';
 import { footerFor } from './footer-prefs';
 import type { FooterSection } from './footer-prefs';
@@ -106,10 +106,11 @@ export function SignedInShell({ client, notice }: { client: SessionClient; notic
   const first = useFirstRun(client, state.user?.role === 'owner' && state.mode === 'live');
   const [finished, setFinished] = useState(false);
   if (first.pending === null) return <div className="first-run-setup" aria-busy="true"/>;
-  if (first.pending && !finished) return <FirstRunSetup client={client} initialStep={first.step} workspaceType={first.workspaceType} companyName={first.companyName} companyKind={first.companyKind} onDone={chatId => {
+  const liveOwner = state.user?.role === 'owner' && state.mode === 'live';
+  if (first.pending && !finished) return <>{liveOwner && <JoinBring client={client}/>}<FirstRunSetup client={client} initialStep={first.step} workspaceType={first.workspaceType} companyName={first.companyName} companyKind={first.companyKind} onDone={chatId => {
     if (chatId) try { window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#chat=${chatId}`); } catch { /* the last chat opens instead */ }
     setFinished(true);
-  }}/>;
+  }}/></>;
   return <Workspace client={client} notice={notice}/>;
 }
 
@@ -411,7 +412,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
     {!phone&&<ShellFooter controller={footer} settingsCurrent={page==='settings'} settingsAlert={backupFailed?'the last backup failed':undefined} onSettings={()=>backupFailed?openSettings('backups'):setPage('settings')} onCustomize={()=>openSettings('general')}
       status={mode === 'mock' ? <span className="status-item"><span className={`status-dot ${mode}`} aria-hidden="true"/>Offline practice — fictional data</span>
         : <span className="status-item status-dot-only" title="Connected · this installation" aria-label="Connected · this installation" role="img"><span className={`status-dot ${mode}`} aria-hidden="true"/></span>}
-      extra={<>{owner && mode === 'live' && <ComputersFooterStatus onOpen={() => setPage('computers')}/>}{isDeveloperBuild(client) && <button className="status-item statusbar-button" onClick={() => client.selectMode('fixture')} title="Clears this local session; the server sign-in stays until you sign out">Leave to fixture</button>}{owner && mode === 'live' && <FooterHelperPill client={client} onOpen={() => { setMemoryFocus(f => ({ helper: true, n: (f?.n ?? 0) + 1 })); setPage('memory'); }}/>}{owner && mode === 'live' && <FooterSyncButton client={client} onOpenBackups={() => openSettings('backups')}/>}</>}
+      extra={<>{owner && mode === 'live' && <ComputersFooterStatus onOpen={() => setPage('computers')}/>}{isDeveloperBuild(client) && <button className="status-item statusbar-button" onClick={() => client.selectMode('fixture')} title="Clears this local session; the server sign-in stays until you sign out">Leave to fixture</button>}{owner && mode === 'live' && <FooterHelperPill client={client} onOpen={() => { setMemoryFocus(f => ({ helper: true, n: (f?.n ?? 0) + 1 })); setPage('memory'); }}/>}{owner && mode === 'live' && <><FooterSyncButton client={client} onOpenBackups={() => openSettings('backups')}/><JoinBring client={client}/></>}</>}
       entries={footerEntries}/>}
     {owner && mode === 'live' && !phone && <NewPhoneNotice client={client} onSettings={() => openSettings('phone')}/>}
     {owner && mode === 'live' && !phone && page !== 'computers' && <ComputerJoinNotice client={client} enabled={owner && mode === 'live'} onOpen={() => setPage('computers')}/>}

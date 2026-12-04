@@ -2,7 +2,7 @@
 require('./load.cjs');
 const {test}=require('node:test'),assert=require('node:assert/strict'),React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
 const {allowedBackups,backupsResponse}=require('../src/backups-contract.js');const {allowed}=require('../scripts/application-server.cjs');const {allowedRequest}=require('../src/session.ts');
-const {lastSyncWords,canSync}=require('../src/SettingsBackups.tsx');const {BothChangedSheet,FooterSyncButton}=require('../src/BackupSync.tsx');
+const {lastSyncWords,canSync}=require('../src/SettingsBackups.tsx');const {BothChangedSheet,FooterSyncButton,JoinBring}=require('../src/BackupSync.tsx');
 const did='11111111-2222-3333-4444-555555555555',bid='20261203-140500-manual';
 
 test('sync requests: only these shapes pass, in all three gates',()=>{
@@ -51,4 +51,27 @@ test('both changed: one choice, this computer first, the other kept as a backup'
 test('the footer button shows nothing until it knows a place syncs',()=>{
  const client={request:async()=>({status:200,body:{place:null}})};
  assert.equal(renderToStaticMarkup(React.createElement(FooterSyncButton,{client,onOpenBackups(){}})),'');
+});
+
+test('SB2 join: only these shapes pass; answers never carry a key, a sign-in or a place',()=>{
+ const dev='aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+ for(const [m,p,b] of [['GET','/api/backups/join'],['POST','/api/backups/join',{deviceId:dev,confirmed:true}]]){
+  assert.ok(allowedBackups(m,p,b),`${m} ${p}`);assert.ok(allowed(m,p,b),`bridge ${m} ${p}`);assert.ok(allowedRequest(m,p,b),`client ${m} ${p}`);
+ }
+ for(const [m,p,b] of [['GET','/api/backups/join',{}],['POST','/api/backups/join'],['POST','/api/backups/join',{deviceId:dev}],['POST','/api/backups/join',{deviceId:dev,confirmed:'yes'}],
+  ['POST','/api/backups/join',{deviceId:'../x',confirmed:true}],['POST','/api/backups/join',{deviceId:dev,confirmed:true,keys:'x'}],['DELETE','/api/backups/join']]){
+  assert.equal(allowed(m,p,b),false,`${m} ${p}`);assert.equal(allowedRequest(m,p,b),false,`client ${m} ${p}`);
+ }
+ assert.deepEqual(backupsResponse('/api/backups/join',200,{from:{deviceId:dev,label:'Mac Studio',publicKey:'k'}}),{from:{deviceId:dev,label:'Mac Studio'}});
+ assert.deepEqual(backupsResponse('/api/backups/join',200,{from:null}),{from:null});
+ const brought=backupsResponse('/api/backups/join',200,{result:'brought',backupId:bid,from:{computer:'Mac Studio',instance:'abcdef12'},undoId:'20261203-140600-before-restore',restarting:true,secrets:{MASTER_ENCRYPTION_KEY:'x'},dataKey:{key:'y'},signIn:{password:'z'}});
+ assert.deepEqual(brought,{result:'brought',backupId:bid,from:{computer:'Mac Studio',instance:'abcdef12'},undoId:'20261203-140600-before-restore',restarting:true});
+ assert.deepEqual(backupsResponse('/api/backups/join',200,{result:'none',reason:'sync_off'}),{result:'none',reason:'sync_off'});
+ assert.deepEqual(backupsResponse('/api/backups/join',200,{result:'wait',place:{config:{}}}),{result:'wait'});
+ assert.deepEqual(backupsResponse('/api/backups/join',200,{result:'boom'}),{result:'unavailable'});
+});
+
+test('SB2: the bringing sheet shows nothing until a computer allowed this one',()=>{
+ const client={request:async()=>({status:200,body:{from:null}})};
+ assert.equal(renderToStaticMarkup(React.createElement(JoinBring,{client})),'');
 });

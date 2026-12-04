@@ -912,7 +912,27 @@ const LOCAL_ID = /^\d{8}-\d{6}-(daily|manual|before-update|before-restore)$/;
  * decrypt (the seal proves it was made with this owner's key), check every part
  * and sign it for this workspace. Nothing in the data folder changes here.
  */
-export async function bringFromPlace(dest: Destination, backupId: string): Promise<void> {
+/** SYNC-BACKUP-01 SB2: which of the owner's keys sealed a backup on the place (read from the label; only used to pick the key to hand over). */
+export async function placeKeyId(dest: Destination, backupId: string): Promise<string> {
+  if (!LOCAL_ID.test(backupId)) throw new BackupError(400, 'invalid_name', 'Bad backup name');
+  const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'girru-sync-meta-'));
+  try {
+    const file = path.join(staging, 'meta.json');
+    await adapterFor(dest).get(dest, `${backupId}.gbk.meta.json`, file);
+    return readArchiveMeta(file).keyId;
+  } finally { fs.rmSync(staging, { recursive: true, force: true }); }
+}
+
+/** SB2: the place's sign-in, only to hand it to the owner's own new computer over the sealed computer link. */
+export async function placeSignIn(dest: Destination): Promise<Record<string, string>> { return credsFor(dest); }
+
+/** SB2: use a place on this computer for one step without saving it: its sign-in is kept only for that step. */
+export async function withPlaceSignIn<T>(ownerId: string, dest: Destination, secret: Record<string, string>, fn: (d: Destination) => Promise<T>): Promise<T> {
+  const credentialId = Object.keys(secret).length ? await storeSecret(ownerId, dest.id, secret) : null;
+  try { return await fn({ ...dest, credentialId }); } finally { await forgetSecret(credentialId); }
+}
+
+export async function bringFromPlace(dest: Destination, backupId: string, keys?: { getKey(id: string): Promise<Buffer> }): Promise<void> {
   if (!LOCAL_ID.test(backupId)) throw new BackupError(400, 'invalid_name', 'Bad backup name');
   const target = path.join(workspaceBackupsDir(), backupId);
   if (fs.existsSync(target)) return; // already here (this computer sent it, or brought it before)
@@ -924,7 +944,7 @@ export async function bringFromPlace(dest: Destination, backupId: string): Promi
     await adapter.get(dest, `${backupId}.gbk.meta.json`, `${blob}.meta.json`);
     const meta = readArchiveMeta(`${blob}.meta.json`);
     fs.mkdirSync(workspaceBackupsDir(), { recursive: true, mode: 0o700 });
-    try { await decryptBackupArchive(blob, meta, target, undefined, backupId); }
+    try { await decryptBackupArchive(blob, meta, target, keys as Parameters<typeof decryptBackupArchive>[3], backupId); }
     catch (err) { throw new BackupError(409, 'cannot_open', err instanceof Error && /key/i.test(err.message) ? 'This computer does not have the key for that backup yet' : 'The backup on the place could not be opened'); }
     try { await adoptBroughtBackup(backupId); }
     catch (err) { fs.rmSync(target, { recursive: true, force: true }); throw err; }

@@ -62,7 +62,11 @@ export const RESTORE_MARKER = 'restore-pending.json';
 const KEY_FILE = 'backups.key';
 /** SYNC-BACKUP-01: each computer's own sync state; never saved, so a sync never brings another computer's. */
 export const SYNC_STATE_FILE = 'backup-sync-state.json';
-const SKIP_TOP = new Set(['backups', 'logs', 'tmp', 'run', 'home', 'browser', 'python', 'node_modules', STATE_FILE, RESTORE_MARKER, KEY_FILE, SYNC_STATE_FILE, LEDGER_KEY_FILE, REPLAY_MARKER]);
+/** SB2: keys carried from the owner's first computer, waiting for the restore that brings its data (never in a backup). */
+export const JOIN_FILE = 'sync-join-pending.json';
+/** The data keys a computer hands to the owner's new computer; the sign-in secret (JWT_SECRET) stays per computer. */
+export const CARRIED_SECRETS = ['MASTER_ENCRYPTION_KEY', 'ENCRYPTION_KEY', 'WORKFLOW_SECRET'] as const;
+const SKIP_TOP = new Set(['backups', 'logs', 'tmp', 'run', 'home', 'browser', 'python', 'node_modules', STATE_FILE, RESTORE_MARKER, KEY_FILE, SYNC_STATE_FILE, JOIN_FILE, 'secrets.before-join.env', LEDGER_KEY_FILE, REPLAY_MARKER]);
 /** The SQLite stores Girru itself writes (relative to the data root). Every other file, uploads included, is copied byte for byte. */
 const STORES = ['audit/audit.db', 'encryption/keys.db', 'encryption/credentials.db', 'multi-agent/orchestrator.db', 'webhooks/webhooks.db', 'memory/memory.db'];
 /** Saved, but a restore leaves the current ones (configuration and identity). */
@@ -650,6 +654,50 @@ async function gunzipTo(src: string, dest: string) {
  * removed first, so a restore that fails never repeats. Returns what happened.
  */
 export async function applyPendingRestore(): Promise<{ id: string; ok: boolean; error?: string } | null> {
+  const done = await applyPendingRestoreOnce();
+  settleJoin(done);
+  return done;
+}
+
+/**
+ * SB2: a new computer that brought the owner's data also got the keys that open it
+ * (they sealed keys.db and credentials.db on the first computer). They go into
+ * secrets.env only after that exact backup was put in place; otherwise they are dropped.
+ * The values it replaces are kept beside it (secrets.before-join.env), private.
+ */
+function settleJoin(done: { id: string; ok: boolean } | null): void {
+  const file = path.join(dataRoot(), JOIN_FILE);
+  if (!fs.existsSync(file)) return;
+  try {
+    const carried = readJson<{ backupId?: unknown; secrets?: Record<string, unknown> }>(file);
+    if (!done || !done.ok || !carried || carried.backupId !== done.id || !carried.secrets) return;
+    const values = new Map<string, string>();
+    for (const name of CARRIED_SECRETS) {
+      const v = carried.secrets[name];
+      if (typeof v !== 'string' || v.length < 32 || v.length > 512 || !/^[\x21-\x7e]+$/.test(v)) return;
+      values.set(name, v);
+    }
+    const target = path.join(dataRoot(), 'secrets.env');
+    let text = '';
+    try { text = fs.readFileSync(target, 'utf8'); } catch { /* a new computer may have none yet */ }
+    if (text) { fs.writeFileSync(path.join(dataRoot(), 'secrets.before-join.env'), text, { mode: 0o600 }); }
+    const lines = text ? text.split(/\r?\n/) : ['# Girru secrets: created automatically, private to this user (0600).'];
+    const seen = new Set<string>();
+    const next = lines.map((line) => {
+      const m = /^\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=/.exec(line);
+      if (!m || !values.has(m[1])) return line;
+      seen.add(m[1]);
+      return `${m[1]}=${values.get(m[1])}`;
+    });
+    while (next.length && next[next.length - 1] === '') next.pop();
+    for (const [k, v] of values) if (!seen.has(k)) next.push(`${k}=${v}`);
+    const tmp = `${target}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, next.join('\n') + '\n', { mode: 0o600 });
+    fs.renameSync(tmp, target);
+  } finally { fs.rmSync(file, { force: true }); }
+}
+
+async function applyPendingRestoreOnce(): Promise<{ id: string; ok: boolean; error?: string } | null> {
   assertNoRawProtectedMemoryCopy();
   const marker = path.join(dataRoot(), RESTORE_MARKER);
   const ask = readJson<{ id?: unknown; folder?: unknown }>(marker);

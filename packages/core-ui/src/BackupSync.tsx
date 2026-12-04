@@ -75,3 +75,51 @@ export function BothChangedSheet({there,here,busy,onKeep,onClose}:{there:PlaceBa
   </div>
  </Sheet>;
 }
+
+/** SB2: fired by the join screen the moment the other computer says Allow. */
+export const COMPUTER_JOINED_EVENT='girru:computer-joined';
+type JoinFrom={deviceId:string;label:string};
+type JoinStep={from:JoinFrom;phase:'bringing'|'waiting'|'failed'|'restarting';note?:string};
+type JoinAnswer={result:'brought';from:SyncOrigin|null;restarting:boolean}|{result:'wait'|'unavailable'}|{result:'none';reason:'sync_off'|'nothing_to_bring'};
+
+/**
+ * Board SB2c/SB2d: right after your first computer said Allow, this new computer brings
+ * your data by itself (the newest sync, through the existing restore) and starts again.
+ * While the first computer is still sending its newest data, it waits. Nothing to ask:
+ * it is always the latest. When the first computer does not sync, nothing shows.
+ */
+export function JoinBring({client}:{client:SessionClient}){
+ const [step,setStep]=useState<JoinStep|null>(null);
+ const look=useCallback(async()=>{const r=await client.request({method:'GET',path:'/api/backups/join'});const f=r.status===200?(r.body as {from:JoinFrom|null}).from:null;if(f)setStep(s=>s??{from:f,phase:'bringing'});},[client]);
+ useEffect(()=>{void look().catch(()=>{});const on=()=>{void look().catch(()=>{});};window.addEventListener(COMPUTER_JOINED_EVENT,on);return()=>window.removeEventListener(COMPUTER_JOINED_EVENT,on);},[look]);
+ const asking=step?.phase==='bringing'||step?.phase==='waiting';
+ useEffect(()=>{
+  if(!step||!asking)return;
+  let stopped=false,tries=0;const until=Date.now()+5*60_000;let timer=0;
+  const again=(ms:number)=>{if(!stopped)timer=window.setTimeout(()=>void go(),ms);};
+  const go=async()=>{
+   let x:JoinAnswer|null=null;
+   try{const r=await client.request({method:'POST',path:'/api/backups/join',body:{deviceId:step.from.deviceId,confirmed:true}});x=r.status===200?r.body as JoinAnswer:{result:'unavailable'};}catch{x={result:'unavailable'};}
+   if(stopped)return;
+   if(x.result==='brought'){setStep({from:step.from,phase:'restarting',note:x.restarting?'':'Start Girru again to finish.'});return;}
+   if(x.result==='none'){setStep(null);return;}
+   if(Date.now()>until){setStep({from:step.from,phase:'failed',note:`${step.from.label} did not finish sending your data in time.`});return;}
+   if(x.result==='wait'){setStep(s=>s&&s.phase!=='waiting'?{...s,phase:'waiting'}:s);again(3000);return;}
+   if(++tries>=4){setStep({from:step.from,phase:'failed',note:`${step.from.label} could not be reached. Keep Girru open there and try again.`});return;}
+   again(5000);
+  };
+  void go();
+  return()=>{stopped=true;window.clearTimeout(timer);};
+ },[step?.phase,step?.from.deviceId,client]);
+ if(!step)return null;
+ if(step.phase==='failed')return <Sheet title="Your data did not come over" onClose={()=>setStep(null)} actions={<><button type="button" onClick={()=>setStep(null)}>Not now</button><button type="button" className="primary" onClick={()=>setStep({from:step.from,phase:'bringing'})}>Try again</button></>}>
+  <p>{step.note}</p><p className="fine-print">Nothing changed on this computer. You can also bring it later from Settings › Backups on {step.from.label}.</p>
+ </Sheet>;
+ if(step.phase==='restarting')return <Sheet title="Your data is here" onClose={()=>{}}>
+  <p>{`Agents, projects, memory and chats from ${step.from.label}. Girru puts them in place and starts again once; then you sign in again.`}</p>
+  <p className="fine-print">{step.note||'Local AI models and folder access stay per computer; Girru asks for them when needed.'}</p>
+ </Sheet>;
+ return <Sheet title="Bringing your data…" onClose={()=>{}}>
+  <p role="status">{step.phase==='waiting'?`${step.from.label} is sending its newest data first…`:`From ${step.from.label}. Girru restarts once at the end.`}</p>
+ </Sheet>;
+}

@@ -49,6 +49,7 @@ function parse(path) {
   if (path === '/api/backups/destinations/test') return { kind: 'dest-try' };
   if (path === '/api/backups/cloud/connect') return { kind: 'cloud-connect' };
   if (path === '/api/backups/sync') return { kind: 'sync' };
+  if (path === '/api/backups/join') return { kind: 'join' };
   const cm = /^\/api\/backups\/cloud\/connect\/([^/?#]+)(?:\/(cancel))?$/.exec(path);
   if (cm) return FLOW_ID.test(cm[1]) ? { kind: cm[2] ? 'cloud-cancel' : 'cloud-poll', flowId: cm[1] } : null;
   const dm = /^\/api\/backups\/destinations\/([^/?#]+)(?:\/(push|test|sync))?$/.exec(path);
@@ -84,6 +85,11 @@ export function allowedBackups(method, path, body) {
   if (r.kind === 'sync') {
     if (method === 'GET') return body === undefined;
     return method === 'POST' && (body === undefined || (record(body) && Object.keys(body).every(k => k === 'keep') && (body.keep === undefined || body.keep === 'here' || body.keep === 'there')));
+  }
+  // SB2: a new computer brings the owner's data from the computer that allowed it (owner, explicit).
+  if (r.kind === 'join') {
+    if (method === 'GET') return body === undefined;
+    return method === 'POST' && record(body) && Object.keys(body).length === 2 && JOIN_DEVICE.test(body.deviceId) && body.confirmed === true;
   }
   if (r.kind === 'restore' || r.kind === 'show') return method === 'POST' && body === undefined;
   return method === 'DELETE' && body === undefined;
@@ -153,6 +159,19 @@ function syncStatus(v) {
     thisComputer: str(v.thisComputer, 80), running: v.running === true,
   };
 }
+const JOIN_DEVICE = /^[a-f0-9-]{36}$/;
+const JOIN_RESULTS = ['brought', 'wait', 'none', 'unavailable'];
+/** SB2: the computer this one may bring the owner's data from, and how bringing went. Never a key or a sign-in. */
+function joinAnswer(v) {
+  if (typeof v.result !== 'string') {
+    const f = record(v.from) && JOIN_DEVICE.test(v.from.deviceId) ? { deviceId: v.from.deviceId, label: str(v.from.label, 64) } : null;
+    return { from: f };
+  }
+  const result = JOIN_RESULTS.includes(v.result) ? v.result : 'unavailable';
+  if (result === 'brought') return { result, backupId: ID.test(v.backupId) ? v.backupId : '', from: origin(v.from), undoId: ID.test(v.undoId) ? v.undoId : '', restarting: v.restarting === true };
+  if (result === 'none') return { result, reason: v.reason === 'sync_off' ? 'sync_off' : 'nothing_to_bring' };
+  return { result };
+}
 const RESULTS = ['off', 'up-to-date', 'sent', 'brought', 'both-changed'];
 function syncResult(v) {
   const result = RESULTS.includes(v.result) ? v.result : 'off';
@@ -203,6 +222,7 @@ export function backupsResponse(path, status_, body) {
   if (r.kind === 'dest-one') return { deleted: v.deleted === true };
   if (r.kind === 'dest-sync') return { syncId: DEST_ID.test(v.syncId) ? v.syncId : null, previous: DEST_ID.test(v.previous) ? v.previous : null };
   if (r.kind === 'sync') return typeof v.result === 'string' ? syncResult(v) : syncStatus(v);
+  if (r.kind === 'join') return joinAnswer(v);
   if (r.kind === 'restore') return { restarting: v.restarting === true, undoId: ID.test(v.undoId) ? v.undoId : '' };
   if (r.kind === 'show') return { shown: v.shown === true };
   return { deleted: v.deleted === true };
