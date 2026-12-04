@@ -924,8 +924,9 @@ export async function readActive(dest: Destination): Promise<ActiveMarker | null
   try {
     const file = path.join(staging, ACTIVE_FILE);
     try { await adapterFor(dest).get(dest, ACTIVE_FILE, file); } catch { return null; }
-    if (fs.statSync(file).size > 4096) return null;
-    const v = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<ActiveMarker>;
+    const raw = fs.readFileSync(file);
+    if (raw.length > 4096) return null;
+    const v = JSON.parse(raw.toString('utf8')) as Partial<ActiveMarker>;
     if (typeof v.computer !== 'string' || typeof v.instance !== 'string' || typeof v.at !== 'string' || Number.isNaN(Date.parse(v.at))) return null;
     return { computer: v.computer.slice(0, 80), instance: v.instance.slice(0, 64), at: v.at, lastSyncAt: typeof v.lastSyncAt === 'string' && !Number.isNaN(Date.parse(v.lastSyncAt)) ? v.lastSyncAt : null, released: v.released === true };
   } catch { return null; } finally { fs.rmSync(staging, { recursive: true, force: true }); }
