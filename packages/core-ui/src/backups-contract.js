@@ -52,7 +52,7 @@ function parse(path) {
   if (path === '/api/backups/join') return { kind: 'join' };
   const cm = /^\/api\/backups\/cloud\/connect\/([^/?#]+)(?:\/(cancel))?$/.exec(path);
   if (cm) return FLOW_ID.test(cm[1]) ? { kind: cm[2] ? 'cloud-cancel' : 'cloud-poll', flowId: cm[1] } : null;
-  const dm = /^\/api\/backups\/destinations\/([^/?#]+)(?:\/(push|test|sync))?$/.exec(path);
+  const dm = /^\/api\/backups\/destinations\/([^/?#]+)(?:\/(push|test|sync|folder))?$/.exec(path);
   if (dm) return DEST_ID.test(dm[1]) ? { kind: 'dest-' + (dm[2] || 'one'), destId: dm[1] } : null;
   const m = /^\/api\/backups\/([^/?#]+)(?:\/(restore|show))?$/.exec(path);
   if (!m || !ID.test(m[1])) return null;
@@ -82,6 +82,7 @@ export function allowedBackups(method, path, body) {
   if (r.kind === 'dest-one') return method === 'DELETE' && body === undefined;
   // SYNC-BACKUP-01: turn sync on/off for one place; read the sync; sync now (with the owner's both-changed answer).
   if (r.kind === 'dest-sync') return method === 'PUT' && record(body) && Object.keys(body).length === 1 && typeof body.on === 'boolean';
+  if (r.kind === 'dest-folder') return method === 'PUT' && record(body) && Object.keys(body).length === 1 && typeof body.folder === 'string' && body.folder.length <= 1024;
   if (r.kind === 'sync') {
     if (method === 'GET') return body === undefined;
     if (method !== 'POST') return false;
@@ -218,7 +219,7 @@ export function backupsResponse(path, status_, body) {
   if (r.kind === 'folder') return { folder: str(v.folder, 1024), cloud: v.cloud === true };
   if (r.kind === 'retention') return { keepDays: Number.isInteger(v.keepDays) ? v.keepDays : 0 };
   if (r.kind === 'destinations') return record(v.destination) ? { destination: destination(v.destination) } : { destinations: Array.isArray(v.destinations) ? v.destinations.slice(0, 50).map(destination) : [] };
-  if (r.kind === 'dest-push') return { destination: destination(v.destination) };
+  if (r.kind === 'dest-push' || r.kind === 'dest-folder') return { destination: destination(v.destination) };
   if (r.kind === 'dest-test' || r.kind === 'dest-try') return { ok: v.ok === true };
   if (r.kind === 'cloud-connect') return { flowId: FLOW_ID.test(v.flowId) ? v.flowId : '' };
   if (r.kind === 'cloud-poll') {

@@ -243,3 +243,39 @@ test('a place can be tested from a not-yet-saved config, saving nothing and keep
   assert.equal((await call('d-owner', 'POST', '/api/backups/destinations/test', { type: 'folder', folder: join(data, 'x') })).statusCode, 400);
   assert.equal((await call('d-owner', 'POST', '/api/backups/destinations/test', { type: 'onedrive' })).json().code, 'invalid_connection');
 });
+
+test('SFTP folder: a full path stays full, a name stays in the home folder, and the owner can change it later', async () => {
+  const seen = [];
+  const recording = { async connect(o) { const r = await fakeSftp.connect(o); const m = r.session.mkdirp; r.session.mkdirp = async (d) => { seen.push(d); return m(d); }; return r; } };
+  Dest.__setRemoteTransports({ sftp: recording });
+  try {
+    const full = (await ok(call('d-owner', 'POST', '/api/backups/destinations', { type: 'sftp', label: 'Full', host: 'full.example.test', username: 'g', password: 'pw-full', path: '/srv/girru//backups/' }))).destination;
+    assert.equal(full.config.path, '/srv/girru/backups');
+    assert.ok(seen.some((d) => d.startsWith('/srv/girru/backups/girru-offsite/')), `absolute dir used: ${seen.join(' ')}`);
+    seen.length = 0;
+    const moved = (await ok(call('d-owner', 'PUT', `/api/backups/destinations/${full.id}/folder`, { folder: 'in-home' }))).destination;
+    assert.equal(moved.config.path, 'in-home');
+    assert.ok(seen.length && seen.every((d) => d.startsWith('in-home/girru-offsite/')), `relative dir used: ${seen.join(' ')}`);
+    const listed = (await ok(call('d-owner', 'GET', '/api/backups/destinations'))).destinations.find((d) => d.id === full.id);
+    assert.equal(listed.config.path, 'in-home', 'the change is saved');
+    assert.equal((await call('d-owner', 'PUT', `/api/backups/destinations/${full.id}/folder`, { folder: '/srv/../etc' })).statusCode, 400);
+    assert.equal((await call('d-owner', 'PUT', `/api/backups/destinations/${full.id}/folder`, { folder: 7 })).statusCode, 400);
+    assert.equal((await call('d-user', 'PUT', `/api/backups/destinations/${full.id}/folder`, { folder: '/x' })).statusCode, 403, 'owner only');
+    // The sync place keeps its folder: the other computers read it.
+    await ok(call('d-owner', 'PUT', `/api/backups/destinations/${full.id}/sync`, { on: true }));
+    assert.equal((await call('d-owner', 'PUT', `/api/backups/destinations/${full.id}/folder`, { folder: '/elsewhere' })).statusCode, 409);
+    await ok(call('d-owner', 'PUT', `/api/backups/destinations/${full.id}/sync`, { on: false }));
+  } finally { Dest.__setRemoteTransports({ sftp: fakeSftp }); }
+});
+
+test('S3 and WebDAV folders can be changed; WebDAV stays on its server', async () => {
+  const list = (await ok(call('d-owner', 'GET', '/api/backups/destinations'))).destinations;
+  const s3 = list.find((d) => d.type === 's3'), dav = list.find((d) => d.type === 'webdav');
+  const s3moved = (await ok(call('d-owner', 'PUT', `/api/backups/destinations/${s3.id}/folder`, { folder: '/team/girru/' }))).destination;
+  assert.equal(s3moved.config.prefix, 'team/girru');
+  const davMoved = (await ok(call('d-owner', 'PUT', `/api/backups/destinations/${dav.id}/folder`, { folder: 'http://127.0.0.1/dav/other' }))).destination;
+  assert.equal(davMoved.config.url, 'http://127.0.0.1/dav/other');
+  const away = await call('d-owner', 'PUT', `/api/backups/destinations/${dav.id}/folder`, { folder: 'https://evil.example.test/dav' });
+  assert.equal(away.statusCode, 400, 'the saved sign-in never goes to another server');
+  assert.equal((await ok(call('d-owner', 'GET', '/api/backups/destinations'))).destinations.find((d) => d.id === dav.id).config.url, 'http://127.0.0.1/dav/other');
+});
