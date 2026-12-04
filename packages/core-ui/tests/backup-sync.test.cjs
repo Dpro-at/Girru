@@ -118,3 +118,12 @@ test('place folder: which places can change it and what the sheet starts from',(
  assert.equal(placeFolderValue({type:'webdav',config:{url:'https://d/x'},folder:''}),'https://d/x');
  assert.equal(placeFolderValue({type:'folder',config:{folder:'/Volumes/B'},folder:''}),'/Volumes/B');
 });
+
+test('turning Sync on or off in Settings tells the footer button at once',()=>{
+ const {readFileSync}=require('node:fs'),path=require('node:path');
+ const settings=readFileSync(path.join(__dirname,'../src/SettingsBackups.tsx'),'utf8'),footer=readFileSync(path.join(__dirname,'../src/BackupSync.tsx'),'utf8');
+ const {SYNC_CHANGED_EVENT}=require('../src/SettingsBackups.tsx');
+ assert.equal(SYNC_CHANGED_EVENT,'girru:sync-place-changed');
+ assert.match(settings,/announceSyncChange\(\);\s*await load\(\);/);assert.ok((settings.match(/announceSyncChange\(\)/g)||[]).length>=2,'sync switch and place removal');
+ assert.match(footer,/addEventListener\(SYNC_CHANGED_EVENT,look\)/);assert.match(footer,/removeEventListener\(SYNC_CHANGED_EVENT,look\)/);
+});
