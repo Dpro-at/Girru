@@ -133,6 +133,14 @@ export class OnlineWorkspace {
     if (waiting || now - this.lastLook >= LOOK_EVERY_MS) await this.roundNow();
   }
 
+  /** On start: the tables may have changed with an update, so the change capture is laid again first. */
+  resume(): void {
+    const c = this.config();
+    if (!c) return;
+    installCapture(this.deps.db(), c.computerId);
+    this.start();
+  }
+
   start(): void {
     if (this.timer || !this.config()) return;
     this.timer = setInterval(() => { void this.tick().catch(() => undefined); }, SEND_CHECK_MS);

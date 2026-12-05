@@ -470,6 +470,45 @@ export async function openOnlineFolderOn(dest: Destination): Promise<OnlineFolde
   return sftpFolder(session, onlineRemoteRoot(dest));
 }
 
+/** REMOTE-DB-01 join: the place the online workspace uses, to hand it to the owner's new computer. */
+export async function onlinePlace(placeId: string): Promise<Destination> {
+  const dest = (await loadDestinations()).find((d) => d.id === placeId);
+  if (!dest || !ONLINE_TYPES.includes(dest.type)) throw new BackupError(404, 'not_found', 'Place not found');
+  return dest;
+}
+
+/**
+ * REMOTE-DB-01 join: keep the owner's server (handed over by their other computer) as a
+ * place on this computer, its sign-in in this computer's vault. The place keeps the id
+ * it has on the other computer; an older copy of it here is replaced.
+ */
+export async function adoptOnlinePlace(ownerId: string, place: Pick<Destination, 'id' | 'type' | 'label' | 'config'>, secret: Record<string, string>): Promise<string> {
+  if (!ID_RE.test(place.id) || !ONLINE_TYPES.includes(place.type)) throw new BackupError(400, 'invalid_destination', 'This place cannot keep your work online');
+  const list = await loadDestinations();
+  const old = list.find((d) => d.id === place.id);
+  const credentialId = Object.keys(secret).length ? await storeSecret(ownerId, place.id, secret) : null;
+  const next: Destination = { id: place.id, type: place.type, label: place.label, config: { ...place.config }, credentialId, enabled: true, createdAt: new Date().toISOString() };
+  try { await saveDestinations([...list.filter((d) => d.id !== place.id), next]); }
+  catch (e) { await forgetSecret(credentialId); throw e; }
+  if (old) await forgetSecret(old.credentialId);
+  return place.id;
+}
+
+/** REMOTE-DB-01: the online key lives in this computer's vault, like a place's sign-in. */
+export async function storeOnlineKey(ownerId: string, key: Buffer): Promise<string> {
+  const v = await vault();
+  const cred = await v.store({ name: 'online-workspace:key', type: 'secret', data: { key: key.toString('base64') }, service: 'online-workspace', ownerId: ownerId || 'girru-online', ownerType: ownerId ? 'user' : 'system' });
+  return cred.id;
+}
+export async function readOnlineKey(credentialId: string): Promise<Buffer> {
+  const got = await (await vault()).retrieve(credentialId).catch(() => null);
+  const b64 = got?.data?.key;
+  const key = typeof b64 === 'string' ? Buffer.from(b64, 'base64') : Buffer.alloc(0);
+  if (key.length !== 32) throw new BackupError(502, 'online_key_missing', 'The key for your online work could not be read on this computer');
+  return key;
+}
+export async function forgetOnlineKey(credentialId: string): Promise<void> { await forgetSecret(credentialId); }
+
 /** Same base as the backups on this place (sftpRemoteDir): '/' is the server root, a relative path starts at home. */
 function onlineRemoteRoot(dest: Destination): string {
   const root = dest.config.path === '/' ? '/' : trimSlash(dest.config.path ?? '');

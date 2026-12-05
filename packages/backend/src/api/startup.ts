@@ -302,6 +302,13 @@ export async function initializeBackend(fastify: FastifyInstance): Promise<Start
     setSyncSignal(async () => { const { dproAccountRuntime } = await import('../accounts/runtime.js'); return dproAccountRuntime().signalOwnComputers('backup.sync'); });
     setReleaseSignal(async () => { const { dproAccountRuntime } = await import('../accounts/runtime.js'); return dproAccountRuntime().signalOwnComputers('backup.release'); });
     startBackupSync();
+    // REMOTE-DB-01: when this workspace is kept online, send changes within seconds and look for others' every half minute.
+    try {
+      const { startOnlineWorkspace } = await import('../services/online/runtime.js');
+      if (startOnlineWorkspace()) console.log('[Online] Keeping your work online');
+    } catch (err) {
+      console.warn('[Online] Could not start:', (err as Error)?.message);
+    }
 
     // CORE-MEM-HANDOFF: one generated handoff note per idle conversation /
     // ended task run that has none (local model, fallback when none answers).
