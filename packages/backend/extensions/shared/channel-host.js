@@ -18,10 +18,14 @@ async function voiceWords(bytes) {
 }
 /** The answer spoken with the Main Agent's voice for the channel owner (a two-minute sign-in on this computer). */
 async function spokenReply(ownerId, text) {
-  const [{ speak, speechText, voiceCaller }, { internalAuthHeaders }] = await Promise.all([import('../../src/services/spoken-answer.js'), import('./internal-auth.js')]);
+  const [{ speak, speechText, voiceCaller, voiceNote }, { internalAuthHeaders }] = await Promise.all([import('../../src/services/spoken-answer.js'), import('./internal-auth.js')]);
   const words = speechText(text);
   if (!words) throw new Error('Nothing to say aloud');
-  return { ...(await speak(voiceCaller(internalAuthHeaders(ownerId).Authorization), words)), words };
+  const call = voiceCaller(internalAuthHeaders(ownerId).Authorization);
+  const wav = await speak(call, words);
+  // Telegram and WhatsApp take OGG/Opus voice notes, not WAV.
+  const note = await voiceNote(call, wav.bytes);
+  return { data: note.data, type: note.type, seconds: wav.seconds, words };
 }
 // Channels whose provider connection the channel library makes in Node (all others run in its
 // Python worker). Named one by one, so a channel id can never select any other class.
@@ -117,11 +121,11 @@ export async function registerChannelRoutes(fastify, api, id, options = {}) {
           if (!active() || !allowed(message, read()) || JSON.stringify(config) !== JSON.stringify(read())) throw new Error('Channel access revoked');
           // Split plain text at provider limits; outbound mentions are disabled by the Discord transport.
           let spoken = false;
-          if (voice && typeof connector?.sendVoice === 'function') {
+          if (voice && typeof connector?.canSendVoice === 'function' && connector.canSendVoice()) {
             try {
               const audio = await spokenReply(config.owner_user_id, response);
               if (!active() || !allowed(message, read())) throw new Error('Channel access revoked');
-              const delivery = await connector.sendVoice(message.conversationId, { data: audio.bytes, type: 'audio/wav', seconds: audio.seconds, text: response });
+              const delivery = await connector.sendVoice(message.conversationId, { data: audio.data, type: audio.type, seconds: audio.seconds, text: response });
               insert({ ...delivery, conversationId: message.conversationId, senderId: message.senderId, senderName: 'Girru', text: response, timestamp: new Date().toISOString() }, 'outgoing', delivery.acknowledgement === 'adapter' ? 'accepted' : 'delivered');
               spoken = true;
             } catch { api.log('warn', `${id} voice reply failed; sent as text`); }

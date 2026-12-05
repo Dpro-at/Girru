@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import Fastify from 'fastify';
 import Database from 'better-sqlite3';
 import { CHANNEL_CATALOG } from 'agent-connect-dpro';
-import { joinWavs, pieceLanguage, speak, speechPieces, speechText, voiceCaller, SpokenAnswerError } from '../src/services/spoken-answer.ts';
+import { joinWavs, pieceLanguage, speak, speechPieces, speechText, voiceCaller, voiceNote, SpokenAnswerError } from '../src/services/spoken-answer.ts';
 import { channelVoice, stopChannel } from '../extensions/shared/channel-host.js';
 import { registerAgentConnect } from './fixtures/agent-connect-legacy/index.js';
 
@@ -44,6 +44,17 @@ test('speaking goes to the desktop app only, with the owner sign-in, and joins t
   await assert.rejects(() => speak(none, 'hi'), /Settings › Voice/);
 });
 
+test('a spoken answer becomes an OGG/Opus voice note in the Girru app', async () => {
+  const seen = [];
+  const call = async (method, body) => { seen.push(body); return { type: 'audio/ogg', note: Buffer.from('OggS-note').toString('base64') }; };
+  const note = await voiceNote(call, wav(2400));
+  assert.equal(note.type, 'audio/ogg'); assert.equal(note.data.toString(), 'OggS-note');
+  assert.equal(seen[0].action, 'encode'); assert.equal(Buffer.from(seen[0].audio, 'base64').toString('latin1', 0, 4), 'RIFF');
+  await assert.rejects(() => voiceNote(async () => ({ type: 'audio/ogg', note: Buffer.from('RIFF').toString('base64') }), wav(10)), SpokenAnswerError);
+  await assert.rejects(() => voiceNote(async () => ({}), wav(10)), SpokenAnswerError);
+  await assert.rejects(() => voiceNote(call, Buffer.alloc(6 * 1024 * 1024 + 1)), /too long/);
+});
+
 test('a channel voice note is read only within the size limit', () => {
   assert.equal(channelVoice({ text: 'hi' }), null);
   assert.equal(channelVoice({ audio: { data: '../../etc/passwd' } }), null);
@@ -61,7 +72,7 @@ test('a voice note gets an answer; without the voice it falls back to text and n
   const api = { db, getConfig: () => root, setConfig: v => { root = v; }, log() {}, authorizeChannelRequest: () => 'owner', authorizeChannelUser() {},
     async processChannelMessage(...args) { turns.push(args); return 'agent answer'; }, registerRoutes(fn) { app.register(fn, { prefix: '/api/ext/agent-connect' }); }, registerTool() {} };
   await registerAgentConnect(api, { createConnector(id, _t, h) { hooks[id] = h.receive; return { state: 'disconnected', async connect() { this.state = 'connected'; }, async disconnect() {},
-    async send(conversationId, text) { sends.push(text); return { id: `s${sends.length}`, conversationId }; }, async sendVoice(conversationId, v) { voices.push(v); return { id: 'v1', conversationId }; } }; } });
+    async send(conversationId, text) { sends.push(text); return { id: `s${sends.length}`, conversationId }; }, canSendVoice() { return this.state === 'connected'; }, async sendVoice(conversationId, v) { voices.push(v); return { id: 'v1', conversationId }; } }; } });
   await app.ready();
   try {
     await app.inject({ url: '/api/ext/agent-connect/telegram/connect', method: 'POST', headers: { authorization: 'Bearer owner' } });

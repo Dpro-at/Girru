@@ -105,6 +105,16 @@ export async function speak(call: Call, text: string, wait = (ms: number) => new
   return wav;
 }
 
+/** A spoken answer (WAV) as a voice note for Telegram and WhatsApp: OGG/Opus, written in the Girru app. */
+export async function voiceNote(call: Call, wav: Buffer): Promise<{ data: Buffer; type: 'audio/ogg' }> {
+  if (wav.length > MAX_VOICE_BYTES) throw new SpokenAnswerError('too_long', 'The answer is too long for one voice message (3 minutes).');
+  const answer = await call('POST', { action: 'encode', audio: wav.toString('base64') });
+  if (answer.type !== 'audio/ogg' || typeof answer.note !== 'string' || !answer.note) throw new SpokenAnswerError('voice_failed', 'The answer could not be made into a voice note.');
+  const data = Buffer.from(answer.note, 'base64');
+  if (!data.length || data.length > MAX_VOICE_BYTES || data.toString('latin1', 0, 4) !== 'OggS') throw new SpokenAnswerError('voice_failed', 'The answer could not be made into a voice note.');
+  return { data, type: 'audio/ogg' };
+}
+
 /** Keeps a spoken answer with its message (a finished answer of the chat that has none yet). */
 export async function attachSpokenAnswer(conversationId: string, messageId: string, bytes: Buffer, seconds: number): Promise<ChatVoiceNote> {
   const m = (await listConversationMessages(conversationId)).find(x => x.id === messageId);

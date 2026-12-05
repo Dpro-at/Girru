@@ -36,6 +36,7 @@ const { allowedSkillLibrary, skillLibraryPath, skillLibraryResponse } = require(
 const { createGenVRAssets } = require('./genvr-assets.cjs');
 const { resolveGenvrRuntime } = require('./genvr-runtime-path.cjs');
 const { createChatVoice } = require('./chat-voice-host.cjs');
+const { createVoiceEncoder } = require('./voice-encode.cjs');
 const { CHAT_VOICE_PATH, allowedChatVoice, chatVoiceResponse } = require('../src/chat-voice-contract.js');
 const { createStudioHost } = require('./genvr-studio-host.cjs');
 const { allowedGenVR, genvrRoute, genvrResponse, GENVR_BYTES, STUDIO_TICKET_PATH, GENVR_WORLD, GENVR_RUNTIME } = require('../src/genvr-contract.js');
@@ -408,6 +409,7 @@ function createApplicationServer({ healthCheck = null, browserController = null,
   const genvrRuntime = resolveGenvrRuntime({ runtimesDir:typeof genvrRuntimesDir==='string'&&path.isAbsolute(genvrRuntimesDir)?genvrRuntimesDir:undefined, bundledRoot:process.env.GIRRU_GENVR_BUNDLED==='0'?undefined:path.join(packageRoot,'vendor/genvr') });
   const studio = createStudioHost({ packageRoot, runtimePackage:genvrRuntime?.packageDir??null, voiceProvider:generated=>voiceLibrary.shared(generated) });
   const chatVoice = createChatVoice({ packageRoot, blocked:()=>voiceLibrary.isBusy() });
+  const voiceEncoder = createVoiceEncoder();
   const voiceLibrary=createVoiceLibrary({packageRoot,blocked:()=>chatVoice.isBusy()});
   let studioToken = null, genvrRetired = false;
   void studio.token().then(t => { if(!genvrRetired)studioToken = t; }, () => {});
@@ -558,7 +560,7 @@ function createApplicationServer({ healthCheck = null, browserController = null,
     const audio = req.method === 'POST' && raw === '/api/chat/transcribe';
     // Agent files are up to 1 MB of text; JSON escaping can double it.
     // KNOW-INDEX-01: a Knowledge PDF or a chat's PDF comes as base64 (10 MB of PDF).
-    const limit = raw===VOICE_LIBRARY_PATH ? 4_200_000 : (req.method === 'POST' && (/^\/api\/agents\/[^/?#]+\/library\/file$/.test(raw) || raw === '/api/memory/documents/read-pdf')) ? READ_PDF_BASE64 + 65536 : meetingsRoute(raw) ? 512 * 1024 : agentLibraryRoute(raw) ? 2_400_000 : notesRoute(raw) ? 4_300_000 : packRoute(raw) ? 2_100_000 : conversationPath(raw)?.kind === 'project-media' ? 44_739_244 + 8192 : raw===GENVR_RUNTIME ? 8192 : genvrRoute(raw) ? GENVR_BYTES + 65536 : audio || (req.method === 'POST' && /^\/api\/chat\/conversations\/[^/?#]+\/voice$/.test(raw)) ? AUDIO_LIMIT : req.method === 'POST' && /^\/api\/chat\/conversations\/[^/?#]+\/images$/.test(raw) ? IMAGE_LIMIT : req.method === 'POST' && /^\/api\/chat\/conversations\/[^/?#]+\/runs$/.test(raw) ? RUN_LIMIT : raw === BROWSER_APP_PATH && req.method === 'POST' ? 1_200_000 : LIMIT;
+    const limit = raw===VOICE_LIBRARY_PATH ? 4_200_000 : (req.method === 'POST' && (/^\/api\/agents\/[^/?#]+\/library\/file$/.test(raw) || raw === '/api/memory/documents/read-pdf')) ? READ_PDF_BASE64 + 65536 : meetingsRoute(raw) ? 512 * 1024 : agentLibraryRoute(raw) ? 2_400_000 : notesRoute(raw) ? 4_300_000 : packRoute(raw) ? 2_100_000 : conversationPath(raw)?.kind === 'project-media' ? 44_739_244 + 8192 : raw===GENVR_RUNTIME ? 8192 : genvrRoute(raw) ? GENVR_BYTES + 65536 : audio || (req.method === 'POST' && (/^\/api\/chat\/conversations\/[^/?#]+\/voice$/.test(raw) || raw === CHAT_VOICE_PATH)) ? AUDIO_LIMIT : req.method === 'POST' && /^\/api\/chat\/conversations\/[^/?#]+\/images$/.test(raw) ? IMAGE_LIMIT : req.method === 'POST' && /^\/api\/chat\/conversations\/[^/?#]+\/runs$/.test(raw) ? RUN_LIMIT : raw === BROWSER_APP_PATH && req.method === 'POST' ? 1_200_000 : LIMIT;
     if (!Number.isSafeInteger(length) || length < 0 || length > limit) return send(413);
     if (req.headers['content-type'] && !/^application\/json(?:;\s*charset=utf-8)?$/i.test(req.headers['content-type'])) return send(415);
     try {
@@ -587,7 +589,8 @@ function createApplicationServer({ healthCheck = null, browserController = null,
         if(raw===BROWSER_APP_PATH){try{const value=browserController?await (req.method==='GET'?browserController.status():body.action==='open'?browserController.open():browserController.command(body)):{available:false,running:false};return send(200,browserAppResponse(200,value));}catch{return send(503,{code:'browser_unavailable'});}}
         if(raw===VOICE_LIBRARY_PATH){try{return send(200,voiceLibraryResponse(200,await voiceLibrary.call(user.id,body)));}catch{return send(503,{code:'voice_failed'});}}
         if (raw === CHAT_VOICE_PATH) {
-          try { return send(200, chatVoiceResponse(200, await voiceLibrary.chatCall(user.id, body, chatVoice))); }
+          try { if (body?.action === 'encode') { const note = await voiceEncoder.encode(Buffer.from(body.audio, 'base64')); return send(200, chatVoiceResponse(200, { type: note.type, note: note.data.toString('base64') })); }
+            return send(200, chatVoiceResponse(200, await voiceLibrary.chatCall(user.id, body, chatVoice))); }
           catch (e) { const code = ['voice_busy','voice_unavailable','invalid_input','forbidden'].includes(e.code) ? e.code : 'voice_failed'; return send(code === 'forbidden' ? 403 : code === 'voice_busy' ? 409 : 503, {code}); }
         }
         return send(200, studio.issueTicket(user.id));
