@@ -110,7 +110,8 @@ export function removeCapture(db: Database.Database): void {
   const triggers = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE '${TRIGGER_PREFIX}%'`).all() as { name: string }[];
   db.transaction(() => {
     for (const t of triggers) db.exec(`DROP TRIGGER IF EXISTS ${q(t.name)}`);
-    db.exec(`DROP TABLE IF EXISTS ${CHANGES_TABLE}; DROP TABLE IF EXISTS ${CLOCK_TABLE}; DROP TABLE IF EXISTS ${STATE_TABLE};`);
+    const own = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '\\_girru\\_%' ESCAPE '\\'").all() as { name: string }[];
+    for (const t of own) db.exec(`DROP TABLE IF EXISTS ${q(t.name)}`);
   })();
 }
 
