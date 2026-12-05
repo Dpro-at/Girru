@@ -1,0 +1,121 @@
+// AVATAR-01 (board AV7): the mouth follows the agent's voice from the sound itself, in any language.
+// The speech band (150–1500 Hz) gives how open the mouth is; where the sound sits in that band picks
+// the vowel shape (low = o/u, high = i/e). The sound is played 30 ms late so the mouth leads it.
+// Pure functions first (tested), then one small store every face reads.
+
+export type MouthShape = 'closed' | 'half' | 'open' | 'round' | 'wide';
+export type Mouth = { open: number; shape: MouthShape };
+export const SPEECH_BAND: readonly [number, number] = [150, 1500];
+export const MOUTH_LEAD_SECONDS = 0.03;
+
+/** Loudness of the speech band, 0..1, from an analyser's dB spectrum. Also where in the band it sits (0 low … 1 high). */
+export function bandLevel(db: ArrayLike<number>, sampleRate: number, fftSize: number, floorDb = -85, ceilingDb = -25): { level: number; tilt: number } {
+  const hz = sampleRate / fftSize;
+  const from = Math.max(1, Math.floor(SPEECH_BAND[0] / hz)), to = Math.min(db.length - 1, Math.ceil(SPEECH_BAND[1] / hz));
+  let power = 0, weighted = 0, n = 0;
+  for (let i = from; i <= to; i++) {
+    const v = Number(db[i]); if (!Number.isFinite(v)) continue;
+    const p = Math.pow(10, v / 10); power += p; weighted += p * (i - from); n++;
+  }
+  if (!n || power <= 0) return { level: 0, tilt: 0.5 };
+  const mean = 10 * Math.log10(power / n);
+  const level = Math.max(0, Math.min(1, (mean - floorDb) / (ceilingDb - floorDb)));
+  const tilt = to > from ? Math.max(0, Math.min(1, weighted / power / (to - from))) : 0.5;
+  return { level, tilt };
+}
+
+/**
+ * Next mouth from the band level: opens fast, closes a little slower (so syllables close in between),
+ * a small gate keeps it shut on breath and room noise. dt is in seconds.
+ */
+export function nextMouth(prev: Mouth, level: number, tilt: number, dt: number): Mouth {
+  const target = level < 0.12 ? 0 : Math.min(1, (level - 0.12) / 0.6);
+  const rate = target > prev.open ? 28 : 14; // per second
+  const k = 1 - Math.exp(-rate * Math.max(0, Math.min(0.1, dt)));
+  const open = Math.max(0, Math.min(1, prev.open + (target - prev.open) * k));
+  return { open, shape: mouthShape(open, tilt) };
+}
+
+/** The picture the open amount and vowel ask for. */
+export function mouthShape(open: number, tilt = 0.5): MouthShape {
+  if (open < 0.12) return 'closed';
+  if (open < 0.4) return 'half';
+  if (tilt < 0.22) return 'round';
+  if (tilt > 0.62) return 'wide';
+  return 'open';
+}
+
+/** Which layer to draw for a shape, falling back to the parts a set has. */
+export function mouthPart(shape: MouthShape, has: (part: string) => boolean): string | null {
+  const order: Record<MouthShape, string[]> = {
+    closed: ['mouth_closed'],
+    half: ['mouth_half', 'mouth_open', 'mouth_closed'],
+    open: ['mouth_open', 'mouth_half', 'mouth_closed'],
+    round: ['mouth_round', 'mouth_open', 'mouth_half', 'mouth_closed'],
+    wide: ['mouth_wide', 'mouth_open', 'mouth_half', 'mouth_closed'],
+  };
+  return order[shape].find(has) ?? null;
+}
+
+/** A made-up talking envelope for the preview (no sound): syllables about 5 per second. */
+export function previewLevel(t: number): { level: number; tilt: number } {
+  const syllable = Math.max(0, Math.sin(t * Math.PI * 5));
+  const phrase = Math.sin(t * 0.9) > -0.6 ? 1 : 0; // short pauses between phrases
+  return { level: phrase * (0.15 + 0.75 * syllable), tilt: 0.5 + 0.4 * Math.sin(t * 2.3) };
+}
+
+/** Next blink time: every 2–6 s, sometimes twice. */
+export function nextBlinkDelay(random = Math.random): number { return 2000 + random() * 4000; }
+
+// ── The store: which agent is speaking and its mouth, for every face on screen ──────────────────
+
+export type SpeechState = { speaking: boolean; agentId: string | null; mouth: Mouth };
+const IDLE: SpeechState = { speaking: false, agentId: null, mouth: { open: 0, shape: 'closed' } };
+let state: SpeechState = IDLE;
+const listeners = new Set<() => void>();
+const emit = (next: SpeechState) => { state = next; for (const l of listeners) l(); };
+export const speech = {
+  subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
+  getSnapshot(): SpeechState { return state; },
+  /** Agent voice played through `audio`: the mouth follows it while it plays. Owner recordings are never attached. */
+  attach(audio: HTMLAudioElement, agentId: string | null = null) {
+    const start = () => { void follow(audio, agentId); };
+    audio.addEventListener('play', start);
+    if (!audio.paused) start();
+  },
+};
+
+let context: AudioContext | null = null;
+const wired = new WeakMap<HTMLAudioElement, AnalyserNode>();
+let current: HTMLAudioElement | null = null;
+
+function analyserFor(audio: HTMLAudioElement): AnalyserNode | null {
+  const known = wired.get(audio); if (known) return known;
+  try {
+    const Ctx = (globalThis as { AudioContext?: typeof AudioContext }).AudioContext; if (!Ctx) return null;
+    context ??= new Ctx();
+    const source = context.createMediaElementSource(audio);
+    const analyser = context.createAnalyser(); analyser.fftSize = 1024; analyser.smoothingTimeConstant = 0.2;
+    const delay = context.createDelay(0.2); delay.delayTime.value = MOUTH_LEAD_SECONDS;
+    source.connect(analyser); source.connect(delay); delay.connect(context.destination);
+    wired.set(audio, analyser); return analyser;
+  } catch { return null; }
+}
+
+async function follow(audio: HTMLAudioElement, agentId: string | null) {
+  const analyser = analyserFor(audio);
+  current = audio;
+  if (context?.state === 'suspended') await context.resume().catch(() => {});
+  const bins = analyser ? new Float32Array(analyser.frequencyBinCount) : null;
+  let mouth: Mouth = { open: 0, shape: 'closed' }, last = performance.now();
+  const tick = (now: number) => {
+    if (current !== audio || audio.paused || audio.ended) { if (current === audio) { current = null; emit(IDLE); } return; }
+    const dt = (now - last) / 1000; last = now;
+    let band = previewLevel(now / 1000); // no analyser (sound cannot be read): a calm made-up mouth
+    if (analyser && bins && context) { analyser.getFloatFrequencyData(bins); band = bandLevel(bins, context.sampleRate, analyser.fftSize); }
+    mouth = nextMouth(mouth, band.level, band.tilt, dt);
+    emit({ speaking: true, agentId, mouth });
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}

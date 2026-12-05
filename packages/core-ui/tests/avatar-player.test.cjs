@@ -1,0 +1,52 @@
+require('./load.cjs');
+// AVATAR-01 (AV4, AV6, AV7): the mouth from the voice sound, the layer player and the face card.
+const {test}=require('node:test'),assert=require('node:assert/strict'),React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
+const ls=require('../src/lip-sync.ts');
+const {AvatarFace}=require('../src/AvatarFace.tsx');
+const {AgentFaceCard}=require('../src/AgentFaceCard.tsx');
+
+// A dB spectrum with energy only around `hz` (fft 1024 at 48 kHz → 46.9 Hz per bin).
+const spectrum=(hz,db=-30)=>{const a=new Float32Array(512).fill(-120);const i=Math.round(hz/(48000/1024));for(let k=i-1;k<=i+1;k++)a[k]=db;return a;};
+
+test('the speech band decides how loud; silence and sound outside the band stay shut',()=>{
+ assert.equal(ls.bandLevel(new Float32Array(512).fill(-120),48000,1024).level,0);
+ assert.ok(ls.bandLevel(spectrum(400),48000,1024).level>0.2,'a voice at 400 Hz opens');
+ assert.ok(ls.bandLevel(spectrum(5000),48000,1024).level<0.05,'a hiss at 5 kHz does not');
+ assert.ok(ls.bandLevel(spectrum(200),48000,1024).tilt<ls.bandLevel(spectrum(1300),48000,1024).tilt,'low sound sits low in the band');
+});
+
+test('the mouth opens fast, closes between syllables, and picks a vowel shape',()=>{
+ let m={open:0,shape:'closed'};
+ for(let i=0;i<6;i++)m=ls.nextMouth(m,0.9,0.5,1/60);
+ assert.ok(m.open>0.5,'open within 100 ms');assert.equal(m.shape,'open');
+ for(let i=0;i<12;i++)m=ls.nextMouth(m,0,0.5,1/60);
+ assert.equal(m.shape,'closed','closed again within 200 ms');
+ assert.equal(ls.nextMouth({open:0,shape:'closed'},0.1,0.5,0.05).open,0,'breath noise is gated');
+ assert.equal(ls.mouthShape(0.8,0.1),'round');assert.equal(ls.mouthShape(0.8,0.9),'wide');assert.equal(ls.mouthShape(0.3),'half');
+ assert.ok(ls.MOUTH_LEAD_SECONDS>=0.02&&ls.MOUTH_LEAD_SECONDS<=0.05,'the mouth leads the sound a little');
+});
+
+test('a missing mouth picture falls back to the nearest one the set has',()=>{
+ const has=p=>['mouth_closed','mouth_open'].includes(p);
+ assert.equal(ls.mouthPart('round',has),'mouth_open');assert.equal(ls.mouthPart('half',has),'mouth_open');assert.equal(ls.mouthPart('closed',has),'mouth_closed');
+ assert.equal(ls.mouthPart('open',()=>false),null);
+ const t=[...Array(50)].map((_,i)=>ls.previewLevel(i/25).level);assert.ok(Math.max(...t)>0.5&&Math.min(...t)<0.2,'the preview talks in syllables');
+ for(let i=0;i<20;i++){const d=ls.nextBlinkDelay();assert.ok(d>=2000&&d<=6000);}
+ assert.equal(ls.speech.getSnapshot().speaking,false);
+});
+
+test('without an avatar the face is the letter; drawing makes no request',()=>{
+ let calls=0;const client={request:async()=>{calls++;return {status:200,body:{current:null}};}};
+ const html=renderToStaticMarkup(React.createElement(AvatarFace,{client,agentId:'mira',name:'Mira',size:34}));
+ assert.match(html,/M/);assert.equal(calls,0,'loading starts after drawing, never during it');
+});
+
+test('the face card shows Main Agent and its state; nothing without a Main Agent',()=>{
+ const snap=(o)=>({agents:[{id:'main',name:'Main Agent',primary:true}],runId:null,...o});
+ const controller=s=>({subscribe:()=>()=>{},getSnapshot:()=>s});
+ const client={request:async()=>({status:200,body:{current:null}})};
+ const html=renderToStaticMarkup(React.createElement(AgentFaceCard,{client,controller:controller(snap()),onAvatarSettings(){}}));
+ assert.match(html,/Main Agent/);assert.match(html,/>ready</);assert.match(html,/Avatar menu/);
+ assert.match(renderToStaticMarkup(React.createElement(AgentFaceCard,{client,controller:controller(snap({runId:'r1'})),onAvatarSettings(){}})),/>working</);
+ assert.equal(renderToStaticMarkup(React.createElement(AgentFaceCard,{client,controller:controller(snap({agents:[]})),onAvatarSettings(){}})),'');
+});

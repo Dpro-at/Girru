@@ -26,3 +26,28 @@
 .av-version-actions{display:flex;align-items:center;gap:8px}
 .av-voice{display:flex;flex-direction:column;gap:8px}
 .av-back{display:inline-flex;align-items:center;gap:4px;align-self:flex-start}
+
+/* AVATAR-01 (AV4, AV6, AV7): the face and Girru's own layer player. */
+.avatar-face { position: relative; display: inline-grid; place-items: center; flex: none; overflow: hidden; border-radius: 50%; background: var(--surface-2, rgba(127,127,127,.12)); }
+.avatar-face img { inline-size: 100%; block-size: 100%; object-fit: cover; user-select: none; pointer-events: none; }
+.avatar-face-3d { color: var(--text-muted, #8a8f98); }
+.avatar-face.avatar-stage { border-radius: 18px; background: transparent; overflow: visible; }
+.avatar-face.avatar-stage img { object-fit: contain; }
+.avatar-face-breath { transform: scale(var(--av-breath, 1)); transform-origin: 50% 100%; animation: avatar-breath 3.9s ease-in-out infinite; }
+@keyframes avatar-breath { 50% { transform: scale(1.012); } }
+.avatar-player { --av-breath: 1; --av-sway: 0deg; --av-look: 0%; }
+.avatar-player .avatar-head { position: absolute; inset: 0; transform: rotate(var(--av-sway)); transform-origin: 50% 90%; }
+.avatar-player .avatar-layer { position: absolute; inset: 0; }
+.avatar-player .avatar-layer-body { transform: scale(var(--av-breath)); transform-origin: 50% 100%; }
+.avatar-player .avatar-layer-back_hair { transform: translateX(calc(var(--av-look) * -0.4)); }
+.avatar-player .avatar-layer-front_hair { transform: translateX(calc(var(--av-look) * 0.6)); }
+.avatar-player .avatar-iris { transform: translateX(var(--av-look)); }
+@media (prefers-reduced-motion: reduce) { .avatar-face-breath { animation: none; } .avatar-player .avatar-head { transform: none; } }
+.av-preview { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 10px; background: var(--surface-2, rgba(127,127,127,.08)); }
+.av-preview small { color: var(--text-muted, #8a8f98); }
+.agent-face-card { display: flex; align-items: center; gap: 10px; inline-size: calc(100% - 12px); margin: 4px 6px 8px; padding: 6px 8px; border: 0; border-radius: 10px; background: transparent; color: inherit; text-align: start; cursor: default; }
+.agent-face-card:hover, .agent-face-card:focus-visible { background: var(--hover, rgba(127,127,127,.12)); }
+.agent-face-text { display: grid; min-inline-size: 0; }
+.agent-face-text b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-face-text small { color: var(--text-muted, #8a8f98); }
+.live-talk-avatar { display: grid; place-items: center; inline-size: 220px; block-size: 220px; }

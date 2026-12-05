@@ -1,3 +1,4 @@
+import { AgentFaceCard } from './AgentFaceCard';
 import {MarketingWorkspace} from './MarketingWorkspace';
 import {ComputerDevicesProvider} from './ComputerDevices';
 import { ComputersSection } from './ComputersSection';
@@ -360,6 +361,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
       {placeParent[page]&&<button type="button" className="agent-return place-return" onClick={()=>setPage(placeParent[page]!)}><UiIcon name="arrow-left" size={13}/>{PARENT_LABEL[placeParent[page]!]}</button>}
       <div className="section-sidebar" ref={setSlot} hidden={page === 'chat'}/>
       {page === 'chat' && <div className="session-list">
+        {chat && user.role === 'owner' && mode === 'live' && <AgentFaceCard client={client} controller={chat} onAvatarSettings={() => openSettings('voice')}/>}
         {chat && <ConversationList onOpenInBrowser={owner&&browser.available?url=>{setBrowserOpen(r=>({url,n:(r?.n??0)+1}));setPage('browser');}:undefined} controller={chat} search={user.role === 'guest' ? undefined : search?.side} onOpen={() => setPage('chat')} onNewChat={newChat} onAddToBoard={user.role === 'owner' ? id => { void chat.open(id).then(() => setBoardRequest(n => n + 1)); setPage('chat'); } : undefined} trustClient={user.role === 'owner' ? client : undefined}/>}
       </div>}
       {!phone&&<div className="sidebar-footer">

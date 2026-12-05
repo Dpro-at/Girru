@@ -10,6 +10,7 @@ import type {UiIconName} from './ui-icons';
 import {Avatar,ContextMenu,IconButton,Notice,useMenu} from './desktop-ui';
 import type {MenuItem} from './desktop-ui';
 import {VoiceSettings} from './VoiceSettings';
+import {AvatarFace,avatarChanged} from './AvatarFace';
 import {avatarPath,AVATAR_LAYERS,AVATAR_LAYER_BYTES,AVATAR_LAYER_SET_BYTES,AVATAR_MODEL_BYTES,AVATAR_PICTURE_BYTES} from './agent-avatar-contract.js';
 
 type Kind='picture'|'layers'|'model';
@@ -54,7 +55,7 @@ export function VoiceAndAvatar({client}:{client:SessionClient}){
 
 function AvatarHome({client,onVoice}:{client:SessionClient;onVoice:()=>void}){
  const [agents,setAgents]=useState<Agent[]|null>(null),[status,setStatus]=useState<Record<string,Status>>({}),[selected,setSelected]=useState('');
- const [busy,setBusy]=useState(''),[failure,setFailure]=useState(''),[toast,setToast]=useState<Toast>(null),[drag,setDrag]=useState(false),[picked,setPicked]=useState('');
+ const [busy,setBusy]=useState(''),[trying,setTrying]=useState(false),[failure,setFailure]=useState(''),[toast,setToast]=useState<Toast>(null),[drag,setDrag]=useState(false),[picked,setPicked]=useState('');
  const alive=useRef(true),file=useRef<HTMLInputElement>(null),folder=useRef<HTMLInputElement>(null),list=useRef<HTMLDivElement>(null);
  const menu=useMenu();
  const say=(text:string,undo?:()=>void)=>setToast({id:Date.now(),text,undo:!!undo,then:undo});
@@ -62,7 +63,7 @@ function AvatarHome({client,onVoice}:{client:SessionClient;onVoice:()=>void}){
   const r=await client.request((body?{method:'POST',path:avatarPath(agentId),body}:{method:'GET',path:avatarPath(agentId)}) as never);
   const b=(r.body??{}) as Record<string,unknown>;
   if(r.status!==200&&r.status!==201)throw Error(ERRORS[String(b.code)]??(typeof b.message==='string'?b.message:'The avatar could not be changed. Try again.'));
-  const s=(('versions' in b)?b:b.status) as Status;if(alive.current)setStatus(m=>({...m,[agentId]:s}));return b;
+  const s=(('versions' in b)?b:b.status) as Status;if(alive.current)setStatus(m=>({...m,[agentId]:s}));if(body)avatarChanged(agentId);return b;
  },[client]);
  useEffect(()=>{alive.current=true;void (async()=>{try{const r=await client.request({method:'GET',path:'/api/agents'} as never);if(r.status!==200)throw Error();const rows=((r.body as {agents?:{id:string;name?:string;subAgentOf?:string|null}[]}).agents??[]).filter(a=>!a.subAgentOf&&a.id!=='small-local-agent').map(a=>({id:a.id,name:a.name||'Agent'}));if(!alive.current)return;setAgents(rows);setSelected(s=>s&&rows.some(a=>a.id===s)?s:rows[0]?.id??'');await Promise.all(rows.map(a=>call(a.id).catch(()=>null)));}catch{if(alive.current){setAgents([]);setFailure('The agents could not be read.');}}})();return()=>{alive.current=false;};},[client,call]);
 
@@ -109,12 +110,15 @@ function AvatarHome({client,onVoice}:{client:SessionClient;onVoice:()=>void}){
   <div className="vs-split av-split">
    <main className="vs-main av-main"><h3 className="av-title">Avatars</h3>
     <div className="vs-list av-list" ref={list} role="listbox" aria-label="Agents and their avatars" onKeyDown={listKeys}>
-     {agents===null?<p className="vs-muted vs-pad">Reading your agents…</p>:agents.length===0?<p className="vs-muted vs-pad">No agents yet.</p>:agents.map(a=><button type="button" role="option" key={a.id} data-id={a.id} className="vs-voice av-agent" aria-selected={selected===a.id} tabIndex={selected===a.id?0:-1} onClick={()=>{setSelected(a.id);setPicked('');}} onContextMenu={e=>{setSelected(a.id);menu.at(e,agentItems(a));}}>
+     {agents===null?<p className="vs-muted vs-pad">Reading your agents…</p>:agents.length===0?<p className="vs-muted vs-pad">No agents yet.</p>:agents.map(a=><button type="button" role="option" key={a.id} data-id={a.id} className="vs-voice av-agent" aria-selected={selected===a.id} tabIndex={selected===a.id?0:-1} onClick={()=>{setSelected(a.id);setPicked('');setTrying(false);}} onContextMenu={e=>{setSelected(a.id);menu.at(e,agentItems(a));}}>
       <Face client={client} agent={a} version={status[a.id]?.current??null} size={34}/><span className="vs-voice-text"><span dir="auto">{a.name}</span><small>{sub(a)}</small></span></button>)}
     </div>
    </main>
    <aside className="vs-inspector av-inspector" aria-label="Selected agent's avatar" data-drag={drag||undefined} onDragOver={e=>{if(agent){e.preventDefault();setDrag(true);}}} onDragLeave={()=>setDrag(false)} onDrop={onDrop}>{agent?<>
     <div className="vs-insp-head"><Face client={client} agent={agent} version={st?.current??null} size={44}/><span className="vs-who"><b dir="auto">{agent.name}</b><small>{sub(agent)}</small></span><span className="vs-push"><IconButton icon="more" label="More" onClick={e=>menu.at(e,agentItems(agent))}/></span></div>
+    {st?.current&&st.current.kind!=='model'&&<div className="av-preview" aria-label="Preview"><AvatarFace client={client} agentId={agent.id} name={agent.name} size={st.current.kind==='layers'?96:72} talking={trying?'preview':'quiet'} className="avatar-stage"/>
+     <span className="vs-voice-text"><b>{st.current.kind==='layers'?'It blinks and talks':'Shown as it is'}</b><small>{st.current.kind==='layers'?'Its mouth follows its voice in chats and live talk.':'Add a layer set to make it blink and talk.'}</small>
+      {st.current.kind==='layers'&&<button type="button" className="link-button" aria-pressed={trying} onClick={()=>setTrying(v=>!v)}>{trying?'Stop':'Try talking'}</button>}</span></div>}
     {st?.current?.missing?.length?<p className="vs-warn"><UiIcon name="alert" size={15}/><span>It can blink and talk once these layers are added: {st.current.missing.map(partWords).join(', ')}.</span></p>:null}
     <div className="av-drop" data-on={drag||undefined}><UiIcon name="upload" size={22}/><span>Drop a picture or a 3D file here</span>
      <span className="av-drop-actions"><button type="button" className="primary" disabled={!!busy} onClick={()=>file.current?.click()}>{busy||'Add from a file…'}</button><button type="button" disabled={!!busy} onClick={()=>folder.current?.click()}>Add a layer folder…</button></span></div>
