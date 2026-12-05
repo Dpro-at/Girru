@@ -42,6 +42,12 @@ const INCLUDED_APP:Record<string,string>={'girru:genvr':'genvr','girru:terminal'
 /** The id of the app a Girru item opens (for the window's Open button). */
 export const includedApp=(id:string)=>INCLUDED_APP[id]??null;
 
+/**
+ * STORE-LOOK-01 (board ST5): a coding app's add-on source in words people know, for the maker line and
+ * the group titles of "On this computer". An unknown source keeps its own name.
+ */
+const MAKERS:Record<string,string>={'claude-cowork':'Anthropic · Cowork','claude-plugins-official':'Anthropic · Plugins','anthropic-agent-skills':'Anthropic · Skills','openai-bundled':'OpenAI','openai-primary-runtime':'OpenAI','openai-curated-remote':'OpenAI','openai-curated':'OpenAI'};
+export const makerName=(source:string)=>MAKERS[source]??source;
 const slugOf=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,64);
 const SPECIALTY_SLUGS=new Set((COMPANY_SPECIALTIES as ReadonlyArray<{name:string;department:string}>).flatMap(s=>[slugOf(s.name),slugOf(`${s.name}-${s.department}`)]));
 /** A store skill or specialty that ships inside this Girru (its folder, or its name in the company list). */
@@ -76,7 +82,7 @@ export function localCatalogue(options:{home?:string;repo?:()=>Promise<RepoRead>
    addable=new Set(Object.keys(repo.packages??{}).map(k=>'store:'+k.slice(6)));
    for(const r of repo.index?.items??[]){
     const at=items.findIndex(x=>x.id===r.id);
-    if(at>=0)items[at]={...items[at],summary:r.summary||items[at].summary,description:r.description||items[at].description,icon:r.icon??items[at].icon,version:r.id===CODE_ITEM&&code?code.version:r.version,updated:r.updated,category:r.category,permissions:r.permissions.length?r.permissions:items[at].permissions,worksWith:r.worksWith,languages:r.languages};
+    if(at>=0)items[at]={...items[at],summary:r.summary||items[at].summary,description:r.description||items[at].description,icon:r.icon??items[at].icon,version:r.id===CODE_ITEM&&code?code.version:r.version,updated:r.updated,category:r.category,permissions:r.permissions.length?r.permissions:items[at].permissions,worksWith:r.worksWith,languages:r.languages,...(r.images?{images:r.images}:{})};
     // Skills and specialties that come with Girru are already here; anything else waits for its package.
     else items.push(comesWithGirru(r)?r:{...r,id:'store:'+r.id.slice(6)});
    }
@@ -85,7 +91,7 @@ export function localCatalogue(options:{home?:string;repo?:()=>Promise<RepoRead>
     for(const x of extensions){if(x.installed)have.installed.add('registry:'+x.id);items.push({id:'registry:'+x.id,kind:'app',source:'girru',name:x.name||'Unnamed app',summary:(x.description??'').split(/(?<=\.)\s/)[0]??'',description:x.description??'',icon:null,maker:x.author||'',verified:x.verified===true,version:x.version||null,updated:x.updated_at?String(x.updated_at).slice(0,10):null,category:category(x.category),permissions:x.permissions??[],worksWith:[],languages:[]});}
    }catch{limited.push('registry');}
    const addons=await addonCatalogue(options.home);
-   for(const x of addons.items){if(x.present)have.present.add(x.source+':'+x.id);items.push({id:x.source+':'+x.id,kind:'app',source:x.source,name:x.name,summary:x.description.split(/(?<=\.)\s/)[0]??'',description:x.description,icon:null,maker:x.publisher,verified:false,version:null,updated:null,category:'developer',permissions:[],worksWith:[],languages:[]});}
+   for(const x of addons.items){if(x.present)have.present.add(x.source+':'+x.id);items.push({id:x.source+':'+x.id,kind:'app',source:x.source,name:x.name,summary:x.description.split(/(?<=\.)\s/)[0]??'',description:x.description,icon:null,maker:makerName(x.publisher),verified:false,version:null,updated:null,category:'developer',permissions:[],worksWith:[],languages:[]});}
    const of=(source:string)=>items.filter(x=>x.source===source).slice(0,8).map(x=>x.id);
    return parseStoreIndex({schema:1,featured:STORE_CONFIG.featured,collections:[
     {id:'made-by-girru',title:'Made by Girru',items:[...INCLUDED.map(x=>x.id),...items.filter(x=>x.id.startsWith('store:')&&x.maker==='Girru').map(x=>x.id)]},

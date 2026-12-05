@@ -42,7 +42,10 @@ export const STORE_PRIVATE_PATH='/api/store/private';
 const STORE_JOB=/^\/api\/store\/install\/([0-9a-f-]{36})$/;
 /** APPS-06: how adding an app from the Girru Store goes. */
 export const storeJobPath=job=>`${STORE_INSTALL_PATH}/${job}`;
-export const storeRoute=path=>path===STORE_PATH||path===STORE_INSTALL_PATH||path===STORE_UNINSTALL_PATH||path===STORE_PRIVATE_PATH||STORE_JOB.test(path);
+/** STORE-LOOK-01: an item's picture, by the checksum the Store read gave. */
+const STORE_MEDIA=/^\/api\/store\/media\/([a-f0-9]{64})$/;
+export const storeMediaPath=sha=>`/api/store/media/${sha}`;
+export const storeRoute=path=>STORE_MEDIA.test(path)||path===STORE_PATH||path===STORE_INSTALL_PATH||path===STORE_UNINSTALL_PATH||path===STORE_PRIVATE_PATH||STORE_JOB.test(path);
 const STORE_ID=/^[a-z0-9][a-z0-9._@:-]{0,319}$/i,STORE_HASH=/^[a-f0-9]{64}$/;
 const plain=(x,keys)=>!!x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 export function allowedStore(method,path,body){
@@ -50,12 +53,17 @@ export function allowedStore(method,path,body){
  if(path===STORE_INSTALL_PATH)return method==='POST'&&plain(body,['id','hash'])&&typeof body.id==='string'&&STORE_ID.test(body.id)&&typeof body.hash==='string'&&STORE_HASH.test(body.hash);
  if(path===STORE_UNINSTALL_PATH)return method==='POST'&&(plain(body,['id'])||(plain(body,['id','confirm'])&&body.confirm===true))&&typeof body.id==='string'&&STORE_ID.test(body.id);
  if(path===STORE_PRIVATE_PATH)return method==='POST'&&plain(body,['folder'])&&typeof body.folder==='string'&&body.folder.trim().length>0&&body.folder.length<=1024&&!body.folder.includes('\0');
- if(STORE_JOB.test(path))return method==='GET'&&body===undefined;
+ if(STORE_JOB.test(path)||STORE_MEDIA.test(path))return method==='GET'&&body===undefined;
  return false;
 }
 const STORE_STATES=['included','installed','available','elsewhere'],STORE_SOURCES=['girru','claude-code','codex'];
 const texts=(x,max,each)=>{if(!Array.isArray(x)||x.length>max)throw Error('protocol');return x.map(v=>{if(typeof v!=='string')throw Error('protocol');return text(v,each);});};
 export function storeResponse(path,status,body){
+ if(STORE_MEDIA.test(path)){
+  if(status!==200)return {code:'not_found'};
+  if(!body||!['image/jpeg','image/png','image/webp'].includes(body.type)||typeof body.data!=='string'||body.data.length>2_900_000||!/^[A-Za-z0-9+/]+={0,2}$/.test(body.data))throw Error('protocol');
+  return {type:body.type,data:body.data};
+ }
  if(STORE_JOB.test(path)){
   if(status!==200)return {code:'not_found'};
   if(!body||!['getting','checking','setting-up','adding'].includes(body.step)||typeof body.done!=='boolean')throw Error('protocol');
@@ -80,7 +88,7 @@ export function storeResponse(path,status,body){
  const items=body.items.map(x=>{
   if(!x||typeof x.id!=='string'||!STORE_ID.test(x.id)||seen.has(x.id)||!STORE_STATES.includes(x.state)||!STORE_SOURCES.includes(x.source)||typeof x.hash!=='string'||!STORE_HASH.test(x.hash)||(x.icon!==null&&(typeof x.icon!=='string'||!/^[a-z][a-z-]{0,39}$/.test(x.icon))))throw Error('protocol');
   seen.add(x.id);
-  return {id:x.id,kind:text(x.kind,20),source:x.source,name:text(x.name,150),summary:text(x.summary,200),description:text(x.description,3000),icon:x.icon,maker:text(x.maker,150),verified:x.verified===true,version:x.version===null?null:text(x.version,80),updated:x.updated===null?null:text(x.updated,40),category:text(x.category,40),permissions:texts(x.permissions,60,200),worksWith:texts(x.worksWith,20,120),languages:texts(x.languages,20,60),pricing:['free_plan','paid'].includes(x.pricing)?x.pricing:'free',plans:texts(x.plans??[],4,200),stage:x.stage==='preview'?'preview':'ready',state:x.state,present:x.present===true,update:x.update===null?null:text(x.update,80),hash:x.hash};
+  return {id:x.id,kind:text(x.kind,20),source:x.source,name:text(x.name,150),summary:text(x.summary,200),description:text(x.description,3000),icon:x.icon,maker:text(x.maker,150),verified:x.verified===true,version:x.version===null?null:text(x.version,80),updated:x.updated===null?null:text(x.updated,40),category:text(x.category,40),permissions:texts(x.permissions,60,200),worksWith:texts(x.worksWith,20,120),languages:texts(x.languages,20,60),pricing:['free_plan','paid'].includes(x.pricing)?x.pricing:'free',plans:texts(x.plans??[],4,200),images:Array.isArray(x.images)?x.images.slice(0,8).filter(m=>m&&typeof m.sha256==='string'&&STORE_HASH.test(m.sha256)).map(m=>({sha256:m.sha256,alt:text(m.alt??'',200),role:m.role==='cover'?'cover':'screenshot'})):[],stage:x.stage==='preview'?'preview':'ready',state:x.state,present:x.present===true,update:x.update===null?null:text(x.update,80),hash:x.hash};
  });
  // Projected twice (application server, then the window): the result passes its own check.
  return {schema:1,featured:typeof body.featured==='string'&&seen.has(body.featured)?body.featured:null,

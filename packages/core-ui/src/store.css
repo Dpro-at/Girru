@@ -9,12 +9,9 @@
 .st-tools{display:flex;align-items:center;gap:2px;margin-inline-start:auto}
 .st-tools .dk-icon{position:relative}
 .st-tools .dk-badge{position:absolute;inset-block-start:-3px;inset-inline-end:-4px;min-inline-size:15px;padding:0 4px;border-radius:999px;background:var(--accent);color:var(--on-accent);font-size:10px;line-height:15px;text-align:center}
-/* The fixed category row (SA1 v2): All + categories, on every page of the store but search. */
-.st-cat-row{display:flex;gap:6px;flex-wrap:wrap;padding:10px 20px;border-block-end:1px solid var(--border);flex:none}
-.st-cat-row button{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;border:1px solid var(--border);background:transparent;color:var(--text-2);font:inherit;font-size:12px;min-block-size:26px}
-.st-cat-row button:hover{background:var(--row-hover);color:var(--text)}
-.st-cat-row button svg{color:color-mix(in srgb,var(--tint) 75%,var(--text))}
-.st-cat-row button[aria-pressed=true]{color:var(--text);border-color:color-mix(in srgb,var(--tint) 55%,var(--border));background:color-mix(in srgb,var(--tint) 14%,var(--surface))}
+/* STORE-LOOK-01 (ST1): one category menu in the toolbar instead of a row of chips. */
+.st-cat-menu{display:inline-flex;align-items:center;gap:6px;margin-inline-end:6px;padding:3px 10px;border-radius:7px;border:1px solid var(--border);background:transparent;color:var(--text-2);font:inherit;font-size:12px;min-block-size:26px}
+.st-cat-menu:hover{background:var(--row-hover);color:var(--text)}
 .st-chips{display:flex;flex-wrap:wrap;gap:5px}
 .st-list-head{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-block-end:1px solid var(--border)}
 .st-list-head strong{font-size:13px}
@@ -150,3 +147,28 @@
 /* SA6: add a private app from a folder. */
 .st-folder { display: grid; gap: 6px; margin: 10px 0; font-size: 12.5px; color: var(--muted, #8a95aa); }
 .st-folder input { font: inherit; color: var(--text, inherit); padding: 7px 10px; border-radius: 7px; border: 1px solid var(--line, #2a2f38); background: var(--field, transparent); }
+
+/* STORE-LOOK-01 (boards ST1–ST5): covers like girru.dev/apps, a list with the selected item beside it. */
+.store-places .dk-place>.dk-count{margin-inline-start:auto}
+.st-cover{display:grid;place-items:center;overflow:hidden;aspect-ratio:2/1;inline-size:100%;border-radius:8px;background:linear-gradient(135deg,color-mix(in srgb,var(--tint) 26%,var(--surface)),color-mix(in srgb,var(--tint) 8%,var(--surface)))}
+.st-cover img{inline-size:100%;block-size:100%;object-fit:cover;display:block}
+.st-cards[data-cover]{grid-template-columns:repeat(auto-fill,minmax(max(220px,calc((100% - 20px)/3)),1fr));gap:14px}
+.st-cover-card{flex-direction:column;align-items:stretch;gap:10px;padding:8px 8px 12px}
+.st-cover-card .st-card-text{padding-inline:4px}
+.st-hero[data-cover]{align-items:center}
+.st-hero>.st-cover{border-radius:10px;box-shadow:0 0 0 1px var(--border)}
+.st-app-cover .st-cover{max-inline-size:760px;border-radius:12px}
+.st-shots{display:flex;gap:10px;overflow-x:auto;padding-block-end:4px}
+.st-shot{flex:none;inline-size:280px;aspect-ratio:16/10;border-radius:8px;overflow:hidden;background:var(--secondary)}
+.st-shot img{inline-size:100%;block-size:100%;object-fit:cover;display:block}
+.st-split{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
+.st-inspector{position:sticky;inset-block-start:0;display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:16px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.st-inspector h3{margin:4px 0 0;font-size:16px;font-weight:700;color:var(--text)}
+.st-inspector .st-maker{margin:0}
+.st-inspector-text{margin:4px 0 0;font-size:12.5px;line-height:1.6;color:var(--text-2);overflow-wrap:anywhere}
+.st-inspector-actions{display:flex;gap:8px;margin-block-start:6px}
+.st-row[data-selected]{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.st-group{margin:0;padding:10px 14px 4px;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.st-setups button{margin-block-start:6px}
+@media(max-width:1000px){.st-split{grid-template-columns:minmax(0,1fr)}.st-inspector{position:static}}
+.st-list>.st-cards{padding:14px}
