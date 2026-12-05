@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { SftpSession } from '../net/sftp-client.js';
+import { MAX_SEALED } from './seal.js';
 
 export interface OnlineFolder {
   put(rel: string, data: Buffer): Promise<void>;
@@ -41,7 +42,13 @@ export function localFolder(root: string): OnlineFolder {
       fs.writeFileSync(tmp, data, { mode: 0o600 });
       fs.renameSync(tmp, file);
     },
-    async get(rel) { try { return fs.readFileSync(abs(rel)); } catch { return null; } },
+    async get(rel) {
+      try {
+        const file = abs(rel);
+        if (fs.statSync(file).size > MAX_SEALED) throw new Error('online_file_too_large');
+        return fs.readFileSync(file);
+      } catch (e) { if (e instanceof Error && e.message === 'online_file_too_large') throw e; return null; }
+    },
     async list(rel) { try { return fs.readdirSync(abs(rel)).filter(n => !n.endsWith('.part')); } catch { return []; } },
     async remove(rel) { fs.rmSync(abs(rel), { force: true }); },
     async close() { /* nothing open */ },
@@ -67,8 +74,18 @@ export function sftpFolder(session: SftpSession, baseDir: string): OnlineFolder 
       try { await session.put(r, f); } finally { fs.rmSync(f, { force: true }); }
     },
     async get(rel) {
+      const r = remote(rel);
+      // Check the size on the server first, so a huge file is never downloaded.
+      let size: number;
+      try { size = session.size ? await session.size(r) : 0; } catch { return null; }
+      if (size > MAX_SEALED) throw new Error('online_file_too_large');
       const f = tmp();
-      try { await session.get(remote(rel), f); return fs.readFileSync(f); } catch { return null; } finally { fs.rmSync(f, { force: true }); }
+      try {
+        await session.get(r, f);
+        if (fs.statSync(f).size > MAX_SEALED) throw new Error('online_file_too_large');
+        return fs.readFileSync(f);
+      } catch (e) { if (e instanceof Error && e.message === 'online_file_too_large') throw e; return null; }
+      finally { fs.rmSync(f, { force: true }); }
     },
     async list(rel) { try { return await session.list(remote(rel)); } catch { return []; } },
     async remove(rel) { try { await session.remove(remote(rel)); } catch { /* already gone */ } },

@@ -36,6 +36,7 @@ import { thisComputerLabel } from '../accounts/this-computer.js';
 import { getCredentialVault } from '../encryption/credential-vault.js';
 import { nodeHttpTransport, readText, drain, type HttpTransport } from './net/http-client.js';
 import { ssh2SftpTransport, type SftpTransport } from './net/sftp-client.js';
+import { localFolder, sftpFolder, type OnlineFolder } from './online/folder.js';
 import { signS3, encodePath, rfc3986, EMPTY_SHA256, UNSIGNED_PAYLOAD } from './net/s3-sigv4.js';
 import { dropboxAccessToken, dropboxUpload, dropboxDownload, dropboxList, dropboxDelete, __clearDropboxTokenCache } from './net/dropbox-client.js';
 import { driveAccessToken, driveResolveDir, driveUpload, driveDownload, driveList, driveDelete, __clearDriveTokenCache } from './net/drive-client.js';
@@ -431,6 +432,34 @@ const sftpAdapter: Adapter = {
     try { await s.remove(sftpRemotePath(dest, name)); } catch { /* already gone */ } finally { await s.close(); }
   },
 };
+
+// --- REMOTE-DB-01: the online workspace folder on a place ----------------------
+
+/** The folder the online workspace keeps on the owner's server (next to the backups, never inside them). */
+export const ONLINE_DIR = 'girru-online';
+/** Place kinds that can keep the workspace online: the owner's own server over SFTP, or a mounted folder. */
+export const ONLINE_TYPES: readonly DestinationType[] = ['sftp', 'folder'];
+
+/** Open the online folder on one of the owner's places for a round of file steps. Close it when done. */
+export async function openOnlineFolder(placeId: string): Promise<OnlineFolder> {
+  if (!ID_RE.test(placeId)) throw new BackupError(404, 'not_found', 'Place not found');
+  const list = await loadDestinations();
+  const dest = list.find((d) => d.id === placeId);
+  if (!dest) throw new BackupError(404, 'not_found', 'Place not found');
+  if (!ONLINE_TYPES.includes(dest.type)) throw new BackupError(400, 'online_place_kind', 'Only your own server (SFTP) or a folder can keep your work online');
+  if (dest.type === 'folder') {
+    if (!dest.config.folder) throw new BackupError(400, 'invalid_destination', 'This place has no folder');
+    const root = path.join(fs.realpathSync(dest.config.folder), ONLINE_DIR);
+    fs.mkdirSync(root, { recursive: true, mode: 0o700 });
+    return localFolder(root);
+  }
+  const pinnedBefore = dest.config.hostKeyHash;
+  const session = await sftpConnect(dest);
+  if (!pinnedBefore && dest.config.hostKeyHash) await saveDestinations(list);
+  // Same base as the backups on this place (sftpRemoteDir): '/' is the server root, a relative path starts at home.
+  const root = dest.config.path === '/' ? '/' : trimSlash(dest.config.path ?? '');
+  return sftpFolder(session, (root ? root.replace(/\/?$/, '/') : '') + ONLINE_DIR);
+}
 
 // --- Dropbox adapter (bring-your-own-credentials, secret-less OAuth) ---------
 // The owner's app is a scoped "App folder" app, so every path is relative to that

@@ -47,16 +47,16 @@ export async function sendWaiting(db: Database.Database, folder: OnlineFolder, k
   return { files, rows };
 }
 
-export interface ReceiveResult { files: number; applied: number; failed: number; held: boolean }
+export interface ReceiveResult { files: number; applied: number; failed: number; held: boolean; missing: boolean }
 /** Apply, in order, every file other computers left since the last one applied here. */
 export async function receiveChanges(db: Database.Database, folder: OnlineFolder, key: Buffer): Promise<ReceiveResult> {
   ensure(db);
   const self = me(db);
-  const out: ReceiveResult = { files: 0, applied: 0, failed: 0, held: false };
+  const out: ReceiveResult = { files: 0, applied: 0, failed: 0, held: false, missing: false };
   const seenOf = db.prepare(`SELECT last FROM ${SEEN} WHERE computer = ?`);
   const setSeen = db.prepare(`INSERT INTO ${SEEN} (computer, last, at) VALUES (?, ?, ?) ON CONFLICT(computer) DO UPDATE SET last = excluded.last, at = excluded.at`);
   for (const other of (await folder.list('changes')).filter(n => ID_RE.test(n) && n !== self).sort()) {
-    const since = (seenOf.get(other) as { last: number } | undefined)?.last ?? 0;
+    let since = (seenOf.get(other) as { last: number } | undefined)?.last ?? 0;
     const names = (await folder.list(`changes/${other}`))
       .map(n => FILE_RE.exec(n)).filter((m): m is RegExpExecArray => !!m)
       .map(m => ({ name: m[0], last: Number(m[1]) })).filter(f => f.last > since)
@@ -70,9 +70,12 @@ export async function receiveChanges(db: Database.Database, folder: OnlineFolder
       try { batch = open<Batch>(key, rel, data); }
       catch (e) { if (e instanceof SealError && e.code === 'wrong_key') throw e; break; }
       if (batch.from !== other || batch.last !== f.last) break;
+      // Files follow each other with no hole: a missing file is a problem to show, never skipped.
+      if (batch.first !== since + 1) { out.missing = true; break; }
       const r = applyBatch(db, batch);
       if (r.held) { out.held = true; break; }
       setSeen.run(other, f.last, Date.now());
+      since = f.last;
       out.files++; out.applied += r.applied; out.failed += r.failed;
     }
   }
@@ -102,10 +105,11 @@ export async function exchangeOnce(db: Database.Database, folder: OnlineFolder, 
   try {
     const sent = await sendWaiting(db, folder, key);
     const received = await receiveChanges(db, folder, key);
-    db.prepare(`UPDATE ${STATUS} SET error = NULL, error_at = NULL WHERE id = 1`).run();
+    if (received.missing) db.prepare(`UPDATE ${STATUS} SET error = 'online_missing_changes', error_at = ? WHERE id = 1`).run(Date.now());
+    else db.prepare(`UPDATE ${STATUS} SET error = NULL, error_at = NULL WHERE id = 1`).run();
     return { sent, received };
   } catch (e) {
-    const code = e instanceof SealError ? e.message : 'online_server_not_answering';
+    const code = e instanceof SealError || (e instanceof Error && e.message === 'online_file_too_large') ? e.message : 'online_server_not_answering';
     db.prepare(`UPDATE ${STATUS} SET error = ?, error_at = ? WHERE id = 1`).run(code, Date.now());
     throw e;
   }

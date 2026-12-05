@@ -133,3 +133,33 @@ test('the SFTP folder moves files through the session and cleans its temporary f
   assert.equal(await folder.get('changes/none/000000000001.chg'), null);
   await folder.close();
 });
+
+test('a missing file in one computer\'s line stops there and is shown, never skipped', async () => {
+  const root = join(dir, 'server-gap');
+  const server = F.localFolder(root);
+  const a = computer('gap-a'), b = computer('gap-b');
+  a.prepare("INSERT INTO projects VALUES ('g1', 'First')").run();
+  await X.exchangeOnce(a, server, key);
+  a.prepare("INSERT INTO projects VALUES ('g2', 'Second')").run();
+  await X.exchangeOnce(a, server, key);
+  const files = readdirSync(join(root, 'changes/gap-a')).sort();
+  assert.equal(files.length, 2);
+  fs.rmSync(join(root, 'changes/gap-a', files[0]));
+  const r = await X.exchangeOnce(b, server, key);
+  assert.equal(r.received.missing, true);
+  assert.equal(b.prepare('SELECT COUNT(*) n FROM projects').get().n, 0, 'the later file is not applied over a hole');
+  assert.equal(X.onlineStatus(b).problem, 'online_missing_changes');
+});
+
+test('a file larger than any real batch is refused before it is read', async () => {
+  const root = join(dir, 'server-big');
+  const server = F.localFolder(root);
+  fs.mkdirSync(join(root, 'changes/big'), { recursive: true });
+  const fd = fs.openSync(join(root, 'changes/big/000000000001.chg'), 'w');
+  fs.ftruncateSync(fd, S.MAX_SEALED + 1); fs.closeSync(fd);
+  const b = computer('big-reader');
+  await assert.rejects(X.exchangeOnce(b, server, key), /online_file_too_large/);
+  assert.equal(X.onlineStatus(b).problem, 'online_file_too_large');
+  const huge = { size: async () => S.MAX_SEALED + 1, get: async () => { throw new Error('must not download'); }, mkdirp: async () => {}, put: async () => {}, list: async () => [], remove: async () => {}, close: async () => {} };
+  await assert.rejects(F.sftpFolder(huge, 'x').get('changes/a/000000000001.chg'), /online_file_too_large/);
+});

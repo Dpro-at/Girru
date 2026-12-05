@@ -26,6 +26,8 @@ export interface SftpSession {
   put(remotePath: string, localFile: string): Promise<void>;
   get(remotePath: string, localFile: string): Promise<void>;
   list(dir: string): Promise<string[]>;
+  /** File size in bytes, checked before a download that has a limit. */
+  size?(remotePath: string): Promise<number>;
   remove(remotePath: string): Promise<void>;
   close(): Promise<void>;
 }
@@ -63,6 +65,7 @@ export const ssh2SftpTransport: SftpTransport = {
               const entries = await call<Array<{ filename: string }>>((cb) => sftp.readdir(dir, cb)).catch(() => []);
               return entries.map((e) => e.filename);
             },
+            size: async (remotePath) => Number((await call<unknown>((cb) => sftp.stat(remotePath, cb)) as { size?: unknown }).size ?? 0),
             remove: (remotePath) => call<void>((cb) => sftp.unlink(remotePath, cb)),
             close: () => { conn.end(); return Promise.resolve(); },
           };
