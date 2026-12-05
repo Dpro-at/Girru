@@ -42,6 +42,7 @@ test('only shared tables are recorded: no sessions, no search index, no keyless 
   assert.equal(C.isLocalTable('computer_peers'), true);
   assert.equal(C.isLocalTable('discovery_places'), true);
   assert.equal(C.isLocalTable('chat_messages'), false);
+  assert.equal(C.isLocalTable('app_settings'), true, 'backup places and their sign-ins stay on each computer');
   db.prepare("INSERT INTO auth_sessions VALUES ('s', 'secret-token')").run();
   db.prepare("INSERT INTO notes_without_key VALUES ('x')").run();
   assert.equal(C.collectBatch(db), null, 'sessions and keyless tables never leave the computer');
