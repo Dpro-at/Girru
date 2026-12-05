@@ -98,6 +98,18 @@ test('a backup copies the whole data folder outside it, checked, owner-only', as
   assert.equal((await call('b-owner', 'DELETE', '/api/backups/20260101-000000-manual')).statusCode, 404);
 });
 
+test('the recovery key and unlock answer only this computer', async () => {
+  const far = (method, url, payload) => app.inject({ method, url, remoteAddress: '203.0.113.5', headers: { authorization: `Bearer ${generateToken('b-owner', 1)}` }, ...(payload ? { payload } : {}) });
+  for (const [method, url, payload] of [['GET', '/api/backups/online/recovery-key'], ['POST', '/api/backups/online/unlock', { placeId: 'x', key: 'y' }]]) {
+    const r = await far(method, url, payload);
+    assert.equal(r.statusCode, 403, url);
+    // A POST from another computer is already stopped by the origin check; the GET reaches the new guard.
+    if (method === 'GET') assert.equal(r.json().code, 'online_this_computer_only', url);
+  }
+  // From this computer the route is reached (here: no online workspace yet, so no key).
+  assert.notEqual((await call('b-owner', 'GET', '/api/backups/online/recovery-key')).statusCode, 403);
+});
+
 test('the folder must be outside every data folder; cloud folders are flagged', async () => {
   for (const folder of ['relative/path', '/', join(data, 'backups'), data, dir, join(tmpdir(), `ap-bk-${process.pid}`), '/etc/girru']) {
     assert.equal((await call('b-owner', 'PUT', '/api/backups/folder', { folder })).statusCode, 400, folder);
@@ -280,3 +292,4 @@ test('restore: backs up first, then on the next start puts the backup in place',
   assert.equal(await B.applyPendingRestore(), null, 'nothing asked: nothing done');
   assert.ok(readdirSync(B.workspaceBackupsDir()).length >= 3);
 });
+

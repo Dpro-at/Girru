@@ -51,6 +51,14 @@ test('setup cannot complete before an owner exists', async () => {
   assert.equal(res.statusCode, 400);
 });
 
+test('setup routes answer only the installation computer', async () => {
+  for (const [method, url] of [['GET', '/api/setup/check'], ['POST', '/api/setup/database'], ['POST', '/api/setup/complete'], ['POST', '/api/setup/python']]) {
+    const res = await app.inject({ method, url, remoteAddress: '203.0.113.5', ...(method === 'POST' ? { payload: {} } : {}) });
+    assert.equal(res.statusCode, 403, url);
+    assert.equal(res.json().code, 'setup_not_local', url);
+  }
+});
+
 test('first owner: weak or published passwords are rejected, then only one owner can be created', async () => {
   const setupToken = issueSetupToken(); // INSTALLER-07
   const weak = await post('/api/setup/admin', { name: 'Owner', email: 'owner@example.test', password: 'admin123', setupToken });
@@ -109,4 +117,15 @@ test('login: system accounts and published default passwords are refused; a real
   const owner = await post('/api/auth/login', { email: 'owner@example.test', password: 'a-strong-passphrase-42' });
   assert.equal(owner.statusCode, 200, owner.body);
   assert.ok(owner.json().token);
+});
+
+test('the old reset script password is refused and the script is disabled', async () => {
+  const { isPublishedDefaultPassword } = await import('../src/auth/default-accounts.ts');
+  assert.equal(isPublishedDefaultPassword('Password123!'), true);
+  const { spawnSync } = await import('node:child_process');
+  const script = new URL('../reset-password.js', import.meta.url).pathname;
+  const r = spawnSync(process.execPath, [script, 'owner@localhost', 'Password123!'], { encoding: 'utf8' });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /disabled/);
+  assert.doesNotMatch(r.stdout + r.stderr, /Password123!/);
 });

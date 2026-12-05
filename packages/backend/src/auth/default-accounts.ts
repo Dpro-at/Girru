@@ -20,6 +20,8 @@ const PUBLISHED_DEFAULT_PASSWORDS: ReadonlySet<string> = new Set([
   'fictional-password',
   'new-fictional-password',
   'another-fictional-password',
+  // The old reset-password.js default (now disabled).
+  'Password123!',
 ]);
 
 export function isSystemAccount(userId: string): boolean {
