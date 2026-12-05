@@ -4680,7 +4680,11 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .db-steps span[data-on] { background:var(--accent); }
 .db-places { display:flex; flex-direction:column; gap:6px; margin:8px 0; }
 .db-place { display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:8px; border:1px solid var(--border); background:var(--surface); text-align:start; cursor:pointer; color:inherit; font:inherit; }
-.db-place span { display:flex; flex-direction:column; }
+.db-place { justify-content:flex-start; inline-size:100%; }
+.app-shell .db-place input[type="radio"] { inline-size:auto; min-block-size:0; flex:none; margin:0; padding:0; border:0; accent-color:var(--accent); }
+.db-place > svg { flex:none; color:var(--muted); }
+.db-place span { display:flex; flex-direction:column; flex:1; min-inline-size:0; }
+.db-place strong, .db-place small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .db-place small { color:var(--muted); }
 .db-place:has(input:checked) { border-color:var(--accent); background:var(--row-active); }
 .db-place-add { border-style:dashed; }
