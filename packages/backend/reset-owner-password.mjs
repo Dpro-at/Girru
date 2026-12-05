@@ -11,9 +11,11 @@
 import Database from 'better-sqlite3';
 import bcryptjs from 'bcryptjs';
 import readline from 'node:readline';
+import path from 'node:path';
 
-const PUBLISHED_DEFAULTS = new Set(['admin123', 'user123', 'system-user-not-for-login', 'demo-user-password']);
-const dbPath = process.env.DATABASE_PATH || '.data/agent-player.db';
+const PUBLISHED_DEFAULTS = new Set(['admin123', 'user123', 'system-user-not-for-login', 'demo-user-password', 'mock-only', 'fictional-password', 'new-fictional-password', 'another-fictional-password', 'Password123!']);
+const dbPath = process.env.DATABASE_PATH
+  || (process.env.AGENT_PLAYER_DATA_DIR ? path.join(process.env.AGENT_PLAYER_DATA_DIR, 'agent-player.db') : '.data/agent-player.db');
 
 function askHidden(question) {
   return new Promise((resolve) => {

@@ -25,6 +25,7 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { execFile } from 'node:child_process';
 import { getUserIdFromRequest } from '../../auth/jwt.js';
+import { isLoopbackPeer } from '../../auth/setup-token.js';
 import { dbDriver } from '../../db/pg/config.js';
 import { handleError } from '../error-handler.js';
 import { requestRestart } from '../restart-request.js';
@@ -132,13 +133,14 @@ export async function backupRoutes(fastify: FastifyInstance) {
   fastify.post<{ Body: { placeId?: unknown; key?: unknown } | undefined }>('/api/backups/online/unlock', async (request, reply) => {
     try {
       const userId = getUserIdFromRequest(request); if (!sqliteOnly(reply)) return;
+      if (!isLoopbackPeer(request.raw.socket?.remoteAddress)) return reply.code(403).send({ error: 'Open this on the computer itself.', code: 'online_this_computer_only' });
       const { unlockWithRecoveryKey } = await import('../../services/online/runtime.js');
       const r = await unlockWithRecoveryKey(request.body?.placeId, request.body?.key, userId);
       return { undoId: r.undoId, restarting: requestRestart() };
     } catch (err) { return onlineFail(reply, err, 'Unlock'); }
   });
   fastify.get('/api/backups/online/recovery-key', async (request, reply) => {
-    try { getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; void reply.header('Cache-Control', 'no-store'); const { onlineRecoveryKey } = await import('../../services/online/runtime.js'); return { key: await onlineRecoveryKey() }; } catch (err) { return onlineFail(reply, err, 'Recovery key'); }
+    try { getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; if (!isLoopbackPeer(request.raw.socket?.remoteAddress)) return reply.code(403).send({ error: 'Open this on the computer itself.', code: 'online_this_computer_only' }); void reply.header('Cache-Control', 'no-store'); const { onlineRecoveryKey } = await import('../../services/online/runtime.js'); return { key: await onlineRecoveryKey() }; } catch (err) { return onlineFail(reply, err, 'Recovery key'); }
   });
   fastify.delete('/api/backups/online', async (request, reply) => {
     try { getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; return await (await online()).turnOff(); } catch (err) { return onlineFail(reply, err, 'Stop online'); }

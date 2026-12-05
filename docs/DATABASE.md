@@ -358,7 +358,8 @@ later edit wins. A locked full copy lets a new computer open the same account.
   and `girru-online/full/`. Without the key (shown once as the recovery key) they
   cannot be read.
 - Owner routes live under `/api/backups/online` (status, send now, check the
-  server, full copy, recovery key, unlock).
+  server, full copy, recovery key, unlock). The recovery key and unlock answer only
+  this computer (a request from another address gets `online_this_computer_only`).
 - Memory is kept online with the rest: its rows (`memories`, `memory_versions`,
   pinned facts, project scopes…) are in the main database. The old index file
   `memory/memory.db` is no longer written; the search index is rebuilt from the

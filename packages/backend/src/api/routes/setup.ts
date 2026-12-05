@@ -86,6 +86,7 @@ export default async function setupRoutes(fastify: FastifyInstance, options: { p
 
   // Check system requirements
   fastify.get('/api/setup/check', async (request: FastifyRequest, reply: FastifyReply) => {
+    if (!isLoopbackPeer(request.raw.socket?.remoteAddress)) return reply.status(403).send({ error: 'Forbidden', code: 'setup_not_local', message: 'Setup runs only on the installation computer' });
     const checks = {
       node: false,
       python: false,
@@ -157,6 +158,7 @@ export default async function setupRoutes(fastify: FastifyInstance, options: { p
 
   // Initialize database and run migrations
   fastify.post('/api/setup/database', async (request: FastifyRequest, reply: FastifyReply) => {
+    if (!isLoopbackPeer(request.raw.socket?.remoteAddress)) return reply.status(403).send({ error: 'Forbidden', code: 'setup_not_local', message: 'Setup runs only on the installation computer' });
     try {
       const dataDir = dataRoot();
 
@@ -254,7 +256,7 @@ export default async function setupRoutes(fastify: FastifyInstance, options: { p
         return reply.status(400).send({
           error: 'Invalid password',
           code: 'weak_password',
-          message: 'Password must be at least 12 characters long (include uppercase, lowercase, number, special character)'
+          message: 'Password must be at least 12 characters long and not a published default'
         });
       }
 
@@ -287,7 +289,7 @@ export default async function setupRoutes(fastify: FastifyInstance, options: { p
       }
 
       // Hash password
-      const passwordHash = await bcrypt.hash(password, 10);
+      const passwordHash = await bcrypt.hash(password, 12);
 
       // Generate user ID
       const userId = Date.now().toString();
@@ -333,6 +335,7 @@ export default async function setupRoutes(fastify: FastifyInstance, options: { p
 
   // Mark setup as complete
   fastify.post('/api/setup/complete', async (request: FastifyRequest, reply: FastifyReply) => {
+    if (!isLoopbackPeer(request.raw.socket?.remoteAddress)) return reply.status(403).send({ error: 'Forbidden', code: 'setup_not_local', message: 'Setup runs only on the installation computer' });
     try {
       const dataDir = dataRoot();
 
@@ -367,6 +370,7 @@ export default async function setupRoutes(fastify: FastifyInstance, options: { p
 
   // Install portable Python environment
   fastify.post('/api/setup/python', async (request: FastifyRequest, reply: FastifyReply) => {
+    if (!isLoopbackPeer(request.raw.socket?.remoteAddress)) return reply.status(403).send({ error: 'Forbidden', code: 'setup_not_local', message: 'Setup runs only on the installation computer' });
     try {
       const { setupPythonEnvironment } = await import('../../services/python-setup.js');
       await setupPythonEnvironment();
