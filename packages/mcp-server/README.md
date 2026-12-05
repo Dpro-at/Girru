@@ -41,6 +41,7 @@ The public definitions in `src/tools.ts` (and domain modules) and `publicToolCat
 | `run_command` | Run a command in a project | See the tool input schema |
 | `account_settings` | Account security and updates | `two_step`, `devices`, `sign_out_device`, `updates`, `check_updates` |
 | `workspace_backups` | Backups | `status`, `back_up_now`, `sync_status`, `sync_now`, `places`, `set_place_folder` |
+| `workspace_database` | Your work online | `status`, `servers`, `check`, `send_now`, `full_copy`, `turn_on`, `own_user`, `stop` |
 | `skill_library` | Skill library | `versions`, `list`, `read`, `agent`, `catalogue`, `found`, `look`, `look_status`, `preview`, `add` |
 | `personality_library` | Personality library | `list`, `read`, `team`, `versions`, `exams`, `save`, `preview`, `assign`, `archive`, `blend`, `assess`, `try`, `assignment`, `tune`, `mode`, `agentCurrent`, `agentVersions`, `lock`, `unlock`, `restore`, `proposals`, `proposal` |
 | `specialty_library` | Specialty library | `list`, `read`, `catalogue`, `agents`, `assigned`, `impact`, `versions`, `version`, `draft`, `preview`, `save`, `hire`, `updates`, `update_review`, `update_apply`, `update_prepare_review` |

@@ -73,6 +73,15 @@ Use these MCP tools through the owner's authenticated local session.
 - The footer shows the sections the owner chose. Hidden sections stay in the command box (⌘K), and each section keeps its ⌘ number. Settings always stays.
 - Change it only when the owner asks.
 
+## Your work online (tool `workspace_database`, Settings › Database)
+
+- The owner can keep their work online on their own server (SFTP) or a mounted folder. The database stays on each computer; every change is sent locked with the owner's key, and the owner's other computers bring it in. The later edit wins. Sign-ins, devices, backup places and settings stay on each computer.
+- `status` says whether the work is kept online, on which server, when the last change was sent and brought, how many changes wait, the computers seen, and a problem. Tell the owner about a problem, or when this Girru needs an update.
+- `servers` lists the SFTP and folder places that can keep the work online (never a sign-in). `check` (placeId) signs in and tests that Girru can write there; it also says when the sign-in is root or sudo.
+- Only when the owner asks: `send_now` sends what waits and brings other computers' changes; `full_copy` puts a fresh locked full copy on the server for a new computer.
+- Only when the owner asked for that exact step, with `confirmed: true`: `turn_on` (placeId; check it first), `own_user` (placeId; makes a Girru-only user on a server signed in as root or sudo, which is safer, and returns a new place to turn on with) and `stop` (the work here stays as it is).
+- The recovery key opens the work if every computer is lost. Only the owner sees it, in Settings › Database; never ask for it or repeat it. A new computer opens the same work when the owner signs in there and presses Allow on a computer they already use; there is no tool for it.
+
 ## Backups (tool `workspace_backups`, Settings › Backups)
 
 - Girru backs up the whole data folder by itself every day at 03:00 (or on waking after it) and before every update. Backups go to a folder outside the data folder that only the owner can open, and each is checked after it is made. It keeps 14 days and 4 Sundays; before-update backups 30 days.
