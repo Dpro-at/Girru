@@ -16,6 +16,12 @@ test('reviewed disabled app metadata does not execute SDK code; an explicit host
  save(receipt);assert.deepEqual(await channelRuntimeStatus(),{installed:true,ready:true});assert.equal(fs.existsSync(marker),false);assert.equal(channelHostCapabilityAllowed(db.getDb(),path.join(root,'other')),false);assert.equal(channelHostCapabilityAllowed(db.getDb(),app),true);
  const module=await loadChannelLibrary();assert.equal(module.CHANNEL_CATALOG.length,33);assert.equal(fs.readFileSync(marker,'utf8'),'executed');
 });
+test('only reviewed library versions are ready: 0.2.0 and 0.4.0 (voice notes)',async()=>{
+ const pin=version=>{fs.writeFileSync(path.join(sdk,'package.json'),JSON.stringify({name:'agent-connect-dpro',version,type:'module',exports:{'.':{import:'./dist/index.js'}}}));fs.writeFileSync(path.join(app,'runtime-packages.npm'),JSON.stringify({schema:1,packages:[{name:'agent-connect-dpro',version,path:'node_modules/agent-connect-dpro',url:`https://registry.npmjs.org/agent-connect-dpro/-/agent-connect-dpro-${version}.tgz`,size:1,sha256:'a'.repeat(64)}]}));};
+ save(receipt);
+ try{pin('0.4.0');assert.deepEqual(await channelRuntimeStatus(),{installed:true,ready:true});pin('0.3.1');assert.deepEqual(await channelRuntimeStatus(),{installed:true,ready:false});}
+ finally{pin('0.2.0');}
+});
 test('missing dependencies fail readiness before Node can look outside the app',async()=>{
  fs.unlinkSync(path.join(sdk,'package.json'));assert.deepEqual(await channelRuntimeStatus(),{installed:true,ready:false});await assert.rejects(loadChannelLibrary());
 });

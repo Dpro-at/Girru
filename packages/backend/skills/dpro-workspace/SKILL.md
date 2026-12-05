@@ -1,6 +1,6 @@
 ---
 name: dpro-workspace
-description: Read the Girru staff, approvals and window footer, using the owner's words, without taking the owner's decisions.
+description: Read the Girru staff, approvals, voices and window footer, using the owner's words, without taking the owner's decisions.
 ---
 
 # Girru workspace
@@ -82,6 +82,16 @@ Use these MCP tools through the owner's authenticated local session.
 - Only when the owner asks: `send_now` sends what waits and brings other computers' changes; `full_copy` puts a fresh locked full copy on the server for a new computer.
 - Only when the owner asked for that exact step, with `confirmed: true`: `turn_on` (placeId; check it first), `own_user` (placeId; makes a Girru-only user on a server signed in as root or sudo, which is safer, and returns a new place to turn on with) and `stop` (the work here stays as it is).
 - The recovery key opens the work if every computer is lost. Only the owner sees it, in Settings › Database; never ask for it or repeat it. A new computer opens the same work when the owner signs in there and presses Allow on a computer they already use. If none of their other computers is on, the owner adds the server again and types the recovery key in Settings › Database (Unlock it with your recovery key…). There is no tool for either.
+
+## Voice (tool `workspace_voice`, Settings › Voice)
+
+- Everything stays on this computer: voices, recordings and the voice engines.
+- `status` reads the voices, which one the Main Agent speaks with, whether replies are read aloud, the reply language and the listening microphone. `engines` reads this computer (chip, memory, graphics, free space), the languages the agents speak, how well each engine fits ("best", "good", "slow", "unfit", or missing a language) and which one Girru recommends. Use plain names with the owner: Natural voice, Natural voice for any computer, Compact voice, Fast voice, English only (tiny), Voice designer.
+- `try_sentence` (voice, language, text) speaks a sentence so the owner can hear a voice; it is kept under Recent.
+- Changes only when the owner asks, with `confirmed: true`: `assign` (the Main Agent speaks with this voice), `rename`, `forget` (`restore` brings it back), `duplicate`, `preferences` (read replies aloud, language), `microphone`, `set_languages` (the languages the agents speak; the engines are sorted again), `use_engine`, `download` and `remove` an engine. Before a download, say its size and check `engines` for free space; a download that sets the engine up first returns a job: follow it with `job`, then call `download` again.
+- A new voice from a description: `design` (language, man, woman or child, a short description and a sample sentence) returns a job; play the try, and when the owner likes it `save_design` with its audio id and a name.
+- Voice in a chat: the owner records a voice message with the microphone beside Send. Girru writes it out on this computer and you receive its words as the message. When a message came as a voice message, Girru speaks your answer with the Main Agent's voice and keeps it as a voice message under your text, so write that answer as speech: short sentences, no tables, code or long lists (put those in a file or a follow-up). A typed message gets a typed answer, unless Read replies aloud is on. The headphones button opens a live talk: each thing the owner says arrives as a typed message, and your answers are read aloud. The phone button (calls to a phone number) is not ready yet. To send an answer as a voice message when the owner asks for it (for example from another chat or a task), use `chats` › `reply_as_voice` with `confirmed: true`; it speaks the newest finished answer of that chat, or the one you name, once. On Telegram and WhatsApp a voice note from the owner is written out the same way and, when the channel can send voice, answered with a voice note (otherwise with text).
+- Copying a person's voice (`clone`) needs a WAV recording on this computer (3 to 30 seconds of one person speaking), the owner saying whose voice it is (`speaker`: their own, or another person by name) and that this person said yes (`consent: true`). Never copy a voice without that, never copy a famous or public person's voice, and never guess consent. Recordings in other formats: the owner adds them with New voice › Copy a voice.
 
 ## Backups (tool `workspace_backups`, Settings › Backups)
 

@@ -13,9 +13,9 @@ const HEIGHT = { s: 180, m: 260, l: 360 } as const;
 const LABEL: Record<Phase, string> = { loading: 'Loading the avatar…', ready: 'Ready', thinking: 'Thinking…', preparing: 'Preparing the voice…', speaking: 'Speaking…', unavailable: 'The avatar is not available in this build.' };
 
 /** Plain, short text for speech: no code blocks, links or Markdown marks. */
-export function speakable(text: string): string {
+export function speakable(text: string, max = 600): string {
   return text.replace(/```[\s\S]*?```/g, ' ').replace(/`([^`]*)`/g, '$1').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/https?:\/\/\S+/g, '')
-    .replace(/^[#>*\-\s]+/gm, '').replace(/[*_~|]/g, '').replace(/\s+/g, ' ').trim().slice(0, 600);
+    .replace(/^[#>*\-\s]+/gm, '').replace(/[*_~|]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
 /** The agent's face in the chat: it shows when the agent works and speaks finished replies with its saved voice. */

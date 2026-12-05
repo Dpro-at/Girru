@@ -8,6 +8,8 @@ import {readRegularFile} from './read-regular-file.js';
 import {registerChannelLibrary} from '../../extensions/shared/channel-library.js';
 const override=()=>{const value=(process.env.GIRRU_CHANNELS_RUNTIME_DIR??'').trim();return path.isAbsolute(value)?value:null;};
 const root=()=>override()??installedAppDir('agent-connect');
+/** Reviewed library versions: 0.2.0 (text) and 0.4.0 (adds voice notes). Anything else stays refused. */
+export const REVIEWED_CHANNEL_LIBRARY_VERSIONS:readonly string[]=['0.2.0','0.4.0'];
 export function reviewedChannelReceipt(value:unknown):boolean{
  try{const data=JSON.parse(typeof value==='string'?value:'null');return !!data&&(data.source===undefined||data.source==='store')&&typeof data.packageSha256==='string'&&/^[a-f0-9]{64}$/.test(data.packageSha256);}catch{return false;}
 }
@@ -33,7 +35,7 @@ export async function channelRuntimeStatus(){
   }
   const pkg=JSON.parse((await readRegularFile(path.join(app,'node_modules/agent-connect-dpro/package.json'),65536)).data.toString('utf8'));
   const entry=path.join(app,'node_modules/agent-connect-dpro/dist/index.js');
-  return {installed:true,ready:pkg.name==='agent-connect-dpro'&&pkg.version==='0.2.0'&&pkg.exports?.['.']?.import==='./dist/index.js'&&fs.existsSync(entry)};
+  return {installed:true,ready:pkg.name==='agent-connect-dpro'&&REVIEWED_CHANNEL_LIBRARY_VERSIONS.includes(pkg.version)&&pkg.exports?.['.']?.import==='./dist/index.js'&&fs.existsSync(entry)};
  }catch{return {installed:true,ready:false};}
 }
 /** Only the enabled, reviewed app receives this loader through its host capability. */

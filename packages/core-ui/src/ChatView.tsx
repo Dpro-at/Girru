@@ -2,6 +2,7 @@ import {ComputerTaskRequest} from './ComputerTaskRequest';
 import { GenVRChatPlace } from './GenVRChatPlace';
 import {ComputerExecutionBadge} from './ComputerDevices';
 import { ChatVoice } from './ChatVoice';
+import { VoiceBubble, VoiceRecordButton } from './VoiceNote';
 import { useOutsideProjects } from './outside-projects';
 import {CodeChatResize} from './CodeChatResize';
 import { DepartmentBadge } from './DepartmentBadge';
@@ -730,7 +731,8 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
             value={s.activeId ? s.replyAgent : s.agentId} label={s.activeId ? convAgentName : 'Team'}
             onChange={id => (s.activeId ? controller.setReplyAgent(id) : controller.selectAgent(id))} open={popover === 'who'} setOpen={v => setPopover(v ? 'who' : null)}/>}
           {owner && <ModelButton controller={controller} open={popover === 'model'} setOpen={v => setPopover(v ? 'model' : null)}/>}
-          {mic && <MicButton mic={mic}/>}
+          {/* CHAT-VOICE-01: in a chat with Main Agent the microphone records voice messages (right-click dictates); elsewhere it dictates. */}
+          {mic && (client && owner && mode === 'live' && !meetingMeta && !phone ? <VoiceRecordButton controller={controller} mic={mic} disabled={running || s.starting}/> : <MicButton mic={mic}/>)}
           {client && owner && mode === 'live' && !meetingMeta && !phone && <ChatVoice client={client} controller={controller} active={active} onOpenVoiceSettings={onOpenVoiceSettings}/>}
           {running && !s.draft.trim()
             ? <button type="button" className="round-button stop" onClick={() => void controller.stop()} disabled={s.stopping} aria-label={s.stopping ? 'Stopping' : 'Stop the reply'}><UiIcon name="stop" size={10}/></button>
@@ -848,6 +850,9 @@ function usePullRequest(src: { client: SessionClient; projectId: string } | unde
   return live;
 }
 
+/** CHAT-VOICE-01: the text of a voice message whose words could not be written out (the controller uses the same). */
+const VOICE_MESSAGE_TEXT = '(Voice message)';
+
 /** Dictation: record, then the words land in the composer (transcribed on this computer). */
 function MicButton({ mic }: { mic: MicController }) {
   const m = useSyncExternalStore(mic.subscribe, mic.getSnapshot, mic.getSnapshot);
@@ -937,12 +942,14 @@ function UserMessage({ turn, onRemember, onKey, onEdit, highlight, tagNames = []
   // CH2: files sent with the message show as chips in the bubble, not as their text.
   const { text, files } = splitAttached(turn.content);
   // The pinned bubble stays short (3 lines) so the answer under it stays readable.
-  const long = text.length > 220 || text.split('\n').length > 3;
+  // CHAT-VOICE-01: a voice message shows its player; its words are one click away.
+  const voice = turn.parts.find(p => p.kind === 'voice');
+  const long = !voice && (text.length > 220 || text.split('\n').length > 3);
   return <div className="chat-user" data-pending={turn.pending || undefined} data-message-id={turn.key} data-highlight={highlight || undefined}>
     <div className="user-bubble" data-folded={long && !open || undefined}>
       <p className="sr-only">You</p>
-      <div className="turn-text" dir="auto">{splitSecrets(text).map((p, i) => p.kind === 'text' ? splitTags(p.text, tagNames).map((x, j) => x.tag ? <span key={`${i}-${j}`} className="chat-tag">{x.text}</span> : x.text)
-        : <SecretChip key={i} type={p.type} id={p.id} onOpen={onKey}/>)}</div>
+      {voice ? <VoiceBubble id={voice.id} seconds={voice.seconds} from="owner" text={text === VOICE_MESSAGE_TEXT ? '' : text}/> : <div className="turn-text" dir="auto">{splitSecrets(text).map((p, i) => p.kind === 'text' ? splitTags(p.text, tagNames).map((x, j) => x.tag ? <span key={`${i}-${j}`} className="chat-tag">{x.text}</span> : x.text)
+        : <SecretChip key={i} type={p.type} id={p.id} onOpen={onKey}/>)}</div>}
       {files.length > 0 && <span className="user-files">{files.map(f => <span key={f.name} className="user-file" title={`${f.name} · ${f.kb} KB`}><UiIcon name="file" size={12}/>{f.name}</span>)}</span>}
       {turn.parts.map((p, i) => p.kind === 'images' ? <div key={i} className="user-images">{p.images.map(img => <ChatImage key={img.id} id={img.id} name={img.name}/>)}</div> : null)}
     </div>
@@ -979,7 +986,9 @@ function AssistantTurn({ turn, last, onRetry, writer, writerDepartment, writerRo
   // CHAT-LIVE-01 (LW1): while it runs, the steps so far come from the live preview (the checked parts replace them at the end).
   const liveSteps = live && parts.length === 0 ? liveCalls(turn.previewSteps) : [];
   const phase = livePhase(turn);
-  const { work, answer } = splitWork(parts);
+  const { work, answer } = splitWork(parts.filter(p => p.kind !== 'voice'));
+  // CHAT-VOICE-01: asked by voice, the answer is a voice message; its text is one click away.
+  const spoken = turn.parts.find((p): p is Extract<Part, { kind: 'voice' }> => p.kind === 'voice');
   const tools = toolCount(parts);
   const answerText = answer.filter(p => p.kind === 'text').map(p => (p as { text: string }).text).join('');
   const [quiet, since] = useQuiet(turn, live);
@@ -1006,7 +1015,8 @@ function AssistantTurn({ turn, last, onRetry, writer, writerDepartment, writerRo
         <HandOffs calls={work.flatMap(p => (p.kind === 'tools' ? p.calls : [])).filter(c => c.name === 'team_delegate')}/>
         {work.flatMap(p => (p.kind === 'tools' ? p.calls : [])).filter(c => c.approvalId && c.name !== 'team_delegate').map(c => <ApprovalCard key={`p${c.id}`} call={c} who={writer}/>)}
         {tools > 0 && work.filter(p => p.kind === 'steer' || p.kind === 'notice').map((p, i) => <PartView key={`n${i}`} part={p}/>)}
-        {answer.map((p, i) => <PartView key={`a${i}`} part={p}/>)}
+        {spoken ? <VoiceBubble id={spoken.id} seconds={spoken.seconds} from="agent">{answer.length ? <div className="voice-text">{answer.map((p, i) => <PartView key={`a${i}`} part={p}/>)}</div> : undefined}</VoiceBubble>
+          : answer.map((p, i) => <PartView key={`a${i}`} part={p}/>)}
         {turn.changes && <ChangesLine turn={turn} messageId={turn.key}/>}
         {turn.status === 'error' && <div className="chat-error" role="alert">
           <span className="chat-state-mark" data-kind="fail" aria-hidden="true"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="9"/><path d="M7 7l6 6M13 7l-6 6"/></svg></span>
@@ -1135,7 +1145,7 @@ function PartView({ part, live = false, last = false }: { part: Part; live?: boo
   if (part.kind === 'reasoning') return part.text.trim() ? <Thinking part={part} live={live && last && part.endedAt === undefined}/> : null;
   if (part.kind === 'steer') return <SteerLine part={part}/>;
   if (part.kind === 'notice') return <NoticeCard part={part}/>;
-  if (part.kind === 'images') return null;
+  if (part.kind === 'images' || part.kind === 'voice') return null;
   return <ToolStep calls={part.calls} live={live}/>;
 }
 

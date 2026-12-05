@@ -16,6 +16,7 @@ import path from 'node:path';
 import { orderedId } from './ordered-id.js';
 import { q, sql, one, run, type Step } from './sql-steps.js';
 import { deleteChatImages } from '../services/chat-images.js';
+import { deleteChatVoices } from '../services/chat-voice-notes.js';
 
 export type TurnStatus = 'complete' | 'stopped' | 'error';
 
@@ -27,7 +28,9 @@ export type TurnPart =
   /** CHAT-BUILD-01 stage 5: a message the owner sent while the agent worked, seen at a step. */
   | { kind: 'steer'; text: string; step: number }
   /** A notice kept with the reply (injected text that was ignored, the chat summed up). */
-  | { kind: 'notice'; code: string; text?: string };
+  | { kind: 'notice'; code: string; text?: string }
+  /** CHAT-VOICE-01: a voice message (the owner's recording or the agent's spoken answer), kept with the chat. */
+  | { kind: 'voice'; id: string; seconds: number; from: 'owner' | 'agent' };
 
 export interface ToolCallPart { id: string; name: string; input: string; output?: string; isError?: boolean; ms?: number; approvalId?: string }
 
@@ -180,7 +183,7 @@ export async function patchConversation(userId: string, id: string, patch: { tit
 export async function deleteConversation(userId: string, id: string): Promise<boolean> {
   const gone = (await q.run('DELETE FROM chat_sessions WHERE id = ? AND user_id = ?', id, userId)).changes > 0;
   // MEM-CACHE-01: its turn summaries and reply traces go with it.
-  if (gone) { await Promise.all([deleteSessionSummaries(id), deleteSessionTraces(id)]).catch(() => undefined); deleteChatImages(id); }
+  if (gone) { await Promise.all([deleteSessionSummaries(id), deleteSessionTraces(id)]).catch(() => undefined); deleteChatImages(id); deleteChatVoices(id); }
   return gone;
 }
 

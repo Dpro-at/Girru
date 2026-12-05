@@ -8,7 +8,7 @@ const { allowedConversation, conversationResponse } = require('../src/conversati
 const { allowed } = require('../scripts/application-server.cjs');
 
 test('microphone route: base64 audio only, reviewed answers', () => {
-  for (const [b, ok] of [[{ audio: 'GkXfow==' }, true], [{ audio: 'GkXfow==', language: 'ar' }, true], [{ audio: 'x y' }, false], [{ audio: 'GkXf', language: 'fr' }, false], [{ audio: 'GkXf', model: 'x' }, false]]) {
+  for (const [b, ok] of [[{ audio: 'GkXfow==' }, true], [{ audio: 'GkXfow==', language: 'ar' }, true], [{ audio: 'x y' }, false], [{ audio: 'GkXf', language: 'fr' }, true], [{ audio: 'GkXf', language: 'xx' }, false], [{ audio: 'GkXf', model: 'x' }, false]]) {
     assert.equal(allowedConversation('POST', '/api/chat/transcribe', b), ok, JSON.stringify(b));
     assert.equal(allowed('POST', '/api/chat/transcribe', b), ok, `bridge ${JSON.stringify(b)}`);
   }

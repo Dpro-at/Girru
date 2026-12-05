@@ -13,7 +13,8 @@ import os from 'node:os';
 import path from 'node:path';
 
 export const MAX_AUDIO_BYTES = 6 * 1024 * 1024;
-export const STT_LANGUAGES = ['auto', 'ar', 'en', 'de'] as const;
+// VOICE-LANG-01: every language Girru speaks (Whisper understands all of them).
+export const STT_LANGUAGES = ['auto', 'ar', 'bg', 'cs', 'da', 'de', 'el', 'en', 'es', 'et', 'fi', 'fr', 'he', 'hi', 'hr', 'hu', 'id', 'it', 'ja', 'ko', 'lt', 'lv', 'ms', 'nl', 'no', 'pl', 'pt', 'ro', 'ru', 'sk', 'sl', 'sv', 'sw', 'tr', 'uk', 'vi', 'zh'] as const;
 export type SttLanguage = (typeof STT_LANGUAGES)[number];
 export class SttError extends Error { constructor(readonly code: 'unavailable' | 'invalid' | 'busy' | 'failed', message: string) { super(message); } }
 

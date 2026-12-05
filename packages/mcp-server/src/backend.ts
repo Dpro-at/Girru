@@ -18,7 +18,7 @@ export class BackendError extends Error {
 }
 
 export interface BackendClient {
-  request(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<any>;
+  request(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<any>;
 }
 
 export function createBackendClient(env: NodeJS.ProcessEnv = process.env, timeoutMs = 30_000): BackendClient {

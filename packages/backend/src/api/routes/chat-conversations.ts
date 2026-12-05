@@ -63,6 +63,7 @@ import { CheckpointError, checkpointChanges, checkpointFileDiff, changedFiles, l
 import { changesSomething } from '../../tools/registry.js';
 import { projectPullRequest } from '../../services/github-pr-state.js';
 import { ChatImageError, MAX_IMAGES_PER_MESSAGE, MAX_IMAGE_BYTES, readChatImage, saveChatImage } from '../../services/chat-images.js';
+import { ChatVoiceError, MAX_VOICE_BYTES, readChatVoice, saveChatVoice } from '../../services/chat-voice-notes.js';
 import { ScheduleInputError, deleteSchedule, getSchedule, runDueSchedules, schedulesByChat, setSchedule } from '../../services/chat-schedules.js';
 import { backgroundEnabled } from '../../config/background.js';
 import { ProjectVariableError, deleteProjectVariables, deleteVariable, listVariables, setVariable } from '../../services/project-variables.js';
@@ -197,7 +198,7 @@ interface TurnStart { code: number; body: Record<string, unknown>; retryAfter?: 
  * Starts one turn of a saved conversation (checked input). Shared by POST runs and by the
  * continuation after the owner decides a waiting approval (CHAT-BUILD-01).
  */
-export async function startTurn(t: { userId: string; role: string; c: Conversation; runId: string; message: string; queuedKey?: string; displayMessage?: string; model?: string; agentId?: string; images?: string[]; continuationMessageId?: string; onFinished?: (status: string) => Promise<void>; participantReply?: boolean; participantContext?: string; canStart?: () => Promise<boolean>; effectFence?:()=>Promise<boolean> }): Promise<TurnStart> {
+export async function startTurn(t: { userId: string; role: string; c: Conversation; runId: string; message: string; queuedKey?: string; displayMessage?: string; model?: string; agentId?: string; images?: string[]; voice?: string; continuationMessageId?: string; onFinished?: (status: string) => Promise<void>; participantReply?: boolean; participantContext?: string; canStart?: () => Promise<boolean>; effectFence?:()=>Promise<boolean> }): Promise<TurnStart> {
   // MEM-TRUST-01 Phase 0: the reply's times are measured from here (request accepted).
   const arrivedAt = Date.now();
   await ensureChatRecovery();
@@ -272,7 +273,10 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
   if (refused) return refused;
   // CHAT-GAPS-01: the message's images (already saved with this chat) are kept on it and go to the model.
   const images = (t.images ?? []).map((id) => readChatImage(c.id, id)).filter((x): x is NonNullable<typeof x> => !!x);
-  if (images.length) await q.run("UPDATE chat_messages SET parts = ? WHERE run_id = ? AND role = 'user'", JSON.stringify([{ kind: 'images', images: images.map((i) => ({ id: i.id, type: i.type, name: i.name })) }]), b.runId).catch(() => undefined);
+  // CHAT-VOICE-01: a voice message keeps its recording; its text is the message.
+  const voice = t.voice ? readChatVoice(c.id, t.voice) : null;
+  const userParts = [...(images.length ? [{ kind: 'images', images: images.map((i) => ({ id: i.id, type: i.type, name: i.name })) }] : []), ...(voice && voice.from === 'owner' ? [{ kind: 'voice', id: voice.id, seconds: voice.seconds, from: 'owner' }] : [])];
+  if (userParts.length) await q.run("UPDATE chat_messages SET parts = ? WHERE run_id = ? AND role = 'user'", JSON.stringify(userParts), b.runId).catch(() => undefined);
   let userMessage: ConversationMessage, messages: ReturnType<typeof historyFor>, turns: HistoryTurn[], handoff: Awaited<ReturnType<typeof packHandoffText>> | null;
   try {
     userMessage = continuation ? { ...continuation, runId: b.runId, content: vaulted.text } : (await listConversationMessages(c.id)).find(m => m.runId === b.runId && m.role === 'user')!;
@@ -772,10 +776,11 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
     if (b.queuedKey !== undefined && (typeof b.queuedKey !== 'string' || !ID.test(b.queuedKey) || b.queuedKey !== b.runId)) return bad(reply, 'queuedKey must equal runId');
     // CHAT-PRO-02 I: another agent of the team may write this reply (owner only: other users talk to the conversation's agent).
     if (b.agentId !== undefined && (typeof b.agentId !== 'string' || !AGENT_ID.test(b.agentId))) return bad(reply, 'invalid agentId');
+    if (b.voice !== undefined && (typeof b.voice !== 'string' || readChatVoice(c.id, b.voice)?.from !== 'owner')) return bad(reply, 'voice must be a voice message saved with this chat');
     if (b.images !== undefined && (!Array.isArray(b.images) || b.images.length > MAX_IMAGES_PER_MESSAGE || b.images.some((id: unknown) => !readChatImage(c.id, id)))) return bad(reply, `images must be up to ${MAX_IMAGES_PER_MESSAGE} images saved with this chat`);
     if ((request as any).chatUserRole==='owner') { try { const attendance=await meetingAttendanceChat(userId,c.id,b.runId,b.message,b.queuedKey);if(attendance)return reply.code(attendance.code).send(attendance.body); } catch(error) { if(error instanceof QueuedTurnChangedError)return reply.code(409).send({code:'queued_turn_changed'});if(error instanceof MeetingError)return reply.code(error.status).send({code:error.code,error:error.message});throw error; } }
     try { await assertMeetingWriter(userId, c.id, b.agentId ?? c.agentId); } catch (error) { if(error instanceof MeetingError) return reply.code(error.status).send({code:error.code,error:error.message});throw error; }
-    const input = { userId, role: (request as any).chatUserRole, c, runId: b.runId, message: b.message, queuedKey: b.queuedKey, model: b.model, agentId: b.agentId, images: b.images };
+    const input = { userId, role: (request as any).chatUserRole, c, runId: b.runId, message: b.message, queuedKey: b.queuedKey, model: b.model, agentId: b.agentId, images: b.images, voice: b.voice };
     const out = await dispatchReplyRound(input, startTurn) ?? await startTurn(input);
     if (out.code === 202) { await invalidateMeetingSummary(userId, c.id); if ((request as any).chatUserRole === 'owner') await nameMeetingFromFirstMessage(userId, c.id, b.message); }
     if (out.retryAfter) reply.header('Retry-After', out.retryAfter);
@@ -946,6 +951,55 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
     const p = await findProject(caller(request), request.params.id!);
     if (!p) return notFound(reply);
     return p.folder ? await projectPullRequest(caller(request), await gitInfo(p.folder)) : { pr: null };
+  });
+
+  // ---- CHAT-VOICE-01: voice messages (the owner's recording, turned into text here; the agent's spoken answer) ----
+  fastify.post('/api/chat/conversations/:id/voice', { config: { access: 'owner' }, bodyLimit: Math.ceil(MAX_VOICE_BYTES / 3) * 4 + 4096 }, async (request: Req, reply) => {
+    const c = await findConversation(caller(request), request.params.id!);
+    if (!c) return notFound(reply);
+    const b: any = request.body;
+    if (!b || typeof b !== 'object' || Array.isArray(b) || Object.keys(b).some((k) => !['data', 'seconds', 'messageId', 'runId', 'language'].includes(k)) || (b.messageId !== undefined && b.runId !== undefined)) return bad(reply, 'data (base64), seconds, and messageId or runId for an answer');
+    if (b.language !== undefined && !(STT_LANGUAGES as readonly string[]).includes(b.language)) return bad(reply, 'unknown language');
+    let target: { id: string; parts: unknown[] } | null = null;
+    if (b.messageId !== undefined || b.runId !== undefined) {
+      // The answer is named by its message id, or by its run (a reply just finished in the window).
+      const all = await listConversationMessages(c.id);
+      const m = typeof b.messageId === 'string' ? all.find((x) => x.id === b.messageId) : typeof b.runId === 'string' && ID.test(b.runId) ? all.filter((x) => x.runId === b.runId && x.role === 'assistant').at(-1) : undefined;
+      if (!m || m.role !== 'assistant' || m.status !== 'complete') return bad(reply, 'messageId must be a finished answer in this chat');
+      if ((m.parts ?? []).some((p: any) => p?.kind === 'voice')) return reply.code(409).send({ code: 'voice_exists' });
+      target = { id: m.id, parts: m.parts ?? [] };
+    }
+    let note;
+    try { note = saveChatVoice(c.id, b.data, b.seconds, target ? 'agent' : 'owner'); }
+    catch (err) { if (err instanceof ChatVoiceError) return reply.code(400).send({ error: err.message, code: 'invalid_voice' }); throw err; }
+    const voice = { id: note.id, type: note.type, seconds: note.seconds, from: note.from };
+    if (target) {
+      await q.run('UPDATE chat_messages SET parts = ? WHERE id = ? AND session_id = ?', JSON.stringify([...target.parts, { kind: 'voice', id: note.id, seconds: note.seconds, from: 'agent' }]), target.id, c.id);
+      return reply.code(201).send({ voice, text: null, messageId: target.id });
+    }
+    // The owner's recording becomes the message text on this computer; without speech-to-text it is still kept.
+    try { const out = await transcribe(Buffer.from(b.data, 'base64'), b.language ?? 'auto'); return reply.code(201).send({ voice, text: out.text.trim() || null }); }
+    catch (err) { if (err instanceof SttError) return reply.code(201).send({ voice, text: null, sttError: `stt_${err.code}` }); throw err; }
+  });
+  fastify.get('/api/chat/conversations/:id/voice/:voiceId', async (request: Req, reply) => {
+    const c = await findConversation(caller(request), request.params.id!);
+    const v = c ? readChatVoice(c.id, (request.params as { voiceId?: string }).voiceId) : null;
+    if (!v) return notFound(reply);
+    return { voice: { id: v.id, type: v.type, seconds: v.seconds, from: v.from, data: v.bytes.toString('base64') } };
+  });
+
+  // CHAT-VOICE-01: agents (MCP) ask for an answer as a voice message; the Main Agent's voice speaks it here.
+  fastify.post('/api/chat/conversations/:id/voice/speak', { config: { access: 'owner' }, bodyLimit: 1024 }, async (request: Req, reply) => {
+    const c = await findConversation(caller(request), request.params.id!);
+    if (!c) return notFound(reply);
+    const b: any = request.body ?? {};
+    if (typeof b !== 'object' || Array.isArray(b) || Object.keys(b).some((k) => k !== 'messageId') || (b.messageId !== undefined && (typeof b.messageId !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(b.messageId)))) return bad(reply, 'messageId (optional) names a finished answer');
+    const { SpokenAnswerError, speakAnswer, voiceCaller } = await import('../../services/spoken-answer.js');
+    try { const out = await speakAnswer(voiceCaller(String(request.headers.authorization ?? '')), c.id, b.messageId); return reply.code(201).send({ messageId: out.messageId, voice: { id: out.voice.id, type: out.voice.type, seconds: out.voice.seconds, from: out.voice.from } }); }
+    catch (err) {
+      if (!(err instanceof SpokenAnswerError)) throw err;
+      return reply.code(err.code === 'voice_exists' ? 409 : err.code === 'no_answer' || err.code === 'too_long' ? 400 : err.code === 'no_voice' ? 409 : 503).send({ code: err.code, error: err.message });
+    }
   });
 
   // ---- microphone (CHAT-PRO-02 C): a recorded clip → text, on this computer only (owner) ----

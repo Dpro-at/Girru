@@ -175,8 +175,10 @@ Girru's memory is the centre of the system. You explain something once, and ever
 
 | Feature | What it does | Status |
 |---|---|---|
-| **Dictation** | Speak into the microphone, and your words become text on your computer. | ✅ Built |
+| **Dictation** | Speak into the message box (right-click the microphone, or hold ⌥Space), and your words become text on your computer. | ✅ Built |
 | **Read replies aloud** | The main agent can read its replies aloud with the voice you choose, or by default. | ✅ Built |
+| **Voice messages** | Record a voice message beside Send, as in a phone messenger. Girru writes it out on your computer, and the main agent answers a voice message with a voice message, its text one click away. Voice notes from Telegram and WhatsApp come next. | 🟡 Partly built |
+| **Live talk** | Talk with the main agent hands-free from the headphones button. The Girru light listens, thinks and speaks, and the talk stays in the chat as text. Its avatar can take the light's place later. | ✅ Built |
 | **Voice library** | Choose from local voices and hear a sample first. | ✅ Built |
 | **Create and clone voices** | Design a voice, or clone one from recordings you own or have permission to use. | ✅ Built |
 | **Local speech engines** | Speech runs on your computer through local engines you install from Settings. | 🟡 Partly built |

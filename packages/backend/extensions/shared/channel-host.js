@@ -2,6 +2,31 @@ import { createHash } from 'node:crypto';
 import { channelLibraryAvailable, ChannelConnector, TelegramTransport, DiscordTransport, channelInfo } from './channel-library.js';
 
 const runtimes = new Map();
+/** CHAT-VOICE-01: a voice note at most 6 MB (the same limit as a chat voice message). */
+const MAX_VOICE_BYTES = 6 * 1024 * 1024;
+/** A voice note from the channel library (`message.audio = { data: Buffer | base64, type }`), or null. */
+export function channelVoice(message) {
+  const a = message && typeof message === 'object' ? message.audio : null;
+  if (!a || typeof a !== 'object') return null;
+  const bytes = Buffer.isBuffer(a.data) ? a.data : typeof a.data === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(a.data) && a.data.length <= Math.ceil(MAX_VOICE_BYTES / 3) * 4 ? Buffer.from(a.data, 'base64') : null;
+  return bytes && bytes.length && bytes.length <= MAX_VOICE_BYTES ? { bytes, type: typeof a.type === 'string' ? a.type.slice(0, 64) : '' } : null;
+}
+/** The words of a voice note, written out on this computer ('' when they could not be). */
+async function voiceWords(bytes) {
+  try { const { transcribe } = await import('../../src/services/local-stt.js'); return (await transcribe(bytes, 'auto')).text.trim().slice(0, 8000); }
+  catch { return ''; }
+}
+/** The answer spoken with the Main Agent's voice for the channel owner (a two-minute sign-in on this computer). */
+async function spokenReply(ownerId, text) {
+  const [{ speak, speechText, voiceCaller, voiceNote }, { internalAuthHeaders }] = await Promise.all([import('../../src/services/spoken-answer.js'), import('./internal-auth.js')]);
+  const words = speechText(text);
+  if (!words) throw new Error('Nothing to say aloud');
+  const call = voiceCaller(internalAuthHeaders(ownerId).Authorization);
+  const wav = await speak(call, words);
+  // Telegram and WhatsApp take OGG/Opus voice notes, not WAV.
+  const note = await voiceNote(call, wav.bytes);
+  return { data: note.data, type: note.type, seconds: wav.seconds, words };
+}
 // Channels whose provider connection the channel library makes in Node (all others run in its
 // Python worker). Named one by one, so a channel id can never select any other class.
 export function isNativeChannel(id) { return id === 'telegram' || id === 'discord'; }
@@ -62,9 +87,19 @@ export async function registerChannelRoutes(fastify, api, id, options = {}) {
     if (options.requireChannels && !values(config.allowed_channels).includes(message.conversationId)) return false;
     return true;
   }
-  async function receive(message) {
+  async function receive(incoming) {
     const config = read();
-    if (!active() || !allowed(message, config)) return;
+    if (!active() || !allowed(incoming, config)) return;
+    // CHAT-VOICE-01: a voice note becomes its words (written out here); the answer goes back as a voice note.
+    const voice = channelVoice(incoming);
+    let message = incoming;
+    if (voice) {
+      const seen = db.prepare(`SELECT 1 FROM channel_events WHERE channel = ? AND conversation_id = ? AND id = ? AND direction = 'incoming'`).get(id, incoming.conversationId, incoming.id);
+      if (seen) return;
+      const words = await voiceWords(voice.bytes);
+      message = { ...incoming, text: words || '(A voice message that could not be written out. Ask them to type it or send it again.)' };
+    }
+    if (typeof message.text !== 'string' || !message.text) return;
     if (!insert(message, 'incoming', 'pending')) return;
     const key = `${message.conversationId}:${message.senderId}`;
     const previous = queues.get(key) || Promise.resolve();
@@ -85,8 +120,18 @@ export async function registerChannelRoutes(fastify, api, id, options = {}) {
             { channel: id, conversationId: message.conversationId, allowedDestinations: values(config.allowed_channels) });
           if (!active() || !allowed(message, read()) || JSON.stringify(config) !== JSON.stringify(read())) throw new Error('Channel access revoked');
           // Split plain text at provider limits; outbound mentions are disabled by the Discord transport.
+          let spoken = false;
+          if (voice && typeof connector?.canSendVoice === 'function' && connector.canSendVoice()) {
+            try {
+              const audio = await spokenReply(config.owner_user_id, response);
+              if (!active() || !allowed(message, read())) throw new Error('Channel access revoked');
+              const delivery = await connector.sendVoice(message.conversationId, { data: audio.data, type: audio.type, seconds: audio.seconds, text: response });
+              insert({ ...delivery, conversationId: message.conversationId, senderId: message.senderId, senderName: 'Girru', text: response, timestamp: new Date().toISOString() }, 'outgoing', delivery.acknowledgement === 'adapter' ? 'accepted' : 'delivered');
+              spoken = true;
+            } catch { api.log('warn', `${id} voice reply failed; sent as text`); }
+          }
           const size = Math.max(1, channelInfo(id).maxTextLength - 100);
-          for (let offset = 0; offset < response.length; offset += size) await send(message.conversationId, response.slice(offset, offset + size), message.senderId);
+          if (!spoken) for (let offset = 0; offset < response.length; offset += size) await send(message.conversationId, response.slice(offset, offset + size), message.senderId);
         }
         db.prepare(`UPDATE channel_events SET state = 'processed' WHERE channel = ? AND conversation_id = ? AND id = ? AND direction = 'incoming'`)
           .run(id, message.conversationId, message.id);

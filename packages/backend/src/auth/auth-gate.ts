@@ -145,6 +145,7 @@ export const TIER_RULES: readonly Rule[] = [
   { methods: '*', prefix: '/api/terminal', access: 'owner' },        // interactive shell on the host (TERM-01)
   { methods: ['GET'], exact: '/api/onboarding/team-catalogue', access: 'owner' }, // company setup catalogue (ONBOARD-TEAM-01)
   { methods: ['POST'], exact: '/api/onboarding/team-plan', access: 'owner' },
+  { methods: '*', exact: '/api/settings/voice', access: 'owner' },    // voices, engines, downloads (VOICE-SETTINGS-02)
   { methods: '*', prefix: '/api/store', access: 'owner' },           // Store: read, add and remove apps (STORE-UI-01)     // proposed team; reads only (ONBOARD-TEAM-01)
   { methods: ['POST'], exact: '/api/onboarding/team-distribution', access: 'owner' }, // total headcount split; reads nothing (ONBOARD-TEAM-02)
   { methods: '*', prefix: '/api/onboarding/team-batches', access: 'owner' },      // batch hire of a reviewed plan (ONBOARD-TEAM-02)

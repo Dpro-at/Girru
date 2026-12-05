@@ -1,0 +1,75 @@
+// VOICE-SETTINGS-02: shared parts of Settings › Voice (names, faces, the searchable language picker).
+import {useMemo,useState} from 'react';
+import {UiIcon} from './ui-icons';
+import type {UiIconName} from './ui-icons';
+import {Popover} from './desktop-ui';
+import {VOICE_LANGUAGES} from './voice-library-contract.js';
+
+export type Fit={label:'best'|'good'|'slow'|'unfit'|'no-language';missing:string[];needsSpace:boolean};
+export type Voice={id:string;name:string;language:string;description?:string;duration?:number;authorization?:string;model:string;voiceType?:string;sourceId?:string;speaker?:{kind:'self'|'other';name?:string}};
+export type Clip={id:string;voiceId?:string;text:string;duration:number;createdAt?:string;design?:boolean;language?:string};
+export type Model={id:string;name:string;installed:boolean;downloadBytes:number;license:string;platform:string;languages:string[];compatible:boolean;runtimeAvailable:boolean;runtimeInstallAvailable:boolean;defaultable:boolean;features:string[];note?:string;fit:Fit};
+export type Computer={platform:string;arch:string;appleChip:string;memoryGB:number;freeGB:number;graphics:{name:string;memoryGB:number}|null};
+export type Catalog={engineId:string;voices:Voice[];forgottenVoices:{id:string;name:string}[];recordings:Clip[];models:Model[];demos:{id:string;name:string;language:string}[];selectedVoiceId:string;readAloud:boolean;microphone?:string;language:string;runtimeConfigured:boolean;busy:boolean;recommendedEngine:string;computer:Computer|null;yourLanguages:string[]};
+export const emptyCatalog:Catalog={engineId:'',voices:[],forgottenVoices:[],recordings:[],models:[],demos:[],selectedVoiceId:'',readAloud:false,language:'auto',runtimeConfigured:false,busy:false,recommendedEngine:'',computer:null,yourLanguages:['en']};
+
+const display=(code:string,locale:string)=>{try{return new Intl.DisplayNames([locale],{type:'language'}).of(code)??code;}catch{return code;}};
+export const languageName=(id:string)=>id==='auto'?'Automatic':display(id,'en');
+/** The language's own name (Deutsch, العربية), so people can search in their language too. */
+export const nativeName=(id:string)=>id==='auto'?'':display(id,id);
+export const size=(bytes:number)=>bytes>=1e9?`${(bytes/1e9).toFixed(1)} GB`:`${Math.max(1,Math.round(bytes/1e6))} MB`;
+
+/** Plain engine names; the model names stay in "About this engine". */
+export const ENGINE_WORDS:Record<string,{name:string;says:string;icon:UiIconName;copies:boolean;designs:boolean}>={
+ 'chatterbox-multilingual-v3':{name:'Natural voice',says:'Sounds most human · copies a voice',icon:'sparkle',copies:true,designs:false},
+ 'chatterbox-torch':{name:'Natural voice for any computer',says:'Copies a voice · Windows and Mac · slower without a graphics card',icon:'cpu',copies:true,designs:false},
+ 'supertonic-3':{name:'Compact voice',says:'Small and quick',icon:'cpu',copies:false,designs:false},
+ 'piper-voices':{name:'Fast voice',says:'Speaks at once',icon:'cpu',copies:false,designs:false},
+ 'kitten-nano':{name:'English only, tiny',says:'Very small',icon:'cpu',copies:false,designs:false},
+ 'voice-design-4bit':{name:'Voice designer',says:'Makes a new voice from a description',icon:'sparkle',copies:false,designs:true},
+};
+export const engineName=(id:string)=>ENGINE_WORDS[id]?.name??id;
+export const computerWord=(c:Computer|null)=>c?.platform==='darwin'?'Mac':'PC';
+export function fitText(f:Fit,c:Computer|null){
+ if(f.label==='best')return `Best for this ${computerWord(c)}`;
+ if(f.label==='good')return 'Works well';
+ if(f.label==='slow')return 'Slow here';
+ if(f.label==='unfit')return 'Not for this computer';
+ return 'No '+f.missing.map(languageName).join(', ');
+}
+export function FitBadge({fit,computer}:{fit:Fit;computer:Computer|null}){return <span className="vs-fit" data-fit={fit.label}>{fitText(fit,computer)}</span>;}
+
+/** Which engine speaks a voice: Natural voices also play through the any-computer engine when that one is in use. */
+export const voiceEngine=(v:Voice,engineId:string)=>v.model==='chatterbox-multilingual-v3'&&engineId==='chatterbox-torch'?'chatterbox-torch':v.model;
+export const kindOf=(v:Voice):'man'|'woman'|'child'|'engine'=>v.voiceType==='male'?'man':v.voiceType==='female'?'woman':v.voiceType==='child'?'child':v.authorization==='built-in'?'engine':/·\s*(M|Man)\b/.test(v.name)?'man':/·\s*(F|Woman)\b/.test(v.name)?'woman':'engine';
+export function origin(v:Voice){
+ if(v.sourceId)return 'copy of another voice';
+ if(v.authorization==='synthetic-design')return 'made from a description';
+ if(v.authorization==='consented-sample')return v.speaker?.kind==='other'?`copied, ${v.speaker.name} said yes`:'copied from a recording';
+ if(v.authorization==='publisher-demo')return 'language example';
+ if(v.authorization==='built-in')return engineName(v.model)+' voice';
+ return 'saved voice';
+}
+export function Face({voice,size=28}:{voice:Voice;size?:number}){
+ const k=kindOf(voice),icon:UiIconName=k==='engine'?'speaker':k==='child'?'smile':'person';
+ return <span className="vs-face" data-kind={k} style={{inlineSize:size,blockSize:size}} aria-hidden="true"><UiIcon name={icon} size={Math.round(size*.5)}/></span>;
+}
+
+/** A language picker with search (36 languages). Your languages stay on top. */
+export function LanguagePicker({value,onChange,label,automatic=false,only,top=[],disabled=false}:{value:string;onChange:(v:string)=>void;label:string;automatic?:boolean;only?:string[];top?:string[];disabled?:boolean}){
+ const [open,setOpen]=useState(false);
+ return <span className="vs-lang" data-popover-anchor="">
+  <button type="button" className="vs-select" aria-label={label} aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={()=>setOpen(o=>!o)}><span dir="auto">{languageName(value)}</span><UiIcon name="chevron-down" size={12}/></button>
+  <Popover open={open} onClose={()=>setOpen(false)} label={label}><LanguageList codes={[...(automatic?['auto']:[]),...(only??VOICE_LANGUAGES)]} top={top} chosen={[value]} onPick={v=>{onChange(v);setOpen(false);}}/></Popover>
+ </span>;
+}
+/** The list inside a language picker; with several chosen it works as check boxes (Your languages). */
+export function LanguageList({codes,top=[],chosen,onPick,note}:{codes:string[];top?:string[];chosen:string[];onPick:(v:string)=>void;note?:(code:string)=>string}){
+ const [find,setFind]=useState('');
+ const rows=useMemo(()=>{const q=find.trim().toLowerCase();const order=(c:string)=>c==='auto'?-2:chosen.includes(c)||top.includes(c)?-1:0;
+  return codes.filter(c=>!q||`${c} ${languageName(c)} ${nativeName(c)}`.toLowerCase().includes(q)).sort((a,b)=>order(a)-order(b)||languageName(a).localeCompare(languageName(b)));},[codes,top,chosen,find]);
+ return <div className="vs-lang-list">
+  <input type="search" autoFocus aria-label="Find a language" placeholder="Find a language" value={find} onChange={e=>setFind(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&rows[0]){e.preventDefault();onPick(rows[0]);}}}/>
+  <div role="listbox" aria-label="Languages">{rows.map(c=><button type="button" role="option" key={c} aria-selected={chosen.includes(c)} onClick={()=>onPick(c)}><span className="vs-check">{chosen.includes(c)&&<UiIcon name="check" size={11}/>}</span><span dir="auto">{languageName(c)}</span>{c!=='auto'&&nativeName(c)!==languageName(c)&&<small dir="auto">{nativeName(c)}</small>}{note&&<small className="vs-note">{note(c)}</small>}</button>)}{!rows.length&&<p className="vs-muted">No language matches.</p>}</div>
+ </div>;
+}

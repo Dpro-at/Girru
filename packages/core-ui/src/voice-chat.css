@@ -1,0 +1,70 @@
+/* CHAT-VOICE-01 (boards CV1-CV2): voice messages and the live talk in a chat. */
+
+/* Recording a voice message: the bar covers the row of the message box. */
+.app-shell .chat-composer-row:has(.voice-rec-bar) { position:relative; }
+.app-shell .voice-rec-bar { position:absolute; inset:0; z-index:3; display:flex; align-items:center; gap:10px; padding-inline:4px; background:var(--surface); }
+.app-shell .voice-rec-bar .mic-dot[data-paused] { animation:none; opacity:.45; }
+.app-shell .voice-rec-clock { font-size:12px; font-variant-numeric:tabular-nums; min-inline-size:34px; }
+.app-shell .voice-rec-hint { margin-inline-start:auto; font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.app-shell .voice-rec-bar[data-mode=click] .voice-wave { flex:1; }
+.app-shell .voice-rec-send { margin-inline-start:2px; }
+.app-shell .mic-button[data-phase=recording] { color:#e5484d; }
+
+/* The wave of a voice message (also the live wave while recording). */
+.app-shell .voice-wave { display:flex; align-items:center; gap:2px; block-size:22px; min-inline-size:90px; cursor:pointer; }
+.app-shell .voice-wave.live { cursor:default; }
+.app-shell .voice-wave > i { flex:1 1 0; max-inline-size:3px; min-inline-size:2px; border-radius:2px; background:var(--control); opacity:.55; transition:height .09s linear; }
+.app-shell .voice-wave.live > i { background:var(--text); opacity:.8; }
+.app-shell .voice-wave > i[data-played] { background:var(--accent); opacity:1; }
+
+/* A voice message in the chat. */
+.app-shell .voice-bubble { display:flex; flex-direction:column; gap:6px; min-inline-size:240px; max-inline-size:360px; }
+.app-shell .chat-assistant .voice-bubble { margin-block:6px; padding:10px 12px; border:1px solid var(--border); border-radius:12px; background:var(--surface); max-inline-size:100%; }
+.app-shell .chat-assistant .voice-bubble .voice-text { margin-block-start:4px; }
+.app-shell .voice-player { display:flex; align-items:center; gap:10px; }
+.app-shell .voice-play { display:grid; place-items:center; inline-size:30px; block-size:30px; min-block-size:30px; padding:0; border-radius:50%; border:0; background:var(--accent); color:var(--on-accent); flex:none; }
+.app-shell .voice-play:disabled { background:var(--secondary); color:var(--muted); }
+.app-shell .voice-player .voice-wave { flex:1; }
+.app-shell .voice-time { font-size:11px; font-variant-numeric:tabular-nums; color:var(--muted); }
+.app-shell .voice-note { font-size:11px; color:var(--muted); }
+.app-shell .voice-actions { display:flex; align-items:center; gap:8px; }
+.app-shell .voice-speed { font-variant-numeric:tabular-nums; }
+.app-shell .voice-text { font-size:13px; line-height:1.7; margin:0; }
+
+/* Right-click menus of the microphone and the headphones. */
+.app-shell .voice-menu { position:fixed; z-index:60; transform:translateY(-100%); min-inline-size:210px; padding:4px; border:1px solid var(--border); border-radius:8px; background:var(--surface); box-shadow:0 12px 36px #0004; }
+.app-shell .voice-menu > button { display:flex; align-items:center; gap:8px; inline-size:100%; justify-content:flex-start; padding:7px 9px; border:0; border-radius:5px; background:transparent; box-shadow:none; color:var(--text); font-size:12px; text-align:start; }
+.app-shell .voice-menu > button:hover:not(:disabled) { background:var(--row-hover, var(--secondary)); }
+.app-shell .voice-menu > button > svg:last-child:not(:first-child) { margin-inline-start:auto; color:var(--accent); }
+.app-shell .voice-menu kbd { margin-inline-start:auto; font-size:10px; color:var(--muted); font-family:inherit; }
+.app-shell .chat-voice .voice-phone:disabled { opacity:.4; cursor:default; }
+
+/* The live talk (headphones): it covers the chat; the Girru light listens, thinks and speaks. */
+.app-shell :has(> .live-talk), .app-shell :has(> .live-talk-small) { position:relative; }
+.app-shell .live-talk { position:absolute; inset:0; z-index:20; display:flex; flex-direction:column; background:var(--canvas); }
+.app-shell .live-talk-top { display:flex; align-items:center; justify-content:space-between; padding:12px 16px; font-size:12px; color:var(--muted); }
+.app-shell .live-talk-stage { flex:1; min-block-size:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:16px; }
+.app-shell .live-talk-orb { display:block; inline-size:min(250px,40vh); aspect-ratio:1; }
+.app-shell .live-talk-orb.small { inline-size:28px; }
+.app-shell .live-talk-orb.tiny { inline-size:30px; flex:none; }
+.app-shell .live-talk-word { margin:0; font-size:14px; color:var(--text); }
+.app-shell .live-talk-captions { max-inline-size:520px; text-align:center; font-size:13px; line-height:1.7; color:var(--muted); min-block-size:46px; }
+.app-shell .live-talk-captions p { margin:0 0 4px; }
+.app-shell .live-talk-captions b { color:var(--text); font-weight:600; }
+.app-shell .live-talk-controls { position:relative; display:flex; align-items:center; justify-content:center; gap:12px; padding:18px 16px 26px; }
+.app-shell .live-talk-button { display:grid; place-items:center; inline-size:44px; block-size:44px; min-block-size:44px; padding:0; border-radius:50%; border:1px solid var(--border); background:var(--surface); color:var(--text); box-shadow:none; }
+.app-shell .live-talk-button[aria-pressed=true], .app-shell .live-talk-button[aria-expanded=true] { background:var(--secondary); }
+.app-shell .live-talk-button[data-off] { color:var(--danger); }
+.app-shell .live-talk-end { display:inline-flex; align-items:center; gap:6px; padding:0 18px; min-block-size:40px; border-radius:20px; border:0; background:#d93b3b; color:#fff; font-size:13px; }
+.app-shell .live-talk-picker { position:absolute; inset-block-end:calc(100% - 6px); inset-inline-start:50%; transform:translateX(-50%); inline-size:300px; padding:8px; border:1px solid var(--border); border-radius:10px; background:var(--surface); box-shadow:0 14px 40px #0005; }
+.app-shell .live-talk-picker > p { margin:4px 6px 8px; font-size:11px; color:var(--muted); }
+.app-shell .live-talk-picker > button { display:flex; align-items:center; gap:10px; inline-size:100%; justify-content:flex-start; text-align:start; padding:8px; border:0; border-radius:7px; background:transparent; box-shadow:none; color:var(--text); }
+.app-shell .live-talk-picker > button[aria-checked=true] { background:var(--secondary); }
+.app-shell .live-talk-picker > button > span:not(.live-talk-orb) { flex:1; display:flex; flex-direction:column; font-size:12px; }
+.app-shell .live-talk-picker small { color:var(--muted); font-size:10.5px; }
+.app-shell .live-talk-picker em { font-style:normal; font-size:10px; padding:2px 6px; border-radius:8px; background:var(--secondary); color:var(--muted); }
+.app-shell .live-talk-small { position:absolute; inset-inline:16px; inset-block-start:10px; z-index:20; display:flex; align-items:center; gap:8px; padding:6px 8px; border:1px solid var(--border); border-radius:12px; background:var(--surface); box-shadow:0 8px 26px #0003; }
+.app-shell .live-talk-back { flex:1; display:flex; align-items:center; gap:10px; justify-content:flex-start; border:0; background:transparent; box-shadow:none; color:var(--text); font-size:12px; text-align:start; }
+.app-shell .live-talk-back small { margin-inline-start:auto; color:var(--muted); }
+.app-shell .live-talk-small .live-talk-end { min-block-size:30px; padding:0 12px; font-size:12px; }
+@media (prefers-reduced-motion: reduce) { .app-shell .voice-wave > i { transition:none; } }

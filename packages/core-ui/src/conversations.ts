@@ -4,7 +4,7 @@
 // and a queue of messages typed while the agent is still working.
 import { SessionFailure } from './session-failure';
 import type { SessionClient } from './session';
-import { MAX_IMAGES, MAX_IMAGE_CHARS, MAX_MESSAGE, MAX_MESSAGE_BYTES, SIDEBAR_PATH, validRunId } from './conversation-contract.js';
+import { MAX_IMAGES, MAX_IMAGE_CHARS, MAX_MESSAGE, MAX_VOICE_CHARS, MAX_MESSAGE_BYTES, SIDEBAR_PATH, validRunId } from './conversation-contract.js';
 import { DEFAULT_PREFS, readPrefs } from './chat-sidebar-prefs';
 import { notifyDone } from './ChatMoments';
 import type { SidebarPrefs } from './chat-sidebar-prefs';
@@ -122,6 +122,9 @@ const emptyState = (): ConversationsState => Object.freeze({
     access: 'ready', meetingRevision: 0, listPhase: 'idle', conversations: [], activeId: null, threadPhase: 'empty', turns: [], draft: '', agentId: '', replyAgent: '', agents: [], models: [], model: 'auto', projects: [], projectFilter: '', git: null,
     runId: null, starting: false, stopping: false, reconnecting: false, queue: [], queuePaused: false, elsewhere: false, attachments: [], images: [], focus: null, hasEarlier: false, loadingEarlier: false, sidebar: DEFAULT_PREFS, mode: 'auto', thinking: 'normal',
 });
+
+/** CHAT-VOICE-01: the message text when a recording could not be written out. */
+const VOICE_MESSAGE = '(Voice message)';
 
 export class ConversationsController {
   #state: ConversationsState = emptyState();
@@ -584,8 +587,29 @@ export class ConversationsController {
   }
   clearFocus() { if (this.#state.focus) this.publish({ focus: null }); }
 
+  /** CHAT-VOICE-01: one saved voice message of the open chat (base64 and its type), or null. */
+  async voiceAudio(voiceId: string): Promise<{ type: string; data: string } | null> {
+    const id = this.#state.activeId;
+    if (!id || !/^[a-f0-9]{32}$/.test(voiceId)) return null;
+    try { const r = await this.call('GET', `/api/chat/conversations/${id}/voice/${voiceId}`); return r.status === 200 && record(r.body) && record(r.body.voice) && typeof r.body.voice.data === 'string' && typeof r.body.voice.type === 'string' ? { type: r.body.voice.type, data: r.body.voice.data } : null; }
+    catch { return null; }
+  }
+
+  /** CHAT-VOICE-01: keeps the spoken answer with the reply of `runId` (asked by voice); returns the new voice id. */
+  async attachVoiceReply(runId: string, data: string, seconds: number): Promise<string | null> {
+    const id = this.#state.activeId;
+    if (!id || !validRunId(runId) || !data || data.length > MAX_VOICE_CHARS || !(seconds > 0)) return null;
+    try {
+      const r = await this.call('POST', `/api/chat/conversations/${id}/voice`, { data, seconds: Math.min(180, Math.round(seconds * 10) / 10), runId });
+      if (r.status !== 201 || !record(r.body) || !record(r.body.voice) || typeof r.body.voice.id !== 'string' || this.#state.activeId !== id) return null;
+      const part = { kind: 'voice' as const, id: r.body.voice.id, seconds: Math.min(180, Math.round(seconds * 10) / 10), from: 'agent' as const };
+      this.publish({ turns: this.#state.turns.map(t => t.role === 'assistant' && t.runId === runId && !t.parts.some(p => p.kind === 'voice') ? Object.freeze({ ...t, parts: [...t.parts, part] }) : t) });
+      return r.body.voice.id;
+    } catch { return null; }
+  }
+
   /** Sends the draft (or `text`); while the agent works, the message waits in the queue. */
-  async send(text?: string, frame?: { name: string; type: string; data: string }, queuedKey?: string) {
+  async send(text?: string, frame?: { name: string; type: string; data: string }, queuedKey?: string, voice?: { data: string; seconds: number }) {
     const queuedConversation = queuedKey ? this.#state.activeId : null;
     if (queuedKey) {
       await this.#queueSaves;
@@ -595,10 +619,13 @@ export class ConversationsController {
       text = current.text; // The backend save may have replaced secrets with scoped references.
     }
     if (frame && (!['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(frame.type) || frame.data.length > MAX_IMAGE_CHARS)) { this.publish({ notice: 'The meeting frame is not a supported image or is too large. Nothing was sent.' }); return; }
-    const files = text === undefined ? this.#state.attachments : [];
-    const images = frame ? [{ ...frame, name: frame.name.slice(0,120), key: this.newId() }] : text === undefined ? this.#state.images : [];
+    // CHAT-VOICE-01: a voice message goes alone (the draft, files and images stay in the box); its words arrive after the upload.
+    if (voice && (queuedKey || frame || !voice.data || voice.data.length > MAX_VOICE_CHARS || !(voice.seconds > 0))) { this.publish({ notice: 'The recording could not be read. Nothing was sent.' }); return; }
+    if (voice && (this.#state.runId || this.#state.starting)) { this.publish({ notice: 'Send the voice message when the reply is done.' }); return; }
+    const files = voice ? [] : text === undefined ? this.#state.attachments : [];
+    const images = voice ? [] : frame ? [{ ...frame, name: frame.name.slice(0,120), key: this.newId() }] : text === undefined ? this.#state.images : [];
     const typed = text ?? this.#state.draft;
-    const message = withAttachments((text ?? this.#state.draft).trim() || (images.length ? `(${images.length === 1 ? 'An image' : `${images.length} images`} attached)` : ''), files);
+    let message = voice ? VOICE_MESSAGE : withAttachments((text ?? this.#state.draft).trim() || (images.length ? `(${images.length === 1 ? 'An image' : `${images.length} images`} attached)` : ''), files);
     if (!this.live() || !message) return;
     // CHAT-BUILD-01: never refuse silently; say why and keep the text in the box.
     if (message.length > MAX_MESSAGE || new TextEncoder().encode(JSON.stringify(message)).length > MAX_MESSAGE_BYTES) {
@@ -617,12 +644,13 @@ export class ConversationsController {
     }
     if (queuedKey && this.#state.activeId !== queuedConversation) return;
     const seq = this.#openSeq;
-    this.#history.push(message);
+    if (!voice) this.#history.push(message);
     let runId: string;
     try { runId = queuedKey ?? `run-${this.newId()}`; } catch { this.publish({ notice: 'A secure id is not available here. Nothing was sent.' }); return; }
     if (!validRunId(runId)) return;
-    const optimistic = userTurn(`pending:${runId}`, message, runId, true);
-    this.publish({ starting: true, notice: undefined, turns: [...this.#state.turns, optimistic], threadPhase: 'ready', ...(text === undefined ? { draft: '', attachments: [], images: [] } : {}) });
+    let optimistic = userTurn(`pending:${runId}`, message, runId, true);
+    if (voice) optimistic = Object.freeze({ ...optimistic, parts: [{ kind: 'voice' as const, id: '', seconds: Math.round(voice.seconds * 10) / 10, from: 'owner' as const }] });
+    this.publish({ starting: true, notice: undefined, turns: [...this.#state.turns, optimistic], threadPhase: 'ready', ...(text === undefined && !voice ? { draft: '', attachments: [], images: [] } : {}) });
     try {
       let id = this.#state.activeId;
       const named = this.mentioned(message)?.id;
@@ -656,7 +684,23 @@ export class ConversationsController {
         }
         imageIds.push(u.body.image.id);
       }
-      const body = { runId, message, ...(queuedKey ? { queuedKey } : {}), ...(this.#state.model ? { model: this.#state.model } : {}), ...(agentForRun ? { agentId: agentForRun } : {}), ...(imageIds.length ? { images: imageIds } : {}) };
+      // CHAT-VOICE-01: the recording is saved with the chat and written out; the words become the message.
+      let voiceId: string | undefined;
+      if (voice) {
+        const u = await this.call('POST', `/api/chat/conversations/${id}/voice`, { data: voice.data, seconds: voice.seconds });
+        if (!this.live() || seq !== this.#openSeq) return;
+        if (u.status !== 201 || !record(u.body) || !record(u.body.voice) || typeof u.body.voice.id !== 'string') {
+          this.publish({ starting: false, turns: this.#state.turns.filter(t => t !== optimistic), notice: `The voice message could not be sent${record(u.body) && typeof u.body.error === 'string' ? `: ${u.body.error}` : '.'}` });
+          return;
+        }
+        voiceId = u.body.voice.id;
+        const words = typeof u.body.text === 'string' ? u.body.text.trim() : '';
+        message = words ? words.slice(0, MAX_MESSAGE) : VOICE_MESSAGE;
+        const placed = Object.freeze({ ...optimistic, content: message, parts: [{ kind: 'voice' as const, id: voiceId, seconds: Math.round(voice.seconds * 10) / 10, from: 'owner' as const }] });
+        this.publish({ turns: this.#state.turns.map(t => t === optimistic ? placed : t) });
+        optimistic = placed;
+      }
+      const body = { runId, message, ...(voiceId ? { voice: voiceId } : {}), ...(queuedKey ? { queuedKey } : {}), ...(this.#state.model ? { model: this.#state.model } : {}), ...(agentForRun ? { agentId: agentForRun } : {}), ...(imageIds.length ? { images: imageIds } : {}) };
       // CHAT-BUILD-01: a lost answer is retried with the same runId; the server returns the accepted turn instead of a second one.
       let r: Awaited<ReturnType<typeof this.call>> | undefined;
       for (let attempt = 0; !r; attempt++) {
