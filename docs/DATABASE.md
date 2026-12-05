@@ -233,6 +233,17 @@ spawn_position TEXT (JSON)
 
 ---
 
+## Phone link
+
+Migration `183_phone_link.sql`: `phone_identity` (the computer's phone-link
+key), `phone_devices` (paired phones; keys and push tokens encrypted),
+`phone_settings` and `phone_approvals_shown` (which approvals each phone was
+shown). `phone_approvals_shown` also records each new computer of the account
+that was shown to a phone as `join:<device id>`: a phone may allow or refuse
+only a computer it was shown (`computer.decide`). No new table or column.
+
+---
+
 ## Security
 
 ### credentials

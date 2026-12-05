@@ -40,6 +40,7 @@ import dev.girru.app.screens.PhoneTabs
 import dev.girru.app.web.NativeBridge
 import dev.girru.app.web.WebHost
 import dev.girru.app.web.WebOrigin
+import dev.girru.app.link.ComputerJoinRequest
 import java.security.GeneralSecurityException
 import java.security.ProviderException
 
@@ -135,6 +136,21 @@ class MainActivity : AppCompatActivity(), NativeBridge.Handler {
             promptedThisForeground = true
             unlock()
         }
+        openComputerFromNotice()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        openComputerFromNotice()
+    }
+
+    /** PHONE-JOIN-01: a tapped `computer.join` notice opens Approvals with that computer; nothing is answered here. */
+    private fun openComputerFromNotice() {
+        val id = intent?.getStringExtra(EXTRA_COMPUTER_ID)?.takeIf { ComputerJoinRequest.DEVICE_ID.matches(it) } ?: return
+        val t = tabs ?: return
+        intent.removeExtra(EXTRA_COMPUTER_ID)
+        t.openComputer(id)
     }
 
     override fun onStop() {
@@ -433,7 +449,9 @@ class MainActivity : AppCompatActivity(), NativeBridge.Handler {
         webView = view
         // The page's own terminal requests ask for the same check.
         app.terminalCheck = { reason, done -> ask(LockPolicy.Prompt.CONFIRM, getString(R.string.confirm_title), reason, done) }
-        tabs = PhoneTabs(this, view, app.session, ::decideFromList, ::openTerminal).also {
+        tabs = PhoneTabs(this, view, app.session, ::decideFromList, ::openTerminal) { reason, done ->
+            ask(LockPolicy.Prompt.CONFIRM, getString(R.string.confirm_title), reason, done)
+        }.also {
             webContainer.addView(it, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
         webHost = WebHost(view, origin, app.content, ::openExternal, ::onRendererGone)
@@ -587,5 +605,10 @@ class MainActivity : AppCompatActivity(), NativeBridge.Handler {
         } catch (e: ActivityNotFoundException) {
             startActivity(Intent(Settings.ACTION_SETTINGS))
         }
+    }
+
+    companion object {
+        /** A waiting computer's device id, from a tapped `computer.join` notice. */
+        const val EXTRA_COMPUTER_ID = "dev.girru.app.COMPUTER_ID"
     }
 }

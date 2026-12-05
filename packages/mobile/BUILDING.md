@@ -13,7 +13,7 @@ check it.
 | Relay (stateless pass-through, stores nothing) | `packages/relay` | Done. 29 tests. Deployed at `wss://relay.girru.net/v1`. Protocol and threat model: `packages/relay/PROTOCOL.md`. |
 | Computer side of the link | `packages/backend/src/phone` | Done. Pairing with a QR code that renews every 2 minutes, 6-digit check code bound to a computer challenge, Allow / Don't allow, forget one / forget all, relay connection, signed phone commands (chats, send + live reply, stop, approvals with full view, tasks, schedules, team). 72 tests. See `packages/backend/src/phone/README.md`. |
 | Pairing screens on the computer | `packages/core-ui/src/Phone*.tsx`, `phone.ts`, `qr-code.ts` | Done. Last setup step "Girru on your phone", the phone button next to your name in the sidebar, Settings › Phone, the Allow dialog, the new-phone notice. Own QR encoder (no library). |
-| iPhone app | `packages/mobile/ios` | Builds for the simulator and the device (build Mac). Pairing over the relay works on the simulator. After pairing: four places (Chat is the computer's chat page through the session; Tasks, Approvals, Team are the app's own screens). Core checks: `swift run CoreChecks` 359. **Not run on a real iPhone yet.** |
+| iPhone app | `packages/mobile/ios` | Builds for the simulator and the device (build Mac). Pairing over the relay works on the simulator. After pairing: four places (Chat is the computer's chat page through the session; Tasks, Approvals, Team are the app's own screens). Core checks: `swift run CoreChecks` 405. **Not run on a real iPhone yet.** |
 | Android app | `packages/mobile/android` | Pairing over the relay works (build Mac). The session, the four places and the chat page through the session are written; **the newest code is not compiled yet** (no Android tools on the computer that wrote it). |
 
 Both apps pair through the relay. Only the chat is the computer's own page
@@ -74,7 +74,7 @@ Install the JavaScript packages the usual way for this repository (root,
 ```bash
 cd packages/relay && node --import tsx --test test/*.test.mjs        # 29 pass
 cd ../backend && node --import tsx --test test/phone-protocol.test.mjs test/phone-api.test.mjs test/phone-link-e2e.test.mjs   # phone link
-cd ../mobile/ios && swift run CoreChecks                              # 301 pass
+cd ../mobile/ios && swift run CoreChecks                              # 405 pass
 ```
 
 `phone-link-e2e` starts a relay on 127.0.0.1 and a fake phone made from the

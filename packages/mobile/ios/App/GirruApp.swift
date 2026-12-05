@@ -55,7 +55,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         // Only a lookup key: queueDecision acts on it only if the extension
         // recorded it from a verified notice. Category and kind are ignored.
         let approvalId = response.notification.request.content.userInfo[NoticeCategory.approvalIdKey] as? String
+        // PHONE-JOIN-01: a waiting computer only opens Approvals; Allow is pressed there, after Face ID.
+        let computerId = response.notification.request.content.userInfo[NoticeCategory.computerIdKey] as? String
         Task { @MainActor in
+            if let computerId { NotificationCenter.default.post(name: .girruOpenComputerJoin, object: computerId) }
             if let approvalId, action == NoticeCategory.approveAction || action == NoticeCategory.denyAction {
                 self.model.queueDecision(approvalId: approvalId, approve: action == NoticeCategory.approveAction)
             }

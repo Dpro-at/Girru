@@ -263,6 +263,26 @@ final class AppModel: ObservableObject {
         return r
     }
 
+    /// PHONE-JOIN-01: Allow asks Face ID right before the key signs (D3); Not me
+    /// only removes, so the app lock is enough. Sends exactly the code and key shown.
+    /// Allow with the picked number (Face ID first), or Not me with `number` nil.
+    func decideComputer(_ request: ComputerJoinRequest, number: Int?) async -> ComputerJoinResult {
+        let allow = number != nil
+        guard let computer else { return .computerOff }
+        guard lock.isUnlocked, var context = lock.context else { return .cancelled }
+        if allow {
+            guard let fresh = await lock.confirmSensitive(reason: "Allow “\(request.label)” to open your work") else { return .cancelled }
+            context = fresh
+        }
+        do {
+            let r = try await call(try CommandBody.computerDecide(request, number: number), computer: computer, context: context)
+            if r.ok { recordAuthenticatedUse() }
+            return ComputerJoinResult.from(ok: r.ok, error: r.error, request: request, allow: allow)
+        } catch {
+            return .computerOff
+        }
+    }
+
     /// Approve or Deny on the Approvals screen: the same steps as a notification
     /// button (full view first when the preview was cut short), and Approve asks
     /// Face ID again right before the key signs.
