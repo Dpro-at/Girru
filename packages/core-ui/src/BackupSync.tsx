@@ -4,6 +4,7 @@ import {UiIcon} from './ui-icons';
 import {ContextMenu,Sheet,useMenu} from './desktop-ui';
 import {backupWhen,lastSyncWords,SYNC_CHANGED_EVENT} from './SettingsBackups';
 import type {SyncStatus} from './SettingsBackups';
+import {UnlockSheet} from './SettingsDatabase';
 export type {SyncStatus};
 
 export type SyncOrigin={computer:string;instance:string};
@@ -98,7 +99,7 @@ type JoinAnswer={result:'brought';from:SyncOrigin|null;restarting:boolean}|{resu
  * it is always the latest. When the first computer does not sync, nothing shows.
  */
 export function JoinBring({client}:{client:SessionClient}){
- const [step,setStep]=useState<JoinStep|null>(null);
+ const [step,setStep]=useState<JoinStep|null>(null),[unlock,setUnlock]=useState(false);
  const look=useCallback(async()=>{const r=await client.request({method:'GET',path:'/api/backups/join'});const f=r.status===200?(r.body as {from:JoinFrom|null}).from:null;if(f)setStep(s=>s??{from:f,phase:'bringing'});},[client]);
  useEffect(()=>{void look().catch(()=>{});const on=()=>{void look().catch(()=>{});};window.addEventListener(COMPUTER_JOINED_EVENT,on);return()=>window.removeEventListener(COMPUTER_JOINED_EVENT,on);},[look]);
  const asking=step?.phase==='bringing'||step?.phase==='waiting';
@@ -120,8 +121,9 @@ export function JoinBring({client}:{client:SessionClient}){
   void go();
   return()=>{stopped=true;window.clearTimeout(timer);};
  },[step?.phase,step?.from.deviceId,client]);
+ if(unlock)return <UnlockSheet client={client} onClose={()=>setUnlock(false)}/>;
  if(!step)return null;
- if(step.phase==='failed')return <Sheet title="Your data did not come over" onClose={()=>setStep(null)} actions={<><button type="button" onClick={()=>setStep(null)}>Not now</button><button type="button" className="primary" onClick={()=>setStep({from:step.from,phase:'bringing'})}>Try again</button></>}>
+ if(step.phase==='failed')return <Sheet title="Your data did not come over" onClose={()=>setStep(null)} actions={<><button type="button" onClick={()=>setStep(null)}>Not now</button><button type="button" onClick={()=>{setStep(null);setUnlock(true);}}>Use your recovery key…</button><button type="button" className="primary" onClick={()=>setStep({from:step.from,phase:'bringing'})}>Try again</button></>}>
   <p>{step.note}</p><p className="fine-print">Nothing changed on this computer. You can also bring it later from Settings › Backups on {step.from.label}.</p>
  </Sheet>;
  if(step.phase==='restarting')return <Sheet title="Your data is here" onClose={()=>{}}>

@@ -20,6 +20,7 @@
  *   POST   /api/backups/online/own-user { placeId } DB2: make the Girru-only user; returns its new place id
  *   POST   /api/backups/online/full-copy DB2 step 3: put the first (or a fresh) locked full copy on the server
  *   GET    /api/backups/online/recovery-key DB2 step 4: the key, to keep safe (owner only)
+ *   POST   /api/backups/online/unlock { placeId, key } DB4 1b: no other computer is on; open the work with the recovery key
  */
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { execFile } from 'node:child_process';
@@ -69,6 +70,11 @@ export async function backupRoutes(fastify: FastifyInstance) {
   const onlineFail = (reply: FastifyReply, err: unknown, what: string) => {
     const code = err instanceof Error ? err.message.split(':')[0] : '';
     if (code === 'online_already_on') return reply.code(409).send({ error: 'Your work is already kept online', code });
+    if (code === 'online_key_invalid') return reply.code(400).send({ error: 'That is not a recovery key. It has 13 groups of 4 letters and numbers.', code });
+    if (code === 'online_wrong_key') return reply.code(400).send({ error: 'This recovery key does not open the work on that server.', code });
+    if (code === 'online_no_full_copy') return reply.code(404).send({ error: 'No work is kept online in that server folder.', code });
+    if (code === 'online_join_waiting_for_restart') return reply.code(409).send({ error: 'Start Girru again to finish opening your work.', code });
+    if (code === 'online_place_invalid') return reply.code(400).send({ error: 'Choose your server', code });
     return fail(reply, err, what);
   };
   fastify.get('/api/backups/online', async (request, reply) => {
@@ -115,6 +121,14 @@ export async function backupRoutes(fastify: FastifyInstance) {
   });
   fastify.post('/api/backups/online/full-copy', async (request, reply) => {
     try { getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; const { sendOnlineFullCopy } = await import('../../services/online/runtime.js'); await sendOnlineFullCopy(); return (await online()).view(); } catch (err) { return onlineFail(reply, err, 'Send your work'); }
+  });
+  fastify.post<{ Body: { placeId?: unknown; key?: unknown } | undefined }>('/api/backups/online/unlock', async (request, reply) => {
+    try {
+      const userId = getUserIdFromRequest(request); if (!sqliteOnly(reply)) return;
+      const { unlockWithRecoveryKey } = await import('../../services/online/runtime.js');
+      const r = await unlockWithRecoveryKey(request.body?.placeId, request.body?.key, userId);
+      return { undoId: r.undoId, restarting: requestRestart() };
+    } catch (err) { return onlineFail(reply, err, 'Unlock'); }
   });
   fastify.get('/api/backups/online/recovery-key', async (request, reply) => {
     try { getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; void reply.header('Cache-Control', 'no-store'); const { onlineRecoveryKey } = await import('../../services/online/runtime.js'); return { key: await onlineRecoveryKey() }; } catch (err) { return onlineFail(reply, err, 'Recovery key'); }

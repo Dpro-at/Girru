@@ -80,7 +80,7 @@ Use these MCP tools through the owner's authenticated local session.
 - `servers` lists the SFTP and folder places that can keep the work online (never a sign-in). `check` (placeId) signs in and tests that Girru can write there; it also says when the sign-in is root or sudo.
 - Only when the owner asks: `send_now` sends what waits and brings other computers' changes; `full_copy` puts a fresh locked full copy on the server for a new computer.
 - Only when the owner asked for that exact step, with `confirmed: true`: `turn_on` (placeId; check it first), `own_user` (placeId; makes a Girru-only user on a server signed in as root or sudo, which is safer, and returns a new place to turn on with) and `stop` (the work here stays as it is).
-- The recovery key opens the work if every computer is lost. Only the owner sees it, in Settings › Database; never ask for it or repeat it. A new computer opens the same work when the owner signs in there and presses Allow on a computer they already use; there is no tool for it.
+- The recovery key opens the work if every computer is lost. Only the owner sees it, in Settings › Database; never ask for it or repeat it. A new computer opens the same work when the owner signs in there and presses Allow on a computer they already use. If none of their other computers is on, the owner adds the server again and types the recovery key in Settings › Database (Unlock it with your recovery key…). There is no tool for either.
 
 ## Backups (tool `workspace_backups`, Settings › Backups)
 

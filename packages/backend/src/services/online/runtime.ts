@@ -8,6 +8,7 @@ import path from 'node:path';
 import { dataRoot, mainDatabasePath } from '../../config/data-root.js';
 import { getDatabase } from '../../db/database.js';
 import { adoptOnlinePlace, forgetOnlineKey, onlinePlace, openOnlineFolder, openOnlineFolderOn, placeSignIn, readOnlineKey, storeOnlineKey, withPlaceSignIn, type Destination } from '../backup-destinations.js';
+import Database from 'better-sqlite3';
 import { bringFullCopy, sendFullCopy } from './full-copy.js';
 import { checkedHandover, newComputerId, writeJoinNote, ONLINE_JOIN_FILE, PENDING_SUFFIX, type OnlineHandover } from './join.js';
 import { OnlineWorkspace } from './service.js';
@@ -52,7 +53,17 @@ export async function onlineRecoveryKey(): Promise<string> {
   const c = onlineWorkspace().config();
   if (!c) throw new Error('online_not_on');
   const key = await readOnlineKey(c.keyCredentialId);
-  try { return key.toString('base64url').match(/.{1,4}/g)!.join('-'); } finally { key.fill(0); }
+  try { return formatRecoveryKey(key); } finally { key.fill(0); }
+}
+
+// The recovery key is written down by hand: letters and digits only, no O/I/L/U, in groups of 4.
+const B32 = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+/** 32 bytes → 52 characters in 13 groups of 4, e.g. 7K3M-…; never contains '-' inside a group. */
+export function formatRecoveryKey(key: Buffer): string {
+  let bits = 0, value = 0, out = '';
+  for (const byte of key) { value = (value << 8) | byte; bits += 8; while (bits >= 5) { out += B32[(value >>> (bits - 5)) & 31]; bits -= 5; } value &= (1 << bits) - 1; }
+  if (bits > 0) out += B32[(value << (5 - bits)) & 31];
+  return out.match(/.{1,4}/g)!.join('-');
 }
 
 // --- the first computer: prepare, then hand over ------------------------------
@@ -102,6 +113,69 @@ let joining: Promise<{ computerId: string; undoId: string }> | null = null;
 export function joinFromOnline(raw: unknown, ownerId: string): Promise<{ computerId: string; undoId: string }> {
   joining ??= joinOnce(raw, ownerId).finally(() => { joining = null; });
   return joining;
+}
+
+/** The recovery key as Girru shows it (13 groups of 4), back to the key. Case, spaces, dashes and O/I/L mix-ups are forgiven. */
+export function parseRecoveryKey(text: unknown): Buffer {
+  if (typeof text !== 'string' || text.length > 200) throw new Error('online_key_invalid');
+  const clean = text.toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
+  if (clean.length !== 52 || [...clean].some((c) => !B32.includes(c))) throw new Error('online_key_invalid');
+  let bits = 0, value = 0; const out: number[] = [];
+  for (const c of clean) { value = (value << 5) | B32.indexOf(c); bits += 5; if (bits >= 8) { out.push((value >>> (bits - 8)) & 255); bits -= 8; } value &= (1 << bits) - 1; }
+  if (out.length !== 32 || value !== 0) throw new Error('online_key_invalid');
+  return Buffer.from(out);
+}
+
+/** The account's owner inside the brought copy (the oldest active owner). */
+export function ownerInCopy(file: string): string {
+  const db = new Database(file, { readonly: true, fileMustExist: true });
+  try {
+    const r = db.prepare("SELECT id FROM users WHERE role = 'owner' AND status = 'active' ORDER BY created_at, id LIMIT 1").get() as { id: string } | undefined;
+    if (!r) throw new Error('online_join_failed: no owner in the copy');
+    return r.id;
+  } finally { db.close(); }
+}
+
+/**
+ * DB4 1b: none of the owner's other computers is on. The owner added the server again
+ * on this computer (Settings › Backups places) and typed the recovery key: bring the
+ * full copy from there and open it on the next start, like a join.
+ */
+export function unlockWithRecoveryKey(placeId: unknown, recoveryKey: unknown, ownerId: string): Promise<{ computerId: string; undoId: string }> {
+  joining ??= recoverOnce(placeId, recoveryKey, ownerId).finally(() => { joining = null; });
+  return joining;
+}
+
+async function recoverOnce(placeId: unknown, recoveryKey: unknown, ownerId: string): Promise<{ computerId: string; undoId: string }> {
+  if (typeof placeId !== 'string') throw new Error('online_place_invalid');
+  if (onlineWorkspace().config()) throw new Error('online_already_on');
+  const key = parseRecoveryKey(recoveryKey);
+  try {
+    if (fs.existsSync(path.join(dataRoot(), ONLINE_JOIN_FILE))) throw new Error('online_join_waiting_for_restart');
+    const dest = await onlinePlace(placeId);
+    const pending = mainDatabasePath() + PENDING_SUFFIX;
+    fs.rmSync(pending, { force: true });
+    const computerId = newComputerId();
+    // The key is checked against the server before anything changes here.
+    const folder = await openOnlineFolder(dest.id);
+    let undoId = '';
+    let keyCredentialId: string | null = null;
+    try {
+      const { readFullCopyNote } = await import('./full-copy.js');
+      if (!(await readFullCopyNote(folder, key))) throw new Error('online_no_full_copy');
+      const { backUpNow } = await import('../backups.js');
+      undoId = (await backUpNow('before-restore')).id;
+      await bringFullCopy(folder, key, pending, computerId);
+      const ownerFrom = ownerInCopy(pending);
+      keyCredentialId = await storeOnlineKey('', key);
+      writeJoinNote(dataRoot(), { ownerFrom, ownerTo: ownerId, config: { placeId: dest.id, computerId, keyCredentialId, since: new Date().toISOString() } });
+      return { computerId, undoId };
+    } catch (e) {
+      fs.rmSync(pending, { force: true });
+      if (keyCredentialId) await forgetOnlineKey(keyCredentialId).catch(() => undefined);
+      throw e;
+    } finally { await folder.close().catch(() => undefined); }
+  } finally { key.fill(0); }
 }
 
 async function joinOnce(raw: unknown, ownerId: string): Promise<{ computerId: string; undoId: string }> {

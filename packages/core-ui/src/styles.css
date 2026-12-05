@@ -4703,3 +4703,8 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .db-panel dt { color:var(--muted); }
 .db-panel dd { margin:0; }
 .db-panel-acts { display:flex; justify-content:flex-end; gap:6px; }
+
+/* REMOTE-DB-01 DB4 1b: Unlock your work */
+.db-key-field { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; font-size: 12.5px; color: var(--muted, #9aa3ad); }
+.db-key-field input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .04em; text-transform: uppercase; }
+.db-empty .link-button { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; }
