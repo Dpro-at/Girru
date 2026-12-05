@@ -21,7 +21,7 @@ import { bootstrapSecrets, SecretsBootstrapError } from './secrets-bootstrap.js'
 import { checkIsolatedServerEnv, ISOLATED_ENV } from './isolation.js';
 import { checkIsolatedTree } from './isolated-tree.js';
 import { existsSync } from 'node:fs';
-import { dataRoot } from './data-root.js';
+import { dataRoot, mainDatabasePath } from './data-root.js';
 import { applyPendingRestore, RESTORE_MARKER } from '../services/backups.js';
 
 if (process.env[ISOLATED_ENV] === '1') {
@@ -42,6 +42,14 @@ if (process.env[ISOLATED_ENV] === '1') {
 if (existsSync(path.join(dataRoot(), RESTORE_MARKER))) {
   const done = await applyPendingRestore();
   if (done) console.log(done.ok ? `[Backups] Restored backup ${done.id}` : `[Backups] Restore of ${done.id} failed: ${done.error}`);
+}
+// REMOTE-DB-01: the owner's work brought from their server on first run takes the database's place now.
+{
+  const { ONLINE_JOIN_FILE, applyPendingOnlineJoin } = await import('../services/online/join.js');
+  if (existsSync(path.join(dataRoot(), ONLINE_JOIN_FILE))) {
+    const r = applyPendingOnlineJoin(dataRoot(), mainDatabasePath());
+    if (r) console.log(r.ok ? '[Online] Opened your work from your server' : `[Online] Opening your work from your server failed: ${r.error}`);
+  }
 }
 
 try {

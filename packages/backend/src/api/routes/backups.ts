@@ -12,6 +12,10 @@
  *   POST   /api/backups/sync         { keep?: 'here' | 'there' } sync now (may restart to bring newer data); { onlySend: true } never brings (MCP)
  *   PUT    /api/backups/destinations/:destId/sync  { on } only one place syncs; returns the previous one for Undo
  *   PUT    /api/backups/destinations/:destId/folder { folder } where that place keeps backups (checked before saved)
+ *   GET    /api/backups/online       REMOTE-DB-01: is the work kept online, last sent / received, waiting changes, problem
+ *   POST   /api/backups/online       { placeId } keep the work online on the owner's server (SFTP) or folder
+ *   POST   /api/backups/online/send  send what is waiting and look for other computers' changes now
+ *   DELETE /api/backups/online       stop keeping it online (the work here stays as it is)
  */
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { execFile } from 'node:child_process';
@@ -54,6 +58,34 @@ export async function backupRoutes(fastify: FastifyInstance) {
 
   fastify.put<{ Body: { keepDays?: unknown } | undefined }>('/api/backups/retention', async (request, reply) => {
     try { getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; return await setBackupKeepDays(request.body?.keepDays); } catch (err) { return fail(reply, err, 'Retention'); }
+  });
+
+  // REMOTE-DB-01: the workspace kept online on the owner's own server.
+  const online = async () => (await import('../../services/online/runtime.js')).onlineWorkspace();
+  const onlineFail = (reply: FastifyReply, err: unknown, what: string) => {
+    const code = err instanceof Error ? err.message.split(':')[0] : '';
+    if (code === 'online_already_on') return reply.code(409).send({ error: 'Your work is already kept online', code });
+    return fail(reply, err, what);
+  };
+  fastify.get('/api/backups/online', async (request, reply) => {
+    try { getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; return (await online()).view(); } catch (err) { return onlineFail(reply, err, 'Online status'); }
+  });
+  fastify.post<{ Body: { placeId?: unknown } | undefined }>('/api/backups/online', async (request, reply) => {
+    try {
+      getUserIdFromRequest(request);
+      if (!sqliteOnly(reply)) return;
+      const placeId = request.body?.placeId;
+      if (typeof placeId !== 'string') return reply.code(400).send({ error: 'Choose your server', code: 'invalid_place' });
+      const { onlinePlace } = await import('../../services/backup-destinations.js');
+      await onlinePlace(placeId);
+      return await (await online()).turnOn(placeId);
+    } catch (err) { return onlineFail(reply, err, 'Keep online'); }
+  });
+  fastify.post('/api/backups/online/send', async (request, reply) => {
+    try { getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; const w = await online(); await w.roundNow(); return w.view(); } catch (err) { return onlineFail(reply, err, 'Send now'); }
+  });
+  fastify.delete('/api/backups/online', async (request, reply) => {
+    try { getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; return await (await online()).turnOff(); } catch (err) { return onlineFail(reply, err, 'Stop online'); }
   });
 
   // Off-site destinations (BACKUP-02): the places encrypted backups are copied to.
