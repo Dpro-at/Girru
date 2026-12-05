@@ -149,6 +149,7 @@ import { worldBuilderRoutes } from './routes/world-builder.js';
 import { extensionsRoutes } from './routes/extensions.js';
 import { systemRoutes } from './routes/system.js';
 import { appUpdateRoutes } from './routes/app-updates.js';
+import { voiceSettingsBridgeRoutes } from './routes/voice-settings-bridge.js';
 import {loadCallCenterRuntime} from '../services/call-center-runtime.js';
 import { agentFilesRoutes } from './routes/agent-files.js';
 import { agentPackagesRoutes } from './routes/agent-packages.js';
@@ -524,6 +525,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
   const callCenter=await loadCallCenterRuntime().catch(()=>{fastify.log.warn('Call Center is unavailable; add it again from the Store.');return null;});
   if(callCenter)await fastify.register(async scope=>{scope.addHook('onRequest',async()=>callCenter.check());await callCenter.routes.registerTelephonyRoutes(scope);});
   await fastify.register(appUpdateRoutes()); // Settings › About and updates (owner)
+  await fastify.register(voiceSettingsBridgeRoutes()); // VOICE-SETTINGS-02: agents reach Settings › Voice (owner only)
   await fastify.register(systemRoutes);        // ⚙️ System Operations (Restart, Shutdown)
   await fastify.register(agentFilesRoutes);    // 📝 Agent Files (PERSONALITY.md + MEMORY.md)
   await fastify.register(agentPackagesRoutes); // STORE-MAP-01 P5: agent packages (GIRRU_STORE_P5)
