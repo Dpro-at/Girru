@@ -252,6 +252,7 @@ async function startLocal() {
     appOrigin = started.origin;
     startupStatus('Opening your workspace…');
     await mainWindow.loadURL(started.url);
+    keepSetupCode();
     updater?.startedFine(); // STORE-MAP-01 P3: this version works, the one it replaced can go
     if (dev && !devWatchers.length) watchForDevChanges(payload);
   } catch (error) {
@@ -263,6 +264,21 @@ async function startLocal() {
     const earlier = problem?.kind === 'migration_failed' ? updater?.previous() : null;
     await showPage('failed.html', problem ? { ...failedParams(problem), ...(earlier ? { previous: earlier.version } : {}) } : { reason: error.message });
   }
+}
+
+// The window drops the one-time setup code from its address once read, so a reload (or a dev live
+// reload) would ask the owner to paste a code. Until the owner exists, hand the reloaded page a fresh one.
+// Local engine only: a server opened with Connect gets its code from that server.
+const setupCodeKept = new WeakSet();
+function keepSetupCode() {
+  const contents = mainWindow?.webContents;
+  if (!contents || setupCodeKept.has(contents)) return;
+  setupCodeKept.add(contents);
+  contents.on('did-navigate', (_event, url) => {
+    if (!runtime || !appOrigin || url !== `${appOrigin}/`) return;
+    const code = require('./setup-code.cjs').issueSetupCode(dataDir());
+    if (code && !contents.isDestroyed()) void contents.loadURL(`${appOrigin}/#setup=${code}`);
+  });
 }
 
 async function startRemote(origin) {
@@ -281,12 +297,6 @@ async function stopLocal() {
 // A failure while choosing or preparing the workspace shows the failed page instead of leaving the start page waiting.
 /** Dev mode: a saved backend file restarts the engine; a saved desktop file relaunches the app. UI files reload through Vite. */
 function watchForDevChanges(payload) {
-  // A live reload drops the one-time setup code from the address; until the owner exists, hand the reloaded page a fresh one.
-  mainWindow?.webContents.on('did-navigate', (_event, url) => {
-    if (!appOrigin || url !== `${appOrigin}/`) return;
-    const code = require('./setup-code.cjs').issueSetupCode(dataDir());
-    if (code) void mainWindow.loadURL(`${appOrigin}/#setup=${code}`);
-  });
   devWatchers.push(devModule.watchSources({ dirs: [path.join(payload.backendDir, 'src')], onChange: files => {
     if (quitting || !runtime) return;
     log?.write(`dev: ${files.length} backend file(s) changed; restarting the engine`);
