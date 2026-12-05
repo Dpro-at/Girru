@@ -3,7 +3,7 @@
 // No network: the store repository is a fake. Run: node --import tsx --test test/store-look.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,writeFileSync,readFileSync,existsSync,rmSync} from 'node:fs';
+import {mkdtempSync,existsSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
@@ -11,7 +11,7 @@ import {createHash} from 'node:crypto';
 const backend=process.cwd(),root=mkdtempSync(join(tmpdir(),'ap-store-look-'));
 process.env.AGENT_PLAYER_DATA_DIR=join(root,'.data');process.env.HOME=root;
 const {parseStoreIndex}=await import(join(backend,'src/services/store-index.ts'));
-const {storeMedia}=await import(join(backend,'src/services/store-media.ts'));
+const {storeMedia,forgetStoreMedia}=await import(join(backend,'src/services/store-media.ts'));
 const {makerName}=await import(join(backend,'src/services/store-catalogue.ts'));
 const {storeResponse}=await import(join(backend,'../core-ui/src/apps-contract.js'));
 test.after(()=>rmSync(root,{recursive:true,force:true}));
@@ -36,24 +36,22 @@ test('index keeps checked pictures, cover first, and drops bad ones without hidi
 
 test('a picture is served only when the index lists its checksum, and only if size and sha256 match',async()=>{
  const repo=async()=>({index:index([{path:'apps/browser/media/cover-v1.jpg',sha256:sha,size:bytes.length,type:'image/jpeg',alt:''}]),asOf:null,fresh:true});
- const dir=join(root,'media');let calls=[];
+ let calls=[];forgetStoreMedia();
  const fetch=async(url)=>{calls.push(url);return {ok:true,headers:{get:()=>String(bytes.length)},arrayBuffer:async()=>bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length)};};
- assert.equal(await storeMedia('f'.repeat(64),{repo,fetch,dir}),null,'unlisted checksum');
- assert.equal(await storeMedia('../x',{repo,fetch,dir}),null,'not a checksum');
+ assert.equal(await storeMedia('f'.repeat(64),{repo,fetch}),null,'unlisted checksum');
+ assert.equal(await storeMedia('../x',{repo,fetch}),null,'not a checksum');
  assert.equal(calls.length,0);
- const got=await storeMedia(sha,{repo,fetch,dir});
+ // A wrong or oversized download is refused and not kept.
+ const wrong=async()=>({ok:true,headers:{get:()=>null},arrayBuffer:async()=>new TextEncoder().encode('other bytes!!!!!!').buffer});
+ assert.equal(await storeMedia(sha,{repo,fetch:wrong}),null);
+ const huge=async()=>({ok:true,headers:{get:()=>String(5*1024*1024)},arrayBuffer:async()=>{throw new Error('must not read');}});
+ assert.equal(await storeMedia(sha,{repo,fetch:huge}),null);
+ const got=await storeMedia(sha,{repo,fetch});
  assert.deepEqual(got,{type:'image/jpeg',data:bytes.toString('base64')});
  assert.match(calls[0],/\/apps\/browser\/media\/cover-v1\.jpg$/);
- assert.ok(existsSync(join(dir,sha)),'a checked copy is kept');
- // Kept copy: no second download (works without internet).
- assert.deepEqual(await storeMedia(sha,{repo,fetch:async()=>{throw new Error('offline');},dir}),got);
- // A tampered kept copy is not served; a wrong download is refused and not kept.
- writeFileSync(join(dir,sha),'tampered');
- const wrong=async()=>({ok:true,headers:{get:()=>null},arrayBuffer:async()=>new TextEncoder().encode('other bytes!!!!!!').buffer});
- assert.equal(await storeMedia(sha,{repo,fetch:wrong,dir}),null);
- assert.equal(readFileSync(join(dir,sha),'utf8'),'tampered');
- const huge=async()=>({ok:true,headers:{get:()=>String(5*1024*1024)},arrayBuffer:async()=>{throw new Error('must not read');}});
- assert.equal(await storeMedia(sha,{repo,fetch:huge,dir}),null);
+ // Kept in memory: no second download; nothing is written to the data folder.
+ assert.deepEqual(await storeMedia(sha,{repo,fetch:async()=>{throw new Error('offline');}}),got);
+ assert.equal(existsSync(join(root,'.data','store-media')),false);
 });
 
 test('coding-app sources read as their makers; unknown sources keep their name',()=>{
