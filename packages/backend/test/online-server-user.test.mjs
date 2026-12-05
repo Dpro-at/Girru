@@ -4,7 +4,7 @@
 // Run: node --import tsx --test test/online-server-user.test.mjs
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, statSync, rmSync, existsSync, chmodSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, statSync, rmSync, existsSync, chmodSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -55,7 +55,8 @@ test('the script makes a user that owns only the folder and can only move files'
   assert.match(r.stdout, /GIRRU_OK/, r.stderr);
   const calls = readFileSync(log, 'utf8');
   assert.match(calls, new RegExp(`useradd --system --home-dir ${home} --shell /bin/sh girru-online`));
-  assert.match(calls, new RegExp(`chown -R girru-online ${home}`));
+  assert.match(calls, new RegExp(`chown -h girru-online ${home}`));
+  assert.ok(!calls.includes('chown -R'), 'ownership is never changed through links');
   const keys = readFileSync(join(home, '.ssh', 'authorized_keys'), 'utf8');
   assert.match(keys, /^restrict,command="\/[^"]*sftp-server" ssh-ed25519 /);
   assert.equal(keys.trim().split('\n').length, 1, 'only Girru\'s new key');
@@ -74,6 +75,30 @@ test('a user of that name living elsewhere is never taken over', () => {
   if (r.stdout.includes('GIRRU_NO_SFTP')) return;
   assert.match(r.stdout, /GIRRU_USER_ELSEWHERE/);
   assert.equal(existsSync(join(home, '.ssh')), false);
+});
+
+test('a planted link or a folder others can change stops the script before anything is written', () => {
+  const bin = join(dir, 'stub-bin3');
+  mkdirSync(bin, { recursive: true });
+  for (const [n, b] of [['id', 'exit 1'], ['useradd', 'exit 0'], ['chown', 'exit 0'], ['getent', 'exit 2']]) { writeFileSync(join(bin, n), `#!/bin/sh\n${b}\n`); chmodSync(join(bin, n), 0o755); }
+  const run = (home) => spawnSync('/bin/sh', ['-s'], { input: U.makeUserScript(home, KEY), env: { PATH: `${bin}:/usr/bin:/bin` }, encoding: 'utf8' }).stdout;
+  // The home itself is a link to somewhere else.
+  const target = join(dir, 'precious'); mkdirSync(join(target, '.ssh'), { recursive: true });
+  writeFileSync(join(target, '.ssh', 'authorized_keys'), 'KEEP\n');
+  mkdirSync(join(dir, 'l1'), { recursive: true });
+  symlinkSync(target, join(dir, 'l1', 'girru-online'));
+  const out1 = run(join(dir, 'l1', 'girru-online'));
+  if (out1.includes('GIRRU_NO_SFTP')) return;
+  assert.match(out1, /GIRRU_UNSAFE_FOLDER/);
+  assert.equal(readFileSync(join(target, '.ssh', 'authorized_keys'), 'utf8'), 'KEEP\n');
+  // authorized_keys is a link.
+  const h2 = join(dir, 'l2', 'girru-online'); mkdirSync(join(h2, '.ssh'), { recursive: true });
+  symlinkSync(join(target, '.ssh', 'authorized_keys'), join(h2, '.ssh', 'authorized_keys'));
+  assert.match(run(h2), /GIRRU_UNSAFE_FOLDER/);
+  assert.equal(readFileSync(join(target, '.ssh', 'authorized_keys'), 'utf8'), 'KEEP\n');
+  // A parent anyone can write in (no sticky bit).
+  const open = join(dir, 'open'); mkdirSync(open); chmodSync(open, 0o777);
+  assert.match(run(join(open, 'girru-online')), /GIRRU_UNSAFE_FOLDER/);
 });
 
 const fakeSession = (answers, seen = []) => ({

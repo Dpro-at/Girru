@@ -26,15 +26,26 @@ export function keyIdOf(key: Buffer): Buffer {
 export function newOnlineKey(): Buffer { return randomBytes(32); }
 
 export function seal(key: Buffer, name: string, value: unknown): Buffer {
+  return sealBytes(key, name, gzipSync(Buffer.from(JSON.stringify(value), 'utf8')));
+}
+
+/** Lock raw bytes (a piece of the full copy, already compressed or not). */
+export function sealBytes(key: Buffer, name: string, bytes: Buffer): Buffer {
   if (key.length !== 32) throw new Error('online_key_invalid');
   const iv = randomBytes(IV);
   const c = createCipheriv('aes-256-gcm', key, iv, { authTagLength: TAG });
   c.setAAD(Buffer.from(name, 'utf8'));
-  const body = Buffer.concat([c.update(gzipSync(Buffer.from(JSON.stringify(value), 'utf8'))), c.final()]);
+  const body = Buffer.concat([c.update(bytes), c.final()]);
   return Buffer.concat([MAGIC, keyIdOf(key), iv, c.getAuthTag(), body]);
 }
 
 export function open<T = unknown>(key: Buffer, name: string, data: Buffer): T {
+  const plain = openBytes(key, name, data);
+  try { return JSON.parse(gunzipSync(plain, { maxOutputLength: 512 * 1024 * 1024 }).toString('utf8')) as T; }
+  catch { throw new SealError('damaged'); }
+}
+
+export function openBytes(key: Buffer, name: string, data: Buffer): Buffer {
   if (data.length < MAGIC.length + KID + IV + TAG || data.length > MAX_SEALED || !data.subarray(0, 4).equals(MAGIC)) throw new SealError('damaged');
   let o = 4;
   const kid = data.subarray(o, o += KID);
@@ -45,7 +56,6 @@ export function open<T = unknown>(key: Buffer, name: string, data: Buffer): T {
     const d = createDecipheriv('aes-256-gcm', key, iv, { authTagLength: TAG });
     d.setAAD(Buffer.from(name, 'utf8'));
     d.setAuthTag(tag);
-    const plain = Buffer.concat([d.update(data.subarray(o)), d.final()]);
-    return JSON.parse(gunzipSync(plain, { maxOutputLength: 512 * 1024 * 1024 }).toString('utf8')) as T;
+    return Buffer.concat([d.update(data.subarray(o)), d.final()]);
   } catch { throw new SealError('damaged'); }
 }

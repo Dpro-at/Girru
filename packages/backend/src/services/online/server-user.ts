@@ -23,7 +23,7 @@ const FOLDER_RE = /^\/(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+$/;
 const PUBKEY_RE = /^ssh-ed25519 [A-Za-z0-9+/]+=*(?: [A-Za-z0-9._@-]+)?$/;
 
 export class ServerUserError extends Error {
-  constructor(public code: 'no_commands' | 'not_allowed' | 'bad_folder' | 'no_sftp_program' | 'no_user_tool' | 'user_elsewhere' | 'failed', detail = '') { super(`server_user_${code}${detail ? ': ' + detail.slice(0, 160) : ''}`); }
+  constructor(public code: 'no_commands' | 'not_allowed' | 'bad_folder' | 'no_sftp_program' | 'no_user_tool' | 'user_elsewhere' | 'unsafe_folder' | 'failed', detail = '') { super(`server_user_${code}${detail ? ': ' + detail.slice(0, 160) : ''}`); }
 }
 
 /** Can this sign-in do everything on the server? (Only asks; changes nothing.) */
@@ -51,20 +51,36 @@ for p in /usr/lib/openssh/sftp-server /usr/libexec/openssh/sftp-server /usr/lib/
   if [ -x "$p" ]; then S="$p"; break; fi
 done
 [ -n "$S" ] || { echo GIRRU_NO_SFTP; exit 3; }
+P=$(dirname "$D")
+# Never follow a link, and never use a folder others may change.
+for p in "$P" "$D" "$D/.ssh" "$D/.ssh/authorized_keys"; do
+  if [ -L "$p" ]; then echo GIRRU_UNSAFE_FOLDER; exit 6; fi
+done
+if [ -e "$P" ] && [ -n "$(find "$P" -maxdepth 0 -perm -0002 ! -perm -1000 2>/dev/null)" ]; then echo GIRRU_UNSAFE_FOLDER; exit 6; fi
 if id -u "$U" >/dev/null 2>&1; then
   H=$(getent passwd "$U" 2>/dev/null | cut -d: -f6 || true)
   [ "$H" = "$D" ] || { echo GIRRU_USER_ELSEWHERE; exit 5; }
 else
-  mkdir -p "$(dirname "$D")"
+  mkdir -p "$P"
   if command -v useradd >/dev/null 2>&1; then useradd --system --home-dir "$D" --shell /bin/sh "$U"
   elif command -v adduser >/dev/null 2>&1; then adduser -S -D -H -h "$D" -s /bin/sh "$U"
   else echo GIRRU_NO_USERADD; exit 4; fi
 fi
+if [ -e "$D" ] && [ -z "$(find "$D" -maxdepth 0 \( -user 0 -o -user "$U" \) 2>/dev/null)" ]; then echo GIRRU_UNSAFE_FOLDER; exit 6; fi
+mkdir -p "$D"
+chown -h "$U" "$D"
+chmod 700 "$D"
 mkdir -p "$D/.ssh"
-printf 'restrict,command="%s" %s\\n' "$S" "$K" > "$D/.ssh/authorized_keys"
-chown -R "$U" "$D"
-chmod 700 "$D" "$D/.ssh"
-chmod 600 "$D/.ssh/authorized_keys"
+[ -L "$D/.ssh" ] && { echo GIRRU_UNSAFE_FOLDER; exit 6; }
+chown -h "$U" "$D/.ssh"
+chmod 700 "$D/.ssh"
+# Written next to it and renamed into place: a rename replaces a planted link instead of writing through it.
+T="$D/.ssh/.authorized_keys.$$"
+rm -f "$T"
+( umask 077; printf 'restrict,command="%s" %s\n' "$S" "$K" > "$T" )
+chown -h "$U" "$T"
+chmod 600 "$T"
+mv -f "$T" "$D/.ssh/authorized_keys"
 echo GIRRU_OK
 `;
 }
@@ -85,5 +101,6 @@ export async function makeGirruUser(session: SftpSession, folder: string, power:
   if (r.out.includes('GIRRU_NO_SFTP')) throw new ServerUserError('no_sftp_program');
   if (r.out.includes('GIRRU_NO_USERADD')) throw new ServerUserError('no_user_tool');
   if (r.out.includes('GIRRU_USER_ELSEWHERE')) throw new ServerUserError('user_elsewhere');
+  if (r.out.includes('GIRRU_UNSAFE_FOLDER')) throw new ServerUserError('unsafe_folder');
   throw new ServerUserError('failed', r.err);
 }
