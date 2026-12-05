@@ -27,8 +27,24 @@ test('available catalogues project local snapshots only and refuse external mani
  const {addonCatalogue}=await import(join(backend,'src/services/addon-catalogue.ts'));
  const dir=join(home,'.claude/plugins/marketplaces/publisher/.claude-plugin');mkdirSync(dir,{recursive:true});
  writeFileSync(join(dir,'marketplace.json'),JSON.stringify({name:'publisher',plugins:[{name:'sample',description:'Sample available plugin',source:{url:'https://PRIVATE-DOWNLOAD',command:'PRIVATE-COMMAND'},author:{email:'PRIVATE-EMAIL'}},{name:'../escape',description:'Bad path'}]}));
- const data=await addonCatalogue(home);assert.equal(data.items.length,1);assert.equal(data.items[0].id,'sample@publisher');assert.equal(data.items[0].present,true);assert.ok(!JSON.stringify(data).includes('PRIVATE-'));
- const outside=join(root,'outside-marketplace.json');writeFileSync(outside,JSON.stringify({name:'escape',plugins:[{name:'outside'}]}));const link=join(home,'.claude/plugins/marketplaces/escape/.claude-plugin');mkdirSync(link,{recursive:true});symlinkSync(outside,join(link,'marketplace.json'));assert.equal((await addonCatalogue(home)).items.length,1);
+ const data=await addonCatalogue(home),claude=data.items.filter(x=>x.source==='claude-code');assert.equal(claude.length,1);assert.equal(claude[0].id,'sample@publisher');assert.equal(claude[0].present,true);assert.ok(!JSON.stringify(data).includes('PRIVATE-'));
+ const outside=join(root,'outside-marketplace.json');writeFileSync(outside,JSON.stringify({name:'escape',plugins:[{name:'outside'}]}));const link=join(home,'.claude/plugins/marketplaces/escape/.claude-plugin');mkdirSync(link,{recursive:true});symlinkSync(outside,join(link,'marketplace.json'));assert.equal((await addonCatalogue(home)).items.filter(x=>x.source==='claude-code').length,1);
+});
+test('installed Codex plugins from sources without a marketplace file are listed once, from their own manifest',async()=>{
+ const {addonCatalogue}=await import(join(backend,'src/services/addon-catalogue.ts'));
+ const bundled=join(home,'.codex/plugins/cache/openai-bundled/browser');
+ for(const [v,short] of [['1.2','Browse local pages'],['1.10','Open and test web pages']]){const dir=join(bundled,v,'.codex-plugin');mkdirSync(dir,{recursive:true});writeFileSync(join(dir,'plugin.json'),JSON.stringify({name:'browser',description:'Long\ntext',interface:{displayName:'Browser',shortDescription:short},command:'PRIVATE-COMMAND',author:{email:'PRIVATE-EMAIL'}}));}
+ const claudeStyle=join(home,'.codex/plugins/cache/claude-plugins-official/github/local/.claude-plugin');mkdirSync(claudeStyle,{recursive:true});writeFileSync(join(claudeStyle,'plugin.json'),JSON.stringify({name:'github',description:'Repository\n  tools.',mcpServers:{x:{command:'PRIVATE-COMMAND'}}}));
+ const listed=join(home,'.codex/plugins/cache/cowork/.agents/plugins');mkdirSync(listed,{recursive:true});writeFileSync(join(listed,'marketplace.json'),JSON.stringify({name:'cowork',plugins:[{name:'legal',description:'From the marketplace'}]}));
+ const legal=join(home,'.codex/plugins/cache/cowork/legal/1.0/.codex-plugin');mkdirSync(legal,{recursive:true});writeFileSync(join(legal,'plugin.json'),JSON.stringify({name:'legal',description:'From the manifest'}));
+ const outside=join(root,'outside-plugin.json');writeFileSync(outside,JSON.stringify({name:'escape',description:'PRIVATE-OUTSIDE'}));const esc=join(home,'.codex/plugins/cache/other/escape/1.0/.codex-plugin');mkdirSync(esc,{recursive:true});symlinkSync(outside,join(esc,'plugin.json'));
+ const codex=(await addonCatalogue(home)).items.filter(x=>x.source==='codex'),by=id=>codex.find(x=>x.id===id);
+ assert.deepEqual(by('browser@openai-bundled'),{id:'browser@openai-bundled',name:'browser',description:'Open and test web pages',publisher:'openai-bundled',source:'codex',present:true});
+ assert.equal(by('github@claude-plugins-official')?.description,'Repository tools.');
+ assert.equal(codex.filter(x=>x.id==='legal@cowork').length,1);assert.equal(by('legal@cowork').description,'From the marketplace');
+ assert.equal(by('higgsfield@publisher'),undefined,'enabled in config but not on this computer');
+ assert.equal(by('escape@other'),undefined,'a manifest outside home does not make a plugin installed');
+ assert.ok(!JSON.stringify(codex).includes('PRIVATE-'));
 });
 test('available catalogue is owner/loopback read-only with no path selection input',async()=>{
  assert.equal((await app.inject({url:'/api/chat/addons/catalogue',headers:auth('addon-owner')})).statusCode,200);

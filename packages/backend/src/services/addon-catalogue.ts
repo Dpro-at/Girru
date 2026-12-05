@@ -5,6 +5,19 @@ import {chatAddons} from './chat-addons.js';
 const record=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==='object'&&!Array.isArray(x);
 const valid=(x:string)=>/^[A-Za-z0-9][A-Za-z0-9._-]{0,149}$/.test(x);
 const text=(x:unknown,max:number)=>typeof x==='string'?x.slice(0,max).replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,''):'';
+/** The short description in a cached Codex plugin.json (newest version first); never its commands, paths or contacts. */
+async function codexPluginText(root:string,plugin:string,publisher:string){
+ try{const cache=await fs.realpath(path.join(root,'.codex/plugins/cache',publisher,plugin));if(!cache.startsWith(root+path.sep))return '';
+  const versions=(await fs.readdir(cache,{withFileTypes:true})).filter(x=>x.isDirectory()&&!x.isSymbolicLink()&&valid(x.name)).map(x=>x.name).sort((a,b)=>b.localeCompare(a,undefined,{numeric:true})).slice(0,2);
+  for(const version of versions)for(const dir of ['.codex-plugin','.claude-plugin']){try{
+   const file=path.join(cache,version,dir,'plugin.json'),stat=await fs.lstat(file),real=await fs.realpath(file);if(!stat.isFile()||stat.isSymbolicLink()||stat.size>512*1024||!real.startsWith(root+path.sep))continue;
+   const data:unknown=JSON.parse(await fs.readFile(real,'utf8'));if(!record(data))continue;const ui=record(data.interface)?data.interface:{};
+   const line=typeof ui.shortDescription==='string'&&ui.shortDescription.trim()?ui.shortDescription:typeof data.description==='string'?data.description:'';
+   return text(line.replace(/\s+/g,' ').trim(),1000);
+  }catch{/* Try the next manifest. */}}
+ }catch{/* No cached manifest: the plugin is still listed by name. */}
+ return '';
+}
 /** Local marketplace snapshots only. Never downloads packages or returns executable source fields. */
 export async function addonCatalogue(home=os.homedir()){
  const items:{id:string;name:string;description:string;publisher:string;source:'claude-code'|'codex';present:boolean}[]=[],sources:{source:string;name:string;status:string}[]=[];
@@ -26,5 +39,12 @@ export async function addonCatalogue(home=os.homedir()){
  };
  await scan('.claude/plugins/marketplaces','claude-code','.claude-plugin/marketplace.json');
  await scan('.codex/plugins/cache','codex','.agents/plugins/marketplace.json');
+ // Codex also installs plugins from sources that keep no marketplace.json in its cache (bundled, runtime and git sources). List the installed ones from their own plugin.json.
+ for(const local of inventory.items){
+  if(items.length>=800)break;
+  if(local.source!=='codex'||local.kind!=='plugin'||local.installed!==true||items.some(x=>x.source==='codex'&&x.id===local.name))continue;
+  const [plugin,publisher,...rest]=local.name.split('@');if(rest.length||!plugin||!publisher||!valid(plugin)||!valid(publisher))continue;
+  items.push({id:local.name,name:text(plugin,150),description:await codexPluginText(root,plugin,publisher),publisher,source:'codex',present:true});
+ }
  return {items,sources};
 }
