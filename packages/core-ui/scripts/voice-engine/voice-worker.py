@@ -9,6 +9,23 @@ MODELS = {
 }
 S3_MODEL = ("mlx-community/S3TokenizerV2", "e0c9886f0e1c35ae85b1f27277416fb19fc72bec")  # Public model commit, not a credential. gitleaks:allow
 
+
+def pin_tokenizer():
+    """The model loader asks for the tokenizer's latest revision, which offline mode cannot resolve
+    after a pinned install. Serve it the installed pinned commit instead."""
+    import huggingface_hub
+    original = huggingface_hub.snapshot_download
+    if getattr(original, "pins_tokenizer", False):
+        return
+
+    def pinned(repo_id=None, *args, **kwargs):
+        if repo_id == S3_MODEL[0]:
+            kwargs["revision"] = S3_MODEL[1]
+        return original(repo_id, *args, **kwargs)
+
+    pinned.pins_tokenizer = True
+    huggingface_hub.snapshot_download = pinned
+
 def main():
     request = json.loads(sys.stdin.readline())
     repo, revision = MODELS[request["model"]]
@@ -56,6 +73,7 @@ def main():
     os.environ["HF_HUB_OFFLINE"] = "1"
     import huggingface_hub.constants
     huggingface_hub.constants.HF_HUB_OFFLINE = True
+    pin_tokenizer()
     import mlx.core as mx
     import numpy as np
     import soundfile as sf
