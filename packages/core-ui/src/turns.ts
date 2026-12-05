@@ -11,7 +11,9 @@ export type Part =
   | Readonly<{ kind: 'tools'; step: number; calls: readonly ToolCall[] }>
   | Readonly<{ kind: 'steer'; text: string; step: number }>
   | Readonly<{ kind: 'notice'; code: 'injection' | 'summarized' | 'plan_limit' | 'images_not_seen' | 'choices' | 'not_signed_in'; text?: string }>
-  | Readonly<{ kind: 'images'; images: readonly Readonly<{ id: string; type: string; name: string }>[] }>;
+  | Readonly<{ kind: 'images'; images: readonly Readonly<{ id: string; type: string; name: string }>[] }>
+  /** CHAT-VOICE-01: a voice message (the owner's recording or the agent's spoken answer); `id` is empty while it uploads. */
+  | Readonly<{ kind: 'voice'; id: string; seconds: number; from: 'owner' | 'agent' }>;
 export type TurnStatus = 'running' | 'complete' | 'stopped' | 'error';
 export type Turn = Readonly<{
   key: string; role: 'user' | 'assistant'; content: string; parts: readonly Part[]; status: TurnStatus;
@@ -44,14 +46,14 @@ export function liveTurn(runId: string, now: number, agentId?: string): Turn {
 function fromWirePart(p: WirePart): Part {
   if (p.kind === 'tools') return { kind: 'tools', step: p.step, calls: p.calls.map(c => ({ ...c, running: false })) };
   if (p.kind === 'reasoning') return p.ms !== undefined ? { kind: 'reasoning', text: p.text, startedAt: 0, endedAt: p.ms } : { kind: 'reasoning', text: p.text };
-  if (p.kind === 'steer' || p.kind === 'notice' || p.kind === 'images') return p;
+  if (p.kind === 'steer' || p.kind === 'notice' || p.kind === 'images' || p.kind === 'voice') return p;
   return { kind: 'text', text: p.text };
 }
 
 /** A stored message as a transcript turn. */
 export function fromWire(m: WireMessage): Turn {
-  // A message you sent keeps only its images (CHAT-GAPS-01); a reply keeps all its parts.
-  const parts = m.role === 'assistant' ? (m.parts?.length ? m.parts.map(fromWirePart) : m.content ? [{ kind: 'text' as const, text: m.content }] : []) : (m.parts ?? []).filter(p => p.kind === 'images').map(fromWirePart);
+  // A message you sent keeps only its images and voice (CHAT-GAPS-01, CHAT-VOICE-01); a reply keeps all its parts.
+  const parts = m.role === 'assistant' ? (m.parts?.length ? m.parts.map(fromWirePart) : m.content ? [{ kind: 'text' as const, text: m.content }] : []) : (m.parts ?? []).filter(p => p.kind === 'images' || p.kind === 'voice').map(fromWirePart);
   return Object.freeze({ key: m.id, role: m.role === 'user' ? 'user' : 'assistant', content: m.content, parts, status: m.status, runId: m.runId, durationMs: m.durationMs, lastSeq: 0, ...(m.code ? { code: m.code } : {}), ...(m.createdAt ? { at: m.createdAt } : {}), ...(m.agentId ? { agentId: m.agentId } : {}), ...(m.changes ? { changes: m.changes } : {}) });
 }
 

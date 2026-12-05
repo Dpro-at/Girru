@@ -1,6 +1,11 @@
 import { chooseMicrophone } from './mic';
 import {VOICE_LIBRARY_PATH} from './voice-library-contract.js';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
+import { Orb } from './orb-rendering/orb';
+import { joinWav } from './wav-join.js';
+import { menuHost, playVoice } from './VoiceNote';
+import type { Turn } from './turns';
 import type { SessionClient } from './session';
 import type { ConversationsController } from './conversations';
 import { CHAT_VOICE_PATH, voiceTurnKey, takeVoiceReply } from './chat-voice-contract.js';
@@ -13,6 +18,12 @@ import { speechParts, unsupportedParts } from './speech-language.js';
 const pieces=(text:string,max=580):string[]=>{const out:string[]=[];let rest=text.trim();while(rest.length>max){const cut=Math.max(rest.lastIndexOf('. ',max),rest.lastIndexOf('؟ ',max),rest.lastIndexOf('? ',max),rest.lastIndexOf('! ',max),rest.lastIndexOf('، ',max));const at=cut>max/3?cut+1:(rest.lastIndexOf(' ',max)>0?rest.lastIndexOf(' ',max):max);out.push(rest.slice(0,at).trim());rest=rest.slice(at).trim();}if(rest)out.push(rest);return out;};
 type Voice = {id:string;name:string;language:string};
 const object = (v:unknown):v is Record<string,unknown> => !!v && typeof v === 'object';
+const clock=(s:number)=>`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
+/** CHAT-VOICE-01: a reply to a voice message (the message of the same run carries the owner's recording). */
+const askedByVoice=(t:Turn,turns:readonly Turn[])=>!!t.runId&&turns.some(u=>u.role==='user'&&u.runId===t.runId&&u.parts.some(p=>p.kind==='voice'&&p.from==='owner'&&!!p.id));
+const base64=(b:Uint8Array)=>{let bin='';for(let i=0;i<b.length;i+=0x8000)bin+=String.fromCharCode(...b.subarray(i,i+0x8000));return btoa(bin);};
+/** The longest spoken answer kept as a voice message (the backend keeps 6 MB / 3 minutes). */
+const MAX_SPOKEN_CHARS=2400, MAX_VOICE_BYTES=6*1024*1024;
 /** Explicit local talk mode. Historical replies are never read on opening a chat. */
 export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client:SessionClient;controller:ConversationsController;active:boolean;onOpenVoiceSettings?:()=>void}) {
  const s = useSyncExternalStore(controller.subscribe,controller.getSnapshot,controller.getSnapshot);
@@ -27,10 +38,17 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
  const liveReplies=useRef(new Set<string>());
  const previousChat = useRef(s.activeId);
  const defaultReadAloud=useRef(false);
+ // CHAT-VOICE-01 (CV2): the live talk (headphones) — open, microphone off, made small, captions, look picker.
+ const [liveOn,setLiveOn]=useState(false),[muted,setMuted]=useState(false),[small,setSmall]=useState(false),[captions,setCaptions]=useState(true),[picker,setPicker]=useState(false);
+ const [heard,setHeard]=useState(''),[said,setSaid]=useState(''),[startedAt,setStartedAt]=useState(0),[now,setNow]=useState(0);
+ const [menu,setMenu]=useState<{x:number;y:number}|null>(null);
+ const heardRef=useRef((t:string)=>{setHeard(t);});
+ const voiceRuns=useRef(new Set<string>()),handledVoice=useRef(new Set<string>());
  const [mic] = useState(()=>new MeetingVoice(client, async (text,current) => {
   const snap = controller.getSnapshot();
   if (!current() || !latest.current.active || !latest.current.enabled || snap.draft.trim() || snap.attachments.length) return;
   const primary = snap.agents.find(a=>a.primary); if (!primary) return;
+  heardRef.current(text);
   if(snap.activeId) controller.setReplyAgent(primary.id); else controller.selectAgent(primary.id); await controller.send(text);
  },()=>pending.current || !!controller.getSnapshot().runId || !!controller.getSnapshot().draft.trim() || !!controller.getSnapshot().attachments.length));
  const m = useSyncExternalStore(mic.subscribe,mic.getSnapshot,mic.getSnapshot);
@@ -46,7 +64,7 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
  useEffect(()=>{const previous=previousChat.current;previousChat.current=s.activeId;if(previous===null&&s.activeId&&latest.current.enabled)return;setEnabled(defaultReadAloud.current);mic.mute();stop();seen.current=new Set(s.turns.map(voiceTurnKey));liveReplies.current.clear();},[s.activeId]);
  useEffect(()=>{mic.sync();},[s.runId,s.draft,s.attachments.length]);
  async function speak(text:string) {
-  stop();const token=epoch.current;pending.current=true;setPhase('Preparing voice…');setError('');mic.sync();
+  stop();const token=epoch.current;pending.current=true;setPhase('Preparing voice…');setError('');setSaid(text);mic.sync();
   try {
    // VOICE-LANG-01: each part in its own language (same voice); unclear → Girru's language; a fixed Settings language wins.
    const parts=speechParts(text,{fixed:speechLanguage,appLanguage});
@@ -68,23 +86,109 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
    if(token===epoch.current)stop();
   } catch(e) {if(token===epoch.current){stop();setError(e instanceof Error?e.message:'Voice failed.');}}
  }
+ /** CHAT-VOICE-01: the whole answer as one WAV (each part in its own language), or null. */
+ async function synthAll(text:string,token:number):Promise<{bytes:Uint8Array;seconds:number}|null>{
+  const parts=speechParts(text,{fixed:speechLanguage,appLanguage});
+  const missing=unsupportedParts(parts,supportedLanguages);
+  if(missing.length){const names=missing.map(l=>new Intl.DisplayNames(['en'],{type:'language'}).of(l)??l).join(', ');throw Error(`The speech engine cannot speak ${names}. Choose an engine that speaks it in Voice settings.`);}
+  const wavs:Uint8Array[]=[];
+  for(const part of parts) for(const piece of pieces(part.text)) {
+   let b=await request({action:'speak',text:piece,voiceId,language:part.language});
+   if(typeof b.id!=='string')throw Error('Voice could not start.');
+   const id=b.id;if(token!==epoch.current){void request({action:'cancel',id}).catch(()=>{});return null;}job.current=id;
+   while(b.status==='working'){await new Promise(r=>setTimeout(r,700));if(token!==epoch.current)return null;b=await request({action:'job',id});}
+   job.current=null;if(b.status!=='done'||typeof b.audio!=='string')throw Error('Voice generation failed. The answer remains in the chat as text.');
+   wavs.push(Uint8Array.from(atob(b.audio),c=>c.charCodeAt(0)));
+  }
+  return joinWav(wavs);
+ }
+ /** CHAT-VOICE-01 (CV1): a voice message gets a voice message back, kept with the answer and played. */
+ async function replyInVoice(t:Turn){
+  const text=speakable(t.content,MAX_SPOKEN_CHARS);if(!text||!t.runId)return;
+  if(!available||!voiceId){setError('Main Agent answered in text: choose its voice in Settings › Voice to get voice answers.');return;}
+  stop();const token=epoch.current;pending.current=true;setPhase('Recording the answer…');setError('');mic.sync();
+  try{
+   const wav=await synthAll(text,token);if(token!==epoch.current)return;
+   stop();
+   if(!wav||wav.bytes.length>MAX_VOICE_BYTES||wav.seconds>180){void speak(speakable(t.content));return;}
+   const id=await controller.attachVoiceReply(t.runId,base64(wav.bytes),wav.seconds);
+   if(id)setTimeout(()=>playVoice(id),50);else void speak(speakable(t.content));
+  }catch(e){if(token===epoch.current){stop();setError(e instanceof Error?e.message:'Voice failed.');}}
+ }
+ useEffect(()=>{
+  for(const t of s.turns){
+   if(t.role!=='assistant'||!t.runId)continue;
+   if(t.status==='running'){voiceRuns.current.add(t.runId);continue;}
+   if(!voiceRuns.current.has(t.runId)||handledVoice.current.has(t.runId))continue;
+   handledVoice.current.add(t.runId);voiceRuns.current.delete(t.runId);
+   const primary=s.agents.find(a=>a.primary);
+   if(t.status==='complete'&&!liveOn&&askedByVoice(t,s.turns)&&!t.parts.some(p=>p.kind==='voice')&&(!t.agentId||!primary||t.agentId===primary.id))void replyInVoice(t);
+  }
+ },[s.turns,liveOn]);
+ useEffect(()=>{voiceRuns.current.clear();},[s.activeId]);
  useEffect(()=>{
   for(const t of s.turns){if(!takeVoiceReply(t,seen.current,liveReplies.current,active&&enabled))continue;
+   if(askedByVoice(t,s.turns))continue;
    const primary=s.agents.find(a=>a.primary);if(!active||!enabled||t.status!=='complete'||!primary||t.agentId&&t.agentId!==primary.id)continue;
    const text=speakable(t.content);if(text)void speak(text);
   }
  },[s.turns,enabled,active]);
- const toggle = async()=>{if(m.enabled){setEnabled(false);mic.mute();stop();return;}seen.current=new Set(s.turns.map(voiceTurnKey));liveReplies.current.clear();setEnabled(true);await mic.unmute();};
- // CV1 (Mohamed, 2026-11-11): voice lives in the message box as at most two icons; choosing the voice and previewing it are in Settings › Voice.
+ const end=()=>{setLiveOn(false);setMuted(false);setSmall(false);setPicker(false);setHeard('');setSaid('');setEnabled(defaultReadAloud.current);mic.mute();stop();};
+ const toggle = async()=>{if(liveOn){end();return;}seen.current=new Set(s.turns.map(voiceTurnKey));liveReplies.current.clear();setLiveOn(true);setMuted(false);setSmall(false);setHeard('');setSaid('');setStartedAt(Date.now());setNow(Date.now());setEnabled(true);await mic.unmute();};
+ const toggleMute=async()=>{if(muted){setMuted(false);await mic.unmute();}else{setMuted(true);mic.mute();}};
+ useEffect(()=>{if(!liveOn)return;const t=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(t);},[liveOn]);
+ useEffect(()=>{if(!active&&liveOn)end();},[active]);
+ useEffect(()=>{if(liveOn)end();},[s.activeId]);
+ // Talk over it: when you start speaking while it speaks, it stops and listens.
+ useEffect(()=>{if(liveOn&&m.phase==='transcribing'&&phase)stop();},[m.phase]);
+ useEffect(()=>{if(!liveOn)return;const onKey=(e:KeyboardEvent)=>{if(e.target instanceof HTMLTextAreaElement||e.target instanceof HTMLInputElement)return;const k=e.key.toLowerCase();if(e.key==='Escape'){e.preventDefault();if(picker)setPicker(false);else end();}else if(k==='m'&&!e.metaKey&&!e.ctrlKey){e.preventDefault();void toggleMute();}else if(k==='c'&&!e.metaKey&&!e.ctrlKey){e.preventDefault();setCaptions(v=>!v);}};window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey);},[liveOn,muted,picker]);
+ useEffect(()=>{if(!menu)return;const close=()=>setMenu(null);window.addEventListener('pointerdown',close);window.addEventListener('blur',close);return()=>{window.removeEventListener('pointerdown',close);window.removeEventListener('blur',close);};},[menu]);
+ const setReadAloud=(on:boolean)=>{seen.current=new Set(s.turns.map(voiceTurnKey));liveReplies.current.clear();setEnabled(on);defaultReadAloud.current=on;if(!on)stop();void client.request({method:'POST',path:VOICE_LIBRARY_PATH,body:{action:'preferences',readAloud:on,language:speechLanguage}}).then(r=>{if(r.status!==200)setError('The speech preference could not be saved.');}).catch(()=>setError('The speech preference could not be saved.'));};
+ // CHAT-VOICE-01 (CV1, Mohamed 2026-12-05): microphone = voice message (VoiceNote), phone = calls to a number (later, grey),
+ // headphones = live talk. Read replies aloud moved to the headphones' right-click menu and Settings › Voice.
  const ready = available && !!voiceId;
- const talking = m.enabled;
- const live = phase || (talking ? (m.phase==='listening'?'Listening…':m.phase==='transcribing'?'Recognizing speech…':m.phase==='waiting'?'Waiting for reply…':'Starting microphone…') : '');
- const problem = (talking || phase) ? (error || m.error) : '';
- useEffect(()=>{if(!active)return;const onKey=(e:KeyboardEvent)=>{if(e.shiftKey&&(e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='v'){e.preventDefault();if(ready)void toggle();else onOpenVoiceSettings?.();}};window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey);},[active,ready,talking]);
+ const orbState = muted ? 'idle' : phase==='Speaking…' ? 'speaking' : phase || m.phase==='transcribing' || m.phase==='waiting' ? 'thinking' : m.phase==='listening' ? 'listening' : 'idle';
+ const word = muted ? 'Microphone off' : orbState==='speaking' ? 'Speaking' : orbState==='thinking' ? 'Thinking…' : orbState==='listening' ? 'Listening…' : 'Starting…';
+ const problem = error || m.error;
+ const host = liveOn && typeof document!=='undefined' ? document.querySelector('.chat-thread')?.parentElement ?? null : null;
+ const outLevel = () => orbState==='speaking' ? 0.45+0.3*Math.abs(Math.sin(Date.now()/180)) : 0;
+ const inLevel = () => orbState==='listening' ? 0.25+0.15*Math.abs(Math.sin(Date.now()/260)) : 0;
+ useEffect(()=>{if(!active)return;const onKey=(e:KeyboardEvent)=>{if(e.shiftKey&&(e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='v'){e.preventDefault();if(ready)void toggle();else onOpenVoiceSettings?.();}};window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey);},[active,ready,liveOn]);
+ const panel = liveOn && host ? createPortal(small
+  ? <div className="live-talk-small" role="region" aria-label="Live talk with Main Agent">
+    <button type="button" className="live-talk-back" title="Back to the live talk" onClick={()=>setSmall(false)}><span className="live-talk-orb small"><Orb finish="vessel" palette="spectrum" field="dark" state={orbState} outputLevelRef={outLevel} inputLevelRef={inLevel} pointerReactive={false} style={{width:'100%',height:'100%'}}/></span><span><b>Main Agent</b> · {word.toLowerCase()}</span><small>Live · {clock((now-startedAt)/1000)}</small></button>
+    <button type="button" className="tool" aria-pressed={muted} aria-label={muted?'Turn the microphone on':'Turn the microphone off'} title={muted?'Turn the microphone on (M)':'Turn the microphone off (M)'} onClick={()=>void toggleMute()}><UiIcon name="mic" size={15}/></button>
+    <button type="button" className="live-talk-end" onClick={end}>End</button>
+   </div>
+  : <div className="live-talk" role="dialog" aria-label="Live talk with Main Agent">
+    <div className="live-talk-top"><span>Live with Main Agent · {clock((now-startedAt)/1000)}</span><button type="button" className="tool" aria-label="Make small" title="Make small (keep talking)" onClick={()=>setSmall(true)}><UiIcon name="minus" size={15}/></button></div>
+    <div className="live-talk-stage">
+     <span className="live-talk-orb"><Orb finish="vessel" palette="spectrum" field="dark" state={orbState} outputLevelRef={outLevel} inputLevelRef={inLevel} pointerReactive={false} style={{width:'100%',height:'100%'}} label={word}/></span>
+     <p className="live-talk-word" role="status">{problem || word}</p>
+     {captions && <div className="live-talk-captions" aria-live="polite">{heard && <p><b>You:</b> {heard}</p>}{said && orbState==='speaking' && <p>{said}</p>}</div>}
+    </div>
+    <div className="live-talk-controls">
+     <button type="button" className="live-talk-button" data-off={muted||undefined} aria-pressed={muted} aria-label={muted?'Turn the microphone on':'Turn the microphone off'} title={muted?'Turn the microphone on (M)':'Turn the microphone off (M)'} onClick={()=>void toggleMute()}><UiIcon name="mic" size={18}/></button>
+     <button type="button" className="live-talk-button" aria-pressed={captions} aria-label="Captions" title={`Captions ${captions?'on':'off'} (C)`} onClick={()=>setCaptions(v=>!v)}><UiIcon name="type" size={18}/></button>
+     <button type="button" className="live-talk-button" aria-expanded={picker} aria-label="How Main Agent looks" title="How Main Agent looks" onClick={()=>setPicker(v=>!v)}><UiIcon name="sparkle" size={18}/></button>
+     <button type="button" className="live-talk-end" title="End (Esc)" onClick={end}><UiIcon name="close" size={14}/>End</button>
+     {picker && <div className="live-talk-picker" role="menu" aria-label="How Main Agent looks">
+      <p>How Main Agent looks</p>
+      <button type="button" role="menuitemradio" aria-checked="true"><span className="live-talk-orb tiny"><Orb finish="vessel" palette="spectrum" field="dark" state="idle" pointerReactive={false} style={{width:'100%',height:'100%'}}/></span><span><b>Girru light</b><small>Moves with the voice, as in setup</small></span><UiIcon name="check" size={14}/></button>
+      <button type="button" role="menuitemradio" aria-checked="false" disabled><UiIcon name="person" size={16}/><span><b>Avatar</b><small>Its 3D model or 2D picture set · later</small></span><em>Soon</em></button>
+     </div>}
+    </div>
+   </div>, host) : null;
  return <span className="chat-voice" aria-label="Voice">
-  {(live || problem) && <span className="chat-voice-state" role="status">{problem || live}</span>}
-  {phase && <button type="button" className="tool" aria-label="Stop speaking" title="Stop speaking" onClick={stop}><UiIcon name="stop"/></button>}
-  <button type="button" className="tool" aria-label={talking?'End voice conversation':ready?'Talk to Main Agent':'Talk to Main Agent: set up a voice first'} title={talking?'End voice conversation (⇧⌘V)':ready?'Talk to Main Agent (⇧⌘V)':'Talk to Main Agent · set up a voice first (opens Settings › Voice)'} aria-pressed={talking} disabled={ready && m.phase==='off'} onClick={()=>{if(ready)void toggle();else onOpenVoiceSettings?.();}}><UiIcon name="phone"/></button>
-  {ready && <button type="button" className="tool" aria-label="Read replies aloud" title={`Read replies aloud · ${enabled?'on':'off'}${voices.find(v=>v.id===voiceId)?` (voice: ${voices.find(v=>v.id===voiceId)!.name})`:''}`} aria-pressed={enabled} onClick={()=>{seen.current=new Set(s.turns.map(voiceTurnKey));liveReplies.current.clear();setEnabled(!enabled);if(enabled){mic.mute();stop();}void client.request({method:'POST',path:VOICE_LIBRARY_PATH,body:{action:'preferences',readAloud:!enabled,language:speechLanguage}}).then(r=>{if(r.status!==200)setError('The speech preference could not be saved.');}).catch(()=>setError('The speech preference could not be saved.'));}}><UiIcon name="speaker"/></button>}
+  {!liveOn && (phase || problem) && <span className="chat-voice-state" role="status">{problem || phase}</span>}
+  {phase && !liveOn && <button type="button" className="tool" aria-label="Stop speaking" title="Stop speaking" onClick={stop}><UiIcon name="stop"/></button>}
+  <button type="button" className="tool voice-phone" aria-label="Call a phone number (coming later)" title="Call a phone number · coming later" disabled><UiIcon name="phone"/></button>
+  <button type="button" className="tool" aria-label={liveOn?'End the live talk':ready?'Talk live with Main Agent':'Talk live with Main Agent: set up a voice first'} title={liveOn?'End the live talk (⇧⌘V)':ready?'Talk live with Main Agent (⇧⌘V) · right-click for more':'Talk live with Main Agent · set up a voice first (opens Settings › Voice)'} aria-pressed={liveOn} disabled={ready && m.phase==='off'}
+   onClick={()=>{if(ready)void toggle();else onOpenVoiceSettings?.();}} onContextMenu={e=>{e.preventDefault();setMenu({x:e.clientX,y:e.clientY});}}><UiIcon name="headset"/></button>
+  {menu && menuHost() && createPortal(<div className="voice-menu" role="menu" style={{left:menu.x,top:menu.y}} onPointerDown={e=>e.stopPropagation()}>
+   <button type="button" role="menuitemcheckbox" aria-checked={enabled} disabled={!ready} onClick={()=>{setMenu(null);setReadAloud(!enabled);}}><UiIcon name="speaker" size={14}/>Read replies aloud{enabled&&<UiIcon name="check" size={13}/>}</button>
+   <button type="button" role="menuitem" onClick={()=>{setMenu(null);onOpenVoiceSettings?.();}}><UiIcon name="gear" size={14}/>Voice settings…</button>
+  </div>, menuHost()!)}
+  {panel}
  </span>;
 }

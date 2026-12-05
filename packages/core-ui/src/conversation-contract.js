@@ -52,6 +52,10 @@ export const MAX_IMAGE_CHARS = Math.ceil((5 * 1024 * 1024) / 3) * 4;
 export const MAX_IMAGES = 4;
 const IMAGE_ID = /^[a-f0-9]{32}$/;
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+// CHAT-VOICE-01: voice messages (WebM, Ogg, MP4 or WAV, up to 6 MB / 3 minutes).
+const VOICE_ID = /^[a-f0-9]{32}$/;
+const VOICE_TYPES = ['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/wav'];
+export const MAX_VOICE_CHARS = Math.ceil((6 * 1024 * 1024) / 3) * 4;
 // VOICE-LANG-01: every language Girru speaks (Whisper understands all of them).
 export const STT_LANGUAGES = ['auto', 'ar', 'bg', 'cs', 'da', 'de', 'el', 'en', 'es', 'et', 'fi', 'fr', 'he', 'hi', 'hr', 'hu', 'id', 'it', 'ja', 'ko', 'lt', 'lv', 'ms', 'nl', 'no', 'pl', 'pt', 'ro', 'ru', 'sk', 'sl', 'sv', 'sw', 'tr', 'uk', 'vi', 'zh'];
 
@@ -110,6 +114,11 @@ export function conversationPath(path) {
   if (m) return uuid(m[1]) ? { kind: 'images', id: m[1] } : null;
   m = /^\/api\/chat\/conversations\/([^/?#]+)\/images\/([a-f0-9]{32})$/.exec(path);
   if (m) return uuid(m[1]) ? { kind: 'image', id: m[1], image: m[2] } : null;
+  // CHAT-VOICE-01: voice messages of a chat.
+  m = /^\/api\/chat\/conversations\/([^/?#]+)\/voice$/.exec(path);
+  if (m) return uuid(m[1]) ? { kind: 'voices', id: m[1] } : null;
+  m = /^\/api\/chat\/conversations\/([^/?#]+)\/voice\/([a-f0-9]{32})$/.exec(path);
+  if (m) return uuid(m[1]) ? { kind: 'voice', id: m[1], voice: m[2] } : null;
   m = /^\/api\/chat\/conversations\/([^/?#]+)\/runs$/.exec(path);
   if (m) return uuid(m[1]) ? { kind: 'runs', id: m[1] } : null;
   m = /^\/api\/chat\/runs\/([^/?#]+)\/events(?:\?after=(0|[1-9]\d{0,8}))?$/.exec(path);
@@ -147,7 +156,7 @@ export function allowedConversation(method, path, body) {
   if (p.kind === 'project-options') return method === 'GET' && body === undefined;
   if (p.kind === 'project-propose') return method === 'POST' && record(body) && onlyKeys(body, ['folder', 'name', 'description', 'departments', 'readers']) && folderOk(body.folder) && body.folder.trim().length > 0
     && (body.name === undefined || title(body.name)) && (body.description === undefined || descriptionOk(body.description)) && (body.departments === undefined || nameList(body.departments)) && (body.readers === undefined || nameList(body.readers));
-  if (method === 'GET') return body === undefined && ['list', 'messages', 'events', 'projects', 'project-git', 'project-pr', 'project-changes', 'project-diff', 'reply-changes', 'reply-diff', 'project-tree', 'project-file', 'project-pdf', 'project-media', 'project-office', 'transcribe', 'variables', 'image'].includes(p.kind);
+  if (method === 'GET') return body === undefined && ['list', 'messages', 'events', 'projects', 'project-git', 'project-pr', 'project-changes', 'project-diff', 'reply-changes', 'reply-diff', 'project-tree', 'project-file', 'project-pdf', 'project-media', 'project-office', 'transcribe', 'variables', 'image', 'voice'].includes(p.kind);
   if (method === 'POST' && p.kind === 'transcribe') return record(body) && onlyKeys(body, ['audio', 'language']) && typeof body.audio === 'string' && body.audio.length > 0 && body.audio.length <= MAX_AUDIO_CHARS && /^[A-Za-z0-9+/]+={0,2}$/.test(body.audio)
     && (body.language === undefined || STT_LANGUAGES.includes(body.language));
   if (method === 'DELETE') return body === undefined && (p.kind === 'one' || p.kind === 'project' || p.kind === 'variable');
@@ -165,7 +174,10 @@ export function allowedConversation(method, path, body) {
     && (body.mode === undefined || CHAT_MODES.includes(body.mode)) && (body.thinking === undefined || CHAT_THINKING.includes(body.thinking));
   if (method === 'POST' && p.kind === 'images') return record(body) && onlyKeys(body, ['data', 'name']) && typeof body.data === 'string' && body.data.length > 0 && body.data.length <= MAX_IMAGE_CHARS && /^[A-Za-z0-9+/]+={0,2}$/.test(body.data) && (body.name === undefined || (typeof body.name === 'string' && body.name.length <= 200));
   if (method === 'GET' && p.kind === 'image') return body === undefined;
-  if (method === 'POST' && p.kind === 'runs') return record(body) && onlyKeys(body, ['runId', 'message', 'model', 'agentId', 'images', 'queuedKey']) && (body.queuedKey === undefined || (validRunId(body.queuedKey) && body.queuedKey === body.runId)) && (body.images === undefined || (Array.isArray(body.images) && body.images.length <= MAX_IMAGES && body.images.every(x => typeof x === 'string' && IMAGE_ID.test(x)))) && (body.agentId === undefined || agentId(body.agentId)) && validRunId(body.runId) && text(body.message, MAX_MESSAGE) && body.message.trim().length > 0
+  if (method === 'POST' && p.kind === 'voices') return record(body) && onlyKeys(body, ['data', 'seconds', 'messageId', 'runId', 'language']) && typeof body.data === 'string' && body.data.length > 0 && body.data.length <= MAX_VOICE_CHARS && /^[A-Za-z0-9+/]+={0,2}$/.test(body.data)
+    && typeof body.seconds === 'number' && Number.isFinite(body.seconds) && body.seconds > 0 && body.seconds <= 180 && (body.messageId === undefined || uuid(body.messageId)) && (body.runId === undefined || (validRunId(body.runId) && body.messageId === undefined)) && (body.language === undefined || STT_LANGUAGES.includes(body.language));
+  if (method === 'GET' && p.kind === 'voice') return body === undefined;
+  if (method === 'POST' && p.kind === 'runs') return record(body) && onlyKeys(body, ['runId', 'message', 'model', 'agentId', 'images', 'voice', 'queuedKey']) && (body.voice === undefined || (typeof body.voice === 'string' && VOICE_ID.test(body.voice))) && (body.queuedKey === undefined || (validRunId(body.queuedKey) && body.queuedKey === body.runId)) && (body.images === undefined || (Array.isArray(body.images) && body.images.length <= MAX_IMAGES && body.images.every(x => typeof x === 'string' && IMAGE_ID.test(x)))) && (body.agentId === undefined || agentId(body.agentId)) && validRunId(body.runId) && text(body.message, MAX_MESSAGE) && body.message.trim().length > 0
     && (body.model === undefined || (typeof body.model === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:@\/-]{0,99}$/.test(body.model)));
   if (method === 'POST' && p.kind === 'stop') return body === undefined;
   if (method === 'PUT' && p.kind === 'one') return record(body) && Object.keys(body).length > 0 && onlyKeys(body, ['title', 'pinned', 'projectId', 'model', 'archived', 'mode', 'thinking', 'queued']) && (body.projectId === undefined || body.projectId === null || uuid(body.projectId)) && (body.title === undefined || body.title === null || title(body.title)) && (body.pinned === undefined || typeof body.pinned === 'boolean') && (body.archived === undefined || typeof body.archived === 'boolean') && savedModel(body.model)
@@ -210,6 +222,7 @@ function part(x) {
   if (x.kind === 'tools' && Array.isArray(x.calls) && x.calls.length <= 200) return { kind: 'tools', step: num(x.step) ?? 0, calls: x.calls.map(call) };
   if (x.kind === 'steer') return { kind: 'steer', text: str(x.text, 4000), step: num(x.step) ?? 0 };
   if (x.kind === 'images' && Array.isArray(x.images) && x.images.length <= MAX_IMAGES) return { kind: 'images', images: x.images.filter(i => record(i) && typeof i.id === 'string' && IMAGE_ID.test(i.id) && IMAGE_TYPES.includes(i.type)).map(i => ({ id: i.id, type: i.type, name: str(i.name, 120) })) };
+  if (x.kind === 'voice' && typeof x.id === 'string' && VOICE_ID.test(x.id) && (x.from === 'owner' || x.from === 'agent')) return { kind: 'voice', id: x.id, seconds: Math.min(180, num(x.seconds) ?? 0), from: x.from };
   if (x.kind === 'notice' && KEPT_NOTICES.includes(x.code)) return { kind: 'notice', code: x.code, ...(typeof x.text === 'string' ? { text: x.text.slice(0, x.code === 'summarized' ? 2400 : 300) } : {}) };
   return null;
 }
@@ -364,6 +377,8 @@ export function conversationResponse(path, status, body) {
   if (p.kind === 'chat-stop') return { ok: body.ok === true, stopped: num(body.stopped) ?? 0 };
   if (p.kind === 'chat-schedule') return body.ok === true ? { ok: true } : { schedule: scheduleView(body.schedule) };
   if (p.kind === 'panel') { const v = record(body.panel) ? body.panel : {}; return { panel: { order: partList(v.order) ? v.order : PANEL_PARTS, folded: partList(v.folded) ? v.folded : [], diff: v.diff === 'split' ? 'split' : 'unified' } }; }
+  if (p.kind === 'voices') { const v = record(body.voice) ? body.voice : {}; if (typeof v.id !== 'string' || !VOICE_ID.test(v.id) || !VOICE_TYPES.includes(v.type)) throw Error('protocol'); return { voice: { id: v.id, type: v.type, seconds: num(v.seconds) ?? 0, from: v.from === 'agent' ? 'agent' : 'owner' }, text: typeof body.text === 'string' ? body.text.slice(0, MAX_MESSAGE) : null, ...(typeof body.messageId === 'string' && uuid(body.messageId) ? { messageId: body.messageId } : {}), ...(typeof body.sttError === 'string' && /^stt_[a-z_]{1,30}$/.test(body.sttError) ? { sttError: body.sttError } : {}) }; }
+  if (p.kind === 'voice') { const v = record(body.voice) ? body.voice : {}; if (typeof v.id !== 'string' || !VOICE_ID.test(v.id) || !VOICE_TYPES.includes(v.type) || typeof v.data !== 'string' || v.data.length > MAX_VOICE_CHARS || !/^[A-Za-z0-9+/]+={0,2}$/.test(v.data)) throw Error('protocol'); return { voice: { id: v.id, type: v.type, seconds: num(v.seconds) ?? 0, from: v.from === 'agent' ? 'agent' : 'owner', data: v.data } }; }
   if (p.kind === 'images') { const v = record(body.image) ? body.image : {}; if (typeof v.id !== 'string' || !IMAGE_ID.test(v.id) || !IMAGE_TYPES.includes(v.type)) throw Error('protocol'); return { image: { id: v.id, type: v.type, name: str(v.name, 120), size: num(v.size) ?? 0 } }; }
   if (p.kind === 'image') { const v = record(body.image) ? body.image : {}; if (typeof v.id !== 'string' || !IMAGE_ID.test(v.id) || !IMAGE_TYPES.includes(v.type) || typeof v.data !== 'string' || v.data.length > MAX_IMAGE_CHARS || !/^[A-Za-z0-9+/]+={0,2}$/.test(v.data)) throw Error('protocol'); return { image: { id: v.id, type: v.type, name: str(v.name, 120), data: v.data } }; }
   if (p.kind === 'chat-settings') return { settings: { notifyDone: !(record(body.settings) && body.settings.notifyDone === false) } };

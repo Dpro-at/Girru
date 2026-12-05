@@ -16,6 +16,8 @@ export type MicDevice = {
 let chosenMicrophone = '';
 /** Settings › Voice saves the choice with the other voice settings; the chat and the Voice page pass it here. */
 export function chooseMicrophone(deviceId: string) { chosenMicrophone = deviceId; }
+/** CHAT-VOICE-01: the voice-message recorder opens the same microphone. */
+export const chosenMicrophoneId = () => chosenMicrophone;
 /** The browser microphone: MediaRecorder on a single audio track. */
 export const browserMic: MicDevice = {
   async open() {
