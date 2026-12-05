@@ -140,3 +140,22 @@ test('an older copy opens on a newer Girru; a bad note is dropped', async () => 
   assert.equal(db.prepare('SELECT COUNT(*) n FROM agents').get().n, 1);
   db.close();
 });
+
+test('a stop between the two renames is put right on the next start', async () => {
+  const { renameSync } = await import('node:fs');
+  const server = F.localFolder(join(dir, 'server4'));
+  const mac = firstComputer('mac4.db');
+  await Full.sendFullCopy(mac, server, key);
+  mac.close();
+  const sub = join(dir, 'crash'); mkdirSync(sub);
+  const main = newComputer('crash/main.db');
+  await Full.bringFullCopy(server, key, main + J.PENDING_SUFFIX, 'crash');
+  J.writeJoinNote(sub, { ownerFrom: 'u-first', ownerTo: 'u-new', config: config('crash') });
+  renameSync(main, main + J.BEFORE_SUFFIX); // the stop: the database moved aside, the copy not yet in place
+  assert.deepEqual(J.applyPendingOnlineJoin(sub, main), { ok: true });
+  const db = new Database(main);
+  assert.deepEqual(db.prepare('SELECT id FROM users').all(), [{ id: 'u-first' }]);
+  assert.equal(db.prepare("SELECT token FROM auth_sessions").get().token, 'NEW-SESSION', 'this computer\'s own rows came through');
+  db.close();
+  assert.equal(existsSync(join(sub, J.ONLINE_JOIN_FILE)), false);
+});

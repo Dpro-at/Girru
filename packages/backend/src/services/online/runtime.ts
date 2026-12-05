@@ -4,11 +4,12 @@
  * the owner's computers (see join.ts).
  */
 import fs from 'node:fs';
+import path from 'node:path';
 import { dataRoot, mainDatabasePath } from '../../config/data-root.js';
 import { getDatabase } from '../../db/database.js';
 import { adoptOnlinePlace, forgetOnlineKey, onlinePlace, openOnlineFolder, openOnlineFolderOn, placeSignIn, readOnlineKey, storeOnlineKey, withPlaceSignIn, type Destination } from '../backup-destinations.js';
 import { bringFullCopy, sendFullCopy } from './full-copy.js';
-import { checkedHandover, newComputerId, writeJoinNote, PENDING_SUFFIX, type OnlineHandover } from './join.js';
+import { checkedHandover, newComputerId, writeJoinNote, ONLINE_JOIN_FILE, PENDING_SUFFIX, type OnlineHandover } from './join.js';
 import { OnlineWorkspace } from './service.js';
 
 let ws: OnlineWorkspace | null = null;
@@ -77,8 +78,16 @@ export async function onlineHandover(ownerId: string): Promise<OnlineHandover | 
  * Bring the full copy next to this computer's database and leave the note; the caller
  * asks for the restart. The server and the key are kept in this computer's vault.
  */
-export async function joinFromOnline(raw: unknown, ownerId: string): Promise<{ computerId: string; undoId: string }> {
+let joining: Promise<{ computerId: string; undoId: string }> | null = null;
+/** One join at a time: a second ask while one runs gets the same answer. */
+export function joinFromOnline(raw: unknown, ownerId: string): Promise<{ computerId: string; undoId: string }> {
+  joining ??= joinOnce(raw, ownerId).finally(() => { joining = null; });
+  return joining;
+}
+
+async function joinOnce(raw: unknown, ownerId: string): Promise<{ computerId: string; undoId: string }> {
   const h = checkedHandover(raw);
+  if (fs.existsSync(path.join(dataRoot(), ONLINE_JOIN_FILE))) throw new Error('online_join_waiting_for_restart');
   // This computer is backed up first, so the join can be undone from Backups.
   const { backUpNow } = await import('../backups.js');
   const undo = await backUpNow('before-restore');

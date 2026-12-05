@@ -125,17 +125,20 @@ export function writeJoinNote(dataDir: string, note: JoinNote): void {
 
 /**
  * Step 3, on start before any store opens: the brought copy takes the database's
- * place. The note is removed first, so a failed join never repeats; the database
- * this computer had is kept beside it (<main>.before-online-join).
+ * place. The database this computer had is kept beside it (<main>.before-online-join).
+ * The note goes only when the swap is done, so a stop in the middle is put right on
+ * the next start; a join that failed is never tried again.
  */
 export function applyPendingOnlineJoin(dataDir: string, mainFile: string): { ok: boolean; error?: string } | null {
   const noteFile = path.join(dataDir, ONLINE_JOIN_FILE);
   if (!fs.existsSync(noteFile)) return null;
   const pending = mainFile + PENDING_SUFFIX;
+  const before = mainFile + BEFORE_SUFFIX;
+  // Stopped between the two renames last time: the database goes back first.
+  if (!fs.existsSync(mainFile) && fs.existsSync(before) && fs.existsSync(pending)) fs.renameSync(before, mainFile);
   let note: unknown = null;
   try { note = JSON.parse(fs.readFileSync(noteFile, 'utf8')); } catch { /* checked below */ }
-  fs.rmSync(noteFile, { force: true });
-  const fail = (error: string) => { fs.rmSync(pending, { force: true }); return { ok: false, error }; };
+  const fail = (error: string) => { fs.rmSync(pending, { force: true }); fs.rmSync(noteFile, { force: true }); return { ok: false, error }; };
   if (!isNote(note)) return fail('The join note was not valid');
   if (!fs.existsSync(pending)) return fail('The brought copy is missing');
   try {
@@ -143,14 +146,15 @@ export function applyPendingOnlineJoin(dataDir: string, mainFile: string): { ok:
       const db = new Database(mainFile);
       try { db.pragma('wal_checkpoint(TRUNCATE)'); } finally { db.close(); }
       mergeIntoCopy(pending, mainFile, note);
-      fs.rmSync(mainFile + BEFORE_SUFFIX, { force: true });
-      fs.renameSync(mainFile, mainFile + BEFORE_SUFFIX);
+      fs.rmSync(before, { force: true });
+      fs.renameSync(mainFile, before);
     }
     for (const side of ['-wal', '-shm', '-journal']) fs.rmSync(mainFile + side, { force: true });
     fs.renameSync(pending, mainFile);
+    fs.rmSync(noteFile, { force: true });
     return { ok: true };
   } catch (e) {
-    if (!fs.existsSync(mainFile) && fs.existsSync(mainFile + BEFORE_SUFFIX)) fs.renameSync(mainFile + BEFORE_SUFFIX, mainFile);
+    if (!fs.existsSync(mainFile) && fs.existsSync(before)) fs.renameSync(before, mainFile);
     return fail(e instanceof OnlineJoinError && e.code === 'online_needs_update' ? 'online_needs_update' : (e instanceof Error ? e.message.slice(0, 200) : 'The join failed'));
   }
 }
