@@ -45,3 +45,18 @@ test('explicit Windows Python runtime survives a later launch without environmen
  assert.equal(voicePython({DPRO_GENVR_STATE:directory}),python);
  assert.equal(voicePython({DPRO_GENVR_STATE:directory,DPRO_VOICE_PYTHON:path.join(directory,'unknown.exe')}),undefined);
 });
+
+test('Clone a voice takes recordings from a phone or computer, converted here and kept to 30 seconds',()=>{
+ const {VOICE_SAMPLE_ACCEPT,VOICE_SAMPLE_MAX_FILE,sampleNotice}=require('../src/VoiceSettings.tsx');
+ for(const ext of ['.wav','.mp3','.m4a','.aac','.ogg','.opus','.flac'])assert.ok(VOICE_SAMPLE_ACCEPT.split(',').includes(ext),ext);
+ assert.ok(VOICE_SAMPLE_ACCEPT.includes('audio/*'),'phone pickers offer their recordings');
+ assert.equal(VOICE_SAMPLE_MAX_FILE,50*1024*1024);
+ assert.match(sampleNotice(2),/shorter than 3 seconds/);
+ assert.match(sampleNotice(12),/^Ready\./);
+ assert.match(sampleNotice(95),/first 30 seconds/);
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/VoiceSettings.tsx'),'utf8');
+ assert.ok(!source.includes('PCM WAV sample'),'no technical words on the page');
+ assert.match(source,/new AudioContext\(\{sampleRate:SAMPLE_RATE\}\)/,'converted on this computer');
+ // 30 s of mono 16-bit at 24 kHz stays inside the library's sample limit once base64-encoded.
+ assert.ok(Math.ceil((44+24000*30*2)/3)*4<=4194304);
+});
