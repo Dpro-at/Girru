@@ -76,6 +76,7 @@ Use these MCP tools through the owner's authenticated local session.
 ## Your work online (tool `workspace_database`, Settings › Database)
 
 - The owner can keep their work online on their own server (SFTP) or a mounted folder. The database stays on each computer; every change is sent locked with the owner's key, and the owner's other computers bring it in. The later edit wins. Sign-ins, devices, backup places and settings stay on each computer.
+- Memory goes online with the rest of the work. When memory encryption is turned on for a computer, its key stays there, so keeping the work online is refused (status says Paused); tell the owner why.
 - `status` says whether the work is kept online, on which server, when the last change was sent and brought, how many changes wait, the computers seen, and a problem. Tell the owner about a problem, or when this Girru needs an update.
 - `servers` lists the SFTP and folder places that can keep the work online (never a sign-in). `check` (placeId) signs in and tests that Girru can write there; it also says when the sign-in is root or sudo.
 - Only when the owner asks: `send_now` sends what waits and brings other computers' changes; `full_copy` puts a fresh locked full copy on the server for a new computer.

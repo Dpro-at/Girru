@@ -771,7 +771,8 @@ function onlineWords(v:Record<string,any>):string{
  const parts=[`Kept online${where}. Last sent ${at(v.lastSentAt)}, last brought ${at(v.lastReceivedAt)}.`];
  if(typeof v.waiting==='number'&&v.waiting>0)parts.push(`${v.waiting} change${v.waiting===1?'':'s'} waiting to be sent.`);
  if(v.needsUpdate===true)parts.push('Another computer uses a newer Girru: tell the owner to update this one.');
- if(typeof v.problem==='string'&&v.problem)parts.push(`The server did not answer: ${v.problem.slice(0,200)} Tell the owner.`);
+ if(v.problem==='online_memory_encrypted')parts.push('Paused: memory encryption is on on this computer and its key stays here, so nothing is sent. Tell the owner.');
+ else if(typeof v.problem==='string'&&v.problem)parts.push(`The server did not answer: ${v.problem.slice(0,200)} Tell the owner.`);
  return parts.join(' ');
 }
 function onlineView(r:Record<string,any>):Record<string,unknown>{

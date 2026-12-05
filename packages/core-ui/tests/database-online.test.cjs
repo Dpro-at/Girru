@@ -31,6 +31,8 @@ test('the status passes back without anything extra; the recovery key only in it
 test('the footer is quiet when all is well and red only when the owner must act',()=>{
  const base={on:true,busy:false,waiting:0,problem:null,problemAt:null,lastSentAt:Date.now(),needsUpdate:false};
  assert.equal(onlineState(base).text,'Online');
+ assert.equal(onlineState({...base,problem:'online_memory_encrypted'}).text,'Paused');
+ assert.match(onlineState({...base,problem:'online_memory_encrypted'}).tip,/Memory encryption is on/);
  assert.equal(onlineState({...base,waiting:2}).text,'Sending…');
  assert.equal(onlineState({...base,waiting:12},false).text,'12 waiting');
  assert.equal(onlineState({...base,waiting:12},false).kind,'wait');
