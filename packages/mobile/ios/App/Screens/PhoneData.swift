@@ -11,6 +11,13 @@ final class PhoneData: ObservableObject {
     @Published private(set) var schedules: [ScheduleItem] = []
     @Published private(set) var approvals: [ApprovalCard] = []
     @Published private(set) var team: [TeamMember] = []
+    /// PHONE-JOIN-01: new computers waiting for the owner's Yes (top of Approvals).
+    @Published private(set) var computers: [ComputerJoinRequest] = []
+    /// A computer that appeared while the app was open: shown once as a banner.
+    @Published var freshComputer: ComputerJoinRequest?
+    /// The computer whose sheet Approvals opens (from the banner or a notice).
+    @Published var openComputer: String?
+    private var seenComputers: Set<String> = []
     /// A plain sentence when the computer could not be reached; nil when fine.
     @Published private(set) var problem: String?
 
@@ -43,6 +50,28 @@ final class PhoneData: ObservableObject {
 
     func loadApprovals() async {
         if let a = await load(try CommandBody.approvalList(), ApprovalCard.list) { approvals = a }
+        await loadComputers()
+    }
+
+    /// Quiet on purpose: a computer that does not know `computer.pending` yet
+    /// (older Girru) or is signed out simply shows no computers.
+    func loadComputers() async {
+        guard let r = try? await model.send(try CommandBody.computerPending()), r.ok,
+              let list = try? ComputerJoinRequest.list(from: r.data) else {
+            computers = []
+            return
+        }
+        if let new = list.first(where: { !seenComputers.contains($0.id) }) { freshComputer = new }
+        seenComputers.formUnion(list.map(\.id))
+        if let f = freshComputer, !list.contains(where: { $0.id == f.id }) { freshComputer = nil }
+        computers = list
+    }
+
+    /// Allow with the picked number (after Face ID), or Not me (`number` nil), for exactly what the sheet showed.
+    func decideComputer(_ request: ComputerJoinRequest, number: Int?) async -> ComputerJoinResult {
+        let result = await model.decideComputer(request, number: number)
+        await loadComputers()
+        return result
     }
 
     func loadTeam() async {

@@ -48,6 +48,16 @@ tool: `phone_devices` (read only). No tool pairs, allows or forgets a phone.
 - A phone may decide only approvals it was shown (`approval.pending`). An
   owner with a second factor gets `verification_required`: the phone never
   skips it.
+- A phone may allow or refuse a new computer of the owner's account
+  (`computer.pending`, `computer.decide`) only if it was shown that computer,
+  with exactly the code and key it was shown. Allow and Not me run the same
+  runtime methods as the desktop Computers card (`keepAdded` /
+  `approveRequest`, `revokeDevice` / `denyRequest`): the same pin and the same
+  10-minute handover window. The shown ids sit in the approvals-shown table as
+  `join:<device id>`. The runtime sends one `computer.join` notice per waiting
+  computer while its poll runs. An owner with a second factor gets
+  `verification_required` for Allow (as for approvals); Not me still runs. No
+  MCP tool reaches this path.
 - A `wifi` phone is never on the relay allow list, and relay frames from it
   are ignored.
 - Audit rows carry the phone's device id.

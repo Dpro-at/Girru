@@ -318,7 +318,8 @@ export function openWelcome(env: string, computerKey: KeyObject, pairingId: stri
 
 // ---------- notice (g1.ntf) ----------
 
-export type NoticeKind = 'approval' | 'approval.sensitive' | 'task.failed' | 'summary' | 'security';
+/** `computer.join` (PHONE-JOIN-01): a new computer waits for the owner's Yes; `approvalId` holds its device id. */
+export type NoticeKind = 'approval' | 'approval.sensitive' | 'task.failed' | 'summary' | 'security' | 'computer.join';
 export interface NoticeContent {
   kind: NoticeKind;
   title: string;

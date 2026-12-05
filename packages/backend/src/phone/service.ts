@@ -555,8 +555,22 @@ export class PhoneLink {
     return this.relay?.send(deviceId, env, bulk) ?? false;
   }
 
+  /** PHONE-JOIN-01: a new computer waits for the owner's Yes; every paired phone hears it (the id comes back in computer.decide). */
+  async noticeComputerJoin(computerId: string, label: string, kind: 'add' | 'joined', now = Date.now()): Promise<void> {
+    const name = cleanName(label, 'A new computer');
+    const body = kind === 'add' ? `“${name}” asks to join your account. Was it you?` : `“${name}” signed in with your Google account. Was it you?`;
+    await this.noticeOthers('', { kind: 'computer.join', title: 'A new computer wants to open your work', body, approvalId: computerId }, now);
+  }
+
+  /** PHONE-JOIN-01: after a phone answered, the other phones are told who answered. */
+  async noticeComputerAnswered(phoneId: string, label: string, allowed: boolean, now = Date.now()): Promise<void> {
+    const phone = (await S.getDevice(phoneId))?.name ?? 'your phone';
+    const name = cleanName(label, 'A new computer');
+    await this.noticeOthers(phoneId, { kind: 'security', title: allowed ? 'New computer allowed' : 'New computer removed', body: allowed ? `“${name}” was allowed from ${phone}.` : `“${name}” was removed from ${phone}. If you did not sign in there, change your Google password.` }, now);
+  }
+
   /** A signed notice to every other paired phone that can be reached now (push comes later). */
-  private async noticeOthers(except: string, content: { kind: 'security'; title: string; body: string }, now: number): Promise<void> {
+  private async noticeOthers(except: string, content: { kind: 'security' | 'computer.join'; title: string; body: string; approvalId?: string }, now: number): Promise<void> {
     const identity = this.identity;
     if (!identity) return;
     for (const d of this.devices.values()) {

@@ -53,6 +53,11 @@ Protocol: [`packages/relay/PROTOCOL.md`](../../relay/PROTOCOL.md), suite **g1**
   the real text. A notice that fails shows only a neutral line. Approve and
   Deny ask for your unlock and act only on approvals that arrived in a verified
   notice.
+- **A new computer from the phone.** A new computer of the owner's account
+  that waits for a Yes shows as a card at the top of Approvals (and as a
+  `computer.join` notice that opens it). Allow asks for your fingerprint first
+  and signs `computer.decide` with exactly the code and key shown; Not me
+  removes it.
 
 ## Layout
 

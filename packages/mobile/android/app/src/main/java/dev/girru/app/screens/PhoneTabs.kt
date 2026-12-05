@@ -23,7 +23,12 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.girru.app.R
+import android.app.AlertDialog
+import android.content.Intent
+import android.net.Uri
 import dev.girru.app.link.CommandReply
+import dev.girru.app.link.ComputerJoinRequest
+import dev.girru.app.link.ComputerJoinResult
 import dev.girru.app.link.PhoneCommands
 import dev.girru.app.link.RelaySessionClient
 
@@ -41,6 +46,8 @@ class PhoneTabs(
     private val decide: (approvalId: String, approve: Boolean) -> Unit,
     /** The terminal button: the activity asks for the fingerprint, then opens the page's terminal. */
     private val openTerminal: () -> Unit,
+    /** PHONE-JOIN-01: the fingerprint / screen-lock check right before Allow signs (D3). */
+    private val confirm: (reason: String, done: (Boolean) -> Unit) -> Unit = { _, done -> done(false) },
 ) : LinearLayout(context) {
     enum class Place(val label: String, val icon: Int) {
         CHAT("Chat", R.drawable.ic_place_chat), TASKS("Tasks", R.drawable.ic_place_tasks),
@@ -63,6 +70,11 @@ class PhoneTabs(
     private var finished = emptyList<TaskItem>()
     private var schedules = emptyList<ScheduleItem>()
     private var approvals = emptyList<ApprovalCard>()
+    /** PHONE-JOIN-01: new computers waiting for the owner's Yes (top of Approvals). */
+    private var computers = emptyList<ComputerJoinRequest>()
+    /** A computer to open once it is in the list (from a notice). */
+    private var openWhenListed: String? = null
+    private var sheet: AlertDialog? = null
     private var team = emptyList<TeamMember>()
     private var problem: String? = null
     private var attached = false
@@ -119,6 +131,7 @@ class PhoneTabs(
 
     private fun refresh() {
         load(PhoneCommands.approvalList(), ApprovalCard::list) { approvals = it }
+        loadComputers()
         when (place) {
             Place.TASKS -> when (show) {
                 "Now" -> {
@@ -153,11 +166,123 @@ class PhoneTabs(
 
     private fun name(agentId: String?) = team.firstOrNull { it.id == agentId }?.name
 
+    // ---------- PHONE-JOIN-01: a new computer ----------
+
+    /** Quiet on purpose: an older Girru without `computer.pending`, or a signed-out computer, shows no computers. */
+    private fun loadComputers() {
+        client.call(client.signer(ComputerJoinRequest.pendingBody()), { reply ->
+            main.post {
+                computers = (reply as? CommandReply.Ok)?.let { runCatching { ComputerJoinRequest.list(it.data) }.getOrNull() } ?: emptyList()
+                openWhenListed?.let { id -> computers.firstOrNull { it.id == id }?.let { openWhenListed = null; showComputer(it) } }
+                render()
+            }
+        })
+    }
+
+    /** From a `computer.join` notice: Approvals, then that computer's sheet. */
+    fun openComputer(id: String) {
+        openWhenListed = id
+        select(Place.APPROVALS)
+    }
+
+    private fun showComputer(r: ComputerJoinRequest) {
+        sheet?.dismiss()
+        val body = column(pad = 20, bg = p.background) {
+            addView(text(r.title, 17f, p.text, bold = true))
+            addView(text("Only say Allow if you just signed in there.", 13f, p.secondary).apply { setPadding(0, dp(2), 0, dp(12)) })
+            addView(list(listOfNotNull(
+                detail("Computer", listOfNotNull(r.label, r.osName).joinToString(" · ")),
+                detail("How", r.how),
+                r.at?.let { detail("When", java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date.from(it))) },
+            )))
+            // Board NC2: pick the number the new computer shows; Allow stays off until one is picked.
+            var picked: Int? = null
+            val allowButton = button("Allow", filled = true) { picked?.let { answer(r, it) } }.apply { isEnabled = false; alpha = 0.45f }
+            val numbers = mutableListOf<TextView>()
+            addView(text(r.numberHint, 13f, p.secondary).apply { setPadding(0, dp(4), 0, dp(6)) })
+            addView(LinearLayout(context).apply {
+                r.choices.forEachIndexed { i, n ->
+                    val v = text("$n", 24f, p.text, bold = true).apply {
+                        gravity = Gravity.CENTER; setPadding(0, dp(12), 0, dp(12))
+                        background = rounded(p.surface, 12, p.border)
+                        contentDescription = "Number $n"
+                        isClickable = true
+                        setOnClickListener {
+                            picked = n
+                            numbers.forEach { o -> o.isSelected = o === this; o.background = rounded(p.surface, 12, if (o === this) p.accent else p.border); o.setTextColor(if (o === this) p.accent else p.text) }
+                            allowButton.isEnabled = true; allowButton.alpha = 1f
+                        }
+                    }
+                    numbers += v
+                    addView(v, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) marginStart = dp(10) })
+                }
+            })
+            addView(text("A wrong number stops it. Nothing is sent.", 12f, p.secondary).apply { setPadding(0, dp(6), 0, 0) })
+            addView(LinearLayout(context).apply {
+                setPadding(0, dp(14), 0, dp(6))
+                addView(button("Not me", filled = false) { answer(r, null) }.apply { setTextColor(0xFFD7263D.toInt()) }, LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(10) })
+                addView(allowButton, LayoutParams(0, dp(48), 1f))
+            })
+            addView(text("Allow asks for your fingerprint or screen lock first", 12f, p.secondary).apply { gravity = Gravity.CENTER })
+        }
+        sheet = AlertDialog.Builder(context).setView(ScrollView(context).apply { addView(body) }).create().also { it.show() }
+    }
+
+    private fun detail(name: String, value: String) = LinearLayout(context).apply {
+        addView(text(name, 14f, p.secondary), LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        addView(text(value, 14f, p.text, bold = true).apply { maxLines = 1 })
+    }
+
+    /** Allow (a picked number) asks the fingerprint first; Not me (null) only removes, so the app lock is enough. */
+    private fun answer(r: ComputerJoinRequest, number: Int?) {
+        val allow = number != null
+        val send = {
+            showResultPending(r)
+            client.call(client.signer(ComputerJoinRequest.decideBody(r, number)), { reply ->
+                main.post { showResult(r, ComputerJoinResult.of(reply, r, allow)); loadComputers() }
+            })
+        }
+        if (!allow) { send(); return }
+        confirm("Allow “${r.label}” to open your work") { ok -> main.post { if (ok) send() else showResult(r, ComputerJoinResult.Cancelled) } }
+    }
+
+    private fun showResultPending(r: ComputerJoinRequest) {
+        sheet?.dismiss()
+        sheet = AlertDialog.Builder(context).setView(column(pad = 20, bg = p.background) {
+            addView(text("Allowing “${r.label}”…", 17f, p.text, bold = true))
+            addView(text("Telling your computer. This takes a few seconds.", 14f, p.secondary).apply { setPadding(0, dp(6), 0, 0) })
+        }).setCancelable(false).create().also { it.show() }
+    }
+
+    private fun showResult(r: ComputerJoinRequest, result: ComputerJoinResult) {
+        sheet?.dismiss()
+        val tint = when (result) {
+            is ComputerJoinResult.Allowed -> p.done
+            is ComputerJoinResult.Removed -> 0xFFD7263D.toInt()
+            ComputerJoinResult.ComputerOff -> p.waiting
+            else -> p.secondary
+        }
+        val body = column(pad = 20, bg = p.background) {
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(text(result.headline, 17f, tint, bold = true).apply { gravity = Gravity.CENTER })
+            addView(text(result.detail, 14f, p.secondary).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(14)) })
+            when (result) {
+                is ComputerJoinResult.Removed -> addView(button("Change Google password", filled = true) {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://myaccount.google.com/signinoptions/password")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }, LayoutParams(MATCH_PARENT, dp(48)))
+                ComputerJoinResult.ComputerOff, ComputerJoinResult.Cancelled -> addView(button("Try again", filled = true) { showComputer(r) }, LayoutParams(MATCH_PARENT, dp(48)))
+                else -> Unit
+            }
+            addView(button("Done", filled = false) { sheet?.dismiss() }, LayoutParams(MATCH_PARENT, dp(48)).apply { topMargin = dp(8) })
+        }
+        sheet = AlertDialog.Builder(context).setView(body).create().also { it.show() }
+    }
+
     // ---------- drawing ----------
 
     private fun render() {
-        badge.text = approvals.size.toString()
-        badge.isVisible(approvals.isNotEmpty())
+        badge.text = (approvals.size + computers.size).toString()
+        badge.isVisible(approvals.isNotEmpty() || computers.isNotEmpty())
         when (place) {
             Place.TASKS -> screens[Place.TASKS]!!.fill(tasks())
             Place.APPROVALS -> screens[Place.APPROVALS]!!.fill(approvalsScreen())
@@ -195,7 +320,14 @@ class PhoneTabs(
     private fun approvalsScreen(): View = column {
         addView(titleRow("Approvals"))
         problemLine(this)
-        if (approvals.isEmpty()) {
+        computers.forEach { r ->
+            addView(card(p.waitingCard, p.waitingBorder) {
+                addView(row(null, "“${r.label}” wants to open your work", r.how, chevron = true))
+                setOnClickListener { showComputer(r) }
+                contentDescription = "${r.label} wants to open your work. Opens Allow or Not me."
+            })
+        }
+        if (approvals.isEmpty() && computers.isEmpty()) {
             addView(empty("Nothing is waiting for you", "When an agent needs your OK, it shows here and your phone tells you.", "See what the team is doing" to { select(Place.TEAM) }))
         }
         approvals.forEachIndexed { i, a ->

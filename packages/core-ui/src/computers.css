@@ -19,6 +19,9 @@
 .computer-task-text b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .computer-task-text small{color:var(--muted)}
 .computer-task-actions{display:flex;gap:6px;flex:none}
+/* PHONE-JOIN-01: a quiet line after a phone answered; colour only for meaning. */
+.computer-phone-answer>.ui-icon,.computer-phone-answer>svg{color:var(--success,#3FB950)}
+.computer-phone-answer.is-removed>.ui-icon,.computer-phone-answer.is-removed>svg{color:var(--danger,#E5484D)}
 .computers-inspector{border-left:1px solid var(--border);padding:18px 16px;display:flex;flex-direction:column;gap:14px;overflow:auto}
 .computers-field{display:flex;flex-direction:column;gap:4px}
 .computers-field small{color:var(--muted)}
