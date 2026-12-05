@@ -1,0 +1,348 @@
+/**
+ * Agent avatars (AVATAR-01, boards AV8–AV9, Mohamed 2026-12-05).
+ *
+ * Each agent can have an avatar of one of three kinds:
+ *   - picture: one 2D picture (PNG, JPEG or WebP), used as it is;
+ *   - layers:  a 2D layer set (see-through PNG/WebP parts named after the layer kit, AV7),
+ *              which the player later moves (blink, mouth with the voice);
+ *   - model:   a 3D model (GLB or VRM, both binary glTF 2.0).
+ * Every upload is a new version. One version is in use; the others stay until the owner
+ * forgets them. Forgotten versions are kept 30 days so Undo works, then cleared.
+ *
+ * Files live in the agent's own folder: <data>/agents/<id>/avatar/
+ *   avatar.json            { current, versions[], forgotten[] }
+ *   v/<version>/...        the files of one version
+ *   forgotten/<version>/   a forgotten version, until it expires
+ * Nothing here reads a path given by a caller; every name is checked and kept inside the folder.
+ */
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { constants } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { checkedAgentDirectory, validAgentFileId } from './agent-files.js';
+import { readRegularFile } from './read-regular-file.js';
+
+export const MAX_PICTURE_BYTES = Math.floor(2.5 * 1024 * 1024);
+export const MAX_LAYER_BYTES = Math.floor(2.5 * 1024 * 1024);
+export const MAX_LAYERS = 24;
+export const MAX_LAYER_SET_BYTES = 15 * 1024 * 1024;
+export const MAX_MODEL_BYTES = 20 * 1024 * 1024;
+const FORGOTTEN_DAYS = 30;
+const MAX_VERSIONS = 200;
+
+/** The parts of the layer kit (AV7). The first seven are needed to blink and talk. */
+export const NEEDED_PARTS = ['body', 'face', 'eyes_open', 'eyes_closed', 'mouth_closed', 'mouth_half', 'mouth_open'] as const;
+export const EXTRA_PARTS = ['back_hair', 'front_hair', 'brows', 'iris', 'mouth_round', 'mouth_wide', 'smile', 'thinking', 'surprised', 'preview'] as const;
+const PARTS = new Set<string>([...NEEDED_PARTS, ...EXTRA_PARTS]);
+const ALIASES: Record<string, string> = {
+  eye_open: 'eyes_open', eyes: 'eyes_open', eye: 'eyes_open', open_eyes: 'eyes_open',
+  eye_closed: 'eyes_closed', closed_eyes: 'eyes_closed', blink: 'eyes_closed', lids: 'eyes_closed',
+  hair_back: 'back_hair', hair_front: 'front_hair', bangs: 'front_hair', brow: 'brows', eyebrows: 'brows',
+  pupils: 'iris', irises: 'iris', mouth: 'mouth_closed', mouth_o: 'mouth_round', mouth_u: 'mouth_round',
+  mouth_i: 'mouth_wide', mouth_e: 'mouth_wide', clothes: 'body', head: 'face', cover: 'preview',
+};
+
+export type AvatarKind = 'picture' | 'layers' | 'model';
+type ImageType = 'image/png' | 'image/jpeg' | 'image/webp';
+export interface AvatarVersion {
+  id: string;
+  kind: AvatarKind;
+  label: string;
+  createdAt: string;
+  bytes: number;
+  /** picture: its file; model: the model file; layers: the part shown as its picture */
+  file: string;
+  format: string;
+  parts?: string[];
+  missing?: string[];
+}
+interface Forgotten { id: string; forgottenAt: number; version: AvatarVersion }
+interface State { current: string | null; versions: AvatarVersion[]; forgotten: Forgotten[] }
+export interface AvatarStatus {
+  current: AvatarVersion | null;
+  versions: AvatarVersion[];
+  forgotten: { id: string; label: string; kind: AvatarKind; forgottenAt: string }[];
+}
+
+export class AvatarError extends Error {
+  constructor(readonly status: number, readonly code: string, message?: string) { super(message ?? code); }
+}
+
+const VERSION = /^\d{13}-[a-f0-9]{8}$/;
+const FILE = /^[a-z_]{1,24}\.(png|jpg|webp|glb|vrm)$/;
+const EXT: Record<ImageType, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
+const TYPE_OF: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', glb: 'model/gltf-binary', vrm: 'model/gltf-binary' };
+
+/** The image type from its first bytes (never the name), or null. */
+export function sniffAvatarImage(b: Buffer): ImageType | null {
+  if (b.length >= 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b.length >= 12 && b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP') return 'image/webp';
+  return null;
+}
+/** True for binary glTF 2.0 (GLB; a VRM file is a GLB too): magic, version 2, and the length it says it has. */
+export function isBinaryGltf(b: Buffer): boolean {
+  return b.length >= 20 && b.subarray(0, 4).toString('latin1') === 'glTF' && b.readUInt32LE(4) === 2 && b.readUInt32LE(8) === b.length;
+}
+/** The layer-kit part a file name stands for, or null ("Eye-Open.png" → eyes_open). */
+export function layerPart(name: unknown): string | null {
+  if (typeof name !== 'string') return null;
+  const base = path.basename(name.replace(/\\/g, '/')).replace(/\.(png|webp)$/i, '').toLowerCase().replace(/[\s.-]+/g, '_').replace(/^_+|_+$/g, '');
+  const part = ALIASES[base] ?? base;
+  return PARTS.has(part) ? part : null;
+}
+
+const cleanLabel = (x: unknown, fallback: string) => (typeof x === 'string' ? x.replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) : '') || fallback;
+const decode = (x: unknown, max: number, tooBig: string): Buffer => {
+  if (typeof x !== 'string') throw new AvatarError(400, 'invalid_data');
+  if (x.length > Math.ceil(max / 3) * 4) throw new AvatarError(413, 'too_large', tooBig);
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(x)) throw new AvatarError(400, 'invalid_data');
+  const bytes = Buffer.from(x, 'base64');
+  if (!bytes.length) throw new AvatarError(400, 'invalid_data');
+  if (bytes.length > max) throw new AvatarError(413, 'too_large', tooBig);
+  return bytes;
+};
+
+// ---- the folder ----
+function agent(agentId: string): string {
+  if (!validAgentFileId(agentId)) throw new AvatarError(400, 'invalid_agent');
+  return agentId;
+}
+function within(dir: string, name: string): string {
+  if (!name || name !== path.basename(name) || name === '.' || name === '..') throw new AvatarError(400, 'invalid_name');
+  const base = path.resolve(dir), full = path.resolve(base, name);
+  if (path.dirname(full) !== base) throw new AvatarError(400, 'invalid_name');
+  return full;
+}
+async function safeDir(dir: string): Promise<string> {
+  try { await fs.mkdir(dir, { mode: 0o700 }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; }
+  const st = await fs.lstat(dir);
+  if (!st.isDirectory() || st.isSymbolicLink()) throw new AvatarError(503, 'avatar_unavailable');
+  return dir;
+}
+async function writeAtomic(dir: string, name: string, data: string | Buffer): Promise<void> {
+  const temp = path.join(dir, `.${randomUUID()}.tmp`);
+  const handle = await fs.open(temp, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | (constants.O_NOFOLLOW ?? 0), 0o600);
+  try { await handle.writeFile(data); await handle.sync(); await handle.close(); await fs.rename(temp, within(dir, name)); }
+  finally { await handle.close().catch(() => {}); await fs.unlink(temp).catch(() => {}); }
+}
+async function readBytes(dir: string, name: string, limit: number): Promise<Buffer | null> {
+  try {
+    const r = await readRegularFile(within(dir, name), limit, { root: dir });
+    if (r.stat.nlink !== 1) throw new AvatarError(503, 'avatar_unavailable');
+    return Buffer.from(r.data);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    if (e instanceof AvatarError) throw e;
+    throw new AvatarError(503, 'avatar_unavailable');
+  }
+}
+async function folders(agentId: string) {
+  const root = await safeDir(path.join(await checkedAgentDirectory(agent(agentId)), 'avatar'));
+  return { root, versions: await safeDir(path.join(root, 'v')), forgotten: await safeDir(path.join(root, 'forgotten')) };
+}
+async function removeTree(dir: string, name: string): Promise<void> {
+  const full = within(dir, name);
+  const st = await fs.lstat(full).catch(() => null);
+  if (!st) return;
+  if (!st.isDirectory() || st.isSymbolicLink()) throw new AvatarError(503, 'avatar_unavailable');
+  await fs.rm(full, { recursive: true, force: true });
+}
+
+const validVersion = (v: any): v is AvatarVersion => v && typeof v === 'object' && VERSION.test(v.id) && ['picture', 'layers', 'model'].includes(v.kind) && typeof v.label === 'string' && typeof v.createdAt === 'string' && typeof v.bytes === 'number' && typeof v.file === 'string' && FILE.test(v.file) && typeof v.format === 'string';
+async function readState(root: string): Promise<State> {
+  const raw = await readBytes(root, 'avatar.json', 512 * 1024);
+  try {
+    const v = raw ? JSON.parse(raw.toString('utf8')) : {};
+    const versions = Array.isArray(v.versions) ? v.versions.filter(validVersion) : [];
+    const forgotten = Array.isArray(v.forgotten) ? v.forgotten.filter((f: any) => f && VERSION.test(f.id) && typeof f.forgottenAt === 'number' && validVersion(f.version)) : [];
+    const current = typeof v.current === 'string' && versions.some((x: AvatarVersion) => x.id === v.current) ? v.current : null;
+    return { current, versions, forgotten };
+  } catch { return { current: null, versions: [], forgotten: [] }; }
+}
+const writeState = (root: string, s: State) => writeAtomic(root, 'avatar.json', JSON.stringify(s));
+
+/** One change at a time per agent. */
+const locks = new Map<string, Promise<unknown>>();
+async function locked<T>(agentId: string, work: () => Promise<T>): Promise<T> {
+  const before = locks.get(agentId) ?? Promise.resolve();
+  const run = before.catch(() => {}).then(work);
+  locks.set(agentId, run);
+  try { return await run; } finally { if (locks.get(agentId) === run) locks.delete(agentId); }
+}
+
+async function clearExpired(f: { root: string; forgotten: string }, s: State): Promise<boolean> {
+  const cutoff = Date.now() - FORGOTTEN_DAYS * 86400000;
+  const old = s.forgotten.filter(x => x.forgottenAt < cutoff);
+  if (!old.length) return false;
+  for (const x of old) await removeTree(f.forgotten, x.id).catch(() => {});
+  s.forgotten = s.forgotten.filter(x => x.forgottenAt >= cutoff);
+  return true;
+}
+const view = (s: State): AvatarStatus => ({
+  current: s.versions.find(v => v.id === s.current) ?? null,
+  versions: [...s.versions].sort((a, b) => b.id.localeCompare(a.id)),
+  forgotten: [...s.forgotten].sort((a, b) => b.forgottenAt - a.forgottenAt).map(x => ({ id: x.id, label: x.version.label, kind: x.version.kind, forgottenAt: new Date(x.forgottenAt).toISOString() })),
+});
+
+/** The agent's avatar: the one in use, every version (newest first) and the forgotten ones that can still come back. */
+export async function avatarStatus(agentId: string): Promise<AvatarStatus> {
+  return locked(agentId, async () => {
+    const f = await folders(agentId);
+    const s = await readState(f.root);
+    if (await clearExpired(f, s)) await writeState(f.root, s);
+    return view(s);
+  });
+}
+
+export interface AddInput { kind?: unknown; label?: unknown; name?: unknown; data?: unknown; layers?: unknown }
+/** Adds an uploaded avatar as a new version and puts it in use. Returns the new version and the one it replaced (for Undo). */
+export async function addAvatar(agentId: string, input: AddInput): Promise<{ version: AvatarVersion; previous: string | null; status: AvatarStatus }> {
+  const kind = input.kind;
+  if (kind !== 'picture' && kind !== 'layers' && kind !== 'model') throw new AvatarError(400, 'invalid_kind');
+  const files: { name: string; bytes: Buffer }[] = [];
+  let version: Omit<AvatarVersion, 'id' | 'createdAt'>;
+  if (kind === 'picture') {
+    const bytes = decode(input.data, MAX_PICTURE_BYTES, 'A picture can be up to 2.5 MB.');
+    const type = sniffAvatarImage(bytes);
+    if (!type) throw new AvatarError(415, 'not_a_picture', 'Only PNG, JPEG and WebP pictures can be used.');
+    const file = `picture.${EXT[type]}`;
+    files.push({ name: file, bytes });
+    version = { kind, label: cleanLabel(input.label ?? input.name, 'Picture'), bytes: bytes.length, file, format: type };
+  } else if (kind === 'model') {
+    const bytes = decode(input.data, MAX_MODEL_BYTES, 'A 3D model can be up to 20 MB.');
+    if (!isBinaryGltf(bytes)) throw new AvatarError(415, 'not_a_model', 'Only GLB and VRM files (binary glTF 2.0) can be used.');
+    const vrm = typeof input.name === 'string' && /\.vrm$/i.test(input.name);
+    const file = vrm ? 'model.vrm' : 'model.glb';
+    files.push({ name: file, bytes });
+    version = { kind, label: cleanLabel(input.label ?? input.name, '3D model'), bytes: bytes.length, file, format: vrm ? 'VRM' : 'GLB' };
+  } else {
+    if (!Array.isArray(input.layers) || input.layers.length === 0) throw new AvatarError(400, 'no_layers');
+    if (input.layers.length > MAX_LAYERS) throw new AvatarError(413, 'too_many_layers', `A layer set can have up to ${MAX_LAYERS} pictures.`);
+    const seen = new Set<string>();
+    let total = 0;
+    for (const layer of input.layers) {
+      if (!layer || typeof layer !== 'object' || Array.isArray(layer) || !Object.keys(layer).every(k => k === 'name' || k === 'data')) throw new AvatarError(400, 'invalid_layer');
+      const part = layerPart((layer as any).name);
+      if (!part) continue; // not part of the kit: left out, and the check says nothing is missing for it
+      if (seen.has(part)) throw new AvatarError(400, 'duplicate_part', `Two pictures are both “${part.replace(/_/g, ' ')}”.`);
+      const bytes = decode((layer as any).data, MAX_LAYER_BYTES, 'Each layer can be up to 2.5 MB.');
+      const type = sniffAvatarImage(bytes);
+      if (type !== 'image/png' && type !== 'image/webp') throw new AvatarError(415, 'layer_not_transparent', 'Layers must be PNG or WebP pictures.');
+      total += bytes.length;
+      if (total > MAX_LAYER_SET_BYTES) throw new AvatarError(413, 'too_large', 'A layer set can be up to 15 MB.');
+      seen.add(part);
+      files.push({ name: `${part}.${EXT[type]}`, bytes });
+    }
+    if (!files.length) throw new AvatarError(400, 'no_known_layers', 'None of the pictures is named like a part (face, body, eyes_open, mouth_open …).');
+    const parts = [...NEEDED_PARTS, ...EXTRA_PARTS].filter(p => seen.has(p));
+    const missing = NEEDED_PARTS.filter(p => !seen.has(p));
+    const cover = files.find(x => x.name.startsWith('preview.')) ?? files.find(x => x.name.startsWith('face.')) ?? files.find(x => x.name.startsWith('body.')) ?? files[0];
+    version = { kind, label: cleanLabel(input.label, 'Layer set'), bytes: total, file: cover.name, format: 'Layers', parts, missing };
+  }
+  return locked(agentId, async () => {
+    const f = await folders(agentId);
+    const s = await readState(f.root);
+    if (s.versions.length >= MAX_VERSIONS) throw new AvatarError(409, 'too_many_versions', 'Forget some older versions first.');
+    const id = `${Date.now()}-${createHash('sha256').update(randomUUID()).digest('hex').slice(0, 8)}`;
+    const temp = await safeDir(path.join(f.versions, `.${randomUUID()}`));
+    try {
+      for (const x of files) await writeAtomic(temp, x.name, x.bytes);
+      await fs.rename(temp, within(f.versions, id));
+    } catch (e) { await fs.rm(temp, { recursive: true, force: true }).catch(() => {}); throw e; }
+    const full: AvatarVersion = { id, createdAt: new Date().toISOString(), ...version };
+    const previous = s.current;
+    s.versions.push(full);
+    s.current = id;
+    await writeState(f.root, s);
+    return { version: full, previous, status: view(s) };
+  });
+}
+
+/** Puts a kept version in use (also how Undo of a change works). Returns the one it replaced. */
+export async function useAvatarVersion(agentId: string, versionId: unknown): Promise<{ previous: string | null; status: AvatarStatus }> {
+  if (typeof versionId !== 'string' || !VERSION.test(versionId)) throw new AvatarError(400, 'invalid_version');
+  return locked(agentId, async () => {
+    const f = await folders(agentId);
+    const s = await readState(f.root);
+    if (!s.versions.some(v => v.id === versionId)) throw new AvatarError(404, 'no_version');
+    const previous = s.current;
+    s.current = versionId;
+    await writeState(f.root, s);
+    return { previous, status: view(s) };
+  });
+}
+
+/** No avatar in use any more (the agent shows its letter); every version stays. */
+export async function removeAvatar(agentId: string): Promise<{ previous: string | null; status: AvatarStatus }> {
+  return locked(agentId, async () => {
+    const f = await folders(agentId);
+    const s = await readState(f.root);
+    const previous = s.current;
+    s.current = null;
+    await writeState(f.root, s);
+    return { previous, status: view(s) };
+  });
+}
+
+/** Forgets a version: it leaves the list and is kept 30 days so it can come back. */
+export async function forgetAvatarVersion(agentId: string, versionId: unknown): Promise<{ wasInUse: boolean; status: AvatarStatus }> {
+  if (typeof versionId !== 'string' || !VERSION.test(versionId)) throw new AvatarError(400, 'invalid_version');
+  return locked(agentId, async () => {
+    const f = await folders(agentId);
+    const s = await readState(f.root);
+    const v = s.versions.find(x => x.id === versionId);
+    if (!v) throw new AvatarError(404, 'no_version');
+    await removeTree(f.forgotten, versionId);
+    await fs.rename(within(f.versions, versionId), within(f.forgotten, versionId));
+    s.versions = s.versions.filter(x => x.id !== versionId);
+    s.forgotten.push({ id: versionId, forgottenAt: Date.now(), version: v });
+    const wasInUse = s.current === versionId;
+    if (wasInUse) s.current = null;
+    await writeState(f.root, s);
+    return { wasInUse, status: view(s) };
+  });
+}
+
+/** Brings a forgotten version back into the list (not into use). */
+export async function bringBackAvatarVersion(agentId: string, versionId: unknown): Promise<{ status: AvatarStatus }> {
+  if (typeof versionId !== 'string' || !VERSION.test(versionId)) throw new AvatarError(400, 'invalid_version');
+  return locked(agentId, async () => {
+    const f = await folders(agentId);
+    const s = await readState(f.root);
+    const x = s.forgotten.find(y => y.id === versionId);
+    if (!x) throw new AvatarError(404, 'no_version');
+    await fs.rename(within(f.forgotten, versionId), within(f.versions, versionId));
+    s.forgotten = s.forgotten.filter(y => y.id !== versionId);
+    s.versions.push(x.version);
+    await writeState(f.root, s);
+    return { status: view(s) };
+  });
+}
+
+/** A picture of a version (the one in use when no version is given): the picture itself, a layer (`part`), or a layer set's cover. 3D models have none. */
+export async function avatarPicture(agentId: string, versionId?: unknown, part?: unknown): Promise<{ version: string; type: string; data: string }> {
+  if (versionId !== undefined && (typeof versionId !== 'string' || !VERSION.test(versionId))) throw new AvatarError(400, 'invalid_version');
+  if (part !== undefined && (typeof part !== 'string' || !PARTS.has(part))) throw new AvatarError(400, 'invalid_part');
+  return locked(agentId, async () => {
+    const f = await folders(agentId);
+    const s = await readState(f.root);
+    const id = (versionId as string | undefined) ?? s.current;
+    const v = s.versions.find(x => x.id === id);
+    if (!v) throw new AvatarError(404, 'no_avatar');
+    if (v.kind === 'model') throw new AvatarError(404, 'no_picture');
+    let file = v.file;
+    if (part !== undefined) {
+      if (v.kind !== 'layers' || !v.parts?.includes(part as string)) throw new AvatarError(404, 'no_part');
+      const dir = within(f.versions, v.id);
+      const names = await fs.readdir(dir);
+      const hit = names.find(n => n === `${part}.png` || n === `${part}.webp`);
+      if (!hit) throw new AvatarError(404, 'no_part');
+      file = hit;
+    }
+    const bytes = await readBytes(within(f.versions, v.id), file, MAX_PICTURE_BYTES);
+    if (!bytes) throw new AvatarError(404, 'no_picture');
+    const ext = file.split('.').pop() ?? '';
+    return { version: v.id, type: TYPE_OF[ext] ?? 'application/octet-stream', data: bytes.toString('base64') };
+  });
+}

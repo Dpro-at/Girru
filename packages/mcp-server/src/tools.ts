@@ -1,5 +1,6 @@
 import {workspaceDevicesDefinition,workspaceDevicesTool} from './domains/devices.js';
 import {workspaceVoiceDefinition,workspaceVoiceTool} from './domains/voice.js';
+import {workspaceAvatarDefinition,workspaceAvatarTool} from './domains/avatar.js';
 import {workspaceControlDefinition,workspaceControlTool,ControlInputError} from './domains/control.js';
 import {workspaceDraftsDefinition,workspaceDraftsTool,DraftInputError} from './domains/drafts.js';
 import {workspaceReportsDefinition,workspaceReportsTool,ReportsInputError} from './domains/reports.js';
@@ -55,6 +56,7 @@ export const TOOL_DEFINITIONS = [
   workspaceDraftsDefinition,
   workspaceDevicesDefinition,
   workspaceVoiceDefinition,
+  workspaceAvatarDefinition,
   workspaceControlDefinition,
   workspaceGenvrDefinition,
   {
@@ -381,6 +383,7 @@ export async function callTool(name: string, rawArgs: unknown, deps: HandlerDeps
     const args = obj(rawArgs);
     switch (name) {
       case 'workspace_voice': {const out=await workspaceVoiceTool(args,deps.backend);return ok(out.message,out.data);}
+      case 'workspace_avatar': {const out=await workspaceAvatarTool(args,deps.backend);return ok(out.message,out.data);}
       case 'workspace_devices': {const out=await workspaceDevicesTool(args,deps.backend);return ok(out.message,out.data);}
       case 'workspace_control': {const out=await workspaceControlTool(args,deps.backend);return ok(out.message,out.data);}
       case 'workspace_drafts': {const out=await workspaceDraftsTool(args,deps.backend);return ok(out.message,out.data);}

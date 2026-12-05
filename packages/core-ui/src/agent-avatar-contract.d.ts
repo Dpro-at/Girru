@@ -1,0 +1,12 @@
+export const AVATAR_PICTURE_BYTES: number;
+export const AVATAR_LAYER_BYTES: number;
+export const AVATAR_LAYERS: number;
+export const AVATAR_LAYER_SET_BYTES: number;
+export const AVATAR_MODEL_BYTES: number;
+export const AVATAR_BODY_LIMIT: number;
+export const AVATAR_PICTURE_RESPONSE: number;
+export const AVATAR_PARTS: readonly string[];
+export function avatarPath(id: string, part?: string, query?: Record<string, string>): string;
+export function avatarRoute(path: string): boolean;
+export function allowedAvatar(method: string, path: string, body?: unknown): boolean;
+export function avatarResponse(path: string, status: number, body: unknown): unknown;

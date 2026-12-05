@@ -1,0 +1,64 @@
+// AVATAR-01: workspace_avatar — the owner's agents' avatars through MCP, same gates as the page.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,writeFile,mkdir,symlink,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {workspaceAvatarDefinition,workspaceAvatarTool} from '../src/domains/avatar.ts';
+
+const V='1764950000000-0a1b2c3d';
+const PNG=Buffer.concat([Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]),Buffer.from('fake png body')]);
+const glb=()=>{const b=Buffer.alloc(40);b.write('glTF',0,'latin1');b.writeUInt32LE(2,4);b.writeUInt32LE(40,8);return b;};
+const cur={id:V,kind:'picture',label:'mira.png',createdAt:'2026-12-05T10:00:00.000Z',format:'PNG',file:'/secret'};
+const fixture=(role='owner')=>{const calls=[];return {calls,backend:{request:async(method,path,body)=>{calls.push({method,path,body});
+ if(path==='/api/auth/me')return {user:{role,status:'active'}};
+ if(path==='/api/agents')return {agents:[{id:'mira',name:'Mira'},{id:'sub',name:'Sub',subAgentOf:'mira'},{id:'small-local-agent'}]};
+ if(method==='GET')return {current:cur,versions:[cur],forgotten:[]};
+ return {version:{...cur,missing:body.kind==='layers'?['mouth_open']:[]},previous:null,wasInUse:true,status:{current:cur,versions:[cur],forgotten:[]}};}}};};
+const posts=calls=>calls.filter(c=>c.method==='POST').map(c=>({...c.body,...(c.body.data?{data:'<b64>'}:{}),...(c.body.layers?{layers:c.body.layers.map(l=>l.name)}:{})}));
+const dir=await mkdtemp(join(tmpdir(),'mcp-avatar-'));
+test.after(()=>rm(dir,{recursive:true,force:true}));
+
+test('reads: list skips sub-agents, status shows safe fields only',async()=>{
+ const {calls,backend}=fixture();
+ const l=await workspaceAvatarTool({operation:'list'},backend);
+ assert.deepEqual(l.data.agents.map(a=>a.agentId),['mira']);
+ const s=await workspaceAvatarTool({operation:'status',agentId:'mira'},backend);
+ assert.equal(s.data.current.id,V);assert.equal(s.data.current.file,undefined);
+ assert.equal(posts(calls).length,0);
+ assert.equal(workspaceAvatarDefinition.inputSchema.additionalProperties,false);
+});
+
+test('changes need confirmed:true and the active owner; bad ids are refused before any request',async()=>{
+ const {calls,backend}=fixture();
+ await assert.rejects(()=>workspaceAvatarTool({operation:'remove',agentId:'mira'},backend),/confirmed/);
+ await assert.rejects(()=>workspaceAvatarTool({operation:'use_version',agentId:'mira',version:'../x',confirmed:true},backend),/version/);
+ await assert.rejects(()=>workspaceAvatarTool({operation:'status',agentId:'../x'},backend),/agent/);
+ await assert.rejects(()=>workspaceAvatarTool({operation:'remove',agentId:'mira',confirmed:true,extra:1},backend),/not used/);
+ assert.equal(calls.length,0);
+ const member=fixture('member');
+ await assert.rejects(()=>workspaceAvatarTool({operation:'status',agentId:'mira'},member.backend),/owner/);
+});
+
+test('every page action maps to the avatar route; files are sorted by their bytes',async()=>{
+ const {calls,backend}=fixture();
+ await writeFile(join(dir,'face.png'),PNG);await writeFile(join(dir,'model.vrm'),glb());await writeFile(join(dir,'fake.png'),'<svg/>');
+ const layers=join(dir,'kit');await mkdir(layers);
+ for(const n of ['face.png','eyes_open.png','notes.txt'])await writeFile(join(layers,n),PNG);
+ const run=a=>workspaceAvatarTool({agentId:'mira',confirmed:true,...a},backend);
+ await run({operation:'import_file',path:join(dir,'face.png'),label:'Mira'});
+ await run({operation:'import_file',path:join(dir,'model.vrm')});
+ const r=await run({operation:'import_file',path:layers});
+ assert.match(r.message,/mouth_open/);
+ await run({operation:'use_version',version:V});await run({operation:'remove'});
+ await run({operation:'forget_version',version:V});await run({operation:'bring_back',version:V});
+ assert.deepEqual(posts(calls),[
+  {action:'add',kind:'picture',name:'face.png',label:'Mira',data:'<b64>'},{action:'add',kind:'model',name:'model.vrm',data:'<b64>'},
+  {action:'add',kind:'layers',label:'kit',layers:['eyes_open.png','face.png']},
+  {action:'use',version:V},{action:'remove'},{action:'forget',version:V},{action:'bring_back',version:V}]);
+ assert.ok(calls.filter(c=>c.method==='POST').every(c=>c.path==='/api/agents/mira/avatar'));
+ await assert.rejects(()=>run({operation:'import_file',path:join(dir,'fake.png')}),e=>e.status===415);
+ await assert.rejects(()=>run({operation:'import_file',path:'face.png'}),/absolute/);
+ await symlink(join(dir,'face.png'),join(dir,'link.png'));
+ await assert.rejects(()=>run({operation:'import_file',path:join(dir,'link.png')}),/not found/);
+});

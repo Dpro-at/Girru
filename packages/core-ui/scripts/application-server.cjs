@@ -73,6 +73,7 @@ const { googleAuthRoute, allowedGoogleAuth, googleAuthResponse } = require('../s
 const { allowedAgentRules, agentRulesRoute, agentRulesResponse } = require('../src/agent-rules-contract.js');
 const { allowedOrg, orgRoute, orgResponse, orgFields } = require('../src/org-contract.js');
 const { allowedLibrary: allowedAgentLibrary, libraryRoute: agentLibraryRoute, libraryResponse: agentLibraryResponse } = require('../src/agent-library-contract.js');
+const { allowedAvatar, avatarRoute, avatarResponse, AVATAR_BODY_LIMIT } = require('../src/agent-avatar-contract.js');
 const { allowedNotes, notesRoute, notesResponse } = require('../src/agent-notes-contract.js');
 const { allowedAccountSettings, accountSettingsResponse, sessionsRoute, updatesRoute, deviceLabel, DEVICE_LABEL_HEADER } = require('../src/account-settings-contract.js');
 const { allowedConversation, conversationPath, conversationRoute, conversationResponse, RunEventParser, RUN_STREAM_MS, RUN_IDLE_MS } = require('../src/conversation-contract.js');
@@ -191,6 +192,7 @@ function allowed(method, target, body) {
   if (agentRulesRoute(target)) return allowedAgentRules(method, target, body);
   if (orgRoute(target)) return allowedOrg(method, target, body);
   if (agentLibraryRoute(target)) return allowedAgentLibrary(method, target, body);
+  if (avatarRoute(target)) return allowedAvatar(method, target, body);
   if (notesRoute(target)) return allowedNotes(method, target, body);
   if (sessionsRoute(target) || updatesRoute(target)) return allowedAccountSettings(method, target, body);
   if (memoryDesktopRoute(target)) return allowedMemoryDesktop(method, target, body);
@@ -301,6 +303,7 @@ function project(target, status, body) {
   if (agentRulesRoute(target)) return agentRulesResponse(target, status, body);
   if (orgRoute(target)) return orgResponse(target, status, body);
   if (agentLibraryRoute(target)) return agentLibraryResponse(target, status, body);
+  if (avatarRoute(target)) return avatarResponse(target, status, body);
   if (notesRoute(target)) return notesResponse(target, status, body);
   if (sessionsRoute(target) || updatesRoute(target)) return accountSettingsResponse(target, status, body);
   if (connectionsRoute(target)) return connectionsResponse(target,status,body);
@@ -560,7 +563,7 @@ function createApplicationServer({ healthCheck = null, browserController = null,
     const audio = req.method === 'POST' && raw === '/api/chat/transcribe';
     // Agent files are up to 1 MB of text; JSON escaping can double it.
     // KNOW-INDEX-01: a Knowledge PDF or a chat's PDF comes as base64 (10 MB of PDF).
-    const limit = raw===VOICE_LIBRARY_PATH ? 4_200_000 : (req.method === 'POST' && (/^\/api\/agents\/[^/?#]+\/library\/file$/.test(raw) || raw === '/api/memory/documents/read-pdf')) ? READ_PDF_BASE64 + 65536 : meetingsRoute(raw) ? 512 * 1024 : agentLibraryRoute(raw) ? 2_400_000 : notesRoute(raw) ? 4_300_000 : packRoute(raw) ? 2_100_000 : conversationPath(raw)?.kind === 'project-media' ? 44_739_244 + 8192 : raw===GENVR_RUNTIME ? 8192 : genvrRoute(raw) ? GENVR_BYTES + 65536 : audio || (req.method === 'POST' && (/^\/api\/chat\/conversations\/[^/?#]+\/voice$/.test(raw) || raw === CHAT_VOICE_PATH)) ? AUDIO_LIMIT : req.method === 'POST' && /^\/api\/chat\/conversations\/[^/?#]+\/images$/.test(raw) ? IMAGE_LIMIT : req.method === 'POST' && /^\/api\/chat\/conversations\/[^/?#]+\/runs$/.test(raw) ? RUN_LIMIT : raw === BROWSER_APP_PATH && req.method === 'POST' ? 1_200_000 : LIMIT;
+    const limit = raw===VOICE_LIBRARY_PATH ? 4_200_000 : (req.method === 'POST' && avatarRoute(raw)) ? AVATAR_BODY_LIMIT : (req.method === 'POST' && (/^\/api\/agents\/[^/?#]+\/library\/file$/.test(raw) || raw === '/api/memory/documents/read-pdf')) ? READ_PDF_BASE64 + 65536 : meetingsRoute(raw) ? 512 * 1024 : agentLibraryRoute(raw) ? 2_400_000 : notesRoute(raw) ? 4_300_000 : packRoute(raw) ? 2_100_000 : conversationPath(raw)?.kind === 'project-media' ? 44_739_244 + 8192 : raw===GENVR_RUNTIME ? 8192 : genvrRoute(raw) ? GENVR_BYTES + 65536 : audio || (req.method === 'POST' && (/^\/api\/chat\/conversations\/[^/?#]+\/voice$/.test(raw) || raw === CHAT_VOICE_PATH)) ? AUDIO_LIMIT : req.method === 'POST' && /^\/api\/chat\/conversations\/[^/?#]+\/images$/.test(raw) ? IMAGE_LIMIT : req.method === 'POST' && /^\/api\/chat\/conversations\/[^/?#]+\/runs$/.test(raw) ? RUN_LIMIT : raw === BROWSER_APP_PATH && req.method === 'POST' ? 1_200_000 : LIMIT;
     if (!Number.isSafeInteger(length) || length < 0 || length > limit) return send(413);
     if (req.headers['content-type'] && !/^application\/json(?:;\s*charset=utf-8)?$/i.test(req.headers['content-type'])) return send(415);
     try {

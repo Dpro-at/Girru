@@ -1,0 +1,155 @@
+// Agent avatars (AVATAR-01, AV8–AV9): pictures, layer sets and 3D models checked by their bytes,
+// every upload a version, use / remove / forget / bring back, pictures read back, owner-only routes.
+// Throwaway data folder, no network. Run: node --import tsx --test test/agent-avatar.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import { mkdtempSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
+
+const root = realpathSync(mkdtempSync(join(tmpdir(), 'agent-avatar-')));
+process.env.AGENT_PLAYER_DATA_DIR = root;
+process.env.HOME = root;
+process.env.DATABASE_PATH = join(root, 'agent-player.db');
+process.env.JWT_SECRET = randomBytes(64).toString('hex'); // throwaway, test only
+process.env.ENCRYPTION_KEY = randomBytes(32).toString('hex'); // throwaway, test only
+const av = await import('../src/services/agent-avatar.ts');
+test.after(() => fs.rm(root, { recursive: true, force: true }));
+
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('fake png body')]);
+const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('fake jpeg')]);
+const glb = (extra = 0) => { const b = Buffer.alloc(20 + extra); b.write('glTF', 0, 'latin1'); b.writeUInt32LE(2, 4); b.writeUInt32LE(b.length, 8); return b; };
+const b64 = b => b.toString('base64');
+
+test('bytes decide what a file is, never its name', () => {
+  assert.equal(av.sniffAvatarImage(PNG), 'image/png');
+  assert.equal(av.sniffAvatarImage(JPG), 'image/jpeg');
+  assert.equal(av.sniffAvatarImage(Buffer.from('<svg></svg>')), null);
+  assert.equal(av.isBinaryGltf(glb(8)), true);
+  const wrongLength = glb(8); wrongLength.writeUInt32LE(5, 8);
+  assert.equal(av.isBinaryGltf(wrongLength), false);
+  assert.equal(av.layerPart('Eye-Open.png'), 'eyes_open');
+  assert.equal(av.layerPart('folder/Mouth_O.webp'), 'mouth_round');
+  assert.equal(av.layerPart('blink.png'), 'eyes_closed');
+  assert.equal(av.layerPart('../../etc/passwd'), null);
+  assert.equal(av.layerPart('hat.png'), null);
+});
+
+test('a picture becomes version 1 and is in use; a second upload replaces it and says which one it replaced', async () => {
+  const empty = await av.avatarStatus('mira');
+  assert.equal(empty.current, null);
+  const one = await av.addAvatar('mira', { kind: 'picture', name: 'mira.png', data: b64(PNG) });
+  assert.equal(one.previous, null);
+  assert.equal(one.version.kind, 'picture');
+  assert.equal(one.version.label, 'mira.png');
+  assert.equal(one.status.current.id, one.version.id);
+  const pic = await av.avatarPicture('mira');
+  assert.equal(pic.type, 'image/png');
+  assert.deepEqual(Buffer.from(pic.data, 'base64'), PNG);
+  const two = await av.addAvatar('mira', { kind: 'picture', label: 'Shorter hair', data: b64(JPG) });
+  assert.equal(two.previous, one.version.id);
+  assert.equal(two.status.versions.length, 2);
+  assert.equal(two.status.versions[0].id, two.version.id, 'newest first');
+  // Undo = use the previous one again
+  const back = await av.useAvatarVersion('mira', two.previous);
+  assert.equal(back.previous, two.version.id);
+  assert.equal(back.status.current.id, one.version.id);
+  assert.equal((await av.avatarPicture('mira', two.version.id)).type, 'image/jpeg');
+});
+
+test('wrong files are refused with a plain reason', async () => {
+  await assert.rejects(av.addAvatar('mira', { kind: 'picture', data: b64(Buffer.from('<svg onload=x>')) }), e => e.code === 'not_a_picture' && e.status === 415);
+  await assert.rejects(av.addAvatar('mira', { kind: 'picture', data: 'not base64!' }), e => e.code === 'invalid_data');
+  await assert.rejects(av.addAvatar('mira', { kind: 'picture', data: 'A'.repeat(Math.ceil(av.MAX_PICTURE_BYTES / 3) * 4 + 4) }), e => e.code === 'too_large' && e.status === 413);
+  await assert.rejects(av.addAvatar('mira', { kind: 'model', name: 'x.glb', data: b64(PNG) }), e => e.code === 'not_a_model');
+  await assert.rejects(av.addAvatar('mira', { kind: 'video', data: b64(PNG) }), e => e.code === 'invalid_kind');
+  await assert.rejects(av.addAvatar('../x', { kind: 'picture', data: b64(PNG) }), e => e.code === 'invalid_agent');
+});
+
+test('a 3D model is kept (GLB or VRM) and has no picture', async () => {
+  const r = await av.addAvatar('dex', { kind: 'model', name: 'Dex.vrm', data: b64(glb(64)) });
+  assert.equal(r.version.format, 'VRM');
+  assert.equal(r.version.file, 'model.vrm');
+  await assert.rejects(av.avatarPicture('dex'), e => e.code === 'no_picture');
+});
+
+test('a layer set: parts named by the kit, what is missing, unknown files left out, cover picture', async () => {
+  const layers = [
+    { name: 'Face.png', data: b64(PNG) }, { name: 'body.png', data: b64(PNG) }, { name: 'eyes_open.png', data: b64(PNG) },
+    { name: 'blink.png', data: b64(PNG) }, { name: 'mouth_closed.png', data: b64(PNG) }, { name: 'hat.png', data: b64(PNG) },
+  ];
+  const r = await av.addAvatar('tara', { kind: 'layers', label: 'tara-layers', layers });
+  assert.deepEqual(r.version.parts, ['body', 'face', 'eyes_open', 'eyes_closed', 'mouth_closed']);
+  assert.deepEqual(r.version.missing, ['mouth_half', 'mouth_open']);
+  assert.equal(r.version.file, 'face.png');
+  assert.equal((await av.avatarPicture('tara', undefined, 'eyes_closed')).type, 'image/png');
+  await assert.rejects(av.avatarPicture('tara', undefined, 'mouth_open'), e => e.code === 'no_part');
+  await assert.rejects(av.avatarPicture('tara', undefined, '../face'), e => e.code === 'invalid_part');
+  await assert.rejects(av.addAvatar('tara', { kind: 'layers', layers: [{ name: 'face.jpg', data: b64(JPG) }] }), e => e.code === 'no_known_layers', 'a .jpg name is not a layer');
+  await assert.rejects(av.addAvatar('tara', { kind: 'layers', layers: [{ name: 'face.png', data: b64(JPG) }] }), e => e.code === 'layer_not_transparent');
+  await assert.rejects(av.addAvatar('tara', { kind: 'layers', layers: [{ name: 'face.png', data: b64(PNG) }, { name: 'head.png', data: b64(PNG) }] }), e => e.code === 'duplicate_part');
+  await assert.rejects(av.addAvatar('tara', { kind: 'layers', layers: [{ name: 'face.png', data: b64(PNG), path: '/etc' }] }), e => e.code === 'invalid_layer');
+});
+
+test('remove keeps every version; forget hides one for 30 days and bring back returns it', async () => {
+  const s = await av.avatarStatus('mira');
+  const inUse = s.current.id;
+  const removed = await av.removeAvatar('mira');
+  assert.equal(removed.previous, inUse);
+  assert.equal(removed.status.current, null);
+  assert.equal(removed.status.versions.length, 2);
+  await av.useAvatarVersion('mira', inUse);
+  const f = await av.forgetAvatarVersion('mira', inUse);
+  assert.equal(f.wasInUse, true);
+  assert.equal(f.status.current, null);
+  assert.equal(f.status.versions.length, 1);
+  assert.equal(f.status.forgotten[0].id, inUse);
+  await assert.rejects(av.useAvatarVersion('mira', inUse), e => e.code === 'no_version');
+  const b = await av.bringBackAvatarVersion('mira', inUse);
+  assert.equal(b.status.versions.length, 2);
+  assert.equal(b.status.forgotten.length, 0);
+  assert.equal(b.status.current, null, 'bringing back does not put it in use');
+  await assert.rejects(av.useAvatarVersion('mira', '../../x'), e => e.code === 'invalid_version');
+});
+
+test('a link planted as the avatar folder is refused', async () => {
+  const agentDir = join(root, 'agents', 'linky');
+  await fs.mkdir(agentDir, { recursive: true, mode: 0o700 });
+  await fs.symlink(tmpdir(), join(agentDir, 'avatar'));
+  await assert.rejects(av.avatarStatus('linky'), e => e.code === 'avatar_unavailable');
+});
+
+test('routes: owner only, exact bodies', async () => {
+  const quiet = { log: console.log, warn: console.warn, info: console.info };
+  console.log = () => {}; console.warn = () => {}; console.info = () => {};
+  const { getDatabase, closeDatabase } = await import('../src/db/database.ts');
+  const db = getDatabase(); await db.initialize();
+  for (const [id, role] of [['av-owner', 'owner'], ['av-admin', 'admin']]) db.prepare(`INSERT INTO users (id, email, username, password_hash, role, status) VALUES (?, ?, ?, 'x', ?, 'active')`).run(id, `${id}@example.test`, id, role);
+  const { registerAuthGate } = await import('../src/auth/auth-gate.ts');
+  const { agentAvatarRoutes } = await import('../src/api/routes/agent-avatar.ts');
+  const { generateToken } = await import('../src/auth/jwt.ts');
+  const { default: Fastify } = await import('fastify');
+  const app = Fastify(); registerAuthGate(app); await app.register(agentAvatarRoutes); await app.ready();
+  console.log = quiet.log; console.warn = quiet.warn; console.info = quiet.info;
+  const call = (method, url, who, payload) => app.inject({ method, url, headers: who ? { authorization: `Bearer ${generateToken(who, 1)}` } : {}, ...(payload === undefined ? {} : { payload }) });
+  try {
+    assert.equal((await call('GET', '/api/agents/kai/avatar')).statusCode, 401);
+    assert.equal((await call('GET', '/api/agents/kai/avatar', 'av-admin')).statusCode, 403);
+    assert.equal((await call('GET', '/api/agents/kai/avatar', 'av-owner')).json().current, null);
+    assert.equal((await call('POST', '/api/agents/kai/avatar', 'av-owner', { action: 'add', kind: 'picture', data: b64(PNG), extra: 1 })).statusCode, 400);
+    assert.equal((await call('POST', '/api/agents/kai/avatar', 'av-owner', { action: 'delete_all' })).statusCode, 400);
+    const added = await call('POST', '/api/agents/kai/avatar', 'av-owner', { action: 'add', kind: 'picture', name: 'kai.png', data: b64(PNG) });
+    assert.equal(added.statusCode, 201, added.body);
+    const bad = await call('POST', '/api/agents/kai/avatar', 'av-owner', { action: 'add', kind: 'picture', data: b64(Buffer.from('nope')) });
+    assert.equal(bad.statusCode, 415);
+    assert.match(bad.json().message, /PNG, JPEG and WebP/);
+    const pic = await call('GET', `/api/agents/kai/avatar/picture?version=${added.json().version.id}`, 'av-owner');
+    assert.equal(pic.statusCode, 200);
+    assert.equal(pic.json().type, 'image/png');
+    assert.equal((await call('GET', '/api/agents/kai/avatar/picture?path=/etc/passwd', 'av-owner')).statusCode, 400);
+    assert.equal((await call('POST', '/api/agents/kai/avatar', 'av-admin', { action: 'remove' })).statusCode, 403);
+    assert.equal((await call('POST', '/api/agents/kai/avatar', 'av-owner', { action: 'remove' })).json().status.current, null);
+  } finally { await app.close(); closeDatabase(); }
+});

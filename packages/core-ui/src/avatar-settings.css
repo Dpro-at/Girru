@@ -1,0 +1,28 @@
+/* AVATAR-01 (AV8–AV9): Settings › Voice and avatar. Builds on the voice page's .vs layout. */
+.av{display:flex;flex-direction:column;gap:12px}
+.av-title{margin:0 0 4px;font-size:12px;font-weight:600;color:var(--text-3)}
+.av-group{display:flex;flex-direction:column;gap:4px}
+.av-voice-row{display:flex;align-items:center;gap:10px;inline-size:100%;padding:10px 12px;border:0;border-radius:10px;background:var(--surface-2,var(--surface));color:inherit;text-align:start;cursor:default}
+.av-voice-row:hover{background:var(--row-hover)}
+.av-voice-row span{flex:1}
+.app-shell .page-ui .av .av-voice-row{box-shadow:none;display:flex}
+.av-split{min-block-size:460px}
+.av-main{padding-block-start:12px}
+.av-face{display:block;border-radius:50%;object-fit:cover;flex:none;background:var(--surface)}
+.av-face-3d{display:inline-grid;place-items:center;color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,var(--surface))}
+.av-inspector[data-drag]{outline:2px dashed var(--accent);outline-offset:-6px}
+.av-drop{display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 12px;border:1.5px dashed var(--border);border-radius:12px;color:var(--text-3);text-align:center;font-size:12.5px}
+.av-drop[data-on]{border-color:var(--accent);color:var(--text)}
+.av-drop-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.av-kinds{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.av-kinds li{display:flex;gap:10px;align-items:flex-start;color:var(--accent)}
+.av-kinds li span{display:flex;flex-direction:column;gap:2px;color:var(--text);font-size:12.5px}
+.av-vtitle{display:flex;align-items:center;gap:6px}
+.av-versions{display:flex;flex-direction:column;gap:2px}
+.av-version{display:flex;align-items:center;gap:10px;inline-size:100%;padding:5px 8px;border:0;border-radius:8px;background:transparent;color:inherit;text-align:start;cursor:default}
+.app-shell .page-ui .av .av-version{box-shadow:none;display:flex}
+.av-version:hover{background:var(--row-hover)}
+.av-version[aria-selected=true]{background:var(--row-active)}
+.av-version-actions{display:flex;align-items:center;gap:8px}
+.av-voice{display:flex;flex-direction:column;gap:8px}
+.av-back{display:inline-flex;align-items:center;gap:4px;align-self:flex-start}

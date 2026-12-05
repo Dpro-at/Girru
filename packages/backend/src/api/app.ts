@@ -152,6 +152,7 @@ import { appUpdateRoutes } from './routes/app-updates.js';
 import { voiceSettingsBridgeRoutes } from './routes/voice-settings-bridge.js';
 import {loadCallCenterRuntime} from '../services/call-center-runtime.js';
 import { agentFilesRoutes } from './routes/agent-files.js';
+import { agentAvatarRoutes } from './routes/agent-avatar.js';
 import { agentPackagesRoutes } from './routes/agent-packages.js';
 import { registerDashboardRoutes } from './routes/dashboard.js';
 import { registerCostAnalyticsRoutes } from './routes/cost-analytics.js';
@@ -527,6 +528,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
   await fastify.register(appUpdateRoutes()); // Settings › About and updates (owner)
   await fastify.register(voiceSettingsBridgeRoutes()); // VOICE-SETTINGS-02: agents reach Settings › Voice (owner only)
   await fastify.register(systemRoutes);        // ⚙️ System Operations (Restart, Shutdown)
+  await fastify.register(agentAvatarRoutes);    // agent avatars + versions (AVATAR-01)
   await fastify.register(agentFilesRoutes);    // 📝 Agent Files (PERSONALITY.md + MEMORY.md)
   await fastify.register(agentPackagesRoutes); // STORE-MAP-01 P5: agent packages (GIRRU_STORE_P5)
   await fastify.register(registerDashboardRoutes); // 📊 Customizable Dashboard (Widgets + Layouts)

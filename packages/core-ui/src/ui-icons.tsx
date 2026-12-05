@@ -2,6 +2,7 @@
 const shapes = {
   'device-phone': <><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M10 5h4M11 19h2"/></>,
   // The phone app (pairing, Settings › Phone); 'phone' is a call handset.
+  cube: <><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></>,
   mobile: <><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/></>,
   'device-tablet': <><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M11 19h2"/></>,
   'device-foldable': <><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></>,
