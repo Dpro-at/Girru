@@ -11,6 +11,7 @@ import { MeetingPeople, undoAttendance } from './MeetingPeople';
 import { Meetings } from './Meetings';
 import { meetingSummaryText } from './meeting-summary';
 import type { MeetingRecord } from './meetings-contract.js';
+import { AgentFaceCard } from './AgentFaceCard';
 import { ChatDetails, DetailsRail } from './ChatDetails';
 import { isPhoneShell } from './phone-terminal-keys';
 import { PhoneMeetingBar } from './Meetings';
@@ -743,7 +744,8 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
     </MeetingPanels>
     {terminal && termOpen && <section className="chat-terminal" aria-label="Terminal"><TerminalPane tabs={terminal.tabs} prefs={terminal.prefs} projectId={folderProject} maximized={maximized} onToggleMax={() => setMaximized(v => !v)} onClose={() => { setMaximized(false); setTermOpen(false); }}/></section>}
   </div>
-  {pane === 'details' ? <ChatDetails controller={controller} client={client} recall={recallCtl} onSettings={onAddConnector} onSignIn={onSetUpModel} onClose={() => setPane(null)} folderAsks={folderAsks} onReviewAsk={id => approvalDock.show?.(id)}
+  {pane === 'details' ? <ChatDetails controller={controller} client={client} recall={recallCtl}
+      face={client && owner && mode === 'live' ? <AgentFaceCard client={client} controller={controller} onAvatarSettings={() => onOpenVoiceSettings?.()}/> : undefined} onSettings={onAddConnector} onSignIn={onSetUpModel} onClose={() => setPane(null)} folderAsks={folderAsks} onReviewAsk={id => approvalDock.show?.(id)}
       memoryCard={s.activeId ? <>{recallCtl && <HandoffCard c={recallCtl} agentId={convAgentId || s.agentId || s.agents[0]?.id || ''} agentName={convAgentName}/>}{memCtl && <ChatMemoryCard controller={memCtl} onOpen={onOpenMemory}/>}</> : undefined}
       resultsExtra={withRunNotes(project?.folder && s.git?.branch ? <GitHubCard git={s.git} pr={owner && client ? { client, projectId: project.id } : undefined} onRefresh={() => void controller.refreshGit()}/> : undefined, p8 && owner && client && s.runId ? <ChatRunNotes client={client} runId={s.runId}/> : undefined)}
       placeExtra={client && owner && project ? <>{<GenVRChatPlace key={project.id} client={client} chatProjectId={project.id} projectName={project.name}/>}{project.folder ? <details className="details-more"><summary>Coding sessions in this folder</summary><CodingSessions key={project.id + ':' + project.folder} client={client} controller={controller} folder={project.folder}/></details> : null}</> : undefined}

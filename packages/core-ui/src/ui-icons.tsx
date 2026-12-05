@@ -119,6 +119,7 @@ const shapes = {
   store: <><path d="M4 9l1-5h14l1 5"/><path d="M4 9h16v11H4zM9 20v-6h6v6"/></>,
   screen: <><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M9 20h6M12 16v4M8 9l-2 2 2 2M16 9l2 2-2 2"/></>,
   bug: <><path d="M8 9h8v8a4 4 0 0 1-8 0z"/><path d="M12 9V5M9 5l1.5 2M15 5l-1.5 2M4 13h4M16 13h4M5 19l3-2M19 19l-3-2"/></>,
+  waveform: <><path d="M4 10v4"/><path d="M8 7v10"/><path d="M12 4v16"/><path d="M16 8v8"/><path d="M20 11v2"/></>,
   headset: <><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="4" y="14" width="3" height="5" rx="1"/><rect x="17" y="14" width="3" height="5" rx="1"/></>,
   chart: <path d="M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-3"/>,
   'user-plus': <><circle cx="10" cy="8" r="4"/><path d="M3 20a7 7 0 0 1 12.5-4.3M19 8v6M16 11h6"/></>,

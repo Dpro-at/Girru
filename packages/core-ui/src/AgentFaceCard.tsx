@@ -1,4 +1,4 @@
-// AVATAR-01 (board AV6 a): Main Agent's face at the top of the chat sidebar. It talks when its voice
+// AVATAR-01 (board AV6 a): Main Agent's face at the top of the chat's side panel. It talks when its voice
 // plays; a click or right-click opens its menu (Talk live, Versions…, Avatar settings). Customize…
 // (the Avatar designer) joins this menu in the next part.
 import { useSyncExternalStore } from 'react';
@@ -21,7 +21,7 @@ export function AgentFaceCard({ client, controller, onAvatarSettings }: { client
   const speaking = voice.speaking && (!voice.agentId || voice.agentId === primary.id);
   const state = speaking ? 'speaking' : s.runId ? 'working' : 'ready';
   const items: MenuItem[] = [
-    { label: 'Talk live', icon: 'headset', run: () => window.dispatchEvent(new CustomEvent(LIVE_TALK_EVENT)) },
+    { label: 'Talk live', icon: 'waveform', run: () => window.dispatchEvent(new CustomEvent(LIVE_TALK_EVENT)) },
     'sep',
     { label: 'Versions…', icon: 'history', run: onAvatarSettings },
     { label: 'Avatar settings', icon: 'gear', run: onAvatarSettings },

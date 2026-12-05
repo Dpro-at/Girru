@@ -124,12 +124,12 @@ function useLive(client: SessionClient | undefined, chatId: string | null, owner
   return live;
 }
 
-export function ChatDetails({ controller, client, recall, memoryCard, placeExtra, resultsExtra, onOpenPane, onSettings, onClose, onStop, onSchedule, onAddFolder, onChooseFolder, onOpenMemory, onContinue, onSignIn, focusPart, switcher, folderAsks = [], onReviewAsk }: {
+export function ChatDetails({ controller, client, recall, memoryCard, face, placeExtra, resultsExtra, onOpenPane, onSettings, onClose, onStop, onSchedule, onAddFolder, onChooseFolder, onOpenMemory, onContinue, onSignIn, focusPart, switcher, folderAsks = [], onReviewAsk }: {
   /** CHAT-FOLDER-ASK-01 (CH15a): folders an agent asked for that wait for the owner, and Review (shows that ask above the message box). */
   folderAsks?: readonly { id: string; path: string; who: string }[]; onReviewAsk?: (id: string) => void;
   switcher?: ReactNode; onSignIn?: () => void; onContinue?: () => void; focusPart?: { id: PanelPart; n: number } | null;
   onChooseFolder?: () => void; onOpenMemory?: () => void;
-  controller: ConversationsController; client?: SessionClient; recall?: ChatRecallController | null; memoryCard?: ReactNode; placeExtra?: ReactNode; resultsExtra?: ReactNode;
+  controller: ConversationsController; client?: SessionClient; recall?: ChatRecallController | null; memoryCard?: ReactNode; face?: ReactNode; placeExtra?: ReactNode; resultsExtra?: ReactNode;
   onOpenPane: (pane: 'changes' | 'files' | 'terminal', file?: string) => void; onSettings?: () => void; onClose: () => void; onStop: () => void;
   onSchedule: () => void; onAddFolder: () => void;
 }) {
@@ -280,6 +280,7 @@ export function ChatDetails({ controller, client, recall, memoryCard, placeExtra
   };
   return <aside className="chat-panel chat-details" aria-label="Conversation details" onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
     {switcher}
+    {face}
     <div className="details-status" role="status">
       <button type="button" className="details-context" aria-expanded={byModel} title="Tokens by model" onClick={() => setByModel(v => !v)}>
         <span className="details-context-line">Context<b>{ctx === null ? '—' : `${ctx}%`}</b></span>

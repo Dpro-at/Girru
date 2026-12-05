@@ -157,8 +157,8 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
  useEffect(()=>{if(!liveOn)return;const onKey=(e:KeyboardEvent)=>{if(e.target instanceof HTMLTextAreaElement||e.target instanceof HTMLInputElement)return;const k=e.key.toLowerCase();if(e.key==='Escape'){e.preventDefault();if(picker)setPicker(false);else end();}else if(k==='m'&&!e.metaKey&&!e.ctrlKey){e.preventDefault();void toggleMute();}else if(k==='c'&&!e.metaKey&&!e.ctrlKey){e.preventDefault();setCaptions(v=>!v);}};window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey);},[liveOn,muted,picker]);
  useEffect(()=>{if(!menu)return;const close=()=>setMenu(null);window.addEventListener('pointerdown',close);window.addEventListener('blur',close);return()=>{window.removeEventListener('pointerdown',close);window.removeEventListener('blur',close);};},[menu]);
  const setReadAloud=(on:boolean)=>{seen.current=new Set(s.turns.map(voiceTurnKey));liveReplies.current.clear();setEnabled(on);defaultReadAloud.current=on;if(!on)stop();void client.request({method:'POST',path:VOICE_LIBRARY_PATH,body:{action:'preferences',readAloud:on,language:speechLanguage}}).then(r=>{if(r.status!==200)setError('The speech preference could not be saved.');}).catch(()=>setError('The speech preference could not be saved.'));};
- // CHAT-VOICE-01 (CV1, Mohamed 2026-12-05): microphone = voice message (VoiceNote), phone = calls to a number (later, grey),
- // headphones = live talk. Read replies aloud moved to the headphones' right-click menu and Settings › Voice.
+ // CHAT-VOICE-01 (CV1, Mohamed 2026-12-05): microphone = voice message (VoiceNote), waveform = live talk.
+ // Calls to a phone number stay hidden until they work. Read replies aloud moved to the headphones' right-click menu and Settings › Voice.
  const ready = available && !!voiceId;
  const orbState = muted ? 'idle' : phase==='Speaking…' ? 'speaking' : phase || m.phase==='transcribing' || m.phase==='waiting' ? 'thinking' : m.phase==='listening' ? 'listening' : 'idle';
  const word = muted ? 'Microphone off' : orbState==='speaking' ? 'Speaking' : orbState==='thinking' ? 'Thinking…' : orbState==='listening' ? 'Listening…' : 'Starting…';
@@ -196,9 +196,8 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
  return <span className="chat-voice" aria-label="Voice">
   {!liveOn && (phase || problem) && <span className="chat-voice-state" role="status">{problem || phase}</span>}
   {phase && !liveOn && <button type="button" className="tool" aria-label="Stop speaking" title="Stop speaking" onClick={stop}><UiIcon name="stop"/></button>}
-  <button type="button" className="tool voice-phone" aria-label="Call a phone number (coming later)" title="Call a phone number · coming later" disabled><UiIcon name="phone"/></button>
   <button type="button" className="tool" aria-label={liveOn?'End the live talk':ready?'Talk live with Main Agent':'Talk live with Main Agent: set up a voice first'} title={liveOn?'End the live talk (⇧⌘V)':ready?'Talk live with Main Agent (⇧⌘V) · right-click for more':'Talk live with Main Agent · set up a voice first (opens Settings › Voice)'} aria-pressed={liveOn} disabled={ready && m.phase==='off'}
-   onClick={()=>{if(ready)void toggle();else onOpenVoiceSettings?.();}} onContextMenu={e=>{e.preventDefault();setMenu({x:e.clientX,y:e.clientY});}}><UiIcon name="headset"/></button>
+   onClick={()=>{if(ready)void toggle();else onOpenVoiceSettings?.();}} onContextMenu={e=>{e.preventDefault();setMenu({x:e.clientX,y:e.clientY});}}><UiIcon name="waveform"/></button>
   {menu && menuHost() && createPortal(<div className="voice-menu" role="menu" style={{left:menu.x,top:menu.y}} onPointerDown={e=>e.stopPropagation()}>
    <button type="button" role="menuitemcheckbox" aria-checked={enabled} disabled={!ready} onClick={()=>{setMenu(null);setReadAloud(!enabled);}}><UiIcon name="speaker" size={14}/>Read replies aloud{enabled&&<UiIcon name="check" size={13}/>}</button>
    <button type="button" role="menuitem" onClick={()=>{setMenu(null);onOpenVoiceSettings?.();}}><UiIcon name="gear" size={14}/>Voice settings…</button>

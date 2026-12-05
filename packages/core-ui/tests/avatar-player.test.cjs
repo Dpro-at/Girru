@@ -50,3 +50,12 @@ test('the face card shows Main Agent and its state; nothing without a Main Agent
  assert.match(renderToStaticMarkup(React.createElement(AgentFaceCard,{client,controller:controller(snap({runId:'r1'})),onAvatarSettings(){}})),/>working</);
  assert.equal(renderToStaticMarkup(React.createElement(AgentFaceCard,{client,controller:controller(snap({agents:[]})),onAvatarSettings(){}})),'');
 });
+
+test('the face card lives in the chat side panel; the waveform starts the live talk; no grey phone button',()=>{
+ const fs=require('node:fs'),path=require('node:path'),read=f=>fs.readFileSync(path.join(__dirname,'../src',f),'utf8');
+ assert.doesNotMatch(read('SignedInShell.tsx'),/AgentFaceCard/);
+ assert.match(read('ChatDetails.tsx'),/\{switcher\}\s*\{face\}/);
+ assert.match(read('ChatView.tsx'),/face=\{client && owner && mode === 'live' \? <AgentFaceCard/);
+ const voice=read('ChatVoice.tsx');
+ assert.match(voice,/<UiIcon name="waveform"\/>/);assert.doesNotMatch(voice,/name="headset"|voice-phone|Call a phone number/);
+});
