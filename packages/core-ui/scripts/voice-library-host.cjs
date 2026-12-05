@@ -36,7 +36,7 @@ function createVoiceLibrary({packageRoot,env=process.env,blocked=()=>false,porta
    const model=v.model==='chatterbox-multilingual-v3'&&state.engineId==='chatterbox-torch'?'chatterbox-torch':v.model;
    if(portable.owns(model)){
     let reference;if(v.authorization!=='built-in'){reference=await fs.realpath(path.join(directory,v.id+'.wav'));const parent=await fs.realpath(directory);if(!reference.startsWith(parent+path.sep))throw Error('invalid_reference');}
-    const request={...input,action:'speak',model,text:input.text??(v.language==='en'?'Hello, I am ready to help you.':'مرحبا، أنا جاهز أساعدك.'),language:input.language??v.language??'en'};
+    const request={...input,action:'speak',model,text:input.text??require('../src/speech-language.js').sampleSentence(v.language),language:input.language??v.language??'en'};
     if((await voice.call({action:'models'})).busy)throw Error('voice_busy');return portable.start(owner,request,reference);
    }
   }

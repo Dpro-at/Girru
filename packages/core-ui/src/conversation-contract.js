@@ -52,7 +52,8 @@ export const MAX_IMAGE_CHARS = Math.ceil((5 * 1024 * 1024) / 3) * 4;
 export const MAX_IMAGES = 4;
 const IMAGE_ID = /^[a-f0-9]{32}$/;
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
-export const STT_LANGUAGES = ['auto', 'ar', 'en', 'de'];
+// VOICE-LANG-01: every language Girru speaks (Whisper understands all of them).
+export const STT_LANGUAGES = ['auto', 'ar', 'bg', 'cs', 'da', 'de', 'el', 'en', 'es', 'et', 'fi', 'fr', 'he', 'hi', 'hr', 'hu', 'id', 'it', 'ja', 'ko', 'lt', 'lv', 'ms', 'nl', 'no', 'pl', 'pt', 'ro', 'ru', 'sk', 'sl', 'sv', 'sw', 'tr', 'uk', 'vi', 'zh'];
 
 /** CHAT-BUILD-01 stage 2 (CH9): the chat sidebar's sections, order and folded projects, per person. */
 export const SIDEBAR_PATH = '/api/chat/sidebar';

@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import type {SessionClient} from './session';
 import {VOICE_LIBRARY_PATH,VOICE_LANGUAGES} from './voice-library-contract.js';
+import {sampleSentence} from './speech-language.js';
 import {UiIcon} from './ui-icons';
 import {Sheet} from './desktop-ui';
 import {PreferenceGroup,PreferenceRow} from './Preferences';
@@ -25,7 +26,7 @@ export function sampleNotice(seconds:number){return seconds<MIN_SECONDS?'This re
 export function VoiceSettings({client}:{client:SessionClient}){
  const [data,setData]=useState<Catalog>(empty),[page,setPage]=useState<'library'|'generate'|'clone'|'models'>('library'),[selected,setSelected]=useState(''),[filter,setFilter]=useState('');
  const [busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[failure,setFailure]=useState(false),[draft,setDraft]=useState<Clip|null>(null);
- const [name,setName]=useState('My voice'),[language,setLanguage]=useState('ar'),[kind,setKind]=useState('male'),[description,setDescription]=useState(''),[text,setText]=useState('مرحبا، أنا مساعدك. سعيد بالعمل وياك.'),[testText,setTestText]=useState('مرحبا محمد، شلون أقدر أساعدك اليوم؟');
+ const [name,setName]=useState('My voice'),[language,setLanguage]=useState('ar'),[kind,setKind]=useState('male'),[description,setDescription]=useState(''),[text,setText]=useState(sampleSentence('ar')),[testText,setTestText]=useState('');
  const [sample,setSample]=useState<Blob|null>(null),[sampleName,setSampleName]=useState(''),[consent,setConsent]=useState(false),[recording,setRecording]=useState(false),[confirm,setConfirm]=useState<{action:string;model?:string;demoId?:string;title:string;words:string}|null>(null);
  const alive=useRef(true),audio=useRef<HTMLAudioElement|null>(null),audioUrl=useRef<string|null>(null),rec=useRef<{stop():Promise<Blob>}|null>(null),recordTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
  const stopAudio=()=>{audio.current?.pause();audio.current=null;if(audioUrl.current){URL.revokeObjectURL(audioUrl.current);audioUrl.current=null;}};
@@ -40,6 +41,9 @@ export function VoiceSettings({client}:{client:SessionClient}){
  async function startRecording(){setFailure(false);try{const device=await browserMic.open();if(!alive.current){await device.stop();return;}rec.current=device;setRecording(true);setNotice('Recording… Stop after 3–30 seconds.');setSample(null);setConsent(false);recordTimer.current=setTimeout(()=>void stopRecording(),30000);}catch(e){setFailure(true);setNotice(e instanceof Error&&e.name==='NotFoundError'?'No microphone is connected. Connect one or choose a WAV sample.':'Microphone access is unavailable. Check the system permission.');}}
  const modelRows=[...data.models].sort((a,b)=>Number(b.installed&&b.runtimeAvailable)-Number(a.installed&&a.runtimeAvailable)||Number(b.platform.includes('Windows'))-Number(a.platform.includes('Windows'))||a.downloadBytes-b.downloadBytes);
  const chosen=data.voices.find(v=>v.id===selected),chosenModel=data.models.find(m=>m.id===(chosen?.model==='chatterbox-multilingual-v3'&&data.engineId==='chatterbox-torch'?'chatterbox-torch':chosen?.model)),installed=(id:string)=>data.models.some(m=>m.id===id&&m.installed);
+ // VOICE-LANG-01: sample sentences are in the voice's own language and never name a person.
+ useEffect(()=>{if(chosen)setTestText(sampleSentence(chosen.language));},[chosen?.id,chosen?.language]);
+ useEffect(()=>{setText(sampleSentence(language));},[language]);
  const languageSelect=(value:string,onChange:(v:string)=>void,automatic=false)=><select aria-label={automatic?'Speech language':'Voice language'} value={value} onChange={e=>{onChange(e.target.value);setDraft(null);}}>{(automatic?['auto',...VOICE_LANGUAGES]:VOICE_LANGUAGES).map(v=><option key={v} value={v}>{languageName(v)}</option>)}</select>;
  return <div className="voice-settings" aria-label="Voice settings">
   <PreferenceGroup title="Main Agent"><PreferenceRow title="Voice" description="Used when Main Agent reads a reply or joins a voice conversation." icon="speaker"><select aria-label="Default Main Agent voice" value={data.selectedVoiceId} disabled={busy} onChange={e=>void run(async()=>{await request({action:'assign',voiceId:e.target.value});setSelected(e.target.value);})}><option value="" disabled>Choose a saved voice</option>{data.voices.filter(v=>v.authorization!=='unknown'&&(v.model===data.engineId||(data.engineId==='chatterbox-torch'&&v.model==='chatterbox-multilingual-v3'))).map(v=><option key={v.id} value={v.id}>{v.name}</option>)}</select></PreferenceRow>

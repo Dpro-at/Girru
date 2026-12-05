@@ -6,11 +6,16 @@ import { CHAT_VOICE_PATH, voiceTurnKey, takeVoiceReply } from './chat-voice-cont
 import { MeetingVoice } from './meeting-voice';
 import { speakable } from './ChatAvatar';
 import { UiIcon } from './ui-icons';
+import { useI18n } from './i18n';
+import { speechParts, unsupportedParts } from './speech-language.js';
+/** One request carries at most 600 characters; longer parts are cut at sentence ends (or spaces). */
+const pieces=(text:string,max=580):string[]=>{const out:string[]=[];let rest=text.trim();while(rest.length>max){const cut=Math.max(rest.lastIndexOf('. ',max),rest.lastIndexOf('؟ ',max),rest.lastIndexOf('? ',max),rest.lastIndexOf('! ',max),rest.lastIndexOf('، ',max));const at=cut>max/3?cut+1:(rest.lastIndexOf(' ',max)>0?rest.lastIndexOf(' ',max):max);out.push(rest.slice(0,at).trim());rest=rest.slice(at).trim();}if(rest)out.push(rest);return out;};
 type Voice = {id:string;name:string;language:string};
 const object = (v:unknown):v is Record<string,unknown> => !!v && typeof v === 'object';
 /** Explicit local talk mode. Historical replies are never read on opening a chat. */
 export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client:SessionClient;controller:ConversationsController;active:boolean;onOpenVoiceSettings?:()=>void}) {
  const s = useSyncExternalStore(controller.subscribe,controller.getSnapshot,controller.getSnapshot);
+ const {lang:appLanguage}=useI18n();
  const [voices,setVoices] = useState<Voice[]>([]), [voiceId,setVoiceId] = useState(''), [available,setAvailable] = useState(false);
  const [supportedLanguages,setSupportedLanguages]=useState<string[]>(['ar','en']);
  const [speechLanguage,setSpeechLanguage]=useState('auto');
@@ -42,18 +47,24 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
  async function speak(text:string) {
   stop();const token=epoch.current;pending.current=true;setPhase('Preparing voice…');setError('');mic.sync();
   try {
-   const language=speechLanguage!=='auto'?speechLanguage:/[\u0600-\u06ff]/.test(text)?'ar':(voices.find(v=>v.id===voiceId)?.language==='ar'?'en':voices.find(v=>v.id===voiceId)?.language??'en');
-   if(!supportedLanguages.includes(language))throw Error('The chosen speech engine does not support this language. Choose a compatible engine in Voice settings.');
-   let b=await request({action:'speak',text,voiceId,language});
-   if(typeof b.id!=='string')throw Error('Voice could not start.');
-   const id=b.id;
-   if(token!==epoch.current){void request({action:'cancel',id}).catch(()=>{});return;} job.current=id;
-   while(b.status==='working') {await new Promise(r=>setTimeout(r,700));if(token!==epoch.current)return;b=await request({action:'job',id});}
-   if(token!==epoch.current)return;
-   job.current=null;if(b.status!=='done'||typeof b.audio!=='string')throw Error('Voice generation failed. Your reply remains in the chat.');
-   const bytes=Uint8Array.from(atob(b.audio),c=>c.charCodeAt(0));const src=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));url.current=src;
-   const audio=new Audio(src);player.current=audio;setPhase('Speaking…');
-   const finish=()=>{if(token===epoch.current)stop();};audio.onended=finish;audio.onerror=()=>{finish();setError('Audio playback failed.');};await audio.play();
+   // VOICE-LANG-01: each part in its own language (same voice); unclear → Girru's language; a fixed Settings language wins.
+   const parts=speechParts(text,{fixed:speechLanguage,appLanguage});
+   const missing=unsupportedParts(parts,supportedLanguages);
+   if(missing.length){const names=missing.map(l=>new Intl.DisplayNames(['en'],{type:'language'}).of(l)??l).join(', ');throw Error(`The speech engine cannot speak ${names}. Choose an engine that speaks it in Voice settings.`);}
+   for(const part of parts) for(const piece of pieces(part.text)) {
+    let b=await request({action:'speak',text:piece,voiceId,language:part.language});
+    if(typeof b.id!=='string')throw Error('Voice could not start.');
+    const id=b.id;
+    if(token!==epoch.current){void request({action:'cancel',id}).catch(()=>{});return;} job.current=id;
+    while(b.status==='working') {await new Promise(r=>setTimeout(r,700));if(token!==epoch.current)return;b=await request({action:'job',id});}
+    if(token!==epoch.current)return;
+    job.current=null;if(b.status!=='done'||typeof b.audio!=='string')throw Error('Voice generation failed. Your reply remains in the chat.');
+    const bytes=Uint8Array.from(atob(b.audio),c=>c.charCodeAt(0));const src=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));if(url.current)URL.revokeObjectURL(url.current);url.current=src;
+    const audio=new Audio(src);player.current=audio;setPhase('Speaking…');
+    await new Promise<void>((resolve,reject)=>{audio.onended=()=>resolve();audio.onpause=()=>resolve();audio.onerror=()=>reject(Error('Audio playback failed.'));audio.play().catch(reject);});
+    if(token!==epoch.current)return;
+   }
+   if(token===epoch.current)stop();
   } catch(e) {if(token===epoch.current){stop();setError(e instanceof Error?e.message:'Voice failed.');}}
  }
  useEffect(()=>{

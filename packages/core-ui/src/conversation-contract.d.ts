@@ -26,7 +26,7 @@ export const TRANSCRIBE_PATH: '/api/chat/transcribe';
 export const MAX_AUDIO_CHARS: number;
 export const MAX_IMAGE_CHARS: number;
 export const MAX_IMAGES: number;
-export const STT_LANGUAGES: readonly ['auto', 'ar', 'en', 'de'];
+export const STT_LANGUAGES: readonly string[];
 export const MAX_MESSAGE: number;
 export const SIDEBAR_PATH: string;
 export const MAX_MESSAGE_BYTES: number;

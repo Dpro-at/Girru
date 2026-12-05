@@ -1,5 +1,5 @@
 export const VOICE_LIBRARY_PATH='/api/settings/voice';
-export const VOICE_LANGUAGES=['ar','da','de','el','en','es','fi','fr','he','hi','it','ja','ko','ms','nl','no','pl','pt','ru','sv','sw','tr','zh','bg','hr','cs','et','hu','id','lv','lt','ro','sk','uk','vi'];
+export const VOICE_LANGUAGES=['ar','da','de','el','en','es','fi','fr','he','hi','it','ja','ko','ms','nl','no','pl','pt','ru','sv','sw','tr','zh','bg','hr','cs','et','hu','id','lv','lt','ro','sk','sl','uk','vi'];
 const object=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const id=v=>typeof v==='string'&&/^[a-z0-9-]{1,80}$/.test(v);
 const text=(v,max)=>typeof v==='string'&&!!v.trim()&&v.length<=max;
