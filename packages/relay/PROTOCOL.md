@@ -586,27 +586,33 @@ computer and nothing runs.
 
 ### A new computer from the phone (`computer.pending`, `computer.decide`)
 
-A new computer of the owner's account waits for a Yes: either it asked to join
-with the comparison code ("Add this computer?") or it signed in with the
-owner's Google account and joined ("Was it you?"). The paired computer answers
-for the phone with the same owner-gated path as its Computers card:
+A new computer of the owner's account waits for Allow: either it asked to join
+(`add`) or it signed in with the owner's Google account and joined
+(`joined`). The new computer shows a two-digit number; the phone gets three
+numbers and the owner picks the one it shows. The paired computer answers for
+the phone with the same owner-gated path as its Computers card:
 
 ```
 body   = {"type": "computer.pending"}
-answer = {computers: [{id, label, os, kind: "add" | "joined", code, publicKey, at, expiresAt}]}
-body   = {"allow": true | false, "code": "<shown code>", "id": "<device id>", "publicKey": "<shown key>", "type": "computer.decide"}
+answer = {computers: [{id, label, os, kind: "add" | "joined", choices: [n, n, n], checkCode?, publicKey, at, expiresAt}]}
+body   = {"allow": true, "checkCode"?: "<shown check code>", "id": "<device id>", "number": <picked>, "publicKey": "<shown key>", "type": "computer.decide"}
+body   = {"allow": false, "id": "<device id>", "publicKey": "<shown key>", "type": "computer.decide"}
 answer = {type: "computer.decide", id, allowed, label}
 ```
 
-- Only computers with a code and a key the owner can compare are listed; each
-  is recorded as shown to this phone. `computer.decide` is refused
-  (`not_pending`) for a computer this phone was not shown, one answered
-  elsewhere or one that ended.
-- `code` and `publicKey` must be exactly the ones shown; anything else is
-  `changed` and nothing runs.
-- Allow = the card's Yes: the shown key is pinned and the same 10-minute
-  handover window opens (for `add`, the same approval with the comparison
-  code). Not me = the card's No (deny the request, or remove the computer).
+- Only ready computers are listed, with three numbers (10–99) and the key,
+  never the comparison code; each is recorded as shown to this phone. A
+  `joined` computer also carries its 12-character `checkCode`, shown on both
+  screens: its key has no commit-reveal, so Allow signs the check code back
+  as well. `computer.decide` is refused (`not_pending`) for a computer this
+  phone was not shown, one answered elsewhere, stopped or ended.
+- `publicKey` must be exactly the one shown (`changed` otherwise). A wrong
+  number (or check code) stops the new computer: the request is denied or
+  the joined computer removed (`number_wrong`). After three stopped
+  computers in 30 minutes allowing pauses (`paused`).
+- Allow = the card's Allow: the shown key is pinned and the same 10-minute
+  handover window opens. Not me = the card's No (deny the request, or remove
+  the computer).
 - `computer_signed_out`: the computer is not signed in to the account;
   `not_owner`: only the owner answers. Both phone apps ask Face ID /
   fingerprint before Allow. Every answer is audited, the other phones get a

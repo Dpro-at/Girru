@@ -51,6 +51,8 @@ function reset(state) {
   runtime.pairingStep = async () => {};
   runtime.pairAt = Date.now();
   runtime.pairState = state;
+  runtime.stoppedJoins = [];
+  runtime.phoneAnswers.clear();
   runtime.approveRequest = async (_a, input) => { calls.push(['approveRequest', input]); return { approved: true }; };
   runtime.denyRequest = async (_a, input) => { calls.push(['denyRequest', input]); return { denied: true }; };
   runtime.revokeDevice = async (_a, input) => { calls.push(['revokeDevice', input]); return {}; };
@@ -67,7 +69,9 @@ test('pending lists only ready computers, with three numbers and the key, never 
   reset({ self: null, requests: [asking, elsewhere, { ...asking, deviceId: randomUUID(), code: null }], addedWithCode: [joined] });
   const r = await runCommand(phone(), { type: 'computer.pending' });
   assert.deepEqual(r.computers.map(c => [c.id, c.kind, c.choices, c.publicKey]), [[asking.deviceId, 'add', joinChoices('pictures-code'), 'asking-key'], [joined.deviceId, 'joined', joinChoices('ABCD1234EFGH'), 'joined-key']]);
-  assert.ok(r.computers.every(c => c.code === undefined && c.choices.length === 3), 'the phone never gets the code');
+  assert.ok(r.computers.every(c => c.code === undefined && c.choices.length === 3), 'the phone never gets the comparison code');
+  assert.equal(r.computers[0].checkCode, undefined, 'a computer that asked to join has no check code');
+  assert.equal(r.computers[1].checkCode, 'ABCD1234EFGH', 'a computer that joined shows its check code on both screens');
   assert.ok(r.computers[1].choices.includes(joinNumber('ABCD1234EFGH')));
   assert.equal(r.computers[1].label, 'MacBook Air');
   assert.match(r.computers[1].at, /^\d{4}-\d\d-\d\dT/);
@@ -77,7 +81,7 @@ test('pending lists only ready computers, with three numbers and the key, never 
 test('Allow on a computer that joined with Google with the right number = the card’s Allow: shown key pinned, 10-minute handover', async () => {
   reset({ self: null, requests: [], addedWithCode: [joined] });
   await runCommand(phone(), { type: 'computer.pending' });
-  const r = await runCommand(phone(), { type: 'computer.decide', id: joined.deviceId, allow: true, number: joinNumber(joined.checkCode), publicKey: joined.publicKey });
+  const r = await runCommand(phone(), { type: 'computer.decide', id: joined.deviceId, allow: true, number: joinNumber(joined.checkCode), checkCode: joined.checkCode, publicKey: joined.publicKey });
   assert.deepEqual(r, { type: 'computer.decide', id: joined.deviceId, allowed: true, label: 'MacBook Air' });
   assert.deepEqual(calls.filter(c => c[0] !== 'service'), [['savePin', joined.deviceId, 'joined-key'], ['openHandover', joined.deviceId]]);
   const until = runtime.handoverOpen.get(joined.deviceId);
@@ -102,23 +106,24 @@ test('Not me = the card’s No: deny the request, or remove the computer that jo
   assert.deepEqual(calls, [['denyRequest', { deviceId: asking.deviceId, confirmed: true }], ['revokeDevice', { deviceId: joined.deviceId, confirmed: true }]]);
 });
 
-test('a wrong number stops it: the computer that joined is removed, nothing pinned, the card says so', async () => {
+test('a wrong number stops it: the computer that joined is removed, nothing pinned, the card says it was stopped', async () => {
   reset({ self: null, requests: [], addedWithCode: [joined] });
   await runCommand(phone(), { type: 'computer.pending' });
   const wrong = joinChoices(joined.checkCode).find(n => n !== joinNumber(joined.checkCode));
-  assert.equal(await code(runCommand(phone(), { type: 'computer.decide', id: joined.deviceId, allow: true, number: wrong, publicKey: joined.publicKey })), 'number_wrong');
+  assert.equal(await code(runCommand(phone(), { type: 'computer.decide', id: joined.deviceId, allow: true, number: wrong, checkCode: joined.checkCode, publicKey: joined.publicKey })), 'number_wrong');
   assert.deepEqual(calls.filter(c => c[0] !== 'service'), [['revokeDevice', { deviceId: joined.deviceId, confirmed: true }]]);
   const pairing = await runtime.pairing();
-  assert.equal(pairing.fromPhone.find(a => a.deviceId === joined.deviceId)?.allowed, false);
+  assert.equal(pairing.fromPhone.find(a => a.deviceId === joined.deviceId), undefined, 'not "removed (Not me)": the card says it was stopped');
   assert.ok(runtime.stopped().some(x => x.deviceId === joined.deviceId));
 });
 
 test('refused: not shown to this phone, changed key, gone, bad format, not the owner', async () => {
   reset({ self: null, requests: [], addedWithCode: [joined] });
-  const decide = (over = {}, ctx = phone()) => runCommand(ctx, { type: 'computer.decide', id: joined.deviceId, allow: true, number: joinNumber(joined.checkCode), publicKey: joined.publicKey, ...over });
+  const decide = (over = {}, ctx = phone()) => runCommand(ctx, { type: 'computer.decide', id: joined.deviceId, allow: true, number: joinNumber(joined.checkCode), checkCode: joined.checkCode, publicKey: joined.publicKey, ...over });
   assert.equal(await code(decide({}, phone('pj-other-phone'))), 'not_pending', 'a phone that was not shown it');
   await runCommand(phone('pj-phone-2'), { type: 'computer.pending' });
-  assert.equal(await code(decide({ code: 'ABCD1234EFGH' }, phone('pj-phone-2'))), 'bad_format', 'the code is never sent');
+  assert.equal(await code(decide({ code: 'ABCD1234EFGH' }, phone('pj-phone-2'))), 'bad_format', 'no other fields');
+  assert.equal(await code(decide({ checkCode: undefined }, phone('pj-phone-2'))), 'bad_format', 'a computer that joined needs the check code too');
   assert.equal(await code(decide({ number: undefined }, phone('pj-phone-2'))), 'bad_format', 'Allow needs a number');
   assert.equal(await code(decide({ number: 7 }, phone('pj-phone-2'))), 'bad_format');
   assert.equal(await code(decide({ publicKey: 'other-key' }, phone('pj-phone-2'))), 'changed');
@@ -137,7 +142,7 @@ test('an owner with a second factor allows on a computer, not from the phone; No
   db.prepare(`INSERT INTO verification_factors (user_id, version, enabled, sealed_secret, last_counter, activated_at) VALUES ('pj-owner', 1, 1, 'x', -1, ?)`).run(Date.now());
   try {
     await runCommand(phone('pj-2fa-phone'), { type: 'computer.pending' });
-    const decide = (allow) => runCommand(phone('pj-2fa-phone'), allow ? { type: 'computer.decide', id: joined.deviceId, allow, number: joinNumber(joined.checkCode), publicKey: joined.publicKey } : { type: 'computer.decide', id: joined.deviceId, allow, publicKey: joined.publicKey });
+    const decide = (allow) => runCommand(phone('pj-2fa-phone'), allow ? { type: 'computer.decide', id: joined.deviceId, allow, number: joinNumber(joined.checkCode), checkCode: joined.checkCode, publicKey: joined.publicKey } : { type: 'computer.decide', id: joined.deviceId, allow, publicKey: joined.publicKey });
     assert.equal(await code(decide(true)), 'verification_required');
     assert.ok(!calls.some(c => c[0] === 'savePin' || c[0] === 'openHandover'), 'nothing was pinned or opened');
     assert.equal(await code(decide(false)), 'ok');

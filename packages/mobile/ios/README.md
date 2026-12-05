@@ -60,8 +60,10 @@ this folder.
 - **A new computer from the phone.** When a new computer of the owner's
   account waits for a Yes, the computer sends a `computer.join` notice and the
   card sits at the top of Approvals. The sheet shows the computer, how it
-  signed in, when, and the check code; Allow asks Face ID first and signs
-  `computer.decide` with exactly the code and key shown; Not me removes it.
+  signed in, when, its check code (for a computer that joined) and three
+  numbers. Allow stays off until the owner picks the number the new computer
+  shows, then asks Face ID and signs `computer.decide` with that number and
+  the shown key; a wrong number stops the computer. Not me removes it.
   The notice has no lock-screen buttons. Lock-screen push is not built yet.
 - **Full view before approve.** When the Approvals preview was cut short
   (`truncated` or `fullViewRequired`), the app fetches `approval.detail`, shows

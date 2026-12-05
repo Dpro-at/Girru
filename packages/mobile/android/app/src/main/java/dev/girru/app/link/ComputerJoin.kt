@@ -17,6 +17,8 @@ data class ComputerJoinRequest(
     val kind: String,
     /** Three numbers (10–99); one is the number the new computer shows. */
     val choices: List<Int>,
+    /** Only for a computer that joined: the 12-character check code it shows too; signed back unchanged. */
+    val checkCode: String?,
     val publicKey: String,
     val at: Instant?,
 ) {
@@ -30,12 +32,16 @@ data class ComputerJoinRequest(
 
     val title: String get() = "Open your work on “$label”?"
     val how: String get() = if (kind == JOINED) "Your Google account" else "Asked to join your account"
+    /** The check code in groups of four, like the computer shows it. */
+    val checkCodeGroups: String? get() = checkCode?.chunked(4)?.joinToString(" ")
+    val checkHint: String get() = "Check “$label” shows this same code:"
     val numberHint: String get() = "Pick the number “$label” shows:"
 
     companion object {
         const val JOINED = "joined"
         const val ADD = "add"
         val DEVICE_ID = Regex("^[a-f0-9-]{36}$")
+        val CHECK_CODE = Regex("^[A-Za-z0-9]{12}$")
 
         /** The `computers` array of a `computer.pending` reply; any broken entry refuses the whole list. */
         fun list(data: Any?): List<ComputerJoinRequest> {
@@ -48,9 +54,13 @@ data class ComputerJoinRequest(
                 val choices = raw.map { n -> ((n as? Long)?.takeIf { it in 10L..99L } ?: throw IllegalArgumentException("bad_format")).toInt() }
                 if (choices.size != 3 || choices.toSet().size != 3) throw IllegalArgumentException("bad_format")
                 val key = (m["publicKey"] as? String)?.takeIf { it.length in 1..4096 } ?: throw IllegalArgumentException("bad_format")
+                // A computer that joined is checked by its code on both screens as well; one that asked to join never has one.
+                val check = m["checkCode"]
+                if (kind == JOINED) { if (check !is String || !CHECK_CODE.matches(check)) throw IllegalArgumentException("bad_format") }
+                else if (check != null) throw IllegalArgumentException("bad_format")
                 val label = (m["label"] as? String)?.filter { !it.isISOControl() }?.take(64)?.takeIf { it.isNotBlank() } ?: "A new computer"
                 val at = (m["at"] as? String)?.let { runCatching { Instant.parse(it) }.getOrNull() }
-                ComputerJoinRequest(id, label, m["os"] as? String, kind, choices, key, at)
+                ComputerJoinRequest(id, label, m["os"] as? String, kind, choices, check as? String, key, at)
             }
         }
 
@@ -61,7 +71,9 @@ data class ComputerJoinRequest(
             require(DEVICE_ID.matches(r.id)) { "bad_format" }
             if (number == null) return Json.compact(sortedMapOf<String, Any?>("allow" to false, "id" to r.id, "publicKey" to r.publicKey, "type" to "computer.decide"))
             require(number in r.choices) { "bad_format" }
-            return Json.compact(sortedMapOf<String, Any?>("allow" to true, "id" to r.id, "number" to number, "publicKey" to r.publicKey, "type" to "computer.decide"))
+            val fields = sortedMapOf<String, Any?>("allow" to true, "id" to r.id, "number" to number, "publicKey" to r.publicKey, "type" to "computer.decide")
+            if (r.kind == JOINED) fields["checkCode"] = requireNotNull(r.checkCode) { "bad_format" }
+            return Json.compact(fields)
         }
     }
 }
@@ -74,6 +86,7 @@ sealed class ComputerJoinResult(val headline: String, val detail: String) {
     object Changed : ComputerJoinResult("This request changed", "It stopped for safety. Start again on the new computer.")
     object ComputerOff : ComputerJoinResult("Your computer is not on", "Your paired computer answers for the phone. Turn it on and open Girru, or type your recovery key on the new computer.")
     class NumberWrong(label: String) : ComputerJoinResult("“$label” was stopped", "The number did not match, so it was removed and gets nothing. If it was you, start again on that computer.")
+    object Paused : ComputerJoinResult("Allowing is paused", "Several computers were stopped just now, so allowing is paused for a while. If someone else has your Google sign-in, change your password.")
     object SecondCheck : ComputerJoinResult("Allow it on your computer", "Your account asks for a second check. Allow the new computer on one of your computers; Not me still works here.")
     object Cancelled : ComputerJoinResult("Not allowed", "The fingerprint check was cancelled, so nothing was sent.")
     class Failed(detail: String) : ComputerJoinResult("Could not send", detail)
@@ -88,6 +101,7 @@ sealed class ComputerJoinResult(val headline: String, val detail: String) {
                 "computer_signed_out" -> ComputerOff
                 "verification_required" -> SecondCheck
                 "number_wrong" -> NumberWrong(request.label)
+                "paused" -> Paused
                 else -> Failed("Something went wrong on your computer. Try again.")
             }
         }

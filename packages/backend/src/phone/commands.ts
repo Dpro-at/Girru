@@ -18,10 +18,11 @@
  *   schedules.list
  *   team.list                                  the owner's agents
  *   computer.pending                           new computers waiting for a Yes (each is marked shown to this phone)
- *   computer.decide {id, allow, number?, publicKey}
+ *   computer.decide {id, allow, number?, checkCode?, publicKey}
  *                                              Allow / Not me = the Computers card's Yes / No (PHONE-JOIN-01);
  *                                              only a computer this phone was shown, with the same key; Allow carries the
- *                                              number the owner picked of the three shown (a wrong one stops it);
+ *                                              number the owner picked of the three shown (a wrong one stops it) and,
+ *                                              for a computer that joined, the check code shown on both screens;
  *                                              2FA owners get verification_required for Allow (Not me still runs)
  *   ui.get / api.call / api.stream             the desktop chat page on the phone (ui-bridge.ts)
  *   settings.read {section} / settings.change {section, change, confirmed?}
@@ -315,7 +316,7 @@ const joinKey = (id: string) => `join:${id}`;
 /** Account errors the phone understands; anything else is internal_error. */
 const JOIN_CODES: Record<string, string> = {
   account_join_not_waiting: 'not_pending', account_key_comparison_changed: 'changed', account_sign_in_required: 'computer_signed_out',
-  account_local_owner_required: 'not_owner', account_join_number_wrong: 'number_wrong',
+  account_local_owner_required: 'not_owner', account_join_number_wrong: 'number_wrong', account_join_paused: 'paused', account_input_invalid: 'bad_format',
 };
 
 async function joinRuntime() {
@@ -335,7 +336,7 @@ async function computerPending(ctx: CommandContext, body: Body) {
   let items;
   try { items = await runtime.joinRequestsForPhone(actor(ctx.ownerId)); } catch (e) { joinError(e); }
   await markShown(ctx.deviceId, items.map(i => joinKey(i.deviceId)), ctx.now());
-  return { computers: items.map(i => ({ id: i.deviceId, label: i.label, os: i.osFamily, kind: i.kind, choices: i.choices, publicKey: i.publicKey, at: i.at, expiresAt: i.expiresAt })) };
+  return { computers: items.map(i => ({ id: i.deviceId, label: i.label, os: i.osFamily, kind: i.kind, choices: i.choices, ...(i.checkCode ? { checkCode: i.checkCode } : {}), publicKey: i.publicKey, at: i.at, expiresAt: i.expiresAt })) };
 }
 
 async function ownerHasSecondFactor(ownerId: string): Promise<boolean> {
@@ -345,9 +346,9 @@ async function ownerHasSecondFactor(ownerId: string): Promise<boolean> {
 }
 
 async function computerDecide(ctx: CommandContext, body: Body) {
-  only(body, body.allow === true ? ['id', 'allow', 'number', 'publicKey'] : ['id', 'allow', 'publicKey']);
-  const { id, allow, number, publicKey } = body;
-  if (typeof id !== 'string' || !DEVICE_ID.test(id) || typeof allow !== 'boolean' || (allow && (!Number.isInteger(number) || (number as number) < 10 || (number as number) > 99)) || typeof publicKey !== 'string' || publicKey.length > 4096) throw new CommandError('bad_format');
+  only(body, body.allow === true ? ['id', 'allow', 'number', 'checkCode', 'publicKey'] : ['id', 'allow', 'publicKey']);
+  const { id, allow, number, checkCode, publicKey } = body;
+  if (typeof id !== 'string' || !DEVICE_ID.test(id) || typeof allow !== 'boolean' || (allow && (!Number.isInteger(number) || (number as number) < 10 || (number as number) > 99)) || (checkCode !== undefined && (typeof checkCode !== 'string' || checkCode.length > 64)) || typeof publicKey !== 'string' || publicKey.length > 4096) throw new CommandError('bad_format');
   if (!(await wasShown(ctx.deviceId, joinKey(id)))) throw new CommandError('not_pending');
   // Same step-up as approval.decide: an owner with a second factor allows a computer on a computer, never from
   // the phone alone. Not me (remove) stays open: it only takes access away.
@@ -356,7 +357,7 @@ async function computerDecide(ctx: CommandContext, body: Body) {
   const phoneName = (await getDevice(ctx.deviceId))?.name ?? 'your phone';
   const { runtime, actor } = await joinRuntime();
   let r;
-  try { r = await runtime.answerJoinFromPhone(actor(ctx.ownerId), allow ? { deviceId: id, publicKey, allow, number } : { deviceId: id, publicKey, allow }, phoneName); }
+  try { r = await runtime.answerJoinFromPhone(actor(ctx.ownerId), allow ? { deviceId: id, publicKey, allow, number, ...(checkCode !== undefined ? { checkCode } : {}) } : { deviceId: id, publicKey, allow }, phoneName); }
   catch (e) { audit(ctx, allow ? 'computer_join.allow' : 'computer_join.deny', false, { code: (e as Error)?.message?.slice(0, 60) }, { type: 'computer', id }); joinError(e); }
   audit(ctx, allow ? 'computer_join.allow' : 'computer_join.deny', true, {}, { type: 'computer', id });
   void import('./service.js').then(m => m.phoneLink().noticeComputerAnswered(ctx.deviceId, r.label, r.allowed)).catch(() => {});

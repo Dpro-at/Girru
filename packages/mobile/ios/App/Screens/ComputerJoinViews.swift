@@ -100,6 +100,17 @@ struct ComputerJoinSheet: View {
                 }
             }
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            if let groups = request.checkCodeGroups {
+                Text(request.checkHint).font(.system(size: 13)).foregroundStyle(Theme.secondaryText)
+                Text(groups)
+                    .font(.system(size: 18, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(Theme.text)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.border))
+                    .accessibilityLabel("Check code \(request.checkCode ?? "")")
+            }
             Text(request.numberHint).font(.system(size: 13)).foregroundStyle(Theme.secondaryText)
             HStack(spacing: 10) {
                 ForEach(request.choices, id: \.self) { n in

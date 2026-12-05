@@ -22,6 +22,8 @@ public struct ComputerJoinRequest: Equatable, Sendable, Identifiable {
     public var kind: Kind
     /// Three numbers (10–99); one is the number the new computer shows.
     public var choices: [Int]
+    /// Only for a computer that joined: the 12-character check code it shows too; signed back unchanged.
+    public var checkCode: String?
     public var publicKey: String
     public var at: Date?
 
@@ -30,12 +32,13 @@ public struct ComputerJoinRequest: Equatable, Sendable, Identifiable {
         s.utf8.count == 36 && s.utf8.allSatisfy { (0x30...0x39).contains($0) || (0x61...0x66).contains($0) || $0 == 0x2D }
     }
 
-    public init(id: String, label: String, os: String?, kind: Kind, choices: [Int], publicKey: String, at: Date?) {
+    public init(id: String, label: String, os: String?, kind: Kind, choices: [Int], checkCode: String? = nil, publicKey: String, at: Date?) {
         self.id = id
         self.label = label
         self.os = os
         self.kind = kind
         self.choices = choices
+        self.checkCode = checkCode
         self.publicKey = publicKey
         self.at = at
     }
@@ -51,12 +54,16 @@ public struct ComputerJoinRequest: Equatable, Sendable, Identifiable {
             guard let v = n as? NSNumber, CFGetTypeID(v) != CFBooleanGetTypeID(), let i = Int(exactly: v.doubleValue), (10...99).contains(i), !choices.contains(i) else { throw ProtocolError.badFormat }
             choices.append(i)
         }
+        let check = json["checkCode"] as? String
+        // A computer that joined is checked by its code on both screens as well; one that asked to join never has one.
+        if kind == .joined { guard let c = check, c.utf8.count == 12, c.utf8.allSatisfy({ (0x30...0x39).contains($0) || (0x41...0x5A).contains($0) || (0x61...0x7A).contains($0) }) else { throw ProtocolError.badFormat } }
+        else if json["checkCode"] != nil { throw ProtocolError.badFormat }
         var label = ""
         if let raw = json["label"] as? String {
             label = String(String.UnicodeScalarView(raw.unicodeScalars.filter { $0.value >= 0x20 && $0.value != 0x7F }.prefix(64)))
         }
         let at = (json["at"] as? String).flatMap { ISO8601DateFormatter.girru.date(from: $0) ?? ISO8601DateFormatter().date(from: $0) }
-        self.init(id: id, label: label.isEmpty ? "A new computer" : label, os: json["os"] as? String, kind: kind, choices: choices, publicKey: key, at: at)
+        self.init(id: id, label: label.isEmpty ? "A new computer" : label, os: json["os"] as? String, kind: kind, choices: choices, checkCode: kind == .joined ? check : nil, publicKey: key, at: at)
     }
 
     /// The `computers` array of a `computer.pending` reply.
@@ -77,6 +84,16 @@ public struct ComputerJoinRequest: Equatable, Sendable, Identifiable {
 
     public var title: String { "Open your work on “\(label)”?" }
     public var how: String { kind == .joined ? "Your Google account" : "Asked to join your account" }
+    /// The check code in groups of four, like the computer shows it.
+    public var checkCodeGroups: String? {
+        guard let c = checkCode else { return nil }
+        var out = ""
+        for (i, ch) in c.enumerated() { if i > 0 && i % 4 == 0 { out += " " }; out.append(ch) }
+        return out
+    }
+
+    public var checkHint: String { "Check “\(label)” shows this same code:" }
+
     public var numberHint: String { "Pick the number “\(label)” shows:" }
 }
 
@@ -97,7 +114,9 @@ extension CommandBody {
         guard ComputerJoinRequest.isDeviceId(r.id) else { throw ProtocolError.badFormat }
         guard let number else { return try make("computer.decide", ["id": r.id, "allow": false, "publicKey": r.publicKey], ref: ref) }
         guard r.choices.contains(number) else { throw ProtocolError.badFormat }
-        return try make("computer.decide", ["id": r.id, "allow": true, "number": number, "publicKey": r.publicKey], ref: ref)
+        var fields: [String: Any] = ["id": r.id, "allow": true, "number": number, "publicKey": r.publicKey]
+        if r.kind == .joined { guard let c = r.checkCode else { throw ProtocolError.badFormat }; fields["checkCode"] = c }
+        return try make("computer.decide", fields, ref: ref)
     }
 }
 
@@ -113,6 +132,8 @@ public enum ComputerJoinResult: Equatable, Sendable {
     case computerOff
     /// The picked number was not the one the new computer shows: it was stopped and gets nothing.
     case numberWrong(label: String)
+    /// Several computers were stopped just now: allowing is paused for a while.
+    case paused
     /// The owner has a second sign-in check: allow it on one of the computers.
     case secondCheck
     /// Face ID was cancelled: nothing was sent.
@@ -126,6 +147,7 @@ public enum ComputerJoinResult: Equatable, Sendable {
         case "changed": return .changed
         case "computer_signed_out": return .computerOff
         case "verification_required": return .secondCheck
+        case "paused": return .paused
         case "number_wrong": return .numberWrong(label: r.label)
         default: return .failed(CommandFailure.message(for: error ?? "internal_error"))
         }
@@ -139,6 +161,7 @@ public enum ComputerJoinResult: Equatable, Sendable {
         case .changed: return "This request changed"
         case .computerOff: return "Your computer is not on"
         case .secondCheck: return "Allow it on your computer"
+        case .paused: return "Allowing is paused"
         case .numberWrong(let l): return "“\(l)” was stopped"
         case .cancelled: return "Not allowed"
         case .failed: return "Could not send"
@@ -153,6 +176,7 @@ public enum ComputerJoinResult: Equatable, Sendable {
         case .changed: return "It stopped for safety. Start again on the new computer."
         case .computerOff: return "Your paired computer answers for the phone. Turn it on and open Girru, or type your recovery key on the new computer."
         case .numberWrong: return "The number did not match, so it was removed and gets nothing. If it was you, start again on that computer."
+        case .paused: return "Several computers were stopped just now, so allowing is paused for a while. If someone else has your Google sign-in, change your password."
         case .secondCheck: return "Your account asks for a second check. Allow the new computer on one of your computers; Not me still works here."
         case .cancelled: return "Face ID was cancelled, so nothing was sent."
         case .failed(let m): return m

@@ -199,6 +199,14 @@ class PhoneTabs(
             var picked: Int? = null
             val allowButton = button("Allow", filled = true) { picked?.let { answer(r, it) } }.apply { isEnabled = false; alpha = 0.45f }
             val numbers = mutableListOf<TextView>()
+            r.checkCodeGroups?.let { groups ->
+                addView(text(r.checkHint, 13f, p.secondary).apply { setPadding(0, dp(4), 0, dp(6)) })
+                addView(text(groups, 18f, p.text, bold = true).apply {
+                    typeface = Typeface.MONOSPACE; gravity = Gravity.CENTER; setPadding(0, dp(10), 0, dp(10))
+                    background = rounded(p.surface, 10, p.border)
+                    contentDescription = "Check code ${r.checkCode}"
+                })
+            }
             addView(text(r.numberHint, 13f, p.secondary).apply { setPadding(0, dp(4), 0, dp(6)) })
             addView(LinearLayout(context).apply {
                 r.choices.forEachIndexed { i, n ->

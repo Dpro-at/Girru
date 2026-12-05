@@ -50,10 +50,12 @@ tool: `phone_devices` (read only). No tool pairs, allows or forgets a phone.
   skips it.
 - A phone may allow or refuse a new computer of the owner's account
   (`computer.pending`, `computer.decide`) only if it was shown that computer,
-  with exactly the code and key it was shown. Allow and Not me run the same
-  runtime methods as the desktop Computers card (`keepAdded` /
-  `approveRequest`, `revokeDevice` / `denyRequest`): the same pin and the same
-  10-minute handover window. The shown ids sit in the approvals-shown table as
+  with exactly the key it was shown. The phone gets three numbers, never the
+  comparison code; Allow carries the picked number (and, for a computer that
+  joined, the check code shown on both screens). Allow and Not me run the
+  same runtime methods as the desktop Computers card (`keepAdded` /
+  `approveRequest`, `revokeDevice` / `denyRequest`): the same pin, the same
+  10-minute handover window, and a wrong number stops the computer. The shown ids sit in the approvals-shown table as
   `join:<device id>`. The runtime sends one `computer.join` notice per waiting
   computer while its poll runs. An owner with a second factor gets
   `verification_required` for Allow (as for approvals); Not me still runs. No

@@ -55,9 +55,10 @@ Protocol: [`packages/relay/PROTOCOL.md`](../../relay/PROTOCOL.md), suite **g1**
   notice.
 - **A new computer from the phone.** A new computer of the owner's account
   that waits for a Yes shows as a card at the top of Approvals (and as a
-  `computer.join` notice that opens it). Allow asks for your fingerprint first
-  and signs `computer.decide` with exactly the code and key shown; Not me
-  removes it.
+  `computer.join` notice that opens it). Pick the number the new computer
+  shows (Allow stays off until then); Allow asks for your fingerprint first
+  and signs `computer.decide` with that number and the shown key; a wrong
+  number stops the computer. Not me removes it.
 
 ## Layout
 

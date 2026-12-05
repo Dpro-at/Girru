@@ -853,25 +853,30 @@ func checkPhoneScreens() throws {
 func checkComputerJoin() throws {
     let id = "3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b"
     let list = try ComputerJoinRequest.list(from: ["computers": [
-        ["id": id, "label": "MacBook Air", "os": "macos", "kind": "joined", "choices": [27, 64, 81], "publicKey": "key-1", "at": "2026-12-05T09:40:00.000Z", "expiresAt": NSNull()],
+        ["id": id, "label": "MacBook Air", "os": "macos", "kind": "joined", "choices": [27, 64, 81], "checkCode": "ABCD1234EFGH", "publicKey": "key-1", "at": "2026-12-05T09:40:00.000Z", "expiresAt": NSNull()],
         ["id": "9f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b", "label": "Office\u{0007}PC", "os": "windows", "kind": "add", "choices": [12, 45, 90], "publicKey": "key-2", "at": NSNull()],
     ]])
     check(list.count == 2 && list[0].kind == .joined && list[1].kind == .add, "both kinds")
     check(list[0].choices == [27, 64, 81] && list[1].choices == [12, 45, 90], "three numbers, in the order the computer sent")
+    check(list[0].checkCodeGroups == "ABCD 1234 EFGH" && list[1].checkCode == nil, "a computer that joined shows its check code in groups of four")
+    fails(ProtocolError.badFormat, "joined without a check code") { _ = try ComputerJoinRequest.list(from: ["computers": [["id": id, "kind": "joined", "choices": [11, 22, 33], "publicKey": "k"]]]) }
+    fails(ProtocolError.badFormat, "asked to join with a check code") { _ = try ComputerJoinRequest.list(from: ["computers": [["id": id, "kind": "add", "choices": [11, 22, 33], "checkCode": "ABCD1234EFGH", "publicKey": "k"]]]) }
     check(list[0].osName == "macOS" && list[0].at != nil, "kind and time")
     check(list[1].label == "OfficePC", "control characters dropped from the name")
-    fails(ProtocolError.badFormat, "id must be a device id") { _ = try ComputerJoinRequest.list(from: ["computers": [["id": "x", "kind": "joined", "choices": [11, 22, 33], "publicKey": "k"]]]) }
+    fails(ProtocolError.badFormat, "id must be a device id") { _ = try ComputerJoinRequest.list(from: ["computers": [["id": "x", "kind": "joined", "choices": [11, 22, 33], "checkCode": "ABCD1234EFGH", "publicKey": "k"]]]) }
     fails(ProtocolError.badFormat, "unknown kind") { _ = try ComputerJoinRequest.list(from: ["computers": [["id": id, "kind": "other", "choices": [11, 22, 33], "publicKey": "k"]]]) }
     fails(ProtocolError.badFormat, "no numbers") { _ = try ComputerJoinRequest.list(from: ["computers": [["id": id, "kind": "joined", "publicKey": "k"]]]) }
-    fails(ProtocolError.badFormat, "two numbers") { _ = try ComputerJoinRequest.list(from: ["computers": [["id": id, "kind": "joined", "choices": [11, 22], "publicKey": "k"]]]) }
-    fails(ProtocolError.badFormat, "a number out of range") { _ = try ComputerJoinRequest.list(from: ["computers": [["id": id, "kind": "joined", "choices": [11, 22, 100], "publicKey": "k"]]]) }
-    fails(ProtocolError.badFormat, "the same number twice") { _ = try ComputerJoinRequest.list(from: ["computers": [["id": id, "kind": "joined", "choices": [11, 11, 33], "publicKey": "k"]]]) }
-    fails(ProtocolError.badFormat, "a Bool is not a number") { _ = try ComputerJoinRequest.list(from: ["computers": [["id": id, "kind": "joined", "choices": [true, 22, 33], "publicKey": "k"]]]) }
+    fails(ProtocolError.badFormat, "two numbers") { _ = try ComputerJoinRequest.list(from: ["computers": [["id": id, "kind": "joined", "choices": [11, 22], "checkCode": "ABCD1234EFGH", "publicKey": "k"]]]) }
+    fails(ProtocolError.badFormat, "a number out of range") { _ = try ComputerJoinRequest.list(from: ["computers": [["id": id, "kind": "joined", "choices": [11, 22, 100], "checkCode": "ABCD1234EFGH", "publicKey": "k"]]]) }
+    fails(ProtocolError.badFormat, "the same number twice") { _ = try ComputerJoinRequest.list(from: ["computers": [["id": id, "kind": "joined", "choices": [11, 11, 33], "checkCode": "ABCD1234EFGH", "publicKey": "k"]]]) }
+    fails(ProtocolError.badFormat, "a Bool is not a number") { _ = try ComputerJoinRequest.list(from: ["computers": [["id": id, "kind": "joined", "choices": [true, 22, 33], "checkCode": "ABCD1234EFGH", "publicKey": "k"]]]) }
     check(try CommandBody.computerPending() == #"{"type":"computer.pending"}"#, "computer.pending body")
-    check(try CommandBody.computerDecide(list[0], number: 64) == #"{"allow":true,"id":"3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b","number":64,"publicKey":"key-1","type":"computer.decide"}"#, "Allow signs the picked number and the shown key")
+    check(try CommandBody.computerDecide(list[0], number: 64) == #"{"allow":true,"checkCode":"ABCD1234EFGH","id":"3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b","number":64,"publicKey":"key-1","type":"computer.decide"}"#, "Allow signs the picked number, the shown check code and key")
+    check(try CommandBody.computerDecide(list[1], number: 45) == #"{"allow":true,"id":"9f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b","number":45,"publicKey":"key-2","type":"computer.decide"}"#, "a computer that asked to join: number and key only")
     check(try CommandBody.computerDecide(list[0], number: nil) == #"{"allow":false,"id":"3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b","publicKey":"key-1","type":"computer.decide"}"#, "Not me carries no number")
     fails(ProtocolError.badFormat, "only one of the three numbers") { _ = try CommandBody.computerDecide(list[0], number: 50) }
     check(ComputerJoinResult.from(ok: false, error: "number_wrong", request: list[0], allow: true) == .numberWrong(label: "MacBook Air"), "wrong number: stopped")
+    check(ComputerJoinResult.from(ok: false, error: "paused", request: list[0], allow: true) == .paused, "paused after several stopped")
     check(ComputerJoinResult.from(ok: true, error: nil, request: list[0], allow: true) == .allowed(label: "MacBook Air"), "allowed")
     check(ComputerJoinResult.from(ok: true, error: nil, request: list[0], allow: false) == .removed(label: "MacBook Air"), "not me = removed")
     check(ComputerJoinResult.from(ok: false, error: "not_pending", request: list[0], allow: true) == .elsewhere, "answered elsewhere")
