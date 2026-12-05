@@ -23,6 +23,7 @@ const clock=(ms:number|null)=>{if(!ms)return '';const d=new Date(ms),now=new Dat
 /** Board DB3: the one word for the state, quiet when all is well. Pure, for the tests. */
 export function onlineState(v:Pick<OnlineView,'on'|'busy'|'waiting'|'problem'|'problemAt'|'lastSentAt'|'needsUpdate'>,online=true):{text:string;kind:'ok'|'busy'|'wait'|'warn'|'err';icon:UiIconName;tip:string}{
  if(v.needsUpdate)return {text:'Needs you',kind:'err',icon:'key',tip:'Another computer uses a newer Girru · update Girru to take its changes'};
+ if(v.problem==='online_memory_encrypted')return {text:'Paused',kind:'warn',icon:'lock',tip:'Memory encryption is on here and its key stays on this computer · your work is not sent while it is on'};
  if(v.problem&&NEEDS_YOU.has(v.problem))return {text:'Needs you',kind:'err',icon:'key',tip:v.problem==='online_missing_changes'?'Some changes are missing on your server · open Settings › Database':'Your server holds work this computer cannot open · open Settings › Database'};
  if(!online&&v.waiting>0)return {text:`${v.waiting} waiting`,kind:'wait',icon:'upload',tip:`No internet · ${v.waiting} ${v.waiting===1?'change goes':'changes go'} out by themselves when it is back`};
  if(v.problem)return {text:'Not answering',kind:'warn',icon:'cloudOff',tip:`Your server is not answering${v.problemAt?' since '+clock(v.problemAt):''} · your work is safe here`};

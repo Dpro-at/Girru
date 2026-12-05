@@ -66,10 +66,12 @@ export async function backupRoutes(fastify: FastifyInstance) {
   });
 
   // REMOTE-DB-01: the workspace kept online on the owner's own server.
+  const MEMORY_LOCKED_WORDS = 'Memory encryption is on here, and its key stays on this computer, so your other computers could not read your memory. Your work is not kept online while it is on.';
   const online = async () => (await import('../../services/online/runtime.js')).onlineWorkspace();
   const onlineFail = (reply: FastifyReply, err: unknown, what: string) => {
     const code = err instanceof Error ? err.message.split(':')[0] : '';
     if (code === 'online_already_on') return reply.code(409).send({ error: 'Your work is already kept online', code });
+    if (code === 'online_memory_encrypted') return reply.code(409).send({ error: MEMORY_LOCKED_WORDS, code });
     if (code === 'online_key_invalid') return reply.code(400).send({ error: 'That is not a recovery key. It has 13 groups of 4 letters and numbers.', code });
     if (code === 'online_wrong_key') return reply.code(400).send({ error: 'This recovery key does not open the work on that server.', code });
     if (code === 'online_no_full_copy') return reply.code(404).send({ error: 'No work is kept online in that server folder.', code });
@@ -80,7 +82,10 @@ export async function backupRoutes(fastify: FastifyInstance) {
   fastify.get('/api/backups/online', async (request, reply) => {
     try {
       getUserIdFromRequest(request); if (!sqliteOnly(reply)) return;
-      const v = (await online()).view();
+      const { encryptedMemoryInUse } = await import('../../memory/encryption/server-mode.js');
+      const raw = (await online()).view();
+      // Kept online before memory encryption was turned on: nothing is sent now; say why.
+      const v = raw.on && encryptedMemoryInUse() ? { ...raw, problem: 'online_memory_encrypted', problemAt: raw.problemAt ?? Date.now() } : raw;
       if (!v.placeId) return { ...v, place: null };
       const { onlinePlace } = await import('../../services/backup-destinations.js');
       const d = await onlinePlace(v.placeId).catch(() => null);
@@ -94,6 +99,8 @@ export async function backupRoutes(fastify: FastifyInstance) {
       const placeId = request.body?.placeId;
       if (typeof placeId !== 'string') return reply.code(400).send({ error: 'Choose your server', code: 'invalid_place' });
       const { onlinePlace } = await import('../../services/backup-destinations.js');
+      const { assertMemoryCanTravel } = await import('../../services/online/runtime.js');
+      assertMemoryCanTravel();
       await onlinePlace(placeId);
       return await (await online()).turnOn(placeId);
     } catch (err) { return onlineFail(reply, err, 'Keep online'); }

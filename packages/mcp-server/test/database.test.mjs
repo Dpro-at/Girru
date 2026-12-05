@@ -12,6 +12,8 @@ test('database MCP tool (REMOTE-DB-01): reads, checks, sends on instruction',asy
  let r=await callTool('workspace_database',{operation:'status'},{backend});
  assert.notEqual(r.isError,true);assert.match(r.content[0].text,/Kept online on My server\. .*2 changes waiting/);
  assert.deepEqual(calls.at(-1),{method:'GET',path:'/api/backups/online',body:undefined});
+ const enc=await callTool('workspace_database',{operation:'status'},{backend:{async request(){return {...view,problem:'online_memory_encrypted'};}}});
+ assert.match(enc.content[0].text,/Paused: memory encryption is on/);
  r=await callTool('workspace_database',{operation:'servers'},{backend});
  assert.ok(!JSON.stringify(r).includes('SECRET'),'no sign-in is returned');assert.ok(!JSON.stringify(r).includes('Bucket'),'only SFTP and folder places');
  r=await callTool('workspace_database',{operation:'check',placeId:id},{backend});

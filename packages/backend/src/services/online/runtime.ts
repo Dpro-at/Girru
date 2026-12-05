@@ -12,6 +12,15 @@ import Database from 'better-sqlite3';
 import { bringFullCopy, sendFullCopy } from './full-copy.js';
 import { checkedHandover, newComputerId, writeJoinNote, ONLINE_JOIN_FILE, PENDING_SUFFIX, type OnlineHandover } from './join.js';
 import { OnlineWorkspace } from './service.js';
+import { encryptedMemoryInUse } from '../../memory/encryption/server-mode.js';
+
+/**
+ * With memory encryption on, the memory's master key stays in this computer's keychain:
+ * another computer would get memory it cannot read. Keeping the work online is refused
+ * until that key can travel too.
+ */
+export const MEMORY_ENCRYPTED = 'online_memory_encrypted';
+export function assertMemoryCanTravel(): void { if (encryptedMemoryInUse()) throw new Error(MEMORY_ENCRYPTED); }
 
 let ws: OnlineWorkspace | null = null;
 
@@ -80,6 +89,7 @@ export async function onlineHandover(ownerId: string): Promise<OnlineHandover | 
   const w = onlineWorkspace();
   const c = w.config();
   if (!c) return null;
+  assertMemoryCanTravel();
   if (!prep || Date.now() - prep.at > PREP_FOR_MS) {
     const p = { at: Date.now(), done: false, error: null as string | null };
     prep = p;
@@ -148,6 +158,7 @@ export function unlockWithRecoveryKey(placeId: unknown, recoveryKey: unknown, ow
 
 async function recoverOnce(placeId: unknown, recoveryKey: unknown, ownerId: string): Promise<{ computerId: string; undoId: string }> {
   if (typeof placeId !== 'string') throw new Error('online_place_invalid');
+  assertMemoryCanTravel();
   if (onlineWorkspace().config()) throw new Error('online_already_on');
   const key = parseRecoveryKey(recoveryKey);
   try {
@@ -179,6 +190,7 @@ async function recoverOnce(placeId: unknown, recoveryKey: unknown, ownerId: stri
 }
 
 async function joinOnce(raw: unknown, ownerId: string): Promise<{ computerId: string; undoId: string }> {
+  assertMemoryCanTravel();
   const h = checkedHandover(raw);
   if (fs.existsSync(path.join(dataRoot(), ONLINE_JOIN_FILE))) throw new Error('online_join_waiting_for_restart');
   // This computer is backed up first, so the join can be undone from Backups.

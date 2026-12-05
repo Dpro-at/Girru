@@ -48,3 +48,12 @@ test('only the right key opens the copy; the owner inside it is found', async ()
   await Full.bringFullCopy(server, R.parseRecoveryKey(shown(key)), file, 'book');
   assert.equal(R.ownerInCopy(file), 'owner');
 });
+
+test('with memory encryption on, the work is never sent or opened elsewhere', async () => {
+  const M = await import(join(backendDir, 'src/memory/encryption/server-mode.ts'));
+  assert.doesNotThrow(() => R.assertMemoryCanTravel());
+  M.bindEncryptedMemoryServer({});
+  assert.throws(() => R.assertMemoryCanTravel(), /online_memory_encrypted/);
+  await assert.rejects(R.unlockWithRecoveryKey('11111111-2222-3333-4444-555555555555', R.formatRecoveryKey(S.newOnlineKey()), 'owner'), /online_memory_encrypted/);
+  await assert.rejects(R.joinFromOnline({}, 'owner'), /online_memory_encrypted/);
+});
