@@ -16,6 +16,10 @@
  *   POST   /api/backups/online       { placeId } keep the work online on the owner's server (SFTP) or folder
  *   POST   /api/backups/online/send  send what is waiting and look for other computers' changes now
  *   DELETE /api/backups/online       stop keeping it online (the work here stays as it is)
+ *   POST   /api/backups/online/check { placeId } DB2: sign in, can Girru write there, can the sign-in do everything
+ *   POST   /api/backups/online/own-user { placeId } DB2: make the Girru-only user; returns its new place id
+ *   POST   /api/backups/online/full-copy DB2 step 3: put the first (or a fresh) locked full copy on the server
+ *   GET    /api/backups/online/recovery-key DB2 step 4: the key, to keep safe (owner only)
  */
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { execFile } from 'node:child_process';
@@ -68,7 +72,14 @@ export async function backupRoutes(fastify: FastifyInstance) {
     return fail(reply, err, what);
   };
   fastify.get('/api/backups/online', async (request, reply) => {
-    try { getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; return (await online()).view(); } catch (err) { return onlineFail(reply, err, 'Online status'); }
+    try {
+      getUserIdFromRequest(request); if (!sqliteOnly(reply)) return;
+      const v = (await online()).view();
+      if (!v.placeId) return { ...v, place: null };
+      const { onlinePlace } = await import('../../services/backup-destinations.js');
+      const d = await onlinePlace(v.placeId).catch(() => null);
+      return { ...v, place: d ? { id: d.id, label: d.label, type: d.type, where: d.type === 'sftp' ? `${d.config.username ? d.config.username + '@' : ''}${d.config.host ?? ''}` : (d.config.folder ?? '') } : null };
+    } catch (err) { return onlineFail(reply, err, 'Online status'); }
   });
   fastify.post<{ Body: { placeId?: unknown } | undefined }>('/api/backups/online', async (request, reply) => {
     try {
@@ -83,6 +94,30 @@ export async function backupRoutes(fastify: FastifyInstance) {
   });
   fastify.post('/api/backups/online/send', async (request, reply) => {
     try { getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; const w = await online(); await w.roundNow(); return w.view(); } catch (err) { return onlineFail(reply, err, 'Send now'); }
+  });
+  fastify.post<{ Body: { placeId?: unknown } | undefined }>('/api/backups/online/check', async (request, reply) => {
+    try {
+      getUserIdFromRequest(request); if (!sqliteOnly(reply)) return;
+      const placeId = request.body?.placeId;
+      if (typeof placeId !== 'string') return reply.code(400).send({ error: 'Choose your server', code: 'invalid_place' });
+      const { checkOnlinePlace } = await import('../../services/backup-destinations.js');
+      return await checkOnlinePlace(placeId);
+    } catch (err) { return onlineFail(reply, err, 'Check the server'); }
+  });
+  fastify.post<{ Body: { placeId?: unknown } | undefined }>('/api/backups/online/own-user', async (request, reply) => {
+    try {
+      const userId = getUserIdFromRequest(request); if (!sqliteOnly(reply)) return;
+      const placeId = request.body?.placeId;
+      if (typeof placeId !== 'string') return reply.code(400).send({ error: 'Choose your server', code: 'invalid_place' });
+      const { makeOnlineUserPlace } = await import('../../services/backup-destinations.js');
+      return await makeOnlineUserPlace(placeId, userId);
+    } catch (err) { return onlineFail(reply, err, 'Make Girru user'); }
+  });
+  fastify.post('/api/backups/online/full-copy', async (request, reply) => {
+    try { getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; const { sendOnlineFullCopy } = await import('../../services/online/runtime.js'); await sendOnlineFullCopy(); return (await online()).view(); } catch (err) { return onlineFail(reply, err, 'Send your work'); }
+  });
+  fastify.get('/api/backups/online/recovery-key', async (request, reply) => {
+    try { getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; void reply.header('Cache-Control', 'no-store'); const { onlineRecoveryKey } = await import('../../services/online/runtime.js'); return { key: await onlineRecoveryKey() }; } catch (err) { return onlineFail(reply, err, 'Recovery key'); }
   });
   fastify.delete('/api/backups/online', async (request, reply) => {
     try { getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; return await (await online()).turnOff(); } catch (err) { return onlineFail(reply, err, 'Stop online'); }

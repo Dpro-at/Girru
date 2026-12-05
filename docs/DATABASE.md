@@ -341,6 +341,27 @@ CREATE TABLE IF NOT EXISTS users (
 
 ---
 
+## Your work online
+
+The database stays local on every computer. When the owner links a server in
+**Settings › Database**, every change to shared rows is sent, locked with the
+owner's key (AES-256-GCM), to a folder on the owner's own server over SFTP (or a
+mounted folder). Other computers of the same owner bring those changes in; the
+later edit wins. A locked full copy lets a new computer open the same account.
+
+- What stays on each computer is never sent: sign-ins, devices, backup places and
+  app settings (`auth_sessions`, `dpro_local_principals`, `app_settings`, …).
+- Bookkeeping tables start with `_girru_`: `_girru_changes` (waiting changes),
+  `_girru_row_clock` (who changed a row last), `_girru_online_state` and
+  `_girru_online_seen` (the computers seen in the folder).
+- The server folder holds only locked files: `girru-online/changes/<computer>/`
+  and `girru-online/full/`. Without the key (shown once as the recovery key) they
+  cannot be read.
+- Owner routes live under `/api/backups/online` (status, send now, check the
+  server, full copy, recovery key). `memory.db` is not kept online yet.
+
+---
+
 ## Database Operations
 
 ### Backup

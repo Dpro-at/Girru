@@ -45,7 +45,8 @@ function writeConfig(db: Database.Database, c: OnlineConfig | null): void {
     .run(ONLINE_KEY, JSON.stringify(c), Date.now());
 }
 
-export interface OnlineView extends OnlineStatus { on: boolean; placeId: string | null; since: string | null; busy: boolean }
+export interface OnlineComputer { id: string; me: boolean; lastAt: number | null }
+export interface OnlineView extends OnlineStatus { on: boolean; placeId: string | null; since: string | null; busy: boolean; computers: OnlineComputer[] }
 
 export class OnlineWorkspace {
   private timer: NodeJS.Timeout | null = null;
@@ -60,8 +61,12 @@ export class OnlineWorkspace {
 
   view(): OnlineView {
     const c = this.config();
-    if (!c) return { on: false, placeId: null, since: null, busy: false, waiting: 0, lastSentAt: null, lastReceivedAt: null, problem: null, problemAt: null, needsUpdate: false };
-    return { on: true, placeId: c.placeId, since: c.since, busy: !!this.running, ...onlineStatus(this.deps.db()) };
+    if (!c) return { on: false, placeId: null, since: null, busy: false, computers: [], waiting: 0, lastSentAt: null, lastReceivedAt: null, problem: null, problemAt: null, needsUpdate: false };
+    const db = this.deps.db();
+    const st = onlineStatus(db);
+    const computers: OnlineComputer[] = [{ id: c.computerId, me: true, lastAt: st.lastSentAt }];
+    try { for (const r of db.prepare('SELECT computer, at FROM _girru_online_seen ORDER BY at DESC LIMIT 20').all() as { computer: string; at: number }[]) if (r.computer !== c.computerId) computers.push({ id: r.computer, me: false, lastAt: r.at }); } catch { /* nothing received yet */ }
+    return { on: true, placeId: c.placeId, since: c.since, busy: !!this.running, computers, ...st };
   }
 
   /**

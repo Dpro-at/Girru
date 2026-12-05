@@ -242,9 +242,9 @@ export function SettingsBackups({client,active=true}:{client:SessionClient;activ
  * picker and a Test before Add. Each place's sign-in is sent once to be kept in
  * the vault and never shown again.
  */
-function AddPlaceSheet({client,onClose,onSaved}:{client:SessionClient;onClose:()=>void;onSaved:(label:string)=>void}){
- const [step,setStep]=useState<1|2>(1);
- const [type,setType]=useState<DestType>('folder'),[label,setLabel]=useState('');
+export function AddPlaceSheet({client,onClose,onSaved,start}:{client:SessionClient;onClose:()=>void;onSaved:(label:string,id:string)=>void;start?:DestType}){
+ const [step,setStep]=useState<1|2>(start?2:1);
+ const [type,setType]=useState<DestType>(start??'folder'),[label,setLabel]=useState('');
  const [f,setF]=useState<Record<string,string>>({port:'22',region:'us-east-1'});
  const [auth,setAuth]=useState<'password'|'key'>('password');
  const [test,setTest]=useState<'idle'|'checking'|'ok'>('idle');
@@ -310,7 +310,7 @@ function AddPlaceSheet({client,onClose,onSaved}:{client:SessionClient;onClose:()
  };
  const save=async()=>{
   if(!canSave||busy)return;setBusy(true);setError('');
-  try{const r=await client.request({method:'POST',path:'/api/backups/destinations',body:buildBody()});if(r.status!==200){setTest('idle');setError(err(r,'That place could not be added.'));return;}onSaved((r.body as {destination:Destination}).destination.label);}
+  try{const r=await client.request({method:'POST',path:'/api/backups/destinations',body:buildBody()});if(r.status!==200){setTest('idle');setError(err(r,'That place could not be added.'));return;}{const d=(r.body as {destination:Destination}).destination;onSaved(d.label,d.id);}}
   finally{setBusy(false);}
  };
  const field=(k:string,span:string,props:Record<string,unknown>={})=><label className="backups-field"><span>{span}</span><input value={v(k)} onChange={set(k)} spellCheck={false} {...props}/></label>;

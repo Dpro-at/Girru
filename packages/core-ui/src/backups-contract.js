@@ -50,6 +50,10 @@ function parse(path) {
   if (path === '/api/backups/cloud/connect') return { kind: 'cloud-connect' };
   if (path === '/api/backups/sync') return { kind: 'sync' };
   if (path === '/api/backups/join') return { kind: 'join' };
+  // REMOTE-DB-01: Settings › Database (owner only).
+  if (path === '/api/backups/online') return { kind: 'online' };
+  const om = /^\/api\/backups\/online\/(send|check|own-user|full-copy|recovery-key)$/.exec(path);
+  if (om) return { kind: 'online-' + om[1] };
   const cm = /^\/api\/backups\/cloud\/connect\/([^/?#]+)(?:\/(cancel))?$/.exec(path);
   if (cm) return FLOW_ID.test(cm[1]) ? { kind: cm[2] ? 'cloud-cancel' : 'cloud-poll', flowId: cm[1] } : null;
   const dm = /^\/api\/backups\/destinations\/([^/?#]+)(?:\/(push|test|sync|folder))?$/.exec(path);
@@ -100,8 +104,29 @@ export function allowedBackups(method, path, body) {
     if (method === 'GET') return body === undefined;
     return method === 'POST' && record(body) && Object.keys(body).length === 2 && JOIN_DEVICE.test(body.deviceId) && body.confirmed === true;
   }
+  if (r.kind === 'online') {
+    if (method === 'GET' || method === 'DELETE') return body === undefined;
+    return method === 'POST' && placeOnly(body);
+  }
+  if (r.kind === 'online-send' || r.kind === 'online-full-copy') return method === 'POST' && body === undefined;
+  if (r.kind === 'online-check' || r.kind === 'online-own-user') return method === 'POST' && placeOnly(body);
+  if (r.kind === 'online-recovery-key') return method === 'GET' && body === undefined;
   if (r.kind === 'restore' || r.kind === 'show') return method === 'POST' && body === undefined;
   return method === 'DELETE' && body === undefined;
+}
+const placeOnly = (body) => record(body) && Object.keys(body).length === 1 && typeof body.placeId === 'string' && DEST_ID.test(body.placeId);
+const ms = (v) => Number.isSafeInteger(v) && v > 0 ? v : null;
+const POWERS = ['root', 'sudo', 'limited'];
+/** REMOTE-DB-01: the state of the work online. Never a key or a sign-in. */
+function onlineView(v) {
+  const p = record(v.place) && DEST_ID.test(v.place.id) ? { id: v.place.id, label: str(v.place.label, 120), type: DEST_TYPES.includes(v.place.type) ? v.place.type : 'folder', where: str(v.place.where, 300) } : null;
+  return {
+    on: v.on === true, placeId: DEST_ID.test(v.placeId) ? v.placeId : null, since: iso(v.since), busy: v.busy === true,
+    waiting: num(v.waiting), lastSentAt: ms(v.lastSentAt), lastReceivedAt: ms(v.lastReceivedAt),
+    problem: typeof v.problem === 'string' ? v.problem.slice(0, 64) : null, problemAt: ms(v.problemAt), needsUpdate: v.needsUpdate === true,
+    computers: Array.isArray(v.computers) ? v.computers.slice(0, 20).filter(record).map(c => ({ id: str(c.id, 64), me: c.me === true, lastAt: ms(c.lastAt) })) : [],
+    place: p,
+  };
 }
 
 function backup(b) {
@@ -239,6 +264,10 @@ export function backupsResponse(path, status_, body) {
   if (r.kind === 'dest-sync') return { syncId: DEST_ID.test(v.syncId) ? v.syncId : null, previous: DEST_ID.test(v.previous) ? v.previous : null };
   if (r.kind === 'sync') return typeof v.result === 'string' ? syncResult(v) : syncStatus(v);
   if (r.kind === 'join') return joinAnswer(v);
+  if (r.kind === 'online' || r.kind === 'online-send' || r.kind === 'online-full-copy') return onlineView(v);
+  if (r.kind === 'online-check') return { label: str(v.label, 120), where: str(v.where, 300), power: POWERS.includes(v.power) ? v.power : 'limited' };
+  if (r.kind === 'online-own-user') return { placeId: DEST_ID.test(v.placeId) ? v.placeId : '' };
+  if (r.kind === 'online-recovery-key') return { key: typeof v.key === 'string' && /^[A-Za-z0-9_-]{1,4}(?:-[A-Za-z0-9_-]{1,4}){0,40}$/.test(v.key) ? v.key : '' };
   if (r.kind === 'restore') return { restarting: v.restarting === true, undoId: ID.test(v.undoId) ? v.undoId : '' };
   if (r.kind === 'show') return { shown: v.shown === true };
   return { deleted: v.deleted === true };

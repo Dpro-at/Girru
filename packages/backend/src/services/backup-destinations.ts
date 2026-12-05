@@ -494,6 +494,35 @@ export async function adoptOnlinePlace(ownerId: string, place: Pick<Destination,
   return place.id;
 }
 
+/**
+ * DB2 step 1 → 2: sign in, make the online folder if needed, write and remove a probe
+ * file there, and say whether this sign-in can do everything on the server.
+ */
+export async function checkOnlinePlace(placeId: string): Promise<{ label: string; where: string; power: ServerPower }> {
+  const dest = await onlinePlace(placeId);
+  const folder = await openOnlineFolder(placeId);
+  try {
+    const probe = `full/probe-${randomBytes(4).toString('hex')}.tmp`;
+    await folder.put(probe, Buffer.from('girru'));
+    await folder.remove(probe);
+  } catch (e) {
+    throw new BackupError(400, 'online_cannot_write', `Girru cannot write in the folder on ${dest.config.host ?? dest.label}${e instanceof Error ? ': ' + e.message.slice(0, 120) : ''}`);
+  } finally { await folder.close().catch(() => undefined); }
+  const power = await serverPowerOn(dest).catch(() => 'limited' as const);
+  const where = dest.type === 'sftp' ? `${dest.config.username ? dest.config.username + '@' : ''}${dest.config.host ?? ''}` : (dest.config.folder ?? dest.label);
+  return { label: dest.label, where, power };
+}
+
+/** DB2 "Give Girru its own user": make it, then keep it as a place of its own (the strong sign-in's place stays as it is). */
+export async function makeOnlineUserPlace(placeId: string, ownerId: string): Promise<{ placeId: string }> {
+  const dest = await onlinePlace(placeId);
+  const made = await makeGirruUserOn(dest, ownerId);
+  const next: Destination = { ...made, id: uuidv4(), label: `${dest.label} · Girru user`, enabled: true, createdAt: new Date().toISOString(), sync: false };
+  const list = await loadDestinations();
+  try { await saveDestinations([...list, next]); } catch (e) { await forgetSecret(next.credentialId); throw e; }
+  return { placeId: next.id };
+}
+
 /** REMOTE-DB-01: the online key lives in this computer's vault, like a place's sign-in. */
 export async function storeOnlineKey(ownerId: string, key: Buffer): Promise<string> {
   const v = await vault();

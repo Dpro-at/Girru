@@ -36,6 +36,25 @@ export function startOnlineWorkspace(): boolean {
   return true;
 }
 
+/** DB2 step 3: the first (or a fresh) locked full copy, so a new computer can start from it. */
+export async function sendOnlineFullCopy(): Promise<void> {
+  const w = onlineWorkspace();
+  const c = w.config();
+  if (!c) throw new Error('online_not_on');
+  await w.roundNow();
+  const key = await readOnlineKey(c.keyCredentialId);
+  const folder = await openOnlineFolder(c.placeId);
+  try { await sendFullCopy(getDatabase().getDb(), folder, key); } finally { key.fill(0); await folder.close().catch(() => undefined); }
+}
+
+/** DB2 step 4: the key in groups the owner can write down (only needed if every computer is lost). */
+export async function onlineRecoveryKey(): Promise<string> {
+  const c = onlineWorkspace().config();
+  if (!c) throw new Error('online_not_on');
+  const key = await readOnlineKey(c.keyCredentialId);
+  try { return key.toString('base64url').match(/.{1,4}/g)!.join('-'); } finally { key.fill(0); }
+}
+
 // --- the first computer: prepare, then hand over ------------------------------
 
 const PREP_FOR_MS = 10 * 60_000;

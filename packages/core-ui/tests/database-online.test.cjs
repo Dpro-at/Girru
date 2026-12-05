@@ -1,0 +1,37 @@
+// REMOTE-DB-01 boards DB1–DB3: what Settings › Database may ask for, what comes back, and the footer words.
+require('./load.cjs');
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const {allowedBackups,backupsResponse}=require('../src/backups-contract.js');
+const {allowedRequest}=require('../src/session.ts');
+const {onlineState}=require('../src/SettingsDatabase.tsx');
+const place='0f8fad5b-d9cb-469f-a165-70867728950e';
+
+test('only the Database requests pass, each with its exact body',()=>{
+ for(const [m,p,b] of [['GET','/api/backups/online',undefined],['POST','/api/backups/online',{placeId:place}],['DELETE','/api/backups/online',undefined],['POST','/api/backups/online/send',undefined],['POST','/api/backups/online/check',{placeId:place}],['POST','/api/backups/online/own-user',{placeId:place}],['POST','/api/backups/online/full-copy',undefined],['GET','/api/backups/online/recovery-key',undefined]]){
+  assert.equal(allowedBackups(m,p,b),true,`${m} ${p}`);assert.equal(allowedRequest(m,p,b),true,`${m} ${p} (session)`);
+ }
+ for(const [m,p,b] of [['POST','/api/backups/online',{placeId:'../x'}],['POST','/api/backups/online',{placeId:place,key:'x'}],['POST','/api/backups/online/send',{x:1}],['POST','/api/backups/online/recovery-key',undefined],['GET','/api/backups/online/other',undefined],['PUT','/api/backups/online',{placeId:place}]]){
+  assert.equal(allowedBackups(m,p,b),false,`${m} ${p}`);
+ }
+});
+
+test('the status passes back without anything extra; the recovery key only in its own shape',()=>{
+ const v=backupsResponse('/api/backups/online',200,{on:true,placeId:place,since:'2026-12-05T10:00:00.000Z',busy:false,waiting:3,lastSentAt:1764928800000,lastReceivedAt:null,problem:null,problemAt:null,needsUpdate:false,computers:[{id:'cabc',me:true,lastAt:1764928800000,secret:'x'}],place:{id:place,label:'My server',type:'sftp',where:'girru-online@db.example.com',config:{privateKey:'NOPE'}},signIn:{password:'NOPE'}});
+ assert.equal(JSON.stringify(v).includes('NOPE'),false);
+ assert.deepEqual(v.computers,[{id:'cabc',me:true,lastAt:1764928800000}]);
+ assert.equal(v.place.where,'girru-online@db.example.com');
+ assert.equal(backupsResponse('/api/backups/online/recovery-key',200,{key:'abcd-EF_1-x2'}).key,'abcd-EF_1-x2');
+ assert.equal(backupsResponse('/api/backups/online/recovery-key',200,{key:'<script>'}).key,'');
+ assert.equal(backupsResponse('/api/backups/online/check',200,{label:'S',where:'root@h',power:'god'}).power,'limited');
+});
+
+test('the footer is quiet when all is well and red only when the owner must act',()=>{
+ const base={on:true,busy:false,waiting:0,problem:null,problemAt:null,lastSentAt:Date.now(),needsUpdate:false};
+ assert.equal(onlineState(base).text,'Online');
+ assert.equal(onlineState({...base,waiting:2}).text,'Sending…');
+ assert.equal(onlineState({...base,waiting:12},false).text,'12 waiting');
+ assert.equal(onlineState({...base,waiting:12},false).kind,'wait');
+ assert.equal(onlineState({...base,problem:'online_server_not_answering',problemAt:Date.now()}).kind,'warn');
+ assert.equal(onlineState({...base,problem:'online_wrong_key'}).kind,'err');
+ assert.equal(onlineState({...base,needsUpdate:true}).text,'Needs you');
+});
