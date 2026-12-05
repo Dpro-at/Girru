@@ -89,11 +89,17 @@ T=$(mktemp "$D/.ssh/.girru.XXXXXX")
 printf 'restrict,command="%s" %s\\n' "$S" "$K" > "$T"
 chmod 644 "$T"
 mv -f "$T" "$D/.ssh/authorized_keys"
+# Ownership is given only to a folder made just now; an existing one must already be
+# the user's, and what is inside it is never touched by root.
 for sub in changes full; do
   [ -L "$D/$sub" ] && unsafe
-  mkdir -p "$D/$sub"
-  chown -hR "$U" "$D/$sub"
-  chmod 700 "$D/$sub"
+  if [ -e "$D/$sub" ]; then
+    [ -d "$D/$sub" ] && [ -n "$(find "$D/$sub" -maxdepth 0 -user "$U" 2>/dev/null)" ] || unsafe
+  else
+    mkdir "$D/$sub"
+    chown -h "$U" "$D/$sub"
+    chmod 700 "$D/$sub"
+  fi
 done
 echo GIRRU_OK
 `;

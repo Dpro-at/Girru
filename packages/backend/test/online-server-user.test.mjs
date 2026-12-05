@@ -55,8 +55,9 @@ test('the script makes a user that owns only the folder and can only move files'
   assert.match(r.stdout, /GIRRU_OK/, r.stderr);
   const calls = readFileSync(log, 'utf8');
   assert.match(calls, new RegExp(`useradd --system --home-dir ${home} --shell /bin/sh girru-online`));
-  assert.match(calls, new RegExp(`chown -hR girru-online ${home}/changes`));
-  assert.match(calls, new RegExp(`chown -hR girru-online ${home}/full`));
+  assert.match(calls, new RegExp(`chown -h girru-online ${home}/changes`));
+  assert.match(calls, new RegExp(`chown -h girru-online ${home}/full`));
+  assert.ok(!calls.includes('chown -hR') && !calls.includes('chown -R'), 'root never changes owners through the user\'s files');
   assert.ok(!new RegExp(`chown [^\\n]*${home}(/\\.ssh)?\\n`).test(calls), 'the folder and its key stay root\'s');
   const keys = readFileSync(join(home, '.ssh', 'authorized_keys'), 'utf8');
   assert.match(keys, /^restrict,command="\/[^"]*sftp-server" ssh-ed25519 /);
@@ -103,6 +104,9 @@ test('a planted link or a folder others can change stops the script before anyth
   const h3 = join(dir, 'l3', 'girru-online'); mkdirSync(h3, { recursive: true });
   symlinkSync(target, join(h3, 'changes'));
   assert.match(run(h3), /GIRRU_UNSAFE_FOLDER/);
+  // A work folder that is already there but not the user's (the stub user owns nothing).
+  const h4 = join(dir, 'l4', 'girru-online'); mkdirSync(join(h4, 'changes'), { recursive: true });
+  assert.match(run(h4), /GIRRU_UNSAFE_FOLDER/);
   // A parent anyone can write in (no sticky bit).
   const open = join(dir, 'open'); mkdirSync(open); chmodSync(open, 0o777);
   assert.match(run(join(open, 'girru-online')), /GIRRU_UNSAFE_FOLDER/);
