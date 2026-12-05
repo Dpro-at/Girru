@@ -1,0 +1,149 @@
+/**
+ * REMOTE-DB-01 (boards DB1–DB4): keep the workspace online on the owner's server.
+ *
+ * All work and search stay on this computer's SQLite. When something changes it is
+ * sent within seconds; other computers' changes are looked for every half minute.
+ * If the server does not answer, the changes wait here and the status says so.
+ *
+ * This computer's online settings (which place, the key's vault id) are kept in
+ * app_settings, which never goes online; the key itself lives in the vault.
+ */
+import type Database from 'better-sqlite3';
+import { installCapture, removeCapture, waitingCount } from './changes.js';
+import { exchangeOnce, onlineStatus, type OnlineStatus } from './exchange.js';
+import type { OnlineFolder } from './folder.js';
+import { newOnlineKey } from './seal.js';
+
+export const ONLINE_KEY = 'online.workspace';
+const SEND_CHECK_MS = 2_000;
+const LOOK_EVERY_MS = 30_000;
+const RETRY_AFTER_MS = 60_000;
+
+export interface OnlineConfig { placeId: string; computerId: string; keyCredentialId: string; since: string }
+
+export interface OnlineDeps {
+  db(): Database.Database;
+  open(placeId: string): Promise<OnlineFolder>;
+  storeKey(key: Buffer): Promise<string>;
+  readKey(credentialId: string): Promise<Buffer>;
+  forgetKey(credentialId: string): Promise<void>;
+  computerId(): string;
+  now(): number;
+}
+
+function readConfig(db: Database.Database): OnlineConfig | null {
+  try {
+    const r = db.prepare('SELECT value FROM app_settings WHERE key = ?').get(ONLINE_KEY) as { value: string } | undefined;
+    const v = r ? JSON.parse(r.value) as Partial<OnlineConfig> : null;
+    return v && typeof v.placeId === 'string' && typeof v.computerId === 'string' && typeof v.keyCredentialId === 'string' && typeof v.since === 'string' ? v as OnlineConfig : null;
+  } catch { return null; }
+}
+function writeConfig(db: Database.Database, c: OnlineConfig | null): void {
+  db.exec('CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)');
+  if (!c) { db.prepare('DELETE FROM app_settings WHERE key = ?').run(ONLINE_KEY); return; }
+  db.prepare('INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at')
+    .run(ONLINE_KEY, JSON.stringify(c), Date.now());
+}
+
+export interface OnlineView extends OnlineStatus { on: boolean; placeId: string | null; since: string | null; busy: boolean }
+
+export class OnlineWorkspace {
+  private timer: NodeJS.Timeout | null = null;
+  private running: Promise<void> | null = null;
+  private lastLook = 0;
+  private retryAt = 0;
+  private key: Buffer | null = null;
+
+  constructor(private deps: OnlineDeps) {}
+
+  config(): OnlineConfig | null { return readConfig(this.deps.db()); }
+
+  view(): OnlineView {
+    const c = this.config();
+    if (!c) return { on: false, placeId: null, since: null, busy: false, waiting: 0, lastSentAt: null, lastReceivedAt: null, problem: null, problemAt: null, needsUpdate: false };
+    return { on: true, placeId: c.placeId, since: c.since, busy: !!this.running, ...onlineStatus(this.deps.db()) };
+  }
+
+  /**
+   * Keep this workspace online on a place. The first computer makes a new key; a
+   * computer joining gets the key from the owner's other computer (step 5).
+   */
+  async turnOn(placeId: string, key: Buffer = newOnlineKey()): Promise<OnlineView> {
+    if (this.config()) throw new Error('online_already_on');
+    const folder = await this.deps.open(placeId); // proves the server answers before anything changes here
+    await folder.close();
+    const db = this.deps.db();
+    const keyCredentialId = await this.deps.storeKey(key);
+    const computerId = this.deps.computerId();
+    try {
+      installCapture(db, computerId);
+      writeConfig(db, { placeId, computerId, keyCredentialId, since: new Date(this.deps.now()).toISOString() });
+    } catch (e) { removeCapture(db); await this.deps.forgetKey(keyCredentialId); throw e; }
+    this.key = key;
+    this.start();
+    return this.view();
+  }
+
+  /** Stop keeping online: nothing more is sent; the work on this computer stays as it is. */
+  async turnOff(): Promise<OnlineView> {
+    this.stop();
+    const c = this.config();
+    if (!c) return this.view();
+    const db = this.deps.db();
+    removeCapture(db);
+    writeConfig(db, null);
+    await this.deps.forgetKey(c.keyCredentialId);
+    this.key = null;
+    return this.view();
+  }
+
+  /** One round now (Send now; also each timer step that has work). */
+  roundNow(): Promise<void> {
+    if (this.running) return this.running;
+    const c = this.config();
+    if (!c) return Promise.resolve();
+    this.running = (async () => {
+      let folder: OnlineFolder | null = null;
+      try {
+        this.key ??= await this.deps.readKey(c.keyCredentialId);
+        folder = await this.deps.open(c.placeId);
+        await exchangeOnce(this.deps.db(), folder, this.key);
+        this.retryAt = 0;
+      } catch {
+        // exchangeOnce keeps the reason for the status; opening the folder can fail before it.
+        const db = this.deps.db();
+        onlineStatus(db); // makes sure the status row exists
+        db.prepare("UPDATE _girru_online_status SET error = COALESCE(error, 'online_server_not_answering'), error_at = ? WHERE id = 1").run(this.deps.now());
+        this.retryAt = this.deps.now() + RETRY_AFTER_MS;
+      } finally {
+        this.lastLook = this.deps.now();
+        await folder?.close().catch(() => undefined);
+        this.running = null;
+      }
+    })();
+    return this.running;
+  }
+
+  /** The timer's step: send soon after a change, look for other computers' changes every half minute. */
+  async tick(): Promise<void> {
+    if (!this.config() || this.running) return;
+    const now = this.deps.now();
+    if (now < this.retryAt) return;
+    const waiting = waitingCount(this.deps.db()) > 0;
+    if (waiting || now - this.lastLook >= LOOK_EVERY_MS) await this.roundNow();
+  }
+
+  start(): void {
+    if (this.timer || !this.config()) return;
+    this.timer = setInterval(() => { void this.tick().catch(() => undefined); }, SEND_CHECK_MS);
+    this.timer.unref();
+  }
+  stop(): void { if (this.timer) { clearInterval(this.timer); this.timer = null; } }
+
+  /** When Girru closes: send what is waiting, bounded so closing never hangs. */
+  async onQuit(limitMs = 10_000): Promise<void> {
+    this.stop();
+    if (!this.config() || waitingCount(this.deps.db()) === 0) return;
+    await Promise.race([this.roundNow(), new Promise((r) => setTimeout(r, limitMs).unref())]);
+  }
+}
