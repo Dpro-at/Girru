@@ -29,6 +29,8 @@ export interface SftpSession {
   /** File size in bytes, checked before a download that has a limit. */
   size?(remotePath: string): Promise<number>;
   remove(remotePath: string): Promise<void>;
+  /** Run one command on the server (only used to make Girru's own limited user). Output is capped. */
+  exec?(command: string, input?: string): Promise<{ code: number | null; out: string; err: string }>;
   close(): Promise<void>;
 }
 export interface SftpTransport {
@@ -67,6 +69,16 @@ export const ssh2SftpTransport: SftpTransport = {
             },
             size: async (remotePath) => Number((await call<unknown>((cb) => sftp.stat(remotePath, cb)) as { size?: unknown }).size ?? 0),
             remove: (remotePath) => call<void>((cb) => sftp.unlink(remotePath, cb)),
+            exec: (command, input) => new Promise((res, rej) => {
+              conn.exec(command, (e, stream) => {
+                if (e || !stream) { rej(e ?? new Error('exec failed')); return; }
+                let out = '', err = '';
+                stream.on('data', (c: Buffer) => { if (out.length < 16_384) out += c.toString('utf8'); });
+                stream.stderr.on('data', (c: Buffer) => { if (err.length < 16_384) err += c.toString('utf8'); });
+                stream.on('close', (code: number | null) => res({ code, out, err }));
+                stream.end(input);
+              });
+            }),
             close: () => { conn.end(); return Promise.resolve(); },
           };
           resolve({ session, hostKey: seen });

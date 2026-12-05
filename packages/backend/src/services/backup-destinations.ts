@@ -37,6 +37,7 @@ import { getCredentialVault } from '../encryption/credential-vault.js';
 import { nodeHttpTransport, readText, drain, type HttpTransport } from './net/http-client.js';
 import { ssh2SftpTransport, type SftpTransport } from './net/sftp-client.js';
 import { localFolder, sftpFolder, type OnlineFolder } from './online/folder.js';
+import { makeGirruUser, serverPower, type ServerPower } from './online/server-user.js';
 import { signS3, encodePath, rfc3986, EMPTY_SHA256, UNSIGNED_PAYLOAD } from './net/s3-sigv4.js';
 import { dropboxAccessToken, dropboxUpload, dropboxDownload, dropboxList, dropboxDelete, __clearDropboxTokenCache } from './net/dropbox-client.js';
 import { driveAccessToken, driveResolveDir, driveUpload, driveDownload, driveList, driveDelete, __clearDriveTokenCache } from './net/drive-client.js';
@@ -446,6 +447,18 @@ export async function openOnlineFolder(placeId: string): Promise<OnlineFolder> {
   const list = await loadDestinations();
   const dest = list.find((d) => d.id === placeId);
   if (!dest) throw new BackupError(404, 'not_found', 'Place not found');
+  const pinnedBefore = dest.config.hostKeyHash;
+  const folder = await openOnlineFolderOn(dest);
+  if (!pinnedBefore && dest.config.hostKeyHash) await saveDestinations(list);
+  return folder;
+}
+
+/**
+ * Open the online folder on a server given as a place (it need not be in the
+ * Backups list: the online workspace keeps its own copy of the sign-in). A first
+ * connection pins the server's key into dest.config.hostKeyHash; the caller saves it.
+ */
+export async function openOnlineFolderOn(dest: Destination): Promise<OnlineFolder> {
   if (!ONLINE_TYPES.includes(dest.type)) throw new BackupError(400, 'online_place_kind', 'Only your own server (SFTP) or a folder can keep your work online');
   if (dest.type === 'folder') {
     if (!dest.config.folder) throw new BackupError(400, 'invalid_destination', 'This place has no folder');
@@ -453,12 +466,57 @@ export async function openOnlineFolder(placeId: string): Promise<OnlineFolder> {
     fs.mkdirSync(root, { recursive: true, mode: 0o700 });
     return localFolder(root);
   }
-  const pinnedBefore = dest.config.hostKeyHash;
   const session = await sftpConnect(dest);
-  if (!pinnedBefore && dest.config.hostKeyHash) await saveDestinations(list);
-  // Same base as the backups on this place (sftpRemoteDir): '/' is the server root, a relative path starts at home.
+  return sftpFolder(session, onlineRemoteRoot(dest));
+}
+
+/** Same base as the backups on this place (sftpRemoteDir): '/' is the server root, a relative path starts at home. */
+function onlineRemoteRoot(dest: Destination): string {
   const root = dest.config.path === '/' ? '/' : trimSlash(dest.config.path ?? '');
-  return sftpFolder(session, (root ? root.replace(/\/?$/, '/') : '') + ONLINE_DIR);
+  return (root ? root.replace(/\/?$/, '/') : '') + ONLINE_DIR;
+}
+
+/** DB2: can this server sign-in do everything there (root or sudo)? Only asks; changes nothing. */
+export async function serverPowerOn(dest: Destination): Promise<ServerPower> {
+  if (dest.type !== 'sftp') return 'limited';
+  const session = await sftpConnect(dest);
+  try { return await serverPower(session); } finally { await session.close(); }
+}
+
+/**
+ * DB2 "Give Girru its own user": make girru-online on the server (home = the online
+ * folder), check that the new key signs in and can list the folder, and return the
+ * server with only that new sign-in. The strong sign-in it was made with is not kept
+ * by the online workspace (a Backups place that uses it is left as it is).
+ */
+export async function makeGirruUserOn(dest: Destination, ownerId: string): Promise<Destination> {
+  if (dest.type !== 'sftp') throw new BackupError(400, 'online_place_kind', 'Only a server reached over SFTP can get its own Girru user');
+  const session = await sftpConnect(dest);
+  let made: { username: string; privateKey: string; folder: string };
+  try {
+    const power = await serverPower(session);
+    let folder = onlineRemoteRoot(dest);
+    if (!folder.startsWith('/')) {
+      const home = (await session.exec?.('pwd'))?.out.trim() ?? '';
+      if (!home.startsWith('/')) throw new BackupError(400, 'online_folder', 'Choose a full folder path, for example /srv/girru-online');
+      folder = home.replace(/\/+$/, '') + '/' + folder;
+    }
+    made = await makeGirruUser(session, folder, power).catch((e: unknown) => {
+      const code = e instanceof Error ? e.message.split(':')[0] : 'server_user_failed';
+      throw new BackupError(400, code, e instanceof Error ? e.message.slice(0, 200) : 'Girru could not make its own user');
+    });
+  } finally { await session.close(); }
+  const parent = made.folder.slice(0, made.folder.lastIndexOf('/')) || '/';
+  const credentialId = await storeSecret(ownerId, `online-${dest.id}`, { privateKey: made.privateKey });
+  const next: Destination = { ...dest, config: { ...dest.config, username: made.username, path: parent }, credentialId };
+  try {
+    const s = await sftpConnect(next);
+    try { await s.list(onlineRemoteRoot(next)); } finally { await s.close(); }
+  } catch (e) {
+    await forgetSecret(credentialId);
+    throw new BackupError(502, 'server_user_cannot_sign_in', e instanceof Error ? e.message.slice(0, 160) : 'The new Girru user could not sign in');
+  }
+  return next;
 }
 
 // --- Dropbox adapter (bring-your-own-credentials, secret-less OAuth) ---------
