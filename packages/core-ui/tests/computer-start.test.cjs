@@ -35,7 +35,8 @@ test('the app’s local server passes Computers and Dpro account requests to the
   const { allowed, project } = require('../scripts/application-server.cjs');
   assert.equal(allowed('GET', '/api/computers', undefined), true);
   assert.equal(allowed('GET', '/api/computers/account', undefined), true);
-  assert.equal(allowed('POST', '/api/computers/account/requests/approve', { deviceId: 'd', comparisonCode: 'abcdefabcdef', publicKey: 'k', confirmed: true }), true);
+  assert.equal(allowed('POST', '/api/computers/account/requests/approve', { deviceId: 'd', number: 47, publicKey: 'k', confirmed: true }), true);
+  assert.equal(allowed('POST', '/api/computers/account/requests/approve', { deviceId: 'd', comparisonCode: 'abcdefabcdef', publicKey: 'k', confirmed: true }), false);
   assert.equal(allowed('POST', '/api/computers/task-rules', { rule: 'ask' }), true);
   assert.equal(allowed('POST', '/api/computers/task-rules', { rule: 'ask', extra: 1 }), false);
   assert.equal(allowed('POST', '/api/computers/account/requests/approve', { deviceId: 'd', privateKey: 'x' }), false);

@@ -374,6 +374,22 @@ later edit wins. A locked full copy lets a new computer open the same account.
 
 ---
 
+### A new computer
+
+- Set up Girru opens on one question: **I'm new to Girru** (account form, terms,
+  team) or **I already use Girru**. The second offers Continue with Google or,
+  for an owner without a Girru account, **Use your recovery key**: this computer
+  gets its own sign-in, then the unlock sheet opens at once.
+- A new computer shows a two-digit number. The computer that allows it (or the
+  phone) shows three numbers; the owner picks the one the new computer shows.
+  The number comes from the code both computers compute on their own; the
+  screens never receive that code. A wrong pick, or "None of these", stops the
+  request: nothing is sent, a computer that joined with Google is taken out of
+  the account, and the owner sees that it was stopped.
+- Requests: `POST /api/computers/account/requests/approve {deviceId, number,
+  publicKey, confirmed}` and `/requests/keep {deviceId, publicKey, number,
+  confirmed}`. A wrong number answers `account_join_number_wrong`.
+
 ## Database Operations
 
 ### Backup

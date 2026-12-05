@@ -45,13 +45,16 @@ test('a server or remote Girru opened by its own address (not this computer) sti
   finally { globalThis.window.location.hostname = '127.0.0.1'; }
 });
 
-test('source: Create ⇄ Sign in are linked; joining uses Google and the existing join road; Terms before every new owner', () => {
+test('source: NC1 first screen asks new or already; already = Google or recovery key; Terms before every new owner', () => {
   const auth = fs.readFileSync(path.join(__dirname, '../src/AuthBoundary.tsx'), 'utf8');
-  assert.match(auth, /\{t\('signin\.haveAccount'\)\} <button[^>]*onClick=\{\(\) => setMode\('join'\)\}>\{t\('signin\.signInTitle'\)\}</);
-  assert.match(auth, /\{t\('signin\.newToGirru'\)\} <button[^\n]{0,160}>\{t\('signin\.createAnAccount'\)\}</);
+  assert.match(auth, /readSetupEntry\(\) === 'recover' \? 'recover' : 'choose'/, 'a fresh install opens on the new-or-already question');
+  assert.match(auth, /onClick=\{\(\) => \{ writeSetupEntry\(null\); setMode\('create'\); \}\}>[^\n]{0,160}signin\.chooseNew'/);
+  assert.match(auth, /onClick=\{\(\) => setMode\('join'\)\}>[^\n]{0,160}signin\.chooseAlready'/);
+  assert.match(auth, /writeSetupEntry\('recover'\); setMode\('recover'\);/, 'an owner without a Girru account opens the work with the recovery key');
+  const first = fs.readFileSync(path.join(__dirname, '../src/FirstRunSetup.tsx'), 'utf8');
+  assert.match(first, /entry === 'recover' \? <UnlockSheet/, 'right after this computer’s sign-in, the unlock sheet opens');
   const en = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../locales/en/signin.json'), 'utf8'));
-  assert.equal(en.haveAccount, 'Already have a Girru account?'); assert.equal(en.signInTitle, 'Sign in');
-  assert.equal(en.newToGirru, 'New to Girru?'); assert.equal(en.createAnAccount, 'Create an account');
+  assert.equal(en.welcomeTitle, 'Welcome to Girru'); assert.equal(en.chooseAlready, 'I already use Girru'); assert.equal(en.useRecoveryKey, 'Use your recovery key');
   assert.match(auth, /writeSetupEntry\('signin'\)/, 'joining an account from another computer continues on the join road after sign-in');
   assert.match(auth, /client\.createOwnerAfterTerms\(/, 'an email owner reads and accepts the Terms first');
   const session = fs.readFileSync(path.join(__dirname, '../src/session.ts'), 'utf8');
