@@ -9,6 +9,7 @@ import type {MenuItem} from './desktop-ui';
 import {STORE_PATH,STORE_INSTALL_PATH,STORE_UNINSTALL_PATH,STORE_PRIVATE_PATH,storeJobPath,storeMediaPath} from './apps-contract.js';
 import type {StoreData,StoreItem,StoreChange,StoreJob,PrivateAdd,WorkspaceApp,StoreMedia} from './apps-contract.js';
 import {WorkspaceApplications} from './WorkspaceApplications';
+import {SetupsPlace,SetupPage} from './StoreSetups';
 
 /** APPS-06 (board Apps6): the four steps of adding an app from the Girru Store. */
 /** A size in MB for the download line (one decimal under 10 MB). */
@@ -43,7 +44,7 @@ export type IncludedApp='channels'|'genvr'|'trading'|'terminal'|'code'|'browser'
 /** Where an item comes from, in the words of its chip. */
 export const sourceChip=(x:Pick<StoreItem,'id'|'source'>)=>x.source==='girru'?(x.id.startsWith('girru:')?'Made by Girru':'Girru’s registry'):x.source==='codex'?'Codex add-on':'Claude Code add-on';
 const TINT:Record<string,string>={marketing:'#E07AB0',sales:'#5FB37A',developer:'#9AA4B2',worlds:'#6FD3C7',trading:'#F0C27A',productivity:'#7AA5FF',more:'#B49AF0'};
-const ICONS=new Set<string>(['globe','chart','terminal','code','send','headset','calendar','puzzle','store']);
+const ICONS=new Set<string>(['globe','chart','terminal','code','send','headset','calendar','puzzle','store','heart','briefcase']);
 // CODE-STORE-01: a Girru app added from the Store (Code) opens like one that comes with Girru.
 // The Security app (store id 'waf-security') opens as a built-in page (its UI is served by its own
 // backend and embedded by the shell), so it is treated as an included app whenever it is present.
@@ -109,7 +110,7 @@ function Chips({item}:{item:StoreItem}){
  * its page (SA2); Get opens a short sheet (SA3); updates that need the owner
  * are a toolbar icon with a badge.
  */
-export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPermissions,onAccounts,footerItem,canCode=true,canBrowser=false,codeMissing=false}:{client:SessionClient;codeMissing?:boolean;active:boolean;sidebarSlot?:HTMLElement|null;onOpenApp:(id:IncludedApp)=>void;request?:{updates:boolean;n:number;local?:'claude-code'|'codex';mine?:boolean;item?:string};onPermissions:()=>void;onAccounts:()=>void;footerItem?:(id:string)=>MenuItem|null;canCode?:boolean;canBrowser?:boolean}){
+export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPermissions,onAccounts,footerItem,canCode=true,canBrowser=false,codeMissing=false,onOpenAgent,onOpenAgents,onOpenCard}:{client:SessionClient;codeMissing?:boolean;active:boolean;sidebarSlot?:HTMLElement|null;onOpenApp:(id:IncludedApp)=>void;onOpenAgent?:(id:string)=>void;onOpenAgents?:()=>void;onOpenCard?:(boardId:string,cardId:string)=>void;request?:{updates:boolean;n:number;local?:'claude-code'|'codex';mine?:boolean;item?:string};onPermissions:()=>void;onAccounts:()=>void;footerItem?:(id:string)=>MenuItem|null;canCode?:boolean;canBrowser?:boolean}){
  const owner=client.getSnapshot().user?.role==='owner',store=useStore(client,active&&owner,0),{data,error}=store,onReload=store.reload;
  // SA6 (Mohamed): the owner's Store opens on All, then My apps (what is on this computer), then the kinds; others have My apps only.
  const [view,setView]=useState<StoreView>({kind:'all',category:'all',shelf:null,mine:!owner}),[mineRefresh,setMineRefresh]=useState(0),[folderOpen,setFolderOpen]=useState(false),[folder,setFolder]=useState(''),[sort,setSort]=useState<StoreSort>('new'),[query,setQuery]=useState('');
@@ -167,10 +168,10 @@ export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPe
   }catch{setProblem('It could not be added. Try again.');}finally{setBusy(false);}
  }
  /** The one action of an item: Open what comes with Girru, Get what is free, read about the rest. */
- const act=(x:StoreItem)=>{const app=includedApp(x);if(app)onOpenApp(app);else if(x.state==='available'){setProblem('');setAdding(x);}else setPage(x.id);};
+ const act=(x:StoreItem)=>{if(x.kind==='setup'){setPage(x.id);return;}const app=includedApp(x);if(app)onOpenApp(app);else if(x.state==='available'){setProblem('');setAdding(x);}else setPage(x.id);};
  // Skills and specialties that come with Girru have no Open of their own: their page says where they are.
  const actionLabel=(x:StoreItem)=>includedApp(x)?'Open':x.state==='available'?'Get':null;
- const itemMenu=(x:StoreItem):MenuItem[]=>[{label:'Show details',icon:'info',run:()=>setPage(x.id)},...(actionLabel(x)?[{label:actionLabel(x)!,icon:x.state==='included'?'open':'download',run:()=>act(x)} as MenuItem]:[]),...(x.state==='installed'&&x.update&&x.id.startsWith('girru:')?[{label:`Update to ${x.update}`,icon:'download',run:()=>void add(x)} as MenuItem]:[]),...(x.state==='installed'?['sep' as const,{label:'Remove',icon:'trash',run:()=>void remove(x)} as MenuItem]:[])];
+ const itemMenu=(x:StoreItem):MenuItem[]=>x.kind==='setup'?[{label:'Open',icon:'open',run:()=>setPage(x.id)}]:[{label:'Show details',icon:'info',run:()=>setPage(x.id)},...(actionLabel(x)?[{label:actionLabel(x)!,icon:x.state==='included'?'open':'download',run:()=>act(x)} as MenuItem]:[]),...(x.state==='installed'&&x.update&&x.id.startsWith('girru:')?[{label:`Update to ${x.update}`,icon:'download',run:()=>void add(x)} as MenuItem]:[]),...(x.state==='installed'?['sep' as const,{label:'Remove',icon:'trash',run:()=>void remove(x)} as MenuItem]:[])];
  const onKey=(e:ReactKeyboardEvent)=>{if(e.defaultPrevented||(e.currentTarget as HTMLElement).querySelector('.dk-sheet'))return;const mod=e.metaKey||e.ctrlKey,k=e.key.toLowerCase();if(mod&&k==='f'){e.preventDefault();search.current?.focus();}else if(mod&&e.key==='['&&page){e.preventDefault();setPage(null);}else if(mod&&k==='r'){e.preventDefault();onReload();}};
  const open=(x:StoreItem)=>setPage(x.id),ctx=(x:StoreItem)=>(e:ReactMouseEvent)=>at(e,itemMenu(x));
  const kindTitle=STORE_KINDS.find(([k])=>k===view.kind)![1],category=data?.categories.find(c=>c.id===view.category);
@@ -190,7 +191,7 @@ export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPe
   {owner&&STORE_KINDS.filter(([k])=>k==='all').map(([k,label,icon])=>place(kindOn(k),label,icon,count(k),()=>show({kind:k,category:'all'}),k))}
   <button type="button" className="nav-item dk-place" aria-current={mine?'page':undefined} onClick={()=>show({mine:true})}><UiIcon name="layers" size={15}/><span className="dk-place-name">My apps</span></button>
   {owner&&STORE_KINDS.filter(([k])=>k!=='all').map(([k,label,icon])=>place(kindOn(k),label,icon,count(k),()=>show({kind:k,category:'all'}),k))}
-  {owner&&place(setups,'Setups','briefcase','Soon',()=>show({kind:'all',category:'all',setups:true}),'setups','Ready companies in one step — coming')}
+  {owner&&place(setups,'Setups','briefcase',data?data.items.filter(x=>x.kind==='setup').length:null,()=>show({kind:'all',category:'all',setups:true}),'setups','Ready companies in one step')}
   {owner&&data&&LOCAL_APPS.some(([src])=>data.items.some(x=>x.source===src))&&<><p className="section-label dk-label st-local-label">On this computer</p>
    {LOCAL_APPS.filter(([src])=>data.items.some(x=>x.source===src)).map(([src,label])=>place(view.local===src&&!searching,label,'code',data.items.filter(x=>x.source===src&&x.present).length,()=>show({kind:'all',category:'all',local:src}),src,`Add-ons turned on in ${label} on this computer`))}</>}
  </nav>;
@@ -208,8 +209,9 @@ export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPe
   :<div className="st-scroll" ref={scroll}>
    {error&&!data?<div className="dk-empty st-empty"><p>The store could not be read.</p><button type="button" onClick={onReload}>Try again</button></div>
    :!data?<p className="st-empty" role="status">Reading the store…</p>
+   :item&&item.kind==='setup'&&item.setup?<SetupPage key={item.id} client={client} data={data} useMedia={sha=>useStoreImage(client,sha)} item={item} onChanged={onReload} onOpenAgent={id=>onOpenAgent?.(id)} onOpenAgents={()=>onOpenAgents?.()} onOpenCard={(b,c)=>onOpenCard?.(b,c)} onMenu={(e,items)=>at(e,items)} say={say}/>
    :item?<AppPage item={item} data={data} onAct={act} onUpdate={()=>void add(item)} onRemove={()=>void remove(item)} onCategory={id=>show({category:id})}/>
-   :setups?<div className="st-calm st-setups"><UiIcon name="briefcase" size={22}/><strong>Setups are coming</strong><p>A Setup is a ready company in one step: the specialties, skills, apps and regular tasks a clinic, a law firm or a sales office needs. Add one, then change anything.</p><button type="button" onClick={()=>show({kind:'specialty',category:'all'})}>See specialties</button></div>
+   :setups?<SetupsPlace data={data} useMedia={sha=>useStoreImage(client,sha)} onOpen={open} onMenu={ctx}/>
    :home?<Home data={data} onOpen={open} onAct={act} onMenu={ctx} onShelf={shelf=>{show({});setView(v=>({...v,shelf}));}} onKind={k=>show({kind:k,category:'all'})}/>
    :view.local&&!items.length?<p className="st-empty">No {localTitle} add-ons on this computer. When you turn some on in {localTitle}, they show here.</p>
    :!items.length?<p className="st-empty">{searching?'Nothing in the store matches.':view.kind==='all'||view.kind==='app'?'Nothing in this category yet.':`No ${kindTitle==='MCP servers'?kindTitle:kindTitle.toLowerCase()} in the store yet. They come with the store’s own catalogue.`}</p>

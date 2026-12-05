@@ -45,7 +45,14 @@ export const storeJobPath=job=>`${STORE_INSTALL_PATH}/${job}`;
 /** STORE-LOOK-01: an item's picture, by the checksum the Store read gave. */
 const STORE_MEDIA=/^\/api\/store\/media\/([a-f0-9]{64})$/;
 export const storeMediaPath=sha=>`/api/store/media/${sha}`;
-export const storeRoute=path=>STORE_MEDIA.test(path)||path===STORE_PATH||path===STORE_INSTALL_PATH||path===STORE_UNINSTALL_PATH||path===STORE_PRIVATE_PATH||STORE_JOB.test(path);
+/** SETUPS-01: a Setup's page, adding it (a job), how the add goes, removing it. */
+const SETUP_PAGE=/^\/api\/store\/setups\/([a-z0-9]+(?:-[a-z0-9]+)*)$/,SETUP_ADD=/^\/api\/store\/setups\/([a-z0-9]+(?:-[a-z0-9]+)*)\/add$/,SETUP_REMOVE=/^\/api\/store\/setups\/([a-z0-9]+(?:-[a-z0-9]+)*)\/remove$/,SETUP_JOB=/^\/api\/store\/setups\/jobs\/([0-9a-f-]{36})$/;
+const setupPath=path=>!path.startsWith('/api/store/setups/jobs/')&&(SETUP_PAGE.test(path)||SETUP_ADD.test(path)||SETUP_REMOVE.test(path))&&path.length<=120;
+export const storeSetupPath=id=>`/api/store/setups/${id}`;
+export const storeSetupAddPath=id=>`/api/store/setups/${id}/add`;
+export const storeSetupRemovePath=id=>`/api/store/setups/${id}/remove`;
+export const storeSetupJobPath=job=>`/api/store/setups/jobs/${job}`;
+export const storeRoute=path=>SETUP_JOB.test(path)||setupPath(path)||STORE_MEDIA.test(path)||path===STORE_PATH||path===STORE_INSTALL_PATH||path===STORE_UNINSTALL_PATH||path===STORE_PRIVATE_PATH||STORE_JOB.test(path);
 const STORE_ID=/^[a-z0-9][a-z0-9._@:-]{0,319}$/i,STORE_HASH=/^[a-f0-9]{64}$/;
 const plain=(x,keys)=>!!x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 export function allowedStore(method,path,body){
@@ -53,8 +60,20 @@ export function allowedStore(method,path,body){
  if(path===STORE_INSTALL_PATH)return method==='POST'&&plain(body,['id','hash'])&&typeof body.id==='string'&&STORE_ID.test(body.id)&&typeof body.hash==='string'&&STORE_HASH.test(body.hash);
  if(path===STORE_UNINSTALL_PATH)return method==='POST'&&(plain(body,['id'])||(plain(body,['id','confirm'])&&body.confirm===true))&&typeof body.id==='string'&&STORE_ID.test(body.id);
  if(path===STORE_PRIVATE_PATH)return method==='POST'&&plain(body,['folder'])&&typeof body.folder==='string'&&body.folder.trim().length>0&&body.folder.length<=1024&&!body.folder.includes('\0');
- if(STORE_JOB.test(path)||STORE_MEDIA.test(path))return method==='GET'&&body===undefined;
+ if(STORE_JOB.test(path)||STORE_MEDIA.test(path)||SETUP_JOB.test(path)||(setupPath(path)&&SETUP_PAGE.test(path)))return method==='GET'&&body===undefined;
+ if(setupPath(path)&&SETUP_ADD.test(path))return method==='POST'&&plain(body,['hash','company','offer','startWork'])&&typeof body.hash==='string'&&STORE_HASH.test(body.hash)&&typeof body.company==='string'&&body.company.trim().length>0&&body.company.length<=80&&typeof body.offer==='string'&&body.offer.length<=200&&typeof body.startWork==='boolean';
+ if(setupPath(path)&&SETUP_REMOVE.test(path))return method==='POST'&&plain(body,['confirm'])&&body.confirm===true;
  return false;
+}
+const SETUP_STEPS=['apps','team','skills','about','work'],PART_KINDS=['app','agent','note','task'],PART_STATES=['as-added','changed','gone','had'];
+const DAYS=['sun','mon','tue','wed','thu','fri','sat'];
+/** SETUPS-01: a setup block as the window shows it (pictures only by checksum). */
+function setupBlock(x){
+ if(!x||typeof x!=='object'||!Array.isArray(x.team)||x.team.length>8||!Array.isArray(x.apps)||x.apps.length>6||!Array.isArray(x.work)||x.work.length>10)throw Error('protocol');
+ return {team:x.team.map(a=>{if(!a||typeof a.id!=='string'||!/^[a-z][a-z0-9-]{0,31}$/.test(a.id))throw Error('protocol');return {id:a.id,name:text(a.name,40),role:text(a.role,60),job:text(a.job,160),specialty:text(a.specialty,64),skills:texts(a.skills??[],8,64),portrait:a.portrait&&typeof a.portrait.sha256==='string'&&STORE_HASH.test(a.portrait.sha256)?a.portrait.sha256:null};}),
+  apps:texts(x.apps,6,64),
+  work:x.work.map(w=>{if(!w||typeof w.id!=='string'||!w.when||!['daily','weekly'].includes(w.when.repeat)||typeof w.when.time!=='string'||!/^\d{2}:\d{2}$/.test(w.when.time))throw Error('protocol');return {id:text(w.id,32),title:text(w.title,80),by:text(w.by,32),when:{repeat:w.when.repeat,...(w.when.repeat==='weekly'&&DAYS.includes(w.when.day)?{day:w.when.day}:{}),time:w.when.time},ask:text(w.ask,1000)};}),
+  needs:texts(x.needs??[],6,200)};
 }
 const STORE_STATES=['included','installed','available','elsewhere'],STORE_SOURCES=['girru','claude-code','codex'];
 const texts=(x,max,each)=>{if(!Array.isArray(x)||x.length>max)throw Error('protocol');return x.map(v=>{if(typeof v!=='string')throw Error('protocol');return text(v,each);});};
@@ -63,6 +82,24 @@ export function storeResponse(path,status,body){
   if(status!==200)return {code:'not_found'};
   if(!body||!['image/jpeg','image/png','image/webp'].includes(body.type)||typeof body.data!=='string'||body.data.length>2_900_000||!/^[A-Za-z0-9+/]+={0,2}$/.test(body.data))throw Error('protocol');
   return {type:body.type,data:body.data};
+ }
+ if(SETUP_JOB.test(path)){
+  if(status!==200)return {code:'not_found'};
+  if(!body||!SETUP_STEPS.includes(body.step)||typeof body.done!=='boolean')throw Error('protocol');
+  return {setup:text(body.setup,64),step:body.step,done:body.done,...(body.done?{ok:body.ok===true,message:text(body.message??'',400),restart:body.restart==='auto'||body.restart==='manual'?body.restart:null}:{})};
+ }
+ if(setupPath(path)&&SETUP_PAGE.test(path)){
+  if(status!==200)return {code:status===404?'not_found':'store_unavailable'};
+  if(!body||!['available','adding','added'].includes(body.state)||!Array.isArray(body.parts)||body.parts.length>40)throw Error('protocol');
+  return {state:body.state,company:body.company===null?null:text(body.company,80),addedAt:body.addedAt===null?null:text(body.addedAt,40),version:body.version===null?null:text(body.version,80),job:typeof body.job==='string'&&/^[0-9a-f-]{36}$/.test(body.job)?body.job:null,
+   parts:body.parts.map(p=>{if(!p||!PART_KINDS.includes(p.kind)||!PART_STATES.includes(p.state))throw Error('protocol');return {kind:p.kind,key:text(p.key,64),ref:text(p.ref,120),name:text(p.name,120),sub:text(p.sub,160),state:p.state,...(typeof p.on==='boolean'?{on:p.on}:{}),...(p.kind==='task'&&typeof p.board==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(p.board)?{board:p.board}:{})};})};
+ }
+ if(setupPath(path)){
+  if(status===200){
+   if(!body||body.ok!==true)throw Error('protocol');
+   return {ok:true,...(typeof body.job==='string'&&/^[0-9a-f-]{36}$/.test(body.job)?{job:body.job}:{}),removed:texts(body.removed??[],40,64),kept:texts(body.kept??[],40,64),backup:typeof body.backup==='string'?text(body.backup,120):null};
+  }
+  return {code:['not_found','changed','refused','invalid_input','busy','backup_failed','not_installable'].includes(body?.code)?body.code:'store_unavailable',message:text(body?.message,300)};
  }
  if(STORE_JOB.test(path)){
   if(status!==200)return {code:'not_found'};
@@ -88,7 +125,7 @@ export function storeResponse(path,status,body){
  const items=body.items.map(x=>{
   if(!x||typeof x.id!=='string'||!STORE_ID.test(x.id)||seen.has(x.id)||!STORE_STATES.includes(x.state)||!STORE_SOURCES.includes(x.source)||typeof x.hash!=='string'||!STORE_HASH.test(x.hash)||(x.icon!==null&&(typeof x.icon!=='string'||!/^[a-z][a-z-]{0,39}$/.test(x.icon))))throw Error('protocol');
   seen.add(x.id);
-  return {id:x.id,kind:text(x.kind,20),source:x.source,name:text(x.name,150),summary:text(x.summary,200),description:text(x.description,3000),icon:x.icon,maker:text(x.maker,150),verified:x.verified===true,version:x.version===null?null:text(x.version,80),updated:x.updated===null?null:text(x.updated,40),category:text(x.category,40),permissions:texts(x.permissions,60,200),worksWith:texts(x.worksWith,20,120),languages:texts(x.languages,20,60),pricing:['free_plan','paid'].includes(x.pricing)?x.pricing:'free',plans:texts(x.plans??[],4,200),images:Array.isArray(x.images)?x.images.slice(0,8).filter(m=>m&&typeof m.sha256==='string'&&STORE_HASH.test(m.sha256)).map(m=>({sha256:m.sha256,alt:text(m.alt??'',200),role:m.role==='cover'?'cover':'screenshot'})):[],stage:x.stage==='preview'?'preview':'ready',state:x.state,present:x.present===true,update:x.update===null?null:text(x.update,80),hash:x.hash};
+  return {id:x.id,kind:text(x.kind,20),source:x.source,name:text(x.name,150),summary:text(x.summary,200),description:text(x.description,3000),icon:x.icon,maker:text(x.maker,150),verified:x.verified===true,version:x.version===null?null:text(x.version,80),updated:x.updated===null?null:text(x.updated,40),category:text(x.category,40),permissions:texts(x.permissions,60,200),worksWith:texts(x.worksWith,20,120),languages:texts(x.languages,20,60),pricing:['free_plan','paid'].includes(x.pricing)?x.pricing:'free',plans:texts(x.plans??[],4,200),images:Array.isArray(x.images)?x.images.slice(0,8).filter(m=>m&&typeof m.sha256==='string'&&STORE_HASH.test(m.sha256)).map(m=>({sha256:m.sha256,alt:text(m.alt??'',200),role:m.role==='cover'?'cover':'screenshot'})):[],stage:x.stage==='preview'?'preview':'ready',...(x.kind==='setup'&&x.setup?{setup:setupBlock(x.setup)}:{}),state:x.state,present:x.present===true,update:x.update===null?null:text(x.update,80),hash:x.hash};
  });
  // Projected twice (application server, then the window): the result passes its own check.
  return {schema:1,featured:typeof body.featured==='string'&&seen.has(body.featured)?body.featured:null,

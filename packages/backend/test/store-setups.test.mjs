@@ -76,7 +76,7 @@ test('one approval adds the team, their skills, the company note and the paused 
  const note=s.parts.find(p=>p.kind==='note');
  assert.match(db.prepare('SELECT text FROM memory_pinned_facts WHERE id=?').get(note.ref).text,/Northwind Studio.*Websites for bakeries/);
  const tasks=s.parts.filter(p=>p.kind==='task');
- assert.deepEqual(tasks.map(t=>[t.name,t.on]),[['Draft the day’s posts',false],['Weekly SEO check',false]]);
+ assert.deepEqual(tasks.map(t=>[t.name,t.sub,t.on]),[['Draft the day’s posts','Every day at 10:00',false],['Weekly SEO check','Every Monday at 11:00',false]]);
  const sched=db.prepare('SELECT every,at_time,weekday,agent_id,paused FROM card_schedules WHERE card_id=?').get(tasks[1].ref);
  assert.deepEqual({...sched},{every:'weekly',at_time:'11:00',weekday:1,agent_id:agents[1].ref,paused:1});
  assert.match(db.prepare('SELECT description FROM board_cards WHERE id=?').get(tasks[0].ref).description,/Northwind Studio/);

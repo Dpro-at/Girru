@@ -31,13 +31,15 @@ import {backUpNow} from './backups.js';
 import {AgentNameTakenError} from './agent-names.js';
 import type {RuntimeFetch} from './code-runtime.js';
 
+/** Day words for a weekly task, as the window says them. */
+const DAY_NAMES:Record<string,string>={sun:'Sunday',mon:'Monday',tue:'Tuesday',wed:'Wednesday',thu:'Thursday',fri:'Friday',sat:'Saturday'};
 export type SetupPartKind='app'|'agent'|'note'|'task';
 /** One thing a setup added (mine=false: the owner had it before, so Remove never touches it). */
 export interface SetupPart{kind:SetupPartKind;key:string;ref:string;mine:boolean;print:string|null;board?:string}
 export type SetupStep='apps'|'team'|'skills'|'about'|'work';
 export interface SetupJob{id:string;owner:string;setup:string;step:SetupStep;done:boolean;ok?:boolean;message?:string;restart?:'auto'|'manual'|null}
 export type PartState='as-added'|'changed'|'gone'|'had';
-export interface SetupPartView{kind:SetupPartKind;key:string;name:string;sub:string;state:PartState;on?:boolean;ref:string}
+export interface SetupPartView{kind:SetupPartKind;key:string;name:string;sub:string;state:PartState;on?:boolean;ref:string;board?:string}
 export type SetupStatus={state:'available'|'adding'|'added';company:string|null;addedAt:string|null;version:string|null;parts:SetupPartView[];job:string|null};
 
 const SLUG=/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -239,7 +241,7 @@ export async function setupStatus(ownerId:string,id:string,options:{repo?:()=>Pr
   const now=p.mine?await printOf(ownerId,p):null;
   const state:PartState=!p.mine?'had':p.kind==='app'?((await installedApps())[p.key]?'as-added':'gone'):now===null?'gone':now===p.print?'as-added':'changed';
   if(p.kind==='agent'){const a=await q.one<{name:string}>('SELECT name FROM agents_config WHERE id=?',p.ref);views.push({kind:p.kind,key:p.key,ref:p.ref,name:a?.name??member?.name??p.key,sub:member?member.role:'',state});}
-  else if(p.kind==='task'){const s=await q.one<{paused:number}>('SELECT paused FROM card_schedules WHERE card_id=?',p.ref);views.push({kind:p.kind,key:p.key,ref:p.ref,name:work?.title??p.key,sub:work?`${work.when.repeat==='daily'?'Every day':`Every ${work.when.day}`} at ${work.when.time}`:'',state,...(state!=='gone'?{on:!!s&&!Number(s.paused)}:{})});}
+  else if(p.kind==='task'){const s=await q.one<{paused:number}>('SELECT paused FROM card_schedules WHERE card_id=?',p.ref);views.push({kind:p.kind,key:p.key,ref:p.ref,...(p.board?{board:p.board}:{}),name:work?.title??p.key,sub:work?`${work.when.repeat==='daily'?'Every day':`Every ${DAY_NAMES[work.when.day??'mon']}`} at ${work.when.time}`:'',state,...(state!=='gone'?{on:!!s&&!Number(s.paused)}:{})});}
   else if(p.kind==='note')views.push({kind:p.kind,key:p.key,ref:p.ref,name:`About ${row.company}`,sub:'What the team knows about your company',state});
   else{const app=repo.index?.items.find(x=>x.id==='girru:'+p.key);views.push({kind:p.kind,key:p.key,ref:p.ref,name:app?.name??p.key,sub:p.mine?'Added by this Setup':'You had it already',state});}
  }
