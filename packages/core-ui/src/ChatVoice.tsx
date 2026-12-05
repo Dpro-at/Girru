@@ -1,3 +1,4 @@
+import { chooseMicrophone } from './mic';
 import {VOICE_LIBRARY_PATH} from './voice-library-contract.js';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { SessionClient } from './session';
@@ -40,7 +41,7 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
   if(job.current) void request({action:'cancel',id:job.current}).catch(()=>{});
   job.current=null; pending.current=false;setPhase('');mic.sync();
  };
- useEffect(()=>{ let live=true;let first=true;mic.activate();void mic.check();const load=()=>{void request().then(b=>{if(!live)return;setAvailable(b.available===true);if(Array.isArray(b.languages))setSupportedLanguages(b.languages as string[]);setSpeechLanguage(typeof b.language==='string'?b.language:'auto');defaultReadAloud.current=b.readAloud===true;if(Array.isArray(b.voices)){const list=b.voices as Voice[];setVoices(list);setVoiceId(typeof b.selectedVoiceId==='string'&&list.some(v=>v.id===b.selectedVoiceId)?b.selectedVoiceId:'');}if(first){first=false;setEnabled(b.readAloud===true);}}).catch(()=>{});};load();window.addEventListener('girru-voice-changed',load);return()=>{live=false;window.removeEventListener('girru-voice-changed',load);stop();mic.dispose();};},[client]);
+ useEffect(()=>{ let live=true;let first=true;mic.activate();void mic.check();const load=()=>{void request().then(b=>{if(!live)return;setAvailable(b.available===true);if(Array.isArray(b.languages))setSupportedLanguages(b.languages as string[]);chooseMicrophone(typeof b.microphone==='string'?b.microphone:'');setSpeechLanguage(typeof b.language==='string'?b.language:'auto');defaultReadAloud.current=b.readAloud===true;if(Array.isArray(b.voices)){const list=b.voices as Voice[];setVoices(list);setVoiceId(typeof b.selectedVoiceId==='string'&&list.some(v=>v.id===b.selectedVoiceId)?b.selectedVoiceId:'');}if(first){first=false;setEnabled(b.readAloud===true);}}).catch(()=>{});};load();window.addEventListener('girru-voice-changed',load);return()=>{live=false;window.removeEventListener('girru-voice-changed',load);stop();mic.dispose();};},[client]);
  useEffect(()=>{if(!active){setEnabled(false);mic.mute();stop();}else{seen.current=new Set(s.turns.map(voiceTurnKey));liveReplies.current.clear();setEnabled(defaultReadAloud.current);}},[active]);
  useEffect(()=>{const previous=previousChat.current;previousChat.current=s.activeId;if(previous===null&&s.activeId&&latest.current.enabled)return;setEnabled(defaultReadAloud.current);mic.mute();stop();seen.current=new Set(s.turns.map(voiceTurnKey));liveReplies.current.clear();},[s.activeId]);
  useEffect(()=>{mic.sync();},[s.runId,s.draft,s.attachments.length]);

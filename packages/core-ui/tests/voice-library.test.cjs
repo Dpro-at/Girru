@@ -34,6 +34,8 @@ test('clone stores only valid PCM samples with consent metadata and a chosen nam
  const wav=Buffer.alloc(44+16000*2*3);wav.write('RIFF');wav.writeUInt32LE(wav.length-8,4);wav.write('WAVE',8);wav.write('fmt ',12);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(16000,24);wav.writeUInt32LE(32000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(wav.length-44,40);
  const sample={action:'clone',name:'Authorized fixture',language:'ar',audio:wav.toString('base64'),consent:true};
  await assert.rejects(host.call('owner',{...sample,consent:false}));const voice=await host.call('owner',sample);assert.equal(voice.name,'Authorized fixture');assert.ok(voice.consentAt);assert.equal((await host.call('owner')).voices.filter(v=>v.id===voice.id).length,1);
+ assert.equal(allowedVoiceLibrary('POST',VOICE_LIBRARY_PATH,{...sample,speaker:{kind:'other',name:'Sara'}}),true);assert.equal(allowedVoiceLibrary('POST',VOICE_LIBRARY_PATH,{...sample,speaker:{kind:'other'}}),false);assert.equal(allowedVoiceLibrary('POST',VOICE_LIBRARY_PATH,{...sample,speaker:{kind:'self',name:'x'}}),false);
+ const other=await host.call('owner',{...sample,name:'Friend',speaker:{kind:'other',name:'Sara'}});assert.deepEqual((await host.call('owner')).voices.find(v=>v.id===other.id).speaker,{kind:'other',name:'Sara'});
  const playback=await host.call('owner',{action:'preview',voiceId:voice.id});assert.deepEqual(Buffer.from(playback.data,'base64'),wav);
 });
 

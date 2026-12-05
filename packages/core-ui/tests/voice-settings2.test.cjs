@@ -23,14 +23,18 @@ test('a big Apple chip computer gets the natural voice; an engine without one of
  assert.deepEqual(r.models.find(m=>m.id==='kitten-nano').fit.missing,['ar']);
  assert.equal(recommend(ENGINES,mac,['sl']).recommendedEngine,'supertonic-3');
 });
-test('an older laptop without a graphics card is offered a light voice; the natural voice is marked as not for it',()=>{
- const old={appleChip:'',memoryGB:8,graphics:null,freeGB:50};
- const r=recommend(ENGINES.map(m=>m.id==='chatterbox-multilingual-v3'?{...m,compatible:false}:m),old,['ar','en']);
- assert.equal(r.recommendedEngine,'supertonic-3');assert.equal(label(r,'chatterbox-torch'),'unfit');assert.equal(label(r,'chatterbox-multilingual-v3'),'unfit');
+test('the board rules: older laptop gets Fast voice, Windows without a card gets Compact, an 8 GB Apple chip gets Compact',()=>{
+ const notMac=ENGINES.map(m=>m.id.startsWith('chatterbox-multilingual')||m.id==='voice-design-4bit'?{...m,compatible:false}:m);
+ const old=recommend(notMac,{appleChip:'',memoryGB:8,graphics:null,freeGB:50},['ar','en']);
+ assert.equal(old.recommendedEngine,'piper-voices');assert.equal(label(old,'chatterbox-torch'),'slow');assert.equal(label(old,'chatterbox-multilingual-v3'),'unfit');assert.equal(label(old,'supertonic-3'),'slow');
+ assert.equal(recommend(notMac,{appleChip:'',memoryGB:32,graphics:null,freeGB:50},['ar','en']).recommendedEngine,'supertonic-3');
+ const small=recommend(ENGINES,{appleChip:'Apple M1',memoryGB:8,graphics:null,freeGB:50},['ar','en']);
+ assert.equal(small.recommendedEngine,'supertonic-3');assert.equal(label(small,'chatterbox-multilingual-v3'),'slow');assert.equal(label(small,'voice-design-4bit'),'unfit');
  assert.equal(recommend(ENGINES,{appleChip:'',memoryGB:16,graphics:{name:'GPU',memoryGB:8},freeGB:50},['ar']).recommendedEngine,'chatterbox-torch');
 });
 test('a download that does not fit on the disk is flagged; an installed engine never is',()=>{
- assert.equal(engineFit(ENGINES[0],{appleChip:'Apple M6',memoryGB:32,freeGB:2},['en']).needsSpace,true);
+ assert.equal(engineFit(ENGINES[0],{appleChip:'Apple M6',memoryGB:32,freeGB:4},['en']).needsSpace,true);
+ assert.equal(engineFit(ENGINES[0],{appleChip:'Apple M6',memoryGB:32,freeGB:6},['en']).needsSpace,false);
  assert.equal(engineFit({...ENGINES[0],installed:true},{appleChip:'Apple M6',memoryGB:32,freeGB:2},['en']).needsSpace,false);
 });
 test('the computer check reads memory and free space without sending anything anywhere',async()=>{
@@ -41,6 +45,7 @@ test('new actions are strictly shaped',()=>{
  assert.equal(ok({action:'languages',languages:[]}),false);assert.equal(ok({action:'languages',languages:['xx']}),false);
  assert.equal(ok({action:'rename',voiceId:'abc',name:'Luna'}),true);assert.equal(ok({action:'rename',voiceId:'abc',name:' '}),false);
  for(const action of ['forget','restore','duplicate']){assert.equal(ok({action,voiceId:'abc'}),true);assert.equal(ok({action,voiceId:'../x'}),false);assert.equal(ok({action,voiceId:'abc',path:'/tmp'}),false);}
+ assert.equal(ok({action:'microphone',deviceId:'a1b2c3'}),true);assert.equal(ok({action:'microphone',deviceId:''}),true);assert.equal(ok({action:'microphone',deviceId:'../x y'}),false);
  const r=voiceLibraryResponse(200,{voices:[],models:[{id:'kitten-nano',fit:{label:'no-language',missing:['ar','zz'],needsSpace:true}}],computer:{platform:'darwin',memoryGB:32,freeGB:7,graphics:null,serial:'X'},yourLanguages:['ar','zz'],recommendedEngine:'supertonic-3'});
  assert.deepEqual(r.models[0].fit,{label:'no-language',missing:['ar'],needsSpace:true});assert.deepEqual(r.yourLanguages,['ar']);assert.equal(r.computer.serial,undefined);assert.equal(r.recommendedEngine,'supertonic-3');
 });
@@ -53,6 +58,7 @@ test('rename, forget with undo and duplicate stay per owner and never touch the 
  const host=createVoiceLibrary({packageRoot:path.resolve(__dirname,'..'),portableService,env:{DPRO_GENVR_VOICES:directory}});t.after(()=>host.close());
  let s=await host.call('a');assert.deepEqual(s.yourLanguages,['en']);assert.ok(s.computer.memoryGB>0);assert.ok(s.models.every(m=>m.fit));
  await host.call('a',{action:'languages',languages:['ar','en','ar']});assert.deepEqual((await host.call('a')).yourLanguages,['ar','en']);
+ await host.call('a',{action:'microphone',deviceId:'mic-2'});assert.equal((await host.call('a')).microphone,'mic-2');assert.equal((await host.call('b')).microphone,'');
  await host.call('a',{action:'rename',voiceId:id,name:'Noor'});assert.equal((await host.call('a')).voices.find(v=>v.id===id).name,'Noor');assert.equal((await host.call('b')).voices.find(v=>v.id===id).name,'Luna');
  await host.call('a',{action:'default_engine',model:'supertonic-3'});await host.call('a',{action:'assign',voiceId:'supertonic-f1'});
  await host.call('a',{action:'forget',voiceId:'supertonic-f1'});s=await host.call('a');

@@ -20,12 +20,16 @@ async function checkComputer({home=os.homedir()}={}){
 /** One label per engine: best | good | slow | unfit | no-language (with the missing languages). */
 function engineFit(model,computer,languages){
  const missing=languages.filter(l=>!(model.languages??[]).includes(l));
- const needsSpace=!model.installed&&Number(model.downloadBytes)>0&&computer.freeGB*GB<Number(model.downloadBytes)*1.2;
+ // A download needs its own size plus 2 GB to stay free.
+ const needsSpace=!model.installed&&Number(model.downloadBytes)>0&&computer.freeGB*GB<Number(model.downloadBytes)+2*GB;
+ const big=computer.memoryGB>=16,card=!!computer.graphics&&computer.graphics.memoryGB>=6;
  let label;
  if(model.compatible===false)label='unfit';
+ else if(model.id==='supertonic-3')label=computer.appleChip||big?'good':'slow';
  else if(LIGHT.has(model.id))label='good';
- else if(model.id==='chatterbox-torch')label=computer.graphics&&computer.graphics.memoryGB>=6?'good':computer.memoryGB>=16?'slow':'unfit';
- else label=computer.appleChip&&computer.memoryGB>=16?'good':computer.appleChip&&computer.memoryGB>=8?'slow':'unfit';
+ else if(model.id==='chatterbox-torch')label=card?'good':'slow';
+ else if(model.id==='voice-design-4bit')label=computer.appleChip&&big?'good':'unfit';
+ else label=computer.appleChip&&big?'good':computer.appleChip?'slow':'unfit';
  if(label!=='unfit'&&missing.length)label='no-language';
  return {label,missing,needsSpace};
 }

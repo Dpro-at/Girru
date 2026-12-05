@@ -1,18 +1,134 @@
-.voice-settings{max-inline-size:1000px;min-inline-size:0}.voice-settings input,.voice-settings select,.voice-settings textarea{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:5px;padding:7px;max-inline-size:100%}.voice-settings textarea{min-block-size:76px;resize:vertical}.voice-settings input[type=checkbox]{inline-size:16px;block-size:16px;flex:none;accent-color:var(--accent)}.voice-places{display:flex;gap:4px;flex-wrap:wrap;border-block-end:1px solid var(--border);padding-block-end:10px}.voice-places button,.voice-actions button,.voice-stop{display:inline-flex;align-items:center;gap:7px}.voice-places [aria-pressed=true]{color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}.voice-status{font-size:12px;min-block-size:20px;color:var(--muted)}.voice-status[role=alert]{color:var(--warning,#d9a64c)}.voice-library-tools{display:flex;justify-content:space-between;gap:12px;margin-block:12px}.voice-library-split{display:grid;grid-template-columns:minmax(200px,1fr) minmax(250px,1.2fr);border:1px solid var(--border);border-radius:7px;overflow:hidden;min-block-size:300px}.voice-library-list{max-block-size:450px;overflow:auto;border-inline-end:1px solid var(--border)}.voice-library-list>button{inline-size:100%;display:flex;align-items:center;gap:9px;text-align:start;padding:10px;border:0;border-radius:0;background:transparent}.voice-library-list>button[aria-current=true]{background:color-mix(in srgb,var(--accent) 13%,transparent)}.voice-library-list>button>span{flex:1;min-inline-size:0}.voice-settings small{display:block;color:var(--muted);font-size:11px;margin-block-start:4px}.voice-inspector{padding:16px;min-inline-size:0}.voice-inspector h3{margin-block-start:0}.voice-inspector p,.voice-form p{font-size:12px;line-height:1.6;color:var(--muted)}.voice-actions{display:flex;gap:7px;flex-wrap:wrap;margin-block:12px}.voice-form{max-inline-size:650px}.voice-form>label,.voice-inspector>label,.voice-draft>label{display:flex;flex-direction:column;gap:7px;margin-block:15px;font-size:12px}.voice-form .voice-consent{flex-direction:row;align-items:flex-start;line-height:1.6}.voice-draft{border-block-start:1px solid var(--border);margin-block:20px;padding-block-start:10px}.voice-demo-list,.voice-settings details{margin-block:18px;font-size:12px}.voice-demo{display:flex;align-items:center;justify-content:space-between;border-block-end:1px solid var(--border);padding:8px}.voice-recordings{max-block-size:300px;overflow:auto}.voice-recordings>div{display:flex;align-items:center;gap:10px;padding:9px;border-block-end:1px solid var(--border)}.voice-recordings>div>span{flex:1;min-inline-size:0;overflow-wrap:anywhere}.voice-stop{margin-block-start:15px}@media(max-width:800px){.voice-library-split{grid-template-columns:1fr}.voice-library-list{max-block-size:230px;border-inline-end:0;border-block-end:1px solid var(--border)}.voice-places button{font-size:11px;padding:7px}.voice-settings .preference-row{flex-wrap:wrap}.voice-settings .preference-control{max-inline-size:100%}}
-/* Keep the native settings shell's legacy generic rules out of the voice panes. */
-.app-shell .page-ui .voice-settings .voice-inspector{padding:16px;display:block;border:0;border-radius:0;background:transparent}
-.app-shell .page-ui .voice-settings .voice-library-list>button{display:flex;inline-size:100%;min-block-size:48px;padding:10px 12px;border:0;border-radius:0;box-shadow:none;background:transparent;text-align:start}
-.app-shell .page-ui .voice-settings .voice-library-list>button[aria-current=true]{background:var(--row-active,color-mix(in srgb,var(--accent) 13%,transparent))}
-.app-shell .page-ui .voice-settings .voice-actions button,.app-shell .page-ui .voice-settings .voice-places button,.app-shell .page-ui .voice-settings .voice-stop{display:inline-flex;align-items:center;gap:7px;min-block-size:30px;padding:6px 9px;border-radius:5px}
-.app-shell .page-ui .voice-settings .voice-library-tools>button{white-space:nowrap;min-inline-size:112px}
-.app-shell .page-ui .voice-settings .voice-places button[aria-pressed=true]{color:var(--accent);background:var(--row-active);box-shadow:none}
-.app-shell .page-ui .voice-settings .voice-form{display:block;padding:0;border:0;background:transparent}
-.app-shell .page-ui .voice-settings .voice-form>label,.app-shell .page-ui .voice-settings .voice-inspector>label,.app-shell .page-ui .voice-settings .voice-draft>label{display:flex;flex-direction:column;gap:7px;max-inline-size:none;margin-block:15px}
-.app-shell .page-ui .voice-settings .voice-form label.voice-consent{flex-direction:row;align-items:flex-start}
-.app-shell .page-ui .voice-settings input[role=switch]{appearance:none;position:relative;inline-size:36px;block-size:21px;border:0;border-radius:12px;background:var(--text-3);padding:0;cursor:pointer}
-.app-shell .page-ui .voice-settings input[role=switch]::before{content:"";position:absolute;inline-size:17px;block-size:17px;inset-block-start:2px;inset-inline-start:2px;border-radius:50%;background:#fff;transition:transform .15s}
-.app-shell .page-ui .voice-settings input[role=switch]:checked{background:var(--accent)}
-.app-shell .page-ui .voice-settings input[role=switch]:checked::before{transform:translateX(15px)}
-@media(prefers-reduced-motion:reduce){.app-shell .page-ui .voice-settings input[role=switch]::before{transition:none}}
-.app-shell .page-ui .voice-settings input[role=switch]{flex:0 0 36px;min-inline-size:36px;min-block-size:21px;width:36px;height:21px;margin:0}
-.app-shell .page-ui .voice-settings .voice-model-actions{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end;max-inline-size:330px}.app-shell .page-ui .voice-settings .voice-model-actions button{white-space:nowrap;padding:6px 9px;min-block-size:30px;border-radius:5px}.app-shell .page-ui .voice-settings .voice-models .preference-note{padding-inline:14px;line-height:1.6}.app-shell .page-ui .voice-settings .voice-models .preference-row{flex-wrap:wrap}.app-shell .page-ui .voice-settings .voice-models select{max-inline-size:300px}
+/* VOICE-SETTINGS-02: Settings › Voice (boards VS1–VS9). One list, the selected voice on the right. */
+.voice-settings.vs{display:flex;flex-direction:column;gap:10px;min-inline-size:0;max-inline-size:1120px;font-size:13px}
+.vs input,.vs select,.vs textarea{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:6px 8px;max-inline-size:100%}
+.vs textarea{min-block-size:58px;resize:vertical;inline-size:100%}
+.vs small,.vs-muted{color:var(--text-3);font-size:11.5px}
+.vs hr{border:0;border-block-start:1px solid var(--border);margin:0}
+.vs .vs-push{margin-inline-start:auto}
+.vs-toolbar{display:flex;align-items:center;gap:8px}
+.vs-title{display:flex;flex-direction:column;gap:2px}.vs-title b{font-size:16px}
+.vs-search{display:flex;align-items:center;gap:6px;inline-size:220px;padding-inline:9px;border-radius:7px;background:color-mix(in srgb,var(--text) 5%,transparent);color:var(--text-3)}
+.app-shell .page-ui .vs .vs-search input{border:0;background:transparent;padding:5px 0;inline-size:100%;box-shadow:none}
+.vs-split{display:grid;grid-template-columns:minmax(0,1fr) 300px;border:1px solid var(--border);border-radius:10px;overflow:hidden;min-block-size:460px}
+.vs-main{display:flex;flex-direction:column;gap:6px;padding:12px;min-inline-size:0}
+.vs-card{display:flex;flex-direction:column;gap:11px;padding:13px 15px;border-radius:10px;background:color-mix(in srgb,var(--text) 3%,transparent);box-shadow:inset 0 0 0 1px var(--border)}
+.vs-card-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.vs-card-row.vs-small{font-size:12.5px;gap:18px}
+.vs-who{display:flex;flex-direction:column;gap:2px;min-inline-size:0}.vs-who b{font-size:14px}
+.vs-row-actions,.vs-inline{display:inline-flex;align-items:center;gap:7px}
+.vs-toggle{display:inline-flex;align-items:center;gap:9px}
+.vs-face{display:inline-grid;place-items:center;border-radius:50%;flex:none;color:#fff;background:#5B6B86}
+.vs-face[data-kind=man]{background:#3F6FD8}.vs-face[data-kind=woman]{background:#B0568F}.vs-face[data-kind=child]{background:#3E9C74}.vs-face[data-kind=engine]{background:color-mix(in srgb,var(--accent) 22%,var(--surface));color:var(--accent)}
+.vs-list{display:flex;flex-direction:column;overflow:auto;min-block-size:0}
+.vs-list h4{margin:0}
+.vs-fold{display:flex;align-items:center;gap:6px;inline-size:100%;padding:10px 8px 4px;border:0;background:transparent;color:var(--text-3);font-size:11px;letter-spacing:.04em;text-transform:uppercase;cursor:pointer}
+.vs-fold span{margin-inline-start:auto;text-transform:none}
+.app-shell .page-ui .vs .vs-fold{box-shadow:none;min-block-size:0}
+.vs-voice,.vs-engine{display:flex;align-items:center;gap:10px;inline-size:100%;min-block-size:44px;padding:6px 10px;border:0;border-radius:8px;background:transparent;color:inherit;text-align:start;cursor:default}
+.app-shell .page-ui .vs .vs-voice,.app-shell .page-ui .vs .vs-engine{box-shadow:none;display:flex;padding:6px 10px;border-radius:8px}
+.vs-voice:hover,.vs-engine:hover{background:var(--row-hover)}
+.vs-voice[aria-selected=true],.vs-engine[aria-current=true]{background:var(--row-active)}
+.vs-voice[data-dim],.vs-engine[data-dim]{opacity:.55}
+.vs-voice-text,.vs-engine-text{display:flex;flex-direction:column;gap:2px;min-inline-size:0;flex:1}
+.vs-voice-text>span,.vs-engine-text>span{display:flex;align-items:center;gap:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vs-pill{font-size:10.5px;color:var(--accent);padding:2px 7px;border-radius:9px;background:color-mix(in srgb,var(--accent) 14%,transparent);white-space:nowrap}
+.vs-pad{padding:12px 10px}
+.vs-inspector{display:flex;flex-direction:column;gap:11px;padding:16px;border-inline-start:1px solid var(--border);background:color-mix(in srgb,var(--text) 2%,transparent);min-inline-size:0;overflow:auto}
+.app-shell .page-ui .vs .vs-inspector{display:flex;border-radius:0;box-shadow:none}
+.vs-inspector p{margin:0;font-size:12.5px;line-height:1.55;color:var(--text-2)}
+.vs-insp-head{display:flex;align-items:center;gap:10px}.vs-insp-head b{font-size:14.5px}
+.vs-listen{display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:8px;background:color-mix(in srgb,var(--text) 4%,transparent)}
+.vs-wave{display:flex;align-items:center;gap:2px;block-size:18px;flex:1}.vs-wave i{display:block;inline-size:3px;border-radius:2px;background:color-mix(in srgb,var(--accent) 55%,transparent)}
+.vs-wave[data-on] i{animation:vs-wave 1s ease-in-out infinite alternate}.vs-wave[data-on] i:nth-child(odd){animation-delay:.3s}
+@keyframes vs-wave{to{transform:scaleY(.45)}}
+.vs-label{font-size:12px;color:var(--text-2)}
+.vs-try{display:flex;gap:6px;align-items:flex-start}
+.vs-parts{display:flex;flex-wrap:wrap;gap:6px}
+.vs-part{display:inline-flex;flex-direction:column;gap:2px;padding:5px 8px;border-radius:7px;background:color-mix(in srgb,#E6B07A 14%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,#E6B07A 45%,transparent);font-size:12px}
+.vs-part[data-n="1"]{background:color-mix(in srgb,var(--accent) 12%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 40%,transparent)}
+.vs-progress{display:flex;flex-direction:column;gap:6px;padding:9px 11px;border-radius:8px;box-shadow:inset 0 0 0 1px var(--stroke-3);font-size:12.5px}
+.vs-progress>span:first-child{display:flex;align-items:center;gap:7px}
+.vs-bar{display:block;block-size:4px;border-radius:2px;background:color-mix(in srgb,var(--text) 10%,transparent);overflow:hidden}.vs-bar i{display:block;block-size:100%;background:var(--accent);transition:inline-size .4s}
+.vs-bar.vs-moving i{inline-size:35%;animation:vs-move 1.3s ease-in-out infinite}@keyframes vs-move{from{transform:translateX(-100%)}to{transform:translateX(300%)}}
+.vs-ok{display:inline-flex;align-items:center;gap:6px;color:#2F9A63;font-size:12.5px}
+.vs-warn{display:flex;gap:9px;align-items:flex-start;padding:9px 11px;border-radius:8px;background:color-mix(in srgb,#E6B07A 12%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,#E6B07A 40%,transparent);font-size:12.5px;line-height:1.5}
+.vs-failure{color:var(--warning,#C26A1A);font-size:12.5px;margin:0}
+.vs-recent{display:flex;align-items:center;gap:8px;border:0;background:transparent;color:var(--text-2);font-size:12px;padding:3px 0;text-align:start}
+.app-shell .page-ui .vs .vs-recent{box-shadow:none;min-block-size:0;padding:3px 0}
+.vs-recent small{margin-inline-start:auto}
+.vs-empty{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;padding:70px 20px;border:1px solid var(--border);border-radius:10px}
+.vs-empty>b{font-size:16px}
+.vs-empty-icon{display:grid;place-items:center;inline-size:64px;block-size:64px;border-radius:50%;background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
+.vs-chips{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center}
+.vs-chip{display:inline-flex;align-items:center;gap:5px;block-size:24px;padding:0 10px;border-radius:12px;font-size:12px;background:color-mix(in srgb,var(--accent) 10%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 55%,transparent)}
+.vs-lang{position:relative;display:inline-block}
+.vs-select{display:inline-flex;align-items:center;gap:8px;min-inline-size:110px;justify-content:space-between}
+.vs-lang .dk-popover{inline-size:290px}
+.vs-lang-list{display:flex;flex-direction:column;gap:6px}.vs-lang-list input{inline-size:100%}
+.vs-lang-list [role=listbox]{display:flex;flex-direction:column;max-block-size:300px;overflow:auto}
+.vs-lang-list [role=option]{display:flex;align-items:center;gap:9px;min-block-size:30px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:inherit;text-align:start}
+.app-shell .page-ui .vs .vs-lang-list [role=option],.app-shell .vs-lang-list [role=option]{box-shadow:none;min-block-size:30px}
+.vs-lang-list [role=option]:hover{background:var(--row-hover)}
+.vs-lang-list small{margin-inline-start:auto}.vs-lang-list .vs-note{margin-inline-start:8px}
+.vs-check{display:inline-grid;place-items:center;inline-size:16px;block-size:16px;border-radius:4px;box-shadow:inset 0 0 0 1.5px var(--border);flex:none}
+[aria-selected=true]>.vs-check{background:var(--accent);box-shadow:none;color:#fff}
+.vs-pop-title{display:block;padding:2px 4px 8px;font-size:13.5px}
+/* Engines (VS9) */
+.vs-engines{display:flex;flex-direction:column;gap:8px}
+.vs-strip{display:flex;align-items:center;gap:14px;padding:9px 14px;border-radius:10px;background:color-mix(in srgb,var(--text) 3%,transparent);box-shadow:inset 0 0 0 1px var(--border);font-size:12px;white-space:nowrap;flex-wrap:wrap}
+.vs-strip>span{display:inline-flex;align-items:center;gap:7px}
+.vs-engines .vs-list{padding:8px}
+.vs-engine-icon{display:grid;place-items:center;inline-size:32px;block-size:32px;border-radius:8px;flex:none;background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent)}
+.vs-engine-icon.vs-big{inline-size:44px;block-size:44px;border-radius:10px}
+.vs-engine-state{font-size:11.5px;color:var(--text-3);min-inline-size:100px;text-align:end}
+.vs-fit{display:inline-flex;align-items:center;block-size:19px;padding:0 8px;border-radius:10px;font-size:11px;white-space:nowrap}
+.vs-fit[data-fit=best]{background:color-mix(in srgb,#3FB97B 18%,transparent);color:#2F9A63}
+.vs-fit[data-fit=good]{background:color-mix(in srgb,#8FD6B0 18%,transparent);color:#3E9C74}
+.vs-fit[data-fit=slow]{background:color-mix(in srgb,#E6B07A 20%,transparent);color:#B07A30}
+.vs-fit[data-fit=unfit],.vs-fit[data-fit=no-language]{background:color-mix(in srgb,var(--text) 8%,transparent);color:var(--text-3)}
+.vs-insp-head>span:nth-child(2){display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.vs-cans{display:flex;flex-direction:column;gap:6px}
+.vs-can{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text-3)}.vs-can[data-yes]{color:var(--text)}.vs-can[data-yes] svg{color:#2F9A63}
+.vs-line{display:flex;align-items:center;gap:8px;font-size:12.5px}
+.vs-about{line-height:1.7}
+/* New voice sheet */
+.vs-form{display:flex;flex-direction:column;gap:10px}
+.vs-who-row,.vs-two{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}
+.vs-col{display:flex;flex-direction:column;gap:6px}.vs-grow{flex:1;min-inline-size:220px}
+.vs-tiles{display:flex;gap:8px}
+.vs-tiles [role=radio],.vs-tryone{display:flex;flex-direction:column;align-items:center;gap:6px;inline-size:88px;padding:9px 0;border:0;border-radius:9px;background:color-mix(in srgb,var(--text) 4%,transparent);box-shadow:inset 0 0 0 1px var(--border);color:inherit;font-size:12px}
+.vs-tiles [aria-checked=true],.vs-tryone[aria-checked=true]{background:var(--row-active);box-shadow:inset 0 0 0 1.5px var(--accent)}
+.vs-tries{display:flex;gap:8px;flex-wrap:wrap}.vs-tryone{flex-direction:row;inline-size:auto;flex:1;padding:6px 10px;cursor:pointer}
+.vs-read{margin:0;padding:12px;border-radius:8px;background:color-mix(in srgb,var(--text) 4%,transparent);font-size:14px;line-height:1.7}
+.vs-record{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:8px;box-shadow:inset 0 0 0 1px var(--border)}
+.vs-record[data-on]{background:color-mix(in srgb,#E26B6B 10%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,#E26B6B 45%,transparent)}
+.vs-rec{display:grid;place-items:center;inline-size:34px;block-size:34px;border-radius:50%;border:0;background:#E26B6B;color:#fff;flex:none}
+.app-shell .vs-rec{min-block-size:34px;padding:0;box-shadow:none}
+.vs-radios{display:flex;flex-direction:column;gap:7px;font-size:12.5px}.vs-radios label{display:flex;align-items:center;gap:9px}.vs-radios input[type=text],.vs-radios input:not([type]){inline-size:160px}
+/* Switch (same as other Settings pages) */
+.app-shell .page-ui .vs input[role=switch]{appearance:none;position:relative;flex:0 0 36px;inline-size:36px;block-size:21px;min-inline-size:36px;min-block-size:21px;border:0;border-radius:12px;background:var(--text-3);padding:0;margin:0;cursor:pointer}
+.app-shell .page-ui .vs input[role=switch]::before{content:"";position:absolute;inline-size:17px;block-size:17px;inset-block-start:2px;inset-inline-start:2px;border-radius:50%;background:#fff;transition:transform .15s}
+.app-shell .page-ui .vs input[role=switch]:checked{background:var(--accent)}
+.app-shell .page-ui .vs input[role=switch]:checked::before{transform:translateX(15px)}
+@media(prefers-reduced-motion:reduce){.vs-wave[data-on] i,.vs-bar.vs-moving i{animation:none}.app-shell .page-ui .vs input[role=switch]::before{transition:none}}
+/* Narrow window: the inspector moves under the list (VS7). */
+@media(max-width:900px){.vs-split{grid-template-columns:1fr}.vs-inspector{border-inline-start:0;border-block-start:1px solid var(--border)}.vs-search{inline-size:150px}}
+/* The Settings shell's generic label and button rules are for forms; the voice page draws its own. */
+.app-shell .page-ui .vs label:not(.check){display:inline-flex;align-items:center;gap:8px;max-inline-size:none;font-size:inherit;font-weight:inherit;color:inherit}
+.app-shell .page-ui .vs label.vs-col{display:flex;flex-direction:column;align-items:stretch}
+.app-shell .page-ui .vs .vs-card-row>button,.app-shell .page-ui .vs .vs-row-actions>button:not(.dk-icon){min-block-size:28px;padding:0 12px;border-radius:6px}
+.app-shell .page-ui .vs .link-button{box-shadow:none;background:transparent;min-block-size:0;padding:0;color:var(--accent)}
+.app-shell .page-ui .vs button.primary{border-radius:6px;min-block-size:30px;padding:0 14px;display:inline-flex;align-items:center;gap:7px;align-self:flex-start}
+/* Voice is a list + inspector page, so it uses the full settings width (other settings pages stay at 720). */
+.app-shell .preferences-page:has(> .vs){max-inline-size:1120px}
+.vs-strip>[data-popover-anchor]{position:relative}.vs-strip .dk-popover{inline-size:310px;white-space:normal}
+/* New voice sheet: drawn over the window, outside the settings page. */
+.vs-sheet{display:flex;flex-direction:column;gap:12px;min-inline-size:min(520px,80vw)}
+.app-shell .vs-sheet label{display:flex;align-items:center;gap:9px;max-inline-size:none;font-size:12.5px;font-weight:400;color:var(--text)}
+.app-shell .vs-sheet label.vs-col{flex-direction:column;align-items:stretch;gap:6px}
+.app-shell .vs-sheet input[type=radio]{inline-size:16px;block-size:16px;margin:0;flex:none;accent-color:var(--accent)}
+.app-shell .vs-sheet .seg{display:inline-flex;gap:2px;padding:2px;border-radius:7px;background:color-mix(in srgb,var(--text) 6%,transparent);align-self:flex-start}
+.app-shell .vs-sheet .seg button{min-block-size:26px;padding:0 13px;border:0;border-radius:5px;background:transparent;box-shadow:none;color:var(--text-2);font-size:12.5px}
+.app-shell .vs-sheet .seg button[aria-checked=true]{background:var(--canvas,var(--surface));color:var(--text);box-shadow:0 0 0 1px var(--border),0 1px 2px rgba(0,0,0,.08)}
+.app-shell .vs-sheet .link-button{align-self:flex-start;background:transparent;box-shadow:none;border:0;padding:0;color:var(--accent);font-size:12px}
+.app-shell .vs-sheet .vs-tiles button,.app-shell .vs-sheet .vs-rec{min-block-size:0}
+.vs kbd{font:inherit;font-size:11px;padding:1px 7px;border-radius:5px;background:color-mix(in srgb,var(--text) 6%,transparent);box-shadow:inset 0 0 0 1px var(--border)}

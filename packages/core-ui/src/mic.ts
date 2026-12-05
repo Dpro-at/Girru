@@ -12,10 +12,14 @@ export type MicDevice = {
   open(): Promise<{ stop(): Promise<Blob> }>;
 };
 
+/** The microphone chosen in Settings › Voice (empty = the system microphone). */
+let chosenMicrophone = '';
+/** Settings › Voice saves the choice with the other voice settings; the chat and the Voice page pass it here. */
+export function chooseMicrophone(deviceId: string) { chosenMicrophone = deviceId; }
 /** The browser microphone: MediaRecorder on a single audio track. */
 export const browserMic: MicDevice = {
   async open() {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, ...(chosenMicrophone ? { deviceId: { ideal: chosenMicrophone } } : {}) } });
     const type = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'].find(t => typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(t));
     const rec = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 32_000 });
     const parts: Blob[] = [];
