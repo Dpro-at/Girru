@@ -3,7 +3,8 @@
  * can do everything (root, or sudo without a password), Girru offers to make the user
  * `girru-online` that can only move files in the online folder:
  *
- *   - its home is the online folder, and it owns nothing else;
+ *   - its home is the online folder, which root owns; the user owns only changes/
+ *     and full/ inside it, so it can never change its own key;
  *   - its only key is a new one Girru makes, with `restrict` and a forced SFTP
  *     command, so it can run no commands, open no shell and forward nothing;
  *   - nothing else on the server changes (no SSH settings, no restart).
@@ -39,48 +40,61 @@ export async function serverPower(session: SftpSession): Promise<ServerPower> {
 }
 
 /** The script that makes the user. Exported for the test; values must already be checked. */
-export function makeUserScript(folder: string, publicKey: string): string {
+export function makeUserScript(folder: string, publicKey: string, rootUid = 0): string {
   if (!FOLDER_RE.test(folder) || folder.split('/').includes('..') || folder === '/' || !folder.endsWith('/' + GIRRU_USER) || /^\/(?:etc|bin|sbin|usr|lib|lib64|boot|dev|proc|sys|root|var\/lib)(?:\/|$)/.test(folder)) throw new ServerUserError('bad_folder');
   if (!PUBKEY_RE.test(publicKey)) throw new ServerUserError('failed', 'bad key');
+  if (!Number.isSafeInteger(rootUid) || rootUid < 0) throw new ServerUserError('failed', 'bad uid');
+  // Layout: the folder, .ssh and the key file belong to root and only root can write
+  // them; the user owns just changes/ and full/. So the user can never change its own
+  // key or plant a link where root writes, and root never writes where the user can.
   return `set -eu
+umask 022
 U='${GIRRU_USER}'
 D='${folder}'
 K='${publicKey}'
+R='${rootUid}'
 S=''
 for p in /usr/lib/openssh/sftp-server /usr/libexec/openssh/sftp-server /usr/lib/ssh/sftp-server /usr/libexec/sftp-server /usr/lib/sftp-server; do
   if [ -x "$p" ]; then S="$p"; break; fi
 done
 [ -n "$S" ] || { echo GIRRU_NO_SFTP; exit 3; }
-P=$(dirname "$D")
-# Never follow a link, and never use a folder others may change.
-for p in "$P" "$D" "$D/.ssh" "$D/.ssh/authorized_keys"; do
-  if [ -L "$p" ]; then echo GIRRU_UNSAFE_FOLDER; exit 6; fi
-done
-if [ -e "$P" ] && [ -n "$(find "$P" -maxdepth 0 -perm -0002 ! -perm -1000 2>/dev/null)" ]; then echo GIRRU_UNSAFE_FOLDER; exit 6; fi
+unsafe() { echo GIRRU_UNSAFE_FOLDER; exit 6; }
+# A folder root writes in: not a link, owned by root, and nobody else may write in it
+# (a shared folder like /tmp is fine only with the sticky bit).
+safe_dir() {
+  [ -L "$1" ] && return 1
+  [ -e "$1" ] || return 0
+  [ -d "$1" ] || return 1
+  [ -n "$(find "$1" -maxdepth 0 \\( -user 0 -o -user "$R" \\) ! -perm -0020 ! -perm -0002 2>/dev/null)" ] && return 0
+  [ -n "$(find "$1" -maxdepth 0 \\( -user 0 -o -user "$R" \\) -perm -1000 2>/dev/null)" ] && return 0
+  return 1
+}
+p="$D"
+while :; do safe_dir "$p" || unsafe; [ "$p" = "/" ] && break; p=$(dirname "$p"); done
 if id -u "$U" >/dev/null 2>&1; then
   H=$(getent passwd "$U" 2>/dev/null | cut -d: -f6 || true)
   [ "$H" = "$D" ] || { echo GIRRU_USER_ELSEWHERE; exit 5; }
 else
-  mkdir -p "$P"
   if command -v useradd >/dev/null 2>&1; then useradd --system --home-dir "$D" --shell /bin/sh "$U"
   elif command -v adduser >/dev/null 2>&1; then adduser -S -D -H -h "$D" -s /bin/sh "$U"
   else echo GIRRU_NO_USERADD; exit 4; fi
 fi
-if [ -e "$D" ] && [ -z "$(find "$D" -maxdepth 0 \( -user 0 -o -user "$U" \) 2>/dev/null)" ]; then echo GIRRU_UNSAFE_FOLDER; exit 6; fi
 mkdir -p "$D"
-chown -h "$U" "$D"
-chmod 700 "$D"
+safe_dir "$D" || unsafe
+chmod 755 "$D"
 mkdir -p "$D/.ssh"
-[ -L "$D/.ssh" ] && { echo GIRRU_UNSAFE_FOLDER; exit 6; }
-chown -h "$U" "$D/.ssh"
-chmod 700 "$D/.ssh"
-# Written next to it and renamed into place: a rename replaces a planted link instead of writing through it.
-T="$D/.ssh/.authorized_keys.$$"
-rm -f "$T"
-( umask 077; printf 'restrict,command="%s" %s\n' "$S" "$K" > "$T" )
-chown -h "$U" "$T"
-chmod 600 "$T"
+safe_dir "$D/.ssh" || unsafe
+chmod 755 "$D/.ssh"
+T=$(mktemp "$D/.ssh/.girru.XXXXXX")
+printf 'restrict,command="%s" %s\\n' "$S" "$K" > "$T"
+chmod 644 "$T"
 mv -f "$T" "$D/.ssh/authorized_keys"
+for sub in changes full; do
+  [ -L "$D/$sub" ] && unsafe
+  mkdir -p "$D/$sub"
+  chown -hR "$U" "$D/$sub"
+  chmod 700 "$D/$sub"
+done
 echo GIRRU_OK
 `;
 }
