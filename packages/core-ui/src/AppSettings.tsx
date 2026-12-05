@@ -17,6 +17,7 @@ import {UpdateSettings} from './UpdateSettings';
 import {DepartmentsSettings} from './DepartmentsSettings';
 import {SpecialtyUpdates} from './SpecialtyUpdates';
 import {SettingsBackups} from './SettingsBackups';
+import { SettingsDatabase } from './SettingsDatabase';
 import {PhoneSettings} from './PhoneSettings';
 import {AppUpdateSettings,appUpdateBridge} from './AppUpdateSettings';
 import {BrowserSettings} from './BrowserSettings';
@@ -32,7 +33,7 @@ import { McpSection } from './ToolSections';
 import type { UiIconName } from './ui-icons';
 /** Places that are sections of their own; their Settings rows open them. MCP connections stays in Settings with its places nested, like Memory. */
 type Tool='mcp'|'library';
-type Place='browser'|'voice'|'general'|'account'|'replies'|'move'|'permissions'|'verification'|'approval-rules'|'keys'|'ssh-keys'|'accounts'|'channels'|'phone'|'computers'|'memory'|'departments'|'apps'|Tool|'backups'|'about';
+type Place='browser'|'voice'|'general'|'account'|'replies'|'move'|'permissions'|'verification'|'approval-rules'|'keys'|'ssh-keys'|'accounts'|'channels'|'phone'|'computers'|'memory'|'departments'|'apps'|Tool|'backups'|'database'|'about';
 /** Old names ('models', 'sharing', 'connections') still open their places. */
 export type SettingsTab=Place|'models'|'sharing'|'connections';
 type Row={value:Place;label:string;icon:UiIconName;words:string;note?:string;jump?:boolean};
@@ -58,6 +59,7 @@ const ROWS:Record<Place,Row>={
  browser:{value:'browser',label:'Browser',icon:'globe',words:'browser web pages downloads sites camera microphone location sign-ins cookies clear agents tabs',note:'Web pages inside Girru, for you and your agents.'},
  apps:{value:'apps',label:'My apps',icon:'layers',words:'applications my apps store add-ons catalogue private',jump:true},
  library:{value:'library',label:'Library',icon:'book',words:'personalities specialties skills library',jump:true},
+ database:{value:'database',label:'Database',icon:'database',words:'database online server sftp ssh vps link same work every computer recovery key sync',note:'Your work online on your own server.'},
  backups:{value:'backups',label:'Backups',icon:'shield',words:'backup back up restore daily copy save data folder keep undo',note:'Your data, saved every day by itself.'},
  about:{value:'about',label:'About and updates',icon:'info',words:'version updates check connection installation log folder',note:'Version and installation details.'},
 };
@@ -90,7 +92,7 @@ export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,o
     {name:'Connections',keys:ownerOnly(['accounts','channels','phone','computers',...(client?['mcp' as const]:[]),'memory'])},
     ...(owner&&browserApp?[{name:'Apps',keys:['browser' as const]}]:[]),
     {name:'Workspace',keys:[...ownerOnly(['departments']),...(onOpenApps?['apps' as const]:[]),...(onOpenTool?ownerOnly(['library']):[])]},
-    {name:'',keys:[...ownerOnly(['backups']),'about']},
+    {name:'',keys:[...ownerOnly(['backups','database']),'about']},
   ]:[{name:'Application',keys:['general','account','replies']},{name:'',keys:['about']}];
   const allowed=groups.flatMap(g=>g.keys);
   const active_:Place=aboutOnly?'about':allowed.includes(tab)?tab:'general';
@@ -105,7 +107,7 @@ export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,o
     {!signedIn&&<div className="settings-signin-note"><p>Sign in to see your account, keys and workspace settings.</p><button type="button" onClick={onAccount}>Sign in</button></div>}
   </nav>;
   const label=aboutOnly?'About Girru':active_==='memory'?`Memory · ${MEMORY_PANES.find(p=>p.key===pane)?.label??'Settings'}`:ROWS[active_].label;
-  const ownTitle=active_==='memory'||active_==='computers'||active_==='mcp'||active_==='backups'||active_==='phone';
+  const ownTitle=active_==='memory'||active_==='computers'||active_==='mcp'||active_==='backups'||active_==='database'||active_==='phone';
   const signIn=(title:string,description:string)=><PreferenceGroup title={title}><PreferenceRow title="Sign in required" description={description} icon="contact"><button type="button" onClick={onAccount}>Sign in</button></PreferenceRow></PreferenceGroup>;
   const page=<div id="settings-view-panel" aria-label={label} className="settings-content settings-st" data-pane={active_}><div className="preferences-page">
       {!ownTitle&&<header className="settings-page-head"><h2 className="settings-page-title">{label}</h2>{ROWS[active_].note&&<p className="settings-page-desc">{ROWS[active_].note}</p>}</header>}
@@ -139,6 +141,7 @@ export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,o
       {active_==='memory'&&owner&&<MemorySettings client={client!} pane={pane} onOpenMemory={onOpenMemory}/>}
       {active_==='mcp'&&owner&&<McpSection client={client!} active={active} nav={mcpNav} openId={mcpOpenId} onOpenAgents={onAgents}/>}
       {active_==='backups'&&owner&&<SettingsBackups client={client!} active={active}/>}
+      {active_==='database'&&owner&&<SettingsDatabase client={client!} active={active}/>}
       {active_==='about'&&<>
         <div className="settings-about-head"><span className="settings-about-mark" aria-hidden="true">G</span><div><strong>Girru</strong><small>Version {info?.version??'development preview'} · {info?(info.connection==='local'?'runs on this computer':'connected installation'):'local browser preview'}</small></div></div>
         {owner&&appUpdateBridge()?<AppUpdateSettings bridge={appUpdateBridge()!}/>:live&&owner?<UpdateSettings client={client!}/>:<PreferenceGroup title="Updates"><PreferenceRow title="Manual updates" description="Automatic updates are not available in this build. Install a new version by hand." icon="refresh"><span className="preference-status">Not available</span></PreferenceRow></PreferenceGroup>}

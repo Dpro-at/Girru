@@ -4654,3 +4654,52 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .mem-search-time { color: var(--text-2); font-variant-numeric: tabular-nums; }
 .mem-doc-row { grid-template-columns: 22px minmax(0,1fr) auto; color: var(--text-3); }
 .mem-doc-row .mem-table-text { cursor: default; }
+
+/* REMOTE-DB-01 boards DB1–DB3: Settings › Database, Link a server, footer item. */
+.db-page .db-head-acts { display:flex; align-items:center; gap:6px; }
+.db-state { display:inline-flex; align-items:center; gap:6px; }
+.db-state.is-ok, .db-ico.is-ok, .footer-online.is-ok, .db-panel-head.is-ok { color:var(--mem-ok, #2E8B57); }
+.db-state.is-warn, .db-ico.is-warn, .footer-online.is-warn, .db-panel-head.is-warn { color:var(--mem-warn, #B7791F); }
+.db-state.is-err, .db-ico.is-err, .footer-online.is-err, .db-panel-head.is-err { color:var(--danger); }
+.db-state.is-busy, .db-ico.is-busy, .footer-online.is-busy, .db-panel-head.is-busy { color:var(--accent); }
+.db-state.is-wait, .db-ico.is-wait, .footer-online.is-wait { color:var(--muted); }
+.db-empty { display:flex; flex-direction:column; align-items:center; text-align:center; gap:10px; max-width:460px; margin:48px auto; }
+.db-empty h3 { margin:0; font-size:16px; }
+.db-empty p { margin:0; color:var(--muted); }
+.db-empty-ico { inline-size:52px; block-size:52px; display:grid; place-items:center; border-radius:14px; background:var(--subtle); color:var(--accent); }
+.db-rows .db-computers .backups-place-main small { display:flex; align-items:center; gap:6px; }
+.db-dot { inline-size:7px; block-size:7px; border-radius:50%; background:var(--control); flex:none; }
+.db-dot.is-on { background:var(--mem-ok, #2E8B57); }
+.db-kept { margin-top:18px; }
+.db-kept h3 { font-size:13px; margin:0 0 8px; }
+.db-kept ul { display:flex; flex-wrap:wrap; gap:6px 14px; list-style:none; margin:0 0 10px; padding:0; }
+.db-kept li { display:inline-flex; align-items:center; gap:6px; color:var(--muted); }
+.db-steps { display:flex; gap:5px; margin-bottom:6px; }
+.db-steps span { inline-size:26px; block-size:4px; border-radius:2px; background:var(--border); }
+.db-steps span[data-on] { background:var(--accent); }
+.db-places { display:flex; flex-direction:column; gap:6px; margin:8px 0; }
+.db-place { display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:8px; border:1px solid var(--border); background:var(--surface); text-align:start; cursor:pointer; color:inherit; font:inherit; }
+.db-place span { display:flex; flex-direction:column; }
+.db-place small { color:var(--muted); }
+.db-place:has(input:checked) { border-color:var(--accent); background:var(--row-active); }
+.db-place-add { border-style:dashed; }
+.db-checks { list-style:none; padding:0; margin:6px 0 10px; display:flex; flex-direction:column; gap:4px; }
+.db-checks li { display:flex; align-items:center; gap:6px; color:var(--mem-ok, #2E8B57); }
+.db-own-user { display:flex; flex-direction:column; gap:8px; padding:10px; border-radius:8px; background:var(--subtle); }
+.db-own-user label { display:flex; gap:8px; align-items:flex-start; }
+.db-own-user span { display:flex; flex-direction:column; gap:2px; }
+.db-own-user small { color:var(--muted); }
+.db-progress { block-size:6px; border-radius:3px; background:var(--border); overflow:hidden; margin:10px 0; }
+.db-progress span { display:block; block-size:100%; inline-size:35%; border-radius:3px; background:var(--accent); animation:db-move 1.4s ease-in-out infinite; }
+@keyframes db-move { from { transform:translateX(-100%); } to { transform:translateX(300%); } }
+@media (prefers-reduced-motion: reduce) { .db-progress span { animation:none; inline-size:100%; opacity:.5; } }
+.db-key { display:flex; gap:10px; padding:10px; border-radius:8px; background:var(--subtle); }
+.db-key-text { display:block; margin:10px 0; padding:10px; border-radius:8px; background:var(--canvas); border:1px solid var(--border); font-size:12.5px; word-break:break-all; user-select:all; }
+.db-key-acts { display:flex; gap:6px; margin-top:8px; }
+.footer-online { display:inline-flex; align-items:center; gap:5px; }
+.db-panel { display:flex; flex-direction:column; gap:10px; min-inline-size:280px; }
+.db-panel-head { display:flex; align-items:center; gap:6px; margin:0; }
+.db-panel dl { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; margin:0; font-size:12.5px; }
+.db-panel dt { color:var(--muted); }
+.db-panel dd { margin:0; }
+.db-panel-acts { display:flex; justify-content:flex-end; gap:6px; }
