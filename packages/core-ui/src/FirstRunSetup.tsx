@@ -1,5 +1,6 @@
 import {JoinStart, NameThisComputer, SetupRoad, quietDiscovery, readSetupEntry, writeSetupEntry, setupRoad, type QuietDiscoveryProgress} from './ComputerStart';
 import {useAccountStatus} from './ComputerJoin';
+import {UnlockSheet} from './SettingsDatabase';
 import { DiscoveryStream } from './DiscoveryStream';
 import { SetupOrb } from './SetupOrb';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
@@ -211,6 +212,7 @@ export function FirstRunSetup({ client, initialStep, workspaceType: initialType,
   const appearance = useAppTheme();
   return <div className="shell app-shell first-run-shell" data-theme={appearance.theme} lang={i18n.lang} dir={i18n.dir} {...terminal.shell}><main className="first-run-setup" aria-label={t('setup.windowLabel')}>
     {!named ? <NameThisComputer client={client} onDone={() => setNamed(true)}/>
+    : entry === 'recover' ? <UnlockSheet client={client} onClose={() => { writeSetupEntry(null); setEntry(null); setAlone(true); }}/>
     : entry === 'signin' ? <JoinStart client={client} onFresh={() => { writeSetupEntry(null); setEntry(null); setAlone(true); }} onSame={(from, comes, name) => { writeSetupEntry('same'); setJoined({ from, comes, name }); setEntry('same'); }}/>
     : entry === 'same' ? <>
       {stepNotice && <p className="setup-note" role="alert">{stepNotice}</p>}

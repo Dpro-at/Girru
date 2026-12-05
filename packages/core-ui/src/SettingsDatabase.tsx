@@ -156,7 +156,7 @@ export function UnlockSheet({client,onClose}:{client:SessionClient;onClose:()=>v
   <p className="fine-print">{done.restarting?'Local AI models and folder access are set per computer; Girru asks when they are needed.':'Start Girru again to finish.'}</p>
  </Sheet>;
  return <Sheet title="Unlock your work" onClose={onClose} actions={<><button type="button" onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={busy||!pick||!key.trim()} onClick={()=>void unlock()}>{busy?'Unlocking…':'Unlock'}</button></>}>
-  <p>Open Girru on one of your other computers and this computer gets the key by itself. Or choose your server and type your recovery key.</p>
+  <p>With a Girru account, your other computer allows this one and your work opens by itself. Without one, choose your server and type your recovery key.</p>
   <ServerPicker places={places} pick={pick} onPick={setPick} onAdd={()=>setAdding(true)}/>
   <label className="db-key-field"><span>Recovery key</span>
    <input type="text" dir="ltr" autoComplete="off" spellCheck={false} value={key} placeholder="XXXX-XXXX-XXXX-…" onChange={e=>setKey(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')void unlock();}}/>
