@@ -21,9 +21,9 @@ export function voiceTarget(raw = process.env.FRONTEND_URL): URL | null {
   } catch { return null; }
 }
 
-type Send = (url: URL, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<{ status: number; text: string }>;
+export type Send = (url: URL, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<{ status: number; text: string }>;
 /** A plain local request: exactly these headers (the desktop app's server refuses browser-only ones), no redirects. */
-const localSend: Send = (url, init) => new Promise((resolve, reject) => {
+export const localSend: Send = (url, init) => new Promise((resolve, reject) => {
   const req = http.request({ hostname: url.hostname, port: url.port, path: url.pathname, method: init.method, agent: false, timeout: 60_000, headers: { ...init.headers, Host: url.host, ...(init.body ? { 'Content-Length': String(Buffer.byteLength(init.body)) } : {}) } }, res => {
     const parts: Buffer[] = []; let n = 0;
     res.on('data', (c: Buffer) => { n += c.length; if (n > MAX_ANSWER) req.destroy(new Error('too large')); else parts.push(c); });

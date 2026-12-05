@@ -988,6 +988,20 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
     return { voice: { id: v.id, type: v.type, seconds: v.seconds, from: v.from, data: v.bytes.toString('base64') } };
   });
 
+  // CHAT-VOICE-01: agents (MCP) ask for an answer as a voice message; the Main Agent's voice speaks it here.
+  fastify.post('/api/chat/conversations/:id/voice/speak', { config: { access: 'owner' }, bodyLimit: 1024 }, async (request: Req, reply) => {
+    const c = await findConversation(caller(request), request.params.id!);
+    if (!c) return notFound(reply);
+    const b: any = request.body ?? {};
+    if (typeof b !== 'object' || Array.isArray(b) || Object.keys(b).some((k) => k !== 'messageId') || (b.messageId !== undefined && (typeof b.messageId !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(b.messageId)))) return bad(reply, 'messageId (optional) names a finished answer');
+    const { SpokenAnswerError, speakAnswer, voiceCaller } = await import('../../services/spoken-answer.js');
+    try { const out = await speakAnswer(voiceCaller(String(request.headers.authorization ?? '')), c.id, b.messageId); return reply.code(201).send({ messageId: out.messageId, voice: { id: out.voice.id, type: out.voice.type, seconds: out.voice.seconds, from: out.voice.from } }); }
+    catch (err) {
+      if (!(err instanceof SpokenAnswerError)) throw err;
+      return reply.code(err.code === 'voice_exists' ? 409 : err.code === 'no_answer' || err.code === 'too_long' ? 400 : err.code === 'no_voice' ? 409 : 503).send({ code: err.code, error: err.message });
+    }
+  });
+
   // ---- microphone (CHAT-PRO-02 C): a recorded clip → text, on this computer only (owner) ----
   fastify.get('/api/chat/transcribe', { config: { access: 'owner' } }, async () => { const s = sttSetup(); return { available: s.available, missing: s.missing }; });
   fastify.post('/api/chat/transcribe', { config: { access: 'owner' }, bodyLimit: Math.ceil(MAX_AUDIO_BYTES * 1.4) + 1024 }, async (request: Req, reply) => {

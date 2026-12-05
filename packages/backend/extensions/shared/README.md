@@ -55,3 +55,9 @@ Config fields: `bot_token`, `allowed_users` (comma-separated IDs or string array
 Run `node --import tsx --import ../../scripts/test-temp-root.mjs --test test/agent-connect*.test.mjs test/channel-runtime-store.test.mjs test/store-channels-install.test.mjs test/store-package-runtime.test.mjs` from `packages/backend` for the application adapter, runtime and Store lifecycle tests. The existing library is a development-only dependency for regression fixtures; its provider code is absent from the shipped core.
 
 Automated tests use fake provider clients and an isolated in-memory SQLite/Fastify host. They cover transport normalization, startup/shutdown, credential redaction, authentication, incoming access lists, deduplication, delivery failure, disablement and JSON/SSE agent response parsing. They do not send external messages or call a paid model. Live verification requires configured bot accounts and a configured Girru model/provider.
+
+## Voice notes (CHAT-VOICE-01)
+
+A connector may pass a voice note to `receive(message)` as `message.audio = { data, type }` (`data` is a Buffer or base64, at most 6 MB; `type` an audio MIME type such as `audio/ogg`). The host writes it out on this computer with the local speech-to-text engine and gives the words to the agent as the message; when that fails the agent gets a short note telling it to ask the sender to type or send it again. A note already seen (same channel message id) is ignored.
+
+When the incoming message was a voice note and the connector has `sendVoice(destination, { data, type: 'audio/wav', seconds, text })`, the host speaks the answer with the Main Agent's voice (the voice library in the Girru app, through the owner's short internal sign-in) and sends it as a voice note; the connector converts the WAV to what its service needs. Without `sendVoice`, or when speaking fails, the answer goes out as text as before. Nothing leaves this computer except through the connector itself.

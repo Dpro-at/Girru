@@ -84,3 +84,13 @@ test('cloning needs consent, whose voice it is and a real WAV file',async()=>{
  assert.equal(sent.action,'clone');assert.equal(sent.consent,true);assert.deepEqual(sent.speaker,{kind:'other',name:'Sara'});
  assert.equal(Buffer.from(sent.audio,'base64').length,2000);
 });
+
+test('reply_as_voice speaks an answer only when the owner asks',async()=>{
+ const {callTool}=await import('../src/tools.ts');
+ const calls=[];const backend={request:async(method,path,body)=>{calls.push({method,path,body});if(path==='/api/auth/me')return {user:{role:'owner',status:'active'}};return {messageId:'m-12345678',voice:{id:'a'.repeat(32),seconds:4.2,from:'agent'}};}};
+ const id='11111111-2222-4333-8444-555555555555';
+ const refused=await callTool('chats',{operation:'reply_as_voice',id},{backend});assert.equal(refused.isError,true);assert.equal(calls.length,0);
+ const out=await callTool('chats',{operation:'reply_as_voice',id,messageId:'m-12345678',confirmed:true},{backend});
+ assert.notEqual(out.isError,true);
+ assert.deepEqual(calls.at(-1),{method:'POST',path:`/api/chat/conversations/${id}/voice/speak`,body:{messageId:'m-12345678'}});
+});
