@@ -13,3 +13,8 @@ test('a wrong number stops the new computer, nothing is sent, and the owner is t
  await assert.rejects(()=>a.request('approve-request',{deviceId:theirs.deviceId,number:mine,publicKey:theirs.publicKey,confirmed:true}),'the right number after a wrong one does not revive it');
  for(let i=0;i<3;i++){assert.notEqual((await b.request('status')).view?.deviceStatus,'approved','never approved');await new Promise(r=>setTimeout(r,1500));}
 });
+test('a stopped computer stays stopped here even if the service never hears the No',async()=>{
+ const [a]=peers;const s=await a.request('status');
+ assert.ok(s.stoppedJoins.length>=1);
+ assert.ok(!(s.pairing?.requests??[]).some(r=>s.stoppedJoins.some(x=>x.deviceId===r.deviceId)),'a stopped computer is not offered again');
+});

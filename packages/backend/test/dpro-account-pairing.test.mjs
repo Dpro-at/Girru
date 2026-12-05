@@ -26,9 +26,10 @@ test('the account authenticator code adds a third computer, and the first comput
  assert.deepEqual(await c.request('join-with-code',{code:now(),confirmed:true}),{joined:true});
  assert.equal((await c.request('status')).view.deviceStatus,'approved');
  const cid=(await c.request('status')).view.deviceId;let item;await until(async()=>{item=((await a.request('status')).pairing?.addedWithCode??[]).find(x=>x.deviceId===cid);return !!item;});
- let cCheck;await until(async()=>(cCheck=(await c.request('status')).pairing?.thisComputerCheck));/* the joined computer learns its check code a moment later on a slow runner */const cNumber=(await c.request('status')).pairing.thisComputerNumber;assert.equal(item.checkCode,undefined);assert.ok(item.choices.includes(cNumber),'the joined computer shows one of the three numbers');
+ let cCheck;await until(async()=>(cCheck=(await c.request('status')).pairing?.thisComputerCheck));/* the joined computer learns its check code a moment later on a slow runner */const cNumber=(await c.request('status')).pairing.thisComputerNumber;assert.equal(item.checkCode,cCheck,'Keep also shows the full check code (its key had no commit-reveal)');assert.ok(item.choices.includes(cNumber),'the joined computer shows one of the three numbers');
  await assert.rejects(()=>a.request('keep-added',{deviceId:cid,publicKey:item.publicKey,checkCode:cCheck,confirmed:true}),'the old code-only Keep is refused');
- assert.deepEqual(await a.request('keep-added',{deviceId:cid,publicKey:item.publicKey,number:cNumber,confirmed:true}),{kept:true},'only Keep with the number it shows pins a computer added with the code');
+ await assert.rejects(()=>a.request('keep-added',{deviceId:cid,publicKey:item.publicKey,number:cNumber,confirmed:true}),'the number alone is not enough to keep a computer that joined on the service’s word');
+ assert.deepEqual(await a.request('keep-added',{deviceId:cid,publicKey:item.publicKey,number:cNumber,checkCode:cCheck,confirmed:true}),{kept:true},'only Keep with the number it shows pins a computer added with the code');
  await until(async()=>!((await a.request('status')).pairing?.addedWithCode??[]).some(x=>x.deviceId===cid));
 });
 test('NC2: the three numbers always hold the right one, never two close ones, and stay the same for one code',async()=>{

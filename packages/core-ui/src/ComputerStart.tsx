@@ -133,7 +133,7 @@ export function JoinStart({client, onFresh, onSame}: {client: SessionClient; onF
   /* SYNC-BACKUP-01: with the Same as / Start fresh page off, the data simply comes from the other computer (JoinBring). */
   if (!SETUP_SAME_AS) return <section className="setup-note join-scan" role="status" aria-live="polite">
     <p><b>Allow it on your other computer</b></p>
-    {status.pairing?.thisComputerNumber ? <><p>{`Pick this number on ${from?.label ?? 'your other computer'} or your phone:`}</p><JoinNumber n={status.pairing.thisComputerNumber}/></> : null}
+    {status.pairing?.thisComputerNumber ? <><p>{`Pick this number on ${from?.label ?? 'your other computer'} or your phone:`}</p><JoinNumber n={status.pairing.thisComputerNumber}/>{status.pairing.thisComputerCheck ? <p className="fine-print">Check this code is the same there: <code className="computer-check-code">{status.pairing.thisComputerCheck.replace(/(.{4})(?=.)/g, '$1 ')}</code></p> : null}</> : null}
     <p>{`Keep Girru open on ${from?.label ?? 'your other computer'}. Once it is allowed, your agents, projects, memory and chats come here, and Girru starts again once.`}</p>
     <p className="computer-join fine-print"><button type="button" className="link-button" onClick={() => leave(onFresh)}>Set up this computer on its own instead</button></p>
   </section>;

@@ -385,10 +385,16 @@ later edit wins. A locked full copy lets a new computer open the same account.
   The number comes from the code both computers compute on their own; the
   screens never receive that code. A wrong pick, or "None of these", stops the
   request: nothing is sent, a computer that joined with Google is taken out of
-  the account, and the owner sees that it was stopped.
+  the account, and the owner sees that it was stopped. A stopped computer stays
+  stopped on this computer even if the account service never hears the No.
+  After three stopped computers in 30 minutes, allowing pauses
+  (`account_join_paused`).
+- A computer that joined with Google or the authenticator code has no
+  commit-reveal behind its key, so Keep also shows its full 12-character check
+  code on both screens and sends it with the number.
 - Requests: `POST /api/computers/account/requests/approve {deviceId, number,
   publicKey, confirmed}` and `/requests/keep {deviceId, publicKey, number,
-  confirmed}`. A wrong number answers `account_join_number_wrong`.
+  checkCode, confirmed}`. A wrong number answers `account_join_number_wrong`.
 
 ## Database Operations
 
