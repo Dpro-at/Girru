@@ -1,4 +1,5 @@
-import {readFile,stat} from 'node:fs/promises';
+import {open} from 'node:fs/promises';
+import {constants} from 'node:fs';
 import {isAbsolute} from 'node:path';
 import {BackendError,type BackendClient} from '../backend.js';
 
@@ -115,10 +116,18 @@ export async function workspaceVoiceTool(args:Record<string,unknown>,backend:Bac
   if(!VOICE_LANGUAGES.includes(String(args.language))||!words(args.name,80))throw bad('A name and a language are required');
   const file=String(args.audioPath??'');
   if(!isAbsolute(file)||!/\.wav$/i.test(file))throw bad('audioPath must be the absolute path of a .wav file');
-  const info=await stat(file).catch(()=>null);
-  if(!info?.isFile())throw new BackendError('Recording not found',404);
-  if(info.size>MAX_WAV||info.size<1000)throw bad('The recording must be a WAV file of at most 3 MB');
-  const wav=await readFile(file);
+  // One handle: the file is checked and read without being reopened (no links followed).
+  const handle=await open(file,constants.O_RDONLY|(constants.O_NOFOLLOW??0)).catch(()=>null);
+  if(!handle)throw new BackendError('Recording not found',404);
+  let wav:Buffer;
+  try{
+   const info=await handle.stat();
+   if(!info.isFile())throw new BackendError('Recording not found',404);
+   if(info.size>MAX_WAV||info.size<1000)throw bad('The recording must be a WAV file of at most 3 MB');
+   wav=Buffer.alloc(info.size);let read=0;
+   while(read<info.size){const {bytesRead}=await handle.read(wav,read,info.size-read,read);if(!bytesRead)break;read+=bytesRead;}
+   if(read!==info.size)throw bad('The recording changed while it was read');
+  }finally{await handle.close();}
   if(wav.toString('ascii',0,4)!=='RIFF'||wav.toString('ascii',8,12)!=='WAVE')throw bad('The recording is not a WAV file');
   return {message:'Copied into your voices (if a job id comes back, follow it until it is done).',data:await post({action:'clone',audio:wav.toString('base64'),name:String(args.name).trim(),language:args.language,consent:true,speaker:s.kind==='self'?{kind:'self'}:{kind:'other',name:String(s.name).trim()}})};}
  }
