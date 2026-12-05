@@ -52,7 +52,7 @@ function parse(path) {
   if (path === '/api/backups/join') return { kind: 'join' };
   // REMOTE-DB-01: Settings › Database (owner only).
   if (path === '/api/backups/online') return { kind: 'online' };
-  const om = /^\/api\/backups\/online\/(send|check|own-user|full-copy|recovery-key)$/.exec(path);
+  const om = /^\/api\/backups\/online\/(send|check|own-user|full-copy|recovery-key|unlock)$/.exec(path);
   if (om) return { kind: 'online-' + om[1] };
   const cm = /^\/api\/backups\/cloud\/connect\/([^/?#]+)(?:\/(cancel))?$/.exec(path);
   if (cm) return FLOW_ID.test(cm[1]) ? { kind: cm[2] ? 'cloud-cancel' : 'cloud-poll', flowId: cm[1] } : null;
@@ -111,6 +111,8 @@ export function allowedBackups(method, path, body) {
   if (r.kind === 'online-send' || r.kind === 'online-full-copy') return method === 'POST' && body === undefined;
   if (r.kind === 'online-check' || r.kind === 'online-own-user') return method === 'POST' && placeOnly(body);
   if (r.kind === 'online-recovery-key') return method === 'GET' && body === undefined;
+  // DB4 1b: open the work with the recovery key when no other computer is on.
+  if (r.kind === 'online-unlock') return method === 'POST' && record(body) && Object.keys(body).length === 2 && typeof body.placeId === 'string' && DEST_ID.test(body.placeId) && typeof body.key === 'string' && body.key.length > 0 && body.key.length <= 200;
   if (r.kind === 'restore' || r.kind === 'show') return method === 'POST' && body === undefined;
   return method === 'DELETE' && body === undefined;
 }
@@ -267,7 +269,8 @@ export function backupsResponse(path, status_, body) {
   if (r.kind === 'online' || r.kind === 'online-send' || r.kind === 'online-full-copy') return onlineView(v);
   if (r.kind === 'online-check') return { label: str(v.label, 120), where: str(v.where, 300), power: POWERS.includes(v.power) ? v.power : 'limited' };
   if (r.kind === 'online-own-user') return { placeId: DEST_ID.test(v.placeId) ? v.placeId : '' };
-  if (r.kind === 'online-recovery-key') return { key: typeof v.key === 'string' && /^[A-Za-z0-9_-]{1,4}(?:-[A-Za-z0-9_-]{1,4}){0,40}$/.test(v.key) ? v.key : '' };
+  if (r.kind === 'online-recovery-key') return { key: typeof v.key === 'string' && /^[0-9A-Z]{4}(?:-[0-9A-Z]{4}){12}$/.test(v.key) ? v.key : '' };
+  if (r.kind === 'online-unlock') return { restarting: v.restarting === true, undoId: ID.test(v.undoId) ? v.undoId : '' };
   if (r.kind === 'restore') return { restarting: v.restarting === true, undoId: ID.test(v.undoId) ? v.undoId : '' };
   if (r.kind === 'show') return { shown: v.shown === true };
   return { deleted: v.deleted === true };

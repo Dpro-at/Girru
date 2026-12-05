@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useState} from 'react';
+import {useCallback,useEffect,useRef,useState} from 'react';
 import type {SessionClient} from './session';
 import {UiIcon} from './ui-icons';
 import type {UiIconName} from './ui-icons';
@@ -50,7 +50,7 @@ const KEPT:[UiIconName,string][]=[['message','Chats'],['users','Agents'],['folde
 /** Board DB1: Settings › Database. */
 export function SettingsDatabase({client,active=true}:{client:SessionClient;active?:boolean}){
  const [v,load]=useOnline(client,active,10_000);
- const [link,setLink]=useState(false),[sheet,setSheet]=useState<null|'stop'|'key'>(null);
+ const [link,setLink]=useState(false),[unlock,setUnlock]=useState(false),[sheet,setSheet]=useState<null|'stop'|'key'>(null);
  const [busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
  const {menu,at,close}=useMenu();
  const sendNow=async()=>{setBusy(true);setError('');try{const r=await client.request({method:'POST',path:'/api/backups/online/send'});if(r.status!==200)setError(err(r,'Your work could not be sent.'));else setNotice('Sent');}catch{setError('Your work could not be sent.');}finally{setBusy(false);void load();changed();}};
@@ -74,6 +74,7 @@ export function SettingsDatabase({client,active=true}:{client:SessionClient;acti
    <p>Link your own server and Girru keeps your work online too, the moment it changes. Every computer you sign in on then opens the same work, and nothing is lost if this one breaks.</p>
    <button type="button" className="primary" onClick={()=>setLink(true)}><UiIcon name="link" size={14}/>Link a server…</button>
    <p className="fine-print">Any server you reach with SSH: a VPS, shared hosting or a managed server. No database to install: Girru only needs a folder there.</p>
+   <button type="button" className="link-button" onClick={()=>setUnlock(true)}><UiIcon name="key" size={13}/>Your work is already online? Unlock it with your recovery key…</button>
   </div>:<>
    <ul className="backups-places-list db-rows">
     <li className="backups-place"><span className={`backups-place-ico db-ico is-${st.kind}`}><UiIcon name={st.icon} size={16}/></span><div className="backups-place-main"><strong>Online copy</strong><small>{st.kind==='ok'?`Up to date${v.lastSentAt?' · last change sent '+clock(v.lastSentAt):''}`:st.tip}</small></div></li>
@@ -89,6 +90,7 @@ export function SettingsDatabase({client,active=true}:{client:SessionClient;acti
    </section>
   </>}
   <ContextMenu menu={menu} onClose={close}/>
+  {unlock&&<UnlockSheet client={client} onClose={()=>setUnlock(false)}/>}
   {link&&<LinkServerSheet client={client} onClose={()=>{setLink(false);void load();changed();}}/>}
   {sheet==='stop'&&<Sheet title="Stop keeping your work online?" onClose={()=>setSheet(null)} actions={<><button type="button" onClick={()=>setSheet(null)}>Cancel</button><button type="button" className="primary danger" disabled={busy} onClick={()=>void stop()}>Stop keeping online</button></>}>
    <p>Your work stays on this computer as it is. Changes no longer go to your server, and other computers no longer get this computer's changes. What is on your server is not deleted.</p>
@@ -113,16 +115,66 @@ function RecoveryKeySheet({client,onClose,done}:{client:SessionClient;onClose:()
  </Sheet>;
 }
 
+/** The SFTP and folder places to choose a server from, with Add a server… (DB2 step 1, DB4 1b). */
+function ServerPicker({places,pick,onPick,onAdd}:{places:Place[]|null;pick:string;onPick:(id:string)=>void;onAdd:()=>void}){
+ if(places===null)return <p className="fine-print">Loading…</p>;
+ return <div className="db-places" role="radiogroup" aria-label="Your server">
+  {places.map(p=><label key={p.id} className="db-place"><input type="radio" name="db-place" checked={pick===p.id} onChange={()=>onPick(p.id)}/><UiIcon name={p.type==='sftp'?'server':'folder'} size={15}/><span><strong>{p.label}</strong><small dir="ltr">{p.type==='sftp'?`${p.config.username?p.config.username+'@':''}${p.config.host??''}`:p.config.folder??''}</small></span></label>)}
+  <button type="button" className="db-place db-place-add" onClick={onAdd}><UiIcon name="plus" size={15}/><span><strong>Add a server…</strong><small>From your ~/.ssh/config, or type it in</small></span></button>
+ </div>;
+}
+function useServerPlaces(client:SessionClient){
+ const [places,setPlaces]=useState<Place[]|null>(null),[pick,setPick]=useState('');
+ const loadPlaces=useCallback(async(select?:string)=>{const r=await client.request({method:'GET',path:'/api/backups/destinations'});const list=r.status===200?((r.body as {destinations:Place[]}).destinations??[]).filter(d=>d.type==='sftp'||d.type==='folder'):[];setPlaces(list);setPick(p=>select??(p||list[0]?.id||''));},[client]);
+ useEffect(()=>{void loadPlaces().catch(()=>setPlaces([]));},[loadPlaces]);
+ return {places,pick,setPick,loadPlaces};
+}
+
+/** The key as written in a saved key file or typed: 13 groups of 4 letters and digits. */
+export function keyFromText(text:string):string{const m=/\b[0-9A-Za-z]{4}(?:[\s-]+[0-9A-Za-z]{4}){12}\b/.exec(text);return m?m[0].toUpperCase().replace(/[\s-]+/g,'-'):'';}
+
+/**
+ * Board DB4 1b: none of your other computers is on. Open Girru on one of them and this
+ * computer gets the key by itself; or choose your server again and type the recovery key.
+ */
+export function UnlockSheet({client,onClose}:{client:SessionClient;onClose:()=>void}){
+ const {places,pick,setPick,loadPlaces}=useServerPlaces(client);
+ const [adding,setAdding]=useState(false),[key,setKey]=useState('');
+ const [busy,setBusy]=useState(false),[error,setError]=useState(''),[done,setDone]=useState<null|{restarting:boolean}>(null);
+ const file=useRef<HTMLInputElement>(null);
+ const readFile=async(f:File|undefined)=>{if(!f)return;if(f.size>10_000){setError('That file is not a Girru key file.');return;}const k=keyFromText(await f.text());if(k){setKey(k);setError('');}else setError('No recovery key was found in that file.');};
+ const unlock=async()=>{if(!pick||!key.trim())return;setBusy(true);setError('');
+  try{const r=await client.request({method:'POST',path:'/api/backups/online/unlock',body:{placeId:pick,key:key.trim()}});
+   if(r.status!==200){setError(err(r,'Your work could not be opened. Nothing on this computer changed.'));return;}
+   setDone({restarting:(r.body as {restarting:boolean}).restarting});}
+  catch{setError('Your work could not be opened. Nothing on this computer changed.');}
+  finally{setBusy(false);}};
+ if(adding)return <AddPlaceSheet client={client} start="sftp" onClose={()=>setAdding(false)} onSaved={(_l,id)=>{setAdding(false);void loadPlaces(id);}}/>;
+ if(done)return <Sheet title="Everything is here" onClose={()=>{}}>
+  <p>Your chats, agents, projects and memory came from your server. Girru puts them in place and starts again once; then you sign in again.</p>
+  <p className="fine-print">{done.restarting?'Local AI models and folder access are set per computer; Girru asks when they are needed.':'Start Girru again to finish.'}</p>
+ </Sheet>;
+ return <Sheet title="Unlock your work" onClose={onClose} actions={<><button type="button" onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={busy||!pick||!key.trim()} onClick={()=>void unlock()}>{busy?'Unlocking…':'Unlock'}</button></>}>
+  <p>Open Girru on one of your other computers and this computer gets the key by itself. Or choose your server and type your recovery key.</p>
+  <ServerPicker places={places} pick={pick} onPick={setPick} onAdd={()=>setAdding(true)}/>
+  <label className="db-key-field"><span>Recovery key</span>
+   <input type="text" dir="ltr" autoComplete="off" spellCheck={false} value={key} placeholder="XXXX-XXXX-XXXX-…" onChange={e=>setKey(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')void unlock();}}/>
+  </label>
+  <div className="db-key-acts"><button type="button" onClick={()=>file.current?.click()}><UiIcon name="folder" size={14}/>Open the saved key file…</button>
+   <input ref={file} type="file" accept=".txt,text/plain" hidden onChange={e=>{void readFile(e.target.files?.[0]);e.target.value='';}}/></div>
+  <p className="fine-print">This computer is backed up first, so you can undo it from Settings › Backups.</p>
+  {error&&<p className="backups-alert" role="alert">{error}</p>}
+ </Sheet>;
+}
+
 /** Board DB2: Link a server — one sheet, four steps. */
 export function LinkServerSheet({client,onClose}:{client:SessionClient;onClose:()=>void}){
  const [step,setStep]=useState<1|2|3|4>(1);
- const [places,setPlaces]=useState<Place[]|null>(null),[pick,setPick]=useState('');
+ const {places,pick,setPick,loadPlaces}=useServerPlaces(client);
  const [adding,setAdding]=useState(false);
  const [checked,setChecked]=useState<{label:string;where:string;power:Power}|null>(null);
  const [ownUser,setOwnUser]=useState(true);
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
- const loadPlaces=useCallback(async(select?:string)=>{const r=await client.request({method:'GET',path:'/api/backups/destinations'});const list=r.status===200?((r.body as {destinations:Place[]}).destinations??[]).filter(d=>d.type==='sftp'||d.type==='folder'):[];setPlaces(list);setPick(p=>select??(p||list[0]?.id||''));},[client]);
- useEffect(()=>{void loadPlaces().catch(()=>setPlaces([]));},[loadPlaces]);
  const checkServer=async()=>{if(!pick)return;setBusy(true);setError('');try{const r=await client.request({method:'POST',path:'/api/backups/online/check',body:{placeId:pick}});if(r.status!==200){setError(err(r,'Girru could not reach that server.'));return;}const c=r.body as {label:string;where:string;power:Power};setChecked(c);setOwnUser(c.power!=='limited');setStep(2);}catch{setError('Girru could not reach that server.');}finally{setBusy(false);}};
  const goOnline=async()=>{setBusy(true);setError('');
   try{
@@ -156,10 +208,7 @@ export function LinkServerSheet({client,onClose}:{client:SessionClient;onClose:(
  </Sheet>;
  return <Sheet title="Link your server" onClose={onClose} actions={<><button type="button" onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={busy||!pick} onClick={()=>void checkServer()}>{busy?'Checking…':'Check the server'}</button></>}>
   {dots}<p>Girru signs in with SSH, the way you do. A VPS, shared hosting or a managed server all work. Girru only needs a folder there.</p>
-  {places===null?<p className="fine-print">Loading…</p>:<div className="db-places" role="radiogroup" aria-label="Your server">
-   {places.map(p=><label key={p.id} className="db-place"><input type="radio" name="db-place" checked={pick===p.id} onChange={()=>setPick(p.id)}/><UiIcon name={p.type==='sftp'?'server':'folder'} size={15}/><span><strong>{p.label}</strong><small dir="ltr">{p.type==='sftp'?`${p.config.username?p.config.username+'@':''}${p.config.host??''}`:p.config.folder??''}</small></span></label>)}
-   <button type="button" className="db-place db-place-add" onClick={()=>setAdding(true)}><UiIcon name="plus" size={15}/><span><strong>Add a server…</strong><small>From your ~/.ssh/config, or type it in</small></span></button>
-  </div>}
+  <ServerPicker places={places} pick={pick} onPick={setPick} onAdd={()=>setAdding(true)}/>
   <p className="fine-print">Your work goes into a folder named girru-online, next to your backups on that server.</p>
   {error&&<p className="backups-alert" role="alert">{error}</p>}
  </Sheet>;
