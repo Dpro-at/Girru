@@ -771,13 +771,13 @@ const MCP_SCAN=/^[a-f0-9-]{36}$/,MCP_HASH=/^[a-f0-9]{64}$/;
 function splitApps(r:unknown){const items=Array.isArray(obj(r).items)?obj(r).items as unknown[]:[],mcp=(x:unknown)=>record(x)&&x.kind==='mcp';return {apps:items.filter(x=>!mcp(x)),mcpConnections:items.filter(mcp)};}
 const STORE_ID=/^[a-z0-9][a-z0-9._@:-]{0,319}$/i;
 const STORE_ADD_REFUSED='Adding an app is done by the owner in the app: Apps \u203a Store \u203a the app \u203a Get. Tell the owner what it asks for (from app).';
-type StoreItem={id:string;kind:string;name:string;summary:string;description:string;source:string;category:string;state:string;maker:string;verified:boolean;version:string|null;updated:string|null;permissions:string[];worksWith:string[];languages:string[];update:string|null;hash:string};
+type StoreItem={id:string;kind:string;name:string;summary:string;description:string;source:string;category:string;state:string;maker:string;verified:boolean;version:string|null;updated:string|null;permissions:string[];worksWith:string[];languages:string[];update:string|null;hash:string;images?:unknown[]};
 /** The Store (STORE-UI-01): the window's one read, and Add / Remove behind the same hash the Add sheet shows. */
 async function workspaceStoreTool(args:Record<string,unknown>,{backend}:HandlerDeps):Promise<ToolCallResult>{
  const op=args.operation;
  const id=()=>{if(typeof args.id!=='string'||!STORE_ID.test(args.id))throw new InputError('A valid id (from search) is required');return args.id;};
  const read=async():Promise<Record<string,any>&{items:StoreItem[]}>=>{const r=obj(await backend.request('GET','/api/store'));return {...r,items:(Array.isArray(r.items)?r.items:[]).filter(record) as unknown as StoreItem[]};};
- const line=(x:StoreItem)=>({id:x.id,kind:x.kind,name:x.name,summary:x.summary,source:x.source,category:x.category,state:x.state});
+ const line=(x:StoreItem)=>({id:x.id,kind:x.kind,name:x.name,summary:x.summary,source:x.source,maker:x.maker,category:x.category,state:x.state,cover:Array.isArray(x.images)&&x.images.some(i=>record(i)&&i.role==='cover')});
  if(op==='mine'){
   // SA6: My apps, the first place of the Store: what is on this computer (MCP connections live in Settings).
   only(args,['operation']);const r=obj(await backend.request('GET','/api/apps'));
@@ -787,7 +787,8 @@ async function workspaceStoreTool(args:Record<string,unknown>,{backend}:HandlerD
  if(op==='add_private')throw new InputError('Adding a private app from a folder runs code nobody reviewed, so only the owner does it in the app: Store \u203a My apps \u203a More \u203a Add an app from a folder.');
  if(op==='home'){
   only(args,['operation']);const s=await read(),named=(ids:unknown)=>(Array.isArray(ids)?ids:[]).map(i=>s.items.find(x=>x.id===i)).filter(Boolean).map(x=>line(x!));
-  return ok('The Store\u2019s home: the featured app, then collections. Every item is free; there are no ratings or install counts.',{featured:named([s.featured])[0]??null,collections:(Array.isArray(s.collections)?s.collections:[]).filter(record).map((c:Record<string,any>)=>({id:c.id,title:c.title,items:named(c.items)})),categories:s.categories??[],limited:s.limited??[]});
+  const counts:Record<string,number>={all:s.items.length};for(const k of ['app','mcp','skill','specialty'])counts[k]=s.items.filter(x=>x.kind===k).length;
+  return ok('The Store\u2019s home: the featured app, then collections, and how many of each kind (the sidebar shows the same counts). Every item is free; there are no ratings or install counts. Setups (a ready company in one step) are coming and cannot be added yet.',{featured:named([s.featured])[0]??null,counts,setups:'coming',collections:(Array.isArray(s.collections)?s.collections:[]).filter(record).map((c:Record<string,any>)=>({id:c.id,title:c.title,items:named(c.items)})),categories:s.categories??[],limited:s.limited??[]});
  }
  if(op==='search'){
   only(args,['operation','query','kind','category','source','present','limit','after']);

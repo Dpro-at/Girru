@@ -19,3 +19,12 @@ test('store MCP: the same browse, details and Add / Remove as the window, behind
  for(const input of [{operation:'install',id:'registry:weather'},{operation:'uninstall',id:'../x'},{operation:'app'},{operation:'app',id:'nobody'},{operation:'home',id:'x'},{operation:'rate',id:'registry:weather'},{operation:'search',query:5}]){const n=calls.filter(c=>c.method==='POST').length;assert.equal((await callTool('workspace_store',input,{backend})).isError,true,JSON.stringify(input));assert.equal(calls.filter(c=>c.method==='POST').length,n);}
  const d=TOOL_DEFINITIONS.find(t=>t.name==='workspace_store');assert.match(d.description,/install is refused here/);assert.ok(!('hash' in d.inputSchema.properties));assert.match(d.description,/no ratings/);
 });
+test('store MCP (STORE-LOOK-01): counts per kind, maker and cover like the window; Setups are only coming',async()=>{
+ const withCover={...store,items:store.items.map(x=>x.id==='girru:genvr'?{...x,images:[{sha256:'d'.repeat(64),alt:'Cover',role:'cover'}]}:x)};
+ const backend={async request(method,path){if(path==='/api/store')return withCover;throw Error('unexpected '+path);}};
+ const home=(await callTool('workspace_store',{operation:'home'},{backend})).structuredContent;
+ assert.deepEqual(home.counts,{all:3,app:2,mcp:0,skill:1,specialty:0});assert.equal(home.setups,'coming');
+ assert.equal(home.featured.cover,true);assert.equal(home.featured.maker,'Girru');
+ const found=(await callTool('workspace_store',{operation:'search',kind:'skill'},{backend})).structuredContent.items;
+ assert.deepEqual(found.map(x=>[x.maker,x.cover]),[['acme',false]]);
+});

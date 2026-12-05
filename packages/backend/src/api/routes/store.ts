@@ -6,6 +6,7 @@ import {isLoopbackPeer} from './terminal.js';
 import {extensionsAvailable} from '../../plugins/extension-runner.js';
 import {readStore,localCatalogue,installFromStore,uninstallFromStore} from '../../services/store-catalogue.js';
 import {addJob} from '../../services/store-install.js';
+import {storeMedia} from '../../services/store-media.js';
 import {codeRuntimeStatus} from '../../services/code-runtime.js';
 import {genvrRuntimeStatus} from '../../services/genvr-runtime.js';
 import {addPrivateApp} from '../../services/private-apps.js';
@@ -50,6 +51,15 @@ export async function storeRoutes(app:FastifyInstance,options:{home?:string}={})
   reply.header('Cache-Control','no-store');
   try{return await readStore(request.authUser!.id,localCatalogue({home:options.home}));}
   catch{return reply.code(503).send({code:'store_unavailable'});}
+ });
+ // STORE-LOOK-01: an item's picture by its checksum (only ones the reviewed index lists), as base64 for the window.
+ app.get('/api/store/media/:sha',{config:{access:'owner'}},async(request,reply)=>{
+  if(!guard(request,reply))return;
+  const {sha}=request.params as {sha:string};
+  if(!HASH.test(sha)||Object.keys(request.query as object).length)return reply.code(400).send({code:'invalid_input'});
+  reply.header('Cache-Control','no-store');
+  const media=await storeMedia(sha);
+  return media??reply.code(404).send({code:'not_found'});
  });
  app.post('/api/store/install',{config:{access:'owner'}},async(request,reply)=>{
   if(!guard(request,reply))return;

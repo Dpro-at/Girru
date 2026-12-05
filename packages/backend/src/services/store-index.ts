@@ -42,6 +42,25 @@ export interface StoreManifest{
  plans?:string[];
  /** 'preview' = still in development (shown, can be added, labelled). Missing means ready. */
  stage?:StoreStage;
+ /** STORE-LOOK-01: the item's pictures in the store repository (cover first, then screenshots), checked by sha256. */
+ images?:StoreImage[];
+}
+/** One picture of an item: a file in the store repository, served to the window only by its checksum. */
+export interface StoreImage{path:string;sha256:string;size:number;type:'image/jpeg'|'image/png'|'image/webp';alt:string;role:'cover'|'screenshot'}
+export const STORE_IMAGE_MAX=2*1024*1024;
+const IMAGE_PATH=/^(?:apps|skills|mcp|specialties)\/[a-z0-9][a-z0-9-]{0,63}\/media\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.(?:jpe?g|png|webp)$/;
+const IMAGE_TYPES=['image/jpeg','image/png','image/webp'];
+/** Pictures that fit the contract; anything else is left out (a bad picture never hides the item). */
+function images(x:unknown):StoreImage[]{
+ if(!Array.isArray(x))return [];
+ const out:StoreImage[]=[];
+ for(const v of x.slice(0,8)){
+  if(!record(v)||typeof v.path!=='string'||!IMAGE_PATH.test(v.path)||v.path.includes('..')||typeof v.sha256!=='string'||!/^[a-f0-9]{64}$/.test(v.sha256)||!Number.isSafeInteger(v.size)||(v.size as number)<=0||(v.size as number)>STORE_IMAGE_MAX||!IMAGE_TYPES.includes(v.type as string))continue;
+  const name=v.path.slice(v.path.lastIndexOf('/')+1);
+  out.push({path:v.path,sha256:v.sha256,size:v.size as number,type:v.type as StoreImage['type'],alt:typeof v.alt==='string'?clean(v.alt,200):'',role:/^cover/i.test(name)?'cover':'screenshot'});
+ }
+ // The cover leads.
+ return out.sort((a,b)=>(a.role==='cover'?0:1)-(b.role==='cover'?0:1));
 }
 export const STORE_PRICING=['free','free_plan','paid'] as const;
 export type StorePricing=typeof STORE_PRICING[number];
@@ -71,7 +90,7 @@ export function parseStoreIndex(raw:unknown):StoreIndex{
   seen.add(x.id);
   return {id:x.id,kind:x.kind as StoreKind,source:x.source as StoreSource,name:text(x.name,150,true),summary:text(x.summary??'',200),description:text(x.description??'',3000),icon:(x.icon as string|undefined)??null,maker:text(x.maker??'',150),verified:x.verified===true,version:maybe(x.version,80),updated:maybe(x.updated,40),category:x.category as StoreCategoryId,permissions:list(x.permissions,60,200),worksWith:list(x.worksWith,20,120),languages:list(x.languages,20,60),
    // Only set when not the default, so a plain item keeps its old shape (and a saved copy stays the same).
-   ...(x.pricing==='free_plan'||x.pricing==='paid'?{pricing:x.pricing as StorePricing}:{}),...(Array.isArray(x.plans)&&x.plans.length?{plans:list(x.plans,4,200)}:{}),...(x.stage==='preview'?{stage:'preview' as const}:{})};
+   ...(x.pricing==='free_plan'||x.pricing==='paid'?{pricing:x.pricing as StorePricing}:{}),...(Array.isArray(x.plans)&&x.plans.length?{plans:list(x.plans,4,200)}:{}),...(x.stage==='preview'?{stage:'preview' as const}:{}),...(images(x.images).length?{images:images(x.images)}:{})};
  });
  const collections=raw.collections.map((c):StoreCollection=>{if(!record(c)||typeof c.id!=='string'||!ID.test(c.id))throw new TypeError('store index');return {id:c.id,title:text(c.title,80,true),items:list(c.items,60,320).filter(id=>seen.has(id))};});
  const featured=typeof raw.featured==='string'&&seen.has(raw.featured)?raw.featured:null;

@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useRef,useState} from 'react';
+import {createContext,useCallback,useContext,useEffect,useRef,useState} from 'react';
 import type {KeyboardEvent as ReactKeyboardEvent,MouseEvent as ReactMouseEvent} from 'react';
 import {createPortal} from 'react-dom';
 import type {SessionClient} from './session';
@@ -6,8 +6,8 @@ import {UiIcon} from './ui-icons';
 import type {UiIconName} from './ui-icons';
 import {ContextMenu,IconButton,Notice,Sheet,useMenu} from './desktop-ui';
 import type {MenuItem} from './desktop-ui';
-import {STORE_PATH,STORE_INSTALL_PATH,STORE_UNINSTALL_PATH,STORE_PRIVATE_PATH,storeJobPath} from './apps-contract.js';
-import type {StoreData,StoreItem,StoreChange,StoreJob,PrivateAdd,WorkspaceApp} from './apps-contract.js';
+import {STORE_PATH,STORE_INSTALL_PATH,STORE_UNINSTALL_PATH,STORE_PRIVATE_PATH,storeJobPath,storeMediaPath} from './apps-contract.js';
+import type {StoreData,StoreItem,StoreChange,StoreJob,PrivateAdd,WorkspaceApp,StoreMedia} from './apps-contract.js';
 import {WorkspaceApplications} from './WorkspaceApplications';
 
 /** APPS-06 (board Apps6): the four steps of adding an app from the Girru Store. */
@@ -24,7 +24,7 @@ export const itemName=(x:Pick<StoreItem,'name'|'source'>)=>x.source==='girru'?x.
 export type StoreKind='all'|'app'|'mcp'|'skill'|'specialty';
 export const STORE_KINDS:ReadonlyArray<[StoreKind,string,UiIconName]>=[['all','All','store'],['app','Apps','puzzle'],['mcp','MCP servers','server'],['skill','Skills','star'],['specialty','Specialties','layers']];
 /** What the page shows: a kind, a category of the row ('all' for every one), and a "See all" shelf. */
-export type StoreView={kind:StoreKind;category:string;shelf:'girru'|'new'|null;local?:'claude-code'|'codex'|null;mine?:boolean};
+export type StoreView={kind:StoreKind;category:string;shelf:'girru'|'new'|null;local?:'claude-code'|'codex'|null;mine?:boolean;setups?:boolean};
 /** SA6: long lists draw this many rows, then the next part as you near the end (or press Show more). */
 export const STORE_PART=40;
 /** How many rows of a long list are drawn: one part to start, one more each time the end comes near. */
@@ -35,7 +35,7 @@ export function useShown(reset:unknown){
  return {shown,more:()=>setShown(n=>n+STORE_PART),end};
 }
 /** A private app or a Store app from My apps, as the Store's Remove expects it. */
-export const addedItem=(app:Pick<WorkspaceApp,'name'|'sourceId'|'origin'>&Partial<Pick<WorkspaceApp,'id'>>):StoreItem=>({id:app.id==='genvr'?'girru:genvr':`${app.origin==='private'?'private':'store'}:${app.sourceId}`,kind:'app',source:'girru',name:app.name,summary:'',description:'',icon:'puzzle',maker:'',verified:false,version:null,updated:null,category:'more',permissions:[],worksWith:[],languages:[],pricing:'free',plans:[],stage:'ready',state:'installed',present:true,update:null,hash:'0'.repeat(64)});
+export const addedItem=(app:Pick<WorkspaceApp,'name'|'sourceId'|'origin'>&Partial<Pick<WorkspaceApp,'id'>>):StoreItem=>({id:app.id==='genvr'?'girru:genvr':`${app.origin==='private'?'private':'store'}:${app.sourceId}`,kind:'app',source:'girru',name:app.name,summary:'',description:'',icon:'puzzle',maker:'',verified:false,version:null,updated:null,category:'more',permissions:[],worksWith:[],languages:[],pricing:'free',plans:[],stage:'ready',state:'installed',present:true,update:null,hash:'0'.repeat(64),images:[]});
 /** SA5: the coding apps whose add-ons get a place of their own ("On this computer"). */
 export const LOCAL_APPS:ReadonlyArray<['claude-code'|'codex',string]>=[['claude-code','Claude Code'],['codex','Codex']];
 export type StoreSort='new'|'az';
@@ -71,6 +71,29 @@ export function useStore(client:SessionClient,enabled:boolean,refresh:number){
 export function StoreIcon({item,size=44}:{item:Pick<StoreItem,'icon'|'name'|'category'>;size?:number}){
  return <span className="st-icon" aria-hidden="true" style={{'--tint':TINT[item.category]??TINT.more,inlineSize:size,blockSize:size,borderRadius:Math.round(size*.26),fontSize:Math.round(size*.42)} as never}>{item.icon&&ICONS.has(item.icon)?<UiIcon name={item.icon as UiIconName} size={Math.round(size*.46)}/>:initial(item.name)}</span>;
 }
+/**
+ * STORE-LOOK-01 (boards ST1–ST4): an item's pictures, asked for by checksum only. Girru serves a
+ * picture only when the reviewed index lists it; the window keeps one copy per picture.
+ */
+const MediaClient=createContext<SessionClient|null>(null);
+const media=new Map<string,Promise<string|null>>();
+export function useStoreImage(client:SessionClient|null,sha:string|undefined){
+ const [url,setUrl]=useState<string|null>(null);
+ useEffect(()=>{setUrl(null);if(!client||!sha)return;let stopped=false;
+  let read=media.get(sha);
+  // A data: address (the window's policy allows data: pictures, not blob:); type and base64 are checked by the contract.
+  if(!read){read=client.request({method:'GET',path:storeMediaPath(sha)} as never).then(r=>{
+    if(r.status!==200)return null;const m=r.body as StoreMedia;return `data:${m.type};base64,${m.data}`;}).catch(()=>null);
+   media.set(sha,read);void read.then(u=>{if(!u)media.delete(sha);});}
+  void read.then(u=>{if(!stopped)setUrl(u);});return()=>{stopped=true;};},[client,sha]);
+ return sha?url:null;
+}
+const coverOf=(x:StoreItem)=>x.images?.find(i=>i.role==='cover');
+/** The cover picture; without one, the item's icon on its category's colour. */
+function Cover({item,size=48}:{item:StoreItem;size?:number}){
+ const cover=coverOf(item),url=useStoreImage(useContext(MediaClient),cover?.sha256);
+ return <span className="st-cover" style={{'--tint':TINT[item.category]??TINT.more} as never}>{url?<img src={url} alt={cover?.alt||''}/>:<StoreIcon item={item} size={size}/>}</span>;
+}
 /** STORE-LABELS-01: the price word; never "Free" for an app that has a paid plan. */
 export const priceWord=(x:{pricing?:string})=>x.pricing==='free_plan'?'Free plan':x.pricing==='paid'?'Paid':'Free';
 /** Where it comes from, then Free or Installed (no ratings or install counts until they are real). */
@@ -97,7 +120,8 @@ export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPe
   // CODE-STORE-01: "Code" while it is not installed opens its page here (Get, then the usual steps).
   if(request?.item&&!owner){setProblem('Ask the workspace owner to add this app on this computer.');return;}
   if(request?.item){setView(v=>({...v,mine:false,local:null,shelf:null}));setQuery('');setPage(request.item);}},[request?.n]);
- const show=(next:Partial<StoreView>)=>{setView(v=>({...v,shelf:null,local:null,mine:false,...next}));setPage(null);setQuery('');scroll.current?.scrollTo?.(0,0);};
+ const [picked,setPicked]=useState<string|null>(null);
+ const show=(next:Partial<StoreView>)=>{setView(v=>({...v,shelf:null,local:null,mine:false,setups:false,...next}));setPage(null);setPicked(null);setQuery('');scroll.current?.scrollTo?.(0,0);};
  const item=page?data?.items.find(x=>x.id===page)??null:null;
  const say=(text:string,undo?:()=>void)=>{undoRef.current=undo??null;setToast({id:Date.now(),text,undo:!!undo});};
  const change=async(path:string,body:object)=>{const r=await client.request({method:'POST',path,body} as never);return r.body as StoreChange;};
@@ -150,28 +174,34 @@ export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPe
  const onKey=(e:ReactKeyboardEvent)=>{if(e.defaultPrevented||(e.currentTarget as HTMLElement).querySelector('.dk-sheet'))return;const mod=e.metaKey||e.ctrlKey,k=e.key.toLowerCase();if(mod&&k==='f'){e.preventDefault();search.current?.focus();}else if(mod&&e.key==='['&&page){e.preventDefault();setPage(null);}else if(mod&&k==='r'){e.preventDefault();onReload();}};
  const open=(x:StoreItem)=>setPage(x.id),ctx=(x:StoreItem)=>(e:ReactMouseEvent)=>at(e,itemMenu(x));
  const kindTitle=STORE_KINDS.find(([k])=>k===view.kind)![1],category=data?.categories.find(c=>c.id===view.category);
- const mine=!!view.mine||!owner,searching=!mine&&!!query.trim(),home=!searching&&!mine&&view.kind==='all'&&view.category==='all'&&!view.shelf&&!view.local;
+ const mine=!!view.mine||!owner,searching=!mine&&!!query.trim(),setups=!mine&&!searching&&!!view.setups,home=!searching&&!mine&&!setups&&view.kind==='all'&&view.category==='all'&&!view.shelf&&!view.local;
  const localTitle=LOCAL_APPS.find(([k])=>k===view.local)?.[1]??null;
- const title=item?itemName(item):mine?'My apps':searching?'Search':localTitle?localTitle:view.shelf==='girru'?'Made by Girru':view.shelf==='new'?'New in the store':category?category.title:kindTitle;
+ const title=item?itemName(item):mine?'My apps':searching?'Search':setups?'Setups':localTitle?localTitle:view.shelf==='girru'?'Made by Girru':view.shelf==='new'?'New in the store':category?category.title:kindTitle;
+ // ST3/ST5: skills, specialties, MCP servers and a coding app's add-ons are a list; the selected one shows beside it.
+ const inspecting=!item&&!searching&&!setups&&!home&&(!!view.local||view.kind==='skill'||view.kind==='specialty'||view.kind==='mcp');
+ const count=(k:StoreKind)=>data?(k==='all'?data.items.length:data.items.filter(x=>x.kind===k).length):null;
+ const place=(on:boolean,label:string,icon:UiIconName,n:number|null|string,run:()=>void,key?:string,tip?:string)=><button type="button" key={key??label} className="nav-item dk-place" title={tip} aria-current={on?'page':undefined} onClick={run}><UiIcon name={icon} size={15}/><span className="dk-place-name">{label}</span>{n!==null&&n!==0&&<span className="dk-count">{n}</span>}</button>;
+ const kindOn=(k:StoreKind)=>view.kind===k&&!view.local&&!view.setups&&!mine&&!searching;
  const items=!data?[]:searching?matchStore(data.items,query):viewItems(data,view,view.shelf==='new'?'new':sort);
  const updates=data?.items.filter(x=>x.update)??[];
  const {shown,more,end}=useShown(`${view.kind}|${view.category}|${view.shelf}|${view.local}|${mine}|${query}|${sort}`);
  const nav=<nav className="dk-sidebar store-places" aria-label="Store places">
   <div className="dk-side-top"><label className="dk-search"><UiIcon name="search" size={13}/><input ref={search} type="search" aria-label={mine?'Search my apps':'Search the store'} value={query} onChange={e=>{setQuery(e.target.value);setPage(null);}} placeholder={mine?'Search my apps  ⌘F':'Search the store  ⌘F'}/></label></div>
-  {owner&&STORE_KINDS.filter(([k])=>k==='all').map(([k,label,icon])=><button type="button" key={k} className="nav-item dk-place" aria-current={view.kind===k&&!view.local&&!mine&&!searching?'page':undefined} onClick={()=>show({kind:k,category:'all'})}><UiIcon name={icon} size={15}/><span className="dk-place-name">{label}</span></button>)}
+  {owner&&STORE_KINDS.filter(([k])=>k==='all').map(([k,label,icon])=>place(kindOn(k),label,icon,count(k),()=>show({kind:k,category:'all'}),k))}
   <button type="button" className="nav-item dk-place" aria-current={mine?'page':undefined} onClick={()=>show({mine:true})}><UiIcon name="layers" size={15}/><span className="dk-place-name">My apps</span></button>
-  {owner&&STORE_KINDS.filter(([k])=>k!=='all').map(([k,label,icon])=><button type="button" key={k} className="nav-item dk-place" aria-current={view.kind===k&&!view.local&&!mine&&!searching?'page':undefined} onClick={()=>show({kind:k,category:'all'})}><UiIcon name={icon} size={15}/><span className="dk-place-name">{label}</span></button>)}
+  {owner&&STORE_KINDS.filter(([k])=>k!=='all').map(([k,label,icon])=>place(kindOn(k),label,icon,count(k),()=>show({kind:k,category:'all'}),k))}
+  {owner&&place(setups,'Setups','briefcase','Soon',()=>show({kind:'all',category:'all',setups:true}),'setups','Ready companies in one step — coming')}
   {owner&&data&&LOCAL_APPS.some(([src])=>data.items.some(x=>x.source===src))&&<><p className="section-label dk-label st-local-label">On this computer</p>
-   {LOCAL_APPS.filter(([src])=>data.items.some(x=>x.source===src)).map(([src,label])=><button type="button" key={src} className="nav-item dk-place" title={`Add-ons turned on in ${label} on this computer`} aria-current={view.local===src&&!searching?'page':undefined} onClick={()=>show({kind:'all',category:'all',local:src})}><UiIcon name="code" size={15}/><span className="dk-place-name">{label}</span></button>)}</>}
+   {LOCAL_APPS.filter(([src])=>data.items.some(x=>x.source===src)).map(([src,label])=>place(view.local===src&&!searching,label,'code',data.items.filter(x=>x.source===src&&x.present).length,()=>show({kind:'all',category:'all',local:src}),src,`Add-ons turned on in ${label} on this computer`))}</>}
  </nav>;
- return <section className="store-workspace" data-inline-sidebar={!sidebarSlot||undefined} aria-label="App Store" onKeyDown={onKey}>{active&&sidebarSlot?createPortal(nav,sidebarSlot):!sidebarSlot?nav:null}
+ return <MediaClient.Provider value={client}><section className="store-workspace" data-inline-sidebar={!sidebarSlot||undefined} aria-label="App Store" onKeyDown={onKey}>{active&&sidebarSlot?createPortal(nav,sidebarSlot):!sidebarSlot?nav:null}
  <div className="apps-main st-store">
   <header className="apps-toolbar">{item&&<IconButton icon="arrow-left" label="Back" shortcut="⌘[" onClick={()=>setPage(null)}/>}<h2>{title}</h2>
    {mine?<span className="st-tools"><IconButton icon="refresh" label="Look again" onClick={()=>setMineRefresh(n=>n+1)}/>
     {owner&&<IconButton icon="more" label="More" onClick={e=>at(e,[{label:'Add an app from a folder…',icon:'folder',run:()=>{setProblem('');setFolderOpen(true);}}])}/>}</span>
-   :<span className="st-tools"><IconButton icon="refresh" label={updates.length?`Updates that need your OK (${updates.length})`:'Updates'} badge={updates.length||undefined} onClick={()=>setUpdatesOpen(true)}/>
+   :<span className="st-tools">{!item&&!searching&&!setups&&!view.local&&data&&data.categories.length>0&&<button type="button" className="st-cat-menu" aria-haspopup="menu" title="Show one category" onClick={e=>at(e,[{label:'All categories',icon:'store',checked:view.category==='all',run:()=>show({kind:view.kind,category:'all'})},'sep',...data.categories.map(c=>({label:c.title,icon:(ICONS.has(c.icon)?c.icon:'puzzle') as UiIconName,checked:view.category===c.id,run:()=>show({kind:view.kind,category:c.id})}))])}><UiIcon name="filter" size={13}/>{category?category.title:'All categories'}<UiIcon name="chevron-down" size={12}/></button>}
+   <IconButton icon="refresh" label={updates.length?`Updates that need your OK (${updates.length})`:'Updates'} badge={updates.length||undefined} onClick={()=>setUpdatesOpen(true)}/>
    <IconButton icon="more" label="More" onClick={e=>at(e,[{label:'Check for new apps',icon:'refresh',shortcut:'⌘R',run:onReload},{label:'Updates',icon:'download',run:()=>setUpdatesOpen(true)}])}/></span>}</header>
-  {!mine&&!searching&&!view.local&&data&&<div className="st-cat-row" role="toolbar" aria-label="Categories">{[{id:'all',title:'All',icon:'store'},...data.categories].map(c=><button type="button" key={c.id} aria-pressed={view.category===c.id} style={{'--tint':TINT[c.id]??'var(--accent)'} as never} onClick={()=>show({category:c.id})}>{c.id!=='all'&&<UiIcon name={(ICONS.has(c.icon)?c.icon:'puzzle') as UiIconName} size={13}/>}{c.title}</button>)}</div>}
   {mine?<div className="apps-mine">
    <WorkspaceApplications client={client} active={active&&mine} query={query} refresh={mineRefresh} onOpen={id=>onOpenApp(id)} onCode={canCode?()=>onOpenApp('code'):codeMissing?()=>{setView(v=>({...v,mine:false,local:null,shelf:null}));setQuery('');setPage('girru:code');}:undefined} codeMissing={!canCode&&codeMissing} onBrowser={canBrowser?()=>onOpenApp('browser'):undefined} onPermissions={onPermissions} onAccountConnections={onAccounts} footerItem={footerItem} onRemove={owner?app=>void remove(addedItem(app)):undefined}/>
   </div>
@@ -179,15 +209,24 @@ export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPe
    {error&&!data?<div className="dk-empty st-empty"><p>The store could not be read.</p><button type="button" onClick={onReload}>Try again</button></div>
    :!data?<p className="st-empty" role="status">Reading the store…</p>
    :item?<AppPage item={item} data={data} onAct={act} onUpdate={()=>void add(item)} onRemove={()=>void remove(item)} onCategory={id=>show({category:id})}/>
-   :home?<Home data={data} onOpen={open} onAct={act} onMenu={ctx} onShelf={shelf=>{show({});setView(v=>({...v,shelf}));}}/>
+   :setups?<div className="st-calm st-setups"><UiIcon name="briefcase" size={22}/><strong>Setups are coming</strong><p>A Setup is a ready company in one step: the specialties, skills, apps and regular tasks a clinic, a law firm or a sales office needs. Add one, then change anything.</p><button type="button" onClick={()=>show({kind:'specialty',category:'all'})}>See specialties</button></div>
+   :home?<Home data={data} onOpen={open} onAct={act} onMenu={ctx} onShelf={shelf=>{show({});setView(v=>({...v,shelf}));}} onKind={k=>show({kind:k,category:'all'})}/>
    :view.local&&!items.length?<p className="st-empty">No {localTitle} add-ons on this computer. When you turn some on in {localTitle}, they show here.</p>
    :!items.length?<p className="st-empty">{searching?'Nothing in the store matches.':view.kind==='all'||view.kind==='app'?'Nothing in this category yet.':`No ${kindTitle==='MCP servers'?kindTitle:kindTitle.toLowerCase()} in the store yet. They come with the store’s own catalogue.`}</p>
-   :<section className="st-list" aria-label={title}>
+   :(()=>{const listed=items.slice(0,shown),sel=inspecting?(listed.find(x=>x.id===picked)??listed[0]):null;
+    // ST5: a coding app's add-ons, grouped by who made them; the place says once where they are turned on.
+    const grid=!searching&&!view.local&&view.kind==='app';
+    const groups=view.local?[...new Set(listed.map(x=>x.maker||'Other'))]:[null];
+    const rowOf=(x:StoreItem,i:number)=><Row key={x.id} item={x} rank={searching||view.local?undefined:i+1} onOpen={inspecting?y=>setPicked(y.id):open} onDetails={open} onAct={act} label={actionLabel(x)} onMenu={ctx(x)} selected={sel?.id===x.id} bare={!!view.local}/>;
+    const list=<section className="st-list" aria-label={title}>
      {!searching&&!view.shelf&&!view.local&&<header className="st-list-head"><strong>{title}</strong><span className="st-seg" role="radiogroup" aria-label="Order">{(['new','az'] as const).map(s=><button type="button" key={s} role="radio" aria-checked={sort===s} onClick={()=>setSort(s)}>{s==='new'?'New':'A–Z'}</button>)}</span></header>}
-     {items.slice(0,shown).map((x,i)=><Row key={x.id} item={x} rank={searching?undefined:i+1} onOpen={open} onAct={act} label={actionLabel(x)} onMenu={ctx(x)}/>)}
+     {view.local&&<header className="st-list-head"><strong>{localTitle}</strong><span className="st-chip" data-tone={view.local}>In {localTitle}</span></header>}
+     {/* ST2: apps are a cover grid, like girru.dev/apps. */}
+     {grid?<div className="st-cards" data-cover>{listed.map(x=><Card key={x.id} item={x} onOpen={open} onMenu={ctx(x)}/>)}</div>:groups.map(g=>g===null?listed.map(rowOf):<div key={g} role="group" aria-label={g}><p className="st-group">{g}</p>{listed.filter(x=>(x.maker||'Other')===g).map(rowOf)}</div>)}
      {items.length>shown&&<div ref={end} className="st-more"><button type="button" onClick={more}>Show more</button></div>}
      {searching&&<p className="st-help st-found">{items.length} found. Results from Girru, Claude Code and Codex together; the chip says where each comes from.</p>}
-     {view.local&&<p className="st-help">Turned on in {localTitle} itself. Girru shows them here and never copies their keys; turn one off in {localTitle}.</p>}</section>}
+     {view.local&&<p className="st-help">Turned on in {localTitle} itself. Girru shows them here and never copies their keys; turn one off in {localTitle}.</p>}</section>;
+    return sel?<div className="st-split">{list}<Inspector item={sel} label={actionLabel(sel)} onAct={act} onDetails={open}/></div>:list;})()}
    {data&&data.limited.includes('registry')&&!item&&<p className="st-help">Girru’s registry could not be read; the rest of the store is shown.</p>}
    {data&&data.limited.includes('store')&&!item&&<p className="st-offline" role="status"><UiIcon name="refresh" size={13}/>{data.storeAsOf?`No internet — showing the store from ${new Date(data.storeAsOf).toLocaleDateString(undefined,{day:'numeric',month:'short'})}.`:'The App Store could not be read; the apps that come with Girru are shown.'}<button type="button" className="link" onClick={onReload}>Try again</button></p>}
   </div>}
@@ -218,43 +257,68 @@ export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPe
   </Sheet>}
   <ContextMenu menu={menu} onClose={close}/>
   <Notice toast={toast} onUndo={()=>{const u=undoRef.current;setToast(null);u?.();}} onDone={id=>setToast(t=>t?.id===id?null:t)}/>
- </div></section>;
+ </div></section></MediaClient.Provider>;
 }
 
-function Card({item,onOpen,onMenu}:{item:StoreItem;onOpen:(x:StoreItem)=>void;onMenu:(e:ReactMouseEvent)=>void}){
- return <button type="button" className="st-card" onClick={()=>onOpen(item)} onContextMenu={onMenu} title={itemName(item)}><StoreIcon item={item}/><span className="st-card-text"><strong>{itemName(item)}</strong><small>{item.summary||item.maker}</small><Chips item={item}/></span></button>;
+/** ST1/ST2: an app is a cover card (picture on top, name and one line under it); other kinds stay small. */
+function Card({item,onOpen,onMenu,plain=false}:{item:StoreItem;onOpen:(x:StoreItem)=>void;onMenu:(e:ReactMouseEvent)=>void;plain?:boolean}){
+ if(plain)return <button type="button" className="st-card" onClick={()=>onOpen(item)} onContextMenu={onMenu} title={itemName(item)}><StoreIcon item={item}/><span className="st-card-text"><strong>{itemName(item)}</strong><small>{item.summary||item.maker}</small><Chips item={item}/></span></button>;
+ return <button type="button" className="st-card st-cover-card" onClick={()=>onOpen(item)} onContextMenu={onMenu} title={itemName(item)}><Cover item={item}/><span className="st-card-text"><strong>{itemName(item)}</strong><small>{item.summary||item.maker}</small><Chips item={item}/></span></button>;
 }
-function Row({item,rank,onOpen,onAct,label,onMenu}:{item:StoreItem;rank?:number;onOpen:(x:StoreItem)=>void;onAct:(x:StoreItem)=>void;label:string|null;onMenu:(e:ReactMouseEvent)=>void}){
- return <div className="st-row" onContextMenu={onMenu}>{rank!==undefined&&<span className="st-rank">{rank}</span>}<button type="button" className="st-row-main" onClick={()=>onOpen(item)}><StoreIcon item={item} size={36}/><span><strong>{itemName(item)}</strong><small>{item.summary||item.maker}</small></span></button><span className="st-chip" data-tone={item.source}>{sourceChip(item)}</span>{label?<button type="button" className="st-get" onClick={()=>onAct(item)}>{label}</button>:item.state==='elsewhere'?(item.present&&<span className="st-chip" data-tone="ok">On this computer</span>):<span className="st-chip" data-tone="ok"><UiIcon name="check" size={11}/>Installed</span>}</div>;
+function Row({item,rank,onOpen,onDetails,onAct,label,onMenu,selected=false,bare=false}:{item:StoreItem;rank?:number;onOpen:(x:StoreItem)=>void;onDetails?:(x:StoreItem)=>void;onAct:(x:StoreItem)=>void;label:string|null;onMenu:(e:ReactMouseEvent)=>void;selected?:boolean;bare?:boolean}){
+ return <div className="st-row" data-selected={selected||undefined} onContextMenu={onMenu}>{rank!==undefined&&<span className="st-rank">{rank}</span>}<button type="button" className="st-row-main" aria-current={selected||undefined} onClick={()=>onOpen(item)} onDoubleClick={onDetails?()=>onDetails(item):undefined}><StoreIcon item={item} size={36}/><span><strong>{itemName(item)}</strong><small>{item.summary||item.maker}</small></span></button>{!bare&&<span className="st-chip" data-tone={item.source}>{sourceChip(item)}</span>}{label?<button type="button" className="st-get" onClick={()=>onAct(item)}>{label}</button>:bare?null:item.state==='elsewhere'?(item.present&&<span className="st-chip" data-tone="ok">On this computer</span>):<span className="st-chip" data-tone="ok"><UiIcon name="check" size={11}/>Installed</span>}</div>;
+}
+/** ST3/ST5: the selected skill, specialty, MCP server or add-on; one main button, the rest on its page. */
+function Inspector({item,label,onAct,onDetails}:{item:StoreItem;label:string|null;onAct:(x:StoreItem)=>void;onDetails:(x:StoreItem)=>void}){
+ const where=item.source==='codex'?'Codex':item.source==='claude-code'?'Claude Code':null;
+ return <aside className="st-inspector" aria-label={`${itemName(item)} details`}>
+  <StoreIcon item={item} size={52}/><h3>{itemName(item)}</h3><p className="st-maker">{item.verified&&<UiIcon name="shield" size={13}/>}{item.maker||sourceChip(item)}</p><Chips item={item}/>
+  <p className="st-inspector-text">{item.description||item.summary||'No description given.'}</p>
+  {item.permissions.length>0&&<ul className="st-asks">{item.permissions.map(p=><li key={p}><UiIcon name="shield" size={13}/>{p}</li>)}</ul>}
+  {where&&<p className="st-help">Turn it on or off in {where} itself. Girru does not copy its keys.</p>}
+  <div className="st-inspector-actions">{label&&<button type="button" className="primary" onClick={()=>onAct(item)}>{label}</button>}<button type="button" onClick={()=>onDetails(item)}>Show details</button></div>
+ </aside>;
 }
 
-function Home({data,onOpen,onAct,onMenu,onShelf}:{data:StoreData;onOpen:(x:StoreItem)=>void;onAct:(x:StoreItem)=>void;onMenu:(x:StoreItem)=>(e:ReactMouseEvent)=>void;onShelf:(s:'girru'|'new')=>void}){
+function Home({data,onOpen,onAct,onMenu,onShelf,onKind}:{data:StoreData;onOpen:(x:StoreItem)=>void;onAct:(x:StoreItem)=>void;onMenu:(x:StoreItem)=>(e:ReactMouseEvent)=>void;onShelf:(s:'girru'|'new')=>void;onKind:(k:StoreKind)=>void}){
  const featured=data.items.find(x=>x.id===data.featured),find=(id:string)=>data.items.find(x=>x.id===id)!;
  const ours=data.collections.find(c=>c.id==='made-by-girru')?.items??[];
  // New in the store: what was added to the catalogues, not the apps that come with Girru (they have their own shelf).
- const shelves:{id:'girru'|'new';title:string;items:StoreItem[]}[]=[{id:'girru',title:'Made by Girru',items:ours.map(find)},{id:'new',title:'New in the store',items:sortStore(data.items.filter(x=>!ours.includes(x.id)),'new').slice(0,6)}];
+ const shelves:{id:'girru'|'new';title:string;items:StoreItem[]}[]=[{id:'girru',title:'Made by Girru',items:ours.map(find)},{id:'new',title:'New in the store',items:sortStore(data.items.filter(x=>!ours.includes(x.id)&&x.kind==='app'),'new').slice(0,6)}];
+ // ST1: skills have no pictures; they are a small shelf under the apps.
+ const skills=sortStore(data.items.filter(x=>x.kind==='skill'&&x.source==='girru'),'new').slice(0,8);
+ const heroCover=featured&&coverOf(featured);
  return <>
-  {featured&&<section className="st-hero" style={{'--tint':TINT[featured.category]??TINT.more} as never} aria-label="Featured app">
+  {featured&&<section className="st-hero" data-cover={heroCover?true:undefined} style={{'--tint':TINT[featured.category]??TINT.more} as never} aria-label="Featured app">
    <div className="st-hero-text"><p className="st-eyebrow">Featured · {sourceChip(featured)}</p><div className="st-hero-name"><StoreIcon item={featured} size={52}/><h3>{itemName(featured)}</h3></div><p>{featured.description||featured.summary}</p>
     <div className="st-hero-actions">{(featured.state==='included'||featured.state==='available')&&<button type="button" className="primary" onClick={()=>onAct(featured)}>{featured.state==='included'?'Open':'Get'}</button>}<Chips item={featured}/><button type="button" className="link-button" onClick={()=>onOpen(featured)}>Details</button></div></div>
-   <div className="st-hero-art" aria-hidden="true">{Array.from({length:7},(_,i)=><span key={i}><i/><i/>{i%3===0&&<i/>}</span>)}</div>
+   {heroCover?<Cover item={featured} size={72}/>:<div className="st-hero-art" aria-hidden="true">{Array.from({length:7},(_,i)=><span key={i}><i/><i/>{i%3===0&&<i/>}</span>)}</div>}
   </section>}
   {shelves.filter(s=>s.items.length).map(s=><section key={s.id} className="st-shelf" aria-label={s.title}><header><h3>{s.title}</h3><button type="button" className="link-button" onClick={()=>onShelf(s.id)}>See all</button></header>
-   <div className="st-cards">{s.items.map(x=><Card key={x.id} item={x} onOpen={onOpen} onMenu={onMenu(x)}/>)}</div></section>)}
+   <div className="st-cards" data-cover>{s.items.map(x=><Card key={x.id} item={x} onOpen={onOpen} onMenu={onMenu(x)} plain={x.kind!=='app'}/>)}</div></section>)}
+  {skills.length>0&&<section className="st-shelf" aria-label="Skills"><header><h3>Skills</h3><button type="button" className="link-button" onClick={()=>onKind('skill')}>See all</button></header>
+   <div className="st-cards">{skills.map(x=><Card key={x.id} item={x} onOpen={onOpen} onMenu={onMenu(x)} plain/>)}</div></section>}
  </>;
 }
 
+function Shot({sha,alt}:{sha:string;alt:string}){
+ const url=useStoreImage(useContext(MediaClient),sha);
+ return <span className="st-shot">{url?<img src={url} alt={alt}/>:null}</span>;
+}
 function AppPage({item,data,onAct,onUpdate,onRemove,onCategory}:{item:StoreItem;data:StoreData;onAct:(x:StoreItem)=>void;onUpdate:()=>void;onRemove:()=>void;onCategory:(id:string)=>void}){
  const category=data.categories.find(c=>c.id===item.category);
  const facts:[string,string][]=[['Maker',item.maker||'Not given'],['From',sourceChip(item)],...(item.version?[['Version',item.version] as [string,string]]:[]),...(item.update?[['Newer version',item.update] as [string,string]]:[]),...(item.updated?[['Updated',item.updated] as [string,string]]:[]),...(item.languages.length?[['Languages',item.languages.join(', ')] as [string,string]]:[]),['Price','Free']];
  const label=includedApp(item)?'Open':item.state==='available'?'Get':null;
+ const shots=(item.images??[]).filter(x=>x.role==='screenshot');
  return <article className="st-app" aria-label={itemName(item)}>
+  {coverOf(item)&&<div className="st-app-cover"><Cover item={item} size={88}/></div>}
   <header className="st-app-head"><StoreIcon item={item} size={88}/><div><h3>{itemName(item)}</h3>
    <p className="st-maker">{item.verified&&<UiIcon name="shield" size={13}/>}{item.maker||sourceChip(item)}</p>
    <p className="st-meta">{category&&<button type="button" className="link-button" onClick={()=>onCategory(category.id)}>{category.title}</button>}<span className="st-chip" data-tone={item.source}>{sourceChip(item)}</span><span>{priceWord(item)}</span>{item.stage==='preview'&&<span className="st-chip" data-tone="preview" title="Not complete yet">In development</span>}</p>{item.plans.length>0&&<ul className="st-plans">{item.plans.map(p=><li key={p} dir="auto">{p}</li>)}</ul>}</div>
    <div className="st-app-actions">{label&&item.state==='installed'?<><button type="button" className="primary" onClick={()=>onAct(item)}>{label}</button>{item.update&&<button type="button" onClick={onUpdate}><UiIcon name="download" size={13}/>Update to {item.update}</button>}<button type="button" onClick={onRemove}>Remove</button></>:label?<button type="button" className="primary" onClick={()=>onAct(item)}>{label}</button>:item.state==='installed'?<><span className="st-chip" data-tone="ok"><UiIcon name="check" size={11}/>Installed</span><button type="button" onClick={onRemove}>Remove</button></>:item.present?<span className="st-chip" data-tone="ok">On this computer</span>:null}</div></header>
   <div className="st-app-body"><div>
    <section><h4>What it does</h4><p>{item.description||item.summary||'No description given.'}</p>{item.state==='elsewhere'&&(item.source==='codex'||item.source==='claude-code'?<p className="st-help">Add it in {item.source==='codex'?'Codex':'Claude Code'} itself. Girru does not copy its keys.</p>:<p className="st-help">The Store has no version of it for this Girru yet. Look again later, or update Girru.</p>)}</section>
+   {shots.length>0&&<section><h4>Pictures</h4><div className="st-shots">{shots.map(s=><Shot key={s.sha256} sha={s.sha256} alt={s.alt}/>)}</div></section>}
    <section><h4>What it asks for</h4>{item.permissions.length?<ul className="st-asks">{item.permissions.map(p=><li key={p}><UiIcon name="shield" size={13}/>{p}</li>)}</ul>:<p className="st-help">Nothing listed.</p>}</section>
   </div><aside>
    <section><h4>Information</h4><dl className="st-facts">{facts.map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></section>

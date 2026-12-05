@@ -15,7 +15,9 @@ export function workspaceAppsResponse(status:number,body:unknown):{items:Workspa
 
 export type StoreState='included'|'installed'|'available'|'elsewhere';
 export type StoreSource='girru'|'claude-code'|'codex';
-export type StoreItem={id:string;kind:string;source:StoreSource;name:string;summary:string;description:string;icon:string|null;maker:string;verified:boolean;version:string|null;updated:string|null;category:string;permissions:string[];worksWith:string[];languages:string[];pricing:'free'|'free_plan'|'paid';plans:string[];stage:'ready'|'preview';state:StoreState;present:boolean;update:string|null;hash:string};
+export type StoreImage={sha256:string;alt:string;role:'cover'|'screenshot'};
+export type StoreMedia={type:'image/jpeg'|'image/png'|'image/webp';data:string};
+export type StoreItem={images:StoreImage[];id:string;kind:string;source:StoreSource;name:string;summary:string;description:string;icon:string|null;maker:string;verified:boolean;version:string|null;updated:string|null;category:string;permissions:string[];worksWith:string[];languages:string[];pricing:'free'|'free_plan'|'paid';plans:string[];stage:'ready'|'preview';state:StoreState;present:boolean;update:string|null;hash:string};
 export type StoreData={schema:1;featured:string|null;collections:{id:string;title:string;items:string[]}[];categories:{id:string;title:string;icon:string}[];items:StoreItem[];limited:string[];storeAsOf:string|null};
 export type StoreChange={ok:true;state:StoreState|'adding';job?:string;restart?:'auto'|'manual';copied?:boolean}|{code:string;message?:string;data?:{table:string;rows:number}[]};
 export type StoreJob={step:'getting'|'checking'|'setting-up'|'adding';done:boolean;received?:number;total?:number;ok?:boolean;message?:string;restart?:'auto'|'manual'}|{code:string};
@@ -24,7 +26,8 @@ export const STORE_PATH:'/api/store';
 export const STORE_INSTALL_PATH:'/api/store/install';
 export const STORE_UNINSTALL_PATH:'/api/store/uninstall';
 export const STORE_PRIVATE_PATH:'/api/store/private';
+export function storeMediaPath(sha:string):string;
 export type PrivateAdd={ok:true;state:'installed';id:string;name:string;restart:'auto'|'manual'}|{code:string;message?:string};
 export function storeRoute(path:string):boolean;
 export function allowedStore(method:string,path:string,body?:unknown):boolean;
-export function storeResponse(path:string,status:number,body:unknown):StoreData|StoreChange|PrivateAdd|{code:string};
+export function storeResponse(path:string,status:number,body:unknown):StoreData|StoreChange|PrivateAdd|StoreMedia|{code:string};

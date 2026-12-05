@@ -33,7 +33,7 @@ test('adding a private app: one folder path, owner only, through the window and 
 
 test('long lists draw one part at a time, with Show more for the keyboard; no page numbers',()=>{
  assert.equal(STORE_PART,40);const view=src('StoreView.tsx');
- assert.match(view,/items\.slice\(0,shown\)\.map/);assert.match(view,/IntersectionObserver/);assert.match(view,/>Show more</);assert.doesNotMatch(view,/Page \d|page \{|of \{pages\}/);
+ assert.match(view,/listed=items\.slice\(0,shown\)/);assert.match(view,/IntersectionObserver/);assert.match(view,/>Show more</);assert.doesNotMatch(view,/Page \d|page \{|of \{pages\}/);
 });
 
 test('the footer has no Apps section; every way to Apps opens Store › My apps',()=>{
