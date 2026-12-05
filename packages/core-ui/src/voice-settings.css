@@ -1,5 +1,5 @@
 /* VOICE-SETTINGS-02: Settings › Voice (boards VS1–VS9). One list, the selected voice on the right. */
-.voice-settings.vs{display:flex;flex-direction:column;gap:10px;min-inline-size:0;max-inline-size:1120px;font-size:13px}
+.voice-settings.vs{display:flex;flex-direction:column;gap:10px;min-inline-size:0;block-size:100%;min-block-size:0;font-size:13px}
 .vs input,.vs select,.vs textarea{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:6px 8px;max-inline-size:100%}
 .vs textarea{min-block-size:58px;resize:vertical;inline-size:100%}
 .vs small,.vs-muted{color:var(--text-3);font-size:11.5px}
@@ -9,9 +9,9 @@
 .vs-title{display:flex;flex-direction:column;gap:2px}.vs-title b{font-size:16px}
 .vs-search{display:flex;align-items:center;gap:6px;inline-size:220px;padding-inline:9px;border-radius:7px;background:color-mix(in srgb,var(--text) 5%,transparent);color:var(--text-3)}
 .app-shell .page-ui .vs .vs-search input{border:0;background:transparent;padding:5px 0;inline-size:100%;box-shadow:none}
-.vs-split{display:grid;grid-template-columns:minmax(0,1fr) 300px;border:1px solid var(--border);border-radius:10px;overflow:hidden;min-block-size:460px}
-.vs-main{display:flex;flex-direction:column;gap:6px;padding:12px;min-inline-size:0}
-.vs-card{display:flex;flex-direction:column;gap:11px;padding:13px 15px;border-radius:10px;background:color-mix(in srgb,var(--text) 3%,transparent);box-shadow:inset 0 0 0 1px var(--border)}
+.vs-split{display:grid;grid-template-columns:minmax(0,1fr) 320px;flex:1;min-block-size:420px;border-block-start:1px solid var(--border)}
+.vs-main{display:flex;flex-direction:column;gap:6px;padding:12px 16px 12px 0;min-inline-size:0;overflow:auto}
+.vs-card{display:flex;flex-direction:column;gap:11px;padding:4px 0 14px;border-block-end:1px solid var(--border)}
 .vs-card-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.vs-card-row.vs-small{font-size:12.5px;gap:18px}
 .vs-who{display:flex;flex-direction:column;gap:2px;min-inline-size:0}.vs-who b{font-size:14px}
 .vs-row-actions,.vs-inline{display:inline-flex;align-items:center;gap:7px}
@@ -32,7 +32,7 @@
 .vs-voice-text>span,.vs-engine-text>span{display:flex;align-items:center;gap:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vs-pill{font-size:10.5px;color:var(--accent);padding:2px 7px;border-radius:9px;background:color-mix(in srgb,var(--accent) 14%,transparent);white-space:nowrap}
 .vs-pad{padding:12px 10px}
-.vs-inspector{display:flex;flex-direction:column;gap:11px;padding:16px;border-inline-start:1px solid var(--border);background:color-mix(in srgb,var(--text) 2%,transparent);min-inline-size:0;overflow:auto}
+.vs-inspector{display:flex;flex-direction:column;gap:11px;padding:16px 0 16px 18px;border-inline-start:1px solid var(--border);min-inline-size:0;overflow:auto}
 .app-shell .page-ui .vs .vs-inspector{display:flex;border-radius:0;box-shadow:none}
 .vs-inspector p{margin:0;font-size:12.5px;line-height:1.55;color:var(--text-2)}
 .vs-insp-head{display:flex;align-items:center;gap:10px}.vs-insp-head b{font-size:14.5px}
@@ -55,7 +55,7 @@
 .vs-recent{display:flex;align-items:center;gap:8px;border:0;background:transparent;color:var(--text-2);font-size:12px;padding:3px 0;text-align:start}
 .app-shell .page-ui .vs .vs-recent{box-shadow:none;min-block-size:0;padding:3px 0}
 .vs-recent small{margin-inline-start:auto}
-.vs-empty{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;padding:70px 20px;border:1px solid var(--border);border-radius:10px}
+.vs-empty{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;padding:70px 20px}
 .vs-empty>b{font-size:16px}
 .vs-empty-icon{display:grid;place-items:center;inline-size:64px;block-size:64px;border-radius:50%;background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
 .vs-chips{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center}
@@ -111,7 +111,7 @@
 .app-shell .page-ui .vs input[role=switch]:checked::before{transform:translateX(15px)}
 @media(prefers-reduced-motion:reduce){.vs-wave[data-on] i,.vs-bar.vs-moving i{animation:none}.app-shell .page-ui .vs input[role=switch]::before{transition:none}}
 /* Narrow window: the inspector moves under the list (VS7). */
-@media(max-width:900px){.vs-split{grid-template-columns:1fr}.vs-inspector{border-inline-start:0;border-block-start:1px solid var(--border)}.vs-search{inline-size:150px}}
+@media(max-width:900px){.vs-split{grid-template-columns:1fr}.vs-main{padding-inline-end:0}.vs-inspector{border-inline-start:0;border-block-start:1px solid var(--border);padding-inline-start:0}.vs-search{inline-size:150px}}
 /* The Settings shell's generic label and button rules are for forms; the voice page draws its own. */
 .app-shell .page-ui .vs label:not(.check){display:inline-flex;align-items:center;gap:8px;max-inline-size:none;font-size:inherit;font-weight:inherit;color:inherit}
 .app-shell .page-ui .vs label.vs-col{display:flex;flex-direction:column;align-items:stretch}
@@ -119,7 +119,8 @@
 .app-shell .page-ui .vs .link-button{box-shadow:none;background:transparent;min-block-size:0;padding:0;color:var(--accent)}
 .app-shell .page-ui .vs button.primary{border-radius:6px;min-block-size:30px;padding:0 14px;display:inline-flex;align-items:center;gap:7px;align-self:flex-start}
 /* Voice is a list + inspector page, so it uses the full settings width (other settings pages stay at 720). */
-.app-shell .preferences-page:has(> .vs){max-inline-size:1120px}
+/* A list and an inspector fill the window, like the other list pages (no frame around them). */
+.app-shell .settings-content[data-pane=voice]>.preferences-page{max-width:none;height:100%;min-height:0}
 .vs-strip>[data-popover-anchor]{position:relative}.vs-strip .dk-popover{inline-size:310px;white-space:normal}
 /* New voice sheet: drawn over the window, outside the settings page. */
 .vs-sheet{display:flex;flex-direction:column;gap:12px;min-inline-size:min(520px,80vw)}
