@@ -140,6 +140,11 @@ export const TOOL_DEFINITIONS = [
     inputSchema:{type:'object',properties:{operation:{type:'string',enum:['status','back_up_now','sync_status','sync_now','places','set_place_folder']},kind:{type:'string',enum:['manual','before_update']},id:{type:'string',pattern:'^[0-9a-f-]{36}$',description:'place id (set_place_folder)'},confirmed:{type:'boolean',const:true,description:'set_place_folder: true only after the owner asked for this exact folder'},folder:{type:'string',maxLength:1024,description:'the new folder (set_place_folder): SFTP a full path like /srv/backups or a folder in the home folder, S3 the folder in the bucket, WebDAV the address on the same server, drive/NAS a full path'}},required:['operation'],additionalProperties:false},
   },
   {
+    name:'workspace_database',title:'Your work online',
+    description:'Owner-session only. Settings › Database: the owner’s work (agents, projects, memory of the app, chats, tasks) can be kept online on the owner’s own server (SFTP) or a mounted folder. The database stays on each computer; every change is sent locked with the owner’s key, and the owner’s other computers bring it in. Read: status (on or off, the server, when the last change was sent and brought, changes waiting, a problem, whether this Girru needs an update, the computers seen) and servers (places that can keep the work online: SFTP and folder places, never a sign-in). check (placeId) signs in and tests that Girru can write there and whether the sign-in is root or sudo. Only on the owner’s explicit instruction: send_now (send what waits and bring other computers’ changes), full_copy (put a fresh locked full copy on the server, for a new computer). Only on the owner’s explicit instruction for that exact server, with confirmed: true: turn_on (placeId: keep the work online there; check it first), own_user (placeId: make a Girru-only user on that server with a root or sudo sign-in; it returns a new place to turn on with), stop (stop keeping the work online; the work here stays). The recovery key is shown only to the owner in Settings › Database and never returned here. A new computer opens the same work when the owner signs in there and presses Allow on a computer they already use; there is no tool for it.',
+    inputSchema:{type:'object',properties:{operation:{type:'string',enum:['status','servers','check','send_now','full_copy','turn_on','own_user','stop']},placeId:{type:'string',pattern:'^[0-9a-f-]{36}$',description:'a place id from servers (check, turn_on, own_user)'},confirmed:{type:'boolean',const:true,description:'turn_on, own_user, stop: true only after the owner asked for this exact step'}},required:['operation'],additionalProperties:false},
+  },
+  {
     name:'skill_library',title:'Skill library',
     description:'Owner-session only. Skills are written guidance (Markdown); they never grant tools, connections or memory. Read: versions (id: current revision only; no historical package claims), list (with which agents use each skill), read (a skill\u2019s files), agent (one agent\u2019s skills), catalogue (Girru\u2019s official catalogue, read only), found (skills the folder scan found on this computer: names, place and state only), look + look_status (find skill packages from coding apps on this computer; nothing there changes), preview (read a found package before adding). Write only on the owner\u2019s explicit instruction: add (a new package from look, after preview, with its hash; it stays unassigned and changes no agent). Giving a skill to an agent, taking it back and updating an installed copy change what agents follow, so the owner does them in the app after its review; this tool refuses them. Adding from Girru\u2019s catalogue needs the owner\u2019s authenticator code, so it is done by the owner in the app only. Adding what the folder scan found is done by the owner in the app. Removing a skill from Girru is not available.',
     inputSchema:{type:'object',properties:{operation:{type:'string',enum:['versions','list','read','agent','catalogue','found','look','look_status','preview','add']},id:{type:'string',maxLength:36,description:'skill id'},agentId:{type:'string',maxLength:128},scanId:{type:'string',maxLength:36},sourceId:{type:'string',maxLength:36},hash:{type:'string',maxLength:64}},required:['operation'],additionalProperties:false},
@@ -395,6 +400,7 @@ export async function callTool(name: string, rawArgs: unknown, deps: HandlerDeps
       case 'run_command': return await runCommandTool(args,deps);
       case 'account_settings': return await accountSettingsTool(args,deps);
       case 'workspace_backups': return await workspaceBackupsTool(args,deps);
+      case 'workspace_database': return await workspaceDatabaseTool(args,deps);
       case 'skill_library': return await skillLibraryTool(args,deps);
       case 'personality_library': return await personalityLibraryTool(args,deps);
       case 'specialty_library': return await specialtyLibraryTool(args,deps);
@@ -754,6 +760,61 @@ async function workspaceBackupsTool(args:Record<string,unknown>,{backend}:Handle
   return ok(said,r);
  }
  throw new InputError(BACKUPS_REFUSED);
+}
+// REMOTE-DB-01: the work kept online on the owner's own server (Settings › Database).
+const DATABASE_REFUSED='This tool reads your work online (status, servers), checks a server (check), and on the owner’s instruction sends now (send_now) or puts a fresh full copy (full_copy); turn_on, own_user and stop need confirmed: true after the owner asked. The recovery key is shown only to the owner in Settings › Database.';
+const isPlaceId=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f-]{36}$/.test(v);
+function onlineWords(v:Record<string,any>):string{
+ if(v.on!==true)return 'Your work is not kept online. The owner links a server in Settings › Database.';
+ const where=record(v.place)&&typeof v.place.label==='string'?` on ${v.place.label}`:'';
+ const at=(t:unknown)=>typeof t==='number'?new Date(t).toISOString():typeof t==='string'?t:'never';
+ const parts=[`Kept online${where}. Last sent ${at(v.lastSentAt)}, last brought ${at(v.lastReceivedAt)}.`];
+ if(typeof v.waiting==='number'&&v.waiting>0)parts.push(`${v.waiting} change${v.waiting===1?'':'s'} waiting to be sent.`);
+ if(v.needsUpdate===true)parts.push('Another computer uses a newer Girru: tell the owner to update this one.');
+ if(typeof v.problem==='string'&&v.problem)parts.push(`The server did not answer: ${v.problem.slice(0,200)} Tell the owner.`);
+ return parts.join(' ');
+}
+function onlineView(r:Record<string,any>):Record<string,unknown>{
+ const place=record(r.place)?{id:text(r.place.id,64),name:text(r.place.label,120),kind:text(r.place.type,16),where:text(r.place.where,300)}:null;
+ const computers=(Array.isArray(r.computers)?r.computers:[]).slice(0,20).map((c:unknown)=>{const x=obj(c);return{id:text(x.id,64),thisComputer:x.me===true,lastAt:typeof x.lastAt==='number'||typeof x.lastAt==='string'?x.lastAt:null};});
+ return{on:r.on===true,place,since:text(r.since,40),sending:r.busy===true,waiting:typeof r.waiting==='number'?r.waiting:0,lastSentAt:r.lastSentAt??null,lastReceivedAt:r.lastReceivedAt??null,problem:text(r.problem,300),needsUpdate:r.needsUpdate===true,computers};
+}
+async function workspaceDatabaseTool(args:Record<string,unknown>,{backend}:HandlerDeps):Promise<ToolCallResult>{
+ const op=args.operation;
+ if(op==='status'){only(args,['operation']);const r=obj(await backend.request('GET','/api/backups/online'));return ok(onlineWords(r),onlineView(r));}
+ if(op==='servers'){
+  only(args,['operation']);
+  const r=obj(await backend.request('GET','/api/backups/destinations'));
+  const servers=(Array.isArray(r.destinations)?r.destinations:[]).map(obj).filter(d=>d.type==='sftp'||d.type==='folder').slice(0,50).map(d=>{const c=obj(d.config);return{id:text(d.id,64),name:text(d.label,120),kind:String(d.type),where:d.type==='sftp'?text(c.host,255):text(c.folder,1024)};});
+  return ok(servers.length?'Places that can keep the work online. Check one before turning on.':'No SFTP or folder place yet; the owner adds one in Settings › Database › Link a server.',{servers});
+ }
+ if(op==='check'){
+  only(args,['operation','placeId']);
+  if(!isPlaceId(args.placeId))throw new InputError('check needs placeId (from servers)');
+  const r=obj(await backend.request('POST','/api/backups/online/check',{placeId:args.placeId}));
+  const power=r.power==='root'||r.power==='sudo';
+  return ok(`Girru can write on ${String(r.label??'that server')}.${power?' The sign-in can do everything on the server; a Girru-only user (own_user) is safer, on the owner’s say.':''}`,{name:text(r.label,120),where:text(r.where,300),power:text(r.power,16)});
+ }
+ if(op==='send_now'){only(args,['operation']);const r=obj(await backend.request('POST','/api/backups/online/send'));return ok(onlineWords(r),onlineView(r));}
+ if(op==='full_copy'){only(args,['operation']);const r=obj(await backend.request('POST','/api/backups/online/full-copy'));return ok('A fresh locked full copy is on the server. '+onlineWords(r),onlineView(r));}
+ if(op==='turn_on'||op==='own_user'){
+  only(args,['operation','placeId','confirmed']);
+  if(!isPlaceId(args.placeId))throw new InputError(`${op} needs placeId (from servers)`);
+  if(args.confirmed!==true)throw new InputError(`${op} needs confirmed: true, only after the owner asked for this exact server`);
+  if(op==='own_user'){
+   const r=obj(await backend.request('POST','/api/backups/online/own-user',{placeId:args.placeId}));
+   return ok('Made a Girru-only user on that server and saved it as a new place. Turn on with that place when the owner says so.',{placeId:text(r.placeId,64)});
+  }
+  const r=obj(await backend.request('POST','/api/backups/online',{placeId:args.placeId}));
+  return ok('Your work is kept online now. Tell the owner to keep the recovery key from Settings › Database somewhere safe. '+onlineWords(r),onlineView(r));
+ }
+ if(op==='stop'){
+  only(args,['operation','confirmed']);
+  if(args.confirmed!==true)throw new InputError('stop needs confirmed: true, only after the owner asked to stop keeping the work online');
+  const r=obj(await backend.request('DELETE','/api/backups/online'));
+  return ok('Your work is no longer kept online; the work on this computer stays as it is.',onlineView(r));
+ }
+ throw new InputError(DATABASE_REFUSED);
 }
 function syncWords(r:Record<string,any>):string{
  if(!record(r.place))return 'Sync is off: no backup place syncs.';
