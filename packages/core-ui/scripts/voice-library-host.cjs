@@ -2,6 +2,7 @@
 const path=require('node:path'),os=require('node:os'),fs=require('node:fs/promises');
 const {pathToFileURL}=require('node:url');
 const {randomUUID}=require('node:crypto');
+const {checkComputer,recommend}=require('./voice-fit.cjs');
 /** Owned GenVR voice library, reused without copying the owner's samples or model weights. */
 function createVoiceLibrary({packageRoot,env=process.env,blocked=()=>false,portableService}={}){
  const directory=path.resolve(env.DPRO_GENVR_VOICES||path.join(os.homedir(),'.genvr/voices'));
@@ -10,11 +11,29 @@ function createVoiceLibrary({packageRoot,env=process.env,blocked=()=>false,porta
  const prefsFile=path.join(directory,'girru-settings.json');
  const prefs=async()=>{try{return JSON.parse(await fs.readFile(prefsFile,'utf8'));}catch(e){if(e.code==='ENOENT')return {};throw e;}};
  const updatePrefs=(owner,value)=>{const work=mutation.then(async()=>{const data=await prefs();data[owner]={...data[owner],...value};await fs.mkdir(directory,{recursive:true,mode:0o700});const temp=prefsFile+'.'+randomUUID()+'.tmp';await fs.writeFile(temp,JSON.stringify(data),{mode:0o600,flag:'wx'});await fs.rename(temp,prefsFile);});mutation=work.catch(()=>{});return work;};
+ let computerAt=0,computerCache;const computerNow=()=>{if(!computerCache||Date.now()-computerAt>60000){computerAt=Date.now();computerCache=checkComputer().catch(()=>({platform:process.platform,arch:process.arch,appleChip:'',memoryGB:0,graphics:null,freeGB:0}));}return computerCache;};
  const ensure=()=>pending??=(async()=>{const {createLocalVoice}=await import(pathToFileURL(path.join(packageRoot,'scripts/voice-engine/local-voice.mjs')).href);service=createLocalVoice({directory,python:require('./voice-runtime.cjs').voicePython(env),modelCache:path.resolve(env.DPRO_GENVR_VOICE_MODELS||path.join(os.homedir(),'.genvr/voice-models')),generated:async(a,sessionId,projectId)=>(sessionId||projectId)&&generatedSink?generatedSink(a,sessionId,projectId):({mime:'audio/wav',data:a.data})});return service;})();
  async function call(owner,input){
   if(!owner)throw Object.assign(Error('forbidden'),{code:'forbidden'});
   const voice=await ensure();
-  if(!input){const [catalog,library,recordings,p,extra]=await Promise.all([voice.call({action:'models'}),voice.call({action:'voices'}),voice.call({action:'recordings'}),prefs(),portable.models()]);const engineId=p[owner]?.engineId??'';return {...catalog,models:[...catalog.models.map(m=>({...m,compatible:m.platforms.includes(process.platform+'-'+process.arch),runtimeAvailable:catalog.runtimeConfigured,defaultable:m.id==='chatterbox-multilingual-v3',features:m.voiceDesign?['Voice design from a description']:['Text to speech','Voice cloning'],note:'Apple Silicon MLX runtime.'})),...extra],voices:[...library.voices,...extra.flatMap(m=>portable.presets(m.id))],recordings:recordings.recordings,engineId,selectedVoiceId:p[owner]?.voiceId??library.assignments['girru:'+owner+':main']??'',readAloud:p[owner]?.readAloud??false,language:p[owner]?.language??'auto'};}
+  if(!input){const [catalog,library,recordings,p,extra,computer]=await Promise.all([voice.call({action:'models'}),voice.call({action:'voices'}),voice.call({action:'recordings'}),prefs(),portable.models(),computerNow()]);const mine=p[owner]??{},engineId=mine.engineId??'',language=mine.language??'auto';
+   const yourLanguages=Array.isArray(mine.languages)&&mine.languages.length?mine.languages:['en',...(language!=='auto'&&language!=='en'?[language]:[])];
+   const fitted=recommend([...catalog.models.map(m=>({...m,compatible:m.platforms.includes(process.platform+'-'+process.arch),runtimeAvailable:catalog.runtimeConfigured,defaultable:m.id==='chatterbox-multilingual-v3',features:m.voiceDesign?['Voice design from a description']:['Text to speech','Voice cloning'],note:'Apple Silicon MLX runtime.'})),...extra],computer,yourLanguages);
+   const all=[...library.voices,...extra.flatMap(m=>portable.presets(m.id))],forgotten=mine.forgotten??{},names=mine.names??{};
+   const copies=(mine.copies??[]).flatMap(c=>{const of=all.find(v=>v.id===c.of);return of?[{...of,id:c.id,name:c.name,sourceId:of.id}]:[];});
+   const voices=[...all,...copies].map(v=>names[v.id]?{...v,name:names[v.id]}:v);
+   const selected=mine.voiceId??library.assignments['girru:'+owner+':main']??'';
+   return {...catalog,models:fitted.models,recommendedEngine:fitted.recommendedEngine,computer,yourLanguages,voices:voices.filter(v=>!forgotten[v.id]),forgottenVoices:voices.filter(v=>forgotten[v.id]).map(v=>({id:v.id,name:v.name,forgottenAt:forgotten[v.id].at})),recordings:recordings.recordings,engineId,selectedVoiceId:forgotten[selected]?'':selected,readAloud:mine.readAloud??false,language};}
+  if(input.action==='languages'){await updatePrefs(owner,{languages:[...new Set(input.languages)]});return {ok:true};}
+  if(['rename','forget','restore','duplicate'].includes(input.action)){
+   const state=await call(owner),mine=(await prefs())[owner]??{};
+   const v=input.action==='restore'?mine.forgotten?.[input.voiceId]&&{id:input.voiceId}:state.voices.find(v=>v.id===input.voiceId);if(!v)throw Error('invalid_voice');
+   if(input.action==='rename'){await updatePrefs(owner,{names:{...mine.names,[v.id]:input.name.trim()}});return {ok:true};}
+   if(input.action==='forget'){const wasSelected=state.selectedVoiceId===v.id;await updatePrefs(owner,{forgotten:{...mine.forgotten,[v.id]:{at:new Date().toISOString(),wasSelected}},...(wasSelected?{voiceId:''}:{})});return {ok:true};}
+   if(input.action==='restore'){const {[v.id]:was,...rest}=mine.forgotten;await updatePrefs(owner,{forgotten:rest,...(was.wasSelected&&!mine.voiceId?{voiceId:v.id}:{})});return {ok:true};}
+   const copies=mine.copies??[];if(copies.length>=100)throw Error('library_full');
+   const copy={id:'copy-'+randomUUID(),of:v.sourceId??v.id,name:(v.name+' copy').slice(0,80)};await updatePrefs(owner,{copies:[...copies,copy]});return {voiceId:copy.id};
+  }
   if(input.action==='default_engine'){
    const state=await call(owner);const m=state.models.find(m=>m.id===input.model);if(!m?.compatible||!m.installed||!m.runtimeAvailable||!m.defaultable)throw Error('model_missing');
    const current=state.voices.find(v=>v.id===state.selectedVoiceId),matches=v=>input.model==='chatterbox-torch'?v.model==='chatterbox-multilingual-v3'||v.model===input.model:v.model===input.model;
@@ -26,7 +45,7 @@ function createVoiceLibrary({packageRoot,env=process.env,blocked=()=>false,porta
    const model=v.model==='chatterbox-multilingual-v3'&&state.engineId==='chatterbox-torch'?'chatterbox-torch':v.model;
    const m=state.models.find(m=>m.id===model);if(!m?.installed||!m.runtimeAvailable||!m.compatible)throw Error('model_missing');
    if(v.authorization==='built-in'){await updatePrefs(owner,{engineId:model,voiceId:v.id});return {voiceId:v.id};}
-   await voice.call({...input,projectId:'girru:'+owner,target:'main'});await updatePrefs(owner,{engineId:model,voiceId:v.id});return {voiceId:v.id};
+   await voice.call({...input,voiceId:v.sourceId??v.id,projectId:'girru:'+owner,target:'main'});await updatePrefs(owner,{engineId:model,voiceId:v.id});return {voiceId:v.id};
   }
   if(input.action==='job'&&portable.has(input.jobId))return portable.job(owner,input.jobId);
   if(input.action==='audio'&&portable.has(input.audioId))return portable.audio(owner,input.audioId);
@@ -35,8 +54,8 @@ function createVoiceLibrary({packageRoot,env=process.env,blocked=()=>false,porta
    const state=await call(owner),v=state.voices.find(v=>v.id===input.voiceId);if(!v)throw Error('invalid_voice');
    const model=v.model==='chatterbox-multilingual-v3'&&state.engineId==='chatterbox-torch'?'chatterbox-torch':v.model;
    if(portable.owns(model)){
-    let reference;if(v.authorization!=='built-in'){reference=await fs.realpath(path.join(directory,v.id+'.wav'));const parent=await fs.realpath(directory);if(!reference.startsWith(parent+path.sep))throw Error('invalid_reference');}
-    const request={...input,action:'speak',model,text:input.text??require('../src/speech-language.js').sampleSentence(v.language),language:input.language??v.language??'en'};
+    let reference;if(v.authorization!=='built-in'){reference=await fs.realpath(path.join(directory,(v.sourceId??v.id)+'.wav'));const parent=await fs.realpath(directory);if(!reference.startsWith(parent+path.sep))throw Error('invalid_reference');}
+    const request={...input,voiceId:v.sourceId??v.id,action:'speak',model,text:input.text??require('../src/speech-language.js').sampleSentence(v.language),language:input.language??v.language??'en'};
     if((await voice.call({action:'models'})).busy)throw Error('voice_busy');return portable.start(owner,request,reference);
    }
   }
@@ -44,6 +63,7 @@ function createVoiceLibrary({packageRoot,env=process.env,blocked=()=>false,porta
   if(input.action==='job'&&jobs.get(input.jobId)!==owner)throw Object.assign(Error('forbidden'),{code:'forbidden'});
   if(['design','speak','install','remove','prepare_previews','preview_demo'].includes(input.action)&&blocked())throw Object.assign(Error('voice_busy'),{code:'voice_busy'});
   if(portable.isBusy()&&['design','speak','install','remove','prepare_previews','preview_demo'].includes(input.action))throw Error('voice_busy');
+  if(typeof input.voiceId==='string'&&input.voiceId.startsWith('copy-')){const v=(await call(owner)).voices.find(v=>v.id===input.voiceId);if(!v)throw Error('invalid_voice');input={...input,voiceId:v.sourceId};}
   const args={...input,...(input.action==='assign'?{projectId:'girru:'+owner,target:'main'}:{}),...(input.action==='speak'?{preview:false}:{} )};
   if(input.action==='preview_demo')args.model='chatterbox-multilingual-v3';
   const result=await voice.call(args);
@@ -57,6 +77,7 @@ function createVoiceLibrary({packageRoot,env=process.env,blocked=()=>false,porta
   if(!input)return {available:!!m?.compatible&&m.installed&&m.runtimeAvailable,voices,selectedVoiceId:state.selectedVoiceId,readAloud:state.readAloud,language:state.language,languages:m?.languages??[]};
   if(input.action==='speak'&&!state.engineId)throw Error('voice_not_selected');
   if(input.action==='speak'&&portable.owns(state.engineId)){if(!voices.some(v=>v.id===input.voiceId))throw Error('invalid_voice');const j=await call(owner,{...input,action:'speak'});return {id:j.id,status:j.status==='running'?'working':j.status};}
+  if(typeof input.voiceId==='string'&&input.voiceId.startsWith('copy-')){const v=voices.find(v=>v.id===input.voiceId);if(!v)throw Error('invalid_voice');input={...input,voiceId:v.sourceId};}
   return legacy.call(owner,input);
  }
  return {call,chatCall,shared(generated){generatedSink=generated;return ensure();},async isBusy(){if(!service)return false;return portable.isBusy()||(await service.call({action:'models'})).busy===true;},close(){portable.close();service?.close();jobs.clear();}};
