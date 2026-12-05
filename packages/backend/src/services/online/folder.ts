@@ -14,6 +14,17 @@ import path from 'node:path';
 import type { SftpSession } from '../net/sftp-client.js';
 import { MAX_SEALED } from './seal.js';
 
+/** Read one open file, refusing it when it is larger than any real locked file (size and bytes from the same handle). */
+function readCapped(fd: number): Buffer | null {
+  const size = fs.fstatSync(fd).size;
+  if (size > MAX_SEALED) throw new Error('online_file_too_large');
+  const buf = Buffer.alloc(size + 1);
+  let n = 0, got: number;
+  while (n < buf.length && (got = fs.readSync(fd, buf, n, buf.length - n, null)) > 0) n += got;
+  // Still being written (it grew while read): try again next round.
+  return n > size ? null : buf.subarray(0, n);
+}
+
 export interface OnlineFolder {
   put(rel: string, data: Buffer): Promise<void>;
   /** null when the file is not there. */
@@ -43,11 +54,9 @@ export function localFolder(root: string): OnlineFolder {
       fs.renameSync(tmp, file);
     },
     async get(rel) {
-      try {
-        const file = abs(rel);
-        if (fs.statSync(file).size > MAX_SEALED) throw new Error('online_file_too_large');
-        return fs.readFileSync(file);
-      } catch (e) { if (e instanceof Error && e.message === 'online_file_too_large') throw e; return null; }
+      let fd: number;
+      try { fd = fs.openSync(abs(rel), fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0)); } catch { return null; }
+      try { return readCapped(fd); } finally { fs.closeSync(fd); }
     },
     async list(rel) { try { return fs.readdirSync(abs(rel)).filter(n => !n.endsWith('.part')); } catch { return []; } },
     async remove(rel) { fs.rmSync(abs(rel), { force: true }); },
@@ -82,8 +91,8 @@ export function sftpFolder(session: SftpSession, baseDir: string): OnlineFolder 
       const f = tmp();
       try {
         await session.get(r, f);
-        if (fs.statSync(f).size > MAX_SEALED) throw new Error('online_file_too_large');
-        return fs.readFileSync(f);
+        const fd = fs.openSync(f, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
+        try { return readCapped(fd); } finally { fs.closeSync(fd); }
       } catch (e) { if (e instanceof Error && e.message === 'online_file_too_large') throw e; return null; }
       finally { fs.rmSync(f, { force: true }); }
     },
