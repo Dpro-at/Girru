@@ -18,7 +18,7 @@ import type { FastifyInstance } from 'fastify';
 import { actorOf } from '../../auth/auth-gate.js';
 import { actorOrReply, requireOwner } from '../../repositories/scope.js';
 import { validAgentFileId } from '../../services/agent-files.js';
-import { AvatarError, MAX_LAYER_SET_BYTES, MAX_MODEL_BYTES, addAvatar, avatarPicture, avatarStatus, bringBackAvatarVersion, expressionNow, forgetAvatarVersion, removeAvatar, showExpression, useAvatarVersion } from '../../services/agent-avatar.js';
+import { AvatarError, MAX_LAYER_SET_BYTES, MAX_MODEL_BYTES, addAvatar, avatarPicture, avatarStatus, bringBackAvatarVersion, expressionNow, forgetAvatarVersion, removeAvatar, setAvatarView, showExpression, useAvatarVersion } from '../../services/agent-avatar.js';
 import { giveRandomAvatar, libraryCover, listLibrary, useLibraryAvatar } from '../../services/avatar-library.js';
 
 const KEYS: Record<string, string[]> = {
@@ -30,6 +30,7 @@ const KEYS: Record<string, string[]> = {
   use_library: ['action', 'avatar'],
   random: ['action', 'gender'],
   expression: ['action', 'expression', 'seconds'],
+  view: ['action', 'view'],
 };
 /** The largest upload (a 20 MB model or a 15 MB layer set) as base64 JSON, with room for the rest of the body. */
 export const AVATAR_BODY_LIMIT = Math.ceil(Math.max(MAX_MODEL_BYTES, MAX_LAYER_SET_BYTES) / 3) * 4 + 64 * 1024;
@@ -65,6 +66,7 @@ export async function agentAvatarRoutes(fastify: FastifyInstance) {
       if (action === 'use_library') return reply.code(201).send(await useLibraryAvatar(id, b.avatar));
       if (action === 'random') { const r = await giveRandomAvatar(id, b.gender); return { given: r.given, status: r.status }; }
       if (action === 'expression') return showExpression(id, b.expression, b.seconds);
+      if (action === 'view') return await setAvatarView(id, b.view);
       return await bringBackAvatarVersion(id, b.version);
     } catch (error) { return fail(reply, error); }
   });

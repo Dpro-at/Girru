@@ -82,3 +82,14 @@ test('AV11/AV12: gallery reads, show_expression needs no confirmation, use_avata
  assert.equal(u.data.previous,V);assert.equal(u.data.version.from,'mira');
  assert.deepEqual(calls.filter(c=>c.method==='POST').map(c=>c.body),[{action:'expression',expression:'smile',seconds:4},{action:'expression',expression:null},{action:'use_library',avatar:'mira'}]);
 });
+
+test('AV14: set_view needs confirmation and a known view, answers with the previous view',async()=>{
+ const calls=[];const backend={request:async(method,path,body)=>{calls.push({method,path,body});
+  if(path==='/api/auth/me')return {user:{role:'owner',status:'active'}};
+  return {previousView:'half',status:{current:null,view:body.view,versions:[],forgotten:[]}};}};
+ await assert.rejects(()=>workspaceAvatarTool({operation:'set_view',agentId:'mira',view:'full'},backend),/confirmed/);
+ await assert.rejects(()=>workspaceAvatarTool({operation:'set_view',agentId:'mira',view:'legs',confirmed:true},backend),/view/);
+ const r=await workspaceAvatarTool({operation:'set_view',agentId:'mira',view:'full',confirmed:true},backend);
+ assert.equal(r.data.previousView,'half');assert.equal(r.data.status.view,'full');
+ assert.deepEqual(calls.filter(c=>c.method==='POST').map(c=>c.body),[{action:'view',view:'full'}]);
+});

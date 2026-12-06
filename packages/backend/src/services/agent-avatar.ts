@@ -68,9 +68,14 @@ export interface AvatarVersion {
 }
 export interface AvatarInfo { source: string; name: string; type: string; gender: string; framing: string; style: string; expressions: { id: string; label: string; talk: boolean }[] }
 interface Forgotten { id: string; forgottenAt: number; version: AvatarVersion }
-interface State { current: string | null; versions: AvatarVersion[]; forgotten: Forgotten[] }
+/** How much of the avatar shows: the face, half the body, or the whole body (only when the avatar has a full-body view). */
+export const AVATAR_VIEWS = ['head', 'half', 'full'] as const;
+export type AvatarView = typeof AVATAR_VIEWS[number];
+interface State { current: string | null; versions: AvatarVersion[]; forgotten: Forgotten[]; view?: AvatarView }
 export interface AvatarStatus {
   current: AvatarVersion | null;
+  /** The owner's choice for this agent; the player falls back to the nearest view the avatar has. Default half. */
+  view: AvatarView;
   versions: AvatarVersion[];
   forgotten: { id: string; label: string; kind: AvatarKind; forgottenAt: string }[];
 }
@@ -168,7 +173,8 @@ async function readState(root: string): Promise<State> {
     const versions = Array.isArray(v.versions) ? v.versions.filter(validVersion) : [];
     const forgotten = Array.isArray(v.forgotten) ? v.forgotten.filter((f: any) => f && VERSION.test(f.id) && typeof f.forgottenAt === 'number' && validVersion(f.version)) : [];
     const current = typeof v.current === 'string' && versions.some((x: AvatarVersion) => x.id === v.current) ? v.current : null;
-    return { current, versions, forgotten };
+    const view = AVATAR_VIEWS.includes(v.view) ? v.view as AvatarView : undefined;
+    return { current, versions, forgotten, ...(view ? { view } : {}) };
   } catch { return { current: null, versions: [], forgotten: [] }; }
 }
 const writeState = (root: string, s: State) => writeAtomic(root, 'avatar.json', JSON.stringify(s));
@@ -192,6 +198,7 @@ async function clearExpired(f: { root: string; forgotten: string }, s: State): P
 }
 const view = (s: State): AvatarStatus => ({
   current: s.versions.find(v => v.id === s.current) ?? null,
+  view: s.view ?? 'half',
   versions: [...s.versions].sort((a, b) => b.id.localeCompare(a.id)),
   forgotten: [...s.forgotten].sort((a, b) => b.forgottenAt - a.forgottenAt).map(x => ({ id: x.id, label: x.version.label, kind: x.version.kind, forgottenAt: new Date(x.forgottenAt).toISOString() })),
 });
@@ -283,6 +290,19 @@ export async function useAvatarVersion(agentId: string, versionId: unknown): Pro
     s.current = versionId;
     await writeState(f.root, s);
     return { previous, status: view(s) };
+  });
+}
+
+/** Sets how much of the avatar shows for this agent (head, half or full). Returns the previous view (for Undo). */
+export async function setAvatarView(agentId: string, value: unknown): Promise<{ previousView: AvatarView; status: AvatarStatus }> {
+  if (typeof value !== 'string' || !(AVATAR_VIEWS as readonly string[]).includes(value)) throw new AvatarError(400, 'invalid_view');
+  return locked(agentId, async () => {
+    const f = await folders(agentId);
+    const s = await readState(f.root);
+    const previousView = s.view ?? 'half';
+    s.view = value as AvatarView;
+    await writeState(f.root, s);
+    return { previousView, status: view(s) };
   });
 }
 

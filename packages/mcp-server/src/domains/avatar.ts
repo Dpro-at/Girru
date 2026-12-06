@@ -17,20 +17,21 @@ const EXPRESSIONS=['smile','happy','laugh','thinking','surprised','shy','sad','w
 const LIBRARY_ID=/^(?=[a-z0-9-]{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const CHANGES:Record<string,string[]>={
  use_version:['agentId','version'],remove:['agentId'],forget_version:['agentId','version'],bring_back:['agentId','version'],
- import_file:['agentId','path','label'],use_avatar:['agentId','avatar'],
+ import_file:['agentId','path','label'],use_avatar:['agentId','avatar'],set_view:['agentId','view'],
 };
+const VIEWS=['head','half','full'];
 const OPTIONAL:Record<string,string[]>={import_file:['label'],show_expression:['seconds']};
 
 export const workspaceAvatarDefinition={
  name:'workspace_avatar',title:'Agent avatars',
- description:'Owner-session only. Everything on Settings › Avatar: list (the owner’s agents and the avatar each one uses), status (one agent: the avatar in use, every kept version, forgotten versions), gallery (our avatars from the Girru Store on this computer: id, name, type 2d-layers/3d, gender, framing, style, expressions; usable=true can be used now), show_expression (agentId, expression: smile, happy, laugh, thinking, surprised, shy, sad, worried, angry, wink or normal; seconds 1–60, default 6 — shows that feeling on the agent’s face while it talks; nothing is saved, no confirmation needed). On the owner’s explicit instruction (confirmed: true) change it: use_avatar (avatar: a gallery id; it becomes a new version in use, the previous one stays for undo), On the owner’s explicit instruction (confirmed: true) change it: import_file (path: an absolute path on this computer — a PNG, JPEG or WebP picture up to 2.5 MB, a GLB or VRM 3D model up to 20 MB, or a folder of transparent PNG/WebP layers named by the layer kit such as face.png, eyes_open.png, mouth_open.png; the new avatar is put in use and the previous one stays as a version), use_version (put a kept version back in use — this is also how to undo), remove (the agent shows its letter again; every version is kept), forget_version (hides a version; bring_back returns it within 30 days). Every change answers with the version that was in use before, so it can be undone.',
+ description:'Owner-session only. Everything on Settings › Avatar: list (the owner’s agents and the avatar each one uses), status (one agent: the avatar in use, every kept version, forgotten versions), gallery (our avatars from the Girru Store on this computer: id, name, type 2d-layers/3d, gender, framing, style, expressions; usable=true can be used now), show_expression (agentId, expression: smile, happy, laugh, thinking, surprised, shy, sad, worried, angry, wink or normal; seconds 1–60, default 6 — shows that feeling on the agent’s face while it talks; nothing is saved, no confirmation needed). On the owner’s explicit instruction (confirmed: true) change it: use_avatar (avatar: a gallery id; it becomes a new version in use, the previous one stays for undo), On the owner’s explicit instruction (confirmed: true) change it: import_file (path: an absolute path on this computer — a PNG, JPEG or WebP picture up to 2.5 MB, a GLB or VRM 3D model up to 20 MB, or a folder of transparent PNG/WebP layers named by the layer kit such as face.png, eyes_open.png, mouth_open.png; the new avatar is put in use and the previous one stays as a version), use_version (put a kept version back in use — this is also how to undo), remove (the agent shows its letter again; every version is kept), forget_version (hides a version; bring_back returns it within 30 days), set_view (view: head, half or full — how much of the avatar shows for this agent in the app; full only shows the whole body when the avatar has a full-body view, otherwise the app shows the nearest view it has). Every change answers with the version that was in use before, so it can be undone.',
  inputSchema:{type:'object',additionalProperties:false,required:['operation'],properties:{
   operation:{type:'string',enum:[...Object.keys(READS),...Object.keys(CHANGES)]},
   agentId:{type:'string',maxLength:128},version:{type:'string',pattern:VERSION.source},
   path:{type:'string',maxLength:4096,description:'Absolute path of a picture, a GLB/VRM model or a folder of layer pictures on this computer.'},
   label:{type:'string',maxLength:80},confirmed:{type:'boolean'},
   avatar:{type:'string',maxLength:64,description:'A gallery avatar id.'},
-  expression:{type:'string',enum:EXPRESSIONS},seconds:{type:'number',minimum:1,maximum:60},
+  expression:{type:'string',enum:EXPRESSIONS},view:{type:'string',enum:VIEWS},seconds:{type:'number',minimum:1,maximum:60},
  }},
 };
 
@@ -78,7 +79,7 @@ async function importBody(path:string,label:unknown):Promise<Any>{
 }
 
 const summary=(v:Any|null|undefined)=>v?{id:v.id,kind:v.kind,label:v.label,createdAt:v.createdAt,format:v.format,...(v.parts?{parts:v.parts}:{}),...(v.missing?.length?{missing:v.missing}:{}),...(v.info?{from:v.info.source,expressions:(v.info.expressions??[]).map((e:Any)=>e.id)}:{})}:null;
-const statusOut=(s:Any)=>({current:summary(s.current),versions:((s.versions??[]) as Any[]).map(summary),forgotten:((s.forgotten??[]) as Any[]).map(f=>({id:f.id,kind:f.kind,label:f.label,forgottenAt:f.forgottenAt}))});
+const statusOut=(s:Any)=>({current:summary(s.current),view:VIEWS.includes(s.view)?s.view:'half',versions:((s.versions??[]) as Any[]).map(summary),forgotten:((s.forgotten??[]) as Any[]).map(f=>({id:f.id,kind:f.kind,label:f.label,forgottenAt:f.forgottenAt}))});
 
 export async function workspaceAvatarTool(args:Record<string,unknown>,backend:BackendClient){
  const op=String(args.operation??'');
@@ -92,6 +93,7 @@ export async function workspaceAvatarTool(args:Record<string,unknown>,backend:Ba
  if(args.label!==undefined&&(typeof args.label!=='string'||args.label.length>80))throw bad('label is text of at most 80 characters');
  if(args.avatar!==undefined&&(typeof args.avatar!=='string'||!LIBRARY_ID.test(args.avatar)))throw bad('Unknown gallery avatar');
  if(args.expression!==undefined&&(typeof args.expression!=='string'||!EXPRESSIONS.includes(args.expression)))throw bad('Unknown expression');
+ if(args.view!==undefined&&(typeof args.view!=='string'||!VIEWS.includes(args.view)))throw bad('view is head, half or full');
  if(args.seconds!==undefined&&(typeof args.seconds!=='number'||!(args.seconds>=1&&args.seconds<=60)))throw bad('seconds is 1 to 60');
  if(CHANGES[op]&&args.confirmed!==true)throw new BackendError('Changing an avatar needs the owner’s explicit instruction (confirmed: true)',400);
  const me=await backend.request('GET','/api/auth/me') as any;
@@ -124,6 +126,7 @@ export async function workspaceAvatarTool(args:Record<string,unknown>,backend:Ba
  case 'use_version':{const r=await post({action:'use',version:args.version});return {message:'This version is in use now.',data:{previous:r.previous??null,status:statusOut(r.status??{})}};}
  case 'remove':{const r=await post({action:'remove'});return {message:'The agent shows its letter now; every version is kept (use_version brings one back).',data:{previous:r.previous??null,status:statusOut(r.status??{})}};}
  case 'forget_version':{const r=await post({action:'forget',version:args.version});return {message:'Forgotten. bring_back returns it within 30 days.',data:{wasInUse:!!r.wasInUse,status:statusOut(r.status??{})}};}
+ case 'set_view':{const r=await post({action:'view',view:args.view});return {message:'Shown this way now. set_view with previousView undoes it.',data:{previousView:r.previousView??'half',status:statusOut(r.status??{})}};}
  case 'bring_back':{const r=await post({action:'bring_back',version:args.version});return {message:'Back in the versions (not put in use).',data:{status:statusOut(r.status??{})}};}
  }
  throw bad('Unknown avatar operation');

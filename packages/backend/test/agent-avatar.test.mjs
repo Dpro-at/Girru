@@ -114,6 +114,16 @@ test('remove keeps every version; forget hides one for 30 days and bring back re
   await assert.rejects(av.useAvatarVersion('mira', '../../x'), e => e.code === 'invalid_version');
 });
 
+test('AV14: the view is saved per agent, half by default, with the previous view for undo', async () => {
+  assert.equal((await av.avatarStatus('viewer')).view, 'half');
+  const r = await av.setAvatarView('viewer', 'full');
+  assert.equal(r.previousView, 'half');
+  assert.equal(r.status.view, 'full');
+  assert.equal((await av.avatarStatus('viewer')).view, 'full');
+  assert.equal((await av.avatarStatus('other-agent')).view, 'half');
+  await assert.rejects(() => av.setAvatarView('viewer', 'legs'), e => e.code === 'invalid_view');
+});
+
 test('a link planted as the avatar folder is refused', async () => {
   const agentDir = join(root, 'agents', 'linky');
   await fs.mkdir(agentDir, { recursive: true, mode: 0o700 });

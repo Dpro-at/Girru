@@ -1,7 +1,8 @@
 // AVATAR-01 (boards AV4, AV6, AV7): an agent's face wherever it shows. A 2D layer set is played by
 // Girru's own player: it blinks, breathes (no side-to-side sway: the owner asked for a still face) and its
 // mouth follows the agent's voice (lip-sync.ts). One picture is shown as it is and breathes; a 3D model
-// shows its cube until the 3D view comes; no avatar shows the agent's letter.
+// shows its cube until the 3D view comes; no avatar shows the agent's letter. Large faces show the owner's
+// choice of view (head, half or full, AV14); small faces keep the half view.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { SessionClient } from './session';
 import { Avatar } from './desktop-ui';
@@ -11,7 +12,9 @@ import { mouthPart, nextBlinkDelay, nextMouth, previewLevel, speech } from './li
 import type { Mouth } from './lip-sync';
 
 type Version = { id: string; kind: 'picture' | 'layers' | 'model'; parts?: string[]; info?: { expressions?: { id: string; label: string; talk?: boolean }[] } | null };
-export type LoadedAvatar = { version: Version | null; images: Record<string, string> };
+/** How much of the avatar shows (Settings › Avatar › Show, MCP set_view): the face, half the body or the whole body. */
+export type AvatarView = 'head' | 'half' | 'full';
+export type LoadedAvatar = { version: Version | null; images: Record<string, string>; view?: AvatarView };
 
 /** Tells every face of this agent to read its avatar again (after a change in Settings or by an agent). */
 export const AVATAR_CHANGED = 'girru-avatar-changed';
@@ -28,13 +31,14 @@ export function loadAvatar(client: SessionClient, agentId: string, fresh = false
   const hit = loaded.get(agentId); if (hit && !fresh) return hit;
   const work = (async (): Promise<LoadedAvatar> => {
     const r = await client.request({ method: 'GET', path: avatarPath(agentId) } as never);
-    const version = r.status === 200 ? ((r.body as { current?: Version | null } | null)?.current ?? null) : null;
-    if (!version || version.kind === 'model') return { version, images: {} };
-    if (version.kind === 'picture') return { version, images: { picture: await picture(client, agentId, version.id) } };
+    const body = r.status === 200 ? (r.body as { current?: Version | null; view?: AvatarView } | null) : null;
+    const version = body?.current ?? null, view = body?.view ?? 'half';
+    if (!version || version.kind === 'model') return { version, images: {}, view };
+    if (version.kind === 'picture') return { version, images: { picture: await picture(client, agentId, version.id) }, view };
     const parts = (version.parts ?? []).filter(p => p !== 'preview');
     const images: Record<string, string> = {};
     await Promise.all(parts.map(async p => { const src = await picture(client, agentId, version.id, p).catch(() => ''); if (src) images[p] = src; }));
-    return { version, images };
+    return { version, images, view };
   })();
   loaded.set(agentId, work); if (loaded.size > 60) loaded.delete(loaded.keys().next().value as string);
   work.catch(() => loaded.delete(agentId));
@@ -54,6 +58,56 @@ function useAvatar(client: SessionClient | null, agentId: string): LoadedAvatar 
   return value;
 }
 
+/** A box on the kit's canvas, in fractions of its width and height. */
+type Box = { x: number; y: number; w: number; h: number };
+type Shape = { aspect: number; face: Box | null };
+const shapes = new Map<string, Promise<Shape>>();
+/** The canvas shape of a layer kit and where its face is (from the face layer's opaque pixels), read once per kit. */
+function kitShape(images: Record<string, string>): Promise<Shape> {
+  const src = images.face ?? images.body ?? Object.values(images)[0] ?? '';
+  const hit = shapes.get(src); if (hit) return hit;
+  const work = new Promise<Shape>(resolve => {
+    const img = new Image();
+    img.onerror = () => resolve({ aspect: 1, face: null });
+    img.onload = () => {
+      const aspect = img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 1;
+      let face: Box | null = null;
+      if (images.face) try {
+        const w = 96, h = Math.max(1, Math.round(w / aspect)), c = document.createElement('canvas'); c.width = w; c.height = h;
+        const g = c.getContext('2d'); g?.drawImage(img, 0, 0, w, h);
+        const a = g?.getImageData(0, 0, w, h).data;
+        let x0 = w, y0 = h, x1 = -1, y1 = -1;
+        if (a) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (a[(y * w + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        if (x1 > x0 && y1 > y0) face = { x: x0 / w, y: y0 / h, w: (x1 - x0 + 1) / w, h: (y1 - y0 + 1) / h };
+      } catch { face = null; }
+      resolve({ aspect, face });
+    };
+    img.src = src;
+  });
+  shapes.set(src, work); if (shapes.size > 60) shapes.delete(shapes.keys().next().value as string);
+  return work;
+}
+/** The part of the canvas a view shows. A full view needs a tall (full-body) kit; otherwise it shows the half view. */
+export function viewBox(view: AvatarView, shape: Shape): Box {
+  const tall = shape.aspect < 0.75;
+  if (view === 'full' && tall) return { x: 0, y: 0, w: 1, h: 1 };
+  if (view === 'head') {
+    const f = shape.face;
+    if (!f) return tall ? { x: 0.15, y: 0.02, w: 0.7, h: 0.35 } : { x: 0.2, y: 0.02, w: 0.6, h: 0.6 };
+    // A square around the face with room for the hair and the neck, kept on the canvas.
+    const side = Math.min(1, Math.max(f.w * shape.aspect, f.h) * 1.6), cx = (f.x + f.w / 2) * shape.aspect, cy = f.y + f.h * 0.42;
+    const left = Math.max(0, Math.min(shape.aspect - side, cx - side / 2)), top = Math.max(0, Math.min(1 - side, cy - side / 2));
+    return { x: left / shape.aspect, y: top, w: side / shape.aspect, h: side };
+  }
+  return tall ? { x: 0.046, y: 0.023, w: 0.908, h: 0.596 } : { x: 0, y: 0, w: 1, h: 1 };
+}
+/** Where the whole canvas sits in the square frame so that the box fills it (in % of the frame). */
+export function viewPlacement(box: Box, aspect: number) {
+  const bw = box.w * aspect, bh = box.h, k = 1 / Math.max(bw, bh);
+  const pct = (n: number) => `${Math.round(n * 10000) / 100}%`;
+  return { width: pct(aspect * k), height: pct(k), left: pct((1 - bw * k) / 2 - box.x * aspect * k), top: pct((1 - bh * k) / 2 - box.y * k) };
+}
+
 /** Layers drawn back to front; the eyes, mouth and expression pick one picture each. */
 const BACK = ['back_hair', 'body', 'face'] as const;
 const FRONT = ['brows', 'front_hair'] as const;
@@ -64,16 +118,19 @@ const FRONT = ['brows', 'front_hair'] as const;
  * thinking, surprised, shy, sad …): its layer shows when the set has it, and its talking version
  * (`<id>_talk`) while the mouth moves (AV11).
  */
-export function AvatarFace({ client, agentId, name, size, talking = 'voice', mood, className }: { client: SessionClient | null; agentId: string; name: string; size: number; talking?: 'voice' | 'preview' | 'quiet'; mood?: string; className?: string }) {
+export function AvatarFace({ client, agentId, name, size, talking = 'voice', mood, view, className }: { client: SessionClient | null; agentId: string; name: string; size: number; talking?: 'voice' | 'preview' | 'quiet'; mood?: string; view?: AvatarView; className?: string }) {
   const avatar = useAvatar(client, agentId);
   const v = avatar?.version;
   if (v?.kind === 'model') return <span className={`avatar-face avatar-face-3d ${className ?? ''}`} style={{ inlineSize: size, blockSize: size }} title="3D model"><UiIcon name="cube" size={Math.round(size * 0.45)} /></span>;
   if (v?.kind === 'picture' && avatar?.images.picture) return <span className={`avatar-face ${className ?? ''}`} style={{ inlineSize: size, blockSize: size }}><img className="avatar-face-breath" src={avatar.images.picture} alt="" draggable={false} /></span>;
-  if (v?.kind === 'layers' && Object.keys(avatar?.images ?? {}).length) return <LayerPlayer images={avatar!.images} agentId={agentId} size={size} talking={talking} mood={mood} className={className} />;
+  if (v?.kind === 'layers' && Object.keys(avatar?.images ?? {}).length) return <LayerPlayer images={avatar!.images} agentId={agentId} size={size} talking={talking} mood={mood} view={view ?? (size >= 120 ? avatar!.view ?? 'half' : 'half')} className={className} />;
   return <Avatar name={name} size={size} />;
 }
 
-function LayerPlayer({ images, agentId, size, talking, mood, className }: { images: Record<string, string>; agentId: string; size: number; talking: 'voice' | 'preview' | 'quiet'; mood?: string; className?: string }) {
+function LayerPlayer({ images, agentId, size, talking, mood, view, className }: { images: Record<string, string>; agentId: string; size: number; talking: 'voice' | 'preview' | 'quiet'; mood?: string; view: AvatarView; className?: string }) {
+  const [shape, setShape] = useState<Shape | null>(null);
+  useEffect(() => { let alive = true; void kitShape(images).then(s => { if (alive) setShape(s); }); return () => { alive = false; }; }, [images]);
+  const place = shape && (view !== 'half' || shape.aspect < 0.75) ? viewPlacement(viewBox(view, shape), shape.aspect) : null;
   const live = useSyncExternalStore(speech.subscribe, speech.getSnapshot, speech.getSnapshot);
   const [blink, setBlink] = useState(false);
   const [preview, setPreview] = useState<Mouth>({ open: 0, shape: 'closed' });
@@ -110,8 +167,8 @@ function LayerPlayer({ images, agentId, size, talking, mood, className }: { imag
   const moving = mouth.open > 0.05;
   const expression = mood && moving && has(`${mood}_talk`) ? `${mood}_talk` : mood && has(mood) ? mood : null;
   const layer = (part: string | null, extra = '') => part && images[part] ? <img key={part} className={`avatar-layer avatar-layer-${part} ${extra}`} src={images[part]} alt="" draggable={false} /> : null;
-  return <span ref={root} className={`avatar-face avatar-player ${className ?? ''}`} style={{ inlineSize: size, blockSize: size }} data-speaking={moving || undefined} data-mood={mood || undefined}>
-    <span className="avatar-head">
+  return <span ref={root} className={`avatar-face avatar-player ${className ?? ''}`} style={{ inlineSize: size, blockSize: size }} data-speaking={moving || undefined} data-mood={mood || undefined} data-view={view}>
+    <span className="avatar-head" style={place ? { inset: 'auto', ...place } : undefined}>
       {BACK.map(p => layer(p))}
       {layer(eyes)}
       {layer(eyes === 'eyes_open' && has('iris') ? 'iris' : null, 'avatar-iris')}
