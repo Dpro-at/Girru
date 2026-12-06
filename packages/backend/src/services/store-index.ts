@@ -117,6 +117,7 @@ const ICON=/^[a-z][a-z-]{0,39}$/;
 export function parseStoreIndex(raw:unknown):StoreIndex{
  if(!record(raw)||raw.schema!==STORE_SCHEMA||!Array.isArray(raw.items)||raw.items.length>2000||!Array.isArray(raw.collections)||raw.collections.length>20)throw new TypeError('store index');
  const seen=new Set<string>();
+ // A setup whose block does not pass is left out; any other item outside the contract refuses the index.
  const items=raw.items.filter(x=>!record(x)||x.kind!=='setup'||!!parseSetup(x.setup)).map((x):StoreManifest=>{
   if(!record(x)||typeof x.id!=='string'||!ID.test(x.id)||seen.has(x.id)||!STORE_KINDS.includes(x.kind as StoreKind)||!STORE_SOURCES.includes(x.source as StoreSource)||!STORE_CATEGORIES.some(c=>c.id===x.category))throw new TypeError('store index');
   if(x.icon!==null&&x.icon!==undefined&&(typeof x.icon!=='string'||!ICON.test(x.icon)))throw new TypeError('store index');

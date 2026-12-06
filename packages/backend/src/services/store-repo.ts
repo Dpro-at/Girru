@@ -9,7 +9,7 @@
  * Store shows. Items are free only; the repository's `pricing` field is ignored
  * until paid apps open (STORE-PAID-01).
  */
-import { parseStoreIndex, type StoreIndex } from './store-index.js';
+import { parseStoreIndex, type StoreIndex, type StoreManifest } from './store-index.js';
 import { PIN as GENVR_PIN } from '../config/genvr-runtime-path.cjs';
 
 /** The repository's files on GitHub; GIRRU_STORE_URL points a test run at its own copy (https, or http on 127.0.0.1). */
@@ -152,6 +152,21 @@ async function writeCache(fetchedAt: string, index: StoreIndex, packages: Record
   } catch { /* the Store still shows what it read now */ }
 }
 
+/** The setups of setups.json in the repository's item shape; on any failure, the given fallback (cached, already in Girru's shape). */
+async function readSetupsFile(get: Fetch, fallback: StoreManifest[]): Promise<unknown[]> {
+  const asRepo = fallback.map((x) => ({ ...x, id: String(x.id).replace(/^girru:/, '') }));
+  try {
+    const res = await get(`${storeBase()}/setups.json`, { signal: AbortSignal.timeout(8000), headers: { Accept: 'application/json', 'User-Agent': 'Girru' } });
+    if (res.status === 404) return [];
+    if (!res.ok) return asRepo;
+    const text = await res.text();
+    if (text.length > MAX_BYTES) return asRepo;
+    const raw = JSON.parse(text) as { schema?: unknown; items?: unknown };
+    if (raw?.schema !== 1 || !Array.isArray(raw.items) || raw.items.length > 200) return asRepo;
+    return raw.items.filter((x) => !!x && typeof x === 'object' && (x as { kind?: unknown }).kind === 'setup');
+  } catch { return asRepo; }
+}
+
 /**
  * The repository's index: the cached copy while it is young, else a fresh read;
  * when the read fails, the last good copy with its date (or nothing the first time).
@@ -172,7 +187,11 @@ export async function readStoreRepo(options: { now?: Date; fetch?: Fetch; fresh?
     if (!res.ok) throw new Error(`status ${res.status}`);
     const text = await res.text();
     if (text.length > MAX_BYTES) throw new Error('too large');
-    const raw = JSON.parse(text) as unknown;
+    const base = JSON.parse(text) as { items?: unknown };
+    // SETUPS-01: setups live in setups.json (Girru versions before Setups read only index.json). A failed
+    // read of it keeps the Store working without setups, or with the setups of the last good copy.
+    const setups = await readSetupsFile(get, cached?.index.items.filter((x) => x.kind === 'setup') ?? []);
+    const raw = Array.isArray(base?.items) ? { ...base, items: [...base.items, ...setups] } : base;
     const index = fromRepo(raw);
     const packages = packagesFrom(raw);
     const runtimes = runtimesFrom(raw);
