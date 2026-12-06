@@ -69,5 +69,13 @@ Watch the security of the servers and sites you own — scans, findings and a se
 <td><a href="https://girru.dev/apps/waf-security/"><img src="https://raw.githubusercontent.com/Dpro-at/girru-store/main/apps/waf-security/media/screenshot-workspace-v1.png" alt="Security interface screenshot: the original published application UI connected to a separate real Girru backend, showing Add server in an empty demo workspace. No targets were added and no scans were run." width="420"></a></td>
 </tr></table>
 
+## Agent avatars
+
+Give each agent a face: pick one of our avatars in Settings › Avatar, or use your own file.
+
+<table><tr><th>Application screenshot</th></tr><tr>
+<td><img src="docs/images/readme/avatar-picker.png" alt="Actual Girru screenshot: the avatar picker in Settings › Avatar, with filters for girls or boys and framing, and Girru's first avatar, Mira, from a local test library. Local build, not yet released." width="840"></td>
+</tr></table>
+
 
 [Back to README](README.md) · [Explore the App Store](https://girru.dev/apps/)
