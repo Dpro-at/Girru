@@ -54,6 +54,15 @@ test('a picture is served only when the index lists its checksum, and only if si
  assert.equal(existsSync(join(root,'.data','store-media')),false);
 });
 
+test('a Setup agent portrait is served like any reviewed picture',async()=>{
+ const portrait={path:'setups/clinic/media/agent-fay-v1.png',sha256:sha,size:bytes.length,type:'image/png',alt:'Fay'};
+ const repo=async()=>({index:{items:[{id:'girru:clinic',kind:'setup',images:[],setup:{team:[{id:'fay',portrait}]}}]},asOf:null,fresh:true});
+ const calls=[];forgetStoreMedia();
+ const fetch=async(url)=>{calls.push(url);return {ok:true,headers:{get:()=>String(bytes.length)},arrayBuffer:async()=>bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length)};};
+ assert.deepEqual(await storeMedia(sha,{repo,fetch}),{type:'image/png',data:bytes.toString('base64')});
+ assert.match(calls[0],/\/setups\/clinic\/media\/agent-fay-v1\.png$/);
+});
+
 test('coding-app sources read as their makers; unknown sources keep their name',()=>{
  assert.equal(makerName('claude-cowork'),'Anthropic · Cowork');
  assert.equal(makerName('claude-plugins-official'),'Anthropic · Plugins');

@@ -44,7 +44,7 @@ export type IncludedApp='channels'|'genvr'|'trading'|'terminal'|'code'|'browser'
 /** Where an item comes from, in the words of its chip. */
 export const sourceChip=(x:Pick<StoreItem,'id'|'source'>)=>x.source==='girru'?(x.id.startsWith('girru:')?'Made by Girru':'Girru’s registry'):x.source==='codex'?'Codex add-on':'Claude Code add-on';
 const TINT:Record<string,string>={marketing:'#E07AB0',sales:'#5FB37A',developer:'#9AA4B2',worlds:'#6FD3C7',trading:'#F0C27A',productivity:'#7AA5FF',more:'#B49AF0'};
-const ICONS=new Set<string>(['globe','chart','terminal','code','send','headset','calendar','puzzle','store','heart','briefcase']);
+const ICONS=new Set<string>(['globe','chart','terminal','code','send','headset','calendar','puzzle','store','heart','briefcase','message','search','shield']);
 // CODE-STORE-01: a Girru app added from the Store (Code) opens like one that comes with Girru.
 // The Security app (store id 'waf-security') opens as a built-in page (its UI is served by its own
 // backend and embedded by the shell), so it is treated as an included app whenever it is present.

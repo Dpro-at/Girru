@@ -25,6 +25,9 @@ test('only the Setup routes pass both request gates',()=>{
 test('the Store read keeps a setup block, with pictures only by checksum',()=>{
  const out=storeResponse('/api/store',200,raw).items[0].setup;
  assert.equal(out.team[0].portrait,sha);assert.equal(out.team[1].portrait,null);assert.equal(JSON.stringify(out).includes('setups/x/media'),false);
+ // The application server projects first, then the window: the checksum survives both.
+ assert.equal(storeResponse('/api/store',200,storeResponse('/api/store',200,raw)).items[0].setup.team[0].portrait,sha);
+ assert.equal(storeResponse('/api/store',200,{...raw,items:[item({setup:{...setup,team:[{...setup.team[0],portrait:'not-a-hash'}]}})]}).items[0].setup.team[0].portrait,null);
  assert.deepEqual(out.work[0].when,{repeat:'weekly',day:'mon',time:'09:00'});
  assert.throws(()=>storeResponse('/api/store',200,{...raw,items:[item({setup:{...setup,work:[{id:'m',title:'M',by:'mira',when:{repeat:'monthly',time:'09:00'},ask:''}]}})]}),/protocol/);
  const page=storeResponse(storeSetupPath('clinic'),200,{state:'added',company:'Northwind',addedAt:'2026-12-05 10:00:00',version:'1.0.0',job:null,parts:[{kind:'task',key:'plan',ref:'c1',board:'b1',name:'Plan the week',sub:'',state:'as-added',on:false},{kind:'agent',key:'mira',ref:'agent-1',name:'Mira',sub:'Marketing lead',state:'changed'}]});
