@@ -11,6 +11,7 @@ import {existsSync} from 'node:fs';
 import {backendPath} from '../config/backend-root.js';
 import {COMPANY_SPECIALTIES} from './company-specialties.js';
 import {installedApps,startAdd,removeApp,type AddJob} from './store-install.js';
+import {setupHash,setupsFor} from './store-setups.js';
 import {parseStoreIndex,STORE_CATEGORIES,type CatalogueSource,type StoreIndex,type StoreManifest,type StoreCategoryId} from './store-index.js';
 
 /**
@@ -144,7 +145,10 @@ export async function readStore(ownerId:string,source:LocalCatalogue=localCatalo
  try{updates=await checkForUpdates(ownerId);}catch{/* No registry here: no registry updates. */}
  const {installed:registry,present}=source.have();
  const installedStore=await installedApps();
+ const setups=await setupsFor(ownerId);
  const items:StoreEntry[]=index.items.map(x=>{
+  // SETUPS-01: a setup is added (or available); its hash covers the setup and its apps' asks.
+  if(x.kind==='setup'&&x.setup){const apps=x.setup.apps.map(a=>index.items.find(i=>i.kind==='app'&&i.id.replace(/^[a-z-]+:/,'')===a)).filter((i):i is StoreManifest=>!!i);const s=setups[x.id.slice(x.id.indexOf(':')+1)];return {...x,state:s?'installed':'available',present:!!s,update:null,hash:setupHash(x as StoreManifest&{setup:NonNullable<StoreManifest['setup']>},apps)};}
   const state:StoreState=x.id.startsWith('girru:')?'included':x.id.startsWith('registry:')?(registry.has(x.id)?'installed':'available'):x.id.startsWith('store:')?(registry.has(x.id)?'installed':source.addable?.().has(x.id)?'available':'elsewhere'):'elsewhere';
   // Browser 2.0 is a plain package that uses the Chromium inside Girru; only an older Store that
   // still offers the separate Browser download keeps the runtime rules below.

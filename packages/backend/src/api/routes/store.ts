@@ -7,6 +7,7 @@ import {extensionsAvailable} from '../../plugins/extension-runner.js';
 import {readStore,localCatalogue,installFromStore,uninstallFromStore} from '../../services/store-catalogue.js';
 import {addJob} from '../../services/store-install.js';
 import {storeMedia} from '../../services/store-media.js';
+import {setupStatus,startSetupAdd,parseSetupAdd,setupJob,removeSetup} from '../../services/store-setups.js';
 import {codeRuntimeStatus} from '../../services/code-runtime.js';
 import {genvrRuntimeStatus} from '../../services/genvr-runtime.js';
 import {addPrivateApp} from '../../services/private-apps.js';
@@ -75,6 +76,39 @@ export async function storeRoutes(app:FastifyInstance,options:{home?:string}={})
   if(!body(b,['id','confirm'])||typeof b.id!=='string'||!ID.test(b.id)||(b.confirm!==undefined&&b.confirm!==true))return reply.code(400).send({code:'invalid_input'});
   const r=await uninstallFromStore(request.authUser!.id,b.id,{confirm:b.confirm===true,restart});
   return r.ok?r:reply.code(409).send({code:r.code,message:r.message,...(r.data?{data:r.data}:{})});
+ });
+ // SETUPS-01 (boards SU2–SU5): a Setup's page, adding it (a job the window follows) and removing it.
+ const SETUP=/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+ app.get('/api/store/setups/:id',{config:{access:'owner'}},async(request,reply)=>{
+  if(!guard(request,reply))return;
+  const {id}=request.params as {id:string};
+  if(!SETUP.test(id)||id.length>64||Object.keys(request.query as object).length)return reply.code(400).send({code:'invalid_input'});
+  reply.header('Cache-Control','no-store');
+  const s=await setupStatus(request.authUser!.id,id);
+  return s??reply.code(404).send({code:'not_found'});
+ });
+ app.post('/api/store/setups/:id/add',{config:{access:'owner'},bodyLimit:4096},async(request,reply)=>{
+  if(!guard(request,reply))return;
+  const {id}=request.params as {id:string},input=parseSetupAdd(request.body);
+  if(!SETUP.test(id)||id.length>64||!input||Object.keys(request.query as object).length)return reply.code(400).send({code:'invalid_input'});
+  if(!extensionsAvailable())return reply.code(409).send({code:'not_installable',message:'Adding Setups works only with the local database.'});
+  const r=await startSetupAdd(request.authUser!.id,id,input,{restart});
+  return r.ok?r:reply.code(r.code==='not_found'?404:409).send({code:r.code,message:r.message});
+ });
+ app.get('/api/store/setups/jobs/:job',{config:{access:'owner'}},async(request,reply)=>{
+  if(!guard(request,reply))return;
+  const {job}=request.params as {job:string};
+  const j=JOB.test(job)?setupJob(job):null;
+  if(!j||j.owner!==request.authUser!.id)return reply.code(404).send({code:'not_found'});
+  reply.header('Cache-Control','no-store');
+  return {setup:j.setup,step:j.step,done:j.done,...(j.done?{ok:j.ok===true,message:j.message??'',restart:j.restart??null}:{})};
+ });
+ app.post('/api/store/setups/:id/remove',{config:{access:'owner'},bodyLimit:1024},async(request,reply)=>{
+  if(!guard(request,reply))return;
+  const {id}=request.params as {id:string},b=request.body as {confirm?:unknown}|null;
+  if(!SETUP.test(id)||id.length>64||!body(b,['confirm'])||b!.confirm!==true)return reply.code(400).send({code:'invalid_input'});
+  const r=await removeSetup(request.authUser!.id,id,{confirm:true});
+  return r.ok?r:reply.code(r.code==='not_found'?404:409).send({code:r.code,message:r.message});
  });
  // SA6: add a private app from a folder in the owner's home folder (checked like a Store app, never listed).
  app.post('/api/store/private',{config:{access:'owner'}},async(request,reply)=>{

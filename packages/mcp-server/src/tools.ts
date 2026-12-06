@@ -83,8 +83,8 @@ export const TOOL_DEFINITIONS = [
 
   {
     name:'workspace_store',title:'Store',
-    description:'Owner-session only. The Store section, the same as the owner sees it. mine: My apps, the apps on this computer (built in, added from the Girru Store, private = added by the owner from a folder; private apps are never listed in the Store). Find more: one list of the apps that come with Girru, the Girru Store (github.com/Dpro-at/girru-store, shown from its last copy when there is no internet), Girru\u2019s registry and the Claude Code and Codex add-ons copied on this computer. home: the featured app, the collections and the categories. search (optional query, kind app/mcp/skill/specialty, category, source girru/claude-code/codex, limit 1–100 (default 40) and after (the next value of the previous page) to page through long lists; the same kinds as the Store sidebar and the same category row): present true = only what is on this computer, e.g. source claude-code + present true lists the Claude Code add-ons turned on here, the Store\u2019s \u201cOn this computer\u201d place; matching items in one line each with where they come from and their state (included = comes with Girru, installed, available, elsewhere = added in that coding app itself). app (id): one item\u2019s page: what it does, what it asks for, maker, version. updates: installed apps with a newer version. Adding an app is always done by the owner in the app (Store \u203a the app \u203a Get, which shows what it asks for); install is refused here, and so is add_private (adding a private app from a folder runs code nobody reviewed, so only the owner does it: Store \u203a My apps \u203a More \u203a Add an app from a folder): tell the owner what the app asks for and where to add it. uninstall (id) removes an app added from the Girru Store, Girru\u2019s registry or a folder (private:<id> from mine), only on the owner\u2019s explicit instruction; it can be added again from the Store. An app that keeps data of its own is refused here: removing it (Girru saves a copy of its data first) is done by the owner in the Store. A removed or added Store app finishes when Girru starts again. Apps that come with Girru are already in My apps; coding-app add-ons are added in that app itself. There are no ratings, install counts or prices: every item is free.',
-    inputSchema:{type:'object',properties:{operation:{type:'string',enum:['mine','home','search','app','updates','install','add_private','uninstall']},id:{type:'string',maxLength:320},query:{type:'string',maxLength:120},kind:{type:'string',enum:['app','mcp','skill','specialty']},category:{type:'string',maxLength:40},source:{type:'string',enum:['girru','claude-code','codex']},present:{type:'boolean'},limit:{type:'integer',minimum:1,maximum:100},after:{type:'integer',minimum:0}},required:['operation'],additionalProperties:false},
+    description:'Owner-session only. The Store section, the same as the owner sees it. mine: My apps, the apps on this computer (built in, added from the Girru Store, private = added by the owner from a folder; private apps are never listed in the Store). Find more: one list of the apps that come with Girru, the Girru Store (github.com/Dpro-at/girru-store, shown from its last copy when there is no internet), Girru\u2019s registry and the Claude Code and Codex add-ons copied on this computer. home: the featured app, the collections and the categories. search (optional query, kind app/mcp/skill/specialty, category, source girru/claude-code/codex, limit 1–100 (default 40) and after (the next value of the previous page) to page through long lists; the same kinds as the Store sidebar and the same category row): present true = only what is on this computer, e.g. source claude-code + present true lists the Claude Code add-ons turned on here, the Store\u2019s \u201cOn this computer\u201d place; matching items in one line each with where they come from and their state (included = comes with Girru, installed, available, elsewhere = added in that coding app itself). app (id): one item\u2019s page: what it does, what it asks for, maker, version. updates: installed apps with a newer version. Adding an app is always done by the owner in the app (Store \u203a the app \u203a Get, which shows what it asks for); install is refused here, and so is add_private (adding a private app from a folder runs code nobody reviewed, so only the owner does it: Store \u203a My apps \u203a More \u203a Add an app from a folder): tell the owner what the app asks for and where to add it. uninstall (id) removes an app added from the Girru Store, Girru\u2019s registry or a folder (private:<id> from mine), only on the owner\u2019s explicit instruction; it can be added again from the Store. An app that keeps data of its own is refused here: removing it (Girru saves a copy of its data first) is done by the owner in the Store. A removed or added Store app finishes when Girru starts again. Apps that come with Girru are already in My apps; coding-app add-ons are added in that app itself. There are no ratings, install counts or prices: every item is free. Setups (Store \u203a Setups) are a ready company in one step: a team of agents hired from specialties, their skills, the apps they need, one note about the company and the regular tasks on the Board. setups lists them; setup (id) shows one: the team, the regular work, the apps, what the owner still has to do and, once added, what it added and which of those the owner changed. Adding (add_setup) and removing (remove_setup) a Setup are refused here: the owner does both in the app (Store \u203a Setups \u203a the Setup \u203a Add\u2026, which asks for the company\u2019s name; Remove makes a backup first and keeps what the owner changed).',
+    inputSchema:{type:'object',properties:{operation:{type:'string',enum:['mine','home','search','app','updates','install','add_private','uninstall','setups','setup','add_setup','remove_setup']},id:{type:'string',maxLength:320},query:{type:'string',maxLength:120},kind:{type:'string',enum:['app','mcp','skill','specialty','setup']},category:{type:'string',maxLength:40},source:{type:'string',enum:['girru','claude-code','codex']},present:{type:'boolean'},limit:{type:'integer',minimum:1,maximum:100},after:{type:'integer',minimum:0}},required:['operation'],additionalProperties:false},
   },
   {
     name:'agents',title:'Agents and team organization',
@@ -838,6 +838,7 @@ const MCP_SCAN=/^[a-f0-9-]{36}$/,MCP_HASH=/^[a-f0-9]{64}$/;
 /** My apps and the MCP connections apart, as the window shows them (Apps › My apps, Settings › MCP connections). */
 function splitApps(r:unknown){const items=Array.isArray(obj(r).items)?obj(r).items as unknown[]:[],mcp=(x:unknown)=>record(x)&&x.kind==='mcp';return {apps:items.filter(x=>!mcp(x)),mcpConnections:items.filter(mcp)};}
 const STORE_ID=/^[a-z0-9][a-z0-9._@:-]{0,319}$/i;
+const SETUP_REFUSED='Adding or removing a Setup is done by the owner in the app: Store \u203a Setups \u203a the Setup \u203a Add\u2026 (it asks for the company\u2019s name and lists everything it adds) or \u22ef \u203a Remove the Setup\u2026 (a backup first; what the owner changed stays). Tell the owner what it adds (from setup).';
 const STORE_ADD_REFUSED='Adding an app is done by the owner in the app: Apps \u203a Store \u203a the app \u203a Get. Tell the owner what it asks for (from app).';
 type StoreItem={id:string;kind:string;name:string;summary:string;description:string;source:string;category:string;state:string;maker:string;verified:boolean;version:string|null;updated:string|null;permissions:string[];worksWith:string[];languages:string[];update:string|null;hash:string;images?:unknown[]};
 /** The Store (STORE-UI-01): the window's one read, and Add / Remove behind the same hash the Add sheet shows. */
@@ -855,8 +856,8 @@ async function workspaceStoreTool(args:Record<string,unknown>,{backend}:HandlerD
  if(op==='add_private')throw new InputError('Adding a private app from a folder runs code nobody reviewed, so only the owner does it in the app: Store \u203a My apps \u203a More \u203a Add an app from a folder.');
  if(op==='home'){
   only(args,['operation']);const s=await read(),named=(ids:unknown)=>(Array.isArray(ids)?ids:[]).map(i=>s.items.find(x=>x.id===i)).filter(Boolean).map(x=>line(x!));
-  const counts:Record<string,number>={all:s.items.length};for(const k of ['app','mcp','skill','specialty'])counts[k]=s.items.filter(x=>x.kind===k).length;
-  return ok('The Store\u2019s home: the featured app, then collections, and how many of each kind (the sidebar shows the same counts). Every item is free; there are no ratings or install counts. Setups (a ready company in one step) are coming and cannot be added yet.',{featured:named([s.featured])[0]??null,counts,setups:'coming',collections:(Array.isArray(s.collections)?s.collections:[]).filter(record).map((c:Record<string,any>)=>({id:c.id,title:c.title,items:named(c.items)})),categories:s.categories??[],limited:s.limited??[]});
+  const counts:Record<string,number>={all:s.items.length};for(const k of ['app','mcp','skill','specialty','setup'])counts[k]=s.items.filter(x=>x.kind===k).length;
+  return ok('The Store\u2019s home: the featured app, then collections, and how many of each kind (the sidebar shows the same counts). Every item is free; there are no ratings or install counts. Setups (a ready company in one step): list them with setups.',{featured:named([s.featured])[0]??null,counts,collections:(Array.isArray(s.collections)?s.collections:[]).filter(record).map((c:Record<string,any>)=>({id:c.id,title:c.title,items:named(c.items)})),categories:s.categories??[],limited:s.limited??[]});
  }
  if(op==='search'){
   only(args,['operation','query','kind','category','source','present','limit','after']);
@@ -864,7 +865,7 @@ async function workspaceStoreTool(args:Record<string,unknown>,{backend}:HandlerD
   if(!Number.isInteger(limit)||limit<1||limit>100||!Number.isInteger(after)||after<0)throw new InputError('limit is 1 to 100 and after is a whole number from the previous page');
   if(args.present!==undefined&&typeof args.present!=='boolean')throw new InputError('present must be true or false');
   for(const k of ['query','kind','category','source'] as const)if(args[k]!==undefined&&typeof args[k]!=='string')throw new InputError(`${k} must be text`);
-  if(args.kind!==undefined&&!['app','mcp','skill','specialty'].includes(args.kind as string))throw new InputError('kind must be app, mcp, skill or specialty');
+  if(args.kind!==undefined&&!['app','mcp','skill','specialty','setup'].includes(args.kind as string))throw new InputError('kind must be app, mcp, skill, specialty or setup');
   const q=String(args.query??'').trim().toLowerCase(),s=await read();
   const items=s.items.filter(x=>(!args.kind||x.kind===args.kind)&&(!args.category||x.category===args.category)&&(!args.source||x.source===args.source)&&(args.present===undefined||(x as {present?:boolean}).present===args.present)&&(!q||`${x.name} ${x.summary} ${x.maker}`.toLowerCase().includes(q)));
   const page=items.slice(after,after+limit),next=after+limit<items.length?after+limit:null;
@@ -880,6 +881,24 @@ async function workspaceStoreTool(args:Record<string,unknown>,{backend}:HandlerD
   only(args,['operation']);const items=(await read()).items.filter(x=>x.update);
   return ok(items.length?'Installed apps with a newer version.':'Everything is up to date.',{items:items.map(x=>({...line(x),version:x.version,update:x.update}))});
  }
+ if(op==='add_setup'||op==='remove_setup')throw new InputError(SETUP_REFUSED);
+ if(op==='setups'){
+  // SETUPS-01 (SU1): the Setups place, one line per Setup with its team.
+  only(args,['operation']);const items=(await read()).items.filter(x=>x.kind==='setup');
+  const team=(x:StoreItem)=>{const t=(x as {setup?:{team?:unknown}}).setup?.team;return (Array.isArray(t)?t:[]).filter(record).map((m:Record<string,any>)=>`${m.name} (${m.role})`);};
+  return ok(items.length?'Setups: a ready company in one step. Open one with setup (id); the owner adds it in the app.':'No Setups in the Store yet.',{items:items.map(x=>({...line(x),added:x.state==='installed',team:team(x)}))});
+ }
+ if(op==='setup'){
+  // SETUPS-01 (SU2, SU5): one Setup's page; once added, what it added and what the owner changed.
+  only(args,['operation','id']);const want=id(),x=(await read()).items.find(i=>i.id===want&&i.kind==='setup');
+  if(!x)throw new InputError('Not a Setup in the Store (list them with setups)');
+  const st=obj(await backend.request('GET',`/api/store/setups/${encodeURIComponent(want.slice(want.indexOf(':')+1))}`));
+  const {hash:_,images:__,...page}=x;const setup=obj((page as {setup?:unknown}).setup);
+  const team=(Array.isArray(setup.team)?setup.team:[]).filter(record).map((m:Record<string,any>)=>{const {portrait:___,...rest}=m;return rest;});
+  const parts=(Array.isArray(st.parts)?st.parts:[]).filter(record).map((p:Record<string,any>)=>({kind:p.kind,name:p.name,sub:p.sub,state:p.state,...(typeof p.on==='boolean'?{on:p.on}:{})}));
+  const added=st.state==='added';
+  return ok(added?`Added for ${String(st.company??'the company')}. Parts marked changed were changed by the owner and stay if the Setup is removed. Removing is done by the owner in the app.`:'Not added. The owner adds it in the app: Store \u203a Setups \u203a this Setup \u203a Add\u2026 Tell them what it adds and what it asks for.',{...page,setup:{...setup,team},state:added?'added':'available',company:added?st.company??null:null,parts});
+ }
  if(op==='install'){
   // Same gate as the window: only the owner's own click on Add (in the sheet that shows what it asks for) adds an app.
   throw new InputError(STORE_ADD_REFUSED);
@@ -889,7 +908,7 @@ async function workspaceStoreTool(args:Record<string,unknown>,{backend}:HandlerD
   const r=obj(await backend.request('POST','/api/store/uninstall',{id:want}));
   return ok('Removed. Add it again from the Store at any time.',{id:want,state:r.state??'available'});
  }
- throw new InputError('operation must be mine, home, search, app, updates, install, add_private or uninstall');
+ throw new InputError('operation must be mine, home, search, app, updates, install, add_private, uninstall, setups, setup, add_setup or remove_setup');
 }
 
 async function workspaceAppsTool(args:Record<string,unknown>,{backend}:HandlerDeps):Promise<ToolCallResult>{

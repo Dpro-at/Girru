@@ -28,7 +28,8 @@ const { localCatalogue, readStore, installFromStore } = await import(join(backen
 const item = (id, extra = {}) => ({ id, kind: 'app', source: 'girru', name: id[0].toUpperCase() + id.slice(1), summary: `${id} summary`, description: `${id} from the repository`, icon: null, maker: 'Girru', verified: true, version: null, updated: '2026-10-29', category: 'developer', permissions: [`${id} permission`], worksWith: [], languages: ['English'], pricing: { model: 'free' }, ...extra });
 const REPO = { schema: 1, featured: 'genvr', collections: [{ id: 'new', title: 'New in the store', items: ['notes', '../bad'] }], items: [item('genvr', { category: 'worlds', description: 'GenVR as the repository says it' }), item('notes', { maker: 'Someone' })] };
 let calls = 0;
-const github = (body, ok = true) => async (url, init) => { calls++; assert.equal(url, STORE_INDEX_URL); assert.ok(init.signal); return { ok, status: ok ? 200 : 500, text: async () => JSON.stringify(body) }; };
+// setups.json (SETUPS-01) is answered apart and not counted: these tests are about index.json.
+const github = (body, ok = true, setups = null) => async (url, init) => { if (url.endsWith('/setups.json')) return { ok: !!setups, status: setups ? 200 : 404, text: async () => JSON.stringify(setups) }; calls++; assert.equal(url, STORE_INDEX_URL); assert.ok(init.signal); return { ok, status: ok ? 200 : 500, text: async () => JSON.stringify(body) }; };
 const down = async () => { calls++; throw new Error('offline'); };
 
 test('the repository index becomes Girru catalogue items: girru: ids, pricing ignored, bad ids refused', () => {
@@ -103,4 +104,18 @@ test('a cached GenVR for another version than Girru pins is looked up again at o
   assert.equal(calls, 4, 'a store that still lists another version is asked again after two minutes');
   await readStoreRepo({ now: later(13.5), fetch: github(repo('0.3.0-preview.2')) });
   assert.equal(calls, 4, 'but not more often');
+});
+
+test('setups come from setups.json, never from index.json; a missing or broken file leaves the Store working', async () => {
+  const setup = { id: 'clinic', kind: 'setup', source: 'girru', name: 'Clinic', summary: 'A front desk.', description: '', icon: 'heart', maker: 'Girru', verified: true, version: '1.0.0', updated: '2026-12-05', category: REPO.items[0].category, permissions: [], worksWith: [], languages: [],
+    setup: { team: [{ id: 'fay', name: 'Fay', role: 'Front desk', specialty: 'customer-support-specialist', skills: [], job: 'Answers.' }], apps: [], work: [{ id: 'remind', title: 'Reminders', by: 'fay', when: { repeat: 'daily', time: '17:00' }, ask: 'Remind.' }], needs: [], about: '{company} is the owner’s clinic.' } };
+  const t = new Date('2027-03-01T10:00:00Z');
+  let r = await readStoreRepo({ now: t, fresh: true, fetch: github(REPO, true, { schema: 1, items: [setup, item('sneaky')] }) });
+  assert.deepEqual(r.index.items.filter((x) => x.kind === 'setup').map((x) => x.id), ['girru:clinic']);
+  assert.equal(r.index.items.some((x) => x.id === 'girru:sneaky'), false, 'setups.json adds setups only');
+  r = await readStoreRepo({ now: t, fresh: true, fetch: github(REPO, true, { schema: 1, items: 'broken' }) });
+  assert.deepEqual(r.index.items.filter((x) => x.kind === 'setup').map((x) => x.id), ['girru:clinic'], 'a broken file keeps the setups of the last good copy');
+  r = await readStoreRepo({ now: t, fresh: true, fetch: github(REPO) });
+  assert.equal(r.index.items.some((x) => x.kind === 'setup'), false, 'no setups.json (404): no setups');
+  assert.equal(r.index.items.length, REPO.items.length);
 });

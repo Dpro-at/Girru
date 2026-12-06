@@ -1,5 +1,5 @@
 // STORE-LOOK-01 (boards ST1–ST6): the Store looks like girru.dev/apps — covers, counts, one category menu,
-// a Setups place that is only "Soon", and skills / add-ons as a list with the selected one beside it.
+// a Setups place (SETUPS-01: its count once the store is read, never "Soon"), and skills / add-ons as a list with the selected one beside it.
 require('./load.cjs');const {test}=require('node:test');const assert=require('node:assert/strict');const React=require('../node_modules/react');const {renderToStaticMarkup}=require('../node_modules/react-dom/server');
 const {readFileSync}=require('node:fs');const {join}=require('node:path');
 const {allowedRequest}=require('../src/session.ts');const {allowed}=require('../scripts/application-server.cjs');
@@ -15,10 +15,10 @@ test('pictures are asked for by checksum only, through both request gates',()=>{
  }
  assert.deepEqual(addedItem({name:'Mine',sourceId:'mine',origin:'private'}).images,[]);
 });
-test('the owner sees Setups as Soon after the kinds; members do not',()=>{
+test('the owner sees Setups after the kinds; members do not',()=>{
  const client={getSnapshot:()=>({user:{id:'o',role:'owner'}}),request:async()=>({status:200,body:{}})},props={onOpenApp(){},onPermissions(){},onAccounts(){}};
  const nav=renderToStaticMarkup(React.createElement(StoreWorkspace,{client,active:false,...props})).split('</nav>')[0];
- assert.ok(nav.indexOf('>Setups<')>nav.indexOf('>Specialties<'));assert.match(nav,/>Soon</);
+ assert.ok(nav.indexOf('>Setups<')>nav.indexOf('>Specialties<'));assert.doesNotMatch(nav,/>Soon</);
  const member=renderToStaticMarkup(React.createElement(StoreWorkspace,{client:{...client,getSnapshot:()=>({user:{id:'m',role:'user'}})},active:false,...props}));
  assert.doesNotMatch(member,/>Setups</);
 });
