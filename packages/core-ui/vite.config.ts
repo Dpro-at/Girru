@@ -1,9 +1,16 @@
 import {createRequire} from 'node:module';
 // Loaded at run time (not bundled into the config), so the helper's own node: requires keep working.
-const {reactResolve} = createRequire(import.meta.url)('./scripts/react-runtime.cjs');
+const load = createRequire(import.meta.url);
+const {reactResolve} = load('./scripts/react-runtime.cjs');
 // Desktop dev mode (packages/desktop/scripts/dev.cjs) serves the UI through the app's own server;
 // the live-reload socket then connects straight to this Vite port.
 const devPort = Number(process.env.GIRRU_DEV_UI_PORT) || 0;
+// Dev quick sign-in (src/dev-quick-login.ts): only when the Git-ignored dev-accounts.local.json exists;
+// the button still shows only on a loopback host. A broken file is refused like in a --dev-quick-login build.
+function devAccounts() {
+  if (!devPort || !load('node:fs').existsSync(new URL('./dev-accounts.local.json', import.meta.url))) return null;
+  return load('./scripts/build.cjs').loadDevAccounts();
+}
 // Dev server only: the production build turns a CommonJS helper in src (e.g. marketing-data.cjs) into ESM;
 // the dev server serves source files as they are, so wrap `module.exports = { a, b }` helpers here.
 const cjsSource = {
@@ -17,8 +24,8 @@ const cjsSource = {
 };
 export default {
   plugins: [cjsSource],
-  // Desktop dev mode talks to the real local engine, like the live candidate build (never dev quick-login).
-  ...(devPort ? { define: { __LIVE_ENTRY_CANDIDATE__: 'true', __DEV_QUICK_LOGIN__: 'null' } } : {}),
+  // Desktop dev mode talks to the real local engine, like the live candidate build.
+  ...(devPort ? { define: { __LIVE_ENTRY_CANDIDATE__: 'true', __DEV_QUICK_LOGIN__: JSON.stringify(devAccounts()) } } : {}),
   base: '/',
   resolve: reactResolve(),
   envDir: false,
