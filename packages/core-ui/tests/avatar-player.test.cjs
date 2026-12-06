@@ -68,3 +68,17 @@ test('AV13: hand-pose frames are counted and eased (slow out of rest, slow into 
  assert.ok(poseEase(0.1)<0.02&&poseEase(0.9)>0.98);
 });
 
+
+test('gestures while talking: explain or point, rarely repeated, held then rested; close ones pass the ready arm',()=>{
+ const {nextTalkGesture,TALK_GESTURE_TIMING:t,POSE_READY_PROGRESS,poseEase,hasReadyArm}=require('../src/AvatarFace.tsx');
+ const frames=g=>({[`${g}_arm_right_1`]:'a',[`${g}_arm_right_2`]:'b'});
+ const kit={...frames('explain'),...frames('point'),...frames('wave'),...frames('think')};
+ assert.equal(nextTalkGesture(kit,null,()=>0),'explain');
+ assert.equal(nextTalkGesture(kit,'explain',()=>0),'point','not the same pose twice in a row');
+ for(let i=0;i<50;i++)assert.ok(['explain','point'].includes(nextTalkGesture(kit,null)),'wave and think keep their meaning');
+ assert.equal(nextTalkGesture(frames('wave'),null),null,'no talking poses, no gestures');
+ assert.equal(nextTalkGesture(frames('point'),'point',()=>0),'point','one pose may repeat');
+ assert.deepEqual([t.holdS,t.gapS],[[1,2],[2,5]]);assert.ok(t.chainChance>0&&t.chainChance<0.5);
+ assert.ok(Math.abs(poseEase(POSE_READY_PROGRESS)-0.25)<0.001,'chaining turns at the 25 % key');
+ assert.equal(hasReadyArm(kit),false);assert.equal(hasReadyArm({ready_arm_right:'r'}),true);
+});

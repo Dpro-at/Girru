@@ -163,8 +163,12 @@ function LayerPlayer({ images, agentId, size, talking, mood, gesture, view, view
   const expression = mood && moving && has(`${mood}_talk`) ? `${mood}_talk` : mood && has(mood) ? mood : null;
   // A hand pose swaps only the arms that the kit draws for it; the hand to the chin (think) is drawn over the face.
   // With in-between frames (`<pose>_arm_<side>_<n>`) the arm moves through them instead of jumping.
-  const pose = usePoseFrames(images, gesture);
+  // While it talks with no pose asked for, the face gestures by itself now and then (Mohamed 2026-12-06).
+  const talkingNow = talking === 'preview' || (talking === 'voice' && live.speaking && (!live.agentId || live.agentId === agentId));
+  const auto = useTalkGestures(images, talkingNow && !gesture && view !== 'small' && view !== 'head');
+  const pose = usePoseFrames(images, gesture || auto || undefined);
   const arm = (p: 'arm_left' | 'arm_right') => {
+    if (pose.gesture === 'ready') return has(`ready_${p}`) ? `ready_${p}` : p;
     if (pose.gesture && pose.frame > 0) { const f = `${pose.gesture}_${p}_${pose.frame}`; if (has(f)) return f; }
     if (pose.gesture && pose.frame === 0) return p;
     return pose.gesture && has(`${pose.gesture}_${p}`) ? `${pose.gesture}_${p}` : p;
@@ -195,6 +199,11 @@ export function poseFrameCount(images: Record<string, string>, gesture: string):
 /** Eases out of rest, moves quicker mid-way and slows before the contact. */
 export const poseEase = (t: number) => { const x = Math.max(0, Math.min(1, t)); return x * x * x * (x * (x * 6 - 15) + 10); };
 const POSE_IN_S = 0.95, POSE_OUT_S = 0.8;
+/** Progress at which a pose shows its 25 % key, the frame drawn close to the shared ready arm. */
+export const POSE_READY_PROGRESS = (() => { let lo = 0, hi = 1; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (poseEase(m) < 0.25) lo = m; else hi = m; } return hi; })();
+const READY_HOLD_S = 0.12;
+/** The kit draws the shared ready arm (hand raised at the waist) used to pass from one pose to the next. */
+export const hasReadyArm = (images: Record<string, string>) => !!(images.ready_arm_right || images.ready_arm_left);
 /**
  * Which hand pose and which of its frames to draw. A pose with frames plays them forward from rest; going back
  * (or to another pose) plays them backward first. frame -1 = the pose has no frames (shown at once); 0 = rest arms.
@@ -204,8 +213,10 @@ function usePoseFrames(images: Record<string, string>, gesture: string | undefin
   const [state, setState] = useState<{ gesture: string | null; frame: number }>({ gesture: null, frame: 0 });
   const progress = useRef(0);
   const shownGesture = useRef<string | null>(null);
+  const readyLeft = useRef(0);
   useEffect(() => {
     const count = (g: string | null) => g ? poseFrameCount(images, g) : 0;
+    const ready = hasReadyArm(images);
     const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     let raf = 0, last = performance.now();
     const show = () => {
@@ -216,18 +227,63 @@ function usePoseFrames(images: Record<string, string>, gesture: string | undefin
     const step = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
       const g = shownGesture.current;
-      if (g !== target) {
-        if (g && count(g) >= 2 && progress.current > 0 && !reduced) progress.current = Math.max(0, progress.current - dt / POSE_OUT_S);
+      if (readyLeft.current > 0) {
+        // Holding the ready arm between two poses.
+        readyLeft.current -= dt;
+        if (readyLeft.current <= 0) { shownGesture.current = target; progress.current = target && count(target) >= 2 ? POSE_READY_PROGRESS : 0; }
+        else { setState(s => s.gesture === 'ready' ? s : { gesture: 'ready', frame: 0 }); raf = requestAnimationFrame(step); return; }
+      } else if (g !== target) {
+        // Pose to pose: go back only to the ready-like frame, hold the ready arm, then rise into the next pose.
+        const chain = !reduced && ready && g && target && count(g) >= 2 && count(target) >= 2;
+        const floor = chain ? POSE_READY_PROGRESS : 0;
+        if (g && count(g) >= 2 && progress.current > floor && !reduced) progress.current = Math.max(floor, progress.current - dt / POSE_OUT_S);
+        else if (chain) { readyLeft.current = READY_HOLD_S; setState({ gesture: 'ready', frame: 0 }); raf = requestAnimationFrame(step); return; }
         else { shownGesture.current = target; progress.current = 0; }
       } else if (target && count(target) >= 2 && progress.current < 1) progress.current = reduced ? 1 : Math.min(1, progress.current + dt / POSE_IN_S);
       show();
-      const settled = shownGesture.current === target && (!target || count(target) < 2 || progress.current >= 1);
+      const settled = readyLeft.current <= 0 && shownGesture.current === target && (!target || count(target) < 2 || progress.current >= 1);
       if (!settled) raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
   }, [images, target]);
   return state;
+}
+
+/** Poses the face may use by itself while talking, most common first (wave and think are kept for meaning). */
+const TALK_GESTURES = ['explain', 'point'];
+/** Timing of gestures while talking: a first beat, how long each is held, the rest between, and how often two chain. */
+export const TALK_GESTURE_TIMING = { firstS: [0.6, 1.4], holdS: [1, 2], gapS: [2, 5], chainChance: 0.25, chainGapS: 0.4 } as const;
+/** The next pose to make while talking: one the kit draws with frames, rarely the same twice in a row. */
+export function nextTalkGesture(images: Record<string, string>, last: string | null, rnd: () => number = Math.random): string | null {
+  const ok = TALK_GESTURES.filter(g => poseFrameCount(images, g) >= 2);
+  if (!ok.length) return null;
+  const pool = ok.length > 1 && last ? ok.filter(g => g !== last) : ok;
+  return rnd() < 0.7 ? pool[0] : pool[Math.floor(rnd() * pool.length)];
+}
+const between = ([a, b]: readonly [number, number], rnd: () => number) => (a + (b - a) * rnd()) * 1000;
+/**
+ * While `active` (the face is talking), make a gesture on a beat, hold it, return to rest, wait a few seconds
+ * and make another; sometimes the next one follows at once and passes through the ready arm. Silence = rest.
+ */
+function useTalkGestures(images: Record<string, string>, active: boolean): string | null {
+  const [g, setG] = useState<string | null>(null);
+  useEffect(() => {
+    const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!active || reduced || !nextTalkGesture(images, null)) { setG(null); return; }
+    const t = TALK_GESTURE_TIMING;
+    let timer: ReturnType<typeof setTimeout>, last: string | null = null;
+    const start = () => {
+      last = nextTalkGesture(images, last); setG(last);
+      timer = setTimeout(() => {
+        if (hasReadyArm(images) && Math.random() < t.chainChance) { timer = setTimeout(start, t.chainGapS * 1000); return; }
+        setG(null); timer = setTimeout(start, between(t.gapS, Math.random) + POSE_OUT_S * 1000);
+      }, POSE_IN_S * 1000 + between(t.holdS, Math.random));
+    };
+    timer = setTimeout(start, between(t.firstS, Math.random));
+    return () => { clearTimeout(timer); setG(null); };
+  }, [images, active]);
+  return g;
 }
 
 /**
