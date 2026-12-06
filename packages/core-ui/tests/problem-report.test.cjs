@@ -26,6 +26,8 @@ test('answers are cut to what the window shows; links only to github.com', async
   assert.deepEqual(C.problemReportResponse('/api/problem-reports/send', 200, { id: 'R-128', url: 'https://github.com/Dpro-at/girru-reports/issues/128', extra: 1 }), { id: 'R-128', url: 'https://github.com/Dpro-at/girru-reports/issues/128' });
   assert.equal(C.problemReportResponse('/api/problem-reports/send', 200, { id: 'R-1', url: 'https://evil.example/x' }).url, '');
   assert.deepEqual(C.problemReportResponse('/api/problem-reports/status', 200, { ready: true, repo: 'Dpro-at/girru-reports', linked: { login: 'tester', token: 'x' } }), { ready: true, repo: 'Dpro-at/girru-reports', linked: { login: 'tester' } });
+  assert.deepEqual(C.problemReportResponse('/api/problem-reports/link/poll', 200, { state: 'linked', login: 'tester' }), { state: 'linked', login: 'tester' });
+  assert.deepEqual(C.problemReportResponse('/api/problem-reports/link/poll', 200, { state: 'evil', login: 'a b' }), { state: 'stopped', login: null });
   assert.deepEqual(C.problemReportResponse('/api/problem-reports/send', 429, { code: 'report_limit' }), { code: 'report_limit' });
   assert.deepEqual(C.problemReportResponse('/api/problem-reports/link/start', 200, { code: 'WDJB-MJHT', url: 'javascript:alert(1)', interval: 1 }).url, '');
 });

@@ -17,6 +17,7 @@ const login = x => (typeof x === 'string' && /^[A-Za-z0-9-]{1,39}$/.test(x) ? x 
 const ghUrl = x => (typeof x === 'string' && /^https:\/\/github\.com\/[A-Za-z0-9._/-]{1,300}$/.test(x) ? x : null);
 const rid = x => (typeof x === 'string' && /^R-\d{1,9}$/.test(x) ? x : null);
 
+const POLL_STATES = ['waiting', 'stopped', 'linked'];
 export const PROBLEM_REPORTS_PATH = '/api/problem-reports';
 const BARE = ['/link/start', '/link/poll', '/unlink'];
 export function problemReportRoute(path) { return typeof path === 'string' && path.startsWith(PROBLEM_REPORTS_PATH + '/'); }
@@ -42,7 +43,7 @@ export function problemReportResponse(path, status, body) {
   const p = path.slice(PROBLEM_REPORTS_PATH.length);
   if (p === '/status') return { ready: b.ready === true, repo: cut(b.repo, 141), linked };
   if (p === '/link/start') return { code: cut(b.code, 20), url: ghUrl(b.url) ?? '', expiresIn: Number(b.expiresIn) || 900, interval: Math.max(5, Number(b.interval) || 5) };
-  if (p === '/link/poll') return ['waiting', 'stopped', 'linked'].includes(b.state) ? { state: b.state, ...(b.state === 'linked' ? { login: login(b.login) } : {}) } : { state: 'stopped' };
+  if (p === '/link/poll') return { state: POLL_STATES.find(s => s === b.state) ?? 'stopped', login: login(b.login) };
   if (p === '/unlink') return { linked: null };
   if (p === '/preview') return { previewId: cut(b.previewId, 64), repo: cut(b.repo, 141), title: cut(b.title, 200), body: cut(b.body, 400_000), removed: Number(b.removed) || 0 };
   if (p === '/send') return { id: rid(b.id) ?? '', url: ghUrl(b.url) ?? '' };
