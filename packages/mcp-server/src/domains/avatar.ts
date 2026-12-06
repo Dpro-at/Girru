@@ -7,7 +7,7 @@ import {BackendError,type BackendClient} from '../backend.js';
  * AVATAR-01: everything on Settings › Avatar, for the owner's own agents.
  * Requests go to the local backend's owner-only avatar routes, which check every file again by its bytes.
  */
-const PICTURE_BYTES=2_500_000,LAYER_BYTES=2_500_000,LAYERS=48,LAYER_SET_BYTES=24*1024*1024,MODEL_BYTES=20_000_000;
+const PICTURE_BYTES=2_500_000,LAYER_BYTES=2_500_000,LAYERS=128,LAYER_SET_BYTES=24*1024*1024,MODEL_BYTES=20_000_000;
 const VERSION=/^\d{13}-[a-f0-9]{8}$/;
 const AGENT=/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 

@@ -59,3 +59,12 @@ test('the face card lives in the chat side panel; the waveform starts the live t
  const voice=read('ChatVoice.tsx');
  assert.match(voice,/<UiIcon name="waveform"\/>/);assert.doesNotMatch(voice,/name="headset"|voice-phone|Call a phone number/);
 });
+
+test('AV13: hand-pose frames are counted and eased (slow out of rest, slow into contact)',()=>{
+ const {poseFrameCount,poseEase}=require('../src/AvatarFace.tsx');
+ const imgs={think_arm_right_1:'a',think_arm_right_2:'b',think_arm_right_3:'c',wave_arm_right:'w'};
+ assert.equal(poseFrameCount(imgs,'think'),3); assert.equal(poseFrameCount(imgs,'wave'),0);
+ assert.equal(poseEase(0),0); assert.equal(poseEase(1),1); assert.equal(poseEase(0.5),0.5);
+ assert.ok(poseEase(0.1)<0.02&&poseEase(0.9)>0.98);
+});
+

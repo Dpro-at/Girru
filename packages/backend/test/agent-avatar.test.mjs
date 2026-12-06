@@ -127,6 +127,8 @@ test('AV14: the view is saved per agent, half by default, with the previous view
 test('AV13: hand poses are kit parts; a pose shows for a while and goes back to rest', () => {
   assert.equal(av.layerPart('wave_arm_right.webp'), 'wave_arm_right');
   assert.equal(av.layerPart('legs.webp'), 'legs');
+  assert.equal(av.layerPart('think_arm_right_17.webp'), 'think_arm_right_17');
+  assert.equal(av.layerPart('think_arm_right_25.webp'), null);
   assert.deepEqual(av.gesturesOf(['wave_arm_right', 'think_arm_left', 'body']), ['think', 'wave']);
   assert.equal(av.showGesture('mira', 'wave', 5).gesture, 'wave');
   assert.equal(av.gestureNow('mira').gesture, 'wave');

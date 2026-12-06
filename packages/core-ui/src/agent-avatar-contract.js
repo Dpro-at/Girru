@@ -27,7 +27,7 @@ const GENDERS = ['girl', 'boy', 'none'], FRAMINGS = ['full-body', 'half-body', '
 const libraryId = x => typeof x === 'string' && /^(?=[a-z0-9-]{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/.test(x);
 /** A picture answer (2.5 MB as base64 JSON). */
 export const AVATAR_PICTURE_RESPONSE = b64len(AVATAR_PICTURE_BYTES) + 4096;
-export const AVATAR_PARTS = ['body', 'face', 'eyes_open', 'eyes_closed', 'mouth_closed', 'mouth_half', 'mouth_open', 'back_hair', 'legs', 'arm_left', 'arm_right', 'front_hair', 'brows', 'iris', 'mouth_round', 'mouth_wide', 'glasses', ...AVATAR_EXPRESSIONS, ...AVATAR_EXPRESSIONS.map(e => `${e}_talk`), ...AVATAR_EXPRESSIONS.map(e => `${e}_mouth`), ...AVATAR_GESTURES.flatMap(g => [`${g}_arm_left`, `${g}_arm_right`]), 'preview'];
+export const AVATAR_PARTS = ['body', 'face', 'eyes_open', 'eyes_closed', 'mouth_closed', 'mouth_half', 'mouth_open', 'back_hair', 'legs', 'arm_left', 'arm_right', 'front_hair', 'brows', 'iris', 'mouth_round', 'mouth_wide', 'glasses', ...AVATAR_EXPRESSIONS, ...AVATAR_EXPRESSIONS.map(e => `${e}_talk`), ...AVATAR_EXPRESSIONS.map(e => `${e}_mouth`), ...AVATAR_GESTURES.flatMap(g => [`${g}_arm_left`, `${g}_arm_right`]), ...AVATAR_GESTURES.flatMap(g => ['left', 'right'].flatMap(side => Array.from({ length: 24 }, (_, i) => `${g}_arm_${side}_${i + 1}`))), 'preview'];
 const KINDS = ['picture', 'layers', 'model'];
 const versionId = x => typeof x === 'string' && /^\d{13}-[a-f0-9]{8}$/.test(x);
 const base64 = (x, n) => typeof x === 'string' && x.length > 0 && x.length <= n && /^[A-Za-z0-9+/]+={0,2}$/.test(x);

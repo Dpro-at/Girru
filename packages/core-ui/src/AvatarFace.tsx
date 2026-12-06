@@ -2,7 +2,7 @@
 // Girru's own player: it blinks and its mouth follows the agent's voice (lip-sync.ts). One picture is shown as it is and breathes; a 3D model
 // shows its cube until the 3D view comes; no avatar shows the agent's letter. Large faces show the owner's
 // choice of view (head, half or full, AV14); small faces show half a square kit or the head of a full-body kit.
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { SessionClient } from './session';
 import { Avatar } from './desktop-ui';
 import { UiIcon } from './ui-icons';
@@ -162,10 +162,16 @@ function LayerPlayer({ images, agentId, size, talking, mood, gesture, view, view
   const eyes = blink && has('eyes_closed') ? 'eyes_closed' : has('eyes_open') ? 'eyes_open' : null;
   const expression = mood && moving && has(`${mood}_talk`) ? `${mood}_talk` : mood && has(mood) ? mood : null;
   // A hand pose swaps only the arms that the kit draws for it; the hand to the chin (think) is drawn over the face.
-  const arm = (p: 'arm_left' | 'arm_right') => gesture && has(`${gesture}_${p}`) ? `${gesture}_${p}` : p;
-  const overFace = gesture === 'think' && (has('think_arm_left') || has('think_arm_right'));
+  // With in-between frames (`<pose>_arm_<side>_<n>`) the arm moves through them instead of jumping.
+  const pose = usePoseFrames(images, gesture);
+  const arm = (p: 'arm_left' | 'arm_right') => {
+    if (pose.gesture && pose.frame > 0) { const f = `${pose.gesture}_${p}_${pose.frame}`; if (has(f)) return f; }
+    if (pose.gesture && pose.frame === 0) return p;
+    return pose.gesture && has(`${pose.gesture}_${p}`) ? `${pose.gesture}_${p}` : p;
+  };
+  const overFace = pose.gesture === 'think' && pose.frame !== 0 && (has('think_arm_left') || has('think_arm_right') || has('think_arm_right_1'));
   const layer = (part: string | null, extra = '') => part && images[part] ? <img key={part} className={`avatar-layer avatar-layer-${part} ${extra}`} src={images[part]} alt="" draggable={false} /> : null;
-  return <span className={`avatar-face avatar-player ${className ?? ''}`} style={{ inlineSize: size, blockSize: size }} data-speaking={moving || undefined} data-mood={mood || undefined} data-gesture={gesture || undefined} data-view={shown} data-tall={shape && shape.aspect < 0.75 || undefined}>
+  return <span className={`avatar-face avatar-player ${className ?? ''}`} style={{ inlineSize: size, blockSize: size }} data-speaking={moving || undefined} data-mood={mood || undefined} data-gesture={pose.gesture || undefined} data-view={shown} data-tall={shape && shape.aspect < 0.75 || undefined}>
     <span className="avatar-head" style={place ? { inset: 'auto', ...place } : undefined}>
       {BACK.map(p => p === 'arm_left' || p === 'arm_right' ? (overFace ? null : layer(arm(p))) : layer(p))}
       {overFace && layer(arm('arm_left'))}
@@ -178,6 +184,50 @@ function LayerPlayer({ images, agentId, size, talking, mood, gesture, view, view
       {FRONT.map(p => layer(p))}
     </span>
   </span>;
+}
+
+/** Number of in-between frames a kit has for a pose (1 = rest … n = the pose). */
+export function poseFrameCount(images: Record<string, string>, gesture: string): number {
+  let n = 0;
+  while (n < 24 && (images[`${gesture}_arm_right_${n + 1}`] || images[`${gesture}_arm_left_${n + 1}`])) n++;
+  return n;
+}
+/** Eases out of rest, moves quicker mid-way and slows before the contact. */
+export const poseEase = (t: number) => { const x = Math.max(0, Math.min(1, t)); return x * x * x * (x * (x * 6 - 15) + 10); };
+const POSE_IN_S = 0.95, POSE_OUT_S = 0.8;
+/**
+ * Which hand pose and which of its frames to draw. A pose with frames plays them forward from rest; going back
+ * (or to another pose) plays them backward first. frame -1 = the pose has no frames (shown at once); 0 = rest arms.
+ */
+function usePoseFrames(images: Record<string, string>, gesture: string | undefined): { gesture: string | null; frame: number } {
+  const target = gesture || null;
+  const [state, setState] = useState<{ gesture: string | null; frame: number }>({ gesture: null, frame: 0 });
+  const progress = useRef(0);
+  const shownGesture = useRef<string | null>(null);
+  useEffect(() => {
+    const count = (g: string | null) => g ? poseFrameCount(images, g) : 0;
+    const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let raf = 0, last = performance.now();
+    const show = () => {
+      const g = shownGesture.current, n = count(g);
+      const frame = !g ? 0 : n < 2 ? -1 : progress.current <= 0 ? 0 : 1 + Math.round(poseEase(progress.current) * (n - 1));
+      setState(s => s.gesture === g && s.frame === frame ? s : { gesture: g, frame });
+    };
+    const step = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      const g = shownGesture.current;
+      if (g !== target) {
+        if (g && count(g) >= 2 && progress.current > 0 && !reduced) progress.current = Math.max(0, progress.current - dt / POSE_OUT_S);
+        else { shownGesture.current = target; progress.current = 0; }
+      } else if (target && count(target) >= 2 && progress.current < 1) progress.current = reduced ? 1 : Math.min(1, progress.current + dt / POSE_IN_S);
+      show();
+      const settled = shownGesture.current === target && (!target || count(target) < 2 || progress.current >= 1);
+      if (!settled) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [images, target]);
+  return state;
 }
 
 /**

@@ -24,7 +24,7 @@ import { readRegularFile } from './read-regular-file.js';
 
 export const MAX_PICTURE_BYTES = Math.floor(2.5 * 1024 * 1024);
 export const MAX_LAYER_BYTES = Math.floor(2.5 * 1024 * 1024);
-export const MAX_LAYERS = 48;
+export const MAX_LAYERS = 128;
 export const MAX_LAYER_SET_BYTES = 24 * 1024 * 1024;
 export const MAX_MODEL_BYTES = 20 * 1024 * 1024;
 const FORGOTTEN_DAYS = 30;
@@ -47,7 +47,10 @@ export const GESTURES = ['think', 'point', 'wave', 'explain'] as const;
  * the body is painted whole under them). `<id>_mouth` is an expression's own mouth at rest; while talking the
  * shared mouth frames are used.
  */
-export const EXTRA_PARTS = ['back_hair', 'legs', 'arm_left', 'arm_right', 'front_hair', 'brows', 'iris', 'mouth_round', 'mouth_wide', 'glasses', ...EXPRESSIONS, ...EXPRESSIONS.map(e => `${e}_talk` as const), ...EXPRESSIONS.map(e => `${e}_mouth` as const), ...GESTURES.flatMap(g => [`${g}_arm_left`, `${g}_arm_right`] as const), 'preview'] as const;
+/** In-between arm frames of a hand pose, rest (1) to final (n), played forward and back: `<pose>_arm_<side>_<n>`. */
+export const MAX_GESTURE_FRAMES = 24;
+const GESTURE_FRAMES = GESTURES.flatMap(g => (['left', 'right'] as const).flatMap(side => Array.from({ length: MAX_GESTURE_FRAMES }, (_, i) => `${g}_arm_${side}_${i + 1}` as const)));
+export const EXTRA_PARTS = ['back_hair', 'legs', 'arm_left', 'arm_right', 'front_hair', 'brows', 'iris', 'mouth_round', 'mouth_wide', 'glasses', ...EXPRESSIONS, ...EXPRESSIONS.map(e => `${e}_talk` as const), ...EXPRESSIONS.map(e => `${e}_mouth` as const), ...GESTURES.flatMap(g => [`${g}_arm_left`, `${g}_arm_right`] as const), ...GESTURE_FRAMES, 'preview'] as const;
 const PARTS = new Set<string>([...NEEDED_PARTS, ...EXTRA_PARTS]);
 const EXPRESSION_SET = new Set<string>(EXPRESSIONS);
 /** The expressions a layer set can show (its parts named like a standard expression). */
