@@ -1,9 +1,9 @@
 ---
 name: avatar-designer
-description: "Make an original talking avatar for an agent from a description or the owner's photo: a painted layer kit with mouths, expressions and hand poses, checked and shown moving before the owner approves it"
+description: "Make an original talking avatar for an agent from a description or the owner's photo: a complete painted layer kit with mouth shapes, expressions, hand poses with in-between frames and a details file, checked and shown moving before the owner approves it"
 metadata:
   agent-player:
-    version: "0.1.0"
+    version: "0.2.0"
     author: "Mohamed Alarade"
     category: "creative"
     tags: ["avatars", "agents", "characters", "layers"]
@@ -25,6 +25,8 @@ An avatar is only an appearance: never a new agent, account, permission, memory 
 
 ## 1. Short brief (one question at a time)
 
+When the owner starts from "Make your own", go straight to the photo: ask for one full-body photo and describe a good one (standing, facing the camera, whole body from head to feet, arms a little apart from the body, plain background, even light, no hat or sunglasses). Show the approved example picture when the build has one. Then show the art styles as picture choices (realistic, painted 3D, cartoon, anime, pixel art, custom; only styles the active image tool can make) and continue after the owner picks one. A photo is never sent to an image service before the owner says yes to that service.
+
 Agree on: girl, boy or neutral; age range; art style (default: our painted 3D look); hair, skin and eye colours; clothes with **exact colour values** (for example suit `#202124`, shirt `#F6F6F6`); glasses or not.
 From a clear full-body photo you may suggest build and stature in words (short/medium/tall; slender/medium/broad) and the owner can change it. Height and weight in numbers are only used when the owner gives them; never measure them from a photo.
 
@@ -34,9 +36,9 @@ Ask for one thing per prompt. Every later image is an **edit of the approved mas
 
 1. **Master:** the whole character, front view, standing, head to feet, neutral face, mouth closed, arms relaxed with a small gap from the body, transparent background, canvas 1024 × 2048 with the head and hair in the top third. Stop and show it; go on only after the owner likes it.
 2. **Clean plates:** torso painted complete without arms (jacket side, shirt, edge); back hair continuing behind the head; the neck continuing up under the chin; face skin continuing up under the fringe.
-3. **Mouths:** closed, half, open, round, wide. Same lips, lip colour, corners and centre; only the opening and the jaw change.
+3. **Mouth shapes by sound (visemes):** `rest`, `mbp` (lips pressed), `fv` (lower lip under the upper teeth), `o`, `u` (small round), `a` (open, jaw down), `e`, `i` (slightly wide, never a smile), `l` (L/T/D, tongue behind the teeth). Same lips, lip colour, corners and centre; only the opening and the jaw change. The widest shape shows no more teeth than a normal "ee". Talking must look like speech, not like opening and closing or laughing.
 4. **Expressions:** smile, happy, laugh, thinking, surprised, shy, sad, worried, angry, wink. First the brows, lids and cheeks with the mouth closed; then the matching mouth.
-5. **Hand poses:** rest, think (hand to chin), point, wave, explain (open palm). Only the active arm and hand move; the sleeve starts at the shoulder seam; same sleeve colour as the body.
+5. **Hand poses with in-between frames:** rest, think (hand to chin or cheek), point, wave, explain (open palm). Each pose is five arm frames from rest to the end: 25 %, 50 %, 75 %, almost there, final. Each frame is an edit of the master; only the active arm and hand move; the sleeve starts at the shoulder seam; same sleeve colour as the body. Check the middle frames, not only the last one. The same rule applies to any later motion (nod, shrug): never a jump from start to end.
 6. **Eyes:** open and closed for each eye.
 
 Save every prompt, input and output beside the kit so it can be repeated.
@@ -62,11 +64,11 @@ Save every prompt, input and output beside the kit so it can be repeated.
 The player animates the kit; the art must allow it:
 - **Blink squashes the eye** toward the lid line, it never fades. So the open eye, the closed lid and the iris are separate, per side, with the whites painted empty under the iris.
 - **Gaze moves the iris** inside the eye and under the upper lid. Paint the iris whole and the lid edge clean; keep the eye opening wide enough for small moves.
-- **Talking switches mouth frames instantly** and drops the jaw a little inside a frame. So every mouth frame shares one box and anchor, and the open frames show how far the jaw drops.
+- **Talking follows the sounds of the spoken text**, timed to the voice, with small openings and short eased steps between shapes. So every mouth shape shares one box and anchor, and the open shapes show how far the jaw drops.
 - **Expressions fade in over about an eighth of a second.** Their patches must blend while half visible: soft edges, matching skin, no hard shapes.
 - **The body does not move** (owner's choice: breathing stretched the neck). Only the eyes blink, the mouth talks and, when the kit has an iris, the eyes look around. The neck and collar still overlap so no gap shows.
 - **Hair is still; the head does not sway** (owner's choice). Hair layers still need painted underlap so nothing shows through.
-- **Hand poses swap the arm layers** with a short ease while the face keeps talking. Each pose keeps the shoulder at the same place.
+- **Hand poses play their frames** forward with easing (about 12–15 frames a second) and backward to return to rest, while the face keeps talking. Every frame keeps the shoulder at the same place.
 
 ## 5. Package for Girru
 
@@ -74,11 +76,23 @@ Name the files as the player expects (transparent PNG or WebP, one canvas):
 `back_hair`, `legs`, `body`, `arm_left`, `arm_right`, `face`, `eyes_open`, `eyes_closed`, `brows`, `iris`, `mouth_closed`, `mouth_half`, `mouth_open`, `mouth_round`, `mouth_wide`, `glasses`, `front_hair`, each expression (`smile` … `wink`) with its `<name>_talk` and its mouth at rest `<name>_mouth`, and `preview`.
 A full-body kit uses the tall 1024 × 2048 canvas for every layer; the app crops it to head, half or full. `arm_left`/`arm_right` are the viewer's left and right, in the rest pose, over a torso painted whole; the body stays still.
 Each hand pose ships as its own arm pair `<pose>_arm_left` / `<pose>_arm_right` (poses: `think`, `point`, `wave`, `explain`); a side that does not change may be left out and the rest arm is kept.
-Missing parts are allowed; tell the owner in plain words what the face will not do without them.
+Mouth shapes are named `mouth_<shape>` (`mouth_rest`, `mouth_mbp`, `mouth_fv`, `mouth_o`, `mouth_u`, `mouth_a`, `mouth_e`, `mouth_i`, `mouth_l`). Until the build plays them, also export the older five (`mouth_closed` = rest, `mouth_half` = e, `mouth_open` = a, `mouth_round` = o, `mouth_wide` = i).
+Hand-pose frames are named `<pose>_arm_right_1` … `<pose>_arm_right_5` (and `_left_` when that arm moves); frame 5 is also saved as `<pose>_arm_right` for builds that show only the end pose.
+
+**Every kit is complete or not finished.** It ships all layers, all its motions and one details file `avatar.json`:
+- `schema`, `kind: "avatar"`, `type: "2d-layers"`, `name`, `gender`, `style`, `framing`;
+- `canvas: [width, height]` and `crops: { head, half, full }` as `[x, y, width, height]`;
+- `layers`: every file in drawing order;
+- `expressions`, `mouths` (the shape names) and `gestures` with their frame files in order;
+- `anchors`: top-lip centre, and shoulder, elbow and wrist for each arm;
+- `palette`: the exact colour values used;
+- `prompts`: every prompt, input and output, in order;
+- `checks`: which checks passed, on which backgrounds.
+Missing motions are allowed only when the owner agrees; list them in `avatar.json` and tell the owner in plain words what the face will not do without them.
 
 ## 6. Show it moving, then ask
 
-Before anything is put in use, show the owner one review: every expression while talking, blink and wink, each hand pose while talking (when the build supports hands), head / half / full, on light and dark.
+Before anything is put in use, show the owner one review: every expression while talking, a spoken sentence with the mouth shapes, blink and wink, each hand pose moving through its frames while talking, head / half / full, on light and dark.
 Say plainly what the current build cannot show yet. Then ask one question: use it, change something, or stop.
 Only after a clear yes: `workspace_avatar` `import_file` (the kit folder, `confirmed: true`). Tell the owner they can undo it in Settings › Avatar.
 
@@ -112,3 +126,6 @@ Strict rule: every lesson found while making or fixing a character is added here
 - After a photo is offered, ask which visual style the owner wants before generating the master. When the current build has approved sample images, show a compact chooser with realistic, painted 3D, cartoon, anime, pixel art and a custom option. Display only styles the active generator can demonstrate. Use generic approved samples first; photo-based variations need permission for the chosen image service.
 - When an arm changes pose, solo the torso and trousers and check the rest-hand location for leftover fingertips. Replace the active arm atomically on the same side so the old and new hands cannot show together. Give the player consistent shoulder, elbow and wrist anchors for eased anatomical motion, and review both the motion extrema and the frames between them.
 - Check eyelid motion in the middle of closing and opening. Squash the visible eye opening over one closed lid; each eye has its own control so a wink cannot close both eyes or leave a second pupil. Keep the talking mouth active through the entire motion.
+- Talking driven only by loudness looks like the mouth opening and closing, or like laughing. Drive it by the sounds of the spoken text, keep openings small and never show a smile shape while speaking normally.
+- A hand that jumps from rest to its pose looks cheap. Draw in-between frames for every motion and check the middle frames.
+- A kit without its details file cannot be repeated or checked. Ship `avatar.json` with every kit.
