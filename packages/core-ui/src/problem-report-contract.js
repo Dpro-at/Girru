@@ -13,7 +13,7 @@ const text = (x, max) => typeof x === 'string' && x.length <= max;
 const texts = (x, n, max) => Array.isArray(x) && x.length <= n && x.every(v => text(v, max));
 const only = (b, keys) => Object.keys(b).every(k => keys.includes(k));
 const cut = (x, max) => (typeof x === 'string' ? x.slice(0, max) : '');
-const login = x => (typeof x === 'string' && /^[A-Za-z0-9-]{1,39}$/.test(x) ? x : null);
+const githubName = x => (typeof x === 'string' && /^[A-Za-z0-9-]{1,39}$/.test(x) ? x : null);
 const ghUrl = x => (typeof x === 'string' && /^https:\/\/github\.com\/[A-Za-z0-9._/-]{1,300}$/.test(x) ? x : null);
 const rid = x => (typeof x === 'string' && /^R-\d{1,9}$/.test(x) ? x : null);
 
@@ -39,11 +39,11 @@ export function allowedProblemReport(method, path, body) {
 export function problemReportResponse(path, status, body) {
   const b = record(body) ? body : {};
   if (status >= 400) return { code: typeof b.code === 'string' && /^[a-z_]{1,40}$/.test(b.code) ? b.code : 'failed' };
-  const linked = record(b.linked) && login(b.linked.login) ? { login: b.linked.login } : null;
+  const linked = record(b.linked) && githubName(b.linked.login) ? { login: b.linked.login } : null;
   const p = path.slice(PROBLEM_REPORTS_PATH.length);
   if (p === '/status') return { ready: b.ready === true, repo: cut(b.repo, 141), linked };
   if (p === '/link/start') return { code: cut(b.code, 20), url: ghUrl(b.url) ?? '', expiresIn: Number(b.expiresIn) || 900, interval: Math.max(5, Number(b.interval) || 5) };
-  if (p === '/link/poll') return { state: POLL_STATES.find(s => s === b.state) ?? 'stopped', login: login(b.login) };
+  if (p === '/link/poll') return { state: POLL_STATES.find(s => s === b.state) ?? 'stopped', login: githubName(b.login) };
   if (p === '/unlink') return { linked: null };
   if (p === '/preview') return { previewId: cut(b.previewId, 64), repo: cut(b.repo, 141), title: cut(b.title, 200), body: cut(b.body, 400_000), removed: Number(b.removed) || 0 };
   if (p === '/send') return { id: rid(b.id) ?? '', url: ghUrl(b.url) ?? '' };
