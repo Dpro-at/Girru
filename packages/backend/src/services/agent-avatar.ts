@@ -32,7 +32,7 @@ const MAX_VERSIONS = 200;
 
 /** The parts of the layer kit (AV7). The first seven are needed to blink and talk. */
 export const NEEDED_PARTS = ['body', 'face', 'eyes_open', 'eyes_closed', 'mouth_closed', 'mouth_half', 'mouth_open'] as const;
-export const EXTRA_PARTS = ['back_hair', 'front_hair', 'brows', 'iris', 'mouth_round', 'mouth_wide', 'smile', 'thinking', 'surprised', 'preview'] as const;
+export const EXTRA_PARTS = ['back_hair', 'front_hair', 'brows', 'iris', 'mouth_round', 'mouth_wide', 'glasses', 'smile', 'thinking', 'surprised', 'preview'] as const;
 const PARTS = new Set<string>([...NEEDED_PARTS, ...EXTRA_PARTS]);
 const ALIASES: Record<string, string> = {
   eye_open: 'eyes_open', eyes: 'eyes_open', eye: 'eyes_open', open_eyes: 'eyes_open',

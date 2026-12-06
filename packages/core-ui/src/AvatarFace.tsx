@@ -113,6 +113,7 @@ function LayerPlayer({ images, agentId, size, talking, mood, className }: { imag
       {layer(eyes === 'eyes_open' && has('iris') ? 'iris' : null, 'avatar-iris')}
       {layer(mouthLayer)}
       {layer(expression)}
+      {layer('glasses')}
       {FRONT.map(p => layer(p))}
     </span>
   </span>;
