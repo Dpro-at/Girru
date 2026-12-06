@@ -84,8 +84,10 @@ contextBridge.exposeInMainWorld('dproApp', {
       return () => ipcRenderer.removeListener('dpro:app-update', listener);
     },
   },
+  // REPORT-01: the last 10 minutes of the backend log and the system name, for a problem report.
+  problemLog: () => ipcRenderer.invoke('dpro:problem-log'),
   onNavigate: callback => {
-    const listener = (_event, destination) => { if (['home', 'settings', 'account', 'about', 'new-chat', 'agents', 'library', 'board', 'memory', 'connect'].includes(destination)) callback(destination); };
+    const listener = (_event, destination) => { if (['home', 'settings', 'account', 'about', 'new-chat', 'agents', 'library', 'board', 'memory', 'connect', 'report'].includes(destination)) callback(destination); };
     ipcRenderer.on('dpro:navigate', listener);
     return () => ipcRenderer.removeListener('dpro:navigate', listener);
   },

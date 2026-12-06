@@ -2,6 +2,7 @@ import {workspaceDevicesDefinition,workspaceDevicesTool} from './domains/devices
 import {workspaceVoiceDefinition,workspaceVoiceTool} from './domains/voice.js';
 import {workspaceControlDefinition,workspaceControlTool,ControlInputError} from './domains/control.js';
 import {workspaceDraftsDefinition,workspaceDraftsTool,DraftInputError} from './domains/drafts.js';
+import {problemReportDefinition,problemReportTool,ProblemReportInputError} from './domains/problem-report.js';
 import {workspaceReportsDefinition,workspaceReportsTool,ReportsInputError} from './domains/reports.js';
 import {workspaceMemoryDefinition,workspaceMemoryTool,MemoryInputError} from './domains/memory.js';
 import {workspaceGenvrDefinition,workspaceGenvrTool,GenvrInputError} from './domains/genvr.js';
@@ -53,6 +54,7 @@ export const TOOL_DEFINITIONS = [
   workspaceMemoryDefinition,
   workspaceReportsDefinition,
   workspaceDraftsDefinition,
+  problemReportDefinition,
   workspaceDevicesDefinition,
   workspaceVoiceDefinition,
   workspaceControlDefinition,
@@ -384,6 +386,7 @@ export async function callTool(name: string, rawArgs: unknown, deps: HandlerDeps
       case 'workspace_devices': {const out=await workspaceDevicesTool(args,deps.backend);return ok(out.message,out.data);}
       case 'workspace_control': {const out=await workspaceControlTool(args,deps.backend);return ok(out.message,out.data);}
       case 'workspace_drafts': {const out=await workspaceDraftsTool(args,deps.backend);return ok(out.message,out.data);}
+      case 'problem_report': {const out=await problemReportTool(args,deps.backend);return ok(out.message,out.data);}
       case 'workspace_reports': {const out=await workspaceReportsTool(args,deps.backend);return ok(out.message,out.data);}
     case 'workspace_memory': {const out=await workspaceMemoryTool(args,deps.backend);return ok(out.message,out.data);}
       case 'genvr_spaces': {const out=await workspaceGenvrTool(args,deps.backend);return ok(out.message,out.data);}
@@ -416,7 +419,7 @@ export async function callTool(name: string, rawArgs: unknown, deps: HandlerDeps
       default: return fail(`Unknown tool "${name}"`);
     }
   } catch (err) {
-    if (err instanceof InputError || err instanceof ControlInputError || err instanceof DraftInputError || err instanceof ReportsInputError || err instanceof MemoryInputError || err instanceof GenvrInputError) return fail(`Invalid arguments: ${err.message}`);
+    if (err instanceof InputError || err instanceof ControlInputError || err instanceof DraftInputError || err instanceof ProblemReportInputError || err instanceof ReportsInputError || err instanceof MemoryInputError || err instanceof GenvrInputError) return fail(`Invalid arguments: ${err.message}`);
     if (err instanceof BackendError) {
       if (err.status === 429 && err.data?.capacity) {
         return fail(`The small agent is busy (${capacityLine(err.data.capacity)}). Do the task yourself or try again after a run finishes.`, { refused: 'capacity', capacity: err.data.capacity });

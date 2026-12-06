@@ -4,6 +4,8 @@ import { ComputersSection } from './ComputersSection';
 import { ComputerJoinNotice } from './ComputerJoin';
 import { ComputersFooterStatus, useComputerNotices } from './ComputerActivity';
 import {AppUpdateNotice} from './AppUpdateNotice';
+import {ProblemReportButton,ProblemReportSheet,useProblemReportKey,watchWindowErrors} from './ProblemReport';
+watchWindowErrors();
 import {ReportsPage} from './ReportsPage';
 import {BrowserWorkspace,type BrowserActiveTab} from './BrowserWorkspace';
 import {BROWSER_APP_PATH,type PageRequest} from './browser-app-contract.js';
@@ -154,7 +156,9 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   const [chat, setChat] = useState<ConversationsController>();
   useEffect(()=>{chat?.setOrigin(page==='browser'&&browserChat&&browserTab?.agentId==='owner'&&browserTab.url?{kind:'browser',title:browserTab.title.slice(0,200),url:bareAddress(browserTab.url)}:null);},[chat,page,browserChat,browserTab?.id,browserTab?.title,browserTab?.url]);
   const [connect, setConnect] = useState(false);
-  useAppNavigation(destination => { if (destination === 'connect') { setConnect(true); return; } if (destination === 'new-chat') { chat?.newChat(); setPage('chat'); } else setPage(destination === 'home' ? 'chat' : destination); });
+  const [reporting, setReporting] = useState(false); // REPORT-01
+  useProblemReportKey(() => setReporting(true));
+  useAppNavigation(destination => { if (destination === 'connect') { setConnect(true); return; } if (destination === 'report') { setReporting(true); return; } if (destination === 'new-chat') { chat?.newChat(); setPage('chat'); } else setPage(destination === 'home' ? 'chat' : destination); });
   const places = useSyncExternalStore(chatPlace.subscribe, chatPlace.getSnapshot, chatPlace.getSnapshot);
   const goStep = (by: -1 | 1) => { const id = chatPlace.step(by); if (id && chat) { setPage('chat'); void chat.open(id); } };
   useEffect(() => { const key = (e: KeyboardEvent) => { if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || (e.key !== '[' && e.key !== ']')) return; e.preventDefault(); goStep(e.key === '[' ? -1 : 1); };
@@ -298,6 +302,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
     ...(user.role==='owner'?[{id:'go-store',group:'App Store',label:'App Store › Find more',keywords:'catalogue install find more get apps mcp skills specialties',icon:<UiIcon name="store" size={14}/>,run:()=>openStore(false,undefined,false)},{id:'coding-app-plugins',group:'Settings',label:'Settings › Models and replies › Claude Code and Codex plugins',keywords:'plugins hooks add-ons claude codex',icon:<UiIcon name="puzzle" size={14}/>,run:()=>openSettings('replies')},{id:'store-updates',group:'Store',label:'Store › Updates',keywords:'new version update',icon:<UiIcon name="refresh" size={14}/>,run:()=>openStore(true)}]:[]),
     ...(user.role==='owner'?[{id:'go-trading',group:'App Store',label:'App Store › My apps › Trading',keywords:'paper practice stocks',icon:<UiIcon name="chart" size={14}/>,run:()=>setPage('trading')}]:[]),
     ...([['general','General'],['replies','Replies'],['account','Account'],['keys','Saved keys'],['accounts','Accounts'],['channels','Channels'],['departments','Departments'],['memory','Memory'],['move','Move to another computer'],['about','About and updates']] as const).filter(([tab])=>user.role==='owner'||!['keys','accounts','channels','departments','memory','move'].includes(tab)).map(([tab,label])=>({id:`settings-${tab}`,group:'Settings',label:`Settings › ${label}`,icon:<UiIcon name="gear" size={14}/>,run:()=>openSettings(tab)})),
+    { id: 'report-problem', group: 'Actions', icon:<UiIcon name="flag" size={14}/>, label: 'Report a problem', keywords: 'bug issue github feedback broken error', run: () => setReporting(true) },
     { id: 'new-chat', group: 'Actions', icon:<UiIcon name="compose" size={14}/>, label: 'New chat', run: newChat },
     ...(chatState?.conversations ?? []).slice(0, 30).map(c => ({ id: `chat-${c.id}`, group: 'Conversations', icon:<Icon name="message-circle"/>, label: c.title || c.preview || 'New chat', run: () => { void chat?.open(c.id); setPage('chat'); } })),
     { id: 'theme', group: 'Actions', icon:<UiIcon name={theme==='dark'?'sun':'moon'} size={14}/>, label: theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme', run: toggleTheme },
@@ -352,6 +357,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
       {!phone&&<button type="button" className="titlebar-cmdk" onClick={() => {if(page==='code'&&window.dproApp?.nabu?.showCommands)void window.dproApp.nabu.showCommands();else setPalette(true);}} aria-label={page==='code'?'Code commands':'Search or run a command (⌘K)'}><UiIcon name="search" size={13}/>Commands<kbd>⌘K</kbd></button>}
       {owner && mode === 'live' && <AppUpdateNotice onOpen={()=>openSettings('about')}/>}
       <div className="titlebar-tools end" ref={setTitleSlot}/>
+      {!phone&&<ProblemReportButton onOpen={()=>setReporting(true)}/>}
       <ContextMenu menu={titleMenu.menu} onClose={titleMenu.close}/>
     </header>
     <aside className="sidebar">
@@ -421,6 +427,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
       search={chat && search && user.role !== 'guest' ? { controller: search.palette, onOpen: (id, messageId) => { void chat.openAt(id, messageId); setPage('chat'); } } : undefined}
       memory={paletteMemory && !phone && user.role !== 'guest' ? { controller: paletteMemory, onOpen: h => { setMemoryFocus(f => ({ drawerId: h.drawerId, memoryId: h.id, n: (f?.n ?? 0) + 1 })); setPage('memory'); }, onShowAll: q => { setMemoryFocus(f => ({ query: q, n: (f?.n ?? 0) + 1 })); setPage('memory'); } } : undefined}/>
     {connect && <ConnectSheet onClose={() => setConnect(false)}/>}
+    {reporting && <ProblemReportSheet client={client} page={page} onClose={() => setReporting(false)}/>}
   </div></ComputerDevicesProvider>;
 }
 
