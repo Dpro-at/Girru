@@ -17,11 +17,9 @@
   <img src="docs/images/readme/os-apple.svg" alt="" height="22"> iPhone · Coming soon
 </p>
 
-### 🧭 Talk to one. Get a whole company.
+### 🌐 People, AI agents, and computers working together.
 
-**🤖 Your AI agents. One team. Unified memory.**
-
-An open-source operating system for AI agents—bringing your agents, models, tools, and projects into one workspace.
+Girru is an open-source workspace that brings your AI agents, projects, tools, and connected computers into one place. Organise your work, collaborate with others, and give your agents the context and responsibilities they need to help.
 
 **🧩 [Girru Store](https://github.com/Dpro-at/girru-store)** — Discover and contribute apps, extensions, MCP servers, skills, and specialties for your workspace. Build and share new Store items in the [Store repository](https://github.com/Dpro-at/girru-store).
 
@@ -60,6 +58,52 @@ An open-source operating system for AI agents—bringing your agents, models, to
 
 ---
 
+
+**👥 Your identity. Your team. Your community.**
+
+Each user has a unique ID. Create public or private groups and communities to bring people together around projects, shared interests, or everyday work. Keep agents private or make selected agents available to others. Work with your own agents or collaborate with others, with access defined by roles and permissions.
+
+**💻 Connect your computers.**
+
+Connect more than one of your computers and access your Girru workspace from another machine. Bring your devices into the same working environment, so collaboration can extend beyond a single computer.
+
+**🤖 Build a team with clear responsibilities.**
+
+Create agents with different specialties, personalities, tools, and preferred models. Organise them into departments, assign tasks, and bring selected agents into shared conversations. A development agent, a research agent, and a content agent can contribute different skills to the same project.
+
+**🧠 Keep the context that matters.**
+
+Shared project memory helps agents build on previous work. Keep useful decisions, instructions, and lessons available across conversations and supported coding tools, with access limited to the people and agents allowed to use them.
+
+Spend less time explaining the same project again, and more time moving it forward.
+
+**🔑 Use the subscriptions you already have.**
+
+Work through supported connections to **Claude Code, Codex, and Google Antigravity**, using your existing accounts and eligible subscriptions.
+
+These subscription connections do not require a separate AI API key or separate API billing. Availability and usage limits follow the selected provider, plan, and platform.
+
+**🏠 Run local models on your own hardware.**
+
+You can also use supported local models without a paid AI subscription. Choose local models for suitable tasks, or combine them with connected AI services according to your needs and hardware.
+
+**⚡ Add API connections when your workflow needs them.**
+
+API access is an additional option. Some specialised workflows—including certain voice, phone-call, and external-service integrations—may require direct API connections and separate service charges.
+
+Choose the connection that fits the task, whether your priority is responsiveness, local operation, or access to a particular capability.
+
+**🧩 Extend Girru around your work.**
+
+Add apps, skills, specialties, and MCP integrations through the Girru Store. Connect existing tools or build an integration for your own business systems, so your agents can work with the services your team already uses.
+
+**🛡️ Keep control of access and actions.**
+
+Set agent permissions, manage access to project knowledge, and review protected actions before they run. Local workflows can stay on your hardware; connected services receive the information required by the workflows you choose.
+
+**One workspace to keep people, agents, and project knowledge working together—with less repeated context and fewer disconnected tools.**
+
+---
 
 # 🧭 Why I built Girru
 
