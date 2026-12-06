@@ -1,5 +1,5 @@
 // AVATAR-01 (boards AV4, AV6, AV7): an agent's face wherever it shows. A 2D layer set is played by
-// Girru's own player: it blinks, breathes, sways a little (front hair more than back hair) and its
+// Girru's own player: it blinks, breathes (no side-to-side sway: the owner asked for a still face) and its
 // mouth follows the agent's voice (lip-sync.ts). One picture is shown as it is and breathes; a 3D model
 // shows its cube until the 3D view comes; no avatar shows the agent's letter.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -84,13 +84,14 @@ function LayerPlayer({ images, agentId, size, talking, mood, className }: { imag
     const schedule = () => { timer = setTimeout(() => { if (!document.hidden) { setBlink(true); open = setTimeout(() => setBlink(false), 130); } schedule(); }, nextBlinkDelay()); };
     schedule(); return () => { clearTimeout(timer); clearTimeout(open); };
   }, []);
-  // Breath and a small sway, written straight to CSS variables (no re-render per frame).
+  // Breath only, written straight to a CSS variable (no re-render per frame). No sway or side look:
+  // the owner found the left-right motion distracting (2026-12-06).
   useEffect(() => {
     let frame = 0; const start = performance.now();
     const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     const step = (now: number) => {
       const t = (now - start) / 1000, el = root.current;
-      if (el && !reduce) { el.style.setProperty('--av-breath', String(1 + 0.008 * Math.sin(t * 1.6))); el.style.setProperty('--av-sway', `${(Math.sin(t * 0.7) * 1.4).toFixed(2)}deg`); el.style.setProperty('--av-look', `${(Math.sin(t * 0.43) * 1.5).toFixed(2)}%`); }
+      if (el && !reduce) { el.style.setProperty('--av-breath', String(1 + 0.008 * Math.sin(t * 1.6))); }
       frame = requestAnimationFrame(step);
     };
     frame = requestAnimationFrame(step); return () => cancelAnimationFrame(frame);
