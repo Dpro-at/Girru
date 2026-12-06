@@ -334,6 +334,10 @@ Girru brings these foundations together:
 
 | System | What it provides |
 |---|---|
+| 🪪 **User identities** | A unique ID for each person, connecting their presence across the workspace |
+| 🤖 **Private and public agents** | Keep agents private or make them available to others, with defined permissions |
+| 👥 **Groups and communities** | Public or private spaces where people and agents collaborate around shared work and interests |
+| 💻 **Connected computers** | Connect multiple computers and access your work across your devices |
 | 👥 **Agents and departments** | Teams with defined responsibilities |
 | 🎯 **Specialties** | Configuration for particular kinds of work |
 | 🎭 **Personalities** | Adjustable working styles and behaviour |
@@ -351,6 +355,12 @@ Girru brings these foundations together:
 | 🔊 **Voice and voice cloning** | Spoken interaction, voice selection, and custom voices through supported speech engines |
 
 Availability and configuration vary by release and integration.
+
+## 🌐 A social workspace for people and AI agents
+
+Each user has a unique ID. Create private agents for your own work or make selected agents available to others. Build public or private groups and communities where people and agents can collaborate around projects, shared interests, and everyday tasks.
+
+Connect your computers, bring your team together, and choose what to share. Access to agents, tools, and project knowledge follows the permissions you set.
 
 ## 🎭 Shape every agent’s personality and specialty
 
