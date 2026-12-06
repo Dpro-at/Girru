@@ -3,7 +3,7 @@ name: avatar-designer
 description: "Make an original talking avatar for an agent from a description or the owner's photo: a complete painted layer kit with mouth shapes, expressions, hand poses with in-between frames and a details file, checked and shown moving before the owner approves it"
 metadata:
   agent-player:
-    version: "0.2.0"
+    version: "0.3.0"
     author: "Mohamed Alarade"
     category: "creative"
     tags: ["avatars", "agents", "characters", "layers"]
@@ -25,7 +25,7 @@ An avatar is only an appearance: never a new agent, account, permission, memory 
 
 ## 1. Short brief (one question at a time)
 
-When the owner starts from "Make your own", go straight to the photo: ask for one full-body photo and describe a good one (standing, facing the camera, whole body from head to feet, arms a little apart from the body, plain background, even light, no hat or sunglasses). Show the approved example picture when the build has one. Then show the art styles as picture choices (realistic, painted 3D, cartoon, anime, pixel art, custom; only styles the active image tool can make) and continue after the owner picks one. A photo is never sent to an image service before the owner says yes to that service.
+When the owner starts from "Make your own", go straight to the photo: ask for one full-body photo and describe a good one (standing, facing the camera, whole body from head to feet, arms a little apart from the body, plain background, even light, no hat or sunglasses). Show the approved example picture when the build has one. Then show the art styles as picture choices (realistic, painted 3D, cartoon, anime, pixel art, custom; only styles the active image tool can make well) and continue after the owner picks one. Each choice shows an original sample character in that style, a still picture and a short moving preview, so the owner sees how it looks and how it moves. Samples are generic characters, never the owner or another real person. A photo is never sent to an image service before the owner says yes to that service.
 
 Agree on: girl, boy or neutral; age range; art style (default: our painted 3D look); hair, skin and eye colours; clothes with **exact colour values** (for example suit `#202124`, shirt `#F6F6F6`); glasses or not.
 From a clear full-body photo you may suggest build and stature in words (short/medium/tall; slender/medium/broad) and the owner can change it. Height and weight in numbers are only used when the owner gives them; never measure them from a photo.
@@ -61,7 +61,19 @@ Save every prompt, input and output beside the kit so it can be repeated.
 
 ## 4b. Draw for how it will move
 
-The player animates the kit; the art must allow it:
+The player animates the kit; the art must allow it.
+
+**Motion follows the art style.** Record the style's motion profile in `avatar.json` (`motion`), and draw the frames it needs:
+
+| Style | `motion` | How it moves |
+|---|---|---|
+| Realistic | `realistic` | small, smooth moves; many in-between frames; small mouth openings |
+| Painted 3D | `painted` | medium smoothness; five frames per hand pose |
+| Cartoon | `cartoon` | bigger, quicker moves with a little overshoot; clear mouth shapes |
+| Anime | `anime` | poses held still between quick changes; fewer mouth shapes (`rest`, `a`, `o`, `i`); a fast blink |
+| Pixel art | `pixel` | stepped frames with no easing, about 8 frames a second, whole pixels only |
+
+Custom styles pick the nearest profile. Every profile still keeps the rules below.
 - **Blink squashes the eye** toward the lid line, it never fades. So the open eye, the closed lid and the iris are separate, per side, with the whites painted empty under the iris.
 - **Gaze moves the iris** inside the eye and under the upper lid. Paint the iris whole and the lid edge clean; keep the eye opening wide enough for small moves.
 - **Talking follows the sounds of the spoken text**, timed to the voice, with small openings and short eased steps between shapes. So every mouth shape shares one box and anchor, and the open shapes show how far the jaw drops.
@@ -80,7 +92,7 @@ Mouth shapes are named `mouth_<shape>` (`mouth_rest`, `mouth_mbp`, `mouth_fv`, `
 Hand-pose frames are named `poses/<pose>/arm_right_1.webp` … `poses/<pose>/arm_right_5.webp` (and `arm_left_1.webp` … `arm_left_5.webp` when that arm moves). List paths in playback order. Add a flat final-frame alias only when required by the target player. Cut each rest arm into upper arm, forearm and hand with overlapping joints and shoulder, elbow and wrist pivots.
 
 **Every kit is complete or not finished.** It ships all layers, all its motions and one details file `avatar.json`:
-- `schema`, `kind: "avatar"`, `type: "2d-layers"`, `name`, `gender`, `style`, `framing`;
+- `schema`, `kind: "avatar"`, `type: "2d-layers"`, `name`, `gender`, `style`, `motion` (the style's motion profile), `framing`;
 - `canvas: [width, height]` and `crops: { head, half, full }` as `[x, y, width, height]`;
 - `layers`: every file in drawing order;
 - `expressions`, `mouths` (the shape names) and `gestures` with their frame files in order;
@@ -130,3 +142,4 @@ Strict rule: every lesson found while making or fixing a character is added here
 - A hand that jumps from rest to its pose looks cheap. Draw in-between frames for every motion and check the middle frames.
 - A kit without its details file cannot be repeated or checked. Ship `avatar.json` with every kit.
 - Frame 1 is the actual resting arm, not an already raised pose. Compare shoulder, elbow and wrist positions in all five stages, record the anchors, and reject a backward or discontinuous middle stage before export. Crop proofs must contain all extremities promised by that view.
+- One motion for every art style looks wrong: a pixel character that glides or a realistic one that bounces. Choose the motion profile from the style and check the preview in that style.
