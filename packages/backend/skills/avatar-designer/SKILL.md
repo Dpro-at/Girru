@@ -98,3 +98,10 @@ Strict rule: every lesson found while making or fixing a character is added here
 - A sleeve that starts inside the lapel looks broken; start every sleeve at the shoulder seam.
 - A strong coloured rim on the hair reads as an outline on light backgrounds; keep rims subtle and check on light and dark.
 - Side-to-side swaying looks restless to the owner; keep the head still apart from breathing, blinking, gaze and small talking nods.
+
+- Keep the lip-corner pixels and their narrow crease shadows inside a wider skin oval. Measure the nonzero alpha bounds of every mouth frame and leave a fully transparent margin on each side. Check the corners and the upper teeth at 200%; if the teeth stair-step, use antialiased resampling while preserving the lip contour.
+- Compare each speaking mouth over the neutral face and over its expression. The opaque center of the skin oval must cover both original lip corners, and its feather must finish on unchanged skin. Ease the audio driver before choosing a frame and display one mouth at a time; blending two mouths creates doubled lips or teeth.
+- Keep expression overlays out of the speaking mouth region. Check eyebrow and eyelid replacements at partial opacity for doubled features, and keep the blink visible while the expression is active.
+- Inspect the isolated torso, then test each active arm over it on both backgrounds. Match the shoulder seam and material, keep all fingertips inside the animated bounds, and inspect frames at the extremes of the gesture, not only its rest frame.
+- Preserve the visible character palette and cut line across the full sequence. Record the approved master, every edit prompt, fixed landmarks, and the light/dark checks so the next character can repeat the workflow.
+- On a full-body preview, check the jaw and neck join plus hands and feet in the same still frame before inspecting motion. Test head, half and full crops from the same registered artwork. Label offline motion mockups separately from captures of the live player, and name missing motions or audio support in the review.
