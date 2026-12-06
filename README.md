@@ -105,51 +105,6 @@ Set agent permissions, manage access to project knowledge, and review protected 
 
 ---
 
-# 🧭 Why I built Girru
-
-### The problem
-
-My time was split in too many directions.
-
-In the mornings I work full-time as a developer at a tech company. Outside of that I run a small freelance team. We maintain systems for clients on support contracts, and on top of that I run my own online stores and my YouTube channel.
-
-Most of our time went into debugging: analyzing client issues and fixing them, sometimes with AI tools and sometimes by hand. Even with AI in the mix, nothing was connected. Projects, developers, teams and AI agents all worked in their own silos, with no shared context and no clear rules.
-
-The work kept growing. Every new client, order or project cost more hours, and those hours were split between my job and my own businesses. More output always meant more work, and that doesn't scale.
-
-### The solution
-
-I built Girru to break that equation, so the output grows while the work shrinks.
-
-Girru is an **Agent Operating System**. Instead of one general assistant, **every person gets their own team of agents**. Each agent follows strict rules, works inside a shared context and is focused on specific tasks. Projects, developers, teams and agents finally work in one organized system instead of scattered tools.
-
-Today I manage all of my work from one place:
-
-- **Client maintenance and debugging.** Agents analyze issues in our clients' systems, track down the cause and help fix it, following the rules we set for each project.
-- **Bigger projects.** Once, twice, at most three times a year, I take on a larger project with my team. The whole project runs through Girru: people, tasks and agents in one place.
-- **My two online stores.** Agents answer customer requests around the clock, analyze the stores and their orders, and run ad campaigns.
-- **Social media and content.** Agents create posts and stories for YouTube, Instagram and Facebook, find trending topics and publish them. That brings more views, more visitors and more sales.
-
-I won't promise miracles. The point is that the work keeps moving while your day stays yours.
-
-**And it doesn't cost much.** Reaching this level of output without Girru would have cost me a lot of time and money. Instead I run all of it with Girru plus ChatGPT, Claude and Gemini subscriptions. Depending on the type and size of your work, a single subscription can be enough.
-
-What makes it work is two things combined: **experience**, mine or yours, in working with agents and putting them to use in your daily work, and **the skills the community keeps releasing**. Every new skill makes Girru more capable, so it keeps getting stronger week after week.
-
-To be honest, Girru isn't magic. It isn't perfect, and I don't trust it blindly with everything. But on the everyday use cases I've set it up for, it gets the work done faster, more consistently and with less effort than I could myself.
-
-### Why are there apps in the App Store?
-
-I build them on purpose, inside the same system. Each app is a working example of what Girru can do and how far an agent system can go when it has the right rules and context. Install one, take it apart, and use it as a starting point for your own.
-
-### Built for sensitive work
-
-My background is backend and server security for highly sensitive systems: complex payment flows, with millions of euros moving every year. In that kind of work there is no room for mistakes.
-
-Girru can run fully on **local models** when you need it to, so supported workflows stay on your own machine.
-
-That's why security shaped Girru from day one. Anything that acts on your behalf has to run safely.
-
 ### Found a problem? Help us fix it
 
 You may run into small issues here and there. I'm working on the system continuously to improve it. If something breaks, please let me know or [open an issue](https://github.com/Dpro-at/Girru/issues) here on GitHub so I can fix it. And if you fix it yourself and send a pull request, you've earned a big hug from me 🤗
