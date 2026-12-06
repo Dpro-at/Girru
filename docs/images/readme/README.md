@@ -13,3 +13,7 @@ Mobile and smartwatch glyphs are original Dpro documentation artwork, distribute
 ## Operating system marks
 
 Vendored from https://thesvg.org/icons/{slug}/default.svg (theSVG registry). Apple and Linux: CC0-1.0; Windows: MIT; Android: CC-BY-3.0, attribution Google, https://www.android.com/. Android robot is reproduced from work created and shared by Google under the Creative Commons 3.0 Attribution License (https://creativecommons.org/licenses/by/3.0/). Marks identify supported or planned platforms and do not imply endorsement.
+
+## Application screenshots
+
+`avatar-picker.png` is an actual screenshot of the Girru desktop app (Settings › Avatar, avatar picker) taken from a local build with a test workspace. The avatars shown are Girru's own artwork.

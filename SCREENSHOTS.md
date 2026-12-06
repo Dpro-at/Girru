@@ -69,5 +69,18 @@ Watch the security of the servers and sites you own — scans, findings and a se
 <td><a href="https://girru.dev/apps/waf-security/"><img src="https://raw.githubusercontent.com/Dpro-at/girru-store/main/apps/waf-security/media/screenshot-workspace-v1.png" alt="Security interface screenshot: the original published application UI connected to a separate real Girru backend, showing Add server in an empty demo workspace. No targets were added and no scans were run." width="420"></a></td>
 </tr></table>
 
+## Agent avatars
+
+Give each agent a face that blinks, talks with its voice, shows expressions and uses hand gestures. Pick one of our avatars in Settings › Avatar, use your own file, or (planned) send a photo and Girru makes a realistic avatar of you. Use it to talk with your agents face to face, to present video explainers, or as a personal assistant.
+
+<table><tr><th>Application screenshot</th></tr><tr>
+<td><img src="docs/images/readme/avatar-picker.png" alt="Actual Girru screenshot: the avatar picker in Settings › Avatar, with filters for girls or boys and framing, and Girru's first avatar, Mira, from a local test library. Local build, not yet released." width="840"></td>
+</tr></table>
+
+<table><tr><th>Realistic avatar (local build)</th><th>Avatar styles (design concepts)</th></tr><tr>
+<td><img src="docs/images/readme/avatar-owner-wave.png" alt="Actual Girru screenshot from a local build: a realistic painted avatar waving in Settings › Avatar, with its expressions and hand gestures listed beside it. Not yet released." width="420"></td>
+<td><img src="docs/images/readme/avatar-styles.jpg" alt="Design concepts for Girru avatar styles: ten illustrated characters of different ages and looks. Not application screenshots." width="420"></td>
+</tr></table>
+
 
 [Back to README](README.md) · [Explore the App Store](https://girru.dev/apps/)
