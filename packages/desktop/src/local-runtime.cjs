@@ -111,9 +111,20 @@ function openLog(file, maxBytes = 5 * 1024 * 1024) {
   };
 }
 
+/** The log lines of the last `minutes` (timestamped by openLog), at most `max` lines from the file's last 256 KB. */
+function recentLogLines(file, { minutes = 10, max = 400, now = Date.now() } = {}) {
+  let text = '';
+  try {
+    const fd = fs.openSync(file, 'r');
+    try { const size = fs.fstatSync(fd).size, len = Math.min(size, 256 * 1024), buf = Buffer.alloc(len); fs.readSync(fd, buf, 0, len, size - len); text = buf.toString('utf8'); } finally { fs.closeSync(fd); }
+  } catch { return []; }
+  const since = now - minutes * 60_000;
+  return text.split('\n').filter(line => { const at = Date.parse(line.slice(0, 24)); return Number.isFinite(at) && at >= since; }).slice(-max).map(line => line.slice(0, 400));
+}
+
 /** Retire the old bridge and its optional app hosts before rebuilding the local runtime. */
 async function restartLocalRuntime(previous, start, isQuitting = () => false) {
   await previous?.stop();
   if(!isQuitting())return start();
 }
-module.exports = { createLocalRuntime, restartLocalRuntime, openLog, listen, closeServer };
+module.exports = { createLocalRuntime, restartLocalRuntime, openLog, recentLogLines, listen, closeServer };

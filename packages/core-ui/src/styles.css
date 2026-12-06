@@ -4713,3 +4713,27 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .db-key-field { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; font-size: 12.5px; color: var(--muted, #9aa3ad); }
 .db-key-field input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .04em; text-transform: uppercase; }
 .db-empty .link-button { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; }
+
+/* REPORT-01: report a problem (boards RP1–RP3). */
+.dk-sheet .report-what { display:grid; gap:6px; }
+.dk-sheet .report-what span { font-weight:600; }
+.dk-sheet .report-what textarea { inline-size:100%; resize:vertical; min-block-size:96px; font:inherit; }
+.dk-sheet .report-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 10px; border-radius:8px; background:color-mix(in srgb,var(--text) 4%,transparent); }
+.dk-sheet .report-row > span { display:grid; gap:2px; min-inline-size:0; }
+.dk-sheet .report-row small, .report-account small { color:var(--muted); }
+.dk-sheet .report-row svg { color:var(--accent); }
+.dk-sheet button.ag-switch, .report-account button.ag-switch { flex:none; position:relative; inline-size:34px; min-inline-size:34px; block-size:20px; min-block-size:20px; padding:0; border:0; border-radius:10px; box-shadow:none; background:var(--subtle); }
+.dk-sheet .ag-switch i { position:absolute; inset-block-start:2px; inset-inline-start:2px; inline-size:16px; block-size:16px; border-radius:50%; background:#fff; box-shadow:0 1px 2px #0004; transition:inset-inline-start .15s; }
+.dk-sheet button.ag-switch[aria-checked="true"] { background:var(--accent); }
+.dk-sheet .ag-switch[aria-checked="true"] i { inset-inline-start:16px; }
+.dk-sheet .report-code { margin:4px 0; text-align:center; font:600 28px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace; letter-spacing:.12em; user-select:all; }
+.dk-sheet .report-actions-inline { display:flex; justify-content:center; gap:12px; }
+.dk-sheet .report-preview { max-block-size:min(52vh,460px); overflow:auto; padding:10px 12px; border-radius:8px; background:color-mix(in srgb,var(--text) 5%,transparent); }
+.dk-sheet .report-preview pre { margin:6px 0 0; white-space:pre-wrap; word-break:break-word; font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; }
+.report-removed { padding:0 2px; border-radius:3px; background:color-mix(in srgb,#F59E0B 28%,transparent); color:inherit; }
+.dk-sheet .report-problem { margin:0; color:var(--danger, #e5484d); }
+.report-account .report-list { list-style:none; margin:6px 0 0; padding:0; display:grid; gap:2px; }
+.report-account .report-list li { display:flex; justify-content:space-between; gap:10px; padding:6px 8px; border-radius:6px; }
+.report-account .report-list li:hover { background:var(--row-hover); }
+.report-account .report-list a { color:inherit; text-decoration:none; min-inline-size:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.report-account .report-id { margin-inline-end:8px; font-variant-numeric:tabular-nums; color:var(--muted); }
