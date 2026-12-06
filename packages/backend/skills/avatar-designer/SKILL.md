@@ -38,7 +38,7 @@ Ask for one thing per prompt. Every later image is an **edit of the approved mas
 2. **Clean plates:** torso painted complete without arms (jacket side, shirt, edge); back hair continuing behind the head; the neck continuing up under the chin; face skin continuing up under the fringe.
 3. **Mouth shapes by sound (visemes):** `rest`, `mbp` (lips pressed), `fv` (lower lip under the upper teeth), `o`, `u` (small round), `a` (open, jaw down), `e`, `i` (slightly wide, never a smile), `l` (L/T/D, tongue behind the teeth). Same lips, lip colour, corners and centre; only the opening and the jaw change. The widest shape shows no more teeth than a normal "ee". Talking must look like speech, not like opening and closing or laughing.
 4. **Expressions:** smile, happy, laugh, thinking, surprised, shy, sad, worried, angry, wink. First the brows, lids and cheeks with the mouth closed; then the matching mouth.
-5. **Hand poses with in-between frames:** rest, think (hand to chin or cheek), point, wave, explain (open palm). Each pose is five arm frames from rest to the end: 25 %, 50 %, 75 %, almost there, final. Each frame is an edit of the master; only the active arm and hand move; the sleeve starts at the shoulder seam; same sleeve colour as the body. Check the middle frames, not only the last one. The same rule applies to any later motion (nod, shrug): never a jump from start to end.
+5. **Hand poses with in-between frames:** rest, think (hand to chin or cheek), point, wave, explain (open palm). Each pose has exactly five registered arm frames: rest (0 %), 25 %, 50 %, 75 %, final (100 %). Each frame is an edit of the master; only the active arm and hand move; the sleeve starts at the shoulder seam; same sleeve colour as the body. Check the middle frames, not only the last one. The same rule applies to any later motion (nod, shrug): never a jump from start to end.
 6. **Eyes:** open and closed for each eye.
 
 Save every prompt, input and output beside the kit so it can be repeated.
@@ -55,7 +55,7 @@ Save every prompt, input and output beside the kit so it can be repeated.
 
 - Show each new layer alone at 100 % and 200 %, on a light and a dark background: no box, no streaks, no hard or cut edge, no leftover old feature, no fringe.
 - Stack it on the face: the join is invisible; skin and cloth colours equal the master.
-- Mouths: flip through all frames quickly; only the opening changes; corners taper; teeth edges are smooth.
+- Mouths: flip through all frames quickly; the master stays registered; articulation changes, corners taper and teeth edges are smooth. Check that the quiet, rounded and consonant shapes read differently from a laugh.
 - Body: the torso alone looks complete; the neck is one piece with no second chin; hands are adult size; each arm joins at the shoulder seam.
 - Face position, eyes and mouth stay on the same pixels in every expression and pose.
 
@@ -77,7 +77,7 @@ Name the files as the player expects (transparent PNG or WebP, one canvas):
 A full-body kit uses the tall 1024 × 2048 canvas for every layer; the app crops it to head, half or full. `arm_left`/`arm_right` are the viewer's left and right, in the rest pose, over a torso painted whole; the body stays still.
 Each hand pose ships as its own arm pair `<pose>_arm_left` / `<pose>_arm_right` (poses: `think`, `point`, `wave`, `explain`); a side that does not change may be left out and the rest arm is kept.
 Mouth shapes are named `mouth_<shape>` (`mouth_rest`, `mouth_mbp`, `mouth_fv`, `mouth_o`, `mouth_u`, `mouth_a`, `mouth_e`, `mouth_i`, `mouth_l`). Until the build plays them, also export the older five (`mouth_closed` = rest, `mouth_half` = e, `mouth_open` = a, `mouth_round` = o, `mouth_wide` = i).
-Hand-pose frames are named `<pose>_arm_right_1` … `<pose>_arm_right_5` (and `_left_` when that arm moves); frame 5 is also saved as `<pose>_arm_right` for builds that show only the end pose.
+Hand-pose frames are named `poses/<pose>/arm_right_1.webp` … `poses/<pose>/arm_right_5.webp` (and `arm_left_1.webp` … `arm_left_5.webp` when that arm moves). List paths in playback order. Add a flat final-frame alias only when required by the target player. Cut each rest arm into upper arm, forearm and hand with overlapping joints and shoulder, elbow and wrist pivots.
 
 **Every kit is complete or not finished.** It ships all layers, all its motions and one details file `avatar.json`:
 - `schema`, `kind: "avatar"`, `type: "2d-layers"`, `name`, `gender`, `style`, `framing`;
@@ -88,7 +88,7 @@ Hand-pose frames are named `<pose>_arm_right_1` … `<pose>_arm_right_5` (and `_
 - `palette`: the exact colour values used;
 - `prompts`: every prompt, input and output, in order;
 - `checks`: which checks passed, on which backgrounds.
-Missing motions are allowed only when the owner agrees; list them in `avatar.json` and tell the owner in plain words what the face will not do without them.
+Mark staged reviews as incomplete, list all pending motions in `avatar.json`, and keep the kit out of activation until the required art and motions pass review. The mouth at rest may change with the expression; speaking uses the shared viseme bank.
 
 ## 6. Show it moving, then ask
 
@@ -129,3 +129,4 @@ Strict rule: every lesson found while making or fixing a character is added here
 - Talking driven only by loudness looks like the mouth opening and closing, or like laughing. Drive it by the sounds of the spoken text, keep openings small and never show a smile shape while speaking normally.
 - A hand that jumps from rest to its pose looks cheap. Draw in-between frames for every motion and check the middle frames.
 - A kit without its details file cannot be repeated or checked. Ship `avatar.json` with every kit.
+- Frame 1 is the actual resting arm, not an already raised pose. Compare shoulder, elbow and wrist positions in all five stages, record the anchors, and reject a backward or discontinuous middle stage before export. Crop proofs must contain all extremities promised by that view.
