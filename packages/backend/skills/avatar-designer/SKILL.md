@@ -64,7 +64,7 @@ The player animates the kit; the art must allow it:
 - **Gaze moves the iris** inside the eye and under the upper lid. Paint the iris whole and the lid edge clean; keep the eye opening wide enough for small moves.
 - **Talking switches mouth frames instantly** and drops the jaw a little inside a frame. So every mouth frame shares one box and anchor, and the open frames show how far the jaw drops.
 - **Expressions fade in over about an eighth of a second.** Their patches must blend while half visible: soft edges, matching skin, no hard shapes.
-- **Breathing lifts the shoulders and chest slightly.** The neck and collar must overlap enough that no gap opens.
+- **The body does not move** (owner's choice: breathing stretched the neck). Only the eyes blink, the mouth talks and, when the kit has an iris, the eyes look around. The neck and collar still overlap so no gap shows.
 - **Hair is still; the head does not sway** (owner's choice). Hair layers still need painted underlap so nothing shows through.
 - **Hand poses swap the arm layers** with a short ease while the face keeps talking. Each pose keeps the shoulder at the same place.
 
@@ -72,7 +72,8 @@ The player animates the kit; the art must allow it:
 
 Name the files as the player expects (transparent PNG or WebP, one canvas):
 `back_hair`, `legs`, `body`, `arm_left`, `arm_right`, `face`, `eyes_open`, `eyes_closed`, `brows`, `iris`, `mouth_closed`, `mouth_half`, `mouth_open`, `mouth_round`, `mouth_wide`, `glasses`, `front_hair`, each expression (`smile` … `wink`) with its `<name>_talk` and its mouth at rest `<name>_mouth`, and `preview`.
-A full-body kit uses the tall 1024 × 2048 canvas for every layer; the app crops it to head, half or full. `arm_left`/`arm_right` are the viewer's left and right, in the rest pose, over a torso painted whole; the chest and arms breathe together from the waist, the legs stay still.
+A full-body kit uses the tall 1024 × 2048 canvas for every layer; the app crops it to head, half or full. `arm_left`/`arm_right` are the viewer's left and right, in the rest pose, over a torso painted whole; the body stays still.
+Each hand pose ships as its own arm pair `<pose>_arm_left` / `<pose>_arm_right` (poses: `think`, `point`, `wave`, `explain`); a side that does not change may be left out and the rest arm is kept.
 Missing parts are allowed; tell the owner in plain words what the face will not do without them.
 
 ## 6. Show it moving, then ask
@@ -83,7 +84,7 @@ Only after a clear yes: `workspace_avatar` `import_file` (the kit folder, `confi
 
 ## Afterwards
 
-`show_expression` lets the agent show a feeling while it works or speaks; use it sparingly, to match what it says.
+`show_expression` lets the agent show a feeling while it works or speaks, and `show_gesture` shows a hand pose for a few seconds (when the kit has it); use both sparingly, to match what it says.
 
 ## Lessons (always read; always add)
 
@@ -98,7 +99,7 @@ Strict rule: every lesson found while making or fixing a character is added here
 - Each pose drawn on its own drifts in colour; give exact colour values in every prompt and never colour-correct one layer.
 - A sleeve that starts inside the lapel looks broken; start every sleeve at the shoulder seam.
 - A strong coloured rim on the hair reads as an outline on light backgrounds; keep rims subtle and check on light and dark.
-- Side-to-side swaying looks restless to the owner; keep the head still apart from breathing, blinking, gaze and small talking nods.
+- Side-to-side swaying looks restless to the owner; keep the head and body still apart from blinking, gaze and talking.
 
 - Keep the lip-corner pixels and their narrow crease shadows inside a wider skin oval. Measure the nonzero alpha bounds of every mouth frame and leave a fully transparent margin on each side. Check the corners and the upper teeth at 200%; if the teeth stair-step, use antialiased resampling while preserving the lip contour.
 - Compare each speaking mouth over the neutral face and over its expression. The opaque center of the skin oval must cover both original lip corners, and its feather must finish on unchanged skin. Ease the audio driver before choosing a frame and display one mouth at a time; blending two mouths creates doubled lips or teeth.

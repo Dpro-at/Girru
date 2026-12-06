@@ -93,3 +93,15 @@ test('AV14: set_view needs confirmation and a known view, answers with the previ
  assert.equal(r.data.previousView,'half');assert.equal(r.data.status.view,'full');
  assert.deepEqual(calls.filter(c=>c.method==='POST').map(c=>c.body),[{action:'view',view:'full'}]);
 });
+
+test('AV13: show_gesture needs no confirmation and a known pose',async()=>{
+ const calls=[];const backend={request:async(method,path,body)=>{calls.push({method,path,body});
+  if(path==='/api/auth/me')return {user:{role:'owner',status:'active'}};
+  return {gesture:body.gesture,gestureUntil:body.gesture?'2026-12-06T20:00:00.000Z':null};}};
+ const r=await workspaceAvatarTool({operation:'show_gesture',agentId:'mira',gesture:'wave',seconds:3},backend);
+ assert.equal(r.data.gesture,'wave');
+ const back=await workspaceAvatarTool({operation:'show_gesture',agentId:'mira',gesture:'rest'},backend);
+ assert.equal(back.data.gesture,null);
+ await assert.rejects(()=>workspaceAvatarTool({operation:'show_gesture',agentId:'mira',gesture:'salute'},backend),/gesture/);
+ assert.deepEqual(calls.filter(c=>c.method==='POST').map(c=>c.body),[{action:'gesture',gesture:'wave',seconds:3},{action:'gesture',gesture:null}]);
+});

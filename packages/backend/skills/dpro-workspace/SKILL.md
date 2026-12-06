@@ -101,6 +101,7 @@ Use these MCP tools through the owner's authenticated local session.
 - Every change keeps the old version and answers with the one that was in use before: to undo, `use_version` with it. When a layer set misses parts, tell the owner which ones in plain words.
 - `gallery` lists our avatars installed from the Girru Store (girl or boy, full body, half body or head, art style, expressions). When the owner picks one, `use_avatar` (agentId, avatar, `confirmed: true`) puts it in use as a new version. Only 2D layer avatars can be used now; 3D ones come later. New agents get a random one by themselves.
 - `show_expression` (agentId, expression, seconds 1–60) makes the face show a feeling while you work or speak: `smile`, `happy`, `laugh`, `thinking`, `surprised`, `shy`, `sad`, `worried`, `angry`, `wink`, or `normal` to stop. It saves nothing, so it needs no confirmation; use it sparingly, to match what you say.
+- `show_gesture` (agentId, gesture, seconds 1–60) shows a hand pose when the avatar has one: `think`, `point`, `wave`, `explain`, or `rest` to stop. It saves nothing and needs no confirmation.
 - `set_view` (agentId, view `head`, `half` or `full`, `confirmed: true`) is the Show choice in Settings › Avatar: the face only, half the body, or the whole body. Full shows the whole body only when the avatar has a full-body view. It answers with `previousView`; set it back to undo.
 
 ## Backups (tool `workspace_backups`, Settings › Backups)

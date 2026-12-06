@@ -1,9 +1,8 @@
 // AVATAR-01 (boards AV4, AV6, AV7): an agent's face wherever it shows. A 2D layer set is played by
-// Girru's own player: it blinks, breathes (no side-to-side sway: the owner asked for a still face) and its
-// mouth follows the agent's voice (lip-sync.ts). One picture is shown as it is and breathes; a 3D model
+// Girru's own player: it blinks and its mouth follows the agent's voice (lip-sync.ts). One picture is shown as it is and breathes; a 3D model
 // shows its cube until the 3D view comes; no avatar shows the agent's letter. Large faces show the owner's
 // choice of view (head, half or full, AV14); small faces show half a square kit or the head of a full-body kit.
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { SessionClient } from './session';
 import { Avatar } from './desktop-ui';
 import { UiIcon } from './ui-icons';
@@ -118,20 +117,20 @@ const FRONT = ['brows', 'front_hair'] as const;
 
 /**
  * The face. `talking`: 'voice' follows this agent's voice when it plays; 'preview' talks without sound
- * (the Settings preview); 'quiet' only blinks and breathes. `mood` is a standard expression id (smile,
+ * (the Settings preview); 'quiet' only blinks. `mood` is a standard expression id (smile,
  * thinking, surprised, shy, sad …): its layer shows when the set has it, and its talking version
  * (`<id>_talk`) while the mouth moves (AV11).
  */
-export function AvatarFace({ client, agentId, name, size, talking = 'voice', mood, view, className }: { client: SessionClient | null; agentId: string; name: string; size: number; talking?: 'voice' | 'preview' | 'quiet'; mood?: string; view?: AvatarView; className?: string }) {
+export function AvatarFace({ client, agentId, name, size, talking = 'voice', mood, gesture, view, className }: { client: SessionClient | null; agentId: string; name: string; size: number; talking?: 'voice' | 'preview' | 'quiet'; mood?: string; gesture?: string; view?: AvatarView; className?: string }) {
   const avatar = useAvatar(client, agentId);
   const v = avatar?.version;
   if (v?.kind === 'model') return <span className={`avatar-face avatar-face-3d ${className ?? ''}`} style={{ inlineSize: size, blockSize: size }} title="3D model"><UiIcon name="cube" size={Math.round(size * 0.45)} /></span>;
   if (v?.kind === 'picture' && avatar?.images.picture) return <span className={`avatar-face ${className ?? ''}`} style={{ inlineSize: size, blockSize: size }}><img className="avatar-face-breath" src={avatar.images.picture} alt="" draggable={false} /></span>;
-  if (v?.kind === 'layers' && Object.keys(avatar?.images ?? {}).length) return <LayerPlayer images={avatar!.images} agentId={agentId} size={size} talking={talking} mood={mood} view={view ?? (size >= 120 ? avatar!.view ?? 'half' : 'small')} views={v.info?.views ?? undefined} className={className} />;
+  if (v?.kind === 'layers' && Object.keys(avatar?.images ?? {}).length) return <LayerPlayer images={avatar!.images} agentId={agentId} size={size} talking={talking} mood={mood} gesture={gesture} view={view ?? (size >= 120 ? avatar!.view ?? 'half' : 'small')} views={v.info?.views ?? undefined} className={className} />;
   return <Avatar name={name} size={size} />;
 }
 
-function LayerPlayer({ images, agentId, size, talking, mood, view, views, className }: { images: Record<string, string>; agentId: string; size: number; talking: 'voice' | 'preview' | 'quiet'; mood?: string; view: AvatarView | 'small'; views?: Partial<Record<AvatarView, Box>>; className?: string }) {
+function LayerPlayer({ images, agentId, size, talking, mood, gesture, view, views, className }: { images: Record<string, string>; agentId: string; size: number; talking: 'voice' | 'preview' | 'quiet'; mood?: string; gesture?: string; view: AvatarView | 'small'; views?: Partial<Record<AvatarView, Box>>; className?: string }) {
   const [shape, setShape] = useState<Shape | null>(null);
   useEffect(() => { let alive = true; void kitShape(images).then(s => { if (alive) setShape(s); }); return () => { alive = false; }; }, [images]);
   // Small faces (lists, cards) show half a square kit, and the head of a full-body kit.
@@ -140,25 +139,14 @@ function LayerPlayer({ images, agentId, size, talking, mood, view, views, classN
   const live = useSyncExternalStore(speech.subscribe, speech.getSnapshot, speech.getSnapshot);
   const [blink, setBlink] = useState(false);
   const [preview, setPreview] = useState<Mouth>({ open: 0, shape: 'closed' });
-  const root = useRef<HTMLSpanElement>(null);
   // Blink at random; never while the page is hidden.
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>, open: ReturnType<typeof setTimeout>;
     const schedule = () => { timer = setTimeout(() => { if (!document.hidden) { setBlink(true); open = setTimeout(() => setBlink(false), 130); } schedule(); }, nextBlinkDelay()); };
     schedule(); return () => { clearTimeout(timer); clearTimeout(open); };
   }, []);
-  // Breath only, written straight to a CSS variable (no re-render per frame). No sway or side look:
-  // the owner found the left-right motion distracting (2026-12-06).
-  useEffect(() => {
-    let frame = 0; const start = performance.now();
-    const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const step = (now: number) => {
-      const t = (now - start) / 1000, el = root.current;
-      if (el && !reduce) { el.style.setProperty('--av-breath', String(1 + 0.008 * Math.sin(t * 1.6))); }
-      frame = requestAnimationFrame(step);
-    };
-    frame = requestAnimationFrame(step); return () => cancelAnimationFrame(frame);
-  }, []);
+  // No body motion at all: the owner found breathing stretched the neck (2026-12-06). The face lives by
+  // blinking, its mouth and (when the kit has an iris layer) its eyes.
   // Preview: talk without sound.
   useEffect(() => {
     if (talking !== 'preview') { setPreview({ open: 0, shape: 'closed' }); return; }
@@ -173,10 +161,15 @@ function LayerPlayer({ images, agentId, size, talking, mood, view, views, classN
   const mouthLayer = !moving && mood && has(`${mood}_mouth`) ? `${mood}_mouth` : mouthPart(mouth.shape, has);
   const eyes = blink && has('eyes_closed') ? 'eyes_closed' : has('eyes_open') ? 'eyes_open' : null;
   const expression = mood && moving && has(`${mood}_talk`) ? `${mood}_talk` : mood && has(mood) ? mood : null;
+  // A hand pose swaps only the arms that the kit draws for it; the hand to the chin (think) is drawn over the face.
+  const arm = (p: 'arm_left' | 'arm_right') => gesture && has(`${gesture}_${p}`) ? `${gesture}_${p}` : p;
+  const overFace = gesture === 'think' && (has('think_arm_left') || has('think_arm_right'));
   const layer = (part: string | null, extra = '') => part && images[part] ? <img key={part} className={`avatar-layer avatar-layer-${part} ${extra}`} src={images[part]} alt="" draggable={false} /> : null;
-  return <span ref={root} className={`avatar-face avatar-player ${className ?? ''}`} style={{ inlineSize: size, blockSize: size }} data-speaking={moving || undefined} data-mood={mood || undefined} data-view={shown} data-tall={shape && shape.aspect < 0.75 || undefined}>
+  return <span className={`avatar-face avatar-player ${className ?? ''}`} style={{ inlineSize: size, blockSize: size }} data-speaking={moving || undefined} data-mood={mood || undefined} data-gesture={gesture || undefined} data-view={shown} data-tall={shape && shape.aspect < 0.75 || undefined}>
     <span className="avatar-head" style={place ? { inset: 'auto', ...place } : undefined}>
-      {BACK.map(p => layer(p))}
+      {BACK.map(p => p === 'arm_left' || p === 'arm_right' ? (overFace ? null : layer(arm(p))) : layer(p))}
+      {overFace && layer(arm('arm_left'))}
+      {overFace && layer(arm('arm_right'))}
       {layer(eyes)}
       {layer(eyes === 'eyes_open' && has('iris') ? 'iris' : null, 'avatar-iris')}
       {layer(mouthLayer)}
@@ -188,19 +181,20 @@ function LayerPlayer({ images, agentId, size, talking, mood, view, views, classN
 }
 
 /**
- * The expression an agent asked its face to show (MCP show_expression, AV11). Read only while `active`
- * (the agent is working or talking), every 1.5 s; null when there is none.
+ * The expression and hand pose an agent asked its face to show (MCP show_expression / show_gesture, AV11, AV13).
+ * Read only while `active` (the agent is working or talking), every 1.5 s; null when there is none.
  */
-export function useShownExpression(client: SessionClient | null, agentId: string, active: boolean): string | null {
-  const [value, setValue] = useState<string | null>(null);
+export function useShownLook(client: SessionClient | null, agentId: string, active: boolean): { expression: string | null; gesture: string | null } {
+  const [value, setValue] = useState<{ expression: string | null; gesture: string | null }>({ expression: null, gesture: null });
   useEffect(() => {
-    if (!client || !agentId || !active) { setValue(null); return; }
+    if (!client || !agentId || !active) { setValue({ expression: null, gesture: null }); return; }
     let alive = true, timer: ReturnType<typeof setTimeout>;
     const read = async () => {
       try {
         const r = await client.request({ method: 'GET', path: avatarPath(agentId, '/expression') } as never);
-        const b = r.body as { expression?: string | null } | null;
-        if (alive) setValue(r.status === 200 && typeof b?.expression === 'string' ? b.expression : null);
+        const b = r.body as { expression?: string | null; gesture?: string | null } | null;
+        const ok = r.status === 200;
+        if (alive) setValue(v => { const n = { expression: ok && typeof b?.expression === 'string' ? b.expression : null, gesture: ok && typeof b?.gesture === 'string' ? b.gesture : null }; return n.expression === v.expression && n.gesture === v.gesture ? v : n; });
       } catch { /* keep the last one */ }
       if (alive) timer = setTimeout(read, document.hidden ? 4000 : 1500);
     };
@@ -208,4 +202,8 @@ export function useShownExpression(client: SessionClient | null, agentId: string
     return () => { alive = false; clearTimeout(timer); };
   }, [client, agentId, active]);
   return value;
+}
+/** The expression an agent asked its face to show (see useShownLook). */
+export function useShownExpression(client: SessionClient | null, agentId: string, active: boolean): string | null {
+  return useShownLook(client, agentId, active).expression;
 }

@@ -124,6 +124,17 @@ test('AV14: the view is saved per agent, half by default, with the previous view
   await assert.rejects(() => av.setAvatarView('viewer', 'legs'), e => e.code === 'invalid_view');
 });
 
+test('AV13: hand poses are kit parts; a pose shows for a while and goes back to rest', () => {
+  assert.equal(av.layerPart('wave_arm_right.webp'), 'wave_arm_right');
+  assert.equal(av.layerPart('legs.webp'), 'legs');
+  assert.deepEqual(av.gesturesOf(['wave_arm_right', 'think_arm_left', 'body']), ['think', 'wave']);
+  assert.equal(av.showGesture('mira', 'wave', 5).gesture, 'wave');
+  assert.equal(av.gestureNow('mira').gesture, 'wave');
+  assert.equal(av.showGesture('mira', 'rest').gesture, null);
+  assert.equal(av.gestureNow('mira').gesture, null);
+  assert.throws(() => av.showGesture('mira', 'salute'), e => e.code === 'invalid_gesture');
+});
+
 test('a link planted as the avatar folder is refused', async () => {
   const agentDir = join(root, 'agents', 'linky');
   await fs.mkdir(agentDir, { recursive: true, mode: 0o700 });

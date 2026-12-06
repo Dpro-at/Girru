@@ -18,7 +18,7 @@ import type { FastifyInstance } from 'fastify';
 import { actorOf } from '../../auth/auth-gate.js';
 import { actorOrReply, requireOwner } from '../../repositories/scope.js';
 import { validAgentFileId } from '../../services/agent-files.js';
-import { AvatarError, MAX_LAYER_SET_BYTES, MAX_MODEL_BYTES, addAvatar, avatarPicture, avatarStatus, bringBackAvatarVersion, expressionNow, forgetAvatarVersion, removeAvatar, setAvatarView, showExpression, useAvatarVersion } from '../../services/agent-avatar.js';
+import { AvatarError, MAX_LAYER_SET_BYTES, MAX_MODEL_BYTES, addAvatar, avatarPicture, avatarStatus, bringBackAvatarVersion, expressionNow, forgetAvatarVersion, gestureNow, showGesture, removeAvatar, setAvatarView, showExpression, useAvatarVersion } from '../../services/agent-avatar.js';
 import { giveRandomAvatar, libraryCover, listLibrary, useLibraryAvatar } from '../../services/avatar-library.js';
 
 const KEYS: Record<string, string[]> = {
@@ -31,6 +31,7 @@ const KEYS: Record<string, string[]> = {
   random: ['action', 'gender'],
   expression: ['action', 'expression', 'seconds'],
   view: ['action', 'view'],
+  gesture: ['action', 'gesture', 'seconds'],
 };
 /** The largest upload (a 20 MB model or a 15 MB layer set) as base64 JSON, with room for the rest of the body. */
 export const AVATAR_BODY_LIMIT = Math.ceil(Math.max(MAX_MODEL_BYTES, MAX_LAYER_SET_BYTES) / 3) * 4 + 64 * 1024;
@@ -67,6 +68,7 @@ export async function agentAvatarRoutes(fastify: FastifyInstance) {
       if (action === 'random') { const r = await giveRandomAvatar(id, b.gender); return { given: r.given, status: r.status }; }
       if (action === 'expression') return showExpression(id, b.expression, b.seconds);
       if (action === 'view') return await setAvatarView(id, b.view);
+      if (action === 'gesture') return showGesture(id, b.gesture, b.seconds);
       return await bringBackAvatarVersion(id, b.version);
     } catch (error) { return fail(reply, error); }
   });
@@ -80,7 +82,7 @@ export async function agentAvatarRoutes(fastify: FastifyInstance) {
 
   fastify.get<{ Params: { id: string } }>('/api/agents/:id/avatar/expression', owner, async (request, reply) => {
     if (!allowed(request, reply)) return reply;
-    try { return expressionNow(request.params.id); } catch (error) { return fail(reply, error); }
+    try { return { ...expressionNow(request.params.id), ...gestureNow(request.params.id) }; } catch (error) { return fail(reply, error); }
   });
 
   const ownerOnly = (request: any, reply: any) => { reply.header('Cache-Control', 'no-store'); return !!actorOrReply(reply, actorOf(request), requireOwner); };

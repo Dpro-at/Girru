@@ -20,12 +20,14 @@ export const AVATAR_BODY_LIMIT = b64len(Math.max(AVATAR_MODEL_BYTES, AVATAR_LAYE
 /** Standard expression ids: the same feeling on every avatar (AV11). Each can have a talking version. */
 /** How much of the avatar shows; full only when the avatar has a full-body view. */
 export const AVATAR_VIEWS = ['head', 'half', 'full'];
+/** Hand poses (rest is the kit's own arms). */
+export const AVATAR_GESTURES = ['think', 'point', 'wave', 'explain'];
 export const AVATAR_EXPRESSIONS = ['smile', 'happy', 'laugh', 'thinking', 'surprised', 'shy', 'sad', 'worried', 'angry', 'wink'];
 const GENDERS = ['girl', 'boy', 'none'], FRAMINGS = ['full-body', 'half-body', 'head'], STYLES = ['painted-3d', 'anime', 'flat-2d', 'realistic', 'pixel'], TYPES = ['2d-layers', '2d-picture', '3d'];
 const libraryId = x => typeof x === 'string' && /^(?=[a-z0-9-]{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/.test(x);
 /** A picture answer (2.5 MB as base64 JSON). */
 export const AVATAR_PICTURE_RESPONSE = b64len(AVATAR_PICTURE_BYTES) + 4096;
-export const AVATAR_PARTS = ['body', 'face', 'eyes_open', 'eyes_closed', 'mouth_closed', 'mouth_half', 'mouth_open', 'back_hair', 'legs', 'arm_left', 'arm_right', 'front_hair', 'brows', 'iris', 'mouth_round', 'mouth_wide', 'glasses', ...AVATAR_EXPRESSIONS, ...AVATAR_EXPRESSIONS.map(e => `${e}_talk`), ...AVATAR_EXPRESSIONS.map(e => `${e}_mouth`), 'preview'];
+export const AVATAR_PARTS = ['body', 'face', 'eyes_open', 'eyes_closed', 'mouth_closed', 'mouth_half', 'mouth_open', 'back_hair', 'legs', 'arm_left', 'arm_right', 'front_hair', 'brows', 'iris', 'mouth_round', 'mouth_wide', 'glasses', ...AVATAR_EXPRESSIONS, ...AVATAR_EXPRESSIONS.map(e => `${e}_talk`), ...AVATAR_EXPRESSIONS.map(e => `${e}_mouth`), ...AVATAR_GESTURES.flatMap(g => [`${g}_arm_left`, `${g}_arm_right`]), 'preview'];
 const KINDS = ['picture', 'layers', 'model'];
 const versionId = x => typeof x === 'string' && /^\d{13}-[a-f0-9]{8}$/.test(x);
 const base64 = (x, n) => typeof x === 'string' && x.length > 0 && x.length <= n && /^[A-Za-z0-9+/]+={0,2}$/.test(x);
@@ -73,10 +75,12 @@ export function allowedAvatar(method, path, body) {
     case 'expression': return only(body, ['action', 'expression', 'seconds']) && (body.expression === null || body.expression === 'normal' || AVATAR_EXPRESSIONS.includes(body.expression))
       && (body.seconds === undefined || (typeof body.seconds === 'number' && body.seconds >= 1 && body.seconds <= 60));
     case 'view': return only(body, ['action', 'view']) && AVATAR_VIEWS.includes(body.view);
+    case 'gesture': return only(body, ['action', 'gesture', 'seconds']) && (body.gesture === null || body.gesture === 'rest' || AVATAR_GESTURES.includes(body.gesture))
+      && (body.seconds === undefined || (typeof body.seconds === 'number' && body.seconds >= 1 && body.seconds <= 60));
     default: return false;
   }
 }
-const CODES = ['invalid_agent', 'invalid_input', 'invalid_kind', 'invalid_data', 'too_large', 'too_many_layers', 'not_a_picture', 'not_a_model', 'no_layers', 'invalid_layer', 'duplicate_part', 'layer_not_transparent', 'no_known_layers', 'too_many_versions', 'invalid_version', 'no_version', 'invalid_part', 'no_avatar', 'no_picture', 'no_part', 'avatar_unavailable', 'invalid_avatar', 'invalid_expression', 'not_usable_yet', 'invalid_view'];
+const CODES = ['invalid_agent', 'invalid_input', 'invalid_kind', 'invalid_data', 'too_large', 'too_many_layers', 'not_a_picture', 'not_a_model', 'no_layers', 'invalid_layer', 'duplicate_part', 'layer_not_transparent', 'no_known_layers', 'too_many_versions', 'invalid_version', 'no_version', 'invalid_part', 'no_avatar', 'no_picture', 'no_part', 'avatar_unavailable', 'invalid_avatar', 'invalid_expression', 'not_usable_yet', 'invalid_view', 'invalid_gesture'];
 const iso = x => text(x, 40) ? x : null;
 const word = (x, n) => text(x, n) ? x : '';
 const expressionList = list => Array.isArray(list) ? list.filter(e => record(e) && AVATAR_EXPRESSIONS.includes(e.id)).slice(0, 40).map(e => ({ id: e.id, label: word(e.label, 40) || e.id, talk: e.talk === true })) : [];
@@ -131,8 +135,10 @@ export function avatarResponse(path, status_, body) {
     return { type: body.type, data: body.data };
   }
   if (p.part === 'expression' || ('expression' in body && 'until' in body)) {
-    return { expression: AVATAR_EXPRESSIONS.includes(body.expression) ? body.expression : null, until: iso(body.until) };
+    return { expression: AVATAR_EXPRESSIONS.includes(body.expression) ? body.expression : null, until: iso(body.until),
+      ...('gesture' in body ? { gesture: AVATAR_GESTURES.includes(body.gesture) ? body.gesture : null, gestureUntil: iso(body.gestureUntil) } : {}) };
   }
+  if ('gesture' in body && 'gestureUntil' in body) return { gesture: AVATAR_GESTURES.includes(body.gesture) ? body.gesture : null, gestureUntil: iso(body.gestureUntil) };
   if (p.part === 'picture') {
     if (!versionId(body.version) || !['image/png', 'image/jpeg', 'image/webp'].includes(body.type) || !base64(body.data, b64len(AVATAR_PICTURE_BYTES))) throw Error('protocol');
     return { version: body.version, type: body.type, data: body.data };

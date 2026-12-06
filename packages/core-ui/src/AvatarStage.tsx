@@ -1,6 +1,7 @@
 // AVATAR-01 board AV11 (approved by the owner 2026-12-06): a click on an agent's face fills the window
 // between the top bar and the footer: the face big in the middle, its expressions in the right side
 // panel. A click on an expression shows it; "Try talking" makes the face talk in it. Esc or × goes back.
+// AV13: when the kit has hand poses, a Hands list below swaps the arms (rest, think, point, wave, explain).
 // Nothing is saved: it is a look, not a setting. It is drawn inside the app shell so it keeps the theme.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
@@ -8,7 +9,7 @@ import { createPortal } from 'react-dom';
 import type { SessionClient } from './session';
 import { AvatarFace, loadAvatar } from './AvatarFace';
 import { UiIcon } from './ui-icons';
-import { AVATAR_EXPRESSIONS } from './agent-avatar-contract.js';
+import { AVATAR_EXPRESSIONS, AVATAR_GESTURES } from './agent-avatar-contract.js';
 
 /** Asks the live talk to start (ChatVoice listens; it starts only when a voice is set up). */
 export const LIVE_TALK_EVENT = 'girru-live-talk';
@@ -20,6 +21,13 @@ const title = (id: string) => id.charAt(0).toUpperCase() + id.slice(1).replace(/
 export function stageExpressions(parts: readonly string[] = [], info?: { expressions?: { id: string; label: string }[] } | null): Expression[] {
   const labels = new Map((info?.expressions ?? []).map(e => [e.id, e.label]));
   return [{ id: 'normal', label: 'Normal' }, ...AVATAR_EXPRESSIONS.filter(e => parts.includes(e)).map(id => ({ id, label: labels.get(id) || title(id) }))];
+}
+
+const HAND_WORDS: Record<string, string> = { rest: 'Rest', think: 'Think', point: 'Point', wave: 'Wave', explain: 'Explain' };
+/** The hand poses this avatar can show: rest plus each pose the kit draws at least one arm for. */
+export function stageGestures(parts: readonly string[] = []): Expression[] {
+  const poses = AVATAR_GESTURES.filter(g => parts.includes(`${g}_arm_left`) || parts.includes(`${g}_arm_right`));
+  return poses.length ? [{ id: 'rest', label: 'Rest' }, ...poses.map(id => ({ id, label: HAND_WORDS[id] ?? title(id) }))] : [];
 }
 
 /** The window area between the top bar and the footer (the page area's top and bottom). */
@@ -43,6 +51,8 @@ export function AvatarStage({ client, agentId, name, onClose, onSettings }: { cl
   const [list, setList] = useState<Expression[]>([{ id: 'normal', label: 'Normal' }]);
   const [kind, setKind] = useState<string | null>(null);
   const [mood, setMood] = useState('normal');
+  const [hands, setHands] = useState<Expression[]>([]);
+  const [hand, setHand] = useState('rest');
   const [trying, setTrying] = useState(false);
   const box = useStageBox();
   const panel = useRef<HTMLDivElement>(null);
@@ -55,6 +65,7 @@ export function AvatarStage({ client, agentId, name, onClose, onSettings }: { cl
       const v = a.version as ({ kind: string; parts?: string[]; info?: { expressions?: { id: string; label: string }[] } } | null);
       setKind(v?.kind ?? 'none');
       setList(v?.kind === 'layers' ? stageExpressions(v.parts, v.info) : [{ id: 'normal', label: 'Normal' }]);
+      setHands(v?.kind === 'layers' ? stageGestures(v.parts) : []);
     }).catch(() => { if (alive) setKind('none'); });
     return () => { alive = false; };
   }, [client, agentId]);
@@ -68,12 +79,12 @@ export function AvatarStage({ client, agentId, name, onClose, onSettings }: { cl
     return () => { window.removeEventListener('keydown', esc); back.current?.focus?.(); };
   }, [onClose]);
 
-  const move = (e: ReactKeyboardEvent) => {
+  const move = (items: Expression[], now: string, set: (id: string) => void, group: string) => (e: ReactKeyboardEvent) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     e.preventDefault();
-    const i = list.findIndex(x => x.id === mood), n = list[Math.max(0, Math.min(list.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))];
-    setMood(n.id);
-    panel.current?.querySelector<HTMLElement>(`[data-id="${n.id}"]`)?.focus();
+    const i = items.findIndex(x => x.id === now), n = items[Math.max(0, Math.min(items.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))];
+    set(n.id);
+    panel.current?.querySelector<HTMLElement>(`[data-group="${group}"] [data-id="${n.id}"]`)?.focus();
   };
   const size = Math.max(200, Math.min(520, window.innerHeight - box.top - box.bottom - 190));
   const talkable = kind === 'layers';
@@ -83,24 +94,33 @@ export function AvatarStage({ client, agentId, name, onClose, onSettings }: { cl
     <main className="avatar-stage-main">
       <button type="button" className="avatar-stage-close" aria-label="Back (Esc)" title="Back (Esc)" onClick={onClose}><UiIcon name="close" size={16} /></button>
       <b className="avatar-stage-name" dir="auto">{name}</b>
-      <AvatarFace client={client} agentId={agentId} name={name} size={size} talking={trying ? 'preview' : 'voice'} mood={mood === 'normal' ? undefined : mood} className="avatar-stage avatar-stage-big" />
+      <AvatarFace client={client} agentId={agentId} name={name} size={size} talking={trying ? 'preview' : 'voice'} mood={mood === 'normal' ? undefined : mood} gesture={hand === 'rest' ? undefined : hand} className="avatar-stage avatar-stage-big" />
       {only ? <span className="avatar-stage-empty">{talkable ? 'This avatar has no expressions yet.' : kind === 'none' ? 'This agent has no avatar yet.' : 'This avatar shows as it is.'}</span>
-        : <span className="avatar-stage-state">{trying ? `Speaking · ${list.find(x => x.id === mood)?.label}` : list.find(x => x.id === mood)?.label}</span>}
+        : <span className="avatar-stage-state">{[trying ? 'Speaking' : '', list.find(x => x.id === mood)?.label, hand !== 'rest' ? hands.find(x => x.id === hand)?.label : ''].filter(Boolean).join(' · ')}</span>}
       <span className="avatar-stage-actions">
         {talkable && <button type="button" className="primary" aria-pressed={trying} onClick={() => setTrying(v => !v)}><UiIcon name={trying ? 'stop' : 'play'} size={14} />{trying ? 'Stop' : 'Try talking'}</button>}
         <button type="button" onClick={() => { window.dispatchEvent(new CustomEvent(LIVE_TALK_EVENT)); onClose(); }}><UiIcon name="waveform" size={14} />Talk live</button>
         {onSettings && <button type="button" className="avatar-stage-icon" aria-label="Avatar settings" title="Avatar settings" onClick={() => { onClose(); onSettings(); }}><UiIcon name="gear" size={15} /></button>}
       </span>
     </main>
-    <aside className="avatar-stage-panel" aria-label="Expressions">
+    <aside className="avatar-stage-panel" aria-label="Expressions" ref={panel}>
       {!only && <>
         <span className="avatar-stage-label">Expressions</span>
-        <div ref={panel} role="listbox" aria-label="Expressions" className="avatar-stage-list" onKeyDown={move}>
+        <div role="listbox" aria-label="Expressions" data-group="mood" className="avatar-stage-list" onKeyDown={move(list, mood, setMood, 'mood')}>
           {list.map(x => <button type="button" role="option" key={x.id} data-id={x.id} aria-selected={mood === x.id} tabIndex={mood === x.id ? 0 : -1} className="avatar-stage-row" onClick={() => setMood(x.id)}>
             <AvatarFace client={client} agentId={agentId} name={name} size={44} talking="quiet" mood={x.id === 'normal' ? undefined : x.id} className="avatar-stage-thumb" />
             <span dir="auto">{x.label}</span>
           </button>)}
         </div>
+        {hands.length > 0 && <>
+          <span className="avatar-stage-label">Hands</span>
+          <div role="listbox" aria-label="Hands" data-group="hand" className="avatar-stage-list avatar-stage-hands" onKeyDown={move(hands, hand, setHand, 'hand')}>
+            {hands.map(x => <button type="button" role="option" key={x.id} data-id={x.id} aria-selected={hand === x.id} tabIndex={hand === x.id ? 0 : -1} className="avatar-stage-row" onClick={() => setHand(x.id)}>
+              <AvatarFace client={client} agentId={agentId} name={name} size={44} talking="quiet" view="half" gesture={x.id === 'rest' ? undefined : x.id} className="avatar-stage-thumb" />
+              <span dir="auto">{x.label}</span>
+            </button>)}
+          </div>
+        </>}
         <small className="avatar-stage-hint">Click one to see it. ↑ ↓ move. Only what this avatar has.</small>
       </>}
     </aside>

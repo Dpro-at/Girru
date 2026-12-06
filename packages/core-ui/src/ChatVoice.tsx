@@ -12,7 +12,7 @@ import { CHAT_VOICE_PATH, voiceTurnKey, takeVoiceReply } from './chat-voice-cont
 import { MeetingVoice } from './meeting-voice';
 import { speakable } from './ChatAvatar';
 import { speech } from './lip-sync';
-import { AvatarFace, AVATAR_CHANGED, loadAvatar } from './AvatarFace';
+import { AvatarFace, AVATAR_CHANGED, loadAvatar, useShownLook } from './AvatarFace';
 import { LIVE_TALK_EVENT } from './AgentFaceCard';
 import { UiIcon } from './ui-icons';
 import { useI18n } from './i18n';
@@ -53,6 +53,7 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
   const changed=(e:Event)=>{if((e as CustomEvent).detail===primary.id)read(true);};window.addEventListener(AVATAR_CHANGED,changed);return()=>{alive=false;window.removeEventListener(AVATAR_CHANGED,changed);};},[client,primary?.id]);
  const setLook=(v:'light'|'avatar')=>{if(primary)looks.set(primary.id,v);setLookState(v);setPicker(false);};
  const showFace=look==='avatar'&&faceKind==='2d'&&!!primary;
+ const shownLook=useShownLook(client,primary?.id??'',showFace);
  const heardRef=useRef((t:string)=>{setHeard(t);});
  const voiceRuns=useRef(new Set<string>()),handledVoice=useRef(new Set<string>());
  const [mic] = useState(()=>new MeetingVoice(client, async (text,current) => {
@@ -176,7 +177,7 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
   : <div className="live-talk" role="dialog" aria-label="Live talk with Main Agent">
     <div className="live-talk-top"><span>Live with Main Agent · {clock((now-startedAt)/1000)}</span><button type="button" className="tool" aria-label="Make small" title="Make small (keep talking)" onClick={()=>setSmall(true)}><UiIcon name="minus" size={15}/></button></div>
     <div className="live-talk-stage">
-     {showFace?<span className="live-talk-avatar" aria-label={word}><AvatarFace client={client} agentId={primary!.id} name={primary!.name} size={220} className="avatar-stage" mood={orbState==='thinking'?'thinking':undefined}/></span>:<span className="live-talk-orb"><Orb finish="vessel" palette="spectrum" field="dark" state={orbState} outputLevelRef={outLevel} inputLevelRef={inLevel} pointerReactive={false} style={{width:'100%',height:'100%'}} label={word}/></span>}
+     {showFace?<span className="live-talk-avatar" aria-label={word}><AvatarFace client={client} agentId={primary!.id} name={primary!.name} size={220} className="avatar-stage" mood={shownLook.expression??(orbState==='thinking'?'thinking':undefined)} gesture={shownLook.gesture??undefined}/></span>:<span className="live-talk-orb"><Orb finish="vessel" palette="spectrum" field="dark" state={orbState} outputLevelRef={outLevel} inputLevelRef={inLevel} pointerReactive={false} style={{width:'100%',height:'100%'}} label={word}/></span>}
      <p className="live-talk-word" role="status">{problem || word}</p>
      {captions && <div className="live-talk-captions" aria-live="polite">{heard && <p><b>You:</b> {heard}</p>}{said && orbState==='speaking' && <p>{said}</p>}</div>}
     </div>

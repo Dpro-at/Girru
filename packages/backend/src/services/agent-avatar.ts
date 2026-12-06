@@ -38,14 +38,21 @@ export const NEEDED_PARTS = ['body', 'face', 'eyes_open', 'eyes_closed', 'mouth_
  */
 export const EXPRESSIONS = ['smile', 'happy', 'laugh', 'thinking', 'surprised', 'shy', 'sad', 'worried', 'angry', 'wink'] as const;
 /**
+ * Hand poses (AV13): each replaces the rest arms with `<pose>_arm_left` / `<pose>_arm_right` (either may be
+ * missing: that arm stays at rest). `rest` is the kit's own `arm_left` / `arm_right`.
+ */
+export const GESTURES = ['think', 'point', 'wave', 'explain'] as const;
+/**
  * Optional parts. Full-body kits (a tall canvas, AV14) add `legs`, `arm_left` and `arm_right` (viewer's left/right;
  * the body is painted whole under them). `<id>_mouth` is an expression's own mouth at rest; while talking the
  * shared mouth frames are used.
  */
-export const EXTRA_PARTS = ['back_hair', 'legs', 'arm_left', 'arm_right', 'front_hair', 'brows', 'iris', 'mouth_round', 'mouth_wide', 'glasses', ...EXPRESSIONS, ...EXPRESSIONS.map(e => `${e}_talk` as const), ...EXPRESSIONS.map(e => `${e}_mouth` as const), 'preview'] as const;
+export const EXTRA_PARTS = ['back_hair', 'legs', 'arm_left', 'arm_right', 'front_hair', 'brows', 'iris', 'mouth_round', 'mouth_wide', 'glasses', ...EXPRESSIONS, ...EXPRESSIONS.map(e => `${e}_talk` as const), ...EXPRESSIONS.map(e => `${e}_mouth` as const), ...GESTURES.flatMap(g => [`${g}_arm_left`, `${g}_arm_right`] as const), 'preview'] as const;
 const PARTS = new Set<string>([...NEEDED_PARTS, ...EXTRA_PARTS]);
 const EXPRESSION_SET = new Set<string>(EXPRESSIONS);
 /** The expressions a layer set can show (its parts named like a standard expression). */
+/** The hand poses a layer set can show (at least one arm for the pose). */
+export const gesturesOf = (parts: readonly string[] = []) => GESTURES.filter(g => parts.includes(`${g}_arm_left`) || parts.includes(`${g}_arm_right`));
 export const expressionsOf = (parts: readonly string[] = []) => EXPRESSIONS.filter(e => parts.includes(e)).map(id => ({ id, talk: parts.includes(`${id}_talk`) }));
 const ALIASES: Record<string, string> = {
   eye_open: 'eyes_open', eyes: 'eyes_open', eye: 'eyes_open', open_eyes: 'eyes_open',
@@ -407,4 +414,25 @@ export function expressionNow(agentId: string): { expression: string | null; unt
   const x = showing.get(agentId);
   if (!x || x.until <= Date.now()) { showing.delete(agentId); return { expression: null, until: null }; }
   return { expression: x.expression, until: new Date(x.until).toISOString() };
+}
+
+// ---- The hand pose an agent shows now (AV13): set by the agent (MCP show_gesture) or the owner. In memory only. ----
+const gesturing = new Map<string, { gesture: string; until: number }>();
+/** Shows a hand pose for a few seconds (1–60), or back to rest with null or 'rest'. */
+export function showGesture(agentId: string, gesture: unknown, seconds: unknown = 6): { gesture: string | null; gestureUntil: string | null } {
+  agent(agentId);
+  if (gesture === null || gesture === 'rest') { gesturing.delete(agentId); return { gesture: null, gestureUntil: null }; }
+  if (typeof gesture !== 'string' || !(GESTURES as readonly string[]).includes(gesture)) throw new AvatarError(400, 'invalid_gesture');
+  const s = seconds === undefined ? 6 : seconds;
+  if (typeof s !== 'number' || !Number.isFinite(s) || s < 1 || s > 60) throw new AvatarError(400, 'invalid_input');
+  const until = Date.now() + Math.round(s * 1000);
+  gesturing.set(agentId, { gesture, until });
+  if (gesturing.size > 500) gesturing.delete(gesturing.keys().next().value as string);
+  return { gesture, gestureUntil: new Date(until).toISOString() };
+}
+export function gestureNow(agentId: string): { gesture: string | null; gestureUntil: string | null } {
+  agent(agentId);
+  const x = gesturing.get(agentId);
+  if (!x || x.until <= Date.now()) { gesturing.delete(agentId); return { gesture: null, gestureUntil: null }; }
+  return { gesture: x.gesture, gestureUntil: new Date(x.until).toISOString() };
 }

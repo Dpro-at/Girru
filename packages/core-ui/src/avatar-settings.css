@@ -38,9 +38,6 @@
 .avatar-player { --av-breath: 1; }
 .avatar-player .avatar-head { position: absolute; inset: 0; }
 .avatar-player .avatar-layer { position: absolute; inset: 0; }
-.avatar-player .avatar-layer-body { transform: scale(var(--av-breath)); transform-origin: 50% 100%; }
-/* Full-body kits: the chest breathes from the waist, the arms move with it, the legs stay still. */
-.avatar-player[data-tall] .avatar-layer-body, .avatar-player .avatar-layer-arm_left, .avatar-player .avatar-layer-arm_right { transform: scale(var(--av-breath)); transform-origin: 50% 56%; }
 @media (prefers-reduced-motion: reduce) { .avatar-face-breath { animation: none; } .avatar-player .avatar-head { transform: none; } }
 .av-preview { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 10px; background: var(--surface-2, rgba(127,127,127,.08)); }
 .av-preview small { color: var(--text-muted, #8a8f98); }
@@ -73,6 +70,9 @@
 .avatar-stage-row:hover { background: var(--row-hover); }
 .avatar-stage-row[aria-selected="true"] { background: var(--row-active); color: var(--text); }
 .avatar-face.avatar-stage-thumb { border-radius: 10px; }
+.avatar-stage-panel { overflow: auto; }
+.avatar-stage-panel .avatar-stage-list { overflow: visible; flex: none; }
+.avatar-stage-hands .avatar-stage-row { min-block-size: 50px; }
 .avatar-stage-hint { margin-block-start: auto; padding: 0 10px 6px; font-size: 12px; color: var(--muted); line-height: 1.5; }
 .agent-face-card { cursor: pointer; }
 @media (max-width: 760px) { .avatar-stage-view { flex-direction: column; } .avatar-stage-panel { inline-size: auto; border-inline-start: 0; border-block-start: 1px solid var(--border); max-block-size: 40%; } }
