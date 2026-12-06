@@ -1,0 +1,100 @@
+---
+name: avatar-designer
+description: "Make an original talking avatar for an agent from a description or the owner's photo: a painted layer kit with mouths, expressions and hand poses, checked and shown moving before the owner approves it"
+metadata:
+  agent-player:
+    version: "0.1.0"
+    author: "Mohamed Alarade"
+    category: "creative"
+    tags: ["avatars", "agents", "characters", "layers"]
+    triggers: ["make an avatar", "design a character", "new avatar", "avatar from my photo", "make my agent a face"]
+---
+
+# Avatar designer
+
+Use this when the owner asks in chat for a new look for an agent (or for themselves): from words, or from a photo they give.
+The result is a 2D layer kit that Girru's player can blink, talk, change expression and (when the build has it) move the hands.
+An avatar is only an appearance: never a new agent, account, permission, memory or personality change.
+
+## Ground rules
+
+- **Our own art only.** Never copy, trace or start from another project's characters, a famous character, a real brand or a celebrity. A photo is used only when the owner gives it, for themselves or with that person's consent.
+- **Ask before anything leaves the computer.** Sending a photo or a prompt to an image service needs the owner's yes for that service. Paid generation needs the owner's yes first.
+- **Discover before acting.** Check which image tools the active model or connected agents offer in this build, and what `workspace_avatar` can do (`status`, `gallery`). If no image tool is available, say so and stop; never claim to have generated something.
+- **Nothing changes without the owner.** The kit is shown as a preview first. Putting it in use (`import_file` or `use_avatar`) needs `confirmed: true` after the owner says yes. The old avatar stays as a version for Undo.
+
+## 1. Short brief (one question at a time)
+
+Agree on: girl, boy or neutral; age range; art style (default: our painted 3D look); hair, skin and eye colours; clothes with **exact colour values** (for example suit `#202124`, shirt `#F6F6F6`); glasses or not.
+From a clear full-body photo you may suggest build and stature in words (short/medium/tall; slender/medium/broad) and the owner can change it. Height and weight in numbers are only used when the owner gives them; never measure them from a photo.
+
+## 2. Make it in fixed steps, each an edit of the approved master
+
+Ask for one thing per prompt. Every later image is an **edit of the approved master**, never a new picture, with "change only <area>; keep every other pixel identical".
+
+1. **Master:** the whole character, front view, standing, head to feet, neutral face, mouth closed, arms relaxed with a small gap from the body, transparent background, canvas 1024 × 2048 with the head and hair in the top third. Stop and show it; go on only after the owner likes it.
+2. **Clean plates:** torso painted complete without arms (jacket side, shirt, edge); back hair continuing behind the head; the neck continuing up under the chin; face skin continuing up under the fringe.
+3. **Mouths:** closed, half, open, round, wide. Same lips, lip colour, corners and centre; only the opening and the jaw change.
+4. **Expressions:** smile, happy, laugh, thinking, surprised, shy, sad, worried, angry, wink. First the brows, lids and cheeks with the mouth closed; then the matching mouth.
+5. **Hand poses:** rest, think (hand to chin), point, wave, explain (open palm). Only the active arm and hand move; the sleeve starts at the shoulder seam; same sleeve colour as the body.
+6. **Eyes:** open and closed for each eye.
+
+Save every prompt, input and output beside the kit so it can be repeated.
+
+## 3. Cut the layers (never erase, always feather)
+
+- The face plate **keeps a neutral closed mouth**. Never erase a feature and paint over the hole.
+- **Each mouth frame** = lips + an oval of its own shaded skin, about 1.3–1.5× the lip width. Alpha fades to 0 over about 15–20 px, and reaches 0 well before the frame's edge, so the corners taper to a point. All mouth frames share one box and one anchor (centre of the top lip).
+- **Each expression** = a feathered patch (15–25 px) over brows, eyes and cheeks, cut from the edited picture so the skin matches; no rectangles. Its `_talk` version has the mouth area cleared so the speaking mouth sits on top.
+- **Arms** overlap the shoulder by 10–20 px, hidden in a fold or seam, over a torso painted whole.
+- Export from one master file and one colour profile: no colour fixes on single layers, straight alpha, the same canvas for every layer, transparent pixels filled with the nearest colour (no dark or white fringes), high quality so skin does not band.
+
+## 4. Checks after every step (stop at the first failure and fix it)
+
+- Show each new layer alone at 100 % and 200 %, on a light and a dark background: no box, no streaks, no hard or cut edge, no leftover old feature, no fringe.
+- Stack it on the face: the join is invisible; skin and cloth colours equal the master.
+- Mouths: flip through all frames quickly; only the opening changes; corners taper; teeth edges are smooth.
+- Body: the torso alone looks complete; the neck is one piece with no second chin; hands are adult size; each arm joins at the shoulder seam.
+- Face position, eyes and mouth stay on the same pixels in every expression and pose.
+
+## 4b. Draw for how it will move
+
+The player animates the kit; the art must allow it:
+- **Blink squashes the eye** toward the lid line, it never fades. So the open eye, the closed lid and the iris are separate, per side, with the whites painted empty under the iris.
+- **Gaze moves the iris** inside the eye and under the upper lid. Paint the iris whole and the lid edge clean; keep the eye opening wide enough for small moves.
+- **Talking switches mouth frames instantly** and drops the jaw a little inside a frame. So every mouth frame shares one box and anchor, and the open frames show how far the jaw drops.
+- **Expressions fade in over about an eighth of a second.** Their patches must blend while half visible: soft edges, matching skin, no hard shapes.
+- **Breathing lifts the shoulders and chest slightly.** The neck and collar must overlap enough that no gap opens.
+- **Hair is still; the head does not sway** (owner's choice). Hair layers still need painted underlap so nothing shows through.
+- **Hand poses swap the arm layers** with a short ease while the face keeps talking. Each pose keeps the shoulder at the same place.
+
+## 5. Package for Girru
+
+Name the files as the player expects (transparent PNG or WebP, one canvas):
+`back_hair`, `body`, `face`, `eyes_open`, `eyes_closed`, `brows`, `iris`, `mouth_closed`, `mouth_half`, `mouth_open`, `mouth_round`, `mouth_wide`, `glasses`, `front_hair`, each expression (`smile` … `wink`) with its `<name>_talk`, and `preview`.
+Missing parts are allowed; tell the owner in plain words what the face will not do without them.
+
+## 6. Show it moving, then ask
+
+Before anything is put in use, show the owner one review: every expression while talking, blink and wink, each hand pose while talking (when the build supports hands), head / half / full, on light and dark.
+Say plainly what the current build cannot show yet. Then ask one question: use it, change something, or stop.
+Only after a clear yes: `workspace_avatar` `import_file` (the kit folder, `confirmed: true`). Tell the owner they can undo it in Settings › Avatar.
+
+## Afterwards
+
+`show_expression` lets the agent show a feeling while it works or speaks; use it sparingly, to match what it says.
+
+## Lessons (always read; always add)
+
+Strict rule: every lesson found while making or fixing a character is added here, in the same task, as a general rule. Nothing learned stays only in a chat or a note.
+
+- Five mouth shapes drawn separately look like five different mouths; derive every shape from one master mouth.
+- Erasing the old mouth and pasting new lips leaves a smeared box and old corners; keep a neutral mouth on the face and cover it with feathered mouth frames.
+- A mouth box that is too narrow chops the lip corners flat; leave room for the corners to taper and for alpha to reach 0.
+- Expression overlays cut as rectangles show a tinted box; cut feathered shapes from an edit of the whole picture.
+- A generated body can keep its own jaw under the approved face (a double chin); cut the body around the approved jawline and check the body alone.
+- Removing an arm leaves a jagged or open torso side; paint the torso whole first.
+- Each pose drawn on its own drifts in colour; give exact colour values in every prompt and never colour-correct one layer.
+- A sleeve that starts inside the lapel looks broken; start every sleeve at the shoulder seam.
+- A strong coloured rim on the hair reads as an outline on light backgrounds; keep rims subtle and check on light and dark.
+- Side-to-side swaying looks restless to the owner; keep the head still apart from breathing, blinking, gaze and small talking nods.
