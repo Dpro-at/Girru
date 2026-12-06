@@ -82,3 +82,11 @@ test('expressions: standard ids only, for 1–60 s, then normal again', async ()
   assert.equal(av.expressionNow('agent-a').expression, null);
   assert.equal(av.layerPart('expressions/Smile_Talk.webp'), 'smile_talk');
 });
+
+test('AV14: crop boxes from the manifest become fractions of the canvas; bad ones are left out', async () => {
+  const { manifestViews } = await import('../src/services/avatar-library.ts');
+  assert.deepEqual(manifestViews({ canvas: [1024, 2048], crops: { head: [256, 0, 512, 512], half: { x: 0, y: 0, w: 1024, h: 1024 }, full: [0, 0, 1024, 4096] } }),
+    { head: { x: 0.25, y: 0, w: 0.5, h: 0.25 }, half: { x: 0, y: 0, w: 1, h: 0.5 } });
+  assert.equal(manifestViews({ crops: { head: [0, 0, 1, 1] } }), undefined);
+  assert.equal(manifestViews({ canvas: [1024, 2048], crops: { head: [-1, 0, 10, 10] } }), undefined);
+});

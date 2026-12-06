@@ -25,7 +25,7 @@ const GENDERS = ['girl', 'boy', 'none'], FRAMINGS = ['full-body', 'half-body', '
 const libraryId = x => typeof x === 'string' && /^(?=[a-z0-9-]{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/.test(x);
 /** A picture answer (2.5 MB as base64 JSON). */
 export const AVATAR_PICTURE_RESPONSE = b64len(AVATAR_PICTURE_BYTES) + 4096;
-export const AVATAR_PARTS = ['body', 'face', 'eyes_open', 'eyes_closed', 'mouth_closed', 'mouth_half', 'mouth_open', 'back_hair', 'front_hair', 'brows', 'iris', 'mouth_round', 'mouth_wide', 'glasses', ...AVATAR_EXPRESSIONS, ...AVATAR_EXPRESSIONS.map(e => `${e}_talk`), 'preview'];
+export const AVATAR_PARTS = ['body', 'face', 'eyes_open', 'eyes_closed', 'mouth_closed', 'mouth_half', 'mouth_open', 'back_hair', 'legs', 'arm_left', 'arm_right', 'front_hair', 'brows', 'iris', 'mouth_round', 'mouth_wide', 'glasses', ...AVATAR_EXPRESSIONS, ...AVATAR_EXPRESSIONS.map(e => `${e}_talk`), ...AVATAR_EXPRESSIONS.map(e => `${e}_mouth`), 'preview'];
 const KINDS = ['picture', 'layers', 'model'];
 const versionId = x => typeof x === 'string' && /^\d{13}-[a-f0-9]{8}$/.test(x);
 const base64 = (x, n) => typeof x === 'string' && x.length > 0 && x.length <= n && /^[A-Za-z0-9+/]+={0,2}$/.test(x);
@@ -83,7 +83,18 @@ const expressionList = list => Array.isArray(list) ? list.filter(e => record(e) 
 function info(x) {
   if (!record(x) || !libraryId(x.source)) return null;
   return { source: x.source, name: word(x.name, 80), type: TYPES.includes(x.type) ? x.type : '2d-layers', gender: GENDERS.includes(x.gender) ? x.gender : 'none',
-    framing: FRAMINGS.includes(x.framing) ? x.framing : 'head', style: STYLES.includes(x.style) ? x.style : 'painted-3d', expressions: expressionList(x.expressions) };
+    framing: FRAMINGS.includes(x.framing) ? x.framing : 'head', style: STYLES.includes(x.style) ? x.style : 'painted-3d', expressions: expressionList(x.expressions),
+    ...(views(x.views) ? { views: views(x.views) } : {}) };
+}
+/** The kit's crop boxes (fractions of the canvas); anything else is dropped. */
+function views(v) {
+  if (!record(v)) return null;
+  const out = {};
+  for (const k of AVATAR_VIEWS) {
+    const b = v[k];
+    if (record(b) && ['x', 'y', 'w', 'h'].every(n => typeof b[n] === 'number' && b[n] >= 0 && b[n] <= 1) && b.w > 0 && b.h > 0) out[k] = { x: b.x, y: b.y, w: b.w, h: b.h };
+  }
+  return Object.keys(out).length ? out : null;
 }
 function version(v) {
   if (!record(v) || !versionId(v.id) || !KINDS.includes(v.kind)) return null;

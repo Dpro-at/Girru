@@ -7,7 +7,7 @@ import {BackendError,type BackendClient} from '../backend.js';
  * AVATAR-01: everything on Settings › Avatar, for the owner's own agents.
  * Requests go to the local backend's owner-only avatar routes, which check every file again by its bytes.
  */
-const PICTURE_BYTES=2_500_000,LAYER_BYTES=2_500_000,LAYERS=24,LAYER_SET_BYTES=15_000_000,MODEL_BYTES=20_000_000;
+const PICTURE_BYTES=2_500_000,LAYER_BYTES=2_500_000,LAYERS=48,LAYER_SET_BYTES=24*1024*1024,MODEL_BYTES=20_000_000;
 const VERSION=/^\d{13}-[a-f0-9]{8}$/;
 const AGENT=/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 
@@ -24,7 +24,7 @@ const OPTIONAL:Record<string,string[]>={import_file:['label'],show_expression:['
 
 export const workspaceAvatarDefinition={
  name:'workspace_avatar',title:'Agent avatars',
- description:'Owner-session only. Everything on Settings › Avatar: list (the owner’s agents and the avatar each one uses), status (one agent: the avatar in use, every kept version, forgotten versions), gallery (our avatars from the Girru Store on this computer: id, name, type 2d-layers/3d, gender, framing, style, expressions; usable=true can be used now), show_expression (agentId, expression: smile, happy, laugh, thinking, surprised, shy, sad, worried, angry, wink or normal; seconds 1–60, default 6 — shows that feeling on the agent’s face while it talks; nothing is saved, no confirmation needed). On the owner’s explicit instruction (confirmed: true) change it: use_avatar (avatar: a gallery id; it becomes a new version in use, the previous one stays for undo), On the owner’s explicit instruction (confirmed: true) change it: import_file (path: an absolute path on this computer — a PNG, JPEG or WebP picture up to 2.5 MB, a GLB or VRM 3D model up to 20 MB, or a folder of transparent PNG/WebP layers named by the layer kit such as face.png, eyes_open.png, mouth_open.png; the new avatar is put in use and the previous one stays as a version), use_version (put a kept version back in use — this is also how to undo), remove (the agent shows its letter again; every version is kept), forget_version (hides a version; bring_back returns it within 30 days), set_view (view: head, half or full — how much of the avatar shows for this agent in the app; full only shows the whole body when the avatar has a full-body view, otherwise the app shows the nearest view it has). Every change answers with the version that was in use before, so it can be undone.',
+ description:'Owner-session only. Everything on Settings › Avatar: list (the owner’s agents and the avatar each one uses), status (one agent: the avatar in use, every kept version, forgotten versions), gallery (our avatars from the Girru Store on this computer: id, name, type 2d-layers/3d, gender, framing, style, expressions; usable=true can be used now), show_expression (agentId, expression: smile, happy, laugh, thinking, surprised, shy, sad, worried, angry, wink or normal; seconds 1–60, default 6 — shows that feeling on the agent’s face while it talks; nothing is saved, no confirmation needed). On the owner’s explicit instruction (confirmed: true) change it: use_avatar (avatar: a gallery id; it becomes a new version in use, the previous one stays for undo), On the owner’s explicit instruction (confirmed: true) change it: import_file (path: an absolute path on this computer — a PNG, JPEG or WebP picture up to 2.5 MB, a GLB or VRM 3D model up to 20 MB, or a folder of transparent PNG/WebP layers named by the layer kit such as face.png, eyes_open.png, mouth_open.png, and for a full-body kit legs.png, arm_left.png, arm_right.png, smile_mouth.png (an expression’s mouth at rest); the new avatar is put in use and the previous one stays as a version), use_version (put a kept version back in use — this is also how to undo), remove (the agent shows its letter again; every version is kept), forget_version (hides a version; bring_back returns it within 30 days), set_view (view: head, half or full — how much of the avatar shows for this agent in the app; full only shows the whole body when the avatar has a full-body view, otherwise the app shows the nearest view it has). Every change answers with the version that was in use before, so it can be undone.',
  inputSchema:{type:'object',additionalProperties:false,required:['operation'],properties:{
   operation:{type:'string',enum:[...Object.keys(READS),...Object.keys(CHANGES)]},
   agentId:{type:'string',maxLength:128},version:{type:'string',pattern:VERSION.source},
@@ -67,7 +67,7 @@ async function importBody(path:string,label:unknown):Promise<Any>{
    if(!names.length)throw bad('The folder has no PNG or WebP layer pictures');
    if(names.length>LAYERS)throw bad(`A layer set has at most ${LAYERS} pictures`);
    let total=0;const layers=[];
-   for(const name of names){const b=await readFileSafe(join(path,name),LAYER_BYTES);total+=b.length;if(total>LAYER_SET_BYTES)throw new BackendError('The layer set is too large (15 MB at most)',413);layers.push({name,data:b.toString('base64')});}
+   for(const name of names){const b=await readFileSafe(join(path,name),LAYER_BYTES);total+=b.length;if(total>LAYER_SET_BYTES)throw new BackendError('The layer set is too large (24 MB at most)',413);layers.push({name,data:b.toString('base64')});}
    return {action:'add',kind:'layers',label:String(extra.label??basename(path)).slice(0,80),layers};
   }
  }

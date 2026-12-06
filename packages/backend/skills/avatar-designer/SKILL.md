@@ -71,7 +71,8 @@ The player animates the kit; the art must allow it:
 ## 5. Package for Girru
 
 Name the files as the player expects (transparent PNG or WebP, one canvas):
-`back_hair`, `body`, `face`, `eyes_open`, `eyes_closed`, `brows`, `iris`, `mouth_closed`, `mouth_half`, `mouth_open`, `mouth_round`, `mouth_wide`, `glasses`, `front_hair`, each expression (`smile` … `wink`) with its `<name>_talk`, and `preview`.
+`back_hair`, `legs`, `body`, `arm_left`, `arm_right`, `face`, `eyes_open`, `eyes_closed`, `brows`, `iris`, `mouth_closed`, `mouth_half`, `mouth_open`, `mouth_round`, `mouth_wide`, `glasses`, `front_hair`, each expression (`smile` … `wink`) with its `<name>_talk` and its mouth at rest `<name>_mouth`, and `preview`.
+A full-body kit uses the tall 1024 × 2048 canvas for every layer; the app crops it to head, half or full. `arm_left`/`arm_right` are the viewer's left and right, in the rest pose, over a torso painted whole; the chest and arms breathe together from the waist, the legs stay still.
 Missing parts are allowed; tell the owner in plain words what the face will not do without them.
 
 ## 6. Show it moving, then ask

@@ -37,7 +37,12 @@ export const NEEDED_PARTS = ['body', 'face', 'eyes_open', 'eyes_closed', 'mouth_
  * so an agent can ask any face to "smile". Each can have a talking version `<id>_talk`.
  */
 export const EXPRESSIONS = ['smile', 'happy', 'laugh', 'thinking', 'surprised', 'shy', 'sad', 'worried', 'angry', 'wink'] as const;
-export const EXTRA_PARTS = ['back_hair', 'front_hair', 'brows', 'iris', 'mouth_round', 'mouth_wide', 'glasses', ...EXPRESSIONS, ...EXPRESSIONS.map(e => `${e}_talk` as const), 'preview'] as const;
+/**
+ * Optional parts. Full-body kits (a tall canvas, AV14) add `legs`, `arm_left` and `arm_right` (viewer's left/right;
+ * the body is painted whole under them). `<id>_mouth` is an expression's own mouth at rest; while talking the
+ * shared mouth frames are used.
+ */
+export const EXTRA_PARTS = ['back_hair', 'legs', 'arm_left', 'arm_right', 'front_hair', 'brows', 'iris', 'mouth_round', 'mouth_wide', 'glasses', ...EXPRESSIONS, ...EXPRESSIONS.map(e => `${e}_talk` as const), ...EXPRESSIONS.map(e => `${e}_mouth` as const), 'preview'] as const;
 const PARTS = new Set<string>([...NEEDED_PARTS, ...EXTRA_PARTS]);
 const EXPRESSION_SET = new Set<string>(EXPRESSIONS);
 /** The expressions a layer set can show (its parts named like a standard expression). */
@@ -48,6 +53,7 @@ const ALIASES: Record<string, string> = {
   hair_back: 'back_hair', hair_front: 'front_hair', bangs: 'front_hair', brow: 'brows', eyebrows: 'brows',
   pupils: 'iris', irises: 'iris', mouth: 'mouth_closed', mouth_o: 'mouth_round', mouth_u: 'mouth_round',
   mouth_i: 'mouth_wide', mouth_e: 'mouth_wide', clothes: 'body', head: 'face', cover: 'preview',
+  trousers: 'legs', left_arm: 'arm_left', right_arm: 'arm_right',
 };
 
 export type AvatarKind = 'picture' | 'layers' | 'model';
@@ -66,7 +72,9 @@ export interface AvatarVersion {
   /** Avatars from the avatar library (the Store): what its manifest says, for the screens and the filters. */
   info?: AvatarInfo;
 }
-export interface AvatarInfo { source: string; name: string; type: string; gender: string; framing: string; style: string; expressions: { id: string; label: string; talk: boolean }[] }
+/** A crop of the kit canvas in fractions (0–1) of its width and height. */
+export interface ViewBox { x: number; y: number; w: number; h: number }
+export interface AvatarInfo { source: string; name: string; type: string; gender: string; framing: string; style: string; expressions: { id: string; label: string; talk: boolean }[]; views?: Partial<Record<'head' | 'half' | 'full', ViewBox>> }
 interface Forgotten { id: string; forgottenAt: number; version: AvatarVersion }
 /** How much of the avatar shows: the face, half the body, or the whole body (only when the avatar has a full-body view). */
 export const AVATAR_VIEWS = ['head', 'half', 'full'] as const;

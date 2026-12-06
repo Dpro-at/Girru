@@ -15,7 +15,7 @@ import {AvatarStage} from './AvatarStage';
 import {avatarPath,AVATAR_EXPRESSIONS,AVATAR_LAYERS,AVATAR_LAYER_BYTES,AVATAR_LAYER_SET_BYTES,AVATAR_MODEL_BYTES,AVATAR_PICTURE_BYTES} from './agent-avatar-contract.js';
 
 type Kind='picture'|'layers'|'model';
-export type AvatarInfo={source:string;name:string;type:string;gender:string;framing:string;style:string;expressions:{id:string;label:string;talk:boolean}[]};
+export type AvatarInfo={source:string;name:string;type:string;gender:string;framing:string;style:string;expressions:{id:string;label:string;talk:boolean}[];views?:Partial<Record<'head'|'half'|'full',{x:number;y:number;w:number;h:number}>>};
 export type AvatarVersion={id:string;kind:Kind;label:string;createdAt:string|null;bytes:number;format:string;parts?:string[];missing?:string[];info?:AvatarInfo};
 export type LibraryAvatar={id:string;name:string;summary:string;type:string;gender:string;framing:string;style:string;expressions:{id:string;label:string;talk:boolean}[];usable:boolean};
 type Status={current:AvatarVersion|null;view?:AvatarView;versions:AvatarVersion[];forgotten:{id:string;label:string}[]};
@@ -133,7 +133,7 @@ export function AvatarPage({client}:{client:SessionClient}){
     {cur?.missing?.length?<p className="vs-warn"><UiIcon name="alert" size={15}/><span>It can blink and talk once these layers are added: {cur.missing.map(partWords).join(', ')}.</span></p>:null}
     <span className="av-actions"><button type="button" className="primary" disabled={!!busy} onClick={()=>setGallery(true)}>{busy||'Change…'}</button>
      {cur?.kind==='layers'&&<button type="button" aria-pressed={trying} onClick={()=>setTrying(v=>!v)}>{trying?'Stop':'Try talking'}</button>}</span>
-    {cur?.kind==='layers'&&(()=>{const now=st?.view??'half',views:AvatarView[]=cur.info?.framing==='full-body'||now==='full'?['head','half','full']:['head','half'];
+    {cur?.kind==='layers'&&(()=>{const now=st?.view??'half',views:AvatarView[]=cur.info?.framing==='full-body'||cur.info?.views?.full||now==='full'?['head','half','full']:['head','half'];
      return <span className="av-show"><span className="vs-label">Show</span><span className="segmented" role="radiogroup" aria-label="How much of the avatar shows">{views.map(v=><button key={v} type="button" role="radio" aria-checked={now===v} disabled={!!busy} title={v==='full'?'The whole body':v==='half'?'Half the body':'The face'} onClick={()=>now!==v&&showAs(agent,v,now)}>{VIEW_WORDS[v]}</button>)}</span></span>;})()}
     {drag&&<p className="av-drop-hint"><UiIcon name="upload" size={16}/>Drop to use this file</p>}
     {versions&&st&&st.versions.length>0&&<><span className="vs-label av-vtitle"><UiIcon name="history" size={13}/>Versions<span className="vs-push"><IconButton icon="close" label="Hide versions" onClick={()=>setVersions(false)}/></span></span>

@@ -15,7 +15,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { dataPath } from '../config/data-root.js';
 import { readRegularFile } from './read-regular-file.js';
-import { AvatarError, EXPRESSIONS, MAX_LAYERS, MAX_LAYER_BYTES, MAX_LAYER_SET_BYTES, addAvatar, avatarStatus, layerPart, sniffAvatarImage, type AvatarInfo } from './agent-avatar.js';
+import { AvatarError, AVATAR_VIEWS, EXPRESSIONS, MAX_LAYERS, MAX_LAYER_BYTES, MAX_LAYER_SET_BYTES, addAvatar, avatarStatus, layerPart, sniffAvatarImage, type AvatarInfo } from './agent-avatar.js';
 
 const ID = /^(?=[a-z0-9-]{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const GENDERS = ['girl', 'boy', 'none'];
@@ -29,6 +29,8 @@ export interface LibraryAvatar {
   id: string; name: string; summary: string; version: string; updated: string | null; maker: string;
   type: string; gender: string; framing: string; style: string; madeWithAI: boolean;
   expressions: { id: string; label: string; talk: boolean }[];
+  /** Where head, half and full sit on the kit canvas (fractions), from the manifest's `canvas` and `crops`. */
+  views?: AvatarInfo['views'];
   /** True when Girru can use it now (2D layer sets). */
   usable: boolean;
 }
@@ -43,6 +45,25 @@ const words = (x: unknown, lang: string, max = 80): string => {
   const m = x as Record<string, unknown>;
   return text(m[lang], max) || text(m.en, max) || text(Object.values(m).find(v => typeof v === 'string'), max);
 };
+
+/**
+ * The manifest's crop boxes: `canvas: [width, height]` and `crops: { head|half|full: [x, y, w, h] or {x, y, w, h} }`
+ * in canvas pixels, kept as fractions; boxes outside the canvas are left out.
+ */
+export function manifestViews(m: Record<string, unknown>): AvatarInfo['views'] | undefined {
+  const c = m.canvas, crops = m.crops as Record<string, unknown> | undefined;
+  if (!Array.isArray(c) || c.length !== 2 || !c.every(n => Number.isFinite(n) && n > 0 && n <= 8192) || !crops || typeof crops !== 'object' || Array.isArray(crops)) return undefined;
+  const [W, H] = c as number[];
+  const out: NonNullable<AvatarInfo['views']> = {};
+  for (const view of AVATAR_VIEWS) {
+    const b = crops[view] as any;
+    const [x, y, w, h] = Array.isArray(b) ? b : b && typeof b === 'object' ? [b.x, b.y, b.w ?? b.width, b.h ?? b.height] : [];
+    if (![x, y, w, h].every(n => Number.isFinite(n)) || x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > W || y + h > H) continue;
+    const r = (n: number) => Math.round(n * 10000) / 10000;
+    out[view] = { x: r(x / W), y: r(y / H), w: r(w / W), h: r(h / H) };
+  }
+  return Object.keys(out).length ? out : undefined;
+}
 
 /** The manifest as Girru shows it; null when it breaks the rules (the folder is then left out). */
 export function parseAvatarManifest(raw: unknown, folderId: string, lang = 'en'): LibraryAvatar | null {
@@ -63,6 +84,7 @@ export function parseAvatarManifest(raw: unknown, folderId: string, lang = 'en')
     updated: typeof m.updated === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(m.updated) ? m.updated : null,
     maker: text(m.maker, 80), type, gender: pick(m.gender, GENDERS, 'none'), framing: pick(m.framing, FRAMINGS, 'head'),
     style: pick(m.style, STYLES, 'painted-3d'), madeWithAI: m.madeWithAI === true, expressions, usable: type === '2d-layers',
+    ...(manifestViews(m) ? { views: manifestViews(m) } : {}),
   };
 }
 
@@ -134,7 +156,7 @@ export async function useLibraryAvatar(agentId: string, id: unknown, lang = 'en'
   if (!avatar.usable) throw new AvatarError(409, 'not_usable_yet', 'Only 2D layer avatars can be used now.');
   const layers = await layersOf(dir);
   if (!layers.length) throw new AvatarError(404, 'no_layers');
-  const info: AvatarInfo = { source: avatar.id, name: avatar.name, type: avatar.type, gender: avatar.gender, framing: avatar.framing, style: avatar.style, expressions: avatar.expressions };
+  const info: AvatarInfo = { source: avatar.id, name: avatar.name, type: avatar.type, gender: avatar.gender, framing: avatar.framing, style: avatar.style, expressions: avatar.expressions, ...(avatar.views ? { views: avatar.views } : {}) };
   return addAvatar(agentId, { kind: 'layers', label: avatar.name, layers }, { info });
 }
 

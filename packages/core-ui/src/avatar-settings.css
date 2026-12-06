@@ -8,7 +8,7 @@
 .app-shell .page-ui .av .av-voice-row{box-shadow:none;display:flex}
 .av-split{min-block-size:460px}
 .av-main{padding-block-start:12px}
-.av-face{display:block;border-radius:50%;object-fit:cover;flex:none;background:var(--surface)}
+.av-face{display:block;border-radius:50%;object-fit:cover;object-position:50% 0;flex:none;background:var(--surface)}
 .av-face-3d{display:inline-grid;place-items:center;color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,var(--surface))}
 .av-inspector[data-drag]{outline:2px dashed var(--accent);outline-offset:-6px}
 .av-drop{display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 12px;border:1.5px dashed var(--border);border-radius:12px;color:var(--text-3);text-align:center;font-size:12.5px}
@@ -39,6 +39,8 @@
 .avatar-player .avatar-head { position: absolute; inset: 0; }
 .avatar-player .avatar-layer { position: absolute; inset: 0; }
 .avatar-player .avatar-layer-body { transform: scale(var(--av-breath)); transform-origin: 50% 100%; }
+/* Full-body kits: the chest breathes from the waist, the arms move with it, the legs stay still. */
+.avatar-player[data-tall] .avatar-layer-body, .avatar-player .avatar-layer-arm_left, .avatar-player .avatar-layer-arm_right { transform: scale(var(--av-breath)); transform-origin: 50% 56%; }
 @media (prefers-reduced-motion: reduce) { .avatar-face-breath { animation: none; } .avatar-player .avatar-head { transform: none; } }
 .av-preview { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 10px; background: var(--surface-2, rgba(127,127,127,.08)); }
 .av-preview small { color: var(--text-muted, #8a8f98); }

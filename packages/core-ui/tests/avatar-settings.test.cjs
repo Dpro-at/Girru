@@ -74,6 +74,7 @@ test('the gallery routes and the expression signal pass both gates only with exa
  assert.equal(both('GET',p+'/expression'),true);
  assert.equal(both('POST',p,{action:'view',view:'full'}),true);
  assert.equal(both('POST',p,{action:'view',view:'legs'}),false);
+ assert.ok(c.AVATAR_PARTS.includes('legs')&&c.AVATAR_PARTS.includes('arm_left')&&c.AVATAR_PARTS.includes('smile_mouth'));
  assert.equal(both('POST',p,{action:'view',view:'head',extra:1}),false);
  assert.equal(both('GET','/api/avatar-library'),true);
  assert.equal(both('GET','/api/avatar-library/mira/cover'),true);
