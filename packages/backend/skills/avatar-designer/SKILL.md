@@ -3,7 +3,7 @@ name: avatar-designer
 description: "Make an original talking avatar for an agent from a description or the owner's photo: a complete painted layer kit with mouth shapes, expressions, hand poses with in-between frames and a details file, checked and shown moving before the owner approves it"
 metadata:
   agent-player:
-    version: "0.3.0"
+    version: "0.4.0"
     author: "Mohamed Alarade"
     category: "creative"
     tags: ["avatars", "agents", "characters", "layers"]
@@ -81,6 +81,8 @@ Custom styles pick the nearest profile. Every profile still keeps the rules belo
 - **The body does not move** (owner's choice: breathing stretched the neck). Only the eyes blink, the mouth talks and, when the kit has an iris, the eyes look around. The neck and collar still overlap so no gap shows.
 - **Hair is still; the head does not sway** (owner's choice). Hair layers still need painted underlap so nothing shows through.
 - **Hand poses play their frames** forward with easing (about 12–15 frames a second) and backward to return to rest, while the face keeps talking. Every frame keeps the shoulder at the same place.
+- **Gestures follow the speech, then rest.** While talking, the agent makes a gesture on a stressed word or a new idea, holds it about 1–2 seconds, and goes back to rest; the next gesture comes after a pause of about 2–5 seconds, never on every sentence. Silence or listening means rest.
+- **Two gestures close together pass through a ready pose, not rest.** Draw one shared `ready` arm (hand raised to the waist, palm in, elbow bent about 90°) and make every pose's 25 % frame close to it. When the next gesture is due within about 1.5 seconds, the hand goes target → ready → next target; otherwise it returns fully to rest. Never cross-fade two arms; switch frames on one arm only.
 
 ## 5. Package for Girru
 
@@ -95,7 +97,7 @@ Hand-pose frames are named `poses/<pose>/arm_right_1.webp` … `poses/<pose>/arm
 - `schema`, `kind: "avatar"`, `type: "2d-layers"`, `name`, `gender`, `style`, `motion` (the style's motion profile), `framing`;
 - `canvas: [width, height]` and `crops: { head, half, full }` as `[x, y, width, height]`;
 - `layers`: every file in drawing order;
-- `expressions`, `mouths` (the shape names) and `gestures` with their frame files in order;
+- `expressions`, `mouths` (the shape names) and `gestures` with their frame files in order, plus the shared `ready` arm (`ready_arm_<side>`);
 - `anchors`: top-lip centre, and shoulder, elbow and wrist for each arm;
 - `palette`: the exact colour values used;
 - `prompts`: every prompt, input and output, in order;
@@ -148,4 +150,5 @@ Strict rule: every lesson found while making or fixing a character is added here
 - Match timing to natural movement: ease out of rest, move quicker in mid-path, slow before contact and return without lingering unnecessarily. For eyes, review open, partial closure, closed and reopen for each side; a blink must leave no ghost iris. Approve an isolated action before applying a new motion recipe to the rest of the kit.
 - Large changes in elbow bend or hand angle can tear sleeve folds and clip fingers when interpolating whole-arm artwork. Author closer poses along the joint path, or use registered upper-arm, forearm and hand artwork with controlled overlap. Scrub approach and return with the arm isolated and again over the torso on both backgrounds. Check that the shoulder seam and cuff stay connected, fabric folds move with the elbow, and the complete intended hand contour stays inside the alpha bounds and crop. Replace failed intermediate frames before approving the motion.
 - In-betweens made by bending a drawn key work only near that key: take each in-between from the nearest drawn key and bend it in a narrow band around the elbow and wrist; never stretch the whole arm, and never turn hard-cut pieces (they open cracks or leave spikes). A drawn key often carries a little chin, beard, shirt or lapel around the hand where it touches; remove those pixels before the hand moves, and take frames that pass over the face from a key whose hand has nothing behind it.
+- A hand that drops all the way to rest between two quick gestures and rises again looks mechanical. Chain close gestures through the shared ready pose, hold each one briefly, and let long pauses return to rest.
 - Measure elbow bend from the upper-arm and forearm anchors at every drawn key. If adjacent bends differ by more than about 45 degrees, add a closer drawn pose and list it in playback order. Validate each fingertip against the exported matte, and clip contact sheets to the source tile before registering artwork so pixels from neighboring studies cannot travel with the active hand.
