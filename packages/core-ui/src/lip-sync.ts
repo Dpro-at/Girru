@@ -1,7 +1,11 @@
 // AVATAR-01 (board AV7): the mouth follows the agent's voice from the sound itself, in any language.
 // The speech band (150–1500 Hz) gives how open the mouth is; where the sound sits in that band picks
 // the vowel shape (low = o/u, high = i/e). The sound is played 30 ms late so the mouth leads it.
+// When the spoken text is known, the shape follows its sounds instead (visemes.ts) and loudness only opens it.
 // Pure functions first (tested), then one small store every face reads.
+
+import { VISEME_OPEN, visemeAt, visemeShape, visemeTimeline } from './visemes';
+import type { Viseme, VisemeStep } from './visemes';
 
 export type MouthShape = 'closed' | 'half' | 'open' | 'round' | 'wide';
 export type Mouth = { open: number; shape: MouthShape };
@@ -35,6 +39,30 @@ export function nextMouth(prev: Mouth, level: number, tilt: number, dt: number):
   const open = Math.max(0, Math.min(1, prev.open + (target - prev.open) * k));
   return { open, shape: mouthShape(open, tilt) };
 }
+
+/** Each mouth picture stays at least this long, so quick sounds do not flicker. */
+export const MIN_SHAPE_SECONDS = 0.055;
+/**
+ * Next mouth from the sound being spoken and the voice's loudness: silence shuts it, lips-together sounds
+ * (m, b, p) shut it, otherwise the sound picks the picture and loudness scales how far it opens.
+ * `held` is how long the current picture has shown (seconds).
+ */
+export function nextVisemeMouth(prev: Mouth, viseme: Viseme, level: number, dt: number, held: number): Mouth {
+  const loud = level < 0.1 ? 0 : Math.min(1, 0.55 + level * 0.6);
+  const target = VISEME_OPEN[viseme] * loud;
+  const rate = target > prev.open ? 30 : 18;
+  const k = 1 - Math.exp(-rate * Math.max(0, Math.min(0.1, dt)));
+  const open = Math.max(0, Math.min(1, prev.open + (target - prev.open) * k));
+  const want: MouthShape = target < 0.05 && open < 0.15 ? 'closed' : visemeShape(viseme);
+  return { open, shape: want !== prev.shape && held < MIN_SHAPE_SECONDS ? prev.shape : want };
+}
+
+/** A sample sentence the preview says without sound, so its mouth shows real speech shapes. */
+export const PREVIEW_TEXT = 'Hello, I am your agent. I can explain the plan, point to the next step, and help you every day.';
+const PREVIEW_SECONDS = 7;
+const previewSteps = visemeTimeline(PREVIEW_TEXT, PREVIEW_SECONDS);
+/** The preview's sound at time t (seconds), looping with a short pause. */
+export function previewViseme(t: number): Viseme { return visemeAt(previewSteps, t % (PREVIEW_SECONDS + 1.2)); }
 
 /** The picture the open amount and vowel ask for. */
 export function mouthShape(open: number, tilt = 0.5): MouthShape {
@@ -77,9 +105,12 @@ const emit = (next: SpeechState) => { state = next; for (const l of listeners) l
 export const speech = {
   subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
   getSnapshot(): SpeechState { return state; },
-  /** Agent voice played through `audio`: the mouth follows it while it plays. Owner recordings are never attached. */
-  attach(audio: HTMLAudioElement, agentId: string | null = null) {
-    const start = () => { void follow(audio, agentId); };
+  /**
+   * Agent voice played through `audio`: the mouth follows it while it plays. With the spoken `text` the mouth
+   * makes the shapes of its sounds. Owner recordings are never attached.
+   */
+  attach(audio: HTMLAudioElement, agentId: string | null = null, text?: string) {
+    const start = () => { void follow(audio, agentId, text); };
     audio.addEventListener('play', start);
     if (!audio.paused) start();
   },
@@ -102,18 +133,22 @@ function analyserFor(audio: HTMLAudioElement): AnalyserNode | null {
   } catch { return null; }
 }
 
-async function follow(audio: HTMLAudioElement, agentId: string | null) {
+async function follow(audio: HTMLAudioElement, agentId: string | null, text?: string) {
   const analyser = analyserFor(audio);
   current = audio;
   if (context?.state === 'suspended') await context.resume().catch(() => {});
   const bins = analyser ? new Float32Array(analyser.frequencyBinCount) : null;
-  let mouth: Mouth = { open: 0, shape: 'closed' }, last = performance.now();
+  let mouth: Mouth = { open: 0, shape: 'closed' }, last = performance.now(), held = 0;
+  let steps: VisemeStep[] | null = null;
   const tick = (now: number) => {
     if (current !== audio || audio.paused || audio.ended) { if (current === audio) { current = null; emit(IDLE); } return; }
     const dt = (now - last) / 1000; last = now;
     let band = previewLevel(now / 1000); // no analyser (sound cannot be read): a calm made-up mouth
     if (analyser && bins && context) { analyser.getFloatFrequencyData(bins); band = bandLevel(bins, context.sampleRate, analyser.fftSize); }
-    mouth = nextMouth(mouth, band.level, band.tilt, dt);
+    if (text && !steps && Number.isFinite(audio.duration) && audio.duration > 0) steps = visemeTimeline(text, audio.duration);
+    const before = mouth.shape;
+    mouth = steps?.length ? nextVisemeMouth(mouth, visemeAt(steps, audio.currentTime + MOUTH_LEAD_SECONDS), band.level, dt, held) : nextMouth(mouth, band.level, band.tilt, dt);
+    held = mouth.shape === before ? held + dt : 0;
     emit({ speaking: true, agentId, mouth });
     requestAnimationFrame(tick);
   };

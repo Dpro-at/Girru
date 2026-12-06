@@ -82,3 +82,36 @@ test('gestures while talking: explain or point, rarely repeated, held then reste
  assert.ok(Math.abs(poseEase(POSE_READY_PROGRESS)-0.25)<0.001,'chaining turns at the 25 % key');
  assert.equal(hasReadyArm(kit),false);assert.equal(hasReadyArm({ready_arm_right:'r'}),true);
 });
+
+test('the mouth follows the sounds of the spoken text, in English and Arabic',()=>{
+ const vs=require('../src/visemes.ts');
+ const names=t=>vs.textVisemes(t).map(u=>u.viseme);
+ assert.deepEqual(names('mama'),['mbp','a','mbp','a']);
+ assert.deepEqual(names('food'),['fv','u','l'],'oo is one round sound');
+ assert.deepEqual(names('see'),['e','i']);
+ assert.deepEqual(names('مرحبا'),['mbp','e','a','mbp','a']);
+ assert.deepEqual(names('  Hi.  '),['a','i'],'quiet start and end are trimmed');
+ assert.ok(names('one, two').includes('rest'),'a comma is a pause');
+ const steps=vs.visemeTimeline('Hello there',2);
+ assert.ok(steps[0].start>=0.05&&steps.at(-1).end<=1.9,'quiet start and tail');
+ for(let i=1;i<steps.length;i++)assert.equal(steps[i].start,steps[i-1].end);
+ assert.equal(vs.visemeAt(steps,0),'rest');assert.equal(vs.visemeAt(steps,1.99),'rest');
+ assert.equal(vs.visemeAt(steps,steps[1].start+0.001),steps[1].viseme);
+ assert.equal(vs.visemeShape('mbp'),'closed');assert.equal(vs.visemeShape('o'),'round');assert.equal(vs.visemeShape('i'),'wide');assert.equal(vs.visemeShape('a'),'open');
+ assert.deepEqual(vs.visemeTimeline('',3),[]);
+});
+
+test('lips close on m/b/p and in silence, pictures never flicker, the preview speaks real shapes',()=>{
+ const ls=require('../src/lip-sync.ts');
+ let m={open:0,shape:'closed'};
+ for(let i=0;i<8;i++)m=ls.nextVisemeMouth(m,'a',0.8,1/60,1);
+ assert.equal(m.shape,'open');assert.ok(m.open>0.5);
+ for(let i=0;i<8;i++)m=ls.nextVisemeMouth(m,'mbp',0.8,1/60,1);
+ assert.equal(m.shape,'closed','lips together while loud');
+ let n={open:0.5,shape:'open'};for(let i=0;i<8;i++)n=ls.nextVisemeMouth(n,'o',0.02,1/60,1);
+ assert.equal(n.shape,'closed','silence shuts it');
+ assert.equal(ls.nextVisemeMouth({open:0.5,shape:'open'},'o',0.8,1/60,0.02).shape,'open','held until the minimum time');
+ assert.equal(ls.nextVisemeMouth({open:0.5,shape:'open'},'o',0.8,1/60,0.06).shape,'round');
+ const seen=new Set();for(let t=0;t<8;t+=0.02)seen.add(ls.previewViseme(t));
+ for(const v of ['mbp','a','e','o','l','rest'])assert.ok(seen.has(v),`preview has ${v}`);
+});

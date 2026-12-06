@@ -7,7 +7,7 @@ import type { SessionClient } from './session';
 import { Avatar } from './desktop-ui';
 import { UiIcon } from './ui-icons';
 import { avatarPath } from './agent-avatar-contract.js';
-import { mouthPart, nextBlinkDelay, nextMouth, previewLevel, speech } from './lip-sync';
+import { mouthPart, nextBlinkDelay, nextVisemeMouth, previewViseme, speech } from './lip-sync';
 import type { Mouth } from './lip-sync';
 
 type Version = { id: string; kind: 'picture' | 'layers' | 'model'; parts?: string[]; info?: { expressions?: { id: string; label: string; talk?: boolean }[]; views?: Partial<Record<AvatarView, Box>> } | null };
@@ -150,8 +150,10 @@ function LayerPlayer({ images, agentId, size, talking, mood, gesture, view, view
   // Preview: talk without sound.
   useEffect(() => {
     if (talking !== 'preview') { setPreview({ open: 0, shape: 'closed' }); return; }
-    let frame = 0, last = performance.now(), m: Mouth = { open: 0, shape: 'closed' };
-    const step = (now: number) => { const b = previewLevel(now / 1000); m = nextMouth(m, b.level, b.tilt, (now - last) / 1000); last = now; setPreview(m); frame = requestAnimationFrame(step); };
+    // The preview says a sample sentence without sound: its mouth makes the shapes of those sounds.
+    let frame = 0, last = performance.now(), held = 0, m: Mouth = { open: 0, shape: 'closed' };
+    const begin = last;
+    const step = (now: number) => { const dt = (now - last) / 1000, before = m.shape; last = now; const v = previewViseme((now - begin) / 1000); m = nextVisemeMouth(m, v, v === 'rest' ? 0 : 0.7, dt, held); held = m.shape === before ? held + dt : 0; setPreview(m); frame = requestAnimationFrame(step); };
     frame = requestAnimationFrame(step); return () => cancelAnimationFrame(frame);
   }, [talking]);
   const has = (p: string) => !!images[p];

@@ -91,7 +91,7 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
     if(token!==epoch.current)return;
     job.current=null;if(b.status!=='done'||typeof b.audio!=='string')throw Error('Voice generation failed. Your reply remains in the chat.');
     const bytes=Uint8Array.from(atob(b.audio),c=>c.charCodeAt(0));const src=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));if(url.current)URL.revokeObjectURL(url.current);url.current=src;
-    const audio=new Audio(src);player.current=audio;speech.attach(audio,latest.current.s.agents.find(a=>a.primary)?.id??null);setPhase('Speaking…');
+    const audio=new Audio(src);player.current=audio;speech.attach(audio,latest.current.s.agents.find(a=>a.primary)?.id??null,piece);setPhase('Speaking…');
     await new Promise<void>((resolve,reject)=>{audio.onended=()=>resolve();audio.onpause=()=>resolve();audio.onerror=()=>reject(Error('Audio playback failed.'));audio.play().catch(reject);});
     if(token!==epoch.current)return;
    }
