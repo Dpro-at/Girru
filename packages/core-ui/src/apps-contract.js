@@ -68,9 +68,12 @@ export function allowedStore(method,path,body){
 const SETUP_STEPS=['apps','team','skills','about','work'],PART_KINDS=['app','agent','note','task'],PART_STATES=['as-added','changed','gone','had'];
 const DAYS=['sun','mon','tue','wed','thu','fri','sat'];
 /** SETUPS-01: a setup block as the window shows it (pictures only by checksum). */
+// The application server projects a Store answer before the window does, so a portrait arrives
+// either as the index picture or as its checksum.
+const portraitSha=p=>{const sha=typeof p==='string'?p:p&&typeof p.sha256==='string'?p.sha256:null;return sha&&STORE_HASH.test(sha)?sha:null;};
 function setupBlock(x){
  if(!x||typeof x!=='object'||!Array.isArray(x.team)||x.team.length>8||!Array.isArray(x.apps)||x.apps.length>6||!Array.isArray(x.work)||x.work.length>10)throw Error('protocol');
- return {team:x.team.map(a=>{if(!a||typeof a.id!=='string'||!/^[a-z][a-z0-9-]{0,31}$/.test(a.id))throw Error('protocol');return {id:a.id,name:text(a.name,40),role:text(a.role,60),job:text(a.job,160),specialty:text(a.specialty,64),skills:texts(a.skills??[],8,64),portrait:a.portrait&&typeof a.portrait.sha256==='string'&&STORE_HASH.test(a.portrait.sha256)?a.portrait.sha256:null};}),
+ return {team:x.team.map(a=>{if(!a||typeof a.id!=='string'||!/^[a-z][a-z0-9-]{0,31}$/.test(a.id))throw Error('protocol');return {id:a.id,name:text(a.name,40),role:text(a.role,60),job:text(a.job,160),specialty:text(a.specialty,64),skills:texts(a.skills??[],8,64),portrait:portraitSha(a.portrait)};}),
   apps:texts(x.apps,6,64),
   work:x.work.map(w=>{if(!w||typeof w.id!=='string'||!w.when||!['daily','weekly'].includes(w.when.repeat)||typeof w.when.time!=='string'||!/^\d{2}:\d{2}$/.test(w.when.time))throw Error('protocol');return {id:text(w.id,32),title:text(w.title,80),by:text(w.by,32),when:{repeat:w.when.repeat,...(w.when.repeat==='weekly'&&DAYS.includes(w.when.day)?{day:w.when.day}:{}),time:w.when.time},ask:text(w.ask,1000)};}),
   needs:texts(x.needs??[],6,200)};
