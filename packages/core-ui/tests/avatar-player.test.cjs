@@ -30,6 +30,8 @@ test('a missing mouth picture falls back to the nearest one the set has',()=>{
  const has=p=>['mouth_closed','mouth_open'].includes(p);
  assert.equal(ls.mouthPart('round',has),'mouth_open');assert.equal(ls.mouthPart('half',has),'mouth_open');assert.equal(ls.mouthPart('closed',has),'mouth_closed');
  assert.equal(ls.mouthPart('open',()=>false),null);
+ assert.equal(ls.mouthPart('mbp',has),'mouth_closed');assert.equal(ls.mouthPart('fv',has),'mouth_closed');assert.equal(ls.mouthPart('l',has),'mouth_open');
+ assert.equal(ls.mouthPart('fv',p=>p==='mouth_fv'),'mouth_fv');
  const t=[...Array(50)].map((_,i)=>ls.previewLevel(i/25).level);assert.ok(Math.max(...t)>0.5&&Math.min(...t)<0.2,'the preview talks in syllables');
  for(let i=0;i<20;i++){const d=ls.nextBlinkDelay();assert.ok(d>=2000&&d<=6000);}
  assert.equal(ls.speech.getSnapshot().speaking,false);
@@ -97,7 +99,7 @@ test('the mouth follows the sounds of the spoken text, in English and Arabic',()
  for(let i=1;i<steps.length;i++)assert.equal(steps[i].start,steps[i-1].end);
  assert.equal(vs.visemeAt(steps,0),'rest');assert.equal(vs.visemeAt(steps,1.99),'rest');
  assert.equal(vs.visemeAt(steps,steps[1].start+0.001),steps[1].viseme);
- assert.equal(vs.visemeShape('mbp'),'closed');assert.equal(vs.visemeShape('o'),'round');assert.equal(vs.visemeShape('i'),'wide');assert.equal(vs.visemeShape('a'),'open');
+ assert.equal(vs.visemeShape('mbp'),'mbp');assert.equal(vs.visemeShape('rest'),'closed');assert.equal(vs.visemeShape('o'),'round');assert.equal(vs.visemeShape('i'),'wide');assert.equal(vs.visemeShape('a'),'open');
  assert.deepEqual(vs.visemeTimeline('',3),[]);
 });
 
@@ -107,7 +109,7 @@ test('lips close on m/b/p and in silence, pictures never flicker, the preview sp
  for(let i=0;i<8;i++)m=ls.nextVisemeMouth(m,'a',0.8,1/60,1);
  assert.equal(m.shape,'open');assert.ok(m.open>0.5);
  for(let i=0;i<8;i++)m=ls.nextVisemeMouth(m,'mbp',0.8,1/60,1);
- assert.equal(m.shape,'closed','lips together while loud');
+ assert.equal(m.shape,'mbp','lips together while loud');assert.ok(m.open<0.1);
  let n={open:0.5,shape:'open'};for(let i=0;i<8;i++)n=ls.nextVisemeMouth(n,'o',0.02,1/60,1);
  assert.equal(n.shape,'closed','silence shuts it');
  assert.equal(ls.nextVisemeMouth({open:0.5,shape:'open'},'o',0.8,1/60,0.02).shape,'open','held until the minimum time');

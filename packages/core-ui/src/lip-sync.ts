@@ -7,7 +7,7 @@
 import { VISEME_OPEN, visemeAt, visemeShape, visemeTimeline } from './visemes';
 import type { Viseme, VisemeStep } from './visemes';
 
-export type MouthShape = 'closed' | 'half' | 'open' | 'round' | 'wide';
+export type MouthShape = 'closed' | 'half' | 'open' | 'round' | 'wide' | 'mbp' | 'fv' | 'l';
 export type Mouth = { open: number; shape: MouthShape };
 export const SPEECH_BAND: readonly [number, number] = [150, 1500];
 export const MOUTH_LEAD_SECONDS = 0.03;
@@ -53,7 +53,8 @@ export function nextVisemeMouth(prev: Mouth, viseme: Viseme, level: number, dt: 
   const rate = target > prev.open ? 30 : 18;
   const k = 1 - Math.exp(-rate * Math.max(0, Math.min(0.1, dt)));
   const open = Math.max(0, Math.min(1, prev.open + (target - prev.open) * k));
-  const want: MouthShape = target < 0.05 && open < 0.15 ? 'closed' : visemeShape(viseme);
+  // Silence shuts the mouth; while talking, every sound shows its own picture (m/b/p pressed lips included).
+  const want: MouthShape = viseme === 'rest' || (loud === 0 && open < 0.15) ? 'closed' : visemeShape(viseme);
   return { open, shape: want !== prev.shape && held < MIN_SHAPE_SECONDS ? prev.shape : want };
 }
 
@@ -81,6 +82,9 @@ export function mouthPart(shape: MouthShape, has: (part: string) => boolean): st
     open: ['mouth_open', 'mouth_half', 'mouth_closed'],
     round: ['mouth_round', 'mouth_open', 'mouth_half', 'mouth_closed'],
     wide: ['mouth_wide', 'mouth_open', 'mouth_half', 'mouth_closed'],
+    mbp: ['mouth_mbp', 'mouth_closed'],
+    fv: ['mouth_fv', 'mouth_half', 'mouth_closed'],
+    l: ['mouth_l', 'mouth_half', 'mouth_open', 'mouth_closed'],
   };
   return order[shape].find(has) ?? null;
 }

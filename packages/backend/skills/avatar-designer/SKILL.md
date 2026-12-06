@@ -87,10 +87,10 @@ Custom styles pick the nearest profile. Every profile still keeps the rules belo
 ## 5. Package for Girru
 
 Name the files as the player expects (transparent PNG or WebP, one canvas):
-`back_hair`, `legs`, `body`, `arm_left`, `arm_right`, `face`, `eyes_open`, `eyes_closed`, `brows`, `iris`, `mouth_closed`, `mouth_half`, `mouth_open`, `mouth_round`, `mouth_wide`, `glasses`, `front_hair`, each expression (`smile` … `wink`) with its `<name>_talk` and its mouth at rest `<name>_mouth`, and `preview`.
+`back_hair`, `legs`, `body`, `arm_left`, `arm_right`, `face`, `eyes_open`, `eyes_closed`, `brows`, `iris`, `mouth_closed`, `mouth_half`, `mouth_open`, `mouth_round`, `mouth_wide`, `mouth_mbp`, `mouth_fv`, `mouth_l`, `glasses`, `front_hair`, each expression (`smile` … `wink`) with its `<name>_talk` and its mouth at rest `<name>_mouth`, and `preview`.
 A full-body kit uses the tall 1024 × 2048 canvas for every layer; the app crops it to head, half or full. `arm_left`/`arm_right` are the viewer's left and right, in the rest pose, over a torso painted whole; the body stays still.
 Each hand pose ships as its own arm pair `<pose>_arm_left` / `<pose>_arm_right` (poses: `think`, `point`, `wave`, `explain`); a side that does not change may be left out and the rest arm is kept.
-Mouth shapes are named `mouth_<shape>` (`mouth_rest`, `mouth_mbp`, `mouth_fv`, `mouth_o`, `mouth_u`, `mouth_a`, `mouth_e`, `mouth_i`, `mouth_l`). Until the build plays them, also export the older five (`mouth_closed` = rest, `mouth_half` = e, `mouth_open` = a, `mouth_round` = o, `mouth_wide` = i).
+Mouth shapes are named `mouth_<shape>` (`mouth_rest`, `mouth_mbp`, `mouth_fv`, `mouth_o`, `mouth_u`, `mouth_a`, `mouth_e`, `mouth_i`, `mouth_l`). Girru plays them as `mouth_closed` (rest), `mouth_mbp`, `mouth_fv`, `mouth_l`, `mouth_half`, `mouth_open` (a), `mouth_round` (o, u) and `mouth_wide` (e, i); `mouth_rest`, `mouth_a`, `mouth_o`, `mouth_u`, `mouth_e` and `mouth_i` are read as those names. A kit without `mouth_mbp`, `mouth_fv` or `mouth_l` falls back to the closed or half mouth.
 Hand-pose frames are named `poses/<pose>/arm_right_1.webp` … `poses/<pose>/arm_right_5.webp` (and `arm_left_1.webp` … `arm_left_5.webp` when that arm moves). List paths in playback order. Add a flat final-frame alias only when required by the target player. Cut each rest arm into upper arm, forearm and hand with overlapping joints and shoulder, elbow and wrist pivots.
 
 **Every kit is complete or not finished.** It ships all layers, all its motions and one details file `avatar.json`:

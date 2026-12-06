@@ -130,6 +130,7 @@ test('AV13: hand poses are kit parts; a pose shows for a while and goes back to 
   assert.equal(av.layerPart('think_arm_right_17.webp'), 'think_arm_right_17');
   assert.equal(av.layerPart('think_arm_right_25.webp'), null);
   assert.equal(av.layerPart('ready_arm_right.webp'), 'ready_arm_right');
+  assert.equal(av.layerPart('mouth_mbp.webp'), 'mouth_mbp'); assert.equal(av.layerPart('mouth_a.webp'), 'mouth_open');
   assert.deepEqual(av.gesturesOf(['wave_arm_right', 'think_arm_left', 'body']), ['think', 'wave']);
   assert.equal(av.showGesture('mira', 'wave', 5).gesture, 'wave');
   assert.equal(av.gestureNow('mira').gesture, 'wave');

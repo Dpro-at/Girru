@@ -77,7 +77,7 @@ test('the gallery routes and the expression signal pass both gates only with exa
  assert.equal(both('POST',p,{action:'gesture',gesture:'wave',seconds:4}),true);
  assert.equal(both('POST',p,{action:'gesture',gesture:'salute'}),false);
  assert.ok(c.AVATAR_PARTS.includes('wave_arm_right'));
- assert.ok(c.AVATAR_PARTS.includes('think_arm_right_17')&&!c.AVATAR_PARTS.includes('think_arm_right_25')&&c.AVATAR_PARTS.includes('ready_arm_right'));
+ assert.ok(c.AVATAR_PARTS.includes('think_arm_right_17')&&!c.AVATAR_PARTS.includes('think_arm_right_25')&&c.AVATAR_PARTS.includes('ready_arm_right')&&['mouth_mbp','mouth_fv','mouth_l'].every(m=>c.AVATAR_PARTS.includes(m)));
  assert.ok(c.AVATAR_PARTS.includes('legs')&&c.AVATAR_PARTS.includes('arm_left')&&c.AVATAR_PARTS.includes('smile_mouth'));
  assert.equal(both('POST',p,{action:'view',view:'head',extra:1}),false);
  assert.equal(both('GET','/api/avatar-library'),true);

@@ -68,11 +68,13 @@ export function visemeAt(steps: VisemeStep[], t: number): Viseme {
   return 'rest';
 }
 
-/** The kit's mouth picture for a sound: the kit has closed, half, open, round and wide. Small openings; never a smile. */
+/** The mouth picture for a sound (a kit without mbp, fv or l falls back to closed or half). Small openings; never a smile. */
 export function visemeShape(v: Viseme): MouthShape {
   switch (v) {
-    case 'rest': case 'mbp': return 'closed';
-    case 'fv': case 'l': return 'half';
+    case 'rest': return 'closed';
+    case 'mbp': return 'mbp';
+    case 'fv': return 'fv';
+    case 'l': return 'l';
     case 'o': case 'u': return 'round';
     case 'e': case 'i': return 'wide';
     case 'a': return 'open';
