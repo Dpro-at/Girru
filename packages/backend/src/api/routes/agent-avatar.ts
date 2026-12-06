@@ -6,13 +6,20 @@
  *                                { action:'remove' }          → { previous, status }
  *                                { action:'forget', version } → { wasInUse, status }
  *                                { action:'bring_back', version } → { status }
+ *                                { action:'use_library', avatar }  → 201 { version, previous, status }  (AV12)
+ *                                { action:'random', gender? } → { given, status }   (a new agent with no avatar)
+ *                                { action:'expression', expression|null, seconds? } → { expression, until } (AV11)
  *   GET  /api/agents/:id/avatar/picture?version=&part=  → { version, type, data(base64) }
+ *   GET  /api/agents/:id/avatar/expression              → { expression, until }
+ *   GET  /api/avatar-library                            → { avatars }   (the gallery, AV12)
+ *   GET  /api/avatar-library/:avatar/cover              → { type, data(base64) }
  */
 import type { FastifyInstance } from 'fastify';
 import { actorOf } from '../../auth/auth-gate.js';
 import { actorOrReply, requireOwner } from '../../repositories/scope.js';
 import { validAgentFileId } from '../../services/agent-files.js';
-import { AvatarError, MAX_LAYER_SET_BYTES, MAX_MODEL_BYTES, addAvatar, avatarPicture, avatarStatus, bringBackAvatarVersion, forgetAvatarVersion, removeAvatar, useAvatarVersion } from '../../services/agent-avatar.js';
+import { AvatarError, MAX_LAYER_SET_BYTES, MAX_MODEL_BYTES, addAvatar, avatarPicture, avatarStatus, bringBackAvatarVersion, expressionNow, forgetAvatarVersion, removeAvatar, showExpression, useAvatarVersion } from '../../services/agent-avatar.js';
+import { giveRandomAvatar, libraryCover, listLibrary, useLibraryAvatar } from '../../services/avatar-library.js';
 
 const KEYS: Record<string, string[]> = {
   add: ['action', 'kind', 'label', 'name', 'data', 'layers'],
@@ -20,6 +27,9 @@ const KEYS: Record<string, string[]> = {
   remove: ['action'],
   forget: ['action', 'version'],
   bring_back: ['action', 'version'],
+  use_library: ['action', 'avatar'],
+  random: ['action', 'gender'],
+  expression: ['action', 'expression', 'seconds'],
 };
 /** The largest upload (a 20 MB model or a 15 MB layer set) as base64 JSON, with room for the rest of the body. */
 export const AVATAR_BODY_LIMIT = Math.ceil(Math.max(MAX_MODEL_BYTES, MAX_LAYER_SET_BYTES) / 3) * 4 + 64 * 1024;
@@ -52,6 +62,9 @@ export async function agentAvatarRoutes(fastify: FastifyInstance) {
       if (action === 'use') return await useAvatarVersion(id, b.version);
       if (action === 'remove') return await removeAvatar(id);
       if (action === 'forget') return await forgetAvatarVersion(id, b.version);
+      if (action === 'use_library') return reply.code(201).send(await useLibraryAvatar(id, b.avatar));
+      if (action === 'random') { const r = await giveRandomAvatar(id, b.gender); return { given: r.given, status: r.status }; }
+      if (action === 'expression') return showExpression(id, b.expression, b.seconds);
       return await bringBackAvatarVersion(id, b.version);
     } catch (error) { return fail(reply, error); }
   });
@@ -61,5 +74,20 @@ export async function agentAvatarRoutes(fastify: FastifyInstance) {
     const q = request.query ?? {};
     if (!Object.keys(q).every(k => k === 'version' || k === 'part')) return reply.code(400).send({ code: 'invalid_input' });
     try { return await avatarPicture(request.params.id, q.version, q.part); } catch (error) { return fail(reply, error); }
+  });
+
+  fastify.get<{ Params: { id: string } }>('/api/agents/:id/avatar/expression', owner, async (request, reply) => {
+    if (!allowed(request, reply)) return reply;
+    try { return expressionNow(request.params.id); } catch (error) { return fail(reply, error); }
+  });
+
+  const ownerOnly = (request: any, reply: any) => { reply.header('Cache-Control', 'no-store'); return !!actorOrReply(reply, actorOf(request), requireOwner); };
+  fastify.get('/api/avatar-library', owner, async (request, reply) => {
+    if (!ownerOnly(request, reply)) return reply;
+    try { return { avatars: await listLibrary() }; } catch (error) { return fail(reply, error); }
+  });
+  fastify.get<{ Params: { avatar: string } }>('/api/avatar-library/:avatar/cover', owner, async (request, reply) => {
+    if (!ownerOnly(request, reply)) return reply;
+    try { return await libraryCover(request.params.avatar); } catch (error) { return fail(reply, error); }
   });
 }

@@ -189,7 +189,7 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
       <p>How Main Agent looks</p>
       <button type="button" role="menuitemradio" aria-checked={!showFace} onClick={()=>setLook('light')}><span className="live-talk-orb tiny"><Orb finish="vessel" palette="spectrum" field="dark" state="idle" pointerReactive={false} style={{width:'100%',height:'100%'}}/></span><span><b>Girru light</b><small>Moves with the voice, as in setup</small></span>{!showFace&&<UiIcon name="check" size={14}/>}</button>
       {faceKind==='2d'&&primary?<button type="button" role="menuitemradio" aria-checked={showFace} onClick={()=>setLook('avatar')}><AvatarFace client={client} agentId={primary.id} name={primary.name} size={22} talking="quiet"/><span><b>Its avatar</b><small>Its mouth moves with the voice</small></span>{showFace&&<UiIcon name="check" size={14}/>}</button>
-      :<button type="button" role="menuitemradio" aria-checked="false" disabled><UiIcon name={faceKind==='3d'?'cube':'person'} size={16}/><span><b>Its avatar</b><small>{faceKind==='3d'?'3D models show here later':'Add one in Settings › Voice and avatar'}</small></span></button>}
+      :<button type="button" role="menuitemradio" aria-checked="false" disabled><UiIcon name={faceKind==='3d'?'cube':'person'} size={16}/><span><b>Its avatar</b><small>{faceKind==='3d'?'3D models show here later':'Add one in Settings › Avatar'}</small></span></button>}
      </div>}
     </div>
    </div>, host) : null;

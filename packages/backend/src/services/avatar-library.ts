@@ -1,0 +1,150 @@
+/**
+ * The avatar library (AV12, STORE-LAYOUT approved by Mohamed 2026-12-06).
+ *
+ * Avatars that came from the Girru Store sit on this computer, one folder each:
+ *   <data>/avatar-library/avatars/<id>/
+ *     avatar.json        the Store manifest (name, type, gender, framing, style, expressions…)
+ *     cover.webp|png     the card picture
+ *     layers/            the layer kit, transparent PNG/WebP, same canvas
+ *     layers/expressions/ the expressions and their talking versions
+ * The gallery lists them; "use" copies one into an agent as a new avatar version (so Undo and
+ * Versions work as for a file). Only 2D layer sets are usable now; 3D comes later with the same manifest.
+ * Nothing here reads a path given by a caller: ids are checked, links are never followed.
+ */
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { dataPath } from '../config/data-root.js';
+import { readRegularFile } from './read-regular-file.js';
+import { AvatarError, EXPRESSIONS, MAX_LAYERS, MAX_LAYER_BYTES, MAX_LAYER_SET_BYTES, addAvatar, avatarStatus, layerPart, sniffAvatarImage, type AvatarInfo } from './agent-avatar.js';
+
+const ID = /^(?=[a-z0-9-]{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const GENDERS = ['girl', 'boy', 'none'];
+const FRAMINGS = ['full-body', 'half-body', 'head'];
+const STYLES = ['painted-3d', 'anime', 'flat-2d', 'realistic', 'pixel'];
+const TYPES = ['2d-layers', '2d-picture', '3d'];
+const MANIFEST_BYTES = 64 * 1024;
+const COVER_BYTES = 1024 * 1024;
+
+export interface LibraryAvatar {
+  id: string; name: string; summary: string; version: string; updated: string | null; maker: string;
+  type: string; gender: string; framing: string; style: string; madeWithAI: boolean;
+  expressions: { id: string; label: string; talk: boolean }[];
+  /** True when Girru can use it now (2D layer sets). */
+  usable: boolean;
+}
+
+export const libraryRoot = () => dataPath('avatar-library', 'avatars');
+
+const text = (x: unknown, max: number) => typeof x === 'string' ? x.replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '';
+/** A label in the reader's language, else English, else the first one. */
+const words = (x: unknown, lang: string, max = 80): string => {
+  if (typeof x === 'string') return text(x, max);
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return '';
+  const m = x as Record<string, unknown>;
+  return text(m[lang], max) || text(m.en, max) || text(Object.values(m).find(v => typeof v === 'string'), max);
+};
+
+/** The manifest as Girru shows it; null when it breaks the rules (the folder is then left out). */
+export function parseAvatarManifest(raw: unknown, folderId: string, lang = 'en'): LibraryAvatar | null {
+  const m = raw as Record<string, unknown>;
+  if (!m || typeof m !== 'object' || Array.isArray(m) || m.schema !== 1 || m.kind !== 'avatar' || m.id !== folderId || !ID.test(folderId)) return null;
+  const type = String(m.type ?? '');
+  if (!TYPES.includes(type)) return null;
+  const name = words(m.name, lang);
+  if (!name) return null;
+  const pick = (v: unknown, list: string[], fallback: string) => typeof v === 'string' && list.includes(v) ? v : fallback;
+  const std = new Set<string>(EXPRESSIONS);
+  const expressions = (Array.isArray(m.expressions) ? m.expressions : []).slice(0, 40).flatMap((e: any) => {
+    if (!e || typeof e !== 'object' || typeof e.id !== 'string' || !std.has(e.id)) return [];
+    return [{ id: e.id, label: words(e.label, lang, 40) || e.id, talk: e.talk === true }];
+  }).filter((e, i, all) => all.findIndex(x => x.id === e.id) === i);
+  return {
+    id: folderId, name, summary: words(m.summary, lang, 200), version: text(m.version, 40) || '1.0.0',
+    updated: typeof m.updated === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(m.updated) ? m.updated : null,
+    maker: text(m.maker, 80), type, gender: pick(m.gender, GENDERS, 'none'), framing: pick(m.framing, FRAMINGS, 'head'),
+    style: pick(m.style, STYLES, 'painted-3d'), madeWithAI: m.madeWithAI === true, expressions, usable: type === '2d-layers',
+  };
+}
+
+async function realDir(dir: string): Promise<boolean> {
+  const st = await fs.lstat(dir).catch(() => null);
+  return !!st && st.isDirectory() && !st.isSymbolicLink();
+}
+async function readFile(dir: string, name: string, limit: number): Promise<Buffer | null> {
+  try { return Buffer.from((await readRegularFile(path.join(dir, name), limit, { root: dir })).data); }
+  catch { return null; }
+}
+
+/** Every avatar in the library (broken folders are left out), sorted by name. */
+export async function listLibrary(lang = 'en'): Promise<LibraryAvatar[]> {
+  const root = libraryRoot();
+  if (!await realDir(root)) return [];
+  const out: LibraryAvatar[] = [];
+  for (const id of (await fs.readdir(root)).sort().slice(0, 500)) {
+    if (!ID.test(id)) continue;
+    const dir = path.join(root, id);
+    if (!await realDir(dir)) continue;
+    const raw = await readFile(dir, 'avatar.json', MANIFEST_BYTES);
+    if (!raw) continue;
+    try { const a = parseAvatarManifest(JSON.parse(raw.toString('utf8')), id, lang); if (a) out.push(a); } catch { /* not a manifest */ }
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+async function entry(id: unknown, lang = 'en'): Promise<{ dir: string; avatar: LibraryAvatar }> {
+  if (typeof id !== 'string' || !ID.test(id)) throw new AvatarError(400, 'invalid_avatar');
+  const avatar = (await listLibrary(lang)).find(a => a.id === id);
+  if (!avatar) throw new AvatarError(404, 'no_avatar');
+  return { dir: path.join(libraryRoot(), id), avatar };
+}
+
+/** The card picture of a library avatar. */
+export async function libraryCover(id: unknown): Promise<{ type: string; data: string }> {
+  const { dir } = await entry(id);
+  for (const name of ['cover.webp', 'cover.png']) {
+    const bytes = await readFile(dir, name, COVER_BYTES);
+    const type = bytes && sniffAvatarImage(bytes);
+    if (bytes && (type === 'image/webp' || type === 'image/png')) return { type, data: bytes.toString('base64') };
+  }
+  throw new AvatarError(404, 'no_picture');
+}
+
+/** The layer pictures of a library avatar: layers/ and layers/expressions/, only names of the kit. */
+async function layersOf(dir: string): Promise<{ name: string; data: string }[]> {
+  const out: { name: string; data: string }[] = [];
+  let total = 0;
+  for (const sub of ['layers', path.join('layers', 'expressions')]) {
+    const folder = path.join(dir, sub);
+    if (!await realDir(folder)) continue;
+    for (const name of (await fs.readdir(folder)).sort()) {
+      if (!/\.(png|webp)$/i.test(name) || !layerPart(name)) continue;
+      const bytes = await readFile(folder, name, MAX_LAYER_BYTES);
+      if (!bytes) continue;
+      total += bytes.length;
+      if (out.length >= MAX_LAYERS || total > MAX_LAYER_SET_BYTES) throw new AvatarError(413, 'too_large');
+      out.push({ name, data: bytes.toString('base64') });
+    }
+  }
+  return out;
+}
+
+/** Puts a library avatar in use for an agent (a new avatar version; the old one stays for Undo). */
+export async function useLibraryAvatar(agentId: string, id: unknown, lang = 'en') {
+  const { dir, avatar } = await entry(id, lang);
+  if (!avatar.usable) throw new AvatarError(409, 'not_usable_yet', 'Only 2D layer avatars can be used now.');
+  const layers = await layersOf(dir);
+  if (!layers.length) throw new AvatarError(404, 'no_layers');
+  const info: AvatarInfo = { source: avatar.id, name: avatar.name, type: avatar.type, gender: avatar.gender, framing: avatar.framing, style: avatar.style, expressions: avatar.expressions };
+  return addAvatar(agentId, { kind: 'layers', label: avatar.name, layers }, { info });
+}
+
+/** A random usable library avatar for an agent that has none yet (AV12: new agents get one). */
+export async function giveRandomAvatar(agentId: string, gender?: unknown, random = Math.random) {
+  const status = await avatarStatus(agentId);
+  if (status.current || status.versions.length) return { given: false as const, status };
+  const all = (await listLibrary()).filter(a => a.usable && (typeof gender !== 'string' || !GENDERS.includes(gender) || a.gender === gender));
+  if (!all.length) return { given: false as const, status };
+  const pick = all[Math.floor(random() * all.length) % all.length];
+  const r = await useLibraryAvatar(agentId, pick.id);
+  return { given: true as const, avatar: pick.id, ...r };
+}

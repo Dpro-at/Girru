@@ -62,3 +62,23 @@ test('every page action maps to the avatar route; files are sorted by their byte
  await symlink(join(dir,'face.png'),join(dir,'link.png'));
  await assert.rejects(()=>run({operation:'import_file',path:join(dir,'link.png')}),/not found/);
 });
+
+test('AV11/AV12: gallery reads, show_expression needs no confirmation, use_avatar does',async()=>{
+ const calls=[];const backend={request:async(method,path,body)=>{calls.push({method,path,body});
+  if(path==='/api/auth/me')return {user:{role:'owner',status:'active'}};
+  if(path==='/api/avatar-library')return {avatars:[{id:'mira',name:'Mira',type:'2d-layers',gender:'girl',framing:'half-body',style:'painted-3d',expressions:[{id:'smile',label:'Smile',talk:true}],usable:true,secret:'x'}]};
+  if(body?.action==='expression')return {expression:body.expression,until:body.expression?'2026-12-06T20:00:00.000Z':null};
+  return {version:{...cur,info:{source:'mira',expressions:[{id:'smile'}]}},previous:V,status:{current:cur,versions:[cur],forgotten:[]}};}};
+ const g=await workspaceAvatarTool({operation:'gallery'},backend);
+ assert.deepEqual(g.data.avatars,[{id:'mira',name:'Mira',type:'2d-layers',gender:'girl',framing:'half-body',style:'painted-3d',expressions:['smile'],usable:true}]);
+ const e=await workspaceAvatarTool({operation:'show_expression',agentId:'mira',expression:'smile',seconds:4},backend);
+ assert.equal(e.data.expression,'smile');
+ const n=await workspaceAvatarTool({operation:'show_expression',agentId:'mira',expression:'normal'},backend);
+ assert.equal(n.data.expression,null);
+ await assert.rejects(()=>workspaceAvatarTool({operation:'show_expression',agentId:'mira',expression:'x_salute'},backend),/expression/);
+ await assert.rejects(()=>workspaceAvatarTool({operation:'use_avatar',agentId:'mira',avatar:'mira'},backend),/confirmed/);
+ await assert.rejects(()=>workspaceAvatarTool({operation:'use_avatar',agentId:'mira',avatar:'../x',confirmed:true},backend),/gallery/);
+ const u=await workspaceAvatarTool({operation:'use_avatar',agentId:'mira',avatar:'mira',confirmed:true},backend);
+ assert.equal(u.data.previous,V);assert.equal(u.data.version.from,'mira');
+ assert.deepEqual(calls.filter(c=>c.method==='POST').map(c=>c.body),[{action:'expression',expression:'smile',seconds:4},{action:'expression',expression:null},{action:'use_library',avatar:'mira'}]);
+});

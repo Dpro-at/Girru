@@ -10,7 +10,7 @@ import { avatarPath } from './agent-avatar-contract.js';
 import { mouthPart, nextBlinkDelay, nextMouth, previewLevel, speech } from './lip-sync';
 import type { Mouth } from './lip-sync';
 
-type Version = { id: string; kind: 'picture' | 'layers' | 'model'; parts?: string[] };
+type Version = { id: string; kind: 'picture' | 'layers' | 'model'; parts?: string[]; info?: { expressions?: { id: string; label: string; talk?: boolean }[] } | null };
 export type LoadedAvatar = { version: Version | null; images: Record<string, string> };
 
 /** Tells every face of this agent to read its avatar again (after a change in Settings or by an agent). */
@@ -60,9 +60,11 @@ const FRONT = ['brows', 'front_hair'] as const;
 
 /**
  * The face. `talking`: 'voice' follows this agent's voice when it plays; 'preview' talks without sound
- * (the Settings preview); 'quiet' only blinks and breathes. `mood` shows the thinking or smile layer when the set has it.
+ * (the Settings preview); 'quiet' only blinks and breathes. `mood` is a standard expression id (smile,
+ * thinking, surprised, shy, sad …): its layer shows when the set has it, and its talking version
+ * (`<id>_talk`) while the mouth moves (AV11).
  */
-export function AvatarFace({ client, agentId, name, size, talking = 'voice', mood, className }: { client: SessionClient | null; agentId: string; name: string; size: number; talking?: 'voice' | 'preview' | 'quiet'; mood?: 'thinking' | 'smile' | 'surprised'; className?: string }) {
+export function AvatarFace({ client, agentId, name, size, talking = 'voice', mood, className }: { client: SessionClient | null; agentId: string; name: string; size: number; talking?: 'voice' | 'preview' | 'quiet'; mood?: string; className?: string }) {
   const avatar = useAvatar(client, agentId);
   const v = avatar?.version;
   if (v?.kind === 'model') return <span className={`avatar-face avatar-face-3d ${className ?? ''}`} style={{ inlineSize: size, blockSize: size }} title="3D model"><UiIcon name="cube" size={Math.round(size * 0.45)} /></span>;
@@ -104,9 +106,10 @@ function LayerPlayer({ images, agentId, size, talking, mood, className }: { imag
   const mouth = talking === 'preview' ? preview : talking === 'voice' && live.speaking && (!live.agentId || live.agentId === agentId) ? live.mouth : { open: 0, shape: 'closed' as const };
   const mouthLayer = mouthPart(mouth.shape, has);
   const eyes = blink && has('eyes_closed') ? 'eyes_closed' : has('eyes_open') ? 'eyes_open' : null;
-  const expression = mood && has(mood) ? mood : null;
+  const moving = mouth.open > 0.05;
+  const expression = mood && moving && has(`${mood}_talk`) ? `${mood}_talk` : mood && has(mood) ? mood : null;
   const layer = (part: string | null, extra = '') => part && images[part] ? <img key={part} className={`avatar-layer avatar-layer-${part} ${extra}`} src={images[part]} alt="" draggable={false} /> : null;
-  return <span ref={root} className={`avatar-face avatar-player ${className ?? ''}`} style={{ inlineSize: size, blockSize: size }} data-speaking={mouth.open > 0.05 || undefined}>
+  return <span ref={root} className={`avatar-face avatar-player ${className ?? ''}`} style={{ inlineSize: size, blockSize: size }} data-speaking={moving || undefined} data-mood={mood || undefined}>
     <span className="avatar-head">
       {BACK.map(p => layer(p))}
       {layer(eyes)}
@@ -117,4 +120,27 @@ function LayerPlayer({ images, agentId, size, talking, mood, className }: { imag
       {FRONT.map(p => layer(p))}
     </span>
   </span>;
+}
+
+/**
+ * The expression an agent asked its face to show (MCP show_expression, AV11). Read only while `active`
+ * (the agent is working or talking), every 1.5 s; null when there is none.
+ */
+export function useShownExpression(client: SessionClient | null, agentId: string, active: boolean): string | null {
+  const [value, setValue] = useState<string | null>(null);
+  useEffect(() => {
+    if (!client || !agentId || !active) { setValue(null); return; }
+    let alive = true, timer: ReturnType<typeof setTimeout>;
+    const read = async () => {
+      try {
+        const r = await client.request({ method: 'GET', path: avatarPath(agentId, '/expression') } as never);
+        const b = r.body as { expression?: string | null } | null;
+        if (alive) setValue(r.status === 200 && typeof b?.expression === 'string' ? b.expression : null);
+      } catch { /* keep the last one */ }
+      if (alive) timer = setTimeout(read, document.hidden ? 4000 : 1500);
+    };
+    void read();
+    return () => { alive = false; clearTimeout(timer); };
+  }, [client, agentId, active]);
+  return value;
 }

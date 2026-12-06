@@ -41,12 +41,12 @@ test('without an avatar the face is the letter; drawing makes no request',()=>{
  assert.match(html,/M/);assert.equal(calls,0,'loading starts after drawing, never during it');
 });
 
-test('the face card shows Main Agent and its state; nothing without a Main Agent',()=>{
+test('the face card shows Main Agent and its state, opens the face on click (AV11); nothing without a Main Agent',()=>{
  const snap=(o)=>({agents:[{id:'main',name:'Main Agent',primary:true}],runId:null,...o});
  const controller=s=>({subscribe:()=>()=>{},getSnapshot:()=>s});
  const client={request:async()=>({status:200,body:{current:null}})};
  const html=renderToStaticMarkup(React.createElement(AgentFaceCard,{client,controller:controller(snap()),onAvatarSettings(){}}));
- assert.match(html,/Main Agent/);assert.match(html,/>ready</);assert.match(html,/Avatar menu/);
+ assert.match(html,/Main Agent/);assert.match(html,/>ready</);assert.match(html,/Open the face/);assert.match(html,/right-click for the menu/);
  assert.match(renderToStaticMarkup(React.createElement(AgentFaceCard,{client,controller:controller(snap({runId:'r1'})),onAvatarSettings(){}})),/>working</);
  assert.equal(renderToStaticMarkup(React.createElement(AgentFaceCard,{client,controller:controller(snap({agents:[]})),onAvatarSettings(){}})),'');
 });

@@ -1,5 +1,5 @@
 require('./load.cjs');
-// AVATAR-01 (AV8–AV9): Settings › Voice and avatar — the wire contract in both gates, the page
+// AVATAR-01 (AV8–AV12): Settings › Avatar — the wire contract in both gates, the page
 // without render-time requests, file kinds and plain words.
 const {test}=require('node:test'),assert=require('node:assert/strict'),React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
 const c=require('../src/agent-avatar-contract.js');
@@ -49,17 +49,40 @@ test('only what the page shows comes back; errors keep a plain reason, never pat
  assert.throws(()=>c.avatarResponse(c.avatarPath('mira','/picture'),200,{version:V,type:'text/html',data:'PGh0bWw+'}),/protocol/);
 });
 
-test('Settings shows “Voice and avatar” to the owner, without requests while drawing',()=>{
+test('Settings shows “Avatar” and a separate “Voice” to the owner, without requests while drawing (AV12)',()=>{
  const state={calls:0};
  const client={getSnapshot:()=>({phase:'authenticated',mode:'live',user:{role:'owner',email:'f@example.invalid',username:'Fiction'}}),subscribe:()=>()=>{},request:async()=>{state.calls++;throw Error('Unexpected render-time request');}};
- const html=renderToStaticMarkup(React.createElement(AppSettings,{signedIn:true,preference:'system',onTheme(){},onAccount(){},client,initialTab:'voice',onOpenApps(){},onOpenTool(){}}));
- assert.match(html,/>Voice and avatar</);
- assert.match(html,/How your agents sound and look/);
- assert.match(html,/Voices, engines and languages/);
- assert.match(html,/aria-label="Agents and their avatars"/);
+ const page=t=>renderToStaticMarkup(React.createElement(AppSettings,{signedIn:true,preference:'system',onTheme(){},onAccount(){},client,initialTab:t,onOpenApps(){},onOpenTool(){}}));
+ const html=page('avatar');
+ assert.match(html,/>Avatar</);assert.match(html,/>Voice</);
+ assert.match(html,/How your agents look/);
+ assert.doesNotMatch(html,/Voice and avatar/);
+ assert.doesNotMatch(html,/Voices, engines and languages/,'voice is its own page now');
+ assert.match(page('voice'),/How your agents sound/);
  assert.equal(state.calls,0);
- const admin=renderToStaticMarkup(React.createElement(AppSettings,{signedIn:true,preference:'system',onTheme(){},onAccount(){},client:{...client,getSnapshot:()=>({phase:'authenticated',mode:'live',user:{role:'admin',email:'a@example.invalid',username:'A'}})},initialTab:'voice'}));
- assert.doesNotMatch(admin,/Voice and avatar/,'owner only');
+ const admin=renderToStaticMarkup(React.createElement(AppSettings,{signedIn:true,preference:'system',onTheme(){},onAccount(){},client:{...client,getSnapshot:()=>({phase:'authenticated',mode:'live',user:{role:'admin',email:'a@example.invalid',username:'A'}})},initialTab:'avatar'}));
+ assert.doesNotMatch(admin,/How your agents look/,'owner only');
+});
+
+test('the gallery routes and the expression signal pass both gates only with exact bodies',()=>{
+ const p=c.avatarPath('mira');
+ assert.equal(both('POST',p,{action:'use_library',avatar:'mira-2'}),true);
+ assert.equal(both('POST',p,{action:'use_library',avatar:'../x'}),false);
+ assert.equal(both('POST',p,{action:'random'}),true);
+ assert.equal(both('POST',p,{action:'expression',expression:'smile',seconds:5}),true);
+ assert.equal(both('POST',p,{action:'expression',expression:'smile',extra:1}),false);
+ assert.equal(both('GET',p+'/expression'),true);
+ assert.equal(both('GET','/api/avatar-library'),true);
+ assert.equal(both('GET','/api/avatar-library/mira/cover'),true);
+ assert.equal(both('GET','/api/avatar-library/..%2Fx/cover'),false);
+ assert.ok(c.AVATAR_PARTS.includes('glasses')&&c.AVATAR_PARTS.includes('smile_talk'));
+});
+
+test('the stage lists Normal first, then only the expressions the avatar has, with its own labels',()=>{
+ const {stageExpressions}=require('../src/AvatarStage.tsx');
+ assert.deepEqual(stageExpressions(['face','smile','smile_talk','sad']).map(e=>e.id),['normal','smile','sad']);
+ assert.equal(stageExpressions(['smile'],{expressions:[{id:'smile',label:'Big smile'}]})[1].label,'Big smile');
+ assert.deepEqual(stageExpressions([]).map(e=>e.id),['normal']);
 });
 
 test('files are sorted by name for the first check; words are plain',()=>{

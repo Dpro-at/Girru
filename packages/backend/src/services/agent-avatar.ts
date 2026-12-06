@@ -24,16 +24,24 @@ import { readRegularFile } from './read-regular-file.js';
 
 export const MAX_PICTURE_BYTES = Math.floor(2.5 * 1024 * 1024);
 export const MAX_LAYER_BYTES = Math.floor(2.5 * 1024 * 1024);
-export const MAX_LAYERS = 24;
-export const MAX_LAYER_SET_BYTES = 15 * 1024 * 1024;
+export const MAX_LAYERS = 48;
+export const MAX_LAYER_SET_BYTES = 24 * 1024 * 1024;
 export const MAX_MODEL_BYTES = 20 * 1024 * 1024;
 const FORGOTTEN_DAYS = 30;
 const MAX_VERSIONS = 200;
 
 /** The parts of the layer kit (AV7). The first seven are needed to blink and talk. */
 export const NEEDED_PARTS = ['body', 'face', 'eyes_open', 'eyes_closed', 'mouth_closed', 'mouth_half', 'mouth_open'] as const;
-export const EXTRA_PARTS = ['back_hair', 'front_hair', 'brows', 'iris', 'mouth_round', 'mouth_wide', 'glasses', 'smile', 'thinking', 'surprised', 'preview'] as const;
+/**
+ * Standard expression ids (AV11, STORE-LAYOUT): the same id means the same feeling on every avatar, 2D or 3D,
+ * so an agent can ask any face to "smile". Each can have a talking version `<id>_talk`.
+ */
+export const EXPRESSIONS = ['smile', 'happy', 'laugh', 'thinking', 'surprised', 'shy', 'sad', 'worried', 'angry', 'wink'] as const;
+export const EXTRA_PARTS = ['back_hair', 'front_hair', 'brows', 'iris', 'mouth_round', 'mouth_wide', 'glasses', ...EXPRESSIONS, ...EXPRESSIONS.map(e => `${e}_talk` as const), 'preview'] as const;
 const PARTS = new Set<string>([...NEEDED_PARTS, ...EXTRA_PARTS]);
+const EXPRESSION_SET = new Set<string>(EXPRESSIONS);
+/** The expressions a layer set can show (its parts named like a standard expression). */
+export const expressionsOf = (parts: readonly string[] = []) => EXPRESSIONS.filter(e => parts.includes(e)).map(id => ({ id, talk: parts.includes(`${id}_talk`) }));
 const ALIASES: Record<string, string> = {
   eye_open: 'eyes_open', eyes: 'eyes_open', eye: 'eyes_open', open_eyes: 'eyes_open',
   eye_closed: 'eyes_closed', closed_eyes: 'eyes_closed', blink: 'eyes_closed', lids: 'eyes_closed',
@@ -55,7 +63,10 @@ export interface AvatarVersion {
   format: string;
   parts?: string[];
   missing?: string[];
+  /** Avatars from the avatar library (the Store): what its manifest says, for the screens and the filters. */
+  info?: AvatarInfo;
 }
+export interface AvatarInfo { source: string; name: string; type: string; gender: string; framing: string; style: string; expressions: { id: string; label: string; talk: boolean }[] }
 interface Forgotten { id: string; forgottenAt: number; version: AvatarVersion }
 interface State { current: string | null; versions: AvatarVersion[]; forgotten: Forgotten[] }
 export interface AvatarStatus {
@@ -196,8 +207,10 @@ export async function avatarStatus(agentId: string): Promise<AvatarStatus> {
 }
 
 export interface AddInput { kind?: unknown; label?: unknown; name?: unknown; data?: unknown; layers?: unknown }
+/** Only for avatars added from the avatar library (never from a request body). */
+export interface AddExtra { info?: AvatarInfo }
 /** Adds an uploaded avatar as a new version and puts it in use. Returns the new version and the one it replaced (for Undo). */
-export async function addAvatar(agentId: string, input: AddInput): Promise<{ version: AvatarVersion; previous: string | null; status: AvatarStatus }> {
+export async function addAvatar(agentId: string, input: AddInput, extra: AddExtra = {}): Promise<{ version: AvatarVersion; previous: string | null; status: AvatarStatus }> {
   const kind = input.kind;
   if (kind !== 'picture' && kind !== 'layers' && kind !== 'model') throw new AvatarError(400, 'invalid_kind');
   const files: { name: string; bytes: Buffer }[] = [];
@@ -250,7 +263,7 @@ export async function addAvatar(agentId: string, input: AddInput): Promise<{ ver
       for (const x of files) await writeAtomic(temp, x.name, x.bytes);
       await fs.rename(temp, within(f.versions, id));
     } catch (e) { await fs.rm(temp, { recursive: true, force: true }).catch(() => {}); throw e; }
-    const full: AvatarVersion = { id, createdAt: new Date().toISOString(), ...version };
+    const full: AvatarVersion = { id, createdAt: new Date().toISOString(), ...version, ...(extra.info ? { info: extra.info } : {}) };
     const previous = s.current;
     s.versions.push(full);
     s.current = id;
@@ -345,4 +358,25 @@ export async function avatarPicture(agentId: string, versionId?: unknown, part?:
     const ext = file.split('.').pop() ?? '';
     return { version: v.id, type: TYPE_OF[ext] ?? 'application/octet-stream', data: bytes.toString('base64') };
   });
+}
+
+// ---- The expression an agent shows now (AV11): set by the agent (MCP show_expression) or the owner. In memory only. ----
+const showing = new Map<string, { expression: string; until: number }>();
+/** Shows an expression for a few seconds (1–60), or goes back to normal with null. */
+export function showExpression(agentId: string, expression: unknown, seconds: unknown = 6): { expression: string | null; until: string | null } {
+  agent(agentId);
+  if (expression === null || expression === 'normal') { showing.delete(agentId); return { expression: null, until: null }; }
+  if (typeof expression !== 'string' || !EXPRESSION_SET.has(expression)) throw new AvatarError(400, 'invalid_expression');
+  const s = seconds === undefined ? 6 : seconds;
+  if (typeof s !== 'number' || !Number.isFinite(s) || s < 1 || s > 60) throw new AvatarError(400, 'invalid_input');
+  const until = Date.now() + Math.round(s * 1000);
+  showing.set(agentId, { expression, until });
+  if (showing.size > 500) showing.delete(showing.keys().next().value as string);
+  return { expression, until: new Date(until).toISOString() };
+}
+export function expressionNow(agentId: string): { expression: string | null; until: string | null } {
+  agent(agentId);
+  const x = showing.get(agentId);
+  if (!x || x.until <= Date.now()) { showing.delete(agentId); return { expression: null, until: null }; }
+  return { expression: x.expression, until: new Date(x.until).toISOString() };
 }

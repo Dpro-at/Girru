@@ -6,6 +6,7 @@ export const AVATAR_MODEL_BYTES: number;
 export const AVATAR_BODY_LIMIT: number;
 export const AVATAR_PICTURE_RESPONSE: number;
 export const AVATAR_PARTS: readonly string[];
+export const AVATAR_EXPRESSIONS: readonly string[];
 export function avatarPath(id: string, part?: string, query?: Record<string, string>): string;
 export function avatarRoute(path: string): boolean;
 export function allowedAvatar(method: string, path: string, body?: unknown): boolean;
