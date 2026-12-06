@@ -71,10 +71,15 @@ Watch the security of the servers and sites you own — scans, findings and a se
 
 ## Agent avatars
 
-Give each agent a face: pick one of our avatars in Settings › Avatar, or use your own file.
+Give each agent a face that blinks, talks with its voice, shows expressions and uses hand gestures. Pick one of our avatars in Settings › Avatar, use your own file, or (planned) send a photo and Girru makes a realistic avatar of you. Use it to talk with your agents face to face, to present video explainers, or as a personal assistant.
 
 <table><tr><th>Application screenshot</th></tr><tr>
 <td><img src="docs/images/readme/avatar-picker.png" alt="Actual Girru screenshot: the avatar picker in Settings › Avatar, with filters for girls or boys and framing, and Girru's first avatar, Mira, from a local test library. Local build, not yet released." width="840"></td>
+</tr></table>
+
+<table><tr><th>Realistic avatar (local build)</th><th>Avatar styles (design concepts)</th></tr><tr>
+<td><img src="docs/images/readme/avatar-owner-wave.png" alt="Actual Girru screenshot from a local build: a realistic painted avatar waving in Settings › Avatar, with its expressions and hand gestures listed beside it. Not yet released." width="420"></td>
+<td><img src="docs/images/readme/avatar-styles.jpg" alt="Design concepts for Girru avatar styles: ten illustrated characters of different ages and looks. Not application screenshots." width="420"></td>
 </tr></table>
 
 

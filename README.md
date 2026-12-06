@@ -378,10 +378,18 @@ Shared context helps your specialists collaborate while their identities and acc
 
 Give your team a recognisable presence alongside its personalities and specialties.
 
+- 🙂 **Talking avatars** — Each agent can have a painted avatar that blinks, talks in time with its voice, shows ten expressions and uses hand gestures such as think, point, wave and explain. Pick one from the gallery or use your own file. *Local build, not yet released.*
+- 📸 **An avatar from your photo** — Send a photo and Girru makes a realistic avatar of you inside the app. *Planned.*
+- 🎬 **Many uses** — Talk with your agents face to face, let an agent present video explainers and tutorials, or keep a personal assistant with a face on your desk.
 - 🎭 **3D avatars** — Choose an available character or upload a compatible avatar for your agent.
 - 🔊 **Distinct voices** — Select supported voices to give different agents their own sound.
 - 🎙️ **Custom voices and voice cloning** — Use supported speech integrations to create a personalised voice from recordings you own or have permission to use.
 - 🌍 **Creative continuity** — Our GenVR direction connects character identity with scenes, stories, and virtual production.
+
+<table><tr><th>Application screenshot (local build)</th><th>Avatar styles (design concepts)</th></tr><tr>
+<td><img src="docs/images/readme/avatar-owner-wave.png" alt="Actual Girru screenshot from a local build: a realistic painted avatar waving in Settings › Avatar, with its expressions and hand gestures listed beside it. Not yet released." width="420"></td>
+<td><img src="docs/images/readme/avatar-styles.jpg" alt="Design concepts for Girru avatar styles: ten illustrated characters of different ages and looks. Not application screenshots." width="420"></td>
+</tr></table>
 
 Avatar formats, voice selection, and voice-cloning availability depend on the installed version, speech engine, and integration. Some speech services require separate credentials or payment; supported local engines depend on your hardware and setup.
 
