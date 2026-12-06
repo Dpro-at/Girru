@@ -4,6 +4,7 @@ import type {SessionClient} from './session';
 import {UiIcon} from './ui-icons';
 import type {UiIconName} from './ui-icons';
 import {IconButton,Sheet} from './desktop-ui';
+import {StoreIcon} from './StoreView';
 import type {MenuItem} from './desktop-ui';
 import {storeSetupPath,storeSetupAddPath,storeSetupRemovePath,storeSetupJobPath} from './apps-contract.js';
 import type {StoreData,StoreItem,SetupPage as SetupState,SetupJob,SetupChange,SetupPartView} from './apps-contract.js';
@@ -93,7 +94,8 @@ export function SetupPage({client,data,useMedia,item,onChanged,onOpenAgent,onOpe
  const skills=[...new Set(setup.team.flatMap(m=>m.skills))].map(s=>nameOf(data,'skill',s)?.name??s);
  const partRow=(p:SetupPartView)=>{
   const member=setup.team.find(m=>m.id===p.key);
-  const lead=p.kind==='agent'?<Face sha={member?.portrait??null} name={p.name} useMedia={useMedia}/>:<span className="st-part-icon"><UiIcon name={p.kind==='task'?'clock':p.kind==='note'?'note':'puzzle'} size={15}/></span>;
+  const app=p.kind==='app'?nameOf(data,'app',p.key):undefined;
+  const lead=p.kind==='agent'?<Face sha={member?.portrait??null} name={p.name} useMedia={useMedia}/>:app?<StoreIcon item={app} size={28}/>:<span className="st-part-icon"><UiIcon name={p.kind==='task'?'clock':p.kind==='note'?'note':'puzzle'} size={15}/></span>;
   const open=p.state==='gone'||p.state==='had'?undefined:p.kind==='agent'?()=>onOpenAgent(p.ref):p.kind==='task'&&p.board?()=>onOpenCard(p.board!,p.ref):undefined;
   const chip=p.kind==='task'&&p.state==='as-added'?(p.on?['On','ok']:['Paused',undefined]):PART_CHIP[p.state];
   return <li key={p.kind+p.key}><button type="button" className="st-part" disabled={!open} onClick={open}>{lead}<span><strong>{p.name}</strong><small>{p.sub||(p.kind==='agent'?'Added by this Setup':'')}</small></span><span className="st-chip" data-tone={chip[1]}>{chip[0]}</span></button></li>;
@@ -120,7 +122,7 @@ export function SetupPage({client,data,useMedia,item,onChanged,onOpenAgent,onOpe
    :<><section><h4>Your team <small>{setup.team.length} agents, each with its own specialty</small></h4><ul className="st-parts">{setup.team.map(m=><li key={m.id}><div className="st-part"><Face sha={m.portrait} name={m.name} useMedia={useMedia}/><span><strong>{m.name} — {m.role}</strong><small>Specialty: {nameOf(data,'specialty',m.specialty)?.name??m.specialty} · {m.job}</small></span></div></li>)}</ul></section>
     <section><h4>Regular work <small>you can pause or change each one</small></h4><ul className="st-parts">{setup.work.map(w=><li key={w.id}><div className="st-part"><span className="st-part-icon"><UiIcon name="clock" size={15}/></span><span><strong>{w.title}</strong><small>{whenWords(w.when)} · {setup.team.find(m=>m.id===w.by)?.name}</small></span></div></li>)}</ul></section></>}
   </div><aside>
-   {!added&&<><section><h4>Apps</h4><ul className="st-parts">{apps.map(a=><li key={a.id}><div className="st-part"><span className="st-part-icon"><UiIcon name="puzzle" size={15}/></span><span><strong>{a.item?.name??a.id}</strong><small>{a.item?.summary}</small></span>{a.item&&a.item.state!=='available'?<span className="st-chip" data-tone="ok"><UiIcon name="check" size={11}/>Installed</span>:<span className="st-chip">Will be added</span>}</div></li>)}</ul></section>
+   {!added&&<><section><h4>Apps</h4><ul className="st-parts">{apps.map(a=><li key={a.id}><div className="st-part">{a.item?<StoreIcon item={a.item} size={28}/>:<span className="st-part-icon"><UiIcon name="puzzle" size={15}/></span>}<span><strong>{a.item?.name??a.id}</strong><small>{a.item?.summary}</small></span>{a.item&&a.item.state!=='available'?<span className="st-chip" data-tone="ok"><UiIcon name="check" size={11}/>Installed</span>:<span className="st-chip">Will be added</span>}</div></li>)}</ul></section>
     <section><h4>Skills they get</h4><p className="st-skill-chips">{skills.map(s=><span key={s} className="st-chip">{s}</span>)}</p></section></>}
    {setup.needs.length>0&&<section><h4>Needs you</h4><ul className="st-needs">{setup.needs.map(x=><li key={x}><UiIcon name="link" size={14}/>{x}</li>)}</ul></section>}
    {added&&state?.addedAt&&<p className="st-help">Added on {new Date(state.addedAt.replace(' ','T')+(state.addedAt.includes('Z')?'':'Z')).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'})}. Change anything where it lives: your agents in Agents, the regular work in Board.</p>}

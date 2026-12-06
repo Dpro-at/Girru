@@ -29,7 +29,8 @@ export async function storeMedia(sha:string,options:{repo?:()=>Promise<RepoRead>
  if(!SHA.test(sha))return null;
  const repo=await (options.repo??readStoreRepo)().catch(():RepoRead=>({index:null,asOf:null,fresh:false}));
  // The picture comes from the reviewed index: its own checksum, path, size and type, never the request's.
- const image=repo.index?.items.flatMap(x=>x.images??[]).find(x=>x.sha256===sha);
+ // A Setup's agent portraits are reviewed index pictures too.
+ const image=repo.index?.items.flatMap(x=>[...(x.images??[]),...(x.setup?.team.flatMap(m=>m.portrait?[m.portrait]:[])??[])]).find(x=>x.sha256===sha);
  if(!image)return null;
  const hit=kept.get(image.sha256);
  if(hit){kept.delete(image.sha256);kept.set(image.sha256,hit);return hit;}
