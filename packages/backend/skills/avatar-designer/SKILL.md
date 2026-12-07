@@ -3,7 +3,7 @@ name: avatar-designer
 description: "Make an original talking avatar for an agent from a description or the owner's photo: a complete painted layer kit with mouth shapes, expressions, hand poses with in-between frames and a details file, checked and shown moving before the owner approves it"
 metadata:
   agent-player:
-    version: "0.6.2"
+    version: "0.7.0"
     author: "Mohamed Alarade"
     category: "creative"
     tags: ["avatars", "agents", "characters", "layers"]
@@ -86,7 +86,7 @@ Custom styles pick the nearest profile. Every profile still keeps the rules belo
 
 ## 4c. Optional motion clip (image to video)
 
-Optional. Use it only for a motion that drawn keys cannot make believable (a wave, a turn of the hand, a reach): a short clip gives finer, more natural motion than drawn frames. The owner never needs it to use an avatar. A kit never holds a video file: the clip ships as one animated picture (below). Speech is never taken from the clip — in Girru the mouth is drawn over it and stays timed to the voice.
+Optional. Use it only for a motion that drawn keys cannot make believable (a wave, a turn of the hand, a reach): a short clip gives finer, more natural motion than drawn frames. The owner never needs it to use an avatar. A kit never holds a video file: the clip ships as one animated picture (below). A gesture clip carries no speech; talking comes from one talking take (4d).
 
 - **Ask first.** Name the video service, say what is sent (the approved master only, never the owner's original photo unless they agree to that too), the cost or credits for each clip, and how many clips. Go on only after the owner says yes. Without a connected image-to-video tool, skip this section and draw the keys (4b).
 - **One light background, kept.** The master and every clip use the same plain light grey background, chosen at the start. Never cut the background out of a clip: cutting leaves seams, cut hands and light lines and costs quality. Girru shows the clip on its own background and paints the avatar card in that colour, so the still layers and the clip match.
@@ -98,6 +98,17 @@ Optional. Use it only for a motion that drawn keys cannot make believable (a wav
 - **Check method (every clip).** (1) Contact sheet: side, finger count, sleeve, the body steady (drift 1–2 px). (2) Frame 1 laid over the kit's still layers: same place and size, no jump when the clip starts or ends. (3) Play it in Girru (test data copy) at full and half body, with the window in front — a hidden window slows animation. (4) Owner approves the played result before anything goes to the Store.
 - **Record it.** Keep the service, prompt, input and the clip with the production files, and mark the kit `madeWithAI: true`.
 - **Drawn keys instead.** Without a clip, gestures stay drawn arm frames (4b and §5); speeds live in code (`POSE_TIMING` in the avatar player: `inS` raise, `outS` return, and for a wave an optional hold loop of the last frames).
+
+## 4d. Talking from one talking take
+
+Use it when the kit's gestures are motion clips (4c): the talking face must then also come from video, or speech and gestures show two different faces. Painted mouths never go over a video face.
+
+- **Ask first** (service, what is sent, credits), like 4c. One talking take, fixed camera, whole body in frame, arms at rest, no gestures, head steady, from the same rest image as the gesture clips and ending on it. Spoken lines cover every shape: pressed lips (m, b, p), lower lip under the teeth (f, v), l/t/d, round o/u, spread e/i, open a, a real pause with the lips closed. Ask for natural, restrained opening; a generator otherwise opens the jaw like shouting.
+- **Check the face first.** Lay the first frame, a pause frame and the last frame side by side. A generator often changes the face while it talks (wider jaw, fuller beard, other eyes) and never returns. If it changed, the take is not usable as it is; say so before anything else.
+- **One take only.** Rest, speech and pauses all come from that same take. Never paste its mouth or jaw onto a rest picture from another take, never mix in painted mouth layers, never swap a few still mouth pictures with hard cuts: all three were tried and the face visibly changed or jumped.
+- **Build it with `scripts/talk_from_take.mjs`** (Node 20+ and ffmpeg; read its header). Give it the take, a small config (crop to the kit size, the pause frame, one example frame per shape, eye/nose box, mouth box, mouth centre line, opening cap, head and neck box) and the wanted shape for every output frame (from Girru's lip timing). It: (1) measures each frame's head position and mouth look against the pause frame; (2) picks one take frame per output frame so the mouth matches the wanted shape while playing consecutive frames, jumping only to a frame that looks like the next one; (3) caps the jaw opening (only the small round o may pass); (4) keeps the body still: the body is always the pause frame, only the head and the neck skin come from the picked frame, held in place by the eyes and nose, cut above the collar; (5) writes a half and full video with the voice and a report. It refuses to overwrite a folder.
+- **Pass marks** (report and eyes): lips closed when wanted at least 9 of 10; no jaw past the cap outside round o; no body, shoulder or collar movement; nose and moustache steady; neck and collar clean in the frames with the largest head move; no change of face at the start and end of speech; checked in two languages at half and full body.
+- **Girru today:** the player still draws painted mouths while talking; playing a talking take in the app is a separate, not yet built change. Show the owner the offline proof and say so.
 
 ## 5. Package for Girru
 
@@ -171,3 +182,11 @@ Strict rule: every lesson found while making or fixing a character is added here
 - Measure elbow bend from the upper-arm and forearm anchors at every drawn key. If adjacent bends differ by more than about 45 degrees, add a closer drawn pose and list it in playback order. Validate each fingertip against the exported matte, and clip contact sheets to the source tile before registering artwork so pixels from neighboring studies cannot travel with the active hand.
 - Match hand scale and cuff width between the penultimate key and the final hold; normalize the hand around its wrist while keeping its intended silhouette and direction. Register the shared waist-height ready pose to the same shoulder and check both directions of pose chaining. For new sound shapes, retain the shared lip anchor and alpha matte and review articulation at rest and against the adjacent talking shapes.
 - Specify and inspect the hand path in screen coordinates before accepting a gesture atlas. Contact gestures must travel toward their target and reach it at the final key; request a separate directional study when a shared atlas mirrors the path or gestures away from the target. Preserve the same shoulder anchor when registering the corrected contact key.
+- A generated talking video can change the face while it talks and never return (here: wider jaw, fuller beard, other eyes by the first pause). Compare first, pause and last frame before using any talking take.
+- Pasting a video mouth or jaw onto a rest picture from another take, or onto painted layers, shows two faces; take rest, speech and pauses from one take.
+- Switching between a few still mouth pictures looks like jumps; play consecutive frames of the take and jump only between look-alike frames.
+- A mouth patch that stops at the chin leaves the jaw still; real speech moves the whole jaw, so the moving part includes the chin.
+- A generated talking take opens the jaw too wide (it looked like barking); cap the opening and allow only the small round o past it.
+- Shifting whole video frames to hold the head makes the whole body bob; keep the body as one still frame and move only the head.
+- A head-and-neck cut that reaches the collar or shoulders smears and moves the collar; end it on the neck skin above the collar.
+- In lip timing, pressed lips (m, b, p) must show at once, never wait for a minimum hold after the previous shape, or "big" and "boxes" never close.
