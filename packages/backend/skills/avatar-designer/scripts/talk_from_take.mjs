@@ -20,6 +20,8 @@
 //     "cap": 20,                         // largest jaw opening (rows) before it costs extra; round o is free
 //     "face": { "x0": 250, "x1": 390, "top": 136, "noseBox": [292, 112, 56, 34] }, // mouth patch columns, top under the nose, nose box for its register
 //     "jaw": { "cx": 320, "cy": 195, "half": 52, "rise": 36, "margin": 5 }, // the pause frame's jaw line (a person checks it)
+//     "blink": { "frames": [99, 100, 101, 102], "eyeBox": [270, 90, 100, 32], "firstSeconds": 1.2, "everySeconds": [2.5, 5] },
+//                                        // optional: one clean blink of the take (closing, closed, opening), eyes only
 //     "weights": { "shape": 12, "jump": 4, "hold": 14, "capCost": 6, "open": 30, "pressed": 8, "wideExtra": 12 } }
 // It never overwrites an existing out folder.
 import { execFileSync } from 'node:child_process';
@@ -126,7 +128,15 @@ for (let y = FC.top; y < 260; y++) {
   while (r > JAW.cx && lum(base, (y * Wd + r) * 3) > 190) r--;
   span[y] = [l, r];
 }
-for (const i of new Set(seq)) {
+const register = (G, [bx, by, bw, bh]) => {
+  let best = [Infinity, 0, 0];
+  for (let dy = -14; dy <= 14; dy++) for (let dx = -14; dx <= 14; dx++) {
+    let s = 0; for (let y = by; y < by + bh; y++) for (let x = bx; x < bx + bw; x++) { const d = G[(y + dy) * Wd + x + dx] - R[y * Wd + x]; s += d * d; }
+    if (s < best[0]) best = [s, dx, dy];
+  }
+  return [best[1], best[2]];
+};
+const mouthFrame = (i) => {
   const P = rgb(i), G = gray(i); let best = [Infinity, 0, 0];
   for (let dy = -14; dy <= 14; dy++) for (let dx = -14; dx <= 14; dx++) {
     let s = 0; for (let y = ny; y < ny + nh; y++) for (let x = nx; x < nx + nw; x++) { const d = G[(y + dy) * Wd + x + dx] - R[y * Wd + x]; s += d * d; }
@@ -142,9 +152,43 @@ for (const i of new Set(seq)) {
       for (let c = 0; c < 3; c++) o[k + c] = Math.round(P[kk + c] * a + base[k + c] * (1 - a));
     }
   }
-  execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${Wd}x${Ht}`, '-i', '-', path.join(stillDir, `${String(i).padStart(3, '0')}.png`)], { input: o });
+  return o;
+};
+
+// 5. Blinks from the take's own blink: only the eyes of its frames (registered on brows, eyes and nose), laid on
+//    the still face every few seconds (deterministic, so a rerun gives the same video).
+const BL = C.blink, eyeLayers = [];
+if (BL) {
+  const [ex, ey, ew, eh] = BL.eyeBox;
+  for (const bi of BL.frames) {
+    const P = rgb(bi), [sx, sy] = register(gray(bi), C.registerBox);
+    eyeLayers.push((o) => {
+      for (let y = ey; y < ey + eh; y++) for (let x = ex; x < ex + ew; x++) {
+        const a = Math.max(0, Math.min(1, (x - ex) / 8, (ex + ew - x) / 8, (y - ey) / 6, (ey + eh - y) / 6)); if (a <= 0) continue;
+        const k = (y * Wd + x) * 3, kk = ((y + sy) * Wd + x + sx) * 3;
+        for (let c = 0; c < 3; c++) o[k + c] = Math.round(P[kk + c] * a + o[k + c] * (1 - a));
+      }
+    });
+  }
 }
-const list = seq.map((i) => `file '${path.resolve(stillDir, `${String(i).padStart(3, '0')}.png`)}'\nduration ${(1 / fps).toFixed(6)}`).join('\n') + `\nfile '${path.resolve(stillDir, `${String(seq.at(-1)).padStart(3, '0')}.png`)}'\n`;
+const blinkAt = new Array(seq.length).fill(-1);
+if (BL) {
+  let seed = 7; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const [lo, hi] = BL.everySeconds ?? [2.5, 5];
+  for (let t = Math.round((BL.firstSeconds ?? 1.2) * fps); t + BL.frames.length <= seq.length; t += Math.round((lo + (hi - lo) * rnd()) * fps)) {
+    for (let k = 0; k < BL.frames.length; k++) blinkAt[t + k] = k;
+  }
+}
+const keys = seq.map((i, t) => `${String(i).padStart(3, '0')}${blinkAt[t] >= 0 ? `-b${blinkAt[t]}` : ''}`);
+const cache = new Map();
+seq.forEach((i, t) => {
+  const key = keys[t]; if (cache.has(key)) return;
+  const o = Buffer.from(mouthFrame(i));
+  if (blinkAt[t] >= 0) eyeLayers[blinkAt[t]](o);
+  execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${Wd}x${Ht}`, '-i', '-', path.join(stillDir, `${key}.png`)], { input: o });
+  cache.set(key, true);
+});
+const list = keys.map((key) => `file '${path.resolve(stillDir, `${key}.png`)}'\nduration ${(1 / fps).toFixed(6)}`).join('\n') + `\nfile '${path.resolve(stillDir, `${keys.at(-1)}.png`)}'\n`;
 fs.writeFileSync(path.join(out, 'frames.txt'), list);
 const audio = args.audio ? ['-i', args.audio] : [];
 ff('-f', 'concat', '-safe', '0', '-i', path.join(out, 'frames.txt'), ...audio, '-filter_complex',
@@ -161,7 +205,7 @@ seq.forEach((i, t) => {
   if (t && seq[t] !== seq[t - 1] + 1 && seq[t] !== seq[t - 1]) jumps++;
   if (want[t] !== 'round' && want[t] !== 'wide') wide = Math.max(wide, f.gap);
 });
-const report = { frames: seq.length, closedWhenWanted: `${cw}/${cn}`, openWhenWanted: `${ow}/${on}`, pressedLipsShown: `${pw}/${pn}`, jumps, widestJawOutsideRoundAndWide: wide, cap: C.cap, sequence: seq };
+const report = { frames: seq.length, closedWhenWanted: `${cw}/${cn}`, openWhenWanted: `${ow}/${on}`, pressedLipsShown: `${pw}/${pn}`, jumps, widestJawOutsideRoundAndWide: wide, cap: C.cap, blinks: blinkAt.filter((k) => k === 0).length, sequence: seq };
 fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 2));
 fs.rmSync(framesDir, { recursive: true });
 console.log(JSON.stringify({ ...report, sequence: undefined }));
