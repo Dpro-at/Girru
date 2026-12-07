@@ -21,6 +21,27 @@ Payload measurements below use the same local Node, dependency tree and native-p
 
 The final payload is 40,719,127 bytes smaller than B2 and 59.6% smaller than A. These are local measurements, pending published CI and native platform acceptance.
 
+## [1.4.8]
+
+- **Tag with @ again.** Type @ in a chat to see your agents, then your departments. Tagging a department sends the message to its head, and the tagged agent answers in the same chat, even in a meeting it was not part of.
+- **Chat, Meeting and Code** sit in the title bar, with Back and Forward; the chat sidebar shows places, projects and meetings on their own.
+- **Meetings that get things done:** decisions and problems become tasks you approve one by one, and you can invite agents into any chat and dismiss them.
+- **Create a project from the chat** with one confirmation card.
+- **Memory questions** show as cards in their chat and in Approvals; **About you** can be cleaned once, with Undo.
+- **Coding apps:** sign in from the chat notice, and the connection test is real.
+- **Setup and sign-up** are quieter, the setup terminal opens in a side panel, and a workspace that cannot be prepared shows a clear page instead of waiting.
+- Security fixes in the build tools and backend libraries.
+
+## [1.4.6]
+
+- **⌘K finds memories** by meaning, in any language, from anywhere in the app; a project opens straight on its own memories.
+- **A number for every memory.** Each line Girru writes into your project files carries the memory's number, and **Where it appears** lists every file that holds it and whether each copy is current.
+- **Update the file** for your own Markdown and text files: Girru finds the line that says something else, shows it before and after, writes only what you saw, and **Undo** puts it back.
+- **Your edits come back.** When you change such a line yourself, night work finds it and brings it to **Needs you** as a proposed update of that memory, by its number.
+- **Interrupted writes recover:** a file update that stopped half-way is finished on the next round.
+- **Where the time went:** each reply shows when its first word came and, for a slow one, why.
+- **No wait after a start**, the faster ranking for current and past facts, and a speed gate in the tests (memory work before a reply must stay under 250 ms first, 100 ms later).
+
 ## [1.3.0] - 2026-02-22
 
 ### 🎉 Complete System Redesign

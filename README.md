@@ -7,14 +7,14 @@
 <h3><a href="SCREENSHOTS.md">📷 See Girru in screenshots →</a></h3>
 
 <p>
-  <a href="https://girru.dev/"><img src="docs/images/readme/os-apple.svg" alt="" height="28">&nbsp; macOS</a> &nbsp;&nbsp;
-  <a href="https://girru.dev/"><img src="docs/images/readme/os-windows.svg" alt="" height="28">&nbsp; Windows</a> &nbsp;&nbsp;
-  <a href="https://girru.dev/"><img src="docs/images/readme/os-linux.svg" alt="" height="28">&nbsp; Linux</a> &nbsp;&nbsp;
+  <a href="https://girru.dev/"><img src="docs/images/readme/os-apple.svg" alt="" width="23" height="28">&nbsp; macOS</a> &nbsp;&nbsp;
+  <a href="https://girru.dev/"><img src="docs/images/readme/os-windows.svg" alt="" width="28" height="28">&nbsp; Windows</a> &nbsp;&nbsp;
+  <a href="https://girru.dev/"><img src="docs/images/readme/os-linux.svg" alt="" width="24" height="28">&nbsp; Linux</a> &nbsp;&nbsp;
 </p>
 
 <p>
-  <img src="docs/images/readme/os-android.svg" alt="" height="22"> Android · Coming soon &nbsp;&nbsp;
-  <img src="docs/images/readme/os-apple.svg" alt="" height="22"> iPhone · Coming soon
+  <img src="docs/images/readme/os-android.svg" alt="" width="38" height="22"> Android · Coming soon &nbsp;&nbsp;
+  <img src="docs/images/readme/os-apple.svg" alt="" width="18" height="22"> iPhone · Coming soon
 </p>
 
 ### 🌐 People, AI agents, and computers working together.
@@ -30,20 +30,20 @@ Girru is an open-source workspace that brings your AI agents, projects, tools, a
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/providers-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/providers-light.svg">
-  <img src="docs/images/readme/providers-light.svg" alt="OpenAI, Claude, Gemini and Ollama" height="30">
+  <img src="docs/images/readme/providers-light.svg" alt="OpenAI, Claude, Gemini and Ollama" width="220" height="30">
 </picture>
 
 *Supported provider and local-runtime families. Connection methods vary.*
 
 <p>
-  <img src="docs/images/readme/telegram.svg" alt="Telegram" title="Telegram" height="26"> &nbsp;&nbsp;
-  <img src="docs/images/readme/whatsapp.svg" alt="WhatsApp" title="WhatsApp" height="26"> &nbsp;&nbsp;
-  <img src="docs/images/readme/discord.svg" alt="Discord" title="Discord" height="26"> &nbsp;&nbsp;
-  <img src="docs/images/readme/slack.png" alt="Slack" title="Slack" height="26"> &nbsp;&nbsp;
-  <img src="docs/images/readme/email.svg" alt="Email" title="Email" height="26"> &nbsp;&nbsp;
-  <img src="docs/images/readme/web-chat.svg" alt="Web chat" title="Web chat" height="26"> &nbsp;&nbsp;
-  <img src="docs/images/readme/mobile.svg" alt="Mobile companion — roadmap" title="Mobile companion — roadmap" height="26"> &nbsp;&nbsp;
-  <img src="docs/images/readme/smartwatch.svg" alt="Smartwatch companion — roadmap" title="Smartwatch companion — roadmap" height="26">
+  <img src="docs/images/readme/telegram.svg" alt="Telegram" title="Telegram" width="26" height="26"> &nbsp;&nbsp;
+  <img src="docs/images/readme/whatsapp.svg" alt="WhatsApp" title="WhatsApp" width="26" height="26"> &nbsp;&nbsp;
+  <img src="docs/images/readme/discord.svg" alt="Discord" title="Discord" width="26" height="26"> &nbsp;&nbsp;
+  <img src="docs/images/readme/slack.png" alt="Slack" title="Slack" width="26" height="26"> &nbsp;&nbsp;
+  <img src="docs/images/readme/email.svg" alt="Email" title="Email" width="26" height="26"> &nbsp;&nbsp;
+  <img src="docs/images/readme/web-chat.svg" alt="Web chat" title="Web chat" width="26" height="26"> &nbsp;&nbsp;
+  <img src="docs/images/readme/mobile.svg" alt="Mobile companion — roadmap" title="Mobile companion — roadmap" width="26" height="26"> &nbsp;&nbsp;
+  <img src="docs/images/readme/smartwatch.svg" alt="Smartwatch companion — roadmap" title="Smartwatch companion — roadmap" width="26" height="26">
 </p>
 
 *Mobile and smartwatch companions are on the roadmap.*
@@ -247,27 +247,6 @@ A newer memory that says something changed ("is now", "switched", "was cancelled
 - 📥 **Brings in what you have.** Import past coding conversations and project documents. Secrets are hidden first, and you review before anything is kept.
 - 🔐 **Private by design.** It stays on your computer. Each agent's read and write access is set by company, department and project. Keys and passwords are hidden before anything is saved, and sensitive facts (health, religion, politics) are never saved by an agent on its own. Mark a place, such as People, to reach only a local model; export or forget everything about one person in one action.
 - 🖥️ **Local models only, if you like.** Each turn fits the local model's real window, and a small local memory helper, used only for search, gets ready by itself.
-
-### 🆕 New in Girru 1.4.8
-
-- **Tag with @ again.** Type @ in a chat to see your agents, then your departments. Tagging a department sends the message to its head, and the tagged agent answers in the same chat, even in a meeting it was not part of.
-- **Chat, Meeting and Code** sit in the title bar, with Back and Forward; the chat sidebar shows places, projects and meetings on their own.
-- **Meetings that get things done:** decisions and problems become tasks you approve one by one, and you can invite agents into any chat and dismiss them.
-- **Create a project from the chat** with one confirmation card.
-- **Memory questions** show as cards in their chat and in Approvals; **About you** can be cleaned once, with Undo.
-- **Coding apps:** sign in from the chat notice, and the connection test is real.
-- **Setup and sign-up** are quieter, the setup terminal opens in a side panel, and a workspace that cannot be prepared shows a clear page instead of waiting.
-- Security fixes in the build tools and backend libraries.
-
-### New in Girru 1.4.6
-
-- **⌘K finds memories** by meaning, in any language, from anywhere in the app; a project opens straight on its own memories.
-- **A number for every memory.** Each line Girru writes into your project files carries the memory's number, and **Where it appears** lists every file that holds it and whether each copy is current.
-- **Update the file** for your own Markdown and text files: Girru finds the line that says something else, shows it before and after, writes only what you saw, and **Undo** puts it back.
-- **Your edits come back.** When you change such a line yourself, night work finds it and brings it to **Needs you** as a proposed update of that memory, by its number.
-- **Interrupted writes recover:** a file update that stopped half-way is finished on the next round.
-- **Where the time went:** each reply shows when its first word came and, for a slow one, why.
-- **No wait after a start**, the faster ranking for current and past facts, and the speed gate above.
 
 **Unified memory does not mean unrestricted access.** Ownership, scope, and permissions remain part of the system. Numbers were measured locally, mostly on generated data; they show the scale, not a guarantee for every computer.
 
@@ -588,18 +567,6 @@ For setup instructions, see the [installation guide](docs/INSTALLATION.md).
 
 For source development, start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## 🚀 Invest in Girru
-
-Girru already runs real work every day — mine first. Now I'm looking for **strategic investors and partners** who share the vision of open, independent AI that people and companies control themselves.
-
-Girru is already part of my daily work, so its development is secure — and I'm committed to it for the long run. The right partners would help it grow faster and further: a stronger team, better infrastructure, and the roadmap within reach sooner. I would be glad to build that future together.
-
-If this vision speaks to you, I'd love to hear from you: **[m.alarade@dpro.at](mailto:m.alarade@dpro.at)**
-
-💛 **Want to support Girru without investing?** [Become a sponsor](https://github.com/sponsors/9mtm) — it helps pay for servers, model testing and more development time.
-
-🌐 [girru.dev](https://girru.dev/)
-
 ## 🤝 Build with us
 
 Girru is free and open source.
@@ -616,7 +583,13 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
 ## ⭐ Star History
 
-[![Star History Chart](https://api.star-history.com/svg?repos=Dpro-at/Girru&type=Date)](https://www.star-history.com/#Dpro-at/Girru&Date)
+<a href="https://www.star-history.com/?type=date&repos=Dpro-at%2FGirru">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=Dpro-at/Girru&type=date&theme=dark&legend=top-left">
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=Dpro-at/Girru&type=date&legend=top-left">
+    <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=Dpro-at/Girru&type=date&legend=top-left" width="600">
+  </picture>
+</a>
 
 ## 👤 Creator
 
