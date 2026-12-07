@@ -97,6 +97,10 @@ Choose the connection that fits the task, whether your priority is responsivenes
 
 Add apps, skills, specialties, and MCP integrations through the Girru Store. Connect existing tools or build an integration for your own business systems, so your agents can work with the services your team already uses.
 
+**🏢 Built for Frontier Deployed Engineers.**
+
+Learn how a business works, install a ready Setup, connect its systems, and let agents run the full cycle—with approvals in place.
+
 **🛡️ Keep control of access and actions.**
 
 Set agent permissions, manage access to project knowledge, and review protected actions before they run. Local workflows can stay on your hardware; connected services receive the information required by the workflows you choose.
@@ -324,6 +328,12 @@ Our privacy and AI governance design targets include:
 These are requirements we aim to support through product design and deployment controls. They are **not certifications or a claim of universal compliance**.
 
 Applicable obligations depend on the organisation, jurisdiction, data, and use case. Local operation alone does not establish compliance.
+
+## 🏢 For Frontier Deployed Engineers
+
+One system to put agents to work inside a company: understand the work, start from a Setup, connect the company's systems through MCP and APIs, set approvals, and let agents run the full cycle—from request to reviewed result. What repeats across clients becomes a Setup or app for the next one.
+
+*Setups are in development. Today you build the same team from agents, specialties, Store apps and MCP servers.*
 
 ## 🧰 Ready-to-use systems for capable agents
 
