@@ -148,6 +148,8 @@ test('source boundary: only injected session transport may network; no browser s
     if (name === 'i18n.tsx') source = source.replace("localStorage.getItem('girru.language')", 'undefined').replace("localStorage.setItem('girru.language', value)", 'undefined');
     // SETUP-TERM-01: the setup terminal's panel width (a clamped number) is the other UI preference kept in browser storage.
     if (name === 'FirstRunSetup.tsx') { assert.equal((source.match(/\blocalStorage\b/g) || []).length, 2, name); source = source.replace('localStorage.getItem(SETUP_TERM_KEY)', 'undefined').replace('localStorage.setItem(SETUP_TERM_KEY, String(w))', 'undefined'); }
+    // AVATAR-PANEL-01 (AV16): "Hide the avatar" is a yes/no view preference of this window.
+    if (name === 'AgentFaceCard.tsx') { assert.equal((source.match(/\blocalStorage\b/g) || []).length, 3, name); source = source.replace("localStorage.getItem(AVATAR_HIDDEN_KEY) === '1'", 'undefined').replace("localStorage.setItem(AVATAR_HIDDEN_KEY, '1')", 'undefined').replace('localStorage.removeItem(AVATAR_HIDDEN_KEY)', 'undefined'); }
     // Marketing persists bounded, user-and-connection-scoped draft content only.
     if(name==='MarketingSocial.tsx'){assert.equal((source.match(/\blocalStorage\b/g)||[]).length,1);assert.match(source,/draftStore\(localStorage,client\.getSnapshot\(\)\.user!\.id,status\.connectionId!\)/);source=source.replace('localStorage','reviewedDraftStorage');}
     // dev-session-keep.ts alone may use session storage, and only for the local test build.
