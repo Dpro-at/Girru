@@ -168,7 +168,11 @@ function LayerPlayer({ images, agentId, size, talking, mood, gesture, view, view
   // While it talks with no pose asked for, the face gestures by itself now and then (Mohamed 2026-12-06).
   const talkingNow = talking === 'preview' || (talking === 'voice' && live.speaking && (!live.agentId || live.agentId === agentId));
   const auto = useTalkGestures(images, talkingNow && !gesture && view !== 'small' && view !== 'head');
-  const pose = usePoseFrames(images, gesture || auto || undefined);
+  const wanted = gesture || auto || null;
+  const clip = useMotionClip(images, wanted);
+  const backdrop = useClipBackdrop(images);
+  // A gesture drawn as a motion clip does not also move the painted arms.
+  const pose = usePoseFrames(images, wanted && !has(`${wanted}_clip`) ? wanted : undefined);
   const arm = (p: 'arm_left' | 'arm_right') => {
     if (pose.gesture === 'ready') return has(`ready_${p}`) ? `ready_${p}` : p;
     if (pose.gesture && pose.frame > 0) { const f = `${pose.gesture}_${p}_${pose.frame}`; if (has(f)) return f; }
@@ -177,17 +181,23 @@ function LayerPlayer({ images, agentId, size, talking, mood, gesture, view, view
   };
   const overFace = pose.gesture === 'think' && pose.frame !== 0 && (has('think_arm_left') || has('think_arm_right') || has('think_arm_right_1'));
   const layer = (part: string | null, extra = '') => part && images[part] ? <img key={part} className={`avatar-layer avatar-layer-${part} ${extra}`} src={images[part]} alt="" draggable={false} /> : null;
-  return <span className={`avatar-face avatar-player ${className ?? ''}`} style={{ inlineSize: size, blockSize: size }} data-speaking={moving || undefined} data-mood={mood || undefined} data-gesture={pose.gesture || undefined} data-view={shown} data-tall={shape && shape.aspect < 0.75 || undefined}>
+  return <span className={`avatar-face avatar-player ${className ?? ''}`} style={{ inlineSize: size, blockSize: size, ...(backdrop ? { background: backdrop } : {}) }} data-speaking={moving || undefined} data-mood={mood || undefined} data-gesture={(clip.ready ? wanted : pose.gesture) || undefined} data-clip={clip.ready || undefined} data-view={shown} data-tall={shape && shape.aspect < 0.75 || undefined}>
     <span className="avatar-head" style={place ? { inset: 'auto', ...place } : undefined}>
-      {BACK.map(p => p === 'arm_left' || p === 'arm_right' ? (overFace ? null : layer(arm(p))) : layer(p))}
-      {overFace && layer(arm('arm_left'))}
-      {overFace && layer(arm('arm_right'))}
-      {layer(eyes)}
-      {layer(eyes === 'eyes_open' && has('iris') ? 'iris' : null, 'avatar-iris')}
-      {layer(mouthLayer)}
-      {layer(expression)}
-      {layer('glasses')}
-      {FRONT.map(p => layer(p))}
+      {clip.ready ? null : <>
+        {BACK.map(p => p === 'arm_left' || p === 'arm_right' ? (overFace ? null : layer(arm(p))) : layer(p))}
+        {overFace && layer(arm('arm_left'))}
+        {overFace && layer(arm('arm_right'))}
+        {layer(eyes)}
+        {layer(eyes === 'eyes_open' && has('iris') ? 'iris' : null, 'avatar-iris')}
+      </>}
+      {/* The motion clip draws the whole figure (its own eyes included); only the talking mouth goes over it. */}
+      {clip.src && <img key={clip.src.slice(0, 48)} className="avatar-layer avatar-layer-clip" src={clip.src} alt="" draggable={false} onLoad={clip.loaded} style={clip.ready ? undefined : { opacity: 0 }} />}
+      {clip.ready ? (moving ? layer(mouthLayer) : null) : <>
+        {layer(mouthLayer)}
+        {layer(expression)}
+        {layer('glasses')}
+        {FRONT.map(p => layer(p))}
+      </>}
     </span>
   </span>;
 }
@@ -200,6 +210,78 @@ export function poseFrameCount(images: Record<string, string>, gesture: string):
 }
 /** Eases out of rest, moves quicker mid-way and slows before the contact. */
 export const poseEase = (t: number) => { const x = Math.max(0, Math.min(1, t)); return x * x * x * (x * (x * 6 - 15) + 10); };
+/** Seconds an animated WebP plays (the sum of its ANMF frame durations); null when it is not an animation. */
+export function webpClipSeconds(bytes: Uint8Array): number | null {
+  if (bytes.length < 12 || String.fromCharCode(...bytes.subarray(0, 4)) !== 'RIFF' || String.fromCharCode(...bytes.subarray(8, 12)) !== 'WEBP') return null;
+  let i = 12, ms = 0, frames = 0;
+  while (i + 8 <= bytes.length) {
+    const id = String.fromCharCode(...bytes.subarray(i, i + 4)), size = (bytes[i + 4]! | bytes[i + 5]! << 8 | bytes[i + 6]! << 16 | bytes[i + 7]! << 24) >>> 0;
+    // ANMF payload: x, y, width-1, height-1 (3 bytes each), then the frame duration (3 bytes, ms).
+    if (id === 'ANMF' && size >= 16 && i + 23 <= bytes.length) { ms += bytes[i + 20]! | bytes[i + 21]! << 8 | bytes[i + 22]! << 16; frames++; }
+    i += 8 + size + (size & 1);
+  }
+  return frames > 1 && ms > 0 ? ms / 1000 : null;
+}
+const clipTimes = new Map<string, number | null>();
+const clipSeconds = (src: string) => {
+  if (clipTimes.has(src)) return clipTimes.get(src)!;
+  let s: number | null = null;
+  try { const b64 = src.slice(src.indexOf(',') + 1), raw = atob(b64), bytes = new Uint8Array(raw.length); for (let k = 0; k < raw.length; k++) bytes[k] = raw.charCodeAt(k); s = webpClipSeconds(bytes); } catch { s = null; }
+  clipTimes.set(src, s); if (clipTimes.size > 20) clipTimes.delete(clipTimes.keys().next().value as string);
+  return s;
+};
+/**
+ * A gesture the kit draws as one motion clip (`<pose>_clip`, AVATAR-MOTION-CLIP-01): asked for, it plays once from
+ * its first frame to its last (rest to the pose and back to rest) at the clip's own speed, and is not cut short when
+ * the gesture ends early. Each play gets its own address so the animation starts again from the first frame.
+ */
+/**
+ * Motion clips keep the background they were made on (cutting it out costs quality). The colour of a clip's first
+ * corner pixel becomes the avatar's backdrop, so the still layers and the clip sit on one colour with no jump.
+ */
+function useClipBackdrop(images: Record<string, string>): string | null {
+  const src = Object.keys(images).filter(k => k.endsWith('_clip')).sort().map(k => images[k])[0] ?? null;
+  const [colour, setColour] = useState<string | null>(null);
+  useEffect(() => {
+    setColour(null);
+    if (!src || typeof Image === 'undefined' || typeof document === 'undefined') return;
+    let alive = true;
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas'); c.width = 4; c.height = 4;
+        const g = c.getContext('2d'); if (!g) return;
+        g.drawImage(img, 0, 0, 4, 4, 0, 0, 4, 4);
+        const [r, gr, b] = g.getImageData(1, 1, 1, 1).data;
+        if (alive) setColour(`rgb(${r}, ${gr}, ${b})`);
+      } catch { /* no backdrop */ }
+    };
+    img.src = src;
+    return () => { alive = false; };
+  }, [src]);
+  return colour;
+}
+function useMotionClip(images: Record<string, string>, gesture: string | null): { src: string | null; ready: boolean; loaded: () => void } {
+  const src = gesture ? images[`${gesture}_clip`] ?? null : null;
+  const [play, setPlay] = useState<{ src: string; ready: boolean } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const count = useRef(0), seconds = useRef(0);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => {
+    if (!src || play) return;
+    if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const s = clipSeconds(src); if (!s) return;
+    seconds.current = s; count.current += 1;
+    setPlay({ src: src.replace(/^data:([^;,]+)/, `data:$1;play=${count.current}`), ready: false });
+  }, [src, play]);
+  // The clock starts when the first frame is on screen; until then the painted layers stay.
+  const loaded = () => setPlay(p => {
+    if (!p || p.ready) return p;
+    clearTimeout(timer.current); timer.current = setTimeout(() => setPlay(null), seconds.current * 1000);
+    return { ...p, ready: true };
+  });
+  return { src: play?.src ?? null, ready: !!play?.ready, loaded };
+}
 /**
  * How fast each hand pose plays, adjustable per pose: `inS` = rest to the pose, `outS` = back to rest.
  * `loop` (optional): the kit's last `frames` frames are one small repeating motion (a wave of the hand) that

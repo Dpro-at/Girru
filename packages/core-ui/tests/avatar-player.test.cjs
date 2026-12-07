@@ -176,3 +176,15 @@ test('pose timing: per-pose speeds and a hand-wave loop only for kits that draw 
  // Poses without a loop never get one.
  assert.deepEqual(poseLoop(17,poseTiming('think')),{raise:17,loop:0});
 });
+
+test('motion clip: one animated picture per gesture, its play time read from the file',()=>{
+ const {webpClipSeconds}=require('../src/AvatarFace.tsx');
+ const {AVATAR_PARTS}=require('../src/agent-avatar-contract.js');
+ assert.ok(AVATAR_PARTS.includes('wave_clip'));
+ const chunk=(id,payload)=>{const b=Buffer.alloc(8+payload.length+(payload.length&1));b.write(id,0,'latin1');b.writeUInt32LE(payload.length,4);payload.copy(b,8);return b;};
+ const anmf=ms=>{const p=Buffer.alloc(16);p.writeUIntLE(ms,12,3);return chunk('ANMF',p);};
+ const webp=parts=>{const body=Buffer.concat([Buffer.from('WEBP','latin1'),...parts]);const h=Buffer.alloc(8);h.write('RIFF',0,'latin1');h.writeUInt32LE(body.length,4);return new Uint8Array(Buffer.concat([h,body]));};
+ assert.equal(webpClipSeconds(webp([chunk('VP8X',Buffer.alloc(10)),chunk('ANIM',Buffer.alloc(6)),anmf(83),anmf(83),anmf(84)])),0.25);
+ assert.equal(webpClipSeconds(webp([chunk('VP8 ',Buffer.alloc(9))])),null,'a still picture is not a clip');
+ assert.equal(webpClipSeconds(new Uint8Array(Buffer.from('not a picture'))),null);
+});

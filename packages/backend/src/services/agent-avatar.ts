@@ -49,13 +49,14 @@ export const GESTURES = ['think', 'point', 'wave', 'explain'] as const;
  */
 /** In-between arm frames of a hand pose, rest (1) to final (n), played forward and back: `<pose>_arm_<side>_<n>`. */
 export const MAX_GESTURE_FRAMES = 24;
+/** A gesture may instead come as one motion clip, `<pose>_clip`: an animated WebP of the whole figure on the kit canvas, rest to the pose and back to rest, played once frame by frame (the mouth and eyes are drawn over it). */
 const GESTURE_FRAMES = GESTURES.flatMap(g => (['left', 'right'] as const).flatMap(side => Array.from({ length: MAX_GESTURE_FRAMES }, (_, i) => `${g}_arm_${side}_${i + 1}` as const)));
-export const EXTRA_PARTS = ['back_hair', 'legs', 'arm_left', 'arm_right', 'front_hair', 'brows', 'iris', 'mouth_round', 'mouth_wide', 'mouth_mbp', 'mouth_fv', 'mouth_l', 'glasses', ...EXPRESSIONS, ...EXPRESSIONS.map(e => `${e}_talk` as const), ...EXPRESSIONS.map(e => `${e}_mouth` as const), ...GESTURES.flatMap(g => [`${g}_arm_left`, `${g}_arm_right`] as const), ...GESTURE_FRAMES, 'ready_arm_left', 'ready_arm_right', 'preview'] as const;
+export const EXTRA_PARTS = ['back_hair', 'legs', 'arm_left', 'arm_right', 'front_hair', 'brows', 'iris', 'mouth_round', 'mouth_wide', 'mouth_mbp', 'mouth_fv', 'mouth_l', 'glasses', ...EXPRESSIONS, ...EXPRESSIONS.map(e => `${e}_talk` as const), ...EXPRESSIONS.map(e => `${e}_mouth` as const), ...GESTURES.flatMap(g => [`${g}_arm_left`, `${g}_arm_right`] as const), ...GESTURE_FRAMES, ...GESTURES.map(g => `${g}_clip` as const), 'ready_arm_left', 'ready_arm_right', 'preview'] as const;
 const PARTS = new Set<string>([...NEEDED_PARTS, ...EXTRA_PARTS]);
 const EXPRESSION_SET = new Set<string>(EXPRESSIONS);
 /** The expressions a layer set can show (its parts named like a standard expression). */
 /** The hand poses a layer set can show (at least one arm for the pose). */
-export const gesturesOf = (parts: readonly string[] = []) => GESTURES.filter(g => parts.includes(`${g}_arm_left`) || parts.includes(`${g}_arm_right`));
+export const gesturesOf = (parts: readonly string[] = []) => GESTURES.filter(g => parts.includes(`${g}_arm_left`) || parts.includes(`${g}_arm_right`) || parts.includes(`${g}_clip`));
 export const expressionsOf = (parts: readonly string[] = []) => EXPRESSIONS.filter(e => parts.includes(e)).map(id => ({ id, talk: parts.includes(`${id}_talk`) }));
 const ALIASES: Record<string, string> = {
   eye_open: 'eyes_open', eyes: 'eyes_open', eye: 'eyes_open', open_eyes: 'eyes_open',

@@ -26,7 +26,7 @@ export function stageExpressions(parts: readonly string[] = [], info?: { express
 const HAND_WORDS: Record<string, string> = { rest: 'Rest', think: 'Think', point: 'Point', wave: 'Wave', explain: 'Explain' };
 /** The hand poses this avatar can show: rest plus each pose the kit draws at least one arm for. */
 export function stageGestures(parts: readonly string[] = []): Expression[] {
-  const poses = AVATAR_GESTURES.filter(g => parts.includes(`${g}_arm_left`) || parts.includes(`${g}_arm_right`));
+  const poses = AVATAR_GESTURES.filter(g => parts.includes(`${g}_arm_left`) || parts.includes(`${g}_arm_right`) || parts.includes(`${g}_clip`));
   return poses.length ? [{ id: 'rest', label: 'Rest' }, ...poses.map(id => ({ id, label: HAND_WORDS[id] ?? title(id) }))] : [];
 }
 
