@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Talking from one approved talking take: every picture is a frame of that same take.
 // It picks one take frame per output frame so the mouth follows the wanted sound shapes, keeps playing
-// consecutive frames where it can, caps how far the jaw opens, keeps the body still (the body is always the
-// take's own pause frame) and holds the head in place (eyes and nose registered). Needs Node 20+ and ffmpeg.
+// consecutive frames where it can and caps how far the jaw opens. The whole picture stays the take's own
+// pause frame except the mouth, lower cheeks and jaw, so the head, eyes, neck and body never move. Needs Node 20+ and ffmpeg.
 //
 //   node talk_from_take.mjs --take take.mp4 --config talk.json --shapes shapes.txt --out out-folder [--audio voice.wav]
 //
@@ -17,7 +17,7 @@
 //     "mouthBox": [260, 140, 120, 72],   // mouth, jaw and chin
 //     "gapStrip": [308, 332, 148, 200],  // centre line of the mouth: x0, x1, y0, y1
 //     "cap": 20,                         // largest jaw opening (rows) before it costs extra; round o is free
-//     "head": { "x0": 196, "x1": 444, "cheeks": 158 },   // head columns; beside the jaw the head stops at the cheeks
+//     "face": { "x0": 250, "x1": 390, "top": 136, "noseBox": [292, 112, 56, 34] }, // mouth patch columns, top under the nose, nose box for its register
 //     "jaw": { "cx": 320, "cy": 195, "half": 52, "rise": 36, "margin": 5 }, // the pause frame's jaw line (a person checks it)
 //     "weights": { "shape": 8, "jump": 12, "hold": 14, "capCost": 6 } }
 // It never overwrites an existing out folder.
@@ -97,21 +97,38 @@ let j = acc.indexOf(Math.min(...acc)); const pick = [j];
 for (let t = want.length - 2; t >= 0; t--) { j = back[t][j]; pick.unshift(j); }
 const seq = pick.map((k) => LIB[k].i);
 
-// 4. Body and neck still, head held in place: the pause frame, with only the picked frame's head on top,
-//    down to the pause frame's jaw line (plus a small margin). The neck and collar never come from another frame:
-//    a talking jaw changes the neck's shape, and a pasted neck looks like it dances.
+// 4. Head, body and neck still: every output frame is the pause frame, except the mouth, lower cheeks and
+//    jaw of the picked frame. That patch is registered on the nose (nostrils and top of the moustache), runs
+//    from under the nose (lower at the sides, below the earlobes) down to the pause frame's jaw line, and
+//    stays inside the pause frame's face outline. Eyes, brows, forehead, hair, ears, neck and collar never
+//    move: a talking take nods and tilts, and a moving head or neck looks restless.
 const rgb = (i) => execFileSync('ffmpeg', ['-loglevel', 'error', '-i', name(i), '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { maxBuffer: 1 << 28 });
-const base = rgb(C.rest), H = C.head, JAW = C.jaw;
-const bg = (C.background ?? [226, 226, 226]);
-const edgeAt = (x) => (Math.abs(x - JAW.cx) <= JAW.half + 30 ? Math.max(H.cheeks, JAW.cy - JAW.rise * ((x - JAW.cx) / JAW.half) ** 2) : H.cheeks) + (JAW.margin ?? 5);
+const base = rgb(C.rest), FC = C.face, JAW = C.jaw;
+const [nx, ny, nw, nh] = FC.noseBox;
+const edgeAt = (x) => (Math.abs(x - JAW.cx) <= JAW.half + 30 ? Math.max(150, JAW.cy - JAW.rise * ((x - JAW.cx) / JAW.half) ** 2) : 150) + (JAW.margin ?? 5);
+const topAt = (x) => (Math.abs(x - JAW.cx) < 44 ? FC.top : FC.top + Math.min(18, (Math.abs(x - JAW.cx) - 44) * 1.2));
+const lum = (B, q) => Math.min(B[q], B[q + 1], B[q + 2]);
+const span = {};
+for (let y = FC.top; y < 260; y++) {
+  let l = FC.x0, r = FC.x1;
+  while (l < JAW.cx && lum(base, (y * Wd + l) * 3) > 190) l++;
+  while (r > JAW.cx && lum(base, (y * Wd + r) * 3) > 190) r--;
+  span[y] = [l, r];
+}
 for (const i of new Set(seq)) {
-  const f = byI.get(i), P = rgb(i), o = Buffer.from(base), sx = f.dx - rest.dx, sy = f.dy - rest.dy;
-  for (let x = H.x0; x < H.x1; x++) {
-    const side = Math.min(1, (x - H.x0) / 20, (H.x1 - x) / 20), edge = edgeAt(x);
-    for (let y = 0; y < edge + 4; y++) {
-      const a = Math.max(0, Math.min(1, (edge + 4 - y) / 6)) * side; if (a <= 0) continue;
-      const xx = x + sx, yy = y + sy, k = (y * Wd + x) * 3, kk = (yy * Wd + xx) * 3, inside = xx >= 0 && xx < Wd && yy >= 0 && yy < Ht;
-      for (let c = 0; c < 3; c++) o[k + c] = Math.round((inside ? P[kk + c] : bg[c]) * a + base[k + c] * (1 - a));
+  const P = rgb(i), G = gray(i); let best = [Infinity, 0, 0];
+  for (let dy = -14; dy <= 14; dy++) for (let dx = -14; dx <= 14; dx++) {
+    let s = 0; for (let y = ny; y < ny + nh; y++) for (let x = nx; x < nx + nw; x++) { const d = G[(y + dy) * Wd + x + dx] - R[y * Wd + x]; s += d * d; }
+    if (s < best[0]) best = [s, dx, dy];
+  }
+  const [, sx, sy] = best, o = Buffer.from(base);
+  for (let x = FC.x0; x < FC.x1; x++) {
+    const side = Math.min(1, (x - FC.x0) / 16, (FC.x1 - x) / 16), edge = edgeAt(x), T = topAt(x);
+    for (let y = Math.floor(T); y < edge + 4; y++) {
+      const [l, r] = span[y] ?? [FC.x0, FC.x1];
+      const a = Math.max(0, Math.min(1, (y - T) / 12, (edge + 4 - y) / 6, (x - l - 5) / 9, (r - 5 - x) / 9)) * side; if (a <= 0) continue;
+      const k = (y * Wd + x) * 3, kk = ((y + sy) * Wd + x + sx) * 3;
+      for (let c = 0; c < 3; c++) o[k + c] = Math.round(P[kk + c] * a + base[k + c] * (1 - a));
     }
   }
   execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${Wd}x${Ht}`, '-i', '-', path.join(stillDir, `${String(i).padStart(3, '0')}.png`)], { input: o });
