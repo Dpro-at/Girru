@@ -34,9 +34,13 @@ export function sttSetup() {
   return { whisper, ffmpeg, model, available: missing.length === 0, missing };
 }
 
-const run = (file: string, args: string[], timeout: number) => new Promise<string>((resolve, reject) =>
-  execFile(file, args, { timeout, maxBuffer: 4 * 1024 * 1024, env: { PATH: [...SEARCH, process.env.PATH ?? ''].join(':'), HOME: os.homedir(), LC_ALL: 'C' } },
-    (err, out) => (err ? reject(err) : resolve(String(out)))));
+/** Runs a tool; `input` (the recording) goes to its stdin, so the upload itself is never written to disk. */
+const run = (file: string, args: string[], timeout: number, input?: Buffer) => new Promise<string>((resolve, reject) => {
+  const child = execFile(file, args, { timeout, maxBuffer: 4 * 1024 * 1024, env: { PATH: [...SEARCH, process.env.PATH ?? ''].join(':'), HOME: os.homedir(), LC_ALL: 'C' } },
+    (err, out) => (err ? reject(err) : resolve(String(out))));
+  child.stdin?.on('error', () => {}); // the tool may stop reading early; its exit code decides
+  child.stdin?.end(input);
+});
 
 /** Audio container sniffing: WebM/Matroska, Ogg, MP4/M4A, WAV, MP3. */
 export function audioKind(buf: Buffer): string | null {
@@ -48,6 +52,9 @@ export function audioKind(buf: Buffer): string | null {
   if (buf.toString('ascii', 0, 3) === 'ID3' || (buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0)) return 'mp3';
   return null;
 }
+
+/** ffmpeg's demuxer for each sniffed container (stdin has no file name to guess from). */
+const FFMPEG_FORMAT: Record<string, string> = { webm: 'matroska', ogg: 'ogg', mp4: 'mp4', wav: 'wav', mp3: 'mp3' };
 
 let busy = false;
 /** Text of one recorded clip. */
@@ -63,9 +70,9 @@ export async function transcribe(audio: Buffer, language: SttLanguage = 'auto'):
   const started = Date.now();
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'dpro-stt-'));
   try {
-    const input = path.join(dir, `clip.${kind}`), wav = path.join(dir, 'clip.wav'), out = path.join(dir, 'clip');
-    await fs.writeFile(input, audio, { mode: 0o600 });
-    await run(setup.ffmpeg!, ['-nostdin', '-hide_banner', '-loglevel', 'error', '-i', input, '-t', '300', '-ar', '16000', '-ac', '1', '-c:a', 'pcm_s16le', wav], 60_000);
+    const wav = path.join(dir, 'clip.wav'), out = path.join(dir, 'clip');
+    // The checked recording streams into ffmpeg; only ffmpeg's own converted output lands in the private folder.
+    await run(setup.ffmpeg!, ['-hide_banner', '-loglevel', 'error', '-f', FFMPEG_FORMAT[kind], '-i', 'pipe:0', '-t', '300', '-ar', '16000', '-ac', '1', '-c:a', 'pcm_s16le', wav], 60_000, audio);
     const threads = String(Math.max(2, Math.min(8, os.cpus().length - 2)));
     await run(setup.whisper!, ['-m', setup.model, '-f', wav, '-l', language, '-t', threads, '-nt', '-np', '-otxt', '-of', out], 180_000);
     const text = (await fs.readFile(`${out}.txt`, 'utf8')).replace(/\s*\n\s*/g, ' ').replace(/\[(BLANK_AUDIO|Music|music|MUSIC)\]/g, '').trim();
