@@ -50,6 +50,8 @@ export const MAX_AUDIO_CHARS = Math.ceil((6 * 1024 * 1024) / 3) * 4;
 /** CHAT-GAPS-01: one image (base64) up to 5 MB, up to 4 per message. */
 export const MAX_IMAGE_CHARS = Math.ceil((5 * 1024 * 1024) / 3) * 4;
 export const MAX_IMAGES = 4;
+/** AVATAR-MAKE-01: a reply may show up to 8 pictures at a time (the owner sends up to MAX_IMAGES). */
+const REPLY_IMAGES = 8;
 const IMAGE_ID = /^[a-f0-9]{32}$/;
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 // CHAT-VOICE-01: voice messages (WebM, Ogg, MP4 or WAV, up to 6 MB / 3 minutes).
@@ -221,7 +223,7 @@ function part(x) {
   if (x.kind === 'reasoning') return { kind: 'reasoning', text: str(x.text, 1000000), ...(num(x.ms) !== undefined ? { ms: num(x.ms) } : {}) };
   if (x.kind === 'tools' && Array.isArray(x.calls) && x.calls.length <= 200) return { kind: 'tools', step: num(x.step) ?? 0, calls: x.calls.map(call) };
   if (x.kind === 'steer') return { kind: 'steer', text: str(x.text, 4000), step: num(x.step) ?? 0 };
-  if (x.kind === 'images' && Array.isArray(x.images) && x.images.length <= MAX_IMAGES) return { kind: 'images', images: x.images.filter(i => record(i) && typeof i.id === 'string' && IMAGE_ID.test(i.id) && IMAGE_TYPES.includes(i.type)).map(i => ({ id: i.id, type: i.type, name: str(i.name, 120) })) };
+  if (x.kind === 'images' && Array.isArray(x.images) && x.images.length <= REPLY_IMAGES) return { kind: 'images', images: x.images.filter(i => record(i) && typeof i.id === 'string' && IMAGE_ID.test(i.id) && IMAGE_TYPES.includes(i.type)).map(i => ({ id: i.id, type: i.type, name: str(i.name, 120) })) };
   if (x.kind === 'voice' && typeof x.id === 'string' && VOICE_ID.test(x.id) && (x.from === 'owner' || x.from === 'agent')) return { kind: 'voice', id: x.id, seconds: Math.min(180, num(x.seconds) ?? 0), from: x.from };
   if (x.kind === 'notice' && KEPT_NOTICES.includes(x.code)) return { kind: 'notice', code: x.code, ...(typeof x.text === 'string' ? { text: x.text.slice(0, x.code === 'summarized' ? 2400 : 300) } : {}) };
   return null;
@@ -414,6 +416,8 @@ function projectEvent(x) {
     return { seq, type: 'notice', code: x.code, ...(num(x.waitSec) !== undefined ? { waitSec: num(x.waitSec) } : {}), ...(typeof x.model === 'string' ? { model: str(x.model, 100) } : {}), ...(typeof x.text === 'string' ? { text: str(x.text, x.code === 'summarized' ? 2400 : 300) } : {}) };
   }
   if (x.type === 'steer') return { seq, type: 'steer', content: str(x.content, 4000), step: num(x.step) ?? 0 };
+  // AVATAR-MAKE-01: pictures the agent shows in its reply (saved with the chat, read from the chat).
+  if (x.type === 'images' && Array.isArray(x.images) && x.images.length <= REPLY_IMAGES) return { seq, type: 'images', images: x.images.filter(i => record(i) && typeof i.id === 'string' && IMAGE_ID.test(i.id) && IMAGE_TYPES.includes(i.type)).map(i => ({ id: i.id, type: i.type, name: str(i.name, 120) })) };
   if (x.type === 'end' && ['complete', 'stopped', 'error'].includes(x.status)) {
     return { seq, type: 'end', status: x.status, ms: num(x.ms) ?? 0, ...(END_CODES.includes(x.code) ? { code: x.code } : {}) };
   }

@@ -31,7 +31,7 @@ import { hasSecretRef, resolveSecretRefs, scrubSecretValues, vaultToolResult } f
 const KEEPS_TEXT = /^(?:memory_|board_|task_|handoff_|session_|rule_suggest$|plan_steps$|ask_choice$|create_reminder$)/;
 
 /** Self-only tools need no grant; an extension or MCP tool can never claim it. */
-const SELF_ONLY_TOOLS = new Set(['plan_steps', 'ask_choice', 'session_start', 'session_list', 'session_read', 'session_message', 'session_stop', 'board_suggest_card', 'computer_offer', 'project_propose', 'rule_suggest', 'handoff_save', 'handoff_read', 'guide_read', 'run_note', 'meeting_attendance']);
+const SELF_ONLY_TOOLS = new Set(['plan_steps', 'ask_choice', 'session_start', 'session_list', 'session_read', 'session_message', 'session_stop', 'board_suggest_card', 'computer_offer', 'project_propose', 'rule_suggest', 'handoff_save', 'handoff_read', 'guide_read', 'run_note', 'meeting_attendance', 'avatar_design']);
 const isSelfOnly = (tool: Tool) => tool.selfOnly === true && SELF_ONLY_TOOLS.has(tool.name) && !tool.extensionId && !(tool as { mcp?: unknown }).mcp && !tool.execClass;
 /**
  * CORE-MEM-HANDOFF: the agent's own handoff note also lives in board task runs
@@ -46,6 +46,8 @@ const selfOnlyOffered = (tool: Tool, context: ToolExecutionContext) => HANDOFF_T
   // MEETING-JOIN-01: only the main agent of the owner's own live meeting (flag set by the trusted registry builder).
   // INVITE-ANY-CHAT-01: also the agent of the owner's own ordinary or project chat (same flag, same gates).
   : tool.name === 'meeting_attendance' ? context.meetingHost === true && context.chatPlan === true && !context.toolPolicy
+  // AVATAR-MAKE-01: only the chat's own agent in the owner's own "Make your own…" chat (the owner opened it for this).
+  : tool.name === 'avatar_design' ? context.avatarDesigner === true && context.chatPlan === true && !context.toolPolicy
   : tool.name === 'guide_read' ? !!context.agentId && context.agentId !== 'small-local-agent'
   // STORE-MAP-01 P8 (D27): working notes inside any run (registered only while P8 is on, for models not on this computer).
   : tool.name === 'run_note' ? !context.toolPolicy && context.handoffTools !== false && context.agentId !== 'small-local-agent' && (context.chatPlan === true || (!!context.taskId && !context.delegatedFrom?.length) || !!context.delegation)

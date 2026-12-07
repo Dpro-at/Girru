@@ -30,7 +30,9 @@ export type TurnPart =
   /** A notice kept with the reply (injected text that was ignored, the chat summed up). */
   | { kind: 'notice'; code: string; text?: string }
   /** CHAT-VOICE-01: a voice message (the owner's recording or the agent's spoken answer), kept with the chat. */
-  | { kind: 'voice'; id: string; seconds: number; from: 'owner' | 'agent' };
+  | { kind: 'voice'; id: string; seconds: number; from: 'owner' | 'agent' }
+  /** Pictures in a message: the owner's images, or pictures the agent shows (AVATAR-MAKE-01), saved with the chat. */
+  | { kind: 'images'; images: { id: string; type: string; name: string }[] };
 
 export interface ToolCallPart { id: string; name: string; input: string; output?: string; isError?: boolean; ms?: number; approvalId?: string }
 
@@ -55,6 +57,8 @@ export interface Conversation {
   queued?: { key: string; text: string }[];
   /** BROWSER-IN-01 (BR11): started beside a Browser page — shown as "From Browser · title". */
   origin?: ChatOrigin;
+  /** AVATAR-MAKE-01: the bundled skill this chat started with (its instructions go with every reply). */
+  skill?: string;
 }
 export type ChatOrigin = { kind: 'browser'; title: string; url: string };
 /** A Browser origin as stored (JSON), or null when absent or not in this exact shape. */
@@ -87,7 +91,7 @@ export interface ConversationMessage {
   changes?: { files: number; undone: boolean; unavailable?: boolean; added?: number; removed?: number };
 }
 
-interface SessionRow { origin?: string | null; mode?: string | null; thinking?: string | null; queued?: string | null; archived_at?: string | null; parent_id?: string | null; model?: string; id: string; user_id: string; title: string | null; agent_id: string | null; project_id?: string | null; pinned: number; created_at: string; updated_at: string; preview?: string | null }
+interface SessionRow { skill?: string | null; origin?: string | null; mode?: string | null; thinking?: string | null; queued?: string | null; archived_at?: string | null; parent_id?: string | null; model?: string; id: string; user_id: string; title: string | null; agent_id: string | null; project_id?: string | null; pinned: number; created_at: string; updated_at: string; preview?: string | null }
 interface MessageRow { checkpoint_added?: number | null; checkpoint_removed?: number | null; checkpoint_files?: number | null; checkpoint_undone?: number | null; id: string; role: ConversationMessage['role']; content: string; parts: string | null; status: TurnStatus | null; run_id: string | null; duration_ms: number | null; created_at: string; agent_id?: string | null; error_code?: string | null }
 
 const PREVIEW_CHARS = 140;
@@ -103,6 +107,7 @@ function toConversation(r: SessionRow): Conversation {
     ...(r.thinking && r.thinking !== 'normal' && (CHAT_THINKING as readonly string[]).includes(r.thinking) ? { thinking: r.thinking as ChatThinking } : {}),
     ...(r.queued && parseQueue(r.queued).length ? { queued: parseQueue(r.queued) } : {}),
     ...(chatOrigin(r.origin) ? { origin: chatOrigin(r.origin)! } : {}),
+    ...(r.skill && CHAT_SKILL.test(r.skill) ? { skill: r.skill } : {}),
   };
 }
 
@@ -136,14 +141,18 @@ export async function findConversation(userId: string, id: string): Promise<Conv
   return r ? toConversation(r) : undefined;
 }
 
-export function* createConversationStep(userId: string, input: { title?: string | null; agentId?: string | null; projectId?: string | null; model?: string; mode?: ChatMode; thinking?: ChatThinking; parentId?: string | null; origin?: ChatOrigin | null }, id: string = randomUUID()): Step<string> {
+/** AVATAR-MAKE-01: a chat's skill is a bundled skill's folder name. */
+export const CHAT_SKILL = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+type NewConversation = { title?: string | null; agentId?: string | null; projectId?: string | null; model?: string; mode?: ChatMode; thinking?: ChatThinking; parentId?: string | null; origin?: ChatOrigin | null; skill?: string | null };
+export function* createConversationStep(userId: string, input: NewConversation, id: string = randomUUID()): Step<string> {
   const origin = chatOrigin(input.origin ?? null);
-  yield* run('INSERT INTO chat_sessions (id, user_id, title, model, agent_id, project_id, mode, thinking, parent_id, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    id, userId, input.title?.trim() || null, input.model || 'default', input.agentId || null, input.projectId || null, input.mode ?? null, input.thinking ?? null, input.parentId || null, origin ? JSON.stringify(origin) : null);
+  const skill = typeof input.skill === 'string' && CHAT_SKILL.test(input.skill) ? input.skill : null;
+  yield* run('INSERT INTO chat_sessions (id, user_id, title, model, agent_id, project_id, mode, thinking, parent_id, origin, skill) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    id, userId, input.title?.trim() || null, input.model || 'default', input.agentId || null, input.projectId || null, input.mode ?? null, input.thinking ?? null, input.parentId || null, origin ? JSON.stringify(origin) : null, skill);
   return id;
 }
 
-export async function createConversation(userId: string, input: { title?: string | null; agentId?: string | null; projectId?: string | null; model?: string; mode?: ChatMode; thinking?: ChatThinking; parentId?: string | null; origin?: ChatOrigin | null }): Promise<Conversation> {
+export async function createConversation(userId: string, input: NewConversation): Promise<Conversation> {
   const id = await sql().tx(() => createConversationStep(userId, input));
   return (await findConversation(userId, id))!;
 }

@@ -154,7 +154,7 @@ export async function libraryCover(id: unknown): Promise<{ type: string; data: s
 }
 
 /** The layer pictures of a library avatar: layers/ and layers/expressions/, only names of the kit. */
-async function layersOf(dir: string): Promise<{ name: string; data: string }[]> {
+export async function layersOf(dir: string): Promise<{ name: string; data: string }[]> {
   const out: { name: string; data: string }[] = [];
   let total = 0;
   for (const sub of ['layers', path.join('layers', 'expressions')]) {

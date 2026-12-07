@@ -68,7 +68,9 @@ import { ContextCard, HandoffCard, RecallChip, RecallPanel, SpeedDetails } from 
 import { MemoryMoveController } from './memory-move';
 import { MoveDialog } from './MemoryDialogs';
 import { exportConversation, exportNote } from './chat-export';
-import { ContextMenu, IconButton, Sheet, useMenu } from './desktop-ui';
+import { ContextMenu, IconButton, Notice, Sheet, useMenu } from './desktop-ui';
+import { avatarChanged } from './AvatarFace';
+import { avatarApplied } from './avatar-applied';
 import type { MenuItem } from './desktop-ui';
 import { ContinueElsewhere, openChatWindow } from './chat-actions';
 import { secretLabel, splitSecrets } from './chat-secrets';
@@ -462,6 +464,24 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
       try { const tab = (JSON.parse(c.input) as { tab?: unknown }).tab; if (tab === 'tasks' || tab === 'details' || ((tab === 'changes' || tab === 'files') && panes)) setPane(tab as PaneName); } catch { /* not a tab */ }
     }
   }, [lastReply]);
+  // AVATAR-MAKE-01 (AV15): the agent put its new avatar in use — the usual notice with Undo (once per call, only live).
+  const appliedSeen = useRef(new Set<string>());
+  const [avatarToast, setAvatarToast] = useState<{ id: number; text: string; undo: boolean; then: () => void } | null>(null);
+  useEffect(() => {
+    if (!lastReply || lastReply.status !== 'running' || !client) return;
+    for (const p of lastReply.parts) if (p.kind === 'tools') for (const c of p.calls) {
+      const seen = `${lastReply.key}:${c.id}`; // tool ids of a coding app restart at 1 in every reply
+      if (c.name !== 'avatar_design' || c.isError || !c.output || appliedSeen.current.has(seen)) continue;
+      const done = avatarApplied(c.output);
+      if (!done) continue;
+      appliedSeen.current.add(seen);
+      avatarChanged(done.agentId);
+      setAvatarToast({ id: Date.now(), text: 'Avatar changed', undo: true, then: () => {
+        void client.request({ method: 'POST', path: `/api/agents/${encodeURIComponent(done.agentId)}/avatar`, body: done.previous ? { action: 'use', version: done.previous } : { action: 'remove' } } as never)
+          .then(r => { if (r.status === 200) avatarChanged(done.agentId); }).catch(() => undefined);
+      } });
+    }
+  }, [lastReply]);
   const paneButtons: { name: PaneName; icon: UiIconName; label: string; badge?: number; dot?: boolean }[] = [
     { name: 'details', icon: 'info', label: 'Details' },
     { name: 'tasks', icon: 'list', label: 'Tasks', badge: activeConv?.waiting || undefined, dot: pane !== 'tasks' && tasksBusy },
@@ -767,6 +787,7 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
   </aside>}
 
   <ContextMenu menu={fileCtl.menu} onClose={fileCtl.close}/>
+  <Notice toast={avatarToast} onUndo={() => { const t = avatarToast?.then; setAvatarToast(null); t?.(); }} onDone={id => setAvatarToast(t => t?.id === id ? null : t)}/>
   </div></MomentsContext.Provider></MarkdownActionsContext.Provider></MeetingUndoContext.Provider>;
 }
 
@@ -1147,7 +1168,9 @@ function PartView({ part, live = false, last = false }: { part: Part; live?: boo
   if (part.kind === 'reasoning') return part.text.trim() ? <Thinking part={part} live={live && last && part.endedAt === undefined}/> : null;
   if (part.kind === 'steer') return <SteerLine part={part}/>;
   if (part.kind === 'notice') return <NoticeCard part={part}/>;
-  if (part.kind === 'images' || part.kind === 'voice') return null;
+  // AVATAR-MAKE-01: pictures the agent shows, read from the chat like the owner's own, each with its name under it.
+  if (part.kind === 'images') return part.images.length ? <div className="user-images reply-images">{part.images.map(img => <figure key={img.id}><ChatImage id={img.id} name={img.name}/><figcaption dir="auto">{img.name}</figcaption></figure>)}</div> : null;
+  if (part.kind === 'voice') return null;
   return <ToolStep calls={part.calls} live={live}/>;
 }
 

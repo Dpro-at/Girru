@@ -3,7 +3,7 @@ name: avatar-designer
 description: "Make an original talking avatar for an agent from a description or the owner's photo: a complete painted layer kit with mouth shapes, expressions, hand poses with in-between frames and a details file, checked and shown moving before the owner approves it"
 metadata:
   agent-player:
-    version: "0.8.1"
+    version: "0.9.1"
     author: "Mohamed Alarade"
     category: "creative"
     tags: ["avatars", "agents", "characters", "layers"]
@@ -21,11 +21,23 @@ An avatar is only an appearance: never a new agent, account, permission, memory 
 - **Our own art only.** Never copy, trace or start from another project's characters, a famous character, a real brand or a celebrity. A photo is used only when the owner gives it, for themselves or with that person's consent.
 - **Ask before anything leaves the computer.** Sending a photo or a prompt to an image service needs the owner's yes for that service. Paid generation needs the owner's yes first.
 - **Discover before acting.** Check which image tools the active model or connected agents offer in this build, and what `workspace_avatar` can do (`status`, `gallery`). If no image tool is available, say so and stop; never claim to have generated something.
-- **Nothing changes without the owner.** The kit is shown as a preview first. Putting it in use (`import_file` or `use_avatar`) needs `confirmed: true` after the owner says yes. The old avatar stays as a version for Undo.
+- **Nothing changes without the owner.** The kit is shown as a preview first. Putting it in use (`import_file` or `use_avatar`) needs `confirmed: true` after the owner says yes. The old avatar stays as a version for Undo. In a "Make your own…" chat (section 0) the owner opening that chat is the yes: apply with `avatar_design` there, and the owner's Undo notice brings the old one back.
+
+## 0. In a "Make your own…" chat
+
+The owner opens this chat from the avatar gallery (**Make your own…**) or an agent asks for it with `start_avatar_design`; it is an ordinary chat titled "Avatar for <agent>", with Codex already chosen. The app has already sent the first message: it asks for one full-body photo, shows the example picture and says the photo goes to Codex to draw.
+
+- **Plain messages only.** No forms, cards, buttons or extra windows: short sentences and ordinary pictures. Show pictures only with `avatar_design` operation `show` (never image links or file paths in the text): the example photo `example:photo`, the styles `style:realistic`, `style:painted-3d` (our painted 3D look, like Mira), `style:cartoon`, `style:anime`, `style:pixel`, or a picture you saved in this chat's `show/` folder by its file name. Up to 8 pictures a message.
+- **The photo is the OK.** A photo the owner sends in this chat may go to Codex to draw; nothing else is ever sent, and an agent never sends a photo on its own. If the photo is not a clear full-body picture, say what is missing in one sentence and ask again.
+- **Then the style.** Show the five style pictures together and ask which one; the owner answers in words or describes their own style. (The style pictures are generic placeholders until approved samples replace them; never call them the result.)
+- **Draw the kit** by the steps in sections 2–5 and the layer kit spec (full body, expressions, mouth shapes, eyes, hands), straight into this chat's `avatar/` folder as a Store kit: `avatar/avatar.json`, `avatar/cover.png`, `avatar/layers/` and `avatar/layers/expressions/`, named as section 5 says. Keep production pictures (contact sheets, checks) in `show/`.
+- **Check alpha on light and dark** before applying: every layer alone and stacked, on a light and a dark backdrop (section 4). Save those check pictures in `show/` and show the important ones.
+- **Apply, then show.** When the kit is complete and checked, call `avatar_design` operation `apply`. It is checked like a Store avatar (names, sizes, picture types, every face part) and used at once; the old avatar stays and the owner gets the usual Undo notice. A failed check names what to fix: fix it and apply again. Then show the result as pictures (head, half and full on light and dark).
+- **Changes in words redraw only what changed.** "Shorter hair" redraws the hair layers, "a blue shirt" the body and arms; every other layer stays byte for byte. Apply again after the change.
 
 ## 1. Short brief (one question at a time)
 
-When the owner starts from "Make your own", go straight to the photo: ask for one full-body photo and describe a good one (standing, facing the camera, whole body from head to feet, arms a little apart from the body, plain background, even light, no hat or sunglasses). Show the approved example picture when the build has one. Then show the art styles as picture choices (realistic, painted 3D, cartoon, anime, pixel art, custom; only styles the active image tool can make well) and continue after the owner picks one. Each choice shows an original sample character in that style, a still picture and a short moving preview, so the owner sees how it looks and how it moves. Samples are generic characters, never the owner or another real person. A photo is never sent to an image service before the owner says yes to that service.
+When the owner starts from a photo, go straight to it (in a "Make your own…" chat follow section 0): ask for one full-body photo and describe a good one (standing, facing the camera, whole body from head to feet, arms a little apart from the body, plain background, even light, no hat or sunglasses). Show the approved example picture when the build has one. Then show the art styles as picture choices (realistic, painted 3D, cartoon, anime, pixel art, custom; only styles the active image tool can make well) and continue after the owner picks one. Each choice shows an original sample character in that style, a still picture and a short moving preview, so the owner sees how it looks and how it moves. Samples are generic characters, never the owner or another real person. A photo is never sent to an image service before the owner says yes to that service (in a "Make your own…" chat, sending the photo there is that yes).
 
 Agree on: girl, boy or neutral; age range; art style (default: our painted 3D look); hair, skin and eye colours; clothes with **exact colour values** (for example suit `#202124`, shirt `#F6F6F6`); glasses or not.
 From a clear full-body photo you may suggest build and stature in words (short/medium/tall; slender/medium/broad) and the owner can change it. Height and weight in numbers are only used when the owner gives them; never measure them from a photo.
@@ -143,7 +155,7 @@ Mark staged reviews as incomplete, list all pending motions in `avatar.json`, an
 
 Before anything is put in use, show the owner one review: every expression while talking, a spoken sentence with the mouth shapes, blink and wink, each hand pose moving through its frames while talking, head / half / full, on light and dark.
 Say plainly what the current build cannot show yet. Then ask one question: use it, change something, or stop.
-Only after a clear yes: `workspace_avatar` `import_file` (the kit folder, `confirmed: true`). Tell the owner they can undo it in Settings › Avatar.
+Only after a clear yes: `workspace_avatar` `import_file` (the kit folder, `confirmed: true`). Tell the owner they can undo it in Settings › Avatar. In a "Make your own…" chat use `avatar_design` `apply` instead (section 0).
 
 ## Afterwards
 

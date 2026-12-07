@@ -108,6 +108,10 @@ export function applyEvent(turn: Turn, e: RunEvent, received: number): Turn {
       closeReasoning();
       parts.push({ kind: 'steer', text: e.content, step: e.step });
       break;
+    case 'images':
+      closeReasoning();
+      if (e.images.length) parts.push({ kind: 'images', images: e.images });
+      break;
     case 'notice':
       if ((e.code === 'injection' || e.code === 'summarized' || e.code === 'plan_limit' || e.code === 'images_not_seen' || e.code === 'not_signed_in') && !parts.some(p => p.kind === 'notice' && p.code === e.code)) parts.push({ kind: 'notice', code: e.code, ...(e.text ? { text: e.text } : {}) });
       break;
@@ -127,7 +131,9 @@ export function splitWork(parts: readonly Part[]): { work: Part[]; answer: Part[
   const lastTools = parts.map(p => p.kind).lastIndexOf('tools');
   const work: Part[] = []; const answer: Part[] = [];
   parts.forEach((p, i) => {
-    if (p.kind === 'reasoning' || i <= lastTools) work.push(p);
+    // AVATAR-MAKE-01: pictures the agent shows always belong to the answer, even when it worked on after showing them.
+    if (p.kind === 'images') answer.push(p);
+    else if (p.kind === 'reasoning' || i <= lastTools) work.push(p);
     else answer.push(p);
   });
   return { work, answer };

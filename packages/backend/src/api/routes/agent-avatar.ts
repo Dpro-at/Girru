@@ -9,6 +9,8 @@
  *                                { action:'use_library', avatar }  → 201 { version, previous, status }  (AV12)
  *                                { action:'random', gender? } → { given, status }   (a new agent with no avatar)
  *                                { action:'expression', expression|null, seconds? } → { expression, until } (AV11)
+ *                                { action:'design' }          → 201 { conversation }   (AV15 "Make your own…": a new normal chat for this
+ *                                                               agent with the Avatar designer skill and Codex chosen)
  *   GET  /api/agents/:id/avatar/picture?version=&part=  → { version, type, data(base64) }
  *   GET  /api/agents/:id/avatar/expression              → { expression, until }
  *   GET  /api/avatar-library                            → { avatars }   (the gallery, AV12; Store avatars not here yet have store: true)
@@ -20,6 +22,7 @@ import { actorOrReply, requireOwner } from '../../repositories/scope.js';
 import { validAgentFileId } from '../../services/agent-files.js';
 import { AvatarError, MAX_LAYER_SET_BYTES, MAX_MODEL_BYTES, addAvatar, avatarPicture, avatarStatus, bringBackAvatarVersion, expressionNow, forgetAvatarVersion, gestureNow, showGesture, removeAvatar, setAvatarView, showExpression, useAvatarVersion } from '../../services/agent-avatar.js';
 import { giveRandomAvatar, libraryCover, listGallery, useLibraryAvatar } from '../../services/avatar-library.js';
+import { DesignError, startAvatarDesign } from '../../services/avatar-design.js';
 
 const KEYS: Record<string, string[]> = {
   add: ['action', 'kind', 'label', 'name', 'data', 'layers'],
@@ -32,6 +35,7 @@ const KEYS: Record<string, string[]> = {
   expression: ['action', 'expression', 'seconds'],
   view: ['action', 'view'],
   gesture: ['action', 'gesture', 'seconds'],
+  design: ['action'],
 };
 /** The largest upload (a 20 MB model or a 15 MB layer set) as base64 JSON, with room for the rest of the body. */
 export const AVATAR_BODY_LIMIT = Math.ceil(Math.max(MAX_MODEL_BYTES, MAX_LAYER_SET_BYTES) / 3) * 4 + 64 * 1024;
@@ -44,7 +48,7 @@ export async function agentAvatarRoutes(fastify: FastifyInstance) {
     if (!validAgentFileId(request.params.id)) { reply.code(400).send({ code: 'invalid_agent' }); return false; }
     return true;
   };
-  const fail = (reply: any, error: unknown) => error instanceof AvatarError
+  const fail = (reply: any, error: unknown) => error instanceof AvatarError || error instanceof DesignError
     ? reply.code(error.status).send({ code: error.code, ...(error.message !== error.code ? { message: error.message } : {}) })
     : reply.code(503).send({ code: 'avatar_unavailable' });
 
@@ -69,6 +73,7 @@ export async function agentAvatarRoutes(fastify: FastifyInstance) {
       if (action === 'expression') return showExpression(id, b.expression, b.seconds);
       if (action === 'view') return await setAvatarView(id, b.view);
       if (action === 'gesture') return showGesture(id, b.gesture, b.seconds);
+      if (action === 'design') { const user = actorOf(request)?.userId; if (!user) return reply.code(403).send({ code: 'forbidden' }); return reply.code(201).send({ conversation: await startAvatarDesign(user, id) }); }
       return await bringBackAvatarVersion(id, b.version);
     } catch (error) { return fail(reply, error); }
   });

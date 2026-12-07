@@ -2,6 +2,7 @@
 // (session.ts) and the local bridge (application-server.cjs). Owner only.
 //   GET  /api/agents/:id/avatar
 //   POST /api/agents/:id/avatar   { action:'add'|'use'|'remove'|'forget'|'bring_back', … }
+//                                 { action:'design' } → 201 { conversation:{ id, title } } (AVATAR-MAKE-01: "Make your own…" chat)
 //   GET  /api/agents/:id/avatar/picture?version=&part=
 //   GET  /api/agents/:id/avatar/expression            (AV11: the expression the agent shows now)
 //   GET  /api/avatar-library   GET /api/avatar-library/:avatar/cover   (AV12: the gallery)
@@ -69,7 +70,7 @@ export function allowedAvatar(method, path, body) {
         for (const l of body.layers) { if (!only(l, ['name', 'data']) || !text(l.name, 200) || !base64(l.data, b64len(AVATAR_LAYER_BYTES))) return false; total += l.data.length; }
         return total <= b64len(AVATAR_LAYER_SET_BYTES) + AVATAR_LAYERS * 4; }
     case 'use': case 'forget': case 'bring_back': return only(body, ['action', 'version']) && versionId(body.version);
-    case 'remove': return only(body, ['action']);
+    case 'remove': case 'design': return only(body, ['action']);
     case 'use_library': return only(body, ['action', 'avatar']) && libraryId(body.avatar);
     case 'random': return only(body, ['action', 'gender']) && (body.gender === undefined || GENDERS.includes(body.gender));
     case 'expression': return only(body, ['action', 'expression', 'seconds']) && (body.expression === null || body.expression === 'normal' || AVATAR_EXPRESSIONS.includes(body.expression))
@@ -80,7 +81,7 @@ export function allowedAvatar(method, path, body) {
     default: return false;
   }
 }
-const CODES = ['invalid_agent', 'invalid_input', 'invalid_kind', 'invalid_data', 'too_large', 'too_many_layers', 'not_a_picture', 'not_a_model', 'no_layers', 'invalid_layer', 'duplicate_part', 'layer_not_transparent', 'no_known_layers', 'too_many_versions', 'invalid_version', 'no_version', 'invalid_part', 'no_avatar', 'no_picture', 'no_part', 'avatar_unavailable', 'invalid_avatar', 'invalid_expression', 'not_usable_yet', 'invalid_view', 'invalid_gesture', 'store_unavailable', 'invalid_talk'];
+const CODES = ['invalid_agent', 'invalid_input', 'invalid_kind', 'invalid_data', 'too_large', 'too_many_layers', 'not_a_picture', 'not_a_model', 'no_layers', 'invalid_layer', 'duplicate_part', 'layer_not_transparent', 'no_known_layers', 'too_many_versions', 'invalid_version', 'no_version', 'invalid_part', 'no_avatar', 'no_picture', 'no_part', 'avatar_unavailable', 'invalid_avatar', 'invalid_expression', 'not_usable_yet', 'invalid_view', 'invalid_gesture', 'store_unavailable', 'invalid_talk', 'no_agent', 'skill_missing'];
 const iso = x => text(x, 40) ? x : null;
 const word = (x, n) => text(x, n) ? x : '';
 const expressionList = list => Array.isArray(list) ? list.filter(e => record(e) && AVATAR_EXPRESSIONS.includes(e.id)).slice(0, 40).map(e => ({ id: e.id, label: word(e.label, 40) || e.id, talk: e.talk === true })) : [];
@@ -144,6 +145,11 @@ export function avatarResponse(path, status_, body) {
     return { version: body.version, type: body.type, data: body.data };
   }
   if ('versions' in body) return status(body);
+  if ('conversation' in body) {
+    const c = body.conversation;
+    if (!record(c) || typeof c.id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{7,63}$/.test(c.id)) throw Error('protocol');
+    return { conversation: { id: c.id, title: word(c.title, 120) } };
+  }
   if (!record(body.status)) throw Error('protocol');
   return { status: status(body.status), ...('given' in body ? { given: body.given === true } : {}), ...(body.version ? { version: version(body.version) } : {}), ...('previous' in body ? { previous: versionId(body.previous) ? body.previous : null } : {}), ...('wasInUse' in body ? { wasInUse: body.wasInUse === true } : {}), ...('previousView' in body ? { previousView: AVATAR_VIEWS.includes(body.previousView) ? body.previousView : 'half' } : {}) };
 }

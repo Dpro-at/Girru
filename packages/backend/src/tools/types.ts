@@ -145,4 +145,6 @@ export interface ToolExecutionContext {
   teamAdminAvailable?: boolean;
   /** MEETING-JOIN-01 / INVITE-ANY-CHAT-01: trusted registry flag — this run is the main agent of the owner's own chat or live meeting (meeting_attendance is offered). */
   meetingHost?: boolean;
+  /** AVATAR-MAKE-01: trusted registry flag — this run is the chat's own agent in the owner's own "Make your own…" chat (avatar_design is offered). */
+  avatarDesigner?: boolean;
 }

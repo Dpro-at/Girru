@@ -124,7 +124,7 @@ export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,o
       {active_==='replies'&&(live&&owner?<ReplySettingsPage client={client!} onOpenStore={onOpenStore} onOpenTerminal={onOpenTerminal}/>:signIn('Models and replies','Connect to your workspace to choose reply engines.'))}
       {active_==='move'&&owner&&<WorkspacePackSettings client={client!}/>}
       {active_==='voice'&&owner&&<VoiceSettings client={client!}/>}
-      {active_==='avatar'&&owner&&<AvatarPage client={client!}/>}
+      {active_==='avatar'&&owner&&<AvatarPage client={client!} onOpenChat={onOpenDeviceChat}/>}
       {active_==='permissions'&&owner&&<>
         <AgentCommandsSwitch client={client!}/>
         <AgentPermissionsGrid client={client!} active={active} onAgent={id=>setPermAgent(id)}/>

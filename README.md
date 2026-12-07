@@ -7,14 +7,14 @@
 <h3><a href="SCREENSHOTS.md">📷 See Girru in screenshots →</a></h3>
 
 <p>
-  <a href="https://girru.dev/"><img src="docs/images/readme/os-apple.svg" alt="" height="28">&nbsp; macOS</a> &nbsp;&nbsp;
-  <a href="https://girru.dev/"><img src="docs/images/readme/os-windows.svg" alt="" height="28">&nbsp; Windows</a> &nbsp;&nbsp;
-  <a href="https://girru.dev/"><img src="docs/images/readme/os-linux.svg" alt="" height="28">&nbsp; Linux</a> &nbsp;&nbsp;
+  <a href="https://girru.dev/"><img src="docs/images/readme/os-apple.svg" alt="" width="23" height="28">&nbsp; macOS</a> &nbsp;&nbsp;
+  <a href="https://girru.dev/"><img src="docs/images/readme/os-windows.svg" alt="" width="28" height="28">&nbsp; Windows</a> &nbsp;&nbsp;
+  <a href="https://girru.dev/"><img src="docs/images/readme/os-linux.svg" alt="" width="24" height="28">&nbsp; Linux</a> &nbsp;&nbsp;
 </p>
 
 <p>
-  <img src="docs/images/readme/os-android.svg" alt="" height="22"> Android · Coming soon &nbsp;&nbsp;
-  <img src="docs/images/readme/os-apple.svg" alt="" height="22"> iPhone · Coming soon
+  <img src="docs/images/readme/os-android.svg" alt="" width="38" height="22"> Android · Coming soon &nbsp;&nbsp;
+  <img src="docs/images/readme/os-apple.svg" alt="" width="18" height="22"> iPhone · Coming soon
 </p>
 
 ### 🌐 People, AI agents, and computers working together.
@@ -30,20 +30,20 @@ Girru is an open-source workspace that brings your AI agents, projects, tools, a
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/providers-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/providers-light.svg">
-  <img src="docs/images/readme/providers-light.svg" alt="OpenAI, Claude, Gemini and Ollama" height="30">
+  <img src="docs/images/readme/providers-light.svg" alt="OpenAI, Claude, Gemini and Ollama" width="220" height="30">
 </picture>
 
 *Supported provider and local-runtime families. Connection methods vary.*
 
 <p>
-  <img src="docs/images/readme/telegram.svg" alt="Telegram" title="Telegram" height="26"> &nbsp;&nbsp;
-  <img src="docs/images/readme/whatsapp.svg" alt="WhatsApp" title="WhatsApp" height="26"> &nbsp;&nbsp;
-  <img src="docs/images/readme/discord.svg" alt="Discord" title="Discord" height="26"> &nbsp;&nbsp;
-  <img src="docs/images/readme/slack.png" alt="Slack" title="Slack" height="26"> &nbsp;&nbsp;
-  <img src="docs/images/readme/email.svg" alt="Email" title="Email" height="26"> &nbsp;&nbsp;
-  <img src="docs/images/readme/web-chat.svg" alt="Web chat" title="Web chat" height="26"> &nbsp;&nbsp;
-  <img src="docs/images/readme/mobile.svg" alt="Mobile companion — roadmap" title="Mobile companion — roadmap" height="26"> &nbsp;&nbsp;
-  <img src="docs/images/readme/smartwatch.svg" alt="Smartwatch companion — roadmap" title="Smartwatch companion — roadmap" height="26">
+  <img src="docs/images/readme/telegram.svg" alt="Telegram" title="Telegram" width="26" height="26"> &nbsp;&nbsp;
+  <img src="docs/images/readme/whatsapp.svg" alt="WhatsApp" title="WhatsApp" width="26" height="26"> &nbsp;&nbsp;
+  <img src="docs/images/readme/discord.svg" alt="Discord" title="Discord" width="26" height="26"> &nbsp;&nbsp;
+  <img src="docs/images/readme/slack.png" alt="Slack" title="Slack" width="26" height="26"> &nbsp;&nbsp;
+  <img src="docs/images/readme/email.svg" alt="Email" title="Email" width="26" height="26"> &nbsp;&nbsp;
+  <img src="docs/images/readme/web-chat.svg" alt="Web chat" title="Web chat" width="26" height="26"> &nbsp;&nbsp;
+  <img src="docs/images/readme/mobile.svg" alt="Mobile companion — roadmap" title="Mobile companion — roadmap" width="26" height="26"> &nbsp;&nbsp;
+  <img src="docs/images/readme/smartwatch.svg" alt="Smartwatch companion — roadmap" title="Smartwatch companion — roadmap" width="26" height="26">
 </p>
 
 *Mobile and smartwatch companions are on the roadmap.*
@@ -52,7 +52,27 @@ Girru is an open-source workspace that brings your AI agents, projects, tools, a
 
 **🏗️ A product of Dpro. Building since May 2025.**
 
-[🌐 Website](https://girru.dev/) · [🧩 Store](https://github.com/Dpro-at/girru-store) · [✅ Features](FEATURES.md) · [📜 Changelog](https://girru.dev/changelog/) · [🤝 Contribute](CONTRIBUTING.md) · [💛 Sponsor](https://github.com/sponsors/9mtm)
+[🌐 Website](https://girru.dev/) · [🧩 Store](https://github.com/Dpro-at/girru-store) · [✅ Features](FEATURES.md) · [📜 Changelog](https://girru.dev/changelog/) · [🤝 Contribute](CONTRIBUTING.md)
+
+<table>
+  <tr>
+    <td align="center" width="33%"><a href="https://github.com/Dpro-at/Girru/blob/main/FEATURES.md#-agents-and-teams"><img src="https://raw.githubusercontent.com/Dpro-at/Girru/main/docs/images/readme/network-cover.jpg" alt="Computers and friends" width="260"></a><br><sub><b>Computers &amp; friends</b></sub></td>
+    <td align="center" width="33%"><a href="https://girru.dev/apps/agent-connect/"><img src="https://raw.githubusercontent.com/Dpro-at/girru-store/main/apps/agent-connect/media/cover-v1.jpg" alt="Agent Connect" width="260"></a><br><sub><b>Agent Connect</b></sub></td>
+    <td align="center" width="33%"><a href="https://girru.dev/apps/browser/"><img src="https://raw.githubusercontent.com/Dpro-at/girru-store/main/apps/browser/media/cover-v1.jpg" alt="Browser" width="260"></a><br><sub><b>Browser</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><a href="https://girru.dev/apps/code/"><img src="https://raw.githubusercontent.com/Dpro-at/girru-store/main/apps/code/media/cover-v1.jpg" alt="Code" width="260"></a><br><sub><b>Code</b></sub></td>
+    <td align="center" width="33%"><a href="https://girru.dev/apps/genvr/"><img src="https://raw.githubusercontent.com/Dpro-at/girru-store/main/apps/genvr/media/cover.jpg" alt="GenVR" width="260"></a><br><sub><b>GenVR</b></sub></td>
+    <td align="center" width="33%"><a href="https://girru.dev/apps/seo/"><img src="https://raw.githubusercontent.com/Dpro-at/girru-store/main/apps/seo/media/cover-v1.jpg" alt="Marketing" width="260"></a><br><sub><b>Marketing</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><a href="https://girru.dev/apps/terminal/"><img src="https://raw.githubusercontent.com/Dpro-at/girru-store/main/apps/terminal/media/cover-v1.jpg" alt="Terminal" width="260"></a><br><sub><b>Terminal</b></sub></td>
+    <td align="center" width="33%"><a href="https://girru.dev/apps/waf-security/"><img src="https://raw.githubusercontent.com/Dpro-at/girru-store/main/apps/waf-security/media/cover-v1.jpg" alt="Security" width="260"></a><br><sub><b>Security</b></sub></td>
+    <td align="center" width="33%"><a href="https://github.com/Dpro-at/Girru/blob/main/SCREENSHOTS.md#agent-avatars"><img src="https://raw.githubusercontent.com/Dpro-at/Girru/main/docs/images/readme/avatar-styles.jpg" alt="Avatars" width="260"></a><br><sub><b>Avatars</b></sub></td>
+  </tr>
+</table>
+
+<sub><a href="SCREENSHOTS.md">See all screenshots</a> · <a href="https://girru.dev/apps/">Explore the App Store</a></sub>
 
 </div>
 
@@ -96,6 +116,10 @@ Choose the connection that fits the task, whether your priority is responsivenes
 **🧩 Extend Girru around your work.**
 
 Add apps, skills, specialties, and MCP integrations through the Girru Store. Connect existing tools or build an integration for your own business systems, so your agents can work with the services your team already uses.
+
+**🏢 Built for Frontier Deployed Engineers (FDEs).**
+
+Learn how a business works, install a ready Setup, connect its systems, and let agents run the full cycle—with approvals in place.
 
 **🛡️ Keep control of access and actions.**
 
@@ -244,27 +268,6 @@ A newer memory that says something changed ("is now", "switched", "was cancelled
 - 🔐 **Private by design.** It stays on your computer. Each agent's read and write access is set by company, department and project. Keys and passwords are hidden before anything is saved, and sensitive facts (health, religion, politics) are never saved by an agent on its own. Mark a place, such as People, to reach only a local model; export or forget everything about one person in one action.
 - 🖥️ **Local models only, if you like.** Each turn fits the local model's real window, and a small local memory helper, used only for search, gets ready by itself.
 
-### 🆕 New in Girru 1.4.8
-
-- **Tag with @ again.** Type @ in a chat to see your agents, then your departments. Tagging a department sends the message to its head, and the tagged agent answers in the same chat, even in a meeting it was not part of.
-- **Chat, Meeting and Code** sit in the title bar, with Back and Forward; the chat sidebar shows places, projects and meetings on their own.
-- **Meetings that get things done:** decisions and problems become tasks you approve one by one, and you can invite agents into any chat and dismiss them.
-- **Create a project from the chat** with one confirmation card.
-- **Memory questions** show as cards in their chat and in Approvals; **About you** can be cleaned once, with Undo.
-- **Coding apps:** sign in from the chat notice, and the connection test is real.
-- **Setup and sign-up** are quieter, the setup terminal opens in a side panel, and a workspace that cannot be prepared shows a clear page instead of waiting.
-- Security fixes in the build tools and backend libraries.
-
-### New in Girru 1.4.6
-
-- **⌘K finds memories** by meaning, in any language, from anywhere in the app; a project opens straight on its own memories.
-- **A number for every memory.** Each line Girru writes into your project files carries the memory's number, and **Where it appears** lists every file that holds it and whether each copy is current.
-- **Update the file** for your own Markdown and text files: Girru finds the line that says something else, shows it before and after, writes only what you saw, and **Undo** puts it back.
-- **Your edits come back.** When you change such a line yourself, night work finds it and brings it to **Needs you** as a proposed update of that memory, by its number.
-- **Interrupted writes recover:** a file update that stopped half-way is finished on the next round.
-- **Where the time went:** each reply shows when its first word came and, for a slow one, why.
-- **No wait after a start**, the faster ranking for current and past facts, and the speed gate above.
-
 **Unified memory does not mean unrestricted access.** Ownership, scope, and permissions remain part of the system. Numbers were measured locally, mostly on generated data; they show the scale, not a guarantee for every computer.
 
 See [MEMORY.md](MEMORY.md) for the full picture, [FEATURES.md](FEATURES.md#-memory) for every memory feature and its status, and the [storage map](docs/architecture/storage-map.md) for what is stored where, what leaves your computer, and how each number was measured.
@@ -288,6 +291,27 @@ API connections and local models remain additional choices.
 Provider support and subscription support are different: an integration does not automatically include access through a consumer subscription.
 
 You keep your own accounts. Girru does not resell or share subscriptions. Provider terms and plan limits apply.
+
+## ⚙️ How it works
+
+**No third-party agent framework. One loop, real tools, your memory.**
+
+Girru's backend runs its own agent loop, the same for API connections, subscription connections and local models:
+
+1. 🧠 **The model gets the request and its context:** the agent's personality and instructions, relevant memory, assigned skills, and the tools this agent may use.
+2. 🔧 **It answers, or asks for a tool:** run code or a command, read or edit a file, fetch a web page, or call a connected MCP server.
+3. ✅ **Girru checks and runs it:** the agent's permissions are enforced, your approval is asked where required, and the result goes back to the model.
+4. 🔁 **Repeat until done.**
+
+**Example: editing an Excel sheet.** There is no special Excel tool. The model writes a short Python script (for example with `openpyxl`), Girru runs it, and the model checks the result and fixes any error. The knowledge comes from the model; the tools are its hands.
+
+- 🗂️ **Memory** is stored on your computer and added to the model's context when relevant.
+- 📘 **Skills** are written guides that show the model how to do a kind of work well.
+- 🧩 **MCP servers and extensions** add new tools without changing Girru itself.
+
+**The model is the brain.** For long, multi-step work we recommend Claude, then ChatGPT, through a subscription or an API connection. Local models keep everything on your computer and suit simpler tasks, but they are noticeably weaker at long, multi-step work.
+
+For contributors: the [architecture overview](docs/architecture/overview.md) and the [agent core](packages/backend/src/agent/README.md).
 
 ## 🛡️ Security first
 
@@ -324,6 +348,12 @@ Our privacy and AI governance design targets include:
 These are requirements we aim to support through product design and deployment controls. They are **not certifications or a claim of universal compliance**.
 
 Applicable obligations depend on the organisation, jurisdiction, data, and use case. Local operation alone does not establish compliance.
+
+## 🏢 For Frontier Deployed Engineers (FDEs)
+
+One system to put agents to work inside a company: understand the work, start from a Setup, connect the company's systems through MCP and APIs, set approvals, and let agents run the full cycle—from request to reviewed result. What repeats across clients becomes a Setup or app for the next one.
+
+*Setups are in development. Today you build the same team from agents, specialties, Store apps and MCP servers.*
 
 ## 🧰 Ready-to-use systems for capable agents
 
@@ -424,19 +454,21 @@ Real-provider voice and vision, camera hardware, and packaged platform acceptanc
 
 ## 📡 Connect through your channels
 
-Bring conversations into your workspace through supported integrations.
+Girru connects to **33 messaging channels** through **[Agent Connect](https://github.com/Dpro-at/agent-connect)**, our open-source channel library (MIT, [`agent-connect-dpro` on npm](https://www.npmjs.com/package/agent-connect-dpro)), plus **6 social platforms** for publishing and **phone calls** through Call Center. Add it from the [Girru Store](https://github.com/Dpro-at/girru-store/tree/main/apps/agent-connect).
 
-| Channel | Connection |
+| Group | Channels |
 |---|---|
-| ✈️ **Telegram** | Telegram integration |
-| 💬 **WhatsApp** | WhatsApp integration |
-| 🎮 **Discord** | Discord integration |
-| #️⃣ **Slack** | Slack integration |
-| ✉️ **Email** | Email integration |
+| 💬 **Chat apps** | Telegram · WhatsApp · WhatsApp Cloud API · Discord · Signal · iMessage · LINE · SimpleX · Weixin · QQ · Yuanbao |
+| 🏢 **Work** | Slack · Microsoft Teams · Google Chat · Mattermost · Matrix · Feishu / Lark · DingTalk · WeCom · IRC |
+| ✉️ **Email and SMS** | Email · SMS (Twilio) · ntfy |
+| 🔌 **Developers** | Webhook · API Server · A2A · Microsoft Graph · Connector Relay · Home Assistant · Buzz · Raft |
+| 📣 **Social publishing** | Facebook · Instagram · LinkedIn · X · YouTube · TikTok |
+| 📞 **Phone calls** | Inbound and outbound calls through the Call Center app |
 | 🌐 **Web chat** | Browser-based conversations |
-| 📞 **Phone calls** | Inbound and outbound calling through the Call Center extension and supported telephony providers |
 
-Each channel has its own setup, credentials, permissions, and supported operations. Consult the documentation for your installed version.
+**One agent, reachable from everywhere.** Messages, email, SMS, calls and web chat all reach the same agent and the same memory. Reaching your Girru from your phone and your other computers, and connecting devices such as Raspberry Pi, are coming soon.
+
+Each channel needs its own account, keys and allowed senders. Telegram and Discord run built in; the others use an optional local runtime. Live tests with real accounts are in progress.
 
 ## 🧩 Extend your workspace — real use cases, and your own
 
@@ -447,7 +479,7 @@ The **[Girru Store](https://github.com/Dpro-at/girru-store)** is where apps, MCP
 | 🛡️ **Server security** | Watch the servers and sites you own — scans, findings and a server overview |
 | 📣 **Marketing** | SEO reports and keywords, plus social post drafts *(publishing in development)* |
 | 💻 **Daily engineering** | A code editor, a terminal and a full browser beside your agents |
-| 💬 **Channels** | Your messaging channels, added when you need them |
+| 💬 **Channels** | 33 messaging channels and 6 social platforms through [Agent Connect](https://github.com/Dpro-at/agent-connect), added when you need them |
 | 🎮 **Game and 3D design** | GenVR worlds and game production for your agents *(in development)* |
 | 📈 **Trading** | Market tools and trading workflows *(in development)* |
 
@@ -555,18 +587,6 @@ For setup instructions, see the [installation guide](docs/INSTALLATION.md).
 
 For source development, start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## 🚀 Invest in Girru
-
-Girru already runs real work every day — mine first. Now I'm looking for **strategic investors and partners** who share the vision of open, independent AI that people and companies control themselves.
-
-Girru is already part of my daily work, so its development is secure — and I'm committed to it for the long run. The right partners would help it grow faster and further: a stronger team, better infrastructure, and the roadmap within reach sooner. I would be glad to build that future together.
-
-If this vision speaks to you, I'd love to hear from you: **[m.alarade@dpro.at](mailto:m.alarade@dpro.at)**
-
-💛 **Want to support Girru without investing?** [Become a sponsor](https://github.com/sponsors/9mtm) — it helps pay for servers, model testing and more development time.
-
-🌐 [girru.dev](https://girru.dev/)
-
 ## 🤝 Build with us
 
 Girru is free and open source.
@@ -583,7 +603,13 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
 ## ⭐ Star History
 
-[![Star History Chart](https://api.star-history.com/svg?repos=Dpro-at/Girru&type=Date)](https://www.star-history.com/#Dpro-at/Girru&Date)
+<a href="https://www.star-history.com/?type=date&repos=Dpro-at%2FGirru">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=Dpro-at/Girru&type=date&theme=dark&legend=top-left">
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=Dpro-at/Girru&type=date&legend=top-left">
+    <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=Dpro-at/Girru&type=date&legend=top-left" width="600">
+  </picture>
+</a>
 
 ## 👤 Creator
 

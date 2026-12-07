@@ -137,6 +137,13 @@ export class ChatRun {
   }
   /** A notice from outside the turn's stream (a tool result that tried to give orders). */
   notice(code: string, text?: string) { this.push({ type: 'notice', code, ...(text ? { text } : {}) }); }
+  /** AVATAR-MAKE-01: pictures the agent shows in its reply (images saved with this chat), kept with the reply like the owner's own. */
+  images(list: readonly { id: string; type: string; name: string }[]) {
+    if (this.status !== 'running' || this.published || !list.length) return;
+    const images = list.slice(0, 8).map(i => ({ id: i.id, type: i.type, name: i.name }));
+    this.parts.push({ kind: 'images', images });
+    this.emit({ type: 'images', images });
+  }
 
   /** Adds one frame from the turn; frames after the end are ignored. */
   push(frame: RunFrame) {
