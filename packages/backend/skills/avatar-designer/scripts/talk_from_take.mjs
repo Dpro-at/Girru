@@ -17,7 +17,8 @@
 //     "mouthBox": [260, 140, 120, 72],   // mouth, jaw and chin
 //     "gapStrip": [308, 332, 148, 200],  // centre line of the mouth: x0, x1, y0, y1
 //     "cap": 20,                         // largest jaw opening (rows) before it costs extra; round o is free
-//     "head": { "x0": 196, "x1": 444, "bottom": 198, "neck": [292, 348, 210] }, // head box to the chin, then the neck skin only, above the collar
+//     "head": { "x0": 196, "x1": 444, "cheeks": 158 },   // head columns; beside the jaw the head stops at the cheeks
+//     "jaw": { "cx": 320, "cy": 195, "half": 52, "rise": 36, "margin": 5 }, // the pause frame's jaw line (a person checks it)
 //     "weights": { "shape": 8, "jump": 12, "hold": 14, "capCost": 6 } }
 // It never overwrites an existing out folder.
 import { execFileSync } from 'node:child_process';
@@ -96,16 +97,24 @@ let j = acc.indexOf(Math.min(...acc)); const pick = [j];
 for (let t = want.length - 2; t >= 0; t--) { j = back[t][j]; pick.unshift(j); }
 const seq = pick.map((k) => LIB[k].i);
 
-// 4. Body still, head held in place: the pause frame with the picked head and neck on top.
-const H = C.head;
-ff('-f', 'lavfi', '-i', `color=black:s=${Wd}x${Ht},format=gray`, '-vf',
-  `geq=lum='255*max(clip((${H.bottom}-Y)/12,0,1)*clip((X-${H.x0})/20,0,1)*clip((${H.x1}-X)/20,0,1), clip((${H.neck[2]}-Y)/10,0,1)*clip((X-${H.neck[0]})/10,0,1)*clip((${H.neck[1]}-X)/10,0,1))'`,
-  '-frames:v', '1', path.join(out, 'headmask.png'));
+// 4. Body and neck still, head held in place: the pause frame, with only the picked frame's head on top,
+//    down to the pause frame's jaw line (plus a small margin). The neck and collar never come from another frame:
+//    a talking jaw changes the neck's shape, and a pasted neck looks like it dances.
+const rgb = (i) => execFileSync('ffmpeg', ['-loglevel', 'error', '-i', name(i), '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { maxBuffer: 1 << 28 });
+const base = rgb(C.rest), H = C.head, JAW = C.jaw;
+const bg = (C.background ?? [226, 226, 226]);
+const edgeAt = (x) => (Math.abs(x - JAW.cx) <= JAW.half + 30 ? Math.max(H.cheeks, JAW.cy - JAW.rise * ((x - JAW.cx) / JAW.half) ** 2) : H.cheeks) + (JAW.margin ?? 5);
 for (const i of new Set(seq)) {
-  const f = byI.get(i), p = 24;
-  ff('-i', name(C.rest), '-i', name(i), '-i', path.join(out, 'headmask.png'), '-filter_complex',
-    `[1]pad=${Wd + 2 * p}:${Ht + 2 * p}:${p - f.dx + rest.dx}:${p - f.dy + rest.dy}:color=0xE2E2E2,crop=${Wd}:${Ht}:${p}:${p},format=rgba[h];[2]format=gray[m];[h][m]alphamerge[hm];[0][hm]overlay`,
-    path.join(stillDir, `${String(i).padStart(3, '0')}.png`));
+  const f = byI.get(i), P = rgb(i), o = Buffer.from(base), sx = f.dx - rest.dx, sy = f.dy - rest.dy;
+  for (let x = H.x0; x < H.x1; x++) {
+    const side = Math.min(1, (x - H.x0) / 20, (H.x1 - x) / 20), edge = edgeAt(x);
+    for (let y = 0; y < edge + 4; y++) {
+      const a = Math.max(0, Math.min(1, (edge + 4 - y) / 6)) * side; if (a <= 0) continue;
+      const xx = x + sx, yy = y + sy, k = (y * Wd + x) * 3, kk = (yy * Wd + xx) * 3, inside = xx >= 0 && xx < Wd && yy >= 0 && yy < Ht;
+      for (let c = 0; c < 3; c++) o[k + c] = Math.round((inside ? P[kk + c] : bg[c]) * a + base[k + c] * (1 - a));
+    }
+  }
+  execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${Wd}x${Ht}`, '-i', '-', path.join(stillDir, `${String(i).padStart(3, '0')}.png`)], { input: o });
 }
 const list = seq.map((i) => `file '${path.resolve(stillDir, `${String(i).padStart(3, '0')}.png`)}'\nduration ${(1 / fps).toFixed(6)}`).join('\n') + `\nfile '${path.resolve(stillDir, `${String(seq.at(-1)).padStart(3, '0')}.png`)}'\n`;
 fs.writeFileSync(path.join(out, 'frames.txt'), list);
