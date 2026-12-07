@@ -55,8 +55,12 @@ export class DesignError extends Error {
 /** A bundled skill's folder (only names of skills shipped with Girru; never a path from a caller). */
 export async function bundledSkillFolder(name: unknown): Promise<string | null> {
   if (typeof name !== 'string' || !CHAT_SKILL.test(name)) return null;
-  const root = path.resolve(backendPath('skills')), dir = path.resolve(root, name);
-  if (path.dirname(dir) !== root) return null;
+  const root = path.resolve(backendPath('skills'));
+  // The folder name comes from the skills folder's own listing; the caller's name only picks one of them.
+  const entries = await fs.readdir(root, { withFileTypes: true }).catch(() => []);
+  const found = entries.find(e => e.isDirectory() && e.name === name);
+  if (!found) return null;
+  const dir = path.join(root, found.name);
   const st = await fs.lstat(path.join(dir, 'SKILL.md')).catch(() => null);
   return st?.isFile() ? dir : null;
 }
