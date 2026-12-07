@@ -25,7 +25,7 @@ import { modelDisplayName } from './model-names';
 import {ChatAddons} from './ChatAddons';
 import {DocumentEditor} from './DocumentEditor';
 import { RecoveryApprovals } from './RecoveryApprovals';
-import { ChatAvatar } from './ChatAvatar';
+import { ChatAvatar, speakable } from './ChatAvatar';
 import {CodingSessions} from './CodingSessions';
 import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { mentionList, splitTags } from './mention-suggest';
@@ -1017,7 +1017,7 @@ function AssistantTurn({ turn, last, onRetry, writer, writerDepartment, writerRo
         <HandOffs calls={work.flatMap(p => (p.kind === 'tools' ? p.calls : [])).filter(c => c.name === 'team_delegate')}/>
         {work.flatMap(p => (p.kind === 'tools' ? p.calls : [])).filter(c => c.approvalId && c.name !== 'team_delegate').map(c => <ApprovalCard key={`p${c.id}`} call={c} who={writer}/>)}
         {tools > 0 && work.filter(p => p.kind === 'steer' || p.kind === 'notice').map((p, i) => <PartView key={`n${i}`} part={p}/>)}
-        {spoken ? <VoiceBubble id={spoken.id} seconds={spoken.seconds} from="agent">{answer.length ? <div className="voice-text">{answer.map((p, i) => <PartView key={`a${i}`} part={p}/>)}</div> : undefined}</VoiceBubble>
+        {spoken ? <VoiceBubble id={spoken.id} seconds={spoken.seconds} from="agent" text={speakable(answerText)}>{answer.length ? <div className="voice-text">{answer.map((p, i) => <PartView key={`a${i}`} part={p}/>)}</div> : undefined}</VoiceBubble>
           : answer.map((p, i) => <PartView key={`a${i}`} part={p}/>)}
         {turn.changes && <ChangesLine turn={turn} messageId={turn.key}/>}
         {turn.status === 'error' && <div className="chat-error" role="alert">
