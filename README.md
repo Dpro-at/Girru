@@ -293,6 +293,27 @@ Provider support and subscription support are different: an integration does not
 
 You keep your own accounts. Girru does not resell or share subscriptions. Provider terms and plan limits apply.
 
+## ⚙️ How it works
+
+**No third-party agent framework. One loop, real tools, your memory.**
+
+Girru's backend runs its own agent loop, the same for API connections, subscription connections and local models:
+
+1. 🧠 **The model gets the request and its context:** the agent's personality and instructions, relevant memory, assigned skills, and the tools this agent may use.
+2. 🔧 **It answers, or asks for a tool:** run code or a command, read or edit a file, fetch a web page, or call a connected MCP server.
+3. ✅ **Girru checks and runs it:** the agent's permissions are enforced, your approval is asked where required, and the result goes back to the model.
+4. 🔁 **Repeat until done.**
+
+**Example: editing an Excel sheet.** There is no special Excel tool. The model writes a short Python script (for example with `openpyxl`), Girru runs it, and the model checks the result and fixes any error. The knowledge comes from the model; the tools are its hands.
+
+- 🗂️ **Memory** is stored on your computer and added to the model's context when relevant.
+- 📘 **Skills** are written guides that show the model how to do a kind of work well.
+- 🧩 **MCP servers and extensions** add new tools without changing Girru itself.
+
+**The model is the brain.** For long, multi-step work we recommend Claude, then ChatGPT, through a subscription or an API connection. Local models keep everything on your computer and suit simpler tasks, but they are noticeably weaker at long, multi-step work.
+
+For contributors: the [architecture overview](docs/architecture/overview.md) and the [agent core](packages/backend/src/agent/README.md).
+
 ## 🛡️ Security first
 
 Connecting agents should preserve your control over information and actions.
