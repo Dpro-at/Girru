@@ -1,5 +1,6 @@
 import {ComputerSettings,ComputerAccountPart} from './ComputerSettings';
-import {VoiceSettings} from './VoiceSettings';
+import { AvatarPage } from './AvatarSettings';
+import { VoiceSettings } from './VoiceSettings';
 import {FooterSettings} from './FooterSettings';
 import {ChatNoticeSettings} from './ChatNoticeSettings';
 import {WorkspacePackSettings} from './WorkspacePackSettings';
@@ -33,13 +34,14 @@ import { McpSection } from './ToolSections';
 import type { UiIconName } from './ui-icons';
 /** Places that are sections of their own; their Settings rows open them. MCP connections stays in Settings with its places nested, like Memory. */
 type Tool='mcp'|'library';
-type Place='browser'|'voice'|'general'|'account'|'replies'|'move'|'permissions'|'verification'|'approval-rules'|'keys'|'ssh-keys'|'accounts'|'channels'|'phone'|'computers'|'memory'|'departments'|'apps'|Tool|'backups'|'database'|'about';
+type Place='browser'|'voice'|'avatar'|'general'|'account'|'replies'|'move'|'permissions'|'verification'|'approval-rules'|'keys'|'ssh-keys'|'accounts'|'channels'|'phone'|'computers'|'memory'|'departments'|'apps'|Tool|'backups'|'database'|'about';
 /** Old names ('models', 'sharing', 'connections') still open their places. */
 export type SettingsTab=Place|'models'|'sharing'|'connections';
 type Row={value:Place;label:string;icon:UiIconName;words:string;note?:string;jump?:boolean};
 // Search finds settings inside the pages, not only page names.
 const ROWS:Record<Place,Row>={
- voice:{value:'voice',label:'Voice',icon:'speaker',words:'voice speech audio generate clone saved voices microphone text to speech local models main agent',note:'How your agents sound. Everything stays on this computer.'},
+ voice:{value:'voice',label:'Voice',icon:'speaker',words:'voice speech audio generate clone saved voices microphone text to speech local models',note:'How your agents sound. Everything stays on this computer.'},
+ avatar:{value:'avatar',label:'Avatar',icon:'person',words:'avatar look face picture 2d 3d model glb vrm layers versions expressions gallery change girl boy body style',note:'How your agents look. Pick one of ours or use your own.'},
  general:{value:'general',label:'General',icon:'sun',words:'theme appearance light dark system footer sections icons language english notifications notify done',note:'Appearance, the footer and notifications. Changes save by themselves.'},
  account:{value:'account',label:'Account',icon:'contact',words:'two-step sign-in authenticator recovery codes password sign out everywhere devices sessions email role',note:'Your identity, two-step sign-in and the devices signed in.'},
  replies:{value:'replies',label:'Models and replies',icon:'cpu',words:'models tools main agent primary model ollama local coding apps claude code codex gemini antigravity answer chat reply source',note:'Choose where your agents get their replies.'},
@@ -87,7 +89,7 @@ export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,o
   const user=signedIn?client?.getSnapshot().user:undefined,owner=user?.role==='owner',live=signedIn&&!!client;
   const ownerOnly=(keys:Place[])=>owner?keys:[];
   const groups:{name:string;keys:Place[]}[]=live?[
-    {name:'Application',keys:['general','account','replies',...ownerOnly(['voice'])]},
+    {name:'Application',keys:['general','account','replies',...ownerOnly(['voice','avatar'])]},
     {name:'Security',keys:[...ownerOnly(['permissions']),...(user?.role!=='guest'?['verification' as const]:[]),...ownerOnly(['approval-rules']),'keys',...ownerOnly(['ssh-keys'])]},
     {name:'Connections',keys:ownerOnly(['accounts','channels','phone','computers',...(client?['mcp' as const]:[]),'memory'])},
     ...(owner&&browserApp?[{name:'Apps',keys:['browser' as const]}]:[]),
@@ -122,6 +124,7 @@ export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,o
       {active_==='replies'&&(live&&owner?<ReplySettingsPage client={client!} onOpenStore={onOpenStore} onOpenTerminal={onOpenTerminal}/>:signIn('Models and replies','Connect to your workspace to choose reply engines.'))}
       {active_==='move'&&owner&&<WorkspacePackSettings client={client!}/>}
       {active_==='voice'&&owner&&<VoiceSettings client={client!}/>}
+      {active_==='avatar'&&owner&&<AvatarPage client={client!}/>}
       {active_==='permissions'&&owner&&<>
         <AgentCommandsSwitch client={client!}/>
         <AgentPermissionsGrid client={client!} active={active} onAgent={id=>setPermAgent(id)}/>

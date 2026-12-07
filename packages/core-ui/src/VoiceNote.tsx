@@ -1,6 +1,7 @@
 // CHAT-VOICE-01 (boards CV1, Mohamed 2026-12-05): voice messages in a chat.
 // The microphone records a voice message (click: record until you send; hold: release sends).
 // Right-click on it keeps dictation into the box. Voice messages show as bubbles with a player.
+import { speech } from './lip-sync';
 import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -229,6 +230,8 @@ export function VoiceBubble({ id, seconds, from, text, children }: { id: string;
         const next = all[all.findIndex(el => el.dataset.voiceId === id) + 1];
         if (next?.dataset.voiceId) playVoice(next.dataset.voiceId);
       };
+      // AVATAR-01: the agent's face moves its mouth with its own voice messages.
+      if (from === 'agent') speech.attach(a, null, text);
       audio.current = a;
       return a;
     } catch { setFailed(true); setState('idle'); return null; }

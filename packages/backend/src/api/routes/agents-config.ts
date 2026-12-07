@@ -1,5 +1,6 @@
 import { canonicalModelSelection, loadModelCatalogue, ModelSelectionError } from '../../services/model-catalogue.js';
 import {LibraryError} from '../../services/personality-library.js';
+import { giveRandomAvatar } from '../../services/avatar-library.js';
 /**
  * Agent Configurations API
  * CRUD for named agent profiles (name, system prompt, model, capabilities)
@@ -154,6 +155,8 @@ export async function agentsConfigRoutes(fastify: FastifyInstance) {
     if (!actor) return reply;
     try {
       const row = await agents().createConfig(actor, req.body || {});
+      // AV12: a new agent gets a random avatar from the avatar library (when it has any). Best effort.
+      if (row?.id) await giveRandomAvatar(String(row.id)).catch(() => undefined);
       return reply.status(201).send({ agent: parseAgent(row) });
     } catch (err: any) {
       const handled = errorReply(err, reply);

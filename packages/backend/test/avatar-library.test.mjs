@@ -1,0 +1,92 @@
+// Avatar library (AV12) and expressions (AV11): the gallery reads only valid Store manifests, an avatar
+// from it becomes a new version with its info, a random one goes only to agents with none, and the
+// expression signal checks the standard ids. Throwaway data folder, no network.
+// Run: node --import tsx --test test/avatar-library.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import { mkdtempSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
+
+const root = realpathSync(mkdtempSync(join(tmpdir(), 'avatar-library-')));
+process.env.AGENT_PLAYER_DATA_DIR = root;
+process.env.HOME = root;
+process.env.DATABASE_PATH = join(root, 'agent-player.db');
+process.env.JWT_SECRET = randomBytes(64).toString('hex'); // throwaway, test only
+process.env.ENCRYPTION_KEY = randomBytes(32).toString('hex'); // throwaway, test only
+const av = await import('../src/services/agent-avatar.ts');
+const lib = await import('../src/services/avatar-library.ts');
+test.after(() => fs.rm(root, { recursive: true, force: true }));
+
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('fake png body')]);
+const manifest = (id, extra = {}) => ({ schema: 1, id, kind: 'avatar', type: '2d-layers', name: { en: id.toUpperCase(), ar: 'اسم' }, gender: 'girl', framing: 'half-body', style: 'painted-3d',
+  expressions: [{ id: 'smile', label: { en: 'Smile', ar: 'ابتسامة' }, talk: true }, { id: 'x_salute', label: 'Salute' }, { id: 'smile', label: 'again' }], ...extra });
+async function put(id, m, layers = ['body', 'face', 'eyes_open', 'eyes_closed', 'mouth_closed', 'mouth_half', 'mouth_open'], expressions = ['smile', 'smile_talk']) {
+  const dir = join(lib.libraryRoot(), id);
+  await fs.mkdir(join(dir, 'layers', 'expressions'), { recursive: true });
+  await fs.writeFile(join(dir, 'avatar.json'), JSON.stringify(m));
+  await fs.writeFile(join(dir, 'cover.png'), PNG);
+  for (const l of layers) await fs.writeFile(join(dir, 'layers', `${l}.png`), PNG);
+  for (const e of expressions) await fs.writeFile(join(dir, 'layers', 'expressions', `${e}.png`), PNG);
+}
+
+test('the gallery lists valid manifests only, in the reader’s language, standard expressions once', async () => {
+  assert.deepEqual(await lib.listLibrary(), []);
+  await put('mira', manifest('mira'));
+  await put('cole', manifest('cole', { gender: 'boy', type: '3d' }));
+  await put('broken', manifest('other-id'));
+  await put('Bad_Id', manifest('Bad_Id'));
+  const all = await lib.listLibrary();
+  assert.deepEqual(all.map(a => a.id), ['cole', 'mira']);
+  const mira = all.find(a => a.id === 'mira');
+  assert.equal(mira.usable, true);
+  assert.deepEqual(mira.expressions, [{ id: 'smile', label: 'Smile', talk: true }]);
+  assert.equal(all.find(a => a.id === 'cole').usable, false);
+  assert.equal((await lib.listLibrary('ar')).find(a => a.id === 'mira').expressions[0].label, 'ابتسامة');
+  assert.equal((await lib.libraryCover('mira')).type, 'image/png');
+  await assert.rejects(lib.libraryCover('../etc'), { code: 'invalid_avatar' });
+});
+
+test('using a library avatar adds a layer version with its expressions and info; 3D is not usable yet', async () => {
+  const r = await lib.useLibraryAvatar('agent-a', 'mira');
+  assert.equal(r.previous, null);
+  assert.equal(r.version.kind, 'layers');
+  assert.deepEqual(r.version.missing, []);
+  assert.ok(r.version.parts.includes('smile') && r.version.parts.includes('smile_talk'));
+  assert.equal(r.version.info.source, 'mira');
+  assert.equal(r.version.info.gender, 'girl');
+  assert.deepEqual(av.expressionsOf(r.version.parts), [{ id: 'smile', talk: true }]);
+  assert.equal((await av.avatarStatus('agent-a')).current.info.name, 'MIRA');
+  await assert.rejects(lib.useLibraryAvatar('agent-a', 'cole'), { code: 'not_usable_yet' });
+  await assert.rejects(lib.useLibraryAvatar('agent-a', 'nobody'), { code: 'no_avatar' });
+});
+
+test('a random avatar goes only to an agent that never had one', async () => {
+  const first = await lib.giveRandomAvatar('agent-b', undefined, () => 0);
+  assert.equal(first.given, true);
+  assert.equal(first.avatar, 'mira');
+  const again = await lib.giveRandomAvatar('agent-b', undefined, () => 0);
+  assert.equal(again.given, false);
+  assert.equal((await lib.giveRandomAvatar('agent-c', 'boy')).given, false); // the only boy is 3D
+});
+
+test('expressions: standard ids only, for 1–60 s, then normal again', async () => {
+  assert.deepEqual(av.expressionNow('agent-a'), { expression: null, until: null });
+  assert.equal(av.showExpression('agent-a', 'smile', 5).expression, 'smile');
+  assert.equal(av.expressionNow('agent-a').expression, 'smile');
+  assert.throws(() => av.showExpression('agent-a', 'x_salute'), { code: 'invalid_expression' });
+  assert.throws(() => av.showExpression('agent-a', 'smile', 600), { code: 'invalid_input' });
+  assert.equal(av.showExpression('agent-a', null).expression, null);
+  assert.equal(av.expressionNow('agent-a').expression, null);
+  assert.equal(av.layerPart('expressions/Smile_Talk.webp'), 'smile_talk');
+});
+
+test('AV14: crop boxes from the manifest become fractions of the canvas; bad ones are left out', async () => {
+  const { manifestViews } = await import('../src/services/avatar-library.ts');
+  assert.deepEqual(manifestViews({ canvas: [1024, 2048], crops: { head: [256, 0, 512, 512], half: { x: 0, y: 0, w: 1024, h: 1024 }, full: [0, 0, 1024, 4096] } }),
+    { head: { x: 0.25, y: 0, w: 0.5, h: 0.25 }, half: { x: 0, y: 0, w: 1, h: 0.5 } });
+  assert.equal(manifestViews({ crops: { head: [0, 0, 1, 1] } }), undefined);
+  assert.equal(manifestViews({ canvas: [1024, 2048], crops: { head: [-1, 0, 10, 10] } }), undefined);
+});

@@ -37,7 +37,6 @@
 .app-shell .voice-menu > button:hover:not(:disabled) { background:var(--row-hover, var(--secondary)); }
 .app-shell .voice-menu > button > svg:last-child:not(:first-child) { margin-inline-start:auto; color:var(--accent); }
 .app-shell .voice-menu kbd { margin-inline-start:auto; font-size:10px; color:var(--muted); font-family:inherit; }
-.app-shell .chat-voice .voice-phone:disabled { opacity:.4; cursor:default; }
 
 /* The live talk (headphones): it covers the chat; the Girru light listens, thinks and speaks. */
 .app-shell :has(> .live-talk), .app-shell :has(> .live-talk-small) { position:relative; }

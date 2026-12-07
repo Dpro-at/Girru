@@ -1,0 +1,119 @@
+require('./load.cjs');
+// AVATAR-01 (AV4, AV6, AV7): the mouth from the voice sound, the layer player and the face card.
+const {test}=require('node:test'),assert=require('node:assert/strict'),React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
+const ls=require('../src/lip-sync.ts');
+const {AvatarFace}=require('../src/AvatarFace.tsx');
+const {AgentFaceCard}=require('../src/AgentFaceCard.tsx');
+
+// A dB spectrum with energy only around `hz` (fft 1024 at 48 kHz → 46.9 Hz per bin).
+const spectrum=(hz,db=-30)=>{const a=new Float32Array(512).fill(-120);const i=Math.round(hz/(48000/1024));for(let k=i-1;k<=i+1;k++)a[k]=db;return a;};
+
+test('the speech band decides how loud; silence and sound outside the band stay shut',()=>{
+ assert.equal(ls.bandLevel(new Float32Array(512).fill(-120),48000,1024).level,0);
+ assert.ok(ls.bandLevel(spectrum(400),48000,1024).level>0.2,'a voice at 400 Hz opens');
+ assert.ok(ls.bandLevel(spectrum(5000),48000,1024).level<0.05,'a hiss at 5 kHz does not');
+ assert.ok(ls.bandLevel(spectrum(200),48000,1024).tilt<ls.bandLevel(spectrum(1300),48000,1024).tilt,'low sound sits low in the band');
+});
+
+test('the mouth opens fast, closes between syllables, and picks a vowel shape',()=>{
+ let m={open:0,shape:'closed'};
+ for(let i=0;i<6;i++)m=ls.nextMouth(m,0.9,0.5,1/60);
+ assert.ok(m.open>0.5,'open within 100 ms');assert.equal(m.shape,'open');
+ for(let i=0;i<12;i++)m=ls.nextMouth(m,0,0.5,1/60);
+ assert.equal(m.shape,'closed','closed again within 200 ms');
+ assert.equal(ls.nextMouth({open:0,shape:'closed'},0.1,0.5,0.05).open,0,'breath noise is gated');
+ assert.equal(ls.mouthShape(0.8,0.1),'round');assert.equal(ls.mouthShape(0.8,0.9),'wide');assert.equal(ls.mouthShape(0.3),'half');
+ assert.ok(ls.MOUTH_LEAD_SECONDS>=0.02&&ls.MOUTH_LEAD_SECONDS<=0.05,'the mouth leads the sound a little');
+});
+
+test('a missing mouth picture falls back to the nearest one the set has',()=>{
+ const has=p=>['mouth_closed','mouth_open'].includes(p);
+ assert.equal(ls.mouthPart('round',has),'mouth_open');assert.equal(ls.mouthPart('half',has),'mouth_open');assert.equal(ls.mouthPart('closed',has),'mouth_closed');
+ assert.equal(ls.mouthPart('open',()=>false),null);
+ assert.equal(ls.mouthPart('mbp',has),'mouth_closed');assert.equal(ls.mouthPart('fv',has),'mouth_closed');assert.equal(ls.mouthPart('l',has),'mouth_open');
+ assert.equal(ls.mouthPart('fv',p=>p==='mouth_fv'),'mouth_fv');
+ const t=[...Array(50)].map((_,i)=>ls.previewLevel(i/25).level);assert.ok(Math.max(...t)>0.5&&Math.min(...t)<0.2,'the preview talks in syllables');
+ for(let i=0;i<20;i++){const d=ls.nextBlinkDelay();assert.ok(d>=2000&&d<=6000);}
+ assert.equal(ls.speech.getSnapshot().speaking,false);
+});
+
+test('without an avatar the face is the letter; drawing makes no request',()=>{
+ let calls=0;const client={request:async()=>{calls++;return {status:200,body:{current:null}};}};
+ const html=renderToStaticMarkup(React.createElement(AvatarFace,{client,agentId:'mira',name:'Mira',size:34}));
+ assert.match(html,/M/);assert.equal(calls,0,'loading starts after drawing, never during it');
+});
+
+test('the face card shows Main Agent and its state, opens the face on click (AV11); nothing without a Main Agent',()=>{
+ const snap=(o)=>({agents:[{id:'main',name:'Main Agent',primary:true}],runId:null,...o});
+ const controller=s=>({subscribe:()=>()=>{},getSnapshot:()=>s});
+ const client={request:async()=>({status:200,body:{current:null}})};
+ const html=renderToStaticMarkup(React.createElement(AgentFaceCard,{client,controller:controller(snap()),onAvatarSettings(){}}));
+ assert.match(html,/Main Agent/);assert.match(html,/>ready</);assert.match(html,/Open the face/);assert.match(html,/right-click for the menu/);
+ assert.match(renderToStaticMarkup(React.createElement(AgentFaceCard,{client,controller:controller(snap({runId:'r1'})),onAvatarSettings(){}})),/>working</);
+ assert.equal(renderToStaticMarkup(React.createElement(AgentFaceCard,{client,controller:controller(snap({agents:[]})),onAvatarSettings(){}})),'');
+});
+
+test('the face card lives in the chat side panel; the waveform starts the live talk; no grey phone button',()=>{
+ const fs=require('node:fs'),path=require('node:path'),read=f=>fs.readFileSync(path.join(__dirname,'../src',f),'utf8');
+ assert.doesNotMatch(read('SignedInShell.tsx'),/AgentFaceCard/);
+ assert.match(read('ChatDetails.tsx'),/\{switcher\}\s*\{face\}/);
+ assert.match(read('ChatView.tsx'),/face=\{client && owner && mode === 'live' \? <AgentFaceCard/);
+ const voice=read('ChatVoice.tsx');
+ assert.match(voice,/<UiIcon name="waveform"\/>/);assert.doesNotMatch(voice,/name="headset"|voice-phone|Call a phone number/);
+});
+
+test('AV13: hand-pose frames are counted and eased (slow out of rest, slow into contact)',()=>{
+ const {poseFrameCount,poseEase}=require('../src/AvatarFace.tsx');
+ const imgs={think_arm_right_1:'a',think_arm_right_2:'b',think_arm_right_3:'c',wave_arm_right:'w'};
+ assert.equal(poseFrameCount(imgs,'think'),3); assert.equal(poseFrameCount(imgs,'wave'),0);
+ assert.equal(poseEase(0),0); assert.equal(poseEase(1),1); assert.equal(poseEase(0.5),0.5);
+ assert.ok(poseEase(0.1)<0.02&&poseEase(0.9)>0.98);
+});
+
+
+test('gestures while talking: explain or point, rarely repeated, held then rested; close ones pass the ready arm',()=>{
+ const {nextTalkGesture,TALK_GESTURE_TIMING:t,POSE_READY_PROGRESS,poseEase,hasReadyArm}=require('../src/AvatarFace.tsx');
+ const frames=g=>({[`${g}_arm_right_1`]:'a',[`${g}_arm_right_2`]:'b'});
+ const kit={...frames('explain'),...frames('point'),...frames('wave'),...frames('think')};
+ assert.equal(nextTalkGesture(kit,null,()=>0),'explain');
+ assert.equal(nextTalkGesture(kit,'explain',()=>0),'point','not the same pose twice in a row');
+ for(let i=0;i<50;i++)assert.ok(['explain','point'].includes(nextTalkGesture(kit,null)),'wave and think keep their meaning');
+ assert.equal(nextTalkGesture(frames('wave'),null),null,'no talking poses, no gestures');
+ assert.equal(nextTalkGesture(frames('point'),'point',()=>0),'point','one pose may repeat');
+ assert.deepEqual([t.holdS,t.gapS],[[1,2],[2,5]]);assert.ok(t.chainChance>0&&t.chainChance<0.5);
+ assert.ok(Math.abs(poseEase(POSE_READY_PROGRESS)-0.25)<0.001,'chaining turns at the 25 % key');
+ assert.equal(hasReadyArm(kit),false);assert.equal(hasReadyArm({ready_arm_right:'r'}),true);
+});
+
+test('the mouth follows the sounds of the spoken text, in English and Arabic',()=>{
+ const vs=require('../src/visemes.ts');
+ const names=t=>vs.textVisemes(t).map(u=>u.viseme);
+ assert.deepEqual(names('mama'),['mbp','a','mbp','a']);
+ assert.deepEqual(names('food'),['fv','u','l'],'oo is one round sound');
+ assert.deepEqual(names('see'),['e','i']);
+ assert.deepEqual(names('مرحبا'),['mbp','e','a','mbp','a']);
+ assert.deepEqual(names('  Hi.  '),['a','i'],'quiet start and end are trimmed');
+ assert.ok(names('one, two').includes('rest'),'a comma is a pause');
+ const steps=vs.visemeTimeline('Hello there',2);
+ assert.ok(steps[0].start>=0.05&&steps.at(-1).end<=1.9,'quiet start and tail');
+ for(let i=1;i<steps.length;i++)assert.equal(steps[i].start,steps[i-1].end);
+ assert.equal(vs.visemeAt(steps,0),'rest');assert.equal(vs.visemeAt(steps,1.99),'rest');
+ assert.equal(vs.visemeAt(steps,steps[1].start+0.001),steps[1].viseme);
+ assert.equal(vs.visemeShape('mbp'),'mbp');assert.equal(vs.visemeShape('rest'),'closed');assert.equal(vs.visemeShape('o'),'round');assert.equal(vs.visemeShape('i'),'wide');assert.equal(vs.visemeShape('a'),'open');
+ assert.deepEqual(vs.visemeTimeline('',3),[]);
+});
+
+test('lips close on m/b/p and in silence, pictures never flicker, the preview speaks real shapes',()=>{
+ const ls=require('../src/lip-sync.ts');
+ let m={open:0,shape:'closed'};
+ for(let i=0;i<8;i++)m=ls.nextVisemeMouth(m,'a',0.8,1/60,1);
+ assert.equal(m.shape,'open');assert.ok(m.open>0.5);
+ for(let i=0;i<8;i++)m=ls.nextVisemeMouth(m,'mbp',0.8,1/60,1);
+ assert.equal(m.shape,'mbp','lips together while loud');assert.ok(m.open<0.1);
+ let n={open:0.5,shape:'open'};for(let i=0;i<8;i++)n=ls.nextVisemeMouth(n,'o',0.02,1/60,1);
+ assert.equal(n.shape,'closed','silence shuts it');
+ assert.equal(ls.nextVisemeMouth({open:0.5,shape:'open'},'o',0.8,1/60,0.02).shape,'open','held until the minimum time');
+ assert.equal(ls.nextVisemeMouth({open:0.5,shape:'open'},'o',0.8,1/60,0.06).shape,'round');
+ const seen=new Set();for(let t=0;t<8;t+=0.02)seen.add(ls.previewViseme(t));
+ for(const v of ['mbp','a','e','o','l','rest'])assert.ok(seen.has(v),`preview has ${v}`);
+});

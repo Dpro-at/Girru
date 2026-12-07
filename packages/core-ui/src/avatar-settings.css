@@ -1,0 +1,119 @@
+/* AVATAR-01 (AV8–AV12): Settings › Avatar, the gallery and the face stage. Builds on the voice page's .vs layout. */
+.av{display:flex;flex-direction:column;gap:12px}
+.av-title{margin:0 0 4px;font-size:12px;font-weight:600;color:var(--text-3)}
+.av-group{display:flex;flex-direction:column;gap:4px}
+.av-voice-row{display:flex;align-items:center;gap:10px;inline-size:100%;padding:10px 12px;border:0;border-radius:10px;background:var(--surface-2,var(--surface));color:inherit;text-align:start;cursor:default}
+.av-voice-row:hover{background:var(--row-hover)}
+.av-voice-row span{flex:1}
+.app-shell .page-ui .av .av-voice-row{box-shadow:none;display:flex}
+.av-split{min-block-size:460px}
+.av-main{padding-block-start:12px}
+.av-face{display:block;border-radius:50%;object-fit:cover;object-position:50% 0;flex:none;background:var(--surface)}
+.av-face-3d{display:inline-grid;place-items:center;color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,var(--surface))}
+.av-inspector[data-drag]{outline:2px dashed var(--accent);outline-offset:-6px}
+.av-drop{display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 12px;border:1.5px dashed var(--border);border-radius:12px;color:var(--text-3);text-align:center;font-size:12.5px}
+.av-drop[data-on]{border-color:var(--accent);color:var(--text)}
+.av-drop-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.av-kinds{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.av-kinds li{display:flex;gap:10px;align-items:flex-start;color:var(--accent)}
+.av-kinds li span{display:flex;flex-direction:column;gap:2px;color:var(--text);font-size:12.5px}
+.av-vtitle{display:flex;align-items:center;gap:6px}
+.av-versions{display:flex;flex-direction:column;gap:2px}
+.av-version{display:flex;align-items:center;gap:10px;inline-size:100%;padding:5px 8px;border:0;border-radius:8px;background:transparent;color:inherit;text-align:start;cursor:default}
+.app-shell .page-ui .av .av-version{box-shadow:none;display:flex}
+.av-version:hover{background:var(--row-hover)}
+.av-version[aria-selected=true]{background:var(--row-active)}
+.av-version-actions{display:flex;align-items:center;gap:8px}
+.av-voice{display:flex;flex-direction:column;gap:8px}
+.av-back{display:inline-flex;align-items:center;gap:4px;align-self:flex-start}
+
+/* AVATAR-01 (AV4, AV6, AV7): the face and Girru's own layer player. */
+.avatar-face { position: relative; display: inline-grid; place-items: center; flex: none; overflow: hidden; border-radius: 50%; background: var(--surface-2, rgba(127,127,127,.12)); }
+.avatar-face img { inline-size: 100%; block-size: 100%; object-fit: cover; user-select: none; pointer-events: none; }
+.avatar-face-3d { color: var(--text-muted, #8a8f98); }
+.avatar-face.avatar-stage { border-radius: 18px; background: transparent; overflow: visible; }
+.avatar-face.avatar-stage img { object-fit: contain; }
+.avatar-face-breath { transform: scale(var(--av-breath, 1)); transform-origin: 50% 100%; animation: avatar-breath 3.9s ease-in-out infinite; }
+@keyframes avatar-breath { 50% { transform: scale(1.012); } }
+.avatar-player { --av-breath: 1; }
+.avatar-player .avatar-head { position: absolute; inset: 0; }
+.avatar-player .avatar-layer { position: absolute; inset: 0; }
+@media (prefers-reduced-motion: reduce) { .avatar-face-breath { animation: none; } .avatar-player .avatar-head { transform: none; } }
+.av-preview { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 10px; background: var(--surface-2, rgba(127,127,127,.08)); }
+.av-preview small { color: var(--text-muted, #8a8f98); }
+.agent-face-card { display: flex; align-items: center; gap: 10px; inline-size: calc(100% - 12px); margin: 4px 6px 8px; padding: 6px 8px; border: 0; border-radius: 10px; background: transparent; color: inherit; text-align: start; cursor: default; }
+.agent-face-card:hover, .agent-face-card:focus-visible { background: var(--hover, rgba(127,127,127,.12)); }
+.agent-face-text { display: grid; min-inline-size: 0; }
+.agent-face-text b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-face-text small { color: var(--text-muted, #8a8f98); }
+.live-talk-avatar { display: grid; place-items: center; inline-size: 220px; block-size: 220px; }
+
+/* AV11: the full-window face view. Covers the sidebar and the page, keeps the top bar and the footer. */
+.avatar-stage-view { position: fixed; inset-inline: 0; z-index: 60; display: flex; background: var(--surface); color: var(--text); border-block-start: 1px solid var(--border); animation: avatar-stage-in .16s ease-out; }
+@keyframes avatar-stage-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .avatar-stage-view { animation: none; } }
+.avatar-stage-main { position: relative; flex: 1; min-inline-size: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; }
+.avatar-stage-close { position: absolute; inset-block-start: 12px; inset-inline-start: 12px; inline-size: 30px; block-size: 30px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--muted); }
+.avatar-stage-close:hover, .avatar-stage-icon:hover { background: var(--row-hover); color: var(--text); }
+.avatar-stage-name { font-size: 15px; font-weight: 600; }
+.avatar-face.avatar-stage-big { border-radius: 24px; background: var(--secondary, rgba(127,127,127,.08)); box-shadow: 0 30px 80px rgba(0,0,0,.35); overflow: hidden; }
+.avatar-face.avatar-stage-big .avatar-player, .avatar-face.avatar-stage-big img { border-radius: 24px; }
+.avatar-stage-state, .avatar-stage-empty { font-size: 13px; color: var(--muted); }
+.avatar-stage-actions { display: flex; gap: 10px; align-items: center; }
+.avatar-stage-actions > button { display: inline-flex; align-items: center; gap: 7px; min-block-size: 32px; padding: 0 14px; border-radius: 8px; font-size: 13px; }
+.avatar-stage-actions > .avatar-stage-icon { inline-size: 32px; padding: 0; justify-content: center; color: var(--muted); }
+.avatar-stage-panel { inline-size: 280px; flex: none; border-inline-start: 1px solid var(--border); padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; min-block-size: 0; }
+.avatar-stage-panel:empty { display: none; }
+.avatar-stage-label { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 6px 10px 8px; }
+.avatar-stage-list { display: flex; flex-direction: column; gap: 2px; overflow: auto; min-block-size: 0; }
+.avatar-stage-row { display: flex; align-items: center; justify-content: flex-start; gap: 12px; min-block-size: 56px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 14px; text-align: start; box-shadow: none; }
+.avatar-stage-row:hover { background: var(--row-hover); }
+.avatar-stage-row[aria-selected="true"] { background: var(--row-active); color: var(--text); }
+.avatar-face.avatar-stage-thumb { border-radius: 10px; }
+.avatar-stage-panel { overflow: auto; }
+.avatar-stage-panel .avatar-stage-list { overflow: visible; flex: none; }
+.avatar-stage-hands .avatar-stage-row { min-block-size: 50px; }
+.avatar-stage-hint { margin-block-start: auto; padding: 0 10px 6px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.agent-face-card { cursor: pointer; }
+@media (max-width: 760px) { .avatar-stage-view { flex-direction: column; } .avatar-stage-panel { inline-size: auto; border-inline-start: 0; border-block-start: 1px solid var(--border); max-block-size: 40%; } }
+
+/* AV12: Settings › Avatar. Faces in the list, the selected agent large with one main action. */
+.av12 .av-agent-row { position: relative; display: flex; align-items: center; }
+.av12 .av-agent-row > .av-agent { flex: 1; min-inline-size: 0; }
+.av12 .av-change { position: absolute; inset-inline-end: 10px; min-block-size: 28px; padding: 0 12px; border-radius: 7px; font-size: 12.5px; background: transparent; border: 1px solid var(--border); }
+.av12 .av-big { display: grid; place-items: center; padding: 0; border: 0; background: transparent; box-shadow: none; cursor: zoom-in; border-radius: 18px; align-self: flex-start; }
+.av12 .av-show { display: flex; align-items: center; gap: 10px; }
+.av12 .av-show .vs-label { margin: 0; }
+.av12 .av-big:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.av12 .avatar-face.av-big-face { border-radius: 18px; background: var(--secondary, rgba(127,127,127,.08)); overflow: hidden; }
+.av12 .av-line { font-size: 13px; color: var(--muted); line-height: 1.5; }
+.av12 .av-actions { display: flex; gap: 8px; }
+.av12 .av-actions > button { min-block-size: 32px; padding: 0 16px; border-radius: 8px; font-size: 13px; }
+.av12 .av-drop-hint { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px; border: 1px dashed var(--accent); border-radius: 10px; color: var(--accent); font-size: 13px; }
+.av12 .av-inspector[data-drag] { outline: 2px dashed var(--accent); outline-offset: -6px; border-radius: 12px; }
+
+/* AV12 a: the avatar gallery. */
+.avg-scrim { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; background: rgba(5,6,8,.6); }
+.avg { inline-size: min(900px, 92vw); block-size: min(700px, 86vh); display: flex; flex-direction: column; border-radius: 14px; background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--border), 0 30px 80px rgba(0,0,0,.55); overflow: hidden; }
+.avg-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px 14px 18px; border-block-end: 1px solid var(--border); }
+.avg-head > b { font-size: 15px; }
+.avg-search { margin-inline-start: auto; display: flex; align-items: center; gap: 8px; inline-size: 220px; block-size: 28px; padding: 0 10px; border-radius: 7px; background: var(--secondary); color: var(--muted); }
+.avg-search input { flex: 1; min-inline-size: 0; border: 0; background: transparent; color: var(--text); font-size: 12.5px; padding: 0; }
+.avg-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 12px 18px; }
+.avg-chip { block-size: 26px; padding: 0 11px; border-radius: 13px; font-size: 12.5px; background: transparent; border: 1px solid var(--border); color: var(--muted); box-shadow: none; }
+.avg-chip[aria-pressed="true"] { background: var(--row-active); color: var(--text); border-color: var(--accent); }
+.avg-sep { inline-size: 1px; block-size: 18px; background: var(--border); margin: 0 6px; }
+.avg-grid { flex: 1; min-block-size: 0; overflow: auto; padding: 4px 18px 18px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; align-content: start; }
+.avg-card { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; border-radius: 12px; border: 1px solid var(--border); background: var(--secondary); color: var(--text); text-align: start; box-shadow: none; }
+.avg-card:hover:not(:disabled) { border-color: var(--stroke-3, var(--border)); }
+.avg-card[aria-selected="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.avg-card:disabled { opacity: .55; }
+.avg-cover { inline-size: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; background: var(--surface); display: grid; place-items: center; color: var(--muted); }
+.avg-name { display: flex; align-items: baseline; gap: 6px; }
+.avg-name b { font-size: 13.5px; } .avg-name small, .avg-meta { font-size: 11.5px; color: var(--muted); }
+.avg-in-use { font-size: 11.5px; color: var(--success, #3fb950); }
+.avg-empty { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 60px 20px; text-align: center; color: var(--muted); }
+.avg-empty b { color: var(--text); font-size: 14px; }
+.avg-foot { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-block-start: 1px solid var(--border); font-size: 12.5px; }
+.avg-foot > .vs-muted { flex: 1; }
+.avg-foot > .primary { min-block-size: 32px; padding: 0 16px; border-radius: 8px; }

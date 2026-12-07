@@ -173,6 +173,8 @@ export const TIER_RULES: readonly Rule[] = [
   { methods: ['POST'], exact: '/api/agents/:id/library/read', access: 'owner' },
   { methods: ['GET'], exact: '/api/agents/:id/library/versions', access: 'owner' },
   { methods: ['GET'], exact: '/api/agents/:id/library/version', access: 'owner' },
+  { methods: ['GET', 'POST'], exact: '/api/agents/:id/avatar', access: 'owner' }, // agent avatars + versions (AVATAR-01)
+  { methods: ['GET'], exact: '/api/agents/:id/avatar/picture', access: 'owner' },
   { methods: ['POST'], exact: '/api/agents/:id/sub-agents', access: 'owner' }, // add a sub-agent (AGENTS-ORG-01)
   { methods: ['GET'], exact: '/api/agents/:id/sub-agent-work', access: 'owner' }, // its sub-agents' work (AGENTS-ORG-01)
   { methods: ['POST'], exact: '/api/agents/:id/sub-agent-work/:runId/stop', access: 'owner' }, // stop a quick helper run (AGENTS-ORG-01)
