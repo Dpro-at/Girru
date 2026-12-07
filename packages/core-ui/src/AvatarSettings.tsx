@@ -17,7 +17,7 @@ import {avatarPath,AVATAR_EXPRESSIONS,AVATAR_LAYERS,AVATAR_LAYER_BYTES,AVATAR_LA
 type Kind='picture'|'layers'|'model';
 export type AvatarInfo={source:string;name:string;type:string;gender:string;framing:string;style:string;expressions:{id:string;label:string;talk:boolean}[];views?:Partial<Record<'head'|'half'|'full',{x:number;y:number;w:number;h:number}>>};
 export type AvatarVersion={id:string;kind:Kind;label:string;createdAt:string|null;bytes:number;format:string;parts?:string[];missing?:string[];info?:AvatarInfo};
-export type LibraryAvatar={id:string;name:string;summary:string;type:string;gender:string;framing:string;style:string;expressions:{id:string;label:string;talk:boolean}[];usable:boolean};
+export type LibraryAvatar={id:string;name:string;summary:string;type:string;gender:string;framing:string;style:string;expressions:{id:string;label:string;talk:boolean}[];usable:boolean;store?:boolean};
 type Status={current:AvatarVersion|null;view?:AvatarView;versions:AvatarVersion[];forgotten:{id:string;label:string}[]};
 type Agent={id:string;name:string};
 type Toast={id:number;text:string;undo:boolean;then?:()=>void}|null;
@@ -31,7 +31,7 @@ export function avatarKindWords(v:Pick<AvatarVersion,'kind'|'format'>){return v.
 const partWords=(p:string)=>p.replace(/_/g,' ');
 /** What a dropped or chosen file is, by its name; the backend checks the bytes again. */
 export function fileKind(name:string):'picture'|'model'|null{return /\.(png|jpe?g|webp)$/i.test(name)?'picture':/\.(glb|vrm)$/i.test(name)?'model':null;}
-const ERRORS:Record<string,string>={not_a_picture:'Only PNG, JPEG and WebP pictures can be used.',not_a_model:'Only GLB and VRM files can be used as a 3D model.',too_large:'This file is too large.',layer_not_transparent:'Layers must be PNG or WebP pictures.',no_known_layers:'None of the pictures in this folder is named like a part (face, body, eyes_open, mouth_open …).',duplicate_part:'Two pictures in this folder are the same part.',too_many_layers:`A layer set can have up to ${AVATAR_LAYERS} pictures.`,too_many_versions:'Forget some older versions first.',not_usable_yet:'This avatar can’t be used yet.',no_avatar:'This avatar is no longer on this computer.'};
+const ERRORS:Record<string,string>={store_unavailable:'The Girru Store could not give this avatar now. Try again later.',not_a_picture:'Only PNG, JPEG and WebP pictures can be used.',not_a_model:'Only GLB and VRM files can be used as a 3D model.',too_large:'This file is too large.',layer_not_transparent:'Layers must be PNG or WebP pictures.',no_known_layers:'None of the pictures in this folder is named like a part (face, body, eyes_open, mouth_open …).',duplicate_part:'Two pictures in this folder are the same part.',too_many_layers:`A layer set can have up to ${AVATAR_LAYERS} pictures.`,too_many_versions:'Forget some older versions first.',not_usable_yet:'This avatar can’t be used yet.',no_avatar:'This avatar is no longer on this computer.'};
 const when=(iso:string|null)=>{if(!iso)return '';const d=new Date(iso);if(Number.isNaN(d.getTime()))return '';const today=new Date();return d.toDateString()===today.toDateString()?d.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString(undefined,{day:'numeric',month:'short'});};
 
 /** The face of an agent: its avatar picture when it has one, else its letter. */
@@ -100,7 +100,7 @@ export function AvatarPage({client}:{client:SessionClient}){
   const dir=((pics[0] as File&{webkitRelativePath?:string}).webkitRelativePath||'').split('/')[0]||'Layer set';
   void act('Adding…',async()=>{await upload(a,{kind:'layers',label:dir.slice(0,80),layers:await Promise.all(pics.map(async f=>({name:f.name.slice(0,200),data:await encode(f)})))},dir);});
  }
- const pickFromGallery=(a:Agent,x:LibraryAvatar)=>act(`Getting ${x.name}…`,async()=>{const r=await call(a.id,{action:'use_library',avatar:x.id});setGallery(false);say(`${a.name} now uses ${x.name}`,undoTo(a,(r.previous as string|null)??null));});
+ const pickFromGallery=(a:Agent,x:LibraryAvatar)=>act(x.store?`Downloading ${x.name}…`:`Getting ${x.name}…`,async()=>{const r=await call(a.id,{action:'use_library',avatar:x.id});setGallery(false);say(`${a.name} now uses ${x.name}`,undoTo(a,(r.previous as string|null)??null));});
  const VIEW_WORDS:Record<AvatarView,string>={head:'Head',half:'Half',full:'Full'};
  const showAs=(a:Agent,v:AvatarView,before:AvatarView)=>void act('Changing…',async()=>{await call(a.id,{action:'view',view:v});say(`${a.name} shows ${v==='head'?'the head':v==='half'?'half the body':'the whole body'}`,()=>void act('Undoing…',async()=>{await call(a.id,{action:'view',view:before});}));});
  const use=(a:Agent,v:AvatarVersion)=>void act('Changing…',async()=>{const r=await call(a.id,{action:'use',version:v.id});say(`${a.name} uses “${v.label}” again`,undoTo(a,(r.previous as string|null)??null));});
@@ -189,7 +189,8 @@ export function AvatarGallery({client,agentName,current,busy,onPick,onOwnFile,on
       <Cover client={client} id={x.id}/>
       <span className="avg-name"><b dir="auto">{x.name}</b><small>{plural(x.expressions.length,'expression')}</small></span>
       <small className="avg-meta">{[GENDER_WORDS[x.gender],FRAMING_WORDS[x.framing]].filter(Boolean).join(' · ')} · {x.type==='3d'?'3D':'2D layers'} · {STYLE_WORDS[x.style]??x.style}</small>
-      {current===x.id&&<small className="avg-in-use">In use</small>}</button>)}
+      {current===x.id&&<small className="avg-in-use">In use</small>}
+      {x.store&&<span className="avg-store" title="From the Girru Store: downloaded when you use it" aria-label="From the Girru Store, downloaded when you use it"><UiIcon name="download" size={13}/></span>}</button>)}
    </div>
    <footer className="avg-foot"><span className="vs-muted">Our own avatars. Pick one: it is used at once, and Undo brings the old one back.</span>
     {!!items?.length&&<button type="button" className="link-button" onClick={onOwnFile}>Use my own file…</button>}

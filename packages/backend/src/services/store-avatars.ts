@@ -1,0 +1,157 @@
+/**
+ * Avatars from the Girru Store (AVATAR-STORE-01).
+ *
+ * The Store repository lists its avatars in avatars.json (never index.json: Girru versions before
+ * avatars refuse a kind they do not know). Each avatar lists every file with its size and SHA-256.
+ * Getting one downloads those files from avatars/<id>/, checks each in memory against the list, and
+ * only then writes them into the avatar library (<data>/avatar-library/avatars/<id>/) with one rename.
+ * Avatars are pictures and text only: no code runs, so they ask for no permissions.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { AvatarError, MAX_LAYER_BYTES, MAX_LAYER_SET_BYTES, sniffAvatarImage } from './agent-avatar.js';
+import { libraryRoot, parseAvatarManifest, type LibraryAvatar } from './avatar-library.js';
+import { storeBase, type PackageFile, type StorePackage } from './store-repo.js';
+import { captureReviewedFiles, downloadReviewedStoreFile, verifiedStoreFileBytes, writeVerifiedStoreFile, type PackageFetch } from './store-package-files.js';
+
+const ID = /^(?=[a-z0-9-]{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const HEX = /^[a-f0-9]{64}$/;
+const AVATAR_FILE = /^(?:avatar\.json|cover\.(?:webp|png)|LICENSE\.md|README\.md|layers\/(?:expressions\/)?[a-z0-9][a-z0-9_]{0,63}\.(?:png|webp))$/;
+const MAX_FILES = 200;
+const MAX_LIST_BYTES = 4 * 1024 * 1024;
+const MAX_AGE_MS = 6 * 3_600_000;
+const COVER_BYTES = 1024 * 1024;
+
+/** An avatar's file list as avatars.json gives it; anything outside these rules is refused. */
+export function parseAvatarPackage(raw: unknown): StorePackage {
+  const p = raw as { files?: unknown; sha256?: unknown };
+  if (!p || typeof p !== 'object' || !Array.isArray(p.files) || p.files.length < 1 || p.files.length > MAX_FILES || typeof p.sha256 !== 'string' || !HEX.test(p.sha256)) throw new TypeError('store avatar');
+  const seen = new Set<string>();
+  let total = 0;
+  const files: PackageFile[] = (p.files as Array<Record<string, unknown>>).map((f) => {
+    if (!f || typeof f.path !== 'string' || !AVATAR_FILE.test(f.path) || seen.has(f.path) || typeof f.sha256 !== 'string' || !HEX.test(f.sha256) || !Number.isSafeInteger(f.size) || (f.size as number) < 0) throw new TypeError('store avatar');
+    const limit = f.path === 'avatar.json' ? 64 * 1024 : f.path.startsWith('cover.') ? COVER_BYTES : f.path.endsWith('.md') ? 64 * 1024 : MAX_LAYER_BYTES;
+    if ((f.size as number) > limit) throw new TypeError('store avatar');
+    seen.add(f.path);
+    total += f.size as number;
+    return { path: f.path, sha256: f.sha256, size: f.size as number };
+  });
+  if (!seen.has('avatar.json') || total > MAX_LAYER_SET_BYTES + 2 * 1024 * 1024) throw new TypeError('store avatar');
+  return { files, sha256: p.sha256 };
+}
+
+export type StoreAvatar = LibraryAvatar & { package: StorePackage };
+type ListFetch = (url: string, init: { signal: AbortSignal; headers: Record<string, string> }) => Promise<{ ok: boolean; status: number; text(): Promise<string> }>;
+let cache: { at: number; base: string; items: StoreAvatar[] } | null = null;
+
+/** The Store's avatars (read at most every few hours; on a failed read, the last good list or none). */
+export async function readStoreAvatars(options: { fetch?: ListFetch; fresh?: boolean; now?: number } = {}): Promise<StoreAvatar[]> {
+  if ((process.env.GIRRU_STORE_REPO ?? '').trim().toLowerCase() === 'off') return [];
+  const now = options.now ?? Date.now(), base = storeBase();
+  if (cache && cache.base === base && !options.fresh && now - cache.at < MAX_AGE_MS) return cache.items;
+  try {
+    const get = options.fetch ?? (globalThis.fetch as unknown as ListFetch);
+    const res = await get(`${base}/avatars.json`, { signal: AbortSignal.timeout(8000), headers: { Accept: 'application/json', 'User-Agent': 'Girru' } });
+    if (res.status === 404) { cache = { at: now, base, items: [] }; return []; }
+    if (!res.ok) throw new Error(`status ${res.status}`);
+    const text = await res.text();
+    if (text.length > MAX_LIST_BYTES) throw new Error('too large');
+    const raw = JSON.parse(text) as { schema?: unknown; items?: unknown };
+    if (raw?.schema !== 1 || !Array.isArray(raw.items) || raw.items.length > 500) throw new Error('not an avatar list');
+    const items: StoreAvatar[] = [];
+    for (const x of raw.items as Array<Record<string, unknown>>) {
+      if (!x || typeof x !== 'object' || typeof x.id !== 'string' || !ID.test(x.id) || items.some((a) => a.id === x.id)) continue;
+      const avatar = parseAvatarManifest(x, x.id);
+      if (!avatar || !avatar.usable) continue;
+      try { items.push({ ...avatar, package: parseAvatarPackage(x.package) }); } catch { /* listed, not installable */ }
+    }
+    cache = { at: now, base, items };
+    return items;
+  } catch {
+    return cache?.base === base ? cache.items : [];
+  }
+}
+
+/** What the Store gave for an installed avatar (its version), or null for a kit put there by hand. */
+export function installedFromStore(id: string): { version: string } | null {
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(libraryRoot(), id, '.girru-store.json'), 'utf8')) as { source?: unknown; version?: unknown };
+    return raw?.source === 'store' && typeof raw.version === 'string' ? { version: raw.version } : null;
+  } catch { return null; }
+}
+
+async function listed(id: unknown): Promise<StoreAvatar> {
+  if (typeof id !== 'string' || !ID.test(id)) throw new AvatarError(400, 'invalid_avatar');
+  const item = (await readStoreAvatars()).find((a) => a.id === id);
+  if (!item) throw new AvatarError(404, 'no_avatar');
+  return item;
+}
+
+const covers = new Map<string, { type: string; data: string }>();
+/** The card picture of a Store avatar that is not on this computer yet (checked like every Store file). */
+export async function storeAvatarCover(id: unknown, get: PackageFetch = globalThis.fetch as unknown as PackageFetch): Promise<{ type: string; data: string }> {
+  const item = await listed(id);
+  const key = `${item.id}@${item.package.sha256}`;
+  const hit = covers.get(key);
+  if (hit) return hit;
+  const pkg = captureReviewedFiles(item.package, parseAvatarPackage);
+  const file = pkg.files.find((f) => f.path === 'cover.webp') ?? pkg.files.find((f) => f.path === 'cover.png');
+  if (!file) throw new AvatarError(404, 'no_picture');
+  const bytes = verifiedStoreFileBytes(await downloadReviewedStoreFile(file, `${storeBase()}/avatars/${item.id}/${file.path}`, get));
+  const type = sniffAvatarImage(bytes);
+  if (type !== 'image/webp' && type !== 'image/png') throw new AvatarError(404, 'no_picture');
+  if (covers.size > 100) covers.clear();
+  const out = { type, data: bytes.toString('base64') };
+  covers.set(key, out);
+  return out;
+}
+
+const running = new Map<string, Promise<LibraryAvatar>>();
+/** Gets an avatar from the Store into the library (or a newer version of it). One at a time per avatar. */
+export function installStoreAvatar(id: unknown, get?: PackageFetch): Promise<LibraryAvatar> {
+  const key = typeof id === 'string' ? id : '';
+  const busy = running.get(key);
+  if (busy) return busy;
+  const job = install(id, get).finally(() => running.delete(key));
+  if (key) running.set(key, job);
+  return job;
+}
+
+async function install(id: unknown, get: PackageFetch = globalThis.fetch as unknown as PackageFetch): Promise<LibraryAvatar> {
+  const item = await listed(id);
+  let pkg: Readonly<StorePackage>;
+  try { pkg = captureReviewedFiles(item.package, parseAvatarPackage); } catch { throw new AvatarError(502, 'store_unavailable', 'The Girru Store list for this avatar does not match its checksum.'); }
+  // 1. Every file, checked in memory against the reviewed size and SHA-256 before anything is written.
+  const base = `${storeBase()}/avatars/${item.id}`;
+  const files = [];
+  try { for (const file of pkg.files) files.push(await downloadReviewedStoreFile(file, `${base}/${file.path}`, get)); }
+  catch (error) { throw new AvatarError(502, 'store_unavailable', error instanceof Error ? error.message : 'The avatar could not be downloaded.'); }
+  // 2. Its manifest must be this avatar, at the version the list gives.
+  const manifest = files.find((f) => f.path === 'avatar.json')!;
+  let avatar: LibraryAvatar | null = null;
+  try { avatar = parseAvatarManifest(JSON.parse(verifiedStoreFileBytes(manifest).toString('utf8')), item.id); } catch { avatar = null; }
+  if (!avatar || !avatar.usable || avatar.version !== item.version) throw new AvatarError(502, 'store_unavailable', 'The avatar is not what the Girru Store lists.');
+  for (const f of files) {
+    if (!/\.(png|webp)$/.test(f.path)) continue;
+    const type = sniffAvatarImage(verifiedStoreFileBytes(f));
+    if (type !== (f.path.endsWith('.png') ? 'image/png' : 'image/webp')) throw new AvatarError(502, 'store_unavailable', 'A picture of the avatar is not the image its name says.');
+  }
+  // 3. Into the library: a new private folder, then one rename (the old version goes only after).
+  const root = libraryRoot();
+  fs.mkdirSync(root, { recursive: true, mode: 0o700 });
+  const incoming = fs.mkdtempSync(path.join(root, `.incoming-${item.id}-`));
+  try {
+    for (const f of files) writeVerifiedStoreFile(incoming, f);
+    fs.writeFileSync(path.join(incoming, '.girru-store.json'), JSON.stringify({ source: 'store', id: item.id, version: item.version, packageSha256: pkg.sha256 }), { mode: 0o600, flag: 'wx' });
+    const dest = path.join(root, item.id), old = path.join(root, `.old-${item.id}-${Date.now()}`);
+    const had = fs.existsSync(dest);
+    if (had) fs.renameSync(dest, old);
+    try { fs.renameSync(incoming, dest); } catch (error) { if (had) fs.renameSync(old, dest); throw error; }
+    fs.rmSync(old, { recursive: true, force: true });
+  } catch (error) {
+    fs.rmSync(incoming, { recursive: true, force: true });
+    if (error instanceof AvatarError) throw error;
+    throw new AvatarError(503, 'avatar_unavailable', 'The avatar could not be saved on this computer.');
+  }
+  return avatar;
+}

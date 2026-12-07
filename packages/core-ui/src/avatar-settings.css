@@ -104,7 +104,7 @@
 .avg-chip[aria-pressed="true"] { background: var(--row-active); color: var(--text); border-color: var(--accent); }
 .avg-sep { inline-size: 1px; block-size: 18px; background: var(--border); margin: 0 6px; }
 .avg-grid { flex: 1; min-block-size: 0; overflow: auto; padding: 4px 18px 18px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; align-content: start; }
-.avg-card { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; border-radius: 12px; border: 1px solid var(--border); background: var(--secondary); color: var(--text); text-align: start; box-shadow: none; }
+.avg-card { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; border-radius: 12px; border: 1px solid var(--border); background: var(--secondary); color: var(--text); text-align: start; box-shadow: none; }
 .avg-card:hover:not(:disabled) { border-color: var(--stroke-3, var(--border)); }
 .avg-card[aria-selected="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .avg-card:disabled { opacity: .55; }
@@ -112,6 +112,7 @@
 .avg-name { display: flex; align-items: baseline; gap: 6px; }
 .avg-name b { font-size: 13.5px; } .avg-name small, .avg-meta { font-size: 11.5px; color: var(--muted); }
 .avg-in-use { font-size: 11.5px; color: var(--success, #3fb950); }
+.avg-store { position: absolute; top: 8px; inset-inline-end: 8px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--surface-2, rgba(127,127,127,.18)); color: var(--text-muted, inherit); }
 .avg-empty { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 60px 20px; text-align: center; color: var(--muted); }
 .avg-empty b { color: var(--text); font-size: 14px; }
 .avg-foot { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-block-start: 1px solid var(--border); font-size: 12.5px; }
