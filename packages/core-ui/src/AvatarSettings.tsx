@@ -190,7 +190,7 @@ export function AvatarGallery({client,agentName,current,busy,onPick,onOwnFile,on
      :!shown.length?<p className="vs-muted">No avatar matches these filters.</p>
      :shown.map(x=><button type="button" role="option" key={x.id} className="avg-card" aria-selected={chosen===x.id} disabled={!x.usable} title={x.usable?x.summary||x.name:'Can’t be used yet'} onClick={()=>setChosen(x.id)} onDoubleClick={()=>x.usable&&onPick(x)}>
       <Cover client={client} id={x.id}/>
-      <span className="avg-name"><b dir="auto">{x.name}</b><small>{plural(x.expressions.length,'expression')}</small></span>
+      <span className="avg-name"><b dir="auto" title={x.name}>{x.name}</b><small>{plural(x.expressions.length,'expression')}</small></span>
       <small className="avg-meta">{[GENDER_WORDS[x.gender],FRAMING_WORDS[x.framing]].filter(Boolean).join(' · ')} · {x.type==='3d'?'3D':'2D layers'} · {STYLE_WORDS[x.style]??x.style}</small>
       {current===x.id&&<small className="avg-in-use">In use</small>}
       {x.store&&<span className="avg-store" title="From the Girru Store: downloaded when you use it" aria-label="From the Girru Store, downloaded when you use it"><UiIcon name="download" size={13}/></span>}</button>)}
