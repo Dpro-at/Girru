@@ -117,3 +117,19 @@ test('status says how the face talks: frames of its own talking video, or painte
  assert.equal(talkMode({kind:'picture'}),null);
  assert.match(workspaceAvatarDefinition.description,/next pause in its voice/);
 });
+
+test('start_avatar_design opens the "Make your own…" chat (confirmed, owner only) and sends nothing else',async()=>{
+ const {calls,backend}=fixture();
+ await assert.rejects(()=>workspaceAvatarTool({operation:'start_avatar_design',agentId:'mira'},backend),/confirmed/);
+ await assert.rejects(()=>workspaceAvatarTool({operation:'start_avatar_design',agentId:'mira',confirmed:true,path:'/tmp/photo.png'},backend),/not used/);
+ assert.equal(calls.length,0);
+ const ok=fixture();ok.backend.request=(orig=>async(method,path,body)=>method==='POST'?(ok.calls.push({method,path,body}),{conversation:{id:'c-123456789',title:'Avatar for Mira'}}):orig(method,path,body))(ok.backend.request);
+ const r=await workspaceAvatarTool({operation:'start_avatar_design',agentId:'mira',confirmed:true},ok.backend);
+ assert.deepEqual(posts(ok.calls),[{action:'design'}]);
+ assert.equal(ok.calls.find(c=>c.method==='POST').path,'/api/agents/mira/avatar');
+ assert.deepEqual(r.data,{conversationId:'c-123456789',title:'Avatar for Mira'});
+ assert.match(r.message,/nothing has been sent/);
+ assert.ok(workspaceAvatarDefinition.inputSchema.properties.operation.enum.includes('start_avatar_design'));
+ const member=fixture('member');
+ await assert.rejects(()=>workspaceAvatarTool({operation:'start_avatar_design',agentId:'mira',confirmed:true},member.backend),/owner/);
+});

@@ -22,6 +22,8 @@ export interface ChatRunContext {
   takeSteers?: () => string[];
   /** A notice shown in the chat (a tool result that tried to give orders, the chat summed up). */
   notice?: (code: string, text?: string) => void;
+  /** AVATAR-MAKE-01: pictures (saved with this chat) the agent shows in this reply. */
+  images?: (list: readonly { id: string; type: string; name: string }[]) => void;
   failed?: boolean;
   /** MEM-TRUST-01 Phase 0: where this reply's time goes (measurement only). */
   clock?: TurnClock;

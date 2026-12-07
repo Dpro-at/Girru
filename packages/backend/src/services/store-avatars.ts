@@ -17,7 +17,8 @@ import { captureReviewedFiles, downloadReviewedStoreFile, verifiedStoreFileBytes
 
 const ID = /^(?=[a-z0-9-]{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const HEX = /^[a-f0-9]{64}$/;
-const AVATAR_FILE = /^(?:avatar\.json|cover\.(?:webp|png)|LICENSE\.md|README\.md|layers\/(?:expressions\/)?[a-z0-9][a-z0-9_]{0,63}\.(?:png|webp)|layers\/talk\.json)$/;
+/** The files a Store avatar may hold (also the files a kit made in chat may hold, AVATAR-MAKE-01). */
+export const AVATAR_FILE = /^(?:avatar\.json|cover\.(?:webp|png)|LICENSE\.md|README\.md|layers\/(?:expressions\/)?[a-z0-9][a-z0-9_]{0,63}\.(?:png|webp)|layers\/talk\.json)$/;
 const MAX_FILES = 200;
 const MAX_LIST_BYTES = 4 * 1024 * 1024;
 const MAX_AGE_MS = 6 * 3_600_000;
