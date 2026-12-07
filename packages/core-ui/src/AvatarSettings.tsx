@@ -2,6 +2,7 @@
 // shows its face. Select one: its avatar shows large with one main action, Change…, which opens our
 // avatar gallery (from the Girru Store); picking one makes it the agent's avatar at once, with Undo.
 // Your own file (a 2D picture, a folder of 2D layers or a 3D model) and the versions are in ⋯.
+// AV15 (AVATAR-MAKE-01): “Make your own…” opens our normal chat with the Avatar designer skill and Codex chosen.
 // The voice has its own page (Settings › Voice).
 import {useCallback,useEffect,useRef,useState} from 'react';
 import type {DragEvent} from 'react';
@@ -62,7 +63,7 @@ const plural=(n:number,w:string)=>`${n} ${w}${n===1?'':'s'}`;
 export function avatarLine(x:{gender:string;framing:string;expressions:unknown[]}){return [GENDER_WORDS[x.gender],FRAMING_WORDS[x.framing],plural(x.expressions.length,'expression')].filter(Boolean).join(' · ');}
 
 /** Settings › Avatar (AV12). */
-export function AvatarPage({client}:{client:SessionClient}){
+export function AvatarPage({client,onOpenChat}:{client:SessionClient;/** AV15: open a chat in Chat (Make your own…). */onOpenChat?:(conversationId:string)=>void}){
  const [agents,setAgents]=useState<Agent[]|null>(null),[status,setStatus]=useState<Record<string,Status>>({}),[selected,setSelected]=useState('');
  const [busy,setBusy]=useState(''),[trying,setTrying]=useState(false),[failure,setFailure]=useState(''),[toast,setToast]=useState<Toast>(null),[drag,setDrag]=useState(false),[picked,setPicked]=useState('');
  const [gallery,setGallery]=useState(false),[versions,setVersions]=useState(false),[stage,setStage]=useState(false);
@@ -110,7 +111,10 @@ export function AvatarPage({client}:{client:SessionClient}){
  const remove=(a:Agent)=>void act('Removing…',async()=>{const r=await call(a.id,{action:'remove'});say(`${a.name} shows its letter again`,undoTo(a,(r.previous as string|null)??null));});
  const forget=(a:Agent,v:AvatarVersion)=>void act('Forgetting…',async()=>{const r=await call(a.id,{action:'forget',version:v.id});const was=r.wasInUse===true;
   say(`“${v.label}” forgotten`,()=>void act('Undoing…',async()=>{await call(a.id,{action:'bring_back',version:v.id});if(was)await call(a.id,{action:'use',version:v.id});}));setPicked('');});
- const agentItems=(a:Agent):MenuItem[]=>[{label:'Change…',icon:'person',run:()=>{setSelected(a.id);setGallery(true);}},'sep',{label:'Use my own file…',icon:'upload',run:()=>{setSelected(a.id);file.current?.click();}},{label:'Use a layer folder…',icon:'layers',run:()=>{setSelected(a.id);folder.current?.click();}},{label:'Versions…',icon:'history',disabled:!status[a.id]?.versions.length,run:()=>{setSelected(a.id);setVersions(true);}},'sep',{label:'Remove the avatar',icon:'close',disabled:!status[a.id]?.current,run:()=>remove(a)}];
+ // AV15: a new normal chat "Avatar for <agent>" with the Avatar designer skill and Codex; the result is used at once, with Undo there.
+ const makeOwn=(a:Agent)=>void act('Opening the chat…',async()=>{const r=await client.request({method:'POST',path:avatarPath(a.id),body:{action:'design'}} as never);const id=(r.body as {conversation?:{id?:string}}|null)?.conversation?.id;
+  if(r.status!==201||!id)throw Error('The chat could not be opened. Try again.');setGallery(false);onOpenChat?.(id);});
+ const agentItems=(a:Agent):MenuItem[]=>[{label:'Change…',icon:'person',run:()=>{setSelected(a.id);setGallery(true);}},...(onOpenChat?[{label:'Make your own…',icon:'sparkle' as const,run:()=>{setSelected(a.id);makeOwn(a);}}]:[]),'sep',{label:'Use my own file…',icon:'upload',run:()=>{setSelected(a.id);file.current?.click();}},{label:'Use a layer folder…',icon:'layers',run:()=>{setSelected(a.id);folder.current?.click();}},{label:'Versions…',icon:'history',disabled:!status[a.id]?.versions.length,run:()=>{setSelected(a.id);setVersions(true);}},'sep',{label:'Remove the avatar',icon:'close',disabled:!status[a.id]?.current,run:()=>remove(a)}];
  const versionItems=(a:Agent,v:AvatarVersion):MenuItem[]=>[{label:'Use this version',icon:'check',disabled:st?.current?.id===v.id,run:()=>use(a,v)},'sep',{label:'Forget',icon:'trash',danger:true,run:()=>forget(a,v)}];
  function listKeys(e:React.KeyboardEvent){if(!agents?.length||!['ArrowDown','ArrowUp'].includes(e.key))return;e.preventDefault();const i=agents.findIndex(a=>a.id===selected),n=agents[Math.max(0,Math.min(agents.length-1,i+(e.key==='ArrowDown'?1:-1)))];setSelected(n.id);setPicked('');setVersions(false);list.current?.querySelector<HTMLButtonElement>(`[data-id="${CSS.escape(n.id)}"]`)?.focus();}
  const onDrop=(e:DragEvent)=>{e.preventDefault();setDrag(false);if(agent)chooseFiles(agent,[...e.dataTransfer.files]);};
@@ -148,7 +152,7 @@ export function AvatarPage({client}:{client:SessionClient}){
   <input ref={file} type="file" hidden aria-label="Choose an avatar file" accept={AVATAR_FILE_ACCEPT} onChange={e=>{const fs=[...(e.target.files??[])];e.target.value='';setFailure('');if(agent)chooseFiles(agent,fs);}}/>
   <input ref={folder} type="file" hidden aria-label="Choose a layer folder" multiple {...{webkitdirectory:''} as Record<string,string>} onChange={e=>{const fs=[...(e.target.files??[])];e.target.value='';setFailure('');if(agent)chooseLayers(agent,fs);}}/>
   {failure&&<p className="vs-failure" role="alert">{failure}</p>}
-  {gallery&&agent&&<AvatarGallery client={client} agentName={agent.name} current={cur?.info?.source??null} busy={busy} onPick={x=>pickFromGallery(agent,x)} onOwnFile={()=>{setGallery(false);file.current?.click();}} onClose={()=>setGallery(false)}/>}
+  {gallery&&agent&&<AvatarGallery client={client} agentName={agent.name} current={cur?.info?.source??null} busy={busy} onPick={x=>pickFromGallery(agent,x)} onOwnFile={()=>{setGallery(false);file.current?.click();}} onMakeOwn={onOpenChat?()=>makeOwn(agent):undefined} onClose={()=>setGallery(false)}/>}
   {stage&&agent&&<AvatarStage client={client} agentId={agent.id} name={agent.name} onClose={()=>setStage(false)}/>}
   <ContextMenu menu={menu.menu} onClose={menu.close}/>
   <Notice toast={toast} onUndo={()=>{const t=toast?.then;setToast(null);t?.();}} onDone={id=>setToast(t=>t?.id===id?null:t)}/>
@@ -165,7 +169,7 @@ function Cover({client,id}:{client:SessionClient;id:string}){
 }
 type Filter={gender:string;framing:string;style:string};
 /** AV12 a: our avatars from the Girru Store, with filters; one main button. */
-export function AvatarGallery({client,agentName,current,busy,onPick,onOwnFile,onClose}:{client:SessionClient;agentName:string;current:string|null;busy:string;onPick:(x:LibraryAvatar)=>void;onOwnFile:()=>void;onClose:()=>void}){
+export function AvatarGallery({client,agentName,current,busy,onPick,onOwnFile,onMakeOwn,onClose}:{client:SessionClient;agentName:string;current:string|null;busy:string;onPick:(x:LibraryAvatar)=>void;onOwnFile:()=>void;/** AV15: opens our chat with the Avatar designer. */onMakeOwn?:()=>void;onClose:()=>void}){
  const [items,setItems]=useState<LibraryAvatar[]|null>(null),[failed,setFailed]=useState(false),[chosen,setChosen]=useState(''),[search,setSearch]=useState('');
  const [filter,setFilter]=useState<Filter>({gender:'',framing:'',style:''});
  useEffect(()=>{let alive=true;void client.request({method:'GET',path:'/api/avatar-library'} as never).then(r=>{if(!alive)return;if(r.status!==200){setFailed(true);setItems([]);return;}setItems(((r.body as {avatars?:LibraryAvatar[]})?.avatars??[]));}).catch(()=>{if(alive){setFailed(true);setItems([]);}});return()=>{alive=false;};},[client]);
@@ -196,6 +200,7 @@ export function AvatarGallery({client,agentName,current,busy,onPick,onOwnFile,on
       {x.store&&<span className="avg-store" title="From the Girru Store: downloaded when you use it" aria-label="From the Girru Store, downloaded when you use it"><UiIcon name="download" size={13}/></span>}</button>)}
    </div>
    <footer className="avg-foot"><span className="vs-muted">Our own avatars. Pick one: it is used at once, and Undo brings the old one back.</span>
+    {onMakeOwn&&<button type="button" className="link-button avg-make" title="Make your own avatar from a photo, in chat" disabled={!!busy} onClick={onMakeOwn}><UiIcon name="sparkle" size={13}/>Make your own…</button>}
     {!!items?.length&&<button type="button" className="link-button" onClick={onOwnFile}>Use my own file…</button>}
     {!!items?.length&&<button type="button" className="primary" disabled={!pick||!pick.usable||!!busy} onClick={()=>pick&&onPick(pick)}>{busy||'Use this avatar'}</button>}</footer>
   </div>

@@ -763,6 +763,11 @@ button.status-item:hover { background:var(--row-hover); color:var(--text); }
 .app-shell .user-images { display:flex; flex-wrap:wrap; gap:6px; margin-block-start:6px; }
 .app-shell .user-image { max-inline-size:220px; max-block-size:160px; border-radius:8px; object-fit:cover; }
 .app-shell .user-image.placeholder { display:grid; place-items:center; inline-size:60px; block-size:44px; background:var(--subtle); color:var(--text-3); }
+/* AVATAR-MAKE-01: pictures in a reply, each with its name under it (Like this, Realistic, Full body…). */
+.app-shell .reply-images { gap:10px; margin-block:8px; }
+.app-shell .reply-images figure { margin:0; display:flex; flex-direction:column; align-items:center; gap:4px; }
+.app-shell .reply-images .user-image { max-inline-size:180px; max-block-size:240px; object-fit:contain; background:var(--subtle); }
+.app-shell .reply-images figcaption { font-size:11.5px; color:var(--text-3); }
 .app-shell .task-waits { color:var(--needs); }
 .app-shell .moment-summary { white-space:pre-wrap; max-block-size:16rem; overflow:auto; font-size:12.5px; color:var(--text-2); }
 /* Line counts only: green added, red removed (readable on light and dark). */
