@@ -1,7 +1,7 @@
 // AVATAR-01 board AV11 (approved by the owner 2026-12-06): a click on an agent's face fills the window
 // between the top bar and the footer: the face big in the middle, its expressions in the right side
 // panel. A click on an expression shows it; "Try talking" makes the face talk in it. Esc or × goes back.
-// AV13: when the kit has hand poses, a Hands list below swaps the arms (rest, think, point, wave, explain).
+// AV13: when the kit has hand poses, a Hands list below swaps the arms (rest, think, point, wave, explain, clap, ok).
 // Nothing is saved: it is a look, not a setting. It is drawn inside the app shell so it keeps the theme.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
@@ -23,7 +23,7 @@ export function stageExpressions(parts: readonly string[] = [], info?: { express
   return [{ id: 'normal', label: 'Normal' }, ...AVATAR_EXPRESSIONS.filter(e => parts.includes(e)).map(id => ({ id, label: labels.get(id) || title(id) }))];
 }
 
-const HAND_WORDS: Record<string, string> = { rest: 'Rest', think: 'Think', point: 'Point', wave: 'Wave', explain: 'Explain' };
+const HAND_WORDS: Record<string, string> = { rest: 'Rest', think: 'Think', point: 'Point', wave: 'Wave', explain: 'Explain', clap: 'Clap', ok: 'OK' };
 /** The hand poses this avatar can show: rest plus each pose the kit draws at least one arm for. */
 export function stageGestures(parts: readonly string[] = []): Expression[] {
   const poses = AVATAR_GESTURES.filter(g => parts.includes(`${g}_arm_left`) || parts.includes(`${g}_arm_right`) || parts.includes(`${g}_clip`));

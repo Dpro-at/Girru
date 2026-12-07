@@ -105,3 +105,8 @@ test('AV13: show_gesture needs no confirmation and a known pose',async()=>{
  await assert.rejects(()=>workspaceAvatarTool({operation:'show_gesture',agentId:'mira',gesture:'salute'},backend),/gesture/);
  assert.deepEqual(calls.filter(c=>c.method==='POST').map(c=>c.body),[{action:'gesture',gesture:'wave',seconds:3},{action:'gesture',gesture:null}]);
 });
+
+test('show_gesture knows clap and ok',async()=>{
+ const backend={request:async(method,path,body)=>path==='/api/auth/me'?{user:{role:'owner',status:'active'}}:{gesture:body.gesture,gestureUntil:'2026-12-07T20:00:00.000Z'}};
+ for(const g of ['clap','ok']) assert.equal((await workspaceAvatarTool({operation:'show_gesture',agentId:'mira',gesture:g},backend)).data.gesture,g);
+});

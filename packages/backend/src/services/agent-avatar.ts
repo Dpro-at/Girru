@@ -41,7 +41,7 @@ export const EXPRESSIONS = ['smile', 'happy', 'laugh', 'thinking', 'surprised', 
  * Hand poses (AV13): each replaces the rest arms with `<pose>_arm_left` / `<pose>_arm_right` (either may be
  * missing: that arm stays at rest). `rest` is the kit's own `arm_left` / `arm_right`.
  */
-export const GESTURES = ['think', 'point', 'wave', 'explain'] as const;
+export const GESTURES = ['think', 'point', 'wave', 'explain', 'clap', 'ok'] as const;
 /**
  * Optional parts. Full-body kits (a tall canvas, AV14) add `legs`, `arm_left` and `arm_right` (viewer's left/right;
  * the body is painted whole under them). `<id>_mouth` is an expression's own mouth at rest; while talking the

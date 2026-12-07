@@ -21,7 +21,7 @@ export const AVATAR_BODY_LIMIT = b64len(Math.max(AVATAR_MODEL_BYTES, AVATAR_LAYE
 /** How much of the avatar shows; full only when the avatar has a full-body view. */
 export const AVATAR_VIEWS = ['head', 'half', 'full'];
 /** Hand poses (rest is the kit's own arms). */
-export const AVATAR_GESTURES = ['think', 'point', 'wave', 'explain'];
+export const AVATAR_GESTURES = ['think', 'point', 'wave', 'explain', 'clap', 'ok'];
 export const AVATAR_EXPRESSIONS = ['smile', 'happy', 'laugh', 'thinking', 'surprised', 'shy', 'sad', 'worried', 'angry', 'wink'];
 const GENDERS = ['girl', 'boy', 'none'], FRAMINGS = ['full-body', 'half-body', 'head'], STYLES = ['painted-3d', 'anime', 'flat-2d', 'realistic', 'pixel'], TYPES = ['2d-layers', '2d-picture', '3d'];
 const libraryId = x => typeof x === 'string' && /^(?=[a-z0-9-]{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/.test(x);

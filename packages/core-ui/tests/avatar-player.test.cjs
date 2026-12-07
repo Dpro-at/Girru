@@ -181,6 +181,7 @@ test('motion clip: one animated picture per gesture, its play time read from the
  const {webpClipSeconds}=require('../src/AvatarFace.tsx');
  const {AVATAR_PARTS}=require('../src/agent-avatar-contract.js');
  assert.ok(AVATAR_PARTS.includes('wave_clip'));
+ for(const g of ['clap','ok']) assert.ok(AVATAR_PARTS.includes(`${g}_clip`),g);
  const chunk=(id,payload)=>{const b=Buffer.alloc(8+payload.length+(payload.length&1));b.write(id,0,'latin1');b.writeUInt32LE(payload.length,4);payload.copy(b,8);return b;};
  const anmf=ms=>{const p=Buffer.alloc(16);p.writeUIntLE(ms,12,3);return chunk('ANMF',p);};
  const webp=parts=>{const body=Buffer.concat([Buffer.from('WEBP','latin1'),...parts]);const h=Buffer.alloc(8);h.write('RIFF',0,'latin1');h.writeUInt32LE(body.length,4);return new Uint8Array(Buffer.concat([h,body]));};

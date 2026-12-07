@@ -134,6 +134,10 @@ test('AV13: hand poses are kit parts; a pose shows for a while and goes back to 
   assert.deepEqual(av.gesturesOf(['wave_arm_right', 'think_arm_left', 'body']), ['think', 'wave']);
   assert.equal(av.layerPart('wave_clip.webp'), 'wave_clip');
   assert.deepEqual(av.gesturesOf(['wave_clip', 'body']), ['wave'], 'a motion clip alone makes the gesture');
+  assert.deepEqual(av.gesturesOf(['clap_clip', 'ok_clip', 'body']), ['clap', 'ok']);
+  assert.equal(av.showGesture('mira', 'clap', 4).gesture, 'clap');
+  assert.equal(av.showGesture('mira', 'ok', 4).gesture, 'ok');
+  assert.equal(av.showGesture('mira', 'rest').gesture, null);
   assert.equal(av.showGesture('mira', 'wave', 5).gesture, 'wave');
   assert.equal(av.gestureNow('mira').gesture, 'wave');
   assert.equal(av.showGesture('mira', 'rest').gesture, null);
