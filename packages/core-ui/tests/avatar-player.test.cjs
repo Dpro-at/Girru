@@ -188,4 +188,12 @@ test('motion clip: one animated picture per gesture, its play time read from the
  assert.equal(webpClipSeconds(webp([chunk('VP8X',Buffer.alloc(10)),chunk('ANIM',Buffer.alloc(6)),anmf(83),anmf(83),anmf(84)])),0.25);
  assert.equal(webpClipSeconds(webp([chunk('VP8 ',Buffer.alloc(9))])),null,'a still picture is not a clip');
  assert.equal(webpClipSeconds(new Uint8Array(Buffer.from('not a picture'))),null);
+ assert.ok(AVATAR_PARTS.includes('clip_rest'),'a clip kit may carry its rest frame');
+ const {retimeWebp}=require('../src/AvatarFace.tsx');
+ const clip=webp([chunk('VP8X',Buffer.alloc(10)),chunk('ANIM',Buffer.alloc(6)),anmf(500),anmf(84),anmf(84),anmf(500)]);
+ const fast=retimeWebp(clip,1.2);
+ assert.equal(fast.length,clip.length,'only durations change');
+ assert.ok(Math.abs(webpClipSeconds(fast)-(0.5+0.07+0.07+0.5))<1e-9,'middle frames quicker, the rest hold at both ends kept');
+ assert.equal(webpClipSeconds(clip),1.168,'the source is not changed');
+ assert.equal(retimeWebp(clip,1),clip);
 });

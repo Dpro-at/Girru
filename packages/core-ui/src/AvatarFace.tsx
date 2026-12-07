@@ -169,10 +169,17 @@ function LayerPlayer({ images, agentId, size, talking, mood, gesture, view, view
   const talkingNow = talking === 'preview' || (talking === 'voice' && live.speaking && (!live.agentId || live.agentId === agentId));
   const auto = useTalkGestures(images, talkingNow && !gesture && view !== 'small' && view !== 'head');
   const wanted = gesture || auto || null;
-  const clip = useMotionClip(images, wanted);
+  // Clip mode (AVATAR-MOTION-REST-01): a kit whose clips come with their own rest frame (`clip_rest`) shows that
+  // frame while still, so a clip starts and ends on the same pixels. Speech, expressions and drawn poses keep the
+  // painted layers: the painted mouth fits the painted face, not the face in the video. So the gestures the face
+  // makes by itself while talking use the painted frames there; a clip plays only when a gesture is asked for.
+  const clipRest = has('clip_rest') && Object.keys(images).some(k => k.endsWith('_clip'));
+  const clipWanted = wanted && has(`${wanted}_clip`) && (gesture || !clipRest) ? wanted : null;
+  const clip = useMotionClip(images, clipWanted);
   const backdrop = useClipBackdrop(images);
   // A gesture drawn as a motion clip does not also move the painted arms.
-  const pose = usePoseFrames(images, wanted && !has(`${wanted}_clip`) ? wanted : undefined);
+  const pose = usePoseFrames(images, wanted && !clipWanted ? wanted : undefined);
+  const still = clipRest && !clip.ready && !talkingNow && !mood && !pose.gesture;
   const arm = (p: 'arm_left' | 'arm_right') => {
     if (pose.gesture === 'ready') return has(`ready_${p}`) ? `ready_${p}` : p;
     if (pose.gesture && pose.frame > 0) { const f = `${pose.gesture}_${p}_${pose.frame}`; if (has(f)) return f; }
@@ -183,16 +190,18 @@ function LayerPlayer({ images, agentId, size, talking, mood, gesture, view, view
   const layer = (part: string | null, extra = '') => part && images[part] ? <img key={part} className={`avatar-layer avatar-layer-${part} ${extra}`} src={images[part]} alt="" draggable={false} /> : null;
   return <span className={`avatar-face avatar-player ${className ?? ''}`} style={{ inlineSize: size, blockSize: size, ...(backdrop ? { background: backdrop } : {}) }} data-speaking={moving || undefined} data-mood={mood || undefined} data-gesture={(clip.ready ? wanted : pose.gesture) || undefined} data-clip={clip.ready || undefined} data-view={shown} data-tall={shape && shape.aspect < 0.75 || undefined}>
     <span className="avatar-head" style={place ? { inset: 'auto', ...place } : undefined}>
-      {clip.ready ? null : <>
+      {clip.ready || still ? null : <>
         {BACK.map(p => p === 'arm_left' || p === 'arm_right' ? (overFace ? null : layer(arm(p))) : layer(p))}
         {overFace && layer(arm('arm_left'))}
         {overFace && layer(arm('arm_right'))}
         {layer(eyes)}
         {layer(eyes === 'eyes_open' && has('iris') ? 'iris' : null, 'avatar-iris')}
       </>}
-      {/* The motion clip draws the whole figure (its own eyes included); only the talking mouth goes over it. */}
+      {still && layer('clip_rest')}
+      {/* The motion clip draws the whole figure (its own eyes included); only the talking mouth goes over it, and
+          not in clip mode, where the video face differs from the painted one. */}
       {clip.src && <img key={clip.src.slice(0, 48)} className="avatar-layer avatar-layer-clip" src={clip.src} alt="" draggable={false} onLoad={clip.loaded} style={clip.ready ? undefined : { opacity: 0 }} />}
-      {clip.ready ? (moving ? layer(mouthLayer) : null) : <>
+      {clip.ready ? (moving && !clipRest ? layer(mouthLayer) : null) : still ? null : <>
         {layer(mouthLayer)}
         {layer(expression)}
         {layer('glasses')}
@@ -222,6 +231,44 @@ export function webpClipSeconds(bytes: Uint8Array): number | null {
   }
   return frames > 1 && ms > 0 ? ms / 1000 : null;
 }
+/**
+ * The same animated WebP played `factor` times faster: every frame is kept, only the frame durations shrink. The
+ * first and last frames (the rest hold) keep their length. Returns the bytes unchanged when nothing applies.
+ */
+export function retimeWebp(bytes: Uint8Array, factor: number): Uint8Array {
+  if (!(factor > 0) || factor === 1 || bytes.length < 12 || String.fromCharCode(...bytes.subarray(8, 12)) !== 'WEBP') return bytes;
+  const at: number[] = [];
+  for (let i = 12; i + 8 <= bytes.length;) {
+    const id = String.fromCharCode(...bytes.subarray(i, i + 4)), size = (bytes[i + 4]! | bytes[i + 5]! << 8 | bytes[i + 6]! << 16 | bytes[i + 7]! << 24) >>> 0;
+    if (id === 'ANMF' && size >= 16 && i + 23 <= bytes.length) at.push(i + 20);
+    i += 8 + size + (size & 1);
+  }
+  if (at.length < 3) return bytes;
+  const out = bytes.slice();
+  for (const o of at.slice(1, -1)) {
+    const ms = out[o]! | out[o + 1]! << 8 | out[o + 2]! << 16, next = Math.max(20, Math.round(ms / factor));
+    out[o] = next & 255; out[o + 1] = next >> 8 & 255; out[o + 2] = next >> 16 & 255;
+  }
+  return out;
+}
+/** How much faster than recorded each motion clip plays (Mohamed 2026-12-07: a little quicker, rest kept). */
+export const CLIP_SPEED: Record<string, number> = { wave: 1.15, clap: 1.15, ok: 1.2, point: 1.2, explain: 1.2, think: 1.2 };
+const retimed = new Map<string, string>();
+const clipAtSpeed = (src: string, factor: number) => {
+  if (factor === 1) return src;
+  const key = `${factor}:${src.length}:${src.slice(-64)}`;
+  const hit = retimed.get(key); if (hit) return hit;
+  let out = src;
+  try {
+    const comma = src.indexOf(','), raw = atob(src.slice(comma + 1)), bytes = new Uint8Array(raw.length);
+    for (let k = 0; k < raw.length; k++) bytes[k] = raw.charCodeAt(k);
+    const fast = retimeWebp(bytes, factor);
+    let bin = ''; for (let k = 0; k < fast.length; k += 0x8000) bin += String.fromCharCode(...fast.subarray(k, k + 0x8000));
+    out = `${src.slice(0, comma + 1)}${btoa(bin)}`;
+  } catch { out = src; }
+  retimed.set(key, out); if (retimed.size > 12) retimed.delete(retimed.keys().next().value as string);
+  return out;
+};
 const clipTimes = new Map<string, number | null>();
 const clipSeconds = (src: string) => {
   if (clipTimes.has(src)) return clipTimes.get(src)!;
@@ -240,7 +287,7 @@ const clipSeconds = (src: string) => {
  * corner pixel becomes the avatar's backdrop, so the still layers and the clip sit on one colour with no jump.
  */
 function useClipBackdrop(images: Record<string, string>): string | null {
-  const src = Object.keys(images).filter(k => k.endsWith('_clip')).sort().map(k => images[k])[0] ?? null;
+  const src = images.clip_rest ?? Object.keys(images).filter(k => k.endsWith('_clip')).sort().map(k => images[k])[0] ?? null;
   const [colour, setColour] = useState<string | null>(null);
   useEffect(() => {
     setColour(null);
@@ -262,7 +309,8 @@ function useClipBackdrop(images: Record<string, string>): string | null {
   return colour;
 }
 function useMotionClip(images: Record<string, string>, gesture: string | null): { src: string | null; ready: boolean; loaded: () => void } {
-  const src = gesture ? images[`${gesture}_clip`] ?? null : null;
+  const raw = gesture ? images[`${gesture}_clip`] ?? null : null;
+  const src = raw && gesture ? clipAtSpeed(raw, CLIP_SPEED[gesture] ?? 1.15) : null;
   const [play, setPlay] = useState<{ src: string; ready: boolean } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const count = useRef(0), seconds = useRef(0);
