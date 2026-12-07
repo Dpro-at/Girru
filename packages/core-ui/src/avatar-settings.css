@@ -103,13 +103,17 @@
 .avg-chip { block-size: 26px; padding: 0 11px; border-radius: 13px; font-size: 12.5px; background: transparent; border: 1px solid var(--border); color: var(--muted); box-shadow: none; }
 .avg-chip[aria-pressed="true"] { background: var(--row-active); color: var(--text); border-color: var(--accent); }
 .avg-sep { inline-size: 1px; block-size: 18px; background: var(--border); margin: 0 6px; }
-.avg-grid { flex: 1; min-block-size: 0; overflow: auto; padding: 4px 18px 18px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; align-content: start; }
-.avg-card { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; border-radius: 12px; border: 1px solid var(--border); background: var(--secondary); color: var(--text); text-align: start; box-shadow: none; }
+.avg-grid { flex: 1; min-block-size: 0; overflow: auto; padding: 4px 18px 18px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); grid-auto-rows: max-content; gap: 12px; align-content: start; }
+.avg-card { position: relative; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; min-inline-size: 0; gap: 6px; padding: 8px; border-radius: 12px; border: 1px solid var(--border); background: var(--secondary); color: var(--text); text-align: start; box-shadow: none; }
 .avg-card:hover:not(:disabled) { border-color: var(--stroke-3, var(--border)); }
 .avg-card[aria-selected="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .avg-card:disabled { opacity: .55; }
-.avg-cover { inline-size: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; background: var(--surface); display: grid; place-items: center; color: var(--muted); }
-.avg-name { display: flex; align-items: baseline; gap: 6px; }
+.avg-cover { flex: none; inline-size: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; background: var(--surface); display: grid; place-items: center; color: var(--muted); }
+.avg-name { display: flex; align-items: baseline; gap: 6px; min-inline-size: 0; }
+/* One line. The name comes first: the count gives way ("…") before the name does; a name too long for the card
+   ends in "…" too, with the full name in the tooltip. */
+.avg-name b { flex: none; max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.avg-name small { flex: 1 1 0; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .avg-name b { font-size: 13.5px; } .avg-name small, .avg-meta { font-size: 11.5px; color: var(--muted); }
 .avg-in-use { font-size: 11.5px; color: var(--success, #3fb950); }
 .avg-store { position: absolute; top: 8px; inset-inline-end: 8px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--surface-2, rgba(127,127,127,.18)); color: var(--text-muted, inherit); }
