@@ -10,7 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { AvatarError, MAX_LAYER_BYTES, MAX_LAYER_SET_BYTES, sniffAvatarImage } from './agent-avatar.js';
-import { libraryRoot, parseAvatarManifest, type LibraryAvatar } from './avatar-library.js';
+import { inLibrary, libraryRoot, parseAvatarManifest, type LibraryAvatar } from './avatar-library.js';
 import { storeBase, type PackageFile, type StorePackage } from './store-repo.js';
 import { captureReviewedFiles, downloadReviewedStoreFile, verifiedStoreFileBytes, writeVerifiedStoreFile, type PackageFetch } from './store-package-files.js';
 
@@ -75,7 +75,7 @@ export async function readStoreAvatars(options: { fetch?: ListFetch; fresh?: boo
 /** What the Store gave for an installed avatar (its version), or null for a kit put there by hand. */
 export function installedFromStore(id: string): { version: string } | null {
   try {
-    const raw = JSON.parse(fs.readFileSync(path.join(libraryRoot(), id, '.girru-store.json'), 'utf8')) as { source?: unknown; version?: unknown };
+    const raw = JSON.parse(fs.readFileSync(path.join(inLibrary(id), '.girru-store.json'), 'utf8')) as { source?: unknown; version?: unknown };
     return raw?.source === 'store' && typeof raw.version === 'string' ? { version: raw.version } : null;
   } catch { return null; }
 }
@@ -139,11 +139,12 @@ async function install(id: unknown, get: PackageFetch = globalThis.fetch as unkn
   // 3. Into the library: a new private folder, then one rename (the old version goes only after).
   const root = libraryRoot();
   fs.mkdirSync(root, { recursive: true, mode: 0o700 });
-  const incoming = fs.mkdtempSync(path.join(root, `.incoming-${item.id}-`));
+  const incoming = fs.mkdtempSync(path.join(path.resolve(root), `.incoming-${item.id}-`));
+  if (path.dirname(incoming) !== path.resolve(root)) throw new AvatarError(400, 'invalid_avatar');
   try {
     for (const f of files) writeVerifiedStoreFile(incoming, f);
     fs.writeFileSync(path.join(incoming, '.girru-store.json'), JSON.stringify({ source: 'store', id: item.id, version: item.version, packageSha256: pkg.sha256 }), { mode: 0o600, flag: 'wx' });
-    const dest = path.join(root, item.id), old = path.join(root, `.old-${item.id}-${Date.now()}`);
+    const dest = inLibrary(item.id), old = inLibrary(`.old-${item.id}-${Date.now()}`);
     const had = fs.existsSync(dest);
     if (had) fs.renameSync(dest, old);
     try { fs.renameSync(incoming, dest); } catch (error) { if (had) fs.renameSync(old, dest); throw error; }

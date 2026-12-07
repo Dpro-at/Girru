@@ -119,7 +119,13 @@ async function entry(id: unknown, lang = 'en'): Promise<{ dir: string; avatar: L
   if (typeof id !== 'string' || !ID.test(id)) throw new AvatarError(400, 'invalid_avatar');
   const avatar = (await listLibrary(lang)).find(a => a.id === id);
   if (!avatar) throw new AvatarError(404, 'no_avatar');
-  return { dir: path.join(libraryRoot(), id), avatar };
+  return { dir: inLibrary(avatar.id), avatar };
+}
+/** An avatar's folder: always one level inside the library (the name comes from the folder listing). */
+export function inLibrary(name: string): string {
+  const root = path.resolve(libraryRoot()), dir = path.resolve(root, name);
+  if (!dir.startsWith(root + path.sep) || path.dirname(dir) !== root) throw new AvatarError(400, 'invalid_avatar');
+  return dir;
 }
 const store = () => import('./store-avatars.js');
 
