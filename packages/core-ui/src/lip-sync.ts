@@ -58,7 +58,8 @@ export function nextVisemeMouth(prev: Mouth, viseme: Viseme, level: number, dt: 
   const open = Math.max(0, Math.min(1, prev.open + (target - prev.open) * k));
   // Silence shuts the mouth; while talking, every sound shows its own picture (m/b/p pressed lips included).
   const want: MouthShape = viseme === 'rest' || (loud === 0 && open < 0.15) ? 'closed' : visemeShape(viseme);
-  return { open, shape: want !== prev.shape && held < MIN_SHAPE_SECONDS ? prev.shape : want };
+  // Pressed lips (m, b, p) never wait: a missed closure is the most visible lip-sync fault (Mohamed 2026-12-07).
+  return { open, shape: want !== prev.shape && want !== 'mbp' && held < MIN_SHAPE_SECONDS ? prev.shape : want };
 }
 
 /** A vowel the text does not write: its look comes from where the sound sits (low = round, high = e/i). */

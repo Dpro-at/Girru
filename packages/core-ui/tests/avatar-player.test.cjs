@@ -117,6 +117,7 @@ test('lips close on m/b/p and in silence, pictures never flicker, the preview sp
  assert.equal(n.shape,'closed','silence shuts it');
  assert.equal(ls.nextVisemeMouth({open:0.5,shape:'open'},'o',0.8,1/60,0.02).shape,'open','held until the minimum time');
  assert.equal(ls.nextVisemeMouth({open:0.5,shape:'open'},'o',0.8,1/60,0.06).shape,'round');
+ assert.equal(ls.nextVisemeMouth({open:0.5,shape:'wide'},'mbp',0.8,1/60,0.02).shape,'mbp','pressed lips show at once, even right after another shape');
  const seen=new Set();for(let t=0;t<8;t+=0.02)seen.add(ls.previewViseme(t));
  for(const v of ['mbp','a','e','o','l','rest'])assert.ok(seen.has(v),`preview has ${v}`);
 });
