@@ -21,7 +21,7 @@ Payload measurements below use the same local Node, dependency tree and native-p
 
 The final payload is 40,719,127 bytes smaller than B2 and 59.6% smaller than A. These are local measurements, pending published CI and native platform acceptance.
 
-## [1.4.8]
+## [1.4.8] - 2026-12-02
 
 - **Tag with @ again.** Type @ in a chat to see your agents, then your departments. Tagging a department sends the message to its head, and the tagged agent answers in the same chat, even in a meeting it was not part of.
 - **Chat, Meeting and Code** sit in the title bar, with Back and Forward; the chat sidebar shows places, projects and meetings on their own.
@@ -32,7 +32,7 @@ The final payload is 40,719,127 bytes smaller than B2 and 59.6% smaller than A. 
 - **Setup and sign-up** are quieter, the setup terminal opens in a side panel, and a workspace that cannot be prepared shows a clear page instead of waiting.
 - Security fixes in the build tools and backend libraries.
 
-## [1.4.6]
+## [1.4.6] - 2026-12-01
 
 - **⌘K finds memories** by meaning, in any language, from anywhere in the app; a project opens straight on its own memories.
 - **A number for every memory.** Each line Girru writes into your project files carries the memory's number, and **Where it appears** lists every file that holds it and whether each copy is current.

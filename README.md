@@ -54,6 +54,26 @@ Girru is an open-source workspace that brings your AI agents, projects, tools, a
 
 [🌐 Website](https://girru.dev/) · [🧩 Store](https://github.com/Dpro-at/girru-store) · [✅ Features](FEATURES.md) · [📜 Changelog](https://girru.dev/changelog/) · [🤝 Contribute](CONTRIBUTING.md)
 
+<table>
+  <tr>
+    <td align="center" width="33%"><a href="https://github.com/Dpro-at/Girru/blob/main/FEATURES.md#-agents-and-teams"><img src="https://raw.githubusercontent.com/Dpro-at/Girru/main/docs/images/readme/network-cover.jpg" alt="Computers and friends" width="260"></a><br><sub><b>Computers &amp; friends</b></sub></td>
+    <td align="center" width="33%"><a href="https://girru.dev/apps/agent-connect/"><img src="https://raw.githubusercontent.com/Dpro-at/girru-store/main/apps/agent-connect/media/cover-v1.jpg" alt="Agent Connect" width="260"></a><br><sub><b>Agent Connect</b></sub></td>
+    <td align="center" width="33%"><a href="https://girru.dev/apps/browser/"><img src="https://raw.githubusercontent.com/Dpro-at/girru-store/main/apps/browser/media/cover-v1.jpg" alt="Browser" width="260"></a><br><sub><b>Browser</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><a href="https://girru.dev/apps/code/"><img src="https://raw.githubusercontent.com/Dpro-at/girru-store/main/apps/code/media/cover-v1.jpg" alt="Code" width="260"></a><br><sub><b>Code</b></sub></td>
+    <td align="center" width="33%"><a href="https://girru.dev/apps/genvr/"><img src="https://raw.githubusercontent.com/Dpro-at/girru-store/main/apps/genvr/media/cover.jpg" alt="GenVR" width="260"></a><br><sub><b>GenVR</b></sub></td>
+    <td align="center" width="33%"><a href="https://girru.dev/apps/seo/"><img src="https://raw.githubusercontent.com/Dpro-at/girru-store/main/apps/seo/media/cover-v1.jpg" alt="Marketing" width="260"></a><br><sub><b>Marketing</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><a href="https://girru.dev/apps/terminal/"><img src="https://raw.githubusercontent.com/Dpro-at/girru-store/main/apps/terminal/media/cover-v1.jpg" alt="Terminal" width="260"></a><br><sub><b>Terminal</b></sub></td>
+    <td align="center" width="33%"><a href="https://girru.dev/apps/waf-security/"><img src="https://raw.githubusercontent.com/Dpro-at/girru-store/main/apps/waf-security/media/cover-v1.jpg" alt="Security" width="260"></a><br><sub><b>Security</b></sub></td>
+    <td align="center" width="33%"><a href="https://github.com/Dpro-at/Girru/blob/main/SCREENSHOTS.md#agent-avatars"><img src="https://raw.githubusercontent.com/Dpro-at/Girru/main/docs/images/readme/avatar-styles.jpg" alt="Avatars" width="260"></a><br><sub><b>Avatars</b></sub></td>
+  </tr>
+</table>
+
+<sub><a href="SCREENSHOTS.md">See all screenshots</a> · <a href="https://girru.dev/apps/">Explore the App Store</a></sub>
+
 </div>
 
 ---
