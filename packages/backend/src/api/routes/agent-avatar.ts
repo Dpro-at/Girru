@@ -11,7 +11,7 @@
  *                                { action:'expression', expression|null, seconds? } → { expression, until } (AV11)
  *   GET  /api/agents/:id/avatar/picture?version=&part=  → { version, type, data(base64) }
  *   GET  /api/agents/:id/avatar/expression              → { expression, until }
- *   GET  /api/avatar-library                            → { avatars }   (the gallery, AV12)
+ *   GET  /api/avatar-library                            → { avatars }   (the gallery, AV12; Store avatars not here yet have store: true)
  *   GET  /api/avatar-library/:avatar/cover              → { type, data(base64) }
  */
 import type { FastifyInstance } from 'fastify';
@@ -19,7 +19,7 @@ import { actorOf } from '../../auth/auth-gate.js';
 import { actorOrReply, requireOwner } from '../../repositories/scope.js';
 import { validAgentFileId } from '../../services/agent-files.js';
 import { AvatarError, MAX_LAYER_SET_BYTES, MAX_MODEL_BYTES, addAvatar, avatarPicture, avatarStatus, bringBackAvatarVersion, expressionNow, forgetAvatarVersion, gestureNow, showGesture, removeAvatar, setAvatarView, showExpression, useAvatarVersion } from '../../services/agent-avatar.js';
-import { giveRandomAvatar, libraryCover, listLibrary, useLibraryAvatar } from '../../services/avatar-library.js';
+import { giveRandomAvatar, libraryCover, listGallery, useLibraryAvatar } from '../../services/avatar-library.js';
 
 const KEYS: Record<string, string[]> = {
   add: ['action', 'kind', 'label', 'name', 'data', 'layers'],
@@ -88,7 +88,7 @@ export async function agentAvatarRoutes(fastify: FastifyInstance) {
   const ownerOnly = (request: any, reply: any) => { reply.header('Cache-Control', 'no-store'); return !!actorOrReply(reply, actorOf(request), requireOwner); };
   fastify.get('/api/avatar-library', owner, async (request, reply) => {
     if (!ownerOnly(request, reply)) return reply;
-    try { return { avatars: await listLibrary() }; } catch (error) { return fail(reply, error); }
+    try { return { avatars: await listGallery() }; } catch (error) { return fail(reply, error); }
   });
   fastify.get<{ Params: { avatar: string } }>('/api/avatar-library/:avatar/cover', owner, async (request, reply) => {
     if (!ownerOnly(request, reply)) return reply;

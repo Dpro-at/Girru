@@ -33,6 +33,8 @@ export interface LibraryAvatar {
   views?: AvatarInfo['views'];
   /** True when Girru can use it now (2D layer sets). */
   usable: boolean;
+  /** AVATAR-STORE-01: in the Girru Store, not on this computer yet; using it gets it first. */
+  store?: boolean;
 }
 
 export const libraryRoot = () => dataPath('avatar-library', 'avatars');
@@ -119,9 +121,22 @@ async function entry(id: unknown, lang = 'en'): Promise<{ dir: string; avatar: L
   if (!avatar) throw new AvatarError(404, 'no_avatar');
   return { dir: path.join(libraryRoot(), id), avatar };
 }
+const store = () => import('./store-avatars.js');
 
-/** The card picture of a library avatar. */
+/**
+ * The gallery: the avatars on this computer, then the Girru Store's avatars that are not here yet
+ * (`store: true`). A Store avatar with a newer version than the one here is got again when it is used.
+ */
+export async function listGallery(lang = 'en'): Promise<LibraryAvatar[]> {
+  const local = await listLibrary(lang);
+  const { readStoreAvatars } = await store();
+  const fromStore = (await readStoreAvatars().catch(() => [])).filter(a => !local.some(x => x.id === a.id));
+  return [...local, ...fromStore.map(({ package: _p, ...a }) => ({ ...a, store: true }))].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The card picture of a library avatar (or of a Store avatar not on this computer yet). */
 export async function libraryCover(id: unknown): Promise<{ type: string; data: string }> {
+  if (typeof id === 'string' && ID.test(id) && !(await listLibrary()).some(a => a.id === id)) return (await store()).storeAvatarCover(id);
   const { dir } = await entry(id);
   for (const name of ['cover.webp', 'cover.png']) {
     const bytes = await readFile(dir, name, COVER_BYTES);
@@ -152,6 +167,13 @@ async function layersOf(dir: string): Promise<{ name: string; data: string }[]> 
 
 /** Puts a library avatar in use for an agent (a new avatar version; the old one stays for Undo). */
 export async function useLibraryAvatar(agentId: string, id: unknown, lang = 'en') {
+  if (typeof id === 'string' && ID.test(id)) {
+    // From the Store: get it first when it is not here, or when the Store has a newer version of it.
+    const { readStoreAvatars, installedFromStore, installStoreAvatar } = await store();
+    const here = (await listLibrary(lang)).some(a => a.id === id);
+    const listed = here ? (await readStoreAvatars().catch(() => [])).find(a => a.id === id) : null;
+    if (!here || (listed && installedFromStore(id) && installedFromStore(id)!.version !== listed.version)) await installStoreAvatar(id);
+  }
   const { dir, avatar } = await entry(id, lang);
   if (!avatar.usable) throw new AvatarError(409, 'not_usable_yet', 'Only 2D layer avatars can be used now.');
   const layers = await layersOf(dir);

@@ -8,7 +8,11 @@ const digest = (bytes: Buffer | string) => createHash('sha256').update(bytes).di
 const matches = (bytes: Buffer | string, expected: string) => /^[a-f0-9]{64}$/.test(expected) && timingSafeEqual(digest(bytes), Buffer.from(expected, 'hex'));
 const reviewedFiles = new WeakSet<object>();
 export function captureReviewedStorePackage(input: StorePackage): Readonly<StorePackage> {
-  const parsed = parsePackage(input);
+  return captureReviewedFiles(input, parsePackage);
+}
+/** A reviewed file list of another Store kind (avatars): checked by that kind's own rules, then as an app package. */
+export function captureReviewedFiles(input: StorePackage, parse: (raw: unknown) => StorePackage): Readonly<StorePackage> {
+  const parsed = parse(input);
   if (!matches(JSON.stringify(parsed.files), parsed.sha256)) throw Error('the package list does not match its checksum');
   for (const file of parsed.files) { Object.freeze(file); reviewedFiles.add(file); }
   Object.freeze(parsed.files);

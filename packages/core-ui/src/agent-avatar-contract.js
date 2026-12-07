@@ -80,7 +80,7 @@ export function allowedAvatar(method, path, body) {
     default: return false;
   }
 }
-const CODES = ['invalid_agent', 'invalid_input', 'invalid_kind', 'invalid_data', 'too_large', 'too_many_layers', 'not_a_picture', 'not_a_model', 'no_layers', 'invalid_layer', 'duplicate_part', 'layer_not_transparent', 'no_known_layers', 'too_many_versions', 'invalid_version', 'no_version', 'invalid_part', 'no_avatar', 'no_picture', 'no_part', 'avatar_unavailable', 'invalid_avatar', 'invalid_expression', 'not_usable_yet', 'invalid_view', 'invalid_gesture'];
+const CODES = ['invalid_agent', 'invalid_input', 'invalid_kind', 'invalid_data', 'too_large', 'too_many_layers', 'not_a_picture', 'not_a_model', 'no_layers', 'invalid_layer', 'duplicate_part', 'layer_not_transparent', 'no_known_layers', 'too_many_versions', 'invalid_version', 'no_version', 'invalid_part', 'no_avatar', 'no_picture', 'no_part', 'avatar_unavailable', 'invalid_avatar', 'invalid_expression', 'not_usable_yet', 'invalid_view', 'invalid_gesture', 'store_unavailable'];
 const iso = x => text(x, 40) ? x : null;
 const word = (x, n) => text(x, n) ? x : '';
 const expressionList = list => Array.isArray(list) ? list.filter(e => record(e) && AVATAR_EXPRESSIONS.includes(e.id)).slice(0, 40).map(e => ({ id: e.id, label: word(e.label, 40) || e.id, talk: e.talk === true })) : [];
@@ -110,7 +110,7 @@ function libraryAvatar(a) {
   if (!record(a) || !libraryId(a.id) || !text(a.name, 80) || !a.name) return null;
   return { id: a.id, name: a.name, summary: word(a.summary, 200), version: word(a.version, 40), updated: iso(a.updated), maker: word(a.maker, 80),
     type: TYPES.includes(a.type) ? a.type : '2d-layers', gender: GENDERS.includes(a.gender) ? a.gender : 'none', framing: FRAMINGS.includes(a.framing) ? a.framing : 'head',
-    style: STYLES.includes(a.style) ? a.style : 'painted-3d', madeWithAI: a.madeWithAI === true, expressions: expressionList(a.expressions), usable: a.usable === true };
+    style: STYLES.includes(a.style) ? a.style : 'painted-3d', madeWithAI: a.madeWithAI === true, expressions: expressionList(a.expressions), usable: a.usable === true, ...(a.store === true ? { store: true } : {}) };
 }
 function status(s) {
   if (!record(s) || !Array.isArray(s.versions) || s.versions.length > 250 || !Array.isArray(s.forgotten) || s.forgotten.length > 250) throw Error('protocol');
