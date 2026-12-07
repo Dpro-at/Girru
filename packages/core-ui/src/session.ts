@@ -58,6 +58,7 @@ import { allowedTaskLinks, taskLinksPathResponse, taskLinksRoute } from './task-
 import { allowedPerson, personPathResponse, personRoute } from './memory-people-contract.js';
 import { allowedTrust, trustPathResponse, trustRoute } from './memory-trust-contract.js';
 import { allowedCodeOpen, codeOpenResponse, codeOpenRoute } from './code-open-contract.js';
+import { allowedProblemReport, problemReportResponse, problemReportRoute } from './problem-report-contract.js';
 import { allowedDiscovery, discoveryRoute, discoveryResponse } from './discovery-contract.js';
 import { allowedMemoryDesktop, memoryDesktopRoute, memoryDesktopResponse } from './memory-desktop-contract.js';
 import { allowedTerminal, terminalPath, terminalRoute, terminalResponse, TerminalEventParser, TERMINAL_STREAM_MS } from './terminal-contract.js';
@@ -194,6 +195,7 @@ export function allowedRequest(method: string, path: string, body?: unknown): bo
   if (personRoute(path)) return allowedPerson(method, path, body);
   if (trustRoute(path)) return allowedTrust(method, path, body);
   if (codeOpenRoute(path)) return allowedCodeOpen(method, path, body);
+  if (problemReportRoute(path)) return allowedProblemReport(method, path, body);
   if (discoveryRoute(path)) return allowedDiscovery(method, path, body);
   if (allowedBrowserApp(method,path,body)) return true;
   if (allowedChatVoice(method, path, body)) return true;
@@ -330,6 +332,7 @@ function projectResponse(path: string, response: WireResponse): WireResponse {
   if (personRoute(path)) return { status: response.status, body: personPathResponse(path, response.status, response.body) };
   if (trustRoute(path)) return { status: response.status, body: trustPathResponse(path, response.status, response.body) };
   if (codeOpenRoute(path)) return { status: response.status, body: codeOpenResponse(response.status, response.body) };
+  if (problemReportRoute(path)) return { status: response.status, body: problemReportResponse(path, response.status, response.body) };
   if (discoveryRoute(path)) return { status: response.status, body: discoveryResponse(path, response.status, response.body) };
   if (path === '/api/agents' || (path.startsWith('/api/agents/') && path !== '/api/agents/name-suggestion')) return agentResponse(path, response);
   if (response.status === 200 && (path === '/api/auth/login' || path === '/api/auth/me')) {

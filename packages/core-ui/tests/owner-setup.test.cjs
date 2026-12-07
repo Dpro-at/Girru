@@ -1,3 +1,4 @@
+const fs = require('node:fs'); const path = require('node:path');
 // INSTALLER-07: first-run owner creation in core-ui with the one-time setup
 // code. Exact body, no Authorization, fixed reply codes (never backend text),
 // bridge forwards only the exact contract, client signs in afterwards.
@@ -95,20 +96,21 @@ test('refusals keep the user signed out with a fixed code; setup_complete moves 
   assert.equal(s.client.getSnapshot().setup, 'login');
 });
 
-test('screen: the Account step of Set up Girru — Google or email, one main button, a link to Sign in', async () => {
+test('screen: NC1 Set up Girru opens on one question — new to Girru, or already use it', async () => {
   const s = clientFor(createLoginMock(undefined, 'first-run')); s.client.selectMode('mock'); await s.client.discoverSetup();
   const html = render(s.client);
   assert.match(html, /aria-label="Set up Girru"/);
   assert.match(html, /aria-current="step"[^>]*>Account</, 'setup steps with Account first');
-  assert.match(html, /<h2>Create your account<\/h2>/);
-  assert.match(html, /id="owner-name"/); assert.match(html, /id="owner-email"/); assert.match(html, /type="password"[^>]*id="owner-password"|id="owner-password"[^>]*type="password"/);
-  assert.match(html, /aria-label="Show password"/); assert.match(html, /aria-label="Suggest a strong password"/);
-  assert.match(html, /Already have a Girru account\?/); assert.match(html, />Sign in</);
-  assert.equal((html.match(/class="primary"/g) || []).length, 1, 'one main button');
-  assert.doesNotMatch(html, /Welcome to Girru|Get started|More ways|I used Girru before|Who is Girru for/, 'no welcome page, no menu; who Girru is for comes after the account');
+  assert.match(html, /<h2>Welcome to Girru<\/h2>/);
+  assert.match(html, /I’m new to Girru/); assert.match(html, /I already use Girru/);
+  assert.doesNotMatch(html, /id="owner-name"|Create your account/, 'someone who already uses Girru never sees Create account');
+  assert.ok((html.match(/class="primary"/g) || []).length <= 1, 'at most one main button');
   assert.doesNotMatch(html, /Repeat the password|Check setup again|Setup code received|masked-only|Setup reports complete/);
   assert.ok(!html.includes(CODE), 'code not rendered');
   assert.equal(globalThis.window.location.hash, '', 'fragment removed from the address bar');
+  const auth = fs.readFileSync(path.join(__dirname, '../src/AuthBoundary.tsx'), 'utf8');
+  for (const id of ['owner-name', 'owner-email', 'owner-password']) assert.ok(auth.includes(`id="${id}"`), `“I’m new” still opens the account form (${id})`);
+  assert.match(auth, /aria-label="Show password"|PasswordField/);
 });
 
 test('email owner: the Terms come first; the owner is created only after Agree, with that exact version', async () => {

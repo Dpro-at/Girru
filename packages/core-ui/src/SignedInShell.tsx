@@ -4,6 +4,8 @@ import { ComputersSection } from './ComputersSection';
 import { ComputerJoinNotice } from './ComputerJoin';
 import { ComputersFooterStatus, useComputerNotices } from './ComputerActivity';
 import {AppUpdateNotice} from './AppUpdateNotice';
+import {ProblemReportButton,ProblemReportSheet,useProblemReportKey,watchWindowErrors} from './ProblemReport';
+watchWindowErrors();
 import {ReportsPage} from './ReportsPage';
 import {BrowserWorkspace,type BrowserActiveTab} from './BrowserWorkspace';
 import {BROWSER_APP_PATH,type PageRequest} from './browser-app-contract.js';
@@ -154,7 +156,9 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   const [chat, setChat] = useState<ConversationsController>();
   useEffect(()=>{chat?.setOrigin(page==='browser'&&browserChat&&browserTab?.agentId==='owner'&&browserTab.url?{kind:'browser',title:browserTab.title.slice(0,200),url:bareAddress(browserTab.url)}:null);},[chat,page,browserChat,browserTab?.id,browserTab?.title,browserTab?.url]);
   const [connect, setConnect] = useState(false);
-  useAppNavigation(destination => { if (destination === 'connect') { setConnect(true); return; } if (destination === 'new-chat') { chat?.newChat(); setPage('chat'); } else setPage(destination === 'home' ? 'chat' : destination); });
+  const [reporting, setReporting] = useState(false); // REPORT-01
+  useProblemReportKey(() => setReporting(true));
+  useAppNavigation(destination => { if (destination === 'connect') { setConnect(true); return; } if (destination === 'report') { setReporting(true); return; } if (destination === 'new-chat') { chat?.newChat(); setPage('chat'); } else setPage(destination === 'home' ? 'chat' : destination); });
   const places = useSyncExternalStore(chatPlace.subscribe, chatPlace.getSnapshot, chatPlace.getSnapshot);
   const goStep = (by: -1 | 1) => { const id = chatPlace.step(by); if (id && chat) { setPage('chat'); void chat.open(id); } };
   useEffect(() => { const key = (e: KeyboardEvent) => { if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || (e.key !== '[' && e.key !== ']')) return; e.preventDefault(); goStep(e.key === '[' ? -1 : 1); };
@@ -298,6 +302,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
     ...(user.role==='owner'?[{id:'go-store',group:'App Store',label:'App Store › Find more',keywords:'catalogue install find more get apps mcp skills specialties',icon:<UiIcon name="store" size={14}/>,run:()=>openStore(false,undefined,false)},{id:'coding-app-plugins',group:'Settings',label:'Settings › Models and replies › Claude Code and Codex plugins',keywords:'plugins hooks add-ons claude codex',icon:<UiIcon name="puzzle" size={14}/>,run:()=>openSettings('replies')},{id:'store-updates',group:'Store',label:'Store › Updates',keywords:'new version update',icon:<UiIcon name="refresh" size={14}/>,run:()=>openStore(true)}]:[]),
     ...(user.role==='owner'?[{id:'go-trading',group:'App Store',label:'App Store › My apps › Trading',keywords:'paper practice stocks',icon:<UiIcon name="chart" size={14}/>,run:()=>setPage('trading')}]:[]),
     ...([['general','General'],['replies','Replies'],['account','Account'],['keys','Saved keys'],['accounts','Accounts'],['channels','Channels'],['departments','Departments'],['memory','Memory'],['move','Move to another computer'],['about','About and updates']] as const).filter(([tab])=>user.role==='owner'||!['keys','accounts','channels','departments','memory','move'].includes(tab)).map(([tab,label])=>({id:`settings-${tab}`,group:'Settings',label:`Settings › ${label}`,icon:<UiIcon name="gear" size={14}/>,run:()=>openSettings(tab)})),
+    { id: 'report-problem', group: 'Actions', icon:<UiIcon name="flag" size={14}/>, label: 'Report a problem', keywords: 'bug issue github feedback broken error', run: () => setReporting(true) },
     { id: 'new-chat', group: 'Actions', icon:<UiIcon name="compose" size={14}/>, label: 'New chat', run: newChat },
     ...(chatState?.conversations ?? []).slice(0, 30).map(c => ({ id: `chat-${c.id}`, group: 'Conversations', icon:<Icon name="message-circle"/>, label: c.title || c.preview || 'New chat', run: () => { void chat?.open(c.id); setPage('chat'); } })),
     { id: 'theme', group: 'Actions', icon:<UiIcon name={theme==='dark'?'sun':'moon'} size={14}/>, label: theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme', run: toggleTheme },
@@ -352,6 +357,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
       {!phone&&<button type="button" className="titlebar-cmdk" onClick={() => {if(page==='code'&&window.dproApp?.nabu?.showCommands)void window.dproApp.nabu.showCommands();else setPalette(true);}} aria-label={page==='code'?'Code commands':'Search or run a command (⌘K)'}><UiIcon name="search" size={13}/>Commands<kbd>⌘K</kbd></button>}
       {owner && mode === 'live' && <AppUpdateNotice onOpen={()=>openSettings('about')}/>}
       <div className="titlebar-tools end" ref={setTitleSlot}/>
+      {!phone&&<ProblemReportButton onOpen={()=>setReporting(true)}/>}
       <ContextMenu menu={titleMenu.menu} onClose={titleMenu.close}/>
     </header>
     <aside className="sidebar">
@@ -401,7 +407,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
       {pageTask&&<Sheet title="Add task" onClose={()=>setPageTask(null)} actions={<><button type="button" onClick={()=>setPageTask(null)}>Cancel</button><button type="button" className="primary" disabled={!pageTask.title.trim()} onClick={()=>void addPageTask()}>Add to board</button></>}><form className="browser-start-form" onSubmit={e=>{e.preventDefault();void addPageTask();}}><label>Title<input autoFocus value={pageTask.title} maxLength={120} onChange={e=>setPageTask(t=>t&&({...t,title:e.target.value}))}/></label><p className="settings-page-desc">From {pageTask.request.title||bareAddress(pageTask.request.url)}. It goes to the first column of your board.</p><button type="submit" hidden/></form></Sheet>}
       {pageWatch&&client&&<ScheduleTaskSheet client={client} agents={chatState?.agents??[]} projects={chatState?.projects??[]} models={chatState?.models??[]} initialInstructions={`Open ${bareAddress(pageWatch.url)} (${pageWatch.title}) and check${pageWatch.selection?` “${pageWatch.selection.slice(0,300)}”`:' the page'}. Tell me only when it changed since the last check, and what changed.`} onClose={made=>{setPageWatch(null);if(made)setPageToast({id:Date.now(),text:'Watching this page. See it in Runs › Scheduled.',undo:false});}}/>}
       <QuietNotice toast={pageToast} onUndo={()=>setPageToast(null)} onDone={id=>setPageToast(t=>t?.id===id?null:t)}/>
-      <section className="page page-store" hidden={page!=='store'}><StoreWorkspace client={client} active={page==='store'} sidebarSlot={slot} request={storeRequest} canBrowser={browser.available&&owner} canCode={nativeEditor&&owner} codeMissing={codeMissing&&owner} onOpenApp={id=>{if(id==='browser')setPage('browser');else if(id==='code')void (nativeEditor?openCode():openCodeInStore());else if(id==='terminal')openTerminal();else if(id==='genvr')void openGenvr();else if(id==='channels')openSettings('channels');else if(id==='security')setPage('security');else setPage(id);}} onAccounts={()=>openSettings('accounts')} footerItem={owner?id=>footerToolItem(footerPrefsNow,id,x=>footer.toggle(x)):undefined} onPermissions={()=>{if(user.role!=='owner'){setPage('agents');return;}setApprovalsPlace(r=>({place:'perms',n:(r?.n??0)+1}));setPage('approvals');}}/></section>
+      <section className="page page-store" hidden={page!=='store'}><StoreWorkspace client={client} active={page==='store'} sidebarSlot={slot} onOpenAgent={id=>{setAgentFocus(f=>({id,n:(f?.n??0)+1}));setPage('agents');}} onOpenAgents={()=>setPage('agents')} onOpenCard={(boardId,cardId)=>{setPage('board');if(boardId)void board?.reveal(boardId,cardId);}} request={storeRequest} canBrowser={browser.available&&owner} canCode={nativeEditor&&owner} codeMissing={codeMissing&&owner} onOpenApp={id=>{if(id==='browser')setPage('browser');else if(id==='code')void (nativeEditor?openCode():openCodeInStore());else if(id==='terminal')openTerminal();else if(id==='genvr')void openGenvr();else if(id==='channels')openSettings('channels');else if(id==='security')setPage('security');else setPage(id);}} onAccounts={()=>openSettings('accounts')} footerItem={owner?id=>footerToolItem(footerPrefsNow,id,x=>footer.toggle(x)):undefined} onPermissions={()=>{if(user.role!=='owner'){setPage('agents');return;}setApprovalsPlace(r=>({place:'perms',n:(r?.n??0)+1}));setPage('approvals');}}/></section>
       {user.role==='owner'&&<section className="page page-trading" hidden={page!=='trading'}><StoreTradingView client={client} active={page==='trading'} sidebarSlot={slot} onBack={openMyApps} onOpenStore={()=>{setStoreRequest(r=>({updates:false,item:'store:trading',n:(r?.n??0)+1}));setPage('store');}} onPermissions={()=>{setApprovalsPlace(r=>({place:'perms',n:(r?.n??0)+1}));setPage('approvals');}}/></section>}
       {user.role==='owner'&&<section className="page page-marketing" hidden={page!=='marketing'}><MarketingWorkspace client={client} active={page==='marketing'} onBack={openMyApps}/></section>}
       {user.role==='owner'&&<section className="page page-security" hidden={page!=='security'}><SecurityWorkspace client={client} active={page==='security'} sidebarSlot={slot} onBack={openMyApps} onInstall={()=>{setStoreRequest(r=>({updates:false,item:'waf-security',n:(r?.n??0)+1}));setPage('store');}}/></section>}
@@ -421,6 +427,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
       search={chat && search && user.role !== 'guest' ? { controller: search.palette, onOpen: (id, messageId) => { void chat.openAt(id, messageId); setPage('chat'); } } : undefined}
       memory={paletteMemory && !phone && user.role !== 'guest' ? { controller: paletteMemory, onOpen: h => { setMemoryFocus(f => ({ drawerId: h.drawerId, memoryId: h.id, n: (f?.n ?? 0) + 1 })); setPage('memory'); }, onShowAll: q => { setMemoryFocus(f => ({ query: q, n: (f?.n ?? 0) + 1 })); setPage('memory'); } } : undefined}/>
     {connect && <ConnectSheet onClose={() => setConnect(false)}/>}
+    {reporting && <ProblemReportSheet client={client} page={page} onClose={() => setReporting(false)}/>}
   </div></ComputerDevicesProvider>;
 }
 

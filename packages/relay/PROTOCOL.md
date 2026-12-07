@@ -579,9 +579,48 @@ Commands in v1: `chat.list`, `chat.messages {id, before?}`,
 `chat.send {id?, message, agentId?, model?}`, `chat.stop {runId}`,
 `approval.pending` (no `id`: the pending approvals, each recorded as given to
 this phone), `approval.pending {id}`, `approval.detail {id}`, `approval.decide`, `tasks.list {place?}`,
-`schedules.list`, `team.list`. An owner with a second factor gets
+`schedules.list`, `team.list`, `computer.pending`,
+`computer.decide` (see "A new computer from the phone"). An owner with a second factor gets
 `verification_required` for an approval: the phone sends the owner to the
 computer and nothing runs.
+
+### A new computer from the phone (`computer.pending`, `computer.decide`)
+
+A new computer of the owner's account waits for Allow: either it asked to join
+(`add`) or it signed in with the owner's Google account and joined
+(`joined`). The new computer shows a two-digit number; the phone gets three
+numbers and the owner picks the one it shows. The paired computer answers for
+the phone with the same owner-gated path as its Computers card:
+
+```
+body   = {"type": "computer.pending"}
+answer = {computers: [{id, label, os, kind: "add" | "joined", choices: [n, n, n], checkCode?, publicKey, at, expiresAt}]}
+body   = {"allow": true, "checkCode"?: "<shown check code>", "id": "<device id>", "number": <picked>, "publicKey": "<shown key>", "type": "computer.decide"}
+body   = {"allow": false, "id": "<device id>", "publicKey": "<shown key>", "type": "computer.decide"}
+answer = {type: "computer.decide", id, allowed, label}
+```
+
+- Only ready computers are listed, with three numbers (10–99) and the key,
+  never the comparison code; each is recorded as shown to this phone. A
+  `joined` computer also carries its 12-character `checkCode`, shown on both
+  screens: its key has no commit-reveal, so Allow signs the check code back
+  as well. `computer.decide` is refused (`not_pending`) for a computer this
+  phone was not shown, one answered elsewhere, stopped or ended.
+- `publicKey` must be exactly the one shown (`changed` otherwise). A wrong
+  number (or check code) stops the new computer: the request is denied or
+  the joined computer removed (`number_wrong`). After three stopped
+  computers in 30 minutes allowing pauses (`paused`).
+- Allow = the card's Allow: the shown key is pinned and the same 10-minute
+  handover window opens. Not me = the card's No (deny the request, or remove
+  the computer).
+- `computer_signed_out`: the computer is not signed in to the account;
+  `not_owner`: only the owner answers. Both phone apps ask Face ID /
+  fingerprint before Allow. Every answer is audited, the other phones get a
+  `security` notice, and the Computers card says which phone answered.
+- An owner with a second factor gets `verification_required` for Allow, like
+  `approval.decide`: the phone sends the owner to a computer. Not me still
+  runs from the phone (it only takes access away).
+- No MCP tool can allow or remove a computer.
 
 ### Phone Settings (`settings.read`, `settings.change`)
 
@@ -773,10 +812,12 @@ sig     = base64url(ECDSA-P256-SHA256 by the computer's identity key over "girru
 
 The encrypted content is JSON `{kind, title, body, approvalId?, group?}`:
 `kind` is `approval`, `approval.sensitive` (Approve asks for Face ID / Touch ID
-first), `task.failed`, `summary` or `security`; `title` is at most 120
+first), `task.failed`, `summary`, `security` or `computer.join` (a new computer waits
+for the owner's Yes; it opens Approvals and has no lock-screen buttons); `title` is at most 120
 characters and `body` at most 600, with no control characters other than line
 breaks; `approvalId` (1 to 64 letters, digits, `-` or `_`) is required for
-approvals and comes back in the signed Approve / Deny command; notices with the
+approvals and comes back in the signed Approve / Deny command (for
+`computer.join` it carries the waiting computer's device id); notices with the
 same `group` are shown as one thread ("3 tasks finished").
 
 The phone checks, in this order: the signature against the stored computer key;

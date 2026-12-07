@@ -17,6 +17,13 @@
  *   tasks.list {place?}                        runs ('running' by default)
  *   schedules.list
  *   team.list                                  the owner's agents
+ *   computer.pending                           new computers waiting for a Yes (each is marked shown to this phone)
+ *   computer.decide {id, allow, number?, checkCode?, publicKey}
+ *                                              Allow / Not me = the Computers card's Yes / No (PHONE-JOIN-01);
+ *                                              only a computer this phone was shown, with the same key; Allow carries the
+ *                                              number the owner picked of the three shown (a wrong one stops it) and,
+ *                                              for a computer that joined, the check code shown on both screens;
+ *                                              2FA owners get verification_required for Allow (Not me still runs)
  *   ui.get / api.call / api.stream             the desktop chat page on the phone (ui-bridge.ts)
  *   settings.read {section} / settings.change {section, change, confirmed?}
  *                                              the phone's native Settings screens (settings.ts)
@@ -83,10 +90,12 @@ function only(body: Body, keys: string[]): void {
   for (const k of Object.keys(body)) if (k !== 'type' && k !== 'ref' && !keys.includes(k)) throw new CommandError('bad_format');
 }
 
+const changes = (action: string) => action.startsWith('tool_approval.') || action.startsWith('computer_join.');
+
 function audit(ctx: CommandContext, action: string, success: boolean, metadata: Record<string, unknown> = {}, resource?: { type: string; id: string }) {
   logAudit({
-    event_type: action.startsWith('tool_approval.') ? 'data.update' : 'data.read', event_category: action.startsWith('tool_approval.') ? 'data_modification' : 'data_access',
-    severity: action === 'tool_approval.approve' ? 'warning' : 'info', user_id: ctx.ownerId,
+    event_type: changes(action) ? 'data.update' : 'data.read', event_category: changes(action) ? 'data_modification' : 'data_access',
+    severity: action === 'tool_approval.approve' || action === 'computer_join.allow' ? 'warning' : 'info', user_id: ctx.ownerId,
     resource_type: resource?.type ?? 'phone_command', resource_id: resource?.id ?? ctx.deviceId, action, success,
     metadata: { via: 'phone', device: ctx.deviceId, ...metadata },
   });
@@ -112,6 +121,8 @@ export async function runCommand(ctx: CommandContext, body: Body): Promise<unkno
     case 'tasks.list': return tasksList(ctx, body);
     case 'schedules.list': return schedulesList(ctx, body);
     case 'team.list': return teamList(ctx, body);
+    case 'computer.pending': return computerPending(ctx, body);
+    case 'computer.decide': return computerDecide(ctx, body);
     case 'settings.read': return (await import('./settings.js')).settingsRead(ctx, body);
     case 'settings.change': return (await import('./settings.js')).settingsChange(ctx, body);
     case 'ui.get': return (await import('./ui-bridge.js')).uiGet(ctx, body);
@@ -295,4 +306,60 @@ async function teamList(ctx: CommandContext, body: Body) {
   const { userActor } = await import('../repositories/actor.js');
   const rows = await repositories.agents.listConfigs(userActor({ id: ctx.ownerId, role: 'owner' }));
   return { agents: rows.map((a) => ({ id: a.id, name: a.name, emoji: a.emoji, description: a.description, model: a.model, primary: !!Number(a.is_primary), role: a.role ?? null, department: a.department ?? null })) };
+}
+
+// ---------- PHONE-JOIN-01: allow a new computer from the phone ----------
+
+const DEVICE_ID = /^[a-f0-9-]{36}$/;
+/** Shown-table key: never the same as an approval id. */
+const joinKey = (id: string) => `join:${id}`;
+/** Account errors the phone understands; anything else is internal_error. */
+const JOIN_CODES: Record<string, string> = {
+  account_join_not_waiting: 'not_pending', account_key_comparison_changed: 'changed', account_sign_in_required: 'computer_signed_out',
+  account_local_owner_required: 'not_owner', account_join_number_wrong: 'number_wrong', account_join_paused: 'paused', account_input_invalid: 'bad_format',
+};
+
+async function joinRuntime() {
+  const [{ dproAccountRuntime }, { userActor }] = await Promise.all([import('../accounts/runtime.js'), import('../repositories/actor.js')]);
+  return { runtime: dproAccountRuntime(), actor: (ownerId: string) => userActor({ id: ownerId, role: 'owner' }) };
+}
+
+function joinError(err: unknown): never {
+  if (err instanceof CommandError) throw err;
+  const code = JOIN_CODES[(err as Error)?.message ?? ''];
+  throw new CommandError(code ?? 'internal_error');
+}
+
+async function computerPending(ctx: CommandContext, body: Body) {
+  only(body, []);
+  const { runtime, actor } = await joinRuntime();
+  let items;
+  try { items = await runtime.joinRequestsForPhone(actor(ctx.ownerId)); } catch (e) { joinError(e); }
+  await markShown(ctx.deviceId, items.map(i => joinKey(i.deviceId)), ctx.now());
+  return { computers: items.map(i => ({ id: i.deviceId, label: i.label, os: i.osFamily, kind: i.kind, choices: i.choices, ...(i.checkCode ? { checkCode: i.checkCode } : {}), publicKey: i.publicKey, at: i.at, expiresAt: i.expiresAt })) };
+}
+
+async function ownerHasSecondFactor(ownerId: string): Promise<boolean> {
+  const { sql, one } = await import('../repositories/sql-steps.js');
+  const f = await sql().read(one<{ enabled: number }>('SELECT enabled FROM verification_factors WHERE user_id = ?', ownerId));
+  return !!f && Number(f.enabled) === 1;
+}
+
+async function computerDecide(ctx: CommandContext, body: Body) {
+  only(body, body.allow === true ? ['id', 'allow', 'number', 'checkCode', 'publicKey'] : ['id', 'allow', 'publicKey']);
+  const { id, allow, number, checkCode, publicKey } = body;
+  if (typeof id !== 'string' || !DEVICE_ID.test(id) || typeof allow !== 'boolean' || (allow && (!Number.isInteger(number) || (number as number) < 10 || (number as number) > 99)) || (checkCode !== undefined && (typeof checkCode !== 'string' || checkCode.length > 64)) || typeof publicKey !== 'string' || publicKey.length > 4096) throw new CommandError('bad_format');
+  if (!(await wasShown(ctx.deviceId, joinKey(id)))) throw new CommandError('not_pending');
+  // Same step-up as approval.decide: an owner with a second factor allows a computer on a computer, never from
+  // the phone alone. Not me (remove) stays open: it only takes access away.
+  if (allow && (await ownerHasSecondFactor(ctx.ownerId))) { audit(ctx, 'computer_join.allow', false, { code: 'verification_required' }, { type: 'computer', id }); throw new CommandError('verification_required'); }
+  const { getDevice } = await import('./store.js');
+  const phoneName = (await getDevice(ctx.deviceId))?.name ?? 'your phone';
+  const { runtime, actor } = await joinRuntime();
+  let r;
+  try { r = await runtime.answerJoinFromPhone(actor(ctx.ownerId), allow ? { deviceId: id, publicKey, allow, number, ...(checkCode !== undefined ? { checkCode } : {}) } : { deviceId: id, publicKey, allow }, phoneName); }
+  catch (e) { audit(ctx, allow ? 'computer_join.allow' : 'computer_join.deny', false, { code: (e as Error)?.message?.slice(0, 60) }, { type: 'computer', id }); joinError(e); }
+  audit(ctx, allow ? 'computer_join.allow' : 'computer_join.deny', true, {}, { type: 'computer', id });
+  void import('./service.js').then(m => m.phoneLink().noticeComputerAnswered(ctx.deviceId, r.label, r.allowed)).catch(() => {});
+  return { type: 'computer.decide', id, allowed: r.allowed, label: r.label };
 }

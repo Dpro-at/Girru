@@ -185,3 +185,14 @@ with unfiltered rows. From `packages/desktop`, run
 ## Uninstall
 
 *Girru → Uninstall Girru…* (macOS), *File → Uninstall Girru…* (Windows, Linux) or *Settings → About → Uninstall Girru…* opens a three-step window: **Your data** (Keep my data — the default — or Delete my data from this computer, with *Make a backup now*), **Remove** (typing `DELETE` is required to delete) and **Done**. Only folders Girru made inside its own app-data folder are deleted; other workspace folders are listed and kept, and backups sent elsewhere stay there. On macOS the app goes to the Trash; on Windows the uninstaller runs after Girru closes. Uninstalling from Windows Settings asks the same question (No, keep the data, is the default) and never asks or deletes during an update.
+
+## Report a problem
+
+The flag at the end of the title bar, **Help › Report a Problem…** and **⌥⌘B** (Ctrl+Alt+B on Windows) open one sheet:
+
+1. Connect GitHub once (GitHub's device sign-in; the sign-in is kept encrypted on this computer and can be disconnected in Settings › Account).
+2. Write what happened. The page name, Girru version and system are always added; errors from the window and the last 10 minutes of the log are added unless switched off.
+3. See exactly what is sent. Keys, tokens, passwords, emails, phone numbers, home folders and IP addresses are removed on this computer first.
+4. Send. The report opens as an issue in the public reports list (numbered `R-<n>`, separate from the project's own issues) under the sender's GitHub name. Pictures can be added on GitHub afterwards.
+
+At most five reports an hour are sent. Agents can only prepare a draft (MCP tool `problem_report`); the person always sends it. Builds without the reports app id show "Reports are not open yet".

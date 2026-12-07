@@ -9,6 +9,8 @@ enum NoticeCategory {
     static let approveAction = "girru.approve"
     static let denyAction = "girru.deny"
     static let approvalIdKey = "approvalId"
+    /// PHONE-JOIN-01: a waiting computer's id; the app opens Approvals for it.
+    static let computerIdKey = "computerId"
 
     /// Both buttons need the phone unlocked (.authenticationRequired) and open
     /// the app (.foreground): the decision is a signed command, and the

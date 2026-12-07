@@ -34,7 +34,7 @@ struct MainTabs: View {
 
             ApprovalsScreen(openTeam: { place = .team })
                 .tabItem { Label("Approvals", systemImage: "tray") }
-                .badge(data.approvals.count)
+                .badge(data.approvals.count + data.computers.count)
                 .tag(Place.approvals)
 
             TeamScreen(openChat: { place = .chat })
@@ -45,6 +45,23 @@ struct MainTabs: View {
         .environmentObject(data)
         // Phone Settings (board P33): from the gear at the foot of the chat drawer, or Team's gear.
         .onReceive(NotificationCenter.default.publisher(for: .girruOpenSettings)) { _ in settingsOpen = true }
+        // PHONE-JOIN-01 (board PJ1 · 2): a new computer shows as a banner while the app is open elsewhere.
+        .onReceive(NotificationCenter.default.publisher(for: .girruOpenComputerJoin)) { note in
+            data.openComputer = note.object as? String
+            place = .approvals
+        }
+        .overlay(alignment: .top) {
+            if let fresh = data.freshComputer, place != .approvals {
+                Button {
+                    data.openComputer = fresh.id
+                    data.freshComputer = nil
+                    place = .approvals
+                } label: { ComputerJoinBanner(request: fresh) }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 10)
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
         .sheet(isPresented: $settingsOpen) {
             SettingsScreen(computer: computer, close: { settingsOpen = false })
                 .environmentObject(model)
@@ -78,6 +95,8 @@ extension Notification.Name {
     static let girruOpenTerminal = Notification.Name("dev.girru.app.openTerminal")
     /// Opens the app's Settings (the chat page's drawer gear, or Team's gear).
     static let girruOpenSettings = Notification.Name("dev.girru.app.openSettings")
+    /// PHONE-JOIN-01: open Approvals with this waiting computer's sheet.
+    static let girruOpenComputerJoin = Notification.Name("dev.girru.app.openComputerJoin")
 }
 
 /// An agent's round picture: its colour and the person mark from the boards.

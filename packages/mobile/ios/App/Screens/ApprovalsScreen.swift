@@ -10,6 +10,12 @@ struct ApprovalsScreen: View {
     @EnvironmentObject private var data: PhoneData
     @State private var open: String?
     @State private var busy: String?
+    @State private var computerSheet: ComputerJoinRequest?
+
+    private func pickComputer() {
+        guard computerSheet == nil, let id = data.openComputer, let r = data.computers.first(where: { $0.id == id }) else { return }
+        computerSheet = r
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -17,7 +23,12 @@ struct ApprovalsScreen: View {
             ProblemLine(text: data.problem)
             ScrollView {
                 VStack(spacing: 12) {
-                    if data.approvals.isEmpty {
+                    // PHONE-JOIN-01: a new computer waiting for a Yes comes first.
+                    ForEach(data.computers) { request in
+                        Button { data.openComputer = request.id } label: { ComputerJoinRow(request: request) }
+                            .buttonStyle(.plain)
+                    }
+                    if data.approvals.isEmpty && data.computers.isEmpty {
                         EmptyNote(icon: "checkmark", text: "Nothing is waiting for you",
                                   detail: "When an agent needs your OK, it shows here and your phone tells you.",
                                   action: ("See what the team is doing", openTeam))
@@ -44,6 +55,14 @@ struct ApprovalsScreen: View {
             .refreshable { await data.loadApprovals() }
         }
         .background(Theme.background)
+        // Held apart from the list: after Allow the computer leaves the list, the sheet stays to say so.
+        .sheet(item: $computerSheet, onDismiss: { data.openComputer = nil }) { request in
+            ComputerJoinSheet(request: request, decide: { number in await data.decideComputer(request, number: number) },
+                              close: { computerSheet = nil })
+        }
+        .onChange(of: data.openComputer) { _, _ in pickComputer() }
+        .onChange(of: data.computers) { _, _ in pickComputer() }
+        .onAppear { pickComputer() }
         .task {
             await data.loadTeam()
             while !Task.isCancelled {

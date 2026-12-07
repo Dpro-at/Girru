@@ -65,11 +65,17 @@ final class NotificationService: UNNotificationServiceExtension {
             c.interruptionLevel = .timeSensitive
         case .taskFailed:
             c.sound = .default
+        case .computerJoin:
+            // PHONE-JOIN-01: no buttons on the lock screen; tapping opens Approvals, where Allow asks Face ID.
+            c.sound = .default
+            c.interruptionLevel = .timeSensitive
+            c.threadIdentifier = "girru.computer.join"
         case .summary:
             // Calm by default: grouped summaries make no sound.
             c.interruptionLevel = .passive
         }
-        if let id = notice.approvalId { c.userInfo = [NoticeCategory.approvalIdKey: id] }
+        if let id = notice.computerId { c.userInfo = [NoticeCategory.computerIdKey: id] }
+        else if let id = notice.approvalId { c.userInfo = [NoticeCategory.approvalIdKey: id] }
         return c
     }
 }

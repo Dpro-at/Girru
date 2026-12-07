@@ -56,6 +56,7 @@ import { memoryHelperRoutes } from './routes/memory-helper.js'; // MODELS-01-INS
 import { storeP9bRoutes } from './routes/store-p9b.js'; // STORE-MAP-01 P9b screens: how sure, corrected after use, open questions
 import { docIndexRoutes } from './routes/doc-index.js';
 import { projectTrustRoutes } from './routes/project-trust.js'; // REPO-TRUST-01: outside projects // KNOW-INDEX-01: document memory (status, sources, reindex)
+import { problemReportRoutes } from './routes/problem-reports.js';
 import { codeOpenRoutes } from './routes/code-open.js'; // CODE-OPEN-01: Open in Code (owner; files in projects or the data folder only)
 import { storeP9Routes } from './routes/store-p9.js'; // STORE-MAP-01 P9: one person's export and forget, health // MEM-BRIDGE-01: one memory for Claude Code, Codex, Gemini CLI, Antigravity
 import { departmentsRoutes } from './routes/departments.js'; // STORE-MAP-01 P3: one list of departments (GIRRU_STORE_P3)
@@ -407,6 +408,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
   await fastify.register(projectTrustRoutes); // REPO-TRUST-01: 404 while GIRRU_REPO_TRUST is off
   await fastify.register(docIndexRoutes); // KNOW-INDEX-01: 404 while GIRRU_DOC_INDEX is off
   await fastify.register(codeOpenRoutes); // CODE-OPEN-01
+  await fastify.register(problemReportRoutes); // REPORT-01: report a problem to the public reports repository
   await fastify.register(memoryHelperRoutes); // MODELS-01-INSTALL: 404 while GIRRU_MEMORY_HELPER is off
   await fastify.register(departmentsRoutes); // STORE-MAP-01 P3: one list of departments, 404 while the switch is off
   await fastify.register(smartChatRoutes); // 🧠 Smart Agent System

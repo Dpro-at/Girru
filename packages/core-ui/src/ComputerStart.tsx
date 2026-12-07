@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import type {SessionClient} from './session';
-import {AddThisComputer, call, computerAccountWords, useAccountStatus, TrustCompare, type Status} from './ComputerJoin';
+import {JoinNumber, AddThisComputer, call, computerAccountWords, useAccountStatus, TrustCompare, type Status} from './ComputerJoin';
 import {UiIcon} from './ui-icons';
 import type {UiIconName} from './ui-icons';
 import {computerIcon, useComputerLook} from './ComputerLook';
@@ -10,7 +10,8 @@ import {computerIcon, useComputerLook} from './ComputerLook';
  * Sign in → a Yes on the other computer → “Same as This Mac” or “Start fresh” → AI tools → ready.
  */
 const root = '/api/computers/account';
-export type SetupEntry = 'signin' | 'same';
+/** NC1: 'recover' = no Girru account; the work opens with the recovery key right after this computer's sign-in is made. */
+export type SetupEntry = 'signin' | 'same' | 'recover';
 // Kept in memory only (no browser storage): after a restart the account itself tells the road (setupRoad).
 let entry: SetupEntry | null = null;
 /** Which road the first run takes after the welcome. */
@@ -110,7 +111,7 @@ export function JoinStart({client, onFresh, onSame}: {client: SessionClient; onF
       } catch (e) {
         // CP13: when the other computer has not let this one in yet, say what to do there; this page keeps asking by itself.
         const code = (e as Error).message, name = from.label ?? 'your other computer';
-        const words = ['computer_request_refused', 'computer_owner_request_refused', 'account_peer_unavailable'].includes(code) ? `Go to ${name} and press “Yes, it’s me”. This page asks again by itself.`
+        const words = ['computer_request_refused', 'computer_owner_request_refused', 'account_peer_unavailable'].includes(code) ? `Go to ${name} or your phone and pick this computer’s number. This page asks again by itself.`
           // P15 test 2026-11-11: there is no Keep to press on the other computer here; say what really works today.
           : code === 'account_peer_pin_required' ? ''
           : computerAccountWords(code);
@@ -131,8 +132,9 @@ export function JoinStart({client, onFresh, onSame}: {client: SessionClient; onF
   if (!others.length || status.workspaces?.length) return <p role="status" className="setup-note">Opening…</p>;
   /* SYNC-BACKUP-01: with the Same as / Start fresh page off, the data simply comes from the other computer (JoinBring). */
   if (!SETUP_SAME_AS) return <section className="setup-note join-scan" role="status" aria-live="polite">
-    <p><b>{`Your data comes from ${from?.label ?? 'your other computer'}`}</b></p>
-    <p>{`Keep Girru open on ${from?.label ?? 'your other computer'}. If it asks about ${self?.label ?? 'this computer'}, press Keep. Your agents, projects, memory and chats then come here, and Girru starts again once.`}</p>
+    <p><b>Allow it on your other computer</b></p>
+    {status.pairing?.thisComputerNumber ? <><p>{`Pick this number on ${from?.label ?? 'your other computer'} or your phone:`}</p><JoinNumber n={status.pairing.thisComputerNumber}/>{status.pairing.thisComputerCheck ? <p className="fine-print">Check this code is the same there: <code className="computer-check-code">{status.pairing.thisComputerCheck.replace(/(.{4})(?=.)/g, '$1 ')}</code></p> : null}</> : null}
+    <p>{`Keep Girru open on ${from?.label ?? 'your other computer'}. Once it is allowed, your agents, projects, memory and chats come here, and Girru starts again once.`}</p>
     <p className="computer-join fine-print"><button type="button" className="link-button" onClick={() => leave(onFresh)}>Set up this computer on its own instead</button></p>
   </section>;
 

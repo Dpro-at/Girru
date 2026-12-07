@@ -16,7 +16,7 @@ const { app, BrowserWindow, Menu, ipcMain, session, shell, dialog } = electron;
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { createLocalRuntime, restartLocalRuntime, openLog } = require('./local-runtime.cjs');
+const { createLocalRuntime, restartLocalRuntime, openLog, recentLogLines } = require('./local-runtime.cjs');
 const { startProblemOf, failedParams, workspaceStartReason } = require('./start-problem.cjs');
 const { resolvePayload, backendArgs, checkPayload } = require('./payload.cjs');
 // Desktop dev mode (source only, `npm run dev`): live UI reload, engine restart on backend saves, relaunch on desktop saves.
@@ -252,6 +252,7 @@ async function startLocal() {
     appOrigin = started.origin;
     startupStatus('Opening your workspace…');
     await mainWindow.loadURL(started.url);
+    keepSetupCode();
     updater?.startedFine(); // STORE-MAP-01 P3: this version works, the one it replaced can go
     if (dev && !devWatchers.length) watchForDevChanges(payload);
   } catch (error) {
@@ -263,6 +264,21 @@ async function startLocal() {
     const earlier = problem?.kind === 'migration_failed' ? updater?.previous() : null;
     await showPage('failed.html', problem ? { ...failedParams(problem), ...(earlier ? { previous: earlier.version } : {}) } : { reason: error.message });
   }
+}
+
+// The window drops the one-time setup code from its address once read, so a reload (or a dev live
+// reload) would ask the owner to paste a code. Until the owner exists, hand the reloaded page a fresh one.
+// Local engine only: a server opened with Connect gets its code from that server.
+const setupCodeKept = new WeakSet();
+function keepSetupCode() {
+  const contents = mainWindow?.webContents;
+  if (!contents || setupCodeKept.has(contents)) return;
+  setupCodeKept.add(contents);
+  contents.on('did-navigate', (_event, url) => {
+    if (!runtime || !appOrigin || url !== `${appOrigin}/`) return;
+    const code = require('./setup-code.cjs').issueSetupCode(dataDir());
+    if (code && !contents.isDestroyed()) void contents.loadURL(`${appOrigin}/#setup=${code}`);
+  });
 }
 
 async function startRemote(origin) {
@@ -281,12 +297,6 @@ async function stopLocal() {
 // A failure while choosing or preparing the workspace shows the failed page instead of leaving the start page waiting.
 /** Dev mode: a saved backend file restarts the engine; a saved desktop file relaunches the app. UI files reload through Vite. */
 function watchForDevChanges(payload) {
-  // A live reload drops the one-time setup code from the address; until the owner exists, hand the reloaded page a fresh one.
-  mainWindow?.webContents.on('did-navigate', (_event, url) => {
-    if (!appOrigin || url !== `${appOrigin}/`) return;
-    const code = require('./setup-code.cjs').issueSetupCode(dataDir());
-    if (code) void mainWindow.loadURL(`${appOrigin}/#setup=${code}`);
-  });
   devWatchers.push(devModule.watchSources({ dirs: [path.join(payload.backendDir, 'src')], onChange: files => {
     if (quitting || !runtime) return;
     log?.write(`dev: ${files.length} backend file(s) changed; restarting the engine`);
@@ -516,6 +526,11 @@ ipcMain.handle('dpro:open-connect', event => {
 function navigate(destination) {
   if (mainWindow && appOrigin) mainWindow.webContents.send('dpro:navigate', destination);
 }
+// REPORT-01: the last 10 minutes of the backend log for a problem report (the window cleans and shows it before anything is sent).
+ipcMain.handle('dpro:problem-log', event => {
+  if (!fromAppPage(event)) return null;
+  return { lines: recentLogLines(path.join(app.getPath('userData'), 'logs', 'backend.log')), system: `${{ darwin: 'macOS', win32: 'Windows', linux: 'Linux' }[process.platform] ?? process.platform} ${require('node:os').release()} (${process.arch})` };
+});
 ipcMain.handle('dpro:app-info', event => {
   if (!mainWindow || event.sender !== mainWindow.webContents || !appOrigin) return null;
   return { version: app.getVersion(), connection: loadSettings(settingsDir()).mode, memoryEncrypted: nativeControlLease ? nativeControlLease.kind === 'new-app-owned-control' : null };
@@ -707,6 +722,8 @@ function buildMenu() {
       { label: 'Getting Started', click: () => dialog.showMessageBox(mainWindow, { message: 'Getting started with Girru', detail: 'Girru opens your workspace by itself. Sign in, or create your account if this computer has none; setup then walks you through your files, AI tools and team. Nothing private shows before sign-in. File › Choose Workspace… switches workspace; File › Connect to an Existing Girru… opens one on another computer.' }) },
       { label: 'Show Log Folder', click: () => shell.openPath(path.join(app.getPath('userData'), 'logs')) },
       { label: 'Version & Updates', click: () => navigate('about') },
+      { type: 'separator' },
+      { label: 'Report a Problem…', accelerator: 'Alt+CmdOrCtrl+B', click: () => navigate('report') },
     ] },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));

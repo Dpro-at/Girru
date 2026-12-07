@@ -1,3 +1,38 @@
+# Next: your work online on a second computer (5 December 2026)
+
+A live test of Settings › Database ("Your work online") between two
+computers. The main computer already put a throwaway workspace online on the
+owner's test server. This computer opens the same work with the recovery key.
+Read [docs/DATABASE.md](../DATABASE.md) first.
+
+- **Code:** `main` at or after the merge of `database/picker-layout`. Use a
+  separate test checkout, never the owner's daily install.
+- **Data:** a fresh throwaway profile only (for example `~/.girru-sync-test-3`),
+  never the real data folder. Bind to `127.0.0.1`. Backend `41521`, UI `41522`.
+- **Secrets:** the owner types the server sign-in key and the recovery key
+  himself. Agents never paste, print or save them. Nothing secret goes into a
+  report or a commit.
+- **Do not** push, merge, tag or release from this computer. Build, test, report.
+
+Steps:
+
+1. Start the test copy from source with the throwaway profile and sign in as a
+   new owner. Agree to the terms (the owner clicks it).
+2. Settings › Database › **Your work is already online? Unlock it with your
+   recovery key…**
+3. Choose the server. If there is none, **Add a server…** › SFTP server: the
+   owner gives host and user and pastes the key, then **Test** and **Add place**.
+4. The owner pastes the recovery key (13 groups of 4) and presses **Unlock**.
+   The app restarts by itself.
+5. Check: Settings › Database says your work is online; the agents and memory
+   the owner made on the main computer are here (the owner tells you their names).
+6. Make one change here (a memory note "from the second computer"), then
+   Settings › Database › **Send now**.
+7. Report to the owner: each screen you saw, any error text word for word, and
+   what Settings › Database shows at the end. No keys, no paths, no secrets.
+
+---
+
 # Next: the phone app, from 3 November 2026 on
 
 Security work completed (14 November): Codex merged PR #215 after all PR checks

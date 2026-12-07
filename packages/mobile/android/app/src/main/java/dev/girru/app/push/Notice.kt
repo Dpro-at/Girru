@@ -13,12 +13,18 @@ class PushNotice(
     val approvalId: String?,
     val group: String?,
 ) {
+    /** The waiting computer's device id for a `computer.join` notice. */
+    val computerId: String? get() = if (kind == Kind.COMPUTER_JOIN) approvalId else null
+
     enum class Kind(val wire: String) {
         APPROVAL("approval"),
         APPROVAL_SENSITIVE("approval.sensitive"),
         TASK_FAILED("task.failed"),
         SUMMARY("summary"),
-        SECURITY("security");
+        SECURITY("security"),
+
+        /** PHONE-JOIN-01: a new computer waits for the owner's Yes; `approvalId` holds its device id. */
+        COMPUTER_JOIN("computer.join");
 
         val isApproval: Boolean get() = this == APPROVAL || this == APPROVAL_SENSITIVE
     }
@@ -27,6 +33,7 @@ class PushNotice(
         const val MAX_TITLE = 120
         const val MAX_BODY = 600
         val ID = Regex("^[A-Za-z0-9_-]{1,64}$")
+        val DEVICE_ID = Regex("^[a-f0-9-]{36}$")
 
         /** Content rules from PROTOCOL.md; null when any is broken. */
         fun from(fields: Map<String, Any?>): PushNotice? {
@@ -37,6 +44,7 @@ class PushNotice(
             val approvalId = fields["approvalId"]
             if (approvalId != null && (approvalId !is String || !ID.matches(approvalId))) return null
             if (kind.isApproval && approvalId == null) return null
+            if (kind == Kind.COMPUTER_JOIN && (approvalId !is String || !DEVICE_ID.matches(approvalId))) return null
             val group = fields["group"]
             if (group != null && (group !is String || !ID.matches(group))) return null
             return PushNotice(kind, title, body, approvalId as String?, group as String?)

@@ -11,7 +11,7 @@ import {useGoogleLink,GoogleLinkConfirm} from './GoogleAccountLink';
 
 /** Adding a computer (DEVICES-PROJECT-01 B2, boards CP1, CP2, CP7, CP9c): plain words, matching device codes. */
 const root = '/api/computers/account';
-export type Status = {/** CP16 A: computers of this account this one does not trust yet, with the code to compare. */ trust?: {deviceId: string; label: string; code: string}[]; desktopAvailable?: boolean; configured?: boolean; mapping?: unknown; connected?: boolean; active?: boolean; googleLinked?: boolean; workspaces?: {id: string; label: string; mode: string; state: string; sourceDeviceId?: string | null}[]; coverage?: {category: string; label: string; available: boolean; continuity: boolean}[]; view?: {deviceId?: string; deviceStatus?: string; devices?: {id: string; label: string; status: string; presence?: string; osFamily?: string; publicKey?: string; appVersion?: string; registeredAt?: number}[]} | null; pairing?: {self: {waiting: boolean; approver: string | null; code: string | null; changed?: boolean} | null; requests: {deviceId: string; label: string; osFamily: string; code: string | null; publicKey?: string; elsewhere: boolean; changed?: boolean}[]; addedWithCode: {deviceId: string; label: string; publicKey: string; checkCode: string}[]; twoFactorFailuresToday?: number; thisComputerCheck?: string} | null};
+export type Status = {/** CP16 A: computers of this account this one does not trust yet, with the code to compare. */ trust?: {deviceId: string; label: string; code: string}[]; desktopAvailable?: boolean; configured?: boolean; mapping?: unknown; connected?: boolean; active?: boolean; googleLinked?: boolean; workspaces?: {id: string; label: string; mode: string; state: string; sourceDeviceId?: string | null}[]; coverage?: {category: string; label: string; available: boolean; continuity: boolean}[]; view?: {deviceId?: string; deviceStatus?: string; devices?: {id: string; label: string; status: string; presence?: string; osFamily?: string; publicKey?: string; appVersion?: string; registeredAt?: number}[]} | null; pairing?: {fromPhone?: {deviceId: string; label: string; allowed: boolean; phone: string; at: number}[]; self: {waiting: boolean; approver: string | null; number?: number | null; changed?: boolean} | null; requests: {deviceId: string; label: string; osFamily: string; ready?: boolean; choices?: number[] | null; publicKey?: string; elsewhere: boolean; changed?: boolean}[]; addedWithCode: {deviceId: string; label: string; publicKey: string; checkCode: string; choices: number[]}[]; twoFactorFailuresToday?: number; thisComputerCheck?: string; thisComputerNumber?: number} | null; stoppedJoins?: {deviceId: string; label: string; at: number}[]};
 
 /** Plain words for the account service's answers (one name per thing; never a code on screen). */
 export function computerAccountWords(code: string) {
@@ -21,6 +21,8 @@ export function computerAccountWords(code: string) {
     account_flow_session_changed: 'The sign-in took too long. Start again.',
     account_flow_not_ready: 'Google has not finished yet. Wait a moment.',
     account_twofactor_code_wrong: 'That code was not right. Try again.',
+    account_join_paused: 'Several computers were stopped just now, so allowing is paused for a while. If someone else has your Google sign-in, change your password.',
+    account_join_number_wrong: 'The number did not match, so it was stopped. Nothing was sent. If it was you, start again on that computer.',
     account_twofactor_wait: 'Too many wrong codes. Wait 15 minutes, then try again.',
     account_twofactor_off: 'Two-step sign-in is not on for your Dpro account. Say Yes on one of your other computers instead.',
     account_twofactor_unavailable: 'Two-step sign-in is not available on this Dpro service yet.',
@@ -56,9 +58,14 @@ export function useAccountStatus(client: SessionClient, enabled = true) {
   return status;
 }
 
-/** The matching code appears on both computers. */
-export function ComputerComparisonCode({code}: {code: string}) {
-  return <div className="computer-pictures"><small className="fine-print">Compare the code: {code.slice(0, 4)} {code.slice(4, 8)} {code.slice(8, 12)}</small></div>;
+
+/** NC2: the number a new computer shows; the owner picks it on the computer that allows it. */
+export function JoinNumber({n}: {n: number}) {
+  return <div className="join-number" aria-label={`Number ${n}`}>{n}</div>;
+}
+/** NC2: the right number and two others; picking one answers. */
+function NumberPick({choices, disabled, onPick}: {choices: number[]; disabled: boolean; onPick: (n: number) => void}) {
+  return <span className="join-number-pick" role="group" aria-label="Pick the number it shows">{choices.map(n => <button key={n} type="button" disabled={disabled} onClick={() => onPick(n)}>{n}</button>)}</span>;
 }
 
 /** On a new computer (CP1b–CP1c): sign in, then wait for a Yes on another computer — or use the account's authenticator code. */
@@ -102,7 +109,7 @@ export function AddThisComputer({client, status, knownName}: {client: SessionCli
   if (ended && !flow) return <div className="computer-join" role="alert">
     <span className="computer-start-done is-warn"><UiIcon name={ended === 'late' ? 'clock' : 'close'} size={24}/></span>
     <h2>{ended === 'late' ? 'Nobody added this computer in time' : 'This computer was not added'}</h2>
-    <p>{ended === 'late' ? 'The request ended after 10 minutes. Open Girru on one of your other computers first, then try again.' : 'Your other computer said No, or the codes were different. Start again; if it happens again, someone else may be using your account — change your Google password.'}</p>
+    <p>{ended === 'late' ? 'The request ended after 10 minutes. Open Girru on one of your other computers first, then try again.' : 'Your other computer said no, or the number picked there was not this one. Nothing was sent to this computer. Start again; if it happens again, someone else may be using your account — change your Google password.'}</p>
     <div className="setup-actions"><button type="button" className="primary" onClick={() => { setEnded(null); void start(); }}>{ended === 'late' ? 'Try again' : 'Start again'}</button></div>
   </div>;
   if (waiting) {
@@ -118,9 +125,9 @@ export function AddThisComputer({client, status, knownName}: {client: SessionCli
     </div>;
     return <div className="computer-join">
       <SetupRoad at={1}/>
-      <h2>Now go to your other computer</h2>
-      <p>Open Girru there. It asks “Add this computer to your account?” If it shows the same code, press <b>Yes, add it</b>.</p>
-      {self?.changed ? <p role="alert">Something changed while you were adding this computer, so it stopped for safety. Sign in again to start over.</p> : self?.code ? <ComputerComparisonCode code={self.code}/> : <p role="status" className="computer-waiting"><UiIcon name="clock" size={15}/> Waiting for your other computer…</p>}
+      <h2>Allow it on your other computer</h2>
+      <p>{self?.number ? <>Pick this number on {self.approver ? <b>{self.approver}</b> : 'your other computer'} or your phone:</> : 'Open Girru on your other computer or your phone. It asks to allow this computer.'}</p>
+      {self?.changed ? <p role="alert">Something changed while you were adding this computer, so it stopped for safety. Sign in again to start over.</p> : self?.number ? <><JoinNumber n={self.number}/><p className="fine-print">A new number each time. Ends after 10 minutes.</p></> : <p role="status" className="computer-waiting"><UiIcon name="clock" size={15}/> Waiting for your other computer…</p>}
       {notice && <p role="status">{notice}</p>}{unlock}
       <p className="section-label">Can’t use your other computer?</p>
       <div className="computer-start-choices" role="group" aria-label="Other ways">
@@ -158,23 +165,28 @@ export function AddThisComputer({client, status, knownName}: {client: SessionCli
   </div>;
 }
 
-/** On a computer you already use (CP2a): Yes / No for a new computer, with the same code it shows. */
+const clock = (at: number) => new Date(at).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+
+/** On a computer you already use (CP2a, NC2): allow a new computer by picking the number it shows; a wrong pick stops it. */
 export function ComputerJoinRequests({client, status}: {client: SessionClient; status: Status | null | undefined}) {
   const [busy, setBusy] = useState('');
   const [notice, setNotice] = useState('');
-  const reqs = status?.pairing?.requests ?? [], added = status?.pairing?.addedWithCode ?? [];
-  if (!reqs.length && !added.length) return null;
-  const answer = async (r: {deviceId: string; code: string | null; publicKey?: string}, yes: boolean) => { const deviceId = r.deviceId; setBusy(deviceId); setNotice(''); try { await call(client, root + (yes ? '/requests/approve' : '/requests/deny'), yes ? {deviceId, comparisonCode: r.code, publicKey: r.publicKey, confirmed: true} : {deviceId, confirmed: true}); setNotice(yes ? 'Added. It shows in your computers.' : 'It was not added.'); } catch (e) { setNotice(computerAccountWords((e as Error).message)); } finally { setBusy(''); } };
+  const reqs = status?.pairing?.requests ?? [], added = status?.pairing?.addedWithCode ?? [], stopped = status?.stoppedJoins ?? [], fromPhone = status?.pairing?.fromPhone ?? [];
+  if (!reqs.length && !added.length && !stopped.length && !fromPhone.length) return null;
+  const answer = async (r: {deviceId: string; publicKey?: string}, pick: number | null) => { const deviceId = r.deviceId; setBusy(deviceId); setNotice(''); try { await call(client, root + (pick !== null ? '/requests/approve' : '/requests/deny'), pick !== null ? {deviceId, number: pick, publicKey: r.publicKey, confirmed: true} : {deviceId, confirmed: true}); setNotice(pick !== null ? 'Allowed. It shows in your computers.' : 'It was stopped. Nothing was sent.'); } catch (e) { setNotice(computerAccountWords((e as Error).message)); } finally { setBusy(''); } };
   const forget = async (a: {deviceId: string}) => { setNotice(''); try { await call(client, root + '/devices/revoke', {deviceId: a.deviceId, confirmed: true}); setNotice('It was forgotten.'); } catch (e) { setNotice(computerAccountWords((e as Error).message)); } };
-  const keep = async (a: {deviceId: string; publicKey: string; checkCode: string}) => { setNotice(''); try { await call(client, root + '/requests/keep', {deviceId: a.deviceId, publicKey: a.publicKey, checkCode: a.checkCode, confirmed: true}); setNotice('Kept. It shows in your computers.'); } catch (e) { setNotice(computerAccountWords((e as Error).message)); } };
+  const keep = async (a: {deviceId: string; publicKey: string; checkCode: string}, pick: number) => { setNotice(''); try { await call(client, root + '/requests/keep', {deviceId: a.deviceId, publicKey: a.publicKey, number: pick, checkCode: a.checkCode, confirmed: true}); setNotice('Kept. It shows in your computers.'); } catch (e) { setNotice(computerAccountWords((e as Error).message)); } };
   return <section aria-label="New computers" className="computer-join-requests">
     {reqs.map(r => <div key={r.deviceId} className="computer-task" role="group" aria-label={`Add ${r.label}`}>
       <UiIcon name={computerIcon(null, r.deviceId, r.osFamily)} size={16}/>
-      <span className="computer-task-text"><b>Add “{r.label}” to your account?</b><small>{r.changed ? 'This request changed after you answered it, so it stopped for safety. Start again on the new computer.' : r.elsewhere ? 'Another of your computers is answering this.' : r.code ? 'Check the new computer shows this same code. Only add a computer you own.' : 'Getting the code ready…'}</small>{r.code && <ComputerComparisonCode code={r.code}/>}</span>
-      {!r.elsewhere && !r.changed && <span className="computer-task-actions"><button type="button" disabled={busy === r.deviceId} onClick={() => void answer(r, false)}>No, it’s not me</button><button type="button" className="primary" disabled={busy === r.deviceId || !r.code} onClick={() => void answer(r, true)}>Yes, add it</button></span>}
+      <span className="computer-task-text"><b>“{r.label}” wants to open your work</b><small>{r.changed ? 'This request changed after you answered it, so it stopped for safety. Start again on the new computer.' : r.elsewhere ? 'Another of your computers is answering this.' : r.choices ? 'Which number does it show? Pick it to allow. Only allow a computer you own.' : 'Getting the number ready…'}</small>
+        {!r.elsewhere && !r.changed && r.choices && <NumberPick choices={r.choices} disabled={busy === r.deviceId} onPick={n => void answer(r, n)}/>}</span>
+      {!r.elsewhere && !r.changed && <span className="computer-task-actions"><button type="button" className="link-button" disabled={busy === r.deviceId} onClick={() => void answer(r, null)}>None of these — it’s not me</button></span>}
     </div>)}
     {(status?.pairing?.twoFactorFailuresToday ?? 0) >= 5 && <p role="alert" className="fine-print"><UiIcon name="alert" size={13}/> Someone tried {status?.pairing?.twoFactorFailuresToday} wrong authenticator codes on your Dpro account today. If it was not you, change your Google password.</p>}
-    {added.slice(0, 3).map(a => <div key={a.deviceId} className="computer-task" role="group" aria-label={`${a.label} joined your account`}><UiIcon name="alert" size={16}/><span className="computer-task-text"><b>“{a.label}” joined your account</b><small>Did you just sign in on “{a.label}”? Press Yes. If not, press No, remove it, and change your Google password. To double-check: “{a.label}” shows the same code in Settings › Computers › Account and safety › Advanced.</small><code className="computer-check-code">{a.checkCode.slice(0, 4)} {a.checkCode.slice(4, 8)} {a.checkCode.slice(8, 12)}</code></span><span className="computer-task-actions"><button type="button" className="primary" onClick={() => void keep(a)}>Yes, it’s me</button><button type="button" onClick={() => void forget(a)}>No, remove it</button></span></div>)}
+    {added.slice(0, 3).map(a => <div key={a.deviceId} className="computer-task" role="group" aria-label={`${a.label} joined your account`}><UiIcon name="alert" size={16}/><span className="computer-task-text"><b>“{a.label}” joined your account</b><small>Did you just sign in on “{a.label}”? It shows a number and this code. Check the code is the same there, then pick its number. If not, remove it and change your Google password.</small><code className="computer-check-code">{a.checkCode.slice(0, 4)} {a.checkCode.slice(4, 8)} {a.checkCode.slice(8, 12)}</code><NumberPick choices={a.choices} disabled={false} onPick={n => void keep(a, n)}/></span><span className="computer-task-actions"><button type="button" className="link-button" onClick={() => void forget(a)}>None of these — remove it</button></span></div>)}
+    {stopped.map(x => <div key={x.deviceId + x.at} className="computer-task is-stopped" role="alert"><UiIcon name="shield" size={16}/><span className="computer-task-text"><b>“{x.label}” was stopped</b><small>The number did not match. Nothing was sent. If it was you, start again on that computer.</small></span></div>)}
+    {fromPhone.slice(0, 3).map(a => <div key={a.deviceId + a.at} className={`computer-task computer-phone-answer${a.allowed ? '' : ' is-removed'}`} role="status"><UiIcon name={a.allowed ? 'check' : 'alert'} size={16}/><span className="computer-task-text"><span>{a.allowed ? <>“{a.label}” was allowed from <b>{a.phone}</b> · {clock(a.at)}</> : <>“{a.label}” was removed from <b>{a.phone}</b> (Not me) · {clock(a.at)}</>}</span></span>{a.allowed && <span className="computer-task-actions"><button type="button" className="link-button" onClick={() => void forget(a)}>Remove</button></span>}</div>)}
     {notice && <p role="status" className="fine-print">{notice}</p>}
   </section>;
 }
@@ -227,9 +239,9 @@ export function AccountTwoFactor({client}: {client: SessionClient}) {
 /** Settings › Computers › My computers: this computer's code, for checking it from another computer. */
 export function ThisComputerCheck({client}: {client: SessionClient}) {
   const status = useAccountStatus(client);
-  const c = status?.pairing?.thisComputerCheck;
+  const c = status?.pairing?.thisComputerCheck, n = status?.pairing?.thisComputerNumber;
   if (!c) return null;
-  return <p className="fine-print">This computer’s check code: <code className="computer-check-code">{c.slice(0, 4)} {c.slice(4, 8)} {c.slice(8, 12)}</code></p>;
+  return <p className="fine-print">{n ? <>This computer’s number: <b className="join-number-inline">{n}</b> · </> : null}check code: <code className="computer-check-code">{c.slice(0, 4)} {c.slice(4, 8)} {c.slice(8, 12)}</code></p>;
 }
 
 const spaced = (code: string) => code.replace(/(.{4})(?=.)/g, '$1 ');

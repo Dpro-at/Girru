@@ -52,7 +52,7 @@ object Notifier {
     fun show(context: Context, notice: PushNotice) {
         val channel = when (notice.kind) {
             PushNotice.Kind.APPROVAL, PushNotice.Kind.APPROVAL_SENSITIVE -> CHANNEL_APPROVALS
-            PushNotice.Kind.SECURITY, PushNotice.Kind.TASK_FAILED -> CHANNEL_ALERTS
+            PushNotice.Kind.SECURITY, PushNotice.Kind.TASK_FAILED, PushNotice.Kind.COMPUTER_JOIN -> CHANNEL_ALERTS
             PushNotice.Kind.SUMMARY -> CHANNEL_UPDATES
         }
         val id = notificationId(notice)
@@ -60,7 +60,7 @@ object Notifier {
             .setContentTitle(notice.title)
             .setContentText(notice.body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(notice.body))
-            .setContentIntent(openApp(context, id))
+            .setContentIntent(openApp(context, id, notice.computerId))
             // The lock screen shows only the neutral line when the owner hides private content there.
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(
@@ -113,9 +113,11 @@ object Notifier {
         .setAutoCancel(true)
         .setOnlyAlertOnce(true)
 
-    private fun openApp(context: Context, requestCode: Int): PendingIntent = PendingIntent.getActivity(
+    /** A `computer.join` notice opens Approvals with that computer's sheet; Allow is pressed there, after the fingerprint. */
+    private fun openApp(context: Context, requestCode: Int, computerId: String? = null): PendingIntent = PendingIntent.getActivity(
         context, requestCode,
-        Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .apply { if (computerId != null) putExtra(MainActivity.EXTRA_COMPUTER_ID, computerId) },
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 

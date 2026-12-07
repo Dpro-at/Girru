@@ -233,6 +233,17 @@ spawn_position TEXT (JSON)
 
 ---
 
+## Phone link
+
+Migration `183_phone_link.sql`: `phone_identity` (the computer's phone-link
+key), `phone_devices` (paired phones; keys and push tokens encrypted),
+`phone_settings` and `phone_approvals_shown` (which approvals each phone was
+shown). `phone_approvals_shown` also records each new computer of the account
+that was shown to a phone as `join:<device id>`: a phone may allow or refuse
+only a computer it was shown (`computer.decide`). No new table or column.
+
+---
+
 ## Security
 
 ### credentials
@@ -358,7 +369,8 @@ later edit wins. A locked full copy lets a new computer open the same account.
   and `girru-online/full/`. Without the key (shown once as the recovery key) they
   cannot be read.
 - Owner routes live under `/api/backups/online` (status, send now, check the
-  server, full copy, recovery key, unlock).
+  server, full copy, recovery key, unlock). The recovery key and unlock answer only
+  this computer (a request from another address gets `online_this_computer_only`).
 - Memory is kept online with the rest: its rows (`memories`, `memory_versions`,
   pinned facts, project scopes…) are in the main database. The old index file
   `memory/memory.db` is no longer written; the search index is rebuilt from the
@@ -372,6 +384,28 @@ later edit wins. A locked full copy lets a new computer open the same account.
   next start; this computer is backed up first.
 
 ---
+
+### A new computer
+
+- Set up Girru opens on one question: **I'm new to Girru** (account form, terms,
+  team) or **I already use Girru**. The second offers Continue with Google or,
+  for an owner without a Girru account, **Use your recovery key**: this computer
+  gets its own sign-in, then the unlock sheet opens at once.
+- A new computer shows a two-digit number. The computer that allows it (or the
+  phone) shows three numbers; the owner picks the one the new computer shows.
+  The number comes from the code both computers compute on their own; the
+  screens never receive that code. A wrong pick, or "None of these", stops the
+  request: nothing is sent, a computer that joined with Google is taken out of
+  the account, and the owner sees that it was stopped. A stopped computer stays
+  stopped on this computer even if the account service never hears the No.
+  After three stopped computers in 30 minutes, allowing pauses
+  (`account_join_paused`).
+- A computer that joined with Google or the authenticator code has no
+  commit-reveal behind its key, so Keep also shows its full 12-character check
+  code on both screens and sends it with the number.
+- Requests: `POST /api/computers/account/requests/approve {deviceId, number,
+  publicKey, confirmed}` and `/requests/keep {deviceId, publicKey, number,
+  checkCode, confirmed}`. A wrong number answers `account_join_number_wrong`.
 
 ## Database Operations
 

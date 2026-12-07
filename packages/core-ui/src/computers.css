@@ -19,6 +19,9 @@
 .computer-task-text b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .computer-task-text small{color:var(--muted)}
 .computer-task-actions{display:flex;gap:6px;flex:none}
+/* PHONE-JOIN-01: a quiet line after a phone answered; colour only for meaning. */
+.computer-phone-answer>.ui-icon,.computer-phone-answer>svg{color:var(--success,#3FB950)}
+.computer-phone-answer.is-removed>.ui-icon,.computer-phone-answer.is-removed>svg{color:var(--danger,#E5484D)}
 .computers-inspector{border-left:1px solid var(--border);padding:18px 16px;display:flex;flex-direction:column;gap:14px;overflow:auto}
 .computers-field{display:flex;flex-direction:column;gap:4px}
 .computers-field small{color:var(--muted)}
@@ -253,3 +256,10 @@
 .people-confirm-text{color:var(--muted)}
 .people-confirm input{width:76px;height:26px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text);padding:0 8px;font:inherit}
 .people-confirm small{color:var(--muted)}
+/* NC2: a new computer shows its number; the computer that allows it picks it out of three. */
+.join-number{font-size:56px;font-weight:700;letter-spacing:4px;line-height:1.1;text-align:center;margin:6px 0;font-variant-numeric:tabular-nums}
+.join-number-inline{font-variant-numeric:tabular-nums}
+.join-number-pick{display:flex;gap:10px;margin-top:8px}
+.join-number-pick button{inline-size:72px;block-size:48px;border-radius:10px;font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.join-number-pick button:hover:not(:disabled){border-color:var(--accent)}
+.computer-task.is-stopped{background:color-mix(in srgb,var(--danger,#E5484D) 10%,transparent)}

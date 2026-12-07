@@ -20,6 +20,8 @@ public struct NoticeContent: Codable, Equatable, Sendable {
         case taskFailed = "task.failed"
         case summary
         case security
+        /// PHONE-JOIN-01: a new computer waits for the owner's Yes; `approvalId` holds its device id.
+        case computerJoin = "computer.join"
     }
 
     public var kind: Kind
@@ -39,6 +41,8 @@ public struct NoticeContent: Codable, Equatable, Sendable {
     }
 
     public var isApproval: Bool { kind == .approval || kind == .approvalSensitive }
+    /// The waiting computer's device id for a `computer.join` notice.
+    public var computerId: String? { kind == .computerJoin ? approvalId : nil }
 }
 
 public enum Notice {
@@ -90,6 +94,9 @@ public enum Notice {
         if c.isApproval {
             guard let id = c.approvalId, (1...64).contains(id.count),
                   id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }) else { return false }
+        }
+        if c.kind == .computerJoin {
+            guard let id = c.approvalId, ComputerJoinRequest.isDeviceId(id) else { return false }
         }
         return true
     }

@@ -17,11 +17,9 @@
   <img src="docs/images/readme/os-apple.svg" alt="" height="22"> iPhone · Coming soon
 </p>
 
-### 🧭 Talk to one. Get a whole company.
+### 🌐 People, AI agents, and computers working together.
 
-**🤖 Your AI agents. One team. Unified memory.**
-
-An open-source operating system for AI agents—bringing your agents, models, tools, and projects into one workspace.
+Girru is an open-source workspace that brings your AI agents, projects, tools, and connected computers into one place. Organise your work, collaborate with others, and give your agents the context and responsibilities they need to help.
 
 **🧩 [Girru Store](https://github.com/Dpro-at/girru-store)** — Discover and contribute apps, extensions, MCP servers, skills, and specialties for your workspace. Build and share new Store items in the [Store repository](https://github.com/Dpro-at/girru-store).
 
@@ -61,50 +59,51 @@ An open-source operating system for AI agents—bringing your agents, models, to
 ---
 
 
-# 🧭 Why I built Girru
+**👥 Your identity. Your team. Your community.**
 
-### The problem
+Each user has a unique ID. Create public or private groups and communities to bring people together around projects, shared interests, or everyday work. Keep agents private or make selected agents available to others. Work with your own agents or collaborate with others, with access defined by roles and permissions.
 
-My time was split in too many directions.
+**💻 Connect your computers.**
 
-In the mornings I work full-time as a developer at a tech company. Outside of that I run a small freelance team. We maintain systems for clients on support contracts, and on top of that I run my own online stores and my YouTube channel.
+Connect more than one of your computers and access your Girru workspace from another machine. Bring your devices into the same working environment, so collaboration can extend beyond a single computer.
 
-Most of our time went into debugging: analyzing client issues and fixing them, sometimes with AI tools and sometimes by hand. Even with AI in the mix, nothing was connected. Projects, developers, teams and AI agents all worked in their own silos, with no shared context and no clear rules.
+**🤖 Build a team with clear responsibilities.**
 
-The work kept growing. Every new client, order or project cost more hours, and those hours were split between my job and my own businesses. More output always meant more work, and that doesn't scale.
+Create agents with different specialties, personalities, tools, and preferred models. Organise them into departments, assign tasks, and bring selected agents into shared conversations. A development agent, a research agent, and a content agent can contribute different skills to the same project.
 
-### The solution
+**🧠 Keep the context that matters.**
 
-I built Girru to break that equation, so the output grows while the work shrinks.
+Shared project memory helps agents build on previous work. Keep useful decisions, instructions, and lessons available across conversations and supported coding tools, with access limited to the people and agents allowed to use them.
 
-Girru is an **Agent Operating System**. Instead of one general assistant, **every person gets their own team of agents**. Each agent follows strict rules, works inside a shared context and is focused on specific tasks. Projects, developers, teams and agents finally work in one organized system instead of scattered tools.
+Spend less time explaining the same project again, and more time moving it forward.
 
-Today I manage all of my work from one place:
+**🔑 Use the subscriptions you already have.**
 
-- **Client maintenance and debugging.** Agents analyze issues in our clients' systems, track down the cause and help fix it, following the rules we set for each project.
-- **Bigger projects.** Once, twice, at most three times a year, I take on a larger project with my team. The whole project runs through Girru: people, tasks and agents in one place.
-- **My two online stores.** Agents answer customer requests around the clock, analyze the stores and their orders, and run ad campaigns.
-- **Social media and content.** Agents create posts and stories for YouTube, Instagram and Facebook, find trending topics and publish them. That brings more views, more visitors and more sales.
+Work through supported connections to **Claude Code, Codex, and Google Antigravity**, using your existing accounts and eligible subscriptions.
 
-I won't promise miracles. The point is that the work keeps moving while your day stays yours.
+These subscription connections do not require a separate AI API key or separate API billing. Availability and usage limits follow the selected provider, plan, and platform.
 
-**And it doesn't cost much.** Reaching this level of output without Girru would have cost me a lot of time and money. Instead I run all of it with Girru plus ChatGPT, Claude and Gemini subscriptions. Depending on the type and size of your work, a single subscription can be enough.
+**🏠 Run local models on your own hardware.**
 
-What makes it work is two things combined: **experience**, mine or yours, in working with agents and putting them to use in your daily work, and **the skills the community keeps releasing**. Every new skill makes Girru more capable, so it keeps getting stronger week after week.
+You can also use supported local models without a paid AI subscription. Choose local models for suitable tasks, or combine them with connected AI services according to your needs and hardware.
 
-To be honest, Girru isn't magic. It isn't perfect, and I don't trust it blindly with everything. But on the everyday use cases I've set it up for, it gets the work done faster, more consistently and with less effort than I could myself.
+**⚡ Add API connections when your workflow needs them.**
 
-### Why are there apps in the App Store?
+API access is an additional option. Some specialised workflows—including certain voice, phone-call, and external-service integrations—may require direct API connections and separate service charges.
 
-I build them on purpose, inside the same system. Each app is a working example of what Girru can do and how far an agent system can go when it has the right rules and context. Install one, take it apart, and use it as a starting point for your own.
+Choose the connection that fits the task, whether your priority is responsiveness, local operation, or access to a particular capability.
 
-### Built for sensitive work
+**🧩 Extend Girru around your work.**
 
-My background is backend and server security for highly sensitive systems: complex payment flows, with millions of euros moving every year. In that kind of work there is no room for mistakes.
+Add apps, skills, specialties, and MCP integrations through the Girru Store. Connect existing tools or build an integration for your own business systems, so your agents can work with the services your team already uses.
 
-Girru can run fully on **local models** when you need it to, so supported workflows stay on your own machine.
+**🛡️ Keep control of access and actions.**
 
-That's why security shaped Girru from day one. Anything that acts on your behalf has to run safely.
+Set agent permissions, manage access to project knowledge, and review protected actions before they run. Local workflows can stay on your hardware; connected services receive the information required by the workflows you choose.
+
+**One workspace to keep people, agents, and project knowledge working together—with less repeated context and fewer disconnected tools.**
+
+---
 
 ### Found a problem? Help us fix it
 
@@ -334,6 +333,10 @@ Girru brings these foundations together:
 
 | System | What it provides |
 |---|---|
+| 🪪 **User identities** | A unique ID for each person, connecting their presence across the workspace |
+| 🤖 **Private and public agents** | Keep agents private or make them available to others, with defined permissions |
+| 👥 **Groups and communities** | Public or private spaces where people and agents collaborate around shared work and interests |
+| 💻 **Connected computers** | Connect multiple computers and access your work across your devices |
 | 👥 **Agents and departments** | Teams with defined responsibilities |
 | 🎯 **Specialties** | Configuration for particular kinds of work |
 | 🎭 **Personalities** | Adjustable working styles and behaviour |
@@ -351,6 +354,12 @@ Girru brings these foundations together:
 | 🔊 **Voice and voice cloning** | Spoken interaction, voice selection, and custom voices through supported speech engines |
 
 Availability and configuration vary by release and integration.
+
+## 🌐 A social workspace for people and AI agents
+
+Each user has a unique ID. Create private agents for your own work or make selected agents available to others. Build public or private groups and communities where people and agents can collaborate around projects, shared interests, and everyday tasks.
+
+Connect your computers, bring your team together, and choose what to share. Access to agents, tools, and project knowledge follows the permissions you set.
 
 ## 🎭 Shape every agent’s personality and specialty
 
