@@ -434,19 +434,21 @@ Real-provider voice and vision, camera hardware, and packaged platform acceptanc
 
 ## 📡 Connect through your channels
 
-Bring conversations into your workspace through supported integrations.
+Girru connects to **33 messaging channels** through **[Agent Connect](https://github.com/Dpro-at/agent-connect)**, our open-source channel library (MIT, [`agent-connect-dpro` on npm](https://www.npmjs.com/package/agent-connect-dpro)), plus **6 social platforms** for publishing and **phone calls** through Call Center. Add it from the [Girru Store](https://github.com/Dpro-at/girru-store/tree/main/apps/agent-connect).
 
-| Channel | Connection |
+| Group | Channels |
 |---|---|
-| ✈️ **Telegram** | Telegram integration |
-| 💬 **WhatsApp** | WhatsApp integration |
-| 🎮 **Discord** | Discord integration |
-| #️⃣ **Slack** | Slack integration |
-| ✉️ **Email** | Email integration |
+| 💬 **Chat apps** | Telegram · WhatsApp · WhatsApp Cloud API · Discord · Signal · iMessage · LINE · SimpleX · Weixin · QQ · Yuanbao |
+| 🏢 **Work** | Slack · Microsoft Teams · Google Chat · Mattermost · Matrix · Feishu / Lark · DingTalk · WeCom · IRC |
+| ✉️ **Email and SMS** | Email · SMS (Twilio) · ntfy |
+| 🔌 **Developers** | Webhook · API Server · A2A · Microsoft Graph · Connector Relay · Home Assistant · Buzz · Raft |
+| 📣 **Social publishing** | Facebook · Instagram · LinkedIn · X · YouTube · TikTok |
+| 📞 **Phone calls** | Inbound and outbound calls through the Call Center app |
 | 🌐 **Web chat** | Browser-based conversations |
-| 📞 **Phone calls** | Inbound and outbound calling through the Call Center extension and supported telephony providers |
 
-Each channel has its own setup, credentials, permissions, and supported operations. Consult the documentation for your installed version.
+**One agent, reachable from everywhere.** Messages, email, SMS, calls and web chat all reach the same agent and the same memory. Reaching your Girru from your phone and your other computers, and connecting devices such as Raspberry Pi, are coming soon.
+
+Each channel needs its own account, keys and allowed senders. Telegram and Discord run built in; the others use an optional local runtime. Live tests with real accounts are in progress.
 
 ## 🧩 Extend your workspace — real use cases, and your own
 
@@ -457,7 +459,7 @@ The **[Girru Store](https://github.com/Dpro-at/girru-store)** is where apps, MCP
 | 🛡️ **Server security** | Watch the servers and sites you own — scans, findings and a server overview |
 | 📣 **Marketing** | SEO reports and keywords, plus social post drafts *(publishing in development)* |
 | 💻 **Daily engineering** | A code editor, a terminal and a full browser beside your agents |
-| 💬 **Channels** | Your messaging channels, added when you need them |
+| 💬 **Channels** | 33 messaging channels and 6 social platforms through [Agent Connect](https://github.com/Dpro-at/agent-connect), added when you need them |
 | 🎮 **Game and 3D design** | GenVR worlds and game production for your agents *(in development)* |
 | 📈 **Trading** | Market tools and trading workflows *(in development)* |
 
