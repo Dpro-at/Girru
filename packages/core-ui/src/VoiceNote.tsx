@@ -231,7 +231,7 @@ export function VoiceBubble({ id, seconds, from, text, children }: { id: string;
         if (next?.dataset.voiceId) playVoice(next.dataset.voiceId);
       };
       // AVATAR-01: the agent's face moves its mouth with its own voice messages.
-      if (from === 'agent') speech.attach(a, null, text);
+      if (from === 'agent') speech.attach(a, null, text, bytes);
       audio.current = a;
       return a;
     } catch { setFailed(true); setState('idle'); return null; }
