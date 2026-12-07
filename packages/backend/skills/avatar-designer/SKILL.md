@@ -3,7 +3,7 @@ name: avatar-designer
 description: "Make an original talking avatar for an agent from a description or the owner's photo: a complete painted layer kit with mouth shapes, expressions, hand poses with in-between frames and a details file, checked and shown moving before the owner approves it"
 metadata:
   agent-player:
-    version: "0.4.0"
+    version: "0.5.0"
     author: "Mohamed Alarade"
     category: "creative"
     tags: ["avatars", "agents", "characters", "layers"]
@@ -38,7 +38,7 @@ Ask for one thing per prompt. Every later image is an **edit of the approved mas
 2. **Clean plates:** torso painted complete without arms (jacket side, shirt, edge); back hair continuing behind the head; the neck continuing up under the chin; face skin continuing up under the fringe.
 3. **Mouth shapes by sound (visemes):** `rest`, `mbp` (lips pressed), `fv` (lower lip under the upper teeth), `o`, `u` (small round), `a` (open, jaw down), `e`, `i` (slightly wide, never a smile), `l` (L/T/D, tongue behind the teeth). Same lips, lip colour, corners and centre; only the opening and the jaw change. The widest shape shows no more teeth than a normal "ee". Talking must look like speech, not like opening and closing or laughing.
 4. **Expressions:** smile, happy, laugh, thinking, surprised, shy, sad, worried, angry, wink. First the brows, lids and cheeks with the mouth closed; then the matching mouth.
-5. **Hand poses with in-between frames:** rest, think (hand to chin or cheek), point, wave, explain (open palm). Each pose has exactly five registered arm frames: rest (0 %), 25 %, 50 %, 75 %, final (100 %). Each frame is an edit of the master; only the active arm and hand move; the sleeve starts at the shoulder seam; same sleeve colour as the body. Check the middle frames, not only the last one. The same rule applies to any later motion (nod, shrug): never a jump from start to end.
+5. **Hand poses with in-between frames:** rest, think (hand to chin or cheek), point, wave, explain (open palm). Each pose has at least five registered arm frames: rest (0 %), 25 %, 50 %, 75 %, final (100 %); add more where the elbow or hand turns fast. Each frame is an edit of the master; only the active arm and hand move; the sleeve starts at the shoulder seam; same sleeve colour as the body. Check the middle frames, not only the last one. The same rule applies to any later motion (nod, shrug): never a jump from start to end.
 6. **Eyes:** open and closed for each eye.
 
 Save every prompt, input and output beside the kit so it can be repeated.
@@ -84,6 +84,18 @@ Custom styles pick the nearest profile. Every profile still keeps the rules belo
 - **Gestures follow the speech, then rest.** While talking, the agent makes a gesture on a stressed word or a new idea, holds it about 1–2 seconds, and goes back to rest; the next gesture comes after a pause of about 2–5 seconds, never on every sentence. Silence or listening means rest.
 - **Two gestures close together pass through a ready pose, not rest.** Draw one shared `ready` arm (hand raised to the waist, palm in, elbow bent about 90°) and make every pose's 25 % frame close to it. When the next gesture is due within about 1.5 seconds, the hand goes target → ready → next target; otherwise it returns fully to rest. Never cross-fade two arms; switch frames on one arm only.
 
+## 4c. Optional reference clip (image to video)
+
+Use this only for a motion that drawn keys cannot make believable (a wave, a turn of the hand, a reach). It is a production aid: the owner never needs it to use an avatar, and a kit never contains video.
+
+- **Ask first.** Name the video service, say what is sent (the approved master only, never the owner's original photo unless they agree to that too), the cost or credits for each clip, and how many clips. Go on only after the owner says yes. Without a connected image-to-video tool, skip this section and draw the keys.
+- **One action per clip, from the master.** The approved master is the first frame. Fixed camera, same scale and light, plain background, whole body in frame, 3–5 seconds, the action starting and ending at rest. Write the motion in the prompt (which arm, the path in screen terms, where the hand stops) and "keep the face, clothes, colours and framing unchanged". Make one clip, check it, and only then the next; reuse a good clip instead of generating again.
+- **Read the clip, do not ship it.** Mark rest, approach, peak or contact, hold and return. Pick key frames by the position of the shoulder, elbow, wrist and fingertips, not by equal time steps; take more keys where the elbow or hand angle changes fast.
+- **Turn keys into Girru layers.** Register every key to the master's shoulder anchor and canvas, cut only the active arm and hand (sleeve from the shoulder seam), and repaint anything the video changed: face, hair, clothing colour, hand size, finger count. Exact palette values win over the video's colours.
+- **Check against the clip and on both backgrounds.** Hand size and cuff width stay the same from rest to peak and back; all fingers are whole and inside the matte; the sleeve and shoulder stay joined; no second hand or ghost shows at the rest place. Play the frames at speed beside the clip.
+- **Record it.** Keep the service, prompt, input, the clip and the chosen frame times with the production files (not in the kit), and mark the kit `madeWithAI: true`.
+- **Repeating motions.** A wave is a back-and-forth at the top of the gesture. Draw its keys up to the raised hand, plus the side-to-side keys; until the build can repeat a stretch of frames, the player shows them once forward and once back, so keep the swing in the keys short.
+
 ## 5. Package for Girru
 
 Name the files as the player expects (transparent PNG or WebP, one canvas):
@@ -91,7 +103,7 @@ Name the files as the player expects (transparent PNG or WebP, one canvas):
 A full-body kit uses the tall 1024 × 2048 canvas for every layer; the app crops it to head, half or full. `arm_left`/`arm_right` are the viewer's left and right, in the rest pose, over a torso painted whole; the body stays still.
 Each hand pose ships as its own arm pair `<pose>_arm_left` / `<pose>_arm_right` (poses: `think`, `point`, `wave`, `explain`); a side that does not change may be left out and the rest arm is kept.
 Mouth shapes are named `mouth_<shape>` (`mouth_rest`, `mouth_mbp`, `mouth_fv`, `mouth_o`, `mouth_u`, `mouth_a`, `mouth_e`, `mouth_i`, `mouth_l`). Girru plays them as `mouth_closed` (rest), `mouth_mbp`, `mouth_fv`, `mouth_l`, `mouth_half`, `mouth_open` (a), `mouth_round` (o, u) and `mouth_wide` (e, i); `mouth_rest`, `mouth_a`, `mouth_o`, `mouth_u`, `mouth_e` and `mouth_i` are read as those names. A kit without `mouth_mbp`, `mouth_fv` or `mouth_l` falls back to the closed or half mouth.
-Hand-pose frames are named `poses/<pose>/arm_right_1.webp` … `poses/<pose>/arm_right_5.webp` (and `arm_left_1.webp` … `arm_left_5.webp` when that arm moves). List paths in playback order. Add a flat final-frame alias only when required by the target player. Cut each rest arm into upper arm, forearm and hand with overlapping joints and shoulder, elbow and wrist pivots.
+Hand-pose frames ship flat in `layers/` as `<pose>_arm_right_1` … `<pose>_arm_right_<n>` (and `<pose>_arm_left_<n>` when that arm moves), rest (1) to final (n), at most 24 per arm; five is the minimum, add more where the motion needs them. The Girru Store accepts only `layers/` and `layers/expressions/`; a production folder such as `poses/<pose>/` is renamed into these names when the kit is packed. Add a flat final-frame alias only when required by the target player. Cut each rest arm into upper arm, forearm and hand with overlapping joints and shoulder, elbow and wrist pivots.
 
 **Every kit is complete or not finished.** It ships all layers, all its motions and one details file `avatar.json`:
 - `schema`, `kind: "avatar"`, `type: "2d-layers"`, `name`, `gender`, `style`, `motion` (the style's motion profile), `framing`;
@@ -102,6 +114,7 @@ Hand-pose frames are named `poses/<pose>/arm_right_1.webp` … `poses/<pose>/arm
 - `palette`: the exact colour values used;
 - `prompts`: every prompt, input and output, in order;
 - `checks`: which checks passed, on which backgrounds.
+For the Girru Store, `avatar.json` carries only the Store's fields (schema, id, kind, type, name, summary, version, updated, maker, license, madeWithAI, gender, framing, style, canvas, crops, expressions); keep the other details above in the production copy beside the kit until the Store accepts them.
 Mark staged reviews as incomplete, list all pending motions in `avatar.json`, and keep the kit out of activation until the required art and motions pass review. The mouth at rest may change with the expression; speaking uses the shared viseme bank.
 
 ## 6. Show it moving, then ask
