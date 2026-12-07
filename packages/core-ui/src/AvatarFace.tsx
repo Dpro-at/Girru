@@ -200,7 +200,28 @@ export function poseFrameCount(images: Record<string, string>, gesture: string):
 }
 /** Eases out of rest, moves quicker mid-way and slows before the contact. */
 export const poseEase = (t: number) => { const x = Math.max(0, Math.min(1, t)); return x * x * x * (x * (x * 6 - 15) + 10); };
-const POSE_IN_S = 0.95, POSE_OUT_S = 0.8;
+/**
+ * How fast each hand pose plays, adjustable per pose: `inS` = rest to the pose, `outS` = back to rest.
+ * `loop` (optional): the kit's last `frames` frames are one small repeating motion (a wave of the hand) that
+ * plays every `cycleS` seconds while the pose is held; the raise uses the frames before them. A kit uses the loop
+ * only when it draws at least `frames + 3` frames, so older kits with a short raise keep their plain hold.
+ * Wave timing follows the approved reference clip: about 1.1 s up, one hand wave in about 0.6 s, 1.2 s down.
+ */
+export type PoseTiming = { inS: number; outS: number; loop?: { frames: number; cycleS: number } };
+export const POSE_TIMING: Record<string, PoseTiming> = {
+  default: { inS: 0.95, outS: 0.8 },
+  wave: { inS: 1.1, outS: 1.2, loop: { frames: 8, cycleS: 0.6 } },
+};
+export const poseTiming = (gesture: string | null | undefined): PoseTiming => ({ ...POSE_TIMING.default!, ...(gesture ? POSE_TIMING[gesture] : undefined) });
+/** The frames a pose's raise uses and its hold loop (none when the kit draws too few frames for one). */
+export function poseLoop(total: number, timing: PoseTiming): { raise: number; loop: number } {
+  const loop = timing.loop && timing.loop.frames >= 2 && total >= timing.loop.frames + 3 ? timing.loop.frames : 0;
+  return { raise: total - loop, loop };
+}
+/** Which frame shows `heldS` seconds after a looping pose reached the top: the loop frames in order, round and round. */
+export const loopFrame = (raise: number, loop: number, cycleS: number, heldS: number) =>
+  raise + 1 + (Math.floor(Math.max(0, heldS) / cycleS * loop) % loop);
+const POSE_IN_S = POSE_TIMING.default!.inS, POSE_OUT_S = POSE_TIMING.default!.outS;
 /** Progress at which a pose shows its 25 % key, the frame drawn close to the shared ready arm. */
 export const POSE_READY_PROGRESS = (() => { let lo = 0, hi = 1; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (poseEase(m) < 0.25) lo = m; else hi = m; } return hi; })();
 const READY_HOLD_S = 0.12;
@@ -216,14 +237,20 @@ function usePoseFrames(images: Record<string, string>, gesture: string | undefin
   const progress = useRef(0);
   const shownGesture = useRef<string | null>(null);
   const readyLeft = useRef(0);
+  const heldS = useRef(0);
   useEffect(() => {
     const count = (g: string | null) => g ? poseFrameCount(images, g) : 0;
     const ready = hasReadyArm(images);
     const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     let raf = 0, last = performance.now();
+    // Raise frames and the hold loop of a pose (the loop only while the pose is still wanted and motion is allowed).
+    const parts = (g: string | null) => poseLoop(count(g), poseTiming(g));
+    const looping = (g: string | null) => !reduced && !!g && g === target && progress.current >= 1 && parts(g).loop > 0;
     const show = () => {
-      const g = shownGesture.current, n = count(g);
-      const frame = !g ? 0 : n < 2 ? -1 : progress.current <= 0 ? 0 : 1 + Math.round(poseEase(progress.current) * (n - 1));
+      const g = shownGesture.current, n = count(g), { raise, loop } = parts(g);
+      const frame = !g ? 0 : n < 2 ? -1 : progress.current <= 0 ? 0
+        : looping(g) ? loopFrame(raise, loop, poseTiming(g).loop!.cycleS, heldS.current)
+        : 1 + Math.round(poseEase(progress.current) * (Math.max(2, raise) - 1));
       setState(s => s.gesture === g && s.frame === frame ? s : { gesture: g, frame });
     };
     const step = (now: number) => {
@@ -238,12 +265,13 @@ function usePoseFrames(images: Record<string, string>, gesture: string | undefin
         // Pose to pose: go back only to the ready-like frame, hold the ready arm, then rise into the next pose.
         const chain = !reduced && ready && g && target && count(g) >= 2 && count(target) >= 2;
         const floor = chain ? POSE_READY_PROGRESS : 0;
-        if (g && count(g) >= 2 && progress.current > floor && !reduced) progress.current = Math.max(floor, progress.current - dt / POSE_OUT_S);
+        if (g && count(g) >= 2 && progress.current > floor && !reduced) progress.current = Math.max(floor, progress.current - dt / poseTiming(g).outS);
         else if (chain) { readyLeft.current = READY_HOLD_S; setState({ gesture: 'ready', frame: 0 }); raf = requestAnimationFrame(step); return; }
         else { shownGesture.current = target; progress.current = 0; }
-      } else if (target && count(target) >= 2 && progress.current < 1) progress.current = reduced ? 1 : Math.min(1, progress.current + dt / POSE_IN_S);
+      } else if (target && count(target) >= 2 && progress.current < 1) progress.current = reduced ? 1 : Math.min(1, progress.current + dt / poseTiming(target).inS);
+      heldS.current = looping(shownGesture.current) ? heldS.current + dt : 0;
       show();
-      const settled = readyLeft.current <= 0 && shownGesture.current === target && (!target || count(target) < 2 || progress.current >= 1);
+      const settled = readyLeft.current <= 0 && shownGesture.current === target && (!target || count(target) < 2 || progress.current >= 1) && !looping(target);
       if (!settled) raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);

@@ -162,3 +162,17 @@ test('assumed vowels take their look from the voice; loudness opens the mouth by
  const steps=[{viseme:'a',start:0,end:0.1,implied:true},{viseme:'l',start:0.1,end:0.2}];
  assert.equal(ls.stepAt(steps,0.05).implied,true);assert.equal(ls.stepAt(steps,0.15).viseme,'l');assert.equal(ls.stepAt(steps,0.3),null);
 });
+
+test('pose timing: per-pose speeds and a hand-wave loop only for kits that draw one',()=>{
+ const {POSE_TIMING,poseTiming,poseLoop,loopFrame}=require('../src/AvatarFace.tsx');
+ assert.deepEqual(poseTiming('point'),POSE_TIMING.default);
+ const wave=poseTiming('wave'); assert.ok(wave.inS>0&&wave.outS>0&&wave.loop.frames===8);
+ // An older kit with five wave frames keeps a plain raise and hold.
+ assert.deepEqual(poseLoop(5,wave),{raise:5,loop:0});
+ // Nine raise frames + eight loop frames: the raise stops at 9, the hold cycles 10..17.
+ assert.deepEqual(poseLoop(17,wave),{raise:9,loop:8});
+ const seen=[];for(let t=0;t<1.2;t+=0.075)seen.push(loopFrame(9,8,0.6,t));
+ assert.equal(seen[0],10); assert.ok(seen.every(f=>f>=10&&f<=17)); assert.ok(seen.includes(17)); assert.equal(loopFrame(9,8,0.6,0.6),10);
+ // Poses without a loop never get one.
+ assert.deepEqual(poseLoop(17,poseTiming('think')),{raise:17,loop:0});
+});

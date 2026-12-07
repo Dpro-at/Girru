@@ -3,7 +3,7 @@ name: avatar-designer
 description: "Make an original talking avatar for an agent from a description or the owner's photo: a complete painted layer kit with mouth shapes, expressions, hand poses with in-between frames and a details file, checked and shown moving before the owner approves it"
 metadata:
   agent-player:
-    version: "0.5.0"
+    version: "0.5.1"
     author: "Mohamed Alarade"
     category: "creative"
     tags: ["avatars", "agents", "characters", "layers"]
@@ -86,15 +86,19 @@ Custom styles pick the nearest profile. Every profile still keeps the rules belo
 
 ## 4c. Optional reference clip (image to video)
 
-Use this only for a motion that drawn keys cannot make believable (a wave, a turn of the hand, a reach). It is a production aid: the owner never needs it to use an avatar, and a kit never contains video.
+Optional. Use it only for a motion that drawn keys cannot make believable (a wave, a turn of the hand, a reach): a short clip gives finer, more natural motion than drawn frames. It is a production aid: the owner never needs it to use an avatar, and a kit never contains video. The clip is a motion reference; speech is never taken from it — in Girru the mouth stays timed to the voice.
 
 - **Ask first.** Name the video service, say what is sent (the approved master only, never the owner's original photo unless they agree to that too), the cost or credits for each clip, and how many clips. Go on only after the owner says yes. Without a connected image-to-video tool, skip this section and draw the keys.
-- **One action per clip, from the master.** The approved master is the first frame. Fixed camera, same scale and light, plain background, whole body in frame, 3–5 seconds, the action starting and ending at rest. Write the motion in the prompt (which arm, the path in screen terms, where the hand stops) and "keep the face, clothes, colours and framing unchanged". Make one clip, check it, and only then the next; reuse a good clip instead of generating again.
+- **One gesture per clip, from the approved master.** Send only the approved master, and only after the owner approved the service and the cost. Every clip uses the same image, framing, clothes, light and plain background; only the gesture words change. Fixed camera (no pan, zoom or cut), the whole body and the whole hand in frame, 3–5 seconds, silent, mouth closed. When the model takes a first and a last frame and the motion returns to rest, give the same rest image for both ends.
+- **Name the side without doubt.** Write it both ways: "the character's own right hand, on the viewer's left". In the first wave clip the prompt said only "the viewer's right" and the model raised the other arm; check the side before approving a clip. A clip on the wrong side can still be used by mirroring the cut arm across the body's centre line, if the clothes are symmetric there.
+- **Background that cuts clean.** A flat background far from every clothing colour (a light grey works for a dark suit). The arm over the torso is the hard part: a black sleeve on a black jacket cannot be told apart, so take the clip's frames only where the arm is clear of the body, and use the kit's painted rest arm (and ready arm) for the frames against the torso.
+- **Make one clip, check it, then the next;** reuse a good clip instead of generating again.
 - **Read the clip, do not ship it.** Mark rest, approach, peak or contact, hold and return. Pick key frames by the position of the shoulder, elbow, wrist and fingertips, not by equal time steps; take more keys where the elbow or hand angle changes fast.
 - **Turn keys into Girru layers.** Register every key to the master's shoulder anchor and canvas, cut only the active arm and hand (sleeve from the shoulder seam), and repaint anything the video changed: face, hair, clothing colour, hand size, finger count. Exact palette values win over the video's colours.
 - **Check against the clip and on both backgrounds.** Hand size and cuff width stay the same from rest to peak and back; all fingers are whole and inside the matte; the sleeve and shoulder stay joined; no second hand or ghost shows at the rest place. Play the frames at speed beside the clip.
 - **Record it.** Keep the service, prompt, input, the clip and the chosen frame times with the production files (not in the kit), and mark the kit `madeWithAI: true`.
-- **Repeating motions.** A wave is a back-and-forth at the top of the gesture. Draw its keys up to the raised hand, plus the side-to-side keys; until the build can repeat a stretch of frames, the player shows them once forward and once back, so keep the swing in the keys short.
+- **Repeating motions.** A wave is a back-and-forth at the top of the gesture. Pack the pose as the raise frames (rest = 1 … raised hand) followed by one full hand-wave cycle as the last frames. Girru plays the raise, repeats the cycle while the wave is held, then plays the raise backward. Speeds live in code (`POSE_TIMING` in the avatar player: `inS` raise, `outS` return, `loop.frames` and `loop.cycleS`); the wave uses 8 loop frames, so its kit needs at least 11 frames (24 at most). Fewer frames = a plain raise and hold.
+- **Check method (every clip).** (1) Contact sheet of the clip: side, finger count, sleeve, drift of the body (should be 1–2 px). (2) Cut the arm: key the background, keep only pixels outside the still body or clearly different from it, drop thin lines (opening of 2 px), shrink the matte by one clip pixel so the light rim goes, and take the grey out of edge pixels. (3) Lay the frames over the real kit layers on a light and a dark background, at half body (the kit's `half` crop) and full body, played with the player's timing. (4) Fix the body's unpainted strip under the rest arm (a thin fill in the jacket colour next to the body edge), never a full arm-shaped fill. (5) Owner approves the played result before anything goes to the Store.
 
 ## 5. Package for Girru
 
