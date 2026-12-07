@@ -118,3 +118,7 @@
 .avg-foot { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-block-start: 1px solid var(--border); font-size: 12.5px; }
 .avg-foot > .vs-muted { flex: 1; }
 .avg-foot > .primary { min-block-size: 32px; padding: 0 16px; border-radius: 8px; }
+/* AVATAR-TALK-RUNTIME-01: a talking-take face; the take and a motion clip cross-fade (CLIP_FADE_MS). */
+.avatar-player .avatar-talk { transition: opacity .15s linear; }
+.avatar-player .avatar-talk-mouth, .avatar-player .avatar-talk-eyes { position: absolute; }
+@media (prefers-reduced-motion: reduce) { .avatar-player .avatar-talk { transition: none; } }

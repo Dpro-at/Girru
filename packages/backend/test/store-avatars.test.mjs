@@ -62,6 +62,12 @@ test('the file list allows pictures and text in the known places only', () => {
   assert.throws(() => store.parseAvatarPackage({ ...ok, files: ok.files.slice(1) }), /store avatar/); // no avatar.json
   assert.throws(() => store.parseAvatarPackage({ ...ok, files: [...ok.files, ok.files[0]] }), /store avatar/); // twice
   assert.throws(() => store.parseAvatarPackage({ ...ok, files: [{ ...ok.files[0], size: 3 * 1024 * 1024 }] }), /store avatar/);
+  // A talking take brings its numbers as layers/talk.json (256 KB at most); no other JSON.
+  const talk = { path: 'layers/talk.json', sha256: 'e'.repeat(64), size: 100 * 1024 };
+  assert.equal(store.parseAvatarPackage({ ...ok, files: [...ok.files, talk] }).files.length, 3);
+  assert.throws(() => store.parseAvatarPackage({ ...ok, files: [...ok.files, { ...talk, size: 300 * 1024 }] }), /store avatar/);
+  for (const path of ['layers/face.json', 'talk.json', 'layers/expressions/talk.json'])
+    assert.throws(() => store.parseAvatarPackage({ ...ok, files: [...ok.files, { ...talk, path }] }), /store avatar/, path);
 });
 
 test('the gallery shows a Store avatar that is not here yet, with its checked cover', async () => {

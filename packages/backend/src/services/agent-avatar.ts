@@ -21,6 +21,7 @@ import { constants } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { checkedAgentDirectory, validAgentFileId } from './agent-files.js';
 import { readRegularFile } from './read-regular-file.js';
+import { MAX_TALK_BYTES, cleanTalkIndex } from './avatar-talk.js';
 
 export const MAX_PICTURE_BYTES = Math.floor(2.5 * 1024 * 1024);
 export const MAX_LAYER_BYTES = Math.floor(2.5 * 1024 * 1024);
@@ -51,7 +52,13 @@ export const GESTURES = ['think', 'point', 'wave', 'explain', 'clap', 'ok'] as c
 export const MAX_GESTURE_FRAMES = 24;
 /** A gesture may instead come as one motion clip, `<pose>_clip`: an animated WebP of the whole figure on the kit canvas, rest to the pose and back to rest, played once frame by frame. `clip_rest` is the clips' own first/last frame: the still shown at rest, so a clip starts and ends with no jump. */
 const GESTURE_FRAMES = GESTURES.flatMap(g => (['left', 'right'] as const).flatMap(side => Array.from({ length: MAX_GESTURE_FRAMES }, (_, i) => `${g}_arm_${side}_${i + 1}` as const)));
-export const EXTRA_PARTS = ['back_hair', 'legs', 'arm_left', 'arm_right', 'front_hair', 'brows', 'iris', 'mouth_round', 'mouth_wide', 'mouth_mbp', 'mouth_fv', 'mouth_l', 'glasses', ...EXPRESSIONS, ...EXPRESSIONS.map(e => `${e}_talk` as const), ...EXPRESSIONS.map(e => `${e}_mouth` as const), ...GESTURES.flatMap(g => [`${g}_arm_left`, `${g}_arm_right`] as const), ...GESTURE_FRAMES, ...GESTURES.map(g => `${g}_clip` as const), 'clip_rest', 'ready_arm_left', 'ready_arm_right', 'preview'] as const;
+/**
+ * A talking take (AVATAR-TALK-RUNTIME-01): the take's pause frame (`talk_rest`), one cell per take frame
+ * (`talk_mouths`: mouth, lower cheeks and jaw), the blink cells (`talk_eyes`) and `talk` (talk.json, the numbers
+ * the face picks cells with). The face then talks with frames of its own talking video.
+ */
+export const TALK_PARTS = ['talk_rest', 'talk_mouths', 'talk_eyes', 'talk'] as const;
+export const EXTRA_PARTS = ['back_hair', 'legs', 'arm_left', 'arm_right', 'front_hair', 'brows', 'iris', 'mouth_round', 'mouth_wide', 'mouth_mbp', 'mouth_fv', 'mouth_l', 'glasses', ...EXPRESSIONS, ...EXPRESSIONS.map(e => `${e}_talk` as const), ...EXPRESSIONS.map(e => `${e}_mouth` as const), ...GESTURES.flatMap(g => [`${g}_arm_left`, `${g}_arm_right`] as const), ...GESTURE_FRAMES, ...GESTURES.map(g => `${g}_clip` as const), 'clip_rest', 'ready_arm_left', 'ready_arm_right', 'preview', ...TALK_PARTS] as const;
 const PARTS = new Set<string>([...NEEDED_PARTS, ...EXTRA_PARTS]);
 const EXPRESSION_SET = new Set<string>(EXPRESSIONS);
 /** The expressions a layer set can show (its parts named like a standard expression). */
@@ -104,9 +111,9 @@ export class AvatarError extends Error {
 }
 
 const VERSION = /^\d{13}-[a-f0-9]{8}$/;
-const FILE = /^[a-z_]{1,24}\.(png|jpg|webp|glb|vrm)$/;
+const FILE = /^[a-z_]{1,24}\.(png|jpg|webp|glb|vrm|json)$/;
 const EXT: Record<ImageType, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
-const TYPE_OF: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', glb: 'model/gltf-binary', vrm: 'model/gltf-binary' };
+const TYPE_OF: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', glb: 'model/gltf-binary', vrm: 'model/gltf-binary', json: 'application/json' };
 
 /** The image type from its first bytes (never the name), or null. */
 export function sniffAvatarImage(b: Buffer): ImageType | null {
@@ -122,9 +129,11 @@ export function isBinaryGltf(b: Buffer): boolean {
 /** The layer-kit part a file name stands for, or null ("Eye-Open.png" → eyes_open). */
 export function layerPart(name: unknown): string | null {
   if (typeof name !== 'string') return null;
-  const base = path.basename(name.replace(/\\/g, '/')).replace(/\.(png|webp)$/i, '').toLowerCase().replace(/[\s.-]+/g, '_').replace(/^_+|_+$/g, '');
+  const file = path.basename(name.replace(/\\/g, '/')), json = /\.json$/i.test(file);
+  const base = file.replace(/\.(png|webp|json)$/i, '').toLowerCase().replace(/[\s.-]+/g, '_').replace(/^_+|_+$/g, '');
   const part = ALIASES[base] ?? base;
-  return PARTS.has(part) ? part : null;
+  // talk.json is the one part that is not a picture.
+  return PARTS.has(part) && json === (part === 'talk') ? part : null;
 }
 
 const cleanLabel = (x: unknown, fallback: string) => (typeof x === 'string' ? x.replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) : '') || fallback;
@@ -265,18 +274,24 @@ export async function addAvatar(agentId: string, input: AddInput, extra: AddExtr
       const part = layerPart((layer as any).name);
       if (!part) continue; // not part of the kit: left out, and the check says nothing is missing for it
       if (seen.has(part)) throw new AvatarError(400, 'duplicate_part', `Two pictures are both “${part.replace(/_/g, ' ')}”.`);
+      if (part === 'talk') {
+        const talk = cleanTalkIndex(decode((layer as any).data, MAX_TALK_BYTES, 'talk.json can be up to 256 KB.'));
+        if (!talk) throw new AvatarError(400, 'invalid_talk', 'talk.json does not fit the talking-take rules.');
+        seen.add(part); files.push({ name: 'talk.json', bytes: talk });
+        continue;
+      }
       const bytes = decode((layer as any).data, MAX_LAYER_BYTES, 'Each layer can be up to 2.5 MB.');
       const type = sniffAvatarImage(bytes);
       if (type !== 'image/png' && type !== 'image/webp') throw new AvatarError(415, 'layer_not_transparent', 'Layers must be PNG or WebP pictures.');
       total += bytes.length;
-      if (total > MAX_LAYER_SET_BYTES) throw new AvatarError(413, 'too_large', 'A layer set can be up to 15 MB.');
+      if (total > MAX_LAYER_SET_BYTES) throw new AvatarError(413, 'too_large', `A layer set can be up to ${MAX_LAYER_SET_BYTES / 1024 / 1024} MB.`);
       seen.add(part);
       files.push({ name: `${part}.${EXT[type]}`, bytes });
     }
-    if (!files.length) throw new AvatarError(400, 'no_known_layers', 'None of the pictures is named like a part (face, body, eyes_open, mouth_open …).');
+    if (!files.some(x => !x.name.endsWith('.json'))) throw new AvatarError(400, 'no_known_layers', 'None of the pictures is named like a part (face, body, eyes_open, mouth_open …).');
     const parts = [...NEEDED_PARTS, ...EXTRA_PARTS].filter(p => seen.has(p));
     const missing = NEEDED_PARTS.filter(p => !seen.has(p));
-    const cover = files.find(x => x.name.startsWith('preview.')) ?? files.find(x => x.name.startsWith('face.')) ?? files.find(x => x.name.startsWith('body.')) ?? files[0];
+    const cover = files.find(x => x.name.startsWith('preview.')) ?? files.find(x => x.name.startsWith('face.')) ?? files.find(x => x.name.startsWith('body.')) ?? files.find(x => x.name.startsWith('talk_rest.')) ?? files.find(x => !x.name.endsWith('.json'))!;
     version = { kind, label: cleanLabel(input.label, 'Layer set'), bytes: total, file: cover.name, format: 'Layers', parts, missing };
   }
   return locked(agentId, async () => {
@@ -388,7 +403,7 @@ export async function avatarPicture(agentId: string, versionId?: unknown, part?:
       if (v.kind !== 'layers' || !v.parts?.includes(part as string)) throw new AvatarError(404, 'no_part');
       const dir = within(f.versions, v.id);
       const names = await fs.readdir(dir);
-      const hit = names.find(n => n === `${part}.png` || n === `${part}.webp`);
+      const hit = names.find(n => n === `${part}.png` || n === `${part}.webp` || (part === 'talk' && n === 'talk.json'));
       if (!hit) throw new AvatarError(404, 'no_part');
       file = hit;
     }

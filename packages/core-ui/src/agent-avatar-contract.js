@@ -12,7 +12,7 @@ const only = (b, keys) => record(b) && Object.keys(b).every(k => keys.includes(k
 const b64len = bytes => Math.ceil(bytes / 3) * 4;
 export const AVATAR_PICTURE_BYTES = Math.floor(2.5 * 1024 * 1024);
 export const AVATAR_LAYER_BYTES = Math.floor(2.5 * 1024 * 1024);
-export const AVATAR_LAYERS = 48;
+export const AVATAR_LAYERS = 128;
 export const AVATAR_LAYER_SET_BYTES = 24 * 1024 * 1024;
 export const AVATAR_MODEL_BYTES = 20 * 1024 * 1024;
 /** The largest avatar body the bridge takes (a 24 MB layer set as base64 JSON). */
@@ -27,7 +27,7 @@ const GENDERS = ['girl', 'boy', 'none'], FRAMINGS = ['full-body', 'half-body', '
 const libraryId = x => typeof x === 'string' && /^(?=[a-z0-9-]{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/.test(x);
 /** A picture answer (2.5 MB as base64 JSON). */
 export const AVATAR_PICTURE_RESPONSE = b64len(AVATAR_PICTURE_BYTES) + 4096;
-export const AVATAR_PARTS = ['body', 'face', 'eyes_open', 'eyes_closed', 'mouth_closed', 'mouth_half', 'mouth_open', 'back_hair', 'legs', 'arm_left', 'arm_right', 'front_hair', 'brows', 'iris', 'mouth_round', 'mouth_wide', 'mouth_mbp', 'mouth_fv', 'mouth_l', 'glasses', ...AVATAR_EXPRESSIONS, ...AVATAR_EXPRESSIONS.map(e => `${e}_talk`), ...AVATAR_EXPRESSIONS.map(e => `${e}_mouth`), ...AVATAR_GESTURES.flatMap(g => [`${g}_arm_left`, `${g}_arm_right`]), ...AVATAR_GESTURES.flatMap(g => ['left', 'right'].flatMap(side => Array.from({ length: 24 }, (_, i) => `${g}_arm_${side}_${i + 1}`))), ...AVATAR_GESTURES.map(g => `${g}_clip`), 'clip_rest', 'ready_arm_left', 'ready_arm_right', 'preview'];
+export const AVATAR_PARTS = ['body', 'face', 'eyes_open', 'eyes_closed', 'mouth_closed', 'mouth_half', 'mouth_open', 'back_hair', 'legs', 'arm_left', 'arm_right', 'front_hair', 'brows', 'iris', 'mouth_round', 'mouth_wide', 'mouth_mbp', 'mouth_fv', 'mouth_l', 'glasses', ...AVATAR_EXPRESSIONS, ...AVATAR_EXPRESSIONS.map(e => `${e}_talk`), ...AVATAR_EXPRESSIONS.map(e => `${e}_mouth`), ...AVATAR_GESTURES.flatMap(g => [`${g}_arm_left`, `${g}_arm_right`]), ...AVATAR_GESTURES.flatMap(g => ['left', 'right'].flatMap(side => Array.from({ length: 24 }, (_, i) => `${g}_arm_${side}_${i + 1}`))), ...AVATAR_GESTURES.map(g => `${g}_clip`), 'clip_rest', 'ready_arm_left', 'ready_arm_right', 'preview', 'talk_rest', 'talk_mouths', 'talk_eyes', 'talk'];
 const KINDS = ['picture', 'layers', 'model'];
 const versionId = x => typeof x === 'string' && /^\d{13}-[a-f0-9]{8}$/.test(x);
 const base64 = (x, n) => typeof x === 'string' && x.length > 0 && x.length <= n && /^[A-Za-z0-9+/]+={0,2}$/.test(x);
@@ -80,7 +80,7 @@ export function allowedAvatar(method, path, body) {
     default: return false;
   }
 }
-const CODES = ['invalid_agent', 'invalid_input', 'invalid_kind', 'invalid_data', 'too_large', 'too_many_layers', 'not_a_picture', 'not_a_model', 'no_layers', 'invalid_layer', 'duplicate_part', 'layer_not_transparent', 'no_known_layers', 'too_many_versions', 'invalid_version', 'no_version', 'invalid_part', 'no_avatar', 'no_picture', 'no_part', 'avatar_unavailable', 'invalid_avatar', 'invalid_expression', 'not_usable_yet', 'invalid_view', 'invalid_gesture', 'store_unavailable'];
+const CODES = ['invalid_agent', 'invalid_input', 'invalid_kind', 'invalid_data', 'too_large', 'too_many_layers', 'not_a_picture', 'not_a_model', 'no_layers', 'invalid_layer', 'duplicate_part', 'layer_not_transparent', 'no_known_layers', 'too_many_versions', 'invalid_version', 'no_version', 'invalid_part', 'no_avatar', 'no_picture', 'no_part', 'avatar_unavailable', 'invalid_avatar', 'invalid_expression', 'not_usable_yet', 'invalid_view', 'invalid_gesture', 'store_unavailable', 'invalid_talk'];
 const iso = x => text(x, 40) ? x : null;
 const word = (x, n) => text(x, n) ? x : '';
 const expressionList = list => Array.isArray(list) ? list.filter(e => record(e) && AVATAR_EXPRESSIONS.includes(e.id)).slice(0, 40).map(e => ({ id: e.id, label: word(e.label, 40) || e.id, talk: e.talk === true })) : [];

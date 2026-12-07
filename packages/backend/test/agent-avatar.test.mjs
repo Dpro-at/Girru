@@ -93,6 +93,32 @@ test('a layer set: parts named by the kit, what is missing, unknown files left o
   await assert.rejects(av.addAvatar('tara', { kind: 'layers', layers: [{ name: 'face.png', data: b64(PNG), path: '/etc' }] }), e => e.code === 'invalid_layer');
 });
 
+// AVATAR-TALK-RUNTIME-01: a talking take: the pause frame, the mouth and eye cells and talk.json.
+const TALK = { version: 1, fps: 24, size: [640, 1280], frames: 2, rest: 0, scale: 10, hold: 140, open: 300,
+  costs: Object.fromEntries(['closed', 'mbp', 'fv', 'l', 'half', 'wide', 'round', 'open'].map(s => [s, [0, 5]])), openOf: [0, 50],
+  jumpScale: 2, jump: Buffer.from([255, 0, 10, 255]).toString('base64'), at: [250, 136], cell: [140, 68], cols: 16,
+  eyes: { at: [272, 98], cell: [96, 24], frames: 4, firstSeconds: 1.2, everySeconds: [2.5, 5] } };
+const json = x => b64(Buffer.from(JSON.stringify(x)));
+test('a talking take: its parts and talk.json are kept, talk.json is checked and saved clean', async () => {
+  const layers = [{ name: 'talk_rest.webp', data: b64(PNG) }, { name: 'talk_mouths.png', data: b64(PNG) }, { name: 'talk_eyes.png', data: b64(PNG) }, { name: 'talk.json', data: json({ ...TALK, extra: 'dropped' }) }];
+  const r = await av.addAvatar('tala', { kind: 'layers', label: 'take', layers });
+  assert.deepEqual(r.version.parts.filter(p => p.startsWith('talk')), ['talk_rest', 'talk_mouths', 'talk_eyes', 'talk']);
+  assert.equal(r.version.file, 'talk_rest.png', 'the cover is a picture, never talk.json');
+  const got = await av.avatarPicture('tala', undefined, 'talk');
+  assert.equal(got.type, 'application/json');
+  const saved = JSON.parse(Buffer.from(got.data, 'base64').toString('utf8'));
+  assert.equal(saved.extra, undefined, 'unknown fields are dropped');
+  assert.deepEqual(saved.eyes, TALK.eyes);
+  assert.equal(av.layerPart('talk.json'), 'talk');
+  assert.equal(av.layerPart('face.json'), null, 'only talk may be JSON');
+  assert.equal(av.layerPart('talk.png'), null, 'talk is never a picture');
+  for (const bad of [{ ...TALK, fps: 30 }, { ...TALK, openOf: [0] }, { ...TALK, jump: 'AAAA' }, { ...TALK, at: [600, 0] }, { ...TALK, rest: 2 }, { ...TALK, eyes: { ...TALK.eyes, everySeconds: [5, 2] } }]) {
+    await assert.rejects(av.addAvatar('tala', { kind: 'layers', layers: [layers[0], { name: 'talk.json', data: json(bad) }] }), e => e.code === 'invalid_talk');
+  }
+  await assert.rejects(av.addAvatar('tala', { kind: 'layers', layers: [{ name: 'talk.json', data: json(TALK) }] }), e => e.code === 'no_known_layers', 'talk.json alone is no avatar');
+  await assert.rejects(av.addAvatar('tala', { kind: 'layers', layers: [layers[0], { name: 'talk.json', data: b64(Buffer.from('{')) }] }), e => e.code === 'invalid_talk');
+});
+
 test('remove keeps every version; forget hides one for 30 days and bring back returns it', async () => {
   const s = await av.avatarStatus('mira');
   const inUse = s.current.id;

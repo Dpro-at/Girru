@@ -18,6 +18,9 @@ type Kind='picture'|'layers'|'model';
 export type AvatarInfo={source:string;name:string;type:string;gender:string;framing:string;style:string;expressions:{id:string;label:string;talk:boolean}[];views?:Partial<Record<'head'|'half'|'full',{x:number;y:number;w:number;h:number}>>};
 export type AvatarVersion={id:string;kind:Kind;label:string;createdAt:string|null;bytes:number;format:string;parts?:string[];missing?:string[];info?:AvatarInfo};
 export type LibraryAvatar={id:string;name:string;summary:string;type:string;gender:string;framing:string;style:string;expressions:{id:string;label:string;talk:boolean}[];usable:boolean;store?:boolean};
+/** A layer kit that talks with frames of its own talking video (AVATAR-TALK-RUNTIME-01). */
+export const talksFromTake=(v:{kind:string;parts?:string[]}|null|undefined)=>!!v&&v.kind==='layers'&&['talk_rest','talk_mouths','talk'].every(p=>v.parts?.includes(p));
+export const TAKE_LINE='Talks with frames from its video';
 type Status={current:AvatarVersion|null;view?:AvatarView;versions:AvatarVersion[];forgotten:{id:string;label:string}[]};
 type Agent={id:string;name:string};
 type Toast={id:number;text:string;undo:boolean;then?:()=>void}|null;
@@ -92,7 +95,7 @@ export function AvatarPage({client}:{client:SessionClient}){
   void act('Adding…',async()=>{await upload(a,{kind,name:f.name.slice(0,200),data:await encode(f)},f.name);});
  }
  function chooseLayers(a:Agent,files:File[]){
-  const pics=files.filter(f=>/\.(png|webp)$/i.test(f.name)&&!f.name.startsWith('.'));
+  const pics=files.filter(f=>(/\.(png|webp)$/i.test(f.name)||f.name==='talk.json')&&!f.name.startsWith('.'));
   if(!pics.length){setFailure('This folder has no PNG or WebP layers.');return;}
   if(pics.length>AVATAR_LAYERS){setFailure(`A layer set can have up to ${AVATAR_LAYERS} pictures.`);return;}
   if(pics.some(f=>f.size>AVATAR_LAYER_BYTES)){setFailure(`Each layer can be up to ${MB(AVATAR_LAYER_BYTES)}.`);return;}
@@ -129,7 +132,7 @@ export function AvatarPage({client}:{client:SessionClient}){
     <div className="vs-insp-head"><span className="vs-who"><b dir="auto">{agent.name}</b></span><span className="vs-push"><IconButton icon="more" label="More" onClick={e=>menu.at(e,agentItems(agent))}/></span></div>
     <button type="button" className="av-big" aria-label={`${agent.name}'s face and expressions`} title="Click to see its face and expressions" onClick={()=>setStage(true)}>
      {cur&&cur.kind!=='model'?<AvatarFace client={client} agentId={agent.id} name={agent.name} size={240} talking={trying?'preview':'quiet'} className="avatar-stage av-big-face"/>:<Face client={client} agent={agent} version={cur} size={120}/>}</button>
-    <span className="av-line">{cur?<>{cur.info?avatarLine(cur.info):sub(agent)}{cur.info&&<><br/>{STYLE_WORDS[cur.info.style]??''}{cur.kind==='layers'?' · blinks and talks':''}</>}</>:'No avatar yet. Choose one of ours or use your own.'}</span>
+    <span className="av-line">{cur?<>{cur.info?avatarLine(cur.info):sub(agent)}{cur.info&&<><br/>{STYLE_WORDS[cur.info.style]??''}{cur.kind==='layers'&&!talksFromTake(cur)?' · blinks and talks':''}</>}{talksFromTake(cur)&&<><br/>{TAKE_LINE}</>}</>:'No avatar yet. Choose one of ours or use your own.'}</span>
     {cur?.missing?.length?<p className="vs-warn"><UiIcon name="alert" size={15}/><span>It can blink and talk once these layers are added: {cur.missing.map(partWords).join(', ')}.</span></p>:null}
     <span className="av-actions"><button type="button" className="primary" disabled={!!busy} onClick={()=>setGallery(true)}>{busy||'Change…'}</button>
      {cur?.kind==='layers'&&<button type="button" aria-pressed={trying} onClick={()=>setTrying(v=>!v)}>{trying?'Stop':'Try talking'}</button>}</span>

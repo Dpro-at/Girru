@@ -2,13 +2,15 @@
 // Girru's own player: it blinks and its mouth follows the agent's voice (lip-sync.ts). One picture is shown as it is and breathes; a 3D model
 // shows its cube until the 3D view comes; no avatar shows the agent's letter. Large faces show the owner's
 // choice of view (head, half or full, AV14); small faces show half a square kit or the head of a full-body kit.
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { SessionClient } from './session';
 import { Avatar } from './desktop-ui';
 import { UiIcon } from './ui-icons';
 import { avatarPath } from './agent-avatar-contract.js';
-import { mouthPart, nextBlinkDelay, nextVisemeMouth, previewViseme, speech } from './lip-sync';
-import type { Mouth } from './lip-sync';
+import { TALK_FPS, mouthPart, nextBlinkDelay, nextVisemeMouth, previewTrack, previewViseme, speech } from './lip-sync';
+import type { Mouth, Wanted } from './lip-sync';
+import { cellOrigin, hasTalkTake, nextTalkBlink, nextTalkCell, planTalk, talkIndexOf, talkJumps } from './talk-take';
+import type { TalkIndex } from './talk-take';
 
 type Version = { id: string; kind: 'picture' | 'layers' | 'model'; parts?: string[]; info?: { expressions?: { id: string; label: string; talk?: boolean }[]; views?: Partial<Record<AvatarView, Box>> } | null };
 /** How much of the avatar shows (Settings › Avatar › Show, MCP set_view): the face, half the body or the whole body. */
@@ -130,7 +132,7 @@ export function AvatarFace({ client, agentId, name, size, talking = 'voice', moo
   return <Avatar name={name} size={size} />;
 }
 
-function LayerPlayer({ images, agentId, size, talking, mood, gesture, view, views, className }: { images: Record<string, string>; agentId: string; size: number; talking: 'voice' | 'preview' | 'quiet'; mood?: string; gesture?: string; view: AvatarView | 'small'; views?: Partial<Record<AvatarView, Box>>; className?: string }) {
+export function LayerPlayer({ images, agentId, size, talking, mood, gesture, view, views, className }: { images: Record<string, string>; agentId: string; size: number; talking: 'voice' | 'preview' | 'quiet'; mood?: string; gesture?: string; view: AvatarView | 'small'; views?: Partial<Record<AvatarView, Box>>; className?: string }) {
   const [shape, setShape] = useState<Shape | null>(null);
   useEffect(() => { let alive = true; void kitShape(images).then(s => { if (alive) setShape(s); }); return () => { alive = false; }; }, [images]);
   // Small faces (lists, cards) show half a square kit, and the head of a full-body kit.
@@ -167,8 +169,14 @@ function LayerPlayer({ images, agentId, size, talking, mood, gesture, view, view
   // With in-between frames (`<pose>_arm_<side>_<n>`) the arm moves through them instead of jumping.
   // While it talks with no pose asked for, the face gestures by itself now and then (Mohamed 2026-12-06).
   const talkingNow = talking === 'preview' || (talking === 'voice' && live.speaking && (!live.agentId || live.agentId === agentId));
-  const auto = useTalkGestures(images, talkingNow && !gesture && view !== 'small' && view !== 'head');
-  const wanted = gesture || auto || null;
+  // Talking take (AVATAR-TALK-RUNTIME-01): the kit talks with frames of its own talking video over that video's
+  // pause frame; the head, neck and body stay still, so no painted layers, no gestures of its own while it talks,
+  // and an asked-for gesture waits for a pause in the voice.
+  const take = useMemo(() => hasTalkTake(images) ? talkIndexOf(images.talk) : null, [images]);
+  const talkFrame = useTalkTake(take, talking === 'quiet' ? null : talking, agentId);
+  const auto = useTalkGestures(images, talkingNow && !gesture && !take && view !== 'small' && view !== 'head');
+  const asked = useTalkPauseGate(take && gesture && has(`${gesture}_clip`) ? gesture : null, talkingNow, agentId);
+  const wanted = (take ? asked : gesture) || auto || null;
   // Clip mode (AVATAR-MOTION-REST-01): a kit whose clips come with their own rest frame (`clip_rest`) shows that
   // frame while still, so a clip starts and ends on the same pixels. Speech, expressions and drawn poses keep the
   // painted layers: the painted mouth fits the painted face, not the face in the video. So the gestures the face
@@ -176,9 +184,9 @@ function LayerPlayer({ images, agentId, size, talking, mood, gesture, view, view
   const clipRest = has('clip_rest') && Object.keys(images).some(k => k.endsWith('_clip'));
   const clipWanted = wanted && has(`${wanted}_clip`) && (gesture || !clipRest) ? wanted : null;
   const clip = useMotionClip(images, clipWanted);
-  const backdrop = useClipBackdrop(images);
+  const backdrop = useClipBackdrop(images, take ? 'talk_rest' : 'clip_rest');
   // A gesture drawn as a motion clip does not also move the painted arms.
-  const pose = usePoseFrames(images, wanted && !clipWanted ? wanted : undefined);
+  const pose = usePoseFrames(images, wanted && !clipWanted && !take ? wanted : undefined);
   const still = clipRest && !clip.ready && !talkingNow && !mood && !pose.gesture;
   const arm = (p: 'arm_left' | 'arm_right') => {
     if (pose.gesture === 'ready') return has(`ready_${p}`) ? `ready_${p}` : p;
@@ -188,6 +196,20 @@ function LayerPlayer({ images, agentId, size, talking, mood, gesture, view, view
   };
   const overFace = pose.gesture === 'think' && pose.frame !== 0 && (has('think_arm_left') || has('think_arm_right') || has('think_arm_right_1'));
   const layer = (part: string | null, extra = '') => part && images[part] ? <img key={part} className={`avatar-layer avatar-layer-${part} ${extra}`} src={images[part]} alt="" draggable={false} /> : null;
+  if (take) {
+    // The clip and the take come from two videos: the take fades out over 150 ms when a clip starts and back in as it ends.
+    const covered = clip.ready && !clip.ending;
+    return <span className={`avatar-face avatar-player ${className ?? ''}`} style={{ inlineSize: size, blockSize: size, ...(backdrop ? { background: backdrop } : {}) }} data-take="" data-speaking={talkFrame.cell !== null || undefined} data-gesture={(clip.ready ? wanted : null) || undefined} data-clip={clip.ready || undefined} data-view={shown} data-tall={shape && shape.aspect < 0.75 || undefined}>
+      <span className="avatar-head" style={place ? { inset: 'auto', ...place } : undefined}>
+        {clip.src && <img key={clip.src.slice(0, 48)} className="avatar-layer avatar-layer-clip" src={clip.src} alt="" draggable={false} onLoad={clip.loaded} style={clip.ready ? undefined : { opacity: 0 }} />}
+        <span className="avatar-layer avatar-talk" style={{ opacity: covered ? 0 : 1 }}>
+          {layer('talk_rest')}
+          {talkFrame.cell !== null && <TalkCell src={images.talk_mouths!} ix={take} at={take.at} cell={take.cell} cols={take.cols} count={take.frames} k={talkFrame.cell} part="mouth" />}
+          {talkFrame.eye !== null && take.eyes && images.talk_eyes && <TalkCell src={images.talk_eyes} ix={take} at={take.eyes.at} cell={take.eyes.cell} cols={take.eyes.frames} count={take.eyes.frames} k={talkFrame.eye} part="eyes" />}
+        </span>
+      </span>
+    </span>;
+  }
   return <span className={`avatar-face avatar-player ${className ?? ''}`} style={{ inlineSize: size, blockSize: size, ...(backdrop ? { background: backdrop } : {}) }} data-speaking={moving || undefined} data-mood={mood || undefined} data-gesture={(clip.ready ? wanted : pose.gesture) || undefined} data-clip={clip.ready || undefined} data-view={shown} data-tall={shape && shape.aspect < 0.75 || undefined}>
     <span className="avatar-head" style={place ? { inset: 'auto', ...place } : undefined}>
       {clip.ready || still ? null : <>
@@ -209,6 +231,115 @@ function LayerPlayer({ images, agentId, size, talking, mood, gesture, view, view
       </>}
     </span>
   </span>;
+}
+
+/**
+ * One cell of a talking-take atlas, laid on the canvas where the tool cut it (percent of the canvas, so it scales
+ * with the face). Drawn on a <canvas> from its exact source rectangle: a scaled CSS sprite lets the neighbouring
+ * cell bleed in at the edges (Mohamed saw an extra strip over the face, 2026-12-07).
+ */
+const atlasImages = new Map<string, HTMLImageElement>();
+function atlasImage(src: string): HTMLImageElement | null {
+  if (typeof Image === 'undefined') return null;
+  let img = atlasImages.get(src);
+  if (!img) { if (atlasImages.size > 8) atlasImages.clear(); img = new Image(); img.decoding = 'async'; img.src = src; atlasImages.set(src, img); }
+  return img;
+}
+function TalkCell({ src, ix, at, cell, cols, k, part }: { src: string; ix: TalkIndex; at: [number, number]; cell: [number, number]; cols: number; count: number; k: number; part: string }) {
+  const ref = useRef<HTMLCanvasElement | null>(null);
+  const [W, H] = ix.size, [ox, oy] = cellOrigin(cols, cell, k);
+  useEffect(() => {
+    const c = ref.current, img = atlasImage(src); if (!c || !img) return;
+    const draw = () => { const g = c.getContext('2d'); if (!g) return; g.clearRect(0, 0, cell[0], cell[1]); g.drawImage(img, ox, oy, cell[0], cell[1], 0, 0, cell[0], cell[1]); };
+    if (img.complete && img.naturalWidth) draw(); else { img.addEventListener('load', draw, { once: true }); return () => img.removeEventListener('load', draw); }
+  }, [src, ox, oy, cell]);
+  const pct = (n: number) => `${Math.round(n * 1e6) / 1e4}%`;
+  return <canvas ref={ref} width={cell[0]} height={cell[1]} className={`avatar-layer avatar-talk-${part}`} style={{ inset: 'auto', left: pct(at[0] / W), top: pct(at[1] / H), width: pct(cell[0] / W), height: pct(cell[1] / H) }} />;
+}
+
+/**
+ * Which take cell the mouth shows now and which blink cell the eyes show (null = the pause frame's own).
+ * A reply is planned once its voice is read: the cell follows the voice's clock, so a slow screen never puts the
+ * mouth out of step. Until then (a moment), or for a voice with no text, it picks one frame at a time.
+ * The preview plays the sample sentence on repeat.
+ */
+function useTalkTake(take: TalkIndex | null, mode: 'voice' | 'preview' | null, agentId: string): { cell: number | null; eye: number | null } {
+  const [cell, setCell] = useState<number | null>(null);
+  const [eye, setEye] = useState<number | null>(null);
+  const jumps = useMemo(() => take ? talkJumps(take) : null, [take]);
+  useEffect(() => {
+    setCell(null);
+    if (!take || !jumps || !mode) return;
+    let raf = 0, now0 = performance.now(), cur = take.rest, lastK = -1, planned: Wanted[] | null = null, plan: number[] = [];
+    let loop: number[] | null = null;
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick);
+      if (typeof document !== 'undefined' && document.hidden) return;
+      let next: number | null = null;
+      if (mode === 'preview') {
+        loop ??= planTalk(take, previewTrack(), jumps);
+        next = loop[Math.floor((now - now0) / 1000 * TALK_FPS) % loop.length]!;
+      } else {
+        const s = speech.getSnapshot();
+        if (s.speaking && (!s.agentId || s.agentId === agentId)) {
+          if (s.track && s.track !== planned) { planned = s.track; plan = planTalk(take, s.track, jumps); }
+          if (planned && s.track === planned && plan.length) next = plan[Math.min(plan.length - 1, Math.max(0, Math.floor((s.at ?? 0) * TALK_FPS)))]!;
+          else {
+            const k = Math.floor(now / 1000 * TALK_FPS);
+            if (k !== lastK) { lastK = k; cur = nextTalkCell(take, jumps, cur, { shape: s.mouth.open > 0.05 ? s.mouth.shape : 'closed', open: s.mouth.open }); }
+            next = cur;
+          }
+        } else { planned = null; cur = take.rest; }
+      }
+      if (next !== null) cur = next;
+      setCell(c => c === next ? c : next);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [take, jumps, mode, agentId]);
+  // Blinks from the take's own blink, at its pace; never while the page is hidden.
+  useEffect(() => {
+    setEye(null);
+    const eyes = take?.eyes; if (!eyes) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const blink = (k: number) => {
+      if (k >= eyes.frames) { setEye(null); timer = setTimeout(() => blink(0), nextTalkBlink(eyes) * 1000); return; }
+      if (k === 0 && typeof document !== 'undefined' && document.hidden) { timer = setTimeout(() => blink(0), nextTalkBlink(eyes) * 1000); return; }
+      setEye(k); timer = setTimeout(() => blink(k + 1), 1000 / TALK_FPS);
+    };
+    timer = setTimeout(() => blink(0), eyes.firstSeconds * 1000);
+    return () => clearTimeout(timer);
+  }, [take]);
+  return { cell, eye };
+}
+
+/**
+ * A gesture asked for while the take talks waits for a pause in the voice (0.4 s), or for the end of the reply when
+ * no pause comes within 3 s: a clip moves the head, so the mouth cannot talk over it (Mohamed 2026-12-07).
+ */
+export const GESTURE_PAUSE_SECONDS = 0.4, GESTURE_WAIT_SECONDS = 3;
+function useTalkPauseGate(gesture: string | null, talkingNow: boolean, agentId: string): string | null {
+  const [open, setOpen] = useState<string | null>(null);
+  const shown = useRef<string | null>(null);
+  useEffect(() => {
+    if (!gesture) { shown.current = null; setOpen(null); return; }
+    if (shown.current === gesture) return;
+    const let_ = () => { shown.current = gesture; setOpen(gesture); };
+    if (!talkingNow) { let_(); return; }
+    let raf = 0, last = performance.now(), quiet = 0, endOnly = false;
+    const start = last;
+    const tick = (now: number) => {
+      const s = speech.getSnapshot();
+      if (!s.speaking || (s.agentId && s.agentId !== agentId)) { let_(); return; }
+      quiet = s.mouth.open < 0.05 ? quiet + (now - last) / 1000 : 0; last = now;
+      if (!endOnly && quiet >= GESTURE_PAUSE_SECONDS) { let_(); return; }
+      if (now - start > GESTURE_WAIT_SECONDS * 1000) endOnly = true;
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [gesture, talkingNow, agentId]);
+  return open;
 }
 
 /** Number of in-between frames a kit has for a pose (1 = rest … n = the pose). */
@@ -286,8 +417,8 @@ const clipSeconds = (src: string) => {
  * Motion clips keep the background they were made on (cutting it out costs quality). The colour of a clip's first
  * corner pixel becomes the avatar's backdrop, so the still layers and the clip sit on one colour with no jump.
  */
-function useClipBackdrop(images: Record<string, string>): string | null {
-  const src = images.clip_rest ?? Object.keys(images).filter(k => k.endsWith('_clip')).sort().map(k => images[k])[0] ?? null;
+function useClipBackdrop(images: Record<string, string>, first: 'clip_rest' | 'talk_rest' = 'clip_rest'): string | null {
+  const src = images[first] ?? images.clip_rest ?? Object.keys(images).filter(k => k.endsWith('_clip')).sort().map(k => images[k])[0] ?? null;
   const [colour, setColour] = useState<string | null>(null);
   useEffect(() => {
     setColour(null);
@@ -308,10 +439,12 @@ function useClipBackdrop(images: Record<string, string>): string | null {
   }, [src]);
   return colour;
 }
-function useMotionClip(images: Record<string, string>, gesture: string | null): { src: string | null; ready: boolean; loaded: () => void } {
+/** How long a talking take and a motion clip cross-fade (two videos, two still frames). */
+export const CLIP_FADE_MS = 150;
+function useMotionClip(images: Record<string, string>, gesture: string | null): { src: string | null; ready: boolean; ending: boolean; loaded: () => void } {
   const raw = gesture ? images[`${gesture}_clip`] ?? null : null;
   const src = raw && gesture ? clipAtSpeed(raw, CLIP_SPEED[gesture] ?? 1.15) : null;
-  const [play, setPlay] = useState<{ src: string; ready: boolean } | null>(null);
+  const [play, setPlay] = useState<{ src: string; ready: boolean; ending?: boolean } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const count = useRef(0), seconds = useRef(0);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -325,10 +458,12 @@ function useMotionClip(images: Record<string, string>, gesture: string | null): 
   // The clock starts when the first frame is on screen; until then the painted layers stay.
   const loaded = () => setPlay(p => {
     if (!p || p.ready) return p;
-    clearTimeout(timer.current); timer.current = setTimeout(() => setPlay(null), seconds.current * 1000);
+    // The last frame stays 150 ms more while a talking take fades back in over it.
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => { setPlay(q => q && { ...q, ending: true }); timer.current = setTimeout(() => setPlay(null), CLIP_FADE_MS); }, seconds.current * 1000);
     return { ...p, ready: true };
   });
-  return { src: play?.src ?? null, ready: !!play?.ready, loaded };
+  return { src: play?.src ?? null, ready: !!play?.ready, ending: !!play?.ending, loaded };
 }
 /**
  * How fast each hand pose plays, adjustable per pose: `inS` = rest to the pose, `outS` = back to rest.

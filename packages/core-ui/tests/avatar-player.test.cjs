@@ -198,3 +198,27 @@ test('motion clip: one animated picture per gesture, its play time read from the
  assert.equal(webpClipSeconds(clip),1.168,'the source is not changed');
  assert.equal(retimeWebp(clip,1),clip);
 });
+
+// AVATAR-TALK-RUNTIME-01: a kit with a talking take talks with frames of its own video over its pause frame.
+test('a talking-take kit shows its pause frame and never the painted face or mouth',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const {LayerPlayer,CLIP_FADE_MS,GESTURE_PAUSE_SECONDS,GESTURE_WAIT_SECONDS}=require('../src/AvatarFace.tsx');
+ const talk='data:application/json;base64,'+fs.readFileSync(path.join(__dirname,'fixtures','talk-take','talk.json')).toString('base64');
+ const px='data:image/png;base64,iVBORw0KGgo=';
+ const images={talk_rest:px,talk_mouths:px,talk_eyes:px,talk,face:px,body:px,eyes_open:px,mouth_closed:px,clip_rest:px,clap_clip:px};
+ for(const talking of ['quiet','voice','preview']){
+  const html=renderToStaticMarkup(React.createElement(LayerPlayer,{images,agentId:'mira',size:240,talking,view:'half'}));
+  assert.match(html,/data-take/);assert.match(html,/avatar-layer-talk_rest/);
+  assert.doesNotMatch(html,/avatar-layer-(face|body|mouth_closed|eyes_open|clip_rest)"/,talking);
+ }
+ const painted=renderToStaticMarkup(React.createElement(LayerPlayer,{images:{...images,talk:'data:application/json;base64,e30='},agentId:'mira',size:240,talking:'quiet',view:'half'}));
+ assert.doesNotMatch(painted,/data-take/,'a broken talk.json keeps the painted face');
+ assert.equal(CLIP_FADE_MS,150);assert.equal(GESTURE_PAUSE_SECONDS,0.4);assert.equal(GESTURE_WAIT_SECONDS,3);
+ const {AVATAR_PARTS,AVATAR_LAYERS}=require('../src/agent-avatar-contract.js');
+ for(const p of ['talk_rest','talk_mouths','talk_eyes','talk'])assert.ok(AVATAR_PARTS.includes(p),p);
+ assert.equal(AVATAR_LAYERS,128,'the page allows what the backend allows');
+ const {talksFromTake,TAKE_LINE}=require('../src/AvatarSettings.tsx');
+ assert.equal(talksFromTake({kind:'layers',parts:['talk_rest','talk_mouths','talk']}),true);
+ assert.equal(talksFromTake({kind:'layers',parts:['talk_rest']}),false);
+ assert.equal(TAKE_LINE,'Talks with frames from its video');
+});

@@ -78,6 +78,8 @@ const PREVIEW_SECONDS = 7;
 const previewSteps = visemeTimeline(PREVIEW_TEXT, PREVIEW_SECONDS);
 /** The preview's sound at time t (seconds), looping with a short pause. */
 export function previewViseme(t: number): Viseme { return visemeAt(previewSteps, t % (PREVIEW_SECONDS + 1.2)); }
+/** The preview's whole mouth, one loop at TALK_FPS (a talking-take face plays it on repeat). Made when first asked for. */
+export function previewTrack(): Wanted[] { return talkTrack(previewSteps, previewLevel, PREVIEW_SECONDS + 1.2 - 0.3); }
 
 /** The picture the open amount and vowel ask for. */
 export function mouthShape(open: number, tilt = 0.5): MouthShape {
@@ -113,9 +115,52 @@ export function previewLevel(t: number): { level: number; tilt: number } {
 /** Next blink time: every 2–6 s, sometimes twice. */
 export function nextBlinkDelay(random = Math.random): number { return 2000 + random() * 4000; }
 
+/** Frames per second a talking-take face talks at (the take's own rate). */
+export const TALK_FPS = 24;
+/** What the voice asks for in one output frame: the mouth shape and how far it opens (0..1). */
+export type Wanted = { shape: MouthShape; open: number };
+
+/**
+ * The mouth the voice asks for, frame by frame at TALK_FPS: Girru's own lip path (lip-sync follow()) run ahead of
+ * time over the timed sounds and the voice's loudness, so the whole reply can be planned at once.
+ */
+export function talkTrack(steps: VisemeStep[], levelAt: (t: number) => { level: number; tilt: number }, seconds: number): Wanted[] {
+  const dt = 1 / TALK_FPS, out: Wanted[] = [];
+  let mouth = { open: 0, shape: 'closed' as MouthShape }, held = 0;
+  for (let k = 0; k * dt < seconds + 0.3 && k < 20 * 60 * TALK_FPS; k++) {
+    const t = k * dt, b = levelAt(t + MOUTH_LEAD_SECONDS), before = mouth.shape;
+    const s = stepAt(steps, t + MOUTH_LEAD_SECONDS);
+    const v: Viseme = s ? ((s as VisemeStep & { implied?: boolean }).implied ? impliedVowel(b.tilt) : s.viseme) : 'rest';
+    mouth = nextVisemeMouth(mouth, v, b.level, dt, held); held = mouth.shape === before ? held + dt : 0;
+    out.push({ shape: mouth.open > 0.05 ? mouth.shape : 'closed', open: Number(mouth.open.toFixed(2)) });
+  }
+  return out;
+}
+
+/** The voice's loudness in the speech band at time t, read from the decoded clip like the live analyser (fft 1024, Blackman). */
+export function clipLevels(samples: Float32Array, rate: number): (t: number) => { level: number; tilt: number } {
+  const FFT = 1024, win = new Float64Array(FFT).map((_, i) => 0.42 - 0.5 * Math.cos(2 * Math.PI * i / FFT) + 0.08 * Math.cos(4 * Math.PI * i / FFT));
+  const lo = Math.max(1, Math.floor(150 / (rate / FFT))), hi = Math.min(FFT / 2 - 1, Math.ceil(1500 / (rate / FFT)));
+  const cos = new Float64Array(FFT * (hi - lo + 1)), sin = new Float64Array(FFT * (hi - lo + 1));
+  for (let k = lo; k <= hi; k++) for (let i = 0; i < FFT; i++) { cos[(k - lo) * FFT + i] = Math.cos(2 * Math.PI * k * i / FFT); sin[(k - lo) * FFT + i] = Math.sin(2 * Math.PI * k * i / FFT); }
+  return (t: number) => {
+    const end = Math.floor(t * rate), db = new Float32Array(FFT / 2).fill(-Infinity);
+    for (let k = lo; k <= hi; k++) {
+      let re = 0, im = 0;
+      for (let i = 0; i < FFT; i++) { const x = (samples[end - FFT + i] ?? 0) * win[i]!; re += x * cos[(k - lo) * FFT + i]!; im -= x * sin[(k - lo) * FFT + i]!; }
+      db[k] = 20 * Math.log10(Math.hypot(re, im) / FFT + 1e-12);
+    }
+    return bandLevel(db, rate, FFT);
+  };
+}
+
 // ── The store: which agent is speaking and its mouth, for every face on screen ──────────────────
 
-export type SpeechState = { speaking: boolean; agentId: string | null; mouth: Mouth };
+/**
+ * `at`: the voice's own time (seconds), so a face can follow its clock. `track`: the mouth for the whole reply,
+ * track[k] at voice time k / TALK_FPS (the mouth lead already in it), once the clip is read; else null.
+ */
+export type SpeechState = { speaking: boolean; agentId: string | null; mouth: Mouth; at?: number; track?: Wanted[] | null };
 const IDLE: SpeechState = { speaking: false, agentId: null, mouth: { open: 0, shape: 'closed' } };
 let state: SpeechState = IDLE;
 const listeners = new Set<() => void>();
@@ -136,17 +181,20 @@ export const speech = {
 };
 
 let context: AudioContext | null = null;
-const timed = new WeakMap<HTMLAudioElement, Promise<VisemeStep[] | null>>();
+type Timed = { steps: VisemeStep[]; track: Wanted[] } | null;
+const timed = new WeakMap<HTMLAudioElement, Promise<Timed>>();
 const MAX_CLIP_BYTES = 25 * 1024 * 1024;
 
-/** Reads the clip once and times the text's sounds to its syllables; null when it cannot be read. */
-function timeToVoice(audio: HTMLAudioElement, text: string, bytes: Uint8Array): Promise<VisemeStep[] | null> {
+/** Reads the clip once, times the text's sounds to its syllables and runs the mouth over the whole reply; null when it cannot be read. */
+function timeToVoice(audio: HTMLAudioElement, text: string, bytes: Uint8Array): Promise<Timed> {
   const known = timed.get(audio); if (known) return known;
-  const job = (async () => {
+  const job = (async (): Promise<Timed> => {
     try {
       if (!context || !bytes.byteLength || bytes.byteLength > MAX_CLIP_BYTES) return null;
       const clip = await context.decodeAudioData(bytes.slice().buffer); // a copy: decoding takes the buffer
-      return voiceTimeline(textVisemes(text), speechEnvelope(clip.getChannelData(0), clip.sampleRate));
+      const samples = clip.getChannelData(0);
+      const steps = voiceTimeline(textVisemes(text), speechEnvelope(samples, clip.sampleRate));
+      return steps?.length ? { steps, track: talkTrack(steps, clipLevels(samples, clip.sampleRate), clip.duration) } : null;
     } catch { return null; }
   })();
   timed.set(audio, job);
@@ -174,9 +222,9 @@ async function follow(audio: HTMLAudioElement, agentId: string | null, text?: st
   if (context?.state === 'suspended') await context.resume().catch(() => {});
   const bins = analyser ? new Float32Array(analyser.frequencyBinCount) : null;
   let mouth: Mouth = { open: 0, shape: 'closed' }, last = performance.now(), held = 0;
-  let steps: VisemeStep[] | null = null;
+  let steps: VisemeStep[] | null = null, track: Wanted[] | null = null;
   // Until the clip is read (a moment), the sounds are spread evenly; then they follow the voice.
-  if (text && clip) void timeToVoice(audio, text, clip).then(v => { if (v?.length) steps = v; });
+  if (text && clip) void timeToVoice(audio, text, clip).then(v => { if (v) { steps = v.steps; track = v.track; } });
   const tick = (now: number) => {
     if (current !== audio || audio.paused || audio.ended) { if (current === audio) { current = null; emit(IDLE); } return; }
     const dt = (now - last) / 1000; last = now;
@@ -188,7 +236,7 @@ async function follow(audio: HTMLAudioElement, agentId: string | null, text?: st
     const viseme: Viseme = step ? (step.implied ? impliedVowel(band.tilt) : step.viseme) : 'rest';
     mouth = steps?.length ? nextVisemeMouth(mouth, viseme, band.level, dt, held) : nextMouth(mouth, band.level, band.tilt, dt);
     held = mouth.shape === before ? held + dt : 0;
-    emit({ speaking: true, agentId, mouth });
+    emit({ speaking: true, agentId, mouth, at: audio.currentTime, track });
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);

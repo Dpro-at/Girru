@@ -15,6 +15,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { dataPath } from '../config/data-root.js';
 import { readRegularFile } from './read-regular-file.js';
+import { MAX_TALK_BYTES } from './avatar-talk.js';
 import { AvatarError, AVATAR_VIEWS, EXPRESSIONS, MAX_LAYERS, MAX_LAYER_BYTES, MAX_LAYER_SET_BYTES, addAvatar, avatarStatus, layerPart, sniffAvatarImage, type AvatarInfo } from './agent-avatar.js';
 
 const ID = /^(?=[a-z0-9-]{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -160,8 +161,8 @@ async function layersOf(dir: string): Promise<{ name: string; data: string }[]> 
     const folder = path.join(dir, sub);
     if (!await realDir(folder)) continue;
     for (const name of (await fs.readdir(folder)).sort()) {
-      if (!/\.(png|webp)$/i.test(name) || !layerPart(name)) continue;
-      const bytes = await readFile(folder, name, MAX_LAYER_BYTES);
+      if (!/\.(png|webp|json)$/i.test(name) || !layerPart(name)) continue;
+      const bytes = await readFile(folder, name, name.endsWith('.json') ? MAX_TALK_BYTES : MAX_LAYER_BYTES);
       if (!bytes) continue;
       total += bytes.length;
       if (out.length >= MAX_LAYERS || total > MAX_LAYER_SET_BYTES) throw new AvatarError(413, 'too_large');

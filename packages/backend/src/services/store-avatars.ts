@@ -9,6 +9,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { MAX_TALK_BYTES, cleanTalkIndex } from './avatar-talk.js';
 import { AvatarError, MAX_LAYER_BYTES, MAX_LAYER_SET_BYTES, sniffAvatarImage } from './agent-avatar.js';
 import { inLibrary, libraryRoot, parseAvatarManifest, type LibraryAvatar } from './avatar-library.js';
 import { storeBase, type PackageFile, type StorePackage } from './store-repo.js';
@@ -16,7 +17,7 @@ import { captureReviewedFiles, downloadReviewedStoreFile, verifiedStoreFileBytes
 
 const ID = /^(?=[a-z0-9-]{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const HEX = /^[a-f0-9]{64}$/;
-const AVATAR_FILE = /^(?:avatar\.json|cover\.(?:webp|png)|LICENSE\.md|README\.md|layers\/(?:expressions\/)?[a-z0-9][a-z0-9_]{0,63}\.(?:png|webp))$/;
+const AVATAR_FILE = /^(?:avatar\.json|cover\.(?:webp|png)|LICENSE\.md|README\.md|layers\/(?:expressions\/)?[a-z0-9][a-z0-9_]{0,63}\.(?:png|webp)|layers\/talk\.json)$/;
 const MAX_FILES = 200;
 const MAX_LIST_BYTES = 4 * 1024 * 1024;
 const MAX_AGE_MS = 6 * 3_600_000;
@@ -30,7 +31,7 @@ export function parseAvatarPackage(raw: unknown): StorePackage {
   let total = 0;
   const files: PackageFile[] = (p.files as Array<Record<string, unknown>>).map((f) => {
     if (!f || typeof f.path !== 'string' || !AVATAR_FILE.test(f.path) || seen.has(f.path) || typeof f.sha256 !== 'string' || !HEX.test(f.sha256) || !Number.isSafeInteger(f.size) || (f.size as number) < 0) throw new TypeError('store avatar');
-    const limit = f.path === 'avatar.json' ? 64 * 1024 : f.path.startsWith('cover.') ? COVER_BYTES : f.path.endsWith('.md') ? 64 * 1024 : MAX_LAYER_BYTES;
+    const limit = f.path === 'avatar.json' ? 64 * 1024 : f.path.startsWith('cover.') ? COVER_BYTES : f.path.endsWith('.md') ? 64 * 1024 : f.path === 'layers/talk.json' ? MAX_TALK_BYTES : MAX_LAYER_BYTES;
     if ((f.size as number) > limit) throw new TypeError('store avatar');
     seen.add(f.path);
     total += f.size as number;
@@ -132,6 +133,7 @@ async function install(id: unknown, get: PackageFetch = globalThis.fetch as unkn
   try { avatar = parseAvatarManifest(JSON.parse(verifiedStoreFileBytes(manifest).toString('utf8')), item.id); } catch { avatar = null; }
   if (!avatar || !avatar.usable || avatar.version !== item.version) throw new AvatarError(502, 'store_unavailable', 'The avatar is not what the Girru Store lists.');
   for (const f of files) {
+    if (f.path === 'layers/talk.json' && !cleanTalkIndex(verifiedStoreFileBytes(f))) throw new AvatarError(502, 'store_unavailable', 'The avatar’s talking numbers do not fit the rules.');
     if (!/\.(png|webp)$/.test(f.path)) continue;
     const type = sniffAvatarImage(verifiedStoreFileBytes(f));
     if (type !== (f.path.endsWith('.png') ? 'image/png' : 'image/webp')) throw new AvatarError(502, 'store_unavailable', 'A picture of the avatar is not the image its name says.');

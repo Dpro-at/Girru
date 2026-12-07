@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,writeFile,mkdir,symlink,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {workspaceAvatarDefinition,workspaceAvatarTool} from '../src/domains/avatar.ts';
+import {workspaceAvatarDefinition,workspaceAvatarTool,talkMode} from '../src/domains/avatar.ts';
 
 const V='1764950000000-0a1b2c3d';
 const PNG=Buffer.concat([Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]),Buffer.from('fake png body')]);
@@ -44,7 +44,7 @@ test('every page action maps to the avatar route; files are sorted by their byte
  const {calls,backend}=fixture();
  await writeFile(join(dir,'face.png'),PNG);await writeFile(join(dir,'model.vrm'),glb());await writeFile(join(dir,'fake.png'),'<svg/>');
  const layers=join(dir,'kit');await mkdir(layers);
- for(const n of ['face.png','eyes_open.png','notes.txt'])await writeFile(join(layers,n),PNG);
+ for(const n of ['face.png','eyes_open.png','notes.txt','talk.json','other.json'])await writeFile(join(layers,n),PNG);
  const run=a=>workspaceAvatarTool({agentId:'mira',confirmed:true,...a},backend);
  await run({operation:'import_file',path:join(dir,'face.png'),label:'Mira'});
  await run({operation:'import_file',path:join(dir,'model.vrm')});
@@ -54,7 +54,7 @@ test('every page action maps to the avatar route; files are sorted by their byte
  await run({operation:'forget_version',version:V});await run({operation:'bring_back',version:V});
  assert.deepEqual(posts(calls),[
   {action:'add',kind:'picture',name:'face.png',label:'Mira',data:'<b64>'},{action:'add',kind:'model',name:'model.vrm',data:'<b64>'},
-  {action:'add',kind:'layers',label:'kit',layers:['eyes_open.png','face.png']},
+  {action:'add',kind:'layers',label:'kit',layers:['eyes_open.png','face.png','talk.json']},
   {action:'use',version:V},{action:'remove'},{action:'forget',version:V},{action:'bring_back',version:V}]);
  assert.ok(calls.filter(c=>c.method==='POST').every(c=>c.path==='/api/agents/mira/avatar'));
  await assert.rejects(()=>run({operation:'import_file',path:join(dir,'fake.png')}),e=>e.status===415);
@@ -109,4 +109,11 @@ test('AV13: show_gesture needs no confirmation and a known pose',async()=>{
 test('show_gesture knows clap and ok',async()=>{
  const backend={request:async(method,path,body)=>path==='/api/auth/me'?{user:{role:'owner',status:'active'}}:{gesture:body.gesture,gestureUntil:'2026-12-07T20:00:00.000Z'}};
  for(const g of ['clap','ok']) assert.equal((await workspaceAvatarTool({operation:'show_gesture',agentId:'mira',gesture:g},backend)).data.gesture,g);
+});
+
+test('status says how the face talks: frames of its own talking video, or painted mouths',()=>{
+ assert.equal(talkMode({kind:'layers',parts:['face','talk_rest','talk_mouths','talk_eyes','talk']}),'take');
+ assert.equal(talkMode({kind:'layers',parts:['face','mouth_closed','talk_rest']}),'painted');
+ assert.equal(talkMode({kind:'picture'}),null);
+ assert.match(workspaceAvatarDefinition.description,/next pause in its voice/);
 });
