@@ -3,7 +3,7 @@ name: avatar-designer
 description: "Make an original talking avatar for an agent from a description or the owner's photo: a complete painted layer kit with mouth shapes, expressions, hand poses with in-between frames and a details file, checked and shown moving before the owner approves it"
 metadata:
   agent-player:
-    version: "0.8.0"
+    version: "0.8.1"
     author: "Mohamed Alarade"
     category: "creative"
     tags: ["avatars", "agents", "characters", "layers"]
@@ -130,6 +130,13 @@ Hand-pose frames ship flat in `layers/` as `<pose>_arm_right_1` … `<pose>_arm_
 - `prompts`: every prompt, input and output, in order;
 - `checks`: which checks passed, on which backgrounds.
 For the Girru Store, `avatar.json` carries only the Store's fields (schema, id, kind, type, name, summary, version, updated, maker, license, madeWithAI, gender, framing, style, canvas, crops, expressions); keep the other details above in the production copy beside the kit until the Store accepts them.
+**Cover and head crop: one rule for every kit,** so faces in the gallery are the same size and in the same place:
+- Build `cover.png` from the kit's own transparent layers stacked in drawing order (`legs`, `body`, `arm_left`, `arm_right`, `face`, `eyes_open`, `mouth_closed`), never from a picture with a backdrop. The cover stays transparent, so no light or dark box shows on either theme.
+- Measure the face: the eye centre line (middle of the closed-eye layer's box) and the mouth centre line (middle of `mouth_closed`'s box), both on the full canvas. Let `d` be the distance between them, and let `cx` be the centre of the eyes across.
+- Crop a square of side `5 × d` (a realistic face, whose head is smaller next to a painted one, uses `4.3 × d`). Put it centred on `cx`, with the midpoint between eyes and mouth at half its height. Keep it inside the canvas, then scale it to 240 × 240.
+- Write the same square as `crops.head` in `avatar.json`, so the Head view and the cover match.
+- Check: put every cover of the set side by side on the dark and the light background. The eyes and mouths must line up and the faces must look one size; hair may differ.
+
 Mark staged reviews as incomplete, list all pending motions in `avatar.json`, and keep the kit out of activation until the required art and motions pass review. The mouth at rest may change with the expression; speaking uses the shared viseme bank.
 
 ## 6. Show it moving, then ask
@@ -192,3 +199,4 @@ Strict rule: every lesson found while making or fixing a character is added here
 - In lip timing, pressed lips (m, b, p) must show at once, never wait for a minimum hold after the previous shape, or "big" and "boxes" never close.
 - Matching by overall look alone mixes pursed lips (o, w) with pressed lips (m, b, p), and an "open" example wider than the opening cap makes every a/ah show an almost closed mouth: the words then feel out of sync. Check pressed lips by the gap between the lips, pick moderate open examples under the cap, and drive the jaw opening by how far the voice opens it.
 - A face kept still from one pause frame never blinks and looks dead. Take the blink from the same take: eyes only (below the brows), registered on brows, eyes and nose, closed → half → almost open → back to the pause eyes; a blink captured at 24 frames a second often has no closing frame, so start it closed.
+- A shared crop size makes faces look different sizes in the gallery, because each master draws its head at its own scale and hair changes how big it looks; a cover cut from a picture with a backdrop shows a box on one theme. Size each cover from the face itself (eye-to-mouth distance) and build it from the transparent layers (section 5).
