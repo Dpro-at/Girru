@@ -444,6 +444,19 @@ export async function sendScheduled(userId: string, sessionId: string, message: 
   return out.code === 202;
 }
 
+/** CARD-ROLES-01: who a card's run starts with: a "does" agent first; among several, one its Assignments do not name only as a reviewer. */
+export async function cardDoer(cardId: string): Promise<string | undefined> {
+  const rows = await q.all<{ agent_id: string; role: string | null; name: string | null }>("SELECT l.agent_id, l.role, a.name FROM board_card_agents l LEFT JOIN agents_config a ON a.id = l.agent_id WHERE l.card_id = ? ORDER BY CASE WHEN COALESCE(l.role, 'does') = 'does' THEN 0 ELSE 1 END, l.agent_id", cardId);
+  const doers = rows.filter((r) => (r.role ?? 'does') === 'does');
+  if (doers.length < 2) return rows[0]?.agent_id;
+  const text = (await q.one<{ description: string }>('SELECT description FROM board_cards WHERE id = ?', cardId))?.description ?? '';
+  const named = (re: RegExp) => new Set([...text.matchAll(re)].map((m) => m[1]!.trim().toLowerCase()));
+  const reviewers = named(/\(reviewer:\s*([^)\n]{1,80})\)/gi), workers = named(/^-\s*([^:\n]{1,80}):/gm);
+  const pick = doers.find((r) => r.name && workers.has(r.name.toLowerCase()) && !reviewers.has(r.name.toLowerCase()))
+    ?? doers.find((r) => !r.name || !reviewers.has(r.name.toLowerCase()));
+  return (pick ?? doers[0])!.agent_id;
+}
+
 /**
  * TASKLOG-01 / TASKPAGE-03: a new chat that continues a card's task (from its task file block, else from the
  * card), with the chosen agent (put on the card when it is not yet) and app; its first turn starts at once.
@@ -455,7 +468,8 @@ export async function continueCard(userId: string, role: string, boardId: string
   // STORE-MAP-01 P7 (SEC2-3): a task from the project's file is planned only until the owner approves the project once.
   const untrusted = await approvalNeeded(cardId);
   if (untrusted && options?.scheduled) return { code: 403, body: { code: 'task_file_approval_needed', projectId: untrusted.projectId } };
-  const agentId = agentIdIn ?? (await q.one<{ agent_id: string }>('SELECT agent_id FROM board_card_agents WHERE card_id = ? ORDER BY agent_id LIMIT 1', cardId))?.agent_id;
+  // CARD-ROLES-01: the agent that does the card, never its checker; on an older card with no roles, not the one its Assignments name as reviewer.
+  const agentId = agentIdIn ?? await cardDoer(cardId);
   if (agentId && !(await q.one('SELECT 1 FROM board_card_agents WHERE card_id = ? AND agent_id = ?', cardId, agentId)) && await q.one('SELECT id FROM agents_config WHERE id = ?', agentId)) {
     // The one who continues does the work: it gets the card (so its board tools reach it).
     await q.run("INSERT INTO board_card_agents (card_id, agent_id, role) VALUES (?, ?, 'does')", cardId, agentId);

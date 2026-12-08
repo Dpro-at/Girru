@@ -113,7 +113,7 @@ import { planStepsTool } from './plan/plan-steps.js';
 import { askChoiceTool } from './plan/ask-choice.js';
 import { sessionTools } from './tasks/sessions.js';
 import { askCodingAppTool } from './cli/ask-coding-app.js';
-import { boardSuggestCardTool } from './board/board-suggest.js';
+import { boardSuggestCardTool, boardCardPeopleTool } from './board/board-suggest.js';
 import { computerOfferTool } from './computer-offer.js';
 import { projectProposeTool } from './project-propose.js';
 import { ruleSuggestTool } from './rules/rule-suggest.js';
@@ -177,6 +177,7 @@ const CORE_TOOLS: Tool[] = [
   askChoiceTool, // CHAT-LIVE-01: the agent asks the owner to choose, with buttons (self-only, no grant)
   ...sessionTools, // CHAT-ORCH-01: sub-sessions (start asks the owner; only coordinators in the owner's chat)
   ruleSuggestTool, // RULES-01: suggests a rule; only the owner turns it into one (self-only, no grant)
+  boardCardPeopleTool, // CARD-ROLES-01: the main agent sets who does or checks a card, in the owner's Auto chat only
   boardSuggestCardTool, // CHAT-PRO-02 I step 2: suggests a board card; only the owner creates it (self-only, no grant)
   computerOfferTool, // CP11a: offers steps for other computers; only the owner sends them (self-only, no grant)
   projectProposeTool, // PROJECT-CHAT-01: proposes a project for a folder; only the owner's Confirm creates it (self-only, owner chat only)

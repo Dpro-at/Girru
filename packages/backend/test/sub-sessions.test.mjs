@@ -182,3 +182,19 @@ test('HEARTBEAT-01: a To do card with an agent, made in an Auto chat, starts by 
   assert.equal(await startReadyCards(), 0, 'a card that already ran never starts again by itself');
   assert.equal(runs(card.id), 1);
 });
+
+test('CARD-ROLES-01: a card run starts with the agent that does it, never the reviewer its Assignments name', async () => {
+  const { cardDoer } = await import(join(backend, 'src/api/routes/chat-conversations.ts'));
+  const { createBoard } = await import(join(backend, 'src/services/task-board.ts'));
+  const { createChatCard } = await import(join(backend, 'src/services/chat-board.ts'));
+  const { setPerson } = await import(join(backend, 'src/services/task-page.ts'));
+  const lead = await createConversation('owner', { title: 'Roles lead', agentId: 'main' });
+  const board = await createBoard('owner', { name: 'Roles board' });
+  // Older card: both agents "does"; the Assignments say Milo translates and Main Agent reviews ('main' sorts first by id).
+  const old = await createChatCard('owner', lead.id, { boardId: board.id, title: 'Old card', agents: ['main', 'milo'], description: '## Assignments\n- Milo: Translate the files. (reviewer: Main Agent)\n- Main Agent: Review each file.' });
+  assert.equal(await cardDoer(old.id), 'milo');
+  // With roles: the checker is never the one that starts.
+  const card = await createChatCard('owner', lead.id, { boardId: board.id, title: 'New card', agents: ['main', 'milo'] });
+  await setPerson('owner', board.id, card.id, { kind: 'agent', id: 'main', role: 'checks' });
+  assert.equal(await cardDoer(card.id), 'milo');
+});
