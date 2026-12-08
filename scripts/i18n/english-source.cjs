@@ -81,7 +81,7 @@ function once(text, file) {
       const ret = parent && ts.isReturnStatement(parent) ? parent : null;
       const getter = ret && ret.parent && ts.isBlock(ret.parent) && ret.parent.statements.length === 1 && ret.parent.parent && ts.isGetAccessorDeclaration(ret.parent.parent) ? ret.parent.parent : null;
       if (getter) {
-        edits.push([getter.getStart(source), getter.getEnd(), `${getter.name.getText(source)}: '${value.replace(/'/g, "\\'")}'`]);
+        edits.push([getter.getStart(source), getter.getEnd(), `${getter.name.getText(source)}: '${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`]);
         return;
       }
       edits.push([node.getStart(source), node.getEnd(), hasVars ? `\`${fill(false)}\`` : `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`]);
