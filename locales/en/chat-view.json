@@ -304,5 +304,11 @@
   "memoryOutOfDate": "Out of date",
   "memoryWithdrawn": "Withdrawn",
   "remembered": "remembered",
-  "failedPlain": "Failed"
+  "failedPlain": "Failed",
+  "autoContinued": "Continued by itself",
+  "autoSessionEnded": "A session it started finished — the agent looks at it",
+  "autoCardEnded": "A board card finished — the agent looks at it",
+  "runningBoardCard": "board card · {title}",
+  "runningSession": "session · {title}",
+  "runningReplyHere": "replies here"
 }

@@ -5,7 +5,7 @@
 // listed too, marked "from" (D2). The tab never opens by itself when a plan starts; it gets a dot (D1).
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { planOf, type PlanStep, type Turn } from './turns';
-import { UiIcon } from './ui-icons';
+import { UiIcon, type UiIconName } from './ui-icons';
 import { ContextMenu, useMenu, type MenuItem } from './desktop-ui';
 import { ChatOrb } from './ChatOrb';
 import type { SessionClient } from './session';
@@ -63,10 +63,14 @@ export function TaskLine({ task, onOpen }: { task: TaskView; onOpen?: (id: strin
 }
 
 /** The Tasks tab. `focus` = a task id to show selected (from a task line). */
-export function ChatTasksPanel({ tasks, focus, running, board, onGoTo, onDraft, onStop, onAddToBoard, onOpenSession }: {
+export function ChatTasksPanel({ tasks, focus, running, ended, memory, board, onGoTo, onDraft, onStop, onAddToBoard, onOpenSession }: {
   tasks: readonly TaskView[]; focus?: { id: string; n: number } | null;
   /** Other work running in this chat now: hand-offs, coding apps, sessions it started (with Stop). */
-  running?: readonly { id: string; name: string; about: string; onStop?: () => void; onOpen?: () => void }[];
+  running?: readonly { id: string; name: string; about: string; icon?: UiIconName; onStop?: () => void; onOpen?: () => void }[];
+  /** CHAT-BG-01 (CH15): how many runs of this chat ended; opens Runs filtered to this chat. Hidden while both are 0. */
+  ended?: { finished: number; failed: number; onOpen?: () => void };
+  /** MEM-SIDE-01 (CH15): memory work of this chat — notes it saved and notes that wait for the owner. Hidden when empty. */
+  memory?: { learned: number; waiting: readonly { id: string; text: string }[]; onCheck?: () => void };
   /** The board card(s) this chat made, shown at the top of the tab. */
   board?: ReactNode;
   onGoTo?: (id: string) => void; onDraft?: (text: string) => void; onStop?: () => void; onAddToBoard?: () => void; onOpenSession?: (chatId: string) => void;
@@ -120,17 +124,25 @@ export function ChatTasksPanel({ tasks, focus, running, board, onGoTo, onDraft, 
         })}</ol></>}
     </section>;
   };
-  const empty = !tasks.length && !running?.length && !board;
+  const endedAny = !!ended && (ended.finished > 0 || ended.failed > 0);
+  const memoryAny = !!memory && (memory.learned > 0 || memory.waiting.length > 0);
+  const empty = !tasks.length && !running?.length && !board && !endedAny && !memoryAny;
   return <div className="chat-tasks" ref={list} aria-label={tr('chat.tasks')}>
     {empty && <div className="tasks-empty"><UiIcon name="list" size={22}/><p>{tr('chat.noTasksInThisChat')}</p><small>{tr('chat.whenWorkTakes3Or')}</small>
       {onAddToBoard && <button type="button" className="ghost-action" onClick={onAddToBoard} title={tr('chat.addToBoardB')}>{tr('chat.addToBoard')}</button>}</div>}
     {board}
     {now.length > 0 && <><h3 className="tasks-group">{tr('chat.now')}</h3>{now.map(card)}</>}
-    {(running?.length || others.length) ? <><h3 className="tasks-group">{tr('chat.alsoRunningInThisChat')}</h3>
+    {(running?.length || others.length || endedAny) ? <><h3 className="tasks-group">{tr('chat.runningNow')}</h3>
       {others.map(card)}
-      {running?.map(r => <div key={r.id} className="task-running"><ChatOrb state="work" size={14}/><span><b>{r.name}</b> · {r.about}</span>
+      {running?.map(r => <div key={r.id} className="task-running">{r.icon ? <UiIcon name={r.icon} size={13}/> : <ChatOrb state="work" size={14}/>}<span><b>{r.name}</b> · {r.about}</span>
         {r.onOpen && <button type="button" className="link-button" onClick={r.onOpen}>{tr('chat.open')}</button>}
-        {r.onStop && <button type="button" className="row-tool" aria-label={tr('chat.stop', { name: String(r.name) })} title={tr('chat.stopOnlyThisPart', { name: String(r.name) })} onClick={r.onStop}><UiIcon name="stop" size={10}/></button>}</div>)}</> : null}
+        {r.onStop && <button type="button" className="row-tool" aria-label={tr('chat.stop', { name: String(r.name) })} title={tr('chat.stopOnlyThisPart', { name: String(r.name) })} onClick={r.onStop}><UiIcon name="stop" size={10}/></button>}</div>)}
+      {endedAny && <button type="button" className="tasks-ended link-button" disabled={!ended!.onOpen} title={tr('chat.openTheRunsOfThis')} onClick={ended!.onOpen}>
+        {tr('chat.runsFinished', { count: ended!.finished })}{ended!.failed > 0 && <> · <span className="tasks-ended-failed">{tr('chat.runsFailed', { count: ended!.failed })}</span></>}</button>}</> : null}
+    {memoryAny && <><h3 className="tasks-group"><UiIcon name="brain" size={12}/>{tr('chat.memory')}</h3>
+      {memory!.learned > 0 && <p className="task-memory">{tr('chat.notesSavedFromThisChat', { count: memory!.learned })}</p>}
+      {memory!.waiting.slice(0, 3).map(w => <div key={w.id} className="task-memory task-memory-waits"><span dir="auto">{tr('chat.waitsForYou')}: “{w.text.slice(0, 90)}”</span>
+        {memory!.onCheck && <button type="button" className="link-button" onClick={memory!.onCheck}>{tr('chat.check')}</button>}</div>)}</>}
     {done.length > 0 && <details className="tasks-done" open={doneOpen} onToggle={e => setDoneOpen((e.target as HTMLDetailsElement).open)}>
       <summary className="tasks-group">{trn('chat.doneInThisChat', { length: done.length })}</summary>{done.map(card)}</details>}
     <ContextMenu menu={menu.menu} onClose={menu.close}/>
@@ -138,13 +150,22 @@ export function ChatTasksPanel({ tasks, focus, running, board, onGoTo, onDraft, 
 }
 
 /** D2: the tasks of sessions this chat started (read from the server), marked "from" that session. */
-export async function sessionTasks(client: SessionClient, chatId: string, who: (agentId?: string) => string): Promise<TaskView[]> {
+export type ChatRunningRow = { id: string; kind: string; title: string; agentId: string | null; agentName: string | null; app: string | null; startedAt: string; sessionId: string | null; card: boolean };
+export type ChatWork = { tasks: TaskView[]; running: ChatRunningRow[]; ended: { finished: number; failed: number } };
+const NO_WORK: ChatWork = { tasks: [], running: [], ended: { finished: 0, failed: 0 } };
+/** CHAT-BG-01: the tasks of the sessions this chat started, plus what the chat has running now and how many runs ended. */
+export async function sessionTasks(client: SessionClient, chatId: string, who: (agentId?: string) => string): Promise<ChatWork> {
   try {
     const r = await client.request({ method: 'GET', path: `/api/chat/conversations/${chatId}/tasks` } as never);
-    const tasks = (r.body as { tasks?: unknown })?.tasks;
-    if (r.status !== 200 || !Array.isArray(tasks)) return [];
-    return tasks.filter((t: any) => t && t.chatId !== chatId && typeof t.id === 'string' && Array.isArray(t.steps)).slice(0, 20).map((t: any) => ({
+    const body = r.body as { tasks?: unknown; running?: unknown; ended?: { finished?: unknown; failed?: unknown } } | null;
+    const tasks = body?.tasks;
+    if (r.status !== 200 || !Array.isArray(tasks)) return NO_WORK;
+    const running = Array.isArray(body?.running) ? (body!.running as any[]).filter(x => x && typeof x.id === 'string' && typeof x.title === 'string').slice(0, 20).map((x): ChatRunningRow => ({
+      id: x.id, kind: String(x.kind ?? ''), title: String(x.title).slice(0, 160), agentId: typeof x.agentId === 'string' ? x.agentId : null, agentName: typeof x.agentName === 'string' ? x.agentName : null,
+      app: typeof x.app === 'string' ? x.app : null, startedAt: String(x.startedAt ?? ''), sessionId: typeof x.sessionId === 'string' ? x.sessionId : null, card: x.card === true })) : [];
+    const ended = { finished: Number(body?.ended?.finished) || 0, failed: Number(body?.ended?.failed) || 0 };
+    return { running, ended, tasks: tasks.filter((t: any) => t && t.chatId !== chatId && typeof t.id === 'string' && Array.isArray(t.steps)).slice(0, 20).map((t: any) => ({
       id: t.id, chatId: t.chatId, from: typeof t.chatTitle === 'string' && t.chatTitle ? t.chatTitle : tr('chat.aSession'), title: String(t.title ?? tr('chat.task2')).slice(0, 120), who: who(t.agentId ?? undefined),
-      state: (['working', 'waits', 'done', 'stopped'].includes(t.state) ? t.state : 'stopped') as TaskState, steps: t.steps as PlanStep[], done: Number(t.done) || 0, total: Number(t.total) || 0 }));
-  } catch { return []; }
+      state: (['working', 'waits', 'done', 'stopped'].includes(t.state) ? t.state : 'stopped') as TaskState, steps: t.steps as PlanStep[], done: Number(t.done) || 0, total: Number(t.total) || 0 })) };
+  } catch { return NO_WORK; }
 }

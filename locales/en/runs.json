@@ -150,5 +150,6 @@
   "schedulePaused": "“{title}” paused.",
   "scheduleResumed": "“{title}” resumed.",
   "stopShortcut": "Stop (⌘.)",
-  "theScheduleCouldNotBeChanged": "The schedule could not be changed."
+  "theScheduleCouldNotBeChanged": "The schedule could not be changed.",
+  "thisChat": "this chat"
 }

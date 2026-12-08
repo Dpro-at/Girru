@@ -1,7 +1,7 @@
 /**
  * Runs (RUNS-01): everything that runs, in one place — read model in services/runs.ts.
  *
- *   GET  /api/runs?place=running|waiting|finished|failed&kind&agent&project&q&before&limit
+ *   GET  /api/runs?place=running|waiting|finished|failed&kind&agent&project&chat&q&before&limit
  *                                         one page, newest first, plus the sidebar counts
  *   GET  /api/runs/item/:id               one run: steps, log, result, why, Copy details
  *   POST /api/runs/item/:id/stop          a chat reply, an agent task or a coding app that is working
@@ -28,6 +28,7 @@ import { chatRuns } from '../../services/chat-runs.js';
 import { stopCodingRun } from '../../services/coding-runs.js';
 import { KINDS, PLACES, RunNotFound, listRuns, listSchedules, parseRunId, runCounts, runDetail, scheduleRuns, type Place, type RunKind } from '../../services/runs.js';
 import { logAudit } from '../../services/audit-logger.js';
+import { chatFamily } from '../../services/chat-tasks.js';
 import { startTurn } from './chat-conversations.js';
 import { createCard, listBoards, BoardError } from '../../services/task-board.js';
 import { setCardSchedule } from '../../services/card-schedules.js';
@@ -58,12 +59,15 @@ export async function runsRoutes(fastify: FastifyInstance) {
       const place = (qs.place ?? 'running') as Place;
       if (!PLACES.includes(place)) return reply.code(400).send({ error: 'Invalid place' });
       if (qs.kind !== undefined && !KINDS.includes(qs.kind as RunKind)) return reply.code(400).send({ error: 'Invalid kind' });
-      for (const k of ['agent', 'project'] as const) if (qs[k] !== undefined && !AGENT_OR_PROJECT.test(qs[k]!)) return reply.code(400).send({ error: `Invalid ${k}` });
+      for (const k of ['agent', 'project', 'chat'] as const) if (qs[k] !== undefined && !AGENT_OR_PROJECT.test(qs[k]!)) return reply.code(400).send({ error: `Invalid ${k}` });
       if (qs.q !== undefined && qs.q.length > 200) return reply.code(400).send({ error: 'Invalid q' });
       const before = qs.before === undefined ? undefined : Number(qs.before);
       if (before !== undefined && !(Number.isInteger(before) && before > 0)) return reply.code(400).send({ error: 'Invalid before' });
+      // CHAT-BG-01: only the runs of one of the caller's own chats (with the sessions and card runs it started).
+      let sessionIds: string[] | undefined;
+      if (qs.chat !== undefined) { const fam = await chatFamily(who(request).self, qs.chat); if (!fam) return notFound(reply); sessionIds = fam.ids; }
       const [page, counts] = await Promise.all([
-        listRuns({ userId, place, kind: qs.kind as RunKind | undefined, agentId: qs.agent, projectId: qs.project, q: qs.q, before, limit: Number(qs.limit) || undefined }),
+        listRuns({ userId: sessionIds ? null : userId, place, kind: qs.kind as RunKind | undefined, agentId: qs.agent, projectId: qs.project, q: qs.q, before, limit: Number(qs.limit) || undefined, ...(sessionIds ? { sessionIds } : {}) }),
         runCounts(userId),
       ]);
       return { runs: page.runs, next: page.next, counts };
