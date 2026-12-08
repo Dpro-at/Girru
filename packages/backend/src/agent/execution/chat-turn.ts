@@ -33,6 +33,7 @@ import { getSettingsManager } from '../../settings/index.js';
 import { all, one, sql } from '../../repositories/sql-steps.js';
 import { streamChatClaude } from './cloud-turn.js';
 import { createAgentToolsRegistry, useRemoteModelTools } from '../../tools/index.js';
+import { codingStopText } from '../../services/chat-reply-text.js';
 import { channelTurnFromHeaders, type ChannelToolPolicy } from '../../tools/channel-policy.js';
 
 import { geminiCliTool } from '../../tools/cli/gemini-cli.js';
@@ -429,15 +430,17 @@ export async function executeChatTurn(reply: AgentReply, input: ChatTurnInput): 
           tools:onDemand?onDemand.definitions():allTools,
           ...(onDemand?{isOffered:(name:string)=>onDemand.has(name)}:{}),
           // CHAT-BUILD-01 stage 3: "Accept edits" lets the coding app edit files in the chat's folders (its write folders too).
-          reply:async prompt=>{await beforeAdmittedModel();return runSubscription(subscriptionSource,input.fileReadRoot!,prompt,abort.signal,{...(currentChatRun()?.chatMode==='accept_edits'?{editsOnly:true,addDirs:input.writeFolders??[]}:{appToolsOnly:true}),images:seen,thinking:currentChatRun()?.thinking,agentId:selectedAgent?.id??null});},
+          reply:async prompt=>{await beforeAdmittedModel();return runSubscription(subscriptionSource,input.fileReadRoot!,prompt,abort.signal,{...(currentChatRun()?.chatMode==='accept_edits'&&currentChatRun()?.coordinatorAgent!==selectedAgent.id/* TEAM-LEAD-01: a leading agent never gets the app's write mode */?{editsOnly:true,addDirs:input.writeFolders??[]}:{appToolsOnly:true}),images:seen,thinking:currentChatRun()?.thinking,agentId:selectedAgent?.id??null});},
           execute:(name,args)=>{toolStep++;if(!reply.raw.writableEnded)reply.raw.write(`data: ${JSON.stringify({type:'tool_start',step:toolStep,tools:[{id:`subscription-${toolStep}`,name,input:JSON.stringify(args)}]})}\n\n`);return onDemand?onDemand.execute(name,args,(n,a)=>executeAdmittedTool(registry,n,a)):executeAdmittedTool(registry,name,args);},
-          onTool:(name,result)=>{if(!reply.raw.writableEnded)reply.raw.write(`data: ${JSON.stringify({type:'tool_result',step:toolStep,results:[{id:`subscription-${toolStep}`,name,output:result.content.filter(b=>b.type==='text').map(b=>b.text??'').join('\n').slice(0,2000),isError:!!result.error}]})}\n\n`);},
+          onTool:(name,result)=>{if(!reply.raw.writableEnded)reply.raw.write(`data: ${JSON.stringify({type:'tool_result',step:toolStep,results:[{id:`subscription-${toolStep}`,name,output:(result.content.filter(b=>b.type==='text').map(b=>b.text??'').join('\n')||(result.error?`Error: ${String(result.error)}`:'')).slice(0,2000),isError:!!result.error}]})}\n\n`);},
         });
         for(const content of chunkText(answer,ANSWER_FRAME_BYTES))if(!reply.raw.writableEnded)reply.raw.write(`data: ${JSON.stringify({content,done:false})}\n\n`);
         if(!reply.raw.writableEnded)reply.raw.write(`data: ${JSON.stringify({content:'',done:true})}\n\n`);
       }catch(error){
         // CP15: a coding app that stopped leaves a short, safe reason in the log (an error code only, never its output).
         {const m=error instanceof Error?error.message:'';if(!abort.signal.aborted&&subscriptionSource){try{const {signedInCodingApps}=await import('../../devices/ai-tool.js');if(!(await signedInCodingApps()).has(subscriptionSource.split(':').slice(0,2).join(':')))currentChatRun()?.notice?.('not_signed_in',`${subscriptionSource.includes('codex')?'Codex':subscriptionSource.includes('gemini')?'Antigravity':'Claude Code'} is not signed in on this computer. Sign in once with the button below (it opens Girru's Terminal), then try again.`);}catch{/* the error line below still shows */}}console.warn('subscription_turn_failed',subscriptionSource?.replace(/[^a-z:_-]/gi,'').slice(0,40)??'unknown',abort.signal.aborted?'stopped':/^[a-z0-9_:-]{1,80}$/i.test(m)?m:'unclassified');}
+        // The reply keeps a short reason why it ended (timeout, exit code, tool steps used up), never a bare "stopped".
+        if(!abort.signal.aborted){const m=error instanceof Error?error.message:'';currentChatRun()?.notice?.('run_stopped',codingStopText(/^[a-z0-9_:-]{1,80}$/i.test(m)?m:'cli_failed'));}
         // CHAT-BUILD-01 stage 5 (CH10): a coding app that hit its plan limit says so before the error.
         if(!abort.signal.aborted&&error instanceof Error&&!/^cli_/.test(error.message)&&/limit|quota|usage|rate/i.test(error.message))currentChatRun()?.notice?.('plan_limit','The coding app hit its plan limit. Switch this chat to Auto or a local model.');
         if(!abort.signal.aborted&&!reply.raw.writableEnded)reply.raw.write(`data: ${JSON.stringify({type:'error',code:error instanceof Error&&error.message==='subscription_org_blocked'?'subscription_org_blocked':error instanceof Error&&error.message==='cli_usage_limit'?'usage_limit':'model_unavailable',error:'The subscription CLI could not finish.'})}\n\n`);}

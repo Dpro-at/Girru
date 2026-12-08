@@ -1,6 +1,9 @@
 import type {Tool,ToolResult} from '../../tools/types.js';
 import {asProtocol} from '../../tools/tool-doors.js';
 import {frameToolResultForModel} from './tool-step.js';
+import {hasToolMarkup,stripToolMarkup,toolFormatDropped} from '../../services/chat-reply-text.js';
+/** A reply as shown: never with tool-call markup in it (a dropped request leaves one plain line). */
+const shown=(text:string)=>{if(!hasToolMarkup(text))return text;return stripToolMarkup(text)||toolFormatDropped();};
 /** Model steps one coding-app reply may take (each a tool call or the answer). */
 export const SUBSCRIPTION_TOOL_STEPS=16;
 /** CLI replies use a bounded structured exchange; execution stays in Girru's grants/approval registry. */
@@ -23,15 +26,16 @@ export async function subscriptionToolLoop(options:{
   if(signal.aborted)throw Error('cancelled');
   const text=await options.reply(prompt);
   if(signal.aborted)throw Error('cancelled');
-  if(!options.tools.length)return text;
+  if(!options.tools.length)return shown(text);
   let row:any;try{row=JSON.parse(text);}catch{
    // A tool request written another way (<invoke name="team_delegate">…) is not an answer: ask once for the JSON form instead of showing it as the reply.
-   if(!asked&&looksLikeToolRequest(text,offered)){asked=true;prompt+=`\nYour last reply was not one JSON object: ${JSON.stringify(text.slice(0,2000))}\nReply again with exactly one JSON object as the Girru tool protocol says.`;continue;}
-   return text;
+   // Tool-call markup for a tool not offered (or in another format) is never shown as the reply either: ask once, then drop it.
+   if(!asked&&(looksLikeToolRequest(text,offered)||hasToolMarkup(text))){asked=true;prompt+=`\nYour last reply was not one JSON object: ${JSON.stringify(text.slice(0,2000))}\nReply again with exactly one JSON object as the Girru tool protocol says. A tool that is not listed must be loaded with tool_load first, when tool_load is offered.`;continue;}
+   return shown(text);
   }
-  if(row?.type==='answer'&&typeof row.text==='string')return row.text;
+  if(row?.type==='answer'&&typeof row.text==='string')return shown(row.text);
   // A model sometimes writes the tool's own name as the type ({"type":"plan_steps","name":"plan_steps",…}): still a call, but only for an offered tool.
-  if(row?.type!=='tool'&&!(typeof row?.type==='string'&&row.type===row?.name&&offered.has(row.name)))return text;
+  if(row?.type!=='tool'&&!(typeof row?.type==='string'&&row.type===row?.name&&offered.has(row.name)))return shown(text);
   if(!offered.has(row.name)||!row.arguments||typeof row.arguments!=='object'||Array.isArray(row.arguments))throw Error('cli_tool_invalid');
   // Re-check membership at execution in the actual ToolsRegistry; no new grants are written.
   const result=await options.execute(row.name,row.arguments);options.onTool?.(row.name,result);

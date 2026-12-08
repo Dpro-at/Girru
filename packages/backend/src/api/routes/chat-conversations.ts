@@ -6,7 +6,9 @@ import { preferredTarget } from '../../agent/context/target.js';
 import { meetingAttendanceChat } from '../../services/meeting-attendance.js';
 import { dispatchReplyRound, replyRoundStatus, replyRoundWriter, stopReplyRound } from '../../services/chat-reply-rounds.js';
 import { assertMeetingWriter, invalidateMeetingSummary, MeetingError, nameMeetingFromFirstMessage } from '../../services/meetings.js';
-import {subscriptionModel,subscriptionEnabled,chatWorkspace,removeChatWorkspace} from '../../services/subscription-chat.js';
+import {subscriptionModel,subscriptionEnabled,subscriptionBinary,chatWorkspace,removeChatWorkspace} from '../../services/subscription-chat.js';
+import { appUnavailableText, stripLeadingTags } from '../../services/chat-reply-text.js';
+import { getTranslator } from '../../i18n/index.js';
 import { bundledSkillFolder, chatSkillNote, copyChatSkill } from '../../services/avatar-design.js';
 import {projectFolders} from '../../services/project-folder-picker.js';
 import { workFolderFor } from '../../services/task-worktree.js';
@@ -124,7 +126,8 @@ export function namedReplies(messages: readonly ConversationMessage[], team: Rea
   return messages.map((m) => {
     const writer = m.agentId ?? conversationAgent;
     if (m.role !== 'assistant' || (writer ?? null) === (current ?? null)) return m;
-    return { ...m, content: `[${(writer && team.get(writer)) || 'Main agent'}] ${m.content}` };
+    // A model sometimes copies the tag into its own reply; old tags are dropped so the name is never doubled.
+    return { ...m, content: `[${(writer && team.get(writer)) || 'Main agent'}] ${stripLeadingTags(m.content)}` };
   });
 }
 
@@ -189,10 +192,48 @@ const PLAN_FIRST_NOTE = 'This chat is in "Plan first" mode: before you change an
 const ASK_NOTE = 'This chat is in "Ask me" mode: every tool that changes something asks the owner first. Reading and searching run as usual.';
 
 /** CHAT-PRO-02 I: more than one agent has answered in this conversation. */
-const TEAM_NOTE = 'Several agents of the team answer in this conversation. Earlier replies written by another agent start with that agent\'s name in brackets, like [Name]. Build on their work; do not repeat it, and do not write as them.';
+const TEAM_NOTE = 'Several agents of the team answer in this conversation. Earlier replies written by another agent start with that agent\'s name in brackets, like [Name]. Build on their work; do not repeat it, and do not write as them. Never begin your reply with your own name or a [Name] tag.';
 /** CHAT-PRO-02 H: how the agent shows its work in the chat. */
 const SECRET_NOTE = 'Secrets in this chat (keys, tokens, passwords the owner typed or a tool showed) were moved to the encrypted key store; you see a reference like [SECRET:github_token:abc123] instead. Never ask for the value again and never try to reveal it. When a tool needs it, put the reference itself in the tool input; the tool gets the real value after the owner approves that call.';
 const PLAN_NOTE = 'When a request needs several steps (3 or more), first call plan_steps with the whole plan so the owner sees it, then work through it and call plan_steps again with the whole list as each step finishes. Keep steps short. The owner sees the plan in the chat\'s Tasks tab, so never paste the checklist into your reply; point to Tasks instead. Skip the plan for a quick question or a one-step answer. When the owner gives a larger task that other agents of the team should share, you may call board_suggest_card once; the owner decides whether it becomes a board card. When the owner shares a lasting fact, preference or decision worth keeping, you may call memory_save; in this chat it is shown to the owner, who accepts or rejects it. When a tool answers that it waits for the owner\'s approval, say so in one short line and end your reply: after the owner decides, this chat continues by itself with the result. Never call the same tool again to retry it.';
+
+/** TEAM-LEAD-01: the system note for a primary agent that leads a team in this chat. */
+export const LEAD_NOTE = 'You lead the team. Split the work into Board cards with full instructions (problem, goal, who does what, who reviews, done when, limits), assign each card to the most suitable agent by their specialties (team_profile), follow progress and review results. Do not do the work yourself.';
+
+/**
+ * TEAM-LEAD-01: the primary agent leads (plans and assigns, never edits files or runs commands itself)
+ * when at least one other agent is on the team. Alone it works as before.
+ */
+export async function leadsTeam(agentId: string | null | undefined): Promise<boolean> {
+  if (!agentId) return false;
+  const row = await q.one<{ is_primary: number; parent: string | null }>('SELECT a.is_primary, p.parent_agent_id AS parent FROM agents_config a LEFT JOIN agent_grant_profiles p ON p.agent_id = a.id WHERE a.id = ?', agentId).catch(() => undefined);
+  if (!row || Number(row.is_primary) !== 1 || row.parent) return false;
+  return !!await q.one('SELECT id FROM agents_config WHERE id <> ? LIMIT 1', agentId).catch(() => undefined);
+}
+
+/**
+ * The model a turn answers with. A participant, meeting attendee or round member answers with its own
+ * configured model (the chat's picked model only when it has none); the chat's own agent follows the picker.
+ */
+export function turnModel(picked: string | undefined, own: string | undefined, member: boolean): string | undefined {
+  return member ? own || picked : picked || own;
+}
+
+/** A member's own coding app that cannot run here: it does not answer with another model instead. */
+export async function memberAppMissing(model: string | undefined): Promise<boolean> {
+  if (!subscriptionModel(model)) return false;
+  if (!subscriptionEnabled()) return true;
+  const kind = model.startsWith('subscription:claude') ? 'claude' : model.startsWith('subscription:gemini') ? 'gemini' : 'codex';
+  return !await subscriptionBinary(kind).catch(() => null);
+}
+
+/** A reply that is only a plain line (no model runs): written to the run's stream and closed. */
+function answerOnly(reply: FastifyReply, text: string): FastifyReply {
+  reply.raw.write(`data: ${JSON.stringify({ content: text, done: false })}\n\n`);
+  reply.raw.write(`data: ${JSON.stringify({ content: '', done: true })}\n\n`);
+  reply.raw.end();
+  return reply;
+}
 
 /** CHAT-BUILD-01: what starting a turn answers (the route sends it; an approval continuation only logs it). */
 interface TurnStart { code: number; body: Record<string, unknown>; retryAfter?: string }
@@ -201,7 +242,7 @@ interface TurnStart { code: number; body: Record<string, unknown>; retryAfter?: 
  * Starts one turn of a saved conversation (checked input). Shared by POST runs and by the
  * continuation after the owner decides a waiting approval (CHAT-BUILD-01).
  */
-export async function startTurn(t: { userId: string; role: string; c: Conversation; runId: string; message: string; queuedKey?: string; displayMessage?: string; model?: string; agentId?: string; images?: string[]; voice?: string; continuationMessageId?: string; onFinished?: (status: string) => Promise<void>; participantReply?: boolean; participantContext?: string; canStart?: () => Promise<boolean>; effectFence?:()=>Promise<boolean> }): Promise<TurnStart> {
+export async function startTurn(t: { userId: string; role: string; c: Conversation; runId: string; message: string; queuedKey?: string; displayMessage?: string; model?: string; agentId?: string; images?: string[]; voice?: string; continuationMessageId?: string; onFinished?: (status: string) => Promise<void>; participantReply?: boolean; participantContext?: string; canStart?: () => Promise<boolean>; effectFence?:()=>Promise<boolean>; ownModel?: boolean }): Promise<TurnStart> {
   // MEM-TRUST-01 Phase 0: the reply's times are measured from here (request accepted).
   const arrivedAt = Date.now();
   await ensureChatRecovery();
@@ -228,20 +269,27 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
   const project = c.projectId ? await findProject(userId, c.projectId) : undefined;
   // Resolve the saved agent source before folder setup and owner gating.
   const configured = replyAgent ? await q.one<{id:string;model:string}>('SELECT id,model FROM agents_config WHERE id=?',replyAgent) : (await q.one<{id:string;model:string}>('SELECT id,model FROM agents_config WHERE is_primary=1 ORDER BY id LIMIT 1')??await q.one<{id:string;model:string}>('SELECT id,model FROM agents_config ORDER BY created_at,id LIMIT 1'));
-  const effectiveModel=b.model||configured?.model;
+  // A participant, meeting attendee or round member answers with its own model; the chat's own agent follows the picker.
+  const member = !!(t.participantReply || t.ownModel);
+  const memberOwnApp = member && !!configured?.model && subscriptionModel(configured.model);
+  // Its own coding app cannot run here: it says so instead of silently answering with another model.
+  const appMissing = memberOwnApp && t.role === 'owner' && await memberAppMissing(configured!.model);
+  const effectiveModel = appMissing ? undefined : turnModel(b.model, configured?.model || undefined, member);
   const resolvedReplyAgent=subscriptionModel(effectiveModel)?replyAgent??configured?.id:replyAgent;
   if(subscriptionModel(effectiveModel)&&(!subscriptionEnabled()||t.role!=='owner'))return send(400,{code:'no_folder',error:'Coding apps are available only to the owner in the desktop app.'});
   // CORE-PICKER-03: without a project folder a coding app works in this conversation's own private folder.
-  const codeEnabled = await getPref(userId, `chat.code:${c.id}`) === true;
+  // TEAM-LEAD-01: the primary agent of this chat leads its team (decided before the folder setup: a leader gets no write folder).
+  const leadAgent = !member && !appMissing && await leadsTeam(b.agentId ?? configured?.id) ? (b.agentId ?? configured?.id)! : undefined;
+  const codeEnabled = !leadAgent && await getPref(userId, `chat.code:${c.id}`) === true;
   // A project folder that is (or holds) the running Girru program works in its own task worktree instead.
   let codingFolder: string | undefined, projectFolder: string | undefined;
   try {
     codingFolder = subscriptionModel(effectiveModel) || codeEnabled ? project?.folder ? await workFolderFor(project.folder, c.id) : await chatWorkspace(c.id) : undefined;
     projectFolder = project?.folder ? codingFolder ?? await workFolderFor(project.folder, c.id) : undefined;
   } catch (error) {
-    return send(400, { code: 'no_folder', error: error instanceof Error ? error.message : 'This folder cannot be used' });
+    return send(400, { code: 'no_folder', error: error instanceof Error ? error.message : getTranslator('en')('server-chat.folderUnavailable') });
   }
-  const writeFolders = project?.folders.filter((f) => f.write && !overlapsRunningApp(f.path)).map((f) => f.path) ?? [];
+  const writeFolders = leadAgent ? [] : project?.folders.filter((f) => f.write && !overlapsRunningApp(f.path)).map((f) => f.path) ?? [];
   const prior = await listConversationMessages(c.id);
   // CHAT-BUILD-01: a retry after a lost 202 (same runId, same conversation) gets the accepted turn back, never a second one.
   const continuation = t.continuationMessageId ? prior.find(m => m.id === t.continuationMessageId && m.role === 'user') : undefined;
@@ -312,11 +360,13 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
     // CHAT-BUILD-01 stage 3: the chat's Mode and Thinking, and the project's added folders the agent may read.
     chatMode: c.mode ?? 'auto', thinking: c.thinking ?? 'normal', ...(project?.folders.length ? { readRoots: project.folders.map((f) => f.path) } : {}),
     // CHAT-BUILD-01 stage 5: Steer now, and notices from tools (text that tried to give orders).
+    ...(leadAgent ? { coordinatorAgent: leadAgent } : {}),
     takeSteers: () => chatRuns.get(b.runId)?.takeSteers() ?? [], notice: (code, text) => chatRuns.get(b.runId)?.notice(code, text), images: (list) => chatRuns.get(b.runId)?.images(list), clock: new TurnClock(arrivedAt) };
   if(t.effectFence){const beforeTool=runContext.beforeTool.bind(runContext);runContext.beforeTool=async(name,params)=>{if(!await t.effectFence!()){chatRuns.get(b.runId)?.requestStop();throw Error('device_execution_fenced');}return beforeTool(name,params);};}
   if (t.canStart && !await t.canStart()) { await recoverStaleRun(b.runId).catch(() => false); return send(409, { code: 'group_paused' }); }
   chatRuns.start({
     runId: b.runId, userId, sessionId: c.id, agentId: writer,
+    ...(writer ? { ownNames: [team.get(writer) ?? writer, writer, ...(writer === (c.agentId ?? configured?.id) ? ['Main agent'] : [])] } : {}),
     onFinished: async status=>{await t.onFinished?.(status);await continueDecidedReportApprovals(t.userId,c.id);await sessionRunFinished(c.id,t.runId,status);},
     // A failed checkpoint leaves the outcome unknown: close the row as interrupted (later turns ask before every tool).
     onUnstored: async () => { await recoverStaleRun(b.runId); },
@@ -341,14 +391,14 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
       // MEM-CACHE-01: after the reply, the local model may rewrite a few quick summaries of older turns.
       void refreshSummaries({ sessionId: c.id, userId, turns }).catch(() => 0);
     },
-    execute: (runReply) => withChatRun(runContext, () => executeChatTurn(runReply, {
+    execute: (runReply) => appMissing ? Promise.resolve(answerOnly(runReply, appUnavailableText(configured!.model, team.get(configured!.id) ?? configured!.id))) : withChatRun(runContext, () => executeChatTurn(runReply, {
       targetResolved: true, agentId: resolvedReplyAgent, messages, stream: true, sessionId: c.id, userId, uiSet: 'chat',
       runId: b.runId, conversation: { turns }, handoff,
       ...(images.length ? { images: images.map((i) => ({ type: i.type, data: i.bytes.toString('base64'), name: i.name, file: i.file })) } : {}),
       ...(writeFolders.length ? { writeFolders } : {}),
       ...(project ? { memoryScope: { project: projectKeyOf(project) }, ...(projectFolder ? { fileReadRoot: projectFolder } : {}) } : {}),
       ...(codingFolder ? { fileReadRoot: codingFolder } : {}),
-      systemPromptAppend: [codeEnabled ? 'Code is open on this conversation folder. Change its files with edit (part of an existing file) or write (a whole file); both change the real files in this folder after the owner approves (in "Accept edits" they run at once). Never claim a file changed until the tool confirms it. A stale proposal must be read and proposed again.' : '', t.participantContext ?? '', t.participantReply ? 'You are the selected participant in this shared conversation. Give only your own reply, in your own personality and department; never impersonate or answer on behalf of another participant.' : '', chatSkillNote(c), approvedResults, project ? projectNote(project.name, project.folder, project.repoUrl, project.folders) : '', PLAN_NOTE, c.mode === 'plan' ? PLAN_FIRST_NOTE : c.mode === 'ask' ? ASK_NOTE : '', HANDOFF_NOTE, [...prior, userMessage].some((m) => new RegExp(SECRET_REF_RE.source).test(m.content)) ? SECRET_NOTE : '', prior.some((m) => m.role === 'assistant' && (m.agentId ?? c.agentId ?? writer ?? null) !== (writer ?? null)) ? TEAM_NOTE : ''].filter(Boolean).join('\n\n'),
+      systemPromptAppend: [leadAgent ? LEAD_NOTE : '', codeEnabled ? 'Code is open on this conversation folder. Change its files with edit (part of an existing file) or write (a whole file); both change the real files in this folder after the owner approves (in "Accept edits" they run at once). Never claim a file changed until the tool confirms it. A stale proposal must be read and proposed again.' : '', t.participantContext ?? '', t.participantReply ? 'You are the selected participant in this shared conversation. Give only your own reply, in your own personality and department; never impersonate or answer on behalf of another participant.' : '', chatSkillNote(c), approvedResults, project ? projectNote(project.name, project.folder, project.repoUrl, project.folders) : '', PLAN_NOTE, c.mode === 'plan' ? PLAN_FIRST_NOTE : c.mode === 'ask' ? ASK_NOTE : '', HANDOFF_NOTE, [...prior, userMessage].some((m) => new RegExp(SECRET_REF_RE.source).test(m.content)) ? SECRET_NOTE : '', prior.some((m) => m.role === 'assistant' && (m.agentId ?? c.agentId ?? writer ?? null) !== (writer ?? null)) ? TEAM_NOTE : ''].filter(Boolean).join('\n\n'),
       ...(effectiveModel ? { model: effectiveModel, ...(effectiveModel === AUTO_MODEL ? {} : { provider: modelProvider(effectiveModel) }) } : {}),
     })),
   });
@@ -746,7 +796,7 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
     const project = c.projectId ? await findProject(caller(request), c.projectId) : null;
     let folder: string;
     try { folder = project?.folder ? await workFolderFor(project.folder, c.id) : await chatWorkspace(c.id); }
-    catch (error) { return reply.code(400).send({ code: 'no_folder', error: error instanceof Error ? error.message : 'This folder cannot be used' }); }
+    catch (error) { return reply.code(400).send({ code: 'no_folder', error: error instanceof Error ? error.message : getTranslator('en')('server-chat.folderUnavailable') }); }
     await setPref(caller(request), `chat.code:${c.id}`, true);
     return { folder };
   });

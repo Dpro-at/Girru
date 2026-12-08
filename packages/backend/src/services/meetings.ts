@@ -168,7 +168,7 @@ export async function changeMeetingState(owner: string, id: string, raw: unknown
  if (b.state !== 'active' && row.active_run_id) { chatRuns.get(row.active_run_id)?.requestStop(); stopDelegations(row.conversation_id); }
  return getMeeting(owner, id);
 }
-export type StartMeetingTurn = (input: { userId: string; role: string; c: any; runId: string; message: string; displayMessage?: string; model?: string; agentId: string; images?: string[] }) => Promise<{ code: number; body: Record<string, unknown> }>;
+export type StartMeetingTurn = (input: { userId: string; role: string; c: any; runId: string; message: string; displayMessage?: string; model?: string; agentId: string; images?: string[]; ownModel?: boolean }) => Promise<{ code: number; body: Record<string, unknown> }>;
 export async function nextMeetingTurn(owner: string, id: string, raw: unknown, start: StartMeetingTurn) {
  const b = keys(raw, ['requestId', 'agentId', 'message', 'kind', 'images']); if (!meetingId(b.requestId)) invalid('A turn request id is required');
  if (b.agentId !== undefined && !meetingId(b.agentId)) invalid('Invalid participant');
@@ -196,7 +196,7 @@ export async function nextMeetingTurn(owner: string, id: string, raw: unknown, s
  const c = await findConversation(owner, reserved.row.conversation_id); if (!c) missing();
  const prompt = kind === 'summary' ? summaryPrompt(reserved.row, await realDepartments()) : `Meeting: ${reserved.row.title}\nObjective: ${reserved.row.objective}\nYou are ${reserved.agent!.name} from ${reserved.agent!.department ?? 'the team'}. Contribute as yourself, considering the prior participants' replies. Keep your contribution focused on this agenda. Do not impersonate other participants. Decisions are proposals until the owner approves them.${message ? '\nOwner: '+message : '\nGive your contribution to the discussion.'}`;
  try {
-  const out = await start({ userId: owner, role: 'owner', c, runId: reserved.runId, message: prompt, displayMessage: kind === 'summary' ? 'Finish the meeting and prepare its decisions for review.' : message || `Invite ${reserved.agent!.name} to contribute to “${reserved.row.title}”.`, agentId: reserved.agent!.id, ...(c?.model ? { model: c.model } : {}), ...(b.images?.length ? { images: b.images } : {}) });
+  const out = await start({ userId: owner, role: 'owner', c, runId: reserved.runId, message: prompt, displayMessage: kind === 'summary' ? 'Finish the meeting and prepare its decisions for review.' : message || `Invite ${reserved.agent!.name} to contribute to “${reserved.row.title}”.`, agentId: reserved.agent!.id, ownModel: true /* an attendee answers with its own model */, ...(c?.model ? { model: c.model } : {}), ...(b.images?.length ? { images: b.images } : {}) });
   if (out.code !== 202) throw new MeetingError(out.code, 'meeting_turn_failed', typeof out.body.error === 'string' ? out.body.error : 'The turn could not start');
   await q.run("UPDATE meeting_turns SET status = 'running' WHERE run_id = ?", reserved.runId);
   return { runId: reserved.runId, replayed: false };
