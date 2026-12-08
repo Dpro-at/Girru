@@ -1,0 +1,109 @@
+// TEAM-CONTROL-01: the main agent sees and manages the team through owner-approved calls
+// that reuse the owner pages' services. Throwaway database; no network.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'girru-team-control-'));
+process.env.HOME = root; process.env.AGENT_PLAYER_DATA_DIR = root; process.env.DATABASE_PATH = path.join(root, 'test.db'); process.env.AGENT_PLAYER_DB = 'sqlite';
+const fetchBefore = globalThis.fetch; globalThis.fetch = async () => { throw Error('External network forbidden in team control test'); };
+const { getDatabase, closeDatabase } = await import('../src/db/database.ts'); const db = getDatabase({ path: process.env.DATABASE_PATH }); await db.initialize();
+const { getCredentialStorage } = await import('../src/credentials/storage.ts'); await getCredentialStorage().initialize();
+const { q } = await import('../src/repositories/sql-steps.ts');
+const owner = 'control-owner';
+await q.run("INSERT INTO users(id,email,username,password_hash,role,status) VALUES(?,?,?,'synthetic','owner','active')", owner, 'control@example.invalid', 'Control');
+const { repositories } = await import('../src/repositories/index.ts'); const { userActor } = await import('../src/repositories/actor.ts'); const actor = userActor({ id: owner, role: 'owner' });
+const lead = await repositories.agents.createConfig(actor, { name: 'Synthetic Lead', role: 'main' }); await repositories.agents.setPrimary(actor, lead.id);
+const worker = await repositories.agents.createConfig(actor, { name: 'Synthetic Builder', role: 'specialist', department: 'Development' });
+const helper = await repositories.agents.createConfig(actor, { name: 'Synthetic Tester', role: 'specialist', department: 'Development' });
+const { createConversation } = await import('../src/repositories/chat-conversations.ts'); const chat = await createConversation(owner, { title: 'Synthetic control', agentId: lead.id });
+const { createAgentToolsRegistry } = await import('../src/tools/index.ts'); const { setAgentGrants } = await import('../src/tools/grants.ts');
+const scope = { workspaceDir: root, userId: owner, agentId: lead.id, sessionId: chat.id, chatPlan: true };
+let registry = await createAgentToolsRegistry(scope);
+const names = ['team_admin_read', 'team_access_apply', 'team_mcp_apply', 'team_department_apply', 'team_agent_delete', 'team_agent_update'];
+await setAgentGrants(lead.id, { grants: names }, owner, registry.listRegistered()); registry = await createAgentToolsRegistry(scope);
+const { getApprovalDetail, approveAndRun } = await import('../src/tools/approvals.ts');
+const read = async (params) => { const out = await registry.execute('team_admin_read', params); assert.equal(out.error, undefined, JSON.stringify(out)); return out.data; };
+async function change(name, params) {
+  const pending = await registry.execute(name, params);
+  assert.equal(pending.details?.status, 'pending_approval', JSON.stringify(pending));
+  const detail = await getApprovalDetail(pending.details.approvalId);
+  return (await approveAndRun(detail.id, owner, detail.paramsHash)).result;
+}
+
+test('team_view shows every agent with specialties, skills, tools, memory access and modes', async () => {
+  const view = await read({ action: 'team_view' });
+  const row = view.agents.find((a) => a.id === worker.id);
+  assert.ok(row, 'worker listed');
+  for (const key of ['specialties', 'skills', 'tools', 'memory', 'modes', 'reportsTo']) assert.ok(key in row, key);
+  assert.equal(row.department.toLowerCase(), 'development');
+  assert.ok(Array.isArray(row.tools.mcp));
+  const profile = await read({ action: 'agent_profile', agentId: worker.id });
+  assert.equal(profile.agent.id, worker.id); assert.equal(typeof profile.grants.version, 'number'); assert.ok(profile.permissions);
+});
+
+test('grants: approval required, added with the page rules, never team-admin tools, never self or primary', async () => {
+  let profile = await read({ action: 'agent_profile', agentId: worker.id }); // the first read fills in the default tools, as the page does
+  const before = Number((await q.one('SELECT COUNT(*) n FROM agent_tool_grants WHERE agent_id=?', worker.id)).n);
+  const grantable = (await read({ action: 'grantable_tools' })).tools.map((t) => t.name);
+  assert.ok(!grantable.includes('team_access_apply'));
+  const have = new Set(profile.grants.tools.map((g) => g.tool));
+  const tool = grantable.find((n) => !have.has(n));
+  const pending = await registry.execute('team_access_apply', { action: 'grants', agentId: worker.id, draft: { add: [tool], expectedVersion: profile.grants.version } });
+  assert.equal(pending.details?.status, 'pending_approval');
+  assert.equal(Number((await q.one('SELECT COUNT(*) n FROM agent_tool_grants WHERE agent_id=?', worker.id)).n), before, 'nothing before approval');
+  profile = await read({ action: 'agent_profile', agentId: worker.id });
+  const out = await change('team_access_apply', { action: 'grants', agentId: worker.id, draft: { add: [tool], expectedVersion: profile.grants.version } });
+  assert.equal(out.error, undefined, JSON.stringify(out));
+  assert.ok((await read({ action: 'agent_profile', agentId: worker.id })).grants.tools.some((g) => g.tool === tool));
+  const admin = await change('team_access_apply', { action: 'grants', agentId: helper.id, draft: { add: ['team_agent_delete'], expectedVersion: 0 } });
+  assert.match(admin.error, /^not_allowed_tool/);
+  const self = await change('team_access_apply', { action: 'grants', agentId: lead.id, draft: { add: [tool], expectedVersion: 1 } });
+  assert.match(self.error, /^not_allowed_target/);
+  const stale = await change('team_access_apply', { action: 'grants', agentId: worker.id, draft: { remove: [tool], expectedVersion: -5 } });
+  assert.equal(stale.error, 'version_conflict');
+});
+
+test('permissions: full replacement through the permissions service, risky allow needs confirmRisky', async () => {
+  const current = (await read({ action: 'agent_profile', agentId: worker.id })).permissions;
+  const base = { memoryRead: current.memoryRead, memoryWrite: current.memoryWrite, sharedMemory: true, modes: current.modes, expectedVersion: current.version };
+  const ok = await change('team_access_apply', { action: 'permissions', agentId: worker.id, draft: base });
+  assert.equal(ok.error, undefined, JSON.stringify(ok)); assert.equal(ok.data.permissions.sharedMemory, true);
+  const risky = await change('team_access_apply', { action: 'permissions', agentId: worker.id, draft: { ...base, modes: { ...current.modes, money: 'allow' }, expectedVersion: ok.data.permissions.version } });
+  assert.match(risky.error, /^risky_not_confirmed/);
+});
+
+test('departments: create and move agents with who they report to', async () => {
+  const created = await change('team_department_apply', { action: 'create', draft: { name: 'Quality' } });
+  assert.equal(created.error, undefined, JSON.stringify(created));
+  const moved = await change('team_department_apply', { action: 'move', draft: { agentIds: [helper.id], department: 'Quality', reportsTo: worker.id } });
+  assert.equal(moved.error, undefined, JSON.stringify(moved));
+  const row = await repositories.agents.getConfig(actor, helper.id);
+  assert.equal(row.department.toLowerCase(), 'quality'); assert.equal(row.reports_to, worker.id);
+  const self = await change('team_department_apply', { action: 'move', draft: { agentIds: [lead.id], department: 'Quality' } });
+  assert.match(self.error, /^not_allowed_target/);
+  assert.ok((await read({ action: 'departments' })).departments.some((d) => d.name === 'Quality'));
+});
+
+test('mcp: lists found servers without secret values; enable needs the exact launch line', async () => {
+  const found = await read({ action: 'mcp_found' });
+  assert.ok(Array.isArray(found.found));
+  assert.deepEqual((await read({ action: 'mcp_servers' })).servers.filter((s) => s.secretValues), []);
+  const missing = await change('team_mcp_apply', { action: 'enable', id: 'no-such-server', draft: { launch: 'x', launchHash: 'y' } });
+  assert.equal(missing.error, 'not_found');
+});
+
+test('delete: preview first, a stale preview is refused, then the agent is gone', async () => {
+  const preview = await read({ action: 'agent_delete_preview', agentId: helper.id });
+  assert.equal(preview.irreversible, true); assert.equal(typeof preview.previewHash, 'string');
+  const wrong = await change('team_agent_delete', { action: 'delete', agentId: helper.id, draft: { expectedPreviewHash: '0'.repeat(64) } });
+  assert.match(wrong.error, /^preview_changed/);
+  assert.ok(await repositories.agents.getConfig(actor, helper.id));
+  const done = await change('team_agent_delete', { action: 'delete', agentId: helper.id, draft: { expectedPreviewHash: preview.previewHash } });
+  assert.equal(done.error, undefined, JSON.stringify(done));
+  assert.equal(await repositories.agents.getConfig(actor, helper.id), null);
+  const primary = await change('team_agent_delete', { action: 'delete', agentId: lead.id, draft: { expectedPreviewHash: 'x' } });
+  assert.match(primary.error, /^not_allowed_target/);
+});
+
+test.after(async () => { globalThis.fetch = fetchBefore; closeDatabase(); fs.rmSync(root, { recursive: true, force: true }); });

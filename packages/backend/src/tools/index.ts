@@ -6,6 +6,7 @@ import {workspaceControlApplyTool,teamControlApplyTool} from './tasks/workspace-
 import {displayCatalogueTool} from './display-catalogue.js';
 import {reportPublishTool} from './tasks/report-publication.js';
 import {teamAdminTools} from './tasks/team-admin.js';
+import {teamControlTools} from './tasks/team-control.js';
 import {meetingAttendanceTool,meetingHost,meetingHostSync} from './meetings/attendance.js';
 import { avatarDesignTool } from './avatar-design.js';
 import { avatarDesigner, avatarDesignerSync } from '../services/avatar-design.js';
@@ -142,7 +143,7 @@ const extensionTools: Tool[] = [];
 /** Built-in tools, in registration order. */
 const CORE_TOOLS: Tool[] = [
   teamListTool, teamDelegateTool, teamResultsTool, quickHelperTool, quickHelperResultTool,
-  ...teamAdminTools,meetingAttendanceTool,workspaceControlApplyTool,teamControlApplyTool,reportPublishTool,displayCatalogueTool,
+  ...teamAdminTools,...teamControlTools,meetingAttendanceTool,workspaceControlApplyTool,teamControlApplyTool,reportPublishTool,displayCatalogueTool,
   specialtyLibraryTool, specialtyApplyTool,
   execTool, runCommandTool, runCommandOwnerTool, readTool, writeTool, editTool, webFetchTool, executeCodeTool, // CP15: commands in the chat's project folder
   memorySaveTool, memorySearchTool, memoryReflectTool, memoryStatsTool, memoryEditTool, memoryDeleteTool, memoryForgetTool, memoryGraphTool,

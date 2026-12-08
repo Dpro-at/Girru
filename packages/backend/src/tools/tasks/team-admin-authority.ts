@@ -3,7 +3,7 @@ import {one,sql,sqliteSync,type Step} from '../../repositories/sql-steps.js';
 import {userActor,type Actor} from '../../repositories/actor.js';
 
 export const TEAM_ADMIN_READ='team_admin_read';
-export const TEAM_ADMIN_WRITES=new Set(['device_task_request','device_sync_request','team_control_apply','report_publish','specialty_apply','team_agent_create','team_agent_update','team_personality_apply','team_specialty_apply']);
+export const TEAM_ADMIN_WRITES=new Set(['device_task_request','device_sync_request','team_control_apply','report_publish','specialty_apply','team_agent_create','team_agent_update','team_personality_apply','team_specialty_apply','team_access_apply','team_mcp_apply','team_department_apply','team_agent_delete']);
 export const isTeamAdminName=(name:string)=>name===TEAM_ADMIN_READ||name==='device_status'||TEAM_ADMIN_WRITES.has(name);
 export const isTeamAdminTool=(tool:Tool)=>!tool.extensionId&&!tool.mcp&&isTeamAdminName(tool.name);
 /** Model parameters never participate in determining administrative authority. */
