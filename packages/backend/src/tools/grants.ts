@@ -141,8 +141,11 @@ export function staticGrants(names: Iterable<string>, agentId?: string): AgentTo
   return { agentId, tools };
 }
 
+/** The fail-closed ceiling (no agent, unknown principal, a grants error): the default set without file reading, which only a real agent profile gets. */
+export const FAIL_CLOSED_TOOLS: readonly string[] = DEFAULT_AGENT_TOOLS.filter((tool) => tool !== 'read');
+
 export function defaultGrants(): AgentToolGrants {
-  return staticGrants(DEFAULT_AGENT_TOOLS);
+  return staticGrants(FAIL_CLOSED_TOOLS);
 }
 
 /** Sanitize a scopes object from storage or the API. Throws on bad input. */

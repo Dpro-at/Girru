@@ -110,7 +110,7 @@ test('new agents start with the minimal safe set; a registry without an agent to
   addAgent('gr-new');
   assert.deepEqual(names(registryFor('gr-new')), [...grants.DEFAULT_AGENT_TOOLS].sort());
   assert.equal(db.prepare(`SELECT source FROM agent_grant_profiles WHERE agent_id = 'gr-new'`).get().source, 'default');
-  assert.deepEqual(names(registryFor(undefined)), [...grants.DEFAULT_AGENT_TOOLS].sort());
+  assert.deepEqual(names(registryFor(undefined)), [...grants.FAIL_CLOSED_TOOLS].sort(), 'no agent: the fail-closed set, without read');
   assert.deepEqual(names(registryFor('no-such-agent')), [], 'unknown agent: nothing');
   assert.equal(offersGuide(registryFor('gr-new')), P2_ON);
 });
