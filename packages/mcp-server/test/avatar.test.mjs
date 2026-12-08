@@ -70,7 +70,7 @@ test('AV11/AV12: gallery reads, show_expression needs no confirmation, use_avata
   if(body?.action==='expression')return {expression:body.expression,until:body.expression?'2026-12-06T20:00:00.000Z':null};
   return {version:{...cur,info:{source:'mira',expressions:[{id:'smile'}]}},previous:V,status:{current:cur,versions:[cur],forgotten:[]}};}};
  const g=await workspaceAvatarTool({operation:'gallery'},backend);
- assert.deepEqual(g.data.avatars,[{id:'mira',name:'Mira',type:'2d-layers',gender:'girl',framing:'half-body',style:'painted-3d',expressions:['smile'],usable:true}]);
+ assert.deepEqual(g.data.avatars,[{id:'mira',name:'Mira',type:'2d-layers',gender:'girl',framing:'half-body',style:'painted-3d',side:'2d',expressions:['smile'],usable:true,fromStore:false}]);
  const e=await workspaceAvatarTool({operation:'show_expression',agentId:'mira',expression:'smile',seconds:4},backend);
  assert.equal(e.data.expression,'smile');
  const n=await workspaceAvatarTool({operation:'show_expression',agentId:'mira',expression:'normal'},backend);
@@ -132,4 +132,33 @@ test('start_avatar_design opens the "Make your own…" chat (confirmed, owner on
  assert.ok(workspaceAvatarDefinition.inputSchema.properties.operation.enum.includes('start_avatar_design'));
  const member=fixture('member');
  await assert.rejects(()=>workspaceAvatarTool({operation:'start_avatar_design',agentId:'mira',confirmed:true},member.backend),/owner/);
+});
+
+test('AV17: one library — gallery side and filters, add_to_library, use a 3D item, voice per agent',async()=>{
+ const calls=[];const backend={request:async(method,path,body)=>{calls.push({method,path,body});
+  if(path==='/api/auth/me')return {user:{role:'owner',status:'active'}};
+  if(path==='/api/avatar-library'&&method==='GET')return {avatars:[
+   {id:'mira',name:'Mira',type:'2d-layers',gender:'girl',framing:'half-body',style:'painted-3d',expressions:[],usable:true},
+   {id:'genvr-robot',name:'Standard robot',type:'3d',gender:'none',framing:'full-body',style:'pixel',expressions:[],usable:true,body:'robot',format:'GenVR'},
+   {id:'own-0a1b2c3d4e',name:'Me',type:'3d',gender:'none',framing:'full-body',style:'',expressions:[],usable:true,own:true,format:'GLB'}]};
+  if(path==='/api/avatar-library')return {avatar:{id:'own-0a1b2c3d4e',name:'model',type:'3d',format:'GLB'}};
+  if(method==='GET')return {current:null,view:'half',voice:'voice-ar_1',versions:[],forgotten:[]};
+  return {previousVoice:null,previous:null,version:cur,status:{current:null,view:'half',voice:body.voice||null,versions:[],forgotten:[]}};}};
+ const g=await workspaceAvatarTool({operation:'gallery',side:'3d'},backend);
+ assert.deepEqual(g.data.avatars.map(a=>[a.id,a.side,a.body??null,a.own??false]),[['genvr-robot','3d','robot',false],['own-0a1b2c3d4e','3d',null,true]]);
+ assert.deepEqual((await workspaceAvatarTool({operation:'gallery',style:'pixel'},backend)).data.avatars.map(a=>a.id),['genvr-robot']);
+ await assert.rejects(()=>workspaceAvatarTool({operation:'gallery',side:'4d'},backend),/side/);
+ await writeFile(join(dir,'me.glb'),glb());
+ await assert.rejects(()=>workspaceAvatarTool({operation:'add_to_library',path:join(dir,'me.glb')},backend),/confirmed/);
+ const a=await workspaceAvatarTool({operation:'add_to_library',path:join(dir,'me.glb'),confirmed:true},backend);
+ assert.equal(a.data.avatar.id,'own-0a1b2c3d4e');assert.equal(a.data.avatar.side,'3d');
+ const imp=calls.find(c=>c.method==='POST'&&c.path==='/api/avatar-library');
+ assert.equal(imp.body.action,'import');assert.equal(imp.body.kind,'model');
+ await workspaceAvatarTool({operation:'use_avatar',agentId:'mira',avatar:'genvr-robot',confirmed:true},backend);
+ assert.equal((await workspaceAvatarTool({operation:'status',agentId:'mira'},backend)).data.voice,'voice-ar_1');
+ await assert.rejects(()=>workspaceAvatarTool({operation:'set_voice',agentId:'mira',voice:'v1'},backend),/confirmed/);
+ await assert.rejects(()=>workspaceAvatarTool({operation:'set_voice',agentId:'mira',voice:'../x',confirmed:true},backend),/voice/);
+ const v=await workspaceAvatarTool({operation:'set_voice',agentId:'mira',voice:'v1',confirmed:true},backend);
+ assert.equal(v.data.status.voice,'v1');assert.equal(v.data.previousVoice,null);
+ assert.deepEqual(calls.filter(c=>c.method==='POST'&&c.path==='/api/agents/mira/avatar').map(c=>c.body),[{action:'use_library',avatar:'genvr-robot'},{action:'voice',voice:'v1'}]);
 });

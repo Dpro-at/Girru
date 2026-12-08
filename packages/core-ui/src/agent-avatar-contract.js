@@ -22,6 +22,8 @@ export const AVATAR_MODEL_BYTES = 20 * 1024 * 1024;
 /** The largest avatar body the bridge takes (a 24 MB layer set as base64 JSON). */
 export const AVATAR_BODY_LIMIT = b64len(Math.max(AVATAR_MODEL_BYTES, AVATAR_LAYER_SET_BYTES)) + 64 * 1024;
 /** Standard expression ids: the same feeling on every avatar (AV11). Each can have a talking version. */
+/** AV17 (D4): a saved voice id from the local voice service, kept per agent. */
+export const AVATAR_VOICE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/;
 /** How much of the avatar shows; full only when the avatar has a full-body view. */
 export const AVATAR_VIEWS = ['head', 'half', 'full'];
 /** Hand poses (rest is the kit's own arms). */
@@ -87,12 +89,13 @@ export function allowedAvatar(method, path, body) {
     case 'expression': return only(body, ['action', 'expression', 'seconds']) && (body.expression === null || body.expression === 'normal' || AVATAR_EXPRESSIONS.includes(body.expression))
       && (body.seconds === undefined || (typeof body.seconds === 'number' && body.seconds >= 1 && body.seconds <= 60));
     case 'view': return only(body, ['action', 'view']) && AVATAR_VIEWS.includes(body.view);
+    case 'voice': return only(body, ['action', 'voice']) && typeof body.voice === 'string' && (body.voice === '' || AVATAR_VOICE_ID.test(body.voice));
     case 'gesture': return only(body, ['action', 'gesture', 'seconds']) && (body.gesture === null || body.gesture === 'rest' || AVATAR_GESTURES.includes(body.gesture))
       && (body.seconds === undefined || (typeof body.seconds === 'number' && body.seconds >= 1 && body.seconds <= 60));
     default: return false;
   }
 }
-const CODES = ['invalid_agent', 'invalid_input', 'invalid_kind', 'invalid_data', 'too_large', 'too_many_layers', 'not_a_picture', 'not_a_model', 'no_layers', 'invalid_layer', 'duplicate_part', 'layer_not_transparent', 'no_known_layers', 'too_many_versions', 'invalid_version', 'no_version', 'invalid_part', 'no_avatar', 'no_picture', 'no_part', 'avatar_unavailable', 'invalid_avatar', 'invalid_expression', 'not_usable_yet', 'invalid_view', 'invalid_gesture', 'store_unavailable', 'invalid_talk', 'no_agent', 'skill_missing', 'no_model', 'invalid_body', 'too_many_avatars'];
+const CODES = ['invalid_agent', 'invalid_input', 'invalid_kind', 'invalid_data', 'too_large', 'too_many_layers', 'not_a_picture', 'not_a_model', 'no_layers', 'invalid_layer', 'duplicate_part', 'layer_not_transparent', 'no_known_layers', 'too_many_versions', 'invalid_version', 'no_version', 'invalid_part', 'no_avatar', 'no_picture', 'no_part', 'avatar_unavailable', 'invalid_avatar', 'invalid_expression', 'not_usable_yet', 'invalid_view', 'invalid_gesture', 'store_unavailable', 'invalid_talk', 'no_agent', 'skill_missing', 'no_model', 'invalid_body', 'too_many_avatars', 'invalid_voice'];
 const iso = x => text(x, 40) ? x : null;
 const word = (x, n) => text(x, n) ? x : '';
 const expressionList = list => Array.isArray(list) ? list.filter(e => record(e) && AVATAR_EXPRESSIONS.includes(e.id)).slice(0, 40).map(e => ({ id: e.id, label: word(e.label, 40) || e.id, talk: e.talk === true })) : [];
@@ -127,7 +130,7 @@ function libraryAvatar(a) {
 }
 function status(s) {
   if (!record(s) || !Array.isArray(s.versions) || s.versions.length > 250 || !Array.isArray(s.forgotten) || s.forgotten.length > 250) throw Error('protocol');
-  return { current: s.current === null ? null : version(s.current), view: AVATAR_VIEWS.includes(s.view) ? s.view : 'half', versions: s.versions.map(version).filter(Boolean),
+  return { current: s.current === null ? null : version(s.current), view: AVATAR_VIEWS.includes(s.view) ? s.view : 'half', voice: typeof s.voice === 'string' && AVATAR_VOICE_ID.test(s.voice) ? s.voice : null, versions: s.versions.map(version).filter(Boolean),
     forgotten: s.forgotten.filter(f => record(f) && versionId(f.id) && KINDS.includes(f.kind)).map(f => ({ id: f.id, kind: f.kind, label: text(f.label, 120) ? f.label : '', forgottenAt: iso(f.forgottenAt) })) };
 }
 /** Only what the avatar screens show passes back to the page. */
@@ -174,5 +177,5 @@ export function avatarResponse(path, status_, body) {
     return { conversation: { id: c.id, title: word(c.title, 120) } };
   }
   if (!record(body.status)) throw Error('protocol');
-  return { status: status(body.status), ...('given' in body ? { given: body.given === true } : {}), ...(body.version ? { version: version(body.version) } : {}), ...('previous' in body ? { previous: versionId(body.previous) ? body.previous : null } : {}), ...('wasInUse' in body ? { wasInUse: body.wasInUse === true } : {}), ...('previousView' in body ? { previousView: AVATAR_VIEWS.includes(body.previousView) ? body.previousView : 'half' } : {}) };
+  return { status: status(body.status), ...('given' in body ? { given: body.given === true } : {}), ...(body.version ? { version: version(body.version) } : {}), ...('previous' in body ? { previous: versionId(body.previous) ? body.previous : null } : {}), ...('wasInUse' in body ? { wasInUse: body.wasInUse === true } : {}), ...('previousView' in body ? { previousView: AVATAR_VIEWS.includes(body.previousView) ? body.previousView : 'half' } : {}), ...('previousVoice' in body ? { previousVoice: typeof body.previousVoice === 'string' && AVATAR_VOICE_ID.test(body.previousVoice) ? body.previousVoice : null } : {}) };
 }

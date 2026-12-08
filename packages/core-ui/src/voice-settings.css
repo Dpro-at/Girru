@@ -135,3 +135,5 @@
 .app-shell .vs-sheet .link-button{align-self:flex-start;background:transparent;box-shadow:none;border:0;padding:0;color:var(--accent);font-size:12px}
 .app-shell .vs-sheet .vs-tiles button,.app-shell .vs-sheet .vs-rec{min-block-size:0}
 .vs kbd{font:inherit;font-size:11px;padding:1px 7px;border-radius:5px;background:color-mix(in srgb,var(--text) 6%,transparent);box-shadow:inset 0 0 0 1px var(--border)}
+/* AV17 (D4): who speaks with the chosen voice, and the per-agent choice beside it. */
+.vs-used{display:flex;align-items:center;gap:8px;flex-wrap:wrap}

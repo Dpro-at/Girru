@@ -54,3 +54,15 @@ test('the gallery and the Upload sheet draw without requests: switch, Filter, Up
  for(const w of ['Upload an avatar','Drop a file or a folder here','Choose a file…','Picture','Layer folder','3D model','Make your own'])assert.ok(u.includes(w),w);
  assert.equal(calls,0);
 });
+
+test('AV17 (D4): the voice action passes all three gates only with a plain voice id; the status keeps it',()=>{
+ const p='/api/agents/kai/avatar';
+ assert.equal(both('POST',p,{action:'voice',voice:'voice-ar_1'}),true);
+ assert.equal(both('POST',p,{action:'voice',voice:''}),true);
+ for(const voice of ['../x','a b',7,null])assert.equal(both('POST',p,{action:'voice',voice}),false);
+ assert.equal(both('POST',p,{action:'voice',voice:'v',extra:1}),false);
+ const r=c.avatarResponse(p,200,{current:null,view:'half',voice:'voice-ar_1',versions:[],forgotten:[]});
+ assert.equal(r.voice,'voice-ar_1');
+ assert.equal(c.avatarResponse(p,200,{current:null,view:'half',voice:'../bad',versions:[],forgotten:[]}).voice,null);
+ assert.equal(c.avatarResponse(p,200,{previousVoice:'voice-ar_1',status:{current:null,view:'half',voice:null,versions:[],forgotten:[]}}).previousVoice,'voice-ar_1');
+});

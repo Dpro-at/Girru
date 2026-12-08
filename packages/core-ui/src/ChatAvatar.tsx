@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Turn } from './turns';
+import type { SessionClient } from './session';
+import { avatarPath } from './agent-avatar-contract.js';
 
 type Voice = { id: string; name: string; language: string | null };
 type Choices = { voiceId: string; speak: boolean; size: 's' | 'm' | 'l' };
 type Phase = 'loading' | 'ready' | 'thinking' | 'preparing' | 'speaking' | 'unavailable';
 const DEFAULTS: Choices = { voiceId: '', speak: true, size: 'm' };
-// The owner's choices come from the package's own Avatar Live Settings window. Girru keeps them
-// in memory for this session only (no browser storage); a saved per-agent voice belongs to the agent's server record.
+// The owner's choices come from the package's own Avatar Live Settings window. Speech on/off and size stay
+// in memory for this session only (no browser storage); AV17 (D4): the voice is saved on the agent's avatar record.
 const remembered = new Map<string, Choices>();
 const readChoices = (agentId: string): Choices => remembered.get(agentId || 'default') ?? DEFAULTS;
 const HEIGHT = { s: 180, m: 260, l: 360 } as const;
@@ -19,7 +21,7 @@ export function speakable(text: string, max = 600): string {
 }
 
 /** The agent's face in the chat: it shows when the agent works and speaks finished replies with its saved voice. */
-export function ChatAvatar({ turns, agentId, agentName, onClose, speechEnabled = true, onSpeakingChange }: { onSpeakingChange?: (speaking: boolean) => void; speechEnabled?: boolean; turns: readonly Turn[]; agentId: string; agentName: string; onClose: () => void }) {
+export function ChatAvatar({ client, turns, agentId, agentName, onClose, speechEnabled = true, onSpeakingChange }: { client?: SessionClient; onSpeakingChange?: (speaking: boolean) => void; speechEnabled?: boolean; turns: readonly Turn[]; agentId: string; agentName: string; onClose: () => void }) {
   const speechChanged = useRef(onSpeakingChange); speechChanged.current = onSpeakingChange;
   useEffect(() => () => speechChanged.current?.(false), []);
   const frame = useRef<HTMLIFrameElement>(null), channel = useRef(crypto.randomUUID());
@@ -31,6 +33,19 @@ export function ChatAvatar({ turns, agentId, agentName, onClose, speechEnabled =
   const post = (value: Record<string, unknown>) => frame.current?.contentWindow?.postMessage({ type: 'dpro-avatar', channel: channel.current, ...value }, window.location.origin);
   const latest = useRef({ agentName, choices }); latest.current = { agentName, choices };
   useEffect(() => { const next = readChoices(agentId); setChoicesState(next); post({ operation: 'agent', agentName, voiceId: next.voiceId }); }, [agentId, agentName]);
+  // AV17 (D4): the agent's saved voice comes from its avatar record and wins over this session's choice.
+  useEffect(() => {
+    if (!client || !agentId) return;
+    let live = true;
+    void client.request({ method: 'GET', path: avatarPath(agentId) } as never).then((r: any) => {
+      const saved = r?.status === 200 && typeof r.body?.voice === 'string' ? r.body.voice : '';
+      if (!live || !saved) return;
+      setChoices({ voiceId: saved }); post({ operation: 'agent', agentName: latest.current.agentName, voiceId: saved });
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [client, agentId]);
+  const saveVoice = (voiceId: string) => { if (client && agentId) void client.request({ method: 'POST', path: avatarPath(agentId), body: { action: 'voice', voice: voiceId } } as never).catch(() => {}); };
+  const saveVoiceRef = useRef(saveVoice); saveVoiceRef.current = saveVoice;
   useEffect(() => {
     const receive = (event: MessageEvent) => {
       if (event.source !== frame.current?.contentWindow || event.origin !== window.location.origin || event.data?.type !== 'dpro-avatar' || event.data.channel !== channel.current) return;
@@ -39,7 +54,7 @@ export function ChatAvatar({ turns, agentId, agentName, onClose, speechEnabled =
       if (data.operation === 'mounted') { setPhase('ready'); return; }
       if (data.operation === 'unavailable') { speechChanged.current?.(false); setPhase('unavailable'); return; }
       if (data.operation === 'voices') { if (Array.isArray(data.voices)) setVoices(data.voices as Voice[]); else setNotice('Saved voices could not be loaded. Speech stays off.'); return; }
-      if (data.operation === 'voice' && typeof data.voiceId === 'string') { setChoices({ voiceId: data.voiceId }); return; }
+      if (data.operation === 'voice' && typeof data.voiceId === 'string') { setChoices({ voiceId: data.voiceId }); saveVoiceRef.current(data.voiceId); return; }
       if (data.operation === 'prefs' && data.prefs && typeof data.prefs === 'object') { setChoices({ speak: data.prefs.speak === true, size: ['s', 'm', 'l'].includes(data.prefs.size) ? data.prefs.size : 'm' }); return; }
       if (data.operation === 'settings') { setSettingsOpen(data.open === true); return; }
       if (data.operation === 'state') { speechChanged.current?.(data.state === 'speaking' || data.state === 'preparing'); setPhase(data.state === 'speaking' ? 'speaking' : data.state === 'preparing' ? 'preparing' : 'ready'); if (typeof data.error === 'string') setNotice(/library is full/i.test(data.error) ? 'The voice library is full (100 recordings). Remove old recordings in the Studio voice library.' : data.error); }

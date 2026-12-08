@@ -9,6 +9,7 @@ export const AVATAR_MODEL_RESPONSE: number;
 export const GENVR_BODIES: readonly string[];
 export const AVATAR_PARTS: readonly string[];
 export const AVATAR_VIEWS: readonly ('head' | 'half' | 'full')[];
+export const AVATAR_VOICE_ID: RegExp;
 export const AVATAR_GESTURES: readonly string[];
 export const AVATAR_EXPRESSIONS: readonly string[];
 export function avatarPath(id: string, part?: string, query?: Record<string, string>): string;

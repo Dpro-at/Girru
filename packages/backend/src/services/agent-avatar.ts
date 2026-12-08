@@ -99,11 +99,15 @@ interface Forgotten { id: string; forgottenAt: number; version: AvatarVersion }
 /** How much of the avatar shows: the face, half the body, or the whole body (only when the avatar has a full-body view). */
 export const AVATAR_VIEWS = ['head', 'half', 'full'] as const;
 export type AvatarView = typeof AVATAR_VIEWS[number];
-interface State { current: string | null; versions: AvatarVersion[]; forgotten: Forgotten[]; view?: AvatarView }
+interface State { current: string | null; versions: AvatarVersion[]; forgotten: Forgotten[]; view?: AvatarView; voice?: string }
+/** AV17 (D4): a saved voice id from the local voice service (never a file or a path). */
+export const VOICE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/;
 export interface AvatarStatus {
   current: AvatarVersion | null;
   /** The owner's choice for this agent; the player falls back to the nearest view the avatar has. Default half. */
   view: AvatarView;
+  /** AV17 (D4): the voice this agent speaks with (an id from the local voice service), or null. */
+  voice: string | null;
   versions: AvatarVersion[];
   forgotten: { id: string; label: string; kind: AvatarKind; forgottenAt: string }[];
 }
@@ -204,7 +208,8 @@ async function readState(root: string): Promise<State> {
     const forgotten = Array.isArray(v.forgotten) ? v.forgotten.filter((f: any) => f && VERSION.test(f.id) && typeof f.forgottenAt === 'number' && validVersion(f.version)) : [];
     const current = typeof v.current === 'string' && versions.some((x: AvatarVersion) => x.id === v.current) ? v.current : null;
     const view = AVATAR_VIEWS.includes(v.view) ? v.view as AvatarView : undefined;
-    return { current, versions, forgotten, ...(view ? { view } : {}) };
+    const voice = typeof v.voice === 'string' && VOICE_ID.test(v.voice) ? v.voice : undefined;
+    return { current, versions, forgotten, ...(view ? { view } : {}), ...(voice ? { voice } : {}) };
   } catch { return { current: null, versions: [], forgotten: [] }; }
 }
 const writeState = (root: string, s: State) => writeAtomic(root, 'avatar.json', JSON.stringify(s));
@@ -229,6 +234,7 @@ async function clearExpired(f: { root: string; forgotten: string }, s: State): P
 const view = (s: State): AvatarStatus => ({
   current: s.versions.find(v => v.id === s.current) ?? null,
   view: s.view ?? 'half',
+  voice: s.voice ?? null,
   versions: [...s.versions].sort((a, b) => b.id.localeCompare(a.id)),
   forgotten: [...s.forgotten].sort((a, b) => b.forgottenAt - a.forgottenAt).map(x => ({ id: x.id, label: x.version.label, kind: x.version.kind, forgottenAt: new Date(x.forgottenAt).toISOString() })),
 });
@@ -354,6 +360,19 @@ export async function setAvatarView(agentId: string, value: unknown): Promise<{ 
     s.view = value as AvatarView;
     await writeState(f.root, s);
     return { previousView, status: view(s) };
+  });
+}
+
+/** AV17 (D4): saves the voice this agent speaks with ('' clears it). Returns the previous one (for Undo). */
+export async function setAvatarVoice(agentId: string, value: unknown): Promise<{ previousVoice: string | null; status: AvatarStatus }> {
+  if (typeof value !== 'string' || (value !== '' && !VOICE_ID.test(value))) throw new AvatarError(400, 'invalid_voice');
+  return locked(agentId, async () => {
+    const f = await folders(agentId);
+    const s = await readState(f.root);
+    const previousVoice = s.voice ?? null;
+    if (value) s.voice = value; else delete s.voice;
+    await writeState(f.root, s);
+    return { previousVoice, status: view(s) };
   });
 }
 
