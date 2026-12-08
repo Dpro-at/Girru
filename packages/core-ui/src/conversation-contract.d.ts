@@ -38,7 +38,7 @@ export const RUN_IDLE_MS: number;
 export const RUN_FRAME_BYTES: number;
 export function validRunId(x: unknown): x is string;
 export type ConversationPath =
-  | { kind: 'list' | 'projects' | 'transcribe' | 'approval' | 'folder-picker' | 'sidebar' | 'panel' | 'last' | 'chat-settings' | 'project-propose' | 'project-options' } | { kind: 'chat-usage' | 'chat-team' | 'chat-schedule' | 'chat-stop'; id: string } | { kind: 'app-stop'; id: string; run: string } | { kind: 'variables'; id: string } | { kind: 'variable'; id: string; name: string } | { kind: 'one' | 'messages' | 'runs' | 'project'; id: string } | { kind: 'project-git' | 'project-pr'; id: string; chat?: true }
+  | { kind: 'list' | 'projects' | 'transcribe' | 'approval' | 'folder-picker' | 'sidebar' | 'panel' | 'last' | 'chat-settings' | 'project-propose' | 'project-options' } | { kind: 'chat-usage' | 'chat-team' | 'chat-schedule' | 'chat-stop' | 'chat-tasks' | 'chat-branches'; id: string } | { kind: 'app-stop'; id: string; run: string } | { kind: 'variables'; id: string } | { kind: 'variable'; id: string; name: string } | { kind: 'one' | 'messages' | 'runs' | 'project'; id: string } | { kind: 'project-git' | 'project-pr'; id: string; chat?: true }
   | { kind: 'images'; id: string } | { kind: 'image'; id: string; image: string } | { kind: 'voices'; id: string } | { kind: 'voice'; id: string; voice: string } | { kind: 'events'; run: string; after: number } | { kind: 'stop'; run: string }
   | {kind:'reply-changes';id:string;messageId:string} | {kind:'reply-diff';id:string;messageId:string;rel:string}
   | { kind: 'project-changes'; id: string; chat?: true } | { kind: 'project-diff' | 'project-tree' | 'project-file' | 'project-pdf'; id: string; rel: string; chat?: true };

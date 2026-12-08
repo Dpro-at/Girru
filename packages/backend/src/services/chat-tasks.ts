@@ -33,12 +33,18 @@ export interface ChatTasks { tasks: ChatTask[]; waits: number; running: ChatRunn
 const MAX_TASKS = 30;
 const short = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 120);
 
+/** CHAT-AUTO-LINE-01: true for a user message Girru wrote itself, never the owner's words. */
+export function automaticAsk(runId: string | null | undefined, content: string): boolean {
+  return !!runId?.startsWith('auto-') || content.startsWith('I decided the waiting approval.') || content.startsWith('Continue the interrupted work');
+}
+
 /** The tasks of one chat's messages; `waits` marks the newest open task as waiting for the owner. */
 export function tasksOfMessages(chatId: string, chatTitle: string | null, messages: readonly ConversationMessage[], waits: number): ChatTask[] {
   const out: ChatTask[] = [];
   let asked = '';
   for (const m of messages) {
-    if (m.role === 'user') { asked = m.content; continue; }
+    // A turn Girru started by itself (auto-continue, a wake note, an approval decided) is not the owner's ask.
+    if (m.role === 'user') { if (!automaticAsk(m.runId, m.content)) asked = m.content; continue; }
     if (m.role !== 'assistant') continue;
     const steps = replyPlan(m);
     if (!steps?.length) continue;

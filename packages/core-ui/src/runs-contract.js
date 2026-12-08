@@ -4,7 +4,7 @@
 const BASE = '/api/runs';
 const PLACES = ['running', 'waiting', 'finished', 'failed'];
 const KINDS = ['chat', 'task', 'helper', 'code', 'job', 'handoff'];
-const QUERY = ['place', 'kind', 'agent', 'project', 'q', 'before', 'limit'];
+const QUERY = ['place', 'kind', 'agent', 'project', 'chat', 'q', 'before', 'limit'];
 const RUN_ID = /^(chat|task|code|job|approval|handoff):[A-Za-z0-9_.:-]{1,160}$/;
 const SCHEDULE_ID = /^(job|chatsch|cardsch|checkin):[A-Za-z0-9_.:-]{1,160}$/;
 const KEY = /^[A-Za-z0-9_.:-]{1,120}$/;
@@ -27,7 +27,7 @@ export function runsRoute(path) {
     if (keys.some(k => !QUERY.includes(k)) || new Set(keys).size !== keys.length) return null;
     if (q.has('place') && !PLACES.includes(q.get('place'))) return null;
     if (q.has('kind') && !KINDS.includes(q.get('kind'))) return null;
-    for (const k of ['agent', 'project']) if (q.has(k) && !KEY.test(q.get(k))) return null;
+    for (const k of ['agent', 'project', 'chat']) if (q.has(k) && !KEY.test(q.get(k))) return null;
     if (q.has('q') && q.get('q').length > 200) return null;
     for (const k of ['before', 'limit']) if (q.has(k) && !/^\d{1,15}$/.test(q.get(k))) return null;
     return { kind: 'list' };

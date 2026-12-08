@@ -1549,6 +1549,20 @@ button.status-item:hover { background:var(--row-hover); color:var(--text); }
 .app-shell .chat-card-activity li span { min-inline-size:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .app-shell .chat-card-activity li[data-kind="done"] span { color:#2da44e; font-weight:600; }
 .app-shell .chat-card-activity time { color:var(--text-3); font-variant-numeric:tabular-nums; flex:none; }
+/* Owner 2026-12-08: in the Tasks tab a board card is one closed line; long titles never widen the panel. */
+.app-shell .chat-tasks .chat-card-block { margin:0; padding:0; gap:0; min-inline-size:0; max-inline-size:100%; overflow:hidden; }
+.app-shell .chat-card-block > .chat-card-head { inline-size:100%; min-inline-size:0; border:0; background:transparent; font:inherit; color:inherit; padding:7px 10px; cursor:pointer; text-align:start; }
+.app-shell .chat-card-block > .chat-card-head .chat-card-title { flex:1; min-inline-size:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12.5px; font-weight:500; color:var(--text); }
+.app-shell .chat-card-col { flex:none; max-inline-size:40%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11.5px; color:var(--text-3); }
+.app-shell .chat-card-live { flex:none; inline-size:6px; block-size:6px; border-radius:50%; background:var(--accent); }
+.app-shell .chat-card-body { display:grid; gap:6px; padding:0 10px 10px; min-inline-size:0; }
+.app-shell .chat-card-where-row { display:flex; align-items:center; gap:8px; min-inline-size:0; color:var(--text-3); }
+.app-shell .chat-card-body .chat-card-people li { grid-template-columns:18px minmax(0,auto) minmax(0,1fr) 56px; }
+.app-shell .chat-card-body .chat-card-people li > span { min-inline-size:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.app-shell .chat-tasks, .app-shell .chat-tasks > * { min-inline-size:0; max-inline-size:100%; }
+.app-shell .chat-tasks { overflow-x:hidden; }
+.app-shell .task-card { min-inline-size:0; overflow:hidden; }
+.app-shell .task-card[data-open] .task-card-head .task-card-title { white-space:normal; overflow-wrap:anywhere; }
 .app-shell .card-suggestion { display:flex; align-items:center; gap:10px; margin:6px 0 10px; padding:8px 12px; border:1px dashed var(--stroke-1, var(--text-3)); border-radius:10px; font-size:12.5px; }
 .app-shell .card-suggestion > svg { color:var(--accent); flex:none; }
 .app-shell .card-suggestion-text { flex:1; min-inline-size:0; display:grid; gap:1px; }

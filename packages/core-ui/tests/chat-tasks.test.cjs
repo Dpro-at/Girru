@@ -57,6 +57,13 @@ test('the tab: Now with steps, a selected step, Done folded, sessions from this 
   assert.deepEqual(groups, ['Now', 'Running now', 'Done in this chat · 1']);
   assert.equal(container.querySelector('details.tasks-done').open, false, 'finished tasks are folded (D4)');
   assert.match(container.textContent, /From Release notes · Write the notes/);
+  // Owner 2026-12-08: every card starts closed; a click opens it and closes the one that was open.
+  assert.equal(container.querySelector('.task-card[data-open]'), null, 'cards start closed');
+  const heads = () => [...container.querySelectorAll('.task-card-head')];
+  await act(async () => { heads()[1].click(); });
+  assert.equal(container.querySelectorAll('.task-card[data-open]').length, 1);
+  await act(async () => { heads()[0].click(); });
+  assert.equal(container.querySelectorAll('.task-card[data-open]').length, 1, 'opening one closes the other');
   const steps = container.querySelectorAll('.task-card[data-open] .task-steps li');
   assert.deepEqual([...steps].map(li => li.dataset.state), ['done', 'active', 'pending', 'pending']);
   assert.equal(steps[2].dataset.sub, 'true', 'a sub-step is drawn under its step');
@@ -128,4 +135,30 @@ test('automatic turns get plain words', () => {
   assert.equal(autoLineText('Continue with the next open step of your plan.'), 'Continued by itself');
   assert.match(autoLineText('The session with id abc ended. Read its result with session_read'), /A session it started finished/);
   assert.match(autoLineText('The board card with id c1, started by itself, finished its run'), /A board card finished/);
+});
+
+// The Tasks tab and the side panel's branches read through the wire contract: both routes are allowed (read only)
+// and every answer is cut to the reviewed fields. Before this the requests were refused and the tab stayed empty.
+test('contract: /tasks and /branches are allowed read only and projected', () => {
+  const { allowedConversation, conversationResponse } = require('../src/conversation-contract.js');
+  const id = '5c4de91c-9f2f-4247-9bd5-08f77a5d1109';
+  for (const r of ['tasks', 'branches']) {
+    assert.equal(allowedConversation('GET', `/api/chat/conversations/${id}/${r}`), true, r);
+    assert.equal(allowedConversation('POST', `/api/chat/conversations/${id}/${r}`, {}), false, r);
+  }
+  const t = conversationResponse(`/api/chat/conversations/${id}/tasks`, 200, { tasks: [{ id: 'msg-12345678', chatId: id, chatTitle: 'x', title: 'Do it', agentId: 'main', state: 'working', done: 1, total: 2, at: '2026-12-08', steps: [{ title: 'a', status: 'done', secret: 1 }] }],
+    waits: 0, running: [{ id: 'chat:auto-1', kind: 'chat', title: 'Card', agentId: 'a1', agentName: 'Cameron', app: null, startedAt: 'x', sessionId: id, card: true, extra: 'no' }, { id: 'bad id', title: 'x' }], ended: { finished: 3, failed: 1 } });
+  assert.equal(t.running.length, 1); assert.equal(t.running[0].extra, undefined); assert.equal(t.running[0].card, true);
+  assert.deepEqual(t.ended, { finished: 3, failed: 1 }); assert.equal(t.tasks[0].steps[0].secret, undefined);
+  const b = conversationResponse(`/api/chat/conversations/${id}/branches`, 200, { branches: [{ name: 'auto-steps', main: false, git: { branch: 'chat/x', token: 'no' }, pr: { number: 4, url: 'https://github.com/o/r/pull/4', state: 'open', title: 't' } }] });
+  assert.equal(b.branches[0].git.branch, 'chat/x'); assert.equal(b.branches[0].git.token, undefined); assert.equal(b.branches[0].pr.number, 4);
+  const { runsRoute } = require('../src/runs-contract.js');
+  assert.ok(runsRoute(`/api/runs?place=finished&chat=${id}`), 'Runs accepts the chat filter');
+});
+
+test('task titles skip what Girru wrote itself', () => {
+  const user = (key, content, runId = null) => ({ key, role: 'user', content, parts: [], status: 'complete', runId, durationMs: null });
+  const reply = (key, steps) => ({ key, role: 'assistant', content: '', parts: [{ kind: 'tools', step: 0, calls: [planCall(steps)] }], status: 'complete', runId: null, durationMs: null });
+  const tasks = tasksOfTurns([user('u1', 'Translate to German'), user('u2', 'Continue with the next open step of your plan.', 'auto-1'), reply('r1', [{ title: 'a', status: 'done' }, { title: 'b', status: 'active' }])], () => 'x');
+  assert.equal(tasks[0].title, 'Translate to German');
 });
