@@ -204,7 +204,7 @@ export const teamMcpApply=managed('team_mcp_apply','Main agent only, owner appro
  if(p.action==='enable'){
   const d=onlyFields(p.draft,['launch','launchHash']),server=await mcp.getServer(serverId);
   if(!server)throw Error('not_found');
-  const view=mcpView(server),raw=server.transport==='stdio'?[server.command,...(server.args??[])].filter(Boolean).join(' '):server.url;
+  const view=mcpView(server),raw=server.transport==='stdio'?[server.command,...(server.args??[])].filter(Boolean).join(' '):(server.url ?? '');
   // The owner must approve the exact program. When any part had to be hidden from the model, the approval
   // card could not show it all, so only the owner enables it, on the MCP page.
   if(view.launch!==raw)throw refuse('owner_page_required','this launch line holds hidden parts; ask the owner to turn it on in Settings › MCP');
