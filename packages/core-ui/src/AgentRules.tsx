@@ -46,7 +46,7 @@ export function AgentRules({ client, agents, active, onCount }: { client: Sessio
   // INSTR-01: the everywhere rules also go to each coding app's own home file.
   const [globalOpen, setGlobalOpen] = useState(false);
   const g = s.globalFiles;
-  const globalLink = <button type="button" className="link-button rules-files-link" title="Claude Code, Codex and Gemini read these files in every folder" onClick={() => setGlobalOpen(true)}><UiIcon name="file" size={11}/>Coding app files{!g ? '' : g.upToDate ? ' · up to date' : g.written ? ' · will update' : ' · not written'}</button>;
+  const globalLink = <button type="button" className="link-button rules-files-link" title={tr('agent-rules.claudeCodeCodexAndGemini')} onClick={() => setGlobalOpen(true)}><UiIcon name="file" size={11}/>{tr('agent-rules.codingAppFiles2')}{!g ? '' : g.upToDate ? tr('agent-rules.upToDate') : g.written ? tr('agent-rules.willUpdate') : tr('agent-rules.notWritten')}</button>;
   const selected = s.selected === NEW ? null : c.find(s.selected);
   const filters = (filter.agentId ? 1 : 0) + (filter.projectId ? 1 : 0);
 
@@ -150,7 +150,7 @@ function RuleInspector({ c, rule, agents, onHistory, onMenu }: { c: RulesControl
         <input type="checkbox" role="switch" aria-label={tr('agent-rules.agentsFollowThisRule')} checked={!rule.paused} onChange={e => save({ paused: !e.target.checked })}/></label>}
       {rule && !suggested && <IconButton icon="more" label={tr('agent-rules.more')} onClick={onMenu}/>}
       <IconButton icon="close" label={tr('agent-rules.close')} shortcut="Esc" onClick={() => c.select(null)}/></div>
-    {suggested && rule && fromFile(rule) ? <p className="rules-from"><UiIcon name="file" size={13}/>Found in an instructions file · {rule.reason}. Read it before you use it: a project’s file may come from someone else. Use this rule gives it to the agents; the file stays as it is.</p>
+    {suggested && rule && fromFile(rule) ? <p className="rules-from"><UiIcon name="file" size={13}/>{trn('agent-rules.foundInAnInstructionsFile', { reason: rule.reason })}</p>
     : suggested && <p className="rules-from"><Avatar name={by ?? tr('agent-rules.agent')} size={20}/>{trn('agent-rules.suggestsThis', { by: by })}{rule?.reason ? <> · <span className="fine-print">{trn('agent-rules.why', { reason: rule.reason })}</span></> : null}</p>}
     <div className="dk-field">{tr('agent-rules.whenItApplies')}
       <span className="dk-segmented" role="group" aria-label={tr('agent-rules.whenItApplies')}>
@@ -315,11 +315,11 @@ function GlobalFilesSheet({ c, onClose }: { c: RulesController; onClose: () => v
   const s = useSyncExternalStore(c.subscribe, c.getSnapshot, c.getSnapshot);
   const g = s.globalFiles;
   useEffect(() => { void c.globalFilesState(); }, [c]);
-  return <Sheet title="Coding app files · Everywhere" wide onClose={onClose} actions={<>{g?.canUndo && <button type="button" disabled={s.busy} onClick={() => void c.undoGlobalFiles()}><UiIcon name="undo" size={13}/>Undo</button>}
-    <span className="dk-toolbar-gap"/><button type="button" onClick={onClose}>Not now</button>
-    <button type="button" className="primary" disabled={s.busy || !g || g.upToDate} onClick={() => void c.writeGlobalFiles()}>{g?.written ? 'Write the files again' : 'Write the files'}</button></>}>
-    <p className="fine-print rules-files-intro">Claude Code, Codex and Gemini read these files in every folder, also when they run without Girru. Girru adds only its own part with the everywhere rules; your own text stays as it is. A rule change re-writes the part by itself. Undo puts the files back as they were.</p>
-    {!g ? <p className="fine-print" role="status">Reading the files…</p>
+  return <Sheet title={tr('agent-rules.codingAppFilesEverywhere')} wide onClose={onClose} actions={<>{g?.canUndo && <button type="button" disabled={s.busy} onClick={() => void c.undoGlobalFiles()}><UiIcon name="undo" size={13}/>{tr('agent-rules.undo')}</button>}
+    <span className="dk-toolbar-gap"/><button type="button" onClick={onClose}>{tr('agent-rules.notNow')}</button>
+    <button type="button" className="primary" disabled={s.busy || !g || g.upToDate} onClick={() => void c.writeGlobalFiles()}>{g?.written ? tr('agent-rules.writeTheFilesAgain') : tr('agent-rules.writeTheFiles')}</button></>}>
+    <p className="fine-print rules-files-intro">{tr('agent-rules.claudeCodeCodexAndGemini2')}</p>
+    {!g ? <p className="fine-print" role="status">{tr('agent-rules.readingTheFiles')}</p>
       : <ul className="rules-files">{g.files.map(f => <li key={f.app} data-action={f.action} className="dk-file-row">
         <span className="rules-app-tile" data-app={f.app} aria-hidden="true">{APP_LETTER[f.app]}</span><b>{f.label}</b><code>{f.shown}</code><span className="fine-print">{ACTION_WORDS[f.action]}</span></li>)}</ul>}
     {g?.rules && <pre className="rules-files-preview" dir="auto">{g.rules.split('\n').slice(1).join('\n').trim() || 'No everywhere rules yet.'}</pre>}
