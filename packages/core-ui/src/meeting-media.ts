@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /** Media exists only for an explicitly joined meeting and stops on leave/unmount. */
 export type CaptureKind = 'camera' | 'screen';
 export class MeetingCapture {
@@ -32,9 +33,9 @@ export async function meetingFrame(stream: MediaStream): Promise<{ name: string;
 
 export function meetingCaptureError(kind: CaptureKind, error: unknown): string {
  const name = error && typeof error === 'object' && 'name' in error ? String(error.name) : '';
- if (kind === 'camera' && ['NotFoundError','DevicesNotFoundError'].includes(name)) return 'No camera is connected. You can continue with the microphone or screen sharing.';
- if (kind === 'camera' && name === 'NotReadableError') return 'The camera could not be opened. Close other apps using it, then try again.';
- if (name === 'AbortError') return kind === 'camera' ? 'Opening the camera was cancelled.' : 'Screen sharing was cancelled.';
- if (['NotAllowedError','PermissionDeniedError','SecurityError'].includes(name)) return kind === 'camera' ? 'Camera access is blocked. Allow it in system privacy settings, then try again.' : 'Screen sharing is blocked. Allow screen recording in system privacy settings, then try again.';
- return kind === 'camera' ? 'The camera could not be opened. Check its connection and permission, then try again.' : 'Screen sharing could not start. Check the system permission and try again.';
+ if (kind === 'camera' && ['NotFoundError','DevicesNotFoundError'].includes(name)) return tr('meeting-media-text.noCamera');
+ if (kind === 'camera' && name === 'NotReadableError') return tr('meeting-media-text.cameraBusy');
+ if (name === 'AbortError') return kind === 'camera' ? tr('meeting-media-text.cameraCancelled') : tr('meeting-media-text.screenCancelled');
+ if (['NotAllowedError','PermissionDeniedError','SecurityError'].includes(name)) return kind === 'camera' ? tr('meeting-media-text.cameraBlocked') : tr('meeting-media-text.screenBlocked');
+ return kind === 'camera' ? tr('meeting-media-text.cameraFailed') : tr('meeting-media-text.screenFailed');
 }

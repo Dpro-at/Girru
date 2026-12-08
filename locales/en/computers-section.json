@@ -89,5 +89,16 @@
   "isInYourAccountIs": "{b} is in your account. Is it yours? The same code shows on {label}.",
   "removeItFromYourAccount": "Remove it from your account",
   "notMine": "Not mine",
-  "fromName": "from {name}"
+  "fromName": "from {name}",
+  "thisComputer": "This computer",
+  "connecting": "Connecting…",
+  "placeAll": "All",
+  "placeOnline": "Online",
+  "placeOffline": "Offline",
+  "computer": "Computer",
+  "onNotTakingNewTasks": "On · not taking new tasks",
+  "statusWorksOn": "{state} · works on {project}",
+  "statusNoProject": "{state} · no project yet",
+  "tryingAgain": "Trying again.",
+  "stillCannotStart": "It still cannot start. Fix the reason shown, then try again."
 }

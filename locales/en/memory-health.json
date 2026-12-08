@@ -63,5 +63,19 @@
   "weeklySummaryHour": "Weekly summary hour",
   "credentialsOutsideSendersPermissionsAnd": "Credentials, outside senders, permissions and overwrites always wait for you, whatever the rules say.",
   "waitingInReview": "waiting in Review",
-  "forScope": "for {scope}"
+  "forScope": "for {scope}",
+  "daySunday": "Sunday",
+  "dayMonday": "Monday",
+  "dayTuesday": "Tuesday",
+  "dayWednesday": "Wednesday",
+  "dayThursday": "Thursday",
+  "dayFriday": "Friday",
+  "daySaturday": "Saturday",
+  "speedTitle": "Speed",
+  "barContextPack": "Context pack",
+  "barRecall": "Recall",
+  "barSearchByMeaning": "Search by meaning",
+  "scopeDefault": "default",
+  "scopeCompany": "company",
+  "scopeDepartment": "department {name}"
 }

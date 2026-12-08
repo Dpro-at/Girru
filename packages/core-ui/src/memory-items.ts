@@ -1,6 +1,7 @@
 // MEMORY-PAGE-02: the owner's memory items. Drawers with counts, the items
 // of the open drawer, search, add, edit, history and forget, and which
 // agents may read each drawer (from their permissions).
+import { tr } from './i18n';
 import type { SessionClient } from './session';
 import type { Drawer, MemoryItem, MemoryType, MemoryVersion } from './agent-card-contract.js';
 
@@ -57,7 +58,7 @@ export class MemoryItemsController {
         if (this.#disposed) return;
         const m = await this.req('GET', '/api/memory/page' + (cursor ? `?cursor=${cursor}` : ''));
         if (this.#disposed) return;
-        if (m.status !== 200 || !record(m.body) || !Array.isArray(m.body.memories)) { if (!quiet) this.publish({ phase: 'error', notice: m.status === 401 || m.status === 403 ? 'Only the owner can open the memory here.' : 'Memory could not be loaded.' }); return; }
+        if (m.status !== 200 || !record(m.body) || !Array.isArray(m.body.memories)) { if (!quiet) this.publish({ phase: 'error', notice: m.status === 401 || m.status === 403 ? tr('memory-items-text.ownerOnly') : tr('memory-items-text.loadFailed') }); return; }
         for (const item of m.body.memories as MemoryItem[]) items.set(item.id, item);
         cursor = m.body.nextCursor;
         if (!quiet) this.publish({ loaded: items.size, total: m.body.total });
@@ -73,7 +74,7 @@ export class MemoryItemsController {
       const offset = anchored >= 0 ? anchored : Math.min(this.#state.offset, Math.max(0, Math.floor((matches.length - 1) / 50) * 50));
       this.publish({ phase: 'ready', offset, items: nextItems, drawers: d.status === 200 && record(d.body) ? d.body.drawers as DrawerCount[] : [] });
       if (!quiet) void this.loadReaders();
-    } catch { if (!quiet) this.publish({ phase: 'error', notice: 'Memory could not be loaded.' }); }
+    } catch { if (!quiet) this.publish({ phase: 'error', notice: tr('memory-items-text.loadFailed') }); }
     finally { this.#loading = false; }
   }
 
@@ -129,14 +130,14 @@ export class MemoryItemsController {
     if (!a || !a.content.trim()) return;
     const keyed = a.drawer.kind === 'project' || a.drawer.kind === 'task' || a.drawer.kind === 'people';
     const key = a.drawer.kind === 'project' ? a.drawer.key?.trim().toLowerCase().replace(/\s+/g, '-') : a.drawer.key?.trim().replace(/\s+/g, '-');
-    if (keyed && !key) { this.publish({ notice: 'Give the project, task or person a short name.' }); return; }
+    if (keyed && !key) { this.publish({ notice: tr('memory-items-text.needName') }); return; }
     this.publish({ busy: true, notice: undefined });
     try {
       const r = await this.req('POST', '/api/memory', { type: a.type, content: a.content.trim(), importance: a.importance, drawer: keyed ? { kind: a.drawer.kind, key } : { kind: a.drawer.kind } });
-      if (r.status !== 200 || !record(r.body)) { this.publish({ busy: false, notice: r.status === 400 ? 'Check the drawer name: letters, numbers, - or _ only.' : 'The memory was not saved.' }); return; }
+      if (r.status !== 200 || !record(r.body)) { this.publish({ busy: false, notice: r.status === 400 ? tr('memory-items-text.badDrawer') : tr('memory-items-text.saveFailed') }); return; }
       this.publish({ busy: false, adding: null });
       await this.load();
-    } catch { this.publish({ busy: false, notice: 'The memory was not saved (no connection).' }); }
+    } catch { this.publish({ busy: false, notice: tr('memory-items-text.saveOffline') }); }
   }
 
   startEdit(id: string) { const m = this.#state.items.find(x => x.id === id); if (m) this.publish({ editing: id, draft: m.content, draftImportance: m.importance, adding: null }); }
@@ -153,11 +154,11 @@ export class MemoryItemsController {
     this.publish({ busy: true });
     try {
       const r = await this.req('PUT', `/api/memory/${id}`, body);
-      if (r.status !== 200 || !record(r.body)) { this.publish({ busy: false, notice: 'The change was not saved.' }); return; }
+      if (r.status !== 200 || !record(r.body)) { this.publish({ busy: false, notice: tr('memory-items-text.changeFailed') }); return; }
       const updated = r.body.memory as MemoryItem;
       const history = { ...this.#state.history }; delete history[id];
       this.publish({ busy: false, editing: null, items: this.#state.items.map(x => (x.id === id ? updated : x)), history });
-    } catch { this.publish({ busy: false, notice: 'The change was not saved (no connection).' }); }
+    } catch { this.publish({ busy: false, notice: tr('memory-items-text.changeOffline') }); }
   }
 
   async toggleHistory(id: string) {
@@ -173,9 +174,9 @@ export class MemoryItemsController {
     this.publish({ busy: true });
     try {
       const r = await this.req('POST', `/api/memory/${id}/forget`);
-      if (r.status !== 200) { this.publish({ busy: false, notice: 'The memory was not forgotten.' }); return; }
+      if (r.status !== 200) { this.publish({ busy: false, notice: tr('memory-items-text.forgetFailed') }); return; }
       this.publish({ busy: false, editing: null });
       await this.load();
-    } catch { this.publish({ busy: false, notice: 'The memory was not forgotten (no connection).' }); }
+    } catch { this.publish({ busy: false, notice: tr('memory-items-text.forgetOffline') }); }
   }
 }

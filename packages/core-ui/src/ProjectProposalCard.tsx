@@ -8,9 +8,9 @@ const folderName = (p: string) => p.split(/[\\/]/).filter(Boolean).at(-1) ?? p;
 
 /** Plain words for who reads a project: "Every agent", "Main Agent and Coder", "Main Agent and 3 others". */
 export function readersLine(readers: readonly { name: string }[], everyone: boolean): string {
-  if (everyone || !readers.length) return 'Every agent';
-  if (readers.length <= 3) return readers.length === 1 ? readers[0].name : `${readers.slice(0, -1).map(r => r.name).join(', ')} and ${readers.at(-1)!.name}`;
-  return `${readers.slice(0, 2).map(r => r.name).join(', ')} and ${readers.length - 2} others`;
+  if (everyone || !readers.length) return tr('project.everyAgent');
+  if (readers.length <= 3) return readers.length === 1 ? readers[0].name : tr('project.namesAndLast', { names: readers.slice(0, -1).map(r => r.name).join(', '), last: readers.at(-1)!.name });
+  return tr('project.namesAndOthers', { names: readers.slice(0, 2).map(r => r.name).join(', '), count: readers.length - 2 });
 }
 
 /** The owner's choices on the card (ids), from the proposal. */

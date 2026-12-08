@@ -8,11 +8,11 @@ import { ContextMenu, Sheet, useMenu } from './desktop-ui';
 import type { MenuItem } from './desktop-ui';
 import { ConnectPhone } from './PhonePairing';
 import { relayUrl as validRelay, phoneName } from './phone-contract.js';
-import { WIFI_OFF, ago, codeOf, modelName, pathWords, phoneCall, shortDate, useNow } from './phone';
+import { ago, codeOf, modelName, pathWords, phoneCall, shortDate, useNow, wifiOffNotice } from './phone';
 import type { PhoneDevice, PhoneLifetime, PhoneOverview, PhonePath } from './phone';
 import { tr, trn } from './i18n';
 
-const LIFETIMES: Array<[PhoneLifetime, string]> = [[30, '30 days'], [60, '60'], [90, '90'], [120, '120'], [null, 'Always']];
+const lifetimes = (): Array<[PhoneLifetime, string]> => [[30, tr('phone-settings.lifetime30Days')], [60, '60'], [90, '90'], [120, '120'], [null, tr('phone-settings.always')]];
 
 function Segmented<T>({ label, value, options, onChange }: { label: string; value: T; options: Array<[T, string]>; onChange: (v: T) => void }) {
   return <div className="phone-field"><span>{label}</span><div role="radiogroup" aria-label={label} className="phone-segmented">
@@ -34,9 +34,9 @@ function PhoneInspector({ d, now, onPatch, onForget }: { d: PhoneDevice; now: nu
   return <aside className="phone-inspector" aria-label={d.name}>
     <div className="phone-allow-head"><span className="phone-tile phone-tile-big"><UiIcon name="mobile" size={22}/></span><span><b><bdi>{d.name}</bdi></b><small>{trn('phone-settings.paired', { modelName: modelName(d.model), shortDate: shortDate(d.pairedAt) })}</small></span></div>
     <label className="phone-field"><span>{tr('phone-settings.name')}</span><input id="phone-name" value={name} maxLength={64} spellCheck={false} onChange={e => setName(e.target.value)} onBlur={saveName} onKeyDown={e => { if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); if (e.key === 'Escape') setName(d.name); }}/></label>
-    <Segmented label={tr('phone-settings.reachesThisComputer')} value={d.path} options={[['anywhere', 'Anywhere'], ['wifi', 'Only on this Wi-Fi']]} onChange={(path: PhonePath) => onPatch({ path })}/>
-    <Segmented label={tr('phone-settings.staysSignedInAfterLast')} value={d.lifetimeDays} options={LIFETIMES} onChange={(lifetimeDays: PhoneLifetime) => onPatch({ lifetimeDays })}/>
-    <div className="phone-state"><span><span className="phone-dot" data-on={d.status === 'active' || undefined} aria-hidden="true"/>{d.status === 'active' ? tr('phone-settings.signedIn', { value: String(d.path === 'anywhere' ? 'reaches this computer anywhere' : 'only on this Wi-Fi') }) : tr('phone-settings.signedOutNotUsedFor')}</span>
+    <Segmented label={tr('phone-settings.reachesThisComputer')} value={d.path} options={[['anywhere', tr('phone-settings.anywhere')], ['wifi', tr('phone-settings.onlyOnThisWiFi2')]]} onChange={(path: PhonePath) => onPatch({ path })}/>
+    <Segmented label={tr('phone-settings.staysSignedInAfterLast')} value={d.lifetimeDays} options={lifetimes()} onChange={(lifetimeDays: PhoneLifetime) => onPatch({ lifetimeDays })}/>
+    <div className="phone-state"><span><span className="phone-dot" data-on={d.status === 'active' || undefined} aria-hidden="true"/>{d.status === 'active' ? tr('phone-settings.signedIn', { value: String(d.path === 'anywhere' ? tr('phone-settings.reachesThisComputerAnywhere') : tr('phone-settings.onlyOnThisWiFi')) }) : tr('phone-settings.signedOutNotUsedFor')}</span>
       <span>{trn('phone-settings.lastUsed', { ago: ago(d.lastUsedAt, now) })}</span></div>
     <span className="phone-grow"/>
     <button type="button" className="phone-forget" onClick={onForget}>{tr('phone-settings.forgetThisPhone')}</button>
@@ -105,7 +105,7 @@ export function PhoneSettings({ client, active = true }: { client: SessionClient
   useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(undefined), 6000); return () => clearTimeout(t); }, [notice]);
   const wifiOn = overview?.wifi === 'on';
   const patch = async (id: string, body: Partial<Pick<PhoneDevice, 'name' | 'path' | 'lifetimeDays'>>) => {
-    if (body.path === 'wifi' && !wifiOn) { setNotice(WIFI_OFF); return; }
+    if (body.path === 'wifi' && !wifiOn) { setNotice(wifiOffNotice()); return; }
     const r = await phoneCall(client, 'PATCH', `/api/phone/devices/${id}`, body);
     if (r.status !== 200) setNotice(tr('phone-settings.couldNotSaveThatChange'));
     await load();
@@ -125,7 +125,7 @@ export function PhoneSettings({ client, active = true }: { client: SessionClient
     await load();
   };
   const allWifi = async () => {
-    if (!wifiOn) { setNotice(WIFI_OFF); return; }
+    if (!wifiOn) { setNotice(wifiOffNotice()); return; }
     for (const d of overview?.devices ?? []) if (d.path !== 'wifi') await phoneCall(client, 'PATCH', `/api/phone/devices/${d.id}`, { path: 'wifi' });
     setNotice(tr('phone-settings.everyPhoneNowReachesThis'));
     await load();

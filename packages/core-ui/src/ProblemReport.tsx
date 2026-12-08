@@ -30,20 +30,20 @@ export function watchWindowErrors() {
 export const recentWindowErrors = () => errors.filter(e => Date.now() - e.at < 10 * 60_000).map(e => `${new Date(e.at).toISOString()} ${e.text}`);
 
 const WORDS: Record<string, string> = {
-  github_unreachable: 'GitHub could not be reached. Check the internet connection and try again.',
-  github_refused: 'GitHub did not accept this. Try again in a moment.',
-  reports_closed: 'The reports list is not taking reports right now. Please try again later.',
-  report_limit: 'You sent five reports this hour. Please try again later.',
-  report_what_missing: 'Write what happened first.',
-  report_preview_needed: 'Look at the report again before sending.',
-  reports_not_ready: 'Reports are not open yet in this version of Girru.',
+  github_unreachable: 'problem.githubUnreachable',
+  github_refused: 'problem.githubRefused',
+  reports_closed: 'problem.reportsClosed',
+  report_limit: 'problem.reportLimit',
+  report_what_missing: 'problem.reportWhatMissing',
+  report_preview_needed: 'problem.reportPreviewNeeded',
+  reports_not_ready: 'problem.reportsNotReady',
 };
-const say = (code?: string) => (code && WORDS[code]) || 'Something went wrong. Please try again.';
+const say = (code?: string) => tr((code && WORDS[code]) || 'problem.somethingWentWrongTryAgain');
 
 /** The title-bar flag (RP1). */
 export function ProblemReportButton({ onOpen }: { onOpen: () => void }) {
   const mac = typeof document !== 'undefined' ? document.documentElement.dataset.desktop === 'mac' || (document.documentElement.dataset.desktop !== 'win' && typeof navigator !== 'undefined' && /Mac/.test(navigator.userAgent)) : false;
-  const label = `Report a problem (${mac ? '⌥⌘B' : 'Ctrl+Alt+B'})`;
+  const label = tr('problem.reportAProblemShortcut', { shortcut: mac ? '⌥⌘B' : 'Ctrl+Alt+B' });
   return <button type="button" className="tool titlebar-report" title={label} aria-label={label} onClick={onOpen}><UiIcon name="flag" size={15}/></button>;
 }
 
@@ -140,11 +140,11 @@ export function ProblemReportSheet({ client, page, onClose }: { client: SessionC
   </div>;
 
   const close = <button type="button" onClick={onClose}>{step === 'sent' ? tr('problem.done') : tr('problem.cancel')}</button>;
-  let title = 'Report a problem', body: ReactNode = null, actions: ReactNode = close;
+  let title = tr('problem.reportAProblem'), body: ReactNode = null, actions: ReactNode = close;
   if (step === 'loading') body = <p className="muted">{tr('problem.gettingReady')}</p>;
   else if (step === 'not-ready') { body = <p>{problem || say('reports_not_ready')}</p>; actions = <button type="button" className="primary" onClick={onClose}>{tr('problem.close')}</button>; }
   else if (step === 'connect') {
-    title = 'Connect GitHub to report';
+    title = tr('problem.connectGithubToReport');
     body = device ? <>
       <p>{tr('problem.onGithubTypeThisCode')}</p>
       <p className="report-code" aria-label={tr('problem.codeForGithub')}>{device.code}</p>
@@ -161,20 +161,20 @@ export function ProblemReportSheet({ client, page, onClose }: { client: SessionC
       <label className="report-what"><span>{tr('problem.whatHappened')}</span>
         <textarea autoFocus rows={5} maxLength={4000} value={what} placeholder={tr('problem.whatDidYouDoAnd')} onChange={e => setWhat(e.target.value)}/></label>
       <div className="report-row"><span><b>{tr('problem.thisPageAndVersion')}</b><small>{where || tr('problem.alwaysAdded')}</small></span><UiIcon name="check" size={14}/></div>
-      {switchRow(`Errors in this window${windowErrors.length ? ` (${windowErrors.length})` : ''}`, windowErrors.length ? 'From the last 10 minutes' : 'None in the last 10 minutes', withErrors, setWithErrors)}
-      {log && switchRow('Log of the last 10 minutes', 'Cleaned before sending', withLog, setWithLog)}
+      {switchRow(windowErrors.length ? tr('problem.errorsInThisWindowCount', { count: windowErrors.length }) : tr('problem.errorsInThisWindow'), windowErrors.length ? tr('problem.fromTheLast10Minutes') : tr('problem.noneInTheLast10Minutes'), withErrors, setWithErrors)}
+      {log && switchRow(tr('problem.logOfTheLast10Minutes'), tr('problem.cleanedBeforeSending'), withLog, setWithLog)}
       <p className="muted">{trn('problem.picturesCanBeAddedOn', { login: status?.linked?.login })}</p>
     </>;
     actions = <>{close}<button type="button" className="primary" disabled={busy || what.trim().length < 3} onClick={() => void review()}>{tr('problem.reviewAndSend')}</button></>;
   } else if (step === 'preview' && preview) {
-    title = 'This is exactly what is sent';
+    title = tr('problem.thisIsExactlyWhatIsSent');
     body = <>
-      <p className="muted">{preview.removed ? tr('problem.privateRemovedMarked', { removed: String(preview.removed), value: String(preview.removed === 1 ? 'part was' : 'parts were') }) : tr('problem.nothingPrivateWasFound')} {trn('problem.itBecomesPublicInAs', { repo: preview.repo, login: status?.linked?.login })}</p>
+      <p className="muted">{preview.removed ? tr('problem.privatePartsRemoved', { count: preview.removed }) : tr('problem.nothingPrivateWasFound')} {trn('problem.itBecomesPublicInAs', { repo: preview.repo, login: status?.linked?.login })}</p>
       <div className="report-preview" tabIndex={0} aria-label={tr('problem.theReportAsItWill')}><b>{preview.title}</b><pre><MarkRemoved text={preview.body}/></pre></div>
     </>;
     actions = <><button type="button" onClick={() => setStep('write')}>{tr('problem.back')}</button><button type="button" className="primary" disabled={busy} onClick={() => void send()}>{tr('problem.sendReport')}</button></>;
   } else if (step === 'sent' && sent) {
-    title = `Report ${sent.id} sent`;
+    title = tr('problem.reportSent', { id: String(sent.id) });
     body = <><p>{tr('problem.thankYouYouCanFollow')}</p>
       <p><a className="link-button" href={sent.url} target="_blank" rel="noopener noreferrer">{tr('problem.openItOnGithub')}</a></p></>;
   }

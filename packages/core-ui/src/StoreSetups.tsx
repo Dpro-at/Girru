@@ -19,10 +19,11 @@ import { tr, trn } from './i18n';
  */
 /** useMedia is a hook (it reads a picture by checksum); each picture component calls it once per render. */
 export type SetupsProps={client:SessionClient;data:StoreData;useMedia:(sha:string|undefined)=>string|null};
-const DAY:Record<string,string>={sun:'Sunday',mon:'Monday',tue:'Tuesday',wed:'Wednesday',thu:'Thursday',fri:'Friday',sat:'Saturday'};
-export const whenWords=(w:{repeat:'daily'|'weekly';day?:string;time:string})=>`${w.repeat==='daily'?'Every day':`Every ${DAY[w.day??'']??'week'}`} at ${w.time}`;
-const STEPS:[SetupJob['step'],string][]=[['apps','Adding the apps it needs'],['team','Adding your team'],['skills','Giving them their skills'],['about','Writing what they know about your company'],['work','Planning the regular work']];
-const PART_CHIP:Record<SetupPartView['state'],[string,string|undefined]>={'as-added':['As added',undefined],changed:['Changed by you','warm'],gone:['Removed by you',undefined],had:['You had it already',undefined]};
+// Keys and getters: the words are read when shown, in the chosen language.
+const DAY:Record<string,string>={sun:'store.daySunday',mon:'store.dayMonday',tue:'store.dayTuesday',wed:'store.dayWednesday',thu:'store.dayThursday',fri:'store.dayFriday',sat:'store.daySaturday'};
+export const whenWords=(w:{repeat:'daily'|'weekly';day?:string;time:string})=>w.repeat==='daily'?tr('store.everyDayAt',{time:w.time}):DAY[w.day??'']?tr('store.everyDayNameAt',{day:tr(DAY[w.day??'']),time:w.time}):tr('store.everyWeekAt',{time:w.time});
+const STEPS:[SetupJob['step'],string][]=[['apps','store.stepAddingTheApps'],['team','store.stepAddingYourTeam'],['skills','store.stepGivingThemSkills'],['about','store.stepWritingAboutCompany'],['work','store.stepPlanningRegularWork']];
+const PART_CHIP:Record<SetupPartView['state'],[string,string|undefined]>={get 'as-added'():[string,string|undefined]{return [tr('store.chipAsAdded'),undefined];},get changed():[string,string|undefined]{return [tr('store.chipChangedByYou'),'warm'];},get gone():[string,string|undefined]{return [tr('store.chipRemovedByYou'),undefined];},get had():[string,string|undefined]{return [tr('store.chipYouHadItAlready'),undefined];}};
 const ICON:Record<string,UiIconName>={send:'send',headset:'headset',heart:'heart',briefcase:'briefcase'};
 
 const coverSha=(x:StoreItem)=>x.images.find(i=>i.role==='cover')?.sha256;
@@ -86,8 +87,8 @@ export function SetupPage({client,data,useMedia,item,onChanged,onOpenAgent,onOpe
   try{const r=(await client.request({method:'POST',path:storeSetupRemovePath(id),body:{confirm:true}} as never)).body as SetupChange;
    setRemoving(false);reload();onChanged();
    if('ok' in r){const kept=r.kept.map(k=>state?.parts.find(p=>p.key===k)?.name??k);say(`${item.name} removed. A backup was made first.${kept.length?` Kept because you changed it: ${kept.join(', ')}.`:''}`);}
-   else say(r.message||'It could not be removed.');
-  }catch{say('It could not be removed. Try again.');}finally{setBusy(false);}
+   else say(r.message||tr('store.itCouldNotBeRemoved'));
+  }catch{say(tr('store.itCouldNotBeRemovedTryAgain'));}finally{setBusy(false);}
  }
  const added=state?.state==='added';
  const apps=setup.apps.map(a=>({id:a,item:nameOf(data,'app',a)}));
@@ -98,7 +99,7 @@ export function SetupPage({client,data,useMedia,item,onChanged,onOpenAgent,onOpe
   const app=p.kind==='app'?nameOf(data,'app',p.key):undefined;
   const lead=p.kind==='agent'?<Face sha={member?.portrait??null} name={p.name} useMedia={useMedia}/>:app?<StoreIcon item={app} size={28}/>:<span className="st-part-icon"><UiIcon name={p.kind==='task'?'clock':p.kind==='note'?'note':'puzzle'} size={15}/></span>;
   const open=p.state==='gone'||p.state==='had'?undefined:p.kind==='agent'?()=>onOpenAgent(p.ref):p.kind==='task'&&p.board?()=>onOpenCard(p.board!,p.ref):undefined;
-  const chip=p.kind==='task'&&p.state==='as-added'?(p.on?['On','ok']:['Paused',undefined]):PART_CHIP[p.state];
+  const chip=p.kind==='task'&&p.state==='as-added'?(p.on?[tr('store.chipOn'),'ok']:[tr('store.chipPaused'),undefined]):PART_CHIP[p.state];
   return <li key={p.kind+p.key}><button type="button" className="st-part" disabled={!open} onClick={open}>{lead}<span><strong>{p.name}</strong><small>{p.sub||(p.kind==='agent'?tr('store.addedByThisSetup'):'')}</small></span><span className="st-chip" data-tone={chip[1]}>{chip[0]}</span></button></li>;
  };
  const more=(e:ReactMouseEvent)=>onMenu(e,[{label:tr('store.openTheTeamInAgents'),icon:'users',run:onOpenAgents},...(state?.parts.find(p=>p.kind==='task'&&p.state!=='gone')?[{label:tr('store.openTheRegularWorkIn'),icon:'board',run:()=>{const t=state!.parts.find(p=>p.kind==='task'&&p.state!=='gone')!;onOpenCard(t.board??'',t.ref);}} as MenuItem]:[]),'sep',{label:tr('store.removeTheSetup'),icon:'trash',danger:true,run:()=>setRemoving(true)} as MenuItem]);
@@ -116,7 +117,7 @@ export function SetupPage({client,data,useMedia,item,onChanged,onOpenAgent,onOpe
      {job.done.restart==='manual'&&<p className="st-help">{tr('store.startGirruAgainToFinish')}</p>}
      <span className="st-setup-ready-actions"><button type="button" onClick={()=>setJob(null)}>{tr('store.later')}</button><button type="button" className="primary" onClick={()=>{setJob(null);onOpenAgents();}}>{tr('store.meetYourTeam')}</button></span></div>
     :<div className="st-setup-ready" data-failed><strong><UiIcon name="alert" size={16}/>{trn('store.wasNotAdded', { name: item.name })}</strong><p>{job.done.message}</p><span className="st-setup-ready-actions"><button type="button" onClick={()=>setJob(null)}>{tr('store.close')}</button><button type="button" className="primary" onClick={()=>{setJob(null);setSheet(true);}}>{tr('store.tryAgain')}</button></span></div>)
-   :<ul>{STEPS.map(([k,label],i)=>{const at=STEPS.findIndex(([s])=>s===job.step);return <li key={k} data-state={i<at?'done':i===at?'now':'wait'}><UiIcon name={i<at?'check':i===at?'refresh':'clock'} size={13}/>{label}</li>;})}<li className="st-help">{tr('store.ifSomethingFailsGirruTakes')}</li></ul>}
+   :<ul>{STEPS.map(([k,label],i)=>{const at=STEPS.findIndex(([s])=>s===job.step);return <li key={k} data-state={i<at?'done':i===at?'now':'wait'}><UiIcon name={i<at?'check':i===at?'refresh':'clock'} size={13}/>{tr(label)}</li>;})}<li className="st-help">{tr('store.ifSomethingFailsGirruTakes')}</li></ul>}
   </section>}
   <div className="st-setup-body"><div>
    {added?<section><h4>{trn('store.whatItAdded', { small: <small>{tr('store.openAPersonOrA')}</small> })}</h4><ul className="st-parts">{state!.parts.map(partRow)}</ul></section>

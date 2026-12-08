@@ -37,7 +37,7 @@ export function MemoryBulkReview({ adapter, context, proposals, onClose }: { ada
         <label>
           <input type="checkbox" checked={s.selected.includes(p.id)} disabled={busy} onChange={() => { setRead(false); c.toggle(p.id); }}/>
           <span className="memory-bulk-text">{p.changes.map((ch, i) => { if (!('after' in ch)) return null; const { title, body } = splitMemory(ch.after.content); return <span key={i} dir="auto">{title && <strong>{title}</strong>}{body}</span>; })}</span>
-          <span className="fine-print">{p.drawerId === 'owner' ? tr('memory.aboutYou') : p.drawerId.replace(/^project:/, 'Project ')}</span>
+          <span className="fine-print">{p.drawerId === 'owner' ? tr('memory.aboutYou') : tr('memory.projectNamed', { name: p.drawerId.replace(/^project:/, '') })}</span>
         </label>
       </li>)}</ul>
       <label className="memory-confirm check"><input type="checkbox" checked={read} disabled={busy || !n} onChange={e => setRead(e.target.checked)}/>{trn('memory.iReadTheSelected', { n: n })} {n === 1 ? 'memory' : 'memories'}.</label>

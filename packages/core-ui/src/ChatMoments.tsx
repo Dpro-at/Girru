@@ -73,12 +73,12 @@ export function useApprovalDock(el: HTMLElement | null): ApprovalDock {
 /** CP15: one plain line on what a command may do, shown on its Run card. */
 export function commandHint(command: string): string {
   const c = command.toLowerCase();
-  if (/\b(rm|rmdir|del|erase|rd|remove-item|unlink)\b|-delete\b|git\s+clean\b/.test(c)) return 'Deletes files';
-  if (/git\s+push\b|\bpublish\b|gh\s+(pr|release)\b/.test(c)) return 'Sends to GitHub or a registry';
-  if (/git\s+(reset|rebase|checkout|restore)\b|--force\b/.test(c)) return 'Changes history or files';
-  if (/\b(npm|pnpm|yarn|pip3?|brew|cargo|apt|winget)\s+(i|install|add|update|upgrade)\b/.test(c)) return 'Installs software';
-  if (/\b(curl|wget|git\s+(pull|fe[t]ch|clone)|invoke-webrequest)\b/.test(c)) return 'Reaches the internet';
-  if (/\bsudo\b|\brunas\b/.test(c)) return 'Runs as administrator';
+  if (/\b(rm|rmdir|del|erase|rd|remove-item|unlink)\b|-delete\b|git\s+clean\b/.test(c)) return tr('chat-moments.hintDeletesFiles');
+  if (/git\s+push\b|\bpublish\b|gh\s+(pr|release)\b/.test(c)) return tr('chat-moments.hintSendsToGithub');
+  if (/git\s+(reset|rebase|checkout|restore)\b|--force\b/.test(c)) return tr('chat-moments.hintChangesHistory');
+  if (/\b(npm|pnpm|yarn|pip3?|brew|cargo|apt|winget)\s+(i|install|add|update|upgrade)\b/.test(c)) return tr('chat-moments.hintInstallsSoftware');
+  if (/\b(curl|wget|git\s+(pull|fe[t]ch|clone)|invoke-webrequest)\b/.test(c)) return tr('chat-moments.hintReachesInternet');
+  if (/\bsudo\b|\brunas\b/.test(c)) return tr('chat-moments.hintRunsAsAdmin');
   return '';
 }
 
@@ -112,7 +112,7 @@ export function NoticeCard({ part }: { part: Extract<Part, { kind: 'notice' }> }
       <button type="button" className="link-button" onClick={() => setShown(true)}>{tr('chat-moments.keepThisModel')}</button></div>}
   </div>;
   // The first paragraph says what happened; the rest is the summary itself.
-  const [head, ...rest] = (part.text ?? 'Older messages were summed up to keep room for the work.').split('\n\n');
+  const [head, ...rest] = (part.text ?? tr('chat-moments.olderMessagesSummedUp')).split('\n\n');
   const summary = rest.join('\n\n').trim();
   return <div className="moment-card" role="note">
     <p><UiIcon name="layers" size={14}/>{trn('chat-moments.nothingIsDeletedTheFull', { head: head })}</p>
@@ -187,7 +187,7 @@ export function ApprovalCard({ call, who, what, onTask }: { call: ToolCall; who?
       if (r.status === 400) { setState('review'); setTaskError(`Write the task first: 1 to ${TASK_MAX.toLocaleString()} characters.`); return; }
       // It changed or stopped waiting meanwhile: read it again, so Allow once never uses an old hash.
       setTask(null); setDetail(null); await review(); setNotice(tr('chat-moments.theRequestChangedOrStopped'));
-    } catch { setState('review'); setTaskError('No connection. Try again.'); }
+    } catch { setState('review'); setTaskError(tr('chat-moments.noConnectionTryAgain')); }
   };
   // The request is read at once, so its details and Allow once show without an extra step (what is shown is what is allowed).
   useEffect(() => { if (client && id && state === 'waiting' && !detail) void review(); }, [id]);
@@ -227,7 +227,7 @@ export function ApprovalCard({ call, who, what, onTask }: { call: ToolCall; who?
   const codeInBox = verify && detail ? <ApprovalVerificationSheet inline client={client} id={detail.id} paramsHash={detail.paramsHash} toolName={title} onClose={() => setVerify(false)} onApprove={receipt => { setVerify(false); void allow(receipt); }}/> : undefined;
   if(nativeCode&&fileReview&&detail)return <><NativeFileReview value={{id,path:fileReview.path,before:(detail.params as Record<string,string>).before,after:(detail.params as Record<string,string>).after}} onDecision={decision=>{if(state==='review'){if(decision==='approve'){if(detail.verificationRequired)setVerify(true);else void allow();}else void sendDeny();}}}/>{sheet}</>;
   const command = call.name === 'run_command_owner' ? (() => { const p = (detail?.params ?? (() => { try { return JSON.parse(call.input); } catch { return {}; } })()) as { command?: unknown }; return typeof p.command === 'string' ? p.command : null; })() : null;
-  const who_ = who ?? 'The agent';
+  const who_ = who ?? tr('chat-moments.theAgent2');
   // A command in an added folder names that folder in full (from the stored request); otherwise the chat's folder.
   const addedFolder = call.name === 'run_command_owner' && typeof (detail?.params as { folder?: unknown } | undefined)?.folder === 'string' ? (detail!.params as { folder: string }).folder : null;
   const place = addedFolder ?? (folder ? folder.split(/[\\/]/).filter(Boolean).at(-1) : null);
@@ -294,6 +294,8 @@ export function folderOfAsk(p: unknown): { path: string; write: boolean; reason:
 }
 /** CH15b-3: the guard's own reasons; only these show the calm "not asked of you" box (other errors stay a tool row). */
 const GUARD_REASONS = ['that is the whole disk', 'that is your whole home folder', 'that is a system folder', 'that folder holds keys or passwords', 'that folder holds keys, passwords or app settings', 'that folder holds Girru’s own data'];
+/** The shown sentence for each guard reason above, in the same order (the reasons stay as the server writes them). */
+const GUARD_SENTENCE_KEYS = ['chat-moments.guardWholeDisk', 'chat-moments.guardWholeHome', 'chat-moments.guardSystemFolder', 'chat-moments.guardKeysOrPasswords', 'chat-moments.guardKeysPasswordsSettings', 'chat-moments.guardGirruData'];
 /** CH15b-3: a folder Girru refused before asking — one calm box with OK; after OK one quiet line. */
 export function FolderRefused({ call, who }: { call: ToolCall; who?: string }) {
   const [ok, setOk] = useState(false);
@@ -301,7 +303,7 @@ export function FolderRefused({ call, who }: { call: ToolCall; who?: string }) {
   const reason = GUARD_REASONS.find(r => out.startsWith(`Folder not asked for: ${r}.`));
   const asked = folderOfAsk((() => { try { return JSON.parse(call.input); } catch { return null; } })());
   if (!reason || !asked) return null;
-  const sentence = `${reason.charAt(0).toUpperCase()}${reason.slice(1)}`;
+  const sentence = tr(GUARD_SENTENCE_KEYS[GUARD_REASONS.indexOf(reason)]);
   if (ok) return <p className="moment-line"><UiIcon name="close" size={12}/>{trn('chat-moments.notAsked', { path: asked.path, sentence: sentence })}</p>;
   return <div className="approval-box folder-refused" role="status">
     <p className="approval-recap">{trn('chat-moments.askedForNeverGiven', { who: who ?? tr('chat-moments.theAgent2'), path: <code dir="ltr">{asked.path}</code>, sentence })}</p>
@@ -314,18 +316,18 @@ export function folderWords(who: string, f: { path: string; write: boolean; reas
   const name = baseName(f.path);
   const why = f.reason.trim().replace(/[.\s]+$/, '');
   // CH15b-4: read only first, now it wants to write — one more calm ask.
-  if (upgrade) return { recap: `${who} wants to write in ${name}. You allowed reading only there.${why ? ` ${why}.` : ''}`, question: tr('chat-moments.allowWritingInToo', { name: String(name) }), main: 'Allow writing', other: 'Not now', show: 'the folder' };
-  return { recap: `${who} needs ${f.path}, which is outside this chat’s folder.${why ? ` ${why}.` : ''}`, question: f.write ? tr('chat-moments.letReadAndWriteIn', { who: String(who), name: String(name) }) : tr('chat-moments.letRead', { who: String(who), name: String(name) }), main: 'Allow', other: 'Deny', show: 'the folder' };
+  if (upgrade) return { recap: `${tr('chat-moments.wantsToWriteIn', { who, name: String(name) })}${why ? ` ${why}.` : ''}`, question: tr('chat-moments.allowWritingInToo', { name: String(name) }), main: tr('chat-moments.allowWriting'), other: tr('chat-moments.notNow'), show: tr('chat-moments.showTheFolder') };
+  return { recap: `${tr('chat-moments.needsOutsideFolder', { who, path: f.path })}${why ? ` ${why}.` : ''}`, question: f.write ? tr('chat-moments.letReadAndWriteIn', { who: String(who), name: String(name) }) : tr('chat-moments.letRead', { who: String(who), name: String(name) }), main: tr('chat-moments.allow'), other: tr('chat-moments.deny'), show: tr('chat-moments.showTheFolder') };
 }
 
 /** APPROVAL-CALM-01 (CH16): the words of one ask — who wants what and what it changes, one question, the two buttons
  * (light = the recommended answer), and the label of the folded exact details. */
 export function calmAsk({ who, what, command, place, hint, file, hand }: { who: string; what: string; command: string | null; place?: string | null; hint?: string; file?: string | null; hand?: boolean }) {
   const clean = (t: string) => t.replace(/[.\s]+$/, '');
-  if (command !== null) return { recap: `${who} wants to run a command${place ? ` in ${place}` : ' in this chat’s folder'}.${hint ? ` ${clean(hint)}.` : ''}`, question: tr('chat-moments.runThisCommandNow'), main: 'Run', other: 'Not now', show: 'the whole command' };
-  if (file) return { recap: `${who} wants to change ${file}.`, question: tr('chat-moments.makeThisChange'), main: 'Allow', other: 'Deny', show: 'the change' };
-  if (hand) return { recap: `${who} wants to ${clean(what)}. Nothing runs until you answer.`, question: `${clean(what).replace(/^hand this/, 'Hand this part')}?`.replace(/^./, c => c.toUpperCase()), main: 'Allow', other: 'Deny', show: 'the task' };
-  return { recap: `${who} wants to: ${clean(what)}. Nothing runs until you answer.`, question: tr('chat-moments.allowThisOnce'), main: 'Allow', other: 'Deny', show: 'details' };
+  if (command !== null) return { recap: `${place ? tr('chat-moments.wantsToRunCommandIn', { who, place }) : tr('chat-moments.wantsToRunCommandHere', { who })}${hint ? ` ${clean(hint)}.` : ''}`, question: tr('chat-moments.runThisCommandNow'), main: tr('chat-moments.run'), other: tr('chat-moments.notNow'), show: tr('chat-moments.showTheWholeCommand') };
+  if (file) return { recap: tr('chat-moments.wantsToChangeFile', { who, file }), question: tr('chat-moments.makeThisChange'), main: tr('chat-moments.allow'), other: tr('chat-moments.deny'), show: tr('chat-moments.showTheChange') };
+  if (hand) return { recap: tr('chat-moments.wantsToNothingRuns', { who, what: clean(what) }), question: `${clean(what).replace(/^hand this/, tr('chat-moments.handThisPart'))}?`.replace(/^./, c => c.toUpperCase()), main: tr('chat-moments.allow'), other: tr('chat-moments.deny'), show: tr('chat-moments.showTheTask') };
+  return { recap: tr('chat-moments.wantsToColonNothingRuns', { who, what: clean(what) }), question: tr('chat-moments.allowThisOnce'), main: tr('chat-moments.allow'), other: tr('chat-moments.deny'), show: tr('chat-moments.showDetails') };
 }
 
 /** Kinds of ask whose exact details the owner keeps open (this window, until it closes). */
@@ -416,11 +418,11 @@ export function DelegationCard({ call, nested, children }: { call: ToolCall; nes
   const about = agentAbout?.(input.agent_id);
   const parentId = subAgentOf?.(input.agent_id);
   const why = handOffFailure(call);
-  const state = call.running ? 'Working' : call.approvalId ? 'Waits for you' : why === 'timed_out' ? 'Ran out of time' : why ? 'Cannot answer' : call.isError ? 'Did not finish' : 'Done';
+  const state = call.running ? tr('chat-moments.handStateWorking') : call.approvalId ? tr('chat-moments.handStateWaits') : why === 'timed_out' ? tr('chat-moments.handStateTimedOut') : why ? tr('chat-moments.handStateCannotAnswer') : call.isError ? tr('chat-moments.handStateDidNotFinish') : tr('chat-moments.done');
   const moment = why && <HandOffMoment why={why} name={name} agentId={input.agent_id} request={input.request}/>;
   const time = call.ms && !call.running ? ` · ${duration(call.ms)}` : '';
   // CH6: a hand-off to a sub-agent says whose it is; under its lead's card it is one nested line.
-  const verb = call.approvalId ? 'Wants to hand to' : nested && parentId ? `${agentName?.(parentId) ?? 'It'} handed to its sub-agent` : parentId ? `Handed to ${agentName?.(parentId) ?? 'a lead'}’s sub-agent` : 'Handed to';
+  const verb = call.approvalId ? tr('chat-moments.verbWantsToHandTo') : nested && parentId ? (agentName?.(parentId) ? tr('chat-moments.verbNamedHandedToSub', { name: agentName(parentId)! }) : tr('chat-moments.verbItHandedToSub')) : parentId ? (agentName?.(parentId) ? tr('chat-moments.verbHandedToNamedSub', { name: agentName(parentId)! }) : tr('chat-moments.verbHandedToALeadSub')) : tr('chat-moments.verbHandedTo');
   const step = call.running ? steps?.find(x => x.agentId === input.agent_id) : undefined;
   const head = <p className="handoff-head">{!nested && <UiIcon name="handoff" size={14}/>}<span className="handoff-verb">{verb}</span><AgentFace className="composer-face" name={name} size={24}/><b>{name}</b>{about && !nested && <span className="handoff-about">{about}</span>}<span className="moment-hint handoff-state">{state}{time}</span></p>;
   if (nested) return <div className="handoff-sub">{head}{input.request && <p className="handoff-ask" dir="auto">{input.request}</p>}{moment}</div>;
@@ -436,13 +438,13 @@ export function DelegationCard({ call, nested, children }: { call: ToolCall; nes
     {moment}
     {call.output && !call.approvalId && !why && <><button type="button" className="handoff-fold" aria-expanded={open} onClick={() => setOpen(v => !v)}><span className="caret" aria-hidden="true"><UiIcon name="chevron" size={12}/></span>{trn('chat-moments.sReport', { name: String(name) })}</button>
       {open && <div className="handoff-report" dir="auto">{call.output}</div>}</>}
-    {call.approvalId && <ApprovalCard call={call} who="The lead" what={`hand this to ${name}`} onTask={(text, changed) => setTask({ text, changed })}/>}
+    {call.approvalId && <ApprovalCard call={call} who={tr('chat-moments.theLead')} what={tr('chat-moments.handThisTo', { name: String(name) })} onTask={(text, changed) => setTask({ text, changed })}/>}
   </div>;
 }
 
 /** The step a delegated agent is on, in plain words ("Reading Hero.tsx" style verbs; the tool name otherwise). */
 function stepLabel(tool?: string): string {
-  if (!tool || tool === 'thinking') return 'Thinking…';
+  if (!tool || tool === 'thinking') return tr('chat-moments.thinking');
   const v = toolView({ name: tool, input: '{}', running: true });
   return v.verb && v.target && v.target !== tool.toLowerCase() ? `${v.verb} ${v.target}` : v.verb || tool;
 }

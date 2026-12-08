@@ -15,7 +15,7 @@ import { PDF_UNREADABLE, statusLine } from './doc-index';
 import { OutsideTag, useOutsideProjects } from './outside-projects';
 import { tr, trn } from './i18n';
 
-const finder = () => (typeof navigator !== 'undefined' && /Win/.test(navigator.platform ?? '') ? 'Show in Explorer' : 'Show in Finder');
+const finder = () => (typeof navigator !== 'undefined' && /Win/.test(navigator.platform ?? '') ? tr('memory.showInExplorer') : tr('memory.showInFinder'));
 
 export function DocumentsPane({ client }: { client: SessionClient }) {
   const [view, setView] = useState<DocumentsView | null | 'off' | 'error'>(null);
@@ -38,7 +38,7 @@ export function DocumentsPane({ client }: { client: SessionClient }) {
 
   async function setOn(p: DocProject, enabled: boolean, quiet = false) {
     const r = await req('PUT', DOCUMENT_SOURCES_PATH, { kind: 'project', refId: p.id, enabled }).catch(() => null);
-    if (!r || r.status !== 200) { setToast({ id: Date.now(), text: 'Not changed. Try again.', undo: false }); return; }
+    if (!r || r.status !== 200) { setToast({ id: Date.now(), text: tr('memory.notChangedTryAgain'), undo: false }); return; }
     await load();
     if (quiet) return;
     undo.current = () => void setOn(p, !enabled, true);

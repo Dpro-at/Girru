@@ -57,5 +57,17 @@
   "save": "Save",
   "selectAMessagingService": "Select a messaging service",
   "chooseAServiceToSet": "Choose a service to set up its key and who may write.",
-  "channelConfiguration": "{label} configuration"
+  "channelConfiguration": "{label} configuration",
+  "notSetUp": "Not set up",
+  "stateOn": "On",
+  "offSetUp": "Off · set up",
+  "liveConnected": "Connected",
+  "liveConnecting": "Connecting…",
+  "liveReconnecting": "Reconnecting…",
+  "liveConnectionError": "Connection error",
+  "liveDisconnected": "Disconnected",
+  "turnOffLabel": "Turn off {label}",
+  "turnOnLabel": "Turn on {label}",
+  "disableLabel": "Disable {label}",
+  "enableLabel": "Enable {label}"
 }

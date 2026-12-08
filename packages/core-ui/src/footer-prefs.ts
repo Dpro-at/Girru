@@ -31,12 +31,12 @@ export class FooterController{
   const before=this.#state.prefs,seq=++this.#seq;
   this.#publish({prefs:footerPrefs({...before,...change}) as FooterPrefs,undo:before,notice});
   try{const r=await this.client.request({method:'PUT',path:FOOTER_PATH,body:change} as never);if(r.status!==200)throw Error();if(seq===this.#seq)this.#publish({prefs:(r.body as {footer:FooterPrefs}).footer});}
-  catch{if(seq===this.#seq)this.#publish({prefs:before,undo:null,notice:'The footer change was not saved.'});}
+  catch{if(seq===this.#seq)this.#publish({prefs:before,undo:null,notice:tr('footer.theFooterChangeWasNotSaved')});}
  }
- toggle(id:FooterSection){const {hidden}=this.#state.prefs,on=hidden.includes(id);void this.change({hidden:on?hidden.filter(x=>x!==id):[...hidden,id]},`${footerSections[id].label} ${on?'shown':'hidden'}`);}
- move(id:FooterSection,before:FooterSection|null){if(id===before)return;const order=this.#state.prefs.order.filter(x=>x!==id),at=before?order.indexOf(before):order.length;order.splice(at<0?order.length:at,0,id);void this.change({order},`${footerSections[id].label} moved`);}
- restore(){const u=usualFooter();void this.change({order:u.order,hidden:u.hidden,iconsOnly:u.iconsOnly,approvalsWhenWaiting:u.approvalsWhenWaiting},'The usual footer is back');}
- undo(){const u=this.#state.undo;if(!u)return;void this.change({order:u.order,hidden:u.hidden,iconsOnly:u.iconsOnly,approvalsWhenWaiting:u.approvalsWhenWaiting},'Undone').then(()=>this.#publish({undo:null}));}
+ toggle(id:FooterSection){const {hidden}=this.#state.prefs,on=hidden.includes(id);void this.change({hidden:on?hidden.filter(x=>x!==id):[...hidden,id]},on?tr('footer.sectionShown',{label:footerSections[id].label}):tr('footer.sectionHidden',{label:footerSections[id].label}));}
+ move(id:FooterSection,before:FooterSection|null){if(id===before)return;const order=this.#state.prefs.order.filter(x=>x!==id),at=before?order.indexOf(before):order.length;order.splice(at<0?order.length:at,0,id);void this.change({order},tr('footer.sectionMoved',{label:footerSections[id].label}));}
+ restore(){const u=usualFooter();void this.change({order:u.order,hidden:u.hidden,iconsOnly:u.iconsOnly,approvalsWhenWaiting:u.approvalsWhenWaiting},tr('footer.theUsualFooterIsBack'));}
+ undo(){const u=this.#state.undo;if(!u)return;void this.change({order:u.order,hidden:u.hidden,iconsOnly:u.iconsOnly,approvalsWhenWaiting:u.approvalsWhenWaiting},tr('footer.undone')).then(()=>this.#publish({undo:null}));}
  clearNotice(){if(this.#state.notice)this.#publish({notice:''});}
 }
 

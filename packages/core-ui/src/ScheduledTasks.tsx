@@ -8,14 +8,14 @@ import {UiIcon} from './ui-icons';
 import { tr } from './i18n';
 type Job={id:string;name:string;description?:string;responsibility?:string;cronExpression:string;actionType:string;enabled:boolean;lastRun:string|null;nextRun:string|null};
 type Run={success:boolean;executedAt:string|null;duration:number|null};
-const kinds:Record<string,string>={'execute-skill':'Skill','send-message':'Message delivery','api-call':'Service request','run-workflow':'Workflow','evolve-agent':'Agent review','memory-job':'Memory maintenance',custom:'Workspace job'};
-export const scheduleTitle=(job:Pick<Job,'name'>)=>/^memory-weekly-summary-/.test(job.name)?'Weekly memory summary':/^memory-retention-/.test(job.name)?'Memory retention':/^agent-evolution-/.test(job.name)?'Agent review':/^memory-trash-/.test(job.name)?'Empty memory Trash':job.name;
-const when=(value:string|null)=>value?new Date(value).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}):'Not reported';
+const kinds:Record<string,string>={'execute-skill':'schedule.kindSkill','send-message':'schedule.kindMessageDelivery','api-call':'schedule.kindServiceRequest','run-workflow':'schedule.kindWorkflow','evolve-agent':'schedule.kindAgentReview','memory-job':'schedule.kindMemoryMaintenance',custom:'schedule.workspaceJob'};
+export const scheduleTitle=(job:Pick<Job,'name'>)=>/^memory-weekly-summary-/.test(job.name)?tr('schedule.titleWeeklyMemorySummary'):/^memory-retention-/.test(job.name)?tr('schedule.titleMemoryRetention'):/^agent-evolution-/.test(job.name)?tr('schedule.kindAgentReview'):/^memory-trash-/.test(job.name)?tr('schedule.titleEmptyMemoryTrash'):job.name;
+const when=(value:string|null)=>value?new Date(value).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}):tr('schedule.notReported');
 export function scheduleLabel(expression:string){
- if(expression==='* * * * *')return 'Every minute';
- const interval=/^\*\/(\d+) \* \* \* \*$/.exec(expression);if(interval)return `Every ${interval[1]} minutes`;
- const daily=/^(\d{1,2}) (\d{1,2}) \* \* \*$/.exec(expression);if(daily)return `Daily at ${daily[2].padStart(2,'0')}:${daily[1].padStart(2,'0')}`;
- return 'Custom schedule';
+ if(expression==='* * * * *')return tr('schedule.everyMinute');
+ const interval=/^\*\/(\d+) \* \* \* \*$/.exec(expression);if(interval)return tr('schedule.everyMinutes',{count:Number(interval[1])});
+ const daily=/^(\d{1,2}) (\d{1,2}) \* \* \*$/.exec(expression);if(daily)return tr('schedule.dailyAt',{time:`${daily[2].padStart(2,'0')}:${daily[1].padStart(2,'0')}`});
+ return tr('schedule.customSchedule');
 }
 const typing=(t:EventTarget|null)=>t instanceof HTMLElement&&(t.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(t.tagName));
 /**
@@ -65,7 +65,7 @@ export function ScheduledJobInspector({client,jobId,active=true,onChanged,onOpen
   {error&&<p role="alert">{error}</p>}{notice&&<p role="status" className="schedule-notice">{notice}{undo&&<button onClick={()=>void action(undo.id,undo.enabled?'enable':'disable',true)} disabled={busy}>{tr('schedule.undoAction')} <kbd>⌘Z</kbd></button>}</p>}
   {detailError?<p role="alert">{tr('schedule.thisScheduleCouldNotBe')}</p>:!detail?<p role="status">{tr('schedule.loadingSchedule')}</p>:<>
    <p className="runs-insp-kind">{tr('schedule.systemJob')} {detail.enabled?tr('schedule.on'):tr('schedule.paused')}</p><h3>{scheduleTitle(detail)}</h3>
-   <dl className="runs-facts"><dt>{tr('schedule.whatItDoes')}</dt><dd>{detail.description||kinds[detail.actionType]||tr('schedule.workspaceJob')}</dd><dt>{tr('schedule.doneBy')}</dt><dd>{detail.responsibility??tr('schedule.workspaceService')}</dd><dt>{tr('schedule.when')}</dt><dd>{scheduleLabel(detail.cronExpression)}{detail.enabled?tr('schedule.next2', { when: String(when(detail.nextRun)) }):tr('schedule.paused2')}</dd><dt>{tr('schedule.last')}</dt><dd>{when(detail.lastRun)}</dd><dt>{tr('schedule.allowed2')}</dt><dd>{access.permission==='authorized'?tr('schedule.yesByYourCode'):access.permission==='authorization_required'?tr('schedule.notYetNeedsYourOk'):access.permission==='not_required'?tr('schedule.noOkNeeded'):access.phase==='unavailable'?tr('schedule.couldNotCheck'):tr('schedule.checking')}</dd></dl>
+   <dl className="runs-facts"><dt>{tr('schedule.whatItDoes')}</dt><dd>{detail.description||tr(kinds[detail.actionType]||'schedule.workspaceJob')}</dd><dt>{tr('schedule.doneBy')}</dt><dd>{detail.responsibility??tr('schedule.workspaceService')}</dd><dt>{tr('schedule.when')}</dt><dd>{scheduleLabel(detail.cronExpression)}{detail.enabled?tr('schedule.next2', { when: String(when(detail.nextRun)) }):tr('schedule.paused2')}</dd><dt>{tr('schedule.last')}</dt><dd>{when(detail.lastRun)}</dd><dt>{tr('schedule.allowed2')}</dt><dd>{access.permission==='authorized'?tr('schedule.yesByYourCode'):access.permission==='authorization_required'?tr('schedule.notYetNeedsYourOk'):access.permission==='not_required'?tr('schedule.noOkNeeded'):access.phase==='unavailable'?tr('schedule.couldNotCheck'):tr('schedule.checking')}</dd></dl>
    {access.permission==='authorization_required'&&<p className="fine-print">{tr('schedule.runningItNeedsYourOk')}</p>}{access.phase==='unavailable'&&<p className="fine-print">{tr('schedule.theRunPermissionCouldNot')}</p>}
    <section className="runs-sect"><h4>{tr('schedule.lastRuns')}</h4>{lastRuns??(!history?.length?<p className="fine-print">{tr('schedule.noRunsYet')}</p>:<ol className="schedule-history">{history.map((run,i)=><li key={i}><span className="st-state" data-state={run.success?'ready':'warn'}><i aria-hidden="true"/>{run.success?tr('schedule.done'):tr('schedule.didNotFinish')}</span><time>{when(run.executedAt)}</time>{run.duration!==null&&<small>{(run.duration/1000).toLocaleString(undefined,{maximumFractionDigits:1})} s</small>}</li>)}</ol>)}</section>
    <details className="runs-tech"><summary><UiIcon name="chevron" size={11}/>{tr('schedule.technicalDetails')}</summary><code>{detail.cronExpression}</code>{scheduleTitle(detail)!==detail.name&&<p>{detail.name}</p>}<p className="fine-print">{tr('schedule.timesFollowTheServerS')}</p></details>

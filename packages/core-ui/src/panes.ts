@@ -32,7 +32,7 @@ export type PanesState = Readonly<{
 }>;
 
 const record = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
-const reason = (status: number, body: unknown) => record(body) && body.code === 'no_folder' ? 'This project has no folder.' : status === 404 ? 'Not found.' : status === 400 ? 'That path cannot be opened.' : 'Could not load it.';
+const reason = (status: number, body: unknown) => record(body) && body.code === 'no_folder' ? tr('shell.thisProjectHasNoFolder') : status === 404 ? tr('shell.notFound') : status === 400 ? tr('shell.thatPathCannotBeOpened') : tr('shell.couldNotLoadIt');
 
 /** Read-only views of the active project's folder: git changes, diffs, folders and files. */
 export class PanesController {

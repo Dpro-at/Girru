@@ -4,6 +4,7 @@
 // new / keep old / keep both (POST …/decide with the review hash of what was
 // shown); other proposals are approved or rejected with their review hash;
 // links are approved or rejected. Bulk actions skip conflicts (one by one).
+import { tr } from './i18n';
 import { Store, codeOf, drawerName, oneLine, agentLabel } from './memory-store';
 import type { Requester } from './memory-store';
 import { parseProposal } from './memory';
@@ -32,8 +33,17 @@ export type ReviewState = Readonly<{
   routine: RoutinePreview | null;
 }>;
 
-export const FILTERS: ReadonlyArray<[ReviewFilter, string]> = [['all', 'All'], ['important', 'Important'], ['conflict', 'Conflicts'], ['link', 'New links'], ['imported', 'Imported'], ['file', 'File edits'], ['agent', 'Agent changes']];
-export const KIND_WORD: Record<ReviewKind, string> = { conflict: 'Conflict', important: 'Important', agent: 'Agent change', imported: 'Imported', file: 'File edit', link: 'Link' };
+/** A filter id with its shown label (read in the current language each time). */
+const labelled = (id: ReviewFilter, key: string): [ReviewFilter, string] => { const t: [ReviewFilter, string] = [id, '']; Object.defineProperty(t, 1, { get: () => tr(key), enumerable: true }); return t; };
+export const FILTERS: ReadonlyArray<[ReviewFilter, string]> = [labelled('all', 'memory-review-text.filterAll'), labelled('important', 'memory-review-text.filterImportant'), labelled('conflict', 'memory-review-text.filterConflicts'), labelled('link', 'memory-review-text.filterNewLinks'), labelled('imported', 'memory-review-text.filterImported'), labelled('file', 'memory-review-text.filterFileEdits'), labelled('agent', 'memory-review-text.filterAgentChanges')];
+export const KIND_WORD: Record<ReviewKind, string> = {
+  get conflict() { return tr('memory-review-text.kindConflict'); },
+  get important() { return tr('memory-review-text.kindImportant'); },
+  get agent() { return tr('memory-review-text.kindAgent'); },
+  get imported() { return tr('memory-review-text.kindImported'); },
+  get file() { return tr('memory-review-text.kindFile'); },
+  get link() { return tr('memory-review-text.kindLink'); },
+};
 const ORDER: ReviewKind[] = ['conflict', 'important', 'agent', 'link', 'file', 'imported'];
 
 /** Conflicts; important new facts (learned, or saved by an agent); agent edits and forgets; imports; file edits. */
@@ -62,7 +72,8 @@ export function proposalText(p: Proposal): string {
   const c = p.changes[0];
   if (!c) return p.note ?? '';
   const text = 'after' in c ? c.after.content : c.before.content;
-  return (c.op === 'delete' ? 'Forget: ' : '') + oneLine(text) + (p.changes.length > 1 ? ` (+${p.changes.length - 1} more)` : '');
+  const line = c.op === 'delete' ? tr('memory-review-text.forgetText', { text: oneLine(text) }) : oneLine(text);
+  return p.changes.length > 1 ? tr('memory-review-text.withMore', { text: line, count: p.changes.length - 1 }) : line;
 }
 const linkText = (l: GraphLink) => `${l.from.name} — ${l.type.replace(/_/g, ' ')} → ${l.to.name}`;
 
@@ -93,13 +104,13 @@ export class MemoryReviewController extends Store<ReviewState> {
   /** A group's name: a drawer, a department or an agent. */
   groupName(key: string): string {
     const s = this.getSnapshot();
-    if (s.groupBy === 'agent') return key.startsWith('agent:') ? agentLabel(key, s.agents) : key === 'owner' || key === 'you' ? 'You' : key;
-    if (s.groupBy === 'department') return key === 'company' ? 'Company (no project)' : key.replace(/^department:/, '');
-    return key === 'company' ? 'Company' : this.where(key);
+    if (s.groupBy === 'agent') return key.startsWith('agent:') ? agentLabel(key, s.agents) : key === 'owner' || key === 'you' ? tr('memory-review-text.you') : key;
+    if (s.groupBy === 'department') return key === 'company' ? tr('memory-review-text.companyNoProject') : key.replace(/^department:/, '');
+    return key === 'company' ? tr('memory-review-text.company') : this.where(key);
   }
   /** A drawer in plain words: "About you", "Projects · Flowxtra" (the project's name, not its id). */
   where(drawerId: string): string {
-    if (drawerId.startsWith('project:')) { const name = this.getSnapshot().projects[drawerId.slice(8)]; if (name) return `Projects · ${name}`; }
+    if (drawerId.startsWith('project:')) { const name = this.getSnapshot().projects[drawerId.slice(8)]; if (name) return tr('memory-review-text.projectsOf', { name }); }
     return drawerName(drawerId);
   }
   /** A project's name from its drawer ("project:<slug>"), when known. */
@@ -117,8 +128,8 @@ export class MemoryReviewController extends Store<ReviewState> {
     this.publish({ busy: true, notice: undefined, result: undefined });
     try {
       const r = await this.req('POST', '/api/memory/proposals/accept-routine/preview', body);
-      this.publish({ busy: false, ...(r.status === 200 ? { routine: r.body as RoutinePreview } : { notice: 'The routine list could not be made.' }) });
-    } catch { this.publish({ busy: false, notice: 'The routine list could not be made (no connection).' }); }
+      this.publish({ busy: false, ...(r.status === 200 ? { routine: r.body as RoutinePreview } : { notice: tr('memory-review-text.routineFailed') }) });
+    } catch { this.publish({ busy: false, notice: tr('memory-review-text.routineOffline') }); }
   }
   cancelRoutine() { this.publish({ routine: null }); }
   /** Step 2: approves exactly the previewed routine facts (the server stops when the list changed). */
@@ -129,13 +140,13 @@ export class MemoryReviewController extends Store<ReviewState> {
     try {
       const body = { ...(p.filter.scope ? { scope: p.filter.scope } : {}), ...(p.filter.agent ? { agent: p.filter.agent } : {}), expectedPreviewHash: p.previewHash, confirm: true };
       const r = await this.req('POST', '/api/memory/proposals/accept-routine', body);
-      if (r.status !== 200) { this.publish({ busy: false, routine: null, notice: codeOf(r) === 'preview_changed' ? 'The waiting list changed. Look again before accepting.' : 'Nothing was accepted.' }); return; }
+      if (r.status !== 200) { this.publish({ busy: false, routine: null, notice: codeOf(r) === 'preview_changed' ? tr('memory-review-text.routineChanged') : tr('memory-review-text.nothingAccepted') }); return; }
       const x = r.body as { approved: string[]; skipped: Array<{ id: string }> };
-      this.publish({ busy: false, routine: null, result: `${x.approved.length} routine ${x.approved.length === 1 ? 'fact' : 'facts'} accepted${x.skipped.length ? `; ${x.skipped.length} skipped (changed meanwhile)` : ''}.` });
+      this.publish({ busy: false, routine: null, result: x.skipped.length ? tr('memory-review-text.routineAcceptedSkipped', { count: x.approved.length, skipped: x.skipped.length }) : tr('memory-review-text.routineAccepted', { count: x.approved.length }) });
       this.onChanged();
       await this.load();
       if (this.getSnapshot().groupBy !== 'kind') await this.setGroupBy(this.getSnapshot().groupBy);
-    } catch { this.publish({ busy: false, notice: 'The result is unknown (no connection). Load the list again.' }); }
+    } catch { this.publish({ busy: false, notice: tr('memory-review-text.routineUnknown') }); }
   }
   count(f: ReviewFilter) { const s = this.getSnapshot(); return f === 'all' ? s.items.length : s.items.filter(i => i.kind === f).length; }
 
@@ -151,7 +162,7 @@ export class MemoryReviewController extends Store<ReviewState> {
         this.read<{ projects?: Array<{ slug: string; name: string; archived?: boolean; mergedInto?: string | null; trashedAt?: string; notProject?: boolean }> }>('/api/memory/scopes/tree'),
       ]);
       if (t !== this.#ticket) return;
-      if (p.status !== 200) { this.publish({ phase: 'error', notice: p.status === 401 || p.status === 403 ? 'Only the owner reviews memory.' : 'The review list could not be loaded.' }); return; }
+      if (p.status !== 200) { this.publish({ phase: 'error', notice: p.status === 401 || p.status === 403 ? tr('memory-review-text.ownerOnly') : tr('memory-review-text.loadFailed') }); return; }
       const proposals = (p.body as { proposals: ReviewItem['summary'][] }).proposals.filter((x): x is NonNullable<ReviewItem['summary']> => !!x && x.status === 'pending');
       const items: ReviewItem[] = [
         ...proposals.map(x => ({ key: `p:${x.id}`, kind: kindOf(x), id: x.id, drawerId: x.drawerId, agent: x.agentId, createdAt: x.createdAt, summary: x })),
@@ -170,7 +181,7 @@ export class MemoryReviewController extends Store<ReviewState> {
       if (open && open !== s.open) void this.openItem(open);
       else if (open && !this.getSnapshot().detail) void this.openItem(open);
       void this.loadTexts(t, items.filter(i => i.summary && !texts[i.key]));
-    } catch { this.publish({ phase: 'error', notice: 'The review list could not be loaded (no connection).' }); }
+    } catch { this.publish({ phase: 'error', notice: tr('memory-review-text.loadOffline') }); }
   }
 
   /** Each proposal's text, six at a time (the list shows "…" until then). */
@@ -206,7 +217,7 @@ export class MemoryReviewController extends Store<ReviewState> {
     this.publish({ detailBusy: true, detail: null });
     const p = await this.proposal(item.id);
     if (this.getSnapshot().open !== key) return;
-    this.publish({ detailBusy: false, detail: p, ...(p ? { texts: { ...this.getSnapshot().texts, [key]: proposalText(p) } } : { notice: 'This item could not be read. It may have been decided elsewhere.' }) });
+    this.publish({ detailBusy: false, detail: p, ...(p ? { texts: { ...this.getSnapshot().texts, [key]: proposalText(p) } } : { notice: tr('memory-review-text.itemUnreadable') }) });
   }
   /** J / K: next or previous item in the shown list. */
   step(delta: 1 | -1) {
@@ -245,11 +256,11 @@ export class MemoryReviewController extends Store<ReviewState> {
       const c = d.changes[0];
       if (edited && c && c.op === 'update' && edited !== c.after.content) {
         const e = await this.req('PUT', `/api/memory/${c.id}`, { content: edited });
-        if (e.status !== 200) { this.publish({ busy: false }); this.done(key, 'Kept the new fact, but your edit was not saved. Edit it in the explorer.'); return; }
+        if (e.status !== 200) { this.publish({ busy: false }); this.done(key, tr('memory-review-text.keptNewEditLost')); return; }
       }
       this.publish({ busy: false });
-      this.done(key, res.decision === 'keep_new' ? (edited ? 'Kept the new fact with your edit.' : 'Kept the new fact; the old one stays in the topic history.') : res.decision === 'keep_old' ? 'Kept the old fact.' : 'Kept both.');
-    } catch { this.publish({ busy: false, notice: 'The decision has an unknown outcome (no connection). Load the list again.' }); }
+      this.done(key, res.decision === 'keep_new' ? (edited ? tr('memory-review-text.keptNewEdited') : tr('memory-review-text.keptNew')) : res.decision === 'keep_old' ? tr('memory-review-text.keptOld') : tr('memory-review-text.keptBoth'));
+    } catch { this.publish({ busy: false, notice: tr('memory-review-text.decisionUnknown') }); }
   }
 
   /** Approve or reject the open proposal or link. */
@@ -260,7 +271,7 @@ export class MemoryReviewController extends Store<ReviewState> {
     this.publish({ busy: true, notice: undefined });
     const ok = await this.decideOne(item, action, item.summary ? s.detail?.reviewHash : undefined);
     this.publish({ busy: false });
-    if (ok === true) this.done(item.key, action === 'approve' ? 'Approved and saved.' : 'Rejected; nothing changed.');
+    if (ok === true) this.done(item.key, action === 'approve' ? tr('memory-review-text.approved') : tr('memory-review-text.rejected'));
     else this.publish({ notice: ok });
   }
 
@@ -268,13 +279,13 @@ export class MemoryReviewController extends Store<ReviewState> {
     try {
       if (item.link) {
         const r = await this.req('POST', `/api/memory/graph/links/${encodeURIComponent(item.id)}/${action}`);
-        return r.status === 200 ? true : 'The link was not changed.';
+        return r.status === 200 ? true : tr('memory-review-text.linkNotChanged');
       }
       const hash = reviewHash ?? item.summary?.reviewHash;
-      if (!hash) return 'Open the item first.';
+      if (!hash) return tr('memory-review-text.openFirst');
       const r = await this.req('POST', `/api/memory/proposals/${encodeURIComponent(item.id)}/${action}`, { expectedReviewHash: hash });
       return r.status === 200 ? true : decisionNotice(codeOf(r));
-    } catch { return 'No connection: the outcome is unknown.'; }
+    } catch { return tr('memory-review-text.noConnectionUnknown'); }
   }
 
   /**
@@ -304,22 +315,22 @@ export class MemoryReviewController extends Store<ReviewState> {
     let done = 0, failed = 0;
     for (const i of doable) { if ((await this.decideOne(i, action)) === true) done++; else failed++; }
     const skipped = chosen.length - doable.length;
-    this.publish({ busy: false, checked: [], result: `${done} ${action === 'approve' ? 'approved' : 'rejected'}.${failed ? ` ${failed} could not be decided (changed since you opened them?).` : ''}${skipped ? ` ${skipped} conflicts skipped: decide each one.` : ''}` });
+    this.publish({ busy: false, checked: [], result: [action === 'approve' ? tr('memory-review-text.bulkApproved', { count: done }) : tr('memory-review-text.bulkRejected', { count: done }), failed ? tr('memory-review-text.bulkFailed', { count: failed }) : '', skipped ? tr('memory-review-text.bulkSkipped', { count: skipped }) : ''].filter(Boolean).join(' ') });
     await this.load();
     this.onChanged();
   }
   label(i: ReviewItem): string {
-    if (i.link) return 'Map';
+    if (i.link) return tr('memory-review-text.map');
     return `${this.where(i.drawerId)} · ${agentLabel(i.agent, this.getSnapshot().agents)}`;
   }
 }
 
 export function decisionNotice(code: string | undefined): string {
   switch (code) {
-    case 'already_decided': return 'Already decided (maybe in another window).';
-    case 'stale': return 'The memory changed since this was proposed. It can no longer be applied as shown.';
-    case 'review_changed': return 'The item changed since you opened it. Read it again.';
-    case 'review_hash_required': return 'Open the item first.';
-    default: return 'The decision was not saved.';
+    case 'already_decided': return tr('memory-review-text.alreadyDecided');
+    case 'stale': return tr('memory-review-text.stale');
+    case 'review_changed': return tr('memory-review-text.reviewChanged');
+    case 'review_hash_required': return tr('memory-review-text.openFirst');
+    default: return tr('memory-review-text.decisionNotSaved');
   }
 }

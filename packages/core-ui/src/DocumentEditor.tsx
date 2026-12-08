@@ -11,7 +11,7 @@ type Props={title:string;files:EditorFile[];onChange:(id:string,text:string)=>vo
 export type AskAgent={agents:{id:string;name:string}[];agentId?:string;run:(agentId:string,request:string,text:string)=>Promise<{text:string;note:string}|{error:string}>};
 /** Shared local-draft editor. Saving a draft never publishes it to agents. `inline` shows it inside a page instead of a window of its own.
  * `onSave` (CH6 Change the task…): the header offers Cancel and a Save button (also ⌘S); `note` replaces the draft wording. */
-export function DocumentEditor({title,files,onChange,onClose,maxLength=30000,inline=false,onSave,saveLabel='Save',note,message,banner,footer,leaf,ask}:Props){
+export function DocumentEditor({title,files,onChange,onClose,maxLength=30000,inline=false,onSave,saveLabel=tr('files.save'),note,message,banner,footer,leaf,ask}:Props){
  const [asking,setAsking]=useState(false);
  const dialog=useRef<HTMLDialogElement>(null),input=useRef<HTMLDivElement>(null),sourcePane=useRef<HTMLDivElement>(null),findInput=useRef<HTMLInputElement>(null);
  const [fileId,setFileId]=useState(files[0]?.id??''),[mode,setMode]=useState<'split'|'source'|'preview'>(inline?'preview':'split'),[finding,setFinding]=useState(false),[query,setQuery]=useState(''),[replacement,setReplacement]=useState(''),[notice,setNotice]=useState('');
@@ -72,8 +72,8 @@ export function MarkdownDocument({text,leaf}:{text:string;leaf?:Leaf}){
 function AskPanel({ask,text,apply,onClose}:{ask:AskAgent;text:string;apply:(value:string)=>void;onClose:()=>void}){
  const [agentId,setAgentId]=useState(ask.agentId??ask.agents[0]?.id??''),[request,setRequest]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null);
  const [proposal,setProposal]=useState<{hunks:Hunk[];note:string;state:Array<'open'|'accepted'|'discarded'|'gone'>}|null>(null);
- const name=ask.agents.find(a=>a.id===agentId)?.name??'the agent';
- async function run(){if(!request.trim()||!agentId||busy)return;setBusy(true);setError(null);const r=await ask.run(agentId,request.trim(),text).catch(()=>({error:'The agent could not answer. Try again.'}));setBusy(false);
+ const name=ask.agents.find(a=>a.id===agentId)?.name??tr('files.theAgent');
+ async function run(){if(!request.trim()||!agentId||busy)return;setBusy(true);setError(null);const r=await ask.run(agentId,request.trim(),text).catch(()=>({error:tr('files.theAgentCouldNotAnswer')}));setBusy(false);
   if('error' in r){setError(r.error);return;}const hunks=lineHunks(text,r.text);if(!hunks.length){setError(tr('files.proposedNoChange', { name: String(name) }));setProposal(null);return;}setProposal({hunks,note:r.note,state:hunks.map(()=>'open')});}
  function decide(i:number,accept:boolean,current=text):string{if(!proposal)return current;let next=current;const state=[...proposal.state];if(accept){const out=applyHunk(current,proposal.hunks[i]);if(out===null)state[i]='gone';else{next=out;state[i]='accepted';}}else state[i]='discarded';setProposal({...proposal,state});return next;}
  function all(accept:boolean){if(!proposal)return;let cur=text;const state=[...proposal.state];proposal.hunks.forEach((h,i)=>{if(state[i]!=='open')return;if(accept){const out=applyHunk(cur,h);if(out===null)state[i]='gone';else{cur=out;state[i]='accepted';}}else state[i]='discarded';});setProposal({...proposal,state});if(cur!==text)apply(cur);}

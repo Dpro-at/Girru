@@ -17,26 +17,26 @@ export type Status = {/** CP16 A: computers of this account this one does not tr
 /** Plain words for the account service's answers (one name per thing; never a code on screen). */
 export function computerAccountWords(code: string) {
   const words: Record<string, string> = {
-    account_link_google_locally_first: 'First link Google to your Girru account in Settings › Account, then try again.',
-    account_local_verification_refused: 'That code was not right. Try again.',
-    account_flow_session_changed: 'The sign-in took too long. Start again.',
-    account_flow_not_ready: 'Google has not finished yet. Wait a moment.',
-    account_twofactor_code_wrong: 'That code was not right. Try again.',
-    account_join_paused: 'Several computers were stopped just now, so allowing is paused for a while. If someone else has your Google sign-in, change your password.',
-    account_join_number_wrong: 'The number did not match, so it was stopped. Nothing was sent. If it was you, start again on that computer.',
-    account_twofactor_wait: 'Too many wrong codes. Wait 15 minutes, then try again.',
-    account_twofactor_off: 'Two-step sign-in is not on for your Dpro account. Say Yes on one of your other computers instead.',
-    account_twofactor_unavailable: 'Two-step sign-in is not available on this Dpro service yet.',
-    account_fresh_google_required: 'For safety, sign in with Google again on this computer, then try again.',
-    account_key_comparison_changed: 'The codes did not match, or the request ended. Start again on the new computer.',
-    account_device_unavailable: 'That request has ended.',
-    account_pairing_taken: 'Another of your computers is already answering this request.',
-    account_device_pending: 'This computer is still waiting to be added.',
-    account_twofactor_locked: 'Too many wrong codes today. Add this computer with a Yes on one of your other computers instead.',
-    account_desktop_required: 'Open the Girru app on this computer to add it. A browser window can’t keep the computer’s key safe.',
-    account_local_desktop_required: 'Open the Girru app on this computer to add it.',
+    account_link_google_locally_first: 'computer-join.accountLinkGoogleLocallyFirst',
+    account_local_verification_refused: 'computer-join.accountLocalVerificationRefused',
+    account_flow_session_changed: 'computer-join.accountFlowSessionChanged',
+    account_flow_not_ready: 'computer-join.accountFlowNotReady',
+    account_twofactor_code_wrong: 'computer-join.accountTwofactorCodeWrong',
+    account_join_paused: 'computer-join.accountJoinPaused',
+    account_join_number_wrong: 'computer-join.accountJoinNumberWrong',
+    account_twofactor_wait: 'computer-join.accountTwofactorWait',
+    account_twofactor_off: 'computer-join.accountTwofactorOff',
+    account_twofactor_unavailable: 'computer-join.accountTwofactorUnavailable',
+    account_fresh_google_required: 'computer-join.accountFreshGoogleRequired',
+    account_key_comparison_changed: 'computer-join.accountKeyComparisonChanged',
+    account_device_unavailable: 'computer-join.accountDeviceUnavailable',
+    account_pairing_taken: 'computer-join.accountPairingTaken',
+    account_device_pending: 'computer-join.accountDevicePending',
+    account_twofactor_locked: 'computer-join.accountTwofactorLocked',
+    account_desktop_required: 'computer-join.accountDesktopRequired',
+    account_local_desktop_required: 'computer-join.accountLocalDesktopRequired',
   };
-  return words[code] ?? 'That did not work. Try again in a moment.';
+  return tr(words[code] ?? 'computer-join.accountDidNotWork');
 }
 export async function call(client: SessionClient, path: string, body?: unknown) {
   const r = await client.request(body === undefined ? {method: 'GET', path} : {method: 'POST', path, body});
@@ -225,13 +225,13 @@ export function AccountTwoFactor({client}: {client: SessionClient}) {
       <QrImage text={setup.uri}/>
       <p className="fine-print">{trn('computer-join.canTScanTypeThis', { secret: setup.secret })}</p>
       <label className="phone-field"><span>{tr('computer-join.code')}</span><input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))}/></label>
-      <button type="button" className="primary" disabled={code.length !== 6} onClick={() => void act({action: 'enable', code}, 'Two-step sign-in is on.')}>{tr('computer-join.turnOn2')}</button>
+      <button type="button" className="primary" disabled={code.length !== 6} onClick={() => void act({action: 'enable', code}, tr('computer-join.twoStepSignInIsOn'))}>{tr('computer-join.turnOn2')}</button>
       {notice && <p role="status">{notice}</p>}
     </Sheet>}
     {off && <Sheet title={tr('computer-join.turnOffTwoStepSign')} onClose={() => setOff(false)}>
       <p>{tr('computer-join.newComputersWillThenJoin')}</p>
       <label className="phone-field"><span>{tr('computer-join.codeFromYourAuthenticatorApp')}</span><input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))}/></label>
-      <button type="button" className="danger" disabled={code.length !== 6} onClick={() => void act({action: 'disable', code, confirmed: true}, 'Two-step sign-in is off.')}>{tr('computer-join.turnOff2')}</button>
+      <button type="button" className="danger" disabled={code.length !== 6} onClick={() => void act({action: 'disable', code, confirmed: true}, tr('computer-join.twoStepSignInIsOff'))}>{tr('computer-join.turnOff2')}</button>
       {notice && <p role="status">{notice}</p>}
     </Sheet>}
   </section>;

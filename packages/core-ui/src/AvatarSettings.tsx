@@ -32,11 +32,12 @@ export const AVATAR_FILE_ACCEPT='.png,.jpg,.jpeg,.webp,.glb,.vrm,image/png,image
 const MB=(n:number)=>`${Math.round(n/1024/1024*10)/10} MB`;
 const encode=async(blob:Blob)=>{const bytes=new Uint8Array(await blob.arrayBuffer());let data='';for(let i=0;i<bytes.length;i+=0x8000)data+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(data);};
 /** Plain words for the kind of an avatar. */
-export function avatarKindWords(v:Pick<AvatarVersion,'kind'|'format'>){return v.kind==='model'?`3D model · ${v.format||'GLB'}`:v.kind==='layers'?'2D layers':'2D picture';}
+export function avatarKindWords(v:Pick<AvatarVersion,'kind'|'format'>){return v.kind==='model'?tr('avatar.kind3dModel',{format:v.format||'GLB'}):v.kind==='layers'?tr('avatar.n2dLayers'):tr('avatar.kind2dPicture');}
 const partWords=(p:string)=>p.replace(/_/g,' ');
 /** What a dropped or chosen file is, by its name; the backend checks the bytes again. */
 export function fileKind(name:string):'picture'|'model'|null{return /\.(png|jpe?g|webp)$/i.test(name)?'picture':/\.(glb|vrm)$/i.test(name)?'model':null;}
-const ERRORS:Record<string,string>={store_unavailable:'The Girru Store could not give this avatar now. Try again later.',not_a_picture:'Only PNG, JPEG and WebP pictures can be used.',not_a_model:'Only GLB and VRM files can be used as a 3D model.',too_large:'This file is too large.',layer_not_transparent:'Layers must be PNG or WebP pictures.',no_known_layers:'None of the pictures in this folder is named like a part (face, body, eyes_open, mouth_open …).',duplicate_part:'Two pictures in this folder are the same part.',too_many_layers:`A layer set can have up to ${AVATAR_LAYERS} pictures.`,too_many_versions:'Forget some older versions first.',not_usable_yet:'This avatar can’t be used yet.',no_avatar:'This avatar is no longer on this computer.'};
+// Getters: the words are read when shown, in the chosen language.
+const ERRORS:Record<string,string>={get store_unavailable(){return tr('avatar.errStoreUnavailable');},get not_a_picture(){return tr('avatar.errNotAPicture');},get not_a_model(){return tr('avatar.errNotAModel');},get too_large(){return tr('avatar.errTooLarge');},get layer_not_transparent(){return tr('avatar.errLayerNotTransparent');},get no_known_layers(){return tr('avatar.errNoKnownLayers');},get duplicate_part(){return tr('avatar.errDuplicatePart');},get too_many_layers(){return tr('avatar.layerSetUpToPictures',{max:String(AVATAR_LAYERS)});},get too_many_versions(){return tr('avatar.errTooManyVersions');},get not_usable_yet(){return tr('avatar.errNotUsableYet');},get no_avatar(){return tr('avatar.errNoAvatar');}};
 const when=(iso:string|null)=>{if(!iso)return '';const d=new Date(iso);if(Number.isNaN(d.getTime()))return '';const today=new Date();return d.toDateString()===today.toDateString()?d.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString(undefined,{day:'numeric',month:'short'});};
 
 /** The face of an agent: its avatar picture when it has one, else its letter. */
@@ -56,12 +57,12 @@ function usePicture(client:SessionClient,agentId:string,version:AvatarVersion|nu
 }
 
 /** Plain words for an avatar's kind, body and style (AV12 filters and rows). */
-export const GENDER_WORDS:Record<string,string>={girl:'girl',boy:'boy',none:''};
-export const FRAMING_WORDS:Record<string,string>={'full-body':'full body','half-body':'half body',head:'head'};
-export const STYLE_WORDS:Record<string,string>={'painted-3d':'Painted 3D','anime':'Anime','flat-2d':'Flat 2D','realistic':'Realistic','pixel':'Pixel'};
-const plural=(n:number,w:string)=>`${n} ${w}${n===1?'':'s'}`;
+export const GENDER_WORDS:Record<string,string>={get girl(){return tr('avatar.genderGirl');},get boy(){return tr('avatar.genderBoy');},none:''};
+export const FRAMING_WORDS:Record<string,string>={get 'full-body'(){return tr('avatar.framingFullBody');},get 'half-body'(){return tr('avatar.framingHalfBody');},get head(){return tr('avatar.framingHead');}};
+export const STYLE_WORDS:Record<string,string>={get 'painted-3d'(){return tr('avatar.stylePainted3d');},get 'anime'(){return tr('avatar.styleAnime');},get 'flat-2d'(){return tr('avatar.styleFlat2d');},get 'realistic'(){return tr('avatar.styleRealistic');},get 'pixel'(){return tr('avatar.stylePixel');}};
+const expressionCount=(n:number)=>tr('avatar.expressionCount',{count:n});
 /** "girl · half body · 6 expressions" */
-export function avatarLine(x:{gender:string;framing:string;expressions:unknown[]}){return [GENDER_WORDS[x.gender],FRAMING_WORDS[x.framing],plural(x.expressions.length,'expression')].filter(Boolean).join(' · ');}
+export function avatarLine(x:{gender:string;framing:string;expressions:unknown[]}){return [GENDER_WORDS[x.gender],FRAMING_WORDS[x.framing],expressionCount(x.expressions.length)].filter(Boolean).join(' · ');}
 
 /** Settings › Avatar (AV12). */
 export function AvatarPage({client,onOpenChat}:{client:SessionClient;/** AV15: open a chat in Chat (Make your own…). */onOpenChat?:(conversationId:string)=>void}){
@@ -77,50 +78,50 @@ export function AvatarPage({client,onOpenChat}:{client:SessionClient;/** AV15: o
   if(r.status!==200&&r.status!==201)throw Error(ERRORS[String(b.code)]??(typeof b.message==='string'?b.message:'The avatar could not be changed. Try again.'));
   const s=(('versions' in b)?b:b.status) as Status;if(alive.current)setStatus(m=>({...m,[agentId]:s}));if(body)avatarChanged(agentId);return b;
  },[client]);
- useEffect(()=>{alive.current=true;void (async()=>{try{const r=await client.request({method:'GET',path:'/api/agents'} as never);if(r.status!==200)throw Error();const rows=((r.body as {agents?:{id:string;name?:string;subAgentOf?:string|null}[]}).agents??[]).filter(a=>!a.subAgentOf&&a.id!=='small-local-agent').map(a=>({id:a.id,name:a.name||'Agent'}));if(!alive.current)return;setAgents(rows);setSelected(s=>s&&rows.some(a=>a.id===s)?s:rows[0]?.id??'');await Promise.all(rows.map(a=>call(a.id).catch(()=>null)));}catch{if(alive.current){setAgents([]);setFailure('The agents could not be read.');}}})();return()=>{alive.current=false;};},[client,call]);
+ useEffect(()=>{alive.current=true;void (async()=>{try{const r=await client.request({method:'GET',path:'/api/agents'} as never);if(r.status!==200)throw Error();const rows=((r.body as {agents?:{id:string;name?:string;subAgentOf?:string|null}[]}).agents??[]).filter(a=>!a.subAgentOf&&a.id!=='small-local-agent').map(a=>({id:a.id,name:a.name||tr('avatar.agentFallback')}));if(!alive.current)return;setAgents(rows);setSelected(s=>s&&rows.some(a=>a.id===s)?s:rows[0]?.id??'');await Promise.all(rows.map(a=>call(a.id).catch(()=>null)));}catch{if(alive.current){setAgents([]);setFailure(tr('avatar.theAgentsCouldNotBeRead'));}}})();return()=>{alive.current=false;};},[client,call]);
 
  const agent=agents?.find(a=>a.id===selected)??null,st=agent?status[agent.id]:undefined;
- async function act(text:string,work:()=>Promise<void>){if(busy)return;setBusy(text);setFailure('');try{await work();}catch(e){if(alive.current)setFailure(e instanceof Error?e.message:'The avatar could not be changed.');}finally{if(alive.current)setBusy('');}}
- const undoTo=(a:Agent,previous:string|null)=>()=>void act('Undoing…',async()=>{await call(a.id,previous?{action:'use',version:previous}:{action:'remove'});});
+ async function act(text:string,work:()=>Promise<void>){if(busy)return;setBusy(text);setFailure('');try{await work();}catch(e){if(alive.current)setFailure(e instanceof Error?e.message:tr('avatar.theAvatarCouldNotBeChanged'));}finally{if(alive.current)setBusy('');}}
+ const undoTo=(a:Agent,previous:string|null)=>()=>void act(tr('avatar.undoing'),async()=>{await call(a.id,previous?{action:'use',version:previous}:{action:'remove'});});
  async function upload(a:Agent,body:Record<string,unknown>,name:string){
   const r=await call(a.id,{action:'add',...body});const v=r.version as AvatarVersion|undefined;
-  const missing=v?.missing?.length?` It can blink and talk once these are added: ${v.missing.map(partWords).join(', ')}.`:'';
-  say(`${a.name} now uses ${name}.${missing}`,undoTo(a,(r.previous as string|null)??null));
+  const missing=v?.missing?.length?' '+tr('avatar.itCanBlinkAndTalkOnce',{parts:v.missing.map(partWords).join(', ')}):'';
+  say(tr('avatar.nowUsesFile',{name:a.name,file:name})+missing,undoTo(a,(r.previous as string|null)??null));
  }
  function chooseFiles(a:Agent,files:File[]){
   if(!files.length)return;
   if(files.length>1)return void chooseLayers(a,files);
   const f=files[0],kind=fileKind(f.name);
-  if(!kind){setFailure('Choose a PNG, JPEG or WebP picture, a GLB or VRM model, or a folder of layers.');return;}
+  if(!kind){setFailure(tr('avatar.chooseAPngJpegOrWebp'));return;}
   const max=kind==='model'?AVATAR_MODEL_BYTES:AVATAR_PICTURE_BYTES;
-  if(f.size>max){setFailure(`${kind==='model'?'A 3D model':'A picture'} can be up to ${MB(max)}.`);return;}
-  void act('Adding…',async()=>{await upload(a,{kind,name:f.name.slice(0,200),data:await encode(f)},f.name);});
+  if(f.size>max){setFailure(kind==='model'?tr('avatar.modelCanBeUpTo',{size:MB(max)}):tr('avatar.pictureCanBeUpTo',{size:MB(max)}));return;}
+  void act(tr('avatar.adding'),async()=>{await upload(a,{kind,name:f.name.slice(0,200),data:await encode(f)},f.name);});
  }
  function chooseLayers(a:Agent,files:File[]){
   const pics=files.filter(f=>(/\.(png|webp)$/i.test(f.name)||f.name==='talk.json')&&!f.name.startsWith('.'));
-  if(!pics.length){setFailure('This folder has no PNG or WebP layers.');return;}
-  if(pics.length>AVATAR_LAYERS){setFailure(`A layer set can have up to ${AVATAR_LAYERS} pictures.`);return;}
-  if(pics.some(f=>f.size>AVATAR_LAYER_BYTES)){setFailure(`Each layer can be up to ${MB(AVATAR_LAYER_BYTES)}.`);return;}
-  if(pics.reduce((n,f)=>n+f.size,0)>AVATAR_LAYER_SET_BYTES){setFailure(`A layer set can be up to ${MB(AVATAR_LAYER_SET_BYTES)}.`);return;}
-  const dir=((pics[0] as File&{webkitRelativePath?:string}).webkitRelativePath||'').split('/')[0]||'Layer set';
-  void act('Adding…',async()=>{await upload(a,{kind:'layers',label:dir.slice(0,80),layers:await Promise.all(pics.map(async f=>({name:f.name.slice(0,200),data:await encode(f)})))},dir);});
+  if(!pics.length){setFailure(tr('avatar.thisFolderHasNoPngOr'));return;}
+  if(pics.length>AVATAR_LAYERS){setFailure(tr('avatar.layerSetUpToPictures',{max:String(AVATAR_LAYERS)}));return;}
+  if(pics.some(f=>f.size>AVATAR_LAYER_BYTES)){setFailure(tr('avatar.eachLayerCanBeUpTo',{size:MB(AVATAR_LAYER_BYTES)}));return;}
+  if(pics.reduce((n,f)=>n+f.size,0)>AVATAR_LAYER_SET_BYTES){setFailure(tr('avatar.layerSetCanBeUpTo',{size:MB(AVATAR_LAYER_SET_BYTES)}));return;}
+  const dir=((pics[0] as File&{webkitRelativePath?:string}).webkitRelativePath||'').split('/')[0]||tr('avatar.layerSet');
+  void act(tr('avatar.adding'),async()=>{await upload(a,{kind:'layers',label:dir.slice(0,80),layers:await Promise.all(pics.map(async f=>({name:f.name.slice(0,200),data:await encode(f)})))},dir);});
  }
- const pickFromGallery=(a:Agent,x:LibraryAvatar)=>act(x.store?`Downloading ${x.name}…`:`Getting ${x.name}…`,async()=>{const r=await call(a.id,{action:'use_library',avatar:x.id});setGallery(false);say(`${a.name} now uses ${x.name}`,undoTo(a,(r.previous as string|null)??null));});
- const VIEW_WORDS:Record<AvatarView,string>={head:'Head',half:'Half',full:'Full'};
- const showAs=(a:Agent,v:AvatarView,before:AvatarView)=>void act('Changing…',async()=>{await call(a.id,{action:'view',view:v});say(`${a.name} shows ${v==='head'?'the head':v==='half'?'half the body':'the whole body'}`,()=>void act('Undoing…',async()=>{await call(a.id,{action:'view',view:before});}));});
- const use=(a:Agent,v:AvatarVersion)=>void act('Changing…',async()=>{const r=await call(a.id,{action:'use',version:v.id});say(`${a.name} uses “${v.label}” again`,undoTo(a,(r.previous as string|null)??null));});
- const remove=(a:Agent)=>void act('Removing…',async()=>{const r=await call(a.id,{action:'remove'});say(`${a.name} shows its letter again`,undoTo(a,(r.previous as string|null)??null));});
- const forget=(a:Agent,v:AvatarVersion)=>void act('Forgetting…',async()=>{const r=await call(a.id,{action:'forget',version:v.id});const was=r.wasInUse===true;
-  say(`“${v.label}” forgotten`,()=>void act('Undoing…',async()=>{await call(a.id,{action:'bring_back',version:v.id});if(was)await call(a.id,{action:'use',version:v.id});}));setPicked('');});
+ const pickFromGallery=(a:Agent,x:LibraryAvatar)=>act(x.store?tr('avatar.downloadingName',{name:x.name}):tr('avatar.gettingName',{name:x.name}),async()=>{const r=await call(a.id,{action:'use_library',avatar:x.id});setGallery(false);say(tr('avatar.nowUsesName',{name:a.name,avatar:x.name}),undoTo(a,(r.previous as string|null)??null));});
+ const VIEW_WORDS:Record<AvatarView,string>={head:tr('avatar.viewHead'),half:tr('avatar.viewHalf'),full:tr('avatar.viewFull')};
+ const showAs=(a:Agent,v:AvatarView,before:AvatarView)=>void act(tr('avatar.changing'),async()=>{await call(a.id,{action:'view',view:v});say(v==='head'?tr('avatar.showsTheHead',{name:a.name}):v==='half'?tr('avatar.showsHalfTheBody',{name:a.name}):tr('avatar.showsTheWholeBody',{name:a.name}),()=>void act(tr('avatar.undoing'),async()=>{await call(a.id,{action:'view',view:before});}));});
+ const use=(a:Agent,v:AvatarVersion)=>void act(tr('avatar.changing'),async()=>{const r=await call(a.id,{action:'use',version:v.id});say(tr('avatar.usesVersionAgain',{name:a.name,label:v.label}),undoTo(a,(r.previous as string|null)??null));});
+ const remove=(a:Agent)=>void act(tr('avatar.removing'),async()=>{const r=await call(a.id,{action:'remove'});say(tr('avatar.showsItsLetterAgain',{name:a.name}),undoTo(a,(r.previous as string|null)??null));});
+ const forget=(a:Agent,v:AvatarVersion)=>void act(tr('avatar.forgetting'),async()=>{const r=await call(a.id,{action:'forget',version:v.id});const was=r.wasInUse===true;
+  say(tr('avatar.versionForgotten',{label:v.label}),()=>void act(tr('avatar.undoing'),async()=>{await call(a.id,{action:'bring_back',version:v.id});if(was)await call(a.id,{action:'use',version:v.id});}));setPicked('');});
  // AV15: a new normal chat "Avatar for <agent>" with the Avatar designer skill and Codex; the result is used at once, with Undo there.
- const makeOwn=(a:Agent)=>void act('Opening the chat…',async()=>{const r=await client.request({method:'POST',path:avatarPath(a.id),body:{action:'design'}} as never);const id=(r.body as {conversation?:{id?:string}}|null)?.conversation?.id;
-  if(r.status!==201||!id)throw Error('The chat could not be opened. Try again.');setGallery(false);onOpenChat?.(id);});
+ const makeOwn=(a:Agent)=>void act(tr('avatar.openingTheChat'),async()=>{const r=await client.request({method:'POST',path:avatarPath(a.id),body:{action:'design'}} as never);const id=(r.body as {conversation?:{id?:string}}|null)?.conversation?.id;
+  if(r.status!==201||!id)throw Error(tr('avatar.theChatCouldNotBeOpened'));setGallery(false);onOpenChat?.(id);});
  const agentItems=(a:Agent):MenuItem[]=>[{label:tr('avatar.change'),icon:'person',run:()=>{setSelected(a.id);setGallery(true);}},...(onOpenChat?[{label:tr('avatar.makeYourOwn'),icon:'sparkle' as const,run:()=>{setSelected(a.id);makeOwn(a);}}]:[]),'sep',{label:tr('avatar.useMyOwnFile'),icon:'upload',run:()=>{setSelected(a.id);file.current?.click();}},{label:tr('avatar.useALayerFolder'),icon:'layers',run:()=>{setSelected(a.id);folder.current?.click();}},{label:tr('avatar.versions'),icon:'history',disabled:!status[a.id]?.versions.length,run:()=>{setSelected(a.id);setVersions(true);}},'sep',{label:tr('avatar.removeTheAvatar'),icon:'close',disabled:!status[a.id]?.current,run:()=>remove(a)}];
  const versionItems=(a:Agent,v:AvatarVersion):MenuItem[]=>[{label:tr('avatar.useThisVersion'),icon:'check',disabled:st?.current?.id===v.id,run:()=>use(a,v)},'sep',{label:tr('avatar.forget'),icon:'trash',danger:true,run:()=>forget(a,v)}];
  function listKeys(e:React.KeyboardEvent){if(!agents?.length||!['ArrowDown','ArrowUp'].includes(e.key))return;e.preventDefault();const i=agents.findIndex(a=>a.id===selected),n=agents[Math.max(0,Math.min(agents.length-1,i+(e.key==='ArrowDown'?1:-1)))];setSelected(n.id);setPicked('');setVersions(false);list.current?.querySelector<HTMLButtonElement>(`[data-id="${CSS.escape(n.id)}"]`)?.focus();}
  const onDrop=(e:DragEvent)=>{e.preventDefault();setDrag(false);if(agent)chooseFiles(agent,[...e.dataTransfer.files]);};
- const sub=(a:Agent)=>{const s=status[a.id];if(!s)return 'Checking…';const c=s.current;if(!c)return 'No avatar yet';if(c.info)return `${c.info.name} · ${avatarLine(c.info)}`;
-  const n=c.kind==='layers'?(c.parts??[]).filter(p=>AVATAR_EXPRESSIONS.includes(p)).length:0;return c.kind==='layers'?`2D layers · ${plural(n,'expression')}`:avatarKindWords(c);};
+ const sub=(a:Agent)=>{const s=status[a.id];if(!s)return tr('avatar.checking');const c=s.current;if(!c)return tr('avatar.noAvatarYet');if(c.info)return `${c.info.name} · ${avatarLine(c.info)}`;
+  const n=c.kind==='layers'?(c.parts??[]).filter(p=>AVATAR_EXPRESSIONS.includes(p)).length:0;return c.kind==='layers'?`${tr('avatar.n2dLayers')} · ${expressionCount(n)}`:avatarKindWords(c);};
  const pickedV=st?.versions.find(v=>v.id===picked)??null;
  const cur=st?.current??null;
 
@@ -137,7 +138,7 @@ export function AvatarPage({client,onOpenChat}:{client:SessionClient;/** AV15: o
     <div className="vs-insp-head"><span className="vs-who"><b dir="auto">{agent.name}</b></span><span className="vs-push"><IconButton icon="more" label={tr('avatar.more')} onClick={e=>menu.at(e,agentItems(agent))}/></span></div>
     <button type="button" className="av-big" aria-label={tr('avatar.sFaceAndExpressions', { name: String(agent.name) })} title={tr('avatar.clickToSeeItsFace')} onClick={()=>setStage(true)}>
      {cur&&cur.kind!=='model'?<AvatarFace client={client} agentId={agent.id} name={agent.name} size={240} talking={trying?'preview':'quiet'} className="avatar-stage av-big-face"/>:<Face client={client} agent={agent} version={cur} size={120}/>}</button>
-    <span className="av-line">{cur?<>{cur.info?avatarLine(cur.info):sub(agent)}{cur.info&&<><br/>{STYLE_WORDS[cur.info.style]??''}{cur.kind==='layers'&&!talksFromTake(cur)?tr('avatar.blinksAndTalks'):''}</>}{talksFromTake(cur)&&<><br/>{TAKE_LINE}</>}</>:tr('avatar.noAvatarYetChooseOne')}</span>
+    <span className="av-line">{cur?<>{cur.info?avatarLine(cur.info):sub(agent)}{cur.info&&<><br/>{STYLE_WORDS[cur.info.style]??''}{cur.kind==='layers'&&!talksFromTake(cur)?tr('avatar.blinksAndTalks'):''}</>}{talksFromTake(cur)&&<><br/>{tr('avatar.takeLine')}</>}</>:tr('avatar.noAvatarYetChooseOne')}</span>
     {cur?.missing?.length?<p className="vs-warn"><UiIcon name="alert" size={15}/><span>{tr('avatar.itCanBlinkAndTalk')} {cur.missing.map(partWords).join(', ')}.</span></p>:null}
     <span className="av-actions"><button type="button" className="primary" disabled={!!busy} onClick={()=>setGallery(true)}>{busy||tr('avatar.change')}</button>
      {cur?.kind==='layers'&&<button type="button" aria-pressed={trying} onClick={()=>setTrying(v=>!v)}>{trying?tr('avatar.stop'):tr('avatar.tryTalking')}</button>}</span>
@@ -183,11 +184,11 @@ export function AvatarGallery({client,agentName,current,busy,onPick,onOwnFile,on
   <div className="avg" role="dialog" aria-modal="true" aria-label={tr('avatar.chooseAnAvatarFor', { agentName: String(agentName) })}>
    <header className="avg-head"><b>{trn('avatar.chooseAnAvatarFor2', { bdi: <bdi>{agentName}</bdi> })}</b>
     <label className="avg-search"><UiIcon name="search" size={14}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={tr('avatar.searchAvatars')} aria-label={tr('avatar.searchAvatars')}/></label>
-    <IconButton icon="close" label="Close (Esc)" onClick={()=>onClose()}/></header>
+    <IconButton icon="close" label={tr('avatar.closeEsc')} onClick={()=>onClose()}/></header>
    {!!items?.length&&<div className="avg-filters" role="toolbar" aria-label={tr('avatar.filters')}>
     <button type="button" className="avg-chip" aria-pressed={!filter.gender&&!filter.framing&&!filter.style} onClick={()=>setFilter({gender:'',framing:'',style:''})}>{tr('avatar.all')}</button>
-    {chip('gender','girl','Girls')}{chip('gender','boy','Boys')}<i className="avg-sep"/>
-    {chip('framing','half-body','Half body')}{chip('framing','full-body','Full body')}{chip('framing','head','Head')}{styles.length>1&&<i className="avg-sep"/>}
+    {chip('gender','girl',tr('avatar.chipGirls'))}{chip('gender','boy',tr('avatar.chipBoys'))}<i className="avg-sep"/>
+    {chip('framing','half-body',tr('avatar.chipHalfBody'))}{chip('framing','full-body',tr('avatar.chipFullBody'))}{chip('framing','head',tr('avatar.viewHead'))}{styles.length>1&&<i className="avg-sep"/>}
     {styles.length>1&&styles.map(s=>chip('style',s,STYLE_WORDS[s]??s))}</div>}
    <div className="avg-grid" role="listbox" aria-label={tr('avatar.avatars')}>
     {items===null?<p className="vs-muted">{tr('avatar.readingTheAvatars')}</p>
@@ -195,7 +196,7 @@ export function AvatarGallery({client,agentName,current,busy,onPick,onOwnFile,on
      :!shown.length?<p className="vs-muted">{tr('avatar.noAvatarMatchesTheseFilters')}</p>
      :shown.map(x=><button type="button" role="option" key={x.id} className="avg-card" aria-selected={chosen===x.id} disabled={!x.usable} title={x.usable?x.summary||x.name:tr('avatar.canTBeUsedYet')} onClick={()=>setChosen(x.id)} onDoubleClick={()=>x.usable&&onPick(x)}>
       <Cover client={client} id={x.id}/>
-      <span className="avg-name"><b dir="auto" title={x.name}>{x.name}</b><small>{plural(x.expressions.length,'expression')}</small></span>
+      <span className="avg-name"><b dir="auto" title={x.name}>{x.name}</b><small>{expressionCount(x.expressions.length)}</small></span>
       <small className="avg-meta">{[GENDER_WORDS[x.gender],FRAMING_WORDS[x.framing]].filter(Boolean).join(' · ')} · {x.type==='3d'?'3D':tr('avatar.n2dLayers')} · {STYLE_WORDS[x.style]??x.style}</small>
       {current===x.id&&<small className="avg-in-use">{tr('avatar.inUse')}</small>}
       {x.store&&<span className="avg-store" title={tr('avatar.fromTheGirruStoreDownloaded')} aria-label={tr('avatar.fromTheGirruStoreDownloaded2')}><UiIcon name="download" size={13}/></span>}</button>)}

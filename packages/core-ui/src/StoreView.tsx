@@ -14,7 +14,8 @@ import {SetupsPlace,SetupPage} from './StoreSetups';
 /** APPS-06 (board Apps6): the four steps of adding an app from the Girru Store. */
 /** A size in MB for the download line (one decimal under 10 MB). */
 const mb=(n:number)=>{const v=n/1048576;return `${v<10?v.toFixed(1):Math.round(v)} MB`;};
-const ADD_STEPS:[string,string][]=[['getting','Getting it from the App Store'],['checking','Checking it is exactly what was reviewed'],['setting-up','Setting it up in your data folder'],['adding','Adding its page and tools']];
+// Second value: a key, read when shown so the chosen language is used.
+const ADD_STEPS:[string,string][]=[['getting','store.addStepGetting'],['checking','store.addStepChecking'],['setting-up','store.addStepSettingUp'],['adding','store.addStepAdding']];
 const plainTable=(t:string,app:string)=>t.replace(new RegExp('^'+app.replace(/-/g,'_')+'_'),'').replace(/_/g,' ');
 import {initial} from './memory-desktop';
 import {skillTitle} from './skill-display';
@@ -24,7 +25,9 @@ export const itemName=(x:Pick<StoreItem,'name'|'source'>)=>x.source==='girru'?x.
 
 /** The Store sidebar lists only kinds (SA1 v2); categories are the row at the top of the page. */
 export type StoreKind='all'|'app'|'mcp'|'skill'|'specialty';
-export const STORE_KINDS:ReadonlyArray<[StoreKind,string,UiIconName]>=[['all','All','store'],['app','Apps','puzzle'],['mcp','MCP servers','server'],['skill','Skills','star'],['specialty','Specialties','layers']];
+/** A kind row whose label (index 1) is read when shown, in the chosen language. */
+const kindRow=(kind:StoreKind,key:string,icon:UiIconName):[StoreKind,string,UiIconName]=>{const row:[StoreKind,string,UiIconName]=[kind,'',icon];Object.defineProperty(row,1,{get:()=>tr(key),enumerable:true});return row;};
+export const STORE_KINDS:ReadonlyArray<[StoreKind,string,UiIconName]>=[kindRow('all','store.kindAll','store'),kindRow('app','store.kindApps','puzzle'),kindRow('mcp','store.kindMcpServers','server'),kindRow('skill','store.kindSkills','star'),kindRow('specialty','store.kindSpecialties','layers')];
 /** What the page shows: a kind, a category of the row ('all' for every one), and a "See all" shelf. */
 export type StoreView={kind:StoreKind;category:string;shelf:'girru'|'new'|null;local?:'claude-code'|'codex'|null;mine?:boolean;setups?:boolean};
 /** SA6: long lists draw this many rows, then the next part as you near the end (or press Show more). */
@@ -43,7 +46,7 @@ export const LOCAL_APPS:ReadonlyArray<['claude-code'|'codex',string]>=[['claude-
 export type StoreSort='new'|'az';
 export type IncludedApp='channels'|'genvr'|'trading'|'terminal'|'code'|'browser'|'security'|'marketing';
 /** Where an item comes from, in the words of its chip. */
-export const sourceChip=(x:Pick<StoreItem,'id'|'source'>)=>x.source==='girru'?(x.id.startsWith('girru:')?'Made by Girru':'Girru’s registry'):x.source==='codex'?'Codex add-on':'Claude Code add-on';
+export const sourceChip=(x:Pick<StoreItem,'id'|'source'>)=>x.source==='girru'?(x.id.startsWith('girru:')?tr('store.madeByGirru'):tr('store.girruSRegistry')):x.source==='codex'?tr('store.codexAddOn'):tr('store.claudeCodeAddOn');
 const TINT:Record<string,string>={marketing:'#E07AB0',sales:'#5FB37A',developer:'#9AA4B2',worlds:'#6FD3C7',trading:'#F0C27A',productivity:'#7AA5FF',more:'#B49AF0'};
 const ICONS=new Set<string>(['globe','chart','terminal','code','send','headset','calendar','puzzle','store','heart','briefcase','message','search','shield']);
 // CODE-STORE-01: a Girru app added from the Store (Code) opens like one that comes with Girru.
@@ -97,7 +100,7 @@ function Cover({item,size=48}:{item:StoreItem;size?:number}){
  return <span className="st-cover" style={{'--tint':TINT[item.category]??TINT.more} as never}>{url?<img src={url} alt={cover?.alt||''}/>:<StoreIcon item={item} size={size}/>}</span>;
 }
 /** STORE-LABELS-01: the price word; never "Free" for an app that has a paid plan. */
-export const priceWord=(x:{pricing?:string})=>x.pricing==='free_plan'?'Free plan':x.pricing==='paid'?'Paid':'Free';
+export const priceWord=(x:{pricing?:string})=>x.pricing==='free_plan'?tr('store.freePlan'):x.pricing==='paid'?tr('store.paid'):tr('store.free');
 /** Where it comes from, then Free or Installed (no ratings or install counts until they are real). */
 function Chips({item}:{item:StoreItem}){
  return <span className="st-chips"><span className="st-chip" data-tone={item.source}>{sourceChip(item)}</span>
@@ -132,8 +135,8 @@ export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPe
   try{const r=await change(STORE_INSTALL_PATH,{id:x.id,hash:x.hash});
    if('ok' in r&&r.job){setAdding(null);void follow(x,r.job);}
    else if('ok' in r){setAdding(null);onReload();say(tr('store.nameAdded', { name: String(itemName(x)) }),()=>void remove(x,true));}
-   else{const m=r.message||'It could not be added.';if(adding)setProblem(m);else setProgress({item:x,step:'getting',result:{ok:false,message:m}});if(r.code==='changed')onReload();}
-  }catch{const m='It could not be added. Try again.';if(adding)setProblem(m);else setProgress({item:x,step:'getting',result:{ok:false,message:m}});}finally{setBusy(false);}
+   else{const m=r.message||tr('store.itCouldNotBeAdded');if(adding)setProblem(m);else setProgress({item:x,step:'getting',result:{ok:false,message:m}});if(r.code==='changed')onReload();}
+  }catch{const m=tr('store.itCouldNotBeAddedTryAgain');if(adding)setProblem(m);else setProgress({item:x,step:'getting',result:{ok:false,message:m}});}finally{setBusy(false);}
  }
  /** An app from the Girru Store is added by a job: one line under it shows each step (no progress page). */
  async function follow(x:StoreItem,job:string){
@@ -141,7 +144,7 @@ export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPe
   for(let n=0;n<600;n++){
    await new Promise(r=>setTimeout(r,600));
    let j:StoreJob;try{j=(await client.request({method:'GET',path:storeJobPath(job)} as never)).body as StoreJob;}catch{continue;}
-   if('code' in j){setProgress(null);say('Girru lost track of adding it. Look in My apps.');return;}
+   if('code' in j){setProgress(null);say(tr('store.girruLostTrackOfAdding'));return;}
    // The result stays on the line until the owner closes it: a fading notice was easy to miss (Mohamed, 2026-11-04).
    if(j.done){if(j.ok){setMineRefresh(n=>n+1);window.dispatchEvent(new Event('girru:apps-changed'));}setProgress({item:x,step:j.step,result:{ok:!!j.ok,message:j.message||(j.ok?tr('store.nameAdded', { name: String(itemName(x)) }):tr('store.itCouldNotBeAdded'))}});onReload();return;}
    setProgress({item:x,step:j.step,received:j.received,total:j.total});
@@ -153,32 +156,32 @@ export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPe
    // APPS-06: an app that keeps data of its own asks once; Girru saves a copy first.
    if(!('ok' in r)&&r.code==='has_data'&&r.data){setRemoving({item:x,data:r.data});return;}
    setRemoving(null);onReload();
-   if('ok' in r&&x.id==='store:agent-connect'){setMineRefresh(n=>n+1);window.dispatchEvent(new Event('girru:apps-changed')); say(`Agent Connect removed. Your channel settings and history are kept.${r.restart==='auto'?' Girru starts again to finish.':' Restart Girru to finish.'}`);return;}
-   if('ok' in r&&['store:call-center','store:trading','store:browser'].includes(x.id)){setMineRefresh(n=>n+1);window.dispatchEvent(new Event('girru:apps-changed')); say(`${itemName(x)} removed. Its saved data and permissions are kept.${r.restart==='auto'?' Girru starts again to finish.':' Restart Girru to finish.'}`);return;}
-   if('ok' in r&&x.id==='girru:genvr'){setMineRefresh(n=>n+1);window.dispatchEvent(new Event('girru:apps-changed')); say(`GenVR removed. Your worlds and account connection are kept. Review agent permissions after re-adding it.${r.restart==='auto'?' Girru starts again to finish.':' Restart Girru to finish.'}`);return;}
-   if('ok' in r&&x.id==='girru:code'){say('Code removed. Your projects are not touched.');return;}
-   if('ok' in r&&(x.id.startsWith('store:')||x.id.startsWith('private:'))){if(x.id.startsWith('private:'))setMineRefresh(n=>n+1);window.dispatchEvent(new Event('girru:apps-changed')); say(`${itemName(x)} removed${r.copied?'; a copy of its data is saved':''}.${r.restart==='auto'?' Girru starts again to finish.':' It leaves when Girru starts again.'}`);return;}if(!quiet)say('ok' in r?`${itemName(x)} removed.`:r.message||'It could not be removed.','ok' in r?()=>void change(STORE_INSTALL_PATH,{id:x.id,hash:x.hash}).then(onReload):undefined);}
-  catch{say('It could not be removed. Try again.');}
+   if('ok' in r&&x.id==='store:agent-connect'){setMineRefresh(n=>n+1);window.dispatchEvent(new Event('girru:apps-changed')); say(`${tr('store.agentConnectRemoved')} ${r.restart==='auto'?tr('store.girruStartsAgainToFinish'):tr('store.restartGirruToFinish')}`);return;}
+   if('ok' in r&&['store:call-center','store:trading','store:browser'].includes(x.id)){setMineRefresh(n=>n+1);window.dispatchEvent(new Event('girru:apps-changed')); say(`${tr('store.appRemovedDataKept',{name:itemName(x)})} ${r.restart==='auto'?tr('store.girruStartsAgainToFinish'):tr('store.restartGirruToFinish')}`);return;}
+   if('ok' in r&&x.id==='girru:genvr'){setMineRefresh(n=>n+1);window.dispatchEvent(new Event('girru:apps-changed')); say(`${tr('store.genvrRemoved')} ${r.restart==='auto'?tr('store.girruStartsAgainToFinish'):tr('store.restartGirruToFinish')}`);return;}
+   if('ok' in r&&x.id==='girru:code'){say(tr('store.codeRemoved'));return;}
+   if('ok' in r&&(x.id.startsWith('store:')||x.id.startsWith('private:'))){if(x.id.startsWith('private:'))setMineRefresh(n=>n+1);window.dispatchEvent(new Event('girru:apps-changed')); say(`${r.copied?tr('store.removedNameCopySaved',{name:itemName(x)}):tr('store.removedName',{name:itemName(x)})} ${r.restart==='auto'?tr('store.girruStartsAgainToFinish'):tr('store.itLeavesWhenGirruStarts')}`);return;}if(!quiet)say('ok' in r?tr('store.removedName',{name:itemName(x)}):r.message||tr('store.itCouldNotBeRemoved'),'ok' in r?()=>void change(STORE_INSTALL_PATH,{id:x.id,hash:x.hash}).then(onReload):undefined);}
+  catch{say(tr('store.itCouldNotBeRemovedTryAgain'));}
  }
  /** SA6: a private app from a folder on this computer; checked like a Store app, never listed in the Store. */
  async function addFolder(){
   setBusy(true);setProblem('');
   try{const r=(await client.request({method:'POST',path:STORE_PRIVATE_PATH,body:{folder:folder.trim()}} as never)).body as PrivateAdd;
-   if('ok' in r){setFolderOpen(false);setFolder('');setMineRefresh(n=>n+1);window.dispatchEvent(new Event('girru:apps-changed')); say(`${r.name} added from a folder.${r.restart==='auto'?' Girru starts again to finish.':' Start Girru again to finish.'}`);}
+   if('ok' in r){setFolderOpen(false);setFolder('');setMineRefresh(n=>n+1);window.dispatchEvent(new Event('girru:apps-changed')); say(`${tr('store.addedFromAFolder',{name:String(r.name)})} ${r.restart==='auto'?tr('store.girruStartsAgainToFinish'):tr('store.startGirruAgainToFinishShort')}`);}
    else setProblem(r.message||tr('store.itCouldNotBeAdded'));
   }catch{setProblem(tr('store.itCouldNotBeAdded2'));}finally{setBusy(false);}
  }
  /** The one action of an item: Open what comes with Girru, Get what is free, read about the rest. */
  const act=(x:StoreItem)=>{if(x.kind==='setup'){setPage(x.id);return;}const app=includedApp(x);if(app)onOpenApp(app);else if(x.state==='available'){setProblem('');setAdding(x);}else setPage(x.id);};
  // Skills and specialties that come with Girru have no Open of their own: their page says where they are.
- const actionLabel=(x:StoreItem)=>includedApp(x)?'Open':x.state==='available'?'Get':null;
+ const actionLabel=(x:StoreItem)=>includedApp(x)?tr('store.open'):x.state==='available'?tr('store.get'):null;
  const itemMenu=(x:StoreItem):MenuItem[]=>x.kind==='setup'?[{label:tr('store.open'),icon:'open',run:()=>setPage(x.id)}]:[{label:tr('store.showDetails'),icon:'info',run:()=>setPage(x.id)},...(actionLabel(x)?[{label:actionLabel(x)!,icon:x.state==='included'?'open':'download',run:()=>act(x)} as MenuItem]:[]),...(x.state==='installed'&&x.update&&x.id.startsWith('girru:')?[{label:tr('store.updateTo', { update: String(x.update) }),icon:'download',run:()=>void add(x)} as MenuItem]:[]),...(x.state==='installed'?['sep' as const,{label:tr('store.remove2'),icon:'trash',run:()=>void remove(x)} as MenuItem]:[])];
  const onKey=(e:ReactKeyboardEvent)=>{if(e.defaultPrevented||(e.currentTarget as HTMLElement).querySelector('.dk-sheet'))return;const mod=e.metaKey||e.ctrlKey,k=e.key.toLowerCase();if(mod&&k==='f'){e.preventDefault();search.current?.focus();}else if(mod&&e.key==='['&&page){e.preventDefault();setPage(null);}else if(mod&&k==='r'){e.preventDefault();onReload();}};
  const open=(x:StoreItem)=>setPage(x.id),ctx=(x:StoreItem)=>(e:ReactMouseEvent)=>at(e,itemMenu(x));
  const kindTitle=STORE_KINDS.find(([k])=>k===view.kind)![1],category=data?.categories.find(c=>c.id===view.category);
  const mine=!!view.mine||!owner,searching=!mine&&!!query.trim(),setups=!mine&&!searching&&!!view.setups,home=!searching&&!mine&&!setups&&view.kind==='all'&&view.category==='all'&&!view.shelf&&!view.local;
  const localTitle=LOCAL_APPS.find(([k])=>k===view.local)?.[1]??null;
- const title=item?itemName(item):mine?'My apps':searching?'Search':setups?'Setups':localTitle?localTitle:view.shelf==='girru'?'Made by Girru':view.shelf==='new'?'New in the store':category?category.title:kindTitle;
+ const title=item?itemName(item):mine?tr('store.myApps'):searching?tr('store.searchTitle'):setups?tr('store.setupsTitle'):localTitle?localTitle:view.shelf==='girru'?tr('store.madeByGirru'):view.shelf==='new'?tr('store.newInTheStore'):category?category.title:kindTitle;
  // ST3/ST5: skills, specialties, MCP servers and a coding app's add-ons are a list; the selected one shows beside it.
  const inspecting=!item&&!searching&&!setups&&!home&&(!!view.local||view.kind==='skill'||view.kind==='specialty'||view.kind==='mcp');
  const count=(k:StoreKind)=>data?(k==='all'?data.items.length:data.items.filter(x=>x.kind===k).length):null;
@@ -192,7 +195,7 @@ export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPe
   {owner&&STORE_KINDS.filter(([k])=>k==='all').map(([k,label,icon])=>place(kindOn(k),label,icon,count(k),()=>show({kind:k,category:'all'}),k))}
   <button type="button" className="nav-item dk-place" aria-current={mine?'page':undefined} onClick={()=>show({mine:true})}><UiIcon name="layers" size={15}/><span className="dk-place-name">{tr('store.myApps')}</span></button>
   {owner&&STORE_KINDS.filter(([k])=>k!=='all').map(([k,label,icon])=>place(kindOn(k),label,icon,count(k),()=>show({kind:k,category:'all'}),k))}
-  {owner&&place(setups,'Setups','briefcase',data?data.items.filter(x=>x.kind==='setup').length:null,()=>show({kind:'all',category:'all',setups:true}),'setups','Ready companies in one step')}
+  {owner&&place(setups,tr('store.setupsTitle'),'briefcase',data?data.items.filter(x=>x.kind==='setup').length:null,()=>show({kind:'all',category:'all',setups:true}),'setups',tr('store.readyCompaniesInOneStep'))}
   {owner&&data&&LOCAL_APPS.some(([src])=>data.items.some(x=>x.source===src))&&<><p className="section-label dk-label st-local-label">{tr('store.onThisComputer')}</p>
    {LOCAL_APPS.filter(([src])=>data.items.some(x=>x.source===src)).map(([src,label])=>place(view.local===src&&!searching,label,'code',data.items.filter(x=>x.source===src&&x.present).length,()=>show({kind:'all',category:'all',local:src}),src,`Add-ons turned on in ${label} on this computer`))}</>}
  </nav>;
@@ -219,13 +222,13 @@ export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPe
    :(()=>{const listed=items.slice(0,shown),sel=inspecting?(listed.find(x=>x.id===picked)??listed[0]):null;
     // ST5: a coding app's add-ons, grouped by who made them; the place says once where they are turned on.
     const grid=!searching&&!view.local&&view.kind==='app';
-    const groups=view.local?[...new Set(listed.map(x=>x.maker||'Other'))]:[null];
+    const groups=view.local?[...new Set(listed.map(x=>x.maker||tr('store.otherMaker')))]:[null];
     const rowOf=(x:StoreItem,i:number)=><Row key={x.id} item={x} rank={searching||view.local?undefined:i+1} onOpen={inspecting?y=>setPicked(y.id):open} onDetails={open} onAct={act} label={actionLabel(x)} onMenu={ctx(x)} selected={sel?.id===x.id} bare={!!view.local}/>;
     const list=<section className="st-list" aria-label={title}>
      {!searching&&!view.shelf&&!view.local&&<header className="st-list-head"><strong>{title}</strong><span className="st-seg" role="radiogroup" aria-label={tr('store.order')}>{(['new','az'] as const).map(s=><button type="button" key={s} role="radio" aria-checked={sort===s} onClick={()=>setSort(s)}>{s==='new'?tr('store.new'):'A–Z'}</button>)}</span></header>}
      {view.local&&<header className="st-list-head"><strong>{localTitle}</strong><span className="st-chip" data-tone={view.local}>{trn('store.in2', { localTitle: localTitle })}</span></header>}
      {/* ST2: apps are a cover grid, like girru.dev/apps. */}
-     {grid?<div className="st-cards" data-cover>{listed.map(x=><Card key={x.id} item={x} onOpen={open} onMenu={ctx(x)}/>)}</div>:groups.map(g=>g===null?listed.map(rowOf):<div key={g} role="group" aria-label={g}><p className="st-group">{g}</p>{listed.filter(x=>(x.maker||'Other')===g).map(rowOf)}</div>)}
+     {grid?<div className="st-cards" data-cover>{listed.map(x=><Card key={x.id} item={x} onOpen={open} onMenu={ctx(x)}/>)}</div>:groups.map(g=>g===null?listed.map(rowOf):<div key={g} role="group" aria-label={g}><p className="st-group">{g}</p>{listed.filter(x=>(x.maker||tr('store.otherMaker'))===g).map(rowOf)}</div>)}
      {items.length>shown&&<div ref={end} className="st-more"><button type="button" onClick={more}>{tr('store.showMore')}</button></div>}
      {searching&&<p className="st-help st-found">{trn('store.foundResultsFromGirruClaude', { length: items.length })}</p>}
      {view.local&&<p className="st-help">{trn('store.turnedOnInItselfGirru', { localTitle: localTitle, localTitle2: localTitle })}</p>}</section>;
@@ -246,7 +249,7 @@ export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPe
    {progress.result?<><p className="st-progress-result"><UiIcon name={progress.result.ok?'check':'alert'} size={14}/>{progress.result.message}</p>
     <div className="st-progress-actions">{!progress.result.ok&&<button type="button" className="primary" onClick={()=>{const x=data?.items.find(i=>i.id===progress.item.id)??progress.item;setProgress(null);void add(x);}}><UiIcon name="refresh" size={14}/>{tr('store.tryAgain')}</button>}<button type="button" onClick={()=>setProgress(null)}>{progress.result.ok?tr('store.done'):tr('store.close')}</button></div></>
    :<>{progress.step==='getting'&&progress.total?<progress className="st-progress-bar" max={progress.total} value={progress.received??0}/>:null}
-   <ul>{ADD_STEPS.map(([k,label],i)=>{const at=ADD_STEPS.findIndex(([s])=>s===progress.step);return <li key={k} data-state={i<at?'done':i===at?'now':'wait'}><UiIcon name={i<at?'check':i===at?'refresh':'clock'} size={13}/>{label}</li>;})}</ul></>}</div>}
+   <ul>{ADD_STEPS.map(([k,label],i)=>{const at=ADD_STEPS.findIndex(([s])=>s===progress.step);return <li key={k} data-state={i<at?'done':i===at?'now':'wait'}><UiIcon name={i<at?'check':i===at?'refresh':'clock'} size={13}/>{tr(label)}</li>;})}</ul></>}</div>}
   {removing&&<Sheet title={tr('store.remove3', { itemName: String(itemName(removing.item)) })} onClose={()=>setRemoving(null)} actions={<><button type="button" onClick={()=>setRemoving(null)}>{tr('store.cancel')}</button><button type="button" className="primary" onClick={()=>void remove(removing.item,false,true)}><UiIcon name="trash" size={14}/>{tr('store.saveACopyAndRemove')}</button></>}>
    <div className="st-sheet-head"><StoreIcon item={removing.item} size={36}/></div>
    <p>{tr('store.itsPageItsToolsAnd')} <strong>{removing.data.filter(t=>t.rows>0).map(t=>`${t.rows} ${plainTable(t.table,removing.item.id.slice(removing.item.id.indexOf(':')+1))}`).join(', ')}</strong>.</p>
@@ -310,8 +313,8 @@ function Shot({sha,alt}:{sha:string;alt:string}){
 }
 function AppPage({item,data,onAct,onUpdate,onRemove,onCategory}:{item:StoreItem;data:StoreData;onAct:(x:StoreItem)=>void;onUpdate:()=>void;onRemove:()=>void;onCategory:(id:string)=>void}){
  const category=data.categories.find(c=>c.id===item.category);
- const facts:[string,string][]=[['Maker',item.maker||'Not given'],['From',sourceChip(item)],...(item.version?[['Version',item.version] as [string,string]]:[]),...(item.update?[['Newer version',item.update] as [string,string]]:[]),...(item.updated?[['Updated',item.updated] as [string,string]]:[]),...(item.languages.length?[['Languages',item.languages.join(', ')] as [string,string]]:[]),['Price','Free']];
- const label=includedApp(item)?'Open':item.state==='available'?'Get':null;
+ const facts:[string,string][]=[[tr('store.factMaker'),item.maker||tr('store.factNotGiven')],[tr('store.factFrom'),sourceChip(item)],...(item.version?[[tr('store.factVersion'),item.version] as [string,string]]:[]),...(item.update?[[tr('store.factNewerVersion'),item.update] as [string,string]]:[]),...(item.updated?[[tr('store.factUpdated'),item.updated] as [string,string]]:[]),...(item.languages.length?[[tr('store.factLanguages'),item.languages.join(', ')] as [string,string]]:[]),[tr('store.factPrice'),tr('store.free')]];
+ const label=includedApp(item)?tr('store.open'):item.state==='available'?tr('store.get'):null;
  const shots=(item.images??[]).filter(x=>x.role==='screenshot');
  return <article className="st-app" aria-label={itemName(item)}>
   {coverOf(item)&&<div className="st-app-cover"><Cover item={item} size={88}/></div>}

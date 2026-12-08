@@ -11,9 +11,9 @@ import { tr } from './i18n';
  * and the owner presses Allow. Memory stays on each computer for now (D3).
  */
 const GROUPS: ReadonlyArray<{key: string; name: string; note: string; icon: UiIconName; categories: string[]; tint: string}> = [
-  {key: 'agents', name: 'Agents and their personalities', get note() { return tr('computer.theSameOnEveryComputer'); }, icon: 'person', categories: ['agent', 'personality', 'specialty'], tint: '#9DBBFF'},
-  {key: 'skills', name: 'Skills and rules', get note() { return tr('computer.theSameOnEveryComputer'); }, icon: 'sparkle', categories: ['skill', 'rule'], tint: '#F0C27A'},
-  {key: 'prefs', name: 'Panels and footer', get note() { return tr('computer.theSameOnEveryComputer'); }, icon: 'sliders', categories: ['preferences'], tint: '#8FD6B0'},
+  {key: 'agents', get name() { return tr('computer.groupAgents'); }, get note() { return tr('computer.theSameOnEveryComputer'); }, icon: 'person', categories: ['agent', 'personality', 'specialty'], tint: '#9DBBFF'},
+  {key: 'skills', get name() { return tr('computer.groupSkills'); }, get note() { return tr('computer.theSameOnEveryComputer'); }, icon: 'sparkle', categories: ['skill', 'rule'], tint: '#F0C27A'},
+  {key: 'prefs', get name() { return tr('computer.groupPanels'); }, get note() { return tr('computer.theSameOnEveryComputer'); }, icon: 'sliders', categories: ['preferences'], tint: '#8FD6B0'},
 ];
 type Item = {category: string; localId: string; label?: string};
 const root = '/api/computers/account';

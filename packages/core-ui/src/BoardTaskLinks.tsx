@@ -20,7 +20,7 @@ import { tr, trn } from './i18n';
 /** Where a link opens: a memory place (task notes) or Memory › Handoffs. */
 export type MemoryTarget = { scope: string } | { handoffs: true };
 
-const agoWords = (iso: string) => { const a = ago(iso); return !a ? '' : a === 'now' ? 'just now' : /^\d/.test(a) ? `${a} ago` : a; };
+const agoWords = (iso: string) => { const a = ago(iso); return !a ? '' : a === 'now' ? tr('board-task-links.justNow') : /^\d/.test(a) ? tr('board-task-links.timeAgo', { time: a }) : a; };
 function Face({ name, size = 24 }: { name: string; size?: number }) {
   return <AgentFace className="tp-face agent" name={name} size={size}/>;
 }
@@ -71,8 +71,8 @@ export function LinkedList({ links, onClose, onOpenMemory, onOpenChat, onShowFil
   useEffect(() => { box.current?.querySelector<HTMLButtonElement>('[role=menuitem]:not(:disabled)')?.focus(); }, []);
   const place = links.notesPlace?.place, newest = links.handoffs[0];
   const items: Array<{ key: string; icon: UiIconName; label: string; side: string; run?: () => void }> = [
-    { key: 'notes', icon: 'brain', label: tr('board-task-links.taskNotes'), side: links.taskNo ? `Memory › Tasks › ${links.taskNo}` : 'Memory › Tasks', run: place && onOpenMemory ? () => onOpenMemory({ scope: place }) : undefined },
-    { key: 'handoff', icon: 'handoff', label: tr('board-task-links.latestHandoff'), side: newest ? `${whoWords(newest)} · ${agoWords(newest.at)}` : 'none yet', run: newest ? onShowHandoff : undefined },
+    { key: 'notes', icon: 'brain', label: tr('board-task-links.taskNotes'), side: links.taskNo ? tr('board-task-links.memoryTasksNo', { no: String(links.taskNo) }) : tr('board-task-links.memoryTasks'), run: place && onOpenMemory ? () => onOpenMemory({ scope: place }) : undefined },
+    { key: 'handoff', icon: 'handoff', label: tr('board-task-links.latestHandoff'), side: newest ? `${whoWords(newest)} · ${agoWords(newest.at)}` : tr('board-task-links.noneYetLower'), run: newest ? onShowHandoff : undefined },
     ...links.chats.map(c => ({ key: `chat:${c.id}`, icon: 'message' as UiIconName, label: c.title || tr('board-task-links.untitledChat'), side: 'chat', run: onOpenChat ? () => onOpenChat(c.id) : undefined })),
     ...(links.taskFile ? [{ key: 'file', icon: 'file' as UiIconName, label: tr('board-task-links.taskFile'), side: links.taskFile.path, run: onShowFile }] : []),
   ];
@@ -178,7 +178,7 @@ export function handoffEvents(links: TaskLinks | null): Array<{ id: string; at: 
   return links.handoffs.filter(h => h.at).map(h => {
     const handed = handedWords(h);
     return { id: `handoff:${h.id}`, at: h.at, node: <div className="tp-event" key={`handoff:${h.id}`}>
-      <Face name={handed ? h.fromAgentName ?? 'Agent' : h.agentName} size={18}/>
+      <Face name={handed ? h.fromAgentName ?? tr('board-task-links.agentFallback') : h.agentName} size={18}/>
       <span>{handed ? <><b>{h.fromAgentName ?? tr('board-task-links.anAgent')}</b> {trn('board-task-links.handedThisTo', { b: <b>{h.agentName}</b> })}</> : <>{trn('board-task-links.wroteAHandoff', { b: <b>{h.agentName}</b> })}{h.blockers.length ? <span className="fine-print"> {trn('board-task-links.blocked3', { value: h.blockers[0] })}</span> : null}</>}</span>
       <time dateTime={h.at}>{agoWords(h.at)}</time></div> };
   });

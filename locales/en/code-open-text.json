@@ -1,0 +1,9 @@
+{
+  "store": "Code is not installed yet. Install it here, then open the file again.",
+  "outside": "This file is outside your projects.",
+  "notFound": "This file is not on this computer.",
+  "notAllowed": "This file does not open in Code.",
+  "noCode": "Code is not installed. Open the Girru app to see the file.",
+  "failed": "The file could not be opened.",
+  "revealed": "Code is not installed. The file is shown in {finder}."
+}

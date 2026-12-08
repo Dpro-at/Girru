@@ -18,12 +18,12 @@ type Choice = 'approve' | 'reject' | 'keep_new' | 'keep_old';
 /** The card's words and its two choices (the primary one last). Null: decided only in Approvals. */
 export function questionCard(i: ReviewItem): { icon: UiIconName; title: string; choices: readonly [[Choice, string], [Choice, string]] | null } {
   const s = i.summary, c = s?.counts;
-  if (i.kind === 'conflict') return { icon: 'diff', title: tr('chat.thisChangesSomethingGirruAlready'), choices: [['keep_old', 'Keep the old one'], ['keep_new', 'Use the new one']] };
+  if (i.kind === 'conflict') return { icon: 'diff', title: tr('chat.thisChangesSomethingGirruAlready'), choices: [['keep_old', tr('chat.keepTheOldOne')], ['keep_new', tr('chat.useTheNewOne')]] };
   const single = !!c && c.add + c.update + c.delete === 1;
-  const title = !single ? 'Change several memories?' : c!.add ? 'Remember this?' : c!.update ? 'Change this memory?' : 'Forget this memory?';
+  const title = !single ? tr('chat.changeSeveralMemories') : c!.add ? tr('chat.rememberThis') : c!.update ? tr('chat.changeThisMemory') : tr('chat.forgetThisMemory');
   // Several changes need "I read every change", and a sensitive topic is never decided in one click: Approvals.
   const quick = single && !s?.reasons.includes(SPECIAL_CATEGORY);
-  return { icon: c?.add && single ? 'brain' : 'sparkle', title, choices: quick ? [['reject', 'Reject'], ['approve', c!.add ? 'Remember' : c!.update ? 'Change it' : 'Forget it']] : null };
+  return { icon: c?.add && single ? 'brain' : 'sparkle', title, choices: quick ? [['reject', tr('chat.reject')], ['approve', c!.add ? tr('chat.remember') : c!.update ? tr('chat.changeIt') : tr('chat.forgetIt')]] : null };
 }
 
 export function ChatMemoryQuestions({ client, conversationId, active, refresh = 0, skip, onOpen, onChanged }: {

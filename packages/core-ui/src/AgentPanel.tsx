@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { AgentCardController, TOOL_GROUPS, readable, toolGroup } from './agent-card';
+import { AgentCardController, TOOL_GROUPS, readable, toolGroup, toolGroupLabel } from './agent-card';
 import { CATEGORY } from './AgentCard';
 import { permissionCategories, riskyCategories } from './hire-contract.js';
 import type { SessionClient } from './session';
@@ -42,7 +42,7 @@ export function AgentPanelBody({ card, onAddConnector, expandedAccess = false, p
         const allowed = tools.filter(t => t.allowedByServer);
         if (name === 'Connectors' && !tools.length) return <li key={name} className="panel-group"><span className="panel-group-name"><UiIcon name="globe" size={12}/>{tr('agent.connectors')}</span>{onAddConnector ? <button type="button" className="link-button" onClick={onAddConnector}>{tr('agent.addAConnector')}</button> : <span className="muted">{tr('agent.noneYet')}</span>}</li>;
         return <li key={name} className="panel-group" data-open={open === name || undefined}>
-          <button type="button" className="panel-group-name" aria-expanded={open === name} onClick={() => setOpen(open === name ? null : name)}>{name}<span className="muted">{n}/{tools.length}</span></button>
+          <button type="button" className="panel-group-name" aria-expanded={open === name} onClick={() => setOpen(open === name ? null : name)}>{toolGroupLabel(name)}<span className="muted">{n}/{tools.length}</span></button>
           <label className="switch" title={n ? tr('agent.turnOff', { toLowerCase: String(name.toLowerCase()) }) : tr('agent.turnOn', { toLowerCase: String(name.toLowerCase()) })}>
             <input type="checkbox" checked={n > 0} disabled={busy || !allowed.length} aria-label={tr('agent.nameTools', { name: String(name) })}
               onChange={e => { card.setTools(tools.map(t => t.name), e.target.checked); void save(); }}/><span aria-hidden="true"/></label>

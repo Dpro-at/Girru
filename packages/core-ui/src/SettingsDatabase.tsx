@@ -19,17 +19,17 @@ type Power='root'|'sudo'|'limited';
 export const ONLINE_CHANGED_EVENT='girru:online-changed';
 
 const NEEDS_YOU=new Set(['online_wrong_key','online_file_damaged','online_missing_changes','online_key_missing']);
-const clock=(ms:number|null)=>{if(!ms)return '';const d=new Date(ms),now=new Date();const t=d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});return d.toDateString()===now.toDateString()?`today ${t}`:`${d.toLocaleDateString([], {day:'numeric',month:'short'})} ${t}`;};
+const clock=(ms:number|null)=>{if(!ms)return '';const d=new Date(ms),now=new Date();const t=d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});return d.toDateString()===now.toDateString()?tr('settings-database.todayAt',{time:t}):`${d.toLocaleDateString([], {day:'numeric',month:'short'})} ${t}`;};
 
 /** Board DB3: the one word for the state, quiet when all is well. Pure, for the tests. */
 export function onlineState(v:Pick<OnlineView,'on'|'busy'|'waiting'|'problem'|'problemAt'|'lastSentAt'|'needsUpdate'>,online=true):{text:string;kind:'ok'|'busy'|'wait'|'warn'|'err';icon:UiIconName;tip:string}{
- if(v.needsUpdate)return {text:'Needs you',kind:'err',icon:'key',tip:'Another computer uses a newer Girru · update Girru to take its changes'};
- if(v.problem==='online_memory_encrypted')return {text:'Paused',kind:'warn',icon:'lock',tip:'Memory encryption is on here and its key stays on this computer · your work is not sent while it is on'};
- if(v.problem&&NEEDS_YOU.has(v.problem))return {text:'Needs you',kind:'err',icon:'key',tip:v.problem==='online_missing_changes'?'Some changes are missing on your server · open Settings › Database':'Your server holds work this computer cannot open · open Settings › Database'};
- if(!online&&v.waiting>0)return {text:`${v.waiting} waiting`,kind:'wait',icon:'upload',tip:`No internet · ${v.waiting} ${v.waiting===1?'change goes':'changes go'} out by themselves when it is back`};
- if(v.problem)return {text:'Not answering',kind:'warn',icon:'cloudOff',tip:`Your server is not answering${v.problemAt?' since '+clock(v.problemAt):''} · your work is safe here`};
- if(v.busy||v.waiting>0)return {text:'Sending…',kind:'busy',icon:'upload',tip:'Sending your work to your server'};
- return {text:'Online',kind:'ok',icon:'cloud',tip:v.lastSentAt?`Online · last change sent ${clock(v.lastSentAt)}`:'Online'};
+ if(v.needsUpdate)return {text:tr('settings-database.stateNeedsYou'),kind:'err',icon:'key',tip:tr('settings-database.tipAnotherComputerUsesNewerGirru')};
+ if(v.problem==='online_memory_encrypted')return {text:tr('settings-database.statePaused'),kind:'warn',icon:'lock',tip:tr('settings-database.tipMemoryEncryptionIsOn')};
+ if(v.problem&&NEEDS_YOU.has(v.problem))return {text:tr('settings-database.stateNeedsYou'),kind:'err',icon:'key',tip:v.problem==='online_missing_changes'?tr('settings-database.tipSomeChangesAreMissing'):tr('settings-database.tipServerHoldsWorkCannotOpen')};
+ if(!online&&v.waiting>0)return {text:tr('settings-database.stateWaiting',{count:v.waiting}),kind:'wait',icon:'upload',tip:tr('settings-database.tipNoInternetChangesGoOut',{count:v.waiting})};
+ if(v.problem)return {text:tr('settings-database.stateNotAnswering'),kind:'warn',icon:'cloudOff',tip:v.problemAt?tr('settings-database.tipServerNotAnsweringSince',{since:clock(v.problemAt)}):tr('settings-database.tipServerNotAnswering')};
+ if(v.busy||v.waiting>0)return {text:tr('settings-database.stateSending'),kind:'busy',icon:'upload',tip:tr('settings-database.tipSendingYourWork')};
+ return {text:tr('settings-database.stateOnline'),kind:'ok',icon:'cloud',tip:v.lastSentAt?tr('settings-database.tipOnlineLastChangeSent',{time:clock(v.lastSentAt)}):tr('settings-database.stateOnline')};
 }
 
 export function useOnline(client:SessionClient,enabled:boolean,every=15_000){
@@ -45,9 +45,9 @@ export function useOnline(client:SessionClient,enabled:boolean,every=15_000){
 }
 const changed=()=>window.dispatchEvent(new Event(ONLINE_CHANGED_EVENT));
 const err=(r:{body:unknown},fallback:string)=>(r.body as {error?:string})?.error??fallback;
-const computerName=(c:{id:string;me:boolean},i:number)=>c.me?'This computer':`Another computer${i>1?' '+i:''}`;
+const computerName=(c:{id:string;me:boolean},i:number)=>c.me?tr('settings-database.thisComputer'):i>1?tr('settings-database.anotherComputerNumber',{number:String(i)}):tr('settings-database.anotherComputer');
 
-const KEPT:[UiIconName,string][]=[['message','Chats'],['users','Agents'],['folder','Projects'],['check','Tasks'],['brain','Memory'],['gear','Settings shared by your computers']];
+const KEPT:[UiIconName,string][]=[['message','settings-database.keptChats'],['users','settings-database.keptAgents'],['folder','settings-database.keptProjects'],['check','settings-database.keptTasks'],['brain','settings-database.keptMemory'],['gear','settings-database.keptSettingsShared']];
 
 /** Board DB1: Settings › Database. */
 export function SettingsDatabase({client,active=true}:{client:SessionClient;active?:boolean}){
@@ -55,9 +55,9 @@ export function SettingsDatabase({client,active=true}:{client:SessionClient;acti
  const [link,setLink]=useState(false),[unlock,setUnlock]=useState(false),[sheet,setSheet]=useState<null|'stop'|'key'>(null);
  const [busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
  const {menu,at,close}=useMenu();
- const sendNow=async()=>{setBusy(true);setError('');try{const r=await client.request({method:'POST',path:'/api/backups/online/send'});if(r.status!==200)setError(err(r,'Your work could not be sent.'));else setNotice(tr('settings-database.sent'));}catch{setError(tr('settings-database.yourWorkCouldNotBe'));}finally{setBusy(false);void load();changed();}};
- const check=async()=>{if(!v?.placeId)return;setBusy(true);setError('');try{const r=await client.request({method:'POST',path:'/api/backups/online/check',body:{placeId:v.placeId}});if(r.status!==200)setError(err(r,'Your server could not be checked.'));else setNotice(tr('settings-database.yourServerAnswersAndGirru'));}catch{setError(tr('settings-database.yourServerCouldNotBe'));}finally{setBusy(false);}};
- const stop=async()=>{setBusy(true);setError('');try{const r=await client.request({method:'DELETE',path:'/api/backups/online'});if(r.status!==200)setError(err(r,'That did not work.'));else{setSheet(null);setNotice(tr('settings-database.yourWorkIsNowOnly'));}}catch{setError(tr('settings-database.thatDidNotWork'));}finally{setBusy(false);void load();changed();}};
+ const sendNow=async()=>{setBusy(true);setError('');try{const r=await client.request({method:'POST',path:'/api/backups/online/send'});if(r.status!==200)setError(err(r,tr('settings-database.errYourWorkCouldNotBeSent')));else setNotice(tr('settings-database.sent'));}catch{setError(tr('settings-database.yourWorkCouldNotBe'));}finally{setBusy(false);void load();changed();}};
+ const check=async()=>{if(!v?.placeId)return;setBusy(true);setError('');try{const r=await client.request({method:'POST',path:'/api/backups/online/check',body:{placeId:v.placeId}});if(r.status!==200)setError(err(r,tr('settings-database.errYourServerCouldNotBeChecked')));else setNotice(tr('settings-database.yourServerAnswersAndGirru'));}catch{setError(tr('settings-database.yourServerCouldNotBe'));}finally{setBusy(false);}};
+ const stop=async()=>{setBusy(true);setError('');try{const r=await client.request({method:'DELETE',path:'/api/backups/online'});if(r.status!==200)setError(err(r,tr('settings-database.thatDidNotWork')));else{setSheet(null);setNotice(tr('settings-database.yourWorkIsNowOnly'));}}catch{setError(tr('settings-database.thatDidNotWork'));}finally{setBusy(false);void load();changed();}};
  useEffect(()=>{if(!notice)return;const t=window.setTimeout(()=>setNotice(''),6000);return()=>window.clearTimeout(t);},[notice]);
  if(!v)return <div className="backups db-page" role="region" aria-label={tr('settings-database.database')}><p className="fine-print">{tr('settings-database.loading')}</p></div>;
  const linked=v.on;
@@ -86,7 +86,7 @@ export function SettingsDatabase({client,active=true}:{client:SessionClient;acti
      {!others.length&&<small className="fine-print">{tr('settings-database.signInOnAnotherComputer')}</small>}
     </div></li>
    </ul>
-   <section className="db-kept" aria-label={tr('settings-database.keptOnline')}><h3>{tr('settings-database.keptOnline')}</h3><ul>{KEPT.map(([i,t])=><li key={t}><UiIcon name={i} size={13}/>{t}</li>)}</ul>
+   <section className="db-kept" aria-label={tr('settings-database.keptOnline')}><h3>{tr('settings-database.keptOnline')}</h3><ul>{KEPT.map(([i,t])=><li key={t}><UiIcon name={i} size={13}/>{tr(t)}</li>)}</ul>
     <p className="fine-print">{trn('settings-database.localAiModelsFolderAccess', { strong: <strong>{tr('settings-database.staysOnEachComputer')}</strong> })}</p>
     <p className="fine-print"><UiIcon name="lock" size={12}/> {tr('settings-database.everythingIsLockedWithYour')}</p>
    </section>
@@ -104,8 +104,8 @@ export function SettingsDatabase({client,active=true}:{client:SessionClient;acti
 /** DB2 step 4 and ⋯ › Show the recovery key: shown only on request; Save as a file writes it where the owner chooses. */
 function RecoveryKeySheet({client,onClose,done}:{client:SessionClient;onClose:()=>void;done?:boolean}){
  const [key,setKey]=useState(''),[error,setError]=useState('');
- const show=async()=>{try{const r=await client.request({method:'GET',path:'/api/backups/online/recovery-key'});if(r.status!==200){setError(err(r,'The key could not be read.'));return;}setKey((r.body as {key:string}).key);}catch{setError(tr('settings-database.theKeyCouldNotBe'));}};
- const save=async()=>{let k=key;if(!k){const r=await client.request({method:'GET',path:'/api/backups/online/recovery-key'});if(r.status!==200){setError(err(r,'The key could not be read.'));return;}k=(r.body as {key:string}).key;}
+ const show=async()=>{try{const r=await client.request({method:'GET',path:'/api/backups/online/recovery-key'});if(r.status!==200){setError(err(r,tr('settings-database.theKeyCouldNotBe')));return;}setKey((r.body as {key:string}).key);}catch{setError(tr('settings-database.theKeyCouldNotBe'));}};
+ const save=async()=>{let k=key;if(!k){const r=await client.request({method:'GET',path:'/api/backups/online/recovery-key'});if(r.status!==200){setError(err(r,tr('settings-database.theKeyCouldNotBe')));return;}k=(r.body as {key:string}).key;}
   const url=URL.createObjectURL(new Blob([`Girru recovery key\n\n${k}\n\nKeep this file safe. With it, your work online can be opened again if every computer is lost.\n`],{type:'text/plain'}));
   const a=document.createElement('a');a.href=url;a.download='Girru recovery key.txt';a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);};
  return <Sheet title={done?tr('settings-database.yourWorkIsOnline'):tr('settings-database.yourRecoveryKey')} onClose={onClose} actions={<button type="button" className="primary" onClick={onClose}>{tr('settings-database.done')}</button>}>
@@ -147,7 +147,7 @@ export function UnlockSheet({client,onClose}:{client:SessionClient;onClose:()=>v
  const readFile=async(f:File|undefined)=>{if(!f)return;if(f.size>10_000){setError(tr('settings-database.thatFileIsNotA'));return;}const k=keyFromText(await f.text());if(k){setKey(k);setError('');}else setError(tr('settings-database.noRecoveryKeyWasFound'));};
  const unlock=async()=>{if(!pick||!key.trim())return;setBusy(true);setError('');
   try{const r=await client.request({method:'POST',path:'/api/backups/online/unlock',body:{placeId:pick,key:key.trim()}});
-   if(r.status!==200){setError(err(r,'Your work could not be opened. Nothing on this computer changed.'));return;}
+   if(r.status!==200){setError(err(r,tr('settings-database.errYourWorkCouldNotBeOpened')));return;}
    setDone({restarting:(r.body as {restarting:boolean}).restarting});}
   catch{setError(tr('settings-database.yourWorkCouldNotBe2'));}
   finally{setBusy(false);}};
@@ -177,16 +177,16 @@ export function LinkServerSheet({client,onClose}:{client:SessionClient;onClose:(
  const [checked,setChecked]=useState<{label:string;where:string;power:Power}|null>(null);
  const [ownUser,setOwnUser]=useState(true);
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
- const checkServer=async()=>{if(!pick)return;setBusy(true);setError('');try{const r=await client.request({method:'POST',path:'/api/backups/online/check',body:{placeId:pick}});if(r.status!==200){setError(err(r,'Girru could not reach that server.'));return;}const c=r.body as {label:string;where:string;power:Power};setChecked(c);setOwnUser(c.power!=='limited');setStep(2);}catch{setError(tr('settings-database.girruCouldNotReachThat'));}finally{setBusy(false);}};
+ const checkServer=async()=>{if(!pick)return;setBusy(true);setError('');try{const r=await client.request({method:'POST',path:'/api/backups/online/check',body:{placeId:pick}});if(r.status!==200){setError(err(r,tr('settings-database.girruCouldNotReachThat')));return;}const c=r.body as {label:string;where:string;power:Power};setChecked(c);setOwnUser(c.power!=='limited');setStep(2);}catch{setError(tr('settings-database.girruCouldNotReachThat'));}finally{setBusy(false);}};
  const goOnline=async()=>{setBusy(true);setError('');
   try{
    let placeId=pick;
-   if(checked&&checked.power!=='limited'&&ownUser){const r=await client.request({method:'POST',path:'/api/backups/online/own-user',body:{placeId}});if(r.status!==200){setError(err(r,'Girru could not make its own user. You can keep the sign-in you used instead.'));return;}placeId=(r.body as {placeId:string}).placeId;}
+   if(checked&&checked.power!=='limited'&&ownUser){const r=await client.request({method:'POST',path:'/api/backups/online/own-user',body:{placeId}});if(r.status!==200){setError(err(r,tr('settings-database.errGirruCouldNotMakeItsOwnUser')));return;}placeId=(r.body as {placeId:string}).placeId;}
    const on=await client.request({method:'POST',path:'/api/backups/online',body:{placeId}});
-   if(on.status!==200){setError(err(on,'Your work could not be kept online there.'));return;}
+   if(on.status!==200){setError(err(on,tr('settings-database.errYourWorkCouldNotBeKeptOnline')));return;}
    changed();setStep(3);
    const full=await client.request({method:'POST',path:'/api/backups/online/full-copy'});
-   if(full.status!==200){setError(err(full,'Your work is linked, but the first full copy did not finish. Girru sends your changes; press Send now later.'));}
+   if(full.status!==200){setError(err(full,tr('settings-database.errFirstFullCopyDidNotFinish')));}
    setStep(4);changed();
   }catch{setError(tr('settings-database.thatDidNotWorkNothing'));}
   finally{setBusy(false);}

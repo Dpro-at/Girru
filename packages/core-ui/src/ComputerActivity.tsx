@@ -70,11 +70,11 @@ export function useComputerNotices(enabled: boolean, onOpen: () => void, client?
     for (const a of view.attempts as ComputerAttempt[]) {
       const old = before.get(a.attemptId);
       if (old === a.state) continue;
-      const title = a.detail?.split('\n')[0]?.slice(0, 80) || 'A task';
-      if (a.sourceDevice === selfId && a.state === 'completed') say(`${a.targetName} finished “${title}”`, 'Open it to see the result.');
-      else if (a.sourceDevice === selfId && ['cancelled', 'blocked', 'unknown'].includes(a.state)) say(`${a.targetName} stopped “${title}”`, a.statusLabel);
-      else if (a.targetDevice === selfId && a.state === 'waiting_approval' && !old) say(`${a.sourceName} sent a task`, `Allow “${title}”?`);
+      const title = a.detail?.split('\n')[0]?.slice(0, 80) || tr('computer.aTask');
+      if (a.sourceDevice === selfId && a.state === 'completed') say(tr('computer.notifyFinished', { name: a.targetName, title }), tr('computer.openItToSeeTheResult'));
+      else if (a.sourceDevice === selfId && ['cancelled', 'blocked', 'unknown'].includes(a.state)) say(tr('computer.notifyStopped', { name: a.targetName, title }), a.statusLabel);
+      else if (a.targetDevice === selfId && a.state === 'waiting_approval' && !old) say(tr('computer.notifySentATask', { name: a.sourceName }), tr('computer.notifyAllowTitle', { title }));
     }
-    for (const c of view.copyAsks ?? []) if (!before.has(c.requestId)) say(`${c.fromName} asks for a copy of a project`, 'Open Computers to choose the project and allow it.');
+    for (const c of view.copyAsks ?? []) if (!before.has(c.requestId)) say(tr('computer.notifyAsksForACopy', { name: c.fromName }), tr('computer.openComputersToChooseThe'));
   }, [enabled, view]);
 }

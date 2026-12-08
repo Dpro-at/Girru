@@ -1,12 +1,18 @@
 import { SessionFailure } from './session-failure';
 import { retryAfterNotice } from './retry-after.js';
 import type { SessionClient } from './session';
+import { ENGLISH, tr } from './i18n';
 import { validChatBody, validId, record } from './chat-protocol.js';
 import type { ChatBody, ChatFrame } from './chat-protocol.js';
 export type Turn = Readonly<{ key: string; prompt: string; content: string; runId?: string; messageId?: string; events: number; replayed: boolean; terminal?: 'done' | 'error'; partial: boolean; errorCode?: 'model_unavailable' }>;
 export type ChatState = Readonly<{ phase: 'ready' | 'sending' | 'complete' | 'failed' | 'unknown' | 'denied'; draft: string; agentId: string; sessionId: string; turns: readonly Turn[]; notice?: string }>;
-export const deadlineNotice = 'Chat time limit reached (absolute limit: 120 seconds). Outcome unknown; server execution may continue. ';
-export const retryNotice = 'Retry is disabled: keys last at most 10 minutes in backend memory and may be lost on restart or eviction. Sending again could run the turn twice.';
+/** The time-limit notice in the chosen language (ends with a space; more text follows). */
+export const deadlineText = (): string => tr('chat-text.deadline') + ' ';
+/** Why Retry is off, in the chosen language. */
+export const retryText = (): string => tr('chat-text.retryDisabled');
+// Fixed English copies for callers that read them once; prefer deadlineText() / retryText().
+export const deadlineNotice = ENGLISH['chat-text.deadline'] + ' ';
+export const retryNotice = ENGLISH['chat-text.retryDisabled'];
 export class ChatController {
   #state: ChatState;
   #listeners = new Set<() => void>();
@@ -32,7 +38,7 @@ export class ChatController {
   cancel() {
     if (this.#state.phase !== 'sending') return;
     this.#generation++; this.#abort?.abort();
-    this.publish({ phase: 'unknown', draft: '', turns: [], notice: 'Reading cancelled and local messages cleared. Server execution may continue; its outcome is unknown. ' + retryNotice });
+    this.publish({ phase: 'unknown', draft: '', turns: [], notice: tr('chat-text.cancelled', { retry: retryText() }) });
   }
   dispose() { this.#disposed = true; this.#unsubscribe(); this.clear(); this.#listeners.clear(); }
   async send() {
@@ -40,9 +46,9 @@ export class ChatController {
     const messages: ChatBody['messages'] = this.#state.turns.flatMap(t => [{ role: 'user' as const, content: t.prompt }, { role: 'assistant' as const, content: t.content }]);
     messages.push({ role: 'user', content: this.#state.draft });
     const body: ChatBody = { messages, stream: true, sessionId: this.#state.sessionId, ...(this.#state.agentId ? { agentId: this.#state.agentId } : {}) };
-    if (!validChatBody(body)) { this.publish({ notice: 'Conversation limit reached (64 messages / 128 KiB request). Nothing was sent; no history was silently dropped.' }); return; }
+    if (!validChatBody(body)) { this.publish({ notice: tr('chat-text.conversationLimit') }); return; }
     let key: string;
-    try { key = this.newId(); } catch { this.publish({ notice: 'A secure request key is unavailable. Nothing was sent.' }); return; }
+    try { key = this.newId(); } catch { this.publish({ notice: tr('chat-text.noSecureKey') }); return; }
     const turn: Turn = Object.freeze({ key, prompt: this.#state.draft, content: '', events: 0, replayed: false, partial: false });
     const prior = this.#state.turns;
     this.#abort = new AbortController(); const gen = ++this.#generation;
@@ -68,10 +74,10 @@ export class ChatController {
         const code = record(b) && typeof b.code === 'string' ? b.code : undefined;
         if (record(b) && validId(b.runId) && validId(b.messageId)) { latest = Object.freeze({ ...latest, runId: b.runId, messageId: b.messageId }); this.publish({ turns: [...prior, latest] }); }
         // An HTTP refusal is not proof that an interrupted earlier turn never ran.
-        this.publish({ phase: 'unknown', notice: (result.status === 504 ? deadlineNotice : code === 'idempotency_in_progress' ? 'This key is still running on the server.' : code === 'idempotency_key_reused' ? 'The server refused a reused key with a different request.' : `Chat was not confirmed (HTTP ${result.status}${code ? `, ${code}` : ''}).`) + (result.status === 429 ? retryAfterNotice(result.retryAfterSeconds) : '') + ' ' + retryNotice });
-      } else if (latest.partial || !latest.terminal) this.publish({ phase: 'unknown', notice: 'The returned stream is incomplete or truncated. ' + retryNotice });
-      else if (latest.terminal === 'error') this.publish({ phase: 'unknown', notice: (latest.errorCode === 'model_unavailable' ? 'Model unavailable or not reachable. ' : 'The server sent a typed error: Chat request failed. ') + 'Tool side effects are not reconciled; outcome unknown. ' + retryNotice });
-      else this.publish({ phase: 'complete', notice: 'Server stream completed. Plain message text is not a typed success or error verdict.' });
-    } catch (error) { if (current()) this.publish({ phase: 'unknown', notice: (error instanceof SessionFailure && error.code === 'deadline' ? deadlineNotice : 'Stream interrupted, malformed, or over its size/time limit (absolute limit: 120 seconds). Outcome unknown; partial text is unconfirmed and server execution may continue. ') + retryNotice }); }
+        this.publish({ phase: 'unknown', notice: (result.status === 504 ? deadlineText() : code === 'idempotency_in_progress' ? tr('chat-text.keyRunning') : code === 'idempotency_key_reused' ? tr('chat-text.keyReused') : code ? tr('chat-text.notConfirmedCode', { status: String(result.status), code }) : tr('chat-text.notConfirmed', { status: String(result.status) })) + (result.status === 429 ? retryAfterNotice(result.retryAfterSeconds) : '') + ' ' + retryText() });
+      } else if (latest.partial || !latest.terminal) this.publish({ phase: 'unknown', notice: tr('chat-text.incomplete', { retry: retryText() }) });
+      else if (latest.terminal === 'error') this.publish({ phase: 'unknown', notice: tr(latest.errorCode === 'model_unavailable' ? 'chat-text.modelUnavailable' : 'chat-text.typedError', { retry: retryText() }) });
+      else this.publish({ phase: 'complete', notice: tr('chat-text.streamCompleted') });
+    } catch (error) { if (current()) this.publish({ phase: 'unknown', notice: error instanceof SessionFailure && error.code === 'deadline' ? deadlineText() + retryText() : tr('chat-text.interrupted', { retry: retryText() }) }); }
   }
 }

@@ -90,6 +90,6 @@ export function OutsideTag({ store, projectId }: { store: OutsideProjects | null
 
 /** Where a verdict came from, in plain words. */
 export function verdictWhy(v: TrustVerdict): string {
-  if (v.source === 'owner') return 'You put it here';
-  return v.remote ? `${v.remote.host}/${v.remote.owner} · found by Girru` : 'Found by Girru';
+  if (v.source === 'owner') return tr('project.youPutItHere');
+  return v.remote ? tr('project.remoteFoundByGirru', { remote: `${v.remote.host}/${v.remote.owner}` }) : tr('project.foundByGirru');
 }

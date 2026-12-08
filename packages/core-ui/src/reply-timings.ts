@@ -14,13 +14,13 @@ export function seconds(ms: number | null | undefined): string {
 }
 
 const STEP_WORDS: Array<[keyof ReplyTimings['steps'] | 'before' | 'rerank', string]> = [
-  ['before', 'Reading the chat and the last handoff'],
-  ['drawers', 'Which memory places this reply may use'],
-  ['pack', 'Recent conversation and summaries'],
-  ['query', 'Search words from the message'],
-  ['recall', 'Finding the memories'],
-  ['rerank', 'Ordering them by meaning'],
-  ['modelSetup', 'Preparing the model'],
+  ['before', 'reply.stepReadingTheChatAndHandoff'],
+  ['drawers', 'reply.stepWhichMemoryPlaces'],
+  ['pack', 'reply.stepRecentConversationAndSummaries'],
+  ['query', 'reply.stepSearchWordsFromTheMessage'],
+  ['recall', 'reply.stepFindingTheMemories'],
+  ['rerank', 'reply.stepOrderingThemByMeaning'],
+  ['modelSetup', 'reply.stepPreparingTheModel'],
 ];
 
 /** Memory work before the model: the sum of the steps. */
@@ -49,9 +49,10 @@ export function timeParts(t: ReplyTimings | null | undefined): TimePart[] | null
 /** "Memory steps", in order, with times (the rerank as "fast order" when it fell back). */
 export function memorySteps(t: ReplyTimings): Array<{ label: string; value: string }> {
   const out: Array<{ label: string; value: string }> = [];
-  for (const [k, label] of STEP_WORDS) {
+  for (const [k, key] of STEP_WORDS) {
+    const label = tr(key);
     if (k === 'before') { if (t.beforeTurnMs !== null) out.push({ label, value: `${t.beforeTurnMs} ms` }); continue; }
-    if (k === 'rerank') { if (t.rerankMs !== null || t.fellBack) out.push({ label, value: t.fellBack ? 'fast order' : `${Math.round(t.rerankMs ?? 0)} ms` }); continue; }
+    if (k === 'rerank') { if (t.rerankMs !== null || t.fellBack) out.push({ label, value: t.fellBack ? tr('reply.fastOrder') : `${Math.round(t.rerankMs ?? 0)} ms` }); continue; }
     const v = t.steps[k];
     if (typeof v === 'number') out.push({ label, value: `${v} ms` });
   }
@@ -66,9 +67,9 @@ export function memorySteps(t: ReplyTimings): Array<{ label: string; value: stri
 export function firstWordLine(t: ReplyTimings | null | undefined): { text: string; reason: string | null } | null {
   if (!t || t.firstVisibleMs === null) return null;
   const mem = memoryMs(t);
-  const reason = t.modelLoaded === false ? 'the local model was started for this reply'
-    : mem > SLOW_MEMORY_MS ? `memory took ${seconds(mem)}` : null;
-  return { text: `First word ${seconds(t.firstVisibleMs)}`, reason };
+  const reason = t.modelLoaded === false ? tr('reply.theLocalModelWasStarted')
+    : mem > SLOW_MEMORY_MS ? tr('reply.memoryTook', { time: seconds(mem) }) : null;
+  return { text: tr('reply.firstWord', { time: seconds(t.firstVisibleMs) }), reason };
 }
 
 /** Health's "Reply speed" rows (board RT2); null until a reply has times. */

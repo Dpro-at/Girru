@@ -151,5 +151,22 @@
   "headCount_one": "{count} head",
   "headCount_other": "{count} heads",
   "matchingSelected": "{total} matching · {selected} selected",
-  "matching": "{total} matching"
+  "matching": "{total} matching",
+  "meetingParticipant": "Meeting participant",
+  "youName": "You",
+  "invitedHeads_one": "Invited {count} head",
+  "invitedHeads_other": "Invited {count} heads",
+  "invitedAgents_one": "Invited {count} agent",
+  "invitedAgents_other": "Invited {count} agents",
+  "theyAreAlreadyHere": "They are already here",
+  "titleAddedToTheBoard": "“{title}” added to the board",
+  "dismissed": "Dismissed",
+  "everyone": "Everyone",
+  "departments": "Departments",
+  "stateFinished": "Finished",
+  "stateReviewingDecisions": "Reviewing decisions",
+  "statePaused": "Paused",
+  "stateLive": "Live",
+  "presentCount_one": "{n} present",
+  "presentCount_other": "{n} present"
 }

@@ -31,5 +31,7 @@
   "assistant": "Assistant",
   "previewShortenedNativeContinuationRetains": "Preview shortened. Native continuation retains the source session context.",
   "continueThisCodingSession": "Continue this coding session",
-  "closePreview": "Close preview"
+  "closePreview": "Close preview",
+  "pathCopied": "Path copied.",
+  "thePathCouldNotBeCopied": "The path could not be copied."
 }

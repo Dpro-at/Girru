@@ -20,12 +20,12 @@ export function VoiceEngines({data,busy,job,stt,actions,onBack,focus}:{data:Cata
  useEffect(()=>{if(focus)setSelected(focus);},[focus]);
  const chosen=engines.find(m=>m.id===selected);
  const groups:[string,Model[]][]=[
-  [`Best for this ${word}`,best?[best]:[]],
-  ['On this computer',engines.filter(m=>m!==best&&m.installed&&m.fit.label!=='unfit')],
-  ['More engines',engines.filter(m=>m!==best&&!m.installed&&m.fit.label!=='unfit').sort((a,b)=>Number(a.fit.label==='no-language')-Number(b.fit.label==='no-language'))],
+  [tr('voice.groupBestForThis',{word}),best?[best]:[]],
+  [tr('voice.groupOnThisComputer'),engines.filter(m=>m!==best&&m.installed&&m.fit.label!=='unfit')],
+  [tr('voice.groupMoreEngines'),engines.filter(m=>m!==best&&!m.installed&&m.fit.label!=='unfit').sort((a,b)=>Number(a.fit.label==='no-language')-Number(b.fit.label==='no-language'))],
  ];
  const unfit=engines.filter(m=>m.fit.label==='unfit');
- const state=(m:Model)=>job?.model===m.id?(job.stage==='try'?'Trying it…':'Downloading…'):data.engineId===m.id?<span className="vs-ok"><UiIcon name="check" size={12}/>{tr('voice.inUse')}</span>:m.installed?'Downloaded':size(m.downloadBytes);
+ const state=(m:Model)=>job?.model===m.id?(job.stage==='try'?tr('voice.stateTrying'):tr('voice.downloading')):data.engineId===m.id?<span className="vs-ok"><UiIcon name="check" size={12}/>{tr('voice.inUse')}</span>:m.installed?tr('voice.downloaded'):size(m.downloadBytes);
  const row=(m:Model)=>{const w=ENGINE_WORDS[m.id];return <button type="button" key={m.id} className="vs-engine" aria-current={selected===m.id?'true':undefined} data-dim={m.fit.label==='no-language'||m.fit.label==='unfit'||undefined} onClick={()=>setSelected(m.id)} onContextMenu={e=>menu.at(e,items(m))}>
   <span className="vs-engine-icon"><UiIcon name={w?.icon??'cpu'} size={16}/></span>
   <span className="vs-engine-text"><span>{engineName(m.id)}<FitBadge fit={m.fit} computer={c}/></span><small>{w?.says??''} · {m.languages.length===1?tr('voice.languageOnly', { language: String(languageName(m.languages[0])) }):m.languages.length===2?tr('voice.twoLanguages', { first: String(languageName(m.languages[0])), second: String(languageName(m.languages[1])) }):tr('voice.languageCount', { count: m.languages.length })}</small></span>
@@ -33,8 +33,8 @@ export function VoiceEngines({data,busy,job,stt,actions,onBack,focus}:{data:Cata
  const items=(m:Model)=>[{label:tr('voice.aboutThisEngine'),icon:'info' as UiIconName,run:()=>setAbout(m)},...(m.installed?[{label:tr('voice.useThisEngine'),icon:'check' as UiIconName,disabled:!m.defaultable||data.engineId===m.id||!m.runtimeAvailable,run:()=>actions.use(m.id)},'sep' as const,{label:tr('voice.removeDownload'),icon:'trash' as UiIconName,danger:true,run:()=>actions.remove(m)}]:[{label:tr('voice.download', { size: String(size(m.downloadBytes)) }),icon:'download' as UiIconName,disabled:busy||!m.compatible,run:()=>actions.install(m)}])];
  const can=(yes:boolean,t:string)=><span className="vs-can" data-yes={yes||undefined}><UiIcon name={yes?'check':'close'} size={13}/>{t}</span>;
  const spoken=data.yourLanguages.filter(l=>chosen?.languages.includes(l));
- const why=(m:Model)=>m.fit.label==='best'?(m.id==='chatterbox-multilingual-v3'?`It runs on this ${word}’s Apple graphics, so it is fast, and it sounds the most human. It can also copy a voice.`:m.id==='chatterbox-torch'?'It runs on your graphics card, so it is fast, and it sounds the most human. It can also copy a voice.':'Small and light, so it speaks at once on this computer.')
-  :m.fit.label==='slow'?`It works on this ${word}, but speaking takes longer than the words.`:m.fit.label==='unfit'?(m.id==='voice-design-4bit'?'It needs an Apple chip with 16 GB memory or more.':'It cannot run on this computer.'):m.fit.label==='no-language'?`It cannot speak ${m.fit.missing.map(languageName).join(', ')}.`:'It works well on this computer.';
+ const why=(m:Model)=>m.fit.label==='best'?(m.id==='chatterbox-multilingual-v3'?tr('voice.whyBestAppleGraphics',{word}):m.id==='chatterbox-torch'?tr('voice.whyBestGraphicsCard'):tr('voice.whyBestSmall'))
+  :m.fit.label==='slow'?tr('voice.whySlow',{word}):m.fit.label==='unfit'?(m.id==='voice-design-4bit'?tr('voice.whyUnfitAppleChip'):tr('voice.whyUnfit')):m.fit.label==='no-language'?tr('voice.whyNoLanguage',{languages:m.fit.missing.map(languageName).join(', ')}):tr('voice.whyWorksWell');
  return <div className="vs-engines" aria-label={tr('voice.voiceEngines')}>
   <div className="vs-toolbar"><IconButton icon="arrow-left" label={tr('voice.backToVoice')} shortcut="⌘[" onClick={onBack}/><span className="vs-title"><b>{tr('voice.voiceEngines')}</b><small>{best?tr('voice.girruCheckedThisAndPicked', { word: String(word) }):tr('voice.girruChecksThisComputerAnd')}</small></span></div>
   <div className="vs-strip" aria-label={tr('voice.thisComputer')}><b>{tr('voice.thisComputer')}</b>
@@ -56,10 +56,10 @@ export function VoiceEngines({data,busy,job,stt,actions,onBack,focus}:{data:Cata
     <div className="vs-insp-head"><span className="vs-engine-icon vs-big"><UiIcon name={ENGINE_WORDS[chosen.id]?.icon??'cpu'} size={22}/></span><span><b>{engineName(chosen.id)}</b><FitBadge fit={chosen.fit} computer={c}/></span><span className="vs-push"><IconButton icon="more" label={tr('voice.more')} onClick={e=>menu.at(e,items(chosen))}/></span></div>
     <p>{why(chosen)}</p>
     <div className="vs-cans">
-     {can(chosen.fit.label!=='no-language',chosen.fit.label==='no-language'?`Does not speak ${chosen.fit.missing.map(languageName).join(', ')}`:`Speaks ${spoken.map(languageName).join(' and ')||languageName(chosen.languages[0]??'en')}${chosen.languages.length>spoken.length+1?` (and ${chosen.languages.length-spoken.length} more)`:''}`)}
-     {can(chosen.id!=='piper-voices',chosen.id==='piper-voices'?'The voice changes with the language':'Mixes languages in one reply, same voice')}
-     {can(!!ENGINE_WORDS[chosen.id]?.copies,'Copies a voice')}
-     {can(!!ENGINE_WORDS[chosen.id]?.designs,ENGINE_WORDS[chosen.id]?.designs?'Makes a voice from a description':'Makes a voice from a description · needs Voice designer')}
+     {can(chosen.fit.label!=='no-language',chosen.fit.label==='no-language'?tr('voice.canDoesNotSpeak',{languages:chosen.fit.missing.map(languageName).join(', ')}):chosen.languages.length>spoken.length+1?tr('voice.canSpeaksMore',{languages:spoken.map(languageName).join(tr('voice.andSeparator'))||languageName(chosen.languages[0]??'en'),count:chosen.languages.length-spoken.length}):tr('voice.canSpeaks',{languages:spoken.map(languageName).join(tr('voice.andSeparator'))||languageName(chosen.languages[0]??'en')}))}
+     {can(chosen.id!=='piper-voices',chosen.id==='piper-voices'?tr('voice.canVoiceChangesWithLanguage'):tr('voice.canMixesLanguages'))}
+     {can(!!ENGINE_WORDS[chosen.id]?.copies,tr('voice.canCopiesAVoice'))}
+     {can(!!ENGINE_WORDS[chosen.id]?.designs,ENGINE_WORDS[chosen.id]?.designs?tr('voice.canDesigns'):tr('voice.canDesignsNeedsDesigner'))}
     </div>
     <hr/>
     <span className="vs-line"><UiIcon name="drive" size={13}/>{chosen.installed?tr('voice.downloaded'):tr('voice.sizeDownload', { size: String(size(chosen.downloadBytes)) })}<small className="vs-push">{c?.freeGB??'?'} {tr('voice.gbFree')}</small></span>

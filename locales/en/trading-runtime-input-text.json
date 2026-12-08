@@ -1,0 +1,10 @@
+{
+  "wholeNumber": "Enter a whole number for {label}.",
+  "between": "{label} must be between {min} and {max}.",
+  "symbol": "Enter one exact saved symbol.",
+  "side": "Choose Buy or Sell.",
+  "expiry": "Choose a valid expiry.",
+  "amount": "amount",
+  "maxAttempts": "maximum attempts",
+  "intervalSeconds": "interval seconds"
+}

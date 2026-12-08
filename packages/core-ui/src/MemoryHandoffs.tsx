@@ -14,7 +14,7 @@ const KINDS: Array<{ value: HandoffFilter; label: string }> = [{ value: 'all', g
 const FIELDS: Array<{ key: Exclude<keyof HandoffDraft, 'blockers'>; label: string; tone: string }> = [
   { key: 'done', get label() { return tr('memory.done'); }, tone: 'ok' }, { key: 'left', get label() { return tr('memory.left'); }, tone: 'warn' }, { key: 'next', get label() { return tr('memory.next'); }, tone: 'link' }, { key: 'questions', get label() { return tr('memory.questionsForYou'); }, tone: 'bad' },
 ];
-const SOURCE: Record<Handoff['source'], string> = { agent: 'session end', model: 'summarised', fallback: 'kept automatically', owner: 'you' };
+const SOURCE: Record<Handoff['source'], string> = { agent: 'memory.handoffSourceSessionEnd', model: 'memory.handoffSourceSummarised', fallback: 'memory.handoffSourceKeptAutomatically', owner: 'memory.handoffSourceYou' };
 
 /** The first line worth showing: "Left: …", "Next: …" or "Done: …". */
 function lineOf(h: Pick<Handoff, 'done' | 'left' | 'next' | 'questions'>): string {
@@ -45,9 +45,9 @@ export function HandoffsView({ c, onOpenChat, onOpenCard }: { c: MemoryHandoffsC
       {items.length === 0 && <p className="empty-note">{tr('memory.noHandoffNotesYetAgents')}</p>}
       {items.map(it => {
         const n = it.note, a = it.coding;
-        const title = n ? n.title || (n.kind === 'task' ? 'Board task' : 'Chat') : `${s.projects.find(p => p.id === a!.projectId)?.name ?? 'Project'} folder`;
-        const kind = n ? (n.kind === 'task' ? 'Task' : 'Chat') : APP[a!.client].name;
-        const meta = n ? `${name(n.agentId)} · v${n.version} · ${ago(n.createdAt)}${n.source === 'owner' ? ' · edited by you' : ''}` : `${APP[a!.client].name} · read only · ${ago(a!.createdAt)}`;
+        const title = n ? n.title || (n.kind === 'task' ? tr('memory.boardTask') : tr('memory.chat')) : tr('memory.projectFolder', { name: s.projects.find(p => p.id === a!.projectId)?.name ?? tr('memory.project') });
+        const kind = n ? (n.kind === 'task' ? tr('memory.handoffKindTask') : tr('memory.chat')) : APP[a!.client].name;
+        const meta = n ? `${name(n.agentId)} · v${n.version} · ${ago(n.createdAt)}${n.source === 'owner' ? ` · ${tr('memory.editedByYou')}` : ''}` : `${APP[a!.client].name} · ${tr('memory.readOnlyLower')} · ${ago(a!.createdAt)}`;
         return <button key={'coding' in it.ref ? it.ref.coding : `${it.ref.kind}:${it.ref.scopeId}:${it.ref.agentId}`} type="button" className="mem-handoff-row" aria-current={c.isOpen(it.ref) || undefined} onClick={() => void c.openNote(it)}>
           {n ? <AgentFace className="mem-handoff-mark" name={name(n.agentId)} agentId={n.agentId} size={32}/> : <span className="mem-handoff-mark">{APP[a!.client].mark}</span>}
           <span className="mem-handoff-main">
@@ -59,7 +59,7 @@ export function HandoffsView({ c, onOpenChat, onOpenCard }: { c: MemoryHandoffsC
       })}
     </section>
     <section className="mem-handoff-edit" aria-label={tr('memory.editHandoff')}>
-      {coding ? <CodingNote h={coding} project={s.projects.find(p => p.id === coding.projectId)?.name ?? 'Project'}/>
+      {coding ? <CodingNote h={coding} project={s.projects.find(p => p.id === coding.projectId)?.name ?? tr('memory.project')}/>
         : !open || !s.draft ? <p className="empty-note">{s.busy ? tr('memory.opening') : tr('memory.pickANoteOnThe')}</p>
         : <>
           {(() => {
@@ -96,7 +96,7 @@ export function HandoffsView({ c, onOpenChat, onOpenCard }: { c: MemoryHandoffsC
           <h4 className="mem-handoff-history-head">History (last 20 kept)</h4>
           <ol className="mem-handoff-history">{s.history.map((h, i) => <li key={h.version}>
             <span className="mem-dot" data-health={i === 0 ? 'link' : undefined}/>
-            <span><span className="fine-print">v{h.version} · {ago(h.createdAt)} · {h.source === 'owner' ? 'you' : `${name(h.agentId)} (${SOURCE[h.source]})`}</span><span dir="auto">{lineOf(h)}</span></span>
+            <span><span className="fine-print">v{h.version} · {ago(h.createdAt)} · {h.source === 'owner' ? tr('memory.handoffSourceYou') : `${name(h.agentId)} (${tr(SOURCE[h.source])})`}</span><span dir="auto">{lineOf(h)}</span></span>
             <button type="button" className="link-button" onClick={() => c.copyIntoEditor(h.version)}>{tr('memory.copyIntoEditor')}</button>
           </li>)}</ol>
         </>}

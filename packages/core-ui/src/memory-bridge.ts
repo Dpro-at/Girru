@@ -3,6 +3,7 @@
 // they work in through the dpro-memory server, and can only propose. Nothing
 // is written to an app's config or a project's files before the owner sees
 // the preview and confirms it with the preview's hash.
+import { tr } from './i18n';
 import { Store, codeOf } from './memory-store';
 import type { Requester } from './memory-store';
 import {
@@ -16,17 +17,20 @@ export type BridgeState = Readonly<{
   status: BridgeStatus | null; audit: readonly BridgeEntry[]; preview: BridgePreview | null; previewBusy: boolean; confirmUndo: BridgeClient | null;
 }>;
 
+/** Error code -> language key of the notice shown for it. */
 const NOTICES: Record<string, string> = {
-  preview_stale: 'The file changed after this preview. Nothing was written; here is a new preview.',
-  conflict: 'Girru cannot change this file safely (see the preview). Nothing was written.',
-  config_unparsable: 'The app’s config file cannot be read as its format. Nothing was written.',
-  markers_broken: 'Girru’s markers in a managed file are broken. Fix or remove them, then preview again.',
-  folder_missing: 'The project folder does not exist on this computer.',
-  no_folder: 'This project has no folder yet.',
-  already_undone: 'This registration was already undone.',
-  backup_missing: 'The backup is missing; Girru removed only its own entry.',
-  not_found: 'It no longer exists.',
+  preview_stale: 'memory-bridge-text.noticePreviewStale',
+  conflict: 'memory-bridge-text.noticeConflict',
+  config_unparsable: 'memory-bridge-text.noticeConfigUnparsable',
+  markers_broken: 'memory-bridge-text.noticeMarkersBroken',
+  folder_missing: 'memory-bridge-text.noticeFolderMissing',
+  no_folder: 'memory-bridge-text.noticeNoFolder',
+  already_undone: 'memory-bridge-text.noticeAlreadyUndone',
+  backup_missing: 'memory-bridge-text.noticeBackupMissing',
+  not_found: 'memory-bridge-text.noticeNotFound',
 };
+
+const noticeOf = (code: string): string | undefined => (NOTICES[code] ? tr(NOTICES[code]) : undefined);
 
 export class MemoryBridgeController extends Store<BridgeState> {
   constructor(client: Requester) {
@@ -36,21 +40,21 @@ export class MemoryBridgeController extends Store<BridgeState> {
   async load() {
     if (this.getSnapshot().phase !== 'ready') this.publish({ phase: 'loading', notice: undefined });
     const [status, audit] = await Promise.all([this.read<BridgeStatus>(BRIDGE_PATH), this.read<{ entries: BridgeEntry[] }>('/api/memory-bridge/audit?limit=20')]);
-    if (!status) { this.publish({ phase: 'error', notice: 'The coding apps could not be loaded.' }); return; }
+    if (!status) { this.publish({ phase: 'error', notice: tr('memory-bridge-text.loadFailed') }); return; }
     this.publish({ phase: 'ready', status, audit: audit?.entries ?? [] });
   }
 
-  private fail(r: { status: number; body: unknown }, fallback: string) { this.publish({ busy: false, previewBusy: false, notice: NOTICES[codeOf(r as never) ?? ''] ?? fallback }); }
+  private fail(r: { status: number; body: unknown }, fallback: string) { this.publish({ busy: false, previewBusy: false, notice: noticeOf(codeOf(r as never) ?? '') ?? fallback }); }
 
   /** The kill switch: off refuses every call of that app at once. */
   async setEnabled(client: BridgeClient, enabled: boolean) {
     this.publish({ busy: true, notice: undefined, result: undefined });
     try {
       const r = await this.req('PUT', bridgeClientPath(client), { enabled });
-      if (r.status !== 200) { this.fail(r, 'The switch did not change.'); return; }
+      if (r.status !== 200) { this.fail(r, tr('memory-bridge-text.switchFailed')); return; }
       this.publish({ busy: false });
       await this.load();
-    } catch { this.publish({ busy: false, notice: 'The switch did not change (no connection).' }); }
+    } catch { this.publish({ busy: false, notice: tr('memory-bridge-text.switchOffline') }); }
   }
 
   /** Step 1 of 2: what Girru would add to the app's config (changes nothing). */
@@ -58,18 +62,18 @@ export class MemoryBridgeController extends Store<BridgeState> {
     this.publish({ previewBusy: true, notice: undefined, result: undefined, confirmUndo: null });
     try {
       const r = await this.req('GET', bridgeRegistrationPath(client));
-      if (r.status !== 200) { this.fail(r, 'The preview could not be made.'); return; }
+      if (r.status !== 200) { this.fail(r, tr('memory-bridge-text.previewFailed')); return; }
       this.publish({ previewBusy: false, preview: { kind: 'registration', client, preview: (r.body as { preview: RegistrationPreview }).preview } });
-    } catch { this.publish({ previewBusy: false, notice: 'The preview could not be made (no connection).' }); }
+    } catch { this.publish({ previewBusy: false, notice: tr('memory-bridge-text.previewOffline') }); }
   }
   /** Step 1 of 2 for a folder: Girru's sections in AGENTS.md / CLAUDE.md / GEMINI.md. */
   async previewFiles(projectId: string) {
     this.publish({ previewBusy: true, notice: undefined, result: undefined, confirmUndo: null });
     try {
       const r = await this.req('GET', bridgeFilesPath(projectId));
-      if (r.status !== 200) { this.fail(r, 'The preview could not be made.'); return; }
+      if (r.status !== 200) { this.fail(r, tr('memory-bridge-text.previewFailed')); return; }
       this.publish({ previewBusy: false, preview: { kind: 'files', projectId, preview: (r.body as { preview: FilesPreview }).preview } });
-    } catch { this.publish({ previewBusy: false, notice: 'The preview could not be made (no connection).' }); }
+    } catch { this.publish({ previewBusy: false, notice: tr('memory-bridge-text.previewOffline') }); }
   }
   cancelPreview() { this.publish({ preview: null, notice: undefined }); }
 
@@ -83,14 +87,14 @@ export class MemoryBridgeController extends Store<BridgeState> {
       const r = await this.req('POST', path, { previewHash: p.preview.previewHash, confirm: true });
       if (r.status !== 200) {
         const stale = codeOf(r) === 'preview_stale';
-        this.fail(r, 'Nothing was written.');
-        if (stale) { if (p.kind === 'registration') await this.previewRegistration(p.client); else await this.previewFiles(p.projectId); this.publish({ notice: NOTICES.preview_stale }); }
+        this.fail(r, tr('memory-bridge-text.nothingWritten'));
+        if (stale) { if (p.kind === 'registration') await this.previewRegistration(p.client); else await this.previewFiles(p.projectId); this.publish({ notice: tr('memory-bridge-text.noticePreviewStale') }); }
         return;
       }
-      const name = p.kind === 'registration' ? p.preview.name : this.getSnapshot().status?.projects.find(x => x.projectId === p.projectId)?.name ?? 'the project';
-      this.publish({ previewBusy: false, preview: null, result: p.kind === 'registration' ? `Girru memory registered in ${name}. A backup of the config was kept.` : `Managed files written for ${name}; Girru keeps them in sync.` });
+      const name = p.kind === 'registration' ? p.preview.name : this.getSnapshot().status?.projects.find(x => x.projectId === p.projectId)?.name ?? tr('memory-bridge-text.theProject');
+      this.publish({ previewBusy: false, preview: null, result: p.kind === 'registration' ? tr('memory-bridge-text.registeredIn', { name }) : tr('memory-bridge-text.filesWrittenFor', { name }) });
       await this.load();
-    } catch { this.publish({ previewBusy: false, notice: 'The result is unknown (no connection). Open the preview again.' }); }
+    } catch { this.publish({ previewBusy: false, notice: tr('memory-bridge-text.resultUnknown') }); }
   }
 
   askUndo(client: BridgeClient | null) { this.publish({ confirmUndo: client, result: undefined }); }
@@ -101,11 +105,11 @@ export class MemoryBridgeController extends Store<BridgeState> {
     this.publish({ busy: true, notice: undefined });
     try {
       const r = await this.req('POST', bridgeUndoPath(id));
-      if (r.status !== 200) { this.fail(r, 'The registration was not undone.'); return; }
+      if (r.status !== 200) { this.fail(r, tr('memory-bridge-text.undoFailed')); return; }
       const mode = (r.body as { mode: string }).mode;
-      this.publish({ busy: false, confirmUndo: null, result: mode === 'restored' ? 'Registration undone: the config is back as it was.' : 'Registration undone: Girru’s entry was removed (the app changed its config since).' });
+      this.publish({ busy: false, confirmUndo: null, result: mode === 'restored' ? tr('memory-bridge-text.undoRestored') : tr('memory-bridge-text.undoEntryRemoved') });
       await this.load();
-    } catch { this.publish({ busy: false, notice: 'The registration was not undone (no connection).' }); }
+    } catch { this.publish({ busy: false, notice: tr('memory-bridge-text.undoOffline') }); }
   }
 
   /** Folder settings: stop updating the files, keep them out of Git, bring app notes back as reviews. */
@@ -113,45 +117,45 @@ export class MemoryBridgeController extends Store<BridgeState> {
     this.publish({ busy: true, notice: undefined, result: undefined });
     try {
       const r = await this.req('PATCH', bridgeProjectPath(projectId), patch);
-      if (r.status !== 200) { this.fail(r, 'The folder setting did not change.'); return; }
+      if (r.status !== 200) { this.fail(r, tr('memory-bridge-text.folderFailed')); return; }
       this.publish({ busy: false });
       await this.load();
-    } catch { this.publish({ busy: false, notice: 'The folder setting did not change (no connection).' }); }
+    } catch { this.publish({ busy: false, notice: tr('memory-bridge-text.folderOffline') }); }
   }
   async backflowNow(projectId: string) {
     this.publish({ busy: true, notice: undefined, result: undefined });
     try {
       const r = await this.req('POST', bridgeBackflowPath(projectId));
-      if (r.status !== 200) { this.fail(r, 'The app notes were not read.'); return; }
+      if (r.status !== 200) { this.fail(r, tr('memory-bridge-text.notesFailed')); return; }
       const x = (r.body as { result: { files: number; proposed: number } }).result;
-      this.publish({ busy: false, result: x.proposed ? `${x.proposed} new ${x.proposed === 1 ? 'note' : 'notes'} from ${x.files} ${x.files === 1 ? 'file' : 'files'} wait in Review.` : `Nothing new in ${x.files} ${x.files === 1 ? 'file' : 'files'}.` });
+      this.publish({ busy: false, result: x.proposed ? tr('memory-bridge-text.backflowProposed', { count: x.proposed, files: tr('memory-bridge-text.fileCount', { count: x.files }) }) : tr('memory-bridge-text.backflowNothingNew', { files: tr('memory-bridge-text.fileCount', { count: x.files }) }) });
       await this.load();
-    } catch { this.publish({ busy: false, notice: 'The app notes were not read (no connection).' }); }
+    } catch { this.publish({ busy: false, notice: tr('memory-bridge-text.notesOffline') }); }
   }
 }
 
 const APP: Record<string, string> = { 'claude-code': 'Claude Code', codex: 'Codex', 'gemini-cli': 'Gemini CLI', antigravity: 'Antigravity' };
 const READ: Record<string, (p: string) => string> = {
-  project_brief: p => `read the ${p} brief`, pinned_facts: p => `read the pinned facts of ${p}`, latest_handoff: p => `read the latest handoff of ${p}`, memory_search: p => `searched ${p}`,
+  project_brief: p => tr('memory-bridge-text.readBrief', { p }), pinned_facts: p => tr('memory-bridge-text.readPinnedFacts', { p }), latest_handoff: p => tr('memory-bridge-text.readLatestHandoff', { p }), memory_search: p => tr('memory-bridge-text.searched', { p }),
 };
 /** One activity line in plain words. */
 export function activityText(e: BridgeEntry, projectName: (id: string) => string): string {
   const app = e.client ? APP[e.client] : 'Girru';
-  const p = e.projectId ? projectName(e.projectId) : 'a project';
+  const p = e.projectId ? projectName(e.projectId) : tr('memory-bridge-text.aProject');
   switch (e.action) {
-    case 'mcp-read': return `${app} ${(READ[e.detail ?? ''] ?? (() => `read ${p}`))(p)}`;
-    case 'mcp-propose': return `${app} proposed a fact for ${p} → Review`;
-    case 'mcp-handoff': return `${app} wrote a handoff for ${p}`;
-    case 'session': return `${app} started a session`;
-    case 'registered': return `${app} registered by you (backup kept)`;
-    case 'unregistered': return `${app} registration undone by you`;
-    case 'client-on': return `${app} turned on by you`;
-    case 'client-off': return `${app} turned off by you`;
-    case 'files-written': return `Managed files written for ${p}`;
-    case 'files-synced': return `Managed files of ${p} updated`;
-    case 'files-conflict': return `Managed files of ${p}: a conflict, nothing written`;
-    case 'folder-settings': return `Folder settings of ${p} changed`;
-    case 'backflow': case 'backflow-run': return `App notes of ${p} brought back → Review`;
+    case 'mcp-read': return `${app} ${(READ[e.detail ?? ''] ?? (() => tr('memory-bridge-text.readProject', { p })))(p)}`;
+    case 'mcp-propose': return tr('memory-bridge-text.actProposed', { app, p });
+    case 'mcp-handoff': return tr('memory-bridge-text.actHandoff', { app, p });
+    case 'session': return tr('memory-bridge-text.actSession', { app });
+    case 'registered': return tr('memory-bridge-text.actRegistered', { app });
+    case 'unregistered': return tr('memory-bridge-text.actUnregistered', { app });
+    case 'client-on': return tr('memory-bridge-text.actClientOn', { app });
+    case 'client-off': return tr('memory-bridge-text.actClientOff', { app });
+    case 'files-written': return tr('memory-bridge-text.actFilesWritten', { p });
+    case 'files-synced': return tr('memory-bridge-text.actFilesSynced', { p });
+    case 'files-conflict': return tr('memory-bridge-text.actFilesConflict', { p });
+    case 'folder-settings': return tr('memory-bridge-text.actFolderSettings', { p });
+    case 'backflow': case 'backflow-run': return tr('memory-bridge-text.actBackflow', { p });
     default: return `${app}: ${e.action}`;
   }
 }

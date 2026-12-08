@@ -3,6 +3,7 @@
 // cached read per agent until something about it changes.
 import { useEffect, useSyncExternalStore } from 'react';
 import type { SessionClient } from './session';
+import { tr } from './i18n';
 import { TEMPLATES_PATH } from './specialty-contract.js';
 
 export type AgentFacts = Readonly<{
@@ -82,12 +83,13 @@ export function useFaces(client: SessionClient, agentIds: readonly string[], ena
 /** Retry after an error (the next render reads again). */
 export function retryFacts(client: SessionClient, agentId: string) { const e = cache(client).get(agentId); if (e) e.failed = false; changed(); }
 
-const VERB: Record<string, string> = { browser: 'browsing', network: 'going online', message: 'sending', delete: 'deleting', install: 'installing', money: 'spending', settings: 'changing settings' };
+const VERB: Record<string, string> = { browser: 'agent-facts-text.browsing', network: 'agent-facts-text.goingOnline', message: 'agent-facts-text.sending', delete: 'agent-facts-text.deleting', install: 'agent-facts-text.installing', money: 'agent-facts-text.spending', settings: 'agent-facts-text.changingSettings' };
+const verb = (c: string) => tr(VERB[c]);
 /** "Asks before sending, deleting, installing" in plain words. */
 export function permissionLine(modes: Readonly<Record<string, string>> | null): string {
-  if (!modes) return 'Could not be read';
-  const ask = Object.keys(VERB).filter(c => modes[c] === 'ask').map(c => VERB[c]);
+  if (!modes) return tr('agent-facts-text.couldNotRead');
+  const ask = Object.keys(VERB).filter(c => modes[c] === 'ask').map(verb);
   const never = Object.keys(VERB).filter(c => modes[c] === 'off').length;
-  if (!ask.length) return never ? `Never: ${Object.keys(VERB).filter(c => modes[c] === 'off').map(c => VERB[c]).join(', ')}` : 'Works on its own';
-  return `Asks before ${ask.slice(0, 4).join(', ')}${ask.length > 4 ? '…' : ''}`;
+  if (!ask.length) return never ? tr('agent-facts-text.never', { list: Object.keys(VERB).filter(c => modes[c] === 'off').map(verb).join(', ') }) : tr('agent-facts-text.worksAlone');
+  return tr('agent-facts-text.asksBefore', { list: `${ask.slice(0, 4).join(', ')}${ask.length > 4 ? '…' : ''}` });
 }

@@ -10,26 +10,26 @@ export type McpKind='program'|'web';
 /** A connection that is on but cannot work: it needs the owner. */
 export const isProblem=(x:Connector)=>x.enabled&&(!!x.lastError||!x.active);
 export const matchesFilter=(x:Connector,filter:McpFilter)=>filter==='all'||filter==='off'&&!x.enabled||filter==='problem'&&isProblem(x)||filter==='on'&&x.enabled;
-export const kindWords=(transport:string)=>transport==='stdio'?'Program on this computer':'Web address';
+export const kindWords=(transport:string)=>transport==='stdio'?tr('mcp.programOnThisComputer'):tr('mcp.webAddress');
 export const cleanError=(e:string)=>e.replace(/^[a-z_]+:\s*/,'');
 /** A short reason a connection needs the owner, in plain words. */
-export function problemReason(error:string){return /\b(401|403)\b|unauthori|forbidden|credential|api.?key|token|auth/i.test(error)?'wrong key':/ENOENT|not found|spawn|executable/i.test(error)?'program not found':/timed? ?out|timeout/i.test(error)?'no answer':'could not connect';}
+export function problemReason(error:string){return /\b(401|403)\b|unauthori|forbidden|credential|api.?key|token|auth/i.test(error)?tr('mcp.reasonWrongKey'):/ENOENT|not found|spawn|executable/i.test(error)?tr('mcp.reasonProgramNotFound'):/timed? ?out|timeout/i.test(error)?tr('mcp.reasonNoAnswer'):tr('mcp.reasonCouldNotConnect');}
 export type Tone='ok'|'warn'|'block'|'off'|'on';
 export function stateOf(x:Connector):{words:string;tone:Tone}{
- if(!x.enabled)return {words:'Off',tone:'off'};
- if(!x.active)return {words:'Blocked by this computer’s settings',tone:'block'};
- if(x.lastError)return {words:`Needs you · ${problemReason(x.lastError)}`,tone:'warn'};
- return x.connectionState==='connected'?{words:'Connected',tone:'ok'}:x.connectionState==='connecting'?{words:'Connecting',tone:'on'}:x.connectionState==='disconnected'?{words:'Disconnected',tone:'warn'}:{words:'On',tone:'on'};
+ if(!x.enabled)return {words:tr('mcp.placeOff'),tone:'off'};
+ if(!x.active)return {words:tr('mcp.stateBlocked'),tone:'block'};
+ if(x.lastError)return {words:tr('mcp.stateNeedsYouReason',{reason:problemReason(x.lastError)}),tone:'warn'};
+ return x.connectionState==='connected'?{words:tr('mcp.stateConnected'),tone:'ok'}:x.connectionState==='connecting'?{words:tr('mcp.stateConnecting'),tone:'on'}:x.connectionState==='disconnected'?{words:tr('mcp.stateDisconnected'),tone:'warn'}:{words:tr('mcp.placeOn'),tone:'on'};
 }
 export type NextStep={text:string;action:'enable'|'reconnect'|null;label:string};
 /** The selected connection's next step in one line, and the one button that fits. */
 export function nextStep(x:Connector):NextStep{
  const program=x.transport==='stdio';
- if(!x.enabled)return program?{text:'Ready to start. Turning it on asks you once to allow its program.',action:'enable',label:tr('mcp.turnOn')}:{text:'Ready to connect. The service must already be running at its address.',action:'enable',label:tr('mcp.turnOn2')};
- if(!x.active)return {text:'This computer’s settings do not let programs run. An administrator must allow them first.',action:null,label:''};
- if(x.lastError)return {text:program?'It could not start or answer. Check its program and secrets in Edit, then reconnect.':'It could not be reached. Check that the service runs, and its address and secrets in Edit, then reconnect.',action:'reconnect',label:tr('mcp.reconnect')};
- if(x.connectionState==='connected')return {text:'Connected. Choose which agents may use its tools.',action:null,label:''};
- return {text:'Not connected right now. Reconnect to open it again.',action:'reconnect',label:tr('mcp.reconnect')};
+ if(!x.enabled)return program?{text:tr('mcp.nextReadyToStart'),action:'enable',label:tr('mcp.turnOn')}:{text:tr('mcp.nextReadyToConnect'),action:'enable',label:tr('mcp.turnOn2')};
+ if(!x.active)return {text:tr('mcp.nextBlocked'),action:null,label:''};
+ if(x.lastError)return {text:program?tr('mcp.nextProgramFailed'):tr('mcp.nextWebFailed'),action:'reconnect',label:tr('mcp.reconnect')};
+ if(x.connectionState==='connected')return {text:tr('mcp.nextConnected'),action:null,label:''};
+ return {text:tr('mcp.nextNotConnected'),action:'reconnect',label:tr('mcp.reconnect')};
 }
 const bare=/^[^\s"'\\]+$/;
 /** One editable command line; quotes only where a part has spaces. */

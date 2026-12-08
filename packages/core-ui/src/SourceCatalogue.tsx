@@ -8,7 +8,7 @@ import { tr, trn } from './i18n';
 type Item={id:string;name:string;description:string;publisher:string;source:'codex'|'claude-code';present:boolean};
 const appName=(source:Item['source'])=>source==='codex'?'Codex':'Claude Code';
 /** The three plain facts of a listing (board AA2b). */
-export const sourceFacts=(item:Pick<Item,'present'>)=>[['On this computer',item.present?'Yes':'Not found'],['Works in Girru','Not checked'],['Asks for','Nothing listed']] as const;
+export const sourceFacts=(item:Pick<Item,'present'>)=>[[tr('store.factOnThisComputer'),item.present?tr('store.factYes'):tr('store.factNotFound')],[tr('store.factWorksInGirru'),tr('store.factNotChecked')],[tr('store.factAsksFor'),tr('store.factNothingListed')]] as const;
 /** Apps › Catalogue for Claude Code and Codex (AA2b): the last local copy of their marketplaces, read only. */
 export function SourceCatalogue({client,source,query,refresh}:{client:SessionClient;source:'codex'|'claude-code';query:string;refresh:number}){
  const [items,setItems]=useState<Item[]|null>(null),[error,setError]=useState(false),[selected,setSelected]=useState('');

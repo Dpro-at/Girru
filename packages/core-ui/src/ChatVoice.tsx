@@ -76,7 +76,7 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
  useEffect(()=>{const previous=previousChat.current;previousChat.current=s.activeId;if(previous===null&&s.activeId&&latest.current.enabled)return;setEnabled(defaultReadAloud.current);mic.mute();stop();seen.current=new Set(s.turns.map(voiceTurnKey));liveReplies.current.clear();},[s.activeId]);
  useEffect(()=>{mic.sync();},[s.runId,s.draft,s.attachments.length]);
  async function speak(text:string) {
-  stop();const token=epoch.current;pending.current=true;setPhase('Preparing voice…');setError('');setSaid(text);mic.sync();
+  stop();const token=epoch.current;pending.current=true;setPhase('chat.preparingVoice');setError('');setSaid(text);mic.sync();
   try {
    // VOICE-LANG-01: each part in its own language (same voice); unclear → Girru's language; a fixed Settings language wins.
    const parts=speechParts(text,{fixed:speechLanguage,appLanguage});
@@ -91,7 +91,7 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
     if(token!==epoch.current)return;
     job.current=null;if(b.status!=='done'||typeof b.audio!=='string')throw Error('Voice generation failed. Your reply remains in the chat.');
     const bytes=Uint8Array.from(atob(b.audio),c=>c.charCodeAt(0));const src=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));if(url.current)URL.revokeObjectURL(url.current);url.current=src;
-    const audio=new Audio(src);player.current=audio;speech.attach(audio,latest.current.s.agents.find(a=>a.primary)?.id??null,piece,bytes);setPhase('Speaking…');
+    const audio=new Audio(src);player.current=audio;speech.attach(audio,latest.current.s.agents.find(a=>a.primary)?.id??null,piece,bytes);setPhase('chat.speakingEllipsis');
     await new Promise<void>((resolve,reject)=>{audio.onended=()=>resolve();audio.onpause=()=>resolve();audio.onerror=()=>reject(Error('Audio playback failed.'));audio.play().catch(reject);});
     if(token!==epoch.current)return;
    }
@@ -118,7 +118,7 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
  async function replyInVoice(t:Turn){
   const text=speakable(t.content,MAX_SPOKEN_CHARS);if(!text||!t.runId)return;
   if(!available||!voiceId){setError(tr('chat.mainAgentAnsweredInText'));return;}
-  stop();const token=epoch.current;pending.current=true;setPhase('Recording the answer…');setError('');mic.sync();
+  stop();const token=epoch.current;pending.current=true;setPhase('chat.recordingTheAnswer');setError('');mic.sync();
   try{
    const wav=await synthAll(text,token);if(token!==epoch.current)return;
    stop();
@@ -161,8 +161,8 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
  // CHAT-VOICE-01 (CV1, Mohamed 2026-12-05): microphone = voice message (VoiceNote), waveform = live talk.
  // Calls to a phone number stay hidden until they work. Read replies aloud moved to the headphones' right-click menu and Settings › Voice.
  const ready = available && !!voiceId;
- const orbState = muted ? 'idle' : phase==='Speaking…' ? 'speaking' : phase || m.phase==='transcribing' || m.phase==='waiting' ? 'thinking' : m.phase==='listening' ? 'listening' : 'idle';
- const word = muted ? 'Microphone off' : orbState==='speaking' ? 'Speaking' : orbState==='thinking' ? 'Thinking…' : orbState==='listening' ? 'Listening…' : 'Starting…';
+ const orbState = muted ? 'idle' : phase==='chat.speakingEllipsis' ? 'speaking' : phase || m.phase==='transcribing' || m.phase==='waiting' ? 'thinking' : m.phase==='listening' ? 'listening' : 'idle';
+ const word = muted ? tr('chat.microphoneOff') : orbState==='speaking' ? tr('chat.speakingWord') : orbState==='thinking' ? tr('chat.thinkingEllipsis') : orbState==='listening' ? tr('chat.listeningEllipsis') : tr('chat.startingEllipsis');
  const problem = error || m.error;
  const host = liveOn && typeof document!=='undefined' ? document.querySelector('.chat-thread')?.parentElement ?? null : null;
  const outLevel = () => orbState==='speaking' ? 0.45+0.3*Math.abs(Math.sin(Date.now()/180)) : 0;
@@ -195,7 +195,7 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
     </div>
    </div>, host) : null;
  return <span className="chat-voice" aria-label={tr('chat.voice2')}>
-  {!liveOn && (phase || problem) && <span className="chat-voice-state" role="status">{problem || phase}</span>}
+  {!liveOn && (phase || problem) && <span className="chat-voice-state" role="status">{problem || tr(phase)}</span>}
   {phase && !liveOn && <button type="button" className="tool" aria-label={tr('chat.stopSpeaking')} title={tr('chat.stopSpeaking')} onClick={stop}><UiIcon name="stop"/></button>}
   <button type="button" className="tool" aria-label={liveOn?tr('chat.endTheLiveTalk'):ready?tr('chat.talkLiveWithMainAgent'):tr('chat.talkLiveWithMainAgent2')} title={liveOn?tr('chat.endTheLiveTalkV'):ready?tr('chat.talkLiveWithMainAgent3'):tr('chat.talkLiveWithMainAgent4')} aria-pressed={liveOn} disabled={ready && m.phase==='off'}
    onClick={()=>{if(ready)void toggle();else onOpenVoiceSettings?.();}} onContextMenu={e=>{e.preventDefault();setMenu({x:e.clientX,y:e.clientY});}}><UiIcon name="waveform"/></button>

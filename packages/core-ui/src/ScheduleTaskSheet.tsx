@@ -10,7 +10,7 @@ import { tr } from './i18n';
  * the instructions and its repeat (POST /api/runs/schedules); each run continues that task.
  */
 type Every='hourly'|'daily'|'weekly';
-const DAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const DAYS=['schedule.sunday','schedule.monday','schedule.tuesday','schedule.wednesday','schedule.thursday','schedule.friday','schedule.saturday'];
 const words=(s:string)=>s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}\s]/gu,' ').split(/\s+/).filter(w=>w.length>2);
 /** The agent the text points at: its name, or its department's words; else the Main agent. */
 export function suggestAgent(text:string,agents:readonly AgentChoice[]):string{
@@ -44,7 +44,7 @@ export function ScheduleTaskSheet({client,agents,projects,models=[],onClose,init
    <div className="task-group">
     <label><span>{tr('schedule.whoDoesIt')}{!picked&&agent?<small className="fine-print"> {tr('schedule.pickedFromTheText')}</small>:null}</span><select aria-label={tr('schedule.whoDoesIt')} value={who} onChange={e=>{setAgentId(e.target.value);setPicked(true);}}>{!agents.length&&<option value="">{tr('schedule.theMainAgent')}</option>}{agents.filter(a=>!a.subAgentOf).map(a=><option key={a.id} value={a.id}>{a.name}{a.department?` · ${a.department}`:''}</option>)}</select></label>
     <label><span>{tr('schedule.repeat')}</span><select aria-label={tr('schedule.repeat')} value={every} onChange={e=>setEvery(e.target.value as Every)}><option value="hourly">{tr('schedule.everyHour')}</option><option value="daily">{tr('schedule.everyDay')}</option><option value="weekly">{tr('schedule.everyWeek')}</option></select></label>
-    {every==='weekly'&&<label><span>{tr('schedule.day')}</span><select aria-label={tr('schedule.day')} value={weekday} onChange={e=>setWeekday(Number(e.target.value))}>{DAYS.map((d,i)=><option key={d} value={i}>{d}</option>)}</select></label>}
+    {every==='weekly'&&<label><span>{tr('schedule.day')}</span><select aria-label={tr('schedule.day')} value={weekday} onChange={e=>setWeekday(Number(e.target.value))}>{DAYS.map((d,i)=><option key={d} value={i}>{tr(d)}</option>)}</select></label>}
     <label><span>{every==='hourly'?tr('schedule.atMinute'):tr('schedule.time')}</span><input type="time" aria-label={tr('schedule.time')} value={at} onChange={e=>setAt(e.target.value||'09:00')}/></label>
    </div>
    <button type="button" className="task-advanced" aria-expanded={advanced} onClick={()=>setAdvanced(v=>!v)}>{tr('schedule.advanced')}<UiIcon name="chevron" size={11}/></button>

@@ -1,0 +1,12 @@
+{
+  "loadFailed": "The handoff notes could not be loaded.",
+  "openFailed": "This note could not be opened.",
+  "invalidHandoff": "Keep each item one short line (at most 8 per list), and write at least one.",
+  "scopeGone": "This chat or task no longer exists.",
+  "saveFailed": "The note was not saved.",
+  "blockersUnavailable": "Editing blockers is not available yet.",
+  "blockersFailed": "The blockers were not saved.",
+  "blockersSaved": "Blockers saved.",
+  "saveOffline": "The note was not saved (no connection).",
+  "savedAsVersion": "Saved as version {version}."
+}

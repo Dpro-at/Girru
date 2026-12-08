@@ -68,7 +68,7 @@ export function OrgChart({agents,selected,query,owner,onSelect,onOpen,onMenu,onM
       return <div key={a.id} className="oc-slot" data-dept={mode==='departments'?undefined:a.department??''} style={{insetInlineStart:n.x,insetBlockStart:n.y,inlineSize:n.w,blockSize:n.h} as CSSProperties}>
        {over===a.id&&can&&<span className="oc-drop-tag" role="status">{tr('agent.reportsTo')} {a.name??tr('agent.thisAgent')}</span>}
        <button type="button" role="treeitem" data-agent={a.id} aria-selected={selected===a.id} aria-expanded={n.kids?!n.folded:undefined} aria-level={n.depth+1}
-        aria-label={`${a.name??'Agent'}, ${n.sub?'sub-agent':a.placed==='main'?'main agent':roleWord(a.role)}`} tabIndex={selected===a.id||(!selected&&n.depth===0)?0:-1} draggable={owner&&(mode==='departments'?a.placed!=='sub':movable(a))}
+        aria-label={tr('agent.orgNodeLabel',{name:a.name??tr('agent.agent'),role:n.sub?tr('agent.subAgentLower'):a.placed==='main'?tr('agent.mainAgentLower'):roleWord(a.role)})} tabIndex={selected===a.id||(!selected&&n.depth===0)?0:-1} draggable={owner&&(mode==='departments'?a.placed!=='sub':movable(a))}
         className={['oc-card',n.sub&&'oc-sub',a.placed==='main'&&'oc-main',n.match&&'oc-match',drag===a.id&&'oc-lifted',drag&&drag!==a.id&&!can&&'oc-dim',over===a.id&&can&&'oc-target'].filter(Boolean).join(' ')}
         title={n.sub?tr('agent.subAgentOf', { value: String(byId.get(a.manager??'')?.name??'its agent') }):a.placed==='auto'?tr('agent.placedByGirruDragIt'):undefined}
         style={mode==='reports'&&a.department?{borderInlineStartColor:departmentTone(a.department).fg}:undefined}

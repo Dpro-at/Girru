@@ -11,6 +11,7 @@ import { CACHE_METRICS_PATH, conversationSummariesPath, recallCorrectPath, recal
 import type { CacheMetrics, RecallTrace, TurnSummary } from './memory-recall-contract.js';
 import { queryString } from './memory-pages-contract.js';
 import type { Handoff } from './memory-pages-contract.js';
+import { tr } from './i18n';
 
 export type TraceEntry = { state: 'loading' } | { state: 'none' } | { state: 'ready'; trace: RecallTrace };
 export type HandoffDraft = { done: string; left: string; next: string; questions: string };
@@ -96,8 +97,8 @@ export class ChatRecallController extends Store<RecallState> {
     try {
       const r = await this.req('POST', recallCorrectPath(id), { memoryId: c.memoryId, content: c.text.trim() });
       this.publish({ busy: false, ...(r.status === 201 ? { correcting: null } : {}) });
-      this.note(c.key, r.status === 201 ? 'Correction sent to Memory › Review. It changes after you approve it there.' : recallNotice(codeOf(r)));
-    } catch { this.publish({ busy: false }); this.note(c.key, 'The correction was not sent (no connection).'); }
+      this.note(c.key, r.status === 201 ? tr('chat-recall-text.correctionSent') : recallNotice(codeOf(r)));
+    } catch { this.publish({ busy: false }); this.note(c.key, tr('chat-recall-text.correctionNotSentOffline')); }
   }
   /** "Move to Trash" (board M28 H1): no agent reads it any more; Undo puts it back while it is in Trash. */
   async trash(key: string, memoryId: string) {
@@ -106,11 +107,11 @@ export class ChatRecallController extends Store<RecallState> {
     try {
       const r = await this.req('DELETE', `/api/memory/${encodeURIComponent(memoryId)}`);
       this.publish({ busy: false });
-      if (r.status !== 200) { this.note(key, 'It was not moved to Trash.'); return; }
+      if (r.status !== 200) { this.note(key, tr('chat-recall-text.notTrashed')); return; }
       if (t) this.patchTrace(key, { state: 'ready', trace: { ...t, items: t.items.map(i => (i.id === memoryId ? { ...i, state: 'deleted' as const } : i)) } });
       this.publish({ trashed: { key, memoryId } });
-      this.note(key, 'Moved to Trash. No agent reads it now.');
-    } catch { this.publish({ busy: false }); this.note(key, 'It was not moved to Trash (no connection).'); }
+      this.note(key, tr('chat-recall-text.trashed'));
+    } catch { this.publish({ busy: false }); this.note(key, tr('chat-recall-text.notTrashedOffline')); }
   }
   async untrash() {
     const x = this.getSnapshot().trashed;
@@ -119,12 +120,12 @@ export class ChatRecallController extends Store<RecallState> {
     try {
       const r = await this.req('POST', `/api/memory/${encodeURIComponent(x.memoryId)}/restore`);
       this.publish({ busy: false });
-      if (r.status !== 200) { this.note(x.key, r.status === 404 ? 'Restore arrives with the next backend update; Memory › Trash will have it.' : 'It could not be restored.'); return; }
+      if (r.status !== 200) { this.note(x.key, r.status === 404 ? tr('chat-recall-text.restoreComing') : tr('chat-recall-text.notRestored')); return; }
       const t = this.trace(x.key);
       if (t) this.patchTrace(x.key, { state: 'ready', trace: { ...t, items: t.items.map(i => (i.id === x.memoryId ? { ...i, state: 'active' as const } : i)) } });
       this.publish({ trashed: null });
-      this.note(x.key, 'Back where it was.');
-    } catch { this.publish({ busy: false }); this.note(x.key, 'It could not be restored (no connection).'); }
+      this.note(x.key, tr('chat-recall-text.restored'));
+    } catch { this.publish({ busy: false }); this.note(x.key, tr('chat-recall-text.notRestoredOffline')); }
   }
   /** "Forget": removes the memory completely (text, history, copies). Kept for agent tools; the window forgets only from Trash. */
   async forget() {
@@ -139,8 +140,8 @@ export class ChatRecallController extends Store<RecallState> {
         if (t) this.patchTrace(f.key, { state: 'ready', trace: { ...t, items: t.items.map(i => (i.id === f.memoryId ? { ...i, state: 'forgotten' as const, preview: undefined } : i)) } });
       }
       this.publish({ busy: false, confirmForget: null });
-      this.note(f.key, r.status === 200 ? 'Forgotten for good.' : recallNotice(codeOf(r)));
-    } catch { this.publish({ busy: false }); this.note(f.key, 'The memory was not forgotten (no connection).'); }
+      this.note(f.key, r.status === 200 ? tr('chat-recall-text.forgotten') : recallNotice(codeOf(r)));
+    } catch { this.publish({ busy: false }); this.note(f.key, tr('chat-recall-text.notForgottenOffline')); }
   }
 
   // ---- handoff (Details › Where we left off) ----
@@ -173,17 +174,17 @@ export class ChatRecallController extends Store<RecallState> {
     this.publish({ busy: true, handoffNotice: undefined });
     try {
       const r = await this.req('PUT', `/api/handoffs/conversation/${encodeURIComponent(conv)}`, { agentId: agent, done: lines(d.done), left: lines(d.left), next: lines(d.next), questions: lines(d.questions) });
-      if (r.status !== 200) { this.publish({ busy: false, handoffNotice: codeOf(r) === 'invalid_handoff' ? 'Keep each item one short line (at most 8 per list).' : 'The note was not saved.' }); return; }
+      if (r.status !== 200) { this.publish({ busy: false, handoffNotice: codeOf(r) === 'invalid_handoff' ? tr('chat-recall-text.handoffTooLong') : tr('chat-recall-text.noteNotSaved') }); return; }
       this.publish({ busy: false, draft: null, handoff: (r.body as { handoff: Handoff }).handoff });
-    } catch { this.publish({ busy: false, handoffNotice: 'The note was not saved (no connection).' }); }
+    } catch { this.publish({ busy: false, handoffNotice: tr('chat-recall-text.noteNotSavedOffline') }); }
   }
 }
 
 export function recallNotice(code: string | undefined): string {
   switch (code) {
-    case 'not_in_trace': return 'That memory was not used in this reply.';
-    case 'not_found': return 'The memory or the reply no longer exists.';
-    case 'invalid_content': return 'Write the corrected fact first.';
-    default: return 'That did not work.';
+    case 'not_in_trace': return tr('chat-recall-text.notInTrace');
+    case 'not_found': return tr('chat-recall-text.notFound');
+    case 'invalid_content': return tr('chat-recall-text.invalidContent');
+    default: return tr('chat-recall-text.failed');
   }
 }

@@ -40,7 +40,7 @@ export function ShellFooter({controller,entries,status,extra,settingsCurrent,set
  const items=():MenuItem[]=>[
   ...prefs.order.filter(id=>entries[id].available).map((id):MenuItem=>{return {label:entries[id].current?tr('shell.youAreHere', { label: String(footerSections[id].label) }):footerSections[id].label,icon:footerSections[id].icon,checked:!prefs.hidden.includes(id),disabled:entries[id].current,shortcut:keyOf(id),run:()=>controller.toggle(id)};}),
   'sep',
-  {label:tr('shell.iconsOnly'),checked:prefs.iconsOnly,run:()=>void controller.change({iconsOnly:!prefs.iconsOnly},prefs.iconsOnly?'Names shown':'Icons only')},
+  {label:tr('shell.iconsOnly'),checked:prefs.iconsOnly,run:()=>void controller.change({iconsOnly:!prefs.iconsOnly},prefs.iconsOnly?tr('shell.namesShown'):tr('shell.iconsOnly'))},
   'sep',
   {label:tr('shell.customizeFooter'),icon:'gear',run:onCustomize},
  ];

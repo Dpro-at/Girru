@@ -40,5 +40,11 @@
   "terminalSessions": "Terminal sessions",
   "theTerminalOpensBesideThe": "The terminal opens beside the chat, in the project folder of the chat.",
   "openTheTerminal": "Open the terminal",
-  "titlePlaces": "{title} places"
+  "titlePlaces": "{title} places",
+  "thisComputer": "This computer",
+  "skillsWord": "skills",
+  "mcpServersWord": "MCP servers",
+  "sshHostsWord": "SSH hosts",
+  "sshHostsFromConfig": "SSH hosts from ~/.ssh/config (names only)",
+  "runsAlongsideConversation": "Runs alongside the current conversation"
 }

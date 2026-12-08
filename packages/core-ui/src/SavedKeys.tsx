@@ -9,7 +9,7 @@ import { UiIcon } from './ui-icons';
 import { tr, trn } from './i18n';
 
 const when = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); };
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const secrets = (n: number) => tr('settings.secretCount', { count: n }), chats = (n: number) => tr('settings.chatCount', { count: n });
 
 /** The chat chip opens it as a small panel; Settings › Saved keys shows it as a page (`page`). */
 export function SavedKeys({ client, owner, highlight, onClose, page = false }: { client: SessionClient; owner: boolean; highlight?: string; onClose?: () => void; page?: boolean }) {
@@ -21,13 +21,13 @@ export function SavedKeys({ client, owner, highlight, onClose, page = false }: {
   useEffect(() => { void load(); }, [client]);
   const remove = async (k: ChatSecret) => {
     if (!window.confirm(tr('settings.deleteThisFromTheKey', { secretLabel: String(secretLabel(k.type)) }))) return;
-    setNote((await deleteSecret(client, k.id)) ? 'Deleted from the key store.' : 'It could not be deleted. Try again.');
+    setNote((await deleteSecret(client, k.id)) ? tr('settings.deletedFromTheKeyStore') : tr('settings.itCouldNotBeDeletedTryAgain'));
     await load();
   };
-  const check = async () => { setBusy(true); setNote(null); const r = await cleanupSecrets(client, false); setBusy(false); setScan(r); if (!r) setNote('Older chats could not be checked. Try again.'); };
+  const check = async () => { setBusy(true); setNote(null); const r = await cleanupSecrets(client, false); setBusy(false); setScan(r); if (!r) setNote(tr('settings.olderChatsCouldNotBeChecked')); };
   const move = async () => {
     setBusy(true); const r = await cleanupSecrets(client, true); setBusy(false); setScan(null);
-    setNote(r ? `${plural(r.secrets, 'secret')} moved to the key store from ${plural(r.conversations, 'chat')}.` : 'Nothing was moved. Try again.');
+    setNote(r ? tr('settings.secretsMovedToTheKeyStore', { secrets: secrets(r.secrets), chats: chats(r.conversations) }) : tr('settings.nothingWasMovedTryAgain'));
     await load();
   };
   return <div className="saved-keys" data-page={page || undefined} role={page ? undefined : 'dialog'} aria-label={tr('settings.savedKeys')} onKeyDown={e => { if (e.key === 'Escape') onClose?.(); }}>
@@ -45,7 +45,7 @@ export function SavedKeys({ client, owner, highlight, onClose, page = false }: {
     {owner && <div className="saved-keys-cleanup">
       {!scan ? <button type="button" className="link-button" disabled={busy} onClick={() => void check()}>{busy ? tr('settings.checking') : tr('settings.checkOlderChatsForSecrets')}</button>
         : scan.secrets === 0 ? <p className="chat-export-hint">{tr('settings.noSecretsFoundInYour')}</p>
-          : <><p className="chat-export-hint">{trn('settings.foundInOfSavedBefore', { plural: plural(scan.secrets, 'secret'), plural2: plural(scan.messages, 'message'), plural3: plural(scan.conversations, 'chat') })}</p>
+          : <><p className="chat-export-hint">{trn('settings.foundInOfSavedBefore', { plural: secrets(scan.secrets), plural2: tr('settings.messageCount', { count: scan.messages }), plural3: chats(scan.conversations) })}</p>
             <div className="chat-export-actions"><button type="button" className="primary" disabled={busy} onClick={() => void move()}>{busy ? tr('settings.moving') : tr('settings.moveToKeyStore')}</button>
               <button type="button" className="link-button" onClick={() => setScan(null)}>{tr('settings.notNow')}</button></div></>}
     </div>}

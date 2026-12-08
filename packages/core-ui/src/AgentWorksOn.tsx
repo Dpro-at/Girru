@@ -38,11 +38,11 @@ export function AgentWorksOn({ client, agentId, agentName }: { client: SessionCl
     setState({ phase: 'busy' });
     try {
       const p = await client.request({ method: 'POST', path: '/api/memory/access/preview', body: { changes } } as never);
-      if (p.status !== 200) { setState({ phase: 'error', text: 'The preview was refused. Set it later in Settings › Memory › Access.' }); return; }
+      if (p.status !== 200) { setState({ phase: 'error', text: tr('agent.worksOnPreviewRefused') }); return; }
       const hash = (p.body as { previewHash: string }).previewHash;
       const a = await client.request({ method: 'POST', path: '/api/memory/access/apply', body: { changes, expectedPreviewHash: hash, confirm: true } } as never);
-      setState(a.status === 200 ? { phase: 'done', text: `${agentName} now works on ${chosen.length} ${chosen.length === 1 ? 'project' : 'projects'}.` } : { phase: 'error', text: 'Not applied. Set it later in Settings › Memory › Access.' });
-    } catch { setState({ phase: 'error', text: 'No connection. Set it later in Settings › Memory › Access.' }); }
+      setState(a.status === 200 ? { phase: 'done', text: tr('agent.worksOnNowWorksOn', { name: agentName, count: chosen.length }) } : { phase: 'error', text: tr('agent.worksOnNotApplied') });
+    } catch { setState({ phase: 'error', text: tr('agent.worksOnNoConnection') }); }
   }
   if (!tree) return null;
   return <fieldset className="hire-scope hire-works" disabled={state.phase === 'busy' || state.phase === 'done'}><legend>{tr('agent.worksOn')}</legend>

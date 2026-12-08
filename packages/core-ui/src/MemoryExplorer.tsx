@@ -8,12 +8,14 @@ import type { Drawer, MemoryType } from './agent-card-contract.js';
 import { UiIcon } from './ui-icons';
 import { tr, trn } from './i18n';
 
-const KIND_LABEL: Record<string, string> = { owner: 'About you', experience: 'Lessons', project: 'Project', task: 'Task', people: 'Person' };
+/** Drawer kind → label key (translated where it is shown). */
+const KIND_LABEL: Record<string, string> = { owner: 'memory-explorer.kindAboutYou', experience: 'memory-explorer.kindLessons', project: 'memory-explorer.kindProject', task: 'memory-explorer.kindTask', people: 'memory-explorer.kindPerson' };
+const KIND_NAME: Record<string, string> = { project: 'memory-explorer.projectName', task: 'memory-explorer.taskName', people: 'memory-explorer.personName' };
 const Bars = ({ n }: { n: number }) => { const on = Math.round(n / 2); return <span className="imp" role="img" aria-label={tr('memory-explorer.importanceOf10', { n: String(n) })}>{[0, 1, 2, 3, 4].map(i => <i key={i} data-on={i < on || undefined}/>)}</span>; };
-const CHANGE: Record<string, string> = { create: 'created', update: 'changed', move: 'moved', delete: 'deleted', forget: 'forgotten', restore: 'restored' };
+const CHANGE: Record<string, string> = { create: 'memory-explorer.changeCreated', update: 'memory-explorer.changeChanged', move: 'memory-explorer.changeMoved', delete: 'memory-explorer.changeDeleted', forget: 'memory-explorer.changeForgotten', restore: 'memory-explorer.changeRestored' };
 function byLine(by: string | undefined, agents: Readonly<Record<string, string>>): string {
   if (!by) return '';
-  if (by === 'you') return 'by you';
+  if (by === 'you') return tr('memory-explorer.byYou');
   if (by.startsWith('agent:')) return agentLabel(by, agents);
   return by;
 }
@@ -23,7 +25,7 @@ function drawerChoices(facets: Readonly<Record<string, number>>, extra: string[]
   return [...new Set(['owner', 'experience', ...Object.keys(facets), ...extra])].filter(d => d && d !== '?');
 }
 
-const SOURCE: Record<string, string> = { owner: 'You', agent: 'An agent', outsider: 'Outside sender', chat: 'Chat', conversation: 'Chat', learning: 'Learned', import: 'Import', memory_file: 'Memory file', retention: 'Retention' };
+const SOURCE: Record<string, string> = { owner: 'memory-explorer.sourceYou', agent: 'memory-explorer.sourceAgent', outsider: 'memory-explorer.sourceOutsider', chat: 'memory-explorer.sourceChat', conversation: 'memory-explorer.sourceChat', learning: 'memory-explorer.sourceLearned', import: 'memory-explorer.sourceImport', memory_file: 'memory-explorer.sourceMemoryFile', retention: 'memory-explorer.sourceRetention' };
 
 export function Explorer({ c, agents, onMove }: { c: MemoryExplorerController; agents: Readonly<Record<string, string>>; onMove?: (m: { id: string; text: string; drawerId: string; topicKey: string | null }) => void }) {
   const s = useSyncExternalStore(c.subscribe, c.getSnapshot, c.getSnapshot);
@@ -55,7 +57,7 @@ export function Explorer({ c, agents, onMove }: { c: MemoryExplorerController; a
       </select></label>
       <label className="mem-chip-select">{tr('memory-explorer.source')}<select value={s.source} onChange={e => c.setSource(e.target.value)}>
         <option value="">{tr('memory-explorer.anyone')}</option>
-        {[...new Set([...Object.keys(s.facets.source ?? {}), ...(s.source ? [s.source] : [])])].map(x => <option key={x} value={x}>{SOURCE[x] ?? x}{s.facets.source?.[x] !== undefined ? ` · ${s.facets.source[x]}` : ''}</option>)}
+        {[...new Set([...Object.keys(s.facets.source ?? {}), ...(s.source ? [s.source] : [])])].map(x => <option key={x} value={x}>{SOURCE[x] ? tr(SOURCE[x]) : x}{s.facets.source?.[x] !== undefined ? ` · ${s.facets.source[x]}` : ''}</option>)}
       </select></label>
       <label className="mem-chip-select">{tr('memory-explorer.importance')}<select value={s.importance} onChange={e => c.setImportance(e.target.value as typeof s.importance)}>
         <option value="">{tr('memory-explorer.any')}</option><option value="8-10">High (8–10)</option><option value="5-7">Medium (5–7)</option><option value="1-4">Low (1–4)</option>
@@ -113,7 +115,7 @@ export function Explorer({ c, agents, onMove }: { c: MemoryExplorerController; a
       {open && <aside className="mem-history" aria-label={tr('memory-explorer.topicHistory')}>
         <div className="mem-history-head"><span className="fine-print">{open.topicKey ? tr('memory-explorer.topic2', { topicKey: String(open.topicKey) }) : ''}{drawerName(open.drawerId)}</span><button type="button" className="link-button" aria-label={tr('memory-explorer.close')} onClick={() => c.close()}>×</button></div>
         <h3 dir="auto">{oneLine(s.full ?? open.preview)}</h3>
-        <div className="mem-chips"><span className="mem-chip">{open.type}</span><span className="mem-chip">importance {open.importance}</span>{open.sourceAgentId && <span className="mem-chip">from {agentLabel(open.sourceAgentId, agents)}</span>}</div>
+        <div className="mem-chips"><span className="mem-chip">{open.type}</span><span className="mem-chip">{tr('memory-explorer.importanceN', { n: String(open.importance) })}</span>{open.sourceAgentId && <span className="mem-chip">{tr('memory-explorer.fromAgent', { agent: agentLabel(open.sourceAgentId, agents) })}</span>}</div>
         {s.detail && s.detail.id === open.id && <div className="mem-detail-facts">
           <span className="fine-print">{trn('memory-explorer.usedIn', { usedIn: s.detail.usage.usedIn })} {s.detail.usage.usedIn === 1 ? 'reply' : 'replies'}{s.detail.usage.lastUsedAt ? tr('memory-explorer.last', { ago: String(ago(s.detail.usage.lastUsedAt)) }) : ''} · {s.detail.readers.all ? tr('memory-explorer.readByEveryAgent') : tr('memory-explorer.readByOfAgents', { count: String(s.detail.readers.count), total: String(s.detail.readers.total) })}{s.detail.readers.archived ? tr('memory-explorer.archivedProjectNeverLoaded') : ''}</span>
           {s.detail.graph.entities.length > 0 && <span className="mem-chips">{tr('memory-explorer.onTheMap')} {s.detail.graph.entities.map(e => <span key={e.id} className="mem-chip" data-kind={e.kind}>{e.name}</span>)}</span>}
@@ -126,7 +128,7 @@ export function Explorer({ c, agents, onMove }: { c: MemoryExplorerController; a
           <h4>{tr('memory-explorer.history')}</h4>
           {s.versions === null ? <p className="fine-print" role="status">{tr('memory-explorer.readingTheHistory')}</p> : s.versions.length === 0 ? <p className="fine-print">{tr('memory-explorer.noHistoryRecorded')}</p>
             : <ol className="mem-timeline">{s.versions.map((v, n) => <li key={v.version} data-current={n === 0 || undefined}>
-              <span className="fine-print">v{v.version} · {ago(v.createdAt)} · {CHANGE[v.change] ?? v.change}{v.by ? ` ${byLine(v.by, agents)}` : ''}{v.proposal ? tr('memory-explorer.approvedByYou') : ''}</span>
+              <span className="fine-print">v{v.version} · {ago(v.createdAt)} · {CHANGE[v.change] ? tr(CHANGE[v.change]) : v.change}{v.by ? ` ${byLine(v.by, agents)}` : ''}{v.proposal ? tr('memory-explorer.approvedByYou') : ''}</span>
               <span dir="auto">{v.content ? oneLine(v.content) : '—'}</span>
             </li>)}</ol>}
         </>}
@@ -153,8 +155,8 @@ function AddMemory({ c }: { c: MemoryExplorerController }) {
   const keyed = a.drawer.kind === 'project' || a.drawer.kind === 'task' || a.drawer.kind === 'people';
   return <form className="mem-card mem-add" aria-label={tr('memory-explorer.newMemory')} onSubmit={e => { e.preventDefault(); void c.saveAdd(); }}>
     <div className="mem-add-row">
-      <label>{tr('memory-explorer.drawer')}<select value={a.drawer.kind} onChange={e => c.editAdd({ drawer: { kind: e.target.value as Drawer['kind'] } })}>{drawerKinds.map(k => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}</select></label>
-      {keyed && <label>{KIND_LABEL[a.drawer.kind]} name<input value={a.drawer.key ?? ''} maxLength={64} placeholder={a.drawer.kind === 'project' ? tr('memory-explorer.eGFlowxtra') : tr('memory-explorer.eGAhmed')} onChange={e => c.editAdd({ drawer: { kind: a.drawer.kind, key: e.target.value } })}/></label>}
+      <label>{tr('memory-explorer.drawer')}<select value={a.drawer.kind} onChange={e => c.editAdd({ drawer: { kind: e.target.value as Drawer['kind'] } })}>{drawerKinds.map(k => <option key={k} value={k}>{KIND_LABEL[k] ? tr(KIND_LABEL[k]) : k}</option>)}</select></label>
+      {keyed && <label>{KIND_NAME[a.drawer.kind] ? tr(KIND_NAME[a.drawer.kind]) : a.drawer.kind}<input value={a.drawer.key ?? ''} maxLength={64} placeholder={a.drawer.kind === 'project' ? tr('memory-explorer.eGFlowxtra') : tr('memory-explorer.eGAhmed')} onChange={e => c.editAdd({ drawer: { kind: a.drawer.kind, key: e.target.value } })}/></label>}
       <label>{tr('memory-explorer.type')}<select value={a.type} onChange={e => c.editAdd({ type: e.target.value as MemoryType })}>{memoryTypes.map(t => <option key={t} value={t}>{t}</option>)}</select></label>
       <label>{tr('memory-explorer.topicKey')}<input value={a.topicKey} maxLength={80} placeholder="e.g. owner-drinks" onChange={e => c.editAdd({ topicKey: e.target.value })}/></label>
     </div>

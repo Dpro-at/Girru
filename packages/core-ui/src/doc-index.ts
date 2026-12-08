@@ -3,21 +3,22 @@
 // project row. The wire rules live in doc-index-contract.js.
 import { READ_PDF_PATH } from './doc-index-contract.js';
 import type { DocProject } from './doc-index-contract.js';
+import { tr } from './i18n';
 
 /** 10 MB of PDF at most (Agent › Files and chat attachments). */
 export const PDF_BYTES = 10 * 1024 * 1024;
 
 /** The reason codes of a file that can't be read, in plain words (codes never show). */
 export const PDF_UNREADABLE: Record<string, string> = {
-  no_text: 'A scanned picture: there is no text in it.',
-  encrypted: 'Locked with a password.',
-  fonts: 'Its letters can’t be known from its fonts.',
-  damaged: 'Damaged, or not a real PDF.',
-  not_pdf: 'Damaged, or not a real PDF.',
-  encoding: 'Not in a text format Girru can read.',
-  binary: 'Not in a text format Girru can read.',
-  too_large: 'Too large (over 20 MB).',
-  unreadable: 'It can’t be read.',
+  get no_text() { return tr('doc-index-text.noText'); },
+  get encrypted() { return tr('doc-index-text.encrypted'); },
+  get fonts() { return tr('doc-index-text.fonts'); },
+  get damaged() { return tr('doc-index-text.damaged'); },
+  get not_pdf() { return tr('doc-index-text.damaged'); },
+  get encoding() { return tr('doc-index-text.notTextFormat'); },
+  get binary() { return tr('doc-index-text.notTextFormat'); },
+  get too_large() { return tr('doc-index-text.tooLarge'); },
+  get unreadable() { return tr('doc-index-text.unreadable'); },
 };
 
 /** A picked or dropped file as base64 (no data: prefix). */
@@ -40,20 +41,21 @@ export async function readPdf(client: Requester, file: Blob): Promise<{ text: st
 
 /** One quiet line under a project: Up to date · Reading… · Not read. */
 export function statusLine(p: DocProject, now = Date.now()): string {
-  if (!p.hasFolder) return 'No folder on this computer';
+  if (!p.hasFolder) return tr('doc-index-text.noFolder');
   const s = p.source;
-  if (!s || !s.enabled) return 'Not read';
-  if (s.state === 'running' || s.state === 'pending') return s.files ? `Reading… ${s.files} files so far` : 'Reading…';
-  if (s.state === 'error') return 'Could not be read this time · tries again soon';
+  if (!s || !s.enabled) return tr('doc-index-text.notRead');
+  if (s.state === 'running' || s.state === 'pending') return s.files ? tr('doc-index-text.readingSoFar', { count: s.files }) : tr('doc-index-text.reading');
+  if (s.state === 'error') return tr('doc-index-text.readError');
   const ago = s.scannedAt ? Math.max(0, Math.round((now - Date.parse(s.scannedAt)) / 60000)) : null;
-  const when = ago === null ? '' : ago < 1 ? ' · read just now' : ago < 60 ? ` · read ${ago} min ago` : ago < 1440 ? ` · read ${Math.round(ago / 60)} h ago` : ` · read ${Math.round(ago / 1440)} d ago`;
-  return `Up to date · ${s.files} ${s.files === 1 ? 'file' : 'files'}${when}`;
+  const when = ago === null ? '' : ago < 1 ? tr('doc-index-text.readJustNow') : ago < 60 ? tr('doc-index-text.readMinAgo', { count: ago }) : ago < 1440 ? tr('doc-index-text.readHoursAgo', { count: Math.round(ago / 60) }) : tr('doc-index-text.readDaysAgo', { count: Math.round(ago / 1440) });
+  const files = tr('doc-index-text.upToDate', { count: s.files });
+  return when ? `${files} · ${when}` : files;
 }
 
 /** A citation as the chip and the details say it: "spec.pdf · p. 2" or "guide.md › Setup". */
 export function citeLabel(c: { file: string; page: number | null; heading: string | null }, short = true): string {
   const name = short ? c.file.split('/').pop() ?? c.file : c.file;
-  if (c.page !== null) return short ? `${name} · p. ${c.page}` : `${name} · page ${c.page}`;
+  if (c.page !== null) return short ? tr('doc-index-text.citePageShort', { name, page: c.page }) : tr('doc-index-text.citePage', { name, page: c.page });
   const h = c.heading?.split(' › ').pop();
   return h ? `${name} › ${h}` : name;
 }

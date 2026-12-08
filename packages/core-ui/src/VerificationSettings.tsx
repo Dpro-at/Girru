@@ -4,7 +4,7 @@ import {VerificationController} from './verification-controller';
 import {PreferenceGroup} from './Preferences';
 import {UiIcon} from './ui-icons';
 import { tr } from './i18n';
-const notices={refused:'Password or code refused. Check them and try again.',limited:'Too many attempts. Wait before trying again.',expired:'Setup expired. Start again for a new key.',unknown:'Outcome unknown. Check your account status before trying again.'};
+const notices={refused:'settings.verificationRefused',limited:'settings.verificationTooManyAttempts',expired:'settings.verificationSetupExpired',unknown:'settings.verificationOutcomeUnknown'};
 /** Settings › Account › Two-step sign-in (ST2): the state in place, turning it on or off in a small sheet (ST11, ST12). */
 export function VerificationSettings({client}:{client:SessionClient}){
  const controller=useMemo(()=>new VerificationController(client),[client]);
@@ -35,10 +35,10 @@ function TwoStepSheet({controller,mode,onClose}:{controller:VerificationControll
  const copy=async()=>{if(!setup)return;try{await navigator.clipboard.writeText(setup.secret);setCopied(true);}catch{setCopied(false);}};
  return <dialog ref={dialog} className="verification-sheet st-sheet" aria-labelledby="two-step-title" onCancel={event=>{event.preventDefault();close();}}>
   <h3 id="two-step-title">{mode==='off'?tr('settings.turnOffTwoStepSign'):tr('settings.turnOnTwoStepSign')}</h3>
-  {mode==='on'&&<ol className="st-steps" aria-label={tr('settings.steps')}>{['Password','Add to your app','Code'].map((s,i)=><li key={s} aria-current={i===step||setup&&i===2?'step':undefined} data-done={i<step||undefined}><span>{i<step?'✓':i+1}</span>{s}</li>)}</ol>}
+  {mode==='on'&&<ol className="st-steps" aria-label={tr('settings.steps')}>{['settings.verificationStepPassword','settings.verificationStepAddToYourApp','settings.verificationStepCode'].map((s,i)=><li key={s} aria-current={i===step||setup&&i===2?'step':undefined} data-done={i<step||undefined}><span>{i<step?'✓':i+1}</span>{tr(s)}</li>)}</ol>}
   {mode==='off'&&<p>{tr('settings.approvalsWithACodeApproval')}</p>}
   {state.phase==='unavailable'?<p role="alert">{tr('settings.twoStepSignInCould')}</p>:<>
-   {state.notice&&<p role="alert">{notices[state.notice]}</p>}
+   {state.notice&&<p role="alert">{tr(notices[state.notice])}</p>}
    {setup&&<section className="st-key" aria-label={tr('settings.authenticatorSetup')}><p>{tr('settings.addThisKeyInYour')}</p><div className="st-key-row"><code className="verification-setup-key">{setup.secret}</code><button type="button" onClick={()=>void copy()}><UiIcon name={copied?'check':'copy'} size={14}/>{copied?tr('settings.copied'):tr('settings.copy')}</button></div><p className="fine-print">{tr('settings.keepItPrivateItWorks')}</p></section>}
    <form id="two-step-form" onSubmit={event=>{event.preventDefault();submit();}}><fieldset disabled={busy}>
     <label htmlFor="verification-settings-password">{setup?tr('settings.yourPasswordAgain'):tr('settings.password')}</label><input id="verification-settings-password" autoFocus type="password" autoComplete="current-password" required maxLength={1024} value={password} onChange={event=>setPassword(event.target.value)}/>
@@ -68,7 +68,7 @@ function RecoveryCodesSheet({controller,onClose}:{controller:VerificationControl
   </>:<>
    <p>{tr('settings.yourOldCodesStopWorking')}</p>
    {state.phase==='unavailable'?<p role="alert">{tr('settings.twoStepSignInCould')}</p>:<>
-    {state.notice&&<p role="alert">{notices[state.notice]}</p>}
+    {state.notice&&<p role="alert">{tr(notices[state.notice])}</p>}
     <form id="recovery-form" onSubmit={event=>{event.preventDefault();const p=password,c=code;setPassword('');setCode('');void controller.newRecoveryCodes(p,c);}}><fieldset disabled={busy}>
      <label htmlFor="recovery-password">{tr('settings.password')}</label><input id="recovery-password" autoFocus type="password" autoComplete="current-password" required maxLength={1024} value={password} onChange={e=>setPassword(e.target.value)}/>
      <label htmlFor="recovery-code">{tr('settings.codeFromYourApp')}</label><input id="recovery-code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" required maxLength={6} value={code} onChange={e=>setCode(e.target.value.trim())}/>

@@ -1,0 +1,5 @@
+{
+  "heading": "**Meeting summary**",
+  "proposed": "**Proposed decisions** (they wait for your approval)\n{lines}",
+  "noDecisions": "_No decisions proposed._"
+}

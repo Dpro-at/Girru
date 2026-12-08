@@ -9,6 +9,7 @@ import type { Requester } from './memory-store';
 import { queryString } from './memory-pages-contract.js';
 import type { ExplorerItem, ExplorerPage, MemoryDetail } from './memory-pages-contract.js';
 import type { Drawer, MemoryItem, MemoryType, MemoryVersion } from './agent-card-contract.js';
+import { tr } from './i18n';
 
 export type NewMemory = { type: MemoryType; content: string; importance: number; drawer: Drawer; topicKey: string };
 export type ExplorerState = Readonly<{
@@ -32,11 +33,11 @@ export type ExplorerState = Readonly<{
 }>;
 export type SearchInfo = { tookMs: number; mode: 'meaning' | 'words'; slow?: 'helper-loading' | 'first-search' | 'slow'; as?: { id: string; name: string } };
 export type SearchDoc = { file: string; page?: number | null; heading?: string | null; text: string };
-const SLOW_WORDS: Record<string, string> = { 'helper-loading': 'the memory helper was loading', 'first-search': 'first search after Girru started', slow: 'the computer was busy' };
+const SLOW_KEYS: Record<string, string> = { 'helper-loading': 'memory-explorer-text.slowHelperLoading', 'first-search': 'memory-explorer-text.slowFirstSearch', slow: 'memory-explorer-text.slowBusy' };
 /** "18 ms", "0.9 s", and the reason in brackets only when it was slow. */
 export function searchTime(i: SearchInfo): string {
   const t = i.tookMs < 1000 ? `${i.tookMs} ms` : `${(i.tookMs / 1000).toFixed(1)} s`;
-  return i.slow ? `${t} (${SLOW_WORDS[i.slow] ?? 'slow'})` : t;
+  return i.slow ? `${t} (${SLOW_KEYS[i.slow] ? tr(SLOW_KEYS[i.slow]) : tr('memory-explorer-text.slow')})` : t;
 }
 const asInfo = (b: unknown): SearchInfo | null => {
   const x = b as Partial<SearchInfo> | null;
@@ -77,10 +78,10 @@ export class MemoryExplorerController extends Store<ExplorerState> {
     try {
       const r = await this.req('GET', this.path());
       if (t !== this.#ticket) return;
-      if (r.status !== 200) { this.publish({ phase: 'error', busy: false, notice: r.status === 401 || r.status === 403 ? 'Only the owner can open the memory here.' : 'Memory could not be loaded.' }); return; }
+      if (r.status !== 200) { this.publish({ phase: 'error', busy: false, notice: r.status === 401 || r.status === 403 ? tr('memory-explorer-text.onlyOwner') : tr('memory-explorer-text.notLoaded') }); return; }
       const page = r.body as ExplorerPage;
       this.publish({ phase: 'ready', busy: false, items: page.items, total: page.total, nextCursor: page.nextCursor, facets: page.facets });
-    } catch { if (t === this.#ticket) this.publish({ phase: 'error', busy: false, notice: 'Memory could not be loaded (no connection).' }); }
+    } catch { if (t === this.#ticket) this.publish({ phase: 'error', busy: false, notice: tr('memory-explorer-text.notLoadedOffline') }); }
   }
   async more() {
     const s = this.getSnapshot();
@@ -90,11 +91,11 @@ export class MemoryExplorerController extends Store<ExplorerState> {
     try {
       const r = await this.req('GET', this.path(s.nextCursor));
       if (t !== this.#ticket) return;
-      if (r.status !== 200) { this.publish({ busy: false, notice: 'More memories could not be loaded.' }); return; }
+      if (r.status !== 200) { this.publish({ busy: false, notice: tr('memory-explorer-text.moreNotLoaded') }); return; }
       const page = r.body as ExplorerPage;
       const seen = new Set(s.items.map(i => i.id));
       this.publish({ busy: false, items: [...s.items, ...page.items.filter(i => !seen.has(i.id))], nextCursor: page.nextCursor });
-    } catch { this.publish({ busy: false, notice: 'More memories could not be loaded (no connection).' }); }
+    } catch { this.publish({ busy: false, notice: tr('memory-explorer-text.moreNotLoadedOffline') }); }
   }
   /** Enter: search all memory by meaning (the server's meaning index). */
   async searchMeaning() {
@@ -112,12 +113,12 @@ export class MemoryExplorerController extends Store<ExplorerState> {
       const body: Record<string, unknown> = { query: q.slice(0, 500), ...(as ? {} : { limit: 50 }), ...(project ? { project } : {}), ...(as ? { asAgent: as } : {}) };
       const r = await this.req('POST', '/api/memory/search', body);
       if (t !== this.#ticket) return;
-      if (r.status !== 200) { this.publish({ busy: false, notice: as && r.status === 404 ? 'That agent is gone. Searching as you.' : 'The meaning search did not answer.', ...(as && r.status === 404 ? { as: '' } : {}) }); return; }
+      if (r.status !== 200) { this.publish({ busy: false, notice: as && r.status === 404 ? tr('memory-explorer-text.agentGone') : tr('memory-explorer-text.meaningNoAnswer'), ...(as && r.status === 404 ? { as: '' } : {}) }); return; }
       const raw = ((r.body as { memories?: MemoryItem[] }).memories ?? []).map(asItem);
       const found = as ? raw : projectFirst(raw, project);
       const docs = ((r.body as { documents?: SearchDoc[] }).documents ?? []).filter(d => d && typeof d.file === 'string' && typeof d.text === 'string');
       this.publish({ phase: 'ready', busy: false, meaning: true, meaningIn: project, items: found, total: found.length, nextCursor: null, searchInfo: asInfo(r.body), docs });
-    } catch { this.publish({ busy: false, notice: 'The meaning search did not answer (no connection).' }); }
+    } catch { this.publish({ busy: false, notice: tr('memory-explorer-text.meaningNoAnswerOffline') }); }
   }
 
   setScope(scope: string) { if(this.fixedScope&&scope!==this.fixedScope)return; this.publish({ scope, open: null, versions: null, checked: [], bulk: null, result: undefined }); void this.load(); }
@@ -158,7 +159,7 @@ export class MemoryExplorerController extends Store<ExplorerState> {
   setImportance(importance: ExplorerState['importance']) { this.publish({ importance }); void this.load(); }
   setSince(since: ExplorerState['since']) { this.publish({ since }); void this.load(); }
   /** After a move made elsewhere (the M13 dialog): the row shows its new drawer. */
-  moved(id: string, drawer: string) { const s = this.getSnapshot(); this.publish({ result: `Moved to ${drawerName(drawer)}.`, items: s.items.map(x => (x.id === id ? { ...x, drawerId: drawer } : x)) }); if (s.open === id) void this.openMemory(id); }
+  moved(id: string, drawer: string) { const s = this.getSnapshot(); this.publish({ result: tr('memory-explorer-text.movedTo', { drawer: drawerName(drawer) }), items: s.items.map(x => (x.id === id ? { ...x, drawerId: drawer } : x)) }); if (s.open === id) void this.openMemory(id); }
   /** Memories that left this list (moved to Trash elsewhere): drop them and close the panel if one was open. */
   removed(ids: readonly string[]) { const s = this.getSnapshot(); const gone = new Set(ids); this.publish({ items: s.items.filter(i => !gone.has(i.id)), total: Math.max(0, s.total - s.items.filter(i => gone.has(i.id)).length), checked: s.checked.filter(i => !gone.has(i)), ...(s.open && gone.has(s.open) ? { open: null, versions: null, full: null, detail: null } : {}) }); }
   item(id: string | null) { return id ? this.getSnapshot().items.find(i => i.id === id) ?? null : null; }
@@ -186,22 +187,22 @@ export class MemoryExplorerController extends Store<ExplorerState> {
       const r = await this.req('PUT', `/api/memory/${i.id}`, body);
       const changed = r.status === 409 ? (r.body as { code?: string; current?: { content: string; version: number } } | null) : null;
       if (changed?.code === 'version_conflict' && changed.current) { this.publish({ busy: false, conflict: changed.current }); return false; }
-      if (r.status !== 200) { this.publish({ busy: false, notice: 'The change was not saved.' }); return false; }
+      if (r.status !== 200) { this.publish({ busy: false, notice: tr('memory-explorer-text.changeNotSaved') }); return false; }
       const { memory: m, readable } = r.body as { memory: MemoryItem; readable?: { title: string; lines: string } };
       // MEM-TRUST-01 (B2): the row shows its title and lines, so both follow the saved text (the server's own wording; none -> the preview).
       this.publish({ busy: false, editing: false, conflict: null, items: s.items.map(x => (x.id === i.id ? { ...x, preview: m.content.slice(0, 400), importance: m.importance, title: readable?.title ?? '', lines: readable?.lines ?? '' } : x)) });
       await this.openMemory(i.id);
       return true;
-    } catch { this.publish({ busy: false, notice: 'The change was not saved (no connection).' }); return false; }
+    } catch { this.publish({ busy: false, notice: tr('memory-explorer-text.changeNotSavedOffline') }); return false; }
   }
 
   /** STORE-MAP-01 P3 (FD1b): "Remember › New project…" makes a real project; resolves with its key. */
   async makeProject(name: string): Promise<string | null> {
     try {
       const r = await this.req('POST', '/api/memory/scopes/projects', { name: name.trim().slice(0, 80) });
-      if (r.status !== 201 && r.status !== 200) { this.publish({ notice: 'The project was not made. Try again.' }); return null; }
+      if (r.status !== 201 && r.status !== 200) { this.publish({ notice: tr('memory-explorer-text.projectNotMade') }); return null; }
       return (r.body as { project: { key: string } }).project.key;
-    } catch { this.publish({ notice: 'The project was not made (no connection).' }); return null; }
+    } catch { this.publish({ notice: tr('memory-explorer-text.projectNotMadeOffline') }); return null; }
   }
   /** FD3e: drop my text and show the version saved meanwhile. */
   async keepTheirs() { const id = this.getSnapshot().open; this.publish({ editing: false, conflict: null }); if (id) await this.openMemory(id); }
@@ -210,12 +211,12 @@ export class MemoryExplorerController extends Store<ExplorerState> {
     this.publish({ busy: true, notice: undefined });
     try {
       const r = await this.req('PUT', `/api/memory/scopes/memories/${encodeURIComponent(id)}/checked`, { checked });
-      if (r.status !== 200) { this.publish({ busy: false, notice: 'That did not work. Try again.' }); return false; }
+      if (r.status !== 200) { this.publish({ busy: false, notice: tr('memory-explorer-text.didNotWork') }); return false; }
       const trust = (r.body as { trust: ExplorerItem['trust'] }).trust;
       const s = this.getSnapshot();
       this.publish({ busy: false, items: s.items.map(x => (x.id === id ? { ...x, trust } : x)), detail: s.detail && s.detail.id === id && s.detail.validity ? { ...s.detail, validity: { ...s.detail.validity, trust: trust ?? null } } : s.detail });
       return true;
-    } catch { this.publish({ busy: false, notice: 'That did not work (no connection).' }); return false; }
+    } catch { this.publish({ busy: false, notice: tr('memory-explorer-text.didNotWorkOffline') }); return false; }
   }
 
   startMove() { this.publish({ moving: true, editing: false, confirmForget: false, moveTo: '' }); }
@@ -227,15 +228,15 @@ export class MemoryExplorerController extends Store<ExplorerState> {
     this.publish({ busy: true, notice: undefined });
     const r = await this.moveOne(i.id, s.moveTo);
     if (r !== true) { this.publish({ busy: false, notice: r }); return; }
-    this.publish({ busy: false, moving: false, result: `Moved to ${drawerName(s.moveTo)}.`, items: s.items.map(x => (x.id === i.id ? { ...x, drawerId: s.moveTo } : x)) });
+    this.publish({ busy: false, moving: false, result: tr('memory-explorer-text.movedTo', { drawer: drawerName(s.moveTo) }), items: s.items.map(x => (x.id === i.id ? { ...x, drawerId: s.moveTo } : x)) });
   }
   private async moveOne(id: string, drawer: string): Promise<true | string> {
     try {
       const r = await this.req('POST', `/api/memory/${id}/move`, { drawer });
       if (r.status === 200) return true;
       const code = codeOf(r);
-      return code === 'same_drawer' ? 'It is already in that drawer.' : code === 'topic_key_taken' ? 'That drawer already has a memory on the same topic. Merge them by editing one.' : code === 'invalid_drawer' ? 'That drawer name is not valid.' : 'The memory was not moved.';
-    } catch { return 'The memory was not moved (no connection).'; }
+      return code === 'same_drawer' ? tr('memory-explorer-text.sameDrawer') : code === 'topic_key_taken' ? tr('memory-explorer-text.topicKeyTaken') : code === 'invalid_drawer' ? tr('memory-explorer-text.invalidDrawer') : tr('memory-explorer-text.notMoved');
+    } catch { return tr('memory-explorer-text.notMovedOffline'); }
   }
 
   askForget() { this.publish({ confirmForget: true, editing: false, moving: false }); }
@@ -247,9 +248,9 @@ export class MemoryExplorerController extends Store<ExplorerState> {
     this.publish({ busy: true, notice: undefined });
     try {
       const r = await this.req('POST', `/api/memory/${i.id}/forget`);
-      if (r.status !== 200) { this.publish({ busy: false, notice: 'The memory was not forgotten.' }); return; }
-      this.publish({ busy: false, confirmForget: false, open: null, versions: null, full: null, items: s.items.filter(x => x.id !== i.id), total: Math.max(0, s.total - 1), result: 'Forgotten for good.' });
-    } catch { this.publish({ busy: false, notice: 'The memory was not forgotten (no connection).' }); }
+      if (r.status !== 200) { this.publish({ busy: false, notice: tr('memory-explorer-text.notForgotten') }); return; }
+      this.publish({ busy: false, confirmForget: false, open: null, versions: null, full: null, items: s.items.filter(x => x.id !== i.id), total: Math.max(0, s.total - 1), result: tr('memory-explorer-text.forgottenForGood') });
+    } catch { this.publish({ busy: false, notice: tr('memory-explorer-text.notForgottenOffline') }); }
   }
 
   // ---- bulk across pages ----
@@ -268,7 +269,7 @@ export class MemoryExplorerController extends Store<ExplorerState> {
         : await this.req('POST', `/api/memory/${id}/forget`).then(r => r.status === 200, () => false);
       if (ok) done++; else failed++;
     }
-    this.publish({ busy: false, bulk: null, checked: [], result: `${done} ${s.bulk === 'move' ? `moved to ${drawerName(s.bulkTo)}` : 'forgotten'}.${failed ? ` ${failed} could not be changed.` : ''}` });
+    this.publish({ busy: false, bulk: null, checked: [], result: `${s.bulk === 'move' ? tr('memory-explorer-text.bulkMoved', { count: done, drawer: drawerName(s.bulkTo) }) : tr('memory-explorer-text.bulkForgotten', { count: done })}${failed ? ` ${tr('memory-explorer-text.bulkFailed', { count: failed })}` : ''}` });
     await this.load();
   }
 
@@ -287,14 +288,14 @@ export class MemoryExplorerController extends Store<ExplorerState> {
     if (!a || !a.content.trim()) return;
     const keyed = a.drawer.kind === 'project' || a.drawer.kind === 'task' || a.drawer.kind === 'people';
     const key = a.drawer.kind === 'project' ? a.drawer.key?.trim().toLowerCase().replace(/\s+/g, '-') : a.drawer.key?.trim().replace(/\s+/g, '-');
-    if (keyed && !key) { this.publish({ notice: 'Give the project, task or person a short name.' }); return; }
+    if (keyed && !key) { this.publish({ notice: tr('memory-explorer-text.giveShortName') }); return; }
     const topic = a.topicKey.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '');
     this.publish({ busy: true, notice: undefined });
     try {
       const r = await this.req('POST', '/api/memory', { type: a.type, content: a.content.trim(), importance: a.importance, drawer: keyed ? { kind: a.drawer.kind, key } : { kind: a.drawer.kind }, ...(topic ? { topicKey: topic } : {}) });
-      if (r.status !== 200) { this.publish({ busy: false, notice: r.status === 400 ? 'Check the drawer name and the topic: letters, numbers and - only.' : 'The memory was not saved.' }); return; }
-      this.publish({ busy: false, adding: null, result: topic ? `Saved under the topic “${topic}”.` : 'Saved.' });
+      if (r.status !== 200) { this.publish({ busy: false, notice: r.status === 400 ? tr('memory-explorer-text.checkDrawerTopic') : tr('memory-explorer-text.notSaved') }); return; }
+      this.publish({ busy: false, adding: null, result: topic ? tr('memory-explorer-text.savedUnderTopic', { topic }) : tr('memory-explorer-text.saved') });
       await this.load();
-    } catch { this.publish({ busy: false, notice: 'The memory was not saved (no connection).' }); }
+    } catch { this.publish({ busy: false, notice: tr('memory-explorer-text.notSavedOffline') }); }
   }
 }

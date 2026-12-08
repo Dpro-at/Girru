@@ -41,7 +41,7 @@ export class NightWorkController {
           ...(wasRunning && b.running !== true ? { finishedAt: Date.now() } : {}) });
         // It finished: say so, and say it plainly when there was nothing new (no report is kept then).
         // A stop already says so in the list (and the footer); no "Done." under it.
-        if (wasRunning && b.running !== true) this.publish({ notice: b.events?.[0]?.kind === 'stopped' ? null : b.last && b.last !== prevLast && JSON.stringify(b.last) !== JSON.stringify(prevLast) ? 'Done.' : 'Done. Nothing new to read.' });
+        if (wasRunning && b.running !== true) this.publish({ notice: b.events?.[0]?.kind === 'stopped' ? null : b.last && b.last !== prevLast && JSON.stringify(b.last) !== JSON.stringify(prevLast) ? tr('memory.nightDone') : tr('memory.nightDoneNothingNew') });
         // While it runs, read again every 2 seconds so the step and Stop stay right.
         clearTimeout(this.#watch);
         if (!this.#disposed && (b.running || this.#idleMs)) this.#watch = setTimeout(() => void this.load(), b.running ? 2_000 : this.#idleMs);
@@ -60,24 +60,24 @@ export class NightWorkController {
     this.publish({ busy: true, notice: null });
     try {
       const r = await this.client.request({ method: 'PUT', path: '/api/memory/scopes/night', body: p });
-      if (r.status !== 200) { this.publish({ busy: false, notice: 'Not saved. Hours are like 01:00 and must differ.' }); return false; }
-      this.publish({ busy: false, settings: (r.body as { settings: NightSettings }).settings, notice: 'Saved.' });
+      if (r.status !== 200) { this.publish({ busy: false, notice: tr('memory.nightNotSavedHours') }); return false; }
+      this.publish({ busy: false, settings: (r.body as { settings: NightSettings }).settings, notice: tr('memory.nightSaved') });
       return true;
-    } catch { this.publish({ busy: false, notice: 'Not saved (no connection).' }); return false; }
+    } catch { this.publish({ busy: false, notice: tr('memory.nightNotSavedNoConnection') }); return false; }
   }
   /** Run now: tonight's work at once (it does not wait for the hours or the charger). */
   async runNow() {
     this.publish({ busy: true, notice: null });
-    try { const r = await this.client.request({ method: 'POST', path: '/api/memory/scopes/night/run' }); this.publish({ busy: false, running: r.status === 200 || this.state.running, notice: r.status === 200 ? 'Started. It stops on its own when it is done.' : 'Did not start.' }); }
-    catch { this.publish({ busy: false, notice: 'Did not start (no connection).' }); }
+    try { const r = await this.client.request({ method: 'POST', path: '/api/memory/scopes/night/run' }); this.publish({ busy: false, running: r.status === 200 || this.state.running, notice: r.status === 200 ? tr('memory.nightStarted') : tr('memory.nightDidNotStart') }); }
+    catch { this.publish({ busy: false, notice: tr('memory.nightDidNotStartNoConnection') }); }
     await this.load();
     nudgeOthers(this);
   }
   /** Stop: it ends after the file it is on; Run now goes on later. */
   async stop() {
     this.publish({ busy: true, notice: null });
-    try { const r = await this.client.request({ method: 'POST', path: '/api/memory/scopes/night/stop' }); const stopped = r.status === 200 && (r.body as { stopped?: boolean }).stopped === true; this.publish({ busy: false, notice: stopped ? 'It stops after the file it is on.' : 'Nothing is running.' }); }
-    catch { this.publish({ busy: false, notice: 'Not stopped (no connection).' }); }
+    try { const r = await this.client.request({ method: 'POST', path: '/api/memory/scopes/night/stop' }); const stopped = r.status === 200 && (r.body as { stopped?: boolean }).stopped === true; this.publish({ busy: false, notice: stopped ? tr('memory.nightStopsAfterTheFile') : tr('memory.nightNothingIsRunning') }); }
+    catch { this.publish({ busy: false, notice: tr('memory.nightNotStoppedNoConnection') }); }
     await this.load();
     nudgeOthers(this);
   }
@@ -92,21 +92,21 @@ export class NightWorkController {
 export function nightPillWord(ns: { running: boolean; now: NightNow | null; events: NightEvent[]; finishedAt: number | null; waiting?: NightWaiting | null }, nowMs = Date.now()): string | null {
   if (ns.running) {
     const n = ns.now;
-    if (!n || !n.step) return 'Night work: starting';
-    if (n.step === 'read') return `Night work: reading, ${n.read} ${n.read === 1 ? 'file' : 'files'} read`;
-    return n.step === 'summaries' ? 'Night work: writing summaries' : 'Night work: tidying';
+    if (!n || !n.step) return tr('memory.nightPillStarting');
+    if (n.step === 'read') return tr('memory.nightPillReading', { count: n.read });
+    return n.step === 'summaries' ? tr('memory.nightPillWritingSummaries') : tr('memory.nightPillTidying');
   }
-  if (ns.waiting) return 'Night work waits: little free RAM';
+  if (ns.waiting) return tr('memory.nightPillWaitsLowRam');
   const end = nightPillEnd(ns);
   return end !== null && nowMs - end < 60_000 ? ns.events[0]!.text.slice(0, 80) : null;
 }
 /** MEM-LIVE-02 (Mohamed 2026-11-29): the footer says one word, its dot's colour shows the state; the long words go in the tooltip. */
-export function nightPillShort(ns: Parameters<typeof nightPillWord>[0], nowMs = Date.now()): { word: 'Working' | 'Waiting' | 'Done' | 'Stopped'; state: 'working' | 'waiting' | 'done' | 'stopped' } | null {
-  if (ns.running) return { word: 'Working', state: 'working' };
-  if (ns.waiting) return { word: 'Waiting', state: 'waiting' };
+export function nightPillShort(ns: Parameters<typeof nightPillWord>[0], nowMs = Date.now()): { word: string; state: 'working' | 'waiting' | 'done' | 'stopped' } | null {
+  if (ns.running) return { word: tr('memory.nightShortWorking'), state: 'working' };
+  if (ns.waiting) return { word: tr('memory.nightShortWaiting'), state: 'waiting' };
   const end = nightPillEnd(ns);
   if (end === null || nowMs - end >= 60_000) return null;
-  return ns.events[0]!.kind === 'stopped' ? { word: 'Stopped', state: 'stopped' } : { word: 'Done', state: 'done' };
+  return ns.events[0]!.kind === 'stopped' ? { word: tr('memory.nightShortStopped'), state: 'stopped' } : { word: tr('memory.nightShortDone'), state: 'done' };
 }
 /** When the last run ended, for the footer's one minute of "Done: …" (MEM-LIVE-02: also a run too short for the footer to see running). */
 export function nightPillEnd(ns: { finishedAt: number | null; events: NightEvent[] }): number | null {
@@ -118,10 +118,10 @@ export function nightPillEnd(ns: { finishedAt: number | null; events: NightEvent
 }
 
 const time = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }); };
-const STOPPED: Record<NightReport['stopped'], string> = { done: 'stopped when done', used: 'stopped when the computer was used', unplugged: 'stopped when it left the charger', hours: 'stopped at the end of the hours', error: 'stopped after an error', stopped: 'stopped when you asked', low_ram: 'waited: too little free RAM' };
+const STOPPED: Record<NightReport['stopped'], string> = { done: 'memory.nightStoppedWhenDone', used: 'memory.nightStoppedWhenUsed', unplugged: 'memory.nightStoppedUnplugged', hours: 'memory.nightStoppedEndOfHours', error: 'memory.nightStoppedAfterError', stopped: 'memory.nightStoppedWhenYouAsked', low_ram: 'memory.nightWaitedLowRam' };
 export function lastNightLine(r: NightReport | null): string {
-  if (!r) return 'No night yet.';
-  return `Last night: ${time(r.startedAt)}–${time(r.endedAt)} · ${r.files} ${r.files === 1 ? 'file' : 'files'} read · ${STOPPED[r.stopped]}`;
+  if (!r) return tr('memory.nightNoNightYet');
+  return tr('memory.nightLastNightLine', { from: time(r.startedAt), to: time(r.endedAt), files: tr('memory.nightFilesRead', { count: r.files }), how: tr(STOPPED[r.stopped]) });
 }
 
 /** Settings › Memory › Night work: one switch, the hours, what it does, last night, Run now. */
@@ -156,16 +156,16 @@ export function NightReportRow({ c, onReview }: { c: NightWorkController; onRevi
   const r = s.report;
   if (!r) return null;
   const lines = [
-    r.files > 0 && `Read ${r.files} new ${r.files === 1 ? 'file' : 'files'}${r.projects ? ` in ${r.projects} ${r.projects === 1 ? 'project' : 'projects'}` : ''}`,
-    r.proposals > 0 && `${r.proposals} new ${r.proposals === 1 ? 'fact waits' : 'facts wait'} for you`,
-    r.summaries.length > 0 && `Wrote today's summary for ${r.summaries.slice(0, 3).join(' and ')}${r.summaries.length > 3 ? ` and ${r.summaries.length - 3} more` : ''}`,
-    r.duplicates > 0 && `Found ${r.duplicates} ${r.duplicates === 1 ? 'duplicate' : 'duplicates'} (nothing joined on its own)`,
-    r.keys > 0 && `Hid ${r.keys} ${r.keys === 1 ? 'key' : 'keys'} found in memories`,
-    r.stopped !== 'done' && `It ${STOPPED[r.stopped]}; the rest continues the next night`,
+    r.files > 0 && (r.projects ? tr('memory.nightReadNewFilesInProjects', { files: tr('memory.nightNewFiles', { count: r.files }), projects: tr('memory.nightProjects', { count: r.projects }) }) : tr('memory.nightReadNewFiles', { files: tr('memory.nightNewFiles', { count: r.files }) })),
+    r.proposals > 0 && tr('memory.nightNewFactsWait', { count: r.proposals }),
+    r.summaries.length > 0 && (r.summaries.length > 3 ? tr('memory.nightWroteSummaryForMore', { names: r.summaries.slice(0, 3).join(tr('memory.nightAndJoin')), count: r.summaries.length - 3 }) : tr('memory.nightWroteSummaryFor', { names: r.summaries.join(tr('memory.nightAndJoin')) })),
+    r.duplicates > 0 && tr('memory.nightFoundDuplicates', { count: r.duplicates }),
+    r.keys > 0 && tr('memory.nightHidKeys', { count: r.keys }),
+    r.stopped !== 'done' && tr('memory.nightItStoppedRestContinues', { how: tr(STOPPED[r.stopped]) }),
   ].filter(Boolean) as string[];
   return <article className="dk-question" aria-label={tr('memory.thisMorning')}>
     <h3><UiIcon name="moon" size={15}/>{tr('memory.thisMorning')}</h3>
     <ul className="mem-night-report">{lines.map(l => <li key={l}>{l}</li>)}</ul>
-    <div className="actions"><button type="button" onClick={() => void c.done()}>{tr('memory.done')}</button>{r.proposals > 0 && <button type="button" className="primary" onClick={() => { void c.done(); onReview?.(); }}>{trn('memory.reviewThe', { proposals: r.proposals })} {r.proposals === 1 ? 'fact' : 'facts'}</button>}</div>
+    <div className="actions"><button type="button" onClick={() => void c.done()}>{tr('memory.done')}</button>{r.proposals > 0 && <button type="button" className="primary" onClick={() => { void c.done(); onReview?.(); }}>{trn('memory.reviewThe', { proposals: tr('memory.nightFactCount', { count: r.proposals }) })}</button>}</div>
   </article>;
 }

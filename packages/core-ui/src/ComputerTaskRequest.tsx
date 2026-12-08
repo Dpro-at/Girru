@@ -64,7 +64,7 @@ export function ComputerTaskRequest({client, conversationId, card, title, preset
       setNotice(tr('computer.theTaskCouldNotBe'));
     } catch { setNotice(tr('computer.theTaskCouldNotBe')); } finally { setBusy(false); }
   };
-  const when = later === 'tonight' ? 'Tonight, 20:00' : later === 'morning' ? 'Tomorrow, 09:00' : later === 'pick' && timing ? new Date(timing.executeAt).toLocaleString() : '';
+  const when = later === 'tonight' ? tr('computer.tonight2000') : later === 'morning' ? tr('computer.tomorrow0900') : later === 'pick' && timing ? new Date(timing.executeAt).toLocaleString() : '';
   const deviceOn = !!device && (device.state === 'available' || device.state === 'busy');
   return <>
     {openNow === undefined && (label

@@ -73,7 +73,7 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
   const accountDevice = (publicKey?: string) => account?.view?.devices?.find(d => d.publicKey && d.publicKey === publicKey);
   /** The account sees it online but the direct link is not up yet: “Connecting…”, not “Off”. */
   const shownState = (d: {state: string; publicKey?: string}) => (d.state === 'offline' || d.state === 'unknown') && accountDevice(d.publicKey)?.presence === 'online' ? 'connecting' : d.state;
-  const stateWords = (d: {state: string; publicKey?: string}) => shownState(d) === 'connecting' ? 'Connecting…' : computerStateLabel(d.state);
+  const stateWords = (d: {state: string; publicKey?: string}) => shownState(d) === 'connecting' ? tr('computers-section.connecting') : computerStateLabel(d.state);
   const iconOf = (id: string, publicKey?: string) => computerIcon(look, id, id === self?.id ? account?.view?.devices?.find(d => d.id === account?.view?.deviceId)?.osFamily : accountDevice(publicKey)?.osFamily);
   const nameOf = (id: string, name: string) => computerName(look, id, name);
   // CP11e (D10): computers take tasks from each other only on the same Girru version.
@@ -118,7 +118,7 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
     'sep',
     {label: tr('computers-section.removePerson'), icon: 'trash', danger: true, run: () => { void peopleCall(client, {action: 'remove', linkId: p.linkId, confirmed: true}).then(() => { setNotice(tr('computers-section.isRemoved', { personName: String(personName(p.person)) })); setSelected(self?.id ?? ''); void refreshPeople(); }).catch(e => setNotice(peopleWords((e as Error).message))); }},
   ];
-  const menuForSelf = (): MenuItem[] => [renameItem(self?.id ?? '', nameOf(self?.id ?? '', self?.name ?? 'This computer')), {label: tr('computers-section.settingsComputers'), icon: 'gear', run: onSettings}];
+  const menuForSelf = (): MenuItem[] => [renameItem(self?.id ?? '', nameOf(self?.id ?? '', self?.name ?? tr('computers-section.thisComputer'))), {label: tr('computers-section.settingsComputers'), icon: 'gear', run: onSettings}];
   // CP17 E: search (name or id, as you type) and an All / Online / Offline filter with counts.
   const isOn = (d: {state?: string}) => d.state === 'available' || d.state === 'busy';
   const q = query.trim().toLowerCase();
@@ -135,7 +135,7 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
   const nav = <nav className="dk-sidebar computers-places" aria-label={tr('computers-section.myComputers')}>
     <div className="computers-search"><input ref={searchRef} type="search" aria-label={tr('computers-section.searchComputers')} placeholder={tr('computers-section.search')} title={peopleOn ? tr('computers-section.searchComputersAndPeopleF') : tr('computers-section.searchComputersF')} value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setQuery(''); }}/>{peopleOn && <button type="button" className="tool computers-add" title={tr('computers-section.addAPersonN')} aria-label={tr('computers-section.add')} onClick={() => setAddingPerson(true)}><UiIcon name="plus" size={13}/>{tr('computers-section.add')}</button>}</div>
     <div className="computers-filter" role="radiogroup" aria-label={tr('computers-section.show')}>
-      {([['all', 'All', listed.length + (self ? 1 : 0) + (ppl?.people.length ?? 0)], ['online', 'Online', onCount], ['offline', 'Offline', offCount]] as const).map(([k, label, n]) => <button key={k} type="button" role="radio" aria-checked={place === k} onClick={() => setPlace(k)}>{label} <span>{n}</span></button>)}
+      {([['all', tr('computers-section.placeAll'), listed.length + (self ? 1 : 0) + (ppl?.people.length ?? 0)], ['online', tr('computers-section.placeOnline'), onCount], ['offline', tr('computers-section.placeOffline'), offCount]] as const).map(([k, label, n]) => <button key={k} type="button" role="radio" aria-checked={place === k} onClick={() => setPlace(k)}>{label} <span>{n}</span></button>)}
     </div>
     <p className="section-label dk-label computers-label"><span>{tr('computers-section.myComputers')}</span></p>
     {self && selfShown && <button type="button" className="nav-item dk-place" aria-current={isSelf ? 'page' : undefined} onClick={() => setSelected(self.id)}>
@@ -198,11 +198,11 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
       {sendingPerson && <SendToPersonSheet client={client} person={selectedPerson} onClose={() => setSendingPerson(false)} onSent={text => { setNotice(text); void refreshPeople(); }}/>}
     </div>;
   else {
-    const name = isSelf ? nameOf(self?.id ?? '', self?.name ?? 'This computer') : device ? nameOf(device.id, device.name) : 'Computer';
+    const name = isSelf ? nameOf(self?.id ?? '', self?.name ?? tr('computers-section.thisComputer')) : device ? nameOf(device.id, device.name) : tr('computers-section.computer');
     // CP12 A: one short line: on or off, and the project it works on.
     const project = (isSelf ? view.dispatchOptions : device?.dispatchOptions ?? [])[0]?.label;
-    const onWord = isSelf ? 'On' : device ? (shownState(device) === 'connecting' ? 'Connecting…' : device.state === 'available' || device.state === 'busy' ? 'On' : device.state === 'paused' ? 'On · not taking new tasks' : 'Off') : '';
-    const status = onWord + (project ? ` · works on ${project}` : ' · no project yet');
+    const onWord = isSelf ? tr('computers-section.on') : device ? (shownState(device) === 'connecting' ? tr('computers-section.connecting') : device.state === 'available' || device.state === 'busy' ? tr('computers-section.on') : device.state === 'paused' ? tr('computers-section.onNotTakingNewTasks') : tr('computers-section.off')) : '';
+    const status = project ? tr('computers-section.statusWorksOn', { state: onWord, project: String(project) }) : tr('computers-section.statusNoProject', { state: onWord });
     main = <div className="computers-main">
       <header className="computers-head">
         <span className="computers-tile"><UiIcon name={isSelf ? iconOf(self?.id ?? '') : iconOf(device?.id ?? '', device?.publicKey)} size={22}/></span>
@@ -231,7 +231,7 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
   }
 
   const inspectorPane = usable && inspector && (isSelf || device) ? <aside className="computers-inspector" aria-label={tr('computers-section.aboutThisComputer')}>
-    <b>{isSelf ? nameOf(self?.id ?? '', self?.name ?? 'This computer') : device ? nameOf(device.id, device.name) : ''}</b>
+    <b>{isSelf ? nameOf(self?.id ?? '', self?.name ?? tr('computers-section.thisComputer')) : device ? nameOf(device.id, device.name) : ''}</b>
     <span className="computers-field"><small>{tr('computers-section.project2')}</small>{((isSelf ? view?.dispatchOptions : device?.dispatchOptions) ?? []).map(o => <span key={o.id}><UiIcon name="folder" size={14}/>{o.label}</span>)}{!((isSelf ? view?.dispatchOptions : device?.dispatchOptions) ?? []).length && <span>{isSelf ? tr('computers-section.noneYet') : tr('computers-section.noneYetChooseItsFolder')}</span>}
       {isSelf && <button type="button" className="cp-link" onClick={() => setWorksOn(true)}>{(view?.dispatchOptions ?? []).length ? tr('computers-section.change') : tr('computers-section.chooseAFolder')}</button>}</span>
     {isSelf && <TakesNewTasks client={client}/>}
@@ -251,7 +251,7 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
 /** CP13: a task that could not start tries again after the owner fixed the reason shown above it. */
 function TryAgain({client, taskId, onDone}: {client: SessionClient; taskId: string; onDone: (text: string) => void}) {
   const [busy, setBusy] = useState(false);
-  return <button type="button" disabled={busy} onClick={() => { setBusy(true); void client.request({method: 'POST', path: `/api/computers/tasks/${taskId}/timing`, body: {timing: {mode: 'immediate'}}}).then(r => onDone(r.status === 200 ? 'Trying again.' : 'It still cannot start. Fix the reason shown, then try again.')).catch(() => onDone('It still cannot start. Fix the reason shown, then try again.')).finally(() => setBusy(false)); }}>{tr('computers-section.tryAgain')}</button>;
+  return <button type="button" disabled={busy} onClick={() => { setBusy(true); void client.request({method: 'POST', path: `/api/computers/tasks/${taskId}/timing`, body: {timing: {mode: 'immediate'}}}).then(r => onDone(r.status === 200 ? tr('computers-section.tryingAgain') : tr('computers-section.stillCannotStart'))).catch(() => onDone(tr('computers-section.stillCannotStart'))).finally(() => setBusy(false)); }}>{tr('computers-section.tryAgain')}</button>;
 }
 
 /** CP16 B: the answer of a task this computer sent, on its row (the chat stays on the computer that ran it). */
