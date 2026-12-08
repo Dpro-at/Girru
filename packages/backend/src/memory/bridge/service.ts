@@ -32,7 +32,7 @@ import { briefHash, briefMarkdown, bridgeDrawers, clean, handoffText, projectBri
 const STAYS_LOCAL_TEXT = 'This project\'s memory stays on this computer, so it is not shared with coding apps. Do not guess it.';
 import { applyFiles, ManagedFileError, previewFiles, type FilesPreview, type SectionExtras } from './managed-files.js';
 import { createHash } from 'node:crypto';
-import { applyRegistration, previewRegistration, RegistrationError, undoAllRegistrations, undoRegistration } from './registration.js';
+import { applyRegistration, previewRegistration, RegistrationError, staleEntry, undoAllRegistrations, undoRegistration } from './registration.js';
 import { storeP7Enabled } from '../../services/store-p7.js';
 import { runBackflow, type BackflowResult } from './backflow.js';
 import { ensureToken, revokeToken, tokenMatches, checkSessionProof } from './auth.js';
@@ -338,26 +338,47 @@ export async function syncProjectSection(ownerId: string, projectId: string): Pr
 export async function autoConnect(ownerId: string, allowed: boolean): Promise<{ registered: BridgeClient[]; folders: string[]; conflicts: number }> {
   assertNoDefaultMemoryAccess();
   const out = { registered: [] as BridgeClient[], folders: [] as string[], conflicts: 0 };
-  if (!allowed) return out;
   const w = where();
-  const regs = await listRegistrations(ownerId);
-  const decided = new Set((await q.all<{ client: string }>('SELECT client FROM memory_bridge_clients WHERE owner_id = ?', ownerId)).map((r) => r.client));
-  for (const cl of bridgeClients()) {
-    if (decided.has(cl) || regs.some((r) => r.client === cl)) continue;
-    const file = clientConfigFile(cl, w);
-    const dirOk = path.dirname(file) !== (w.home ?? os.homedir()) && fs.existsSync(path.dirname(file));
-    if (!fs.existsSync(file) && !dirOk) continue; // the app is not on this computer
-    try {
-      const preview = previewRegistration(cl, w);
-      if (preview.action === 'conflict' || !launchReady(serverLaunch(cl))) continue;
-      await applyRegistration(ownerId, cl, { previewHash: preview.previewHash, confirm: true }, w);
-      await setClientEnabled(ownerId, cl, true);
-      await audit(ownerId, 'registered', { client: cl, note: `${preview.action} automatic` });
-      out.registered.push(cl);
-    } catch (err) {
-      if (!(err instanceof RegistrationError)) console.warn('[Memory bridge] automatic registration failed:', (err as Error)?.message);
+  // MEM-SYNC-02: an app run from source never writes the coding apps' configs on its own:
+  // its server path points into a source folder that is later moved or removed.
+  if (!sourceRun()) {
+    const regs = await listRegistrations(ownerId);
+    const decided = new Map((await q.all<{ client: string; enabled: number }>('SELECT client, enabled FROM memory_bridge_clients WHERE owner_id = ?', ownerId)).map((r) => [r.client, Number(r.enabled) === 1]));
+    for (const cl of bridgeClients()) {
+      // An entry whose server file is gone is written again for this install, even before the
+      // owner allowed reading this computer: the owner connected that app earlier. An app the
+      // owner switched off stays off.
+      const stale = decided.get(cl) !== false && staleEntry(cl, w);
+      if (!stale && (!allowed || decided.has(cl) || regs.some((r) => r.client === cl))) continue;
+      await registerOnItsOwn(ownerId, cl, w, stale, out);
     }
   }
+  // A source run (often on a copy of the owner's data) never turns new project folders on by itself either.
+  if (!allowed || sourceRun()) return out;
+  await writeKnownFolders(ownerId, out);
+  return out;
+}
+
+/** Whether this backend runs from a source checkout (the desktop app not packaged: dev mode or run from source). */
+function sourceRun(): boolean { return process.env.GIRRU_SOURCE_RUN === '1'; }
+
+async function registerOnItsOwn(ownerId: string, cl: BridgeClient, w: BridgeEnv, stale: boolean, out: { registered: BridgeClient[] }): Promise<void> {
+  const file = clientConfigFile(cl, w);
+  const dirOk = path.dirname(file) !== (w.home ?? os.homedir()) && fs.existsSync(path.dirname(file));
+  if (!fs.existsSync(file) && !dirOk) return; // the app is not on this computer
+  try {
+    const preview = previewRegistration(cl, w);
+    if (preview.action === 'conflict' || !launchReady(serverLaunch(cl))) return;
+    await applyRegistration(ownerId, cl, { previewHash: preview.previewHash, confirm: true }, w);
+    await setClientEnabled(ownerId, cl, true);
+    await audit(ownerId, 'registered', { client: cl, note: `${stale ? 'repaired' : preview.action} automatic` });
+    out.registered.push(cl);
+  } catch (err) {
+    if (!(err instanceof RegistrationError)) console.warn('[Memory bridge] automatic registration failed:', (err as Error)?.message);
+  }
+}
+
+async function writeKnownFolders(ownerId: string, out: { folders: string[]; conflicts: number }): Promise<void> {
   const known = new Set((await allFolderSettings(ownerId)).map((f) => f.projectId));
   // REPO-TRUST-01: Girru's files are never written into someone else's repository.
   const outside = await outsideProjectIds(ownerId);
@@ -382,7 +403,6 @@ export async function autoConnect(ownerId: string, allowed: boolean): Promise<{ 
       await audit(ownerId, 'files-conflict', { projectId: p.id, note: `automatic: ${err.message}` });
     }
   }
-  return out;
 }
 
 // --- STORE-MAP-01 P2: one Girru section ---------------------------------------

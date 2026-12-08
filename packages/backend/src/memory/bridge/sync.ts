@@ -10,6 +10,7 @@
 import { bridgeOwner } from './store.js';
 import { autoConnect, syncOwner } from './service.js';
 import { allowedFolders } from '../../discovery/places.js';
+import { automaticImportSettings } from '../import/automatic-project-import.js';
 
 const EVERY_MS = 60_000;
 const FIRST_MS = 5_000;
@@ -21,7 +22,9 @@ export async function syncMemoryBridge(): Promise<{ written: number; proposed: n
   const owner = await bridgeOwner();
   if (!owner) return null;
   // MEM-UX-02: coding apps connect on their own once the owner allowed reading this computer.
-  const allowed = (await allowedFolders(owner).catch(() => ({ allow: [] as string[] }))).allow.length > 0;
+  // MEM-SYNC-02: the first-run consent (automatic import of this computer's project memory) counts too.
+  const allowed = (await allowedFolders(owner).catch(() => ({ allow: [] as string[] }))).allow.length > 0
+    || (await automaticImportSettings(owner).then((s) => s.enabled).catch(() => false));
   const auto = await autoConnect(owner, allowed);
   if (auto.registered.length || auto.folders.length) console.log(`[Memory bridge] connected on its own: ${auto.registered.join(', ') || 'no app'}; ${auto.folders.length} project folder(s)`);
   const r = await syncOwner(owner);
