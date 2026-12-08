@@ -22,6 +22,7 @@ const scope = { workspaceDir: root, userId: owner, agentId: lead.id, sessionId: 
 let registry = await createAgentToolsRegistry(scope);
 const names = ['team_admin_read', 'team_access_apply', 'team_mcp_apply', 'team_department_apply', 'team_agent_delete', 'team_agent_update'];
 await setAgentGrants(lead.id, { grants: names }, owner, registry.listRegistered()); registry = await createAgentToolsRegistry(scope);
+const lead_id = () => lead.id;
 const { getApprovalDetail, approveAndRun } = await import('../src/tools/approvals.ts');
 const read = async (params) => { const out = await registry.execute('team_admin_read', params); assert.equal(out.error, undefined, JSON.stringify(out)); return out.data; };
 async function change(name, params) {
@@ -82,7 +83,14 @@ test('departments: create and move agents with who they report to', async () => 
   assert.equal(row.department.toLowerCase(), 'quality'); assert.equal(row.reports_to, worker.id);
   const self = await change('team_department_apply', { action: 'move', draft: { agentIds: [lead.id], department: 'Quality' } });
   assert.match(self.error, /^not_allowed_target/);
-  assert.ok((await read({ action: 'departments' })).departments.some((d) => d.name === 'Quality'));
+  const deps = (await read({ action: 'departments' })).departments;
+  assert.ok(deps.some((d) => d.name.toLowerCase() === 'quality'));
+  const quality = deps.find((d) => d.name.toLowerCase() === 'quality');
+  const asLead = await change('team_department_apply', { action: 'update', id: quality.id, draft: { version: quality.version, leadAgentId: lead_id() } });
+  assert.match(asLead.error, /^not_allowed_target/);
+  await repositories.agents.updateConfig(actor, lead_id(), { department: 'Quality', expectedVersion: (await repositories.agents.getConfig(actor, lead_id())).version });
+  const merge = await change('team_department_apply', { action: 'merge', id: (await read({ action: 'departments' })).departments.find((d) => d.name.toLowerCase() === 'quality').id, draft: { into: 'x' } });
+  assert.match(merge.error, /^not_allowed_target/);
 });
 
 test('mcp: lists found servers without secret values; enable needs the exact launch line', async () => {

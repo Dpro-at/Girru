@@ -198,6 +198,12 @@ export const teamMcpApply=managed('team_mcp_apply','Main agent only, owner appro
  throw Error('invalid_input');
 });
 
+/** Merge and delete move every member: refuse when that would move the main agent itself or a primary agent. */
+async function membersMayMove(a:Actor,c:ToolExecutionContext,departmentId:string){
+ const members=await sql().read(all<{id:string}>('SELECT id FROM agents_config WHERE department_id=?',departmentId));
+ for(const m of members)await target(a,c,m.id);
+}
+
 export const teamDepartmentApply=managed('team_department_apply','Main agent only, owner approval each call. Departments and who reports to whom, with the same rules as the owner\'s Departments page. action create: draft {name}. action update: id + draft {version, name?, letter?, color?, leadAgentId?}. action merge: id + draft {into}. action delete: id + draft {expectedPreviewHash} from team_admin_read department_delete_preview. action move: draft {agentIds:[...], department?: name, reportsTo?: agentId|null} — moves up to 50 agents at once (never yourself or a primary agent).',true,async(p,c,a)=>{
  const owner=a.userId!,deps=await import('../../services/departments.js'),{ScopeInputError}=await import('../../memory/scopes/store.js');
  const {invalidateScopeTree}=await import('../../memory/scopes/tree.js');
@@ -205,9 +211,12 @@ export const teamDepartmentApply=managed('team_department_apply','Main agent onl
  let out:unknown;
  switch(p.action){
   case 'create':{const d=onlyFields(p.draft,['name']);out={department:await wrap(async()=>(await import('../../memory/scopes/store.js')).createDepartment(owner,d.name,owner))};break;}
-  case 'update':out={department:await wrap(()=>deps.updateDepartment(owner,id(p.id),onlyFields(p.draft,['version','name','letter','color','leadAgentId'])))};break;
-  case 'merge':{const d=onlyFields(p.draft,['into']);out=await wrap(()=>deps.mergeDepartments(owner,id(p.id),id(d.into),owner));break;}
-  case 'delete':{const d=onlyFields(p.draft,['expectedPreviewHash']);out=await wrap(async()=>(await import('../../memory/scopes/lifecycle.js')).deleteDepartment(owner,id(p.id),d.expectedPreviewHash));break;}
+  case 'update':{const d=onlyFields(p.draft,['version','name','letter','color','leadAgentId']);
+   // Same targets as every other change: never itself or a primary agent as a lead.
+   if(d.leadAgentId!==undefined&&d.leadAgentId!==null)await target(a,c,d.leadAgentId);
+   out={department:await wrap(()=>deps.updateDepartment(owner,id(p.id),d))};break;}
+  case 'merge':{const d=onlyFields(p.draft,['into']);await membersMayMove(a,c,id(p.id));out=await wrap(()=>deps.mergeDepartments(owner,id(p.id),id(d.into),owner));break;}
+  case 'delete':{const d=onlyFields(p.draft,['expectedPreviewHash']);await membersMayMove(a,c,id(p.id));out=await wrap(async()=>(await import('../../memory/scopes/lifecycle.js')).deleteDepartment(owner,id(p.id),d.expectedPreviewHash));break;}
   case 'move':{
    const d=onlyFields(p.draft,['agentIds','department','reportsTo']),ids=list(d.agentIds,50);
    if(!ids.length||d.department===undefined&&d.reportsTo===undefined)throw Error('invalid_input');
