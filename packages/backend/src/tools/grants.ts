@@ -51,6 +51,7 @@ export interface AgentToolGrants {
 
 /** Minimal safe set for new agents and for registries without an agent. */
 export const DEFAULT_AGENT_TOOLS: readonly string[] = [
+  'read', // CODEX-READ-01: read-only, inside the agent's own folder or its chat's folders; secrets, keys and databases are always denied
   'memory_search',
   'memory_save',
   'memory_reflect',

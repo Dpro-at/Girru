@@ -147,6 +147,8 @@ export function subscriptionAnswer(kind:SubscriptionKind,stdout:string,streamed=
  const rows=stdout.split('\n').filter(Boolean).map(line=>JSON.parse(line));const answers=rows.filter(r=>r.type==='item.completed'&&r.item?.type==='agent_message'&&typeof r.item.text==='string');
  if(rows.some(r=>(r.type==='error'||r.type==='turn.failed')&&/usage limit|limit reached|rate.?limit|quota/i.test(JSON.stringify(r).slice(0,2000))))throw Error('cli_usage_limit');if(!answers.length||rows.some(r=>r.type==='error'||r.type==='turn.failed'))throw Error('cli_failed');return answers.map(r=>r.item.text).join('\n\n');
 }
+/** One coding-app call: 4 minutes for a reply; AUTO-STEPS-01: 15 minutes when it edits files (a big translation or a long change). */
+export const SUBSCRIPTION_TIMEOUT_MS=240000,SUBSCRIPTION_EDIT_TIMEOUT_MS=900000;
 export async function runSubscription(model:string,folder:string,prompt:string,signal:AbortSignal,options:{appToolsOnly?:boolean;readOnly?:boolean;editsOnly?:boolean;addDirs?:readonly string[];images?:readonly string[];thinking?:unknown;agentId?:string|null}={}):Promise<string>{
  if(!subscriptionEnabled()||!subscriptionModel(model))throw Error('cli_disabled');
  const cwd=await fs.realpath(safeChildCwd(folder));if(!(await fs.stat(cwd)).isDirectory()||cwd===os.homedir()||cwd===await fs.realpath(os.homedir()).catch(()=>os.homedir())||cwd===path.parse(cwd).root)throw Error('project_required');
@@ -171,7 +173,7 @@ export async function runSubscription(model:string,folder:string,prompt:string,s
   let output='',bytes=0,failed=false,timedOut=false;
   const stop=()=>{if(failed)return;failed=true;if(child.connected)child.disconnect();else child.kill('SIGTERM');};
   // The reason a run ended without an answer is kept as a short code: timed out, or the app's exit code.
-  const timer=setTimeout(()=>{timedOut=true;stop();},240000);signal.addEventListener('abort',stop,{once:true});
+  const timer=setTimeout(()=>{timedOut=true;stop();},options.editsOnly?SUBSCRIPTION_EDIT_TIMEOUT_MS:SUBSCRIPTION_TIMEOUT_MS);signal.addEventListener('abort',stop,{once:true});
   const cleanup=()=>{void geminiConfig?.cleanup().catch(()=>{});void session?.end();clearTimeout(timer);signal.removeEventListener('abort',stop);};
   child.stdout!.on('data',chunk=>{bytes+=chunk.length;if(bytes>2*1024*1024)stop();else output+=chunk.toString();});child.stderr!.resume();
   child.on('error',()=>{cleanup();reject(Error('cli_unavailable'));});
