@@ -104,7 +104,7 @@ async function claudePlugins(home: string): Promise<PluginServers[]> {
   for (const [id, entries] of Object.entries(plugins).slice(0, MAX_PLUGINS)) {
     if (off.has(id)) continue;
     const entry = (Array.isArray(entries) ? entries : [entries]).find((e) => object(e) && typeof e.installPath === 'string');
-    const root = entry ? path.resolve(entry.installPath) : null;
+    const root = entry ? await discoveryFs.realpath(path.resolve(entry.installPath)).catch(() => null) : null;
     if (!root || !root.startsWith(base + path.sep) || !(await isDir(root))) continue;
     const p = await pluginIn(CLAUDE_PLUGIN, id, root, home).catch(() => null);
     if (p) out.push(p);
