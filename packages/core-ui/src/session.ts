@@ -424,6 +424,9 @@ export function createSameOriginTransport(origin: string, fetcher: typeof fetch)
   };
 }
 
+/** Resuming a kept sign-in waits this long (tries × wait) for a restarting local engine. */
+export const RESUME_TRIES = 15, RESUME_WAIT_MS = 1000;
+
 /** Where a local test build keeps its sign-in across a refresh (dev-session-keep.ts). */
 export type TokenKeep = { load(): string | null; save(token: string | null): void };
 
@@ -672,13 +675,27 @@ export class SessionClient {
     this.#reset('live', 'signing-in'); const epoch = this.#state.epoch;
     this.#nextKeep = keep;
     try {
-      const me = await this.#send('GET', '/api/auth/me', undefined, token, epoch);
-      if (epoch !== this.#state.epoch) return false;
-      if (me.status !== 200 || !record(me.body)) { keep.save(null); this.#reset('live', 'signed-out'); return false; }
+      // A refresh can land while the local engine restarts (dev mode restarts it on a saved file):
+      // only a clear "no such session" (401/403) ends the kept sign-in; anything else is retried for a while.
+      let me: WireResponse | undefined;
+      for (let attempt = 1; ; attempt++) {
+        try { me = await this.#send('GET', '/api/auth/me', undefined, token, epoch); } catch { me = undefined; }
+        if (epoch !== this.#state.epoch) return false;
+        if (me && (me.status === 200 || me.status === 401 || me.status === 403)) break;
+        if (attempt >= RESUME_TRIES) break;
+        await new Promise(resolve => setTimeout(resolve, RESUME_WAIT_MS));
+        if (epoch !== this.#state.epoch) return false;
+      }
+      if (me?.status !== 200 || !record(me.body)) {
+        const ended = me?.status === 401 || me?.status === 403;
+        if (ended) keep.save(null);
+        this.#reset('live', 'signed-out', ended ? undefined : 'unavailable');
+        return false;
+      }
       this.#token = token; this.#keep = keep; keep.save(token);
       this.#publish({ mode: 'live', phase: 'authenticated', epoch, user: user(me.body.user) });
       return true;
-    } catch { if (epoch === this.#state.epoch) { keep.save(null); this.#reset('live', 'signed-out'); } return false; }
+    } catch { if (epoch === this.#state.epoch) this.#reset('live', 'signed-out', 'unavailable'); return false; }
   }
   request = async (request: Request, signal?: AbortSignal): Promise<WireResponse> => {
     if(marketingRoute(request.path)&&this.#state.user?.role!=='owner')throw new SessionFailure('blocked');
