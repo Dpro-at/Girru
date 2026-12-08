@@ -39,7 +39,7 @@ function GiveSheet({client,skill,agents,users,onClose,onChanged}:{client:Session
  return <Sheet title={`Give ${skillTitle(skill.name)} to an agent`} onClose={onClose} actions={<button type="button" className="primary" onClick={onClose}>Done</button>}>
   <p className="sk-muted">Agents use it from their next turn. Their permissions do not change.</p>
   {notice&&<p className="sk-alert" role="alert">{notice}</p>}
-  {!agents.length?<p className="sk-muted">No agents yet. Make one in Agents first.</p>:<ul className="sk-give">{agents.map(a=>{const has=users.includes(a.id);return <li key={a.id}><Avatar name={a.name} size={22}/><span>{a.name}</span><button type="button" aria-pressed={has} disabled={!!busy} title={has?`Take back from ${a.name}`:`Give to ${a.name}`} onClick={()=>void toggle(a)}>{busy===a.id?'Saving…':has?<><UiIcon name="check" size={13}/>Has it</>:'Give'}</button></li>;})}</ul>}
+  {!agents.length?<p className="sk-muted">No agents yet. Make one in Agents first.</p>:<ul className="sk-give">{agents.map(a=>{const has=users.includes(a.id);return <li key={a.id}><Avatar agentId={a.id} name={a.name} size={22}/><span>{a.name}</span><button type="button" aria-pressed={has} disabled={!!busy} title={has?`Take back from ${a.name}`:`Give to ${a.name}`} onClick={()=>void toggle(a)}>{busy===a.id?'Saving…':has?<><UiIcon name="check" size={13}/>Has it</>:'Give'}</button></li>;})}</ul>}
  </Sheet>;
 }
 

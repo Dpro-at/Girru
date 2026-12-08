@@ -100,7 +100,7 @@ export function McpWorkspace({client,active=true,filter='all',view='connections'
     <WhereItComesFrom sources={server.sources??[]}/>
     <section className="mcp-block" aria-label="Agents that may use it"><h4>Agents that may use it</h4>
      {!fresh||uses.phase==='loading'?<p className="fine-print" role="status">Loading agents…</p>:uses.phase==='error'?<p className="fine-print">Agents could not be loaded. <button type="button" className="link-button" onClick={()=>setUsesTick(n=>n+1)}>Try again</button></p>
-     :<>{using.length?<ul className="mcp-agents">{using.map(a=><li key={a.id}><Avatar name={a.name} size={20}/><span>{a.name}</span>{useLevel(a,prefix)==='some'&&<small>some tools</small>}</li>)}</ul>:<p className="fine-print">None yet.</p>}
+     :<>{using.length?<ul className="mcp-agents">{using.map(a=><li key={a.id}><Avatar agentId={a.id} name={a.name} size={20}/><span>{a.name}</span>{useLevel(a,prefix)==='some'&&<small>some tools</small>}</li>)}</ul>:<p className="fine-print">None yet.</p>}
       <button type="button" className="link-button" disabled={busy||!server.tools.length} onClick={()=>setChoose(true)}>Choose agents…</button>{!server.tools.length&&<p className="fine-print">Turn it on first so its tools are found.</p>}</>}
     </section>
     <p className="fine-print">A chat uses the connections of the agent it talks to. Turning on never gives tools to agents. Secret values stay hidden.</p>
@@ -119,7 +119,7 @@ function ChooseAgents({server,agents,onClose,onSave}:{server:Connector;agents:Ag
  const changes=Object.entries(picks).filter(([id,give])=>{const a=agents.find(x=>x.id===id);return a&&(give?useLevel(a,prefix)!=='all':useLevel(a,prefix)!=='none');});
  return <Sheet title={`Agents that may use ${server.name}`} onClose={()=>{if(!busy)onClose();}} actions={<><button type="button" disabled={busy} onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={busy||!changes.length} onClick={async()=>{setBusy(true);await onSave(changes);setBusy(false);}}>{busy?'Saving…':'Save'}</button></>}>
   <p className="fine-print">A chosen agent may use every tool {server.name} has now. Tools it finds later must be chosen again. Each agent’s own rules and approvals still apply.</p>
-  {agents.length?<ul className="mcp-choose">{agents.map(a=>{const level=useLevel(a,prefix),on=picks[a.id]??level!=='none',mixed=picks[a.id]===undefined&&level==='some';return <li key={a.id}><label><input type="checkbox" checked={on} ref={el=>{if(el)el.indeterminate=mixed;}} aria-checked={mixed?'mixed':on} disabled={busy||!a.tools.length} onChange={e=>setPicks(p=>({...p,[a.id]:e.target.checked}))}/><Avatar name={a.name} size={20}/><span>{a.name}</span>{mixed&&<small>some tools</small>}{!a.tools.length&&<small>its rules block these tools</small>}</label></li>;})}</ul>:<p className="fine-print">No agents yet.</p>}
+  {agents.length?<ul className="mcp-choose">{agents.map(a=>{const level=useLevel(a,prefix),on=picks[a.id]??level!=='none',mixed=picks[a.id]===undefined&&level==='some';return <li key={a.id}><label><input type="checkbox" checked={on} ref={el=>{if(el)el.indeterminate=mixed;}} aria-checked={mixed?'mixed':on} disabled={busy||!a.tools.length} onChange={e=>setPicks(p=>({...p,[a.id]:e.target.checked}))}/><Avatar agentId={a.id} name={a.name} size={20}/><span>{a.name}</span>{mixed&&<small>some tools</small>}{!a.tools.length&&<small>its rules block these tools</small>}</label></li>;})}</ul>:<p className="fine-print">No agents yet.</p>}
  </Sheet>;
 }
 

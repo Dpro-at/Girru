@@ -1,4 +1,5 @@
 import {NativeFileReview} from './NativeFileReview';
+import { AgentFace } from './AgentFace';
 import {FileEditReview} from './FileEditReview';
 import {editReview} from './edit-review';
 // CHAT-BUILD-01 stage 5 (CH2, CH6, CH10): the quiet lines and cards in the conversation that make a
@@ -420,7 +421,7 @@ export function DelegationCard({ call, nested, children }: { call: ToolCall; nes
   // CH6: a hand-off to a sub-agent says whose it is; under its lead's card it is one nested line.
   const verb = call.approvalId ? 'Wants to hand to' : nested && parentId ? `${agentName?.(parentId) ?? 'It'} handed to its sub-agent` : parentId ? `Handed to ${agentName?.(parentId) ?? 'a lead'}’s sub-agent` : 'Handed to';
   const step = call.running ? steps?.find(x => x.agentId === input.agent_id) : undefined;
-  const head = <p className="handoff-head">{!nested && <UiIcon name="handoff" size={14}/>}<span className="handoff-verb">{verb}</span><span className="composer-face" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span><b>{name}</b>{about && !nested && <span className="handoff-about">{about}</span>}<span className="moment-hint handoff-state">{state}{time}</span></p>;
+  const head = <p className="handoff-head">{!nested && <UiIcon name="handoff" size={14}/>}<span className="handoff-verb">{verb}</span><AgentFace className="composer-face" name={name} size={24}/><b>{name}</b>{about && !nested && <span className="handoff-about">{about}</span>}<span className="moment-hint handoff-state">{state}{time}</span></p>;
   if (nested) return <div className="handoff-sub">{head}{input.request && <p className="handoff-ask" dir="auto">{input.request}</p>}{moment}</div>;
   return <div className="moment-card handoff" data-tone={call.approvalId ? 'needs' : undefined}>
     {head}
@@ -518,7 +519,7 @@ export function TitleFaces({ names, onOpen }: { names: readonly string[]; onOpen
   if (!names.length) return null;
   const all = names.join(', ');
   return <button type="button" className="tool title-faces" aria-label={`Team: ${all}`} title={`${all} · open Team`} onClick={onOpen}>
-    {names.slice(0, 3).map((n, i) => <span key={i} className="composer-face" aria-hidden="true">{n.slice(0, 1).toUpperCase()}</span>)}
+    {names.slice(0, 3).map((n, i) => <AgentFace key={i} className="composer-face" name={n} size={24}/>)}
   </button>;
 }
 
@@ -612,7 +613,7 @@ export function SessionsCard({ sessions }: { sessions: readonly StartedSession[]
   return <section className="moment-card sessions-card" aria-label="Sessions">
     <p className="sessions-head"><UiIcon name="branch" size={13}/>Started {rows.length} {rows.length === 1 ? 'session' : 'sessions'}{working ? ` · ${working} working` : ''}{needs ? ` · ${needs} needs you` : ''}</p>
     {rows.map(r => <div key={r.id} className="session-row" data-state={r.st?.waiting ? 'needs' : r.st?.running ? 'working' : 'idle'}>
-      <span className="avatar" aria-hidden="true">{(agentName?.(r.agentId) ?? '?').slice(0, 1).toUpperCase()}</span>
+      <AgentFace className="avatar" name={agentName?.(r.agentId) ?? '?'} agentId={r.agentId} size={24}/>
       <span className="session-text"><b dir="auto">{r.st?.title || r.title}</b><small>{agentName?.(r.agentId) ?? r.agentId} · {r.st?.waiting ? 'Needs you' : r.st?.running ? 'Working' : r.st ? 'Done' : 'Not in the list'}</small></span>
       <span className="session-actions">{onOpenChat && <button type="button" className="ghost-action" title="Open the session (Enter)" onClick={() => onOpenChat(r.id)}>Open</button>}
         {onStopChat && r.st?.running && <button type="button" className="ghost-action" aria-label={`Stop ${r.title}`} title="Stop — what it did so far is kept" onClick={() => onStopChat(r.id)}><UiIcon name="stop" size={12}/></button>}</span>

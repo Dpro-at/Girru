@@ -42,7 +42,7 @@ const when=(iso:string|null)=>{if(!iso)return '';const d=new Date(iso);if(Number
 function Face({client,agent,version,size}:{client:SessionClient;agent:Agent;version:AvatarVersion|null;size:number}){
  const src=usePicture(client,agent.id,version);
  if(version?.kind==='model')return <span className="av-face av-face-3d" style={{inlineSize:size,blockSize:size}} title="3D model"><UiIcon name="cube" size={Math.round(size*0.5)}/></span>;
- return src?<img className="av-face" src={src} alt="" style={{inlineSize:size,blockSize:size}}/>:<Avatar name={agent.name} size={size}/>;
+ return src?<img className="av-face" src={src} alt="" style={{inlineSize:size,blockSize:size}}/>:<Avatar agentId={agent.id} name={agent.name} size={size}/>;
 }
 const cache=new Map<string,string>();
 function usePicture(client:SessionClient,agentId:string,version:AvatarVersion|null){

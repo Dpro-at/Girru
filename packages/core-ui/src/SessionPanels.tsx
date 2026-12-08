@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { AgentFace } from './AgentFace';
 import { bindMemorySession } from './session';
 import type { SessionClient } from './session';
 import { createMemoryAdapter, MemoryController, validDrawer } from './memory';
@@ -68,7 +69,7 @@ export function MemoryPanel({ client, active = false }: { client: SessionClient;
           <ul>{shown.map(a => <li key={a.id}>
             <button type="button" className="memory-agent" aria-current={agent === a.id ? 'true' : undefined} disabled={busy}
               onClick={() => { setAgent(a.id); setKind('owner'); setKey(''); read(a.id, 'owner'); }}>
-              <span className="board-avatar" aria-hidden="true">{(a.name ?? '?').trim().slice(0, 1).toUpperCase() || '?'}</span>
+              <AgentFace className="board-avatar" name={a.name ?? '?'} agentId={a.id} size={24}/>
               <bdi>{a.name ?? 'Name unavailable'}</bdi>
             </button>
           </li>)}</ul>
@@ -76,7 +77,7 @@ export function MemoryPanel({ client, active = false }: { client: SessionClient;
         <div className="memory-main">
           {!chosen ? <p className="memory-empty">Choose an agent to read what it remembers.</p> : <>
             <div className="memory-agent-head">
-              <span className="board-avatar large" aria-hidden="true">{(chosen.name ?? '?').trim().slice(0, 1).toUpperCase() || '?'}</span>
+              <AgentFace className="board-avatar large" name={chosen.name ?? '?'} agentId={chosen.id} size={44}/>
               <div><h3><bdi>{chosen.name}</bdi></h3><p className="fine-print">{tab.help}</p></div>
             </div>
             <div className="memory-tabs" role="tablist" aria-label="Memory drawers">{drawerTabs.map(t =>

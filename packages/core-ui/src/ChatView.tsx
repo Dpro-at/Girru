@@ -1,4 +1,5 @@
 import {ComputerTaskRequest} from './ComputerTaskRequest';
+import { AgentFace } from './AgentFace';
 import { GenVRChatPlace } from './GenVRChatPlace';
 import {ComputerExecutionBadge} from './ComputerDevices';
 import { ChatVoice } from './ChatVoice';
@@ -735,7 +736,7 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
           {i === 0 && <li role="presentation" className="mention-group">{mentionShown.title === 'closest' ? 'Closest names' : a.kind === 'agent' ? 'Agents' : 'Departments'}</li>}
           {i > 0 && a.kind === 'department' && suggestions[i - 1].kind !== 'department' && mentionShown.title !== 'closest' && <li role="presentation" className="mention-group">Departments</li>}
           <li role="option" aria-selected={i === Math.min(pick, suggestions.length - 1)}><button type="button" title={a.kind === 'department' ? (a.noHead ? `${a.name} has no head yet: ${a.head ?? 'its first agent'} answers` : `The head of ${a.name} answers`) : undefined} onMouseDown={e => { e.preventDefault(); choose(a.name); }}>
-            {a.kind === 'agent' ? <><span className="avatar" aria-hidden="true">{a.name.slice(0, 1).toUpperCase()}</span>{a.name}<small className="mention-note">{a.department ? `${departmentName(a.department)}${a.head ? ' · head' : ''}` : a.primary ? 'Main agent' : 'No department'}</small></>
+            {a.kind === 'agent' ? <><AgentFace className="avatar" name={a.name} size={24}/>{a.name}<small className="mention-note">{a.department ? `${departmentName(a.department)}${a.head ? ' · head' : ''}` : a.primary ? 'Main agent' : 'No department'}</small></>
               : <><span className="mention-dept" aria-hidden="true"><UiIcon name={departmentIcon(a.department)} size={12}/></span>{a.name}<small className="mention-note">{a.noHead ? `No head yet · ${a.head ?? 'its first agent'} answers` : `${a.head} answers`}</small></>}</button></li></Fragment>)}</ul>)}
         <textarea id="chat-input" ref={input} rows={1} dir="auto" value={s.draft} maxLength={100000}
           placeholder={running ? 'Steer the work now, or ⌥Enter to send it after this reply' : agentName ? `Message ${agentName}` : s.turns.length ? 'Reply, or type @ to bring in a teammate…' : 'Ask anything, add files, or type @…'}
@@ -1017,7 +1018,7 @@ function AssistantTurn({ turn, last, onRetry, writer, writerDepartment, writerRo
   const [quiet, since] = useQuiet(turn, live);
   return <article className="chat-assistant" aria-busy={live || undefined} data-message-id={turn.key} data-highlight={highlight || undefined}>
     {/* CH1/CH2: who wrote it, their role and the time, beside their face. */}
-    {writer ? <p className="reply-writer"><span className="avatar" aria-hidden="true">{writer.slice(0, 1).toUpperCase()}</span><span className="reply-writer-name">{writer}</span><DepartmentBadge department={writerDepartment}/>{(writerRole || turn.at) && <span className="reply-meta">{[writerRole, turn.at ? clockTime(turn.at) : ''].filter(Boolean).map(x => ` · ${x}`).join('')}</span>}</p> : <p className="sr-only">Agent</p>}
+    {writer ? <p className="reply-writer"><AgentFace className="avatar" name={writer} agentId={turn.agentId} size={32} live={last}/><span className="reply-writer-name">{writer}</span><DepartmentBadge department={writerDepartment}/>{(writerRole || turn.at) && <span className="reply-meta">{[writerRole, turn.at ? clockTime(turn.at) : ''].filter(Boolean).map(x => ` · ${x}`).join('')}</span>}</p> : <p className="sr-only">Agent</p>}
     {/* CHAT-TASKS-01 (CH14): the task is one line in the reply; it opens the Tasks tab on that task. */}
     {live && plan && taskView && <TaskLine task={taskView} onOpen={onOpenTasks}/>}
     {live
@@ -1102,7 +1103,7 @@ function ChatCardForm({ controller, seed, agents, onClose }: { controller: ChatC
     <label>Description<textarea value={description} rows={3} maxLength={5000} onChange={e => setDescription(e.target.value)} dir="auto"/></label>
     {agents.length > 0 && <fieldset className="chat-card-agents"><legend>Agents it needs</legend>
       {agents.map(a => <label key={a.id} className="chat-card-agent"><input type="checkbox" checked={picked.includes(a.id)} onChange={e => setPicked(p => e.target.checked ? [...p, a.id] : p.filter(x => x !== a.id))}/>
-        <span className="avatar" aria-hidden="true">{a.name.slice(0, 1).toUpperCase()}</span>{a.name}</label>)}</fieldset>}
+        <AgentFace className="avatar" name={a.name} agentId={a.id} size={24}/>{a.name}</label>)}</fieldset>}
     {st.notice && <p className="chat-card-notice" role="status">{st.notice}</p>}
     <div className="chat-card-form-actions">
       <span className="fine-print">The card links back to this chat; its moves and comments show up here.</span>
@@ -1134,7 +1135,7 @@ function ChatCardBlock({ card, progress, nameOf, onOpen }: { card: ChatCard; pro
     <p className="chat-card-title" dir="auto">{card.title}</p>
     {people.length > 0 && <ul className="chat-card-people" aria-label="Agents on this card">{people.map(({ id, p }) =>
       <li key={id} data-running={p?.running || undefined}>
-        <span className="avatar" aria-hidden="true">{nameOf(id).slice(0, 1).toUpperCase()}</span>
+        <AgentFace className="avatar" name={nameOf(id)} agentId={id} size={24} active={!!p?.running}/>
         <span>{nameOf(id)}</span>
         <small>{p?.running ? (p.plan?.active ? `working: ${p.plan.active}` : 'working now')
           : p?.plan ? `plan ${p.plan.done} of ${p.plan.total}` : p?.replies ? `${p.replies} ${p.replies === 1 ? 'reply' : 'replies'}` : 'not started'}</small>

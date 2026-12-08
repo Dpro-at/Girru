@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { AgentFace } from './AgentFace';
 import { DEVICES, SCREENS, type SpaceRow } from './GenVRHome';
 import { GENVR_PUBLISH_PAGE } from './genvr-contract.js';
 import worldFree from '../assets/genvr/world-free.webp';
@@ -128,7 +129,7 @@ export function PlaceSection({section, store, published, onChanged}: {section: s
     return <>
       <Lead>Who builds this place with you, and who can play it before others.</Lead>
       <Group label="Agents in this place" hint="They build here with you when you ask them in the Studio chat.">
-        <ul className="genvr-people">{doc.agents.map(a => <li key={a.id}><span className="genvr-avatar" aria-hidden="true">{(names.get(a.id) ?? a.id).slice(0, 1).toUpperCase()}</span><b>{names.get(a.id) ?? a.id}</b><small>Builder</small><button type="button" className="tool" title="Take out of this place" aria-label={`Take ${names.get(a.id) ?? a.id} out of this place`} disabled={busy} onClick={() => setAgents(doc.agents.filter(m => m.id !== a.id))}><Glyph d="M6 6l12 12M18 6L6 18"/></button></li>)}
+        <ul className="genvr-people">{doc.agents.map(a => <li key={a.id}><AgentFace className="genvr-avatar" name={names.get(a.id) ?? a.id} agentId={a.id} size={32}/><b>{names.get(a.id) ?? a.id}</b><small>Builder</small><button type="button" className="tool" title="Take out of this place" aria-label={`Take ${names.get(a.id) ?? a.id} out of this place`} disabled={busy} onClick={() => setAgents(doc.agents.filter(m => m.id !== a.id))}><Glyph d="M6 6l12 12M18 6L6 18"/></button></li>)}
           {!doc.agents.length && <li className="fine-print">No agents yet.</li>}</ul>
         {adding ? <div className="genvr-chips">{free.length ? free.map(a => <Chip key={a.id} on={false} label={a.name} off={busy} act={() => { setAdding(false); setAgents([...doc.agents, {id: a.id, avatar: a.avatar ?? 0}]); }}/>) : <span className="fine-print">Every agent is already here.</span>}<button type="button" className="link-button" onClick={() => setAdding(false)}>Done</button></div>
           : <button type="button" className="genvr-add" disabled={busy || roster === null} onClick={() => setAdding(true)}><Glyph d="M12 5v14M5 12h14"/>Add an agent</button>}

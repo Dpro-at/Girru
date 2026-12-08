@@ -153,7 +153,7 @@ function OneDepartmentList({client,onAgent}:{client:SessionClient;onAgent?:(id:s
     <ul className="specialty-quiet-list" aria-label="Departments">{list.map(x=><li key={x.id}>
      <button type="button" className="specialty-row" aria-pressed={x.id===selected} onClick={()=>setSelected(x.id)} onContextMenu={e=>{e.preventDefault();setSelected(x.id);open(e,itemMenu(x));}}>
       {tile(x,28)}<span className="specialty-row-copy"><strong>{x.name}</strong></span>
-      <span className="specialty-row-people">{x.agents.slice(0,4).map(a=><Avatar key={a.id} name={a.name||'?'} size={22}/>)}</span>
+      <span className="specialty-row-people">{x.agents.slice(0,4).map(a=><Avatar key={a.id} agentId={a.id} name={a.name||'?'} size={22}/>)}</span>
       <span className="dept-projects">{x.projects.slice(0,3).map(p=><Tile key={p.key} name={p.name} size={16}/>)}</span>
      </button></li>)}</ul>
    </div>
@@ -169,7 +169,7 @@ function OneDepartmentList({client,onAgent}:{client:SessionClient;onAgent?:(id:s
      <label>Letter<input maxLength={1} defaultValue={d.letter??''} key={d.id+d.version} onBlur={e=>{const v=e.target.value.trim();if(v!==(d.letter??''))void patch(d,{letter:v||null});}}/></label>
     </div></details>
     <details open><summary><UiIcon name="users" size={14}/>Agents<UiIcon name="chevron" size={12}/></summary><div className="specialty-detail-body">
-     {d.agents.length?d.agents.map(a=><div key={a.id} className="specialty-linked-agent"><Avatar name={a.name||'?'} size={22}/><div><strong>{a.name}</strong>{d.leadAgentId===a.id&&<small>Lead</small>}</div><button type="button" disabled={!onAgent} onClick={()=>onAgent?.(a.id)}>Open</button></div>):<p>No agent yet. Choose this department on an agent's page.</p>}
+     {d.agents.length?d.agents.map(a=><div key={a.id} className="specialty-linked-agent"><Avatar agentId={a.id} name={a.name||'?'} size={22}/><div><strong>{a.name}</strong>{d.leadAgentId===a.id&&<small>Lead</small>}</div><button type="button" disabled={!onAgent} onClick={()=>onAgent?.(a.id)}>Open</button></div>):<p>No agent yet. Choose this department on an agent's page.</p>}
      {d.agents.length>0&&<label>Lead<select value={d.leadAgentId??''} disabled={busy} onChange={e=>void patch(d,{leadAgentId:e.target.value||null})}><option value="">No lead</option>{d.agents.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
     </div></details>
     <details open><summary><UiIcon name="folder" size={14}/>Projects<UiIcon name="chevron" size={12}/></summary><div className="specialty-detail-body">

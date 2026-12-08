@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react';
+import { AgentFace } from './AgentFace';
 import type {SessionClient} from './session';
 import {BROWSER_APP_PATH,type AgentRules} from './browser-app-contract.js';
 import {PreferenceGroup,PreferenceRow} from './Preferences';
@@ -6,8 +7,6 @@ import {UiIcon} from './ui-icons';
 
 type Agent={id:string;name:string;department:string};
 const DEFAULT:AgentRules={use:true,signins:'own',sites:'all',siteList:[],ask:{form:true,pay:true,post:true},afterTask:'keep'};
-const AVATAR=['#E7A35B','#6BC6A3','#C59BF0','#F28DB2','#9DBBFF','#E6C35C'];
-const colour=(id:string)=>AVATAR[[...id].reduce((n,c)=>n+c.charCodeAt(0),0)%AVATAR.length];
 const KEY=/^[A-Za-z0-9_-]{1,80}$/;
 /** "https://www.Notion.so/x" → "notion.so"; null when it is not a web site. */
 export function siteFrom(text:string){const t=text.trim().toLowerCase();if(!t)return null;try{const u=new URL(/^https?:\/\//.test(t)?t:'https://'+t);return /^[a-z0-9.-]+\.[a-z]{2,}$/.test(u.hostname)?u.hostname.replace(/^www\./,''):null;}catch{return null;}}
@@ -30,7 +29,7 @@ export function BrowserAgentRules({client,focus}:{client:SessionClient;focus?:st
  if(!agents)return <p className="settings-page-desc" role="status">Reading your agents…</p>;
  if(!agents.length)return <p className="settings-page-desc">{note||'No agents yet. Agents you hire show here, each with its own Browser rules.'}</p>;
  return <div className="browser-rules">
-  <nav className="browser-rules-list" aria-label="Agents">{agents.map(a=><button key={a.id} type="button" aria-current={a.id===selected||undefined} onClick={()=>{setSelected(a.id);setNote('');}}><span className="browser-rules-avatar" style={{background:colour(a.id)}} aria-hidden="true">{a.name.slice(0,1).toUpperCase()}</span><span><b>{a.name}</b><small>{line(a,all[a.id]??DEFAULT)}</small></span></button>)}</nav>
+  <nav className="browser-rules-list" aria-label="Agents">{agents.map(a=><button key={a.id} type="button" aria-current={a.id===selected||undefined} onClick={()=>{setSelected(a.id);setNote('');}}><AgentFace className="browser-rules-avatar" name={a.name} agentId={a.id} size={32}/><span><b>{a.name}</b><small>{line(a,all[a.id]??DEFAULT)}</small></span></button>)}</nav>
   {agent&&<div className="browser-rules-detail" aria-label={`${agent.name}’s Browser rules`}>
    <p className="settings-page-desc">{agent.department?`${agent.department} · `:''}these rules follow {agent.name}, whatever it thinks with.</p>
    <PreferenceGroup title="Browser">

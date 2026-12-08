@@ -1,4 +1,5 @@
 import { PersonalityController } from './personality';
+import { AgentFace } from './AgentFace';
 import type {CardTab} from './agent-card';
 import { AgentCard } from './AgentCard';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -79,7 +80,7 @@ export function AgentsReview({ controller }: { controller: AgentsController }) {
     <button disabled={busy} onClick={() => void controller.list()}>{s.agents.length ? 'Reload team' : 'Load team'}</button>
     {s.agents.length > 0 && <ul className="team-grid" aria-label="Team members">{s.agents.map(a =>
       <li key={a.id}><button type="button" className="team-card" aria-pressed={s.selected?.id === a.id} disabled={busy} onClick={() => void controller.select(a.id)}>
-        <span className="team-avatar" aria-hidden="true">{(a.name ?? '?').trim().slice(0, 1).toUpperCase() || '?'}</span>
+        <AgentFace className="team-avatar" name={a.name ?? '?'} agentId={a.id} size={32}/>
         <span className="team-text"><bdi className="team-name">{a.name ?? 'Name unavailable'}</bdi><bdi className="team-id">{a.id}</bdi></span>
       </button></li>)}
     </ul>}

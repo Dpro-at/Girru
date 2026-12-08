@@ -55,7 +55,7 @@ test('the people of a chat: the lead, who wrote replies, who was handed a part â
 
 test('title-bar faces: at most three, the tooltip names everyone, a click opens Team', () => {
   const html = renderToStaticMarkup(React.createElement(TitleFaces, { names: ['Nora', 'Sam', 'Lia', 'Kai'], onOpen: () => {} }));
-  assert.equal((html.match(/class="composer-face"/g) || []).length, 3);
+  assert.equal((html.match(/class="[^"]*\bcomposer-face"/g) || []).length, 3);
   assert.match(html, /title="Nora, Sam, Lia, Kai Â· open Team"/);
   assert.match(html, /aria-label="Team: Nora, Sam, Lia, Kai"/);
   assert.equal(renderToStaticMarkup(React.createElement(TitleFaces, { names: [], onOpen: () => {} })), '');

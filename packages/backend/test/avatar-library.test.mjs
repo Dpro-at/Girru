@@ -63,6 +63,18 @@ test('using a library avatar adds a layer version with its expressions and info;
   await assert.rejects(lib.useLibraryAvatar('agent-a', 'nobody'), { code: 'no_avatar' });
 });
 
+test('AV18: the face picture is the library head crop, a picture itself, or the body cover; none for no avatar', async () => {
+  const lib1 = await lib.agentFace('agent-a'); // mira from the library: its cover, though the kit has a face.* layer
+  assert.equal(lib1.crop, 'head');
+  assert.equal(lib1.data, (await lib.libraryCover('mira')).data);
+  assert.equal(lib1.type, 'image/png');
+  await assert.rejects(lib.agentFace('agent-face-none'), { code: 'no_avatar' });
+  await av.addAvatar('agent-face-pic', { kind: 'picture', name: 'me.png', data: PNG.toString('base64') });
+  assert.equal((await lib.agentFace('agent-face-pic')).crop, 'head');
+  await av.addAvatar('agent-face-kit', { kind: 'layers', layers: [{ name: 'body.png', data: PNG.toString('base64') }, { name: 'eyes_open.png', data: PNG.toString('base64') }] });
+  assert.equal((await lib.agentFace('agent-face-kit')).crop, 'body');
+});
+
 test('a random avatar goes only to an agent that never had one', async () => {
   const first = await lib.giveRandomAvatar('agent-b', undefined, () => 0);
   assert.equal(first.given, true);

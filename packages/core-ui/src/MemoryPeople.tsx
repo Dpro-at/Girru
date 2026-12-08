@@ -34,7 +34,7 @@ export function PersonInspector({ c, personKey, staysLocal }: { c: MemoryPeopleC
   const data = s.person === personKey ? s.data : null;
   const here = data?.drawer.filter(m => m.status !== 'replaced').length;
   return <div className="dk-insp">
-    <div className="dk-insp-head"><Avatar name={name} size={28}/><div><h3>{name}</h3></div></div>
+    <div className="dk-insp-head"><Avatar person name={name} size={28}/><div><h3>{name}</h3></div></div>
     {s.phase === 'error' && s.person === personKey && <p className="dk-inline-notice" role="alert">{s.notice}</p>}
     <dl className="dk-facts">
       <dt>Memories</dt><dd>{data ? `${here} here · ${data.mentions.length} elsewhere mention ${name}` : '…'}</dd>

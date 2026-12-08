@@ -136,7 +136,7 @@ function GeneralPart({ card, agents, onDone, onChat, onGone }: { card: AgentCard
     {label:'Remove agent…',icon:'trash',danger:true,disabled:!agents||acting,run:()=>setRemoving(true)}]);
   const status=!n||!sel?'':n.phase==='generating'?'Suggesting a name…':n.phase==='saving'?'Saving…':n.phase==='reading'?'Reading…':nameOk&&nameOk!==sel.name&&!n.needsReview?'Enter saves the name · Esc puts it back':'Saved · Undo with ⌘Z';
   return <div className="ag-part ag-general">
-    <div className="ag-who"><Avatar name={sel?.name??a?.name??'?'} size={64}/>
+    <div className="ag-who"><Avatar agentId={id} live name={sel?.name??a?.name??'?'} size={72}/>
       <div className="ag-who-text">
         {agents&&sel?<div className="ag-name-row"><input className="ag-name" aria-label="Name" value={n!.draft} disabled={nameBusy||n!.unknown||!!sel.nameUnavailable} onChange={e=>agents.edit(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void saveName();}if(e.key==='Escape'){e.preventDefault();agents.cancel();}}} onBlur={()=>void saveName()}/>
           <IconButton icon="sparkle" label="Suggest a name" disabled={nameBusy||n!.unknown||!!sel.nameUnavailable} onClick={()=>void agents.generate('en')}/></div>:<b className="ag-name-static"><bdi>{a?.name??'Loading agent…'}</bdi></b>}
