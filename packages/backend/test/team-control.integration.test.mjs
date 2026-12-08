@@ -91,6 +91,13 @@ test('departments: create and move agents with who they report to', async () => 
   await repositories.agents.updateConfig(actor, lead_id(), { department: 'Quality', expectedVersion: (await repositories.agents.getConfig(actor, lead_id())).version });
   const merge = await change('team_department_apply', { action: 'merge', id: (await read({ action: 'departments' })).departments.find((d) => d.name.toLowerCase() === 'quality').id, draft: { into: 'x' } });
   assert.match(merge.error, /^not_allowed_target/);
+  const q2 = (await read({ action: 'departments' })).departments.find((d) => d.name.toLowerCase() === 'quality');
+  const rename = await change('team_department_apply', { action: 'update', id: q2.id, draft: { version: q2.version, name: 'Quality Two' } });
+  assert.match(rename.error, /^not_allowed_target/, 'a rename moves the main agent too');
+  // A member linked by name only (not by id yet) is still protected.
+  await q.run('UPDATE agents_config SET department_id = NULL WHERE id = ?', lead.id);
+  const byName = await change('team_department_apply', { action: 'merge', id: q2.id, draft: { into: 'x' } });
+  assert.match(byName.error, /^not_allowed_target/);
 });
 
 test('mcp: lists found servers without secret values; enable needs the exact launch line', async () => {

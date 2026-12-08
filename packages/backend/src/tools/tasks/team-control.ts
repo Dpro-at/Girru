@@ -219,7 +219,12 @@ export const teamMcpApply=managed('team_mcp_apply','Main agent only, owner appro
 
 /** Merge and delete move every member: refuse when that would move the main agent itself or a primary agent. */
 async function membersMayMove(a:Actor,c:ToolExecutionContext,departmentId:string){
- const members=await sql().read(all<{id:string}>('SELECT id FROM agents_config WHERE department_id=?',departmentId));
+ // The same members the department service moves (detachDepartmentStep): by id, or by name for rows not linked yet.
+ const members=await sql().read((function*(){
+  const d=yield* one<{norm_name:string}>('SELECT norm_name FROM departments WHERE owner_id=? AND id=?',a.userId!,departmentId);
+  if(!d)return yield* all<{id:string}>('SELECT id FROM agents_config WHERE department_id=?',departmentId);
+  return yield* all<{id:string}>('SELECT id FROM agents_config WHERE department_id=? OR (department_id IS NULL AND LOWER(department)=?)',departmentId,d.norm_name);
+ })());
  for(const m of members)await target(a,c,m.id);
 }
 
@@ -233,6 +238,13 @@ export const teamDepartmentApply=managed('team_department_apply','Main agent onl
   case 'update':{const d=onlyFields(p.draft,['version','name','letter','color','leadAgentId']);
    // Same targets as every other change: never itself or a primary agent as a lead.
    if(d.leadAgentId!==undefined&&d.leadAgentId!==null)await target(a,c,d.leadAgentId);
+   if(d.leadAgentId!==undefined){
+    // Replacing or clearing a lead changes the current lead too.
+    const current=await sql().read(one<{lead_agent_id:string|null}>('SELECT lead_agent_id FROM departments WHERE owner_id=? AND id=?',owner,id(p.id)));
+    if(current?.lead_agent_id&&current.lead_agent_id!==d.leadAgentId)await target(a,c,current.lead_agent_id);
+   }
+   // A rename renames every member's department.
+   if(d.name!==undefined)await membersMayMove(a,c,id(p.id));
    out={department:await wrap(()=>deps.updateDepartment(owner,id(p.id),d))};break;}
   case 'merge':{const d=onlyFields(p.draft,['into']);await membersMayMove(a,c,id(p.id));out=await wrap(()=>deps.mergeDepartments(owner,id(p.id),id(d.into),owner));break;}
   case 'delete':{const d=onlyFields(p.draft,['expectedPreviewHash']);await membersMayMove(a,c,id(p.id));out=await wrap(async()=>(await import('../../memory/scopes/lifecycle.js')).deleteDepartment(owner,id(p.id),d.expectedPreviewHash));break;}
