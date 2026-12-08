@@ -5,6 +5,7 @@ import {Sheet} from './desktop-ui';
 import {UiIcon} from './ui-icons';
 import {useAccountStatus} from './ComputerJoin';
 import {useComputerOverview} from './ComputerDevices';
+import { tr, trn } from './i18n';
 
 type Choices = {projects: {id: string; name: string; hasFolder: boolean; folder?: string | null; github: string | null}[]; agentId: string | null; boardId: string | null; columnId: string | null};
 
@@ -25,7 +26,7 @@ export function ComputerWorksOn({client, currentName, onClose}: {client: Session
       const now = c.projects.find(p => p.name === currentName && p.folder); if (!now?.folder) return;
       setFolder(f => f || now.folder!);
       void client.request({method: 'GET', path: '/api/computers/task-rules'}).then(t => { const b = (t.body as {back?: Record<string, 'github' | 'direct'>})?.back?.[now.id]; if (t.status === 200 && b) setBack(b); }).catch(() => {});
-    }).catch(() => setNotice('It could not be read. Try again.'));
+    }).catch(() => setNotice(tr('computer.itCouldNotBeRead')));
   }, [client, currentName]);
   const workspaceId = status?.workspaces?.[0]?.id;
   const ready = !!choices?.agentId && !!choices.boardId && !!choices.columnId && !!workspaceId;
@@ -52,18 +53,18 @@ export function ComputerWorksOn({client, currentName, onClose}: {client: Session
       onClose();
     } catch (e) {
       const code = (e as Error).message;
-      setNotice(code.includes('folder_missing') ? 'That folder is not on this computer. Choose it again.' : code.includes('folder_invalid') ? 'Choose the project’s own folder, not the whole disk or your home folder.' : 'It could not be saved. Try again.');
+      setNotice(code.includes('folder_missing') ? tr('computer.thatFolderIsNotOn') : code.includes('folder_invalid') ? tr('computer.chooseTheProjectSOwn') : tr('computer.itCouldNotBeSaved2'));
     } finally { setBusy(false); }
   };
-  return <Sheet title="The project on this computer" onClose={onClose} actions={<><button type="button" onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={busy || !ready || !folder.trim()} onClick={() => void go()}>Save</button></>}>
-    <p className="cp-note">Choose the folder you work in. Get it there yourself first (GitHub, a copy, anything).</p>
+  return <Sheet title={tr('computer.theProjectOnThisComputer')} onClose={onClose} actions={<><button type="button" onClick={onClose}>{tr('computer.cancel')}</button><button type="button" className="primary" disabled={busy || !ready || !folder.trim()} onClick={() => void go()}>{tr('computer.save')}</button></>}>
+    <p className="cp-note">{tr('computer.chooseTheFolderYouWork')}</p>
     <FolderField value={folder} onChange={setFolder}/>
-    <b className="cp-h">Work comes back</b>
-    <div className="cp-choices" role="radiogroup" aria-label="Work comes back">
-      <button type="button" role="radio" aria-checked={back === 'github'} className={`cp-choice${back === 'github' ? ' is-on' : ''}`} onClick={() => setBack('github')}><span className="cp-tile" style={{'--tint': '#9DBBFF'} as React.CSSProperties}><UiIcon name="globe" size={18}/></span><span className="cp-choice-text"><span>Through GitHub (faster)</span><small>When the folder has a GitHub address; otherwise directly.</small></span></button>
-      <button type="button" role="radio" aria-checked={back === 'direct'} className={`cp-choice${back === 'direct' ? ' is-on' : ''}`} onClick={() => setBack('direct')}><span className="cp-tile" style={{'--tint': '#8FD6B0'} as React.CSSProperties}><UiIcon name="link" size={18}/></span><span className="cp-choice-text"><span>Directly, I look first</span><small>Encrypted, from computer to computer; you see the changes before they go in.</small></span></button>
+    <b className="cp-h">{tr('computer.workComesBack')}</b>
+    <div className="cp-choices" role="radiogroup" aria-label={tr('computer.workComesBack')}>
+      <button type="button" role="radio" aria-checked={back === 'github'} className={`cp-choice${back === 'github' ? ' is-on' : ''}`} onClick={() => setBack('github')}><span className="cp-tile" style={{'--tint': '#9DBBFF'} as React.CSSProperties}><UiIcon name="globe" size={18}/></span><span className="cp-choice-text"><span>{tr('computer.throughGithubFaster')}</span><small>{tr('computer.whenTheFolderHasA')}</small></span></button>
+      <button type="button" role="radio" aria-checked={back === 'direct'} className={`cp-choice${back === 'direct' ? ' is-on' : ''}`} onClick={() => setBack('direct')}><span className="cp-tile" style={{'--tint': '#8FD6B0'} as React.CSSProperties}><UiIcon name="link" size={18}/></span><span className="cp-choice-text"><span>{tr('computer.directlyILookFirst')}</span><small>{tr('computer.encryptedFromComputerToComputer')}</small></span></button>
     </div>
-    {!ready && choices && <p className="cp-note">{!workspaceId ? 'Add this computer to your account first.' : 'Create an agent and a Board first.'}</p>}
+    {!ready && choices && <p className="cp-note">{!workspaceId ? tr('computer.addThisComputerToYour') : tr('computer.createAnAgentAndA')}</p>}
     {notice && <p role="status" className="cp-note">{notice}</p>}
   </Sheet>;
 }
@@ -85,16 +86,16 @@ export function ProjectCopyAsks({client}: {client: SessionClient}) {
       const r = await client.request({method: 'POST', path: `/api/computers/project-copy/${encodeURIComponent(requestId)}/${allow ? 'allow' : 'deny'}`, body: allow ? {projectId: choose(asks.find(a => a.requestId === requestId)!), confirmed: true} : {}});
       if (r.status !== 200) throw Error();
       const sent = r.body as {files?: number; leftBehind?: number};
-      setNotice(allow ? `Sending ${sent.files ?? 0} files.${sent.leftBehind ? ` ${sent.leftBehind} stayed here (ignored, build or secret files).` : ''}` : 'Not sent.');
-    } catch { setNotice(allow ? 'It could not be sent. The project may be too large; use GitHub for it.' : 'It could not be answered.'); } finally { setBusy(''); }
+      setNotice(allow ? tr('computer.sendingFiles', { value: String(sent.files ?? 0), value2: String(sent.leftBehind ? ` ${sent.leftBehind} stayed here (ignored, build or secret files).` : '') }) : tr('computer.notSent'));
+    } catch { setNotice(allow ? tr('computer.itCouldNotBeSent') : tr('computer.itCouldNotBeAnswered')); } finally { setBusy(''); }
   };
-  return <section className="cp-block" aria-label="Copies asked for">
+  return <section className="cp-block" aria-label={tr('computer.copiesAskedFor')}>
     {asks.map(a => <div key={a.requestId} className="cp-card">
       <span className="cp-tile" style={{'--tint': '#8FD6B0'} as React.CSSProperties}><UiIcon name="folder" size={18}/></span>
-      <span className="cp-choice-text"><span>{a.fromName} asks for a copy of a project{a.name ? ` (“${a.name}”)` : ''}</span><small>Its files go once, encrypted. Ignored, build and secret files stay here.</small>
-        {projects.length > 0 ? <select aria-label="Project to copy" value={choose(a)} onChange={e => setPick({...pick, [a.requestId]: e.target.value})}>{projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select> : <small>No project with a folder on this computer.</small>}
+      <span className="cp-choice-text"><span>{trn('computer.asksForACopyOf', { fromName: a.fromName })}{a.name ? ` (“${a.name}”)` : ''}</span><small>{tr('computer.itsFilesGoOnceEncrypted')}</small>
+        {projects.length > 0 ? <select aria-label={tr('computer.projectToCopy')} value={choose(a)} onChange={e => setPick({...pick, [a.requestId]: e.target.value})}>{projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select> : <small>{tr('computer.noProjectWithAFolder')}</small>}
       </span>
-      <span className="cp-card-actions"><button type="button" className="cp-soft" disabled={busy === a.requestId} onClick={() => void answer(a.requestId, false)}>No</button><button type="button" className="primary" disabled={busy === a.requestId || !choose(a)} onClick={() => void answer(a.requestId, true)}>Allow</button></span>
+      <span className="cp-card-actions"><button type="button" className="cp-soft" disabled={busy === a.requestId} onClick={() => void answer(a.requestId, false)}>{tr('computer.no')}</button><button type="button" className="primary" disabled={busy === a.requestId || !choose(a)} onClick={() => void answer(a.requestId, true)}>{tr('computer.allow')}</button></span>
     </div>)}
     {notice && <p role="status" className="cp-note">{notice}</p>}
   </section>;
@@ -104,7 +105,7 @@ export function ProjectCopyAsks({client}: {client: SessionClient}) {
 function FolderField({value, onChange}: {value: string; onChange: (v: string) => void}) {
   const bridge = typeof window === 'undefined' ? undefined : (window as unknown as { dproApp?: { chooseProjectFolders?: () => Promise<string[]> } }).dproApp;
   const browse = async () => { try { const [first] = await bridge!.chooseProjectFolders!(); if (first) onChange(first); } catch { /* keep what is typed */ } };
-  return <label className="phone-field"><span>Folder</span>
+  return <label className="phone-field"><span>{tr('computer.folder')}</span>
     <span style={{display: 'flex', gap: 8}}><input style={{flex: 1}} value={value} placeholder="~/Projects/website" onChange={e => onChange(e.target.value)}/>
-      {bridge?.chooseProjectFolders && <button type="button" className="cp-soft" onClick={() => void browse()}>Choose a folder…</button>}</span></label>;
+      {bridge?.chooseProjectFolders && <button type="button" className="cp-soft" onClick={() => void browse()}>{tr('computer.chooseAFolder')}</button>}</span></label>;
 }

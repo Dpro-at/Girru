@@ -1,6 +1,6 @@
 import {DproMark} from './DproMark';
 import { AuthBoundary } from './AuthBoundary';
-import { I18nProvider, LanguageScope } from './i18n';
+import { I18nProvider, LanguageScope, tr } from './i18n';
 import type { SessionClient } from './session';
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { catalogs } from './catalogs';
@@ -66,7 +66,7 @@ function FixtureShell({ seed }: { seed?: State }) {
         <button className="ghost" onClick={() => dispatch({ type: 'theme' })}>{c.theme}</button>
         <label className="sr-only" htmlFor="locale">{c.language}</label>
         <select id="locale" value={state.locale} onChange={e => dispatch({ type: 'locale', value: e.target.value as Locale })}>
-          <option value="en">English</option><option value="ar">العربية</option><option value="de">Deutsch</option>
+          <option value="en">{tr('app.english')}</option><option value="ar">العربية</option><option value="de">{tr('app.deutsch')}</option>
         </select>
       </div>
     </header>

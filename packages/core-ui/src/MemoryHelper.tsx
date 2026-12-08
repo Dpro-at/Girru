@@ -15,6 +15,7 @@ import type { HelperInstall, HelperRam, HelperReply, HelperSettings, HelperSetti
 import { Popover } from './desktop-ui';
 import { UiIcon } from './ui-icons';
 import { NightWorkController, nightPillWord, nightPillEnd, nightPillShort } from './MemoryNightWork';
+import { tr, trn } from './i18n';
 
 export type HelperState = Readonly<{
   /** `off`: the switch is off or this person may not see it (404/403); nothing shows. */
@@ -208,7 +209,7 @@ export function ollamaRow(s: HelperStatus | null, i: HelperInstall | null): { li
 // ---- The pill and its popover (M1–M3) --------------------------------------------------
 
 function Progress({ s }: { s: HelperStatus }) {
-  return <progress className="helper-progress" aria-label="Memory helper download" max={Math.max(1, s.sizeBytes)} value={Math.min(s.completedBytes, s.sizeBytes)}/>;
+  return <progress className="helper-progress" aria-label={tr('memory.memoryHelperDownload')} max={Math.max(1, s.sizeBytes)} value={Math.min(s.completedBytes, s.sizeBytes)}/>;
 }
 
 /** The popover the pill opens (M1): what it is, how far, and after a failure what happens next. */
@@ -218,22 +219,22 @@ export function HelperDetails({ st, onRetry, onInstall }: { st: HelperState; onR
   const failed = s.phase === 'fallback' && !chosenBasic(s);
   const when = nextTry(s);
   return <div className="helper-details">
-    <h4><UiIcon name="brain" size={14}/>Memory helper</h4>
-    {s.phase === 'ready' ? <p>Ready. Memory understands what you mean, in every language, on this computer only.</p>
-      : s.phase === 'downloading' || failed ? <p>Girru {failed ? 'gets' : 'is downloading'} the part that helps it understand what you mean, in every language ({size}, once). It runs on this computer only. Memory already works; it gets better when this is done.</p>
-      : s.phase === 'reembedding' ? <p>Ready. Girru updates the memories saved so far, in the background.</p>
-      : <p>Checking that the part that helps Girru understand what you mean is in place. This takes a few seconds.</p>}
+    <h4><UiIcon name="brain" size={14}/>{tr('memory.memoryHelper')}</h4>
+    {s.phase === 'ready' ? <p>{tr('memory.readyMemoryUnderstandsWhatYou')}</p>
+      : s.phase === 'downloading' || failed ? <p>Girru {failed ? 'gets' : tr('memory.isDownloading')} {trn('memory.thePartThatHelpsIt', { size: size })}</p>
+      : s.phase === 'reembedding' ? <p>{tr('memory.readyGirruUpdatesTheMemories')}</p>
+      : <p>{tr('memory.checkingThatThePartThat')}</p>}
     {s.phase === 'downloading' && <><Progress s={s}/><p className="fine-print" role="status">{mb(s.completedBytes)} of {mb(s.sizeBytes)} MB{timeLeft(s, st.rate) ? ` · ${timeLeft(s, st.rate)}` : ''}</p></>}
-    {s.phase === 'reembedding' && <p className="fine-print" role="status">Updating the memories saved so far…</p>}
+    {s.phase === 'reembedding' && <p className="fine-print" role="status">{tr('memory.updatingTheMemoriesSavedSo')}</p>}
     {failed && <div className="helper-paused" role="status">
-      <b>{s.reason === 'runtime_missing' ? 'Memory needs Ollama' : 'Download paused'}</b>
+      <b>{s.reason === 'runtime_missing' ? tr('memory.memoryNeedsOllama') : tr('memory.downloadPaused')}</b>
       <p>{s.reason === 'runtime_missing'
-        ? (st.install?.phase === 'terminal' && st.install.command ? `Run this in Girru's terminal, then type your password: ${st.install.command}`
-          : 'It is not on this computer, so memory finds things only by exact words. Girru installs Ollama and the search model (640 MB, once); everything stays on this computer.')
-        : `${s.error === 'network' || s.error === 'stalled' ? 'No connection right now. ' : ''}Girru tries again by itself${when ? ` ${when}` : ''} and goes on where it stopped. Memory works meanwhile with basic recall.`}</p>
+        ? (st.install?.phase === 'terminal' && st.install.command ? tr('memory.runThisInGirruS', { command: String(st.install.command) })
+          : tr('memory.itIsNotOnThis'))
+        : tr('memory.girruTriesAgainByItself', { value: String(s.error === 'network' || s.error === 'stalled' ? 'No connection right now. ' : ''), value2: String(when ? ` ${when}` : '') })}</p>
       {s.reason === 'runtime_missing' && onInstall
-        ? <button type="button" className="primary" disabled={st.busy || (!!st.install && ['downloading', 'verifying', 'installing'].includes(st.install.phase))} onClick={onInstall}>{st.install && ['downloading', 'verifying', 'installing'].includes(st.install.phase) ? ollamaRow(s, st.install).line : 'Install Ollama'}</button>
-        : <button type="button" disabled={st.busy} onClick={onRetry}>Try now</button>}
+        ? <button type="button" className="primary" disabled={st.busy || (!!st.install && ['downloading', 'verifying', 'installing'].includes(st.install.phase))} onClick={onInstall}>{st.install && ['downloading', 'verifying', 'installing'].includes(st.install.phase) ? ollamaRow(s, st.install).line : tr('memory.installOllama')}</button>
+        : <button type="button" disabled={st.busy} onClick={onRetry}>{tr('memory.tryNow')}</button>}
     </div>}
   </div>;
 }
@@ -245,11 +246,11 @@ function Pill({ st, c, place }: { st: HelperState; c: MemoryHelperController; pl
   const words = pillWords(s);
   return <span className="helper-anchor" data-place={place}>
     <button type="button" data-popover-anchor className={place === 'footer' ? 'status-item helper-pill' : 'helper-pill'} data-state={ready ? 'ready' : st.needsYou ? 'needs-you' : s.phase === 'fallback' ? 'paused' : 'working'}
-      aria-expanded={open} aria-haspopup="dialog" title={st.needsYou ? `${words} · needs you` : words} aria-label={st.needsYou ? `${words}, needs you` : words} onClick={() => setOpen(v => !v)}>
+      aria-expanded={open} aria-haspopup="dialog" title={st.needsYou ? tr('memory.needsYou', { words: String(words) }) : words} aria-label={st.needsYou ? tr('memory.needsYou2', { words: String(words) }) : words} onClick={() => setOpen(v => !v)}>
       {ready ? <UiIcon name="check" size={12}/> : <span className="helper-dot" aria-hidden="true"/>}
       <span>{words}</span>
     </button>
-    <Popover open={open} onClose={() => setOpen(false)} label="Memory helper"><HelperDetails st={st} onRetry={() => void c.retry()} onInstall={() => void c.installRuntime()}/></Popover>
+    <Popover open={open} onClose={() => setOpen(false)} label={tr('memory.memoryHelper')}><HelperDetails st={st} onRetry={() => void c.retry()} onInstall={() => void c.installRuntime()}/></Popover>
   </span>;
 }
 
@@ -313,18 +314,18 @@ export function MemoryHelperRow({ client }: { client: Requester }) {
   const [open, setOpen] = useState(false);
   const s = st.status;
   if (st.phase === 'off' || st.phase === 'loading' && !s) return null;
-  if (!s) return <section className="mem-card helper-health" aria-label="Memory helper"><p className="fine-print">Could not read the memory helper. <button type="button" className="link-button" onClick={() => void c.load()}>Try again</button></p></section>;
+  if (!s) return <section className="mem-card helper-health" aria-label={tr('memory.memoryHelper')}><p className="fine-print">{tr('memory.couldNotReadTheMemory')} <button type="button" className="link-button" onClick={() => void c.load()}>{tr('memory.tryAgain')}</button></p></section>;
   const w = rowWords(s, st.needsYou);
   const failed = s.phase === 'fallback' && !chosenBasic(s);
   const size = s.sizeBytes ? `${mb(s.sizeBytes)} MB` : '';
   const line = (k: string, v: string) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>;
-  return <section className="mem-card helper-health" aria-label="Memory helper">
+  return <section className="mem-card helper-health" aria-label={tr('memory.memoryHelper')}>
     <button type="button" className="mem-check helper-row" aria-expanded={open} onClick={() => setOpen(v => !v)}>
       <span className="mem-dot" data-health={w.tone}/>
-      <span className="mem-check-label">Memory helper<small className="fine-print">{w.line}</small></span>
+      <span className="mem-check-label">{trn('memory.memoryHelper2', { small: <small className="fine-print">{w.line}</small> })}</span>
       <span className="helper-word" data-tone={w.tone}>{w.word}<UiIcon name={open ? 'chevron-down' : 'chevron'} size={12}/></span>
     </button>
-    {open && <div className="helper-inspector" aria-label={`Memory helper · ${w.word}`}>
+    {open && <div className="helper-inspector" aria-label={tr('memory.memoryHelper3', { word: String(w.word) })}>
       <dl>
         {s.phase === 'ready' && [
           line('What it is', 'The search model that finds memories by meaning, in any language'),
@@ -349,10 +350,10 @@ export function MemoryHelperRow({ client }: { client: Requester }) {
         ]}
         {!failed && !['ready', 'downloading'].includes(s.phase) && [line('Now', w.line), line('Model', `${s.model}${size ? ` · ${size}` : ''}`)]}
       </dl>
-      {s.phase === 'ready' && <p className="fine-print">Nothing to do. Girru checks it at every start and downloads it again by itself if it goes missing.</p>}
-      {s.phase === 'downloading' && <p className="fine-print">Nothing to do; Girru tells you nothing more unless it keeps failing.</p>}
-      {failed && <><p className="fine-print">Try again goes on where it stopped. If your network blocks downloads, Girru keeps working with basic recall.</p>
-        <div className="actions"><button type="button" className="primary" disabled={st.busy} onClick={() => void c.retry()}>Try again</button></div></>}
+      {s.phase === 'ready' && <p className="fine-print">{tr('memory.nothingToDoGirruChecks')}</p>}
+      {s.phase === 'downloading' && <p className="fine-print">{tr('memory.nothingToDoGirruTells')}</p>}
+      {failed && <><p className="fine-print">{tr('memory.tryAgainGoesOnWhere')}</p>
+        <div className="actions"><button type="button" className="primary" disabled={st.busy} onClick={() => void c.retry()}>{tr('memory.tryAgain')}</button></div></>}
     </div>}
   </section>;
 }

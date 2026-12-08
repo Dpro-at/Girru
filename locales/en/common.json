@@ -1,0 +1,21 @@
+{
+  "done": "Done",
+  "searchPlugins": "Search {name} plugins",
+  "searchPlugins2": "Search plugins",
+  "noPluginMatchesYourSearch": "No plugin matches your search.",
+  "noPluginsFoundIn": "No plugins found in {name}.",
+  "readOnlyTurnPluginsOn": "Read only. Turn plugins on or off in {name} itself; Girru runs none of them.",
+  "showInTheFooter": "Show in the footer",
+  "appsPlaces": "Apps places",
+  "searchApps": "Search apps",
+  "searchF": "Search  ⌘F",
+  "myApps": "My apps",
+  "apps": "Apps",
+  "findMoreInTheApp": "Find more in the App Store",
+  "lookAgain": "Look again",
+  "refreshApplications": "Refresh applications",
+  "code": "Code",
+  "signInAgainToExport": "Sign in again to export this conversation.",
+  "previousSession": "{value} · previous session",
+  "namePlugins": "{name} plugins"
+}

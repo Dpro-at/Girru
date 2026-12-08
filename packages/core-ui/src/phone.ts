@@ -3,6 +3,7 @@
 // popover and Settings › Phone.
 import { useEffect, useRef, useState } from 'react';
 import type { SessionClient } from './session';
+import { tr } from './i18n';
 
 export type PhonePath = 'anywhere' | 'wifi';
 export type PhoneLifetime = 30 | 60 | 90 | 120 | null;
@@ -138,7 +139,7 @@ export function usePairing(client: SessionClient, open: boolean, onPaired?: (p: 
       // The read loop stops at "paired"; report it here when the loop is not running.
       paired.current({ deviceId: r.body?.deviceId as string, name: view.request.name });
       setId(null);
-    } else setNotice(codeOf(r) === 'pairing_closed' ? 'This phone stopped asking. Show a new code and scan it again.' : 'Could not allow this phone. Try again.');
+    } else setNotice(codeOf(r) === 'pairing_closed' ? tr('phone-settings.thisPhoneStoppedAskingShow') : tr('phone-settings.couldNotAllowThisPhone'));
   };
   const deny = async () => {
     if (!id) return;

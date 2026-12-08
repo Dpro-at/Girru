@@ -6,6 +6,7 @@ import type { TerminalPrefs } from './terminal-contract.js';
 import { FONTS, PALETTES } from './terminal-themes';
 import { UiIcon } from './ui-icons';
 import { PHONE_KEYS, isPhoneShell, pastedLines, withCtrl } from './phone-terminal-keys';
+import { tr, trn } from './i18n';
 
 type Xterm = import('@xterm/xterm').Terminal;
 /** What the phone's key row needs from the shown terminal. */
@@ -68,19 +69,19 @@ export function TerminalPane({ tabs, prefs, projectId, maximized, onToggleMax, o
   }, [phone, active?.key]);
   if (phone) {
     const s0 = active ? active.terminal.getSnapshot() : null;
-    return <div className="pane terminal-pane phone-terminal" aria-label="Terminal" data-term-dark={pal.dark || undefined} data-keyboard={keyboard || undefined}
+    return <div className="pane terminal-pane phone-terminal" aria-label={tr('terminal.terminal')} data-term-dark={pal.dark || undefined} data-keyboard={keyboard || undefined}
       style={{ ['--term-bg' as string]: pal.background, ['--term-fg' as string]: pal.foreground }}>
       <div className="phone-term-head">
-        <button type="button" className="phone-term-icon" aria-label="Back to Chat" onClick={onClose}><UiIcon name="chevron-left" size={20}/></button>
-        <span className="phone-term-title"><strong>Terminal{t.tabs.length > 1 && active ? ` ${active.n}` : ''}</strong>
-          <small><i className="term-dot" aria-hidden="true" data-phase={s0?.phase}/>{s0?.shell || 'shell'} on your computer</small></span>
-        <button type="button" className="phone-term-icon" aria-label="More" aria-expanded={menu} onClick={() => setMenu(v => !v)}><UiIcon name="more" size={20}/></button>
+        <button type="button" className="phone-term-icon" aria-label={tr('terminal.backToChat')} onClick={onClose}><UiIcon name="chevron-left" size={20}/></button>
+        <span className="phone-term-title"><strong>{tr('terminal.terminal')}{t.tabs.length > 1 && active ? ` ${active.n}` : ''}</strong>
+          <small><i className="term-dot" aria-hidden="true" data-phase={s0?.phase}/>{s0?.shell || 'shell'} {tr('terminal.onYourComputer')}</small></span>
+        <button type="button" className="phone-term-icon" aria-label={tr('terminal.more')} aria-expanded={menu} onClick={() => setMenu(v => !v)}><UiIcon name="more" size={20}/></button>
         {menu && <div className="phone-term-menu" role="menu">
-          {t.tabs.length > 1 && t.tabs.map(x => <button key={x.key} type="button" role="menuitemradio" aria-checked={x.key === t.active} onClick={() => { tabs.select(x.key); setMenu(false); }}>Terminal {x.n}</button>)}
-          <button type="button" role="menuitem" disabled={!tabs.canAdd()} onClick={() => { tabs.add(); setMenu(false); }}>New terminal</button>
-          <button type="button" role="menuitem" disabled={!active} onClick={() => { active?.terminal.clear(); setMenu(false); }}>Clear the screen</button>
-          <button type="button" role="menuitem" onClick={() => { setSettings(true); setMenu(false); }}>Terminal settings</button>
-          <button type="button" role="menuitem" disabled={!active} onClick={() => { if (active) closeTab(active.key); setMenu(false); }}>Close this terminal</button>
+          {t.tabs.length > 1 && t.tabs.map(x => <button key={x.key} type="button" role="menuitemradio" aria-checked={x.key === t.active} onClick={() => { tabs.select(x.key); setMenu(false); }}>{trn('terminal.terminal2', { n: x.n })}</button>)}
+          <button type="button" role="menuitem" disabled={!tabs.canAdd()} onClick={() => { tabs.add(); setMenu(false); }}>{tr('terminal.newTerminal')}</button>
+          <button type="button" role="menuitem" disabled={!active} onClick={() => { active?.terminal.clear(); setMenu(false); }}>{tr('terminal.clearTheScreen')}</button>
+          <button type="button" role="menuitem" onClick={() => { setSettings(true); setMenu(false); }}>{tr('terminal.terminalSettings')}</button>
+          <button type="button" role="menuitem" disabled={!active} onClick={() => { if (active) closeTab(active.key); setMenu(false); }}>{tr('terminal.closeThisTerminal')}</button>
         </div>}
       </div>
       {settings && <TerminalSettings prefs={prefs} p={p} onClose={() => setSettings(false)}/>}
@@ -88,40 +89,40 @@ export function TerminalPane({ tabs, prefs, projectId, maximized, onToggleMax, o
         {t.tabs.map(x => <TerminalScreen key={x.key} terminal={x.terminal} p={p} projectId={projectId} visible={x.key === t.active} onSize={s => setSize(v => ({ ...v, [x.key]: s }))}
           phone={{ register: api => { if (api) screens.current[x.key] = api; else delete screens.current[x.key]; }, ctrl, ctrlUsed: () => setCtrlOn(false), keyboard: setKeyboard, paste: askPaste }}/>)}
       </div>
-      {keyboard ? <div className="phone-term-keys" role="toolbar" aria-label="Terminal keys">
-        <button type="button" className="phone-key paste" aria-label="Paste" onPointerDown={e => e.preventDefault()} onClick={() => void pasteFromPhone()}><UiIcon name="clipboard" size={14}/>Paste</button>
+      {keyboard ? <div className="phone-term-keys" role="toolbar" aria-label={tr('terminal.terminalKeys')}>
+        <button type="button" className="phone-key paste" aria-label={tr('terminal.paste')} onPointerDown={e => e.preventDefault()} onClick={() => void pasteFromPhone()}><UiIcon name="clipboard" size={14}/>{tr('terminal.paste')}</button>
         {PHONE_KEYS.map(k => <button key={k.id} type="button" className={`phone-key${k.mono ? ' mono' : ''}${k.strong ? ' strong' : ''}`} aria-label={k.aria}
           aria-pressed={k.id === 'ctrl' ? ctrlOn : undefined} onPointerDown={e => e.preventDefault()} onClick={() => press(k.send, k.id)}>{k.label}</button>)}
-        <button type="button" className="phone-key hide" aria-label="Hide the keyboard" onPointerDown={e => e.preventDefault()} onClick={() => shown()?.blur()}><UiIcon name="chevron-down" size={18}/></button>
-      </div> : <p className="phone-term-hint">Tap the terminal to type</p>}
+        <button type="button" className="phone-key hide" aria-label={tr('terminal.hideTheKeyboard')} onPointerDown={e => e.preventDefault()} onClick={() => shown()?.blur()}><UiIcon name="chevron-down" size={18}/></button>
+      </div> : <p className="phone-term-hint">{tr('terminal.tapTheTerminalToType')}</p>}
       {paste !== null && <div className="phone-term-sheet-back" onClick={() => setPaste(null)}>
         <section className="phone-term-sheet" role="dialog" aria-modal="true" aria-labelledby="phone-paste-title" onClick={e => e.stopPropagation()}>
-          <h2 id="phone-paste-title">Paste {pastedLines(paste).length} lines?</h2>
-          <p>Each line runs as its own command on your computer. Read them first.</p>
+          <h2 id="phone-paste-title">{trn('terminal.pasteLines', { length: pastedLines(paste).length })}</h2>
+          <p>{tr('terminal.eachLineRunsAsIts')}</p>
           <pre>{paste}</pre>
           <div className="phone-term-sheet-actions">
-            <button type="button" onClick={() => setPaste(null)}>Cancel</button>
-            <button type="button" className="primary" onClick={() => { const text = paste; setPaste(null); shown()?.paste(text); shown()?.focus(); }}>Paste</button>
+            <button type="button" onClick={() => setPaste(null)}>{tr('terminal.cancel')}</button>
+            <button type="button" className="primary" onClick={() => { const text = paste; setPaste(null); shown()?.paste(text); shown()?.focus(); }}>{tr('terminal.paste')}</button>
           </div>
-          <small>One line pastes at once, without this question.</small>
+          <small>{tr('terminal.oneLinePastesAtOnce')}</small>
         </section>
       </div>}
     </div>;
   }
-  return <div className="pane terminal-pane" aria-label="Terminal" data-term-dark={pal.dark || undefined}
+  return <div className="pane terminal-pane" aria-label={tr('terminal.terminal')} data-term-dark={pal.dark || undefined}
     style={{ ['--term-bg' as string]: pal.background, ['--term-fg' as string]: pal.foreground }}>
     <div className="term-bar">
-      <div className="term-tabs" role="tablist" aria-label="Terminals">
+      <div className="term-tabs" role="tablist" aria-label={tr('terminal.terminals')}>
         {t.tabs.map(x => <TabButton key={x.key} n={x.n} terminal={x.terminal} active={x.key === t.active} onSelect={() => tabs.select(x.key)} onClose={() => closeTab(x.key)}/>)}
-        {canAddTabs && <button type="button" className="term-tool" aria-label="New terminal" title={!tabs.canAdd() ? `Up to ${MAX_TERMINAL_TABS} terminals` : 'New terminal (⌃⇧`)'}
+        {canAddTabs && <button type="button" className="term-tool" aria-label={tr('terminal.newTerminal')} title={!tabs.canAdd() ? tr('terminal.upToTerminals', { MAX_TERMINAL_TABS: String(MAX_TERMINAL_TABS) }) : tr('terminal.newTerminal2')}
           disabled={!tabs.canAdd()} onClick={() => tabs.add()}><UiIcon name="plus" size={12}/></button>}
       </div>
       <div className="term-actions">
-        <button type="button" className="term-tool" aria-label="Stop" title="Stop what runs here (⌃C)" disabled={!active} onClick={() => active?.terminal.write('\x03')}><UiIcon name="stop" size={12}/></button>
-        <button type="button" className="term-tool" aria-label="Clear" title="Clear the screen" disabled={!active} onClick={() => active?.terminal.clear()}><UiIcon name="eraser" size={12}/></button>
-        <button type="button" className="term-tool" aria-label="Terminal settings" aria-expanded={settings} title="Theme, font and cursor" onClick={() => setSettings(v => !v)}><UiIcon name="gear" size={12}/></button>
-        <button type="button" className="term-tool" aria-label={maximized ? 'Restore' : 'Maximize'} title={`${maximized ? 'Restore' : 'Maximize'}${maxShortcut ? ` (${maxShortcut})` : ''}`} aria-pressed={maximized} onClick={onToggleMax}><UiIcon name={maximized ? 'shrink' : 'expand'} size={12}/></button>
-        {onClose && <button type="button" className="term-tool" aria-label="Hide terminal" title="Hide terminal (shells keep running)" onClick={onClose}><UiIcon name="close" size={11}/></button>}
+        <button type="button" className="term-tool" aria-label={tr('terminal.stop')} title={tr('terminal.stopWhatRunsHereC')} disabled={!active} onClick={() => active?.terminal.write('\x03')}><UiIcon name="stop" size={12}/></button>
+        <button type="button" className="term-tool" aria-label={tr('terminal.clear')} title={tr('terminal.clearTheScreen')} disabled={!active} onClick={() => active?.terminal.clear()}><UiIcon name="eraser" size={12}/></button>
+        <button type="button" className="term-tool" aria-label={tr('terminal.terminalSettings')} aria-expanded={settings} title={tr('terminal.themeFontAndCursor')} onClick={() => setSettings(v => !v)}><UiIcon name="gear" size={12}/></button>
+        <button type="button" className="term-tool" aria-label={maximized ? tr('terminal.restore') : tr('terminal.maximize')} title={`${maximized ? 'Restore' : 'Maximize'}${maxShortcut ? ` (${maxShortcut})` : ''}`} aria-pressed={maximized} onClick={onToggleMax}><UiIcon name={maximized ? 'shrink' : 'expand'} size={12}/></button>
+        {onClose && <button type="button" className="term-tool" aria-label={tr('terminal.hideTerminal')} title={tr('terminal.hideTerminalShellsKeepRunning')} onClick={onClose}><UiIcon name="close" size={11}/></button>}
       </div>
     </div>
     {settings && <TerminalSettings prefs={prefs} p={p} onClose={() => setSettings(false)}/>}
@@ -140,9 +141,9 @@ function TabButton({ n, terminal, active, onSelect, onClose }: { n: number; term
   const folder = s.cwd ? s.cwd.split('/').filter(Boolean).at(-1) : '';
   return <span className="term-tab" role="tab" aria-selected={active} data-phase={s.phase}>
     <button type="button" className="term-tab-open" onClick={onSelect} title={s.cwd ? shortPath(s.cwd) : undefined}>
-      <i className="term-dot" aria-hidden="true"/>{s.readOnly ? <span title="What agents ran, with its output (read only)">Agent commands</span> : s.command ? <span className="term-tab-command" dir="ltr">{commandLabel(s.command)}</span> : <>{s.shell || 'shell'}{n > 1 ? ` ${n}` : ''} · you</>}{folder ? <span className="term-tab-dir"> · {folder}</span> : null}
+      <i className="term-dot" aria-hidden="true"/>{s.readOnly ? <span title={tr('terminal.whatAgentsRanWithIts')}>{tr('terminal.agentCommands')}</span> : s.command ? <span className="term-tab-command" dir="ltr">{commandLabel(s.command)}</span> : <>{s.shell || 'shell'}{n > 1 ? ` ${n}` : ''} {tr('terminal.you')}</>}{folder ? <span className="term-tab-dir"> · {folder}</span> : null}
     </button>
-    <button type="button" className="term-tab-close" aria-label={`Close terminal ${n}`} onClick={onClose}><UiIcon name="close" size={9}/></button>
+    <button type="button" className="term-tab-close" aria-label={tr('terminal.closeTerminal', { n: String(n) })} onClick={onClose}><UiIcon name="close" size={9}/></button>
   </span>;
 }
 
@@ -219,7 +220,7 @@ export function TerminalScreen({ terminal, p, projectId, visible, onSize, phone,
     onPointerDown={phone ? () => { tapStartedFocused.current = !!term.current?.textarea && document.activeElement === term.current.textarea; } : undefined}
     onClick={phone ? () => { if (tapStartedFocused.current && !term.current?.hasSelection()) term.current?.blur(); else term.current?.focus(); } : undefined}>
     {(s.phase === 'off' || s.phase === 'error' || (s.phase === 'exited' && !passive)) && <p className={s.phase === 'exited' ? 'term-note' : 'term-note error'} role="status">
-      {s.phase === 'exited' ? s.command ? 'The command has finished.' : 'The shell has exited.' : s.message} {s.phase !== 'off' && !s.command && <button type="button" className="link-button" onClick={() => void terminal.close()}>Start again</button>}</p>}
+      {s.phase === 'exited' ? s.command ? tr('terminal.theCommandHasFinished') : tr('terminal.theShellHasExited') : s.message} {s.phase !== 'off' && !s.command && <button type="button" className="link-button" onClick={() => void terminal.close()}>{tr('terminal.startAgain')}</button>}</p>}
     <div className="terminal-screen" ref={host} dir="ltr"/>
   </div>;
 }
@@ -227,9 +228,9 @@ export function TerminalScreen({ terminal, p, projectId, visible, onSize, phone,
 /** Theme, font, cursor and buffer settings, saved for this owner. */
 function TerminalSettings({ prefs, p, onClose }: { prefs: TerminalPrefsController; p: TerminalPrefs; onClose: () => void }) {
   const set = (c: Partial<TerminalPrefs>) => prefs.update(c);
-  return <section className="term-settings" aria-label="Terminal settings" onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
-    <div className="term-settings-head"><strong>Terminal</strong><button type="button" className="term-tool" aria-label="Close settings" onClick={onClose}><UiIcon name="close" size={10}/></button></div>
-    <fieldset className="term-themes"><legend>Theme</legend>
+  return <section className="term-settings" aria-label={tr('terminal.terminalSettings')} onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
+    <div className="term-settings-head"><strong>{tr('terminal.terminal')}</strong><button type="button" className="term-tool" aria-label={tr('terminal.closeSettings')} onClick={onClose}><UiIcon name="close" size={10}/></button></div>
+    <fieldset className="term-themes"><legend>{tr('terminal.theme')}</legend>
       {TERMINAL_THEMES.map(id => { const pal = PALETTES[id]; return <button key={id} type="button" className="term-theme" aria-pressed={p.theme === id} onClick={() => set({ theme: id })} title={pal.label}
         style={{ background: pal.background, color: pal.foreground, borderColor: p.theme === id ? pal.cursor : undefined }}>
         <span className="term-theme-name">{pal.label}</span>
@@ -237,21 +238,21 @@ function TerminalSettings({ prefs, p, onClose }: { prefs: TerminalPrefsControlle
       </button>; })}
     </fieldset>
     <div className="term-grid">
-      <label>Font<select value={p.fontFamily} onChange={e => set({ fontFamily: e.target.value as TerminalPrefs['fontFamily'] })}>
+      <label>{tr('terminal.font')}<select value={p.fontFamily} onChange={e => set({ fontFamily: e.target.value as TerminalPrefs['fontFamily'] })}>
         {TERMINAL_FONTS.map(f => <option key={f} value={f}>{FONTS[f].label}</option>)}</select></label>
-      <label>Size<span className="term-stepper">
-        <button type="button" aria-label="Smaller text" onClick={() => set({ fontSize: Math.max(9, p.fontSize - 1) })}>−</button>
+      <label>{tr('terminal.size')}<span className="term-stepper">
+        <button type="button" aria-label={tr('terminal.smallerText')} onClick={() => set({ fontSize: Math.max(9, p.fontSize - 1) })}>−</button>
         <output>{p.fontSize}px</output>
-        <button type="button" aria-label="Larger text" onClick={() => set({ fontSize: Math.min(24, p.fontSize + 1) })}>+</button></span></label>
-      <label>Line height<input type="range" min={1} max={1.8} step={0.05} value={p.lineHeight} onChange={e => set({ lineHeight: Number(e.target.value) })}/><output>{p.lineHeight.toFixed(2)}</output></label>
-      <label>Letter spacing<input type="range" min={0} max={3} step={0.5} value={p.letterSpacing} onChange={e => set({ letterSpacing: Number(e.target.value) })}/><output>{p.letterSpacing}</output></label>
-      <label>Cursor<span className="seg small" role="radiogroup" aria-label="Cursor style">{TERMINAL_CURSORS.map(c =>
+        <button type="button" aria-label={tr('terminal.largerText')} onClick={() => set({ fontSize: Math.min(24, p.fontSize + 1) })}>+</button></span></label>
+      <label>{tr('terminal.lineHeight')}<input type="range" min={1} max={1.8} step={0.05} value={p.lineHeight} onChange={e => set({ lineHeight: Number(e.target.value) })}/><output>{p.lineHeight.toFixed(2)}</output></label>
+      <label>{tr('terminal.letterSpacing')}<input type="range" min={0} max={3} step={0.5} value={p.letterSpacing} onChange={e => set({ letterSpacing: Number(e.target.value) })}/><output>{p.letterSpacing}</output></label>
+      <label>{tr('terminal.cursor')}<span className="seg small" role="radiogroup" aria-label={tr('terminal.cursorStyle')}>{TERMINAL_CURSORS.map(c =>
         <button key={c} type="button" role="radio" aria-checked={p.cursorStyle === c} onClick={() => set({ cursorStyle: c })}>{c === 'block' ? '█' : c === 'bar' ? '▏' : '▁'} {c}</button>)}</span></label>
-      <label className="term-check"><input type="checkbox" checked={p.cursorBlink} onChange={e => set({ cursorBlink: e.target.checked })}/>Blinking cursor</label>
-      <label>History<select value={p.scrollback} onChange={e => set({ scrollback: Number(e.target.value) })}>
+      <label className="term-check"><input type="checkbox" checked={p.cursorBlink} onChange={e => set({ cursorBlink: e.target.checked })}/>{tr('terminal.blinkingCursor')}</label>
+      <label>{tr('terminal.history')}<select value={p.scrollback} onChange={e => set({ scrollback: Number(e.target.value) })}>
         {[1000, 5000, 10000, 25000, 50000].map(n => <option key={n} value={n}>{n.toLocaleString('en')} lines</option>)}</select></label>
-      <label className="term-check"><input type="checkbox" checked={p.copyOnSelect} onChange={e => set({ copyOnSelect: e.target.checked })}/>Copy on select</label>
+      <label className="term-check"><input type="checkbox" checked={p.copyOnSelect} onChange={e => set({ copyOnSelect: e.target.checked })}/>{tr('terminal.copyOnSelect')}</label>
     </div>
-    <div className="term-settings-foot"><button type="button" className="link-button" onClick={() => prefs.reset()}>Reset to defaults</button><span className="muted">Saved for your account.</span></div>
+    <div className="term-settings-foot"><button type="button" className="link-button" onClick={() => prefs.reset()}>{tr('terminal.resetToDefaults')}</button><span className="muted">{tr('terminal.savedForYourAccount')}</span></div>
   </section>;
 }

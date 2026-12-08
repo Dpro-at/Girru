@@ -14,6 +14,7 @@ import {
   normalizedDepartment, normalizedName, roleLabel,
 } from './hire';
 import type { Care, HireController, Permissions, Tool } from './hire';
+import { tr, trn } from './i18n';
 
 const phaseLabel: Record<string, string> = {
   editing: 'Nothing is saved until you hire', creating: 'Hiring…', loading: 'Reading permissions…', saving: 'Saving…',
@@ -56,72 +57,72 @@ export function HireAgent({ controller, onClose, onOpen, onHired }: { controller
     finally { setSuggestingName(false); }
   };
   useEffect(() => { if (!d.name && !s.agent) void suggestName(); }, [controller]);
-  return <section aria-label="Hire an agent" className="hire ag-hire">
+  return <section aria-label={tr('agent.hireAnAgent')} className="hire ag-hire">
     <div className="hire-head">
-      <h3>Hire an agent</h3>
-      {!s.agent && s.owner && <button type="button" className="link-button" disabled={locked} aria-pressed={templateMode} onClick={() => setTemplateMode(v => !v)}>{templateMode ? 'Fill it in myself' : 'A specialty…'}</button>}
-      <IconButton icon="close" label="Close" disabled={busy} onClick={onClose}/>
+      <h3>{tr('agent.hireAnAgent')}</h3>
+      {!s.agent && s.owner && <button type="button" className="link-button" disabled={locked} aria-pressed={templateMode} onClick={() => setTemplateMode(v => !v)}>{templateMode ? tr('agent.fillItInMyself') : tr('agent.aSpecialty')}</button>}
+      <IconButton icon="close" label={tr('agent.close')} disabled={busy} onClick={onClose}/>
     </div>
     {(s.notice || busy || s.phase === 'error' || s.phase === 'unknown') && <p role="status" className="ag-muted">{s.notice ?? phaseLabel[s.phase] ?? s.phase}</p>}
 
     {templateMode && !s.agent && <SpecialtyLibrary client={controller.client} hire onHired={onClose}/>}
     {!templateMode && !s.agent && <div className="ag-hire-one-page">
-      <aside className="ag-hire-preview" aria-label="Agent preview">
+      <aside className="ag-hire-preview" aria-label={tr('agent.agentPreview')}>
         <span className="team-avatar" aria-hidden="true">{(named || '?').trim().slice(0, 1).toUpperCase() || '?'}</span>
-        <strong>{named || 'Name chosen when hired'}</strong>
+        <strong>{named || tr('agent.nameChosenWhenHired')}</strong>
         <span>{roleLabel[d.role]}{normalizedDepartment(d.department) ? ` · ${normalizedDepartment(d.department)}` : ''}</span>
         {personaName && <span className="badge">{personaName}</span>}
-        <span className="badge"><UiIcon name="shield" size={13}/> Careful</span>
+        <span className="badge"><UiIcon name="shield" size={13}/> {tr('agent.careful')}</span>
       </aside>
       <div className="hire-form">
-        <label>What should this agent do?<textarea value={d.description} maxLength={500} disabled={locked} placeholder="Describe the work you want this agent to own" onChange={e => controller.edit({ description: e.target.value })}/></label>
-        <label className="ag-hire-name-field">Name<input value={d.name} maxLength={80} disabled={locked} placeholder={suggestingName?'Choosing a name…':'Choose a name'} onChange={e => controller.edit({ name: e.target.value })}/><button type="button" className="tool" disabled={locked||suggestingName} aria-label="Suggest another name" title="Suggest another name" onClick={()=>void suggestName(true)}><UiIcon name="refresh" size={14}/></button></label>
-        <div role="radiogroup" aria-label="Job" className="ag-roles ag-role-segmented">
+        <label>{tr('agent.whatShouldThisAgentDo')}<textarea value={d.description} maxLength={500} disabled={locked} placeholder={tr('agent.describeTheWorkYouWant')} onChange={e => controller.edit({ description: e.target.value })}/></label>
+        <label className="ag-hire-name-field">{tr('agent.name')}<input value={d.name} maxLength={80} disabled={locked} placeholder={suggestingName?tr('agent.choosingAName'):tr('agent.chooseAName')} onChange={e => controller.edit({ name: e.target.value })}/><button type="button" className="tool" disabled={locked||suggestingName} aria-label={tr('agent.suggestAnotherName')} title={tr('agent.suggestAnotherName')} onClick={()=>void suggestName(true)}><UiIcon name="refresh" size={14}/></button></label>
+        <div role="radiogroup" aria-label={tr('agent.job')} className="ag-roles ag-role-segmented">
           {allRoles.map(r => { const c = ROLE_CARDS.find(x => x.key === r); return <label key={r} className="ag-role" data-on={d.role === r || undefined}>
             <input type="radio" name="hire-role" aria-label={roleLabel[r]} checked={d.role === r} disabled={locked} onChange={() => controller.edit({ role: r })}/>
             <UiIcon name={c?.icon ?? 'star'} size={16}/><b>{roleLabel[r]}</b>
           </label>; })}
         </div>
-        <label>Department<span className="ag-picker"><DepartmentTile department={normalizedDepartment(d.department) || null} size={20}/><input value={d.department} maxLength={64} disabled={locked} placeholder="Choose a department" onChange={e => controller.edit({ department: e.target.value })}/></span></label>
-        <section className="ag-hire-personality" aria-label="Personality"><h4>Personality</h4>
+        <label>{tr('agent.department2')}<span className="ag-picker"><DepartmentTile department={normalizedDepartment(d.department) || null} size={20}/><input value={d.department} maxLength={64} disabled={locked} placeholder={tr('agent.chooseADepartment')} onChange={e => controller.edit({ department: e.target.value })}/></span></label>
+        <section className="ag-hire-personality" aria-label={tr('agent.personality')}><h4>{tr('agent.personality')}</h4>
           <PersonalityChips client={controller.client} value={d.libraryPersonality?.id} disabled={locked} autoPick={defaultLibraryId(d.role, d.department)} onName={setPersonaName} onPick={entry => controller.edit({ libraryPersonality: { id: entry.id, revision: entry.revision } })}/>
         </section>
-        <fieldset className="ag-hire-care"><legend>How careful</legend><div role="radiogroup" aria-label="How careful" className="ag-care">{careLevels.map(c => <label key={c.key} className="ag-role" data-on={care === c.key || undefined}>
+        <fieldset className="ag-hire-care"><legend>{tr('agent.howCareful')}</legend><div role="radiogroup" aria-label={tr('agent.howCareful')} className="ag-care">{careLevels.map(c => <label key={c.key} className="ag-role" data-on={care === c.key || undefined}>
           <input type="radio" name="hire-care" aria-label={c.title} checked={care === c.key} disabled={stuck} onChange={() => chooseCare(c.key)}/><UiIcon name={careIcon[c.key]} size={14}/><b>{c.title}</b>
         </label>)}</div><p className="fine-print">{careLevels.find(c => c.key === care)?.text}</p></fieldset>
-        <div className="hire-actions"><button type="button" disabled={busy} onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={locked || s.phase === 'unknown'} onClick={hire}>{named ? <>Hire <bdi>{named}</bdi></> : 'Hire agent'}</button></div>
+        <div className="hire-actions"><button type="button" disabled={busy} onClick={onClose}>{tr('agent.cancel')}</button><button type="button" className="primary" disabled={locked || s.phase === 'unknown'} onClick={hire}>{named ? <>{trn('agent.hire', { bdi: <bdi>{named}</bdi> })}</> : tr('agent.hireAgent')}</button></div>
       </div>
     </div>}
 
     {s.agent && s.phase !== 'done' && <div className="hire-form">
-      <p><bdi>{who}</bdi> was created. Review its permissions and save to finish hiring.</p>
-      {s.permissions && <div role="radiogroup" aria-label="How careful" className="ag-care">{careLevels.map(c => <label key={c.key} className="ag-role" data-on={care === c.key || undefined}>
+      <p>{trn('agent.wasCreatedReviewItsPermissions', { bdi: <bdi>{who}</bdi> })}</p>
+      {s.permissions && <div role="radiogroup" aria-label={tr('agent.howCareful')} className="ag-care">{careLevels.map(c => <label key={c.key} className="ag-role" data-on={care === c.key || undefined}>
         <input type="radio" name="hire-care" aria-label={c.title} checked={care === c.key} disabled={stuck} onChange={() => controller.applyCare(c.key)}/><UiIcon name={careIcon[c.key]} size={18}/><b>{c.title}</b><small>{c.text}</small></label>)}</div>}
-      <details className="ag-details"><summary>Permissions: memory, projects and tools</summary>
+      <details className="ag-details"><summary>{tr('agent.permissionsMemoryProjectsAndTools')}</summary>
         {s.permissions && <MemoryScope controller={controller} p={s.permissions} disabled={stuck}/>}
         {s.permissions && <ModeTable controller={controller} p={s.permissions} confirm={s.confirmRisky} disabled={stuck}/>}
-        <ToolList tools={memory} selected={s.selected} disabled={stuck} onToggle={t => controller.toggle(t)} empty="No memory tools on this server."/>
+        <ToolList tools={memory} selected={s.selected} disabled={stuck} onToggle={t => controller.toggle(t)} empty={tr('agent.noMemoryToolsOnThis')}/>
         {s.agent && <AgentWorksOn client={controller.client} agentId={s.agent.id} agentName={who}/>}
-        <ToolList tools={other} selected={s.selected} disabled={stuck} onToggle={t => controller.toggle(t)} empty="No other tools on this server."/>
+        <ToolList tools={other} selected={s.selected} disabled={stuck} onToggle={t => controller.toggle(t)} empty={tr('agent.noOtherToolsOnThis')}/>
       </details>
-      {risky.length > 0 && <label className="check hire-risky"><input type="checkbox" checked={s.confirmRisky} onChange={e => controller.setConfirmRisky(e.target.checked)}/> I understand that {risky.map(c => categoryLabel[c].toLowerCase()).join(', ')} will run without asking me.</label>}
-      {s.permissions && <p className="ag-summary"><bdi>{who}</bdi> will be a {roleLabel[d.role]}{normalizedDepartment(d.department) ? ` in ${normalizedDepartment(d.department)}` : ''}{asks.length ? `, and will ask you before ${asks.join(', ')}` : ', and will work on its own'}.</p>}
+      {risky.length > 0 && <label className="check hire-risky"><input type="checkbox" checked={s.confirmRisky} onChange={e => controller.setConfirmRisky(e.target.checked)}/> {tr('agent.iUnderstandThat')} {risky.map(c => categoryLabel[c].toLowerCase()).join(', ')} {tr('agent.willRunWithoutAskingMe')}</label>}
+      {s.permissions && <p className="ag-summary">{trn('agent.willBeA', { bdi: <bdi>{who}</bdi>, value: roleLabel[d.role] })}{normalizedDepartment(d.department) ? tr('agent.inDepartment', { department: String(normalizedDepartment(d.department)) }) : ''}{asks.length ? tr('agent.andWillAskYouBefore', { join: String(asks.join(', ')) }) : tr('agent.andWillWorkOnIts')}.</p>}
       <div className="hire-actions">{s.phase === 'unknown'
-        ? <button type="button" className="primary" disabled={busy} onClick={() => void controller.reconcile()}>Read permissions again</button>
-        : <button type="button" className="primary" disabled={busy || !s.permissions || s.grantsVersion === undefined} onClick={() => void controller.hire()}>Save permissions</button>}
+        ? <button type="button" className="primary" disabled={busy} onClick={() => void controller.reconcile()}>{tr('agent.readPermissionsAgain')}</button>
+        : <button type="button" className="primary" disabled={busy || !s.permissions || s.grantsVersion === undefined} onClick={() => void controller.hire()}>{tr('agent.savePermissions')}</button>}
       </div>
     </div>}
-    {s.phase === 'done' && <div className="hire-form"><p><bdi>{who}</bdi> joined your team.</p><div className="hire-actions">
-      <button type="button" onClick={() => controller.restart()}>Hire another</button>
-      {onOpen && s.agent ? <button type="button" className="primary" onClick={() => onOpen(s.agent!.id)}>Open <bdi>{who}</bdi></button> : <button type="button" className="primary" onClick={onClose}>Back to team</button>}
+    {s.phase === 'done' && <div className="hire-form"><p>{trn('agent.joinedYourTeam', { bdi: <bdi>{who}</bdi> })}</p><div className="hire-actions">
+      <button type="button" onClick={() => controller.restart()}>{tr('agent.hireAnother')}</button>
+      {onOpen && s.agent ? <button type="button" className="primary" onClick={() => onOpen(s.agent!.id)}>{trn('agent.open', { bdi: <bdi>{who}</bdi> })}</button> : <button type="button" className="primary" onClick={onClose}>{tr('agent.backToTeam')}</button>}
     </div></div>}
-    {s.phase === 'error' && s.agent && s.grantsVersion === undefined && <div className="hire-actions"><button type="button" disabled={busy} onClick={() => void controller.reloadTools()}>Read permissions again</button></div>}
+    {s.phase === 'error' && s.agent && s.grantsVersion === undefined && <div className="hire-actions"><button type="button" disabled={busy} onClick={() => void controller.reloadTools()}>{tr('agent.readPermissionsAgain')}</button></div>}
   </section>;
 }
 
 function ToolList({ tools, selected, disabled, onToggle, empty }: { tools: readonly Tool[]; selected: readonly string[]; disabled: boolean; onToggle: (name: string) => void; empty: string }) {
   if (!tools.length) return <p className="fine-print">{empty}</p>;
-  return <ul className="hire-tools" aria-label="Tools">{tools.map(t => {
+  return <ul className="hire-tools" aria-label={tr('agent.tools')}>{tools.map(t => {
     const on = selected.includes(t.name);
     const off = !t.allowedByServer && !on;
     return <li key={t.name}>
@@ -129,8 +130,8 @@ function ToolList({ tools, selected, disabled, onToggle, empty }: { tools: reado
         <input type="checkbox" aria-label={t.name} checked={on} disabled={disabled || off} onChange={() => onToggle(t.name)}/>
         <span className="hire-tool-text">
           <code>{t.name}</code>
-          {t.requiresApproval && <span className="badge">Asks you first</span>}
-          {!t.allowedByServer && <span className="badge">Off on this server</span>}
+          {t.requiresApproval && <span className="badge">{tr('agent.asksYouFirst')}</span>}
+          {!t.allowedByServer && <span className="badge">{tr('agent.offOnThisServer2')}</span>}
           {t.description && <small>{t.description}</small>}
         </span>
       </label>
@@ -140,31 +141,31 @@ function ToolList({ tools, selected, disabled, onToggle, empty }: { tools: reado
 
 /** CORE-PERMS-01: which memory drawers the agent may read and write. */
 function MemoryScope({ controller, p, disabled }: { controller: HireController; p: Permissions; disabled: boolean }) {
-  return <fieldset className="hire-scope" disabled={disabled}><legend>Memory drawers</legend>
-    <table className="hire-scope-table"><thead><tr><th scope="col">Drawer</th><th scope="col">Read</th><th scope="col">Write</th></tr></thead>
+  return <fieldset className="hire-scope" disabled={disabled}><legend>{tr('agent.memoryDrawers')}</legend>
+    <table className="hire-scope-table"><thead><tr><th scope="col">{tr('agent.drawer')}</th><th scope="col">{tr('agent.read')}</th><th scope="col">{tr('agent.write')}</th></tr></thead>
       <tbody>{allDrawerKinds.map(k => {
         const read = p.memoryRead.includes(k); const write = p.memoryWrite.includes(k);
         return <tr key={k}><th scope="row">{drawerKindLabel[k]}</th>
-          <td><input type="checkbox" aria-label={`Read ${drawerKindLabel[k]}`} checked={read} onChange={e => controller.setMemory(k, { read: e.target.checked })}/></td>
-          <td><input type="checkbox" aria-label={`Write ${drawerKindLabel[k]}`} checked={write} disabled={!read} onChange={e => controller.setMemory(k, { write: e.target.checked })}/></td>
+          <td><input type="checkbox" aria-label={tr('agent.read2', { value: String(drawerKindLabel[k]) })} checked={read} onChange={e => controller.setMemory(k, { read: e.target.checked })}/></td>
+          <td><input type="checkbox" aria-label={tr('agent.write2', { value: String(drawerKindLabel[k]) })} checked={write} disabled={!read} onChange={e => controller.setMemory(k, { write: e.target.checked })}/></td>
         </tr>;
       })}</tbody>
     </table>
-    <label className="check"><input type="checkbox" checked={p.sharedMemory} onChange={e => controller.setShared(e.target.checked)}/> May see memories other agents share with the team</label>
+    <label className="check"><input type="checkbox" checked={p.sharedMemory} onChange={e => controller.setShared(e.target.checked)}/> {tr('agent.maySeeMemoriesOtherAgents')}</label>
   </fieldset>;
 }
 
 /** CORE-PERMS-01: off / ask / allow per kind of tool; Allow on risky kinds needs a confirmation. */
 function ModeTable({ controller, p, confirm, disabled }: { controller: HireController; p: Permissions; confirm: boolean; disabled: boolean }) {
   const risky = allCategories.filter(c => isRisky(c) && p.modes[c] === 'allow');
-  return <fieldset className="hire-scope" disabled={disabled}><legend>What it may do</legend>
+  return <fieldset className="hire-scope" disabled={disabled}><legend>{tr('agent.whatItMayDo')}</legend>
     <ul className="hire-modes">{allCategories.map(c => <li key={c}>
-      <span>{categoryLabel[c]}{isRisky(c) && <span className="badge">Risky</span>}</span>
+      <span>{categoryLabel[c]}{isRisky(c) && <span className="badge">{tr('agent.risky')}</span>}</span>
       <span className="hire-mode-choices" role="radiogroup" aria-label={categoryLabel[c]}>{(['off', 'ask', 'allow'] as const).map(m =>
         <label key={m} className="hire-mode"><input type="radio" name={`mode-${c}`} checked={p.modes[c] === m} onChange={() => controller.setMode(c, m)}/>{modeLabel[m]}</label>)}
       </span>
     </li>)}</ul>
-    {risky.length > 0 && <p className="fine-print">{confirm ? 'Confirmed: ' : 'Needs your confirmation below: '}{risky.map(c => categoryLabel[c].toLowerCase()).join(', ')}.</p>}
+    {risky.length > 0 && <p className="fine-print">{confirm ? tr('agent.confirmed') : tr('agent.needsYourConfirmationBelow')}{risky.map(c => categoryLabel[c].toLowerCase()).join(', ')}.</p>}
   </fieldset>;
 }
 
@@ -176,11 +177,11 @@ function PersonalityChips({ client, value, onPick, onName, disabled, autoPick }:
   useEffect(() => { onName(entries.find(e => e.id === value)?.profile.name ?? ''); }, [entries, value]);
   // The suggested one is chosen at once (as the full list did).
   useEffect(() => { if (!value && autoPick) { const e = entries.find(x => x.id === autoPick); if (e) onPick(e); } }, [entries]);
-  if (more) return <><PersonalityFaces client={client} value={value} disabled={disabled} autoPick={autoPick} onPick={e => { onPick(e); setMore(false); }}/><p className="fine-print">Personality changes how the agent talks, not what it can do.</p></>;
+  if (more) return <><PersonalityFaces client={client} value={value} disabled={disabled} autoPick={autoPick} onPick={e => { onPick(e); setMore(false); }}/><p className="fine-print">{tr('agent.personalityChangesHowTheAgent')}</p></>;
   const first = [value, autoPick].filter((x): x is string => !!x);
   const shown = [...first.map(id => entries.find(e => e.id === id)).filter((e): e is Entry => !!e), ...entries].filter((e, i, all) => all.findIndex(x => x.id === e.id) === i).slice(0, 3);
-  return <div className="ag-persona-chips" role="radiogroup" aria-label="Personality">
+  return <div className="ag-persona-chips" role="radiogroup" aria-label={tr('agent.personality')}>
     {shown.map(e => <button key={e.id} type="button" role="radio" aria-checked={value === e.id} className="ag-persona-chip" disabled={disabled} onClick={() => onPick(e)}>{e.profile.name}</button>)}
-    <button type="button" className="ag-persona-chip ag-persona-more" disabled={disabled || !entries.length} onClick={() => setMore(true)}>More…</button>
+    <button type="button" className="ag-persona-chip ag-persona-more" disabled={disabled || !entries.length} onClick={() => setMore(true)}>{tr('agent.more')}</button>
   </div>;
 }

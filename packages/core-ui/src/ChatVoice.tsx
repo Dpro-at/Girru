@@ -15,7 +15,7 @@ import { speech } from './lip-sync';
 import { AvatarFace, AVATAR_CHANGED, loadAvatar, useShownLook } from './AvatarFace';
 import { LIVE_TALK_EVENT } from './AgentFaceCard';
 import { UiIcon } from './ui-icons';
-import { useI18n } from './i18n';
+import { useI18n, tr, trn } from './i18n';
 import { speechParts, unsupportedParts } from './speech-language.js';
 /** One request carries at most 600 characters; longer parts are cut at sentence ends (or spaces). */
 const pieces=(text:string,max=580):string[]=>{const out:string[]=[];let rest=text.trim();while(rest.length>max){const cut=Math.max(rest.lastIndexOf('. ',max),rest.lastIndexOf('؟ ',max),rest.lastIndexOf('? ',max),rest.lastIndexOf('! ',max),rest.lastIndexOf('، ',max));const at=cut>max/3?cut+1:(rest.lastIndexOf(' ',max)>0?rest.lastIndexOf(' ',max):max);out.push(rest.slice(0,at).trim());rest=rest.slice(at).trim();}if(rest)out.push(rest);return out;};
@@ -96,7 +96,7 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
     if(token!==epoch.current)return;
    }
    if(token===epoch.current)stop();
-  } catch(e) {if(token===epoch.current){stop();setError(e instanceof Error?e.message:'Voice failed.');}}
+  } catch(e) {if(token===epoch.current){stop();setError(e instanceof Error?e.message:tr('chat.voiceFailed'));}}
  }
  /** CHAT-VOICE-01: the whole answer as one WAV (each part in its own language), or null. */
  async function synthAll(text:string,token:number):Promise<{bytes:Uint8Array;seconds:number}|null>{
@@ -117,7 +117,7 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
  /** CHAT-VOICE-01 (CV1): a voice message gets a voice message back, kept with the answer and played. */
  async function replyInVoice(t:Turn){
   const text=speakable(t.content,MAX_SPOKEN_CHARS);if(!text||!t.runId)return;
-  if(!available||!voiceId){setError('Main Agent answered in text: choose its voice in Settings › Voice to get voice answers.');return;}
+  if(!available||!voiceId){setError(tr('chat.mainAgentAnsweredInText'));return;}
   stop();const token=epoch.current;pending.current=true;setPhase('Recording the answer…');setError('');mic.sync();
   try{
    const wav=await synthAll(text,token);if(token!==epoch.current)return;
@@ -125,7 +125,7 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
    if(!wav||wav.bytes.length>MAX_VOICE_BYTES||wav.seconds>180){void speak(speakable(t.content));return;}
    const id=await controller.attachVoiceReply(t.runId,base64(wav.bytes),wav.seconds);
    if(id)setTimeout(()=>playVoice(id),50);else void speak(speakable(t.content));
-  }catch(e){if(token===epoch.current){stop();setError(e instanceof Error?e.message:'Voice failed.');}}
+  }catch(e){if(token===epoch.current){stop();setError(e instanceof Error?e.message:tr('chat.voiceFailed'));}}
  }
  useEffect(()=>{
   for(const t of s.turns){
@@ -157,7 +157,7 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
  useEffect(()=>{if(liveOn&&m.phase==='transcribing'&&phase)stop();},[m.phase]);
  useEffect(()=>{if(!liveOn)return;const onKey=(e:KeyboardEvent)=>{if(e.target instanceof HTMLTextAreaElement||e.target instanceof HTMLInputElement)return;const k=e.key.toLowerCase();if(e.key==='Escape'){e.preventDefault();if(picker)setPicker(false);else end();}else if(k==='m'&&!e.metaKey&&!e.ctrlKey){e.preventDefault();void toggleMute();}else if(k==='c'&&!e.metaKey&&!e.ctrlKey){e.preventDefault();setCaptions(v=>!v);}};window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey);},[liveOn,muted,picker]);
  useEffect(()=>{if(!menu)return;const close=()=>setMenu(null);window.addEventListener('pointerdown',close);window.addEventListener('blur',close);return()=>{window.removeEventListener('pointerdown',close);window.removeEventListener('blur',close);};},[menu]);
- const setReadAloud=(on:boolean)=>{seen.current=new Set(s.turns.map(voiceTurnKey));liveReplies.current.clear();setEnabled(on);defaultReadAloud.current=on;if(!on)stop();void client.request({method:'POST',path:VOICE_LIBRARY_PATH,body:{action:'preferences',readAloud:on,language:speechLanguage}}).then(r=>{if(r.status!==200)setError('The speech preference could not be saved.');}).catch(()=>setError('The speech preference could not be saved.'));};
+ const setReadAloud=(on:boolean)=>{seen.current=new Set(s.turns.map(voiceTurnKey));liveReplies.current.clear();setEnabled(on);defaultReadAloud.current=on;if(!on)stop();void client.request({method:'POST',path:VOICE_LIBRARY_PATH,body:{action:'preferences',readAloud:on,language:speechLanguage}}).then(r=>{if(r.status!==200)setError(tr('chat.theSpeechPreferenceCouldNot'));}).catch(()=>setError(tr('chat.theSpeechPreferenceCouldNot')));};
  // CHAT-VOICE-01 (CV1, Mohamed 2026-12-05): microphone = voice message (VoiceNote), waveform = live talk.
  // Calls to a phone number stay hidden until they work. Read replies aloud moved to the headphones' right-click menu and Settings › Voice.
  const ready = available && !!voiceId;
@@ -169,39 +169,39 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
  const inLevel = () => orbState==='listening' ? 0.25+0.15*Math.abs(Math.sin(Date.now()/260)) : 0;
  useEffect(()=>{if(!active)return;const onKey=(e:KeyboardEvent)=>{if(e.shiftKey&&(e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='v'){e.preventDefault();if(ready)void toggle();else onOpenVoiceSettings?.();}};window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey);},[active,ready,liveOn]);
  const panel = liveOn && host ? createPortal(small
-  ? <div className="live-talk-small" role="region" aria-label="Live talk with Main Agent">
-    <button type="button" className="live-talk-back" title="Back to the live talk" onClick={()=>setSmall(false)}>{showFace?<AvatarFace client={client} agentId={primary!.id} name={primary!.name} size={28}/>:<span className="live-talk-orb small"><Orb finish="vessel" palette="spectrum" field="dark" state={orbState} outputLevelRef={outLevel} inputLevelRef={inLevel} pointerReactive={false} style={{width:'100%',height:'100%'}}/></span>}<span><b>Main Agent</b> · {word.toLowerCase()}</span><small>Live · {clock((now-startedAt)/1000)}</small></button>
-    <button type="button" className="tool" aria-pressed={muted} aria-label={muted?'Turn the microphone on':'Turn the microphone off'} title={muted?'Turn the microphone on (M)':'Turn the microphone off (M)'} onClick={()=>void toggleMute()}><UiIcon name="mic" size={15}/></button>
-    <button type="button" className="live-talk-end" onClick={end}>End</button>
+  ? <div className="live-talk-small" role="region" aria-label={tr('chat.liveTalkWithMainAgent')}>
+    <button type="button" className="live-talk-back" title={tr('chat.backToTheLiveTalk')} onClick={()=>setSmall(false)}>{showFace?<AvatarFace client={client} agentId={primary!.id} name={primary!.name} size={28}/>:<span className="live-talk-orb small"><Orb finish="vessel" palette="spectrum" field="dark" state={orbState} outputLevelRef={outLevel} inputLevelRef={inLevel} pointerReactive={false} style={{width:'100%',height:'100%'}}/></span>}<span><b>{tr('chat.mainAgent')}</b> · {word.toLowerCase()}</span><small>{trn('chat.live', { clock: clock((now-startedAt)/1000) })}</small></button>
+    <button type="button" className="tool" aria-pressed={muted} aria-label={muted?tr('chat.turnTheMicrophoneOn'):tr('chat.turnTheMicrophoneOff')} title={muted?tr('chat.turnTheMicrophoneOnM'):tr('chat.turnTheMicrophoneOffM')} onClick={()=>void toggleMute()}><UiIcon name="mic" size={15}/></button>
+    <button type="button" className="live-talk-end" onClick={end}>{tr('chat.end')}</button>
    </div>
-  : <div className="live-talk" role="dialog" aria-label="Live talk with Main Agent">
-    <div className="live-talk-top"><span>Live with Main Agent · {clock((now-startedAt)/1000)}</span><button type="button" className="tool" aria-label="Make small" title="Make small (keep talking)" onClick={()=>setSmall(true)}><UiIcon name="minus" size={15}/></button></div>
+  : <div className="live-talk" role="dialog" aria-label={tr('chat.liveTalkWithMainAgent')}>
+    <div className="live-talk-top"><span>{trn('chat.liveWithMainAgent', { clock: clock((now-startedAt)/1000) })}</span><button type="button" className="tool" aria-label={tr('chat.makeSmall')} title={tr('chat.makeSmallKeepTalking')} onClick={()=>setSmall(true)}><UiIcon name="minus" size={15}/></button></div>
     <div className="live-talk-stage">
      {showFace?<span className="live-talk-avatar" aria-label={word}><AvatarFace client={client} agentId={primary!.id} name={primary!.name} size={220} className="avatar-stage" mood={shownLook.expression??(orbState==='thinking'?'thinking':undefined)} gesture={shownLook.gesture??undefined}/></span>:<span className="live-talk-orb"><Orb finish="vessel" palette="spectrum" field="dark" state={orbState} outputLevelRef={outLevel} inputLevelRef={inLevel} pointerReactive={false} style={{width:'100%',height:'100%'}} label={word}/></span>}
      <p className="live-talk-word" role="status">{problem || word}</p>
-     {captions && <div className="live-talk-captions" aria-live="polite">{heard && <p><b>You:</b> {heard}</p>}{said && orbState==='speaking' && <p>{said}</p>}</div>}
+     {captions && <div className="live-talk-captions" aria-live="polite">{heard && <p><b>{tr('chat.you2')}</b> {heard}</p>}{said && orbState==='speaking' && <p>{said}</p>}</div>}
     </div>
     <div className="live-talk-controls">
-     <button type="button" className="live-talk-button" data-off={muted||undefined} aria-pressed={muted} aria-label={muted?'Turn the microphone on':'Turn the microphone off'} title={muted?'Turn the microphone on (M)':'Turn the microphone off (M)'} onClick={()=>void toggleMute()}><UiIcon name="mic" size={18}/></button>
-     <button type="button" className="live-talk-button" aria-pressed={captions} aria-label="Captions" title={`Captions ${captions?'on':'off'} (C)`} onClick={()=>setCaptions(v=>!v)}><UiIcon name="type" size={18}/></button>
-     <button type="button" className="live-talk-button" aria-expanded={picker} aria-label="How Main Agent looks" title="How Main Agent looks" onClick={()=>setPicker(v=>!v)}><UiIcon name="sparkle" size={18}/></button>
-     <button type="button" className="live-talk-end" title="End (Esc)" onClick={end}><UiIcon name="close" size={14}/>End</button>
-     {picker && <div className="live-talk-picker" role="menu" aria-label="How Main Agent looks">
-      <p>How Main Agent looks</p>
-      <button type="button" role="menuitemradio" aria-checked={!showFace} onClick={()=>setLook('light')}><span className="live-talk-orb tiny"><Orb finish="vessel" palette="spectrum" field="dark" state="idle" pointerReactive={false} style={{width:'100%',height:'100%'}}/></span><span><b>Girru light</b><small>Moves with the voice, as in setup</small></span>{!showFace&&<UiIcon name="check" size={14}/>}</button>
-      {faceKind==='2d'&&primary?<button type="button" role="menuitemradio" aria-checked={showFace} onClick={()=>setLook('avatar')}><AvatarFace client={client} agentId={primary.id} name={primary.name} size={22} talking="quiet"/><span><b>Its avatar</b><small>Its mouth moves with the voice</small></span>{showFace&&<UiIcon name="check" size={14}/>}</button>
-      :<button type="button" role="menuitemradio" aria-checked="false" disabled><UiIcon name={faceKind==='3d'?'cube':'person'} size={16}/><span><b>Its avatar</b><small>{faceKind==='3d'?'3D models show here later':'Add one in Settings › Avatar'}</small></span></button>}
+     <button type="button" className="live-talk-button" data-off={muted||undefined} aria-pressed={muted} aria-label={muted?tr('chat.turnTheMicrophoneOn'):tr('chat.turnTheMicrophoneOff')} title={muted?tr('chat.turnTheMicrophoneOnM'):tr('chat.turnTheMicrophoneOffM')} onClick={()=>void toggleMute()}><UiIcon name="mic" size={18}/></button>
+     <button type="button" className="live-talk-button" aria-pressed={captions} aria-label={tr('chat.captions')} title={captions?tr('chat.captionsOnC'):tr('chat.captionsOffC')} onClick={()=>setCaptions(v=>!v)}><UiIcon name="type" size={18}/></button>
+     <button type="button" className="live-talk-button" aria-expanded={picker} aria-label={tr('chat.howMainAgentLooks')} title={tr('chat.howMainAgentLooks')} onClick={()=>setPicker(v=>!v)}><UiIcon name="sparkle" size={18}/></button>
+     <button type="button" className="live-talk-end" title="End (Esc)" onClick={end}><UiIcon name="close" size={14}/>{tr('chat.end')}</button>
+     {picker && <div className="live-talk-picker" role="menu" aria-label={tr('chat.howMainAgentLooks')}>
+      <p>{tr('chat.howMainAgentLooks')}</p>
+      <button type="button" role="menuitemradio" aria-checked={!showFace} onClick={()=>setLook('light')}><span className="live-talk-orb tiny"><Orb finish="vessel" palette="spectrum" field="dark" state="idle" pointerReactive={false} style={{width:'100%',height:'100%'}}/></span><span><b>{tr('chat.girruLight')}</b><small>{tr('chat.movesWithTheVoiceAs')}</small></span>{!showFace&&<UiIcon name="check" size={14}/>}</button>
+      {faceKind==='2d'&&primary?<button type="button" role="menuitemradio" aria-checked={showFace} onClick={()=>setLook('avatar')}><AvatarFace client={client} agentId={primary.id} name={primary.name} size={22} talking="quiet"/><span><b>{tr('chat.itsAvatar')}</b><small>{tr('chat.itsMouthMovesWithThe')}</small></span>{showFace&&<UiIcon name="check" size={14}/>}</button>
+      :<button type="button" role="menuitemradio" aria-checked="false" disabled><UiIcon name={faceKind==='3d'?'cube':'person'} size={16}/><span><b>{tr('chat.itsAvatar')}</b><small>{faceKind==='3d'?tr('chat.n3dModelsShowHereLater'):tr('chat.addOneInSettingsAvatar')}</small></span></button>}
      </div>}
     </div>
    </div>, host) : null;
- return <span className="chat-voice" aria-label="Voice">
+ return <span className="chat-voice" aria-label={tr('chat.voice2')}>
   {!liveOn && (phase || problem) && <span className="chat-voice-state" role="status">{problem || phase}</span>}
-  {phase && !liveOn && <button type="button" className="tool" aria-label="Stop speaking" title="Stop speaking" onClick={stop}><UiIcon name="stop"/></button>}
-  <button type="button" className="tool" aria-label={liveOn?'End the live talk':ready?'Talk live with Main Agent':'Talk live with Main Agent: set up a voice first'} title={liveOn?'End the live talk (⇧⌘V)':ready?'Talk live with Main Agent (⇧⌘V) · right-click for more':'Talk live with Main Agent · set up a voice first (opens Settings › Voice)'} aria-pressed={liveOn} disabled={ready && m.phase==='off'}
+  {phase && !liveOn && <button type="button" className="tool" aria-label={tr('chat.stopSpeaking')} title={tr('chat.stopSpeaking')} onClick={stop}><UiIcon name="stop"/></button>}
+  <button type="button" className="tool" aria-label={liveOn?tr('chat.endTheLiveTalk'):ready?tr('chat.talkLiveWithMainAgent'):tr('chat.talkLiveWithMainAgent2')} title={liveOn?tr('chat.endTheLiveTalkV'):ready?tr('chat.talkLiveWithMainAgent3'):tr('chat.talkLiveWithMainAgent4')} aria-pressed={liveOn} disabled={ready && m.phase==='off'}
    onClick={()=>{if(ready)void toggle();else onOpenVoiceSettings?.();}} onContextMenu={e=>{e.preventDefault();setMenu({x:e.clientX,y:e.clientY});}}><UiIcon name="waveform"/></button>
   {menu && menuHost() && createPortal(<div className="voice-menu" role="menu" style={{left:menu.x,top:menu.y}} onPointerDown={e=>e.stopPropagation()}>
-   <button type="button" role="menuitemcheckbox" aria-checked={enabled} disabled={!ready} onClick={()=>{setMenu(null);setReadAloud(!enabled);}}><UiIcon name="speaker" size={14}/>Read replies aloud{enabled&&<UiIcon name="check" size={13}/>}</button>
-   <button type="button" role="menuitem" onClick={()=>{setMenu(null);onOpenVoiceSettings?.();}}><UiIcon name="gear" size={14}/>Voice settings…</button>
+   <button type="button" role="menuitemcheckbox" aria-checked={enabled} disabled={!ready} onClick={()=>{setMenu(null);setReadAloud(!enabled);}}><UiIcon name="speaker" size={14}/>{tr('chat.readRepliesAloud')}{enabled&&<UiIcon name="check" size={13}/>}</button>
+   <button type="button" role="menuitem" onClick={()=>{setMenu(null);onOpenVoiceSettings?.();}}><UiIcon name="gear" size={14}/>{tr('chat.voiceSettings')}</button>
   </div>, menuHost()!)}
   {panel}
  </span>;

@@ -19,6 +19,7 @@ import { turnOutputs } from './turns';
 import { canRevealFolder, revealFolder } from './chat-actions';
 import { answersLabel } from './ChatComposerControls';
 import { ClaudeCodeIcon, CodexIcon, GeminiIcon } from './brand-icons';
+import { tr, trn } from './i18n';
 
 export type PanelPart = 'place' | 'team' | 'results' | 'memory' | 'mcp';
 export const PANEL_PARTS: readonly { id: PanelPart; name: string; icon: UiIconName }[] = [
@@ -158,21 +159,21 @@ export function ChatDetails({ controller, client, recall, memoryCard, face, plac
     const sc = live.schedule; if (!sc || !s.activeId) return;
     try {
       const r = await client?.request({ method: 'PUT', path: `/api/chat/conversations/${s.activeId}/schedule`, body: { every: sc.every, at: sc.at, weekday: sc.weekday, message: sc.message, paused } } as never);
-      setNotice(r?.status === 200 ? '' : 'The schedule did not change. Try again.');
-    } catch { setNotice('No connection. Try again.'); }
+      setNotice(r?.status === 200 ? '' : tr('chat-details.theScheduleDidNotChange'));
+    } catch { setNotice(tr('chat-details.noConnectionTryAgain')); }
     setScheduleRevision(v => v + 1);
   };
   const folderItems = (path: string): MenuItem[] => [
-    ...(canRevealFolder() ? [{ label: navigator.platform.startsWith('Win') ? 'Show in Explorer' : 'Show in Finder', icon: 'open' as const, run: () => revealFolder(path) }] : []),
-    { label: 'Copy path', icon: 'copy', run: () => copy(path) }];
+    ...(canRevealFolder() ? [{ label: navigator.platform.startsWith('Win') ? tr('chat-details.showInExplorer') : tr('chat-details.showInFinder'), icon: 'open' as const, run: () => revealFolder(path) }] : []),
+    { label: tr('chat-details.copyPath'), icon: 'copy', run: () => copy(path) }];
   const undoId = undoTarget(s.turns);
   const undo = async () => {
     if (!undoId || !s.activeId) return;
     try {
       const r = await client?.request({ method: 'POST', path: `/api/chat/conversations/${s.activeId}/messages/${undoId}/undo`, body: {} } as never);
-      setNotice(r?.status === 200 ? '' : r?.status === 409 ? 'Some of these files changed since, so nothing was undone.' : 'It did not work. Try again.');
+      setNotice(r?.status === 200 ? '' : r?.status === 409 ? tr('chat-details.someOfTheseFilesChanged') : tr('chat-details.itDidNotWorkTry'));
       if (r?.status === 200) { void controller.refreshGit(); void controller.refreshActive(); }
-    } catch { setNotice('No connection. Try again.'); }
+    } catch { setNotice(tr('chat-details.noConnectionTryAgain')); }
   };
   const stopApp = (id: string) => { if (!s.activeId) return; void client?.request({ method: 'POST', path: `/api/chat/conversations/${s.activeId}/apps/${id}/stop` } as never).catch(() => undefined).finally(() => setPulse(p => p + 1)); };
   useEffect(() => { void (async () => { try { const r = await client?.request({ method: 'GET', path: PANEL_PATH } as never); if (r?.status === 200) setPrefsState(readPanel((r.body as any)?.panel)); } catch { /* the usual order */ } })(); }, [client]);
@@ -198,68 +199,68 @@ export function ChatDetails({ controller, client, recall, memoryCard, face, plac
   const people = 1 + writers.filter(w => w && w !== (conv?.agentId ?? '')).length + helpers.length;
   const teamTitle = `${people} ${people === 1 ? 'agent' : 'agents'}${used.length ? ` · ${used.length} ${used.length === 1 ? 'model' : 'models'}` : ''}`;
   const signedOut = (model: string) => s.modelsLoaded && model.startsWith('subscription:') && !s.models.some(m => m.provider === 'subscription' && model.split('/')[0] === m.id);
-  const answers = (model: string) => { const app = modelApp(model), words = answersLabel(model, s.models, 'normal'); return app ? <><span className="details-app" aria-hidden="true"><AppMark app={app} size={10}/></span>{app.id === 'local' ? `On this computer · ${words}` : words}</> : words; };
+  const answers = (model: string) => { const app = modelApp(model), words = answersLabel(model, s.models, 'normal'); return app ? <><span className="details-app" aria-hidden="true"><AppMark app={app} size={10}/></span>{app.id === 'local' ? tr('chat-details.onThisComputer', { words: String(words) }) : words}</> : words; };
 
   // Each part: does it have something, its one-line summary, and its body.
   const parts: Record<PanelPart, { has: boolean; summary: string; tone?: 'work' | 'needs'; side?: ReactNode; body: ReactNode; more?: ReactNode }> = {
     place: { has: true, summary: [project?.folder ?? 'No folder yet', live.schedule && !live.schedule.paused ? scheduleWords(live.schedule).replace('Runs ', '') : ''].filter(Boolean).join(' · '),
-      side: owner && project ? <button type="button" className="link-button" onClick={onAddFolder}><UiIcon name="plus" size={11}/>Add a folder</button> : undefined,
+      side: owner && project ? <button type="button" className="link-button" onClick={onAddFolder}><UiIcon name="plus" size={11}/>{tr('chat-details.addAFolder')}</button> : undefined,
       body: <>
         {project?.folder ? <Row icon="folder" name={project.folder} sub={`Main folder${s.git?.branch ? ` · ${s.git.branch}` : ''}${s.turns.length ? ' · fixed since the first message' : ''}`} ltr items={folderItems(project.folder)} onMenu={menu.at}/>
-          : <><p className="panel-quiet">No folder yet. A chat without a folder works in a private folder of its own.</p>
-            {owner && onChooseFolder && !s.turns.length && <button type="button" className="link-button panel-add" onClick={onChooseFolder}><UiIcon name="folder" size={12}/>Choose a folder</button>}</>}
+          : <><p className="panel-quiet">{tr('chat-details.noFolderYetAChat')}</p>
+            {owner && onChooseFolder && !s.turns.length && <button type="button" className="link-button panel-add" onClick={onChooseFolder}><UiIcon name="folder" size={12}/>{tr('chat-details.chooseAFolder')}</button>}</>}
         {project?.folders?.map(f => { const save = (folders: typeof f[]) => void controller.editProject(project.id, { name: project.name, folder: project.folder ?? '', repoUrl: project.repoUrl ?? '', folders });
           const remove = () => save((project.folders ?? []).filter(x => x.path !== f.path));
           const access = () => save((project.folders ?? []).map(x => (x.path === f.path ? { ...x, write: !x.write } : x)));
           return <Row key={f.path} icon="folder" name={f.path} sub={`Added${f.addedBy ? ` by ${nameOf(f.addedBy)}, allowed by you` : ''} · ${f.write ? 'read and write' : 'read only'}`} ltr onMenu={menu.at}
-            items={[...folderItems(f.path), ...(owner ? ['sep' as const, { label: f.write ? 'Make read only' : 'Allow writing', icon: 'pencil' as const, run: access }, { label: 'Remove from this chat', icon: 'trash' as const, run: remove }] : [])]}
-            end={owner ? <button type="button" className="link-button" title="Remove this added folder (the files stay)" onClick={remove}>Remove</button> : undefined}/>; })}
-        {folderAsks.map(a => <Row key={a.id} icon="folder" name={a.path} ltr sub={`${a.who} asks to add it · waits for you`} onMenu={menu.at} items={[{ label: 'Copy path', icon: 'copy', run: () => copy(a.path) }]}
-          end={onReviewAsk ? <button type="button" className="link-button" onClick={() => onReviewAsk(a.id)}>Review</button> : undefined}/>)}
-        {owner && onContinue && s.activeId && s.turns.length > 0 && <button type="button" className="link-button panel-add" onClick={onContinue}><UiIcon name="folder" size={12}/>Continue in another folder…</button>}
+            items={[...folderItems(f.path), ...(owner ? ['sep' as const, { label: f.write ? tr('chat-details.makeReadOnly') : tr('chat-details.allowWriting'), icon: 'pencil' as const, run: access }, { label: tr('chat-details.removeFromThisChat'), icon: 'trash' as const, run: remove }] : [])]}
+            end={owner ? <button type="button" className="link-button" title={tr('chat-details.removeThisAddedFolderThe')} onClick={remove}>{tr('chat-details.remove')}</button> : undefined}/>; })}
+        {folderAsks.map(a => <Row key={a.id} icon="folder" name={a.path} ltr sub={`${a.who} asks to add it · waits for you`} onMenu={menu.at} items={[{ label: tr('chat-details.copyPath'), icon: 'copy', run: () => copy(a.path) }]}
+          end={onReviewAsk ? <button type="button" className="link-button" onClick={() => onReviewAsk(a.id)}>{tr('chat-details.review')}</button> : undefined}/>)}
+        {owner && onContinue && s.activeId && s.turns.length > 0 && <button type="button" className="link-button panel-add" onClick={onContinue}><UiIcon name="folder" size={12}/>{tr('chat-details.continueInAnotherFolder')}</button>}
         {live.schedule ? <Row icon="clock" name={scheduleWords(live.schedule)} sub={live.schedule.paused ? 'Schedule · paused' : `Schedule · next ${new Date(live.schedule.nextRun).toLocaleString('en', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}`}
-          onMenu={menu.at} items={owner ? [{ label: 'Change…', icon: 'pencil', run: onSchedule }, { label: live.schedule.paused ? 'Resume' : 'Pause', icon: live.schedule.paused ? 'play' : 'pause', run: () => void pause(!live.schedule!.paused) }] : undefined}
-          end={owner ? <span className="panel-end"><button type="button" className="link-button" onClick={onSchedule}>Change</button> <button type="button" className="link-button" onClick={() => void pause(!live.schedule!.paused)}>{live.schedule.paused ? 'Resume' : 'Pause'}</button></span> : undefined}/>
-          : owner && s.activeId ? <button type="button" className="link-button panel-add" onClick={onSchedule}><UiIcon name="clock" size={12}/>Run this chat on a schedule…</button> : null}
+          onMenu={menu.at} items={owner ? [{ label: tr('chat-details.change'), icon: 'pencil', run: onSchedule }, { label: live.schedule.paused ? tr('chat-details.resume') : tr('chat-details.pause'), icon: live.schedule.paused ? 'play' : 'pause', run: () => void pause(!live.schedule!.paused) }] : undefined}
+          end={owner ? <span className="panel-end"><button type="button" className="link-button" onClick={onSchedule}>{tr('chat-details.change2')}</button> <button type="button" className="link-button" onClick={() => void pause(!live.schedule!.paused)}>{live.schedule.paused ? tr('chat-details.resume') : tr('chat-details.pause')}</button></span> : undefined}/>
+          : owner && s.activeId ? <button type="button" className="link-button panel-add" onClick={onSchedule}><UiIcon name="clock" size={12}/>{tr('chat-details.runThisChatOnA')}</button> : null}
       </>, more: placeExtra },
-    team: { has: writers.length > 0 || !!running || live.team.length > 0 || live.apps.length > 0 || subs.length > 0, summary: working.length ? `${working.length} working` : waits ? `${waits} waits for you` : teamTitle, tone: working.length ? 'work' : waits ? 'needs' : undefined,
+    team: { has: writers.length > 0 || !!running || live.team.length > 0 || live.apps.length > 0 || subs.length > 0, summary: working.length ? tr('chat-details.countWorking', { n: String(working.length) }) : waits ? tr('chat-details.waitsForYou', { waits: String(waits) }) : teamTitle, tone: working.length ? 'work' : waits ? 'needs' : undefined,
       side: <small className="details-sum">{teamTitle}</small>,
       body: <>
-        <Row face={lead} badge={modelApp(leadModel)} name={lead} sub={<>Leads · {answers(leadModel)}{leadModel === s.model ? answersLabel(s.model, s.models, s.thinking).slice(answersLabel(s.model, s.models, 'normal').length) : ''}</>} end={running && !running.agentId ? <span className="panel-end">{running.startedAt ? elapsed(new Date(running.startedAt).toISOString(), now) : ''} <StopButton onStop={onStop}/></span> : <span className="panel-end">{running ? 'Working' : 'Ready'}</span>}
-          onMenu={menu.at} items={[...(running ? [{ label: 'Stop', icon: 'stop' as const, run: onStop }] : []), { label: 'Copy name', icon: 'copy', run: () => copy(lead) }]}/>
+        <Row face={lead} badge={modelApp(leadModel)} name={lead} sub={<>{trn('chat-details.leads', { answers: answers(leadModel) })}{leadModel === s.model ? answersLabel(s.model, s.models, s.thinking).slice(answersLabel(s.model, s.models, 'normal').length) : ''}</>} end={running && !running.agentId ? <span className="panel-end">{running.startedAt ? elapsed(new Date(running.startedAt).toISOString(), now) : ''} <StopButton onStop={onStop}/></span> : <span className="panel-end">{running ? tr('chat-details.working') : tr('chat-details.ready')}</span>}
+          onMenu={menu.at} items={[...(running ? [{ label: tr('chat-details.stop'), icon: 'stop' as const, run: onStop }] : []), { label: tr('chat-details.copyName'), icon: 'copy', run: () => copy(lead) }]}/>
         {writers.filter(w => w && w !== (conv?.agentId ?? '')).map(w => <Row key={w} face={nameOf(w)} name={nameOf(w)} sub="Wrote a reply here" end={running?.agentId === w ? <StopButton onStop={onStop}/> : undefined}
-          onMenu={menu.at} items={[...(running?.agentId === w ? [{ label: 'Stop', icon: 'stop' as const, run: onStop }] : []), { label: 'Copy name', icon: 'copy', run: () => copy(nameOf(w)) }]}/>)}
-        {live.team.slice(0, more.has('team') ? 50 : 3).map((d, i) => <Row key={`${d.agentId}-${i}`} face={d.agentName} badge={modelApp(d.model)} name={d.agentName} sub={<>Handed a part · {answers(d.model)}{signedOut(d.model) ? ' · not signed in' : ''}</>} indent
-          onMenu={menu.at} items={[...(d.status === 'started' ? [{ label: 'Stop', icon: 'stop' as const, run: onStop }] : []), { label: 'Copy name', icon: 'copy', run: () => copy(d.agentName) }]}
-          end={d.status === 'started' ? <span className="panel-end">{elapsed(d.at, now)} <StopButton onStop={onStop}/></span> : signedOut(d.model) && onSignIn ? <button type="button" className="link-button" title="Sign in to this app in Settings › Replies" onClick={onSignIn}>Sign in…</button> : <span className="panel-end" data-tone={d.status === 'waiting_approval' ? 'needs' : d.status === 'failed' ? 'error' : undefined}>{d.status === 'waiting_approval' && <span className="details-needs-dot" aria-hidden="true"/>}{d.status === 'answered' ? 'Done' : d.status === 'waiting_approval' ? 'Waits for you' : d.status === 'failed' ? 'Failed' : ''}</span>}/>)}
+          onMenu={menu.at} items={[...(running?.agentId === w ? [{ label: tr('chat-details.stop'), icon: 'stop' as const, run: onStop }] : []), { label: tr('chat-details.copyName'), icon: 'copy', run: () => copy(nameOf(w)) }]}/>)}
+        {live.team.slice(0, more.has('team') ? 50 : 3).map((d, i) => <Row key={`${d.agentId}-${i}`} face={d.agentName} badge={modelApp(d.model)} name={d.agentName} sub={<>{trn('chat-details.handedAPart', { answers: answers(d.model) })}{signedOut(d.model) ? tr('chat-details.notSignedIn') : ''}</>} indent
+          onMenu={menu.at} items={[...(d.status === 'started' ? [{ label: tr('chat-details.stop'), icon: 'stop' as const, run: onStop }] : []), { label: tr('chat-details.copyName'), icon: 'copy', run: () => copy(d.agentName) }]}
+          end={d.status === 'started' ? <span className="panel-end">{elapsed(d.at, now)} <StopButton onStop={onStop}/></span> : signedOut(d.model) && onSignIn ? <button type="button" className="link-button" title={tr('chat-details.signInToThisApp')} onClick={onSignIn}>{tr('chat-details.signIn')}</button> : <span className="panel-end" data-tone={d.status === 'waiting_approval' ? 'needs' : d.status === 'failed' ? 'error' : undefined}>{d.status === 'waiting_approval' && <span className="details-needs-dot" aria-hidden="true"/>}{d.status === 'answered' ? tr('chat-details.done') : d.status === 'waiting_approval' ? tr('chat-details.waitsForYou2') : d.status === 'failed' ? tr('chat-details.failed') : ''}</span>}/>)}
         {live.apps.map(a => <Row key={a.id} icon="terminal" name={a.app} indent sub={[a.agentName ? `Working for ${a.agentName}` : 'Working', a.about].filter(Boolean).join(' · ')}
-          onMenu={menu.at} items={[{ label: `Stop ${a.app}`, icon: 'stop', run: () => stopApp(a.id) }]}
-          end={<span className="panel-end">{elapsed(a.startedAt, now)} <button type="button" className="row-tool details-stop" aria-label={`Stop ${a.app}`} title={`Stop ${a.app} (only this part)`} onClick={() => stopApp(a.id)}><UiIcon name="stop" size={10}/></button></span>}/>)}
+          onMenu={menu.at} items={[{ label: tr('chat-details.stop2', { app: String(a.app) }), icon: 'stop', run: () => stopApp(a.id) }]}
+          end={<span className="panel-end">{elapsed(a.startedAt, now)} <button type="button" className="row-tool details-stop" aria-label={tr('chat-details.stop2', { app: String(a.app) })} title={tr('chat-details.stopOnlyThisPart', { app: String(a.app) })} onClick={() => stopApp(a.id)}><UiIcon name="stop" size={10}/></button></span>}/>)}
         {/* CHAT-ORCH-01 (LW4 §5): this chat's sub-sessions, live; select one to open it. */}
-        {subs.length > 0 && <p className="fine-print details-subs">Sessions · {subs.length}</p>}
+        {subs.length > 0 && <p className="fine-print details-subs">{trn('chat-details.sessions', { length: subs.length })}</p>}
         {subs.slice(0, 8).map(c => <Row key={c.id} face={nameOf(c.agentId ?? '')} name={c.title || 'Session'} indent sub={`${nameOf(c.agentId ?? '')} · ${c.waiting ? 'Needs you' : c.running ? 'Working' : 'Done'}`} tone={c.waiting ? 'needs' : undefined} onClick={() => void controller.open(c.id)}
-          end={c.running ? <button type="button" className="row-tool details-stop" aria-label={`Stop ${c.title || 'the session'}`} title="Stop this session (what it did is kept)" onClick={e => { e.stopPropagation(); void controller.stopChat(c.id); }}><UiIcon name="stop" size={10}/></button> : undefined}/>)}
+          end={c.running ? <button type="button" className="row-tool details-stop" aria-label={tr('chat-details.stop3', { value: String(c.title || 'the session') })} title={tr('chat-details.stopThisSessionWhatIt')} onClick={e => { e.stopPropagation(); void controller.stopChat(c.id); }}><UiIcon name="stop" size={10}/></button> : undefined}/>)}
       </>, more: live.team.length > 3 && !more.has('team') ? <ShowMore n={live.team.length - 3} onClick={() => setMore(new Set([...more, 'team']))}/> : undefined },
     results: { has: changed > 0 || outputs.length > 0 || !!resultsExtra, summary: changed ? `+${s.git?.added ?? 0} −${s.git?.removed ?? 0}` : `${outputs.length} ${outputs.length === 1 ? 'file' : 'files'}`,
-      side: changed ? <button type="button" className="link-button" onClick={() => onOpenPane('changes')}>Review</button> : undefined,
+      side: changed ? <button type="button" className="link-button" onClick={() => onOpenPane('changes')}>{tr('chat-details.review')}</button> : undefined,
       body: <>
         {changed > 0 && <Row icon="diff" name={`${changed} ${changed === 1 ? 'file' : 'files'} changed`} sub={`${s.git?.branch ?? 'Working folder'} · not committed`} end={<span className="panel-end"><span className="plus">+{s.git?.added ?? 0}</span> <span className="minus">−{s.git?.removed ?? 0}</span></span>} onClick={() => onOpenPane('changes')}
-          onMenu={menu.at} items={[{ label: 'Review changes', icon: 'diff', run: () => onOpenPane('changes') }, ...(undoId ? [{ label: 'Undo these changes', icon: 'undo' as const, run: () => void undo() }] : [])]}/>}
-        {changed > 0 && undoId && <button type="button" className="link-button panel-add" title="Puts back the files as they were before the last reply that changed them" onClick={() => void undo()}><UiIcon name="undo" size={12}/>Undo these changes</button>}
+          onMenu={menu.at} items={[{ label: tr('chat-details.reviewChanges'), icon: 'diff', run: () => onOpenPane('changes') }, ...(undoId ? [{ label: tr('chat-details.undoTheseChanges'), icon: 'undo' as const, run: () => void undo() }] : [])]}/>}
+        {changed > 0 && undoId && <button type="button" className="link-button panel-add" title={tr('chat-details.putsBackTheFilesAs')} onClick={() => void undo()}><UiIcon name="undo" size={12}/>{tr('chat-details.undoTheseChanges')}</button>}
         {outputs.slice(-(more.has('results') ? 50 : 3)).reverse().map(o => <Row key={o.path} icon={o.kind === 'edit' ? 'pencil' : 'file'} name={o.path.split('/').at(-1) ?? o.path} sub={o.kind === 'edit' ? 'Changed here' : 'Made in this chat'} onClick={() => onOpenPane('files', o.path)}
-          onMenu={menu.at} items={[{ label: 'Open in Files', icon: 'folder', run: () => onOpenPane('files', o.path) }, { label: 'Copy path', icon: 'copy', run: () => copy(o.path) }]}/>)}
+          onMenu={menu.at} items={[{ label: tr('chat-details.openInFiles'), icon: 'folder', run: () => onOpenPane('files', o.path) }, { label: tr('chat-details.copyPath'), icon: 'copy', run: () => copy(o.path) }]}/>)}
         {resultsExtra}
       </>, more: outputs.length > 3 && !more.has('results') ? <ShowMore n={outputs.length - 3} onClick={() => setMore(new Set([...more, 'results']))}/> : undefined },
-    memory: { has: !!memoryCard || !!trace, summary: trace?.items?.length ? `${trace.items.length} used` : '',
-      side: onOpenMemory ? <button type="button" className="link-button" onClick={onOpenMemory}>Open Memory</button> : undefined,
+    memory: { has: !!memoryCard || !!trace, summary: trace?.items?.length ? tr('chat-details.countUsed', { n: String(trace.items.length) }) : '',
+      side: onOpenMemory ? <button type="button" className="link-button" onClick={onOpenMemory}>{tr('chat-details.openMemory')}</button> : undefined,
       body: <>{trace && recall ? <ContextCard trace={trace} c={recall}/> : null}{memoryCard}</> },
-    mcp: { has: conns.length > 0, summary: conns.some(c => c.needsYou) ? `${conns.filter(c => c.needsYou).length} needs you` : `${conns.length} on`, tone: conns.some(c => c.needsYou) ? 'needs' : undefined,
-      side: onSettings ? <button type="button" className="link-button" onClick={onSettings}><UiIcon name="plus" size={11}/>Add</button> : undefined,
+    mcp: { has: conns.length > 0, summary: conns.some(c => c.needsYou) ? tr('chat-details.needsYou', { length: String(conns.filter(c => c.needsYou).length) }) : tr('chat-details.countOn', { n: String(conns.length) }), tone: conns.some(c => c.needsYou) ? 'needs' : undefined,
+      side: onSettings ? <button type="button" className="link-button" onClick={onSettings}><UiIcon name="plus" size={11}/>{tr('chat-details.add')}</button> : undefined,
       // CH8: each connection with its real mark (vendored, never loaded from the internet) and an amber dot when it needs you.
-      body: <><p className="fine-print details-mcp-who">The connections {lead} may use</p>{conns.slice(0, 3).map(c => <Row key={c.id} icon="tool" logo={serviceMark(c.name) ? <ServiceLogo id={c.name} size={13}/> : undefined} name={c.name} sub={c.needsYou ? 'Needs you' : c.about || 'On'} tone={c.needsYou ? 'needs' : undefined}
-        onMenu={onSettings ? menu.at : undefined} items={onSettings ? [{ label: 'Open in Settings', icon: 'gear', run: onSettings }] : undefined}
-        end={c.needsYou ? <span className="details-needs-dot" aria-label="Needs you"/> : undefined}/>)}</>,
-      more: onSettings ? <button type="button" className="link-button panel-more" onClick={onSettings}>{conns.length > 3 ? `View all (${conns.length}) in Settings` : 'View all in Settings'}</button> : undefined },
+      body: <><p className="fine-print details-mcp-who">{trn('chat-details.theConnectionsMayUse', { lead: lead })}</p>{conns.slice(0, 3).map(c => <Row key={c.id} icon="tool" logo={serviceMark(c.name) ? <ServiceLogo id={c.name} size={13}/> : undefined} name={c.name} sub={c.needsYou ? 'Needs you' : c.about || 'On'} tone={c.needsYou ? 'needs' : undefined}
+        onMenu={onSettings ? menu.at : undefined} items={onSettings ? [{ label: tr('chat-details.openInSettings'), icon: 'gear', run: onSettings }] : undefined}
+        end={c.needsYou ? <span className="details-needs-dot" aria-label={tr('chat-details.needsYou2')}/> : undefined}/>)}</>,
+      more: onSettings ? <button type="button" className="link-button panel-more" onClick={onSettings}>{conns.length > 3 ? tr('chat-details.viewAllInSettings', { length: String(conns.length) }) : tr('chat-details.viewAllInSettings2')}</button> : undefined },
   };
   const shown = prefs.order.filter(id => parts[id].has);
   // CH8c: a rail icon opens the panel at its part (unfolded, in view).
@@ -270,41 +271,41 @@ export function ChatDetails({ controller, client, recall, memoryCard, face, plac
   }, [focusPart?.n]);
   const fold = (id: PanelPart) => setPrefs({ ...prefs, folded: prefs.folded.includes(id) ? prefs.folded.filter(x => x !== id) : [...prefs.folded, id] });
   const headerItems: MenuItem[] = [
-    { label: 'Fold all', icon: 'chevron', run: () => setPrefs({ ...prefs, folded: [...PANEL_PARTS.map(p => p.id)] }) },
-    { label: 'Open all', icon: 'chevron', run: () => setPrefs({ ...prefs, folded: [] }) },
-    { label: 'Reset order', icon: 'undo', run: () => setPrefs({ ...prefs, order: DEFAULT_PANEL.order }) },
+    { label: tr('chat-details.foldAll'), icon: 'chevron', run: () => setPrefs({ ...prefs, folded: [...PANEL_PARTS.map(p => p.id)] }) },
+    { label: tr('chat-details.openAll'), icon: 'chevron', run: () => setPrefs({ ...prefs, folded: [] }) },
+    { label: tr('chat-details.resetOrder'), icon: 'undo', run: () => setPrefs({ ...prefs, order: DEFAULT_PANEL.order }) },
   ];
   const headerKey = (e: ReactKeyboardEvent, id: PanelPart) => {
     if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); setPrefs({ ...prefs, order: movePart(prefs.order, id, e.key === 'ArrowUp' ? -1 : 1) }); }
     else if (e.key === ' ') { e.preventDefault(); fold(id); }
     else if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') menu.at(e, headerItems);
   };
-  return <aside className="chat-panel chat-details" aria-label="Conversation details" onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
+  return <aside className="chat-panel chat-details" aria-label={tr('chat-details.conversationDetails')} onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
     {switcher}
     {face}
     <div className="details-status" role="status">
-      <button type="button" className="details-context" aria-expanded={byModel} title="Tokens by model" onClick={() => setByModel(v => !v)}>
-        <span className="details-context-line">Context<b>{ctx === null ? '—' : `${ctx}%`}</b></span>
-        {tokens > 0 && <small>{kTokens(tokens)} tokens · by model ›</small>}
-        <meter min={0} max={100} value={ctx ?? 0} aria-label="How full this chat is"/></button>
+      <button type="button" className="details-context" aria-expanded={byModel} title={tr('chat-details.tokensByModel')} onClick={() => setByModel(v => !v)}>
+        <span className="details-context-line">{tr('chat-details.context')}<b>{ctx === null ? '—' : `${ctx}%`}</b></span>
+        {tokens > 0 && <small>{trn('chat-details.tokensByModel2', { kTokens: kTokens(tokens) })}</small>}
+        <meter min={0} max={100} value={ctx ?? 0} aria-label={tr('chat-details.howFullThisChatIs')}/></button>
       <span className="details-divider" aria-hidden="true"/>
-      <span className="details-who">{working.length ? <><Faces names={working}/>{working.length} working</> : waits ? <span className="details-waits">{waits} {waits === 1 ? 'waits' : 'wait'} for you</span> : <>Ready</>}</span>
+      <span className="details-who">{working.length ? <><Faces names={working}/>{working.length} working</> : waits ? <span className="details-waits">{waits} {waits === 1 ? 'waits' : 'wait'} {tr('chat-details.forYou')}</span> : <>{tr('chat-details.ready')}</>}</span>
     </div>
-    {used.length > 0 && <div className="details-models" aria-label="Models in this chat">
-      <span className="details-models-name">Models</span>
+    {used.length > 0 && <div className="details-models" aria-label={tr('chat-details.modelsInThisChat')}>
+      <span className="details-models-name">{tr('chat-details.models')}</span>
       {used.map(u => <span key={u.app.id} className="details-model-anchor" onMouseEnter={() => setCard(u.app.id)} onMouseLeave={() => setCard(c => c === u.app.id ? null : c)}>
         <button type="button" className="details-model" aria-describedby={card === u.app.id ? 'details-model-card' : undefined} aria-label={`${u.app.name}: ${u.agents.length} ${u.agents.length === 1 ? 'agent' : 'agents'}`}
           onFocus={() => setCard(u.app.id)} onBlur={() => setCard(c => c === u.app.id ? null : c)} onKeyDown={e => { if (e.key === 'Escape' && card) { e.stopPropagation(); setCard(null); } }} onClick={() => { setCard(null); setByModel(true); }}>
           <AppMark app={u.app} size={12}/>{u.agents.length}</button>
         {card === u.app.id && <span className="details-model-card" id="details-model-card" role="tooltip">
           <b><AppMark app={u.app} size={12}/>{[...new Set(u.agents.map(a => a.label))].join(', ')}</b>
-          <span>Used by {u.agents.map(a => a.name).join(', ')}</span>
-          {u.tokens > 0 && <span>{kTokens(u.tokens)} tokens{u.app.id === 'local' ? ' · free' : ''}</span>}
-          <small>Click to see it in Context.</small></span>}
+          <span>{tr('chat-details.usedBy')} {u.agents.map(a => a.name).join(', ')}</span>
+          {u.tokens > 0 && <span>{kTokens(u.tokens)} tokens{u.app.id === 'local' ? tr('chat-details.free') : ''}</span>}
+          <small>{tr('chat-details.clickToSeeItIn')}</small></span>}
       </span>)}
     </div>}
-    {byModel && <div className="details-usage">{live.usage.length ? live.usage.map(u => <div key={u.model}><span>{answers(u.model)}</span><span>{kTokens(u.tokensIn + u.tokensOut)}{localModel(u.model) ? ' · free' : ''}</span></div>) : <p className="panel-quiet">Tokens show here after the first reply.</p>}</div>}
-    {shown.length === 1 && !s.turns.length && <p className="panel-quiet">Work, files and helpers show here while the team works.</p>}
+    {byModel && <div className="details-usage">{live.usage.length ? live.usage.map(u => <div key={u.model}><span>{answers(u.model)}</span><span>{kTokens(u.tokensIn + u.tokensOut)}{localModel(u.model) ? tr('chat-details.free') : ''}</span></div>) : <p className="panel-quiet">{tr('chat-details.tokensShowHereAfterThe')}</p>}</div>}
+    {shown.length === 1 && !s.turns.length && <p className="panel-quiet">{tr('chat-details.workFilesAndHelpersShow')}</p>}
     {shown.map(id => {
       const p = parts[id], meta = PANEL_PARTS.find(x => x.id === id)!, folded = prefs.folded.includes(id);
       return <section key={id} className="details-part" data-part={id} aria-label={meta.name} data-drag={drag === id || undefined}
@@ -312,10 +313,10 @@ export function ChatDetails({ controller, client, recall, memoryCard, face, plac
         onDrop={() => { setDrag(null); setPrefs(prefs); }}>
         <header className="details-head" draggable onDragStart={() => setDrag(id)} onDragEnd={() => { setDrag(null); setPrefs(prefs); }}
           onContextMenu={(e: ReactMouseEvent) => menu.at(e, headerItems)}>
-          <button type="button" className="details-fold" aria-expanded={!folded} onClick={() => fold(id)} onKeyDown={e => headerKey(e, id)} title="Fold or open (Space) · move (⌥↑ ⌥↓)">
+          <button type="button" className="details-fold" aria-expanded={!folded} onClick={() => fold(id)} onKeyDown={e => headerKey(e, id)} title={tr('chat-details.foldOrOpenSpaceMove')}>
             <span className="chat-project-chevron" data-open={!folded || undefined}><UiIcon name="chevron" size={11}/></span>{meta.name}</button>
           {folded ? <small className="details-sum" data-tone={p.tone}>{p.summary}</small> : p.side}
-          <span className="details-grip" aria-hidden="true" title="Drag to move"><UiIcon name="grip" size={12}/></span>
+          <span className="details-grip" aria-hidden="true" title={tr('chat-details.dragToMove')}><UiIcon name="grip" size={12}/></span>
         </header>
         {!folded && <div className="details-body">{p.body}{p.more}</div>}
       </section>;
@@ -344,13 +345,13 @@ export function DetailsRail({ controller, client, onOpen }: { controller: Conver
     return () => { on = false; };
   }, [client, owner, s.activeId]);
   const items: { id: PanelPart; dot?: 'work' | 'needs'; label: string }[] = [
-    { id: 'place', label: `Place${project?.folder ? ` · ${project.name}` : ''}` },
-    ...(s.turns.length ? [{ id: 'team' as const, label: running ? 'Team · working' : 'Team', dot: running ? 'work' as const : conv?.waiting ? 'needs' as const : undefined }] : []),
-    ...((s.git?.files ?? 0) > 0 || turnOutputs(s.turns).length ? [{ id: 'results' as const, label: 'Results' }] : []),
-    ...(s.turns.some(t => t.role === 'assistant') ? [{ id: 'memory' as const, label: 'From memory' }] : []),
-    ...(conns.on ? [{ id: 'mcp' as const, label: conns.needs ? 'MCP connections · needs you' : 'MCP connections', dot: conns.needs ? 'needs' as const : undefined }] : []),
+    { id: 'place', label: tr('chat-details.place', { value: String(project?.folder ? ` · ${project.name}` : '') }) },
+    ...(s.turns.length ? [{ id: 'team' as const, label: running ? tr('chat-details.teamWorking') : tr('chat-details.team'), dot: running ? 'work' as const : conv?.waiting ? 'needs' as const : undefined }] : []),
+    ...((s.git?.files ?? 0) > 0 || turnOutputs(s.turns).length ? [{ id: 'results' as const, label: tr('chat-details.results') }] : []),
+    ...(s.turns.some(t => t.role === 'assistant') ? [{ id: 'memory' as const, label: tr('chat-details.fromMemory') }] : []),
+    ...(conns.on ? [{ id: 'mcp' as const, label: conns.needs ? tr('chat-details.mcpConnectionsNeedsYou') : tr('chat-details.mcpConnections'), dot: conns.needs ? 'needs' as const : undefined }] : []),
   ];
-  return <nav className="details-rail" aria-label="Side panel (hidden)">
+  return <nav className="details-rail" aria-label={tr('chat-details.sidePanelHidden')}>
     {items.map(i => <button key={i.id} type="button" className="row-tool" aria-label={i.label} title={`${i.label} (⌥⌘I)`} onClick={() => onOpen(i.id)}>
       <UiIcon name={PANEL_PARTS.find(p => p.id === i.id)!.icon} size={14}/>{i.dot && <span className="details-rail-dot" data-tone={i.dot}/>}</button>)}
   </nav>;
@@ -366,6 +367,6 @@ function Row({ icon, logo, face, badge, name, sub, end, onClick, indent, ltr, to
       onKeyDown={context && onMenu && items ? e => { if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') onMenu(e, items); } : undefined}>{inner}</button>
     : <div className="details-row" data-indent={indent || undefined} onContextMenu={context}>{inner}</div>;
 }
-function StopButton({ onStop }: { onStop: () => void }) { return <button type="button" className="row-tool details-stop" aria-label="Stop" title="Stop (also stops the helpers it handed work to)" onClick={onStop}><UiIcon name="stop" size={10}/></button>; }
-function ShowMore({ n, onClick }: { n: number; onClick: () => void }) { return <button type="button" className="link-button panel-more" onClick={onClick}>Show {n} more</button>; }
+function StopButton({ onStop }: { onStop: () => void }) { return <button type="button" className="row-tool details-stop" aria-label={tr('chat-details.stop')} title={tr('chat-details.stopAlsoStopsTheHelpers')} onClick={onStop}><UiIcon name="stop" size={10}/></button>; }
+function ShowMore({ n, onClick }: { n: number; onClick: () => void }) { return <button type="button" className="link-button panel-more" onClick={onClick}>{trn('chat-details.showMore', { n: n })}</button>; }
 function Faces({ names }: { names: readonly string[] }) { return <span className="details-faces" aria-hidden="true">{names.slice(0, 3).map((n, i) => <AgentFace key={i} className="composer-face" name={n} size={24}/>)}</span>; }

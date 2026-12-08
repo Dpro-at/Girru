@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import type { SessionClient } from './session';
 import type { ComputerOverview } from './computer-contract.js';
 import { UiIcon } from './ui-icons';
+import { tr } from './i18n';
 const Computers = createContext<ComputerOverview | null>(null);
 /** The answer when this installation has no computer account yet. */
 const NOT_SET_UP: ComputerOverview = { testOnly: false, configured: false, productionEnrollment: { enabled: false, reason: 'not_set_up' }, self: null, devices: [], attempts: [], dispatchOptions: [] };
@@ -30,7 +31,7 @@ catch {
 export function ComputerExecutionBadge({ sessionId, runId,cardId }: {
     sessionId?: string | null;cardId?:string|null;
     runId?: string | null;
-}) { const view = useContext(Computers); const a = view?.attempts.find(a => sessionId && (a.sessionId === sessionId||a.sourceSessionId===sessionId)||cardId&&(a.sourceCardId===cardId||a.targetCardId===cardId)|| runId && a.runId === runId); return a ? <small className="computer-execution" title={`From ${a.sourceName}. ${a.detail}`}><UiIcon name="screen" size={12}/>{a.targetName} · {a.statusLabel}</small> : null; }
+}) { const view = useContext(Computers); const a = view?.attempts.find(a => sessionId && (a.sessionId === sessionId||a.sourceSessionId===sessionId)||cardId&&(a.sourceCardId===cardId||a.targetCardId===cardId)|| runId && a.runId === runId); return a ? <small className="computer-execution" title={tr('computer.from2', { sourceName: String(a.sourceName), detail: String(a.detail) })}><UiIcon name="screen" size={12}/>{a.targetName} · {a.statusLabel}</small> : null; }
 export function useComputerOverview(){return useContext(Computers);}
 /** Plain words for a computer's state (one word per thing: Computer, never device). */
 export function computerStateLabel(state:string){return ({available:'Free',busy:'Working',paused:'Not taking tasks',offline:'Off',unknown:'Can’t reach it',revoked:'Forgotten',pending:'Waiting to be added'} as Record<string,string>)[state]??state;}
@@ -51,7 +52,7 @@ export function ComputerCardStatus({cardId, sessionId}: {cardId?: string | null;
   const done = steps.filter(s => s.state === 'done').length;
   const words = a.state === 'completed' ? `Done on ${a.targetName}` : a.state === 'waiting_approval' ? `${a.targetName} · waiting for Allow` : a.state === 'scheduled' ? `${a.targetName} · later` : ['running', 'accepted'].includes(a.state) ? `${a.targetName}${now ? ` · ${now.toLowerCase()}` : ' · running'}` : ['cancelled', 'unknown', 'blocked'].includes(a.state) ? `${a.targetName} · stopped` : `${a.targetName} · ${a.statusLabel.toLowerCase()}`;
   const running = ['running', 'accepted'].includes(a.state);
-  return <span className={`computer-card-status is-${a.state}`} title={`Runs on ${a.targetName} · sent by ${a.sourceName}`}>
+  return <span className={`computer-card-status is-${a.state}`} title={tr('computer.runsOnSentBy', { targetName: String(a.targetName), sourceName: String(a.sourceName) })}>
     <span className="computer-card-line"><UiIcon name={a.state === 'completed' ? 'check' : 'screen'} size={13}/>{words}</span>
     {running && <span className="computer-card-bar"><i style={{width: `${steps.length ? Math.max(8, Math.round(done / steps.length * 100)) : 30}%`}}/></span>}
   </span>;

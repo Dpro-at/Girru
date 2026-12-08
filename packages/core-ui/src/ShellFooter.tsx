@@ -5,6 +5,7 @@ import {ContextMenu,useMenu} from './desktop-ui';
 import type {MenuItem} from './desktop-ui';
 import {footerSections} from './footer-prefs';
 import type {FooterController,FooterSection} from './footer-prefs';
+import { tr } from './i18n';
 
 /** `parent`: the section this one is a place of (Skills → Agents); it lights up while this one is hidden. */
 export type FooterEntry={available:boolean;current:boolean;run:()=>void;badge?:string;parent?:FooterSection};
@@ -37,26 +38,26 @@ export function ShellFooter({controller,entries,status,extra,settingsCurrent,set
  useLayoutEffect(()=>{if(!prefs.iconsOnly)setCompact(false);},[prefs.iconsOnly]);
  const iconsOnly=prefs.iconsOnly||compact;
  const items=():MenuItem[]=>[
-  ...prefs.order.filter(id=>entries[id].available).map((id):MenuItem=>{return {label:footerSections[id].label+(entries[id].current?' — you are here':''),icon:footerSections[id].icon,checked:!prefs.hidden.includes(id),disabled:entries[id].current,shortcut:keyOf(id),run:()=>controller.toggle(id)};}),
+  ...prefs.order.filter(id=>entries[id].available).map((id):MenuItem=>{return {label:entries[id].current?tr('shell.youAreHere', { label: String(footerSections[id].label) }):footerSections[id].label,icon:footerSections[id].icon,checked:!prefs.hidden.includes(id),disabled:entries[id].current,shortcut:keyOf(id),run:()=>controller.toggle(id)};}),
   'sep',
-  {label:'Icons only',checked:prefs.iconsOnly,run:()=>void controller.change({iconsOnly:!prefs.iconsOnly},prefs.iconsOnly?'Names shown':'Icons only')},
+  {label:tr('shell.iconsOnly'),checked:prefs.iconsOnly,run:()=>void controller.change({iconsOnly:!prefs.iconsOnly},prefs.iconsOnly?'Names shown':'Icons only')},
   'sep',
-  {label:'Customize footer…',icon:'gear',run:onCustomize},
+  {label:tr('shell.customizeFooter'),icon:'gear',run:onCustomize},
  ];
  return <footer className="statusbar shell-footer" data-icons-only={iconsOnly||undefined} onContextMenu={e=>at(e,items())}>
   <span className="statusbar-group" ref={groupRef}>
    {status}
    {shown.map(id=>{const e=entries[id],s=footerSections[id];return <button key={id} type="button" className="status-item" draggable aria-current={lit(id)?'page':undefined} data-dragging={dragging===id||undefined}
-    title={s.label+(keyOf(id)?` (${keyOf(id)})`:'')} aria-label={s.label+(e.badge?`, ${e.badge} waiting`:'')} onClick={e.run}
+    title={s.label+(keyOf(id)?` (${keyOf(id)})`:'')} aria-label={e.badge?tr('shell.labelWaiting', { label: String(s.label), badge: String(e.badge) }):s.label} onClick={e.run}
     onDragStart={ev=>{setDragging(id);ev.dataTransfer.effectAllowed='move';ev.dataTransfer.setData('text/plain',id);}} onDragEnd={()=>setDragging(null)}
     onDragOver={ev=>{if(dragging&&dragging!==id){ev.preventDefault();ev.dataTransfer.dropEffect='move';}}} onDrop={ev=>{ev.preventDefault();if(dragging)controller.move(dragging,id);setDragging(null);}}>
     <UiIcon name={s.icon} size={14}/>{!iconsOnly&&<span>{s.label}</span>}{e.badge&&<span className="footer-badge">{e.badge}</span>}</button>;})}
   </span>
   <span className="statusbar-group">
-   {notice&&<span className="status-item footer-notice" role="status">{notice}{undo&&<button type="button" className="link-button" onClick={()=>controller.undo()}>Undo</button>}</span>}
+   {notice&&<span className="status-item footer-notice" role="status">{notice}{undo&&<button type="button" className="link-button" onClick={()=>controller.undo()}>{tr('shell.undo')}</button>}</span>}
    {extra}
-   <button type="button" className="status-item footer-more" aria-label="Choose what the footer shows" title="Choose what the footer shows (right-click works too)" onClick={e=>at(e,items())}><UiIcon name="more" size={14}/></button>
-   <button type="button" className="status-item" aria-current={settingsCurrent?'page':undefined} title={settingsAlert?`Settings (⌘,) · ${settingsAlert}`:'Settings (⌘,)'} aria-label={settingsAlert?`Settings, ${settingsAlert}`:'Settings'} onClick={onSettings}><UiIcon name="gear" size={14}/>{!iconsOnly&&<span>Settings</span>}{settingsAlert&&<span className="footer-alert-dot" aria-hidden="true"/>}</button>
+   <button type="button" className="status-item footer-more" aria-label={tr('shell.chooseWhatTheFooterShows')} title={tr('shell.chooseWhatTheFooterShows2')} onClick={e=>at(e,items())}><UiIcon name="more" size={14}/></button>
+   <button type="button" className="status-item" aria-current={settingsCurrent?'page':undefined} title={settingsAlert?`Settings (⌘,) · ${settingsAlert}`:'Settings (⌘,)'} aria-label={settingsAlert?tr('shell.settings', { settingsAlert: String(settingsAlert) }):tr('shell.settings2')} onClick={onSettings}><UiIcon name="gear" size={14}/>{!iconsOnly&&<span>{tr('shell.settings2')}</span>}{settingsAlert&&<span className="footer-alert-dot" aria-hidden="true"/>}</button>
   </span>
   <ContextMenu menu={menu} onClose={close}/>
  </footer>;

@@ -11,6 +11,7 @@ import { TALK_FPS, mouthPart, nextBlinkDelay, nextVisemeMouth, previewTrack, pre
 import type { Mouth, Wanted } from './lip-sync';
 import { cellOrigin, hasTalkTake, nextTalkBlink, nextTalkCell, planTalk, talkIndexOf, talkJumps } from './talk-take';
 import type { TalkIndex } from './talk-take';
+import { tr } from './i18n';
 
 type Version = { id: string; kind: 'picture' | 'layers' | 'model'; parts?: string[]; info?: { expressions?: { id: string; label: string; talk?: boolean }[]; views?: Partial<Record<AvatarView, Box>> } | null };
 /** How much of the avatar shows (Settings › Avatar › Show, MCP set_view): the face, half the body or the whole body. */
@@ -126,7 +127,7 @@ const FRONT = ['brows', 'front_hair'] as const;
 export function AvatarFace({ client, agentId, name, size, talking = 'voice', mood, gesture, view, className }: { client: SessionClient | null; agentId: string; name: string; size: number; talking?: 'voice' | 'preview' | 'quiet'; mood?: string; gesture?: string; view?: AvatarView; className?: string }) {
   const avatar = useAvatar(client, agentId);
   const v = avatar?.version;
-  if (v?.kind === 'model') return <span className={`avatar-face avatar-face-3d ${className ?? ''}`} style={{ inlineSize: size, blockSize: size }} title="3D model"><UiIcon name="cube" size={Math.round(size * 0.45)} /></span>;
+  if (v?.kind === 'model') return <span className={`avatar-face avatar-face-3d ${className ?? ''}`} style={{ inlineSize: size, blockSize: size }} title={tr('avatar.n3dModel')}><UiIcon name="cube" size={Math.round(size * 0.45)} /></span>;
   if (v?.kind === 'picture' && avatar?.images.picture) return <span className={`avatar-face ${className ?? ''}`} style={{ inlineSize: size, blockSize: size }}><img className="avatar-face-breath" src={avatar.images.picture} alt="" draggable={false} /></span>;
   if (v?.kind === 'layers' && Object.keys(avatar?.images ?? {}).length) return <LayerPlayer images={avatar!.images} agentId={agentId} size={size} talking={talking} mood={mood} gesture={gesture} view={view ?? (size >= 120 ? avatar!.view ?? 'half' : 'small')} views={v.info?.views ?? undefined} className={className} />;
   return <Avatar name={name} agentId={agentId} size={size} />;

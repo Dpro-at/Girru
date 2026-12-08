@@ -26,13 +26,14 @@ import { DocumentEditor } from './DocumentEditor';
 import { DepartmentTile } from './StaffDirectory';
 import { ROLE_CARDS, departmentName, roleWord } from './agent-look';
 import { forgetFacts } from './agent-facts';
+import { tr, trn } from './i18n';
 
 export const AGENT_SECTIONS: {key:CardTab;label:string;icon:UiIconName}[]=[
- {key:'profile',label:'General',icon:'info'},{key:'persona',label:'Personality',icon:'smile'},
- {key:'skills',label:'Specialties and skills',icon:'layers'},{key:'memory',label:'Memory',icon:'database'},{key:'files',label:'Files',icon:'file'},
- {key:'permissions',label:'Permissions',icon:'lock'},{key:'activity',label:'Activity',icon:'clock'},{key:'subs',label:'Sub-agents',icon:'sub-agent'}
+ {key:'profile',get label() { return tr('agent-card.general'); },icon:'info'},{key:'persona',get label() { return tr('agent-card.personality'); },icon:'smile'},
+ {key:'skills',get label() { return tr('agent-card.specialtiesAndSkills'); },icon:'layers'},{key:'memory',get label() { return tr('agent-card.memory'); },icon:'database'},{key:'files',get label() { return tr('agent-card.files'); },icon:'file'},
+ {key:'permissions',get label() { return tr('agent-card.permissions'); },icon:'lock'},{key:'activity',get label() { return tr('agent-card.activity'); },icon:'clock'},{key:'subs',get label() { return tr('agent-card.subAgents'); },icon:'sub-agent'}
 ];
-export const CATEGORY: Record<string, string> = { browser: 'Use the browser', network: 'Reach the internet', message: 'Send messages', delete: 'Delete things', install: 'Install software', money: 'Spend money', settings: 'Change settings' };
+export const CATEGORY: Record<string, string> = { browser: 'Use the browser', network: 'Reach the internet', get message() { return tr('agent-card.sendMessages'); }, delete: 'Delete things', install: 'Install software', money: 'Spend money', settings: 'Change settings' };
 
 /**
  * One agent's page (boards AG2, PL5, SP7, AG3, MC3): its parts in the
@@ -64,13 +65,13 @@ export function CardView({ card, agents, personality, onBack, onOpenMemory, side
   const pending = p?.proposals.filter(x => x.status === 'pending').length ?? 0;
   const tab = s.tab === 'mcp' ? 'permissions' : s.tab;
   const libraryLinks=([['Personalities','smile',library?.onPersonalities],['Specialties','layers',library?.onSpecialties],['Skills','star',library?.onSkills]] as [string,UiIconName,(()=>void)|undefined][]).filter((x):x is [string,UiIconName,()=>void]=>!!x[2]);
-  const navigation=<nav className="agent-profile-sidebar dk-sidebar ag-parts" aria-label="Parts of this agent"><button type="button" className="agent-return" onClick={onBack}><UiIcon name="arrow-left" size={13}/>All staff</button><div className="agent-sidebar-identity"><Avatar name={name} size={36}/><span><strong><bdi>{name}</bdi></strong><small>{departmentName(a?.department)}</small></span></div>{AGENT_SECTIONS.map(t=><button className="nav-item dk-place" title={t.label} type="button" key={t.key} aria-current={tab===t.key?'page':undefined} onClick={()=>void card.openTab(t.key)}><UiIcon name={t.icon} size={15}/><span className="dk-place-name">{t.label}</span>{t.key==='persona'&&pending>0&&<span className="ag-count" aria-label={`${pending} waiting for you`}>{pending}</span>}</button>)}{libraryLinks.length>0&&<><p className="section-label dk-label">Library</p>{libraryLinks.map(([label,icon,run])=><button key={label} type="button" className="nav-item dk-place" title={`Open ${label} in Library`} onClick={run}><UiIcon name={icon} size={15}/><span className="dk-place-name">{label}</span><UiIcon name="chevron" size={11}/></button>)}</>}</nav>;
-  return <article className="agent-card ag-card" aria-label={a?.name ? `Agent ${a.name}` : 'Agent'}>
+  const navigation=<nav className="agent-profile-sidebar dk-sidebar ag-parts" aria-label={tr('agent-card.partsOfThisAgent')}><button type="button" className="agent-return" onClick={onBack}><UiIcon name="arrow-left" size={13}/>{tr('agent-card.allStaff')}</button><div className="agent-sidebar-identity"><Avatar name={name} size={36}/><span><strong><bdi>{name}</bdi></strong><small>{departmentName(a?.department)}</small></span></div>{AGENT_SECTIONS.map(t=><button className="nav-item dk-place" title={t.label} type="button" key={t.key} aria-current={tab===t.key?'page':undefined} onClick={()=>void card.openTab(t.key)}><UiIcon name={t.icon} size={15}/><span className="dk-place-name">{t.label}</span>{t.key==='persona'&&pending>0&&<span className="ag-count" aria-label={tr('agent-card.waitingForYou', { pending: String(pending) })}>{pending}</span>}</button>)}{libraryLinks.length>0&&<><p className="section-label dk-label">{tr('agent-card.library')}</p>{libraryLinks.map(([label,icon,run])=><button key={label} type="button" className="nav-item dk-place" title={tr('agent-card.openInLibrary', { label: String(label) })} onClick={run}><UiIcon name={icon} size={15}/><span className="dk-place-name">{label}</span><UiIcon name="chevron" size={11}/></button>)}</>}</nav>;
+  return <article className="agent-card ag-card" aria-label={a?.name ? tr('agent-card.agent', { name: String(a.name) }) : tr('agent-card.agent2')}>
     {sidebarSlot?createPortal(navigation,sidebarSlot):navigation}
     <div className="ag-card-body">
-    {s.phase === 'error' ? <div className="ag-empty"><p role="alert">{s.notice ?? 'The agent could not be loaded.'}</p><button type="button" onClick={() => void card.load()}>Try again</button></div> : <>
+    {s.phase === 'error' ? <div className="ag-empty"><p role="alert">{s.notice ?? tr('agent-card.theAgentCouldNotBe')}</p><button type="button" onClick={() => void card.load()}>{tr('agent-card.tryAgain')}</button></div> : <>
       {tab === 'profile' && <GeneralPart card={card} agents={agents} onDone={onDone} onChat={onChat} onGone={onGone}/>}
-      {tab === 'persona' && (s.persona ? <AgentPersonalityLibrary card={card} personality={personality} onDone={onDone}/> : <p className="ag-muted" role="status">{s.phase === 'loading' ? 'Reading the personality…' : 'The personality could not be read.'}</p>)}
+      {tab === 'persona' && (s.persona ? <AgentPersonalityLibrary card={card} personality={personality} onDone={onDone}/> : <p className="ag-muted" role="status">{s.phase === 'loading' ? tr('agent-card.readingThePersonality') : tr('agent-card.thePersonalityCouldNotBe')}</p>)}
       {tab === 'skills' && <AgentSpecialtiesSkills key={s.agentId} client={card.client} agentId={s.agentId} onDone={onDone}/>}
       {tab === 'permissions' && <AgentPermissions card={card} onDone={onDone} onOpenMcp={onOpenMcp} onOpenBrowser={onBrowserRules?()=>onBrowserRules(s.agentId):undefined}/>}
       {tab === 'activity' && <ActivityPart card={card} onOpenApprovals={onOpenApprovals}/>}
@@ -120,7 +121,7 @@ function GeneralPart({ card, agents, onDone, onChat, onGone }: { card: AgentCard
   function commitDept(){
     if(dept===null)return;const v=dept.normalize('NFKC').replace(/\s+/g,' ').trim().toLowerCase();setDept(null);
     if(v===s.profile.department.trim().toLowerCase())return;
-    if(v&&!/^[a-z0-9][a-z0-9 _-]{0,63}$/.test(v)){setHint('A department is up to 64 letters, numbers, spaces, - or _.');return;}
+    if(v&&!/^[a-z0-9][a-z0-9 _-]{0,63}$/.test(v)){setHint(tr('agent-card.aDepartmentIsUpTo'));return;}
     void change({department:v},v?`Department: ${departmentName(v)}`:'No department');
   }
   async function act(kind:'main'|'copy'){
@@ -129,39 +130,39 @@ function GeneralPart({ card, agents, onDone, onChat, onGone }: { card: AgentCard
     void agents.select(id);if(kind==='main')void card.refreshAgent();onDone(r.notice);
   }
   const more=(e:React.MouseEvent)=>menu.at(e,[
-    {label:'Make main agent',icon:'sparkle',disabled:!agents||!!a?.isPrimary||acting,run:()=>void act('main')},
-    {label:'Duplicate',icon:'copy',disabled:!agents||acting,run:()=>void act('copy')},
-    {label:'Copy agent id',icon:'key',run:()=>{void navigator.clipboard?.writeText(id);onDone(`Agent id ${id} copied`);}},
-    ...(packages?[{label:'Export agent…',icon:'download' as const,shortcut:'⇧⌘E',run:()=>setExporting(true)}]:[]),'sep',
-    {label:'Remove agent…',icon:'trash',danger:true,disabled:!agents||acting,run:()=>setRemoving(true)}]);
+    {label:tr('agent-card.makeMainAgent'),icon:'sparkle',disabled:!agents||!!a?.isPrimary||acting,run:()=>void act('main')},
+    {label:tr('agent-card.duplicate'),icon:'copy',disabled:!agents||acting,run:()=>void act('copy')},
+    {label:tr('agent-card.copyAgentId'),icon:'key',run:()=>{void navigator.clipboard?.writeText(id);onDone(`Agent id ${id} copied`);}},
+    ...(packages?[{label:tr('agent-card.exportAgent'),icon:'download' as const,shortcut:'⇧⌘E',run:()=>setExporting(true)}]:[]),'sep',
+    {label:tr('agent-card.removeAgent'),icon:'trash',danger:true,disabled:!agents||acting,run:()=>setRemoving(true)}]);
   const status=!n||!sel?'':n.phase==='generating'?'Suggesting a name…':n.phase==='saving'?'Saving…':n.phase==='reading'?'Reading…':nameOk&&nameOk!==sel.name&&!n.needsReview?'Enter saves the name · Esc puts it back':'Saved · Undo with ⌘Z';
   return <div className="ag-part ag-general">
     <div className="ag-who"><Avatar agentId={id} live name={sel?.name??a?.name??'?'} size={72}/>
       <div className="ag-who-text">
-        {agents&&sel?<div className="ag-name-row"><input className="ag-name" aria-label="Name" value={n!.draft} disabled={nameBusy||n!.unknown||!!sel.nameUnavailable} onChange={e=>agents.edit(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void saveName();}if(e.key==='Escape'){e.preventDefault();agents.cancel();}}} onBlur={()=>void saveName()}/>
-          <IconButton icon="sparkle" label="Suggest a name" disabled={nameBusy||n!.unknown||!!sel.nameUnavailable} onClick={()=>void agents.generate('en')}/></div>:<b className="ag-name-static"><bdi>{a?.name??'Loading agent…'}</bdi></b>}
-        {n?.needsReview||n?.unknown?<span className="ag-conflict" role="alert">{n.unknown?'The last save could not be confirmed.':`Changed elsewhere${sel?.name?`: now “${sel.name}”`:''}. Your draft is kept.`}<button type="button" className="link-button" onClick={()=>void loadLatest(false)}>Load latest</button>{!n.unknown&&<button type="button" className="link-button" onClick={()=>void loadLatest(true)}>Keep mine</button>}</span>:<small className="ag-muted" role="status">{nameOk===null&&n&&sel?'A name is 1 to 60 characters.':status}</small>}
+        {agents&&sel?<div className="ag-name-row"><input className="ag-name" aria-label={tr('agent-card.name')} value={n!.draft} disabled={nameBusy||n!.unknown||!!sel.nameUnavailable} onChange={e=>agents.edit(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void saveName();}if(e.key==='Escape'){e.preventDefault();agents.cancel();}}} onBlur={()=>void saveName()}/>
+          <IconButton icon="sparkle" label={tr('agent-card.suggestAName')} disabled={nameBusy||n!.unknown||!!sel.nameUnavailable} onClick={()=>void agents.generate('en')}/></div>:<b className="ag-name-static"><bdi>{a?.name??tr('agent-card.loadingAgent')}</bdi></b>}
+        {n?.needsReview||n?.unknown?<span className="ag-conflict" role="alert">{n.unknown?tr('agent-card.theLastSaveCouldNot'):tr('agent-card.changedElsewhereYourDraftIs', { value: String(sel?.name?`: now “${sel.name}”`:'') })}<button type="button" className="link-button" onClick={()=>void loadLatest(false)}>{tr('agent-card.loadLatest')}</button>{!n.unknown&&<button type="button" className="link-button" onClick={()=>void loadLatest(true)}>{tr('agent-card.keepMine')}</button>}</span>:<small className="ag-muted" role="status">{nameOk===null&&n&&sel?tr('agent-card.aNameIs1To'):status}</small>}
       </div>
-      {onChat&&<button type="button" className="primary" onClick={()=>onChat(id)}>Chat with it</button>}
-      <IconButton icon="more" label="More for this agent" onClick={more}/>
+      {onChat&&<button type="button" className="primary" onClick={()=>onChat(id)}>{tr('agent-card.chatWithIt')}</button>}
+      <IconButton icon="more" label={tr('agent-card.moreForThisAgent')} onClick={more}/>
     </div>
-    {s.notice&&<p className="ag-alert" role="alert">{s.notice}{card.profileChanged()&&<><button type="button" className="link-button" onClick={()=>void card.saveProfile()}>Save again</button><button type="button" className="link-button" onClick={()=>card.discardProfile()}>Use the latest</button></>}</p>}
+    {s.notice&&<p className="ag-alert" role="alert">{s.notice}{card.profileChanged()&&<><button type="button" className="link-button" onClick={()=>void card.saveProfile()}>{tr('agent-card.saveAgain')}</button><button type="button" className="link-button" onClick={()=>card.discardProfile()}>{tr('agent-card.useTheLatest')}</button></>}</p>}
     {hint&&<p className="ag-alert" role="status">{hint}</p>}
-    <div className="ag-field"><span>Role in the team</span>
-      <div role="radiogroup" aria-label="Role" className="ag-roles">{ROLE_CARDS.map(r=><label key={r.key} className="ag-role" data-on={s.profile.role===r.key||undefined}><input type="radio" name={`role-${id}`} aria-label={r.label} checked={s.profile.role===r.key} disabled={busy} onChange={()=>void change({role:r.key},`Role: ${r.label}`)}/><UiIcon name={r.icon} size={17}/><b>{r.label}</b><small>{r.text}</small></label>)}</div>
+    <div className="ag-field"><span>{tr('agent-card.roleInTheTeam')}</span>
+      <div role="radiogroup" aria-label={tr('agent-card.role')} className="ag-roles">{ROLE_CARDS.map(r=><label key={r.key} className="ag-role" data-on={s.profile.role===r.key||undefined}><input type="radio" name={`role-${id}`} aria-label={r.label} checked={s.profile.role===r.key} disabled={busy} onChange={()=>void change({role:r.key},`Role: ${r.label}`)}/><UiIcon name={r.icon} size={17}/><b>{r.label}</b><small>{r.text}</small></label>)}</div>
     </div>
     <div className="ag-two">
-      <label className="ag-field">Department<span className="ag-picker"><DepartmentTile department={(dept??s.profile.department).trim().toLowerCase()||null} size={20}/><input list={`ag-departments-${id}`} aria-label="Department" placeholder="No department" maxLength={64} value={dept??s.profile.department} disabled={busy} onChange={e=>setDept(e.target.value)} onBlur={commitDept} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();commitDept();}if(e.key==='Escape'){e.preventDefault();setDept(null);}}}/></span>
+      <label className="ag-field">{tr('agent-card.department')}<span className="ag-picker"><DepartmentTile department={(dept??s.profile.department).trim().toLowerCase()||null} size={20}/><input list={`ag-departments-${id}`} aria-label={tr('agent-card.department')} placeholder={tr('agent-card.noDepartment')} maxLength={64} value={dept??s.profile.department} disabled={busy} onChange={e=>setDept(e.target.value)} onBlur={commitDept} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();commitDept();}if(e.key==='Escape'){e.preventDefault();setDept(null);}}}/></span>
         <datalist id={`ag-departments-${id}`}>{departments.map(d=><option key={d} value={d}/>)}</datalist></label>
       <AnswersWith card={card} busy={busy} onPick={(model,label)=>void change({model},`Answers with ${label}`)}/>
     </div>
-    <div className="ag-field"><span>Responsibilities</span>
-      <button type="button" className="ag-longtext" title="Open the long-text editor (⌘E)" disabled={busy} onClick={()=>setEditing(s.profile.description)}><span dir="auto">{s.profile.description||'What this agent is responsible for.'}</span><small>Opens the long-text editor (⌘E) · up to 1,000 characters</small></button>
+    <div className="ag-field"><span>{tr('agent-card.responsibilities')}</span>
+      <button type="button" className="ag-longtext" title={tr('agent-card.openTheLongTextEditor')} disabled={busy} onClick={()=>setEditing(s.profile.description)}><span dir="auto">{s.profile.description||tr('agent-card.whatThisAgentIsResponsible')}</span><small>{tr('agent-card.opensTheLongTextEditor')}</small></button>
     </div>
-    <small className="ag-muted">Its role never changes its personality or permissions; those have their own parts. {roleWord(s.profile.role)!=='No role yet'?'':'No role yet: pick one above.'}</small>
-    {editing!==null&&<DocumentEditor title={`${sel?.name??a?.name??'Agent'} · Responsibilities`} files={[{id:'responsibilities',name:'Responsibilities.md',content:editing}]} maxLength={1000} onChange={(_,text)=>setEditing(text)} onClose={()=>{const text=editing;setEditing(null);if(text!==s.profile.description)void change({description:text},'Responsibilities saved');}}/>}
-    {removing&&<Sheet title={`Remove ${sel?.name??a?.name??'this agent'}?`} onClose={()=>setRemoving(false)} actions={<><button type="button" onClick={()=>setRemoving(false)}>Cancel</button><button type="button" className="primary ag-danger" disabled={acting||!!a?.isPrimary&&(n?.agents.length??0)>1} onClick={()=>{setRemoving(false);setActing(true);void agents?.remove(id).then(r=>{setActing(false);if(r.ok&&onGone)onGone(r.notice);else onDone(r.notice);});}}>Remove</button></>}>
-      <p>{a?.isPrimary&&(n?.agents.length??0)>1?'This is the main agent. Make another agent the main agent first.':'It leaves the team for good. This cannot be undone.'}</p></Sheet>}
+    <small className="ag-muted">{tr('agent-card.itsRoleNeverChangesIts')} {roleWord(s.profile.role)!=='No role yet'?'':tr('agent-card.noRoleYetPickOne')}</small>
+    {editing!==null&&<DocumentEditor title={tr('agent-card.responsibilities2', { value: String(sel?.name??a?.name??'Agent') })} files={[{id:'responsibilities',name:'Responsibilities.md',content:editing}]} maxLength={1000} onChange={(_,text)=>setEditing(text)} onClose={()=>{const text=editing;setEditing(null);if(text!==s.profile.description)void change({description:text},'Responsibilities saved');}}/>}
+    {removing&&<Sheet title={tr('agent-card.remove', { value: String(sel?.name??a?.name??'this agent') })} onClose={()=>setRemoving(false)} actions={<><button type="button" onClick={()=>setRemoving(false)}>{tr('agent-card.cancel')}</button><button type="button" className="primary ag-danger" disabled={acting||!!a?.isPrimary&&(n?.agents.length??0)>1} onClick={()=>{setRemoving(false);setActing(true);void agents?.remove(id).then(r=>{setActing(false);if(r.ok&&onGone)onGone(r.notice);else onDone(r.notice);});}}>{tr('agent-card.remove2')}</button></>}>
+      <p>{a?.isPrimary&&(n?.agents.length??0)>1?tr('agent-card.thisIsTheMainAgent'):tr('agent-card.itLeavesTheTeamFor')}</p></Sheet>}
     {exporting&&<ExportAgentSheet client={card.client as never} agentId={id} name={sel?.name??a?.name??'agent'} onClose={()=>setExporting(false)} onDone={onDone}/>}
     <ContextMenu menu={menu.menu} onClose={menu.close}/>
   </div>;
@@ -174,14 +175,14 @@ function AnswersWith({ card, busy, onPick }: { card: AgentCardController; busy: 
   const current = s.profile.model;
   const known = models.some(m => m.id === current);
   const claudeWithoutKey = s.agent?.provider === 'claude' && !models.some(m => m.provider === 'claude');
-  return <label className="ag-field">Answers with<span className="ag-picker"><UiIcon name={s.agent?.provider==='claude'||s.agent?.provider==='subscription'?'sparkle':'screen'} size={14}/>
-    <select aria-label="Answers with" value={current} disabled={busy || !models.length} onChange={e => { const m = models.find(x => x.id === e.target.value); onPick(e.target.value, m?.label ?? e.target.value); }}>
-      {!known && <option value={current}>{modelDisplayName(current) || 'Not set'}{claudeWithoutKey ? ' · no key' : ''}</option>}
-      {models.some(m => m.provider === 'subscription') && <optgroup label="Coding apps (your subscription)">{models.filter(m => m.provider === 'subscription').map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</optgroup>}
-      {models.some(m => m.provider === 'ollama') && <optgroup label="On this computer">{models.filter(m => m.provider === 'ollama').map(m => <option key={m.id} value={m.id}>{m.label}{m.size ? ` · ${m.size}` : ''}</option>)}</optgroup>}
+  return <label className="ag-field">{tr('agent-card.answersWith')}<span className="ag-picker"><UiIcon name={s.agent?.provider==='claude'||s.agent?.provider==='subscription'?'sparkle':'screen'} size={14}/>
+    <select aria-label={tr('agent-card.answersWith')} value={current} disabled={busy || !models.length} onChange={e => { const m = models.find(x => x.id === e.target.value); onPick(e.target.value, m?.label ?? e.target.value); }}>
+      {!known && <option value={current}>{modelDisplayName(current) || tr('agent-card.notSet')}{claudeWithoutKey ? tr('agent-card.noKey') : ''}</option>}
+      {models.some(m => m.provider === 'subscription') && <optgroup label={tr('agent-card.codingAppsYourSubscription')}>{models.filter(m => m.provider === 'subscription').map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</optgroup>}
+      {models.some(m => m.provider === 'ollama') && <optgroup label={tr('agent-card.onThisComputer')}>{models.filter(m => m.provider === 'ollama').map(m => <option key={m.id} value={m.id}>{m.label}{m.size ? ` · ${m.size}` : ''}</option>)}</optgroup>}
       {models.some(m => m.provider === 'claude') && <optgroup label="Claude (paid)">{models.filter(m => m.provider === 'claude').map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</optgroup>}
     </select></span>
-    {claudeWithoutKey && <small className="ag-muted">Set to Claude, but no Claude key is saved, so it answers with the local model. Pick a local model to make that clear.</small>}
+    {claudeWithoutKey && <small className="ag-muted">{tr('agent-card.setToClaudeButNo')}</small>}
   </label>;
 }
 
@@ -194,10 +195,10 @@ function MemoryPart({card,name,onDone}:{card:AgentCardController;name:string;onD
  const words=(kinds:readonly string[])=>kinds.map(k=>drawerKindLabel[k as DrawerKind]?.toLowerCase()??k).join(', ');
  const line=!d?'Reading its memory rules…':[d.memoryRead.length?`Reads ${words(d.memoryRead)}`:'Reads nothing',d.memoryWrite.length?`writes ${words(d.memoryWrite)}`:'writes nothing',d.sharedMemory?'shares with the team':'keeps to itself'].join(' · ');
  return <div className="ag-part ag-memory">
-  <div className="ag-head-row"><h3>Memory</h3><small className="ag-muted">what <bdi>{name}</bdi> remembers · saved memories from this agent</small></div>
-  <div className="ag-rules-line"><UiIcon name="database" size={15}/><span>{line}</span><button type="button" className="link-button" disabled={!d} onClick={()=>setRules(true)}>Change…</button></div>
+  <div className="ag-head-row"><h3>{tr('agent-card.memory')}</h3><small className="ag-muted">{trn('agent-card.whatRemembersSavedMemoriesFrom', { bdi: <bdi>{name}</bdi> })}</small></div>
+  <div className="ag-rules-line"><UiIcon name="database" size={15}/><span>{line}</span><button type="button" className="link-button" disabled={!d} onClick={()=>setRules(true)}>{tr('agent-card.change')}</button></div>
   <AgentNotesRow client={card.client as never} agentId={s.agentId} name={name} onDone={onDone}/>
-  {explorer?<AgentMemoryList c={explorer}/>:<p className="ag-muted" role="status">Reading memories…</p>}
+  {explorer?<AgentMemoryList c={explorer}/>:<p className="ag-muted" role="status">{tr('agent-card.readingMemories')}</p>}
   {rules&&<MemoryRules card={card} onDone={onDone} onClose={()=>setRules(false)}/>}
  </div>;
 }
@@ -205,10 +206,10 @@ function MemoryPart({card,name,onDone}:{card:AgentCardController;name:string;onD
 function MemoryRules({card,onDone,onClose}:{card:AgentCardController;onDone:PartDone;onClose:()=>void}){
  const s=useSyncExternalStore(card.subscribe,card.getSnapshot,card.getSnapshot),d=s.permissionDraft,busy=s.phase==='saving';
  const {commit,ask}=usePermissionSave(card,onDone);
- return <Sheet title="Memory rules" onClose={onClose} actions={<button type="button" className="primary" onClick={onClose}>Done</button>}>
-  {!d?<p role="status">Reading memory rules…</p>:<>{drawerKinds.map(k=>{const level=d.memoryWrite.includes(k)?'write':d.memoryRead.includes(k)?'read':'none',label=drawerKindLabel[k as DrawerKind]??k;
+ return <Sheet title={tr('agent-card.memoryRules')} onClose={onClose} actions={<button type="button" className="primary" onClick={onClose}>{tr('agent-card.done')}</button>}>
+  {!d?<p role="status">{tr('agent-card.readingMemoryRules')}</p>:<>{drawerKinds.map(k=>{const level=d.memoryWrite.includes(k)?'write':d.memoryRead.includes(k)?'read':'none',label=drawerKindLabel[k as DrawerKind]??k;
    return <div key={k} className="ag-action"><span>{label}</span><span className="dk-segmented" role="radiogroup" aria-label={label}>{([['none','None'],['read','Read'],['write','Read + write']] as const).map(([v,t])=><button type="button" key={v} role="radio" aria-checked={level===v} aria-pressed={level===v} disabled={busy} onClick={()=>commit(()=>card.setDrawer(k,v),`${label}: ${t}`)}>{t}</button>)}</span></div>;})}
-  <label className="ag-switch-label"><button type="button" role="switch" className="ag-switch" aria-checked={d.sharedMemory} aria-label="Share what it learns with the team" disabled={busy} onClick={()=>commit(()=>card.setShared(!d.sharedMemory),d.sharedMemory?'Keeps what it learns to itself':'Shares what it learns with the team')}><i/></button>Share what it learns with the team</label>
+  <label className="ag-switch-label"><button type="button" role="switch" className="ag-switch" aria-checked={d.sharedMemory} aria-label={tr('agent-card.shareWhatItLearnsWith')} disabled={busy} onClick={()=>commit(()=>card.setShared(!d.sharedMemory),d.sharedMemory?'Keeps what it learns to itself':'Shares what it learns with the team')}><i/></button>{tr('agent-card.shareWhatItLearnsWith')}</label>
   {s.notice&&<p className="ag-alert" role="alert">{s.notice}</p>}</>}
   {ask}
  </Sheet>;
@@ -225,14 +226,14 @@ function ActivityPart({card,onOpenApprovals}:{card:AgentCardController;onOpenApp
  const owner=card.client.getSnapshot().user?.role==='owner',[asked,setAsked]=useState<ApprovalActivity[]|null>(null);
  useEffect(()=>{if(!owner){setAsked([]);return;}const abort=new AbortController();setAsked(null);agentApprovals(card.client as never,s.agentId,abort.signal).then(list=>{if(!abort.signal.aborted)setAsked(approvalActivity(list));},()=>{if(!abort.signal.aborted)setAsked([]);});return()=>abort.abort();},[card,s.agentId,owner]);
  type Item={key:string;at:string;icon:UiIconName;tone:string;title:string;text:string;approvalId?:string};
- const items:Item[]=mergeTimeline<Item>((m?.handoffs??[]).map(h=>({key:`h${h.id}`,at:h.createdAt,icon:(h.kind==='conversation'?'note':'board') as UiIconName,tone:h.kind==='conversation'?'blue':'teal',title:`Work note · ${h.kind==='conversation'?'chat':'board task'}`,text:handoffLine(h)||'No summary recorded.'})),
-  (s.versions??[]).map(v=>({key:`v${v.version}`,at:v.createdAt??'',icon:'smile' as UiIconName,tone:'purple',title:`Personality version ${v.version}${v.version===s.persona?.version?' · now':''}`,text:v.note||(v.source==='seed'?'First version':'Personality saved')})),asked??[]);
+ const items:Item[]=mergeTimeline<Item>((m?.handoffs??[]).map(h=>({key:`h${h.id}`,at:h.createdAt,icon:(h.kind==='conversation'?'note':'board') as UiIconName,tone:h.kind==='conversation'?'blue':'teal',title:tr('agent-card.workNote', { value: String(h.kind==='conversation'?'chat':'board task') }),text:handoffLine(h)||'No summary recorded.'})),
+  (s.versions??[]).map(v=>({key:`v${v.version}`,at:v.createdAt??'',icon:'smile' as UiIconName,tone:'purple',title:tr('agent-card.personalityVersion', { version: String(v.version), value: String(v.version===s.persona?.version?' · now':'') }),text:v.note||(v.source==='seed'?'First version':'Personality saved')})),asked??[]);
  const reading=!m||m.phase==='loading'||m.phase==='idle';
  const body=(i:Item)=><span><span>{i.title}</span><small dir="auto">{i.text}</small></span>;
- return <div className="ag-part ag-activity"><h3>Activity</h3>
-  {m&&m.handoffs===null&&!reading&&<p role="status">Work notes could not be read. <button type="button" className="link-button" onClick={()=>void mem?.load()}>Try again</button></p>}
-  {!s.versions&&<p role="status">Personality changes could not be read. <button type="button" className="link-button" onClick={()=>void card.openTab('activity')}>Try again</button></p>}
-  {items.length?<ol className="ag-timeline">{items.map(i=><li key={i.key}><span className="ag-when">{when(i.at)}</span><span className="ag-dot" data-tone={i.tone}><UiIcon name={i.icon} size={14}/></span>{i.approvalId&&onOpenApprovals?<button type="button" className="link-button ag-activity-open" title="Open in Approvals" onClick={onOpenApprovals}>{body(i)}</button>:body(i)}</li>)}</ol>:<p className="ag-muted" role="status">{reading?'Reading activity…':'Nothing has happened with this agent yet.'}</p>}
+ return <div className="ag-part ag-activity"><h3>{tr('agent-card.activity')}</h3>
+  {m&&m.handoffs===null&&!reading&&<p role="status">{tr('agent-card.workNotesCouldNotBe')} <button type="button" className="link-button" onClick={()=>void mem?.load()}>{tr('agent-card.tryAgain')}</button></p>}
+  {!s.versions&&<p role="status">{tr('agent-card.personalityChangesCouldNotBe')} <button type="button" className="link-button" onClick={()=>void card.openTab('activity')}>{tr('agent-card.tryAgain')}</button></p>}
+  {items.length?<ol className="ag-timeline">{items.map(i=><li key={i.key}><span className="ag-when">{when(i.at)}</span><span className="ag-dot" data-tone={i.tone}><UiIcon name={i.icon} size={14}/></span>{i.approvalId&&onOpenApprovals?<button type="button" className="link-button ag-activity-open" title={tr('agent-card.openInApprovals')} onClick={onOpenApprovals}>{body(i)}</button>:body(i)}</li>)}</ol>:<p className="ag-muted" role="status">{reading?tr('agent-card.readingActivity'):tr('agent-card.nothingHasHappenedWithThis')}</p>}
  </div>;
 }
 

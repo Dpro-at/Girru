@@ -10,6 +10,7 @@ import type { SessionClient } from './session';
 import { AvatarFace, loadAvatar } from './AvatarFace';
 import { UiIcon } from './ui-icons';
 import { AVATAR_EXPRESSIONS, AVATAR_GESTURES } from './agent-avatar-contract.js';
+import { tr } from './i18n';
 
 /** Asks the live talk to start (ChatVoice listens; it starts only when a voice is set up). */
 export const LIVE_TALK_EVENT = 'girru-live-talk';
@@ -20,14 +21,14 @@ const title = (id: string) => id.charAt(0).toUpperCase() + id.slice(1).replace(/
 /** The expressions this avatar can show: its manifest's labels when it came from the gallery, else its parts. */
 export function stageExpressions(parts: readonly string[] = [], info?: { expressions?: { id: string; label: string }[] } | null): Expression[] {
   const labels = new Map((info?.expressions ?? []).map(e => [e.id, e.label]));
-  return [{ id: 'normal', label: 'Normal' }, ...AVATAR_EXPRESSIONS.filter(e => parts.includes(e)).map(id => ({ id, label: labels.get(id) || title(id) }))];
+  return [{ id: 'normal', label: tr('avatar.normal') }, ...AVATAR_EXPRESSIONS.filter(e => parts.includes(e)).map(id => ({ id, label: labels.get(id) || title(id) }))];
 }
 
 const HAND_WORDS: Record<string, string> = { rest: 'Rest', think: 'Think', point: 'Point', wave: 'Wave', explain: 'Explain', clap: 'Clap', ok: 'OK' };
 /** The hand poses this avatar can show: rest plus each pose the kit draws at least one arm for. */
 export function stageGestures(parts: readonly string[] = []): Expression[] {
   const poses = AVATAR_GESTURES.filter(g => parts.includes(`${g}_arm_left`) || parts.includes(`${g}_arm_right`) || parts.includes(`${g}_clip`));
-  return poses.length ? [{ id: 'rest', label: 'Rest' }, ...poses.map(id => ({ id, label: HAND_WORDS[id] ?? title(id) }))] : [];
+  return poses.length ? [{ id: 'rest', label: tr('avatar.rest') }, ...poses.map(id => ({ id, label: HAND_WORDS[id] ?? title(id) }))] : [];
 }
 
 /** The window area between the top bar and the footer (the page area's top and bottom). */
@@ -48,7 +49,7 @@ function useStageBox() {
 }
 
 export function AvatarStage({ client, agentId, name, onClose, onSettings }: { client: SessionClient; agentId: string; name: string; onClose: () => void; onSettings?: () => void }) {
-  const [list, setList] = useState<Expression[]>([{ id: 'normal', label: 'Normal' }]);
+  const [list, setList] = useState<Expression[]>([{ id: 'normal', label: tr('avatar.normal') }]);
   const [kind, setKind] = useState<string | null>(null);
   const [mood, setMood] = useState('normal');
   const [hands, setHands] = useState<Expression[]>([]);
@@ -64,7 +65,7 @@ export function AvatarStage({ client, agentId, name, onClose, onSettings }: { cl
       if (!alive) return;
       const v = a.version as ({ kind: string; parts?: string[]; info?: { expressions?: { id: string; label: string }[] } } | null);
       setKind(v?.kind ?? 'none');
-      setList(v?.kind === 'layers' ? stageExpressions(v.parts, v.info) : [{ id: 'normal', label: 'Normal' }]);
+      setList(v?.kind === 'layers' ? stageExpressions(v.parts, v.info) : [{ id: 'normal', label: tr('avatar.normal') }]);
       setHands(v?.kind === 'layers' ? stageGestures(v.parts) : []);
     }).catch(() => { if (alive) setKind('none'); });
     return () => { alive = false; };
@@ -90,38 +91,38 @@ export function AvatarStage({ client, agentId, name, onClose, onSettings }: { cl
   const talkable = kind === 'layers';
   const only = list.length === 1;
 
-  return createPortal(<div className="avatar-stage-view" role="dialog" aria-modal="true" aria-label={`${name}'s face and expressions`} style={{ top: box.top, bottom: box.bottom }}>
+  return createPortal(<div className="avatar-stage-view" role="dialog" aria-modal="true" aria-label={tr('avatar.sFaceAndExpressions', { name: String(name) })} style={{ top: box.top, bottom: box.bottom }}>
     <main className="avatar-stage-main">
       <button type="button" className="avatar-stage-close" aria-label="Back (Esc)" title="Back (Esc)" onClick={onClose}><UiIcon name="close" size={16} /></button>
       <b className="avatar-stage-name" dir="auto">{name}</b>
       <AvatarFace client={client} agentId={agentId} name={name} size={size} talking={trying ? 'preview' : 'voice'} mood={mood === 'normal' ? undefined : mood} gesture={hand === 'rest' ? undefined : hand} className="avatar-stage avatar-stage-big" />
-      {only ? <span className="avatar-stage-empty">{talkable ? 'This avatar has no expressions yet.' : kind === 'none' ? 'This agent has no avatar yet.' : 'This avatar shows as it is.'}</span>
+      {only ? <span className="avatar-stage-empty">{talkable ? tr('avatar.thisAvatarHasNoExpressions') : kind === 'none' ? tr('avatar.thisAgentHasNoAvatar') : tr('avatar.thisAvatarShowsAsIt')}</span>
         : <span className="avatar-stage-state">{[trying ? 'Speaking' : '', list.find(x => x.id === mood)?.label, hand !== 'rest' ? hands.find(x => x.id === hand)?.label : ''].filter(Boolean).join(' · ')}</span>}
       <span className="avatar-stage-actions">
-        {talkable && <button type="button" className="primary" aria-pressed={trying} onClick={() => setTrying(v => !v)}><UiIcon name={trying ? 'stop' : 'play'} size={14} />{trying ? 'Stop' : 'Try talking'}</button>}
-        <button type="button" onClick={() => { window.dispatchEvent(new CustomEvent(LIVE_TALK_EVENT)); onClose(); }}><UiIcon name="waveform" size={14} />Talk live</button>
-        {onSettings && <button type="button" className="avatar-stage-icon" aria-label="Avatar settings" title="Avatar settings" onClick={() => { onClose(); onSettings(); }}><UiIcon name="gear" size={15} /></button>}
+        {talkable && <button type="button" className="primary" aria-pressed={trying} onClick={() => setTrying(v => !v)}><UiIcon name={trying ? 'stop' : 'play'} size={14} />{trying ? tr('avatar.stop') : tr('avatar.tryTalking')}</button>}
+        <button type="button" onClick={() => { window.dispatchEvent(new CustomEvent(LIVE_TALK_EVENT)); onClose(); }}><UiIcon name="waveform" size={14} />{tr('avatar.talkLive')}</button>
+        {onSettings && <button type="button" className="avatar-stage-icon" aria-label={tr('avatar.avatarSettings')} title={tr('avatar.avatarSettings')} onClick={() => { onClose(); onSettings(); }}><UiIcon name="gear" size={15} /></button>}
       </span>
     </main>
-    <aside className="avatar-stage-panel" aria-label="Expressions" ref={panel}>
+    <aside className="avatar-stage-panel" aria-label={tr('avatar.expressions')} ref={panel}>
       {!only && <>
-        <span className="avatar-stage-label">Expressions</span>
-        <div role="listbox" aria-label="Expressions" data-group="mood" className="avatar-stage-list" onKeyDown={move(list, mood, setMood, 'mood')}>
+        <span className="avatar-stage-label">{tr('avatar.expressions')}</span>
+        <div role="listbox" aria-label={tr('avatar.expressions')} data-group="mood" className="avatar-stage-list" onKeyDown={move(list, mood, setMood, 'mood')}>
           {list.map(x => <button type="button" role="option" key={x.id} data-id={x.id} aria-selected={mood === x.id} tabIndex={mood === x.id ? 0 : -1} className="avatar-stage-row" onClick={() => setMood(x.id)}>
             <AvatarFace client={client} agentId={agentId} name={name} size={44} talking="quiet" mood={x.id === 'normal' ? undefined : x.id} className="avatar-stage-thumb" />
             <span dir="auto">{x.label}</span>
           </button>)}
         </div>
         {hands.length > 0 && <>
-          <span className="avatar-stage-label">Hands</span>
-          <div role="listbox" aria-label="Hands" data-group="hand" className="avatar-stage-list avatar-stage-hands" onKeyDown={move(hands, hand, setHand, 'hand')}>
+          <span className="avatar-stage-label">{tr('avatar.hands')}</span>
+          <div role="listbox" aria-label={tr('avatar.hands')} data-group="hand" className="avatar-stage-list avatar-stage-hands" onKeyDown={move(hands, hand, setHand, 'hand')}>
             {hands.map(x => <button type="button" role="option" key={x.id} data-id={x.id} aria-selected={hand === x.id} tabIndex={hand === x.id ? 0 : -1} className="avatar-stage-row" onClick={() => setHand(x.id)}>
               <AvatarFace client={client} agentId={agentId} name={name} size={44} talking="quiet" view="half" gesture={x.id === 'rest' ? undefined : x.id} className="avatar-stage-thumb" />
               <span dir="auto">{x.label}</span>
             </button>)}
           </div>
         </>}
-        <small className="avatar-stage-hint">Click one to see it. ↑ ↓ move. Only what this avatar has.</small>
+        <small className="avatar-stage-hint">{tr('avatar.clickOneToSeeIt')}</small>
       </>}
     </aside>
   </div>, document.querySelector('.shell') ?? document.body);

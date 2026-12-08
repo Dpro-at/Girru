@@ -1,6 +1,7 @@
 // How agents look in the desktop redesign (boards AG1–AG5): a department's
 // icon tile, a personality's face colour and the four role words.
 import type { UiIconName } from './ui-icons';
+import { tr } from './i18n';
 
 export type Tone = { bg: string; fg: string };
 const tones: Tone[] = [
@@ -42,9 +43,9 @@ export function personalityColour(name?: string | null): string {
 
 /** The four roles in the team, in the same words everywhere (Lead is the "main" role). */
 export const ROLE_CARDS: { key: 'main' | 'manager' | 'specialist' | 'evaluator'; label: string; text: string; icon: UiIconName }[] = [
-  { key: 'main', label: 'Lead', text: 'Runs the team, talks to you first', icon: 'star' },
-  { key: 'manager', label: 'Manager', text: 'Splits work, checks the others', icon: 'users' },
-  { key: 'specialist', label: 'Specialist', text: 'Does one kind of work very well', icon: 'sparkle' },
-  { key: 'evaluator', label: 'Reviewer', text: 'Checks results before you see them', icon: 'shield' },
+  { key: 'main', get label() { return tr('agent.lead'); }, text: 'Runs the team, talks to you first', icon: 'star' },
+  { key: 'manager', get label() { return tr('agent.manager'); }, text: 'Splits work, checks the others', icon: 'users' },
+  { key: 'specialist', get label() { return tr('agent.specialist'); }, text: 'Does one kind of work very well', icon: 'sparkle' },
+  { key: 'evaluator', get label() { return tr('agent.reviewer'); }, text: 'Checks results before you see them', icon: 'shield' },
 ];
 export const roleWord = (role?: string | null) => ROLE_CARDS.find(r => r.key === role)?.label ?? 'No role yet';

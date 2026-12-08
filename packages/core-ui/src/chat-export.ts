@@ -4,6 +4,7 @@
 import { chatExportPath } from './chat-export-contract.js';
 import type { ChatExport } from './chat-export-contract.js';
 import type { SessionClient } from './session';
+import { tr } from './i18n';
 
 export type ExportResult = { ok: true; file: ChatExport } | { ok: false; message: string };
 
@@ -14,10 +15,10 @@ export async function fetchExport(client: SessionClient, conversationId: string,
   try {
     const r = await client.request({ method: 'GET', path: chatExportPath(conversationId, tools) } as never);
     if (r.status === 200 && record(r.body) && typeof r.body.markdown === 'string') return { ok: true, file: r.body as ChatExport };
-    if (r.status === 404) return { ok: false, message: 'This conversation no longer exists.' };
-    return { ok: false, message: 'The export could not be made. Try again.' };
+    if (r.status === 404) return { ok: false, message: tr('chat.thisConversationNoLongerExists') };
+    return { ok: false, message: tr('chat.theExportCouldNotBe') };
   } catch {
-    return { ok: false, message: 'The export could not be made (no connection).' };
+    return { ok: false, message: tr('chat.theExportCouldNotBe2') };
   }
 }
 

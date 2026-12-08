@@ -1,16 +1,17 @@
 // CHAT-BUILD-01 stage 2 (CH9): which sections the chat sidebar shows and in what order.
 // Per person (saved by the backend); Reset restores Girru's order. Agents never change it.
 import type { UiIconName } from './ui-icons';
+import { tr } from './i18n';
 
 export type ChatSection = 'scheduled' | 'running' | 'pinned' | 'projects' | 'other' | 'meetings' | 'archived';
 export const CHAT_SECTIONS: readonly { id: ChatSection; name: string; note: string; icon: UiIconName }[] = [
-  { id: 'scheduled', name: 'Scheduled', note: 'Chats that run on a schedule · next run', icon: 'clock' },
-  { id: 'running', name: 'Running now', note: 'Chats where someone is working', icon: 'pulse' },
-  { id: 'pinned', name: 'Pinned', note: 'Chats you keep on top', icon: 'pin' },
-  { id: 'projects', name: 'Projects', note: 'Each project and its chats', icon: 'folder' },
-  { id: 'other', name: 'Other chats', note: 'Chats without a project', icon: 'message' },
-  { id: 'meetings', name: 'Meetings', note: 'Meetings with your team, by their names', icon: 'users' },
-  { id: 'archived', name: 'Archived', note: 'Old chats, still searchable', icon: 'archive' },
+  { id: 'scheduled', name: 'Scheduled', get note() { return tr('chat.chatsThatRunOnA'); }, icon: 'clock' },
+  { id: 'running', name: 'Running now', get note() { return tr('chat.chatsWhereSomeoneIsWorking'); }, icon: 'pulse' },
+  { id: 'pinned', name: 'Pinned', get note() { return tr('chat.chatsYouKeepOnTop'); }, icon: 'pin' },
+  { id: 'projects', name: 'Projects', get note() { return tr('chat.eachProjectAndItsChats'); }, icon: 'folder' },
+  { id: 'other', name: 'Other chats', get note() { return tr('chat.chatsWithoutAProject'); }, icon: 'message' },
+  { id: 'meetings', name: 'Meetings', get note() { return tr('chat.meetingsWithYourTeamBy'); }, icon: 'users' },
+  { id: 'archived', name: 'Archived', get note() { return tr('chat.oldChatsStillSearchable'); }, icon: 'archive' },
 ];
 export type SidebarPrefs = { order: ChatSection[]; hidden: ChatSection[]; folded: string[] };
 export const DEFAULT_PREFS: SidebarPrefs = { order: CHAT_SECTIONS.map(s => s.id), hidden: ['running', 'archived'], folded: [] };

@@ -1,6 +1,7 @@
 // MEM-READ-01 MR9: Settings › Memory › Night work, and the morning report in Memory › Memory helper (NEEDS-ONE-01).
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { UiIcon } from './ui-icons';
+import { tr, trn } from './i18n';
 
 type Requester = { request(r: { method: string; path: string; body?: unknown }): Promise<{ status: number; body: unknown }> };
 export type NightSettings = { enabled: boolean; from: string; to: string };
@@ -129,21 +130,21 @@ export function NightWorkSettings({ c }: { c: NightWorkController }) {
   useEffect(() => { void c.load(); }, [c]);
   const [from, setFrom] = useState(''), [to, setTo] = useState('');
   useEffect(() => { if (s.settings) { setFrom(s.settings.from); setTo(s.settings.to); } }, [s.settings?.from, s.settings?.to]);
-  if (!s.settings) return <p className="fine-print">Loading night work…</p>;
-  return <section className="mem-night" aria-label="Night work">
-    <label className="settings-row"><span><b>Work on memory at night</b><span className="fine-print">While the computer is idle and charging</span></span>
+  if (!s.settings) return <p className="fine-print">{tr('memory.loadingNightWork')}</p>;
+  return <section className="mem-night" aria-label={tr('memory.nightWork')}>
+    <label className="settings-row"><span><b>{tr('memory.workOnMemoryAtNight')}</b><span className="fine-print">{tr('memory.whileTheComputerIsIdle')}</span></span>
       <input type="checkbox" role="switch" checked={s.settings.enabled} disabled={s.busy} onChange={e => void c.save({ enabled: e.target.checked })}/></label>
-    <div className="settings-row mem-night-hours"><span>Hours</span>
-      <span><label>From <input type="time" value={from} disabled={!s.settings.enabled || s.busy} onChange={e => setFrom(e.target.value)} onBlur={() => { if (from !== s.settings!.from) void c.save({ from }); }}/></label>
+    <div className="settings-row mem-night-hours"><span>{tr('memory.hours')}</span>
+      <span><label>{tr('memory.from')} <input type="time" value={from} disabled={!s.settings.enabled || s.busy} onChange={e => setFrom(e.target.value)} onBlur={() => { if (from !== s.settings!.from) void c.save({ from }); }}/></label>
         <label> to <input type="time" value={to} disabled={!s.settings.enabled || s.busy} onChange={e => setTo(e.target.value)} onBlur={() => { if (to !== s.settings!.to) void c.save({ to }); }}/></label></span></div>
     <ol className="mem-night-steps">
-      <li><b>Read new and changed files</b> in your projects, a batch at a time, from where it stopped.</li>
-      <li><b>Learn from the day's chats and tasks:</b> short facts, each with the words it rests on. They wait for you in Approvals.</li>
-      <li><b>Write the summaries:</b> today per project; on Monday the week; on the 1st the month.</li>
-      <li><b>Tidy:</b> hide keys it finds and count duplicates. It never forgets anything on its own.</li>
+      <li>{trn('memory.inYourProjectsABatch', { b: <b>{tr('memory.readNewAndChangedFiles')}</b> })}</li>
+      <li>{trn('memory.shortFactsEachWithThe', { b: <b>{tr('memory.learnFromTheDayS')}</b> })}</li>
+      <li>{trn('memory.todayPerProjectOnMonday', { b: <b>{tr('memory.writeTheSummaries')}</b> })}</li>
+      <li>{trn('memory.hideKeysItFindsAnd', { b: <b>{tr('memory.tidy')}</b> })}</li>
     </ol>
-    <p className="fine-print">{lastNightLine(s.last)} · {s.running ? <button type="button" className="link-button" disabled={s.busy} onClick={() => void c.stop()}>Stop</button> : <button type="button" className="link-button" disabled={s.busy} onClick={() => void c.runNow()}>Run now</button>}</p>
-    <p className="fine-print">Stops on its own when you use the computer, it leaves the charger, or the hours end; continues the next night. A computer that is off at night does it the next time it is idle for 20 minutes. Everything runs on this computer; no paid calls.</p>
+    <p className="fine-print">{lastNightLine(s.last)} · {s.running ? <button type="button" className="link-button" disabled={s.busy} onClick={() => void c.stop()}>{tr('memory.stop')}</button> : <button type="button" className="link-button" disabled={s.busy} onClick={() => void c.runNow()}>{tr('memory.runNow')}</button>}</p>
+    <p className="fine-print">{tr('memory.stopsOnItsOwnWhen')}</p>
     {s.notice && <p className="fine-print" role="status">{s.notice}</p>}
   </section>;
 }
@@ -162,9 +163,9 @@ export function NightReportRow({ c, onReview }: { c: NightWorkController; onRevi
     r.keys > 0 && `Hid ${r.keys} ${r.keys === 1 ? 'key' : 'keys'} found in memories`,
     r.stopped !== 'done' && `It ${STOPPED[r.stopped]}; the rest continues the next night`,
   ].filter(Boolean) as string[];
-  return <article className="dk-question" aria-label="This morning">
-    <h3><UiIcon name="moon" size={15}/>This morning</h3>
+  return <article className="dk-question" aria-label={tr('memory.thisMorning')}>
+    <h3><UiIcon name="moon" size={15}/>{tr('memory.thisMorning')}</h3>
     <ul className="mem-night-report">{lines.map(l => <li key={l}>{l}</li>)}</ul>
-    <div className="actions"><button type="button" onClick={() => void c.done()}>Done</button>{r.proposals > 0 && <button type="button" className="primary" onClick={() => { void c.done(); onReview?.(); }}>Review the {r.proposals} {r.proposals === 1 ? 'fact' : 'facts'}</button>}</div>
+    <div className="actions"><button type="button" onClick={() => void c.done()}>{tr('memory.done')}</button>{r.proposals > 0 && <button type="button" className="primary" onClick={() => { void c.done(); onReview?.(); }}>{trn('memory.reviewThe', { proposals: r.proposals })} {r.proposals === 1 ? 'fact' : 'facts'}</button>}</div>
   </article>;
 }

@@ -5,6 +5,7 @@ import {Sheet} from './desktop-ui';
 import {UiIcon} from './ui-icons';
 import {useAccountStatus} from './ComputerJoin';
 import {computerIcon, computerName, useComputerLook} from './ComputerLook';
+import { tr, trn } from './i18n';
 
 /** When “Send later…” starts the task: tonight 20:00, tomorrow 09:00, or a picked time (each with a 30-minute start window). */
 export function laterTiming(choice: 'tonight' | 'morning' | 'pick', picked: string, now = new Date()) {
@@ -55,27 +56,27 @@ export function ComputerTaskRequest({client, conversationId, card, title, preset
   const send = async () => {
     const b = options.find(o => o.id === pick);
     if (!b || !chosen) return;
-    if (later && !timing) { setNotice('Choose a time between now and 30 days from now.'); return; }
+    if (later && !timing) { setNotice(tr('computer.chooseATimeBetweenNow')); return; }
     setBusy(true);
     try {
       const r = await client.request({method: 'POST', path: '/api/computers/tasks', body: {target: chosen, task: {taskId: crypto.randomUUID(), attemptId: crypto.randomUUID(), projectBinding: b.id, agentBinding: b.agentBinding, modelBinding: b.modelBinding, text: text.trim() || taskTitle.trim(), title: taskTitle.trim().slice(0, 200), priority, ...(timing ? {timing} : {}), ...(conversationId || card ? {source: {...(conversationId ? {conversationId} : {}), ...card}} : {})}}});
       if (r.status === 200) { setNotice(''); setOpen(false); return; }
-      setNotice('The task could not be sent.');
-    } catch { setNotice('The task could not be sent.'); } finally { setBusy(false); }
+      setNotice(tr('computer.theTaskCouldNotBe'));
+    } catch { setNotice(tr('computer.theTaskCouldNotBe')); } finally { setBusy(false); }
   };
   const when = later === 'tonight' ? 'Tonight, 20:00' : later === 'morning' ? 'Tomorrow, 09:00' : later === 'pick' && timing ? new Date(timing.executeAt).toLocaleString() : '';
   const deviceOn = !!device && (device.state === 'available' || device.state === 'busy');
   return <>
     {openNow === undefined && (label
       ? <button type="button" className="primary" onClick={() => { setTarget(presetTarget ?? ''); setOpen(true); }}>{label}</button>
-      : <button type="button" className="tool" title="Send a task to another computer" aria-label="Send a task" onClick={() => setOpen(true)}><UiIcon name="screen" size={15}/></button>)}
-    {open && <Sheet title="New task" onClose={() => setOpen(false)} actions={<>
-      <button type="button" className="link-button computer-send-later" onClick={() => setShowLater(v => !v)}>{when ? `Later: ${when}` : 'Later…'}</button>
-      <button type="button" onClick={() => setOpen(false)}>Cancel</button>
-      <button type="button" className="primary" disabled={busy || !chosen || !pick || !taskTitle.trim()} onClick={() => void send()}>{later ? 'Send for later' : 'Send'}</button>
+      : <button type="button" className="tool" title={tr('computer.sendATaskToAnother')} aria-label={tr('computer.sendATask')} onClick={() => setOpen(true)}><UiIcon name="screen" size={15}/></button>)}
+    {open && <Sheet title={tr('computer.newTask')} onClose={() => setOpen(false)} actions={<>
+      <button type="button" className="link-button computer-send-later" onClick={() => setShowLater(v => !v)}>{when ? tr('computer.later', { when: String(when) }) : tr('computer.later2')}</button>
+      <button type="button" onClick={() => setOpen(false)}>{tr('computer.cancel')}</button>
+      <button type="button" className="primary" disabled={busy || !chosen || !pick || !taskTitle.trim()} onClick={() => void send()}>{later ? tr('computer.sendForLater') : tr('computer.send')}</button>
     </>}>
-      <div className="phone-field"><span>Runs on</span>
-        <div className="computer-to" role="radiogroup" aria-label="To">{devices.map(d => {
+      <div className="phone-field"><span>{tr('computer.runsOn')}</span>
+        <div className="computer-to" role="radiogroup" aria-label={tr('computer.to')}>{devices.map(d => {
           const on = d.state === 'available' || d.state === 'busy', connecting = !on && account?.view?.devices?.find(x => !!d.publicKey && x.publicKey === d.publicKey)?.presence === 'online';
           const full = !!d.capacity && d.capacity.active >= d.capacity.limit;
           return <button key={d.id} type="button" role="radio" aria-checked={chosen === d.id} className={`computer-to-item${chosen === d.id ? ' is-on' : ''}`} onClick={() => { setTarget(d.id); setBinding(''); }}>
@@ -84,15 +85,15 @@ export function ComputerTaskRequest({client, conversationId, card, title, preset
           </button>;
         })}</div>
       </div>
-      <label className="phone-field"><span>Task title</span><input autoFocus maxLength={200} value={taskTitle} placeholder="What needs to be done?" onChange={e => setTaskTitle(e.target.value)}/></label>
-      <label className="phone-field"><span>Details</span><textarea maxLength={8000} rows={4} value={text} placeholder="Steps, files, what done looks like…" onChange={e => setText(e.target.value)}/></label>
-      <label className="phone-field"><span>Priority</span><select value={priority} onChange={e => setPriority(e.target.value as typeof priority)}><option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option><option value="urgent">Urgent</option></select></label>
-      {options.length > 1 ? <label className="phone-field"><span>Project</span><select value={pick} onChange={e => setBinding(e.target.value)}>{options.map(o => <option value={o.id} key={o.id}>{o.label}</option>)}</select></label> : null}
-      {options.length ? <p className="cp-note">Runs in {device ? computerName(look, device.id, device.name) : 'That computer'}’s project ({options.find(o => o.id === pick)?.label}). {device && !deviceOn ? 'It is off: the task waits here and goes when it is on.' : 'It asks there first, unless you allowed it always.'}</p>
-        : <p className="cp-warn">Choose its folder on {device ? computerName(look, device.id, device.name) : 'That computer'} first: there, open Computers › this computer › Project › Change….</p>}
-      {showLater && <div className="computer-later" role="group" aria-label="Send later">
-        {(['tonight', 'morning', 'pick'] as const).map(k => <button key={k} type="button" aria-pressed={later === k} className={later === k ? 'is-on' : ''} onClick={() => setLater(later === k ? null : k)}><UiIcon name={k === 'tonight' ? 'moon' : k === 'morning' ? 'sun' : 'calendar'} size={14}/>{k === 'tonight' ? 'Tonight' : k === 'morning' ? 'Tomorrow morning' : 'Pick a time'}</button>)}
-        {later === 'pick' && <input type="datetime-local" aria-label="Time" value={picked} onChange={e => setPicked(e.target.value)}/>}
+      <label className="phone-field"><span>{tr('computer.taskTitle')}</span><input autoFocus maxLength={200} value={taskTitle} placeholder={tr('computer.whatNeedsToBeDone')} onChange={e => setTaskTitle(e.target.value)}/></label>
+      <label className="phone-field"><span>{tr('computer.details')}</span><textarea maxLength={8000} rows={4} value={text} placeholder={tr('computer.stepsFilesWhatDoneLooks')} onChange={e => setText(e.target.value)}/></label>
+      <label className="phone-field"><span>{tr('computer.priority')}</span><select value={priority} onChange={e => setPriority(e.target.value as typeof priority)}><option value="low">{tr('computer.low')}</option><option value="normal">{tr('computer.normal')}</option><option value="high">{tr('computer.high')}</option><option value="urgent">{tr('computer.urgent')}</option></select></label>
+      {options.length > 1 ? <label className="phone-field"><span>{tr('computer.project')}</span><select value={pick} onChange={e => setBinding(e.target.value)}>{options.map(o => <option value={o.id} key={o.id}>{o.label}</option>)}</select></label> : null}
+      {options.length ? <p className="cp-note">{tr('computer.runsIn')} {device ? computerName(look, device.id, device.name) : tr('computer.thatComputer')}{trn('computer.sProject', { label: options.find(o => o.id === pick)?.label })} {device && !deviceOn ? tr('computer.itIsOffTheTask') : tr('computer.itAsksThereFirstUnless')}</p>
+        : <p className="cp-warn">{tr('computer.chooseItsFolderOn')} {device ? computerName(look, device.id, device.name) : tr('computer.thatComputer')} {tr('computer.firstThereOpenComputersThis')}</p>}
+      {showLater && <div className="computer-later" role="group" aria-label={tr('computer.sendLater')}>
+        {(['tonight', 'morning', 'pick'] as const).map(k => <button key={k} type="button" aria-pressed={later === k} className={later === k ? 'is-on' : ''} onClick={() => setLater(later === k ? null : k)}><UiIcon name={k === 'tonight' ? 'moon' : k === 'morning' ? 'sun' : 'calendar'} size={14}/>{k === 'tonight' ? tr('computer.tonight') : k === 'morning' ? tr('computer.tomorrowMorning') : tr('computer.pickATime')}</button>)}
+        {later === 'pick' && <input type="datetime-local" aria-label={tr('computer.time')} value={picked} onChange={e => setPicked(e.target.value)}/>}
       </div>}
       {notice && <p role="status">{notice}</p>}
     </Sheet>}

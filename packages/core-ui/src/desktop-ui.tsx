@@ -7,6 +7,7 @@ import { UiIcon } from './ui-icons';
 import type { UiIconName } from './ui-icons';
 import { initial, tileColour } from './memory-desktop';
 import { AgentFace } from './AgentFace';
+import { tr } from './i18n';
 
 export type MenuItem = { label: string; run: () => void; icon?: UiIconName; shortcut?: string; danger?: boolean; disabled?: boolean; checked?: boolean } | 'sep';
 export type MenuAt = { x: number; y: number; items: MenuItem[]; invoker?: HTMLElement } | null;
@@ -104,8 +105,8 @@ export function Notice({ toast, onUndo, onShow, onDone }: { toast: { id: number;
   useEffect(() => { if (!toast) return; const t = setTimeout(() => onDone(toast.id), toast.undo ? 8000 : 4000); return () => clearTimeout(t); }, [toast?.id]);
   if (!toast) return null;
   return <div className="dk-notice" role="status"><span dir="auto">{toast.text}</span>
-    {toast.undo && <button type="button" className="link-button" onClick={onUndo}>Undo</button>}
-    {toast.show !== undefined && onShow && <button type="button" className="link-button" onClick={onShow}>Show</button>}
+    {toast.undo && <button type="button" className="link-button" onClick={onUndo}>{tr('shell.undo')}</button>}
+    {toast.show !== undefined && onShow && <button type="button" className="link-button" onClick={onShow}>{tr('shell.show')}</button>}
   </div>;
 }
 

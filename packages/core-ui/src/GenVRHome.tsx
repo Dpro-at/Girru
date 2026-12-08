@@ -8,6 +8,7 @@ import voxel from '../assets/genvr/style-voxel.webp';
 import worldFree from '../assets/genvr/world-free.webp';
 import worldSide from '../assets/genvr/world-side.webp';
 import worldTop from '../assets/genvr/world-top.webp';
+import { tr, trn } from './i18n';
 
 /**
  * GV1 / GV1b (approved by Mohamed, 2026-11-11): GenVR opens on its places in the sidebar
@@ -69,8 +70,8 @@ export function GenVRSidebar({place, onPlace, counts, inside, section, onSection
   place: GenVRPlace; onPlace: (p: GenVRPlace) => void; counts: {spaces: number; published: number};
   inside?: SpaceRow | null; section?: string; onSection?: (id: string) => void; onBack?: () => void;
 }) {
-  if (inside) return <nav className="dk-sidebar genvr-places" aria-label={`${inside.title} settings`}>
-    <button type="button" className="nav-item dk-place genvr-back" onClick={onBack}><UiIcon name="arrow-left" size={13}/><span className="dk-place-name">My spaces</span></button>
+  if (inside) return <nav className="dk-sidebar genvr-places" aria-label={tr('genvr.spaceSettings', { title: String(inside.title) })}>
+    <button type="button" className="nav-item dk-place genvr-back" onClick={onBack}><UiIcon name="arrow-left" size={13}/><span className="dk-place-name">{tr('genvr.mySpaces')}</span></button>
     <div className="genvr-inside-name"><img src={pictureOf(inside.style)} alt=""/><b>{inside.title}</b></div>
     {SECTIONS.filter(s => s.id !== 'blocks' || inside.style === 'voxel').map(s => <button key={s.id} type="button" className="nav-item dk-place" aria-current={section === s.id ? 'page' : undefined} onClick={() => onSection?.(s.id)}><Glyph d={s.icon} size={15}/><span className="dk-place-name">{s.name}</span></button>)}
   </nav>;
@@ -85,18 +86,18 @@ export function GenVRSidebar({place, onPlace, counts, inside, section, onSection
 
 /** GV1 A: My spaces as big cards with their look's picture; a card goes inside the place, double-click opens the Studio. */
 export function SpaceCards({spaces, onInside, onOpen, onNew}: {spaces: SpaceRow[]; onInside: (id: string) => void; onOpen: (id: string) => void; onNew: () => void}) {
-  return <div className="genvr-cards" role="list" aria-label="My spaces">
-    {spaces.map(s => <button key={s.id} type="button" role="listitem" className="genvr-card" title="Click to see its settings · double-click opens it in the Studio" onClick={() => onInside(s.id)} onDoubleClick={() => onOpen(s.id)}>
-      <img src={pictureOf(s.style)} alt=""/><b>{s.title}</b><small>Private · {styleName(s.style)}</small>
+  return <div className="genvr-cards" role="list" aria-label={tr('genvr.mySpaces')}>
+    {spaces.map(s => <button key={s.id} type="button" role="listitem" className="genvr-card" title={tr('genvr.clickToSeeItsSettings')} onClick={() => onInside(s.id)} onDoubleClick={() => onOpen(s.id)}>
+      <img src={pictureOf(s.style)} alt=""/><b>{s.title}</b><small>{trn('genvr.private', { styleName: styleName(s.style) })}</small>
     </button>)}
-    <button type="button" className="genvr-card genvr-card-new" onClick={onNew}><UiIcon name="plus" size={20}/><span>New space</span></button>
+    <button type="button" className="genvr-card genvr-card-new" onClick={onNew}><UiIcon name="plus" size={20}/><span>{tr('genvr.newSpace')}</span></button>
   </div>;
 }
 
 /** GV1 "On GenVR": the places published from this workspace. */
 export function PublishedCards({published}: {published: Publication[]}) {
-  if (!published.length) return <div className="dk-empty"><p>Nothing published yet. Publish a space from its Access and publishing settings.</p></div>;
-  return <div className="genvr-cards" role="list" aria-label="On GenVR">{published.map(p => <div key={p.serverId} role="listitem" className="genvr-card"><img src={realistic} alt="" className="genvr-dim"/><b>{p.title}</b><small>{p.status === 'published' ? `Published · ${p.access}` : 'Private on GenVR'}</small></div>)}</div>;
+  if (!published.length) return <div className="dk-empty"><p>{tr('genvr.nothingPublishedYetPublishA')}</p></div>;
+  return <div className="genvr-cards" role="list" aria-label={tr('genvr.onGenvr')}>{published.map(p => <div key={p.serverId} role="listitem" className="genvr-card"><img src={realistic} alt="" className="genvr-dim"/><b>{p.title}</b><small>{p.status === 'published' ? tr('genvr.published', { access: String(p.access) }) : tr('genvr.privateOnGenvr')}</small></div>)}</div>;
 }
 
 /** GV1b: inside a place. The chosen section in the middle, Open in Studio on top. */
@@ -105,42 +106,42 @@ export function SpaceInside({space, section, onOpen, onRename, children}: {space
   const current = SECTIONS.find(s => s.id === section && (s.id !== 'blocks' || space.style === 'voxel')) ?? SECTIONS[0];
   // Enter and leaving the field both save: one save at a time, and a name already being saved is not sent again.
   const sending = useRef('');
-  const save = async () => { const next = name.trim(); if (!next || next === space.title || next === sending.current) return; sending.current = next; setSaving(true); setNotice(''); try { await onRename(next); setNotice('Saved.'); } catch { setNotice('It could not be saved. Try again.'); } finally { sending.current = ''; setSaving(false); } };
+  const save = async () => { const next = name.trim(); if (!next || next === space.title || next === sending.current) return; sending.current = next; setSaving(true); setNotice(''); try { await onRename(next); setNotice(tr('genvr.saved')); } catch { setNotice(tr('genvr.itCouldNotBeSaved')); } finally { sending.current = ''; setSaving(false); } };
   const field = (label: string, value: ReactNode) => <div className="genvr-field"><small>{label}</small><span>{value}</span></div>;
   return <div className="genvr-inside">
-    <header className="genvr-inside-head"><h2>{current.name}</h2><button type="button" className="primary" title="Open this place in the Studio (⌘O)" onClick={onOpen}><UiIcon name="play" size={13}/>Open in Studio</button></header>
+    <header className="genvr-inside-head"><h2>{current.name}</h2><button type="button" className="primary" title={tr('genvr.openThisPlaceInThe2')} onClick={onOpen}><UiIcon name="play" size={13}/>{tr('genvr.openInStudio')}</button></header>
     {current.id === 'basic' ? <>
       <img className="genvr-inside-picture" src={pictureOf(space.style)} alt=""/>
-      <label className="genvr-field"><small>Name</small><input value={name} maxLength={120} onChange={e => setName(e.target.value)} onBlur={() => void save()} onKeyDown={e => { if (e.key === 'Enter') void save(); }} disabled={saving}/></label>
+      <label className="genvr-field"><small>{tr('genvr.name')}</small><input value={name} maxLength={120} onChange={e => setName(e.target.value)} onBlur={() => void save()} onKeyDown={e => { if (e.key === 'Enter') void save(); }} disabled={saving}/></label>
       {field('Look', styleName(space.style))}
       {field('Size', sizeLine(space.sizeTier))}
       {notice && <p role="status" className="fine-print">{notice}</p>}
     </> : children ?? <>
       {current.id === 'play' && field('How it is played', playLine(space))}
     </>}
-    <span className="genvr-inside-foot fine-print">Changes save by themselves · My spaces in the sidebar goes back</span>
+    <span className="genvr-inside-foot fine-print">{tr('genvr.changesSaveByThemselvesMy')}</span>
   </div>;
 }
 
 /** GV1 B: make a space in one step: name, look, how it is played, size; Create and open. */
 export function CreateSpace({first, onCreate}: {first: boolean; onCreate: (spec: CreateSpec) => void}) {
-  const [spec, setSpec] = useState<CreateSpec>({title: first ? 'My first space' : 'New space', style: 'realistic', view: 'free', devices: ['phone', 'tablet', 'computer', 'tv'], orientation: 'landscape', sizeTier: 'small'});
+  const [spec, setSpec] = useState<CreateSpec>({title: first ? tr('genvr.myFirstSpace') : tr('genvr.newSpace'), style: 'realistic', view: 'free', devices: ['phone', 'tablet', 'computer', 'tv'], orientation: 'landscape', sizeTier: 'small'});
   const set = (patch: Partial<CreateSpec>) => setSpec(old => ({...old, ...patch}));
   const toggle = (d: string) => set({devices: spec.devices.includes(d) ? (spec.devices.length > 1 ? spec.devices.filter(x => x !== d) : spec.devices) : [...spec.devices, d]});
   const chip = (on: boolean, label: string, icon: string, act: () => void, later?: boolean, sub?: string) => <button type="button" className="genvr-chip" aria-pressed={on} disabled={later} onClick={act}><Glyph d={icon} size={sub ? 16 : 14}/>{sub ? <span className="genvr-chip-two"><b>{label}</b><small>{sub}</small></span> : label}{later && <small className="genvr-later">later</small>}</button>;
   return <div className="genvr-create">
-    <h2>{first ? 'Make your first space' : 'New space'}</h2>
-    <label className="genvr-field"><small>Name</small><input value={spec.title} maxLength={120} onChange={e => set({title: e.target.value})}/></label>
-    <div className="genvr-group"><small>Look</small><div className="genvr-tiles four">{STYLES.map(s => <button key={s.id} type="button" className="genvr-tile" aria-pressed={spec.style === s.id} disabled={s.later} onClick={() => set({style: s.id})}><img src={s.picture} alt=""/><b>{s.name}{s.later && <span className="genvr-later"> later</span>}</b><small>{s.sub}</small></button>)}</div></div>
-    <div className="genvr-group"><small>How it is played</small><div className="genvr-tiles three">
-      <button type="button" className="genvr-tile" aria-pressed={spec.view === 'free'} onClick={() => set({view: 'free'})}><img src={worldFree} alt=""/><b>3D</b><small>Walk anywhere</small></button>
-      <button type="button" className="genvr-tile" aria-pressed={spec.view === 'side'} onClick={() => set({view: 'side'})}><img src={worldSide} alt=""/><b>2D side view</b><small>Like a platform game</small></button>
-      <button type="button" className="genvr-tile" disabled><img src={worldTop} alt=""/><b>2D top-down <span className="genvr-later">later</span></b><small>From above</small></button>
+    <h2>{first ? tr('genvr.makeYourFirstSpace') : tr('genvr.newSpace')}</h2>
+    <label className="genvr-field"><small>{tr('genvr.name')}</small><input value={spec.title} maxLength={120} onChange={e => set({title: e.target.value})}/></label>
+    <div className="genvr-group"><small>{tr('genvr.look')}</small><div className="genvr-tiles four">{STYLES.map(s => <button key={s.id} type="button" className="genvr-tile" aria-pressed={spec.style === s.id} disabled={s.later} onClick={() => set({style: s.id})}><img src={s.picture} alt=""/><b>{s.name}{s.later && <span className="genvr-later"> later</span>}</b><small>{s.sub}</small></button>)}</div></div>
+    <div className="genvr-group"><small>{tr('genvr.howItIsPlayed')}</small><div className="genvr-tiles three">
+      <button type="button" className="genvr-tile" aria-pressed={spec.view === 'free'} onClick={() => set({view: 'free'})}><img src={worldFree} alt=""/><b>3D</b><small>{tr('genvr.walkAnywhere')}</small></button>
+      <button type="button" className="genvr-tile" aria-pressed={spec.view === 'side'} onClick={() => set({view: 'side'})}><img src={worldSide} alt=""/><b>{tr('genvr.n2dSideView')}</b><small>{tr('genvr.likeAPlatformGame')}</small></button>
+      <button type="button" className="genvr-tile" disabled><img src={worldTop} alt=""/><b>{trn('genvr.n2dTopDown', { span: <span className="genvr-later">later</span> })}</b><small>{tr('genvr.fromAbove')}</small></button>
     </div></div>
-    <div className="genvr-group"><small>Made for</small><div className="genvr-chips">{DEVICES.map(d => chip(spec.devices.includes(d.id), d.name, d.icon, () => toggle(d.id), d.later))}</div></div>
-    <div className="genvr-group"><small>Phone screen</small><div className="genvr-chips">{SCREENS.map(s => chip(spec.orientation === s.id, s.name, s.icon, () => set({orientation: s.id})))}</div></div>
-    <div className="genvr-group"><small>Size</small><div className="genvr-chips">{SIZES.map(s => chip(spec.sizeTier === s.id, s.name, s.icon, () => set({sizeTier: s.id}), false, `${s.side} × ${s.side} · ${s.players} players`))}</div></div>
-    <button type="button" className="primary genvr-create-go" disabled={!spec.title.trim()} onClick={() => onCreate({...spec, title: spec.title.trim()})}>Create and open</button>
-    <p className="fine-print">It starts private. Everything here can be changed later in Place settings.</p>
+    <div className="genvr-group"><small>{tr('genvr.madeFor')}</small><div className="genvr-chips">{DEVICES.map(d => chip(spec.devices.includes(d.id), d.name, d.icon, () => toggle(d.id), d.later))}</div></div>
+    <div className="genvr-group"><small>{tr('genvr.phoneScreen')}</small><div className="genvr-chips">{SCREENS.map(s => chip(spec.orientation === s.id, s.name, s.icon, () => set({orientation: s.id})))}</div></div>
+    <div className="genvr-group"><small>{tr('genvr.size')}</small><div className="genvr-chips">{SIZES.map(s => chip(spec.sizeTier === s.id, s.name, s.icon, () => set({sizeTier: s.id}), false, `${s.side} × ${s.side} · ${s.players} players`))}</div></div>
+    <button type="button" className="primary genvr-create-go" disabled={!spec.title.trim()} onClick={() => onCreate({...spec, title: spec.title.trim()})}>{tr('genvr.createAndOpen')}</button>
+    <p className="fine-print">{tr('genvr.itStartsPrivateEverythingHere')}</p>
   </div>;
 }

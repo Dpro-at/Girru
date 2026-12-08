@@ -2,6 +2,7 @@ import type {SessionClient} from './session';
 import type {UiIconName} from './ui-icons';
 import {agentApprovalsPath} from './approvals-contract.js';
 import {approvalStatusLabel,requestIcon,requestTitle} from './ApprovalPage';
+import { tr } from './i18n';
 /** Small pure helpers shared by the Approvals places and the agent page. None of them decides anything. */
 export type AgentApproval=Readonly<{id:string;status:string;agentId:string|null;toolName:string;category:string|null;requestedAt:string}>;
 /** The requests one agent sent, newest first. Owner only on the server; an id that is not a plain agent id reads nothing. */
@@ -14,7 +15,7 @@ export type ApprovalActivity=Readonly<{key:string;at:string;icon:UiIconName;tone
 const lowerFirst=(v:string)=>v?v.charAt(0).toLowerCase()+v.slice(1):v;
 /** Approval requests as plain timeline items: "Asked to send a message" · "Waiting for you". */
 export function approvalActivity(list:readonly AgentApproval[]):ApprovalActivity[]{
- return list.map(a=>({key:'a'+a.id,at:a.requestedAt,icon:requestIcon(a.category),tone:a.status==='pending'?'blue':'teal',title:`Asked to ${lowerFirst(requestTitle(a.toolName,a.category))}`,text:approvalStatusLabel[a.status]??a.status,approvalId:a.id}));
+ return list.map(a=>({key:'a'+a.id,at:a.requestedAt,icon:requestIcon(a.category),tone:a.status==='pending'?'blue':'teal',title:tr('approval.askedTo', { lowerFirst: String(lowerFirst(requestTitle(a.toolName,a.category))) }),text:approvalStatusLabel[a.status]??a.status,approvalId:a.id}));
 }
 /** Several timelines into one, newest first. */
 export function mergeTimeline<T extends {at:string}>(...parts:readonly (readonly T[])[]):T[]{return parts.flat().sort((x,y)=>y.at.localeCompare(x.at));}

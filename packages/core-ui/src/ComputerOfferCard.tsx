@@ -5,6 +5,7 @@ import {useComputerOverview} from './ComputerDevices';
 import {ComputerTaskRequest} from './ComputerTaskRequest';
 import {computerName, useComputerLook} from './ComputerLook';
 import {UiIcon} from './ui-icons';
+import { tr, trn } from './i18n';
 
 /**
  * CP11a: “Send 2 steps to other computers?” under the agent's reply. Send sends each step through the
@@ -34,22 +35,22 @@ export function ComputerOfferCard({client, offer, conversationId, onKeepHere}: {
       } catch { /* counted below */ }
     }
     if (sent === plan.length) setState('sent');
-    else { setState('open'); setNotice(sent ? `${sent} of ${plan.length} sent. Use Change… for the others.` : 'Nothing could be sent. Use Change… to pick a computer and project.'); }
+    else { setState('open'); setNotice(sent ? tr('computer.ofSentUseChangeFor', { sent: String(sent), length: String(plan.length) }) : tr('computer.nothingCouldBeSentUse')); }
   };
-  if (state === 'sent') return <p className="moment-line"><UiIcon name="check" size={12}/>Sent to {[...new Set(plan.map(p => p.device ? computerName(look, p.device.id, p.device.name) : p.computer))].join(' and ')}. Each computer allows it there.</p>;
-  if (state === 'kept') return <p className="moment-line"><UiIcon name="screen" size={12}/>Kept on this computer.</p>;
-  return <div className="cp-offer" role="group" aria-label="Send steps to other computers">
-    <b>Send {plan.length === 1 ? 'this step' : `${plan.length} steps`} to other computers?</b>
+  if (state === 'sent') return <p className="moment-line"><UiIcon name="check" size={12}/>{tr('computer.sentTo')} {[...new Set(plan.map(p => p.device ? computerName(look, p.device.id, p.device.name) : p.computer))].join(' and ')}{tr('computer.eachComputerAllowsItThere')}</p>;
+  if (state === 'kept') return <p className="moment-line"><UiIcon name="screen" size={12}/>{tr('computer.keptOnThisComputer')}</p>;
+  return <div className="cp-offer" role="group" aria-label={tr('computer.sendStepsToOtherComputers')}>
+    <b>{tr('computer.send')} {plan.length === 1 ? tr('computer.thisStep') : tr('computer.stepCount', { count: plan.length })} {tr('computer.toOtherComputers')}</b>
     {offer.why && <span className="cp-note">{offer.why}</span>}
     {/* What is sent is shown in full before Send: the title, the whole text, and the project and agent it runs with. */}
     <ul className="cp-offer-steps">{plan.map((p, i) => <li key={i}>
-      <span className="cp-offer-head"><span className="cp-grow">{p.title}</span><span className={`cp-offer-to${p.device ? '' : ' is-missing'}`}><UiIcon name="screen" size={12}/>{p.device ? computerName(look, p.device.id, p.device.name) : `${p.computer}?`}</span><button type="button" className="cp-link" onClick={() => setChanging(i)}>Change…</button></span>
-      <details className="cp-offer-text" open={plan.length === 1}><summary>What it will do{p.device && option(p.device) ? ` · ${option(p.device)!.label}` : ''}</summary><p dir="auto">{p.text}</p></details>
+      <span className="cp-offer-head"><span className="cp-grow">{p.title}</span><span className={`cp-offer-to${p.device ? '' : ' is-missing'}`}><UiIcon name="screen" size={12}/>{p.device ? computerName(look, p.device.id, p.device.name) : `${p.computer}?`}</span><button type="button" className="cp-link" onClick={() => setChanging(i)}>{tr('computer.change')}</button></span>
+      <details className="cp-offer-text" open={plan.length === 1}><summary>{tr('computer.whatItWillDo')}{p.device && option(p.device) ? ` · ${option(p.device)!.label}` : ''}</summary><p dir="auto">{p.text}</p></details>
     </li>)}</ul>
-    {missing.length > 0 && <span className="cp-note">Not one of your computers: {missing.join(', ')}. Use Change… to pick one.</span>}
+    {missing.length > 0 && <span className="cp-note">{trn('computer.notOneOfYourComputers', { join: missing.join(', ') })}</span>}
     <span className="cp-offer-actions">
-      <button type="button" className="primary" disabled={state === 'sending' || missing.length === plan.length} onClick={() => void send()}>{state === 'sending' ? 'Sending…' : 'Send'}</button>
-      <button type="button" className="cp-soft" onClick={() => { setState('kept'); onKeepHere(); }}>Keep it here</button>
+      <button type="button" className="primary" disabled={state === 'sending' || missing.length === plan.length} onClick={() => void send()}>{state === 'sending' ? tr('computer.sending') : tr('computer.send')}</button>
+      <button type="button" className="cp-soft" onClick={() => { setState('kept'); onKeepHere(); }}>{tr('computer.keepItHere')}</button>
     </span>
     {notice && <p role="status" className="cp-note">{notice}</p>}
     {changing !== null && <ComputerTaskRequest client={client} conversationId={conversationId ?? undefined} title={`${plan[changing].title}\n\n${plan[changing].text}`} presetTarget={plan[changing].device?.id} openNow onClosed={() => setChanging(null)}/>}

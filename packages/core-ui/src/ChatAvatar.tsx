@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Turn } from './turns';
+import { tr } from './i18n';
 
 type Voice = { id: string; name: string; language: string | null };
 type Choices = { voiceId: string; speak: boolean; size: 's' | 'm' | 'l' };
@@ -38,11 +39,11 @@ export function ChatAvatar({ turns, agentId, agentName, onClose, speechEnabled =
       if (data.operation === 'ready') { post({ operation: 'start', layout: 'compact', agentName: latest.current.agentName, voiceId: latest.current.choices.voiceId }); return; }
       if (data.operation === 'mounted') { setPhase('ready'); return; }
       if (data.operation === 'unavailable') { speechChanged.current?.(false); setPhase('unavailable'); return; }
-      if (data.operation === 'voices') { if (Array.isArray(data.voices)) setVoices(data.voices as Voice[]); else setNotice('Saved voices could not be loaded. Speech stays off.'); return; }
+      if (data.operation === 'voices') { if (Array.isArray(data.voices)) setVoices(data.voices as Voice[]); else setNotice(tr('chat.savedVoicesCouldNotBe')); return; }
       if (data.operation === 'voice' && typeof data.voiceId === 'string') { setChoices({ voiceId: data.voiceId }); return; }
       if (data.operation === 'prefs' && data.prefs && typeof data.prefs === 'object') { setChoices({ speak: data.prefs.speak === true, size: ['s', 'm', 'l'].includes(data.prefs.size) ? data.prefs.size : 'm' }); return; }
       if (data.operation === 'settings') { setSettingsOpen(data.open === true); return; }
-      if (data.operation === 'state') { speechChanged.current?.(data.state === 'speaking' || data.state === 'preparing'); setPhase(data.state === 'speaking' ? 'speaking' : data.state === 'preparing' ? 'preparing' : 'ready'); if (typeof data.error === 'string') setNotice(/library is full/i.test(data.error) ? 'The voice library is full (100 recordings). Remove old recordings in the Studio voice library.' : data.error); }
+      if (data.operation === 'state') { speechChanged.current?.(data.state === 'speaking' || data.state === 'preparing'); setPhase(data.state === 'speaking' ? 'speaking' : data.state === 'preparing' ? 'preparing' : 'ready'); if (typeof data.error === 'string') setNotice(/library is full/i.test(data.error) ? tr('chat.theVoiceLibraryIsFull') : data.error); }
     };
     window.addEventListener('message', receive); return () => window.removeEventListener('message', receive);
   }, []);
@@ -63,13 +64,13 @@ export function ChatAvatar({ turns, agentId, agentName, onClose, speechEnabled =
   const voice = voices.find(v => v.id === choices.voiceId);
   // Settings is the package's own window; while it is open the frame fills the Girru window so it has room.
   const wide = settingsOpen;
-  return <section className={`chat-avatar${wide ? ' is-full' : ''}`} aria-label={`${agentName} avatar`} style={wide ? undefined : { height: HEIGHT[choices.size] }}>
-    <iframe ref={frame} title={`${agentName} avatar`} className="chat-avatar-frame" src={`/genvr/avatar.html#${channel.current}`} sandbox="allow-scripts allow-same-origin"/>
-    {(phase === 'loading' || phase === 'unavailable') && <div className="chat-avatar-placeholder" role="status"><span className="chat-avatar-placeholder-face" aria-hidden="true">{agentName.trim().slice(0,1).toUpperCase() || 'G'}</span><strong>{agentName}</strong><small>{phase === 'loading' ? 'Preparing the avatar…' : 'Avatar unavailable. Audio and chat remain available.'}</small></div>}
+  return <section className={`chat-avatar${wide ? ' is-full' : ''}`} aria-label={tr('chat.agentAvatar', { name: String(agentName) })} style={wide ? undefined : { height: HEIGHT[choices.size] }}>
+    <iframe ref={frame} title={tr('chat.agentAvatar', { name: String(agentName) })} className="chat-avatar-frame" src={`/genvr/avatar.html#${channel.current}`} sandbox="allow-scripts allow-same-origin"/>
+    {(phase === 'loading' || phase === 'unavailable') && <div className="chat-avatar-placeholder" role="status"><span className="chat-avatar-placeholder-face" aria-hidden="true">{agentName.trim().slice(0,1).toUpperCase() || 'G'}</span><strong>{agentName}</strong><small>{phase === 'loading' ? tr('chat.preparingTheAvatar') : tr('chat.avatarUnavailableAudioAndChat')}</small></div>}
     {wide ? null : <div className="chat-avatar-bar">
       <span className={`chat-avatar-state is-${phase}`} role="status"><span aria-hidden="true" className="dot"/>{agentName} · {LABEL[phase]}</span>
-      <span className="chat-avatar-voice">{choices.speak ? voice ? `Voice: ${voice.name}` : 'Choose a voice in Settings to hear replies' : 'Speech off'}</span>
-      <button type="button" className="tool" aria-label="Hide avatar" onClick={onClose}>✕</button>
+      <span className="chat-avatar-voice">{choices.speak ? voice ? tr('chat.voice', { name: String(voice.name) }) : tr('chat.chooseAVoiceInSettings') : tr('chat.speechOff')}</span>
+      <button type="button" className="tool" aria-label={tr('chat.hideAvatar')} onClick={onClose}>✕</button>
     </div>}
     {notice ? <p className="chat-avatar-notice" role="alert">{notice}</p> : null}
   </section>;

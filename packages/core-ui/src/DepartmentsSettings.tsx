@@ -10,6 +10,7 @@ import {DEPARTMENT_RENAME_PATH,DEPARTMENTS_PATH,departmentName as validDepartmen
 import type {DepartmentEntry,DepartmentQuestion} from './departments-contract.js';
 import {useStoreP3} from './store-switches';
 import {Avatar,Tile,useMenu,ContextMenu,IconButton} from './desktop-ui';
+import { tr, trn } from './i18n';
 
 type Toast={id:number;text:string;undo:boolean}|null;
 /** The department value as the agent page saves it: lowercase, single spaces. */
@@ -42,7 +43,7 @@ function AgentDepartments({client,onAgent}:{client:SessionClient;onAgent?:(id:st
  useEffect(()=>{void load();},[load]);
  const say=(text:string,back?:()=>Promise<void>)=>{undo.current=back??null;setToast({id:Date.now(),text,undo:!!back});};
  const rename=async(from:string,to:string,quiet=false)=>{
-  const target=cleanDepartment(to);if(!validDepartment(target)){setProblem('Use lowercase letters, numbers, spaces, - or _ (up to 64).');return false;}
+  const target=cleanDepartment(to);if(!validDepartment(target)){setProblem(tr('departments-settings.useLowercaseLettersNumbersSpaces'));return false;}
   if(target===from){setRenaming(null);return true;}
   const merged=!!agents?.some(a=>a.department===target);
   setBusy(true);setProblem('');
@@ -50,14 +51,14 @@ function AgentDepartments({client,onAgent}:{client:SessionClient;onAgent?:(id:st
    setRenaming(null);await load();
    if(!quiet)say(merged?`${shownName(from)} joined ${shownName(target)}.`:`${shownName(from)} is now ${shownName(target)}.`,merged?undefined:async()=>{await rename(target,from,true);say(`${shownName(from)} is back.`);});
    return true;}
-  catch(e){setProblem(e instanceof Error&&e.message==='not_found'?'That department has no agents any more. The list is read again.':'The department was not renamed. Try again.');void load();return false;}
+  catch(e){setProblem(e instanceof Error&&e.message==='not_found'?tr('departments-settings.thatDepartmentHasNoAgents'):tr('departments-settings.theDepartmentWasNotRenamed'));void load();return false;}
   finally{setBusy(false);}
  };
  // One agent at a time with the version it was read at; a changed agent stops the move and the list is read again.
  const move=async(list:PublicAgent[],department:string|null)=>{
   const done:{agent:PublicAgent;before:string|null}[]=[];setBusy(true);setProblem('');
   try{for(const a of list){const r=await client.request({method:'PUT',path:`/api/agents/${encodeURIComponent(a.id)}`,body:{expectedVersion:a.version,department}} as never);if(r.status!==200)throw Error(r.status===409?'changed':'unavailable');done.push({agent:a,before:a.department??null});}return done;}
-  catch(e){setProblem(e instanceof Error&&e.message==='changed'?'Someone changed an agent meanwhile. The list is read again; try once more.':'Not every agent was moved. Try again.');return done;}
+  catch(e){setProblem(e instanceof Error&&e.message==='changed'?tr('departments-settings.someoneChangedAnAgentMeanwhile'):tr('departments-settings.notEveryAgentWasMoved'));return done;}
   finally{setBusy(false);await load();}
  };
  const moveOne=async(a:PublicAgent,value:string)=>{
@@ -66,33 +67,33 @@ function AgentDepartments({client,onAgent}:{client:SessionClient;onAgent?:(id:st
   const done=await move([a],to);
   if(done.length)say(`${a.name??'The agent'} moved to ${shownName(to)}.`,async()=>{const fresh=await client.request({method:'GET',path:`/api/agents/${encodeURIComponent(a.id)}`} as never);const now=(fresh.body as {agent?:PublicAgent})?.agent;if(now)await move([now],done[0].before);});
  };
- const create=async()=>{if(!creating||!agents)return;const name=cleanDepartment(creating.name);if(!validDepartment(name)){setProblem('Use lowercase letters, numbers, spaces, - or _ (up to 64).');return;}
+ const create=async()=>{if(!creating||!agents)return;const name=cleanDepartment(creating.name);if(!validDepartment(name)){setProblem(tr('departments-settings.useLowercaseLettersNumbersSpaces'));return;}
   const list=agents.filter(a=>creating.ids.includes(a.id));const done=await move(list,name);setCreating(null);if(done.length)say(`${shownName(name)} has ${done.length===1?'1 agent':`${done.length} agents`}.`);};
- if(error)return <div className="dept-empty" role="alert"><p>Departments could not be read.</p><button type="button" onClick={()=>void load()}>Try again</button></div>;
- if(!agents)return <p className="dept-empty" role="status">Reading departments…</p>;
+ if(error)return <div className="dept-empty" role="alert"><p>{tr('departments-settings.departmentsCouldNotBeRead')}</p><button type="button" onClick={()=>void load()}>{tr('departments-settings.tryAgain')}</button></div>;
+ if(!agents)return <p className="dept-empty" role="status">{tr('departments-settings.readingDepartments')}</p>;
  const {departments,none}=groupDepartments(agents);
  const choices=departments.map(d=>d.name);
- const agentRow=(a:PublicAgent)=><li key={a.id} className="dept-agent"><button type="button" className="link-button" title="Open the agent" disabled={!onAgent} onClick={()=>onAgent?.(a.id)}><bdi>{a.name??'Name unavailable'}</bdi>{a.isPrimary&&<span className="ag-tag">Main agent</span>}</button>
-  <select aria-label={`Department of ${a.name??'this agent'}`} value={a.department??''} disabled={busy} onChange={e=>void moveOne(a,e.target.value)}>{choices.map(d=><option key={d} value={d}>{shownName(d)}</option>)}<option value="">No department</option><option value="__new">New department…</option></select></li>;
+ const agentRow=(a:PublicAgent)=><li key={a.id} className="dept-agent"><button type="button" className="link-button" title={tr('departments-settings.openTheAgent')} disabled={!onAgent} onClick={()=>onAgent?.(a.id)}><bdi>{a.name??tr('departments-settings.nameUnavailable')}</bdi>{a.isPrimary&&<span className="ag-tag">{tr('departments-settings.mainAgent')}</span>}</button>
+  <select aria-label={tr('departments-settings.departmentOf', { value: String(a.name??'this agent') })} value={a.department??''} disabled={busy} onChange={e=>void moveOne(a,e.target.value)}>{choices.map(d=><option key={d} value={d}>{shownName(d)}</option>)}<option value="">{tr('departments-settings.noDepartment')}</option><option value="__new">{tr('departments-settings.newDepartment')}</option></select></li>;
  return <>
-  <PreferenceGroup title="Departments" note="A department groups agents and shows as a chip on their row. Rename one to move all its agents; choose another department on an agent to move only that one.">
-   <div className="dept-toolbar"><button type="button" disabled={busy||!agents.length} onClick={()=>{setProblem('');setCreating({name:'',ids:[]});}}><UiIcon name="plus" size={14}/>New department…</button></div>
+  <PreferenceGroup title={tr('departments-settings.departments')} note={tr('departments-settings.aDepartmentGroupsAgentsAnd')}>
+   <div className="dept-toolbar"><button type="button" disabled={busy||!agents.length} onClick={()=>{setProblem('');setCreating({name:'',ids:[]});}}><UiIcon name="plus" size={14}/>{tr('departments-settings.newDepartment')}</button></div>
    {problem&&<p className="dept-problem" role="alert">{problem}</p>}
-   {!departments.length&&<p className="dept-empty">No department yet. Make one and move agents into it.</p>}
-   <ul className="dept-list" aria-label="Departments">{departments.map(d=><li key={d.name} className="dept-item">
+   {!departments.length&&<p className="dept-empty">{tr('departments-settings.noDepartmentYetMakeOne')}</p>}
+   <ul className="dept-list" aria-label={tr('departments-settings.departments')}>{departments.map(d=><li key={d.name} className="dept-item">
     <div className="dept-head"><DepartmentTile department={d.name} size={26}/>
-     {renaming?.from===d.name?<form className="dept-rename" onSubmit={e=>{e.preventDefault();void rename(d.name,renaming.to);}}><input aria-label={`New name for ${shownName(d.name)}`} autoFocus maxLength={64} value={renaming.to} disabled={busy} onChange={e=>setRenaming({from:d.name,to:e.target.value})} onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();setRenaming(null);}}}/><button type="submit" className="primary" disabled={busy||!renaming.to.trim()}>Rename</button><button type="button" disabled={busy} onClick={()=>setRenaming(null)}>Cancel</button></form>
-     :<><span className="dept-name"><strong>{shownName(d.name)}</strong><small>{d.agents.length===1?'1 agent':`${d.agents.length} agents`}</small></span><button type="button" className="tool" title="Rename (moves every agent in it)" aria-label={`Rename ${shownName(d.name)}`} disabled={busy} onClick={()=>{setProblem('');setRenaming({from:d.name,to:d.name});}}><UiIcon name="pencil" size={14}/></button></>}
+     {renaming?.from===d.name?<form className="dept-rename" onSubmit={e=>{e.preventDefault();void rename(d.name,renaming.to);}}><input aria-label={tr('departments-settings.newNameFor', { shownName: String(shownName(d.name)) })} autoFocus maxLength={64} value={renaming.to} disabled={busy} onChange={e=>setRenaming({from:d.name,to:e.target.value})} onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();setRenaming(null);}}}/><button type="submit" className="primary" disabled={busy||!renaming.to.trim()}>{tr('departments-settings.rename')}</button><button type="button" disabled={busy} onClick={()=>setRenaming(null)}>{tr('departments-settings.cancel')}</button></form>
+     :<><span className="dept-name"><strong>{shownName(d.name)}</strong><small>{tr('departments-settings.agentCount', { count: d.agents.length })}</small></span><button type="button" className="tool" title={tr('departments-settings.renameMovesEveryAgentIn')} aria-label={tr('departments-settings.rename2', { shownName: String(shownName(d.name)) })} disabled={busy} onClick={()=>{setProblem('');setRenaming({from:d.name,to:d.name});}}><UiIcon name="pencil" size={14}/></button></>}
     </div>
     <ul className="dept-agents">{d.agents.map(agentRow)}</ul>
    </li>)}
-   {none.length>0&&<li className="dept-item" data-none><div className="dept-head"><DepartmentTile department={null} size={26}/><span className="dept-name"><strong>No department</strong><small>{none.length===1?'1 agent':`${none.length} agents`}</small></span></div><ul className="dept-agents">{none.map(agentRow)}</ul></li>}
+   {none.length>0&&<li className="dept-item" data-none><div className="dept-head"><DepartmentTile department={null} size={26}/><span className="dept-name"><strong>{tr('departments-settings.noDepartment')}</strong><small>{tr('departments-settings.agentCount', { count: none.length })}</small></span></div><ul className="dept-agents">{none.map(agentRow)}</ul></li>}
    </ul>
   </PreferenceGroup>
-  {creating&&<Sheet title="New department" onClose={()=>setCreating(null)} actions={<><button type="button" onClick={()=>setCreating(null)}>Cancel</button><button type="button" className="primary" disabled={busy||!creating.name.trim()||!creating.ids.length} onClick={()=>void create()}>Make department</button></>}>
-   <label className="dk-field">Name<input autoFocus maxLength={64} value={creating.name} onChange={e=>setCreating({...creating,name:e.target.value})} placeholder="for example research"/></label>
-   <p className="fine-print">A department exists while an agent is in it. Choose who moves into it.</p>
-   <ul className="dept-pick" aria-label="Agents to move">{agents.map(a=><li key={a.id}><label><input type="checkbox" checked={creating.ids.includes(a.id)} onChange={e=>setCreating({...creating,ids:e.target.checked?[...creating.ids,a.id]:creating.ids.filter(x=>x!==a.id)})}/><bdi>{a.name??'Name unavailable'}</bdi><small>{shownName(a.department)}</small></label></li>)}</ul>
+  {creating&&<Sheet title={tr('departments-settings.newDepartment2')} onClose={()=>setCreating(null)} actions={<><button type="button" onClick={()=>setCreating(null)}>{tr('departments-settings.cancel')}</button><button type="button" className="primary" disabled={busy||!creating.name.trim()||!creating.ids.length} onClick={()=>void create()}>{tr('departments-settings.makeDepartment')}</button></>}>
+   <label className="dk-field">{tr('departments-settings.name')}<input autoFocus maxLength={64} value={creating.name} onChange={e=>setCreating({...creating,name:e.target.value})} placeholder={tr('departments-settings.forExampleResearch')}/></label>
+   <p className="fine-print">{tr('departments-settings.aDepartmentExistsWhileAn')}</p>
+   <ul className="dept-pick" aria-label={tr('departments-settings.agentsToMove')}>{agents.map(a=><li key={a.id}><label><input type="checkbox" checked={creating.ids.includes(a.id)} onChange={e=>setCreating({...creating,ids:e.target.checked?[...creating.ids,a.id]:creating.ids.filter(x=>x!==a.id)})}/><bdi>{a.name??tr('departments-settings.nameUnavailable')}</bdi><small>{shownName(a.department)}</small></label></li>)}</ul>
   </Sheet>}
   <Notice toast={toast} onUndo={()=>{const u=undo.current;undo.current=null;setToast(null);if(u)void u();}} onDone={id=>setToast(t=>t?.id===id?null:t)}/>
  </>;
@@ -120,9 +121,9 @@ function OneDepartmentList({client,onAgent}:{client:SessionClient;onAgent?:(id:s
  const say=(text:string,back?:()=>Promise<void>)=>{undo.current=back??null;setToast({id:Date.now(),text,undo:!!back});};
  const act=async(fn:()=>Promise<{status:number;body:unknown}>,okText?:string,back?:()=>Promise<void>)=>{
   setBusy(true);setProblem('');
-  try{const r=await fn();if(r.status!==200){const reason=(r.body as {reason?:string})?.reason;setProblem(reason==='name_taken'?'That department already exists.':reason==='version_conflict'?'The department changed meanwhile. The list is read again; try once more.':'That did not work. Try again.');return null;}
+  try{const r=await fn();if(r.status!==200){const reason=(r.body as {reason?:string})?.reason;setProblem(reason==='name_taken'?tr('departments-settings.thatDepartmentAlreadyExists'):reason==='version_conflict'?tr('departments-settings.theDepartmentChangedMeanwhileThe'):tr('departments-settings.thatDidNotWorkTry'));return null;}
    if(okText)say(okText,back);return r.body;}
-  catch{setProblem('That did not work (no connection).');return null;}
+  catch{setProblem(tr('departments-settings.thatDidNotWorkNo'));return null;}
   finally{setBusy(false);await load();}
  };
  const d=list?.find(x=>x.id===selected)??null;
@@ -135,58 +136,58 @@ function OneDepartmentList({client,onAgent}:{client:SessionClient;onAgent?:(id:s
  const askDelete=async(x:DepartmentEntry)=>{const out=await act(()=>req('POST',`${DEPARTMENTS_PATH}/${encodeURIComponent(x.id)}/delete-preview`)) as Omit<Del,'id'>|null;if(out)setDeleting({...out,id:x.id});};
  const doDelete=async()=>{if(!deleting)return;const x=deleting;setDeleting(null);await act(()=>req('POST',`${DEPARTMENTS_PATH}/${encodeURIComponent(x.id)}/delete`,{expectedPreviewHash:x.previewHash}),`${x.name} was deleted.`);};
  const answer=(q:DepartmentQuestion,departmentId:string|null)=>act(()=>req('POST',`${DEPARTMENTS_PATH}/questions/${encodeURIComponent(q.id)}`,{departmentId}),'The rule was updated.');
- if(error)return <div className="dept-empty" role="alert"><p>Departments could not be read.</p><button type="button" onClick={()=>void load()}>Try again</button></div>;
- if(!list)return <p className="dept-empty" role="status">Reading departments…</p>;
+ if(error)return <div className="dept-empty" role="alert"><p>{tr('departments-settings.departmentsCouldNotBeRead')}</p><button type="button" onClick={()=>void load()}>{tr('departments-settings.tryAgain')}</button></div>;
+ if(!list)return <p className="dept-empty" role="status">{tr('departments-settings.readingDepartments')}</p>;
  const tile=(x:{name:string;letter:string|null;color:string|null},size=22)=>x.color||x.letter?<span className="dept-look" style={{inlineSize:size,blockSize:size,background:x.color??undefined}} aria-hidden="true">{x.letter??x.name.charAt(0).toUpperCase()}</span>:<DepartmentTile department={x.name.toLowerCase()} size={size}/>;
- const itemMenu=(x:DepartmentEntry)=>[{label:'Rename',run:()=>{setSelected(x.id);setRenaming(x.name);}},{label:'Merge into another department…',run:()=>setMerging(x.id),disabled:list.length<2},{label:'Delete…',run:()=>void askDelete(x),danger:true}];
+ const itemMenu=(x:DepartmentEntry)=>[{label:tr('departments-settings.rename'),run:()=>{setSelected(x.id);setRenaming(x.name);}},{label:tr('departments-settings.mergeIntoAnotherDepartment'),run:()=>setMerging(x.id),disabled:list.length<2},{label:tr('departments-settings.delete'),run:()=>void askDelete(x),danger:true}];
  return <div className="specialty-workspace dept-one has-inspector">
-  <div className="specialty-window-toolbar dept-toolbar-one"><span className="dept-toolbar-note">One list for agents and projects. Renaming or merging follows everywhere.</span>
-   <button type="button" className="primary" disabled={busy} onClick={()=>{setProblem('');setCreating('');}}><UiIcon name="plus" size={14}/>New department</button>
+  <div className="specialty-window-toolbar dept-toolbar-one"><span className="dept-toolbar-note">{tr('departments-settings.oneListForAgentsAnd')}</span>
+   <button type="button" className="primary" disabled={busy} onClick={()=>{setProblem('');setCreating('');}}><UiIcon name="plus" size={14}/>{tr('departments-settings.newDepartment2')}</button>
   </div>
   {problem&&<p className="specialty-notice" role="alert">{problem}</p>}
-  {questions.map(q=><div key={q.id} className="specialty-notice dept-question" role="status"><span>A rule names “{q.name}”, which no agent or project uses.</span>
-   <select aria-label={`Department for the rule that names ${q.name}`} defaultValue="" disabled={busy} onChange={e=>{if(e.target.value)void answer(q,e.target.value);}}><option value="" disabled>Choose a department…</option>{list.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select>
-   <button type="button" disabled={busy} onClick={()=>void answer(q,null)}>Leave it for all agents</button></div>)}
+  {questions.map(q=><div key={q.id} className="specialty-notice dept-question" role="status"><span>{trn('departments-settings.aRuleNamesWhichNo', { name: q.name })}</span>
+   <select aria-label={tr('departments-settings.departmentForTheRuleThat', { name: String(q.name) })} defaultValue="" disabled={busy} onChange={e=>{if(e.target.value)void answer(q,e.target.value);}}><option value="" disabled>{tr('departments-settings.chooseADepartment')}</option>{list.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select>
+   <button type="button" disabled={busy} onClick={()=>void answer(q,null)}>{tr('departments-settings.leaveItForAllAgents')}</button></div>)}
   <div className="specialty-panes">
    <div className="specialty-list-pane">
-    {!list.length&&<p className="dept-empty">No department yet. Make one, then add agents and projects to it.</p>}
-    <ul className="specialty-quiet-list" aria-label="Departments">{list.map(x=><li key={x.id}>
+    {!list.length&&<p className="dept-empty">{tr('departments-settings.noDepartmentYetMakeOne2')}</p>}
+    <ul className="specialty-quiet-list" aria-label={tr('departments-settings.departments')}>{list.map(x=><li key={x.id}>
      <button type="button" className="specialty-row" aria-pressed={x.id===selected} onClick={()=>setSelected(x.id)} onContextMenu={e=>{e.preventDefault();setSelected(x.id);open(e,itemMenu(x));}}>
       {tile(x,28)}<span className="specialty-row-copy"><strong>{x.name}</strong></span>
       <span className="specialty-row-people">{x.agents.slice(0,4).map(a=><Avatar key={a.id} agentId={a.id} name={a.name||'?'} size={22}/>)}</span>
       <span className="dept-projects">{x.projects.slice(0,3).map(p=><Tile key={p.key} name={p.name} size={16}/>)}</span>
      </button></li>)}</ul>
    </div>
-   {d?<aside className="specialty-inspector" aria-label="Selected department">
+   {d?<aside className="specialty-inspector" aria-label={tr('departments-settings.selectedDepartment')}>
     <header className="specialty-inspector-header"><div className="specialty-title-line">{tile(d,44)}
      {renaming!==null?<form className="dept-rename" onSubmit={e=>{e.preventDefault();const name=renaming.trim();setRenaming(null);if(name&&name!==d.name)void patch(d,{name},`${d.name} is now ${name}. Rules, boards and projects follow.`);}}>
-       <input aria-label={`New name for ${d.name}`} autoFocus maxLength={80} value={renaming} onChange={e=>setRenaming(e.target.value)} onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();setRenaming(null);}}}/><button type="submit" className="primary">Rename</button></form>
+       <input aria-label={tr('departments-settings.newNameFor2', { name: String(d.name) })} autoFocus maxLength={80} value={renaming} onChange={e=>setRenaming(e.target.value)} onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();setRenaming(null);}}}/><button type="submit" className="primary">{tr('departments-settings.rename')}</button></form>
      :<div><h3>{d.name}</h3><small>{count(d.agents.length,'agent','agents')} · {count(d.projects.length,'project','projects')}</small></div>}
-     <span className="dept-insp-tools"><IconButton icon="pencil" label="Rename (everything follows)" onClick={()=>setRenaming(d.name)} disabled={busy}/><IconButton icon="more" label="More" onClick={e=>open(e,itemMenu(d))}/></span>
+     <span className="dept-insp-tools"><IconButton icon="pencil" label="Rename (everything follows)" onClick={()=>setRenaming(d.name)} disabled={busy}/><IconButton icon="more" label={tr('departments-settings.more')} onClick={e=>open(e,itemMenu(d))}/></span>
     </div></header>
-    <details open><summary><UiIcon name="palette" size={14}/>Look<UiIcon name="chevron" size={12}/></summary><div className="specialty-detail-body">
-     <div className="dept-swatches" role="radiogroup" aria-label="Colour">{LOOKS.map(c=><button key={c} type="button" role="radio" aria-checked={d.color===c} aria-label={`Colour ${c}`} className="dept-swatch" style={{background:c}} disabled={busy} onClick={()=>void patch(d,{color:c})}/>)}</div>
-     <label>Letter<input maxLength={1} defaultValue={d.letter??''} key={d.id+d.version} onBlur={e=>{const v=e.target.value.trim();if(v!==(d.letter??''))void patch(d,{letter:v||null});}}/></label>
+    <details open><summary><UiIcon name="palette" size={14}/>{tr('departments-settings.look')}<UiIcon name="chevron" size={12}/></summary><div className="specialty-detail-body">
+     <div className="dept-swatches" role="radiogroup" aria-label={tr('departments-settings.colour')}>{LOOKS.map(c=><button key={c} type="button" role="radio" aria-checked={d.color===c} aria-label={tr('departments-settings.colour2', { c: String(c) })} className="dept-swatch" style={{background:c}} disabled={busy} onClick={()=>void patch(d,{color:c})}/>)}</div>
+     <label>{tr('departments-settings.letter')}<input maxLength={1} defaultValue={d.letter??''} key={d.id+d.version} onBlur={e=>{const v=e.target.value.trim();if(v!==(d.letter??''))void patch(d,{letter:v||null});}}/></label>
     </div></details>
-    <details open><summary><UiIcon name="users" size={14}/>Agents<UiIcon name="chevron" size={12}/></summary><div className="specialty-detail-body">
-     {d.agents.length?d.agents.map(a=><div key={a.id} className="specialty-linked-agent"><Avatar agentId={a.id} name={a.name||'?'} size={22}/><div><strong>{a.name}</strong>{d.leadAgentId===a.id&&<small>Lead</small>}</div><button type="button" disabled={!onAgent} onClick={()=>onAgent?.(a.id)}>Open</button></div>):<p>No agent yet. Choose this department on an agent's page.</p>}
-     {d.agents.length>0&&<label>Lead<select value={d.leadAgentId??''} disabled={busy} onChange={e=>void patch(d,{leadAgentId:e.target.value||null})}><option value="">No lead</option>{d.agents.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
+    <details open><summary><UiIcon name="users" size={14}/>{tr('departments-settings.agents')}<UiIcon name="chevron" size={12}/></summary><div className="specialty-detail-body">
+     {d.agents.length?d.agents.map(a=><div key={a.id} className="specialty-linked-agent"><Avatar agentId={a.id} name={a.name||'?'} size={22}/><div><strong>{a.name}</strong>{d.leadAgentId===a.id&&<small>{tr('departments-settings.lead')}</small>}</div><button type="button" disabled={!onAgent} onClick={()=>onAgent?.(a.id)}>{tr('departments-settings.open')}</button></div>):<p>{tr('departments-settings.noAgentYetChooseThis')}</p>}
+     {d.agents.length>0&&<label>{tr('departments-settings.lead')}<select value={d.leadAgentId??''} disabled={busy} onChange={e=>void patch(d,{leadAgentId:e.target.value||null})}><option value="">{tr('departments-settings.noLead')}</option>{d.agents.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
     </div></details>
-    <details open><summary><UiIcon name="folder" size={14}/>Projects<UiIcon name="chevron" size={12}/></summary><div className="specialty-detail-body">
-     {d.projects.length?d.projects.map(p=><div key={p.key} className="specialty-linked-agent"><Tile name={p.name} size={18}/><div><strong>{p.name}</strong></div></div>):<p>No project yet. Move a project here from Memory (⋯ › Move to another department…).</p>}
+    <details open><summary><UiIcon name="folder" size={14}/>{tr('departments-settings.projects')}<UiIcon name="chevron" size={12}/></summary><div className="specialty-detail-body">
+     {d.projects.length?d.projects.map(p=><div key={p.key} className="specialty-linked-agent"><Tile name={p.name} size={18}/><div><strong>{p.name}</strong></div></div>):<p>{tr('departments-settings.noProjectYetMoveA')}</p>}
     </div></details>
-   </aside>:<div className="specialty-selection-empty"><p>Select a department to see its agents and projects.</p></div>}
+   </aside>:<div className="specialty-selection-empty"><p>{tr('departments-settings.selectADepartmentToSee')}</p></div>}
   </div>
-  {creating!==null&&<Sheet title="New department" onClose={()=>setCreating(null)} actions={<><button type="button" onClick={()=>setCreating(null)}>Cancel</button><button type="button" className="primary" disabled={busy||!creating.trim()} onClick={()=>void create()}>Make department</button></>}>
-   <label className="dk-field">Name<input autoFocus maxLength={80} value={creating} onChange={e=>setCreating(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')void create();}} placeholder="for example Research"/></label>
-   <p className="fine-print">Any language. Agents and projects join it from their own pages.</p>
+  {creating!==null&&<Sheet title={tr('departments-settings.newDepartment2')} onClose={()=>setCreating(null)} actions={<><button type="button" onClick={()=>setCreating(null)}>{tr('departments-settings.cancel')}</button><button type="button" className="primary" disabled={busy||!creating.trim()} onClick={()=>void create()}>{tr('departments-settings.makeDepartment')}</button></>}>
+   <label className="dk-field">{tr('departments-settings.name')}<input autoFocus maxLength={80} value={creating} onChange={e=>setCreating(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')void create();}} placeholder={tr('departments-settings.forExampleResearch2')}/></label>
+   <p className="fine-print">{tr('departments-settings.anyLanguageAgentsAndProjects')}</p>
   </Sheet>}
-  {merging&&(()=>{const from=list.find(x=>x.id===merging);if(!from)return null;return <Sheet title={`Merge ${from.name} into…`} onClose={()=>setMerging(null)} actions={<button type="button" onClick={()=>setMerging(null)}>Cancel</button>}>
-   <p className="fine-print">{from.name} has {count(from.agents.length,'agent','agents')} and {count(from.projects.length,'project','projects')}. They, its rules and its board move; you can undo it.</p>
-   <ul className="dept-pick" aria-label="Merge into">{list.filter(x=>x.id!==from.id).map(x=><li key={x.id}><button type="button" className="specialty-row" disabled={busy} onClick={()=>void merge(from,x)}>{tile(x)}<span className="specialty-row-copy"><strong>{x.name}</strong></span></button></li>)}</ul>
+  {merging&&(()=>{const from=list.find(x=>x.id===merging);if(!from)return null;return <Sheet title={tr('departments-settings.mergeInto', { name: String(from.name) })} onClose={()=>setMerging(null)} actions={<button type="button" onClick={()=>setMerging(null)}>{tr('departments-settings.cancel')}</button>}>
+   <p className="fine-print">{trn('departments-settings.hasAndTheyItsRules', { name: from.name, count: count(from.agents.length,'agent','agents'), count2: count(from.projects.length,'project','projects') })}</p>
+   <ul className="dept-pick" aria-label={tr('departments-settings.mergeInto2')}>{list.filter(x=>x.id!==from.id).map(x=><li key={x.id}><button type="button" className="specialty-row" disabled={busy} onClick={()=>void merge(from,x)}>{tile(x)}<span className="specialty-row-copy"><strong>{x.name}</strong></span></button></li>)}</ul>
   </Sheet>;})()}
-  {deleting&&<Sheet title={`Delete ${deleting.name}?`} onClose={()=>setDeleting(null)} actions={<><button type="button" onClick={()=>setDeleting(null)}>Cancel</button><button type="button" className="danger" disabled={busy} onClick={()=>void doDelete()}>Delete</button></>}>
-   <p>{[deleting.effects.agents?`${count(deleting.effects.agents,'agent','agents')} will have no department`:'',deleting.effects.projects?`${count(deleting.effects.projects,'project','projects')} move to General`:'',deleting.effects.pinnedFacts?`${count(deleting.effects.pinnedFacts,'pinned fact','pinned facts')} go`:''].filter(Boolean).join('; ')||'No agent or project is in it'}. A rule left without a department is paused; its board moves to Past departments.</p>
+  {deleting&&<Sheet title={tr('departments-settings.delete2', { name: String(deleting.name) })} onClose={()=>setDeleting(null)} actions={<><button type="button" onClick={()=>setDeleting(null)}>{tr('departments-settings.cancel')}</button><button type="button" className="danger" disabled={busy} onClick={()=>void doDelete()}>{tr('departments-settings.delete3')}</button></>}>
+   <p>{[deleting.effects.agents?`${count(deleting.effects.agents,'agent','agents')} will have no department`:'',deleting.effects.projects?`${count(deleting.effects.projects,'project','projects')} move to General`:'',deleting.effects.pinnedFacts?`${count(deleting.effects.pinnedFacts,'pinned fact','pinned facts')} go`:''].filter(Boolean).join('; ')||tr('departments-settings.noAgentOrProjectIs')}{tr('departments-settings.aRuleLeftWithoutA')}</p>
   </Sheet>}
   <ContextMenu menu={menu} onClose={close}/>
   <Notice toast={toast} onUndo={()=>{const u=undo.current;undo.current=null;setToast(null);if(u)void u();}} onDone={id=>setToast(t=>t?.id===id?null:t)}/>

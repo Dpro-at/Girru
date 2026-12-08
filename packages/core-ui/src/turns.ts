@@ -3,6 +3,7 @@
 // human line ("Ran npm test", "Read config.ts"); a finished turn splits into
 // its work (reasoning, tools, interim notes) and its final answer.
 import type { LivePlanStep, LiveStep, RunEvent, WireMessage, WirePart } from './conversation-contract.js';
+import { tr } from './i18n';
 
 export type ToolCall = Readonly<{ id: string; name: string; input: string; output?: string; isError?: boolean; ms?: number; running: boolean; approvalId?: string }>;
 export type Part =
@@ -196,7 +197,7 @@ export function workSegments(parts: readonly Part[]): WorkSegment[] {
   const thoughts = parts.filter((p): p is ReasoningPart => p.kind === 'reasoning' && !!p.text.trim());
   const timed = thoughts.filter(p => p.startedAt !== undefined && p.endedAt !== undefined);
   const secs = Math.round(timed.reduce((n, p) => n + (p.endedAt! - p.startedAt!), 0) / 1000);
-  const out: WorkSegment[] = thoughts.length ? [{ kind: 'thought', label: !timed.length ? 'Thought' : secs < 1 ? 'Thought briefly' : `Thought for ${duration(secs * 1000)}`, failed: 0 }] : [];
+  const out: WorkSegment[] = thoughts.length ? [{ kind: 'thought', label: !timed.length ? tr('chat.thought') : secs < 1 ? tr('chat.thoughtBriefly') : tr('chat.thoughtFor', { duration: String(duration(secs * 1000)) }), failed: 0 }] : [];
   const counts = new Map<ToolKind, { n: number; failed: number }>();
   // CHAT-LIVE-01 (LW6): a call that waits for the owner is not counted as done ("Edited 1 file"); its card says it waits.
   for (const p of parts) if (p.kind === 'tools') for (const c of p.calls) { if (c.approvalId || /^Waiting for owner approval/.test(c.output ?? '')) continue; const k = kindOf(c); const e = counts.get(k) ?? { n: 0, failed: 0 }; e.n++; if (c.isError) e.failed++; counts.set(k, e); }

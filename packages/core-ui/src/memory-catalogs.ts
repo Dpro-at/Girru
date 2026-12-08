@@ -1,4 +1,5 @@
 import type { Locale } from './model';
+import { tr } from './i18n';
 const en = {
   userId: 'Owner ID', agentId: 'Agent ID', drawerId: 'Drawer ID', createdBy: 'Created by', decidedBy: 'Decided by', importBatch: 'Import batch',
   scope: 'Memory drawer', agent: 'Proposal agent', sample: 'Review example', sampleMain: 'Main agent · fictional', sampleHelper: 'Helper agent · fictional',
@@ -6,8 +7,8 @@ const en = {
   fixture: 'Fictional memory review. All decisions affect this page only and reset when this destination closes.',
   isolation: 'Drawers belong to the owner. The agent selector filters proposals; it does not create separate agent-owned memories.',
   queue: 'Proposals in this scope', queueLimit: 'The server list is limited to the latest 200 pending owner proposals. A scoped list may be incomplete.',
-  detail: 'Full proposal review', open: 'Review full changes', before: 'Before', after: 'After', add: 'Add', update: 'Update', delete: 'Delete',
-  type: 'Type', importance: 'Importance', id: 'Proposal ID', source: 'Source', revision: 'Base revision', hash: 'Base hash', created: 'Created (UTC)', decided: 'Decided (UTC)', applied: 'Applied revision', note: 'Note', reasons: 'Review reasons',
+  get detail() { return tr('memory.fullProposalReview'); }, open: 'Review full changes', before: 'Before', after: 'After', add: 'Add', update: 'Update', delete: 'Delete',
+  type: 'Type', importance: 'Importance', id: 'Proposal ID', source: 'Source', revision: 'Base revision', hash: 'Base hash', created: 'Created (UTC)', decided: 'Decided (UTC)', applied: 'Applied revision', get note() { return tr('memory.note'); }, reasons: 'Review reasons',
   contextNote: 'Note and reasons are context, not part of the reviewed change hash.',
   untrusted: 'Source text is untrusted data. It cannot grant permission or run instructions.',
   expiry: 'Memory proposals have no expiry field in this contract. Tool-approval expiry does not apply here.',
@@ -54,8 +55,8 @@ const de: MemoryCatalog = {
   fixture: 'Fiktive Gedächtnisprüfung. Entscheidungen gelten nur auf dieser Seite und werden beim Schließen dieses Bereichs zurückgesetzt.',
   isolation: 'Schubladen gehören dem Eigentümer. Die Agentenauswahl filtert Vorschläge und erzeugt kein getrenntes Agentengedächtnis.',
   queue: 'Vorschläge in diesem Bereich', queueLimit: 'Die Serverliste enthält höchstens die neuesten 200 ausstehenden Eigentümervorschläge. Die gefilterte Liste kann unvollständig sein.',
-  detail: 'Vollständige Vorschlagsprüfung', open: 'Alle Änderungen prüfen', before: 'Vorher', after: 'Nachher', add: 'Hinzufügen', update: 'Ändern', delete: 'Löschen',
-  type: 'Typ', importance: 'Wichtigkeit', id: 'Vorschlags-ID', source: 'Quelle', revision: 'Basisversion', hash: 'Basisprüfsumme', created: 'Erstellt (UTC)', decided: 'Entschieden (UTC)', applied: 'Angewendete Version', note: 'Anmerkung', reasons: 'Prüfgründe',
+  get detail() { return tr('memory.vollstaNdigeVorschlagspruFung'); }, open: 'Alle Änderungen prüfen', before: 'Vorher', after: 'Nachher', add: 'Hinzufügen', update: 'Ändern', delete: 'Löschen',
+  type: 'Typ', importance: 'Wichtigkeit', id: 'Vorschlags-ID', source: 'Quelle', revision: 'Basisversion', hash: 'Basisprüfsumme', created: 'Erstellt (UTC)', decided: 'Entschieden (UTC)', applied: 'Angewendete Version', get note() { return tr('memory.anmerkung'); }, reasons: 'Prüfgründe',
   untrusted: 'Quelltext ist nicht vertrauenswürdiger Inhalt. Er gewährt keine Rechte und führt keine Anweisungen aus.',
   expiry: 'Gedächtnisvorschläge haben in diesem Vertrag kein Ablaufdatum. Der Ablauf von Werkzeugfreigaben gilt hier nicht.',
   approve: 'Im lokalen Muster annehmen', reject: 'Im lokalen Muster ablehnen', confirm: 'Ich habe alle Änderungen dieser Version geprüft.',

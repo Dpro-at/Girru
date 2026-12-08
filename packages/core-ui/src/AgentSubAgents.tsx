@@ -7,6 +7,7 @@ import type {MenuItem} from './desktop-ui';
 import {UiIcon} from './ui-icons';
 import type {UiIconName} from './ui-icons';
 import {TEMPLATES_PATH} from './specialty-contract.js';
+import { tr } from './i18n';
 
 type GrantsView={version:number;grants:{tool:string}[];available?:{name:string;description:string;requiresApproval:boolean;allowedByServer:boolean;execClass:boolean}[]};
 type Work={id:string;kind:'helper'|'quick';agentId:string|null;status:'running'|'waiting'|'finished'|'failed';summary:string|null;sessionId:string|null;createdAt:string|null};
@@ -38,7 +39,7 @@ export function AgentSubAgents({client,agentId,agents,onDone,onOpenAgent}:{clien
  useEffect(()=>{setGrants(undefined);setWork(undefined);void loadGrants();void loadWork();if(!n.agents.length)void agents.list();},[agentId]);
  // Running work is read again every few seconds while the part is open.
  useEffect(()=>{if(!work?.some(w=>w.status==='running'))return;const t=setInterval(()=>void loadWork(),5000);return()=>clearInterval(t);},[work]);
- if(me?.placed==='sub')return <section className="ag-part sa-part" aria-label="Sub-agents"><h3>Sub-agents</h3><p className="ag-muted">{me.name??'This agent'} is itself a sub-agent of {n.agents.find(a=>a.id===me.subAgentOf)?.name??'another agent'}. A sub-agent cannot have sub-agents of its own.</p></section>;
+ if(me?.placed==='sub')return <section className="ag-part sa-part" aria-label={tr('agent-sub-agents.subAgents')}><h3>{tr('agent-sub-agents.subAgents')}</h3><p className="ag-muted">{me.name??tr('agent-sub-agents.thisAgent')} {tr('agent-sub-agents.isItselfASubAgent')} {n.agents.find(a=>a.id===me.subAgentOf)?.name??tr('agent-sub-agents.anotherAgent')}{tr('agent-sub-agents.aSubAgentCannotHave')}</p></section>;
  const granted=new Set(grants?.grants.map(g=>g.tool)??[]);
  const has=(list:string[])=>list.every(t=>granted.has(t));
  const serverOff=(t:string)=>grants?.available?.find(x=>x.name===t)?.allowedByServer===false;
@@ -59,36 +60,36 @@ export function AgentSubAgents({client,agentId,agents,onDone,onOpenAgent}:{clien
   try{const r=await client.request({method:'POST',path:`/api/agents/${agentId}/sub-agent-work/${w.id}/stop`} as never);onDone(r.status===200?'The quick helper stops':'It had already finished');}catch{onDone('Nothing was sent.');}
   void loadWork();
  }
- const items=(a:PublicAgent):MenuItem[]=>[...(onOpenAgent?[{label:'Open',icon:'contact' as UiIconName,run:()=>onOpenAgent(a.id)}]:[]),{label:'Make a full agent…',icon:'user-plus',run:()=>void makeFull(a)},'sep',{label:'Remove sub-agent…',icon:'trash',danger:true,run:()=>setRemoving(a)}];
+ const items=(a:PublicAgent):MenuItem[]=>[...(onOpenAgent?[{label:tr('agent-sub-agents.open'),icon:'contact' as UiIconName,run:()=>onOpenAgent(a.id)}]:[]),{label:tr('agent-sub-agents.makeAFullAgent'),icon:'user-plus',run:()=>void makeFull(a)},'sep',{label:tr('agent-sub-agents.removeSubAgent'),icon:'trash',danger:true,run:()=>setRemoving(a)}];
  const selected=work?.find(w=>w.id===picked);
  const teamOff=(subs.length>0||people.length>0)&&grants&&!has(TEAM);
- return <section className="ag-part sa-part" aria-label="Sub-agents">
-  <div className="ag-head-row"><h3>Sub-agents</h3><button type="button" className="primary ag-main-button" disabled={!me} onClick={()=>setAdding(true)}><UiIcon name="plus" size={14}/>Add sub-agent</button></div>
-  <h4>Its helpers</h4>
+ return <section className="ag-part sa-part" aria-label={tr('agent-sub-agents.subAgents')}>
+  <div className="ag-head-row"><h3>{tr('agent-sub-agents.subAgents')}</h3><button type="button" className="primary ag-main-button" disabled={!me} onClick={()=>setAdding(true)}><UiIcon name="plus" size={14}/>{tr('agent-sub-agents.addSubAgent')}</button></div>
+  <h4>{tr('agent-sub-agents.itsHelpers')}</h4>
   {subs.length?<div className="sa-helpers">{subs.map(a=><div key={a.id} className="sa-helper" onContextMenu={e=>{e.preventDefault();menu.at(e,items(a));}}>
-    <Avatar agentId={a.id} name={a.name??'?'} size={32}/><span className="sa-helper-text"><b><bdi>{a.name??'Helper'}</bdi></b><small>{[a.description?.split('\n')[0]?.slice(0,80),a.provider==='ollama'?'on this computer':a.model].filter(Boolean).join(' · ')}</small></span>
-    <span className="sa-state">{work?.some(w=>w.agentId===a.id&&w.status==='running')?'Working':'Ready'}</span>
-    <IconButton icon="more" label={`More for ${a.name??'this helper'}`} onClick={e=>menu.at(e,items(a))}/>
-   </div>)}</div>:<p className="ag-muted">No helpers yet. A helper works only for {me?.name??'this agent'}, and never gets more than it may do.</p>}
-  {teamOff&&<p className="sa-note"><UiIcon name="info" size={14}/><span>{me?.name??'This agent'} cannot give work yet.{serverOff('team_delegate')?' This computer does not let agents run work for others.':''}</span>{!serverOff('team_delegate')&&<button type="button" disabled={busy} onClick={()=>void switchTools(TEAM,true,'Giving work')}>Let it give work</button>}</p>}
-  <label className="sa-quick"><span className="sa-quick-icon"><UiIcon name="pulse" size={15}/></span><span className="sa-helper-text"><b>Quick helper</b><small>For light work (look up, sum up, sort, draft) it may start a short-lived helper on this computer's own model. Read only, at most two at a time.</small></span>
-   <input type="checkbox" role="switch" aria-label="Allow a quick helper" checked={!!grants&&has(QUICK)} disabled={!grants||busy} onChange={e=>void switchTools(QUICK,e.target.checked,'Quick helper')}/></label>
-  {grants===null&&<p className="ag-muted" role="status">What it may use could not be read. <button type="button" className="link-button" onClick={()=>void loadGrants()}>Try again</button></p>}
-  <h4>Work given to sub-agents</h4>
-  {work===undefined?<p className="ag-muted" role="status">Reading the work…</p>:work===null?<p className="ag-muted" role="status">The work could not be read. <button type="button" className="link-button" onClick={()=>void loadWork()}>Try again</button></p>:!work.length?<p className="ag-muted">Nothing yet. When {me?.name??'it'} gives a helper work, it shows here.</p>:
-   <div className="sa-work" role="listbox" aria-label="Work given to sub-agents">{work.map(w=>{const st=STATE[w.status],who=w.kind==='quick'?'Quick helper':n.agents.find(a=>a.id===w.agentId)?.name??'A helper';
+    <Avatar agentId={a.id} name={a.name??'?'} size={32}/><span className="sa-helper-text"><b><bdi>{a.name??tr('agent-sub-agents.helper')}</bdi></b><small>{[a.description?.split('\n')[0]?.slice(0,80),a.provider==='ollama'?'on this computer':a.model].filter(Boolean).join(' · ')}</small></span>
+    <span className="sa-state">{work?.some(w=>w.agentId===a.id&&w.status==='running')?tr('agent-sub-agents.working'):tr('agent-sub-agents.ready')}</span>
+    <IconButton icon="more" label={tr('agent-sub-agents.moreFor', { value: String(a.name??'this helper') })} onClick={e=>menu.at(e,items(a))}/>
+   </div>)}</div>:<p className="ag-muted">{tr('agent-sub-agents.noHelpersYetAHelper')} {me?.name??tr('agent-sub-agents.thisAgent2')}{tr('agent-sub-agents.andNeverGetsMoreThan')}</p>}
+  {teamOff&&<p className="sa-note"><UiIcon name="info" size={14}/><span>{me?.name??tr('agent-sub-agents.thisAgent')} {tr('agent-sub-agents.cannotGiveWorkYet')}{serverOff('team_delegate')?tr('agent-sub-agents.thisComputerDoesNotLet'):''}</span>{!serverOff('team_delegate')&&<button type="button" disabled={busy} onClick={()=>void switchTools(TEAM,true,'Giving work')}>{tr('agent-sub-agents.letItGiveWork')}</button>}</p>}
+  <label className="sa-quick"><span className="sa-quick-icon"><UiIcon name="pulse" size={15}/></span><span className="sa-helper-text"><b>{tr('agent-sub-agents.quickHelper')}</b><small>{tr('agent-sub-agents.forLightWorkLookUp')}</small></span>
+   <input type="checkbox" role="switch" aria-label={tr('agent-sub-agents.allowAQuickHelper')} checked={!!grants&&has(QUICK)} disabled={!grants||busy} onChange={e=>void switchTools(QUICK,e.target.checked,'Quick helper')}/></label>
+  {grants===null&&<p className="ag-muted" role="status">{tr('agent-sub-agents.whatItMayUseCould')} <button type="button" className="link-button" onClick={()=>void loadGrants()}>{tr('agent-sub-agents.tryAgain')}</button></p>}
+  <h4>{tr('agent-sub-agents.workGivenToSubAgents')}</h4>
+  {work===undefined?<p className="ag-muted" role="status">{tr('agent-sub-agents.readingTheWork')}</p>:work===null?<p className="ag-muted" role="status">{tr('agent-sub-agents.theWorkCouldNotBe')} <button type="button" className="link-button" onClick={()=>void loadWork()}>{tr('agent-sub-agents.tryAgain')}</button></p>:!work.length?<p className="ag-muted">{tr('agent-sub-agents.nothingYetWhen')} {me?.name??'it'} {tr('agent-sub-agents.givesAHelperWorkIt')}</p>:
+   <div className="sa-work" role="listbox" aria-label={tr('agent-sub-agents.workGivenToSubAgents')}>{work.map(w=>{const st=STATE[w.status],who=w.kind==='quick'?'Quick helper':n.agents.find(a=>a.id===w.agentId)?.name??'A helper';
     return <button type="button" role="option" key={w.id} aria-selected={picked===w.id} className="sa-work-row" onClick={()=>setPicked(picked===w.id?null:w.id)}>
      <span className={`sa-dot ${st.tone}`}><UiIcon name={st.icon} size={12}/></span>
-     <span className="sa-helper-text"><span>{w.summary??(w.status==='waiting'?'Waits for you to allow a step':w.status==='running'?'Working on it…':'No answer text')}</span><small>{who}{w.createdAt?` · ${when(w.createdAt)}`:''}</small></span>
+     <span className="sa-helper-text"><span>{w.summary??(w.status==='waiting'?tr('agent-sub-agents.waitsForYouToAllow'):w.status==='running'?tr('agent-sub-agents.workingOnIt'):tr('agent-sub-agents.noAnswerText'))}</span><small>{who}{w.createdAt?` · ${when(w.createdAt)}`:''}</small></span>
      <span className="sa-state">{st.word}</span></button>;})}</div>}
-  {selected&&<div className="sa-detail" aria-label="Selected work">
-   <p><b>{STATE[selected.status].word}</b> · {selected.kind==='quick'?'Quick helper on this computer':n.agents.find(a=>a.id===selected.agentId)?.name??'A helper'}</p>
+  {selected&&<div className="sa-detail" aria-label={tr('agent-sub-agents.selectedWork')}>
+   <p><b>{STATE[selected.status].word}</b> · {selected.kind==='quick'?tr('agent-sub-agents.quickHelperOnThisComputer'):n.agents.find(a=>a.id===selected.agentId)?.name??tr('agent-sub-agents.aHelper')}</p>
    {selected.summary&&<p dir="auto">{selected.summary}</p>}
-   <p className="ag-muted">{selected.kind==='quick'?'Read only. Stops after 5 minutes.':'Stops after 4 minutes or 8 actions; it cannot hand work on.'} A finished answer is the helper's report, not proof.</p>
-   {selected.kind==='quick'&&selected.status==='running'&&<button type="button" onClick={()=>void stop(selected)}><UiIcon name="stop" size={12}/>Stop</button>}
+   <p className="ag-muted">{selected.kind==='quick'?tr('agent-sub-agents.readOnlyStopsAfter5'):tr('agent-sub-agents.stopsAfter4MinutesOr')} {tr('agent-sub-agents.aFinishedAnswerIsThe')}</p>
+   {selected.kind==='quick'&&selected.status==='running'&&<button type="button" onClick={()=>void stop(selected)}><UiIcon name="stop" size={12}/>{tr('agent-sub-agents.stop')}</button>}
   </div>}
   {adding&&me&&<AddSubAgentSheet client={client} agents={agents} parent={me} onClose={()=>setAdding(false)} onAdded={(id,text)=>{setAdding(false);onDone(text,async()=>{await agents.remove(id);});}}/>}
-  {removing&&<Sheet title={`Remove ${removing.name??'this helper'}?`} onClose={()=>setRemoving(null)} actions={<><button type="button" onClick={()=>setRemoving(null)}>Cancel</button><button type="button" className="primary ag-danger" onClick={()=>{const a=removing;setRemoving(null);void agents.remove(a.id).then(r=>onDone(r.notice));}}>Remove</button></>}><p>It leaves for good. This cannot be undone.</p></Sheet>}
+  {removing&&<Sheet title={tr('agent-sub-agents.remove', { value: String(removing.name??'this helper') })} onClose={()=>setRemoving(null)} actions={<><button type="button" onClick={()=>setRemoving(null)}>{tr('agent-sub-agents.cancel')}</button><button type="button" className="primary ag-danger" onClick={()=>{const a=removing;setRemoving(null);void agents.remove(a.id).then(r=>onDone(r.notice));}}>{tr('agent-sub-agents.remove2')}</button></>}><p>{tr('agent-sub-agents.itLeavesForGoodThis')}</p></Sheet>}
   <ContextMenu menu={menu.menu} onClose={menu.close}/>
  </section>;
 }
@@ -110,18 +111,18 @@ export function AddSubAgentSheet({client,agents,parent,onClose,onAdded}:{client:
   const r=await agents.addSubAgent(parent.id,{startsAs,tools,...(name.trim()?{name:name.trim()}:{}),...(startsAs==='specialty'?{specialtyId:specialty}:{}),...(startsAs==='empty'&&description.trim()?{description:description.trim()}:{})});
   setBusy(false);if(r.ok&&r.id)onAdded(r.id,r.notice);else setProblem(r.notice);
  }
- const starts:{key:'copy'|'specialty'|'empty';title:string;text:string;icon:UiIconName}[]=[{key:'copy',title:'Copy of it',text:'Same job and personality',icon:'copy'},{key:'specialty',title:'A specialty',text:'One from Library',icon:'layers'},{key:'empty',title:'Empty',text:'Write its job yourself',icon:'file'}];
- return <Sheet title={`A helper for ${parent.name??'this agent'}`} onClose={onClose} actions={<><button type="button" onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={!ready} onClick={()=>void add()}>{busy?'Adding…':'Add sub-agent'}</button></>}>
+ const starts:{key:'copy'|'specialty'|'empty';title:string;text:string;icon:UiIconName}[]=[{key:'copy',title:tr('agent-sub-agents.copyOfIt'),text:'Same job and personality',icon:'copy'},{key:'specialty',title:tr('agent-sub-agents.aSpecialty'),text:'One from Library',icon:'layers'},{key:'empty',title:tr('agent-sub-agents.empty'),text:'Write its job yourself',icon:'file'}];
+ return <Sheet title={tr('agent-sub-agents.aHelperFor', { value: String(parent.name??'this agent') })} onClose={onClose} actions={<><button type="button" onClick={onClose}>{tr('agent-sub-agents.cancel')}</button><button type="button" className="primary" disabled={!ready} onClick={()=>void add()}>{busy?tr('agent-sub-agents.adding'):tr('agent-sub-agents.addSubAgent')}</button></>}>
   <div className="sa-sheet">
-   <label className="ag-field">Name<input value={name} maxLength={60} placeholder="Girru picks a new name when left empty" onChange={e=>setName(e.target.value)}/></label>
-   <span className="ag-field">Starts as</span>
-   <div className="sa-starts" role="radiogroup" aria-label="Starts as">{starts.map(s=><button type="button" role="radio" aria-checked={startsAs===s.key} key={s.key} className="sa-start" onClick={()=>setStartsAs(s.key)}><UiIcon name={s.icon} size={16}/><b>{s.title}</b><small>{s.text}</small></button>)}</div>
-   {startsAs==='specialty'&&<label className="ag-field">Specialty<select value={specialty} onChange={e=>setSpecialty(e.target.value)}><option value="">Choose one…</option>{specialties.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
-   {startsAs==='empty'&&<label className="ag-field">Its job<textarea rows={3} maxLength={1000} value={description} onChange={e=>setDescription(e.target.value)} placeholder="What it does for its agent"/></label>}
-   <span className="ag-field">What it may do (only what {parent.name??'its agent'} itself may do)</span>
-   {offer===undefined?<p className="ag-muted" role="status">Reading what {parent.name??'it'} may use…</p>:offer===null?<p className="ag-muted" role="status">What it may use could not be read.</p>:!offer.length?<p className="ag-muted">{parent.name??'This agent'} has no tools to share yet.</p>:
-    <div className="sa-tools">{offer.map(t=><label key={t.name} className="sa-tool" title={t.description}><input type="checkbox" checked={tools.includes(t.name)} onChange={()=>setTools(v=>v.includes(t.name)?v.filter(x=>x!==t.name):[...v,t.name])}/><span>{toolWords(t.name)}</span>{(t.requiresApproval||t.execClass)&&<small>asks you each time</small>}</label>)}</div>}
-   <p className="ag-muted">It can never do more than {parent.name??'its agent'}. What its agent must ask you, it must ask too.</p>
+   <label className="ag-field">{tr('agent-sub-agents.name')}<input value={name} maxLength={60} placeholder={tr('agent-sub-agents.girruPicksANewName')} onChange={e=>setName(e.target.value)}/></label>
+   <span className="ag-field">{tr('agent-sub-agents.startsAs')}</span>
+   <div className="sa-starts" role="radiogroup" aria-label={tr('agent-sub-agents.startsAs')}>{starts.map(s=><button type="button" role="radio" aria-checked={startsAs===s.key} key={s.key} className="sa-start" onClick={()=>setStartsAs(s.key)}><UiIcon name={s.icon} size={16}/><b>{s.title}</b><small>{s.text}</small></button>)}</div>
+   {startsAs==='specialty'&&<label className="ag-field">{tr('agent-sub-agents.specialty')}<select value={specialty} onChange={e=>setSpecialty(e.target.value)}><option value="">{tr('agent-sub-agents.chooseOne')}</option>{specialties.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
+   {startsAs==='empty'&&<label className="ag-field">{tr('agent-sub-agents.itsJob')}<textarea rows={3} maxLength={1000} value={description} onChange={e=>setDescription(e.target.value)} placeholder={tr('agent-sub-agents.whatItDoesForIts')}/></label>}
+   <span className="ag-field">{tr('agent-sub-agents.whatItMayDoOnly')} {parent.name??tr('agent-sub-agents.itsAgent')} {tr('agent-sub-agents.itselfMayDo')}</span>
+   {offer===undefined?<p className="ag-muted" role="status">{tr('agent-sub-agents.readingWhat')} {parent.name??'it'} {tr('agent-sub-agents.mayUse')}</p>:offer===null?<p className="ag-muted" role="status">{tr('agent-sub-agents.whatItMayUseCould')}</p>:!offer.length?<p className="ag-muted">{parent.name??tr('agent-sub-agents.thisAgent')} {tr('agent-sub-agents.hasNoToolsToShare')}</p>:
+    <div className="sa-tools">{offer.map(t=><label key={t.name} className="sa-tool" title={t.description}><input type="checkbox" checked={tools.includes(t.name)} onChange={()=>setTools(v=>v.includes(t.name)?v.filter(x=>x!==t.name):[...v,t.name])}/><span>{toolWords(t.name)}</span>{(t.requiresApproval||t.execClass)&&<small>{tr('agent-sub-agents.asksYouEachTime')}</small>}</label>)}</div>}
+   <p className="ag-muted">{tr('agent-sub-agents.itCanNeverDoMore')} {parent.name??tr('agent-sub-agents.itsAgent')}{tr('agent-sub-agents.whatItsAgentMustAsk')}</p>
    {problem&&<p className="ag-alert" role="alert">{problem}</p>}
   </div>
  </Sheet>;

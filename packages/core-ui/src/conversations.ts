@@ -14,6 +14,7 @@ import { applyEvent, fromWire, liveTurn, userTurn } from './turns';
 import { exportConversation } from './chat-export';
 import type { ExportResult } from './chat-export';
 import type { Turn } from './turns';
+import { tr } from './i18n';
 
 export type Conversation = WireConversation;
 export type Project = WireProject;
@@ -380,7 +381,7 @@ export class ConversationsController {
     let target=this.#state.conversations.find(c=>ordinary(c)&&(c.projectId??'')===(projectId??''));
     if(!target){
       try {
-        const response=await this.call('POST','/api/chat/conversations',{title:'Code',...(projectId?{projectId}:{}),...(current?.agentId?{agentId:current.agentId}:{})});
+        const response=await this.call('POST','/api/chat/conversations',{title:tr('common.code'),...(projectId?{projectId}:{}),...(current?.agentId?{agentId:current.agentId}:{})});
         if(response.status!==201||!record(response.body))return null;
         target=response.body.conversation as Conversation;this.publish({conversations:[target,...this.#state.conversations.filter(c=>c.id!==target!.id)]});
       }catch{return null;}
@@ -417,7 +418,7 @@ export class ConversationsController {
     const base='subscription:'+(source==='claude-code'?'claude':'codex');
     const capability=this.#state.models.find(m=>m.id===base)?.think===true;
     const model=base+':'+id;this.filterProject(project.id);this.newChat();
-    this.publish({model,models:[...this.#state.models.filter(m=>m.id!==model),{id:model,provider:'subscription',label:(source==='codex'?'Codex':'Claude Code')+' · previous session',size:'',...(capability?{think:true}:{})}]});
+    this.publish({model,models:[...this.#state.models.filter(m=>m.id!==model),{id:model,provider:'subscription',label:tr('common.previousSession', { value: String((source==='codex'?'Codex':'Claude Code')) }),size:'',...(capability?{think:true}:{})}]});
   }
   #modelWrites: Promise<void> = Promise.resolve();
   #pendingModelWrites = 0;
@@ -926,7 +927,7 @@ export class ConversationsController {
 
   /** CHAT-PRO-02 F: saves the conversation as a Markdown file (a failure shows as the notice). */
   async exportMarkdown(id: string, tools = false): Promise<ExportResult> {
-    if (!this.live()) return { ok: false, message: 'Sign in again to export this conversation.' };
+    if (!this.live()) return { ok: false, message: tr('common.signInAgainToExport') };
     const r = await exportConversation(this.client, id, tools);
     if (!r.ok && this.live()) this.publish({ notice: r.message });
     return r;

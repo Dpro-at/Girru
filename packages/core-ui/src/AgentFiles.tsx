@@ -10,6 +10,7 @@ import {DocumentEditor} from './DocumentEditor';
 import {NotesOutsideChip} from './AgentNotes';
 import {LIBRARY_BYTES,fileName as validFileName,libraryPath} from './agent-library-contract.js';
 import {pdfBase64,PDF_BYTES,PDF_UNREADABLE} from './doc-index';
+import { tr, trn } from './i18n';
 
 type Kind='who'|'mind'|'knowledge';
 type Entry={name:string;kind:Kind;size:number;read:boolean};
@@ -51,7 +52,7 @@ export function AgentFiles({client,agentId,name,onDone,onPersonality}:{client:Se
    if(r.status!==200){setState(b?.code==='changed'?'changed':'error');if(b?.code!=='changed')setProblem(say(b?.code));return false;}
    const before=f.content;const next={...f,content:text,hash:b.hash??null,redacted:!!b.redacted,version:b.version??f.version};setOpen(next);setState('saved');
    // The saved text differs from the draft: show what was kept, then say why.
-   if(b.redacted)void pick(f.name).then(()=>{setState('saved');setProblem('Values that looked like passwords or keys were hidden.');});
+   if(b.redacted)void pick(f.name).then(()=>{setState('saved');setProblem(tr('agent-files.valuesThatLookedLikePasswords'));});
    if(undoable)onDone(`${titleOf(f)} saved`,async()=>{const cur=latest.current.open;if(cur?.name!==f.name)return;if(await save(before,cur,false)){setDraft(before);onDone('Change undone');}});
    void load();return true;
   }catch{setState('error');setProblem(say());return false;}
@@ -79,55 +80,55 @@ export function AgentFiles({client,agentId,name,onDone,onPersonality}:{client:Se
   for(const file of items.slice(0,20)){
    if(!validFileName(file.name)||['PERSONALITY.md','MEMORY.md'].includes(file.name)){setProblem(`${file.name}: ${SAY.invalid_name}`);continue;}
    const pdf=isPdf(file.name);
-   if(file.size>(pdf?PDF_BYTES:LIBRARY_BYTES)){setProblem(`${file.name} is ${kb(file.size)}. ${pdf?'PDFs up to 10 MB':'Text files up to 1 MB'} can be added.`);continue;}
+   if(file.size>(pdf?PDF_BYTES:LIBRARY_BYTES)){setProblem(tr('agent-files.isCanBeAdded', { name: String(file.name), kb: String(kb(file.size)), value: String(pdf?'PDFs up to 10 MB':'Text files up to 1 MB') }));continue;}
    // KNOW-INDEX-01: a PDF is kept as it is; its text is read with Girru's own reader.
    const r=await req('POST',libraryPath(agentId,'/file'),{name:file.name,content:pdf?await pdfBase64(file):await file.text()});
    if(r.status!==201){setProblem(`${file.name}: ${say((r.body as {code?:string})?.code)}`);continue;}
-   if((r.body as {redacted?:boolean}).redacted)setProblem(`${file.name}: values that looked like passwords or keys were hidden.`);
+   if((r.body as {redacted?:boolean}).redacted)setProblem(tr('agent-files.valuesThatLookedLikePasswords2', { name: String(file.name) }));
    onDone(`${file.name} added`);
   }
   await load();
  }
- const items=(e:Entry):MenuItem[]=>e.kind!=='knowledge'?[{label:'Copy all',icon:'copy',run:()=>void navigator.clipboard?.writeText(open?.name===e.name?draft:'')}]:[
-  {label:e.read?'Stop reading it':'Read it when it answers',icon:e.read?'eye':'check',run:()=>void setRead(e,!e.read)},
-  {label:'Copy all',icon:'copy',disabled:open?.name!==e.name,run:()=>void navigator.clipboard?.writeText(draft)},'sep',
-  {label:'Remove',icon:'trash',danger:true,shortcut:'⌫',run:()=>void remove(e)}];
+ const items=(e:Entry):MenuItem[]=>e.kind!=='knowledge'?[{label:tr('agent-files.copyAll'),icon:'copy',run:()=>void navigator.clipboard?.writeText(open?.name===e.name?draft:'')}]:[
+  {label:e.read?tr('agent-files.stopReadingIt'):tr('agent-files.readItWhenItAnswers'),icon:e.read?'eye':'check',run:()=>void setRead(e,!e.read)},
+  {label:tr('agent-files.copyAll'),icon:'copy',disabled:open?.name!==e.name,run:()=>void navigator.clipboard?.writeText(draft)},'sep',
+  {label:tr('agent-files.remove'),icon:'trash',danger:true,shortcut:'⌫',run:()=>void remove(e)}];
  const drop=(e:ReactDragEvent)=>{e.preventDefault();setDropping(false);const fs=[...(e.dataTransfer?.files??[])];if(fs.length)void addFiles(fs);};
- if(list===undefined)return <section className="ag-part af-part" aria-label="Files"><p className="ag-muted" role="status">Reading its files…</p></section>;
- if(list===null)return <section className="ag-part af-part" aria-label="Files"><p className="ag-muted" role="status">Its files could not be read. <button type="button" className="link-button" onClick={()=>void load()}>Try again</button></p></section>;
+ if(list===undefined)return <section className="ag-part af-part" aria-label={tr('agent-files.files')}><p className="ag-muted" role="status">{tr('agent-files.readingItsFiles')}</p></section>;
+ if(list===null)return <section className="ag-part af-part" aria-label={tr('agent-files.files')}><p className="ag-muted" role="status">{tr('agent-files.itsFilesCouldNotBe')} <button type="button" className="link-button" onClick={()=>void load()}>{tr('agent-files.tryAgain')}</button></p></section>;
  const always=list.files.filter(f=>f.kind!=='knowledge'),knowledge=list.files.filter(f=>f.kind==='knowledge');
  const row=(e:Entry)=><button type="button" role="option" key={e.name} aria-selected={open?.name===e.name} className="af-row" onClick={()=>void pick(e.name)} onContextMenu={(ev:ReactMouseEvent)=>{ev.preventDefault();menu.at(ev,items(e));}} onKeyDown={ev=>{if((ev.key==='Delete'||ev.key==='Backspace')&&e.kind==='knowledge'){ev.preventDefault();void remove(e);}}}>
   <span className={`af-tile af-${e.kind}${e.kind==='knowledge'&&!e.read?' af-off':''}`}><UiIcon name={iconOf(e)} size={13}/></span>
-  <span className="af-row-text"><span>{titleOf(e)}</span><small>{e.kind==='who'?'PERSONALITY.md · part from Personality':e.kind==='mind'?'MEMORY.md · its own notes':`${e.read?'Read when it answers':'Found when it helps'}${isPdf(e.name)?' · PDF':''} · ${kb(e.size)}`}</small></span></button>;
- return <section className={`ag-part af-part${dropping?' af-dropping':''}`} aria-label="Files" onDragOver={e=>{if([...e.dataTransfer.types].includes('Files')){e.preventDefault();setDropping(true);}}} onDragLeave={e=>{if(!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node))setDropping(false);}} onDrop={drop}>
+  <span className="af-row-text"><span>{titleOf(e)}</span><small>{e.kind==='who'?tr('agent-files.personalityMdPartFromPersonality'):e.kind==='mind'?tr('agent-files.memoryMdItsOwnNotes'):`${e.read?'Read when it answers':'Found when it helps'}${isPdf(e.name)?' · PDF':''} · ${kb(e.size)}`}</small></span></button>;
+ return <section className={`ag-part af-part${dropping?' af-dropping':''}`} aria-label={tr('agent-files.files')} onDragOver={e=>{if([...e.dataTransfer.types].includes('Files')){e.preventDefault();setDropping(true);}}} onDragLeave={e=>{if(!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node))setDropping(false);}} onDrop={drop}>
   <div className="af-grid">
    <div className="af-list">
-    <div className="ag-head-row"><h3>Files</h3><button type="button" className="primary ag-main-button" title="Add a file (or drop files here)" onClick={()=>setAdding(true)}><UiIcon name="plus" size={14}/>Add file</button></div>
-    <div role="listbox" aria-label="Its files">
-     <h4>Read every time it answers</h4>{always.map(row)}
-     <h4>Knowledge</h4>
-     {knowledge.length?knowledge.map(row):<div className="ag-empty af-empty"><UiIcon name="folder" size={24}/><p>Give it files to read: notes, price lists, how you like things done.</p><button type="button" onClick={()=>setAdding(true)}>Add file</button></div>}
-     {list.removed.length>0&&<button type="button" className="af-row af-removed" aria-expanded={showRemoved} onClick={()=>setShowRemoved(v=>!v)}><span className="af-tile af-off"><UiIcon name="trash" size={13}/></span><span className="af-row-text"><span>Removed files</span><small>{list.removed.length} · restore within 30 days</small></span></button>}
-     {showRemoved&&list.removed.map(x=><div key={x.id} className="af-removed-row"><span>{x.name}</span><button type="button" onClick={()=>void restore(x)}>Restore</button></div>)}
+    <div className="ag-head-row"><h3>{tr('agent-files.files')}</h3><button type="button" className="primary ag-main-button" title={tr('agent-files.addAFileOrDrop')} onClick={()=>setAdding(true)}><UiIcon name="plus" size={14}/>{tr('agent-files.addFile')}</button></div>
+    <div role="listbox" aria-label={tr('agent-files.itsFiles')}>
+     <h4>{tr('agent-files.readEveryTimeItAnswers')}</h4>{always.map(row)}
+     <h4>{tr('agent-files.knowledge')}</h4>
+     {knowledge.length?knowledge.map(row):<div className="ag-empty af-empty"><UiIcon name="folder" size={24}/><p>{tr('agent-files.giveItFilesToRead')}</p><button type="button" onClick={()=>setAdding(true)}>{tr('agent-files.addFile')}</button></div>}
+     {list.removed.length>0&&<button type="button" className="af-row af-removed" aria-expanded={showRemoved} onClick={()=>setShowRemoved(v=>!v)}><span className="af-tile af-off"><UiIcon name="trash" size={13}/></span><span className="af-row-text"><span>{tr('agent-files.removedFiles')}</span><small>{trn('agent-files.restoreWithin30Days', { length: list.removed.length })}</small></span></button>}
+     {showRemoved&&list.removed.map(x=><div key={x.id} className="af-removed-row"><span>{x.name}</span><button type="button" onClick={()=>void restore(x)}>{tr('agent-files.restore')}</button></div>)}
     </div>
-    <p className="af-drop">Drop files here to add them to Knowledge<br/>Text files (.md .txt .csv .json) up to 1 MB, PDFs up to 10 MB</p>
+    <p className="af-drop">{trn('agent-files.dropFilesHereToAdd', { br: <br/> })}</p>
    </div>
    <div className="af-doc">
-    {problem&&<p className="ag-alert" role="alert">{problem}<button type="button" className="link-button" onClick={()=>setProblem('')}>Close</button></p>}
+    {problem&&<p className="ag-alert" role="alert">{problem}<button type="button" className="link-button" onClick={()=>setProblem('')}>{tr('agent-files.close')}</button></p>}
     {open?<>
-     <div className="af-doc-head"><span><b>{titleOf(open)}</b><small>{open.kind==='knowledge'?(open.read?'Read when it answers':'Not read when it answers'):`${open.name} · read every time it answers`}</small></span>
-      <span className="ag-anchor" data-popover-anchor><IconButton icon="history" label="Earlier versions" disabled={open.kind==='mind'} onClick={()=>void versionsOf()}/>
-       <Popover open={versions!==null} onClose={()=>setVersions(null)} label="Earlier versions"><div className="af-versions">{versions?.length?versions.map(v=><button type="button" key={v.id} onClick={()=>void useVersion(v)}><span>{v.savedAt?new Date(v.savedAt).toLocaleString():'Earlier'}</span><small>{kb(v.size)} · Restore</small></button>):<p className="ag-muted">No earlier versions yet.</p>}</div></Popover></span>
-      <IconButton icon="more" label="More for this file" onClick={e=>{const entry=list.files.find(f=>f.name===open.name);if(entry)menu.at(e,items(entry));}}/></div>
-     {state==='changed'&&<p className="ag-alert af-changed" role="alert"><UiIcon name="alert" size={14}/>{SAY.changed}<button type="button" onClick={()=>void loadLatest(false)}>Load latest</button><button type="button" onClick={()=>void loadLatest(true)}>Keep mine</button></p>}
-     {open.kind==='who'&&open.managed&&<details className="af-managed"><summary><UiIcon name="smile" size={14}/><b>Written by Personality</b><small>Show the settings it wrote</small></summary>{onPersonality&&<button type="button" className="link-button" onClick={onPersonality}>Change it in Personality</button>}<pre>{open.managed}</pre></details>}
+     <div className="af-doc-head"><span><b>{titleOf(open)}</b><small>{open.kind==='knowledge'?(open.read?tr('agent-files.readWhenItAnswers'):tr('agent-files.notReadWhenItAnswers')):tr('agent-files.readEveryTimeItAnswers2', { name: String(open.name) })}</small></span>
+      <span className="ag-anchor" data-popover-anchor><IconButton icon="history" label={tr('agent-files.earlierVersions')} disabled={open.kind==='mind'} onClick={()=>void versionsOf()}/>
+       <Popover open={versions!==null} onClose={()=>setVersions(null)} label={tr('agent-files.earlierVersions')}><div className="af-versions">{versions?.length?versions.map(v=><button type="button" key={v.id} onClick={()=>void useVersion(v)}><span>{v.savedAt?new Date(v.savedAt).toLocaleString():tr('agent-files.earlier')}</span><small>{trn('agent-files.restore2', { kb: kb(v.size) })}</small></button>):<p className="ag-muted">{tr('agent-files.noEarlierVersionsYet')}</p>}</div></Popover></span>
+      <IconButton icon="more" label={tr('agent-files.moreForThisFile')} onClick={e=>{const entry=list.files.find(f=>f.name===open.name);if(entry)menu.at(e,items(entry));}}/></div>
+     {state==='changed'&&<p className="ag-alert af-changed" role="alert"><UiIcon name="alert" size={14}/>{SAY.changed}<button type="button" onClick={()=>void loadLatest(false)}>{tr('agent-files.loadLatest')}</button><button type="button" onClick={()=>void loadLatest(true)}>{tr('agent-files.keepMine')}</button></p>}
+     {open.kind==='who'&&open.managed&&<details className="af-managed"><summary><UiIcon name="smile" size={14}/><b>{tr('agent-files.writtenByPersonality')}</b><small>{tr('agent-files.showTheSettingsItWrote')}</small></summary>{onPersonality&&<button type="button" className="link-button" onClick={onPersonality}>{tr('agent-files.changeItInPersonality')}</button>}<pre>{open.managed}</pre></details>}
      {open.kind==='mind'&&<NotesOutsideChip client={client} agentId={agentId} onDone={onDone} onSettled={()=>void pick('MEMORY.md')}/>}
-     {open.unreadable&&<p className="ag-alert" role="status"><UiIcon name="alert" size={14}/>{PDF_UNREADABLE[open.unreadable]??'This PDF cannot be read.'} Nothing is guessed from it.</p>}
-     {open.readOnly&&!open.unreadable&&<p className="af-note"><UiIcon name="file" size={14}/>The text of this PDF, read only.{open.read?'':' It finds the part that answers a question and says which page.'}</p>}
-     {open.redacted&&<p className="af-note"><UiIcon name="lock" size={14}/>Values that looked like passwords or keys are hidden in this file.</p>}
+     {open.unreadable&&<p className="ag-alert" role="status"><UiIcon name="alert" size={14}/>{PDF_UNREADABLE[open.unreadable]??tr('agent-files.thisPdfCannotBeRead')} {tr('agent-files.nothingIsGuessedFromIt')}</p>}
+     {open.readOnly&&!open.unreadable&&<p className="af-note"><UiIcon name="file" size={14}/>{tr('agent-files.theTextOfThisPdf')}{open.read?'':tr('agent-files.itFindsThePartThat')}</p>}
+     {open.redacted&&<p className="af-note"><UiIcon name="lock" size={14}/>{tr('agent-files.valuesThatLookedLikePasswords3')}</p>}
      <DocumentEditor key={open.name+(open.hash??'')} inline title={`${name} · ${titleOf(open)}`} files={[{id:open.name,name:open.name,content:draft,...(open.readOnly?{readOnly:true}:{})}]} maxLength={open.kind==='mind'?32768:LIBRARY_BYTES} onChange={(_,text)=>edit(text)} onClose={()=>{}}/>
-     <p className="af-status" role="status">{state==='saving'?'Saving…':state==='saved'?(open.kind==='who'&&open.version?`Saved as version ${open.version} of its personality · ⌘Z undoes`:'Saved · ⌘Z undoes'):state==='error'?'Not saved':' '}{open.kind==='who'&&open.managed?<span>The part written by Personality is not saved from here</span>:null}</p>
-    </>:<div className="ag-empty"><UiIcon name="file" size={28}/><p>Select a file to read or change it.</p></div>}
+     <p className="af-status" role="status">{state==='saving'?tr('agent-files.saving'):state==='saved'?(open.kind==='who'&&open.version?tr('agent-files.savedAsVersionOfIts', { version: String(open.version) }):tr('agent-files.savedZUndoes')):state==='error'?tr('agent-files.notSaved'):' '}{open.kind==='who'&&open.managed?<span>{tr('agent-files.thePartWrittenByPersonality')}</span>:null}</p>
+    </>:<div className="ag-empty"><UiIcon name="file" size={28}/><p>{tr('agent-files.selectAFileToRead')}</p></div>}
    </div>
   </div>
   {adding&&<AddFileSheet onClose={()=>setAdding(false)} onAdd={async(file,read)=>{setAdding(false);if(file.content!==undefined){const r=await req('POST',libraryPath(agentId,'/file'),{name:file.name,content:file.content,read});if(r.status!==201){setProblem(say((r.body as {code?:string})?.code));return;}onDone(`${file.name} added`);await load();void pick(file.name);}else await addFiles(file.files);}}/>}
@@ -140,16 +141,16 @@ function AddFileSheet({onClose,onAdd}:{onClose:()=>void;onAdd:(file:{name:string
  const [how,setHow]=useState<'new'|'computer'>('new'),[name,setName]=useState('notes.md'),[read,setRead]=useState(true),[picked,setPicked]=useState<File[]>([]);
  const pickRef=useRef<HTMLInputElement>(null);
  const ok=how==='new'?validFileName(name)&&!isPdf(name)&&!['PERSONALITY.md','MEMORY.md'].includes(name):picked.length>0;
- return <Sheet title="A file for this agent to read" onClose={onClose} actions={<><button type="button" onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={!ok} onClick={()=>how==='new'?onAdd({name:name.trim(),content:'',files:[]},read):onAdd({name:'',files:picked},read)}>Add file</button></>}>
+ return <Sheet title={tr('agent-files.aFileForThisAgent')} onClose={onClose} actions={<><button type="button" onClick={onClose}>{tr('agent-files.cancel')}</button><button type="button" className="primary" disabled={!ok} onClick={()=>how==='new'?onAdd({name:name.trim(),content:'',files:[]},read):onAdd({name:'',files:picked},read)}>{tr('agent-files.addFile')}</button></>}>
   <div className="sa-sheet">
-   <div className="sa-starts af-starts" role="radiogroup" aria-label="Where it comes from">
-    <button type="button" role="radio" aria-checked={how==='new'} className="sa-start" onClick={()=>setHow('new')}><UiIcon name="file" size={16}/><b>New empty file</b><small>Write it here</small></button>
-    <button type="button" role="radio" aria-checked={how==='computer'} className="sa-start" onClick={()=>{setHow('computer');pickRef.current?.click();}}><UiIcon name="download" size={16}/><b>From this computer…</b><small>{picked.length?picked.map(f=>f.name).join(', '):'Pick one or more'}</small></button>
+   <div className="sa-starts af-starts" role="radiogroup" aria-label={tr('agent-files.whereItComesFrom')}>
+    <button type="button" role="radio" aria-checked={how==='new'} className="sa-start" onClick={()=>setHow('new')}><UiIcon name="file" size={16}/><b>{tr('agent-files.newEmptyFile')}</b><small>{tr('agent-files.writeItHere')}</small></button>
+    <button type="button" role="radio" aria-checked={how==='computer'} className="sa-start" onClick={()=>{setHow('computer');pickRef.current?.click();}}><UiIcon name="download" size={16}/><b>{tr('agent-files.fromThisComputer')}</b><small>{picked.length?picked.map(f=>f.name).join(', '):tr('agent-files.pickOneOrMore')}</small></button>
    </div>
    <input ref={pickRef} type="file" multiple accept=".md,.txt,.csv,.json,.pdf,text/plain,text/markdown,text/csv,application/json,application/pdf" hidden onChange={e=>setPicked([...(e.target.files??[])])}/>
-   {how==='new'&&<label className="ag-field">Name<input value={name} maxLength={82} onChange={e=>setName(e.target.value)}/></label>}
-   {how==='new'&&<label className="sa-tool"><input type="checkbox" checked={read} onChange={e=>setRead(e.target.checked)}/><span>It reads this file when it answers</span></label>}
-   <p className="ag-muted">Text files (.md .txt .csv .json) up to 1 MB, PDFs up to 10 MB. Values that look like passwords or keys are hidden before an agent reads them.</p>
+   {how==='new'&&<label className="ag-field">{tr('agent-files.name')}<input value={name} maxLength={82} onChange={e=>setName(e.target.value)}/></label>}
+   {how==='new'&&<label className="sa-tool"><input type="checkbox" checked={read} onChange={e=>setRead(e.target.checked)}/><span>{tr('agent-files.itReadsThisFileWhen')}</span></label>}
+   <p className="ag-muted">{tr('agent-files.textFilesMdTxtCsv')}</p>
   </div>
  </Sheet>;
 }

@@ -3,6 +3,7 @@ import {useEffect, useMemo, useState} from 'react';
 import type {SessionClient} from './session';
 import {UiIcon} from './ui-icons';
 import type {UiIconName} from './ui-icons';
+import { tr, trn } from './i18n';
 
 /**
  * CP6 Settings › Computers › Tasks from other computers: one rule for all projects, then only the
@@ -12,9 +13,9 @@ import type {UiIconName} from './ui-icons';
 export type TaskRule = 'ask' | 'auto' | 'refuse';
 export type Rules = {rule: TaskRule; projects: Record<string, TaskRule>; always: {source: string; projectId: string}[]; atOnce?: number; column?: string | null; takes?: boolean};
 const CHOICES: ReadonlyArray<{key: TaskRule; title: string; note: string; icon: UiIconName; tint: string}> = [
-  {key: 'ask', title: 'Ask me every time', note: 'A notice with Allow / Not now. Recommended.', icon: 'inbox', tint: '#9DBBFF'},
-  {key: 'auto', title: 'Allow automatically', note: 'It starts at once, with this computer’s rules for agents.', icon: 'play', tint: '#8FD6B0'},
-  {key: 'refuse', title: 'Don’t accept', note: 'Other computers can’t send tasks here.', icon: 'close', tint: '#F29BC0'},
+  {key: 'ask', get title() { return tr('computer.askMeEveryTime'); }, get note() { return tr('computer.aNoticeWithAllowNot'); }, icon: 'inbox', tint: '#9DBBFF'},
+  {key: 'auto', get title() { return tr('computer.allowAutomatically'); }, get note() { return tr('computer.itStartsAtOnceWith'); }, icon: 'play', tint: '#8FD6B0'},
+  {key: 'refuse', get title() { return tr('computer.donTAccept'); }, get note() { return tr('computer.otherComputersCanTSend'); }, icon: 'close', tint: '#F29BC0'},
 ];
 export const taskRuleWords = (r: TaskRule) => CHOICES.find(c => c.key === r)!.title.replace(' every time', '');
 const path = '/api/computers/task-rules';
@@ -38,35 +39,35 @@ export function ComputerTaskRules({client, deviceNames, part = 'all'}: {client: 
     void client.request({method: 'GET', path: '/api/computers/options'}).then(r => { if (live && r.status === 200) setProjects(((r.body as any)?.projects ?? []).map((p: any) => ({id: p.id, name: p.name ?? p.title ?? p.id}))); }).catch(() => {});
     return () => { live = false; };
   }, [client]);
-  const change = (body: unknown) => void post(client, body).then(setRules).catch(() => setNotice('It could not be saved. Try again.'));
+  const change = (body: unknown) => void post(client, body).then(setRules).catch(() => setNotice(tr('computer.itCouldNotBeSaved2')));
   const nameOf = (id: string) => projects.find(p => p.id === id)?.name ?? 'A project';
   const found = useMemo(() => { const q = query.trim().toLowerCase(); return q ? projects.filter(p => p.name.toLowerCase().includes(q) && !(rules?.projects[p.id])).slice(0, 8) : []; }, [query, projects, rules]);
-  if (!rules) return <p role="status" className="fine-print">Reading…</p>;
+  if (!rules) return <p role="status" className="fine-print">{tr('computer.reading')}</p>;
   const exceptions = Object.entries(rules.projects);
   const main = part !== 'advanced', advanced = part !== 'main';
   return <div className="computer-task-rules">
-    {main && <section className="cp-block"><b className="cp-h">Tasks from my other computers</b>
-    <div role="radiogroup" aria-label="Tasks from my other computers" className="cp-choices">
+    {main && <section className="cp-block"><b className="cp-h">{tr('computer.tasksFromMyOtherComputers')}</b>
+    <div role="radiogroup" aria-label={tr('computer.tasksFromMyOtherComputers')} className="cp-choices">
       {CHOICES.map(c => <button key={c.key} type="button" role="radio" aria-checked={rules.rule === c.key} className={`cp-choice${rules.rule === c.key ? ' is-on' : ''}`} onClick={() => change({rule: c.key})}>
         <span className="cp-tile" style={{'--tint': c.tint} as React.CSSProperties}><UiIcon name={c.icon} size={18}/></span><span className="cp-choice-text"><span>{c.title}</span><small>{c.note}</small></span>
       </button>)}
     </div></section>}
-    {advanced && <section className="cp-block"><span className="cp-h-row"><b className="cp-h">Except these projects</b><button type="button" className="cp-soft" onClick={() => { setAdding(true); setPick(null); setQuery(''); }}>Add a project…</button></span>
+    {advanced && <section className="cp-block"><span className="cp-h-row"><b className="cp-h">{tr('computer.exceptTheseProjects')}</b><button type="button" className="cp-soft" onClick={() => { setAdding(true); setPick(null); setQuery(''); }}>{tr('computer.addAProject')}</button></span>
     {exceptions.length > 0 && <div className="cp-list" role="list">{exceptions.map(([id, r]) => <div key={id} className="cp-list-row" role="listitem">
       <UiIcon name="folder" size={14}/><span className="cp-grow">{nameOf(id)}</span>
-      <select className={`cp-pill${r === 'auto' ? ' is-auto' : ''}`} aria-label={`Rule for ${nameOf(id)}`} value={r} onChange={e => change({project: {id, rule: e.target.value}})}>{CHOICES.map(c => <option key={c.key} value={c.key}>{taskRuleWords(c.key)}</option>)}</select>
-      <button type="button" className="cp-x" title="Remove exception" aria-label={`Remove ${nameOf(id)}`} onClick={() => change({project: {id, rule: null}})}><UiIcon name="close" size={14}/></button>
+      <select className={`cp-pill${r === 'auto' ? ' is-auto' : ''}`} aria-label={tr('computer.ruleFor', { nameOf: String(nameOf(id)) })} value={r} onChange={e => change({project: {id, rule: e.target.value}})}>{CHOICES.map(c => <option key={c.key} value={c.key}>{taskRuleWords(c.key)}</option>)}</select>
+      <button type="button" className="cp-x" title={tr('computer.removeException')} aria-label={tr('computer.remove', { nameOf: String(nameOf(id)) })} onClick={() => change({project: {id, rule: null}})}><UiIcon name="close" size={14}/></button>
     </div>)}</div>}
-    <span className="cp-note">Only projects that differ are listed, even with 200 projects.</span></section>}
+    <span className="cp-note">{tr('computer.onlyProjectsThatDifferAre')}</span></section>}
     {advanced && adding && <div className="computer-rule-add">
-      <label className="phone-field"><span>Find a project</span><input autoFocus value={query} placeholder="Type a name" onChange={e => { setQuery(e.target.value); setPick(null); }}/></label>
-      {!pick && query.trim() && <div className="phone-list" role="listbox" aria-label="Projects">{found.length ? found.map(p => <button key={p.id} type="button" role="option" aria-selected={false} className="phone-row" onClick={() => setPick(p)}><UiIcon name="folder" size={14}/><span className="phone-row-text"><b>{p.name}</b></span></button>) : <p className="fine-print">No project with that name.</p>}</div>}
+      <label className="phone-field"><span>{tr('computer.findAProject')}</span><input autoFocus value={query} placeholder={tr('computer.typeAName')} onChange={e => { setQuery(e.target.value); setPick(null); }}/></label>
+      {!pick && query.trim() && <div className="phone-list" role="listbox" aria-label={tr('computer.projects')}>{found.length ? found.map(p => <button key={p.id} type="button" role="option" aria-selected={false} className="phone-row" onClick={() => setPick(p)}><UiIcon name="folder" size={14}/><span className="phone-row-text"><b>{p.name}</b></span></button>) : <p className="fine-print">{tr('computer.noProjectWithThatName')}</p>}</div>}
       {pick && <p className="computer-rule-pick"><b>{pick.name}</b>: {CHOICES.map(c => <button key={c.key} type="button" onClick={() => { change({project: {id: pick.id, rule: c.key}}); setAdding(false); }}>{taskRuleWords(c.key)}</button>)}</p>}
-      <button type="button" className="link-button" onClick={() => setAdding(false)}>Cancel</button>
+      <button type="button" className="link-button" onClick={() => setAdding(false)}>{tr('computer.cancel')}</button>
     </div>}
-    {advanced && rules.always.length > 0 && <><b className="cp-h">Always allowed</b><div className="phone-list" role="list">{rules.always.map(a => <div key={a.source + a.projectId} className="phone-row" role="listitem">
-      <span className="phone-tile"><UiIcon name="check" size={15}/></span><span className="phone-row-text"><b>From {deviceNames[a.source] ?? 'another computer'}</b><small>{nameOf(a.projectId)}</small></span>
-      <button type="button" className="tool" title="Stop allowing always" aria-label="Stop allowing always" onClick={() => change({always: {source: a.source, projectId: a.projectId, on: false}})}><UiIcon name="close" size={13}/></button>
+    {advanced && rules.always.length > 0 && <><b className="cp-h">{tr('computer.alwaysAllowed')}</b><div className="phone-list" role="list">{rules.always.map(a => <div key={a.source + a.projectId} className="phone-row" role="listitem">
+      <span className="phone-tile"><UiIcon name="check" size={15}/></span><span className="phone-row-text"><b>{tr('computer.from3')} {deviceNames[a.source] ?? tr('computer.anotherComputer')}</b><small>{nameOf(a.projectId)}</small></span>
+      <button type="button" className="tool" title={tr('computer.stopAllowingAlways')} aria-label={tr('computer.stopAllowingAlways')} onClick={() => change({always: {source: a.source, projectId: a.projectId, on: false}})}><UiIcon name="close" size={13}/></button>
     </div>)}</div></>}
     {advanced && <LandingColumn rules={rules} onChange={change}/>}
     {notice && <p role="status" className="fine-print">{notice}</p>}
@@ -79,16 +80,16 @@ function LandingColumn({rules, onChange}: {rules: Rules; onChange: (body: unknow
   const [name, setName] = useState(rules.column ?? '');
   return <div className="cp-block">
     <div className="cp-card"><span className="cp-tile" style={{'--tint': '#9DBBFF'} as React.CSSProperties}><UiIcon name="board" size={18}/></span>
-      <span className="cp-choice-text"><span>Where allowed tasks go</span><small>{rules.column ? `The project’s Board, column ${rules.column}` : 'The project’s Board, its first column'}</small></span>
-      {!editing && <button type="button" className="cp-link" onClick={() => { setName(rules.column ?? ''); setEditing(true); }}>Change…</button>}
+      <span className="cp-choice-text"><span>{tr('computer.whereAllowedTasksGo')}</span><small>{rules.column ? tr('computer.theProjectSBoardColumn', { column: String(rules.column) }) : tr('computer.theProjectSBoardIts')}</small></span>
+      {!editing && <button type="button" className="cp-link" onClick={() => { setName(rules.column ?? ''); setEditing(true); }}>{tr('computer.change')}</button>}
     </div>
     {editing && <div className="computer-rule-add">
-      <label className="phone-field"><span>Column name</span><input autoFocus value={name} maxLength={60} placeholder="To do" onChange={e => setName(e.target.value)}/></label>
-      <p className="cp-note">Used on every project’s Board that has a column with this name; otherwise the first column.</p>
+      <label className="phone-field"><span>{tr('computer.columnName')}</span><input autoFocus value={name} maxLength={60} placeholder={tr('computer.toDo')} onChange={e => setName(e.target.value)}/></label>
+      <p className="cp-note">{tr('computer.usedOnEveryProjectS')}</p>
       <div className="setup-actions">
-        {rules.column && <button type="button" onClick={() => { onChange({column: null}); setEditing(false); }}>Use the first column</button>}
-        <button type="button" onClick={() => setEditing(false)}>Cancel</button>
-        <button type="button" className="primary" disabled={!name.trim()} onClick={() => { onChange({column: name.trim()}); setEditing(false); }}>Save</button>
+        {rules.column && <button type="button" onClick={() => { onChange({column: null}); setEditing(false); }}>{tr('computer.useTheFirstColumn')}</button>}
+        <button type="button" onClick={() => setEditing(false)}>{tr('computer.cancel')}</button>
+        <button type="button" className="primary" disabled={!name.trim()} onClick={() => { onChange({column: name.trim()}); setEditing(false); }}>{tr('computer.save')}</button>
       </div>
     </div>}
   </div>;
@@ -102,8 +103,8 @@ export function TasksAtOnce({client}: {client: SessionClient}) {
   if (!rules) return null;
   return <div className="phone-list" role="list"><div className="phone-row" role="listitem">
     <span className="phone-tile"><UiIcon name="layers" size={15}/></span>
-    <span className="phone-row-text"><b>Tasks at once on this computer</b><small>More wait their turn on the computer that sent them.</small></span>
-    <select aria-label="Tasks at once on this computer" value={rules.atOnce ?? 3} onChange={e => void post(client, {atOnce: Number(e.target.value)}).then(setRules).catch(() => setNotice('It could not be saved. Try again.'))}>{[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n}</option>)}</select>
+    <span className="phone-row-text"><b>{tr('computer.tasksAtOnceOnThis')}</b><small>{tr('computer.moreWaitTheirTurnOn')}</small></span>
+    <select aria-label={tr('computer.tasksAtOnceOnThis')} value={rules.atOnce ?? 3} onChange={e => void post(client, {atOnce: Number(e.target.value)}).then(setRules).catch(() => setNotice(tr('computer.itCouldNotBeSaved2')))}>{[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n}</option>)}</select>
     {notice && <small role="status">{notice}</small>}
   </div></div>;
 }
@@ -127,8 +128,8 @@ export function AllowTask({client, approvalId, sourceName, onDone, onApprovals}:
     } catch { onDone('It could not be allowed. Try again.'); } finally { setBusy(false); }
   };
   return <span className="computer-allow">
-    <label className="computer-allow-always"><input type="checkbox" checked={always} onChange={e => setAlways(e.target.checked)}/>Always from {sourceName} here</label>
-    <button type="button" className="primary" disabled={busy} onClick={() => void allow()}>Allow</button>
+    <label className="computer-allow-always"><input type="checkbox" checked={always} onChange={e => setAlways(e.target.checked)}/>{trn('computer.alwaysFromHere', { sourceName: sourceName })}</label>
+    <button type="button" className="primary" disabled={busy} onClick={() => void allow()}>{tr('computer.allow')}</button>
   </span>;
 }
 
@@ -138,7 +139,7 @@ export function TakesNewTasks({client}: {client: SessionClient}) {
   const [notice, setNotice] = useState('');
   useEffect(() => { let live = true; void client.request({method: 'GET', path}).then(r => { if (live && r.status === 200) setRules(r.body as Rules); }).catch(() => {}); return () => { live = false; }; }, [client]);
   if (!rules) return null;
-  return <label className="computers-check"><input type="checkbox" checked={rules.takes !== false} onChange={e => void post(client, {takes: e.target.checked}).then(setRules).catch(() => setNotice('It could not be saved.'))}/>Takes new tasks{notice && <small role="status">{notice}</small>}</label>;
+  return <label className="computers-check"><input type="checkbox" checked={rules.takes !== false} onChange={e => void post(client, {takes: e.target.checked}).then(setRules).catch(() => setNotice(tr('computer.itCouldNotBeSaved')))}/>{tr('computer.takesNewTasks')}{notice && <small role="status">{notice}</small>}</label>;
 }
 
 /** CP13 “AI tool here”: the tool this computer runs tasks from your other computers and copied agents with (your own signed-in account). */
@@ -149,8 +150,8 @@ export function ComputerAiTool({client}: {client: SessionClient}) {
   if (!data) return null;
   return <div className="phone-list" role="list"><div className="phone-row" role="listitem">
     <span className="phone-tile"><UiIcon name="sparkle" size={15}/></span>
-    <span className="phone-row-text"><b>AI tool here</b><small>{data.tools.length ? 'Used for tasks from your other computers and for copied agents.' : 'No AI tool is signed in on this computer yet. Sign in to one in Settings › AI tools.'}</small></span>
-    {data.tools.length > 0 && <select aria-label="AI tool here" value={data.current ?? ''} onChange={e => { const tool = e.target.value; void post(client, {tool}).then(() => { setData({...data, current: tool}); setNotice(''); }).catch(() => setNotice('It could not be saved. Try again.')); }}>
+    <span className="phone-row-text"><b>{tr('computer.aiToolHere')}</b><small>{data.tools.length ? tr('computer.usedForTasksFromYour') : tr('computer.noAiToolIsSigned')}</small></span>
+    {data.tools.length > 0 && <select aria-label={tr('computer.aiToolHere')} value={data.current ?? ''} onChange={e => { const tool = e.target.value; void post(client, {tool}).then(() => { setData({...data, current: tool}); setNotice(''); }).catch(() => setNotice(tr('computer.itCouldNotBeSaved2'))); }}>
       {data.tools.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
     </select>}
     {notice && <small role="status">{notice}</small>}

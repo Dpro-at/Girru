@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react';
 import {appUpdateBridge} from './AppUpdateSettings';
 import type {AppUpdateView} from './AppUpdateSettings';
 import {UiIcon} from './ui-icons';
+import { tr } from './i18n';
 
 type Bridge=NonNullable<ReturnType<typeof appUpdateBridge>>;
 export function updateNoticeText(view:AppUpdateView|null):string|null {
@@ -25,5 +26,5 @@ export function AppUpdateNotice({onOpen,bridge=appUpdateBridge()}:{onOpen:()=>vo
  const text=updateNoticeText(view);
  if(!text)return null;
  const label=view?.busy?text:view?.error?'Update needs attention':'Update';
- return <button type="button" className="titlebar-update" data-busy={view?.busy?true:undefined} onClick={()=>{if(view?.update?.canInstall&&!view.busy&&!view.error&&bridge)void bridge.install().catch(()=>onOpen());else onOpen();}} title={`${text}. See what is new and update Girru`} aria-label={`${text}. See what is new and update Girru`}><UiIcon name="download" size={13}/><span role="status">{label}</span></button>;
+ return <button type="button" className="titlebar-update" data-busy={view?.busy?true:undefined} onClick={()=>{if(view?.update?.canInstall&&!view.busy&&!view.error&&bridge)void bridge.install().catch(()=>onOpen());else onOpen();}} title={tr('app.seeWhatIsNewAnd', { text: String(text) })} aria-label={tr('app.seeWhatIsNewAnd', { text: String(text) })}><UiIcon name="download" size={13}/><span role="status">{label}</span></button>;
 }

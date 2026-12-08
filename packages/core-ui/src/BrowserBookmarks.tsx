@@ -3,6 +3,7 @@ import type {MouseEvent as ReactMouseEvent} from 'react';
 import {browserAddress,type BookmarkFolder,type BookmarkItem,type BookmarkLink,type BookmarksView} from './browser-app-contract.js';
 import {ContextMenu,Notice,Sheet,useMenu,type MenuItem} from './desktop-ui';
 import {UiIcon} from './ui-icons';
+import { tr, trn } from './i18n';
 
 /** A place a bookmark can live: the bar, Other bookmarks, or a folder (by id). */
 export type Place='bar'|'other'|string;
@@ -35,12 +36,12 @@ function FolderMenu({folder,onOpen,onClose,onContext}:{folder:BookmarkFolder|{id
  const all:BookmarkLink[]=[];
  const link=(x:BookmarkLink,inner=false)=>{all.push(x);return <button key={x.id} type="button" role="menuitem" title={x.url} data-inner={inner||undefined} onClick={e=>{onOpen(x.url,e.metaKey||e.ctrlKey);onClose();}} onAuxClick={e=>{if(e.button===1){onOpen(x.url,true);onClose();}}} onContextMenu={e=>onContext(e,x)}><SiteIcon link={x}/><span>{x.name}</span></button>;};
  const rows=folder.children.map(x=>x.type==='folder'
-  ?<div key={x.id} role="group" aria-label={x.name}><p className="bm-menu-head" onContextMenu={e=>onContext(e,x)}><UiIcon name="folder" size={12}/>{x.name}</p>{x.children.length?x.children.map(y=>y.type==='link'?link(y,true):null):<p className="bm-menu-empty" data-inner>Empty</p>}</div>
+  ?<div key={x.id} role="group" aria-label={x.name}><p className="bm-menu-head" onContextMenu={e=>onContext(e,x)}><UiIcon name="folder" size={12}/>{x.name}</p>{x.children.length?x.children.map(y=>y.type==='link'?link(y,true):null):<p className="bm-menu-empty" data-inner>{tr('browser.empty')}</p>}</div>
   :link(x));
  return <div ref={ref} className="bm-menu" role="menu" aria-label={folder.name} data-covers-page>
-  {!folder.children.length&&<p className="bm-menu-empty">Empty</p>}
+  {!folder.children.length&&<p className="bm-menu-empty">{tr('browser.empty')}</p>}
   {rows}
-  {all.length>1&&<><hr/><button type="button" role="menuitem" onClick={()=>{all.forEach(l=>onOpen(l.url,true));onClose();}}><UiIcon name="open" size={14}/><span>Open all ({all.length})</span></button></>}
+  {all.length>1&&<><hr/><button type="button" role="menuitem" onClick={()=>{all.forEach(l=>onOpen(l.url,true));onClose();}}><UiIcon name="open" size={14}/><span>{trn('browser.openAll', { length: all.length })}</span></button></>}
  </div>;
 }
 
@@ -60,14 +61,14 @@ export function BookmarksBar({view,onSave,onOpen,onAddToStart,onHide}:{view:Book
  useLayoutEffect(()=>{const calc=()=>{const box=row.current,m=measure.current;if(!box||!m)return;const room=box.clientWidth-96;let used=0,n=0;for(const el of [...m.children] as HTMLElement[]){used+=el.offsetWidth+2;if(used>room)break;n++;}setFit(n);};calc();const o=new ResizeObserver(calc);if(row.current)o.observe(row.current);return()=>o.disconnect();},[view]);
  const remove=async(item:BookmarkItem)=>{const before=clone(view);const v=clone(view);removeId(v,item.id);if(await onSave(v))setToast({id:Date.now(),text:`Removed “${item.name}”`,undo:true,before});};
  const items=(item:BookmarkItem):MenuItem[]=>[
-  ...(item.type==='link'?[{label:'Open in new tab',icon:'open' as const,shortcut:'⌘ click',run:()=>onOpen(item.url,true)}]:[]),
-  {label:'Edit…',icon:'pencil',run:()=>setSheet({kind:'edit',item,name:item.name,url:item.type==='link'?item.url:'',place:placeOf(view,item.id)})},
-  {label:'New folder…',icon:'folder',run:()=>setSheet({kind:'folder',name:'',place:'bar'})},
-  ...(item.type==='link'?[{label:'Add to start page',icon:'pin' as const,run:()=>onAddToStart(item)}]:[]),
+  ...(item.type==='link'?[{label:tr('browser.openInNewTab'),icon:'open' as const,shortcut:'⌘ click',run:()=>onOpen(item.url,true)}]:[]),
+  {label:tr('browser.edit'),icon:'pencil',run:()=>setSheet({kind:'edit',item,name:item.name,url:item.type==='link'?item.url:'',place:placeOf(view,item.id)})},
+  {label:tr('browser.newFolder'),icon:'folder',run:()=>setSheet({kind:'folder',name:'',place:'bar'})},
+  ...(item.type==='link'?[{label:tr('browser.addToStartPage'),icon:'pin' as const,run:()=>onAddToStart(item)}]:[]),
   'sep',
-  {label:'Remove',icon:'trash',shortcut:'⌫',danger:true,run:()=>void remove(item)},
+  {label:tr('browser.remove2'),icon:'trash',shortcut:'⌫',danger:true,run:()=>void remove(item)},
   'sep',
-  {label:'Hide bookmarks bar',shortcut:'⇧⌘B',run:onHide},
+  {label:tr('browser.hideBookmarksBar'),shortcut:'⇧⌘B',run:onHide},
  ];
  const context=(e:ReactMouseEvent,item:BookmarkItem)=>at(e,items(item));
  const drop=async(target:BookmarkItem|null,into=false)=>{
@@ -94,13 +95,13 @@ export function BookmarksBar({view,onSave,onOpen,onAddToStart,onHide}:{view:Book
   const changed:BookmarkItem=sheet.item.type==='link'?{...sheet.item,name:sheet.name.trim().slice(0,80)||sheet.item.name,url:url!}:{...sheet.item,name:sheet.name.trim().slice(0,80)||sheet.item.name};
   const v=moveTo(view,changed,sheet.place);if(await onSave(v))setSheet(null);
  };
- return <div className="bm-bar" role="toolbar" aria-label="Bookmarks" ref={row} onDragOver={e=>{if(drag||e.dataTransfer.types.includes('text/uri-list'))e.preventDefault();}} onDrop={e=>{e.preventDefault();if(drag){void drop(null);return;}const url=browserAddress(e.dataTransfer.getData('text/uri-list').split('\n')[0]||'');if(!url||!/^https?:\/\//.test(url))return;const name=(e.dataTransfer.getData('text/plain')||new URL(url).hostname).slice(0,80);void onSave(moveTo(view,{id:crypto.randomUUID(),type:'link',name,url},'bar'));}}>
+ return <div className="bm-bar" role="toolbar" aria-label={tr('browser.bookmarks')} ref={row} onDragOver={e=>{if(drag||e.dataTransfer.types.includes('text/uri-list'))e.preventDefault();}} onDrop={e=>{e.preventDefault();if(drag){void drop(null);return;}const url=browserAddress(e.dataTransfer.getData('text/uri-list').split('\n')[0]||'');if(!url||!/^https?:\/\//.test(url))return;const name=(e.dataTransfer.getData('text/plain')||new URL(url).hostname).slice(0,80);void onSave(moveTo(view,{id:crypto.randomUUID(),type:'link',name,url},'bar'));}}>
   <div className="bm-measure" ref={measure} aria-hidden="true">{view.bar.map(x=>chip(x,true))}</div>
-  {!view.bar.length?<span className="bm-empty"><UiIcon name="star" size={13}/>For quick access, click the star in the address field (⌘D) and keep pages here.</span>
+  {!view.bar.length?<span className="bm-empty"><UiIcon name="star" size={13}/>{tr('browser.forQuickAccessClickThe')}</span>
    :shown.map(x=><div key={x.id} className="bm-slot">{chip(x)}{open===x.id&&x.type==='folder'&&<FolderMenu folder={x} onOpen={onOpen} onClose={()=>setOpen(null)} onContext={context}/>}</div>)}
   <span className="bm-space"/>
   {(rest.length>0||view.other.length>0)&&<div className="bm-slot">
-   <button type="button" className="bm-chip" aria-label="More bookmarks" title="More bookmarks" aria-haspopup="menu" aria-expanded={open==='more'} onClick={()=>setOpen(o=>o==='more'?null:'more')}>{rest.length?<UiIcon name="chevron-down" size={14}/>:<><UiIcon name="folder" size={14}/><span>Other bookmarks</span></>}</button>
+   <button type="button" className="bm-chip" aria-label={tr('browser.moreBookmarks')} title={tr('browser.moreBookmarks')} aria-haspopup="menu" aria-expanded={open==='more'} onClick={()=>setOpen(o=>o==='more'?null:'more')}>{rest.length?<UiIcon name="chevron-down" size={14}/>:<><UiIcon name="folder" size={14}/><span>{tr('browser.otherBookmarks')}</span></>}</button>
    {open==='more'&&<FolderMenu folder={{id:'other',name:'More bookmarks',children:[...rest,...(view.other.length?[{id:'00000000-0000-4000-8000-000000000000',type:'folder',name:`Other bookmarks (${view.other.length})`,children:view.other} as BookmarkFolder]:[])]}} onOpen={onOpen} onClose={()=>setOpen(null)} onContext={(e,item)=>item.id==='00000000-0000-4000-8000-000000000000'?undefined:context(e,item)}/>}
   </div>}
   <ContextMenu menu={menu} onClose={close}/>
@@ -111,20 +112,20 @@ export function BookmarksBar({view,onSave,onOpen,onAddToStart,onHide}:{view:Book
 
 function PlaceSelect({view,value,onChange,label,folders=true}:{view:BookmarksView;value:Place;onChange:(p:Place)=>void;label:string;folders?:boolean}){
  return <label>{label}<select value={value} onChange={e=>onChange(e.target.value)}>
-  <option value="bar">Bookmarks bar</option>
+  <option value="bar">{tr('browser.bookmarksBar')}</option>
   {folders&&folderPlaces(view).map(f=><option key={f.id} value={f.id}>{' '.repeat(f.depth)}{f.name}</option>)}
-  <option value="other">Other bookmarks</option>
+  <option value="other">{tr('browser.otherBookmarks')}</option>
  </select></label>;
 }
 
 function BookmarkSheet({sheet,view,onChange,onSave,onClose}:{sheet:NonNullable<SheetState>;view:BookmarksView;onChange:(s:SheetState)=>void;onSave:()=>void;onClose:()=>void}){
  const folder=sheet.kind==='folder';
  const bad=sheet.kind==='edit'&&sheet.item.type==='link'&&!browserAddress(sheet.url);
- return <Sheet title={folder?'New folder':'Edit bookmark'} onClose={onClose} actions={<><button type="button" onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={bad} onClick={onSave}>{folder?'Create':'Save'}</button></>}>
+ return <Sheet title={folder?tr('browser.newFolder2'):tr('browser.editBookmark')} onClose={onClose} actions={<><button type="button" onClick={onClose}>{tr('browser.cancel')}</button><button type="button" className="primary" disabled={bad} onClick={onSave}>{folder?tr('browser.create'):tr('browser.save')}</button></>}>
   <form className="browser-start-form" onSubmit={e=>{e.preventDefault();if(!bad)onSave();}}>
-   <label>Name<input autoFocus value={sheet.name} maxLength={80} onChange={e=>onChange({...sheet,name:e.target.value})}/></label>
-   {sheet.kind==='edit'&&sheet.item.type==='link'&&<label>Address<input value={sheet.url} onChange={e=>onChange({...sheet,url:e.target.value})}/></label>}
-   <PlaceSelect view={view} label={folder?'Inside':'Folder'} value={sheet.place} folders={!folder&&!(sheet.kind==='edit'&&sheet.item.type==='folder')} onChange={place=>onChange({...sheet,place} as SheetState)}/>
+   <label>{tr('browser.name')}<input autoFocus value={sheet.name} maxLength={80} onChange={e=>onChange({...sheet,name:e.target.value})}/></label>
+   {sheet.kind==='edit'&&sheet.item.type==='link'&&<label>{tr('browser.address')}<input value={sheet.url} onChange={e=>onChange({...sheet,url:e.target.value})}/></label>}
+   <PlaceSelect view={view} label={folder?tr('browser.inside'):tr('browser.folder')} value={sheet.place} folders={!folder&&!(sheet.kind==='edit'&&sheet.item.type==='folder')} onChange={place=>onChange({...sheet,place} as SheetState)}/>
    <button type="submit" hidden/>
   </form>
  </Sheet>;
@@ -145,15 +146,15 @@ export function StarCard({view,link,onSave,onClose}:{view:BookmarksView;link:Boo
  };
  const remove=async()=>{const v=clone(view);removeId(v,link.id);await onSave(v);onClose();};
  const places:{id:Place;name:string;depth:number}[]=[{id:'bar',name:'Bookmarks bar',depth:0},...folderPlaces(view),{id:'other',name:'Other bookmarks',depth:0}];
- return <div ref={ref} className="bm-star-card" role="dialog" aria-label="Saved to bookmarks" data-covers-page>
-  <b>Saved to bookmarks</b>
-  <label>Name<input autoFocus value={name} maxLength={80} onChange={e=>setName(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void done();}}}/></label>
-  <div className="bm-places" role="radiogroup" aria-label="Folder">
+ return <div ref={ref} className="bm-star-card" role="dialog" aria-label={tr('browser.savedToBookmarks')} data-covers-page>
+  <b>{tr('browser.savedToBookmarks')}</b>
+  <label>{tr('browser.name')}<input autoFocus value={name} maxLength={80} onChange={e=>setName(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void done();}}}/></label>
+  <div className="bm-places" role="radiogroup" aria-label={tr('browser.folder')}>
    {places.map(p=><button key={p.id} type="button" role="radio" aria-checked={newFolder===null&&place===p.id} style={{paddingInlineStart:10+p.depth*14}} onClick={()=>{setNewFolder(null);setPlace(p.id);}}><UiIcon name={p.id==='bar'?'star':'folder'} size={13}/><span>{p.name}</span>{newFolder===null&&place===p.id&&<UiIcon name="check" size={13}/>}</button>)}
-   {newFolder===null?<button type="button" className="bm-new-folder" onClick={()=>setNewFolder('')}><UiIcon name="plus" size={13}/><span>New folder…</span></button>
-    :<input aria-label="New folder name" placeholder="Folder name" value={newFolder} onChange={e=>setNewFolder(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void done();}}}/>}
+   {newFolder===null?<button type="button" className="bm-new-folder" onClick={()=>setNewFolder('')}><UiIcon name="plus" size={13}/><span>{tr('browser.newFolder')}</span></button>
+    :<input aria-label={tr('browser.newFolderName')} placeholder={tr('browser.folderName')} value={newFolder} onChange={e=>setNewFolder(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void done();}}}/>}
   </div>
-  <div className="bm-star-actions"><button type="button" onClick={()=>void remove()}>Remove</button><button type="button" className="primary" onClick={()=>void done()}>Done</button></div>
+  <div className="bm-star-actions"><button type="button" onClick={()=>void remove()}>{tr('browser.remove2')}</button><button type="button" className="primary" onClick={()=>void done()}>{tr('browser.done')}</button></div>
  </div>;
 }
 

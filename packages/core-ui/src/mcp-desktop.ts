@@ -3,6 +3,7 @@
 import type {Connector} from './connectors-contract.js';
 import type {SessionClient} from './session';
 import {splitArgs} from './connectors';
+import { tr } from './i18n';
 
 export type McpFilter='all'|'on'|'off'|'problem';
 export type McpKind='program'|'web';
@@ -24,11 +25,11 @@ export type NextStep={text:string;action:'enable'|'reconnect'|null;label:string}
 /** The selected connection's next step in one line, and the one button that fits. */
 export function nextStep(x:Connector):NextStep{
  const program=x.transport==='stdio';
- if(!x.enabled)return program?{text:'Ready to start. Turning it on asks you once to allow its program.',action:'enable',label:'Turn on…'}:{text:'Ready to connect. The service must already be running at its address.',action:'enable',label:'Turn on'};
+ if(!x.enabled)return program?{text:'Ready to start. Turning it on asks you once to allow its program.',action:'enable',label:tr('mcp.turnOn')}:{text:'Ready to connect. The service must already be running at its address.',action:'enable',label:tr('mcp.turnOn2')};
  if(!x.active)return {text:'This computer’s settings do not let programs run. An administrator must allow them first.',action:null,label:''};
- if(x.lastError)return {text:program?'It could not start or answer. Check its program and secrets in Edit, then reconnect.':'It could not be reached. Check that the service runs, and its address and secrets in Edit, then reconnect.',action:'reconnect',label:'Reconnect'};
+ if(x.lastError)return {text:program?'It could not start or answer. Check its program and secrets in Edit, then reconnect.':'It could not be reached. Check that the service runs, and its address and secrets in Edit, then reconnect.',action:'reconnect',label:tr('mcp.reconnect')};
  if(x.connectionState==='connected')return {text:'Connected. Choose which agents may use its tools.',action:null,label:''};
- return {text:'Not connected right now. Reconnect to open it again.',action:'reconnect',label:'Reconnect'};
+ return {text:'Not connected right now. Reconnect to open it again.',action:'reconnect',label:tr('mcp.reconnect')};
 }
 const bare=/^[^\s"'\\]+$/;
 /** One editable command line; quotes only where a part has spaces. */

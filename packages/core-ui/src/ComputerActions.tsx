@@ -3,16 +3,17 @@ import type {SessionClient} from './session';
 import {Sheet} from './desktop-ui';
 import {UiIcon} from './ui-icons';
 import {COMPUTER_ICONS, type ComputerIconKey} from './ComputerLook';
+import { tr, trn } from './i18n';
 
 /** The same Rename and icon sheet in Computers and in Settings › Computers › My computers. */
 export function RenameComputerSheet({target, onSave, onClose}: {target: {id: string; name: string; icon: ComputerIconKey | null}; onSave: (id: string, change: {name: string; icon?: ComputerIconKey}) => Promise<void>; onClose: () => void}) {
   const [name, setName] = useState(target.name);
   const [icon, setIcon] = useState<ComputerIconKey | null>(target.icon);
   const [notice, setNotice] = useState('');
-  return <Sheet title="Rename and icon" onClose={onClose} actions={<><button type="button" onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={!name.trim()} onClick={() => void onSave(target.id, {name: name.trim(), ...(icon ? {icon} : {})}).then(onClose).catch(() => setNotice('It could not be saved.'))}>Save</button></>}>
-    <label className="phone-field"><span>Name on this computer</span><input autoFocus value={name} maxLength={64} onChange={e => setName(e.target.value)}/></label>
-    <div className="computer-icons" role="radiogroup" aria-label="Picture">{COMPUTER_ICONS.map(i => <button key={i.key} type="button" role="radio" aria-checked={icon === i.key} className={`computer-icon-choice${icon === i.key ? ' is-on' : ''}`} title={i.name} onClick={() => setIcon(i.key)}><UiIcon name={i.icon} size={22}/><small>{i.name}</small></button>)}</div>
-    <p className="fine-print">Girru picks the picture from the system by itself; choose another if you like.</p>
+  return <Sheet title={tr('computer.renameAndIcon')} onClose={onClose} actions={<><button type="button" onClick={onClose}>{tr('computer.cancel')}</button><button type="button" className="primary" disabled={!name.trim()} onClick={() => void onSave(target.id, {name: name.trim(), ...(icon ? {icon} : {})}).then(onClose).catch(() => setNotice(tr('computer.itCouldNotBeSaved')))}>{tr('computer.save')}</button></>}>
+    <label className="phone-field"><span>{tr('computer.nameOnThisComputer')}</span><input autoFocus value={name} maxLength={64} onChange={e => setName(e.target.value)}/></label>
+    <div className="computer-icons" role="radiogroup" aria-label={tr('computer.picture')}>{COMPUTER_ICONS.map(i => <button key={i.key} type="button" role="radio" aria-checked={icon === i.key} className={`computer-icon-choice${icon === i.key ? ' is-on' : ''}`} title={i.name} onClick={() => setIcon(i.key)}><UiIcon name={i.icon} size={22}/><small>{i.name}</small></button>)}</div>
+    <p className="fine-print">{tr('computer.girruPicksThePictureFrom')}</p>
     {notice && <p role="status">{notice}</p>}
   </Sheet>;
 }
@@ -81,9 +82,9 @@ export function undoForget() { if (!pending) return; clearTimeout(pending.timer)
 export function ForgetNotice() {
   const [, tick] = useState(0);
   useEffect(() => { const l = () => tick(n => n + 1); listeners.add(l); return () => { listeners.delete(l); }; }, []);
-  if (needsGoogle) return <p role="status" className="computer-undo"><UiIcon name="shield" size={14}/><span>To take {needsGoogle.item.name} out of your account, confirm with Google once.</span><button type="button" className="link-button" disabled={confirming} onClick={() => void confirmWithGoogle()}>{confirming ? 'Waiting for Google…' : 'Confirm with Google'}</button></p>;
-  if (pending) return <p role="status" className="computer-undo"><UiIcon name="trash" size={14}/><span>{pending.name} will be forgotten.</span><button type="button" className="link-button" onClick={undoForget}>Undo</button></p>;
-  if (lastResult) return <p role="status" className="computer-undo"><span>{lastResult.ok ? `${lastResult.name} was forgotten. To use it again, add it again.` : lastResult.partial ? `${lastResult.name} was removed here but is still in your Dpro account. Try again.` : `${lastResult.name} could not be forgotten. Try again.`}</span></p>;
+  if (needsGoogle) return <p role="status" className="computer-undo"><UiIcon name="shield" size={14}/><span>{trn('computer.toTakeOutOfYour', { name: needsGoogle.item.name })}</span><button type="button" className="link-button" disabled={confirming} onClick={() => void confirmWithGoogle()}>{confirming ? tr('computer.waitingForGoogle') : tr('computer.confirmWithGoogle')}</button></p>;
+  if (pending) return <p role="status" className="computer-undo"><UiIcon name="trash" size={14}/><span>{trn('computer.willBeForgotten', { name: pending.name })}</span><button type="button" className="link-button" onClick={undoForget}>{tr('computer.undo')}</button></p>;
+  if (lastResult) return <p role="status" className="computer-undo"><span>{lastResult.ok ? tr('computer.wasForgottenToUseIt', { name: String(lastResult.name) }) : lastResult.partial ? tr('computer.wasRemovedHereButIs', { name: String(lastResult.name) }) : tr('computer.couldNotBeForgottenTry', { name: String(lastResult.name) })}</span></p>;
   return null;
 }
 export const isForgetting = (id: string) => pending?.id === id;

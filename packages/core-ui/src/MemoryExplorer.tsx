@@ -6,9 +6,10 @@ import { ago, agentLabel, drawerName, oneLine } from './memory-store';
 import { drawerKinds, memoryTypes } from './agent-card-contract.js';
 import type { Drawer, MemoryType } from './agent-card-contract.js';
 import { UiIcon } from './ui-icons';
+import { tr, trn } from './i18n';
 
 const KIND_LABEL: Record<string, string> = { owner: 'About you', experience: 'Lessons', project: 'Project', task: 'Task', people: 'Person' };
-const Bars = ({ n }: { n: number }) => { const on = Math.round(n / 2); return <span className="imp" role="img" aria-label={`Importance ${n} of 10`}>{[0, 1, 2, 3, 4].map(i => <i key={i} data-on={i < on || undefined}/>)}</span>; };
+const Bars = ({ n }: { n: number }) => { const on = Math.round(n / 2); return <span className="imp" role="img" aria-label={tr('memory-explorer.importanceOf10', { n: String(n) })}>{[0, 1, 2, 3, 4].map(i => <i key={i} data-on={i < on || undefined}/>)}</span>; };
 const CHANGE: Record<string, string> = { create: 'created', update: 'changed', move: 'moved', delete: 'deleted', forget: 'forgotten', restore: 'restored' };
 function byLine(by: string | undefined, agents: Readonly<Record<string, string>>): string {
   if (!by) return '';
@@ -33,34 +34,34 @@ export function Explorer({ c, agents, onMove }: { c: MemoryExplorerController; a
     <div className="mem-explorer-bar">
       <form className="memory-search mem-explorer-search" role="search" onSubmit={e => { e.preventDefault(); void c.searchMeaning(); }}>
         <UiIcon name="search" size={13}/>
-        <input type="search" aria-label="Search memories" placeholder={c.fixedScope?'Search this agent’s memories':'Search (Enter searches by meaning)'} value={s.query} onChange={e => c.setQuery(e.target.value)} onBlur={() => { if (!s.meaning) void c.load(); }} onKeyUp={e => { if (e.key !== 'Enter' && !s.query) void c.load(); }}/>
+        <input type="search" aria-label={tr('memory-explorer.searchMemories')} placeholder={c.fixedScope?tr('memory-explorer.searchThisAgentSMemories'):tr('memory-explorer.searchEnterSearchesByMeaning')} value={s.query} onChange={e => c.setQuery(e.target.value)} onBlur={() => { if (!s.meaning) void c.load(); }} onKeyUp={e => { if (e.key !== 'Enter' && !s.query) void c.load(); }}/>
       </form>
-      {s.meaning ? <span className="fine-print">by meaning · <button type="button" className="link-button" onClick={() => void c.load()}>show word matches</button></span> : <button type="button" className="link-button" onClick={() => void c.load()}>Find words</button>}
-      {!c.fixedScope&&<>      <label className="mem-chip-select">Drawer<select value={s.scope.startsWith('agent:') || s.scope.startsWith('department:') ? '' : s.scope} onChange={e => c.setScope(e.target.value || 'company')}>
-        <option value="company">All drawers</option>
+      {s.meaning ? <span className="fine-print">{tr('memory-explorer.byMeaning')} <button type="button" className="link-button" onClick={() => void c.load()}>{tr('memory-explorer.showWordMatches')}</button></span> : <button type="button" className="link-button" onClick={() => void c.load()}>{tr('memory-explorer.findWords')}</button>}
+      {!c.fixedScope&&<>      <label className="mem-chip-select">{tr('memory-explorer.drawer')}<select value={s.scope.startsWith('agent:') || s.scope.startsWith('department:') ? '' : s.scope} onChange={e => c.setScope(e.target.value || 'company')}>
+        <option value="company">{tr('memory-explorer.allDrawers')}</option>
         {drawerChoices(s.facets.drawer, s.scope.includes(':') && !s.scope.startsWith('agent:') ? [s.scope] : ['owner', 'experience']).map(d => <option key={d} value={d}>{drawerName(d)}{s.facets.drawer[d] !== undefined ? ` · ${s.facets.drawer[d]}` : ''}</option>)}
       </select></label>
-      <label className="mem-chip-select">Agent<select value={s.scope.startsWith('agent:') ? s.scope : ''} onChange={e => c.setScope(e.target.value || 'company')}>
-        <option value="">Any agent</option>
+      <label className="mem-chip-select">{tr('memory-explorer.agent')}<select value={s.scope.startsWith('agent:') ? s.scope : ''} onChange={e => c.setScope(e.target.value || 'company')}>
+        <option value="">{tr('memory-explorer.anyAgent')}</option>
         {Object.entries(agents).sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => <option key={id} value={`agent:${id}`}>{name}</option>)}
       </select></label>
 </>}
-      <label className="mem-chip-select">Type<select value={s.type} onChange={e => c.setType(e.target.value)}>
-        <option value="">Any type</option>
+      <label className="mem-chip-select">{tr('memory-explorer.type')}<select value={s.type} onChange={e => c.setType(e.target.value)}>
+        <option value="">{tr('memory-explorer.anyType')}</option>
         {[...new Set([...Object.keys(s.facets.type), ...(s.type ? [s.type] : [])])].map(t => <option key={t} value={t}>{t}{s.facets.type[t] !== undefined ? ` · ${s.facets.type[t]}` : ''}</option>)}
       </select></label>
-      <label className="mem-chip-select">Topic<select value={s.topic} onChange={e => c.setTopic(e.target.value as '' | 'has' | 'none')}>
-        <option value="">Any</option><option value="has">Has a topic</option><option value="none">No topic</option>
+      <label className="mem-chip-select">{tr('memory-explorer.topic')}<select value={s.topic} onChange={e => c.setTopic(e.target.value as '' | 'has' | 'none')}>
+        <option value="">{tr('memory-explorer.any')}</option><option value="has">{tr('memory-explorer.hasATopic')}</option><option value="none">{tr('memory-explorer.noTopic')}</option>
       </select></label>
-      <label className="mem-chip-select">Source<select value={s.source} onChange={e => c.setSource(e.target.value)}>
-        <option value="">Anyone</option>
+      <label className="mem-chip-select">{tr('memory-explorer.source')}<select value={s.source} onChange={e => c.setSource(e.target.value)}>
+        <option value="">{tr('memory-explorer.anyone')}</option>
         {[...new Set([...Object.keys(s.facets.source ?? {}), ...(s.source ? [s.source] : [])])].map(x => <option key={x} value={x}>{SOURCE[x] ?? x}{s.facets.source?.[x] !== undefined ? ` · ${s.facets.source[x]}` : ''}</option>)}
       </select></label>
-      <label className="mem-chip-select">Importance<select value={s.importance} onChange={e => c.setImportance(e.target.value as typeof s.importance)}>
-        <option value="">Any</option><option value="8-10">High (8–10)</option><option value="5-7">Medium (5–7)</option><option value="1-4">Low (1–4)</option>
+      <label className="mem-chip-select">{tr('memory-explorer.importance')}<select value={s.importance} onChange={e => c.setImportance(e.target.value as typeof s.importance)}>
+        <option value="">{tr('memory-explorer.any')}</option><option value="8-10">High (8–10)</option><option value="5-7">Medium (5–7)</option><option value="1-4">Low (1–4)</option>
       </select></label>
-      <label className="mem-chip-select">Date<select value={s.since} onChange={e => c.setSince(e.target.value as typeof s.since)}>
-        <option value="">Any time</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option>
+      <label className="mem-chip-select">{tr('memory-explorer.date')}<select value={s.since} onChange={e => c.setSince(e.target.value as typeof s.since)}>
+        <option value="">{tr('memory-explorer.anyTime')}</option><option value="7">{tr('memory-explorer.last7Days')}</option><option value="30">{tr('memory-explorer.last30Days')}</option><option value="90">{tr('memory-explorer.last90Days')}</option>
       </select></label>
     </div>
     {s.notice && <p className="card-notice" role="alert">{s.notice}</p>}
@@ -68,31 +69,31 @@ export function Explorer({ c, agents, onMove }: { c: MemoryExplorerController; a
     {s.adding && <AddMemory c={c}/>}
     {s.checked.length > 0 && <div className="mem-bulk-bar">
       <span>{s.checked.length} selected</span>
-      {s.bulk === null ? <><button type="button" onClick={() => c.askBulk('move')} disabled={s.busy}>Move…</button><button type="button" className="mem-reject" onClick={() => c.askBulk('forget')} disabled={s.busy}>Forget…</button><button type="button" className="link-button" onClick={() => c.checkAllShown(false)}>Clear</button></>
-        : s.bulk === 'move' ? <><label className="mem-chip-select">To<select value={s.bulkTo} onChange={e => c.setBulkTo(e.target.value)}><option value="">Choose a drawer…</option>{choices.map(d => <option key={d} value={d}>{drawerName(d)}</option>)}</select></label>
-          <button type="button" className="primary" disabled={!s.bulkTo || s.busy} onClick={() => void c.runBulk()}>Move {s.checked.length}</button><button type="button" onClick={() => c.cancelBulk()}>Cancel</button></>
-        : <><span className="mem-warn-text">Forget {s.checked.length} for good? Their history goes too.</span><button type="button" className="danger-solid" disabled={s.busy} onClick={() => void c.runBulk()}>Forget {s.checked.length}</button><button type="button" onClick={() => c.cancelBulk()}>Keep</button></>}
+      {s.bulk === null ? <><button type="button" onClick={() => c.askBulk('move')} disabled={s.busy}>{tr('memory-explorer.move')}</button><button type="button" className="mem-reject" onClick={() => c.askBulk('forget')} disabled={s.busy}>{tr('memory-explorer.forget')}</button><button type="button" className="link-button" onClick={() => c.checkAllShown(false)}>{tr('memory-explorer.clear')}</button></>
+        : s.bulk === 'move' ? <><label className="mem-chip-select">{tr('memory-explorer.to')}<select value={s.bulkTo} onChange={e => c.setBulkTo(e.target.value)}><option value="">{tr('memory-explorer.chooseADrawer')}</option>{choices.map(d => <option key={d} value={d}>{drawerName(d)}</option>)}</select></label>
+          <button type="button" className="primary" disabled={!s.bulkTo || s.busy} onClick={() => void c.runBulk()}>{trn('memory-explorer.move2', { length: s.checked.length })}</button><button type="button" onClick={() => c.cancelBulk()}>{tr('memory-explorer.cancel')}</button></>
+        : <><span className="mem-warn-text">{trn('memory-explorer.forgetForGoodTheirHistory', { length: s.checked.length })}</span><button type="button" className="danger-solid" disabled={s.busy} onClick={() => void c.runBulk()}>{trn('memory-explorer.forget2', { length: s.checked.length })}</button><button type="button" onClick={() => c.cancelBulk()}>{tr('memory-explorer.keep')}</button></>}
     </div>}
     {s.meaning && !c.fixedScope && <div className="mem-search-line fine-print" role="status">
-      <label className="mem-chip-select mem-as" title="Search as… (see what an agent finds)">As<select aria-label="Search as" value={s.as} onChange={e => c.setAs(e.target.value)}>
-        <option value="">You</option>
+      <label className="mem-chip-select mem-as" title={tr('memory-explorer.searchAsSeeWhatAn')}>{tr('memory-explorer.as')}<select aria-label={tr('memory-explorer.searchAs')} value={s.as} onChange={e => c.setAs(e.target.value)}>
+        <option value="">{tr('memory-explorer.you')}</option>
         {Object.entries(agents).sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
       </select></label>
-      <span>{s.searchInfo?.as ? `As ${s.searchInfo.as.name} finds it · ${s.items.length} ${s.items.length === 1 ? 'memory' : 'memories'}${s.docs.length ? ` · ${s.docs.length} file ${s.docs.length === 1 ? 'part' : 'parts'}` : ''}`
-        : `${s.items.length} found by ${s.searchInfo?.mode === 'words' ? 'words only' : 'meaning'}${s.meaningIn ? ` in ${drawerName(`project:${s.meaningIn}`)}` : ''}`}
-        {s.searchInfo && <> · <span className="mem-search-time" title="Time the search took on this computer">{searchTime(s.searchInfo)}</span></>}</span>
-      {s.searchInfo?.mode === 'words' && <span>· meaning search is off: the memory helper is not running</span>}
+      <span>{s.searchInfo?.as ? tr('memory-explorer.asFindsIt', { name: String(s.searchInfo.as.name), length: String(s.items.length), value: String(s.items.length === 1 ? 'memory' : 'memories'), value2: String(s.docs.length ? ` · ${s.docs.length} file ${s.docs.length === 1 ? 'part' : 'parts'}` : '') })
+        : tr('memory-explorer.foundBy', { length: String(s.items.length), value: String(s.searchInfo?.mode === 'words' ? 'words only' : 'meaning'), value2: String(s.meaningIn ? ` in ${drawerName(`project:${s.meaningIn}`)}` : '') })}
+        {s.searchInfo && <> · <span className="mem-search-time" title={tr('memory-explorer.timeTheSearchTookOn')}>{searchTime(s.searchInfo)}</span></>}</span>
+      {s.searchInfo?.mode === 'words' && <span>{tr('memory-explorer.meaningSearchIsOffThe')}</span>}
     </div>}
     <div className="mem-explorer-body" data-open={open ? 'true' : undefined}>
-      <section className="mem-table" aria-label="Memories">
-        <div className="mem-table-head"><input type="checkbox" aria-label="Select all shown" checked={shownAll} onChange={e => c.checkAllShown(e.target.checked)}/><span>Memory</span><span>Topic</span><span>Drawer</span><span>Importance</span><span>Updated</span></div>
-        {s.phase === 'loading' && <p className="empty-note" role="status">Loading memory…</p>}
-        {s.phase === 'error' && <p className="empty-note">{s.notice} <button type="button" className="link-button" onClick={() => void c.load()}>Try again</button></p>}
+      <section className="mem-table" aria-label={tr('memory-explorer.memories')}>
+        <div className="mem-table-head"><input type="checkbox" aria-label={tr('memory-explorer.selectAllShown')} checked={shownAll} onChange={e => c.checkAllShown(e.target.checked)}/><span>{tr('memory-explorer.memory')}</span><span>{tr('memory-explorer.topic')}</span><span>{tr('memory-explorer.drawer')}</span><span>{tr('memory-explorer.importance')}</span><span>{tr('memory-explorer.updated')}</span></div>
+        {s.phase === 'loading' && <p className="empty-note" role="status">{tr('memory-explorer.loadingMemory')}</p>}
+        {s.phase === 'error' && <p className="empty-note">{s.notice} <button type="button" className="link-button" onClick={() => void c.load()}>{tr('memory-explorer.tryAgain')}</button></p>}
         {s.phase === 'ready' && s.items.length === 0 && s.docs.length === 0 && (s.searchInfo?.as
-          ? <p className="empty-note">{s.searchInfo.as.name} finds nothing for “{oneLine(s.query)}”. In a chat {s.searchInfo.as.name} would say it does not have this in memory. <button type="button" className="link-button" onClick={() => c.startAdd()}>Add to memory</button></p>
-          : <p className="empty-note">{s.query ? 'No memory matches.' : 'This scope has no memories yet.'}</p>)}
+          ? <p className="empty-note">{trn('memory-explorer.findsNothingForInA', { name: s.searchInfo.as.name, oneLine: oneLine(s.query), name2: s.searchInfo.as.name })} <button type="button" className="link-button" onClick={() => c.startAdd()}>{tr('memory-explorer.addToMemory')}</button></p>
+          : <p className="empty-note">{s.query ? tr('memory-explorer.noMemoryMatches') : tr('memory-explorer.thisScopeHasNoMemories')}</p>)}
         {s.items.map(i => <div key={i.id} className="mem-table-row" data-open={i.id === s.open || undefined} id={`memory-${i.id}`}>
-          <input type="checkbox" aria-label="Select" checked={s.checked.includes(i.id)} onChange={() => c.toggleCheck(i.id)}/>
+          <input type="checkbox" aria-label={tr('memory-explorer.select')} checked={s.checked.includes(i.id)} onChange={() => c.toggleCheck(i.id)}/>
           <button type="button" className="mem-table-text" dir="auto" onClick={() => void c.openMemory(i.id)}>{oneLine(i.preview)}</button>
           <span className="mem-topic">{i.topicKey ?? ''}</span>
           <span className="fine-print">{drawerName(i.drawerId)}</span>
@@ -101,45 +102,45 @@ export function Explorer({ c, agents, onMove }: { c: MemoryExplorerController; a
         </div>)}
         {s.docs.map((d, n) => <div key={`doc-${n}`} className="mem-table-row mem-doc-row">
           <UiIcon name="file" size={13}/>
-          <span className="mem-table-text" dir="auto" title={d.text}>{d.file}{d.page ? ` · page ${d.page}` : ''}: “{oneLine(d.text).slice(0, 160)}”</span>
-          <span className="fine-print">Part of a project file</span>
+          <span className="mem-table-text" dir="auto" title={d.text}>{d.file}{d.page ? tr('memory-explorer.page', { page: String(d.page) }) : ''}: “{oneLine(d.text).slice(0, 160)}”</span>
+          <span className="fine-print">{tr('memory-explorer.partOfAProjectFile')}</span>
         </div>)}
         <div className="mem-table-foot fine-print" role="status">
-          {s.meaning ? `${s.items.length} found by meaning` : `Showing ${s.items.length} of ${s.total}`}
-          {s.nextCursor && !s.meaning && <button type="button" onClick={() => void c.more()} disabled={s.busy}>Load more</button>}
+          {s.meaning ? tr('memory-explorer.foundByMeaning', { length: String(s.items.length) }) : tr('memory-explorer.showingOf', { length: String(s.items.length), total: String(s.total) })}
+          {s.nextCursor && !s.meaning && <button type="button" onClick={() => void c.more()} disabled={s.busy}>{tr('memory-explorer.loadMore')}</button>}
         </div>
       </section>
-      {open && <aside className="mem-history" aria-label="Topic history">
-        <div className="mem-history-head"><span className="fine-print">{open.topicKey ? `Topic · ${open.topicKey} · ` : ''}{drawerName(open.drawerId)}</span><button type="button" className="link-button" aria-label="Close" onClick={() => c.close()}>×</button></div>
+      {open && <aside className="mem-history" aria-label={tr('memory-explorer.topicHistory')}>
+        <div className="mem-history-head"><span className="fine-print">{open.topicKey ? tr('memory-explorer.topic2', { topicKey: String(open.topicKey) }) : ''}{drawerName(open.drawerId)}</span><button type="button" className="link-button" aria-label={tr('memory-explorer.close')} onClick={() => c.close()}>×</button></div>
         <h3 dir="auto">{oneLine(s.full ?? open.preview)}</h3>
         <div className="mem-chips"><span className="mem-chip">{open.type}</span><span className="mem-chip">importance {open.importance}</span>{open.sourceAgentId && <span className="mem-chip">from {agentLabel(open.sourceAgentId, agents)}</span>}</div>
         {s.detail && s.detail.id === open.id && <div className="mem-detail-facts">
-          <span className="fine-print">Used in {s.detail.usage.usedIn} {s.detail.usage.usedIn === 1 ? 'reply' : 'replies'}{s.detail.usage.lastUsedAt ? ` · last ${ago(s.detail.usage.lastUsedAt)}` : ''} · {s.detail.readers.all ? 'read by every agent' : `read by ${s.detail.readers.count} of ${s.detail.readers.total} agents`}{s.detail.readers.archived ? ' · archived project (never loaded)' : ''}</span>
-          {s.detail.graph.entities.length > 0 && <span className="mem-chips">On the map: {s.detail.graph.entities.map(e => <span key={e.id} className="mem-chip" data-kind={e.kind}>{e.name}</span>)}</span>}
+          <span className="fine-print">{trn('memory-explorer.usedIn', { usedIn: s.detail.usage.usedIn })} {s.detail.usage.usedIn === 1 ? 'reply' : 'replies'}{s.detail.usage.lastUsedAt ? tr('memory-explorer.last', { ago: String(ago(s.detail.usage.lastUsedAt)) }) : ''} · {s.detail.readers.all ? tr('memory-explorer.readByEveryAgent') : tr('memory-explorer.readByOfAgents', { count: String(s.detail.readers.count), total: String(s.detail.readers.total) })}{s.detail.readers.archived ? tr('memory-explorer.archivedProjectNeverLoaded') : ''}</span>
+          {s.detail.graph.entities.length > 0 && <span className="mem-chips">{tr('memory-explorer.onTheMap')} {s.detail.graph.entities.map(e => <span key={e.id} className="mem-chip" data-kind={e.kind}>{e.name}</span>)}</span>}
         </div>}
         {s.editing ? <div className="mem-edit">
-          <textarea aria-label="Memory text" dir="auto" rows={6} value={s.draft} maxLength={50000} onChange={e => c.editDraft(e.target.value)}/>
-          <label className="field inline"><span>Importance</span><input type="range" min={1} max={10} value={s.draftImportance} onChange={e => c.editImportance(Number(e.target.value))}/><span>{s.draftImportance}</span></label>
-          <div className="actions"><button type="button" className="primary" disabled={s.busy || !s.draft.trim()} onClick={() => void c.saveEdit()}>Save as a new version</button><button type="button" onClick={() => c.cancelEdit()}>Cancel</button></div>
+          <textarea aria-label={tr('memory-explorer.memoryText')} dir="auto" rows={6} value={s.draft} maxLength={50000} onChange={e => c.editDraft(e.target.value)}/>
+          <label className="field inline"><span>{tr('memory-explorer.importance')}</span><input type="range" min={1} max={10} value={s.draftImportance} onChange={e => c.editImportance(Number(e.target.value))}/><span>{s.draftImportance}</span></label>
+          <div className="actions"><button type="button" className="primary" disabled={s.busy || !s.draft.trim()} onClick={() => void c.saveEdit()}>{tr('memory-explorer.saveAsANewVersion')}</button><button type="button" onClick={() => c.cancelEdit()}>{tr('memory-explorer.cancel')}</button></div>
         </div> : <>
-          <h4>History</h4>
-          {s.versions === null ? <p className="fine-print" role="status">Reading the history…</p> : s.versions.length === 0 ? <p className="fine-print">No history recorded.</p>
+          <h4>{tr('memory-explorer.history')}</h4>
+          {s.versions === null ? <p className="fine-print" role="status">{tr('memory-explorer.readingTheHistory')}</p> : s.versions.length === 0 ? <p className="fine-print">{tr('memory-explorer.noHistoryRecorded')}</p>
             : <ol className="mem-timeline">{s.versions.map((v, n) => <li key={v.version} data-current={n === 0 || undefined}>
-              <span className="fine-print">v{v.version} · {ago(v.createdAt)} · {CHANGE[v.change] ?? v.change}{v.by ? ` ${byLine(v.by, agents)}` : ''}{v.proposal ? ' · approved by you' : ''}</span>
+              <span className="fine-print">v{v.version} · {ago(v.createdAt)} · {CHANGE[v.change] ?? v.change}{v.by ? ` ${byLine(v.by, agents)}` : ''}{v.proposal ? tr('memory-explorer.approvedByYou') : ''}</span>
               <span dir="auto">{v.content ? oneLine(v.content) : '—'}</span>
             </li>)}</ol>}
         </>}
         {s.moving && <div className="mem-move">
-          <label className="mem-chip-select">Move to<select value={s.moveTo} onChange={e => c.setMoveTo(e.target.value)}><option value="">Choose a drawer…</option>{choices.filter(d => d !== open.drawerId).map(d => <option key={d} value={d}>{drawerName(d)}</option>)}</select></label>
-          <div className="actions"><button type="button" className="primary" disabled={!s.moveTo || s.busy} onClick={() => void c.move()}>Move</button><button type="button" onClick={() => c.cancelMove()}>Cancel</button></div>
-          <p className="fine-print">The memory keeps its history; agents that cannot read the new drawer stop seeing it.</p>
+          <label className="mem-chip-select">{tr('memory-explorer.moveTo')}<select value={s.moveTo} onChange={e => c.setMoveTo(e.target.value)}><option value="">{tr('memory-explorer.chooseADrawer')}</option>{choices.filter(d => d !== open.drawerId).map(d => <option key={d} value={d}>{drawerName(d)}</option>)}</select></label>
+          <div className="actions"><button type="button" className="primary" disabled={!s.moveTo || s.busy} onClick={() => void c.move()}>{tr('memory-explorer.move3')}</button><button type="button" onClick={() => c.cancelMove()}>{tr('memory-explorer.cancel')}</button></div>
+          <p className="fine-print">{tr('memory-explorer.theMemoryKeepsItsHistory')}</p>
         </div>}
-        {s.confirmForget && <div className="mem-move"><p className="mem-warn-text">Forget this memory for good? Its text, history and copies are removed. This cannot be undone.</p>
-          <div className="actions"><button type="button" className="danger-solid" disabled={s.busy} onClick={() => void c.forget()}>Forget for good</button><button type="button" onClick={() => c.cancelForget()}>Keep</button></div></div>}
+        {s.confirmForget && <div className="mem-move"><p className="mem-warn-text">{tr('memory-explorer.forgetThisMemoryForGood')}</p>
+          <div className="actions"><button type="button" className="danger-solid" disabled={s.busy} onClick={() => void c.forget()}>{tr('memory-explorer.forgetForGood')}</button><button type="button" onClick={() => c.cancelForget()}>{tr('memory-explorer.keep')}</button></div></div>}
         {!s.editing && !s.moving && !s.confirmForget && <div className="mem-history-actions">
-          <button type="button" onClick={() => c.startEdit()}>Edit</button>
-          <button type="button" onClick={() => (onMove ? onMove({ id: open.id, text: s.full ?? open.preview, drawerId: open.drawerId, topicKey: open.topicKey }) : c.startMove())}>Move drawer</button>
-          <button type="button" className="mem-reject mem-push" onClick={() => c.askForget()}>Forget…</button>
+          <button type="button" onClick={() => c.startEdit()}>{tr('memory-explorer.edit')}</button>
+          <button type="button" onClick={() => (onMove ? onMove({ id: open.id, text: s.full ?? open.preview, drawerId: open.drawerId, topicKey: open.topicKey }) : c.startMove())}>{tr('memory-explorer.moveDrawer')}</button>
+          <button type="button" className="mem-reject mem-push" onClick={() => c.askForget()}>{tr('memory-explorer.forget')}</button>
         </div>}
       </aside>}
     </div>
@@ -150,19 +151,19 @@ function AddMemory({ c }: { c: MemoryExplorerController }) {
   const s = useSyncExternalStore(c.subscribe, c.getSnapshot, c.getSnapshot);
   const a = s.adding!;
   const keyed = a.drawer.kind === 'project' || a.drawer.kind === 'task' || a.drawer.kind === 'people';
-  return <form className="mem-card mem-add" aria-label="New memory" onSubmit={e => { e.preventDefault(); void c.saveAdd(); }}>
+  return <form className="mem-card mem-add" aria-label={tr('memory-explorer.newMemory')} onSubmit={e => { e.preventDefault(); void c.saveAdd(); }}>
     <div className="mem-add-row">
-      <label>Drawer<select value={a.drawer.kind} onChange={e => c.editAdd({ drawer: { kind: e.target.value as Drawer['kind'] } })}>{drawerKinds.map(k => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}</select></label>
-      {keyed && <label>{KIND_LABEL[a.drawer.kind]} name<input value={a.drawer.key ?? ''} maxLength={64} placeholder={a.drawer.kind === 'project' ? 'e.g. flowxtra' : 'e.g. ahmed'} onChange={e => c.editAdd({ drawer: { kind: a.drawer.kind, key: e.target.value } })}/></label>}
-      <label>Type<select value={a.type} onChange={e => c.editAdd({ type: e.target.value as MemoryType })}>{memoryTypes.map(t => <option key={t} value={t}>{t}</option>)}</select></label>
-      <label>Topic key<input value={a.topicKey} maxLength={80} placeholder="e.g. owner-drinks" onChange={e => c.editAdd({ topicKey: e.target.value })}/></label>
+      <label>{tr('memory-explorer.drawer')}<select value={a.drawer.kind} onChange={e => c.editAdd({ drawer: { kind: e.target.value as Drawer['kind'] } })}>{drawerKinds.map(k => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}</select></label>
+      {keyed && <label>{KIND_LABEL[a.drawer.kind]} name<input value={a.drawer.key ?? ''} maxLength={64} placeholder={a.drawer.kind === 'project' ? tr('memory-explorer.eGFlowxtra') : tr('memory-explorer.eGAhmed')} onChange={e => c.editAdd({ drawer: { kind: a.drawer.kind, key: e.target.value } })}/></label>}
+      <label>{tr('memory-explorer.type')}<select value={a.type} onChange={e => c.editAdd({ type: e.target.value as MemoryType })}>{memoryTypes.map(t => <option key={t} value={t}>{t}</option>)}</select></label>
+      <label>{tr('memory-explorer.topicKey')}<input value={a.topicKey} maxLength={80} placeholder="e.g. owner-drinks" onChange={e => c.editAdd({ topicKey: e.target.value })}/></label>
     </div>
-    <label>What to remember<textarea rows={3} autoFocus dir="auto" value={a.content} maxLength={50000} onChange={e => c.editAdd({ content: e.target.value })}/></label>
+    <label>{tr('memory-explorer.whatToRemember')}<textarea rows={3} autoFocus dir="auto" value={a.content} maxLength={50000} onChange={e => c.editAdd({ content: e.target.value })}/></label>
     <div className="actions">
-      <label className="field inline"><span>Importance</span><input type="range" min={1} max={10} value={a.importance} onChange={e => c.editAdd({ importance: Number(e.target.value) })}/><span>{a.importance}</span></label>
-      <button type="submit" className="primary" disabled={s.busy || !a.content.trim()}>Save memory</button>
-      <button type="button" onClick={() => c.cancelAdd()}>Cancel</button>
+      <label className="field inline"><span>{tr('memory-explorer.importance')}</span><input type="range" min={1} max={10} value={a.importance} onChange={e => c.editAdd({ importance: Number(e.target.value) })}/><span>{a.importance}</span></label>
+      <button type="submit" className="primary" disabled={s.busy || !a.content.trim()}>{tr('memory-explorer.saveMemory')}</button>
+      <button type="button" onClick={() => c.cancelAdd()}>{tr('memory-explorer.cancel')}</button>
     </div>
-    <p className="fine-print">With a topic key, a later fact on the same topic becomes a new version instead of a second memory.</p>
+    <p className="fine-print">{tr('memory-explorer.withATopicKeyA')}</p>
   </form>;
 }
