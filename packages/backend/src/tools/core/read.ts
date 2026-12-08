@@ -124,8 +124,9 @@ export const readTool: Tool = {
       let rel = filePath;
       // CHAT-BUILD-01 stage 3: an absolute path inside the main folder or one of the project's added folders.
       if (typeof filePath === 'string' && path.isAbsolute(filePath)) {
-        const hit = [root, ...(context?.extraReadRoots ?? [])].find((r) => { const x = path.relative(r, filePath); return !!x && !x.startsWith('..') && !path.isAbsolute(x); });
-        if (hit) { root = hit; rel = path.relative(hit, filePath); }
+        // An added folder itself counts too (listing it), not only paths inside it.
+        const hit = [root, ...(context?.extraReadRoots ?? [])].find((r) => { const x = path.relative(r, filePath); return !x.startsWith('..') && !path.isAbsolute(x); });
+        if (hit) { root = hit; rel = path.relative(hit, filePath) || '.'; }
       }
       const { real, rel: relPath } = resolveReadPath(root, rel);
       const st = fs.statSync(real);

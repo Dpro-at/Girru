@@ -336,7 +336,7 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
   const refused = await accept();
   if (refused) return refused;
   // AUTO-CONTINUE-01: a turn the owner started (not an automatic continuation) starts a fresh count and lifts a Stop.
-  if (!b.runId.startsWith('auto-')) { autoChain.delete(c.id); autoHalted.delete(c.id); }
+  if (!b.runId.startsWith('auto-')) { autoChain.delete(c.id); autoHalted.delete(c.id); autoLastReminder.delete(c.id); autoStuck.delete(c.id); }
   // CHAT-GAPS-01: the message's images (already saved with this chat) are kept on it and go to the model.
   const images = (t.images ?? []).map((id) => readChatImage(c.id, id)).filter((x): x is NonNullable<typeof x> => !!x);
   // CHAT-VOICE-01: a voice message keeps its recording; its text is the message.
@@ -600,7 +600,13 @@ export const AUTO_CONTINUE_MESSAGE = 'Continue with the next open step of your p
 const autoChain = new Map<string, number>();
 const autoHalted = new Set<string>();
 /** The owner stopped this chat: no automatic continuation until the owner writes again. */
-export function haltAutoContinue(conversationId: string) { autoHalted.add(conversationId); autoChain.delete(conversationId); }
+export function haltAutoContinue(conversationId: string) { autoHalted.add(conversationId); autoChain.delete(conversationId); autoLastReminder.delete(conversationId); autoStuck.delete(conversationId); }
+/** The plan reminder the last automatic continuation was sent with, per chat (no progress since then = stop). */
+const autoLastReminder = new Map<string, string>();
+const autoStuck = new Map<string, number>();
+let autoStuckLimit = 2;
+/** Tests only: how many continuations in a row may do nothing before Auto stops (default 2). */
+export function setAutoStuckLimit(n: number) { autoStuckLimit = n; }
 export async function continueOpenPlan(userId: string, role: string, conversationId: string, runId: string, status: string): Promise<TurnStart | null> {
   if (status !== 'complete' || role !== 'owner' || autoHalted.has(conversationId)) return null;
   const c = await findConversation(userId, conversationId);
@@ -617,6 +623,13 @@ export async function continueOpenPlan(userId: string, role: string, conversatio
   if ((last.parts ?? []).some((p) => p.kind === 'tools' && p.calls.some((call) => call.name === 'ask_choice' && !call.isError))) return null;
   const reminder = openPlanReminder(messages);
   if (!reminder) return null;
+  // Two continuations in a row that did nothing: the agent is stuck, so stop and leave it to the owner.
+  // Stuck = the plan did not move AND the reply did no work (no tool call besides loading tools).
+  const worked = messages.some((m) => m.role === 'assistant' && m.runId === runId && (m.parts ?? []).some((p) => p.kind === 'tools' && p.calls.some((call) => call.name !== 'tool_load')));
+  const same = count > 0 && !worked && autoLastReminder.get(c.id) === reminder ? (autoStuck.get(c.id) ?? 0) + 1 : 0;
+  if (same >= autoStuckLimit) return null;
+  autoStuck.set(c.id, same);
+  autoLastReminder.set(c.id, reminder);
   autoChain.set(c.id, count + 1);
   const out = await startTurn({ userId, role: user.role, c, runId: `auto-${randomUUID()}`, message: AUTO_CONTINUE_MESSAGE + reminder, ...(c.model ? { model: c.model } : {}) });
   if (out.code !== 202) autoChain.set(c.id, count);
