@@ -14,6 +14,7 @@ import { findInstall, NOT_FOUND_MESSAGE, type InstallPaths } from '../utils/inst
 import { ask } from '../utils/prompt.js';
 import { lockFilePath, lockIsLive, readLock, realProcessOps, stopRunning, type ProcessOps } from '../utils/runtime.js';
 import { applyUninstall, DELETE_DATA_CONFIRMATION, planUninstall, type PlanItem } from '../utils/uninstall.js';
+import { cliText } from '../utils/text.js';
 
 export interface UninstallOptions {
   apply?: boolean;
@@ -51,45 +52,47 @@ export async function uninstallCommand(options: UninstallOptions = {}, deps: Uni
     if (!(apply && options.stop)) {
       const msg = `Girru is running (pid ${lock!.pid}).`;
       if (apply) {
-        log(chalk.red(`${msg} Stop it first, or pass --stop.`));
+        log(chalk.red(cliText('cli.stopItFirstOrPass', { msg: String(msg) })));
         return 1;
       }
-      log(chalk.yellow(`${msg} It must be stopped before --apply (or pass --stop).`));
+      log(chalk.yellow(cliText('cli.itMustBeStoppedBefore', { msg: String(msg) })));
     } else {
       const r = await stopRunning(paths, { ops, timeoutMs: deps.stopTimeoutMs });
       if (r.state === 'timeout') {
-        log(chalk.red(`Girru (pid ${r.pid}) did not stop in time; nothing was removed.`));
+        log(chalk.red(cliText('cli.girruPidDidNotStop2', { pid: String(r.pid) })));
         return 1;
       }
-      log('Stopped the running Girru.');
+      log(cliText('cli.stoppedTheRunningGirru'));
     }
   }
 
   const plan = planUninstall(paths, { home, configDir, deleteData: !!options.deleteData });
-  log(chalk.bold(`Girru uninstall — ${paths.root}${apply ? '' : ' (dry run: nothing is removed)'}`));
-  log(apply ? 'Removing:' : 'Would remove:');
+  log(chalk.bold(cliText('cli.girruUninstall', { root: String(paths.root), value: String(apply ? '' : ' (dry run: nothing is removed)') })));
+  log(apply ? cliText('cli.removing') : cliText('cli.wouldRemove'));
   log(plan.remove.length ? plan.remove.map(line).join('\n') : '  (nothing)');
-  log('Kept:');
+  log(cliText('cli.kept'));
   log(plan.keep.length ? plan.keep.map(line).join('\n') : '  (nothing)');
-  log(`  source     ${paths.root}/  ${chalk.gray('(the app folder is never removed; delete it yourself if you want)')}`);
-  if (plan.hints.length) log(`Unload the service before removing it: ${plan.hints.join('  |  ')}`);
+  log(cliText('cli.source', { root: String(paths.root), gray: String(chalk.gray('(the app folder is never removed; delete it yourself if you want)')) }));
+  if (plan.hints.length) log(cliText('cli.unloadTheServiceBeforeRemoving', { join: String(plan.hints.join('  |  ')) }));
 
   if (!apply) {
-    log(chalk.gray(`${plan.remove.length} item(s) would be removed. Run with --apply to remove them${options.deleteData ? '' : '; add --delete-data to also remove your data'}.`));
+    log(chalk.gray(cliText('cli.itemSWouldBeRemoved', { length: String(plan.remove.length), value: String(options.deleteData ? '' : '; add --delete-data to also remove your data') })));
     return 0;
   }
 
   if (options.deleteData) {
-    log(chalk.red('This permanently deletes your databases, secrets, memories, uploads and backups.'));
+    log(chalk.red(cliText('cli.thisPermanentlyDeletesYourDatabases')));
     const answer = await (deps.ask ?? ask)(`Type ${DELETE_DATA_CONFIRMATION} to confirm: `);
     if (answer.trim() !== DELETE_DATA_CONFIRMATION) {
-      log(chalk.yellow('Confirmation did not match; nothing was removed.'));
+      log(chalk.yellow(cliText('cli.confirmationDidNotMatchNothing')));
       return 1;
     }
   }
 
   const result = applyUninstall(plan, { root: paths.root, home, configDir });
-  for (const f of result.failed) log(chalk.red(`  not removed: ${f.path} (${f.error})`));
-  log(`${result.removed} item(s) removed${result.failed.length ? `, ${result.failed.length} failed` : ''}.`);
+  for (const f of result.failed) log(chalk.red(cliText('cli.notRemoved', { path: String(f.path), error: String(f.error) })));
+  log(result.failed.length
+    ? cliText('cli.itemsRemovedSomeFailed', { removed: String(result.removed), failed: String(result.failed.length) })
+    : cliText('cli.itemsRemoved', { removed: String(result.removed) }));
   return result.failed.length ? 1 : 0;
 }

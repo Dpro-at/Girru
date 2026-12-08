@@ -5,6 +5,7 @@
 import ora from 'ora';
 import { getApiClient } from '../utils/api-client.js';
 import { success, error, header, createTable } from '../utils/formatting.js';
+import { cliText } from '../utils/text.js';
 
 type ChannelAction = 'list' | 'connect' | 'disconnect' | 'status';
 
@@ -16,7 +17,7 @@ export async function channelsCommand(
 
   const isRunning = await client.isBackendRunning();
   if (!isRunning) {
-    error('Backend is not running');
+    error(cliText('cli.backendIsNotRunning'));
     return;
   }
 
@@ -28,7 +29,7 @@ export async function channelsCommand(
 
     case 'connect':
       if (!channelId) {
-        error('Please provide channel ID');
+        error(cliText('cli.pleaseProvideChannelId'));
         return;
       }
       await connectChannel(client, channelId);
@@ -36,7 +37,7 @@ export async function channelsCommand(
 
     case 'disconnect':
       if (!channelId) {
-        error('Please provide channel ID');
+        error(cliText('cli.pleaseProvideChannelId'));
         return;
       }
       await disconnectChannel(client, channelId);
@@ -49,7 +50,7 @@ async function listChannels(client: any): Promise<void> {
 
   try {
     const channels = await client.getChannels();
-    spinner.succeed(`Found ${channels.length} channels`);
+    spinner.succeed(cliText('cli.foundChannels', { length: String(channels.length) }));
 
     header('Channels');
 
@@ -67,7 +68,7 @@ async function listChannels(client: any): Promise<void> {
     console.log();
 
   } catch (err: any) {
-    spinner.fail('Failed to load channels');
+    spinner.fail(cliText('cli.failedToLoadChannels'));
     error(err.message);
   }
 }
@@ -77,9 +78,9 @@ async function connectChannel(client: any, id: string): Promise<void> {
 
   try {
     await client.connectChannel(id);
-    spinner.succeed(`Connected ${id}`);
+    spinner.succeed(cliText('cli.connected', { id: String(id) }));
   } catch (err: any) {
-    spinner.fail(`Failed to connect ${id}`);
+    spinner.fail(cliText('cli.failedToConnect', { id: String(id) }));
     error(err.message);
   }
 }
@@ -89,9 +90,9 @@ async function disconnectChannel(client: any, id: string): Promise<void> {
 
   try {
     await client.disconnectChannel(id);
-    spinner.succeed(`Disconnected ${id}`);
+    spinner.succeed(cliText('cli.disconnected', { id: String(id) }));
   } catch (err: any) {
-    spinner.fail(`Failed to disconnect ${id}`);
+    spinner.fail(cliText('cli.failedToDisconnect', { id: String(id) }));
     error(err.message);
   }
 }

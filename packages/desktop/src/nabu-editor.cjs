@@ -4,6 +4,7 @@ const path = require('node:path');
 const FOOTER_NAMES = Object.freeze({ chat: 'Chat', agents: 'Agents', library: 'Library', board: 'Board', memory: 'Memory', approvals: 'Approvals', store: 'Store', terminal: 'Terminal', code: 'Code', genvr: 'GenVR', skills: 'Skills', personalities: 'Personalities', specialties: 'Specialties', settings: 'Settings' });
 const { pathToFileURL } = require('node:url');
 const { stopProcessTree } = require('./process-tree.cjs');
+const { desktopText } = require('./page-text.cjs');
 
 const CHANNELS = Object.freeze({ status: 'dpro:nabu-status', select: 'dpro:nabu-select', layout: 'dpro:nabu-layout', state: 'dpro:nabu-state', open: 'dpro:nabu-open' });
 
@@ -149,7 +150,7 @@ function installNabuEditor({ win, electron, getOrigin, runtimeRoot, resolveRunti
       const finish = value => { onLog(value?'Editor close approved.':'Editor close cancelled.'); contents.removeListener('destroyed', closed); contents.removeListener('will-prevent-unload', prevented); resolve(value); };
       const closed = () => finish(true);
       const prevented = event => {
-        const discard = dialog.showMessageBoxSync(win, { type: 'warning', buttons: ['Keep Working', 'Discard Changes'], defaultId: 0, cancelId: 0, noLink: true, message: 'The editor has unsaved work.', detail: 'Keep working to save your files before closing.' }) === 1;
+        const discard = dialog.showMessageBoxSync(win, { type: 'warning', buttons: [desktopText('desktop.keepWorking'), desktopText('desktop.discardChanges')], defaultId: 0, cancelId: 0, noLink: true, message: desktopText('desktop.theEditorHasUnsavedWork'), detail: desktopText('desktop.keepWorkingToSaveYour') }) === 1;
         if (discard) event.preventDefault(); else finish(false);
       };
       contents.once('destroyed', closed); contents.once('will-prevent-unload', prevented);
@@ -167,7 +168,7 @@ function installNabuEditor({ win, electron, getOrigin, runtimeRoot, resolveRunti
     if (!editorAllowed(event) || picking) return null;
     picking = true;
     try {
-      const result = await dialog.showOpenDialog(win, { title: 'Open Folder', properties: ['openDirectory'] });
+      const result = await dialog.showOpenDialog(win, { title: desktopText('desktop.openFolder'), properties: ['openDirectory'] });
       if (!editorAllowed(event) || result.canceled || result.filePaths.length !== 1) return null;
       const selected = result.filePaths[0];
       return typeof selected === 'string' && path.isAbsolute(selected) ? selected : null;

@@ -1,6 +1,7 @@
 'use strict';
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const { desktopText } = require('./page-text.cjs');
 /** A capture request opens a separate trusted picker; the app page receives no source list. */
 function installMeetingScreenCapture({ electron, session, getOrigin, getWindows }) {
  const { BrowserWindow, desktopCapturer, ipcMain } = electron, pending = new Map(), opening = new Set();
@@ -23,7 +24,7 @@ function installMeetingScreenCapture({ electron, session, getOrigin, getWindows 
   try {
    const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 200, height: 120 } });
    if (!sources.length || !validRequest(request)) { opening.delete(request.frame); callback(null); return; }
-   window = new BrowserWindow({ width: 680, height: 560, minWidth: 420, minHeight: 360, parent, modal: true, show: false, title: 'Choose a screen or window', webPreferences: { preload: path.join(__dirname, 'meeting-screen-preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
+   window = new BrowserWindow({ width: 680, height: 560, minWidth: 420, minHeight: 360, parent, modal: true, show: false, title: desktopText('desktop.screenWindow'), webPreferences: { preload: path.join(__dirname, 'meeting-screen-preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
    let finished = false;
    const finish = streams => { if (finished) return; finished = true; clearTimeout(timer); pending.delete(window.webContents.id); parent.webContents.removeListener('did-start-navigation', cancel); parent.webContents.removeListener('destroyed', cancel); try { callback(validRequest(request) ? streams : null); } catch { /* requesting frame was destroyed */ } if (!window.isDestroyed()) window.close(); };
    const cancel = () => finish(null), timer = setTimeout(cancel, 120000); timer.unref?.();
