@@ -4678,6 +4678,20 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 /* CHAT-AUTO-LINE-01 (CH15): a turn Girru started by itself, a quiet centred line between thin rules. */
 .app-shell .moment-line.auto-line { justify-content:center; flex-wrap:nowrap; gap:8px; margin:10px 0; }
 .app-shell .moment-line.auto-line::before, .app-shell .moment-line.auto-line::after { content:""; flex:1; block-size:1px; background:var(--border); }
+/* Tasks tab: one quiet list. No side stripe or outlines; rows keep their height (never squeezed by the flex column); the open row gets the soft background. */
+.app-shell .chat-tasks { gap:2px; }
+.app-shell .chat-tasks > * { flex-shrink:0; }
+.app-shell .chat-tasks .tasks-group { margin:12px 8px 4px; }
+.app-shell .chat-tasks .chat-card-block, .app-shell .chat-tasks .task-card, .app-shell .chat-tasks .task-running { border:0; border-radius:8px; background:transparent; box-shadow:none; opacity:1; }
+.app-shell .chat-tasks .task-card { padding:0; }
+.app-shell .chat-tasks :is(.chat-card-block, .task-card, .task-running):hover, .app-shell .chat-tasks :is(.chat-card-block, .task-card)[data-open] { background:var(--row-hover); }
+.app-shell .chat-tasks :is(.chat-card-block, .task-card)[data-open] { padding-block-end:6px; }
+.app-shell .chat-tasks :is(.chat-card-block > .chat-card-head, .task-card-head) { min-block-size:30px; padding:6px 8px; }
+.app-shell .chat-tasks .chat-card-head > svg { color:var(--text-3); }
+.app-shell .chat-tasks .chat-card-block[data-status="done"] .chat-card-head > svg { color:#2da44e; }
+.app-shell .chat-tasks .chat-card-block[data-status="archived"] .chat-card-title { color:var(--text-3); }
+.app-shell .chat-tasks .task-card[data-state="waits"] .task-card-sum { color:var(--needs); }
+.app-shell .chat-tasks .task-running small, .app-shell .chat-tasks .task-running { font-size:12px; color:var(--text-2, var(--text)); }
 .app-shell .tasks-empty { display:flex; flex-direction:column; align-items:center; gap:8px; padding:28px 10px; text-align:center; color:var(--text-3); }
 .app-shell .tasks-empty p { margin:0; color:var(--text); font-size:13px; }
 
