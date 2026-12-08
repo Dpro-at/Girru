@@ -8,6 +8,7 @@ import { findConversation, findProject } from '../../repositories/chat-conversat
 import { canonicalPath, isInside, realPath } from './file-sandbox.js';
 import { folderAskRefusal, NEVER_WRITE_PARTS } from '../folder-guard.js';
 import type { ToolExecutionContext } from '../types.js';
+import { overlapsRunningApp } from '../../config/backend-root.js';
 
 /** The added folder that holds `target` (an absolute path) and whether it allows writing, or null. */
 export async function addedFolderOf(context: ToolExecutionContext | undefined, target: unknown): Promise<{ root: string; write: boolean; readOnly: boolean } | null> {
@@ -26,7 +27,8 @@ export async function addedFolderOf(context: ToolExecutionContext | undefined, t
       // Never write keys or the repository's own machinery (.git hooks and config) through an added folder.
       const parts = path.relative(root, want).split(/[\\/]+/);
       const safe = !parts.some((x, i) => NEVER_WRITE_PARTS.has(x) || NEVER_WRITE_PARTS.has(`${x}/${parts[i + 1] ?? ''}`));
-      return { root, write: f.write && safe, readOnly: !f.write };
+      // The running Girru program's own source folder is never written through an added folder.
+      return { root, write: f.write && safe && !overlapsRunningApp(root), readOnly: !f.write };
     }
   }
   return null;

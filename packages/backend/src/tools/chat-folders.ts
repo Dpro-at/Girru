@@ -7,6 +7,7 @@
 import type { Tool, ToolResult, ToolExecutionContext } from './types.js';
 import { findConversation, findProject, patchProject, checkFolder, ProjectInputError } from '../repositories/chat-conversations.js';
 import { folderAskRefusal } from './folder-guard.js';
+import { overlapsRunningApp } from '../config/backend-root.js';
 import { all, sql } from '../repositories/sql-steps.js';
 
 const text = (t: string, error?: string): ToolResult => ({ content: [{ type: 'text', text: t }], ...(error ? { error } : {}) });
@@ -28,10 +29,10 @@ function readAsk(params: Record<string, unknown>): { path: string; write: boolea
   return { path: params.path, write: params.access === 'write', reason: params.reason.trim().slice(0, MAX_REASON) };
 }
 /** The checked real path, or why it cannot be asked for. */
-function checked(raw: string): string | { refused: string } {
+function checked(raw: string, write = false): string | { refused: string } {
   let p: string;
   try { p = checkFolder(raw); } catch (e) { return { refused: e instanceof ProjectInputError ? e.message : 'that folder cannot be used' }; }
-  const no = folderAskRefusal(p);
+  const no = folderAskRefusal(p) ?? (write && overlapsRunningApp(p) ? 'that folder is where Girru itself runs from, so it can only be read' : null);
   return no ? { refused: no } : p;
 }
 async function deniedHere(sessionId: string, realPath: string): Promise<boolean> {
@@ -50,7 +51,7 @@ export const chatAddFolderTool: Tool = {
   async beforeApproval(params, context) {
     const ask = readAsk(params); if (typeof ask === 'string') return text(`Folder not asked for: ${ask}.`, ask);
     const place = await placeOf(context); if (typeof place === 'string') return text(`Folder not asked for: ${place}.`, place);
-    const p = checked(ask.path); if (typeof p !== 'string') return text(`Folder not asked for: ${p.refused}. Do not ask for it again.`, p.refused);
+    const p = checked(ask.path, ask.write); if (typeof p !== 'string') return text(`Folder not asked for: ${p.refused}. Do not ask for it again.`, p.refused);
     // The owner sees exactly the folder that will be added: a link or a short form is refused, never shown as something else.
     if (p !== ask.path) return text(`Folder not asked for: ask with its real full path: ${p}`, 'not the real path');
     if (p === place.main) return text('That is already this chat’s main folder; you can use it.');
@@ -62,7 +63,7 @@ export const chatAddFolderTool: Tool = {
   async execute(params, context) {
     const ask = readAsk(params); if (typeof ask === 'string') return text(`Folder not added: ${ask}.`, ask);
     const place = context ? await placeOf(context) : 'no chat'; if (typeof place === 'string') return text(`Folder not added: ${place}.`, place);
-    const p = checked(ask.path); if (typeof p !== 'string') return text(`Folder not added: ${p.refused}.`, p.refused);
+    const p = checked(ask.path, ask.write); if (typeof p !== 'string') return text(`Folder not added: ${p.refused}.`, p.refused);
     if (p !== ask.path) return text('Folder not added: the folder changed since the owner allowed it (it now points somewhere else).', 'changed');
     const folders = [...place.folders.filter(f => f.path !== p), { path: p, write: ask.write, ...(context?.agentId ? { addedBy: context.agentId } : {}) }];
     try { await patchProject(place.userId, place.projectId, { folders }); }

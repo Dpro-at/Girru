@@ -6,6 +6,7 @@ import { isUtf8 } from 'node:buffer';
 import { q } from '../../repositories/sql-steps.js';
 import { findConversation, findProject } from '../../repositories/chat-conversations.js';
 import { chatWorkspace } from '../../services/subscription-chat.js';
+import { workFolderFor } from '../../services/task-worktree.js';
 import { FileSandboxError, realPath, resolveReadPath } from './file-sandbox.js';
 import type { Tool, ToolExecutionContext } from '../types.js';
 
@@ -19,7 +20,8 @@ export async function projectRoot(context: ToolExecutionContext): Promise<string
   const chat = await findConversation(context.userId, context.sessionId);
   if (!chat) throw Error('The conversation is unavailable');
   const project = chat.projectId ? await findProject(context.userId, chat.projectId) : null;
-  const root = realPath(project?.folder ?? await chatWorkspace(chat.id));
+  // The same folder the chat run uses: a project folder that holds the running Girru program becomes its task worktree.
+  const root = realPath(project?.folder ? await workFolderFor(project.folder, chat.id) : await chatWorkspace(chat.id));
   if (root !== realPath(context.fileReadRoot)) throw Error('The selected project changed; ask again');
   return root;
 }

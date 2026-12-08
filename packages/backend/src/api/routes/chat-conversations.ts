@@ -9,6 +9,8 @@ import { assertMeetingWriter, invalidateMeetingSummary, MeetingError, nameMeetin
 import {subscriptionModel,subscriptionEnabled,chatWorkspace,removeChatWorkspace} from '../../services/subscription-chat.js';
 import { bundledSkillFolder, chatSkillNote, copyChatSkill } from '../../services/avatar-design.js';
 import {projectFolders} from '../../services/project-folder-picker.js';
+import { workFolderFor } from '../../services/task-worktree.js';
+import { overlapsRunningApp } from '../../config/backend-root.js';
 /**
  * Saved conversations and resumable chat runs (CHAT-REBUILD-01).
  *
@@ -231,7 +233,15 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
   if(subscriptionModel(effectiveModel)&&(!subscriptionEnabled()||t.role!=='owner'))return send(400,{code:'no_folder',error:'Coding apps are available only to the owner in the desktop app.'});
   // CORE-PICKER-03: without a project folder a coding app works in this conversation's own private folder.
   const codeEnabled = await getPref(userId, `chat.code:${c.id}`) === true;
-  const codingFolder = subscriptionModel(effectiveModel) || codeEnabled ? project?.folder ?? await chatWorkspace(c.id) : undefined;
+  // A project folder that is (or holds) the running Girru program works in its own task worktree instead.
+  let codingFolder: string | undefined, projectFolder: string | undefined;
+  try {
+    codingFolder = subscriptionModel(effectiveModel) || codeEnabled ? project?.folder ? await workFolderFor(project.folder, c.id) : await chatWorkspace(c.id) : undefined;
+    projectFolder = project?.folder ? codingFolder ?? await workFolderFor(project.folder, c.id) : undefined;
+  } catch (error) {
+    return send(400, { code: 'no_folder', error: error instanceof Error ? error.message : 'This folder cannot be used' });
+  }
+  const writeFolders = project?.folders.filter((f) => f.write && !overlapsRunningApp(f.path)).map((f) => f.path) ?? [];
   const prior = await listConversationMessages(c.id);
   // CHAT-BUILD-01: a retry after a lost 202 (same runId, same conversation) gets the accepted turn back, never a second one.
   const continuation = t.continuationMessageId ? prior.find(m => m.id === t.continuationMessageId && m.role === 'user') : undefined;
@@ -294,7 +304,7 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
     starting.delete(b.runId); await recoverStaleRun(b.runId).catch(() => false); throw err;
   }
   // CHAT-BUILD-01 stage 5 (CH10): a reply in a git folder keeps a "before" snapshot so its changes can be undone.
-  const checkpointFolder = t.role === 'owner' ? project?.folder ?? codingFolder : undefined;
+  const checkpointFolder = t.role === 'owner' ? projectFolder ?? codingFolder : undefined;
   const state = checkpointFolder ? await snapshotState(checkpointFolder).catch(() => 'blocked' as const) : null;
   const before = state === 'blocked' ? null : state;
   starting.delete(b.runId);
@@ -335,8 +345,8 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
       targetResolved: true, agentId: resolvedReplyAgent, messages, stream: true, sessionId: c.id, userId, uiSet: 'chat',
       runId: b.runId, conversation: { turns }, handoff,
       ...(images.length ? { images: images.map((i) => ({ type: i.type, data: i.bytes.toString('base64'), name: i.name, file: i.file })) } : {}),
-      ...(project?.folders.some((f) => f.write) ? { writeFolders: project.folders.filter((f) => f.write).map((f) => f.path) } : {}),
-      ...(project ? { memoryScope: { project: projectKeyOf(project) }, ...(project.folder ? { fileReadRoot: project.folder } : {}) } : {}),
+      ...(writeFolders.length ? { writeFolders } : {}),
+      ...(project ? { memoryScope: { project: projectKeyOf(project) }, ...(projectFolder ? { fileReadRoot: projectFolder } : {}) } : {}),
       ...(codingFolder ? { fileReadRoot: codingFolder } : {}),
       systemPromptAppend: [codeEnabled ? 'Code is open on this conversation folder. Change its files with edit (part of an existing file) or write (a whole file); both change the real files in this folder after the owner approves (in "Accept edits" they run at once). Never claim a file changed until the tool confirms it. A stale proposal must be read and proposed again.' : '', t.participantContext ?? '', t.participantReply ? 'You are the selected participant in this shared conversation. Give only your own reply, in your own personality and department; never impersonate or answer on behalf of another participant.' : '', chatSkillNote(c), approvedResults, project ? projectNote(project.name, project.folder, project.repoUrl, project.folders) : '', PLAN_NOTE, c.mode === 'plan' ? PLAN_FIRST_NOTE : c.mode === 'ask' ? ASK_NOTE : '', HANDOFF_NOTE, [...prior, userMessage].some((m) => new RegExp(SECRET_REF_RE.source).test(m.content)) ? SECRET_NOTE : '', prior.some((m) => m.role === 'assistant' && (m.agentId ?? c.agentId ?? writer ?? null) !== (writer ?? null)) ? TEAM_NOTE : ''].filter(Boolean).join('\n\n'),
       ...(effectiveModel ? { model: effectiveModel, ...(effectiveModel === AUTO_MODEL ? {} : { provider: modelProvider(effectiveModel) }) } : {}),
@@ -734,7 +744,9 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
     const c = await findConversation(caller(request), request.params.id!);
     if (!c) return notFound(reply);
     const project = c.projectId ? await findProject(caller(request), c.projectId) : null;
-    const folder = project?.folder ?? await chatWorkspace(c.id);
+    let folder: string;
+    try { folder = project?.folder ? await workFolderFor(project.folder, c.id) : await chatWorkspace(c.id); }
+    catch (error) { return reply.code(400).send({ code: 'no_folder', error: error instanceof Error ? error.message : 'This folder cannot be used' }); }
     await setPref(caller(request), `chat.code:${c.id}`, true);
     return { folder };
   });
