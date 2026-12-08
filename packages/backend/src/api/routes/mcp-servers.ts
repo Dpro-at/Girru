@@ -20,6 +20,7 @@
  * (PUT /api/agents/:id/tool-grants, names mcp__<server>__<tool> or mcp:<server>:<tool>).
  */
 
+import { readIcon, serverIcons, type ServerIcon } from '../../mcp-client/icons.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { logAudit } from '../../services/audit-logger.js';
 import {
@@ -84,7 +85,17 @@ export async function mcpServersRoutes(fastify: FastifyInstance) {
     if (ownerOf(request, reply) === null) return reply;
     // MCP-ONE-01: each server once, with every place it was found (Girru's own built-ins say so).
     const sources = await allSources().catch(() => new Map<string, SourceView[]>());
-    return { servers: (await listServers()).map((s) => ({ ...liveView(s), sources: [...(BUILT_IN.has(s.name) ? [{ origin: 'Girru', file: '', key: s.name, project: null, appId: null, seenAt: s.createdAt }] : []), ...(sources.get(s.id) ?? [])] })) };
+    const icons = await serverIcons().catch(() => new Map<string, ServerIcon>());
+    return { servers: (await listServers()).map((s) => ({ ...liveView(s), icon: icons.get(s.id)?.icon ?? null, color: icons.get(s.id)?.color ?? null, sources: [...(BUILT_IN.has(s.name) ? [{ origin: 'Girru', file: '', key: s.name, project: null, appId: null, seenAt: s.createdAt }] : []), ...(sources.get(s.id) ?? [])] })) };
+  });
+
+  // MCP-ICONS-01: a connection's real picture, by icon id (content hash).
+  fastify.get<{ Params: { id: string } }>('/api/mcp/icons/:id', { config }, async (request, reply) => {
+    if (ownerOf(request, reply) === null) return reply;
+    const icon = readIcon(String(request.params.id));
+    if (!icon) return reply.code(404).send({ code: 'not_found' });
+    reply.header('Cache-Control', 'private, max-age=86400');
+    return icon;
   });
 
   fastify.post<{ Body: Record<string, unknown> }>('/api/mcp/servers', { config }, async (request, reply) => {
