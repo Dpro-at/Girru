@@ -1184,8 +1184,26 @@ function ChatCardForm({ controller, seed, agents, onClose }: { controller: ChatC
 /** The board cards made from this conversation: column, agents and their progress, newest board activity. */
 function ChatCards({ controller, nameOf, onOpen }: { controller: ChatCardsController; nameOf: (agentId: string) => string; onOpen?: (boardId: string, cardId: string) => void }) {
   const st = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
+  const [more, setMore] = useState(false);
   if (!st.owner || !st.cards.length) return null;
-  return <>{st.cards.map(c => <ChatCardBlock key={c.id} card={c} progress={st.progress} nameOf={nameOf} onOpen={onOpen}/>)}</>;
+  const shown = more ? st.cards : st.cards.slice(0, CARDS_SHOWN);
+  return <>
+    <h3 className="tasks-group">{tr('chat-view.onTheBoard')}</h3>
+    {shown.map(c => <ChatCardBlock key={c.id} card={c} progress={st.progress} nameOf={nameOf} onOpen={onOpen}/>)}
+    {st.cards.length > CARDS_SHOWN && <button type="button" className="link-button tasks-more" onClick={() => setMore(v => !v)}>
+      {more ? tr('chat-view.showFewer') : tr('chat-view.showMoreCards', { count: st.cards.length - CARDS_SHOWN })}</button>}
+  </>;
+}
+
+/** Board cards shown before "Show N more" in the Tasks tab. */
+const CARDS_SHOWN = 5;
+
+/** The card's place as a status colour: to do, in progress, review, done, archived. */
+export function cardStage(card: Pick<ChatCard, 'column' | 'done' | 'archived'>): 'todo' | 'active' | 'review' | 'done' | 'archived' {
+  if (card.archived) return 'archived';
+  if (card.done) return 'done';
+  const c = card.column.toLowerCase();
+  return /review|check/.test(c) ? 'review' : /progress|doing|working/.test(c) ? 'active' : /done|finished/.test(c) ? 'done' : 'todo';
 }
 
 function ChatCardBlock({ card, progress, nameOf, onOpen }: { card: ChatCard; progress: ChatProgress; nameOf: (agentId: string) => string; onOpen?: (boardId: string, cardId: string) => void }) {
@@ -1203,14 +1221,14 @@ function ChatCardBlock({ card, progress, nameOf, onOpen }: { card: ChatCard; pro
   const recent = all ? card.activity : card.activity.slice(-3);
   return <section className="chat-card-block" data-status={status} data-open={expanded || undefined} aria-label={tr('chat-view.boardCard', { title: String(card.title) })}>
     <button type="button" className="chat-card-head" aria-expanded={expanded} title={card.title} onClick={toggle}>
-      <UiIcon name="board" size={13}/>
+      <span className="chat-card-stage" data-stage={cardStage(card)} aria-hidden="true"/>
       <span className="chat-card-title" dir="auto">{card.title}</span>
       {running && <span className="chat-card-live" aria-label={tr('chat-view.workingNow')}/>}
       <span className="chat-card-col">{card.archived ? tr('chat-view.archived') : card.done ? tr('chat-view.done') : card.column}</span>
     </button>
     {expanded && <div className="chat-card-body">
-      <div className="chat-card-where-row"><span className="chat-card-where">{card.boardName}</span>
-        {onOpen && !card.archived && <button type="button" className="ghost-action strong" onClick={() => onOpen(card.boardId, card.id)}>{tr('chat-view.openCard')}</button>}</div>
+      <p className="chat-card-where-row"><span className="chat-card-where">{card.boardName}</span><span aria-hidden="true">·</span>
+        <span className="chat-card-where-col">{card.archived ? tr('chat-view.archived') : card.done ? tr('chat-view.done') : card.column}</span></p>
       {people.length > 0 && <ul className="chat-card-people" aria-label={tr('chat-view.agentsOnThisCard')}>{people.map(({ id, p }) =>
         <li key={id} data-running={p?.running || undefined}>
           <AgentFace className="avatar" name={nameOf(id)} agentId={id} size={24} active={!!p?.running}/>
@@ -1224,7 +1242,9 @@ function ChatCardBlock({ card, progress, nameOf, onOpen }: { card: ChatCard; pro
         {card.comments > 0 && <span>{card.comments} {card.comments === 1 ? 'comment' : 'comments'}</span>}</p>}
       {recent.length > 0 && <ol className="chat-card-activity" aria-label={tr('chat-view.boardUpdates')}>{recent.map(a =>
         <li key={a.id} data-kind={a.kind}><span dir="auto">{activityLine(a, nameOf)}</span><time>{a.createdAt.slice(5, 16).replace('T', ' ')}</time></li>)}</ol>}
-      {card.activity.length > 3 && <button type="button" className="ghost-action" onClick={() => setAll(v => !v)}>{all ? tr('chat-view.fewerUpdates') : tr('chat-view.allUpdates', { length: String(card.activity.length) })}</button>}
+      {(card.activity.length > 3 || (onOpen && !card.archived)) && <div className="chat-card-foot">
+        {card.activity.length > 3 && <button type="button" className="link-button" onClick={() => setAll(v => !v)}>{all ? tr('chat-view.fewerUpdates') : tr('chat-view.allUpdates', { length: String(card.activity.length) })}</button>}
+        {onOpen && !card.archived && <button type="button" className="chat-card-open" title={tr('chat-view.openOnTheBoard')} onClick={() => onOpen(card.boardId, card.id)}><UiIcon name="open" size={12}/>{tr('chat-view.openOnTheBoard')}</button>}</div>}
     </div>}
   </section>;
 }

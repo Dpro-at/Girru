@@ -162,3 +162,12 @@ test('task titles skip what Girru wrote itself', () => {
   const tasks = tasksOfTurns([user('u1', 'Translate to German'), user('u2', 'Continue with the next open step of your plan.', 'auto-1'), reply('r1', [{ title: 'a', status: 'done' }, { title: 'b', status: 'active' }])], () => 'x');
   assert.equal(tasks[0].title, 'Translate to German');
 });
+
+test('board cards in the Tasks tab show their stage as a dot', () => {
+  const { cardStage } = require('../src/ChatView.tsx');
+  assert.equal(cardStage({ column: 'To do', done: false, archived: false }), 'todo');
+  assert.equal(cardStage({ column: 'In progress', done: false, archived: false }), 'active');
+  assert.equal(cardStage({ column: 'Review', done: false, archived: false }), 'review');
+  assert.equal(cardStage({ column: 'Review', done: true, archived: false }), 'done');
+  assert.equal(cardStage({ column: 'To do', done: false, archived: true }), 'archived');
+});

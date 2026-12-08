@@ -4692,6 +4692,46 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .app-shell .chat-tasks .chat-card-block[data-status="archived"] .chat-card-title { color:var(--text-3); }
 .app-shell .chat-tasks .task-card[data-state="waits"] .task-card-sum { color:var(--needs); }
 .app-shell .chat-tasks .task-running small, .app-shell .chat-tasks .task-running { font-size:12px; color:var(--text-2, var(--text)); }
+/* Open board card: full title, a muted "board · column" line, people with progress, recent updates, and one button to the board. */
+.app-shell .chat-card-block[data-open] > .chat-card-head { align-items:flex-start; }
+.app-shell .chat-card-block[data-open] > .chat-card-head > svg { margin-block-start:2px; }
+.app-shell .chat-card-block[data-open] > .chat-card-head .chat-card-title { white-space:normal; overflow-wrap:anywhere; line-height:1.4; font-weight:600; }
+.app-shell .chat-card-block[data-open] > .chat-card-head .chat-card-col { display:none; }
+.app-shell .chat-tasks .chat-card-body { gap:10px; padding:0 10px 4px 29px; }
+.app-shell .chat-card-where-row { margin:-4px 0 0; font-size:11.5px; gap:5px; }
+.app-shell .chat-card-where-row .chat-card-where { flex:0 1 auto; }
+.app-shell .chat-card-where-col { flex:none; }
+.app-shell .chat-tasks .chat-card-people { gap:6px; }
+.app-shell .chat-tasks .chat-card-people li { grid-template-columns:20px minmax(0,1fr) auto; row-gap:3px; }
+.app-shell .chat-tasks .chat-card-people li > span:not(.plan-bar) { font-weight:500; }
+.app-shell .chat-tasks .chat-card-people li .plan-bar { grid-column:2 / -1; }
+.app-shell .chat-tasks .chat-card-people .avatar { inline-size:20px; block-size:20px; }
+.app-shell .chat-tasks .chat-card-meta { font-size:11.5px; }
+.app-shell .chat-tasks .chat-card-activity { border-block-start:1px solid var(--border); padding-block-start:8px; gap:5px; }
+.app-shell .chat-tasks .chat-card-activity li { font-size:11.5px; }
+.app-shell .chat-card-foot { display:flex; align-items:center; gap:8px; }
+.app-shell .chat-card-foot .link-button { font-size:11.5px; color:var(--text-3); }
+.app-shell .chat-card-open { margin-inline-start:auto; display:inline-flex; align-items:center; gap:6px; padding:5px 10px; border:1px solid var(--border); border-radius:7px; background:var(--canvas); color:var(--text); font:inherit; font-size:12px; font-weight:500; cursor:pointer; }
+.app-shell .chat-card-open:hover { background:var(--row-hover); border-color:color-mix(in srgb,var(--text) 18%,transparent); }
+.app-shell .chat-card-open > svg { color:var(--text-3); }
+/* Tasks tab polish (owner review 2026-12-08): a status dot instead of 13 equal board icons, light titles, one text size, one left edge. */
+.app-shell .chat-card-stage { flex:none; inline-size:8px; block-size:8px; border-radius:50%; box-shadow:inset 0 0 0 1.5px var(--text-3); }
+.app-shell .chat-card-stage[data-stage="active"] { box-shadow:none; background:var(--accent); }
+.app-shell .chat-card-stage[data-stage="review"] { box-shadow:none; background:var(--warning, #E0A36B); }
+.app-shell .chat-card-stage[data-stage="done"] { box-shadow:none; background:#2da44e; }
+.app-shell .chat-card-stage[data-stage="archived"] { opacity:.5; }
+.app-shell .chat-card-block[data-open] > .chat-card-head > .chat-card-stage { margin-block-start:5px; }
+.app-shell .chat-tasks .chat-card-block > .chat-card-head .chat-card-title, .app-shell .chat-tasks .task-card-title { font-weight:400; color:var(--text); }
+.app-shell .chat-tasks :is(.chat-card-block, .task-card)[data-open] :is(.chat-card-title, .task-card-title) { font-weight:600; }
+.app-shell .chat-tasks .chat-card-col, .app-shell .chat-tasks .task-card-sum { font-size:11.5px; color:var(--text-3); font-variant-numeric:tabular-nums; }
+.app-shell .chat-tasks .task-card-head .task-dot:not([data-state="done"]):not([data-state="you"]) { inline-size:12px; block-size:12px; background:transparent; box-shadow:inset 0 0 0 1.5px var(--text-3); }
+.app-shell .chat-tasks .task-card-head .task-dot[data-state="active"] { box-shadow:inset 0 0 0 1.5px var(--accent); }
+.app-shell .chat-tasks .task-running, .app-shell .chat-tasks .task-running small { font-size:12.5px; }
+.app-shell .chat-tasks .task-running > span { color:var(--text); }
+.app-shell .chat-tasks .tasks-more { align-self:flex-start; margin:2px 8px 0; font-size:11.5px; color:var(--text-3); }
+.app-shell .chat-tasks .tasks-more:hover { color:var(--text); }
+.app-shell:not([dir="rtl"]) .chat-tasks :is(.chat-card-title, .task-card-title, .task-running > span)[dir="auto"] { text-align:left; }
+.app-shell .chat-tasks > .tasks-group:first-child { margin-block-start:4px; }
 .app-shell .tasks-empty { display:flex; flex-direction:column; align-items:center; gap:8px; padding:28px 10px; text-align:center; color:var(--text-3); }
 .app-shell .tasks-empty p { margin:0; color:var(--text); font-size:13px; }
 
