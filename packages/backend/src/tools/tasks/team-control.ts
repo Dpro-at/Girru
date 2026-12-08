@@ -48,23 +48,24 @@ async function target(a:Actor,c:ToolExecutionContext,raw:unknown){
 /** Secret-looking parts of a launch line or address never reach the model: URL user/password and query values,
  *  the value after a --token/--key/--password/--secret style flag, NAME=value with such a name, and long tokens. */
 const SECRET_NAME=/(token|key|secret|passw|pwd|auth|bearer|credential|session|cookie)/i;
-export function redactLaunch(text:unknown):string|null{
+export function redactLaunch(text:unknown,launchLine=false):string|null{
  if(typeof text!=='string'||!text)return null;
  const parts=text.split(/\s+/);
  return parts.map((part,i)=>{
-  if(i===0&&!/^[a-z][a-z0-9+.-]*:\/\//i.test(part))return part; // the program itself is always shown
   if(/^[a-z][a-z0-9+.-]*:\/\//i.test(part)){
    try{const u=new URL(part);if(u.username||u.password){u.username='hidden';u.password='';}for(const k of [...u.searchParams.keys()])u.searchParams.set(k,'hidden');return u.toString();}catch{return 'hidden-address';}
   }
   const eq=/^(-{0,2}[A-Za-z0-9_.-]+)=(.*)$/.exec(part);
   if(eq&&SECRET_NAME.test(eq[1]))return `${eq[1]}=hidden`;
   if(i>0&&/^-{1,2}[A-Za-z0-9_.-]+$/.test(parts[i-1])&&SECRET_NAME.test(parts[i-1]))return 'hidden';
-  if(/^(sk|pk|ghp|gho|ghs|xox[abp]|ya29|AKIA)[A-Za-z0-9_-]{8,}/.test(part)||/^[A-Za-z0-9_\-+/=]{32,}$/.test(part))return 'hidden';
+  if(/^(sk|pk|ghp|gho|ghs|xox[abp]|ya29|AKIA)[A-Za-z0-9_-]{8,}/.test(part))return 'hidden';
+  // A launch line's program may be a long name; every other long token is hidden.
+  if(!(launchLine&&i===0)&&/^[A-Za-z0-9_\-+/=]{32,}$/.test(part))return 'hidden';
   return part;
  }).join(' ');
 }
 const mcpView=(s:any)=>({id:s.id,name:s.name,description:s.description,transport:s.transport,enabled:s.enabled,active:s.active,status:s.status,lastError:redactLaunch(typeof s.lastError==='string'?s.lastError.slice(0,300):null),
- launch:redactLaunch(s.transport==='stdio'?[s.command,...(s.args??[])].filter(Boolean).join(' '):s.url),launchHash:s.launchHash,launchApproved:s.launchApproved,
+ launch:redactLaunch(s.transport==='stdio'?[s.command,...(s.args??[])].filter(Boolean).join(' '):s.url,s.transport==='stdio'),launchHash:s.launchHash,launchApproved:s.launchApproved,
  secretNames:[...Object.keys(s.env??{}),...Object.keys(s.headers??{})],tools:(s.tools??[]).map((t:any)=>t.qualifiedName??t.name)});
 
 /** Every agent with what it can do: specialties, skills, tools, MCP, memory access and modes. */

@@ -130,7 +130,10 @@ test('launch lines and addresses never show secret parts to the model', async ()
   assert.equal(redactLaunch('https://user:pass@mcp.example.invalid/sse?key=s3cr3t&x=1'), 'https://hidden@mcp.example.invalid/sse?key=hidden&x=hidden');
   assert.equal(redactLaunch('run ghp_abcdefghijklmnop1234'), 'run hidden');
   assert.equal(redactLaunch(null), null);
-  assert.equal(redactLaunch('aVeryLongProgramNameThatLooksLikeATokenToo1234567 --x'), 'aVeryLongProgramNameThatLooksLikeATokenToo1234567 --x', 'the program is always shown');
+  assert.equal(redactLaunch('aVeryLongProgramNameThatLooksLikeATokenToo1234567 --x', true), 'aVeryLongProgramNameThatLooksLikeATokenToo1234567 --x', 'a launch line shows its program');
+  assert.equal(redactLaunch('aVeryLongProgramNameThatLooksLikeATokenToo1234567 failed'), 'hidden failed', 'errors get no exception');
+  assert.equal(redactLaunch('ghp_abcdefghijklmnop1234 run', true), 'hidden run', 'a known token prefix is hidden even first');
+  assert.equal(redactLaunch('API_KEY=xyz node s.js', true), 'API_KEY=hidden node s.js');
 });
 
 test('a launch line with hidden parts is turned on only by the owner, on the MCP page', async () => {
