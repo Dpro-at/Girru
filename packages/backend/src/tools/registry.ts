@@ -93,6 +93,8 @@ export function ownerAutoTurn(context: ToolExecutionContext, chatMode: string | 
 /** True when "Auto" lifts this call's approval (see AUTO_HARD_*). */
 export function autoLifts(tool: Tool, category: string): boolean {
   if (AUTO_HARD_CATEGORIES.has(category) || AUTO_HARD_TOOLS.has(tool.name)) return false;
+  // Handing work to the owner's own team agent is the heart of Auto; its run keeps its own rules and hard list.
+  if (tool.name === 'team_delegate' && !tool.extensionId) return true;
   if (isToolExecClass(tool) || tool.extensionId || (tool as { mcp?: unknown }).mcp || tool.name.startsWith('mcp__')) return false;
   if (isWorkspaceControlTool(tool) || tool === computerTaskAcceptTool || tool === computerSyncApplyTool) return false;
   if (isTeamAdminTool(tool) && TEAM_ADMIN_WRITES.has(tool.name)) return false;

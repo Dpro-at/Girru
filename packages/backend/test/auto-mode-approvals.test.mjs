@@ -24,12 +24,12 @@ const fixture = (name, extra = {}) => ({ name, description: 'Harmless fixture', 
 const tools = [
   fixture('board_my_cards'), fixture('board_comment'), fixture('board_move'), fixture('board_checklist'), fixture('board_task_update'),
   fixture('plan_steps'), fixture('team_list'), fixture('memory_search'),
-  fixture('session_start', { requiresApproval: true }), fixture('memory_move'),
+  fixture('session_start', { requiresApproval: true }), fixture('team_delegate', { requiresApproval: true }), fixture('memory_move'),
   fixture('slack_send'), fixture('memory_forget'), fixture('trading_execute'), fixture('skill_install'), fixture('credentials_save'),
   fixture('girru_update_install'), fixture('run_command_owner'), fixture('chat_add_folder'),
   fixture('fixture_mcp_write', { mcp: {}, requiresApproval: true }), fixture('fixture_exec', { execClass: true }), fixture('web_fetch'),
 ];
-const SILENT = ['board_my_cards', 'board_comment', 'board_move', 'board_checklist', 'board_task_update', 'plan_steps', 'team_list', 'memory_search', 'session_start', 'memory_move'];
+const SILENT = ['board_my_cards', 'board_comment', 'board_move', 'board_checklist', 'board_task_update', 'plan_steps', 'team_list', 'memory_search', 'session_start', 'team_delegate', 'memory_move'];
 const HARD = ['slack_send', 'memory_forget', 'trading_execute', 'skill_install', 'credentials_save', 'girru_update_install', 'run_command_owner', 'chat_add_folder', 'fixture_mcp_write', 'fixture_exec'];
 
 // The default rules: browser and network run, the risky categories ask.
@@ -66,7 +66,7 @@ test('Auto after an interrupted run (recovery review): Girru work still runs, th
 
 test('"Ask me" and "Plan first" keep asking for every change; recovery review outside Auto asks for every tool', async () => {
   const r = registry();
-  for (const mode of ['ask', 'plan']) for (const name of ['board_comment', 'board_move', 'session_start', 'memory_move', 'slack_send']) assert.equal((await call(r, name, mode)).details?.status, 'pending_approval', `${mode}: ${name}`);
+  for (const mode of ['ask', 'plan']) for (const name of ['board_comment', 'board_move', 'session_start', 'team_delegate', 'memory_move', 'slack_send']) assert.equal((await call(r, name, mode)).details?.status, 'pending_approval', `${mode}: ${name}`);
   assert.equal((await call(r, 'board_my_cards', 'ask', true)).details?.status, 'pending_approval', 'recovery review in Ask me');
 });
 
