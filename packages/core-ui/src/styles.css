@@ -4732,6 +4732,12 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .app-shell .chat-tasks .tasks-more:hover { color:var(--text); }
 .app-shell:not([dir="rtl"]) .chat-tasks :is(.chat-card-title, .task-card-title, .task-running > span)[dir="auto"] { text-align:left; }
 .app-shell .chat-tasks > .tasks-group:first-child { margin-block-start:4px; }
+/* Open card never grows wider than the panel: one shrinkable column, long lines end in "…", the button always shows. */
+.app-shell .chat-tasks .chat-card-block, .app-shell .chat-tasks .chat-card-body { inline-size:100%; box-sizing:border-box; }
+.app-shell .chat-tasks :is(.chat-card-body, .chat-card-people, .chat-card-activity) { grid-template-columns:minmax(0,1fr); min-inline-size:0; }
+.app-shell .chat-tasks :is(.chat-card-people li, .chat-card-activity li, .chat-card-where-row, .chat-card-foot) { min-inline-size:0; max-inline-size:100%; }
+.app-shell .chat-tasks .chat-card-people li > small { min-inline-size:0; max-inline-size:14ch; text-align:end; }
+.app-shell .chat-tasks .chat-card-foot { flex-wrap:wrap; }
 .app-shell .tasks-empty { display:flex; flex-direction:column; align-items:center; gap:8px; padding:28px 10px; text-align:center; color:var(--text-3); }
 .app-shell .tasks-empty p { margin:0; color:var(--text); font-size:13px; }
 
