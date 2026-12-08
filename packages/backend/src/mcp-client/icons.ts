@@ -38,8 +38,16 @@ export function iconKind(bytes: Buffer): keyof typeof TYPES | null {
   if (bytes.subarray(0, 4).toString('latin1') === 'RIFF' && bytes.subarray(8, 12).toString('latin1') === 'WEBP') return 'webp';
   if (bytes[0] === 0 && bytes[1] === 0 && bytes[2] === 1 && bytes[3] === 0) return 'ico';
   const text = bytes.subarray(0, 4096).toString('utf8').replace(/^﻿/, '').trimStart();
-  if (/^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*<svg[\s>]/i.test(text)) return safeSvg(bytes.toString('utf8')) ? 'svg' : null;
+  if (startsWithSvg(text)) return safeSvg(bytes.toString('utf8')) ? 'svg' : null;
   return null;
+}
+
+/** An optional XML declaration and comments, then <svg: read with indexOf (linear time, no backtracking). */
+function startsWithSvg(text: string): boolean {
+  let t = text;
+  if (t.startsWith('<?xml')) { const end = t.indexOf('>'); if (end < 0) return false; t = t.slice(end + 1).trimStart(); }
+  while (t.startsWith('<!--')) { const end = t.indexOf('-->', 4); if (end < 0) return false; t = t.slice(end + 3).trimStart(); }
+  return /^<svg[\s>]/i.test(t);
 }
 
 /** No scripts, handlers, outside references, embedded HTML or entities. */
