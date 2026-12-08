@@ -133,3 +133,19 @@ test('a chat without a project: no git, no pull request, panes say there is no f
 test('paths outside the folder are refused', async () => {
   for (const bad of ['..%2Fsecret', '%2Fetc%2Fpasswd']) assert.equal((await call('wf-owner', 'GET', chat(`file?path=${bad}`))).statusCode, 400, bad);
 });
+
+test('CHAT-BRANCHES-01: branches lists the chat\'s own folder and every added folder with its own branch and pull request', async () => {
+  const extra = join(dir, 'extra-de');
+  git('-C', appRoot, 'worktree', 'add', '-q', '-b', 'i18n/german', extra);
+  const proj = (await call('wf-owner', 'POST', '/api/chat/projects', { name: 'Widgets DE', folder: appRoot, folders: [{ path: extra, write: true }] })).json().project;
+  const c2 = (await call('wf-owner', 'POST', '/api/chat/conversations', { title: 'German chat', projectId: proj.id })).json().conversation;
+  asked = [];
+  const r = await call('wf-owner', 'GET', `/api/chat/conversations/${c2.id}/branches`);
+  assert.equal(r.statusCode, 200, r.body);
+  const b = r.json().branches;
+  assert.deepEqual(b.map((x) => [x.name, x.main, x.git.branch]), [[basename(appRoot), true, 'main'], ['extra-de', false, 'i18n/german']]);
+  assert.equal(b[1].pr.title, 'PR for i18n/german', 'each folder gets its own pull request');
+  assert.ok(asked.includes('i18n/german'));
+  assert.equal((await app.inject({ method: 'GET', url: `/api/chat/conversations/${c2.id}/branches` })).statusCode, 401, 'owner only');
+  assert.equal((await call('wf-user', 'GET', `/api/chat/conversations/${c2.id}/branches`)).statusCode < 300, false, 'not for other users');
+});

@@ -857,12 +857,33 @@ function GitHubCard({ git, pr, onRefresh }: { git: NonNullable<ReturnType<Conver
       <span className="pop-text"><b dir="ltr"><a href={gh.repoUrl} target="_blank" rel="noopener noreferrer">{gh.owner}/{gh.repo}</a></b><small>GitHub</small></span></div>}
     {git.lastCommit && <div className="details-row" title={`${git.lastCommit.author}${when ? ` · ${when.toLocaleString()}` : ''}`}><span className="details-icon git-tile"><UiIcon name="check" size={13}/></span>
       <span className="pop-text"><b dir="auto">{git.lastCommit.subject}</b><small dir="ltr"><code>{git.lastCommit.hash}</code> · {git.lastCommit.author}</small></span></div>}
+    {pr?.conversationId && <OtherBranches src={pr} branch={git.branch}/>}
     {note && <p className="git-note">{note}</p>}
     {gh && (gh.branchUrl || gh.compareUrl) && <div className="git-links">
       {gh.branchUrl && <a className="link-button" href={gh.branchUrl} target="_blank" rel="noopener noreferrer">{tr('chat-view.openBranch')}</a>}
       {gh.compareUrl && <a className="link-button" href={gh.compareUrl} target="_blank" rel="noopener noreferrer" title={tr('chat-view.compareWithAndOpenA', { defaultBranch: String(git.defaultBranch), branch: String(git.branch) })}>{tr('chat-view.comparePullRequest')}</a>}
     </div>}
   </section>;
+}
+
+/** CHAT-BRANCHES-01: the other folders this chat's agents work in (the project's added folders), each with its own branch
+ *  and pull request, so the panel shows every branch really being worked on, not only the project folder's. */
+type WorkBranch = { name: string; main: boolean; git: { branch: string | null }; pr: PrLive['pr'] };
+function OtherBranches({ src, branch }: { src: PrSource; branch: string | null }) {
+  const [rows, setRows] = useState<WorkBranch[]>([]);
+  const { client, conversationId } = src;
+  useEffect(() => {
+    let on = true;
+    void client.request({ method: 'GET', path: `/api/chat/conversations/${conversationId}/branches` } as never)
+      .then((r) => { if (on) setRows(r.status === 200 && Array.isArray((r.body as { branches?: unknown }).branches) ? ((r.body as { branches: WorkBranch[] }).branches).filter((b) => !b.main && b.git.branch) : []); })
+      .catch(() => { if (on) setRows([]); });
+    return () => { on = false; };
+  }, [client, conversationId, branch]);
+  return <>{rows.map((b) => <div key={`${b.name}:${b.git.branch}`} className="details-row" title={b.name}>
+    <span className="details-icon git-tile" data-state={b.pr?.state ?? 'none'}><UiIcon name={b.pr ? 'pr' : 'branch'} size={13}/></span>
+    <span className="pop-text"><b dir="ltr">{b.pr ? <a href={b.pr.url} target="_blank" rel="noopener noreferrer">{b.git.branch}</a> : b.git.branch}</b>
+      <small><span dir="ltr">{b.name}</span> · {b.pr ? trn('chat-view.pullRequest', { number: b.pr.number, span: <span className="pr-state" data-state={b.pr.state}>{tr(PR_WORD[b.pr.state]).toLowerCase()}</span> }) : tr('chat-view.noPullRequestYet')}</small></span>
+  </div>)}</>;
 }
 
 const PR_WORD = { open: 'chat-view.prOpen', merged: 'chat-view.prMerged', closed: 'chat-view.prClosed', draft: 'chat-view.prDraft' } as const;
