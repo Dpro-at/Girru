@@ -269,10 +269,18 @@ export async function serverPicture(row: McpServerRow): Promise<{ bytes: Buffer;
     try {
       const res = await guardedFetch(row.allow_remote === 1)(u.toString(), { signal: ctl.signal, headers: { accept: 'image/*' } });
       if (!res.ok) return null;
-      const length = Number(res.headers.get('content-length') ?? 0);
-      if (length > 2 * 1024 * 1024) return null;
-      const bytes = Buffer.from(await res.arrayBuffer());
-      return bytes.length && bytes.length <= 2 * 1024 * 1024 ? bytes : null;
+      const max = 2 * 1024 * 1024;
+      if (Number(res.headers.get('content-length') ?? 0) > max || !res.body) return null;
+      // Read piece by piece and stop at the limit, so a server cannot make Girru hold more than 2 MB.
+      const reader = res.body.getReader(); const parts: Uint8Array[] = []; let size = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > max) { await reader.cancel().catch(() => {}); return null; }
+        parts.push(value);
+      }
+      return size ? Buffer.concat(parts) : null;
     } catch { return null; } finally { clearTimeout(t); }
   };
   for (const icon of icons) {
