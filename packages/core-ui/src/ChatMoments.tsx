@@ -105,6 +105,8 @@ export function NoticeCard({ part }: { part: Extract<Part, { kind: 'notice' }> }
     <p><UiIcon name="alert" size={14}/>{part.text ?? tr('chat-moments.theCodingAppIsNot')}</p>
     {m.onSignIn && <div className="moment-actions"><button type="button" className="moment-main" onClick={() => m.onSignIn!(part.text ?? '')}><UiIcon name="terminal" size={13}/>{tr('chat-moments.signInInTerminal')}</button></div>}
   </div>;
+  // A reply that ended early says why (timeout, exit code, an error, or the owner stopped it).
+  if (part.code === 'run_stopped') return <p className="moment-line" role="note"><UiIcon name="alert" size={12}/>{part.text ?? tr('chat-moments.thisReplyStoppedEarly')}</p>;
   if (part.code === 'plan_limit' && shown) return <p className="moment-line"><UiIcon name="pulse" size={12}/>{tr('chat-moments.keptTheModelItAnswers')}</p>;
   if (part.code === 'plan_limit') return <div className="moment-card" data-tone="needs" role="note">
     <p><UiIcon name="pulse" size={14}/>{part.text ?? tr('chat-moments.theCodingAppHitIts')}</p>

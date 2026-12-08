@@ -9,6 +9,7 @@ import { assertMeetingWriter, invalidateMeetingSummary, MeetingError, nameMeetin
 import {subscriptionModel,subscriptionEnabled,subscriptionBinary,chatWorkspace,removeChatWorkspace} from '../../services/subscription-chat.js';
 import { appUnavailableText, stripLeadingTags } from '../../services/chat-reply-text.js';
 import { getTranslator } from '../../i18n/index.js';
+import { RESERVED_AGENT_ID } from '../../repositories/agents-config.js';
 import { bundledSkillFolder, chatSkillNote, copyChatSkill } from '../../services/avatar-design.js';
 import {projectFolders} from '../../services/project-folder-picker.js';
 import { workFolderFor } from '../../services/task-worktree.js';
@@ -208,8 +209,12 @@ export async function leadsTeam(agentId: string | null | undefined): Promise<boo
   if (!agentId) return false;
   const row = await q.one<{ is_primary: number; parent: string | null }>('SELECT a.is_primary, p.parent_agent_id AS parent FROM agents_config a LEFT JOIN agent_grant_profiles p ON p.agent_id = a.id WHERE a.id = ?', agentId).catch(() => undefined);
   if (!row || Number(row.is_primary) !== 1 || row.parent) return false;
-  return !!await q.one('SELECT id FROM agents_config WHERE id <> ? LIMIT 1', agentId).catch(() => undefined);
+  // Only agents the owner (or a Setup) added count: never the built-in default agent or the reserved small local helper
+  // that a fresh install creates. Agents have no archived/disabled state; a deleted agent is gone from agents_config.
+  return !!await q.one(`SELECT id FROM agents_config WHERE id <> ? AND id NOT IN (${BUILT_IN_AGENTS.map(() => '?').join(',')}) LIMIT 1`, agentId, ...BUILT_IN_AGENTS).catch(() => undefined);
 }
+/** Agents a fresh install creates by itself (migration 006 and the small local helper); they never make a team. */
+export const BUILT_IN_AGENTS: readonly string[] = ['main-agent', RESERVED_AGENT_ID];
 
 /**
  * The model a turn answers with. A participant, meeting attendee or round member answers with its own
