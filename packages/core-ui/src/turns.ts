@@ -283,6 +283,30 @@ export function turnPlan(parts: readonly Part[]): PlanStep[] | null {
 export const SUGGEST_TOOL = 'board_suggest_card';
 export type CardSuggestion = Readonly<{ title: string; description: string; agents: readonly string[]; priority: 'low' | 'normal' | 'high' | 'urgent' }>;
 
+/** The card's description limit (the backend refuses a longer suggestion, so nothing is cut here in practice). */
+const MAX_SUGGEST_DESCRIPTION = 5000;
+/** The suggestion's description as the backend tool builds it: the free text, then the structured sections. */
+function suggestionDescription(a: Record<string, unknown>): string {
+  const one = (v: unknown) => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '';
+  const text = (v: unknown) => typeof v === 'string' ? v.replace(/\r\n?/g, '\n').trim() : '';
+  const lines = (v: unknown) => Array.isArray(v) ? v.map(one).filter(Boolean).slice(0, 30) : [];
+  const list = (xs: string[]) => xs.map(x => `- ${x}`).join('\n');
+  const work = Array.isArray(a.assignments) ? a.assignments.slice(0, 20).flatMap(x => {
+    if (!x || typeof x !== 'object') return [];
+    const r = x as Record<string, unknown>, agent = one(r.agent).replace(/^@/, ''), what = one(r.work), reviewer = one(r.reviewer).replace(/^@/, '');
+    return agent && what ? [`${agent}: ${what}${reviewer ? ` (reviewer: ${reviewer})` : ''}`] : [];
+  }) : [];
+  const parts = [
+    text(a.description),
+    text(a.problem) ? `## Problem\n${text(a.problem)}` : '', text(a.goal) ? `## Goal\n${text(a.goal)}` : '',
+    work.length ? `## Assignments\n${list(work)}` : '',
+    lines(a.doneWhen).length ? `## Done when\n${list(lines(a.doneWhen))}` : '',
+    lines(a.limits).length ? `## Limits\n${list(lines(a.limits))}` : '',
+    lines(a.openQuestions).length ? `## Open questions\n${list(lines(a.openQuestions))}` : '',
+  ];
+  return [...parts.filter(Boolean).join('\n\n')].slice(0, MAX_SUGGEST_DESCRIPTION).join('');
+}
+
 /** The card suggestions in this turn (successful calls only), at most 3. */
 export function turnSuggestions(parts: readonly Part[]): CardSuggestion[] {
   const out: CardSuggestion[] = [];
@@ -291,9 +315,11 @@ export function turnSuggestions(parts: readonly Part[]): CardSuggestion[] {
     const a = args(c.input);
     const title = typeof a.title === 'string' ? a.title.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
     if (!title || out.length >= 3) continue;
+    // The agents of the assignments (and their reviewers) work on the card too.
+    const assigned = Array.isArray(a.assignments) ? a.assignments.flatMap(x => x && typeof x === 'object' ? [(x as Record<string, unknown>).agent, (x as Record<string, unknown>).reviewer] : []) : [];
     out.push(Object.freeze({
-      title, description: typeof a.description === 'string' ? a.description.trim().slice(0, 2000) : '',
-      agents: Array.isArray(a.agents) ? a.agents.filter((x): x is string => typeof x === 'string').map(x => x.trim().replace(/^@/, '')).filter(Boolean).slice(0, 10) : [],
+      title, description: suggestionDescription(a),
+      agents: [...new Set([...(Array.isArray(a.agents) ? a.agents : []), ...assigned].filter((x): x is string => typeof x === 'string').map(x => x.trim().replace(/^@/, '')).filter(Boolean))].slice(0, 10),
       priority: (['low', 'normal', 'high', 'urgent'] as const).find(x => x === a.priority) ?? 'normal',
     }));
   }

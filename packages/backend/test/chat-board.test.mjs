@@ -150,6 +150,36 @@ test('the card shows who works on it and how far they are (replies, plans)', asy
   assert.ok(chat.progress.agents.some((a) => a.agentId === 'cb-writer' && a.plan?.active === 'Draft'));
 });
 
+test('a suggested card keeps a long description, adds the structured sections, and is refused past the card limit (never cut)', async () => {
+  const long = 'a'.repeat(3000);
+  const kept = cardSuggestion({ title: 'Long', description: long });
+  assert.equal(kept.description, long, 'more than 2000 characters are kept');
+  const s = cardSuggestion({
+    title: 'Board fixes', description: 'Fix the board tools.', problem: 'Cards are cut.', goal: 'Full instructions on the card.',
+    assignments: [{ agent: '@Writer', work: 'write  the text', reviewer: 'Coder' }, { agent: 'Designer', work: 'check the sheet' }],
+    doneWhen: ['tests pass', ' '], limits: ['no new UI'], openQuestions: ['which board?'], agents: ['Writer'],
+  });
+  assert.equal(s.description, [
+    'Fix the board tools.', '## Problem\nCards are cut.', '## Goal\nFull instructions on the card.',
+    '## Assignments\n- Writer: write the text (reviewer: Coder)\n- Designer: check the sheet',
+    '## Done when\n- tests pass', '## Limits\n- no new UI', '## Open questions\n- which board?',
+  ].join('\n\n'));
+  assert.deepEqual(s.agents, ['Writer', 'Coder', 'Designer'], 'assignment agents and reviewers join the card');
+  assert.match(cardSuggestion({ title: 'Too long', description: 'b'.repeat(5001) }), /5001 characters; a card holds at most 5000/);
+  assert.match(cardSuggestion({ title: 'Too long', description: 'b'.repeat(4990), goal: 'c'.repeat(20) }), /a card holds at most 5000/, 'the sections count too');
+  assert.equal(cardSuggestion({ title: 'Exact', description: 'd'.repeat(5000) }).description.length, 5000);
+  assert.match(cardSuggestion({ title: 'Bad', assignments: [{ agent: 'Writer' }] }), /assignments must be/);
+  assert.match(cardSuggestion({ title: 'Bad', doneWhen: 'tests pass' }), /doneWhen must be a list/);
+  const refused = await boardSuggestCardTool.execute({ title: 'Too long', description: 'b'.repeat(6000) });
+  assert.match(refused.error, /^Not suggested: .*at most 5000/);
+  assert.match(boardSuggestCardTool.description, /at most 5000 characters/);
+  assert.match(boardSuggestCardTool.input_schema.properties.description.description, /5000/);
+  for (const k of ['problem', 'goal', 'assignments', 'doneWhen', 'limits', 'openQuestions']) assert.ok(boardSuggestCardTool.input_schema.properties[k], k);
+  // The created card holds the whole description.
+  const card = (await call('cb-owner', 'POST', cardsUrl, { boardId: board.id, title: s.title, description: `${long}\n\n${s.description}` })).json().card;
+  assert.equal(card.description, `${long}\n\n${s.description}`);
+});
+
 test('an agent only suggests a card; the suggestion travels in the run and nothing is created', async () => {
   assert.equal(typeof cardSuggestion({}), 'string');
   assert.deepEqual(cardSuggestion({ title: '  Ship  it ', agents: ['@Writer', 'Writer', 'Coder'], priority: 'asap' }), { title: 'Ship it', description: '', agents: ['Writer', 'Coder'], priority: 'normal' });

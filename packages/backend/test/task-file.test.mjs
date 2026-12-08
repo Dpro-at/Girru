@@ -115,7 +115,7 @@ db.prepare(`INSERT INTO chat_sessions (id, user_id, title, model, project_id) VA
 const { generateToken } = await import(join(backendDir, 'src/auth/jwt.ts'));
 const { buildServer } = await import(join(backendDir, 'src/api/app.ts'));
 const tf = await import(join(backendDir, 'src/services/task-file.ts'));
-const { boardTaskUpdateTool, boardMoveTool } = await import(join(backendDir, 'src/tools/board/board-tools.ts'));
+const { boardTaskUpdateTool, boardMoveTool, boardCommentTool, boardMyCardsTool } = await import(join(backendDir, 'src/tools/board/board-tools.ts'));
 const app = await buildServer({ logger: false });
 await app.ready();
 const call = (user, method, url, payload) => app.inject({ method, url, headers: { authorization: `Bearer ${generateToken(user, 1)}` }, ...(payload ? { payload } : {}) });
@@ -295,6 +295,64 @@ test('a card from a project chat gets the next number; an agent updates its own 
   assert.match(m.message, /board_task_update tool with card id/);
   assert.equal((await call('t-owner', 'POST', '/api/chat/task-continue', { boardId: dev.id, cardId: 'nope' })).statusCode, 404);
   assert.equal((await call('t-owner', 'POST', '/api/chat/task-continue', { boardId: dev.id, cardId, extra: 1 })).statusCode, 400);
+});
+
+test('format: a block\'s Instructions round-trip; Markdown headings and list marks inside stay items; long lines split, count bounded', () => {
+  const long = 'word '.repeat(300).trim();
+  const description = `Ship the board fixes.\n\n## Problem\nCards were cut.\n### Done\n- keep it\n<!-- girru:id=abc v=1 -->\n${long}`;
+  const brief = fmt.briefLines(description);
+  assert.deepEqual(brief.slice(0, 6), ['Ship the board fixes.', '## Problem', 'Cards were cut.', '### Done', '- keep it', '<!-- girru:id=abc v=1 -->']);
+  assert.ok(brief.slice(6).every((x) => [...x].length <= fmt.MAX_BRIEF_ITEM) && brief.length > 7, 'the long line is split');
+  assert.equal(brief.slice(6).join(' '), long, 'nothing of the long line is lost');
+  const t = { ...fmt.emptyTask('T-50', 'Board fixes'), next: ['Ship the board fixes.'], brief };
+  const text = fmt.withTask(fmt.TASK_HEADER, t);
+  assert.match(text, /- Worked on by: \n### Instructions\n- Ship the board fixes\.\n- ## Problem\n/);
+  const back = fmt.readTasks(text);
+  assert.deepEqual(back.problems, []);
+  assert.equal(back.tasks.length, 1, 'a heading inside the instructions starts no new task');
+  assert.equal(back.tasks[0].problem, null);
+  assert.equal(back.tasks[0].id ?? null, null, 'a hidden id line inside the instructions is not the task id');
+  assert.ok(fmt.sameTask(back.tasks[0].task, t), 'read back the same');
+  assert.equal(fmt.withTask(text, back.tasks[0].task), text, 'written again byte for byte');
+  assert.equal(fmt.briefLines('x\n'.repeat(500)).length, fmt.MAX_BRIEF_ITEMS);
+  // A block without instructions keeps its old shape (no key, no section).
+  const old = fmt.readTasks(SAMPLE).tasks[0].task;
+  assert.equal('brief' in old, false);
+  assert.doesNotMatch(fmt.writeTask(old), /Instructions/);
+});
+
+test('a card\'s full instructions reach tasks.md; the main agent updates and comments on a card it is not assigned to, others cannot', async () => {
+  const dev = (await boards()).find((b) => b.departments[0] === 'development');
+  const description = [`Intro ${'x'.repeat(2400)}`, '## Problem', 'Cards were cut at 2000.', '## Assignments', '- Dev: fix the tool (reviewer: Dev Lead)', '## Done when', '- tests pass'].join('\n');
+  const r = await call('t-owner', 'POST', '/api/chat/conversations/s-tf/cards', { boardId: dev.id, title: 'Board fixes', agents: ['a-dev'], description });
+  assert.equal(r.statusCode, 201, r.body);
+  const cardId = r.json().card.id;
+  const no = db.prepare('SELECT task_no FROM task_file_cards WHERE card_id = ?').get(cardId).task_no;
+  const t = block(no);
+  assert.ok(t?.brief, tasks());
+  assert.ok(t.brief.includes('## Problem') && t.brief.includes('- tests pass') && t.brief.includes('- Dev: fix the tool (reviewer: Dev Lead)'));
+  assert.equal(t.brief.join('').replace(/\s/g, ''), description.replace(/\s/g, ''), 'every character of the description is in the file');
+  await tf.syncTasks('p-tf');
+  assert.equal(Number(db.prepare('SELECT from_file FROM task_file_cards WHERE card_id = ?').get(cardId).from_file), 0, 'reading it back is no file change');
+  const m = await tf.continueMessage('t-owner', dev.id, cardId);
+  assert.match(m.message, /### Instructions\n- Intro x+/);
+  // The main agent in its own owner chat (s-tf has no saved agent: the primary agent's chat).
+  const main = { userId: 't-owner', agentId: 'a-main', sessionId: 's-tf', chatPlan: true };
+  const u = await boardTaskUpdateTool.execute({ card_id: cardId, left: ['Review'], log: 'checked the instructions' }, main);
+  assert.equal(u.error, undefined, JSON.stringify(u));
+  assert.deepEqual(block(no).left, ['Review']);
+  assert.deepEqual(block(no).brief, t.brief, 'an update keeps the instructions');
+  const c = await boardCommentTool.execute({ card_id: cardId, comment: 'Main agent here.' }, main);
+  assert.equal(c.error, undefined, JSON.stringify(c));
+  const listed = await boardMyCardsTool.execute({}, main);
+  assert.ok(listed.details.cards.some((x) => x.id === cardId), 'the main agent sees the cards made from its chat');
+  // Not the main agent's own chat setup: refused like any unassigned agent.
+  for (const ctx of [{ ...main, chatPlan: false }, { ...main, taskId: 't' }, { userId: 't-owner', agentId: 'a-res', sessionId: 's-tf', chatPlan: true }, { userId: 't-owner', agentId: 'a-lead', sessionId: 's-tf', chatPlan: true }]) {
+    assert.match((await boardCommentTool.execute({ card_id: cardId, comment: 'x' }, ctx)).error, /not one of your board cards/, JSON.stringify(ctx));
+    assert.match((await boardTaskUpdateTool.execute({ card_id: cardId, log: 'x' }, ctx)).error, /not one of your board cards/);
+    assert.equal((await boardMyCardsTool.execute({}, ctx)).details.cards.some((x) => x.id === cardId), false);
+  }
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM board_card_comments WHERE card_id = ? AND author_id = 'a-main'").get(cardId).n, 1);
 });
 
 test('turning the task file off pauses its rule and keeps tasks.md; the board stops reading it', async () => {

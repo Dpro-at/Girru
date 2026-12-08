@@ -24,7 +24,7 @@ export class TaskTrustError extends Error {
 }
 
 /** Every field the file can set (state, department and agent too: they choose who runs the task). */
-const fileFields = (t: TaskBlock) => JSON.stringify([t.no, t.title, t.state, t.department, t.agent, t.priority, t.done, t.left, t.next, t.log, t.workedOn]);
+const fileFields = (t: TaskBlock) => JSON.stringify([t.no, t.title, t.state, t.department, t.agent, t.priority, t.done, t.left, t.next, t.log, t.workedOn, t.brief ?? []]);
 
 /** The file changed a task's text: from now on the task counts as from the file. */
 export async function markFromFile(cardId: string, before: TaskBlock | null, fromFile: TaskBlock): Promise<void> {
