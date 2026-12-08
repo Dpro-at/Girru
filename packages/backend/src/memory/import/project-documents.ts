@@ -81,6 +81,17 @@ export async function readProjectDocument(user: string,id: string) {
  const {outsideManaged}=await import('../bridge/managed-files.js');const {withoutFactMarks}=await import('../bridge/brief.js');
  return {entry,text:withoutFactMarks(outsideManaged(text))};
 }
+/** Board MS (MS1): the files some imported documents came from, and whether each still says the same. */
+export async function documentSources(user: string, ids: string[]): Promise<Array<{ id: string; root: string; file: string; updatedAt: string; fileState: 'same' | 'changed' | 'gone' }>> {
+ const entries=await catalog(user),out=[];
+ for(const id of new Set(ids)){
+  const e=entries[id];if(!e)continue;
+  let fileState:'same'|'changed'|'gone';try{const {text}=await read(e);fileState=hash(text)===e.digest?'same':'changed';}catch{fileState='gone';}
+  out.push({id,root:e.root,file:e.file,updatedAt:e.updatedAt,fileState});
+ }
+ return out;
+}
+
 /** DISCOVER-01: add one known project note to the private catalog (same checks as a folder scan); returns its document id. */
 export async function registerProjectDocument(user: string, root: string, file: string) {
  const realRoot=await discoveryFs.realpath(root);const real=await discoveryFs.realpath(file);

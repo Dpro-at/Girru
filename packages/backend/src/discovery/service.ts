@@ -45,7 +45,7 @@ import { q, sql } from '../repositories/sql-steps.js';
 const readRegularFile = isolatedReadRegularFile;
 import { redactImportText } from '../memory/import/redact.js';
 import { claudeFolderCwd, listLocalSessions, matchProject, projectRoot, relocateGoneRoots, rootDrawerKey, type ProjectRoot } from '../memory/import/local-agents.js';
-import { registerProjectDocument, readProjectDocument } from '../memory/import/project-documents.js';
+import { registerProjectDocument, readProjectDocument, documentSources } from '../memory/import/project-documents.js';
 import { startImport } from '../memory/import/local-import.js';
 import { listProjects, type Project } from '../repositories/chat-conversations.js';
 import { centralSkills, skillBundle, SkillLibraryError } from '../skills/central-store.js';
@@ -852,6 +852,39 @@ export async function memorySources(userId: string, memoryIds: string[]): Promis
   if (!ids.length) return [];
   const rows = await q.all<{ item_id: string; ref: string; kind: DiscoveryKind; root: string | null; state: MemorySource['state']; source_app: string | null; source_file: string | null; updated_at: string; hash: string | null }>(
     `SELECT item_id, ref, kind, root, state, source_app, source_file, updated_at, hash FROM discovery_items WHERE user_id = ? AND ref IN (${ids.map(() => '?').join(', ')})`, userId, ...ids);
+  // A memory the memory helper took out of an instructions or notes file: memory → its proposal → the import
+  // batch → the file's discovery item. Older imports only kept their last batch, so some stay without a row.
+  const rest = ids.filter((id) => !rows.some((r) => r.ref === id));
+  const fromDocs: MemorySource[] = [];
+  if (rest.length) {
+    const viaBatch = (batches: string) => q.all<{ memory_id: string; source_id: string }>(
+      `SELECT DISTINCT v.memory_id, b.source_id
+         FROM memory_versions v
+         JOIN memory_file_proposals p ON p.id = v.proposal_id AND p.user_id = v.user_id
+         JOIN (${batches}) b ON b.batch_id = p.import_batch_id AND b.user_id = v.user_id
+        WHERE v.user_id = ? AND v.memory_id IN (${rest.map(() => '?').join(', ')})`, userId, ...rest);
+    // Each table may be missing on a computer that never imported; one missing table never hides the other.
+    const links = (await Promise.all([
+      viaBatch('SELECT user_id, batch_id, source_id FROM memory_import_batch_sources').catch(() => []),
+      viaBatch('SELECT user_id, batch_id, session_id AS source_id FROM local_agent_imports').catch(() => []),
+    ])).flat();
+    if (links.length) {
+      const sourceIds = [...new Set(links.map((l) => l.source_id))];
+      const items = await q.all<(typeof rows)[number]>(
+        `SELECT item_id, ref, kind, root, state, source_app, source_file, updated_at, hash FROM discovery_items WHERE user_id = ? AND ref IN (${sourceIds.map(() => '?').join(', ')})`, userId, ...sourceIds);
+      const docs = new Map((await documentSources(userId, sourceIds.filter((s) => !items.some((i) => i.ref === s))).catch(() => [])).map((d) => [d.id, d]));
+      const home = os.homedir();
+      for (const l of links) {
+        if (rows.some((x) => x.ref === l.memory_id) || fromDocs.some((x) => x.memoryId === l.memory_id)) continue;
+        const item = items.find((i) => i.ref === l.source_id);
+        if (item) { rows.push({ ...item, ref: l.memory_id }); continue; }
+        const d = docs.get(l.source_id);
+        // A project file the memory helper read: no Store item to re-import, so no "Update now".
+        if (d) fromDocs.push({ memoryId: l.memory_id, app: sourceApp({ kind: 'note', file: d.file }), kind: 'note', project: path.basename(d.root), file: homeRel(home, d.file).slice(0, 1000),
+          state: 'imported', updatedAt: d.updatedAt, itemId: '', fileState: d.fileState, checkedAt: new Date().toISOString() });
+      }
+    }
+  }
   const last = scans.get(userId);
   const fileState = (r: { item_id: string; hash: string | null }): MemorySource['fileState'] => {
     if (!last) return null;
@@ -859,7 +892,7 @@ export async function memorySources(userId: string, memoryIds: string[]): Promis
     return !f ? 'gone' : f.hash === r.hash ? 'same' : 'changed';
   };
   return rows.map((r) => ({ memoryId: r.ref, app: r.source_app, kind: r.kind, project: r.root ? path.basename(r.root) : null, file: r.source_file, state: r.state, updatedAt: r.updated_at,
-    itemId: r.item_id, fileState: fileState(r), checkedAt: last ? new Date(last.at).toISOString() : null }));
+    itemId: r.item_id, fileState: fileState(r), checkedAt: last ? new Date(last.at).toISOString() : null })).concat(fromDocs);
 }
 
 export type ImportResult = { id: string; ok: boolean; state?: DiscoveryState; code?: string; jobId?: string };

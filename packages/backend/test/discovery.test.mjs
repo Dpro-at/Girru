@@ -447,3 +447,23 @@ test('watch runs on the defaults: an owner who never saved settings still sees a
   assert.ok(find(await D.view('dc-owner'), 'ssh', 'id_watch_trial.pub'), 'an owner who turned watching off keeps the last result');
   db.prepare("DELETE FROM discovery_settings WHERE user_id = 'dc-owner'").run();
 });
+
+test('a memory the helper took out of a project file says which file (board MS1)', async () => {
+  const PD = await loadFile(join(backendDir, 'src/memory/import/project-documents.ts'));
+  const LI = await loadFile(join(backendDir, 'src/memory/import/local-import.ts'));
+  const user = 'dc-came-from';
+  const docId = await PD.registerProjectDocument(user, shop, join(shop, 'CLAUDE.md'));
+  await LI.rememberImportBatch(user, 'batch-came-from', docId);
+  db.prepare(`INSERT INTO memory_file_proposals (id, user_id, agent_id, drawer_kind, drawer_key, base_hash, base_revision, changes, status, source, created_by, import_batch_id)
+    VALUES ('prop-came-from', ?, 'main', 'project', 'shop', 'h', 0, '[]', 'approved', 'import', ?, 'batch-came-from')`).run(user, user);
+  db.prepare(`INSERT INTO memory_versions (id, memory_id, user_id, drawer_kind, drawer_key, drawer_revision, version, change, proposal_id, created_by)
+    VALUES ('ver-came-from', 'mem-came-from', ?, 'project', 'shop', 1, 1, 'create', 'prop-came-from', ?)`).run(user, user);
+  let [src] = await D.memorySources(user, ['mem-came-from']);
+  assert.equal(src.app, 'claude-code'); assert.equal(src.kind, 'note'); assert.equal(src.state, 'imported');
+  assert.match(src.file, /CLAUDE\.md$/); assert.equal(src.fileState, 'same'); assert.equal(src.itemId, '', 'no Store item: no "Update now"');
+  w(join(shop, 'CLAUDE.md'), '# Shop\nPrices are in euros and dollars.\n');
+  [src] = await D.memorySources(user, ['mem-came-from']);
+  assert.equal(src.fileState, 'changed');
+  w(join(shop, 'CLAUDE.md'), '# Shop\nPrices are in euros.\n');
+  assert.deepEqual(await D.memorySources('someone-else', ['mem-came-from']), [], 'only the owner\'s own memories');
+});
