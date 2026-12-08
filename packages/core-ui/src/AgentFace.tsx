@@ -1,12 +1,12 @@
 // AVATAR-FACE-01 (board AV18): the agent's real face everywhere it shows, as a clear head crop in a circle.
-// One component for every page: fixed sizes (24, 32, 44, 72, or larger), the still head picture, and in live
-// places (chat, meetings, the agent's header) a blue ring while that agent speaks. The full moving face stays
-// in the Details panel and live talk (AvatarFace). Agents without an avatar keep their coloured letter.
+// One component for every page: fixed sizes (24, 32, 44, 72, or larger). From 32 px up the face moves (blinks,
+// talks with the agent's voice); the smallest (24) shows the still head. In live places a blue ring shows while
+// the agent speaks. Agents without an avatar keep their coloured letter.
 import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { SessionClient } from './session';
 import { initial, tileColour } from './memory-desktop';
 import { avatarPath } from './agent-avatar-contract.js';
-import { AVATAR_CHANGED } from './AvatarFace';
+import { AVATAR_CHANGED, AvatarFace } from './AvatarFace';
 import { speech } from './lip-sync';
 
 export type FaceAgent = { id: string; name?: string | null };
@@ -90,6 +90,8 @@ export function AgentFace({ name, agentId, size = 24, live = false, active = fal
   const s = faceSize(size);
   const cls = `dk-avatar agent-face${className ? ` ${className}` : ''}`;
   const ring = active || speaking ? true : undefined;
+  // AV18: from 32 px up the face moves (blinks, talks with its voice); only the smallest (24) stays still.
+  if (face && s >= 32 && client && id) return <span className={`${cls} agent-face-live`} data-active={ring} title={name} aria-hidden="true" style={{ inlineSize: s, blockSize: s }}><AvatarFace client={client} agentId={id} name={name} size={s} view="head" talking="voice"/></span>;
   if (face) return <span className={`${cls} agent-face-pic`} data-active={ring} data-crop={face.box ? 'box' : face.crop} title={name} aria-hidden="true" style={{ inlineSize: s, blockSize: s }}><img src={face.src} alt="" draggable={false} style={face.box ? boxStyle(face.box) : undefined}/></span>;
   return <span className={cls} data-active={ring} title={name} aria-hidden="true" style={{ background: tileColour(name), inlineSize: s, blockSize: s, fontSize: Math.round(s * .5) }}>{initial(name)}</span>;
 }

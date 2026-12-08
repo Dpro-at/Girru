@@ -44,3 +44,10 @@ test('the bridge passes GET /avatar/face only, and its answer must be a picture 
 test('the faces are provided once for the whole window, owners only', () => {
   assert.match(src('SignedInShell.tsx'), /<AgentFacesProvider client=\{owner\?client:null\} agents=\{chatState\?\.agents\?\?NO_FACES\}>/);
 });
+
+test('faces from 32 px up move; only 24 stays still; the moving face fills its circle even inside a grid', () => {
+  const s = src('AgentFace.tsx');
+  assert.match(s, /face && s >= 32 && client && id\) return <span className=\{`\$\{cls\} agent-face-live`\}/);
+  assert.match(s, /<AvatarFace client=\{client\} agentId=\{id\} name=\{name\} size=\{s\} view="head" talking="voice"\/>/);
+  assert.match(src('styles.css'), /\.agent-face-live > \.avatar-face \{ position:absolute !important; inset:0;/);
+});
