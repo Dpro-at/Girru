@@ -147,6 +147,9 @@ export function ChatDetails({ controller, client, recall, memoryCard, face, plac
   // While a reply runs, look again every few seconds so coding apps an agent starts show up (and leave) in Team.
   const [pulse, setPulse] = useState(0);
   useEffect(() => { if (!s.runId) return; const t = setInterval(() => setPulse(p => p + 1), 4000); return () => clearInterval(t); }, [s.runId]);
+  // Team badges follow each agent's current model: read the agents again when a reply ends and when the window comes back.
+  useEffect(() => { if (!s.runId) void controller.loadAgents?.(true); }, [s.runId, controller]);
+  useEffect(() => { if (typeof window === 'undefined' || !window.addEventListener) return; const again = () => void controller.loadAgents?.(true); window.addEventListener('focus', again); return () => window.removeEventListener('focus', again); }, [controller]);
   const [scheduleRevision, setScheduleRevision] = useState(0);
   const chatAgent = s.conversations.find(c => c.id === s.activeId)?.agentId ?? s.agentId ?? s.agents.find(a => a.primary)?.id ?? null;
   const live = useLive(client, s.activeId, owner, s.turns.length + (s.runId ? 1 : 0) + scheduleRevision, chatAgent, pulse);
