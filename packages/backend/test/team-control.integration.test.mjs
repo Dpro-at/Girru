@@ -130,4 +130,16 @@ test('launch lines and addresses never show secret parts to the model', async ()
   assert.equal(redactLaunch('https://user:pass@mcp.example.invalid/sse?key=s3cr3t&x=1'), 'https://hidden@mcp.example.invalid/sse?key=hidden&x=hidden');
   assert.equal(redactLaunch('run ghp_abcdefghijklmnop1234'), 'run hidden');
   assert.equal(redactLaunch(null), null);
+  assert.equal(redactLaunch('aVeryLongProgramNameThatLooksLikeATokenToo1234567 --x'), 'aVeryLongProgramNameThatLooksLikeATokenToo1234567 --x', 'the program is always shown');
+});
+
+test('a launch line with hidden parts is turned on only by the owner, on the MCP page', async () => {
+  const { createServer } = await import('../src/mcp-client/index.ts');
+  const before = process.env.AGENT_EXEC_TOOLS; process.env.AGENT_EXEC_TOOLS = 'true'; // only to store the row; nothing is started
+  const server = await createServer({ name: 'synthetic-secret', transport: 'stdio', command: 'node', args: ['server.js', '--token', 'not-a-real-token'] }, owner);
+  const view = (await read({ action: 'mcp_server', id: server.id })).server;
+  assert.equal(view.launch, 'node server.js --token hidden');
+  const out = await change('team_mcp_apply', { action: 'enable', id: server.id, draft: { launch: view.launch, launchHash: view.launchHash } });
+  assert.match(out.error, /^owner_page_required/);
+  if (before === undefined) delete process.env.AGENT_EXEC_TOOLS; else process.env.AGENT_EXEC_TOOLS = before;
 });

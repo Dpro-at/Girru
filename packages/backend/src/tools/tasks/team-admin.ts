@@ -29,7 +29,7 @@ export function managed(name:string,description:string,write:boolean,execute:(p:
  const required=name==='team_agent_create'?['draft']:name==='team_agent_update'?['agentId','draft']:write?['action','draft']:['action'];
  return {name,description,requiresApproval:write,input_schema:{type:'object',properties,required,additionalProperties:false},async execute(raw,context){
   try{const p=onlyFields(raw,['action','id','agentId','draft']);const actor=await ownerCommandActor(context,name);return result(await execute(p,context!,actor));}
-  catch(error){const code=error&&typeof error==='object'&&'code' in error&&typeof error.code==='string'?error.code:error instanceof Error&&['team_admin_forbidden','invalid_input','invalid_agent','invalid_role','invalid_version','version_conflict','not_found','preview_changed','not_allowed_target','not_allowed_tool','launch_mismatch'].includes(error.message)?error.message:'team_admin_unavailable';return {content:[{type:'text',text:code}],error:code};}
+  catch(error){const code=error&&typeof error==='object'&&'code' in error&&typeof error.code==='string'?error.code:error instanceof Error&&['team_admin_forbidden','invalid_input','invalid_agent','invalid_role','invalid_version','version_conflict','not_found','preview_changed','not_allowed_target','not_allowed_tool','launch_mismatch','owner_page_required'].includes(error.message)?error.message:'team_admin_unavailable';return {content:[{type:'text',text:code}],error:code};}
  }};
 }
 const configFields=['name','description','emoji','system_prompt','department','role','language','libraryPersonality','modelSelection'] as const;

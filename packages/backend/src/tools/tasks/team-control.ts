@@ -52,6 +52,7 @@ export function redactLaunch(text:unknown):string|null{
  if(typeof text!=='string'||!text)return null;
  const parts=text.split(/\s+/);
  return parts.map((part,i)=>{
+  if(i===0&&!/^[a-z][a-z0-9+.-]*:\/\//i.test(part))return part; // the program itself is always shown
   if(/^[a-z][a-z0-9+.-]*:\/\//i.test(part)){
    try{const u=new URL(part);if(u.username||u.password){u.username='hidden';u.password='';}for(const k of [...u.searchParams.keys()])u.searchParams.set(k,'hidden');return u.toString();}catch{return 'hidden-address';}
   }
@@ -187,7 +188,7 @@ export const teamAccessApply=managed('team_access_apply','Main agent only, owner
  throw Error('invalid_input');
 });
 
-export const teamMcpApply=managed('team_mcp_apply','Main agent only, owner approval each call. MCP servers, with the same rules as the owner\'s MCP page. action add_found: draft {key} from team_admin_read mcp_found — adds a server found in another coding app, disabled and WITHOUT its secret values (the owner adds those on the page). action enable: id + draft {launch, launchHash} copied exactly from team_admin_read mcp_server (secret parts already hidden), so the owner sees the program that will run. action disable: id. Giving its tools to an agent is team_access_apply grants.',true,async(p,c,a)=>{
+export const teamMcpApply=managed('team_mcp_apply','Main agent only, owner approval each call. MCP servers, with the same rules as the owner\'s MCP page. action add_found: draft {key} from team_admin_read mcp_found — adds a server found in another coding app, disabled and WITHOUT its secret values (the owner adds those on the page). action enable: id + draft {launch, launchHash} copied exactly from team_admin_read mcp_server so the owner sees the program that will run; a launch line with hidden secret parts is refused (owner_page_required) and only the owner turns it on, on the MCP page. action disable: id. Giving its tools to an agent is team_access_apply grants.',true,async(p,c,a)=>{
  const mcp=await import('../../mcp-client/index.js');
  const wrap=async<T>(work:()=>Promise<T>)=>{try{return await work();}catch(e:any){if(e instanceof mcp.McpConfigError||e instanceof mcp.McpPolicyError||e?.code)throw refuse(e.code??'mcp_refused',e.message);throw e;}};
  if(p.action==='add_found'){
@@ -202,7 +203,10 @@ export const teamMcpApply=managed('team_mcp_apply','Main agent only, owner appro
  if(p.action==='enable'){
   const d=onlyFields(p.draft,['launch','launchHash']),server=await mcp.getServer(serverId);
   if(!server)throw Error('not_found');
-  const view=mcpView(server);
+  const view=mcpView(server),raw=server.transport==='stdio'?[server.command,...(server.args??[])].filter(Boolean).join(' '):server.url;
+  // The owner must approve the exact program. When any part had to be hidden from the model, the approval
+  // card could not show it all, so only the owner enables it, on the MCP page.
+  if(view.launch!==raw)throw refuse('owner_page_required','this launch line holds hidden parts; ask the owner to turn it on in Settings › MCP');
   if(d.launch!==view.launch||(server.transport==='stdio'&&d.launchHash!==server.launchHash))throw refuse('launch_mismatch','read mcp_server again and copy launch and launchHash exactly');
   const out=await wrap(()=>mcp.enableServer(serverId,server.transport==='stdio'?{launchHash:d.launchHash}:{},a.userId!));
   await audited(c,'team.mcp.enable',serverId);
