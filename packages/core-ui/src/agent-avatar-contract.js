@@ -7,6 +7,8 @@
 //   GET  /api/agents/:id/avatar/expression            (AV11: the expression the agent shows now)
 //   GET  /api/agents/:id/avatar/face                  (AV18: the head picture for round faces, crop head|body)
 //   GET  /api/avatar-library   GET /api/avatar-library/:avatar/cover   (AV12: the gallery)
+//   POST /api/avatar-library { action:'import', kind, … }   (AV17 Upload…: a file into the library, Yours)
+//   GET  /api/agents/:id/avatar/model                 (AV17: the GLB/VRM GenVR draws)
 import { validAgentId } from './agent-id.js';
 
 const record = x => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -26,6 +28,10 @@ export const AVATAR_VIEWS = ['head', 'half', 'full'];
 export const AVATAR_GESTURES = ['think', 'point', 'wave', 'explain', 'clap', 'ok'];
 export const AVATAR_EXPRESSIONS = ['smile', 'happy', 'laugh', 'thinking', 'surprised', 'shy', 'sad', 'worried', 'angry', 'wink'];
 const GENDERS = ['girl', 'boy', 'none'], FRAMINGS = ['full-body', 'half-body', 'head'], STYLES = ['painted-3d', 'anime', 'flat-2d', 'realistic', 'pixel'], TYPES = ['2d-layers', '2d-picture', '3d'];
+/** GenVR's own bodies (AV17), drawn by GenVR. */
+export const GENVR_BODIES = ['robot', 'classic', 'simple', 'starter', 'human', 'anime-boy', 'warrior', 'rpm-male', 'rpm-female'];
+/** A model answer (20 MB as base64 JSON). */
+export const AVATAR_MODEL_RESPONSE = Math.ceil(20 * 1024 * 1024 / 3) * 4 + 4096;
 const libraryId = x => typeof x === 'string' && /^(?=[a-z0-9-]{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/.test(x);
 /** A picture answer (2.5 MB as base64 JSON). */
 export const AVATAR_PICTURE_RESPONSE = b64len(AVATAR_PICTURE_BYTES) + 4096;
@@ -43,11 +49,21 @@ function parse(path) {
   if (base === '/api/avatar-library') return { id: '', part: 'library', q, keys: [...q.keys()] };
   const c = /^\/api\/avatar-library\/([a-z0-9-]{1,64})\/cover$/.exec(base);
   if (c) return libraryId(c[1]) ? { id: c[1], part: 'cover', q, keys: [...q.keys()] } : null;
-  const m = /^\/api\/agents\/([^/?#]+)\/avatar(\/picture|\/expression|\/face)?$/.exec(base);
+  const m = /^\/api\/agents\/([^/?#]+)\/avatar(\/picture|\/expression|\/face|\/model)?$/.exec(base);
   if (!m) return null;
   let id; try { id = decodeURIComponent(m[1]); } catch { return null; }
   if (!validAgentId(id)) return null;
   return { id, part: m[2] ? m[2].slice(1) : 'avatar', q, keys: [...q.keys()] };
+}
+/** An uploaded file: a picture, a 3D model or a layer set (agent 'add' and library 'import'). */
+function upload(body) {
+  if (!only(body, ['action', 'kind', 'label', 'name', 'data', 'layers']) || !KINDS.includes(body.kind) || !label(body.label) || !label(body.name)) return false;
+  if (body.kind === 'picture') return body.layers === undefined && base64(body.data, b64len(AVATAR_PICTURE_BYTES));
+  if (body.kind === 'model') return body.layers === undefined && base64(body.data, b64len(AVATAR_MODEL_BYTES));
+  if (body.data !== undefined || !Array.isArray(body.layers) || body.layers.length < 1 || body.layers.length > AVATAR_LAYERS) return false;
+  let total = 0;
+  for (const l of body.layers) { if (!only(l, ['name', 'data']) || !text(l.name, 200) || !base64(l.data, b64len(AVATAR_LAYER_BYTES))) return false; total += l.data.length; }
+  return total <= b64len(AVATAR_LAYER_SET_BYTES) + AVATAR_LAYERS * 4;
 }
 export function avatarRoute(path) { return parse(path) !== null; }
 export function allowedAvatar(method, path, body) {
@@ -58,18 +74,12 @@ export function allowedAvatar(method, path, body) {
     return (!p.q.has('version') || versionId(p.q.get('version'))) && (!p.q.has('part') || AVATAR_PARTS.includes(p.q.get('part')));
   }
   if (p.keys.length) return false;
+  if (p.part === 'library' && method === 'POST') return record(body) && body.action === 'import' && upload(body);
   if (p.part !== 'avatar') return method === 'GET' && body === undefined;
   if (method === 'GET') return body === undefined;
   if (method !== 'POST' || !record(body)) return false;
   switch (body.action) {
-    case 'add':
-      if (!only(body, ['action', 'kind', 'label', 'name', 'data', 'layers']) || !KINDS.includes(body.kind) || !label(body.label) || !label(body.name)) return false;
-      if (body.kind === 'picture') return body.layers === undefined && base64(body.data, b64len(AVATAR_PICTURE_BYTES));
-      if (body.kind === 'model') return body.layers === undefined && base64(body.data, b64len(AVATAR_MODEL_BYTES));
-      if (body.data !== undefined || !Array.isArray(body.layers) || body.layers.length < 1 || body.layers.length > AVATAR_LAYERS) return false;
-      { let total = 0;
-        for (const l of body.layers) { if (!only(l, ['name', 'data']) || !text(l.name, 200) || !base64(l.data, b64len(AVATAR_LAYER_BYTES))) return false; total += l.data.length; }
-        return total <= b64len(AVATAR_LAYER_SET_BYTES) + AVATAR_LAYERS * 4; }
+    case 'add': return upload(body);
     case 'use': case 'forget': case 'bring_back': return only(body, ['action', 'version']) && versionId(body.version);
     case 'remove': case 'design': return only(body, ['action']);
     case 'use_library': return only(body, ['action', 'avatar']) && libraryId(body.avatar);
@@ -82,7 +92,7 @@ export function allowedAvatar(method, path, body) {
     default: return false;
   }
 }
-const CODES = ['invalid_agent', 'invalid_input', 'invalid_kind', 'invalid_data', 'too_large', 'too_many_layers', 'not_a_picture', 'not_a_model', 'no_layers', 'invalid_layer', 'duplicate_part', 'layer_not_transparent', 'no_known_layers', 'too_many_versions', 'invalid_version', 'no_version', 'invalid_part', 'no_avatar', 'no_picture', 'no_part', 'avatar_unavailable', 'invalid_avatar', 'invalid_expression', 'not_usable_yet', 'invalid_view', 'invalid_gesture', 'store_unavailable', 'invalid_talk', 'no_agent', 'skill_missing'];
+const CODES = ['invalid_agent', 'invalid_input', 'invalid_kind', 'invalid_data', 'too_large', 'too_many_layers', 'not_a_picture', 'not_a_model', 'no_layers', 'invalid_layer', 'duplicate_part', 'layer_not_transparent', 'no_known_layers', 'too_many_versions', 'invalid_version', 'no_version', 'invalid_part', 'no_avatar', 'no_picture', 'no_part', 'avatar_unavailable', 'invalid_avatar', 'invalid_expression', 'not_usable_yet', 'invalid_view', 'invalid_gesture', 'store_unavailable', 'invalid_talk', 'no_agent', 'skill_missing', 'no_model', 'invalid_body', 'too_many_avatars'];
 const iso = x => text(x, 40) ? x : null;
 const word = (x, n) => text(x, n) ? x : '';
 const expressionList = list => Array.isArray(list) ? list.filter(e => record(e) && AVATAR_EXPRESSIONS.includes(e.id)).slice(0, 40).map(e => ({ id: e.id, label: word(e.label, 40) || e.id, talk: e.talk === true })) : [];
@@ -106,13 +116,14 @@ function version(v) {
   if (!record(v) || !versionId(v.id) || !KINDS.includes(v.kind)) return null;
   const i = info(v.info);
   return { id: v.id, kind: v.kind, label: text(v.label, 120) ? v.label : '', createdAt: iso(v.createdAt), bytes: Number.isSafeInteger(v.bytes) ? v.bytes : 0, format: text(v.format, 20) ? v.format : '',
-    ...(Array.isArray(v.parts) ? { parts: v.parts.filter(x => AVATAR_PARTS.includes(x)) } : {}), ...(Array.isArray(v.missing) ? { missing: v.missing.filter(x => AVATAR_PARTS.includes(x)) } : {}), ...(i ? { info: i } : {}) };
+    ...(Array.isArray(v.parts) ? { parts: v.parts.filter(x => AVATAR_PARTS.includes(x)) } : {}), ...(Array.isArray(v.missing) ? { missing: v.missing.filter(x => AVATAR_PARTS.includes(x)) } : {}), ...(GENVR_BODIES.includes(v.body) ? { body: v.body } : {}), ...(i ? { info: i } : {}) };
 }
 function libraryAvatar(a) {
   if (!record(a) || !libraryId(a.id) || !text(a.name, 80) || !a.name) return null;
   return { id: a.id, name: a.name, summary: word(a.summary, 200), version: word(a.version, 40), updated: iso(a.updated), maker: word(a.maker, 80),
     type: TYPES.includes(a.type) ? a.type : '2d-layers', gender: GENDERS.includes(a.gender) ? a.gender : 'none', framing: FRAMINGS.includes(a.framing) ? a.framing : 'head',
-    style: STYLES.includes(a.style) ? a.style : 'painted-3d', madeWithAI: a.madeWithAI === true, expressions: expressionList(a.expressions), usable: a.usable === true, ...(a.store === true ? { store: true } : {}) };
+    style: STYLES.includes(a.style) ? a.style : a.own === true ? '' : 'painted-3d', madeWithAI: a.madeWithAI === true, expressions: expressionList(a.expressions), usable: a.usable === true, ...(a.store === true ? { store: true } : {}),
+    ...(a.own === true ? { own: true } : {}), ...(GENVR_BODIES.includes(a.body) ? { body: a.body } : {}), ...(['GLB', 'VRM', 'GenVR'].includes(a.format) ? { format: a.format } : {}) };
 }
 function status(s) {
   if (!record(s) || !Array.isArray(s.versions) || s.versions.length > 250 || !Array.isArray(s.forgotten) || s.forgotten.length > 250) throw Error('protocol');
@@ -128,12 +139,17 @@ export function avatarResponse(path, status_, body) {
     return { code, ...(record(body) && text(body.message, 200) && body.message ? { message: body.message } : {}) };
   }
   if (!record(body)) throw Error('protocol');
+  if (p.part === 'library' && 'avatar' in body) { const a = libraryAvatar(body.avatar); if (!a) throw Error('protocol'); return { avatar: a }; }
   if (p.part === 'library') {
     if (!Array.isArray(body.avatars) || body.avatars.length > 500) throw Error('protocol');
     return { avatars: body.avatars.map(libraryAvatar).filter(Boolean) };
   }
+  if (p.part === 'model') {
+    if (!versionId(body.version) || !['GLB', 'VRM'].includes(body.format) || !base64(body.data, b64len(AVATAR_MODEL_BYTES))) throw Error('protocol');
+    return { version: body.version, format: body.format, data: body.data };
+  }
   if (p.part === 'cover') {
-    if (!['image/png', 'image/webp'].includes(body.type) || !base64(body.data, b64len(AVATAR_PICTURE_BYTES))) throw Error('protocol');
+    if (!['image/png', 'image/webp', 'image/jpeg'].includes(body.type) || !base64(body.data, b64len(AVATAR_PICTURE_BYTES))) throw Error('protocol');
     return { type: body.type, data: body.data };
   }
   if (p.part === 'expression' || ('expression' in body && 'until' in body)) {

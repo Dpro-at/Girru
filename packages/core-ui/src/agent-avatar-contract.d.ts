@@ -5,6 +5,8 @@ export const AVATAR_LAYER_SET_BYTES: number;
 export const AVATAR_MODEL_BYTES: number;
 export const AVATAR_BODY_LIMIT: number;
 export const AVATAR_PICTURE_RESPONSE: number;
+export const AVATAR_MODEL_RESPONSE: number;
+export const GENVR_BODIES: readonly string[];
 export const AVATAR_PARTS: readonly string[];
 export const AVATAR_VIEWS: readonly ('head' | 'half' | 'full')[];
 export const AVATAR_GESTURES: readonly string[];
