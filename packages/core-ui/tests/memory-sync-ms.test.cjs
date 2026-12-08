@@ -22,6 +22,9 @@ test('MS1: memory sources pass both boundaries with ids only, and come back with
   assert.equal(allowedDiscovery('GET', P), false);
   const out = discoveryResponse(P, 200, { sources: [{ memoryId: 'mem-1', itemId: ID, app: 'codex', kind: 'memory', project: null, file: '~/.codex/memories/a.md', state: 'imported', fileState: 'changed', checkedAt: '2026-12-08T10:00:00.000Z', updatedAt: 'x', secret: 1 }, { memoryId: 'bad' }] });
   assert.deepEqual(out.sources, [{ memoryId: 'mem-1', itemId: ID, app: 'codex', kind: 'memory', project: null, file: '~/.codex/memories/a.md', state: 'imported', fileState: 'changed', checkedAt: '2026-12-08T10:00:00.000Z', updatedAt: 'x' }]);
+  // A memory taken out of a project file has no Store item: an empty itemId passes, a wrong one does not.
+  const doc = discoveryResponse(P, 200, { sources: [{ memoryId: 'mem-2', itemId: '', app: 'claude-code', kind: 'note', project: 'shop', file: '~/shop/CLAUDE.md', state: 'imported', fileState: 'same', checkedAt: null, updatedAt: 'x' }, { memoryId: 'mem-3', itemId: 'nope' }] });
+  assert.deepEqual(doc.sources.map(x => [x.memoryId, x.itemId, x.kind, x.file]), [['mem-2', '', 'note', '~/shop/CLAUDE.md']]);
 });
 
 test('MS1: the state line says same, changed, gone; Update now only when the file changed; a saved memory has no row', () => {
@@ -31,7 +34,7 @@ test('MS1: the state line says same, changed, gone; Update now only when the fil
   assert.equal(cameFromLine({ fileState: 'gone', checkedAt: null }), 'The file is gone · the memory stays');
   const p = src('src/MemoryCameFrom.tsx');
   assert.match(p, /x\.state === 'imported'/);
-  assert.match(p, /src\.fileState === 'changed' && <>/);
+  assert.match(p, /src\.fileState === 'changed' && src\.itemId && <>/);
   assert.match(src('src/MemoryDesktop.tsx'), /<MemoryCameFrom disc=\{k\.disc\} memoryId=\{item\.id\}/);
 });
 
