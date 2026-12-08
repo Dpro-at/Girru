@@ -161,3 +161,24 @@ test('HEARTBEAT-01: a finished session wakes the chat that started it (Auto), on
   await settle(); await new Promise((res) => setTimeout(res, 300)); await settle();
   assert.equal(woke().length, 1, 'no wake after Stop');
 });
+
+test('HEARTBEAT-01: a To do card with an agent, made in an Auto chat, starts by itself; its end wakes that chat', async () => {
+  const { startReadyCards, CARD_AUTOSTART_MAX } = await import(join(backend, 'src/api/routes/chat-conversations.ts'));
+  const { createBoard } = await import(join(backend, 'src/services/task-board.ts'));
+  const { createChatCard } = await import(join(backend, 'src/services/chat-board.ts'));
+  const lead = await createConversation('owner', { title: 'Card lead', agentId: 'main' });
+  const board = await createBoard('owner', { name: 'Auto board' });
+  const card = await createChatCard('owner', lead.id, { boardId: board.id, title: 'Write a tagline', agents: ['milo'] });
+  const plain = await createChatCard('owner', lead.id, { boardId: board.id, title: 'No agent yet' });
+  const runs = (id) => db.prepare('SELECT COUNT(*) AS n FROM board_card_chats WHERE card_id = ? AND conversation_id <> ?').get(id, lead.id).n;
+  assert.equal(CARD_AUTOSTART_MAX, 3);
+  assert.equal(await startReadyCards(), 1, 'only the card with an agent starts');
+  assert.equal(runs(card.id), 1); assert.equal(runs(plain.id), 0);
+  const woke = () => db.prepare("SELECT content FROM chat_messages WHERE session_id = ? AND role = 'user' AND content LIKE 'The board card %'").all(lead.id);
+  for (let i = 0; i < 200 && woke().length === 0; i++) await new Promise((res) => setTimeout(res, 25));
+  await settle();
+  assert.equal(woke().length, 1, 'the chat that made the card woke once');
+  assert.match(woke()[0].content, /"Write a tagline".*started by itself.*board tools/);
+  assert.equal(await startReadyCards(), 0, 'a card that already ran never starts again by itself');
+  assert.equal(runs(card.id), 1);
+});

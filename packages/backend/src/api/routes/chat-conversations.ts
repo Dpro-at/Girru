@@ -609,6 +609,15 @@ const autoStuck = new Map<string, number>();
 let autoStuckLimit = 2;
 /** Tests only: how many continuations in a row may do nothing before Auto stops (default 2). */
 export function setAutoStuckLimit(n: number) { autoStuckLimit = n; }
+/** The one gate every automatic start in a chat passes (continue, wake): nothing waits for the owner there — no queued
+ *  message, no approval pending or decided-but-not-run, no question with buttons in the last reply. False = leave it. */
+async function nothingWaitsForOwner(userId: string, c: Conversation, checkChoice = true): Promise<boolean> {
+  if (c.queued?.length) return false;
+  if (await q.one("SELECT id FROM tool_approvals WHERE user_id = ? AND session_id = ? AND status IN ('pending','approved') LIMIT 1", userId, c.id)) return false;
+  if (!checkChoice) return true;
+  const last = [...await listConversationMessages(c.id)].reverse().find((m) => m.role === 'assistant');
+  return !(last?.parts ?? []).some((p) => p.kind === 'tools' && p.calls.some((call) => call.name === 'ask_choice' && !call.isError));
+}
 export async function continueOpenPlan(userId: string, role: string, conversationId: string, runId: string, status: string): Promise<TurnStart | null> {
   if (status !== 'complete' || role !== 'owner' || autoHalted.has(conversationId)) return null;
   const c = await findConversation(userId, conversationId);
@@ -617,7 +626,7 @@ export async function continueOpenPlan(userId: string, role: string, conversatio
   if (count >= AUTO_CONTINUE_MAX) return null;
   const user = await q.one<{ role: string; status: string }>('SELECT role, status FROM users WHERE id = ?', userId);
   if (!user || user.status !== 'active' || user.role !== 'owner') return null;
-  if (await q.one("SELECT id FROM tool_approvals WHERE user_id = ? AND session_id = ? AND status IN ('pending','approved') LIMIT 1", userId, c.id)) return null;
+  if (!await nothingWaitsForOwner(userId, c, false)) return null;
   const messages = await listConversationMessages(c.id);
   const last = [...messages].reverse().find((m) => m.role === 'assistant');
   if (!last || last.runId !== runId || last.status !== 'complete') return null;
@@ -639,21 +648,62 @@ export async function continueOpenPlan(userId: string, role: string, conversatio
   return out;
 }
 
+/** HEARTBEAT-01 (b): card runs started by themselves, by their chat id: the chat whose Auto made the card (woken when the run is done). */
+const cardRunOrigin = new Map<string, { origin: string; cardId: string; title: string }>();
+/** At most this many cards run by themselves at once (all boards). */
+export const CARD_AUTOSTART_MAX = 3;
+/**
+ * HEARTBEAT-01 (b): a task card in a "To do" column, with an agent, made from a chat that is in Auto and never run yet,
+ * starts by itself (like the Continue button), at most CARD_AUTOSTART_MAX at once. When its run is done the chat that
+ * made it wakes (wakeParentChat). A Stop in that chat, or anything waiting for the owner there, keeps its cards waiting.
+ */
+export async function startReadyCards(): Promise<number> {
+  let free = CARD_AUTOSTART_MAX - [...cardRunOrigin.keys()].filter((chat) => chatRuns.activeFor(chat)).length;
+  if (free <= 0) return 0;
+  const rows = await q.all<{ id: string; board_id: string; owner_id: string; origin: string; title: string }>(`SELECT c.id, c.board_id, b.owner_id, c.conversation_id AS origin, c.title FROM board_cards c
+    JOIN boards b ON b.id = c.board_id AND b.archived = 0 JOIN board_columns col ON col.id = c.column_id
+    WHERE c.archived = 0 AND c.card_type = 'task' AND c.conversation_id IS NOT NULL AND lower(replace(trim(col.name), ' ', '')) = 'todo'
+      AND EXISTS (SELECT 1 FROM board_card_agents a WHERE a.card_id = c.id)
+      AND NOT EXISTS (SELECT 1 FROM board_card_chats h WHERE h.card_id = c.id AND h.conversation_id <> c.conversation_id)
+    ORDER BY c.position, c.created_at LIMIT 20`);
+  let started = 0;
+  for (const r of rows) {
+    if (free <= 0) break;
+    if ([...cardRunOrigin.values()].some((v) => v.cardId === r.id)) continue;
+    const user = await q.one<{ role: string; status: string }>('SELECT role, status FROM users WHERE id = ?', r.owner_id);
+    if (!user || user.status !== 'active' || user.role !== 'owner') continue;
+    const origin = await findConversation(r.owner_id, r.origin);
+    if (!origin || origin.archived || (origin.mode ?? 'auto') !== 'auto' || autoHalted.has(origin.id) || !await nothingWaitsForOwner(r.owner_id, origin)) continue;
+    const out = await continueCard(r.owner_id, user.role, r.board_id, r.id).catch(() => null);
+    if (!out || out.code >= 300 || !out.conversationId) continue;
+    cardRunOrigin.set(out.conversationId, { origin: origin.id, cardId: r.id, title: r.title });
+    free--; started++;
+    console.log('[ChatRuns] Card started by itself', { status: out.code });
+  }
+  return started;
+}
+
 /** HEARTBEAT-01 (a): a session started from a chat (session_start) that finished and does not continue by itself wakes
  *  its parent chat: the note goes into the parent's running reply (Steer), or starts the parent's next turn in Auto.
  *  It shares the parent's automatic budget (AUTO_CONTINUE_MAX) and never runs after the owner pressed Stop there. */
 export async function wakeParentChat(userId: string, role: string, conversationId: string, status: string): Promise<TurnStart | null> {
   if (role !== 'owner' || (status !== 'complete' && status !== 'error')) return null;
   const c = await findConversation(userId, conversationId);
-  if (!c?.parentId || chatRuns.activeFor(c.id)) return null;
-  const p = await findConversation(userId, c.parentId);
-  if (!p || (p.mode ?? 'auto') !== 'auto' || autoHalted.has(p.id)) return null;
-  const note = `The session "${(c.title ?? 'Session').slice(0, 120)}" (id ${c.id}) ${status === 'complete' ? 'finished' : 'stopped with an error'}. Read its result with session_read, then continue your plan.`;
+  const card = cardRunOrigin.get(conversationId);
+  const parentId = c?.parentId ?? card?.origin;
+  if (!c || !parentId || chatRuns.activeFor(c.id)) return null;
+  cardRunOrigin.delete(conversationId);
+  const p = await findConversation(userId, parentId);
+  if (!p || (p.mode ?? 'auto') !== 'auto' || autoHalted.has(p.id) || p.queued?.length) return null;
+  const how = status === 'complete' ? 'finished' : 'stopped with an error';
+  const note = card
+    ? `The board card "${card.title.slice(0, 120)}" (card id ${card.cardId}), started by itself, ${how} its run (chat id ${c.id}). Check the card and its result with the board tools, review it when it is ready, then continue your plan.`
+    : `The session "${(c.title ?? 'Session').slice(0, 120)}" (id ${c.id}) ${how}. Read its result with session_read, then continue your plan.`;
   const live = chatRuns.activeFor(p.id);
   if (live) { live.steer(note); return null; }
   const user = await q.one<{ role: string; status: string }>('SELECT role, status FROM users WHERE id = ?', userId);
   if (!user || user.status !== 'active' || user.role !== 'owner') return null;
-  if (await q.one("SELECT id FROM tool_approvals WHERE user_id = ? AND session_id = ? AND status = 'pending' LIMIT 1", userId, p.id)) return null;
+  if (!await nothingWaitsForOwner(userId, p)) return null;
   const count = autoChain.get(p.id) ?? 0;
   if (count >= AUTO_CONTINUE_MAX) return null;
   autoChain.set(p.id, count + 1);
@@ -688,7 +738,7 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
   if (!approvalListener) {
     approvalListener = true; addApprovalDecidedListener((id) => { void continueAfterApproval(id).catch(() => null); });
     // CHAT-BUILD-01 stage 4: chats on a schedule, checked once a minute while the background is on.
-    if (backgroundEnabled()) setInterval(() => { void ensureChatRecovery().then(async()=>{await reconcileReportAttempts();await continueDecidedReportApprovals();await runDueSchedules(sendScheduled);}).catch(()=>null); void runDueCardSchedules(runScheduledCard).catch(() => 0); }, 60_000).unref();
+    if (backgroundEnabled()) setInterval(() => { void ensureChatRecovery().then(async()=>{await reconcileReportAttempts();await continueDecidedReportApprovals();await runDueSchedules(sendScheduled);}).catch(()=>null); void runDueCardSchedules(runScheduledCard).catch(() => 0); void startReadyCards().catch(() => 0); }, 60_000).unref();
   }
   fastify.addHook('preHandler', async (request, reply) => {
     const user = authenticateActiveUser(request);
