@@ -150,6 +150,17 @@ test('AV14: the view is saved per agent, half by default, with the previous view
   await assert.rejects(() => av.setAvatarView('viewer', 'legs'), e => e.code === 'invalid_view');
 });
 
+test('AV17 (D4): the voice is saved per agent, cleared with an empty id, with the previous one for undo', async () => {
+  assert.equal((await av.avatarStatus('speaker')).voice, null);
+  const r = await av.setAvatarVoice('speaker', 'voice-ar_1');
+  assert.equal(r.previousVoice, null);
+  assert.equal((await av.avatarStatus('speaker')).voice, 'voice-ar_1');
+  assert.equal((await av.avatarStatus('other-agent')).voice, null);
+  assert.equal((await av.setAvatarVoice('speaker', '')).previousVoice, 'voice-ar_1');
+  assert.equal((await av.avatarStatus('speaker')).voice, null);
+  for (const bad of ['../x', 'a b', 42, null, 'x'.repeat(81)]) await assert.rejects(() => av.setAvatarVoice('speaker', bad), e => e.code === 'invalid_voice');
+});
+
 test('AV13: hand poses are kit parts; a pose shows for a while and goes back to rest', () => {
   assert.equal(av.layerPart('wave_arm_right.webp'), 'wave_arm_right');
   assert.equal(av.layerPart('legs.webp'), 'legs');

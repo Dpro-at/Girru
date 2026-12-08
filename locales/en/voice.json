@@ -254,5 +254,7 @@
   "originLanguageExample": "language example",
   "originEngineVoice": "{name} voice",
   "originSaved": "saved voice",
-  "microphoneCouldNotOpen": "The microphone could not be opened. Check the microphone in Settings › Voice."
+  "microphoneCouldNotOpen": "The microphone could not be opened. Check the microphone in Settings › Voice.",
+  "noAgentsYet": "No agents yet",
+  "useForAnAgent": "Use for an agent…"
 }

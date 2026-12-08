@@ -8,6 +8,7 @@ import { localSend, voiceTarget, type Send } from '../api/routes/voice-settings-
 import { listConversationMessages } from '../repositories/chat-conversations.js';
 import { q } from '../repositories/sql-steps.js';
 import { saveChatVoice, MAX_VOICE_BYTES, MAX_VOICE_SECONDS, type ChatVoiceNote } from './chat-voice-notes.js';
+import { avatarStatus } from './agent-avatar.js';
 
 export class SpokenAnswerError extends Error { constructor(readonly code: 'voice_unavailable' | 'no_voice' | 'no_answer' | 'voice_exists' | 'too_long' | 'voice_failed', message: string) { super(message); } }
 const CHAT_VOICE_PATH = '/api/chat/voice';
@@ -83,8 +84,10 @@ export function voiceCaller(authorization: string, options: { target?: () => URL
 }
 
 /** Speaks `text` with the Main Agent's voice: one WAV and its length. */
-export async function speak(call: Call, text: string, wait = (ms: number) => new Promise(r => setTimeout(r, ms))): Promise<{ bytes: Buffer; seconds: number }> {
+export async function speak(call: Call, text: string, wait = (ms: number) => new Promise(r => setTimeout(r, ms)), agentVoice: string | null = null): Promise<{ bytes: Buffer; seconds: number }> {
   const setup = await call('GET');
+  // AV17 (D4): an agent with its own saved voice speaks with it; otherwise the Main Agent's voice.
+  if (agentVoice && setup.available === true) setup.selectedVoiceId = agentVoice;
   if (setup.available !== true || typeof setup.selectedVoiceId !== 'string' || !setup.selectedVoiceId) throw new SpokenAnswerError('no_voice', 'Choose the Main Agent’s voice in Settings › Voice first.');
   const languages: string[] = Array.isArray(setup.languages) ? setup.languages.filter((l: unknown) => typeof l === 'string' && /^[a-z]{2}$/.test(l)) : ['en'];
   const wavs: Buffer[] = [];
@@ -133,6 +136,7 @@ export async function speakAnswer(call: Call, conversationId: string, messageId?
   if ((m.parts ?? []).some((p: any) => p?.kind === 'voice')) throw new SpokenAnswerError('voice_exists', 'This answer already has a voice message.');
   const text = speechText(m.content ?? '');
   if (!text) throw new SpokenAnswerError('no_answer', 'This answer has nothing to say aloud.');
-  const wav = await speak(call, text);
+  const agentVoice = m.agentId ? await avatarStatus(m.agentId).then(x => x.voice, () => null) : null;
+  const wav = await speak(call, text, undefined, agentVoice);
   return { messageId: m.id, voice: await attachSpokenAnswer(conversationId, m.id, wav.bytes, wav.seconds) };
 }

@@ -620,5 +620,7 @@
   "hirePermissionsNotSaved": "Permissions were not saved.",
   "hireToolsSavedOnly": "The tools were saved, but memory and approval settings were not. Try saving again.",
   "hireNothingSent": "Nothing was sent.",
-  "hireSaveUnknown": "The save result is unknown. Reload the permissions to see what is stored."
+  "hireSaveUnknown": "The save result is unknown. Reload the permissions to see what is stored.",
+  "n3dModel": "3D model ·",
+  "genvrShowsYourOwn3d": "GenVR shows your own 3D models after its next update."
 }

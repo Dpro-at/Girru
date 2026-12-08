@@ -26,7 +26,7 @@ import { modelDisplayName } from './model-names';
 import {ChatAddons} from './ChatAddons';
 import {DocumentEditor} from './DocumentEditor';
 import { RecoveryApprovals } from './RecoveryApprovals';
-import { ChatAvatar, speakable } from './ChatAvatar';
+import { speakable } from './ChatAvatar';
 import {CodingSessions} from './CodingSessions';
 import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { mentionList, splitTags } from './mention-suggest';
@@ -449,8 +449,6 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
     setCardForm({ title: seed?.title ?? draft.title, description: seed ? [seed.description, draft.description].filter(Boolean).join('\n\n') : draft.description, agents: ids, priority: seed?.priority ?? 'normal', key: Date.now() });
   };
   // The agent's face beside the conversation (GenVR avatar frame); remembered on this device.
-  const avatarOn = useSyncExternalStore(avatarShown.subscribe, avatarShown.get, avatarShown.get);
-  const toggleAvatar = avatarShown.toggle;
   const folderProject = project?.folder ? project.id : null;
   // TEAM-AUTO-CARDS: Changes and Files of an open chat read the folder its agents work in (its task branch).
   useEffect(() => { panes?.setProject(folderProject, s.activeId); }, [panes, folderProject, s.activeId]);
@@ -552,7 +550,6 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
       ...(onOpenCode ? [{label:tr('chat-view.openInCode'),icon:'code' as const,run:()=>void openChatCode()}] : []),
       { label: tr('chat-view.continueInAnotherFolder'), icon: 'folder', run: () => setChatSheet('continue') },
       { label: tr('chat-view.export'), icon: 'download', shortcut: '⇧⌘S', run: () => setExportKey(Date.now()) },
-      ...(mode === 'live' ? [{ label: avatarOn ? tr('chat-view.hideTheAvatar') : tr('chat-view.showTheAgentAsAn'), icon: 'avatar' as const, checked: avatarOn, run: toggleAvatar }] : []),
       ...(canRemember ? [{ label: tr('chat-view.rememberTheWholeChat'), icon: 'brain' as const, disabled: !s.turns.some(t => t.role === 'assistant' && t.status === 'complete'), run: rememberAll }] : []),
       'sep',
       { label: tr('chat-view.delete'), icon: 'trash', danger: true, shortcut: '⌥⌘⌫', run: () => setChatSheet('delete') },
@@ -688,7 +685,6 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
     {phone && mode === 'live' && client && <PhoneMeetingBar client={client} controller={controller} active={active}/>}
     {!phone && !compact && mode === 'live' && client && client.getSnapshot().user?.role === 'owner' && <Meetings key={s.activeId ?? 'new'} client={client} controller={controller} active={active} onMeetingChanged={setMeetingMeta} createRequest={meetingCreate} onStarted={() => setPane('people')} onOpenPeople={() => setPane('people')} callTarget={meetingStage} onCallChanged={setMeetingCall} onOpenCard={onOpenCard}/>}
     <MeetingPanels active={meetingCall} onStage={setMeetingStage}>
-    {mode === 'live' && avatarOn && !meetingMeta && <ChatAvatar turns={s.turns} agentId={convAgentId ?? s.agentId ?? ''} agentName={nameOf(convAgentId ?? s.agentId)} onClose={toggleAvatar}/>}
     {outsideNotice && <div className="outside-notice" role="status"><UiIcon name="shield" size={16}/>
         <span><b>{trn('chat-view.isSomeoneElseSRepository', { name: outsideNotice.project.name })}</b>{outsideNotice.remote ? ` (${outsideNotice.remote.host}/${outsideNotice.remote.owner})` : ''}{tr('chat-view.girruReadsItsFilesAs')}</span>
         <button type="button" onClick={() => void trust?.set(outsideNotice.project.id, false)}>{tr('chat-view.trustIt')}</button>
@@ -839,7 +835,7 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
   </div></MomentsContext.Provider></MarkdownActionsContext.Provider></MeetingUndoContext.Provider>;
 }
 
-const PHONE_OFF = /^(Open in a new window|Open in Code|Continue in another folder|Show the agent as an avatar|Hide the avatar)/;
+const PHONE_OFF = /^(Open in a new window|Open in Code|Continue in another folder)/;
 const TERMINAL_APPS = [{ id: 'subscription:claude', get label() { return tr('chat-view.claudeCode'); } }, { id: 'subscription:codex', label: 'Codex' }, { id: 'subscription:gemini', get label() { return tr('chat-view.googleGemini'); } }] as const;
 type TerminalApp = (typeof TERMINAL_APPS)[number];
 
@@ -1521,11 +1517,6 @@ function Copy({ text, label }: { text: string; label: string }): ReactNode {
     <UiIcon name={state === 'done' ? 'check' : 'copy'} size={13}/>
   </button>;
 }
-/** Whether the chat avatar is shown; one shared value for every chat view, kept in memory for this session (no browser storage). */
-const avatarShown = (() => {
-  let on = false; const listeners = new Set<() => void>();
-  return { get: () => on, subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; }, toggle: () => { on = !on; listeners.forEach(listener => listener()); } };
-})();
 
 /** STORE-MAP-01 P8c: a running reply's working notes join Details › Results (nothing changes while the switch is off). */
 function withRunNotes(git: ReactNode, notes: ReactNode): ReactNode { return notes ? <>{git}{notes}</> : git; }

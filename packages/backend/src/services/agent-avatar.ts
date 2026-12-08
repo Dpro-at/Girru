@@ -87,6 +87,8 @@ export interface AvatarVersion {
   format: string;
   parts?: string[];
   missing?: string[];
+  /** AV17: a GenVR body (format 'GenVR'), drawn by GenVR, e.g. 'robot'. */
+  body?: string;
   /** Avatars from the avatar library (the Store): what its manifest says, for the screens and the filters. */
   info?: AvatarInfo;
 }
@@ -97,11 +99,15 @@ interface Forgotten { id: string; forgottenAt: number; version: AvatarVersion }
 /** How much of the avatar shows: the face, half the body, or the whole body (only when the avatar has a full-body view). */
 export const AVATAR_VIEWS = ['head', 'half', 'full'] as const;
 export type AvatarView = typeof AVATAR_VIEWS[number];
-interface State { current: string | null; versions: AvatarVersion[]; forgotten: Forgotten[]; view?: AvatarView }
+interface State { current: string | null; versions: AvatarVersion[]; forgotten: Forgotten[]; view?: AvatarView; voice?: string }
+/** AV17 (D4): a saved voice id from the local voice service (never a file or a path). */
+export const VOICE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/;
 export interface AvatarStatus {
   current: AvatarVersion | null;
   /** The owner's choice for this agent; the player falls back to the nearest view the avatar has. Default half. */
   view: AvatarView;
+  /** AV17 (D4): the voice this agent speaks with (an id from the local voice service), or null. */
+  voice: string | null;
   versions: AvatarVersion[];
   forgotten: { id: string; label: string; kind: AvatarKind; forgottenAt: string }[];
 }
@@ -202,7 +208,8 @@ async function readState(root: string): Promise<State> {
     const forgotten = Array.isArray(v.forgotten) ? v.forgotten.filter((f: any) => f && VERSION.test(f.id) && typeof f.forgottenAt === 'number' && validVersion(f.version)) : [];
     const current = typeof v.current === 'string' && versions.some((x: AvatarVersion) => x.id === v.current) ? v.current : null;
     const view = AVATAR_VIEWS.includes(v.view) ? v.view as AvatarView : undefined;
-    return { current, versions, forgotten, ...(view ? { view } : {}) };
+    const voice = typeof v.voice === 'string' && VOICE_ID.test(v.voice) ? v.voice : undefined;
+    return { current, versions, forgotten, ...(view ? { view } : {}), ...(voice ? { voice } : {}) };
   } catch { return { current: null, versions: [], forgotten: [] }; }
 }
 const writeState = (root: string, s: State) => writeAtomic(root, 'avatar.json', JSON.stringify(s));
@@ -227,6 +234,7 @@ async function clearExpired(f: { root: string; forgotten: string }, s: State): P
 const view = (s: State): AvatarStatus => ({
   current: s.versions.find(v => v.id === s.current) ?? null,
   view: s.view ?? 'half',
+  voice: s.voice ?? null,
   versions: [...s.versions].sort((a, b) => b.id.localeCompare(a.id)),
   forgotten: [...s.forgotten].sort((a, b) => b.forgottenAt - a.forgottenAt).map(x => ({ id: x.id, label: x.version.label, kind: x.version.kind, forgottenAt: new Date(x.forgottenAt).toISOString() })),
 });
@@ -243,9 +251,13 @@ export async function avatarStatus(agentId: string): Promise<AvatarStatus> {
 
 export interface AddInput { kind?: unknown; label?: unknown; name?: unknown; data?: unknown; layers?: unknown }
 /** Only for avatars added from the avatar library (never from a request body). */
-export interface AddExtra { info?: AvatarInfo }
-/** Adds an uploaded avatar as a new version and puts it in use. Returns the new version and the one it replaced (for Undo). */
-export async function addAvatar(agentId: string, input: AddInput, extra: AddExtra = {}): Promise<{ version: AvatarVersion; previous: string | null; status: AvatarStatus }> {
+export interface AddExtra { info?: AvatarInfo; /** AV17: a GenVR body (no file; GenVR draws it), e.g. 'robot'. */ body?: string }
+/** The checked files and version of an upload (also used when a file is put in the avatar library, AV17). */
+export type PreparedAvatar = { files: { name: string; bytes: Buffer }[]; version: Omit<AvatarVersion, 'id' | 'createdAt'> };
+/** GenVR's own bodies (recipe `body`), drawn by GenVR; an agent keeps only the body's name. */
+export const GENVR_BODIES = ['robot', 'classic', 'simple', 'starter', 'human', 'anime-boy', 'warrior', 'rpm-male', 'rpm-female'] as const;
+/** Checks an upload and turns it into files, without storing anything. */
+export function prepareAvatar(input: AddInput): PreparedAvatar {
   const kind = input.kind;
   if (kind !== 'picture' && kind !== 'layers' && kind !== 'model') throw new AvatarError(400, 'invalid_kind');
   const files: { name: string; bytes: Buffer }[] = [];
@@ -294,6 +306,17 @@ export async function addAvatar(agentId: string, input: AddInput, extra: AddExtr
     const cover = files.find(x => x.name.startsWith('preview.')) ?? files.find(x => x.name.startsWith('face.')) ?? files.find(x => x.name.startsWith('body.')) ?? files.find(x => x.name.startsWith('talk_rest.')) ?? files.find(x => !x.name.endsWith('.json'))!;
     version = { kind, label: cleanLabel(input.label, 'Layer set'), bytes: total, file: cover.name, format: 'Layers', parts, missing };
   }
+  return { files, version };
+}
+/** The body file of a GenVR body version. */
+export function genvrBody(body: unknown, label: unknown): PreparedAvatar {
+  if (typeof body !== 'string' || !(GENVR_BODIES as readonly string[]).includes(body)) throw new AvatarError(400, 'invalid_body');
+  const bytes = Buffer.from(JSON.stringify({ body }));
+  return { files: [{ name: 'body.json', bytes }], version: { kind: 'model', label: cleanLabel(label, 'GenVR body'), bytes: bytes.length, file: 'body.json', format: 'GenVR', body } };
+}
+/** Adds an uploaded avatar as a new version and puts it in use. Returns the new version and the one it replaced (for Undo). */
+export async function addAvatar(agentId: string, input: AddInput, extra: AddExtra = {}): Promise<{ version: AvatarVersion; previous: string | null; status: AvatarStatus }> {
+  const { files, version } = extra.body !== undefined ? genvrBody(extra.body, input.label) : prepareAvatar(input);
   return locked(agentId, async () => {
     const f = await folders(agentId);
     const s = await readState(f.root);
@@ -337,6 +360,19 @@ export async function setAvatarView(agentId: string, value: unknown): Promise<{ 
     s.view = value as AvatarView;
     await writeState(f.root, s);
     return { previousView, status: view(s) };
+  });
+}
+
+/** AV17 (D4): saves the voice this agent speaks with ('' clears it). Returns the previous one (for Undo). */
+export async function setAvatarVoice(agentId: string, value: unknown): Promise<{ previousVoice: string | null; status: AvatarStatus }> {
+  if (typeof value !== 'string' || (value !== '' && !VOICE_ID.test(value))) throw new AvatarError(400, 'invalid_voice');
+  return locked(agentId, async () => {
+    const f = await folders(agentId);
+    const s = await readState(f.root);
+    const previousVoice = s.voice ?? null;
+    if (value) s.voice = value; else delete s.voice;
+    await writeState(f.root, s);
+    return { previousVoice, status: view(s) };
   });
 }
 
@@ -384,6 +420,20 @@ export async function bringBackAvatarVersion(agentId: string, versionId: unknown
     s.versions.push(x.version);
     await writeState(f.root, s);
     return { status: view(s) };
+  });
+}
+
+/** The 3D model file of the version in use (GLB or VRM), for GenVR to draw (AV17). */
+export async function avatarModel(agentId: string): Promise<{ version: string; format: string; data: string }> {
+  return locked(agentId, async () => {
+    const f = await folders(agentId);
+    const s = await readState(f.root);
+    const v = s.versions.find(x => x.id === s.current);
+    if (!v) throw new AvatarError(404, 'no_avatar');
+    if (v.kind !== 'model' || !/^model\.(glb|vrm)$/.test(v.file)) throw new AvatarError(404, 'no_model');
+    const bytes = await readBytes(within(f.versions, v.id), v.file, MAX_MODEL_BYTES);
+    if (!bytes || !isBinaryGltf(bytes)) throw new AvatarError(404, 'no_model');
+    return { version: v.id, format: v.format, data: bytes.toString('base64') };
   });
 }
 

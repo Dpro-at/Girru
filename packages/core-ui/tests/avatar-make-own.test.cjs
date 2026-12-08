@@ -55,6 +55,6 @@ test('the applied line gives agent, new version and the one before; anything els
 test('the gallery footer and the ⋯ menu both say "Make your own…"', () => {
   const src = fs.readFileSync(path.join(__dirname, '../src/AvatarSettings.tsx'), 'utf8');
   assert.match(src, /className="link-button avg-make"[^>]*title="Make your own avatar from a photo, in chat"/);
-  assert.ok(src.indexOf('Make your own…</button>') < src.lastIndexOf('Use my own file…</button>'), 'left of "Use my own file…"');
+  assert.ok(src.indexOf('Make your own…</button>') < src.indexOf('Upload…</button>', src.indexOf('Make your own…</button>')), 'left of "Upload…" (AV17)');
   assert.match(src, /label:'Make your own…',icon:'sparkle'/);
 });

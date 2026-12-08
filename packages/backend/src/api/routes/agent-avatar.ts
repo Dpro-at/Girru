@@ -16,13 +16,15 @@
  *   GET  /api/agents/:id/avatar/expression              → { expression, until }
  *   GET  /api/avatar-library                            → { avatars }   (the gallery, AV12; Store avatars not here yet have store: true)
  *   GET  /api/avatar-library/:avatar/cover              → { type, data(base64) }
+ *   POST /api/avatar-library  { action:'import', kind, label?, name?, data? | layers? } → 201 { avatar }  (AV17 Upload…: into Yours)
+ *   GET  /api/agents/:id/avatar/model                   → { version, format, data(base64) }  (AV17: the GLB/VRM GenVR draws)
  */
 import type { FastifyInstance } from 'fastify';
 import { actorOf } from '../../auth/auth-gate.js';
 import { actorOrReply, requireOwner } from '../../repositories/scope.js';
 import { validAgentFileId } from '../../services/agent-files.js';
-import { AvatarError, MAX_LAYER_SET_BYTES, MAX_MODEL_BYTES, addAvatar, avatarPicture, avatarStatus, bringBackAvatarVersion, expressionNow, forgetAvatarVersion, gestureNow, showGesture, removeAvatar, setAvatarView, showExpression, useAvatarVersion } from '../../services/agent-avatar.js';
-import { agentFace, giveRandomAvatar, libraryCover, listGallery, useLibraryAvatar } from '../../services/avatar-library.js';
+import { AvatarError, MAX_LAYER_SET_BYTES, MAX_MODEL_BYTES, addAvatar, avatarModel, avatarPicture, avatarStatus, bringBackAvatarVersion, expressionNow, forgetAvatarVersion, gestureNow, showGesture, removeAvatar, setAvatarView, setAvatarVoice, showExpression, useAvatarVersion } from '../../services/agent-avatar.js';
+import { agentFace, giveRandomAvatar, importToLibrary, libraryCover, listGallery, useLibraryAvatar } from '../../services/avatar-library.js';
 import { DesignError, startAvatarDesign } from '../../services/avatar-design.js';
 
 const KEYS: Record<string, string[]> = {
@@ -35,6 +37,7 @@ const KEYS: Record<string, string[]> = {
   random: ['action', 'gender'],
   expression: ['action', 'expression', 'seconds'],
   view: ['action', 'view'],
+  voice: ['action', 'voice'],
   gesture: ['action', 'gesture', 'seconds'],
   design: ['action'],
 };
@@ -73,6 +76,7 @@ export async function agentAvatarRoutes(fastify: FastifyInstance) {
       if (action === 'random') { const r = await giveRandomAvatar(id, b.gender); return { given: r.given, status: r.status }; }
       if (action === 'expression') return showExpression(id, b.expression, b.seconds);
       if (action === 'view') return await setAvatarView(id, b.view);
+      if (action === 'voice') return await setAvatarVoice(id, b.voice);
       if (action === 'gesture') return showGesture(id, b.gesture, b.seconds);
       if (action === 'design') { const user = actorOf(request)?.userId; if (!user) return reply.code(403).send({ code: 'forbidden' }); return reply.code(201).send({ conversation: await startAvatarDesign(user, id) }); }
       return await bringBackAvatarVersion(id, b.version);
@@ -100,6 +104,16 @@ export async function agentAvatarRoutes(fastify: FastifyInstance) {
   fastify.get('/api/avatar-library', owner, async (request, reply) => {
     if (!ownerOnly(request, reply)) return reply;
     try { return { avatars: await listGallery() }; } catch (error) { return fail(reply, error); }
+  });
+  fastify.post<{ Body: Record<string, unknown> }>('/api/avatar-library', { ...owner, bodyLimit: AVATAR_BODY_LIMIT }, async (request, reply) => {
+    if (!ownerOnly(request, reply)) return reply;
+    const b = request.body;
+    if (!b || typeof b !== 'object' || Array.isArray(b) || b.action !== 'import' || !Object.keys(b).every(k => KEYS.add.includes(k))) return reply.code(400).send({ code: 'invalid_input' });
+    try { return reply.code(201).send({ avatar: await importToLibrary(b) }); } catch (error) { return fail(reply, error); }
+  });
+  fastify.get<{ Params: { id: string } }>('/api/agents/:id/avatar/model', owner, async (request, reply) => {
+    if (!allowed(request, reply)) return reply;
+    try { return await avatarModel(request.params.id); } catch (error) { return fail(reply, error); }
   });
   fastify.get<{ Params: { avatar: string } }>('/api/avatar-library/:avatar/cover', owner, async (request, reply) => {
     if (!ownerOnly(request, reply)) return reply;
