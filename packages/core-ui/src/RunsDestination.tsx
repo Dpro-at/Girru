@@ -52,13 +52,14 @@ const hue=(id:string|null)=>{let h=0;for(const c of id??'girru')h=(h*31+c.charCo
 function Face({id,name,size=24}:{id:string|null;name:string|null;size?:number}){const s=faceSize(size);return id?<AgentFace className="runs-face" name={name??tr('runs.agent')} agentId={id} size={s}/>:<span className="runs-face runs-face-girru" title="Girru" aria-hidden="true" style={{inlineSize:s,blockSize:s}}><UiIcon name="gear" size={Math.round(s*.6)}/></span>;}
 function State({state}:{state:RunState}){const s=STATE[state];return <span className="st-state runs-state" data-state={s.tone}><i aria-hidden="true"/>{s.label}</span>;}
 
-export function RunsDestination({client,active,sidebarSlot,request,agents=[],projects=[],models=[],onOpenChat,onOpenCard,onOpenAgent,onOpenApprovals,onOpenConnections,onOpenComputers}:{onOpenComputers?:()=>void;client:SessionClient;active:boolean;sidebarSlot?:HTMLElement|null;request?:{place:RunsPlace;n:number}|null;agents?:readonly AgentChoice[];projects?:readonly Project[];models?:readonly ModelOption[];onOpenChat:(id:string)=>void;onOpenCard:(boardId:string,cardId:string)=>void;onOpenAgent:(id:string)=>void;onOpenApprovals:()=>void;onOpenConnections?:()=>void}){
+export function RunsDestination({client,active,sidebarSlot,request,agents=[],projects=[],models=[],onOpenChat,onOpenCard,onOpenAgent,onOpenApprovals,onOpenConnections,onOpenComputers}:{onOpenComputers?:()=>void;client:SessionClient;active:boolean;sidebarSlot?:HTMLElement|null;request?:{place:RunsPlace;chat?:{id:string;title:string};n:number}|null;agents?:readonly AgentChoice[];projects?:readonly Project[];models?:readonly ModelOption[];onOpenChat:(id:string)=>void;onOpenCard:(boardId:string,cardId:string)=>void;onOpenAgent:(id:string)=>void;onOpenApprovals:()=>void;onOpenConnections?:()=>void}){
  const session=useSyncExternalStore(client.subscribe,client.getSnapshot,client.getSnapshot);
  const owner=session.phase==='authenticated'&&session.user?.role==='owner';
  const p8=useStoreP8(client);
  const [place,setPlace]=useState<RunsPlace>('running');
- useEffect(()=>{if(request)setPlace(request.place);},[request]);
- const [filter,setFilter]=useState<{agent?:string;project?:string}>({});
+ // CHAT-BG-01: "N finished · M failed" in a chat's Tasks tab opens its runs here, filtered to that chat.
+ useEffect(()=>{if(request){setPlace(request.place);setFilter(request.chat?{chat:request.chat.id,chatTitle:request.chat.title}:{});}},[request]);
+ const [filter,setFilter]=useState<{agent?:string;project?:string;chat?:string;chatTitle?:string}>({});
  const [query,setQuery]=useState(''),[debounced,setDebounced]=useState('');
  useEffect(()=>{const t=setTimeout(()=>setDebounced(query.trim()),250);return()=>clearTimeout(t);},[query]);
  const [runs,setRuns]=useState<RunItem[]|null>(null),[next,setNext]=useState<number|null>(null),[counts,setCounts]=useState({running:0,waiting:0});
@@ -72,14 +73,14 @@ export function RunsDestination({client,active,sidebarSlot,request,agents=[],pro
  const scheduled=place==='scheduled';
 
  // The list of the place (live while something runs or waits).
- useEffect(()=>{if(!active||scheduled)return;let stopped=false;const qs=new URLSearchParams({place});if(filter.agent)qs.set('agent',filter.agent);if(filter.project)qs.set('project',filter.project);if(debounced)qs.set('q',debounced);
+ useEffect(()=>{if(!active||scheduled)return;let stopped=false;const qs=new URLSearchParams({place});if(filter.agent)qs.set('agent',filter.agent);if(filter.project)qs.set('project',filter.project);if(filter.chat)qs.set('chat',filter.chat);if(debounced)qs.set('q',debounced);
   void client.request({method:'GET',path:`/api/runs?${qs}`} as never).then(r=>{if(stopped)return;if(r.status!==200)throw Error();const b=r.body as {runs:RunItem[];next:number|null;counts:{running:number;waiting:number}};setRuns(b.runs);setNext(b.next);setCounts(b.counts);setError('');
    setSeen(s=>{const a=new Map(s.agents),p=new Map(s.projects);for(const x of b.runs){if(x.agentId&&x.agentName)a.set(x.agentId,x.agentName);if(x.projectId&&x.projectName)p.set(x.projectId,x.projectName);}return a.size===s.agents.size&&p.size===s.projects.size?s:{agents:a,projects:p};});
    setSelected(old=>b.runs.some(x=>x.id===old)?old:b.runs[0]?.id??'');}).catch(()=>{if(!stopped)setError(tr('runs.runsCouldNotBeLoaded'));});
   return()=>{stopped=true;};},[client,active,place,scheduled,filter,debounced,tick,session.epoch]);
  useEffect(()=>{if(!active)return;const t=setInterval(()=>{if(document.visibilityState!=='hidden')refresh();},place==='running'||place==='waiting'?LIVE_MS:LIVE_MS*4);return()=>clearInterval(t);},[active,place,refresh]);
  useEffect(()=>{setRuns(null);setNext(null);setSelected('');},[place,filter,debounced]);
- async function more(){if(next===null)return;const qs=new URLSearchParams({place,before:String(next)});if(filter.agent)qs.set('agent',filter.agent);if(filter.project)qs.set('project',filter.project);if(debounced)qs.set('q',debounced);
+ async function more(){if(next===null)return;const qs=new URLSearchParams({place,before:String(next)});if(filter.agent)qs.set('agent',filter.agent);if(filter.project)qs.set('project',filter.project);if(filter.chat)qs.set('chat',filter.chat);if(debounced)qs.set('q',debounced);
   try{const r=await client.request({method:'GET',path:`/api/runs?${qs}`} as never);if(r.status!==200)throw Error();const b=r.body as {runs:RunItem[];next:number|null};setRuns(old=>[...(old??[]),...b.runs.filter(x=>!(old??[]).some(o=>o.id===x.id))]);setNext(b.next);}catch{setError(tr('runs.olderRunsCouldNotBe'));}}
 
  // Scheduled: every kind together.
@@ -148,7 +149,7 @@ export function RunsDestination({client,active,sidebarSlot,request,agents=[],pro
     <button type="button" className="tool" aria-label={inspector?tr('runs.hideTheDetails'):tr('runs.showTheDetails')} title={tr('runs.theDetailsI', { value: String(inspector?'Hide':'Show') })} aria-pressed={inspector} onClick={()=>setInspector(v=>!v)}><UiIcon name="inspector" size={15}/></button>
    </header>
    {error&&<p role="alert" className="runs-error">{error}</p>}
-   {(filter.agent||filter.project)&&<p className="runs-filter-note">{tr('runs.only2')} {[filter.agent&&seen.agents.get(filter.agent),filter.project&&seen.projects.get(filter.project)].filter(Boolean).join(' · ')} <button type="button" className="link" onClick={()=>setFilter({})}>{tr('runs.showAll')}</button></p>}
+   {(filter.agent||filter.project||filter.chat)&&<p className="runs-filter-note">{tr('runs.only2')} {[filter.agent&&seen.agents.get(filter.agent),filter.project&&seen.projects.get(filter.project),filter.chat&&(filter.chatTitle||tr('runs.thisChat'))].filter(Boolean).join(' · ')} <button type="button" className="link" onClick={()=>setFilter({})}>{tr('runs.showAll')}</button></p>}
    {(place==='running'||place==='waiting')&&<ComputerRunsRows waiting={place==='waiting'} onOpen={()=>onOpenComputers?.()}/>}
    <div className="runs-list" ref={list} role="listbox" aria-label={placeLabel}>
     {scheduled?(schedules===null?(!error&&<p role="status" className="fine-print">{tr('runs.loadingSchedules')}</p>):!shownSchedules.length?<Empty place={place} searching={!!debounced||showPaused!=='all'} onClear={()=>{setQuery('');setShowPaused('all');}} onNew={owner?()=>setNewSchedule(true):undefined}/>:
@@ -159,7 +160,7 @@ export function RunsDestination({client,active,sidebarSlot,request,agents=[],pro
       <span className="st-state runs-state" data-state={s.enabled?'ready':'off'}><i aria-hidden="true"/>{s.enabled?tr('runs.on'):tr('runs.paused')}</span>
       <span className="runs-when">{s.enabled&&s.nextRun?at(s.nextRun):'—'}</span>
      </button>)):
-     runs===null?(!error&&<p role="status" className="fine-print">{tr('runs.loadingRuns')}</p>):!runs.length?<Empty place={place} searching={!!debounced||!!filter.agent||!!filter.project} onClear={()=>{setQuery('');setFilter({});}}/>:
+     runs===null?(!error&&<p role="status" className="fine-print">{tr('runs.loadingRuns')}</p>):!runs.length?<Empty place={place} searching={!!debounced||!!filter.agent||!!filter.project||!!filter.chat} onClear={()=>{setQuery('');setFilter({});}}/>:
      <>{ordered.map(({r,depth,kids})=><button key={r.id} type="button" role="option" aria-selected={selected===r.id} aria-current={selected===r.id?'true':undefined} className="runs-row" data-depth={depth||undefined} onClick={()=>setSelected(r.id)} onDoubleClick={()=>open(r)} onContextMenu={e=>{e.preventDefault();setSelected(r.id);setMenu({x:e.clientX,y:e.clientY,id:r.id});}}>
       <span className="runs-kind" title={kids?tr('runs.subTask', { label: String(KIND[r.kind].label), kids: String(kids), value: String(kids===1?'':'s') }):KIND[r.kind].label}>{kids>0&&<span role="button" tabIndex={-1} className="runs-fold" aria-label={isOpen(r.id,kids)?tr('runs.foldTheSubTasks'):tr('runs.showTheSubTasks')} aria-expanded={isOpen(r.id,kids)} onClick={e=>{e.stopPropagation();toggle(r.id,kids);}}><UiIcon name="chevron" size={11}/></span>}<UiIcon name={KIND[r.kind].icon} size={15}/></span>
       <span className="runs-name"><span>{r.title}</span>{kids>0&&!isOpen(r.id,kids)&&<small>{kids} sub-tasks</small>}{depth===0&&r.parentId&&<small>{tr('runs.subTaskOfAnotherRun')}</small>}</span>

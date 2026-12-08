@@ -33,7 +33,9 @@ export interface RunItem {
 }
 export interface RunStep { title: string; meta: string; state: 'done' | 'now' | 'wait' | 'fail' | 'skip' }
 export interface RunDetail { run: RunItem; subtasks: RunItem[]; subNotice: StopReason | null; steps: RunStep[]; log: Array<{ at: string; text: string }>; result: { text: string | null; tokensIn: number | null; tokensOut: number | null; costCents: number | null }; copy: string }
-export interface ListFilter { userId: string | null; place: Place; kind?: RunKind; agentId?: string; projectId?: string; q?: string; before?: number; limit?: number }
+export interface ListFilter { userId: string | null; place: Place; kind?: RunKind; agentId?: string; projectId?: string; q?: string; before?: number; limit?: number;
+  /** CHAT-BG-01: only runs of these chats (one chat, the sessions it started and its card runs; checked by the caller). */
+  sessionIds?: readonly string[] }
 
 export const PLACES: readonly Place[] = ['running', 'waiting', 'finished', 'failed'];
 export const KINDS: readonly RunKind[] = ['chat', 'task', 'helper', 'code', 'job', 'handoff'];
@@ -107,6 +109,8 @@ async function names(): Promise<Names> {
   return { agents: new Map(a.map((r) => [r.id, r.name])), projects: new Map(p.map((r) => [r.id, r.name])) };
 }
 const userWhere = (col: string, userId: string | null): [string, string[]] => (userId === null ? ['1=1', []] : [`${col} = ?`, [userId]]);
+/** CHAT-BG-01: ` AND col IN (…)` for a chat filter, or nothing. An empty list matches nothing. */
+const inSessions = (col: string, f: ListFilter): [string, string[]] => (!f.sessionIds ? ['', []] : f.sessionIds.length ? [` AND ${col} IN (${f.sessionIds.map(() => '?').join(',')})`, [...f.sessionIds]] : [' AND 1=0', []]);
 
 interface ChatRow { run_id: string; session_id: string; user_id: string; agent_id: string | null; state: string; started_at: number; ended_at: number | null; error_code: string | null; title: string | null; s_agent: string | null; project_id: string | null; model: string | null; duration_ms: number | null; m_error: string | null }
 const CHAT_STATE: Record<string, RunState> = { running: 'working', complete: 'done', stopped: 'stopped', error: 'failed', interrupted: 'failed' };
@@ -137,6 +141,7 @@ async function chatRows(f: ListFilter, states: RunState[], before: number, limit
   const extra: string[] = []; const args: string[] = [];
   if (f.agentId) { extra.push('COALESCE(j.agent_id, s.agent_id) = ?'); args.push(f.agentId); }
   if (f.projectId) { extra.push('s.project_id = ?'); args.push(f.projectId); }
+  if (f.sessionIds) { const [w, a] = inSessions('j.session_id', f); extra.push(w.slice(5)); args.push(...a); }
   const rows = await q.all<ChatRow>(`${CHAT_SELECT} WHERE ${uw} AND j.state IN (${db.map(() => '?').join(',')}) AND j.started_at < ?${extra.map((e) => ` AND ${e}`).join('')} ORDER BY j.started_at DESC LIMIT ?`,
     ...up, ...db, before, ...args, limit);
   return rows.map((r) => chatItem(r, n));
@@ -165,7 +170,7 @@ function taskItem(r: TaskRow, n: Names): RunItem {
 }
 async function taskRows(f: ListFilter, states: RunState[], before: number, limit: number, n: Names): Promise<RunItem[]> {
   const db = states.flatMap((s) => TASK_DB[s]);
-  if (!db.length) return [];
+  if (!db.length || f.sessionIds) return [];
   // Agent check-in runs have no person behind them: the owner's only.
   const [uw, up]: [string, string[]] = f.userId === null ? ['1=1', []] : ['t.user_id = ?', [f.userId]];
   const extra = f.agentId ? ' AND t.agent_id = ?' : '';
@@ -181,8 +186,9 @@ async function codeRows(f: ListFilter, states: RunState[], before: number, limit
   if (!db.length) return [];
   const live = new Set(liveCodingRuns().map((r) => r.id));
   const [uw, up] = userWhere('c.user_id', f.userId);
-  const rows = await q.all<CodeRow>(`SELECT c.*, s.project_id FROM coding_app_runs c LEFT JOIN chat_sessions s ON s.id = c.session_id WHERE ${uw} AND c.state IN (${db.map(() => '?').join(',')}) AND c.started_at < ?${f.agentId ? ' AND c.agent_id = ?' : ''}${f.projectId ? ' AND s.project_id = ?' : ''} ORDER BY c.started_at DESC LIMIT ?`,
-    ...up, ...db, before, ...(f.agentId ? [f.agentId] : []), ...(f.projectId ? [f.projectId] : []), limit).catch(() => [] as CodeRow[]);
+  const [sw, sp] = inSessions('c.session_id', f);
+  const rows = await q.all<CodeRow>(`SELECT c.*, s.project_id FROM coding_app_runs c LEFT JOIN chat_sessions s ON s.id = c.session_id WHERE ${uw} AND c.state IN (${db.map(() => '?').join(',')}) AND c.started_at < ?${f.agentId ? ' AND c.agent_id = ?' : ''}${f.projectId ? ' AND s.project_id = ?' : ''}${sw} ORDER BY c.started_at DESC LIMIT ?`,
+    ...up, ...db, before, ...(f.agentId ? [f.agentId] : []), ...(f.projectId ? [f.projectId] : []), ...sp, limit).catch(() => [] as CodeRow[]);
   return rows.map((r) => codeItem(r, live, n)).filter((x) => states.includes(x.state));
 }
 function codeItem(r: CodeRow, live: Set<string>, n: Names): RunItem {
@@ -202,7 +208,7 @@ export function jobTitle(name: string): string {
   return /^memory-weekly-summary-/.test(name) ? 'Weekly memory summary' : /^memory-retention-/.test(name) ? 'Memory retention' : /^agent-evolution-/.test(name) ? 'Agent review' : /^memory-trash-/.test(name) ? 'Empty memory Trash' : name;
 }
 async function jobRows(f: ListFilter, states: RunState[], before: number, limit: number): Promise<RunItem[]> {
-  if (f.userId !== null || f.agentId || f.projectId) return [];
+  if (f.userId !== null || f.agentId || f.projectId || f.sessionIds) return [];
   const want = states.filter((s) => s === 'done' || s === 'failed');
   if (!want.length) return [];
   const success = want.map((s) => (s === 'done' ? 1 : 0));
@@ -223,8 +229,9 @@ function jobItem(r: JobRow): RunItem {
 interface ApprovalRow { id: string; agent_id: string | null; user_id: string | null; session_id: string; tool_name: string; requested_at: string; title: string | null; project_id: string | null; s_agent: string | null }
 async function approvalRows(f: ListFilter, before: number, limit: number, n: Names): Promise<RunItem[]> {
   const [uw, up] = userWhere('a.user_id', f.userId);
+  const [sw, sp] = inSessions('a.session_id', f);
   const rows = await q.all<ApprovalRow>(`SELECT a.id, a.agent_id, a.user_id, a.session_id, a.tool_name, a.requested_at, s.title, s.project_id, s.agent_id AS s_agent FROM tool_approvals a JOIN chat_sessions s ON s.id = a.session_id
-    WHERE ${uw} AND a.status = 'pending' AND a.run_id IS NULL AND a.requested_at < ? ORDER BY a.requested_at DESC LIMIT ?`, ...up, sqlText(before), limit).catch(() => [] as ApprovalRow[]);
+    WHERE ${uw} AND a.status = 'pending' AND a.run_id IS NULL AND a.requested_at < ?${sw} ORDER BY a.requested_at DESC LIMIT ?`, ...up, sqlText(before), ...sp, limit).catch(() => [] as ApprovalRow[]);
   return rows.map((r): RunItem => {
     const agentId = r.agent_id ?? r.s_agent;
     return {
@@ -254,8 +261,9 @@ async function handoffRows(f: ListFilter, states: RunState[], before: number, li
   const db = states.flatMap((s) => HANDOFF_DB[s]);
   if (!db.length || f.projectId) return [];
   const [uw, up] = userWhere('owner_id', f.userId);
-  const rows = await q.all<HandoffRow>(`SELECT id, owner_id, session_id, coordinator_id, agent_id, model, status, created_at, ended_at, parent_run_id FROM team_delegation_results WHERE ${uw} AND status IN (${db.map(() => '?').join(',')}) AND created_at < ?${f.agentId ? ' AND agent_id = ?' : ''} ORDER BY created_at DESC LIMIT ?`,
-    ...up, ...db, sqlText(before), ...(f.agentId ? [f.agentId] : []), limit).catch(() => [] as HandoffRow[]);
+  const [sw, sp] = inSessions('session_id', f);
+  const rows = await q.all<HandoffRow>(`SELECT id, owner_id, session_id, coordinator_id, agent_id, model, status, created_at, ended_at, parent_run_id FROM team_delegation_results WHERE ${uw} AND status IN (${db.map(() => '?').join(',')}) AND created_at < ?${f.agentId ? ' AND agent_id = ?' : ''}${sw} ORDER BY created_at DESC LIMIT ?`,
+    ...up, ...db, sqlText(before), ...(f.agentId ? [f.agentId] : []), ...sp, limit).catch(() => [] as HandoffRow[]);
   return rows.map((r) => handoffItem(r, n));
 }
 

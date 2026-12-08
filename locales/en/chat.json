@@ -126,7 +126,6 @@
   "addToBoard": "Add to board",
   "addToBoardB": "Add to board (⌘B)",
   "now": "Now",
-  "alsoRunningInThisChat": "Also running in this chat",
   "open": "Open",
   "stop": "Stop {name}",
   "doneInThisChat": "Done in this chat · {length}",
@@ -378,5 +377,15 @@
   "liveSearchingTheWeb": "Searching the web",
   "liveAnswering": "Answering",
   "liveThinking": "Thinking",
-  "sessionTitle": "Session"
+  "sessionTitle": "Session",
+  "runningNow": "Running now",
+  "openTheRunsOfThis": "Open the runs of this chat in Runs",
+  "runsFinished_one": "{count} finished",
+  "runsFinished_other": "{count} finished",
+  "runsFailed_one": "{count} failed",
+  "runsFailed_other": "{count} failed",
+  "notesSavedFromThisChat_one": "Saved {count} note from this chat",
+  "notesSavedFromThisChat_other": "Saved {count} notes from this chat",
+  "waitsForYou": "Waits for you",
+  "check": "Check"
 }

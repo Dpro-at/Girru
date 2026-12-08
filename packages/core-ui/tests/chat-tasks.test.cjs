@@ -54,7 +54,7 @@ test('the tab: Now with steps, a selected step, Done folded, sessions from this 
   const fromSession = { id: 'x1', chatId: 'c2', from: 'Release notes', title: 'Write the notes', who: 'Writer', state: 'working', steps: [{ title: 'Read PRs', status: 'done' }, { title: 'Group', status: 'active' }], done: 1, total: 2 };
   const { container } = await mount(t, React.createElement(ChatTasksPanel, { tasks: [...own, fromSession], onGoTo: id => went.push(id), onDraft: d => drafts.push(d), onStop: () => stopped++ }));
   const groups = [...container.querySelectorAll('.tasks-group')].map(g => g.textContent);
-  assert.deepEqual(groups, ['Now', 'Also running in this chat', 'Done in this chat · 1']);
+  assert.deepEqual(groups, ['Now', 'Running now', 'Done in this chat · 1']);
   assert.equal(container.querySelector('details.tasks-done').open, false, 'finished tasks are folded (D4)');
   assert.match(container.textContent, /From Release notes · Write the notes/);
   const steps = container.querySelectorAll('.task-card[data-open] .task-steps li');
@@ -95,4 +95,37 @@ test('wiring: Details · Tasks · Changes · Files, ⌥⌘T, no list above the b
   assert.match(v, /board=\{cardsCtl \? <ChatCards /);
   assert.match(v, /if \(!lastReply \|\| lastReply\.status !== 'running'\) return;/);
   assert.match(v, /dot: pane !== 'tasks' && tasksBusy/, 'D1: a dot, never a switch');
+});
+
+// CHAT-BG-01 / MEM-SIDE-01 (board CH15): Running now (renamed, same Stop), one quiet "N finished · M failed" line that
+// opens Runs for this chat, and the chat's memory work; empty parts hide.
+test('Running now, the ended line and the memory part', async t => {
+  let opened = 0, stopped = '', checked = 0;
+  const { container } = await mount(t, React.createElement(ChatTasksPanel, { tasks: [],
+    running: [{ id: 'chat:r1', name: 'Cameron', about: 'board card · Chat texts', icon: 'board', onStop: () => { stopped = 'chat:r1'; } }],
+    ended: { finished: 3, failed: 1, onOpen: () => { opened++; } },
+    memory: { learned: 2, waiting: [{ id: 'm1', text: 'Bailey reviews every German part' }], onCheck: () => { checked++; } } }));
+  const text = container.textContent;
+  assert.match(text, /Running now/); assert.doesNotMatch(text, /Also running/);
+  assert.match(text, /Cameron · board card · Chat texts/);
+  assert.match(text, /3 finished · 1 failed/);
+  assert.match(text, /Saved 2 notes from this chat/);
+  assert.match(text, /Waits for you: “Bailey reviews every German part”/);
+  await act(async () => { button(container, '3 finished').click(); });
+  await act(async () => { button(container, 'Check').click(); });
+  await act(async () => { container.querySelector('.task-running .row-tool').click(); });
+  assert.deepEqual([opened, checked, stopped], [1, 1, 'chat:r1']);
+});
+
+test('nothing ran and nothing learned: the parts stay hidden', async t => {
+  const { container } = await mount(t, React.createElement(ChatTasksPanel, { tasks: [], running: [], ended: { finished: 0, failed: 0 }, memory: { learned: 0, waiting: [] } }));
+  assert.doesNotMatch(container.textContent, /Running now|finished|Memory/);
+});
+
+// CHAT-AUTO-LINE-01: a turn Girru started by itself reads as a quiet line, never as the owner's words.
+test('automatic turns get plain words', () => {
+  const { autoLineText } = require('../src/ChatView.tsx');
+  assert.equal(autoLineText('Continue with the next open step of your plan.'), 'Continued by itself');
+  assert.match(autoLineText('The session with id abc ended. Read its result with session_read'), /A session it started finished/);
+  assert.match(autoLineText('The board card with id c1, started by itself, finished its run'), /A board card finished/);
 });
