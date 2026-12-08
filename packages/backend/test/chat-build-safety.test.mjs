@@ -508,16 +508,35 @@ test('Auto continuation stops at once on Stop, waits for an approval card, and n
 });
 
 test('Auto continuation is capped at AUTO_CONTINUE_MAX turns in a row', async () => {
-  const { AUTO_CONTINUE_MAX } = await import(join(backendDir, 'src/api/routes/chat-conversations.ts'));
+  const { AUTO_CONTINUE_MAX, setAutoStuckLimit } = await import(join(backendDir, 'src/api/routes/chat-conversations.ts'));
+  // The mock model is shared with background calls, so a turn may lose its plan call; only the cap is tested here.
+  setAutoStuckLimit(Infinity);
   assert.equal(AUTO_CONTINUE_MAX, 20);
   const c = await newConversation();
   script.length = 0;
+  // Every turn does work (a plan call), so it never counts as stuck.
   for (let i = 0; i <= AUTO_CONTINUE_MAX + 2; i++) script.push(planCall(['done', 'pending']), answer(`Turn ${i}`));
   const runId = rid();
   assert.equal((await call('b-owner', 'POST', `/api/chat/conversations/${c.id}/runs`, { runId, message: 'Never-ending plan' })).statusCode, 202);
   await ended(runId);
-  for (let i = 0; i < 400 && autoRuns(c.id).length < AUTO_CONTINUE_MAX; i++) await new Promise((r) => setTimeout(r, 20));
+  for (let i = 0; i < 4000 && autoRuns(c.id).length < AUTO_CONTINUE_MAX; i++) await new Promise((r) => setTimeout(r, 20));
   await settleChat(c.id);
   assert.equal(autoRuns(c.id).length, AUTO_CONTINUE_MAX);
+  setAutoStuckLimit(2);
+  script.length = 0;
+});
+
+test('Auto continuation stops after two continued turns that did no work and moved no plan step', async () => {
+  const c = await newConversation();
+  script.length = 0;
+  script.push(planCall(['done', 'pending']), answer('Blocked.'));
+  for (let i = 0; i < 6; i++) script.push(answer(`Still blocked ${i}`));
+  const runId = rid();
+  assert.equal((await call('b-owner', 'POST', `/api/chat/conversations/${c.id}/runs`, { runId, message: 'Blocked plan' })).statusCode, 202);
+  await ended(runId);
+  for (let i = 0; i < 300 && autoRuns(c.id).length < 2; i++) await new Promise((r) => setTimeout(r, 20));
+  await new Promise((r) => setTimeout(r, 300));
+  await settleChat(c.id);
+  assert.equal(autoRuns(c.id).length, 2, 'two continuations without progress, then it stops');
   script.length = 0;
 });
