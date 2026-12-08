@@ -302,7 +302,23 @@ are not accepted.
 the existing specialty service. Existing `specialty_apply` is also restricted to
 this management scope. Linked-template changes retain the existing revision,
 impact-confirmation and locked-personality checks. Assignments never grant tools.
-There are no management delete or archive actions.
+
+Team control (TEAM-CONTROL-01, `tasks/team-control.ts`) lets the main agent see
+and manage the team with the same services as the owner's pages:
+
+- `team_admin_read` actions `team_view`, `agent_profile`, `grantable_tools`,
+  `mcp_servers`, `mcp_server`, `mcp_found` (servers found in the owner's other
+  coding apps), `departments`, `department_delete_preview`, `agent_delete_preview`.
+  No secret values are returned: MCP env and header names only.
+- `team_access_apply` (tool grants, permissions), `team_mcp_apply` (add a found
+  server disabled and without secrets, enable with the exact launch line, disable),
+  `team_department_apply` (create, update, merge, delete, move agents and who they
+  report to), `team_agent_delete` (after the delete preview).
+
+Every write waits for the owner's approval of that exact call; grants, MCP and
+delete use the `other` category so no permission mode lifts them. The main agent
+never changes itself or a primary agent and never grants the team-administration
+tools; the owner grants those tools to the main agent on the Permissions page.
 
 Management is offered only to the live primary agent in the owner's own active
 chat, with explicit grants. Delegations, background tasks, sub-agents, archived

@@ -27,7 +27,7 @@ test('the short request view never hides or cuts data before allowing',()=>{cons
 
 test('team management approvals show clear actions and preserve the reviewed draft',()=>{
  const {requestTitle,paramView}=require('../src/ApprovalPage.tsx');
- const titles={team_agent_create:'Create a team agent',team_agent_update:'Update an agent’s settings',team_personality_apply:'Change a personality or its assignment',team_specialty_apply:'Change a specialty or its assignment'};
+ const titles={team_agent_create:'Create a team agent',team_agent_update:'Update an agent’s settings',team_personality_apply:'Change a personality or its assignment',team_specialty_apply:'Change a specialty or its assignment',team_access_apply:'Change an agent’s tools or permissions',team_mcp_apply:'Add or turn on an MCP server',team_department_apply:'Change departments or who reports to whom',team_agent_delete:'Delete an agent permanently'};
  for(const [name,title] of Object.entries(titles))assert.equal(requestTitle(name,'settings'),title);
  const reviewed=paramView({agentId:'fictional-agent',draft:{name:'Design helper',expectedVersion:3}});
  assert.equal(reviewed.complete,true);assert.match(JSON.stringify(reviewed.rows),/Design helper/);assert.match(JSON.stringify(reviewed.rows),/expectedVersion/);
