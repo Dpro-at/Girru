@@ -1,0 +1,17 @@
+{
+  "kindMustBeManualOr": "kind must be manual or before-update",
+  "yourWorkIsAlreadyKept": "Your work is already kept online",
+  "thatIsNotARecovery": "That is not a recovery key. It has 13 groups of 4 letters and numbers.",
+  "thisRecoveryKeyDoesNot": "This recovery key does not open the work on that server.",
+  "noWorkIsKeptOnline": "No work is kept online in that server folder.",
+  "startGirruAgainToFinish": "Start Girru again to finish opening your work.",
+  "chooseYourServer": "Choose your server",
+  "openThisOnTheComputer": "Open this on the computer itself.",
+  "moveOrStandbyAlone": "move or standby, alone",
+  "moveIsTrueForceIs": "move is true; force is true or left out",
+  "keepMustBeHereOr": "keep must be 'here' or 'there'",
+  "onlysendIsTrueWithoutKeep": "onlySend is true, without keep",
+  "yourOtherComputerCouldNot": "Your other computer could not be reached. Try again.",
+  "signInFirst": "Sign in first",
+  "onMustBeTrueOr": "on must be true or false"
+}

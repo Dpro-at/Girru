@@ -11,6 +11,7 @@
 import chalk from 'chalk';
 import { ApiClient } from '../utils/api-client.js';
 import { getFrontendUrl } from '../utils/auth-store.js';
+import { cliText } from '../utils/text.js';
 
 export async function onboardCommand(deps: { log?: (msg: string) => void; client?: ApiClient } = {}): Promise<void> {
   const log = deps.log ?? ((m: string) => console.log(m));
@@ -19,13 +20,13 @@ export async function onboardCommand(deps: { log?: (msg: string) => void; client
 
   const isRunning = await client.isBackendRunning();
   if (!isRunning) {
-    log(chalk.yellow(`\nBackend is not running at ${client.getBaseUrl()}`));
-    log(chalk.gray('Start it with "agent-player start", then run "agent-player onboard" again.\n'));
+    log(chalk.yellow(cliText('cli.backendIsNotRunningAt', { getBaseUrl: String(client.getBaseUrl()) })));
+    log(chalk.gray(cliText('cli.startItWithAgentPlayer')));
     return;
   }
 
-  log(chalk.cyan('\nOnboarding runs in the web wizard:'));
+  log(chalk.cyan(cliText('cli.onboardingRunsInTheWeb')));
   log(chalk.white(`  ${web}/onboarding`));
-  log(chalk.gray(`\nOn a new installation ${web}/setup creates the owner account first.`));
-  log(chalk.gray('Then use "agent-player login" to sign in from the terminal.\n'));
+  log(chalk.gray(cliText('cli.onANewInstallationSetup', { web: String(web) })));
+  log(chalk.gray(cliText('cli.thenUseAgentPlayerLogin')));
 }

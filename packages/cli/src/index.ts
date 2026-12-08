@@ -8,6 +8,7 @@
 
 import { Command } from 'commander';
 import chalk from 'chalk';
+import { cliText } from './utils/text.js';
 
 // Commands are loaded on demand, so a command whose optional packages are
 // missing (e.g. table output) does not break start/stop/status/doctor.
@@ -33,20 +34,20 @@ const program = new Command();
 
 program
   .name('agent-player')
-  .description('Girru - Your personal AI assistant')
+  .description(cliText('cli.girruYourPersonalAiAssistant'))
   .version('0.1.0');
 
 // Essential Commands
 program
   .command('onboard')
-  .description('First-time setup (opens the web onboarding wizard)')
+  .description(cliText('cli.firstTimeSetupOpensThe'))
   .action(async () => (await load_onboardCommand())());
 
 program
   .command('login')
-  .description('Sign in to the backend (email + password); the session is saved privately')
-  .option('-e, --email <email>', 'Account email')
-  .option('-u, --url <url>', 'Backend URL (default http://127.0.0.1:41522)')
+  .description(cliText('cli.signInToTheBackend'))
+  .option('-e, --email <email>', cliText('cli.accountEmail'))
+  .option('-u, --url <url>', cliText('cli.backendUrlDefaultHttp127'))
   .action(async (options: { email?: string; url?: string }) => {
     const ok = await (await load_loginCommand())(options);
     if (!ok) process.exitCode = 1;
@@ -54,73 +55,73 @@ program
 
 program
   .command('logout')
-  .description('Sign out and remove the saved session')
+  .description(cliText('cli.signOutAndRemoveThe'))
   .action(async () => {
     await (await load_logoutCommand())();
   });
 
 program
   .command('setup')
-  .description('Prepare this install: data folders (0700), generated secrets (0600), record the install folder')
+  .description(cliText('cli.prepareThisInstallDataFolders'))
   .action(async () => {
     process.exitCode = (await load_setupCommand())();
   });
 
 program
   .command('start')
-  .description('Start the backend and web UI together on 127.0.0.1 (works from any folder)')
-  .option('-d, --daemon', 'Run in the background (log in .data/logs/agent-player.log)')
-  .option('--dev', 'Run from source (no build needed; no file watcher)')
+  .description(cliText('cli.startTheBackendAndWeb'))
+  .option('-d, --daemon', cliText('cli.runInTheBackgroundLog'))
+  .option('--dev', cliText('cli.runFromSourceNoBuild'))
   .action(async (options: { daemon?: boolean; dev?: boolean }) => {
     process.exitCode = await (await load_startCommand())(options);
   });
 
 program
   .command('stop')
-  .description('Stop the backend and web UI started by "agent-player start"')
-  .option('--force', 'Send SIGKILL instead of SIGTERM')
+  .description(cliText('cli.stopTheBackendAndWeb'))
+  .option('--force', cliText('cli.sendSigkillInsteadOfSigterm'))
   .action(async (options: { force?: boolean }) => {
     process.exitCode = await (await load_stopCommand())(options);
   });
 
 program
   .command('status')
-  .description('Show whether the backend and web UI are running and answering')
-  .option('--json', 'Machine-readable output')
+  .description(cliText('cli.showWhetherTheBackendAnd'))
+  .option('--json', cliText('cli.machineReadableOutput'))
   .action(async (options: { json?: boolean }) => {
     process.exitCode = await (await load_statusCommand())(options);
   });
 
 const service = program
   .command('service')
-  .description('Background service (launchd / systemd user unit)');
+  .description(cliText('cli.backgroundServiceLaunchdSystemdUser'));
 
 service
   .command('print')
-  .description('Print a launchd plist (macOS) or systemd user unit (Linux); installs nothing')
-  .option('--platform <name>', 'macos or linux (default: this system)')
+  .description(cliText('cli.printALaunchdPlistMacos'))
+  .option('--platform <name>', cliText('cli.macosOrLinuxDefaultThis'))
   .action(async (options: { platform?: string }) => {
     process.exitCode = (await load_servicePrintCommand())(options);
   });
 
 program
   .command('chat')
-  .description('Quick chat with your agent')
-  .argument('[message]', 'Message to send')
+  .description(cliText('cli.quickChatWithYourAgent'))
+  .argument('[message]', cliText('cli.messageToSend'))
   .action(async (message?: string) => (await load_chatCommand())(message));
 
 program
   .command('import')
-  .description('Safely import selected Markdown/text files (e.g. assistant exports) as memory proposals: secrets are redacted, you review before anything is saved')
-  .argument('[files...]', 'Files to import (only these are read)')
-  .option('--from <source>', 'Where the files come from: claude-code, codex, chatgpt or text (default text)')
-  .option('--drawer <drawer>', 'Put every item in this drawer, e.g. project:<slug>, owner, experience')
-  .option('--dry-run', 'Show the redacted preview summary, then discard it')
-  .option('-r, --recursive', 'Also read text files inside named folders (same filters, no symlinks)')
-  .option('-y, --yes', 'Do not ask for confirmation')
-  .option('--redact-emails', 'Also redact e-mail addresses (default: your owner setting)')
-  .option('--redact-phones', 'Also redact phone numbers (default: your owner setting)')
-  .option('--rollback <batch>', 'Undo an import: discard its preview or remove its pending proposals')
+  .description(cliText('cli.safelyImportSelectedMarkdownText'))
+  .argument('[files...]', cliText('cli.filesToImportOnlyThese'))
+  .option('--from <source>', cliText('cli.whereTheFilesComeFrom'))
+  .option('--drawer <drawer>', cliText('cli.putEveryItemInThis', { slug: '<slug>' }))
+  .option('--dry-run', cliText('cli.showTheRedactedPreviewSummary'))
+  .option('-r, --recursive', cliText('cli.alsoReadTextFilesInside'))
+  .option('-y, --yes', cliText('cli.doNotAskForConfirmation'))
+  .option('--redact-emails', cliText('cli.alsoRedactEMailAddresses'))
+  .option('--redact-phones', cliText('cli.alsoRedactPhoneNumbersDefault'))
+  .option('--rollback <batch>', cliText('cli.undoAnImportDiscardIts'))
   .addHelpText('after', `
 Only the files you name are read; nothing in ~/.claude, ~/.codex or other folders is searched.
   claude-code  e.g. a CLAUDE.md or memory .md file you choose
@@ -132,10 +133,10 @@ Only the files you name are read; nothing in ~/.claude, ~/.codex or other folder
 
 program
   .command('update')
-  .description('Update a git checkout install: backup, fast-forward, migrate, health check; rolls back automatically on failure')
-  .option('--to <ref>', 'Target ref already present locally (default: the branch upstream)')
-  .option('--fetch', 'Download from the remote first (git fetch; uses the network)')
-  .option('--stop', 'Stop a running Girru first instead of refusing')
+  .description(cliText('cli.updateAGitCheckoutInstall'))
+  .option('--to <ref>', cliText('cli.targetRefAlreadyPresentLocally'))
+  .option('--fetch', cliText('cli.downloadFromTheRemoteFirst'))
+  .option('--stop', cliText('cli.stopARunningGirruFirst'))
   .addHelpText('after', `
 Backups go to packages/backend/.data/backups/update-<time>/ (0700, files 0600) and are never deleted.
 Without --fetch nothing is downloaded.`)
@@ -145,20 +146,20 @@ Without --fetch nothing is downloaded.`)
 
 program
   .command('uninstall')
-  .description('Remove the service unit, run/log files, CLI token and built output (dry run unless --apply); data is kept')
-  .option('--dry-run', 'Only list what would be removed (the default)')
-  .option('--apply', 'Really remove the listed items')
-  .option('--delete-data', 'Also delete data (databases, secrets, memories, uploads, backups); asks you to type DELETE MY DATA')
-  .option('--stop', 'Stop a running Girru first (with --apply)')
+  .description(cliText('cli.removeTheServiceUnitRun'))
+  .option('--dry-run', cliText('cli.onlyListWhatWouldBe'))
+  .option('--apply', cliText('cli.reallyRemoveTheListedItems'))
+  .option('--delete-data', cliText('cli.alsoDeleteDataDatabasesSecrets'))
+  .option('--stop', cliText('cli.stopARunningGirruFirst2'))
   .action(async (options: { dryRun?: boolean; apply?: boolean; deleteData?: boolean; stop?: boolean }) => {
     process.exitCode = await (await load_uninstallCommand())(options);
   });
 
 program
   .command('doctor')
-  .description('Check the install (local only); --fix repairs permissions, folders and missing secrets')
-  .option('--fix', 'Apply safe local fixes (chmod, create folders, generate missing secrets)')
-  .option('--json', 'Machine-readable output')
+  .description(cliText('cli.checkTheInstallLocalOnly'))
+  .option('--fix', cliText('cli.applySafeLocalFixesChmod'))
+  .option('--json', cliText('cli.machineReadableOutput'))
   .action(async (options: { fix?: boolean; json?: boolean }) => {
     process.exitCode = await (await load_doctorCommand())(options);
   });
@@ -166,39 +167,39 @@ program
 // Skills Management
 const skills = program
   .command('skills')
-  .description('Manage skills');
+  .description(cliText('cli.manageSkills'));
 
 skills
   .command('list')
-  .description('List installed skills')
+  .description(cliText('cli.listInstalledSkills'))
   .action(async () => {
     await (await load_skillsCommand())('list');
   });
 
 skills
   .command('install <name>')
-  .description('Install a skill')
+  .description(cliText('cli.installASkill'))
   .action(async (name: string) => {
     await (await load_skillsCommand())('install', name);
   });
 
 skills
   .command('remove <name>')
-  .description('Remove a skill')
+  .description(cliText('cli.removeASkill'))
   .action(async (name: string) => {
     await (await load_skillsCommand())('remove', name);
   });
 
 skills
   .command('enable <name>')
-  .description('Enable a skill')
+  .description(cliText('cli.enableASkill'))
   .action(async (name: string) => {
     await (await load_skillsCommand())('enable', name);
   });
 
 skills
   .command('disable <name>')
-  .description('Disable a skill')
+  .description(cliText('cli.disableASkill'))
   .action(async (name: string) => {
     await (await load_skillsCommand())('disable', name);
   });
@@ -206,32 +207,32 @@ skills
 // Channels Management
 const channels = program
   .command('channels')
-  .description('Manage messaging channels');
+  .description(cliText('cli.manageMessagingChannels'));
 
 channels
   .command('list')
-  .description('List all channels')
+  .description(cliText('cli.listAllChannels'))
   .action(async () => {
     await (await load_channelsCommand())('list');
   });
 
 channels
   .command('connect <id>')
-  .description('Connect a channel')
+  .description(cliText('cli.connectAChannel'))
   .action(async (id: string) => {
     await (await load_channelsCommand())('connect', id);
   });
 
 channels
   .command('disconnect <id>')
-  .description('Disconnect a channel')
+  .description(cliText('cli.disconnectAChannel'))
   .action(async (id: string) => {
     await (await load_channelsCommand())('disconnect', id);
   });
 
 channels
   .command('status')
-  .description('Show channels status')
+  .description(cliText('cli.showChannelsStatus'))
   .action(async () => {
     await (await load_channelsCommand())('status');
   });
@@ -239,32 +240,32 @@ channels
 // Jobs Management
 const jobs = program
   .command('jobs')
-  .description('Manage scheduled jobs');
+  .description(cliText('cli.manageScheduledJobs'));
 
 jobs
   .command('list')
-  .description('List all jobs')
+  .description(cliText('cli.listAllJobs'))
   .action(async () => {
     await (await load_jobsCommand())('list');
   });
 
 jobs
   .command('create')
-  .description('Create a new job')
+  .description(cliText('cli.createANewJob'))
   .action(async () => {
     await (await load_jobsCommand())('create');
   });
 
 jobs
   .command('run <id>')
-  .description('Run a job now')
+  .description(cliText('cli.runAJobNow'))
   .action(async (id: string) => {
     await (await load_jobsCommand())('run', id);
   });
 
 jobs
   .command('delete <id>')
-  .description('Delete a job')
+  .description(cliText('cli.deleteAJob'))
   .action(async (id: string) => {
     await (await load_jobsCommand())('delete', id);
   });
@@ -272,25 +273,25 @@ jobs
 // Configuration
 const config = program
   .command('config')
-  .description('Manage configuration');
+  .description(cliText('cli.manageConfiguration'));
 
 config
   .command('show')
-  .description('Show current config')
+  .description(cliText('cli.showCurrentConfig'))
   .action(async () => {
     await (await load_configCommand())('show');
   });
 
 config
   .command('set <key> <value>')
-  .description('Set config value')
+  .description(cliText('cli.setConfigValue'))
   .action(async (key: string, value: string) => {
     await (await load_configCommand())('set', key, value);
   });
 
 config
   .command('reset')
-  .description('Reset to defaults')
+  .description(cliText('cli.resetToDefaults'))
   .action(async () => {
     await (await load_configCommand())('reset');
   });
@@ -304,11 +305,11 @@ try {
   if (err.code === 'commander.helpDisplayed') {
     process.exit(0);
   } else if (err.code === 'commander.unknownCommand') {
-    console.error(chalk.red(`\n❌ Unknown command: ${err.message}\n`));
-    console.log(chalk.gray('Run "agent-player --help" for available commands\n'));
+    console.error(chalk.red(cliText('cli.unknownCommand', { message: String(err.message) })));
+    console.log(chalk.gray(cliText('cli.runAgentPlayerHelpFor')));
     process.exit(1);
   } else {
-    console.error(chalk.red(`\n❌ Error: ${err.message}\n`));
+    console.error(chalk.red(cliText('cli.error', { message: String(err.message) })));
     process.exit(1);
   }
 }

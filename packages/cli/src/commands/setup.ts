@@ -16,6 +16,7 @@ import path from 'path';
 import { findInstall, findRootAbove, pathsFor, recordInstallRoot, NOT_FOUND_MESSAGE, type InstallPaths } from '../utils/install-root.js';
 import { addMissingSecrets, inspectSecrets, readInstallDotenv } from '../utils/secrets-file.js';
 import { backendDataDir, offerSetupToken, type OfferDeps } from '../utils/setup-token.js';
+import { cliText } from '../utils/text.js';
 
 export function setupCommand(
   deps: { paths?: InstallPaths | null; log?: (m: string) => void; env?: NodeJS.ProcessEnv; cwd?: string; configDir?: string; terminal?: OfferDeps['terminal'] } = {},
@@ -38,17 +39,17 @@ export function setupCommand(
   const bad = statuses.filter((s) => s.state === 'placeholder' || s.state === 'bad-format');
   if (bad.length > 0) {
     for (const s of bad) {
-      log(chalk.red(`${s.name} (${s.source}) is ${s.state === 'placeholder' ? 'a known placeholder' : 'in the wrong format'}. Remove it so a new one is generated, or set a real random value.`));
+      log(chalk.red(cliText('cli.isRemoveItSoA', { name: String(s.name), source: String(s.source), value: String(s.state === 'placeholder' ? 'a known placeholder' : 'in the wrong format') })));
     }
     return 1;
   }
   const added = addMissingSecrets(paths.dataDir, statuses.filter((s) => s.state === 'missing').map((s) => s.name));
   const file = path.join(paths.dataDir, 'secrets.env');
-  if (added.length) log(chalk.green(`Generated ${added.join(', ')} in ${file} (values not shown).`));
-  else log(chalk.gray('All required secrets are already set.'));
+  if (added.length) log(chalk.green(cliText('cli.generatedInValuesNotShown', { join: String(added.join(', ')), file: String(file) })));
+  else log(chalk.gray(cliText('cli.allRequiredSecretsAreAlready')));
   const record = recordInstallRoot(paths.root, deps.configDir);
-  log(chalk.gray(`Install folder recorded in ${record}: ${paths.root}`));
+  log(chalk.gray(cliText('cli.installFolderRecordedIn', { record: String(record), root: String(paths.root) })));
   offerSetupToken({ dataDir: backendDataDir(paths.dataDir, deps.env ?? process.env), log, terminal: deps.terminal });
-  log('Next: agent-player start   (or: agent-player doctor)');
+  log(cliText('cli.nextAgentPlayerStartOr'));
   return 0;
 }

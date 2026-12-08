@@ -1,0 +1,22 @@
+{
+  "avatarNotFound": "Avatar not found",
+  "useridIsRequired": "userId is required",
+  "textIsRequired": "text is required",
+  "audioFileNotFoundAfter": "Audio file not found after TTS",
+  "audioFileNotFound": "Audio file not found",
+  "noFileProvided": "No file provided",
+  "onlyImageFilesAreAllowed": "Only image files are allowed",
+  "invalidFilename": "Invalid filename",
+  "notFound": "Not found",
+  "failedToServeLogo": "Failed to serve logo",
+  "glburlIsRequired": "glbUrl is required",
+  "onlyGlbGltfOrFbx": "Only .glb, .gltf, or .fbx files are allowed",
+  "alreadyLocal": "Already local",
+  "noRemoteUrlToDownload": "No remote URL to download",
+  "avatarModelCouldNotBe": "Avatar model could not be downloaded from this URL",
+  "glburlMustBeAString": "glbUrl must be a string",
+  "unsupportedFileType": "Unsupported file type: {ext}",
+  "onlyGlbOrFbxAnimation": "Only .glb or .fbx animation files are allowed",
+  "animationNotFound": "Animation not found",
+  "noAudioFileProvided": "No audio file provided"
+}

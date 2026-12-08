@@ -11,6 +11,7 @@ import chalk from 'chalk';
 import { ApiClient } from '../utils/api-client.js';
 import { clearSession, getBackendUrl, readSession, saveSession } from '../utils/auth-store.js';
 import { ask, askHidden } from '../utils/prompt.js';
+import { cliText } from '../utils/text.js';
 
 export interface LoginDeps {
   ask?: (q: string) => Promise<string>;
@@ -28,12 +29,12 @@ export async function loginCommand(
 
   const email = (options.email || (await (deps.ask ?? ask)('Email: '))).trim();
   if (!email) {
-    log(chalk.red('Email is required'));
+    log(chalk.red(cliText('cli.emailIsRequired')));
     return false;
   }
   const password = await (deps.askHidden ?? askHidden)('Password: ');
   if (!password) {
-    log(chalk.red('Password is required'));
+    log(chalk.red(cliText('cli.passwordIsRequired')));
     return false;
   }
 
@@ -41,11 +42,11 @@ export async function loginCommand(
     const { token, user } = await client.login(email, password);
     const file = saveSession(token, backendUrl, email);
     const who = user?.username || user?.email || email;
-    log(chalk.green(`Signed in as ${who} at ${backendUrl}`));
-    log(chalk.gray(`Session saved to ${file}`));
+    log(chalk.green(cliText('cli.signedInAsAt', { who: String(who), backendUrl: String(backendUrl) })));
+    log(chalk.gray(cliText('cli.sessionSavedTo', { file: String(file) })));
     return true;
   } catch (err: any) {
-    log(chalk.red(err?.message || 'Login failed'));
+    log(chalk.red(err?.message || cliText('cli.loginFailed')));
     return false;
   }
 }
@@ -54,7 +55,7 @@ export async function logoutCommand(deps: { log?: (msg: string) => void } = {}):
   const log = deps.log ?? ((m: string) => console.log(m));
   const session = readSession();
   if (!session) {
-    log(chalk.gray('Not signed in'));
+    log(chalk.gray(cliText('cli.notSignedIn')));
     return true;
   }
 
@@ -65,10 +66,10 @@ export async function logoutCommand(deps: { log?: (msg: string) => void } = {}):
     // 401: the session had already ended. Otherwise the backend is unreachable;
     // the local token is still removed.
     endedOnServer = err?.status === 401;
-    if (!endedOnServer) log(chalk.yellow(`Could not end the session at the backend: ${err?.message}`));
+    if (!endedOnServer) log(chalk.yellow(cliText('cli.couldNotEndTheSession', { message: String(err?.message) })));
   }
 
   clearSession();
-  log(chalk.green(endedOnServer ? 'Signed out' : 'Local session removed'));
+  log(chalk.green(endedOnServer ? cliText('cli.signedOut') : cliText('cli.localSessionRemoved')));
   return true;
 }

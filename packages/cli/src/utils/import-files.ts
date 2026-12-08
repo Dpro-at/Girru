@@ -12,6 +12,7 @@
 
 import fs from 'fs';
 import path from 'path';
+import { cliText } from './text.js';
 
 export const MAX_FILES = 20;
 export const MAX_FILE_BYTES = 2 * 1024 * 1024;
@@ -98,21 +99,21 @@ export function selectFiles(paths: string[], options: { recursive?: boolean; cwd
     seen.add(key);
     const reason = deniedLocation(abs) ?? checkName(abs);
     if (reason) { out.skipped.push({ path: p, reason }); return; }
-    if (st.size > MAX_FILE_BYTES) { out.skipped.push({ path: p, reason: 'larger than 2 MiB' }); return; }
-    if (out.files.length >= MAX_FILES) { out.skipped.push({ path: p, reason: `more than ${MAX_FILES} files selected` }); return; }
-    if (total + st.size > MAX_TOTAL_BYTES) { out.skipped.push({ path: p, reason: 'the selection would exceed 10 MiB in total' }); return; }
+    if (st.size > MAX_FILE_BYTES) { out.skipped.push({ path: p, reason: cliText('cli.largerThan2Mib') }); return; }
+    if (out.files.length >= MAX_FILES) { out.skipped.push({ path: p, reason: cliText('cli.moreThanFilesSelected', { MAX_FILES: String(MAX_FILES) }) }); return; }
+    if (total + st.size > MAX_TOTAL_BYTES) { out.skipped.push({ path: p, reason: cliText('cli.theSelectionWouldExceed10') }); return; }
     try {
       const bytes = readChecked(abs, st);
       total += bytes.length;
       out.files.push({ path: p, name: path.basename(abs), bytes });
     } catch (err: any) {
-      out.skipped.push({ path: p, reason: err?.code === 'ELOOP' ? 'symbolic link (not followed)' : `cannot read: ${err?.message || 'error'}` });
+      out.skipped.push({ path: p, reason: err?.code === 'ELOOP' ? cliText('cli.symbolicLinkNotFollowed') : cliText('cli.cannotRead', { error: String(err?.message || 'error') }) });
     }
   };
 
   const walk = (dir: string, depth: number) => {
     let entries: fs.Dirent[];
-    try { entries = fs.readdirSync(path.resolve(cwd, dir), { withFileTypes: true }); } catch { out.skipped.push({ path: dir, reason: 'cannot read folder' }); return; }
+    try { entries = fs.readdirSync(path.resolve(cwd, dir), { withFileTypes: true }); } catch { out.skipped.push({ path: dir, reason: cliText('cli.cannotReadFolder') }); return; }
     entries.sort((a, b) => a.name.localeCompare(b.name));
     for (const e of entries) {
       const p = path.join(dir, e.name);
@@ -130,16 +131,16 @@ export function selectFiles(paths: string[], options: { recursive?: boolean; cwd
 
   for (const p of paths) {
     let st: fs.Stats;
-    try { st = fs.lstatSync(path.resolve(cwd, p)); } catch { out.skipped.push({ path: p, reason: 'not found' }); continue; }
-    if (st.isSymbolicLink()) { out.skipped.push({ path: p, reason: 'symbolic link (not followed)' }); continue; }
+    try { st = fs.lstatSync(path.resolve(cwd, p)); } catch { out.skipped.push({ path: p, reason: cliText('cli.notFound') }); continue; }
+    if (st.isSymbolicLink()) { out.skipped.push({ path: p, reason: cliText('cli.symbolicLinkNotFollowed') }); continue; }
     if (st.isDirectory()) {
-      if (!options.recursive) { out.skipped.push({ path: p, reason: 'is a folder (add --recursive to import its text files)' }); continue; }
+      if (!options.recursive) { out.skipped.push({ path: p, reason: cliText('cli.isAFolderAddRecursive') }); continue; }
       const loc = deniedLocation(path.resolve(cwd, p));
       if (loc) { out.skipped.push({ path: p, reason: loc }); continue; }
       walk(p, 1);
       continue;
     }
-    if (!st.isFile()) { out.skipped.push({ path: p, reason: 'not a regular file' }); continue; }
+    if (!st.isFile()) { out.skipped.push({ path: p, reason: cliText('cli.notARegularFile') }); continue; }
     addFile(p, st);
   }
   return out;

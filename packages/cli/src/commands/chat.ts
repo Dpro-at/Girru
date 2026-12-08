@@ -9,6 +9,7 @@ import chalk from 'chalk';
 import { ask } from '../utils/prompt.js';
 import { getApiClient } from '../utils/api-client.js';
 import { error, success } from '../utils/formatting.js';
+import { cliText } from '../utils/text.js';
 
 export async function chatCommand(initialMessage?: string): Promise<void> {
   const client = getApiClient();
@@ -16,8 +17,8 @@ export async function chatCommand(initialMessage?: string): Promise<void> {
   // Check if backend is running
   const isRunning = await client.isBackendRunning();
   if (!isRunning) {
-    error('Backend is not running');
-    console.log(chalk.gray('Run "agent-player start" to start the backend\n'));
+    error(cliText('cli.backendIsNotRunning'));
+    console.log(chalk.gray(cliText('cli.runAgentPlayerStartTo')));
     process.exitCode = 1;
     return;
   }
@@ -30,7 +31,7 @@ export async function chatCommand(initialMessage?: string): Promise<void> {
   }
 
   if (!message || message.trim().length === 0) {
-    error('Please provide a message');
+    error(cliText('cli.pleaseProvideAMessage'));
     process.exitCode = 1;
     return;
   }
@@ -42,12 +43,12 @@ export async function chatCommand(initialMessage?: string): Promise<void> {
     const reply = await client.sendMessage(message);
     spinner.stop();
 
-    console.log(chalk.bold.cyan('\n🤖 Agent:'));
-    console.log(chalk.white(reply || 'No response'));
+    console.log(chalk.bold.cyan(cliText('cli.agent')));
+    console.log(chalk.white(reply || cliText('cli.noResponse')));
     console.log();
 
   } catch (err: any) {
-    spinner.fail('Failed to send message');
+    spinner.fail(cliText('cli.failedToSendMessage'));
     error(err.message);
     process.exitCode = 1;
   }

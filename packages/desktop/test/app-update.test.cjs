@@ -74,7 +74,8 @@ for(const [name,opts,re] of [['a download that does not match its checksum',{sum
 test('the app page asks only from the main window; installing is confirmed by the app',()=>{
  const main=fs.readFileSync(path.join(__dirname,'../src/main.cjs'),'utf8');
  for(const ch of ['dpro:app-update-state','dpro:app-update-check','dpro:app-update-install','dpro:app-update-page'])assert.match(main,new RegExp(`ipcMain\\.handle\\('${ch}', (async )?event => \\{?\\s*(if \\()?!?fromAppPage\\(event\\)`),ch);
- assert.match(main,/showMessageBox\(mainWindow, \{ type: 'question', message: `Back up and update to Girru/);
+ assert.match(main,/showMessageBox\(mainWindow, \{ type: 'question', message: desktopText\('desktop\.backUpAndUpdateTo', \{ v: String\(v\) \}\)/);
+ assert.equal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','..','..','locales','en','desktop.json'),'utf8')).backUpAndUpdateTo,'Back up and update to Girru {v}?');
  assert.match(main,/if \(!app\.isPackaged \|\| updater\) return;/,'only the installed app looks for updates');
  const preload=fs.readFileSync(path.join(__dirname,'../src/preload.cjs'),'utf8');
  assert.match(preload,/appUpdate: \{/);assert.doesNotMatch(preload,/appUpdate:[\s\S]{0,600}(url|path|file)\s*=>/,'the page never passes a URL or a path');

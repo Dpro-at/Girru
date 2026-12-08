@@ -6,6 +6,7 @@ import ora from 'ora';
 import * as prompts from '@clack/prompts';
 import { getApiClient } from '../utils/api-client.js';
 import { success, error, header, createTable, formatDate } from '../utils/formatting.js';
+import { cliText } from '../utils/text.js';
 
 type JobAction = 'list' | 'create' | 'run' | 'delete';
 
@@ -14,7 +15,7 @@ export async function jobsCommand(action: JobAction, jobId?: string): Promise<vo
 
   const isRunning = await client.isBackendRunning();
   if (!isRunning) {
-    error('Backend is not running');
+    error(cliText('cli.backendIsNotRunning'));
     return;
   }
 
@@ -29,7 +30,7 @@ export async function jobsCommand(action: JobAction, jobId?: string): Promise<vo
 
     case 'run':
       if (!jobId) {
-        error('Please provide job ID');
+        error(cliText('cli.pleaseProvideJobId'));
         return;
       }
       await runJob(client, jobId);
@@ -37,7 +38,7 @@ export async function jobsCommand(action: JobAction, jobId?: string): Promise<vo
 
     case 'delete':
       if (!jobId) {
-        error('Please provide job ID');
+        error(cliText('cli.pleaseProvideJobId'));
         return;
       }
       await deleteJob(client, jobId);
@@ -50,10 +51,10 @@ async function listJobs(client: any): Promise<void> {
 
   try {
     const jobs = await client.getJobs();
-    spinner.succeed(`Found ${jobs.length} jobs`);
+    spinner.succeed(cliText('cli.foundJobs', { length: String(jobs.length) }));
 
     if (jobs.length === 0) {
-      console.log('\nNo jobs scheduled\n');
+      console.log(cliText('cli.noJobsScheduled'));
       return;
     }
 
@@ -74,21 +75,21 @@ async function listJobs(client: any): Promise<void> {
     console.log();
 
   } catch (err: any) {
-    spinner.fail('Failed to load jobs');
+    spinner.fail(cliText('cli.failedToLoadJobs'));
     error(err.message);
   }
 }
 
 async function createJob(client: any): Promise<void> {
   const name = await prompts.text({
-    message: 'Job name:',
-    placeholder: 'Daily backup'
+    message: cliText('cli.jobName'),
+    placeholder: cliText('cli.dailyBackup')
   });
 
   if (prompts.isCancel(name)) return;
 
   const schedule = await prompts.text({
-    message: 'Cron schedule:',
+    message: cliText('cli.cronSchedule'),
     placeholder: '0 9 * * *'
   });
 
@@ -104,9 +105,9 @@ async function createJob(client: any): Promise<void> {
       action: { type: 'custom', command: '' }
     });
 
-    spinner.succeed('Job created');
+    spinner.succeed(cliText('cli.jobCreated'));
   } catch (err: any) {
-    spinner.fail('Failed to create job');
+    spinner.fail(cliText('cli.failedToCreateJob'));
     error(err.message);
   }
 }
@@ -116,9 +117,9 @@ async function runJob(client: any, id: string): Promise<void> {
 
   try {
     await client.runJob(id);
-    spinner.succeed('Job executed');
+    spinner.succeed(cliText('cli.jobExecuted'));
   } catch (err: any) {
-    spinner.fail('Failed to run job');
+    spinner.fail(cliText('cli.failedToRunJob'));
     error(err.message);
   }
 }
@@ -128,9 +129,9 @@ async function deleteJob(client: any, id: string): Promise<void> {
 
   try {
     await client.deleteJob(id);
-    spinner.succeed('Job deleted');
+    spinner.succeed(cliText('cli.jobDeleted'));
   } catch (err: any) {
-    spinner.fail('Failed to delete job');
+    spinner.fail(cliText('cli.failedToDeleteJob'));
     error(err.message);
   }
 }

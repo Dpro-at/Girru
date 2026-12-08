@@ -1,0 +1,19 @@
+{
+  "missingCredentials": "Missing credentials",
+  "emailAndPasswordAreRequired": "email and password are required",
+  "tooManyAttempts": "Too many attempts",
+  "tooManyFailedSignIn": "Too many failed sign-in attempts. Please try again in {minutes} minute{value}.",
+  "forbidden": "Forbidden",
+  "thisAccountUsesADefault": "This account uses a default password and is disabled. Reset the password from the CLI.",
+  "tooManyVerificationChallenges": "Too many verification challenges",
+  "signInIsNotAvailable": "Sign-in is not available right now",
+  "unauthorized": "Unauthorized",
+  "missingOrInvalidAuthorizationHeader": "Missing or invalid Authorization header",
+  "sessionExpired": "Session expired",
+  "invalidSession": "Invalid session",
+  "invalidOrExpiredSession": "Invalid or expired session",
+  "missingFields": "Missing fields",
+  "currentpasswordAndNewpasswordAreRequired": "currentPassword and newPassword are required",
+  "weakPassword": "Weak password",
+  "currentPasswordIsIncorrect": "Current password is incorrect"
+}

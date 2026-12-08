@@ -16,6 +16,7 @@ import {
   startProblem, supervise, type ProcessOps, type StartMode,
 } from '../utils/runtime.js';
 import { backendDataDir, offerSetupToken, type OfferDeps } from '../utils/setup-token.js';
+import { cliText } from '../utils/text.js';
 
 export interface StartOptions {
   daemon?: boolean;
@@ -82,20 +83,20 @@ export async function startCommand(options: StartOptions = {}, deps: StartDeps =
     while (Date.now() < until) {
       const lock = readLock(lockFile);
       if (lock && lockIsLive(lock, ops)) {
-        log(chalk.green(`Girru started in the background (pid ${lock.pid}). Web UI: http://${LOOPBACK_HOST}:${FRONTEND_PORT}`));
-        log(chalk.gray(`Log: ${logFile}   Stop: agent-player stop`));
+        log(chalk.green(cliText('cli.girruStartedInTheBackground', { pid: String(lock.pid), LOOPBACK_HOST: String(LOOPBACK_HOST), FRONTEND_PORT: String(FRONTEND_PORT) })));
+        log(chalk.gray(cliText('cli.logStopAgentPlayerStop', { logFile: String(logFile) })));
         return 0;
       }
       await new Promise((r) => setTimeout(r, 100));
     }
-    log(chalk.red(`Girru did not start; see ${logFile}`));
+    log(chalk.red(cliText('cli.girruDidNotStartSee', { logFile: String(logFile) })));
     return 1;
   }
 
-  log(chalk.gray(`Starting Girru (${mode}) from ${paths.root}. Press Ctrl+C to stop.`));
+  log(chalk.gray(cliText('cli.startingGirruFromPressCtrl', { mode: String(mode), root: String(paths.root) })));
   try {
     const code = await supervise({ paths, mode, entry, ops, spawn: deps.spawn, log });
-    log(code === 0 ? chalk.green('Girru stopped') : chalk.red(`Girru stopped (exit code ${code})`));
+    log(code === 0 ? chalk.green(cliText('cli.girruStopped')) : chalk.red(cliText('cli.girruStoppedExitCode', { code: String(code) })));
     return code;
   } catch (err: any) {
     log(chalk.red(err?.message ?? String(err)));

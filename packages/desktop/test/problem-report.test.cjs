@@ -23,7 +23,7 @@ test('the log for a report is the last 10 minutes, newest kept, long lines cut',
 
 test('the Help menu has Report a Problem… with ⌥⌘B, and only the main window may read the log', () => {
   const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.cjs'), 'utf8');
-  assert.match(main, /label: 'Report a Problem…', accelerator: 'Alt\+CmdOrCtrl\+B', click: \(\) => navigate\('report'\)/);
+  assert.match(main, /label: desktopText\('desktop\.reportAProblem'\), accelerator: 'Alt\+CmdOrCtrl\+B', click: \(\) => navigate\('report'\)/);
   assert.match(main, /ipcMain\.handle\('dpro:problem-log', event => \{\n  if \(!fromAppPage\(event\)\) return null;/);
   const preload = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.cjs'), 'utf8');
   assert.match(preload, /'connect', 'report'\]\.includes\(destination\)/);
