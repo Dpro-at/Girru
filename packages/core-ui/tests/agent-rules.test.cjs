@@ -116,5 +116,6 @@ test('INSTR-01: the coding apps home files pass the bridge (read, write, undo; n
   assert.deepEqual(out, { files: { written: true, upToDate: false, canUndo: true, rules: '<!-- x -->\n# Rules', files: [{ app: 'claude-code', label: 'Claude Code', file: '/h/.claude/CLAUDE.md', shown: '~/.claude/CLAUDE.md', action: 'add' }] } });
   const p = fs.readFileSync(path.join(__dirname, '../src/AgentRules.tsx'), 'utf8');
   assert.match(p, /g\.id === 'everywhere' && <span className="rules-group-side">\{globalLink\}/);
-  assert.match(p, /const fromFile = \(r: Rule\) => r\.status === 'suggested' && !r\.suggestedBy && !!r\.reason\?\.startsWith\('From '\)/);
+  assert.match(p, /const fromFile = \(r: Rule\) => r\.status === 'suggested' && r\.source === 'file';/);
+  assert.equal(agentRulesResponse('/api/agent-rules', 200, { rule: { id: 'x', text: 't', source: 'file' } }).rule.source, 'file');
 });

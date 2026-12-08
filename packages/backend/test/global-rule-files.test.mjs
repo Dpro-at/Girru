@@ -75,6 +75,9 @@ test('the owner text becomes suggested rules once, merged across files, never ag
   const { suggestions } = await rules.listRules();
   const go = suggestions.find((s) => s.text.startsWith('Do not start'));
   assert.equal(go.projectId, null); assert.equal(go.reason, 'From ~/.claude/CLAUDE.md and ~/.codex/AGENTS.md');
+  assert.equal(go.source, 'file', 'the server marks where it came from');
+  const fake = await rules.suggestRule({ text: 'An agent pretending to be a file.' }, null, 'From ~/.claude/CLAUDE.md');
+  assert.equal(fake.source, 'agent', 'a reason that starts with "From" never makes a suggestion look like a file');
   assert.equal(suggestions.find((s) => s.text.startsWith('Read the backlog')).projectId, 'p-shop');
   await rules.decideSuggestion(go.id, false);
   assert.equal(await G.suggestFromOwnFiles('g-owner', true), 0, 'nothing is offered twice, dismissed included');

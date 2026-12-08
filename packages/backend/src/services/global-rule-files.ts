@@ -176,10 +176,13 @@ export async function suggestFromOwnFiles(ownerId: string, force = false): Promi
     const hash = createHash('sha256').update(key).digest('hex');
     if (existing.has(norm(f.text)) || await q.one('SELECT hash FROM agent_rule_file_seen WHERE hash = ?', hash)) continue;
     try {
-      await suggestRule({ text: f.text, projectId: f.projectId }, null, `From ${f.from.slice(0, 3).join(' and ')}`);
-      await q.run('INSERT INTO agent_rule_file_seen (hash, seen_at) VALUES (?, ?) ON CONFLICT(hash) DO NOTHING', hash, new Date().toISOString());
+      await suggestRule({ text: f.text, projectId: f.projectId }, null, `From ${f.from.slice(0, 3).join(' and ')}`, 'file');
       offered++;
-    } catch { break; } // 20 suggestions already wait, or the rule was refused: try again later
+    } catch (e) {
+      if (/20 suggestions/.test((e as Error).message)) break; // the owner's queue is full: try again later
+      // Refused (an Outside project, a rule that does not pass the checks): never offered, never retried.
+    }
+    await q.run('INSERT INTO agent_rule_file_seen (hash, seen_at) VALUES (?, ?) ON CONFLICT(hash) DO NOTHING', hash, new Date().toISOString());
   }
   return offered;
 }

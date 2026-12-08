@@ -5,7 +5,7 @@ import type { SessionClient } from './session';
 import { tr } from './i18n';
 
 export type RuleWho = 'all' | 'departments' | 'agents';
-export type Rule = Readonly<{ id: string; text: string; when: string | null; projectId: string | null; who: RuleWho; targets: readonly string[]; paused: boolean; status: 'active' | 'suggested'; source: 'owner' | 'agent' | 'girru'; shipped: boolean; locked: boolean; suggestedBy: string | null; reason: string | null; version: number; createdAt: string; updatedAt: string;
+export type Rule = Readonly<{ id: string; text: string; when: string | null; projectId: string | null; who: RuleWho; targets: readonly string[]; paused: boolean; status: 'active' | 'suggested'; source: 'owner' | 'agent' | 'girru' | 'file'; shipped: boolean; locked: boolean; suggestedBy: string | null; reason: string | null; version: number; createdAt: string; updatedAt: string;
   /** STORE-MAP-01 P2: precedence group, on the list an agent gets when the backend orders by precedence. */
   group?: PrecedenceGroup }>;
 export type RuleVersion = Readonly<{ version: number; text: string; when: string | null; changedAt: string }>;

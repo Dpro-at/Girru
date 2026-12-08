@@ -54,7 +54,7 @@ function rule(r) {
   return {
     id: r.id, text: r.text.slice(0, 2000), when: str(r.when, 300), projectId: str(r.projectId, 64), who: ['all', 'departments', 'agents'].includes(r.who) ? r.who : 'all',
     targets: Array.isArray(r.targets) ? r.targets.filter(t => typeof t === 'string').slice(0, 50) : [], paused: r.paused === true,
-    status: r.status === 'suggested' ? 'suggested' : 'active', source: r.source === 'agent' ? 'agent' : r.source === 'girru' ? 'girru' : 'owner', shipped: r.shipped === true, locked: r.locked === true,
+    status: r.status === 'suggested' ? 'suggested' : 'active', source: r.source === 'agent' ? 'agent' : r.source === 'girru' ? 'girru' : r.source === 'file' ? 'file' : 'owner', shipped: r.shipped === true, locked: r.locked === true,
     suggestedBy: str(r.suggestedBy, 120), reason: str(r.reason, 500), version: Number.isSafeInteger(r.version) ? r.version : 1,
     createdAt: str(r.createdAt, 40) ?? '', updatedAt: str(r.updatedAt, 40) ?? '',
     // STORE-MAP-01 P2: the rule's precedence group, when the backend orders by precedence.
