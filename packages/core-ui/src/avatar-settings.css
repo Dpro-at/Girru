@@ -127,3 +127,23 @@
 .avatar-player .avatar-talk { transition: opacity .15s linear; }
 .avatar-player .avatar-talk-mouth, .avatar-player .avatar-talk-eyes { position: absolute; }
 @media (prefers-reduced-motion: reduce) { .avatar-player .avatar-talk { transition: none; } }
+
+/* AVATAR-PANEL-01 (AV16): the live avatar as a square across the chat's side panel (Details), name and state under it. */
+.panel-avatar { display: grid; justify-items: center; gap: 6px; margin: 8px 12px 10px; }
+.panel-avatar-square { position: relative; inline-size: 100%; max-inline-size: 320px; aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: var(--secondary, rgba(127,127,127,.08)); border: 1px solid var(--border); cursor: pointer; display: grid; place-items: center; }
+.panel-avatar[data-speaking] .panel-avatar-square { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
+.panel-avatar-square > .avatar-face.panel-avatar-face { position: absolute; inset: 0; inline-size: 100% !important; block-size: 100% !important; border-radius: 0; }
+.panel-avatar-chip { position: absolute; inset-block-end: 8px; inset-inline-start: 8px; display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; font-size: 11px; background: color-mix(in srgb, var(--surface) 85%, transparent); color: var(--text); }
+.panel-avatar-chip .dot { inline-size: 6px; block-size: 6px; border-radius: 50%; background: var(--accent); }
+.panel-avatar-open { position: absolute; inset-block-start: 6px; inset-inline-end: 6px; inline-size: 26px; block-size: 26px; min-block-size: 0; padding: 0; display: grid; place-items: center; border: 0; border-radius: 7px; background: color-mix(in srgb, var(--surface) 85%, transparent); color: var(--text); box-shadow: none; opacity: 0; transition: opacity .12s; }
+.app-shell .segmented.panel-avatar-views { position: absolute; inset-block-end: 8px; inset-inline-start: 50%; transform: translateX(-50%); opacity: 0; transition: opacity .12s; background: color-mix(in srgb, var(--secondary) 90%, transparent); }
+[dir="rtl"] .app-shell .segmented.panel-avatar-views { transform: translateX(50%); }
+.panel-avatar-square:hover .panel-avatar-open, .panel-avatar-square:focus-within .panel-avatar-open,
+.app-shell .panel-avatar-square:hover .segmented.panel-avatar-views, .app-shell .panel-avatar-square:focus-within .segmented.panel-avatar-views { opacity: 1; }
+.panel-avatar-square:hover .panel-avatar-chip, .panel-avatar-square:focus-within .panel-avatar-chip { opacity: 0; }
+.panel-avatar-empty { display: grid; justify-items: center; gap: 6px; text-align: center; cursor: default; }
+.panel-avatar-letter { display: grid; place-items: center; inline-size: 56px; block-size: 56px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 24px; font-weight: 600; }
+.panel-avatar-empty small, .panel-avatar-name small { color: var(--muted); font-size: 11.5px; }
+.panel-avatar-name { display: grid; justify-items: center; min-inline-size: 0; max-inline-size: 100%; line-height: 1.3; }
+.panel-avatar-name b { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-inline-size: 100%; }
+@media (prefers-reduced-motion: reduce) { .panel-avatar-open, .app-shell .segmented.panel-avatar-views { transition: none; } }

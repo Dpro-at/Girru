@@ -43,14 +43,28 @@ test('without an avatar the face is the letter; drawing makes no request',()=>{
  assert.match(html,/M/);assert.equal(calls,0,'loading starts after drawing, never during it');
 });
 
-test('the face card shows Main Agent and its state, opens the face on click (AV11); nothing without a Main Agent',()=>{
- const snap=(o)=>({agents:[{id:'main',name:'Main Agent',primary:true}],runId:null,...o});
+test('the panel avatar (AV16) shows the lead big with name and state; hidden = the small face; nothing without an agent',()=>{
+ const {panelAgentId,AVATAR_HIDDEN_KEY}=require('../src/AgentFaceCard.tsx');
+ const snap=(o)=>({agents:[{id:'main',name:'Main Agent',primary:true}],runId:null,conversations:[],...o});
  const controller=s=>({subscribe:()=>()=>{},getSnapshot:()=>s});
  const client={request:async()=>({status:200,body:{current:null}})};
  const html=renderToStaticMarkup(React.createElement(AgentFaceCard,{client,controller:controller(snap()),onAvatarSettings(){}}));
- assert.match(html,/Main Agent/);assert.match(html,/>ready</);assert.match(html,/Open the face/);assert.match(html,/right-click for the menu/);
+ assert.match(html,/class="panel-avatar"/);assert.match(html,/panel-avatar-square/);assert.match(html,/Main Agent/);assert.match(html,/>ready</);assert.match(html,/click to open the avatar view, right-click for the menu/);
+ assert.doesNotMatch(html,/agent-face-card/,'the 32 px face is replaced by the square');
  assert.match(renderToStaticMarkup(React.createElement(AgentFaceCard,{client,controller:controller(snap({runId:'r1'})),onAvatarSettings(){}})),/>working</);
  assert.equal(renderToStaticMarkup(React.createElement(AgentFaceCard,{client,controller:controller(snap({agents:[]})),onAvatarSettings(){}})),'');
+ // Hidden is a view setting of this window: the small face comes back.
+ const store=new Map();globalThis.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+ try{store.set(AVATAR_HIDDEN_KEY,'1');const small=renderToStaticMarkup(React.createElement(AgentFaceCard,{client,controller:controller(snap()),onAvatarSettings(){}}));
+  assert.match(small,/agent-face-card/);assert.doesNotMatch(small,/panel-avatar-square/);}finally{delete globalThis.localStorage;}
+ // Several agents: the speaking one, else the chat's lead, else the primary.
+ const agents=[{id:'main',primary:true},{id:'mira'},{id:'cole'}];
+ assert.equal(panelAgentId(agents,'cole','mira'),'cole');
+ assert.equal(panelAgentId(agents,null,'mira'),'mira');
+ assert.equal(panelAgentId(agents,'stranger',null),'main');
+ assert.equal(panelAgentId([], null, null),null);
+ const lead=renderToStaticMarkup(React.createElement(AgentFaceCard,{client,controller:controller(snap({agents:[{id:'main',name:'Main Agent',primary:true},{id:'mira',name:'Mira'}],activeId:'c1',conversations:[{id:'c1',agentId:'mira'}]})),onAvatarSettings(){}}));
+ assert.match(lead,/aria-label="Mira, ready"/);
 });
 
 test('the face card lives in the chat side panel; the waveform starts the live talk; no grey phone button',()=>{
