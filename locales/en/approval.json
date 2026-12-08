@@ -141,5 +141,9 @@
   "endsInHours_other": "ends in {count} h",
   "stillNeeded_one": "{still} of {count} person still needed",
   "stillNeeded_other": "{still} of {count} people still needed",
-  "enoughPeopleAgreed": "Enough people agreed · the owner decides"
+  "enoughPeopleAgreed": "Enough people agreed · the owner decides",
+  "actionChangeAnAgentsToolsOrPermissions": "Change an agent’s tools or permissions",
+  "actionAddOrTurnOnAnMcpServer": "Add or turn on an MCP server",
+  "actionChangeDepartmentsOrWhoReports": "Change departments or who reports to whom",
+  "actionDeleteAnAgentPermanently": "Delete an agent permanently"
 }
