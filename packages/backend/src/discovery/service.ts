@@ -866,13 +866,13 @@ export async function memorySources(userId: string, memoryIds: string[]): Promis
     // Each table may be missing on a computer that never imported; one missing table never hides the other.
     const links = (await Promise.all([
       viaBatch('SELECT user_id, batch_id, source_id FROM memory_import_batch_sources').catch(() => []),
-      viaBatch('SELECT user_id, batch_id, session_id AS source_id FROM local_agent_imports').catch(() => []),
+      viaBatch('SELECT user_id, batch_id, session_id AS source_id FROM local_agent_imports').catch((e) => { console.warn(`[Discovery] Memory sources not linked: ${e instanceof Error ? e.message.slice(0, 160) : 'unknown'}`); return []; }),
     ])).flat();
     if (links.length) {
       const sourceIds = [...new Set(links.map((l) => l.source_id))];
       const items = await q.all<(typeof rows)[number]>(
         `SELECT item_id, ref, kind, root, state, source_app, source_file, updated_at, hash FROM discovery_items WHERE user_id = ? AND ref IN (${sourceIds.map(() => '?').join(', ')})`, userId, ...sourceIds);
-      const docs = new Map((await documentSources(userId, sourceIds.filter((s) => !items.some((i) => i.ref === s))).catch(() => [])).map((d) => [d.id, d]));
+      const docs = new Map((await documentSources(userId, sourceIds.filter((s) => !items.some((i) => i.ref === s))).catch((e) => { console.warn(`[Discovery] Project files not read: ${e instanceof Error ? e.message.slice(0, 160) : 'unknown'}`); return []; })).map((d) => [d.id, d]));
       const home = os.homedir();
       for (const l of links) {
         if (rows.some((x) => x.ref === l.memory_id) || fromDocs.some((x) => x.memoryId === l.memory_id)) continue;
