@@ -122,7 +122,7 @@ import { runNoteTool } from './handoff/run-note.js';
 import { storeP8Enabled } from '../services/store-p8.js';
 import { guideReadTool } from './skills/guide-read.js';
 import { storeP2Enabled } from '../services/agent-context/switch.js';
-import { boardCheckTool, boardChecklistTool, boardCommentTool, boardMoveTool, boardMyCardsTool, boardTaskUpdateTool } from './board/board-tools.js';
+import { boardCheckTool, boardChecklistTool, boardCommentTool, boardMoveTool, boardMyCardsTool, boardReviewTool, boardTaskUpdateTool } from './board/board-tools.js';
 
 import {
   skillInstallTool,
@@ -172,7 +172,7 @@ const CORE_TOOLS: Tool[] = [
   createReminderTool,
   credentialsSaveTool,
   skillInstallTool,
-  boardMyCardsTool, boardCommentTool, boardMoveTool, boardChecklistTool, boardCheckTool, boardTaskUpdateTool, // BOARD-02/03: only the agent's own board cards; TASKLOG-01: their task in the project's task file
+  boardMyCardsTool, boardCommentTool, boardMoveTool, boardReviewTool, boardChecklistTool, boardCheckTool, boardTaskUpdateTool, // BOARD-02/03: only the agent's own board cards; TASKLOG-01: their task in the project's task file
   planStepsTool, // CHAT-PRO-02 H: the agent's own live task plan (self-only, no grant)
   askChoiceTool, // CHAT-LIVE-01: the agent asks the owner to choose, with buttons (self-only, no grant)
   ...sessionTools, // CHAT-ORCH-01: sub-sessions (start asks the owner; only coordinators in the owner's chat)

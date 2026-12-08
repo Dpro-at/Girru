@@ -89,7 +89,7 @@ export const sessionStartTool: Tool = {
   name: 'session_start',
   requiresApproval: true,
   selfOnly: true,
-  description: `Start a sub-session: a new chat under this one where one agent works on one self-contained task on its own (its own model, rules and approvals), in this chat's project. Use it to split bigger work into parts that can run side by side; keep small things to yourself. The owner approves each start. At most ${MAX_SESSIONS} run at the same time. It returns at once with the session id; watch it with session_list / session_read, talk to it with session_message, stop it with session_stop. Its final reply is its report.`,
+  description: `Start a sub-session: a new chat under this one where one agent works on one self-contained task on its own (its own model, rules and approvals), in this chat's project. Use it to split bigger work into parts that can run side by side; keep small things to yourself. The owner approves each start (in Auto it starts at once). It keeps working when your reply ends. At most ${MAX_SESSIONS} run at the same time. It returns at once with the session id; watch it with session_list / session_read, talk to it with session_message, stop it with session_stop. Its final reply is its report.`,
   input_schema: {
     type: 'object',
     properties: {
@@ -111,8 +111,10 @@ export const sessionStartTool: Tool = {
     if (familyWorking(f) >= MAX_SESSIONS) return refused(`${MAX_SESSIONS} sessions of this chat are already working; wait for one to finish`);
     const owner = await sql().read(one<{ role: string }>('SELECT role FROM users WHERE id = ?', context!.userId!));
     const title = (typeof params?.title === 'string' && params.title.trim() ? params.title : task).replace(/\s+/g, ' ').trim().slice(0, 80);
-    // A sub-session never gets a looser mode than "Ask me": what it changes asks the owner (Plan first stays Plan first).
-    const made = await createConversation(context!.userId!, { title, agentId, projectId: f.me.projectId ?? null, parentId: f.me.id, mode: f.me.mode === 'plan' ? 'plan' : 'ask' });
+    // AUTO-MODE-01: a sub-session of an "Auto" chat works in Auto too (the owner already approved the work; the hard list
+    // still asks in that session's own chat). Any other chat's sub-session gets "Ask me" (Plan first stays Plan first).
+    const mode = f.me.mode === 'plan' ? 'plan' : (f.me.mode ?? 'auto') === 'auto' ? 'auto' : 'ask';
+    const made = await createConversation(context!.userId!, { title, agentId, projectId: f.me.projectId ?? null, parentId: f.me.id, mode });
     const c = await findConversation(context!.userId!, made.id);
     if (!c) return refused('the session could not be made');
     const by = await agentName(context!.agentId ?? null);
@@ -183,7 +185,7 @@ export const sessionMessageTool: Tool = {
 export const sessionStopTool: Tool = {
   name: 'session_stop',
   selfOnly: true,
-  description: 'Stop one sub-session that is working. What it did so far is kept; you can message it again later.',
+  description: 'Stop one sub-session that is working, only when the owner asks or its task is no longer needed (it keeps working when your reply ends, so never stop it to wait). What it did so far is kept; you can message it again later. Its chat says that you stopped it.',
   input_schema: { type: 'object', properties: { session_id: { type: 'string' } }, required: ['session_id'] },
   async execute(params, context) {
     const g = await gate(context);
@@ -192,7 +194,8 @@ export const sessionStopTool: Tool = {
     if (!c) return refused('that is not a sub-session of this chat');
     const run = chatRuns.activeFor(c.id);
     if (!run) return text('It was not working.');
-    run.requestStop();
+    // The session's stop line names who stopped it (never "you stopped this reply" for the owner).
+    run.requestStop(`${await agentName(context!.agentId ?? null)} (session_stop)`);
     return text(`Stopped "${c.title ?? 'the session'}". What it did so far is kept.`);
   },
 };

@@ -9,7 +9,7 @@ import type { ToolResult } from '../tools/types.js';
 
 export interface JournalRun { run_id: string; session_id: string; user_id: string; agent_id: string | null; started_at: number }
 interface SavedStep { id: string; name: string; input: string; output: string | null; state: 'intent' | 'result'; is_error: number }
-export const RECOVERY_NOTE = 'Work was interrupted by a backend restart. The original request is saved above. Recorded tool results are checkpoints, not a guarantee that external effects completed. An intent without a result has an unknown outcome. Do not repeat earlier actions blindly. Continue by reviewing the checkpoints and the current state; every tool call in this conversation now requires explicit approval.';
+export const RECOVERY_NOTE = 'Work was interrupted by a backend restart. The original request is saved above. Recorded tool results are checkpoints, not a guarantee that external effects completed. An intent without a result has an unknown outcome. Do not repeat earlier actions blindly. Continue by reviewing the checkpoints and the current state; every tool call in this conversation now requires explicit approval (in Auto: every call outside Girru\'s own work, such as money, outside messages, deleting and permission changes).';
 
 /** Accept message and run together before invoking a model or any tool. */
 export { QueuedTurnChangedError } from './chat-queue.js';

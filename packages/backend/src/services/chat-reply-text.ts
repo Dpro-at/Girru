@@ -78,8 +78,8 @@ export function codingStopText(code: string): string {
 }
 
 /** A short reason for any reply that did not complete: stopped by the owner, or the error code. */
-export function runStopText(code: string | undefined, stopped: boolean): string {
-  if (stopped && !code) return t('server-chat.stoppedByOwner');
+export function runStopText(code: string | undefined, stopped: boolean, by?: string): string {
+  if (stopped && !code) return by ? t('server-chat.stoppedBy', { name: by.replace(/\s+/g, ' ').trim().slice(0, 80) }) : t('server-chat.stoppedByOwner');
   if (code === 'model_unavailable' || code === 'local_model_missing' || code === 'lmstudio_not_running') return t('server-chat.stoppedModel');
   if (code === 'usage_limit') return t('server-chat.stoppedUsageLimit');
   return t('server-chat.stoppedError', { code: String(code || 'unknown').replace(/[^A-Za-z0-9_:-]/g, '').slice(0, 60) || 'unknown' });

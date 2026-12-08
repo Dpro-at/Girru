@@ -134,6 +134,10 @@ export class ConversationsController {
   #epoch: number;
   #follow?: AbortController;
   #openSeq = 0;
+  /** A steer on its way (one at a time). */
+  #steering = false;
+  /** The message text being sent right now (never queued a second time meanwhile). */
+  #inFlight: string | null = null;
   #pickSeq = 0;
   #disposed = false;
   #history: string[] = [];
@@ -529,7 +533,7 @@ export class ConversationsController {
 
   /** CHAT-BUILD-01: picks up a turn the server started by itself (the chat continuing after an approval). */
   /** True when it showed something new (a running reply it now follows, or saved messages). */
-  async refreshActive(): Promise<boolean> {
+  async refreshActive(skipRun?: string | null): Promise<boolean> {
     const id = this.#state.activeId;
     if (!this.live() || !id || this.#state.runId || this.#state.starting || this.#state.threadPhase !== 'ready') return false;
     const seq = this.#openSeq;
@@ -538,7 +542,8 @@ export class ConversationsController {
       if (!this.live() || seq !== this.#openSeq || this.#state.runId || this.#state.starting || r.status !== 200 || !record(r.body) || !Array.isArray(r.body.messages)) return false;
       const page = (r.body.messages as WireMessage[]).map(fromWire);
       const roundAgent = this.readReplyRound(r.body);
-      const active = r.body.activeRunId as string | null;
+      // A run this window just followed to its end is never followed again.
+      const active = r.body.activeRunId === skipRun ? null : r.body.activeRunId as string | null;
       const shown = new Set(this.#state.turns.map(t => t.key));
       if (!active && page.every(t => shown.has(t.key))) { if (this.#replyRoundId) void this.finished(seq); return !!this.#replyRoundId; }
       const fresh = new Set(page.map(t => t.key));
@@ -553,14 +558,14 @@ export class ConversationsController {
 
   /** An approval of the open chat was decided (in the chat or on the Approvals page): the server continues the chat in a
    * new run, maybe a moment after it answered. Looks again a few times (bounded) and follows that run like opening the chat. */
-  async pickUpContinuation(delays: readonly number[] = CONTINUE_RETRY_MS) {
+  async pickUpContinuation(delays: readonly number[] = CONTINUE_RETRY_MS, skipRun?: string | null) {
     const id = this.#state.activeId, seq = this.#openSeq, mine = ++this.#pickSeq;
     if (!id) return;
     for (const ms of delays) {
       if (ms) await new Promise(r => setTimeout(r, ms));
       if (!this.live() || seq !== this.#openSeq || id !== this.#state.activeId || mine !== this.#pickSeq) return;
       // A reply still shown as running ends first; the continuation starts only after it.
-      if (!this.#state.runId && await this.refreshActive()) return;
+      if (!this.#state.runId && await this.refreshActive(skipRun)) return;
     }
   }
 
@@ -640,6 +645,8 @@ export class ConversationsController {
     const attendanceControl = !!this.#state.conversations.find(c=>c.id===this.#state.activeId)?.meeting && !images.length && /(?:يحضر|تحضر|احضر|حضروا|انضم|يدخل|استدع|ادعو|تخرج|يخرج|يطلع|انسحب|ينسحب|يبقى|يبقون|خلي|فقط|قسم|\binvite\b|\bdismiss\b|\bkeep\b|\bleave\b|\bonly\b)/iu.test(message);
     if ((this.#state.runId || this.#state.starting) && images.length) { this.publish({ notice: tr('conversations-text.imagesAfterReply') }); return; }
     if ((this.#state.runId || this.#state.starting) && (!attendanceControl || this.#state.starting)) {
+      // The same text already waiting or on its way is never queued again (repeated Enter, a steer that fell back).
+      if (!queuedKey && (this.#state.queue.some(q => q.text === message) || this.#inFlight === message)) { if (text === undefined) this.publish({ draft: '' }); return; }
       const key = queuedKey ?? this.newId();
       this.publish({ queue: [...this.#state.queue.filter(q => q.key !== key), { key, text: message }], ...(text === undefined ? { draft: '' } : {}) });
       this.#saveQueue(this.#state.activeId, this.#state.queue);
@@ -654,6 +661,7 @@ export class ConversationsController {
     let optimistic = userTurn(`pending:${runId}`, message, runId, true);
     if (voice) optimistic = Object.freeze({ ...optimistic, parts: [{ kind: 'voice' as const, id: '', seconds: Math.round(voice.seconds * 10) / 10, from: 'owner' as const }] });
     this.publish({ starting: true, notice: undefined, turns: [...this.#state.turns, optimistic], threadPhase: 'ready', ...(text === undefined && !voice ? { draft: '', attachments: [], images: [] } : {}) });
+    this.#inFlight = message;
     try {
       let id = this.#state.activeId;
       const named = this.mentioned(message)?.id;
@@ -738,7 +746,15 @@ export class ConversationsController {
       void this.refreshList(); // the first message names the conversation
     } catch {
       if (this.live() && seq === this.#openSeq) this.publish({ starting: false, turns: this.#state.turns.filter(t => t !== optimistic), draft: queuedKey ? this.#state.draft : this.#state.draft || message, queuePaused: !!queuedKey || this.#state.queuePaused, notice: queuedKey ? tr('conversations-text.queuedUnconfirmed') : tr('conversations-text.notSentOffline') });
-    }
+    } finally { if (this.#inFlight === message) this.#inFlight = null; }
+  }
+
+  /** Adds texts to the waiting queue, each only when it is not already waiting or on its way. */
+  #queueOnce(texts: readonly string[]) {
+    const fresh = texts.filter((t, i) => t.trim() && texts.indexOf(t) === i && t !== this.#inFlight && !this.#state.queue.some(q => q.text === t));
+    if (!fresh.length) return;
+    this.publish({ queue: [...this.#state.queue, ...fresh.map(text => ({ key: this.newId(), text }))] });
+    this.#saveQueue(this.#state.activeId, this.#state.queue);
   }
 
   /** Follows a run until its end event, re-attaching after drops with the last sequence number. */
@@ -798,6 +814,8 @@ export class ConversationsController {
 
   private onEvent(runId: string, e: RunEvent) {
     if (e.type === 'notice') this.publish({ notice: NOTICES[e.code]?.(e) });
+    // Steer now: messages the reply never took come back here and wait as the next message (once each).
+    if (e.type === 'end' && Array.isArray(e.unusedSteers) && e.unusedSteers.length) this.#queueOnce(e.unusedSteers.filter((t): t is string => typeof t === 'string'));
     const turns = this.#state.turns.map(t => (t.role === 'assistant' && t.runId === runId ? applyEvent(t, e, this.now()) : t));
     this.publish({ turns });
   }
@@ -859,6 +877,8 @@ export class ConversationsController {
     if (stopped) return;
     const [next] = this.#state.queue;
     if (next) void this.send(next.text, undefined, next.key);
+    // AUTO-CONTINUE-01: in Auto the server goes on with an open plan by itself; follow that next turn.
+    else if (last?.status === 'complete' && this.#state.mode === 'auto') void this.pickUpContinuation(CONTINUE_RETRY_MS, last.runId);
   }
 
   /** Sends a waiting message now (after a Stop paused the queue). */
@@ -885,16 +905,25 @@ export class ConversationsController {
   /** CHAT-BUILD-01 stage 5 (CH10 Steer now): the draft goes into the running reply at its next step. */
   async steer() {
     const runId = this.#state.runId, text = this.#state.draft.trim();
-    if (!this.live() || !runId || !text) return;
+    // One steer at a time: the box is cleared at once, so a second Enter never sends the same text again.
+    if (!this.live() || !runId || !text || this.#steering) return;
+    this.#steering = true;
     this.publish({ draft: '' });
     try {
-      const r = await this.call('POST', `/api/chat/runs/${runId}/steer`, { message: text });
+      let r: Awaited<ReturnType<typeof this.call>>;
+      try { r = await this.call('POST', `/api/chat/runs/${runId}/steer`, { message: text }); }
+      catch {
+        // Unknown outcome: the server may have taken it. Never queue a second copy; give the text back to the owner.
+        if (this.live()) this.publish({ draft: this.#state.draft || text, notice: tr('conversations-text.steerUnconfirmed') });
+        return;
+      }
       if (!this.live()) return;
       if (r.status === 200) { this.publish({ notice: tr('conversations-text.steerSent') }); return; }
-    } catch { if (!this.live()) return; }
-    // The reply ended first (409 run_ended) or the steer did not arrive: the text waits in the queue and goes as the next message.
-    await this.send(text);
-    if (this.live() && this.#state.queue.some(q => q.text === text)) this.publish({ notice: tr('chat-view.steerQueued') });
+      if (r.status !== 409) { this.publish({ draft: this.#state.draft || text, notice: tr('conversations-text.steerUnconfirmed') }); return; }
+      // The reply ended first (409 run_ended): the text waits in the queue (once) and goes as the next message.
+      await this.send(text);
+      if (this.live() && this.#state.queue.some(q => q.text === text)) this.publish({ notice: tr('chat-view.steerQueued') });
+    } finally { this.#steering = false; }
   }
 
   /** CHAT-BUILD-01 stage 4: stops everything in this chat — its reply and the helpers it handed work to (⌘.). */

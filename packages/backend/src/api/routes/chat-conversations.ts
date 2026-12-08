@@ -335,6 +335,8 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
   if (stale && !chatRuns.get(stale.run_id) && !starting.has(stale.run_id) && Date.now() - Number(stale.started_at) > STALE_AFTER_MS) await recoverStaleRun(stale.run_id).catch(() => false);
   const refused = await accept();
   if (refused) return refused;
+  // AUTO-CONTINUE-01: a turn the owner started (not an automatic continuation) starts a fresh count and lifts a Stop.
+  if (!b.runId.startsWith('auto-')) { autoChain.delete(c.id); autoHalted.delete(c.id); }
   // CHAT-GAPS-01: the message's images (already saved with this chat) are kept on it and go to the model.
   const images = (t.images ?? []).map((id) => readChatImage(c.id, id)).filter((x): x is NonNullable<typeof x> => !!x);
   // CHAT-VOICE-01: a voice message keeps its recording; its text is the message.
@@ -366,13 +368,15 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
     chatMode: c.mode ?? 'auto', thinking: c.thinking ?? 'normal', ...(project?.folders.length ? { readRoots: project.folders.map((f) => f.path) } : {}),
     // CHAT-BUILD-01 stage 5: Steer now, and notices from tools (text that tried to give orders).
     ...(leadAgent ? { coordinatorAgent: leadAgent } : {}),
-    takeSteers: () => chatRuns.get(b.runId)?.takeSteers() ?? [], notice: (code, text) => chatRuns.get(b.runId)?.notice(code, text), images: (list) => chatRuns.get(b.runId)?.images(list), clock: new TurnClock(arrivedAt) };
-  if(t.effectFence){const beforeTool=runContext.beforeTool.bind(runContext);runContext.beforeTool=async(name,params)=>{if(!await t.effectFence!()){chatRuns.get(b.runId)?.requestStop();throw Error('device_execution_fenced');}return beforeTool(name,params);};}
+    takeSteers: () => chatRuns.get(b.runId)?.takeSteers() ?? [], hasSteers: () => chatRuns.get(b.runId)?.hasSteers() ?? false, notice: (code, text) => chatRuns.get(b.runId)?.notice(code, text), images: (list) => chatRuns.get(b.runId)?.images(list), clock: new TurnClock(arrivedAt) };
+  if(t.effectFence){const beforeTool=runContext.beforeTool.bind(runContext);runContext.beforeTool=async(name,params)=>{if(!await t.effectFence!()){chatRuns.get(b.runId)?.requestStop('the computer task runner');throw Error('device_execution_fenced');}return beforeTool(name,params);};}
   if (t.canStart && !await t.canStart()) { await recoverStaleRun(b.runId).catch(() => false); return send(409, { code: 'group_paused' }); }
   chatRuns.start({
     runId: b.runId, userId, sessionId: c.id, agentId: writer,
     ...(writer ? { ownNames: [team.get(writer) ?? writer, writer, ...(writer === (c.agentId ?? configured?.id) ? ['Main agent'] : [])] } : {}),
-    onFinished: async status=>{await t.onFinished?.(status);await continueDecidedReportApprovals(t.userId,c.id);await sessionRunFinished(c.id,t.runId,status);},
+    onFinished: async status=>{await t.onFinished?.(status);await continueDecidedReportApprovals(t.userId,c.id);await sessionRunFinished(c.id,t.runId,status);
+      // AUTO-CONTINUE-01: the owner's own chat (not a participant or a report run) goes on with its open plan.
+      if(!t.participantReply&&!t.ownModel&&!t.onFinished)await continueOpenPlan(t.userId,t.role,c.id,t.runId,status).catch(()=>null);},
     // A failed checkpoint leaves the outcome unknown: close the row as interrupted (later turns ask before every tool).
     onUnstored: async () => { await recoverStaleRun(b.runId); },
     onPersisted: async status => {
@@ -584,6 +588,41 @@ export async function continueAfterApproval(approvalId: string): Promise<TurnSta
   return out;
 }
 
+/**
+ * AUTO-CONTINUE-01 (owner decision 2026-12-08): in "Auto" the agent keeps going by itself until its plan is done.
+ * When an owner-chat reply completes with plan steps still open and nothing waits on the owner (no approval card,
+ * no question, no queued message), the next turn starts by itself — at most AUTO_CONTINUE_MAX times in a row; a Stop
+ * (or an error) ends the chain at once, and the owner's next own message starts a fresh count.
+ */
+export const AUTO_CONTINUE_MAX = 20;
+export const AUTO_CONTINUE_MESSAGE = 'Continue with the next open step of your plan.';
+const autoChain = new Map<string, number>();
+const autoHalted = new Set<string>();
+/** The owner stopped this chat: no automatic continuation until the owner writes again. */
+export function haltAutoContinue(conversationId: string) { autoHalted.add(conversationId); autoChain.delete(conversationId); }
+export async function continueOpenPlan(userId: string, role: string, conversationId: string, runId: string, status: string): Promise<TurnStart | null> {
+  if (status !== 'complete' || role !== 'owner' || autoHalted.has(conversationId)) return null;
+  const c = await findConversation(userId, conversationId);
+  if (!c || (c.mode ?? 'auto') !== 'auto' || chatRuns.activeFor(c.id) || c.queued?.length) return null;
+  const count = autoChain.get(c.id) ?? 0;
+  if (count >= AUTO_CONTINUE_MAX) return null;
+  const user = await q.one<{ role: string; status: string }>('SELECT role, status FROM users WHERE id = ?', userId);
+  if (!user || user.status !== 'active' || user.role !== 'owner') return null;
+  if (await q.one("SELECT id FROM tool_approvals WHERE user_id = ? AND session_id = ? AND status IN ('pending','approved') LIMIT 1", userId, c.id)) return null;
+  const messages = await listConversationMessages(c.id);
+  const last = [...messages].reverse().find((m) => m.role === 'assistant');
+  if (!last || last.runId !== runId || last.status !== 'complete') return null;
+  // A question with buttons waits for the owner's answer.
+  if ((last.parts ?? []).some((p) => p.kind === 'tools' && p.calls.some((call) => call.name === 'ask_choice' && !call.isError))) return null;
+  const reminder = openPlanReminder(messages);
+  if (!reminder) return null;
+  autoChain.set(c.id, count + 1);
+  const out = await startTurn({ userId, role: user.role, c, runId: `auto-${randomUUID()}`, message: AUTO_CONTINUE_MESSAGE + reminder, ...(c.model ? { model: c.model } : {}) });
+  if (out.code !== 202) autoChain.set(c.id, count);
+  console.log('[ChatRuns] Continue open plan', { step: count + 1, status: out.code });
+  return out;
+}
+
 async function continueDecidedReportApprovals(owner?:string,session?:string){for(const d of await decidedReportApprovals(owner,session))await continueAfterApproval(d.approval_id).catch(()=>null);}
 let recoveryReady: Promise<unknown> | undefined;
 export async function ensureChatRecovery(){recoveryReady??=recoverChatRuns().catch(err=>{recoveryReady=undefined;throw err;});await recoveryReady;}
@@ -701,6 +740,7 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
     const c = await findConversation(caller(request), request.params.id!);
     if (!c) return notFound(reply);
     const run = chatRuns.activeFor(c.id);
+    haltAutoContinue(c.id);
     if (run) run.requestStop();
     return { ok: true, stopped: (run ? 1 : 0) + stopDelegations(c.id) + stopCodingRuns(c.id) };
   });
@@ -1179,6 +1219,7 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
     const run = chatRuns.get(request.params.runId!);
     if (!run || run.userId !== caller(request)) return notFound(reply);
     await stopReplyRound(caller(request), run.id);
+    haltAutoContinue(run.sessionId);
     run.requestStop();
     // CHAT-BUILD-01: Stop also reaches the agents this conversation delegated work to.
     const delegated = stopDelegations(run.sessionId);

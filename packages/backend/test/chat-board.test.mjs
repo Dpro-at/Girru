@@ -57,7 +57,7 @@ const { generateToken } = await import(join(backendDir, 'src/auth/jwt.ts'));
 const { buildServer } = await import(join(backendDir, 'src/api/app.ts'));
 const { chatRuns } = await import(join(backendDir, 'src/services/chat-runs.ts'));
 const { addAssistantMessage } = await import(join(backendDir, 'src/repositories/chat-conversations.ts'));
-const { agentComment, agentMove } = await import(join(backendDir, 'src/services/task-board.ts'));
+const { agentComment, agentMove, agentReview } = await import(join(backendDir, 'src/services/task-board.ts'));
 const { cardSuggestion, boardSuggestCardTool } = await import(join(backendDir, 'src/tools/board/board-suggest.ts'));
 const app = await buildServer({ logger: false });
 await app.ready();
@@ -199,4 +199,52 @@ test('an agent only suggests a card; the suggestion travels in the run and nothi
   assert.equal(callPart.name, 'board_suggest_card');
   assert.match(callPart.output, /Card suggestion shown to the owner/);
   assert.equal((await call('cb-owner', 'GET', `/api/boards/${board.id}`)).json().cards.length, before, 'no card was created');
+});
+
+// AUTO-CLOSE-01: in Auto the main agent may close a card after the checker accepted it and the checklist is done.
+test('auto-close: the main agent in Auto closes a reviewed card with a done checklist; otherwise owner_only_column', async () => {
+  const auto = { mainAgent: true, autoMode: true };
+  const fresh = async (mode) => {
+    const c = (await call('cb-owner', 'POST', '/api/chat/conversations', { title: `Auto close ${mode}` })).json().conversation;
+    if (mode !== 'auto') assert.equal((await call('cb-owner', 'PUT', `/api/chat/conversations/${c.id}`, { mode })).statusCode, 200);
+    const k = (await call('cb-owner', 'POST', `/api/chat/conversations/${c.id}/cards`, { boardId: board.id, title: `Close me ${mode}`, agents: ['cb-writer', 'cb-coder'] })).json().card;
+    const item = (await call('cb-owner', 'POST', `/api/boards/${board.id}/cards/${k.id}/checklist`, { text: 'Write it' })).json().items[0];
+    return { conv: c, card: k, item };
+  };
+  const tick = (k, item) => call('cb-owner', 'PUT', `/api/boards/${board.id}/cards/${k.id}/checklist/${item.id}`, { done: true });
+  const refused = (p, why) => assert.rejects(p, (e) => e.status === 403 && e.code === 'owner_only_column' && why.test(e.message));
+
+  // Accepted and every item done: allowed, with the note as a comment and a 'done' activity.
+  const a = await fresh('auto');
+  await tick(a.card, a.item);
+  await agentReview('cb-owner', 'cb-writer', a.card.id, 'accept', 'Looks right.');
+  const done = await agentMove('cb-owner', 'cb-coder', a.card.id, 'Done', auto);
+  assert.deepEqual(done, { column: 'Done', closedAfterReview: true });
+  const shown = (await call('cb-owner', 'GET', `/api/chat/conversations/${a.conv.id}/cards`)).json().cards[0];
+  assert.equal(shown.done, true);
+  assert.equal(shown.activity.at(-1).kind, 'done');
+  assert.match(shown.activity.at(-1).detail, /^Closed automatically after review/);
+
+  // Missing accept (none, or the newest verdict asks for changes, or the agent reviewed itself): 403.
+  const b = await fresh('auto');
+  await tick(b.card, b.item);
+  await refused(agentMove('cb-owner', 'cb-coder', b.card.id, 'Done', auto), /no accepted review/);
+  await agentReview('cb-owner', 'cb-writer', b.card.id, 'accept', '');
+  await agentReview('cb-owner', 'cb-writer', b.card.id, 'changes', 'Fix the title.');
+  await refused(agentMove('cb-owner', 'cb-coder', b.card.id, 'Done', auto), /no accepted review/);
+  await agentReview('cb-owner', 'cb-coder', b.card.id, 'accept', '');
+  await refused(agentMove('cb-owner', 'cb-coder', b.card.id, 'Done', auto), /no accepted review/);
+
+  // An open checklist item: 403.
+  const c = await fresh('auto');
+  await agentReview('cb-owner', 'cb-writer', c.card.id, 'accept', '');
+  await refused(agentMove('cb-owner', 'cb-coder', c.card.id, 'Done', auto), /checklist/);
+
+  // Ask mode (the run is not Auto, or the card's chat is set to Ask): 403 even when reviewed and done.
+  const d = await fresh('ask');
+  await tick(d.card, d.item);
+  await agentReview('cb-owner', 'cb-writer', d.card.id, 'accept', '');
+  await refused(agentMove('cb-owner', 'cb-coder', d.card.id, 'Done', auto), /not in Auto/);
+  await refused(agentMove('cb-owner', 'cb-coder', a.card.id, 'Done', { mainAgent: true, autoMode: false }), /only in Auto/);
+  await refused(agentMove('cb-owner', 'cb-coder', d.card.id, 'Done'), /only in Auto/);
 });

@@ -70,6 +70,28 @@ export function useApprovalDock(el: HTMLElement | null): ApprovalDock {
   return useMemo(() => ({ el, ids, index, add, remove, step, show }), [el, ids, index, add, remove, step, show]);
 }
 
+/** APPROVAL-IN-CHAT-01: the ids of the chats this one started (sessions, and theirs), from the chat list. */
+export function familyOf(id: string | null, list: readonly { id: string; parentId?: string }[]): Set<string> {
+  const out = new Set<string>();
+  if (!id) return out;
+  let added = true;
+  while (added) { added = false; for (const c of list) if (c.parentId && (c.parentId === id || out.has(c.parentId)) && !out.has(c.id)) { out.add(c.id); added = true; } }
+  return out;
+}
+
+/** The pending requests of those chats (from the Approvals list), as cards for this chat's box. */
+export function familyAsks(rows: unknown, family: ReadonlySet<string>): { id: string; toolName: string; agentId: string | null; sessionId: string }[] {
+  const list = Array.isArray((rows as { approvals?: unknown })?.approvals) ? (rows as { approvals: any[] }).approvals : [];
+  return list.filter(a => a && a.status === 'pending' && typeof a.id === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(a.id) && typeof a.toolName === 'string' && typeof a.sessionId === 'string' && family.has(a.sessionId))
+    .map(a => ({ id: a.id, toolName: a.toolName, agentId: typeof a.agentId === 'string' ? a.agentId : null, sessionId: a.sessionId }));
+}
+
+/** The agent that asked, for a card the chat added for work it handed out (its call id is `approval-<id>`, input `{ by }`). */
+export function askedBy(call: ToolCall, agentName?: (id?: string) => string): string | undefined {
+  if (!call.id.startsWith('approval-')) return undefined;
+  try { const by = JSON.parse(call.input)?.by; return typeof by === 'string' && by ? agentName?.(by) ?? by : undefined; } catch { return undefined; }
+}
+
 /** CP15: one plain line on what a command may do, shown on its Run card. */
 export function commandHint(command: string): string {
   const c = command.toLowerCase();
@@ -136,8 +158,10 @@ export const DENY_UNDO_MS = 6000;
 /** `what`: the request in the owner's words ("hand this to QA Tester"); the tool's title otherwise.
  * CH6 Change the task… (a waiting hand-off only): the owner rewrites the task in the long-text editor; the server makes a
  * new paramsHash over the edited text, so Allow once covers exactly it. `onTask` hears the task the card will allow. */
-export function ApprovalCard({ call, who, what, onTask }: { call: ToolCall; who?: string; what?: string; onTask?: (text: string, changed: boolean) => void }) {
-  const { nativeCode, client, conversationId, onOpenApprovals, onOpenRules, onDecided, folder, dock, projectFolders, onRemoveFolder, onOpenProposed } = useContext(MomentsContext);
+export function ApprovalCard({ call, who: writer, what, onTask, session }: { call: ToolCall; who?: string; what?: string; onTask?: (text: string, changed: boolean) => void; /** A request from a session this chat started: the chat it belongs to. */ session?: string }) {
+  const { nativeCode, client, conversationId, onOpenApprovals, onOpenRules, onDecided, folder, dock, projectFolders, onRemoveFolder, onOpenProposed, agentName } = useContext(MomentsContext);
+  // APPROVAL-IN-CHAT-01: a request from an agent this reply handed work to names that agent, not the reply's writer.
+  const who = askedBy(call, agentName) ?? writer;
   const [folderUndo, setFolderUndo] = useState<'' | 'busy' | 'done' | 'failed'>('');
   const [state, setState] = useState<'waiting' | 'busy' | 'review' | 'saidNo' | 'allowed' | 'denied' | 'gone'>('waiting');
   const denyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -155,7 +179,7 @@ export function ApprovalCard({ call, who, what, onTask }: { call: ToolCall; who?
       const d = await client!.request({ method: 'GET', path: `/api/approvals/${id}` } as never);
       const v = (d.body as any)?.approval as Detail | undefined;
       if (d.status !== 200 || !v) { setState('gone'); return; }
-      if (v.toolName !== call.name || (conversationId && v.sessionId && v.sessionId !== conversationId)) { setState('gone'); setNotice(tr('chat-moments.thisCardDoesNotMatch')); return; }
+      if (v.toolName !== call.name || ((session ?? conversationId) && v.sessionId && v.sessionId !== (session ?? conversationId))) { setState('gone'); setNotice(tr('chat-moments.thisCardDoesNotMatch')); return; }
       if (v.status !== 'pending') { setState(v.status === 'denied' ? 'denied' : v.status === 'expired' ? 'gone' : 'allowed'); return; }
       setDetail(v); setState('review');
     } catch { setState('waiting'); setNotice(tr('chat-moments.noConnectionTryAgain')); }

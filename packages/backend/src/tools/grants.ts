@@ -113,6 +113,7 @@ export const DEFAULT_AGENT_TOOLS: readonly string[] = [
   'board_my_cards',
   'board_comment',
   'board_move',
+  'board_review', // AUTO-CLOSE-01: the checker's verdict on a card it is assigned to
   'board_checklist',
   'board_check',
   'board_task_update', // TASKLOG-01: the task of the agent's own card in its project's task file

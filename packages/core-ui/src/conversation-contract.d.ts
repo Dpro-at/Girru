@@ -63,7 +63,7 @@ export type RunEvent = ({ seq: number; at?: number }) & (
   | { type: 'notice'; code: 'rate_limited' | 'claude_key_missing' | 'local_model_slow' | 'injection' | 'summarized' | 'plan_limit' | 'images_not_seen' | 'not_signed_in' | 'run_stopped'; waitSec?: number; model?: string; text?: string }
   | { type: 'steer'; content: string; step: number }
   | { type: 'images'; images: { id: string; type: string; name: string }[] }
-  | { type: 'end'; status: 'complete' | 'stopped' | 'error'; ms: number; code?: 'model_unavailable' | 'local_model_missing' | 'lmstudio_not_running' | 'subscription_org_blocked' | 'usage_limit' });
+  | { type: 'end'; status: 'complete' | 'stopped' | 'error'; ms: number; code?: 'model_unavailable' | 'local_model_missing' | 'lmstudio_not_running' | 'subscription_org_blocked' | 'usage_limit'; unusedSteers?: string[] });
 export function projectRunEvent(x: unknown): RunEvent | undefined;
 export class RunEventParser {
   constructor(after?: number);

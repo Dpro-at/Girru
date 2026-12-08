@@ -324,6 +324,8 @@ test('git status: upstream with ahead/behind from local refs, last commit, githu
 
 test('task plan: every agent may call plan_steps (no grant); the steps travel in the run events; bad plans are refused', async () => {
   const c = (await call('r-owner', 'POST', '/api/chat/conversations', {})).json().conversation;
+  // The plan stays open here; "Ask me" keeps Auto's automatic continuation (AUTO-CONTINUE-01) out of this test.
+  assert.equal((await call('r-owner', 'PUT', `/api/chat/conversations/${c.id}`, { mode: 'ask' })).statusCode, 200);
   const steps = [{ title: 'Read the notes', status: 'done' }, { title: 'Write the summary', status: 'active' }, { title: 'Check it', status: 'pending' }];
   script.push(
     [{ message: { tool_calls: [{ function: { name: 'plan_steps', arguments: { steps } } }] } }, { done: true }],

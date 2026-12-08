@@ -19,7 +19,7 @@ import { PhoneMeetingBar } from './Meetings';
 import type { PanelPart } from './ChatDetails';
 import { reviewDiff } from './edit-review';
 import { ChatTasksPanel, TaskLine, sessionTasks, tasksOfTurns, type TaskView } from './ChatTasks';
-import { ApprovalCard, useApprovalDock, ChangesLine, ChoiceCard, DelegationCard, FileChips, MomentsContext, replyFiles, NoticeCard, SessionsCard, StartedByLine, SteerLine, TitleFaces, chatPeople, redoTarget, FolderRefused, folderOfAsk } from './ChatMoments';
+import { ApprovalCard, useApprovalDock, ChangesLine, ChoiceCard, DelegationCard, FileChips, MomentsContext, replyFiles, NoticeCard, SessionsCard, StartedByLine, SteerLine, TitleFaces, chatPeople, redoTarget, FolderRefused, folderOfAsk, familyOf, familyAsks } from './ChatMoments';
 import { ScheduleSheet } from './ScheduleSheet';
 import { KeysSheet, ModeButton, ModelButton, PlusButton, ProjectChip, ProjectSheet, SlashList, WhoButton, slashMatches } from './ChatComposerControls';
 import { modelDisplayName } from './model-names';
@@ -598,6 +598,16 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
   // APPROVAL-CALM-01 (CH16 D1): what waits for you shows above the message box, one calm box at a time (1 of N).
   const [dockEl, setDockEl] = useState<HTMLElement | null>(null);
   const approvalDock = useApprovalDock(dockEl);
+  // APPROVAL-IN-CHAT-01: what the sessions this chat started wait for shows in this chat's box too (with that agent's name).
+  const family = useMemo(() => familyOf(s.activeId, s.conversations as readonly { id: string; parentId?: string }[]), [s.activeId, s.conversations]);
+  const familyWaiting = s.conversations.filter(c => family.has(c.id)).map(c => `${c.id}:${(c as { waiting?: number }).waiting ?? 0}`).join(',');
+  const [sessionAsks, setSessionAsks] = useState<ReturnType<typeof familyAsks>>([]);
+  useEffect(() => {
+    if (!client || !owner || !/:[1-9]/.test(familyWaiting)) { setSessionAsks([]); return; }
+    let live = true;
+    void client.request({ method: 'GET', path: '/api/approvals?status=pending' } as never).then(r => { if (live && r.status === 200) setSessionAsks(familyAsks(r.body, family)); }, () => {});
+    return () => { live = false; };
+  }, [client, owner, familyWaiting]);
   // CHAT-FOLDER-ASK-01 (CH15a): folder asks that wait in the dock, for the waiting row in Details › Place.
   const folderAsks = s.turns.flatMap(t => t.parts.flatMap(p => (p.kind === 'tools' ? p.calls : []))).filter(c => c.name === 'chat_add_folder' && c.approvalId && approvalDock.ids.includes(c.approvalId))
     .flatMap(c => { const f = folderOfAsk((() => { try { return JSON.parse(c.input); } catch { return null; } })()); return f ? [{ id: c.approvalId!, path: f.path, who: nameOf(convAgentId) }] : []; });
@@ -718,6 +728,7 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
           <button type="button" className="ghost-action" aria-label={tr('chat-view.removeFromTheQueue')} onClick={() => controller.removeQueued(q.key)}><UiIcon name="trash" size={13}/></button>
         </li>)}
       </ul>}
+      {sessionAsks.map(a => <ApprovalCard key={`f${a.id}`} session={a.sessionId} call={{ id: `approval-${a.id}`, name: a.toolName, input: JSON.stringify({ by: a.agentId ?? '' }), running: false, approvalId: a.id }}/>)}
       <div className="approval-dock" ref={setDockEl}/>
       <form className="chat-composer" method="post" onSubmit={e => { e.preventDefault(); submit(); }}
         onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={e => { if (e.dataTransfer.files.length) { e.preventDefault(); void onFiles(e.dataTransfer.files); } }}>

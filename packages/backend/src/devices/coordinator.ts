@@ -282,7 +282,7 @@ export class ComputerCoordinator {
         if(this.runAdmission&&a.run_id){if(!await this.runAdmission.stop(a.run_id))await this.change(a.task_id,'unknown','The target cannot confirm cancellation.');return;}
         const live = a.run_id && chatRuns.get(a.run_id);
         if (live)
-            live.requestStop();
+            live.requestStop('the computer that sent this task');
         else
             await this.change(a.task_id, 'unknown', 'No live executor can confirm cancellation.');
     } }

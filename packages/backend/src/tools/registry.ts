@@ -73,6 +73,32 @@ const isFileEdit = (tool: { name: string; extensionId?: string; mcp?: unknown })
  * themselves check the owner and the folder, and every mode but "Accept edits" asks the owner first.
  */
 const chatFolderFile = (tool: Tool, context: ToolExecutionContext) => isFileEdit(tool) && !tool.execClass && context.chatPlan === true && !context.toolPolicy && !!context.fileReadRoot && !!context.userId && !!context.sessionId && !context.delegatedFrom?.length && !context.taskId;
+/**
+ * AUTO-MODE-01 (owner decision 2026-12-08): in "Auto" the owner has already approved the work. The owner's own
+ * chat runs Girru's own tools without asking (board, plan, sessions, memory upkeep, file edits in its project
+ * or task worktree). Only this hard list still asks: money, messages sent outside, deleting, installing,
+ * settings / permissions / grants, plus the tools below. Exec-class, MCP and extension tools keep their own
+ * approval, as do human-review rules and saved secrets. Every call is still journaled and audited.
+ */
+export const AUTO_HARD_CATEGORIES: ReadonlySet<string> = new Set(['message', 'delete', 'money', 'install', 'settings']);
+export const AUTO_HARD_TOOLS: ReadonlySet<string> = new Set([
+  'girru_update_install', 'chat_add_folder', 'run_command_owner', 'report_publish', 'credentials_save',
+  'team_access_apply', 'team_mcp_apply', 'team_agent_delete', 'memory_person_export', 'discovery', 'discovery_apply',
+  'device_task_request', 'device_sync_request', 'computer_task_accept', 'computer_sync_apply', 'workspace_control_apply', 'team_control_apply',
+]);
+/** The owner's own chat turn in "Auto" (not a channel, a hand-off, a task run or a sub-agent of another run). */
+export function ownerAutoTurn(context: ToolExecutionContext, chatMode: string | undefined): boolean {
+  return chatMode === 'auto' && context.chatPlan === true && !context.toolPolicy && !!context.userId && !!context.sessionId && !context.delegatedFrom?.length && !context.taskId;
+}
+/** True when "Auto" lifts this call's approval (see AUTO_HARD_*). */
+export function autoLifts(tool: Tool, category: string): boolean {
+  if (AUTO_HARD_CATEGORIES.has(category) || AUTO_HARD_TOOLS.has(tool.name)) return false;
+  if (isToolExecClass(tool) || tool.extensionId || (tool as { mcp?: unknown }).mcp || tool.name.startsWith('mcp__')) return false;
+  if (isWorkspaceControlTool(tool) || tool === computerTaskAcceptTool || tool === computerSyncApplyTool) return false;
+  if (isTeamAdminTool(tool) && TEAM_ADMIN_WRITES.has(tool.name)) return false;
+  const known = permissionCategory(tool);
+  return !known || !AUTO_HARD_CATEGORIES.has(known);
+}
 /** CHAT-BUILD-01 stage 3: does this tool change something (files, messages, settings, money, programs)? */
 export function changesSomething(tool: Pick<Tool, 'name'> & { mcp?: unknown; execClass?: boolean; extensionId?: string }): boolean {
   if (MODE_FREE.has(tool.name)) return false;
@@ -252,6 +278,9 @@ export class ToolsRegistry {
     if (chatMode !== 'accept_edits' && chatFolderFile(tool, this.context)) category = category ?? modeCategory ?? 'other';
     // TEAM-CONTROL-01: permissions, MCP and delete keep 'other' so no permission mode lifts them.
     if(isTeamAdminTool(tool)&&TEAM_ADMIN_WRITES.has(toolName))category=TEAM_ADMIN_OTHER.has(toolName)?'other':'settings';
+    // AUTO-MODE-01: the owner's "Auto" already approved Girru's own work; the hard list, the agent's own "ask" rules,
+    // human-review rules and saved secrets still ask.
+    if (category && mode !== 'ask' && !reviewerRequired && !usesSecret && ownerAutoTurn(this.context, chatMode) && autoLifts(tool, category)) category = null;
     let computerCapability:ReturnType<typeof consumeComputerTicket>=null;
     let approvalConsumed=!!controlCapability;
     if(category&&!approvalConsumed&&(reviewerRequired||!isConfinedChannelReply(policy,toolName))){if(isWorkspaceControlTool(tool)){controlCapability=consumeControlTicket(options.approvalTicket,toolName);approvalConsumed=!!controlCapability;}else if((tool===computerTaskAcceptTool||tool===computerSyncApplyTool)){computerCapability=consumeComputerTicket(options.approvalTicket,toolName);approvalConsumed=!!computerCapability;}else approvalConsumed=consumeApprovalTicket(options.approvalTicket,toolName);}
@@ -260,7 +289,14 @@ export class ToolsRegistry {
       const early = await tool.beforeApproval?.(params, this.context).catch(() => null);
       if (early) return early;
       try {
-        return await requestApproval(tool, params, this.context, category);
+        const asked = await requestApproval(tool, params, this.context, category);
+        // APPROVAL-IN-CHAT-01: an agent working for a chat (a hand-off) asks in that chat too, not only on the Approvals page.
+        const approvalId = asked.details?.approvalId;
+        if (this.context.delegatedFrom?.length && this.context.sessionId && typeof approvalId === 'string') {
+          const { chatRuns } = await import('../services/chat-runs.js');
+          chatRuns.activeFor(this.context.sessionId)?.approvalCard(approvalId, toolName, this.context.agentId ?? null);
+        }
+        return asked;
       } catch (error: any) {
         console.error('[ToolsRegistry] ❌ Could not store approval request:', error?.message);
         return {

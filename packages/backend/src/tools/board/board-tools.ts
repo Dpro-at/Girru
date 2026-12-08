@@ -7,7 +7,8 @@
  */
 
 import type { Tool, ToolExecutionContext, ToolResult } from '../types.js';
-import { BoardError, agentCards, agentCheck, agentChecklist, agentComment, agentMove } from '../../services/task-board.js';
+import { BoardError, agentCards, agentCheck, agentChecklist, agentComment, agentMove, agentReview } from '../../services/task-board.js';
+import { currentChatRun } from '../../services/chat-run-context.js';
 import { agentTaskUpdate, cardChanged } from '../../services/task-file.js';
 import { mainAdminEligible } from '../tasks/team-admin-authority.js';
 
@@ -19,11 +20,13 @@ const fail = (text: string): ToolResult => ({ content: [{ type: 'text', text }],
  * agent may work on any non-archived card of the owner's boards, e.g. the cards
  * it suggested. Every other agent only on the cards it is assigned to.
  */
-async function who(context?: ToolExecutionContext): Promise<{ ownerId: string; agentId: string; access: { mainAgent: boolean } } | null> {
+async function who(context?: ToolExecutionContext): Promise<{ ownerId: string; agentId: string; access: { mainAgent: boolean; autoMode: boolean } } | null> {
   const ownerId = typeof context?.userId === 'string' && context.userId ? context.userId : null;
   const agentId = typeof context?.agentId === 'string' && context.agentId ? context.agentId : null;
   if (!ownerId || !agentId) return null;
-  return { ownerId, agentId, access: { mainAgent: await mainAdminEligible(context!) } };
+  // AUTO-CLOSE-01: the chat's mode comes from the trusted run context only.
+  const autoMode = currentChatRun()?.chatMode === 'auto' && !context!.toolPolicy && !context!.delegatedFrom?.length && !context!.taskId;
+  return { ownerId, agentId, access: { mainAgent: await mainAdminEligible(context!), autoMode } };
 }
 
 const boardError = (err: unknown): ToolResult => {
@@ -67,7 +70,7 @@ export const boardCommentTool: Tool = {
 
 export const boardMoveTool: Tool = {
   name: 'board_move',
-  description: 'Move one of your board cards to another column by its name, e.g. "In progress" when you start and "Review" when you finish. The owner decides when a card is "Done".',
+  description: 'Move one of your board cards to another column by its name, e.g. "In progress" when you start and "Review" when you finish. The owner decides when a card is "Done" (the last column), with one exception: the owner\'s main agent in an Auto chat may move a card to "Done" itself when the checker accepted the work (board_review) and every checklist item is done; the card then says it was closed automatically after review, and the owner can move it back. In Ask me or Plan first only the owner moves cards to "Done".',
   input_schema: {
     type: 'object',
     properties: {
@@ -81,7 +84,28 @@ export const boardMoveTool: Tool = {
     try {
       const r = await agentMove(w.ownerId, w.agentId, params.card_id, params.column, w.access);
       if (typeof params.card_id === 'string') await cardChanged(params.card_id);
-      return { content: [{ type: 'text', text: `Card moved to "${r.column}".` }], details: r };
+      return { content: [{ type: 'text', text: r.closedAfterReview ? `Card moved to "${r.column}" (closed automatically after review; the owner can move it back).` : `Card moved to "${r.column}".` }], details: r };
+    } catch (err) { return boardError(err); }
+  },
+};
+
+export const boardReviewTool: Tool = {
+  name: 'board_review',
+  description: 'As the checker of a board card you are assigned to, give your verdict on the work: "accept" when it is right and complete, "changes" (with a short note) when it needs more work. In Auto, an accepted card with every checklist item done may be closed by the main agent.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      card_id: { type: 'string', description: 'Card id from board_my_cards' },
+      verdict: { type: 'string', enum: ['accept', 'changes'] },
+      note: { type: 'string', description: 'What is right, or what still needs work' },
+    },
+    required: ['card_id', 'verdict'],
+  },
+  async execute(params, context): Promise<ToolResult> {
+    const w = await who(context); if (!w) return fail('No agent run: board cards are not available here.');
+    try {
+      const r = await agentReview(w.ownerId, w.agentId, params.card_id, params.verdict, params.note, w.access);
+      return { content: [{ type: 'text', text: r.verdict === 'accept' ? 'Review recorded: accepted.' : 'Review recorded: changes needed.' }], details: r };
     } catch (err) { return boardError(err); }
   },
 };

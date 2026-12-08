@@ -165,7 +165,7 @@ export async function changeMeetingState(owner: string, id: string, raw: unknown
  const row = await sql().read(owned(owner, id)); if (row.state === 'completed') conflict('Meeting is already completed');
  const result = await q.run('UPDATE meetings SET state = ?, version = version+1 WHERE id = ? AND owner_id = ? AND version = ?', b.state, id, owner, b.expectedVersion);
  if (!result.changes) conflict('Meeting changed. Reload before editing');
- if (b.state !== 'active' && row.active_run_id) { chatRuns.get(row.active_run_id)?.requestStop(); stopDelegations(row.conversation_id); }
+ if (b.state !== 'active' && row.active_run_id) { chatRuns.get(row.active_run_id)?.requestStop('the meeting (it ended)'); stopDelegations(row.conversation_id); }
  return getMeeting(owner, id);
 }
 export type StartMeetingTurn = (input: { userId: string; role: string; c: any; runId: string; message: string; displayMessage?: string; model?: string; agentId: string; images?: string[]; ownModel?: boolean }) => Promise<{ code: number; body: Record<string, unknown> }>;
