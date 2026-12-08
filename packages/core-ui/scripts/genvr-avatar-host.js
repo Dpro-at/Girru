@@ -5,6 +5,17 @@ const channel=location.hash.slice(1);
 const send=value=>parent.postMessage({type:'dpro-avatar',channel,...value},location.origin);
 const token=document.querySelector('meta[name="genvr-studio-token"]')?.content;
 let live=null,speaking=Promise.resolve();
+// AV17: GenVR's own bodies the parent may ask for (never a file or a path).
+const BODIES=['robot','classic','simple','starter','human','anime-boy','warrior','rpm-male','rpm-female'];
+// The pinned SDK keeps its recipe parser in a shared chunk; a newer SDK may export it from studio.js.
+async function recipeFor(sdk,body){
+ if(!BODIES.includes(body))return undefined;
+ // readCharacterRecipe fills every other field with GenVR's defaults and always gives a whole recipe.
+ const read=sdk.readCharacterRecipe??(await import('/genvr/dist/chunk-ESOPSR2M.js').catch(()=>({}))).readCharacterRecipe;
+ try{return typeof read==='function'?read({body}):undefined;}catch{return undefined;}
+}
+// The pinned SDK keeps the character stage in this chunk (Avatar Live imports it the same way).
+const STAGE_CHUNK='character-GDVRLYQL.js';
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function voice(body){
  if(!token||!/^[a-f0-9]{64}$/.test(token))throw Error('The local voice service is not available.');
@@ -25,20 +36,41 @@ async function speak(text,voiceId,language){
 window.addEventListener('message',event=>{
  if(event.source!==parent||event.origin!==location.origin||event.data?.type!=='dpro-avatar'||event.data.channel!==channel)return;
  const data=event.data;
+ if(data.operation==='start'&&!live&&data.bare===true){
+  // AV17 picture mode (Settings inspector, face card): no speech, no Settings window, no notices.
+  // Avatar Live keeps its right side for notices and draws the body at 28 % of the width, which
+  // looked crooked in a square; GenVR's own character stage draws it centred instead.
+  void import('/genvr/dist/studio.js').then(async sdk=>{
+   const recipe=await recipeFor(sdk,data.body);
+   const {createCharacterStage}=await import('/genvr/dist/'+STAGE_CHUNK);
+   const box=document.getElementById('avatar');
+   document.body.style.background=/^#[0-9a-f]{6}$/i.test(data.color??'')?data.color:'#101827';
+   const stage=await createCharacterStage({container:box,recipe:recipe??(await recipeFor(sdk,'robot')),viewCube:false,forceWebGL:true});
+   const framing=['full','bust','face'].includes(data.framing)?data.framing:'full';
+   const frame=()=>{stage.lookFrom('front');stage.frameAvatar(framing,0.5);};
+   stage.setGrid(false);frame();
+   let shape='';stage.onChange(info=>{const next=`${info.body}:${info.ready}:${info.height}`;if(next!==shape){shape=next;frame();}});
+   live={setRecipe:next=>{stage.setRecipe(next);frame();},setHost(){},execute(){},speak:async()=>{}};
+   send({operation:'mounted'});
+  }).catch(()=>send({operation:'unavailable'}));
+  return;
+ }
  if(data.operation==='start'&&!live){
   const agent={name:typeof data.agentName==='string'?data.agentName.slice(0,80):'Agent'};
   let voiceId=typeof data.voiceId==='string'?data.voiceId:'';
-  void import('/genvr/dist/studio.js').then(sdk=>{
+  void import('/genvr/dist/studio.js').then(async sdk=>{
+   const recipe=await recipeFor(sdk,data.body);
    // The package draws its own Avatar Live Settings window; this frame only passes voices in and choices out.
    const host={voices:[],voiceId,onVoice:id=>{voiceId=id;live.setHost({host:{voiceId:id}});send({operation:'voice',voiceId:id});},onPrefs:prefs=>send({operation:'prefs',prefs:{speak:prefs.speak===true,size:['s','m','l'].includes(prefs.size)?prefs.size:'m'}}),onSettings:open=>send({operation:'settings',open:open===true})};
-   live=sdk.mountAvatarLive(document.getElementById('avatar'),{projectId:'dpro-chat',agent,host,display:{open:true,layout:['compact','desktop','large','watch'].includes(data.layout)?data.layout:'compact',framing:'bust',background:'color',color:/^#[0-9a-f]{6}$/i.test(data.color??'')?data.color:'#101827'}});
+   live=sdk.mountAvatarLive(document.getElementById('avatar'),{projectId:'dpro-chat',agent,...(data.bare===true?{}:{host}),...(recipe?{recipe}:{}),display:{open:true,layout:['compact','desktop','large','watch'].includes(data.layout)?data.layout:'compact',framing:['full','bust','face'].includes(data.framing)?data.framing:'bust',background:'color',color:/^#[0-9a-f]{6}$/i.test(data.color??'')?data.color:'#101827'}});
    send({operation:'mounted'});
-   void voice({action:'voices'}).then(result=>{const voices=(result.voices??[]).map(v=>({id:v.id,name:v.name,language:v.language??null}));live.setHost({host:{voices}});send({operation:'voices',voices});}).catch(error=>send({operation:'voices',error:String(error.message||error)}));
+   if(data.bare!==true)void voice({action:'voices'}).then(result=>{const voices=(result.voices??[]).map(v=>({id:v.id,name:v.name,language:v.language??null}));live.setHost({host:{voices}});send({operation:'voices',voices});}).catch(error=>send({operation:'voices',error:String(error.message||error)}));
   }).catch(()=>send({operation:'unavailable'}));
   return;
  }
  if(live&&data.operation==='agent'&&typeof data.agentName==='string'){live.setHost({agent:{name:data.agentName.slice(0,80)},host:{voiceId:typeof data.voiceId==='string'?data.voiceId:''}});return;}
  if(!live)return;
+ if(data.operation==='body'){void import('/genvr/dist/studio.js').then(sdk=>recipeFor(sdk,data.body)).then(recipe=>{if(recipe)live.setRecipe(recipe);});return;}
  if(data.operation==='speak'&&typeof data.text==='string'&&typeof data.voiceId==='string'){
   const text=data.text.slice(0,1200),language=typeof data.language==='string'&&/^[a-z]{2,3}$/.test(data.language)?data.language:'ar';
   speaking=speaking.then(()=>{send({operation:'state',state:'preparing'});return speak(text,data.voiceId,language);}).then(()=>send({operation:'state',state:'ready'}),error=>send({operation:'state',state:'ready',error:String(error.message||error)}));

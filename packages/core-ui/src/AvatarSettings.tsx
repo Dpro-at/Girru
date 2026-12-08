@@ -15,6 +15,7 @@ import type {MenuItem} from './desktop-ui';
 import {AvatarFace,avatarChanged} from './AvatarFace';
 import type {AvatarView} from './AvatarFace';
 import {AvatarStage} from './AvatarStage';
+import {GenVRAvatar} from './GenVRAvatar';
 import {avatarPath,GENVR_BODIES,AVATAR_EXPRESSIONS,AVATAR_LAYERS,AVATAR_LAYER_BYTES,AVATAR_LAYER_SET_BYTES,AVATAR_MODEL_BYTES,AVATAR_PICTURE_BYTES} from './agent-avatar-contract.js';
 
 type Kind='picture'|'layers'|'model';
@@ -146,7 +147,7 @@ export function AvatarPage({client,onOpenChat,onOpenGenvr}:{client:SessionClient
    <aside className="vs-inspector av-inspector" aria-label="Selected agent's avatar" data-drag={drag||undefined} onDragOver={e=>{if(agent){e.preventDefault();setDrag(true);}}} onDragLeave={()=>setDrag(false)} onDrop={onDrop}>{agent?<>
     <div className="vs-insp-head"><span className="vs-who"><b dir="auto">{agent.name}</b></span><span className="vs-push"><IconButton icon="more" label="More" onClick={e=>menu.at(e,agentItems(agent))}/></span></div>
     <button type="button" className="av-big" aria-label={`${agent.name}'s face and expressions`} title="Click to see its face and expressions" onClick={()=>setStage(true)}>
-     {cur&&cur.kind!=='model'?<AvatarFace client={client} agentId={agent.id} name={agent.name} size={240} talking={trying?'preview':'quiet'} className="avatar-stage av-big-face"/>:<Face client={client} agent={agent} version={cur} size={120}/>}</button>
+     {cur?.kind==='model'&&cur.body?<GenVRAvatar body={cur.body} name={agent.name} size={240} className="av-big-face"/>:cur&&cur.kind!=='model'?<AvatarFace client={client} agentId={agent.id} name={agent.name} size={240} talking={trying?'preview':'quiet'} className="avatar-stage av-big-face"/>:<Face client={client} agent={agent} version={cur} size={120}/>}</button>
     <span className="av-line">{cur?.kind==='model'?<>{model3dWords(cur)}<br/>GenVR draws it</>:cur?<>{cur.info?avatarLine(cur.info):sub(agent)}{cur.info&&<><br/>{STYLE_WORDS[cur.info.style]??''}{cur.kind==='layers'&&!talksFromTake(cur)?' · blinks and talks':''}</>}{talksFromTake(cur)&&<><br/>{TAKE_LINE}</>}</>:'No avatar yet. Choose one of ours or use your own.'}</span>
     {cur?.missing?.length?<p className="vs-warn"><UiIcon name="alert" size={15}/><span>It can blink and talk once these layers are added: {cur.missing.map(partWords).join(', ')}.</span></p>:null}
     <span className="av-actions"><button type="button" className="primary" disabled={!!busy} onClick={()=>setGallery(true)}>{busy||'Change…'}</button>
