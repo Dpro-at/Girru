@@ -6,6 +6,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { PROJECT_TRUST_PATH, TRUST_OWNERS_PATH, trustProjectPath } from './project-trust-contract.js';
 import type { ProjectTrustView, TrustVerdict } from './project-trust-contract.js';
+import { tr } from './i18n';
 
 type Requester = { request: (r: never) => Promise<{ status: number; body: unknown }> };
 type State = { view: ProjectTrustView | null; off: boolean };
@@ -84,11 +85,11 @@ const none = () => null;
 /** The small tag next to a project's name (nothing for a trusted project). */
 export function OutsideTag({ store, projectId }: { store: OutsideProjects | null; projectId: string | null | undefined }) {
   if (!store?.isOutside(projectId)) return null;
-  return <span className="outside-tag" title="Someone else’s repository: its files are data only">outside</span>;
+  return <span className="outside-tag" title={tr('project.someoneElseSRepositoryIts')}>outside</span>;
 }
 
 /** Where a verdict came from, in plain words. */
 export function verdictWhy(v: TrustVerdict): string {
-  if (v.source === 'owner') return 'You put it here';
-  return v.remote ? `${v.remote.host}/${v.remote.owner} · found by Girru` : 'Found by Girru';
+  if (v.source === 'owner') return tr('project.youPutItHere');
+  return v.remote ? tr('project.remoteFoundByGirru', { remote: `${v.remote.host}/${v.remote.owner}` }) : tr('project.foundByGirru');
 }

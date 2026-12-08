@@ -7,6 +7,7 @@ import type { Requester } from './memory-store';
 import { queryString } from './memory-pages-contract.js';
 import type { MemoryDetail, ScopeAgents, ScopeHit, ScopeTree } from './memory-pages-contract.js';
 import { memoryMovePath } from './memory-recall-contract.js';
+import { tr } from './i18n';
 
 export type MoveTarget = { drawer: string; name: string; note: string };
 export type MoveState = Readonly<{
@@ -17,7 +18,7 @@ export type MoveState = Readonly<{
 }>;
 
 const FIXED: MoveTarget[] = [
-  { drawer: 'owner', name: 'About you', note: 'facts and preferences about you' }, { drawer: 'experience', name: 'Lessons', note: 'read by all agents' },
+  { drawer: 'owner', get name() { return tr('memory.aboutYou'); }, get note() { return tr('memory.factsAndPreferencesAboutYou'); } }, { drawer: 'experience', get name() { return tr('memory.lessons'); }, get note() { return tr('memory.readByAllAgents'); } },
 ];
 /** The access scope and column that decide who reads a drawer. */
 function readersQuery(drawer: string): { scope: string; column: string } {
@@ -73,7 +74,7 @@ export class MemoryMoveController extends Store<MoveState> {
       ? (await this.read<{ hits: ScopeHit[] }>('/api/memory/scopes/search' + queryString({ q: query.trim(), kinds: 'project,people', limit: 20 })))?.hits ?? []
       : treeHits(await this.read<ScopeTree>('/api/memory/scopes/tree'));
     if (t !== this.#t || this.getSnapshot().query !== query) return;
-    const found = hits.filter(h => !h.archived).map(h => ({ drawer: `${h.kind}:${h.id}`, name: drawerName(`${h.kind}:${h.id}`).replace(` · ${h.id}`, ` · ${h.name}`), note: `${h.memories} ${h.memories === 1 ? 'memory' : 'memories'}` }))
+    const found = hits.filter(h => !h.archived).map(h => ({ drawer: `${h.kind}:${h.id}`, name: drawerName(`${h.kind}:${h.id}`).replace(` · ${h.id}`, ` · ${h.name}`), note: tr('memory.memoryCountPlain', { count: h.memories, n: String(h.memories) }) }))
       .filter(x => x.drawer !== here);
     this.publish({ targets: [...found, ...fixed] });
   }
@@ -96,13 +97,13 @@ export class MemoryMoveController extends Store<MoveState> {
       const r = await this.req('POST', memoryMovePath(s.memory.id), body);
       if (r.status !== 200) {
         const code = codeOf(r);
-        this.publish({ busy: false, notice: code === 'same_drawer' ? 'It is already in that drawer.' : code === 'topic_key_taken' ? 'That drawer already has a memory on the same topic. Merge them by editing one.' : code === 'not_found' ? 'The memory no longer exists.' : 'The memory was not moved.' });
+        this.publish({ busy: false, notice: code === 'same_drawer' ? tr('memory.moveAlreadyInThatDrawer') : code === 'topic_key_taken' ? tr('memory.moveTopicKeyTaken') : code === 'not_found' ? tr('memory.moveMemoryNoLongerExists') : tr('memory.moveNotMoved') });
         return false;
       }
       this.publish({ busy: false });
       this.onMoved?.(s.memory.id, s.to);
       this.close();
       return true;
-    } catch { this.publish({ busy: false, notice: 'The memory was not moved (no connection).' }); return false; }
+    } catch { this.publish({ busy: false, notice: tr('memory.moveNotMovedNoConnection') }); return false; }
   }
 }

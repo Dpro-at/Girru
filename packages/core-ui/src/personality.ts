@@ -1,5 +1,6 @@
 import type { SessionClient } from './session';
 import { SessionFailure } from './session-failure';
+import { tr } from './i18n';
 import { parsePersonalityProposal, personalityAgentId, personalityProposalId, personalityResponse } from './personality-contract.js';
 import type { PersonalityProposal } from './personality-contract.js';
 
@@ -63,7 +64,7 @@ export class PersonalityController {
   }
   private failRead(e: unknown,ticket: number) {
     if (ticket !== this.generation) return;
-    this.publish({ ...this.state, phase: e instanceof Error && e.message === 'denied' ? 'denied' : 'error', detail: undefined, proposals: [], consent: false, notice: 'Read unavailable. No decision was sent. Read again explicitly.' });
+    this.publish({ ...this.state, phase: e instanceof Error && e.message === 'denied' ? 'denied' : 'error', detail: undefined, proposals: [], consent: false, notice: tr('personality-text.readUnavailable') });
   }
   async open(id: string) {
     if (!this.eligible() || !personalityProposalId(id) || !this.state.proposals.some(p => p.id === id)) return;
@@ -73,7 +74,7 @@ export class PersonalityController {
       const detail = parsePersonalityProposal(await this.read(path,this.abort.signal));
       if (ticket !== this.generation) return;
       const unknown = this.ledger.has(this.key(detail));
-      this.publish({ ...this.state, phase: unknown ? 'unknown' : 'ready', detail, notice: unknown ? 'Earlier decision outcome is unknown. This read shows current state only; another decision is blocked.' : undefined });
+      this.publish({ ...this.state, phase: unknown ? 'unknown' : 'ready', detail, notice: unknown ? tr('personality-text.earlierUnknown') : undefined });
     } catch(e) { this.failRead(e,ticket); }
   }
   review(checked: boolean) {
@@ -88,7 +89,7 @@ export class PersonalityController {
       || !this.state.consent || this.consentSnapshot !== this.snapshot() || this.ledger.has(this.key(p))) return;
     const key = this.key(p), path = `${this.root()}/${p.id}`, ticket = this.next();
     this.ledger.add(key);
-    this.publish({ ...this.state, phase: 'deciding', consent: false, notice: 'Decision in progress. Do not resend.' });
+    this.publish({ ...this.state, phase: 'deciding', consent: false, notice: tr('personality-text.deciding') });
     let status: number | undefined;
     try {
       const r = await this.client.request({ method: 'POST', path: `${path}/${action}`, body: { expectedReviewHash: p.reviewHash } },this.abort.signal);
@@ -98,7 +99,7 @@ export class PersonalityController {
         if (ticket !== this.generation) return;
         const code = (r.body as { code?: string } | null)?.code;
         this.publish({ ...this.state, phase: status === 409 ? 'conflict' : status === 401 || status === 403 ? 'denied' : 'error', detail: undefined, consent: false,
-          notice: status === 409 ? `Conflict${code ? ` (${code})` : ''}. Refreshed details require a new full review; no decision is retried.` : 'Decision refused. Read again before any new decision; no automatic retry.' });
+          notice: status === 409 ? (code ? tr('personality-text.conflictCode', { code }) : tr('personality-text.conflict')) : tr('personality-text.refused') });
         if (status === 409) {
           try {
             const detail = parsePersonalityProposal(await this.read(path,this.abort.signal));
@@ -113,12 +114,12 @@ export class PersonalityController {
       const reviewedFields = ['id','agentId','baseVersion','baseTraits','proposedTraits','delta','reason','evidence','source','createdBy','createdAt','reviewHash'] as const;
       if (reviewedFields.some(k => JSON.stringify(p[k]) !== JSON.stringify(detail[k])) || detail.decidedBy !== this.client.getSnapshot().user?.id) throw Error();
       this.ledger.delete(key);
-      if (ticket === this.generation) this.publish({ ...this.state, detail, phase: action === 'approve' ? 'approved' : 'rejected', notice: action === 'approve' ? 'Approval acknowledged; a new personality version was applied.' : 'Rejection acknowledged; personality was not changed.' });
+      if (ticket === this.generation) this.publish({ ...this.state, detail, phase: action === 'approve' ? 'approved' : 'rejected', notice: action === 'approve' ? tr('personality-text.approved') : tr('personality-text.rejected') });
     } catch(e) {
       if (e instanceof SessionFailure && e.code === 'blocked') this.ledger.delete(key);
       if (ticket !== this.generation) return;
       const unknown = this.ledger.has(key);
-      this.publish({ ...this.state, detail: undefined, consent: false, phase: unknown ? 'unknown' : 'denied', notice: unknown ? 'Decision outcome unknown. Do not resend. Read current state explicitly; a read cannot prove this request succeeded.' : 'Decision was not sent. Access is unavailable.' });
+      this.publish({ ...this.state, detail: undefined, consent: false, phase: unknown ? 'unknown' : 'denied', notice: unknown ? tr('personality-text.outcomeUnknown') : tr('personality-text.notSent') });
     }
   }
 }

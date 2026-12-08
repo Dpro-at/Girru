@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * The phone's terminal keys (phone boards P24–P26): what each key above the
  * phone's keyboard sends to the shell, and the rules the page keeps inside the
@@ -28,19 +29,19 @@ export interface PhoneKey { id: string; label: string; aria: string; send?: stri
 
 /** In board order: the most used first, then arrows, then symbols the phone keyboard hides. */
 export const PHONE_KEYS: readonly PhoneKey[] = Object.freeze([
-  { id: 'ctrl-c', label: '^C', aria: 'Stop (Control C)', send: '\x03', mono: true, strong: true },
-  { id: 'ctrl-d', label: '^D', aria: 'Exit (Control D)', send: '\x04', mono: true, strong: true },
-  { id: 'esc', label: 'Esc', aria: 'Escape', send: '\x1b' },
-  { id: 'tab', label: 'Tab', aria: 'Tab', send: '\t' },
-  { id: 'ctrl', label: 'Ctrl', aria: 'Control: the next letter is sent with Control' },
-  { id: 'up', label: '↑', aria: 'Up', send: '\x1b[A' },
-  { id: 'down', label: '↓', aria: 'Down', send: '\x1b[B' },
-  { id: 'left', label: '←', aria: 'Left', send: '\x1b[D' },
-  { id: 'right', label: '→', aria: 'Right', send: '\x1b[C' },
-  { id: 'pipe', label: '|', aria: 'Pipe', send: '|', mono: true },
-  { id: 'tilde', label: '~', aria: 'Tilde', send: '~', mono: true },
-  { id: 'slash', label: '/', aria: 'Slash', send: '/', mono: true },
-  { id: 'dash', label: '-', aria: 'Dash', send: '-', mono: true },
+  { id: 'ctrl-c', label: '^C', get aria() { return tr('phone-settings.keyStop'); }, send: '\x03', mono: true, strong: true },
+  { id: 'ctrl-d', label: '^D', get aria() { return tr('phone-settings.keyExit'); }, send: '\x04', mono: true, strong: true },
+  { id: 'esc', get label() { return tr('phone-settings.esc'); }, get aria() { return tr('phone-settings.keyEscape'); }, send: '\x1b' },
+  { id: 'tab', get label() { return tr('phone-settings.tab'); }, get aria() { return tr('phone-settings.keyTab'); }, send: '\t' },
+  { id: 'ctrl', get label() { return tr('phone-settings.ctrl'); }, get aria() { return tr('phone-settings.keyControl'); } },
+  { id: 'up', label: '↑', get aria() { return tr('phone-settings.keyUp'); }, send: '\x1b[A' },
+  { id: 'down', label: '↓', get aria() { return tr('phone-settings.keyDown'); }, send: '\x1b[B' },
+  { id: 'left', label: '←', get aria() { return tr('phone-settings.keyLeft'); }, send: '\x1b[D' },
+  { id: 'right', label: '→', get aria() { return tr('phone-settings.keyRight'); }, send: '\x1b[C' },
+  { id: 'pipe', label: '|', get aria() { return tr('phone-settings.keyPipe'); }, send: '|', mono: true },
+  { id: 'tilde', label: '~', get aria() { return tr('phone-settings.keyTilde'); }, send: '~', mono: true },
+  { id: 'slash', label: '/', get aria() { return tr('phone-settings.keySlash'); }, send: '/', mono: true },
+  { id: 'dash', label: '-', get aria() { return tr('phone-settings.keyDash'); }, send: '-', mono: true },
 ].map(k => Object.freeze(k)));
 
 /** With the Ctrl key held: a letter or one of @[\]^_ becomes its control code; anything else goes as it is. */

@@ -3,7 +3,7 @@
 //  - the card keeps the conversation, lands in "To do" by default, with its agents;
 //  - moves, comments (owner and agent) and "done" are logged and shown to the chat;
 //  - the card panel reads its conversation and the agents' progress (replies, plans, running);
-//  - an agent can only suggest a card (board_suggest_card writes nothing).
+//  - an agent suggests a card (board_suggest_card writes nothing in Ask); in the owner's Auto chat it is created at once.
 // Throwaway DB/keys; the local model is stubbed (no network).
 // Run: node --import tsx --test test/chat-board.test.mjs
 import test from 'node:test';
@@ -57,7 +57,7 @@ const { generateToken } = await import(join(backendDir, 'src/auth/jwt.ts'));
 const { buildServer } = await import(join(backendDir, 'src/api/app.ts'));
 const { chatRuns } = await import(join(backendDir, 'src/services/chat-runs.ts'));
 const { addAssistantMessage } = await import(join(backendDir, 'src/repositories/chat-conversations.ts'));
-const { agentComment, agentMove } = await import(join(backendDir, 'src/services/task-board.ts'));
+const { agentComment, agentMove, agentReview } = await import(join(backendDir, 'src/services/task-board.ts'));
 const { cardSuggestion, boardSuggestCardTool } = await import(join(backendDir, 'src/tools/board/board-suggest.ts'));
 const app = await buildServer({ logger: false });
 await app.ready();
@@ -150,12 +150,43 @@ test('the card shows who works on it and how far they are (replies, plans)', asy
   assert.ok(chat.progress.agents.some((a) => a.agentId === 'cb-writer' && a.plan?.active === 'Draft'));
 });
 
-test('an agent only suggests a card; the suggestion travels in the run and nothing is created', async () => {
+test('a suggested card keeps a long description, adds the structured sections, and is refused past the card limit (never cut)', async () => {
+  const long = 'a'.repeat(3000);
+  const kept = cardSuggestion({ title: 'Long', description: long });
+  assert.equal(kept.description, long, 'more than 2000 characters are kept');
+  const s = cardSuggestion({
+    title: 'Board fixes', description: 'Fix the board tools.', problem: 'Cards are cut.', goal: 'Full instructions on the card.',
+    assignments: [{ agent: '@Writer', work: 'write  the text', reviewer: 'Coder' }, { agent: 'Designer', work: 'check the sheet' }],
+    doneWhen: ['tests pass', ' '], limits: ['no new UI'], openQuestions: ['which board?'], agents: ['Writer'],
+  });
+  assert.equal(s.description, [
+    'Fix the board tools.', '## Problem\nCards are cut.', '## Goal\nFull instructions on the card.',
+    '## Assignments\n- Writer: write the text (reviewer: Coder)\n- Designer: check the sheet',
+    '## Done when\n- tests pass', '## Limits\n- no new UI', '## Open questions\n- which board?',
+  ].join('\n\n'));
+  assert.deepEqual(s.agents, ['Writer', 'Coder', 'Designer'], 'assignment agents and reviewers join the card');
+  assert.match(cardSuggestion({ title: 'Too long', description: 'b'.repeat(5001) }), /5001 characters; a card holds at most 5000/);
+  assert.match(cardSuggestion({ title: 'Too long', description: 'b'.repeat(4990), goal: 'c'.repeat(20) }), /a card holds at most 5000/, 'the sections count too');
+  assert.equal(cardSuggestion({ title: 'Exact', description: 'd'.repeat(5000) }).description.length, 5000);
+  assert.match(cardSuggestion({ title: 'Bad', assignments: [{ agent: 'Writer' }] }), /assignments must be/);
+  assert.match(cardSuggestion({ title: 'Bad', doneWhen: 'tests pass' }), /doneWhen must be a list/);
+  const refused = await boardSuggestCardTool.execute({ title: 'Too long', description: 'b'.repeat(6000) });
+  assert.match(refused.error, /^Not suggested: .*at most 5000/);
+  assert.match(boardSuggestCardTool.description, /at most 5000 characters/);
+  assert.match(boardSuggestCardTool.input_schema.properties.description.description, /5000/);
+  for (const k of ['problem', 'goal', 'assignments', 'doneWhen', 'limits', 'openQuestions']) assert.ok(boardSuggestCardTool.input_schema.properties[k], k);
+  // The created card holds the whole description.
+  const card = (await call('cb-owner', 'POST', cardsUrl, { boardId: board.id, title: s.title, description: `${long}\n\n${s.description}` })).json().card;
+  assert.equal(card.description, `${long}\n\n${s.description}`);
+});
+
+test('in Ask an agent only suggests a card; the suggestion travels in the run and nothing is created', async () => {
   assert.equal(typeof cardSuggestion({}), 'string');
   assert.deepEqual(cardSuggestion({ title: '  Ship  it ', agents: ['@Writer', 'Writer', 'Coder'], priority: 'asap' }), { title: 'Ship it', description: '', agents: ['Writer', 'Coder'], priority: 'normal' });
   assert.equal(boardSuggestCardTool.selfOnly, true);
   const before = (await call('cb-owner', 'GET', `/api/boards/${board.id}`)).json().cards.length;
   const c = (await call('cb-owner', 'POST', '/api/chat/conversations', {})).json().conversation;
+  assert.equal((await call('cb-owner', 'PUT', `/api/chat/conversations/${c.id}`, { mode: 'ask' })).statusCode, 200);
   script.push(
     [{ message: { content: '', tool_calls: [{ function: { name: 'board_suggest_card', arguments: { title: 'Website relaunch', agents: ['Writer'], description: 'New pages' } } }] } }, { done: true }],
     [{ message: { content: 'I suggested a card.' } }, { done: true }],
@@ -169,4 +200,100 @@ test('an agent only suggests a card; the suggestion travels in the run and nothi
   assert.equal(callPart.name, 'board_suggest_card');
   assert.match(callPart.output, /Card suggestion shown to the owner/);
   assert.equal((await call('cb-owner', 'GET', `/api/boards/${board.id}`)).json().cards.length, before, 'no card was created');
+  assert.deepEqual((await call('cb-owner', 'GET', `/api/chat/conversations/${c.id}/cards`)).json().cards, [], 'nothing linked to the chat');
+  // The tool called outside a chat turn (no run context) never creates either.
+  const direct = await boardSuggestCardTool.execute({ title: 'Direct' }, { userId: 'cb-owner', sessionId: c.id, chatPlan: true, workspaceDir: dir });
+  assert.match(direct.content[0].text, /^Card suggestion shown to the owner/);
+});
+
+// TEAM-AUTO-CARDS: in the owner's own Auto chat the main agent's card is created at once (same path and checks as the owner's).
+test('in Auto the card is created at once: linked to the chat, in "To do", with its agents; no suggestion waits', async () => {
+  const before = (await call('cb-owner', 'GET', `/api/boards/${board.id}`)).json().cards.length;
+  const c = (await call('cb-owner', 'POST', '/api/chat/conversations', { title: 'Auto cards' })).json().conversation;
+  assert.equal(c.mode ?? 'auto', 'auto', 'a new chat starts in Auto');
+  script.push(
+    [{ message: { content: '', tool_calls: [{ function: { name: 'board_suggest_card', arguments: { title: 'Shop relaunch', agents: ['Writer', 'Nobody'], assignments: [{ agent: 'Coder', work: 'build it' }], description: 'New shop', priority: 'high' } } }] } }, { done: true }],
+    [{ message: { content: 'Card made.' } }, { done: true }],
+  );
+  const runId = `run-${randomBytes(6).toString('hex')}`;
+  assert.equal((await call('cb-owner', 'POST', `/api/chat/conversations/${c.id}/runs`, { runId, message: 'Put the shop relaunch on the board' })).statusCode, 202);
+  await ended(runId);
+  const m = (await call('cb-owner', 'GET', `/api/chat/conversations/${c.id}/messages`)).json().messages.at(-1);
+  const callPart = m.parts.find((p) => p.kind === 'tools').calls[0];
+  assert.equal(callPart.name, 'board_suggest_card');
+  assert.ok(!callPart.isError, callPart.output);
+  assert.equal(callPart.approvalId, undefined, 'nothing waits for the owner');
+  const made = /card id ([A-Za-z0-9_-]+), board ([A-Za-z0-9_-]+)\./.exec(callPart.output);
+  assert.ok(made, callPart.output);
+  const linked = (await call('cb-owner', 'GET', `/api/chat/conversations/${c.id}/cards`)).json().cards;
+  assert.equal(linked.length, 1);
+  assert.deepEqual([linked[0].id, linked[0].boardId, linked[0].title, linked[0].column, linked[0].priority], [made[1], made[2], 'Shop relaunch', 'To do', 'high']);
+  assert.deepEqual(linked[0].agents, ['cb-coder', 'cb-writer'], 'known agents by name; unknown names left out');
+  assert.deepEqual(linked[0].activity.map((a) => [a.kind, a.actorKind]), [['created', 'user']]);
+  assert.equal((await call('cb-owner', 'GET', `/api/boards/${board.id}`)).json().cards.length, before + 1);
+});
+
+test('in Auto the same card limits apply: a refused card is reported, nothing is created', async () => {
+  const c = (await call('cb-owner', 'POST', '/api/chat/conversations', { title: 'Auto limit' })).json().conversation;
+  const { MAX_CHAT_CARDS } = await import(join(backendDir, 'src/services/chat-board.ts'));
+  for (let i = 0; i < MAX_CHAT_CARDS; i++) assert.equal((await call('cb-owner', 'POST', `/api/chat/conversations/${c.id}/cards`, { boardId: board.id, title: `Fill ${i}` })).statusCode, 201);
+  script.push(
+    [{ message: { content: '', tool_calls: [{ function: { name: 'board_suggest_card', arguments: { title: 'One too many' } } }] } }, { done: true }],
+    [{ message: { content: 'Could not.' } }, { done: true }],
+  );
+  const runId = `run-${randomBytes(6).toString('hex')}`;
+  assert.equal((await call('cb-owner', 'POST', `/api/chat/conversations/${c.id}/runs`, { runId, message: 'Another card please' })).statusCode, 202);
+  await ended(runId);
+  const callPart = (await call('cb-owner', 'GET', `/api/chat/conversations/${c.id}/messages`)).json().messages.at(-1).parts.find((p) => p.kind === 'tools').calls[0];
+  assert.equal(callPart.isError, true);
+  assert.match(callPart.output, new RegExp(`Not created: A conversation can have at most ${MAX_CHAT_CARDS} cards`));
+  assert.equal((await call('cb-owner', 'GET', `/api/chat/conversations/${c.id}/cards`)).json().cards.length, MAX_CHAT_CARDS);
+});
+
+// AUTO-CLOSE-01: in Auto the main agent may close a card after the checker accepted it and the checklist is done.
+test('auto-close: the main agent in Auto closes a reviewed card with a done checklist; otherwise owner_only_column', async () => {
+  const auto = { mainAgent: true, autoMode: true };
+  const fresh = async (mode) => {
+    const c = (await call('cb-owner', 'POST', '/api/chat/conversations', { title: `Auto close ${mode}` })).json().conversation;
+    if (mode !== 'auto') assert.equal((await call('cb-owner', 'PUT', `/api/chat/conversations/${c.id}`, { mode })).statusCode, 200);
+    const k = (await call('cb-owner', 'POST', `/api/chat/conversations/${c.id}/cards`, { boardId: board.id, title: `Close me ${mode}`, agents: ['cb-writer', 'cb-coder'] })).json().card;
+    const item = (await call('cb-owner', 'POST', `/api/boards/${board.id}/cards/${k.id}/checklist`, { text: 'Write it' })).json().items[0];
+    return { conv: c, card: k, item };
+  };
+  const tick = (k, item) => call('cb-owner', 'PUT', `/api/boards/${board.id}/cards/${k.id}/checklist/${item.id}`, { done: true });
+  const refused = (p, why) => assert.rejects(p, (e) => e.status === 403 && e.code === 'owner_only_column' && why.test(e.message));
+
+  // Accepted and every item done: allowed, with the note as a comment and a 'done' activity.
+  const a = await fresh('auto');
+  await tick(a.card, a.item);
+  await agentReview('cb-owner', 'cb-writer', a.card.id, 'accept', 'Looks right.');
+  const done = await agentMove('cb-owner', 'cb-coder', a.card.id, 'Done', auto);
+  assert.deepEqual(done, { column: 'Done', closedAfterReview: true });
+  const shown = (await call('cb-owner', 'GET', `/api/chat/conversations/${a.conv.id}/cards`)).json().cards[0];
+  assert.equal(shown.done, true);
+  assert.equal(shown.activity.at(-1).kind, 'done');
+  assert.match(shown.activity.at(-1).detail, /^Closed automatically after review/);
+
+  // Missing accept (none, or the newest verdict asks for changes, or the agent reviewed itself): 403.
+  const b = await fresh('auto');
+  await tick(b.card, b.item);
+  await refused(agentMove('cb-owner', 'cb-coder', b.card.id, 'Done', auto), /no accepted review/);
+  await agentReview('cb-owner', 'cb-writer', b.card.id, 'accept', '');
+  await agentReview('cb-owner', 'cb-writer', b.card.id, 'changes', 'Fix the title.');
+  await refused(agentMove('cb-owner', 'cb-coder', b.card.id, 'Done', auto), /no accepted review/);
+  await agentReview('cb-owner', 'cb-coder', b.card.id, 'accept', '');
+  await refused(agentMove('cb-owner', 'cb-coder', b.card.id, 'Done', auto), /no accepted review/);
+
+  // An open checklist item: 403.
+  const c = await fresh('auto');
+  await agentReview('cb-owner', 'cb-writer', c.card.id, 'accept', '');
+  await refused(agentMove('cb-owner', 'cb-coder', c.card.id, 'Done', auto), /checklist/);
+
+  // Ask mode (the run is not Auto, or the card's chat is set to Ask): 403 even when reviewed and done.
+  const d = await fresh('ask');
+  await tick(d.card, d.item);
+  await agentReview('cb-owner', 'cb-writer', d.card.id, 'accept', '');
+  await refused(agentMove('cb-owner', 'cb-coder', d.card.id, 'Done', auto), /not in Auto/);
+  await refused(agentMove('cb-owner', 'cb-coder', a.card.id, 'Done', { mainAgent: true, autoMode: false }), /only in Auto/);
+  await refused(agentMove('cb-owner', 'cb-coder', d.card.id, 'Done'), /only in Auto/);
 });

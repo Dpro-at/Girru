@@ -15,6 +15,7 @@
  * audit rows are written after it.
  */
 
+import { forgetServerIcon, keepIconBytes, serverIcon, setServerIcon } from './icons.js';
 import { randomUUID } from 'node:crypto';
 import { isExecToolsEnabled, EXEC_TOOLS_ENV_FLAG } from '../tools/exec-policy.js';
 import { isTrustedBundledLaunch } from './bundled-genvr.js';
@@ -22,7 +23,7 @@ import {
   checkCommand, checkSecretMap, checkServerUrl, clampResultBytes, clampTimeout, launchHash, MAX_DESCRIPTION_CHARS,
   McpConfigError, MCP_TRANSPORTS, registryToolName, SERVER_NAME_PATTERN, type McpTransport,
 } from './config.js';
-import { closeConnection, listServerTools } from './connection.js';
+import { closeConnection, listServerTools, serverPicture } from './connection.js';
 import { sanitizeInputSchema, SchemaError } from './schema.js';
 import {
   deleteSecrets, getServerRow, getServerRowByNameStep, getServerRowStep, isLaunchApproved, listServerRowsStep, listToolRowsStep,
@@ -289,6 +290,7 @@ export async function deleteServer(id: string, actor: string | null = null): Pro
   const row = await getServerRow(id);
   if (!row) throw notFound();
   await closeConnection(id);
+  await forgetServerIcon(id).catch(() => {});
   // Grants, bindings and the server row (its tools cascade) in one transaction.
   const revokedGrants = await sql().tx(() => (function* () {
     const d = yield* dialect();
@@ -342,6 +344,8 @@ export async function refreshServer(id: string, actor: string | null = null): Pr
     throw new McpPolicyError(`discovery failed: ${err?.message || 'the MCP server could not be reached'}`, 502, `mcp_${code}`);
   }
 
+  // MCP-ICONS-01: learn its picture once it answers (never replaces a plugin logo).
+  void learnPicture(row);
   const skipped: DiscoveryResult['skipped'] = [];
   const keep: Array<{ tool: string; registry: string; title: string | null; description: string | null; schema: string; annotations: string | null }> = [];
   const seenRegistry = new Set<string>();
@@ -413,4 +417,18 @@ export async function setToolApproval(id: string, toolName: string, value: unkno
   if (res.changes !== 1) throw new McpPolicyError('tool not found on this MCP server', 404, 'tool_not_found');
   invalidateMcpTools();
   return serverView((await getServerRow(id))!);
+}
+
+const pictureTried = new Set<string>();
+/** Once per server per run: keep the picture the server sends, or its site icon, unless a plugin logo is already kept. */
+async function learnPicture(row: McpServerRow): Promise<void> {
+  if (pictureTried.has(row.id)) return;
+  pictureTried.add(row.id);
+  try {
+    const now = await serverIcon(row.id);
+    if (now?.icon && now.source === 'plugin') return;
+    const pic = await serverPicture(row);
+    const icon = pic ? keepIconBytes(pic.bytes) : null;
+    if (pic && icon) await setServerIcon(row.id, { icon, source: pic.source });
+  } catch { /* a picture is never worth an error */ }
 }

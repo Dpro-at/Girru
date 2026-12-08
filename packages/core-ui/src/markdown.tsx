@@ -4,6 +4,7 @@ import type { CommandRun } from './InlineCommand';
 import { createContext, useContext, useState, useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { SpecView, parseSpec } from './spec';
+import { tr, trn } from './i18n';
 
 /**
  * A small, safe Markdown display for chat replies. Text becomes React
@@ -99,7 +100,7 @@ function blocks(source: string): ReactNode[] {
       case 'quote': return <blockquote key={k} dir="auto">{withBreaks(b.lines)}</blockquote>;
       case 'ul': return <ul key={k} dir="auto">{b.items.map((t, j) => listItem(t, j))}</ul>;
       case 'ol': return <ol key={k} start={b.start} dir="auto">{b.items.map((t, j) => <li key={j}>{inline(t)}</li>)}</ol>;
-      case 'code': return b.lang === 'spec' ? (b.open ? <p key={k} className="spec-pending">Preparing a view…</p> : <SpecBlock key={k} text={b.text}/>) : (TERMINAL_LANGS.has(b.lang.toLowerCase()) ? <TerminalBlock key={k} text={b.text} open={b.open}/> : <CodeBlock key={k} lang={b.lang} text={b.text} open={b.open} file={b.file}/>);
+      case 'code': return b.lang === 'spec' ? (b.open ? <p key={k} className="spec-pending">{tr('chat.preparingAView')}</p> : <SpecBlock key={k} text={b.text}/>) : (TERMINAL_LANGS.has(b.lang.toLowerCase()) ? <TerminalBlock key={k} text={b.text} open={b.open}/> : <CodeBlock key={k} lang={b.lang} text={b.text} open={b.open} file={b.file}/>);
       case 'table': return <div key={k} className="md-table-wrap"><table className="md-table">
         <thead><tr>{b.header.map((c, j) => <th key={j} style={b.align[j] ? { textAlign: b.align[j] } : undefined} dir="auto">{inline(c)}</th>)}</tr></thead>
         <tbody>{b.rows.map((r, ri) => <tr key={ri}>{b.header.map((_, j) => <td key={j} style={b.align[j] ? { textAlign: b.align[j] } : undefined} dir="auto">{inline(r[j] ?? '')}</td>)}</tr>)}</tbody>
@@ -113,7 +114,7 @@ function listItem(t: string, j: number) {
   const task = /^\[([ xX])\]\s+(.*)$/.exec(t);
   if (!task) return <li key={j}>{inline(t)}</li>;
   const done = task[1] !== ' ';
-  return <li key={j} className="md-task" data-done={done || undefined}><span className="md-check" role="img" aria-label={done ? 'Done' : 'Not done'}/>{inline(task[2])}</li>;
+  return <li key={j} className="md-task" data-done={done || undefined}><span className="md-check" role="img" aria-label={done ? tr('chat.done') : tr('chat.notDone')}/>{inline(task[2])}</li>;
 }
 
 /** Code shown long lines past this are folded behind "Show N more lines". */
@@ -169,18 +170,18 @@ export function TerminalBlock({ text, open = false }: { text: string; open?: boo
   const copy = () => { if (!navigator.clipboard) return; void navigator.clipboard.writeText(command).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => undefined); };
   // One main action, always in the same place: Run, then Stop while it runs, then Run again.
   const main = !canRun || review ? null
-    : busy ? <button type="button" className="md-code-btn md-stop" disabled={s?.phase !== 'open'} title="Stop this command" onClick={() => void run?.terminal.stop()}><UiIcon name="stop" size={11}/>Stop</button>
-    : <button type="button" className="md-code-btn md-run" aria-expanded={review} title={run ? 'Run this command again' : 'Run this command'} onClick={() => { if (commandRun) setReview(true); else runCommand?.(command); }}><UiIcon name={run ? 'refresh' : 'play'} size={11}/>{run ? 'Run again' : 'Run'}</button>;
+    : busy ? <button type="button" className="md-code-btn md-stop" disabled={s?.phase !== 'open'} title={tr('chat.stopThisCommand')} onClick={() => void run?.terminal.stop()}><UiIcon name="stop" size={11}/>{tr('chat.stop2')}</button>
+    : <button type="button" className="md-code-btn md-run" aria-expanded={review} title={run ? tr('chat.runThisCommandAgain') : tr('chat.runThisCommand')} onClick={() => { if (commandRun) setReview(true); else runCommand?.(command); }}><UiIcon name={run ? 'refresh' : 'play'} size={11}/>{run ? tr('chat.runAgain') : tr('chat.run')}</button>;
   return <div className="md-codeblock md-terminal" data-streaming={open || undefined}>
     <div className="md-code-head">
-      <span className="md-code-lang">Terminal{folderName ? ` · in ${folderName}` : ''}</span>
+      <span className="md-code-lang">{tr('chat.terminal')}{folderName ? tr('chat.in', { folderName: String(folderName) }) : ''}</span>
       <span className="md-code-actions">
-        <button type="button" className="md-code-btn md-icon-btn" onClick={copy} aria-label={copied ? 'Command copied' : 'Copy command'} title={copied ? 'Copied' : 'Copy command'}><UiIcon name={copied ? 'check' : 'copy'} size={12}/></button>
+        <button type="button" className="md-code-btn md-icon-btn" onClick={copy} aria-label={copied ? tr('chat.commandCopied') : tr('chat.copyCommand')} title={copied ? tr('chat.copied') : tr('chat.copyCommand')}><UiIcon name={copied ? 'check' : 'copy'} size={12}/></button>
         {main}
       </span>
     </div>
     <pre className="md-code" dir="ltr"><code>{text.split('\n').map((l, i) => <span key={i}>{/^\s*[$>]\s/.test(l) ? <><span className="md-prompt">$ </span>{l.replace(/^\s*[$>]\s/, '')}</> : l}{'\n'}</span>)}</code></pre>
-    {hidden && !open && <p className="inline-command-note">This command has hidden characters, so it can only be copied.</p>}
+    {hidden && !open && <p className="inline-command-note">{tr('chat.thisCommandHasHiddenCharacters')}</p>}
     {review && <CommandReview command={command} folderName={folderName} onRun={start} onCancel={() => setReview(false)}/>}
     {run && <InlineCommand run={run}/>}
   </div>;
@@ -191,12 +192,12 @@ function CommandReview({ command, folderName, onRun, onCancel }: { command: stri
   const runRef = useRef<HTMLButtonElement>(null);
   useEffect(() => { runRef.current?.focus(); }, []);
   const lines = command.split('\n').length;
-  return <div className="inline-command-review" role="group" aria-label="Run this command?" onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); onCancel(); } }}>
-    <span className="inline-command-ask">{lines > 1 ? `Run these ${lines} lines` : 'Run this'}{folderName ? ` in ${folderName}` : ''}?</span>
+  return <div className="inline-command-review" role="group" aria-label={tr('chat.runThisCommand2')} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); onCancel(); } }}>
+    <span className="inline-command-ask">{lines > 1 ? tr('chat.runTheseLines', { lines: String(lines) }) : tr('chat.runThis')}{folderName ? tr('chat.inFolder', { folder: String(folderName) }) : ''}?</span>
     <pre className="inline-command-exact" dir="ltr"><code>{command}</code></pre>
     <span className="inline-command-review-actions">
-      <button type="button" onClick={onCancel}>Cancel</button>
-      <button type="button" ref={runRef} className="md-run" onClick={onRun}><UiIcon name="play" size={11}/>Run</button>
+      <button type="button" onClick={onCancel}>{tr('chat.cancel')}</button>
+      <button type="button" ref={runRef} className="md-run" onClick={onRun}><UiIcon name="play" size={11}/>{tr('chat.run')}</button>
     </span>
   </div>;
 }
@@ -219,14 +220,14 @@ export function CodeBlock({ lang, text, open = false, file }: { lang: string; te
     <div className="md-code-head">
       <span className="md-code-lang">{file ? <><span dir="ltr">{file}</span> · {langName(lang || file.split('.').at(-1) || '')}</> : langName(lang)}</span>
       <span className="md-code-actions">
-        {file && actions.openFile && <button type="button" className="md-code-btn" title="Show the file beside the chat" onClick={() => actions.openFile!(file)}>Open</button>}
-        {file && actions.openInCode && <button type="button" className="md-code-btn" aria-label="Open in Code" title="Open in Code" onClick={() => actions.openInCode!(file)}>Code</button>}
-        {wide && <button type="button" className="md-code-btn" aria-pressed={wrap} onClick={() => setWrap(v => !v)}>{wrap ? 'No wrap' : 'Wrap'}</button>}
-        <button type="button" className="md-code-btn" onClick={copy} aria-label={copied === 'done' ? 'Copied' : copied === 'failed' ? 'Copy failed' : 'Copy code'}>{copied === 'done' ? 'Copied' : copied === 'failed' ? 'Copy failed' : 'Copy'}</button>
+        {file && actions.openFile && <button type="button" className="md-code-btn" title={tr('chat.showTheFileBesideThe')} onClick={() => actions.openFile!(file)}>{tr('chat.open')}</button>}
+        {file && actions.openInCode && <button type="button" className="md-code-btn" aria-label={tr('chat.openInCode')} title={tr('chat.openInCode')} onClick={() => actions.openInCode!(file)}>{tr('chat.code')}</button>}
+        {wide && <button type="button" className="md-code-btn" aria-pressed={wrap} onClick={() => setWrap(v => !v)}>{wrap ? tr('chat.noWrap') : tr('chat.wrap')}</button>}
+        <button type="button" className="md-code-btn" onClick={copy} aria-label={copied === 'done' ? tr('chat.copied') : copied === 'failed' ? tr('chat.copyFailed') : tr('chat.copyCode')}>{copied === 'done' ? tr('chat.copied') : copied === 'failed' ? tr('chat.copyFailed') : tr('chat.copy')}</button>
       </span>
     </div>
     <pre className="md-code" dir="ltr" data-lang={lang || undefined} data-wrap={wrap || undefined}><code>{fold ? lines.slice(0, CODE_FOLD_LINES).join('\n') : text}</code></pre>
-    {fold && <button type="button" className="md-code-more" onClick={() => setExpanded(true)}>Show {lines.length - CODE_FOLD_LINES} more lines</button>}
+    {fold && <button type="button" className="md-code-more" onClick={() => setExpanded(true)}>{trn('chat.showMoreLines', { value: lines.length - CODE_FOLD_LINES })}</button>}
   </div>;
 }
 

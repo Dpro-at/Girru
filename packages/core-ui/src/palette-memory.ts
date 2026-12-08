@@ -4,6 +4,7 @@
 import { Store, drawerName, oneLine } from './memory-store';
 import type { Requester } from './memory-store';
 import type { MemoryItem } from './agent-card-contract.js';
+import { tr } from './i18n';
 
 /** Memories the ⌘K box lists before "Show all". */
 export const PALETTE_MEMORIES = 3;
@@ -32,7 +33,7 @@ export function asHit(m: MemoryItem, names: Readonly<Record<string, string>> = {
 
 /** "Show all 7 memories"; "Show all memories" when the search hit its limit. */
 export function showAllLabel(total: number): string {
-  return total >= SEARCH_LIMIT ? 'Show all memories' : `Show all ${total} ${total === 1 ? 'memory' : 'memories'}`;
+  return total >= SEARCH_LIMIT ? tr('palette-memory-text.showAll') : tr('palette-memory-text.showAllCount', { count: total });
 }
 
 export class PaletteMemoryController extends Store<PaletteMemoryState> {

@@ -14,6 +14,7 @@ import { applyEvent, fromWire, liveTurn, userTurn } from './turns';
 import { exportConversation } from './chat-export';
 import type { ExportResult } from './chat-export';
 import type { Turn } from './turns';
+import { tr } from './i18n';
 
 export type Conversation = WireConversation;
 export type Project = WireProject;
@@ -22,7 +23,7 @@ export type ProjectOptions = WireProjectOptions;
 /** PROJECT-CHAT-01: a project's profile (department and agent ids; readers [] = every agent). */
 export type ProjectProfile = { description?: string; departments?: string[]; readers?: string[] };
 /** about: the first words of the agent's description ("Frontend developer"), shown after its name; subAgentOf: whose sub-agent it is. */
-export type AgentChoice = Readonly<{ id: string; name: string; department?: string | null; primary?: boolean; about?: string; subAgentOf?: string; role?: string | null }>;
+export type AgentChoice = Readonly<{ id: string; name: string; department?: string | null; primary?: boolean; about?: string; subAgentOf?: string; role?: string | null; /** The model the agent is set to answer with (Team badges). */ model?: string }>;
 export type ModelOption = Readonly<{ id: string; provider: 'ollama' | 'claude' | 'lmstudio' | 'subscription'; label: string; size: string; think?: boolean; sessionPrefix?: string; variants?: readonly Readonly<{ id: string; label: string; note?: string }>[] }>;
 /** Capability display comes from the backend catalogue; Auto/agent-default remains server-resolved. */
 export const canThink = (model: string, models: readonly ModelOption[]): boolean => {
@@ -90,9 +91,9 @@ const SEND_RETRY_MS = [600, 1500];
 /** After an approval is decided, when the open chat looks again for the run the server continues it in (it may start a moment later). */
 export const CONTINUE_RETRY_MS = [0, 300, 700, 1500, 3000, 5000];
 const NOTICES: Record<string, (e: { waitSec?: number; model?: string }) => string> = {
-  rate_limited: e => `The model provider asked to slow down. Waiting ${e.waitSec ?? 30} seconds, then the reply continues.`,
-  claude_key_missing: e => `No Claude key is set, so this reply uses the local model${e.model ? ` (${e.model})` : ''}.`,
-  local_model_slow: () => 'The local model stopped answering. The reply was ended; try again or pick another model.',
+  rate_limited: e => tr('conversations-text.rateLimitedWait', { seconds: e.waitSec ?? 30 }),
+  claude_key_missing: e => e.model ? tr('conversations-text.claudeKeyMissingModel', { model: e.model }) : tr('conversations-text.claudeKeyMissing'),
+  local_model_slow: () => tr('conversations-text.localModelSlow'),
 };
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/gu;
@@ -133,6 +134,10 @@ export class ConversationsController {
   #epoch: number;
   #follow?: AbortController;
   #openSeq = 0;
+  /** A steer on its way (one at a time). */
+  #steering = false;
+  /** The message text being sent right now (never queued a second time meanwhile). */
+  #inFlight: string | null = null;
   #pickSeq = 0;
   #disposed = false;
   #history: string[] = [];
@@ -160,7 +165,7 @@ export class ConversationsController {
 
   /** CHAT-CONTENT-01: one short notice under the box (Open in Code, copy path…). */
   say(text: string) { if (this.live()) this.publish({ notice: text.slice(0, 300) }); }
-  edit(draft: string) { this.publish({ draft: draft.slice(0, MAX_MESSAGE), ...(draft.length > MAX_MESSAGE ? { notice: `A message can be at most ${MAX_MESSAGE.toLocaleString('en')} characters. The rest was not added.` } : {}) }); }
+  edit(draft: string) { this.publish({ draft: draft.slice(0, MAX_MESSAGE), ...(draft.length > MAX_MESSAGE ? { notice: tr('conversations-text.messageTooLongTyped', { max: MAX_MESSAGE.toLocaleString('en') }) } : {}) }); }
   selectAgent(agentId: string) { if (!this.#state.activeId) this.publish({ agentId }); }
   /** In an open conversation: which agent writes the next replies ('' = the conversation's own agent). */
   setReplyAgent(agentId: string) { if (agentId === '' || this.#state.agents.some(a => a.id === agentId)) this.publish({ replyAgent: agentId }); }
@@ -186,12 +191,12 @@ export class ConversationsController {
   attach(files: readonly { name: string; text: string }[]): string | null {
     const next = [...this.#state.attachments];
     for (const f of files) {
-      if(next.some(x=>x.name===f.name.slice(0,120)))return `${f.name} is already attached. Remove it before adding another file with the same name.`;
-      if (f.text.length > ATTACH_FILE_CHARS) return `${f.name} is too big (more than ${ATTACH_FILE_CHARS / 1000}k characters).`;
-      if (/\u0000/.test(f.text)) return `${f.name} is not a text file.`;
+      if(next.some(x=>x.name===f.name.slice(0,120)))return tr('conversations-text.alreadyAttached', { name: f.name });
+      if (f.text.length > ATTACH_FILE_CHARS) return tr('conversations-text.fileTooBig', { name: f.name, size: ATTACH_FILE_CHARS / 1000 });
+      if (/\u0000/.test(f.text)) return tr('conversations-text.notTextFile', { name: f.name });
       next.push({ name: f.name.slice(0, 120), text: f.text });
     }
-    if (next.reduce((n, f) => n + f.text.length, 0) > ATTACH_TOTAL_CHARS) return 'Attached files are too big together.';
+    if (next.reduce((n, f) => n + f.text.length, 0) > ATTACH_TOTAL_CHARS) return tr('conversations-text.attachedTooBig');
     this.publish({ attachments: next });
     return null;
   }
@@ -200,9 +205,9 @@ export class ConversationsController {
   attachImages(files: readonly { name: string; type: string; data: string }[]): string | null {
     const next = [...this.#state.images];
     for (const f of files) {
-      if (!['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(f.type)) return `${f.name}: only PNG, JPEG, GIF and WebP images can be attached.`;
-      if (f.data.length > MAX_IMAGE_CHARS) return `${f.name} is too big (an image can be up to 5 MB).`;
-      if (next.length >= MAX_IMAGES) return `Up to ${MAX_IMAGES} images go with one message.`;
+      if (!['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(f.type)) return tr('conversations-text.imageTypeUnsupported', { name: f.name });
+      if (f.data.length > MAX_IMAGE_CHARS) return tr('conversations-text.imageTooBig', { name: f.name });
+      if (next.length >= MAX_IMAGES) return tr('conversations-text.tooManyImages', { max: MAX_IMAGES });
       next.push({ key: this.newId(), name: f.name.slice(0, 120), type: f.type, data: f.data });
     }
     this.publish({ images: next });
@@ -281,7 +286,7 @@ export class ConversationsController {
     if (input.description !== undefined) body.description = input.description.trim();
     if (input.departments) body.departments = input.departments;
     if (input.readers) body.readers = input.readers;
-    if (!body.folder) return 'Choose a working folder for this project, or use General chat.';
+    if (!body.folder) return tr('conversations-text.chooseWorkingFolder');
     try {
       const r = await this.call('POST', '/api/chat/projects', body);
       if ((r.status === 201 || r.status === 200) && record(r.body) && record(r.body.project)) {
@@ -292,21 +297,21 @@ export class ConversationsController {
         void this.offerDeletedMemory(p);
         return null;
       }
-      return r.status === 400 ? 'Check the folder: it must be a full path to an existing folder (not the whole disk or your home folder). The repo must be an https or git@ address.' : 'The project was not created.';
-    } catch { return 'The project was not created (no connection).'; }
+      return r.status === 400 ? tr('conversations-text.checkFolder') : tr('conversations-text.projectNotCreated');
+    } catch { return tr('conversations-text.projectNotCreatedOffline'); }
   }
   /** PROJECT-CHAT-01: what a folder would become (nothing is made); a message for the card on failure. */
   async proposeProject(input: { folder: string; name?: string; description?: string; departments?: string[]; readers?: string[] }): Promise<ProjectProposal | string> {
     const body: Record<string, unknown> = { folder: input.folder.trim() };
-    if (!body.folder) return 'Choose a folder.';
+    if (!body.folder) return tr('conversations-text.chooseFolder');
     for (const k of ['name', 'description'] as const) { const v = input[k]?.trim(); if (v) body[k] = v; }
     if (input.departments?.length) body.departments = input.departments;
     if (input.readers?.length) body.readers = input.readers;
     try {
       const r = await this.call('POST', '/api/chat/projects/propose', body);
       if (r.status === 200 && record(r.body) && record(r.body.proposal)) return r.body.proposal as ProjectProposal;
-      return r.status === 400 ? 'That folder cannot be used: it must be an existing folder (not the whole disk or your home folder).' : 'The folder could not be read.';
-    } catch { return 'The folder could not be read (no connection).'; }
+      return r.status === 400 ? tr('conversations-text.folderUnusable') : tr('conversations-text.folderUnreadable');
+    } catch { return tr('conversations-text.folderUnreadableOffline'); }
   }
   /** PROJECT-CHAT-01: the departments and agents a project can name. */
   async projectOptions(): Promise<ProjectOptions | null> {
@@ -333,7 +338,7 @@ export class ConversationsController {
   /** Renames a project or changes its folder or repo (empty folder/repo clears it). */
   async editProject(id: string, input: { name: string; folder: string; repoUrl: string; folders?: { path: string; write: boolean; addedBy?: string }[] } & ProjectProfile): Promise<string | null> {
     const name = input.name.trim();
-    if (!name) return 'Give the project a name.';
+    if (!name) return tr('conversations-text.nameProject');
     try {
       const r = await this.call('PUT', `/api/chat/projects/${id}`, { name, folder: input.folder.trim() || null, repoUrl: input.repoUrl.trim() || null, ...(input.folders ? { folders: input.folders } : {}),
         ...(input.description !== undefined ? { description: input.description.trim() } : {}), ...(input.departments ? { departments: input.departments } : {}), ...(input.readers ? { readers: input.readers } : {}) });
@@ -343,8 +348,8 @@ export class ConversationsController {
         void this.loadGit();
         return null;
       }
-      return r.status === 400 ? 'Check the folder: it must be a full path to an existing folder (not the whole disk or your home folder). The repo must be an https or git@ address.' : 'The project was not saved.';
-    } catch { return 'The project was not saved (no connection).'; }
+      return r.status === 400 ? tr('conversations-text.checkFolder') : tr('conversations-text.projectNotSaved');
+    } catch { return tr('conversations-text.projectNotSavedOffline'); }
   }
   async removeProject(id: string) {
     const r = await this.call('DELETE', `/api/chat/projects/${id}`);
@@ -357,7 +362,7 @@ export class ConversationsController {
     const r = await this.call('PUT', `/api/chat/conversations/${conversationId}`, { projectId: projectId || null });
     if (this.live() && r.status === 200 && record(r.body) && record(r.body.conversation)) { this.replace(r.body.conversation as Conversation); if (conversationId === this.#state.activeId) void this.loadGit(); }
     // CH5: a chat that already worked in its folder stays there.
-    else if (this.live() && r.status === 409) this.publish({ notice: 'This chat already worked in its folder. Continue in another folder… starts a new chat there.' });
+    else if (this.live() && r.status === 409) this.publish({ notice: tr('conversations-text.folderAlreadyUsed') });
   }
   /** The open conversation's project (if any). */
   activeProject(): Project | undefined {
@@ -380,7 +385,7 @@ export class ConversationsController {
     let target=this.#state.conversations.find(c=>ordinary(c)&&(c.projectId??'')===(projectId??''));
     if(!target){
       try {
-        const response=await this.call('POST','/api/chat/conversations',{title:'Code',...(projectId?{projectId}:{}),...(current?.agentId?{agentId:current.agentId}:{})});
+        const response=await this.call('POST','/api/chat/conversations',{title:tr('common.code'),...(projectId?{projectId}:{}),...(current?.agentId?{agentId:current.agentId}:{})});
         if(response.status!==201||!record(response.body))return null;
         target=response.body.conversation as Conversation;this.publish({conversations:[target,...this.#state.conversations.filter(c=>c.id!==target!.id)]});
       }catch{return null;}
@@ -399,15 +404,17 @@ export class ConversationsController {
       const r = await this.call('POST', `/api/chat/conversations/${id}/editor-directory`);
       if (this.#state.activeId !== id) return null;
       return r.status === 200 && record(r.body) && typeof r.body.folder === 'string' ? r.body.folder : null;
-    } catch { this.publish({notice:'Could not open this chat folder in Code.'}); return null; }
+    } catch { this.publish({notice:tr('conversations-text.folderNotOpened')}); return null; }
   }
-  /** Reloads the project's git state (branch, changes, ahead/behind). */
+  /** Reloads the git state (branch, changes, ahead/behind): the open chat's own work folder, else the project's. */
   refreshGit() { return this.loadGit(); }
   private async loadGit() {
     const p = this.activeProject();
     if (!p?.folder) { this.publish({ git: null }); return; }
+    const chat = this.#state.activeId;
     try {
-      const r = await this.call('GET', `/api/chat/projects/${p.id}/git`);
+      const r = await this.call('GET', chat ? `/api/chat/conversations/${chat}/git` : `/api/chat/projects/${p.id}/git`);
+      if (this.#state.activeId !== chat) return;
       if (this.live() && r.status === 200 && record(r.body)) this.publish({ git: r.body.git as WireGit });
     } catch { this.publish({ git: null }); }
   }
@@ -417,7 +424,7 @@ export class ConversationsController {
     const base='subscription:'+(source==='claude-code'?'claude':'codex');
     const capability=this.#state.models.find(m=>m.id===base)?.think===true;
     const model=base+':'+id;this.filterProject(project.id);this.newChat();
-    this.publish({model,models:[...this.#state.models.filter(m=>m.id!==model),{id:model,provider:'subscription',label:(source==='codex'?'Codex':'Claude Code')+' · previous session',size:'',...(capability?{think:true}:{})}]});
+    this.publish({model,models:[...this.#state.models.filter(m=>m.id!==model),{id:model,provider:'subscription',label:tr('common.previousSession', { value: String((source==='codex'?'Codex':'Claude Code')) }),size:'',...(capability?{think:true}:{})}]});
   }
   #modelWrites: Promise<void> = Promise.resolve();
   #pendingModelWrites = 0;
@@ -445,21 +452,22 @@ export class ConversationsController {
       try{const r=await this.call('PUT',`/api/chat/conversations/${id}`,{model});
         if(r.status!==200||!record(r.body)||!record(r.body.conversation))throw Error();
         this.#modelSaveFailures.delete(id);if(this.live())this.replace(r.body.conversation as Conversation);
-      }catch{if(!this.live())return;this.#modelSaveFailures.add(id);if(this.live()&&this.#state.activeId===id)this.publish({notice:'The model choice was not saved. Choose it again before sending.'});}
+      }catch{if(!this.live())return;this.#modelSaveFailures.add(id);if(this.live()&&this.#state.activeId===id)this.publish({notice:tr('conversations-text.modelNotSaved')});}
     }).finally(()=>{this.#pendingModelWrites--;});
   }
 
   // CHAT-MENTION-01: a meeting speaker added to the list early must not stop the full list from loading.
   #agentsLoaded = false;
-  async loadAgents() {
-    if (!this.live() || this.client.getSnapshot().user?.role !== 'owner' || this.#agentsLoaded) return;
+  /** `fresh` reads the list again, so an agent's changed model or name shows without a restart. */
+  async loadAgents(fresh = false) {
+    if (!this.live() || this.client.getSnapshot().user?.role !== 'owner' || (this.#agentsLoaded && !fresh)) return;
     this.#agentsLoaded = true;
     try {
       const r = await this.client.request({ method: 'GET', path: '/api/agents' });
       if (!this.live()) return;
       if (r.status !== 200 || !record(r.body) || !Array.isArray(r.body.agents)) { this.#agentsLoaded = false; return; }
       const about = (d: unknown) => { const t = typeof d === 'string' ? d.split(/[.\n]/)[0].trim() : ''; return t && t.length <= 64 ? t : ''; };
-      this.publish({ agents: (r.body.agents as { id: string; name?: string; department?: string | null; isPrimary?: boolean; description?: string; subAgentOf?: string | null; role?: string | null }[]).map(a => ({ id: a.id, name: a.name ?? a.id, department: typeof a.department === 'string' ? a.department : null, ...(a.isPrimary ? { primary: true } : {}), ...(about(a.description) ? { about: about(a.description) } : {}), ...(typeof a.subAgentOf === 'string' && a.subAgentOf ? { subAgentOf: a.subAgentOf } : {}), ...(typeof a.role === 'string' && a.role ? { role: a.role } : {}) })) });
+      this.publish({ agents: (r.body.agents as { id: string; name?: string; department?: string | null; isPrimary?: boolean; description?: string; subAgentOf?: string | null; role?: string | null; model?: string }[]).map(a => ({ id: a.id, name: a.name ?? a.id, department: typeof a.department === 'string' ? a.department : null, ...(a.isPrimary ? { primary: true } : {}), ...(about(a.description) ? { about: about(a.description) } : {}), ...(typeof a.subAgentOf === 'string' && a.subAgentOf ? { subAgentOf: a.subAgentOf } : {}), ...(typeof a.role === 'string' && a.role ? { role: a.role } : {}), ...(typeof a.model === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:@\/-]{0,99}$/.test(a.model) ? { model: a.model } : {}) })) });
     } catch { this.#agentsLoaded = false; /* the picker stays on the primary agent; the next list load tries again */ }
   }
 
@@ -494,6 +502,7 @@ export class ConversationsController {
     if (!this.live()) return;
     this.#follow?.abort();
     this.rememberLast(id);
+    void this.loadAgents(true);
     const seq = ++this.#openSeq;
     const known = this.#state.conversations.find(c => c.id === id);
     // A chat opened from elsewhere (a task from another computer) joins the list, so its project and folder show.
@@ -503,8 +512,8 @@ export class ConversationsController {
       await this.#modelWrites;if(!this.live()||seq!==this.#openSeq)return;
       const r = await this.call('GET', `/api/chat/conversations/${id}/messages?limit=${PAGE_LIMIT}`);
       if (!this.live() || seq !== this.#openSeq) return;
-      if (r.status === 404) { this.publish({ threadPhase: 'error', notice: 'This conversation no longer exists.', conversations: this.#state.conversations.filter(c => c.id !== id) }); return; }
-      if (r.status !== 200 || !record(r.body)) { this.publish({ threadPhase: 'error', notice: 'The conversation could not be loaded.' }); return; }
+      if (r.status === 404) { this.publish({ threadPhase: 'error', notice: tr('conversations-text.conversationGone'), conversations: this.#state.conversations.filter(c => c.id !== id) }); return; }
+      if (r.status !== 200 || !record(r.body)) { this.publish({ threadPhase: 'error', notice: tr('conversations-text.conversationNotLoaded') }); return; }
       const messages = r.body.messages as WireMessage[];
       const roundAgent = this.readReplyRound(r.body);
       const active = r.body.activeRunId as string | null;
@@ -521,12 +530,12 @@ export class ConversationsController {
       void this.loadGit();
       if (active) void this.follow(active, seq);
       else if (this.#replyRoundId) void this.finished(seq);
-    } catch { if (this.live() && seq === this.#openSeq) this.publish({ threadPhase: 'error', notice: 'The conversation could not be loaded.' }); }
+    } catch { if (this.live() && seq === this.#openSeq) this.publish({ threadPhase: 'error', notice: tr('conversations-text.conversationNotLoaded') }); }
   }
 
   /** CHAT-BUILD-01: picks up a turn the server started by itself (the chat continuing after an approval). */
   /** True when it showed something new (a running reply it now follows, or saved messages). */
-  async refreshActive(): Promise<boolean> {
+  async refreshActive(skipRun?: string | null): Promise<boolean> {
     const id = this.#state.activeId;
     if (!this.live() || !id || this.#state.runId || this.#state.starting || this.#state.threadPhase !== 'ready') return false;
     const seq = this.#openSeq;
@@ -535,7 +544,8 @@ export class ConversationsController {
       if (!this.live() || seq !== this.#openSeq || this.#state.runId || this.#state.starting || r.status !== 200 || !record(r.body) || !Array.isArray(r.body.messages)) return false;
       const page = (r.body.messages as WireMessage[]).map(fromWire);
       const roundAgent = this.readReplyRound(r.body);
-      const active = r.body.activeRunId as string | null;
+      // A run this window just followed to its end is never followed again.
+      const active = r.body.activeRunId === skipRun ? null : r.body.activeRunId as string | null;
       const shown = new Set(this.#state.turns.map(t => t.key));
       if (!active && page.every(t => shown.has(t.key))) { if (this.#replyRoundId) void this.finished(seq); return !!this.#replyRoundId; }
       const fresh = new Set(page.map(t => t.key));
@@ -550,14 +560,14 @@ export class ConversationsController {
 
   /** An approval of the open chat was decided (in the chat or on the Approvals page): the server continues the chat in a
    * new run, maybe a moment after it answered. Looks again a few times (bounded) and follows that run like opening the chat. */
-  async pickUpContinuation(delays: readonly number[] = CONTINUE_RETRY_MS) {
+  async pickUpContinuation(delays: readonly number[] = CONTINUE_RETRY_MS, skipRun?: string | null) {
     const id = this.#state.activeId, seq = this.#openSeq, mine = ++this.#pickSeq;
     if (!id) return;
     for (const ms of delays) {
       if (ms) await new Promise(r => setTimeout(r, ms));
       if (!this.live() || seq !== this.#openSeq || id !== this.#state.activeId || mine !== this.#pickSeq) return;
       // A reply still shown as running ends first; the continuation starts only after it.
-      if (!this.#state.runId && await this.refreshActive()) return;
+      if (!this.#state.runId && await this.refreshActive(skipRun)) return;
     }
   }
 
@@ -571,11 +581,11 @@ export class ConversationsController {
     try {
       const r = await this.call('GET', `/api/chat/conversations/${id}/messages?limit=${PAGE_LIMIT}&before=${encodeURIComponent(oldest.key)}`);
       if (!this.live() || seq !== this.#openSeq) return;
-      if (r.status !== 200 || !record(r.body) || !Array.isArray(r.body.messages)) { this.publish({ loadingEarlier: false, notice: 'Earlier messages could not be loaded.' }); return; }
+      if (r.status !== 200 || !record(r.body) || !Array.isArray(r.body.messages)) { this.publish({ loadingEarlier: false, notice: tr('conversations-text.earlierNotLoaded') }); return; }
       const shown = new Set(this.#state.turns.map(t => t.key));
       const older = (r.body.messages as WireMessage[]).map(fromWire).filter(t => !shown.has(t.key));
       this.publish({ turns: [...older, ...this.#state.turns], hasEarlier: r.body.hasMore === true, loadingEarlier: false });
-    } catch { if (this.live() && seq === this.#openSeq) this.publish({ loadingEarlier: false, notice: 'Earlier messages could not be loaded.' }); }
+    } catch { if (this.live() && seq === this.#openSeq) this.publish({ loadingEarlier: false, notice: tr('conversations-text.earlierNotLoaded') }); }
   }
 
   /** Opens a conversation (if it is not open yet) and asks the view to show one message (search hit). */
@@ -618,10 +628,10 @@ export class ConversationsController {
       if (!current) return;
       text = current.text; // The backend save may have replaced secrets with scoped references.
     }
-    if (frame && (!['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(frame.type) || frame.data.length > MAX_IMAGE_CHARS)) { this.publish({ notice: 'The meeting frame is not a supported image or is too large. Nothing was sent.' }); return; }
+    if (frame && (!['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(frame.type) || frame.data.length > MAX_IMAGE_CHARS)) { this.publish({ notice: tr('conversations-text.frameUnsupported') }); return; }
     // CHAT-VOICE-01: a voice message goes alone (the draft, files and images stay in the box); its words arrive after the upload.
-    if (voice && (queuedKey || frame || !voice.data || voice.data.length > MAX_VOICE_CHARS || !(voice.seconds > 0))) { this.publish({ notice: 'The recording could not be read. Nothing was sent.' }); return; }
-    if (voice && (this.#state.runId || this.#state.starting)) { this.publish({ notice: 'Send the voice message when the reply is done.' }); return; }
+    if (voice && (queuedKey || frame || !voice.data || voice.data.length > MAX_VOICE_CHARS || !(voice.seconds > 0))) { this.publish({ notice: tr('conversations-text.recordingUnreadable') }); return; }
+    if (voice && (this.#state.runId || this.#state.starting)) { this.publish({ notice: tr('conversations-text.voiceAfterReply') }); return; }
     const files = voice ? [] : text === undefined ? this.#state.attachments : [];
     const images = voice ? [] : frame ? [{ ...frame, name: frame.name.slice(0,120), key: this.newId() }] : text === undefined ? this.#state.images : [];
     const typed = text ?? this.#state.draft;
@@ -629,14 +639,16 @@ export class ConversationsController {
     if (!this.live() || !message) return;
     // CHAT-BUILD-01: never refuse silently; say why and keep the text in the box.
     if (message.length > MAX_MESSAGE || new TextEncoder().encode(JSON.stringify(message)).length > MAX_MESSAGE_BYTES) {
-      this.publish({ notice: files.length ? 'The message with its attached files is too long to send. Remove a file or shorten the text.' : 'The message is too long to send. Shorten it or attach it as a file.' });
+      this.publish({ notice: files.length ? tr('conversations-text.tooLongWithFiles') : tr('conversations-text.tooLong') });
       return;
     }
     if(this.#pendingModelWrites)await this.#modelWrites;if(!this.live())return;
-    if(this.#state.activeId&&this.#modelSaveFailures.has(this.#state.activeId)){this.publish({notice:'The model choice was not saved. Choose it again before sending.'});return;}
+    if(this.#state.activeId&&this.#modelSaveFailures.has(this.#state.activeId)){this.publish({notice:tr('conversations-text.modelNotSaved')});return;}
     const attendanceControl = !!this.#state.conversations.find(c=>c.id===this.#state.activeId)?.meeting && !images.length && /(?:يحضر|تحضر|احضر|حضروا|انضم|يدخل|استدع|ادعو|تخرج|يخرج|يطلع|انسحب|ينسحب|يبقى|يبقون|خلي|فقط|قسم|\binvite\b|\bdismiss\b|\bkeep\b|\bleave\b|\bonly\b)/iu.test(message);
-    if ((this.#state.runId || this.#state.starting) && images.length) { this.publish({ notice: 'Images go with a message once the team is done with this one. Send them after the reply.' }); return; }
+    if ((this.#state.runId || this.#state.starting) && images.length) { this.publish({ notice: tr('conversations-text.imagesAfterReply') }); return; }
     if ((this.#state.runId || this.#state.starting) && (!attendanceControl || this.#state.starting)) {
+      // The same text already waiting or on its way is never queued again (repeated Enter, a steer that fell back).
+      if (!queuedKey && (this.#state.queue.some(q => q.text === message) || this.#inFlight === message)) { if (text === undefined) this.publish({ draft: '' }); return; }
       const key = queuedKey ?? this.newId();
       this.publish({ queue: [...this.#state.queue.filter(q => q.key !== key), { key, text: message }], ...(text === undefined ? { draft: '' } : {}) });
       this.#saveQueue(this.#state.activeId, this.#state.queue);
@@ -646,11 +658,12 @@ export class ConversationsController {
     const seq = this.#openSeq;
     if (!voice) this.#history.push(message);
     let runId: string;
-    try { runId = queuedKey ?? `run-${this.newId()}`; } catch { this.publish({ notice: 'A secure id is not available here. Nothing was sent.' }); return; }
+    try { runId = queuedKey ?? `run-${this.newId()}`; } catch { this.publish({ notice: tr('conversations-text.noSecureId') }); return; }
     if (!validRunId(runId)) return;
     let optimistic = userTurn(`pending:${runId}`, message, runId, true);
     if (voice) optimistic = Object.freeze({ ...optimistic, parts: [{ kind: 'voice' as const, id: '', seconds: Math.round(voice.seconds * 10) / 10, from: 'owner' as const }] });
     this.publish({ starting: true, notice: undefined, turns: [...this.#state.turns, optimistic], threadPhase: 'ready', ...(text === undefined && !voice ? { draft: '', attachments: [], images: [] } : {}) });
+    this.#inFlight = message;
     try {
       let id = this.#state.activeId;
       const named = this.mentioned(message)?.id;
@@ -658,7 +671,7 @@ export class ConversationsController {
         const c = await this.call('POST', '/api/chat/conversations', { ...(this.#state.model?{model:this.#state.model}:{}), ...(this.#state.mode !== 'auto' ? { mode: this.#state.mode } : {}), ...(this.#state.thinking !== 'normal' && canThink(this.#state.model, this.#state.models) ? { thinking: this.#state.thinking } : {}), ...(this.#state.agentId ? { agentId: this.#state.agentId } : {}), ...(message.includes('@') ? { targetMessage: message } : {}), ...(this.#state.projectFilter ? { projectId: this.#state.projectFilter } : {}), ...(this.#origin ? { origin: this.#origin } : {}) });
         if (!this.live() || seq !== this.#openSeq) return;
         if (c.status === 400 && record(c.body) && c.body.code === 'ambiguous_group_mentions') {
-          this.publish({ starting: false, turns: this.#state.turns.filter(t => t !== optimistic), draft: this.#state.draft || message, notice: 'Two agents share a mentioned name. Choose the intended agent before sending.' }); return;
+          this.publish({ starting: false, turns: this.#state.turns.filter(t => t !== optimistic), draft: this.#state.draft || message, notice: tr('conversations-text.ambiguousMention') }); return;
         }
         if ((c.status !== 201 && c.status !== 200) || !record(c.body) || !record(c.body.conversation)) throw new SessionFailure('unavailable');
         const conv = c.body.conversation as Conversation;
@@ -671,7 +684,7 @@ export class ConversationsController {
       // Mention routing is canonical on the backend; the picker is explicit user intent.
       const writer = this.#state.replyAgent || undefined;
       const agentForRun = writer && writer !== convAgent ? writer : undefined;
-      if (named && named !== this.#state.replyAgent && this.#state.activeId) this.publish({ replyAgent: named === convAgent ? '' : named });
+      // An @mention routes only this message (the backend reads it); the next message goes to the chat's own agent again.
       // CHAT-GAPS-01: images are saved with the chat first; the message names them.
       const imageIds: string[] = [];
       for (const img of images) {
@@ -679,7 +692,7 @@ export class ConversationsController {
         if (!this.live() || seq !== this.#openSeq) return;
         if (u.status !== 201 || !record(u.body) || !record(u.body.image) || typeof u.body.image.id !== 'string') {
           this.publish({ starting: false, turns: this.#state.turns.filter(t => t !== optimistic), draft: this.#state.draft || typed, attachments: files, images: frame ? this.#state.images : images,
-            notice: `${img.name} could not be attached${record(u.body) && typeof u.body.error === 'string' ? `: ${u.body.error}` : '.'} Nothing was sent.` });
+            notice: record(u.body) && typeof u.body.error === 'string' ? tr('conversations-text.imageNotAttachedReason', { name: img.name, error: u.body.error }) : tr('conversations-text.imageNotAttached', { name: img.name }) });
           return;
         }
         imageIds.push(u.body.image.id);
@@ -690,7 +703,7 @@ export class ConversationsController {
         const u = await this.call('POST', `/api/chat/conversations/${id}/voice`, { data: voice.data, seconds: voice.seconds });
         if (!this.live() || seq !== this.#openSeq) return;
         if (u.status !== 201 || !record(u.body) || !record(u.body.voice) || typeof u.body.voice.id !== 'string') {
-          this.publish({ starting: false, turns: this.#state.turns.filter(t => t !== optimistic), notice: `The voice message could not be sent${record(u.body) && typeof u.body.error === 'string' ? `: ${u.body.error}` : '.'}` });
+          this.publish({ starting: false, turns: this.#state.turns.filter(t => t !== optimistic), notice: record(u.body) && typeof u.body.error === 'string' ? tr('conversations-text.voiceNotSentReason', { error: u.body.error }) : tr('conversations-text.voiceNotSent') });
           return;
         }
         voiceId = u.body.voice.id;
@@ -722,7 +735,7 @@ export class ConversationsController {
       if (r.status !== 202 || !record(r.body)) {
         const code = record(r.body) ? r.body.code : undefined;
         this.publish({ starting: false, turns: this.#state.turns.filter(t => t !== optimistic), draft: queuedKey ? this.#state.draft : this.#state.draft || message, queuePaused: !!queuedKey || this.#state.queuePaused,
-          notice: code === 'queued_turn_changed' ? 'The waiting message changed or was removed. Reopen this chat before sending it again.' : code === 'attendance_needs_scope' ? 'Specify the department and whether to invite, dismiss or keep its participants.' : code === 'group_too_large' ? 'Choose up to 20 speakers here, or use a meeting round for a larger group.' : code === 'ambiguous_group_mentions' ? 'Two agents share a mentioned name. Choose the intended agent before sending.' : code === 'group_paused' ? 'The group paused before starting. Send a new request when you are ready.' : code === 'rate_limited' ? 'Too many conversations are answering right now. Your message is back in the box; send it again in a moment.' : r.status === 413 ? 'The message is too long to send. Shorten it or attach it as a file.' : 'The message was not sent. It is back in the box.' });
+          notice: code === 'queued_turn_changed' ? tr('conversations-text.queuedChanged') : code === 'attendance_needs_scope' ? tr('conversations-text.attendanceNeedsScope') : code === 'group_too_large' ? tr('conversations-text.groupTooLarge') : code === 'ambiguous_group_mentions' ? tr('conversations-text.ambiguousMention') : code === 'group_paused' ? tr('conversations-text.groupPaused') : code === 'rate_limited' ? tr('conversations-text.rateLimited') : r.status === 413 ? tr('conversations-text.tooLong') : tr('conversations-text.notSentBackInBox') });
         return;
       }
       if (queuedKey) { this.publish({ queue: this.#state.queue.filter(q => q.key !== queuedKey), queuePaused: false }); this.#saveQueue(id, this.#state.queue); }
@@ -734,8 +747,16 @@ export class ConversationsController {
       void this.follow(runId, seq);
       void this.refreshList(); // the first message names the conversation
     } catch {
-      if (this.live() && seq === this.#openSeq) this.publish({ starting: false, turns: this.#state.turns.filter(t => t !== optimistic), draft: queuedKey ? this.#state.draft : this.#state.draft || message, queuePaused: !!queuedKey || this.#state.queuePaused, notice: queuedKey ? 'Could not confirm the waiting message. Reopen this chat before sending it again.' : 'The message was not sent (no connection). It is back in the box.' });
-    }
+      if (this.live() && seq === this.#openSeq) this.publish({ starting: false, turns: this.#state.turns.filter(t => t !== optimistic), draft: queuedKey ? this.#state.draft : this.#state.draft || message, queuePaused: !!queuedKey || this.#state.queuePaused, notice: queuedKey ? tr('conversations-text.queuedUnconfirmed') : tr('conversations-text.notSentOffline') });
+    } finally { if (this.#inFlight === message) this.#inFlight = null; }
+  }
+
+  /** Adds texts to the waiting queue, each only when it is not already waiting or on its way. */
+  #queueOnce(texts: readonly string[]) {
+    const fresh = texts.filter((t, i) => t.trim() && texts.indexOf(t) === i && t !== this.#inFlight && !this.#state.queue.some(q => q.text === t));
+    if (!fresh.length) return;
+    this.publish({ queue: [...this.#state.queue, ...fresh.map(text => ({ key: this.newId(), text }))] });
+    this.#saveQueue(this.#state.activeId, this.#state.queue);
   }
 
   /** Follows a run until its end event, re-attaching after drops with the last sequence number. */
@@ -776,14 +797,14 @@ export class ConversationsController {
               const kept = (first < 0 ? this.#state.turns : this.#state.turns.slice(0, first)).filter(t => !fresh.has(t.key) && t.runId !== runId && t.status !== 'running');
               const turns = [...kept, ...page];
               this.publish({ turns, runId: null, stopping: false, reconnecting: false, elsewhere: false, queuePaused: this.#state.queue.length > 0,
-                notice: turns.some(t => t.runId === runId && t.code === 'run_interrupted') ? 'Work interrupted by restart. Review the saved checkpoints, then continue safely.' : undefined });
+                notice: turns.some(t => t.runId === runId && t.code === 'run_interrupted') ? tr('conversations-text.interruptedByRestart') : undefined });
               return;
             }
           } catch { /* A transient outage keeps the bounded reconnect path. */ }
         }
         if (failures >= RETRY_MS.length) {
           // CHAT-BUILD-01: waiting messages never get stuck: they wait for Send now.
-          this.publish({ reconnecting: false, runId: null, elsewhere: false, queuePaused: this.#state.queue.length > 0, notice: 'Lost the connection to this reply. Reopen the conversation to check its saved state before retrying.' });
+          this.publish({ reconnecting: false, runId: null, elsewhere: false, queuePaused: this.#state.queue.length > 0, notice: tr('conversations-text.replyConnectionLost') });
           this.finishLive('error');
           return;
         }
@@ -795,6 +816,8 @@ export class ConversationsController {
 
   private onEvent(runId: string, e: RunEvent) {
     if (e.type === 'notice') this.publish({ notice: NOTICES[e.code]?.(e) });
+    // Steer now: messages the reply never took come back here and wait as the next message (once each).
+    if (e.type === 'end' && Array.isArray(e.unusedSteers) && e.unusedSteers.length) this.#queueOnce(e.unusedSteers.filter((t): t is string => typeof t === 'string'));
     const turns = this.#state.turns.map(t => (t.role === 'assistant' && t.runId === runId ? applyEvent(t, e, this.now()) : t));
     this.publish({ turns });
   }
@@ -833,9 +856,9 @@ export class ConversationsController {
       this.publish({ turns: [...kept, ...page, ...(active ? [liveTurn(active, this.now(), speaker)] : [])] });
       if (active) { this.publish({ runId: active, stopping: false, notice: undefined }); void this.follow(active, seq); return 'following'; }
       if (!round || round.id !== roundId || round.state === 'complete') return 'complete';
-      if (round.state === 'paused') { this.publish({ notice: 'The group replies paused. Review the last reply before asking the remaining participants to continue.' }); return 'paused'; }
+      if (round.state === 'paused') { this.publish({ notice: tr('conversations-text.groupRepliesPaused') }); return 'paused'; }
     }
-    this.publish({ notice: 'The group is still preparing its next reply. Reopen this chat to check its saved progress.' });
+    this.publish({ notice: tr('conversations-text.groupPreparing') });
     return 'paused';
   }
 
@@ -845,17 +868,19 @@ export class ConversationsController {
         const progress = await this.followReplyRound(this.#state.runId, seq);
         if (progress === 'following' || !this.live() || seq !== this.#openSeq) return;
         if (progress === 'paused') { this.publish({ runId: null, stopping: false, reconnecting: false, queuePaused: this.#state.queue.length > 0 }); return; }
-      } catch { this.publish({ runId: null, reconnecting: false, queuePaused: this.#state.queue.length > 0, notice: 'Lost the connection to the group. Reopen this chat to see its saved replies.' }); return; }
+      } catch { this.publish({ runId: null, reconnecting: false, queuePaused: this.#state.queue.length > 0, notice: tr('conversations-text.groupConnectionLost') }); return; }
     }
     const stopped = this.#state.turns.at(-1)?.status === 'stopped';
     // CHAT-BUILD-01 stage 5 (CH10): long work that ends while the window is in the back sends a desktop notification.
     const last = this.#state.turns.at(-1);
-    if (this.#notifyDone && last?.role === 'assistant' && (last.durationMs ?? 0) >= 60_000) notifyDone('Girru', `${this.#state.conversations.find(c => c.id === this.#state.activeId)?.title ?? 'A chat'}: ${last.status === 'complete' ? 'done' : last.status === 'error' ? 'stopped with an error' : 'stopped'}.`);
+    if (this.#notifyDone && last?.role === 'assistant' && (last.durationMs ?? 0) >= 60_000) notifyDone('Girru', tr(last.status === 'complete' ? 'conversations-text.notifyDone' : last.status === 'error' ? 'conversations-text.notifyError' : 'conversations-text.notifyStopped', { title: this.#state.conversations.find(c => c.id === this.#state.activeId)?.title ?? tr('conversations-text.aChat') }));
     this.publish({ runId: null, stopping: false, reconnecting: false, elsewhere: false, queuePaused: stopped && this.#state.queue.length > 0 });
     void this.refreshList();
     if (stopped) return;
     const [next] = this.#state.queue;
     if (next) void this.send(next.text, undefined, next.key);
+    // AUTO-CONTINUE-01: in Auto the server goes on with an open plan by itself; follow that next turn.
+    else if (last?.status === 'complete' && this.#state.mode === 'auto') void this.pickUpContinuation(CONTINUE_RETRY_MS, last.runId);
   }
 
   /** Sends a waiting message now (after a Stop paused the queue). */
@@ -882,14 +907,25 @@ export class ConversationsController {
   /** CHAT-BUILD-01 stage 5 (CH10 Steer now): the draft goes into the running reply at its next step. */
   async steer() {
     const runId = this.#state.runId, text = this.#state.draft.trim();
-    if (!this.live() || !runId || !text) return;
+    // One steer at a time: the box is cleared at once, so a second Enter never sends the same text again.
+    if (!this.live() || !runId || !text || this.#steering) return;
+    this.#steering = true;
     this.publish({ draft: '' });
     try {
-      const r = await this.call('POST', `/api/chat/runs/${runId}/steer`, { message: text });
+      let r: Awaited<ReturnType<typeof this.call>>;
+      try { r = await this.call('POST', `/api/chat/runs/${runId}/steer`, { message: text }); }
+      catch {
+        // Unknown outcome: the server may have taken it. Never queue a second copy; give the text back to the owner.
+        if (this.live()) this.publish({ draft: this.#state.draft || text, notice: tr('conversations-text.steerUnconfirmed') });
+        return;
+      }
       if (!this.live()) return;
-      if (r.status === 200) this.publish({ notice: 'Sent. The agent reads it at its next step.' });
-      else { this.publish({ draft: this.#state.draft || text, notice: 'The reply already ended. Your text is back in the box.' }); }
-    } catch { if (this.live()) this.publish({ draft: this.#state.draft || text, notice: 'Not sent (no connection). Your text is back in the box.' }); }
+      if (r.status === 200) { this.publish({ notice: tr('conversations-text.steerSent') }); return; }
+      if (r.status !== 409) { this.publish({ draft: this.#state.draft || text, notice: tr('conversations-text.steerUnconfirmed') }); return; }
+      // The reply ended first (409 run_ended): the text waits in the queue (once) and goes as the next message.
+      await this.send(text);
+      if (this.live() && this.#state.queue.some(q => q.text === text)) this.publish({ notice: tr('chat-view.steerQueued') });
+    } finally { this.#steering = false; }
   }
 
   /** CHAT-BUILD-01 stage 4: stops everything in this chat — its reply and the helpers it handed work to (⌘.). */
@@ -897,14 +933,14 @@ export class ConversationsController {
     const id = this.#state.activeId;
     if (!id || !this.live()) return;
     if (this.#state.runId) this.publish({ stopping: true });
-    try { await this.call('POST', `/api/chat/conversations/${id}/stop`); } catch { if (this.live()) this.publish({ stopping: false, notice: 'Stop did not reach the server. Try again.' }); }
+    try { await this.call('POST', `/api/chat/conversations/${id}/stop`); } catch { if (this.live()) this.publish({ stopping: false, notice: tr('conversations-text.stopFailed') }); }
   }
 
   async stop() {
     const runId = this.#state.runId;
     if (!runId || this.#state.stopping || !this.live()) return;
     this.publish({ stopping: true });
-    try { await this.call('POST', `/api/chat/runs/${runId}/stop`); } catch { this.publish({ stopping: false, notice: 'Stop did not reach the server. Try again.' }); }
+    try { await this.call('POST', `/api/chat/runs/${runId}/stop`); } catch { this.publish({ stopping: false, notice: tr('conversations-text.stopFailed') }); }
   }
 
   removeQueued(key: string) { const queue = this.#state.queue.filter(q => q.key !== key); this.publish({ queue, queuePaused: this.#state.queuePaused && queue.length > 0 }); this.#saveQueue(this.#state.activeId, queue); }
@@ -926,7 +962,7 @@ export class ConversationsController {
 
   /** CHAT-PRO-02 F: saves the conversation as a Markdown file (a failure shows as the notice). */
   async exportMarkdown(id: string, tools = false): Promise<ExportResult> {
-    if (!this.live()) return { ok: false, message: 'Sign in again to export this conversation.' };
+    if (!this.live()) return { ok: false, message: tr('common.signInAgainToExport') };
     const r = await exportConversation(this.client, id, tools);
     if (!r.ok && this.live()) this.publish({ notice: r.message });
     return r;
@@ -964,7 +1000,7 @@ export class ConversationsController {
       } catch {
         if (!this.live()) return;
         this.#modelSaveFailures.add(id);
-        if (this.#state.activeId === id) this.publish({ [field]: before, notice: field === 'mode' ? 'The mode was not saved. Choose it again before sending.' : 'The thinking choice was not saved. Choose it again before sending.' } as Partial<ConversationsState>);
+        if (this.#state.activeId === id) this.publish({ [field]: before, notice: field === 'mode' ? tr('conversations-text.modeNotSaved') : tr('conversations-text.thinkingNotSaved') } as Partial<ConversationsState>);
       }
     }).finally(() => { this.#pendingModelWrites--; });
     await this.#modelWrites;
@@ -994,11 +1030,11 @@ export class ConversationsController {
     try { const r = await this.call('GET', `/api/chat/projects/${projectId}/variables`); return r.status === 200 && record(r.body) && Array.isArray(r.body.variables) ? r.body.variables as string[] : null; } catch { return null; }
   }
   async setVariable(projectId: string, name: string, value: string): Promise<string | null> {
-    if (!/^[A-Z_][A-Z0-9_]{0,63}$/.test(name)) return 'Use capital letters, digits and _ (like API_URL).';
+    if (!/^[A-Z_][A-Z0-9_]{0,63}$/.test(name)) return tr('conversations-text.badVariableName');
     try {
       const r = await this.call('PUT', `/api/chat/projects/${projectId}/variables/${name}`, { value });
-      return r.status === 200 ? null : r.status === 400 ? `${name} cannot be saved: names like PATH or HOME are not allowed, and a value is 1-8000 characters.` : 'The variable was not saved.';
-    } catch { return 'The variable was not saved (no connection).'; }
+      return r.status === 200 ? null : r.status === 400 ? tr('conversations-text.variableRejected', { name }) : tr('conversations-text.variableNotSaved');
+    } catch { return tr('conversations-text.variableNotSavedOffline'); }
   }
   async deleteVariable(projectId: string, name: string): Promise<boolean> {
     try { return (await this.call('DELETE', `/api/chat/projects/${projectId}/variables/${name}`)).status === 200; } catch { return false; }
@@ -1013,13 +1049,13 @@ export class ConversationsController {
     const before = this.#state.sidebar;
     this.publish({ sidebar: next });
     try { const r = await this.call('PUT', SIDEBAR_PATH, next); if (r.status !== 200) throw Error(); }
-    catch { if (this.live()) this.publish({ sidebar: before, notice: 'The sidebar change was not saved.' }); }
+    catch { if (this.live()) this.publish({ sidebar: before, notice: tr('conversations-text.sidebarNotSaved') }); }
   }
 
   /** CHAT-BUILD-01 stage 2: archive (or bring back) a chat; it stays searchable. Returns false when it did not change. */
   async archive(id: string, archived: boolean): Promise<boolean> {
     const r = await this.call('PUT', `/api/chat/conversations/${id}`, { archived });
-    if (!this.live() || r.status !== 200 || !record(r.body) || !record(r.body.conversation)) { if (this.live()) this.publish({ notice: archived ? 'The chat was not archived.' : 'The chat was not brought back.' }); return false; }
+    if (!this.live() || r.status !== 200 || !record(r.body) || !record(r.body.conversation)) { if (this.live()) this.publish({ notice: archived ? tr('conversations-text.notArchived') : tr('conversations-text.notUnarchived') }); return false; }
     this.replace(r.body.conversation as Conversation);
     return true;
   }

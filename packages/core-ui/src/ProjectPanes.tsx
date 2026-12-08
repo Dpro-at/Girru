@@ -9,6 +9,7 @@ import { Markdown } from './markdown';
 import { fileKind, mediaKind } from './file-content';
 import { OfficeContent } from './OfficeContent';
 import { MediaContent, JsonContent, CsvContent } from './FileContent';
+import { tr, trn } from './i18n';
 type CodeRequester = Parameters<typeof fileMenu>[0];
 
 /** Names that usually hold secrets: shown locked; Girru does not open them (the server checks again). */
@@ -30,26 +31,26 @@ export function ChangesPane({ panes, client, folder }: { panes: PanesController;
   useEffect(() => { const b = box.current; if (!b || typeof ResizeObserver === 'undefined') return; const o = new ResizeObserver(() => setWidth(b.clientWidth || Infinity)); o.observe(b); setWidth(b.clientWidth || Infinity); return () => o.disconnect(); }, [s.projectId]);
   const narrow = width < SPLIT_MIN_WIDTH, view: DiffViewName = s.diffView === 'split' && !narrow ? 'split' : 'unified';
   useEffect(()=>{if(s.focusPath){const row=Array.from(box.current?.querySelectorAll<HTMLElement>('[data-reply-path]')??[]).find(row=>row.dataset.replyPath===s.focusPath);row?.scrollIntoView?.({block:'nearest'});}},[s.focusPath,s.diffs]);
-  if (!s.projectId&&!s.reply&&!s.proposed) return <p className="pane-empty">Pick a project with a folder to see its changes.</p>;
+  if (!s.projectId&&!s.reply&&!s.proposed) return <p className="pane-empty">{tr('project.pickAProjectWithA')}</p>;
   const c = s.changes;
   const data = c?.phase === 'ready' ? c.data : null;
   const total = data?.changes.reduce((t, x) => [t[0] + (x.added ?? 0), t[1] + (x.removed ?? 0)], [0, 0]);
-  return <div className="pane" aria-label="Changes" ref={box} data-diff={view}>
+  return <div className="pane" aria-label={tr('project.changes')} ref={box} data-diff={view}>
     <div className="pane-head">
-      {s.reply&&<span className="pane-branch">Changes in this reply</span>}
-      {s.proposed&&<span className="pane-branch">Waits for you · not applied yet</span>}
+      {s.reply&&<span className="pane-branch">{tr('project.changesInThisReply')}</span>}
+      {s.proposed&&<span className="pane-branch">{tr('project.waitsForYouNotApplied')}</span>}
       {/* CH4: the branch on the left, the line counts on the right. */}
-      {data?.branch && <span className="pane-branch" dir="ltr" title={`${data.changes.length} ${data.changes.length === 1 ? 'file' : 'files'} changed`}><UiIcon name="branch" size={13}/>{data.branch}</span>}
+      {data?.branch && <span className="pane-branch" dir="ltr" title={tr('project.filesChanged', { count: data.changes.length })}><UiIcon name="branch" size={13}/>{data.branch}</span>}
       {data && total && data.changes.length > 0 && <span className="pane-sum"><span className="plus">+{total[0]}</span> <span className="minus">−{total[1]}</span></span>}
-      {data && data.changes.length > 0 && <span className="dk-segmented diff-switch" role="radiogroup" aria-label="Diff view" title={narrow && s.diffView === 'split' ? 'Side by side needs a wider pane; showing one column.' : undefined}>
-        {([['unified', 'One column'], ['split', 'Side by side']] as const).map(([v, t]) => <button type="button" key={v} role="radio" aria-checked={s.diffView === v} aria-pressed={s.diffView === v} onClick={() => panes.setDiffView(v)}>{t}</button>)}
+      {data && data.changes.length > 0 && <span className="dk-segmented diff-switch" role="radiogroup" aria-label={tr('project.diffView')} title={narrow && s.diffView === 'split' ? tr('project.sideBySideNeedsA') : undefined}>
+        {([['unified', 'project.oneColumn'], ['split', 'project.sideBySide']] as const).map(([v, t]) => <button type="button" key={v} role="radio" aria-checked={s.diffView === v} aria-pressed={s.diffView === v} onClick={() => panes.setDiffView(v)}>{tr(t)}</button>)}
       </span>}
-      <button type="button" className="row-tool pane-refresh" aria-label="Reload changes" title="Reload" onClick={() => void panes.loadChanges()}><UiIcon name="refresh" size={12}/></button>
+      <button type="button" className="row-tool pane-refresh" aria-label={tr('project.reloadChanges')} title={tr('project.reload')} onClick={() => void panes.loadChanges()}><UiIcon name="refresh" size={12}/></button>
     </div>
-    {!c || c.phase === 'loading' ? <p className="pane-empty">Loading…</p>
+    {!c || c.phase === 'loading' ? <p className="pane-empty">{tr('project.loading')}</p>
       : c.phase === 'error' ? <p className="pane-empty error">{c.message}</p>
-      : c.data.notGit ? <p className="pane-empty">This folder is not a git repository.</p>
-      : !c.data.changes.length ? <p className="pane-empty">No uncommitted changes.</p>
+      : c.data.notGit ? <p className="pane-empty">{tr('project.thisFolderIsNotA')}</p>
+      : !c.data.changes.length ? <p className="pane-empty">{tr('project.noUncommittedChanges')}</p>
       : <ul className="change-list">{c.data.changes.map(f => {
         const d = s.diffs[f.path]; const slash = f.path.lastIndexOf('/');
         const abs = client && folder && f.status !== 'deleted' ? joinPath(folder, f.path) : null;
@@ -65,29 +66,29 @@ export function ChangesPane({ panes, client, folder }: { panes: PanesController;
           {d && <DiffView load={d} view={view}/>}
         </li>;
       })}</ul>}
-    {data?.truncated && <p className="pane-empty">Only the first 1000 files are listed.</p>}
+    {data?.truncated && <p className="pane-empty">{tr('project.onlyTheFirst1000Files')}</p>}
     {said && <p className="pane-empty" role="status">{said}</p>}
     <ContextMenu menu={fm.menu} onClose={fm.close}/>
   </div>;
 }
 
 function DiffView({ load, view }: { load: NonNullable<ReturnType<PanesController['getSnapshot']>['diffs'][string]>; view: DiffViewName }) {
-  if (load.phase === 'loading') return <p className="pane-empty">Loading diff…</p>;
+  if (load.phase === 'loading') return <p className="pane-empty">{tr('project.loadingDiff')}</p>;
   if (load.phase === 'error') return <p className="pane-empty error">{load.message}</p>;
   const d = load.data;
-  if (d.hidden) return <p className="pane-empty">Hidden: this file may hold secrets.</p>;
-  if (d.binary) return <p className="pane-empty">Binary file.</p>;
-  if (!d.diff) return <p className="pane-empty">{d.truncated ? 'Too big to show.' : 'No text changes.'}</p>;
-  const cut = d.truncated && <p className="pane-empty">The diff is cut short; it is too long to show whole.</p>;
-  if (view === 'split') return <div className="diff diff-split" dir="ltr" role="table" aria-label={`Diff of ${d.path}, side by side`}>
+  if (d.hidden) return <p className="pane-empty">{tr('project.hiddenThisFileMayHold')}</p>;
+  if (d.binary) return <p className="pane-empty">{tr('project.binaryFile')}</p>;
+  if (!d.diff) return <p className="pane-empty">{d.truncated ? tr('project.tooBigToShow') : tr('project.noTextChanges')}</p>;
+  const cut = d.truncated && <p className="pane-empty">{tr('project.theDiffIsCutShort')}</p>;
+  if (view === 'split') return <div className="diff diff-split" dir="ltr" role="table" aria-label={tr('project.diffOfSideBySide', { path: String(d.path) })}>
     {splitRows(diffLines(d.diff)).map((r, i) => r.kind !== 'pair'
       ? <div key={i} className="diff-line" data-kind={r.kind} role="row"><code>{r.text}</code></div>
-      : <div key={i} className="diff-row" role="row">{[r.left, r.right].map((x, j) => <div key={j} className="diff-side" data-kind={x?.kind ?? 'empty'} role="cell" aria-label={j ? 'New' : 'Old'}>
+      : <div key={i} className="diff-row" role="row">{[r.left, r.right].map((x, j) => <div key={j} className="diff-side" data-kind={x?.kind ?? 'empty'} role="cell" aria-label={j ? tr('project.new') : tr('project.old')}>
           <span className="diff-no" aria-hidden="true">{x?.no ?? ''}</span><code>{x ? `${x.kind === 'add' ? '+' : x.kind === 'del' ? '−' : ' '}${x.text}` : ''}</code>
         </div>)}</div>)}
     {cut}
   </div>;
-  return <div className="diff" dir="ltr" role="table" aria-label={`Diff of ${d.path}`}>
+  return <div className="diff" dir="ltr" role="table" aria-label={tr('project.diffOf', { path: String(d.path) })}>
     {diffLines(d.diff).map((l, i) => <div key={i} className="diff-line" data-kind={l.kind} role="row">
       <span className="diff-no" aria-hidden="true">{l.old ?? ''}</span><span className="diff-no" aria-hidden="true">{l.new ?? ''}</span>
       <code>{l.kind === 'add' ? '+' : l.kind === 'del' ? '−' : ' '}{l.text}</code>
@@ -108,12 +109,12 @@ export function FilesPane({ panes, onOpenCode }: { panes: PanesController; onOpe
     wasFile.current = !!s.file;
   }, [s.file?.path]);
   const [q, setQ] = useState('');
-  if (!s.projectId) return <p className="pane-empty">Pick a project with a folder to browse its files.</p>;
+  if (!s.projectId) return <p className="pane-empty">{tr('project.pickAProjectWithA2')}</p>;
   if (s.file) return <FileViewer panes={panes} file={s.file} view={s.diffView} onOpenCode={onOpenCode}/>;
-  return <div className="pane" aria-label="Files">
+  return <div className="pane" aria-label={tr('project.files')}>
     {/* CH4: find a file by name in the folders that are open. */}
-    <div className="pane-head"><label className="pane-find"><UiIcon name="search" size={12}/><input type="search" aria-label="Find a file" placeholder="Find a file" value={q} onChange={e => setQ(e.target.value)}/></label>
-      <button type="button" className="row-tool pane-refresh" aria-label="Reload files" title="Reload" onClick={() => void panes.refresh()}><UiIcon name="refresh" size={12}/></button></div>
+    <div className="pane-head"><label className="pane-find"><UiIcon name="search" size={12}/><input type="search" aria-label={tr('project.findAFile')} placeholder={tr('project.findAFile')} value={q} onChange={e => setQ(e.target.value)}/></label>
+      <button type="button" className="row-tool pane-refresh" aria-label={tr('project.reloadFiles')} title={tr('project.reload')} onClick={() => void panes.refresh()}><UiIcon name="refresh" size={12}/></button></div>
     <Folder panes={panes} rel="" depth={0} q={q.trim().toLowerCase()}/>
   </div>;
 }
@@ -121,9 +122,9 @@ export function FilesPane({ panes, onOpenCode }: { panes: PanesController; onOpe
 function Folder({ panes, rel, depth, q }: { panes: PanesController; rel: string; depth: number; q: string }) {
   const s = useSyncExternalStore(panes.subscribe, panes.getSnapshot, panes.getSnapshot);
   const t = s.tree[rel];
-  if (!t || t.phase === 'loading') return <p className="pane-empty" style={{ paddingInlineStart: 8 + depth * 12 }}>Loading…</p>;
+  if (!t || t.phase === 'loading') return <p className="pane-empty" style={{ paddingInlineStart: 8 + depth * 12 }}>{tr('project.loading')}</p>;
   if (t.phase === 'error') return <p className="pane-empty error" style={{ paddingInlineStart: 8 + depth * 12 }}>{t.message}</p>;
-  if (!t.data.entries.length) return <p className="pane-empty" style={{ paddingInlineStart: 8 + depth * 12 }}>Empty folder.</p>;
+  if (!t.data.entries.length) return <p className="pane-empty" style={{ paddingInlineStart: 8 + depth * 12 }}>{tr('project.emptyFolder')}</p>;
   return <ul className="tree" role={depth ? 'group' : 'tree'}>{t.data.entries.filter(e => !q || e.kind === 'dir' || e.name.toLowerCase().includes(q)).map(e => {
     const path = rel ? `${rel}/${e.name}` : e.name; const open = s.expanded.includes(path);
     return <li key={e.name} role="treeitem" aria-expanded={e.kind === 'dir' ? open : undefined}>
@@ -135,7 +136,7 @@ function Folder({ panes, rel, depth, q }: { panes: PanesController; rel: string;
       </button>
       {e.kind === 'dir' && open && <Folder panes={panes} rel={path} depth={depth + 1} q={q}/>}
     </li>;
-  })}{t.data.truncated && <li className="pane-empty">Only the first 1000 entries are listed.</li>}</ul>;
+  })}{t.data.truncated && <li className="pane-empty">{tr('project.onlyTheFirst1000Entries')}</li>}</ul>;
 }
 
 /** CHAT-CONTENT-01: what a file can show beside the chat. */
@@ -182,43 +183,43 @@ function FileViewer({ panes, file, view, onOpenCode }: { panes: PanesController;
   useEffect(() => { if (!changes) void panes.loadChanges(); }, [changes]);
   const tracked = !(changes?.phase === 'ready' && changes.data.notGit);
   const modes: FileMode[] = (media || kind === 'office' ? ['preview'] : kind === 'pdf' ? ['pages'] : kind === 'text' ? ['source', 'changes'] : ['preview', 'source', 'changes']).filter((m): m is FileMode => tracked || m !== 'changes') as FileMode[];
-  const label: Record<FileMode, string> = { preview: 'Preview', source: 'Source', changes: 'Changes', pages: 'Pages' };
+  const label: Record<FileMode, string> = { preview: tr('project.modePreview'), source: tr('project.modeSource'), changes: tr('project.modeChanges'), pages: tr('project.modePages') };
   const copy = () => { const t = text ?? (pages ? pages.map(p => p.text).join('\n\n') : ''); if (!t || !navigator.clipboard) return; void navigator.clipboard.writeText(t).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => undefined); };
   const outline = kind === 'md' && text && mode === 'preview' ? outlineOf(text) : [];
-  return <div className="pane file-viewer" aria-label="File" data-kind={kind} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); panes.closeFile(); } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f' && mode === 'source') { e.preventDefault(); search.current?.focus(); } }}>
+  return <div className="pane file-viewer" aria-label={tr('project.file')} data-kind={kind} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); panes.closeFile(); } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f' && mode === 'source') { e.preventDefault(); search.current?.focus(); } }}>
     <div className="pane-head">
-      <button type="button" className="row-tool" aria-label="Back to files" title="Back to files" onClick={() => panes.closeFile()}><UiIcon name="arrow-left" size={12}/></button>
+      <button type="button" className="row-tool" aria-label={tr('project.backToFiles')} title={tr('project.backToFiles')} onClick={() => panes.closeFile()}><UiIcon name="arrow-left" size={12}/></button>
       <span className="pane-path" dir="ltr" title={file.path}>{file.path.split('/').at(-1)}</span>
       {f.phase === 'ready' && !pdf && kind !== 'office' && <span className="muted">{size(f.data.size)}</span>}
-      {pages && <span className="muted">Page {page + 1} of {pdf && 'pageCount' in pdf ? pdf.pageCount : pages.length}</span>}
-      {modes.length > 1 && <span className="file-modes" role="tablist" aria-label="View">{modes.map(m => <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => setMode(m)}>{label[m]}</button>)}</span>}
-      {!media && kind !== 'office' && <button type="button" className="row-tool" aria-label={copied ? 'Copied' : 'Copy the file text'} title={copied ? 'Copied' : 'Copy the file text'} onClick={copy}><UiIcon name={copied ? 'check' : 'copy'} size={12}/></button>}
-      {onOpenCode && f.phase === 'ready' && !f.data.hidden && <button type="button" className="row-tool" aria-label="Open in Code" title="Open in Code" onClick={() => onOpenCode(file.path)}><UiIcon name="code" size={13}/></button>}
-      <button type="button" className="row-tool" aria-label="Close the file" title="Close (Esc)" onClick={() => panes.closeFile()}><UiIcon name="close" size={12}/></button>
+      {pages && <span className="muted">{trn('project.pageOf', { value: page + 1 })} {pdf && 'pageCount' in pdf ? pdf.pageCount : pages.length}</span>}
+      {modes.length > 1 && <span className="file-modes" role="tablist" aria-label={tr('project.view')}>{modes.map(m => <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => setMode(m)}>{label[m]}</button>)}</span>}
+      {!media && kind !== 'office' && <button type="button" className="row-tool" aria-label={copied ? tr('project.copied') : tr('project.copyTheFileText')} title={copied ? tr('project.copied') : tr('project.copyTheFileText')} onClick={copy}><UiIcon name={copied ? 'check' : 'copy'} size={12}/></button>}
+      {onOpenCode && f.phase === 'ready' && !f.data.hidden && <button type="button" className="row-tool" aria-label={tr('project.openInCode')} title={tr('project.openInCode')} onClick={() => onOpenCode(file.path)}><UiIcon name="code" size={13}/></button>}
+      <button type="button" className="row-tool" aria-label={tr('project.closeTheFile')} title="Close (Esc)" onClick={() => panes.closeFile()}><UiIcon name="close" size={12}/></button>
     </div>
-    {f.phase === 'loading' ? <p className="pane-empty">Loading…</p> : f.phase === 'error' ? <p className="pane-empty error">{f.message}</p>
-      : f.data.hidden ? <p className="pane-empty">Hidden: this file may hold secrets.</p>
-      : kind === 'office' ? (file.office?.phase === 'ready' ? <OfficeContent key={file.path} payload={file.office.data}/> : <p className="pane-empty">{file.office?.phase === 'error' ? file.office.message : 'Reading document…'}</p>)
-      : media ? (file.media?.phase === 'ready' ? <MediaContent key={file.path} media={file.media.data} kind={kind as 'image' | 'video' | 'audio'} name={file.path.split('/').at(-1)!}/> : <p className="pane-empty error">{file.media?.phase === 'error' ? file.media.message : 'Loading media…'}</p>)
-      : mode === 'changes' ? (file.diff ? <DiffView load={file.diff} view={view}/> : <p className="pane-empty">Loading…</p>)
-      : kind === 'pdf' ? (file.pdf?.phase === 'loading' || !file.pdf ? <p className="pane-empty">Reading the PDF…</p>
+    {f.phase === 'loading' ? <p className="pane-empty">{tr('project.loading')}</p> : f.phase === 'error' ? <p className="pane-empty error">{f.message}</p>
+      : f.data.hidden ? <p className="pane-empty">{tr('project.hiddenThisFileMayHold')}</p>
+      : kind === 'office' ? (file.office?.phase === 'ready' ? <OfficeContent key={file.path} payload={file.office.data}/> : <p className="pane-empty">{file.office?.phase === 'error' ? file.office.message : tr('project.readingDocument')}</p>)
+      : media ? (file.media?.phase === 'ready' ? <MediaContent key={file.path} media={file.media.data} kind={kind as 'image' | 'video' | 'audio'} name={file.path.split('/').at(-1)!}/> : <p className="pane-empty error">{file.media?.phase === 'error' ? file.media.message : tr('project.loadingMedia')}</p>)
+      : mode === 'changes' ? (file.diff ? <DiffView load={file.diff} view={view}/> : <p className="pane-empty">{tr('project.loading')}</p>)
+      : kind === 'pdf' ? (file.pdf?.phase === 'loading' || !file.pdf ? <p className="pane-empty">{tr('project.readingThePdf')}</p>
         : file.pdf.phase === 'error' ? <p className="pane-empty error">{file.pdf.message}</p>
         : !pages ? <p className="pane-empty">{pdfWhy((file.pdf.data as { reason: string }).reason)}</p>
         : <div className="pdf-view">
-          <div className="pdf-thumbs" role="tablist" aria-label="Pages">{pages.map((p, i) => <button key={p.page} type="button" role="tab" aria-selected={i === page} aria-label={`Page ${p.page}`} title={`Page ${p.page}`} data-marked={!!file.mark && p.text.toLowerCase().includes(file.mark.toLowerCase()) || undefined} onClick={() => setPage(i)}><span>{p.page}</span></button>)}</div>
+          <div className="pdf-thumbs" role="tablist" aria-label={tr('project.pages')}>{pages.map((p, i) => <button key={p.page} type="button" role="tab" aria-selected={i === page} aria-label={tr('project.page', { page: String(p.page) })} title={tr('project.page', { page: String(p.page) })} data-marked={!!file.mark && p.text.toLowerCase().includes(file.mark.toLowerCase()) || undefined} onClick={() => setPage(i)}><span>{p.page}</span></button>)}</div>
           <div className="pdf-page" dir="auto">{(pages[page]?.text ?? '').split('\n').map((line, i) => <p key={i}>{markParts(line, file.mark).map((x, j) => x.hit ? <mark key={j}>{x.text}</mark> : x.text)}</p>)}</div>
         </div>)
-      : text === null ? <p className="pane-empty">Binary file; it cannot be shown as text.</p>
-      : mode === 'preview' && (kind === 'json' || kind === 'csv') ? (f.data.truncated ? <p className="pane-empty">This structured file is too large to preview. Open Source for the first 512 KB.</p> : kind === 'json' ? <JsonContent key={file.path} text={text}/> : <CsvContent key={file.path} text={text}/>)
+      : text === null ? <p className="pane-empty">{tr('project.binaryFileItCannotBe')}</p>
+      : mode === 'preview' && (kind === 'json' || kind === 'csv') ? (f.data.truncated ? <p className="pane-empty">{tr('project.thisStructuredFileIsToo')}</p> : kind === 'json' ? <JsonContent key={file.path} text={text}/> : <CsvContent key={file.path} text={text}/>)
       : mode === 'preview' && kind === 'md' ? <div className="md-view" ref={body}>
-          {outline.length > 1 && <nav className="md-outline" aria-label="On this page"><b>On this page</b>{outline.map((h, i) => <button key={i} type="button" data-level={h.level} onClick={() => body.current?.querySelectorAll('.md-body h1, .md-body h2, .md-body h3, .md-body h4')[i]?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>{h.title}</button>)}</nav>}
+          {outline.length > 1 && <nav className="md-outline" aria-label={tr('project.onThisPage')}><b>{tr('project.onThisPage')}</b>{outline.map((h, i) => <button key={i} type="button" data-level={h.level} onClick={() => body.current?.querySelectorAll('.md-body h1, .md-body h2, .md-body h3, .md-body h4')[i]?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>{h.title}</button>)}</nav>}
           <div className="md-body chat-prose md-host"><Markdown text={text}/></div>
         </div>
-      : mode === 'preview' && kind === 'html' ? <div className="html-view"><p className="muted html-note">Preview · scripts off</p>
+      : mode === 'preview' && kind === 'html' ? <div className="html-view"><p className="muted html-note">{tr('project.previewScriptsOff')}</p>
           {/* Shown in a frame with every permission off: no scripts, forms, popups or same-origin access. */}
-          <iframe title={`Preview of ${file.path}`} sandbox="" srcDoc={text} referrerPolicy="no-referrer"/></div>
-      : <div className="file-source"><div className="file-content-tools"><label className="pane-find"><UiIcon name="search" size={12}/><input ref={search} type="search" aria-label="Find in file" placeholder="Find in file" value={find} onChange={e => setFind(e.target.value)}/></label><button type="button" className="link-button" aria-pressed={wrap} onClick={() => setWrap(v => !v)}>Wrap</button></div><div className="file-view" data-wrap={wrap || undefined} dir="ltr">{text.split('\n').slice(0, 10000).map((line, i) => <div key={i} className="file-line"><span className="diff-no" aria-hidden="true">{i + 1}</span><code>{markParts(line, find || file.mark).map((x, j) => x.hit ? <mark key={j}>{x.text}</mark> : x.text)}</code></div>)}
-          {(f.data.truncated || text.split('\n').length > 10000) && <p className="pane-empty">Preview limited to 512 KB and 10,000 lines.</p>}</div></div>}
+          <iframe title={tr('project.previewOf', { path: String(file.path) })} sandbox="" srcDoc={text} referrerPolicy="no-referrer"/></div>
+      : <div className="file-source"><div className="file-content-tools"><label className="pane-find"><UiIcon name="search" size={12}/><input ref={search} type="search" aria-label={tr('project.findInFile')} placeholder={tr('project.findInFile')} value={find} onChange={e => setFind(e.target.value)}/></label><button type="button" className="link-button" aria-pressed={wrap} onClick={() => setWrap(v => !v)}>{tr('project.wrap')}</button></div><div className="file-view" data-wrap={wrap || undefined} dir="ltr">{text.split('\n').slice(0, 10000).map((line, i) => <div key={i} className="file-line"><span className="diff-no" aria-hidden="true">{i + 1}</span><code>{markParts(line, find || file.mark).map((x, j) => x.hit ? <mark key={j}>{x.text}</mark> : x.text)}</code></div>)}
+          {(f.data.truncated || text.split('\n').length > 10000) && <p className="pane-empty">{tr('project.previewLimitedTo512Kb')}</p>}</div></div>}
   </div>;
 }
-const pdfWhy = (r: string) => r === 'encrypted' ? 'This PDF is locked with a password.' : r === 'no_text' ? 'This PDF has no text Girru can read (a scan).' : r === 'too_large' ? 'This PDF is too large to show.' : r === 'hidden' ? 'Hidden: this file may hold secrets.' : 'This PDF cannot be shown.';
+const pdfWhy = (r: string) => r === 'encrypted' ? tr('project.pdfLockedWithAPassword') : r === 'no_text' ? tr('project.pdfHasNoText') : r === 'too_large' ? tr('project.pdfTooLarge') : r === 'hidden' ? tr('project.pdfHiddenMayHoldSecrets') : tr('project.pdfCannotBeShown');

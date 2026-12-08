@@ -3,6 +3,7 @@ import { BOARDS_PATH, MAX_COMMENT, MAX_DESCRIPTION, MAX_TITLE, TASK_CONTINUE_PAT
 import type { SessionClient } from './session';
 import { cardChatPath } from './chat-board-contract.js';
 import type { ChatProgress } from './chat-board-contract.js';
+import { tr } from './i18n';
 
 export type RelatedTask={cardId:string;boardId:string;boardName:string;title:string;status:string;priority:string;dueDate:string|null};
 export type Priority = 'low' | 'normal' | 'high' | 'urgent';
@@ -26,9 +27,11 @@ export type Card = Readonly<{
 }>;
 export type Every = 'hourly' | 'daily' | 'weekly';
 export type Repeat = Readonly<{ every: Every; at: string; weekday: number | null; nextRun: string; paused: boolean; lastResult: 'started' | 'busy' | 'failed' | null; lastRun?: string | null; agentId?: string | null; model?: string }>;
-export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+const weekdayNames = () => [tr('board-text.weekdaySun'), tr('board-text.weekdayMon'), tr('board-text.weekdayTue'), tr('board-text.weekdayWed'), tr('board-text.weekdayThu'), tr('board-text.weekdayFri'), tr('board-text.weekdaySat')];
+/** Short weekday names, Sunday first (read in the current language each time). */
+export const WEEKDAYS: readonly string[] = Object.defineProperties(new Array<string>(7), Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map(i => [i, { get: () => weekdayNames()[i], enumerable: true }])));
 /** "Every day 09:00", "Every hour at :15", "Every week Mon 08:00". */
-export const repeatWords = (r: Pick<Repeat, 'every' | 'at' | 'weekday'>) => r.every === 'hourly' ? `Every hour at :${r.at.slice(3)}` : r.every === 'daily' ? `Every day ${r.at}` : `Every week ${WEEKDAYS[r.weekday ?? 0]} ${r.at}`;
+export const repeatWords = (r: Pick<Repeat, 'every' | 'at' | 'weekday'>) => r.every === 'hourly' ? tr('board-text.everyHour', { minute: r.at.slice(3) }) : r.every === 'daily' ? tr('board-text.everyDay', { at: r.at }) : tr('board-text.everyWeek', { day: WEEKDAYS[r.weekday ?? 0], at: r.at });
 /** TASKLOG-01: a card's task in its project's task file (.girru/tasks.md). */
 export type TaskMark = Readonly<{ no: string; projectId: string; projectName: string; problem: string | null; apps: readonly string[]; finished: boolean }>;
 export type TaskDetail = TaskMark & Readonly<{
@@ -44,7 +47,7 @@ export type Label = Readonly<{ id: string; name: string; color: BoardColor }>;
 export type CheckItem = Readonly<{ id: string; text: string; done: boolean; /** TASKPAGE-02 */ owner?: Readonly<{ kind: 'user' | 'agent'; id: string }> | null; dueDate?: string | null }>;
 /** TASKPAGE-02: the full task page. */
 export type Role = 'asked' | 'does' | 'checks' | 'tests';
-export const roleLabel: Record<Role, string> = { asked: 'asked for it', does: 'does it', checks: 'checks it', tests: 'tests it' };
+export const roleLabel: Record<Role, string> = { get asked() { return tr('board-text.roleAsked'); }, get does() { return tr('board-text.roleDoes'); }, get checks() { return tr('board-text.roleChecks'); }, get tests() { return tr('board-text.roleTests'); } };
 export type CardRef = Readonly<{ id: string; boardId: string; title: string; done: boolean }>;
 export type TaskPageData = Readonly<{
   openedBy: { kind: 'user' | 'agent'; id: string; name: string }; openedAt: string;
@@ -65,7 +68,7 @@ export type ActivityItem =
       change: Readonly<{ messageId: string; files: number; added: number; removed: number; undone: boolean }> | null }>
   | Readonly<{ id: string; kind: 'log'; at: string; app: string; text: string }>;
 export type FileDiff = Readonly<{ path: string; status: string; added: number; removed: number; lines: readonly string[]; more: boolean }>;
-export const cardTypeLabel: Record<CardType, string> = { task: 'Task', idea: 'Idea', bug: 'Bug', milestone: 'Milestone', request: 'Request' };
+export const cardTypeLabel: Record<CardType, string> = { get task() { return tr('board-text.typeTask'); }, get idea() { return tr('board-text.typeIdea'); }, get bug() { return tr('board-text.typeBug'); }, get milestone() { return tr('board-text.typeMilestone'); }, get request() { return tr('board-text.typeRequest'); } };
 export const allCardTypes: readonly CardType[] = ['task', 'idea', 'bug', 'milestone', 'request'];
 export type Comment = Readonly<{ id: string; authorKind: 'user' | 'agent'; authorId: string; body: string; createdAt: string }>;
 export type AgentOption = Readonly<{ id: string; name: string }>;
@@ -102,7 +105,7 @@ export type BoardState = Readonly<{
   notice?: string;
 }>;
 
-export const priorityLabel: Record<Priority, string> = { low: 'Low', normal: 'Normal', high: 'High', urgent: 'Urgent' };
+export const priorityLabel: Record<Priority, string> = { get low() { return tr('board-text.priorityLow'); }, get normal() { return tr('board-text.priorityNormal'); }, get high() { return tr('board-text.priorityHigh'); }, get urgent() { return tr('board-text.priorityUrgent'); } };
 export const allPriorities: readonly Priority[] = ['low', 'normal', 'high', 'urgent'];
 const record = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 const normDep = (x: string) => x.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -143,13 +146,13 @@ export class BoardController {
     this.#identity = identity; this.#ticket++;
     const owner = s.phase === 'authenticated' && s.user?.role === 'owner';
     this.#publish({ owner, phase: owner ? 'idle' : 'denied', boardId: undefined, name: undefined, columns: [], cards: [], agents: [], boards: [], meta: undefined, templates: [], colors: [], labels: [], checklist: [], overview:undefined,overviewError:false,open: undefined, draft: undefined, comments: [], commentsPhase: 'idle',
-      notice: s.phase === 'authenticated' && !owner ? 'Only the owner can use the company board.' : undefined });
+      notice: s.phase === 'authenticated' && !owner ? tr('board-text.ownerOnly') : undefined });
   };
   dispose() { this.#disposed = true; this.#ticket++; this.#unsubscribe(); this.#publish({ owner: false, phase: 'denied', cards: [], columns: [], comments: [] }); }
   #busy() { return this.#state.phase === 'loading' || this.#state.phase === 'saving'; }
   #refused(status: number, body: unknown): boolean {
-    if (status === 403 && record(body) && body.code === 'read_only_stage') { this.#publish({ phase: 'error', notice: 'This test server does not accept board changes. Nothing was saved.' }); return true; }
-    if (status === 401 || status === 403) { this.#publish({ phase: 'denied', notice: 'Access denied. Sign in again as the owner.' }); return true; }
+    if (status === 403 && record(body) && body.code === 'read_only_stage') { this.#publish({ phase: 'error', notice: tr('board-text.readOnlyStage') }); return true; }
+    if (status === 401 || status === 403) { this.#publish({ phase: 'denied', notice: tr('board-text.accessDenied') }); return true; }
     return false;
   }
   #applyBoard(b: BoardMeta & { columns: Column[]; cards: Card[]; labels?: Label[] }) {
@@ -178,7 +181,7 @@ export class BoardController {
     try {
       const provision=await this.client.request({method:'POST',path:BOARDS_PATH+'/sync-departments',body:{}});
       if(ticket!==this.#ticket)return;if(this.#refused(provision.status,provision.body))return;
-      const syncNotice=provision.status!==200?'Department boards could not be synchronized. Existing boards are shown; reload to try again.':undefined;
+      const syncNotice=provision.status!==200?tr('board-text.syncFailed'):undefined;
       const list = await this.client.request({ method: 'GET', path: BOARDS_PATH });
       if (ticket !== this.#ticket) return;
       if (this.#refused(list.status, list.body)) return;
@@ -201,7 +204,7 @@ export class BoardController {
       }
       this.#publish({ phase: 'ready',notice:syncNotice });
       await this.readOverview(target,ticket);
-    } catch { if (ticket === this.#ticket) this.#publish({ phase: 'error', notice: 'The board could not be read. Try again.' }); }
+    } catch { if (ticket === this.#ticket) this.#publish({ phase: 'error', notice: tr('board-text.notRead') }); }
   }
 
   private async readOverview(id:string,ticket=this.#ticket){
@@ -210,7 +213,7 @@ export class BoardController {
   refreshOverview(){return this.#state.boardId?this.readOverview(this.#state.boardId):Promise.resolve();}
   /** Switch to another board. */
   async openBoard(id: string) {
-    if(this.hasUnsavedDraft()){this.#publish({notice:'Save or close the current task draft before switching boards.'});return;}
+    if(this.hasUnsavedDraft()){this.#publish({notice:tr('board-text.draftBeforeSwitch')});return;}
     if (!this.#state.boards.some(b => b.id === id) || id === this.#state.boardId) return;
     this.closeCard();
     this.#publish({ filter: Object.freeze({ text: '', agent: '', department: '', app: '', kind: this.#state.filter.kind ?? 'all' }) });
@@ -219,19 +222,19 @@ export class BoardController {
 
   /** A new board from a template; opens it. */
   async createBoard(input: NewBoard) {
-    if(this.hasUnsavedDraft()){this.#publish({notice:'Save or close the current task draft before creating a board.'});return false;}
+    if(this.hasUnsavedDraft()){this.#publish({notice:tr('board-text.draftBeforeCreate')});return false;}
     const body: Record<string, unknown> = { name: input.name.normalize('NFKC').replace(/\s+/g, ' ').trim(), template: input.template, color: input.color, departments: input.departments.map(normDep).filter(Boolean) };
     const description = input.description?.trim(); if (description) body.description = description;
-    if (!body.name || !validNewBoard(body)) { this.#publish({ notice: 'A board needs a name (1–80 characters); departments use letters, numbers, spaces, - or _.' }); return false; }
+    if (!body.name || !validNewBoard(body)) { this.#publish({ notice: tr('board-text.boardNameInvalid') }); return false; }
     let created: string | undefined;
-    const ok = await this.#write<BoardMeta & { columns: Column[]; cards: Card[]; labels?: Label[] }>(() => this.client.request({ method: 'POST', path: BOARDS_PATH, body }), b => { created = b.id; this.#applyBoard(b); }, 'The board', true);
+    const ok = await this.#write<BoardMeta & { columns: Column[]; cards: Card[]; labels?: Label[] }>(() => this.client.request({ method: 'POST', path: BOARDS_PATH, body }), b => { created = b.id; this.#applyBoard(b); }, tr('board-text.theBoard'), true);
     if (ok && created) await this.load(created);
     return ok;
   }
 
   /** Rename, describe, recolour, change departments or archive the open board. */
   async updateBoard(patch: { name?: string; description?: string; color?: BoardColor; departments?: string[]; archived?: boolean }) {
-    if(patch.archived&&this.hasUnsavedDraft()){this.#publish({notice:'Save or close the current task draft before archiving this board.'});return false;}
+    if(patch.archived&&this.hasUnsavedDraft()){this.#publish({notice:tr('board-text.draftBeforeArchive')});return false;}
     const m = this.#state.meta; if (!m) return false;
     const body: Record<string, unknown> = { expectedVersion: m.version };
     if (patch.name !== undefined) { const n = patch.name.normalize('NFKC').replace(/\s+/g, ' ').trim(); if (n !== m.name) body.name = n; }
@@ -242,19 +245,19 @@ export class BoardController {
       if ([...deps].sort().join() !== [...m.departments].sort().join()) body.departments = deps;
     }
     if (patch.archived !== undefined && patch.archived !== m.archived) body.archived = patch.archived;
-    if (Object.keys(body).length === 1) { this.#publish({ notice: 'Nothing changed.' }); return false; }
-    if (!validBoardEdit(body)) { this.#publish({ notice: 'Check the board name (1–80 characters) and the departments.' }); return false; }
-    const ok = await this.#write<BoardMeta & { columns: Column[]; cards: Card[]; labels?: Label[] }>(() => this.client.request({ method: 'PUT', path: `${BOARDS_PATH}/${m.id}`, body }), b => this.#applyBoard(b), 'The board', true);
+    if (Object.keys(body).length === 1) { this.#publish({ notice: tr('board-text.nothingChanged') }); return false; }
+    if (!validBoardEdit(body)) { this.#publish({ notice: tr('board-text.checkBoardName') }); return false; }
+    const ok = await this.#write<BoardMeta & { columns: Column[]; cards: Card[]; labels?: Label[] }>(() => this.client.request({ method: 'PUT', path: `${BOARDS_PATH}/${m.id}`, body }), b => this.#applyBoard(b), tr('board-text.theBoard'), true);
     if (ok) await this.load(patch.archived ? undefined : m.id);
-    if (ok && patch.archived) this.#publish({ notice: `“${m.name}” was archived.` });
+    if (ok && patch.archived) this.#publish({ notice: tr('board-text.archived', { name: m.name }) });
     return ok;
   }
 
   setFilter(patch: Partial<BoardState['filter']>) { this.#publish({ filter: Object.freeze({ ...this.#state.filter, ...patch }) }); }
   /** The signed-in person (TASKPAGE-03: Take it myself). */
   myId = () => this.client.getSnapshot().user?.id ?? null;
-  commentAuthor = (kind:'user'|'agent',id:string) => kind==='agent'?this.agentName(id):id===this.client.getSnapshot().user?.id?'You':'Team member';
-  agentName = (id: string) => this.#state.agents.find(a => a.id === id)?.name ?? 'Former agent';
+  commentAuthor = (kind:'user'|'agent',id:string) => kind==='agent'?this.agentName(id):id===this.client.getSnapshot().user?.id?tr('board-text.you'):tr('board-text.teamMember');
+  agentName = (id: string) => this.#state.agents.find(a => a.id === id)?.name ?? tr('board-text.formerAgent');
 
   async #write<T>(run: () => Promise<{ status: number; body: unknown }>, onOk: (body: T) => void, what: string, boardLevel = false): Promise<boolean> {
     if (!this.#state.owner || this.#busy() || (!boardLevel && !this.#state.boardId)) return false;
@@ -267,20 +270,20 @@ export class BoardController {
       const b = r.body as (Record<string, unknown> & { code?: string; card?: Card }) | null;
       if ((r.status === 200 || r.status === 201) && b) { onOk(b as T); this.#publish({ phase: 'ready' }); return true; }
       if (r.status === 409 && b?.code === 'version_conflict' && !b.card) {
-        this.#publish({ phase: 'ready', notice: 'This board was changed meanwhile. It was read again; try once more.' });
+        this.#publish({ phase: 'ready', notice: tr('board-text.boardChanged') });
         void this.load(this.#state.boardId);
         return false;
       }
       if (r.status === 409 && b?.card) {
         this.#replaceCard(b.card);
         if (this.#state.open === b.card.id) this.#publish({ draft: draftOf(b.card) });
-        this.#publish({ phase: 'ready', notice: 'This card was changed meanwhile. The latest version is shown; try again.' });
+        this.#publish({ phase: 'ready', notice: tr('board-text.cardChanged') });
         return false;
       }
-      this.#publish({ phase: 'ready', notice: b?.code === 'not_found' ? `${what}: not found. Reload the board.` : `${what} was not saved. Check the fields.` });
+      this.#publish({ phase: 'ready', notice: b?.code === 'not_found' ? tr('board-text.whatNotFound', { what }) : tr('board-text.whatNotSaved', { what }) });
     } catch (error) {
       if (ticket !== this.#ticket) return false;
-      this.#publish({ phase: 'ready', notice: error instanceof SessionFailure && error.code === 'blocked' ? 'Nothing was sent. Check the fields.' : `${what}: the result is unknown. Reload the board to see what is stored.` });
+      this.#publish({ phase: 'ready', notice: error instanceof SessionFailure && error.code === 'blocked' ? tr('board-text.nothingSentCheck') : tr('board-text.whatUnknown', { what }) });
     }
     return false;
   }
@@ -294,20 +297,20 @@ export class BoardController {
   }
   async #addCardNow(columnId: string, title: string) {
     const body = { columnId, title: title.normalize('NFKC').replace(/\s+/g, ' ').trim() };
-    if (!body.title || [...body.title].length > MAX_TITLE || !validNewCard(body)) { this.#publish({ notice: `A card needs a title of 1 to ${MAX_TITLE} characters.` }); return false; }
-    return this.#write<Card>(() => this.client.request({ method: 'POST', path: `${BOARDS_PATH}/${this.#state.boardId}/cards`, body }), c => this.#replaceCard(c), 'The card');
+    if (!body.title || [...body.title].length > MAX_TITLE || !validNewCard(body)) { this.#publish({ notice: tr('board-text.titleLength', { max: MAX_TITLE }) }); return false; }
+    return this.#write<Card>(() => this.client.request({ method: 'POST', path: `${BOARDS_PATH}/${this.#state.boardId}/cards`, body }), c => this.#replaceCard(c), tr('board-text.theCard'));
   }
 
   async addColumn(name: string) {
     const n = name.normalize('NFKC').replace(/\s+/g, ' ').trim();
-    if (!n || [...n].length > 60) { this.#publish({ notice: 'A column needs a name of 1 to 60 characters.' }); return false; }
-    return this.#write<BoardMeta & { columns: Column[]; cards: Card[]; labels?: Label[] }>(() => this.client.request({ method: 'POST', path: `${BOARDS_PATH}/${this.#state.boardId}/columns`, body: { name: n } }), b => this.#applyBoard(b), 'The column');
+    if (!n || [...n].length > 60) { this.#publish({ notice: tr('board-text.columnName') }); return false; }
+    return this.#write<BoardMeta & { columns: Column[]; cards: Card[]; labels?: Label[] }>(() => this.client.request({ method: 'POST', path: `${BOARDS_PATH}/${this.#state.boardId}/columns`, body: { name: n } }), b => this.#applyBoard(b), tr('board-text.theColumn'));
   }
 
   async renameColumn(columnId: string, name: string) {
     const n = name.normalize('NFKC').replace(/\s+/g, ' ').trim();
-    if (!n || [...n].length > 60) { this.#publish({ notice: 'A column needs a name of 1 to 60 characters.' }); return false; }
-    return this.#write<BoardMeta & { columns: Column[]; cards: Card[]; labels?: Label[] }>(() => this.client.request({ method: 'PUT', path: `${BOARDS_PATH}/${this.#state.boardId}/columns/${columnId}`, body: { name: n } }), b => this.#applyBoard(b), 'The column');
+    if (!n || [...n].length > 60) { this.#publish({ notice: tr('board-text.columnName') }); return false; }
+    return this.#write<BoardMeta & { columns: Column[]; cards: Card[]; labels?: Label[] }>(() => this.client.request({ method: 'PUT', path: `${BOARDS_PATH}/${this.#state.boardId}/columns/${columnId}`, body: { name: n } }), b => this.#applyBoard(b), tr('board-text.theColumn'));
   }
 
   /** Move a card to a column, before another card (or to the end). Optimistic in the view, confirmed by the server. */
@@ -322,7 +325,7 @@ export class BoardController {
       // Other cards may have been renumbered; read the board again quietly.
       const r = await this.client.request({ method: 'GET', path: `${BOARDS_PATH}/${this.#state.boardId}` }).catch(() => null);
       if (r && r.status === 200 && record(r.body)) this.#applyBoard(r.body as never);
-    }, 'The move');
+    }, tr('board-text.theMove'));
   }
 
   // ---- Card panel ----
@@ -330,7 +333,7 @@ export class BoardController {
   hasUnsavedDraft(){const card=this.#state.cards.find(c=>c.id===this.#state.open);return !!card&&!!this.#state.draft&&JSON.stringify(this.#state.draft)!==JSON.stringify(draftOf(card));}
   async openCard(cardId: string) {
     if(this.#state.open===cardId)return;
-    if(this.hasUnsavedDraft()){this.#publish({notice:'Save or close the current task draft before opening another task.'});return;}
+    if(this.hasUnsavedDraft()){this.#publish({notice:tr('board-text.draftBeforeOpen')});return;}
     const card = this.#state.cards.find(c => c.id === cardId);
     if (!card || !this.#state.owner) return;
     this.#publish({ open: cardId, draft: draftOf(card), comments: [], checklist: [], commentsPhase: 'loading', notice: undefined, chat: undefined, task: card.taskFile ? { phase: 'loading', detail: null } : undefined });
@@ -398,23 +401,23 @@ export class BoardController {
   }
   /** Put a person or an agent on the task with what they do (role null takes them off). */
   async setPerson(kind: 'user' | 'agent', id: string, role: Role | null) {
-    const ok = await this.#pageWrite('PUT', 'people', { kind, id, role }, 'The person');
+    const ok = await this.#pageWrite('PUT', 'people', { kind, id, role }, tr('board-text.thePerson'));
     if (ok && kind === 'agent') { const card = this.#state.cards.find(c => c.id === this.#state.open); if (card) this.#replaceCard({ ...card, agents: role === null ? card.agents.filter(a => a !== id) : card.agents.includes(id) ? card.agents : [...card.agents, id] }); this.#publish({ draft: card ? draftOf(this.#state.cards.find(c => c.id === card.id)!) : this.#state.draft }); }
     return ok;
   }
-  setRelease(name: string | null) { return this.#pageWrite('PUT', 'release', { name: name?.trim() ? name.trim().slice(0, 60) : null }, 'The release'); }
+  setRelease(name: string | null) { return this.#pageWrite('PUT', 'release', { name: name?.trim() ? name.trim().slice(0, 60) : null }, tr('board-text.theRelease')); }
   addSubtask(title: string) {
     const t = title.normalize('NFKC').replace(/\s+/g, ' ').trim();
     if (!t) return Promise.resolve(false);
-    return this.#pageWrite('POST', 'subtasks', { title: t }, 'The sub-task', b => this.#replaceCard(b as unknown as Card));
+    return this.#pageWrite('POST', 'subtasks', { title: t }, tr('board-text.theSubtask'), b => this.#replaceCard(b as unknown as Card));
   }
-  setLink(waitsFor: string, on: boolean) { return this.#pageWrite('PUT', 'links', { waitsFor, on }, 'The link'); }
-  setFollow(on: boolean) { return this.#pageWrite('PUT', 'follow', { on }, 'Follow'); }
+  setLink(waitsFor: string, on: boolean) { return this.#pageWrite('PUT', 'links', { waitsFor, on }, tr('board-text.theLink')); }
+  setFollow(on: boolean) { return this.#pageWrite('PUT', 'follow', { on }, tr('board-text.follow')); }
   /** How the open task repeats (null: never). Each run continues it as the chosen agent and app. */
   async setSchedule(s: { every: Every; at: string; weekday?: number | null; agentId?: string | null; model?: string; paused?: boolean } | null) {
     const cardId = this.#state.open; if (!cardId) return false;
     const body = s ? { every: s.every, at: s.at, ...(s.every === 'weekly' ? { weekday: s.weekday ?? 1 } : {}), ...(s.agentId ? { agentId: s.agentId } : {}), model: s.model ?? '', paused: !!s.paused } : { every: 'never' };
-    return this.#pageWrite('PUT', 'schedule', body, 'The schedule', b => {
+    return this.#pageWrite('PUT', 'schedule', body, tr('board-text.theSchedule'), b => {
       const sc = (b.schedule as Repeat | null) ?? null;
       this.#publish({ schedule: sc });
       const card = this.#state.cards.find(c => c.id === cardId);
@@ -423,8 +426,8 @@ export class BoardController {
   }
   /** Put the files of one reply back as they were (the chat's own Undo). */
   async undoChange(chatId: string, messageId: string) {
-    const ok = await this.#write<unknown>(() => this.client.request({ method: 'POST', path: `/api/chat/conversations/${chatId}/messages/${messageId}/undo`, body: {} } as never), () => undefined, 'Undo');
-    if (ok) { this.refreshPage(); this.#publish({ notice: 'The files are back as they were before that reply.' }); }
+    const ok = await this.#write<unknown>(() => this.client.request({ method: 'POST', path: `/api/chat/conversations/${chatId}/messages/${messageId}/undo`, body: {} } as never), () => undefined, tr('board-text.undo'));
+    if (ok) { this.refreshPage(); this.#publish({ notice: tr('board-text.filesBack') }); }
     return ok;
   }
   /** TASKLOG-01: the open card's task from its project's task file. */
@@ -441,11 +444,11 @@ export class BoardController {
   async sortTask(department: string): Promise<boolean> {
     const cardId = this.#state.open, boardId = this.#state.boardId;
     if (!cardId || !boardId) return false;
-    const ok = await this.#write<{ boardId: string }>(() => this.client.request({ method: 'POST', path: `${BOARDS_PATH}/${boardId}/cards/${cardId}/task-sort`, body: { department } }), () => undefined, 'Sending the task');
+    const ok = await this.#write<{ boardId: string }>(() => this.client.request({ method: 'POST', path: `${BOARDS_PATH}/${boardId}/cards/${cardId}/task-sort`, body: { department } }), () => undefined, tr('board-text.sendingTask'));
     if (!ok) return false;
     this.closeCard();
     await this.load(boardId);
-    this.#publish({ notice: `Sent to the ${department} board. Its file now says so.` });
+    this.#publish({ notice: tr('board-text.sentTo', { department }) });
     return true;
   }
   /** TASKLOG-01: a new chat in the task's project where the chosen agent (and app) continues the open card's task. Gives the chat's id. */
@@ -458,12 +461,12 @@ export class BoardController {
       const r = await this.client.request({ method: 'POST', path: TASK_CONTINUE_PATH, body });
       const b = record(r.body) ? r.body : {};
       const id = record(b.conversation) && typeof b.conversation.id === 'string' ? b.conversation.id : null;
-      const why: Record<string, string> = { conversation_busy: 'That chat is still answering.', rate_limited: 'Too many chats are working now; try again in a moment.', no_folder: 'Coding apps work only for the owner in the desktop app.', not_found: 'This task is no longer in its project’s task file.' };
-      this.#publish({ phase: 'ready', notice: r.status === 201 ? undefined : `${why[String(b.code)] ?? 'The chat did not start.'}${id ? ' The chat was made; open it to try again.' : ''}` });
+      const why: Record<string, string> = { conversation_busy: tr('board-text.chatBusy'), rate_limited: tr('board-text.tooManyChats'), no_folder: tr('board-text.codingOwnerDesktop'), not_found: tr('board-text.taskNotInFile') };
+      this.#publish({ phase: 'ready', notice: r.status === 201 ? undefined : (why[String(b.code)] ?? tr('board-text.chatNotStarted')) + (id ? ' ' + tr('board-text.chatMadeRetry') : '') });
       if (r.status === 201 || id) void this.#loadChat(cardId);
       return id;
     } catch {
-      this.#publish({ phase: 'ready', notice: 'Continue: the result is unknown. Look in Chat.' });
+      this.#publish({ phase: 'ready', notice: tr('board-text.continueUnknown') });
       return null;
     }
   }
@@ -478,23 +481,23 @@ export class BoardController {
   refreshChat() { if (this.#state.open) void this.#loadChat(this.#state.open); }
   /** Open a board and one of its cards (from a chat card block). */
   async reveal(boardId: string, cardId: string) {
-    if(this.hasUnsavedDraft()){this.#publish({notice:'Save or close the current task draft before opening a related task.'});return;}
+    if(this.hasUnsavedDraft()){this.#publish({notice:tr('board-text.draftBeforeRelated')});return;}
     if (!this.#state.owner) return;
     if (this.#state.boardId !== boardId || !this.#state.cards.some(c => c.id === cardId)) { this.closeCard(); await this.load(boardId); }
     if (this.#state.cards.some(c => c.id === cardId)) await this.openCard(cardId);
-    else this.#publish({ notice: 'That card is archived or no longer on this board.' });
+    else this.#publish({ notice: tr('board-text.cardGone') });
   }
   toggleLabel(id: string) {
     const d = this.#state.draft; if (!d) return;
-    if (!d.labels.includes(id) && d.labels.length >= 10) return this.#publish({ notice: 'At most 10 labels on a card.' });
+    if (!d.labels.includes(id) && d.labels.length >= 10) return this.#publish({ notice: tr('board-text.maxLabels') });
     this.editDraft({ labels: d.labels.includes(id) ? d.labels.filter(x => x !== id) : [...d.labels, id] });
   }
 
   /** A new label on the open board. */
   async addLabel(name: string, color: BoardColor) {
     const n = name.normalize('NFKC').replace(/\s+/g, ' ').trim();
-    if (!n || [...n].length > 40) { this.#publish({ notice: 'A label needs a name of 1 to 40 characters.' }); return false; }
-    return this.#write<BoardMeta & { columns: Column[]; cards: Card[]; labels?: Label[] }>(() => this.client.request({ method: 'POST', path: `${BOARDS_PATH}/${this.#state.boardId}/labels`, body: { name: n, color } }), b => this.#applyBoard(b), 'The label');
+    if (!n || [...n].length > 40) { this.#publish({ notice: tr('board-text.labelName') }); return false; }
+    return this.#write<BoardMeta & { columns: Column[]; cards: Card[]; labels?: Label[] }>(() => this.client.request({ method: 'POST', path: `${BOARDS_PATH}/${this.#state.boardId}/labels`, body: { name: n, color } }), b => this.#applyBoard(b), tr('board-text.theLabel'));
   }
 
   #setChecklist(cardId: string, items: CheckItem[]) {
@@ -505,9 +508,9 @@ export class BoardController {
   async addCheckItem(text: string) {
     const s = this.#state; const t = text.normalize('NFKC').replace(/\s+/g, ' ').trim();
     if (!s.open || !t) return false;
-    if ([...t].length > 300) { this.#publish({ notice: 'A checklist item may have at most 300 characters.' }); return false; }
+    if ([...t].length > 300) { this.#publish({ notice: tr('board-text.checkItemLength') }); return false; }
     const cardId = s.open;
-    return this.#write<{ items: CheckItem[] }>(() => this.client.request({ method: 'POST', path: `${BOARDS_PATH}/${s.boardId}/cards/${cardId}/checklist`, body: { text: t } }), b => this.#setChecklist(cardId, b.items), 'The checklist item');
+    return this.#write<{ items: CheckItem[] }>(() => this.client.request({ method: 'POST', path: `${BOARDS_PATH}/${s.boardId}/cards/${cardId}/checklist`, body: { text: t } }), b => this.#setChecklist(cardId, b.items), tr('board-text.theCheckItem'));
   }
   async updateCheckItem(itemId: string, patch: { done?: boolean; text?: string; remove?: true; owner?: { kind: 'user' | 'agent'; id: string } | null; dueDate?: string | null; beforeItemId?: string | null }) {
     const s = this.#state; if (!s.open) return false;
@@ -519,7 +522,7 @@ export class BoardController {
     if (patch.beforeItemId !== undefined) body.beforeItemId = patch.beforeItemId;
     if (patch.text !== undefined) { const t = patch.text.normalize('NFKC').replace(/\s+/g, ' ').trim(); if (!t) return false; body.text = t; }
     if (patch.remove) body.remove = true;
-    return this.#write<{ items: CheckItem[] }>(() => this.client.request({ method: 'PUT', path: `${BOARDS_PATH}/${s.boardId}/cards/${cardId}/checklist/${itemId}`, body }), b => this.#setChecklist(cardId, b.items), 'The checklist item');
+    return this.#write<{ items: CheckItem[] }>(() => this.client.request({ method: 'PUT', path: `${BOARDS_PATH}/${s.boardId}/cards/${cardId}/checklist/${itemId}`, body }), b => this.#setChecklist(cardId, b.items), tr('board-text.theCheckItem'));
   }
   editDraft(patch: Partial<CardDraft>) { if (this.#state.draft) this.#publish({ draft: Object.freeze({ ...this.#state.draft, ...patch }) }); }
   toggleAgent(id: string) {
@@ -529,7 +532,7 @@ export class BoardController {
   addDepartment(name: string) {
     const d = this.#state.draft; const dep = normDep(name);
     if (!d || !dep) return false;
-    if (!/^[\p{L}\p{N}][\p{L}\p{N} _-]*$/u.test(dep) || dep.length > 64) { this.#publish({ notice: 'Department: up to 64 letters, numbers, spaces, - or _.' }); return false; }
+    if (!/^[\p{L}\p{N}][\p{L}\p{N} _-]*$/u.test(dep) || dep.length > 64) { this.#publish({ notice: tr('board-text.departmentInvalid') }); return false; }
     if (!d.departments.includes(dep) && d.departments.length < 12) this.editDraft({ departments: [...d.departments, dep] });
     return true;
   }
@@ -541,8 +544,8 @@ export class BoardController {
     if (!card || !d) return false;
     const title = d.title.normalize('NFKC').replace(/\s+/g, ' ').trim();
     const description = d.description.replace(/\r\n?/g, '\n').trim();
-    if (!title || [...title].length > MAX_TITLE) { this.#publish({ notice: `The title needs 1 to ${MAX_TITLE} characters.` }); return false; }
-    if ([...description].length > MAX_DESCRIPTION) { this.#publish({ notice: `The description may have at most ${MAX_DESCRIPTION} characters.` }); return false; }
+    if (!title || [...title].length > MAX_TITLE) { this.#publish({ notice: tr('board-text.titleNeeds', { max: MAX_TITLE }) }); return false; }
+    if ([...description].length > MAX_DESCRIPTION) { this.#publish({ notice: tr('board-text.descriptionMax', { max: MAX_DESCRIPTION }) }); return false; }
     const body: Record<string, unknown> = { expectedVersion: card.version };
     if (title !== card.title) body.title = title;
     if (description !== card.description) body.description = description;
@@ -552,20 +555,20 @@ export class BoardController {
     if ([...d.departments].sort().join() !== [...card.departments].sort().join()) body.departments = [...d.departments];
     if (d.type !== card.type) body.type = d.type;
     const start = d.startDate || null; if (start !== card.startDate) body.startDate = start;
-    if (start && due && start > due) { this.#publish({ notice: 'The start date cannot be after the due date.' }); return false; }
+    if (start && due && start > due) { this.#publish({ notice: tr('board-text.startAfterDue') }); return false; }
     if (d.cover !== card.cover) body.cover = d.cover;
     if ([...d.labels].sort().join() !== [...card.labels].sort().join()) body.labels = [...d.labels];
-    if (Object.keys(body).length === 1) { this.#publish({ notice: 'Nothing changed.' }); return false; }
-    if (!validCardEdit(body)) { this.#publish({ notice: 'Check the fields: the date is YYYY-MM-DD and the text may not hold hidden characters.' }); return false; }
+    if (Object.keys(body).length === 1) { this.#publish({ notice: tr('board-text.nothingChanged') }); return false; }
+    if (!validCardEdit(body)) { this.#publish({ notice: tr('board-text.checkFields') }); return false; }
     return this.#write<Card>(() => this.client.request({ method: 'PUT', path: `${BOARDS_PATH}/${s.boardId}/cards/${card.id}`, body: body as never }), c => {
-      this.#replaceCard(c); this.#publish({ draft: draftOf(c), notice: quiet ? undefined : 'Saved.' });
-    }, 'The card');
+      this.#replaceCard(c); this.#publish({ draft: draftOf(c), notice: quiet ? undefined : tr('board-text.saved') });
+    }, tr('board-text.theCard'));
   }
 
   async archiveCard() {
     const s = this.#state; const card = s.cards.find(c => c.id === s.open);
     if (!card) return false;
-    const ok = await this.#write<Card>(() => this.client.request({ method: 'PUT', path: `${BOARDS_PATH}/${s.boardId}/cards/${card.id}`, body: { expectedVersion: card.version, archived: true } }), c => this.#replaceCard(c), 'The card');
+    const ok = await this.#write<Card>(() => this.client.request({ method: 'PUT', path: `${BOARDS_PATH}/${s.boardId}/cards/${card.id}`, body: { expectedVersion: card.version, archived: true } }), c => this.#replaceCard(c), tr('board-text.theCard'));
     if (ok) this.closeCard();
     return ok;
   }
@@ -573,13 +576,13 @@ export class BoardController {
   async addComment(text: string) {
     const s = this.#state; const body = text.replace(/\r\n?/g, '\n').trim();
     if (!s.open || !body) return false;
-    if ([...body].length > MAX_COMMENT) { this.#publish({ notice: `A comment may have at most ${MAX_COMMENT} characters.` }); return false; }
+    if ([...body].length > MAX_COMMENT) { this.#publish({ notice: tr('board-text.commentMax', { max: MAX_COMMENT }) }); return false; }
     const cardId = s.open;
     return this.#write<{ comments: Comment[] }>(() => this.client.request({ method: 'POST', path: `${BOARDS_PATH}/${s.boardId}/cards/${cardId}/comments`, body: { body } }), b => {
       if (this.#state.open === cardId) this.#publish({ comments: Object.freeze(b.comments.map(c => Object.freeze(c))), commentsPhase: 'ready' });
       const card = this.#state.cards.find(c => c.id === cardId);
       if (card) this.#replaceCard({ ...card, comments: b.comments.length });
       void this.#loadActivity(cardId);
-    }, 'The comment');
+    }, tr('board-text.theComment'));
   }
 }

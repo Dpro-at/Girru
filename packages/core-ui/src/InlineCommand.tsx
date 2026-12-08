@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import type { TerminalController, TerminalPrefsController, TerminalState } from './terminal';
 import { TerminalScreen } from './TerminalPane';
 import { UiIcon } from './ui-icons';
+import { tr } from './i18n';
 
 export type CommandRun = { terminal: TerminalController; prefs: TerminalPrefsController; show: () => void };
 
@@ -14,18 +15,18 @@ export function useCommandState(run: CommandRun | null): TerminalState | null {
 
 /** Plain words for where a command is; tone colours the status line. */
 export function commandStatus(s: TerminalState, seconds: number | null): { word: string; tone: 'work' | 'done' | 'fail' | 'quiet' } {
-  const took = seconds === null || seconds < 0.1 ? '' : ` · ${seconds < 10 ? seconds.toFixed(1) : Math.round(seconds)} s`;
-  if (s.phase === 'starting') return { word: 'Starting…', tone: 'work' };
-  if (s.phase === 'open') return { word: 'Running…', tone: 'work' };
-  if (s.phase === 'stopping') return { word: 'Stopping…', tone: 'work' };
+  const took = seconds === null || seconds < 0.1 ? '' : String(seconds < 10 ? seconds.toFixed(1) : Math.round(seconds));
+  if (s.phase === 'starting') return { word: tr('chat.commandStarting'), tone: 'work' };
+  if (s.phase === 'open') return { word: tr('chat.commandRunning'), tone: 'work' };
+  if (s.phase === 'stopping') return { word: tr('chat.commandStopping'), tone: 'work' };
   if (s.phase === 'exited') {
-    if (s.signal) return { word: `Stopped${took}`, tone: 'quiet' };
-    if (s.exitCode === 0) return { word: `Done${took}`, tone: 'done' };
-    if (s.exitCode === undefined) return { word: 'Finished', tone: 'quiet' };
-    return { word: `Failed · exit ${s.exitCode}${took}`, tone: 'fail' };
+    if (s.signal) return { word: took ? tr('chat.commandStoppedAfter', { seconds: took }) : tr('chat.commandStopped'), tone: 'quiet' };
+    if (s.exitCode === 0) return { word: took ? tr('chat.commandDoneAfter', { seconds: took }) : tr('chat.commandDone'), tone: 'done' };
+    if (s.exitCode === undefined) return { word: tr('chat.commandFinished'), tone: 'quiet' };
+    return { word: took ? tr('chat.commandFailedExitAfter', { code: String(s.exitCode), seconds: took }) : tr('chat.commandFailedExit', { code: String(s.exitCode) }), tone: 'fail' };
   }
-  if (s.phase === 'error' && s.id) return { word: 'Connection lost', tone: 'fail' };
-  return { word: s.message || 'Could not start', tone: 'fail' };
+  if (s.phase === 'error' && s.id) return { word: tr('chat.commandConnectionLost'), tone: 'fail' };
+  return { word: s.message || tr('chat.commandCouldNotStart'), tone: 'fail' };
 }
 
 /**
@@ -79,16 +80,16 @@ export function InlineCommand({ run }: { run: CommandRun }) {
     <div ref={box} className="inline-command-screen" aria-hidden={!hasOutput || undefined} style={{ blockSize: height }}>
       <TerminalScreen terminal={run.terminal} p={look} projectId={s.projectId} visible={true} passive onSize={() => {}}/>
     </div>
-    {s.droppedOutput && <p className="inline-command-note">Earlier lines are only in the Terminal.</p>}
+    {s.droppedOutput && <p className="inline-command-note">{tr('chat.earlierLinesAreOnlyIn')}</p>}
     <div className="inline-command-foot">
       <span className="inline-command-status" data-tone={status.tone} role="status">
         {status.tone === 'work' ? <i className="inline-command-dot" aria-hidden="true"/> : <UiIcon name={status.tone === 'done' ? 'check' : status.tone === 'fail' ? 'alert' : 'stop'} size={12}/>}
         {status.word}
       </span>
       <span className="inline-command-tools">
-        {hasOutput && lines > 5 && <button type="button" className="md-code-btn md-icon-btn" aria-label={expanded ? 'Show fewer lines' : 'Show all output'} title={expanded ? 'Show fewer lines' : 'Show all output'} aria-expanded={expanded} onClick={() => setExpanded(v => !v)}><UiIcon name={expanded ? 'shrink' : 'expand'} size={12}/></button>}
-        {hasOutput && <button type="button" className="md-code-btn md-icon-btn" aria-label={copied ? 'Output copied' : 'Copy output'} title={copied ? 'Copied' : 'Copy output'} onClick={copy}><UiIcon name={copied ? 'check' : 'copy'} size={12}/></button>}
-        <button type="button" className="md-code-btn md-icon-btn" aria-label="Open in Terminal" title="Open in Terminal" onClick={run.show}><UiIcon name="terminal" size={12}/></button>
+        {hasOutput && lines > 5 && <button type="button" className="md-code-btn md-icon-btn" aria-label={expanded ? tr('chat.showFewerLines') : tr('chat.showAllOutput')} title={expanded ? tr('chat.showFewerLines') : tr('chat.showAllOutput')} aria-expanded={expanded} onClick={() => setExpanded(v => !v)}><UiIcon name={expanded ? 'shrink' : 'expand'} size={12}/></button>}
+        {hasOutput && <button type="button" className="md-code-btn md-icon-btn" aria-label={copied ? tr('chat.outputCopied') : tr('chat.copyOutput')} title={copied ? tr('chat.copied') : tr('chat.copyOutput')} onClick={copy}><UiIcon name={copied ? 'check' : 'copy'} size={12}/></button>}
+        <button type="button" className="md-code-btn md-icon-btn" aria-label={tr('chat.openInTerminal')} title={tr('chat.openInTerminal')} onClick={run.show}><UiIcon name="terminal" size={12}/></button>
       </span>
     </div>
   </div>;

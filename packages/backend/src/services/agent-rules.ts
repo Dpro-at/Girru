@@ -21,13 +21,13 @@ export type RuleWho = 'all' | 'departments' | 'agents';
 export type RuleStatus = 'active' | 'suggested' | 'dismissed' | 'deleted';
 export interface AgentRule {
   id: string; text: string; when: string | null; projectId: string | null; who: RuleWho; targets: string[]; paused: boolean;
-  status: RuleStatus; source: 'owner' | 'agent' | 'girru'; suggestedBy: string | null; reason: string | null;
+  status: RuleStatus; source: 'owner' | 'agent' | 'girru' | 'file'; suggestedBy: string | null; reason: string | null;
   /** RULES-04: shipped by Girru (can be put back as it came); locked = a safety rule, always on, never edited. */
   shipped: boolean; locked: boolean;
   version: number; createdAt: string; updatedAt: string;
 }
 export interface RuleVersion { version: number; text: string; when: string | null; projectId: string | null; who: RuleWho; targets: string[]; paused: boolean; changedAt: string }
-interface Row { id: string; text: string; condition: string | null; project_id: string | null; who: RuleWho; targets: string; paused: number; status: RuleStatus; source: 'owner' | 'agent' | 'girru'; suggested_by: string | null; reason: string | null; version: number; created_at: string; updated_at: string; shipped_key: string | null; shipped_version: number | null }
+interface Row { id: string; text: string; condition: string | null; project_id: string | null; who: RuleWho; targets: string; paused: number; status: RuleStatus; source: 'owner' | 'agent' | 'girru' | 'file'; suggested_by: string | null; reason: string | null; version: number; created_at: string; updated_at: string; shipped_key: string | null; shipped_version: number | null }
 
 export class RuleInputError extends Error {}
 export const RULE_CHARS = 2000;
@@ -163,7 +163,8 @@ export async function undoDelete(id: string): Promise<AgentRule | null> {
 }
 
 /** An agent suggests a rule; it waits for the owner and is never sent before it is accepted. */
-export async function suggestRule(input: unknown, agentId: string | null, reason: unknown): Promise<AgentRule> {
+/** origin 'file' is set only by Girru's own reader of instruction files (INSTR-01); routes and tools always suggest as 'agent'. */
+export async function suggestRule(input: unknown, agentId: string | null, reason: unknown, origin: 'agent' | 'file' = 'agent'): Promise<AgentRule> {
   const v = checkRule(input) as RuleInput;
   await projectExists(v.projectId);
   // REPO-TRUST-01: nothing from someone else's repository becomes a rule on an agent's word (the owner may still write one).
@@ -178,7 +179,7 @@ export async function suggestRule(input: unknown, agentId: string | null, reason
   const same = await q.one<Row>("SELECT * FROM agent_rules WHERE status IN ('active','suggested') AND text = ?", v.text);
   if (same) return toRule(same);
   const id = randomUUID();
-  await q.run("INSERT INTO agent_rules(id,text,condition,project_id,who,targets,paused,status,source,suggested_by,reason,created_at) VALUES(?,?,?,?,?,?,0,'suggested','agent',?,?,?)", id, v.text, v.when, v.projectId, v.who, JSON.stringify(targets), agentId, why || null, stamp());
+  await q.run("INSERT INTO agent_rules(id,text,condition,project_id,who,targets,paused,status,source,suggested_by,reason,created_at) VALUES(?,?,?,?,?,?,0,'suggested',?,?,?,?)", id, v.text, v.when, v.projectId, v.who, JSON.stringify(targets), origin === 'file' ? 'file' : 'agent', agentId, why || null, stamp());
   return (await getRule(id))!;
 }
 /** The owner decides a suggestion: use it (optionally changed first) or dismiss it. */

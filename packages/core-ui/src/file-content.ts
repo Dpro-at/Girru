@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /** Read-only kinds supported by the chat's existing file pane. */
 export function fileKind(path: string) {
   return /\.(docx|xlsx|pptx)$/i.test(path) ? 'office' : /\.(md|markdown|mdx)$/i.test(path) ? 'md' : /\.html?$/i.test(path) ? 'html' : /\.pdf$/i.test(path) ? 'pdf'
@@ -25,10 +26,10 @@ export function csvRows(text: string, maxRows = 1000, maxCols = 200): { rows: st
         rows.push(row); row = [];
         if (rows.length >= maxRows) return { rows, truncated: i < text.length - 1 };
       }
-    } else if (closed || c === '"') return { rows: [], truncated: false, error: 'This CSV has an invalid quoted cell. Open Source to read it.' };
+    } else if (closed || c === '"') return { rows: [], truncated: false, error: tr('file-content-text.invalidQuotedCell') };
     else cell += c;
   }
-  if (quoted) return { rows: [], truncated: false, error: 'This CSV has an unfinished quoted cell. Open Source to read it.' };
+  if (quoted) return { rows: [], truncated: false, error: tr('file-content-text.unfinishedQuotedCell') };
   if (cell || row.length || closed) { push(); if (row.length > maxCols) return { rows, truncated: true }; rows.push(row); }
   return { rows, truncated: false };
 }

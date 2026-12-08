@@ -7,11 +7,12 @@ import {PluginsSheet,pluginsLine,useCodingAppPlugins} from './AppsAddons';
 import type {CodingApp} from './AppsAddons';
 import {useSetupTerminal} from './FirstRunSetup';
 import type {AiTool} from './FirstRunSetup';
+import { tr } from './i18n';
 
 type HealthState='ok'|'not_installed'|'not_signed_in'|'plan_blocked'|'no_answer';
 /** What a real test answered (AI-HEALTH-01). */
-const HEALTH_LABEL:Record<HealthState|'testing',string>={testing:'Testing…',ok:'Connected',not_installed:'Not on this computer',not_signed_in:'Not signed in',plan_blocked:'Plan does not allow it',no_answer:'No answer'};
-const APPS=[{id:'subscription:claude',name:'Claude Code',plugins:'claude-code' as CodingApp,Icon:ClaudeCodeIcon,signIn:'Run claude in your terminal to sign in'},{id:'subscription:codex',name:'Codex',plugins:'codex' as CodingApp,Icon:CodexIcon,signIn:'Run codex login in your terminal to sign in'},{id:'subscription:gemini',name:'Antigravity',plugins:null,Icon:GeminiIcon,signIn:'Antigravity CLI · run agy in your terminal to sign in'}] as const;
+const HEALTH_LABEL:Record<HealthState|'testing',string>={testing:'reply.healthTesting',ok:'reply.healthConnected',not_installed:'reply.notOnThisComputer',not_signed_in:'reply.notSignedIn',plan_blocked:'reply.healthPlanDoesNotAllowIt',no_answer:'reply.healthNoAnswer'};
+const APPS=[{id:'subscription:claude',name:'Claude Code',plugins:'claude-code' as CodingApp,Icon:ClaudeCodeIcon,get signIn(){return tr('reply.runClaudeInYourTerminal');}},{id:'subscription:codex',name:'Codex',plugins:'codex' as CodingApp,Icon:CodexIcon,get signIn(){return tr('reply.runCodexLoginInYourTerminal');}},{id:'subscription:gemini',name:'Antigravity',plugins:null,Icon:GeminiIcon,get signIn(){return tr('reply.antigravityRunAgyInYourTerminal');}}] as const;
 /**
  * Each coding app: installed here? signed in? (the same check as first-run setup, /api/first-run/tools).
  * Install and Sign in type a fixed command into Girru's terminal on this page; the row turns ready by itself.
@@ -29,17 +30,17 @@ export function ReplyAppsSettings({client,onOpenChat,onOpenStore}:{client:Sessio
  // While the terminal is open, look again every few seconds: a row turns ready by itself after install or sign-in.
  useEffect(()=>{if(!terminal.open)return;const t=setInterval(()=>{void readTools();},3000);return()=>clearInterval(t);},[terminal.open]);
  useEffect(()=>{let stopped=false;setError(false);void client.request({method:'GET',path:'/api/models'} as never).then(r=>{if(stopped)return;const b=r.body as {models?:{id:string;provider:string}[]};if(r.status!==200||!Array.isArray(b.models)){setError(true);return;}setApps(b.models.filter(x=>x.provider==='subscription').map(x=>x.id));}).catch(()=>{if(!stopped)setError(true);});return()=>{stopped=true;};},[client,refresh]);
- return <PreferenceGroup title="Coding apps that can answer in Chat" note="Ready means the app is installed here and signed in. Install and Sign in run in Girru's terminal on this page.">{APPS.map(({id,name,plugins:app,Icon,signIn})=>{
+ return <PreferenceGroup title={tr('reply.codingAppsThatCanAnswer')} note={tr('reply.readyMeansTheAppIs')}>{APPS.map(({id,name,plugins:app,Icon,signIn})=>{
    const tool=tools?.find(t=>'subscription:'+t.id===id),line=app&&plugins?pluginsLine(plugins,app):'';
    const ready=tool?tool.installed:!!apps?.includes(id),checking=!tool&&apps===null&&!error;
    const tested=tool?health[tool.id]:undefined;
    const state=tested==='testing'?'checking':tested==='ok'?'ready':tested&&tested!=='not_installed'?'error':tool?(tool.signedIn?'ready':tool.installed?'checking':'off'):error?'error':checking?'checking':ready?'ready':'off';
-   const label=tested?HEALTH_LABEL[tested]:tool?(tool.signedIn?'Ready':tool.installed?'Not signed in':'Not on this computer'):error?'Could not check':checking?'Checking…':ready?'Ready':'Not on this computer';
-   const note=tool?(tool.signedIn?'Installed · signed in':tool.installed?'Installed · sign in to use it in Chat':tool.needs==='node'?'Not installed · needs Node.js first':tool.install?'Not installed':signIn):ready?'Signs in from your terminal':signIn;
-   const testButton=tool?.installed?<button type="button" className="tool" title="Test connection: ask the app to reply" aria-label={`Test ${name}`} disabled={tested==='testing'} onClick={()=>test(tool.id)}><UiIcon name="refresh" size={14}/></button>:null;
-   const action=(tested==='not_signed_in'||tool&&!tool.signedIn)&&tool?(tool.installed?<button type="button" onClick={()=>terminal.type(name,tool.signIn)}>Sign in</button>:tool.install?<button type="button" onClick={()=>terminal.type(name,tool.install!)}><UiIcon name="download" size={13}/>Install</button>:null):null;
+   const label=tested?tr(HEALTH_LABEL[tested]):tool?(tool.signedIn?tr('reply.ready'):tool.installed?tr('reply.notSignedIn'):tr('reply.notOnThisComputer')):error?tr('reply.couldNotCheck'):checking?tr('reply.checking'):ready?tr('reply.ready'):tr('reply.notOnThisComputer');
+   const note=tool?(tool.signedIn?tr('reply.installedSignedIn'):tool.installed?tr('reply.installedSignInToUseIt'):tool.needs==='node'?tr('reply.notInstalledNeedsNode'):tool.install?tr('reply.notInstalled'):signIn):ready?tr('reply.signsInFromYourTerminal'):signIn;
+   const testButton=tool?.installed?<button type="button" className="tool" title={tr('reply.testConnectionAskTheApp')} aria-label={tr('reply.test', { name: String(name) })} disabled={tested==='testing'} onClick={()=>test(tool.id)}><UiIcon name="refresh" size={14}/></button>:null;
+   const action=(tested==='not_signed_in'||tool&&!tool.signedIn)&&tool?(tool.installed?<button type="button" onClick={()=>terminal.type(name,tool.signIn)}>{tr('reply.signIn')}</button>:tool.install?<button type="button" onClick={()=>terminal.type(name,tool.install!)}><UiIcon name="download" size={13}/>{tr('reply.install')}</button>:null):null;
    return <div className="preference-row" key={id}><span className="preference-icon"><Icon size={18}/></span><div className="preference-label"><strong>{name}</strong><small>{note}{line&&app&&<> · <button type="button" className="link-button" onClick={()=>onOpenStore?onOpenStore(app):setSheet(app)}>{line}</button></>}</small></div>{testButton}{action}<span className="preference-status st-state" data-state={state}><i aria-hidden="true"/>{label}</span></div>;})}
   {terminal.pane()}
-  <PreferenceRow title="Reply source" description="Choose the app used for a conversation in Chat." icon="message"><button type="button" className="tool" title="Refresh coding app availability" aria-label="Refresh coding app availability" onClick={()=>{setApps(null);setTools(null);setRefresh(n=>n+1);}}><UiIcon name="refresh" size={14}/></button>{onOpenChat&&<button type="button" onClick={onOpenChat}>Open Chat</button>}</PreferenceRow>
+  <PreferenceRow title={tr('reply.replySource')} description={tr('reply.chooseTheAppUsedFor')} icon="message"><button type="button" className="tool" title={tr('reply.refreshCodingAppAvailability')} aria-label={tr('reply.refreshCodingAppAvailability')} onClick={()=>{setApps(null);setTools(null);setRefresh(n=>n+1);}}><UiIcon name="refresh" size={14}/></button>{onOpenChat&&<button type="button" onClick={onOpenChat}>{tr('reply.openChat')}</button>}</PreferenceRow>
   {sheet&&plugins&&<PluginsSheet app={sheet} items={plugins} onClose={()=>setSheet(null)}/>}</PreferenceGroup>;
 }

@@ -9,6 +9,7 @@
 import chalk from 'chalk';
 import { findInstall, NOT_FOUND_MESSAGE, type InstallPaths } from '../utils/install-root.js';
 import { runUpdate, type UpdateDeps, type UpdateOptions } from '../utils/update.js';
+import { cliText } from '../utils/text.js';
 
 export async function updateCommand(
   options: UpdateOptions = {},
@@ -21,6 +22,6 @@ export async function updateCommand(
     return 1;
   }
   const result = await runUpdate(options, { ...deps, paths, log });
-  if (result.state === 'refused') log(chalk.red(`Update refused: ${result.reason}`));
+  if (result.state === 'refused') log(chalk.red(cliText('cli.updateRefused', { reason: String(result.reason) })));
   return result.code;
 }

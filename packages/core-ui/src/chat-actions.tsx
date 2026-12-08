@@ -6,6 +6,7 @@ import type { Turn } from './turns';
 import { ProjectFolderPicker } from './ProjectFolderPicker';
 import { chooseProjectDirectories } from './ChatComposerControls';
 import { Sheet } from './desktop-ui';
+import { tr } from './i18n';
 
 const CHAT_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{7,63}$/;
 type ChatWindowBridge = { openChatWindow?: (id: string) => Promise<unknown>; revealFolder?: (folder: string) => Promise<unknown> };
@@ -37,9 +38,9 @@ export function continueSummary(title: string, turns: readonly Turn[]): string {
   const clip = (t: string, n: number) => { const s = t.replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
   const asks = turns.filter(t => t.role === 'user' && t.content.trim());
   const last = [...turns].reverse().find(t => t.role === 'assistant' && t.status === 'complete' && t.content.trim());
-  const lines = [`Continue from the chat “${title}” here, in this folder.`];
-  if (asks.length) lines.push('', 'What was asked:', ...[asks[0], ...asks.slice(1).slice(-3)].map(t => `- ${clip(t.content, 300)}`));
-  if (last) lines.push('', `Where it was left: ${clip(last.content, 1200)}`);
+  const lines = [tr('chat.continueFromTheChatHere', { title })];
+  if (asks.length) lines.push('', tr('chat.whatWasAsked'), ...[asks[0], ...asks.slice(1).slice(-3)].map(t => `- ${clip(t.content, 300)}`));
+  if (last) lines.push('', tr('chat.whereItWasLeft', { text: clip(last.content, 1200) }));
   return lines.join('\n').slice(0, 4000);
 }
 
@@ -50,12 +51,12 @@ export function ContinueElsewhere({ controller, chatId, onDone }: { controller: 
     const before = controller.getSnapshot();
     if (before.activeId !== chatId) await controller.open(chatId);
     const s = controller.getSnapshot();
-    const title = s.conversations.find(c => c.id === chatId)?.title || 'the last chat';
+    const title = s.conversations.find(c => c.id === chatId)?.title || tr('chat.theLastChat');
     const summary = continueSummary(title, s.activeId === chatId ? s.turns : []);
     const known = s.projects.find(p => p.folder === folder);
     if (known) { controller.filterProject(known.id); controller.newChat(); }
     else {
-      const name = folder.split(/[\\/]/).filter(Boolean).at(-1)?.slice(0, 80) || 'Project';
+      const name = folder.split(/[\\/]/).filter(Boolean).at(-1)?.slice(0, 80) || tr('chat.project');
       const failed = await controller.createProject({ name, folder, repoUrl: '' });
       if (failed) { setError(failed); return; }
     }
@@ -67,6 +68,6 @@ export function ContinueElsewhere({ controller, chatId, onDone }: { controller: 
   useEffect(() => { let live = true; const bridge = (window as unknown as { dproApp?: { chooseProjectFolders?: (o?: { multiple: boolean }) => Promise<string[]> } }).dproApp;
     void chooseProjectDirectories(false, bridge).then(paths => { if (!live) return; if (paths === null) setFallback(true); else if (paths[0]) void go(paths[0]); else onDone(); }).catch(() => { if (live) setFallback(true); });
     return () => { live = false; }; }, []);
-  if (error) return <Sheet title="Continue in another folder" onClose={onDone} actions={<button type="button" onClick={onDone}>Close</button>}><p role="alert">{error}</p></Sheet>;
+  if (error) return <Sheet title={tr('chat.continueInAnotherFolder')} onClose={onDone} actions={<button type="button" onClick={onDone}>{tr('chat.close')}</button>}><p role="alert">{error}</p></Sheet>;
   return fallback ? <ProjectFolderPicker controller={controller} onClose={onDone} onSelect={p => void go(p)}/> : null;
 }

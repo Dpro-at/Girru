@@ -15,6 +15,7 @@ import fs from 'fs';
 import path from 'path';
 import { execFileSync, spawn as nodeSpawn, type ChildProcess, type SpawnOptions } from 'child_process';
 import type { InstallPaths } from './install-root.js';
+import { cliText } from './text.js';
 
 export const LOOPBACK_HOST = '127.0.0.1';
 export const BACKEND_PORT = 41522;
@@ -259,7 +260,7 @@ export async function supervise(options: SuperviseOptions): Promise<number> {
   const stopAll = (reason: string) => {
     if (stopping) return;
     stopping = true;
-    log(`Stopping Girru (${reason})...`);
+    log(cliText('cli.stoppingGirru', { reason: String(reason) }));
     for (const child of children.values()) {
       if (child.exitCode === null && child.signalCode === null) {
         try { child.kill('SIGTERM'); } catch { /* gone */ }
@@ -276,16 +277,16 @@ export async function supervise(options: SuperviseOptions): Promise<number> {
       const child = spawn(c.command, c.args, { cwd: c.cwd, env: c.env, stdio: options.stdio ?? 'inherit' });
       children.set(c.name, child);
       if (child.pid) info.children[c.name] = child.pid;
-      log(`${c.name} starting on http://${LOOPBACK_HOST}:${c.port} (pid ${child.pid ?? '?'})`);
+      log(cliText('cli.startingOnHttpPid', { name: String(c.name), LOOPBACK_HOST: String(LOOPBACK_HOST), port: String(c.port), value: String(child.pid ?? '?') }));
       child.on('error', (err) => {
-        log(`${c.name} failed to start: ${err.message}`);
+        log(cliText('cli.failedToStart', { name: String(c.name), message: String(err.message) }));
         exitCode = 1;
         stopAll(`${c.name} failed`);
         maybeDone();
       });
       child.on('exit', (code, signal) => {
         if (!stopping) {
-          log(`${c.name} exited (${signal ?? `code ${code}`}); stopping the other part.`);
+          log(cliText('cli.exitedStoppingTheOtherPart', { name: String(c.name), value: String(signal ?? `code ${code}`) }));
           exitCode = code && code !== 0 ? code : 1;
           stopAll(`${c.name} exited`);
         }

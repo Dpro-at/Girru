@@ -1,4 +1,5 @@
 'use strict';
+const { desktopText } = require('./page-text.cjs');
 /**
  * The system folder chooser for "Choose a folder" and "Continue in another folder…".
  *
@@ -22,7 +23,7 @@ function createFolderPicker({ dialog, app }) {
     toFront(win);
     if (open) return open;
     open = dialog.showOpenDialog(win, {
-      title: multiple ? 'Choose project folders' : 'Choose a project folder',
+      title: multiple ? desktopText('desktop.chooseProjectFolders') : desktopText('desktop.chooseAProjectFolder'),
       properties: multiple ? ['openDirectory', 'multiSelections'] : ['openDirectory'],
     }).then(result => (result.canceled ? [] : result.filePaths.slice(0, 8)), () => [])
       .finally(() => { open = null; });

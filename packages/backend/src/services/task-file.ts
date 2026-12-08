@@ -24,9 +24,9 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { q } from '../repositories/sql-steps.js';
 import { folderOf, readPlain, writeAtomic, RuleFilesError } from './agent-rule-files.js';
-import { createCard, updateCard, BoardError } from './task-board.js';
+import { createCard, updateCard, BoardError, type AgentCardAccess } from './task-board.js';
 import {
-  MAX_FILE, SHOW_LOG, TASK_HEADER, emptyTask, logLine, nextNumber, priorityName, priorityOf, readLog, readTasks, sameTask, stampTasks, withDone, withTask, withoutTask, writeTask,
+  MAX_FILE, SHOW_LOG, TASK_HEADER, briefLines, emptyTask, logLine, nextNumber, priorityName, priorityOf, readLog, readTasks, sameTask, stampTasks, withDone, withTask, withoutTask, writeTask,
   type ReadFile, type Stamp, type TaskBlock,
 } from './task-file-format.js';
 import { storeP6Enabled } from './store-p6.js';
@@ -438,12 +438,17 @@ export async function addProjectCardTask(cardId: string, projectId: string): Pro
     const no = nextNumber(readTasks(text).tasks.map((t) => t.task.no), readTasks(done).tasks.map((t) => t.task.no), linked);
     const c = await q.one<{ title: string; description: string }>('SELECT title, description FROM board_cards WHERE id = ?', cardId);
     if (!c) return;
-    const base = { ...emptyTask(no, c.title), next: c.description ? [c.description.split('\n')[0]] : [] };
+    // The card's full description goes into the block's Instructions, so an agent opening the file has the task without the chat.
+    const brief = briefLines(c.description ?? '');
+    const base: TaskBlock = { ...emptyTask(no, c.title), next: c.description ? [c.description.split('\n')[0]] : [], ...(brief.length ? { brief } : {}) };
     const now = await cardTask(cardId, { card_id: cardId, project_id: projectId, task_no: no, block: JSON.stringify(base), problem: null, finished: 0 }, owner.user_id);
     if (!now) return;
-    await writeFile(folder, TASKS_FILE, await stamped(projectId, withTask(text, now.task), { no, cardId }));
+    const written = withTask(text, now.task);
+    await writeFile(folder, TASKS_FILE, await stamped(projectId, written, { no, cardId }));
+    // The stored copy is the block as the file holds it (lines cut to the format's limits), so reading it back is no change.
+    const stored = readTasks(written).tasks.find((t) => t.task.no === no)?.task ?? now.task;
     // SEC2-3: a card made in Girru is not from the file (until the file changes it).
-    await q.run('INSERT INTO task_file_cards (card_id, project_id, task_no, block, problem, finished, from_file) VALUES (?, ?, ?, ?, NULL, 0, 0)', cardId, projectId, no, JSON.stringify(now.task));
+    await q.run('INSERT INTO task_file_cards (card_id, project_id, task_no, block, problem, finished, from_file) VALUES (?, ?, ?, ?, NULL, 0, 0)', cardId, projectId, no, JSON.stringify(stored));
   }).catch(() => undefined);
 }
 
@@ -488,10 +493,16 @@ export async function continueMessage(ownerId: string, boardId: string, cardId: 
   };
 }
 
-/** An agent of Girru updates the task of one of its own cards (board_task_update). */
-export async function agentTaskUpdate(ownerId: string, agentId: string, cardId: unknown, input: { done?: unknown; left?: unknown; next?: unknown; log?: unknown }): Promise<TaskBlock> {
+/**
+ * An agent of Girru updates the task of one of its own cards (board_task_update).
+ * `access.mainAgent` (set by the board tool after mainAdminEligible) lets the
+ * owner's main agent update any non-archived card of the owner's boards.
+ */
+export async function agentTaskUpdate(ownerId: string, agentId: string, cardId: unknown, input: { done?: unknown; left?: unknown; next?: unknown; log?: unknown }, access: AgentCardAccess = {}): Promise<TaskBlock> {
   if (typeof cardId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(cardId)) throw new BoardError(404, 'not_found', 'Card not found');
-  const mine = await q.one('SELECT c.id FROM board_cards c JOIN boards b ON b.id = c.board_id JOIN board_card_agents a ON a.card_id = c.id WHERE c.id = ? AND b.owner_id = ? AND a.agent_id = ? AND c.archived = 0', cardId, ownerId, agentId);
+  const mine = access.mainAgent === true
+    ? await q.one('SELECT c.id FROM board_cards c JOIN boards b ON b.id = c.board_id WHERE c.id = ? AND b.owner_id = ? AND c.archived = 0', cardId, ownerId)
+    : await q.one('SELECT c.id FROM board_cards c JOIN boards b ON b.id = c.board_id JOIN board_card_agents a ON a.card_id = c.id WHERE c.id = ? AND b.owner_id = ? AND a.agent_id = ? AND c.archived = 0', cardId, ownerId, agentId);
   if (!mine) throw new BoardError(404, 'not_found', 'Card not found');
   const link = await q.one<Link>('SELECT * FROM task_file_cards WHERE card_id = ?', cardId);
   if (!link || !(await taskFileOn(link.project_id))) throw new BoardError(400, 'invalid_board', 'This card has no task in a project task file.');

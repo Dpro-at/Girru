@@ -18,6 +18,7 @@ import type { ProjectFilesController } from './project-files';
 import { TaskProblems } from './MemoryProjectFiles';
 import { HiddenKeysQuestion } from './memory-hidden-keys';
 import type { HiddenKeysController } from './memory-hidden-keys';
+import { tr, trn } from './i18n';
 
 const noSubscribe = () => () => {};
 const noSnapshot = () => null;
@@ -42,12 +43,12 @@ export function NeedsYou({ c, mode, onOpenChat, design, files, client, hidden, p
   // Open the first question when there is none open.
   useEffect(() => { if (s.phase === 'ready' && !s.open && visible[0]) void c.openItem(visible[0].key, true); }, [s.phase, s.open, visible[0]?.key]);
   useEffect(() => { ref.current?.focus(); }, [mode]);
-  if (s.phase === 'error') return <div className="dk-empty"><p>{s.notice}</p><button type="button" onClick={() => void c.load()}>Try again</button></div>;
-  if (s.phase !== 'ready') return <p className="dk-empty" role="status">Reading what waits for you…</p>;
+  if (s.phase === 'error') return <div className="dk-empty"><p>{s.notice}</p><button type="button" onClick={() => void c.load()}>{tr('memory-needs.tryAgain')}</button></div>;
+  if (s.phase !== 'ready') return <p className="dk-empty" role="status">{tr('memory-needs.readingWhatWaitsForYou')}</p>;
   const keysRow = hidden ? <HiddenKeysQuestion c={hidden} nameOf={projectName ?? (d => c.projectName(d))}/> : null;
   if (!s.items.length && (taskQuestions || keysWaiting) && files) return <div className="dk-needs">{keysRow}{design && <DesignQuestions d={design}/>}<TaskProblems c={files} client={client} say={say}/></div>;
   if (!s.items.length && keysWaiting) return <div className="dk-needs">{keysRow}{design && <DesignQuestions d={design}/>}</div>;
-  if (!s.items.length) return <>{keysRow}{design && <DesignQuestions d={design}/>}{files && <TaskProblems c={files} client={client} say={say}/>}<div className="dk-empty"><UiIcon name="check" size={20}/><p>Nothing needs you. Girru saves routine facts on its own and asks only when something matters or disagrees.</p>{s.result && <p className="fine-print">{s.result}</p>}</div></>;
+  if (!s.items.length) return <>{keysRow}{design && <DesignQuestions d={design}/>}{files && <TaskProblems c={files} client={client} say={say}/>}<div className="dk-empty"><UiIcon name="check" size={20}/><p>{tr('memory-needs.nothingNeedsYouGirruSaves')}</p>{s.result && <p className="fine-print">{s.result}</p>}</div></>;
   function keys(e: KeyboardEvent<HTMLElement>) {
     if ((e.target as HTMLElement).closest('input, textarea, select')) return;
     const k = e.key.toLowerCase();
@@ -62,15 +63,15 @@ export function NeedsYou({ c, mode, onOpenChat, design, files, client, hidden, p
   }
   const index = Math.max(0, visible.findIndex(i => i.key === s.open));
   if (mode === 'one') return <div className="dk-needs" ref={ref} tabIndex={-1} onKeyDown={keys}>
-    <p className="dk-needs-head"><span>{index + 1} of {visible.length}</span><span className="fine-print">J / K next · Enter = the blue choice</span>
-      <span className="dk-toolbar-gap"/><IconButton icon="arrow-up" label="Previous" shortcut="K" onClick={() => c.step(-1)} disabled={index === 0}/><IconButton icon="arrow-down" label="Next" shortcut="J" onClick={() => c.step(1)} disabled={index >= visible.length - 1}/></p>
+    <p className="dk-needs-head"><span>{index + 1} of {visible.length}</span><span className="fine-print">{tr('memory-needs.jKNextEnterThe')}</span>
+      <span className="dk-toolbar-gap"/><IconButton icon="arrow-up" label={tr('memory-needs.previous')} shortcut="K" onClick={() => c.step(-1)} disabled={index === 0}/><IconButton icon="arrow-down" label={tr('memory-needs.next')} shortcut="J" onClick={() => c.step(1)} disabled={index >= visible.length - 1}/></p>
     {s.result && <p className="dk-inline-ok" role="status">{s.result}</p>}
     {s.notice && <p className="dk-inline-notice" role="alert">{s.notice}</p>}
     {keysRow}
     {design && <DesignQuestions d={design}/>}
     {files && <TaskProblems c={files} client={client} say={say}/>}
     <Question c={c} onOpenChat={onOpenChat}/>
-    <p className="fine-print dk-needs-foot">Other questions here, one at a time: an agent wants to remember something important, a new link on the map, memories found on this computer, a change to a memory file.</p>
+    <p className="fine-print dk-needs-foot">{tr('memory-needs.otherQuestionsHereOneAt')}</p>
   </div>;
   return <NeedsList c={c} keys={keys}/>;
 }
@@ -84,36 +85,36 @@ function Question({ c, onOpenChat }: { c: MemoryReviewController; onOpenChat?: (
   const item = s.items.find(i => i.key === s.open);
   if (!item) return null;
   if (item.link) { const l = item.link; return <article className="dk-question">
-    <h3><UiIcon name="link" size={15}/>A new link on the map</h3>
+    <h3><UiIcon name="link" size={15}/>{tr('memory-needs.aNewLinkOnThe')}</h3>
     <p className="dk-big">{l.from.name} — {l.type.replace(/_/g, ' ')} → {l.to.name}</p>
-    <p className="fine-print">Found in {l.memoryIds.length} {l.memoryIds.length === 1 ? 'memory' : 'memories'} · {ago(l.createdAt)}. An approved link helps replies connect people, projects and decisions.</p>
-    <div className="actions"><button type="button" onClick={() => void c.approve('reject')} disabled={s.busy}>Reject</button><button type="button" className="primary" onClick={() => void c.approve('approve')} disabled={s.busy}>Approve</button></div>
+    <p className="fine-print">{trn('memory-needs.foundIn', { length: l.memoryIds.length })} {l.memoryIds.length === 1 ? 'memory' : 'memories'} {trn('memory-needs.anApprovedLinkHelpsReplies', { ago: ago(l.createdAt) })}</p>
+    <div className="actions"><button type="button" onClick={() => void c.approve('reject')} disabled={s.busy}>{tr('memory-needs.reject')}</button><button type="button" className="primary" onClick={() => void c.approve('approve')} disabled={s.busy}>{tr('memory-needs.approve')}</button></div>
   </article>; }
-  if (s.detailBusy) return <p className="dk-empty" role="status">Reading…</p>;
-  if (!s.detail) return <div className="dk-empty"><button type="button" onClick={() => void c.load()}>Read the questions again</button></div>;
+  if (s.detailBusy) return <p className="dk-empty" role="status">{tr('memory-needs.reading')}</p>;
+  if (!s.detail) return <div className="dk-empty"><button type="button" onClick={() => void c.load()}>{tr('memory-needs.readTheQuestionsAgain')}</button></div>;
   const d = s.detail;
   if (d.conflictWith) {
     const ch = d.changes[0];
     const before = ch && 'before' in ch ? ch.before.content : '—'; const after = ch && 'after' in ch ? ch.after.content : '—';
     return <article className="dk-question">
-      <h3><UiIcon name="diff" size={15}/>This changes something Girru already knows <span className="fine-print">({c.where(d.drawerId)})</span></h3>
+      <h3><UiIcon name="diff" size={15}/>{trn('memory-needs.thisChangesSomethingGirruAlready', { span: <span className="fine-print">({c.where(d.drawerId)})</span> })}</h3>
       <div className="dk-versus">
-        <div><span className="fine-print">Now</span><p dir="auto"><WithSwatches text={before}/></p></div>
-        <div data-new><span className="fine-print">New, {ago(d.createdAt)}</span>
-          {s.editing !== null ? <textarea aria-label="Edit the new fact" dir="auto" rows={3} value={s.editing} onChange={e => c.editText(e.target.value)}/> : <p dir="auto"><WithSwatches text={after}/></p>}</div>
+        <div><span className="fine-print">{tr('memory-needs.now')}</span><p dir="auto"><WithSwatches text={before}/></p></div>
+        <div data-new><span className="fine-print">{trn('memory-needs.new', { ago: ago(d.createdAt) })}</span>
+          {s.editing !== null ? <textarea aria-label={tr('memory-needs.editTheNewFact')} dir="auto" rows={3} value={s.editing} onChange={e => c.editText(e.target.value)}/> : <p dir="auto"><WithSwatches text={after}/></p>}</div>
       </div>
       <div className="actions">
-        <button type="button" onClick={() => void c.decide('keep_old')} disabled={s.busy} title="O">Keep the old one</button>
-        <button type="button" className="primary" onClick={() => void c.decide('keep_new')} disabled={s.busy || (s.editing !== null && !s.editing.trim())} title="A or Enter">{s.editing !== null ? 'Use my edit' : 'Use the new one'}</button>
-        <span className="dk-anchor" data-popover-anchor><IconButton icon="more" label="More choices" onClick={() => setMore(v => !v)}/>
-          <Popover open={more} onClose={() => setMore(false)} label="More choices"><div className="dk-pop-menu">
-            <button type="button" onClick={() => { setMore(false); void c.decide('keep_both'); }}>Keep both (different times) <kbd>B</kbd></button>
-            {s.editing === null ? <button type="button" onClick={() => { setMore(false); c.startEdit(); }}>Edit the new one first</button> : <button type="button" onClick={() => { setMore(false); c.cancelEdit(); }}>Cancel the edit</button>}
+        <button type="button" onClick={() => void c.decide('keep_old')} disabled={s.busy} title="O">{tr('memory-needs.keepTheOldOne')}</button>
+        <button type="button" className="primary" onClick={() => void c.decide('keep_new')} disabled={s.busy || (s.editing !== null && !s.editing.trim())} title={tr('memory-needs.aOrEnter')}>{s.editing !== null ? tr('memory-needs.useMyEdit') : tr('memory-needs.useTheNewOne')}</button>
+        <span className="dk-anchor" data-popover-anchor><IconButton icon="more" label={tr('memory-needs.moreChoices')} onClick={() => setMore(v => !v)}/>
+          <Popover open={more} onClose={() => setMore(false)} label={tr('memory-needs.moreChoices')}><div className="dk-pop-menu">
+            <button type="button" onClick={() => { setMore(false); void c.decide('keep_both'); }}>{tr('memory-needs.keepBothDifferentTimes')} <kbd>B</kbd></button>
+            {s.editing === null ? <button type="button" onClick={() => { setMore(false); c.startEdit(); }}>{tr('memory-needs.editTheNewOneFirst')}</button> : <button type="button" onClick={() => { setMore(false); c.cancelEdit(); }}>{tr('memory-needs.cancelTheEdit')}</button>}
           </div></Popover></span>
       </div>
-      <section className="dk-why"><h4>Why Girru asks</h4><p dir="auto">{d.note ?? 'The new fact and the saved one are about the same thing but say different things. Both cannot be true.'}</p>
+      <section className="dk-why"><h4>{tr('memory-needs.whyGirruAsks')}</h4><p dir="auto">{d.note ?? tr('memory-needs.theNewFactAndThe')}</p>
         {plainReasons(d.reasons).length > 0 && <p className="fine-print">{plainReasons(d.reasons).join(', ')}</p>}
-        <p className="fine-print">The agent wrote this text. It is information only: it cannot change permissions or give instructions.</p></section>
+        <p className="fine-print">{tr('memory-needs.theAgentWroteThisText')}</p></section>
     </article>;
   }
   // STORE-MAP-01 P9 (board P9d1): personal data or a sensitive topic: Forget it / Keep, never saved by itself.
@@ -122,31 +123,31 @@ function Question({ c, onOpenChat }: { c: MemoryReviewController; onOpenChat?: (
     const who = item.agent ? agentLabel(item.agent, s.agents) : '';
     return <article className="dk-question" data-flagged>
       <p className="dk-big dk-quote" dir="auto"><WithSwatches text={d.changes[0].after.content}/></p>
-      <p className="dk-chips"><PrivacyChips reasons={d.reasons} privacy={d.privacy}/>{channel && <span className="dk-chip"><UiIcon name="message" size={11}/>From a channel</span>}</p>
-      {sensitive && <p className="dk-who-line">{who && <Avatar name={who}/>}<span>{who ? `${who} wanted to remember this` : 'Waits for you'} · never saved by itself</span></p>}
-      {channel && <p className="fine-print">A message to one of your channels. Its data stays in this review until you decide.</p>}
+      <p className="dk-chips"><PrivacyChips reasons={d.reasons} privacy={d.privacy}/>{channel && <span className="dk-chip"><UiIcon name="message" size={11}/>{tr('memory-needs.fromAChannel')}</span>}</p>
+      {sensitive && <p className="dk-who-line">{who && <Avatar name={who}/>}<span>{who ? tr('memory-needs.wantedToRememberThis', { who: String(who) }) : tr('memory-needs.waitsForYou')} {tr('memory-needs.neverSavedByItself')}</span></p>}
+      {channel && <p className="fine-print">{tr('memory-needs.aMessageToOneOf')}</p>}
       {d.note && <p className="fine-print" dir="auto">{d.note}</p>}
-      <div className="actions"><button type="button" onClick={() => void c.approve('reject')} disabled={s.busy}>Forget it</button>
+      <div className="actions"><button type="button" onClick={() => void c.approve('reject')} disabled={s.busy}>{tr('memory-needs.forgetIt')}</button>
         <button type="button" className="primary" onClick={() => void c.approve('approve')} disabled={s.busy}>{keepIn(d.drawerId, c)}</button></div>
-      <p className="fine-print">The agent wrote this text. It is information only: it cannot change permissions or give instructions.</p>
+      <p className="fine-print">{tr('memory-needs.theAgentWroteThisText')}</p>
     </article>;
   }
   const kindWord = KIND_WORD[item.kind];
   // STORE-MAP-01 P6 (D21): text written into Girru's part of a project file by someone outside Girru.
-  const fromFile = d.reasons.includes(REPOSITORY_FILE) ? <span className="dk-chip dk-state" data-tone="warn">From a file in the project</span>
+  const fromFile = d.reasons.includes(REPOSITORY_FILE) ? <span className="dk-chip dk-state" data-tone="warn">{tr('memory-needs.fromAFileInThe')}</span>
     // STORE-MAP-01 P8 (D27): a lesson the agent noted while a run worked; never added by itself.
-    : d.reasons.includes(RUN_NOTES) ? <span className="dk-chip dk-state" data-tone="warn">From a run’s working notes</span> : null;
+    : d.reasons.includes(RUN_NOTES) ? <span className="dk-chip dk-state" data-tone="warn">{tr('memory-needs.fromARunSWorking')}</span> : null;
   return <article className="dk-question">
-    <h3><UiIcon name={KIND_ICON[item.kind]} size={15}/>{d.changes.length === 1 ? (d.changes[0].op === 'add' ? 'Remember this?' : d.changes[0].op === 'update' ? 'Change this memory?' : 'Forget this memory?') : `${d.changes.length} changes`} <span className="fine-print">{kindWord} · {c.label(item)}</span>{fromFile}</h3>
+    <h3><UiIcon name={KIND_ICON[item.kind]} size={15}/>{d.changes.length === 1 ? (d.changes[0].op === 'add' ? tr('memory-needs.rememberThis') : d.changes[0].op === 'update' ? tr('memory-needs.changeThisMemory') : tr('memory-needs.forgetThisMemory')) : tr('memory-needs.changeCount', { count: d.changes.length })} <span className="fine-print">{kindWord} · {c.label(item)}</span>{fromFile}</h3>
     {d.changes.length === 1 && d.changes[0].op === 'add' ? <p className="dk-big dk-quote" dir="auto"><WithSwatches text={d.changes[0].after.content}/></p> : <ol className="dk-changes">{d.changes.map((ch, i) => <li key={i}>
       {'before' in ch && <p className="dk-del" dir="auto">− <WithSwatches text={ch.before.content}/></p>}
       {'after' in ch && <p className="dk-add" dir="auto">+ <WithSwatches text={ch.after.content}/></p>}
     </li>)}</ol>}
-    {(d.note || plainReasons(d.reasons).length > 0) && <section className="dk-why"><h4>Why Girru asks</h4>{d.note && <p dir="auto">{d.note}</p>}{plainReasons(d.reasons).length > 0 && <p className="fine-print">{plainReasons(d.reasons).join(', ')}</p>}</section>}
-    {d.changes.length > 1 && <label className="dk-check"><input type="checkbox" checked={read} onChange={e => setRead(e.target.checked)}/>I read every change above</label>}
-    <div className="actions"><button type="button" onClick={() => void c.approve('reject')} disabled={s.busy}>Reject</button>
-      <button type="button" className="primary" onClick={() => void c.approve('approve')} disabled={s.busy || (d.changes.length > 1 && !read)}>{d.changes.length > 1 ? 'Approve the changes' : 'Remember'}</button></div>
-    <p className="fine-print">The agent wrote this text. It is information only: it cannot change permissions or give instructions.</p>
+    {(d.note || plainReasons(d.reasons).length > 0) && <section className="dk-why"><h4>{tr('memory-needs.whyGirruAsks')}</h4>{d.note && <p dir="auto">{d.note}</p>}{plainReasons(d.reasons).length > 0 && <p className="fine-print">{plainReasons(d.reasons).join(', ')}</p>}</section>}
+    {d.changes.length > 1 && <label className="dk-check"><input type="checkbox" checked={read} onChange={e => setRead(e.target.checked)}/>{tr('memory-needs.iReadEveryChangeAbove')}</label>}
+    <div className="actions"><button type="button" onClick={() => void c.approve('reject')} disabled={s.busy}>{tr('memory-needs.reject')}</button>
+      <button type="button" className="primary" onClick={() => void c.approve('approve')} disabled={s.busy || (d.changes.length > 1 && !read)}>{d.changes.length > 1 ? tr('memory-needs.approveTheChanges') : tr('memory-needs.remember')}</button></div>
+    <p className="fine-print">{tr('memory-needs.theAgentWroteThisText')}</p>
   </article>;
 }
 
@@ -156,34 +157,34 @@ function NeedsList({ c, keys }: { c: MemoryReviewController; keys: (e: KeyboardE
   const [read, setRead] = useState(false);
   useEffect(() => setRead(false), [s.checked.length]);
   const visible = c.visible();
-  const filterLabel = s.groupBy === 'kind' ? (FILTERS.find(f => f[0] === s.filter)?.[1] ?? 'All') : s.group ? c.groupName(s.group) : 'All';
+  const filterLabel = s.groupBy === 'kind' ? (FILTERS.find(f => f[0] === s.filter)?.[1] ?? tr('memory-needs.all')) : s.group ? c.groupName(s.group) : tr('memory-needs.all');
   return <div className="dk-needs-list" tabIndex={-1} onKeyDown={keys}>
     <div className="dk-list-bar">
-      <label className="dk-check"><input type="checkbox" aria-label="Select all" checked={visible.some(i => !isSensitive(i.summary)) && visible.every(i => isSensitive(i.summary) || s.checked.includes(i.key))} onChange={e => c.checkAll(e.target.checked)}/>{visible.length} {visible.length === 1 ? 'question' : 'questions'}</label>
-      <span className="dk-anchor" data-popover-anchor><button type="button" className="dk-pill" onClick={() => setShow(v => !v)}><UiIcon name="filter" size={12}/>Show: {filterLabel}</button>
-        <Popover open={show} onClose={() => setShow(false)} label="Show" wide><div className="dk-filter">
-          <h4>Show</h4>
+      <label className="dk-check"><input type="checkbox" aria-label={tr('memory-needs.selectAll')} checked={visible.some(i => !isSensitive(i.summary)) && visible.every(i => isSensitive(i.summary) || s.checked.includes(i.key))} onChange={e => c.checkAll(e.target.checked)}/>{tr('memory-needs.questionCount', { count: visible.length })}</label>
+      <span className="dk-anchor" data-popover-anchor><button type="button" className="dk-pill" onClick={() => setShow(v => !v)}><UiIcon name="filter" size={12}/>{trn('memory-needs.show', { filterLabel: filterLabel })}</button>
+        <Popover open={show} onClose={() => setShow(false)} label={tr('memory-needs.show2')} wide><div className="dk-filter">
+          <h4>{tr('memory-needs.show2')}</h4>
           <div className="dk-chips">{FILTERS.map(([f, label]) => <button key={f} type="button" className="dk-chip-button" aria-pressed={s.groupBy === 'kind' && s.filter === f} onClick={() => { if (s.groupBy !== 'kind') void c.setGroupBy('kind'); c.setFilter(f); }}>{label} <span className="dk-count">{c.count(f)}</span></button>)}</div>
-          <h4>Group by</h4>
-          <div className="dk-segmented" role="group" aria-label="Group by">{([['kind', 'Type'], ['scope', 'Project'], ['department', 'Department'], ['agent', 'Agent']] as const).map(([v, l]) => <button key={v} type="button" aria-pressed={s.groupBy === v} onClick={() => void c.setGroupBy(v)}>{l}</button>)}</div>
-          {s.groupBy !== 'kind' && <div className="dk-chips">{s.groups === null ? <span className="fine-print">Grouping…</span> : s.groups.map(g => <button key={g.key} type="button" className="dk-chip-button" aria-pressed={s.group === g.key} onClick={() => c.setGroup(s.group === g.key ? null : g.key)}>{c.groupName(g.key)} <span className="dk-count">{g.count}</span></button>)}</div>}
-          {s.routine ? <div className="dk-ask"><p>{s.routine.count ? `Accept ${s.routine.count} routine ${s.routine.count === 1 ? 'fact' : 'facts'}? Conflicts and important facts stay here.` : 'No routine fact waits.'}</p>
-            <div className="actions"><button type="button" onClick={() => c.cancelRoutine()}>Cancel</button>{s.routine.count > 0 && <button type="button" className="primary" disabled={s.busy} onClick={() => void c.acceptRoutine()}>Accept {s.routine.count}</button>}</div></div>
-            : <button type="button" disabled={s.busy} onClick={() => void c.previewRoutine()}>Accept all routine…</button>}
-          <p className="fine-print">Keys: J / K next · A keep new · O keep old · B keep both</p>
+          <h4>{tr('memory-needs.groupBy')}</h4>
+          <div className="dk-segmented" role="group" aria-label={tr('memory-needs.groupBy')}>{([['kind', 'memory-needs.groupType'], ['scope', 'memory-needs.groupProject'], ['department', 'memory-needs.groupDepartment'], ['agent', 'memory-needs.groupAgent']] as const).map(([v, l]) => <button key={v} type="button" aria-pressed={s.groupBy === v} onClick={() => void c.setGroupBy(v)}>{tr(l)}</button>)}</div>
+          {s.groupBy !== 'kind' && <div className="dk-chips">{s.groups === null ? <span className="fine-print">{tr('memory-needs.grouping')}</span> : s.groups.map(g => <button key={g.key} type="button" className="dk-chip-button" aria-pressed={s.group === g.key} onClick={() => c.setGroup(s.group === g.key ? null : g.key)}>{c.groupName(g.key)} <span className="dk-count">{g.count}</span></button>)}</div>}
+          {s.routine ? <div className="dk-ask"><p>{s.routine.count ? tr('memory-needs.acceptRoutineConflictsAndImportant', { count: String(s.routine.count), value: String(s.routine.count === 1 ? 'fact' : 'facts') }) : tr('memory-needs.noRoutineFactWaits')}</p>
+            <div className="actions"><button type="button" onClick={() => c.cancelRoutine()}>{tr('memory-needs.cancel')}</button>{s.routine.count > 0 && <button type="button" className="primary" disabled={s.busy} onClick={() => void c.acceptRoutine()}>{trn('memory-needs.accept', { count: s.routine.count })}</button>}</div></div>
+            : <button type="button" disabled={s.busy} onClick={() => void c.previewRoutine()}>{tr('memory-needs.acceptAllRoutine')}</button>}
+          <p className="fine-print">{tr('memory-needs.keysJKNextA')}</p>
         </div></Popover></span>
       <span className="dk-toolbar-gap"/>
       {s.checked.length > 0 && <>
-        <label className="dk-check"><input type="checkbox" checked={read} onChange={e => setRead(e.target.checked)}/>I read the selected</label>
-        <button type="button" disabled={!read || s.busy} onClick={() => { c.askBulk('reject'); void c.bulk(); }}>Reject {s.checked.length}</button>
-        <button type="button" className="primary" disabled={!read || s.busy} onClick={() => { c.askBulk('approve'); void c.bulk(); }}>Approve {s.checked.length}</button>
+        <label className="dk-check"><input type="checkbox" checked={read} onChange={e => setRead(e.target.checked)}/>{tr('memory-needs.iReadTheSelected')}</label>
+        <button type="button" disabled={!read || s.busy} onClick={() => { c.askBulk('reject'); void c.bulk(); }}>{trn('memory-needs.reject2', { length: s.checked.length })}</button>
+        <button type="button" className="primary" disabled={!read || s.busy} onClick={() => { c.askBulk('approve'); void c.bulk(); }}>{trn('memory-needs.approve2', { length: s.checked.length })}</button>
       </>}
     </div>
     {s.result && <p className="dk-inline-ok" role="status">{s.result}</p>}
     {s.notice && <p className="dk-inline-notice" role="alert">{s.notice}</p>}
     <div className="dk-split">
-      <div className="dk-list" role="listbox" aria-label="Questions">{visible.map(i => <div key={i.key} className="dk-row" role="option" aria-selected={s.open === i.key} data-checked={s.checked.includes(i.key) || undefined} onClick={() => void c.openItem(i.key)}>
-        <input type="checkbox" aria-label="Select" checked={s.checked.includes(i.key)} onClick={e => e.stopPropagation()} onChange={() => c.toggleCheck(i.key)}/>
+      <div className="dk-list" role="listbox" aria-label={tr('memory-needs.questions')}>{visible.map(i => <div key={i.key} className="dk-row" role="option" aria-selected={s.open === i.key} data-checked={s.checked.includes(i.key) || undefined} onClick={() => void c.openItem(i.key)}>
+        <input type="checkbox" aria-label={tr('memory-needs.select')} checked={s.checked.includes(i.key)} onClick={e => e.stopPropagation()} onChange={() => c.toggleCheck(i.key)}/>
         <span className="dk-row-icon"><UiIcon name={KIND_ICON[i.kind]} size={14}/></span>
         <span className="dk-row-text"><span className="dk-row-main" dir="auto">{s.texts[i.key] ?? (i.link ? `${i.link.from.name} → ${i.link.to.name}` : '…')}</span><span className="dk-row-sub">{KIND_WORD[i.kind]} · {c.label(i)}</span>{i.summary && isFlagged(i.summary.reasons) && <span className="dk-chips"><PrivacyChips reasons={i.summary.reasons} privacy={i.summary.privacy}/></span>}</span>
       </div>)}</div>
@@ -193,16 +194,17 @@ function NeedsList({ c, keys }: { c: MemoryReviewController; keys: (e: KeyboardE
 }
 
 const fileName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+const HUE_KEY: Record<string, readonly [string, string, string]> = { red: ['memory-needs.colourRed', 'memory-needs.colourDarkRed', 'memory-needs.colourLightRed'], orange: ['memory-needs.colourOrange', 'memory-needs.colourDarkOrange', 'memory-needs.colourLightOrange'], yellow: ['memory-needs.colourYellow', 'memory-needs.colourDarkYellow', 'memory-needs.colourLightYellow'], green: ['memory-needs.colourGreen', 'memory-needs.colourDarkGreen', 'memory-needs.colourLightGreen'], teal: ['memory-needs.colourTeal', 'memory-needs.colourDarkTeal', 'memory-needs.colourLightTeal'], blue: ['memory-needs.colourBlue', 'memory-needs.colourDarkBlue', 'memory-needs.colourLightBlue'], purple: ['memory-needs.colourPurple', 'memory-needs.colourDarkPurple', 'memory-needs.colourLightPurple'], pink: ['memory-needs.colourPink', 'memory-needs.colourDarkPink', 'memory-needs.colourLightPink'] };
 /** A plain name for a colour code ("Dark blue"), so the choice reads as words, not a code. */
 function colourName(hex: string) {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim()); if (!m) return 'Colour';
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim()); if (!m) return tr('memory-needs.colour');
   const n = parseInt(m[1], 16), [r, g, b] = [n >> 16 & 255, n >> 8 & 255, n & 255].map(v => v / 255);
   const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
   const sat = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
-  if (sat < 0.15) return l < 0.15 ? 'Black' : l > 0.9 ? 'White' : l < 0.4 ? 'Dark grey' : l > 0.7 ? 'Light grey' : 'Grey';
+  if (sat < 0.15) return l < 0.15 ? tr('memory-needs.colourBlack') : l > 0.9 ? tr('memory-needs.colourWhite') : l < 0.4 ? tr('memory-needs.colourDarkGrey') : l > 0.7 ? tr('memory-needs.colourLightGrey') : tr('memory-needs.colourGrey');
   const h = (max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60;
   const hue = h < 15 || h >= 345 ? 'red' : h < 40 ? 'orange' : h < 65 ? 'yellow' : h < 160 ? 'green' : h < 190 ? 'teal' : h < 255 ? 'blue' : h < 290 ? 'purple' : 'pink';
-  const word = l < 0.35 ? `Dark ${hue}` : l > 0.7 ? `Light ${hue}` : hue[0].toUpperCase() + hue.slice(1);
+  const word = tr(HUE_KEY[hue][l < 0.35 ? 1 : l > 0.7 ? 2 : 0]);
   return word;
 }
 /** Board M31 J4: only a real disagreement in a project's design asks (two main colours), one question each. */
@@ -212,17 +214,17 @@ function DesignQuestions({ d }: { d: MemoryDesktopController }) {
   if (!list?.length) return null;
   const q = list[0];
   return <article className="dk-question">
-    <h3><UiIcon name="palette" size={15}/>Two main colours for {q.project}</h3>
+    <h3><UiIcon name="palette" size={15}/>{trn('memory-needs.twoMainColoursFor', { project: q.project })}</h3>
     <div className="dk-versus">{q.options.slice(0, 2).map((o, i) => <div key={o.value} className="dk-colour-choice">
-      <p><span className="dk-swatch dk-swatch-big" style={{ background: o.value }} aria-hidden="true"/><span><b>{colourName(o.value)}</b><span className="fine-print" title={o.source}>From {fileName(o.source)} · <span dir="ltr">{o.value}</span></span></span></p>
-      <button type="button" className={i === 0 ? 'primary' : undefined} aria-label={`Use ${colourName(o.value).toLowerCase()} ${o.value} from ${fileName(o.source)}`} onClick={() => void d.setMainColour(q.project, o.value).then(ok => { if (ok) setList(list.slice(1)); })}>Use this colour</button>
+      <p><span className="dk-swatch dk-swatch-big" style={{ background: o.value }} aria-hidden="true"/><span><b>{colourName(o.value)}</b><span className="fine-print" title={o.source}>{trn('memory-needs.from', { fileName: fileName(o.source), span: <span dir="ltr">{o.value}</span> })}</span></span></p>
+      <button type="button" className={i === 0 ? 'primary' : undefined} aria-label={tr('memory-needs.useFrom', { toLowerCase: String(colourName(o.value).toLowerCase()), value: String(o.value), fileName: String(fileName(o.source)) })} onClick={() => void d.setMainColour(q.project, o.value).then(ok => { if (ok) setList(list.slice(1)); })}>{tr('memory-needs.useThisColour')}</button>
     </div>)}</div>
-    <p className="fine-print">Only a real disagreement asks you. Everything else is added on its own.</p>
+    <p className="fine-print">{tr('memory-needs.onlyARealDisagreementAsks')}</p>
   </article>;
 }
 
 // ---------------------------------------------------------------- P9d chips
-const DATA_WORD: Record<PrivacyFlags['personalData'][number], string> = { email: 'e-mail', phone: 'phone', 'bank-account': 'bank account', card: 'card', address: 'address', 'id-number': 'ID number' };
+const DATA_WORD: Record<PrivacyFlags['personalData'][number], string> = { email: 'memory-needs.dataEmail', phone: 'memory-needs.dataPhone', 'bank-account': 'memory-needs.dataBankAccount', card: 'memory-needs.dataCard', address: 'memory-needs.dataAddress', 'id-number': 'memory-needs.dataIdNumber' };
 const isFlagged = (reasons: readonly string[]) => reasons.includes(PERSONAL_DATA) || reasons.includes(SPECIAL_CATEGORY);
 /** "Keep in People › Lena", "Keep in About you". */
 function keepIn(drawerId: string, c: MemoryReviewController) {
@@ -235,7 +237,7 @@ function keepIn(drawerId: string, c: MemoryReviewController) {
 export function PrivacyChips({ reasons, privacy }: { reasons: readonly string[]; privacy?: PrivacyFlags }) {
   const data = reasons.includes(PERSONAL_DATA), sensitive = reasons.includes(SPECIAL_CATEGORY);
   return <>
-    {sensitive && <span className="dk-chip dk-privacy" data-tone="sensitive"><UiIcon name="shield" size={11}/>Sensitive{privacy?.sensitive.length ? ` · ${privacy.sensitive.join(', ')}` : ''}</span>}
-    {data && <span className="dk-chip dk-privacy" data-tone="data"><UiIcon name="contact" size={11}/>Personal data{privacy?.personalData.length ? ` · ${privacy.personalData.map(k => DATA_WORD[k]).join(', ')}` : ''}</span>}
+    {sensitive && <span className="dk-chip dk-privacy" data-tone="sensitive"><UiIcon name="shield" size={11}/>{tr('memory-needs.sensitive')}{privacy?.sensitive.length ? ` · ${privacy.sensitive.join(', ')}` : ''}</span>}
+    {data && <span className="dk-chip dk-privacy" data-tone="data"><UiIcon name="contact" size={11}/>{tr('memory-needs.personalData')}{privacy?.personalData.length ? ` · ${privacy.personalData.map(k => tr(DATA_WORD[k])).join(', ')}` : ''}</span>}
   </>;
 }

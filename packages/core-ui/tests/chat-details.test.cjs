@@ -57,3 +57,51 @@ test('Pause and Resume send the whole schedule with paused set', () => {
   assert.equal(allow('PUT', `/api/chat/conversations/${CID}/schedule`, { every: 'daily', at: '09:00', weekday: null, message: 'Check', paused: true }), true);
   assert.equal(allow('PUT', `/api/chat/conversations/${CID}/schedule`, { every: 'weekly', at: '08:30', weekday: 1, message: 'Check', paused: false }), true);
 });
+
+test('contract: steer is POST only with exactly { message } of 1-4000 characters and answers { ok: true }', () => {
+  const RUN = 'run-0123456789';
+  const path = `/api/chat/runs/${RUN}/steer`;
+  assert.equal(allow('POST', path, { message: 'Also check the footer' }), true);
+  assert.equal(allow('POST', path, { message: 'x'.repeat(4000) }), true);
+  assert.equal(allow('POST', path, { message: 'x'.repeat(4001) }), false, 'too long');
+  assert.equal(allow('POST', path, { message: '' }), false, 'empty');
+  assert.equal(allow('POST', path, { message: '   ' }), false, 'only spaces');
+  assert.equal(allow('POST', path, { message: 'hi', extra: 1 }), false, 'other keys');
+  assert.equal(allow('POST', path, { message: 7 }), false);
+  assert.equal(allow('POST', path, undefined), false);
+  assert.equal(allow('GET', path, undefined), false, 'POST only');
+  assert.equal(allow('PUT', path, { message: 'hi' }), false);
+  assert.equal(allow('POST', '/api/chat/runs/bad id/steer', { message: 'hi' }), false, 'a bad run id');
+  assert.deepEqual(res(path, 200, { ok: true, secret: 'x' }), { ok: true });
+  assert.throws(() => res(path, 200, { ok: false }), /protocol/);
+  assert.deepEqual(res(path, 409, { code: 'run_ended', error: 'The reply has ended' }), { code: 'run_ended' });
+});
+
+test('Team: every writer gets the app badge (name in its tooltip), the lead shows only its role, and the title counts each writer model', async t => {
+  const { JSDOM } = require('../../backend/node_modules/jsdom');
+  const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+  const saved = { window: globalThis.window, document: globalThis.document, HTMLElement: globalThis.HTMLElement, navigator: Object.getOwnPropertyDescriptor(globalThis, 'navigator') };
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: dom.window.navigator });
+  const React = require('../node_modules/react');
+  const { createRoot } = require('../node_modules/react-dom/client');
+  const { ChatDetails } = require('../src/ChatDetails.tsx');
+  const state = { activeId: CID, agentId: '', conversations: [{ id: CID, agentId: null }], model: 'auto', models: [], runId: null, git: null, turns: [
+      { key: 'a', role: 'assistant', status: 'complete', content: 'x', parts: [] },
+      { key: 'b', role: 'assistant', status: 'complete', content: 'y', parts: [], agentId: 'cameron' }],
+    agents: [{ id: 'main', name: 'Main Agent', primary: true, model: 'subscription:claude/sonnet' }, { id: 'cameron', name: 'Cameron', model: 'subscription:codex' }] };
+  const controller = { subscribe: () => () => {}, getSnapshot: () => state, activeProject: () => null, open() {} };
+  const client = { getSnapshot: () => ({ user: { role: 'owner' } }), request: async r => r.path.endsWith('/usage') ? { status: 200, body: { usage: [] } } : r.path.endsWith('/team') ? { status: 200, body: { team: [], apps: [] } } : { status: 200, body: {} } };
+  const container = document.createElement('div'); document.body.append(container); const root = createRoot(container);
+  t.after(async () => { await React.act(async () => root.unmount()); container.remove(); dom.window.close(); Object.assign(globalThis, { window: saved.window, document: saved.document, HTMLElement: saved.HTMLElement }); if (saved.navigator) Object.defineProperty(globalThis, 'navigator', saved.navigator); });
+  await React.act(async () => { root.render(React.createElement(ChatDetails, { controller, client, onOpenPane() {}, onClose() {}, onStop() {}, onSchedule() {}, onAddFolder() {} })); });
+  const team = container.querySelector('[data-part="team"]');
+  const rows = [...team.querySelectorAll('.details-row')];
+  const row = name => rows.find(r => r.querySelector('b')?.textContent === name);
+  const badge = name => row(name)?.querySelector('.details-face-app');
+  assert.equal(badge('Main Agent')?.getAttribute('title'), 'Claude Code');
+  assert.equal(badge('Main Agent')?.getAttribute('aria-label'), 'Answers with Claude Code');
+  assert.equal(badge('Cameron')?.getAttribute('title'), 'Codex', 'a writer other than the lead has its own badge');
+  assert.equal(row('Main Agent').querySelector('small').textContent, 'Leads', 'no provider words under the lead');
+  assert.match(team.textContent, /2 agents · 2 models/);
+});

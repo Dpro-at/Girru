@@ -304,3 +304,102 @@ test('team chat: "@Name" or the reply picker chooses who writes; replies show th
   assert.doesNotMatch(renderToStaticMarkup(React.createElement(ChatView, { controller: c, mode: 'mock' })), /data-popup/);
 });
 test('duplicate attachment names do not create ambiguous removal and failed batches stay atomic',async t=>{const {c}=await fixture(t);await c.load();assert.equal(c.attach([{name:'notes.md',text:'first'}]),null);assert.match(c.attach([{name:'notes.md',text:'second'}]),/already attached/);assert.equal(c.getSnapshot().attachments.length,1);assert.equal(c.getSnapshot().attachments[0].text,'first');assert.match(c.attach([{name:'new.md',text:'new'},{name:'notes.md',text:'second'}]),/already attached/);assert.equal(c.getSnapshot().attachments.length,1);});
+
+// Team board fixes: Enter during a reply steers it; a steer that cannot land waits in the queue; a mention routes one message only.
+async function steerFixture(t, steerReply) {
+  const calls = []; const base = createLoginMock();
+  const client = new SessionClient({ mock: async r => { calls.push({ method: r.method, path: r.path, body: r.body }); if (/\/api\/chat\/runs\/[^/]+\/steer$/.test(r.path)) return steerReply(r); return base(r); } });
+  client.selectMode('mock'); await client.login('demo@example.invalid', 'mock-only');
+  let n = 0;
+  const c = new ConversationsController(client, () => `id${String(++n).padStart(10, '0')}`);
+  t.after(() => c.dispose());
+  return { c, calls };
+}
+
+test('steer: the running reply gets the text through the allowed route', async t => {
+  const { c, calls } = await steerFixture(t, () => ({ status: 200, body: { ok: true } }));
+  await c.send('Long job');
+  await until(() => c.getSnapshot().turns.at(-1).parts.length > 0);
+  c.edit('Also check the footer');
+  await c.steer();
+  const steer = calls.find(x => x.method === 'POST' && x.path.endsWith('/steer'));
+  assert.ok(steer, 'the steer request is not blocked on the way out');
+  assert.deepEqual(steer.body, { message: 'Also check the footer' });
+  assert.equal(c.getSnapshot().notice, 'Sent. The agent reads it at its next step.');
+  assert.equal(c.getSnapshot().draft, '');
+  assert.equal(c.getSnapshot().queue.length, 0);
+  await c.stop(); await until(() => !c.getSnapshot().runId);
+});
+
+test('steer: a reply that already ended queues the text once instead of putting it back in the box', async t => {
+  const { c } = await steerFixture(t, () => ({ status: 409, body: { code: 'run_ended', error: 'The reply has ended' } }));
+  await c.send('Long job');
+  await until(() => c.getSnapshot().turns.at(-1).parts.length > 0);
+  c.edit('Then update the docs');
+  await c.steer();
+  const s = c.getSnapshot();
+  assert.equal(s.draft, '', 'the text is not put back in the box');
+  assert.deepEqual(s.queue.map(q => q.text), ['Then update the docs']);
+  assert.equal(s.notice, 'The reply had already moved on. Your message waits and goes next.');
+  // The same text again (a second Enter, a retyped copy) never waits twice.
+  c.edit('Then update the docs'); await c.steer();
+  assert.deepEqual(c.getSnapshot().queue.map(q => q.text), ['Then update the docs']);
+  await c.stop(); await until(() => !c.getSnapshot().runId);
+});
+
+test('steer: an unknown outcome (the request failed) is never queued as a second copy; the text goes back to the owner', async t => {
+  const { c } = await steerFixture(t, () => { throw new Error('offline'); });
+  await c.send('Long job');
+  await until(() => c.getSnapshot().turns.at(-1).parts.length > 0);
+  c.edit('Then update the docs');
+  await c.steer();
+  const s = c.getSnapshot();
+  assert.equal(s.queue.length, 0, 'a steer the server may have taken is not queued too');
+  assert.equal(s.draft, 'Then update the docs');
+  assert.match(String(s.notice), /Not sure the agent got it/);
+  await c.stop(); await until(() => !c.getSnapshot().runId);
+});
+
+test('steer: Enter pressed again while a steer is on its way sends it once; the box clears at once', async t => {
+  let release; const gate = new Promise(r => { release = r; });
+  const { c, calls } = await steerFixture(t, async () => { await gate; return { status: 200, body: { ok: true } }; });
+  await c.send('Long job');
+  await until(() => c.getSnapshot().turns.at(-1).parts.length > 0);
+  c.edit('Also the footer');
+  const first = c.steer();
+  assert.equal(c.getSnapshot().draft, '', 'cleared before the server answers');
+  c.edit('Also the footer'); const second = c.steer();
+  release(); await Promise.all([first, second]);
+  assert.equal(calls.filter(x => x.method === 'POST' && x.path.endsWith('/steer')).length, 1);
+  assert.equal(c.getSnapshot().queue.length, 0, 'an accepted steer is not queued as well');
+  await c.stop(); await until(() => !c.getSnapshot().runId);
+});
+
+test('queue: the same text sent twice while the agent works waits once', async t => {
+  const { c } = await steerFixture(t, () => ({ status: 200, body: { ok: true } }));
+  await c.send('Long job');
+  await until(() => c.getSnapshot().turns.at(-1).parts.length > 0);
+  await c.send('And the tests'); await c.send('And the tests');
+  assert.deepEqual(c.getSnapshot().queue.map(q => q.text), ['And the tests']);
+  await c.stop(); await until(() => !c.getSnapshot().runId);
+});
+
+test('run events: steers a run never took come back on its end event (bounded strings only)', () => {
+  const { projectRunEvent } = require('../src/conversation-contract.js');
+  const e = projectRunEvent({ seq: 3, type: 'end', status: 'complete', ms: 5, unusedSteers: ['one', 7, '  ', 'two'] });
+  assert.deepEqual(e.unusedSteers, ['one', 'two']);
+  assert.equal(projectRunEvent({ seq: 4, type: 'end', status: 'complete', ms: 5 }).unusedSteers, undefined);
+});
+
+test('an @mention routes that one message; the next message goes to the chat agent again', async t => {
+  const { c, calls } = await steerFixture(t, () => ({ status: 200, body: { ok: true } }));
+  await c.load(); await until(() => c.getSnapshot().agents.length === 2);
+  await c.send('Write the plan'); await until(() => !c.getSnapshot().runId);
+  await c.send('@Offline helper review it'); await until(() => !c.getSnapshot().runId);
+  assert.equal(c.getSnapshot().replyAgent, '', 'the mention does not stick to the picker');
+  await c.send('Thanks, now ship it'); await until(() => !c.getSnapshot().runId);
+  const runs = calls.filter(x => x.method === 'POST' && /\/runs$/.test(x.path));
+  assert.equal(runs.length, 3);
+  assert.equal(runs[2].body.agentId, undefined, 'no writer is forced on the message after a mention');
+  assert.equal(runs[2].body.message, 'Thanks, now ship it');
+});

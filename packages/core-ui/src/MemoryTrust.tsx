@@ -10,17 +10,18 @@ import { ago, drawerName } from './memory-store';
 import { LEVEL } from './memory-trust';
 import type { MemoryTrustController, NeedsView } from './memory-trust';
 import type { CorrectedItem, OpenQuestion, TrustView } from './memory-trust-contract.js';
+import { tr, trn } from './i18n';
 
 type Names = Readonly<Record<string, string>>;
 const useTrust = (c: MemoryTrustController) => useSyncExternalStore(c.subscribe, c.getSnapshot, c.getSnapshot);
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent ?? '');
 export const VERIFY_SHORTCUT = isMac ? '⌘⇧V' : 'Ctrl+Shift+V';
-const agentName = (names: Names, id: string | null | undefined) => (id ? names[id] ?? 'An agent' : 'An agent');
+const agentName = (names: Names, id: string | null | undefined) => (id ? names[id] ?? tr('memory.anAgent') : tr('memory.anAgent'));
 
 /** Three bars: how sure, drawn (never a number). */
 export function SureBars({ level }: { level: TrustView['level'] }) {
   const n = LEVEL[level].bars;
-  return <span className="dk-sure" data-level={level} role="img" aria-label={`How sure: ${LEVEL[level].band.toLowerCase()}`}>{[1, 2, 3].map(i => <span key={i} data-on={i <= n || undefined}/>)}</span>;
+  return <span className="dk-sure" data-level={level} role="img" aria-label={tr('memory.howSure', { toLowerCase: String(LEVEL[level].band.toLowerCase()) })}>{[1, 2, 3].map(i => <span key={i} data-on={i <= n || undefined}/>)}</span>;
 }
 /** The one chip a level may have (Verified, Not checked); "heard once" has none. */
 export function TrustChip({ t }: { t: TrustView | undefined }) {
@@ -30,20 +31,21 @@ export function TrustChip({ t }: { t: TrustView | undefined }) {
 
 /** The inspector rows "How sure", "Why" and "Heard from" (board P9b-1). */
 export function HowSureRows({ t, names }: { t: TrustView | undefined; names: Names }) {
-  if (!t) return <><dt>How sure</dt><dd>…</dd></>;
-  const who = t.heardFrom.map(h => (h.kind === 'you' ? 'you' : h.kind === 'agent' ? agentName(names, h.agentId) : h.kind === 'chat' ? 'a chat' : h.kind === 'tool' ? 'a coding app' : h.kind === 'channel' ? 'a channel' : h.kind === 'import' ? 'an import' : 'Girru'));
+  if (!t) return <><dt>{tr('memory.howSure2')}</dt><dd>…</dd></>;
+  const you = tr('memory.heardFromYou');
+  const who = t.heardFrom.map(h => (h.kind === 'you' ? you : h.kind === 'agent' ? agentName(names, h.agentId) : h.kind === 'chat' ? tr('memory.heardFromAChat') : h.kind === 'tool' ? tr('memory.heardFromACodingApp') : h.kind === 'channel' ? tr('memory.heardFromAChannel') : h.kind === 'import' ? tr('memory.heardFromAnImport') : 'Girru'));
   return <>
-    <dt>How sure</dt><dd className="dk-sure-row"><SureBars level={t.level}/>{LEVEL[t.level].band}<TrustChip t={t}/></dd>
-    <dt>Why</dt><dd>{t.byOwner ? 'You marked it as verified' : LEVEL[t.level].word}</dd>
-    {who.length > 0 && <><dt>Heard from</dt><dd><span className="dk-avatars">{who.slice(0, 4).map((w, i) => <Avatar key={`${w}-${i}`} name={w === 'you' ? 'You' : w}/>)}</span>{who.join(', ')}</dd></>}
+    <dt>{tr('memory.howSure2')}</dt><dd className="dk-sure-row"><SureBars level={t.level}/>{LEVEL[t.level].band}<TrustChip t={t}/></dd>
+    <dt>{tr('memory.why')}</dt><dd>{t.byOwner ? tr('memory.youMarkedItAsVerified') : LEVEL[t.level].word}</dd>
+    {who.length > 0 && <><dt>{tr('memory.heardFrom')}</dt><dd><span className="dk-avatars">{who.slice(0, 4).map((w, i) => <Avatar key={`${w}-${i}`} name={w === you ? tr('memory.youCap') : w}/>)}</span>{who.join(', ')}</dd></>}
   </>;
 }
 
 /** Needs you's three views (a segmented control of 3; board P9b-2). */
 export function NeedsViews({ c, waiting }: { c: MemoryTrustController; waiting: number }) {
   const s = useTrust(c);
-  const opts: Array<[NeedsView, string, number]> = [['decide', 'To decide', waiting], ['corrected', 'Corrected after use', s.waiting.corrected], ['questions', 'Open questions', s.waiting.questions]];
-  return <div className="dk-segmented" role="group" aria-label="Needs you views">
+  const opts: Array<[NeedsView, string, number]> = [['decide', tr('memory.viewToDecide'), waiting], ['corrected', tr('memory.viewCorrectedAfterUse'), s.waiting.corrected], ['questions', tr('memory.viewOpenQuestions'), s.waiting.questions]];
+  return <div className="dk-segmented" role="group" aria-label={tr('memory.needsYouViews')}>
     {opts.map(([v, label, n]) => <button key={v} type="button" aria-pressed={s.view === v} onClick={() => c.setView(v)}>{label}{n > 0 && <span className="dk-count">{n}</span>}</button>)}
   </div>;
 }
@@ -62,20 +64,20 @@ function correctedLine(i: CorrectedItem, names: Names) {
 export function CorrectedView({ c, names }: { c: MemoryTrustController; names: Names }) {
   const s = useTrust(c);
   useEffect(() => { if (s.corrected === null) void c.loadCorrected(); }, [c, s.corrected]);
-  if (s.corrected === null) return <p className="dk-empty" role="status">Reading what you corrected…</p>;
-  if (!s.corrected.length) return <div className="dk-empty"><UiIcon name="check" size={20}/><p>Nothing to check. When you change a fact an agent already used, it shows here with the replies that used the old one.</p></div>;
+  if (s.corrected === null) return <p className="dk-empty" role="status">{tr('memory.readingWhatYouCorrected')}</p>;
+  if (!s.corrected.length) return <div className="dk-empty"><UiIcon name="check" size={20}/><p>{tr('memory.nothingToCheckWhenYou')}</p></div>;
   const list = s.corrected;
   const keys = (e: React.KeyboardEvent) => {
     const at = list.findIndex(i => i.memoryId === s.selected);
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const next = list[Math.max(0, Math.min(list.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))]; if (next) c.select(next.memoryId); }
     else if (e.key === 'Enter' && s.selected && !s.busy) { const i = list[at]; if (i && !i.checked) { e.preventDefault(); void c.check(i.memoryId); } }
   };
-  return <div className="dk-list" role="listbox" aria-label="Corrected after use" tabIndex={0} onKeyDown={keys}>
+  return <div className="dk-list" role="listbox" aria-label={tr('memory.correctedAfterUse')} tabIndex={0} onKeyDown={keys}>
     {s.notice && <p className="dk-inline-notice" role="alert">{s.notice}</p>}
     {list.map(i => <div key={i.memoryId} className="dk-row" role="option" aria-selected={s.selected === i.memoryId} data-done={i.checked || undefined} onClick={() => c.select(i.memoryId)}>
       <span className="dk-row-icon"><Avatar name={agentName(names, i.replies[0]?.agentId)}/></span>
       <span className="dk-row-text"><span className="dk-row-main" dir="auto">“{i.was}” <UiIcon name="arrow-right" size={11}/> {i.now}</span><span className="dk-row-sub">{correctedLine(i, names)}</span></span>
-      {i.checked ? <span className="dk-chip dk-state" data-tone="ok"><UiIcon name="check" size={11}/>Checked</span> : <span className="dk-chip dk-state" data-tone="warn">Check {i.replyCount} {i.replyCount === 1 ? 'reply' : 'replies'}</span>}
+      {i.checked ? <span className="dk-chip dk-state" data-tone="ok"><UiIcon name="check" size={11}/>{tr('memory.checked')}</span> : <span className="dk-chip dk-state" data-tone="warn">{trn('memory.check', { replyCount: i.replyCount })} {i.replyCount === 1 ? 'reply' : 'replies'}</span>}
     </div>)}
   </div>;
 }
@@ -89,23 +91,23 @@ export function CorrectedInspector({ c, names, onOpenChat }: { c: MemoryTrustCon
   return <div className="dk-insp">
     <div className="dk-insp-head"><UiIcon name="history" size={18}/><div><h3 dir="auto">{i.now}</h3><p className="fine-print">{drawerName(i.drawer)}</p></div></div>
     <dl className="dk-facts">
-      <dt>Was</dt><dd dir="auto" className="dk-was">“{i.was}”</dd>
-      <dt>Now</dt><dd dir="auto">“{i.now}” · {i.how === 'replaced' ? 'a newer fact' : 'you'}{i.changedAt ? `, ${ago(i.changedAt)}` : ''}</dd>
-      <dt>Used before</dt><dd><span className="dk-avatars">{users.slice(0, 4).map(u => <Avatar key={u} name={agentName(names, u)}/>)}</span>{users.map(u => agentName(names, u)).join(', ')}, {i.replyCount} {i.replyCount === 1 ? 'reply' : 'replies'}</dd>
+      <dt>{tr('memory.was')}</dt><dd dir="auto" className="dk-was">“{i.was}”</dd>
+      <dt>{tr('memory.now')}</dt><dd dir="auto">“{i.now}” · {i.how === 'replaced' ? tr('memory.aNewerFact') : 'you'}{i.changedAt ? `, ${ago(i.changedAt)}` : ''}</dd>
+      <dt>{tr('memory.usedBefore')}</dt><dd><span className="dk-avatars">{users.slice(0, 4).map(u => <Avatar key={u} name={agentName(names, u)}/>)}</span>{users.map(u => agentName(names, u)).join(', ')}, {i.replyCount} {i.replyCount === 1 ? 'reply' : 'replies'}</dd>
     </dl>
-    <section className="dk-who"><h4>Replies that used the old fact</h4>
+    <section className="dk-who"><h4>{tr('memory.repliesThatUsedTheOld')}</h4>
       <ul>{i.replies.map(r => <li key={r.runId}>
         <UiIcon name={r.sessionId ? 'message' : 'clock'} size={13}/>
-        {r.sessionId && onOpenChat ? <button type="button" className="link-button" onClick={() => onOpenChat(r.sessionId!)}>{r.title ? `Chat “${r.title}”` : 'A chat'}</button> : <span>{r.sessionId ? (r.title ? `Chat “${r.title}”` : 'A chat') : 'A run'}</span>}
+        {r.sessionId && onOpenChat ? <button type="button" className="link-button" onClick={() => onOpenChat(r.sessionId!)}>{r.title ? tr('memory.chat2', { title: String(r.title) }) : tr('memory.aChat')}</button> : <span>{r.sessionId ? (r.title ? tr('memory.chat2', { title: String(r.title) }) : tr('memory.aChat')) : tr('memory.aRun')}</span>}
         <span className="fine-print">{new Date(r.at).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</span>
       </li>)}</ul>
       {i.replyCount > i.replies.length && <p className="fine-print">and {i.replyCount - i.replies.length} more</p>}
-      <p className="fine-print">Open a reply to see what was said. Nothing is changed by itself: Girru only shows where the old fact went.</p>
+      <p className="fine-print">{tr('memory.openAReplyToSee')}</p>
     </section>
     <div className="actions">
-      {first && onOpenChat && <button type="button" onClick={() => onOpenChat(first.sessionId!)}>Open the first reply</button>}
-      {i.checked ? <button type="button" disabled={s.busy} onClick={() => void c.check(i.memoryId, false)}>Not checked yet</button>
-        : <button type="button" className="primary" disabled={s.busy} onClick={() => void c.check(i.memoryId)}>Mark as checked</button>}
+      {first && onOpenChat && <button type="button" onClick={() => onOpenChat(first.sessionId!)}>{tr('memory.openTheFirstReply')}</button>}
+      {i.checked ? <button type="button" disabled={s.busy} onClick={() => void c.check(i.memoryId, false)}>{tr('memory.notCheckedYet')}</button>
+        : <button type="button" className="primary" disabled={s.busy} onClick={() => void c.check(i.memoryId)}>{tr('memory.markAsChecked')}</button>}
     </div>
   </div>;
 }
@@ -114,17 +116,17 @@ export function CorrectedInspector({ c, names, onOpenChat }: { c: MemoryTrustCon
 
 const daysLeft = (q: OpenQuestion) => Math.max(0, Math.ceil((new Date(q.endsAt).getTime() - Date.now()) / 86_400_000));
 function questionState(q: OpenQuestion): { tone: 'warn' | 'ok' | 'muted'; text: string } {
-  if (q.status === 'resolved') return { tone: 'ok', text: 'Answered' };
-  if (q.status === 'expired') return { tone: 'muted', text: 'Ended' };
+  if (q.status === 'resolved') return { tone: 'ok', text: tr('memory.answered') };
+  if (q.status === 'expired') return { tone: 'muted', text: tr('memory.questionEnded') };
   const left = daysLeft(q);
-  return left <= 2 ? { tone: 'warn', text: `Ends in ${left} ${left === 1 ? 'day' : 'days'}` } : { tone: 'warn', text: 'Waiting' };
+  return left <= 2 ? { tone: 'warn', text: tr('memory.questionEndsInDays', { count: left }) } : { tone: 'warn', text: tr('memory.questionWaiting') };
 }
 
 export function QuestionsView({ c, names }: { c: MemoryTrustController; names: Names }) {
   const s = useTrust(c);
   useEffect(() => { if (s.questions === null) void c.loadQuestions(); }, [c, s.questions]);
-  if (s.questions === null) return <p className="dk-empty" role="status">Reading the questions…</p>;
-  if (!s.questions.length) return <div className="dk-empty"><UiIcon name="check" size={20}/><p>No open questions. When an agent finds nothing reliable in memory, it asks you once and the question waits here.</p></div>;
+  if (s.questions === null) return <p className="dk-empty" role="status">{tr('memory.readingTheQuestions')}</p>;
+  if (!s.questions.length) return <div className="dk-empty"><UiIcon name="check" size={20}/><p>{tr('memory.noOpenQuestionsWhenAn')}</p></div>;
   const list = s.questions;
   const keys = (e: React.KeyboardEvent) => {
     if ((e.target as HTMLElement).closest('textarea, input')) return;
@@ -132,12 +134,12 @@ export function QuestionsView({ c, names }: { c: MemoryTrustController; names: N
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const next = list[Math.max(0, Math.min(list.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))]; if (next) c.select(next.id); }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && s.selected && !s.busy) { e.preventDefault(); void c.forget(s.selected); }
   };
-  return <div className="dk-list" role="listbox" aria-label="Open questions" tabIndex={0} onKeyDown={keys}>
+  return <div className="dk-list" role="listbox" aria-label={tr('memory.openQuestions')} tabIndex={0} onKeyDown={keys}>
     {s.notice && <p className="dk-inline-notice" role="alert">{s.notice}</p>}
     {list.map(q => { const st = questionState(q); const who = agentName(names, q.agentId); return <div key={q.id} className="dk-row" role="option" aria-selected={s.selected === q.id} data-done={q.status !== 'open' || undefined} onClick={() => c.select(q.id)}>
       <span className="dk-row-icon"><UiIcon name="message" size={14}/></span>
       <span className="dk-row-text"><span className="dk-row-main" dir="auto">{q.question}</span>
-        <span className="dk-row-sub">{who} asked {q.status === 'open' && daysLeft(q) > 2 ? 'once' : ago(q.askedAt)} · {q.status === 'resolved' ? 'you answered' : q.status === 'expired' ? 'nobody answered' : 'waiting for you'}</span></span>
+        <span className="dk-row-sub">{who} asked {q.status === 'open' && daysLeft(q) > 2 ? 'once' : ago(q.askedAt)} · {q.status === 'resolved' ? tr('memory.youAnswered') : q.status === 'expired' ? tr('memory.nobodyAnswered') : tr('memory.waitingForYou')}</span></span>
       <span className="dk-chip dk-state" data-tone={st.tone === "muted" ? "mute" : st.tone}>{st.text}</span>
     </div>; })}
   </div>;
@@ -156,18 +158,18 @@ export function QuestionInspector({ c, names, drawers }: { c: MemoryTrustControl
   return <div className="dk-insp">
     <div className="dk-insp-head"><UiIcon name="message" size={18}/><div><h3 dir="auto">{q.question}</h3></div></div>
     <dl className="dk-facts">
-      <dt>Asked by</dt><dd><Avatar name={who}/>{who} · once, {ago(q.askedAt)}</dd>
-      <dt>Why</dt><dd>Nothing reliable is stored about it</dd>
-      {open ? <><dt>Ends</dt><dd>in {daysLeft(q)} {daysLeft(q) === 1 ? 'day' : 'days'} if nobody answers</dd></> : <><dt>State</dt><dd>{q.status === 'resolved' ? 'Answered' : 'Ended without an answer'}</dd></>}
+      <dt>{tr('memory.askedBy')}</dt><dd><Avatar name={who}/>{trn('memory.once', { who: who, ago: ago(q.askedAt) })}</dd>
+      <dt>{tr('memory.why')}</dt><dd>{tr('memory.nothingReliableIsStoredAbout')}</dd>
+      {open ? <><dt>{tr('memory.ends')}</dt><dd>in {daysLeft(q)} {daysLeft(q) === 1 ? 'day' : 'days'} {tr('memory.ifNobodyAnswers')}</dd></> : <><dt>{tr('memory.state')}</dt><dd>{q.status === 'resolved' ? tr('memory.answered') : tr('memory.endedWithoutAnAnswer')}</dd></>}
     </dl>
     {open && <form className="dk-edit" onSubmit={e => { e.preventDefault(); save(); }}>
-      <label className="dk-field">Your answer<textarea dir="auto" rows={3} maxLength={2000} value={text} onChange={e => setText(e.target.value)} placeholder="Write it as you would tell the agent"
+      <label className="dk-field">{tr('memory.yourAnswer')}<textarea dir="auto" rows={3} maxLength={2000} value={text} onChange={e => setText(e.target.value)} placeholder={tr('memory.writeItAsYouWould')}
         onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); save(); } }}/></label>
-      <label className="dk-field-inline">Keep in<select value={drawer} onChange={e => setDrawer(e.target.value)}>{drawers.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
-      <p className="fine-print">Your answer is saved as a memory you said (High, verified), and {who} gets it the next time it asks. Agents ask the same thing only once.</p>
+      <label className="dk-field-inline">{tr('memory.keepIn')}<select value={drawer} onChange={e => setDrawer(e.target.value)}>{drawers.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+      <p className="fine-print">{trn('memory.yourAnswerIsSavedAs', { who: who })}</p>
       {s.notice && <p className="dk-inline-notice" role="alert">{s.notice}</p>}
-      <div className="actions"><button type="button" disabled={s.busy} onClick={() => void c.forget(q.id)}>Forget the question</button><button type="submit" className="primary" disabled={s.busy || !text.trim()}>Save the answer</button></div>
+      <div className="actions"><button type="button" disabled={s.busy} onClick={() => void c.forget(q.id)}>{tr('memory.forgetTheQuestion')}</button><button type="submit" className="primary" disabled={s.busy || !text.trim()}>{tr('memory.saveTheAnswer')}</button></div>
     </form>}
-    {!open && <div className="actions"><IconButton icon="trash" label="Forget the question" shortcut="⌫" onClick={() => void c.forget(q.id)}/></div>}
+    {!open && <div className="actions"><IconButton icon="trash" label={tr('memory.forgetTheQuestion')} shortcut="⌫" onClick={() => void c.forget(q.id)}/></div>}
   </div>;
 }

@@ -4,6 +4,7 @@ import {JoinNumber, AddThisComputer, call, computerAccountWords, useAccountStatu
 import {UiIcon} from './ui-icons';
 import type {UiIconName} from './ui-icons';
 import {computerIcon, useComputerLook} from './ComputerLook';
+import { tr, trn } from './i18n';
 
 /**
  * A new computer joins an account that already has computers (DEVICES-PROJECT-01, boards CP1b–CP2d).
@@ -37,16 +38,16 @@ export function setupRoad(status: Status | null | undefined, sameAs: boolean = S
   return null;
 }
 
-const CATEGORY: Record<string, {icon: UiIconName; one: string; many: string}> = {
-  agent: {icon: 'person', one: 'agent', many: 'agents'},
-  personality: {icon: 'smile', one: 'personality', many: 'personalities'},
-  specialty: {icon: 'cap', one: 'specialty', many: 'specialties'},
-  skill: {icon: 'sparkle', one: 'skill', many: 'skills'},
-  rule: {icon: 'shield', one: 'rule', many: 'rules'},
-  preferences: {icon: 'sliders', one: 'set of preferences', many: 'preferences'},
-  task: {icon: 'board', one: 'task', many: 'tasks'},
-  project: {icon: 'folder', one: 'project', many: 'projects'},
-  board: {icon: 'board', one: 'Board', many: 'Boards'},
+const CATEGORY: Record<string, {icon: UiIconName; key: string}> = {
+  agent: {icon: 'person', key: 'computer-start.countAgent'},
+  personality: {icon: 'smile', key: 'computer-start.countPersonality'},
+  specialty: {icon: 'cap', key: 'computer-start.countSpecialty'},
+  skill: {icon: 'sparkle', key: 'computer-start.countSkill'},
+  rule: {icon: 'shield', key: 'computer-start.countRule'},
+  preferences: {icon: 'sliders', key: 'computer-start.countPreferences'},
+  task: {icon: 'board', key: 'computer-start.countTask'},
+  project: {icon: 'folder', key: 'computer-start.countProject'},
+  board: {icon: 'board', key: 'computer-start.countBoard'},
 };
 type Resource = {category: string; logicalId: string; label?: string};
 type Preview = {workspaceId?: string; label?: string; previewFingerprint?: string; resources?: Resource[]; workspaces?: {workspaceId: string; label: string}[]; waitingForSource?: boolean};
@@ -54,15 +55,16 @@ type Preview = {workspaceId?: string; label?: string; previewFingerprint?: strin
 export function whatComes(resources: Resource[]) {
   const counts = new Map<string, number>();
   for (const r of resources) counts.set(r.category, (counts.get(r.category) ?? 0) + 1);
-  return [...counts].map(([category, n]) => ({category, n, icon: CATEGORY[category]?.icon ?? 'layers' as UiIconName, words: `${n} ${n === 1 ? CATEGORY[category]?.one ?? category : CATEGORY[category]?.many ?? category}`}));
+  return [...counts].map(([category, n]) => ({category, n, icon: CATEGORY[category]?.icon ?? 'layers' as UiIconName, words: CATEGORY[category] ? tr(CATEGORY[category].key, {count: n}) : `${n} ${category}`}));
 }
 const portable = (status: Status | null | undefined, resources: Resource[]) => resources.filter(r => (status?.coverage ?? []).some((c: {category: string; available: boolean; continuity: boolean}) => c.category === r.category && c.available && c.continuity));
 
 /** CP12 E: the four steps of a new computer, the same on every screen of that road. */
 // SIGNIN-01: the join road uses the same step dots as Set up Girru, starting with the same Account step.
-const ROAD = ['Account', 'Name', 'New or Same as', 'AI tools'] as const;
+// Keys, read when shown so the chosen language is used.
+const ROAD = ['computer-start.roadAccount', 'computer-start.roadName', 'computer-start.roadNewOrSameAs', 'computer-start.roadAiTools'] as const;
 export function SetupRoad({at}: {at: 1 | 2 | 3 | 4}) {
-  return <ol className="setup-steps computer-join-steps" aria-label={`Setup steps, step ${at} of ${ROAD.length}`}>{ROAD.map((s, i) => <li key={s} aria-current={i + 1 === at ? 'step' : undefined} data-done={i + 1 < at || undefined}>{s}</li>)}</ol>;
+  return <ol className="setup-steps computer-join-steps" aria-label={tr('computer-start.setupStepsStepOf', { at: String(at), length: String(ROAD.length) })}>{ROAD.map((s, i) => <li key={s} aria-current={i + 1 === at ? 'step' : undefined} data-done={i + 1 < at || undefined}>{tr(s)}</li>)}</ol>;
 }
 
 export function JoinStart({client, onFresh, onSame}: {client: SessionClient; onFresh: () => void; onSame: (from: string, comes: string, name: string) => void}) {
@@ -87,7 +89,7 @@ export function JoinStart({client, onFresh, onSame}: {client: SessionClient; onF
   useEffect(() => {
     if (!approved) return;
     const chosen = status?.workspaces?.[0];
-    if (chosen?.mode === 'continuity') leave(() => onSame(others.find(d => d.id === chosen.sourceDeviceId)?.label ?? 'your other computer', '', self?.label ?? 'This computer'));
+    if (chosen?.mode === 'continuity') leave(() => onSame(others.find(d => d.id === chosen.sourceDeviceId)?.label ?? tr('computer-start.yourOtherComputer2'), '', self?.label ?? tr('computer-start.thisComputerTitle')));
     else if (chosen) leave(onFresh);
     else if (!others.length) leave(onFresh);
   }, [approved, status?.workspaces?.length, others.length]);
@@ -110,7 +112,7 @@ export function JoinStart({client, onFresh, onSame}: {client: SessionClient; onF
         if (live) { setPreview(next); setNotice(''); setPinNeeded(false); }
       } catch (e) {
         // CP13: when the other computer has not let this one in yet, say what to do there; this page keeps asking by itself.
-        const code = (e as Error).message, name = from.label ?? 'your other computer';
+        const code = (e as Error).message, name = from.label ?? tr('computer-start.yourOtherComputer2');
         const words = ['computer_request_refused', 'computer_owner_request_refused', 'account_peer_unavailable'].includes(code) ? `Go to ${name} or your phone and pick this computer’s number. This page asks again by itself.`
           // P15 test 2026-11-11: there is no Keep to press on the other computer here; say what really works today.
           : code === 'account_peer_pin_required' ? ''
@@ -123,67 +125,67 @@ export function JoinStart({client, onFresh, onSame}: {client: SessionClient; onF
     return () => { live = false; clearInterval(t); };
   }, [approved, choice, from?.id, !!preview?.resources]);
 
-  if (status === undefined) return <p role="status" className="setup-note">Reading your account…</p>;
+  if (status === undefined) return <p role="status" className="setup-note">{tr('computer-start.readingYourAccount')}</p>;
   if (status === null || status.desktopAvailable === false || status.configured === false) return null;
   if (!approved) return <>
     <AddThisComputer client={client} status={status}/>
-    <p className="computer-join fine-print"><button type="button" className="link-button" onClick={() => leave(onFresh)}>Set up this computer on its own instead</button></p>
+    <p className="computer-join fine-print"><button type="button" className="link-button" onClick={() => leave(onFresh)}>{tr('computer-start.setUpThisComputerOn')}</button></p>
   </>;
-  if (!others.length || status.workspaces?.length) return <p role="status" className="setup-note">Opening…</p>;
+  if (!others.length || status.workspaces?.length) return <p role="status" className="setup-note">{tr('computer-start.opening')}</p>;
   /* SYNC-BACKUP-01: with the Same as / Start fresh page off, the data simply comes from the other computer (JoinBring). */
   if (!SETUP_SAME_AS) return <section className="setup-note join-scan" role="status" aria-live="polite">
-    <p><b>Allow it on your other computer</b></p>
-    {status.pairing?.thisComputerNumber ? <><p>{`Pick this number on ${from?.label ?? 'your other computer'} or your phone:`}</p><JoinNumber n={status.pairing.thisComputerNumber}/>{status.pairing.thisComputerCheck ? <p className="fine-print">Check this code is the same there: <code className="computer-check-code">{status.pairing.thisComputerCheck.replace(/(.{4})(?=.)/g, '$1 ')}</code></p> : null}</> : null}
-    <p>{`Keep Girru open on ${from?.label ?? 'your other computer'}. Once it is allowed, your agents, projects, memory and chats come here, and Girru starts again once.`}</p>
-    <p className="computer-join fine-print"><button type="button" className="link-button" onClick={() => leave(onFresh)}>Set up this computer on its own instead</button></p>
+    <p><b>{tr('computer-start.allowItOnYourOther')}</b></p>
+    {status.pairing?.thisComputerNumber ? <><p>{trn('computer-start.pickThisNumberOnOr', { value: String(from?.label ?? 'your other computer') })}</p><JoinNumber n={status.pairing.thisComputerNumber}/>{status.pairing.thisComputerCheck ? <p className="fine-print">{trn('computer-start.checkThisCodeIsTheSame', { code: <code className="computer-check-code">{status.pairing.thisComputerCheck.replace(/(.{4})(?=.)/g, '$1 ')}</code> })}</p> : null}</> : null}
+    <p>{trn('computer-start.keepGirruOpenOnOnce', { value: String(from?.label ?? 'your other computer') })}</p>
+    <p className="computer-join fine-print"><button type="button" className="link-button" onClick={() => leave(onFresh)}>{tr('computer-start.setUpThisComputerOn')}</button></p>
   </section>;
 
   const resources = portable(status, preview?.resources ?? []);
   const items = whatComes(resources);
-  const name = self?.label ?? 'This computer';
+  const name = self?.label ?? tr('computer-start.thisComputerTitle');
   const go = async () => {
     setBusy(true); setNotice('');
     try {
       if (choice === 'fresh') { await call(client, root + '/workspaces/choose', {mode: 'independent', label: name, confirmed: true, confirmedMigration: false}); leave(onFresh); return; }
       if (!from || !preview?.workspaceId || !preview.previewFingerprint || !resources.length) return;
       const r = await call(client, root + '/workspaces/choose', {mode: 'continuity', workspaceId: preview.workspaceId, sourceDeviceId: from.id, previewFingerprint: preview.previewFingerprint, selection: resources.map(x => ({category: x.category, logicalId: x.logicalId})), confirmed: true, confirmedMigration: false});
-      if (r?.waitingForSource) { setNotice(`${from.label} went off. Open Girru there, then press Continue again.`); return; }
+      if (r?.waitingForSource) { setNotice(tr('computer-start.wentOffOpenGirruThere', { label: String(from.label) })); return; }
       leave(() => onSame(from.label, items.map(i => i.words).join(', '), name));
     } catch (e) {
       const code = (e as Error).message;
-      setNotice(code === 'account_workspace_preview_changed' ? `Something changed on ${from?.label ?? 'your other computer'}. Look at the list again, then press Continue.` : computerAccountWords(code));
+      setNotice(code === 'account_workspace_preview_changed' ? tr('computer-start.somethingChangedOnLookAt', { value: String(from?.label ?? 'your other computer') }) : computerAccountWords(code));
       if (code === 'account_workspace_preview_changed') setPreview(null);
     } finally { setBusy(false); }
   };
   const box = (on: boolean) => `computer-start-choice${on ? ' is-on' : ''}`;
-  return <section className="computer-join computer-start" aria-label="How should this computer start">
+  return <section className="computer-join computer-start" aria-label={tr('computer-start.howShouldThisComputerStart')}>
     <SetupRoad at={3}/>
-    <h2>How should {name} start?</h2>
-    <div role="radiogroup" aria-label="How to start" className="computer-start-choices">
+    <h2>{trn('computer-start.howShouldStart', { name: name })}</h2>
+    <div role="radiogroup" aria-label={tr('computer-start.howToStart')} className="computer-start-choices">
       <button type="button" role="radio" aria-checked={choice === 'same'} className={box(choice === 'same')} onClick={() => setChoice('same')}>
         <span className="computer-start-tile"><UiIcon name="copy" size={18}/></span>
-        <span><b>Same as {from?.label ?? 'my other computer'}</b><small>Like a restore: your agents, rules and projects come over, and stay the same on both. Recommended.</small></span>
+        <span><b>{tr('computer-start.sameAs')} {from?.label ?? tr('computer-start.myOtherComputer')}</b><small>{tr('computer-start.likeARestoreYourAgents')}</small></span>
       </button>
       <button type="button" role="radio" aria-checked={choice === 'fresh'} className={box(choice === 'fresh')} onClick={() => setChoice('fresh')}>
         <span className="computer-start-tile"><UiIcon name="sparkle" size={18}/></span>
-        <span><b>Start fresh</b><small>A new setup (team, agents) just for this computer. It is still in your account and can take tasks.</small></span>
+        <span><b>{tr('computer-start.startFresh')}</b><small>{tr('computer-start.aNewSetupTeamAgents')}</small></span>
       </button>
     </div>
-    {choice === 'same' && others.length > 1 && <label className="phone-field"><span>From</span><select value={from?.id ?? ''} onChange={e => { setSource(e.target.value); setPreview(null); }}>{others.map(d => <option key={d.id} value={d.id}>{d.label}{d.presence === 'online' ? '' : ' (off)'}</option>)}</select></label>}
+    {choice === 'same' && others.length > 1 && <label className="phone-field"><span>{tr('computer-start.from')}</span><select value={from?.id ?? ''} onChange={e => { setSource(e.target.value); setPreview(null); }}>{others.map(d => <option key={d.id} value={d.id}>{d.label}{d.presence === 'online' ? '' : ' (off)'}</option>)}</select></label>}
     {choice === 'same' && pinNeeded && from && status?.trust?.some(t => t.deviceId === from.id) ? <TrustCompare client={client} item={status.trust!.find(t => t.deviceId === from.id)!}
-      intro={<>Before copying, make sure this is your {from.label}. The same code shows on {from.label}, under Computers › Needs you.</>}/>
+      intro={<>{trn('computer-start.beforeCopyingMakeSureThis', { label: from.label, label2: from.label })}</>}/>
     : choice === 'same' && (preview?.waitingForSource || from?.presence !== 'online' && !preview?.resources
-      ? <p role="status" className="fine-print"><UiIcon name="clock" size={13}/> {from?.label ?? 'Your other computer'} is off. Go to {from?.label ?? 'your other computer'}, open Girru and keep it open: it sends the list by itself.{others.some(d => d.presence === 'online' && d.id !== from?.id) ? ' Or choose a computer that is on above.' : ''}</p>
-      : !preview ? <p role="status" className="fine-print">Asking {from?.label ?? 'your other computer'} what it shares…</p>
-      : !preview.workspaceId || !resources.length ? <p role="status" className="fine-print">{from?.label ?? 'Your other computer'} is getting ready to share. Keep Girru open there for a moment.</p>
-      : <div className="computer-start-list" aria-label={`Same as ${from?.label} brings`}>
-        <p className="section-label">Same as {from?.label} brings:</p>
+      ? <p role="status" className="fine-print"><UiIcon name="clock" size={13}/> {from?.label ?? tr('computer-start.yourOtherComputer')} {tr('computer-start.isOffGoTo')} {from?.label ?? tr('computer-start.yourOtherComputer2')}{tr('computer-start.openGirruAndKeepIt')}{others.some(d => d.presence === 'online' && d.id !== from?.id) ? tr('computer-start.orChooseAComputerThat') : ''}</p>
+      : !preview ? <p role="status" className="fine-print">{tr('computer-start.asking')} {from?.label ?? tr('computer-start.yourOtherComputer2')} {tr('computer-start.whatItShares')}</p>
+      : !preview.workspaceId || !resources.length ? <p role="status" className="fine-print">{from?.label ?? tr('computer-start.yourOtherComputer')} {tr('computer-start.isGettingReadyToShare')}</p>
+      : <div className="computer-start-list" aria-label={tr('computer-start.sameAsBrings', { label: String(from?.label) })}>
+        <p className="section-label">{trn('computer-start.sameAsBrings2', { label: from?.label })}</p>
         {items.map(i => <span key={i.category} className="computer-start-item"><UiIcon name={i.icon} size={15}/>{i.words}</span>)}
-        <span className="computer-start-item muted"><UiIcon name="message" size={15}/>Chats: only new chats from now on</span>
-        <span className="computer-start-item muted"><UiIcon name="database" size={15}/>Memory stays on each computer for now</span>
+        <span className="computer-start-item muted"><UiIcon name="message" size={15}/>{tr('computer-start.chatsOnlyNewChatsFrom')}</span>
+        <span className="computer-start-item muted"><UiIcon name="database" size={15}/>{tr('computer-start.memoryStaysOnEachComputer')}</span>
       </div>)}
     {notice && <p role="status">{notice}</p>}
-    <div className="setup-actions"><button type="button" className="primary" disabled={busy || choice === 'same' && (!preview?.workspaceId || !resources.length)} onClick={() => void go()}>{busy ? 'Working…' : 'Continue'}</button></div>
+    <div className="setup-actions"><button type="button" className="primary" disabled={busy || choice === 'same' && (!preview?.workspaceId || !resources.length)} onClick={() => void go()}>{busy ? tr('computer-start.working') : tr('computer-start.continue')}</button></div>
   </section>;
 }
 
@@ -201,7 +203,7 @@ export function useShareByDefault(client: SessionClient, status: Status | null |
     void (async () => {
       try {
         const self = status!.view!.devices!.find(d => d.id === status!.view!.deviceId);
-        const chosen = await call(client, root + '/workspaces/choose', {mode: 'independent', label: self?.label ?? 'My Girru', confirmed: true, confirmedMigration: false});
+        const chosen = await call(client, root + '/workspaces/choose', {mode: 'independent', label: self?.label ?? tr('computer-start.myGirru'), confirmed: true, confirmedMigration: false});
         const workspaceId: string | undefined = chosen?.workspaceId ?? chosen?.id;
         const local = (await call(client, root + '/resources'))?.resources ?? [];
         const id = workspaceId ?? (await call(client, root))?.workspaces?.[0]?.id;
@@ -226,23 +228,24 @@ export function useContinuity(client: SessionClient, status: Status | null | und
  * CP13 “Same as …” on the new computer: the other computer allowed it, so what arrives is applied by itself
  * (by the program, in order). This list only shows how far it got, kind by kind; agents use this computer's AI tool.
  */
-const SAME_ORDER: [string, string][] = [['personality', 'Personalities'], ['specialty', 'Specialties'], ['skill', 'Skills'], ['rule', 'Rules'], ['preferences', 'Settings'], ['agent', 'Agents']];
+// Second value: a key, read when shown so the chosen language is used.
+const SAME_ORDER: [string, string][] = [['personality', 'computer-start.samePersonalities'], ['specialty', 'computer-start.sameSpecialties'], ['skill', 'computer-start.sameSkills'], ['rule', 'computer-start.sameRules'], ['preferences', 'computer-start.sameSettings'], ['agent', 'computer-start.sameAgents']];
 export function SameSetupArrived({client, status}: {client: SessionClient; status: Status | null | undefined}) {
   const [records, setRecords] = useState<{direction: string; category: string; state: string}[]>([]);
   const copying = (status?.workspaces ?? []).filter((w: any) => w.mode === 'continuity' && w.state !== 'ready');
   const on = copying.length > 0;
   useEffect(() => { if (!on) return; let live = true; const load = () => void client.request({method: 'GET', path: '/api/computers/sync'}).then(r => { if (live && r.status === 200) setRecords(((r.body as any)?.records ?? []).filter((x: any) => x.direction === 'in')); }).catch(() => {}); load(); const t = setInterval(load, 4000); return () => { live = false; clearInterval(t); }; }, [on, client]);
   if (!on) return null;
-  const nameOf = (id: string) => (status?.view?.devices ?? []).find((d: any) => d.id === id)?.label || 'Your other computer';
+  const nameOf = (id: string) => (status?.view?.devices ?? []).find((d: any) => d.id === id)?.label || tr('computer-start.yourOtherComputer');
   const skippedStates = new Set(['rejected', 'failed', 'unknown']);
-  return <section className="computer-join-requests" aria-label="Setup arriving from your other computer">
-    <p className="cp-note">{records.length ? `Coming over from ${nameOf(String(copying[0].sourceDeviceId ?? ''))} now; chats and memory stay there.` : `Getting the setup from ${nameOf(String(copying[0].sourceDeviceId ?? ''))}… keep Girru open there.`}</p>
+  return <section className="computer-join-requests" aria-label={tr('computer-start.setupArrivingFromYourOther')}>
+    <p className="cp-note">{records.length ? tr('computer-start.comingOverFromNowChats', { nameOf: String(nameOf(String(copying[0].sourceDeviceId ?? ''))) }) : tr('computer-start.gettingTheSetupFromKeep', { nameOf: String(nameOf(String(copying[0].sourceDeviceId ?? ''))) })}</p>
     {SAME_ORDER.map(([kind, label]) => {
       const of = records.filter(r => r.category === kind), arrived = of.filter(r => r.state === 'applied').length, skipped = of.filter(r => skippedStates.has(r.state)).length, coming = of.length - arrived - skipped;
-      const pill = !of.length ? 'waiting' : coming ? `${arrived} of ${of.length} · arriving…` : `${arrived} arrived`;
+      const pill = !of.length ? tr('computer-start.pillWaiting') : coming ? tr('computer-start.pillArriving', { arrived: String(arrived), total: String(of.length) }) : tr('computer-start.pillArrived', { arrived: String(arrived) });
       return <div key={kind} className="computer-task" role="listitem">
         <UiIcon name={coming || !of.length ? 'clock' : 'check'} size={15}/>
-        <span className="computer-task-text"><b>{label}</b>{kind === 'agent' && <small>They use this computer’s AI tool.</small>}{skipped > 0 && <small className="cp-warn">{skipped} could not come over. Add {skipped === 1 ? 'it' : 'them'} here by hand.</small>}</span>
+        <span className="computer-task-text"><b>{tr(label)}</b>{kind === 'agent' && <small>{tr('computer-start.theyUseThisComputerS')}</small>}{skipped > 0 && <small className="cp-warn">{trn('computer-start.couldNotComeOverAdd', { skipped: skipped })} {skipped === 1 ? 'it' : 'them'} {tr('computer-start.hereByHand')}</small>}</span>
         <span className="computer-task-actions"><small>{pill}</small></span>
       </div>;
     })}
@@ -255,14 +258,14 @@ export function ContinuityRequests({client, status}: {client: SessionClient; sta
   const [busy, setBusy] = useState(false);
   const pending = requests.filter(r => r.state === 'pending');
   if (!pending.length) return notice ? <p role="status" className="fine-print">{notice}</p> : null;
-  return <section className="computer-join-requests" aria-label="Computers that start the same as this one">
+  return <section className="computer-join-requests" aria-label={tr('computer-start.computersThatStartTheSame')}>
     {pending.map(r => {
       let list: Resource[] = []; try { list = JSON.parse(r.selection); } catch { /* shown without the list */ }
-      const label = r.label ?? 'Your new computer';
+      const label = r.label ?? tr('computer-start.yourNewComputer');
       return <div key={r.id} className="computer-task" role="listitem">
         <UiIcon name="copy" size={16}/>
-        <span className="computer-task-text"><b>{label} wants to start the same as this computer</b><small>{whatComes(list).map(i => i.words).join(', ') || 'Your agents, rules and projects'} · chats and memory stay here</small></span>
-        <span className="computer-task-actions"><button type="button" className="primary" disabled={busy} onClick={() => { setBusy(true); void call(client, root + '/continuity/approve', {requestId: r.id, selectionHash: r.selectionHash, confirmed: true}).then(() => { setNotice(`${label} gets the same setup now.`); setRequests(old => old.filter(x => x.id !== r.id)); }).catch(e => setNotice(computerAccountWords((e as Error).message))).finally(() => setBusy(false)); }}>Allow</button></span>
+        <span className="computer-task-text"><b>{trn('computer-start.wantsToStartTheSame', { label: label })}</b><small>{whatComes(list).map(i => i.words).join(', ') || tr('computer-start.yourAgentsRulesAndProjects')} {tr('computer-start.chatsAndMemoryStayHere')}</small></span>
+        <span className="computer-task-actions"><button type="button" className="primary" disabled={busy} onClick={() => { setBusy(true); void call(client, root + '/continuity/approve', {requestId: r.id, selectionHash: r.selectionHash, confirmed: true}).then(() => { setNotice(tr('computer-start.getsTheSameSetupNow', { label: String(label) })); setRequests(old => old.filter(x => x.id !== r.id)); }).catch(e => setNotice(computerAccountWords((e as Error).message))).finally(() => setBusy(false)); }}>{tr('computer-start.allow')}</button></span>
       </div>;
     })}
     {notice && <p role="status" className="fine-print">{notice}</p>}
@@ -300,19 +303,19 @@ export function NameThisComputer({client, onDone}: {client: SessionClient; onDon
   useEffect(() => { if (named) onDone(); }, [named]);
   // Not in a Dpro account on this computer (for example Google was not ready): nothing to name.
   useEffect(() => { if (status === null || status && !status.connected) onDone(); }, [status]);
-  if (!status?.connected || !look || named) return <p role="status" className="setup-note">One moment…</p>;
+  if (!status?.connected || !look || named) return <p role="status" className="setup-note">{tr('computer-start.oneMoment')}</p>;
   const value = name ?? label;
   const go = async () => {
     setBusy(true); setNotice('');
-    try { await save(selfId, {name: value.trim()}); onDone(); } catch { setNotice('It could not be saved. Try again.'); } finally { setBusy(false); }
+    try { await save(selfId, {name: value.trim()}); onDone(); } catch { setNotice(tr('computer-start.itCouldNotBeSaved')); } finally { setBusy(false); }
   };
-  return <section className="computer-join" aria-label="Name this computer">
+  return <section className="computer-join" aria-label={tr('computer-start.nameThisComputer')}>
     <SetupRoad at={2}/>
     <span className="computer-start-done"><UiIcon name={computerIcon(look, selfId, status.view?.devices?.find(d => d.id === selfId)?.osFamily)} size={26}/></span>
-    <h2>Name this computer</h2>
-    <p>Your other computers see it with this name.</p>
-    <label className="phone-field"><span>Computer name</span><input autoFocus value={value} maxLength={64} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && value.trim()) void go(); }}/></label>
+    <h2>{tr('computer-start.nameThisComputer')}</h2>
+    <p>{tr('computer-start.yourOtherComputersSeeIt')}</p>
+    <label className="phone-field"><span>{tr('computer-start.computerName')}</span><input autoFocus value={value} maxLength={64} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && value.trim()) void go(); }}/></label>
     {notice && <p role="status">{notice}</p>}
-    <div className="setup-actions"><button type="button" className="primary" disabled={busy || !value.trim()} onClick={() => void go()}>Continue</button></div>
+    <div className="setup-actions"><button type="button" className="primary" disabled={busy || !value.trim()} onClick={() => void go()}>{tr('computer-start.continue')}</button></div>
   </section>;
 }

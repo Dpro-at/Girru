@@ -8,6 +8,7 @@
 import chalk from 'chalk';
 import { findInstall, NOT_FOUND_MESSAGE, type InstallPaths } from '../utils/install-root.js';
 import { realContext, runDoctor, type CheckResult, type DoctorContext } from '../utils/doctor-checks.js';
+import { cliText } from '../utils/text.js';
 
 const ICON: Record<CheckResult['status'], string> = { ok: chalk.green('ok  '), warn: chalk.yellow('warn'), fail: chalk.red('FAIL'), skip: chalk.gray('skip') };
 
@@ -36,7 +37,7 @@ export async function doctorCommand(
   const results = await runDoctor(ctx);
   if (options.json) log(JSON.stringify({ root: paths.root, fix: !!options.fix, results }, null, 2));
   else {
-    log(chalk.bold(`Girru doctor — ${paths.root}${options.fix ? ' (--fix)' : ''}`));
+    log(chalk.bold(cliText('cli.girruDoctor', { root: String(paths.root), value: String(options.fix ? ' (--fix)' : '') })));
     log(formatResults(results, !!options.fix));
   }
   return results.some((r) => r.status === 'fail') ? 1 : 0;

@@ -6,6 +6,7 @@ import { Store } from './memory-store';
 import type { Requester } from './memory-store';
 import { personExportPath, personForgetPath } from './memory-people-contract.js';
 import type { PersonExport, PersonForgotten } from './memory-people-contract.js';
+import { tr } from './i18n';
 
 export type PeopleState = Readonly<{
   /** The open person's export (null while it loads or when it could not be read). */
@@ -32,8 +33,8 @@ export class MemoryPeopleController extends Store<PeopleState> {
       const r = await this.req('GET', personExportPath(key));
       if (t !== this.#ticket) return;
       if (r.status === 200) this.publish({ data: r.body as PersonExport, phase: 'ready' });
-      else this.publish({ data: null, phase: 'error', notice: r.status === 404 ? 'Not available yet.' : 'What memory holds about this person could not be read.' });
-    } catch { if (t === this.#ticket) this.publish({ data: null, phase: 'error', notice: 'What memory holds about this person could not be read (no connection).' }); }
+      else this.publish({ data: null, phase: 'error', notice: r.status === 404 ? tr('memory-people-text.notAvailable') : tr('memory-people-text.notRead') });
+    } catch { if (t === this.#ticket) this.publish({ data: null, phase: 'error', notice: tr('memory-people-text.notReadOffline') }); }
   }
   close() { ++this.#ticket; this.publish({ person: null, data: null, phase: 'idle', notice: undefined }); }
 
@@ -47,7 +48,7 @@ export class MemoryPeopleController extends Store<PeopleState> {
       a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
       a.download = exportFileName(data); a.click(); URL.revokeObjectURL(a.href);
       return true;
-    } catch { this.publish({ notice: 'The file could not be saved.' }); return false; }
+    } catch { this.publish({ notice: tr('memory-people-text.fileNotSaved') }); return false; }
   }
 
   /** Forgets the person and the picked mentions; answers the counts, or null with a notice. */
@@ -57,12 +58,12 @@ export class MemoryPeopleController extends Store<PeopleState> {
       const r = await this.req('POST', personForgetPath(key), mentionIds.length ? { confirm: key, mentionIds: [...mentionIds] } : { confirm: key });
       if (r.status !== 200) {
         const error = (r.body as { error?: unknown } | null)?.error;
-        this.publish({ busy: false, notice: typeof error === 'string' && error ? `Nothing was forgotten: ${error}.` : 'Nothing was forgotten.' });
+        this.publish({ busy: false, notice: typeof error === 'string' && error ? tr('memory-people-text.nothingForgottenWhy', { error }) : tr('memory-people-text.nothingForgotten') });
         return null;
       }
       ++this.#ticket;
       this.publish({ busy: false, person: null, data: null, phase: 'idle' });
       return r.body as PersonForgotten;
-    } catch { this.publish({ busy: false, notice: 'The result is unknown (no connection). Open the person again to see.' }); return null; }
+    } catch { this.publish({ busy: false, notice: tr('memory-people-text.unknownOffline') }); return null; }
   }
 }

@@ -35,6 +35,7 @@ export function discoveryPath(full) {
   if (path === DISCOVERY_PATH + '/scan') return { kind: 'scan' };
   if (path === DISCOVERY_PATH + '/settings') return { kind: 'settings' };
   if (path === DISCOVERY_PATH + '/import') return { kind: 'import' };
+  if (path === DISCOVERY_PATH + '/memory-sources') return { kind: 'sources' };
   const root = /^\/api\/memory\/import\/discovery\/roots\/([^/?#]+)$/.exec(path);
   if (root) return ID.test(root[1]) || root[1] === 'computer' ? { kind: 'root', id: root[1] } : null;
   const item = /^\/api\/memory\/import\/discovery\/items\/([^/?#]+)(?:\/(ignore|remove|keep))?$/.exec(path);
@@ -53,6 +54,8 @@ export function allowedDiscovery(method, path, body) {
     if (method === 'PUT') return record(body) && Object.keys(body).length > 0 && Object.keys(body).every(k => ['allow', 'deny', 'exclude'].includes(k)) && Object.values(body).every(ids);
     return method === 'POST' && record(body) && Object.keys(body).join(',') === 'path' && typeof body.path === 'string' && body.path.length <= 2048 && !body.path.includes('\0');
   }
+  // Board MS (MS1): where imported memories came from, by memory id.
+  if (p.kind === 'sources') return method === 'POST' && record(body) && Object.keys(body).join(',') === 'ids' && Array.isArray(body.ids) && body.ids.length >= 1 && body.ids.length <= 500 && body.ids.every(i => typeof i === 'string' && i.length >= 1 && i.length <= 100);
   if (p.kind === 'count' || p.kind === 'dismiss') return method === 'POST' && body === undefined;
   if (p.kind === 'kinds') return method === 'PUT' && record(body) && Object.keys(body).length > 0 && Object.keys(body).every(k => FILE_KINDS.includes(k)) && Object.values(body).every(v => typeof v === 'boolean');
   if (p.kind === 'hidden') return method === 'PUT' && record(body) && Object.keys(body).sort().join(',') === 'kind,on' && DISCOVERY_KINDS.includes(body.kind) && typeof body.on === 'boolean';
@@ -79,7 +82,7 @@ function place(x) {
 const named = x => (record(x) && typeof x.id === 'string' && (ID.test(x.id) || x.id === 'computer') ? { id: x.id, name: str(x.name, 200) ?? '' } : null);
 function item(x) {
   if (!record(x) || !ID.test(x.id) || !DISCOVERY_KINDS.includes(x.kind) || !DISCOVERY_STATES.includes(x.state)) return null;
-  return { id: x.id, kind: x.kind, name: str(x.name, 200) ?? '', from: str(x.from, 300) ?? '', rootId: typeof x.rootId === 'string' && (ID.test(x.rootId) || x.rootId === 'computer') ? x.rootId : null, to: str(x.to, 200) ?? '', state: x.state, updatedAt: str(x.updatedAt, 40) ?? '' };
+  return { id: x.id, kind: x.kind, name: str(x.name, 200) ?? '', from: str(x.from, 300) ?? '', rootId: typeof x.rootId === 'string' && (ID.test(x.rootId) || x.rootId === 'computer') ? x.rootId : null, to: str(x.to, 200) ?? '', state: x.state, updatedAt: str(x.updatedAt, 40) ?? '', app: str(x.app, 40) };
 }
 function root(x) {
   if (!record(x) || typeof x.id !== 'string' || !(ID.test(x.id) || x.id === 'computer')) return null;
@@ -110,6 +113,12 @@ export function discoveryResponse(path, status, body) {
   }
   if (p.kind === 'count') { if (body.id !== p.id) throw Error('protocol'); return { id: p.id, files: n(body.files), bytes: n(body.bytes), capped: body.capped === true }; }
   if (p.kind === 'kinds') return { kinds: kinds(body.kinds) };
+  if (p.kind === 'sources') {
+    if (!Array.isArray(body.sources)) throw Error('protocol');
+    return { sources: body.sources.slice(0, 500).filter(x => record(x) && typeof x.memoryId === 'string' && ID.test(x.itemId)).map(x => ({ memoryId: x.memoryId.slice(0, 100), itemId: x.itemId, app: str(x.app, 40), kind: DISCOVERY_KINDS.includes(x.kind) ? x.kind : 'memory',
+      project: str(x.project, 200), file: str(x.file, 1000), state: ['imported', 'ignored', 'kept'].includes(x.state) ? x.state : 'imported',
+      fileState: ['same', 'changed', 'gone'].includes(x.fileState) ? x.fileState : null, checkedAt: str(x.checkedAt, 40), updatedAt: str(x.updatedAt, 40) ?? '' })) };
+  }
   if (p.kind === 'hidden') { if (body.id !== p.id || !DISCOVERY_KINDS.includes(body.kind) || typeof body.hidden !== 'boolean') throw Error('protocol'); return { id: p.id, kind: body.kind, hidden: body.hidden }; }
   if (p.kind === 'groups') { const g = body.group; if (!record(g) || typeof g.id !== 'string' || !ID.test(g.id)) throw Error('protocol'); return { group: { id: g.id, name: str(g.name, 80) ?? '', slug: str(g.slug, 60) ?? '', folders: n(g.folders) } }; }
   if (p.kind === 'group') { if (body.id !== p.id) throw Error('protocol'); return { id: p.id, separated: body.separated === true }; }

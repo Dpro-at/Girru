@@ -3,6 +3,7 @@
 // popover and Settings › Phone.
 import { useEffect, useRef, useState } from 'react';
 import type { SessionClient } from './session';
+import { tr } from './i18n';
 
 export type PhonePath = 'anywhere' | 'wifi';
 export type PhoneLifetime = 30 | 60 | 90 | 120 | null;
@@ -11,7 +12,8 @@ export type PhoneOverview = { computer: { id: string; name: string } | null; dev
 export type PairingRequest = { name: string; model: string; checkCode: string; lifetimeDays?: 30 | 60 | 90 | 120 };
 export type PairingView = { state: 'starting' | 'waiting' | 'request' | 'paired' | 'cancelled' | 'expired' | 'error'; qr: string | null; expiresAt: string | null; request?: PairingRequest; warning?: 'second_request'; deviceId?: string };
 
-export const WIFI_OFF = 'Only on this Wi-Fi is not turned on on this computer yet.';
+/** Shown when a phone asks for the Wi-Fi path while it is off on this computer. */
+export const wifiOffNotice = () => tr('phone-settings.wifiOffNotice');
 export const DEFAULT_LIFETIME = 90;
 
 type Reply = { status: number; body: Record<string, unknown> | null };
@@ -26,28 +28,32 @@ export const codeOf = (r: Reply) => typeof r.body?.code === 'string' ? r.body.co
 /** "ios" → "iPhone"; the phone app sends its platform, not its model. */
 export function modelName(model: string | null): string {
   if (model === 'ios') return 'iPhone';
-  if (model === 'android') return 'Android phone';
-  return model ? model.charAt(0).toUpperCase() + model.slice(1) : 'Phone';
+  if (model === 'android') return tr('phone-settings.androidPhone');
+  return model ? model.charAt(0).toUpperCase() + model.slice(1) : tr('phone-settings.phone');
 }
 /** m:ss until the code renews. */
 export function countdown(expiresAt: string | null, now: number): string {
   const s = Math.max(0, Math.ceil(((expiresAt ? Date.parse(expiresAt) : now) - now) / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-export const shortDate = (iso: string) => { const d = new Date(iso); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
+const monthWord = (m: number): string => [
+  tr('phone-settings.monthJan'), tr('phone-settings.monthFeb'), tr('phone-settings.monthMar'), tr('phone-settings.monthApr'),
+  tr('phone-settings.monthMay'), tr('phone-settings.monthJun'), tr('phone-settings.monthJul'), tr('phone-settings.monthAug'),
+  tr('phone-settings.monthSep'), tr('phone-settings.monthOct'), tr('phone-settings.monthNov'), tr('phone-settings.monthDec'),
+][m] ?? '';
+export const shortDate = (iso: string) => { const d = new Date(iso); return tr('phone-settings.shortDate', { day: String(d.getDate()), month: monthWord(d.getMonth()) }); };
 /** "2 minutes ago", "yesterday", "3 Nov". */
 export function ago(iso: string, now: number): string {
   const m = Math.floor((now - Date.parse(iso)) / 60000);
-  if (m < 1) return 'just now';
-  if (m < 60) return m === 1 ? '1 minute ago' : `${m} minutes ago`;
+  if (m < 1) return tr('phone-settings.agoJustNow');
+  if (m < 60) return tr('phone-settings.agoMinutes', { count: m });
   const h = Math.floor(m / 60);
-  if (h < 24) return h === 1 ? '1 hour ago' : `${h} hours ago`;
+  if (h < 24) return tr('phone-settings.agoHours', { count: h });
   const d = Math.floor(h / 24);
-  return d === 1 ? 'yesterday' : d < 7 ? `${d} days ago` : shortDate(iso);
+  return d === 1 ? tr('phone-settings.agoYesterday') : d < 7 ? tr('phone-settings.agoDays', { count: d }) : shortDate(iso);
 }
-export const pathWords = (p: PhonePath) => p === 'anywhere' ? 'Anywhere' : 'Only on this Wi-Fi';
-export const lifetimeWords = (d: PhoneLifetime) => d === null ? 'stays signed in' : `stays signed in ${d} days after last use`;
+export const pathWords = (p: PhonePath) => p === 'anywhere' ? tr('phone-settings.anywhere') : tr('phone-settings.onlyOnThisWiFi2');
+export const lifetimeWords = (d: PhoneLifetime) => d === null ? tr('phone-settings.staysSignedIn') : tr('phone-settings.staysSignedInDays', { days: String(d) });
 
 // A pairing finished on this computer; the shell shows the notice (board D5).
 type Paired = { deviceId: string; name: string };
@@ -85,7 +91,7 @@ export function usePairing(client: SessionClient, open: boolean, onPaired?: (p: 
   const [notice, setNotice] = useState<string>();
   const [busy, setBusy] = useState(false);
   const visible = useVisible();
-  const lastName = useRef('Your phone');
+  const lastName = useRef(tr('phone-settings.yourPhone'));
   const cb = useRef(onPaired); cb.current = onPaired;
   const reported = useRef(false);
   const paired = { current: (p: Paired) => { if (reported.current) return; reported.current = true; cb.current?.(p); } };
@@ -100,7 +106,7 @@ export function usePairing(client: SessionClient, open: boolean, onPaired?: (p: 
         if (!live) { void phoneCall(client, 'DELETE', `/api/phone/pairing/${b.id}`); return; }
         current = b.id; setId(b.id);
         setView({ state: 'waiting', qr: b.qr as string, expiresAt: b.expiresAt as string });
-      } else if (live && codeOf(r) === 'wifi_off') { setNotice(WIFI_OFF); setPathState('anywhere'); }
+      } else if (live && codeOf(r) === 'wifi_off') { setNotice(wifiOffNotice()); setPathState('anywhere'); }
       else if (live) setView({ state: 'error', qr: null, expiresAt: null });
     });
     return () => { live = false; if (current) void phoneCall(client, 'DELETE', `/api/phone/pairing/${current}`); };
@@ -138,7 +144,7 @@ export function usePairing(client: SessionClient, open: boolean, onPaired?: (p: 
       // The read loop stops at "paired"; report it here when the loop is not running.
       paired.current({ deviceId: r.body?.deviceId as string, name: view.request.name });
       setId(null);
-    } else setNotice(codeOf(r) === 'pairing_closed' ? 'This phone stopped asking. Show a new code and scan it again.' : 'Could not allow this phone. Try again.');
+    } else setNotice(codeOf(r) === 'pairing_closed' ? tr('phone-settings.thisPhoneStoppedAskingShow') : tr('phone-settings.couldNotAllowThisPhone'));
   };
   const deny = async () => {
     if (!id) return;

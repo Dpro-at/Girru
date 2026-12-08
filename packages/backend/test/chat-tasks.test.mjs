@@ -66,3 +66,39 @@ test('chat_tasks reads this chat or a session it started only; ui_open_panel nam
   assert.equal(open.error, undefined); assert.equal(open.data.tab, 'tasks');
   assert.ok((await uiOpenPanelTool.execute({ tab: 'settings' }, ctx)).error);
 });
+
+// CHAT-BG-01 (board CH15): Running now lists what this chat has working — its reply, sessions it started, chats its
+// board cards ran in — and counts ended runs; only the caller's own chats count; the Runs list filters the same way.
+test('running now: the chat, its sessions and its card runs; ended counts; other chats and people stay out', async () => {
+  const { chatFamily, chatRunning } = await import(join(backend, 'src/services/chat-tasks.ts'));
+  const { listRuns } = await import(join(backend, 'src/services/runs.ts'));
+  const chat = await createConversation('owner', { title: 'German' });
+  const session = await createConversation('owner', { title: 'Codex part', parentId: chat.id });
+  const cardChat = await createConversation('owner', { title: 'Card · Chat texts' });
+  const stranger = await createConversation('owner', { title: 'Unrelated' });
+  const foreign = await createConversation('other', { title: 'Not mine' });
+  db.prepare("INSERT INTO boards (id, owner_id, name) VALUES ('b-bg', 'owner', 'Board')").run();
+  db.prepare("INSERT INTO board_columns (id, board_id, name, position) VALUES ('c-bg', 'b-bg', 'To do', 0)").run();
+  db.prepare("INSERT INTO board_cards (id, board_id, column_id, title, position, task_id, created_by, conversation_id) VALUES ('card-bg', 'b-bg', 'c-bg', 'Chat texts', 0, 'task-bg', 'owner', ?)").run(chat.id);
+  for (const c of [chat.id, cardChat.id, foreign.id]) db.prepare('INSERT INTO board_card_chats (card_id, conversation_id) VALUES (?, ?)').run('card-bg', c);
+  const now = Date.now();
+  const run = (id, sid, user, state) => db.prepare('INSERT INTO chat_run_journal (run_id, session_id, user_id, agent_id, state, started_at) VALUES (?, ?, ?, ?, ?, ?)').run(id, sid, user, 'main', state, now - 1000);
+  run('r-chat', chat.id, 'owner', 'running'); run('r-session', session.id, 'owner', 'running'); run('r-card', cardChat.id, 'owner', 'running');
+  run('r-stranger', stranger.id, 'owner', 'running'); run('r-foreign', foreign.id, 'other', 'running');
+  run('r-done', session.id, 'owner', 'complete'); run('r-failed', cardChat.id, 'owner', 'error');
+
+  const fam = await chatFamily('owner', chat.id);
+  assert.deepEqual(new Set(fam.ids), new Set([chat.id, session.id, cardChat.id]), 'another person’s chat never joins, even through a card');
+  assert.equal(await chatFamily('other', chat.id), null);
+  const r = await chatRunning('owner', chat.id);
+  assert.deepEqual(new Set(r.running.map(x => x.id)), new Set(['chat:r-chat', 'chat:r-session', 'chat:r-card']));
+  assert.equal(r.running.find(x => x.id === 'chat:r-card').card, true);
+  assert.deepEqual(r.ended, { finished: 1, failed: 1 });
+  const t = await chatTasks('owner', chat.id);
+  assert.equal(t.running.length, 3);
+  assert.match(tasksText(t, chat.id), /Running now in this chat:\n.*Board card run: /s);
+  assert.match(tasksText(t, chat.id), /Ended runs of this chat: 1 finished, 1 failed or stopped\./);
+  const listed = await listRuns({ userId: null, place: 'running', sessionIds: fam.ids });
+  assert.ok(!listed.runs.some(x => x.id === 'chat:r-stranger' || x.id === 'chat:r-foreign'));
+  assert.deepEqual((await listRuns({ userId: null, place: 'running', sessionIds: [] })).runs, [], 'an empty chat filter matches nothing');
+});

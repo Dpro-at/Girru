@@ -8,6 +8,7 @@ import type { Requester } from './memory-store';
 import { clearsWords, noteTime, readRunNotes } from './task-links';
 import type { RunNotesState } from './task-links';
 import type { RunNoteKind } from './task-links-contract.js';
+import { tr, trn } from './i18n';
 
 const LIVE_MS = 4000;
 
@@ -36,15 +37,15 @@ export function RunWorkingNotes({ client, at, live, onCopy }: { client: Requeste
   const notes = s?.data?.notes ?? [];
   const copy = () => onCopy(notes.map(n => `${noteTime(n.at)} ${n.text}`.trim()).join('\n'));
   return <>
-    <section className="runs-sect run-notes"><h4>Working notes{notes.length > 0 && <span className="runs-insp-tools"><button type="button" className="tool" aria-label="Copy the working notes" title="Copy the working notes" onClick={copy}><UiIcon name="copy" size={13}/></button></span>}</h4>
-      {!s || s.phase === 'loading' ? <p role="status" className="fine-print">Reading the working notes…</p>
-        : s.phase === 'missing' ? <p className="fine-print">Not available yet.</p>
-        : s.phase === 'error' ? <p role="alert" className="fine-print">The working notes could not be read.</p>
-        : !notes.length ? <p className="fine-print">No working notes for this run.</p>
+    <section className="runs-sect run-notes"><h4>{tr('runs.workingNotes')}{notes.length > 0 && <span className="runs-insp-tools"><button type="button" className="tool" aria-label={tr('runs.copyTheWorkingNotes')} title={tr('runs.copyTheWorkingNotes')} onClick={copy}><UiIcon name="copy" size={13}/></button></span>}</h4>
+      {!s || s.phase === 'loading' ? <p role="status" className="fine-print">{tr('runs.readingTheWorkingNotes')}</p>
+        : s.phase === 'missing' ? <p className="fine-print">{tr('runs.notAvailableYet')}</p>
+        : s.phase === 'error' ? <p role="alert" className="fine-print">{tr('runs.theWorkingNotesCouldNot')}</p>
+        : !notes.length ? <p className="fine-print">{tr('runs.noWorkingNotesForThis')}</p>
         : <pre className="runs-log">{notes.map(n => <span key={n.seq}><b>{noteTime(n.at)}</b>{n.text}{'\n'}</span>)}{live && <span className="runs-live"><i aria-hidden="true"/>live</span>}</pre>}
-      {s?.phase === 'ready' && <p className="fine-print">Kept with this run only, never in memory. Read only. {notes.length ? `${clearsWords(s.data?.clearsAt ?? null)[0].toUpperCase()}${clearsWords(s.data?.clearsAt ?? null).slice(1)}.` : 'Cleared 14 days after the run ends.'}</p>}
+      {s?.phase === 'ready' && <p className="fine-print">{tr('runs.keptWithThisRunOnly')} {notes.length ? `${clearsWords(s.data?.clearsAt ?? null)[0].toUpperCase()}${clearsWords(s.data?.clearsAt ?? null).slice(1)}.` : tr('runs.cleared14DaysAfterThe')}</p>}
     </section>
-    {live && s?.phase === 'ready' && <section className="runs-sect"><h4>When it ends</h4><p className="fine-print">The notes become the task’s handoff (Done, Left, Next, Blockers, Files touched) and up to 3 suggested lessons in Needs you.</p></section>}
+    {live && s?.phase === 'ready' && <section className="runs-sect"><h4>{tr('runs.whenItEnds')}</h4><p className="fine-print">{tr('runs.theNotesBecomeTheTask')}</p></section>}
   </>;
 }
 
@@ -54,8 +55,8 @@ export function ChatRunNotes({ client, runId }: { client: Requester; runId: stri
   const notes = s?.phase === 'ready' ? s.data?.notes ?? [] : [];
   if (!notes.length) return null;
   return <details className="details-more run-notes-line">
-    <summary><UiIcon name="history" size={12}/>Working notes · {notes.length} {notes.length === 1 ? 'line' : 'lines'}<small>{clearsWords(s?.data?.clearsAt ?? null)}</small></summary>
+    <summary><UiIcon name="history" size={12}/>{trn('runs.workingNotes2', { length: notes.length })} {notes.length === 1 ? 'line' : 'lines'}<small>{clearsWords(s?.data?.clearsAt ?? null)}</small></summary>
     <pre className="runs-log">{notes.map(n => <span key={n.seq}><b>{noteTime(n.at)}</b>{n.text}{'\n'}</span>)}</pre>
-    <p className="fine-print">Kept with this run only, never in memory. Read only.</p>
+    <p className="fine-print">{tr('runs.keptWithThisRunOnly')}</p>
   </details>;
 }

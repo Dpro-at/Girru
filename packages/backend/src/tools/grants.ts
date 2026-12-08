@@ -51,6 +51,7 @@ export interface AgentToolGrants {
 
 /** Minimal safe set for new agents and for registries without an agent. */
 export const DEFAULT_AGENT_TOOLS: readonly string[] = [
+  'read', // CODEX-READ-01: read-only, inside the agent's own folder or its chat's folders; secrets, keys and databases are always denied
   'memory_search',
   'memory_save',
   'memory_reflect',
@@ -113,6 +114,8 @@ export const DEFAULT_AGENT_TOOLS: readonly string[] = [
   'board_my_cards',
   'board_comment',
   'board_move',
+  'board_card_people', // CARD-ROLES-01: changes something only in the owner's Auto chat
+  'board_review', // AUTO-CLOSE-01: the checker's verdict on a card it is assigned to
   'board_checklist',
   'board_check',
   'board_task_update', // TASKLOG-01: the task of the agent's own card in its project's task file
@@ -139,8 +142,11 @@ export function staticGrants(names: Iterable<string>, agentId?: string): AgentTo
   return { agentId, tools };
 }
 
+/** The fail-closed ceiling (no agent, unknown principal, a grants error): the default set without file reading, which only a real agent profile gets. */
+export const FAIL_CLOSED_TOOLS: readonly string[] = DEFAULT_AGENT_TOOLS.filter((tool) => tool !== 'read');
+
 export function defaultGrants(): AgentToolGrants {
-  return staticGrants(DEFAULT_AGENT_TOOLS);
+  return staticGrants(FAIL_CLOSED_TOOLS);
 }
 
 /** Sanitize a scopes object from storage or the API. Throws on bad input. */
@@ -271,6 +277,20 @@ function* writeGrantRows(agentId: string, entries: Array<{ tool: string; scopes:
  */
 function* ensureGrantProfileStep(agentId: string, available: Available): Step<ProfileRow | undefined> {
   if (!(yield* agentExists(agentId))) return undefined;
+  // A tool added to the default set later reaches every agent whose grants the system set and the owner never edited.
+  const seeded = yield* readProfile(agentId);
+  if (seeded && (seeded.source === 'legacy' || seeded.source === 'default')) {
+    const have = new Set((yield* all<{ tool_name: string }>('SELECT tool_name FROM agent_tool_grants WHERE agent_id = ?', agentId)).map((r) => r.tool_name));
+    const missing = DEFAULT_AGENT_TOOLS.filter((t) => !have.has(t));
+    if (!missing.length) return seeded;
+    yield* atomic(function* () {
+      const now = yield* readProfile(agentId);
+      if (!now || (now.source !== 'legacy' && now.source !== 'default')) return;
+      const again = new Set((yield* all<{ tool_name: string }>('SELECT tool_name FROM agent_tool_grants WHERE agent_id = ?', agentId)).map((r) => r.tool_name));
+      for (const tool of DEFAULT_AGENT_TOOLS) if (!again.has(tool)) yield* run('INSERT INTO agent_tool_grants (agent_id, tool_name, scopes, granted_by) VALUES (?, ?, NULL, ?)', agentId, tool, 'system:default-update');
+    });
+    return yield* readProfile(agentId);
+  }
   return yield* atomic(function* () {
     const d = yield* dialect();
     if (!(yield* agentExists(agentId, true))) return undefined;

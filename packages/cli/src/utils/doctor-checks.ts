@@ -15,6 +15,7 @@ import { execFileSync } from 'child_process';
 import type { InstallPaths } from './install-root.js';
 import { BACKEND_PORT, FRONTEND_PORT } from './runtime.js';
 import { addMissingSecrets, inspectSecrets, readInstallDotenv, SECRETS_FILE_NAME } from './secrets-file.js';
+import { cliText } from './text.js';
 
 export type CheckStatus = 'ok' | 'warn' | 'fail' | 'skip';
 
@@ -167,8 +168,8 @@ type Check = (ctx: DoctorContext) => Promise<CheckResult> | CheckResult;
 const checkNode: Check = (ctx) => {
   const major = Number(/^v?(\d+)/.exec(ctx.nodeVersion)?.[1] ?? 0);
   return major >= MIN_NODE_MAJOR
-    ? { id: 'node', title: 'Node.js version', status: 'ok', detail: `${ctx.nodeVersion} (need ${MIN_NODE_MAJOR}+)` }
-    : { id: 'node', title: 'Node.js version', status: 'fail', detail: `${ctx.nodeVersion}; Node ${MIN_NODE_MAJOR} or newer is required` };
+    ? { id: 'node', title: cliText('cli.nodeJsVersion'), status: 'ok', detail: cliText('cli.need', { nodeVersion: String(ctx.nodeVersion), MIN_NODE_MAJOR: String(MIN_NODE_MAJOR) }) }
+    : { id: 'node', title: cliText('cli.nodeJsVersion'), status: 'fail', detail: cliText('cli.nodeOrNewerIsRequired', { nodeVersion: String(ctx.nodeVersion), MIN_NODE_MAJOR: String(MIN_NODE_MAJOR) }) };
 };
 
 const checkDeps: Check = (ctx) => {
@@ -182,8 +183,8 @@ const checkDeps: Check = (ctx) => {
     try { createRequire(path.join(dir, 'package.json')).resolve(`${pkg}/package.json`); return false; } catch { return true; }
   }).map(([dir, pkg]) => `${pkg} (${path.relative(ctx.paths.root, dir) || '.'})`);
   return missing.length === 0
-    ? { id: 'deps', title: 'Dependencies installed', status: 'ok', detail: 'root and backend packages resolve' }
-    : { id: 'deps', title: 'Dependencies installed', status: 'fail', detail: `missing: ${missing.join(', ')}; install dependencies first` };
+    ? { id: 'deps', title: cliText('cli.dependenciesInstalled'), status: 'ok', detail: cliText('cli.rootAndBackendPackagesResolve') }
+    : { id: 'deps', title: cliText('cli.dependenciesInstalled'), status: 'fail', detail: cliText('cli.missingInstallDependenciesFirst', { join: String(missing.join(', ')) }) };
 };
 
 const checkDataDir: Check = (ctx) => {
@@ -205,13 +206,13 @@ const checkSecretsFile: Check = (ctx) => {
   const title = 'Secrets file private (0600)';
   const file = path.join(ctx.paths.dataDir, SECRETS_FILE_NAME);
   const m = modeOf(file);
-  if (m === null) return { id: 'secrets-file', title, status: 'warn', detail: `${file} not created yet (created on first start or by --fix)`, fixable: true };
+  if (m === null) return { id: 'secrets-file', title, status: 'warn', detail: cliText('cli.notCreatedYetCreatedOn', { file: String(file) }), fixable: true };
   if (ctx.platform === 'win32' || (m & 0o077) === 0) return { id: 'secrets-file', title, status: 'ok', detail: `${file} ${octal(m)}` };
   if (ctx.fix) {
     fs.chmodSync(file, 0o600);
     return { id: 'secrets-file', title, status: 'ok', detail: file, fixable: true, fixed: `chmod 0600 ${file}` };
   }
-  return { id: 'secrets-file', title, status: 'fail', detail: `${file} is ${octal(m)}; other users can read it`, fixable: true };
+  return { id: 'secrets-file', title, status: 'fail', detail: cliText('cli.isOtherUsersCanRead', { file: String(file), octal: String(octal(m)) }), fixable: true };
 };
 
 const checkSecretsComplete: Check = (ctx) => {
@@ -238,7 +239,7 @@ const checkSecretsComplete: Check = (ctx) => {
     };
   }
   if (missing.length) {
-    return { id: 'secrets', title, status: 'warn', detail: `${missing.map((s) => s.name).join(', ')} missing (generated on next start, or run doctor --fix)`, fixable: true, fixed };
+    return { id: 'secrets', title, status: 'warn', detail: cliText('cli.missingGeneratedOnNextStart', { join: String(missing.map((s) => s.name).join(', ')) }), fixable: true, fixed };
   }
   if (weak.length) return { id: 'secrets', title, status: 'warn', detail: describe(weak, 'is shorter than 32 characters').join('; '), fixed };
   return { id: 'secrets', title, status: 'ok', detail: statuses.map((s) => `${s.name} (${s.source})`).join(', '), fixed };
@@ -247,8 +248,8 @@ const checkSecretsComplete: Check = (ctx) => {
 const checkEnvFiles: Check = (ctx) => {
   const title = '.env files not readable by others';
   const files = [path.join(ctx.paths.root, '.env'), path.join(ctx.paths.backendDir, '.env')].filter((f) => fs.existsSync(f));
-  if (files.length === 0) return { id: 'env-files', title, status: 'ok', detail: 'no .env file (secrets come from secrets.env)' };
-  if (ctx.platform === 'win32') return { id: 'env-files', title, status: 'skip', detail: 'not checked on Windows' };
+  if (files.length === 0) return { id: 'env-files', title, status: 'ok', detail: cliText('cli.noEnvFileSecretsCome') };
+  if (ctx.platform === 'win32') return { id: 'env-files', title, status: 'skip', detail: cliText('cli.notCheckedOnWindows') };
   const loose = files.filter((f) => ((modeOf(f) ?? 0) & 0o077) !== 0);
   if (loose.length === 0) return { id: 'env-files', title, status: 'ok', detail: files.map((f) => `${path.relative(ctx.paths.root, f)} ${octal(modeOf(f)!)}`).join(', ') };
   if (ctx.fix) {
@@ -263,13 +264,13 @@ const checkInstanceJson: Check = (ctx) => {
   const title = 'instance.json present and private';
   const file = path.join(ctx.paths.dataDir, 'instance.json');
   const m = modeOf(file);
-  if (m === null) return { id: 'instance', title, status: 'warn', detail: 'not created yet (the backend writes it on first start; the MCP server needs it)' };
+  if (m === null) return { id: 'instance', title, status: 'warn', detail: cliText('cli.notCreatedYetTheBackend') };
   if (ctx.platform === 'win32' || (m & 0o077) === 0) return { id: 'instance', title, status: 'ok', detail: `${file} ${octal(m)}` };
   if (ctx.fix) {
     fs.chmodSync(file, 0o600);
     return { id: 'instance', title, status: 'ok', detail: file, fixable: true, fixed: `chmod 0600 ${file}` };
   }
-  return { id: 'instance', title, status: 'fail', detail: `${file} is ${octal(m)}`, fixable: true };
+  return { id: 'instance', title, status: 'fail', detail: cliText('cli.fileModeIs', { file: String(file), mode: String(octal(m)) }), fixable: true };
 };
 
 /** Opens the DB once for the three DB checks. */
@@ -290,31 +291,31 @@ function withDb<T>(ctx: DoctorContext, fn: (db: MiniDb) => T): { value?: T; erro
 const checkDbIntegrity: Check = (ctx) => {
   const title = 'Database integrity';
   const r = withDb(ctx, (db) => db.pragma('integrity_check') as Array<{ integrity_check: string }> | string);
-  if (r.missing) return { id: 'db', title, status: 'warn', detail: 'no database yet (created on first start)' };
-  if (r.error) return { id: 'db', title, status: 'fail', detail: `cannot open read-only: ${r.error}` };
+  if (r.missing) return { id: 'db', title, status: 'warn', detail: cliText('cli.noDatabaseYetCreatedOn') };
+  if (r.error) return { id: 'db', title, status: 'fail', detail: cliText('cli.cannotOpenReadOnly', { error: String(r.error) }) };
   const rows = Array.isArray(r.value) ? r.value.map((x: any) => x?.integrity_check ?? String(x)) : [String(r.value)];
   return rows.length === 1 && rows[0] === 'ok'
-    ? { id: 'db', title, status: 'ok', detail: `${dbPath(ctx)}: ok (read-only check)` }
-    : { id: 'db', title, status: 'fail', detail: `integrity_check reported ${rows.length} problem(s); back up the .data folder before anything else` };
+    ? { id: 'db', title, status: 'ok', detail: cliText('cli.dbOkReadOnly', { path: String(dbPath(ctx)) }) }
+    : { id: 'db', title, status: 'fail', detail: cliText('cli.integrityCheckReportedProblemS', { length: String(rows.length) }) };
 };
 
 const checkMigrations: Check = (ctx) => {
   const title = 'Database migrations';
   const dir = migrationsDir(ctx);
-  if (!dir) return { id: 'migrations', title, status: 'skip', detail: 'no migrations folder found' };
+  if (!dir) return { id: 'migrations', title, status: 'skip', detail: cliText('cli.noMigrationsFolderFound') };
   const files = fs.readdirSync(dir).filter((f) => f.endsWith('.sql'));
   const ids = new Set(files.map((f) => f.split('_')[0]));
   const r = withDb(ctx, (db) => {
     const hasTable = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'migrations'").get();
     return hasTable ? (db.prepare('SELECT id FROM migrations').all() as Array<{ id: string }>).map((x) => String(x.id)) : [];
   });
-  if (r.missing) return { id: 'migrations', title, status: 'warn', detail: `${ids.size} migration(s) will run on first start` };
-  if (r.error) return { id: 'migrations', title, status: 'fail', detail: `cannot read: ${r.error}` };
+  if (r.missing) return { id: 'migrations', title, status: 'warn', detail: cliText('cli.migrationSWillRunOn', { size: String(ids.size) }) };
+  if (r.error) return { id: 'migrations', title, status: 'fail', detail: cliText('cli.cannotRead', { error: String(r.error) }) };
   const applied = new Set(r.value);
   const pending = [...ids].filter((id) => !applied.has(id)).sort();
   return pending.length === 0
-    ? { id: 'migrations', title, status: 'ok', detail: `${applied.size} applied, 0 pending` }
-    : { id: 'migrations', title, status: 'warn', detail: `${pending.length} pending (${pending.slice(0, 5).join(', ')}${pending.length > 5 ? ', ...' : ''}); applied on next start — back up first` };
+    ? { id: 'migrations', title, status: 'ok', detail: cliText('cli.applied0Pending', { size: String(applied.size) }) }
+    : { id: 'migrations', title, status: 'warn', detail: cliText('cli.pendingAppliedOnNextStart', { length: String(pending.length), join: String(pending.slice(0, 5).join(', ')), value: String(pending.length > 5 ? ', ...' : '') }) };
 };
 
 const checkPasswords: Check = (ctx) => {
@@ -330,21 +331,21 @@ const checkPasswords: Check = (ctx) => {
     }
     return hits;
   });
-  if (r.missing) return { id: 'passwords', title, status: 'skip', detail: 'no database yet' };
-  if (r.error) return { id: 'passwords', title, status: 'warn', detail: `cannot check: ${r.error}` };
+  if (r.missing) return { id: 'passwords', title, status: 'skip', detail: cliText('cli.noDatabaseYet') };
+  if (r.error) return { id: 'passwords', title, status: 'warn', detail: cliText('cli.cannotCheck', { error: String(r.error) }) };
   const hits = r.value ?? [];
   return hits.length === 0
-    ? { id: 'passwords', title, status: 'ok', detail: 'no account uses a published password (hashes compared locally)' }
-    : { id: 'passwords', title, status: 'fail', detail: `${hits.length} account(s) use a password published in the source (ids: ${hits.join(', ')}); login refuses them — reset or remove these accounts` };
+    ? { id: 'passwords', title, status: 'ok', detail: cliText('cli.noAccountUsesAPublished') }
+    : { id: 'passwords', title, status: 'fail', detail: cliText('cli.accountSUseAPassword', { length: String(hits.length), join: String(hits.join(', ')) }) };
 };
 
 const checkHost: Check = (ctx) => {
   const title = 'HOST is loopback';
   const host = setting(ctx, 'HOST');
-  if (!host) return { id: 'host', title, status: 'ok', detail: 'not set (backend default 127.0.0.1; start forces 127.0.0.1)' };
+  if (!host) return { id: 'host', title, status: 'ok', detail: cliText('cli.notSetBackendDefault127') };
   return isLoopbackAddress(host)
     ? { id: 'host', title, status: 'ok', detail: host }
-    : { id: 'host', title, status: 'fail', detail: `HOST=${host} in the environment/.env exposes the backend beyond this machine (agent-player start overrides it; npm scripts do not)` };
+    : { id: 'host', title, status: 'fail', detail: cliText('cli.hostInTheEnvironmentEnv', { host: String(host) }) };
 };
 
 const checkPorts: Check = (ctx) => {
@@ -353,7 +354,7 @@ const checkPorts: Check = (ctx) => {
   let status: CheckStatus = 'ok';
   for (const port of [BACKEND_PORT, FRONTEND_PORT]) {
     const listeners = ctx.listListeners(port);
-    if (listeners === null) return { id: 'ports', title, status: 'skip', detail: 'cannot list listeners here (lsof unavailable)' };
+    if (listeners === null) return { id: 'ports', title, status: 'skip', detail: cliText('cli.cannotListListenersHereLsof') };
     if (listeners.length === 0) { parts.push(`${port} free`); continue; }
     const exposed = listeners.filter((l) => !isLoopbackAddress(l.address));
     if (exposed.length) {
@@ -372,22 +373,22 @@ const checkOllama: Check = async (ctx) => {
   let host = '';
   try { host = new URL(url).hostname; } catch { /* invalid */ }
   if (!host || !isLoopbackAddress(host)) {
-    return { id: 'ollama', title, status: 'skip', detail: 'OLLAMA_URL is not a loopback address; not contacted (doctor talks to local Ollama only)' };
+    return { id: 'ollama', title, status: 'skip', detail: cliText('cli.ollamaUrlIsNotA') };
   }
   const model = setting(ctx, 'DEFAULT_MODEL') || setting(ctx, 'LOCAL_MODEL_NAME') || DEFAULT_MODEL;
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), 2000);
   try {
     const res = await ctx.fetchFn(`${url}/api/tags`, { signal: ac.signal });
-    if (!res.ok) return { id: 'ollama', title, status: 'warn', detail: `Ollama answered HTTP ${res.status}` };
+    if (!res.ok) return { id: 'ollama', title, status: 'warn', detail: cliText('cli.ollamaAnsweredHttp', { status: String(res.status) }) };
     const body = await res.json() as { models?: Array<{ name?: string; model?: string }> };
     const names = (body.models ?? []).map((m) => m.name || m.model || '').filter(Boolean);
     const has = names.some((n) => n === model || n === `${model}:latest` || (!model.includes(':') && n.startsWith(`${model}:`)) || (model.includes(':') && n.startsWith(`${model}-`)));
     return has
-      ? { id: 'ollama', title, status: 'ok', detail: `${url}: ${names.length} model(s), ${model} present` }
-      : { id: 'ollama', title, status: 'warn', detail: `${url}: model ${model} not pulled (${names.length} model(s) present); pulling needs your OK` };
+      ? { id: 'ollama', title, status: 'ok', detail: cliText('cli.modelSPresent', { url: String(url), length: String(names.length), model: String(model) }) }
+      : { id: 'ollama', title, status: 'warn', detail: cliText('cli.modelNotPulledModelS', { url: String(url), model: String(model), length: String(names.length) }) };
   } catch {
-    return { id: 'ollama', title, status: 'warn', detail: `not reachable at ${url} (optional; local models are off until it runs)` };
+    return { id: 'ollama', title, status: 'warn', detail: cliText('cli.notReachableAtOptionalLocal', { url: String(url) }) };
   } finally {
     clearTimeout(t);
   }
@@ -402,11 +403,11 @@ const checkTelemetry: Check = (ctx) => {
     const direct = nextScripts.filter(([, cmd]) => !cmd.includes('next-local.mjs') && !/NEXT_TELEMETRY_DISABLED=1/.test(cmd));
     const wrapper = path.join(ctx.paths.root, 'scripts', 'next-local.mjs');
     const wrapperOk = fs.existsSync(wrapper) && /NEXT_TELEMETRY_DISABLED:\s*'1'/.test(fs.readFileSync(wrapper, 'utf-8'));
-    if (direct.length === 0 && wrapperOk) return { id: 'telemetry', title, status: 'ok', detail: 'all Next scripts run through scripts/next-local.mjs (NEXT_TELEMETRY_DISABLED=1)' };
-    if (ctx.env.NEXT_TELEMETRY_DISABLED === '1') return { id: 'telemetry', title, status: 'ok', detail: 'NEXT_TELEMETRY_DISABLED=1 in the environment' };
-    return { id: 'telemetry', title, status: 'fail', detail: direct.length ? `scripts call next without the wrapper: ${direct.map(([k]) => k).join(', ')}` : 'scripts/next-local.mjs missing or does not disable telemetry' };
+    if (direct.length === 0 && wrapperOk) return { id: 'telemetry', title, status: 'ok', detail: cliText('cli.allNextScriptsRunThrough') };
+    if (ctx.env.NEXT_TELEMETRY_DISABLED === '1') return { id: 'telemetry', title, status: 'ok', detail: cliText('cli.nextTelemetryDisabled1In') };
+    return { id: 'telemetry', title, status: 'fail', detail: direct.length ? cliText('cli.scriptsCallNextWithoutThe', { join: String(direct.map(([k]) => k).join(', ')) }) : cliText('cli.scriptsNextLocalMjsMissing') };
   } catch {
-    return { id: 'telemetry', title, status: 'warn', detail: 'cannot read package.json' };
+    return { id: 'telemetry', title, status: 'warn', detail: cliText('cli.cannotReadPackageJson') };
   }
 };
 
@@ -414,11 +415,11 @@ const checkDisk: Check = (ctx) => {
   const title = 'Free disk space';
   const target = fs.existsSync(ctx.paths.dataDir) ? ctx.paths.dataDir : ctx.paths.root;
   const free = ctx.freeBytes(target);
-  if (free === null) return { id: 'disk', title, status: 'skip', detail: 'cannot read free space' };
+  if (free === null) return { id: 'disk', title, status: 'skip', detail: cliText('cli.cannotReadFreeSpace') };
   const gib = free / 1024 ** 3;
   const detail = `${gib.toFixed(1)} GiB free`;
-  if (gib < 1) return { id: 'disk', title, status: 'fail', detail: `${detail}; the database and logs need room` };
-  if (gib < 5) return { id: 'disk', title, status: 'warn', detail: `${detail}; local models need several GiB` };
+  if (gib < 1) return { id: 'disk', title, status: 'fail', detail: cliText('cli.theDatabaseAndLogsNeed', { detail: String(detail) }) };
+  if (gib < 5) return { id: 'disk', title, status: 'warn', detail: cliText('cli.localModelsNeedSeveralGib', { detail: String(detail) }) };
   return { id: 'disk', title, status: 'ok', detail };
 };
 
@@ -433,7 +434,7 @@ export async function runDoctor(ctx: DoctorContext): Promise<CheckResult[]> {
     try {
       results.push(await check(ctx));
     } catch (err: any) {
-      results.push({ id: check.name || 'check', title: check.name || 'check', status: 'fail', detail: `check crashed: ${err?.message ?? err}` });
+      results.push({ id: check.name || 'check', title: check.name || 'check', status: 'fail', detail: cliText('cli.checkCrashed', { error: String(err?.message ?? err) }) });
     }
   }
   return results;

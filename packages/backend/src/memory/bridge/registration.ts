@@ -98,11 +98,69 @@ function tomlRange(text: string): { start: number; end: number } | null {
   return { start: s, end: e + TOML_END.length };
 }
 
-function tomlPlan(text: string | null, l: ServerLaunch): { after: string; before: string | null } {
+const SERVER_TABLE = new RegExp(`^[ \\t]*\\[[ \\t]*mcp_servers[ \\t]*\\.[ \\t]*(?:"${SERVER_NAME}"|'${SERVER_NAME}'|${SERVER_NAME})[ \\t]*[\\].]`);
+const TABLE_HEADER = /^[ \t]*\[/;
+
+/**
+ * The dpro-memory tables in a Codex config written without Girru's markers
+ * (Codex rewrites config.toml and drops comments): from the first
+ * `[mcp_servers.dpro-memory…]` header to the next other table. Null when
+ * there is none, or when other tables sit between its parts.
+ */
+function bareTomlRange(text: string): { start: number; end: number } | null {
+  const lines = text.split('\n');
+  let offset = 0, start = -1, end = -1, closed = false;
+  for (const line of lines) {
+    const next = offset + line.length + 1;
+    if (SERVER_TABLE.test(line)) {
+      if (closed) return null;
+      if (start < 0) start = offset;
+      end = Math.min(next, text.length);
+    } else if (start >= 0 && TABLE_HEADER.test(line)) closed = true;
+    else if (start >= 0 && !closed) end = Math.min(next, text.length);
+    offset = next;
+  }
+  if (start < 0) return null;
+  while (end > start && /\s/.test(text[end - 1])) end--;
+  return { start, end };
+}
+
+/** The arguments of a dpro-memory entry that name its stdio script. */
+const scriptsIn = (args: unknown[]): string[] => args.filter((a): a is string => typeof a === 'string' && /mcp-stdio\.(ts|js)$/.test(a));
+
+/**
+ * True when the config has a dpro-memory entry whose stdio script is gone
+ * (a removed copy of the app, or an old source folder): the coding app then
+ * starts a server that no longer exists, so the entry may be written again.
+ * An entry that starts something else, or a script that still exists, is not stale.
+ */
+export function staleEntry(client: BridgeClient, where: BridgeEnv = {}): boolean {
+  const cur = readConfig(clientConfigFile(client, where));
+  if (cur.problem || !cur.bytes) return false;
+  const text = cur.bytes.toString('utf8');
+  let scripts: string[];
+  if (client === 'codex') {
+    let range: { start: number; end: number } | null;
+    try { range = tomlRange(text) ?? bareTomlRange(text); } catch { return false; }
+    if (!range) return false;
+    scripts = [...text.slice(range.start, range.end).matchAll(/"((?:[^"\\]|\\.)*)"|'([^']*)'/g)].map((m) => m[2] ?? m[1].replace(/\\(.)/g, '$1')).filter((a) => /mcp-stdio\.(ts|js)$/.test(a));
+  } else {
+    let obj: any;
+    try { obj = JSON.parse(text); } catch { return false; }
+    const args = obj?.mcpServers?.[SERVER_NAME]?.args;
+    scripts = Array.isArray(args) ? scriptsIn(args) : [];
+  }
+  return scripts.length > 0 && scripts.every((f) => path.isAbsolute(f) && !fs.existsSync(f));
+}
+
+function tomlPlan(text: string | null, l: ServerLaunch, replaceStale = false): { after: string; before: string | null } {
   const cur = text ?? '';
   const block = tomlBlock(l);
   const range = tomlRange(cur);
   if (range) return { after: cur.slice(0, range.start) + block + cur.slice(range.end), before: cur.slice(range.start, range.end) };
+  // A stale entry Codex rewrote without the markers is replaced in place; any other own entry stays the owner's.
+  const bare = replaceStale ? bareTomlRange(cur) : null;
+  if (bare) return { after: cur.slice(0, bare.start) + block + cur.slice(bare.end), before: cur.slice(bare.start, bare.end) };
   const outside = new RegExp(`^\\s*\\[\\s*mcp_servers\\s*\\.\\s*(?:"${SERVER_NAME}"|'${SERVER_NAME}'|${SERVER_NAME})\\s*[\\].]`, 'm');
   if (outside.test(cur)) throw new RegistrationError(`The Codex config already has its own "${SERVER_NAME}" server; remove or rename it first`, 409, 'name_taken');
   return { after: `${cur}${cur && !cur.endsWith('\n') ? '\n' : ''}${cur ? '\n' : ''}${block}\n`, before: null };
@@ -134,7 +192,7 @@ function planRegistration(client: BridgeClient, where: BridgeEnv = {}, launch: S
   const text = cur.bytes === null ? null : cur.bytes.toString('utf8');
   let after: string; let before: unknown;
   try {
-    ({ after, before } = client === 'codex' ? tomlPlan(text, launch) : jsonPlan(text, entry));
+    ({ after, before } = client === 'codex' ? tomlPlan(text, launch, staleEntry(client, where)) : jsonPlan(text, entry));
   } catch (err) {
     if (err instanceof RegistrationError) return conflict(err.message);
     throw err;

@@ -6,6 +6,7 @@ import { UiIcon } from './ui-icons';
 import { AppMark } from './ChatDetails';
 import type { ModelApp } from './ChatDetails';
 import type { TaskDetail, TaskMark } from './board';
+import { tr, trn } from './i18n';
 
 /** The mark of an app as the file names it (Claude Code, Codex, Gemini or Antigravity; Girru's own agents sign as Girru). */
 export function appOf(name: string): ModelApp | null {
@@ -22,7 +23,7 @@ export function AppLogo({ name, size = 12 }: { name: string; size?: number }) {
 
 /** On a card: the task number (a warning when its block breaks the format) and the apps' logos. */
 export function TaskFileMark({ mark }: { mark: TaskMark }) {
-  return <span className={`task-file-mark${mark.problem ? ' needs-you' : ''}`} title={mark.problem ? `${mark.no} in the task file of ${mark.projectName}: ${mark.problem}. Fix that line in .girru/tasks.md.` : `${mark.no} in the task file of ${mark.projectName} (.girru/tasks.md)`}>
+  return <span className={`task-file-mark${mark.problem ? ' needs-you' : ''}`} title={mark.problem ? tr('board.inTheTaskFileOf', { no: String(mark.no), projectName: String(mark.projectName), problem: String(mark.problem) }) : tr('board.inTheTaskFileOf2', { no: String(mark.no), projectName: String(mark.projectName) })}>
     <UiIcon name={mark.problem ? 'alert' : 'file'} size={11}/>{mark.no}
     {mark.apps.length > 0 && <span className="task-apps">{mark.apps.slice(0, 4).map(a => <AppLogo key={a} name={a} size={11}/>)}</span>}
   </span>;
@@ -33,7 +34,7 @@ export function TaskHandoffMark({ count, blocked }: { count?: number; blocked?: 
   if (!count && !blocked) return null;
   return <>
     {!!count && <span className="task-handoff-mark" title={`${count} ${count === 1 ? 'handoff' : 'handoffs'}`} aria-label={`${count} ${count === 1 ? 'handoff' : 'handoffs'}`}><UiIcon name="handoff" size={11}/>{count}</span>}
-    {blocked && <span className="task-handoff-mark blocked" title="Blocked: the newest handoff lists blockers"><i aria-hidden="true"/>Blocked</span>}
+    {blocked && <span className="task-handoff-mark blocked" title={tr('board.blockedTheNewestHandoffLists')}><i aria-hidden="true"/>{tr('board.blocked')}</span>}
   </>;
 }
 
@@ -55,8 +56,8 @@ export function TaskWorkedOn({ detail, now }: { detail: TaskDetail; now?: Date }
   const last = detail.workedOn.at(-1), earlier = detail.workedOn.length > 1 ? detail.workedOn.at(-2) : undefined;
   return <span className="task-worked">
     <span><span className="task-number">{detail.number}</span>{detail.task.title && <b>{detail.task.title}</b>}</span>
-    {last && <span><AppLogo name={last.app}/>Worked on by <b>{who(last)}</b>{last.date ? ` · ${workedWhen(last.date, last.at, now)}` : ''}</span>}
-    {earlier && <span className="fine-print"><AppLogo name={earlier.app}/>Earlier: {who(earlier)}{earlier.date ? ` · ${workedWhen(earlier.date, earlier.at, now)}` : ''}</span>}
+    {last && <span><AppLogo name={last.app}/>{trn('board.workedOnBy', { b: <b>{who(last)}</b> })}{last.date ? ` · ${workedWhen(last.date, last.at, now)}` : ''}</span>}
+    {earlier && <span className="fine-print"><AppLogo name={earlier.app}/>{trn('board.earlier', { who: who(earlier) })}{earlier.date ? ` · ${workedWhen(earlier.date, earlier.at, now)}` : ''}</span>}
   </span>;
 }
 
@@ -65,7 +66,7 @@ export function TaskFileSheet({ text, title, onClose }: { text: string; title: s
   const [copied, setCopied] = useState(false), dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { dialog.current?.showModal(); return () => dialog.current?.close(); }, []);
   return <dialog ref={dialog} className="mcp-sheet board-sheet task-file-sheet" aria-label={title} onKeyDown={e => e.stopPropagation()} onCancel={e => { e.preventDefault(); onClose(); }}>
-    <header><h2>{title}</h2><button className="tool" aria-label="Copy the task" title="Copy the task" onClick={() => { void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => undefined); }}><UiIcon name={copied ? 'check' : 'copy'} size={16}/></button><button className="tool" aria-label={`Close ${title}`} onClick={onClose}><UiIcon name="close" size={17}/></button></header>
-    <div className="mcp-sheet-body"><pre dir="auto">{text}</pre><p className="fine-print">Change it in the file with any app; the board reads it again by itself.</p></div>
+    <header><h2>{title}</h2><button className="tool" aria-label={tr('board.copyTheTask')} title={tr('board.copyTheTask')} onClick={() => { void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => undefined); }}><UiIcon name={copied ? 'check' : 'copy'} size={16}/></button><button className="tool" aria-label={tr('board.close', { title: String(title) })} onClick={onClose}><UiIcon name="close" size={17}/></button></header>
+    <div className="mcp-sheet-body"><pre dir="auto">{text}</pre><p className="fine-print">{tr('board.changeItInTheFile')}</p></div>
   </dialog>;
 }

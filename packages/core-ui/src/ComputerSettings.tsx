@@ -11,6 +11,7 @@ import {ComputerSyncWorkspace} from './ComputerSyncWorkspace';
 import {ComputerTaskRules, TasksAtOnce, ComputerAiTool} from './ComputerTaskRules';
 import {ComputerShare} from './ComputerShare';
 import {UiIcon} from './ui-icons';
+import { tr } from './i18n';
 
 /** CP12 D: Settings › Computers is one page. The computers themselves live on the Computers page
  * (right-click there to rename or forget); the account and two-step sign-in live in Settings › Account. */
@@ -25,26 +26,26 @@ export function ComputerSettings({client, onApprovals}: {client: SessionClient; 
   const names = Object.fromEntries(devices.map(d => [d.id, computerName(look, d.id, d.name)]));
   return <div className="phone-settings computer-settings">
     <div className="phone-main">
-      <header className="phone-head"><div><h2 className="settings-page-title">Computers</h2><p className="settings-page-desc">What this computer does with tasks from your other computers.</p></div></header>
+      <header className="phone-head"><div><h2 className="settings-page-title">{tr('computer.computers')}</h2><p className="settings-page-desc">{tr('computer.whatThisComputerDoesWith')}</p></div></header>
       {notice && <p role="status" className="fine-print">{notice}</p>}
       <ComputerAiTool client={client}/>
       <ComputerTaskRules client={client} deviceNames={names} part="main"/>
       <TasksAtOnce client={client}/>
       <div className="phone-list" role="list"><div className="phone-row" role="listitem">
         <span className="phone-tile"><UiIcon name="layers" size={15}/></span>
-        <span className="phone-row-text"><b>What a new computer can copy (Same as)</b><small>Nothing goes until you press Allow here.</small></span>
-        <button type="button" className="cp-link" aria-expanded={copyOpen} onClick={() => setCopyOpen(o => !o)}>Agents, skills, rules</button>
+        <span className="phone-row-text"><b>{tr('computer.whatANewComputerCan')}</b><small>{tr('computer.nothingGoesUntilYouPress')}</small></span>
+        <button type="button" className="cp-link" aria-expanded={copyOpen} onClick={() => setCopyOpen(o => !o)}>{tr('computer.agentsSkillsRules')}</button>
       </div></div>
       {copyOpen && (usable ? <ComputerShare client={client}/> : <NotReadyYet account={account}/>)}
-      <details className="cp-advanced"><summary>Advanced</summary>
+      <details className="cp-advanced"><summary>{tr('computer.advanced')}</summary>
         <ComputerTaskRules client={client} deviceNames={names} part="advanced"/>
         {usable && view && <>
-          {devices.length > 0 && <section className="cp-block"><b className="cp-h">Same Wi‑Fi</b>
+          {devices.length > 0 && <section className="cp-block"><b className="cp-h">{tr('computer.sameWiFi')}</b>
             {devices.map(d => <section key={d.id} className="computer-connection" aria-label={names[d.id]}><p className="section-label"><UiIcon name="screen" size={13}/> {names[d.id]}</p><ComputerDirectControls client={client} view={view} device={d} onNotice={setNotice}/></section>)}
           </section>}
-          <details><summary>Share one item with one computer…</summary><ComputerSyncWorkspace client={client} devices={view.devices} onApprovals={onApprovals}/></details>
+          <details><summary>{tr('computer.shareOneItemWithOne')}</summary><ComputerSyncWorkspace client={client} devices={view.devices} onApprovals={onApprovals}/></details>
         </>}
-        <details><summary>Add a computer with a code</summary><ThisComputerCheck client={client}/>{view && <ComputerLinkControls client={client} view={view} onNotice={setNotice}/>}<ComputerEnrollment client={client}/></details>
+        <details><summary>{tr('computer.addAComputerWithA')}</summary><ThisComputerCheck client={client}/>{view && <ComputerLinkControls client={client} view={view} onNotice={setNotice}/>}<ComputerEnrollment client={client}/></details>
       </details>
     </div>
   </div>;
@@ -52,12 +53,12 @@ export function ComputerSettings({client, onApprovals}: {client: SessionClient; 
 
 /** CP12 D: the Dpro account part of Settings › Account (who is signed in here, two-step, a lost computer, history). */
 export function ComputerAccountPart({client}: {client: SessionClient}) {
-  return <div className="computer-task-rules cp-account" aria-label="Dpro account">
+  return <div className="computer-task-rules cp-account" aria-label={tr('computer.dproAccount')}>
     <AccountSafety client={client}/>
-    <section className="cp-block"><b className="cp-h">Safety</b>
+    <section className="cp-block"><b className="cp-h">{tr('computer.safety')}</b>
       <div className="cp-list" role="list">
         <AccountTwoFactor client={client}/>
-        <div className="cp-list-row" role="listitem"><span className="cp-tile" style={{'--tint': '#F29BC0'} as React.CSSProperties}><UiIcon name="alert" size={16}/></span><span className="cp-choice-text"><span>A lost or stolen computer</span><small>Right-click it in Computers and choose Forget this computer. Its work stays on it; it can no longer send or take tasks.</small></span></div>
+        <div className="cp-list-row" role="listitem"><span className="cp-tile" style={{'--tint': '#F29BC0'} as React.CSSProperties}><UiIcon name="alert" size={16}/></span><span className="cp-choice-text"><span>{tr('computer.aLostOrStolenComputer')}</span><small>{tr('computer.rightClickItInComputers')}</small></span></div>
         <div className="cp-list-row" role="listitem"><span className="cp-tile" style={{'--tint': '#C4A5FF'} as React.CSSProperties}><UiIcon name="history" size={16}/></span><DproAccountPanel client={client}/></div>
       </div>
     </section>
@@ -67,11 +68,11 @@ export function ComputerAccountPart({client}: {client: SessionClient}) {
 /** Why a place is still empty, in one sentence: not signed in, this computer still waiting, or getting ready. */
 function NotReadyYet({account}: {account: ReturnType<typeof useAccountStatus>}) {
   const self = account?.view?.devices?.find(d => d.id === account?.view?.deviceId);
-  const [title, text] = account === undefined ? ['Reading…', '']
-    : account === null ? ['Your Dpro account can’t be reached right now', 'Check the internet connection; your work on this computer is not affected.']
-    : !account.connected ? ['This computer is not in your Dpro account yet', 'Open Computers to add it. Then your computers show here.']
-    : account.view?.deviceStatus === 'pending' ? [`${self?.label ?? 'This computer'} is waiting to be added`, 'Open Computers to finish adding it. Then your computers show here.']
-    : ['Getting your computers ready…', 'This takes a few seconds after a computer is added.'];
+  const [title, text] = account === undefined ? [tr('computer.reading'), '']
+    : account === null ? [tr('computer.accountCantBeReached'), tr('computer.checkTheInternetConnection')]
+    : !account.connected ? [tr('computer.notInYourAccountYet'), tr('computer.openComputersToAddIt')]
+    : account.view?.deviceStatus === 'pending' ? [tr('computer.isWaitingToBeAdded', { name: self?.label ?? tr('computer.thisComputerTitle') }), tr('computer.openComputersToFinishAdding')]
+    : [tr('computer.gettingYourComputersReady'), tr('computer.thisTakesAFewSeconds')];
   return <div className="phone-empty" role="status"><UiIcon name="screen" size={24}/><b>{title}</b>{text && <p>{text}</p>}</div>;
 }
 
@@ -80,14 +81,14 @@ function AccountSafety({client}: {client: SessionClient}) {
   const status = useAccountStatus(client);
   const [notice, setNotice] = useState('');
   const [confirm, setConfirm] = useState(false);
-  if (!status?.connected) return <p className="fine-print">{status === null ? 'Your Dpro account can’t be reached right now.' : 'Not signed in to your Dpro account on this computer. Open Computers to add it.'}</p>;
+  if (!status?.connected) return <p className="fine-print">{status === null ? tr('computer.yourDproAccountCanT') : tr('computer.notSignedInToYour')}</p>;
   const self = status.view?.devices?.find(d => d.id === status.view?.deviceId);
   const email = client.getSnapshot().user?.email;
   return <section className="cp-block">
     <div className="cp-card"><span className="cp-tile" style={{'--tint': '#9DBBFF'} as React.CSSProperties}><UiIcon name="shield" size={18}/></span>
-      <span className="cp-choice-text"><span>{email ?? 'Your Dpro account'}</span><small>Signed in on {self?.label ?? 'this computer'} · {status.view?.deviceStatus === 'approved' ? 'added to your account' : 'waiting to be added'}</small></span>
-      {!confirm ? <button type="button" className="cp-soft" onClick={() => setConfirm(true)}>Sign out this computer</button>
-        : <span className="computer-task-actions"><button type="button" className="cp-soft" onClick={() => setConfirm(false)}>Cancel</button><button type="button" className="danger" onClick={() => void client.request({method: 'POST', path: '/api/computers/account/signout', body: {}}).then(r => setNotice(r.status === 200 ? 'Signed out. Your work stays on this computer.' : 'It could not sign out.')).finally(() => setConfirm(false))}>Sign out</button></span>}
+      <span className="cp-choice-text"><span>{email ?? tr('computer.yourDproAccount')}</span><small>{tr('computer.signedInOn')} {self?.label ?? tr('computer.thisComputer')} · {status.view?.deviceStatus === 'approved' ? tr('computer.addedToYourAccount') : tr('computer.waitingToBeAdded')}</small></span>
+      {!confirm ? <button type="button" className="cp-soft" onClick={() => setConfirm(true)}>{tr('computer.signOutThisComputer')}</button>
+        : <span className="computer-task-actions"><button type="button" className="cp-soft" onClick={() => setConfirm(false)}>{tr('computer.cancel')}</button><button type="button" className="danger" onClick={() => void client.request({method: 'POST', path: '/api/computers/account/signout', body: {}}).then(r => setNotice(r.status === 200 ? tr('computer.signedOutYourWorkStays') : tr('computer.itCouldNotSignOut'))).finally(() => setConfirm(false))}>{tr('computer.signOut')}</button></span>}
     </div>
     {notice && <p role="status" className="cp-note">{notice}</p>}
   </section>;

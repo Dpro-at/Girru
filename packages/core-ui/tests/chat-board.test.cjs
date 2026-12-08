@@ -113,6 +113,20 @@ test('helpers: a card draft from the chat, activity lines, agent suggestions hid
   ] }];
   assert.deepEqual(turnSuggestions(parts).map(s => ({ ...s })), [{ title: 'Website relaunch', description: '', agents: ['Writer'], priority: 'urgent' }]);
   assert.deepEqual(withoutPlan(parts)[0].calls.map(c => c.name), ['read']);
+  const long = 'a'.repeat(3000);
+  const structured = turnSuggestions([{ kind: 'tools', step: 0, calls: [{ id: '4', name: 'board_suggest_card', output: 'Card suggestion shown to the owner', input: JSON.stringify({
+    title: 'Board fixes', description: long, problem: 'Cards are cut.', goal: 'Full instructions.', assignments: [{ agent: '@Writer', work: 'write  the text', reviewer: 'Coder' }],
+    doneWhen: ['tests pass'], limits: ['no new UI'], openQuestions: ['which board?'], agents: ['Writer'] }) }] }])[0];
+  assert.equal(structured.description, `${long}\n\n## Problem\nCards are cut.\n\n## Goal\nFull instructions.\n\n## Assignments\n- Writer: write the text (reviewer: Coder)\n\n## Done when\n- tests pass\n\n## Limits\n- no new UI\n\n## Open questions\n- which board?`);
+  assert.deepEqual(structured.agents, ['Writer', 'Coder']);
+  // TEAM-AUTO-CARDS: in the owner's Auto chat the card was created at once; the chat shows it as made, nothing waits.
+  const made = turnSuggestions([{ kind: 'tools', step: 0, calls: [{ id: '5', name: 'board_suggest_card', input: JSON.stringify({ title: 'Shop relaunch' }),
+    output: 'Card created on the board (Auto): "Shop relaunch", card id card_1a2B, board brd-9. Work on it now; do not suggest it again.' }] }])[0];
+  assert.deepEqual({ ...made.created }, { cardId: 'card_1a2B', boardId: 'brd-9' });
+  assert.equal(turnSuggestions(parts)[0].created, undefined, 'a suggestion only (Ask) waits for the owner');
+  const view = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'ChatView.tsx'), 'utf8');
+  assert.match(view, /made \? (tr\()?'Card created'\)? : (tr\()?'Suggested card'/, 'a created card says so; a suggestion says suggested');
+  assert.match(view, /onOpenCard\(made\.boardId, made\.cardId\)/, 'a created card opens on the board');
 });
 
 test('not the owner: nothing is read or sent', async () => {

@@ -1,0 +1,21 @@
+{
+  "untitled": "Untitled skill",
+  "blockedSsh": "SSH identity found. Its path and public fingerprint are shown for reference; the private key stays on this computer and is not imported.",
+  "blockedNameTaken": "Girru already has another skill with this name. It is not replaced from here; compare them in Skills.",
+  "blockedUnsupported": "Its settings use a form Girru cannot run yet, so it cannot be added.",
+  "blockedOther": "It cannot be added here ({code}).",
+  "sourceWorkspace": "Made in this workspace",
+  "sourceBundled": "Comes with Girru",
+  "sourceGenvr": "From GenVR",
+  "sourceCatalogue": "From Girru’s catalogue",
+  "sourceClaude": "From Claude Code",
+  "sourceCodex": "From Codex",
+  "sourceShared": "From shared agent skills",
+  "sourceProject": "From a project folder",
+  "sourceOtherGroup": "Other places",
+  "sourceOtherLine": "From another place",
+  "appShared": "Shared agent skills",
+  "appProject": "A project folder",
+  "mainGuide": "Main guide",
+  "officialPlugins": "Official Claude Code plugins"
+}

@@ -5,6 +5,7 @@ import {ContextMenu,Sheet,useMenu} from './desktop-ui';
 import {backupWhen,lastSyncWords,SYNC_CHANGED_EVENT} from './SettingsBackups';
 import type {SyncStatus} from './SettingsBackups';
 import {UnlockSheet} from './SettingsDatabase';
+import { tr, trn } from './i18n';
 export type {SyncStatus};
 
 export type SyncOrigin={computer:string;instance:string};
@@ -43,45 +44,45 @@ export function FooterSyncButton({client,onOpenBackups}:{client:SessionClient;on
   if(busy)return;setBusy(true);setSaid('');
   try{
    const r=await client.request({method:'POST',path:'/api/backups/sync',body:moveBody??(keep?{keep}:{})});
-   if(moveBody&&'standby' in moveBody){setMove(null);setSaid('Working on its own');return;}
-   if(r.status!==200){setSaid((r.body as {error?:string})?.error??'The sync did not work.');return;}
+   if(moveBody&&'standby' in moveBody){setMove(null);setSaid(tr('settings.workingOnItsOwn'));return;}
+   if(r.status!==200){setSaid((r.body as {error?:string})?.error??tr('settings.theSyncDidNotWork'));return;}
    const x=r.body as SyncResult;
    if(x.result==='both-changed'){setMove(null);setChoose({there:x.there});return;}
    if(x.result==='other-active'){setMove({computer:x.computer,lastSyncAt:x.lastSyncAt,unreachable:x.stale});return;}
    if(x.result==='other-unreachable'){setMove({computer:x.computer,lastSyncAt:x.lastSyncAt,unreachable:true});return;}
    setChoose(null);setMove(null);
-   if(x.result==='standby'){setSaid('Not syncing (Not now)');return;}
-   if(x.result==='brought'){setRestarting({from:x.from?.computer??'your other computer',restarting:x.restarting});return;}
-   setSaid(moveBody?'Work moved here':x.result==='sent'?'Synced':'Up to date');
-  }catch{setSaid('The sync did not work.');}
+   if(x.result==='standby'){setSaid(tr('settings.notSyncingNotNow'));return;}
+   if(x.result==='brought'){setRestarting({from:x.from?.computer??tr('settings.yourOtherComputer'),restarting:x.restarting});return;}
+   setSaid(moveBody?tr('settings.workMovedHere'):x.result==='sent'?tr('settings.synced'):tr('settings.upToDate'));
+  }catch{setSaid(tr('settings.theSyncDidNotWork'));}
   finally{setBusy(false);void load().catch(()=>{});}
  };
  if(!s?.place)return null;
  const o=s.otherActive;
- const tip=o?`${o.computer} is working on your Girru · press to move work here`:s.standby?'This computer works on its own (Not now) · press to move work here':s.error?`Sync: ${s.place.label} could not be reached (${s.error.message}). Press to try again.`
-  :s.newer&&!s.newer.bothChanged?`Sync now: newer data from ${s.newer.origin?.computer??'another computer'} is waiting · ${lastSyncWords(s)}`
-  :`Sync now: brings the latest if there is one, or sends this computer’s, and tells your other computers to sync · ${lastSyncWords(s)}`;
+ const tip=o?tr('settings.isWorkingOnYourGirruPressToMove',{computer:o.computer}):s.standby?tr('settings.thisComputerWorksOnItsOwnPress'):s.error?tr('settings.syncCouldNotBeReachedPress',{label:s.place.label,message:s.error.message})
+  :s.newer&&!s.newer.bothChanged?tr('settings.syncNowNewerDataWaiting',{from:s.newer.origin?.computer??tr('settings.anotherComputer'),last:lastSyncWords(s)})
+  :tr('settings.syncNowBringsTheLatest',{last:lastSyncWords(s)});
  return <>
-  <button type="button" className="status-item footer-sync" data-busy={busy||s.running||undefined} title={tip} aria-label={tip} onClick={()=>{if(o||s.standby){setMove({computer:o?.computer??'your other computer',lastSyncAt:o?.lastSyncAt??null,unreachable:!!o?.stale});return;}void sync();}}
-   onContextMenu={e=>{e.stopPropagation();at(e,[{label:'Sync now',icon:'refresh',run:()=>void sync()},'sep',{label:'Sync settings…',icon:'gear',run:onOpenBackups}]);}}>
+  <button type="button" className="status-item footer-sync" data-busy={busy||s.running||undefined} title={tip} aria-label={tip} onClick={()=>{if(o||s.standby){setMove({computer:o?.computer??tr('settings.yourOtherComputer'),lastSyncAt:o?.lastSyncAt??null,unreachable:!!o?.stale});return;}void sync();}}
+   onContextMenu={e=>{e.stopPropagation();at(e,[{label:tr('settings.syncNow'),icon:'refresh',run:()=>void sync()},'sep',{label:tr('settings.syncSettings'),icon:'gear',run:onOpenBackups}]);}}>
    <UiIcon name="refresh" size={13}/>{said&&<span role="status">{said}</span>}{(s.error||s.newer||o)&&<span className={s.error?'footer-warn-dot':'footer-new-dot'} aria-hidden="true"/>}
   </button>
   <ContextMenu menu={menu} onClose={close}/>
   {move&&!choose&&<MoveWorkSheet {...move} busy={busy} onMove={force=>void sync(undefined,force?{move:true,force:true}:{move:true})} onNotNow={()=>void sync(undefined,{standby:true})}/>}
   {choose&&<BothChangedSheet there={choose.there} here={s.thisComputer} busy={busy} onKeep={k=>void sync(k)} onClose={()=>setChoose(null)}/>}
-  {restarting&&<Sheet title={`Bringing your data from ${restarting.from}`} onClose={()=>setRestarting(null)}><p>{restarting.restarting?'Girru backs up this computer first, puts the synced data in place and starts again. Then you sign in again.':'Girru puts the synced data in place the next time it starts. Start Girru again to finish.'}</p></Sheet>}
+  {restarting&&<Sheet title={tr('settings.bringingYourDataFrom', { from: String(restarting.from) })} onClose={()=>setRestarting(null)}><p>{restarting.restarting?tr('settings.girruBacksUpThisComputer'):tr('settings.girruPutsTheSyncedData')}</p></Sheet>}
  </>;
 }
 
 /** Board SB3b: both computers changed. One choice; the other is kept as a backup, so nothing is lost. */
 export function BothChangedSheet({there,here,busy,onKeep,onClose}:{there:PlaceBackup|null;here:string;busy:boolean;onKeep:(k:'here'|'there')=>void;onClose:()=>void}){
  const [pick,setPick]=useState<'here'|'there'>('here');
- const other=there?.origin?.computer??'Your other computer';
- return <Sheet title="Both computers changed" onClose={onClose} actions={<><button type="button" onClick={onClose}>Not now</button><button type="button" className="primary" disabled={busy} onClick={()=>onKeep(pick)}>{busy?'Syncing…':pick==='here'?'Keep this computer':`Keep ${other}`}</button></>}>
-  <p>Which one do you want to keep working with? The other is kept as a backup in Settings › Backups.</p>
-  <div className="sync-choice" role="radiogroup" aria-label="Keep">
-   <button type="button" role="radio" aria-checked={pick==='here'} onClick={()=>setPick('here')}><strong>This computer</strong><small>{here}</small></button>
-   <button type="button" role="radio" aria-checked={pick==='there'} onClick={()=>setPick('there')}><strong>{other}</strong><small>{there?`Sent ${lower(backupWhen(there.createdAt))}`:''}</small></button>
+ const other=there?.origin?.computer??tr('settings.yourOtherComputerCap');
+ return <Sheet title={tr('settings.bothComputersChanged')} onClose={onClose} actions={<><button type="button" onClick={onClose}>{tr('settings.notNow')}</button><button type="button" className="primary" disabled={busy} onClick={()=>onKeep(pick)}>{busy?tr('settings.syncing'):pick==='here'?tr('settings.keepThisComputer'):tr('settings.keep', { other: String(other) })}</button></>}>
+  <p>{tr('settings.whichOneDoYouWant')}</p>
+  <div className="sync-choice" role="radiogroup" aria-label={tr('settings.keep2')}>
+   <button type="button" role="radio" aria-checked={pick==='here'} onClick={()=>setPick('here')}><strong>{tr('settings.thisComputer')}</strong><small>{here}</small></button>
+   <button type="button" role="radio" aria-checked={pick==='there'} onClick={()=>setPick('there')}><strong>{other}</strong><small>{there?tr('settings.sent', { lower: String(lower(backupWhen(there.createdAt))) }):''}</small></button>
   </div>
  </Sheet>;
 }
@@ -111,11 +112,11 @@ export function JoinBring({client}:{client:SessionClient}){
    let x:JoinAnswer|null=null;
    try{const r=await client.request({method:'POST',path:'/api/backups/join',body:{deviceId:step.from.deviceId,confirmed:true}});x=r.status===200?r.body as JoinAnswer:{result:'unavailable'};}catch{x={result:'unavailable'};}
    if(stopped)return;
-   if(x.result==='brought'){setStep({from:step.from,phase:'restarting',note:x.restarting?'':'Start Girru again to finish.'});return;}
+   if(x.result==='brought'){setStep({from:step.from,phase:'restarting',note:x.restarting?'':tr('settings.startGirruAgainToFinish')});return;}
    if(x.result==='none'){setStep(null);return;}
-   if(Date.now()>until){setStep({from:step.from,phase:'failed',note:`${step.from.label} did not finish sending your data in time.`});return;}
+   if(Date.now()>until){setStep({from:step.from,phase:'failed',note:tr('settings.didNotFinishSendingYour', { label: String(step.from.label) })});return;}
    if(x.result==='wait'){setStep(s=>s&&s.phase!=='waiting'?{...s,phase:'waiting'}:s);again(3000);return;}
-   if(++tries>=4){setStep({from:step.from,phase:'failed',note:`${step.from.label} could not be reached. Keep Girru open there and try again.`});return;}
+   if(++tries>=4){setStep({from:step.from,phase:'failed',note:tr('settings.couldNotBeReachedKeep', { label: String(step.from.label) })});return;}
    again(5000);
   };
   void go();
@@ -123,15 +124,15 @@ export function JoinBring({client}:{client:SessionClient}){
  },[step?.phase,step?.from.deviceId,client]);
  if(unlock)return <UnlockSheet client={client} onClose={()=>setUnlock(false)}/>;
  if(!step)return null;
- if(step.phase==='failed')return <Sheet title="Your data did not come over" onClose={()=>setStep(null)} actions={<><button type="button" onClick={()=>setStep(null)}>Not now</button><button type="button" onClick={()=>{setStep(null);setUnlock(true);}}>Use your recovery key…</button><button type="button" className="primary" onClick={()=>setStep({from:step.from,phase:'bringing'})}>Try again</button></>}>
-  <p>{step.note}</p><p className="fine-print">Nothing changed on this computer. You can also bring it later from Settings › Backups on {step.from.label}.</p>
+ if(step.phase==='failed')return <Sheet title={tr('settings.yourDataDidNotCome')} onClose={()=>setStep(null)} actions={<><button type="button" onClick={()=>setStep(null)}>{tr('settings.notNow')}</button><button type="button" onClick={()=>{setStep(null);setUnlock(true);}}>{tr('settings.useYourRecoveryKey')}</button><button type="button" className="primary" onClick={()=>setStep({from:step.from,phase:'bringing'})}>{tr('settings.tryAgain')}</button></>}>
+  <p>{step.note}</p><p className="fine-print">{trn('settings.nothingChangedOnThisComputer', { label: step.from.label })}</p>
  </Sheet>;
- if(step.phase==='restarting')return <Sheet title="Your data is here" onClose={()=>{}}>
-  <p>{`Agents, projects, memory and chats from ${step.from.label}. Girru puts them in place and starts again once; then you sign in again.`}</p>
-  <p className="fine-print">{step.note||'Local AI models and folder access stay per computer; Girru asks for them when needed.'}</p>
+ if(step.phase==='restarting')return <Sheet title={tr('settings.yourDataIsHere')} onClose={()=>{}}>
+  <p>{trn('settings.agentsProjectsMemoryAndChats', { label: String(step.from.label) })}</p>
+  <p className="fine-print">{step.note||tr('settings.localAiModelsAndFolder')}</p>
  </Sheet>;
- return <Sheet title="Bringing your data…" onClose={()=>{}}>
-  <p role="status">{step.phase==='waiting'?`Waiting for ${step.from.label}. Pick this computer’s number there or on your phone; then it sends its newest data first.`:`From ${step.from.label}. Girru restarts once at the end.`}</p>
+ return <Sheet title={tr('settings.bringingYourData')} onClose={()=>{}}>
+  <p role="status">{step.phase==='waiting'?tr('settings.waitingForPickThisComputer', { label: String(step.from.label) }):tr('settings.fromGirruRestartsOnceAt', { label: String(step.from.label) })}</p>
  </Sheet>;
 }
 
@@ -144,11 +145,11 @@ const clock=(iso:string|null)=>{if(!iso)return '';const d=new Date(iso);return N
  */
 export function MoveWorkSheet({computer,lastSyncAt,unreachable,busy,onMove,onNotNow}:{computer:string;lastSyncAt:string|null;unreachable:boolean;busy:boolean;onMove:(force:boolean)=>void;onNotNow:()=>void}){
  const at=clock(lastSyncAt),since=lastSyncAt?lower(backupWhen(lastSyncAt)):'';
- return <Sheet title={`Girru is open on ${computer}`} onClose={onNotNow} actions={<><button type="button" disabled={busy} onClick={onNotNow}>Not now</button>
-  <button type="button" className="primary" disabled={busy} onClick={()=>onMove(unreachable)}>{busy?'Moving…':unreachable?(at?`Use the sync from ${at} and work here`:'Use the last sync and work here'):'Move work here'}</button></>}>
+ return <Sheet title={tr('settings.girruIsOpenOn', { computer: String(computer) })} onClose={onNotNow} actions={<><button type="button" disabled={busy} onClick={onNotNow}>{tr('settings.notNow')}</button>
+  <button type="button" className="primary" disabled={busy} onClick={()=>onMove(unreachable)}>{busy?tr('settings.moving'):unreachable?(at?tr('settings.useTheSyncFromAnd', { at: String(at) }):tr('settings.useTheLastSyncAnd')):tr('settings.moveWorkHere')}</button></>}>
   {unreachable
-   ?<p>{`${computer} is off or does not answer. You can work here with its last sync${since?` (${since})`:''}; anything changed there since then stays on ${computer}.`}</p>
-   :<p>{`${since?`Its last sync was ${since}. `:''}Move your work here? ${computer} sends its newest data first, then this computer brings it.`}</p>}
-  <p className="fine-print">Not now: this computer works on its own and does not sync until you move work here.</p>
+   ?<p>{trn('settings.isOffOrDoesNot', { computer: String(computer), value: String(since?` (${since})`:''), computer2: String(computer) })}</p>
+   :<p>{trn('settings.moveYourWorkHereSends', { value: String(since?`Its last sync was ${since}. `:''), computer: String(computer) })}</p>}
+  <p className="fine-print">{tr('settings.notNowThisComputerWorks')}</p>
  </Sheet>;
 }

@@ -12,17 +12,18 @@ import { chatQuestionsPath } from './memory-trust-contract.js';
 import type { OpenQuestion } from './memory-trust-contract.js';
 import { UiIcon } from './ui-icons';
 import type { UiIconName } from './ui-icons';
+import { tr } from './i18n';
 
 type Choice = 'approve' | 'reject' | 'keep_new' | 'keep_old';
 /** The card's words and its two choices (the primary one last). Null: decided only in Approvals. */
 export function questionCard(i: ReviewItem): { icon: UiIconName; title: string; choices: readonly [[Choice, string], [Choice, string]] | null } {
   const s = i.summary, c = s?.counts;
-  if (i.kind === 'conflict') return { icon: 'diff', title: 'This changes something Girru already knows', choices: [['keep_old', 'Keep the old one'], ['keep_new', 'Use the new one']] };
+  if (i.kind === 'conflict') return { icon: 'diff', title: tr('chat.thisChangesSomethingGirruAlready'), choices: [['keep_old', tr('chat.keepTheOldOne')], ['keep_new', tr('chat.useTheNewOne')]] };
   const single = !!c && c.add + c.update + c.delete === 1;
-  const title = !single ? 'Change several memories?' : c!.add ? 'Remember this?' : c!.update ? 'Change this memory?' : 'Forget this memory?';
+  const title = !single ? tr('chat.changeSeveralMemories') : c!.add ? tr('chat.rememberThis') : c!.update ? tr('chat.changeThisMemory') : tr('chat.forgetThisMemory');
   // Several changes need "I read every change", and a sensitive topic is never decided in one click: Approvals.
   const quick = single && !s?.reasons.includes(SPECIAL_CATEGORY);
-  return { icon: c?.add && single ? 'brain' : 'sparkle', title, choices: quick ? [['reject', 'Reject'], ['approve', c!.add ? 'Remember' : c!.update ? 'Change it' : 'Forget it']] : null };
+  return { icon: c?.add && single ? 'brain' : 'sparkle', title, choices: quick ? [['reject', tr('chat.reject')], ['approve', c!.add ? tr('chat.remember') : c!.update ? tr('chat.changeIt') : tr('chat.forgetIt')]] : null };
 }
 
 export function ChatMemoryQuestions({ client, conversationId, active, refresh = 0, skip, onOpen, onChanged }: {
@@ -56,12 +57,12 @@ export function ChatMemoryQuestions({ client, conversationId, active, refresh = 
     setBusy(key);
     try { await c.choose(key, choice); } finally { setBusy(null); }
   };
-  const open = onOpen ? (item: string) => <button type="button" className="link-button" title="See it with every other memory question" onClick={() => onOpen(item)}>Open in Approvals</button> : null;
-  return <div className="chat-memory-questions" role="group" aria-label="Memory questions from this chat">
+  const open = onOpen ? (item: string) => <button type="button" className="link-button" title={tr('chat.seeItWithEveryOther')} onClick={() => onOpen(item)}>{tr('chat.openInApprovals')}</button> : null;
+  return <div className="chat-memory-questions" role="group" aria-label={tr('chat.memoryQuestionsFromThisChat')}>
     {items.map(i => {
       const card = questionCard(i), text = s.texts[i.key];
       return <section key={i.key} className="memory-proposal memory-question" data-status="pending" aria-label={card.title}>
-        <span title="A memory question from this chat"><UiIcon name={card.icon} size={13}/></span>
+        <span title={tr('chat.aMemoryQuestionFromThis')}><UiIcon name={card.icon} size={13}/></span>
         <span className="card-suggestion-text"><span className="card-suggestion-label">{card.title} · {c.where(i.drawerId)}</span>
           <span className="memory-proposal-text" dir="auto">{text ?? '…'}</span>
           {open?.(i.key)}</span>
@@ -71,9 +72,9 @@ export function ChatMemoryQuestions({ client, conversationId, active, refresh = 
         </span>}
       </section>;
     })}
-    {asked.map(q => <section key={q.id} className="memory-proposal memory-question" data-status="pending" aria-label="A question for you">
-      <span title="The agent asked this once and waits for your answer"><UiIcon name="message" size={13}/></span>
-      <span className="card-suggestion-text"><span className="card-suggestion-label">A question for you · answer here in the chat</span>
+    {asked.map(q => <section key={q.id} className="memory-proposal memory-question" data-status="pending" aria-label={tr('chat.aQuestionForYou')}>
+      <span title={tr('chat.theAgentAskedThisOnce')}><UiIcon name="message" size={13}/></span>
+      <span className="card-suggestion-text"><span className="card-suggestion-label">{tr('chat.aQuestionForYouAnswer')}</span>
         <span className="memory-proposal-text" dir="auto">{q.question}</span>
         {open?.(`q:${q.id}`)}</span>
     </section>)}

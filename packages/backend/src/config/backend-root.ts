@@ -6,6 +6,7 @@
  * the working folder is the data folder's parent.
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { dataPath } from './data-root.js';
 import { fileURLToPath } from 'node:url';
@@ -36,4 +37,61 @@ export function installedAppDir(id: string): string | null {
   try { names = fs.readdirSync(installedAppsRoot()); } catch { return null; }
   const name = names.find((n) => n === id && !n.startsWith('.'));
   return name ? path.join(installedAppsRoot(), name) : null;
+}
+
+const foldCase = (x: string): string => (process.platform === 'darwin' || process.platform === 'win32' ? x.toLowerCase() : x);
+/** The real path of `p`; for a path that does not exist yet, its nearest existing parent resolved plus the rest. */
+function realOrNearest(p: string): string {
+  let cur = path.resolve(p);
+  const rest: string[] = [];
+  for (;;) {
+    try { return path.join(fs.realpathSync(cur), ...rest); } catch { /* walk up */ }
+    const parent = path.dirname(cur);
+    if (parent === cur) return path.resolve(p);
+    rest.unshift(path.basename(cur));
+    cur = parent;
+  }
+}
+function within(child: string, parent: string): boolean {
+  const c = foldCase(child), d = foldCase(parent);
+  if (c === d) return true;
+  const rel = path.relative(d, c);
+  return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
+/**
+ * The source folder of the running Girru program: GIRRU_APP_ROOT (absolute) when set, else the git checkout that
+ * holds the backend (a dev run from source), else the installed payload folder (the backend's parent).
+ * Agents must never change files here: the program would break while it runs.
+ */
+export function appSourceRoot(): string {
+  const env = (process.env.GIRRU_APP_ROOT ?? '').trim();
+  if (env && path.isAbsolute(env)) return path.resolve(env);
+  let cur = BACKEND_ROOT;
+  for (;;) {
+    if (fs.existsSync(path.join(cur, '.git'))) return cur;
+    const parent = path.dirname(cur);
+    if (parent === cur) break;
+    cur = parent;
+  }
+  return path.dirname(BACKEND_ROOT);
+}
+
+/** True when `p` is inside the running program's source folder, or holds it (links followed on both sides). */
+export function overlapsRunningApp(p: string): boolean {
+  if (typeof p !== 'string' || !p || p.includes('\0')) return false;
+  const app = realOrNearest(appSourceRoot());
+  const target = realOrNearest(p);
+  return within(target, app) || within(app, target);
+}
+
+/** True when `p` is `parent` or inside it (links followed on both sides). */
+export function isWithinFolder(p: string, parent: string): boolean {
+  return within(realOrNearest(p), realOrNearest(parent));
+}
+
+/** Where task copies (git worktrees) of the program's own checkout are made: GIRRU_WORKTREES_DIR (absolute) or ~/.girru/worktrees. */
+export function worktreesRoot(): string {
+  const env = (process.env.GIRRU_WORKTREES_DIR ?? '').trim();
+  return env && path.isAbsolute(env) ? path.resolve(env) : path.join(os.homedir(), '.girru', 'worktrees');
 }

@@ -110,7 +110,7 @@ test('requires_approval comes only from the target agent setting', async () => {
 
 test('a task with no recorded origin (not created by the owner) fails closed to the default set', async () => {
   const forged = await quietly(() => orchestrator.createTask({ title: 'f', description: 'f' }));
-  assert.deepEqual((await effective('d-child', forged.id)), ['memory_search']);
+  assert.deepEqual((await effective('d-child', forged.id)), ['memory_search']); // CODEX-READ-01: read is a default for real profiles, never for an unknown principal
   assert.ok((await effective('d-child', forged.id)).every((t) => grants.DEFAULT_AGENT_TOOLS.includes(t)));
   // task_create without a calling agent: no spawner -> fail closed too.
   const res = await quietly(() => taskCreateTool.execute({ title: 'n', description: 'n', assigned_to: 'd-child' }, { workspaceDir: dir }));

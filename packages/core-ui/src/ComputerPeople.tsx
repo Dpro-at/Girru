@@ -4,6 +4,7 @@ import {call, computerAccountWords} from './ComputerJoin';
 import {QrImage} from './PhonePairing';
 import {Avatar, Sheet} from './desktop-ui';
 import {UiIcon} from './ui-icons';
+import { tr, trn } from './i18n';
 
 /**
  * People (CP17): your fixed Girru ID and nickname, adding a person by either one with a code
@@ -26,21 +27,21 @@ export const personName = (p: Person) => p.nickname ?? p.publicId;
 export const personOnline = (p: LinkedPerson) => p.computers.some(c => c.presence === 'online' && !c.viaGoogle);
 
 export function peopleWords(code: string) {
-  const words: Record<string, string> = {
-    account_people_nickname_invalid: 'Use 3–24 letters, numbers, dots or dashes.',
-    account_people_nickname_taken: 'Someone already uses that nickname.',
-    account_people_wait: 'Too many tries. Wait a few minutes and try again.',
-    account_people_unavailable: 'Nobody with that nickname or ID can be added.',
-    account_people_linked: 'You already work with this person.',
-    account_people_request_waiting: 'This person already asked to work with you: answer it under Needs you.',
-    account_people_code_changed: 'The code changed. Compare the new code and try again.',
-    account_people_capacity: 'You have too many open requests. Wait for some to finish.',
-    account_sign_in_required: 'Sign in to your Girru account first.',
-    account_people_offline: 'None of their computers is on right now. Try again when one is open.',
-    account_people_task_text: 'Write the task in 1 to 4000 characters.',
-    account_people_task_start: 'The task could not start here. Try again.',
+  const words: Record<string, () => string> = {
+    account_people_nickname_invalid: () => tr('computer-people.nicknameInvalid'),
+    account_people_nickname_taken: () => tr('computer-people.nicknameTaken'),
+    account_people_wait: () => tr('computer-people.tooManyTries'),
+    account_people_unavailable: () => tr('computer-people.nobodyCanBeAdded'),
+    account_people_linked: () => tr('computer-people.alreadyWorkWithPerson'),
+    account_people_request_waiting: () => tr('computer-people.personAlreadyAsked'),
+    account_people_code_changed: () => tr('computer-people.codeChanged'),
+    account_people_capacity: () => tr('computer-people.tooManyOpenRequests'),
+    account_sign_in_required: () => tr('computer-people.signInFirst'),
+    account_people_offline: () => tr('computer-people.noComputerOn'),
+    account_people_task_text: () => tr('computer-people.taskLength'),
+    account_people_task_start: () => tr('computer-people.taskCouldNotStart'),
   };
-  return words[code] ?? 'That did not work. Try again.';
+  return Object.hasOwn(words, code) ? words[code]() : tr('computer-people.thatDidNotWork');
 }
 
 /** Reads your ID, people and requests every few seconds while the Computers page is shown. */
@@ -69,14 +70,14 @@ export function YouOnGirru({client, me, onAdd, onChanged, onSettings}: {client: 
     catch (e) { setNotice(peopleWords((e as Error).message)); }
   };
   const copy = () => { void navigator.clipboard?.writeText(me.publicId).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }).catch(() => {}); };
-  return <section className="people-you" aria-label="You on Girru">
-    <span className="people-you-head"><b>You on Girru</b><button type="button" onClick={onAdd} title="Add a person (⌘⇧N)"><UiIcon name="user-plus" size={14}/>Add</button></span>
-    <span className="people-you-row"><small>Nickname</small>
-      {editing === null ? <><span className="people-id">{me.nickname ?? 'None yet'}</span><button type="button" onClick={() => setEditing(me.nickname ?? '')}>{me.nickname ? 'Change' : 'Choose…'}</button></>
-        : <><input autoFocus aria-label="Nickname" maxLength={24} value={editing} placeholder="letters and numbers" onChange={e => setEditing(e.target.value.toLowerCase())} onKeyDown={e => { if (e.key === 'Enter') void save(); else if (e.key === 'Escape') setEditing(null); }}/><button type="button" className="primary" onClick={() => void save()}>Save</button></>}
+  return <section className="people-you" aria-label={tr('computer-people.youOnGirru')}>
+    <span className="people-you-head"><b>{tr('computer-people.youOnGirru')}</b><button type="button" onClick={onAdd} title={tr('computer-people.addAPersonN')}><UiIcon name="user-plus" size={14}/>{tr('computer-people.add')}</button></span>
+    <span className="people-you-row"><small>{tr('computer-people.nickname')}</small>
+      {editing === null ? <><span className="people-id">{me.nickname ?? tr('computer-people.noneYet')}</span><button type="button" onClick={() => setEditing(me.nickname ?? '')}>{me.nickname ? tr('computer-people.change') : tr('computer-people.choose')}</button></>
+        : <><input autoFocus aria-label={tr('computer-people.nickname')} maxLength={24} value={editing} placeholder={tr('computer-people.lettersAndNumbers')} onChange={e => setEditing(e.target.value.toLowerCase())} onKeyDown={e => { if (e.key === 'Enter') void save(); else if (e.key === 'Escape') setEditing(null); }}/><button type="button" className="primary" onClick={() => void save()}>{tr('computer-people.save')}</button></>}
     </span>
-    <span className="people-you-row"><small>Your ID</small><span className="people-id">{me.publicId}</span><button type="button" onClick={copy} title="Copy your ID"><UiIcon name="copy" size={13}/>{copied ? 'Copied' : 'Copy'}</button></span>
-    <small className="fine-print">Give either one to a person you work with. Nobody is added without your OK.</small>
+    <span className="people-you-row"><small>{tr('computer-people.yourId')}</small><span className="people-id">{me.publicId}</span><button type="button" onClick={copy} title={tr('computer-people.copyYourId')}><UiIcon name="copy" size={13}/>{copied ? tr('computer-people.copied') : tr('computer-people.copy')}</button></span>
+    <small className="fine-print">{tr('computer-people.giveEitherOneToA')}</small>
     {me.confirmed === false && <ConfirmThisComputer client={client} twoFactor={!!me.twoFactor} onDone={onChanged} onSettings={onSettings}/>}
     {notice && <p role="status" className="fine-print">{notice}</p>}
   </section>;
@@ -90,7 +91,7 @@ export function AddPersonSheet({client, outgoing, onClose, onChanged}: {client: 
   const find = async () => {
     if (!query.trim()) return;
     setBusy(true); setNotice(''); setFound(null);
-    try { const r = await people(client, {action: 'find', query: query.trim()}); if (r.found) setFound(r); else setNotice('Nobody with that nickname or ID. Check it with the person.'); }
+    try { const r = await people(client, {action: 'find', query: query.trim()}); if (r.found) setFound(r); else setNotice(tr('computer-people.nobodyWithThatNicknameOr')); }
     catch (e) { setNotice(peopleWords((e as Error).message)); } finally { setBusy(false); }
   };
   const ask = async () => {
@@ -99,15 +100,15 @@ export function AddPersonSheet({client, outgoing, onClose, onChanged}: {client: 
     try { const r = await people(client, {action: 'request', publicId: found.person.publicId}); setSentId(r.linkId); onChanged(); }
     catch (e) { setNotice(peopleWords((e as Error).message)); } finally { setBusy(false); }
   };
-  return <Sheet title="Add a person" onClose={onClose} actions={<button type="button" onClick={onClose}>{sent ? 'Done' : 'Cancel'}</button>}>
-    {!sentId && <span className="people-find"><input autoFocus aria-label="Nickname or ID" placeholder="Nickname or ID (GR-…)" maxLength={40} value={query} onChange={e => { setQuery(e.target.value); setFound(null); }} onKeyDown={e => { if (e.key === 'Enter') void find(); }}/><button type="button" className={found ? undefined : 'primary'} disabled={busy || !query.trim()} onClick={() => void find()}>Find</button></span>}
+  return <Sheet title={tr('computer-people.addAPerson')} onClose={onClose} actions={<button type="button" onClick={onClose}>{sent ? tr('computer-people.done') : tr('computer-people.cancel')}</button>}>
+    {!sentId && <span className="people-find"><input autoFocus aria-label={tr('computer-people.nicknameOrId')} placeholder={tr('computer-people.nicknameOrIdGr')} maxLength={40} value={query} onChange={e => { setQuery(e.target.value); setFound(null); }} onKeyDown={e => { if (e.key === 'Enter') void find(); }}/><button type="button" className={found ? undefined : 'primary'} disabled={busy || !query.trim()} onClick={() => void find()}>{tr('computer-people.find')}</button></span>}
     {found && <span className="people-person"><Avatar person name={personName(found.person)} size={28}/><span><b>{personName(found.person)}</b><small>{found.person.publicId}</small></span>
-      {found.linked ? <span className="people-pill">Already added</span> : sentId ? <span className="people-pill warn">Waiting for {personName(found.person)}</span> : <button type="button" className="primary" disabled={busy} onClick={() => void ask()}>Add</button>}
+      {found.linked ? <span className="people-pill">{tr('computer-people.alreadyAdded')}</span> : sentId ? <span className="people-pill warn">{trn('computer-people.waitingFor', { personName: personName(found.person) })}</span> : <button type="button" className="primary" disabled={busy} onClick={() => void ask()}>{tr('computer-people.add')}</button>}
     </span>}
-    {sent && found && <><div className="people-code" aria-label="Code">{sent.code.slice(0, 4)} {sent.code.slice(4)}</div>
-      <p className="fine-print">Read this code to {personName(found.person)} (call or chat). It changes every 90 seconds. When they see the same code and press Yes, you are linked.</p></>}
-    {sentId && !sent && <p role="status" className="fine-print">Done: {found ? personName(found.person) : 'the person'} answered. Look under People.</p>}
-    {!found && !sentId && <p className="fine-print">Type the person’s nickname or ID exactly. Nobody can list people.</p>}
+    {sent && found && <><div className="people-code" aria-label={tr('computer-people.code')}>{sent.code.slice(0, 4)} {sent.code.slice(4)}</div>
+      <p className="fine-print">{trn('computer-people.readThisCodeToCall', { personName: personName(found.person) })}</p></>}
+    {sentId && !sent && <p role="status" className="fine-print">{tr('computer-people.done2')} {found ? personName(found.person) : tr('computer-people.thePerson')} {tr('computer-people.answeredLookUnderPeople')}</p>}
+    {!found && !sentId && <p className="fine-print">{tr('computer-people.typeThePersonSNickname')}</p>}
     {notice && <p role="status" className="fine-print">{notice}</p>}
   </Sheet>;
 }
@@ -119,16 +120,16 @@ export function PeopleRequests({client, incoming, onChanged}: {client: SessionCl
   const act = async (body: Record<string, unknown>, done: string) => {
     try { await people(client, body); setNotice(done); onChanged(); } catch (e) { setNotice(peopleWords((e as Error).message)); }
   };
-  return <div className="computer-list" role="list" aria-label="People who want to work with you">
+  return <div className="computer-list" role="list" aria-label={tr('computer-people.peopleWhoWantToWork')}>
     {incoming.map(r => <div key={r.linkId} className="computer-task people-request" role="listitem">
       <Avatar person name={personName(r.person)} size={28}/>
-      <span className="computer-task-text"><b>{personName(r.person)} wants to work with you</b><small>{r.person.publicId} · only tasks are shared</small>
-        <span className="people-code" aria-label="Code">{r.code.slice(0, 4)} {r.code.slice(4)}</span>
-        <small>Is it the same code {personName(r.person)} reads to you? It changes every 90 seconds.</small></span>
+      <span className="computer-task-text"><b>{trn('computer-people.wantsToWorkWithYou', { personName: personName(r.person) })}</b><small>{trn('computer-people.onlyTasksAreShared', { publicId: r.person.publicId })}</small>
+        <span className="people-code" aria-label={tr('computer-people.code')}>{r.code.slice(0, 4)} {r.code.slice(4)}</span>
+        <small>{trn('computer-people.isItTheSameCode', { personName: personName(r.person) })}</small></span>
       <span className="computer-task-actions">
-        <button type="button" className="primary" onClick={() => void act({action: 'accept', linkId: r.linkId, code: r.code, confirmed: true}, `${personName(r.person)} is added.`)}>Same code, add</button>
-        <button type="button" onClick={() => void act({action: 'decline', linkId: r.linkId, block: false}, 'Not added.')}>Not now</button>
-        <button type="button" className="danger-text" onClick={() => void act({action: 'decline', linkId: r.linkId, block: true}, `${personName(r.person)} can no longer find you.`)}>Block</button>
+        <button type="button" className="primary" onClick={() => void act({action: 'accept', linkId: r.linkId, code: r.code, confirmed: true}, tr('computer-people.isAdded', { personName: personName(r.person) }))}>{tr('computer-people.sameCodeAdd')}</button>
+        <button type="button" onClick={() => void act({action: 'decline', linkId: r.linkId, block: false}, tr('computer-people.notAdded'))}>{tr('computer-people.notNow')}</button>
+        <button type="button" className="danger-text" onClick={() => void act({action: 'decline', linkId: r.linkId, block: true}, tr('computer-people.canNoLongerFindYou', { personName: personName(r.person) }))}>{tr('computer-people.block')}</button>
       </span>
     </div>)}
     {notice && <p role="status" className="fine-print">{notice}</p>}
@@ -139,23 +140,23 @@ export function PeopleRequests({client, incoming, onChanged}: {client: SessionCl
 export function PersonPage({person, tasks, onOpenChat}: {person: LinkedPerson; tasks: PersonTask[]; onOpenChat: (id: string) => void}) {
   const name = personName(person.person), mine = tasks.filter(t => t.linkId === person.linkId);
   return <>
-    <section aria-label="Tasks"><p className="section-label">Tasks</p>
-      {mine.length ? <div className="computer-list" role="list">{mine.map(t => <PersonTaskRow key={t.direction + t.id} task={t} name={name} onOpenChat={onOpenChat}/>)}</div> : <p className="fine-print">No task yet. Send one: it waits for {name}'s OK, then the answer shows here.</p>}
+    <section aria-label={tr('computer-people.tasks')}><p className="section-label">{tr('computer-people.tasks')}</p>
+      {mine.length ? <div className="computer-list" role="list">{mine.map(t => <PersonTaskRow key={t.direction + t.id} task={t} name={name} onOpenChat={onOpenChat}/>)}</div> : <p className="fine-print">{trn('computer-people.noTaskYetSendOne', { name: name })}</p>}
     </section>
-    <p className="fine-print">Only tasks are shared with {personName(person.person)}: never agents, settings, memory, chats or backups. A task from them always waits for your OK.</p>
+    <p className="fine-print">{trn('computer-people.onlyTasksAreSharedWith', { personName: personName(person.person) })}</p>
   </>;
 }
 
 const taskWords = (t: PersonTask, name: string) => t.direction === 'out'
-  ? {waiting: `Waits for ${name}'s OK`, running: `Running on ${name}'s computer`, review: `Running on ${name}'s computer`, done: 'Done', declined: `${name} said no`, failed: 'Did not finish'}[t.state]
-  : {waiting: 'Waits for your OK', running: 'Running here', review: 'Answer ready: check it, then send', done: 'Done · answer sent', declined: 'You said no', failed: 'Did not finish · they were told'}[t.state];
+  ? {waiting: tr('computer-people.waitsForTheirOk', { name }), running: tr('computer-people.runningOnTheirComputer', { name }), review: tr('computer-people.runningOnTheirComputer', { name }), done: tr('computer-people.taskDone'), declined: tr('computer-people.theySaidNo', { name }), failed: tr('computer-people.didNotFinish')}[t.state]
+  : {waiting: tr('computer-people.waitsForYourOk'), running: tr('computer-people.runningHere'), review: tr('computer-people.answerReady'), done: tr('computer-people.doneAnswerSent'), declined: tr('computer-people.youSaidNo'), failed: tr('computer-people.didNotFinishTheyWereTold')}[t.state];
 
 function PersonTaskRow({task, name, onOpenChat}: {task: PersonTask; name: string; onOpenChat: (id: string) => void}) {
   return <div className="computer-task" role="listitem">
     <UiIcon name={task.state === 'done' ? 'check' : task.direction === 'in' ? 'inbox' : 'send'} size={15}/>
-    <span className="computer-task-text"><b>{task.text.split('\n')[0].slice(0, 120)}</b><small>{taskWords(task, name)} · {task.direction === 'out' ? `sent to ${name}` : `from ${name}`}</small>
+    <span className="computer-task-text"><b>{task.text.split('\n')[0].slice(0, 120)}</b><small>{taskWords(task, name)} · {task.direction === 'out' ? tr('computer-people.sentTo', { name: String(name) }) : tr('computer-people.fromName', { name: String(name) })}</small>
       {task.direction === 'out' && task.answer && <span className="computer-task-answer"><pre dir="auto">{task.answer}</pre></span>}</span>
-    <span className="computer-task-actions">{task.direction === 'in' && task.sessionId && <button type="button" onClick={() => onOpenChat(task.sessionId!)}>Open its chat</button>}</span>
+    <span className="computer-task-actions">{task.direction === 'in' && task.sessionId && <button type="button" onClick={() => onOpenChat(task.sessionId!)}>{tr('computer-people.openItsChat')}</button>}</span>
   </div>;
 }
 
@@ -168,9 +169,9 @@ export function SendToPersonSheet({client, person, onClose, onSent}: {client: Se
     try { const r = await people(client, {action: 'send', linkId: person.linkId, text: text.trim()}); onSent(`Sent to ${name}. It waits for their OK.`); onClose(); }
     catch (e) { setNotice(peopleWords((e as Error).message)); } finally { setBusy(false); }
   };
-  return <Sheet title={`Send a task to ${name}`} onClose={onClose} actions={<><button type="button" onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={busy || !text.trim() || text.length > 4000} onClick={() => void send()}>Send</button></>}>
-    <label className="phone-field"><span>The task</span><textarea autoFocus rows={6} maxLength={4000} value={text} onChange={e => setText(e.target.value)} placeholder="What should they do, and what should the answer say?" onKeyDown={e => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && text.trim()) void send(); }}/></label>
-    <p className="fine-print">Runs on: {name}{on ? '' : ' (not on right now)'}. It waits for their OK and runs with their own agent. Only the text goes, only the answer comes back.</p>
+  return <Sheet title={tr('computer-people.sendATaskTo', { name: String(name) })} onClose={onClose} actions={<><button type="button" onClick={onClose}>{tr('computer-people.cancel')}</button><button type="button" className="primary" disabled={busy || !text.trim() || text.length > 4000} onClick={() => void send()}>{tr('computer-people.send')}</button></>}>
+    <label className="phone-field"><span>{tr('computer-people.theTask')}</span><textarea autoFocus rows={6} maxLength={4000} value={text} onChange={e => setText(e.target.value)} placeholder={tr('computer-people.whatShouldTheyDoAnd')} onKeyDown={e => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && text.trim()) void send(); }}/></label>
+    <p className="fine-print">{trn('computer-people.runsOn', { name: name })}{on ? '' : tr('computer-people.notOnRightNow')}{tr('computer-people.itWaitsForTheirOk')}</p>
     {notice && <p role="status" className="fine-print">{notice}</p>}
   </Sheet>;
 }
@@ -182,17 +183,17 @@ export function IncomingPersonTasks({client, tasks, onChanged, onOpenChat}: {cli
   if (!waiting.length && !review.length) return notice ? <p role="status" className="fine-print">{notice}</p> : null;
   const act = async (t: PersonTask, allow: boolean) => {
     setBusy(t.id);
-    try { const r = await people(client, allow ? {action: 'allow', taskId: t.id, confirmed: true} : {action: 'decline-task', taskId: t.id}); setNotice(allow ? 'Started in a new chat.' : `${t.person.name} is told you said no.`); onChanged(); if (allow && r.sessionId) onOpenChat(r.sessionId); }
+    try { const r = await people(client, allow ? {action: 'allow', taskId: t.id, confirmed: true} : {action: 'decline-task', taskId: t.id}); setNotice(allow ? tr('computer-people.startedInANewChat') : tr('computer-people.isToldYouSaidNo', { name: String(t.person.name) })); onChanged(); if (allow && r.sessionId) onOpenChat(r.sessionId); }
     catch (e) { setNotice(peopleWords((e as Error).message)); } finally { setBusy(''); }
   };
-  return <div className="computer-list" role="list" aria-label="Tasks from people">
+  return <div className="computer-list" role="list" aria-label={tr('computer-people.tasksFromPeople')}>
     {review.map(t => <AnswerReview key={t.id} client={client} task={t} onChanged={onChanged} onOpenChat={onOpenChat} onNotice={setNotice}/>)}
     {waiting.map(t => <div key={t.id} className="computer-task people-request" role="listitem">
       <Avatar person name={t.person.name} size={28}/>
       <span className="computer-task-text"><b>{t.person.name} asks: {t.text.split('\n')[0].slice(0, 120)}</b>
         {t.text.length > 120 || t.text.includes('\n') ? <span className="computer-task-answer"><pre dir="auto">{t.text}</pre></span> : null}
-        <small>Runs here in a new chat with your agent, and asks you before any change. Only its answer goes back.</small></span>
-      <span className="computer-task-actions"><button type="button" className="primary" disabled={busy === t.id} onClick={() => void act(t, true)}>Allow</button><button type="button" disabled={busy === t.id} onClick={() => void act(t, false)}>Decline</button></span>
+        <small>{tr('computer-people.runsHereInANew')}</small></span>
+      <span className="computer-task-actions"><button type="button" className="primary" disabled={busy === t.id} onClick={() => void act(t, true)}>{tr('computer-people.allow')}</button><button type="button" disabled={busy === t.id} onClick={() => void act(t, false)}>{tr('computer-people.decline')}</button></span>
     </div>)}
     {notice && <p role="status" className="fine-print">{notice}</p>}
   </div>;
@@ -208,10 +209,10 @@ function AnswerReview({client, task, onChanged, onOpenChat, onNotice}: {client: 
   };
   return <div className="computer-task people-request" role="listitem">
     <Avatar person name={task.person.name} size={28}/>
-    <span className="computer-task-text"><b>Answer for {task.person.name}: {task.text.split('\n')[0].slice(0, 80)}</b>
-      <textarea aria-label="Answer" className="people-answer" rows={5} maxLength={8000} value={text} onChange={e => setText(e.target.value)} placeholder="Write what they should get back"/>
-      <small>Only this text goes to {task.person.name}. Check it holds nothing private.</small></span>
-    <span className="computer-task-actions"><button type="button" className="primary" disabled={busy || !text.trim()} onClick={() => void act(true)}>Send answer</button>{task.sessionId && <button type="button" onClick={() => onOpenChat(task.sessionId!)}>Open its chat</button>}<button type="button" disabled={busy} onClick={() => void act(false)}>Don't send</button></span>
+    <span className="computer-task-text"><b>{trn('computer-people.answerFor', { name: task.person.name, slice: task.text.split('\n')[0].slice(0, 80) })}</b>
+      <textarea aria-label={tr('computer-people.answer')} className="people-answer" rows={5} maxLength={8000} value={text} onChange={e => setText(e.target.value)} placeholder={tr('computer-people.writeWhatTheyShouldGet')}/>
+      <small>{trn('computer-people.onlyThisTextGoesTo', { name: task.person.name })}</small></span>
+    <span className="computer-task-actions"><button type="button" className="primary" disabled={busy || !text.trim()} onClick={() => void act(true)}>{tr('computer-people.sendAnswer')}</button>{task.sessionId && <button type="button" onClick={() => onOpenChat(task.sessionId!)}>{tr('computer-people.openItsChat')}</button>}<button type="button" disabled={busy} onClick={() => void act(false)}>{tr('computer-people.donTSend')}</button></span>
   </div>;
 }
 
@@ -226,21 +227,21 @@ function ConfirmThisComputer({client, twoFactor, onDone, onSettings}: {client: S
   const confirm = async () => {
     setBusy(true); setNotice('');
     try { await call(client, '/api/computers/account/twofactor', {action: 'confirm', code: code.trim(), confirmed: true}); setCode(''); setOpen(false); onDone(); }
-    catch (e) { const c = (e as Error).message; setNotice(c === 'account_twofactor_code_wrong' ? 'That code was not right.' : c === 'account_twofactor_wait' ? 'Too many wrong codes. Wait 15 minutes.' : 'That did not work. Try again.'); }
+    catch (e) { const c = (e as Error).message; setNotice(c === 'account_twofactor_code_wrong' ? tr('computer-people.thatCodeWasNotRight') : c === 'account_twofactor_wait' ? tr('computer-people.tooManyWrongCodesWait') : tr('computer-people.thatDidNotWorkTry')); }
     finally { setBusy(false); }
   };
-  return <div className="people-confirm" role="group" aria-label="Confirm this computer">
+  return <div className="people-confirm" role="group" aria-label={tr('computer-people.confirmThisComputer')}>
     <UiIcon name="shield" size={13}/>
-    <span className="people-confirm-text" title="It was added by Google sign-in alone. Until you confirm it with your two-step code, people can't send it tasks or get tasks from it.">Not confirmed for people yet</span>
+    <span className="people-confirm-text" title={tr('computer-people.itWasAddedByGoogle')}>{tr('computer-people.notConfirmedForPeopleYet')}</span>
     {open && twoFactor
-      ? <><input aria-label="Two-step code" inputMode="numeric" maxLength={6} placeholder="Code" autoFocus value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} onKeyDown={e => { if (e.key === 'Enter' && code.length === 6) void confirm(); else if (e.key === 'Escape') setOpen(false); }}/><button type="button" className="primary" disabled={busy || code.length !== 6} onClick={() => void confirm()}>Confirm</button></>
-      : <button type="button" className="cp-link" title={twoFactor ? 'Type your two-step code' : 'Turn on two-step sign-in first'} onClick={() => twoFactor ? setOpen(true) : void startSetup()}>{twoFactor ? 'Confirm…' : 'Turn on two-step sign-in…'}</button>}
+      ? <><input aria-label={tr('computer-people.twoStepCode')} inputMode="numeric" maxLength={6} placeholder={tr('computer-people.code')} autoFocus value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} onKeyDown={e => { if (e.key === 'Enter' && code.length === 6) void confirm(); else if (e.key === 'Escape') setOpen(false); }}/><button type="button" className="primary" disabled={busy || code.length !== 6} onClick={() => void confirm()}>{tr('computer-people.confirm')}</button></>
+      : <button type="button" className="cp-link" title={twoFactor ? tr('computer-people.typeYourTwoStepCode') : tr('computer-people.turnOnTwoStepSign')} onClick={() => twoFactor ? setOpen(true) : void startSetup()}>{twoFactor ? tr('computer-people.confirm2') : tr('computer-people.turnOnTwoStepSign2')}</button>}
     {notice && !setup && <small role="status">{notice}</small>}
-    {setup && <Sheet title="Turn on two-step sign-in" onClose={() => { setSetup(null); setCode(''); }} actions={<><button type="button" onClick={() => { setSetup(null); setCode(''); }}>Cancel</button><button type="button" className="primary" disabled={busy || code.length !== 6} onClick={() => void enable()}>Turn on</button></>}>
-      <p>Scan this with your authenticator app, then type the 6-digit code it shows. It also confirms this computer.</p>
+    {setup && <Sheet title={tr('computer-people.turnOnTwoStepSign3')} onClose={() => { setSetup(null); setCode(''); }} actions={<><button type="button" onClick={() => { setSetup(null); setCode(''); }}>{tr('computer-people.cancel')}</button><button type="button" className="primary" disabled={busy || code.length !== 6} onClick={() => void enable()}>{tr('computer-people.turnOn')}</button></>}>
+      <p>{tr('computer-people.scanThisWithYourAuthenticator')}</p>
       <QrImage text={setup.uri}/>
-      <p className="fine-print">Can’t scan? Type this key: {setup.secret}</p>
-      <label className="phone-field"><span>Code</span><input autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} onKeyDown={e => { if (e.key === 'Enter' && code.length === 6) void enable(); }}/></label>
+      <p className="fine-print">{trn('computer-people.canTScanTypeThis', { secret: setup.secret })}</p>
+      <label className="phone-field"><span>{tr('computer-people.code')}</span><input autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} onKeyDown={e => { if (e.key === 'Enter' && code.length === 6) void enable(); }}/></label>
       {notice && <p role="status">{notice}</p>}
     </Sheet>}
   </div>;

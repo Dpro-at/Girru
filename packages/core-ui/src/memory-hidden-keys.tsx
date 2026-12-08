@@ -6,6 +6,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { UiIcon } from './ui-icons';
 import { WithSwatches } from './desktop-ui';
 import { drawerName } from './memory-store';
+import { tr, trn } from './i18n';
 
 const KEY = /\[SECRET:([a-z_]+):([a-z0-9]{6,32})\]|\[REDACTED:([a-z_]+)\]/g;
 
@@ -43,10 +44,10 @@ function KeyChip({ type, id, reveal }: { type: string; id: string | null; reveal
   const [busy, setBusy] = useState(false);
   const word = keyWord(type);
   if (shown !== null) return <span className="dk-key-chip dk-key-shown"><UiIcon name="lock" size={11}/><code dir="ltr">{shown}</code>
-    <button type="button" className="link-button" onClick={() => setShown(null)}>Hide</button></span>;
-  return <span className="dk-key-chip" title={id ? `Hidden ${word}: kept encrypted; agents never get it` : `Removed ${word}: it was not kept`}>
-    <UiIcon name="lock" size={11}/>Hidden: {word}
-    {id && reveal && <button type="button" className="link-button" disabled={busy} onClick={e => { e.stopPropagation(); setBusy(true); void reveal(id).then(v => { setBusy(false); if (v !== null) setShown(v); }); }}>Show</button>}
+    <button type="button" className="link-button" onClick={() => setShown(null)}>{tr('memory.hide')}</button></span>;
+  return <span className="dk-key-chip" title={id ? tr('memory.hiddenKeptEncryptedAgentsNever', { word: String(word) }) : tr('memory.removedItWasNotKept', { word: String(word) })}>
+    <UiIcon name="lock" size={11}/>{trn('memory.hidden', { word: word })}
+    {id && reveal && <button type="button" className="link-button" disabled={busy} onClick={e => { e.stopPropagation(); setBusy(true); void reveal(id).then(v => { setBusy(false); if (v !== null) setShown(v); }); }}>{tr('memory.show')}</button>}
   </span>;
 }
 
@@ -75,7 +76,7 @@ export class HiddenKeysController {
       const r = await this.client.request({ method: 'POST', path: '/api/memory/scopes/hidden-keys/answer', body: { answer, drawer } });
       if (r.status !== 200) { this.publish({ busy: false }); return false; }
       const moved = (r.body as { moved: number }).moved;
-      this.publish({ busy: false, drawers: this.state.drawers.filter(d => d.drawer !== drawer), done: answer === 'move' ? `Moved ${moved} to Connections › Saved keys. Agents may use them only with your approval.` : 'Kept hidden here.' });
+      this.publish({ busy: false, drawers: this.state.drawers.filter(d => d.drawer !== drawer), done: answer === 'move' ? tr('memory.hiddenKeysMovedToSavedKeys', { count: moved }) : tr('memory.keptHiddenHere') });
       return true;
     } catch { this.publish({ busy: false }); return false; }
   }
@@ -98,13 +99,13 @@ export function HiddenKeysQuestion({ c, onConnections, nameOf }: { c: HiddenKeys
   useEffect(() => { void c.load(); }, [c]);
   if (!s.drawers.length) return s.done ? <p className="dk-inline-ok" role="status">{s.done}</p> : null;
   const q = s.drawers[0];
-  const where = q.drawer === 'memory' ? 'your memories' : nameOf?.(q.drawer) ?? (q.drawer.startsWith('project:') ? drawerName(q.drawer).replace(/^Projects? · /, '') : drawerName(q.drawer));
-  return <article className="dk-question" aria-label="Hidden keys">
-    <h3><UiIcon name="lock" size={15}/>{q.count} {q.count === 1 ? 'key or login was' : 'keys and logins were'} hidden in {where}</h3>
-    <p>Found in {q.memories || q.count} {(q.memories || q.count) === 1 ? 'memory' : 'memories'}: {kindsLine(q.kinds)}. They are no longer shown or given to agents. Move them to Connections so agents can use them only with your approval.</p>
+  const where = q.drawer === 'memory' ? tr('memory.yourMemories') : nameOf?.(q.drawer) ?? (q.drawer.startsWith('project:') ? drawerName(q.drawer).replace(/^Projects? · /, '') : drawerName(q.drawer));
+  return <article className="dk-question" aria-label={tr('memory.hiddenKeys')}>
+    <h3><UiIcon name="lock" size={15}/>{q.count} {q.count === 1 ? tr('memory.keyOrLoginWas') : tr('memory.keysAndLoginsWere')} {trn('memory.hiddenIn', { where: where })}</h3>
+    <p>{tr('memory.foundIn')} {q.memories || q.count} {(q.memories || q.count) === 1 ? 'memory' : 'memories'}{trn('memory.theyAreNoLongerShown', { kindsLine: kindsLine(q.kinds) })}</p>
     <div className="actions">
-      <button type="button" disabled={s.busy} onClick={() => void c.answer(q.drawer, 'keep')}>Keep hidden here</button>
-      <button type="button" className="primary" disabled={s.busy} onClick={() => void c.answer(q.drawer, 'move').then(ok => { if (ok) onConnections?.(); })}>Move to Connections…</button>
+      <button type="button" disabled={s.busy} onClick={() => void c.answer(q.drawer, 'keep')}>{tr('memory.keepHiddenHere')}</button>
+      <button type="button" className="primary" disabled={s.busy} onClick={() => void c.answer(q.drawer, 'move').then(ok => { if (ok) onConnections?.(); })}>{tr('memory.moveToConnections')}</button>
     </div>
   </article>;
 }

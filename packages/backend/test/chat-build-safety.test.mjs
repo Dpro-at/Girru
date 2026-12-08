@@ -445,3 +445,98 @@ test('a continuation after an approval is reminded of the plan steps still open,
   assert.equal(openPlanReminder([plan(['active', 'pending']), plan(['done', 'done'])]), '', 'only the latest plan counts');
   assert.equal(openPlanReminder([text, { role: 'user', parts: [] }]), '', 'no plan, no reminder');
 });
+
+// AUTO-CONTINUE-01: in Auto the agent keeps going by itself while its plan has open steps and nothing waits on the owner.
+const planCall = (statuses) => [{ message: { content: '', tool_calls: [{ function: { name: 'plan_steps', arguments: { steps: statuses.map((status, i) => ({ title: `Step ${i + 1}`, status })) } } }] } }, { done: true }];
+const answer = (text) => [{ message: { content: text } }, { done: true }];
+const autoRuns = (id) => db.prepare("SELECT run_id, state FROM chat_run_journal WHERE session_id = ? AND run_id LIKE 'auto-%' ORDER BY started_at").all(id);
+const settleChat = async (id) => { for (let i = 0; i < 200; i++) { await new Promise((r) => setTimeout(r, 20)); if (!chatRuns.activeFor(id) && db.prepare("SELECT COUNT(*) AS n FROM chat_run_journal WHERE session_id = ? AND state = 'running'").get(id).n === 0) { await new Promise((r) => setTimeout(r, 60)); if (!chatRuns.activeFor(id)) return; } } };
+
+test('Auto: a reply that ends with open plan steps continues by itself until the plan is done, then stops', async () => {
+  const c = await newConversation();
+  script.length = 0;
+  script.push(planCall(['done', 'pending']), answer('Step 1 done.'), planCall(['done', 'done']), answer('All done.'));
+  const runId = rid();
+  assert.equal((await call('b-owner', 'POST', `/api/chat/conversations/${c.id}/runs`, { runId, message: 'Do the two steps' })).statusCode, 202);
+  await ended(runId); await settleChat(c.id);
+  const auto = autoRuns(c.id);
+  assert.equal(auto.length, 1, 'exactly one automatic continuation');
+  assert.equal(auto[0].state, 'complete');
+  const users = db.prepare("SELECT content FROM chat_messages WHERE session_id = ? AND role = 'user' ORDER BY rowid").all(c.id).map((m) => m.content);
+  assert.match(users[1], /^Continue with the next open step of your plan\. Your plan shows 1 of 2 done/);
+});
+
+test('Auto continuation stops at once on Stop, waits for an approval card, and never runs in "Ask me"', async () => {
+  const { continueOpenPlan, haltAutoContinue } = await import(join(backendDir, 'src/api/routes/chat-conversations.ts'));
+  // Stop: the chain ends and nothing starts until the owner writes again.
+  const c = await newConversation();
+  script.length = 0;
+  script.push(planCall(['pending', 'pending']), answer('Working.'));
+  const first = rid();
+  // The owner presses Stop (the chat's Stop endpoint) while the reply works; the reply itself still completes here.
+  let release; const gate = new Promise((r) => { release = r; });
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (...a) => { await gate; return realFetch(...a); };
+  try {
+    assert.equal((await call('b-owner', 'POST', `/api/chat/conversations/${c.id}/runs`, { runId: first, message: 'Go' })).statusCode, 202);
+    haltAutoContinue(c.id); // what both Stop endpoints call
+  } finally { globalThis.fetch = realFetch; release(); }
+  await ended(first); await settleChat(c.id);
+  assert.equal(autoRuns(c.id).length, 0, 'stopped: no continuation');
+  assert.equal(await continueOpenPlan('b-owner', 'owner', c.id, first, 'complete'), null);
+  assert.equal((await call('b-owner', 'POST', `/api/chat/conversations/${c.id}/stop`)).statusCode, 200);
+  // A stopped or failed reply never continues.
+  assert.equal(await continueOpenPlan('b-owner', 'owner', c.id, first, 'stopped'), null);
+  // "Ask me": no continuation.
+  const ask = await newConversation();
+  assert.equal((await call('b-owner', 'PUT', `/api/chat/conversations/${ask.id}`, { mode: 'ask' })).statusCode, 200);
+  script.length = 0;
+  script.push(planCall(['done', 'pending']), answer('Half.'));
+  const r2 = rid();
+  assert.equal((await call('b-owner', 'POST', `/api/chat/conversations/${ask.id}/runs`, { runId: r2, message: 'Go' })).statusCode, 202);
+  await ended(r2); await settleChat(ask.id);
+  assert.equal(autoRuns(ask.id).length, 0);
+  // An approval card waits: no continuation (the approval's own continuation takes over after the owner decides).
+  const waits = await newConversation();
+  script.length = 0;
+  script.push(planCall(['done', 'pending']), [{ message: { content: '', tool_calls: [{ function: { name: 'x_send_note', arguments: { to: 'ann' } } }] } }, { done: true }], answer('It waits for your approval.'));
+  const r3 = rid();
+  assert.equal((await call('b-owner', 'POST', `/api/chat/conversations/${waits.id}/runs`, { runId: r3, message: 'Go' })).statusCode, 202);
+  await ended(r3); await settleChat(waits.id);
+  assert.equal(autoRuns(waits.id).length, 0);
+  script.length = 0;
+});
+
+test('Auto continuation is capped at AUTO_CONTINUE_MAX turns in a row', async () => {
+  const { AUTO_CONTINUE_MAX, setAutoStuckLimit } = await import(join(backendDir, 'src/api/routes/chat-conversations.ts'));
+  // The mock model is shared with background calls, so a turn may lose its plan call; only the cap is tested here.
+  setAutoStuckLimit(Infinity);
+  assert.equal(AUTO_CONTINUE_MAX, 20);
+  const c = await newConversation();
+  script.length = 0;
+  // Every turn does work (a plan call), so it never counts as stuck.
+  for (let i = 0; i <= AUTO_CONTINUE_MAX + 2; i++) script.push(planCall(['done', 'pending']), answer(`Turn ${i}`));
+  const runId = rid();
+  assert.equal((await call('b-owner', 'POST', `/api/chat/conversations/${c.id}/runs`, { runId, message: 'Never-ending plan' })).statusCode, 202);
+  await ended(runId);
+  for (let i = 0; i < 4000 && autoRuns(c.id).length < AUTO_CONTINUE_MAX; i++) await new Promise((r) => setTimeout(r, 20));
+  await settleChat(c.id);
+  assert.equal(autoRuns(c.id).length, AUTO_CONTINUE_MAX);
+  setAutoStuckLimit(2);
+  script.length = 0;
+});
+
+test('Auto continuation stops after two continued turns that did no work and moved no plan step', async () => {
+  const c = await newConversation();
+  script.length = 0;
+  script.push(planCall(['done', 'pending']), answer('Blocked.'));
+  for (let i = 0; i < 6; i++) script.push(answer(`Still blocked ${i}`));
+  const runId = rid();
+  assert.equal((await call('b-owner', 'POST', `/api/chat/conversations/${c.id}/runs`, { runId, message: 'Blocked plan' })).statusCode, 202);
+  await ended(runId);
+  for (let i = 0; i < 300 && autoRuns(c.id).length < 2; i++) await new Promise((r) => setTimeout(r, 20));
+  await new Promise((r) => setTimeout(r, 300));
+  await settleChat(c.id);
+  assert.equal(autoRuns(c.id).length, 2, 'two continuations without progress, then it stops');
+  script.length = 0;
+});

@@ -33,6 +33,7 @@ import { getSettingsManager } from '../../settings/index.js';
 import { all, one, sql } from '../../repositories/sql-steps.js';
 import { streamChatClaude } from './cloud-turn.js';
 import { createAgentToolsRegistry, useRemoteModelTools } from '../../tools/index.js';
+import { codingStopText } from '../../services/chat-reply-text.js';
 import { channelTurnFromHeaders, type ChannelToolPolicy } from '../../tools/channel-policy.js';
 
 import { geminiCliTool } from '../../tools/cli/gemini-cli.js';
@@ -74,6 +75,8 @@ import { beginLocalReply } from '../../llm/local-scheduler.js';
 import { isOpenAiLocalModelId, openAiLocalModelName, openAiLocalNotRunningMessage, openAiLocalUrl } from '../../llm/openai-local.js';
 import type { ToolDef } from '../../tools/tool-doors.js';
 import { OnDemandTools } from '../../tools/on-demand.js';
+/** AUTO-MODE-01: "Auto" already approved the work, so a coding app gets its own file tools there as in "Accept edits". */
+const WRITE_MODES: ReadonlySet<string> = new Set(['accept_edits', 'auto']);
 import { captureMainContext } from '../../services/side-question/snapshot.js'; // AGENT-BTW-01
 
 const DEFAULT_MODEL = DEFAULT_OLLAMA_MODEL;
@@ -406,7 +409,7 @@ export async function executeChatTurn(reply: AgentReply, input: ChatTurnInput): 
           catch(err){safeConsole.log('[Chat] Pilot context unavailable',safeErrorFields(err));}}
         // SUB3: with P2 the memory part has a token budget (counted like every other prompt part), not a character cap.
         if(memoryText)history=`${p2Context?capTokens(memoryText,CODING_APP_MEMORY_TOKENS):capMiddle(memoryText,SUBSCRIPTION_MEMORY_CHARS)}\n\n${history}`;
-        const registry=await createAgentToolsRegistry({userId,sessionId,agentId:selectedAgent.id,workspaceDir:input.fileReadRoot,fileReadRoot:input.fileReadRoot,memoryDrawers:drawers,chatPlan:true});
+        const registry=await createAgentToolsRegistry({userId,sessionId,agentId:selectedAgent.id,workspaceDir:input.fileReadRoot,fileReadRoot:input.fileReadRoot,memoryDrawers:drawers,chatPlan:true,...(currentChatRun()?.readRoots?.length?{extraReadRoots:[...currentChatRun()!.readRoots!]}:{})/* the project's added folders, as in the app's own runs */});
         useRemoteModelTools(registry); // STORE-MAP-01 P8: a coding app is not a local model (nothing changes with P8 off)
         let toolStep=0;
         // CHAT-GAPS-01: Codex sees the images (-i, files of the chat's own image folder), Claude Code too (image blocks in one
@@ -418,7 +421,7 @@ export async function executeChatTurn(reply: AgentReply, input: ChatTurnInput): 
         const onDemand=storeP2bEnabled()?new OnDemandTools(allTools,'large'):null;
         const toolIndex=onDemand?.index()??'';
         // CHAT-LIVE-01 (LW6): outside "Accept edits" the coding app's own file access is read-only; file changes go through Girru's edit/write (the owner approves each).
-        const fileNote=currentChatRun()?.chatMode!=='accept_edits'&&input.fileReadRoot?'Your own file access in this chat is read-only. To change a file in this folder, call the Girru tool edit (part of an existing file; read it first) or write (a whole file), loading it with tool_load first when it is not listed; the owner approves the change, then it is made in the real file. Do not say the change is impossible.':'';
+        const fileNote=!WRITE_MODES.has(currentChatRun()?.chatMode??'')&&input.fileReadRoot?`Your own file access in this chat is read-only. To change a file in this folder, call the Girru tool edit (part of an existing file; read it first) or write (a whole file), loading it with tool_load first when it is not listed; ${currentChatRun()?.chatMode==='auto'?'in Auto the change is made in the real file at once':'the owner approves the change, then it is made in the real file'}. Do not say the change is impossible.`:'';
         // CP15: when the owner lets agents run commands, say so, so the agent runs them instead of listing them for the owner.
         const commandNote=input.fileReadRoot&&allTools.some(t=>t.name==='run_command')?'You can run shell commands in this chat\u2019s project folder with the Girru tool run_command (git status, log, diff, fetch, pull, ls, cat, grep), loading it with tool_load first when it is not listed. Run them yourself and answer with the result; do not give the owner commands to copy. Any other command (builds, tests, installs, pipes, deleting, pushing) goes through run_command_owner, which shows the owner a Run button.':'';
         // CHAT-FOLDER-ASK-01 (CH15 skill text): work outside the chat's folder is asked for once, never worked around.
@@ -428,16 +431,20 @@ export async function executeChatTurn(reply: AgentReply, input: ChatTurnInput): 
         const answer=await subscriptionToolLoop({prompt:replyPrompt,signal:abort.signal,
           tools:onDemand?onDemand.definitions():allTools,
           ...(onDemand?{isOffered:(name:string)=>onDemand.has(name)}:{}),
+          // Steer now: the owner's messages sent while the coding app works reach it at its next step.
+          takeSteers:()=>currentChatRun()?.takeSteers?.()??[],peekSteers:()=>currentChatRun()?.hasSteers?.()??false,
           // CHAT-BUILD-01 stage 3: "Accept edits" lets the coding app edit files in the chat's folders (its write folders too).
-          reply:async prompt=>{await beforeAdmittedModel();return runSubscription(subscriptionSource,input.fileReadRoot!,prompt,abort.signal,{...(currentChatRun()?.chatMode==='accept_edits'?{editsOnly:true,addDirs:input.writeFolders??[]}:{appToolsOnly:true}),images:seen,thinking:currentChatRun()?.thinking,agentId:selectedAgent?.id??null});},
+          reply:async prompt=>{await beforeAdmittedModel();return runSubscription(subscriptionSource,input.fileReadRoot!,prompt,abort.signal,{...(WRITE_MODES.has(currentChatRun()?.chatMode??'')&&currentChatRun()?.coordinatorAgent!==selectedAgent.id/* TEAM-LEAD-01: a leading agent never gets the app's write mode */?{editsOnly:true,addDirs:input.writeFolders??[]}:{appToolsOnly:true}),images:seen,thinking:currentChatRun()?.thinking,agentId:selectedAgent?.id??null});},
           execute:(name,args)=>{toolStep++;if(!reply.raw.writableEnded)reply.raw.write(`data: ${JSON.stringify({type:'tool_start',step:toolStep,tools:[{id:`subscription-${toolStep}`,name,input:JSON.stringify(args)}]})}\n\n`);return onDemand?onDemand.execute(name,args,(n,a)=>executeAdmittedTool(registry,n,a)):executeAdmittedTool(registry,name,args);},
-          onTool:(name,result)=>{if(!reply.raw.writableEnded)reply.raw.write(`data: ${JSON.stringify({type:'tool_result',step:toolStep,results:[{id:`subscription-${toolStep}`,name,output:result.content.filter(b=>b.type==='text').map(b=>b.text??'').join('\n').slice(0,2000),isError:!!result.error}]})}\n\n`);},
+          onTool:(name,result)=>{if(!reply.raw.writableEnded)reply.raw.write(`data: ${JSON.stringify({type:'tool_result',step:toolStep,results:[{id:`subscription-${toolStep}`,name,output:(result.content.filter(b=>b.type==='text').map(b=>b.text??'').join('\n')||(result.error?`Error: ${String(result.error)}`:'')).slice(0,2000),isError:!!result.error}]})}\n\n`);},
         });
         for(const content of chunkText(answer,ANSWER_FRAME_BYTES))if(!reply.raw.writableEnded)reply.raw.write(`data: ${JSON.stringify({content,done:false})}\n\n`);
         if(!reply.raw.writableEnded)reply.raw.write(`data: ${JSON.stringify({content:'',done:true})}\n\n`);
       }catch(error){
         // CP15: a coding app that stopped leaves a short, safe reason in the log (an error code only, never its output).
         {const m=error instanceof Error?error.message:'';if(!abort.signal.aborted&&subscriptionSource){try{const {signedInCodingApps}=await import('../../devices/ai-tool.js');if(!(await signedInCodingApps()).has(subscriptionSource.split(':').slice(0,2).join(':')))currentChatRun()?.notice?.('not_signed_in',`${subscriptionSource.includes('codex')?'Codex':subscriptionSource.includes('gemini')?'Antigravity':'Claude Code'} is not signed in on this computer. Sign in once with the button below (it opens Girru's Terminal), then try again.`);}catch{/* the error line below still shows */}}console.warn('subscription_turn_failed',subscriptionSource?.replace(/[^a-z:_-]/gi,'').slice(0,40)??'unknown',abort.signal.aborted?'stopped':/^[a-z0-9_:-]{1,80}$/i.test(m)?m:'unclassified');}
+        // The reply keeps a short reason why it ended (timeout, exit code, tool steps used up), never a bare "stopped".
+        if(!abort.signal.aborted){const m=error instanceof Error?error.message:'';currentChatRun()?.notice?.('run_stopped',codingStopText(/^[a-z0-9_:-]{1,80}$/i.test(m)?m:'cli_failed'));}
         // CHAT-BUILD-01 stage 5 (CH10): a coding app that hit its plan limit says so before the error.
         if(!abort.signal.aborted&&error instanceof Error&&!/^cli_/.test(error.message)&&/limit|quota|usage|rate/i.test(error.message))currentChatRun()?.notice?.('plan_limit','The coding app hit its plan limit. Switch this chat to Auto or a local model.');
         if(!abort.signal.aborted&&!reply.raw.writableEnded)reply.raw.write(`data: ${JSON.stringify({type:'error',code:error instanceof Error&&error.message==='subscription_org_blocked'?'subscription_org_blocked':error instanceof Error&&error.message==='cli_usage_limit'?'usage_limit':'model_unavailable',error:'The subscription CLI could not finish.'})}\n\n`);}

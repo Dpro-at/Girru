@@ -6,6 +6,7 @@ import { Store } from './memory-store';
 import type { Requester } from './memory-store';
 import { CORRECTED_PATH, MAX_TRUST_IDS, QUESTIONS_PATH, TRUST_WAITING_PATH, correctedPath, questionPath, trustPath, verifyPath } from './memory-trust-contract.js';
 import type { CorrectedItem, OpenQuestion, TrustView } from './memory-trust-contract.js';
+import { tr } from './i18n';
 
 export type NeedsView = 'decide' | 'corrected' | 'questions';
 export type TrustState = Readonly<{
@@ -61,19 +62,19 @@ export class MemoryTrustController extends Store<TrustState> {
   async #loadCorrected() {
     try {
       const r = await this.req('GET', CORRECTED_PATH);
-      if (r.status !== 200) { this.publish({ corrected: [], notice: r.status === 404 ? undefined : 'The corrected memories could not be read.' }); return; }
+      if (r.status !== 200) { this.publish({ corrected: [], notice: r.status === 404 ? undefined : tr('memory-trust-text.correctedNotRead') }); return; }
       const corrected = (r.body as { items: CorrectedItem[] }).items;
       this.publish({ corrected, selected: this.getSnapshot().selected ?? corrected.find(c => !c.checked)?.memoryId ?? corrected[0]?.memoryId ?? null, waiting: { ...this.getSnapshot().waiting, corrected: corrected.filter(c => !c.checked).length } });
-    } catch { this.publish({ corrected: [], notice: 'The corrected memories could not be read (no connection).' }); }
+    } catch { this.publish({ corrected: [], notice: tr('memory-trust-text.correctedNotReadOffline') }); }
   }
   loadQuestions() { return this.#once('questions', () => this.#loadQuestions()); }
   async #loadQuestions() {
     try {
       const r = await this.req('GET', QUESTIONS_PATH);
-      if (r.status !== 200) { this.publish({ questions: [], notice: r.status === 404 ? undefined : 'The questions could not be read.' }); return; }
+      if (r.status !== 200) { this.publish({ questions: [], notice: r.status === 404 ? undefined : tr('memory-trust-text.questionsNotRead') }); return; }
       const questions = (r.body as { items: OpenQuestion[] }).items;
       this.publish({ questions, selected: this.getSnapshot().selected ?? questions.find(q => q.status === 'open')?.id ?? questions[0]?.id ?? null, waiting: { ...this.getSnapshot().waiting, questions: questions.filter(q => q.status === 'open').length } });
-    } catch { this.publish({ questions: [], notice: 'The questions could not be read (no connection).' }); }
+    } catch { this.publish({ questions: [], notice: tr('memory-trust-text.questionsNotReadOffline') }); }
   }
 
   /** Mark as verified (⌘⇧V): High at once; Undo takes exactly that back. */
@@ -82,12 +83,12 @@ export class MemoryTrustController extends Store<TrustState> {
     try {
       const r = await this.req('POST', verifyPath(id, undo));
       this.publish({ busy: false });
-      if (r.status !== 200) { this.sink.say(undo ? 'The mark was not taken away.' : 'It was not marked as verified.'); return false; }
+      if (r.status !== 200) { this.sink.say(undo ? tr('memory-trust-text.markNotRemoved') : tr('memory-trust-text.notVerified')); return false; }
       const item = (r.body as { item: TrustView }).item;
       this.publish({ trust: { ...this.getSnapshot().trust, [id]: item } });
-      if (!undo) this.sink.remember('Marked as verified.', () => this.verify(id, true));
+      if (!undo) this.sink.remember(tr('memory-trust-text.markedVerified'), () => this.verify(id, true));
       return true;
-    } catch { this.publish({ busy: false }); this.sink.say('Nothing changed (no connection).'); return false; }
+    } catch { this.publish({ busy: false }); this.sink.say(tr('memory-trust-text.nothingChangedOffline')); return false; }
   }
 
   /** Mark as checked (Undo with ⌘Z). */
@@ -96,13 +97,13 @@ export class MemoryTrustController extends Store<TrustState> {
     try {
       const r = await this.req('POST', correctedPath(memoryId), { checked });
       this.publish({ busy: false });
-      if (r.status !== 200) { this.sink.say('Nothing changed.'); return false; }
+      if (r.status !== 200) { this.sink.say(tr('memory-trust-text.nothingChanged')); return false; }
       const list = (this.getSnapshot().corrected ?? []).map(c => (c.memoryId === memoryId ? { ...c, checked } : c));
       const next = checked ? list.find(c => !c.checked)?.memoryId ?? memoryId : memoryId;
       this.publish({ corrected: list, selected: next, waiting: { ...this.getSnapshot().waiting, corrected: list.filter(c => !c.checked).length } });
-      if (checked) this.sink.remember('Marked as checked.', () => this.check(memoryId, false));
+      if (checked) this.sink.remember(tr('memory-trust-text.markedChecked'), () => this.check(memoryId, false));
       return true;
-    } catch { this.publish({ busy: false }); this.sink.say('Nothing changed (no connection).'); return false; }
+    } catch { this.publish({ busy: false }); this.sink.say(tr('memory-trust-text.nothingChangedOffline')); return false; }
   }
 
   /** Save the answer: a memory you said (High, verified); the question closes. */
@@ -111,11 +112,11 @@ export class MemoryTrustController extends Store<TrustState> {
     try {
       const r = await this.req('POST', questionPath(questionId, 'answer'), drawer ? { text, drawer } : { text });
       this.publish({ busy: false });
-      if (r.status !== 200) { this.publish({ notice: r.status === 409 ? 'This question is not waiting any more.' : 'The answer was not saved.' }); return false; }
-      this.sink.say('Saved as a memory you said.');
+      if (r.status !== 200) { this.publish({ notice: r.status === 409 ? tr('memory-trust-text.questionNotWaiting') : tr('memory-trust-text.answerNotSaved') }); return false; }
+      this.sink.say(tr('memory-trust-text.savedAsYouSaid'));
       await this.loadQuestions();
       return true;
-    } catch { this.publish({ busy: false, notice: 'The answer was not saved (no connection).' }); return false; }
+    } catch { this.publish({ busy: false, notice: tr('memory-trust-text.answerNotSavedOffline') }); return false; }
   }
 
   /** Forget the question: no confirmation, Undo brings it back. */
@@ -124,23 +125,23 @@ export class MemoryTrustController extends Store<TrustState> {
     try {
       const r = await this.req('POST', questionPath(questionId, 'forget'));
       this.publish({ busy: false });
-      if (r.status !== 200) { this.sink.say('The question was not forgotten.'); return false; }
+      if (r.status !== 200) { this.sink.say(tr('memory-trust-text.questionNotForgotten')); return false; }
       this.publish({ selected: null });
       await this.loadQuestions();
-      this.sink.remember('Forgot the question.', async () => {
+      this.sink.remember(tr('memory-trust-text.forgotQuestion'), async () => {
         const back = await this.req('POST', questionPath(questionId, 'restore')).catch(() => null);
         if (back?.status !== 200) return false;
         await this.loadQuestions(); this.publish({ selected: questionId });
         return true;
       });
       return true;
-    } catch { this.publish({ busy: false }); this.sink.say('The question was not forgotten (no connection).'); return false; }
+    } catch { this.publish({ busy: false }); this.sink.say(tr('memory-trust-text.questionNotForgottenOffline')); return false; }
   }
 }
 
 /** The words the window and the inspector use for a level (board P9b-1b). */
-export const LEVEL: Record<TrustView['level'], { band: 'High' | 'Medium' | 'Low'; chip: string | null; bars: 1 | 2 | 3; word: string }> = {
-  verified: { band: 'High', chip: 'Verified', bars: 3, word: 'You said it, you approved it, or a chat and an agent both said it.' },
-  'heard-once': { band: 'Medium', chip: null, bars: 2, word: 'One chat or one agent said it. Used in replies; does not grow from use.' },
-  'not-checked': { band: 'Low', chip: 'Not checked', bars: 1, word: 'Only a coding app, a tool or a channel said it. Agents see “not checked”.' },
+export const LEVEL: Record<TrustView['level'], { readonly band: string; readonly chip: string | null; readonly bars: 1 | 2 | 3; readonly word: string }> = {
+  verified: { get band() { return tr('memory-trust-text.bandHigh'); }, get chip() { return tr('memory-trust-text.chipVerified'); }, bars: 3, get word() { return tr('memory-trust-text.wordVerified'); } },
+  'heard-once': { get band() { return tr('memory-trust-text.bandMedium'); }, chip: null, bars: 2, get word() { return tr('memory-trust-text.wordHeardOnce'); } },
+  'not-checked': { get band() { return tr('memory-trust-text.bandLow'); }, get chip() { return tr('memory-trust-text.chipNotChecked'); }, bars: 1, get word() { return tr('memory-trust-text.wordNotChecked'); } },
 };

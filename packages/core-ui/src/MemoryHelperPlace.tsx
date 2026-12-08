@@ -15,22 +15,23 @@ import { ollamaRow, stepWord, timeLeft, useMemoryHelper } from './MemoryHelper';
 import type { HelperState } from './MemoryHelper';
 import { NightReportRow, NightWorkController, NightWorkSettings } from './MemoryNightWork';
 import type { NightEvent, NightNow, NightReport, NightSettings, NightStep } from './MemoryNightWork';
+import { tr, trn } from './i18n';
 
 const GIB = 1024 ** 3;
 /** "1 GB", "3.5 GB", "32 GB". */
 export const gb = (bytes: number) => { const v = bytes / GIB; return `${v >= 10 || Number.isInteger(Math.round(v * 10) / 10) ? Math.round(v) : (Math.round(v * 10) / 10).toFixed(1)} GB`; };
-const mode = (m: HelperRam['mode']) => (m === 'auto' ? 'Automatic' : m === 'light' ? 'Light' : 'Custom');
+const mode = (m: HelperRam['mode']) => (m === 'auto' ? tr('memory-helper-place.modeAutomatic') : m === 'light' ? tr('memory-helper-place.modeLight') : tr('memory-helper-place.modeCustom'));
 
 /** The RAM line: what the models use now, of the computer's RAM, and the limit (a mark on the bar). */
 export function RamLine({ ram, onChange }: { ram: HelperRam; onChange?: () => void }) {
   if (!ram.totalBytes) return null;
   const used = Math.min(100, (ram.modelsBytes / ram.totalBytes) * 100), limit = Math.min(100, (ram.limitBytes / ram.totalBytes) * 100);
   return <div className="helper-ram">
-    <div className="helper-ram-bar" role="img" aria-label={`Uses ${gb(ram.modelsBytes)} of RAM; RAM limit ${gb(ram.limitBytes)}`}>
+    <div className="helper-ram-bar" role="img" aria-label={tr('memory-helper-place.usesOfRamRamLimit', { gb: String(gb(ram.modelsBytes)), gb2: String(gb(ram.limitBytes)) })}>
       <i className="helper-ram-used" style={{ inlineSize: `${used}%` }}/><i className="helper-ram-limit" style={{ insetInlineStart: `${limit}%` }}/>
     </div>
-    <p className="fine-print">Uses <b>{gb(ram.modelsBytes)} of RAM</b> · this computer has {gb(ram.totalBytes)} RAM · RAM limit <b>{gb(ram.limitBytes)}</b> ({mode(ram.mode)})
-      {onChange && <> · <button type="button" className="link-button" onClick={onChange}>Change</button></>}</p>
+    <p className="fine-print">{trn('memory-helper-place.usesThisComputerHasRam', { b: <b>{trn('memory-helper-place.ofRam', { gb: gb(ram.modelsBytes) })}</b>, gb: gb(ram.totalBytes), b2: <b>{gb(ram.limitBytes)}</b>, mode: mode(ram.mode) })}
+      {onChange && <> · <button type="button" className="link-button" onClick={onChange}>{tr('memory-helper-place.change')}</button></>}</p>
   </div>;
 }
 
@@ -45,35 +46,35 @@ export function NightBar({ settings, last, now = new Date() }: { settings: Night
   const bands = from < to ? [[from, to]] : [[from, 1440], [0, to]];
   const done = last ? at(last.endedAt) : null;
   return <div className="helper-night" data-off={!settings.enabled || undefined}>
-    <div className="helper-night-bar" role="img" aria-label={settings.enabled ? `Works every night from ${settings.from} to ${settings.to}` : 'Night work is off'}>
+    <div className="helper-night-bar" role="img" aria-label={settings.enabled ? tr('memory-helper-place.worksEveryNightFromTo', { from: String(settings.from), to: String(settings.to) }) : tr('memory-helper-place.nightWorkIsOff')}>
       {settings.enabled && bands.map(([a, b]) => <i key={a} className="helper-night-band" style={{ insetInlineStart: pct(a), inlineSize: pct(b - a) }}/>)}
-      {done !== null && <i className="helper-night-done" style={{ insetInlineStart: pct(done) }} title={`Finished last night at ${parse(last!.endedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}/>}
-      <i className="helper-night-now" style={{ insetInlineStart: pct(now.getHours() * 60 + now.getMinutes()) }} title="Now"/>
+      {done !== null && <i className="helper-night-done" style={{ insetInlineStart: pct(done) }} title={tr('memory-helper-place.finishedLastNightAt', { toLocaleTimeString: String(parse(last!.endedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) })}/>}
+      <i className="helper-night-now" style={{ insetInlineStart: pct(now.getHours() * 60 + now.getMinutes()) }} title={tr('memory-helper-place.now')}/>
     </div>
     <div className="helper-night-scale" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
   </div>;
 }
 
-const STEP: Record<NightStep, string> = { read: 'reading the files that changed', summaries: 'writing the summaries', tidy: 'tidying' };
+const STEP: Record<NightStep, string> = { read: 'memory-helper-place.stepReadingTheFilesThatChanged', summaries: 'memory-helper-place.stepWritingTheSummaries', tidy: 'memory-helper-place.stepTidying' };
 /** One sentence about last night (or now). */
 export function lastNightSentence(last: NightReport | null, ran = false): string {
   // MEM-LIVE-02: a run that found nothing new keeps no report; its list above already says so.
-  if (!last) return ran ? '' : 'It has not run yet. Tonight it starts on its own.';
-  if (last.stopped === 'low_ram') return 'Last night it waited: the computer had too little free RAM.';
-  const parts = [`read ${last.files} ${last.files === 1 ? 'file' : 'files'}`, `wrote ${last.summaries.length} ${last.summaries.length === 1 ? 'summary' : 'summaries'}`];
-  return `Last night it ${parts.join(', ')}${last.stopped === 'done' ? '' : ' and stopped early; it goes on the next night'}.`;
+  if (!last) return ran ? '' : tr('memory-helper-place.itHasNotRunYetTonight');
+  if (last.stopped === 'low_ram') return tr('memory-helper-place.lastNightItWaitedLowRam');
+  const files = tr('memory-helper-place.readFiles', { count: last.files }), summaries = tr('memory-helper-place.wroteSummaries', { count: last.summaries.length });
+  return last.stopped === 'done' ? tr('memory-helper-place.lastNightIt', { files, summaries }) : tr('memory-helper-place.lastNightItStoppedEarly', { files, summaries });
 }
 
 // ---- MEM-LIVE-01: what night work is doing now, and what it did ----------------------------
 
-const STEPS: ReadonlyArray<{ id: NightStep; name: string }> = [{ id: 'read', name: 'Read files' }, { id: 'summaries', name: 'Write summaries' }, { id: 'tidy', name: 'Tidy' }];
+const STEPS: ReadonlyArray<{ id: NightStep; name: string }> = [{ id: 'read', get name() { return tr('memory-helper-place.stepNameReadFiles'); } }, { id: 'summaries', get name() { return tr('memory-helper-place.stepNameWriteSummaries'); } }, { id: 'tidy', get name() { return tr('memory-helper-place.stepNameTidy'); } }];
 const EVENT_ICON: Record<NightEvent['kind'], UiIconName> = { start: 'play', read: 'file', idea: 'bulb', summary: 'note', tidy: 'eraser', done: 'check', stopped: 'pause' };
 const hhmm = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
 
 /** The three steps: done, on it, or still to come. */
 export function NightSteps({ step, finished }: { step: NightStep | null; finished: boolean }) {
   const at = finished ? STEPS.length : step ? STEPS.findIndex(x => x.id === step) : 0;
-  return <ol className="night-steps" aria-label="Steps">
+  return <ol className="night-steps" aria-label={tr('memory-helper-place.steps')}>
     {STEPS.map((x, i) => <li key={x.id} data-state={i < at ? 'done' : i === at ? 'now' : 'next'}>
       <span className="night-step-mark" aria-hidden="true">{i < at ? <UiIcon name="check" size={12}/> : <i/>}</span>{x.name}
       <span className="sr-only">{i < at ? ' (done)' : i === at ? ' (now)' : ''}</span></li>)}
@@ -100,7 +101,7 @@ export function NightEventList({ events, projectName, onOpenNeeds, onOpenIdea, i
 
 /** While it runs: the file it is on. */
 export function NightNowLine({ now, projectName }: { now: NightNow; projectName: (slug: string) => string }) {
-  const what = now.step === 'summaries' ? 'Writing the summaries' : now.step === 'tidy' ? 'Tidying' : now.file ? <>Reading <b>{now.file}</b></> : 'Looking for new and changed files';
+  const what = now.step === 'summaries' ? tr('memory-helper-place.writingTheSummaries') : now.step === 'tidy' ? tr('memory-helper-place.tidying') : now.file ? <>{trn('memory-helper-place.reading', { b: <b>{now.file}</b> })}</> : tr('memory-helper-place.lookingForNewAndChangedFiles');
   return <div className="night-now" role="status">
     <UiIcon name={now.step === 'summaries' ? 'note' : now.step === 'tidy' ? 'eraser' : 'file'} size={15}/>
     <span className="night-now-text">{what}{now.project && now.step === 'read' ? <span className="fine-print"> · {projectName(now.project)}</span> : null}</span>
@@ -122,31 +123,31 @@ export function nightCardState(ns: { running: boolean; waiting?: unknown; settin
 const lower = (t: string) => t.replace(/^Done:\s*/, '').replace(/^./, ch => ch.toLowerCase());
 /** The one sentence under the card's title. */
 export function nightCardLine(st: NightCardState, ns: { now: NightNow | null; settings: NightSettings | null; last: NightReport | null; events: NightEvent[] }): string {
-  const next = ns.settings?.enabled ? ` · next run tonight at ${ns.settings.from}` : '';
+  const next = ns.settings?.enabled ? tr('memory-helper-place.nextRunTonightAt', { time: ns.settings.from }) : '';
   if (st === 'working') {
     const start = ns.events[ns.events.length - 1];
-    const how = start?.kind === 'start' ? ` · started ${hhmm(start.at)}${/Run now/.test(start.text) ? ' with Run now' : ''}` : '';
-    return `${ns.now?.step ? STEP[ns.now.step].replace(/^./, ch => ch.toUpperCase()) : 'Getting ready'}${how}`;
+    const how = start?.kind === 'start' ? (/Run now/.test(start.text) ? tr('memory-helper-place.startedAtWithRunNow', { time: hhmm(start.at) }) : tr('memory-helper-place.startedAt', { time: hhmm(start.at) })) : '';
+    return `${ns.now?.step ? tr(STEP[ns.now.step]) : tr('memory-helper-place.gettingReady')}${how}`;
   }
-  if (st === 'waiting') return 'It is time to work, but this computer has little free RAM. It starts by itself when RAM frees up.';
-  if (st === 'off') return 'It does not read your files at night. Search still works.';
-  if (st === 'first') return 'Tonight it reads your project files and writes a short summary of each. You can start it now too.';
+  if (st === 'waiting') return tr('memory-helper-place.itIsTimeToWorkLowRam');
+  if (st === 'off') return tr('memory-helper-place.itDoesNotReadYourFilesAtNight');
+  if (st === 'first') return tr('memory-helper-place.tonightItReadsYourProjectFiles');
   const top = ns.events[0];
-  if (top && (top.kind === 'done' || top.kind === 'stopped')) return `Last run ${hhmm(top.at)}: ${lower(top.text)}${next}`;
+  if (top && (top.kind === 'done' || top.kind === 'stopped')) return `${tr('memory-helper-place.lastRunText', { time: hhmm(top.at), text: lower(top.text) })}${next}`;
   const l = ns.last;
-  if (l) return `Last run ${hhmm(l.endedAt)}: read ${l.files} ${l.files === 1 ? 'file' : 'files'}, wrote ${l.summaries.length} ${l.summaries.length === 1 ? 'summary' : 'summaries'}${next}`;
-  return `Resting${next}`;
+  if (l) return `${tr('memory-helper-place.lastRunReadWrote', { time: hhmm(l.endedAt), files: tr('memory-helper-place.readFiles', { count: l.files }), summaries: tr('memory-helper-place.wroteSummaries', { count: l.summaries.length }) })}${next}`;
+  return `${tr('memory-helper-place.resting')}${next}`;
 }
 const CARD: Record<NightCardState, { title: string; icon: UiIconName }> = {
-  working: { title: 'Working now', icon: 'file' }, waiting: { title: 'Waiting', icon: 'hourglass' }, off: { title: 'Night work is off', icon: 'moon' },
-  first: { title: 'Ready for its first night', icon: 'moon' }, resting: { title: 'Resting', icon: 'check' },
+  working: { get title() { return tr('memory-helper-place.workingNow'); }, icon: 'file' }, waiting: { get title() { return tr('memory-helper-place.waiting'); }, icon: 'hourglass' }, off: { get title() { return tr('memory-helper-place.nightWorkIsOff'); }, icon: 'moon' },
+  first: { get title() { return tr('memory-helper-place.readyForItsFirstNight'); }, icon: 'moon' }, resting: { get title() { return tr('memory-helper-place.resting'); }, icon: 'check' },
 };
 
 /** The top card: the state in one word, one sentence, and the one button. */
 export function NightStateCard({ state, line, now, step, projectName, button }: { state: NightCardState; line: string; now: NightNow | null; step: NightStep | null;
   projectName: (slug: string) => string; button: ReactNode }) {
   const k = CARD[state];
-  return <section className="night-card" data-state={state} aria-label="Night work" aria-live="polite">
+  return <section className="night-card" data-state={state} aria-label={tr('memory-helper-place.nightWork')} aria-live="polite">
     <div className="night-card-head">
       <span className="night-card-mark" aria-hidden="true"><UiIcon name={k.icon} size={22}/></span>
       <span className="night-card-words"><b>{k.title}</b><span>{line}</span></span>
@@ -168,37 +169,37 @@ export function MemoryHelperPlace({ client, night, projectName = s => s, onOpenN
   const ns = useSyncExternalStore(night.subscribe, night.getSnapshot, night.getSnapshot);
   const [allEvents, setAllEvents] = useState(false);
   useEffect(() => { void night.load(); void night.loadReport(); }, [night]);
-  if (st.phase === 'loading') return <p className="dk-side-note" role="status">Loading…</p>;
-  if (st.phase === 'off') return <div className="dk-empty"><UiIcon name="brain" size={20}/><p>The memory helper is turned off on this installation. Memory finds things by words.</p></div>;
-  if (!st.status) return <div className="dk-empty"><UiIcon name="brain" size={20}/><p>Could not read the memory helper.</p><button type="button" onClick={() => void c.load()}>Try again</button></div>;
+  if (st.phase === 'loading') return <p className="dk-side-note" role="status">{tr('memory-helper-place.loading')}</p>;
+  if (st.phase === 'off') return <div className="dk-empty"><UiIcon name="brain" size={20}/><p>{tr('memory-helper-place.theMemoryHelperIsTurned')}</p></div>;
+  if (!st.status) return <div className="dk-empty"><UiIcon name="brain" size={20}/><p>{tr('memory-helper-place.couldNotReadTheMemory')}</p><button type="button" onClick={() => void c.load()}>{tr('memory-helper-place.tryAgain')}</button></div>;
   const s: HelperStatus = st.status; const last = ns.last; const ideas = ns.report?.proposals ?? 0;
   const state = nightCardState(ns);
   const button = state === 'working'
-    ? <button type="button" disabled={ns.busy} title="Stops after the file it is on. Run now goes on from there." onClick={() => void night.stop()}><UiIcon name="pause" size={12}/>Stop</button>
+    ? <button type="button" disabled={ns.busy} title={tr('memory-helper-place.stopsAfterTheFileIt')} onClick={() => void night.stop()}><UiIcon name="pause" size={12}/>{tr('memory-helper-place.stop')}</button>
     : state === 'off'
-      ? <button type="button" className="primary" disabled={ns.busy} onClick={() => void night.save({ enabled: true })}>Turn on</button>
-      : <button type="button" className="primary" disabled={ns.busy} onClick={() => void night.runNow()}><UiIcon name="play" size={12}/>{state === 'waiting' ? 'Run now anyway' : 'Run now'}</button>;
+      ? <button type="button" className="primary" disabled={ns.busy} onClick={() => void night.save({ enabled: true })}>{tr('memory-helper-place.turnOn')}</button>
+      : <button type="button" className="primary" disabled={ns.busy} onClick={() => void night.runNow()}><UiIcon name="play" size={12}/>{state === 'waiting' ? tr('memory-helper-place.runNowAnyway') : tr('memory-helper-place.runNow')}</button>;
   const list = state === 'working' ? ns.events.slice(0, 5) : allEvents ? ns.events : ns.events.slice(0, 5);
   return <div className="helper-place">
     <div className="helper-main">
       {/* Board MH-I3: Memory › Memory helper shows the same card as the footer: Ollama is needed, and Install. */}
       {st.needsYou && (s.reason === 'runtime_missing'
-        ? <div className="helper-paused" role="status"><b>Memory needs Ollama</b>
-          <p>{st.install?.phase === 'terminal' && st.install.command ? `Run this in Girru's terminal, then type your password: ${st.install.command}`
-            : 'It is not on this computer, so memory finds things only by exact words. Girru installs Ollama and the search model (640 MB, once); everything stays on this computer.'}</p>
+        ? <div className="helper-paused" role="status"><b>{tr('memory-helper-place.memoryNeedsOllama')}</b>
+          <p>{st.install?.phase === 'terminal' && st.install.command ? tr('memory-helper-place.runThisInGirruS', { command: String(st.install.command) })
+            : tr('memory-helper-place.itIsNotOnThis')}</p>
           {st.install && ['downloading', 'verifying', 'installing', 'failed'].includes(st.install.phase) && <p className="fine-print" role="status">{ollamaRow(s, st.install).line}</p>}
-          <button type="button" className="primary" disabled={st.busy || (!!st.install && ['downloading', 'verifying', 'installing'].includes(st.install.phase))} onClick={() => void c.installRuntime()}>{st.install?.phase === 'failed' ? 'Try again' : 'Install Ollama'}</button></div>
-        : <div className="helper-paused" role="status"><b>Needs you</b>
-          <p>The search part is missing, so memory finds things only by exact words for now.</p>
-          <button type="button" disabled={st.busy} onClick={() => void c.retry()}>Try again</button></div>)}
+          <button type="button" className="primary" disabled={st.busy || (!!st.install && ['downloading', 'verifying', 'installing'].includes(st.install.phase))} onClick={() => void c.installRuntime()}>{st.install?.phase === 'failed' ? tr('memory-helper-place.tryAgain') : tr('memory-helper-place.installOllama')}</button></div>
+        : <div className="helper-paused" role="status"><b>{tr('memory-helper-place.needsYou')}</b>
+          <p>{tr('memory-helper-place.theSearchPartIsMissing')}</p>
+          <button type="button" disabled={st.busy} onClick={() => void c.retry()}>{tr('memory-helper-place.tryAgain')}</button></div>)}
       <NightStateCard state={state} line={nightCardLine(state, ns)} now={ns.now} step={ns.step} projectName={projectName} button={button}/>
       {ns.notice && state !== 'working' && !/^(Done|Started)/.test(ns.notice) && <p className="fine-print" role="status">{ns.notice}</p>}
-      {ideas > 0 && state !== 'working' && <p className="helper-ideas">{onOpenNeeds ? <button type="button" className="link-button" onClick={onOpenNeeds}>{ideas} {ideas === 1 ? 'idea waits' : 'ideas wait'} for you in Approvals</button> : `${ideas} ideas wait for you`}</p>}
+      {ideas > 0 && state !== 'working' && <p className="helper-ideas">{onOpenNeeds ? <button type="button" className="link-button" onClick={onOpenNeeds}>{ideas} {ideas === 1 ? tr('memory-helper-place.ideaWaits') : tr('memory-helper-place.ideasWait')} {tr('memory-helper-place.forYouInApprovals')}</button> : tr('memory-helper-place.ideasWaitForYou', { ideas: String(ideas) })}</p>}
       {state !== 'working' && <NightReportRow c={night} onReview={onOpenNeeds}/>}
-      {(state === 'working' || state === 'resting') && ns.events.length > 0 && <section className="helper-list" aria-label={state === 'working' ? 'What it is doing' : 'Last run'}>
-        <h3>{state === 'working' ? 'What it is doing' : 'Last run'}</h3>
-        <NightEventList events={list} projectName={projectName} onOpenNeeds={onOpenNeeds} onOpenIdea={onOpenIdea} ideaTitle={ideaTitle} label={state === 'working' ? 'What it is doing' : 'Last run'}/>
-        {state !== 'working' && ns.events.length > 5 && <button type="button" className="link-button" onClick={() => setAllEvents(v => !v)}>{allEvents ? 'Show less' : 'Show everything it did'}</button>}
+      {(state === 'working' || state === 'resting') && ns.events.length > 0 && <section className="helper-list" aria-label={state === 'working' ? tr('memory-helper-place.whatItIsDoing') : tr('memory-helper-place.lastRun')}>
+        <h3>{state === 'working' ? tr('memory-helper-place.whatItIsDoing') : tr('memory-helper-place.lastRun')}</h3>
+        <NightEventList events={list} projectName={projectName} onOpenNeeds={onOpenNeeds} onOpenIdea={onOpenIdea} ideaTitle={ideaTitle} label={state === 'working' ? tr('memory-helper-place.whatItIsDoing') : tr('memory-helper-place.lastRun')}/>
+        {state !== 'working' && ns.events.length > 5 && <button type="button" className="link-button" onClick={() => setAllEvents(v => !v)}>{allEvents ? tr('memory-helper-place.showLess') : tr('memory-helper-place.showEverythingItDid')}</button>}
       </section>}
     </div>
   </div>;
@@ -214,8 +215,8 @@ export function MemoryHelperSettingsPane({ client, night: given }: { client: Req
   const [note, setNote] = useState<string | null>(null);
   const ram = st.ram, set = st.settings;
   useEffect(() => { if (set?.ram.customGb) setCustom(set.ram.customGb); }, [set?.ram.customGb]);
-  if (st.phase === 'off') return <><p className="fine-print">The memory helper is turned off on this installation.</p><NightWorkSettings c={night}/></>;
-  if (!ram || !set) return <p className="fine-print">Loading…</p>;
+  if (st.phase === 'off') return <><p className="fine-print">{tr('memory-helper-place.theMemoryHelperIsTurned2')}</p><NightWorkSettings c={night}/></>;
+  if (!ram || !set) return <p className="fine-print">{tr('memory-helper-place.loading')}</p>;
   const totalGb = Math.max(1, Math.floor(ram.totalBytes / GIB));
   const save = async (patch: Parameters<typeof c.saveSettings>[0]) => setNote(await c.saveSettings(patch));
   const pick = (m: HelperRam['mode']) => void save(m === 'custom' ? { ram: { mode: 'custom', customGb: custom ?? Math.max(1, Math.floor(totalGb / 4)) } } : { ram: { mode: m } });
@@ -223,24 +224,24 @@ export function MemoryHelperSettingsPane({ client, night: given }: { client: Req
     <input type="radio" name="helper-ram" checked={set.ram.mode === m} disabled={st.busy} onChange={() => pick(m)}/><span><b>{title}</b><span className="fine-print">{sub}</span></span></label>;
   const fit: readonly WorkerCandidate[] = st.candidates;
   return <div className="mem-settings-body helper-settings">
-    <div className="settings-row helper-settings-row"><span><b>RAM limit</b><span className="fine-print">Girru never loads a model bigger than this RAM limit, frees the RAM when the work is done, and waits when this computer has less than {gb(ram.lowFreeBytes)} of RAM free.</span></span>
-      <div className="helper-choices" role="radiogroup" aria-label="RAM limit">
-        {choice('auto', 'Automatic', `Up to ${gb(Math.floor(ram.totalBytes / 4))} of RAM, a quarter of this computer’s ${gb(ram.totalBytes)} RAM`)}
-        {choice('light', 'Light', 'About 1 GB of RAM: search only, the night writer stays off')}
-        {choice('custom', 'Custom', 'You choose the most RAM it may use')}
-        {set.ram.mode === 'custom' && <label className="helper-custom"><input type="range" min={1} max={totalGb} step={1} value={custom ?? set.ram.customGb ?? 1} disabled={st.busy} aria-label="Most RAM it may use, in GB"
+    <div className="settings-row helper-settings-row"><span><b>{tr('memory-helper-place.ramLimit')}</b><span className="fine-print">{trn('memory-helper-place.girruNeverLoadsAModel', { gb: gb(ram.lowFreeBytes) })}</span></span>
+      <div className="helper-choices" role="radiogroup" aria-label={tr('memory-helper-place.ramLimit')}>
+        {choice('auto', tr('memory-helper-place.modeAutomatic'), tr('memory-helper-place.automaticUpToAQuarter', { quarter: gb(Math.floor(ram.totalBytes / 4)), total: gb(ram.totalBytes) }))}
+        {choice('light', tr('memory-helper-place.modeLight'), tr('memory-helper-place.lightAbout1GbSearchOnly'))}
+        {choice('custom', tr('memory-helper-place.modeCustom'), tr('memory-helper-place.customYouChooseTheMostRam'))}
+        {set.ram.mode === 'custom' && <label className="helper-custom"><input type="range" min={1} max={totalGb} step={1} value={custom ?? set.ram.customGb ?? 1} disabled={st.busy} aria-label={tr('memory-helper-place.mostRamItMayUse')}
           onChange={e => setCustom(Number(e.target.value))} onPointerUp={() => { if (custom && custom !== set.ram.customGb) void save({ ram: { mode: 'custom', customGb: custom } }); }}
           onKeyUp={() => { if (custom && custom !== set.ram.customGb) void save({ ram: { mode: 'custom', customGb: custom } }); }}/><b>{custom ?? set.ram.customGb} GB</b></label>}
       </div></div>
-    {st.status && <div className="settings-row helper-settings-row"><span><b>Search</b><span className="fine-print">Finds memories by meaning: ask in your own words, in any language or dialect. Always on; without it memory finds things only by exact words.</span></span>
-      <div><p className="fine-print"><b>{stepWord(st.status, st.needsYou).word}</b> · {st.status.model}{st.status.sizeBytes ? ` · ${Math.round(st.status.sizeBytes / 1024 ** 2)} MB, once` : ''} · on this computer only, works offline
-        {st.status.phase === 'downloading' ? ` · ${timeLeft(st.status, st.rate) ?? 'working out the time left'}` : ''}</p>
-        {st.status.phase === 'fallback' && <button type="button" disabled={st.busy} onClick={() => void c.retry()}>Try again</button>}</div></div>}
-    <div className="settings-row helper-settings-row"><span><b>Right now</b></span><div><RamLine ram={ram}/>{ram.availableBytes !== null && <p className="fine-print">Free RAM now: <b>{gb(ram.availableBytes)}</b></p>}</div></div>
-    <div className="settings-row helper-settings-row"><span><b>Night writer</b><span className="fine-print">A small local model for the night work. Only models already on this computer that fit in the RAM limit can be picked.</span></span>
-      <label><select value={set.ram.mode === 'light' ? '' : set.worker ?? ''} disabled={st.busy || set.ram.mode === 'light'} aria-label="Night writer" onChange={e => void save({ worker: e.target.value || null })}>
-        <option value="">Off</option>
-        {fit.map(x => <option key={x.model} value={x.model} disabled={!x.fits}>{x.model} · about {gb(x.ramBytes)} RAM{x.fits ? '' : ' · does not fit'}</option>)}
+    {st.status && <div className="settings-row helper-settings-row"><span><b>{tr('memory-helper-place.search')}</b><span className="fine-print">{tr('memory-helper-place.findsMemoriesByMeaningAsk')}</span></span>
+      <div><p className="fine-print"><b>{stepWord(st.status, st.needsYou).word}</b> · {st.status.model}{st.status.sizeBytes ? tr('memory-helper-place.mbOnce', { round: String(Math.round(st.status.sizeBytes / 1024 ** 2)) }) : ''} {tr('memory-helper-place.onThisComputerOnlyWorks')}
+        {st.status.phase === 'downloading' ? ` · ${timeLeft(st.status, st.rate) ?? tr('memory-helper-place.workingOutTheTimeLeft')}` : ''}</p>
+        {st.status.phase === 'fallback' && <button type="button" disabled={st.busy} onClick={() => void c.retry()}>{tr('memory-helper-place.tryAgain')}</button>}</div></div>}
+    <div className="settings-row helper-settings-row"><span><b>{tr('memory-helper-place.rightNow')}</b></span><div><RamLine ram={ram}/>{ram.availableBytes !== null && <p className="fine-print">{trn('memory-helper-place.freeRamNow', { b: <b>{gb(ram.availableBytes)}</b> })}</p>}</div></div>
+    <div className="settings-row helper-settings-row"><span><b>{tr('memory-helper-place.nightWriter')}</b><span className="fine-print">{tr('memory-helper-place.aSmallLocalModelFor')}</span></span>
+      <label><select value={set.ram.mode === 'light' ? '' : set.worker ?? ''} disabled={st.busy || set.ram.mode === 'light'} aria-label={tr('memory-helper-place.nightWriter')} onChange={e => void save({ worker: e.target.value || null })}>
+        <option value="">{tr('memory-helper-place.off')}</option>
+        {fit.map(x => <option key={x.model} value={x.model} disabled={!x.fits}>{trn('memory-helper-place.aboutRam', { model: x.model, gb: gb(x.ramBytes) })}{x.fits ? '' : tr('memory-helper-place.doesNotFit')}</option>)}
       </select></label></div>
     {note && <p className="fine-print" role="status">{note}</p>}
     <NightWorkSettings c={night}/>
@@ -254,6 +255,6 @@ export function ReadLastNightLine({ night, slug, onOpenHelper }: { night: NightW
   const p = ns.last?.byProject?.[slug];
   if (!p || (!p.files && !p.summary)) return null;
   return <p className="helper-lastnight" role="note"><UiIcon name="moon" size={14}/>
-    <span>Read last night: <b>{p.files} {p.files === 1 ? 'file' : 'files'}</b>{p.summary ? <> · <b>1 summary</b></> : null}</span>
-    {onOpenHelper && <button type="button" className="link-button" onClick={onOpenHelper}><UiIcon name="brain" size={12}/>Memory helper</button>}</p>;
+    <span>{tr('memory-helper-place.readLastNight')} <b>{p.files} {p.files === 1 ? 'file' : 'files'}</b>{p.summary ? <> · <b>1 summary</b></> : null}</span>
+    {onOpenHelper && <button type="button" className="link-button" onClick={onOpenHelper}><UiIcon name="brain" size={12}/>{tr('memory-helper-place.memoryHelper')}</button>}</p>;
 }

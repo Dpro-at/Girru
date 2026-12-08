@@ -1,6 +1,7 @@
 import type { SessionClient } from './session';
 import type { TerminalFrame, TerminalPrefs } from './terminal-contract.js';
 import { DEFAULT_TERMINAL_PREFS, terminalPrefOk, terminalPrefs } from './terminal-contract.js';
+import { tr } from './i18n';
 
 export type TerminalPhase = 'idle' | 'starting' | 'open' | 'stopping' | 'exited' | 'off' | 'error';
 export type TerminalState = Readonly<{ phase: TerminalPhase; id: string | null; cwd: string; shell: string; message?: string; code?: string; projectId: string | null; command?: string; exitCode?: number; signal?: number; droppedOutput?: boolean; /** CP15: the read-only Agent commands tab. */ readOnly?: boolean }>;
@@ -45,7 +46,7 @@ export class TerminalController {
   /** CP15: shows the read-only "Agent commands" session (what agents ran) without starting a shell. */
   attach(id: string) {
     if (this.#state.phase !== 'idle') return;
-    this.publish({ phase: 'open', id, cwd: '', shell: 'Agent commands', readOnly: true, command: undefined, projectId: null });
+    this.publish({ phase: 'open', id, cwd: '', shell: tr('terminal.agentCommands'), readOnly: true, command: undefined, projectId: null });
     void this.follow(id);
   }
 
@@ -58,13 +59,13 @@ export class TerminalController {
       const r = await this.client.request({ method: 'POST', path: '/api/terminal/sessions', body: { cols: size.cols, rows: size.rows, ...(projectId ? { projectId } : {}), ...(command !== undefined ? { command } : {}) } } as never);
       if (r.status !== 201 || !record(r.body) || typeof r.body.id !== 'string') {
         const code = record(r.body) ? r.body.code : undefined;
-        this.publish(code === 'disabled' ? { phase: 'off', message: 'The terminal is turned off on this server.' }
-          : { phase: 'error', code: typeof code === 'string' ? code : undefined, message: code === 'limit' ? 'Too many terminals are open. Close one first.' : code === 'not_loopback' ? 'The terminal works only on this computer.' : code === 'not_found' ? 'The project folder was not found.' : 'The terminal could not start.' });
+        this.publish(code === 'disabled' ? { phase: 'off', message: tr('terminal.theTerminalIsTurnedOff') }
+          : { phase: 'error', code: typeof code === 'string' ? code : undefined, message: code === 'limit' ? tr('terminal.tooManyTerminalsAreOpen') : code === 'not_loopback' ? tr('terminal.theTerminalWorksOnlyOn') : code === 'not_found' ? tr('terminal.theProjectFolderWasNot') : tr('terminal.theTerminalCouldNotStart') });
         return;
       }
       this.publish({ phase: 'open', id: r.body.id, cwd: String(r.body.cwd ?? ''), shell: String(r.body.shell ?? '') });
       void this.follow(r.body.id);
-    } catch { this.publish({ phase: 'error', message: 'The terminal could not start (no connection).' }); }
+    } catch { this.publish({ phase: 'error', message: tr('terminal.theTerminalCouldNotStart2') }); }
   }
 
   private async follow(id: string) {
@@ -81,7 +82,7 @@ export class TerminalController {
         const progressed = r.last > last;
         last = r.last;
         // A command stream that ends without its exit frame is a lost connection, not a finish.
-        if (r.ended) { if (this.#state.command && ['open', 'stopping'].includes(this.#state.phase)) this.publish({ phase: 'error', message: 'Lost the connection to the terminal.' }); else if (this.#state.phase === 'open') this.publish({ phase: 'exited' }); return; }
+        if (r.ended) { if (this.#state.command && ['open', 'stopping'].includes(this.#state.phase)) this.publish({ phase: 'error', message: tr('terminal.lostTheConnectionToThe') }); else if (this.#state.phase === 'open') this.publish({ phase: 'exited' }); return; }
         // A stream that closed with nothing new waits before re-attaching (never a tight loop).
         if (progressed || Date.now() - began >= 2000) tries = 0; else { tries++; await new Promise(res => setTimeout(res, 400 * tries)); }
       } catch {
@@ -89,7 +90,7 @@ export class TerminalController {
         tries++; await new Promise(r => setTimeout(r, 500 * tries));
       }
     }
-    if (!ac.signal.aborted && this.#state.id === id && ['open', 'stopping'].includes(this.#state.phase)) this.publish({ phase: 'error', message: 'Lost the connection to the terminal.' });
+    if (!ac.signal.aborted && this.#state.id === id && ['open', 'stopping'].includes(this.#state.phase)) this.publish({ phase: 'error', message: tr('terminal.lostTheConnectionToThe') });
   }
 
   /** Retain the same PTY and wait for its authoritative exit frame after stopping. */
@@ -97,8 +98,8 @@ export class TerminalController {
     const id = this.#state.id; if (!id || this.#state.phase !== 'open') return;
     this.publish({ phase: 'stopping' });
     try { const r = await this.client.request({ method: 'POST', path: `/api/terminal/sessions/${id}/stop` } as never);
-      if (r.status !== 204 && !(r.status === 200 && record(r.body) && r.body.ok === true) && this.getSnapshot().id === id && this.getSnapshot().phase === 'stopping') this.publish({ phase: 'open', message: 'Could not stop this command.' });
-    } catch { if (this.getSnapshot().id === id && this.getSnapshot().phase === 'stopping') this.publish({ phase: 'open', message: 'Could not stop this command (no connection).' }); }
+      if (r.status !== 204 && !(r.status === 200 && record(r.body) && r.body.ok === true) && this.getSnapshot().id === id && this.getSnapshot().phase === 'stopping') this.publish({ phase: 'open', message: tr('terminal.couldNotStopThisCommand') });
+    } catch { if (this.getSnapshot().id === id && this.getSnapshot().phase === 'stopping') this.publish({ phase: 'open', message: tr('terminal.couldNotStopThisCommand2') }); }
   }
 
   /** Keystrokes from the screen, sent in order. */

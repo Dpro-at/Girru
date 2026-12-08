@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { validWorkspaceState } from './workspace-modes';
 import type { WorkspaceMode, WorkspaceModeState } from './workspace-modes';
+import { tr } from './i18n';
 
 export function editorBounds() {
   const right=document.querySelector('.app-shell[data-section="code"] .page-chat')?.getBoundingClientRect().width||0;
@@ -68,6 +69,6 @@ export function WorkspaceModes({onModeChange}:{onModeChange:(mode:WorkspaceMode)
   }, [bridge, state?.available, state?.mode]);
   if (!bridge || !state?.available) return null;
   return <div className="workspace-modes" ref={ref}>
-    <span role={state.error ? 'alert' : 'status'} className="workspace-mode-notice">{state.error || (state.busy ? 'Opening editor…' : '')}</span>
+    <span role={state.error ? 'alert' : 'status'} className="workspace-mode-notice">{state.error || (state.busy ? tr('workspace.openingEditor') : '')}</span>
   </div>;
 }

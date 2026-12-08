@@ -1,0 +1,11 @@
+{
+  "notRead": "The conversations could not be read. Check this computer and try again.",
+  "notReadOffline": "The conversations could not be read (no connection).",
+  "pauseUnconfirmed": "Pause could not be confirmed. Check saved progress before trying again.",
+  "pauseUnconfirmedOffline": "Pause could not be confirmed (no connection). Check saved progress.",
+  "importRunning": "Another import is not finished yet (running or paused). Resume it and let it end, then start this one.",
+  "couldNotStart": "The import could not start. Reload to check the saved job before trying again.",
+  "connectionLost": "Connection lost. The server may still be importing; reload to check saved progress.",
+  "previewFailed": "This conversation could not be previewed.",
+  "progressUnavailable": "Progress is unavailable. The import remains saved on this computer; reopen this page to check it."
+}

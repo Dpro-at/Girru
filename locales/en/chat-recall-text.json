@@ -1,0 +1,20 @@
+{
+  "correctionSent": "Correction sent to Memory › Review. It changes after you approve it there.",
+  "correctionNotSentOffline": "The correction was not sent (no connection).",
+  "notTrashed": "It was not moved to Trash.",
+  "trashed": "Moved to Trash. No agent reads it now.",
+  "notTrashedOffline": "It was not moved to Trash (no connection).",
+  "restoreComing": "Restore arrives with the next backend update; Memory › Trash will have it.",
+  "notRestored": "It could not be restored.",
+  "restored": "Back where it was.",
+  "notRestoredOffline": "It could not be restored (no connection).",
+  "forgotten": "Forgotten for good.",
+  "notForgottenOffline": "The memory was not forgotten (no connection).",
+  "handoffTooLong": "Keep each item one short line (at most 8 per list).",
+  "noteNotSaved": "The note was not saved.",
+  "noteNotSavedOffline": "The note was not saved (no connection).",
+  "notInTrace": "That memory was not used in this reply.",
+  "notFound": "The memory or the reply no longer exists.",
+  "invalidContent": "Write the corrected fact first.",
+  "failed": "That did not work."
+}

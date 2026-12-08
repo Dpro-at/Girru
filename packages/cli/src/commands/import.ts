@@ -19,6 +19,7 @@ import { randomBytes } from 'crypto';
 import { ApiClient } from '../utils/api-client.js';
 import { ask } from '../utils/prompt.js';
 import { selectFiles } from '../utils/import-files.js';
+import { cliText } from '../utils/text.js';
 
 export const IMPORT_SOURCES = ['claude-code', 'codex', 'chatgpt', 'text'] as const;
 
@@ -64,11 +65,11 @@ export async function importCommand(paths: string[], options: ImportOptions = {}
   if (options.rollback) {
     try {
       const r = await client.importCancel(options.rollback);
-      if (r?.status === 'cancelled') log(chalk.green('Import preview discarded. Nothing was imported.'));
+      if (r?.status === 'cancelled') log(chalk.green(cliText('cli.importPreviewDiscardedNothingWas')));
       else {
-        log(chalk.green(`Import rolled back: ${plural(r?.removedProposals ?? 0, 'pending proposal')} removed.`));
+        log(chalk.green(cliText('cli.importRolledBackRemoved', { plural: String(plural(r?.removedProposals ?? 0, 'pending proposal')) })));
         const kept = Array.isArray(r?.approvedKept) ? r.approvedKept : [];
-        if (kept.length) log(chalk.yellow(`${plural(kept.length, 'approved item')} stay in memory; forget them one by one if you want them gone.`));
+        if (kept.length) log(chalk.yellow(cliText('cli.stayInMemoryForgetThem', { plural: String(plural(kept.length, 'approved item')) })));
       }
       return 0;
     } catch (err: any) {
@@ -83,19 +84,19 @@ export async function importCommand(paths: string[], options: ImportOptions = {}
     return 1;
   }
   if (!paths.length) {
-    log(chalk.red('Name the files to import.'));
+    log(chalk.red(cliText('cli.nameTheFilesToImport')));
     log(chalk.gray(SOURCE_HINTS[source]));
     return 1;
   }
 
   const selection = selectFiles(paths, { recursive: options.recursive, cwd: deps.cwd });
-  for (const s of selection.skipped) log(chalk.yellow(`  skipped ${safe(s.path)}: ${safe(s.reason)}`));
+  for (const s of selection.skipped) log(chalk.yellow(`  ${cliText('cli.skippedFile', { path: String(safe(s.path)), reason: String(safe(s.reason)) })}`));
   if (!selection.files.length) {
-    log(chalk.red('No readable text files to import.'));
+    log(chalk.red(cliText('cli.noReadableTextFilesTo')));
     log(chalk.gray(SOURCE_HINTS[source]));
     return 1;
   }
-  log(chalk.gray(`Reading ${plural(selection.files.length, 'file')} (only the files you named). Sending to the backend for a redacted preview...`));
+  log(chalk.gray(cliText('cli.readingOnlyTheFilesYou', { plural: String(plural(selection.files.length, 'file')) })));
 
   let view: any;
   try {
@@ -113,7 +114,7 @@ export async function importCommand(paths: string[], options: ImportOptions = {}
 
   // Summary only: counts and types, never the text or a secret value.
   log('');
-  log(chalk.bold(`Preview ${safe(view.batchId)} (version ${view.version})`));
+  log(chalk.bold(cliText('cli.previewVersion', { batchId: String(safe(view.batchId)), version: String(view.version) })));
   for (const f of view.files ?? []) {
     const label = f.outcome === 'eligible' ? chalk.green('ok') : f.outcome === 'blocked' ? chalk.red('blocked') : chalk.yellow('unsupported');
     log(`  ${label}  ${safe(f.name)}${f.outcome === 'eligible' ? `  ${plural(f.items, 'item')}` : `  ${safe(f.reason)}`}`);
@@ -121,12 +122,11 @@ export async function importCommand(paths: string[], options: ImportOptions = {}
   const red = view.summary?.redactions ?? {};
   const redTypes = Object.keys(red).sort();
   log(redTypes.length
-    ? `Redacted: ${redTypes.map((t) => `${safe(t)} ${red[t]}`).join(', ')}`
-    : 'Redacted: nothing found (the scan is a precaution, not a guarantee)');
+    ? cliText('cli.redacted', { join: String(redTypes.map((t) => `${safe(t)} ${red[t]}`).join(', ')) })
+    : cliText('cli.redactedNothingFoundTheScan'));
   const byDrawer = view.summary?.byDrawer ?? {};
   const drawers = Object.keys(byDrawer).sort();
-  log(`Items: ${view.summary?.items?.included ?? 0} selected of ${view.summary?.items?.total ?? 0}` +
-    `${view.summary?.items?.duplicates ? ` (${view.summary.items.duplicates} duplicates skipped)` : ''}`);
+  log(cliText('cli.itemsSelectedOf', { value: String(view.summary?.items?.included ?? 0), value2: String(view.summary?.items?.total ?? 0), value3: String(view.summary?.items?.duplicates ? ` (${view.summary.items.duplicates} duplicates skipped)` : '') }));
   for (const d of drawers) log(`  ${safe(d)}: ${byDrawer[d]}`);
 
   const included = view.summary?.items?.included ?? 0;
@@ -154,8 +154,8 @@ export async function importCommand(paths: string[], options: ImportOptions = {}
       version: view.version, contentHash: view.contentHash, operationKey: randomBytes(16).toString('hex'), confirm: true,
     });
     const n = Array.isArray(receipt?.proposals) ? receipt.proposals.length : 0;
-    log(chalk.green(`Imported to quarantine: ${plural(n, 'proposal')} waiting for your approval (Memory > Proposals). Nothing is recalled until you approve.`));
-    log(chalk.gray(`Undo: agent-player import --rollback ${safe(view.batchId)}`));
+    log(chalk.green(cliText('cli.importedToQuarantineWaitingFor', { plural: String(plural(n, 'proposal')) })));
+    log(chalk.gray(cliText('cli.undoAgentPlayerImportRollback', { safe: String(safe(view.batchId)) })));
     return 0;
   } catch (err: any) {
     log(chalk.red(safe(err?.message || 'Import failed')));

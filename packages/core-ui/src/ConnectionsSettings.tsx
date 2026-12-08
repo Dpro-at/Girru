@@ -3,27 +3,28 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { SessionClient } from './session';
 import type { Connection, Publication } from './connections-contract.js';
 import { CONNECTIONS_PATH } from './connections-contract.js';
+import { tr, trn } from './i18n';
 
 const GENVR = `${CONNECTIONS_PATH}/genvr`;
-const STATUS: Record<Connection['status'], string> = { not_connected: 'Not connected', connecting: 'Connecting…', connected: 'Connected', expired: 'Expired — connect again', error: 'Not connected' };
+const STATUS: Record<Connection['status'], string> = { not_connected: 'settings.genvrNotConnected', connecting: 'settings.genvrConnecting', connected: 'settings.genvrConnected', expired: 'settings.genvrExpiredConnectAgain', error: 'settings.genvrNotConnected' };
 const MESSAGES: Record<string, string> = {
-  relink_required: 'The Genvr link has expired or was revoked. Connect again.',
-  missing_scope: 'This link does not allow that action. Connect again to grant it.',
-  not_found: 'Genvr says this world is not yours or no longer exists.',
-  conflict: 'The world changed on Genvr. Nothing was overwritten; try again to read the latest version.',
-  link_expired: 'The approval code expired before it was approved. Start again.',
-  other_account: 'The test world belongs to another Genvr account.',
-  published_unpublish_first: 'The test world is already published.',
-  upload_first: 'Upload the test world before publishing it.',
-  forbidden: 'Only the owner can manage connections.',
-  unavailable: 'Genvr could not be reached. Check the connection and try again.',
+  relink_required: 'settings.genvrLinkExpiredOrRevoked',
+  missing_scope: 'settings.genvrLinkDoesNotAllowAction',
+  not_found: 'settings.genvrWorldNotYours',
+  conflict: 'settings.genvrWorldChanged',
+  link_expired: 'settings.genvrApprovalCodeExpired',
+  other_account: 'settings.genvrTestWorldOtherAccount',
+  published_unpublish_first: 'settings.genvrTestWorldAlreadyPublished',
+  upload_first: 'settings.genvrUploadTestWorldFirst',
+  forbidden: 'settings.genvrOnlyOwnerManagesConnections',
+  unavailable: 'settings.genvrCouldNotBeReached',
 };
-const message = (code?: string) => (code && MESSAGES[code]) || 'The request failed. Try again.';
+const message = (code?: string) => tr((code && MESSAGES[code]) || 'settings.genvrRequestFailed');
 const CONTENT = { violence: false, blood: false, horror: false, romance: false, userChat: false, paidItems: false };
-const CONTENT_LABELS: Record<keyof typeof CONTENT, string> = { violence: 'Violence', blood: 'Blood', horror: 'Horror', romance: 'Romance', userChat: 'Visitors can chat', paidItems: 'Paid items' };
+const CONTENT_LABELS: Record<keyof typeof CONTENT, string> = { violence: 'settings.contentViolence', blood: 'settings.contentBlood', horror: 'settings.contentHorror', romance: 'settings.contentRomance', userChat: 'settings.contentVisitorsCanChat', paidItems: 'settings.contentPaidItems' };
 /** "Girru may" in plain words (AA5); a code Girru does not know yet is shown as it is. */
-const SCOPE_WORDS: Record<string, string> = { 'worlds:read': 'See your spaces', 'worlds:write': 'Save worlds as private drafts', 'worlds:publish': 'Publish only after you agree', 'worlds:join': 'Join worlds' };
-export const scopeWords = (scope: string) => SCOPE_WORDS[scope] ?? scope;
+const SCOPE_WORDS: Record<string, string> = { 'worlds:read': 'settings.scopeSeeYourSpaces', 'worlds:write': 'settings.scopeSaveWorldsAsPrivateDrafts', 'worlds:publish': 'settings.scopePublishOnlyAfterYouAgree', 'worlds:join': 'settings.scopeJoinWorlds' };
+export const scopeWords = (scope: string) => SCOPE_WORDS[scope] ? tr(SCOPE_WORDS[scope]) : scope;
 const date = (v: string | null) => v ? new Date(v).toLocaleString() : '';
 
 /** Apps › Accounts (AA5): online accounts linked to this Girru, today GenVR (owner only). */
@@ -48,35 +49,35 @@ export function ConnectionsSettings({ client, onOpenGenvr }: { client: SessionCl
     try { const r = await send('POST', path, body); if (r.ok) setGenvr(r.body.connection); else setNotice(message(r.body?.code)); }
     catch { setNotice(message()); } finally { setBusy(false); setConfirmOff(false); }
   };
-  if (!owner) return <section aria-label="Accounts"><p className="fine-print">Only the owner can see and manage connected accounts.</p></section>;
+  if (!owner) return <section aria-label={tr('settings.accounts')}><p className="fine-print">{tr('settings.onlyTheOwnerCanSee')}</p></section>;
   const linked = genvr?.status === 'connected';
-  return <section aria-label="Accounts" className="connections apps-accounts"><div className="apps-panes" data-selected={!!genvr}>
+  return <section aria-label={tr('settings.accounts')} className="connections apps-accounts"><div className="apps-panes" data-selected={!!genvr}>
     <div className="apps-list">
-      {phase === 'loading' && <p role="status" className="apps-empty">Loading connections…</p>}
-      {phase === 'error' && <div role="alert" className="apps-empty"><p>Connections could not be loaded.</p><button type="button" onClick={() => void load()}>Try again</button></div>}
-      {genvr && <div role="listbox" aria-label="Accounts"><button type="button" role="option" aria-selected="true" className="apps-row"><span className="apps-icon" data-app="genvr"><UiIcon name="globe" size={18}/></span><span><strong>GenVR</strong><small>Your world account</small></span><span className="st-state" data-state={linked ? 'ready' : genvr.status === 'expired' ? 'warn' : 'off'}><i aria-hidden="true"/>{STATUS[genvr.status]}</span></button></div>}
-      <p className="apps-help">More accounts will appear here when Girru can link them.</p>
+      {phase === 'loading' && <p role="status" className="apps-empty">{tr('settings.loadingConnections')}</p>}
+      {phase === 'error' && <div role="alert" className="apps-empty"><p>{tr('settings.connectionsCouldNotBeLoaded')}</p><button type="button" onClick={() => void load()}>{tr('settings.tryAgain')}</button></div>}
+      {genvr && <div role="listbox" aria-label={tr('settings.accounts')}><button type="button" role="option" aria-selected="true" className="apps-row"><span className="apps-icon" data-app="genvr"><UiIcon name="globe" size={18}/></span><span><strong>GenVR</strong><small>{tr('settings.yourWorldAccount')}</small></span><span className="st-state" data-state={linked ? 'ready' : genvr.status === 'expired' ? 'warn' : 'off'}><i aria-hidden="true"/>{tr(STATUS[genvr.status])}</span></button></div>}
+      <p className="apps-help">{tr('settings.moreAccountsWillAppearHere')}</p>
     </div>
-    <aside className="apps-inspector" aria-label="Selected account">{genvr && <article className="connection-card" aria-label="Genvr connection">
-      <div className="apps-inspector-head"><span className="apps-tile-icon" data-app="genvr" aria-hidden="true"><UiIcon name="globe" size={22}/></span><div><h3>GenVR</h3><p className="apps-inspector-line" role="status">{linked && genvr.account ? `${genvr.account.name} · connected` : STATUS[genvr.status]}</p></div>
-        {(linked || genvr.status === 'expired') && <details className="st-menu"><summary className="tool" aria-label="More for GenVR" title="More"><UiIcon name="more" size={15}/></summary><div role="menu">{linked && <button type="button" role="menuitem" onClick={e => { e.currentTarget.closest('details')?.removeAttribute('open'); setTesting(true); }}>Try publishing a test world…</button>}<button type="button" role="menuitem" disabled={busy} onClick={e => { e.currentTarget.closest('details')?.removeAttribute('open'); setConfirmOff(true); }}>Disconnect…</button></div></details>}</div>
+    <aside className="apps-inspector" aria-label={tr('settings.selectedAccount')}>{genvr && <article className="connection-card" aria-label={tr('settings.genvrConnection')}>
+      <div className="apps-inspector-head"><span className="apps-tile-icon" data-app="genvr" aria-hidden="true"><UiIcon name="globe" size={22}/></span><div><h3>GenVR</h3><p className="apps-inspector-line" role="status">{linked && genvr.account ? tr('settings.connected', { name: String(genvr.account.name) }) : tr(STATUS[genvr.status])}</p></div>
+        {(linked || genvr.status === 'expired') && <details className="st-menu"><summary className="tool" aria-label={tr('settings.moreForGenvr')} title={tr('settings.more')}><UiIcon name="more" size={15}/></summary><div role="menu">{linked && <button type="button" role="menuitem" onClick={e => { e.currentTarget.closest('details')?.removeAttribute('open'); setTesting(true); }}>{tr('settings.tryPublishingATestWorld')}</button>}<button type="button" role="menuitem" disabled={busy} onClick={e => { e.currentTarget.closest('details')?.removeAttribute('open'); setConfirmOff(true); }}>{tr('settings.disconnect')}</button></div></details>}</div>
       {genvr.status === 'connecting' && genvr.pending && <div className="connection-pending">
-        <p>Open GenVR, sign in, and approve <b>Girru</b>. Check that this code is shown there:</p>
-        <p className="connection-code" aria-label="Approval code">{genvr.pending.userCode}</p>
-        <div className="connection-actions"><a className="button primary" href={genvr.pending.verificationUri} target="_blank" rel="noopener noreferrer">Open GenVR to approve</a>
-          <button type="button" disabled={busy} onClick={() => void act(`${GENVR}/cancel`, {})}>Cancel</button></div>
-        <p className="fine-print">Waiting for your OK · the code works until {date(genvr.pending.expiresAt)}. Your GenVR password is never typed in Girru.</p>
+        <p>{trn('settings.openGenvrSignInAnd', { b: <b>Girru</b> })}</p>
+        <p className="connection-code" aria-label={tr('settings.approvalCode')}>{genvr.pending.userCode}</p>
+        <div className="connection-actions"><a className="button primary" href={genvr.pending.verificationUri} target="_blank" rel="noopener noreferrer">{tr('settings.openGenvrToApprove')}</a>
+          <button type="button" disabled={busy} onClick={() => void act(`${GENVR}/cancel`, {})}>{tr('settings.cancel')}</button></div>
+        <p className="fine-print">{trn('settings.waitingForYourOkThe', { date: date(genvr.pending.expiresAt) })}</p>
       </div>}
-      {linked && <><h4>Girru may</h4><ul className="apps-may-list">{genvr.scopes.map(x => <li key={x}>{scopeWords(x)}</li>)}</ul><dl className="apps-facts"><dt>Linked</dt><dd>{date(genvr.linkedAt)}</dd><dt>Valid until</dt><dd>{date(genvr.expiresAt)}</dd></dl></>}
+      {linked && <><h4>{tr('settings.girruMay')}</h4><ul className="apps-may-list">{genvr.scopes.map(x => <li key={x}>{scopeWords(x)}</li>)}</ul><dl className="apps-facts"><dt>{tr('settings.linked')}</dt><dd>{date(genvr.linkedAt)}</dd><dt>{tr('settings.validUntil')}</dt><dd>{date(genvr.expiresAt)}</dd></dl></>}
       {genvr.error && genvr.status !== 'connecting' && <p role="alert" className="error">{message(genvr.error)}</p>}
-      {confirmOff && <div className="apps-confirm" role="alertdialog" aria-label="Disconnect GenVR"><p>Disconnect GenVR? Girru removes the link; your worlds stay on GenVR.</p><div className="connection-actions"><button type="button" onClick={() => setConfirmOff(false)}>Keep</button><button type="button" className="danger" disabled={busy} onClick={() => void act(`${GENVR}/disconnect`, { confirm: true })}>Disconnect</button></div></div>}
+      {confirmOff && <div className="apps-confirm" role="alertdialog" aria-label={tr('settings.disconnectGenvr')}><p>{tr('settings.disconnectGenvrGirruRemovesThe')}</p><div className="connection-actions"><button type="button" onClick={() => setConfirmOff(false)}>{tr('settings.keep2')}</button><button type="button" className="danger" disabled={busy} onClick={() => void act(`${GENVR}/disconnect`, { confirm: true })}>{tr('settings.disconnect2')}</button></div></div>}
       <div className="apps-actions">
-        {(genvr.status === 'not_connected' || genvr.status === 'error' || genvr.status === 'expired') && <button type="button" className="primary" disabled={busy} onClick={() => void act(`${GENVR}/link`, {})}>{genvr.status === 'expired' ? 'Connect again' : 'Connect GenVR'}</button>}
-        {linked && onOpenGenvr && <button type="button" className="primary" onClick={onOpenGenvr}>Open GenVR</button>}
+        {(genvr.status === 'not_connected' || genvr.status === 'error' || genvr.status === 'expired') && <button type="button" className="primary" disabled={busy} onClick={() => void act(`${GENVR}/link`, {})}>{genvr.status === 'expired' ? tr('settings.connectAgain') : tr('settings.connectGenvr')}</button>}
+        {linked && onOpenGenvr && <button type="button" className="primary" onClick={onOpenGenvr}>{tr('settings.openGenvr')}</button>}
       </div>
       {notice && <p role="alert" className="error">{notice}</p>}
-      {!linked && genvr.status !== 'connecting' && <p className="fine-print">Connect shows a code to approve in GenVR. Credentials stay in the encrypted key store.</p>}
-      {linked && testing && <details open className="preference-help" onToggle={e => { if (!e.currentTarget.open) setTesting(false); }}><summary>Try publishing a test world</summary><TestPublication send={send}/></details>}
+      {!linked && genvr.status !== 'connecting' && <p className="fine-print">{tr('settings.connectShowsACodeTo')}</p>}
+      {linked && testing && <details open className="preference-help" onToggle={e => { if (!e.currentTarget.open) setTesting(false); }}><summary>{tr('settings.tryPublishingATestWorld2')}</summary><TestPublication send={send}/></details>}
     </article>}</aside>
   </div></section>;
 }
@@ -84,7 +85,7 @@ export function ConnectionsSettings({ client, onOpenGenvr }: { client: SessionCl
 function TestPublication({ send }: { send: (method: 'GET' | 'POST', path: string, body?: unknown) => Promise<{ ok: boolean; body: Record<string, any> }> }) {
   const [pub, setPub] = useState<Publication | null>(null), [busy, setBusy] = useState(false), [notice, setNotice] = useState('');
   const [uploadOk, setUploadOk] = useState(false), [publishOk, setPublishOk] = useState(false);
-  const [title, setTitle] = useState('Girru test world'), [type, setType] = useState<'social' | 'game' | 'event'>('social'), [access, setAccess] = useState<'public' | 'friends' | 'invite'>('public');
+  const [title, setTitle] = useState(() => tr('settings.girruTestWorld')), [type, setType] = useState<'social' | 'game' | 'event'>('social'), [access, setAccess] = useState<'public' | 'friends' | 'invite'>('public');
   const [content, setContent] = useState(CONTENT);
   useEffect(() => { void send('GET', `${GENVR}/publications`).then(r => { if (r.ok) setPub(r.body.publications.find((p: Publication) => p.localId === 'dpro.publication.test') ?? null); }).catch(() => undefined); }, [send]);
   const run = async (path: string, body: unknown) => {
@@ -92,22 +93,22 @@ function TestPublication({ send }: { send: (method: 'GET' | 'POST', path: string
     try { const r = await send('POST', path, body); if (r.ok) setPub(r.body.publication); else setNotice(message(r.body?.code)); }
     catch { setNotice(message()); } finally { setBusy(false); setUploadOk(false); setPublishOk(false); }
   };
-  return <section className="connection-publish" aria-label="Test world publication">
-    <h4>Test world publication</h4>
-    <p className="fine-print">A new small world made here: flat ground and one built-in bench. No private library, voice, model or existing world is sent.</p>
-    {pub && <dl className="settings-facts"><dt>Genvr world</dt><dd>{pub.serverId}</dd><dt>State</dt><dd>{pub.status === 'published' ? `Published (${pub.access})` : 'Private draft'} · version {pub.version}</dd>{pub.link && <><dt>Link</dt><dd><a href={pub.link} target="_blank" rel="noopener noreferrer">{pub.link}</a></dd></>}</dl>}
+  return <section className="connection-publish" aria-label={tr('settings.testWorldPublication')}>
+    <h4>{tr('settings.testWorldPublication')}</h4>
+    <p className="fine-print">{tr('settings.aNewSmallWorldMade')}</p>
+    {pub && <dl className="settings-facts"><dt>{tr('settings.genvrWorld')}</dt><dd>{pub.serverId}</dd><dt>{tr('settings.state')}</dt><dd>{pub.status === 'published' ? `Published (${pub.access})` : tr('settings.privateDraft')} {trn('settings.version', { version: pub.version })}</dd>{pub.link && <><dt>{tr('settings.link')}</dt><dd><a href={pub.link} target="_blank" rel="noopener noreferrer">{pub.link}</a></dd></>}</dl>}
     {pub?.status !== 'published' && <>
-      <label className="check"><input type="checkbox" checked={uploadOk} disabled={busy} onChange={e => setUploadOk(e.target.checked)}/>{pub ? 'Upload the test world again to the same private draft.' : 'Create one private draft on my Genvr account and upload the test world.'}</label>
-      <div className="connection-actions"><button type="button" disabled={busy || !uploadOk} onClick={() => void run(`${GENVR}/test-world/upload`, { confirm: true })}>{pub ? 'Upload again' : 'Create draft and upload'}</button></div>
+      <label className="check"><input type="checkbox" checked={uploadOk} disabled={busy} onChange={e => setUploadOk(e.target.checked)}/>{pub ? tr('settings.uploadTheTestWorldAgain') : tr('settings.createOnePrivateDraftOn')}</label>
+      <div className="connection-actions"><button type="button" disabled={busy || !uploadOk} onClick={() => void run(`${GENVR}/test-world/upload`, { confirm: true })}>{pub ? tr('settings.uploadAgain') : tr('settings.createDraftAndUpload')}</button></div>
     </>}
     {pub && pub.status === 'draft' && pub.version > 0 && <fieldset className="connection-form" disabled={busy}><legend>Publish (separate confirmation)</legend>
-      <label className="field"><span>Title</span><input value={title} maxLength={120} onChange={e => setTitle(e.target.value)}/></label>
-      <label className="field"><span>Type</span><select value={type} onChange={e => setType(e.target.value as typeof type)}><option value="social">Social</option><option value="game">Game</option><option value="event">Event</option></select></label>
-      <label className="field"><span>Who can enter</span><select value={access} onChange={e => setAccess(e.target.value as typeof access)}><option value="public">Everyone (public)</option><option value="friends">Friends</option><option value="invite">Invite only</option></select></label>
-      <p className="fine-print">Content questions (answer truthfully; Genvr checks them):</p>
-      {(Object.keys(CONTENT) as (keyof typeof CONTENT)[]).map(k => <label key={k} className="check"><input type="checkbox" checked={content[k]} onChange={e => setContent({ ...content, [k]: e.target.checked })}/>{CONTENT_LABELS[k]}</label>)}
-      <label className="check"><input type="checkbox" checked={publishOk} onChange={e => setPublishOk(e.target.checked)}/>Publish this world on Genvr as “{title.trim() || '…'}” ({access}).</label>
-      <div className="connection-actions"><button type="button" className="primary" disabled={!publishOk || !title.trim()} onClick={() => void run(`${GENVR}/test-world/publish`, { confirm: true, title: title.trim(), type, access, content })}>Publish</button></div>
+      <label className="field"><span>{tr('settings.title')}</span><input value={title} maxLength={120} onChange={e => setTitle(e.target.value)}/></label>
+      <label className="field"><span>{tr('settings.type')}</span><select value={type} onChange={e => setType(e.target.value as typeof type)}><option value="social">{tr('settings.social')}</option><option value="game">{tr('settings.game')}</option><option value="event">{tr('settings.event')}</option></select></label>
+      <label className="field"><span>{tr('settings.whoCanEnter')}</span><select value={access} onChange={e => setAccess(e.target.value as typeof access)}><option value="public">Everyone (public)</option><option value="friends">{tr('settings.friends')}</option><option value="invite">{tr('settings.inviteOnly')}</option></select></label>
+      <p className="fine-print">{tr('settings.contentQuestionsAnswerTruthfullyGenvr')}</p>
+      {(Object.keys(CONTENT) as (keyof typeof CONTENT)[]).map(k => <label key={k} className="check"><input type="checkbox" checked={content[k]} onChange={e => setContent({ ...content, [k]: e.target.checked })}/>{tr(CONTENT_LABELS[k])}</label>)}
+      <label className="check"><input type="checkbox" checked={publishOk} onChange={e => setPublishOk(e.target.checked)}/>{tr('settings.publishThisWorldOnGenvr')}{title.trim() || '…'}” ({access}).</label>
+      <div className="connection-actions"><button type="button" className="primary" disabled={!publishOk || !title.trim()} onClick={() => void run(`${GENVR}/test-world/publish`, { confirm: true, title: title.trim(), type, access, content })}>{tr('settings.publish')}</button></div>
     </fieldset>}
     {notice && <p role="alert" className="error">{notice}</p>}
   </section>;

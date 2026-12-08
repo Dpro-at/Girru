@@ -3,6 +3,7 @@
 // and display choices, never files. Without GenVR (not installed) the square shows the cube and the words.
 import { useEffect, useRef, useState } from 'react';
 import { UiIcon } from './ui-icons';
+import { tr } from './i18n';
 
 type State = 'loading' | 'ready' | 'unavailable';
 
@@ -25,7 +26,7 @@ export function GenVRAvatar({ body, name, size, className }: { body: string; nam
   }, []);
   useEffect(() => { if (state === 'ready') post({ operation: 'body', body }); }, [body]);
   return <span className={`genvr-avatar${className ? ` ${className}` : ''}`} style={{ inlineSize: size, blockSize: size }} data-state={state}>
-    <iframe ref={frame} title={`${name}, 3D avatar`} className="genvr-avatar-frame" src={`/genvr/avatar.html#${channel.current}`} sandbox="allow-scripts allow-same-origin" tabIndex={-1} />
-    {state !== 'ready' && <span className="genvr-avatar-wait" role="status"><UiIcon name="cube" size={Math.max(20, Math.round(size / 6))} /><small>{state === 'loading' ? 'GenVR is drawing…' : 'GenVR draws 3D avatars. Get GenVR from the Girru Store.'}</small></span>}
+    <iframe ref={frame} title={tr('avatar.n3dAvatar', { name: String(name) })} className="genvr-avatar-frame" src={`/genvr/avatar.html#${channel.current}`} sandbox="allow-scripts allow-same-origin" tabIndex={-1} />
+    {state !== 'ready' && <span className="genvr-avatar-wait" role="status"><UiIcon name="cube" size={Math.max(20, Math.round(size / 6))} /><small>{state === 'loading' ? tr('avatar.genvrIsDrawing') : tr('avatar.genvrDraws3dAvatarsGet')}</small></span>}
   </span>;
 }

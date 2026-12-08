@@ -3,6 +3,7 @@
 // human line ("Ran npm test", "Read config.ts"); a finished turn splits into
 // its work (reasoning, tools, interim notes) and its final answer.
 import type { LivePlanStep, LiveStep, RunEvent, WireMessage, WirePart } from './conversation-contract.js';
+import { tr } from './i18n';
 
 export type ToolCall = Readonly<{ id: string; name: string; input: string; output?: string; isError?: boolean; ms?: number; running: boolean; approvalId?: string }>;
 export type Part =
@@ -10,7 +11,7 @@ export type Part =
   | Readonly<{ kind: 'text'; text: string }>
   | Readonly<{ kind: 'tools'; step: number; calls: readonly ToolCall[] }>
   | Readonly<{ kind: 'steer'; text: string; step: number }>
-  | Readonly<{ kind: 'notice'; code: 'injection' | 'summarized' | 'plan_limit' | 'images_not_seen' | 'choices' | 'not_signed_in'; text?: string }>
+  | Readonly<{ kind: 'notice'; code: 'injection' | 'summarized' | 'plan_limit' | 'images_not_seen' | 'choices' | 'not_signed_in' | 'run_stopped'; text?: string }>
   | Readonly<{ kind: 'images'; images: readonly Readonly<{ id: string; type: string; name: string }>[] }>
   /** CHAT-VOICE-01: a voice message (the owner's recording or the agent's spoken answer); `id` is empty while it uploads. */
   | Readonly<{ kind: 'voice'; id: string; seconds: number; from: 'owner' | 'agent' }>;
@@ -113,7 +114,7 @@ export function applyEvent(turn: Turn, e: RunEvent, received: number): Turn {
       if (e.images.length) parts.push({ kind: 'images', images: e.images });
       break;
     case 'notice':
-      if ((e.code === 'injection' || e.code === 'summarized' || e.code === 'plan_limit' || e.code === 'images_not_seen' || e.code === 'not_signed_in') && !parts.some(p => p.kind === 'notice' && p.code === e.code)) parts.push({ kind: 'notice', code: e.code, ...(e.text ? { text: e.text } : {}) });
+      if ((e.code === 'injection' || e.code === 'summarized' || e.code === 'plan_limit' || e.code === 'images_not_seen' || e.code === 'not_signed_in' || e.code === 'run_stopped') && !parts.some(p => p.kind === 'notice' && p.code === e.code)) parts.push({ kind: 'notice', code: e.code, ...(e.text ? { text: e.text } : {}) });
       break;
     case 'end':
       closeReasoning();
@@ -154,28 +155,28 @@ export type ToolView = { kind: ToolKind; verb: string; target: string; command?:
 /** How a tool call reads in the transcript; verbs change tense while it runs. */
 export function toolView(call: Pick<ToolCall, 'name' | 'input' | 'running'>): ToolView {
   const a = args(call.input); const n = call.name.toLowerCase(); const live = call.running;
-  const v = (now: string, done: string) => (live ? now : done);
+  const v = (now: string, done: string) => tr(live ? now : done);
   if (/^(exec|terminal|bash|shell|run_command|execute_code|sandbox)/.test(n)) {
     const cmd = first(a, ['command', 'cmd', 'script', 'code']);
-    return { kind: 'command', verb: v('Running', 'Ran'), target: oneLine(cmd || n), command: cmd, args: a };
+    return { kind: 'command', verb: v('chat.toolRunning', 'chat.toolRan'), target: oneLine(cmd || n), command: cmd, args: a };
   }
-  if (/read|cat_file|open_file|view_file/.test(n) && !/browser/.test(n)) return { kind: 'read', verb: v('Reading', 'Read'), target: base(first(a, ['path', 'file', 'file_path', 'filename'])) || n, args: a };
-  if (/edit|patch|replace/.test(n)) return { kind: 'edit', verb: v('Editing', 'Edited'), target: base(first(a, ['path', 'file', 'file_path'])) || n, args: a };
-  if (/write|create_file|save_file/.test(n)) return { kind: 'write', verb: v('Writing', 'Wrote'), target: base(first(a, ['path', 'file', 'file_path', 'filename'])) || n, args: a };
-  if (/memory/.test(n)) return { kind: 'memory', verb: /save|store|remember|write|add/.test(n) ? v('Saving to memory', 'Saved to memory') : v('Searching memory', 'Searched memory'), target: oneLine(first(a, ['query', 'text', 'content', 'key'])), args: a };
-  if (/^board_/.test(n)) return { kind: 'board', verb: v('Updating the board', 'Updated the board'), target: oneLine(first(a, ['title', 'cardId', 'text'])), args: a };
-  if (/search|grep|find/.test(n)) { const q = first(a, ['query', 'q', 'pattern', 'text']); return { kind: 'search', verb: v('Searching', 'Searched'), target: q ? `“${oneLine(q, 60)}”` : n, args: a }; }
-  if (/browser|navigate|screenshot|click/.test(n)) return { kind: 'browser', verb: v('Browsing', 'Browsed'), target: oneLine(first(a, ['url', 'selector', 'action']) || n), args: a };
-  if (/web|url|download|http|curl|wget/.test(n) || typeof a.url === 'string') { const u = first(a, ['url', 'href', 'uri']); return { kind: 'web', verb: v('Opening', 'Opened'), target: u ? oneLine(u.replace(/^[a-z]+:\/\//i, ''), 70) : n, args: a }; }
-  return { kind: 'other', verb: v('Using', 'Used'), target: n.replace(/_/g, ' '), args: a };
+  if (/read|cat_file|open_file|view_file/.test(n) && !/browser/.test(n)) return { kind: 'read', verb: v('chat.toolReading', 'chat.toolRead'), target: base(first(a, ['path', 'file', 'file_path', 'filename'])) || n, args: a };
+  if (/edit|patch|replace/.test(n)) return { kind: 'edit', verb: v('chat.toolEditing', 'chat.toolEdited'), target: base(first(a, ['path', 'file', 'file_path'])) || n, args: a };
+  if (/write|create_file|save_file/.test(n)) return { kind: 'write', verb: v('chat.toolWriting', 'chat.toolWrote'), target: base(first(a, ['path', 'file', 'file_path', 'filename'])) || n, args: a };
+  if (/memory/.test(n)) return { kind: 'memory', verb: /save|store|remember|write|add/.test(n) ? v('chat.toolSavingToMemory', 'chat.toolSavedToMemory') : v('chat.toolSearchingMemory', 'chat.toolSearchedMemory'), target: oneLine(first(a, ['query', 'text', 'content', 'key'])), args: a };
+  if (/^board_/.test(n)) return { kind: 'board', verb: v('chat.toolUpdatingTheBoard', 'chat.toolUpdatedTheBoard'), target: oneLine(first(a, ['title', 'cardId', 'text'])), args: a };
+  if (/search|grep|find/.test(n)) { const q = first(a, ['query', 'q', 'pattern', 'text']); return { kind: 'search', verb: v('chat.toolSearching', 'chat.toolSearched'), target: q ? `“${oneLine(q, 60)}”` : n, args: a }; }
+  if (/browser|navigate|screenshot|click/.test(n)) return { kind: 'browser', verb: v('chat.toolBrowsing', 'chat.toolBrowsed'), target: oneLine(first(a, ['url', 'selector', 'action']) || n), args: a };
+  if (/web|url|download|http|curl|wget/.test(n) || typeof a.url === 'string') { const u = first(a, ['url', 'href', 'uri']); return { kind: 'web', verb: v('chat.toolOpening', 'chat.toolOpened'), target: u ? oneLine(u.replace(/^[a-z]+:\/\//i, ''), 70) : n, args: a }; }
+  return { kind: 'other', verb: v('chat.toolUsing', 'chat.toolUsed'), target: n.replace(/_/g, ' '), args: a };
 }
 
-const KIND_LABEL: Record<ToolKind, [string, string, string]> = {
-  command: ['ran', 'command', 'commands'], read: ['read', 'file', 'files'], write: ['wrote', 'file', 'files'], edit: ['edited', 'file', 'files'],
-  search: ['searched', 'time', 'times'], web: ['opened', 'page', 'pages'], browser: ['used the browser', 'time', 'times'],
-  memory: ['used memory', 'time', 'times'], board: ['updated the board', 'time', 'times'], other: ['used', 'tool', 'tools'],
+const KIND_LABEL: Record<ToolKind, string> = {
+  command: 'chat.kindRanCommands', read: 'chat.kindReadFiles', write: 'chat.kindWroteFiles', edit: 'chat.kindEditedFiles',
+  search: 'chat.kindSearchedTimes', web: 'chat.kindOpenedPages', browser: 'chat.kindUsedTheBrowserTimes',
+  memory: 'chat.kindUsedMemoryTimes', board: 'chat.kindUpdatedTheBoardTimes', other: 'chat.kindUsedTools',
 };
-const kindCount = (k: ToolKind, n: number) => `${KIND_LABEL[k][0]} ${n} ${n === 1 ? KIND_LABEL[k][1] : KIND_LABEL[k][2]}`;
+const kindCount = (k: ToolKind, n: number) => tr(KIND_LABEL[k], { count: n });
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : '');
 const kindOf = (c: ToolCall) => toolView({ ...c, running: false }).kind;
 
@@ -196,7 +197,7 @@ export function workSegments(parts: readonly Part[]): WorkSegment[] {
   const thoughts = parts.filter((p): p is ReasoningPart => p.kind === 'reasoning' && !!p.text.trim());
   const timed = thoughts.filter(p => p.startedAt !== undefined && p.endedAt !== undefined);
   const secs = Math.round(timed.reduce((n, p) => n + (p.endedAt! - p.startedAt!), 0) / 1000);
-  const out: WorkSegment[] = thoughts.length ? [{ kind: 'thought', label: !timed.length ? 'Thought' : secs < 1 ? 'Thought briefly' : `Thought for ${duration(secs * 1000)}`, failed: 0 }] : [];
+  const out: WorkSegment[] = thoughts.length ? [{ kind: 'thought', label: !timed.length ? tr('chat.thought') : secs < 1 ? tr('chat.thoughtBriefly') : tr('chat.thoughtFor', { duration: String(duration(secs * 1000)) }), failed: 0 }] : [];
   const counts = new Map<ToolKind, { n: number; failed: number }>();
   // CHAT-LIVE-01 (LW6): a call that waits for the owner is not counted as done ("Edited 1 file"); its card says it waits.
   for (const p of parts) if (p.kind === 'tools') for (const c of p.calls) { if (c.approvalId || /^Waiting for owner approval/.test(c.output ?? '')) continue; const k = kindOf(c); const e = counts.get(k) ?? { n: 0, failed: 0 }; e.n++; if (c.isError) e.failed++; counts.set(k, e); }
@@ -280,7 +281,34 @@ export function turnPlan(parts: readonly Part[]): PlanStep[] | null {
 
 /** CHAT-PRO-02 I step 2: an agent's suggestion to put the task on the board (the owner decides). */
 export const SUGGEST_TOOL = 'board_suggest_card';
-export type CardSuggestion = Readonly<{ title: string; description: string; agents: readonly string[]; priority: 'low' | 'normal' | 'high' | 'urgent' }>;
+/** `created`: in the owner's Auto chat the card was made at once (TEAM-AUTO-CARDS); nothing waits for the owner. */
+export type CardSuggestion = Readonly<{ title: string; description: string; agents: readonly string[]; priority: 'low' | 'normal' | 'high' | 'urgent'; created?: Readonly<{ cardId: string; boardId: string }> }>;
+/** The tool's answer when the card was created in Auto: its card and board ids. */
+const CREATED = /^Card created on the board \(Auto\): .*, card id ([A-Za-z0-9_-]{1,64}), board ([A-Za-z0-9_-]{1,64})\./s;
+
+/** The card's description limit (the backend refuses a longer suggestion, so nothing is cut here in practice). */
+const MAX_SUGGEST_DESCRIPTION = 5000;
+/** The suggestion's description as the backend tool builds it: the free text, then the structured sections. */
+function suggestionDescription(a: Record<string, unknown>): string {
+  const one = (v: unknown) => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '';
+  const text = (v: unknown) => typeof v === 'string' ? v.replace(/\r\n?/g, '\n').trim() : '';
+  const lines = (v: unknown) => Array.isArray(v) ? v.map(one).filter(Boolean).slice(0, 30) : [];
+  const list = (xs: string[]) => xs.map(x => `- ${x}`).join('\n');
+  const work = Array.isArray(a.assignments) ? a.assignments.slice(0, 20).flatMap(x => {
+    if (!x || typeof x !== 'object') return [];
+    const r = x as Record<string, unknown>, agent = one(r.agent).replace(/^@/, ''), what = one(r.work), reviewer = one(r.reviewer).replace(/^@/, '');
+    return agent && what ? [`${agent}: ${what}${reviewer ? ` (reviewer: ${reviewer})` : ''}`] : [];
+  }) : [];
+  const parts = [
+    text(a.description),
+    text(a.problem) ? `## Problem\n${text(a.problem)}` : '', text(a.goal) ? `## Goal\n${text(a.goal)}` : '',
+    work.length ? `## Assignments\n${list(work)}` : '',
+    lines(a.doneWhen).length ? `## Done when\n${list(lines(a.doneWhen))}` : '',
+    lines(a.limits).length ? `## Limits\n${list(lines(a.limits))}` : '',
+    lines(a.openQuestions).length ? `## Open questions\n${list(lines(a.openQuestions))}` : '',
+  ];
+  return [...parts.filter(Boolean).join('\n\n')].slice(0, MAX_SUGGEST_DESCRIPTION).join('');
+}
 
 /** The card suggestions in this turn (successful calls only), at most 3. */
 export function turnSuggestions(parts: readonly Part[]): CardSuggestion[] {
@@ -290,10 +318,14 @@ export function turnSuggestions(parts: readonly Part[]): CardSuggestion[] {
     const a = args(c.input);
     const title = typeof a.title === 'string' ? a.title.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
     if (!title || out.length >= 3) continue;
+    // The agents of the assignments (and their reviewers) work on the card too.
+    const made = CREATED.exec(c.output);
+    const assigned = Array.isArray(a.assignments) ? a.assignments.flatMap(x => x && typeof x === 'object' ? [(x as Record<string, unknown>).agent, (x as Record<string, unknown>).reviewer] : []) : [];
     out.push(Object.freeze({
-      title, description: typeof a.description === 'string' ? a.description.trim().slice(0, 2000) : '',
-      agents: Array.isArray(a.agents) ? a.agents.filter((x): x is string => typeof x === 'string').map(x => x.trim().replace(/^@/, '')).filter(Boolean).slice(0, 10) : [],
+      title, description: suggestionDescription(a),
+      agents: [...new Set([...(Array.isArray(a.agents) ? a.agents : []), ...assigned].filter((x): x is string => typeof x === 'string').map(x => x.trim().replace(/^@/, '')).filter(Boolean))].slice(0, 10),
       priority: (['low', 'normal', 'high', 'urgent'] as const).find(x => x === a.priority) ?? 'normal',
+      ...(made ? { created: Object.freeze({ cardId: made[1]!, boardId: made[2]! }) } : {}),
     }));
   }
   return out;
@@ -345,13 +377,13 @@ export function withoutPlan(parts: readonly Part[]): Part[] {
 export function livePhase(turn: Pick<Turn, 'preview' | 'previewSteps'>): { verb: string; target: string } {
   const now = [...(turn.previewSteps ?? [])].reverse().find(s => !s.done);
   if (now) {
-    if (now.name === CHOICE_TOOL) return { verb: 'Waiting for you', target: '' };
-    if (/^team_delegate|^session_/.test(now.name)) return { verb: 'Asking a teammate', target: '' };
+    if (now.name === CHOICE_TOOL) return { verb: tr('chat.liveWaitingForYou'), target: '' };
+    if (/^team_delegate|^session_/.test(now.name)) return { verb: tr('chat.liveAskingATeammate'), target: '' };
     const v = toolView({ name: now.name, input: now.input, running: true });
-    const verb = v.kind === 'search' && /web/.test(now.name) ? 'Searching the web' : v.kind === 'web' ? 'Opening' : v.verb;
+    const verb = v.kind === 'search' && /web/.test(now.name) ? tr('chat.liveSearchingTheWeb') : v.kind === 'web' ? tr('chat.toolOpening') : v.verb;
     return { verb, target: v.kind === 'other' ? '' : v.target };
   }
-  return turn.preview ? { verb: 'Answering', target: '' } : { verb: 'Thinking', target: '' };
+  return turn.preview ? { verb: tr('chat.liveAnswering'), target: '' } : { verb: tr('chat.liveThinking'), target: '' };
 }
 
 /** CHAT-LIVE-01 (LW1): the live steps as tool calls (for the same step lines as a finished reply). */
@@ -402,7 +434,7 @@ export function turnSessions(parts: readonly Part[]): StartedSession[] {
     const id = /\(id ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)/.exec(c.output)?.[1];
     if (!id || out.some(x => x.id === id)) continue;
     const a = args(c.input);
-    const title = (typeof a.title === 'string' && a.title.trim() ? a.title : typeof a.task === 'string' ? a.task : 'Session').replace(/\s+/g, ' ').trim().slice(0, 80);
+    const title = (typeof a.title === 'string' && a.title.trim() ? a.title : typeof a.task === 'string' ? a.task : tr('chat.sessionTitle')).replace(/\s+/g, ' ').trim().slice(0, 80);
     out.push(Object.freeze({ id, title, agentId: typeof a.agent_id === 'string' ? a.agent_id : '' }));
   }
   return out.slice(0, 10);

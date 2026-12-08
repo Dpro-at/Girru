@@ -3,6 +3,7 @@
 // done / left / next / questions saved as a new version (the agent's next
 // session starts from it); the last 20 versions with "Copy into editor".
 // Notes coding apps wrote through the memory bridge are listed read only.
+import { tr } from './i18n';
 import { Store, codeOf } from './memory-store';
 import type { Requester } from './memory-store';
 import { queryString } from './memory-pages-contract.js';
@@ -43,7 +44,7 @@ export class MemoryHandoffsController extends Store<HandoffsState> {
       s.projects.length ? Promise.resolve(null) : this.read<{ projects: Array<{ id: string; name: string }> }>(PROJECTS_PATH),
     ]);
     if (t !== this.#t) return;
-    if (!notes) { this.publish({ phase: 'error', notice: 'The handoff notes could not be loaded.' }); return; }
+    if (!notes) { this.publish({ phase: 'error', notice: tr('memory-handoffs-text.loadFailed') }); return; }
     this.publish({
       phase: 'ready', notes: notes.handoffs, coding: coding?.handoffs ?? [],
       ...(agents ? { agents: Object.fromEntries(agents.agents.map(a => [a.id, a.name ?? a.id])) } : {}),
@@ -86,7 +87,7 @@ export class MemoryHandoffsController extends Store<HandoffsState> {
     this.publish({ open: ref, busy: true, saved: undefined, notice: undefined });
     const r = await this.read<{ handoff: Handoff | null; history: Handoff[] }>(`/api/handoffs/${ref.kind}/${encodeURIComponent(ref.scopeId)}` + queryString({ agentId: ref.agentId }));
     if (!this.isOpen(ref)) return;
-    if (!r) { this.publish({ busy: false, notice: 'This note could not be opened.' }); return; }
+    if (!r) { this.publish({ busy: false, notice: tr('memory-handoffs-text.openFailed') }); return; }
     this.publish({ busy: false, current: r.handoff, history: r.history, draft: toDraft(r.handoff) });
   }
 
@@ -109,18 +110,18 @@ export class MemoryHandoffsController extends Store<HandoffsState> {
       let h = s.current;
       if (this.textChanged() || !h) {
         const r = await this.req('PUT', `/api/handoffs/${o.kind}/${encodeURIComponent(o.scopeId)}`, { agentId: o.agentId, done: lines(d.done), left: lines(d.left), next: lines(d.next), questions: lines(d.questions) });
-        if (r.status !== 200) { this.publish({ busy: false, notice: codeOf(r) === 'invalid_handoff' ? 'Keep each item one short line (at most 8 per list), and write at least one.' : codeOf(r) === 'not_found' ? 'This chat or task no longer exists.' : 'The note was not saved.' }); return; }
+        if (r.status !== 200) { this.publish({ busy: false, notice: codeOf(r) === 'invalid_handoff' ? tr('memory-handoffs-text.invalidHandoff') : codeOf(r) === 'not_found' ? tr('memory-handoffs-text.scopeGone') : tr('memory-handoffs-text.saveFailed') }); return; }
         h = (r.body as { handoff: Handoff }).handoff;
       }
       if (blockersChanged && h) {
         const r = await this.req('PATCH', handoffPath(h.id), { blockers: lines(d.blockers!) });
-        if (r.status !== 200) { this.publish({ busy: false, notice: r.status === 404 ? 'Editing blockers is not available yet.' : 'The blockers were not saved.' }); return; }
+        if (r.status !== 200) { this.publish({ busy: false, notice: r.status === 404 ? tr('memory-handoffs-text.blockersUnavailable') : tr('memory-handoffs-text.blockersFailed') }); return; }
       }
-      const said = this.textChanged() || !s.current ? `Saved as version ${h!.version}.` : 'Blockers saved.';
+      const said = this.textChanged() || !s.current ? tr('memory-handoffs-text.savedAsVersion', { version: h!.version }) : tr('memory-handoffs-text.blockersSaved');
       this.publish({ busy: false, saved: said });
       await this.load();
       if (this.isOpen(o)) await this.openNote({ ref: o });
       this.publish({ saved: said });
-    } catch { this.publish({ busy: false, notice: 'The note was not saved (no connection).' }); }
+    } catch { this.publish({ busy: false, notice: tr('memory-handoffs-text.saveOffline') }); }
   }
 }

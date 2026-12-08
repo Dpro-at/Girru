@@ -100,6 +100,11 @@ export function conversationPath(path) {
   if (pm) return uuid(pm[1]) ? { kind: 'project-changes', id: pm[1] } : null;
   pm = /^\/api\/chat\/projects\/([^/?#]+)\/(diff|tree|file|pdf|media|office)(?:\?path=([A-Za-z0-9%._~!*'()-]{0,3000}))?$/.exec(path);
   if (pm) { const rel = paneRel(pm[3]); return uuid(pm[1]) && rel !== null && (rel !== '' || pm[2] === 'tree') ? { kind: `project-${pm[2]}`, id: pm[1], rel } : null; }
+  // TEAM-AUTO-CARDS: one chat's Results and panes read the folder its agents work in (same answers as the project's).
+  pm = /^\/api\/chat\/conversations\/([^/?#]+)\/(git|pr|changes)$/.exec(path);
+  if (pm) return uuid(pm[1]) ? { kind: `project-${pm[2]}`, id: pm[1], chat: true } : null;
+  pm = /^\/api\/chat\/conversations\/([^/?#]+)\/(diff|tree|file|pdf|media|office)(?:\?path=([A-Za-z0-9%._~!*'()-]{0,3000}))?$/.exec(path);
+  if (pm) { const rel = paneRel(pm[3]); return uuid(pm[1]) && rel !== null && (rel !== '' || pm[2] === 'tree') ? { kind: `project-${pm[2]}`, id: pm[1], rel, chat: true } : null; }
   const saved=/^\/api\/chat\/conversations\/([^/?#]+)\/messages\/([^/?#]+)\/(changes|diff)(?:\?path=([A-Za-z0-9%._~!*'()-]{0,3000}))?$/.exec(path);
   if(saved){const rel=paneRel(saved[4]);return uuid(saved[1])&&uuid(saved[2])&&(saved[3]==='changes'?saved[4]===undefined:rel!==null&&rel!=='')?{kind:saved[3]==='changes'?'reply-changes':'reply-diff',id:saved[1],messageId:saved[2],rel}:null;}
   let m = /^\/api\/chat\/conversations\/([^/?#]+)$/.exec(path);
@@ -127,6 +132,9 @@ export function conversationPath(path) {
   if (m) return validRunId(m[1]) ? { kind: 'events', run: m[1], after: Number(m[2] ?? 0) } : null;
   m = /^\/api\/chat\/runs\/([^/?#]+)\/stop$/.exec(path);
   if (m) return validRunId(m[1]) ? { kind: 'stop', run: m[1] } : null;
+  // CHAT-BUILD-01 stage 5 (CH10 Steer now): text for the running reply, read at its next step.
+  m = /^\/api\/chat\/runs\/([^/?#]+)\/steer$/.exec(path);
+  if (m) return validRunId(m[1]) ? { kind: 'steer', run: m[1] } : null;
   return null;
 }
 
@@ -139,6 +147,8 @@ function paneRel(raw) {
 }
 /** The path for a pane request: GET /api/chat/projects/:id/{diff|tree|file}?path=… */
 export function panePath(id, kind, rel = '') { return `/api/chat/projects/${id}/${kind}${rel ? `?path=${encodeURIComponent(rel)}` : ''}`; }
+/** The same pane request for one chat: GET /api/chat/conversations/:id/{changes|diff|tree|file|…}?path=… (the chat's work folder). */
+export function chatPanePath(id, kind, rel = '') { return `/api/chat/conversations/${id}/${kind}${rel ? `?path=${encodeURIComponent(rel)}` : ''}`; }
 
 export function conversationRoute(path) { return conversationPath(path) !== null; }
 
@@ -182,6 +192,7 @@ export function allowedConversation(method, path, body) {
   if (method === 'POST' && p.kind === 'runs') return record(body) && onlyKeys(body, ['runId', 'message', 'model', 'agentId', 'images', 'voice', 'queuedKey']) && (body.voice === undefined || (typeof body.voice === 'string' && VOICE_ID.test(body.voice))) && (body.queuedKey === undefined || (validRunId(body.queuedKey) && body.queuedKey === body.runId)) && (body.images === undefined || (Array.isArray(body.images) && body.images.length <= MAX_IMAGES && body.images.every(x => typeof x === 'string' && IMAGE_ID.test(x)))) && (body.agentId === undefined || agentId(body.agentId)) && validRunId(body.runId) && text(body.message, MAX_MESSAGE) && body.message.trim().length > 0
     && (body.model === undefined || (typeof body.model === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:@\/-]{0,99}$/.test(body.model)));
   if (method === 'POST' && p.kind === 'stop') return body === undefined;
+  if (method === 'POST' && p.kind === 'steer') return record(body) && onlyKeys(body, ['message']) && Object.keys(body).length === 1 && text(body.message, 4000) && body.message.trim().length > 0;
   if (method === 'PUT' && p.kind === 'one') return record(body) && Object.keys(body).length > 0 && onlyKeys(body, ['title', 'pinned', 'projectId', 'model', 'archived', 'mode', 'thinking', 'queued']) && (body.projectId === undefined || body.projectId === null || uuid(body.projectId)) && (body.title === undefined || body.title === null || title(body.title)) && (body.pinned === undefined || typeof body.pinned === 'boolean') && (body.archived === undefined || typeof body.archived === 'boolean') && savedModel(body.model)
     && (body.mode === undefined || CHAT_MODES.includes(body.mode)) && (body.thinking === undefined || CHAT_THINKING.includes(body.thinking)) && (body.queued === undefined || queueOk(body.queued));
   return false;
@@ -215,7 +226,7 @@ function call(x) {
     ...(typeof x.isError === 'boolean' ? { isError: x.isError } : {}), ...(num(x.ms) !== undefined ? { ms: num(x.ms) } : {}), ...(typeof x.approvalId === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(x.approvalId) ? { approvalId: x.approvalId } : {}) };
 }
 /** CHAT-BUILD-01 stage 5: notices kept with a reply, and their codes. */
-const KEPT_NOTICES = ['injection', 'summarized', 'plan_limit', 'images_not_seen', 'choices', 'not_signed_in'];
+const KEPT_NOTICES = ['injection', 'summarized', 'plan_limit', 'images_not_seen', 'choices', 'not_signed_in', 'run_stopped'];
 
 function part(x) {
   if (!record(x)) throw Error('protocol');
@@ -264,7 +275,7 @@ function replyRound(x) {
   const speaker = record(a) && typeof a.id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(a.id) && typeof a.name === 'string' && a.name.length <= 200 && (a.department === null || typeof a.department === 'string' && a.department.length <= 200) ? { id: a.id, name: a.name, department: a.department } : undefined;
   return { replyRound: { id: x.id, state: x.state, activeRunId: x.activeRunId, total: x.total, remaining: x.remaining, ...(speaker ? { speaker } : {}) } };
 }
-const ERROR_CODES = { 503: ['stt_unavailable', 'checkpoint_unavailable'], 500: ['stt_failed'], 400: ['invalid_request', 'attendance_needs_scope', 'invalid_meeting', 'ambiguous_group_mentions', 'group_too_large', 'invalid_project', 'bad_path', 'no_folder', 'stt_invalid', 'invalid_variable', 'invalid_image'], 404: ['not_found'], 409: ['queued_turn_changed', 'conversation_busy', 'meeting_conflict', 'group_paused', 'run_id_reused', 'folder_fixed'], 429: ['rate_limited', 'stt_busy'] };
+const ERROR_CODES = { 503: ['stt_unavailable', 'checkpoint_unavailable'], 500: ['stt_failed'], 400: ['invalid_request', 'attendance_needs_scope', 'invalid_meeting', 'ambiguous_group_mentions', 'group_too_large', 'invalid_project', 'bad_path', 'no_folder', 'stt_invalid', 'invalid_variable', 'invalid_image'], 404: ['not_found'], 409: ['queued_turn_changed', 'conversation_busy', 'meeting_conflict', 'group_paused', 'run_id_reused', 'folder_fixed', 'run_ended'], 429: ['rate_limited', 'stt_busy'] };
 
 /** A link on github.com only (repository, branch or compare page). */
 const githubUrl = x => typeof x === 'string' && x.length <= 600 && /^https:\/\/github\.com\/[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}(\/[A-Za-z0-9._~%\/-]*(\.\.\.[A-Za-z0-9._~%\/-]+)?(\?expand=1)?)?$/.test(x);
@@ -389,6 +400,7 @@ export function conversationResponse(path, status, body) {
     const v = record(body.sidebar) ? body.sidebar : {};
     return { sidebar: { order: sectionList(v.order) ? v.order : SIDEBAR_SECTIONS, hidden: sectionList(v.hidden) ? v.hidden : ['running', 'archived'], folded: folderList(v.folded) ? v.folded : [] } };
   }
+  if (p.kind === 'steer') { if (body.ok !== true) throw Error('protocol'); return { ok: true }; }
   if (p.kind === 'stop') return { ok: body.ok === true, status: ['stopping', 'complete', 'stopped', 'error'].includes(body.status) ? body.status : 'stopping' };
   throw Error('protocol');
 }
@@ -401,7 +413,7 @@ export function projectRunEvent(x) {
 /** Typed reasons a run may end with (CHAT-PRO-02 G: LM Studio not running). */
 const END_CODES = ['model_unavailable', 'local_model_missing', 'lmstudio_not_running', 'subscription_org_blocked', 'usage_limit'];
 /** Notices a running turn may show (CHAT-BUILD-01); never part of the answer. */
-const NOTICE_CODES = ['rate_limited', 'claude_key_missing', 'local_model_slow', 'injection', 'summarized', 'plan_limit', 'images_not_seen', 'not_signed_in'];
+const NOTICE_CODES = ['rate_limited', 'claude_key_missing', 'local_model_slow', 'injection', 'summarized', 'plan_limit', 'images_not_seen', 'not_signed_in', 'run_stopped'];
 function projectEvent(x) {
   if (!record(x) || !Number.isSafeInteger(x.seq) || x.seq < 1) throw Error('protocol');
   const seq = x.seq;
@@ -419,7 +431,9 @@ function projectEvent(x) {
   // AVATAR-MAKE-01: pictures the agent shows in its reply (saved with the chat, read from the chat).
   if (x.type === 'images' && Array.isArray(x.images) && x.images.length <= REPLY_IMAGES) return { seq, type: 'images', images: x.images.filter(i => record(i) && typeof i.id === 'string' && IMAGE_ID.test(i.id) && IMAGE_TYPES.includes(i.type)).map(i => ({ id: i.id, type: i.type, name: str(i.name, 120) })) };
   if (x.type === 'end' && ['complete', 'stopped', 'error'].includes(x.status)) {
-    return { seq, type: 'end', status: x.status, ms: num(x.ms) ?? 0, ...(END_CODES.includes(x.code) ? { code: x.code } : {}) };
+    // Steer now: up to 5 messages the run never took (they wait as the next message).
+    const unused = Array.isArray(x.unusedSteers) ? x.unusedSteers.filter(t => typeof t === 'string' && t.trim()).slice(0, 5).map(t => t.slice(0, 4000)) : [];
+    return { seq, type: 'end', status: x.status, ms: num(x.ms) ?? 0, ...(END_CODES.includes(x.code) ? { code: x.code } : {}), ...(unused.length ? { unusedSteers: unused } : {}) };
   }
   return undefined;
 }

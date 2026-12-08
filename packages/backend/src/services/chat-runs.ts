@@ -20,6 +20,7 @@ import type { FastifyReply } from 'fastify';
 import { addAssistantMessage, type ToolCallPart, type TurnPart, type TurnStatus } from '../repositories/chat-conversations.js';
 import { vaultRunSecrets } from './chat-secrets.js';
 import { chunkText } from './chat-sse.js';
+import { ownTagLength, runStopText } from './chat-reply-text.js';
 import { redactImportText } from '../memory/import/redact.js';
 import { q } from '../repositories/sql-steps.js';
 import { storeP8Enabled } from './store-p8.js';
@@ -76,9 +77,9 @@ export type RunStatus = 'running' | TurnStatus;
 
 /** Notices a turn may show (CHAT-BUILD-01). */
 export const NOTICE_SUMMARY_CHARS = 2400;
-export const NOTICE_CODES = new Set(['rate_limited', 'claude_key_missing', 'local_model_slow', 'injection', 'summarized', 'plan_limit', 'images_not_seen', 'not_signed_in']);
+export const NOTICE_CODES = new Set(['rate_limited', 'claude_key_missing', 'local_model_slow', 'injection', 'summarized', 'plan_limit', 'images_not_seen', 'not_signed_in', 'run_stopped']);
 /** Notices kept with the stored reply (CH10): the owner sees them again when the chat opens. */
-const KEPT_NOTICES = new Set(['injection', 'summarized', 'plan_limit', 'images_not_seen', 'not_signed_in']);
+const KEPT_NOTICES = new Set(['injection', 'summarized', 'plan_limit', 'images_not_seen', 'not_signed_in', 'run_stopped']);
 /** Runs one user may have running at the same time. */
 export const MAX_RUNNING_PER_USER = 3;
 /** How long a finished run stays attachable in memory. */
@@ -127,6 +128,21 @@ export class ChatRun {
     this.steers.push(text);
     return true;
   }
+  /**
+   * APPROVAL-IN-CHAT-01: an approval asked by work this reply started outside its own model loop (an agent it handed a
+   * task to) shows as a card in this chat too, not only on the Approvals page. Same gate text as the registry's, so the
+   * card is bound to the stored request's id and tool; shown once per request.
+   */
+  private cardStep = 100000;
+  approvalCard(approvalId: string, toolName: string, by?: string | null) {
+    if (this.status !== 'running' || !/^[A-Za-z0-9-]{8,64}$/.test(approvalId) || !/^[A-Za-z0-9_.:-]{1,128}$/.test(toolName)) return;
+    if (this.parts.some((p) => p.kind === 'tools' && p.calls.some((c) => c.approvalId === approvalId))) return;
+    const step = ++this.cardStep, id = `approval-${approvalId}`;
+    this.push({ type: 'tool_start', step, tools: [{ id, name: toolName, input: JSON.stringify(by ? { by } : {}) }] });
+    this.push({ type: 'tool_result', step, results: [{ id, name: toolName, output: `Waiting for owner approval: "${toolName}" was NOT run. Approval request ${approvalId} is pending; the owner decides it here or in Approvals.` }] });
+  }
+  /** True when the owner's messages wait for the next step. */
+  hasSteers(): boolean { return this.steers.length > 0; }
   /** Called by the model loop before each step: the waiting steer messages (shown in the reply, sent to the model). */
   takeSteers(): string[] {
     if (!this.steers.length) return [];
@@ -302,19 +318,56 @@ export class ChatRun {
     if (this.status !== 'running') return;
     this.closeReasoning(now - this.startedAt);
     this.endedAt = now;
-    const event = { seq: ++this.seq, frame: { type: 'end', status, ms: now - this.startedAt, at: now - this.startedAt, ...(this.error ? { code: this.error } : {}) } };
+    // Steer now: messages the run never took go back to the owner's window, which sends them as the next message (never lost).
+    const unused = this.steers.splice(0);
+    const event = { seq: ++this.seq, frame: { type: 'end', status, ms: now - this.startedAt, at: now - this.startedAt, ...(this.error ? { code: this.error } : {}), ...(unused.length ? { unusedSteers: unused } : {}) } };
     this.status = status;
     this.events.push(event);
     this.emitter.emit('event', event);
     this.emitter.emit('end');
   }
 
+  /**
+   * A reply that starts with the writer's own "[Name]" tag (copied from the named history) is stored and shown without it.
+   * Runs before the checked publish, so the tag never reaches a reader.
+   */
+  stripOwnTag(names: readonly string[]) {
+    if (this.published) return;
+    const first = this.parts.find((p): p is Extract<TurnPart, { kind: 'text' }> => p.kind === 'text');
+    if (!first) return;
+    const cut = ownTagLength(first.text, names);
+    if (!cut || !this.answer.startsWith(first.text.slice(0, cut))) return;
+    first.text = first.text.slice(cut);
+    this.answer = this.answer.slice(cut);
+    let left = cut;
+    for (const event of this.pendingEvents) {
+      if (left <= 0) break;
+      if (event.frame.type !== 'text') continue;
+      const content = String(event.frame.content ?? '');
+      const take = Math.min(left, content.length);
+      event.frame = { ...event.frame, content: content.slice(take) };
+      left -= take;
+    }
+  }
+
+  /** A reply that did not complete keeps one short reason (unless the turn already gave one). */
+  noteStopReason() {
+    if (!this.error && !this.stopRequested) return;
+    if (this.parts.some((p) => p.kind === 'notice' && p.code === 'run_stopped')) return;
+    this.notice('run_stopped', runStopText(this.error, this.stopRequested, this.stoppedBy));
+  }
+
+  /** Who asked this run to stop (named in its stop notice); the owner when not said. */
+  stoppedBy?: string;
+
   /** Closes an open thinking part before the turn is stored. */
   settle(now: number) { this.closeReasoning(now - this.startedAt); }
 
-  requestStop() {
+  /** `by`: who stops it when it is not the owner (an agent's name, "the meeting", …); shown in the stop notice. */
+  requestStop(by?: string) {
     if (this.status !== 'running' || this.stopRequested) return;
     this.stopRequested = true;
+    if (by) this.stoppedBy = by;
     this.raw.close();
   }
 
@@ -386,6 +439,8 @@ export interface StartRunInput {
   onPersisted?: (status: TurnStatus) => Promise<void>;
   /** Called only after the stored run is closed, so a next participant can acquire the writer. */
   onFinished?: (status: TurnStatus) => Promise<void>;
+  /** The writer's own names: a leading "[Name]" tag with one of them is removed from the reply before it is stored. */
+  ownNames?: string[];
   /** CHAT-BUILD-01: the turn could not be stored; the caller must still close its journal row. */
   onUnstored?: () => Promise<void>;
 }
@@ -418,6 +473,8 @@ export class ChatRunRegistry {
       try { await input.execute(runReply(run)); }
       catch (err) { if (!run.error) run.error = 'failed'; console.error('[ChatRuns] Turn failed', { runId: run.id, name: (err as Error)?.name ?? 'Error' }); }
       run.settle(this.now());
+      if (input.ownNames?.length) run.stripOwnTag(input.ownNames);
+      run.noteStopReason();
       await run.publishChecked();
       const status: TurnStatus = run.error ? 'error' : run.stopping ? 'stopped' : 'complete';
       let durableStatus = status;

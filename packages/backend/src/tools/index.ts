@@ -1,3 +1,4 @@
+import { currentChatRun, COORDINATOR_DROPPED_TOOLS } from '../services/chat-run-context.js';
 import { runCommandTool, runCommandOwnerTool } from './core/run-command.js';
 import {computerNativeTools} from '../devices/native.js';
 import {computerSyncApplyTool} from '../devices/sync-tool.js';
@@ -6,6 +7,7 @@ import {workspaceControlApplyTool,teamControlApplyTool} from './tasks/workspace-
 import {displayCatalogueTool} from './display-catalogue.js';
 import {reportPublishTool} from './tasks/report-publication.js';
 import {teamAdminTools} from './tasks/team-admin.js';
+import {teamControlTools} from './tasks/team-control.js';
 import {meetingAttendanceTool,meetingHost,meetingHostSync} from './meetings/attendance.js';
 import { avatarDesignTool } from './avatar-design.js';
 import { avatarDesigner, avatarDesignerSync } from '../services/avatar-design.js';
@@ -111,7 +113,7 @@ import { planStepsTool } from './plan/plan-steps.js';
 import { askChoiceTool } from './plan/ask-choice.js';
 import { sessionTools } from './tasks/sessions.js';
 import { askCodingAppTool } from './cli/ask-coding-app.js';
-import { boardSuggestCardTool } from './board/board-suggest.js';
+import { boardSuggestCardTool, boardCardPeopleTool } from './board/board-suggest.js';
 import { computerOfferTool } from './computer-offer.js';
 import { projectProposeTool } from './project-propose.js';
 import { ruleSuggestTool } from './rules/rule-suggest.js';
@@ -120,7 +122,7 @@ import { runNoteTool } from './handoff/run-note.js';
 import { storeP8Enabled } from '../services/store-p8.js';
 import { guideReadTool } from './skills/guide-read.js';
 import { storeP2Enabled } from '../services/agent-context/switch.js';
-import { boardCheckTool, boardChecklistTool, boardCommentTool, boardMoveTool, boardMyCardsTool, boardTaskUpdateTool } from './board/board-tools.js';
+import { boardCheckTool, boardChecklistTool, boardCommentTool, boardMoveTool, boardMyCardsTool, boardReviewTool, boardTaskUpdateTool } from './board/board-tools.js';
 
 import {
   skillInstallTool,
@@ -142,7 +144,7 @@ const extensionTools: Tool[] = [];
 /** Built-in tools, in registration order. */
 const CORE_TOOLS: Tool[] = [
   teamListTool, teamDelegateTool, teamResultsTool, quickHelperTool, quickHelperResultTool,
-  ...teamAdminTools,meetingAttendanceTool,workspaceControlApplyTool,teamControlApplyTool,reportPublishTool,displayCatalogueTool,
+  ...teamAdminTools,...teamControlTools,meetingAttendanceTool,workspaceControlApplyTool,teamControlApplyTool,reportPublishTool,displayCatalogueTool,
   specialtyLibraryTool, specialtyApplyTool,
   execTool, runCommandTool, runCommandOwnerTool, readTool, writeTool, editTool, webFetchTool, executeCodeTool, // CP15: commands in the chat's project folder
   memorySaveTool, memorySearchTool, memoryReflectTool, memoryStatsTool, memoryEditTool, memoryDeleteTool, memoryForgetTool, memoryGraphTool,
@@ -170,11 +172,12 @@ const CORE_TOOLS: Tool[] = [
   createReminderTool,
   credentialsSaveTool,
   skillInstallTool,
-  boardMyCardsTool, boardCommentTool, boardMoveTool, boardChecklistTool, boardCheckTool, boardTaskUpdateTool, // BOARD-02/03: only the agent's own board cards; TASKLOG-01: their task in the project's task file
+  boardMyCardsTool, boardCommentTool, boardMoveTool, boardReviewTool, boardChecklistTool, boardCheckTool, boardTaskUpdateTool, // BOARD-02/03: only the agent's own board cards; TASKLOG-01: their task in the project's task file
   planStepsTool, // CHAT-PRO-02 H: the agent's own live task plan (self-only, no grant)
   askChoiceTool, // CHAT-LIVE-01: the agent asks the owner to choose, with buttons (self-only, no grant)
   ...sessionTools, // CHAT-ORCH-01: sub-sessions (start asks the owner; only coordinators in the owner's chat)
   ruleSuggestTool, // RULES-01: suggests a rule; only the owner turns it into one (self-only, no grant)
+  boardCardPeopleTool, // CARD-ROLES-01: the main agent sets who does or checks a card, in the owner's Auto chat only
   boardSuggestCardTool, // CHAT-PRO-02 I step 2: suggests a board card; only the owner creates it (self-only, no grant)
   computerOfferTool, // CP11a: offers steps for other computers; only the owner sends them (self-only, no grant)
   projectProposeTool, // PROJECT-CHAT-01: proposes a project for a folder; only the owner's Confirm creates it (self-only, owner chat only)
@@ -278,7 +281,19 @@ export async function createAgentToolsRegistry(context: ToolExecutionContext): P
   // CORE-PERMS-01: the agent's memory scope and off / ask / allow modes,
   // narrowed by every agent this run was delegated from.
   if (!context.permissions && context.agentId) registry.updateContext({ permissions: await loadRunPermissions(context.agentId, context.delegatedFrom || [], runScope(context)) });
+  dropCoordinatorTools(registry, context);
   return registry;
+}
+
+/**
+ * TEAM-LEAD-01: in a chat turn where the primary agent leads a team, its own registry has no tools
+ * that change files or run commands (reading, search, board and team tools stay). Work it starts for
+ * other agents (delegations, tasks) builds its own registry and is not affected.
+ */
+export function dropCoordinatorTools(registry: ToolsRegistry, context: ToolExecutionContext): void {
+  const lead = currentChatRun()?.coordinatorAgent;
+  if (!lead || context.agentId !== lead || context.delegation || context.taskId || context.taskRun || context.delegatedFrom?.length || context.toolPolicy) return;
+  for (const tool of registry.listRegistered()) if (COORDINATOR_DROPPED_TOOLS.has(tool.name)) registry.unregister(tool.name);
 }
 
 /**

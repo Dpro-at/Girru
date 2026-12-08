@@ -250,3 +250,48 @@ export async function callServerTool(row: McpServerRow, toolName: string, args: 
     throw mapped;
   }
 }
+
+/**
+ * MCP-ICONS-01: the picture of a connected server, as bytes. First the icon the server announced
+ * in its `initialize` answer (`serverInfo.icons`: a data: URI, or an address on the server's own
+ * host); for a web server without one, its site icon (`/favicon.ico`, then `/apple-touch-icon.png`)
+ * on the same host. Never another host, never a redirect, at most 2 MB, 5 s per request.
+ */
+export async function serverPicture(row: McpServerRow): Promise<{ bytes: Buffer; source: 'server' | 'site' } | null> {
+  const client = await getClient(row);
+  const icons = ((client.getServerVersion() as { icons?: Array<{ src?: unknown }> } | undefined)?.icons ?? []).slice(0, 5);
+  const base = row.url ? new URL(row.url) : null;
+  const fetchOnHost = async (href: string): Promise<Buffer | null> => {
+    if (!base) return null;
+    const u = new URL(href, base);
+    if (u.host !== base.host) return null;
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 5000);
+    try {
+      const res = await guardedFetch(row.allow_remote === 1)(u.toString(), { signal: ctl.signal, headers: { accept: 'image/*' } });
+      if (!res.ok) return null;
+      const max = 2 * 1024 * 1024;
+      if (Number(res.headers.get('content-length') ?? 0) > max || !res.body) return null;
+      // Read piece by piece and stop at the limit, so a server cannot make Girru hold more than 2 MB.
+      const reader = res.body.getReader(); const parts: Uint8Array[] = []; let size = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > max) { await reader.cancel().catch(() => {}); return null; }
+        parts.push(value);
+      }
+      return size ? Buffer.concat(parts) : null;
+    } catch { return null; } finally { clearTimeout(t); }
+  };
+  for (const icon of icons) {
+    const src = typeof icon?.src === 'string' ? icon.src.slice(0, 3 * 1024 * 1024) : '';
+    const data = /^data:image\/[a-z0-9.+-]+;base64,([A-Za-z0-9+/=\s]+)$/i.exec(src);
+    const bytes = data ? Buffer.from(data[1], 'base64') : /^https?:\/\//i.test(src) || src.startsWith('/') ? await fetchOnHost(src) : null;
+    if (bytes?.length) return { bytes, source: 'server' };
+  }
+  for (const p of ['/favicon.ico', '/apple-touch-icon.png']) {
+    const bytes = await fetchOnHost(p);
+    if (bytes) return { bytes, source: 'site' };
+  }
+  return null;
+}

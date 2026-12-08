@@ -1,6 +1,7 @@
 // How agents look in the desktop redesign (boards AG1–AG5): a department's
 // icon tile, a personality's face colour and the four role words.
 import type { UiIconName } from './ui-icons';
+import { tr } from './i18n';
 
 export type Tone = { bg: string; fg: string };
 const tones: Tone[] = [
@@ -30,7 +31,7 @@ export function departmentTone(department?: string | null): Tone {
 export function tileStyle(t: Tone): { background: string; color: string } {
   return t === NO_DEPARTMENT ? { background: t.bg, color: t.fg } : { background: `color-mix(in srgb, ${t.fg} 22%, transparent)`, color: `color-mix(in srgb, ${t.fg} 72%, var(--text))` };
 }
-export const departmentName = (department?: string | null) => department ? department[0].toUpperCase() + department.slice(1) : 'No department';
+export const departmentName = (department?: string | null) => department ? department[0].toUpperCase() + department.slice(1) : tr('agent.noDepartment');
 
 const FACE: Record<string, string> = { balanced: '#9DBBFF', calm: '#6FD3C7', curious: '#C4A5FF', bold: '#F29BC0', orderly: '#9DBBFF', warm: '#F0B86E', cautious: '#AEB4B9', careful: '#AEB4B9', strict: '#F0C27A', precise: '#9DBBFF', creative: '#F29BC0' };
 /** The colour of a personality's small face (its name decides it). */
@@ -42,9 +43,9 @@ export function personalityColour(name?: string | null): string {
 
 /** The four roles in the team, in the same words everywhere (Lead is the "main" role). */
 export const ROLE_CARDS: { key: 'main' | 'manager' | 'specialist' | 'evaluator'; label: string; text: string; icon: UiIconName }[] = [
-  { key: 'main', label: 'Lead', text: 'Runs the team, talks to you first', icon: 'star' },
-  { key: 'manager', label: 'Manager', text: 'Splits work, checks the others', icon: 'users' },
-  { key: 'specialist', label: 'Specialist', text: 'Does one kind of work very well', icon: 'sparkle' },
-  { key: 'evaluator', label: 'Reviewer', text: 'Checks results before you see them', icon: 'shield' },
+  { key: 'main', get label() { return tr('agent.lead'); }, get text() { return tr('agent.roleCardMainText'); }, icon: 'star' },
+  { key: 'manager', get label() { return tr('agent.manager'); }, get text() { return tr('agent.roleCardManagerText'); }, icon: 'users' },
+  { key: 'specialist', get label() { return tr('agent.specialist'); }, get text() { return tr('agent.roleCardSpecialistText'); }, icon: 'sparkle' },
+  { key: 'evaluator', get label() { return tr('agent.reviewer'); }, get text() { return tr('agent.roleCardEvaluatorText'); }, icon: 'shield' },
 ];
-export const roleWord = (role?: string | null) => ROLE_CARDS.find(r => r.key === role)?.label ?? 'No role yet';
+export const roleWord = (role?: string | null) => ROLE_CARDS.find(r => r.key === role)?.label ?? tr('agent.noRoleYet');

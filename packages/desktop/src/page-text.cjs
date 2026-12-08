@@ -63,4 +63,34 @@ function pageText(localesDir, system) {
   return { lang: language.code, dir: language.dir, messages };
 }
 
-module.exports = { pageText, pickLanguage, languagesIn };
+let mainWords = null;
+/** The locales folder of this install (payload), or the repository's when run from source or tests. */
+function ownLocalesDir() {
+  try {
+    const { app } = require('electron');
+    if (app && typeof app.isPackaged === 'boolean') return require('./payload.cjs').resolvePayload({ packaged: app.isPackaged, resourcesPath: process.resourcesPath }).localesDir;
+  } catch { /* not inside Electron */ }
+  return path.join(__dirname, '..', '..', '..', 'locales');
+}
+/**
+ * The desktop's own words in the main process (menus, dialogs, notifications, tray):
+ * `desktopText('desktop.quit', { name })`. Same language rule as the pages. Before the app is
+ * ready the computer's language is not known yet, so the first answer is English and the
+ * language is read again once it is ready.
+ */
+function desktopText(key, vars) {
+  if (!mainWords) {
+    let system = [], ready = false;
+    try { const { app } = require('electron'); ready = !!app?.isReady?.(); if (ready) system = app.getPreferredSystemLanguages(); } catch { /* not inside Electron */ }
+    const words = pageText(ownLocalesDir(), system);
+    if (!ready) return fill(words.messages[key] ?? key, vars);
+    mainWords = words;
+  }
+  return fill(mainWords.messages[key] ?? key, vars);
+}
+function fill(text, vars) {
+  if (!vars) return text;
+  return text.replace(/\{([A-Za-z][A-Za-z0-9_]*)\}/g, (whole, name) => (vars[name] === undefined ? whole : String(vars[name])));
+}
+
+module.exports = { pageText, pickLanguage, languagesIn, desktopText };

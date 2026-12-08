@@ -6,6 +6,7 @@
 // Code runtime is missing it shows the file in Finder / Explorer instead.
 import { CODE_OPEN_PATH } from './code-open-contract.js';
 import type { CodeTarget } from './code-open-contract.js';
+import { tr } from './i18n';
 
 type Requester = { request: (r: never) => Promise<{ status: number; body: unknown }> };
 export type CodeOpenResult = 'opened' | 'revealed' | 'store' | 'outside' | 'not_found' | 'not_allowed' | 'no_code' | 'failed';
@@ -61,13 +62,13 @@ export async function openInCode(client: Requester, path: string, line?: number 
 export function codeOpenNotice(r: CodeOpenResult): string | null {
   switch (r) {
     case 'opened': return null;
-    case 'store': return 'Code is not installed yet. Install it here, then open the file again.';
-    case 'revealed': return `Code is not installed. The file is shown in ${finderWord()}.`;
-    case 'outside': return 'This file is outside your projects.';
-    case 'not_found': return 'This file is not on this computer.';
-    case 'not_allowed': return 'This file does not open in Code.';
-    case 'no_code': return 'Code is not installed. Open the Girru app to see the file.';
-    default: return 'The file could not be opened.';
+    case 'store': return tr('code-open-text.store');
+    case 'revealed': return tr('code-open-text.revealed', { finder: finderWord() });
+    case 'outside': return tr('code-open-text.outside');
+    case 'not_found': return tr('code-open-text.notFound');
+    case 'not_allowed': return tr('code-open-text.notAllowed');
+    case 'no_code': return tr('code-open-text.noCode');
+    default: return tr('code-open-text.failed');
   }
 }
 

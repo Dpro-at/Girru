@@ -1,0 +1,22 @@
+{
+  "missingRequiredFieldsIdName": "Missing required fields: id, name, role",
+  "agentAlreadyExists": "Agent already exists",
+  "agentNotFound": "Agent not found",
+  "missingRequiredFieldsIdName2": "Missing required fields: id, name, agentIds",
+  "teamAlreadyExists": "Team already exists",
+  "teamNotFound": "Team not found",
+  "missingRequiredFieldsTitleDescription": "Missing required fields: title, description",
+  "contractAgentNotFound": "contract: agent \"{assignedTo}\" not found",
+  "taskNotFound": "Task not found",
+  "missingRequiredFieldAgentid": "Missing required field: agentId",
+  "failedToAssignTask": "Failed to assign task",
+  "failedToApproveTask": "Failed to approve task",
+  "missingRequiredFieldsFromTo": "Missing required fields: from, to, type, content",
+  "missingRequiredFieldsFromTeamid": "Missing required fields: from, teamId, type, content",
+  "missingRequiredFieldsFromContent": "Missing required fields: from, content",
+  "originalMessageNotFound": "Original message not found",
+  "missingRequiredFieldsFromagentToagent": "Missing required fields: fromAgent, toAgent, taskId, reason",
+  "failedToAcceptHandoff": "Failed to accept handoff",
+  "failedToRejectHandoff": "Failed to reject handoff",
+  "missingRequiredFieldsFromType": "Missing required fields: from, type, content"
+}

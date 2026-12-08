@@ -1,0 +1,11 @@
+{
+  "notRunHere": "Not run here",
+  "notOnComputer": "Not on this computer",
+  "on": "On",
+  "off": "Off",
+  "unknown": "Unknown",
+  "plugins_one": "{count} plugin",
+  "plugins_other": "{count} plugins",
+  "rules_one": "{count} rule",
+  "rules_other": "{count} rules"
+}

@@ -22,6 +22,7 @@ import { handOffTask, paramView, requestTitle } from './ApprovalPage';
 import { permissionCategories } from './hire-contract.js';
 import { DocumentEditor } from './DocumentEditor';
 import { TASK_MAX, taskText } from './approvals-contract.js';
+import { tr, trn } from './i18n';
 
 export type Moments = {
   nativeCode?:boolean;
@@ -69,21 +70,43 @@ export function useApprovalDock(el: HTMLElement | null): ApprovalDock {
   return useMemo(() => ({ el, ids, index, add, remove, step, show }), [el, ids, index, add, remove, step, show]);
 }
 
+/** APPROVAL-IN-CHAT-01: the ids of the chats this one started (sessions, and theirs), from the chat list. */
+export function familyOf(id: string | null, list: readonly { id: string; parentId?: string }[]): Set<string> {
+  const out = new Set<string>();
+  if (!id) return out;
+  let added = true;
+  while (added) { added = false; for (const c of list) if (c.parentId && (c.parentId === id || out.has(c.parentId)) && !out.has(c.id)) { out.add(c.id); added = true; } }
+  return out;
+}
+
+/** The pending requests of those chats (from the Approvals list), as cards for this chat's box. */
+export function familyAsks(rows: unknown, family: ReadonlySet<string>): { id: string; toolName: string; agentId: string | null; sessionId: string }[] {
+  const list = Array.isArray((rows as { approvals?: unknown })?.approvals) ? (rows as { approvals: any[] }).approvals : [];
+  return list.filter(a => a && a.status === 'pending' && typeof a.id === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(a.id) && typeof a.toolName === 'string' && typeof a.sessionId === 'string' && family.has(a.sessionId))
+    .map(a => ({ id: a.id, toolName: a.toolName, agentId: typeof a.agentId === 'string' ? a.agentId : null, sessionId: a.sessionId }));
+}
+
+/** The agent that asked, for a card the chat added for work it handed out (its call id is `approval-<id>`, input `{ by }`). */
+export function askedBy(call: ToolCall, agentName?: (id?: string) => string): string | undefined {
+  if (!call.id.startsWith('approval-')) return undefined;
+  try { const by = JSON.parse(call.input)?.by; return typeof by === 'string' && by ? agentName?.(by) ?? by : undefined; } catch { return undefined; }
+}
+
 /** CP15: one plain line on what a command may do, shown on its Run card. */
 export function commandHint(command: string): string {
   const c = command.toLowerCase();
-  if (/\b(rm|rmdir|del|erase|rd|remove-item|unlink)\b|-delete\b|git\s+clean\b/.test(c)) return 'Deletes files';
-  if (/git\s+push\b|\bpublish\b|gh\s+(pr|release)\b/.test(c)) return 'Sends to GitHub or a registry';
-  if (/git\s+(reset|rebase|checkout|restore)\b|--force\b/.test(c)) return 'Changes history or files';
-  if (/\b(npm|pnpm|yarn|pip3?|brew|cargo|apt|winget)\s+(i|install|add|update|upgrade)\b/.test(c)) return 'Installs software';
-  if (/\b(curl|wget|git\s+(pull|fe[t]ch|clone)|invoke-webrequest)\b/.test(c)) return 'Reaches the internet';
-  if (/\bsudo\b|\brunas\b/.test(c)) return 'Runs as administrator';
+  if (/\b(rm|rmdir|del|erase|rd|remove-item|unlink)\b|-delete\b|git\s+clean\b/.test(c)) return tr('chat-moments.hintDeletesFiles');
+  if (/git\s+push\b|\bpublish\b|gh\s+(pr|release)\b/.test(c)) return tr('chat-moments.hintSendsToGithub');
+  if (/git\s+(reset|rebase|checkout|restore)\b|--force\b/.test(c)) return tr('chat-moments.hintChangesHistory');
+  if (/\b(npm|pnpm|yarn|pip3?|brew|cargo|apt|winget)\s+(i|install|add|update|upgrade)\b/.test(c)) return tr('chat-moments.hintInstallsSoftware');
+  if (/\b(curl|wget|git\s+(pull|fe[t]ch|clone)|invoke-webrequest)\b/.test(c)) return tr('chat-moments.hintReachesInternet');
+  if (/\bsudo\b|\brunas\b/.test(c)) return tr('chat-moments.hintRunsAsAdmin');
   return '';
 }
 
 /** CH10 Steer now: what the owner said while the agent worked, and the step it was seen at. */
 export function SteerLine({ part }: { part: Extract<Part, { kind: 'steer' }> }) {
-  return <p className="moment-steer"><UiIcon name="send" size={12}/><span><b>You</b> · seen at step {part.step}</span><span dir="auto">{part.text}</span></p>;
+  return <p className="moment-steer"><UiIcon name="send" size={12}/><span>{trn('chat-moments.seenAtStep', { b: <b>{tr('chat-moments.you')}</b>, step: part.step })}</span><span dir="auto">{part.text}</span></p>;
 }
 
 /** CH10: notices kept with a reply. */
@@ -91,33 +114,35 @@ export function NoticeCard({ part }: { part: Extract<Part, { kind: 'notice' }> }
   const m = useContext(MomentsContext);
   const [shown, setShown] = useState(false);
   if (part.code === 'injection') return <div className="moment-card" data-tone="needs" role="note">
-    <p><UiIcon name="shield" size={14}/>A page or file asked the agent to do something you did not ask for. Girru ignored it and carried on with your task.</p>
-    {part.text && <div className="moment-actions"><button type="button" className="link-button" aria-expanded={shown} onClick={() => setShown(v => !v)}>{shown ? 'Hide the text' : 'Show the text'}</button></div>}
+    <p><UiIcon name="shield" size={14}/>{tr('chat-moments.aPageOrFileAsked')}</p>
+    {part.text && <div className="moment-actions"><button type="button" className="link-button" aria-expanded={shown} onClick={() => setShown(v => !v)}>{shown ? tr('chat-moments.hideTheText') : tr('chat-moments.showTheText')}</button></div>}
     {shown && part.text && <blockquote dir="auto">{part.text}</blockquote>}
   </div>;
   // FIRSTRUN-01 / ONBOARD-CHAT-01: quick answers under the Main agent's setup question; a click puts the answer in the box.
   if (part.code === 'choices') { const options = (part.text ?? '').split('\n').map(t => t.trim()).filter(Boolean).slice(0, 8);
-    return options.length ? <div className="moment-choices" role="group" aria-label="Quick answers">{options.map(o => <button key={o} type="button" className="moment-choice" disabled={!m.onDraft} onClick={() => m.onDraft?.(o)}>{o}</button>)}</div> : null; }
-  if (part.code === 'images_not_seen') return <p className="moment-line"><UiIcon name="image" size={12}/>{part.text ?? 'This model does not see images in this chat.'}</p>;
+    return options.length ? <div className="moment-choices" role="group" aria-label={tr('chat-moments.quickAnswers')}>{options.map(o => <button key={o} type="button" className="moment-choice" disabled={!m.onDraft} onClick={() => m.onDraft?.(o)}>{o}</button>)}</div> : null; }
+  if (part.code === 'images_not_seen') return <p className="moment-line"><UiIcon name="image" size={12}/>{part.text ?? tr('chat-moments.thisModelDoesNotSee')}</p>;
   // A coding app that is not signed in: one click opens Girru's Terminal with its own sign-in command running.
   if (part.code === 'not_signed_in') return <div className="moment-card" data-tone="needs" role="note">
-    <p><UiIcon name="alert" size={14}/>{part.text ?? 'The coding app is not signed in on this computer.'}</p>
-    {m.onSignIn && <div className="moment-actions"><button type="button" className="moment-main" onClick={() => m.onSignIn!(part.text ?? '')}><UiIcon name="terminal" size={13}/>Sign in in Terminal</button></div>}
+    <p><UiIcon name="alert" size={14}/>{part.text ?? tr('chat-moments.theCodingAppIsNot')}</p>
+    {m.onSignIn && <div className="moment-actions"><button type="button" className="moment-main" onClick={() => m.onSignIn!(part.text ?? '')}><UiIcon name="terminal" size={13}/>{tr('chat-moments.signInInTerminal')}</button></div>}
   </div>;
-  if (part.code === 'plan_limit' && shown) return <p className="moment-line"><UiIcon name="pulse" size={12}/>Kept the model. It answers again when its plan allows.</p>;
+  // A reply that ended early says why (timeout, exit code, an error, or the owner stopped it).
+  if (part.code === 'run_stopped') return <p className="moment-line" role="note"><UiIcon name="alert" size={12}/>{part.text ?? tr('chat-moments.thisReplyStoppedEarly')}</p>;
+  if (part.code === 'plan_limit' && shown) return <p className="moment-line"><UiIcon name="pulse" size={12}/>{tr('chat-moments.keptTheModelItAnswers')}</p>;
   if (part.code === 'plan_limit') return <div className="moment-card" data-tone="needs" role="note">
-    <p><UiIcon name="pulse" size={14}/>{part.text ?? 'The coding app hit its plan limit.'}</p>
-    {m.onSwitchAuto && <div className="moment-actions"><button type="button" className="moment-main" onClick={m.onSwitchAuto}>Switch to Auto</button>
-      <button type="button" className="link-button" onClick={() => setShown(true)}>Keep this model</button></div>}
+    <p><UiIcon name="pulse" size={14}/>{part.text ?? tr('chat-moments.theCodingAppHitIts')}</p>
+    {m.onSwitchAuto && <div className="moment-actions"><button type="button" className="moment-main" onClick={m.onSwitchAuto}>{tr('chat-moments.switchToAuto')}</button>
+      <button type="button" className="link-button" onClick={() => setShown(true)}>{tr('chat-moments.keepThisModel')}</button></div>}
   </div>;
   // The first paragraph says what happened; the rest is the summary itself.
-  const [head, ...rest] = (part.text ?? 'Older messages were summed up to keep room for the work.').split('\n\n');
+  const [head, ...rest] = (part.text ?? tr('chat-moments.olderMessagesSummedUp')).split('\n\n');
   const summary = rest.join('\n\n').trim();
   return <div className="moment-card" role="note">
-    <p><UiIcon name="layers" size={14}/>{head} Nothing is deleted; the full history stays in the chat.</p>
+    <p><UiIcon name="layers" size={14}/>{trn('chat-moments.nothingIsDeletedTheFull', { head: head })}</p>
     <div className="moment-actions">
-      {summary && <button type="button" className="link-button" aria-expanded={shown} onClick={() => setShown(v => !v)}>{shown ? 'Hide the summary' : 'Read the summary'}</button>}
-      {m.onStartFresh && <button type="button" className="link-button" onClick={() => m.onStartFresh!(summary || head)}>Start fresh with this summary</button>}
+      {summary && <button type="button" className="link-button" aria-expanded={shown} onClick={() => setShown(v => !v)}>{shown ? tr('chat-moments.hideTheSummary') : tr('chat-moments.readTheSummary')}</button>}
+      {m.onStartFresh && <button type="button" className="link-button" onClick={() => m.onStartFresh!(summary || head)}>{tr('chat-moments.startFreshWithThisSummary')}</button>}
     </div>
     {shown && summary && <blockquote dir="auto" className="moment-summary">{summary}</blockquote>}
   </div>;
@@ -133,8 +158,10 @@ export const DENY_UNDO_MS = 6000;
 /** `what`: the request in the owner's words ("hand this to QA Tester"); the tool's title otherwise.
  * CH6 Change the task… (a waiting hand-off only): the owner rewrites the task in the long-text editor; the server makes a
  * new paramsHash over the edited text, so Allow once covers exactly it. `onTask` hears the task the card will allow. */
-export function ApprovalCard({ call, who, what, onTask }: { call: ToolCall; who?: string; what?: string; onTask?: (text: string, changed: boolean) => void }) {
-  const { nativeCode, client, conversationId, onOpenApprovals, onOpenRules, onDecided, folder, dock, projectFolders, onRemoveFolder, onOpenProposed } = useContext(MomentsContext);
+export function ApprovalCard({ call, who: writer, what, onTask, session }: { call: ToolCall; who?: string; what?: string; onTask?: (text: string, changed: boolean) => void; /** A request from a session this chat started: the chat it belongs to. */ session?: string }) {
+  const { nativeCode, client, conversationId, onOpenApprovals, onOpenRules, onDecided, folder, dock, projectFolders, onRemoveFolder, onOpenProposed, agentName } = useContext(MomentsContext);
+  // APPROVAL-IN-CHAT-01: a request from an agent this reply handed work to names that agent, not the reply's writer.
+  const who = askedBy(call, agentName) ?? writer;
   const [folderUndo, setFolderUndo] = useState<'' | 'busy' | 'done' | 'failed'>('');
   const [state, setState] = useState<'waiting' | 'busy' | 'review' | 'saidNo' | 'allowed' | 'denied' | 'gone'>('waiting');
   const denyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -152,10 +179,10 @@ export function ApprovalCard({ call, who, what, onTask }: { call: ToolCall; who?
       const d = await client!.request({ method: 'GET', path: `/api/approvals/${id}` } as never);
       const v = (d.body as any)?.approval as Detail | undefined;
       if (d.status !== 200 || !v) { setState('gone'); return; }
-      if (v.toolName !== call.name || (conversationId && v.sessionId && v.sessionId !== conversationId)) { setState('gone'); setNotice('This card does not match the request it names. Check it in Approvals.'); return; }
+      if (v.toolName !== call.name || ((session ?? conversationId) && v.sessionId && v.sessionId !== (session ?? conversationId))) { setState('gone'); setNotice(tr('chat-moments.thisCardDoesNotMatch')); return; }
       if (v.status !== 'pending') { setState(v.status === 'denied' ? 'denied' : v.status === 'expired' ? 'gone' : 'allowed'); return; }
       setDetail(v); setState('review');
-    } catch { setState('waiting'); setNotice('No connection. Try again.'); }
+    } catch { setState('waiting'); setNotice(tr('chat-moments.noConnectionTryAgain')); }
   };
   const allow = async (receipt?: string) => {
     if (!detail) return;
@@ -170,8 +197,8 @@ export function ApprovalCard({ call, who, what, onTask }: { call: ToolCall; who?
         if (v.status === 'denied') setState('denied'); else if (v.status === 'expired') setState('gone'); else { setState('allowed'); onDecided?.(); }
         return;
       }
-      setState('review'); setNotice('It was not allowed. Open Approvals to check it.');
-    } catch { setState('review'); setNotice('No connection. Try again.'); }
+      setState('review'); setNotice(tr('chat-moments.itWasNotAllowedOpen'));
+    } catch { setState('review'); setNotice(tr('chat-moments.noConnectionTryAgain')); }
   };
   useEffect(() => { const t = taskOf(detail); if (t !== null) onTask?.(t, !!detail?.editedAt); }, [detail]);
   const saveTask = async () => {
@@ -182,11 +209,11 @@ export function ApprovalCard({ call, who, what, onTask }: { call: ToolCall; who?
     try {
       const r = await send(`/api/approvals/${id}/request`, { paramsHash: detail.paramsHash, request: task });
       const v = (r.body as any)?.approval as Detail | undefined;
-      if (r.status === 200 && v && v.id === id && v.status === 'pending' && taskOf(v) === task) { setDetail(v); setTask(null); setState('review'); setNotice('Task changed. Allow once runs the new task only.'); return; }
+      if (r.status === 200 && v && v.id === id && v.status === 'pending' && taskOf(v) === task) { setDetail(v); setTask(null); setState('review'); setNotice(tr('chat-moments.taskChangedAllowOnceRuns')); return; }
       if (r.status === 400) { setState('review'); setTaskError(`Write the task first: 1 to ${TASK_MAX.toLocaleString()} characters.`); return; }
       // It changed or stopped waiting meanwhile: read it again, so Allow once never uses an old hash.
-      setTask(null); setDetail(null); await review(); setNotice('The request changed or stopped waiting, so the task was not changed.');
-    } catch { setState('review'); setTaskError('No connection. Try again.'); }
+      setTask(null); setDetail(null); await review(); setNotice(tr('chat-moments.theRequestChangedOrStopped'));
+    } catch { setState('review'); setTaskError(tr('chat-moments.noConnectionTryAgain')); }
   };
   // The request is read at once, so its details and Allow once show without an extra step (what is shown is what is allowed).
   useEffect(() => { if (client && id && state === 'waiting' && !detail) void review(); }, [id]);
@@ -209,16 +236,16 @@ export function ApprovalCard({ call, who, what, onTask }: { call: ToolCall; who?
   if (askedFolder && state === 'allowed') {
     // CH15b-1: the chat line says what was allowed, with Undo (removes the folder again; the files stay).
     const have = projectFolders?.find(f => f.path === askedFolder.path);
-    if (folderUndo === 'done') return <p className="moment-line"><UiIcon name="close" size={12}/>Undone: {folderName} is no longer in this project. The files stay.</p>;
-    return <p className="moment-line"><UiIcon name="check" size={12}/>You allowed: {folderName} added to this project · {(have?.write ?? askedFolder.write) ? 'read and write' : 'read only'}
-      {have && onRemoveFolder && <button type="button" className="link-button" disabled={folderUndo === 'busy'} onClick={() => { setFolderUndo('busy'); onRemoveFolder(have.path).then(ok => setFolderUndo(ok ? 'done' : 'failed'), () => setFolderUndo('failed')); }}>{folderUndo === 'failed' ? 'Undo failed — retry' : 'Undo'}</button>}</p>;
+    if (folderUndo === 'done') return <p className="moment-line"><UiIcon name="close" size={12}/>{trn('chat-moments.undoneIsNoLongerIn', { folderName: folderName })}</p>;
+    return <p className="moment-line"><UiIcon name="check" size={12}/>{trn('chat-moments.youAllowedAddedToThis', { folderName: folderName })} {(have?.write ?? askedFolder.write) ? tr('chat-moments.readAndWrite') : tr('chat-moments.readOnly')}
+      {have && onRemoveFolder && <button type="button" className="link-button" disabled={folderUndo === 'busy'} onClick={() => { setFolderUndo('busy'); onRemoveFolder(have.path).then(ok => setFolderUndo(ok ? 'done' : 'failed'), () => setFolderUndo('failed')); }}>{folderUndo === 'failed' ? tr('chat-moments.undoFailedRetry') : tr('chat-moments.undo')}</button>}</p>;
   }
-  if (askedFolder && state === 'denied') return <p className="moment-line"><UiIcon name="close" size={12}/>You said no: {folderName} — {who ?? 'the agent'} goes on without it.</p>;
-  if (state === 'allowed') return <p className="moment-line"><UiIcon name="check" size={12}/>Allowed: {title}. The chat carries on with the result.</p>;
+  if (askedFolder && state === 'denied') return <p className="moment-line"><UiIcon name="close" size={12}/>{trn('chat-moments.youSaidNo', { folderName: folderName })} {who ?? tr('chat-moments.theAgent')} {tr('chat-moments.goesOnWithoutIt')}</p>;
+  if (state === 'allowed') return <p className="moment-line"><UiIcon name="check" size={12}/>{trn('chat-moments.allowedTheChatCarriesOn', { title: title })}</p>;
   // CH16-6: after the answer the chat keeps one line; a command said “not now”, anything else “no”; the agent goes on without it.
-  if (state === 'denied') return <p className="moment-line"><UiIcon name="close" size={12}/>{commandText !== null ? `You said not now: ${commandText.split('\n')[0].slice(0, 80)}` : `You said no: ${said}`} — {who ?? 'the agent'} goes on without it.</p>;
-  if (state === 'saidNo') return <p className="moment-line" role="status"><UiIcon name="close" size={12}/>You said no: {said}.<button type="button" className="link-button" onClick={allowNow}>Allow now</button></p>;
-  if (state === 'gone') return <p className="moment-line">{notice || 'This request is no longer waiting. See Approvals.'}</p>;
+  if (state === 'denied') return <p className="moment-line"><UiIcon name="close" size={12}/>{commandText !== null ? tr('chat-moments.youSaidNotNow', { slice: String(commandText.split('\n')[0].slice(0, 80)) }) : tr('chat-moments.youSaidNo2', { said: String(said) })} — {who ?? tr('chat-moments.theAgent')} {tr('chat-moments.goesOnWithoutIt')}</p>;
+  if (state === 'saidNo') return <p className="moment-line" role="status"><UiIcon name="close" size={12}/>{trn('chat-moments.youSaidNo3', { said: said })}<button type="button" className="link-button" onClick={allowNow}>{tr('chat-moments.allowNow')}</button></p>;
+  if (state === 'gone') return <p className="moment-line">{notice || tr('chat-moments.thisRequestIsNoLonger')}</p>;
   const view = detail ? paramView(detail.params, detail.maskedFields ?? []) : null;
   const fileReview=detail?editReview(detail.toolName,detail.params,detail.maskedFields??[]):null;
   const reviewComplete=!!fileReview||!!view?.complete;
@@ -226,7 +253,7 @@ export function ApprovalCard({ call, who, what, onTask }: { call: ToolCall; who?
   const codeInBox = verify && detail ? <ApprovalVerificationSheet inline client={client} id={detail.id} paramsHash={detail.paramsHash} toolName={title} onClose={() => setVerify(false)} onApprove={receipt => { setVerify(false); void allow(receipt); }}/> : undefined;
   if(nativeCode&&fileReview&&detail)return <><NativeFileReview value={{id,path:fileReview.path,before:(detail.params as Record<string,string>).before,after:(detail.params as Record<string,string>).after}} onDecision={decision=>{if(state==='review'){if(decision==='approve'){if(detail.verificationRequired)setVerify(true);else void allow();}else void sendDeny();}}}/>{sheet}</>;
   const command = call.name === 'run_command_owner' ? (() => { const p = (detail?.params ?? (() => { try { return JSON.parse(call.input); } catch { return {}; } })()) as { command?: unknown }; return typeof p.command === 'string' ? p.command : null; })() : null;
-  const who_ = who ?? 'The agent';
+  const who_ = who ?? tr('chat-moments.theAgent2');
   // A command in an added folder names that folder in full (from the stored request); otherwise the chat's folder.
   const addedFolder = call.name === 'run_command_owner' && typeof (detail?.params as { folder?: unknown } | undefined)?.folder === 'string' ? (detail!.params as { folder: string }).folder : null;
   const place = addedFolder ?? (folder ? folder.split(/[\\/]/).filter(Boolean).at(-1) : null);
@@ -243,12 +270,12 @@ export function ApprovalCard({ call, who, what, onTask }: { call: ToolCall; who?
       const r = await send(`/api/approvals/${id}/request`, { paramsHash: detail.paramsHash, request: access });
       const v = (r.body as any)?.approval as Detail | undefined;
       if (r.status === 200 && v && v.id === id && v.status === 'pending' && (v.params as { access?: unknown })?.access === access) { setDetail(v); setState('review'); return; }
-      setDetail(null); await review(); setNotice('The request changed or stopped waiting. Check it again.');
-    } catch { setState('review'); setNotice('No connection. Try again.'); }
+      setDetail(null); await review(); setNotice(tr('chat-moments.theRequestChangedOrStopped2'));
+    } catch { setState('review'); setNotice(tr('chat-moments.noConnectionTryAgain')); }
   };
   const canAnswer = state === 'review' && (command !== null || reviewComplete);
   const main = () => { if (canAnswer) { if (detail?.verificationRequired) setVerify(true); else void allow(); } };
-  const menuItems: MenuItem[] = onOpenApprovals ? [{ label: 'Open in Approvals', icon: 'open', run: onOpenApprovals }, alwaysAllow(detail, onOpenRules ?? (() => onOpenApprovals()))] : [];
+  const menuItems: MenuItem[] = onOpenApprovals ? [{ label: tr('chat-moments.openInApprovals'), icon: 'open', run: onOpenApprovals }, alwaysAllow(detail, onOpenRules ?? (() => onOpenApprovals()))] : [];
   // The command is never folded away: its first lines always show before Run; the whole text when it is longer.
   const lines = command !== null ? command.split('\n') : [];
   const shortCmd = command !== null && lines.length <= 3 && command.length <= 240;
@@ -256,31 +283,31 @@ export function ApprovalCard({ call, who, what, onTask }: { call: ToolCall; who?
   const changed = fileReview ? fileReview.rows.filter(r => r.kind !== 'context') : [];
   const always = command !== null ? <pre className="tool-cmd" dir="ltr"><code>{shortCmd ? command : `${lines.slice(0, 3).join('\n').slice(0, 240)}…`}</code></pre>
     : fileReview ? <div className="approval-file-first"><pre className="tool-cmd" dir="ltr"><code>{changed.slice(0, 6).map(r => `${r.kind === 'del' ? '-' : '+'} ${r.text}`).join('\n')}</code></pre>
-      <span className="moment-hint">{changed.length > 6 ? `… ${changed.length - 6} more ${changed.length - 6 === 1 ? 'line' : 'lines'} · ` : ''}{onOpenProposed && <button type="button" className="link-button" onClick={() => onOpenProposed(fileReview)}>Open in Changes</button>}</span></div> : undefined;
+      <span className="moment-hint">{changed.length > 6 ? tr('chat-moments.more', { value: String(changed.length - 6), value2: String(changed.length - 6 === 1 ? 'line' : 'lines') }) : ''}{onOpenProposed && <button type="button" className="link-button" onClick={() => onOpenProposed(fileReview)}>{tr('chat-moments.openInChanges')}</button>}</span></div> : undefined;
   if (command !== null && !shortCmd) ask.recap += ` The command is longer: ${lines.length} line${lines.length === 1 ? '' : 's'}; open it before you run it.`;
   const details = command !== null ? (shortCmd ? null : <pre className="tool-cmd" dir="ltr"><code>{command}</code></pre>)
     : fileReview ? <FileEditReview review={fileReview}/>
     : view ? (view.complete ? <dl className="approval-plain">{view.rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd dir="auto">{v}</dd></div>)}</dl>
-      : <p className="moment-hint">The full request is too long to show here. Check it in Approvals.</p>) : <p className="moment-hint">Reading the request…</p>;
-  const folderLink = folderAsk && !upgrade && state === 'review' ? <button type="button" className="link-button" onClick={() => void changeAccess(folderAsk.write ? 'read' : 'write')}>{folderAsk.write ? 'Read only instead' : 'Read and write instead'}</button> : null;
+      : <p className="moment-hint">{tr('chat-moments.theFullRequestIsToo')}</p>) : <p className="moment-hint">{tr('chat-moments.readingTheRequest')}</p>;
+  const folderLink = folderAsk && !upgrade && state === 'review' ? <button type="button" className="link-button" onClick={() => void changeAccess(folderAsk.write ? 'read' : 'write')}>{folderAsk.write ? tr('chat-moments.readOnlyInstead') : tr('chat-moments.readAndWriteInstead')}</button> : null;
   const changeTask = state === 'review' && reviewComplete && taskOf(detail) !== null && (() => {
     const hidden = (detail?.maskedFields ?? []).some(f => f === 'request' || f.startsWith('request.'));
-    return <button type="button" className="link-button" disabled={hidden} title={hidden ? 'Part of this task is hidden; change it in Approvals or ask the lead again' : 'Change the task before you allow it'}
-      onClick={() => { setTaskError(''); setTask(taskOf(detail)); }}>Change the task…</button>;
+    return <button type="button" className="link-button" disabled={hidden} title={hidden ? tr('chat-moments.partOfThisTaskIs') : tr('chat-moments.changeTheTaskBeforeYou')}
+      onClick={() => { setTaskError(''); setTask(taskOf(detail)); }}>{tr('chat-moments.changeTheTask')}</button>;
   })();
   const index = dock ? dock.ids.indexOf(id) : -1;
   const box = <ApprovalBox recap={ask.recap} question={folderLink ? <>{ask.question} {folderLink}</> : ask.question} main={ask.main} other={ask.other} busy={state === 'busy'} ready={canAnswer}
     onMain={main} onOther={() => void deny()} onLater={dock ? () => setLater(true) : undefined}
-    show={ask.show} always={always} details={folderAsk ? <><code className="approval-exact" dir="ltr">{folderAsk.path}</code><span className="approval-folder-note">Added to this chat’s project, so its other chats can use it too · remove it any time in Details › Place</span></> : details || changeTask ? <>{details}{changeTask}</> : undefined} count={dock && dock.ids.length > 1 && index >= 0 ? { at: index + 1, of: dock.ids.length, step: dock.step } : undefined}
+    show={ask.show} always={always} details={folderAsk ? <><code className="approval-exact" dir="ltr">{folderAsk.path}</code><span className="approval-folder-note">{tr('chat-moments.addedToThisChatS')}</span></> : details || changeTask ? <>{details}{changeTask}</> : undefined} count={dock && dock.ids.length > 1 && index >= 0 ? { at: index + 1, of: dock.ids.length, step: dock.step } : undefined}
     notice={notice} code={codeInBox} onMenu={menuItems.length ? e => more.at(e, menuItems) : undefined}/>;
   const shown = !dock?.el ? 'inline' : !later && index === dock.index ? 'dock' : 'none';
   return <>
     {shown !== 'inline' && <p className="moment-line approval-wait" onContextMenu={menuItems.length ? e => { e.preventDefault(); more.at(e, menuItems); } : undefined}>
-      <span className="approval-wait-dot" aria-hidden="true"/><span className="approval-wait-text" title={said}>Waits for you: {said}</span>{later && <button type="button" className="link-button" onClick={() => setLater(false)}>Answer now</button>}</p>}
+      <span className="approval-wait-dot" aria-hidden="true"/><span className="approval-wait-text" title={said}>{trn('chat-moments.waitsForYou', { said: said })}</span>{later && <button type="button" className="link-button" onClick={() => setLater(false)}>{tr('chat-moments.answerNow')}</button>}</p>}
     {shown === 'inline' ? box : shown === 'dock' && dock?.el ? createPortal(box, dock.el) : null}
     <ContextMenu menu={more.menu} onClose={more.close}/>
-    {task !== null && detail && <DocumentEditor title={what ? `Change the task · ${what}` : 'Change the task'} files={[{ id: 'task', name: 'Task.md', content: task }]} maxLength={TASK_MAX}
-      note="Allow runs only the saved text. Nothing runs until you allow it." saveLabel="Save the task" message={taskError}
+    {task !== null && detail && <DocumentEditor title={what ? tr('chat-moments.changeTheTask2', { what: String(what) }) : tr('chat-moments.changeTheTask3')} files={[{ id: 'task', name: 'Task.md', content: task }]} maxLength={TASK_MAX}
+      note={tr('chat-moments.allowRunsOnlyTheSaved')} saveLabel="Save the task" message={taskError}
       onChange={(_, text) => { setTask(text); setTaskError(''); }} onSave={() => void saveTask()} onClose={() => { setTask(null); setTaskError(''); }}/>}
   </>;
 }
@@ -293,6 +320,8 @@ export function folderOfAsk(p: unknown): { path: string; write: boolean; reason:
 }
 /** CH15b-3: the guard's own reasons; only these show the calm "not asked of you" box (other errors stay a tool row). */
 const GUARD_REASONS = ['that is the whole disk', 'that is your whole home folder', 'that is a system folder', 'that folder holds keys or passwords', 'that folder holds keys, passwords or app settings', 'that folder holds Girru’s own data'];
+/** The shown sentence for each guard reason above, in the same order (the reasons stay as the server writes them). */
+const GUARD_SENTENCE_KEYS = ['chat-moments.guardWholeDisk', 'chat-moments.guardWholeHome', 'chat-moments.guardSystemFolder', 'chat-moments.guardKeysOrPasswords', 'chat-moments.guardKeysPasswordsSettings', 'chat-moments.guardGirruData'];
 /** CH15b-3: a folder Girru refused before asking — one calm box with OK; after OK one quiet line. */
 export function FolderRefused({ call, who }: { call: ToolCall; who?: string }) {
   const [ok, setOk] = useState(false);
@@ -300,10 +329,10 @@ export function FolderRefused({ call, who }: { call: ToolCall; who?: string }) {
   const reason = GUARD_REASONS.find(r => out.startsWith(`Folder not asked for: ${r}.`));
   const asked = folderOfAsk((() => { try { return JSON.parse(call.input); } catch { return null; } })());
   if (!reason || !asked) return null;
-  const sentence = `${reason.charAt(0).toUpperCase()}${reason.slice(1)}`;
-  if (ok) return <p className="moment-line"><UiIcon name="close" size={12}/>Not asked: {asked.path}. {sentence}.</p>;
+  const sentence = tr(GUARD_SENTENCE_KEYS[GUARD_REASONS.indexOf(reason)]);
+  if (ok) return <p className="moment-line"><UiIcon name="close" size={12}/>{trn('chat-moments.notAsked', { path: asked.path, sentence: sentence })}</p>;
   return <div className="approval-box folder-refused" role="status">
-    <p className="approval-recap">{who ?? 'The agent'} asked for <code dir="ltr">{asked.path}</code>. {sentence}: Girru never gives that to agents, so it was not asked of you.</p>
+    <p className="approval-recap">{trn('chat-moments.askedForNeverGiven', { who: who ?? tr('chat-moments.theAgent2'), path: <code dir="ltr">{asked.path}</code>, sentence })}</p>
     <div className="approval-buttons"><button type="button" className="approval-other" onClick={() => setOk(true)}>OK</button></div>
   </div>;
 }
@@ -313,18 +342,18 @@ export function folderWords(who: string, f: { path: string; write: boolean; reas
   const name = baseName(f.path);
   const why = f.reason.trim().replace(/[.\s]+$/, '');
   // CH15b-4: read only first, now it wants to write — one more calm ask.
-  if (upgrade) return { recap: `${who} wants to write in ${name}. You allowed reading only there.${why ? ` ${why}.` : ''}`, question: `Allow writing in ${name} too?`, main: 'Allow writing', other: 'Not now', show: 'the folder' };
-  return { recap: `${who} needs ${f.path}, which is outside this chat’s folder.${why ? ` ${why}.` : ''}`, question: f.write ? `Let ${who} read and write in ${name}?` : `Let ${who} read ${name}?`, main: 'Allow', other: 'Deny', show: 'the folder' };
+  if (upgrade) return { recap: `${tr('chat-moments.wantsToWriteIn', { who, name: String(name) })}${why ? ` ${why}.` : ''}`, question: tr('chat-moments.allowWritingInToo', { name: String(name) }), main: tr('chat-moments.allowWriting'), other: tr('chat-moments.notNow'), show: tr('chat-moments.showTheFolder') };
+  return { recap: `${tr('chat-moments.needsOutsideFolder', { who, path: f.path })}${why ? ` ${why}.` : ''}`, question: f.write ? tr('chat-moments.letReadAndWriteIn', { who: String(who), name: String(name) }) : tr('chat-moments.letRead', { who: String(who), name: String(name) }), main: tr('chat-moments.allow'), other: tr('chat-moments.deny'), show: tr('chat-moments.showTheFolder') };
 }
 
 /** APPROVAL-CALM-01 (CH16): the words of one ask — who wants what and what it changes, one question, the two buttons
  * (light = the recommended answer), and the label of the folded exact details. */
 export function calmAsk({ who, what, command, place, hint, file, hand }: { who: string; what: string; command: string | null; place?: string | null; hint?: string; file?: string | null; hand?: boolean }) {
   const clean = (t: string) => t.replace(/[.\s]+$/, '');
-  if (command !== null) return { recap: `${who} wants to run a command${place ? ` in ${place}` : ' in this chat’s folder'}.${hint ? ` ${clean(hint)}.` : ''}`, question: 'Run this command now?', main: 'Run', other: 'Not now', show: 'the whole command' };
-  if (file) return { recap: `${who} wants to change ${file}.`, question: 'Make this change?', main: 'Allow', other: 'Deny', show: 'the change' };
-  if (hand) return { recap: `${who} wants to ${clean(what)}. Nothing runs until you answer.`, question: `${clean(what).replace(/^hand this/, 'Hand this part')}?`.replace(/^./, c => c.toUpperCase()), main: 'Allow', other: 'Deny', show: 'the task' };
-  return { recap: `${who} wants to: ${clean(what)}. Nothing runs until you answer.`, question: 'Allow this once?', main: 'Allow', other: 'Deny', show: 'details' };
+  if (command !== null) return { recap: `${place ? tr('chat-moments.wantsToRunCommandIn', { who, place }) : tr('chat-moments.wantsToRunCommandHere', { who })}${hint ? ` ${clean(hint)}.` : ''}`, question: tr('chat-moments.runThisCommandNow'), main: tr('chat-moments.run'), other: tr('chat-moments.notNow'), show: tr('chat-moments.showTheWholeCommand') };
+  if (file) return { recap: tr('chat-moments.wantsToChangeFile', { who, file }), question: tr('chat-moments.makeThisChange'), main: tr('chat-moments.allow'), other: tr('chat-moments.deny'), show: tr('chat-moments.showTheChange') };
+  if (hand) return { recap: tr('chat-moments.wantsToNothingRuns', { who, what: clean(what) }), question: `${clean(what).replace(/^hand this/, tr('chat-moments.handThisPart'))}?`.replace(/^./, c => c.toUpperCase()), main: tr('chat-moments.allow'), other: tr('chat-moments.deny'), show: tr('chat-moments.showTheTask') };
+  return { recap: tr('chat-moments.wantsToColonNothingRuns', { who, what: clean(what) }), question: tr('chat-moments.allowThisOnce'), main: tr('chat-moments.allow'), other: tr('chat-moments.deny'), show: tr('chat-moments.showDetails') };
 }
 
 /** Kinds of ask whose exact details the owner keeps open (this window, until it closes). */
@@ -350,18 +379,18 @@ export function ApprovalBox({ recap, question, main, other, onMain, onOther, onL
     else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && ready && !busy) { e.preventDefault(); onMain(); }
     else if (count && e.altKey && (e.metaKey || e.ctrlKey) && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); count.step(e.key === 'ArrowDown' ? 1 : -1); }
   };
-  return <section className="approval-box" role="group" aria-label="Waits for you" onKeyDown={keys} onContextMenu={onMenu ? e => { e.preventDefault(); onMenu(e); } : undefined}>
+  return <section className="approval-box" role="group" aria-label={tr('chat-moments.waitsForYou2')} onKeyDown={keys} onContextMenu={onMenu ? e => { e.preventDefault(); onMenu(e); } : undefined}>
     <div className="approval-box-head">
-      {count && <span className="approval-box-count"><button type="button" className="dk-icon" aria-label="Previous request" title="Previous request (⌥⌘↑)" onClick={() => count.step(-1)}><UiIcon name="chevron-left" size={12}/></button>
-        {count.at} of {count.of}<button type="button" className="dk-icon" aria-label="Next request" title="Next request (⌥⌘↓)" onClick={() => count.step(1)}><UiIcon name="chevron" size={12}/></button></span>}
+      {count && <span className="approval-box-count"><button type="button" className="dk-icon" aria-label={tr('chat-moments.previousRequest')} title={tr('chat-moments.previousRequest2')} onClick={() => count.step(-1)}><UiIcon name="chevron-left" size={12}/></button>
+        {count.at} of {count.of}<button type="button" className="dk-icon" aria-label={tr('chat-moments.nextRequest')} title={tr('chat-moments.nextRequest2')} onClick={() => count.step(1)}><UiIcon name="chevron" size={12}/></button></span>}
       <span style={{ flex: 1 }}/>
-      {onMenu && <button type="button" className="dk-icon" aria-label="More for this request" title="More for this request" onClick={onMenu}><UiIcon name="more" size={14}/></button>}
-      {onLater && <button type="button" className="dk-icon" aria-label="Later" title="Later — it stays in Approvals (Esc)" onClick={onLater}><UiIcon name="close" size={13}/></button>}
+      {onMenu && <button type="button" className="dk-icon" aria-label={tr('chat-moments.moreForThisRequest')} title={tr('chat-moments.moreForThisRequest')} onClick={onMenu}><UiIcon name="more" size={14}/></button>}
+      {onLater && <button type="button" className="dk-icon" aria-label={tr('chat-moments.later')} title={tr('chat-moments.laterItStaysInApprovals')} onClick={onLater}><UiIcon name="close" size={13}/></button>}
     </div>
     <p className="approval-box-recap" dir="auto">{recap}</p>
     {always}
     {details && show && <div className="approval-box-details">
-      <button type="button" className="link-button" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? `Hide ${show}` : `Show ${show}`}</button>
+      <button type="button" className="link-button" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? tr('chat-moments.hide', { show: String(show) }) : tr('chat-moments.show', { show: String(show) })}</button>
       {open && <div className="approval-box-exact">{details}</div>}
     </div>}
     {code ?? <div className="approval-box-ask">
@@ -379,8 +408,8 @@ export function ApprovalBox({ recap, question, main, other, onMain, onOther, onL
  * Hand-offs, commands and a tool's own request always ask; no rule lifts them, so the item says so. */
 export function alwaysAllow(detail: Pick<Detail, 'agentId' | 'category'> | null, open: (agentId: string, category: string) => void): Exclude<MenuItem, 'sep'> {
   const category = detail?.category ?? '';
-  if (!detail?.agentId || !(permissionCategories as readonly string[]).includes(category)) return { label: 'Always asks: no rule can allow this', icon: 'lock', disabled: true, run: () => {} };
-  return { label: 'Always allow this… (What agents may do)', icon: 'check', run: () => open(detail.agentId!, category) };
+  if (!detail?.agentId || !(permissionCategories as readonly string[]).includes(category)) return { label: tr('chat-moments.alwaysAsksNoRuleCan'), icon: 'lock', disabled: true, run: () => {} };
+  return { label: tr('chat-moments.alwaysAllowThisWhatAgents'), icon: 'check', run: () => open(detail.agentId!, category) };
 }
 
 /** CH6/CH10: why a hand-off did not finish, from the hand-off's own receipt ("Team request did not finish (timed_out): …"). */
@@ -395,10 +424,10 @@ function HandOffMoment({ why, name, agentId, request }: { why: HandOffFailure; n
   const { onDraft, onOpenAgent } = useContext(MomentsContext);
   const timed = why === 'timed_out';
   // Hand it again only drafts a message to the lead; it is sent (and approved) like any other.
-  const act = timed ? (onDraft && request ? { label: 'Hand it again', run: () => onDraft(`Hand this to ${name} again: ${request}`) } : null)
-    : onOpenAgent && agentId ? { label: 'Set a model', run: () => onOpenAgent(agentId) } : null;
+  const act = timed ? (onDraft && request ? { label: tr('chat-moments.handItAgain'), run: () => onDraft(`Hand this to ${name} again: ${request}`) } : null)
+    : onOpenAgent && agentId ? { label: tr('chat-moments.setAModel'), run: () => onOpenAgent(agentId) } : null;
   return <div className="moment-card team-moment" data-tone="needs" role="note">
-    <p><UiIcon name={timed ? 'clock' : 'cpu'} size={14}/>{timed ? `${name} ran out of time.` : `${name} cannot answer: ${why === 'no_model' ? 'no model is set' : 'its model is not available'}.`}</p>
+    <p><UiIcon name={timed ? 'clock' : 'cpu'} size={14}/>{timed ? tr('chat-moments.ranOutOfTime', { name: String(name) }) : tr('chat-moments.cannotAnswer', { name: String(name), value: String(why === 'no_model' ? 'no model is set' : 'its model is not available') })}</p>
     {act && <div className="moment-actions"><button type="button" className="moment-main" onClick={act.run}>{act.label}</button></div>}
   </div>;
 }
@@ -415,33 +444,33 @@ export function DelegationCard({ call, nested, children }: { call: ToolCall; nes
   const about = agentAbout?.(input.agent_id);
   const parentId = subAgentOf?.(input.agent_id);
   const why = handOffFailure(call);
-  const state = call.running ? 'Working' : call.approvalId ? 'Waits for you' : why === 'timed_out' ? 'Ran out of time' : why ? 'Cannot answer' : call.isError ? 'Did not finish' : 'Done';
+  const state = call.running ? tr('chat-moments.handStateWorking') : call.approvalId ? tr('chat-moments.handStateWaits') : why === 'timed_out' ? tr('chat-moments.handStateTimedOut') : why ? tr('chat-moments.handStateCannotAnswer') : call.isError ? tr('chat-moments.handStateDidNotFinish') : tr('chat-moments.done');
   const moment = why && <HandOffMoment why={why} name={name} agentId={input.agent_id} request={input.request}/>;
   const time = call.ms && !call.running ? ` · ${duration(call.ms)}` : '';
   // CH6: a hand-off to a sub-agent says whose it is; under its lead's card it is one nested line.
-  const verb = call.approvalId ? 'Wants to hand to' : nested && parentId ? `${agentName?.(parentId) ?? 'It'} handed to its sub-agent` : parentId ? `Handed to ${agentName?.(parentId) ?? 'a lead'}’s sub-agent` : 'Handed to';
+  const verb = call.approvalId ? tr('chat-moments.verbWantsToHandTo') : nested && parentId ? (agentName?.(parentId) ? tr('chat-moments.verbNamedHandedToSub', { name: agentName(parentId)! }) : tr('chat-moments.verbItHandedToSub')) : parentId ? (agentName?.(parentId) ? tr('chat-moments.verbHandedToNamedSub', { name: agentName(parentId)! }) : tr('chat-moments.verbHandedToALeadSub')) : tr('chat-moments.verbHandedTo');
   const step = call.running ? steps?.find(x => x.agentId === input.agent_id) : undefined;
   const head = <p className="handoff-head">{!nested && <UiIcon name="handoff" size={14}/>}<span className="handoff-verb">{verb}</span><AgentFace className="composer-face" name={name} size={24}/><b>{name}</b>{about && !nested && <span className="handoff-about">{about}</span>}<span className="moment-hint handoff-state">{state}{time}</span></p>;
   if (nested) return <div className="handoff-sub">{head}{input.request && <p className="handoff-ask" dir="auto">{input.request}</p>}{moment}</div>;
   return <div className="moment-card handoff" data-tone={call.approvalId ? 'needs' : undefined}>
     {head}
     {(task?.text ?? input.request) && <p className="handoff-ask" dir="auto">{task?.text ?? input.request}</p>}
-    {call.approvalId && task && (task.changed || task.text !== input.request) && <p className="moment-hint handoff-changed"><UiIcon name="pencil" size={11}/>You changed the task. Allow once runs this text.</p>}
+    {call.approvalId && task && (task.changed || task.text !== input.request) && <p className="moment-hint handoff-changed"><UiIcon name="pencil" size={11}/>{tr('chat-moments.youChangedTheTaskAllow')}</p>}
     {children}
     {/* CH6: while it works, one live line with the step it is on and Stop. */}
     {call.running && <div className="handoff-live" role="status"><span className="pulse" aria-hidden="true"/><span className="handoff-step">{stepLabel(step?.tool)}</span>
       {step && <Since at={step.at}/>}
-      {onStop && <button type="button" className="row-tool handoff-stop" aria-label="Stop" title="Stop (also stops what it was handed)" onClick={onStop}><UiIcon name="stop" size={10}/></button>}</div>}
+      {onStop && <button type="button" className="row-tool handoff-stop" aria-label={tr('chat-moments.stop')} title={tr('chat-moments.stopAlsoStopsWhatIt')} onClick={onStop}><UiIcon name="stop" size={10}/></button>}</div>}
     {moment}
-    {call.output && !call.approvalId && !why && <><button type="button" className="handoff-fold" aria-expanded={open} onClick={() => setOpen(v => !v)}><span className="caret" aria-hidden="true"><UiIcon name="chevron" size={12}/></span>{`${name}’s report`}</button>
+    {call.output && !call.approvalId && !why && <><button type="button" className="handoff-fold" aria-expanded={open} onClick={() => setOpen(v => !v)}><span className="caret" aria-hidden="true"><UiIcon name="chevron" size={12}/></span>{trn('chat-moments.sReport', { name: String(name) })}</button>
       {open && <div className="handoff-report" dir="auto">{call.output}</div>}</>}
-    {call.approvalId && <ApprovalCard call={call} who="The lead" what={`hand this to ${name}`} onTask={(text, changed) => setTask({ text, changed })}/>}
+    {call.approvalId && <ApprovalCard call={call} who={tr('chat-moments.theLead')} what={tr('chat-moments.handThisTo', { name: String(name) })} onTask={(text, changed) => setTask({ text, changed })}/>}
   </div>;
 }
 
 /** The step a delegated agent is on, in plain words ("Reading Hero.tsx" style verbs; the tool name otherwise). */
 function stepLabel(tool?: string): string {
-  if (!tool || tool === 'thinking') return 'Thinking…';
+  if (!tool || tool === 'thinking') return tr('chat-moments.thinking');
   const v = toolView({ name: tool, input: '{}', running: true });
   return v.verb && v.target && v.target !== tool.toLowerCase() ? `${v.verb} ${v.target}` : v.verb || tool;
 }
@@ -468,8 +497,8 @@ export function ChangesLine({ turn, messageId }: { turn: Turn; messageId: string
     try {
       const r = await client.request({ method: 'POST', path: `/api/chat/conversations/${conversationId}/messages/${messageId}/undo`, body: redo ? { redo: true } : {} } as never);
       if (r.status === 200) { setUndone(!redo); onChanged?.(); }
-      else setError(r.status === 409 ? 'Some of these files changed since, so nothing was undone.' : 'It did not work. Try again.');
-    } catch { setError('No connection. Try again.'); }
+      else setError(r.status === 409 ? tr('chat-moments.someOfTheseFilesChanged') : tr('chat-moments.itDidNotWorkTry'));
+    } catch { setError(tr('chat-moments.noConnectionTryAgain')); }
     setBusy(false);
   };
   // ⇧⌘Z in the chat redoes the newest undone card (ChatView picks it); the card runs its own Redo, so its errors show here.
@@ -479,19 +508,19 @@ export function ChangesLine({ turn, messageId }: { turn: Turn; messageId: string
     changeCards.set(messageId, { undone, redo: () => void go(true) });
     return () => { changeCards.delete(messageId); };
   });
-  if (turn.changes?.unavailable) return <p className="moment-line changes"><UiIcon name="lock" size={12}/>Undo not available for this folder: its git settings could run a program, so no snapshot was kept.</p>;
+  if (turn.changes?.unavailable) return <p className="moment-line changes"><UiIcon name="lock" size={12}/>{tr('chat-moments.undoNotAvailableForThis')}</p>;
   if (!usable || !turn.changes) return null;
   const n = turn.changes.files;
   // CH10: one card — what changed, then Review (main) and Undo.
   return <div className="moment-card changes" role="note">
-    <p><UiIcon name="undo" size={15}/><span>{undone ? `Undone: ${n} ${n === 1 ? 'file is' : 'files are'} back as before.` : `Changed ${n} ${n === 1 ? 'file' : 'files'}`}
+    <p><UiIcon name="undo" size={15}/><span>{undone ? tr('chat-moments.undoneBackAsBefore', { n: String(n), value: String(n === 1 ? 'file is' : 'files are') }) : tr('chat-moments.changed', { n: String(n), value: String(n === 1 ? 'file' : 'files') })}
       {!undone && turn.changes?.added !== undefined && <> · <span className="diff-add">+{turn.changes.added}</span> <span className="diff-del">−{turn.changes.removed}</span></>}</span></p>
-    {files&&<ul className="reply-change-files" aria-label="Files changed in this reply">{files.changes.map(file=><li key={file.path}><button type="button" disabled={!onReviewFile} title={file.path} onClick={()=>onReviewFile?.(messageId,file.path,files)}><span className="reply-change-path" dir="ltr">{file.path}</span><span className="reply-change-count">{file.added===null||file.removed===null?<span>Binary</span>:<><span className="diff-add">+{file.added}</span><span className="diff-del">−{file.removed}</span></>}</span></button></li>)}</ul>}
-    {files?.truncated&&<p className="moment-hint">Only the first 1000 files are shown.</p>}
-    {!files&&<p className="moment-hint">{filesError?'Saved file list unavailable.':'Loading changed files…'}</p>}
+    {files&&<ul className="reply-change-files" aria-label={tr('chat-moments.filesChangedInThisReply')}>{files.changes.map(file=><li key={file.path}><button type="button" disabled={!onReviewFile} title={file.path} onClick={()=>onReviewFile?.(messageId,file.path,files)}><span className="reply-change-path" dir="ltr">{file.path}</span><span className="reply-change-count">{file.added===null||file.removed===null?<span>{tr('chat-moments.binary')}</span>:<><span className="diff-add">+{file.added}</span><span className="diff-del">−{file.removed}</span></>}</span></button></li>)}</ul>}
+    {files?.truncated&&<p className="moment-hint">{tr('chat-moments.onlyTheFirst1000Files')}</p>}
+    {!files&&<p className="moment-hint">{filesError?tr('chat-moments.savedFileListUnavailable'):tr('chat-moments.loadingChangedFiles')}</p>}
     <div className="moment-actions">
-      {!undone && onReviewChanges && <button type="button" className="moment-main" onClick={onReviewChanges}>Review</button>}
-      <button type="button" className={undone ? 'moment-main' : 'link-button'} disabled={busy} onClick={() => void go(undone)}>{undone ? 'Redo' : 'Undo these changes'}</button>
+      {!undone && onReviewChanges && <button type="button" className="moment-main" onClick={onReviewChanges}>{tr('chat-moments.review')}</button>}
+      <button type="button" className={undone ? 'moment-main' : 'link-button'} disabled={busy} onClick={() => void go(undone)}>{undone ? tr('chat-moments.redo') : tr('chat-moments.undoTheseChanges')}</button>
       {error && <span className="moment-hint" role="alert">{error}</span>}
     </div>
   </div>;
@@ -518,7 +547,7 @@ export function chatPeople(turns: readonly Turn[], leadId: string | null, nameOf
 export function TitleFaces({ names, onOpen }: { names: readonly string[]; onOpen: () => void }): ReactNode {
   if (!names.length) return null;
   const all = names.join(', ');
-  return <button type="button" className="tool title-faces" aria-label={`Team: ${all}`} title={`${all} · open Team`} onClick={onOpen}>
+  return <button type="button" className="tool title-faces" aria-label={tr('chat-moments.team', { all: String(all) })} title={tr('chat-moments.openTeam', { all: String(all) })} onClick={onOpen}>
     {names.slice(0, 3).map((n, i) => <AgentFace key={i} className="composer-face" name={n} size={24}/>)}
   </button>;
 }
@@ -540,12 +569,12 @@ export function TaskList({ turns, who, waits = 0 }: { turns: readonly Turn[]; wh
   const done = main.filter(s => s.status === 'done').length;
   const running = last.status === 'running';
   const working = running ? steps.find(s => s.status === 'active' && s.parent) ?? steps.find(s => s.status === 'active') ?? steps.find(s => s.status === 'pending') : undefined;
-  return <section className="task-list" aria-label="Tasks" data-live={running || undefined}>
+  return <section className="task-list" aria-label={tr('chat-moments.tasks')} data-live={running || undefined}>
     <button type="button" className="task-head" aria-expanded={open} onClick={() => setOpen(v => !v)} title="Tasks (⌥⌘T)">
       <span className="chat-project-chevron" data-open={open || undefined}><UiIcon name="chevron" size={11}/></span>
-      <b>Tasks</b><span>{done} of {main.length} done</span>{working && <span className="task-now">· {working.title}</span>}
+      <b>{tr('chat-moments.tasks')}</b><span>{done} of {main.length} done</span>{working && <span className="task-now">· {working.title}</span>}
       {/* CH1: approvals of this chat that wait for the owner, in amber. */}
-      {waits > 0 && <span className="task-waits">· {waits} {waits === 1 ? 'waits' : 'wait'} for you</span>}
+      {waits > 0 && <span className="task-waits">· {waits} {waits === 1 ? 'waits' : 'wait'} {tr('chat-moments.forYou')}</span>}
       {running && <span className="task-bar" aria-hidden="true"><span style={{ width: `${main.length ? Math.round(done / main.length * 100) : 0}%` }}/></span>}</button>
     {open && <ol>{steps.map((s: PlanStep, i) => <li key={i} data-state={s.status} data-sub={s.parent ? true : undefined}>{running && s === working ? <ChatOrb state="work" size={14}/> : <span className="task-dot" aria-hidden="true">{s.status === 'done' ? <UiIcon name="check" size={10}/> : null}</span>}<span dir="auto">{s.title}</span>{who && !s.parent && (s === working || s.status === 'done') && <small>{who}</small>}</li>)}</ol>}
   </section>;
@@ -578,9 +607,9 @@ export function ChoiceCard({ choice, open, answered }: { choice: ChoiceAsk; open
   const send = (text: string) => { const t = text.trim(); if (!t || !onAnswer) return; setSent(t); onAnswer(t); };
   const order = choice.suggested ? [choice.suggested - 1, ...choice.options.map((_, i) => i).filter(i => i !== choice.suggested! - 1)] : choice.options.map((_, i) => i);
   const pick = (i: number) => { const o = choice.options[i]; if (choice.multiple) setPicked(v => v.includes(o) ? v.filter(x => x !== o) : [...v, o]); else send(o); };
-  if (done || !open || skipped) return <p className="moment-line choice-done"><UiIcon name={done ? 'check' : 'info'} size={12}/>{done ? <>You chose <b dir="auto">{done}</b></> : skipped ? <span>Skipped: <span dir="auto">{choice.question}</span></span> : <span dir="auto">{choice.question}</span>}
-    {(done || skipped) && open && onDraft && <button type="button" className="link-button" onClick={() => { setSkipped(false); onDraft(`About "${choice.question}": `); }}>{done ? 'Change' : 'Answer'}</button>}</p>;
-  return <section ref={card} className="moment-card choice-card" aria-label="A choice for you" tabIndex={-1}
+  if (done || !open || skipped) return <p className="moment-line choice-done"><UiIcon name={done ? 'check' : 'info'} size={12}/>{done ? <>{trn('chat-moments.youChose', { b: <b dir="auto">{done}</b> })}</> : skipped ? <span>{trn('chat-moments.skipped', { span: <span dir="auto">{choice.question}</span> })}</span> : <span dir="auto">{choice.question}</span>}
+    {(done || skipped) && open && onDraft && <button type="button" className="link-button" onClick={() => { setSkipped(false); onDraft(`About "${choice.question}": `); }}>{done ? tr('chat-moments.change') : tr('chat-moments.answer')}</button>}</p>;
+  return <section ref={card} className="moment-card choice-card" aria-label={tr('chat-moments.aChoiceForYou')} tabIndex={-1}
     onKeyDown={e => {
       if (e.target instanceof HTMLInputElement) { if (e.key === 'Escape') { e.preventDefault(); setOwn(null); } return; }
       const n = Number(e.key);
@@ -588,19 +617,19 @@ export function ChoiceCard({ choice, open, answered }: { choice: ChoiceAsk; open
       else if (e.key === 'Escape') { e.preventDefault(); setSkipped(true); }
     }}>
     <strong className="choice-question" dir="auto">{choice.question}</strong>
-    <div className="choice-options" role="group" aria-label="Answers">
+    <div className="choice-options" role="group" aria-label={tr('chat-moments.answers')}>
       {order.map((i, k) => { const on = picked.includes(choice.options[i]); const rec = choice.suggested === i + 1;
         return <button key={choice.options[i]} type="button" className="choice-option" data-recommended={rec || undefined} aria-pressed={choice.multiple ? on : undefined} disabled={!onAnswer} onClick={() => pick(i)}>
           <span className="choice-num" aria-hidden="true">{choice.multiple && on ? <UiIcon name="check" size={11}/> : k + 1}</span>
-          <span className="choice-text"><span className="choice-label" dir="auto">{choice.options[i]}{rec && <small className="choice-rec">Recommended</small>}</span>
+          <span className="choice-text"><span className="choice-label" dir="auto">{choice.options[i]}{rec && <small className="choice-rec">{tr('chat-moments.recommended')}</small>}</span>
             {choice.reasons?.[i] && <span className="choice-reason" dir="auto">{choice.reasons[i]}</span>}</span>
         </button>; })}
       {own === null
-        ? <button type="button" className="choice-option choice-else" onClick={() => setOwn('')}><span className="choice-num" aria-hidden="true"><UiIcon name="pencil" size={11}/></span>Something else…</button>
-        : <form className="choice-own" onSubmit={e => { e.preventDefault(); send(own); }}><UiIcon name="pencil" size={12}/><input autoFocus value={own} onChange={e => setOwn(e.target.value)} placeholder="Say it your way, then Enter" aria-label="Your own answer" dir="auto"/></form>}
+        ? <button type="button" className="choice-option choice-else" onClick={() => setOwn('')}><span className="choice-num" aria-hidden="true"><UiIcon name="pencil" size={11}/></span>{tr('chat-moments.somethingElse')}</button>
+        : <form className="choice-own" onSubmit={e => { e.preventDefault(); send(own); }}><UiIcon name="pencil" size={12}/><input autoFocus value={own} onChange={e => setOwn(e.target.value)} placeholder={tr('chat-moments.sayItYourWayThen')} aria-label={tr('chat-moments.yourOwnAnswer')} dir="auto"/></form>}
     </div>
-    {choice.multiple && <span className="moment-actions"><button type="button" className="moment-main" disabled={!picked.length || !onAnswer} onClick={() => send(picked.join(', '))}>Continue with {picked.length || 'none'}</button></span>}
-    <p className="choice-hint"><span>Press {order.slice(0, 3).map((_, k) => k + 1).join(', ')}{order.length > 3 ? '…' : ''} or type your own · Esc to skip</span>{choice.multiple && <span>Several can be picked</span>}</p>
+    {choice.multiple && <span className="moment-actions"><button type="button" className="moment-main" disabled={!picked.length || !onAnswer} onClick={() => send(picked.join(', '))}>{tr('chat-moments.continueWith')} {picked.length || 'none'}</button></span>}
+    <p className="choice-hint"><span>{tr('chat-moments.press')} {order.slice(0, 3).map((_, k) => k + 1).join(', ')}{order.length > 3 ? '…' : ''} {tr('chat-moments.orTypeYourOwnEsc')}</span>{choice.multiple && <span>{tr('chat-moments.severalCanBePicked')}</span>}</p>
   </section>;
 }
 
@@ -610,13 +639,13 @@ export function SessionsCard({ sessions }: { sessions: readonly StartedSession[]
   if (!sessions.length) return null;
   const rows = sessions.map(x => ({ ...x, st: chatState?.(x.id) }));
   const working = rows.filter(r => r.st?.running && !r.st.waiting).length, needs = rows.filter(r => (r.st?.waiting ?? 0) > 0).length;
-  return <section className="moment-card sessions-card" aria-label="Sessions">
-    <p className="sessions-head"><UiIcon name="branch" size={13}/>Started {rows.length} {rows.length === 1 ? 'session' : 'sessions'}{working ? ` · ${working} working` : ''}{needs ? ` · ${needs} needs you` : ''}</p>
+  return <section className="moment-card sessions-card" aria-label={tr('chat-moments.sessions')}>
+    <p className="sessions-head"><UiIcon name="branch" size={13}/>{trn('chat-moments.started', { length: rows.length })} {rows.length === 1 ? 'session' : 'sessions'}{working ? tr('chat-moments.working', { working: String(working) }) : ''}{needs ? tr('chat-moments.needsYou', { needs: String(needs) }) : ''}</p>
     {rows.map(r => <div key={r.id} className="session-row" data-state={r.st?.waiting ? 'needs' : r.st?.running ? 'working' : 'idle'}>
       <AgentFace className="avatar" name={agentName?.(r.agentId) ?? '?'} agentId={r.agentId} size={24}/>
-      <span className="session-text"><b dir="auto">{r.st?.title || r.title}</b><small>{agentName?.(r.agentId) ?? r.agentId} · {r.st?.waiting ? 'Needs you' : r.st?.running ? 'Working' : r.st ? 'Done' : 'Not in the list'}</small></span>
-      <span className="session-actions">{onOpenChat && <button type="button" className="ghost-action" title="Open the session (Enter)" onClick={() => onOpenChat(r.id)}>Open</button>}
-        {onStopChat && r.st?.running && <button type="button" className="ghost-action" aria-label={`Stop ${r.title}`} title="Stop — what it did so far is kept" onClick={() => onStopChat(r.id)}><UiIcon name="stop" size={12}/></button>}</span>
+      <span className="session-text"><b dir="auto">{r.st?.title || r.title}</b><small>{agentName?.(r.agentId) ?? r.agentId} · {r.st?.waiting ? tr('chat-moments.needsYou2') : r.st?.running ? tr('chat-moments.working2') : r.st ? tr('chat-moments.done') : tr('chat-moments.notInTheList')}</small></span>
+      <span className="session-actions">{onOpenChat && <button type="button" className="ghost-action" title={tr('chat-moments.openTheSessionEnter')} onClick={() => onOpenChat(r.id)}>{tr('chat-moments.open')}</button>}
+        {onStopChat && r.st?.running && <button type="button" className="ghost-action" aria-label={tr('chat-moments.stop2', { title: String(r.title) })} title={tr('chat-moments.stopWhatItDidSo')} onClick={() => onStopChat(r.id)}><UiIcon name="stop" size={12}/></button>}</span>
     </div>)}
   </section>;
 }
@@ -624,7 +653,7 @@ export function SessionsCard({ sessions }: { sessions: readonly StartedSession[]
 /** CHAT-ORCH-01 (LW4 §6): inside a sub-session, who started it and where it reports. */
 export function StartedByLine({ parentId, parentTitle }: { parentId: string; parentTitle?: string }) {
   const { onOpenChat } = useContext(MomentsContext);
-  return <p className="moment-line started-by"><UiIcon name="branch" size={12}/>Started from {onOpenChat ? <button type="button" className="link-button" onClick={() => onOpenChat(parentId)}>{parentTitle || 'its parent chat'}</button> : parentTitle || 'its parent chat'} · reports back there</p>;
+  return <p className="moment-line started-by"><UiIcon name="branch" size={12}/>{tr('chat-moments.startedFrom')} {onOpenChat ? <button type="button" className="link-button" onClick={() => onOpenChat(parentId)}>{parentTitle || tr('chat-moments.itsParentChat')}</button> : parentTitle || tr('chat-moments.itsParentChat')} {tr('chat-moments.reportsBackThere')}</p>;
 }
 
 /** CHAT-CONTENT-01: the files a reply changed, wrote or read, as chips: a type tile, the name and what happened. */
@@ -652,11 +681,11 @@ const TILE: Record<string, string> = { docx: 'word', pptx: 'slides', xlsx: 'data
 export function FileChips({ files }: { files: readonly ReplyFile[] }) {
   const { onOpenFile, onFileMenu } = useContext(MomentsContext);
   if (!files.length) return null;
-  return <div className="file-chips" role="list" aria-label="Files in this reply">{files.map(f => {
+  return <div className="file-chips" role="list" aria-label={tr('chat-moments.filesInThisReply')}>{files.map(f => {
     const ext = (f.path.split('.').at(-1) ?? '').toLowerCase(); const name = f.path.split('/').at(-1) ?? f.path;
     return <button key={f.path} type="button" role="listitem" className="file-chip" data-tile={TILE[ext] ?? 'text'} title={f.path} disabled={!onOpenFile}
       onClick={() => onOpenFile?.(f.path, f.mark)} onContextMenu={e => { if (onFileMenu) { e.preventDefault(); onFileMenu(e, f.path); } }}>
       <span className="file-tile" aria-hidden="true">{(ext || 'file').slice(0, 4).toUpperCase()}</span>
-      <span className="file-chip-text"><b dir="ltr">{name}</b><small>{f.status === 'changed' ? 'Changed' : f.status === 'written' ? 'Written' : 'Read'}{f.detail ? ` · ${f.detail}` : ''}</small></span>
+      <span className="file-chip-text"><b dir="ltr">{name}</b><small>{f.status === 'changed' ? tr('chat-moments.changed2') : f.status === 'written' ? tr('chat-moments.written') : tr('chat-moments.read')}{f.detail ? ` · ${f.detail}` : ''}</small></span>
     </button>; })}</div>;
 }

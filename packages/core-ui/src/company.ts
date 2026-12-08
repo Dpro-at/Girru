@@ -4,6 +4,7 @@ import type { CreateBody, Preset, Role } from './hire';
 import type { SessionClient } from './session';
 import { rolesFor } from './team-split';
 import type { TeamRole } from './team-split';
+import { tr } from './i18n';
 
 export type CompanySize = 'solo' | 'small' | 'medium' | 'large';
 export type PlanBody = { size: CompanySize; departments: string[]; language?: string };
@@ -47,7 +48,7 @@ export function hireBody(h: PlannedHire): CreateBody | null {
 /** Total of a split as the owner edited it. */
 export const sharesTotal = (shares: readonly Share[]) => shares.reduce((a, x) => a + x.count, 0);
 /** Role split of a share (the server applies the same rule). */
-export const shareSpecialties=(share:Share):readonly Specialty[]=>share.specialties??[{name:share.titles.specialist,count:share.count,description:`${share.titles.specialist} in ${share.departmentLabel}.`}];
+export const shareSpecialties=(share:Share):readonly Specialty[]=>share.specialties??[{name:share.titles.specialist,count:share.count,description:tr('agent.in', { specialist: String(share.titles.specialist), departmentLabel: String(share.departmentLabel) })}];
 export const shareRoles = (x: Share) => rolesFor(x.count);
 
 /** A fresh batch id (letters, digits and -). */
@@ -73,14 +74,14 @@ export class CompanyController {
     this.#identity = identity; this.#invalidate();
     const owner = s.phase === 'authenticated' && s.user?.role === 'owner';
     this.#batchBody = undefined; this.#batchStored = false;
-    this.#publish({ step: 'size', owner, phase: owner ? 'idle' : 'denied', boardSetup:'idle',catalogue: undefined, size: undefined, departments: [], hires: [], total: undefined, shares: [], batch: undefined, open: [], notice: s.phase === 'authenticated' && !owner ? 'Only the owner can build the company.' : undefined });
+    this.#publish({ step: 'size', owner, phase: owner ? 'idle' : 'denied', boardSetup:'idle',catalogue: undefined, size: undefined, departments: [], hires: [], total: undefined, shares: [], batch: undefined, open: [], notice: s.phase === 'authenticated' && !owner ? tr('agent.companyOwnerOnly') : undefined });
   };
   #invalidate() { this.#ticket++; this.#abort?.abort(); }
   #begin(phase: CompanyState['phase']) { this.#invalidate(); this.#abort = new AbortController(); this.#publish({ phase, notice: undefined }); return this.#ticket; }
   #busy() { return ['loading', 'planning', 'hiring'].includes(this.#state.phase); }
   #refused(status: number, body: unknown): boolean {
-    if (status === 403 && record(body) && body.code === 'read_only_stage') { this.#publish({ phase: 'error', notice: 'This test server does not accept this yet. Nothing was saved.' }); return true; }
-    if (status === 401 || status === 403) { this.#invalidate(); this.#publish({ phase: 'denied', notice: 'Access denied. Sign in again as the owner.' }); return true; }
+    if (status === 403 && record(body) && body.code === 'read_only_stage') { this.#publish({ phase: 'error', notice: tr('agent.companyReadOnlyStage') }); return true; }
+    if (status === 401 || status === 403) { this.#invalidate(); this.#publish({ phase: 'denied', notice: tr('agent.accessDeniedSignInOwner') }); return true; }
     return false;
   }
   dispose() { this.#disposed = true; this.#invalidate(); this.#unsubscribe(); this.#publish({ owner: false, phase: 'denied', hires: [], shares: [], batch: undefined, open: [] }); }
@@ -103,7 +104,7 @@ export class CompanyController {
       const b = r.body as Catalogue | null;
       if (r.status !== 200 || !b || !b.sizes.length) throw Error();
       this.#publish({ catalogue: Object.freeze(b), phase: 'ready' });
-    } catch { if (ticket === this.#ticket) this.#publish({ phase: 'error', notice: 'The list of departments could not be read. Try again.' }); return; }
+    } catch { if (ticket === this.#ticket) this.#publish({ phase: 'error', notice: tr('agent.companyDepartmentsNotRead') }); return; }
     // Unfinished batch hires (e.g. the page was reloaded mid-run): offered for resuming. Not fatal when unreadable.
     try {
       const r = await this.client.request({ method: 'GET', path: BATCHES_PATH }, this.#abort!.signal);
@@ -148,7 +149,7 @@ export class CompanyController {
   addCustom(name: string) {
     const s = this.#state; if (!s.owner || this.#busy() || s.step !== 'departments') return false;
     const dep = normalizeDepartment(name);
-    if (!dep || !validDepartment(dep)) { this.#publish({ notice: 'Department: up to 64 letters, numbers, spaces, - or _.' }); return false; }
+    if (!dep || !validDepartment(dep)) { this.#publish({ notice: tr('agent.departmentRule') }); return false; }
     const known = new Set([...(s.catalogue?.departments ?? []), ...(s.catalogue?.kinds ?? [])].map(d => d.id));
     if (s.departments.filter(d => !known.has(d)).length >= MAX_CUSTOM && !known.has(dep) && !s.departments.includes(dep)) { this.#publish({ notice: `At most ${MAX_CUSTOM} custom departments.` }); return false; }
     if (!s.departments.includes(dep)) this.toggleDepartment(dep);
@@ -166,12 +167,12 @@ export class CompanyController {
       if (ticket !== this.#ticket) return;
       if (this.#refused(r.status, r.body)) return;
       const b = r.body as { hires?: Omit<PlannedHire, 'key' | 'include' | 'status'>[]; code?: string } | null;
-      if (r.status !== 200 || !b?.hires) return this.#publish({ phase: 'error', notice: b?.code === 'invalid_plan' ? 'The server refused these choices. Check the departments.' : 'No team could be proposed. Try again.' });
+      if (r.status !== 200 || !b?.hires) return this.#publish({ phase: 'error', notice: b?.code === 'invalid_plan' ? tr('agent.companyRefusedDepartments') : tr('agent.companyNoTeamProposed') });
       const hires = b.hires.map((h, i) => Object.freeze({ ...h, key: `h${i}`, include: true, status: 'planned' as const }));
       this.#publish({ hires: Object.freeze(hires), step: 'review', phase: 'ready' });
     } catch (error) {
       if (ticket !== this.#ticket) return;
-      this.#publish({ phase: 'error', notice: error instanceof SessionFailure && error.code === 'blocked' ? 'Nothing was sent. Check the choices.' : 'No team could be proposed. Try again.' });
+      this.#publish({ phase: 'error', notice: error instanceof SessionFailure && error.code === 'blocked' ? tr('agent.companyNothingSentChoices') : tr('agent.companyNoTeamProposed') });
     }
   }
 
@@ -189,7 +190,7 @@ export class CompanyController {
     const s = this.#state;
     if (!s.owner || this.#busy() || s.step !== 'review') return;
     const chosen = s.hires.filter(h => h.include && h.status !== 'created');
-    if (!chosen.length) return this.#publish({ notice: 'Choose at least one agent to hire.' });
+    if (!chosen.length) return this.#publish({ notice: tr('agent.companyChooseOneAgent') });
     const invalid = chosen.find(h => !hireBody(h) || (h.name.trim() && !displayName(h.name.normalize('NFKC').replace(/\s+/g, ' ').trim())));
     if (invalid) return this.#publish({ notice: `Check the name of ${invalid.title}: up to 60 characters, no hidden characters.` });
     const ticket = this.#begin('hiring');
@@ -200,14 +201,14 @@ export class CompanyController {
       try {
         const r = await this.client.request({ method: 'POST', path: '/api/agents', body: hireBody(planned)! }, this.#abort!.signal);
         if (ticket !== this.#ticket) return;
-        if (r.status === 401 || (r.status === 403 && !(record(r.body) && r.body.code === 'read_only_stage'))) { this.#mark(planned.key, { status: 'failed', note: 'Refused' }); this.#refused(r.status, r.body); return; }
+        if (r.status === 401 || (r.status === 403 && !(record(r.body) && r.body.code === 'read_only_stage'))) { this.#mark(planned.key, { status: 'failed', note: tr('agent.refused') }); this.#refused(r.status, r.body); return; }
         const b = r.body as { agent?: { name?: string }; code?: string } | null;
         if (r.status === 201 && b?.agent) this.#mark(planned.key, { status: 'created', name: b.agent.name ?? planned.name });
-        else this.#mark(planned.key, { status: 'failed', note: b?.code === 'name_taken' ? 'Name already used' : b?.code === 'read_only_stage' ? 'Server is read-only' : 'Refused' });
+        else this.#mark(planned.key, { status: 'failed', note: b?.code === 'name_taken' ? tr('agent.nameAlreadyUsed') : b?.code === 'read_only_stage' ? tr('agent.serverIsReadOnly') : tr('agent.refused') });
       } catch {
         if (ticket !== this.#ticket) return;
-        this.#mark(planned.key, { status: 'unknown', note: 'Result unknown' });
-        return this.#publish({ phase: 'stopped', notice: 'One hire has an unknown result, so the rest were not sent. Open Your team to check, then try the remaining ones.' });
+        this.#mark(planned.key, { status: 'unknown', note: tr('agent.resultUnknown') });
+        return this.#publish({ phase: 'stopped', notice: tr('agent.companyOneHireUnknown') });
       }
     }
     const failed = this.#state.hires.filter(h => h.include && h.status === 'failed').length;
@@ -223,19 +224,19 @@ export class CompanyController {
   async distribute() {
     const s = this.#state;
     if (!s.owner || this.#busy() || s.total === undefined || !s.departments.length) return;
-    if (s.total < s.departments.length) return this.#publish({ notice: `${s.total} ${s.total === 1 ? 'agent is' : 'agents are'} too few for ${s.departments.length} departments; each needs at least one.` });
+    if (s.total < s.departments.length) return this.#publish({ notice: tr('agent.companyTooFew', { count: s.total, departments: String(s.departments.length) }) });
     const ticket = this.#begin('planning');
     try {
       const r = await this.client.request({ method: 'POST', path: DISTRIBUTION_PATH, body: { departments: [...s.departments], total: s.total } }, this.#abort!.signal);
       if (ticket !== this.#ticket) return;
       if (this.#refused(r.status, r.body)) return;
       const b = r.body as { departments?: (Share & { roles: unknown })[]; code?: string } | null;
-      if (r.status !== 200 || !b?.departments) return this.#publish({ phase: 'error', notice: b?.code === 'invalid_plan' ? 'The server refused these choices. Check the total and the departments.' : 'The team could not be split. Try again.' });
+      if (r.status !== 200 || !b?.departments) return this.#publish({ phase: 'error', notice: b?.code === 'invalid_plan' ? tr('agent.companyRefusedTotal') : tr('agent.companyTeamNotSplit') });
       const shares = b.departments.map(d => Object.freeze({ department: d.department, departmentLabel: d.departmentLabel, count: d.count, presets: Object.freeze({ ...d.presets }), titles: Object.freeze({ ...d.titles }) }));
       this.#publish({ shares: Object.freeze(shares), step: 'review', phase: 'ready' });
     } catch (error) {
       if (ticket !== this.#ticket) return;
-      this.#publish({ phase: 'error', notice: error instanceof SessionFailure && error.code === 'blocked' ? 'Nothing was sent. Check the choices.' : 'The team could not be split. Try again.' });
+      this.#publish({ phase: 'error', notice: error instanceof SessionFailure && error.code === 'blocked' ? tr('agent.companyNothingSentChoices') : tr('agent.companyTeamNotSplit') });
     }
   }
 
@@ -264,7 +265,7 @@ export class CompanyController {
     const total = s.shares.reduce((a, x) => a + x.count, 0);
     const max = s.catalogue?.maxTotal ?? MAX_TOTAL;
     if (total > max) return this.#publish({ notice: `At most ${max} agents in total; you have ${total}.` });
-    if(s.shares.some(x=>!validSpecialties(x.specialties,x.count)))return this.#publish({notice:'Check specialty names and descriptions. Specialty counts must equal each department total.'});
+    if(s.shares.some(x=>!validSpecialties(x.specialties,x.count)))return this.#publish({notice:tr('agent.companySpecialtiesInvalid')});
     this.#batchBody = { id: newBatchId(), departments: s.shares.map(x => ({ department: x.department, count: x.count, presets: { ...x.presets }, ...(x.personalities?{personalities:x.personalities}:{}), specialties:shareSpecialties(x).map(row=>({...row})) })) };
     this.#batchStored = false;
     await this.#store();
@@ -306,10 +307,10 @@ export class CompanyController {
         this.#publish({ batch: Object.freeze(b.batch) });
         return this.#loop(ticket, b.batch.id, false);
       }
-      this.#publish({ phase: 'error', step: 'review', notice: b?.code === 'invalid_plan' ? 'The server refused this team. Check the counts.' : 'The hire could not start. Nothing was created.' });
+      this.#publish({ phase: 'error', step: 'review', notice: b?.code === 'invalid_plan' ? tr('agent.companyRefusedTeam') : tr('agent.companyHireNotStarted') });
     } catch {
       if (ticket !== this.#ticket) return;
-      this.#publish({ phase: 'stopped', notice: 'The connection broke before the hire started. Press Continue: the same plan is sent again and nobody is hired twice.' });
+      this.#publish({ phase: 'stopped', notice: tr('agent.companyBrokeBeforeStart') });
     }
   }
 
@@ -327,13 +328,13 @@ export class CompanyController {
         r = await this.client.request({ method: 'POST', path: `${BATCHES_PATH}/${id}/run`, body: retry && first ? { max: 25, retryFailed: true } : { max: 25 } }, this.#abort!.signal);
       } catch {
         if (ticket !== this.#ticket) return;
-        return this.#publish({ phase: 'stopped', notice: 'The connection broke. Press Continue to go on; nobody is hired twice.' });
+        return this.#publish({ phase: 'stopped', notice: tr('agent.companyConnectionBroke') });
       }
       if (ticket !== this.#ticket) return;
       if (this.#refused(r.status, r.body)) return;
       const b = r.body as { batch?: BatchProgress; code?: string } | null;
-      if (r.status === 409 && b?.code === 'batch_running') return this.#publish({ phase: 'stopped', notice: 'This hire is running in another window. Press Continue when it has finished there.' });
-      if (r.status !== 200 || !b?.batch) return this.#publish({ phase: 'error', notice: b?.code === 'batch_not_found' ? 'This hire was not found.' : 'The hire stopped. Press Continue to try again.' });
+      if (r.status === 409 && b?.code === 'batch_running') return this.#publish({ phase: 'stopped', notice: tr('agent.companyHireRunningElsewhere') });
+      if (r.status !== 200 || !b?.batch) return this.#publish({ phase: 'error', notice: b?.code === 'batch_not_found' ? tr('agent.companyHireNotFound') : tr('agent.companyHireStopped') });
       this.#publish({ batch: Object.freeze(b.batch), open: Object.freeze(this.#state.open.filter(x => x.id !== id)) });
       if (b.batch.done) break;
     }

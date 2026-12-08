@@ -15,6 +15,7 @@ import {
   placeSettingPath, projectFilesActionPath, projectFilesComparePath, projectFilesPath, projectFilesUpdatePath, projectFilesWherePath, taskProblemPath,
 } from './project-files-contract.js';
 import type { FileCompare, FileState, MemoryWhere, PlaceSettings, UpdatePreview, ProblemAction, ProjectFiles, TaskProblem } from './project-files-contract.js';
+import { tr } from './i18n';
 
 export type Missing = 'missing';
 export type CompareOpen = Readonly<{ projectId: string; path: string; data: FileCompare | null; busy: boolean }>;
@@ -27,18 +28,22 @@ export type ProjectFilesState = Readonly<{
 }>;
 
 /** The words and tone of a state chip (board P6a "The states"). */
-export const STATE_WORD: Record<FileState, string> = { up_to_date: 'Up to date', waiting: 'Waiting', changed_in_both: 'Changed in both', folder_not_found: 'Folder not found', could_not_write: 'Could not write' };
+export const STATE_WORD: Record<FileState, string> = {
+  get up_to_date() { return tr('project-files-text.stateUpToDate'); }, get waiting() { return tr('project-files-text.stateWaiting'); }, get changed_in_both() { return tr('project-files-text.stateChangedInBoth'); },
+  get folder_not_found() { return tr('project-files-text.stateFolderNotFound'); }, get could_not_write() { return tr('project-files-text.stateCouldNotWrite'); },
+};
 export const STATE_TONE: Record<FileState, 'ok' | 'mute' | 'warn' | 'bad'> = { up_to_date: 'ok', waiting: 'mute', changed_in_both: 'warn', folder_not_found: 'bad', could_not_write: 'bad' };
+/** The language key of the notice for a refusal code. */
 const NOTICES: Record<string, string> = {
-  not_found: 'This project no longer writes files.',
-  folder_not_found: 'The project folder was not found. Nothing was written.',
-  bad_path: 'Girru does not write that file.',
-  undo_expired: 'The file changed since (or Girru restarted); it was not put back.',
-  could_not_write: 'Girru could not write that file. Nothing was written.',
-  conflict: 'A file changed in the folder; nothing was written. Compare it first.',
-  bad_place: 'This place has no such switch.',
-  invalid_request: 'Nothing changed.',
-  invalid_board: 'Nothing changed.',
+  not_found: 'project-files-text.noticeNotFound',
+  folder_not_found: 'project-files-text.noticeFolderNotFound',
+  bad_path: 'project-files-text.noticeBadPath',
+  undo_expired: 'project-files-text.noticeUndoExpired',
+  could_not_write: 'project-files-text.noticeCouldNotWrite',
+  conflict: 'project-files-text.noticeConflict',
+  bad_place: 'project-files-text.noticeBadPlace',
+  invalid_request: 'project-files-text.nothingChanged',
+  invalid_board: 'project-files-text.nothingChanged',
 };
 /** The task file is the owner's: it has no "Girru version" to compare or write back. */
 export const comparable = (path: string) => path !== '.girru/tasks.md';
@@ -46,14 +51,14 @@ export const comparable = (path: string) => path !== '.girru/tasks.md';
 /** The second line of a project row in plain words. */
 export function projectLine(p: ProjectFiles, now = Date.now()): string {
   // MEM-TRUST-01 (B5): with files off Girru writes nothing, so no "Writing…" or "Up to date" for it.
-  if (!p.writeFiles && p.state !== 'folder_not_found') return 'Files are not written';
+  if (!p.writeFiles && p.state !== 'folder_not_found') return tr('project-files-text.filesNotWritten');
   const changed = p.files.filter(f => f.state === 'changed_in_both').length;
   switch (p.state) {
-    case 'folder_not_found': return p.folder ? `Folder not found · ${p.folder}` : 'Folder not found';
-    case 'could_not_write': return 'Girru tried several times and stopped';
-    case 'changed_in_both': return `${changed || 1} ${changed > 1 ? 'files' : 'file'} changed in the folder and in Girru`;
-    case 'waiting': return 'Writing… (a change from a moment ago)';
-    default: { const a = p.writtenAt ? ago(p.writtenAt, now) : ''; return !p.writeFiles ? 'Files are not written' : a ? (a === 'now' ? 'Written just now' : `Written ${a} ago`) : 'Up to date'; }
+    case 'folder_not_found': return p.folder ? tr('project-files-text.folderNotFoundAt', { folder: p.folder }) : tr('project-files-text.stateFolderNotFound');
+    case 'could_not_write': return tr('project-files-text.triedAndStopped');
+    case 'changed_in_both': return tr('project-files-text.changedInBoth', { count: changed || 1 });
+    case 'waiting': return tr('project-files-text.writing');
+    default: { const a = p.writtenAt ? ago(p.writtenAt, now) : ''; return !p.writeFiles ? tr('project-files-text.filesNotWritten') : a ? (a === 'now' ? tr('project-files-text.writtenJustNow') : tr('project-files-text.writtenAgo', { time: a })) : tr('project-files-text.stateUpToDate'); }
   }
 }
 
@@ -122,7 +127,7 @@ export class ProjectFilesController extends Store<ProjectFilesState> {
     const projects = s.projects.some(x => x.projectId === p.projectId) ? s.projects.map(x => x.projectId === p.projectId ? p : x) : [...s.projects, p];
     this.publish({ projects: [...projects].sort((a, b) => Number(b.needsYou) - Number(a.needsYou) || a.name.localeCompare(b.name)) });
   }
-  private fail(r: { status: number; body: unknown }, fallback: string) { this.say(r.status === 404 && !codeOf(r as never) ? 'Project files are not available yet.' : NOTICES[codeOf(r as never) ?? ''] ?? fallback); }
+  private fail(r: { status: number; body: unknown }, fallback: string) { const code = codeOf(r as never); this.say(r.status === 404 && !code ? tr('project-files-text.notAvailable') : NOTICES[code ?? ''] ? tr(NOTICES[code ?? '']) : fallback); }
 
   /** S1e: where one memory appears in this project's files; null when it is not there, 'error' when the answer did not come. */
   async where(projectId: string, memoryId: string): Promise<MemoryWhere | null | 'error'> {
@@ -138,9 +143,9 @@ export class ProjectFilesController extends Store<ProjectFilesState> {
   async previewUpdate(projectId: string, q: { id: string; path: string; line: number }): Promise<UpdatePreview | null> {
     try {
       const r = await this.req('GET', projectFilesUpdatePath(projectId, q));
-      if (r.status !== 200) { this.say((r.body as { error?: string })?.error ?? 'The file could not be read.'); return null; }
+      if (r.status !== 200) { this.say((r.body as { error?: string })?.error ?? tr('project-files-text.fileNotRead')); return null; }
       return (r.body as { preview: UpdatePreview }).preview;
-    } catch { this.say('The file could not be read (no connection).'); return null; }
+    } catch { this.say(tr('project-files-text.fileNotReadOffline')); return null; }
   }
   /** S1e part 2: writes the previewed line; returns the Undo token, or null with a notice. */
   async applyUpdate(projectId: string, id: string, p: UpdatePreview): Promise<string | null> {
@@ -148,9 +153,9 @@ export class ProjectFilesController extends Store<ProjectFilesState> {
     try {
       const r = await this.req('POST', projectFilesUpdatePath(projectId), { id, path: p.path, line: p.line, previewHash: p.previewHash });
       this.publish({ busy: false });
-      if (r.status !== 200) { this.say((r.body as { error?: string })?.error ?? 'The file was not changed.'); return null; }
+      if (r.status !== 200) { this.say((r.body as { error?: string })?.error ?? tr('project-files-text.fileNotChanged')); return null; }
       return (r.body as { undo: string }).undo;
-    } catch { this.publish({ busy: false }); this.say('The file was not changed (no connection).'); return null; }
+    } catch { this.publish({ busy: false }); this.say(tr('project-files-text.fileNotChangedOffline')); return null; }
   }
   /** S1e part 2: puts the file back (Undo). */
   async undoUpdate(projectId: string, token: string): Promise<boolean> {
@@ -163,11 +168,11 @@ export class ProjectFilesController extends Store<ProjectFilesState> {
     try {
       const r = await this.req('POST', projectFilesActionPath(id, 'rewrite'));
       this.publish({ busy: false });
-      if (r.status !== 200) { this.fail(r, 'The files were not written.'); return false; }
+      if (r.status !== 200) { this.fail(r, tr('project-files-text.filesNotWrittenAction')); return false; }
       const p = (r.body as { project: ProjectFiles }).project; this.put(p);
-      this.say(p.state === 'changed_in_both' ? 'Written again; a file changed in both waits for you.' : p.needsYou ? 'Girru still could not write every file.' : `Wrote the files of ${p.name} again.`);
+      this.say(p.state === 'changed_in_both' ? tr('project-files-text.writtenAgainWaits') : p.needsYou ? tr('project-files-text.stillCouldNot') : tr('project-files-text.wroteAgain', { name: p.name }));
       return true;
-    } catch { this.publish({ busy: false }); this.say('The files were not written (no connection).'); return false; }
+    } catch { this.publish({ busy: false }); this.say(tr('project-files-text.filesNotWrittenOffline')); return false; }
   }
 
   async openCompare(projectId: string, path: string) {
@@ -175,9 +180,9 @@ export class ProjectFilesController extends Store<ProjectFilesState> {
     try {
       const r = await this.req('GET', projectFilesComparePath(projectId, path));
       if (this.getSnapshot().compare?.path !== path) return;
-      if (r.status !== 200) { this.publish({ compare: null }); this.fail(r, 'The two versions could not be read.'); return; }
+      if (r.status !== 200) { this.publish({ compare: null }); this.fail(r, tr('project-files-text.versionsNotRead')); return; }
       this.publish({ compare: { projectId, path, data: r.body as FileCompare, busy: false } });
-    } catch { this.publish({ compare: null }); this.say('The two versions could not be read (no connection).'); }
+    } catch { this.publish({ compare: null }); this.say(tr('project-files-text.versionsNotReadOffline')); }
   }
   closeCompare() { this.publish({ compare: null }); }
 
@@ -187,17 +192,17 @@ export class ProjectFilesController extends Store<ProjectFilesState> {
     try {
       const r = await this.req('POST', projectFilesActionPath(projectId, 'use-girru'), { path });
       this.publish({ busy: false });
-      if (r.status !== 200) { this.fail(r, 'Girru’s version was not written.'); return null; }
+      if (r.status !== 200) { this.fail(r, tr('project-files-text.girruNotWritten')); return null; }
       const out = r.body as { project: ProjectFiles; undo: string };
       this.put(out.project); this.publish({ compare: null }); this.onSuggestions();
       return out.undo;
-    } catch { this.publish({ busy: false }); this.say('Girru’s version was not written (no connection).'); return null; }
+    } catch { this.publish({ busy: false }); this.say(tr('project-files-text.girruNotWrittenOffline')); return null; }
   }
   /** Puts the folder's text back and withdraws the suggestion (409 when the file changed since). */
   async undo(projectId: string, undo: string): Promise<boolean> {
     try {
       const r = await this.req('POST', projectFilesActionPath(projectId, 'undo'), { undo });
-      if (r.status !== 200) { this.fail(r, 'The file was not put back.'); return false; }
+      if (r.status !== 200) { this.fail(r, tr('project-files-text.notPutBack')); return false; }
       this.put((r.body as { project: ProjectFiles }).project); this.onSuggestions();
       return true;
     } catch { return false; }
@@ -209,10 +214,10 @@ export class ProjectFilesController extends Store<ProjectFilesState> {
     try {
       const r = await this.req('PATCH', projectFilesPath(projectId), patch);
       this.publish({ busy: false });
-      if (r.status !== 200) { this.fail(r, 'The switch did not change.'); return false; }
+      if (r.status !== 200) { this.fail(r, tr('project-files-text.switchNotChanged')); return false; }
       this.put((r.body as { project: ProjectFiles }).project);
       return true;
-    } catch { this.publish({ busy: false }); this.say('The switch did not change (no connection).'); return false; }
+    } catch { this.publish({ busy: false }); this.say(tr('project-files-text.switchNotChangedOffline')); return false; }
   }
 
   // ---- Needs you: task numbers in .girru/tasks.md ----
@@ -228,12 +233,12 @@ export class ProjectFilesController extends Store<ProjectFilesState> {
     try {
       const r = await this.req('POST', taskProblemPath(problem.id), { action });
       this.publish({ busy: false });
-      if (r.status !== 200) { this.fail(r, 'Nothing changed.'); return false; }
+      if (r.status !== 200) { this.fail(r, tr('project-files-text.nothingChanged')); return false; }
       const p = this.getSnapshot().problems;
       if (Array.isArray(p)) this.publish({ problems: p.filter(x => x.id !== problem.id) });
-      this.say(action === 'leave' ? `Left ${problem.number} as it is.` : action === 'new_task' ? `The second ${problem.number} is a new task now.` : `Added ${problem.number} as a new task.`);
+      this.say(action === 'leave' ? tr('project-files-text.leftAsIs', { number: problem.number }) : action === 'new_task' ? tr('project-files-text.secondIsNewTask', { number: problem.number }) : tr('project-files-text.addedAsNewTask', { number: problem.number }));
       return true;
-    } catch { this.publish({ busy: false }); this.say('Nothing changed (no connection).'); return false; }
+    } catch { this.publish({ busy: false }); this.say(tr('project-files-text.nothingChangedOffline')); return false; }
   }
 
   // ---- "Stays on this computer" per memory place ----
@@ -250,10 +255,10 @@ export class ProjectFilesController extends Store<ProjectFilesState> {
   async setStaysLocal(key: string, staysLocal: boolean): Promise<boolean> {
     try {
       const r = await this.req('PUT', placeSettingPath(key), { staysLocal });
-      if (r.status !== 200) { this.fail(r, 'The switch did not change.'); return false; }
+      if (r.status !== 200) { this.fail(r, tr('project-files-text.switchNotChanged')); return false; }
       const p = this.getSnapshot().places;
       this.publish({ places: { ...(p && p !== 'missing' ? p : {}), [key]: { staysLocal: (r.body as { staysLocal: boolean }).staysLocal } } });
       return true;
-    } catch { this.say('The switch did not change (no connection).'); return false; }
+    } catch { this.say(tr('project-files-text.switchNotChangedOffline')); return false; }
   }
 }

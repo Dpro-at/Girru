@@ -19,6 +19,7 @@ import { ContextMenu, Notice, useMenu } from './desktop-ui';
 import type { MenuItem } from './desktop-ui';
 import { UiIcon } from './ui-icons';
 import { GenVRAvatar } from './GenVRAvatar';
+import { tr } from './i18n';
 
 export { LIVE_TALK_EVENT };
 
@@ -34,7 +35,7 @@ export function panelAgentId(agents: readonly { id: string; primary?: boolean }[
   return agents.find(a => a.primary)?.id ?? null;
 }
 
-const VIEW_WORDS: Record<AvatarView, string> = { head: 'Head', half: 'Half', full: 'Full' };
+const VIEW_WORDS: Record<AvatarView, string> = { head: 'agent.faceViewHead', half: 'agent.faceViewHalf', full: 'agent.faceViewFull' };
 type Info = { kind: 'none' | 'picture' | 'layers' | 'model'; view: AvatarView; views: AvatarView[]; source: string | null; /** AV17: a GenVR body GenVR draws. */ body?: string; format?: string };
 
 /** What the panel needs to know about the avatar: its kind, the saved view and the views the kit can show. */
@@ -106,47 +107,47 @@ export function AgentFaceCard({ client, controller, onAvatarSettings }: { client
   };
   const act = async (text: string, work: () => Promise<void>) => {
     if (busy) return; setBusy(text);
-    try { await work(); } catch { setToast({ id: Date.now(), text: 'The avatar could not be changed. Try again.', undo: false }); } finally { setBusy(''); }
+    try { await work(); } catch { setToast({ id: Date.now(), text: tr('agent.avatarCouldNotChange'), undo: false }); } finally { setBusy(''); }
   };
-  const showAs = (v: AvatarView) => { if (info && info.view !== v) void act('Changing…', async () => { await call({ action: 'view', view: v }); }); };
-  const pick = (x: { id: string; name: string }) => void act(`Getting ${x.name}…`, async () => {
+  const showAs = (v: AvatarView) => { if (info && info.view !== v) void act(tr('agent.avatarChanging'), async () => { await call({ action: 'view', view: v }); }); };
+  const pick = (x: { id: string; name: string }) => void act(tr('agent.avatarGetting', { name: x.name }), async () => {
     const r = await call({ action: 'use_library', avatar: x.id }); setGallery(false);
     const previous = typeof r.previous === 'string' ? r.previous : null;
-    setToast({ id: Date.now(), text: `${agent.name} now uses ${x.name}`, undo: true, then: () => void act('Undoing…', async () => { await call(previous ? { action: 'use', version: previous } : { action: 'remove' }); }) });
+    setToast({ id: Date.now(), text: tr('agent.avatarNowUses', { agent: agent.name, name: x.name }), undo: true, then: () => void act(tr('agent.avatarUndoing'), async () => { await call(previous ? { action: 'use', version: previous } : { action: 'remove' }); }) });
   });
   const items: MenuItem[] = [
-    { label: 'Open the avatar view', icon: 'expand', run: () => setStage(true) },
-    { label: 'Change avatar…', icon: 'person', run: () => setGallery(true) },
+    { label: tr('agent.openTheAvatarView'), icon: 'expand', run: () => setStage(true) },
+    { label: tr('agent.changeAvatar'), icon: 'person', run: () => setGallery(true) },
     'sep',
-    hidden ? { label: 'Show the avatar', icon: 'eye', run: () => setHidden(false) } : { label: 'Hide the avatar', icon: 'eye', run: () => setHidden(true) },
+    hidden ? { label: tr('agent.showTheAvatar'), icon: 'eye', run: () => setHidden(false) } : { label: tr('agent.hideTheAvatar'), icon: 'eye', run: () => setHidden(true) },
   ];
   const label = `${agent.name}, ${state}`;
 
   return <>
     {hidden
-      ? <button type="button" className="agent-face-card" aria-label={`${label}. Open the avatar view`} title={`${agent.name} · click to open the avatar view, right-click for the menu`}
+      ? <button type="button" className="agent-face-card" aria-label={tr('agent.openTheAvatarView2', { label: String(label) })} title={tr('agent.clickToOpenTheAvatar', { name: String(agent.name) })}
           onClick={() => setStage(true)} onContextMenu={e => menu.at(e, items)}>
           <AvatarFace client={client} agentId={agent.id} name={agent.name} size={34} mood={mood} />
           <span className="agent-face-text"><b dir="auto">{agent.name}</b><small>{state}</small></span>
         </button>
       : <div className="panel-avatar" data-speaking={speaking || undefined}>
-          <div ref={square} className="panel-avatar-square" aria-label={label} title={`${agent.name} · click to open the avatar view, right-click for the menu`}
+          <div ref={square} className="panel-avatar-square" aria-label={label} title={tr('agent.clickToOpenTheAvatar', { name: String(agent.name) })}
             onClick={() => { if (info && info.kind !== 'none') setStage(true); }} onContextMenu={e => menu.at(e, items)}>
             {info?.kind === 'none'
               ? <span className="panel-avatar-empty">
                   <span className="panel-avatar-letter" aria-hidden="true">{agent.name.trim().slice(0, 1).toUpperCase() || 'G'}</span>
-                  <small>No avatar yet</small>
-                  <button type="button" className="link-button" onClick={e => { e.stopPropagation(); setGallery(true); }}>Choose one…</button>
+                  <small>{tr('agent.noAvatarYet')}</small>
+                  <button type="button" className="link-button" onClick={e => { e.stopPropagation(); setGallery(true); }}>{tr('agent.chooseOne')}</button>
                 </span>
               : info?.kind === 'model' ? (info.body
                 ? <GenVRAvatar body={info.body} name={agent.name} size={Math.max(120, width)} className="panel-avatar-face" />
-                : <span className="panel-avatar-empty"><UiIcon name="cube" size={34} /><small>3D model · {info.format || 'GLB'}</small><small>GenVR shows your own 3D models after its next update.</small></span>)
+                : <span className="panel-avatar-empty"><UiIcon name="cube" size={34} /><small>{tr('agent.n3dModel')} {info.format || 'GLB'}</small><small>{tr('agent.genvrShowsYourOwn3d')}</small></span>)
               : info ? <AvatarFace client={client} agentId={agent.id} name={agent.name} size={Math.max(120, width)} mood={mood} gesture={look.gesture ?? undefined} className="panel-avatar-face" /> : null}
-            {speaking && <span className="panel-avatar-chip" role="status"><span className="dot" aria-hidden="true" />Speaking</span>}
-            {info && info.kind !== 'none' && <button type="button" className="panel-avatar-open" aria-label="Open the avatar view" title="Open the avatar view"
+            {speaking && <span className="panel-avatar-chip" role="status"><span className="dot" aria-hidden="true" />{tr('agent.speaking')}</span>}
+            {info && info.kind !== 'none' && <button type="button" className="panel-avatar-open" aria-label={tr('agent.openTheAvatarView')} title={tr('agent.openTheAvatarView')}
               onClick={e => { e.stopPropagation(); setStage(true); }} onKeyDown={e => { if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') menu.at(e, items); }}><UiIcon name="expand" size={13} /></button>}
-            {info?.kind === 'layers' && info.views.length > 1 && <span className="segmented panel-avatar-views" role="radiogroup" aria-label="How much of the avatar shows" onClick={e => e.stopPropagation()}>
-              {info.views.map(v => <button key={v} type="button" role="radio" aria-checked={info.view === v} disabled={!!busy} title={v === 'full' ? 'The whole body' : v === 'half' ? 'Half the body' : 'The face'} onClick={() => showAs(v)}>{VIEW_WORDS[v]}</button>)}
+            {info?.kind === 'layers' && info.views.length > 1 && <span className="segmented panel-avatar-views" role="radiogroup" aria-label={tr('agent.howMuchOfTheAvatar')} onClick={e => e.stopPropagation()}>
+              {info.views.map(v => <button key={v} type="button" role="radio" aria-checked={info.view === v} disabled={!!busy} title={v === 'full' ? tr('agent.theWholeBody') : v === 'half' ? tr('agent.halfTheBody') : tr('agent.theFace')} onClick={() => showAs(v)}>{tr(VIEW_WORDS[v])}</button>)}
             </span>}
           </div>
           <span className="panel-avatar-name"><b dir="auto">{agent.name}</b><small>{state}</small></span>

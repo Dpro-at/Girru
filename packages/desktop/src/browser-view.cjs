@@ -15,6 +15,7 @@ const { createStartStore } = require('./browser-start.cjs');
 const { createBookmarkStore } = require('./browser-bookmarks.cjs');
 const { createCdpRelay } = require('./browser-cdp-relay.cjs');
 const { createRulesStore, cleanRules, siteAllowed, classify, describeRules, ACTION_WORDS: ASK_WORDS } = require('./browser-agent-rules.cjs');
+const { desktopText } = require('./page-text.cjs');
 
 const LAYOUT = 'dpro:browser-layout';
 const PERMISSION_LABELS = { media: 'Camera or microphone', geolocation: 'Location', notifications: 'Notifications', 'clipboard-read': 'Clipboard', midi: 'MIDI devices', 'midiSysex': 'MIDI devices', pointerLock: 'Pointer lock', fullscreen: 'Full screen', 'window-management': 'Window management', 'local-fonts': 'Local fonts', 'idle-detection': 'Idle detection', 'storage-access': 'Storage access', 'top-level-storage-access': 'Storage access' };
@@ -219,15 +220,15 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     const selection = String(params.selectionText || '').trim().slice(0, 4000);
     const request = kind => () => { requests.push({ id: randomUUID(), kind, tabId: tab.id, selection, title: wc.getTitle().slice(0, 200), url: wc.getURL() }); if (requests.length > 8) requests.shift(); };
     const items = [];
-    if (params.linkURL && webAddress(params.linkURL)) items.push({ label: 'Open link in new tab', click: () => { const t = createTab('owner', params.linkURL); active = t.id; changed(); } }, { label: 'Copy link address', click: () => clipboard?.writeText(params.linkURL) }, { type: 'separator' });
-    if (selection) items.push({ label: 'Ask Girru', accelerator: 'CmdOrCtrl+J', click: request('ask') }, { label: 'Add task…', click: request('task') }, { label: 'Save to memory', click: request('memory') }, { type: 'separator' });
+    if (params.linkURL && webAddress(params.linkURL)) items.push({ label: desktopText('desktop.openLinkInNewTab'), click: () => { const t = createTab('owner', params.linkURL); active = t.id; changed(); } }, { label: desktopText('desktop.copyLinkAddress'), click: () => clipboard?.writeText(params.linkURL) }, { type: 'separator' });
+    if (selection) items.push({ label: desktopText('desktop.askGirru'), accelerator: 'CmdOrCtrl+J', click: request('ask') }, { label: desktopText('desktop.addTask'), click: request('task') }, { label: desktopText('desktop.saveToMemory'), click: request('memory') }, { type: 'separator' });
     if (params.isEditable) items.push({ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }, { type: 'separator' });
     else if (selection) items.push({ role: 'copy' }, { type: 'separator' });
-    items.push({ label: 'Back', enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() }, { label: 'Reload', click: () => wc.reload() }, { type: 'separator' });
-    if (!selection) items.push({ label: 'Ask Girru about this page', click: request('ask') });
-    items.push({ label: 'Watch this page…', click: request('watch') }, { label: 'Add to start page', click: request('shortcut') });
+    items.push({ label: desktopText('desktop.back'), enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() }, { label: desktopText('desktop.reload'), click: () => wc.reload() }, { type: 'separator' });
+    if (!selection) items.push({ label: desktopText('desktop.askGirruAboutThisPage'), click: request('ask') });
+    items.push({ label: desktopText('desktop.watchThisPage'), click: request('watch') }, { label: desktopText('desktop.addToStartPage'), click: request('shortcut') });
     // Developer tools (Elements, Console, Network…) for this page, in their own window, on the clicked element.
-    items.push({ type: 'separator' }, { label: 'Inspect', accelerator: 'Alt+CmdOrCtrl+I', click: () => inspect(tab, params.x, params.y) });
+    items.push({ type: 'separator' }, { label: desktopText('desktop.inspect'), accelerator: 'Alt+CmdOrCtrl+I', click: () => inspect(tab, params.x, params.y) });
     Menu.buildFromTemplate(items).popup({ window: window() || undefined });
   }
 
@@ -291,7 +292,7 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
       active,
       tabs: [...tabs.values()].map(t => {
         const wc = t.view.webContents, url = wc.getURL();
-        return { id: t.id, agentId: t.agentId, title: wc.getTitle() || 'New tab', url: url === 'about:blank' ? '' : url, viewport: t.viewport, driver: t.driverUntil > now ? agents.get(t.driver)?.name || null : null, paused: paused.has(t.id), ...(t.devtools ? { devtools: { side: settings.devtoolsSide, size: settings.devtoolsSize } } : {}) };
+        return { id: t.id, agentId: t.agentId, title: wc.getTitle() || desktopText('desktop.newTab'), url: url === 'about:blank' ? '' : url, viewport: t.viewport, driver: t.driverUntil > now ? agents.get(t.driver)?.name || null : null, paused: paused.has(t.id), ...(t.devtools ? { devtools: { side: settings.devtoolsSide, size: settings.devtoolsSize } } : {}) };
       }),
       agents: [...agents.values()].map(a => ({ id: a.id, name: a.name, department: a.department })),
     };

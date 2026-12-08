@@ -3,6 +3,7 @@
 import type { SessionClient } from './session';
 import { DISCOVERY_PATH, MAX_DISCOVERY_IMPORT } from './discovery-contract.js';
 import type { DiscoveryItem, DiscoveryKind, DiscoveryPlace, DiscoveryPreview, DiscoveryResult, DiscoveryState, DiscoveryView, FileKind, MergeSuggestion } from './discovery-contract.js';
+import { tr } from './i18n';
 
 export type DiscoveryUiState = Readonly<{
   phase: 'idle' | 'loading' | 'ready' | 'error';
@@ -24,21 +25,31 @@ export type DiscoveryUiState = Readonly<{
   merge: { ids: readonly string[]; name: string } | null;
 }>;
 const record = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
-export const KIND_LABEL: Record<DiscoveryKind, string> = { memory: 'Memory files', note: 'Project notes', tool: 'Commands & sub-agents', skill: 'Skills', mcp: 'MCP servers', ssh: 'SSH hosts', design: 'Design and brand', database: 'Databases' };
-export const FILE_KIND_LABEL: Record<FileKind, string> = { notes: 'Agent notes (.md)', tools: 'Agent commands and sub-agents', skills: 'Skills', mcp: 'MCP servers', ssh: 'SSH hosts', design: 'Design and brand (colours, fonts, logos)', databases: 'Databases (names and tables only)' };
-export const KIND_SHORT: Record<DiscoveryKind, string> = { memory: 'Memory', note: 'Note', tool: 'Tool', skill: 'Skill', mcp: 'MCP', ssh: 'SSH', design: 'Design', database: 'Database' };
-export const STATE_LABEL: Record<DiscoveryState, string> = { new: 'New', changed: 'Changed', decision: 'Needs your decision', imported: 'Imported', ignored: 'Ignored', gone: 'Gone from this computer' };
+export const KIND_LABEL: Record<DiscoveryKind, string> = { get memory() { return tr('discovery.kindMemoryFiles'); }, get note() { return tr('discovery.projectNotes'); }, get tool() { return tr('discovery.kindTools'); }, get skill() { return tr('discovery.kindSkills'); }, get mcp() { return tr('discovery.kindMcpServers'); }, get ssh() { return tr('discovery.kindSshHosts'); }, get design() { return tr('discovery.kindDesign'); }, get database() { return tr('discovery.kindDatabases'); } };
+export const FILE_KIND_LABEL: Record<FileKind, string> = { get notes() { return tr('discovery.fileKindNotes'); }, get tools() { return tr('discovery.fileKindTools'); }, get skills() { return tr('discovery.kindSkills'); }, get mcp() { return tr('discovery.kindMcpServers'); }, get ssh() { return tr('discovery.kindSshHosts'); }, get design() { return tr('discovery.fileKindDesign'); }, get databases() { return tr('discovery.fileKindDatabases'); } };
+export const KIND_SHORT: Record<DiscoveryKind, string> = { get memory() { return tr('discovery.shortMemory'); }, get note() { return tr('discovery.note'); }, get tool() { return tr('discovery.shortTool'); }, get skill() { return tr('discovery.shortSkill'); }, mcp: 'MCP', ssh: 'SSH', get design() { return tr('discovery.shortDesign'); }, get database() { return tr('discovery.shortDatabase'); } };
+export const STATE_LABEL: Record<DiscoveryState, string> = { get new() { return tr('discovery.stateNew'); }, get changed() { return tr('discovery.stateChanged'); }, get decision() { return tr('discovery.stateDecision'); }, get imported() { return tr('discovery.stateImported'); }, get ignored() { return tr('discovery.stateIgnored'); }, get gone() { return tr('discovery.stateGone'); } };
+/** Error codes the server sends → the key of the sentence shown for each. */
 const CODE_TEXT: Record<string, string> = {
-  preview_changed: 'the file changed since you opened it', import_running: 'another import is not finished yet', name_conflict: 'an MCP server with this name exists',
-  version_conflict: 'the skill changed in Girru', skill_in_use: 'an agent still uses this skill', not_removable: 'project notes cannot be taken out one by one',
-  inline_secret_requires_manual_setup: 'it has a secret in its command; add it by hand', memory_refused: 'memory refused the change',
-  not_imported: 'it was already in Girru before this page; change it on its own page', skill_name_taken: 'Girru already has another skill with this name',
-  system_folder: 'system folders are never read', not_found: 'that folder is not there',
+  preview_changed: 'discovery.codePreviewChanged',
+  import_running: 'discovery.codeImportRunning',
+  name_conflict: 'discovery.codeNameConflict',
+  version_conflict: 'discovery.codeVersionConflict',
+  skill_in_use: 'discovery.codeSkillInUse',
+  not_removable: 'discovery.codeNotRemovable',
+  inline_secret_requires_manual_setup: 'discovery.codeInlineSecret',
+  memory_refused: 'discovery.codeMemoryRefused',
+  not_imported: 'discovery.codeNotImported',
+  skill_name_taken: 'discovery.codeSkillNameTaken',
+  system_folder: 'discovery.codeSystemFolder',
+  not_found: 'discovery.codeNotFound',
 };
-export const codeText = (code?: string) => (code ? CODE_TEXT[code] ?? code.replace(/_/g, ' ') : 'it could not be done');
+export const codeText = (code?: string) => (code ? (Object.hasOwn(CODE_TEXT, code) ? tr(CODE_TEXT[code]) : code.replace(/_/g, ' ')) : tr('discovery.codeNotDone'));
 
-const PERMISSION_NOTICE = 'Some folders are waiting for permission or are not responding. On macOS, approve the permission prompt or check Privacy & Security in System Settings, then try again.';
+const permissionNotice = () => tr('discovery.permissionNotice');
 
+/** Board MS: one imported memory's source. fileState null = this computer was not looked at yet. */
+export type MemorySource = Readonly<{ memoryId: string; itemId: string; app: string | null; kind: string; project: string | null; file: string | null; state: 'imported' | 'ignored' | 'kept'; fileState: 'same' | 'changed' | 'gone' | null; checkedAt: string | null; updatedAt: string }>;
 export class DiscoveryController {
   #state: DiscoveryUiState = Object.freeze({ phase: 'idle', view: null, rootId: null, kind: 'all', state: 'all', selected: [], preview: null, previewLoading: null, secret: 'credentials', busy: false, scanning: false, permissionPending: false, notice: null, result: null, places: { top: null, children: {}, open: [], ticks: {}, counts: {} }, merge: null });
   #listeners = new Set<() => void>(); #disposed = false; #ticket = 0;
@@ -62,17 +73,17 @@ export class DiscoveryController {
       for (let attempt = 0; attempt < 6 && !this.#disposed; attempt++) {
         const r = await this.request('GET', DISCOVERY_PATH);
         if (r.status === 200 && this.take(r.body)) return;
-        if (r.status === 423) { this.publish({ phase: this.#state.view ? 'ready' : 'error', permissionPending: true, notice: PERMISSION_NOTICE }); return; }
-        if (r.status !== 504 && r.status !== 503) { this.publish({ phase: 'error', notice: r.status === 403 ? 'Only the owner can read this computer, on this computer.' : 'This computer could not be read. Try again.' }); return; }
+        if (r.status === 423) { this.publish({ phase: this.#state.view ? 'ready' : 'error', permissionPending: true, notice: permissionNotice() }); return; }
+        if (r.status !== 504 && r.status !== 503) { this.publish({ phase: 'error', notice: r.status === 403 ? tr('discovery.onlyOwnerReads') : tr('discovery.couldNotRead') }); return; }
         await new Promise(res => setTimeout(res, 1500));
       }
-      this.publish({ phase: 'error', notice: 'Reading this computer is taking long. Try again in a minute.' });
-    } catch { this.publish({ phase: 'error', notice: 'This computer could not be read (no connection).' }); }
+      this.publish({ phase: 'error', notice: tr('discovery.readingTakesLong') });
+    } catch { this.publish({ phase: 'error', notice: tr('discovery.couldNotReadNoConnection') }); }
   }
   async scan() {
     if (this.#state.scanning) return; this.publish({ scanning: true, notice: null, result: null });
-    try { const r = await this.request('POST', `${DISCOVERY_PATH}/scan`); if (r.status === 423) this.publish({ phase: this.#state.view ? 'ready' : 'error', permissionPending: true, notice: PERMISSION_NOTICE }); else if (r.status !== 200 || !this.take(r.body)) this.publish({ notice: 'The scan did not finish. Try again.' }); }
-    catch { this.publish({ notice: 'The scan did not finish (no connection).' }); }
+    try { const r = await this.request('POST', `${DISCOVERY_PATH}/scan`); if (r.status === 423) this.publish({ phase: this.#state.view ? 'ready' : 'error', permissionPending: true, notice: permissionNotice() }); else if (r.status !== 200 || !this.take(r.body)) this.publish({ notice: tr('discovery.scanNotFinished') }); }
+    catch { this.publish({ notice: tr('discovery.scanNotFinishedNoConnection') }); }
     finally { this.publish({ scanning: false }); }
   }
   setRoot(id: string) { this.publish({ rootId: id, selected: [] }); }
@@ -103,14 +114,14 @@ export class DiscoveryController {
       const r = await this.request('GET', `${DISCOVERY_PATH}/items/${id}`);
       if (ticket !== this.#ticket) return;
       if (r.status === 200 && record(r.body) && record(r.body.item)) this.publish({ preview: r.body.item as DiscoveryPreview, previewLoading: null });
-      else this.publish({ previewLoading: null, notice: 'This item could not be opened. Scan again.' });
-    } catch { if (ticket === this.#ticket) this.publish({ previewLoading: null, notice: 'This item could not be opened (no connection).' }); }
+      else this.publish({ previewLoading: null, notice: tr('discovery.itemNotOpened') });
+    } catch { if (ticket === this.#ticket) this.publish({ previewLoading: null, notice: tr('discovery.itemNotOpenedNoConnection') }); }
   }
   close() { this.#ticket++; this.publish({ preview: null, previewLoading: null }); }
   private summary(results: DiscoveryResult[]) {
     const ok = results.filter(r => r.ok).length, bad = results.filter(r => !r.ok);
     const notes = results.some(r => r.ok && r.jobId);
-    return `${ok} imported.${notes ? ' The local model reads the project notes now (see Conversations › import progress).' : ''}${bad.length ? ` ${bad.length} not: ${[...new Set(bad.map(b => codeText(b.code)))].join('; ')}.` : ''}`;
+    return `${tr('discovery.summaryImported', { ok: String(ok) })}${notes ? tr('discovery.summaryNotesNow') : ''}${bad.length ? tr('discovery.summaryNot', { count: bad.length, reasons: [...new Set(bad.map(b => codeText(b.code)))].join('; ') }) : ''}`;
   }
   /** Import the opened item (with the owner's choice for an MCP secret). */
   async importOpen() {
@@ -129,8 +140,14 @@ export class DiscoveryController {
       }
     } catch { /* counted below */ }
     this.publish({ busy: false });
-    if (!items.length) { this.publish({ notice: 'Nothing could be imported. Scan again.' }); return; }
+    if (!items.length) { this.publish({ notice: tr('discovery.nothingImported') }); return; }
     await this.importWith(items);
+  }
+  /** Board MS (MS1): where imported memories came from (app, file, and the file against the last look). */
+  async sources(memoryIds: readonly string[]): Promise<MemorySource[] | null> {
+    if (!memoryIds.length) return [];
+    try { const r = await this.request('POST', `${DISCOVERY_PATH}/memory-sources`, { ids: memoryIds.slice(0, 500) }); return r.status === 200 && record(r.body) && Array.isArray(r.body.sources) ? r.body.sources as MemorySource[] : null; }
+    catch { return null; }
   }
   private async importWith(items: { id: string; previewHash: string; secret?: 'credentials' | 'leave' }[]) {
     this.publish({ busy: true, notice: null, result: null });
@@ -140,8 +157,8 @@ export class DiscoveryController {
         this.publish({ result: this.summary(r.body.results as DiscoveryResult[]), selected: [] });
         if (this.#state.preview && items.some(i => i.id === this.#state.preview!.id)) this.publish({ preview: null });
         await this.reload();
-      } else this.publish({ notice: 'The import was refused. Open the item again and retry.' });
-    } catch { this.publish({ notice: 'Connection lost. Scan again to see what was imported.' }); }
+      } else this.publish({ notice: tr('discovery.importRefused') });
+    } catch { this.publish({ notice: tr('discovery.connectionLostScan') }); }
     finally { this.publish({ busy: false }); }
   }
   private async reload() { try { const r = await this.request('GET', DISCOVERY_PATH); if (r.status === 200) this.take(r.body); } catch { /* the next load shows it */ } }
@@ -151,15 +168,15 @@ export class DiscoveryController {
     try {
       const r = await this.request(method ?? (body === undefined ? 'POST' : path.endsWith('/settings') || path.includes('/roots/') ? 'PUT' : 'POST'), path, body);
       if (r.status === 200) { this.publish({ result: done }); await this.reload(); return true; }
-      this.publish({ notice: `Not done: ${codeText(record(r.body) ? String(r.body.code ?? '') : '')}.` }); return false;
-    } catch { this.publish({ notice: 'Connection lost. Try again.' }); return false; }
+      this.publish({ notice: tr('discovery.notDone', { reason: codeText(record(r.body) ? String(r.body.code ?? '') : '') }) }); return false;
+    } catch { this.publish({ notice: tr('discovery.connectionLost') }); return false; }
     finally { this.publish({ busy: false }); }
   }
-  ignore(id: string, on: boolean) { return this.act(`${DISCOVERY_PATH}/items/${id}/ignore`, { on }, on ? 'Ignored. It is not offered again.' : 'No longer ignored.'); }
-  async remove(id: string) { const ok = await this.act(`${DISCOVERY_PATH}/items/${id}/remove`, undefined, 'Taken out of Girru. The file on this computer is unchanged.'); if (ok) this.close(); }
-  keep(id: string) { return this.act(`${DISCOVERY_PATH}/items/${id}/keep`, undefined, 'Kept in Girru.'); }
-  setWatch(watch: boolean, intervalMinutes: 15 | 30 | 60) { return this.act(`${DISCOVERY_PATH}/settings`, { watch, intervalMinutes }, watch ? `Watching: a fresh read every ${intervalMinutes} min (nothing is imported on its own).` : 'Watching is off.'); }
-  setRootWatch(id: string, watch: boolean) { return this.act(`${DISCOVERY_PATH}/roots/${id}`, { watch }, watch ? 'Watching this folder again.' : 'This folder is no longer watched.'); }
+  ignore(id: string, on: boolean) { return this.act(`${DISCOVERY_PATH}/items/${id}/ignore`, { on }, on ? tr('discovery.resultIgnored') : tr('discovery.resultNotIgnored')); }
+  async remove(id: string) { const ok = await this.act(`${DISCOVERY_PATH}/items/${id}/remove`, undefined, tr('discovery.resultRemoved')); if (ok) this.close(); }
+  keep(id: string) { return this.act(`${DISCOVERY_PATH}/items/${id}/keep`, undefined, tr('discovery.resultKept')); }
+  setWatch(watch: boolean, intervalMinutes: 15 | 30 | 60) { return this.act(`${DISCOVERY_PATH}/settings`, { watch, intervalMinutes }, watch ? tr('discovery.resultWatching', { intervalMinutes: String(intervalMinutes) }) : tr('discovery.resultWatchingOff')); }
+  setRootWatch(id: string, watch: boolean) { return this.act(`${DISCOVERY_PATH}/roots/${id}`, { watch }, watch ? tr('discovery.resultFolderWatched') : tr('discovery.resultFolderNotWatched')); }
   // ---- DISCOVER-02: folders you allow ----
   private setPlaces(p: Partial<DiscoveryUiState['places']>) { this.publish({ places: { ...this.#state.places, ...p } }); }
   async loadPlaces() {
@@ -194,7 +211,7 @@ export class DiscoveryController {
   async applyPlaces() {
     const p = this.pendingPlaces(); const body = Object.fromEntries(Object.entries(p).filter(([, v]) => v.length));
     if (!Object.keys(body).length) return;
-    const ok = await this.act(`${DISCOVERY_PATH}/places`, body, `${p.allow.length ? `${p.allow.length} folder${p.allow.length === 1 ? '' : 's'} allowed. ` : ''}${p.deny.length ? `${p.deny.length} changed back. ` : ''}${p.exclude.length ? `${p.exclude.length} left out.` : ''}`.trim(), 'PUT');
+    const ok = await this.act(`${DISCOVERY_PATH}/places`, body, [p.allow.length ? tr('discovery.foldersAllowed', { count: p.allow.length }) : '', p.deny.length ? tr('discovery.foldersChangedBack', { count: p.deny.length }) : '', p.exclude.length ? tr('discovery.foldersLeftOut', { count: p.exclude.length }) : ''].filter(Boolean).join(' '), 'PUT');
     if (ok) { this.setPlaces({ ticks: {} }); await this.refreshPlaces(); }
   }
   private async refreshPlaces() {
@@ -203,23 +220,23 @@ export class DiscoveryController {
   }
   async addPlace(folder: string) {
     const f = folder.trim(); if (!f) return;
-    const ok = await this.act(`${DISCOVERY_PATH}/places`, { path: f }, 'Folder allowed.', 'POST');
+    const ok = await this.act(`${DISCOVERY_PATH}/places`, { path: f }, tr('discovery.folderAllowed'), 'POST');
     if (ok) await this.refreshPlaces();
   }
   async count(id: string) {
-    this.setPlaces({ counts: { ...this.#state.places.counts, [id]: 'counting…' } });
+    this.setPlaces({ counts: { ...this.#state.places.counts, [id]: tr('discovery.counting') } });
     try {
       const r = await this.request('POST', `${DISCOVERY_PATH}/places/${id}/count`);
       const b = r.body as { files?: number; bytes?: number; capped?: boolean };
       const size = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} KB`);
-      this.setPlaces({ counts: { ...this.#state.places.counts, [id]: r.status === 200 ? `${b.capped ? 'over ' : ''}${(b.files ?? 0).toLocaleString('en')} files · ${size(b.bytes ?? 0)}` : 'could not count' } });
-    } catch { this.setPlaces({ counts: { ...this.#state.places.counts, [id]: 'could not count' } }); }
+      this.setPlaces({ counts: { ...this.#state.places.counts, [id]: r.status === 200 ? tr(b.capped ? 'discovery.countOverFiles' : 'discovery.countFiles', { files: (b.files ?? 0).toLocaleString('en'), size: size(b.bytes ?? 0) }) : tr('discovery.couldNotCount') } });
+    } catch { this.setPlaces({ counts: { ...this.#state.places.counts, [id]: tr('discovery.couldNotCount') } }); }
   }
-  setFileKind(kind: FileKind, on: boolean) { return this.act(`${DISCOVERY_PATH}/kinds`, { [kind]: on }, on ? 'Read from the next scan.' : 'No longer read.', 'PUT'); }
-  hideKind(rootId: string, kind: DiscoveryKind, on: boolean) { return this.act(`${DISCOVERY_PATH}/roots/${rootId}/hidden`, { kind, on }, on ? `${KIND_LABEL[kind]} from this project are no longer shown.` : 'Shown again.', 'PUT'); }
+  setFileKind(kind: FileKind, on: boolean) { return this.act(`${DISCOVERY_PATH}/kinds`, { [kind]: on }, on ? tr('discovery.resultReadNext') : tr('discovery.resultNoLongerRead'), 'PUT'); }
+  hideKind(rootId: string, kind: DiscoveryKind, on: boolean) { return this.act(`${DISCOVERY_PATH}/roots/${rootId}/hidden`, { kind, on }, on ? tr('discovery.resultKindHidden', { kind: KIND_LABEL[kind] }) : tr('discovery.resultShownAgain'), 'PUT'); }
   async ignoreMany(ids: readonly string[]) {
     let n = 0; for (const id of ids) { try { const r = await this.request('POST', `${DISCOVERY_PATH}/items/${id}/ignore`, { on: true }); if (r.status === 200) n++; } catch { /* counted */ } }
-    this.publish({ selected: [], result: `${n} not shown again.` }); await this.reload();
+    this.publish({ selected: [], result: tr('discovery.resultNotShownAgain', { n: String(n) }) }); await this.reload();
   }
   // ---- merged projects ----
   startMerge(ids: readonly string[], name = '') { this.close(); this.publish({ merge: { ids: [...new Set(ids)], name } }); }
@@ -227,10 +244,10 @@ export class DiscoveryController {
   cancelMerge() { this.publish({ merge: null }); }
   async merge() {
     const m = this.#state.merge; if (!m || m.ids.length < 2 || !m.name.trim()) return;
-    const ok = await this.act(`${DISCOVERY_PATH}/groups`, { name: m.name.trim(), roots: [...m.ids] }, `Shown as one project: ${m.name.trim()}. The folders stay where they are.`, 'POST');
+    const ok = await this.act(`${DISCOVERY_PATH}/groups`, { name: m.name.trim(), roots: [...m.ids] }, tr('discovery.resultMerged', { name: m.name.trim() }), 'POST');
     if (ok) { const g = this.#state.view?.roots.find(r => r.name === m.name.trim() && r.group); this.publish({ merge: null, ...(g ? { rootId: g.id } : {}) }); }
   }
-  separate(groupId: string) { return this.act(`${DISCOVERY_PATH}/groups/${groupId}`, undefined, 'Shown apart again.', 'DELETE'); }
-  dismissSuggestion(s: MergeSuggestion) { return this.act(`${DISCOVERY_PATH}/suggestions/${s.key}/dismiss`, undefined, 'Not suggested again.', 'POST'); }
+  separate(groupId: string) { return this.act(`${DISCOVERY_PATH}/groups/${groupId}`, undefined, tr('discovery.resultSeparated'), 'DELETE'); }
+  dismissSuggestion(s: MergeSuggestion) { return this.act(`${DISCOVERY_PATH}/suggestions/${s.key}/dismiss`, undefined, tr('discovery.resultNotSuggested'), 'POST'); }
   dispose() { this.#disposed = true; this.#ticket++; this.#listeners.clear(); }
 }

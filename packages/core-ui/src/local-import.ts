@@ -1,6 +1,7 @@
 import type { SessionClient } from './session';
 import { LOCAL_IMPORT_PATH, MAX_IMPORT_SESSIONS } from './local-import-contract.js';
 import type { ImportJob, LocalSession, LocalSource } from './local-import-contract.js';
+import { tr } from './i18n';
 export type ConversationPreview = { id: string; source: LocalSource; messages: { role: 'user' | 'assistant'; text: string }[]; truncated: boolean };
 export type LocalImportState = Readonly<{
   phase: 'idle' | 'loading' | 'ready' | 'error'; sessions: readonly LocalSession[]; selected: readonly string[];
@@ -28,8 +29,8 @@ export class LocalImportController {
       if (r.status === 200 && record(r.body) && Array.isArray(r.body.sessions)) {
         this.publish({ phase: 'ready', sessions: r.body.sessions as LocalSession[], archive: String(r.body.archive ?? '') });
         if (record(r.body.job)) this.job(r.body.job as ImportJob);
-      } else this.publish({ phase: 'error', notice: 'The conversations could not be read. Check this computer and try again.' });
-    } catch { this.publish({ phase: 'error', notice: 'The conversations could not be read (no connection).' }); }
+      } else this.publish({ phase: 'error', notice: tr('local-import-text.notRead') });
+    } catch { this.publish({ phase: 'error', notice: tr('local-import-text.notReadOffline') }); }
   }
   selectAll(ids: string[]) {
     if (this.#disposed || this.#state.busy) return;
@@ -52,8 +53,8 @@ export class LocalImportController {
     try {
       const r = await this.client.request({ method: 'POST', path: `${LOCAL_IMPORT_PATH}/jobs/${this.#state.job.id}/pause` } as never);
       if (r.status === 202 && record(r.body) && record(r.body.job)) this.job(r.body.job as ImportJob);
-      else { this.publish({ notice: 'Pause could not be confirmed. Check saved progress before trying again.' }); void this.load(); }
-    } catch { this.publish({ notice: 'Pause could not be confirmed (no connection). Check saved progress.' }); }
+      else { this.publish({ notice: tr('local-import-text.pauseUnconfirmed') }); void this.load(); }
+    } catch { this.publish({ notice: tr('local-import-text.pauseUnconfirmedOffline') }); }
     finally { this.#starting = false; }
   }
   private async submit(path: string, body?: unknown) {
@@ -61,9 +62,9 @@ export class LocalImportController {
     try {
       const r = await this.client.request({ method: 'POST', path, ...(body === undefined ? {} : { body }) } as never);
       if (r.status === 202 && record(r.body) && record(r.body.job)) { this.publish({ selected: [] }); this.#pollErrors = 0; this.job(r.body.job as ImportJob); }
-      else if (r.status === 409 && record(r.body) && r.body.code === 'import_running') this.publish({ busy: false, notice: 'Another import is not finished yet (running or paused). Resume it and let it end, then start this one.' });
-      else this.publish({ busy: false, notice: 'The import could not start. Reload to check the saved job before trying again.' });
-    } catch { this.publish({ busy: false, notice: 'Connection lost. The server may still be importing; reload to check saved progress.' }); }
+      else if (r.status === 409 && record(r.body) && r.body.code === 'import_running') this.publish({ busy: false, notice: tr('local-import-text.importRunning') });
+      else this.publish({ busy: false, notice: tr('local-import-text.couldNotStart') });
+    } catch { this.publish({ busy: false, notice: tr('local-import-text.connectionLost') }); }
     finally { this.#starting = false; }
   }
   async preview(id: string) {
@@ -74,7 +75,7 @@ export class LocalImportController {
       if (this.#disposed || ticket !== this.#previewTicket) return;
       if (r.status !== 200 || !record(r.body)) throw Error();
       this.publish({ preview: r.body as ConversationPreview, previewLoading: undefined });
-    } catch { if (ticket === this.#previewTicket) this.publish({ previewLoading: undefined, previewError: 'This conversation could not be previewed.' }); }
+    } catch { if (ticket === this.#previewTicket) this.publish({ previewLoading: undefined, previewError: tr('local-import-text.previewFailed') }); }
   }
   closePreview() { this.#previewTicket++; this.publish({ preview: undefined, previewLoading: undefined, previewError: undefined }); }
   private poll(id: string) {
@@ -89,7 +90,7 @@ export class LocalImportController {
         }
       } catch { /* The server job continues without this view. */ }
       if (!this.#disposed && ++this.#pollErrors < 3) this.poll(id);
-      else this.publish({ notice: 'Progress is unavailable. The import remains saved on this computer; reopen this page to check it.' });
+      else this.publish({ notice: tr('local-import-text.progressUnavailable') });
     }, this.pollMs);
   }
   dispose() { clearTimeout(this.#timer); this.#disposed = true; this.#previewTicket++; this.#listeners.clear(); this.#state = Object.freeze({ phase: 'idle', sessions: [], selected: [], archive: '' }); }

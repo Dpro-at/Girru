@@ -18,8 +18,8 @@ import { isPhoneShell } from './phone-terminal-keys';
 import { PhoneMeetingBar } from './Meetings';
 import type { PanelPart } from './ChatDetails';
 import { reviewDiff } from './edit-review';
-import { ChatTasksPanel, TaskLine, sessionTasks, tasksOfTurns, type TaskView } from './ChatTasks';
-import { ApprovalCard, useApprovalDock, ChangesLine, ChoiceCard, DelegationCard, FileChips, MomentsContext, replyFiles, NoticeCard, SessionsCard, StartedByLine, SteerLine, TitleFaces, chatPeople, redoTarget, FolderRefused, folderOfAsk } from './ChatMoments';
+import { ChatTasksPanel, TaskLine, sessionTasks, tasksOfTurns, type ChatRunningRow, type TaskView } from './ChatTasks';
+import { ApprovalCard, useApprovalDock, ChangesLine, ChoiceCard, DelegationCard, FileChips, MomentsContext, replyFiles, NoticeCard, SessionsCard, StartedByLine, SteerLine, TitleFaces, chatPeople, redoTarget, FolderRefused, folderOfAsk, familyOf, familyAsks } from './ChatMoments';
 import { ScheduleSheet } from './ScheduleSheet';
 import { KeysSheet, ModeButton, ModelButton, PlusButton, ProjectChip, ProjectSheet, SlashList, WhoButton, slashMatches } from './ChatComposerControls';
 import { modelDisplayName } from './model-names';
@@ -79,6 +79,7 @@ import { SavedKeys } from './SavedKeys';
 import { useStoreP8 } from './store-switches';
 import { ChatRunNotes } from './RunNotes';
 import type { Part, ToolCall, ToolKind, Turn } from './turns';
+import { tr, trn } from './i18n';
 
 /** Pixels from the bottom within which the thread keeps following new text. */
 export const FOLLOW_PX = 80;
@@ -100,10 +101,25 @@ export const LIVE_ROWS = 4;
 /** The server's automatic message after an approval is decided (CONTINUE_MESSAGE): shown as a quiet line, not as the owner's words. */
 const APPROVAL_CONTINUE = 'I decided the waiting approval. Continue the task with its result.';
 
+/**
+ * CHAT-AUTO-LINE-01 (board CH15): a turn Girru started by itself (automatic continuation, a finished session or a
+ * finished board card waking this chat) is one quiet centred line, never a bubble that looks like the owner wrote it.
+ * Hover shows the full text the agent got.
+ */
+export function autoLineText(content: string): string {
+  if (content.startsWith('The session with id')) return tr('chat-view.autoSessionEnded');
+  if (content.startsWith('The board card with id')) return tr('chat-view.autoCardEnded');
+  return tr('chat-view.autoContinued');
+}
+function AutoLine({ turn }: { turn: Turn }) {
+  const icon: UiIconName = turn.content.startsWith('The board card with id') || turn.content.startsWith('The session with id') ? 'check' : 'refresh';
+  return <p className="moment-line auto-line" data-message-id={turn.key} title={turn.content}><UiIcon name={icon} size={12}/>{autoLineText(turn.content)}</p>;
+}
+
 export type BrowserSide = { pageTitle: string; attach: boolean; onAttach: (on: boolean) => void; readPage: () => Promise<{ name: string; text: string } | null>; onClose: () => void; onNewChat: () => void };
 /** Clears what is typed on the shell's line first (Ctrl+U; Esc in PowerShell). */
 const SIGN_IN_CLEAR = typeof navigator !== 'undefined' && /win/i.test(navigator.platform) ? '\u001b' : '\u0015';
-export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controller, mode, productName = 'Girru', client, onAddConnector, onOpenCard, onOpenMemory, onOpenMemoryPage, onChooseContext, onSetUpModel, onOpenVoiceSettings, onOpenAvatarSettings, onOpenApprovals, onOpenMemoryQuestion, onMemoryDecided, onOpenAgent, onOpenRules, terminalRequest = 0, boardRequest = 0, placeRequest = 0, active = true, titleSlot = null }: { embeddedCode?:boolean; browserSide?: BrowserSide; onOpenCode?:(folder:string,file?:string)=>void; titleSlot?: HTMLElement | null; placeRequest?: number; controller: ConversationsController; mode: 'live' | 'mock'; productName?: string; terminalRequest?: number; boardRequest?: number; client?: SessionClient; onChooseContext?:()=>void; onAddConnector?: () => void; onSetUpModel?: () => void; onOpenVoiceSettings?: () => void; /** AV12: Settings › Avatar. */ onOpenAvatarSettings?: () => void; onOpenApprovals?: () => void; /** NEEDS-ONE-01: Approvals › Memory questions at one item. */ onOpenMemoryQuestion?: (item: string) => void; onMemoryDecided?: () => void; onOpenAgent?: (agentId: string) => void; onOpenRules?: (agentId: string, category: string) => void; onOpenCard?: (boardId: string, cardId: string) => void; onOpenMemory?: (drawerId: string, memoryId: string) => void; onOpenMemoryPage?: () => void; active?: boolean }) {
+export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controller, mode, productName = 'Girru', client, onAddConnector, onOpenCard, onOpenMemory, onOpenMemoryPage, onOpenRuns, onChooseContext, onSetUpModel, onOpenVoiceSettings, onOpenAvatarSettings, onOpenApprovals, onOpenMemoryQuestion, onMemoryDecided, onOpenAgent, onOpenRules, terminalRequest = 0, boardRequest = 0, placeRequest = 0, active = true, titleSlot = null }: { embeddedCode?:boolean; browserSide?: BrowserSide; onOpenCode?:(folder:string,file?:string)=>void; titleSlot?: HTMLElement | null; placeRequest?: number; controller: ConversationsController; mode: 'live' | 'mock'; productName?: string; terminalRequest?: number; boardRequest?: number; client?: SessionClient; onChooseContext?:()=>void; onAddConnector?: () => void; onSetUpModel?: () => void; onOpenVoiceSettings?: () => void; /** AV12: Settings › Avatar. */ onOpenAvatarSettings?: () => void; onOpenApprovals?: () => void; /** NEEDS-ONE-01: Approvals › Memory questions at one item. */ onOpenMemoryQuestion?: (item: string) => void; onMemoryDecided?: () => void; onOpenAgent?: (agentId: string) => void; onOpenRules?: (agentId: string, category: string) => void; onOpenCard?: (boardId: string, cardId: string) => void; onOpenMemory?: (drawerId: string, memoryId: string) => void; onOpenMemoryPage?: () => void; /** CHAT-BG-01: Runs filtered to one chat. */ onOpenRuns?: (chat: { id: string; title: string }) => void; active?: boolean }) {
   const s = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const [meetingMeta, setMeetingMeta] = useState<MeetingRecord | null>(null);
   // Mohamed: New meeting lives in the chat's ⋯ menu; the meeting bar shows only while a meeting is on.
@@ -199,16 +215,16 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
       if(pics.length){const read=await Promise.all(pics.map(f=>new Promise<{name:string;type:string;data:string}>((ok,no)=>{const r=new FileReader();r.onload=()=>ok({name:f.name,type:f.type,data:String(r.result).replace(/^data:[^,]*,/,'')});r.onerror=()=>no(r.error);r.readAsDataURL(f);})));setAttachError(controller.attachImages(read));if(pics.length===list.length){if(picker.current)picker.current.value='';return;}}
       // KNOW-INDEX-01: a PDF is read with Girru's own reader (its text, pages marked); never guessed when it can't be read.
       const pdfs=[...list].filter(f=>!pics.includes(f)&&(f.type==='application/pdf'||/\.pdf$/i.test(f.name)));
-      if([...list].some(f=>!pics.includes(f)&&!pdfs.includes(f)&&(/^(image|audio|video)\//.test(f.type)||/\.(zip|gz|png|jpe?g|gif|webp|mp4|mov|mp3|wav|svg)$/i.test(f.name)))){setAttachError('This chat attaches text and code files, PDFs, and PNG, JPEG, GIF or WebP images. Other binary files are not supported here yet.');return;}
-      if([...list].some(f=>!pdfs.includes(f)&&f.size>2_000_000)){setAttachError('Choose smaller text files. Each attachment can contain up to 60,000 characters.');return;}
-      if(pdfs.some(f=>f.size>PDF_BYTES)){setAttachError('Choose a smaller PDF (up to 10 MB).');return;}
+      if([...list].some(f=>!pics.includes(f)&&!pdfs.includes(f)&&(/^(image|audio|video)\//.test(f.type)||/\.(zip|gz|png|jpe?g|gif|webp|mp4|mov|mp3|wav|svg)$/i.test(f.name)))){setAttachError(tr('chat-view.thisChatAttachesTextAndCode'));return;}
+      if([...list].some(f=>!pdfs.includes(f)&&f.size>2_000_000)){setAttachError(tr('chat-view.chooseSmallerTextFiles'));return;}
+      if(pdfs.some(f=>f.size>PDF_BYTES)){setAttachError(tr('chat-view.chooseASmallerPdf'));return;}
       const pdfErrors:string[]=[];
       const read = await Promise.all(pdfs.map(async f => { if(!client){pdfErrors.push(`${f.name}: PDFs need the desktop app.`);return null;} const r = await readPdf(client, f); if('text' in r)return { name: f.name, text: r.text }; pdfErrors.push(`${f.name}: ${PDF_UNREADABLE[r.reason] ?? PDF_UNREADABLE.unreadable}`); return null; }));
       const files = [...read.filter((x): x is { name: string; text: string } => !!x), ...await Promise.all([...list].filter(f=>!pics.includes(f)&&!pdfs.includes(f)).map(async f => ({ name: f.name, text: await f.text() })))];
       // CH3: the files that can be read are added; each one that cannot shows its reason in a red chip.
       const errors = [...pdfErrors, ...files.map(f => controller.attach([f])).filter((e): e is string => !!e)];
       setAttachError(errors.length ? errors.join(' · ') : null);
-    } catch { setAttachError('The file could not be read.'); }
+    } catch { setAttachError(tr('chat-view.theFileCouldNotBeRead')); }
     if (picker.current) picker.current.value = '';
   };
   // CHAT-PRO-02 I / CHAT-MENTION-01: "@" at the start of a word suggests agents, then departments
@@ -297,7 +313,7 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
   const startedNow = !!lastReply && turnSessions(lastReply.parts).some(x => !s.conversations.some(c => c.id === x.id));
   useEffect(() => { if (!sessionsWorking && !startedNow) return; const t = setInterval(() => void controller.refreshList(), 5000); return () => clearInterval(t); }, [sessionsWorking, startedNow, controller]);
   const convAgentId = activeConv?.agentId ?? null;
-  const nameOf = (id: string | null | undefined) => (id ? s.agents.find(a => a.id === id)?.name : s.agents.find(a => a.primary)?.name) ?? 'Main agent';
+  const nameOf = (id: string | null | undefined) => (id ? s.agents.find(a => a.id === id)?.name : s.agents.find(a => a.primary)?.name) ?? tr('chat-view.mainAgent');
   const departmentOf = (id?: string | null) => (id ? s.agents.find(a => a.id === id) : s.agents.find(a => a.primary))?.department;
   const convAgentName = nameOf(convAgentId);
   const empty = s.turns.length === 0 && s.threadPhase !== 'loading';
@@ -434,7 +450,8 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
   };
   // The agent's face beside the conversation (GenVR avatar frame); remembered on this device.
   const folderProject = project?.folder ? project.id : null;
-  useEffect(() => { panes?.setProject(folderProject); }, [panes, folderProject]);
+  // TEAM-AUTO-CARDS: Changes and Files of an open chat read the folder its agents work in (its task branch).
+  useEffect(() => { panes?.setProject(folderProject, s.activeId); }, [panes, folderProject, s.activeId]);
   // CHAT-TASKS-01 (CH14): Details · Tasks · Changes · Files (D3). The Tasks tab shows what waits (badge) and gets a dot
   // when work runs while another tab is open (D1: it never switches by itself).
   const tasks = tasksOfTurns(s.turns, id => nameOf(id ?? convAgentId), activeConv?.waiting ?? 0);
@@ -448,11 +465,28 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
     setFollowing(false); setFlash(id);
   };
   // Also running in this chat: the sessions it started that work now (Open, Stop).
-  const runningHere = s.turns.flatMap(t => (t.role === 'assistant' ? turnSessions(t.parts) : [])).filter(x => (s.conversations.find(c => c.id === x.id) as { running?: boolean } | undefined)?.running)
-    .map(x => ({ id: x.id, name: x.title, about: `session started here${x.agentId ? ` · ${nameOf(x.agentId)}` : ''}`, onOpen: () => void controller.open(x.id), onStop: () => void controller.stopChat(x.id) }));
   const tasksOpen = pane === 'tasks';
   const tasksRev = `${s.activeId}:${s.turns.length}:${lastReply?.status ?? ''}`;
-  useEffect(() => { if (!tasksOpen || !client || !s.activeId || !owner) { setChildTasks([]); return; } let live = true; void sessionTasks(client, s.activeId, id => nameOf(id)).then(t => { if (live) setChildTasks(t); }); return () => { live = false; }; }, [tasksOpen, tasksRev]);
+  // CHAT-BG-01 (CH15): Running now = everything this chat has working (its reply, sessions it started, card runs,
+  // coding apps), read from the server with the Runs gates; read again every few seconds while something runs.
+  const [work, setWork] = useState<{ running: ChatRunningRow[]; ended: { finished: number; failed: number } }>({ running: [], ended: { finished: 0, failed: 0 } });
+  const [workTick, setWorkTick] = useState(0);
+  useEffect(() => { if (!tasksOpen || !client || !s.activeId || !owner) { setChildTasks([]); setWork({ running: [], ended: { finished: 0, failed: 0 } }); return; } let live = true;
+    void sessionTasks(client, s.activeId, id => nameOf(id)).then(w => { if (live) { setChildTasks(w.tasks); setWork({ running: w.running, ended: w.ended }); } }); return () => { live = false; }; }, [tasksOpen, tasksRev, workTick]);
+  useEffect(() => { if (!tasksOpen || !work.running.length) return; const t = setInterval(() => { if (document.visibilityState !== 'hidden') setWorkTick(n => n + 1); }, 5000); return () => clearInterval(t); }, [tasksOpen, work.running.length]);
+  const stopRun = async (id: string) => { if (!client) return; await client.request({ method: 'POST', path: `/api/runs/item/${encodeURIComponent(id)}/stop` } as never).catch(() => null); setWorkTick(n => n + 1); };
+  const runningHere = owner && client ? work.running.map(r => {
+    const elsewhere = !!r.sessionId && r.sessionId !== s.activeId;
+    const who = r.agentName ?? r.app ?? productName;
+    const about = r.card ? tr('chat-view.runningBoardCard', { title: r.title }) : r.kind === 'code' ? r.title : elsewhere ? tr('chat-view.runningSession', { title: r.title }) : tr('chat-view.runningReplyHere');
+    const icon: UiIconName | undefined = r.card ? 'board' : r.kind === 'code' ? 'code' : elsewhere ? 'sub-agent' : undefined;
+    return { id: r.id, name: who, about, icon, onOpen: elsewhere ? () => void controller.open(r.sessionId!) : undefined, onStop: () => void stopRun(r.id) };
+  }) : s.turns.flatMap(t => (t.role === 'assistant' ? turnSessions(t.parts) : [])).filter(x => (s.conversations.find(c => c.id === x.id) as { running?: boolean } | undefined)?.running)
+    .map(x => ({ id: x.id, name: x.title, about: `session started here${x.agentId ? ` · ${nameOf(x.agentId)}` : ''}`, onOpen: () => void controller.open(x.id), onStop: () => void controller.stopChat(x.id) }));
+  const endedHere = owner ? { ...work.ended, onOpen: onOpenRuns && s.activeId ? () => onOpenRuns({ id: s.activeId!, title: activeConv?.title ?? '' }) : undefined } : undefined;
+  // MEM-SIDE-01 (CH15): memory work of this chat in the Tasks tab — notes saved from it, notes that wait for the owner.
+  const memoryHere = owner && mem ? { learned: mem.memories.filter(m => m.status === 'saved').length,
+    waiting: mem.memories.filter(m => m.kind === 'proposed' && m.status === 'pending').map(m => ({ id: m.id, text: m.text })), onCheck: onOpenMemoryPage } : undefined;
   // ui_open_panel (an agent shows the owner a tab): once per call, only while the reply runs (never from history).
   const shownPanels = useRef(new Set<string>());
   useEffect(() => {
@@ -475,16 +509,16 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
       if (!done) continue;
       appliedSeen.current.add(seen);
       avatarChanged(done.agentId);
-      setAvatarToast({ id: Date.now(), text: 'Avatar changed', undo: true, then: () => {
+      setAvatarToast({ id: Date.now(), text: tr('chat-view.avatarChanged'), undo: true, then: () => {
         void client.request({ method: 'POST', path: `/api/agents/${encodeURIComponent(done.agentId)}/avatar`, body: done.previous ? { action: 'use', version: done.previous } : { action: 'remove' } } as never)
           .then(r => { if (r.status === 200) avatarChanged(done.agentId); }).catch(() => undefined);
       } });
     }
   }, [lastReply]);
   const paneButtons: { name: PaneName; icon: UiIconName; label: string; badge?: number; dot?: boolean }[] = [
-    { name: 'details', icon: 'info', label: 'Details' },
-    { name: 'tasks', icon: 'list', label: 'Tasks', badge: activeConv?.waiting || undefined, dot: pane !== 'tasks' && tasksBusy },
-    ...(panes ? [{ name: 'changes' as const, icon: 'diff' as const, label: 'Changes' }, { name: 'files' as const, icon: 'folder' as const, label: 'Files' }] : []),
+    { name: 'details', icon: 'info', label: tr('chat-view.details') },
+    { name: 'tasks', icon: 'list', label: tr('chat-view.tasks'), badge: activeConv?.waiting || undefined, dot: pane !== 'tasks' && tasksBusy },
+    ...(panes ? [{ name: 'changes' as const, icon: 'diff' as const, label: tr('chat-view.changes') }, { name: 'files' as const, icon: 'folder' as const, label: tr('chat-view.files') }] : []),
   ];
   const previewFile=s.attachments.find(f=>f.name===attachmentPreview);
   // CHAT-BUILD-01 follow-up (CH5): ⋯ "More for this chat" — the rest of the chat's actions live here.
@@ -503,27 +537,27 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
   const canMeet = !phone && !compact && mode === 'live' && !!client && client.getSnapshot().user?.role === 'owner';
   meetingAllowed.current = canMeet;
   // MEETING-JOIN-01: one click starts the meeting with the main agent; invitations are on the People panel.
-  const meetingItem: MenuItem = { label: 'Start meeting', icon: 'users', shortcut: '⇧⌘M', run: () => setMeetingCreate(n => n + 1) };
+  const meetingItem: MenuItem = { label: tr('chat-view.startMeeting'), icon: 'users', shortcut: '⇧⌘M', run: () => setMeetingCreate(n => n + 1) };
   const moreItems = (): MenuItem[] => {
     if (!s.activeId || !activeConv) return canMeet ? [meetingItem] : [];
     const id = s.activeId;
     const all: MenuItem[] = [
-      { label: 'Rename', icon: 'pencil', run: () => setChatSheet('rename') },
-      { label: activeConv.pinned ? 'Unpin' : 'Pin', icon: 'pin', shortcut: '⌘P', run: () => void controller.pin(id, !activeConv.pinned) },
+      { label: tr('chat-view.rename'), icon: 'pencil', run: () => setChatSheet('rename') },
+      { label: activeConv.pinned ? tr('chat-view.unpin') : tr('chat-view.pin'), icon: 'pin', shortcut: '⌘P', run: () => void controller.pin(id, !activeConv.pinned) },
       'sep',
       ...(canMeet ? [meetingItem] : []),
-      { label: 'Open in a new window', icon: 'open', shortcut: '⌘O', run: () => openChatWindow(id) },
-      ...(onOpenCode ? [{label:'Open in Code',icon:'code' as const,run:()=>void openChatCode()}] : []),
-      { label: 'Continue in another folder…', icon: 'folder', run: () => setChatSheet('continue') },
-      { label: 'Export…', icon: 'download', shortcut: '⇧⌘S', run: () => setExportKey(Date.now()) },
-      ...(canRemember ? [{ label: 'Remember the whole chat', icon: 'brain' as const, disabled: !s.turns.some(t => t.role === 'assistant' && t.status === 'complete'), run: rememberAll }] : []),
+      { label: tr('chat-view.openInANewWindow'), icon: 'open', shortcut: '⌘O', run: () => openChatWindow(id) },
+      ...(onOpenCode ? [{label:tr('chat-view.openInCode'),icon:'code' as const,run:()=>void openChatCode()}] : []),
+      { label: tr('chat-view.continueInAnotherFolder'), icon: 'folder', run: () => setChatSheet('continue') },
+      { label: tr('chat-view.export'), icon: 'download', shortcut: '⇧⌘S', run: () => setExportKey(Date.now()) },
+      ...(canRemember ? [{ label: tr('chat-view.rememberTheWholeChat'), icon: 'brain' as const, disabled: !s.turns.some(t => t.role === 'assistant' && t.status === 'complete'), run: rememberAll }] : []),
       'sep',
-      { label: 'Delete…', icon: 'trash', danger: true, shortcut: '⌥⌘⌫', run: () => setChatSheet('delete') },
+      { label: tr('chat-view.delete'), icon: 'trash', danger: true, shortcut: '⌥⌘⌫', run: () => setChatSheet('delete') },
     ];
     // Phone board P18: no windows, Code, avatar or folder picker on the phone; Add to board moves here from the title bar.
     if (!phone) return all;
     const kept = all.filter(i => i === 'sep' || !PHONE_OFF.test(i.label));
-    return canBoard ? [...kept.slice(0, -2), { label: 'Add to board', icon: 'board', run: () => openCardForm() }, ...kept.slice(-2)] : kept;
+    return canBoard ? [...kept.slice(0, -2), { label: tr('chat-view.addToBoard'), icon: 'board', run: () => openCardForm() }, ...kept.slice(-2)] : kept;
   };
   useEffect(() => {
     if (!active) return;
@@ -556,13 +590,13 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
   const runInTerminal = (command: string) => {
     if (!owner || !terminal) return;
     const line = terminalLine(command);
-    if (!line) { say('This command has several lines; copy it instead.'); return; }
+    if (!line) { say(tr('chat-view.thisCommandHasSeveralLines')); return; }
     setTermOpen(true);
     // Typed into your own Terminal beside the chat; nothing runs until you press Enter.
     let tries = 0;
     const put = () => { const st = terminal.tabs.getSnapshot(); const tab = st.tabs.find(t => t.key === st.active) ?? st.tabs[0];
       if (tab && tab.terminal.getSnapshot().phase === 'open') { tab.terminal.write(line); return; }
-      if (++tries < 40) setTimeout(put, 150); else say('The Terminal did not open; copy the command instead.'); };
+      if (++tries < 40) setTimeout(put, 150); else say(tr('chat-view.theTerminalDidNotOpen')); };
     setTimeout(put, 150);
   };
   // A coding app that is not signed in: its own sign-in command (the same one setup uses) runs in a new Terminal tab.
@@ -571,9 +605,9 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
     let tools: { id: string; name: string; installed: boolean; signIn: string }[] = [];
     try { const r = await client.request({ method: 'GET', path: '/api/first-run/tools' } as never); if (r.status === 200) tools = (r.body as { tools?: typeof tools }).tools ?? []; } catch { /* handled below */ }
     const tool = tools.find(t => t.installed && notice.startsWith(t.name)) ?? tools.find(t => t.installed && notice.includes(t.name));
-    if (!tool?.signIn) { say('Open Settings › Models to sign in to this coding app.'); return; }
+    if (!tool?.signIn) { say(tr('chat-view.openSettingsModelsToSignIn')); return; }
     const tab = terminal.tabs.add();
-    if (!tab) { say('Close a Terminal tab first, then try again.'); return; }
+    if (!tab) { say(tr('chat-view.closeATerminalTabFirst')); return; }
     setTermOpen(true);
     // Typed once the shell has printed its prompt, then run: the owner asked for it with the button.
     let typed = false;
@@ -585,7 +619,7 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
     const previous = terminal.tabs.getSnapshot().tabs.find(t => t.commandKey === key);
     if (start && previous?.terminal.getSnapshot().phase === 'exited' && previous.terminal.getSnapshot().exitCode !== undefined) terminal.tabs.close(previous.key);
     const tab = terminal.tabs.getSnapshot().tabs.find(t => t.commandKey === key) ?? (start ? terminal.tabs.command(key, command, folderProject) : null);
-    if (!tab) { if (start) say('Close a Terminal tab before running another command.'); return null; }
+    if (!tab) { if (start) say(tr('chat-view.closeATerminalTabBeforeRunning')); return null; }
     return { terminal: tab.terminal, prefs: terminal.prefs, show: () => { terminal.tabs.select(tab.key); setTermOpen(true); } };
   };
   const mdActions = { ...(folder ? { openFile: (rel: string) => openBeside(rel) } : {}), ...(folder && client ? { openInCode: (rel: string) => void openInCodeFile(client, joinPath(folder, rel), null, say) } : {}),
@@ -594,6 +628,16 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
   // APPROVAL-CALM-01 (CH16 D1): what waits for you shows above the message box, one calm box at a time (1 of N).
   const [dockEl, setDockEl] = useState<HTMLElement | null>(null);
   const approvalDock = useApprovalDock(dockEl);
+  // APPROVAL-IN-CHAT-01: what the sessions this chat started wait for shows in this chat's box too (with that agent's name).
+  const family = useMemo(() => familyOf(s.activeId, s.conversations as readonly { id: string; parentId?: string }[]), [s.activeId, s.conversations]);
+  const familyWaiting = s.conversations.filter(c => family.has(c.id)).map(c => `${c.id}:${(c as { waiting?: number }).waiting ?? 0}`).join(',');
+  const [sessionAsks, setSessionAsks] = useState<ReturnType<typeof familyAsks>>([]);
+  useEffect(() => {
+    if (!client || !owner || !/:[1-9]/.test(familyWaiting)) { setSessionAsks([]); return; }
+    let live = true;
+    void client.request({ method: 'GET', path: '/api/approvals?status=pending' } as never).then(r => { if (live && r.status === 200) setSessionAsks(familyAsks(r.body, family)); }, () => {});
+    return () => { live = false; };
+  }, [client, owner, familyWaiting]);
   // CHAT-FOLDER-ASK-01 (CH15a): folder asks that wait in the dock, for the waiting row in Details › Place.
   const folderAsks = s.turns.flatMap(t => t.parts.flatMap(p => (p.kind === 'tools' ? p.calls : []))).filter(c => c.name === 'chat_add_folder' && c.approvalId && approvalDock.ids.includes(c.approvalId))
     .flatMap(c => { const f = folderOfAsk((() => { try { return JSON.parse(c.input); } catch { return null; } })()); return f ? [{ id: c.approvalId!, path: f.path, who: nameOf(convAgentId) }] : []; });
@@ -618,76 +662,78 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
   <div className="chat-screen" onDragOver={e=>{if(e.dataTransfer.types.includes('Files'))e.preventDefault();}} onDrop={e=>{if(e.dataTransfer.files.length){e.preventDefault();void onFiles(e.dataTransfer.files);}}}>
     {/* START-SCREEN: ambient ASCII embers fill the whole chat screen (behind the composer), so the fire rises from the window's bottom edge; fades while typing. */}
     {empty && !compact && <EmberBackdrop dim={!!s.draft}/>}
-    {browserSide&&<div className="code-chat-heading browser-chat-heading"><span className="browser-chat-title"><strong>{activeConv?.title||'New chat'}</strong><button type="button" className="browser-chat-page" aria-pressed={browserSide.attach} title={browserSide.attach?'This page goes with your message. Click to leave it out.':'Click to send this page with your message.'} onClick={()=>browserSide.onAttach(!browserSide.attach)}><UiIcon name="globe" size={11}/><span>{browserSide.attach?'This page':'Page left out'}{browserSide.pageTitle?` · ${browserSide.pageTitle}`:''}</span></button></span>
-      <button type="button" className="tool" aria-label="Open another chat" title="Open another chat (⌘O)" aria-haspopup="menu" onClick={e=>moreMenu.at(e,s.conversations.filter(c=>!c.archived).slice(0,14).map(c=>({label:c.title||'Untitled chat',icon:'message' as const,checked:c.id===s.activeId,run:()=>void controller.open(c.id)})))}><UiIcon name="message" size={14}/></button>
-      <button type="button" className="tool" aria-label="New chat here" title="New chat here" onClick={browserSide.onNewChat}><UiIcon name="plus" size={14}/></button>
-      <button type="button" className="tool" aria-label="Close chat" title="Close chat (⌘J)" onClick={browserSide.onClose}><UiIcon name="close" size={13}/></button></div>}
-    {embeddedCode&&<div className="code-chat-heading"><strong>{activeConv?.title||'Chat'}</strong><button type="button" className="tool" aria-label={codeExpanded?'Narrow chat':'Expand chat'} aria-expanded={codeExpanded} title={codeExpanded?'Narrow chat':'Expand chat'} onClick={()=>setCodeExpanded(v=>!v)}><UiIcon name="expand" size={14}/></button></div>}
+    {browserSide&&<div className="code-chat-heading browser-chat-heading"><span className="browser-chat-title"><strong>{activeConv?.title||tr('chat-view.newChat')}</strong><button type="button" className="browser-chat-page" aria-pressed={browserSide.attach} title={browserSide.attach?tr('chat-view.thisPageGoesWithYour'):tr('chat-view.clickToSendThisPage')} onClick={()=>browserSide.onAttach(!browserSide.attach)}><UiIcon name="globe" size={11}/><span>{browserSide.attach?tr('chat-view.thisPage'):tr('chat-view.pageLeftOut')}{browserSide.pageTitle?` · ${browserSide.pageTitle}`:''}</span></button></span>
+      <button type="button" className="tool" aria-label={tr('chat-view.openAnotherChat')} title={tr('chat-view.openAnotherChatO')} aria-haspopup="menu" onClick={e=>moreMenu.at(e,s.conversations.filter(c=>!c.archived).slice(0,14).map(c=>({label:c.title||tr('chat-view.untitledChat'),icon:'message' as const,checked:c.id===s.activeId,run:()=>void controller.open(c.id)})))}><UiIcon name="message" size={14}/></button>
+      <button type="button" className="tool" aria-label={tr('chat-view.newChatHere')} title={tr('chat-view.newChatHere')} onClick={browserSide.onNewChat}><UiIcon name="plus" size={14}/></button>
+      <button type="button" className="tool" aria-label={tr('chat-view.closeChat')} title={tr('chat-view.closeChatJ')} onClick={browserSide.onClose}><UiIcon name="close" size={13}/></button></div>}
+    {embeddedCode&&<div className="code-chat-heading"><strong>{activeConv?.title||tr('chat-view.chat')}</strong><button type="button" className="tool" aria-label={codeExpanded?tr('chat-view.narrowChat'):tr('chat-view.expandChat')} aria-expanded={codeExpanded} title={codeExpanded?tr('chat-view.narrowChat'):tr('chat-view.expandChat')} onClick={()=>setCodeExpanded(v=>!v)}><UiIcon name="expand" size={14}/></button></div>}
     {/* CH1: the chat's tools sit in the window's title bar (Terminal · Add to board · ⋯ · side panel); no second bar. */}
-    {active && titleSlot && createPortal(<span className="chat-title-tools" role="toolbar" aria-label="This chat"><ComputerExecutionBadge sessionId={s.activeId}/>{client&&s.activeId&&owner&&<ComputerTaskRequest client={client} conversationId={s.activeId}/>}
+    {active && titleSlot && createPortal(<span className="chat-title-tools" role="toolbar" aria-label={tr('chat-view.thisChat')}><ComputerExecutionBadge sessionId={s.activeId}/>{client&&s.activeId&&owner&&<ComputerTaskRequest client={client} conversationId={s.activeId}/>}
       {!phone && pane === null && s.activeId && s.turns.length > 0 && <TitleFaces names={chatPeople(s.turns, convAgentId, nameOf)} onOpen={() => openPart('team')}/>}
       {client && s.activeId && s.threadPhase !== 'loading' && <ExportMenu key={s.activeId} client={client} conversationId={s.activeId} disabled={running} openKey={exportKey} bare/>}
-      {terminal && owner && <button type="button" className="tool" aria-pressed={termOpen} aria-label="Terminal" title={termOpen ? 'Hide the terminal (⌃`)' : 'Terminal (⌃`)'} onClick={() => { if (phone) { setTermOpen(true); setMaximized(true); } else setTermOpen(v => !v); }}><UiIcon name="terminal" size={15}/></button>}
-      {onOpenCode && !phone && <button type="button" className="tool" aria-label="Open in Code" title="Open this project in Code" onClick={()=>void openChatCode()}><UiIcon name="code" size={15}/></button>}
-      {canBoard && !phone && <button type="button" className="tool chat-to-board" onClick={() => cardForm ? setCardForm(null) : openCardForm()} aria-pressed={!!cardForm} aria-label="Add to board" title="Add to board (⌘B)">
+      {terminal && owner && <button type="button" className="tool" aria-pressed={termOpen} aria-label={tr('chat-view.terminal')} title={termOpen ? tr('chat-view.hideTheTerminal') : 'Terminal (⌃`)'} onClick={() => { if (phone) { setTermOpen(true); setMaximized(true); } else setTermOpen(v => !v); }}><UiIcon name="terminal" size={15}/></button>}
+      {onOpenCode && !phone && <button type="button" className="tool" aria-label={tr('chat-view.openInCode')} title={tr('chat-view.openThisProjectInCode')} onClick={()=>void openChatCode()}><UiIcon name="code" size={15}/></button>}
+      {canBoard && !phone && <button type="button" className="tool chat-to-board" onClick={() => cardForm ? setCardForm(null) : openCardForm()} aria-pressed={!!cardForm} aria-label={tr('chat-view.addToBoard')} title={tr('chat-view.addToBoardB')}>
         <UiIcon name="board" size={15}/></button>}
       {/* MEETING-JOIN-01 (Mohamed): a clear, labelled button, not only inside ⋯. Hidden while a meeting is on (its bar is there). */}
-      {canMeet && !meetingMeta && <button type="button" className="chat-start-meeting" aria-label="Start meeting" title="Start a meeting with the main agent (⇧⌘M)" onClick={() => setMeetingCreate(n => n + 1)}><UiIcon name="users" size={14}/><span>Meeting</span></button>}
-      {((s.activeId && activeConv) || canMeet) && <button type="button" className="tool chat-more" aria-label="More for this chat" title="Start meeting · Rename · Pin · Export · Remember the whole chat · Delete…" aria-haspopup="menu"
+      {canMeet && !meetingMeta && <button type="button" className="chat-start-meeting" aria-label={tr('chat-view.startMeeting')} title={tr('chat-view.startAMeetingWithThe')} onClick={() => setMeetingCreate(n => n + 1)}><UiIcon name="users" size={14}/><span>{tr('chat-view.meeting')}</span></button>}
+      {((s.activeId && activeConv) || canMeet) && <button type="button" className="tool chat-more" aria-label={tr('chat-view.moreForThisChat')} title={tr('chat-view.startMeetingRenamePinExport')} aria-haspopup="menu"
         onClick={e => moreMenu.at(e, moreItems())}><UiIcon name="more" size={15}/></button>}
-      <button type="button" className="tool" aria-pressed={pane !== null} aria-label={pane !== null ? 'Hide the side panel' : 'Show the side panel'} title={pane !== null ? 'Hide the side panel (⌥⌘I)' : 'Show the side panel (⌥⌘I)'}
-        onClick={() => setPane(p => p === null ? 'details' : null)}><UiIcon name="inspector" size={15}/>{pane === null && (activeConv?.waiting ?? 0) > 0 && <span className="pane-dot" data-tone="needs" aria-label="Something waits for you"/>}</button>
+      <button type="button" className="tool" aria-pressed={pane !== null} aria-label={pane !== null ? tr('chat-view.hideTheSidePanel') : tr('chat-view.showTheSidePanel')} title={pane !== null ? tr('chat-view.hideTheSidePanelI') : tr('chat-view.showTheSidePanelI')}
+        onClick={() => setPane(p => p === null ? 'details' : null)}><UiIcon name="inspector" size={15}/>{pane === null && (activeConv?.waiting ?? 0) > 0 && <span className="pane-dot" data-tone="needs" aria-label={tr('chat-view.somethingWaitsForYou')}/>}</button>
     </span>, titleSlot)}
     {phone && mode === 'live' && client && <PhoneMeetingBar client={client} controller={controller} active={active}/>}
     {!phone && !compact && mode === 'live' && client && client.getSnapshot().user?.role === 'owner' && <Meetings key={s.activeId ?? 'new'} client={client} controller={controller} active={active} onMeetingChanged={setMeetingMeta} createRequest={meetingCreate} onStarted={() => setPane('people')} onOpenPeople={() => setPane('people')} callTarget={meetingStage} onCallChanged={setMeetingCall} onOpenCard={onOpenCard}/>}
     <MeetingPanels active={meetingCall} onStage={setMeetingStage}>
     {outsideNotice && <div className="outside-notice" role="status"><UiIcon name="shield" size={16}/>
-        <span><b>{outsideNotice.project.name} is someone else’s repository</b>{outsideNotice.remote ? ` (${outsideNotice.remote.host}/${outsideNotice.remote.owner})` : ''}. Girru reads its files as data only and keeps it on Outside projects. Trust it if it is yours.</span>
-        <button type="button" onClick={() => void trust?.set(outsideNotice.project.id, false)}>Trust it</button>
-        <IconButton icon="close" label="OK, keep it outside" onClick={() => void trust?.set(outsideNotice.project.id, true)}/></div>}
-    <div className="chat-thread" ref={thread} onScroll={onScroll} aria-label="Conversation">
-      {s.threadPhase === 'loading' && <div className="chat-opening" role="status"><p className="chat-opening-head"><ChatOrb state="load"/>Loading the chat…</p><div className="sk" style={{ inlineSize: '70%' }}/><div className="sk" style={{ inlineSize: '90%' }}/><div className="sk" style={{ inlineSize: '55%' }}/></div>}
+        <span><b>{trn('chat-view.isSomeoneElseSRepository', { name: outsideNotice.project.name })}</b>{outsideNotice.remote ? ` (${outsideNotice.remote.host}/${outsideNotice.remote.owner})` : ''}{tr('chat-view.girruReadsItsFilesAs')}</span>
+        <button type="button" onClick={() => void trust?.set(outsideNotice.project.id, false)}>{tr('chat-view.trustIt')}</button>
+        <IconButton icon="close" label={tr('chat-view.okKeepItOutside')} onClick={() => void trust?.set(outsideNotice.project.id, true)}/></div>}
+    <div className="chat-thread" ref={thread} onScroll={onScroll} aria-label={tr('chat-view.conversation')}>
+      {s.threadPhase === 'loading' && <div className="chat-opening" role="status"><p className="chat-opening-head"><ChatOrb state="load"/>{tr('chat-view.loadingTheChat')}</p><div className="sk" style={{ inlineSize: '70%' }}/><div className="sk" style={{ inlineSize: '90%' }}/><div className="sk" style={{ inlineSize: '55%' }}/></div>}
       {empty ? <div className="chat-empty">
         {/* CHAT-BUILD-01 stage 3 (CH5): one sentence and three ideas. */}
         <span className="chat-empty-tile" aria-hidden="true"><UiIcon name="message" size={22}/></span>
-        {meetingChips.length > 0 ? <><h2 className="chat-wordmark">The meeting has started</h2>
-          <p className="chat-tagline">Talk to the main agent: say what you want to decide, and who should join.</p>
-          <div className="meeting-chips" role="group" aria-label="Suggestions">{meetingChips.map(c => <button key={c.label} type="button" onClick={() => c.send ? void controller.send(c.send) : (setPane('people'), setInviteRequest(r => ({ n: r.n + 1, scope: 'departments' })))}>{c.label}</button>)}</div>
-        </> : <><h2 className="chat-wordmark">{browserSide?'Ask about this page':embeddedCode?'What are we working on?':'What should the team do?'}</h2>
+        {meetingChips.length > 0 ? <><h2 className="chat-wordmark">{tr('chat-view.theMeetingHasStarted')}</h2>
+          <p className="chat-tagline">{tr('chat-view.talkToTheMainAgent')}</p>
+          <div className="meeting-chips" role="group" aria-label={tr('chat-view.suggestions')}>{meetingChips.map(c => <button key={c.label} type="button" onClick={() => c.send ? void controller.send(c.send) : (setPane('people'), setInviteRequest(r => ({ n: r.n + 1, scope: 'departments' })))}>{c.label}</button>)}</div>
+        </> : <><h2 className="chat-wordmark">{browserSide?tr('chat-view.askAboutThisPage'):embeddedCode?tr('chat-view.whatAreWeWorkingOn'):tr('chat-view.whatShouldTheTeamDo')}</h2>
         <p className="chat-tagline">{mode === 'mock'
-          ? 'Offline practice: replies are fictional and nothing leaves this page.'
-          : browserSide ? 'Ask a question, or ask an agent to do something on this page.' : embeddedCode ? 'Ask about this project, review changes, or work with your agent.' : 'Write it the way you would tell a person. The team picks who does what.'}</p></>}
+          ? tr('chat-view.offlinePracticeRepliesAreFictional')
+          : browserSide ? tr('chat-view.askAQuestionOrAsk') : embeddedCode ? tr('chat-view.askAboutThisProjectReview') : tr('chat-view.writeItTheWayYou')}</p></>}
         {/* CH5 first run: nothing on this computer can answer yet (no local model, no key, no signed-in coding app). */}
         {mode === 'live' && owner && s.modelsLoaded && s.models.length === 0 && onSetUpModel && <div className="first-run-card" role="note">
           <UiIcon name="cpu" size={20}/>
-          <b>Your team needs a model to think with</b>
-          <span>Girru found no model on this computer yet. Sign in to Claude Code or Codex, or set up a free local model.</span>
-          <span className="first-run-actions"><button type="button" className="primary" onClick={onSetUpModel}>Use a coding app…</button>
-            <button type="button" className="ghost-action" onClick={onSetUpModel}>Local model…</button></span>
+          <b>{tr('chat-view.yourTeamNeedsAModel')}</b>
+          <span>{tr('chat-view.girruFoundNoModelOn')}</span>
+          <span className="first-run-actions"><button type="button" className="primary" onClick={onSetUpModel}>{tr('chat-view.useACodingApp')}</button>
+            <button type="button" className="ghost-action" onClick={onSetUpModel}>{tr('chat-view.localModel')}</button></span>
         </div>}
       </div> : <div className="chat-column" role="log" aria-live="polite" aria-relevant="additions">
         {activeConv?.parentId && <StartedByLine parentId={activeConv.parentId} parentTitle={s.conversations.find(c => c.id === activeConv.parentId)?.title ?? undefined}/>}
-        {s.hasEarlier && <button type="button" className="ghost-action chat-earlier" disabled={s.loadingEarlier} onClick={() => void controller.loadEarlier()}>{s.loadingEarlier ? 'Loading earlier messages…' : 'Show earlier messages'}</button>}
+        {s.hasEarlier && <button type="button" className="ghost-action chat-earlier" disabled={s.loadingEarlier} onClick={() => void controller.loadEarlier()}>{s.loadingEarlier ? tr('chat-view.loadingEarlierMessages') : tr('chat-view.showEarlierMessages')}</button>}
         {s.turns.map((t, i) => t.role === 'user' && t.content.startsWith(APPROVAL_CONTINUE)
-          ? <p key={t.key} className="moment-line"><UiIcon name="check" size={12}/>Decided. The agent carries on with the result.</p>
+          ? <p key={t.key} className="moment-line"><UiIcon name="check" size={12}/>{tr('chat-view.decidedTheAgentCarriesOn')}</p>
+          : t.role === 'user' && t.runId?.startsWith('auto-')
+          ? <AutoLine key={t.key} turn={t}/>
           : t.role === 'user'
           ? <UserMessage key={t.key} turn={t} tagNames={tagNames} highlight={flash === t.key} onKey={client ? setKeysOpen : undefined} onEdit={running ? undefined : text => { controller.edit(text); input.current?.focus(); }} onRemember={canRemember && messageRef(t) ? () => openRemember(t, t.content) : undefined}/>
-          : <AssistantTurn recovery={t.code === 'run_interrupted' && client && s.activeId ? <RecoveryApprovals key={`${s.activeId}:${client.getSnapshot().epoch}`} client={client} conversationId={s.activeId}/> : undefined} key={t.key} turn={t} highlight={flash === t.key} writer={nameOf(t.agentId ?? convAgentId)} writerDepartment={departmentOf(t.agentId ?? convAgentId)} writerRole={s.agents.find(a => a.id === (t.agentId ?? convAgentId))?.primary || (!(t.agentId ?? convAgentId) && s.agents.some(a => a.primary)) ? 'main agent' : undefined} last={i === s.turns.length - 1} onRetry={lastUser ? () => void controller.send(t.code === 'run_interrupted' ? 'Continue the interrupted work from the saved checkpoints. Review what is already done and inspect unknown outcomes before repeating any action. Ask me to approve each tool call.' : lastUser.content) : undefined}
+          : <AssistantTurn recovery={t.code === 'run_interrupted' && client && s.activeId ? <RecoveryApprovals key={`${s.activeId}:${client.getSnapshot().epoch}`} client={client} conversationId={s.activeId}/> : undefined} key={t.key} turn={t} highlight={flash === t.key} writer={nameOf(t.agentId ?? convAgentId)} writerDepartment={departmentOf(t.agentId ?? convAgentId)} writerRole={s.agents.find(a => a.id === (t.agentId ?? convAgentId))?.primary || (!(t.agentId ?? convAgentId) && s.agents.some(a => a.primary)) ? tr('chat-view.mainAgentLower') : undefined} last={i === s.turns.length - 1} onRetry={lastUser ? () => void controller.send(t.code === 'run_interrupted' ? 'Continue the interrupted work from the saved checkpoints. Review what is already done and inspect unknown outcomes before repeating any action. Ask me to approve each tool call.' : lastUser.content) : undefined}
             projectCard={owner && i === s.turns.length - 1 ? (a => <ProjectProposalCard controller={controller} ask={a}/>) : undefined}
             offerCard={owner && client && i === s.turns.length - 1 ? (o => <ComputerOfferCard client={client} offer={o} conversationId={s.activeId} onKeepHere={() => void controller.send('Keep it here: do this work on this computer.')}/>) : undefined}
-            onSuggest={owner && cardsCtl && s.activeId ? openCardForm : undefined} onRemember={canRemember && messageRef(t) ? text => openRemember(t, text) : undefined}
+            onSuggest={owner && cardsCtl && s.activeId ? openCardForm : undefined} onOpenCard={owner ? onOpenCard : undefined} onRemember={canRemember && messageRef(t) ? text => openRemember(t, text) : undefined}
             proposals={t.runId && memCtl ? <MemoryProposals controller={memCtl} items={byRun.get(t.runId) ?? []}/> : null} recall={recallCtl} onWrongPlace={moveCtl ? m => void moveCtl.open(m) : undefined}/>)}
         {moveCtl && <MoveDialog c={moveCtl} from="From a reply’s “wrong place”"/>}
         {owner && client && s.activeId && <ChatMemoryQuestions client={client} conversationId={s.activeId} active={active} refresh={repliesEnded} skip={shownInline} onOpen={onOpenMemoryQuestion} onChanged={onMemoryDecided}/>}
-        {s.starting && !s.turns.some(t => t.status === 'running') && <WorkingRow since={Date.now()} label="Starting"/>}
+        {s.starting && !s.turns.some(t => t.status === 'running') && <WorkingRow since={Date.now()} label={tr('chat-view.starting')}/>}
       </div>}
     </div>
     {client && keysOpen !== null && <SavedKeys client={client} owner={owner} highlight={keysOpen || undefined} onClose={() => setKeysOpen(null)}/>}
-    {below && !empty && <button type="button" className="chat-jump" onClick={jump} aria-label="Jump to the latest message"><UiIcon name="arrow-down" size={15}/></button>}
-    {previewFile&&<DocumentEditor title="Attached file" files={[{id:previewFile.name,name:previewFile.name,content:previewFile.text,readOnly:true}]} maxLength={60000} onChange={()=>{}} onClose={()=>setAttachmentPreview(null)}/>}
+    {below && !empty && <button type="button" className="chat-jump" onClick={jump} aria-label={tr('chat-view.jumpToTheLatestMessage')}><UiIcon name="arrow-down" size={15}/></button>}
+    {previewFile&&<DocumentEditor title={tr('chat-view.attachedFile')} files={[{id:previewFile.name,name:previewFile.name,content:previewFile.text,readOnly:true}]} maxLength={60000} onChange={()=>{}} onClose={()=>setAttachmentPreview(null)}/>}
     {shortcutsOpen && <KeysSheet onClose={() => setShortcutsOpen(false)}/>}
     {projectSheet && <ProjectSheet controller={controller} id={projectSheet.id} folder={projectSheet.folder} onClose={() => setProjectSheet(null)}/>}
-    {longDraft&&<DocumentEditor title="Message draft" files={[{id:'message',name:'message.md',content:s.draft}]} maxLength={100000} onChange={(_,text)=>controller.edit(text)} onClose={()=>setLongDraft(false)}/>}
+    {longDraft&&<DocumentEditor title={tr('chat-view.messageDraft')} files={[{id:'message',name:'message.md',content:s.draft}]} maxLength={100000} onChange={(_,text)=>controller.edit(text)} onClose={()=>setLongDraft(false)}/>}
     {/* CH13: while the "@" or "/" list is open the dock must not clip it (it scrolls otherwise). */}
     <div className="chat-dock" data-popup={(mentionShown && s.agents.length > 0) || slash.length > 0 || undefined}>
       {s.notice && <p className="chat-notice" role="status">{s.notice}</p>}
@@ -695,47 +741,48 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
       <ContextMenu menu={moreMenu.menu} onClose={moreMenu.close}/>
       {chatSheet === 'continue' && s.activeId && <ContinueElsewhere controller={controller} chatId={s.activeId} onDone={() => setChatSheet(null)}/>}
       {chatSheet === 'rename' && activeConv && <RenameSheet title={activeConv.title ?? ''} onClose={() => setChatSheet(null)} onSave={t => { void controller.rename(activeConv.id, t); setChatSheet(null); }}/>}
-      {chatSheet === 'delete' && activeConv && <Sheet title="Delete this chat?" onClose={() => setChatSheet(null)} actions={<>
-        <button type="button" autoFocus onClick={() => setChatSheet(null)}>Keep</button>
-        <button type="button" className="danger" onClick={() => { void controller.remove(activeConv.id); setChatSheet(null); }}>Delete</button></>}>
-        <p>“{activeConv.title || 'New chat'}” and its messages are deleted for good. To keep it out of the way instead, archive it from the sidebar.</p></Sheet>}
+      {chatSheet === 'delete' && activeConv && <Sheet title={tr('chat-view.deleteThisChat')} onClose={() => setChatSheet(null)} actions={<>
+        <button type="button" autoFocus onClick={() => setChatSheet(null)}>{tr('chat-view.keep')}</button>
+        <button type="button" className="danger" onClick={() => { void controller.remove(activeConv.id); setChatSheet(null); }}>{tr('chat-view.delete2')}</button></>}>
+        <p>“{activeConv.title || tr('chat-view.newChat')}{tr('chat-view.andItsMessagesAreDeleted')}</p></Sheet>}
       {remember && memCtl && <RememberForm key={remember.key} controller={memCtl} seed={remember} project={project?.name ?? null} agent={convAgentName} onClose={() => setRemember(null)}/>}
       {cardForm && cardsCtl && <ChatCardForm key={cardForm.key} controller={cardsCtl} seed={cardForm} agents={s.agents} onClose={() => setCardForm(null)}/>}
-      {catchingUp && <p className="chat-notice" role="status">Catching up…</p>}
-      {s.elsewhere && s.queue.length > 0 && !s.queuePaused && <p className="chat-notice" role="status">This chat is working in another window. Your message waits until it is done.</p>}
-      {s.queuePaused && s.queue.length > 0 && <p className="chat-notice" role="status">Stopped. The waiting {s.queue.length === 1 ? 'message stays' : 'messages stay'} here until you send {s.queue.length === 1 ? 'it' : 'them'}.</p>}
-      {s.queue.length > 0 && <ul className="chat-queue" aria-label="Waiting to send">
+      {catchingUp && <p className="chat-notice" role="status">{tr('chat-view.catchingUp')}</p>}
+      {s.elsewhere && s.queue.length > 0 && !s.queuePaused && <p className="chat-notice" role="status">{tr('chat-view.thisChatIsWorkingIn')}</p>}
+      {s.queuePaused && s.queue.length > 0 && <p className="chat-notice" role="status">{tr('chat-view.stoppedTheWaiting')} {s.queue.length === 1 ? tr('chat-view.messageStays') : tr('chat-view.messagesStay')} {tr('chat-view.hereUntilYouSend')} {s.queue.length === 1 ? 'it' : 'them'}.</p>}
+      {s.queue.length > 0 && <ul className="chat-queue" aria-label={tr('chat-view.waitingToSend')}>
         {s.queue.map((q, i) => <li key={q.key}>
-          <span className="chat-queue-n">{i === 0 ? 'Next' : `${i + 1}.`}</span>
+          <span className="chat-queue-n">{i === 0 ? tr('chat-view.next') : `${i + 1}.`}</span>
           <span className="chat-queue-text" dir="auto">{q.text}</span>
-          {s.queuePaused && !busy && <button type="button" className="ghost-action strong" onClick={() => controller.sendQueued(q.key)}>Send now</button>}
-          <button type="button" className="ghost-action" onClick={() => controller.editQueued(q.key)}>Edit</button>
-          <button type="button" className="ghost-action" aria-label="Remove from the queue" onClick={() => controller.removeQueued(q.key)}><UiIcon name="trash" size={13}/></button>
+          {s.queuePaused && !busy && <button type="button" className="ghost-action strong" onClick={() => controller.sendQueued(q.key)}>{tr('chat-view.sendNow')}</button>}
+          <button type="button" className="ghost-action" onClick={() => controller.editQueued(q.key)}>{tr('chat-view.edit')}</button>
+          <button type="button" className="ghost-action" aria-label={tr('chat-view.removeFromTheQueue')} onClick={() => controller.removeQueued(q.key)}><UiIcon name="trash" size={13}/></button>
         </li>)}
       </ul>}
+      {sessionAsks.map(a => <ApprovalCard key={`f${a.id}`} session={a.sessionId} call={{ id: `approval-${a.id}`, name: a.toolName, input: JSON.stringify({ by: a.agentId ?? '' }), running: false, approvalId: a.id }}/>)}
       <div className="approval-dock" ref={setDockEl}/>
       <form className="chat-composer" method="post" onSubmit={e => { e.preventDefault(); submit(); }}
         onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={e => { if (e.dataTransfer.files.length) { e.preventDefault(); void onFiles(e.dataTransfer.files); } }}>
-        <label htmlFor="chat-input" className="sr-only">Message</label>
+        <label htmlFor="chat-input" className="sr-only">{tr('chat-view.message')}</label>
         {/* CH3: files sit above the text, inside the box. */}
-        {(s.attachments.length > 0 || s.images.length > 0 || attachError) && <div className="chat-attachments" aria-label="Attached files">
+        {(s.attachments.length > 0 || s.images.length > 0 || attachError) && <div className="chat-attachments" aria-label={tr('chat-view.attachedFiles')}>
           {s.images.map(i => <span key={i.key} className="attach-chip image" dir="ltr"><img src={`data:${i.type};base64,${i.data}`} alt="" className="attach-thumb"/><span className="attach-name">{i.name}</span>
-            <button type="button" className="row-tool" aria-label={`Remove ${i.name}`} onClick={() => controller.detachImage(i.key)}><UiIcon name="close" size={11}/></button></span>)}
-          {s.attachments.map(f => <span key={f.name} className="attach-chip" dir="ltr"><button type="button" className="attachment-preview" title={`Read ${f.name}`} onClick={()=>setAttachmentPreview(f.name)}><UiIcon name="file" size={12}/>{f.name}</button><small>{Math.ceil(f.text.length / 1024)} KB</small>
-            <button type="button" className="row-tool" aria-label={`Remove ${f.name}`} onClick={() => controller.detach(f.name)}><UiIcon name="close" size={11}/></button></span>)}
+            <button type="button" className="row-tool" aria-label={tr('chat-view.remove', { name: String(i.name) })} onClick={() => controller.detachImage(i.key)}><UiIcon name="close" size={11}/></button></span>)}
+          {s.attachments.map(f => <span key={f.name} className="attach-chip" dir="ltr"><button type="button" className="attachment-preview" title={tr('chat-view.read', { name: String(f.name) })} onClick={()=>setAttachmentPreview(f.name)}><UiIcon name="file" size={12}/>{f.name}</button><small>{Math.ceil(f.text.length / 1024)} KB</small>
+            <button type="button" className="row-tool" aria-label={tr('chat-view.remove', { name: String(f.name) })} onClick={() => controller.detach(f.name)}><UiIcon name="close" size={11}/></button></span>)}
           {attachError && <span className="attach-chip bad" role="alert"><UiIcon name="alert" size={13}/><span className="attach-name">{attachError}</span></span>}
         </div>}
         {slash.length > 0 && <SlashList query={slashQuery!} index={pick} onPick={runSlash}/>}
         {mentionShown && s.agents.length > 0 && (mentionShown.title === 'none'
-          ? <div className="mention-list mention-empty" role="status"><b>No agent or department named “{mentionShown.typed}”</b><small>Keep typing, or remove letters to see the names again.</small></div>
-          : <ul className="mention-list" role="listbox" aria-label="Agents and departments">{suggestions.map((a, i) => <Fragment key={a.key}>
-          {i === 0 && <li role="presentation" className="mention-group">{mentionShown.title === 'closest' ? 'Closest names' : a.kind === 'agent' ? 'Agents' : 'Departments'}</li>}
-          {i > 0 && a.kind === 'department' && suggestions[i - 1].kind !== 'department' && mentionShown.title !== 'closest' && <li role="presentation" className="mention-group">Departments</li>}
-          <li role="option" aria-selected={i === Math.min(pick, suggestions.length - 1)}><button type="button" title={a.kind === 'department' ? (a.noHead ? `${a.name} has no head yet: ${a.head ?? 'its first agent'} answers` : `The head of ${a.name} answers`) : undefined} onMouseDown={e => { e.preventDefault(); choose(a.name); }}>
-            {a.kind === 'agent' ? <><AgentFace className="avatar" name={a.name} size={24}/>{a.name}<small className="mention-note">{a.department ? `${departmentName(a.department)}${a.head ? ' · head' : ''}` : a.primary ? 'Main agent' : 'No department'}</small></>
-              : <><span className="mention-dept" aria-hidden="true"><UiIcon name={departmentIcon(a.department)} size={12}/></span>{a.name}<small className="mention-note">{a.noHead ? `No head yet · ${a.head ?? 'its first agent'} answers` : `${a.head} answers`}</small></>}</button></li></Fragment>)}</ul>)}
+          ? <div className="mention-list mention-empty" role="status"><b>{trn('chat-view.noAgentOrDepartmentNamed', { typed: mentionShown.typed })}</b><small>{tr('chat-view.keepTypingOrRemoveLetters')}</small></div>
+          : <ul className="mention-list" role="listbox" aria-label={tr('chat-view.agentsAndDepartments')}>{suggestions.map((a, i) => <Fragment key={a.key}>
+          {i === 0 && <li role="presentation" className="mention-group">{mentionShown.title === 'closest' ? tr('chat-view.closestNames') : a.kind === 'agent' ? tr('chat-view.agents') : tr('chat-view.departments')}</li>}
+          {i > 0 && a.kind === 'department' && suggestions[i - 1].kind !== 'department' && mentionShown.title !== 'closest' && <li role="presentation" className="mention-group">{tr('chat-view.departments')}</li>}
+          <li role="option" aria-selected={i === Math.min(pick, suggestions.length - 1)}><button type="button" title={a.kind === 'department' ? (a.noHead ? tr('chat-view.hasNoHeadYetAnswers', { name: String(a.name), value: String(a.head ?? 'its first agent') }) : tr('chat-view.theHeadOfAnswers', { name: String(a.name) })) : undefined} onMouseDown={e => { e.preventDefault(); choose(a.name); }}>
+            {a.kind === 'agent' ? <><AgentFace className="avatar" name={a.name} size={24}/>{a.name}<small className="mention-note">{a.department ? `${departmentName(a.department)}${a.head ? ' · head' : ''}` : a.primary ? tr('chat-view.mainAgent') : tr('chat-view.noDepartment')}</small></>
+              : <><span className="mention-dept" aria-hidden="true"><UiIcon name={departmentIcon(a.department)} size={12}/></span>{a.name}<small className="mention-note">{a.noHead ? tr('chat-view.noHeadYetAnswers', { value: String(a.head ?? 'its first agent') }) : tr('chat-view.headAnswers', { head: String(a.head) })}</small></>}</button></li></Fragment>)}</ul>)}
         <textarea id="chat-input" ref={input} rows={1} dir="auto" value={s.draft} maxLength={100000}
-          placeholder={running ? 'Steer the work now, or ⌥Enter to send it after this reply' : agentName ? `Message ${agentName}` : s.turns.length ? 'Reply, or type @ to bring in a teammate…' : 'Ask anything, add files, or type @…'}
+          placeholder={running ? tr('chat-view.steerTheWorkNowOr') : agentName ? tr('chat-view.message2', { agentName: String(agentName) }) : s.turns.length ? tr('chat-view.replyOrTypeToBring') : tr('chat-view.askAnythingAddFilesOr')}
           onChange={e => controller.edit(e.target.value)} onPaste={e=>{if(e.clipboardData.files.length){e.preventDefault();void onFiles(e.clipboardData.files);}}} onKeyDown={onKeyDown} disabled={s.access === 'denied'}/>
         <div className="chat-composer-row">
           <input ref={picker} type="file" multiple hidden onChange={e => void onFiles(e.target.files)}
@@ -744,42 +791,42 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
           <PlusButton onFiles={() => picker.current?.click()} onLong={() => setLongDraft(true)}/>
           <ModeButton value={s.mode} onChange={m => void controller.setMode(m)} open={popover === 'mode'} setOpen={v => setPopover(v ? 'mode' : null)}/>
           <span className="composer-spacer"/>
-          {!meetingMeta && s.agents.length > 0 && <WhoButton team={{ id: '', name: (s.activeId ? convAgentName : s.agents.find(a => a.primary)?.name) ?? 'Main agent', department: departmentOf(convAgentId) }}
+          {!meetingMeta && s.agents.length > 0 && <WhoButton team={{ id: '', name: (s.activeId ? convAgentName : s.agents.find(a => a.primary)?.name) ?? tr('chat-view.mainAgent'), department: departmentOf(convAgentId) }}
             agents={s.agents.filter(a => s.activeId ? (a.id !== convAgentId && !(a.primary && !convAgentId)) : !a.primary).map(a => ({ id: a.id, name: a.name, department: a.department }))}
-            value={s.activeId ? s.replyAgent : s.agentId} label={s.activeId ? convAgentName : 'Team'}
+            value={s.activeId ? s.replyAgent : s.agentId} label={s.activeId ? convAgentName : tr('chat-view.team')}
             onChange={id => (s.activeId ? controller.setReplyAgent(id) : controller.selectAgent(id))} open={popover === 'who'} setOpen={v => setPopover(v ? 'who' : null)}/>}
           {owner && <ModelButton controller={controller} open={popover === 'model'} setOpen={v => setPopover(v ? 'model' : null)}/>}
           {/* CHAT-VOICE-01: in a chat with Main Agent the microphone records voice messages (right-click dictates); elsewhere it dictates. */}
           {mic && (client && owner && mode === 'live' && !meetingMeta && !phone ? <VoiceRecordButton controller={controller} mic={mic} disabled={running || s.starting}/> : <MicButton mic={mic}/>)}
           {client && owner && mode === 'live' && !meetingMeta && !phone && <ChatVoice client={client} controller={controller} active={active} onOpenVoiceSettings={onOpenVoiceSettings}/>}
           {running && !s.draft.trim()
-            ? <button type="button" className="round-button stop" onClick={() => void controller.stop()} disabled={s.stopping} aria-label={s.stopping ? 'Stopping' : 'Stop the reply'}><UiIcon name="stop" size={10}/></button>
-            : <button type="submit" className="round-button" disabled={(!s.draft.trim() && !s.attachments.length) || s.access === 'denied'} aria-label={busy ? 'Queue the message' : 'Send'}><UiIcon name="arrow-up" size={15}/></button>}
+            ? <button type="button" className="round-button stop" onClick={() => void controller.stop()} disabled={s.stopping} aria-label={s.stopping ? tr('chat-view.stopping') : tr('chat-view.stopTheReply')}><UiIcon name="stop" size={10}/></button>
+            : <button type="submit" className="round-button" disabled={(!s.draft.trim() && !s.attachments.length) || s.access === 'denied'} aria-label={busy ? tr('chat-view.queueTheMessage') : tr('chat-view.send')}><UiIcon name="arrow-up" size={15}/></button>}
         </div>
       </form>
     </div>
     </MeetingPanels>
-    {terminal && termOpen && <section className="chat-terminal" aria-label="Terminal"><TerminalPane tabs={terminal.tabs} prefs={terminal.prefs} projectId={folderProject} maximized={maximized} onToggleMax={() => setMaximized(v => !v)} onClose={() => { setMaximized(false); setTermOpen(false); }}/></section>}
+    {terminal && termOpen && <section className="chat-terminal" aria-label={tr('chat-view.terminal')}><TerminalPane tabs={terminal.tabs} prefs={terminal.prefs} projectId={folderProject} maximized={maximized} onToggleMax={() => setMaximized(v => !v)} onClose={() => { setMaximized(false); setTermOpen(false); }}/></section>}
   </div>
   {pane === 'details' ? <ChatDetails controller={controller} client={client} recall={recallCtl}
       face={client && owner && mode === 'live' ? <AgentFaceCard client={client} controller={controller} onAvatarSettings={() => (onOpenAvatarSettings ?? onOpenVoiceSettings)?.()}/> : undefined} onSettings={onAddConnector} onSignIn={onSetUpModel} onClose={() => setPane(null)} folderAsks={folderAsks} onReviewAsk={id => approvalDock.show?.(id)}
       memoryCard={s.activeId ? <>{recallCtl && <HandoffCard c={recallCtl} agentId={convAgentId || s.agentId || s.agents[0]?.id || ''} agentName={convAgentName}/>}{memCtl && <ChatMemoryCard controller={memCtl} onOpen={onOpenMemory}/>}</> : undefined}
-      resultsExtra={withRunNotes(project?.folder && s.git?.branch ? <GitHubCard git={s.git} pr={owner && client ? { client, projectId: project.id } : undefined} onRefresh={() => void controller.refreshGit()}/> : undefined, p8 && owner && client && s.runId ? <ChatRunNotes client={client} runId={s.runId}/> : undefined)}
-      placeExtra={client && owner && project ? <>{<GenVRChatPlace key={project.id} client={client} chatProjectId={project.id} projectName={project.name}/>}{project.folder ? <details className="details-more"><summary>Coding sessions in this folder</summary><CodingSessions key={project.id + ':' + project.folder} client={client} controller={controller} folder={project.folder}/></details> : null}</> : undefined}
+      resultsExtra={withRunNotes(project?.folder && s.git?.branch ? <GitHubCard git={s.git} pr={owner && client ? { client, projectId: project.id, conversationId: s.activeId } : undefined} onRefresh={() => void controller.refreshGit()}/> : undefined, p8 && owner && client && s.runId ? <ChatRunNotes client={client} runId={s.runId}/> : undefined)}
+      placeExtra={client && owner && project ? <>{<GenVRChatPlace key={project.id} client={client} chatProjectId={project.id} projectName={project.name}/>}{project.folder ? <details className="details-more"><summary>{tr('chat-view.codingSessionsInThisFolder')}</summary><CodingSessions key={project.id + ':' + project.folder} client={client} controller={controller} folder={project.folder}/></details> : null}</> : undefined}
       onOpenPane={(p, file) => { if (p === 'terminal') setTermOpen(true); else { setPane(p); if (p === 'files' && file) void panes?.openFile(file); } }} onStop={() => void controller.stopAll()}
       onSchedule={() => setScheduleOpen(true)} onAddFolder={() => project && setProjectSheet({ id: project.id })} onChooseFolder={!s.activeId || !s.turns.length ? () => setProjectSheet({ id: null }) : undefined} onOpenMemory={onOpenMemoryPage} onContinue={() => setChatSheet('continue')} focusPart={focusPart}
       switcher={<PaneSwitch items={paneButtons} pane={pane} onPane={setPane}/>}/>
     : pane === null && !compact && !phone && <DetailsRail controller={controller} client={client} onOpen={openPart}/>}
   {pane === 'people' && meetingMeta && client && <MeetingPeople key={meetingMeta.id} client={client} meeting={meetingMeta} inviteRequest={inviteRequest} onChanged={m => { setMeetingMeta(m); controller.meetingChanged(); }} onAnswer={a => controller.setMeetingReplyAgent(a)} onClose={() => setPane(null)}/>}
-  {phone && pane !== null && <button type="button" className="phone-scrim" aria-label="Close the details" onClick={() => setPane(null)}/>}
+  {phone && pane !== null && <button type="button" className="phone-scrim" aria-label={tr('chat-view.closeTheDetails')} onClick={() => setPane(null)}/>}
   {scheduleOpen && client && s.activeId && <ScheduleSheet client={client} chatId={s.activeId} onClose={() => setScheduleOpen(false)}/>}
-  {pane === 'tasks' && <aside className="chat-panel chat-pane" aria-label="Tasks" onKeyDown={e => { if (e.key === 'Escape' && !e.defaultPrevented) setPane(null); }}><PaneSwitch items={paneButtons} pane={pane} onPane={setPane}/>
-    <ChatTasksPanel tasks={allTasks} focus={tasksFocus} running={runningHere}
-      board={cardsCtl ? <ChatCards controller={cardsCtl} nameOf={id => s.agents.find(a => a.id === id)?.name ?? 'Former agent'} onOpen={onOpenCard}/> : undefined}
+  {pane === 'tasks' && <aside className="chat-panel chat-pane" aria-label={tr('chat-view.tasks')} onKeyDown={e => { if (e.key === 'Escape' && !e.defaultPrevented) setPane(null); }}><PaneSwitch items={paneButtons} pane={pane} onPane={setPane}/>
+    <ChatTasksPanel tasks={allTasks} focus={tasksFocus} running={runningHere} ended={endedHere} memory={memoryHere}
+      board={cardsCtl ? <ChatCards controller={cardsCtl} nameOf={id => s.agents.find(a => a.id === id)?.name ?? tr('chat-view.formerAgent')} onOpen={onOpenCard}/> : undefined}
       onGoTo={goToTurn} onDraft={text => { const d = controller.getSnapshot().draft.trim(); controller.edit(d ? `${d}\n\n${text}` : text); }} onStop={() => void controller.stopAll()}
       onAddToBoard={canBoard ? () => openCardForm() : undefined} onOpenSession={id => void controller.open(id)}/>
   </aside>}
-  {panes && (pane === 'changes' || pane === 'files') && <aside className="chat-panel chat-pane" aria-label={pane === 'changes' ? 'Changes' : 'Files'} onKeyDown={e => { if (e.key === 'Escape') setPane(null); }}><PaneSwitch items={paneButtons} pane={pane} onPane={setPane}/>
+  {panes && (pane === 'changes' || pane === 'files') && <aside className="chat-panel chat-pane" aria-label={pane === 'changes' ? tr('chat-view.changes') : tr('chat-view.files')} onKeyDown={e => { if (e.key === 'Escape') setPane(null); }}><PaneSwitch items={paneButtons} pane={pane} onPane={setPane}/>
     {pane === 'changes' ? <ChangesPane panes={panes} client={client} folder={project?.folder ?? null}/> : <FilesPane panes={panes} onOpenCode={onOpenCode&&project?.folder?file=>onOpenCode(project.folder!,file):undefined}/>}
   </aside>}
 
@@ -789,7 +836,7 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
 }
 
 const PHONE_OFF = /^(Open in a new window|Open in Code|Continue in another folder)/;
-const TERMINAL_APPS = [{ id: 'subscription:claude', label: 'Claude Code' }, { id: 'subscription:codex', label: 'Codex' }, { id: 'subscription:gemini', label: 'Google Gemini' }] as const;
+const TERMINAL_APPS = [{ id: 'subscription:claude', get label() { return tr('chat-view.claudeCode'); } }, { id: 'subscription:codex', label: 'Codex' }, { id: 'subscription:gemini', get label() { return tr('chat-view.googleGemini'); } }] as const;
 type TerminalApp = (typeof TERMINAL_APPS)[number];
 
 function AppIcon({ id, size }: { id: string; size: number }) {
@@ -803,14 +850,14 @@ export function whoAnswers(model: string, models: readonly ModelOption[]): { app
   const app = model.startsWith('subscription:') ? TERMINAL_APPS.find(a => base === a.id || base.startsWith(`${a.id}:`)) ?? null : null;
   if (!app) return { app: null, base: '', variant: '', text: '' };
   const label = variant ? models.find(m => m.id === app.id)?.variants?.find(v => v.id === variant)?.label ?? variant : '';
-  return { app, base, variant, text: [app.label, base !== app.id ? 'previous session' : '', label].filter(Boolean).join(' · ') };
+  return { app, base, variant, text: [app.label, base !== app.id ? tr('chat-view.previousSession') : '', label].filter(Boolean).join(' · ') };
 }
 
 
 
 function SessionDisclosure({title,icon,summary,children}:{title:string;icon:UiIconName;summary?:ReactNode;children:ReactNode}){return <details className="session-disclosure"><summary><UiIcon name={icon} size={15}/><span>{title}</span>{summary&&<small>{summary}</small>}<UiIcon name="chevron" size={12}/></summary><div className="session-disclosure-body">{children}</div></details>;}
 
-function ContextUsage({c,keys}:{c:ChatRecallController;keys:readonly string[]}){useSyncExternalStore(c.subscribe,c.getSnapshot,c.getSnapshot);const trace=c.latest(keys);if(!trace||!trace.context.numCtx||!trace.context.promptTokens)return <span>No measurement</span>;const value=Math.min(100,Math.round(trace.context.promptTokens/trace.context.numCtx*100));return <span className="session-context-usage"><span>{value}%</span><meter min={0} max={100} value={value} aria-label="Measured context window usage" title={`${trace.context.promptTokens.toLocaleString()} of ${trace.context.numCtx.toLocaleString()} tokens`}/></span>;}
+function ContextUsage({c,keys}:{c:ChatRecallController;keys:readonly string[]}){useSyncExternalStore(c.subscribe,c.getSnapshot,c.getSnapshot);const trace=c.latest(keys);if(!trace||!trace.context.numCtx||!trace.context.promptTokens)return <span>{tr('chat-view.noMeasurement')}</span>;const value=Math.min(100,Math.round(trace.context.promptTokens/trace.context.numCtx*100));return <span className="session-context-usage"><span>{value}%</span><meter min={0} max={100} value={value} aria-label={tr('chat-view.measuredContextWindowUsage')} title={tr('chat-view.ofTokens', { promptTokens2: String(trace.context.promptTokens.toLocaleString()), numCtx2: String(trace.context.numCtx.toLocaleString()) })}/></span>;}
 
 /** Details › Context of the newest reply that has a trace. */
 function RecallContext({ c, keys }: { c: ChatRecallController; keys: readonly string[] }) {
@@ -819,54 +866,77 @@ function RecallContext({ c, keys }: { c: ChatRecallController; keys: readonly st
 }
 
 /** The branch against GitHub: upstream, ahead/behind (last known state, offline), last commit, links to open on github.com. */
-function GitHubCard({ git, pr, onRefresh }: { git: NonNullable<ReturnType<ConversationsController['getSnapshot']>['git']>; pr?: { client: SessionClient; projectId: string }; onRefresh: () => void }) {
+function GitHubCard({ git, pr, onRefresh }: { git: NonNullable<ReturnType<ConversationsController['getSnapshot']>['git']>; pr?: PrSource; onRefresh: () => void }) {
   const gh = git.github;
   const live = usePullRequest(gh && git.upstream ? pr : undefined, git.branch);
   const when = git.lastCommit?.date ? new Date(git.lastCommit.date) : null;
   // CH8: the branch, its pull request, the repository and the last commit as quiet rows (tile · name · one muted line).
-  const sync = git.upstream ? `${git.upstream}${git.ahead !== null && git.ahead !== undefined ? ` · ↑${git.ahead} ↓${git.behind ?? 0}` : ''}` : 'Not on GitHub yet (never pushed)';
-  const note = [git.upstream && (git.ahead ?? 0) > 0 ? `${git.ahead} ${git.ahead === 1 ? 'commit is' : 'commits are'} only on this computer. Pushing is your call.` : '',
-    (git.behind ?? 0) > 0 ? `GitHub has ${git.behind} newer ${git.behind === 1 ? 'commit' : 'commits'} (as of the last sync with GitHub).` : ''].filter(Boolean).join(' ');
-  return <section className="git-rows" aria-label={gh ? 'GitHub' : 'Git'} title={live ? 'Counts are from the last sync with GitHub. The pull request is read from GitHub; nothing is changed there.' : 'Counts are from the last sync with GitHub; nothing is sent to GitHub from here.'}>
+  const sync = git.upstream ? `${git.upstream}${git.ahead !== null && git.ahead !== undefined ? ` · ↑${git.ahead} ↓${git.behind ?? 0}` : ''}` : tr('chat-view.notOnGithubYetNeverPushed');
+  const note = [git.upstream && (git.ahead ?? 0) > 0 ? tr('chat-view.commitsOnlyOnThisComputer', { count: git.ahead ?? 0 }) : '',
+    (git.behind ?? 0) > 0 ? tr('chat-view.githubHasNewerCommits', { count: git.behind ?? 0 }) : ''].filter(Boolean).join(' ');
+  return <section className="git-rows" aria-label={gh ? 'GitHub' : tr('chat-view.git')} title={live ? tr('chat-view.countsAreFromTheLast') : tr('chat-view.countsAreFromTheLast2')}>
     {live && <div className="details-row"><span className="details-icon git-tile" data-state={live.pr?.state ?? 'none'}><UiIcon name="pr" size={13}/></span>
       <span className="pop-text">{live.pr
-        ? <><b title={live.pr.title}><a href={live.pr.url} target="_blank" rel="noopener noreferrer">{live.pr.title || `#${live.pr.number}`}</a></b><small>Pull request #{live.pr.number} · <span className="pr-state" data-state={live.pr.state}>{PR_WORD[live.pr.state].toLowerCase()}</span>{live.pr.checks && <> · {CHECKS_WORD[live.pr.checks].toLowerCase()}</>}</small></>
-        : <><b>{live.unavailable ? 'Pull request state unavailable' : 'No pull request yet'}</b><small dir="ltr">{git.branch}</small></>}</span>
-      {live.pr?.checks && <span className="pr-checks" data-checks={live.pr.checks} title={CHECKS_WORD[live.pr.checks]}><span className="pr-dot" aria-hidden="true"/></span>}</div>}
+        ? <><b title={live.pr.title}><a href={live.pr.url} target="_blank" rel="noopener noreferrer">{live.pr.title || `#${live.pr.number}`}</a></b><small>{trn('chat-view.pullRequest', { number: live.pr.number, span: <span className="pr-state" data-state={live.pr.state}>{tr(PR_WORD[live.pr.state]).toLowerCase()}</span> })}{live.pr.checks && <> · {tr(CHECKS_WORD[live.pr.checks]).toLowerCase()}</>}</small></>
+        : <><b>{live.unavailable ? tr('chat-view.pullRequestStateUnavailable') : tr('chat-view.noPullRequestYet')}</b><small dir="ltr">{git.branch}</small></>}</span>
+      {live.pr?.checks && <span className="pr-checks" data-checks={live.pr.checks} title={tr(CHECKS_WORD[live.pr.checks])}><span className="pr-dot" aria-hidden="true"/></span>}</div>}
     <div className="details-row"><span className="details-icon git-tile"><UiIcon name="branch" size={13}/></span>
       <span className="pop-text"><b dir="ltr">{git.branch}</b><small dir="ltr">{sync}</small></span>
-      <button type="button" className="row-tool" aria-label="Reload git status" title="Reload" onClick={onRefresh}><UiIcon name="refresh" size={11}/></button></div>
+      <button type="button" className="row-tool" aria-label={tr('chat-view.reloadGitStatus')} title={tr('chat-view.reload')} onClick={onRefresh}><UiIcon name="refresh" size={11}/></button></div>
     {gh && <div className="details-row"><span className="details-icon git-tile"><UiIcon name="globe" size={13}/></span>
       <span className="pop-text"><b dir="ltr"><a href={gh.repoUrl} target="_blank" rel="noopener noreferrer">{gh.owner}/{gh.repo}</a></b><small>GitHub</small></span></div>}
     {git.lastCommit && <div className="details-row" title={`${git.lastCommit.author}${when ? ` · ${when.toLocaleString()}` : ''}`}><span className="details-icon git-tile"><UiIcon name="check" size={13}/></span>
       <span className="pop-text"><b dir="auto">{git.lastCommit.subject}</b><small dir="ltr"><code>{git.lastCommit.hash}</code> · {git.lastCommit.author}</small></span></div>}
+    {pr?.conversationId && <OtherBranches src={pr} branch={git.branch}/>}
     {note && <p className="git-note">{note}</p>}
     {gh && (gh.branchUrl || gh.compareUrl) && <div className="git-links">
-      {gh.branchUrl && <a className="link-button" href={gh.branchUrl} target="_blank" rel="noopener noreferrer">Open branch</a>}
-      {gh.compareUrl && <a className="link-button" href={gh.compareUrl} target="_blank" rel="noopener noreferrer" title={`Compare ${git.defaultBranch} with ${git.branch} and open a pull request on GitHub`}>Compare / pull request</a>}
+      {gh.branchUrl && <a className="link-button" href={gh.branchUrl} target="_blank" rel="noopener noreferrer">{tr('chat-view.openBranch')}</a>}
+      {gh.compareUrl && <a className="link-button" href={gh.compareUrl} target="_blank" rel="noopener noreferrer" title={tr('chat-view.compareWithAndOpenA', { defaultBranch: String(git.defaultBranch), branch: String(git.branch) })}>{tr('chat-view.comparePullRequest')}</a>}
     </div>}
   </section>;
 }
 
-const PR_WORD = { open: 'Open', merged: 'Merged', closed: 'Closed', draft: 'Draft' } as const;
-const CHECKS_WORD = { passing: 'Checks pass', pending: 'Checks running', failing: 'Checks fail' } as const;
+/** CHAT-BRANCHES-01: the other folders this chat's agents work in (the project's added folders), each with its own branch
+ *  and pull request, so the panel shows every branch really being worked on, not only the project folder's. */
+type WorkBranch = { name: string; main: boolean; git: { branch: string | null }; pr: PrLive['pr'] };
+function OtherBranches({ src, branch }: { src: PrSource; branch: string | null }) {
+  const [rows, setRows] = useState<WorkBranch[]>([]);
+  const { client, conversationId } = src;
+  useEffect(() => {
+    let on = true;
+    void client.request({ method: 'GET', path: `/api/chat/conversations/${conversationId}/branches` } as never)
+      .then((r) => { if (on) setRows(r.status === 200 && Array.isArray((r.body as { branches?: unknown }).branches) ? ((r.body as { branches: WorkBranch[] }).branches).filter((b) => !b.main && b.git.branch) : []); })
+      .catch(() => { if (on) setRows([]); });
+    return () => { on = false; };
+  }, [client, conversationId, branch]);
+  return <>{rows.map((b) => <div key={`${b.name}:${b.git.branch}`} className="details-row" title={b.name}>
+    <span className="details-icon git-tile" data-state={b.pr?.state ?? 'none'}><UiIcon name={b.pr ? 'pr' : 'branch'} size={13}/></span>
+    <span className="pop-text"><b dir="ltr">{b.pr ? <a href={b.pr.url} target="_blank" rel="noopener noreferrer">{b.git.branch}</a> : b.git.branch}</b>
+      <small><span dir="ltr">{b.name}</span> · {b.pr ? trn('chat-view.pullRequest', { number: b.pr.number, span: <span className="pr-state" data-state={b.pr.state}>{tr(PR_WORD[b.pr.state]).toLowerCase()}</span> }) : tr('chat-view.noPullRequestYet')}</small></span>
+  </div>)}</>;
+}
+
+const PR_WORD = { open: 'chat-view.prOpen', merged: 'chat-view.prMerged', closed: 'chat-view.prClosed', draft: 'chat-view.prDraft' } as const;
+const CHECKS_WORD = { passing: 'chat-view.checksPass', pending: 'chat-view.checksRunning', failing: 'chat-view.checksFail' } as const;
 type PrLive = { pr: { number: number; title: string; state: keyof typeof PR_WORD; url: string; checks: keyof typeof CHECKS_WORD | null } | null; unavailable?: true };
+/** Where the pull request is read: the open chat's own work folder (its task branch), else the project's folder. */
+type PrSource = { client: SessionClient; projectId: string; conversationId?: string | null };
 /** CH8: the branch's pull request (owner only): read when the card shows, when the branch changes and when the window comes back. */
-function usePullRequest(src: { client: SessionClient; projectId: string } | undefined, branch: string | null): PrLive | null {
+function usePullRequest(src: PrSource | undefined, branch: string | null): PrLive | null {
   const [live, setLive] = useState<PrLive | null>(null);
-  const client = src?.client, projectId = src?.projectId;
+  const client = src?.client, projectId = src?.projectId, conversationId = src?.conversationId ?? null;
   useEffect(() => {
     if (!client || !projectId) { setLive(null); return; }
     let on = true;
     const load = async () => {
-      try { const r = await client.request({ method: 'GET', path: `/api/chat/projects/${projectId}/pr` } as never); if (on) setLive(r.status === 200 ? r.body as PrLive : { pr: null, unavailable: true }); }
+      try { const r = await client.request({ method: 'GET', path: conversationId ? `/api/chat/conversations/${conversationId}/pr` : `/api/chat/projects/${projectId}/pr` } as never); if (on) setLive(r.status === 200 ? r.body as PrLive : { pr: null, unavailable: true }); }
       catch { if (on) setLive({ pr: null, unavailable: true }); }
     };
     void load();
     const focus = () => { if (document.visibilityState === 'visible') void load(); };
     window.addEventListener('focus', focus); document.addEventListener('visibilitychange', focus);
     return () => { on = false; window.removeEventListener('focus', focus); document.removeEventListener('visibilitychange', focus); };
-  }, [client, projectId, branch]);
+  }, [client, projectId, conversationId, branch]);
   return live;
 }
 
@@ -881,12 +951,12 @@ function MicButton({ mic }: { mic: MicController }) {
   const clock = `${Math.floor(m.seconds / 60)}:${String(m.seconds % 60).padStart(2, '0')}`;
   return <span className="composer-mic">
     {m.error && <span className="mic-error" role="alert">{m.error}</span>}
-    {m.phase === 'recording' && <><span className="mic-clock" aria-live="polite"><i className="mic-dot" aria-hidden="true"/><span className="mic-status">Listening…</span>{clock}</span>
-      <button type="button" className="row-tool" aria-label="Discard the recording" title="Discard" onClick={() => void mic.cancel()}><UiIcon name="close" size={11}/></button></>}
-    {m.phase === 'transcribing' && <span className="mic-clock" aria-live="polite"><span className="mic-status">Writing it down…</span></span>}
+    {m.phase === 'recording' && <><span className="mic-clock" aria-live="polite"><i className="mic-dot" aria-hidden="true"/><span className="mic-status">{tr('chat-view.listening')}</span>{clock}</span>
+      <button type="button" className="row-tool" aria-label={tr('chat-view.discardTheRecording')} title={tr('chat-view.discard')} onClick={() => void mic.cancel()}><UiIcon name="close" size={11}/></button></>}
+    {m.phase === 'transcribing' && <span className="mic-clock" aria-live="polite"><span className="mic-status">{tr('chat-view.writingItDown')}</span></span>}
     <button type="button" className="tool mic-button" data-phase={m.phase} disabled={m.phase === 'transcribing'}
-      aria-label={m.phase === 'recording' ? 'Stop and turn into text' : m.phase === 'transcribing' ? 'Turning speech into text' : 'Dictate'}
-      title={m.phase === 'recording' ? 'Stop and turn into text' : m.phase === 'transcribing' ? 'Turning speech into text…' : 'Dictate (speech to text on this computer) · hold ⌥Space'}
+      aria-label={m.phase === 'recording' ? tr('chat-view.stopAndTurnIntoText') : m.phase === 'transcribing' ? tr('chat-view.turningSpeechIntoText') : tr('chat-view.dictate')}
+      title={m.phase === 'recording' ? tr('chat-view.stopAndTurnIntoText') : m.phase === 'transcribing' ? tr('chat-view.turningSpeechIntoText2') : tr('chat-view.dictateSpeechToTextOn')}
       onClick={() => void (m.phase === 'recording' ? mic.stop() : mic.start())}>
       {m.phase === 'recording' ? <UiIcon name="stop" size={11}/> : m.phase === 'transcribing' ? <span className="pulse" aria-hidden="true"/> : <UiIcon name="mic" size={16}/>}
     </button>
@@ -897,10 +967,10 @@ function MicButton({ mic }: { mic: MicController }) {
 /** CHAT-BUILD-01 follow-up: rename the open chat from its ⋯ menu. */
 function RenameSheet({ title, onClose, onSave }: { title: string; onClose: () => void; onSave: (title: string) => void }) {
   const [value, setValue] = useState(title);
-  return <Sheet title="Rename chat" onClose={onClose} actions={<>
-    <button type="button" onClick={onClose}>Cancel</button>
-    <button type="button" className="primary" onClick={() => onSave(value)}>Rename</button></>}>
-    <form onSubmit={e => { e.preventDefault(); onSave(value); }}><input autoFocus aria-label="Chat name" value={value} maxLength={120} onChange={e => setValue(e.target.value)}/></form>
+  return <Sheet title={tr('chat-view.renameChat')} onClose={onClose} actions={<>
+    <button type="button" onClick={onClose}>{tr('chat-view.cancel')}</button>
+    <button type="button" className="primary" onClick={() => onSave(value)}>{tr('chat-view.rename')}</button></>}>
+    <form onSubmit={e => { e.preventDefault(); onSave(value); }}><input autoFocus aria-label={tr('chat-view.chatName')} value={value} maxLength={120} onChange={e => setValue(e.target.value)}/></form>
   </Sheet>;
 }
 
@@ -918,17 +988,17 @@ function ExportMenu({ client, conversationId, disabled, openKey = 0, bare = fals
     setNote(r.ok ? exportNote(r.file) : r.message);
   };
   return <span className="chat-export">
-    {!bare && <button type="button" className="tool chat-export-button" aria-expanded={open} aria-haspopup="dialog" aria-label="Export" title="Export as Markdown"
+    {!bare && <button type="button" className="tool chat-export-button" aria-expanded={open} aria-haspopup="dialog" aria-label={tr('chat-view.export2')} title={tr('chat-view.exportAsMarkdown')}
       onClick={() => { setOpen(v => !v); setNote(null); }}><UiIcon name="download" size={14}/></button>}
-    {open && <div className="chat-export-pop" role="dialog" aria-label="Export this conversation" onKeyDown={e => { if (e.key === 'Escape') setOpen(false); }}>
-      <strong>Export as Markdown</strong>
-      <label className="chat-export-check"><input type="checkbox" checked={tools} onChange={e => setTools(e.target.checked)}/> Include tool calls (collapsed summary)</label>
-      <p className="chat-export-hint">Your messages and the agents' answers. Secret values such as keys and passwords are left out.</p>
+    {open && <div className="chat-export-pop" role="dialog" aria-label={tr('chat-view.exportThisConversation')} onKeyDown={e => { if (e.key === 'Escape') setOpen(false); }}>
+      <strong>{tr('chat-view.exportAsMarkdown')}</strong>
+      <label className="chat-export-check"><input type="checkbox" checked={tools} onChange={e => setTools(e.target.checked)}/> {tr('chat-view.includeToolCallsCollapsedSummary')}</label>
+      <p className="chat-export-hint">{tr('chat-view.yourMessagesAndTheAgents')}</p>
       <div className="chat-export-actions">
-        <button type="button" className="primary" disabled={busy} onClick={() => void run()}>{busy ? 'Preparing…' : 'Download .md'}</button>
-        <button type="button" className="link-button" onClick={() => setOpen(false)}>Close</button>
+        <button type="button" className="primary" disabled={busy} onClick={() => void run()}>{busy ? tr('chat-view.preparing') : tr('chat-view.downloadMd')}</button>
+        <button type="button" className="link-button" onClick={() => setOpen(false)}>{tr('chat-view.close')}</button>
       </div>
-      {disabled && !note && <p className="chat-export-hint">The agent is still answering; the file has what is saved so far.</p>}
+      {disabled && !note && <p className="chat-export-hint">{tr('chat-view.theAgentIsStillAnswering')}</p>}
       {note && <p className="chat-export-note" role="status">{note}</p>}
     </div>}
   </span>;
@@ -936,9 +1006,9 @@ function ExportMenu({ client, conversationId, disabled, openKey = 0, bare = fals
 
 /** CH1/CH8: the side panel's three views, a switch with their names on its top (not a row of buttons in the chat). */
 function PaneSwitch({ items, pane, onPane }: { items: { name: PaneName; icon: UiIconName; label: string; badge?: number; dot?: boolean }[]; pane: PaneName | null; onPane: (p: PaneName) => void }) {
-  return <div className="pane-switch" role="radiogroup" aria-label="Side panel view">{items.map(b =>
+  return <div className="pane-switch" role="radiogroup" aria-label={tr('chat-view.sidePanelView')}>{items.map(b =>
     <button key={b.name} type="button" role="radio" aria-checked={pane === b.name} title={b.name === 'tasks' ? 'Tasks (⌥⌘T)' : b.label} onClick={() => onPane(b.name)}>{b.label}
-      {b.badge ? <span className="pane-badge" aria-label={`${b.badge} ${b.badge === 1 ? 'waits' : 'wait'} for you`}>{b.badge}</span> : b.dot ? <span className="pane-dot" aria-label="Work is running"/> : null}</button>)}</div>;
+      {b.badge ? <span className="pane-badge" aria-label={tr('chat-view.forYou', { badge: String(b.badge), value: String(b.badge === 1 ? 'waits' : 'wait') })}>{b.badge}</span> : b.dot ? <span className="pane-dot" aria-label={tr('chat-view.workIsRunning')}/> : null}</button>)}</div>;
 }
 
 
@@ -967,16 +1037,16 @@ function UserMessage({ turn, onRemember, onKey, onEdit, highlight, tagNames = []
   const long = !voice && (text.length > 220 || text.split('\n').length > 3);
   return <div className="chat-user" data-pending={turn.pending || undefined} data-message-id={turn.key} data-highlight={highlight || undefined}>
     <div className="user-bubble" data-folded={long && !open || undefined}>
-      <p className="sr-only">You</p>
+      <p className="sr-only">{tr('chat-view.you')}</p>
       {voice ? <VoiceBubble id={voice.id} seconds={voice.seconds} from="owner" text={text === VOICE_MESSAGE_TEXT ? '' : text}/> : <div className="turn-text" dir="auto">{splitSecrets(text).map((p, i) => p.kind === 'text' ? splitTags(p.text, tagNames).map((x, j) => x.tag ? <span key={`${i}-${j}`} className="chat-tag">{x.text}</span> : x.text)
         : <SecretChip key={i} type={p.type} id={p.id} onOpen={onKey}/>)}</div>}
-      {files.length > 0 && <span className="user-files">{files.map(f => <span key={f.name} className="user-file" title={`${f.name} · ${f.kb} KB`}><UiIcon name="file" size={12}/>{f.name}</span>)}</span>}
+      {files.length > 0 && <span className="user-files">{files.map(f => <span key={f.name} className="user-file" title={tr('chat-view.kb', { name: String(f.name), kb: String(f.kb) })}><UiIcon name="file" size={12}/>{f.name}</span>)}</span>}
       {turn.parts.map((p, i) => p.kind === 'images' ? <div key={i} className="user-images">{p.images.map(img => <ChatImage key={img.id} id={img.id} name={img.name}/>)}</div> : null)}
     </div>
     <div className="user-actions">
-      {long && <button type="button" className="chat-more" onClick={() => setOpen(v => !v)}>{open ? 'Show less' : 'Show all'}</button>}
-      {onEdit && <button type="button" className="ghost-action" aria-label="Edit and send again" title="Edit (↑ in an empty box)" onClick={() => onEdit(text)}><UiIcon name="pencil" size={14}/></button>}
-      <Copy text={text} label="Copy"/>
+      {long && <button type="button" className="chat-more" onClick={() => setOpen(v => !v)}>{open ? tr('chat-view.showLess') : tr('chat-view.showAll')}</button>}
+      {onEdit && <button type="button" className="ghost-action" aria-label={tr('chat-view.editAndSendAgain')} title={tr('chat-view.editInAnEmptyBox')} onClick={() => onEdit(text)}><UiIcon name="pencil" size={14}/></button>}
+      <Copy text={text} label={tr('chat-view.copy')}/>
       {onRemember && <RememberButton onClick={onRemember}/>}
     </div>
   </div>;
@@ -987,12 +1057,12 @@ function SecretChip({ type, id, onOpen }: { type: string; id: string; onOpen?: (
   const label = `${secretLabel(type)} saved securely`;
   const body = <><UiIcon name="lock" size={11}/>{label}</>;
   return onOpen
-    ? <button type="button" className="secret-chip" title="Stored encrypted in the key store. Open saved keys" onClick={() => onOpen(id)}>{body}</button>
-    : <span className="secret-chip" title="Stored encrypted in the key store">{body}</span>;
+    ? <button type="button" className="secret-chip" title={tr('chat-view.storedEncryptedInTheKey')} onClick={() => onOpen(id)}>{body}</button>
+    : <span className="secret-chip" title={tr('chat-view.storedEncryptedInTheKey2')}>{body}</span>;
 }
 
 /** One assistant turn: live parts in order while running; work folded once finished. */
-function AssistantTurn({ turn, last, onRetry, writer, writerDepartment, writerRole, recovery, onSuggest, onRemember, proposals, highlight, recall, onWrongPlace, offerCard, projectCard }: { offerCard?: (offer: ComputerOffer) => ReactNode; projectCard?: (ask: ProjectAsk) => ReactNode; turn: Turn; last: boolean; onRetry?: () => void; writer?: string; writerDepartment?: string | null; writerRole?: string; recovery?: ReactNode; onSuggest?: (s: CardSuggestion) => void; onRemember?: (text: string) => void; proposals?: ReactNode; highlight?: boolean; recall?: ChatRecallController | null; onWrongPlace?: (m: { id: string; text: string; drawerId: string }) => void }) {
+function AssistantTurn({ turn, last, onRetry, writer, writerDepartment, writerRole, recovery, onSuggest, onOpenCard, onRemember, proposals, highlight, recall, onWrongPlace, offerCard, projectCard }: { onOpenCard?: (boardId: string, cardId: string) => void; offerCard?: (offer: ComputerOffer) => ReactNode; projectCard?: (ask: ProjectAsk) => ReactNode; turn: Turn; last: boolean; onRetry?: () => void; writer?: string; writerDepartment?: string | null; writerRole?: string; recovery?: ReactNode; onSuggest?: (s: CardSuggestion) => void; onRemember?: (text: string) => void; proposals?: ReactNode; highlight?: boolean; recall?: ChatRecallController | null; onWrongPlace?: (m: { id: string; text: string; drawerId: string }) => void }) {
   const live = turn.status === 'running';
   const plan = planOf(turn);
   const suggestions = turnSuggestions(turn.parts);
@@ -1014,7 +1084,7 @@ function AssistantTurn({ turn, last, onRetry, writer, writerDepartment, writerRo
   const [quiet, since] = useQuiet(turn, live);
   return <article className="chat-assistant" aria-busy={live || undefined} data-message-id={turn.key} data-highlight={highlight || undefined}>
     {/* CH1/CH2: who wrote it, their role and the time, beside their face. */}
-    {writer ? <p className="reply-writer"><AgentFace className="avatar" name={writer} agentId={turn.agentId} size={32} live={last}/><span className="reply-writer-name">{writer}</span><DepartmentBadge department={writerDepartment}/>{(writerRole || turn.at) && <span className="reply-meta">{[writerRole, turn.at ? clockTime(turn.at) : ''].filter(Boolean).map(x => ` · ${x}`).join('')}</span>}</p> : <p className="sr-only">Agent</p>}
+    {writer ? <p className="reply-writer"><AgentFace className="avatar" name={writer} agentId={turn.agentId} size={32} live={last}/><span className="reply-writer-name">{writer}</span><DepartmentBadge department={writerDepartment}/>{(writerRole || turn.at) && <span className="reply-meta">{[writerRole, turn.at ? clockTime(turn.at) : ''].filter(Boolean).map(x => ` · ${x}`).join('')}</span>}</p> : <p className="sr-only">{tr('chat-view.agent')}</p>}
     {/* CHAT-TASKS-01 (CH14): the task is one line in the reply; it opens the Tasks tab on that task. */}
     {live && plan && taskView && <TaskLine task={taskView} onOpen={onOpenTasks}/>}
     {live
@@ -1022,7 +1092,7 @@ function AssistantTurn({ turn, last, onRetry, writer, writerDepartment, writerRo
         {/* CHAT-BUILD-01 stage 5: the reply as it is written (checked text replaces it at the end). */}
         {!parts.some(p => p.kind === 'text') && turn.preview && <div className="chat-prose turn-text md-host chat-live" aria-live="off"><Markdown text={turn.preview}/><span className="orb-caret" aria-hidden="true"/></div>}
         {liveSteps.length > 0 && <ToolStep calls={liveSteps} live/>}
-        {(quiet || parts.length === 0) && <WorkingRow since={since} label={parts.length && !turn.previewSteps ? 'Working' : phase.verb} target={phase.target}/>}</>
+        {(quiet || parts.length === 0) && <WorkingRow since={since} label={parts.length && !turn.previewSteps ? tr('chat-view.working') : phase.verb} target={phase.target}/>}</>
       : <>
         {tools > 0
           ? <WorkedRow parts={work} ms={turn.durationMs}/>
@@ -1040,15 +1110,15 @@ function AssistantTurn({ turn, last, onRetry, writer, writerDepartment, writerRo
         {turn.changes && <ChangesLine turn={turn} messageId={turn.key}/>}
         {turn.status === 'error' && <div className="chat-error" role="alert">
           <span className="chat-state-mark" data-kind="fail" aria-hidden="true"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="9"/><path d="M7 7l6 6M13 7l-6 6"/></svg></span>
-          <strong>{turn.code === 'run_interrupted' ? 'Work interrupted by restart' : turn.code === 'subscription_org_blocked' ? 'Claude subscription access is disabled' : turn.code === 'usage_limit' ? 'The coding app hit its usage limit' : turn.code === 'lmstudio_not_running' ? 'LM Studio is not running' : turn.code === 'local_model_missing' ? 'The local model is not installed' : turn.code === 'model_unavailable' ? 'The model did not answer' : 'This reply did not finish'}</strong>
-          <span>{turn.code === 'usage_limit' ? 'Your plan’s usage limit is reached for now. Try again later, or switch this chat to Auto or a local model.' : turn.code === 'run_interrupted' ? 'Your request and tool checkpoints are saved. Continue safely after reviewing them; previous actions are not replayed automatically.' : turn.code === 'subscription_org_blocked' ? 'Your organization has disabled Claude Code subscription access. Ask its administrator to enable access, or choose another signed-in coding app.' : turn.code === 'lmstudio_not_running' ? 'Open LM Studio, load the model and start its local server (port 1234), then try again.' : turn.code === 'local_model_missing' ? 'This agent answers with a local model that is not on this computer. Pick an installed model or add a Claude key in Settings, then try again.' : turn.code === 'model_unavailable' ? 'The model or coding app stopped before the reply was done. Check that it is running and signed in, then try again; anything above was written before it stopped.' : 'Something went wrong before the reply was done; anything above was written before it.'}</span>
-          {last && onRetry && <button type="button" className="chat-error-action" onClick={onRetry}><UiIcon name="refresh" size={12}/>{turn.code === 'run_interrupted' ? 'Continue safely' : 'Try again'}</button>}
+          <strong>{turn.code === 'run_interrupted' ? tr('chat-view.workInterruptedByRestart') : turn.code === 'subscription_org_blocked' ? tr('chat-view.claudeSubscriptionAccessIsDisabled') : turn.code === 'usage_limit' ? tr('chat-view.theCodingAppHitIts') : turn.code === 'lmstudio_not_running' ? tr('chat-view.lmStudioIsNotRunning') : turn.code === 'local_model_missing' ? tr('chat-view.theLocalModelIsNot') : turn.code === 'model_unavailable' ? tr('chat-view.theModelDidNotAnswer') : tr('chat-view.thisReplyDidNotFinish')}</strong>
+          <span>{turn.code === 'usage_limit' ? tr('chat-view.yourPlanSUsageLimit') : turn.code === 'run_interrupted' ? tr('chat-view.yourRequestAndToolCheckpoints') : turn.code === 'subscription_org_blocked' ? tr('chat-view.yourOrganizationHasDisabledClaude') : turn.code === 'lmstudio_not_running' ? tr('chat-view.openLmStudioLoadThe') : turn.code === 'local_model_missing' ? tr('chat-view.thisAgentAnswersWithA') : turn.code === 'model_unavailable' ? tr('chat-view.theModelOrCodingApp') : tr('chat-view.somethingWentWrongBeforeThe')}</span>
+          {last && onRetry && <button type="button" className="chat-error-action" onClick={onRetry}><UiIcon name="refresh" size={12}/>{turn.code === 'run_interrupted' ? tr('chat-view.continueSafely') : tr('chat-view.tryAgain')}</button>}
         </div>}
         {/* CHAT-CONTENT-01: the files this reply changed, wrote or read. */}
         <FileChips files={replyFiles(turn.parts)}/>
         {sessions.length > 0 && <SessionsCard sessions={sessions}/>}
         {choice && <ChoiceCard choice={choice} open={last}/>}
-        {suggestions.map((g, i) => <CardSuggestionView key={i} suggestion={g} onCreate={onSuggest}/>)}
+        {suggestions.map((g, i) => <CardSuggestionView key={i} suggestion={g} onCreate={onSuggest} onOpenCard={onOpenCard}/>)}
         {offer && offerCard?.(offer)}
         {projectAsk && projectCard?.(projectAsk)}
         {proposals}
@@ -1060,13 +1130,15 @@ function AssistantTurn({ turn, last, onRetry, writer, writerDepartment, writerRo
   </article>;
 }
 
-/** An agent's suggestion to put the task on the board; only the owner creates the card. */
-function CardSuggestionView({ suggestion, onCreate }: { suggestion: CardSuggestion; onCreate?: (s: CardSuggestion) => void }) {
-  return <section className="card-suggestion" aria-label="Suggested board card">
+/** An agent's suggestion to put the task on the board; only the owner creates the card (in Auto it is already created). */
+function CardSuggestionView({ suggestion, onCreate, onOpenCard }: { suggestion: CardSuggestion; onCreate?: (s: CardSuggestion) => void; onOpenCard?: (boardId: string, cardId: string) => void }) {
+  const made = suggestion.created;
+  return <section className="card-suggestion" data-state={made ? 'created' : 'suggested'} aria-label={made ? tr('chat-view.boardCardCreated') : tr('chat-view.suggestedBoardCard')}>
     <UiIcon name="board" size={13}/>
-    <span className="card-suggestion-text"><span className="card-suggestion-label">Suggested card</span><strong dir="auto">{suggestion.title}</strong>
+    <span className="card-suggestion-text"><span className="card-suggestion-label">{made ? tr('chat-view.cardCreated') : tr('chat-view.suggestedCard')}</span><strong dir="auto">{suggestion.title}</strong>
       {suggestion.agents.length > 0 && <small>for {suggestion.agents.join(', ')}</small>}</span>
-    {onCreate ? <button type="button" className="ghost-action strong" onClick={() => onCreate(suggestion)}>Review and create</button> : <small>The owner decides.</small>}
+    {made ? onOpenCard && <button type="button" className="ghost-action strong" onClick={() => onOpenCard(made.boardId, made.cardId)}>{tr('chat-view.openCard')}</button>
+      : onCreate ? <button type="button" className="ghost-action strong" onClick={() => onCreate(suggestion)}>{tr('chat-view.reviewAndCreate')}</button> : <small>{tr('chat-view.theOwnerDecides')}</small>}
   </section>;
 }
 
@@ -1084,27 +1156,27 @@ function ChatCardForm({ controller, seed, agents, onClose }: { controller: ChatC
   useEffect(() => { void controller.loadBoards().then(id => { if (id) setBoardId(b => b || id); }); }, [controller]);
   useEffect(() => { if (st.columns.length && !st.columns.some(c => c.id === columnId)) setColumnId((st.columns.find(c => c.name.toLowerCase() === 'to do') ?? st.columns[0]).id); }, [st.columns, columnId]);
   const submit = async () => { if (await controller.create({ boardId, columnId: columnId || undefined, title, description, priority, agents: picked })) onClose(); };
-  return <form className="chat-card-form" aria-label="Add this task to a board" onSubmit={e => { e.preventDefault(); void submit(); }}>
-    <div className="chat-card-form-head"><UiIcon name="board" size={14}/><strong>Add this task to a board</strong>
-      <button type="button" className="row-tool" aria-label="Close" onClick={onClose}><UiIcon name="close" size={12}/></button></div>
+  return <form className="chat-card-form" aria-label={tr('chat-view.addThisTaskToA')} onSubmit={e => { e.preventDefault(); void submit(); }}>
+    <div className="chat-card-form-head"><UiIcon name="board" size={14}/><strong>{tr('chat-view.addThisTaskToA')}</strong>
+      <button type="button" className="row-tool" aria-label={tr('chat-view.close')} onClick={onClose}><UiIcon name="close" size={12}/></button></div>
     <div className="chat-card-form-row">
-      <label>Board<select value={boardId} onChange={e => { setBoardId(e.target.value); setColumnId(''); void controller.pickBoard(e.target.value); }} disabled={!st.boards.length}>
-        {st.boards.length ? st.boards.map(b => <option key={b.id} value={b.id}>{b.name}</option>) : <option value="">Reading the boards…</option>}</select></label>
-      <label>Column<select value={columnId} onChange={e => setColumnId(e.target.value)} disabled={!st.columns.length}>
+      <label>{tr('chat-view.board')}<select value={boardId} onChange={e => { setBoardId(e.target.value); setColumnId(''); void controller.pickBoard(e.target.value); }} disabled={!st.boards.length}>
+        {st.boards.length ? st.boards.map(b => <option key={b.id} value={b.id}>{b.name}</option>) : <option value="">{tr('chat-view.readingTheBoards')}</option>}</select></label>
+      <label>{tr('chat-view.column')}<select value={columnId} onChange={e => setColumnId(e.target.value)} disabled={!st.columns.length}>
         {st.columns.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-      <label>Priority<select value={priority} onChange={e => setPriority(e.target.value as Priority)}>
+      <label>{tr('chat-view.priority')}<select value={priority} onChange={e => setPriority(e.target.value as Priority)}>
         {(['low', 'normal', 'high', 'urgent'] as const).map(p => <option key={p} value={p}>{p[0].toUpperCase() + p.slice(1)}</option>)}</select></label>
     </div>
-    <label>Title<input value={title} maxLength={200} onChange={e => setTitle(e.target.value)} dir="auto" required/></label>
-    <label>Description<textarea value={description} rows={3} maxLength={5000} onChange={e => setDescription(e.target.value)} dir="auto"/></label>
-    {agents.length > 0 && <fieldset className="chat-card-agents"><legend>Agents it needs</legend>
+    <label>{tr('chat-view.title')}<input value={title} maxLength={200} onChange={e => setTitle(e.target.value)} dir="auto" required/></label>
+    <label>{tr('chat-view.description')}<textarea value={description} rows={3} maxLength={5000} onChange={e => setDescription(e.target.value)} dir="auto"/></label>
+    {agents.length > 0 && <fieldset className="chat-card-agents"><legend>{tr('chat-view.agentsItNeeds')}</legend>
       {agents.map(a => <label key={a.id} className="chat-card-agent"><input type="checkbox" checked={picked.includes(a.id)} onChange={e => setPicked(p => e.target.checked ? [...p, a.id] : p.filter(x => x !== a.id))}/>
         <AgentFace className="avatar" name={a.name} agentId={a.id} size={24}/>{a.name}</label>)}</fieldset>}
     {st.notice && <p className="chat-card-notice" role="status">{st.notice}</p>}
     <div className="chat-card-form-actions">
-      <span className="fine-print">The card links back to this chat; its moves and comments show up here.</span>
-      <button type="button" className="ghost-action" onClick={onClose}>Cancel</button>
-      <button type="submit" className="primary" disabled={st.saving || !boardId || !title.trim()}>{st.saving ? 'Adding…' : 'Add card'}</button>
+      <span className="fine-print">{tr('chat-view.theCardLinksBackTo')}</span>
+      <button type="button" className="ghost-action" onClick={onClose}>{tr('chat-view.cancel')}</button>
+      <button type="submit" className="primary" disabled={st.saving || !boardId || !title.trim()}>{st.saving ? tr('chat-view.adding') : tr('chat-view.addCard')}</button>
     </div>
   </form>;
 }
@@ -1121,28 +1193,28 @@ function ChatCardBlock({ card, progress, nameOf, onOpen }: { card: ChatCard; pro
   const status = card.archived ? 'archived' : card.done ? 'done' : 'open';
   const people = card.agents.map(id => ({ id, p: progress.agents.find(a => a.agentId === id) }));
   const recent = open ? card.activity : card.activity.slice(-3);
-  return <section className="chat-card-block" data-status={status} aria-label={`Board card ${card.title}`}>
+  return <section className="chat-card-block" data-status={status} aria-label={tr('chat-view.boardCard', { title: String(card.title) })}>
     <div className="chat-card-head">
       <UiIcon name="board" size={13}/>
-      <span className="chat-card-where">{card.boardName} · <b>{card.archived ? 'Archived' : card.column}</b></span>
-      {card.done && !card.archived && <span className="chat-card-badge">Done</span>}
-      {onOpen && !card.archived && <button type="button" className="ghost-action strong" onClick={() => onOpen(card.boardId, card.id)}>Open card</button>}
+      <span className="chat-card-where">{card.boardName} · <b>{card.archived ? tr('chat-view.archived') : card.column}</b></span>
+      {card.done && !card.archived && <span className="chat-card-badge">{tr('chat-view.done')}</span>}
+      {onOpen && !card.archived && <button type="button" className="ghost-action strong" onClick={() => onOpen(card.boardId, card.id)}>{tr('chat-view.openCard')}</button>}
     </div>
     <p className="chat-card-title" dir="auto">{card.title}</p>
-    {people.length > 0 && <ul className="chat-card-people" aria-label="Agents on this card">{people.map(({ id, p }) =>
+    {people.length > 0 && <ul className="chat-card-people" aria-label={tr('chat-view.agentsOnThisCard')}>{people.map(({ id, p }) =>
       <li key={id} data-running={p?.running || undefined}>
         <AgentFace className="avatar" name={nameOf(id)} agentId={id} size={24} active={!!p?.running}/>
         <span>{nameOf(id)}</span>
-        <small>{p?.running ? (p.plan?.active ? `working: ${p.plan.active}` : 'working now')
-          : p?.plan ? `plan ${p.plan.done} of ${p.plan.total}` : p?.replies ? `${p.replies} ${p.replies === 1 ? 'reply' : 'replies'}` : 'not started'}</small>
+        <small>{p?.running ? (p.plan?.active ? tr('chat-view.workingOn', { active: String(p.plan.active) }) : tr('chat-view.workingNow'))
+          : p?.plan ? tr('chat-view.planOf', { done: String(p.plan.done), total: String(p.plan.total) }) : p?.replies ? tr('chat-view.replyCount', { count: p.replies }) : tr('chat-view.notStarted')}</small>
         {p?.plan && p.plan.total > 0 && <span className="plan-bar" aria-hidden="true"><i style={{ inlineSize: `${Math.round((p.plan.done / p.plan.total) * 100)}%` }}/></span>}
       </li>)}</ul>}
     {(card.checklist.total > 0 || card.comments > 0) && <p className="chat-card-meta">
-      {card.checklist.total > 0 && <span>Checklist {card.checklist.done}/{card.checklist.total}</span>}
+      {card.checklist.total > 0 && <span>{trn('chat-view.checklist', { done: card.checklist.done, total: card.checklist.total })}</span>}
       {card.comments > 0 && <span>{card.comments} {card.comments === 1 ? 'comment' : 'comments'}</span>}</p>}
-    {recent.length > 0 && <ol className="chat-card-activity" aria-label="Board updates">{recent.map(a =>
+    {recent.length > 0 && <ol className="chat-card-activity" aria-label={tr('chat-view.boardUpdates')}>{recent.map(a =>
       <li key={a.id} data-kind={a.kind}><span dir="auto">{activityLine(a, nameOf)}</span><time>{a.createdAt.slice(5, 16).replace('T', ' ')}</time></li>)}</ol>}
-    {card.activity.length > 3 && <button type="button" className="ghost-action" onClick={() => setOpen(v => !v)}>{open ? 'Fewer updates' : `All ${card.activity.length} updates`}</button>}
+    {card.activity.length > 3 && <button type="button" className="ghost-action" onClick={() => setOpen(v => !v)}>{open ? tr('chat-view.fewerUpdates') : tr('chat-view.allUpdates', { length: String(card.activity.length) })}</button>}
   </section>;
 }
 
@@ -1177,7 +1249,7 @@ function Thinking({ part, live }: { part: Extract<Part, { kind: 'reasoning' }>; 
   const shown = open ?? live;
   useLayoutEffect(() => { if (live && body.current) body.current.scrollTop = body.current.scrollHeight; }, [part.text, live]);
   const secs = part.startedAt !== undefined && part.endedAt !== undefined ? Math.round((part.endedAt - part.startedAt) / 1000) : undefined;
-  const label = live ? 'Thinking' : secs === undefined ? 'Thought' : secs < 1 ? 'Thought briefly' : `Thought for ${duration(secs * 1000)}`;
+  const label = live ? tr('chat-view.thinking') : secs === undefined ? tr('chat-view.thought') : secs < 1 ? tr('chat-view.thoughtBriefly') : tr('chat-view.thoughtFor', { duration: duration(secs * 1000) });
   return <div className="scaffold thinking" data-open={shown || undefined}>
     <button type="button" className="scaffold-row" aria-expanded={shown} onClick={() => setOpen(!shown)}>
       <UiIcon name="brain" size={12}/><span className={live ? 'shimmer' : undefined}>{label}</span>
@@ -1191,9 +1263,9 @@ function Thinking({ part, live }: { part: Extract<Part, { kind: 'reasoning' }>; 
 /** One model step's tool calls; in a long live step the older rows fold under a count. */
 /** MEETING-JOIN-02 (board 2): what an empty meeting chat suggests. With `send` the text goes as the owner's message; without it the Invite picker opens on Departments. */
 export const MEETING_SUGGESTIONS: readonly { label: string; send?: string }[] = [
-  { label: 'Invite the department heads', send: 'Invite the department heads' },
-  { label: 'Invite everyone', send: 'Invite everyone' },
-  { label: 'Invite a department…' },
+  { get label() { return tr('chat-view.inviteTheDepartmentHeads'); }, send: 'Invite the department heads' },
+  { get label() { return tr('chat-view.inviteEveryone'); }, send: 'Invite everyone' },
+  { get label() { return tr('chat-view.inviteADepartment'); } },
 ];
 /** MEETING-JOIN-01: the main agent's meeting_attendance result as an action card with Undo (while the meeting is open here). */
 export const MeetingUndoContext = createContext<((previous: string[]) => Promise<void>) | null>(null);
@@ -1205,9 +1277,9 @@ export function meetingInviteSummary(output: string): { text: string; previous: 
 function MeetingInviteCard({ call }: { call: ToolCall }) {
   const undo = useContext(MeetingUndoContext), [state, setState] = useState<'idle' | 'busy' | 'undone' | 'failed'>('idle');
   const v = meetingInviteSummary(call.output ?? '');
-  return <div className="meeting-invite-card" role="group" aria-label="Meeting invitation">
-    <UiIcon name="users" size={14}/><span dir="auto">{state === 'undone' ? 'Undone: attendance is back as before.' : v.text}</span>
-    {undo && v.previous.length > 0 && state !== 'undone' && <button type="button" className="link-button" disabled={state === 'busy'} onClick={() => { setState('busy'); undo(v.previous).then(() => setState('undone'), () => setState('failed')); }}>{state === 'failed' ? 'Undo failed — retry' : 'Undo'}</button>}
+  return <div className="meeting-invite-card" role="group" aria-label={tr('chat-view.meetingInvitation')}>
+    <UiIcon name="users" size={14}/><span dir="auto">{state === 'undone' ? tr('chat-view.undoneAttendanceIsBackAs') : v.text}</span>
+    {undo && v.previous.length > 0 && state !== 'undone' && <button type="button" className="link-button" disabled={state === 'busy'} onClick={() => { setState('busy'); undo(v.previous).then(() => setState('undone'), () => setState('failed')); }}>{state === 'failed' ? tr('chat-view.undoFailedRetry') : tr('chat-view.undo')}</button>}
   </div>;
 }
 
@@ -1249,10 +1321,10 @@ function ToolDetail({ call, kind, command, args }: { call: ToolCall; kind: ToolK
     {entries.length > 0 && <dl className="tool-args">{entries.slice(0, 12).map(([k, val]) =>
       <div key={k}><dt>{k}</dt><dd dir="auto">{typeof val === 'string' ? val.slice(0, 400) : JSON.stringify(val).slice(0, 400)}</dd></div>)}</dl>}
     {call.output !== undefined && <div className="tool-output">
-      <div className="tool-output-head"><span>{call.isError ? 'Error' : 'Output'}</span><Copy text={call.output} label="Copy output"/></div>
+      <div className="tool-output-head"><span>{call.isError ? tr('chat-view.error') : tr('chat-view.output')}</span><Copy text={call.output} label={tr('chat-view.copyOutput')}/></div>
       {kind === 'command' ? <CommandOutput call={call}/> : <pre dir="ltr">{call.output || '(no output)'}</pre>}
     </div>}
-    {call.running && <p className="tool-running">Running…</p>}
+    {call.running && <p className="tool-running">{tr('chat-view.running')}</p>}
   </div>;
 }
 
@@ -1261,7 +1333,7 @@ export const OUTPUT_FOLD_LINES = 6;
 export function exitOf(output: string, isError?: boolean): string {
   const m = /\bexit(?:ed)?(?: with)?(?: code| status)?[:=\s]+(-?\d{1,3})\b/i.exec(output);
   const code = m ? Number(m[1]) : null;
-  return code !== null ? (code === 0 && !isError ? 'Done · exit 0' : `Failed · exit ${code}`) : isError ? 'Failed' : 'Done';
+  return code !== null ? (code === 0 && !isError ? tr('chat-view.doneExit0') : tr('chat-view.failedExit', { code: String(code) })) : isError ? tr('chat-view.failedPlain') : tr('chat-view.done');
 }
 function CommandOutput({ call }: { call: ToolCall }) {
   const [all, setAll] = useState(false);
@@ -1270,7 +1342,7 @@ function CommandOutput({ call }: { call: ToolCall }) {
   const end = call.running ? null : exitOf(call.output ?? '', call.isError);
   return <>
     <pre dir="ltr">{(fold ? lines.slice(0, OUTPUT_FOLD_LINES).join('\n') : call.output) || '(no output)'}</pre>
-    {fold && <button type="button" className="md-code-more" onClick={() => setAll(true)}>Show {lines.length - OUTPUT_FOLD_LINES} more lines</button>}
+    {fold && <button type="button" className="md-code-more" onClick={() => setAll(true)}>{trn('chat-view.showMoreLines', { value: lines.length - OUTPUT_FOLD_LINES })}</button>}
     {end && <p className="tool-exit" data-failed={/^Failed/.test(end) || undefined}>{end}{call.ms !== undefined ? ` · ${stepTime(call.ms)}` : ''}</p>}
   </>;
 }
@@ -1291,8 +1363,8 @@ export function WorkedRow({ parts, ms }: { parts: Part[]; ms: number | null }) {
   const segments = workSegments(parts);
   return <div className="scaffold worked" data-open={open || undefined}>
     <button type="button" className="scaffold-row" aria-expanded={open} onClick={() => setOpen(v => !v)}>
-      <span className="chat-state-mark" data-kind="done" aria-hidden="true"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="9"/><path d="M5.5 10.5l3 3 6-6.5"/></svg></span><span>{ms !== null ? `Worked for ${duration(ms)}` : 'Worked'}</span>
-      {segments.length > 0 && <span className="worked-summary">{segments.map(s => <span key={s.kind} className="worked-seg" data-error={s.failed > 0 || undefined}><span aria-hidden="true">· </span>{s.label}{s.failed > 0 && `, ${s.failed} failed`}<span className="worked-seg-caret" aria-hidden="true"> ›</span></span>)}</span>}
+      <span className="chat-state-mark" data-kind="done" aria-hidden="true"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="9"/><path d="M5.5 10.5l3 3 6-6.5"/></svg></span><span>{ms !== null ? tr('chat-view.workedFor', { duration: String(duration(ms)) }) : tr('chat-view.worked')}</span>
+      {segments.length > 0 && <span className="worked-summary">{segments.map(s => <span key={s.kind} className="worked-seg" data-error={s.failed > 0 || undefined}><span aria-hidden="true">· </span>{s.label}{s.failed > 0 && tr('chat-view.failed', { failed: String(s.failed) })}<span className="worked-seg-caret" aria-hidden="true"> ›</span></span>)}</span>}
       <span className="caret" aria-hidden="true"><UiIcon name="chevron" size={11}/></span>
     </button>
     {open && <div className="worked-body">{workGroups(parts).map((it, i) => <WorkItemView key={i} item={it}/>)}</div>}
@@ -1337,22 +1409,22 @@ function Elapsed({ since }: { since: number }) {
 function TurnFooter({ text, ms, stopped, onRemember, recall, onAgain }: { text: string; ms: number | null; stopped: boolean; onRemember?: (text: string) => void; recall?: ReactNode; onAgain?: () => void }) {
   return <div className="turn-actions">
     {recall}
-    {stopped && <span className="turn-chip">Stopped</span>}
-    {ms !== null && <span className="turn-time" title={`This reply took ${duration(ms)}`}>{duration(ms)}</span>}
-    {text && <Copy text={text} label="Copy reply (⇧⌘C)"/>}
-    {onAgain && <button type="button" className="ghost-action" aria-label="Answer again" title="Answer again (asks the same once more)" onClick={onAgain}><UiIcon name="refresh" size={12}/></button>}
+    {stopped && <span className="turn-chip">{tr('chat-view.stopped')}</span>}
+    {ms !== null && <span className="turn-time" title={tr('chat-view.thisReplyTook', { duration: String(duration(ms)) })}>{duration(ms)}</span>}
+    {text && <Copy text={text} label={tr('chat-view.copyReplyC')}/>}
+    {onAgain && <button type="button" className="ghost-action" aria-label={tr('chat-view.answerAgain')} title={tr('chat-view.answerAgainAsksTheSame')} onClick={onAgain}><UiIcon name="refresh" size={12}/></button>}
     {text && onRemember && <RememberButton onClick={() => onRemember(text)}/>}
   </div>;
 }
 
 function RememberButton({ onClick }: { onClick: () => void }) {
-  return <button type="button" className="ghost-action" aria-label="Remember this" title="Remember this (⌘⇧R)" onClick={onClick}><UiIcon name="brain" size={13}/></button>;
+  return <button type="button" className="ghost-action" aria-label={tr('chat-view.rememberThis')} title={tr('chat-view.rememberThisR')} onClick={onClick}><UiIcon name="brain" size={13}/></button>;
 }
 
 type RememberSeed = { ref: { messageId: string } | { runId: string }; text: string; key: number };
 const TYPE_CHOICES: { value: RememberType; label: string }[] = [
-  { value: 'fact', label: 'Fact' }, { value: 'preference', label: 'Preference' }, { value: 'context', label: 'Context' }, { value: 'insight', label: 'Insight' },
-  { value: 'event', label: 'Event' }, { value: 'task', label: 'Task' }, { value: 'skill', label: 'Skill' }, { value: 'relationship', label: 'Relationship' },
+  { value: 'fact', get label() { return tr('chat-view.fact'); } }, { value: 'preference', get label() { return tr('chat-view.preference'); } }, { value: 'context', get label() { return tr('chat-view.context'); } }, { value: 'insight', get label() { return tr('chat-view.insight'); } },
+  { value: 'event', get label() { return tr('chat-view.event'); } }, { value: 'task', get label() { return tr('chat-view.task'); } }, { value: 'skill', get label() { return tr('chat-view.skill'); } }, { value: 'relationship', get label() { return tr('chat-view.relationship'); } },
 ];
 
 /** "Remember this": the message text (editable) and the drawer it goes to. */
@@ -1364,32 +1436,32 @@ export function RememberForm({ controller, seed, project, agent, onClose }: { co
   const [importance, setImportance] = useState(7);
   const left = MAX_REMEMBER - [...text].length;
   const save = async () => { if (await controller.remember({ ...seed.ref, content: text, drawer, type, importance })) onClose(); };
-  return <form className="chat-card-form remember-form" aria-label="Remember this" onSubmit={e => { e.preventDefault(); void save(); }}>
-    <div className="chat-card-form-head"><UiIcon name="brain" size={13}/><strong>Remember this</strong>
-      <button type="button" className="row-tool" aria-label="Close" onClick={onClose}><UiIcon name="close" size={11}/></button></div>
-    <label className="field"><span>What to remember <small className="muted">(edit it to keep only what matters)</small></span>
+  return <form className="chat-card-form remember-form" aria-label={tr('chat-view.rememberThis')} onSubmit={e => { e.preventDefault(); void save(); }}>
+    <div className="chat-card-form-head"><UiIcon name="brain" size={13}/><strong>{tr('chat-view.rememberThis')}</strong>
+      <button type="button" className="row-tool" aria-label={tr('chat-view.close')} onClick={onClose}><UiIcon name="close" size={11}/></button></div>
+    <label className="field"><span>{trn('chat-view.whatToRemember', { small: <small className="muted">{tr('chat-view.editItToKeepOnly')}</small> })}</span>
       <textarea rows={Math.min(8, Math.max(3, text.split('\n').length + 1))} value={text} dir="auto" onChange={e => setText(e.target.value)} autoFocus/></label>
     <div className="chat-card-form-row">
-      <label className="field"><span>Drawer</span>
+      <label className="field"><span>{tr('chat-view.drawer')}</span>
         <select value={drawer} onChange={e => setDrawer(e.target.value as RememberDrawer)}>
-          {project && <option value="project">Project: {project}</option>}
-          <option value="owner">About you</option>
-          <option value="experience">{agent}'s lessons</option>
+          {project && <option value="project">{trn('chat-view.project', { project: project })}</option>}
+          <option value="owner">{tr('chat-view.aboutYou')}</option>
+          <option value="experience">{trn('chat-view.sLessons', { agent: agent })}</option>
         </select></label>
-      <label className="field"><span>Type</span>
+      <label className="field"><span>{tr('chat-view.type')}</span>
         <select value={type} onChange={e => setType(e.target.value as RememberType)}>{TYPE_CHOICES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}</select></label>
-      <label className="field"><span>Importance {importance}</span><input type="range" min={1} max={10} value={importance} onChange={e => setImportance(Number(e.target.value))}/></label>
+      <label className="field"><span>{trn('chat-view.importance', { importance: importance })}</span><input type="range" min={1} max={10} value={importance} onChange={e => setImportance(Number(e.target.value))}/></label>
     </div>
     {st.notice && <p className="card-notice" role="alert">{st.notice}</p>}
     <div className="remember-actions">
-      <span className={left < 0 ? 'attach-error' : 'muted'}>{left < 0 ? `${-left} characters too long` : `${left} characters left`} · secrets are left out</span>
-      <button type="submit" className="primary" disabled={st.saving || !text.trim() || left < 0}>{st.saving ? 'Saving…' : 'Save to memory'}</button>
-      <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+      <span className={left < 0 ? 'attach-error' : 'muted'}>{left < 0 ? tr('chat-view.charactersTooLong', { value: String(-left) }) : tr('chat-view.charactersLeft', { left: String(left) })} {tr('chat-view.secretsAreLeftOut')}</span>
+      <button type="submit" className="primary" disabled={st.saving || !text.trim() || left < 0}>{st.saving ? tr('chat-view.saving') : tr('chat-view.saveToMemory')}</button>
+      <button type="button" className="ghost" onClick={onClose}>{tr('chat-view.cancel')}</button>
     </div>
   </form>;
 }
 
-const STATUS_LABEL: Record<ChatMemory['status'], string> = { saved: 'Saved', removed: 'Removed from memory', pending: 'Waiting for you', rejected: 'Not saved', stale: 'Out of date', cancelled: 'Withdrawn' };
+const STATUS_LABEL: Record<ChatMemory['status'], string> = { saved: 'chat-view.memorySaved', removed: 'chat-view.memoryRemovedFromMemory', pending: 'chat-view.memoryWaitingForYou', rejected: 'chat-view.memoryNotSaved', stale: 'chat-view.memoryOutOfDate', cancelled: 'chat-view.memoryWithdrawn' };
 
 /** An agent's memory proposals under its reply: Accept or Reject (never saved by itself). */
 export function MemoryProposals({ controller, items }: { controller: ChatMemoryController; items: readonly ChatMemory[] }) {
@@ -1398,15 +1470,15 @@ export function MemoryProposals({ controller, items }: { controller: ChatMemoryC
   return <>{items.map(m => {
     const live = st.memories.find(x => x.id === m.id) ?? m;
     const review = live.proposalId ? st.reviews[live.proposalId] : undefined;
-    return <section key={m.id} className="memory-proposal" data-status={live.status} aria-label="Memory suggested by the agent">
+    return <section key={m.id} className="memory-proposal" data-status={live.status} aria-label={tr('chat-view.memorySuggestedByTheAgent')}>
       <UiIcon name="brain" size={13}/>
-      <span className="card-suggestion-text"><span className="card-suggestion-label">Remember this? · {drawerLabel(drawerRef(review?.drawerId ?? live.drawerId))}</span>
+      <span className="card-suggestion-text"><span className="card-suggestion-label">{trn('chat-view.rememberThis2', { drawerLabel: drawerLabel(drawerRef(review?.drawerId ?? live.drawerId)) })}</span>
         <span className="memory-proposal-text" dir="auto">{review?.text ?? live.text}</span></span>
       {live.status === 'pending'
         ? <span className="memory-proposal-actions">
-          <button type="button" className="ghost-action strong" disabled={!!st.deciding || !review} onClick={() => void controller.decide(live, 'approve')}>{st.deciding === live.proposalId ? '…' : 'Accept'}</button>
-          <button type="button" className="ghost-action" disabled={!!st.deciding || !review} onClick={() => void controller.decide(live, 'reject')}>Reject</button></span>
-        : <small className="turn-chip">{STATUS_LABEL[live.status]}</small>}
+          <button type="button" className="ghost-action strong" disabled={!!st.deciding || !review} onClick={() => void controller.decide(live, 'approve')}>{st.deciding === live.proposalId ? '…' : tr('chat-view.accept')}</button>
+          <button type="button" className="ghost-action" disabled={!!st.deciding || !review} onClick={() => void controller.decide(live, 'reject')}>{tr('chat-view.reject')}</button></span>
+        : <small className="turn-chip">{tr(STATUS_LABEL[live.status])}</small>}
     </section>;
   })}</>;
 }
@@ -1416,13 +1488,13 @@ export function ChatMemoryCard({ controller, onOpen }: { controller: ChatMemoryC
   const st = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   if (!st.owner) return null;
   const items = [...st.memories].reverse();
-  return <section className="panel-card" aria-label="Memory from this chat">
-    <h3>Memory from this chat</h3>
-    {items.length === 0 ? <p className="muted">Use the brain button on a message to remember it. Memories the agent suggests wait here for you.</p>
+  return <section className="panel-card" aria-label={tr('chat-view.memoryFromThisChat')}>
+    <h3>{tr('chat-view.memoryFromThisChat')}</h3>
+    {items.length === 0 ? <p className="muted">{tr('chat-view.useTheBrainButtonOn')}</p>
       : <ul className="panel-memories">{items.slice(0, 30).map(m => <li key={m.id} data-status={m.status}>
         <span className="panel-memory-text" dir="auto" title={m.text}>{m.text}</span>
-        <span className="panel-memory-meta">{drawerLabel(drawerRef(m.drawerId))} · {m.kind === 'proposed' ? 'suggested by the agent' : 'remembered'} · {STATUS_LABEL[m.status]}
-          {m.status === 'saved' && m.memoryId && onOpen && <> · <button type="button" className="link-button" onClick={() => onOpen(m.drawerId, m.memoryId!)}>Open in Memory</button></>}</span>
+        <span className="panel-memory-meta">{drawerLabel(drawerRef(m.drawerId))} · {m.kind === 'proposed' ? tr('chat-view.suggestedByTheAgent') : tr('chat-view.remembered')} · {tr(STATUS_LABEL[m.status])}
+          {m.status === 'saved' && m.memoryId && onOpen && <> · <button type="button" className="link-button" onClick={() => onOpen(m.drawerId, m.memoryId!)}>{tr('chat-view.openInMemory')}</button></>}</span>
       </li>)}</ul>}
   </section>;
 }
@@ -1441,7 +1513,7 @@ function Copy({ text, label }: { text: string; label: string }): ReactNode {
     if (!navigator.clipboard) { done('failed'); return; }
     navigator.clipboard.writeText(text).then(() => done('done'), () => done('failed'));
   };
-  return <button type="button" className="ghost-action" aria-label={state === 'done' ? 'Copied' : state === 'failed' ? 'Copy failed' : label} title={label} onClick={copy}>
+  return <button type="button" className="ghost-action" aria-label={state === 'done' ? tr('chat-view.copied') : state === 'failed' ? tr('chat-view.copyFailed') : label} title={label} onClick={copy}>
     <UiIcon name={state === 'done' ? 'check' : 'copy'} size={13}/>
   </button>;
 }

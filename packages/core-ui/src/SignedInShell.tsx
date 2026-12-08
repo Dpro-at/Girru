@@ -73,26 +73,26 @@ import { chatFromLink } from './chat-actions';
 import type { Command } from './CommandPalette';
 import { accountRoleLabel, isDeveloperBuild } from './developer-build';
 import { setCodeHost, setCodeInstall } from './code-open';
-import { useI18n } from './i18n';
+import { useI18n, tr, LanguageScope } from './i18n';
 
 type Page = 'computers' | 'reports' | 'browser' | 'rules' | 'code' | 'trading' | 'library' | 'apps' | 'store' | 'approvals' | 'chat' | 'genvr' | 'agents' | 'board' | 'runs' | 'memory' | 'skills' | 'mcp' | 'terminal' | 'account' | 'settings' | 'about' | 'specialties' | 'personalities' | 'security' | 'marketing';
 /** The section a page is a place of: its "← back" on top of the sidebar goes there. */
 const placeParent: Partial<Record<Page, 'library' | 'store' | 'settings'>> = { personalities: 'library', specialties: 'library', skills: 'library', rules: 'library', terminal: 'store' };
-const PARENT_LABEL: Record<'library' | 'store' | 'settings', string> = { library: 'Library', store: 'App Store', settings: 'Settings' };
+const PARENT_LABEL: Record<'library' | 'store' | 'settings', string> = { library: 'shell.library', store: 'shell.appStore', settings: 'shell.settings2' };
 /** Sections that own the sidebar with their own places (the chat list shows only in Chat). */
 const OWN_SIDEBAR: ReadonlyArray<Page> = ['computers', 'rules', 'memory', 'settings', 'agents', 'library', 'skills', 'mcp', 'terminal','specialties','personalities','board','runs','reports','approvals','apps','store','trading','genvr','security'];
 const pages: ReadonlyArray<{ key: Page; label: string; icon: IconName | 'board' | 'book' | 'play' }> = [
-  { key: 'chat', label: 'Chat', icon: 'message-circle' },
-  { key: 'agents', label: 'Agents', icon: 'user' },
-  { key: 'library', label: 'Library', icon: 'book' },
-  { key: 'board', label: 'Board', icon: 'board' },
-  { key: 'runs', label: 'Runs', icon: 'play' },
-  { key:'reports',label:'Reports',icon:'book' },
-  { key: 'approvals', label: 'Approvals', icon: 'clock' },
-  { key: 'memory', label: 'Memory', icon: 'database' },
+  { key: 'chat', get label() { return tr('shell.chat'); }, icon: 'message-circle' },
+  { key: 'agents', get label() { return tr('shell.agents'); }, icon: 'user' },
+  { key: 'library', get label() { return tr('shell.library'); }, icon: 'book' },
+  { key: 'board', get label() { return tr('shell.board'); }, icon: 'board' },
+  { key: 'runs', get label() { return tr('shell.runs'); }, icon: 'play' },
+  { key:'reports',get label() { return tr('shell.reports'); },icon:'book' },
+  { key: 'approvals', get label() { return tr('shell.approvals'); }, icon: 'clock' },
+  { key: 'memory', get label() { return tr('shell.memory'); }, icon: 'database' },
   { key: 'genvr', label: 'GenVR', icon: 'dice' },
-  { key: 'store', label: 'App Store', icon: 'settings' },
-  { key: 'settings', label: 'Settings', icon: 'settings' },
+  { key: 'store', get label() { return tr('shell.appStore'); }, icon: 'settings' },
+  { key: 'settings', get label() { return tr('shell.settings2'); }, icon: 'settings' },
 ];
 
 /**
@@ -185,13 +185,13 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
    const where=`${r.title||bareAddress(r.url)}${r.url?` (${bareAddress(r.url)})`:''}`;
    if(r.kind==='ask'){setBrowserChat(true);setBrowserAttach(true);chat?.edit(r.selection?`About “${r.selection.slice(0,600)}”: `:'');}
    else if(r.kind==='memory'){setBrowserChat(true);setBrowserAttach(false);chat?.edit(`Remember this from ${where}:\n${(r.selection||r.title).slice(0,3000)}`);}
-   else if(r.kind==='task')setPageTask({title:(r.selection.split('\n').find(l=>l.trim())||r.title||'Follow up on this page').trim().slice(0,120),request:r});
+   else if(r.kind==='task')setPageTask({title:(r.selection.split('\n').find(l=>l.trim())||r.title||tr('shell.followUpOnThisPage')).trim().slice(0,120),request:r});
    else if(r.kind==='watch')setPageWatch(r);
   };
   const addPageTask=async()=>{
    if(!pageTask||!board)return;let st=board.getSnapshot();if(!st.boardId||!st.columns.length){await board.load();st=board.getSnapshot();}
    const column=st.columns[0];const ok=column?await board.addCard(column.id,pageTask.title):false;
-   setPageToast({id:Date.now(),text:ok?`Added to ${st.name||'your board'}`:'The task could not be added. Open the Board and try again.',undo:false});if(ok)setPageTask(null);
+   setPageToast({id:Date.now(),text:ok?tr('shell.addedToBoard', { board: st.name||tr('shell.yourBoard') }):tr('shell.theTaskCouldNotBeAdded'),undo:false});if(ok)setPageTask(null);
   };
   useEffect(() => { const b = new BoardController(client); setBoard(b); return () => b.dispose(); }, [client]);
   // A place renamed or made in GenVR also renames its chat project and chat: coming back to Chat shows the new names at once.
@@ -239,8 +239,8 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   const [boardRequest,setBoardRequest]=useState(0);
   const [placeRequest,setPlaceRequest]=useState(0);
   const openSettings=(tab:SettingsTab)=>{setSettingsTab(tab);setSettingsVisit(n=>n+1);setPage('settings');};
-  const [runsRequest,setRunsRequest]=useState<{place:RunsPlace;n:number}|null>(null);
-  const openRuns=(place:RunsPlace)=>{setRunsRequest(r=>({place,n:(r?.n??0)+1}));setPage('runs');};
+  const [runsRequest,setRunsRequest]=useState<{place:RunsPlace;n:number;chat?:{id:string;title:string}}|null>(null);
+  const openRuns=(place:RunsPlace,chat?:{id:string;title:string})=>{setRunsRequest(r=>({place,n:(r?.n??0)+1,...(chat?{chat}:{})}));setPage('runs');};
   const [storeRequest,setStoreRequest]=useState<{updates:boolean;n:number;local?:'claude-code'|'codex';mine?:boolean;item?:string}>();
   const openCodeInStore=()=>{setStoreRequest(r=>({updates:false,item:'girru:code',n:(r?.n??0)+1}));setPage('store');};
   const openGenvr=async()=>{
@@ -266,19 +266,19 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   const tools=[
     {id:'genvr',label:'GenVR',icon:<Icon name="dice"/>,run:()=>void openGenvr()},
     ...(user.role==='owner'?[
-      {id:'terminal',label:'Terminal',icon:<UiIcon name="terminal" size={14}/>,run:openTerminal},
-      ...(nativeEditor||codeMissing?[{id:'code',label:'Code',icon:<UiIcon name="code" size={14}/>,run:nativeEditor?openCode:openCodeInStore}]:[]),
+      {id:'terminal',label:tr('shell.terminal'),icon:<UiIcon name="terminal" size={14}/>,run:openTerminal},
+      ...(nativeEditor||codeMissing?[{id:'code',label:tr('shell.code'),icon:<UiIcon name="code" size={14}/>,run:nativeEditor?openCode:openCodeInStore}]:[]),
     ]:[]),
   ];
   // Library places and Settings › MCP connections in ⌘K (owner only, like their pages).
   const libraryCommands:Command[]=user.role==='owner'?[
-    {id:'tool-personalities',group:'Library',label:'Library › Personalities',keywords:'personality traits voice',icon:<UiIcon name="smile" size={14}/>,run:()=>setPage('personalities')},
-    {id:'tool-specialties',group:'Library',label:'Library › Specialties',keywords:'agent templates jobs coming soon',icon:<UiIcon name="layers" size={14}/>,run:()=>setPage('specialties')},
-    {id:'tool-skills',group:'Library',label:'Library › Skills',keywords:'skill abilities guides',icon:<UiIcon name="star" size={14}/>,run:()=>setPage('skills')},
-    {id:'tool-rules',group:'Library',label:'Library › Rules',keywords:'rules instructions policies',icon:<UiIcon name="scale" size={14}/>,run:()=>setPage('rules')},
+    {id:'tool-personalities',group:tr('shell.groupLibrary'),label:tr('shell.libraryPersonalities'),keywords:'personality traits voice',icon:<UiIcon name="smile" size={14}/>,run:()=>setPage('personalities')},
+    {id:'tool-specialties',group:tr('shell.groupLibrary'),label:tr('shell.librarySpecialties'),keywords:'agent templates jobs coming soon',icon:<UiIcon name="layers" size={14}/>,run:()=>setPage('specialties')},
+    {id:'tool-skills',group:tr('shell.groupLibrary'),label:tr('shell.librarySkills'),keywords:'skill abilities guides',icon:<UiIcon name="star" size={14}/>,run:()=>setPage('skills')},
+    {id:'tool-rules',group:tr('shell.groupLibrary'),label:tr('shell.libraryRules'),keywords:'rules instructions policies',icon:<UiIcon name="scale" size={14}/>,run:()=>setPage('rules')},
     // The Terminal opens beside the chat in one click (footer, ⌘K, My apps); its saved SSH hosts stay one command away.
-    {id:'tool-ssh-hosts',group:'Tools',label:'Terminal › Saved SSH hosts',keywords:'ssh hosts servers terminal sessions',icon:<UiIcon name="terminal" size={14}/>,run:()=>setPage('terminal')},
-    {id:'tool-mcp',group:'Settings',label:'Settings › MCP connections',keywords:'connectors mcp servers tools',icon:<UiIcon name="tool" size={14}/>,run:()=>setPage('mcp')},
+    {id:'tool-ssh-hosts',group:tr('shell.groupTools'),label:tr('shell.terminalSavedSshHosts'),keywords:'ssh hosts servers terminal sessions',icon:<UiIcon name="terminal" size={14}/>,run:()=>setPage('terminal')},
+    {id:'tool-mcp',group:tr('shell.groupSettings'),label:tr('shell.settingsMcpConnections'),keywords:'connectors mcp servers tools',icon:<UiIcon name="tool" size={14}/>,run:()=>setPage('mcp')},
   ]:[];
   const [mcpOpen,setMcpOpen]=useState<string>();
   const [approvalsPlace,setApprovalsPlace]=useState<ApprovalsPlaceRequest|null>(null);
@@ -298,22 +298,22 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   // CHAT-MODES-01: a new chat in Chat (or Meeting) has no project; in Code it stays in the project of the open chat.
   const newChat = () => { const c = chat?.getSnapshot(); const p = chatPlace.getSnapshot().place === 'projects' ? c?.conversations.find(x => x.id === c.activeId)?.projectId ?? c?.projectFilter ?? '' : ''; if (p === '' && chatPlace.getSnapshot().place === 'meetings') chatPlace.set('recents'); chat?.filterProject(p); chat?.newChat(); setPage('chat'); };
   const commands: Command[] = [
-    ...pages.filter(p=>p.key!=='genvr'&&(p.key!=='approvals'||user.role!=='guest')&&(p.key!=='runs'||user.role!=='guest')&&(!['library','reports'].includes(p.key)||user.role==='owner')).map(p => ({ id: `go-${p.key}`, group: 'Go to', label: p.label, icon:p.icon==='board'||p.icon==='book'||p.icon==='play'?<UiIcon name={p.icon} size={14}/>:<Icon name={p.icon}/>, run: () => setPage(p.key) })),
-    ...tools.map(t=>({...t,id:'tool-'+t.id,group:'Tools',keywords:t.id==='terminal'?'console shell':t.id==='genvr'?'spaces worlds':'editor'})),
+    ...pages.filter(p=>p.key!=='genvr'&&(p.key!=='approvals'||user.role!=='guest')&&(p.key!=='runs'||user.role!=='guest')&&(!['library','reports'].includes(p.key)||user.role==='owner')).map(p => ({ id: `go-${p.key}`, group: tr('shell.groupGoTo'), label: p.label, icon:p.icon==='board'||p.icon==='book'||p.icon==='play'?<UiIcon name={p.icon} size={14}/>:<Icon name={p.icon}/>, run: () => setPage(p.key) })),
+    ...tools.map(t=>({...t,id:'tool-'+t.id,group:tr('shell.groupTools'),keywords:t.id==='terminal'?'console shell':t.id==='genvr'?'spaces worlds':'editor'})),
     ...libraryCommands,
     // DEVICES-PROJECT-01 (CP3): my other computers, owner only.
-    ...(user.role==='owner'&&mode==='live'?[{id:'go-computers',group:'Go to',label:'Computers',keywords:'computers other computer devices linked send task add a computer',icon:<UiIcon name="screen" size={14}/>,run:()=>setPage('computers')},{id:'settings-computers',group:'Settings',label:'Settings › Computers',keywords:'computers account wi-fi recover forget share',icon:<UiIcon name="screen" size={14}/>,run:()=>openSettings('computers')}]:[]),
+    ...(user.role==='owner'&&mode==='live'?[{id:'go-computers',group:tr('shell.groupGoTo'),label:tr('shell.computers'),keywords:'computers other computer devices linked send task add a computer',icon:<UiIcon name="screen" size={14}/>,run:()=>setPage('computers')},{id:'settings-computers',group:tr('shell.groupSettings'),label:tr('shell.settingsComputers'),keywords:'computers account wi-fi recover forget share',icon:<UiIcon name="screen" size={14}/>,run:()=>openSettings('computers')}]:[]),
     // RUNS-01: the schedules moved from Settings to Runs › Scheduled; the old words still find them.
-    ...(user.role!=='guest'?[{id:'scheduled-tasks',group:'Runs',label:'Runs › Scheduled',keywords:'scheduled tasks schedules cron automation paused active settings',icon:<UiIcon name="calendar" size={14}/>,run:()=>openRuns('scheduled')},{id:'runs-failed',group:'Runs',label:'Runs › Failed or stopped',keywords:'failed stopped errors why bug log',icon:<UiIcon name="alert" size={14}/>,run:()=>openRuns('failed')},{id:'runs-waiting',group:'Runs',label:'Runs › Waiting',keywords:'waiting approval needs you',icon:<UiIcon name="hourglass" size={14}/>,run:()=>openRuns('waiting')}]:[]),
-    {id:'store-mine',group:'App Store',label:'App Store › My apps',keywords:'apps installed terminal trading genvr private',icon:<UiIcon name="layers" size={14}/>,run:openMyApps},
-    ...(user.role==='owner'?[{id:'go-store',group:'App Store',label:'App Store › Find more',keywords:'catalogue install find more get apps mcp skills specialties',icon:<UiIcon name="store" size={14}/>,run:()=>openStore(false,undefined,false)},{id:'coding-app-plugins',group:'Settings',label:'Settings › Models and replies › Claude Code and Codex plugins',keywords:'plugins hooks add-ons claude codex',icon:<UiIcon name="puzzle" size={14}/>,run:()=>openSettings('replies')},{id:'store-updates',group:'Store',label:'Store › Updates',keywords:'new version update',icon:<UiIcon name="refresh" size={14}/>,run:()=>openStore(true)}]:[]),
-    ...(user.role==='owner'?[{id:'go-trading',group:'App Store',label:'App Store › My apps › Trading',keywords:'paper practice stocks',icon:<UiIcon name="chart" size={14}/>,run:()=>setPage('trading')}]:[]),
-    ...([['general','General'],['replies','Replies'],['account','Account'],['keys','Saved keys'],['accounts','Accounts'],['channels','Channels'],['departments','Departments'],['memory','Memory'],['move','Move to another computer'],['about','About and updates']] as const).filter(([tab])=>user.role==='owner'||!['keys','accounts','channels','departments','memory','move'].includes(tab)).map(([tab,label])=>({id:`settings-${tab}`,group:'Settings',label:`Settings › ${label}`,icon:<UiIcon name="gear" size={14}/>,run:()=>openSettings(tab)})),
-    { id: 'report-problem', group: 'Actions', icon:<UiIcon name="flag" size={14}/>, label: 'Report a problem', keywords: 'bug issue github feedback broken error', run: () => setReporting(true) },
-    { id: 'new-chat', group: 'Actions', icon:<UiIcon name="compose" size={14}/>, label: 'New chat', run: newChat },
-    ...(chatState?.conversations ?? []).slice(0, 30).map(c => ({ id: `chat-${c.id}`, group: 'Conversations', icon:<Icon name="message-circle"/>, label: c.title || c.preview || 'New chat', run: () => { void chat?.open(c.id); setPage('chat'); } })),
-    { id: 'theme', group: 'Actions', icon:<UiIcon name={theme==='dark'?'sun':'moon'} size={14}/>, label: theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme', run: toggleTheme },
-    { id: 'rail', group: 'Actions', icon:<UiIcon name="sidebar" size={14}/>, label: rail ? 'Hide the sidebar' : 'Show the sidebar', run: () => setRail(v => !v) },
+    ...(user.role!=='guest'?[{id:'scheduled-tasks',group:tr('shell.groupRuns'),label:tr('shell.runsScheduled'),keywords:'scheduled tasks schedules cron automation paused active settings',icon:<UiIcon name="calendar" size={14}/>,run:()=>openRuns('scheduled')},{id:'runs-failed',group:tr('shell.groupRuns'),label:tr('shell.runsFailedOrStopped'),keywords:'failed stopped errors why bug log',icon:<UiIcon name="alert" size={14}/>,run:()=>openRuns('failed')},{id:'runs-waiting',group:tr('shell.groupRuns'),label:tr('shell.runsWaiting'),keywords:'waiting approval needs you',icon:<UiIcon name="hourglass" size={14}/>,run:()=>openRuns('waiting')}]:[]),
+    {id:'store-mine',group:tr('shell.groupAppStore'),label:tr('shell.appStoreMyApps'),keywords:'apps installed terminal trading genvr private',icon:<UiIcon name="layers" size={14}/>,run:openMyApps},
+    ...(user.role==='owner'?[{id:'go-store',group:tr('shell.groupAppStore'),label:tr('shell.appStoreFindMore'),keywords:'catalogue install find more get apps mcp skills specialties',icon:<UiIcon name="store" size={14}/>,run:()=>openStore(false,undefined,false)},{id:'coding-app-plugins',group:tr('shell.groupSettings'),label:tr('shell.settingsModelsAndRepliesClaude'),keywords:'plugins hooks add-ons claude codex',icon:<UiIcon name="puzzle" size={14}/>,run:()=>openSettings('replies')},{id:'store-updates',group:tr('shell.groupStore'),label:tr('shell.storeUpdates'),keywords:'new version update',icon:<UiIcon name="refresh" size={14}/>,run:()=>openStore(true)}]:[]),
+    ...(user.role==='owner'?[{id:'go-trading',group:tr('shell.groupAppStore'),label:tr('shell.appStoreMyAppsTrading'),keywords:'paper practice stocks',icon:<UiIcon name="chart" size={14}/>,run:()=>setPage('trading')}]:[]),
+    ...([['general',tr('shell.tabGeneral')],['replies',tr('shell.tabReplies')],['account',tr('shell.account')],['keys',tr('shell.tabSavedKeys')],['accounts',tr('shell.tabAccounts')],['channels',tr('shell.tabChannels')],['departments',tr('shell.tabDepartments')],['memory',tr('shell.memory')],['move',tr('shell.tabMoveToAnotherComputer')],['about',tr('shell.tabAboutAndUpdates')]] as const).filter(([tab])=>user.role==='owner'||!['keys','accounts','channels','departments','memory','move'].includes(tab)).map(([tab,label])=>({id:`settings-${tab}`,group:tr('shell.groupSettings'),label:tr('shell.settings3', { label: String(label) }),icon:<UiIcon name="gear" size={14}/>,run:()=>openSettings(tab)})),
+    { id: 'report-problem', group: tr('shell.groupActions'), icon:<UiIcon name="flag" size={14}/>, label: tr('shell.reportAProblem'), keywords: 'bug issue github feedback broken error', run: () => setReporting(true) },
+    { id: 'new-chat', group: tr('shell.groupActions'), icon:<UiIcon name="compose" size={14}/>, label: tr('shell.newChat'), run: newChat },
+    ...(chatState?.conversations ?? []).slice(0, 30).map(c => ({ id: `chat-${c.id}`, group: tr('shell.groupConversations'), icon:<Icon name="message-circle"/>, label: c.title || c.preview || tr('shell.newChat'), run: () => { void chat?.open(c.id); setPage('chat'); } })),
+    { id: 'theme', group: tr('shell.groupActions'), icon:<UiIcon name={theme==='dark'?'sun':'moon'} size={14}/>, label: theme === 'dark' ? tr('shell.switchToLightTheme') : tr('shell.switchToDarkTheme'), run: toggleTheme },
+    { id: 'rail', group: tr('shell.groupActions'), icon:<UiIcon name="sidebar" size={14}/>, label: rail ? tr('shell.hideTheSidebar') : tr('shell.showTheSidebar'), run: () => setRail(v => !v) },
   ];
   const active = chatState?.conversations.find(c => c.id === chatState.activeId);
   // CHAT-BUILD-01 stage 2 (CH1): the top bar names the chat and, muted, its project (hover = full path; a click opens Details › Place).
@@ -321,7 +321,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   // CHAT-MODES-01: the chat's name in the title bar opens its menu; Rename edits it in place.
   const titleMenu = useMenu();
   const [renamingTitle, setRenamingTitle] = useState(false);
-  const pageTitle = page === 'computers'?'Computers':page === 'browser'?'Browser':page === 'rules'?'Rules':page === 'code'?'Code':page === 'store'?'App Store':page === 'library'?'Library':page === 'personalities'?'Personalities':page === 'trading'?'Trading':page === 'marketing'?'Marketing':page === 'security'?'Security':page === 'specialties'?'Specialties':page === 'chat' && active ? (active.title || 'Chat') : page === 'skills' ? 'Skills' : page === 'mcp' ? 'MCP connections' : page === 'terminal' ? 'Terminal' : pages.find(p => p.key === page)?.label ?? '';
+  const pageTitle = page === 'computers'?tr('shell.computers'):page === 'browser'?tr('shell.titleBrowser'):page === 'rules'?tr('shell.titleRules'):page === 'code'?tr('shell.code'):page === 'store'?tr('shell.appStore'):page === 'library'?tr('shell.library'):page === 'personalities'?tr('shell.titlePersonalities'):page === 'trading'?tr('shell.titleTrading'):page === 'marketing'?tr('shell.titleMarketing'):page === 'security'?tr('shell.titleSecurity'):page === 'specialties'?tr('shell.titleSpecialties'):page === 'chat' && active ? (active.title || tr('shell.chat')) : page === 'skills' ? tr('shell.titleSkills') : page === 'mcp' ? tr('shell.titleMcpConnections') : page === 'terminal' ? tr('shell.terminal') : pages.find(p => p.key === page)?.label ?? '';
   const footer=footerFor(client);
   const {prefs:footerPrefsNow}=useSyncExternalStore(footer.subscribe,footer.getSnapshot,footer.getSnapshot);
   const browser=useBrowserApp(client,user.role==='owner');
@@ -335,33 +335,33 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   const sidebarShown = rail && (page === 'chat' || ownSidebar);
   // WIN-01: on Windows the menu row is gone; the ☰ button at the left of the bar opens the same menu.
   const appMenu = typeof document !== 'undefined' && document.documentElement.dataset.desktop === 'win' ? (window as unknown as { dproApp?: { openAppMenu?: (x: number, y: number) => Promise<unknown> } }).dproApp?.openAppMenu : undefined;
-  return <AgentFacesProvider client={owner?client:null} agents={chatState?.agents??NO_FACES}><ComputerDevicesProvider key={user.id} client={client} enabled={owner && mode==='live'}><div className="shell app-shell" data-theme={theme} data-rail={sidebarShown ? 'open' : 'closed'} data-section={page} data-browser-chat={page==='browser'&&browserChat||undefined} data-phone={phone || undefined} lang={i18n.lang} dir={i18n.dir}>
+  return <LanguageScope><AgentFacesProvider client={owner?client:null} agents={chatState?.agents??NO_FACES}><ComputerDevicesProvider key={user.id} client={client} enabled={owner && mode==='live'}><div className="shell app-shell" data-theme={theme} data-rail={sidebarShown ? 'open' : 'closed'} data-section={page} data-browser-chat={page==='browser'&&browserChat||undefined} data-phone={phone || undefined} lang={i18n.lang} dir={i18n.dir}>
     <header className="titlebar">
-      {appMenu&&<button type="button" className="tool titlebar-app-menu" aria-label="Menu: File, Edit, View, Window, Help (Alt)" title="Menu (Alt)" onClick={e=>{const r=e.currentTarget.getBoundingClientRect();void appMenu(r.left,r.bottom);}}><UiIcon name="app-menu" size={16}/></button>}
+      {appMenu&&<button type="button" className="tool titlebar-app-menu" aria-label={tr('shell.menuFileEditViewWindow')} title="Menu (Alt)" onClick={e=>{const r=e.currentTarget.getBoundingClientRect();void appMenu(r.left,r.bottom);}}><UiIcon name="app-menu" size={16}/></button>}
       {browser.problem&&<span role="alert">{browser.problem}</span>}{!phone&&<WorkspaceModes onModeChange={mode=>{if(mode==='code')setPage('code');else if(page==='code')setPage('chat');}}/>}
       <div className="titlebar-tools">
-        <button type="button" className="tool" aria-label={phone ? (rail ? 'Close the chat list' : 'Chats') : rail ? 'Hide the sidebar' : 'Show the sidebar'} title={phone ? undefined : rail ? 'Hide the sidebar (⌘\\)' : 'Show the sidebar (⌘\\)'} aria-pressed={rail} onClick={() => setRail(v => !v)}><UiIcon name="sidebar" size={14}/></button>
+        <button type="button" className="tool" aria-label={phone ? (rail ? tr('shell.closeTheChatList') : tr('shell.chats')) : rail ? tr('shell.hideTheSidebar') : tr('shell.showTheSidebar')} title={phone ? undefined : rail ? tr('shell.hideTheSidebar2') : tr('shell.showTheSidebar2')} aria-pressed={rail} onClick={() => setRail(v => !v)}><UiIcon name="sidebar" size={14}/></button>
         {/* CHAT-MODES-01: Back and Forward through the opened chats are keyboard only (⌘[ and ⌘]). */}
       </div>
       {/* CHAT-MODES-01: one switch for the three ways of working: Chat, Meeting and Code. */}
-      {!phone && chat && <div className="titlebar-modes" role="radiogroup" aria-label="Chat, Meeting or Code">
-        <button type="button" role="radio" aria-checked={page === 'chat' && (places.place === 'recents' || places.place === 'scheduled')} aria-label="Chat" title="Chat" onClick={() => { if (places.place === 'meetings' || places.place === 'projects') chatPlace.set('recents'); setPage('chat'); }}><UiIcon name="message" size={14}/></button>
-        <button type="button" role="radio" aria-checked={page === 'chat' && places.place === 'meetings'} aria-label="Meeting" title="Meetings" onClick={() => { chatPlace.set('meetings'); setPage('chat'); }}><UiIcon name="users" size={14}/></button>
+      {!phone && chat && <div className="titlebar-modes" role="radiogroup" aria-label={tr('shell.chatMeetingOrCode')}>
+        <button type="button" role="radio" aria-checked={page === 'chat' && (places.place === 'recents' || places.place === 'scheduled')} aria-label={tr('shell.chat')} title={tr('shell.chat')} onClick={() => { if (places.place === 'meetings' || places.place === 'projects') chatPlace.set('recents'); setPage('chat'); }}><UiIcon name="message" size={14}/></button>
+        <button type="button" role="radio" aria-checked={page === 'chat' && places.place === 'meetings'} aria-label={tr('shell.meeting')} title={tr('shell.meetings')} onClick={() => { chatPlace.set('meetings'); setPage('chat'); }}><UiIcon name="users" size={14}/></button>
         {/* Code is the chats inside projects; the Code editor keeps its own place (footer, Open in Code). */}
-        <button type="button" role="radio" aria-checked={page === 'chat' && places.place === 'projects'} aria-label="Code" title="Code: projects and their chats" onClick={() => { chatPlace.set('projects'); setPage('chat'); }}><UiIcon name="code" size={14}/></button>
+        <button type="button" role="radio" aria-checked={page === 'chat' && places.place === 'projects'} aria-label={tr('shell.code')} title={tr('shell.codeProjectsAndTheirChats')} onClick={() => { chatPlace.set('projects'); setPage('chat'); }}><UiIcon name="code" size={14}/></button>
       </div>}
       <p className="titlebar-title">{page === 'chat' && activeProject && <span className="titlebar-tile" aria-hidden="true"><UiIcon name="folder" size={12}/></span>}{page === 'chat' && active && chat ? (renamingTitle
-        ? <input className="titlebar-rename" autoFocus aria-label="Chat name" defaultValue={active.title ?? ''} maxLength={120}
+        ? <input className="titlebar-rename" autoFocus aria-label={tr('shell.chatName')} defaultValue={active.title ?? ''} maxLength={120}
             onKeyDown={e => { if (e.key === 'Enter') { void chat.rename(active.id, e.currentTarget.value); setRenamingTitle(false); } else if (e.key === 'Escape') setRenamingTitle(false); }}
             onBlur={e => { if (e.currentTarget.value !== (active.title ?? '')) void chat.rename(active.id, e.currentTarget.value); setRenamingTitle(false); }}/>
-        : <button type="button" className="titlebar-chat" aria-haspopup="menu" title="Rename, pin or archive this chat" onClick={e => titleMenu.at(e, [
-            { label: 'Rename', icon: 'pencil', run: () => setRenamingTitle(true) },
-            { label: active.pinned ? 'Unpin' : 'Pin', icon: 'pin', run: () => void chat.pin(active.id, !active.pinned) },
+        : <button type="button" className="titlebar-chat" aria-haspopup="menu" title={tr('shell.renamePinOrArchiveThis')} onClick={e => titleMenu.at(e, [
+            { label: tr('shell.rename'), icon: 'pencil', run: () => setRenamingTitle(true) },
+            { label: active.pinned ? tr('shell.unpin') : tr('shell.pin'), icon: 'pin', run: () => void chat.pin(active.id, !active.pinned) },
             'sep',
-            { label: active.archived ? 'Unarchive' : 'Archive', icon: 'archive', run: () => void chat.archive(active.id, !active.archived) },
-          ])}>{pageTitle}<UiIcon name="chevron-down" size={12}/></button>) : pageTitle}{page === 'chat' && activeProject && <button type="button" className="titlebar-project" title={activeProject.folder ?? activeProject.name} aria-label={`${activeProject.name} · show its folder in Details`} onClick={() => setPlaceRequest(n => n + 1)}>{activeProject.name}</button>}</p>
+            { label: active.archived ? tr('shell.unarchive') : tr('shell.archive'), icon: 'archive', run: () => void chat.archive(active.id, !active.archived) },
+          ])}>{pageTitle}<UiIcon name="chevron-down" size={12}/></button>) : pageTitle}{page === 'chat' && activeProject && <button type="button" className="titlebar-project" title={activeProject.folder ?? activeProject.name} aria-label={tr('shell.showItsFolderInDetails', { name: String(activeProject.name) })} onClick={() => setPlaceRequest(n => n + 1)}>{activeProject.name}</button>}</p>
       {/* CH1/SH1: Commands sits in the middle of the title bar; the theme lives in Settings › General and in Commands. */}
-      {!phone&&<button type="button" className="titlebar-cmdk" onClick={() => {if(page==='code'&&window.dproApp?.nabu?.showCommands)void window.dproApp.nabu.showCommands();else setPalette(true);}} aria-label={page==='code'?'Code commands':'Search or run a command (⌘K)'}><UiIcon name="search" size={13}/>Commands<kbd>⌘K</kbd></button>}
+      {!phone&&<button type="button" className="titlebar-cmdk" onClick={() => {if(page==='code'&&window.dproApp?.nabu?.showCommands)void window.dproApp.nabu.showCommands();else setPalette(true);}} aria-label={page==='code'?tr('shell.codeCommands'):tr('shell.searchOrRunACommand')}><UiIcon name="search" size={13}/>{tr('shell.commandsButton')}<kbd>⌘K</kbd></button>}
       {owner && mode === 'live' && <AppUpdateNotice onOpen={()=>openSettings('about')}/>}
       <div className="titlebar-tools end" ref={setTitleSlot}/>
       {!phone&&<ProblemReportButton onOpen={()=>setReporting(true)}/>}
@@ -370,26 +370,26 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
     <aside className="sidebar">
       {/* The open section owns the sidebar: the chat list only in Chat; other sections render their places into the slot. */}
       {/* A place inside a section (Skills in Library, MCP connections in Settings) shows the way back on top, like an open agent's "All staff" (board SH1). */}
-      {placeParent[page]&&<button type="button" className="agent-return place-return" onClick={()=>setPage(placeParent[page]!)}><UiIcon name="arrow-left" size={13}/>{PARENT_LABEL[placeParent[page]!]}</button>}
+      {placeParent[page]&&<button type="button" className="agent-return place-return" onClick={()=>setPage(placeParent[page]!)}><UiIcon name="arrow-left" size={13}/>{tr(PARENT_LABEL[placeParent[page]!])}</button>}
       <div className="section-sidebar" ref={setSlot} hidden={page === 'chat'}/>
       {page === 'chat' && <div className="session-list">
         {chat && <ConversationList onOpenInBrowser={owner&&browser.available?url=>{setBrowserOpen(r=>({url,n:(r?.n??0)+1}));setPage('browser');}:undefined} controller={chat} search={user.role === 'guest' ? undefined : search?.side} onOpen={() => setPage('chat')} onNewChat={newChat} onAddToBoard={user.role === 'owner' ? id => { void chat.open(id).then(() => setBoardRequest(n => n + 1)); setPage('chat'); } : undefined} trustClient={user.role === 'owner' ? client : undefined}/>}
       </div>}
       {!phone&&<div className="sidebar-footer">
-        <details className="account-menu"><summary className="user-chip" title="Account">
+        <details className="account-menu"><summary className="user-chip" title={tr('shell.account')}>
           <span className="avatar" aria-hidden="true">{(displayName(user) || '?').slice(0, 1).toUpperCase()}</span>
           <span className="user-name"><bdi>{displayName(user)}</bdi>{accountRoleLabel(user.role)&&<small>{accountRoleLabel(user.role)}</small>}</span>
-        </summary><div><button onClick={() => openSettings('account')}>Account</button><button onClick={() => client.cancel()}>Sign out on this device</button></div></details>
+        </summary><div><button onClick={() => openSettings('account')}>{tr('shell.account')}</button><button onClick={() => client.cancel()}>{tr('shell.signOutOnThisDevice')}</button></div></details>
         {owner && mode === 'live' && <SidebarPhoneButton client={client} onSettings={() => openSettings('phone')}/>}
       </div>}
       {/* Phone board P33: the app's own Settings open from the gear at the foot of the chat drawer. */}
-      {phone&&<div className="sidebar-footer phone-drawer-foot"><button type="button" className="phone-settings-button" onClick={()=>{if(openPhoneSettings())setRail(false);}}><UiIcon name="gear" size={18}/><span>Settings</span></button></div>}
+      {phone&&<div className="sidebar-footer phone-drawer-foot"><button type="button" className="phone-settings-button" onClick={()=>{if(openPhoneSettings())setRail(false);}}><UiIcon name="gear" size={18}/><span>{tr('shell.settings2')}</span></button></div>}
     </aside>
-    {phone && sidebarShown && <button type="button" className="phone-scrim" aria-label="Close the chat list" onClick={() => setRail(false)}/>}
+    {phone && sidebarShown && <button type="button" className="phone-scrim" aria-label={tr('shell.closeTheChatList')} onClick={() => setRail(false)}/>}
     <main id="content" className="page-area">
       {notice}
-      <section className="page page-chat" aria-label="Chat" hidden={page !== 'chat' && page !== 'code' && !(page === 'browser' && browserChat)}>
-        {chat ? <ChatView embeddedCode={page==='code'} browserSide={page==='browser'&&browserChat?{pageTitle:browserTab?.agentId==='owner'?browserTab.title:'',attach:browserAttach&&!!browserTab?.url&&browserTab.agentId==='owner',onAttach:setBrowserAttach,readPage:readBrowserPage,onClose:()=>setBrowserChat(false),onNewChat:()=>chat.newChat()}:undefined} onOpenCode={nativeEditor&&owner?openProjectCode:undefined} active={page === 'chat'||page==='code'||(page==='browser'&&browserChat)} titleSlot={titleSlot} onChooseContext={newChat} terminalRequest={terminalRequest} boardRequest={boardRequest} placeRequest={placeRequest} controller={chat} mode={mode} client={client} onAddConnector={() => setPage('mcp')} onSetUpModel={() => openSettings('replies')} onOpenVoiceSettings={() => openSettings('voice')} onOpenAvatarSettings={() => openSettings('avatar')} onOpenApprovals={() => setPage('approvals')} onOpenMemoryQuestion={user.role === 'owner' ? item => { setApprovalsPlace(r => ({ place: 'memory', item, n: (r?.n ?? 0) + 1 })); setPage('approvals'); } : undefined} onMemoryDecided={memoryDecisions.reload} onOpenAgent={id => { setAgentFocus(f => ({ id, n: (f?.n ?? 0) + 1 })); setPage('agents'); }} onOpenRules={user.role === 'owner' ? (agent, category) => { setApprovalsPlace(r => ({ place: 'perms', agent, category, n: (r?.n ?? 0) + 1 })); setPage('approvals'); } : undefined}
+      <section className="page page-chat" aria-label={tr('shell.chat')} hidden={page !== 'chat' && page !== 'code' && !(page === 'browser' && browserChat)}>
+        {chat ? <ChatView onOpenRuns={user.role!=='guest'?c=>openRuns('finished',c):undefined} embeddedCode={page==='code'} browserSide={page==='browser'&&browserChat?{pageTitle:browserTab?.agentId==='owner'?browserTab.title:'',attach:browserAttach&&!!browserTab?.url&&browserTab.agentId==='owner',onAttach:setBrowserAttach,readPage:readBrowserPage,onClose:()=>setBrowserChat(false),onNewChat:()=>chat.newChat()}:undefined} onOpenCode={nativeEditor&&owner?openProjectCode:undefined} active={page === 'chat'||page==='code'||(page==='browser'&&browserChat)} titleSlot={titleSlot} onChooseContext={newChat} terminalRequest={terminalRequest} boardRequest={boardRequest} placeRequest={placeRequest} controller={chat} mode={mode} client={client} onAddConnector={() => setPage('mcp')} onSetUpModel={() => openSettings('replies')} onOpenVoiceSettings={() => openSettings('voice')} onOpenAvatarSettings={() => openSettings('avatar')} onOpenApprovals={() => setPage('approvals')} onOpenMemoryQuestion={user.role === 'owner' ? item => { setApprovalsPlace(r => ({ place: 'memory', item, n: (r?.n ?? 0) + 1 })); setPage('approvals'); } : undefined} onMemoryDecided={memoryDecisions.reload} onOpenAgent={id => { setAgentFocus(f => ({ id, n: (f?.n ?? 0) + 1 })); setPage('agents'); }} onOpenRules={user.role === 'owner' ? (agent, category) => { setApprovalsPlace(r => ({ place: 'perms', agent, category, n: (r?.n ?? 0) + 1 })); setPage('approvals'); } : undefined}
           onOpenCard={(boardId, cardId) => { setPage('board'); void board?.reveal(boardId, cardId); }}
           onOpenMemoryPage={() => setPage('memory')} onOpenMemory={(drawerId, memoryId) => { setMemoryFocus(f => ({ drawerId, memoryId, n: (f?.n ?? 0) + 1 })); setPage('memory'); }}/> : null}
       </section>
@@ -403,16 +403,16 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
       <section className="page page-ui mem-desk" hidden={page !== 'memory'}><MemoryWindow client={client} active={page === 'memory'} focus={memoryFocus} sidebarSlot={slot} onOpenChat={id => { void chat?.open(id); setPage('chat'); }} onOpenCard={(boardId, cardId) => { setPage('board'); void board?.reveal(boardId, cardId); }} onOpenSettings={openMemorySettings} onOpenStore={() => setPage('store')} onOpenDecisions={user.role==='owner'?item=>{setApprovalsPlace(r=>({place:'memory',item,n:(r?.n??0)+1}));setPage('approvals');}:undefined}/></section>
       {user.role === 'owner' && <>
         <section className="page page-library" hidden={page !== 'library'}><LibrarySection canManageRules={owner} active={page==='library'} sidebarSlot={slot} onOpen={place=>setPage(place)}/></section>
-        <section className="page page-ui page-rules" hidden={page!=='rules'}><RulesLibrary client={client} active={page==='rules'} sidebarSlot={slot} agents={(chatState?.agents??[]).map(a=>({id:a.id,name:a.name??'Agent',department:a.department??null}))} onOpen={place=>setPage(place)}/></section>
+        <section className="page page-ui page-rules" hidden={page!=='rules'}><RulesLibrary client={client} active={page==='rules'} sidebarSlot={slot} agents={(chatState?.agents??[]).map(a=>({id:a.id,name:a.name??tr('shell.agent'),department:a.department??null}))} onOpen={place=>setPage(place)}/></section>
         <section className="page page-personalities" hidden={page !== 'personalities'}><PersonalityLibrary client={client} active={page==='personalities'} sidebarSlot={slot} onOpenAgent={id=>{setAgentFocus(f=>({id,n:(f?.n??0)+1}));setPage('agents');}}/></section>
         <section className="page page-specialties" hidden={page !== 'specialties'}><SpecialtyLibrary client={client} active={page==='specialties'} sidebarSlot={slot} onOpenAgent={id=>{setAgentFocus(f=>({id,n:(f?.n??0)+1}));setPage('agents');}} onOpenConnections={()=>setPage('mcp')}/></section>
         <section className="page page-skills mem-desk" hidden={page !== 'skills'}><SkillsSection client={client} active={page === 'skills'} slot={slot} onOpenAgents={()=>setPage('agents')}/></section>
         <section className="page page-ui mem-desk" hidden={page !== 'terminal'}><TerminalSection client={client} active={page === 'terminal'} slot={slot} onOpenTerminal={openTerminal}/></section>
       </>}
-      <section className="page page-ui" hidden={page!=='code'||!!chat}><p role="status" className="fine-print">Select Code in the bottom bar to open or reconnect the project editor.</p></section>
+      <section className="page page-ui" hidden={page!=='code'||!!chat}><p role="status" className="fine-print">{tr('shell.selectCodeInTheBottom')}</p></section>
       <section className="page page-browser" hidden={page!=='browser'}><BrowserWorkspace openRequest={browserOpen} client={client} active={page==='browser'} onPageRequest={pageRequest} chatOpen={browserChat} onToggleChat={()=>setBrowserChat(v=>!v)} onActiveTab={setBrowserTab} ownerName={(displayName(user)||'').split(' ')[0]||undefined} onSettings={()=>openSettings('browser')}/></section>
-      {pageTask&&<Sheet title="Add task" onClose={()=>setPageTask(null)} actions={<><button type="button" onClick={()=>setPageTask(null)}>Cancel</button><button type="button" className="primary" disabled={!pageTask.title.trim()} onClick={()=>void addPageTask()}>Add to board</button></>}><form className="browser-start-form" onSubmit={e=>{e.preventDefault();void addPageTask();}}><label>Title<input autoFocus value={pageTask.title} maxLength={120} onChange={e=>setPageTask(t=>t&&({...t,title:e.target.value}))}/></label><p className="settings-page-desc">From {pageTask.request.title||bareAddress(pageTask.request.url)}. It goes to the first column of your board.</p><button type="submit" hidden/></form></Sheet>}
-      {pageWatch&&client&&<ScheduleTaskSheet client={client} agents={chatState?.agents??[]} projects={chatState?.projects??[]} models={chatState?.models??[]} initialInstructions={`Open ${bareAddress(pageWatch.url)} (${pageWatch.title}) and check${pageWatch.selection?` “${pageWatch.selection.slice(0,300)}”`:' the page'}. Tell me only when it changed since the last check, and what changed.`} onClose={made=>{setPageWatch(null);if(made)setPageToast({id:Date.now(),text:'Watching this page. See it in Runs › Scheduled.',undo:false});}}/>}
+      {pageTask&&<Sheet title={tr('shell.addTask')} onClose={()=>setPageTask(null)} actions={<><button type="button" onClick={()=>setPageTask(null)}>{tr('shell.cancel')}</button><button type="button" className="primary" disabled={!pageTask.title.trim()} onClick={()=>void addPageTask()}>{tr('shell.addToBoard')}</button></>}><form className="browser-start-form" onSubmit={e=>{e.preventDefault();void addPageTask();}}><label>{tr('shell.title')}<input autoFocus value={pageTask.title} maxLength={120} onChange={e=>setPageTask(t=>t&&({...t,title:e.target.value}))}/></label><p className="settings-page-desc">{tr('shell.from')} {pageTask.request.title||bareAddress(pageTask.request.url)}{tr('shell.itGoesToTheFirst')}</p><button type="submit" hidden/></form></Sheet>}
+      {pageWatch&&client&&<ScheduleTaskSheet client={client} agents={chatState?.agents??[]} projects={chatState?.projects??[]} models={chatState?.models??[]} initialInstructions={pageWatch.selection?tr('shell.watchPageSelection', { address: bareAddress(pageWatch.url), title: pageWatch.title, selection: pageWatch.selection.slice(0,300) }):tr('shell.watchPage', { address: bareAddress(pageWatch.url), title: pageWatch.title })} onClose={made=>{setPageWatch(null);if(made)setPageToast({id:Date.now(),text:tr('shell.watchingThisPage'),undo:false});}}/>}
       <QuietNotice toast={pageToast} onUndo={()=>setPageToast(null)} onDone={id=>setPageToast(t=>t?.id===id?null:t)}/>
       <section className="page page-store" hidden={page!=='store'}><StoreWorkspace client={client} active={page==='store'} sidebarSlot={slot} onOpenAgent={id=>{setAgentFocus(f=>({id,n:(f?.n??0)+1}));setPage('agents');}} onOpenAgents={()=>setPage('agents')} onOpenCard={(boardId,cardId)=>{setPage('board');if(boardId)void board?.reveal(boardId,cardId);}} request={storeRequest} canBrowser={browser.available&&owner} canCode={nativeEditor&&owner} codeMissing={codeMissing&&owner} onOpenApp={id=>{if(id==='browser')setPage('browser');else if(id==='code')void (nativeEditor?openCode():openCodeInStore());else if(id==='terminal')openTerminal();else if(id==='genvr')void openGenvr();else if(id==='channels')openSettings('channels');else if(id==='security')setPage('security');else setPage(id);}} onAccounts={()=>openSettings('accounts')} footerItem={owner?id=>footerToolItem(footerPrefsNow,id,x=>footer.toggle(x)):undefined} onPermissions={()=>{if(user.role!=='owner'){setPage('agents');return;}setApprovalsPlace(r=>({place:'perms',n:(r?.n??0)+1}));setPage('approvals');}}/></section>
       {user.role==='owner'&&<section className="page page-trading" hidden={page!=='trading'}><StoreTradingView client={client} active={page==='trading'} sidebarSlot={slot} onBack={openMyApps} onOpenStore={()=>{setStoreRequest(r=>({updates:false,item:'store:trading',n:(r?.n??0)+1}));setPage('store');}} onPermissions={()=>{setApprovalsPlace(r=>({place:'perms',n:(r?.n??0)+1}));setPage('approvals');}}/></section>}
@@ -423,10 +423,10 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
       {page === 'settings' && <section className="page page-settings"><AppSettings onOpenDeviceChat={id=>{void chat?.open(id);setPage('chat');}} key={settingsVisit} mcpOpenId={mcpOpen} onOpenChannelsStore={()=>{setStoreRequest(r=>({updates:false,item:'store:agent-connect',n:(r?.n??0)+1}));setPage('store');}} onOpenStore={local=>openStore(false,local)} onOpenTerminal={openTerminal} initialTab={settingsTab} initialMemoryPane={memoryPane} sidebarSlot={slot} active signedIn client={client} preference={appearance.preference} onTheme={appearance.setPreference} onAccount={() => openSettings('account')} onAgents={() => setPage('agents')} onOpenMemory={() => setPage('memory')} onOpenChat={() => setPage('chat')} onOpenApps={openMyApps} onOpenTool={tool => setPage(tool)} onOpenGenvr={()=>void openGenvr()} onApprovals={() => setPage('approvals')} onBoard={() => setPage('board')} onAgent={id => { setAgentFocus(f => ({ id, n: (f?.n ?? 0) + 1 })); setPage('agents'); }} browserApp={browser.available} browserAgentFocus={browserRulesFor}/></section>}
       </>}
     </main>
-    {!phone&&<ShellFooter controller={footer} settingsCurrent={page==='settings'} settingsAlert={backupFailed?'the last backup failed':undefined} onSettings={()=>backupFailed?openSettings('backups'):setPage('settings')} onCustomize={()=>openSettings('general')}
-      status={mode === 'mock' ? <span className="status-item"><span className={`status-dot ${mode}`} aria-hidden="true"/>Offline practice — fictional data</span>
-        : <span className="status-item status-dot-only" title="Connected · this installation" aria-label="Connected · this installation" role="img"><span className={`status-dot ${mode}`} aria-hidden="true"/></span>}
-      extra={<>{owner && mode === 'live' && <ComputersFooterStatus onOpen={() => setPage('computers')}/>}{isDeveloperBuild(client) && <button className="status-item statusbar-button" onClick={() => client.selectMode('fixture')} title="Clears this local session; the server sign-in stays until you sign out">Leave to fixture</button>}{owner && mode === 'live' && <FooterHelperPill client={client} onOpen={() => { setMemoryFocus(f => ({ helper: true, n: (f?.n ?? 0) + 1 })); setPage('memory'); }}/>}{owner && mode === 'live' && <><FooterSyncButton client={client} onOpenBackups={() => openSettings('backups')}/><FooterOnline client={client} onOpenDatabase={() => openSettings('database')}/><JoinBring client={client}/></>}</>}
+    {!phone&&<ShellFooter controller={footer} settingsCurrent={page==='settings'} settingsAlert={backupFailed?tr('shell.theLastBackupFailed'):undefined} onSettings={()=>backupFailed?openSettings('backups'):setPage('settings')} onCustomize={()=>openSettings('general')}
+      status={mode === 'mock' ? <span className="status-item"><span className={`status-dot ${mode}`} aria-hidden="true"/>{tr('shell.offlinePracticeFictionalData')}</span>
+        : <span className="status-item status-dot-only" title={tr('shell.connectedThisInstallation')} aria-label={tr('shell.connectedThisInstallation')} role="img"><span className={`status-dot ${mode}`} aria-hidden="true"/></span>}
+      extra={<>{owner && mode === 'live' && <ComputersFooterStatus onOpen={() => setPage('computers')}/>}{isDeveloperBuild(client) && <button className="status-item statusbar-button" onClick={() => client.selectMode('fixture')} title={tr('shell.clearsThisLocalSessionThe')}>{tr('shell.leaveToFixture')}</button>}{owner && mode === 'live' && <FooterHelperPill client={client} onOpen={() => { setMemoryFocus(f => ({ helper: true, n: (f?.n ?? 0) + 1 })); setPage('memory'); }}/>}{owner && mode === 'live' && <><FooterSyncButton client={client} onOpenBackups={() => openSettings('backups')}/><FooterOnline client={client} onOpenDatabase={() => openSettings('database')}/><JoinBring client={client}/></>}</>}
       entries={footerEntries}/>}
     {owner && mode === 'live' && !phone && <NewPhoneNotice client={client} onSettings={() => openSettings('phone')}/>}
     {owner && mode === 'live' && !phone && page !== 'computers' && <ComputerJoinNotice client={client} enabled={owner && mode === 'live'} onOpen={() => setPage('computers')}/>}
@@ -435,7 +435,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
       memory={paletteMemory && !phone && user.role !== 'guest' ? { controller: paletteMemory, onOpen: h => { setMemoryFocus(f => ({ drawerId: h.drawerId, memoryId: h.id, n: (f?.n ?? 0) + 1 })); setPage('memory'); }, onShowAll: q => { setMemoryFocus(f => ({ query: q, n: (f?.n ?? 0) + 1 })); setPage('memory'); } } : undefined}/>
     {connect && <ConnectSheet onClose={() => setConnect(false)}/>}
     {reporting && <ProblemReportSheet client={client} page={page} onClose={() => setReporting(false)}/>}
-  </div></ComputerDevicesProvider></AgentFacesProvider>;
+  </div></ComputerDevicesProvider></AgentFacesProvider></LanguageScope>;
 }
 
 const noopSubscribe = () => () => {};

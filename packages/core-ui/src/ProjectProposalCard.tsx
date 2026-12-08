@@ -2,14 +2,15 @@ import { useEffect, useState } from 'react';
 import type { ConversationsController, ProjectOptions, ProjectProposal } from './conversations';
 import type { ProjectAsk } from './turns';
 import { UiIcon } from './ui-icons';
+import { tr, trn } from './i18n';
 
 const folderName = (p: string) => p.split(/[\\/]/).filter(Boolean).at(-1) ?? p;
 
 /** Plain words for who reads a project: "Every agent", "Main Agent and Coder", "Main Agent and 3 others". */
 export function readersLine(readers: readonly { name: string }[], everyone: boolean): string {
-  if (everyone || !readers.length) return 'Every agent';
-  if (readers.length <= 3) return readers.length === 1 ? readers[0].name : `${readers.slice(0, -1).map(r => r.name).join(', ')} and ${readers.at(-1)!.name}`;
-  return `${readers.slice(0, 2).map(r => r.name).join(', ')} and ${readers.length - 2} others`;
+  if (everyone || !readers.length) return tr('project.everyAgent');
+  if (readers.length <= 3) return readers.length === 1 ? readers[0].name : tr('project.namesAndLast', { names: readers.slice(0, -1).map(r => r.name).join(', '), last: readers.at(-1)!.name });
+  return tr('project.namesAndOthers', { names: readers.slice(0, 2).map(r => r.name).join(', '), count: readers.length - 2 });
 }
 
 /** The owner's choices on the card (ids), from the proposal. */
@@ -49,36 +50,36 @@ export function ProjectProposalCard({ controller, ask }: { controller: Conversat
     if (err) { setError(err); setState('open'); return; }
     setState('made');
   };
-  if (state === 'made') return <p className="moment-line"><UiIcon name="check" size={12}/>Made the project {draft?.name}. Change it any time in the project’s settings.</p>;
-  if (state === 'cancelled') return <p className="moment-line"><UiIcon name="close" size={12}/>No project was made.</p>;
-  if (!proposal || !draft) return error ? <p className="moment-line" role="status"><UiIcon name="alert" size={12}/>{error}</p> : <p className="moment-line"><UiIcon name="folder" size={12}/>Reading {folderName(ask.folder)}…</p>;
-  if (proposal.existing) return <p className="moment-line"><UiIcon name="folder" size={12}/>{folderName(proposal.folder)} is already the project {proposal.existing.name}.</p>;
+  if (state === 'made') return <p className="moment-line"><UiIcon name="check" size={12}/>{trn('project.madeTheProjectChangeIt', { name: draft?.name })}</p>;
+  if (state === 'cancelled') return <p className="moment-line"><UiIcon name="close" size={12}/>{tr('project.noProjectWasMade')}</p>;
+  if (!proposal || !draft) return error ? <p className="moment-line" role="status"><UiIcon name="alert" size={12}/>{error}</p> : <p className="moment-line"><UiIcon name="folder" size={12}/>{trn('project.reading', { folderName: folderName(ask.folder) })}</p>;
+  if (proposal.existing) return <p className="moment-line"><UiIcon name="folder" size={12}/>{trn('project.isAlreadyTheProject', { folderName: folderName(proposal.folder), name: proposal.existing.name })}</p>;
   const deptName = (id: string) => (options?.departments ?? proposal.departments).find(d => d.id === id)?.name ?? id;
   const shownReaders = draft.readers.length ? draft.readers.map(id => ({ name: (options?.agents ?? proposal.readers).find(a => a.id === id)?.name ?? id })) : [];
   const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter(x => x !== id) : [...list, id]);
-  return <div className="cp-offer project-offer" role="group" aria-label="Make this project">
-    <b>Make this project?</b>
+  return <div className="cp-offer project-offer" role="group" aria-label={tr('project.makeThisProject')}>
+    <b>{tr('project.makeThisProject2')}</b>
     {state === 'editing' && options
       ? <div className="project-offer-fields">
-        <label className="sheet-field"><span>Name</span><input value={draft.name} maxLength={80} onChange={e => setDraft({ ...draft, name: e.target.value })}/></label>
-        <label className="sheet-field"><span>Description</span><textarea rows={2} value={draft.description} maxLength={500} onChange={e => setDraft({ ...draft, description: e.target.value })}/></label>
-        <fieldset className="project-offer-picks"><legend>Departments · the first is where its memory sits</legend>
+        <label className="sheet-field"><span>{tr('project.name')}</span><input value={draft.name} maxLength={80} onChange={e => setDraft({ ...draft, name: e.target.value })}/></label>
+        <label className="sheet-field"><span>{tr('project.description')}</span><textarea rows={2} value={draft.description} maxLength={500} onChange={e => setDraft({ ...draft, description: e.target.value })}/></label>
+        <fieldset className="project-offer-picks"><legend>{tr('project.departmentsTheFirstIsWhere')}</legend>
           {options.departments.map(d => <label key={d.id}><input type="checkbox" checked={draft.departments.includes(d.id)} onChange={() => setDraft({ ...draft, departments: toggle(draft.departments, d.id) })}/>{d.name}</label>)}</fieldset>
-        <fieldset className="project-offer-picks"><legend>Who may read it · none ticked = every agent</legend>
+        <fieldset className="project-offer-picks"><legend>{tr('project.whoMayReadItNone')}</legend>
           {options.agents.map(a => <label key={a.id}><input type="checkbox" checked={draft.readers.includes(a.id)} onChange={() => setDraft({ ...draft, readers: toggle(draft.readers, a.id) })}/>{a.name}</label>)}</fieldset>
       </div>
       : <dl className="project-offer-facts">
-        <dt>Name</dt><dd dir="auto">{draft.name}</dd>
-        <dt>Folder</dt><dd dir="ltr" title={proposal.folder}>{proposal.folder}</dd>
-        {draft.description && <><dt>About</dt><dd dir="auto">{draft.description}</dd></>}
-        <dt>Departments</dt><dd>{draft.departments.length ? draft.departments.map(deptName).join(', ') : 'General'}</dd>
-        <dt>Readers</dt><dd>{readersLine(shownReaders, !draft.readers.length)}</dd>
+        <dt>{tr('project.name')}</dt><dd dir="auto">{draft.name}</dd>
+        <dt>{tr('project.folder')}</dt><dd dir="ltr" title={proposal.folder}>{proposal.folder}</dd>
+        {draft.description && <><dt>{tr('project.about')}</dt><dd dir="auto">{draft.description}</dd></>}
+        <dt>{tr('project.departments')}</dt><dd>{draft.departments.length ? draft.departments.map(deptName).join(', ') : tr('project.general')}</dd>
+        <dt>{tr('project.readers')}</dt><dd>{readersLine(shownReaders, !draft.readers.length)}</dd>
       </dl>}
-    {proposal.unknown.length > 0 && <span className="cp-note">Not in this workspace, left out: {proposal.unknown.join(', ')}</span>}
+    {proposal.unknown.length > 0 && <span className="cp-note">{trn('project.notInThisWorkspaceLeft', { join: proposal.unknown.join(', ') })}</span>}
     <span className="cp-offer-actions">
-      <button type="button" className="primary" disabled={state === 'saving' || !draft.name.trim()} onClick={() => void confirm()}>{state === 'saving' ? 'Making…' : 'Confirm'}</button>
-      {state !== 'editing' && <button type="button" className="cp-soft" title="Change the name, description, departments or readers" onClick={() => void edit()}><UiIcon name="pencil" size={12}/>Edit</button>}
-      <button type="button" className="cp-soft" title="Make no project" onClick={() => setState('cancelled')}>Cancel</button>
+      <button type="button" className="primary" disabled={state === 'saving' || !draft.name.trim()} onClick={() => void confirm()}>{state === 'saving' ? tr('project.making') : tr('project.confirm')}</button>
+      {state !== 'editing' && <button type="button" className="cp-soft" title={tr('project.changeTheNameDescriptionDepartments')} onClick={() => void edit()}><UiIcon name="pencil" size={12}/>{tr('project.edit')}</button>}
+      <button type="button" className="cp-soft" title={tr('project.makeNoProject')} onClick={() => setState('cancelled')}>{tr('project.cancel')}</button>
     </span>
     {error && <p role="alert" className="cp-note">{error}</p>}
   </div>;

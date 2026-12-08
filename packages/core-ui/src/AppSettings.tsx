@@ -32,6 +32,7 @@ import type { MemorySettingsPane } from './MemorySettings';
 import { UiIcon } from './ui-icons';
 import { McpSection } from './ToolSections';
 import type { UiIconName } from './ui-icons';
+import { tr, trn } from './i18n';
 /** Places that are sections of their own; their Settings rows open them. MCP connections stays in Settings with its places nested, like Memory. */
 type Tool='mcp'|'library';
 type Place='browser'|'voice'|'avatar'|'general'|'account'|'replies'|'move'|'permissions'|'verification'|'approval-rules'|'keys'|'ssh-keys'|'accounts'|'channels'|'phone'|'computers'|'memory'|'departments'|'apps'|Tool|'backups'|'database'|'about';
@@ -40,30 +41,30 @@ export type SettingsTab=Place|'models'|'sharing'|'connections';
 type Row={value:Place;label:string;icon:UiIconName;words:string;note?:string;jump?:boolean};
 // Search finds settings inside the pages, not only page names.
 const ROWS:Record<Place,Row>={
- voice:{value:'voice',label:'Voice',icon:'speaker',words:'voice speech audio generate clone saved voices microphone text to speech local models',note:'How your agents sound. Everything stays on this computer.'},
- avatar:{value:'avatar',label:'Avatar',icon:'person',words:'avatar look face picture 2d 3d model glb vrm layers versions expressions gallery change girl boy body style',note:'How your agents look. Pick one of ours or use your own.'},
- general:{value:'general',label:'General',icon:'sun',words:'theme appearance light dark system footer sections icons language english notifications notify done',note:'Appearance, the footer and notifications. Changes save by themselves.'},
- account:{value:'account',label:'Account',icon:'contact',words:'two-step sign-in authenticator recovery codes password sign out everywhere devices sessions email role',note:'Your identity, two-step sign-in and the devices signed in.'},
- replies:{value:'replies',label:'Models and replies',icon:'cpu',words:'models tools main agent primary model ollama local coding apps claude code codex gemini antigravity answer chat reply source',note:'Choose where your agents get their replies.'},
- move:{value:'move',label:'Share settings',icon:'archive',words:'move another computer export import file agents personalities specialties skills bring in take',note:'Move your general setup to another installation using a file. Keys, accounts, conversations, memories and private project files are excluded.'},
- permissions:{value:'permissions',label:'Permissions',icon:'sliders',words:'what agents may do actions tools memory allow ask never browser internet messages delete install money coverage',note:'What each agent may do, use and remember.'},
- verification:{value:'verification',label:'Verification',icon:'check',words:'sign-in methods password passkeys reviewers who can authorize two-person',note:'Sign-in methods and review responsibilities.'},
- 'approval-rules':{value:'approval-rules',label:'Approval rules',icon:'shield',words:'rules people must agree quorum activate withdraw',note:'When several people must agree before an action runs.'},
- 'ssh-keys':{value:'ssh-keys',label:'SSH keys',icon:'key',words:'ssh keys public key fingerprint ed25519 rsa ecdsa id_ed25519 ~/.ssh config hosts copy',note:'SSH keys on this computer. Only the public key can be copied; the private key stays in its file.'},
- keys:{value:'keys',label:'Saved keys',icon:'key',words:'secrets tokens passwords key store older chats',note:'Keys you pasted in chats, kept encrypted on this computer.'},
- accounts:{value:'accounts',label:'Accounts',icon:'contact',words:'connections accounts genvr world account connect disconnect test publication',note:'Accounts connected to this workspace.'},
- channels:{value:'channels',label:'Channels',icon:'message',words:'messaging services telegram discord whatsapp trusted senders conversations automatic replies',note:'Messaging services and trusted senders.'},
- computers:{value:'computers',label:'Computers',icon:'screen',words:'computers devices task target remote linked add forget wi-fi share account recover',note:'Your other computers.'},
- phone:{value:'phone',label:'Phone',icon:'mobile',words:'phone mobile iphone android pair qr code app relay wi-fi forget signed in',note:'Use Girru from your phone.'},
- mcp:{value:'mcp',label:'MCP connections',icon:'tool',words:'mcp connections connectors tools servers add import coding apps genvr-local',note:'Tools your agents reach through MCP servers.'},
- memory:{value:'memory',label:'Memory',icon:'database',words:MEMORY_PANES.map(p=>p.label).join(' ')+' memory rules sources access night idle charging schedule library folders hidden keys',note:'Memory rules, sources and access.'},
- departments:{value:'departments',label:'Departments',icon:'building',words:'departments teams groups rename move agents new department',note:'The departments of your agents.'},
- browser:{value:'browser',label:'Browser',icon:'globe',words:'browser web pages downloads sites camera microphone location sign-ins cookies clear agents tabs',note:'Web pages inside Girru, for you and your agents.'},
- apps:{value:'apps',label:'My apps',icon:'layers',words:'applications my apps store add-ons catalogue private',jump:true},
- library:{value:'library',label:'Library',icon:'book',words:'personalities specialties skills library',jump:true},
- database:{value:'database',label:'Database',icon:'database',words:'database online server sftp ssh vps link same work every computer recovery key sync',note:'Your work online on your own server.'},
- backups:{value:'backups',label:'Backups',icon:'shield',words:'backup back up restore daily copy save data folder keep undo',note:'Your data, saved every day by itself.'},
- about:{value:'about',label:'About and updates',icon:'info',words:'version updates check connection installation log folder',note:'Version and installation details.'},
+ voice:{value:'voice',get label() { return tr('app.voice'); },icon:'speaker',words:'voice speech audio generate clone saved voices microphone text to speech local models',get note() { return tr('app.howYourAgentsSoundEverything'); }},
+ avatar:{value:'avatar',get label() { return tr('app.avatar'); },icon:'person',words:'avatar look face picture 2d 3d model glb vrm layers versions expressions gallery change girl boy body style',get note() { return tr('app.howYourAgentsLookPick'); }},
+ general:{value:'general',get label() { return tr('app.general'); },icon:'sun',words:'theme appearance light dark system footer sections icons language english notifications notify done',get note() { return tr('app.appearanceTheFooterAndNotifications'); }},
+ account:{value:'account',get label() { return tr('app.account'); },icon:'contact',words:'two-step sign-in authenticator recovery codes password sign out everywhere devices sessions email role',get note() { return tr('app.yourIdentityTwoStepSign'); }},
+ replies:{value:'replies',get label() { return tr('app.modelsAndReplies'); },icon:'cpu',words:'models tools main agent primary model ollama local coding apps claude code codex gemini antigravity answer chat reply source',get note() { return tr('app.chooseWhereYourAgentsGet'); }},
+ move:{value:'move',get label() { return tr('app.shareSettings'); },icon:'archive',words:'move another computer export import file agents personalities specialties skills bring in take',get note() { return tr('app.moveYourGeneralSetupTo'); }},
+ permissions:{value:'permissions',get label() { return tr('app.permissions'); },icon:'sliders',words:'what agents may do actions tools memory allow ask never browser internet messages delete install money coverage',get note() { return tr('app.whatEachAgentMayDo'); }},
+ verification:{value:'verification',get label() { return tr('app.verification'); },icon:'check',words:'sign-in methods password passkeys reviewers who can authorize two-person',get note() { return tr('app.signInMethodsAndReview'); }},
+ 'approval-rules':{value:'approval-rules',get label() { return tr('app.approvalRules'); },icon:'shield',words:'rules people must agree quorum activate withdraw',get note() { return tr('app.whenSeveralPeopleMustAgree'); }},
+ 'ssh-keys':{value:'ssh-keys',get label() { return tr('app.sshKeys'); },icon:'key',words:'ssh keys public key fingerprint ed25519 rsa ecdsa id_ed25519 ~/.ssh config hosts copy',get note() { return tr('app.sshKeysOnThisComputer'); }},
+ keys:{value:'keys',get label() { return tr('app.savedKeys'); },icon:'key',words:'secrets tokens passwords key store older chats',get note() { return tr('app.keysYouPastedInChats'); }},
+ accounts:{value:'accounts',get label() { return tr('app.accounts'); },icon:'contact',words:'connections accounts genvr world account connect disconnect test publication',get note() { return tr('app.accountsConnectedToThisWorkspace'); }},
+ channels:{value:'channels',get label() { return tr('app.channels'); },icon:'message',words:'messaging services telegram discord whatsapp trusted senders conversations automatic replies',get note() { return tr('app.messagingServicesAndTrustedSenders'); }},
+ computers:{value:'computers',get label() { return tr('app.computers'); },icon:'screen',words:'computers devices task target remote linked add forget wi-fi share account recover',get note() { return tr('app.yourOtherComputers'); }},
+ phone:{value:'phone',get label() { return tr('app.phone'); },icon:'mobile',words:'phone mobile iphone android pair qr code app relay wi-fi forget signed in',get note() { return tr('app.useGirruFromYourPhone'); }},
+ mcp:{value:'mcp',get label() { return tr('app.mcpConnections'); },icon:'tool',words:'mcp connections connectors tools servers add import coding apps genvr-local',get note() { return tr('app.toolsYourAgentsReachThrough'); }},
+ memory:{value:'memory',get label() { return tr('app.memory'); },icon:'database',words:MEMORY_PANES.map(p=>p.label).join(' ')+' memory rules sources access night idle charging schedule library folders hidden keys',get note() { return tr('app.memoryRulesSourcesAndAccess'); }},
+ departments:{value:'departments',get label() { return tr('app.departments'); },icon:'building',words:'departments teams groups rename move agents new department',get note() { return tr('app.theDepartmentsOfYourAgents'); }},
+ browser:{value:'browser',get label() { return tr('app.browser'); },icon:'globe',words:'browser web pages downloads sites camera microphone location sign-ins cookies clear agents tabs',get note() { return tr('app.webPagesInsideGirruFor'); }},
+ apps:{value:'apps',get label() { return tr('app.myApps'); },icon:'layers',words:'applications my apps store add-ons catalogue private',jump:true},
+ library:{value:'library',get label() { return tr('app.library'); },icon:'book',words:'personalities specialties skills library',jump:true},
+ database:{value:'database',get label() { return tr('app.database'); },icon:'database',words:'database online server sftp ssh vps link same work every computer recovery key sync',get note() { return tr('app.yourWorkOnlineOnYour'); }},
+ backups:{value:'backups',get label() { return tr('app.backups'); },icon:'shield',words:'backup back up restore daily copy save data folder keep undo',get note() { return tr('app.yourDataSavedEveryDay'); }},
+ about:{value:'about',get label() { return tr('app.aboutAndUpdates'); },icon:'info',words:'version updates check connection installation log folder',get note() { return tr('app.versionAndInstallationDetails'); }},
 };
 /**
  * Settings: one window with every place of the old Settings again, grouped
@@ -88,47 +89,47 @@ export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,o
   useEffect(()=>{setTab(named(initialTab));},[initialTab]);useEffect(()=>{setPane(initialMemoryPane);},[initialMemoryPane]);
   const user=signedIn?client?.getSnapshot().user:undefined,owner=user?.role==='owner',live=signedIn&&!!client;
   const ownerOnly=(keys:Place[])=>owner?keys:[];
-  const groups:{name:string;keys:Place[]}[]=live?[
-    {name:'Application',keys:['general','account','replies',...ownerOnly(['voice','avatar'])]},
-    {name:'Security',keys:[...ownerOnly(['permissions']),...(user?.role!=='guest'?['verification' as const]:[]),...ownerOnly(['approval-rules']),'keys',...ownerOnly(['ssh-keys'])]},
-    {name:'Connections',keys:ownerOnly(['accounts','channels','phone','computers',...(client?['mcp' as const]:[]),'memory'])},
-    ...(owner&&browserApp?[{name:'Apps',keys:['browser' as const]}]:[]),
-    {name:'Workspace',keys:[...ownerOnly(['departments']),...(onOpenApps?['apps' as const]:[]),...(onOpenTool?ownerOnly(['library']):[])]},
-    {name:'',keys:[...ownerOnly(['backups','database']),'about']},
-  ]:[{name:'Application',keys:['general','account','replies']},{name:'',keys:['about']}];
+  const groups:{id:string;name:string;keys:Place[]}[]=live?[
+    {id:'application',name:tr('app.application'),keys:['general','account','replies',...ownerOnly(['voice','avatar'])]},
+    {id:'security',name:tr('app.security'),keys:[...ownerOnly(['permissions']),...(user?.role!=='guest'?['verification' as const]:[]),...ownerOnly(['approval-rules']),'keys',...ownerOnly(['ssh-keys'])]},
+    {id:'connections',name:tr('app.connections'),keys:ownerOnly(['accounts','channels','phone','computers',...(client?['mcp' as const]:[]),'memory'])},
+    ...(owner&&browserApp?[{id:'apps',name:tr('app.apps'),keys:['browser' as const]}]:[]),
+    {id:'workspace',name:tr('app.workspace'),keys:[...ownerOnly(['departments']),...(onOpenApps?['apps' as const]:[]),...(onOpenTool?ownerOnly(['library']):[])]},
+    {id:'end',name:'',keys:[...ownerOnly(['backups','database']),'about']},
+  ]:[{id:'application',name:tr('app.application'),keys:['general','account','replies']},{id:'end',name:'',keys:['about']}];
   const allowed=groups.flatMap(g=>g.keys);
   const active_:Place=aboutOnly?'about':allowed.includes(tab)?tab:'general';
   const q=query.trim().toLowerCase(),found=(p:Row)=>!q||`${p.label} ${p.words}`.toLowerCase().includes(q);
   const choose=(value:Place)=>{if(value==='apps'){onOpenApps?.();return;}if(value==='library'){onOpenTool?.(value);return;}setTab(value);};
   // ⌘F searches inside settings while this window is open.
   useEffect(()=>{if(!active||aboutOnly)return;const onKey=(e:KeyboardEvent)=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='f'&&!document.querySelector('dialog[open]')&&!e.defaultPrevented){e.preventDefault();search.current?.focus();}};window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey);},[active,aboutOnly]);
-  const sidebar=<nav className="dk-sidebar settings-sidebar" aria-label="Settings sections">
-    <div className="dk-side-top"><label className="dk-search"><UiIcon name="search" size={13}/><input ref={search} type="search" aria-label="Search settings" placeholder="Search settings" value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Escape')setQuery('');}}/></label></div>
-    {groups.map(group=>{const rows=group.keys.map(k=>ROWS[k]).filter(found);return rows.length?<div key={group.name||'end'} className="settings-nav-group">{group.name&&<p className="section-label dk-label">{group.name}</p>}{rows.map(t=><div key={t.value} className="dk-group"><button type="button" className="nav-item dk-place" title={t.jump?`Open ${t.label}`:undefined} aria-current={active_===t.value?'page':undefined} aria-expanded={t.value==='memory'||t.value==='mcp'?active_===t.value:undefined} onClick={()=>choose(t.value)}><UiIcon name={t.icon} size={15}/><span className="dk-place-name">{t.label}</span>{t.jump&&<UiIcon name="chevron" size={11}/>}</button>{t.value==='memory'&&active_==='memory'&&MEMORY_PANES.map(p=><button key={p.key} type="button" className="nav-item dk-place" data-nested aria-current={pane===p.key?'page':undefined} onClick={()=>setPane(p.key)}><span className="dk-place-name">{p.label}</span></button>)}{t.value==='mcp'&&active_==='mcp'&&<div ref={setMcpNav} className="mcp-settings-nav"/>}</div>)}{group.name==='Security'&&owner&&!q&&<div className="dk-group"><button type="button" className="nav-item dk-place settings-later" disabled title="Coming later"><UiIcon name="shield" size={15}/><span className="dk-place-name">Security check</span><small>later</small></button></div>}</div>:null;})}
-    {q&&!groups.some(g=>g.keys.some(k=>found(ROWS[k])))&&<p className="settings-search-empty">No setting matches “{query.trim()}”.</p>}
-    {!signedIn&&<div className="settings-signin-note"><p>Sign in to see your account, keys and workspace settings.</p><button type="button" onClick={onAccount}>Sign in</button></div>}
+  const sidebar=<nav className="dk-sidebar settings-sidebar" aria-label={tr('app.settingsSections')}>
+    <div className="dk-side-top"><label className="dk-search"><UiIcon name="search" size={13}/><input ref={search} type="search" aria-label={tr('app.searchSettings')} placeholder={tr('app.searchSettings')} value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Escape')setQuery('');}}/></label></div>
+    {groups.map(group=>{const rows=group.keys.map(k=>ROWS[k]).filter(found);return rows.length?<div key={group.id} className="settings-nav-group">{group.name&&<p className="section-label dk-label">{group.name}</p>}{rows.map(t=><div key={t.value} className="dk-group"><button type="button" className="nav-item dk-place" title={t.jump?tr('app.open', { label: String(t.label) }):undefined} aria-current={active_===t.value?'page':undefined} aria-expanded={t.value==='memory'||t.value==='mcp'?active_===t.value:undefined} onClick={()=>choose(t.value)}><UiIcon name={t.icon} size={15}/><span className="dk-place-name">{t.label}</span>{t.jump&&<UiIcon name="chevron" size={11}/>}</button>{t.value==='memory'&&active_==='memory'&&MEMORY_PANES.map(p=><button key={p.key} type="button" className="nav-item dk-place" data-nested aria-current={pane===p.key?'page':undefined} onClick={()=>setPane(p.key)}><span className="dk-place-name">{p.label}</span></button>)}{t.value==='mcp'&&active_==='mcp'&&<div ref={setMcpNav} className="mcp-settings-nav"/>}</div>)}{group.id==='security'&&owner&&!q&&<div className="dk-group"><button type="button" className="nav-item dk-place settings-later" disabled title={tr('app.comingLater')}><UiIcon name="shield" size={15}/><span className="dk-place-name">{tr('app.securityCheck')}</span><small>{tr('app.later')}</small></button></div>}</div>:null;})}
+    {q&&!groups.some(g=>g.keys.some(k=>found(ROWS[k])))&&<p className="settings-search-empty">{trn('app.noSettingMatches', { trim: query.trim() })}</p>}
+    {!signedIn&&<div className="settings-signin-note"><p>{tr('app.signInToSeeYour')}</p><button type="button" onClick={onAccount}>{tr('app.signIn')}</button></div>}
   </nav>;
-  const label=aboutOnly?'About Girru':active_==='memory'?`Memory · ${MEMORY_PANES.find(p=>p.key===pane)?.label??'Settings'}`:ROWS[active_].label;
+  const label=aboutOnly?tr('app.aboutGirru'):active_==='memory'?tr('app.memoryPaneTitle', { pane: String(MEMORY_PANES.find(p=>p.key===pane)?.label??tr('app.settings')) }):ROWS[active_].label;
   const ownTitle=active_==='memory'||active_==='computers'||active_==='mcp'||active_==='backups'||active_==='database'||active_==='phone';
-  const signIn=(title:string,description:string)=><PreferenceGroup title={title}><PreferenceRow title="Sign in required" description={description} icon="contact"><button type="button" onClick={onAccount}>Sign in</button></PreferenceRow></PreferenceGroup>;
+  const signIn=(title:string,description:string)=><PreferenceGroup title={title}><PreferenceRow title={tr('app.signInRequired')} description={description} icon="contact"><button type="button" onClick={onAccount}>{tr('app.signIn')}</button></PreferenceRow></PreferenceGroup>;
   const page=<div id="settings-view-panel" aria-label={label} className="settings-content settings-st" data-pane={active_}><div className="preferences-page">
       {!ownTitle&&<header className="settings-page-head"><h2 className="settings-page-title">{label}</h2>{ROWS[active_].note&&<p className="settings-page-desc">{ROWS[active_].note}</p>}</header>}
       {active_==='general'&&<>
-        <PreferenceGroup title="Appearance"><div className="preference-row settings-theme-row"><div className="preference-label"><strong>Theme</strong><small>Use your device appearance or choose a theme. The sun and moon in the title bar switch it too.</small></div>
-          <div className="settings-themes" role="radiogroup" aria-label="Theme">{(['system','light','dark'] as const).map(v=><label key={v} className="settings-theme" data-theme-choice={v}><input type="radio" name="app-theme" value={v} checked={preference===v} onChange={()=>onTheme(v)} aria-label={v==='system'?'System':v==='light'?'Light':'Dark'}/><span className="settings-theme-picture" aria-hidden="true"/><span>{v==='system'?'System':v==='light'?'Light':'Dark'}</span></label>)}</div></div></PreferenceGroup>
+        <PreferenceGroup title={tr('app.appearance')}><div className="preference-row settings-theme-row"><div className="preference-label"><strong>{tr('app.theme')}</strong><small>{tr('app.useYourDeviceAppearanceOr')}</small></div>
+          <div className="settings-themes" role="radiogroup" aria-label={tr('app.theme')}>{(['system','light','dark'] as const).map(v=><label key={v} className="settings-theme" data-theme-choice={v}><input type="radio" name="app-theme" value={v} checked={preference===v} onChange={()=>onTheme(v)} aria-label={v==='system'?tr('app.system'):v==='light'?tr('app.light'):tr('app.dark')}/><span className="settings-theme-picture" aria-hidden="true"/><span>{v==='system'?tr('app.system'):v==='light'?tr('app.light'):tr('app.dark')}</span></label>)}</div></div></PreferenceGroup>
         {live&&<FooterSettings client={client!}/>}
         {live&&<ChatNoticeSettings client={client!}/>}
-        <PreferenceGroup title="Language"><PreferenceRow title="Program language" description="More languages come later."><span className="preference-status">English</span></PreferenceRow></PreferenceGroup>
+        <PreferenceGroup title={tr('app.language')}><PreferenceRow title={tr('app.programLanguage')} description={tr('app.moreLanguagesComeLater')}><span className="preference-status">{tr('app.english')}</span></PreferenceRow></PreferenceGroup>
       </>}
-      {active_==='account'&&(live?<><AccountSettings client={client!}/>{owner&&<ComputerAccountPart client={client!}/>}</>:signIn('Account','Connect to your workspace to manage your account.'))}
-      {active_==='replies'&&(live&&owner?<ReplySettingsPage client={client!} onOpenStore={onOpenStore} onOpenTerminal={onOpenTerminal}/>:signIn('Models and replies','Connect to your workspace to choose reply engines.'))}
+      {active_==='account'&&(live?<><AccountSettings client={client!}/>{owner&&<ComputerAccountPart client={client!}/>}</>:signIn(tr('app.account'),tr('app.connectToManageAccount')))}
+      {active_==='replies'&&(live&&owner?<ReplySettingsPage client={client!} onOpenStore={onOpenStore} onOpenTerminal={onOpenTerminal}/>:signIn(tr('app.modelsAndReplies'),tr('app.connectToChooseReplyEngines')))}
       {active_==='move'&&owner&&<WorkspacePackSettings client={client!}/>}
       {active_==='voice'&&owner&&<VoiceSettings client={client!}/>}
       {active_==='avatar'&&owner&&<AvatarPage client={client!} onOpenChat={onOpenDeviceChat} onOpenGenvr={onOpenGenvr}/>}
       {active_==='permissions'&&owner&&<>
         <AgentCommandsSwitch client={client!}/>
         <AgentPermissionsGrid client={client!} active={active} onAgent={id=>setPermAgent(id)}/>
-        <h3 className="settings-sub-title">One agent's tools and memory</h3>
+        <h3 className="settings-sub-title">{tr('app.oneAgentSToolsAnd')}</h3>
         <PermissionsSettings client={client!} parts={['tools','memory']} agentId={permAgent} onApprovals={onApprovals??(()=>{})} onAccount={()=>setTab('account')} onAgent={onAgent}/>
       </>}
       {active_==='verification'&&live&&<SignInAndReviewers client={client!} onApprovals={onApprovals??(()=>{})} onBoard={onBoard??(()=>{})} onAgent={onAgent??(()=>onAgents?.())} onAccount={()=>setTab('account')}/>}
@@ -146,12 +147,12 @@ export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,o
       {active_==='backups'&&owner&&<SettingsBackups client={client!} active={active}/>}
       {active_==='database'&&owner&&<SettingsDatabase client={client!} active={active}/>}
       {active_==='about'&&<>
-        <div className="settings-about-head"><span className="settings-about-mark" aria-hidden="true">G</span><div><strong>Girru</strong><small>Version {info?.version??'development preview'} · {info?(info.connection==='local'?'runs on this computer':'connected installation'):'local browser preview'}</small></div></div>
-        {owner&&appUpdateBridge()?<AppUpdateSettings bridge={appUpdateBridge()!}/>:live&&owner?<UpdateSettings client={client!}/>:<PreferenceGroup title="Updates"><PreferenceRow title="Manual updates" description="Automatic updates are not available in this build. Install a new version by hand." icon="refresh"><span className="preference-status">Not available</span></PreferenceRow></PreferenceGroup>}
-        {live&&owner&&<PreferenceGroup title="Skills and specialties"><PreferenceRow title="Content updates" description="See whether the skills and specialties that came with Girru have newer content, and choose which to take." icon="refresh"><button type="button" onClick={()=>setContentUpdates(true)}>Check</button></PreferenceRow></PreferenceGroup>}
+        <div className="settings-about-head"><span className="settings-about-mark" aria-hidden="true">G</span><div><strong>Girru</strong><small>{tr('app.version')} {info?.version??tr('app.developmentPreview')} · {info?(info.connection==='local'?tr('app.runsOnThisComputer'):tr('app.connectedInstallation')):tr('app.localBrowserPreview')}</small></div></div>
+        {owner&&appUpdateBridge()?<AppUpdateSettings bridge={appUpdateBridge()!}/>:live&&owner?<UpdateSettings client={client!}/>:<PreferenceGroup title={tr('app.updates')}><PreferenceRow title={tr('app.manualUpdates')} description={tr('app.automaticUpdatesAreNotAvailable')} icon="refresh"><span className="preference-status">{tr('app.notAvailable')}</span></PreferenceRow></PreferenceGroup>}
+        {live&&owner&&<PreferenceGroup title={tr('app.skillsAndSpecialties')}><PreferenceRow title={tr('app.contentUpdates')} description={tr('app.seeWhetherTheSkillsAnd')} icon="refresh"><button type="button" onClick={()=>setContentUpdates(true)}>{tr('app.check')}</button></PreferenceRow></PreferenceGroup>}
         {contentUpdates&&<SpecialtyUpdates client={client!} onClose={()=>setContentUpdates(false)} onApplied={()=>{}}/>}
-        <PreferenceGroup title="This installation" note="The log folder and the workspace choice stay in the program menu (Help, File)."><PreferenceRow title="Connection" icon="link"><span className="preference-status">{info?(info.connection==='local'?'This computer':'Connected installation'):'Local browser preview'}</span></PreferenceRow>
-          {owner&&info?.connection==='local'&&typeof window!=='undefined'&&window.dproApp?.uninstall&&<PreferenceRow title="Uninstall Girru" description="Asks whether to keep or delete this computer's data first." icon="trash"><button type="button" onClick={()=>void window.dproApp?.uninstall?.()}>Uninstall Girru…</button></PreferenceRow>}</PreferenceGroup>
+        <PreferenceGroup title={tr('app.thisInstallation')} note={tr('app.theLogFolderAndThe')}><PreferenceRow title={tr('app.connection')} icon="link"><span className="preference-status">{info?(info.connection==='local'?tr('app.thisComputer'):tr('app.connectedInstallation2')):tr('app.localBrowserPreview2')}</span></PreferenceRow>
+          {owner&&info?.connection==='local'&&typeof window!=='undefined'&&window.dproApp?.uninstall&&<PreferenceRow title={tr('app.uninstallGirru')} description={tr('app.asksWhetherToKeepOr')} icon="trash"><button type="button" onClick={()=>void window.dproApp?.uninstall?.()}>{tr('app.uninstallGirru2')}</button></PreferenceRow>}</PreferenceGroup>
       </>}
     </div>
     </div>;
@@ -165,8 +166,8 @@ export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,o
 /** CP15: the owner's switch for agents running commands on this computer (in the chat's project folder; risky ones wait for Run). */
 function AgentCommandsSwitch({client}:{client:SessionClient}){
  const [on,setOn]=useState<boolean|null>(null),[notice,setNotice]=useState('');
- useEffect(()=>{let live=true;void client.request({method:'GET',path:'/api/me/agent-commands'} as never).then(r=>{if(!live)return;if(r.status===200)setOn((r.body as {on?:boolean}).on===true);else{setOn(false);setNotice(r.status===403?'Only the owner can change this.':'Its state could not be read. It counts as off.');}}).catch(()=>{if(live){setOn(false);setNotice('Its state could not be read. It counts as off.');}});return()=>{live=false;};},[client]);
+ useEffect(()=>{let live=true;void client.request({method:'GET',path:'/api/me/agent-commands'} as never).then(r=>{if(!live)return;if(r.status===200)setOn((r.body as {on?:boolean}).on===true);else{setOn(false);setNotice(r.status===403?tr('app.onlyTheOwnerCanChange'):tr('app.itsStateCouldNotBe'));}}).catch(()=>{if(live){setOn(false);setNotice(tr('app.itsStateCouldNotBe'));}});return()=>{live=false;};},[client]);
  if(on===null)return null;
- const change=(next:boolean)=>{setNotice('');void client.request({method:'PUT',path:'/api/me/agent-commands',body:{on:next}} as never).then(r=>{if(r.status===200)setOn(next);else setNotice('It could not be saved. Try again.');}).catch(()=>setNotice('It could not be saved. Try again.'));};
- return <div className="phone-list" role="list"><div className="phone-row" role="listitem"><span className="phone-row-text"><b>Agents can run commands on this computer</b><small>In the chat’s project folder, with any AI tool. Reading and syncing (git status, log, pull…) run at once; anything else waits for your Run.</small></span><label className="switch"><input type="checkbox" checked={on} onChange={e=>change(e.target.checked)} aria-label="Agents can run commands on this computer"/><span aria-hidden="true"/></label>{notice&&<small role="status">{notice}</small>}</div></div>;
+ const change=(next:boolean)=>{setNotice('');void client.request({method:'PUT',path:'/api/me/agent-commands',body:{on:next}} as never).then(r=>{if(r.status===200)setOn(next);else setNotice(tr('app.itCouldNotBeSaved'));}).catch(()=>setNotice(tr('app.itCouldNotBeSaved')));};
+ return <div className="phone-list" role="list"><div className="phone-row" role="listitem"><span className="phone-row-text"><b>{tr('app.agentsCanRunCommandsOn')}</b><small>{tr('app.inTheChatSProject')}</small></span><label className="switch"><input type="checkbox" checked={on} onChange={e=>change(e.target.checked)} aria-label={tr('app.agentsCanRunCommandsOn')}/><span aria-hidden="true"/></label>{notice&&<small role="status">{notice}</small>}</div></div>;
 }

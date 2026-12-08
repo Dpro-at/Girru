@@ -40,8 +40,9 @@ test('SIGNIN-01: no welcome page and no Connect window — Girru picks the works
   const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.cjs'), 'utf8');
   assert.doesNotMatch(main, /welcome\.html|connect\.html|new BrowserWindow\(\{[^}]*title: 'Connect/);
   assert.match(main, /showPage\('failed\.html', \{ kind: decision\.kind === 'unreadable' \? 'unreadable_data' : 'missing_workspace' \}\)/);
-  assert.match(main, /label: 'Connect to an Existing Girru…', click: openConnect/);
-  assert.match(main, /label: 'Uninstall Girru…', click: openUninstallWindow/);
+  assert.match(main, /label: desktopText\('desktop\.connectToAnExistingGirru'\), click: openConnect/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'locales', 'en', 'desktop.json'), 'utf8')).connectToAnExistingGirru, 'Connect to an Existing Girru…');
+  assert.match(main, /label: desktopText\('desktop\.uninstallGirru'\), click: openUninstallWindow/);
 });
 
 test('failed-start screen provides retry, log, and an in-page Connect form', async () => {
@@ -139,7 +140,7 @@ test('startup screen announces real stages without claiming a numeric percentage
 test('connect: only the local Girru page or the start page may ask, and the page cannot switch without a native confirm', () => {
   const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.cjs'), 'utf8');
   assert.match(main, /const fromLocalAppPage = event => fromAppPage\(event\) && appOrigin\.startsWith\('http:\/\/127\.0\.0\.1:'\);/);
-  assert.match(main, /if \(fromAppPage\(event\)\) \{\n    const answer = await dialog\.showMessageBox\(mainWindow, \{ type: 'question', message: `Connect to \$\{origin\}\?`/);
+  assert.match(main, /if \(fromAppPage\(event\)\) \{\n    const answer = await dialog\.showMessageBox\(mainWindow, \{ type: 'question', message: desktopText\('desktop\.connectTo', \{ origin: String\(origin\) \}\)/);
   assert.match(main, /ipcMain\.handle\('dpro:use-local', async event => \{\n  if \(!fromFailed\(event\)\) return \{ ok: false \};/);
   assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.cjs'), 'utf8'), /useLocal: \(\) => ipcRenderer\.invoke\('dpro:use-local'\),\n  uninstall/);
 });

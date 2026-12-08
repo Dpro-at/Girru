@@ -9,6 +9,7 @@ import type { Publication } from './connections-contract.js';
 import type { SessionClient } from './session';
 import { canRevealFolder, revealFolder } from './chat-actions';
 import { GENVR_PATH, GENVR_AGENTS, STUDIO_TICKET_PATH, genvrId, validStudioProject } from './genvr-contract.js';
+import { tr } from './i18n';
 type Project=SpaceRow;
 /** GENVR-WORLD-01 (board W1): the open world as the Studio tells it, who answers there, and its folder. */
 type Place={projectId:string;name:string;tab:string;look:string;kind:string};
@@ -22,8 +23,8 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,request}:{client
  const createSpec=useRef<CreateSpec|undefined>(undefined),openingLab=useRef(false),placing=useRef<string|undefined>(undefined);
  const frame=useRef<HTMLIFrameElement>(null),revisions=useRef(new Map<string,number>()),opening=useRef<string | undefined>(undefined);
  const selection=useRef<SpaceAgent[]|undefined>(undefined);
- const [mcp,setMcp]=useState('Preparing local MCP…');
- useEffect(()=>{if(!active)return;if(client.getSnapshot().user?.role!=='owner'){setMcp('Local MCP setup is managed by the workspace owner.');return;}let disposed=false;void client.request({method:'POST',path:'/api/genvr/mcp/bootstrap',body:{}} as never).then(result=>{if(disposed)return;const state=(result.body as {status?:string})?.status;setMcp(result.status!==200?'Local MCP could not be prepared.':state==='ready'?'Local MCP ready · choose tools for each agent in its MCP tab.':state==='blocked'?'Local MCP configured · blocked by the server execution policy or working-folder configuration.':state==='disabled'?'Local MCP disabled · enable it in Settings → MCP when needed.':state==='conflict'?'Local MCP needs review in Settings → MCP.':'Local MCP package unavailable in this build.');}).catch(()=>{if(!disposed)setMcp('Local MCP could not be prepared.');});return()=>{disposed=true;};},[client,active]);
+ const [mcp,setMcp]=useState(tr('genvr.mcpPreparing'));
+ useEffect(()=>{if(!active)return;if(client.getSnapshot().user?.role!=='owner'){setMcp(tr('genvr.mcpManagedByOwner'));return;}let disposed=false;void client.request({method:'POST',path:'/api/genvr/mcp/bootstrap',body:{}} as never).then(result=>{if(disposed)return;const state=(result.body as {status?:string})?.status;setMcp(result.status!==200?tr('genvr.mcpCouldNotBePrepared'):state==='ready'?tr('genvr.mcpReady'):state==='blocked'?tr('genvr.mcpBlocked'):state==='disabled'?tr('genvr.mcpDisabled'):state==='conflict'?tr('genvr.mcpNeedsReview'):tr('genvr.mcpUnavailable'));}).catch(()=>{if(!disposed)setMcp(tr('genvr.mcpCouldNotBePrepared'));});return()=>{disposed=true;};},[client,active]);
  const [channel,setChannel]=useState(''),[phase,setPhase]=useState('idle'),[notice,setNotice]=useState(''),[stuck,setStuck]=useState(false);
  const leaveTo=useRef<GenVRPlace|null>(null);
  const [projects,setProjects]=useState<Project[]>([]),[listing,setListing]=useState('loading'),[query,setQuery]=useState(''),[retry,setRetry]=useState(0);
@@ -48,7 +49,7 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,request}:{client
  async function chooseAgent(id:string){
   const world=place.current;const agentId=id||agents.find(a=>a.primary)?.id;if(!world||!agentId)return;
   try{const r=await client.request({method:'PUT',path:`/api/genvr/worlds/${world.projectId}/agent`,body:{agentId}} as never);const next=(r.body as {answerer?:Answerer})?.answerer;if(r.status!==200||!next)throw Error();shown.current.answerer=next.id;setAnswerer(next);showChat({folder,answerer:next});setChatNote('');}
-  catch{setChatNote('Could not change who answers. Try again.');}
+  catch{setChatNote(tr('genvr.couldNotChangeWhoAnswers'));}
  }
  const conversationRef=useRef(''),onOpenChatRef=useRef(onOpenChat),folderPathRef=useRef(''),chatRuns=useRef(new Map<string,AbortController>());conversationRef.current=conversation;onOpenChatRef.current=onOpenChat;folderPathRef.current=folderPath;
  const [published,setPublished]=useState<Publication[]>([]);
@@ -67,38 +68,38 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,request}:{client
     let history:{role:'user'|'assistant';text:string}[]=[];try{const h=await client.request({method:'GET',path:`/api/genvr/worlds/${world.projectId}/history`} as never);if(h.status===200)history=(h.body as {messages:{role:'user'|'assistant';text:string}[]}).messages;}catch{/* the chat starts empty */}
     if(disposed)return;showChat({folder:b.folder,answerer:b.answerer??null,history});
     try{const [saved,roster]=await Promise.all([client.request({method:'GET',path:`${GENVR_PATH}/${world.projectId}`} as never),client.request({method:'GET',path:GENVR_AGENTS} as never)]);if(!disposed&&saved.status===200&&roster.status===200){const names=new Map((roster.body as {agents:{id:string;name:string}[]}).agents.map(a=>[a.id,a.name]));const members=(saved.body as {agents:{id:string}[]}).agents.map(a=>({id:a.id,name:names.get(a.id)??a.id}));setTeam(members);if(members.length)showChat({folder:b.folder,answerer:b.answerer??null,team:members.map(a=>a.name)});}}catch{/* the list stays empty */}}
-   catch{if(!disposed){opened.current='';setChatNote('This world’s folder could not be prepared. The chat still works without it.');}}
+   catch{if(!disposed){opened.current='';setChatNote(tr('genvr.worldFolderNotPrepared'));}}
   };
   const refreshHistory=async()=>{const w=place.current;if(!w||disposed)return;try{const h=await client.request({method:'GET',path:`/api/genvr/worlds/${w.projectId}/history`} as never);if(!disposed&&h.status===200)showChat({folder:shown.current.folder,answerer:null,history:(h.body as {messages:{role:'user'|'assistant';text:string}[]}).messages});}catch{/* the panel keeps what it shows */}};
   const chatRun=async(id:string,text:string)=>{
    const conversation=conversationRef.current,stop=new AbortController();chatRuns.current.set(id,stop);
    const end=(ok:boolean,error?:string)=>{chatRuns.current.delete(id);send({operation:'chat-end',id,ok,...(error?{error}:{})});if(ok)void refreshHistory();};
-   if(!conversation||!owner){end(false,'Open the place once more; its chat is not ready.');return;}
+   if(!conversation||!owner){end(false,tr('genvr.openThePlaceOnceMore'));return;}
    const runId=`run-genvr-${crypto.randomUUID()}`;
    try{
     const r=await client.request({method:'POST',path:`/api/chat/conversations/${conversation}/runs`,body:{runId,message:text,...(shown.current.answerer?{agentId:shown.current.answerer}:{})}} as never,stop.signal);
-    if(r.status===409){end(false,'The agent is still answering in this chat. Wait for it, then send again.');return;}
-    if(r.status!==202&&r.status!==200){end(false,'Girru could not start the reply. Try again.');return;}
+    if(r.status===409){end(false,tr('genvr.agentStillAnswering'));return;}
+    if(r.status!==202&&r.status!==200){end(false,tr('genvr.couldNotStartTheReply'));return;}
     if((r.body as {completed?:boolean})?.completed===true){end(true);return;}
     let after=0,ended=false,failed='';
     for(let tries=0;!ended&&!stop.signal.aborted&&tries<200;tries++){
      const res=await client.runEvents(runId,after,e=>{
       if(e.type==='text')send({operation:'chat-delta',id,delta:e.content});
-      else if(e.type==='tool_result')for(const t of e.results)send({operation:'chat-tool',id,name:t.name.replace(/^mcp__[^_]+__/,''),ok:!t.isError&&!t.approvalId,result:t.approvalId?'Waiting for your OK in Girru Chat (Open in Chat).':t.output.slice(0,600)});
-      else if(e.type==='end'&&e.status!=='complete')failed=e.status==='stopped'?'Stopped.':'The agent could not answer. Open in Chat shows why.';
+      else if(e.type==='tool_result')for(const t of e.results)send({operation:'chat-tool',id,name:t.name.replace(/^mcp__[^_]+__/,''),ok:!t.isError&&!t.approvalId,result:t.approvalId?tr('genvr.waitingForYourOk'):t.output.slice(0,600)});
+      else if(e.type==='end'&&e.status!=='complete')failed=e.status==='stopped'?tr('genvr.stoppedDot'):tr('genvr.agentCouldNotAnswer');
      },stop.signal);
      after=res.last;ended=res.ended;
     }
     if(stop.signal.aborted)return;
     end(!failed,failed||undefined);
-   }catch{if(!stop.signal.aborted)end(false,'Girru could not reach the agent. Try again.');}
+   }catch{if(!stop.signal.aborted)end(false,tr('genvr.couldNotReachTheAgent'));}
   };
   const receive=async(event:MessageEvent)=>{
    if(disposed||event.source!==frame.current?.contentWindow||event.origin!==window.location.origin||event.data?.type!=='dpro-genvr'||event.data.channel!==channel)return;
    const data=event.data;if(data.operation==='ready'){let privateLibrary:string|undefined;if(client.getSnapshot().user?.role==='owner'){try{const t=await client.request({method:'POST',path:STUDIO_TICKET_PATH,body:{}} as never);if(t.status===200)privateLibrary=(t.body as {ticket:string}).ticket;}catch{/* library stays off */}}if(disposed)return;send({operation:'start',projectId:opening.current,storageNamespace:client.getSnapshot().user?.id,privateLibrary,chat:owner,...(createSpec.current?{create:createSpec.current}:{}),...(openingLab.current?{lab:true}:{}),...(placing.current?{placeItem:placing.current}:{})});return;}if(data.operation==='mounted'){setPhase('ready');return;}
    if(data.operation==='unavailable'){setPhase('unavailable');return;}
    if(data.operation==='home'){const to=leaveTo.current;leaveTo.current=null;setChannel('');setPhase('idle');setStuck(false);setNotice('');setGenvrPlace(p=>to??(p==='lab'?'spaces':p));return;}
-   if(data.operation==='closed'){if(data.ok){const to=leaveTo.current;leaveTo.current=null;setChannel('');setPhase('idle');setStuck(false);setGenvrPlace(p=>to??(p==='lab'?'spaces':p));}else{leaveTo.current=null;setNotice('The Studio could not save this space. Keep it open and try again, or close it without saving.');setStuck(true);}return;}
+   if(data.operation==='closed'){if(data.ok){const to=leaveTo.current;leaveTo.current=null;setChannel('');setPhase('idle');setStuck(false);setGenvrPlace(p=>to??(p==='lab'?'spaces':p));}else{leaveTo.current=null;setNotice(tr('genvr.theStudioCouldNotSave'));setStuck(true);}return;}
    if(data.operation==='context'){const world=owner?placeOf(data.context):null;if(!world)return;place.current=world;setWorld(world);void openWorld(world);return;}
    // GV1e (Mohamed): the Studio chat is the place's real Girru chat run; its reply streams back to the Studio.
    if(data.operation==='chat-send'&&typeof data.id==='string'&&/^c\d{1,10}$/.test(data.id)&&typeof data.text==='string'){void chatRun(data.id,data.text);return;}
@@ -139,7 +140,7 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,request}:{client
   const seen=new Set<string>();let first=true;
   const approvals=client.getSnapshot().user?.role==='owner'?setInterval(()=>{void client.request({method:'GET',path:'/api/approvals?status=pending&limit=100'} as never).then(r=>{
    if(disposed||r.status!==200)return;const rows=(r.body as {approvals?:{id:string;toolName:string;agentId:string|null}[]}).approvals??[];
-   for(const a of rows){if(seen.has(a.id))continue;seen.add(a.id);if(first)continue;send({operation:'notify',notification:{type:'approval',title:'Approval waiting',body:`${a.toolName} is waiting for your approval in Girru → Approvals.`,sourceId:a.id,needsApproval:true}});}
+   for(const a of rows){if(seen.has(a.id))continue;seen.add(a.id);if(first)continue;send({operation:'notify',notification:{type:'approval',title:tr('genvr.approvalWaiting'),body:tr('genvr.isWaitingForYourApproval', { toolName: String(a.toolName) }),sourceId:a.id,needsApproval:true}});}
    first=false;
   }).catch(()=>{});},15000):undefined;
   window.addEventListener('message',receive);const timer=setTimeout(()=>{if(!disposed)setPhase(current=>current==='loading'?'slow':current);},20000);
@@ -178,24 +179,24 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,request}:{client
  const drop=()=>{const to=leaveTo.current;leaveTo.current=null;setStuck(false);setNotice('');setChannel('');setPhase('idle');setGenvrPlace(p=>to??(p==='lab'?'spaces':p));};
  const close=()=>{if(phase!=='ready'){drop();return;}setNotice('');setStuck(false);frame.current?.contentWindow?.postMessage({type:'dpro-genvr',channel,operation:'close'},window.location.origin);};
  const goPlace=(p:GenVRPlace)=>{setInsideId('');setCreating(false);if(channel&&p!=='lab'){leaveTo.current=p;close();return;}setGenvrPlace(p);if(p==='lab')open(lab?.id,undefined,true);};
- const studioTitle=world?.name??projects.find(p=>p.id===opening.current)?.title??createSpec.current?.title??'Studio';
- const who=owner&&world?(answerer?<WhoButton team={{id:'',name:agents.find(a=>a.primary)?.name??'Main agent'}} agents={agents} value={answerer.id} label={answerer.name} onChange={id=>void chooseAgent(id)} open={picking} setOpen={next=>{if(next)void loadAgents();setPicking(next);}}/>:<span className="fine-print">No agent yet</span>):null;
+ const studioTitle=world?.name??projects.find(p=>p.id===opening.current)?.title??createSpec.current?.title??tr('genvr.studio');
+ const who=owner&&world?(answerer?<WhoButton team={{id:'',name:agents.find(a=>a.primary)?.name??tr('genvr.mainAgent')}} agents={agents} value={answerer.id} label={answerer.name} onChange={id=>void chooseAgent(id)} open={picking} setOpen={next=>{if(next)void loadAgents();setPicking(next);}}/>:<span className="fine-print">{tr('genvr.noAgentYet')}</span>):null;
  const nav=<GenVRSidebar place={genvrPlace} onPlace={goPlace} counts={{spaces:spaces.length,published:published.length}} inside={channel?null:inside} section={section} onSection={setSection} onBack={()=>setInsideId('')}/>;
  const mcpProblem=/could not|managed by/i.test(mcp);
  return <div className="genvr-page">{sidebarSlot&&active?createPortal(nav,sidebarSlot):null}
  {channel?<header className="genvr-toolbar genvr-toolbar-slim"><b>{studioTitle}</b></header>:null}
  {mcpProblem&&<p className="fine-print" role="status">{mcp}</p>}
- {notice&&<p role="alert" className="genvr-row-line">{notice}{stuck&&channel?<button type="button" className="link-button" onClick={drop}>Close without saving</button>:null}</p>}
+ {notice&&<p role="alert" className="genvr-row-line">{notice}{stuck&&channel?<button type="button" className="link-button" onClick={drop}>{tr('genvr.closeWithoutSaving')}</button>:null}</p>}
  {!channel?<section className="genvr-library" aria-label="GenVR">
- {listing==='loading'?<p role="status">Loading your spaces…</p>:listing==='error'?<div role="alert"><p>Your spaces could not be loaded.</p><button type="button" onClick={()=>setRetry(value=>value+1)}>Try again</button></div>
+ {listing==='loading'?<p role="status">{tr('genvr.loadingYourSpaces')}</p>:listing==='error'?<div role="alert"><p>{tr('genvr.yourSpacesCouldNotBe')}</p><button type="button" onClick={()=>setRetry(value=>value+1)}>{tr('genvr.tryAgain')}</button></div>
   :genvrPlace==='published'?<PublishedCards published={published}/>
-  :genvrPlace==='market'?<div className="genvr-market-stage">{marketState==='unavailable'&&<p role="alert">The market could not be opened. Check that GenVR is up to date in the App Store.</p>}<iframe key={marketChannel} ref={marketFrame} title="GenVR market" className="genvr-frame" src={`/genvr/market.html#${marketChannel}`} sandbox="allow-scripts allow-same-origin"/>
-   {adding&&<div className="genvr-menu genvr-market-add" role="menu" aria-label="Add to a place">{spaces.length?spaces.map(sp=><button key={sp.id} type="button" role="menuitem" onClick={()=>{const item=adding;setAdding('');open(sp.id,undefined,false,item);}}>{sp.title}</button>):<p className="fine-print">Make a space first, in My spaces.</p>}<button type="button" onClick={()=>setAdding('')}>Cancel</button></div>}</div>
-  :genvrPlace==='lab'?<p role="status">Opening the Motion lab…</p>
+  :genvrPlace==='market'?<div className="genvr-market-stage">{marketState==='unavailable'&&<p role="alert">{tr('genvr.theMarketCouldNotBe')}</p>}<iframe key={marketChannel} ref={marketFrame} title={tr('genvr.genvrMarket')} className="genvr-frame" src={`/genvr/market.html#${marketChannel}`} sandbox="allow-scripts allow-same-origin"/>
+   {adding&&<div className="genvr-menu genvr-market-add" role="menu" aria-label={tr('genvr.addToAPlace')}>{spaces.length?spaces.map(sp=><button key={sp.id} type="button" role="menuitem" onClick={()=>{const item=adding;setAdding('');open(sp.id,undefined,false,item);}}>{sp.title}</button>):<p className="fine-print">{tr('genvr.makeASpaceFirstIn')}</p>}<button type="button" onClick={()=>setAdding('')}>{tr('genvr.cancel')}</button></div>}</div>
+  :genvrPlace==='lab'?<p role="status">{tr('genvr.openingTheMotionLab')}</p>
   :inside?<SpaceInside key={inside.id} space={inside} section={section} onOpen={()=>open(inside.id)} onRename={title=>rename(inside.id,title)}>{store&&section!=='basic'?<PlaceSection key={section} section={section} store={store} published={published.some(p=>p.title===inside.title)} onChanged={patch=>setProjects(list=>list.map(p=>p.id===inside.id?{...p,...patch}:p))}/>:null}</SpaceInside>
   :creating||spaces.length===0?<CreateSpace first={spaces.length===0} onCreate={spec=>{setCreating(false);open(undefined,spec);}}/>
   :<SpaceCards spaces={spaces} onInside={id=>{setSection('basic');setInsideId(id);}} onOpen={id=>open(id)} onNew={()=>setCreating(true)}/>}
- </section>:<>{phase==='loading'&&<p role="status">Opening GenVR Studio…</p>}{phase==='slow'&&<p role="status">The Studio is taking long to open. It is still trying; close it at the top to go back.</p>}{phase==='unavailable'&&<p role="alert">GenVR is unavailable in this build. Your saved spaces remain in your workspace.</p>}<div className="genvr-stage">{picking&&who?<div className="genvr-who" role="dialog" aria-label="Who answers here">{who}</div>:null}<iframe key={channel} ref={frame} title="GenVR Studio" className="genvr-frame" src={`/genvr/studio.html#${channel}`} sandbox="allow-scripts allow-same-origin allow-downloads allow-pointer-lock"/>
+ </section>:<>{phase==='loading'&&<p role="status">{tr('genvr.openingGenvrStudio')}</p>}{phase==='slow'&&<p role="status">{tr('genvr.theStudioIsTakingLong')}</p>}{phase==='unavailable'&&<p role="alert">{tr('genvr.genvrIsUnavailableInThis')}</p>}<div className="genvr-stage">{picking&&who?<div className="genvr-who" role="dialog" aria-label={tr('genvr.whoAnswersHere')}>{who}</div>:null}<iframe key={channel} ref={frame} title={tr('genvr.genvrStudio')} className="genvr-frame" src={`/genvr/studio.html#${channel}`} sandbox="allow-scripts allow-same-origin allow-downloads allow-pointer-lock"/>
  </div>
 </>}
  </div>;

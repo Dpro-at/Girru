@@ -14,6 +14,7 @@ import type { MenuItem } from './desktop-ui';
 import { ContinueElsewhere, canRevealFolder, openChatWindow, revealFolder } from './chat-actions';
 import { CHAT_SECTIONS, DEFAULT_PREFS, moveSection, shortTime } from './chat-sidebar-prefs';
 import type { ChatSection, SidebarPrefs } from './chat-sidebar-prefs';
+import { tr, trn } from './i18n';
 
 /** Today / Yesterday / Previous 7 days / Older, by last activity (newest first). */
 export function dateGroups<T extends { updatedAt: string }>(items: readonly T[], now: Date = new Date()): [string, T[]][] {
@@ -23,10 +24,10 @@ export function dateGroups<T extends { updatedAt: string }>(items: readonly T[],
   for (const c of items) {
     const raw = c.updatedAt.includes('T') ? c.updatedAt : `${c.updatedAt.replace(' ', 'T')}Z`;
     const t = new Date(raw); const d = Number.isNaN(t.getTime()) ? today : day(t);
-    const label = d >= today ? 'Today' : d >= today - 86_400_000 ? 'Yesterday' : d >= today - 7 * 86_400_000 ? 'Previous 7 days' : 'Older';
+    const label = d >= today ? tr('conversation-list.groupToday') : d >= today - 86_400_000 ? tr('conversation-list.groupYesterday') : d >= today - 7 * 86_400_000 ? tr('conversation-list.groupPrevious7Days') : tr('conversation-list.groupOlder');
     groups.set(label, [...(groups.get(label) ?? []), c]);
   }
-  return ['Today', 'Yesterday', 'Previous 7 days', 'Older'].filter(l => groups.has(l)).map(l => [l, groups.get(l)!]);
+  return [tr('conversation-list.groupToday'), tr('conversation-list.groupYesterday'), tr('conversation-list.groupPrevious7Days'), tr('conversation-list.groupOlder')].filter(l => groups.has(l)).map(l => [l, groups.get(l)!]);
 }
 
 /** CH1: a chat dragged onto a project moves there (the server keeps a started chat on its folder). */
@@ -54,7 +55,7 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
     const u = await trust?.set(p.id, outside);
     if (!u) return;
     trustUndo.current = u;
-    setTrustToast({ id: Date.now(), text: outside ? 'Outside now' : 'Trusted', undo: true });
+    setTrustToast({ id: Date.now(), text: outside ? tr('conversation-list.outsideNow') : tr('conversation-list.trusted'), undo: true });
   }
   const s = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const found = useSyncExternalStore(search ? search.subscribe : noSearch, search ? search.getSnapshot : idleSearch, search ? search.getSnapshot : idleSearch);
@@ -106,61 +107,61 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
 
   const open = (c: Chat) => { void controller.open(c.id); onOpen(); };
   const archive = async (c: Chat, archived: boolean) => {
-    if (await controller.archive(c.id, archived)) setToast({ id: Date.now(), text: archived ? 'Chat archived.' : 'Chat brought back.', undo: true, chat: c.id });
+    if (await controller.archive(c.id, archived)) setToast({ id: Date.now(), text: archived ? tr('conversation-list.chatArchived') : tr('conversation-list.chatBroughtBack'), undo: true, chat: c.id });
   };
   const rowItems = (c: Chat): MenuItem[] => [
-    { label: 'Open', icon: 'message', run: () => open(c) },
-    { label: 'Open in a new window', icon: 'open', shortcut: '⌘O', run: () => openChatWindow(c.id) },
-    ...(c.origin && onOpenInBrowser ? [{ label: 'Open page in Browser', icon: 'globe' as const, run: () => onOpenInBrowser(c.origin!.url) }] : []),
-    ...(s.access !== 'denied' ? [{ label: 'Continue in another folder…', icon: 'folder' as const, run: () => setContinueFrom(c.id) }] : []),
-    { label: 'Rename', icon: 'pencil', run: () => setRenaming(c.id) },
-    { label: c.pinned ? 'Unpin' : 'Pin', icon: 'pin', shortcut: '⌘P', run: () => void controller.pin(c.id, !c.pinned) },
-    ...(onAddToBoard ? [{ label: 'Add to board…', icon: 'board' as const, shortcut: '⌘B', run: () => onAddToBoard(c.id) }] : []),
+    { label: tr('conversation-list.open'), icon: 'message', run: () => open(c) },
+    { label: tr('conversation-list.openInANewWindow'), icon: 'open', shortcut: '⌘O', run: () => openChatWindow(c.id) },
+    ...(c.origin && onOpenInBrowser ? [{ label: tr('conversation-list.openPageInBrowser'), icon: 'globe' as const, run: () => onOpenInBrowser(c.origin!.url) }] : []),
+    ...(s.access !== 'denied' ? [{ label: tr('conversation-list.continueInAnotherFolder'), icon: 'folder' as const, run: () => setContinueFrom(c.id) }] : []),
+    { label: tr('conversation-list.rename'), icon: 'pencil', run: () => setRenaming(c.id) },
+    { label: c.pinned ? tr('conversation-list.unpin') : tr('conversation-list.pin'), icon: 'pin', shortcut: '⌘P', run: () => void controller.pin(c.id, !c.pinned) },
+    ...(onAddToBoard ? [{ label: tr('conversation-list.addToBoard'), icon: 'board' as const, shortcut: '⌘B', run: () => onAddToBoard(c.id) }] : []),
     'sep',
-    { label: 'Export as Markdown', icon: 'download', shortcut: '⇧⌘S', run: () => void controller.exportMarkdown(c.id) },
-    { label: c.archived ? 'Bring back from the archive' : 'Archive', icon: 'archive', shortcut: '⌘⌫', run: () => void archive(c, !c.archived) },
-    { label: 'Delete…', icon: 'trash', danger: true, shortcut: '⌥⌘⌫', run: () => setConfirmDelete(c.id) },
+    { label: tr('conversation-list.exportAsMarkdown'), icon: 'download', shortcut: '⇧⌘S', run: () => void controller.exportMarkdown(c.id) },
+    { label: c.archived ? tr('conversation-list.bringBackFromTheArchive') : tr('conversation-list.archive'), icon: 'archive', shortcut: '⌘⌫', run: () => void archive(c, !c.archived) },
+    { label: tr('conversation-list.delete'), icon: 'trash', danger: true, shortcut: '⌥⌘⌫', run: () => setConfirmDelete(c.id) },
   ];
   const projectItems = (p: { id: string; name: string; folder?: string | null }): MenuItem[] => [
-    { label: 'New chat here', icon: 'compose', run: () => { controller.newChatIn(p.id); onOpen(); } },
-    { label: 'Rename…', icon: 'pencil', run: () => setProjectForm({ id: p.id }) },
-    { label: 'Folders and variables…', icon: 'folder', run: () => setProjectForm({ id: p.id }) },
-    ...(p.folder && canRevealFolder() ? [{ label: navigator.platform.startsWith('Win') ? 'Show in Explorer' : 'Show in Finder', icon: 'open' as const, run: () => revealFolder(p.folder!) }] : []),
+    { label: tr('conversation-list.newChatHere'), icon: 'compose', run: () => { controller.newChatIn(p.id); onOpen(); } },
+    { label: tr('conversation-list.rename2'), icon: 'pencil', run: () => setProjectForm({ id: p.id }) },
+    { label: tr('conversation-list.foldersAndVariables'), icon: 'folder', run: () => setProjectForm({ id: p.id }) },
+    ...(p.folder && canRevealFolder() ? [{ label: navigator.platform.startsWith('Win') ? tr('conversation-list.showInExplorer') : tr('conversation-list.showInFinder'), icon: 'open' as const, run: () => revealFolder(p.folder!) }] : []),
     // REPO-TRUST-01: someone else's repository is kept apart; the owner decides.
     ...(trust && !trust.getSnapshot().off ? [trust.isOutside(p.id)
-      ? { label: 'Trust this project', icon: 'check' as const, run: () => void setOutside(p, false) }
-      : { label: 'Put on Outside projects', icon: 'shield' as const, run: () => void setOutside(p, true) }] : []),
+      ? { label: tr('conversation-list.trustThisProject'), icon: 'check' as const, run: () => void setOutside(p, false) }
+      : { label: tr('conversation-list.putOnOutsideProjects'), icon: 'shield' as const, run: () => void setOutside(p, true) }] : []),
     'sep',
-    { label: prefs.folded.includes(p.id) ? 'Unfold' : 'Fold', icon: 'chevron', run: () => fold(p.id) },
-    { label: 'Fold all', icon: 'chevron', run: () => setPrefs({ ...prefs, folded: [...new Set([...prefs.folded, ...s.projects.map(x => x.id)])] }) },
+    { label: prefs.folded.includes(p.id) ? tr('conversation-list.unfold') : tr('conversation-list.fold'), icon: 'chevron', run: () => fold(p.id) },
+    { label: tr('conversation-list.foldAll'), icon: 'chevron', run: () => setPrefs({ ...prefs, folded: [...new Set([...prefs.folded, ...s.projects.map(x => x.id)])] }) },
     'sep',
     // Delete asks in the project sheet; the project's chats stay (they move out of it).
-    { label: 'Delete project…', icon: 'trash', danger: true, run: () => setProjectForm({ id: p.id }) },
+    { label: tr('conversation-list.deleteProject'), icon: 'trash', danger: true, run: () => setProjectForm({ id: p.id }) },
   ];
-  const sectionItems: MenuItem[] = [{ label: 'Edit sidebar…', icon: 'sliders', run: () => setEditing(true) }];
+  const sectionItems: MenuItem[] = [{ label: tr('conversation-list.editSidebar'), icon: 'sliders', run: () => setEditing(true) }];
   const fold = (id: string) => setPrefs({ ...prefs, folded: prefs.folded.includes(id) ? prefs.folded.filter(x => x !== id) : [...prefs.folded, id] });
   const keyMenu = (e: ReactKeyboardEvent, items: MenuItem[]) => { if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') menu.at(e, items); };
 
   const row = (c: Chat, child = false) => renaming === c.id
     ? <form key={c.id} className="chat-row editing" onSubmit={e => { e.preventDefault(); const v = new FormData(e.currentTarget).get('name'); void controller.rename(c.id, String(v ?? '')); setRenaming(null); }}>
-      <input autoFocus name="name" aria-label="Chat name" defaultValue={c.title ?? ''} maxLength={120} onBlur={() => setRenaming(null)} onKeyDown={e => { if (e.key === 'Escape') setRenaming(null); }}/>
+      <input autoFocus name="name" aria-label={tr('conversation-list.chatName')} defaultValue={c.title ?? ''} maxLength={120} onBlur={() => setRenaming(null)} onKeyDown={e => { if (e.key === 'Escape') setRenaming(null); }}/>
     </form>
     : confirmDelete === c.id
-      ? <div key={c.id} className="chat-row confirm" role="alert">Delete “{title(c)}” for good?
-        <button type="button" className="link-button danger" onClick={() => { setConfirmDelete(null); void controller.remove(c.id); }}>Delete</button>
-        <button type="button" className="link-button" autoFocus onClick={() => setConfirmDelete(null)}>Keep</button></div>
+      ? <div key={c.id} className="chat-row confirm" role="alert">{trn('conversation-list.deleteForGood', { title: title(c) })}
+        <button type="button" className="link-button danger" onClick={() => { setConfirmDelete(null); void controller.remove(c.id); }}>{tr('conversation-list.delete2')}</button>
+        <button type="button" className="link-button" autoFocus onClick={() => setConfirmDelete(null)}>{tr('conversation-list.keep')}</button></div>
       : <button key={c.id} type="button" className="chat-row" data-child={child || undefined} aria-current={c.id === s.activeId ? 'true' : undefined} title={title(c)}
         onClick={() => open(c)} onContextMenu={(e: ReactMouseEvent) => menu.at(e, rowItems(c))} onKeyDown={e => keyMenu(e, rowItems(c))}
         draggable={s.access !== 'denied' && s.projects.length > 0} onDragStart={e => { e.dataTransfer.setData(CHAT_DRAG, c.id); e.dataTransfer.effectAllowed = 'move'; }}>
-        <span className="chat-row-type" aria-label={c.meeting?.inChat ? 'Chat with invited agents' : c.meeting ? 'Meeting' : c.schedule ? 'Scheduled chat' : 'Chat'} title={c.meeting?.inChat ? 'Chat with invited agents' : c.meeting ? `Meeting · ${c.meeting.state === 'completed' ? 'Finished' : c.meeting.state}` : c.schedule ? 'Scheduled chat' : 'Chat'}><UiIcon name={c.meeting ? 'users' : c.schedule ? 'calendar' : 'message'} size={12}/></span>
-        <span className="chat-row-name" dir="auto">{title(c)}<ComputerExecutionBadge sessionId={c.id}/>{c.origin&&<small className="chat-row-origin" title={c.origin.url}><UiIcon name="globe" size={10}/>From Browser · {c.origin.title||new URL(c.origin.url).hostname}</small>}</span>
-        {(c.running || (c.id === s.activeId && !!s.runId)) && <span className="chat-row-working" title="Working now" aria-label="Working now"/>}
-        {c.waiting ? <span className="chat-row-waits" title={`${c.waiting} ${c.waiting === 1 ? 'approval waits' : 'approvals wait'} for you`} aria-label={`${c.waiting} waiting for you`}>{c.waiting}</span> : null}
+        <span className="chat-row-type" aria-label={c.meeting?.inChat ? tr('conversation-list.chatWithInvitedAgents') : c.meeting ? tr('conversation-list.meeting') : c.schedule ? tr('conversation-list.scheduledChat') : tr('conversation-list.chat')} title={c.meeting?.inChat ? tr('conversation-list.chatWithInvitedAgents') : c.meeting ? tr('conversation-list.meeting2', { value: String(c.meeting.state === 'completed' ? 'Finished' : c.meeting.state) }) : c.schedule ? tr('conversation-list.scheduledChat') : tr('conversation-list.chat')}><UiIcon name={c.meeting ? 'users' : c.schedule ? 'calendar' : 'message'} size={12}/></span>
+        <span className="chat-row-name" dir="auto">{title(c)}<ComputerExecutionBadge sessionId={c.id}/>{c.origin&&<small className="chat-row-origin" title={c.origin.url}><UiIcon name="globe" size={10}/>{tr('conversation-list.fromBrowser')} {c.origin.title||new URL(c.origin.url).hostname}</small>}</span>
+        {(c.running || (c.id === s.activeId && !!s.runId)) && <span className="chat-row-working" title={tr('conversation-list.workingNow')} aria-label={tr('conversation-list.workingNow')}/>}
+        {c.waiting ? <span className="chat-row-waits" title={tr('conversation-list.forYou', { waiting: String(c.waiting), value: String(c.waiting === 1 ? 'approval waits' : 'approvals wait') })} aria-label={tr('conversation-list.waitingForYou', { waiting: String(c.waiting) })}>{c.waiting}</span> : null}
         <span className="chat-row-time">{c.schedule?.next ?? shortTime(c.updatedAt)}</span>
       </button>;
   const withChildren = (list: readonly Chat[]) => list.flatMap(c => [row(c), ...(view.children.get(c.id) ?? []).map(k => row(k, true))]);
   const title_ = (id: ChatSection) => CHAT_SECTIONS.find(x => x.id === id)!.name;
-  const heading = (id: ChatSection) => <p className="chat-section-title" onContextMenu={(e: ReactMouseEvent) => menu.at(e, sectionItems)} onKeyDown={e => keyMenu(e, sectionItems)} tabIndex={-1}>{id === 'other' ? 'Recents' : title_(id)}</p>;
+  const heading = (id: ChatSection) => <p className="chat-section-title" onContextMenu={(e: ReactMouseEvent) => menu.at(e, sectionItems)} onKeyDown={e => keyMenu(e, sectionItems)} tabIndex={-1}>{id === 'other' ? tr('conversation-list.recents') : title_(id)}</p>;
   const shown = prefs.order.filter(id => !prefs.hidden.includes(id));
   // A hidden section that needs the owner still shows a small amber dot on the sidebar edge.
   const inSection = (id: ChatSection): readonly Chat[] => (id === 'projects' ? [...view.projects.values()].flat() : view[id]);
@@ -171,7 +172,7 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
       // Every project stays in Memory and the composer's project picker; its first chat brings it into this list.
       const projects = s.projects.filter(p => view.projects.has(p.id) || (!q && p.id === s.projectFilter));
       if (!projects.length) return null;
-      return <section key={id} aria-label="Projects">{heading(id)}{projects.map(p => {
+      return <section key={id} aria-label={tr('conversation-list.projects')}>{heading(id)}{projects.map(p => {
         const list = view.projects.get(p.id) ?? [];
         const folded = prefs.folded.includes(p.id);
         const count = list.length + list.reduce((n, c) => n + (view.children.get(c.id)?.length ?? 0), 0);
@@ -185,10 +186,10 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
             onClick={() => fold(p.id)} onContextMenu={(e: ReactMouseEvent) => menu.at(e, projectItems(p))} onKeyDown={e => keyMenu(e, projectItems(p))}>
             <span className="chat-project-chevron" data-open={!folded || undefined}><UiIcon name="chevron" size={11}/></span>
             <UiIcon name="folder" size={13}/><span className="chat-row-name" dir="auto">{p.name}</span><OutsideTag store={trust} projectId={p.id}/>
-            {folded && needs && <span className="chat-row-waits small" aria-label="Waiting for you"/>}
+            {folded && needs && <span className="chat-row-waits small" aria-label={tr('conversation-list.waitingForYou2')}/>}
             {folded && count > 0 && <span className="chat-row-time">{count}</span>}
           </button>
-          {!folded && <div className="chat-project-chats">{list.length ? withChildren(list) : <p className="chat-section-empty">No chats yet.</p>}</div>}
+          {!folded && <div className="chat-project-chats">{list.length ? withChildren(list) : <p className="chat-section-empty">{tr('conversation-list.noChatsYet')}</p>}</div>}
         </div>;
       })}</section>;
     }
@@ -197,48 +198,48 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
     return <section key={id} aria-label={title_(id)}>{heading(id)}{id === 'other' || id === 'pinned' || id === 'archived' ? withChildren(list) : list.map(c => row(c))}</section>;
   };
 
-  if (s.listPhase === 'loading' && !s.conversations.length) return <p className="session-empty">Loading chats…</p>;
-  if (s.listPhase === 'error' && !s.conversations.length) return <p className="session-empty">Chats could not be loaded. <button type="button" className="link-button" onClick={() => void controller.load()}>Try again</button></p>;
+  if (s.listPhase === 'loading' && !s.conversations.length) return <p className="session-empty">{tr('conversation-list.loadingChats')}</p>;
+  if (s.listPhase === 'error' && !s.conversations.length) return <p className="session-empty">{tr('conversation-list.chatsCouldNotBeLoaded')} <button type="button" className="link-button" onClick={() => void controller.load()}>{tr('conversation-list.tryAgain')}</button></p>;
   // CHAT-MODES-01: the places, one per line, as in a desktop chat app; the count shows only when there is something.
   const navItem = (key: string, icon: UiIconName, label: string, run: () => void, pressed = false, count = 0, shortcut?: string) =>
     <button key={key} type="button" className="chat-nav-row" aria-pressed={pressed || undefined} title={shortcut ? `${label} (${shortcut})` : label} onClick={run}>
       <UiIcon name={icon} size={15}/><span>{label}</span>{count > 0 && <span className="chat-row-time">{count}</span>}</button>;
-  const nav = <nav className="chat-nav" aria-label="Chat places">
-    {onNewChat && navItem('new', 'compose', 'New chat', onNewChat, false, 0, '⌘N')}
-    {navItem('search', 'search', 'Search', () => { setSearchOpen(v => !v || !!query); setTimeout(() => searchBox.current?.focus(), 0); }, searchOpen || !!query, 0, '⌘F')}
-    {navItem('scheduled', 'clock', 'Scheduled', () => setPlace(place === 'scheduled' ? 'recents' : 'scheduled'), place === 'scheduled', view.scheduled.length)}
+  const nav = <nav className="chat-nav" aria-label={tr('conversation-list.chatPlaces')}>
+    {onNewChat && navItem('new', 'compose', tr('conversation-list.newChat'), onNewChat, false, 0, '⌘N')}
+    {navItem('search', 'search', tr('conversation-list.search'), () => { setSearchOpen(v => !v || !!query); setTimeout(() => searchBox.current?.focus(), 0); }, searchOpen || !!query, 0, '⌘F')}
+    {navItem('scheduled', 'clock', tr('conversation-list.scheduled'), () => setPlace(place === 'scheduled' ? 'recents' : 'scheduled'), place === 'scheduled', view.scheduled.length)}
   </nav>;
   const header = (searchOpen || query) ? <div className="chat-sidebar-top">
-    <label className="conversation-search"><UiIcon name="search" size={13}/><input ref={searchBox} className="conversation-filter" type="search" placeholder="Search chats" aria-label="Search chats (⌘F)" title="Search chats (⌘F)" value={query}
+    <label className="conversation-search"><UiIcon name="search" size={13}/><input ref={searchBox} className="conversation-filter" type="search" placeholder={tr('conversation-list.searchChats')} aria-label={tr('conversation-list.searchChatsF')} title={tr('conversation-list.searchChatsF')} value={query}
       maxLength={400} onChange={e => type(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); if (query) type(''); else setSearchOpen(false); } }} onBlur={() => { if (!query) setSearchOpen(false); }}/></label>
   </div> : null;
-  const moreItems: MenuItem[] = [...(s.access !== 'denied' ? [{ label: 'New project…', icon: 'folder' as const, run: () => setProjectForm({ id: null }) }] : []), ...sectionItems];
-  const listTitle = place === 'projects' ? 'Projects' : place === 'meetings' ? 'Meetings' : place === 'scheduled' ? 'Scheduled' : 'Recents';
+  const moreItems: MenuItem[] = [...(s.access !== 'denied' ? [{ label: tr('conversation-list.newProject'), icon: 'folder' as const, run: () => setProjectForm({ id: null }) }] : []), ...sectionItems];
+  const listTitle = place === 'projects' ? tr('conversation-list.projects') : place === 'meetings' ? tr('conversation-list.meetings') : place === 'scheduled' ? tr('conversation-list.scheduled') : tr('conversation-list.recents');
   const listHead = <div className="chat-list-head">
     <button type="button" className="chat-list-title" aria-expanded={!recentsFolded} onClick={() => setRecentsFolded(v => !v)}>{listTitle}<UiIcon name="chevron-down" size={11}/></button>
-    <button type="button" className="chat-list-more" aria-label="More for the chat list" title="New project · Edit sidebar" onClick={(e: ReactMouseEvent) => menu.at(e, moreItems)}><UiIcon name="more" size={14}/></button>
+    <button type="button" className="chat-list-more" aria-label={tr('conversation-list.moreForTheChatList')} title={tr('conversation-list.newProjectEditSidebar')} onClick={(e: ReactMouseEvent) => menu.at(e, moreItems)}><UiIcon name="more" size={14}/></button>
   </div>;
   return <div ref={rootRef} className="conversations chat-sidebar" >
     {/* CH9: a hidden section that needs the owner still shows a small amber dot on the sidebar edge. */}
-    {hiddenNeeds && <button type="button" className="chat-edge-dot" aria-label="A hidden section has something waiting for you" title="A hidden section has something waiting for you · Edit sidebar…" onClick={() => setEditing(true)}/>}
+    {hiddenNeeds && <button type="button" className="chat-edge-dot" aria-label={tr('conversation-list.aHiddenSectionHasSomething')} title={tr('conversation-list.aHiddenSectionHasSomething2')} onClick={() => setEditing(true)}/>}
     {nav}
     {header}
     {continueFrom && <ContinueElsewhere controller={controller} chatId={continueFrom} onDone={() => { setContinueFrom(null); onOpen(); }}/>}
     {projectForm && <ProjectSheet controller={controller} id={projectForm.id} onClose={() => setProjectForm(null)}/>}
-    {!projectForm && s.adoptOffer && <Sheet title={`Start ${s.adoptOffer.name} empty?`} onClose={() => void controller.answerAdoptOffer(false)}
-      actions={<><button type="button" onClick={() => void controller.answerAdoptOffer(true)}>Use its memory</button><button type="button" className="primary" autoFocus onClick={() => void controller.answerAdoptOffer(false)}>Start empty</button></>}>
-      <p>A project called {s.adoptOffer.name} was deleted earlier. Its memory ({s.adoptOffer.memories === 1 ? '1 memory' : `${s.adoptOffer.memories} memories`}) is still kept.</p>
-      <p className="fine-print">Start empty keeps the old memory apart (you find it in Memory). Use its memory moves it to this project.</p>
+    {!projectForm && s.adoptOffer && <Sheet title={tr('conversation-list.startEmpty', { name: String(s.adoptOffer.name) })} onClose={() => void controller.answerAdoptOffer(false)}
+      actions={<><button type="button" onClick={() => void controller.answerAdoptOffer(true)}>{tr('conversation-list.useItsMemory')}</button><button type="button" className="primary" autoFocus onClick={() => void controller.answerAdoptOffer(false)}>{tr('conversation-list.startEmpty2')}</button></>}>
+      <p>{trn('conversation-list.aProjectCalledWasDeleted', { name: s.adoptOffer.name })}{tr('conversation-list.memoryCount', { count: s.adoptOffer.memories })}{tr('conversation-list.isStillKept')}</p>
+      <p className="fine-print">{tr('conversation-list.startEmptyKeepsTheOld')}</p>
     </Sheet>}
     {editing ? <SidebarEditor prefs={prefs} onDone={p => { setPrefs(p); setEditing(false); }} onCancel={() => setEditing(false)}/>
       : searching ? <SearchResults state={found} projectName={projectName} onOpen={openHit}/>
-      : !s.conversations.length ? <p className="session-empty">No chats yet. Start one with New chat.</p>
+      : !s.conversations.length ? <p className="session-empty">{tr('conversation-list.noChatsYetStartOne')}</p>
       : <>{!q && listHead}{!recentsFolded && (place === 'projects' ? ['projects' as ChatSection, ...(shown.includes('running') ? ['running' as ChatSection] : [])]
           : place === 'meetings' ? ['meetings' as ChatSection] : place === 'scheduled' ? ['scheduled' as ChatSection]
           : shown.filter(id => !['projects', 'meetings', 'scheduled'].includes(id))).map(body)}
-        {place === 'projects' && !s.projects.some(p => view.projects.has(p.id)) && !q && <p className="session-empty">No project chats yet. Choose a project under the message box, or right-click New chat for a new project.</p>}
-        {(place === 'meetings' || place === 'scheduled') && !inSection(place).length && <p className="session-empty">{place === 'meetings' ? 'No meetings yet. Start one with Meeting in a chat.' : 'No scheduled chats.'}</p>}
-        {q && !shown.some(id => inSection(id).length) && <p className="session-empty">No match.</p>}</>}
+        {place === 'projects' && !s.projects.some(p => view.projects.has(p.id)) && !q && <p className="session-empty">{tr('conversation-list.noProjectChatsYetChoose')}</p>}
+        {(place === 'meetings' || place === 'scheduled') && !inSection(place).length && <p className="session-empty">{place === 'meetings' ? tr('conversation-list.noMeetingsYetStartOne') : tr('conversation-list.noScheduledChats')}</p>}
+        {q && !shown.some(id => inSection(id).length) && <p className="session-empty">{tr('conversation-list.noMatch')}</p>}</>}
     <ContextMenu menu={menu.menu} onClose={menu.close}/>
     <Notice toast={toast} onDone={id => setToast(t => (t?.id === id ? null : t))}
       onUndo={() => { const t = toast; setToast(null); const c = t && chats.find(x => x.id === t.chat); if (c) void controller.archive(c.id, !c.archived); }}/>
@@ -246,7 +247,7 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
   </div>;
 }
 
-const title = (c: Conversation) => c.title || c.preview || 'New chat';
+const title = (c: Conversation) => c.title || c.preview || tr('conversation-list.newChat');
 
 
 /** Splits the chats into the sidebar sections (a chat may also show under Running now). */
@@ -291,11 +292,11 @@ function SidebarEditor({ prefs, onDone, onCancel }: { prefs: SidebarPrefs; onDon
     else if (e.key === ' ') { e.preventDefault(); toggle(id); }
     else if (e.key === 'Enter') { e.preventDefault(); onDone(draft); }
   };
-  return <div className="chat-sidebar-edit" role="dialog" aria-label="Edit the chat sidebar" onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); onCancel(); } }}>
+  return <div className="chat-sidebar-edit" role="dialog" aria-label={tr('conversation-list.editTheChatSidebar')} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); onCancel(); } }}>
     {/* CH9: the title with Reset and Done on one line, then one row per section (grip · icon · name · eye). */}
-    <div className="chat-edit-head"><b>Edit chats sidebar</b>
-      <button type="button" className="ghost-action" onClick={() => setDraft(DEFAULT_PREFS)}>Reset</button>
-      <button type="button" className="primary" onClick={() => onDone(draft)}>Done</button></div>
+    <div className="chat-edit-head"><b>{tr('conversation-list.editChatsSidebar')}</b>
+      <button type="button" className="ghost-action" onClick={() => setDraft(DEFAULT_PREFS)}>{tr('conversation-list.reset')}</button>
+      <button type="button" className="primary" onClick={() => onDone(draft)}>{tr('conversation-list.done')}</button></div>
     <div role="list">{draft.order.map(id => {
       const sec = CHAT_SECTIONS.find(x => x.id === id)!;
       const on = !draft.hidden.includes(id);
@@ -303,10 +304,10 @@ function SidebarEditor({ prefs, onDone, onCancel }: { prefs: SidebarPrefs; onDon
         draggable onDragStart={() => setDrag(id)} onDragEnd={() => setDrag(null)}
         onDragOver={e => { e.preventDefault(); if (drag && drag !== id) setDraft(d => { const order = d.order.filter(x => x !== drag); order.splice(order.indexOf(id) + (d.order.indexOf(drag) < d.order.indexOf(id) ? 1 : 0), 0, drag); return { ...d, order }; }); }}
         onKeyDown={e => key(e, id)}>
-        <span className="chat-edit-handle" title="Drag to move (⌥↑ ⌥↓)" aria-hidden="true"><UiIcon name="grip" size={13}/></span>
+        <span className="chat-edit-handle" title={tr('conversation-list.dragToMove')} aria-hidden="true"><UiIcon name="grip" size={13}/></span>
         <UiIcon name={sec.icon} size={14}/>
         <span className="chat-edit-text"><b>{sec.name}</b><small>{sec.note}</small></span>
-        <button type="button" className="row-tool" aria-pressed={on} aria-label={`${on ? 'Hide' : 'Show'} ${sec.name}`} title={`${on ? 'Hide' : 'Show'} ${sec.name}`} onClick={() => toggle(id)}><UiIcon name={on ? 'eye' : 'eye-off'} size={16}/></button>
+        <button type="button" className="row-tool" aria-pressed={on} aria-label={tr(on ? 'conversation-list.hideSection' : 'conversation-list.showSection', { name: sec.name })} title={tr(on ? 'conversation-list.hideSection' : 'conversation-list.showSection', { name: sec.name })} onClick={() => toggle(id)}><UiIcon name={on ? 'eye' : 'eye-off'} size={16}/></button>
       </div>;
     })}</div>
   </div>;

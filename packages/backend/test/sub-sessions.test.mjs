@@ -22,7 +22,10 @@ process.env.OLLAMA_URL = 'http://127.0.0.1:11434';
 process.env.AGENT_PLAYER_BACKGROUND = 'off';
 console.log = () => {}; console.warn = () => {};
 const fetchOriginal = globalThis.fetch;
-globalThis.fetch = async (url) => {
+let releaseHelper = null;
+globalThis.fetch = async (url, init = {}) => {
+  // A helper whose task says HELPER_LONG keeps working until the test releases it.
+  if (String(url).startsWith('http://127.0.0.1:11434') && String(init.body ?? '').includes('HELPER_LONG')) await new Promise((r) => { releaseHelper = r; });
   if (String(url).startsWith('http://127.0.0.1:11434')) return new Response(JSON.stringify({ message: { role: 'assistant', content: 'Report: five slogans written.' }, done: true }), { status: 200 });
   return new Response('{}', { status: 404 });
 };
@@ -57,7 +60,7 @@ test('a start makes a chat under this one with the agent and the task; list, rea
   const id = r.details.session.id;
   const child = await findConversation('owner', id);
   assert.equal(child.parentId, parent.id); assert.equal(child.agentId, 'milo'); assert.equal(child.title, 'Slogans');
-  assert.equal(child.mode, 'ask', 'a sub-session never gets a looser mode than Ask me');
+  assert.equal(child.mode ?? 'auto', 'auto', 'a sub-session of an Auto chat works in Auto (AUTO-MODE-01)');
   await settle();
   const list = await s.sessionListTool.execute({}, ctx());
   assert.equal(list.details.sessions.length, 1);
@@ -85,4 +88,113 @@ test('refused: other agents, members, channels, unknown chats, too deep', async 
   const b = await createConversation('owner', { title: 'B', agentId: 'main', parentId: a.id });
   const deep = await s.sessionStartTool.execute({ agent_id: 'milo', task: 'x' }, ctx({ sessionId: b.id }));
   assert.match(text(deep), /deep/);
+});
+
+test('a sub-session of an "Ask me" chat still works in Ask me', async () => {
+  const strict = await createConversation('owner', { title: 'Careful', agentId: 'main', mode: 'ask' });
+  const r = await s.sessionStartTool.execute({ agent_id: 'milo', task: 'Draft a note' }, ctx({ sessionId: strict.id }));
+  assert.equal(r.error, undefined, text(r));
+  assert.equal((await findConversation('owner', r.details.session.id)).mode, 'ask');
+  await settle();
+});
+
+test('a helper keeps working when the main agent\'s reply ends, the owner writes again or stops the main reply; only session_stop stops it, and says who', async () => {
+  const { startTurn } = await import(join(backend, 'src/api/routes/chat-conversations.ts'));
+  const main = await createConversation('owner', { title: 'Big job', agentId: 'main' });
+  const started = await s.sessionStartTool.execute({ agent_id: 'milo', task: 'HELPER_LONG: research the market', title: 'Research' }, ctx({ sessionId: main.id }));
+  assert.equal(started.error, undefined, text(started));
+  const helperId = started.details.session.id;
+  for (let i = 0; i < 100 && !releaseHelper; i++) await new Promise((r) => setTimeout(r, 10));
+  const helper = chatRuns.activeFor(helperId);
+  assert.ok(helper, 'the helper is working');
+  // The main chat: a new owner message, its reply ending, and Stop on the main reply.
+  const conv = await findConversation('owner', main.id);
+  const turn = await startTurn({ userId: 'owner', role: 'owner', c: conv, runId: 'run-mainreply01', message: 'How is it going?' });
+  assert.equal(turn.code, 202);
+  for (let i = 0; i < 200 && chatRuns.activeFor(main.id); i++) await new Promise((r) => setTimeout(r, 10));
+  const { stopDelegations } = await import(join(backend, 'src/tools/tasks/team.ts'));
+  stopDelegations(main.id);
+  assert.equal(helper.status, 'running', 'still working after the main reply ended and a stop of the main chat');
+  // An explicit session_stop by the main agent stops it and its chat says who stopped it.
+  assert.match(text(await s.sessionStopTool.execute({ session_id: helperId }, ctx({ sessionId: main.id }))), /Stopped/);
+  releaseHelper?.();
+  await settle();
+  const reply = db.prepare("SELECT status, parts FROM chat_messages WHERE session_id = ? AND role = 'assistant' ORDER BY rowid DESC LIMIT 1").get(helperId);
+  assert.equal(reply.status, 'stopped');
+  assert.match(reply.parts, /Stopped by Main Agent \(session_stop\)\./);
+  assert.doesNotMatch(reply.parts, /you stopped this reply/);
+});
+
+test('an approval asked by an agent a reply handed work to shows as a card in that chat (not only on the Approvals page)', async () => {
+  const c = await createConversation('owner', { title: 'Cards', agentId: 'main' });
+  let release; const gate = new Promise((r) => { release = r; });
+  const run = chatRuns.start({ runId: 'run-cardtest001', userId: 'owner', sessionId: c.id, agentId: 'main', execute: () => gate });
+  const { ToolsRegistry } = await import(join(backend, 'src/tools/registry.ts'));
+  const { staticGrants } = await import(join(backend, 'src/tools/grants.ts'));
+  const r = new ToolsRegistry({ userId: 'owner', agentId: 'milo', sessionId: c.id, delegatedFrom: ['main'], workspaceDir: dir, grants: staticGrants(['fixture_send']) });
+  r.register({ name: 'fixture_send', description: 'fixture', input_schema: { type: 'object', properties: {} }, async execute() { return { content: [{ type: 'text', text: 'sent' }] }; } });
+  const asked = await r.execute('fixture_send', {});
+  assert.equal(asked.details?.status, 'pending_approval');
+  const card = run.parts.flatMap((p) => (p.kind === 'tools' ? p.calls : [])).find((call) => call.approvalId === asked.details.approvalId);
+  assert.ok(card, 'the chat shows the card');
+  assert.equal(card.name, 'fixture_send');
+  run.approvalCard(asked.details.approvalId, 'fixture_send');
+  assert.equal(run.parts.flatMap((p) => (p.kind === 'tools' ? p.calls : [])).filter((call) => call.approvalId === asked.details.approvalId).length, 1, 'once');
+  release(); await settle();
+});
+
+test('HEARTBEAT-01: a finished session wakes the chat that started it (Auto), once; a Stop there keeps it asleep', async () => {
+  const { haltAutoContinue } = await import(join(backend, 'src/api/routes/chat-conversations.ts'));
+  const boss = await createConversation('owner', { title: 'Wake test', agentId: 'main' });
+  const bctx = ctx({ sessionId: boss.id });
+  const woke = () => db.prepare("SELECT content FROM chat_messages WHERE session_id = ? AND role = 'user' AND content LIKE 'The session %'").all(boss.id);
+  const r = await s.sessionStartTool.execute({ agent_id: 'milo', task: 'Write 3 names', title: 'Names' }, bctx);
+  assert.equal(r.error, undefined, text(r));
+  for (let i = 0; i < 200 && woke().length === 0; i++) await new Promise((res) => setTimeout(res, 25));
+  await settle();
+  assert.equal(woke().length, 1, 'the parent got one wake note');
+  assert.match(woke()[0].content, /^The session with id \S+ finished.*session_read/); assert.doesNotMatch(woke()[0].content, /Names/, 'no agent-written title');
+  // The owner stopped the parent: a second finished session does not wake it.
+  haltAutoContinue(boss.id);
+  const r2 = await s.sessionStartTool.execute({ agent_id: 'milo', task: 'Write 3 more names', title: 'More names' }, bctx);
+  assert.equal(r2.error, undefined, text(r2));
+  await settle(); await new Promise((res) => setTimeout(res, 300)); await settle();
+  assert.equal(woke().length, 1, 'no wake after Stop');
+});
+
+test('HEARTBEAT-01: a To do card with an agent, made in an Auto chat, starts by itself; its end wakes that chat', async () => {
+  const { startReadyCards, CARD_AUTOSTART_MAX } = await import(join(backend, 'src/api/routes/chat-conversations.ts'));
+  const { createBoard } = await import(join(backend, 'src/services/task-board.ts'));
+  const { createChatCard } = await import(join(backend, 'src/services/chat-board.ts'));
+  const lead = await createConversation('owner', { title: 'Card lead', agentId: 'main' });
+  const board = await createBoard('owner', { name: 'Auto board' });
+  const card = await createChatCard('owner', lead.id, { boardId: board.id, title: 'Write a tagline', agents: ['milo'] });
+  const plain = await createChatCard('owner', lead.id, { boardId: board.id, title: 'No agent yet' });
+  const runs = (id) => db.prepare('SELECT COUNT(*) AS n FROM board_card_chats WHERE card_id = ? AND conversation_id <> ?').get(id, lead.id).n;
+  assert.equal(CARD_AUTOSTART_MAX, 3);
+  assert.equal(await startReadyCards(), 1, 'only the card with an agent starts');
+  assert.equal(runs(card.id), 1); assert.equal(runs(plain.id), 0);
+  const woke = () => db.prepare("SELECT content FROM chat_messages WHERE session_id = ? AND role = 'user' AND content LIKE 'The board card %'").all(lead.id);
+  for (let i = 0; i < 200 && woke().length === 0; i++) await new Promise((res) => setTimeout(res, 25));
+  await settle();
+  assert.equal(woke().length, 1, 'the chat that made the card woke once');
+  assert.match(woke()[0].content, new RegExp(`card with id ${card.id}, started by itself.*board tools`)); assert.doesNotMatch(woke()[0].content, /tagline/, 'no card title');
+  assert.equal(await startReadyCards(), 0, 'a card that already ran never starts again by itself');
+  assert.equal(runs(card.id), 1);
+});
+
+test('CARD-ROLES-01: a card run starts with the agent that does it, never the reviewer its Assignments name', async () => {
+  const { cardDoer } = await import(join(backend, 'src/api/routes/chat-conversations.ts'));
+  const { createBoard } = await import(join(backend, 'src/services/task-board.ts'));
+  const { createChatCard } = await import(join(backend, 'src/services/chat-board.ts'));
+  const { setPerson } = await import(join(backend, 'src/services/task-page.ts'));
+  const lead = await createConversation('owner', { title: 'Roles lead', agentId: 'main' });
+  const board = await createBoard('owner', { name: 'Roles board' });
+  // Older card: both agents "does"; the Assignments say Milo translates and Main Agent reviews ('main' sorts first by id).
+  const old = await createChatCard('owner', lead.id, { boardId: board.id, title: 'Old card', agents: ['main', 'milo'], description: '## Assignments\n- Milo: Translate the files. (reviewer: Main Agent)\n- Main Agent: Review each file.' });
+  assert.equal(await cardDoer(old.id), 'milo');
+  // With roles: the checker is never the one that starts.
+  const card = await createChatCard('owner', lead.id, { boardId: board.id, title: 'New card', agents: ['main', 'milo'] });
+  await setPerson('owner', board.id, card.id, { kind: 'agent', id: 'main', role: 'checks' });
+  assert.equal(await cardDoer(card.id), 'milo');
 });

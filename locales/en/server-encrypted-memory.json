@@ -1,0 +1,21 @@
+{
+  "encryptedMemoryIsUnavailable": "Encrypted memory is unavailable",
+  "notFound": "Not found",
+  "encryptedMemoryOperationUnavailable": "Encrypted memory operation unavailable",
+  "objectRequestRequired": "Object request required",
+  "invalidPagination": "Invalid pagination",
+  "invalidTextImport": "Invalid text import",
+  "invalidPinnedFact": "Invalid pinned fact",
+  "invalidAuxiliaryUpdate": "Invalid auxiliary update",
+  "invalidRequest": "Invalid request",
+  "invalidMemory": "Invalid memory",
+  "reviewedGraphDecisionRequired": "Reviewed graph decision required",
+  "hostAuthorizedDocumentRequired": "Host-authorized document required",
+  "invalidDocumentReview": "Invalid document review",
+  "explicitReviewedNewContentDecision": "Explicit reviewed new-content decision required",
+  "invalidRecord": "Invalid record",
+  "invalidProposal": "Invalid proposal",
+  "reviewedDecisionRequired": "Reviewed decision required",
+  "explicitConfirmationRequired": "Explicit confirmation required",
+  "thisOperationRequiresAnEncrypted": "This operation requires an encrypted adapter"
+}

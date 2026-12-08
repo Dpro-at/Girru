@@ -8,20 +8,21 @@ import { MemoryReview } from './MemoryDestination';
 import { MemoryBulkReview } from './MemoryBulkReview';
 import { BulkReviewController } from './memory';
 import { Markdown } from './markdown';
+import { tr, trn } from './i18n';
 
 /** Readable status for each memory review phase. */
 const memoryLabel: Record<string, string> = {
-  idle: 'Choose an agent and drawer, then read', loading: 'Reading memory…', ready: 'Ready', deciding: 'Recording your decision…',
-  rejected: 'Rejected', denied: 'Access denied', error: 'Something went wrong', stale: 'Changed elsewhere — read again',
-  pending: 'Waiting for your review', expired: 'Session expired — sign in again', unavailable: 'Memory service unavailable', unknown: 'Outcome unknown — read again',
+  idle: 'chat.memoryIdle', loading: 'chat.memoryLoading', ready: 'chat.memoryReady', deciding: 'chat.memoryDeciding',
+  rejected: 'chat.memoryRejected', denied: 'chat.memoryDenied', error: 'chat.memoryError', stale: 'chat.memoryStale',
+  pending: 'chat.memoryPending', expired: 'chat.memoryExpired', unavailable: 'chat.memoryUnavailable', unknown: 'chat.memoryUnknown',
 };
 type DrawerKind = 'owner' | 'experience' | 'project' | 'task' | 'people';
 const drawerTabs: readonly { kind: DrawerKind; label: string; help: string }[] = [
-  { kind: 'owner', label: 'About you', help: 'What the agent knows about you: preferences, identity, how you like to work.' },
-  { kind: 'experience', label: 'Lessons', help: 'What the agent learned from past work.' },
-  { kind: 'project', label: 'Project', help: 'Memory for one project (lowercase name, e.g. website).' },
-  { kind: 'task', label: 'Task', help: 'Memory for one task, by its ID.' },
-  { kind: 'people', label: 'Person', help: 'What the agent knows about one person, by their ID.' },
+  { kind: 'owner', get label() { return tr('chat.aboutYou'); }, get help() { return tr('chat.whatTheAgentKnowsAbout'); } },
+  { kind: 'experience', get label() { return tr('chat.lessons'); }, get help() { return tr('chat.whatTheAgentLearnedFrom'); } },
+  { kind: 'project', get label() { return tr('chat.project'); }, get help() { return tr('chat.memoryForOneProjectLowercase'); } },
+  { kind: 'task', get label() { return tr('chat.task2'); }, get help() { return tr('chat.memoryForOneTaskBy'); } },
+  { kind: 'people', get label() { return tr('chat.person'); }, get help() { return tr('chat.whatTheAgentKnowsAbout2'); } },
 ];
 /** Drawer ID for a tab and key, or '' when the key is missing or invalid. */
 export function drawerId(kind: DrawerKind, key: string): string {
@@ -55,54 +56,54 @@ export function MemoryPanel({ client, active = false }: { client: SessionClient;
   // Opening the page shows the team at once (one read the first time the page is shown).
   useEffect(() => { if (active && owner && team && teamState?.phase === 'idle' && !agents.length) void team.list(); }, [active, owner, team, teamState?.phase, agents.length]);
 
-  return <section className="memory-page" aria-label="Memory review">
+  return <section className="memory-page" aria-label={tr('chat.memoryReview')}>
     <header className="memory-head">
-      <h2>Memory</h2>
-      <p>What each agent remembers about you and its work, and the changes it asks you to approve.{state.mode === 'mock' ? ' Offline practice: fictional memory only.' : ''}</p>
+      <h2>{tr('chat.memory')}</h2>
+      <p>{tr('chat.whatEachAgentRemembersAbout')}{state.mode === 'mock' ? tr('chat.offlinePracticeFictionalMemoryOnly') : ''}</p>
     </header>
     {!agents.length
-      ? <div className="memory-start">{owner ? <button type="button" className="primary" disabled={teamState?.phase === 'listing'} onClick={() => void team?.list()}>{teamState?.phase === 'listing' ? 'Opening…' : 'Open memory'}</button>
-        : <p className="fine-print">Only the owner can read agents' memory.</p>}</div>
+      ? <div className="memory-start">{owner ? <button type="button" className="primary" disabled={teamState?.phase === 'listing'} onClick={() => void team?.list()}>{teamState?.phase === 'listing' ? tr('chat.opening') : tr('chat.openMemory')}</button>
+        : <p className="fine-print">{tr('chat.onlyTheOwnerCanRead')}</p>}</div>
       : <div className="memory-layout">
-        <nav className="memory-team" aria-label="Agents">
-          {agents.length > 8 && <input aria-label="Find an agent" placeholder="Find an agent" value={query} onChange={e => setQuery(e.target.value)}/>}
+        <nav className="memory-team" aria-label={tr('chat.agents')}>
+          {agents.length > 8 && <input aria-label={tr('chat.findAnAgent')} placeholder={tr('chat.findAnAgent')} value={query} onChange={e => setQuery(e.target.value)}/>}
           <ul>{shown.map(a => <li key={a.id}>
             <button type="button" className="memory-agent" aria-current={agent === a.id ? 'true' : undefined} disabled={busy}
               onClick={() => { setAgent(a.id); setKind('owner'); setKey(''); read(a.id, 'owner'); }}>
               <AgentFace className="board-avatar" name={a.name ?? '?'} agentId={a.id} size={24}/>
-              <bdi>{a.name ?? 'Name unavailable'}</bdi>
+              <bdi>{a.name ?? tr('chat.nameUnavailable')}</bdi>
             </button>
           </li>)}</ul>
         </nav>
         <div className="memory-main">
-          {!chosen ? <p className="memory-empty">Choose an agent to read what it remembers.</p> : <>
+          {!chosen ? <p className="memory-empty">{tr('chat.chooseAnAgentToRead')}</p> : <>
             <div className="memory-agent-head">
               <AgentFace className="board-avatar large" name={chosen.name ?? '?'} agentId={chosen.id} size={44}/>
               <div><h3><bdi>{chosen.name}</bdi></h3><p className="fine-print">{tab.help}</p></div>
             </div>
-            <div className="memory-tabs" role="tablist" aria-label="Memory drawers">{drawerTabs.map(t =>
+            <div className="memory-tabs" role="tablist" aria-label={tr('chat.memoryDrawers')}>{drawerTabs.map(t =>
               <button key={t.kind} type="button" role="tab" aria-selected={kind === t.kind} disabled={busy}
                 onClick={() => { setKind(t.kind); setKey(''); if (t.kind === 'owner' || t.kind === 'experience') read(agent, t.kind); else controller.invalidate(); }}>{t.label}</button>)}
             </div>
             {keyed && <form className="memory-key" onSubmit={e => { e.preventDefault(); read(agent, drawerId(kind, key)); }}>
-              <label>{kind === 'project' ? 'Project name' : kind === 'task' ? 'Task ID' : 'Person ID'}<input value={key} maxLength={128} placeholder={kind === 'project' ? 'e.g. website' : kind === 'task' ? 'e.g. T-12' : 'e.g. mira@example.com'} onChange={e => setKey(e.target.value)}/></label>
-              <button type="submit" disabled={busy || !drawerId(kind, key)}>Open</button>
+              <label>{kind === 'project' ? tr('chat.projectName') : kind === 'task' ? tr('chat.taskId') : tr('chat.personId')}<input value={key} maxLength={128} placeholder={kind === 'project' ? tr('chat.eGWebsite') : kind === 'task' ? 'e.g. T-12' : tr('chat.eGMiraExampleCom')} onChange={e => setKey(e.target.value)}/></label>
+              <button type="submit" disabled={busy || !drawerId(kind, key)}>{tr('chat.open')}</button>
             </form>}
             {(memory.phase !== 'ready' && memory.phase !== 'idle' || memory.unknownOutcome || memory.decisionNotice) && <p role="status" className="memory-status">
-              {memory.unknownOutcome ? 'Decision outcome unknown. Read again to see the current state; nothing was sent twice.' : memory.decisionNotice ? `${memory.decisionNotice}. Open the change again before deciding.` : memory.phase === 'accepted' ? 'Approved and saved.' : memoryLabel[memory.phase] ?? memory.phase}</p>}
+              {memory.unknownOutcome ? tr('chat.decisionOutcomeUnknownReadAgain') : memory.decisionNotice ? tr('chat.openTheChangeAgainBefore', { decisionNotice: String(memory.decisionNotice) }) : memory.phase === 'accepted' ? tr('chat.approvedAndSaved') : (memoryLabel[memory.phase] ? tr(memoryLabel[memory.phase]) : memory.phase)}</p>}
             {bulk && <MemoryBulkReview adapter={controller.adapter} context={memory.context} proposals={memory.proposals} onClose={changed => { setBulk(false); if (changed) void controller.load(); }}/>}
-            {!bulk && memory.proposals.length > 0 && <section className="memory-pending" aria-label="Waiting for your review">
-              <h4>{memory.proposals.length} {memory.proposals.length === 1 ? 'change waits' : 'changes wait'} for your review</h4>
-              {BulkReviewController.eligible(memory.proposals).length > 1 && !!controller.adapter.decide && <button type="button" className="memory-bulk-open" disabled={memory.phase === 'deciding'} onClick={() => setBulk(true)}>Review {BulkReviewController.eligible(memory.proposals).length} imported memories together</button>}
+            {!bulk && memory.proposals.length > 0 && <section className="memory-pending" aria-label={tr('chat.waitingForYourReview')}>
+              <h4>{memory.proposals.length} {memory.proposals.length === 1 ? tr('chat.changeWaits') : tr('chat.changesWait')} {tr('chat.forYourReview')}</h4>
+              {BulkReviewController.eligible(memory.proposals).length > 1 && !!controller.adapter.decide && <button type="button" className="memory-bulk-open" disabled={memory.phase === 'deciding'} onClick={() => setBulk(true)}>{trn('chat.reviewImportedMemoriesTogether', { length: BulkReviewController.eligible(memory.proposals).length })}</button>}
               <ul>{memory.proposals.map(p => <li key={p.id}>
-                <span>{sourceLabel[p.source] ?? p.source}</span><span className="fine-print">{p.createdAt.slice(0, 16).replace('T', ' ')}</span>
-                <button type="button" aria-pressed={memory.detail?.id === p.id} disabled={memory.phase === 'deciding'} onClick={() => void controller.open(p.id)}>Review</button>
+                <span>{sourceLabel[p.source] ? tr(sourceLabel[p.source]) : p.source}</span><span className="fine-print">{p.createdAt.slice(0, 16).replace('T', ' ')}</span>
+                <button type="button" aria-pressed={memory.detail?.id === p.id} disabled={memory.phase === 'deciding'} onClick={() => void controller.open(p.id)}>{tr('chat.review')}</button>
               </li>)}</ul>
             </section>}
             <MemoryReview key={memory.review ?? memory.phase} state={memory} locale="en" contract canDecide={!!controller.adapter.decide} onDecision={(action, reviewed) => void controller.decide(action, reviewed)}/>
-            {memory.drawer && memory.context.agentId === agent && <article className="memory-body" aria-label="Stored memory">
+            {memory.drawer && memory.context.agentId === agent && <article className="memory-body" aria-label={tr('chat.storedMemory')}>
               {memory.drawer.count === 0
-                ? <p className="memory-empty">Nothing stored here yet. {chosen.name} adds to it as it works with you.</p>
+                ? <p className="memory-empty">{trn('chat.nothingStoredHereYetAdds', { name: chosen.name })}</p>
                 : <><p className="fine-print">{memory.drawer.count} {memory.drawer.count === 1 ? 'entry' : 'entries'}</p><div className="memory-text" dir="auto"><Markdown text={readableDrawer(memory.drawer.content)}/></div></>}
             </article>}
           </>}
@@ -116,4 +117,4 @@ const nothing = () => undefined;
 export function readableDrawer(content: string): string {
   return content.replace(/<!--[\s\S]*?-->[ \t]*\n?/g, '').replace(/^\s+/, '');
 }
-const sourceLabel: Record<string, string> = { file: 'Edited file', upload: 'Upload', learning: 'Learned', agent: 'Agent proposal', import: 'Import' };
+const sourceLabel: Record<string, string> = { file: 'chat.sourceEditedFile', upload: 'chat.sourceUpload', learning: 'chat.sourceLearned', agent: 'chat.sourceAgentProposal', import: 'chat.sourceImport' };

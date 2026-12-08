@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {UiIcon} from './ui-icons';
 import type {SessionClient} from './session';
+import { tr } from './i18n';
 
 /**
  * Host for the Security app's own UI. The app (the store extension "Security") ships its frontend
@@ -50,24 +51,24 @@ export function SecurityWorkspace({client, active, sidebarSlot, onBack, onInstal
   }, [client]);
 
   const nav = (
-    <nav className="dk-sidebar" aria-label="Security">
-      <p className="section-label dk-label">Security</p>
-      <button className="nav-item dk-place" onClick={onBack}><UiIcon name="arrow-left" size={16}/>Back to apps</button>
+    <nav className="dk-sidebar" aria-label={tr('security.security')}>
+      <p className="section-label dk-label">{tr('security.security')}</p>
+      <button className="nav-item dk-place" onClick={onBack}><UiIcon name="arrow-left" size={16}/>{tr('security.backToApps')}</button>
     </nav>
   );
 
   return (
-    <section className="security-workspace" aria-label="Security" style={{display: 'flex', height: '100%', minHeight: 0}}>
+    <section className="security-workspace" aria-label={tr('security.security')} style={{display: 'flex', height: '100%', minHeight: 0}}>
       {active && (sidebarSlot ? createPortal(nav, sidebarSlot) : <aside className="security-fallback-sidebar">{nav}</aside>)}
       {installed === false ? (
         <div className="dk-empty security-missing" style={{flex: 1, display: 'grid', placeContent: 'center', justifyItems: 'center', gap: 12}}>
           <UiIcon name="shield" size={28}/>
-          <p>Security is not installed.</p>
-          {onInstall && <button type="button" className="primary" onClick={onInstall}><UiIcon name="store" size={15}/>Install</button>}
+          <p>{tr('security.securityIsNotInstalled')}</p>
+          {onInstall && <button type="button" className="primary" onClick={onInstall}><UiIcon name="store" size={15}/>{tr('security.install')}</button>}
         </div>
       ) : installed === null ? <div style={{flex: 1}}/> : <iframe
         ref={frame}
-        title="Security"
+        title={tr('security.security')}
         src={UI_PATH}
         style={{flex: 1, minWidth: 0, border: 0, width: '100%', height: '100%'}}
         // The embedded page is first-party (served by this Girru) but kept sandboxed to scripts and

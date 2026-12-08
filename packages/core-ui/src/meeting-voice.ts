@@ -1,4 +1,5 @@
 import type { SessionClient } from './session';
+import { tr } from './i18n';
 import { MAX_AUDIO_CHARS, TRANSCRIBE_PATH } from './conversation-contract.js';
 
 /** Local energy-based turn detection; no audio is transmitted until a speech segment ends. */
@@ -77,8 +78,8 @@ export class MeetingVoice {
  async unmute() {
   if (this.disposed || !['muted'].includes(this.state.phase)) return;
   const epoch = ++this.epoch; this.publish({ phase: 'opening', enabled: true, error: undefined });
-  try { const device = await this.open(audio => { void this.transcribe(audio, epoch); }, () => { if (epoch === this.epoch) this.fail('The microphone stopped. Check its permission and unmute to try again.'); }); if (this.disposed || epoch !== this.epoch) { device.close(); return; } this.device = device; this.sync(); }
-  catch (error) { if (epoch === this.epoch) this.fail(error instanceof Error && error.name === 'NotFoundError' ? 'No microphone is connected. Connect a microphone, then try again. You can still type and hear replies.' : 'Microphone access was cancelled or denied. Allow access, then unmute to try again.'); }
+  try { const device = await this.open(audio => { void this.transcribe(audio, epoch); }, () => { if (epoch === this.epoch) this.fail(tr('meeting-voice-text.micStopped')); }); if (this.disposed || epoch !== this.epoch) { device.close(); return; } this.device = device; this.sync(); }
+  catch (error) { if (epoch === this.epoch) this.fail(error instanceof Error && error.name === 'NotFoundError' ? tr('meeting-voice-text.noMic') : tr('meeting-voice-text.micDenied')); }
  }
  mute() { this.epoch++; this.processing = false; this.device?.close(); this.device = null; this.publish({ enabled: false, phase: this.state.phase === 'off' ? 'off' : 'muted' }); }
  private fail(message: string) { this.mute(); this.publish({ error: message }); }
@@ -89,11 +90,11 @@ export class MeetingVoice {
   const current = () => !this.disposed && epoch === this.epoch && this.state.enabled && !this.blocked();
   try {
    const encoded = await encode(audio); if (!current()) return;
-   if (!encoded || encoded.length > MAX_AUDIO_CHARS) throw Error('The spoken turn was too long. Unmute and try a shorter turn.');
+   if (!encoded || encoded.length > MAX_AUDIO_CHARS) throw Error(tr('meeting-voice-text.tooLong'));
    const r = await this.client.request({ method: 'POST', path: TRANSCRIBE_PATH, body: { audio: encoded } } as never); if (!current()) return;
-   if (r.status !== 200 || !object(r.body) || typeof r.body.text !== 'string') throw Error('Speech could not be transcribed. Unmute to try again; no message was sent.');
-   const text = r.body.text.trim(); if (text) await this.onText(text, current); else this.publish({ error: 'No speech was recognized. Try speaking again.' });
-  } catch (error) { if (!this.disposed && epoch === this.epoch) this.fail(error instanceof Error ? error.message : 'The spoken turn could not be sent.'); }
+   if (r.status !== 200 || !object(r.body) || typeof r.body.text !== 'string') throw Error(tr('meeting-voice-text.notTranscribed'));
+   const text = r.body.text.trim(); if (text) await this.onText(text, current); else this.publish({ error: tr('meeting-voice-text.noSpeech') });
+  } catch (error) { if (!this.disposed && epoch === this.epoch) this.fail(error instanceof Error ? error.message : tr('meeting-voice-text.notSent')); }
   finally { if (!this.disposed && epoch === this.epoch) { this.processing = false; this.sync(); } }
  }
  dispose() { this.mute(); this.disposed = true; this.listeners.clear(); }

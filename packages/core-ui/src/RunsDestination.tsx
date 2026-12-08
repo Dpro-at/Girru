@@ -14,6 +14,7 @@ import {ScheduleSheet} from './ScheduleSheet';
 import {useStoreP8} from './store-switches';
 import {runNotesRef} from './task-links';
 import {RunWorkingNotes} from './RunNotes';
+import { tr, trn } from './i18n';
 
 /**
  * RUNS-01 (boards RN1–RN5): everything that runs in Girru, in one footer section. The sidebar
@@ -33,11 +34,11 @@ type ScheduleKind='job'|'chatsch'|'cardsch'|'checkin';
 type Schedule={id:string;kind:ScheduleKind;title:string;when:string;enabled:boolean;nextRun:string|null;lastRun:string|null;lastResult:'done'|'failed'|'skipped'|null;lastReason:Reason|null;agentId:string|null;agentName:string|null;link:{jobId?:string;sessionId?:string;boardId?:string;cardId?:string;agentId?:string;runId?:string}};
 
 export const RUN_PLACES:ReadonlyArray<{id:RunsPlace;label:string;icon:UiIconName}>=[
- {id:'running',label:'Running now',icon:'play'},{id:'waiting',label:'Waiting',icon:'hourglass'},{id:'scheduled',label:'Scheduled',icon:'calendar'},{id:'finished',label:'Finished',icon:'check'},{id:'failed',label:'Failed or stopped',icon:'alert'}];
-const KIND:Record<RunKind|ScheduleKind,{icon:UiIconName;label:string}>={chat:{icon:'message',label:'Chat reply'},task:{icon:'board',label:'Agent task'},helper:{icon:'sub-agent',label:'Small helper'},code:{icon:'code',label:'Coding app'},job:{icon:'server',label:'System job'},handoff:{icon:'handoff',label:'Hand-off'},chatsch:{icon:'message',label:'Chat schedule'},cardsch:{icon:'board',label:'Task'},checkin:{icon:'clock',label:'Agent check-in'}};
-const STATE:Record<RunState,{label:string;tone:string}>={working:{label:'Working',tone:'live'},queued:{label:'Next in line',tone:'off'},waiting:{label:'Waits for you',tone:'warn'},done:{label:'Done',tone:'ready'},failed:{label:'Failed',tone:'bad'},stopped:{label:'Stopped',tone:'off'}};
-const EMPTY:Record<RunsPlace,string>={running:'Nothing is running. When an agent works, it shows here.',waiting:'Nothing waits for you.',scheduled:'No schedules yet. A schedule runs a task for you at a set time.',finished:'Finished runs show here.',failed:'Nothing failed or stopped.'};
-const STARTED:Record<string,string>={you:'You',schedule:'Its schedule',card:'A board card',approval:'Your OK',agent:'An agent',system:'Its schedule',manual:'You (Run now)'};
+ {id:'running',get label() { return tr('runs.runningNow'); },icon:'play'},{id:'waiting',get label() { return tr('runs.waiting'); },icon:'hourglass'},{id:'scheduled',get label() { return tr('runs.scheduled'); },icon:'calendar'},{id:'finished',get label() { return tr('runs.finished'); },icon:'check'},{id:'failed',get label() { return tr('runs.failedOrStopped'); },icon:'alert'}];
+const KIND:Record<RunKind|ScheduleKind,{icon:UiIconName;label:string}>={chat:{icon:'message',get label() { return tr('runs.chatReply'); }},task:{icon:'board',get label() { return tr('runs.agentTask'); }},helper:{icon:'sub-agent',get label() { return tr('runs.smallHelper'); }},code:{icon:'code',get label() { return tr('runs.codingApp'); }},job:{icon:'server',get label() { return tr('runs.systemJob'); }},handoff:{icon:'handoff',get label() { return tr('runs.handOff'); }},chatsch:{icon:'message',get label() { return tr('runs.chatSchedule'); }},cardsch:{icon:'board',get label() { return tr('runs.task'); }},checkin:{icon:'clock',get label() { return tr('runs.agentCheckIn'); }}};
+const STATE:Record<RunState,{label:string;tone:string}>={working:{get label() { return tr('runs.working'); },tone:'live'},queued:{get label() { return tr('runs.nextInLine'); },tone:'off'},waiting:{get label() { return tr('runs.waitsForYou'); },tone:'warn'},done:{get label() { return tr('runs.done'); },tone:'ready'},failed:{get label() { return tr('runs.failed'); },tone:'bad'},stopped:{get label() { return tr('runs.stopped'); },tone:'off'}};
+const EMPTY:Record<RunsPlace,string>={running:'runs.emptyRunning',waiting:'runs.emptyWaiting',scheduled:'runs.emptyScheduled',finished:'runs.emptyFinished',failed:'runs.emptyFailed'};
+const STARTED:Record<string,string>={you:'runs.you',schedule:'runs.startedByItsSchedule',card:'runs.startedByABoardCard',approval:'runs.startedByYourOk',agent:'runs.startedByAnAgent',system:'runs.startedByItsSchedule',manual:'runs.startedByYouRunNow'};
 const LIVE_MS=4000;
 
 const at=(iso:string|null)=>{if(!iso)return '';const d=new Date(iso),now=new Date();const same=d.toDateString()===now.toDateString();return same?d.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString(undefined,{month:'short',day:'numeric'});};
@@ -48,16 +49,17 @@ const full=(iso:string|null)=>iso?new Date(iso).toLocaleString(undefined,{dateSt
 const sameApp=(app:string|null,model:string)=>!!app&&model.replace(/^(subscription|local|ollama):/,'').replace(/[-_]/g,' ').toLowerCase()===app.toLowerCase();
 const initial=(name:string|null)=>(name||'?').trim().slice(0,1).toUpperCase();
 const hue=(id:string|null)=>{let h=0;for(const c of id??'girru')h=(h*31+c.charCodeAt(0))%360;return h;};
-function Face({id,name,size=24}:{id:string|null;name:string|null;size?:number}){const s=faceSize(size);return id?<AgentFace className="runs-face" name={name??'Agent'} agentId={id} size={s}/>:<span className="runs-face runs-face-girru" title="Girru" aria-hidden="true" style={{inlineSize:s,blockSize:s}}><UiIcon name="gear" size={Math.round(s*.6)}/></span>;}
+function Face({id,name,size=24}:{id:string|null;name:string|null;size?:number}){const s=faceSize(size);return id?<AgentFace className="runs-face" name={name??tr('runs.agent')} agentId={id} size={s}/>:<span className="runs-face runs-face-girru" title="Girru" aria-hidden="true" style={{inlineSize:s,blockSize:s}}><UiIcon name="gear" size={Math.round(s*.6)}/></span>;}
 function State({state}:{state:RunState}){const s=STATE[state];return <span className="st-state runs-state" data-state={s.tone}><i aria-hidden="true"/>{s.label}</span>;}
 
-export function RunsDestination({client,active,sidebarSlot,request,agents=[],projects=[],models=[],onOpenChat,onOpenCard,onOpenAgent,onOpenApprovals,onOpenConnections,onOpenComputers}:{onOpenComputers?:()=>void;client:SessionClient;active:boolean;sidebarSlot?:HTMLElement|null;request?:{place:RunsPlace;n:number}|null;agents?:readonly AgentChoice[];projects?:readonly Project[];models?:readonly ModelOption[];onOpenChat:(id:string)=>void;onOpenCard:(boardId:string,cardId:string)=>void;onOpenAgent:(id:string)=>void;onOpenApprovals:()=>void;onOpenConnections?:()=>void}){
+export function RunsDestination({client,active,sidebarSlot,request,agents=[],projects=[],models=[],onOpenChat,onOpenCard,onOpenAgent,onOpenApprovals,onOpenConnections,onOpenComputers}:{onOpenComputers?:()=>void;client:SessionClient;active:boolean;sidebarSlot?:HTMLElement|null;request?:{place:RunsPlace;chat?:{id:string;title:string};n:number}|null;agents?:readonly AgentChoice[];projects?:readonly Project[];models?:readonly ModelOption[];onOpenChat:(id:string)=>void;onOpenCard:(boardId:string,cardId:string)=>void;onOpenAgent:(id:string)=>void;onOpenApprovals:()=>void;onOpenConnections?:()=>void}){
  const session=useSyncExternalStore(client.subscribe,client.getSnapshot,client.getSnapshot);
  const owner=session.phase==='authenticated'&&session.user?.role==='owner';
  const p8=useStoreP8(client);
  const [place,setPlace]=useState<RunsPlace>('running');
- useEffect(()=>{if(request)setPlace(request.place);},[request]);
- const [filter,setFilter]=useState<{agent?:string;project?:string}>({});
+ // CHAT-BG-01: "N finished · M failed" in a chat's Tasks tab opens its runs here, filtered to that chat.
+ useEffect(()=>{if(request){setPlace(request.place);setFilter(request.chat?{chat:request.chat.id,chatTitle:request.chat.title}:{});}},[request]);
+ const [filter,setFilter]=useState<{agent?:string;project?:string;chat?:string;chatTitle?:string}>({});
  const [query,setQuery]=useState(''),[debounced,setDebounced]=useState('');
  useEffect(()=>{const t=setTimeout(()=>setDebounced(query.trim()),250);return()=>clearTimeout(t);},[query]);
  const [runs,setRuns]=useState<RunItem[]|null>(null),[next,setNext]=useState<number|null>(null),[counts,setCounts]=useState({running:0,waiting:0});
@@ -71,18 +73,18 @@ export function RunsDestination({client,active,sidebarSlot,request,agents=[],pro
  const scheduled=place==='scheduled';
 
  // The list of the place (live while something runs or waits).
- useEffect(()=>{if(!active||scheduled)return;let stopped=false;const qs=new URLSearchParams({place});if(filter.agent)qs.set('agent',filter.agent);if(filter.project)qs.set('project',filter.project);if(debounced)qs.set('q',debounced);
+ useEffect(()=>{if(!active||scheduled)return;let stopped=false;const qs=new URLSearchParams({place});if(filter.agent)qs.set('agent',filter.agent);if(filter.project)qs.set('project',filter.project);if(filter.chat)qs.set('chat',filter.chat);if(debounced)qs.set('q',debounced);
   void client.request({method:'GET',path:`/api/runs?${qs}`} as never).then(r=>{if(stopped)return;if(r.status!==200)throw Error();const b=r.body as {runs:RunItem[];next:number|null;counts:{running:number;waiting:number}};setRuns(b.runs);setNext(b.next);setCounts(b.counts);setError('');
    setSeen(s=>{const a=new Map(s.agents),p=new Map(s.projects);for(const x of b.runs){if(x.agentId&&x.agentName)a.set(x.agentId,x.agentName);if(x.projectId&&x.projectName)p.set(x.projectId,x.projectName);}return a.size===s.agents.size&&p.size===s.projects.size?s:{agents:a,projects:p};});
-   setSelected(old=>b.runs.some(x=>x.id===old)?old:b.runs[0]?.id??'');}).catch(()=>{if(!stopped)setError('Runs could not be loaded.');});
+   setSelected(old=>b.runs.some(x=>x.id===old)?old:b.runs[0]?.id??'');}).catch(()=>{if(!stopped)setError(tr('runs.runsCouldNotBeLoaded'));});
   return()=>{stopped=true;};},[client,active,place,scheduled,filter,debounced,tick,session.epoch]);
  useEffect(()=>{if(!active)return;const t=setInterval(()=>{if(document.visibilityState!=='hidden')refresh();},place==='running'||place==='waiting'?LIVE_MS:LIVE_MS*4);return()=>clearInterval(t);},[active,place,refresh]);
  useEffect(()=>{setRuns(null);setNext(null);setSelected('');},[place,filter,debounced]);
- async function more(){if(next===null)return;const qs=new URLSearchParams({place,before:String(next)});if(filter.agent)qs.set('agent',filter.agent);if(filter.project)qs.set('project',filter.project);if(debounced)qs.set('q',debounced);
-  try{const r=await client.request({method:'GET',path:`/api/runs?${qs}`} as never);if(r.status!==200)throw Error();const b=r.body as {runs:RunItem[];next:number|null};setRuns(old=>[...(old??[]),...b.runs.filter(x=>!(old??[]).some(o=>o.id===x.id))]);setNext(b.next);}catch{setError('Older runs could not be loaded.');}}
+ async function more(){if(next===null)return;const qs=new URLSearchParams({place,before:String(next)});if(filter.agent)qs.set('agent',filter.agent);if(filter.project)qs.set('project',filter.project);if(filter.chat)qs.set('chat',filter.chat);if(debounced)qs.set('q',debounced);
+  try{const r=await client.request({method:'GET',path:`/api/runs?${qs}`} as never);if(r.status!==200)throw Error();const b=r.body as {runs:RunItem[];next:number|null};setRuns(old=>[...(old??[]),...b.runs.filter(x=>!(old??[]).some(o=>o.id===x.id))]);setNext(b.next);}catch{setError(tr('runs.olderRunsCouldNotBe'));}}
 
  // Scheduled: every kind together.
- useEffect(()=>{if(!active||!scheduled)return;let stopped=false;void client.request({method:'GET',path:'/api/runs/schedules'} as never).then(r=>{if(stopped)return;if(r.status!==200)throw Error();const rows=(r.body as {schedules:Schedule[]}).schedules;setSchedules(rows);setError('');setSelected(old=>rows.some(x=>x.id===old)?old:rows[0]?.id??'');}).catch(()=>{if(!stopped)setError('Schedules could not be loaded.');});return()=>{stopped=true;};},[client,active,scheduled,tick,session.epoch]);
+ useEffect(()=>{if(!active||!scheduled)return;let stopped=false;void client.request({method:'GET',path:'/api/runs/schedules'} as never).then(r=>{if(stopped)return;if(r.status!==200)throw Error();const rows=(r.body as {schedules:Schedule[]}).schedules;setSchedules(rows);setError('');setSelected(old=>rows.some(x=>x.id===old)?old:rows[0]?.id??'');}).catch(()=>{if(!stopped)setError(tr('runs.schedulesCouldNotBeLoaded'));});return()=>{stopped=true;};},[client,active,scheduled,tick,session.epoch]);
  const shownSchedules=useMemo(()=>(schedules??[]).filter(s=>(showPaused==='all'||(showPaused==='on')===s.enabled)&&(!filter.agent||s.agentId===filter.agent)&&(!debounced||`${s.title} ${s.when} ${s.agentName??''} ${KIND[s.kind].label}`.toLowerCase().includes(debounced.toLowerCase()))),[schedules,showPaused,filter.agent,debounced]);
 
  // The selected run.
@@ -95,11 +97,11 @@ export function RunsDestination({client,active,sidebarSlot,request,agents=[],pro
 
  const say=(text:string,undo?:()=>void)=>{setNotice({text,undo});};
  useEffect(()=>{if(!notice)return;const t=setTimeout(()=>setNotice(null),6000);return()=>clearTimeout(t);},[notice]);
- const copy=async(text:string)=>{try{await navigator.clipboard.writeText(text);say('Details copied.');}catch{say('Copying did not work here.');}};
+ const copy=async(text:string)=>{try{await navigator.clipboard.writeText(text);say(tr('runs.detailsCopied'));}catch{say(tr('runs.copyingDidNotWorkHere'));}};
  const [stopping,setStopping]=useState<RunItem|null>(null);const stopDialog=useRef<HTMLDialogElement>(null);
  useEffect(()=>{if(stopping)stopDialog.current?.showModal();else stopDialog.current?.close();},[stopping]);
- async function stop(r:RunItem){setStopping(null);try{const x=await client.request({method:'POST',path:`/api/runs/item/${encodeURIComponent(r.id)}/stop`,body:{}} as never);if(x.status!==200)throw Error();say(`“${r.title}” is stopping.`);refresh();}catch{say('It could not be stopped. It may have finished already.');refresh();}}
- async function retry(r:RunItem){try{const x=await client.request({method:'POST',path:`/api/runs/item/${encodeURIComponent(r.id)}/retry`,body:{}} as never);if(x.status!==202&&x.status!==200)throw Error();const b=x.body as {run?:string};say('Sent again as a new run.');setPlace('running');if(b.run)setSelected(b.run);}catch{say('It could not be sent again. Open the chat to try there.');}}
+ async function stop(r:RunItem){setStopping(null);try{const x=await client.request({method:'POST',path:`/api/runs/item/${encodeURIComponent(r.id)}/stop`,body:{}} as never);if(x.status!==200)throw Error();say(tr('runs.isStopping',{title:r.title}));refresh();}catch{say(tr('runs.itCouldNotBeStopped'));refresh();}}
+ async function retry(r:RunItem){try{const x=await client.request({method:'POST',path:`/api/runs/item/${encodeURIComponent(r.id)}/retry`,body:{}} as never);if(x.status!==202&&x.status!==200)throw Error();const b=x.body as {run?:string};say(tr('runs.sentAgainAsANewRun'));setPlace('running');if(b.run)setSelected(b.run);}catch{say(tr('runs.itCouldNotBeSentAgain'));}}
  const canStop=(r:RunItem)=>(r.state==='working'||r.state==='queued'||r.state==='waiting')&&(r.kind==='chat'||r.kind==='task'||r.kind==='helper'||r.kind==='code')&&!r.id.startsWith('approval:');
  const canRetry=(r:RunItem)=>r.kind==='chat'&&(r.state==='failed'||r.state==='stopped')&&!r.id.startsWith('approval:');
  const open=(r:RunItem)=>{if(r.link.sessionId)onOpenChat(r.link.sessionId);else if(r.agentId)onOpenAgent(r.agentId);};
@@ -128,65 +130,65 @@ export function RunsDestination({client,active,sidebarSlot,request,agents=[],pro
  useEffect(()=>{if(!menu)return;const close=()=>setMenu(null);window.addEventListener('click',close);return()=>window.removeEventListener('click',close);},[menu]);
  useEffect(()=>{list.current?.querySelector('[aria-current="true"]')?.scrollIntoView?.({block:'nearest'});},[selected]);
 
- const places=<nav className="dk-sidebar runs-places" aria-label="Runs places">
-  <p className="section-label dk-label"><span>Runs</span></p>
-  {RUN_PLACES.map(p=>{const n=p.id==='running'?counts.running:p.id==='waiting'?counts.waiting:0;return <button key={p.id} type="button" className="nav-item dk-place" aria-current={place===p.id?'page':undefined} onClick={()=>{setPlace(p.id);setMenu(null);}}><UiIcon name={p.icon} size={15}/><span className="dk-place-name">{p.label}</span>{n?<span className={p.id==='waiting'?'dk-badge-pill':'dk-count'} aria-label={p.id==='waiting'?`${n} waiting for you`:`${n} running`}>{n}</span>:null}</button>;})}
-  {seen.agents.size>0&&<><p className="section-label dk-label"><span>Agents</span></p>{[...seen.agents].slice(0,8).map(([id,name])=><button key={id} type="button" className="nav-item dk-place" aria-pressed={filter.agent===id} title={filter.agent===id?'Show every agent':`Only ${name}`} onClick={()=>setFilter(f=>({...f,agent:f.agent===id?undefined:id}))}><Face id={id} name={name} size={18}/><span className="dk-place-name">{name}</span>{filter.agent===id&&<UiIcon name="check" size={12}/>}</button>)}</>}
-  {seen.projects.size>0&&<><p className="section-label dk-label"><span>Projects</span></p>{[...seen.projects].slice(0,8).map(([id,name])=><button key={id} type="button" className="nav-item dk-place" aria-pressed={filter.project===id} title={filter.project===id?'Show every project':`Only ${name}`} onClick={()=>setFilter(f=>({...f,project:f.project===id?undefined:id}))}><span className="runs-tile" style={{background:`hsl(${hue(id)} 40% 45%)`}} aria-hidden="true">{initial(name)}</span><span className="dk-place-name">{name}</span>{filter.project===id&&<UiIcon name="check" size={12}/>}</button>)}</>}
+ const places=<nav className="dk-sidebar runs-places" aria-label={tr('runs.runsPlaces')}>
+  <p className="section-label dk-label"><span>{tr('runs.runs')}</span></p>
+  {RUN_PLACES.map(p=>{const n=p.id==='running'?counts.running:p.id==='waiting'?counts.waiting:0;return <button key={p.id} type="button" className="nav-item dk-place" aria-current={place===p.id?'page':undefined} onClick={()=>{setPlace(p.id);setMenu(null);}}><UiIcon name={p.icon} size={15}/><span className="dk-place-name">{p.label}</span>{n?<span className={p.id==='waiting'?'dk-badge-pill':'dk-count'} aria-label={p.id==='waiting'?tr('runs.waitingForYou', { n: String(n) }):tr('runs.countRunning', { n: String(n) })}>{n}</span>:null}</button>;})}
+  {seen.agents.size>0&&<><p className="section-label dk-label"><span>{tr('runs.agents')}</span></p>{[...seen.agents].slice(0,8).map(([id,name])=><button key={id} type="button" className="nav-item dk-place" aria-pressed={filter.agent===id} title={filter.agent===id?tr('runs.showEveryAgent'):tr('runs.only', { name: String(name) })} onClick={()=>setFilter(f=>({...f,agent:f.agent===id?undefined:id}))}><Face id={id} name={name} size={18}/><span className="dk-place-name">{name}</span>{filter.agent===id&&<UiIcon name="check" size={12}/>}</button>)}</>}
+  {seen.projects.size>0&&<><p className="section-label dk-label"><span>{tr('runs.projects')}</span></p>{[...seen.projects].slice(0,8).map(([id,name])=><button key={id} type="button" className="nav-item dk-place" aria-pressed={filter.project===id} title={filter.project===id?tr('runs.showEveryProject'):tr('runs.only', { name: String(name) })} onClick={()=>setFilter(f=>({...f,project:f.project===id?undefined:id}))}><span className="runs-tile" style={{background:`hsl(${hue(id)} 40% 45%)`}} aria-hidden="true">{initial(name)}</span><span className="dk-place-name">{name}</span>{filter.project===id&&<UiIcon name="check" size={12}/>}</button>)}</>}
  </nav>;
 
  const placeLabel=RUN_PLACES.find(p=>p.id===place)!.label;
  const sched=scheduled?shownSchedules.find(s=>s.id===selected)??null:null;
- return <section className="runs" aria-label="Runs" data-inspector={inspector?'open':'closed'} data-inline-sidebar={!sidebarSlot||undefined}>
+ return <section className="runs" aria-label={tr('runs.runs')} data-inspector={inspector?'open':'closed'} data-inline-sidebar={!sidebarSlot||undefined}>
   {sidebarSlot?(active?createPortal(places,sidebarSlot):null):places}
   <div className="runs-main">
    <header className="runs-toolbar"><h2>{placeLabel}</h2>
-    <label className="runs-search"><UiIcon name="search" size={13}/><input ref={search} type="search" aria-label={scheduled?'Search schedules':'Search runs'} placeholder={scheduled?'Search schedules':'Search runs'} value={query} onChange={e=>setQuery(e.target.value)}/><kbd>⌘F</kbd></label>
-    {scheduled&&<label className="runs-show" title="Show"><UiIcon name="filter" size={13}/><select aria-label="Show schedules" value={showPaused} onChange={e=>setShowPaused(e.target.value as 'all'|'on'|'paused')}><option value="all">All</option><option value="on">On</option><option value="paused">Paused</option></select></label>}
-    {scheduled&&owner&&<button type="button" className="primary" title="New schedule (⌘N)" onClick={()=>setNewSchedule(true)}><UiIcon name="plus" size={14}/>New schedule</button>}
-    <button type="button" className="tool" aria-label={inspector?'Hide the details':'Show the details'} title={`${inspector?'Hide':'Show'} the details (⌥⌘I)`} aria-pressed={inspector} onClick={()=>setInspector(v=>!v)}><UiIcon name="inspector" size={15}/></button>
+    <label className="runs-search"><UiIcon name="search" size={13}/><input ref={search} type="search" aria-label={scheduled?tr('runs.searchSchedules'):tr('runs.searchRuns')} placeholder={scheduled?tr('runs.searchSchedules'):tr('runs.searchRuns')} value={query} onChange={e=>setQuery(e.target.value)}/><kbd>⌘F</kbd></label>
+    {scheduled&&<label className="runs-show" title={tr('runs.show')}><UiIcon name="filter" size={13}/><select aria-label={tr('runs.showSchedules')} value={showPaused} onChange={e=>setShowPaused(e.target.value as 'all'|'on'|'paused')}><option value="all">{tr('runs.all')}</option><option value="on">{tr('runs.on')}</option><option value="paused">{tr('runs.paused')}</option></select></label>}
+    {scheduled&&owner&&<button type="button" className="primary" title={tr('runs.newScheduleN')} onClick={()=>setNewSchedule(true)}><UiIcon name="plus" size={14}/>{tr('runs.newSchedule')}</button>}
+    <button type="button" className="tool" aria-label={inspector?tr('runs.hideTheDetails'):tr('runs.showTheDetails')} title={tr('runs.theDetailsI', { value: String(inspector?'Hide':'Show') })} aria-pressed={inspector} onClick={()=>setInspector(v=>!v)}><UiIcon name="inspector" size={15}/></button>
    </header>
    {error&&<p role="alert" className="runs-error">{error}</p>}
-   {(filter.agent||filter.project)&&<p className="runs-filter-note">Only {[filter.agent&&seen.agents.get(filter.agent),filter.project&&seen.projects.get(filter.project)].filter(Boolean).join(' · ')} <button type="button" className="link" onClick={()=>setFilter({})}>Show all</button></p>}
+   {(filter.agent||filter.project||filter.chat)&&<p className="runs-filter-note">{tr('runs.only2')} {[filter.agent&&seen.agents.get(filter.agent),filter.project&&seen.projects.get(filter.project),filter.chat&&(filter.chatTitle||tr('runs.thisChat'))].filter(Boolean).join(' · ')} <button type="button" className="link" onClick={()=>setFilter({})}>{tr('runs.showAll')}</button></p>}
    {(place==='running'||place==='waiting')&&<ComputerRunsRows waiting={place==='waiting'} onOpen={()=>onOpenComputers?.()}/>}
    <div className="runs-list" ref={list} role="listbox" aria-label={placeLabel}>
-    {scheduled?(schedules===null?(!error&&<p role="status" className="fine-print">Loading schedules…</p>):!shownSchedules.length?<Empty place={place} searching={!!debounced||showPaused!=='all'} onClear={()=>{setQuery('');setShowPaused('all');}} onNew={owner?()=>setNewSchedule(true):undefined}/>:
+    {scheduled?(schedules===null?(!error&&<p role="status" className="fine-print">{tr('runs.loadingSchedules')}</p>):!shownSchedules.length?<Empty place={place} searching={!!debounced||showPaused!=='all'} onClear={()=>{setQuery('');setShowPaused('all');}} onNew={owner?()=>setNewSchedule(true):undefined}/>:
      shownSchedules.map(s=><button key={s.id} type="button" role="option" aria-selected={selected===s.id} aria-current={selected===s.id?'true':undefined} className="runs-row runs-row-two" onClick={()=>setSelected(s.id)}>
       <span className="runs-kind" title={KIND[s.kind].label}><UiIcon name={KIND[s.kind].icon} size={15}/></span>
       <span className="runs-name"><span>{s.title}</span><small>{KIND[s.kind].label} · {s.when}</small></span>
       <Face id={s.agentId} name={s.agentName}/>
-      <span className="st-state runs-state" data-state={s.enabled?'ready':'off'}><i aria-hidden="true"/>{s.enabled?'On':'Paused'}</span>
+      <span className="st-state runs-state" data-state={s.enabled?'ready':'off'}><i aria-hidden="true"/>{s.enabled?tr('runs.on'):tr('runs.paused')}</span>
       <span className="runs-when">{s.enabled&&s.nextRun?at(s.nextRun):'—'}</span>
      </button>)):
-     runs===null?(!error&&<p role="status" className="fine-print">Loading runs…</p>):!runs.length?<Empty place={place} searching={!!debounced||!!filter.agent||!!filter.project} onClear={()=>{setQuery('');setFilter({});}}/>:
+     runs===null?(!error&&<p role="status" className="fine-print">{tr('runs.loadingRuns')}</p>):!runs.length?<Empty place={place} searching={!!debounced||!!filter.agent||!!filter.project||!!filter.chat} onClear={()=>{setQuery('');setFilter({});}}/>:
      <>{ordered.map(({r,depth,kids})=><button key={r.id} type="button" role="option" aria-selected={selected===r.id} aria-current={selected===r.id?'true':undefined} className="runs-row" data-depth={depth||undefined} onClick={()=>setSelected(r.id)} onDoubleClick={()=>open(r)} onContextMenu={e=>{e.preventDefault();setSelected(r.id);setMenu({x:e.clientX,y:e.clientY,id:r.id});}}>
-      <span className="runs-kind" title={kids?`${KIND[r.kind].label} · ${kids} sub-task${kids===1?'':'s'}`:KIND[r.kind].label}>{kids>0&&<span role="button" tabIndex={-1} className="runs-fold" aria-label={isOpen(r.id,kids)?'Fold the sub-tasks':'Show the sub-tasks'} aria-expanded={isOpen(r.id,kids)} onClick={e=>{e.stopPropagation();toggle(r.id,kids);}}><UiIcon name="chevron" size={11}/></span>}<UiIcon name={KIND[r.kind].icon} size={15}/></span>
-      <span className="runs-name"><span>{r.title}</span>{kids>0&&!isOpen(r.id,kids)&&<small>{kids} sub-tasks</small>}{depth===0&&r.parentId&&<small>Sub-task of another run</small>}</span>
-      <span className="runs-who">{r.needsYou&&<span className="dk-badge-pill" aria-label="Needs you">1</span>}<Face id={r.agentId} name={r.agentName}/></span>
+      <span className="runs-kind" title={kids?tr('runs.subTask', { label: String(KIND[r.kind].label), kids: String(kids), value: String(kids===1?'':'s') }):KIND[r.kind].label}>{kids>0&&<span role="button" tabIndex={-1} className="runs-fold" aria-label={isOpen(r.id,kids)?tr('runs.foldTheSubTasks'):tr('runs.showTheSubTasks')} aria-expanded={isOpen(r.id,kids)} onClick={e=>{e.stopPropagation();toggle(r.id,kids);}}><UiIcon name="chevron" size={11}/></span>}<UiIcon name={KIND[r.kind].icon} size={15}/></span>
+      <span className="runs-name"><span>{r.title}</span>{kids>0&&!isOpen(r.id,kids)&&<small>{kids} sub-tasks</small>}{depth===0&&r.parentId&&<small>{tr('runs.subTaskOfAnotherRun')}</small>}</span>
+      <span className="runs-who">{r.needsYou&&<span className="dk-badge-pill" aria-label={tr('runs.needsYou')}>1</span>}<Face id={r.agentId} name={r.agentName}/></span>
       <State state={r.state}/>
       <span className="runs-when" title={full(r.startedAt)}>{r.state==='working'?since(r.startedAt):at(r.endedAt??r.startedAt)}</span>
-     </button>)}{next!==null&&<button type="button" className="runs-more" onClick={()=>void more()}>Show older runs</button>}</>}
+     </button>)}{next!==null&&<button type="button" className="runs-more" onClick={()=>void more()}>{tr('runs.showOlderRuns')}</button>}</>}
    </div>
   </div>
-  {inspector&&<aside className="runs-inspector" aria-label={scheduled?'Selected schedule':'Run details'}>
-   <button type="button" className="tool runs-insp-close" aria-label="Close the details" title="Close (Esc)" onClick={()=>setInspector(false)}><UiIcon name="close" size={14}/></button>
-   {scheduled?(!sched?<p className="fine-print">Choose a schedule to see when it runs.</p>:
+  {inspector&&<aside className="runs-inspector" aria-label={scheduled?tr('runs.selectedSchedule'):tr('runs.runDetails')}>
+   <button type="button" className="tool runs-insp-close" aria-label={tr('runs.closeTheDetails')} title="Close (Esc)" onClick={()=>setInspector(false)}><UiIcon name="close" size={14}/></button>
+   {scheduled?(!sched?<p className="fine-print">{tr('runs.chooseAScheduleToSee')}</p>:
      sched.kind==='job'&&sched.link.jobId?<ScheduledJobInspector client={client} jobId={sched.link.jobId} active={active} onChanged={refresh} onOpenConnections={onOpenConnections} lastRuns={<LastRuns client={client} id={sched.id} tick={tick} onOpen={openRun}/>}/>:
      <OtherSchedule client={client} s={sched} tick={tick} onChanged={refresh} say={say} onOpenRun={openRun} onEditChat={id=>setChatSheet(id)} onOpenChat={onOpenChat} onOpenCard={onOpenCard} onOpenAgent={onOpenAgent}/>):
-    !run?<p className="fine-print">{runs?.length?'Choose a run to see its steps and log.':'Details of a run show here.'}</p>:
+    !run?<p className="fine-print">{runs?.length?tr('runs.chooseARunToSee'):tr('runs.detailsOfARunShow')}</p>:
     <RunInspector notes={p8&&owner&&runNotesRef(run)?<RunWorkingNotes key={run.id} client={client} at={runNotesRef(run)!} live={run.state==='working'} onCopy={t=>void copy(t)}/>:null} run={run} detail={detail?.run.id===run.id?detail:null} failed={detailError} onOpenRun={id=>{const r=runs?.find(x=>x.id===id);if(r)setSelected(id);else openRunAny(id);}} onStop={()=>setStopping(run)} onRetry={()=>void retry(run)} onOpen={()=>open(run)} onApprovals={onOpenApprovals} onAgent={onOpenAgent} onCopy={t=>void copy(t)} canStop={canStop(run)} canRetry={canRetry(run)}/>}
   </aside>}
   {menu&&run&&!scheduled&&<div className="runs-menu" role="menu" style={{left:menu.x,top:menu.y}} onClick={e=>e.stopPropagation()}>
-   {run.link.sessionId&&<button role="menuitem" onClick={()=>{setMenu(null);open(run);}}>Open chat<kbd>↩</kbd></button>}
-   {canRetry(run)&&<button role="menuitem" onClick={()=>{setMenu(null);void retry(run);}}>Retry<kbd>⌘R</kbd></button>}
-   {detail&&<button role="menuitem" onClick={()=>{setMenu(null);void copy(detail.copy);}}>Copy details<kbd>⌘⇧C</kbd></button>}
-   {run.agentId&&<button role="menuitem" onClick={()=>{setMenu(null);setFilter(f=>({...f,agent:run.agentId!}));}}>Show this agent’s runs</button>}
-   {run.needsYou&&<button role="menuitem" onClick={()=>{setMenu(null);onOpenApprovals();}}>Show in Approvals</button>}
-   {canStop(run)&&<button role="menuitem" className="danger" onClick={()=>{setMenu(null);setStopping(run);}}>Stop…<kbd>⌘.</kbd></button>}
+   {run.link.sessionId&&<button role="menuitem" onClick={()=>{setMenu(null);open(run);}}>{tr('runs.openChat')}<kbd>↩</kbd></button>}
+   {canRetry(run)&&<button role="menuitem" onClick={()=>{setMenu(null);void retry(run);}}>{tr('runs.retryAction')}<kbd>⌘R</kbd></button>}
+   {detail&&<button role="menuitem" onClick={()=>{setMenu(null);void copy(detail.copy);}}>{tr('runs.copyDetails')}<kbd>⌘⇧C</kbd></button>}
+   {run.agentId&&<button role="menuitem" onClick={()=>{setMenu(null);setFilter(f=>({...f,agent:run.agentId!}));}}>{tr('runs.showThisAgentSRuns')}</button>}
+   {run.needsYou&&<button role="menuitem" onClick={()=>{setMenu(null);onOpenApprovals();}}>{tr('runs.showInApprovals')}</button>}
+   {canStop(run)&&<button role="menuitem" className="danger" onClick={()=>{setMenu(null);setStopping(run);}}>{tr('runs.stopEllipsis')}<kbd>⌘.</kbd></button>}
   </div>}
-  {notice&&<p role="status" className="runs-notice">{notice.text}{notice.undo&&<button type="button" onClick={()=>{notice.undo!();setNotice(null);}}>Undo <kbd>⌘Z</kbd></button>}</p>}
-  <dialog ref={stopDialog} className="schedule-confirm" onCancel={()=>setStopping(null)} onClose={()=>setStopping(null)}><h3>Stop “{stopping?.title}”?</h3><p>It stops after the step it is on. This cannot be undone; you can retry it later.</p><div><button autoFocus onClick={()=>setStopping(null)}>Cancel</button><button className="primary" onClick={()=>stopping&&void stop(stopping)}>Stop</button></div></dialog>
-  {newSchedule&&owner&&<ScheduleTaskSheet client={client} agents={agents} projects={projects} models={models} onClose={made=>{setNewSchedule(false);refresh();if(made){say('The task is scheduled. It is on the board too.');setSelected(made);}}}/>}
+  {notice&&<p role="status" className="runs-notice">{notice.text}{notice.undo&&<button type="button" onClick={()=>{notice.undo!();setNotice(null);}}>{tr('runs.undoAction')} <kbd>⌘Z</kbd></button>}</p>}
+  <dialog ref={stopDialog} className="schedule-confirm" onCancel={()=>setStopping(null)} onClose={()=>setStopping(null)}><h3>{trn('runs.stop', { title: stopping?.title })}</h3><p>{tr('runs.itStopsAfterTheStep')}</p><div><button autoFocus onClick={()=>setStopping(null)}>{tr('runs.cancel')}</button><button className="primary" onClick={()=>stopping&&void stop(stopping)}>{tr('runs.stop2')}</button></div></dialog>
+  {newSchedule&&owner&&<ScheduleTaskSheet client={client} agents={agents} projects={projects} models={models} onClose={made=>{setNewSchedule(false);refresh();if(made){say(tr('runs.theTaskIsScheduled'));setSelected(made);}}}/>}
   {chatSheet&&<ScheduleSheet client={client} chatId={chatSheet} onClose={()=>{setChatSheet(null);refresh();}}/>}
  </section>;
 
@@ -196,49 +198,49 @@ export function RunsDestination({client,active,sidebarSlot,request,agents=[],pro
 
 function Empty({place,searching,onClear,onNew}:{place:RunsPlace;searching:boolean;onClear:()=>void;onNew?:()=>void}){
  const icon=RUN_PLACES.find(p=>p.id===place)!.icon;
- return <div className="runs-empty"><UiIcon name={searching?'search':icon} size={24}/><p>{searching?'Nothing here matches.':EMPTY[place]}</p>{searching?<button type="button" onClick={onClear}>Show all</button>:place==='scheduled'&&onNew?<button type="button" className="primary" onClick={onNew}><UiIcon name="plus" size={14}/>New schedule</button>:null}</div>;
+ return <div className="runs-empty"><UiIcon name={searching?'search':icon} size={24}/><p>{searching?tr('runs.nothingHereMatches'):tr(EMPTY[place])}</p>{searching?<button type="button" onClick={onClear}>{tr('runs.showAll')}</button>:place==='scheduled'&&onNew?<button type="button" className="primary" onClick={onNew}><UiIcon name="plus" size={14}/>{tr('runs.newSchedule')}</button>:null}</div>;
 }
 
 function Why({reason}:{reason:Reason}){
  const plain=reason.code==='needs_ok'||reason.code==='subtask_stopped',tone=plain||reason.code==='skipped'?'warn':'bad';
- return <div className="runs-why" data-tone={tone}><p className="runs-why-title"><UiIcon name={reason.code==='needs_ok'?'hourglass':reason.code==='timed_out'?'clock':reason.bug?'bug':'alert'} size={15}/>{plain?reason.title:`Why it stopped: ${reason.title.toLowerCase()}`}</p><p>{reason.text}</p></div>;
+ return <div className="runs-why" data-tone={tone}><p className="runs-why-title"><UiIcon name={reason.code==='needs_ok'?'hourglass':reason.code==='timed_out'?'clock':reason.bug?'bug':'alert'} size={15}/>{plain?reason.title:tr('runs.whyItStopped', { toLowerCase: String(reason.title.toLowerCase()) })}</p><p>{reason.text}</p></div>;
 }
 
 function RunInspector({notes,run,detail,failed,onOpenRun,onStop,onRetry,onOpen,onApprovals,onAgent,onCopy,canStop,canRetry}:{notes?:ReactNode;run:RunItem;detail:Detail|null;failed:boolean;onOpenRun:(id:string)=>void;onStop:()=>void;onRetry:()=>void;onOpen:()=>void;onApprovals:()=>void;onAgent:(id:string)=>void;onCopy:(t:string)=>void;canStop:boolean;canRetry:boolean}){
- const opens=run.link.sessionId?'Open chat':run.agentId?'Open agent':null;
+ const opens=run.link.sessionId?tr('runs.openChat'):run.agentId?tr('runs.openAgent'):null;
  return <div className="runs-insp">
-  <p className="runs-insp-kind">{KIND[run.kind].label} · {STATE[run.state].label}<span className="runs-insp-tools">{detail&&<button type="button" className="tool" aria-label="Copy details" title="Copy details (⌘⇧C)" onClick={()=>onCopy(detail.copy)}><UiIcon name="copy" size={14}/></button>}</span></p>
+  <p className="runs-insp-kind">{KIND[run.kind].label} · {STATE[run.state].label}<span className="runs-insp-tools">{detail&&<button type="button" className="tool" aria-label={tr('runs.copyDetails')} title={tr('runs.copyDetailsC')} onClick={()=>onCopy(detail.copy)}><UiIcon name="copy" size={14}/></button>}</span></p>
   <h3>{run.title}</h3><ComputerExecutionBadge sessionId={run.link.sessionId} runId={run.id}/>
   <dl className="runs-facts">
-   <dt>Started by</dt><dd>{STARTED[run.startedBy]??'You'}</dd>
-   {(run.agentName||run.agentId)&&<><dt>Agent</dt><dd><Face id={run.agentId} name={run.agentName} size={18}/>{run.agentId?<button type="button" className="link" onClick={()=>onAgent(run.agentId!)}>{run.agentName??'Agent'}</button>:run.agentName}</dd></>}
-   {(run.app||run.model)&&<><dt>App</dt><dd>{[run.app,run.model&&!sameApp(run.app,run.model)?run.model.replace(/^(subscription|local|ollama):/,''):null].filter(Boolean).join(' · ')}</dd></>}
-   {run.projectName&&<><dt>Project</dt><dd><span className="runs-tile" style={{background:`hsl(${hue(run.projectId)} 40% 45%)`}} aria-hidden="true">{initial(run.projectName)}</span>{run.projectName}</dd></>}
-   <dt>Time</dt><dd>{run.state==='working'?`Started ${full(run.startedAt)} · running ${span(run.startedAt,null)}`:run.endedAt?`${full(run.startedAt)} · ${span(run.startedAt,run.endedAt)}`:`Started ${full(run.startedAt)}`}</dd>
+   <dt>{tr('runs.startedBy')}</dt><dd>{tr(STARTED[run.startedBy]??'runs.you')}</dd>
+   {(run.agentName||run.agentId)&&<><dt>{tr('runs.agent')}</dt><dd><Face id={run.agentId} name={run.agentName} size={18}/>{run.agentId?<button type="button" className="link" onClick={()=>onAgent(run.agentId!)}>{run.agentName??tr('runs.agent')}</button>:run.agentName}</dd></>}
+   {(run.app||run.model)&&<><dt>{tr('runs.app')}</dt><dd>{[run.app,run.model&&!sameApp(run.app,run.model)?run.model.replace(/^(subscription|local|ollama):/,''):null].filter(Boolean).join(' · ')}</dd></>}
+   {run.projectName&&<><dt>{tr('runs.project')}</dt><dd><span className="runs-tile" style={{background:`hsl(${hue(run.projectId)} 40% 45%)`}} aria-hidden="true">{initial(run.projectName)}</span>{run.projectName}</dd></>}
+   <dt>{tr('runs.time')}</dt><dd>{run.state==='working'?tr('runs.startedRunning', { full: String(full(run.startedAt)), span: String(span(run.startedAt,null)) }):run.endedAt?`${full(run.startedAt)} · ${span(run.startedAt,run.endedAt)}`:tr('runs.started', { full: String(full(run.startedAt)) })}</dd>
   </dl>
   {run.reason&&<Why reason={run.reason}/>}
-  {run.needsYou&&<div className="runs-actions"><button type="button" className="primary" onClick={onApprovals}><UiIcon name="eye" size={14}/>Review in Approvals…</button></div>}
-  {canRetry&&!run.needsYou&&<div className="runs-actions"><button type="button" className="primary" title="Retry (⌘R)" onClick={onRetry}><UiIcon name="refresh" size={14}/>Retry</button>{detail&&<button type="button" onClick={()=>onCopy(detail.copy)}><UiIcon name="copy" size={14}/>Copy details</button>}</div>}
-  {failed?<p role="alert" className="fine-print">The details could not be loaded.</p>:!detail?<p role="status" className="fine-print">Loading details…</p>:<>
-   {detail.subtasks.length>0&&<section className="runs-sect"><h4>Sub-tasks<span className="runs-insp-tools runs-sub-count">{detail.subtasks.length}{detail.subtasks.some(s=>s.state==='working')?` · ${detail.subtasks.filter(s=>s.state==='working').length} still working`:''}</span></h4><ol className="runs-last">{detail.subtasks.map(s=><li key={s.id}><button type="button" title="Open this sub-task" onClick={()=>onOpenRun(s.id)}><UiIcon name={KIND[s.kind].icon} size={13}/><span>{s.title}</span><Face id={s.agentId} name={s.agentName} size={16}/><State state={s.state}/></button></li>)}</ol></section>}
+  {run.needsYou&&<div className="runs-actions"><button type="button" className="primary" onClick={onApprovals}><UiIcon name="eye" size={14}/>{tr('runs.reviewInApprovals')}</button></div>}
+  {canRetry&&!run.needsYou&&<div className="runs-actions"><button type="button" className="primary" title="Retry (⌘R)" onClick={onRetry}><UiIcon name="refresh" size={14}/>{tr('runs.retry')}</button>{detail&&<button type="button" onClick={()=>onCopy(detail.copy)}><UiIcon name="copy" size={14}/>{tr('runs.copyDetails')}</button>}</div>}
+  {failed?<p role="alert" className="fine-print">{tr('runs.theDetailsCouldNotBe')}</p>:!detail?<p role="status" className="fine-print">{tr('runs.loadingDetails')}</p>:<>
+   {detail.subtasks.length>0&&<section className="runs-sect"><h4>{tr('runs.subTasks')}<span className="runs-insp-tools runs-sub-count">{detail.subtasks.length}{detail.subtasks.some(s=>s.state==='working')?tr('runs.stillWorking', { length: String(detail.subtasks.filter(s=>s.state==='working').length) }):''}</span></h4><ol className="runs-last">{detail.subtasks.map(s=><li key={s.id}><button type="button" title={tr('runs.openThisSubTask')} onClick={()=>onOpenRun(s.id)}><UiIcon name={KIND[s.kind].icon} size={13}/><span>{s.title}</span><Face id={s.agentId} name={s.agentName} size={16}/><State state={s.state}/></button></li>)}</ol></section>}
    {detail.subNotice&&<Why reason={detail.subNotice}/>}
-   <section className="runs-sect"><h4>Steps</h4>{!detail.steps.length&&<p className="fine-print">No steps were saved for this run.</p>}<ol className="runs-steps">{detail.steps.map((s,i)=><li key={i} data-state={s.state}><span className="runs-step-dot" aria-hidden="true"><UiIcon name={s.state==='fail'?'close':s.state==='wait'?'hourglass':s.state==='now'?'play':s.state==='skip'?'minus':'check'} size={11}/></span><span><span>{s.title}</span><small>{s.meta}</small></span></li>)}</ol></section>
-   <section className="runs-sect"><h4>Log<span className="runs-insp-tools"><button type="button" className="tool" aria-label="Copy the log" title="Copy the log" onClick={()=>onCopy(detail.log.map(l=>`${l.at} ${l.text}`.trim()).join('\n'))}><UiIcon name="copy" size={13}/></button></span></h4>
+   <section className="runs-sect"><h4>{tr('runs.steps')}</h4>{!detail.steps.length&&<p className="fine-print">{tr('runs.noStepsWereSavedFor')}</p>}<ol className="runs-steps">{detail.steps.map((s,i)=><li key={i} data-state={s.state}><span className="runs-step-dot" aria-hidden="true"><UiIcon name={s.state==='fail'?'close':s.state==='wait'?'hourglass':s.state==='now'?'play':s.state==='skip'?'minus':'check'} size={11}/></span><span><span>{s.title}</span><small>{s.meta}</small></span></li>)}</ol></section>
+   <section className="runs-sect"><h4>{tr('runs.log')}<span className="runs-insp-tools"><button type="button" className="tool" aria-label={tr('runs.copyTheLog')} title={tr('runs.copyTheLog')} onClick={()=>onCopy(detail.log.map(l=>`${l.at} ${l.text}`.trim()).join('\n'))}><UiIcon name="copy" size={13}/></button></span></h4>
     <pre className="runs-log">{detail.log.map((l,i)=><span key={i}><b>{l.at}</b>{l.text}{'\n'}</span>)}{run.state==='working'&&<span className="runs-live"><i aria-hidden="true"/>live</span>}</pre></section>
    {notes}
-   {!!(detail.result.text||detail.result.tokensIn||detail.result.costCents)&&<section className="runs-sect"><h4>Result</h4>{detail.result.text&&<p className="runs-result">{detail.result.text}</p>}{!!(detail.result.tokensIn||detail.result.tokensOut)&&<p className="fine-print">{(detail.result.tokensIn??0).toLocaleString()} tokens in · {(detail.result.tokensOut??0).toLocaleString()} out{detail.result.costCents?` · ${(detail.result.costCents/100).toFixed(2)} EUR`:''}</p>}</section>}
-   {run.reason?.detail&&<details className="runs-tech"><summary><UiIcon name="chevron" size={11}/>Technical details</summary><code>{run.reason.detail}</code></details>}
+   {!!(detail.result.text||detail.result.tokensIn||detail.result.costCents)&&<section className="runs-sect"><h4>{tr('runs.result')}</h4>{detail.result.text&&<p className="runs-result">{detail.result.text}</p>}{!!(detail.result.tokensIn||detail.result.tokensOut)&&<p className="fine-print">{trn('runs.tokensInOut', { value2: (detail.result.tokensIn??0).toLocaleString(), value32: (detail.result.tokensOut??0).toLocaleString() })}{detail.result.costCents?tr('runs.eur', { value2: String((detail.result.costCents/100).toFixed(2)) }):''}</p>}</section>}
+   {run.reason?.detail&&<details className="runs-tech"><summary><UiIcon name="chevron" size={11}/>{tr('runs.technicalDetails')}</summary><code>{run.reason.detail}</code></details>}
   </>}
-  <div className="runs-actions runs-actions-end">{canStop&&<button type="button" className="danger" title="Stop (⌘.)" onClick={onStop}><UiIcon name="stop" size={14}/>Stop…</button>}{opens&&<button type="button" onClick={onOpen}><UiIcon name="open" size={14}/>{opens}</button>}</div>
+  <div className="runs-actions runs-actions-end">{canStop&&<button type="button" className="danger" title={tr('runs.stopShortcut')} onClick={onStop}><UiIcon name="stop" size={14}/>{tr('runs.stop3')}</button>}{opens&&<button type="button" onClick={onOpen}><UiIcon name="open" size={14}/>{opens}</button>}</div>
  </div>;
 }
 
 function LastRuns({client,id,tick,onOpen}:{client:SessionClient;id:string;tick:number;onOpen:(id:string,state:RunState)=>void}){
  const [rows,setRows]=useState<RunItem[]|null>(null);
  useEffect(()=>{let stopped=false;setRows(null);void client.request({method:'GET',path:`/api/runs/schedules/${encodeURIComponent(id)}/runs`} as never).then(r=>{if(!stopped&&r.status===200)setRows((r.body as {runs:RunItem[]}).runs);}).catch(()=>{if(!stopped)setRows([]);});return()=>{stopped=true;};},[client,id,tick]);
- if(rows===null)return <p role="status" className="fine-print">Loading…</p>;
- if(!rows.length)return <p className="fine-print">No runs yet.</p>;
- return <ol className="runs-last">{rows.map(r=><li key={r.id}><button type="button" title="Open this run" onClick={()=>onOpen(r.id,r.state)}><State state={r.state}/><span>{full(r.endedAt??r.startedAt)}{r.reason?` · ${r.reason.title.toLowerCase()}`:''}</span><UiIcon name="chevron" size={11}/></button></li>)}</ol>;
+ if(rows===null)return <p role="status" className="fine-print">{tr('runs.loading')}</p>;
+ if(!rows.length)return <p className="fine-print">{tr('runs.noRunsYet')}</p>;
+ return <ol className="runs-last">{rows.map(r=><li key={r.id}><button type="button" title={tr('runs.openThisRun')} onClick={()=>onOpen(r.id,r.state)}><State state={r.state}/><span>{full(r.endedAt??r.startedAt)}{r.reason?` · ${r.reason.title.toLowerCase()}`:''}</span><UiIcon name="chevron" size={11}/></button></li>)}</ol>;
 }
 
 /** A chat schedule, a card schedule or an agent check-in in Runs › Scheduled. */
@@ -247,23 +249,23 @@ function OtherSchedule({client,s,tick,onChanged,say,onOpenRun,onEditChat,onOpenC
  const path=s.kind==='chatsch'&&s.link.sessionId?`/api/chat/conversations/${encodeURIComponent(s.link.sessionId)}/schedule`:s.kind==='cardsch'&&s.link.boardId&&s.link.cardId?`/api/boards/${encodeURIComponent(s.link.boardId)}/cards/${encodeURIComponent(s.link.cardId)}/schedule`:null;
  async function setPaused(paused:boolean,undo=false){if(!path||busy)return;setBusy(true);try{const g=await client.request({method:'GET',path} as never);const v=(g.body as {schedule?:Record<string,unknown>})?.schedule;if(g.status!==200||!v)throw Error();
   const body:Record<string,unknown>=s.kind==='chatsch'?{every:v.every,at:v.at,...(v.every==='weekly'?{weekday:v.weekday}:{}),message:v.message,paused}:{every:v.every,at:v.at,...(v.every==='weekly'?{weekday:v.weekday}:{}),...(v.agentId!==undefined?{agentId:v.agentId}:{}),...(v.model!==undefined?{model:v.model}:{}),paused};
-  const r=await client.request({method:'PUT',path,body} as never);if(r.status!==200)throw Error();onChanged();if(!undo)say(`“${s.title}” ${paused?'paused':'resumed'}.`,()=>void setPaused(!paused,true));}catch{say('The schedule could not be changed.');}finally{setBusy(false);}}
+  const r=await client.request({method:'PUT',path,body} as never);if(r.status!==200)throw Error();onChanged();if(!undo)say(paused?tr('runs.schedulePaused',{title:s.title}):tr('runs.scheduleResumed',{title:s.title}),()=>void setPaused(!paused,true));}catch{say(tr('runs.theScheduleCouldNotBeChanged'));}finally{setBusy(false);}}
  useEffect(()=>{if(!path)return;const onKey=(e:KeyboardEvent)=>{if((e.metaKey||e.ctrlKey)&&e.shiftKey&&e.key.toLowerCase()==='p'&&!document.querySelector('dialog[open]')){e.preventDefault();void setPaused(s.enabled);}};window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey);});
  const facts:ReactNode=<dl className="runs-facts">
-  <dt>What it does</dt><dd>{s.kind==='chatsch'?'Sends its saved message in the chat again':s.kind==='cardsch'?'Does the task again, from its instructions':'Checks its tasks and works on the ones it has'}</dd>
-  {s.agentId&&<><dt>Agent</dt><dd><Face id={s.agentId} name={s.agentName} size={18}/>{s.agentName??'Agent'}</dd></>}
-  <dt>When</dt><dd>{s.when}{s.enabled&&s.nextRun?` · next: ${full(s.nextRun)}`:s.enabled?'':' · paused'}</dd>
-  {s.lastRun&&<><dt>Last</dt><dd>{full(s.lastRun)}{s.lastResult==='skipped'?' · skipped':s.lastResult==='failed'?' · could not start':''}</dd></>}
+  <dt>{tr('runs.whatItDoes')}</dt><dd>{s.kind==='chatsch'?tr('runs.sendsItsSavedMessageIn'):s.kind==='cardsch'?tr('runs.doesTheTaskAgainFrom'):tr('runs.checksItsTasksAndWorks')}</dd>
+  {s.agentId&&<><dt>{tr('runs.agent')}</dt><dd><Face id={s.agentId} name={s.agentName} size={18}/>{s.agentName??tr('runs.agent')}</dd></>}
+  <dt>{tr('runs.when')}</dt><dd>{s.when}{s.enabled&&s.nextRun?tr('runs.next', { full: String(full(s.nextRun)) }):s.enabled?'':tr('runs.paused2')}</dd>
+  {s.lastRun&&<><dt>{tr('runs.last')}</dt><dd>{full(s.lastRun)}{s.lastResult==='skipped'?tr('runs.skipped'):s.lastResult==='failed'?tr('runs.couldNotStart'):''}</dd></>}
  </dl>;
  return <div className="runs-insp">
-  <p className="runs-insp-kind">{KIND[s.kind].label} · {s.enabled?'On':'Paused'}</p><h3>{s.title}</h3>{facts}
+  <p className="runs-insp-kind">{KIND[s.kind].label} · {s.enabled?tr('runs.on'):tr('runs.paused')}</p><h3>{s.title}</h3>{facts}
   {s.lastReason&&<Why reason={s.lastReason}/>}
-  <section className="runs-sect"><h4>Last runs</h4><LastRuns client={client} id={s.id} tick={tick} onOpen={onOpenRun}/></section>
+  <section className="runs-sect"><h4>{tr('runs.lastRuns')}</h4><LastRuns client={client} id={s.id} tick={tick} onOpen={onOpenRun}/></section>
   <div className="runs-actions">
-   {path&&<button type="button" disabled={busy} title={`${s.enabled?'Pause':'Resume'} (⌘⇧P)`} onClick={()=>void setPaused(s.enabled)}><UiIcon name={s.enabled?'pause':'power'} size={14}/>{s.enabled?'Pause':'Resume'}</button>}
-   {s.kind==='chatsch'&&s.link.sessionId&&<><button type="button" onClick={()=>onEditChat(s.link.sessionId!)}><UiIcon name="pencil" size={14}/>Edit…</button><button type="button" onClick={()=>onOpenChat(s.link.sessionId!)}><UiIcon name="open" size={14}/>Open chat</button></>}
-   {s.kind==='cardsch'&&s.link.boardId&&s.link.cardId&&<button type="button" title="Edit how it repeats on the card" onClick={()=>onOpenCard(s.link.boardId!,s.link.cardId!)}><UiIcon name="open" size={14}/>Open card</button>}
-   {s.kind==='checkin'&&s.link.agentId&&<button type="button" title="Check-ins are changed on the agent page" onClick={()=>onOpenAgent(s.link.agentId!)}><UiIcon name="open" size={14}/>Edit on the agent page</button>}
+   {path&&<button type="button" disabled={busy} title={`${s.enabled?tr('runs.pause'):tr('runs.resume')} (⌘⇧P)`} onClick={()=>void setPaused(s.enabled)}><UiIcon name={s.enabled?'pause':'power'} size={14}/>{s.enabled?tr('runs.pause'):tr('runs.resume')}</button>}
+   {s.kind==='chatsch'&&s.link.sessionId&&<><button type="button" onClick={()=>onEditChat(s.link.sessionId!)}><UiIcon name="pencil" size={14}/>{tr('runs.edit')}</button><button type="button" onClick={()=>onOpenChat(s.link.sessionId!)}><UiIcon name="open" size={14}/>{tr('runs.openChat')}</button></>}
+   {s.kind==='cardsch'&&s.link.boardId&&s.link.cardId&&<button type="button" title={tr('runs.editHowItRepeatsOn')} onClick={()=>onOpenCard(s.link.boardId!,s.link.cardId!)}><UiIcon name="open" size={14}/>{tr('runs.openCard')}</button>}
+   {s.kind==='checkin'&&s.link.agentId&&<button type="button" title={tr('runs.checkInsAreChangedOn')} onClick={()=>onOpenAgent(s.link.agentId!)}><UiIcon name="open" size={14}/>{tr('runs.editOnTheAgentPage')}</button>}
   </div>
  </div>;
 }

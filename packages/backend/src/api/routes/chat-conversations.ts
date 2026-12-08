@@ -1,4 +1,5 @@
 import {admitReportRun,finishReportRun,reportCanStart,reconcileReportAttempts,recordReportApprovalDecision,decidedReportApprovals,resumeReportAfterApproval,isBoardReport,captureBoardReport} from '../../services/reports.js';
+import fs from 'node:fs';
 import { chatTasks } from '../../services/chat-tasks.js';
 import { sessionRunFinished } from '../../services/session-run-hooks.js';
 import { runEventWire } from '../../agent/contracts/events.js';
@@ -6,9 +7,14 @@ import { preferredTarget } from '../../agent/context/target.js';
 import { meetingAttendanceChat } from '../../services/meeting-attendance.js';
 import { dispatchReplyRound, replyRoundStatus, replyRoundWriter, stopReplyRound } from '../../services/chat-reply-rounds.js';
 import { assertMeetingWriter, invalidateMeetingSummary, MeetingError, nameMeetingFromFirstMessage } from '../../services/meetings.js';
-import {subscriptionModel,subscriptionEnabled,chatWorkspace,removeChatWorkspace} from '../../services/subscription-chat.js';
+import {subscriptionModel,subscriptionEnabled,subscriptionBinary,chatWorkspace,removeChatWorkspace} from '../../services/subscription-chat.js';
+import { appUnavailableText, stripLeadingTags } from '../../services/chat-reply-text.js';
+import { getTranslator } from '../../i18n/index.js';
+import { RESERVED_AGENT_ID } from '../../repositories/agents-config.js';
 import { bundledSkillFolder, chatSkillNote, copyChatSkill } from '../../services/avatar-design.js';
 import {projectFolders} from '../../services/project-folder-picker.js';
+import { existingWorkFolderFor, workFolderFor } from '../../services/task-worktree.js';
+import { overlapsRunningApp } from '../../config/backend-root.js';
 /**
  * Saved conversations and resumable chat runs (CHAT-REBUILD-01).
  *
@@ -122,7 +128,8 @@ export function namedReplies(messages: readonly ConversationMessage[], team: Rea
   return messages.map((m) => {
     const writer = m.agentId ?? conversationAgent;
     if (m.role !== 'assistant' || (writer ?? null) === (current ?? null)) return m;
-    return { ...m, content: `[${(writer && team.get(writer)) || 'Main agent'}] ${m.content}` };
+    // A model sometimes copies the tag into its own reply; old tags are dropped so the name is never doubled.
+    return { ...m, content: `[${(writer && team.get(writer)) || 'Main agent'}] ${stripLeadingTags(m.content)}` };
   });
 }
 
@@ -187,10 +194,52 @@ const PLAN_FIRST_NOTE = 'This chat is in "Plan first" mode: before you change an
 const ASK_NOTE = 'This chat is in "Ask me" mode: every tool that changes something asks the owner first. Reading and searching run as usual.';
 
 /** CHAT-PRO-02 I: more than one agent has answered in this conversation. */
-const TEAM_NOTE = 'Several agents of the team answer in this conversation. Earlier replies written by another agent start with that agent\'s name in brackets, like [Name]. Build on their work; do not repeat it, and do not write as them.';
+const TEAM_NOTE = 'Several agents of the team answer in this conversation. Earlier replies written by another agent start with that agent\'s name in brackets, like [Name]. Build on their work; do not repeat it, and do not write as them. Never begin your reply with your own name or a [Name] tag.';
 /** CHAT-PRO-02 H: how the agent shows its work in the chat. */
 const SECRET_NOTE = 'Secrets in this chat (keys, tokens, passwords the owner typed or a tool showed) were moved to the encrypted key store; you see a reference like [SECRET:github_token:abc123] instead. Never ask for the value again and never try to reveal it. When a tool needs it, put the reference itself in the tool input; the tool gets the real value after the owner approves that call.';
-const PLAN_NOTE = 'When a request needs several steps (3 or more), first call plan_steps with the whole plan so the owner sees it, then work through it and call plan_steps again with the whole list as each step finishes. Keep steps short. The owner sees the plan in the chat\'s Tasks tab, so never paste the checklist into your reply; point to Tasks instead. Skip the plan for a quick question or a one-step answer. When the owner gives a larger task that other agents of the team should share, you may call board_suggest_card once; the owner decides whether it becomes a board card. When the owner shares a lasting fact, preference or decision worth keeping, you may call memory_save; in this chat it is shown to the owner, who accepts or rejects it. When a tool answers that it waits for the owner\'s approval, say so in one short line and end your reply: after the owner decides, this chat continues by itself with the result. Never call the same tool again to retry it.';
+const PLAN_NOTE = 'When a request needs several steps (3 or more), first call plan_steps with the whole plan so the owner sees it, then work through it and call plan_steps again with the whole list as each step finishes. Keep steps short. The owner sees the plan in the chat\'s Tasks tab, so never paste the checklist into your reply; point to Tasks instead. Skip the plan for a quick question or a one-step answer. When the owner gives a larger task that other agents of the team should share, you may call board_suggest_card once; the owner decides, or in Auto it is made at once. When the owner shares a lasting fact, preference or decision worth keeping, you may call memory_save; in this chat it is shown to the owner, who accepts or rejects it. When a tool answers that it waits for the owner\'s approval, say so in one short line and end your reply: after the owner decides, this chat continues by itself with the result. Never call the same tool again to retry it.';
+
+/** TEAM-LEAD-01: the system note for a primary agent that leads a team in this chat. */
+export const LEAD_NOTE = 'You lead the team. Split the work into Board cards with full instructions (problem, goal, who does what, who reviews, done when, limits), assign each card to the most suitable agent by their specialties (team_profile), follow progress and review results. Do not do the work yourself.';
+
+/**
+ * TEAM-LEAD-01: the primary agent leads (plans and assigns, never edits files or runs commands itself)
+ * when at least one other agent is on the team. Alone it works as before.
+ */
+export async function leadsTeam(agentId: string | null | undefined): Promise<boolean> {
+  if (!agentId) return false;
+  const row = await q.one<{ is_primary: number; parent: string | null }>('SELECT a.is_primary, p.parent_agent_id AS parent FROM agents_config a LEFT JOIN agent_grant_profiles p ON p.agent_id = a.id WHERE a.id = ?', agentId).catch(() => undefined);
+  if (!row || Number(row.is_primary) !== 1 || row.parent) return false;
+  // Only agents the owner (or a Setup) added count: never the built-in default agent or the reserved small local helper
+  // that a fresh install creates. Agents have no archived/disabled state; a deleted agent is gone from agents_config.
+  return !!await q.one(`SELECT id FROM agents_config WHERE id <> ? AND id NOT IN (${BUILT_IN_AGENTS.map(() => '?').join(',')}) LIMIT 1`, agentId, ...BUILT_IN_AGENTS).catch(() => undefined);
+}
+/** Agents a fresh install creates by itself (migration 006 and the small local helper); they never make a team. */
+export const BUILT_IN_AGENTS: readonly string[] = ['main-agent', RESERVED_AGENT_ID];
+
+/**
+ * The model a turn answers with. A participant, meeting attendee or round member answers with its own
+ * configured model (the chat's picked model only when it has none); the chat's own agent follows the picker.
+ */
+export function turnModel(picked: string | undefined, own: string | undefined, member: boolean): string | undefined {
+  return member ? own || picked : picked || own;
+}
+
+/** A member's own coding app that cannot run here: it does not answer with another model instead. */
+export async function memberAppMissing(model: string | undefined): Promise<boolean> {
+  if (!subscriptionModel(model)) return false;
+  if (!subscriptionEnabled()) return true;
+  const kind = model.startsWith('subscription:claude') ? 'claude' : model.startsWith('subscription:gemini') ? 'gemini' : 'codex';
+  return !await subscriptionBinary(kind).catch(() => null);
+}
+
+/** A reply that is only a plain line (no model runs): written to the run's stream and closed. */
+function answerOnly(reply: FastifyReply, text: string): FastifyReply {
+  reply.raw.write(`data: ${JSON.stringify({ content: text, done: false })}\n\n`);
+  reply.raw.write(`data: ${JSON.stringify({ content: '', done: true })}\n\n`);
+  reply.raw.end();
+  return reply;
+}
 
 /** CHAT-BUILD-01: what starting a turn answers (the route sends it; an approval continuation only logs it). */
 interface TurnStart { code: number; body: Record<string, unknown>; retryAfter?: string }
@@ -199,7 +248,7 @@ interface TurnStart { code: number; body: Record<string, unknown>; retryAfter?: 
  * Starts one turn of a saved conversation (checked input). Shared by POST runs and by the
  * continuation after the owner decides a waiting approval (CHAT-BUILD-01).
  */
-export async function startTurn(t: { userId: string; role: string; c: Conversation; runId: string; message: string; queuedKey?: string; displayMessage?: string; model?: string; agentId?: string; images?: string[]; voice?: string; continuationMessageId?: string; onFinished?: (status: string) => Promise<void>; participantReply?: boolean; participantContext?: string; canStart?: () => Promise<boolean>; effectFence?:()=>Promise<boolean> }): Promise<TurnStart> {
+export async function startTurn(t: { userId: string; role: string; c: Conversation; runId: string; message: string; queuedKey?: string; displayMessage?: string; model?: string; agentId?: string; images?: string[]; voice?: string; continuationMessageId?: string; onFinished?: (status: string) => Promise<void>; participantReply?: boolean; participantContext?: string; canStart?: () => Promise<boolean>; effectFence?:()=>Promise<boolean>; ownModel?: boolean }): Promise<TurnStart> {
   // MEM-TRUST-01 Phase 0: the reply's times are measured from here (request accepted).
   const arrivedAt = Date.now();
   await ensureChatRecovery();
@@ -226,12 +275,27 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
   const project = c.projectId ? await findProject(userId, c.projectId) : undefined;
   // Resolve the saved agent source before folder setup and owner gating.
   const configured = replyAgent ? await q.one<{id:string;model:string}>('SELECT id,model FROM agents_config WHERE id=?',replyAgent) : (await q.one<{id:string;model:string}>('SELECT id,model FROM agents_config WHERE is_primary=1 ORDER BY id LIMIT 1')??await q.one<{id:string;model:string}>('SELECT id,model FROM agents_config ORDER BY created_at,id LIMIT 1'));
-  const effectiveModel=b.model||configured?.model;
+  // A participant, meeting attendee or round member answers with its own model; the chat's own agent follows the picker.
+  const member = !!(t.participantReply || t.ownModel);
+  const memberOwnApp = member && !!configured?.model && subscriptionModel(configured.model);
+  // Its own coding app cannot run here: it says so instead of silently answering with another model.
+  const appMissing = memberOwnApp && t.role === 'owner' && await memberAppMissing(configured!.model);
+  const effectiveModel = appMissing ? undefined : turnModel(b.model, configured?.model || undefined, member);
   const resolvedReplyAgent=subscriptionModel(effectiveModel)?replyAgent??configured?.id:replyAgent;
   if(subscriptionModel(effectiveModel)&&(!subscriptionEnabled()||t.role!=='owner'))return send(400,{code:'no_folder',error:'Coding apps are available only to the owner in the desktop app.'});
   // CORE-PICKER-03: without a project folder a coding app works in this conversation's own private folder.
-  const codeEnabled = await getPref(userId, `chat.code:${c.id}`) === true;
-  const codingFolder = subscriptionModel(effectiveModel) || codeEnabled ? project?.folder ?? await chatWorkspace(c.id) : undefined;
+  // TEAM-LEAD-01: the primary agent of this chat leads its team (decided before the folder setup: a leader gets no write folder).
+  const leadAgent = !member && !appMissing && await leadsTeam(b.agentId ?? configured?.id) ? (b.agentId ?? configured?.id)! : undefined;
+  const codeEnabled = !leadAgent && await getPref(userId, `chat.code:${c.id}`) === true;
+  // A project folder that is (or holds) the running Girru program works in its own task worktree instead.
+  let codingFolder: string | undefined, projectFolder: string | undefined;
+  try {
+    codingFolder = subscriptionModel(effectiveModel) || codeEnabled ? project?.folder ? await workFolderFor(project.folder, c.id) : await chatWorkspace(c.id) : undefined;
+    projectFolder = project?.folder ? codingFolder ?? await workFolderFor(project.folder, c.id) : undefined;
+  } catch (error) {
+    return send(400, { code: 'no_folder', error: error instanceof Error ? error.message : getTranslator('en')('server-chat.folderUnavailable') });
+  }
+  const writeFolders = leadAgent ? [] : project?.folders.filter((f) => f.write && !overlapsRunningApp(f.path)).map((f) => f.path) ?? [];
   const prior = await listConversationMessages(c.id);
   // CHAT-BUILD-01: a retry after a lost 202 (same runId, same conversation) gets the accepted turn back, never a second one.
   const continuation = t.continuationMessageId ? prior.find(m => m.id === t.continuationMessageId && m.role === 'user') : undefined;
@@ -272,6 +336,8 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
   if (stale && !chatRuns.get(stale.run_id) && !starting.has(stale.run_id) && Date.now() - Number(stale.started_at) > STALE_AFTER_MS) await recoverStaleRun(stale.run_id).catch(() => false);
   const refused = await accept();
   if (refused) return refused;
+  // AUTO-CONTINUE-01: a turn the owner started (not an automatic continuation) starts a fresh count and lifts a Stop.
+  if (!b.runId.startsWith('auto-')) { autoChain.delete(c.id); autoHalted.delete(c.id); autoLastReminder.delete(c.id); autoStuck.delete(c.id); }
   // CHAT-GAPS-01: the message's images (already saved with this chat) are kept on it and go to the model.
   const images = (t.images ?? []).map((id) => readChatImage(c.id, id)).filter((x): x is NonNullable<typeof x> => !!x);
   // CHAT-VOICE-01: a voice message keeps its recording; its text is the message.
@@ -294,7 +360,7 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
     starting.delete(b.runId); await recoverStaleRun(b.runId).catch(() => false); throw err;
   }
   // CHAT-BUILD-01 stage 5 (CH10): a reply in a git folder keeps a "before" snapshot so its changes can be undone.
-  const checkpointFolder = t.role === 'owner' ? project?.folder ?? codingFolder : undefined;
+  const checkpointFolder = t.role === 'owner' ? projectFolder ?? codingFolder : undefined;
   const state = checkpointFolder ? await snapshotState(checkpointFolder).catch(() => 'blocked' as const) : null;
   const before = state === 'blocked' ? null : state;
   starting.delete(b.runId);
@@ -302,12 +368,19 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
     // CHAT-BUILD-01 stage 3: the chat's Mode and Thinking, and the project's added folders the agent may read.
     chatMode: c.mode ?? 'auto', thinking: c.thinking ?? 'normal', ...(project?.folders.length ? { readRoots: project.folders.map((f) => f.path) } : {}),
     // CHAT-BUILD-01 stage 5: Steer now, and notices from tools (text that tried to give orders).
-    takeSteers: () => chatRuns.get(b.runId)?.takeSteers() ?? [], notice: (code, text) => chatRuns.get(b.runId)?.notice(code, text), images: (list) => chatRuns.get(b.runId)?.images(list), clock: new TurnClock(arrivedAt) };
-  if(t.effectFence){const beforeTool=runContext.beforeTool.bind(runContext);runContext.beforeTool=async(name,params)=>{if(!await t.effectFence!()){chatRuns.get(b.runId)?.requestStop();throw Error('device_execution_fenced');}return beforeTool(name,params);};}
+    ...(leadAgent ? { coordinatorAgent: leadAgent } : {}),
+    takeSteers: () => chatRuns.get(b.runId)?.takeSteers() ?? [], hasSteers: () => chatRuns.get(b.runId)?.hasSteers() ?? false, notice: (code, text) => chatRuns.get(b.runId)?.notice(code, text), images: (list) => chatRuns.get(b.runId)?.images(list), clock: new TurnClock(arrivedAt) };
+  if(t.effectFence){const beforeTool=runContext.beforeTool.bind(runContext);runContext.beforeTool=async(name,params)=>{if(!await t.effectFence!()){chatRuns.get(b.runId)?.requestStop('the computer task runner');throw Error('device_execution_fenced');}return beforeTool(name,params);};}
   if (t.canStart && !await t.canStart()) { await recoverStaleRun(b.runId).catch(() => false); return send(409, { code: 'group_paused' }); }
   chatRuns.start({
     runId: b.runId, userId, sessionId: c.id, agentId: writer,
-    onFinished: async status=>{await t.onFinished?.(status);await continueDecidedReportApprovals(t.userId,c.id);await sessionRunFinished(c.id,t.runId,status);},
+    ...(writer ? { ownNames: [team.get(writer) ?? writer, writer, ...(writer === (c.agentId ?? configured?.id) ? ['Main agent'] : [])] } : {}),
+    onFinished: async status=>{await t.onFinished?.(status);await continueDecidedReportApprovals(t.userId,c.id);await sessionRunFinished(c.id,t.runId,status);
+      // AUTO-CONTINUE-01: the owner's own chat (not a participant or a report run) goes on with its open plan.
+      // Only the owner's own chat turn continues by itself: a turn with its own start gate or fence (MCP, another computer, a report) never does.
+      if(!t.participantReply&&!t.ownModel&&!t.onFinished&&!t.canStart&&!t.effectFence){const next=await continueOpenPlan(t.userId,t.role,c.id,t.runId,status).catch(()=>null);
+        // HEARTBEAT-01 (a): a session that is done (it does not go on by itself) wakes the chat that started it.
+        if(next?.code!==202)await wakeParentChat(t.userId,t.role,c.id,status).catch(()=>null);}},
     // A failed checkpoint leaves the outcome unknown: close the row as interrupted (later turns ask before every tool).
     onUnstored: async () => { await recoverStaleRun(b.runId); },
     onPersisted: async status => {
@@ -331,14 +404,14 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
       // MEM-CACHE-01: after the reply, the local model may rewrite a few quick summaries of older turns.
       void refreshSummaries({ sessionId: c.id, userId, turns }).catch(() => 0);
     },
-    execute: (runReply) => withChatRun(runContext, () => executeChatTurn(runReply, {
+    execute: (runReply) => appMissing ? Promise.resolve(answerOnly(runReply, appUnavailableText(configured!.model, team.get(configured!.id) ?? configured!.id))) : withChatRun(runContext, () => executeChatTurn(runReply, {
       targetResolved: true, agentId: resolvedReplyAgent, messages, stream: true, sessionId: c.id, userId, uiSet: 'chat',
       runId: b.runId, conversation: { turns }, handoff,
       ...(images.length ? { images: images.map((i) => ({ type: i.type, data: i.bytes.toString('base64'), name: i.name, file: i.file })) } : {}),
-      ...(project?.folders.some((f) => f.write) ? { writeFolders: project.folders.filter((f) => f.write).map((f) => f.path) } : {}),
-      ...(project ? { memoryScope: { project: projectKeyOf(project) }, ...(project.folder ? { fileReadRoot: project.folder } : {}) } : {}),
+      ...(writeFolders.length ? { writeFolders } : {}),
+      ...(project ? { memoryScope: { project: projectKeyOf(project) }, ...(projectFolder ? { fileReadRoot: projectFolder } : {}) } : {}),
       ...(codingFolder ? { fileReadRoot: codingFolder } : {}),
-      systemPromptAppend: [codeEnabled ? 'Code is open on this conversation folder. Change its files with edit (part of an existing file) or write (a whole file); both change the real files in this folder after the owner approves (in "Accept edits" they run at once). Never claim a file changed until the tool confirms it. A stale proposal must be read and proposed again.' : '', t.participantContext ?? '', t.participantReply ? 'You are the selected participant in this shared conversation. Give only your own reply, in your own personality and department; never impersonate or answer on behalf of another participant.' : '', chatSkillNote(c), approvedResults, project ? projectNote(project.name, project.folder, project.repoUrl, project.folders) : '', PLAN_NOTE, c.mode === 'plan' ? PLAN_FIRST_NOTE : c.mode === 'ask' ? ASK_NOTE : '', HANDOFF_NOTE, [...prior, userMessage].some((m) => new RegExp(SECRET_REF_RE.source).test(m.content)) ? SECRET_NOTE : '', prior.some((m) => m.role === 'assistant' && (m.agentId ?? c.agentId ?? writer ?? null) !== (writer ?? null)) ? TEAM_NOTE : ''].filter(Boolean).join('\n\n'),
+      systemPromptAppend: [leadAgent ? LEAD_NOTE : '', codeEnabled ? 'Code is open on this conversation folder. Change its files with edit (part of an existing file) or write (a whole file); both change the real files in this folder after the owner approves (in "Accept edits" they run at once). Never claim a file changed until the tool confirms it. A stale proposal must be read and proposed again.' : '', t.participantContext ?? '', t.participantReply ? 'You are the selected participant in this shared conversation. Give only your own reply, in your own personality and department; never impersonate or answer on behalf of another participant.' : '', chatSkillNote(c), approvedResults, project ? projectNote(project.name, project.folder, project.repoUrl, project.folders) : '', PLAN_NOTE, c.mode === 'plan' ? PLAN_FIRST_NOTE : c.mode === 'ask' ? ASK_NOTE : '', HANDOFF_NOTE, [...prior, userMessage].some((m) => new RegExp(SECRET_REF_RE.source).test(m.content)) ? SECRET_NOTE : '', prior.some((m) => m.role === 'assistant' && (m.agentId ?? c.agentId ?? writer ?? null) !== (writer ?? null)) ? TEAM_NOTE : ''].filter(Boolean).join('\n\n'),
       ...(effectiveModel ? { model: effectiveModel, ...(effectiveModel === AUTO_MODEL ? {} : { provider: modelProvider(effectiveModel) }) } : {}),
     })),
   });
@@ -372,6 +445,19 @@ export async function sendScheduled(userId: string, sessionId: string, message: 
   return out.code === 202;
 }
 
+/** CARD-ROLES-01: who a card's run starts with: a "does" agent first; among several, one its Assignments do not name only as a reviewer. */
+export async function cardDoer(cardId: string): Promise<string | undefined> {
+  const rows = await q.all<{ agent_id: string; role: string | null; name: string | null }>("SELECT l.agent_id, l.role, a.name FROM board_card_agents l LEFT JOIN agents_config a ON a.id = l.agent_id WHERE l.card_id = ? ORDER BY CASE WHEN COALESCE(l.role, 'does') = 'does' THEN 0 ELSE 1 END, l.agent_id", cardId);
+  const doers = rows.filter((r) => (r.role ?? 'does') === 'does');
+  if (doers.length < 2) return rows[0]?.agent_id;
+  const text = (await q.one<{ description: string }>('SELECT description FROM board_cards WHERE id = ?', cardId))?.description ?? '';
+  const named = (re: RegExp) => new Set([...text.matchAll(re)].map((m) => m[1]!.trim().toLowerCase()));
+  const reviewers = named(/\(reviewer:\s*([^)\n]{1,80})\)/gi), workers = named(/^-\s*([^:\n]{1,80}):/gm);
+  const pick = doers.find((r) => r.name && workers.has(r.name.toLowerCase()) && !reviewers.has(r.name.toLowerCase()))
+    ?? doers.find((r) => !r.name || !reviewers.has(r.name.toLowerCase()));
+  return (pick ?? doers[0])!.agent_id;
+}
+
 /**
  * TASKLOG-01 / TASKPAGE-03: a new chat that continues a card's task (from its task file block, else from the
  * card), with the chosen agent (put on the card when it is not yet) and app; its first turn starts at once.
@@ -383,7 +469,8 @@ export async function continueCard(userId: string, role: string, boardId: string
   // STORE-MAP-01 P7 (SEC2-3): a task from the project's file is planned only until the owner approves the project once.
   const untrusted = await approvalNeeded(cardId);
   if (untrusted && options?.scheduled) return { code: 403, body: { code: 'task_file_approval_needed', projectId: untrusted.projectId } };
-  const agentId = agentIdIn ?? (await q.one<{ agent_id: string }>('SELECT agent_id FROM board_card_agents WHERE card_id = ? ORDER BY agent_id LIMIT 1', cardId))?.agent_id;
+  // CARD-ROLES-01: the agent that does the card, never its checker; on an older card with no roles, not the one its Assignments name as reviewer.
+  const agentId = agentIdIn ?? await cardDoer(cardId);
   if (agentId && !(await q.one('SELECT 1 FROM board_card_agents WHERE card_id = ? AND agent_id = ?', cardId, agentId)) && await q.one('SELECT id FROM agents_config WHERE id = ?', agentId)) {
     // The one who continues does the work: it gets the card (so its board tools reach it).
     await q.run("INSERT INTO board_card_agents (card_id, agent_id, role) VALUES (?, ?, 'does')", cardId, agentId);
@@ -519,6 +606,129 @@ export async function continueAfterApproval(approvalId: string): Promise<TurnSta
   return out;
 }
 
+/**
+ * AUTO-CONTINUE-01 (owner decision 2026-12-08): in "Auto" the agent keeps going by itself until its plan is done.
+ * When an owner-chat reply completes with plan steps still open and nothing waits on the owner (no approval card,
+ * no question, no queued message), the next turn starts by itself — at most AUTO_CONTINUE_MAX times in a row; a Stop
+ * (or an error) ends the chain at once, and the owner's next own message starts a fresh count.
+ */
+export const AUTO_CONTINUE_MAX = 20;
+export const AUTO_CONTINUE_MESSAGE = 'Continue with the next open step of your plan.';
+const autoChain = new Map<string, number>();
+const autoHalted = new Set<string>();
+/** The owner stopped this chat: no automatic continuation until the owner writes again. */
+export function haltAutoContinue(conversationId: string) { autoHalted.add(conversationId); autoChain.delete(conversationId); autoLastReminder.delete(conversationId); autoStuck.delete(conversationId); }
+/** The plan reminder the last automatic continuation was sent with, per chat (no progress since then = stop). */
+const autoLastReminder = new Map<string, string>();
+const autoStuck = new Map<string, number>();
+let autoStuckLimit = 2;
+/** Tests only: how many continuations in a row may do nothing before Auto stops (default 2). */
+export function setAutoStuckLimit(n: number) { autoStuckLimit = n; }
+/** The one gate every automatic start in a chat passes (continue, wake): nothing waits for the owner there — no queued
+ *  message, no approval pending or decided-but-not-run, no question with buttons in the last reply. False = leave it. */
+async function nothingWaitsForOwner(userId: string, c: Conversation, checkChoice = true): Promise<boolean> {
+  if (c.queued?.length) return false;
+  if (await q.one("SELECT id FROM tool_approvals WHERE user_id = ? AND session_id = ? AND status IN ('pending','approved') LIMIT 1", userId, c.id)) return false;
+  if (!checkChoice) return true;
+  const last = [...await listConversationMessages(c.id)].reverse().find((m) => m.role === 'assistant');
+  return !(last?.parts ?? []).some((p) => p.kind === 'tools' && p.calls.some((call) => call.name === 'ask_choice' && !call.isError));
+}
+export async function continueOpenPlan(userId: string, role: string, conversationId: string, runId: string, status: string): Promise<TurnStart | null> {
+  if (status !== 'complete' || role !== 'owner' || autoHalted.has(conversationId)) return null;
+  const c = await findConversation(userId, conversationId);
+  if (!c || (c.mode ?? 'auto') !== 'auto' || chatRuns.activeFor(c.id) || c.queued?.length) return null;
+  const count = autoChain.get(c.id) ?? 0;
+  if (count >= AUTO_CONTINUE_MAX) return null;
+  const user = await q.one<{ role: string; status: string }>('SELECT role, status FROM users WHERE id = ?', userId);
+  if (!user || user.status !== 'active' || user.role !== 'owner') return null;
+  if (!await nothingWaitsForOwner(userId, c, false)) return null;
+  const messages = await listConversationMessages(c.id);
+  const last = [...messages].reverse().find((m) => m.role === 'assistant');
+  if (!last || last.runId !== runId || last.status !== 'complete') return null;
+  // A question with buttons waits for the owner's answer.
+  if ((last.parts ?? []).some((p) => p.kind === 'tools' && p.calls.some((call) => call.name === 'ask_choice' && !call.isError))) return null;
+  const reminder = openPlanReminder(messages);
+  if (!reminder) return null;
+  // Two continuations in a row that did nothing: the agent is stuck, so stop and leave it to the owner.
+  // Stuck = the plan did not move AND the reply did no work (no tool call besides loading tools).
+  const worked = messages.some((m) => m.role === 'assistant' && m.runId === runId && (m.parts ?? []).some((p) => p.kind === 'tools' && p.calls.some((call) => call.name !== 'tool_load')));
+  const same = count > 0 && !worked && autoLastReminder.get(c.id) === reminder ? (autoStuck.get(c.id) ?? 0) + 1 : 0;
+  if (same >= autoStuckLimit) return null;
+  autoStuck.set(c.id, same);
+  autoLastReminder.set(c.id, reminder);
+  autoChain.set(c.id, count + 1);
+  const out = await startTurn({ userId, role: user.role, c, runId: `auto-${randomUUID()}`, message: AUTO_CONTINUE_MESSAGE + reminder, ...(c.model ? { model: c.model } : {}) });
+  if (out.code !== 202) autoChain.set(c.id, count);
+  console.log('[ChatRuns] Continue open plan', { step: count + 1, status: out.code });
+  return out;
+}
+
+/** HEARTBEAT-01 (b): card runs started by themselves, by their chat id: the chat whose Auto made the card (woken when the run is done). */
+const cardRunOrigin = new Map<string, { origin: string; cardId: string; title: string }>();
+/** At most this many cards run by themselves at once (all boards). */
+export const CARD_AUTOSTART_MAX = 3;
+/**
+ * HEARTBEAT-01 (b): a task card in a "To do" column, with an agent, made from a chat that is in Auto and never run yet,
+ * starts by itself (like the Continue button), at most CARD_AUTOSTART_MAX at once. When its run is done the chat that
+ * made it wakes (wakeParentChat). A Stop in that chat, or anything waiting for the owner there, keeps its cards waiting.
+ */
+export async function startReadyCards(): Promise<number> {
+  let free = CARD_AUTOSTART_MAX - [...cardRunOrigin.keys()].filter((chat) => chatRuns.activeFor(chat)).length;
+  if (free <= 0) return 0;
+  const rows = await q.all<{ id: string; board_id: string; owner_id: string; origin: string; title: string }>(`SELECT c.id, c.board_id, b.owner_id, c.conversation_id AS origin, c.title FROM board_cards c
+    JOIN boards b ON b.id = c.board_id AND b.archived = 0 JOIN board_columns col ON col.id = c.column_id
+    WHERE c.archived = 0 AND c.card_type = 'task' AND c.conversation_id IS NOT NULL AND lower(replace(trim(col.name), ' ', '')) = 'todo'
+      AND EXISTS (SELECT 1 FROM board_card_agents a WHERE a.card_id = c.id)
+      AND NOT EXISTS (SELECT 1 FROM board_card_chats h WHERE h.card_id = c.id AND h.conversation_id <> c.conversation_id)
+    ORDER BY c.position, c.created_at LIMIT 20`);
+  let started = 0;
+  for (const r of rows) {
+    if (free <= 0) break;
+    if ([...cardRunOrigin.values()].some((v) => v.cardId === r.id)) continue;
+    const user = await q.one<{ role: string; status: string }>('SELECT role, status FROM users WHERE id = ?', r.owner_id);
+    if (!user || user.status !== 'active' || user.role !== 'owner') continue;
+    const origin = await findConversation(r.owner_id, r.origin);
+    if (!origin || origin.archived || (origin.mode ?? 'auto') !== 'auto' || autoHalted.has(origin.id) || !await nothingWaitsForOwner(r.owner_id, origin)) continue;
+    const out = await continueCard(r.owner_id, user.role, r.board_id, r.id).catch(() => null);
+    if (!out || out.code >= 300 || !out.conversationId) continue;
+    cardRunOrigin.set(out.conversationId, { origin: origin.id, cardId: r.id, title: r.title });
+    free--; started++;
+    console.log('[ChatRuns] Card started by itself', { status: out.code });
+  }
+  return started;
+}
+
+/** HEARTBEAT-01 (a): a session started from a chat (session_start) that finished and does not continue by itself wakes
+ *  its parent chat: the note goes into the parent's running reply (Steer), or starts the parent's next turn in Auto.
+ *  It shares the parent's automatic budget (AUTO_CONTINUE_MAX) and never runs after the owner pressed Stop there. */
+export async function wakeParentChat(userId: string, role: string, conversationId: string, status: string): Promise<TurnStart | null> {
+  if (role !== 'owner' || (status !== 'complete' && status !== 'error')) return null;
+  const c = await findConversation(userId, conversationId);
+  const card = cardRunOrigin.get(conversationId);
+  const parentId = c?.parentId ?? card?.origin;
+  if (!c || !parentId || chatRuns.activeFor(c.id)) return null;
+  cardRunOrigin.delete(conversationId);
+  const p = await findConversation(userId, parentId);
+  if (!p || (p.mode ?? 'auto') !== 'auto' || autoHalted.has(p.id) || p.queued?.length) return null;
+  // Ids only: titles are written by agents and never go into an automatic turn's text.
+  const how = status === 'complete' ? 'finished' : 'stopped with an error';
+  const note = card
+    ? `The board card with id ${card.cardId}, started by itself, ${how} its run (chat id ${c.id}). Check the card and its result with the board tools, review it when it is ready, then continue your plan.`
+    : `The session with id ${c.id} ${how}. Read its result with session_read, then continue your plan.`;
+  const live = chatRuns.activeFor(p.id);
+  if (live) { live.steer(note); return null; }
+  const user = await q.one<{ role: string; status: string }>('SELECT role, status FROM users WHERE id = ?', userId);
+  if (!user || user.status !== 'active' || user.role !== 'owner') return null;
+  if (!await nothingWaitsForOwner(userId, p)) return null;
+  const count = autoChain.get(p.id) ?? 0;
+  if (count >= AUTO_CONTINUE_MAX) return null;
+  autoChain.set(p.id, count + 1);
+  const out = await startTurn({ userId, role: user.role, c: p, runId: `auto-${randomUUID()}`, message: note, ...(p.model ? { model: p.model } : {}) });
+  if (out.code !== 202) autoChain.set(p.id, count);
+  console.log('[ChatRuns] Session finished, parent chat woken', { status: out.code });
+  return out;
+}
+
 async function continueDecidedReportApprovals(owner?:string,session?:string){for(const d of await decidedReportApprovals(owner,session))await continueAfterApproval(d.approval_id).catch(()=>null);}
 let recoveryReady: Promise<unknown> | undefined;
 export async function ensureChatRecovery(){recoveryReady??=recoverChatRuns().catch(err=>{recoveryReady=undefined;throw err;});await recoveryReady;}
@@ -544,7 +754,7 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
   if (!approvalListener) {
     approvalListener = true; addApprovalDecidedListener((id) => { void continueAfterApproval(id).catch(() => null); });
     // CHAT-BUILD-01 stage 4: chats on a schedule, checked once a minute while the background is on.
-    if (backgroundEnabled()) setInterval(() => { void ensureChatRecovery().then(async()=>{await reconcileReportAttempts();await continueDecidedReportApprovals();await runDueSchedules(sendScheduled);}).catch(()=>null); void runDueCardSchedules(runScheduledCard).catch(() => 0); }, 60_000).unref();
+    if (backgroundEnabled()) setInterval(() => { void ensureChatRecovery().then(async()=>{await reconcileReportAttempts();await continueDecidedReportApprovals();await runDueSchedules(sendScheduled);}).catch(()=>null); void runDueCardSchedules(runScheduledCard).catch(() => 0); void startReadyCards().catch(() => 0); }, 60_000).unref();
   }
   fastify.addHook('preHandler', async (request, reply) => {
     const user = authenticateActiveUser(request);
@@ -636,6 +846,7 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
     const c = await findConversation(caller(request), request.params.id!);
     if (!c) return notFound(reply);
     const run = chatRuns.activeFor(c.id);
+    haltAutoContinue(c.id);
     if (run) run.requestStop();
     return { ok: true, stopped: (run ? 1 : 0) + stopDelegations(c.id) + stopCodingRuns(c.id) };
   });
@@ -734,7 +945,9 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
     const c = await findConversation(caller(request), request.params.id!);
     if (!c) return notFound(reply);
     const project = c.projectId ? await findProject(caller(request), c.projectId) : null;
-    const folder = project?.folder ?? await chatWorkspace(c.id);
+    let folder: string;
+    try { folder = project?.folder ? await workFolderFor(project.folder, c.id) : await chatWorkspace(c.id); }
+    catch (error) { return reply.code(400).send({ code: 'no_folder', error: error instanceof Error ? error.message : getTranslator('en')('server-chat.folderUnavailable') }); }
     await setPref(caller(request), `chat.code:${c.id}`, true);
     return { folder };
   });
@@ -958,6 +1171,42 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
     return p.folder ? await projectPullRequest(caller(request), await gitInfo(p.folder)) : { pr: null };
   });
 
+  // TEAM-AUTO-CARDS: one chat's Results read the folder its agents work in (its task worktree when one exists,
+  // never made here), so the branch, changes and pull request are the chat's own; else the project folder.
+  const chatWorkFolder = async (request: Req, reply: FastifyReply): Promise<string | null | undefined> => {
+    const c = await findConversation(caller(request), request.params.id!);
+    if (!c) { notFound(reply); return undefined; }
+    const p = c.projectId ? await findProject(caller(request), c.projectId) : null;
+    return p?.folder ? existingWorkFolderFor(p.folder, c.id) : null;
+  };
+  fastify.get('/api/chat/conversations/:id/git', { config: { access: 'owner' } }, async (request: Req, reply) => {
+    const folder = await chatWorkFolder(request, reply); if (folder === undefined) return reply;
+    return { git: folder ? await gitInfo(folder) : { branch: null, remote: null, dirty: null } };
+  });
+  // CHAT-BRANCHES-01: every folder this chat's agents work in — its own work folder, then the project's added folders —
+  // each with its branch, changes and pull request, so the side panel shows the branches really being worked on.
+  fastify.get('/api/chat/conversations/:id/branches', { config: { access: 'owner' } }, async (request: Req, reply) => {
+    const c = await findConversation(caller(request), request.params.id!);
+    if (!c) return notFound(reply);
+    const p = c.projectId ? await findProject(caller(request), c.projectId) : null;
+    if (!p?.folder) return { branches: [] };
+    const seen = new Set<string>(); const out: Array<{ name: string; main: boolean; git: Awaited<ReturnType<typeof gitInfo>>; pr: unknown }> = [];
+    const folders = [await existingWorkFolderFor(p.folder, c.id), ...p.folders.map((f) => f.path)].slice(0, 9);
+    for (const [i, folder] of folders.entries()) {
+      let key: string; try { key = fs.realpathSync(folder); } catch { continue; }
+      if (seen.has(key)) continue; seen.add(key);
+      const git = await gitInfo(folder).catch(() => null);
+      if (!git?.branch) continue;
+      const pr = await projectPullRequest(caller(request), git).then((r) => r.pr ?? null, () => null);
+      out.push({ name: path.basename(folder), main: i === 0, git, pr });
+    }
+    return { branches: out };
+  });
+  fastify.get('/api/chat/conversations/:id/pr', { config: { access: 'owner' } }, async (request: Req, reply) => {
+    const folder = await chatWorkFolder(request, reply); if (folder === undefined) return reply;
+    return folder ? await projectPullRequest(caller(request), await gitInfo(folder)) : { pr: null };
+  });
+
   // ---- CHAT-VOICE-01: voice messages (the owner's recording, turned into text here; the agent's spoken answer) ----
   fastify.post('/api/chat/conversations/:id/voice', { config: { access: 'owner' }, bodyLimit: Math.ceil(MAX_VOICE_BYTES / 3) * 4 + 4096 }, async (request: Req, reply) => {
     const c = await findConversation(caller(request), request.params.id!);
@@ -1042,6 +1291,24 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
       try { return await fn(folder, (request.query as Record<string, unknown>).path); } catch (err) { return paneError(reply, err); }
     });
   }
+  // TEAM-AUTO-CARDS: the same panes for one chat read the folder its agents work in (see chatWorkFolder).
+  const chatPaneFolder = async (request: Req, reply: FastifyReply) => {
+    const folder = await chatWorkFolder(request, reply);
+    if (folder === undefined) return null;
+    if (!folder) { reply.code(400).send({ error: 'This project has no folder', code: 'no_folder' }); return null; }
+    return folder;
+  };
+  fastify.get('/api/chat/conversations/:id/changes', { config: { access: 'owner' } }, async (request: Req, reply) => {
+    const folder = await chatPaneFolder(request, reply); if (!folder) return reply;
+    const c = await gitChanges(folder);
+    return c ?? { branch: null, changes: [], truncated: false, notGit: true };
+  });
+  for (const [route, fn] of [['diff', gitFileDiff], ['tree', listFolder], ['file', readFolderFile], ['pdf', readFolderPdf], ['media', readFolderMedia], ['office', readFolderOffice]] as const) {
+    fastify.get(`/api/chat/conversations/:id/${route}`, { config: { access: 'owner' } }, async (request: Req, reply) => {
+      const folder = await chatPaneFolder(request, reply); if (!folder) return reply;
+      try { return await fn(folder, (request.query as Record<string, unknown>).path); } catch (err) { return paneError(reply, err); }
+    });
+  }
 
   fastify.get('/api/chat/runs/:runId/events', async (request: Req, reply) => {
     const run = chatRuns.get(request.params.runId!);
@@ -1112,6 +1379,7 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
     const run = chatRuns.get(request.params.runId!);
     if (!run || run.userId !== caller(request)) return notFound(reply);
     await stopReplyRound(caller(request), run.id);
+    haltAutoContinue(run.sessionId);
     run.requestStop();
     // CHAT-BUILD-01: Stop also reaches the agents this conversation delegated work to.
     const delegated = stopDelegations(run.sessionId);

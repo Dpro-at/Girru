@@ -86,6 +86,9 @@ jobs:
         run: |
           node packages/core-ui/scripts/build.cjs
           node packages/core-ui/scripts/build.cjs --candidate --live-entry
+      # Translation gate: language files are valid and no new text people see is written in the code.
+      - name: Translation check
+        run: node scripts/i18n/check.cjs --ci
       - name: Type-check
         run: |
           node --test scripts/dependency-snapshot.test.cjs scripts/audit-gate.test.cjs

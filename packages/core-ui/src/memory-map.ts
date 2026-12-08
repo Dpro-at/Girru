@@ -11,10 +11,14 @@ import { Store, codeOf } from './memory-store';
 import type { Requester } from './memory-store';
 import { ENTITY_KINDS, queryString } from './memory-pages-contract.js';
 import type { AgentView, EntityDetail, EntityKind, GraphCluster, GraphEntity, GraphLink, GraphSync, MemoryDetail, TopicPreview } from './memory-pages-contract.js';
+import { tr } from './i18n';
 
 export const MAX_NODES = 150;
 export const KIND_COLOR: Record<EntityKind, string> = { person: '#F0C27A', project: '#4A84FE', topic: '#8FD6B0', agent: '#C79BFF', decision: '#F29BB0', place: '#7FD3E6', task: '#B8C2D6' };
-export const KIND_PLURAL: Record<EntityKind, string> = { person: 'People', project: 'Projects', topic: 'Topics', decision: 'Decisions', agent: 'Agents', place: 'Places', task: 'Tasks' };
+export const KIND_PLURAL: Record<EntityKind, string> = {
+  get person() { return tr('memory-map-text.kindPeople'); }, get project() { return tr('memory-map-text.kindProjects'); }, get topic() { return tr('memory-map-text.kindTopics'); }, get decision() { return tr('memory-map-text.kindDecisions'); },
+  get agent() { return tr('memory-map-text.kindAgents'); }, get place() { return tr('memory-map-text.kindPlaces'); }, get task() { return tr('memory-map-text.kindTasks'); },
+};
 export type MapState = Readonly<{
   phase: 'idle' | 'loading' | 'ready' | 'error'; notice?: string; busy: boolean;
   entities: readonly GraphEntity[]; links: readonly GraphLink[];
@@ -80,7 +84,7 @@ export class MemoryMapController extends Store<MapState> {
         this.read<{ links: GraphLink[] }>('/api/memory/graph/links?status=pending&limit=500'),
       ]);
       if (t !== this.#ticket) return;
-      if (e.status !== 200) { this.publish({ phase: 'error', notice: e.status === 401 || e.status === 403 ? 'Only the owner can open the map.' : 'The map could not be loaded.' }); return; }
+      if (e.status !== 200) { this.publish({ phase: 'error', notice: e.status === 401 || e.status === 403 ? tr('memory-map-text.onlyOwner') : tr('memory-map-text.notLoaded') }); return; }
       let entities = (e.body as { entities: GraphEntity[] }).entities.slice(0, MAX_NODES);
       let links = [...(active?.links ?? []), ...(pending?.links ?? [])];
       let agentView: AgentView | null = null;
@@ -94,7 +98,7 @@ export class MemoryMapController extends Store<MapState> {
       this.relayout();
       const sel = this.getSnapshot().selected;
       if (sel && entities.some(x => x.id === sel)) void this.select(sel);
-    } catch { this.publish({ phase: 'error', notice: 'The map could not be loaded (no connection).' }); }
+    } catch { this.publish({ phase: 'error', notice: tr('memory-map-text.notLoadedOffline') }); }
   }
 
   /** The nodes on screen: the chosen kinds; around the selected node only its 1–2 links deep. */
@@ -139,7 +143,7 @@ export class MemoryMapController extends Store<MapState> {
     try {
       const r = await this.req('GET', `/api/memory/graph/entities/${encodeURIComponent(id)}`);
       if (this.getSnapshot().selected !== id) return;
-      this.publish(r.status === 200 ? { detail: r.body as EntityDetail } : { detail: null, notice: 'This node is no longer in the map.' });
+      this.publish(r.status === 200 ? { detail: r.body as EntityDetail } : { detail: null, notice: tr('memory-map-text.nodeGone') });
     } catch { /* the panel stays empty */ }
   }
 
@@ -148,9 +152,9 @@ export class MemoryMapController extends Store<MapState> {
     this.publish({ busy: true, notice: undefined });
     try {
       const r = await this.req('POST', `/api/memory/graph/links/${encodeURIComponent(id)}/${action}`);
-      this.publish({ busy: false, ...(r.status === 200 ? {} : { notice: 'The link was not changed.' }) });
+      this.publish({ busy: false, ...(r.status === 200 ? {} : { notice: tr('memory-map-text.linkNotChanged') }) });
       if (r.status === 200) await this.load();
-    } catch { this.publish({ busy: false, notice: 'The link was not changed (no connection).' }); }
+    } catch { this.publish({ busy: false, notice: tr('memory-map-text.linkNotChangedOffline') }); }
   }
 
   // ---- board M14: waiting links, clusters → topics, rebuild; board M4: as one agent sees it ----
@@ -182,7 +186,9 @@ export class MemoryMapController extends Store<MapState> {
     for (const id of ids) {
       try { const r = await this.req('POST', `/api/memory/graph/links/${encodeURIComponent(id)}/${action}`); if (r.status === 200) done++; } catch { /* counted below */ }
     }
-    this.publish({ busy: false, checkedLinks: [], result: `${done} ${done === 1 ? 'link' : 'links'} ${action === 'approve' ? 'approved' : 'rejected'}${done < ids.length ? `; ${ids.length - done} could not be changed` : ''}.` });
+    this.publish({ busy: false, checkedLinks: [], result: done < ids.length
+      ? (action === 'approve' ? tr('memory-map-text.linksApprovedPartly', { count: done, failed: String(ids.length - done) }) : tr('memory-map-text.linksRejectedPartly', { count: done, failed: String(ids.length - done) }))
+      : (action === 'approve' ? tr('memory-map-text.linksApproved', { count: done }) : tr('memory-map-text.linksRejected', { count: done })) });
     await this.load();
   }
   showOnMap(entityId: string) { this.publish({ view: 'map' }); void this.select(entityId); }
@@ -194,8 +200,8 @@ export class MemoryMapController extends Store<MapState> {
     this.publish({ busy: true, notice: undefined, result: undefined, topic: null });
     try {
       const r = await this.req('POST', `/api/memory/graph/clusters/${clusterId}/topic-preview`, key ? { topicKey: key } : {});
-      this.publish({ busy: false, ...(r.status === 200 ? { topic: (r.body as { preview: TopicPreview }).preview } : { notice: codeOf(r) === 'not_found' ? 'This group changed; it is no longer suggested.' : 'Use a topic key of small letters, digits, dots or dashes.' }) });
-    } catch { this.publish({ busy: false, notice: 'The preview could not be made (no connection).' }); }
+      this.publish({ busy: false, ...(r.status === 200 ? { topic: (r.body as { preview: TopicPreview }).preview } : { notice: codeOf(r) === 'not_found' ? tr('memory-map-text.groupChanged') : tr('memory-map-text.badTopicKey') }) });
+    } catch { this.publish({ busy: false, notice: tr('memory-map-text.previewOffline') }); }
   }
   /** Gives the previewed memory the topic key (a new version); stops when anything changed since the preview. */
   async makeTopic() {
@@ -204,30 +210,30 @@ export class MemoryMapController extends Store<MapState> {
     this.publish({ busy: true, notice: undefined });
     try {
       const r = await this.req('POST', `/api/memory/graph/clusters/${p.cluster.id}/topic`, { topicKey: p.topicKey, expectedPreviewHash: p.previewHash, confirm: true });
-      if (r.status !== 200) { const code = codeOf(r); this.publish({ busy: false, topic: null, notice: code === 'stale' ? 'The group changed since the preview. Preview it again.' : code === 'key_taken' ? 'Another memory of this drawer already has that key.' : 'The topic was not made.' }); return; }
-      this.publish({ busy: false, topic: null, result: `“${p.topicKey}” is now a topic: later saves on it update one memory with its history.` });
+      if (r.status !== 200) { const code = codeOf(r); this.publish({ busy: false, topic: null, notice: code === 'stale' ? tr('memory-map-text.stale') : code === 'key_taken' ? tr('memory-map-text.keyTaken') : tr('memory-map-text.topicNotMade') }); return; }
+      this.publish({ busy: false, topic: null, result: tr('memory-map-text.nowTopic', { topicKey: p.topicKey }) });
       await this.loadReview();
-    } catch { this.publish({ busy: false, notice: 'The topic was not made (no connection).' }); }
+    } catch { this.publish({ busy: false, notice: tr('memory-map-text.topicNotMadeOffline') }); }
   }
   cancelTopic() { this.publish({ topic: null }); }
   async dismiss(clusterId: string) {
     this.publish({ busy: true, notice: undefined, result: undefined });
     try {
       const r = await this.req('POST', `/api/memory/graph/clusters/${clusterId}/dismiss`);
-      if (r.status !== 200) { this.publish({ busy: false, notice: 'That did not work.' }); return; }
-      this.publish({ busy: false, clusters: (this.getSnapshot().clusters ?? []).filter(c => c.id !== clusterId), topic: null, result: 'Not a topic: it is not suggested again until it changes.' });
-    } catch { this.publish({ busy: false, notice: 'That did not work (no connection).' }); }
+      if (r.status !== 200) { this.publish({ busy: false, notice: tr('memory-map-text.didNotWork') }); return; }
+      this.publish({ busy: false, clusters: (this.getSnapshot().clusters ?? []).filter(c => c.id !== clusterId), topic: null, result: tr('memory-map-text.notATopic') });
+    } catch { this.publish({ busy: false, notice: tr('memory-map-text.didNotWorkOffline') }); }
   }
   /** Rebuild map: index memories without a current map entry and remove leftovers. */
   async rebuild() {
     this.publish({ busy: true, notice: undefined, result: undefined });
     try {
       const r = await this.req('POST', '/api/memory/graph/sync', {});
-      if (r.status !== 200) { this.publish({ busy: false, notice: 'The map was not rebuilt.' }); return; }
+      if (r.status !== 200) { this.publish({ busy: false, notice: tr('memory-map-text.notRebuilt') }); return; }
       const x = r.body as GraphSync;
-      this.publish({ busy: false, result: `Map rebuilt: ${x.indexed} memories read, ${x.pruned.links + x.pruned.entities} leftovers removed.` });
+      this.publish({ busy: false, result: tr('memory-map-text.rebuilt', { indexed: x.indexed, removed: x.pruned.links + x.pruned.entities }) });
       await this.load();
-    } catch { this.publish({ busy: false, notice: 'The map was not rebuilt (no connection).' }); }
+    } catch { this.publish({ busy: false, notice: tr('memory-map-text.notRebuiltOffline') }); }
   }
 }
 

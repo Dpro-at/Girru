@@ -1,6 +1,7 @@
 import {useEffect, useState} from 'react';
 import type {SessionClient} from './session';
 import type {UiIconName} from './ui-icons';
+import {tr} from './i18n';
 
 /** CP9c: Girru picks a computer's picture from its system; the owner may change the picture and the name shown here. */
 export const COMPUTER_ICONS: ReadonlyArray<{key: ComputerIconKey; name: string; icon: UiIconName}> = [
@@ -8,10 +9,10 @@ export const COMPUTER_ICONS: ReadonlyArray<{key: ComputerIconKey; name: string; 
   {key: 'imac', name: 'iMac', icon: 'pc-imac'},
   {key: 'mac-mini', name: 'Mac mini', icon: 'pc-mini'},
   {key: 'mac-studio', name: 'Mac Studio', icon: 'pc-studio'},
-  {key: 'windows-laptop', name: 'Windows laptop', icon: 'pc-winlaptop'},
+  {key: 'windows-laptop', get name() { return tr('computer-look-text.windowsLaptop'); }, icon: 'pc-winlaptop'},
   {key: 'windows-pc', name: 'Windows PC', icon: 'pc-tower'},
   {key: 'linux', name: 'Linux', icon: 'pc-linux'},
-  {key: 'other', name: 'Other', icon: 'pc-other'},
+  {key: 'other', get name() { return tr('computer-look-text.other'); }, icon: 'pc-other'},
 ];
 export type ComputerIconKey = 'macbook' | 'imac' | 'mac-mini' | 'mac-studio' | 'windows-laptop' | 'windows-pc' | 'linux' | 'other';
 export type ComputerGroup = {id: string; name: string; members: string[]};

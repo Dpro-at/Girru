@@ -18,11 +18,41 @@ import { repositories } from '../../repositories/index.js';
 import { toolMemoryActor } from '../../repositories/actor.js';
 import { isUserConversation, linkAgentProposal } from '../../services/chat-memory.js';
 import { redactImportText } from '../../memory/import/redact.js';
+import { sql } from '../../repositories/sql-steps.js';
+import { projectStep } from '../../memory/scopes/store.js';
 
 import { AGENT_SELF_IMPORTANCE } from '../../memory/learning.js';
 /** Metadata keys only the owner or the system sets (pinning, origin). */
 const RESERVED_METADATA = new Set(['pinned', 'pin', 'source', 'learned', 'origin', 'owner', 'importance']);
 import { DrawerInputError, defaultDrawerForType, parseDrawerId, sameDrawer, type DrawerRef } from '../../memory/drawers.js';
+
+/** The drawers open for this turn, for an error the model can act on (ids only, nothing from other drawers). */
+export function openDrawersText(open: readonly DrawerRef[], writable?: (d: DrawerRef) => boolean): string {
+  return open.length ? `Open drawers: ${open.map((d) => `"${drawerId(d)}"${writable && !writable(d) ? ' (read-only)' : ''}`).join(', ')}.` : 'No memory drawer is open for this conversation.';
+}
+/** The name of the one open project drawer (the owner's own project), or null. */
+async function openProjectName(ownerId: string | undefined, open: readonly DrawerRef[]): Promise<string | null> {
+  const projects = open.filter((d) => d.kind === 'project' && d.key);
+  if (!ownerId || projects.length !== 1) return null;
+  const p = await sql().read(projectStep(ownerId, projects[0].key!)).catch(() => null);
+  return p?.name ?? null;
+}
+const slug = (s: string) => s.normalize('NFKC').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+/**
+ * "project", "project:" or the project's name/slug ("My App", "project:My App")
+ * names the project drawer when exactly one is open for this turn. Only an open
+ * drawer is ever returned, so this never widens access.
+ */
+export function projectAlias(value: unknown, open: readonly DrawerRef[], projectName?: string | null): DrawerRef | null {
+  if (typeof value !== 'string') return null;
+  const projects = open.filter((d) => d.kind === 'project' && d.key);
+  if (projects.length !== 1) return null;
+  const raw = value.trim().replace(/^project\s*:\s*/i, '');
+  const named = value.trim().toLowerCase();
+  if (named === 'project' || named === 'project:' || named === 'the project') return projects[0];
+  const want = slug(raw);
+  return want && (want === projects[0].key || want === slug(projects[0].key!) || (!!projectName && want === slug(projectName))) ? projects[0] : null;
+}
 
 interface MemorySaveParams {
   /** The information to remember */
@@ -159,19 +189,27 @@ export const memorySaveTool: Tool = {
       const open = actor.drawers ?? [];
       let drawer: DrawerRef = defaultDrawerForType(params.type || 'conversation');
       if (params.drawer !== undefined && params.drawer !== null && params.drawer !== '') {
+        let direct: DrawerRef | null = null;
         try {
-          drawer = parseDrawerId(params.drawer);
+          direct = parseDrawerId(params.drawer);
         } catch (err) {
-          if (err instanceof DrawerInputError) throw new Error('Invalid drawer');
-          throw err;
+          if (!(err instanceof DrawerInputError)) throw err;
+        }
+        if (direct && open.some((d) => sameDrawer(d, direct!))) drawer = direct;
+        else {
+          // "project" (or the project's own name) means the one project drawer open for this turn.
+          const alias = projectAlias(params.drawer, open) ?? projectAlias(params.drawer, open, await openProjectName(actor.userId, open));
+          if (alias) drawer = alias;
+          else if (direct) drawer = direct;
+          else throw new Error(`Invalid drawer. ${openDrawersText(open, (d) => drawerWritable(actor, d))}`);
         }
       }
       if (!open.some((d) => sameDrawer(d, drawer))) {
-        throw new Error('That memory drawer is not open for this conversation');
+        throw new Error(`That memory drawer is not open for this conversation. ${openDrawersText(open, (d) => drawerWritable(actor, d))}`);
       }
       // CORE-PERMS-01: the owner may make a drawer read-only for this agent.
       if (!drawerWritable(actor, drawer)) {
-        throw new Error('This agent may not write to that memory drawer');
+        throw new Error(`This agent may not write to that memory drawer. ${openDrawersText(open, (d) => drawerWritable(actor, d))}`);
       }
 
       // Validate importance

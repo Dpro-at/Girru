@@ -1,0 +1,18 @@
+{
+  "memoryNotFound": "Memory not found",
+  "invalidMemoryCursor": "Invalid memory cursor",
+  "titleIsRequiredUpTo": "title is required (up to 500 characters)",
+  "typeAndContentAreRequired": "type and content are required",
+  "invalidMemoryType": "Invalid memory type",
+  "invalidContent": "Invalid content",
+  "importanceMustBe110": "importance must be 1-10",
+  "invalidMetadata": "Invalid metadata",
+  "expectedversionMustBeAWhole": "expectedVersion must be a whole number",
+  "queryIsRequired": "query is required",
+  "invalidDrawerScope": "Invalid drawer scope",
+  "agentNotFound": "Agent not found",
+  "textIsRequired": "text is required",
+  "memoryidAndTargetlayerAreRequired": "memoryId and targetLayer are required",
+  "failedToPromoteMemoryTo": "Failed to promote memory to {targetLayer} layer",
+  "memoryidAndImportancescoreAreRequired": "memoryId and importanceScore are required"
+}

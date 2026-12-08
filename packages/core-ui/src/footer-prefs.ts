@@ -2,13 +2,14 @@ import type {SessionClient} from './session';
 import type {UiIconName} from './ui-icons';
 import {DEFAULT_FOOTER,FOOTER_PATH,footerPrefs} from './footer-contract.js';
 import type {FooterSectionId,FooterValue} from './footer-contract.js';
+import { tr } from './i18n';
 
 export type FooterSection=FooterSectionId;
 export type FooterPrefs=FooterValue;
 type State=Readonly<{prefs:FooterPrefs;undo:FooterPrefs|null;notice:string}>;
 
 /** One name and icon per section, the same in the footer, its menu and Settings. */
-export const footerSections:Record<FooterSection,{label:string;icon:UiIconName}>={chat:{label:'Chat',icon:'message'},agents:{label:'Agents',icon:'users'},library:{label:'Library',icon:'book'},board:{label:'Board',icon:'board'},runs:{label:'Runs',icon:'play'},reports:{label:'Reports',icon:'chart'},memory:{label:'Memory',icon:'database'},approvals:{label:'Approvals',icon:'shield'},store:{label:'App Store',icon:'store'},computers:{label:'Computers',icon:'screen'},marketing:{label:'Marketing',icon:'send'},security:{label:'Security',icon:'lock'},genvr:{label:'GenVR',icon:'box'},terminal:{label:'Terminal',icon:'terminal'},code:{label:'Code',icon:'code'},browser:{label:'Browser',icon:'globe'},skills:{label:'Skills',icon:'star'},personalities:{label:'Personalities',icon:'smile'},specialties:{label:'Specialties',icon:'layers'}};
+export const footerSections:Record<FooterSection,{label:string;icon:UiIconName}>={chat:{get label() { return tr('footer.chat'); },icon:'message'},agents:{get label() { return tr('footer.agents'); },icon:'users'},library:{get label() { return tr('footer.library'); },icon:'book'},board:{get label() { return tr('footer.board'); },icon:'board'},runs:{get label() { return tr('footer.runs'); },icon:'play'},reports:{get label() { return tr('footer.reports'); },icon:'chart'},memory:{get label() { return tr('footer.memory'); },icon:'database'},approvals:{get label() { return tr('footer.approvals'); },icon:'shield'},store:{get label() { return tr('footer.appStore'); },icon:'store'},computers:{get label() { return tr('footer.computers'); },icon:'screen'},marketing:{get label() { return tr('footer.marketing'); },icon:'send'},security:{get label() { return tr('footer.security'); },icon:'lock'},genvr:{label:'GenVR',icon:'box'},terminal:{get label() { return tr('footer.terminal'); },icon:'terminal'},code:{get label() { return tr('footer.code'); },icon:'code'},browser:{get label() { return tr('footer.browser'); },icon:'globe'},skills:{get label() { return tr('footer.skills'); },icon:'star'},personalities:{get label() { return tr('footer.personalities'); },icon:'smile'},specialties:{get label() { return tr('footer.specialties'); },icon:'layers'}};
 export const usualFooter=():FooterPrefs=>footerPrefs(DEFAULT_FOOTER) as FooterPrefs;
 
 /**
@@ -30,12 +31,12 @@ export class FooterController{
   const before=this.#state.prefs,seq=++this.#seq;
   this.#publish({prefs:footerPrefs({...before,...change}) as FooterPrefs,undo:before,notice});
   try{const r=await this.client.request({method:'PUT',path:FOOTER_PATH,body:change} as never);if(r.status!==200)throw Error();if(seq===this.#seq)this.#publish({prefs:(r.body as {footer:FooterPrefs}).footer});}
-  catch{if(seq===this.#seq)this.#publish({prefs:before,undo:null,notice:'The footer change was not saved.'});}
+  catch{if(seq===this.#seq)this.#publish({prefs:before,undo:null,notice:tr('footer.theFooterChangeWasNotSaved')});}
  }
- toggle(id:FooterSection){const {hidden}=this.#state.prefs,on=hidden.includes(id);void this.change({hidden:on?hidden.filter(x=>x!==id):[...hidden,id]},`${footerSections[id].label} ${on?'shown':'hidden'}`);}
- move(id:FooterSection,before:FooterSection|null){if(id===before)return;const order=this.#state.prefs.order.filter(x=>x!==id),at=before?order.indexOf(before):order.length;order.splice(at<0?order.length:at,0,id);void this.change({order},`${footerSections[id].label} moved`);}
- restore(){const u=usualFooter();void this.change({order:u.order,hidden:u.hidden,iconsOnly:u.iconsOnly,approvalsWhenWaiting:u.approvalsWhenWaiting},'The usual footer is back');}
- undo(){const u=this.#state.undo;if(!u)return;void this.change({order:u.order,hidden:u.hidden,iconsOnly:u.iconsOnly,approvalsWhenWaiting:u.approvalsWhenWaiting},'Undone').then(()=>this.#publish({undo:null}));}
+ toggle(id:FooterSection){const {hidden}=this.#state.prefs,on=hidden.includes(id);void this.change({hidden:on?hidden.filter(x=>x!==id):[...hidden,id]},on?tr('footer.sectionShown',{label:footerSections[id].label}):tr('footer.sectionHidden',{label:footerSections[id].label}));}
+ move(id:FooterSection,before:FooterSection|null){if(id===before)return;const order=this.#state.prefs.order.filter(x=>x!==id),at=before?order.indexOf(before):order.length;order.splice(at<0?order.length:at,0,id);void this.change({order},tr('footer.sectionMoved',{label:footerSections[id].label}));}
+ restore(){const u=usualFooter();void this.change({order:u.order,hidden:u.hidden,iconsOnly:u.iconsOnly,approvalsWhenWaiting:u.approvalsWhenWaiting},tr('footer.theUsualFooterIsBack'));}
+ undo(){const u=this.#state.undo;if(!u)return;void this.change({order:u.order,hidden:u.hidden,iconsOnly:u.iconsOnly,approvalsWhenWaiting:u.approvalsWhenWaiting},tr('footer.undone')).then(()=>this.#publish({undo:null}));}
  clearNotice(){if(this.#state.notice)this.#publish({notice:''});}
 }
 

@@ -77,7 +77,7 @@ export async function changeMeetingAttendance(owner: string, id: string, raw: un
     after.add(coordinator);
     if (after.size>5000) bad('A meeting supports at most 5000 participants');
     const live=chatRuns.activeFor(row.conversation_id);
-    if(live?.agentId && !after.has(live.agentId)){live.requestStop();stopDelegations(row.conversation_id);}
+    if(live?.agentId && !after.has(live.agentId)){live.requestStop('the meeting (the agent left it)');stopDelegations(row.conversation_id);}
     yield* run("UPDATE chat_reply_rounds SET state='paused' WHERE owner_id=? AND session_id=? AND state='active'",owner,row.conversation_id);
     let position = before.reduce((max,p)=>Math.max(max,Number(p.position)), -1)+1;
     for (const person of after) if (!before.some(p=>p.agent_id===person)) yield* run('INSERT INTO meeting_participants(meeting_id,agent_id,position,attending) VALUES(?,?,?,1)',id,person,position++);
@@ -97,7 +97,7 @@ export async function changeMeetingAttendance(owner: string, id: string, raw: un
   },{immediate:true});
   if(!result.replayed){
     const active=chatRuns.activeFor(result.session);
-    if(active){await stopReplyRound(owner,active.id);if(active.agentId && !await q.one('SELECT agent_id FROM meeting_participants WHERE meeting_id=? AND agent_id=? AND attending=1',id,active.agentId) && active.agentId!==result.coordinator){active.requestStop();stopDelegations(result.session);}}
+    if(active){await stopReplyRound(owner,active.id);if(active.agentId && !await q.one('SELECT agent_id FROM meeting_participants WHERE meeting_id=? AND agent_id=? AND attending=1',id,active.agentId) && active.agentId!==result.coordinator){active.requestStop('the meeting (the agent left it)');stopDelegations(result.session);}}
   }
   // MEETING-JOIN-01: who was present before (Undo puts exactly them back) and who changed (the People panel and the agent's card name them).
   return{meeting:await getMeeting(owner,id),joined:Number(result.receipt.joined),left:Number(result.receipt.left_count),present:Number(result.receipt.present),replayed:result.replayed,previous:result.previous??[],joinedIds:result.joinedIds??[],leftIds:result.leftIds??[]};

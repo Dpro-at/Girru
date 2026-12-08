@@ -4653,6 +4653,17 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .app-shell .task-step-detail { flex-basis:100%; margin-inline-start:22px; color:var(--text-3); font-size:11.5px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
 .app-shell .task-running { display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:8px; background:var(--row-hover); }
 .app-shell .task-running > span { flex:1; min-inline-size:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.app-shell .task-running > svg { flex:none; color:var(--text-3); }
+/* CHAT-BG-01 (CH15): "3 finished · 1 failed" under Running now; opens Runs filtered to this chat. */
+.app-shell .tasks-ended { align-self:flex-start; padding:4px 8px; font-size:12px; color:var(--text-3); }
+.app-shell .tasks-ended-failed { color:var(--warning, #E0A36B); }
+/* MEM-SIDE-01 (CH15): memory work of this chat. */
+.app-shell .tasks-group > svg { margin-inline-end:6px; vertical-align:-2px; color:var(--text-3); }
+.app-shell .task-memory { display:flex; align-items:center; gap:8px; margin:0; padding:4px 8px; font-size:12.5px; color:var(--text-2); }
+.app-shell .task-memory > span { flex:1; min-inline-size:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+/* CHAT-AUTO-LINE-01 (CH15): a turn Girru started by itself, a quiet centred line between thin rules. */
+.app-shell .moment-line.auto-line { justify-content:center; flex-wrap:nowrap; gap:8px; margin:10px 0; }
+.app-shell .moment-line.auto-line::before, .app-shell .moment-line.auto-line::after { content:""; flex:1; block-size:1px; background:var(--border); }
 .app-shell .tasks-empty { display:flex; flex-direction:column; align-items:center; gap:8px; padding:28px 10px; text-align:center; color:var(--text-3); }
 .app-shell .tasks-empty p { margin:0; color:var(--text); font-size:13px; }
 
@@ -4749,3 +4760,13 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .agent-face-pic[data-crop=body] > img { transform:scale(1.9); transform-origin:50% 6%; }
 .agent-face[data-active] { box-shadow:0 0 0 2px var(--surface), 0 0 0 3.5px var(--accent); }
 .agent-face-live > .avatar-face { position:absolute !important; inset:0; inline-size:auto !important; block-size:auto !important; border-radius:50%; }
+/* INSTR-01: a small app tile per coding app home file. */
+.app-shell .rules-app-tile { inline-size:18px; block-size:18px; border-radius:5px; display:inline-grid; place-items:center; font-size:10px; font-weight:700; color:#fff; background:var(--text-3); flex:none; }
+.app-shell .rules-app-tile[data-app="claude-code"] { background:#d97757; }
+.app-shell .rules-app-tile[data-app="codex"] { background:#10a37f; }
+.app-shell .rules-app-tile[data-app="gemini"] { background:#4285f4; }
+/* Board MS: a coding app's picture (letter tile in the app's colour). */
+.coding-app-tile { border-radius:5px; display:inline-grid; place-items:center; font-weight:700; color:#fff; flex:none; line-height:1; letter-spacing:-0.02em; }
+.dk-came-from + .dk-where { margin-top: 4px; border-top: 0; padding-top: 0; }
+.dk-came-file { overflow-wrap: anywhere; font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; }
+.disc-kind.disc-kind-app { padding:0; background:none; }

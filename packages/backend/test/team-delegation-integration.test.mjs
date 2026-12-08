@@ -63,7 +63,7 @@ test('real registry requires owner approval before delegation; no model request 
 });
 test('primary owner discovers configured team and direct execution exercises the child runtime with intersected grants', async () => {
   const roster = await teamListTool.execute({}, context);
-  assert.ok(JSON.parse(roster.content[0].text).some(a => a.id === 'specialist' && a.model === 'synthetic-model'));
+  assert.ok(JSON.parse(roster.content[0].text).agents.some(a => a.id === 'specialist' && a.model === 'synthetic-model'));
   const result = await teamDelegateTool.execute({ agent_id: 'specialist', request: 'Inspect synthetic evidence.' }, context);
   assert.equal(result.error, undefined); assert.equal(result.details.status, 'answered');
   assert.match(result.content[0].text, /Synthetic delegated findings/); assert.equal(requests.length, 2);

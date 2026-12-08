@@ -36,6 +36,7 @@ import { spawn as nodeSpawn, spawnSync } from 'child_process';
 import type { InstallPaths } from './install-root.js';
 import { lockFilePath, lockIsLive, readLock, realProcessOps, stopRunning, type ProcessOps, type SpawnFn } from './runtime.js';
 import { SECRETS_FILE_NAME } from './secrets-file.js';
+import { cliText } from './text.js';
 
 export const BACKUPS_DIR_NAME = 'backups';
 export const INSTANCE_FILE_NAME = 'instance.json';
@@ -326,15 +327,15 @@ export function backendTaskRunner(paths: InstallPaths, logFile: string, opts: { 
     const child = spawn(opts.nodePath ?? process.execPath, args, { cwd: paths.backendDir, env, stdio: ['ignore', 'pipe', 'pipe'] });
     const timer = setTimeout(() => {
       try { child.kill('SIGKILL'); } catch { /* gone */ }
-      finish({ ok: false, reason: `${task} timed out` });
+      finish({ ok: false, reason: cliText('cli.timedOut', { task: String(task) }) });
     }, opts.timeoutMs ?? 5 * 60_000);
     child.stdout?.on('data', (b: Buffer) => { stdout += b.toString(); try { fs.writeSync(fd, b); } catch { /* closed */ } });
     child.stderr?.on('data', (b: Buffer) => { try { fs.writeSync(fd, b); } catch { /* closed */ } });
-    child.on('error', (err) => finish({ ok: false, reason: `${task} could not start (${err.message})` }));
+    child.on('error', (err) => finish({ ok: false, reason: cliText('cli.couldNotStart', { task: String(task), message: String(err.message) }) }));
     child.on('close', (code) => {
       const result = parseTaskResult(stdout);
       if (code === 0 && result?.ok === true) finish({ ok: true, result });
-      else finish({ ok: false, result: result ?? undefined, reason: `${task} failed (exit ${code})` });
+      else finish({ ok: false, result: result ?? undefined, reason: cliText('cli.taskFailedExit', { task: String(task), code: String(code) }) });
     });
   });
 }
@@ -407,7 +408,7 @@ export async function runUpdate(options: UpdateOptions, deps: UpdateDeps): Promi
     if (stopped.state !== 'stopped' && stopped.state !== 'stale' && stopped.state !== 'not-running') {
       return refuse(`Girru (pid ${stopped.pid}) did not stop in time.`);
     }
-    log('Stopped the running Girru.');
+    log(cliText('cli.stoppedTheRunningGirru'));
   }
 
   // 3. clean tracked files
@@ -425,7 +426,7 @@ export async function runUpdate(options: UpdateOptions, deps: UpdateDeps): Promi
   const ref = options.to ?? '@{upstream}';
   if (ref.startsWith('-') || /[\s\u0000-\u001f]/.test(ref)) return refuse('Invalid --to ref.');
   if (options.fetch) {
-    log('Fetching from the remote (--fetch)...');
+    log(cliText('cli.fetchingFromTheRemoteFetch'));
     const f = git(['fetch', '--quiet']);
     if (f.code !== 0) return refuse('git fetch failed.');
   }
@@ -437,7 +438,7 @@ export async function runUpdate(options: UpdateOptions, deps: UpdateDeps): Promi
   }
   const toSha = target.stdout;
   if (toSha === fromSha) {
-    log(`Already up to date (${short(fromSha)}).`);
+    log(cliText('cli.alreadyUpToDate', { short: String(short(fromSha)) }));
     return { state: 'up-to-date', code: 0, from: fromSha, to: toSha };
   }
   if (git(['merge-base', '--is-ancestor', fromSha, toSha]).code !== 0) {
@@ -459,7 +460,7 @@ export async function runUpdate(options: UpdateOptions, deps: UpdateDeps): Promi
   } catch (err: any) {
     return { ...refuse(`Backup failed (${String(err?.message ?? err).slice(0, 200)}); nothing was changed.`), backupDir };
   }
-  log(`Backup: ${manifest.databases.length} database(s), ${manifest.files.length} private file(s) -> ${backupDir}`);
+  log(cliText('cli.backupDatabaseSPrivateFile', { length: String(manifest.databases.length), length2: String(manifest.files.length), backupDir: String(backupDir) }));
   const logFile = path.join(backupDir, 'update.log');
   const runTask = (deps.taskRunner ?? ((lf: string) => backendTaskRunner(paths, lf)))(logFile);
 
@@ -472,25 +473,25 @@ export async function runUpdate(options: UpdateOptions, deps: UpdateDeps): Promi
 
   if (!failure) {
     const changedDeps = git(['diff', '--name-only', fromSha, toSha]).stdout.split('\n').filter((f) => DEP_FILE.test(f));
-    if (changedDeps.length) log(`Note: ${changedDeps.length} dependency file(s) changed; install packages before starting if the migration fails on a missing module.`);
-    log(`Checked out ${short(toSha)} (was ${short(fromSha)}). Running migrations...`);
+    if (changedDeps.length) log(cliText('cli.noteDependencyFileSChanged', { length: String(changedDeps.length) }));
+    log(cliText('cli.checkedOutWasRunningMigrations', { short: String(short(toSha)), short2: String(short(fromSha)) }));
     const m = await runTask('migrate');
     if (!m.ok) failure = m.reason ?? 'migration failed';
-    else log(`Migrations ok (${Number(m.result?.appliedMigrations ?? 0)} applied in total).`);
+    else log(cliText('cli.migrationsOkAppliedInTotal', { Number: String(Number(m.result?.appliedMigrations ?? 0)) }));
   }
   if (!failure) {
     const h = await runTask('health');
     if (!h.ok) failure = h.reason ?? 'health check failed';
-    else log('Health check ok.');
+    else log(cliText('cli.healthCheckOk'));
   }
 
   if (!failure) {
-    log(`Updated ${short(fromSha)} -> ${short(toSha)}. Backup kept at ${backupDir}`);
-    log('Rebuild before a production start (or use "agent-player start --dev"), then run "agent-player start".');
+    log(cliText('cli.updatedBackupKeptAt', { short: String(short(fromSha)), short2: String(short(toSha)), backupDir: String(backupDir) }));
+    log(cliText('cli.rebuildBeforeAProductionStart'));
     return { state: 'updated', code: 0, from: fromSha, to: toSha, backupDir, databases: manifest.databases.length };
   }
 
-  log(`Update failed: ${failure}. Rolling back (details: ${logFile})...`);
+  log(cliText('cli.updateFailedRollingBackDetails', { failure: String(failure), logFile: String(logFile) }));
   const problems: string[] = [];
   if (moved || git(['rev-parse', 'HEAD']).stdout !== fromSha) {
     const back = branch ? git(['checkout', '--quiet', '-B', branch, fromSha]) : git(['checkout', '--quiet', '--detach', fromSha]);
@@ -498,14 +499,14 @@ export async function runUpdate(options: UpdateOptions, deps: UpdateDeps): Promi
   }
   try {
     const r = restoreBackup(Database, paths, backupDir, manifest);
-    log(`Restored ${r.databases} database(s) and ${r.files} private file(s)${r.movedAside ? `; ${r.movedAside} new file(s) moved into the backup folder` : ''}.`);
+    log(cliText('cli.restoredDatabaseSAndPrivate', { databases: String(r.databases), files: String(r.files), value: String(r.movedAside ? `; ${r.movedAside} new file(s) moved into the backup folder` : '') }));
   } catch (err: any) {
     problems.push(`restore failed (${String(err?.message ?? err).slice(0, 200)})`);
   }
   if (problems.length) {
-    log(`ROLLBACK INCOMPLETE: ${problems.join('; ')}. Your backup is intact at ${backupDir} (commit ${short(fromSha)}).`);
+    log(cliText('cli.rollbackIncompleteYourBackupIs', { join: String(problems.join('; ')), backupDir: String(backupDir), short: String(short(fromSha)) }));
     return { state: 'rollback-failed', code: 2, reason: failure, from: fromSha, to: toSha, backupDir };
   }
-  log(`Rolled back to ${short(fromSha)}. Backup kept at ${backupDir}`);
+  log(cliText('cli.rolledBackToBackupKept', { short: String(short(fromSha)), backupDir: String(backupDir) }));
   return { state: 'rolled-back', code: 1, reason: failure, from: fromSha, to: toSha, backupDir };
 }

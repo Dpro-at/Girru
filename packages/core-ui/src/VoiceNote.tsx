@@ -11,6 +11,7 @@ import type { MicController } from './mic';
 import type { ConversationsController } from './conversations';
 import { UiIcon } from './ui-icons';
 import { waveBars } from './wav-join.js';
+import { tr } from './i18n';
 
 /** A voice message can be up to 3 minutes (the backend keeps the same limit). */
 export const MAX_VOICE_SECONDS = 180;
@@ -82,7 +83,7 @@ export class VoiceRecorder {
         if (seconds >= MAX_VOICE_SECONDS) this.onLimit?.();
       }, 200);
     } catch {
-      if (epoch === this.#epoch) { this.#close(); this.#publish({ phase: 'idle', error: 'The microphone could not be opened. Check the microphone in Settings › Voice.' }); }
+      if (epoch === this.#epoch) { this.#close(); this.#publish({ phase: 'idle', error: tr('voice.microphoneCouldNotOpen') }); }
     }
   }
   pause() { if (this.#state.phase === 'recording' && this.#rec?.state === 'recording') { this.#rec.pause(); this.#publish({ phase: 'paused' }); } }
@@ -165,33 +166,33 @@ export function VoiceRecordButton({ controller, mic, disabled }: { controller: C
   const leave = () => { if (hold.current) { clearTimeout(hold.current); hold.current = null; } else if (r.mode === 'hold' && on) rec.cancel(); };
   return <span className="composer-mic">
     {(m.error || r.error) && <span className="mic-error" role="alert" onClick={() => rec.clearError()}>{r.error || m.error}</span>}
-    {m.phase === 'recording' && <><span className="mic-clock" aria-live="polite"><i className="mic-dot" aria-hidden="true"/><span className="mic-status">Listening…</span>{clock(m.seconds)}</span>
-      <button type="button" className="row-tool" aria-label="Stop and turn into text" title="Stop and turn into text" onClick={() => void mic.stop()}><UiIcon name="check" size={11}/></button>
-      <button type="button" className="row-tool" aria-label="Discard the recording" title="Discard" onClick={() => void mic.cancel()}><UiIcon name="close" size={11}/></button></>}
-    {m.phase === 'transcribing' && <span className="mic-clock" aria-live="polite"><span className="mic-status">Writing it down…</span></span>}
-    {on && <span className="voice-rec-bar" data-mode={r.mode} role="group" aria-label="Recording a voice message">
+    {m.phase === 'recording' && <><span className="mic-clock" aria-live="polite"><i className="mic-dot" aria-hidden="true"/><span className="mic-status">{tr('voice.listening')}</span>{clock(m.seconds)}</span>
+      <button type="button" className="row-tool" aria-label={tr('voice.stopAndTurnIntoText')} title={tr('voice.stopAndTurnIntoText')} onClick={() => void mic.stop()}><UiIcon name="check" size={11}/></button>
+      <button type="button" className="row-tool" aria-label={tr('voice.discardTheRecording')} title={tr('voice.discard')} onClick={() => void mic.cancel()}><UiIcon name="close" size={11}/></button></>}
+    {m.phase === 'transcribing' && <span className="mic-clock" aria-live="polite"><span className="mic-status">{tr('voice.writingItDown')}</span></span>}
+    {on && <span className="voice-rec-bar" data-mode={r.mode} role="group" aria-label={tr('voice.recordingAVoiceMessage')}>
       <i className="mic-dot" data-paused={r.phase === 'paused' || undefined} aria-hidden="true"/>
       <span className="voice-rec-clock" aria-live="off">{clock(r.seconds)}</span>
       <LiveWave level={rec.level}/>
       {r.mode === 'hold'
-        ? <span className="voice-rec-hint">Release to send · move away or Esc to cancel</span>
+        ? <span className="voice-rec-hint">{tr('voice.releaseToSendMoveAway')}</span>
         : <>
-          <button type="button" className="tool" aria-label="Throw away" title="Throw away (Esc)" onClick={() => rec.cancel()}><UiIcon name="trash" size={15}/></button>
-          <button type="button" className="tool" aria-label={r.phase === 'paused' ? 'Go on recording' : 'Pause'} title={r.phase === 'paused' ? 'Go on recording (Space)' : 'Pause (Space)'} onClick={() => (r.phase === 'paused' ? rec.resume() : rec.pause())}><UiIcon name={r.phase === 'paused' ? 'mic' : 'pause'} size={15}/></button>
-          <button type="button" className="round-button voice-rec-send" aria-label="Send voice message" title="Send voice message (↩)" onClick={() => void send()}><UiIcon name="arrow-up" size={15}/></button>
+          <button type="button" className="tool" aria-label={tr('voice.throwAway')} title={tr('voice.throwAwayEsc')} onClick={() => rec.cancel()}><UiIcon name="trash" size={15}/></button>
+          <button type="button" className="tool" aria-label={r.phase === 'paused' ? tr('voice.goOnRecording') : tr('voice.pause')} title={r.phase === 'paused' ? tr('voice.goOnRecordingSpace') : 'Pause (Space)'} onClick={() => (r.phase === 'paused' ? rec.resume() : rec.pause())}><UiIcon name={r.phase === 'paused' ? 'mic' : 'pause'} size={15}/></button>
+          <button type="button" className="round-button voice-rec-send" aria-label={tr('voice.sendVoiceMessage')} title={tr('voice.sendVoiceMessage2')} onClick={() => void send()}><UiIcon name="arrow-up" size={15}/></button>
         </>}
     </span>}
     {!dictating && <button type="button" className="tool mic-button" data-phase={on ? 'recording' : 'idle'} disabled={disabled && !on}
-      aria-label={on ? (r.mode === 'hold' ? 'Release to send the voice message' : 'Recording a voice message') : 'Record a voice message'}
-      title={on ? 'Recording a voice message' : 'Record a voice message (click, or hold) · right-click to dictate into the box'}
+      aria-label={on ? (r.mode === 'hold' ? tr('voice.releaseToSendTheVoice') : tr('voice.recordingAVoiceMessage')) : tr('voice.recordAVoiceMessage')}
+      title={on ? tr('voice.recordingAVoiceMessage') : tr('voice.recordAVoiceMessageClick')}
       onPointerDown={down} onPointerUp={up} onPointerLeave={leave}
       onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && !on) { e.preventDefault(); void rec.start('click'); } }}
       onContextMenu={e => { e.preventDefault(); if (!on) setMenu({ x: e.clientX, y: e.clientY }); }}>
       <UiIcon name="mic" size={16}/>
     </button>}
     {menu && menuHost() && createPortal(<div className="voice-menu" role="menu" style={{ left: menu.x, top: menu.y }} onPointerDown={e => e.stopPropagation()}>
-      <button type="button" role="menuitem" onClick={() => { setMenu(null); void rec.start('click'); }}><UiIcon name="mic" size={14}/>Record a voice message</button>
-      <button type="button" role="menuitem" onClick={() => { setMenu(null); void mic.start(); }}><UiIcon name="type" size={14}/>Dictate into the box<kbd>⌥Space</kbd></button>
+      <button type="button" role="menuitem" onClick={() => { setMenu(null); void rec.start('click'); }}><UiIcon name="mic" size={14}/>{tr('voice.recordAVoiceMessage')}</button>
+      <button type="button" role="menuitem" onClick={() => { setMenu(null); void mic.start(); }}><UiIcon name="type" size={14}/>{tr('voice.dictateIntoTheBox')}<kbd>⌥Space</kbd></button>
     </div>, menuHost()!)}
   </span>;
 }
@@ -260,19 +261,19 @@ export function VoiceBubble({ id, seconds, from, text, children }: { id: string;
   const hasText = !!children || !!text?.trim();
   return <div className="voice-bubble" data-from={from} data-voice-id={id || undefined}>
     <div className="voice-player">
-      <button type="button" className="voice-play" disabled={!id || failed} aria-label={state === 'playing' ? 'Pause' : 'Play the voice message'} title={failed ? 'This voice message is not on this computer' : state === 'playing' ? 'Pause' : 'Play'}
+      <button type="button" className="voice-play" disabled={!id || failed} aria-label={state === 'playing' ? tr('voice.pause') : tr('voice.playTheVoiceMessage')} title={failed ? tr('voice.thisVoiceMessageIsNot') : state === 'playing' ? tr('voice.pause') : tr('voice.play')}
         onClick={() => (state === 'playing' ? audio.current?.pause() : void play())}>
         {state === 'loading' || !id ? <span className="pulse" aria-hidden="true"/> : <UiIcon name={state === 'playing' ? 'pause' : 'play'} size={14}/>}
       </button>
-      <span className="voice-wave" role="slider" aria-label="Position" aria-valuemin={0} aria-valuemax={Math.round(total)} aria-valuenow={Math.round(at)} tabIndex={-1} onClick={seek}>
+      <span className="voice-wave" role="slider" aria-label={tr('voice.position')} aria-valuemin={0} aria-valuemax={Math.round(total)} aria-valuenow={Math.round(at)} tabIndex={-1} onClick={seek}>
         {bars.map((v, i) => <i key={i} data-played={i / bars.length < played || undefined} style={{ height: `${Math.round(v * 100)}%` }}/>)}
       </span>
       <span className="voice-time">{clock(state === 'playing' || at ? Math.max(0, total - at) : total)}</span>
-      {!id && from === 'owner' && <span className="voice-note">Turning it into text…</span>}
+      {!id && from === 'owner' && <span className="voice-note">{tr('voice.turningItIntoText')}</span>}
     </div>
     {(hasText || id) && <div className="voice-actions">
-      {hasText && <button type="button" className="chat-more" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? 'Hide text' : 'Show text'}</button>}
-      {id && <button type="button" className="chat-more voice-speed" title="Playback speed" onClick={nextSpeed}>{speed}×</button>}
+      {hasText && <button type="button" className="chat-more" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? tr('voice.hideText') : tr('voice.showText')}</button>}
+      {id && <button type="button" className="chat-more voice-speed" title={tr('voice.playbackSpeed')} onClick={nextSpeed}>{speed}×</button>}
     </div>}
     {open && hasText && (children ?? <p className="voice-text" dir="auto">{text}</p>)}
   </div>;

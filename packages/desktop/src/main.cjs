@@ -25,7 +25,7 @@ const dev = devModule.devMode({ packaged: app.isPackaged });
 let devVite = null, devWatchers = [], devRelaunch = false;
 const { loadSettings, saveSettings, remoteOrigin } = require('./settings.cjs');
 const { installNabuEditor } = require('./nabu-editor.cjs');
-const { pageText } = require('./page-text.cjs');
+const { pageText, desktopText } = require('./page-text.cjs');
 
 const discovery = require('./data-discovery.cjs');
 // Keep the existing profile before Electron derives storage from the display name.
@@ -215,7 +215,7 @@ async function startLocal() {
     // BROWSER-IN-01: the Browser's pages live inside this window (no separate browser program).
     browserRuntime = browserRuntime || require('./browser-view.cjs').installBrowserView({electron,getWindow:()=>mainWindow,getOrigin:()=>appOrigin,profileDir:process.env.DPRO_BROWSER_PROFILE || path.join(settingsDir(),'browser'),downloadsDir:path.join(app.getPath('downloads'),'Girru')});
     desktopDeviceCustody=desktopDeviceCustody||require('./device-custody.cjs').createDeviceCustody({root:path.join(settingsDir(),'device-custody'),safeStorage:electron.safeStorage});
-    const deviceBroker=require('./device-broker.cjs').createDeviceBroker({selectInstalledClient:async clientId=>{const selected=await dialog.showOpenDialog(mainWindow,{title:'Configure Dpro Google sign-in',message:'Select the Dpro Desktop OAuth JSON. It stays in this computer’s protected vault.',properties:['openFile'],filters:[{name:'Google Desktop OAuth JSON',extensions:['json']}]});if(selected.canceled||selected.filePaths.length!==1)return null;return require('./google-client-config.cjs').readInstalledClient(selected.filePaths[0],clientId);},accountOrigin:process.env.GIRRU_ACCOUNT_ORIGIN??'https://relay.girru.net/identity/v1',custody:desktopDeviceCustody,profileDataRoot:dataDir(),managedWitnessRoot:path.join(settingsDir(),'device-witness-metadata'),confirmLeaseRecovery:async()=>{const r=await dialog.showMessageBox(mainWindow,{type:'warning',buttons:['Cancel','Review stopped process lease'],defaultId:0,cancelId:0,message:'Recover device custody only after the other Girru process has stopped.',detail:'The app will refuse a live or unknown process. This does not restore device membership or resume tasks.'});return r.response===1;},openExternal:url=>shell.openExternal(url)});
+    const deviceBroker=require('./device-broker.cjs').createDeviceBroker({selectInstalledClient:async clientId=>{const selected=await dialog.showOpenDialog(mainWindow,{title:desktopText('desktop.configureDproGoogleSignIn'),message:desktopText('desktop.selectTheDproDesktopOauth'),properties:['openFile'],filters:[{name:'Google Desktop OAuth JSON',extensions:['json']}]});if(selected.canceled||selected.filePaths.length!==1)return null;return require('./google-client-config.cjs').readInstalledClient(selected.filePaths[0],clientId);},accountOrigin:process.env.GIRRU_ACCOUNT_ORIGIN??'https://relay.girru.net/identity/v1',custody:desktopDeviceCustody,profileDataRoot:dataDir(),managedWitnessRoot:path.join(settingsDir(),'device-witness-metadata'),confirmLeaseRecovery:async()=>{const r=await dialog.showMessageBox(mainWindow,{type:'warning',buttons:[desktopText('desktop.cancel'),desktopText('desktop.reviewStoppedProcessLease')],defaultId:0,cancelId:0,message:desktopText('desktop.recoverDeviceCustodyOnlyAfter'),detail:desktopText('desktop.theAppWillRefuseA')});return r.response===1;},openExternal:url=>shell.openExternal(url)});
     if(nativeControlAuthority&&nativeControlRoot!==dataDir()){nativeControlAuthority.close();nativeControlAuthority=null;nativeControlRoot=null;nativeControlLease=null;}
     if(!nativeControlAuthority){nativeControlAuthority=require('./memory-native-control.cjs').createNativeControlAuthority({root:dataDir(),settingsDirectory:settingsDir(),protector:electron.safeStorage,enrollment:nativeControlEnrollment,platform:process.platform,encryptNewWorkspaces:process.env.GIRRU_MEMORY_ENCRYPTION==='on'});nativeControlRoot=dataDir();}
     const nativeControl=nativeControlLease??await nativeControlAuthority.resolve();nativeControlLease=nativeControl;nativeControlEnrollment=null;
@@ -233,14 +233,14 @@ async function startLocal() {
       args: backendArgs(payload.backendDir),
       cwd: path.basename(dataDir()) === '.data' ? path.dirname(dataDir()) : dataDir(),
       dataDir: dataDir(),
-      extraEnv: { MCP_SERVERS_DIR: mcpServersDir(), DPRO_BROWSER_CONNECTION_FILE:browserRuntime.connectionFile, AGENT_TERMINAL: 'true', DPRO_SUBSCRIPTION_CHAT: '1', GIRRU_APP_RUNTIMES_DIR: appRuntimesDir(), GIRRU_CODE_RUNTIME_BUNDLED: codeRuntime()?.source === 'bundled' ? '1' : '0', ...(path.basename(dataDir()) === '.data' ? { AGENT_PLAYER_DATA_DIR: undefined } : {}) },
+      extraEnv: { MCP_SERVERS_DIR: mcpServersDir(), DPRO_BROWSER_CONNECTION_FILE:browserRuntime.connectionFile, AGENT_TERMINAL: 'true', DPRO_SUBSCRIPTION_CHAT: '1', GIRRU_APP_RUNTIMES_DIR: appRuntimesDir(), GIRRU_CODE_RUNTIME_BUNDLED: codeRuntime()?.source === 'bundled' ? '1' : '0', ...(path.basename(dataDir()) === '.data' ? { AGENT_PLAYER_DATA_DIR: undefined } : {}), ...(app.isPackaged ? {} : { GIRRU_SOURCE_RUN: '1' }) },
       createBridge: ({ upstreamPort, launchToken }) => createApplicationServer({ devUiPort: dev ? dev.uiPort : null, packageRoot: payload.coreUiDir, genvrRuntimesDir:appRuntimesDir(), storeAppsDataDir:dataDir(), channel: 'candidate', upstreamPort, launchToken, browserController:browserRuntime }),
       onLog: line => log.write(line),
       onBackendExit: ({ code, signal }) => {
         // Restore and Store runtime changes rebuild both the engine and its UI bridge.
-        if (code === 75 && !quitting) { const previous=runtime;runtime=null;log.write('local runtime restarting');void restartLocalRuntime(previous,startLocal,()=>quitting).catch(()=>{if(!quitting)void showPage('failed.html',{reason:'Girru could not restart safely.'});});return; }
+        if (code === 75 && !quitting) { const previous=runtime;runtime=null;log.write('local runtime restarting');void restartLocalRuntime(previous,startLocal,()=>quitting).catch(()=>{if(!quitting)void showPage('failed.html',{reason:desktopText('desktop.girruCouldNotRestartSafely')});});return; }
         log.write(`backend stopped unexpectedly (${signal || code})`);
-        if (!quitting && mainWindow) showPage('failed.html', { reason: 'The Girru engine stopped unexpectedly.' });
+        if (!quitting && mainWindow) showPage('failed.html', { reason: desktopText('desktop.theGirruEngineStoppedUnexpectedly') });
         runtime = null;
       },
     });
@@ -284,7 +284,7 @@ function keepSetupCode() {
 async function startRemote(origin) {
   appOrigin = origin;
   try { await mainWindow.loadURL(`${origin}/`); }
-  catch { await showPage('failed.html', { reason: `Could not open ${origin}.`, remote: '1' }); }
+  catch { await showPage('failed.html', { reason: desktopText('desktop.couldNotOpen', { origin: String(origin) }), remote: '1' }); }
 }
 
 async function stopLocal() {
@@ -460,7 +460,7 @@ ipcMain.handle('dpro:failed-new-workspace', async event => {
 function openConnect() {
   if (!mainWindow) return;
   if (appOrigin && appOrigin.startsWith('http://127.0.0.1:')) navigate('connect');
-  else if (appOrigin) void dialog.showMessageBox(mainWindow, { type: 'info', message: 'Use Girru on this computer first', detail: 'File › Use Girru on This Computer, then File › Connect to an Existing Girru….' });
+  else if (appOrigin) void dialog.showMessageBox(mainWindow, { type: 'info', message: desktopText('desktop.useGirruOnThisComputer'), detail: desktopText('desktop.fileUseGirruOnThis') });
   else if (mainWindow.webContents.getURL().split('?')[0] === pathToFileURL(path.join(PAGES, 'failed.html')).href) mainWindow.webContents.send('dpro:show-connect');
 }
 
@@ -474,7 +474,7 @@ ipcMain.handle('dpro:connect', async (event, input) => {
   if (!origin) return { ok: false, error: 'Use an https:// address, or http:// on this computer (127.0.0.1 or localhost).' };
   // The switch is confirmed in a native dialog that names the address, so a page cannot do it on its own.
   if (fromAppPage(event)) {
-    const answer = await dialog.showMessageBox(mainWindow, { type: 'question', message: `Connect to ${origin}?`, detail: 'This closes your session on this computer and opens that Girru. You sign in there as usual.', buttons: ['Cancel', 'Connect'], defaultId: 0, cancelId: 0 });
+    const answer = await dialog.showMessageBox(mainWindow, { type: 'question', message: desktopText('desktop.connectTo', { origin: String(origin) }), detail: desktopText('desktop.thisClosesYourSessionOn'), buttons: [desktopText('desktop.cancel'), desktopText('desktop.connectButton')], defaultId: 0, cancelId: 0 });
     if (answer.response !== 1) return { ok: false, error: 'Not connected.' };
   }
   try { await require('./connection-check.cjs').checkConnection(origin); } catch (error) { return { ok: false, error: error.message }; }
@@ -509,7 +509,7 @@ ipcMain.handle('dpro:failed-restore', async event => {
   if (!fromFailed(event) || !updater?.previous()) return { ok: false };
   await showPage('starting.html', { status: 'Putting your data back…' });
   try { await stopLocal(); updater.restorePrevious(dataDir()); return { ok: true }; }
-  catch (error) { log?.write(`restore failed: ${error.message}`); await showPage('failed.html', { reason: `The earlier version could not be opened: ${error.message}` }); return { ok: false }; }
+  catch (error) { log?.write(`restore failed: ${error.message}`); await showPage('failed.html', { reason: desktopText('desktop.theEarlierVersionCouldNot', { message: String(error.message) }) }); return { ok: false }; }
 });
 ipcMain.handle('dpro:failed-workspace', async event => {
   if (!fromFailed(event)) return { ok: false };
@@ -600,7 +600,7 @@ ipcMain.handle('dpro:app-update-check', event => fromAppPage(event) && updater ?
 ipcMain.handle('dpro:app-update-install', async event => {
   if (!fromAppPage(event) || !updater || !updater.view().update) return null;
   const v = updater.view().update.version;
-  const answer = await dialog.showMessageBox(mainWindow, { type: 'question', message: `Back up and update to Girru ${v}?`, detail: process.platform === 'win32' ? 'Girru makes a backup of your data, closes, installs the new version in the same place and opens again. Your saved workspace is kept; valid sign-in sessions are restored.' : 'Girru makes a backup of your data, puts the new version in place and starts again. Your saved workspace is kept; valid sign-in sessions are restored.', buttons: ['Cancel', 'Back up and update'], defaultId: 1, cancelId: 0 });
+  const answer = await dialog.showMessageBox(mainWindow, { type: 'question', message: desktopText('desktop.backUpAndUpdateTo', { v: String(v) }), detail: process.platform === 'win32' ? desktopText('desktop.girruMakesABackupOf') : desktopText('desktop.girruMakesABackupOf2'), buttons: [desktopText('desktop.cancel'), desktopText('desktop.backUpAndUpdate')], defaultId: 1, cancelId: 0 });
   return answer.response === 1 ? updater.install() : updater.view();
 });
 ipcMain.handle('dpro:app-update-page', event => { if (fromAppPage(event) && updater?.view().update) void shell.openExternal(updater.view().update.page); return null; });
@@ -608,7 +608,7 @@ ipcMain.handle('dpro:app-update-page', event => { if (fromAppPage(event) && upda
 async function selectWorkspace(dir) {
   const payload = resolvePayload({ packaged: app.isPackaged, resourcesPath: process.resourcesPath });
   if ((await discovery.probe(payload.node, payload.backendDir, dir)).state !== 'existing') {
-    await dialog.showMessageBox(mainWindow, { type: 'warning', message: 'That workspace could not be opened.', detail: 'No account was created and nothing was changed.' });
+    await dialog.showMessageBox(mainWindow, { type: 'warning', message: desktopText('desktop.thatWorkspaceCouldNotBe'), detail: desktopText('desktop.noAccountWasCreatedAnd') });
     return false;
   }
   await stopLocal(); selectedData = dir;
@@ -621,10 +621,10 @@ async function chooseWorkspace() {
   const owners = discovered.filter(r => r.state === 'existing');
   const label = (r, i) => `${typeof r.ownerName === 'string' && r.ownerName.trim() ? r.ownerName.trim() : `Workspace ${i + 1}`}${r.dir === dataDir() ? ' (open now)' : ''}`;
   const buttons = [...owners.map(label), 'Another folder…', 'Cancel'];
-  const result = await dialog.showMessageBox(mainWindow, { type: 'question', message: 'Choose a workspace', detail: 'Switching closes this session and stops this local engine. Nothing is deleted.', buttons, defaultId: buttons.length - 1, cancelId: buttons.length - 1 });
+  const result = await dialog.showMessageBox(mainWindow, { type: 'question', message: desktopText('desktop.chooseAWorkspace'), detail: desktopText('desktop.switchingClosesThisSessionAnd'), buttons, defaultId: buttons.length - 1, cancelId: buttons.length - 1 });
   if (result.response === buttons.length - 1) return;
   if (result.response < owners.length) { if (owners[result.response].dir !== dataDir() || !runtime) await selectWorkspace(owners[result.response].dir); return; }
-  const picked = await dialog.showOpenDialog(mainWindow, { title: 'Choose the folder containing agent-player.db', properties: ['openDirectory', 'showHiddenFiles'] });
+  const picked = await dialog.showOpenDialog(mainWindow, { title: desktopText('desktop.chooseTheFolderContainingAgent'), properties: ['openDirectory', 'showHiddenFiles'] });
   if (!picked.canceled && picked.filePaths[0]) { await scanData(picked.filePaths[0]); await selectWorkspace(fs.realpathSync(picked.filePaths[0])); }
 }
 
@@ -648,7 +648,7 @@ function openUninstallWindow() {
   if (uninstallWindow) return uninstallWindow.focus();
   uninstallWindow = new BrowserWindow({
     parent: mainWindow || undefined, modal: Boolean(mainWindow), width: 620, height: 600, resizable: false, minimizable: false,
-    title: 'Uninstall Girru', show: false,
+    title: desktopText('desktop.uninstallWindow'), show: false,
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(__dirname, 'preload.cjs') },
   });
   uninstallWindow.setMenu(null);
@@ -702,28 +702,28 @@ app.on('will-quit', () => {
 });
 function buildMenu() {
   const mac = process.platform === 'darwin';
-  const settings = { label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: () => navigate('settings') };
-  const about = { label: 'About Girru', click: () => app.showAboutPanel() };
-  const uninstall = { label: 'Uninstall Girru…', click: openUninstallWindow };
+  const settings = { label: desktopText('desktop.settings'), accelerator: 'CmdOrCtrl+,', click: () => navigate('settings') };
+  const about = { label: desktopText('desktop.aboutGirru'), click: () => app.showAboutPanel() };
+  const uninstall = { label: desktopText('desktop.uninstallGirru'), click: openUninstallWindow };
   app.setAboutPanelOptions({ applicationName: 'Girru', applicationVersion: app.getVersion() });
   const template = [
     ...(mac ? [{ label: 'Girru', submenu: [about, settings, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, uninstall, { role: 'quit' }] }] : []),
-    { label: 'File', submenu: [
-      { label: 'Choose Workspace…', click: chooseWorkspace },
-      { label: 'Use Girru on This Computer', click: async () => { saveSettings(settingsDir(), { ...loadSettings(settingsDir()), mode: 'local' }); await applyMode(); } },
-      { label: 'Connect to an Existing Girru…', click: openConnect },
-      { type: 'separator' }, { label: 'Account…', click: () => navigate('account') },
+    { label: desktopText('desktop.file'), submenu: [
+      { label: desktopText('desktop.chooseWorkspace'), click: chooseWorkspace },
+      { label: desktopText('desktop.useGirruOnThisComputer2'), click: async () => { saveSettings(settingsDir(), { ...loadSettings(settingsDir()), mode: 'local' }); await applyMode(); } },
+      { label: desktopText('desktop.connectToAnExistingGirru'), click: openConnect },
+      { type: 'separator' }, { label: desktopText('desktop.account'), click: () => navigate('account') },
       ...(!mac ? [settings, about, uninstall, { role: 'quit' }] : []),
     ] },
     { role: 'editMenu' },
-    { label: 'View', submenu: [{ label: 'Welcome / Workspace', click: () => navigate('home') }, { type: 'separator' }, { role: 'reload' }, { role: 'forceReload' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }, ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' }])] },
+    { label: desktopText('desktop.view'), submenu: [{ label: desktopText('desktop.welcomeWorkspace'), click: () => navigate('home') }, { type: 'separator' }, { role: 'reload' }, { role: 'forceReload' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }, ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' }])] },
     { role: 'windowMenu' },
-    { label: 'Help', submenu: [
-      { label: 'Getting Started', click: () => dialog.showMessageBox(mainWindow, { message: 'Getting started with Girru', detail: 'Girru opens your workspace by itself. Sign in, or create your account if this computer has none; setup then walks you through your files, AI tools and team. Nothing private shows before sign-in. File › Choose Workspace… switches workspace; File › Connect to an Existing Girru… opens one on another computer.' }) },
-      { label: 'Show Log Folder', click: () => shell.openPath(path.join(app.getPath('userData'), 'logs')) },
-      { label: 'Version & Updates', click: () => navigate('about') },
+    { label: desktopText('desktop.help'), submenu: [
+      { label: desktopText('desktop.gettingStarted'), click: () => dialog.showMessageBox(mainWindow, { message: desktopText('desktop.gettingStartedWithGirru'), detail: desktopText('desktop.girruOpensYourWorkspaceBy') }) },
+      { label: desktopText('desktop.showLogFolder'), click: () => shell.openPath(path.join(app.getPath('userData'), 'logs')) },
+      { label: desktopText('desktop.versionUpdates'), click: () => navigate('about') },
       { type: 'separator' },
-      { label: 'Report a Problem…', accelerator: 'Alt+CmdOrCtrl+B', click: () => navigate('report') },
+      { label: desktopText('desktop.reportAProblem'), accelerator: 'Alt+CmdOrCtrl+B', click: () => navigate('report') },
     ] },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));

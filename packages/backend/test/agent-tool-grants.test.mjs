@@ -110,9 +110,20 @@ test('new agents start with the minimal safe set; a registry without an agent to
   addAgent('gr-new');
   assert.deepEqual(names(registryFor('gr-new')), [...grants.DEFAULT_AGENT_TOOLS].sort());
   assert.equal(db.prepare(`SELECT source FROM agent_grant_profiles WHERE agent_id = 'gr-new'`).get().source, 'default');
-  assert.deepEqual(names(registryFor(undefined)), [...grants.DEFAULT_AGENT_TOOLS].sort());
+  assert.deepEqual(names(registryFor(undefined)), [...grants.FAIL_CLOSED_TOOLS].sort(), 'no agent: the fail-closed set, without read');
   assert.deepEqual(names(registryFor('no-such-agent')), [], 'unknown agent: nothing');
   assert.equal(offersGuide(registryFor('gr-new')), P2_ON);
+});
+
+test('a default tool added later reaches system-seeded agents, never one the owner edited', async () => {
+  addAgent('gr-old'); addAgent('gr-owned');
+  registryFor('gr-old'); registryFor('gr-owned');
+  const late = grants.DEFAULT_AGENT_TOOLS.at(-1);
+  // As if both were seeded before `late` joined the default set.
+  db.prepare('DELETE FROM agent_tool_grants WHERE agent_id IN (?, ?) AND tool_name = ?').run('gr-old', 'gr-owned', late);
+  await grants.setAgentGrants('gr-owned', { grants: ['memory_search'] }, 'gr-owner', registryFor('gr-owned').listRegistered());
+  assert.ok(names(registryFor('gr-old')).includes(late), 'system-seeded agent gets the new default tool');
+  assert.deepEqual(names(registryFor('gr-owned')), ['memory_search'], 'owner-edited grants stay as the owner set them');
 });
 
 test('an ungranted call is refused even if the model emits it; exec needs grant AND server gate', async () => {

@@ -2,6 +2,7 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import type {SessionClient} from './session';
 import type {AgentChoice,ModelOption,Project} from './conversations';
 import {UiIcon} from './ui-icons';
+import { tr } from './i18n';
 
 /**
  * RUNS-01 (board RN6): "Schedule a task". A schedule only makes a task: one box for what the
@@ -9,7 +10,7 @@ import {UiIcon} from './ui-icons';
  * the instructions and its repeat (POST /api/runs/schedules); each run continues that task.
  */
 type Every='hourly'|'daily'|'weekly';
-const DAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const DAYS=['schedule.sunday','schedule.monday','schedule.tuesday','schedule.wednesday','schedule.thursday','schedule.friday','schedule.saturday'];
 const words=(s:string)=>s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}\s]/gu,' ').split(/\s+/).filter(w=>w.length>2);
 /** The agent the text points at: its name, or its department's words; else the Main agent. */
 export function suggestAgent(text:string,agents:readonly AgentChoice[]):string{
@@ -33,28 +34,28 @@ export function ScheduleTaskSheet({client,agents,projects,models=[],onClose,init
    const body:Record<string,unknown>={instructions:instructions.trim(),every,at,...(every==='weekly'?{weekday}:{}),...(who?{agentId:who}:{}),notify,newChat,thinking,...(projectId?{projectId}:{}),...(model?{model}:{})};
    const r=await client.request({method:'POST',path:'/api/runs/schedules',body} as never);
    if(r.status!==201)throw Error();onClose((r.body as {id:string}).id);
-  }catch{setError('The task could not be scheduled. Check the time and try again.');setBusy(false);}
+  }catch{setError(tr('schedule.theTaskCouldNotBe'));setBusy(false);}
  }
  const agent=agents.find(a=>a.id===who);
- return <dialog ref={dialog} className="task-sheet" aria-label="Schedule a task" onCancel={e=>{e.preventDefault();onClose();}}>
+ return <dialog ref={dialog} className="task-sheet" aria-label={tr('schedule.scheduleATask')} onCancel={e=>{e.preventDefault();onClose();}}>
   <form onSubmit={e=>{e.preventDefault();void create();}} onKeyDown={e=>{if((e.metaKey||e.ctrlKey)&&e.key==='Enter'){e.preventDefault();void create();}}}>
-   <header><h3>Schedule a task</h3><button type="button" className="tool" aria-label="Close" title="Close (Esc)" onClick={()=>onClose()}><UiIcon name="close" size={14}/></button></header>
-   <textarea ref={box} aria-label="Instructions" placeholder="What should the agent do? Write it like you would tell a person." maxLength={5000} value={instructions} onChange={e=>setInstructions(e.target.value)}/>
+   <header><h3>{tr('schedule.scheduleATask')}</h3><button type="button" className="tool" aria-label={tr('schedule.close')} title="Close (Esc)" onClick={()=>onClose()}><UiIcon name="close" size={14}/></button></header>
+   <textarea ref={box} aria-label={tr('schedule.instructions')} placeholder={tr('schedule.whatShouldTheAgentDo')} maxLength={5000} value={instructions} onChange={e=>setInstructions(e.target.value)}/>
    <div className="task-group">
-    <label><span>Who does it{!picked&&agent?<small className="fine-print"> · picked from the text</small>:null}</span><select aria-label="Who does it" value={who} onChange={e=>{setAgentId(e.target.value);setPicked(true);}}>{!agents.length&&<option value="">The Main agent</option>}{agents.filter(a=>!a.subAgentOf).map(a=><option key={a.id} value={a.id}>{a.name}{a.department?` · ${a.department}`:''}</option>)}</select></label>
-    <label><span>Repeat</span><select aria-label="Repeat" value={every} onChange={e=>setEvery(e.target.value as Every)}><option value="hourly">Every hour</option><option value="daily">Every day</option><option value="weekly">Every week</option></select></label>
-    {every==='weekly'&&<label><span>Day</span><select aria-label="Day" value={weekday} onChange={e=>setWeekday(Number(e.target.value))}>{DAYS.map((d,i)=><option key={d} value={i}>{d}</option>)}</select></label>}
-    <label><span>{every==='hourly'?'At minute':'Time'}</span><input type="time" aria-label="Time" value={at} onChange={e=>setAt(e.target.value||'09:00')}/></label>
+    <label><span>{tr('schedule.whoDoesIt')}{!picked&&agent?<small className="fine-print"> {tr('schedule.pickedFromTheText')}</small>:null}</span><select aria-label={tr('schedule.whoDoesIt')} value={who} onChange={e=>{setAgentId(e.target.value);setPicked(true);}}>{!agents.length&&<option value="">{tr('schedule.theMainAgent')}</option>}{agents.filter(a=>!a.subAgentOf).map(a=><option key={a.id} value={a.id}>{a.name}{a.department?` · ${a.department}`:''}</option>)}</select></label>
+    <label><span>{tr('schedule.repeat')}</span><select aria-label={tr('schedule.repeat')} value={every} onChange={e=>setEvery(e.target.value as Every)}><option value="hourly">{tr('schedule.everyHour')}</option><option value="daily">{tr('schedule.everyDay')}</option><option value="weekly">{tr('schedule.everyWeek')}</option></select></label>
+    {every==='weekly'&&<label><span>{tr('schedule.day')}</span><select aria-label={tr('schedule.day')} value={weekday} onChange={e=>setWeekday(Number(e.target.value))}>{DAYS.map((d,i)=><option key={d} value={i}>{tr(d)}</option>)}</select></label>}
+    <label><span>{every==='hourly'?tr('schedule.atMinute'):tr('schedule.time')}</span><input type="time" aria-label={tr('schedule.time')} value={at} onChange={e=>setAt(e.target.value||'09:00')}/></label>
    </div>
-   <button type="button" className="task-advanced" aria-expanded={advanced} onClick={()=>setAdvanced(v=>!v)}>Advanced<UiIcon name="chevron" size={11}/></button>
+   <button type="button" className="task-advanced" aria-expanded={advanced} onClick={()=>setAdvanced(v=>!v)}>{tr('schedule.advanced')}<UiIcon name="chevron" size={11}/></button>
    {advanced&&<div className="task-group">
-    <label><span>Project</span><select aria-label="Project" value={projectId} onChange={e=>setProjectId(e.target.value)}><option value="">No project</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-    <label><span>Notifications</span><select aria-label="Notifications" value={notify} onChange={e=>setNotify(e.target.value as 'important'|'all'|'none')}><option value="important">Important only</option><option value="all">Every run</option><option value="none">None</option></select></label>
-    <label><span>Start each run in a new chat</span><input type="checkbox" role="switch" aria-label="Start each run in a new chat" checked={newChat} onChange={e=>setNewChat(e.target.checked)}/></label>
-    <label><span>App and model</span><select aria-label="App and model" value={model} onChange={e=>setModel(e.target.value)}><option value="">The agent’s own</option>{models.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select></label>
-    <label><span>Thinking</span><select aria-label="Thinking" value={thinking} onChange={e=>setThinking(e.target.value as 'quick'|'normal'|'deep')}><option value="quick">Quick</option><option value="normal">Normal</option><option value="deep">Deep</option></select></label>
+    <label><span>{tr('schedule.project')}</span><select aria-label={tr('schedule.project')} value={projectId} onChange={e=>setProjectId(e.target.value)}><option value="">{tr('schedule.noProject')}</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+    <label><span>{tr('schedule.notifications')}</span><select aria-label={tr('schedule.notifications')} value={notify} onChange={e=>setNotify(e.target.value as 'important'|'all'|'none')}><option value="important">{tr('schedule.importantOnly')}</option><option value="all">{tr('schedule.everyRun')}</option><option value="none">{tr('schedule.none')}</option></select></label>
+    <label><span>{tr('schedule.startEachRunInA')}</span><input type="checkbox" role="switch" aria-label={tr('schedule.startEachRunInA')} checked={newChat} onChange={e=>setNewChat(e.target.checked)}/></label>
+    <label><span>{tr('schedule.appAndModel')}</span><select aria-label={tr('schedule.appAndModel')} value={model} onChange={e=>setModel(e.target.value)}><option value="">{tr('schedule.theAgentSOwn')}</option>{models.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select></label>
+    <label><span>{tr('schedule.thinking')}</span><select aria-label={tr('schedule.thinking')} value={thinking} onChange={e=>setThinking(e.target.value as 'quick'|'normal'|'deep')}><option value="quick">{tr('schedule.quick')}</option><option value="normal">{tr('schedule.normal')}</option><option value="deep">{tr('schedule.deep')}</option></select></label>
    </div>}
-   <footer>{error&&<p role="alert">{error}</p>}<button type="button" onClick={()=>onClose()}>Cancel</button><button type="submit" className="primary" disabled={busy||!instructions.trim()} title="Create (⌘↩)">Create</button></footer>
+   <footer>{error&&<p role="alert">{error}</p>}<button type="button" onClick={()=>onClose()}>{tr('schedule.cancel')}</button><button type="submit" className="primary" disabled={busy||!instructions.trim()} title="Create (⌘↩)">{tr('schedule.create')}</button></footer>
   </form>
  </dialog>;
 }

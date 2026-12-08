@@ -121,10 +121,10 @@ test('one request produces separate own-runtime replies with personality, depart
  const retry=await group(c,undefined,id);assert.equal(retry.statusCode,202);assert.equal(retry.json().replayed,true);await new Promise(r=>setTimeout(r,30));assert.equal(bodies.length,first+3);
  assert.equal((await call('r-other','GET',`/api/chat/conversations/${c.id}/messages`)).statusCode,404);
 });
-test('multiple explicit mentions call just those identities and preserve the common model override',async()=>{
+test('multiple explicit mentions call just those identities, each with its own model (not the chat override)',async()=>{
  const c=await fixture(),first=bodies.length;await call('r-owner','PUT',`/api/chat/conversations/${c.id}`,{model:'qwen-override'});script.push(answer('Hayden'),answer('Charlie'));
  const out=await group(c,'@Hayden @Charlie please reply');assert.equal(out.statusCode,202,out.body);await done(c);
- const saved=(await call('r-owner','GET',`/api/chat/conversations/${c.id}/messages`)).json();assert.deepEqual(saved.messages.filter(m=>m.role==='assistant').slice(-2).map(m=>m.agentId),['r-hayden','r-charlie']);assert.deepEqual(bodies.slice(first).map(b=>b.model),['qwen-override','qwen-override']);
+ const saved=(await call('r-owner','GET',`/api/chat/conversations/${c.id}/messages`)).json();assert.deepEqual(saved.messages.filter(m=>m.role==='assistant').slice(-2).map(m=>m.agentId),['r-hayden','r-charlie']);assert.deepEqual(bodies.slice(first).map(b=>b.model),['qwen-r-hayden','qwen-r-charlie']);
 });
 test('Stop pauses the round and never invokes remaining participants',async()=>{
  const c=await fixture(),first=bodies.length;hold={release:null};script.push([{message:{content:'Partial '},done:false},{message:{content:'finish'},done:true}]);
