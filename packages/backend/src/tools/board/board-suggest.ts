@@ -18,6 +18,7 @@
 import type { Tool, ToolExecutionContext, ToolResult } from '../types.js';
 import { BoardError, MAX_DESCRIPTION, listBoards } from '../../services/task-board.js';
 import { createChatCard } from '../../services/chat-board.js';
+import { setPerson } from '../../services/task-page.js';
 import { currentChatRun } from '../../services/chat-run-context.js';
 import { all, one, sql } from '../../repositories/sql-steps.js';
 
@@ -27,7 +28,7 @@ export const MAX_SUGGEST_DESCRIPTION = MAX_DESCRIPTION;
 export const MAX_SUGGEST_AGENTS = 10;
 export const MAX_SUGGEST_ITEMS = 30;
 export const MAX_SUGGEST_ASSIGNMENTS = 20;
-export type CardSuggestion = { title: string; description: string; agents: string[]; priority: 'low' | 'normal' | 'high' | 'urgent' };
+export type CardSuggestion = { title: string; description: string; agents: string[]; reviewers?: string[]; priority: 'low' | 'normal' | 'high' | 'urgent' };
 
 const fail = (text: string): ToolResult => ({ content: [{ type: 'text', text }], error: text });
 // eslint-disable-next-line no-control-regex
@@ -92,7 +93,10 @@ export function cardSuggestion(params: Record<string, unknown>): CardSuggestion 
   const agents = [...new Set([...raw.map((a: string) => a.trim().replace(/^@/, '')), ...work.flatMap((a) => [a.agent, ...(a.reviewer ? [a.reviewer] : [])])])];
   if (agents.length > MAX_SUGGEST_AGENTS) return `agents must be a list of at most ${MAX_SUGGEST_AGENTS} names (assignments and reviewers count too)`;
   const priority = ['low', 'normal', 'high', 'urgent'].includes(params.priority as string) ? params.priority as CardSuggestion['priority'] : 'normal';
-  return { title, description, agents, priority };
+  // CARD-ROLES-01: a reviewer who has no work of its own checks the card; the others do it (Continue starts the doer).
+  const doers = new Set(work.map((a) => a.agent));
+  const reviewers = [...new Set(work.flatMap((a) => (a.reviewer && !doers.has(a.reviewer) ? [a.reviewer] : [])))];
+  return { title, description, agents, ...(reviewers.length ? { reviewers } : {}), priority };
 }
 
 const listOf = { type: 'array', items: { type: 'string' } };
@@ -152,6 +156,7 @@ export const boardSuggestCardTool: Tool = {
         const boardId = (await listBoards(auto.ownerId))[0]?.id;
         if (!boardId) return fail('Not created: the owner has no board.');
         const card = await createChatCard(auto.ownerId, auto.conversationId, { boardId, title: s.title, description: s.description, priority: s.priority, agents: await agentIds(s.agents) });
+        for (const id of await agentIds(s.reviewers ?? [])) await setPerson(auto.ownerId, boardId, card.id, { kind: 'agent', id, role: 'checks' });
         return { content: [{ type: 'text', text: `Card created on the board (Auto): "${card.title}", card id ${card.id}, board ${boardId}. Work on it now; do not suggest it again.` }], details: { suggestion: s, card: { id: card.id, boardId } } };
       } catch (err) {
         if (err instanceof BoardError) return fail(`Not created: ${err.message}.`);
@@ -159,5 +164,41 @@ export const boardSuggestCardTool: Tool = {
       }
     }
     return { content: [{ type: 'text', text: `Card suggestion shown to the owner: "${s.title}". The owner decides whether to create it; do not ask again in this reply.` }], details: { suggestion: s } };
+  },
+};
+
+/**
+ * CARD-ROLES-01: in the owner's Auto chat the main agent sets who works on a card: an agent does it, checks it, tests it,
+ * or is taken off (role "none"). Outside Auto it changes nothing (the owner does it on the card's page). Continue and the
+ * automatic start run the agent that does the card, never its checker.
+ */
+export const boardCardPeopleTool: Tool = {
+  name: 'board_card_people',
+  description: 'In Auto: set the role of a team agent on a board card — does (works on it; a card run starts with this agent), checks (reviews it), tests, or none (taken off the card). Use it to change who translates or reviews. Outside Auto this changes nothing: ask the owner.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      card_id: { type: 'string', description: 'Card id' },
+      agent: { type: 'string', description: 'Team agent name or id' },
+      role: { type: 'string', enum: ['does', 'checks', 'tests', 'none'], description: 'The agent\'s role on the card' },
+    },
+    required: ['card_id', 'agent', 'role'],
+  },
+  async execute(params, context): Promise<ToolResult> {
+    const auto = await autoOwnerTurn(context);
+    if (!auto) return fail('Not changed: only in the owner\'s Auto chat. Ask the owner to change it on the card\'s page.');
+    if (typeof params?.card_id !== 'string' || typeof params?.agent !== 'string' || !['does', 'checks', 'tests', 'none'].includes(params?.role)) return fail('Not changed: card_id, agent and role (does, checks, tests, none) are required.');
+    const [id] = await agentIds([params.agent.trim().replace(/^@/, '')]);
+    if (!id) return fail(`Not changed: no team agent "${String(params.agent).slice(0, 80)}".`);
+    const row = await sql().read(one<{ board_id: string }>('SELECT c.board_id FROM board_cards c JOIN boards b ON b.id = c.board_id WHERE c.id = ? AND b.owner_id = ?', params.card_id, auto.ownerId));
+    if (!row) return fail('Not changed: no such card on your boards.');
+    try {
+      const people = await setPerson(auto.ownerId, row.board_id, params.card_id, { kind: 'agent', id, role: params.role === 'none' ? null : params.role });
+      const list = people.filter((p) => p.kind === 'agent').map((p) => `${p.name}: ${p.role}`).join(', ');
+      return { content: [{ type: 'text', text: `Card ${params.card_id}: ${list || 'no agents'}.` }], details: { cardId: params.card_id, agents: people.filter((p) => p.kind === 'agent') } };
+    } catch (err) {
+      if (err instanceof BoardError) return fail(`Not changed: ${err.message}.`);
+      throw err;
+    }
   },
 };

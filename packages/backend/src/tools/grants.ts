@@ -114,6 +114,7 @@ export const DEFAULT_AGENT_TOOLS: readonly string[] = [
   'board_my_cards',
   'board_comment',
   'board_move',
+  'board_card_people', // CARD-ROLES-01: changes something only in the owner's Auto chat
   'board_review', // AUTO-CLOSE-01: the checker's verdict on a card it is assigned to
   'board_checklist',
   'board_check',
