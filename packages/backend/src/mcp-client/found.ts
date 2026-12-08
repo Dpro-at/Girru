@@ -25,6 +25,8 @@ import { listProjects } from '../repositories/chat-conversations.js';
 import { q } from '../repositories/sql-steps.js';
 import { redactImportText } from '../memory/import/redact.js';
 import { SERVER_NAME as MEMORY_SERVER } from '../memory/bridge/clients.js';
+import { adaptPluginEntry, isPluginOrigin, pluginServers } from './plugins.js';
+import { keepIconFile, setServerIcon } from './icons.js';
 
 export const STORE_ORIGIN = 'Store app';
 export interface FoundSource { origin: string; file: string; key: string; project: string | null; appId: string | null; appName: string | null; issue: string | null }
@@ -40,11 +42,14 @@ export interface FoundRow {
   state: 'new' | 'added' | 'manual' | 'hidden';
   serverId: string | null;
   issue: string | null;
+  /** MCP-ICONS-01: the plugin's logo (an icon id for /api/mcp/icons/:id) and colour, when it came in a plugin. */
+  icon: string | null;
+  color: string | null;
 }
 export interface GirruRow { name: string; title: string; apps: string[] }
 export interface FoundList { rows: FoundRow[]; girru: GirruRow[]; skipped: number }
 
-type Entry = FoundMcp & { appId?: string; appName?: string };
+type Entry = FoundMcp & { appId?: string; appName?: string; logo?: string | null; color?: string | null };
 const digest = (x: unknown) => createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const object = (x: unknown): x is Record<string, any> => !!x && typeof x === 'object' && !Array.isArray(x);
 const APP_ID = /^[a-z0-9][a-z0-9._@:-]{0,127}$/i;
@@ -69,6 +74,39 @@ export async function storeAppServers(root = installedAppsRoot()): Promise<{ ser
     }
   }
   return { servers, skipped };
+}
+
+/** MCP-ICONS-01: the MCP servers inside Claude Code's and Codex's switched-on plugins. */
+export async function pluginEntries(home: string): Promise<{ servers: Entry[]; skipped: number }> {
+  const servers: Entry[] = []; let skipped = 0;
+  for (const p of await pluginServers(home).catch(() => [])) {
+    for (const [key, raw] of Object.entries(p.servers)) {
+      if (servers.length >= 300) { skipped++; continue; }
+      const adapted = adaptPluginEntry(raw);
+      if (!adapted) continue;
+      const entry: Entry = { name: redactImportText(key).text.slice(0, 100), origin: p.origin, file: p.file, key, appId: p.pluginId, appName: p.version ? `${p.pluginName} ${p.version}` : p.pluginName, logo: p.logo, color: p.color };
+      try { entry.input = normalizeEntry(adapted, key); entry.hash = digest(entry.input); }
+      catch (e) { entry.issue = e instanceof LocalMcpError ? e.code : 'invalid_configuration'; }
+      servers.push(entry);
+    }
+  }
+  return { servers, skipped };
+}
+
+/** Logo files already copied this run, by path and change time. */
+const kept = new Map<string, string | null>();
+async function iconOf(list: Entry[], home: string): Promise<{ icon: string | null; color: string | null }> {
+  const color = list.find((e) => e.color)?.color ?? null;
+  for (const e of list) {
+    if (!e.logo) continue;
+    const st = await discoveryFs.lstat(e.logo).catch(() => null);
+    if (!st?.isFile()) continue;
+    const k = `${e.logo}:${st.mtimeMs}:${st.size}`;
+    if (!kept.has(k)) { if (kept.size > 500) kept.clear(); kept.set(k, await keepIconFile(e.logo, await discoveryFs.realpath(home).catch(() => home))); }
+    const icon = kept.get(k);
+    if (icon) return { icon, color };
+  }
+  return { icon: null, color };
 }
 
 function target(i: NonNullable<FoundMcp['input']>): string | null {
@@ -96,8 +134,8 @@ export class McpFoundList {
   }
 
   private async entries(userId?: string): Promise<{ entries: Entry[]; skipped: number }> {
-    const [local, store] = await Promise.all([this.projectFiles(userId).then((extra) => this.local().found(extra)), storeAppServers(this.appsRoot)]);
-    return { entries: [...local.servers, ...store.servers], skipped: local.skipped + store.skipped };
+    const [local, store, plugins] = await Promise.all([this.projectFiles(userId).then((extra) => this.local().found(extra)), storeAppServers(this.appsRoot), pluginEntries(this.home)]);
+    return { entries: [...local.servers, ...store.servers, ...plugins.servers], skipped: local.skipped + store.skipped + plugins.skipped };
   }
 
   /** The merged list. Rows already in the registry get their sources recorded on the way. */
@@ -120,12 +158,15 @@ export class McpFoundList {
       const serverId = registry.get(key) ?? null;
       if (serverId) for (const e of list) await linkSource(serverId, { origin: e.origin, file: e.file, key: e.key, project: e.project ?? null, appId: e.appId ?? null }).catch(() => {});
       const input = ok?.input;
+      const pic = await iconOf(list, this.home);
+      if (serverId && (pic.icon || pic.color)) await setServerIcon(serverId, { ...pic, source: 'plugin' }).catch(() => {});
       out.push({
         key, name: (ok ?? list[0]).name, transport: (input?.transport as FoundRow['transport']) ?? null, target: input ? target(input) : null,
         secretNames: [...new Set(list.flatMap((e) => Object.keys((e.input?.env as object) ?? {}).concat(Object.keys((e.input?.headers as object) ?? {}))))].slice(0, 32),
         sources: list.map(sourceOf), serverId,
         state: serverId ? 'added' : hidden.has(key) ? 'hidden' : ok ? 'new' : 'manual',
         issue: ok ? null : list[0].issue ?? 'invalid_configuration',
+        icon: pic.icon, color: pic.color,
       });
     }
     out.sort((a, b) => a.name.localeCompare(b.name));
@@ -139,10 +180,12 @@ export class McpFoundList {
   async add(owner: string, key: string, keepSecrets: boolean): Promise<{ id: string; duplicate: boolean }> {
     const { byKey } = await this.list(owner);
     const list = byKey.get(key);
-    const pick = list?.find((e) => e.input && e.origin !== STORE_ORIGIN) ?? list?.find((e) => e.input);
+    // A coding app's own config file first (its entry can be read again exactly); a Store app or plugin entry is taken as found.
+    const direct = (e: Entry) => e.origin === STORE_ORIGIN || isPluginOrigin(e.origin);
+    const pick = list?.find((e) => e.input && !direct(e)) ?? list?.find((e) => e.input);
     if (!list || !pick) throw new LocalMcpError(list ? (list[0].issue ?? 'unsupported_configuration') : 'source_not_found', list ? 400 : 404);
     let result: { id: string; duplicate: boolean };
-    if (pick.origin === STORE_ORIGIN) {
+    if (direct(pick)) {
       const existing = (await listServerRows()).find((r) => launchKey({ transport: r.transport, command: r.command, args: parseList(r.args), url: r.url }) === key);
       if (existing) result = { id: existing.id, duplicate: true };
       else {
@@ -154,6 +197,8 @@ export class McpFoundList {
     } else result = await this.local().importFound(owner, pick, pick.hash ?? '', keepSecrets);
     for (const e of list) await linkSource(result.id, { origin: e.origin, file: e.file, key: e.key, project: e.project ?? null, appId: e.appId ?? null });
     await setHidden(key, false);
+    const pic = await iconOf(list, this.home);
+    if (pic.icon || pic.color) await setServerIcon(result.id, { ...pic, source: 'plugin' }).catch(() => {});
     return result;
   }
 

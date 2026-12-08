@@ -48,6 +48,8 @@ export const codeText = (code?: string) => (code ? (Object.hasOwn(CODE_TEXT, cod
 
 const permissionNotice = () => tr('discovery.permissionNotice');
 
+/** Board MS: one imported memory's source. fileState null = this computer was not looked at yet. */
+export type MemorySource = Readonly<{ memoryId: string; itemId: string; app: string | null; kind: string; project: string | null; file: string | null; state: 'imported' | 'ignored' | 'kept'; fileState: 'same' | 'changed' | 'gone' | null; checkedAt: string | null; updatedAt: string }>;
 export class DiscoveryController {
   #state: DiscoveryUiState = Object.freeze({ phase: 'idle', view: null, rootId: null, kind: 'all', state: 'all', selected: [], preview: null, previewLoading: null, secret: 'credentials', busy: false, scanning: false, permissionPending: false, notice: null, result: null, places: { top: null, children: {}, open: [], ticks: {}, counts: {} }, merge: null });
   #listeners = new Set<() => void>(); #disposed = false; #ticket = 0;
@@ -140,6 +142,12 @@ export class DiscoveryController {
     this.publish({ busy: false });
     if (!items.length) { this.publish({ notice: tr('discovery.nothingImported') }); return; }
     await this.importWith(items);
+  }
+  /** Board MS (MS1): where imported memories came from (app, file, and the file against the last look). */
+  async sources(memoryIds: readonly string[]): Promise<MemorySource[] | null> {
+    if (!memoryIds.length) return [];
+    try { const r = await this.request('POST', `${DISCOVERY_PATH}/memory-sources`, { ids: memoryIds.slice(0, 500) }); return r.status === 200 && record(r.body) && Array.isArray(r.body.sources) ? r.body.sources as MemorySource[] : null; }
+    catch { return null; }
   }
   private async importWith(items: { id: string; previewHash: string; secret?: 'credentials' | 'leave' }[]) {
     this.publish({ busy: true, notice: null, result: null });

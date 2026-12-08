@@ -13,6 +13,7 @@
 //   POST  /api/memory-bridge/projects/:projectId/files           { previewHash, confirm: true }
 //   PATCH /api/memory-bridge/projects/:projectId                 { filesEnabled: false?, backflowEnabled?, gitExclude? }
 //   POST  /api/memory-bridge/projects/:projectId/backflow        bring the apps' own notes back as reviews now
+//   POST  /api/memory-bridge/projects/:projectId/folder-link/undo  take back a folder Girru linked by itself
 //   GET   /api/memory-bridge/audit?limit=&client=&projectId=     activity, newest first
 
 const record = x => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -30,6 +31,7 @@ export const bridgeUndoPath = id => `/api/memory-bridge/registrations/${id}/undo
 export const bridgeFilesPath = id => `/api/memory-bridge/projects/${encodeURIComponent(id)}/files`;
 export const bridgeProjectPath = id => `/api/memory-bridge/projects/${encodeURIComponent(id)}`;
 export const bridgeBackflowPath = id => `/api/memory-bridge/projects/${encodeURIComponent(id)}/backflow`;
+export const bridgeFolderLinkUndoPath = id => `/api/memory-bridge/projects/${encodeURIComponent(id)}/folder-link/undo`;
 
 /** Which bridge route a path is, with its id and query, or null. */
 export function memoryBridgePath(path) {
@@ -55,10 +57,10 @@ export function memoryBridgePath(path) {
   let m;
   if ((m = /^\/api\/memory-bridge\/clients\/([^/]+)(\/registration)?$/.exec(base)) && BRIDGE_CLIENTS.includes(m[1])) return { route: m[2] ? 'registration' : 'client', id: m[1] };
   if ((m = /^\/api\/memory-bridge\/registrations\/([^/]+)\/undo$/.exec(base)) && registrationId(m[1])) return { route: 'undo', id: m[1] };
-  if ((m = /^\/api\/memory-bridge\/projects\/([^/]+)(\/files|\/backflow)?$/.exec(base))) {
+  if ((m = /^\/api\/memory-bridge\/projects\/([^/]+)(\/files|\/backflow|\/folder-link\/undo)?$/.exec(base))) {
     let id; try { id = decodeURIComponent(m[1]); } catch { return null; }
     if (!projectId(id) || encodeURIComponent(id) !== m[1]) return null;
-    return { route: m[2] === '/files' ? 'files' : m[2] === '/backflow' ? 'backflow' : 'project', id };
+    return { route: m[2] === '/files' ? 'files' : m[2] === '/backflow' ? 'backflow' : m[2] === '/folder-link/undo' ? 'unlink' : 'project', id };
   }
   return null;
 }
@@ -74,7 +76,7 @@ export function allowedMemoryBridge(method, path, body) {
     case 'status': case 'audit': return get;
     case 'client': return method === 'PUT' && record(body) && Object.keys(body).length === 1 && typeof body.enabled === 'boolean';
     case 'registration': case 'files': return get || (method === 'POST' && confirmed(body));
-    case 'undo': case 'backflow': return method === 'POST' && body === undefined;
+    case 'undo': case 'backflow': case 'unlink': return method === 'POST' && body === undefined;
     case 'project':
       return method === 'PATCH' && record(body) && Object.keys(body).length > 0 && onlyKeys(body, ['filesEnabled', 'backflowEnabled', 'gitExclude'])
         && (body.filesEnabled === undefined || body.filesEnabled === false)
@@ -105,6 +107,8 @@ function folder(f) {
     projectId: f.projectId, ...('name' in f ? { name: clip(f.name, 120) || f.projectId, folder: clip(f.folder, 1024) } : {}),
     filesEnabled: f.filesEnabled === true, backflowEnabled: f.backflowEnabled === true, gitExclude: f.gitExclude !== false,
     writtenAt: whenOrNull(f.writtenAt), confirmedAt: whenOrNull(f.confirmedAt),
+    // Q-MS-1: when Girru linked this project to its folder by itself (Undo takes it back); null = linked by the owner.
+    linkedAt: whenOrNull(f.linkedAt),
   };
 }
 function registration(r) {
@@ -158,6 +162,7 @@ export function memoryBridgeResponse(path, status, body) {
     case 'files': return 'result' in body ? { result: filesPreview(body.result) } : { preview: filesPreview(body.preview) };
     case 'project': return { folder: folder(body.folder) };
     case 'backflow': { const r = record(body.result) ? body.result : fail(); return { result: { files: count(r.files), proposed: count(r.proposed), known: count(r.known), skipped: count(r.skipped) } }; }
+    case 'unlink': { const r = record(body.result) ? body.result : fail(); return { result: { undone: r.undone === true, filesChanged: count(r.filesChanged) } }; }
     case 'audit': return { entries: list(body.entries, 500).map(entry) };
   }
   return fail();

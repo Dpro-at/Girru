@@ -7,6 +7,7 @@ import { discoveryFs } from '../../services/discovery-fs.js';
  *   GET  /api/memory/import/discovery[?kinds=a,b]      projects, items, settings (scans when nothing was read yet); kinds = only these
  *                                                      (memory, note, tool, skill, mcp, ssh, design, database)
  *   POST /api/memory/import/discovery/scan             read again now
+ *   POST /api/memory/import/discovery/memory-sources   { ids: memory ids (≤500) } → app, project, file of each imported memory
  *   PUT  /api/memory/import/discovery/settings         { watch, intervalMinutes: 15 | 30 | 60 }
  *   PUT  /api/memory/import/discovery/roots/:id        { watch } one project folder
  *   GET  /api/memory/import/discovery/items/:id        preview (redacted) + previewHash
@@ -71,6 +72,13 @@ export async function discoveryRoutes(fastify: FastifyInstance, options: D.Disco
     const kinds = kindsOf(request);
     if (kinds === null) return reply.code(400).send({ code: 'invalid_input' });
     try { return await D.view(a.userId!, { ...options, ...(kinds ? { kinds } : {}) }); } catch (e) { return fail(reply, e); }
+  });
+  // MEM-SYNC-02: where imported memories came from (app, project, file), for the memory page.
+  fastify.post(`${BASE}/memory-sources`, { config }, async (request, reply) => {
+    const a = owner(request, reply); if (!a) return reply;
+    const b = request.body;
+    if (!record(b) || Object.keys(b).join(',') !== 'ids' || !Array.isArray(b.ids) || b.ids.length > 500 || !b.ids.every((x) => typeof x === 'string' && x.length >= 1 && x.length <= 100)) return reply.code(400).send({ code: 'invalid_input' });
+    try { return { sources: await D.memorySources(a.userId!, b.ids as string[]) }; } catch (e) { return fail(reply, e); }
   });
   fastify.post(`${BASE}/scan`, { config }, async (request, reply) => {
     const a = owner(request, reply); if (!a) return reply;

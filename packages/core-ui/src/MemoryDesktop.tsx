@@ -71,6 +71,7 @@ import { ProjectFilesController, bridgeProjectFor } from './project-files';
 import { CompareSheet, ProjectFilesInspector, ProjectFilesView, ProjectSwitches, projectFilesMenu } from './MemoryProjectFiles';
 import { FilesView, GroupView, TrashView } from './MemoryPlaces';
 import { tr as i18nTr, trn as i18nTrn } from './i18n';
+import { MemoryCameFrom } from './MemoryCameFrom';
 
 /** Where a memory came from, as a kind icon and a short word (board rule 13: show things, not codes). */
 export function kindOf(i: Pick<ExplorerItem, 'type' | 'source' | 'drawerId' | 'sourceAgentId'>): { icon: UiIconName; word: string } {
@@ -735,6 +736,8 @@ function MemoryInspector({ k, item, p6 = false, p9b = false, onHistory, onTrash,
       {item.topicKey && <><dt>{i18nTr('memory-desktop.topic')}</dt><dd>{item.topicKey.replace(/-/g, ' ')}</dd></>}
       <dt>{i18nTr('memory-desktop.history')}</dt><dd><button type="button" className="link-button" onClick={onHistory}>{s.versions ? `${s.versions.length} ${s.versions.length === 1 ? 'version' : 'versions'}` : 'versions'}</button></dd>
     </dl>
+    {/* Board MS (MS1): where an imported memory came from, first. */}
+    <MemoryCameFrom disc={k.disc} memoryId={item.id} version={s.versions?.length ?? 0}/>
     {p6 && item.drawerId.startsWith('project:') && <MemoryWhereLoader k={k} memoryId={item.id} slug={item.drawerId.slice(8)} name={ss.tree?.projects.find(p => p.slug === item.drawerId.slice(8))?.name ?? ''} versions={s.versions?.length ?? 0}/>}
     <p className="fine-print">{i18nTrn('memory-desktop.rightClickAMemoryFor', { mod: mod })}</p>
   </div>;

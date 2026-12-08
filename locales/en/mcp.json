@@ -239,5 +239,9 @@
   "nextProgramFailed": "It could not start or answer. Check its program and secrets in Edit, then reconnect.",
   "nextWebFailed": "It could not be reached. Check that the service runs, and its address and secrets in Edit, then reconnect.",
   "nextConnected": "Connected. Choose which agents may use its tools.",
-  "nextNotConnected": "Not connected right now. Reconnect to open it again."
+  "nextNotConnected": "Not connected right now. Reconnect to open it again.",
+  "switchingItOnAddsIt": "Switching it on adds it to your connections and connects it. No agent gets its tools until you choose agents.",
+  "turningOn": "Turning on…",
+  "on": "On",
+  "off": "Off"
 }

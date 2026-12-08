@@ -7,7 +7,7 @@ import { tr } from './i18n';
 import { Store, codeOf } from './memory-store';
 import type { Requester } from './memory-store';
 import {
-  BRIDGE_PATH, bridgeBackflowPath, bridgeClientPath, bridgeFilesPath, bridgeProjectPath, bridgeRegistrationPath, bridgeUndoPath,
+  BRIDGE_PATH, bridgeBackflowPath, bridgeFolderLinkUndoPath, bridgeClientPath, bridgeFilesPath, bridgeProjectPath, bridgeRegistrationPath, bridgeUndoPath,
 } from './memory-bridge-contract.js';
 import type { BridgeClient, BridgeEntry, BridgeStatus, FilesPreview, RegistrationPreview } from './memory-bridge-contract.js';
 
@@ -121,6 +121,16 @@ export class MemoryBridgeController extends Store<BridgeState> {
       this.publish({ busy: false });
       await this.load();
     } catch { this.publish({ busy: false, notice: tr('memory-bridge-text.folderOffline') }); }
+  }
+  /** Q-MS-1: take back a folder Girru linked to a project by itself; its own files in the folder are cleaned. */
+  async undoFolderLink(projectId: string) {
+    this.publish({ busy: true, notice: undefined, result: undefined });
+    try {
+      const r = await this.req('POST', bridgeFolderLinkUndoPath(projectId));
+      if (r.status !== 200) { this.fail(r, 'The folder link was not taken back.'); return; }
+      this.publish({ busy: false, result: 'The folder link is taken back. Girru will not link this project again.' });
+      await this.load();
+    } catch { this.publish({ busy: false, notice: 'The folder link was not taken back (no connection).' }); }
   }
   async backflowNow(projectId: string) {
     this.publish({ busy: true, notice: undefined, result: undefined });
