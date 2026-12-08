@@ -452,8 +452,9 @@ export class ConversationsController {
 
   // CHAT-MENTION-01: a meeting speaker added to the list early must not stop the full list from loading.
   #agentsLoaded = false;
-  async loadAgents() {
-    if (!this.live() || this.client.getSnapshot().user?.role !== 'owner' || this.#agentsLoaded) return;
+  /** `fresh` reads the list again, so an agent's changed model or name shows without a restart. */
+  async loadAgents(fresh = false) {
+    if (!this.live() || this.client.getSnapshot().user?.role !== 'owner' || (this.#agentsLoaded && !fresh)) return;
     this.#agentsLoaded = true;
     try {
       const r = await this.client.request({ method: 'GET', path: '/api/agents' });
@@ -495,6 +496,7 @@ export class ConversationsController {
     if (!this.live()) return;
     this.#follow?.abort();
     this.rememberLast(id);
+    void this.loadAgents(true);
     const seq = ++this.#openSeq;
     const known = this.#state.conversations.find(c => c.id === id);
     // A chat opened from elsewhere (a task from another computer) joins the list, so its project and folder show.
