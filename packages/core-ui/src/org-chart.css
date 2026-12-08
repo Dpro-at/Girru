@@ -143,3 +143,13 @@
 /* Brand marks of services and channels (Apps › Channels, MCP connections) */
 .service-logo{display:block;flex:none;color:var(--text)}
 .service-tile{display:inline-grid;place-items:center;flex:none;border-radius:9px;background:var(--secondary)}
+/* MCP-ICONS-01: a connection's real picture. A full picture fills the tile; a mark (SVG) sits on white. */
+.mcp-real-tile{overflow:hidden}
+.mcp-real-tile img{inline-size:100%;block-size:100%;object-fit:cover;display:block}
+.mcp-real-tile[data-kind=mark]{background:#fff}
+.mcp-real-tile[data-kind=mark] img{inline-size:60%;block-size:60%;object-fit:contain}
+/* MCP-ICONS-01: the on/off switch beside a found connection. */
+.mcp-row-wrap{display:flex;align-items:center;gap:8px}
+.mcp-row-wrap>.mcp-row{flex:1;min-inline-size:0}
+.mcp-found-switch{margin-inline-end:10px;flex:none}
+.mcp-found-on{display:inline-flex;align-items:center;gap:8px;margin-block:4px}
