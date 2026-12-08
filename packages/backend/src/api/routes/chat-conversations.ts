@@ -695,10 +695,11 @@ export async function wakeParentChat(userId: string, role: string, conversationI
   cardRunOrigin.delete(conversationId);
   const p = await findConversation(userId, parentId);
   if (!p || (p.mode ?? 'auto') !== 'auto' || autoHalted.has(p.id) || p.queued?.length) return null;
+  // Ids only: titles are written by agents and never go into an automatic turn's text.
   const how = status === 'complete' ? 'finished' : 'stopped with an error';
   const note = card
-    ? `The board card "${card.title.slice(0, 120)}" (card id ${card.cardId}), started by itself, ${how} its run (chat id ${c.id}). Check the card and its result with the board tools, review it when it is ready, then continue your plan.`
-    : `The session "${(c.title ?? 'Session').slice(0, 120)}" (id ${c.id}) ${how}. Read its result with session_read, then continue your plan.`;
+    ? `The board card with id ${card.cardId}, started by itself, ${how} its run (chat id ${c.id}). Check the card and its result with the board tools, review it when it is ready, then continue your plan.`
+    : `The session with id ${c.id} ${how}. Read its result with session_read, then continue your plan.`;
   const live = chatRuns.activeFor(p.id);
   if (live) { live.steer(note); return null; }
   const user = await q.one<{ role: string; status: string }>('SELECT role, status FROM users WHERE id = ?', userId);

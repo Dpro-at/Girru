@@ -153,7 +153,7 @@ test('HEARTBEAT-01: a finished session wakes the chat that started it (Auto), on
   for (let i = 0; i < 200 && woke().length === 0; i++) await new Promise((res) => setTimeout(res, 25));
   await settle();
   assert.equal(woke().length, 1, 'the parent got one wake note');
-  assert.match(woke()[0].content, /"Names".*finished.*session_read/);
+  assert.match(woke()[0].content, /^The session with id \S+ finished.*session_read/); assert.doesNotMatch(woke()[0].content, /Names/, 'no agent-written title');
   // The owner stopped the parent: a second finished session does not wake it.
   haltAutoContinue(boss.id);
   const r2 = await s.sessionStartTool.execute({ agent_id: 'milo', task: 'Write 3 more names', title: 'More names' }, bctx);
@@ -178,7 +178,7 @@ test('HEARTBEAT-01: a To do card with an agent, made in an Auto chat, starts by 
   for (let i = 0; i < 200 && woke().length === 0; i++) await new Promise((res) => setTimeout(res, 25));
   await settle();
   assert.equal(woke().length, 1, 'the chat that made the card woke once');
-  assert.match(woke()[0].content, /"Write a tagline".*started by itself.*board tools/);
+  assert.match(woke()[0].content, new RegExp(`card with id ${card.id}, started by itself.*board tools`)); assert.doesNotMatch(woke()[0].content, /tagline/, 'no card title');
   assert.equal(await startReadyCards(), 0, 'a card that already ran never starts again by itself');
   assert.equal(runs(card.id), 1);
 });
