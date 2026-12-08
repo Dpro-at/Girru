@@ -30,10 +30,10 @@ const DEST_CLOUD_COMING:DestType[]=[];
 /** Places that connect through the sign-in flow (BYOC): Dropbox/Drive open the browser (loopback), OneDrive shows a device code. */
 const CLOUD_CONNECT:DestType[]=['dropbox','gdrive','onedrive'];
 const LOOPBACK_REDIRECT='http://localhost:53682/';
-const DEST_LABELS:Record<DestType,string>={folder:'External drive or NAS folder',sftp:'SFTP server',webdav:'WebDAV',s3:'S3-compatible storage',gdrive:'Google Drive',dropbox:'Dropbox',onedrive:'OneDrive'};
+const DEST_LABELS:Record<DestType,string>={get folder(){return tr('settings-backups.destFolder');},get sftp(){return tr('settings-backups.destSftp');},webdav:'WebDAV',get s3(){return tr('settings-backups.destS3');},gdrive:'Google Drive',dropbox:'Dropbox',onedrive:'OneDrive'};
 const DEST_ICON:Record<DestType,UiIconName>={folder:'folder',sftp:'server',webdav:'globe',s3:'box',gdrive:'globe',dropbox:'globe',onedrive:'globe'};
 /** One-line description shown beside each kind when adding a place. */
-const DEST_DESC:Record<DestType,string>={folder:'A folder on a drive or a mounted share',sftp:'A server you reach over SSH',webdav:'A WebDAV address with a sign-in',s3:'S3, R2, B2, Wasabi, MinIO…',gdrive:'Sign-in stays on this computer',dropbox:'Sign-in stays on this computer',onedrive:'Sign-in stays on this computer'};
+const DEST_DESC:Record<DestType,string>={get folder(){return tr('settings-backups.descFolder');},get sftp(){return tr('settings-backups.descSftp');},get webdav(){return tr('settings-backups.descWebdav');},s3:'S3, R2, B2, Wasabi, MinIO…',get gdrive(){return tr('settings-backups.descSignInStaysHere');},get dropbox(){return tr('settings-backups.descSignInStaysHere');},get onedrive(){return tr('settings-backups.descSignInStaysHere');}};
 /** The last segment of a path — the folder's own name. */
 export const base=(p:string)=>p.replace(/\/+$/,'').split('/').pop()||p;
 /** The one status chip a place card shows. */
@@ -63,32 +63,33 @@ const time=(d:Date)=>d.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-di
 /** "Today 03:00", "Yesterday 03:00", "Oct 26". */
 export function backupWhen(at:string,now=new Date()){
  const d=new Date(at),start=new Date(now);start.setHours(0,0,0,0);
- if(d>=start)return `Today ${time(d)}`;
- if(d.getTime()>=start.getTime()-DAY)return `Yesterday ${time(d)}`;
+ if(d>=start)return tr('settings-backups.todayAt',{time:time(d)});
+ if(d.getTime()>=start.getTime()-DAY)return tr('settings-backups.yesterdayAt',{time:time(d)});
  return d.toLocaleDateString(undefined,{month:'short',day:'numeric',...(d.getFullYear()!==now.getFullYear()?{year:'numeric'}:{})});
 }
 const lower=(t:string)=>t.charAt(0).toLowerCase()+t.slice(1);
 /** "synced 12 min ago from Mac Studio": the place card and the footer button's tooltip. */
 export function lastSyncWords(s:Pick<SyncStatus,'lastSyncAt'|'lastSyncFrom'|'thisComputer'>,now=new Date()):string{
- if(!s.lastSyncAt)return 'not synced yet';
+ if(!s.lastSyncAt)return tr('settings-backups.notSyncedYet');
  const from=s.lastSyncFrom?.computer;
- return `synced ${lower(backupWhen(s.lastSyncAt,now))}${from?` from ${from===s.thisComputer?'this computer':from}`:''}`;
+ const when=lower(backupWhen(s.lastSyncAt,now));
+ return from?tr('settings-backups.syncedWhenFrom',{when,from:from===s.thisComputer?tr('settings-backups.thisComputerLower'):from}):tr('settings-backups.syncedWhen',{when});
 }
 /** Sync is for places outside this computer: never a folder on this disk (an external drive or a network share is fine). */
 export const canSync=(d:Pick<Destination,'type'|'folder'>)=>d.type!=='folder'||/^\/Volumes\//.test(d.folder)||/^\\\\/.test(d.folder)||/^\/(mnt|media)\//.test(d.folder);
 /** When the next one runs: "now", "today 03:00", "tomorrow 03:00". */
 export function nextWhen(at:string,now=new Date()){
- const d=new Date(at);if(d<=now)return 'now';
+ const d=new Date(at);if(d<=now)return tr('settings-backups.nextNow');
  const start=new Date(now);start.setHours(0,0,0,0);
- if(d.getTime()<start.getTime()+DAY)return `today ${time(d)}`;
- if(d.getTime()<start.getTime()+2*DAY)return `tomorrow ${time(d)}`;
+ if(d.getTime()<start.getTime()+DAY)return tr('settings-backups.nextTodayAt',{time:time(d)});
+ if(d.getTime()<start.getTime()+2*DAY)return tr('settings-backups.nextTomorrowAt',{time:time(d)});
  return d.toLocaleDateString(undefined,{month:'short',day:'numeric'});
 }
 export function backupKind(b:Backup,now=new Date()){
- if(b.kind==='before-update')return 'before an update';
- if(b.kind==='before-restore')return 'before a restore';
- if(b.kind==='manual')return 'by you';
- return new Date(b.at).getDay()===0&&now.getTime()-new Date(b.at).getTime()>14*DAY?'Sunday':'automatic';
+ if(b.kind==='before-update')return tr('settings-backups.kindBeforeAnUpdate');
+ if(b.kind==='before-restore')return tr('settings-backups.kindBeforeARestore');
+ if(b.kind==='manual')return tr('settings-backups.kindByYou');
+ return new Date(b.at).getDay()===0&&now.getTime()-new Date(b.at).getTime()>14*DAY?tr('settings-backups.kindSunday'):tr('settings-backups.kindAutomatic');
 }
 const size=(n:number)=>n>=1e9?`${(n/1e9).toFixed(1)} GB`:n>=1e6?`${Math.round(n/1e6)} MB`:`${Math.max(1,Math.round(n/1e3))} KB`;
 const day=(at:string)=>new Date(at).toLocaleDateString(undefined,{month:'short',day:'numeric'});
@@ -120,7 +121,7 @@ export function SettingsBackups({client,active=true}:{client:SessionClient;activ
  useEffect(()=>{if(!notice)return;const t=window.setTimeout(()=>{setNotice('');setUndoSync(null);},6000);return()=>window.clearTimeout(t);},[notice]);
  const backUp=async()=>{
   if(busy)return;setBusy(true);setNotice('');setError('');
-  try{const r=await client.request({method:'POST',path:'/api/backups',body:{}});if(r.status!==200){setError(err(r,'The backup could not be made.'));return;}const b=(r.body as {backup:Backup}).backup;setNotice(b.checked?tr('settings-backups.backedUpAndChecked'):tr('settings-backups.backedUpButAPart'));setSelected(b.id);await load();}
+  try{const r=await client.request({method:'POST',path:'/api/backups',body:{}});if(r.status!==200){setError(err(r,tr('settings-backups.errBackupCouldNotBeMade')));return;}const b=(r.body as {backup:Backup}).backup;setNotice(b.checked?tr('settings-backups.backedUpAndChecked'):tr('settings-backups.backedUpButAPart'));setSelected(b.id);await load();}
   finally{setBusy(false);}
  };
  if(error&&!status)return <p role="alert">{error}</p>;
@@ -129,18 +130,18 @@ export function SettingsBackups({client,active=true}:{client:SessionClient;activ
  const s=status,b=s.backups.find(x=>x.id===selected)??null,now=new Date();
  const restore=async()=>{
   if(!b||busy)return;setBusy(true);setError('');
-  try{const r=await client.request({method:'POST',path:`/api/backups/${encodeURIComponent(b.id)}/restore`});setSheet(null);if(r.status!==200){setError(err(r,'The restore could not start.'));return;}setRestarting((r.body as {restarting:boolean}).restarting);}
+  try{const r=await client.request({method:'POST',path:`/api/backups/${encodeURIComponent(b.id)}/restore`});setSheet(null);if(r.status!==200){setError(err(r,tr('settings-backups.errRestoreCouldNotStart')));return;}setRestarting((r.body as {restarting:boolean}).restarting);}
   finally{setBusy(false);}
  };
  const remove=async()=>{
   if(!b||busy)return;setBusy(true);setError('');
-  try{const r=await client.request({method:'DELETE',path:`/api/backups/${encodeURIComponent(b.id)}`});setSheet(null);if(r.status!==200){setError(err(r,'The backup could not be deleted.'));return;}setNotice(tr('settings-backups.backupDeleted'));await load();}
+  try{const r=await client.request({method:'DELETE',path:`/api/backups/${encodeURIComponent(b.id)}`});setSheet(null);if(r.status!==200){setError(err(r,tr('settings-backups.errBackupCouldNotBeDeleted')));return;}setNotice(tr('settings-backups.backupDeleted'));await load();}
   finally{setBusy(false);}
  };
  const show=()=>{if(b)void client.request({method:'POST',path:`/api/backups/${encodeURIComponent(b.id)}/show`});};
  const pushPlace=async(id:string)=>{
   if(busyPlace)return;setBusyPlace(id);setError('');setNotice('');
-  try{const r=await client.request({method:'POST',path:`/api/backups/destinations/${encodeURIComponent(id)}/push`});if(r.status!==200){setError(err(r,'The backup could not be sent to that place.'));}else{setNotice(tr('settings-backups.backupSentAndCheckedAt'));}await load();}
+  try{const r=await client.request({method:'POST',path:`/api/backups/destinations/${encodeURIComponent(id)}/push`});if(r.status!==200){setError(err(r,tr('settings-backups.errBackupCouldNotBeSent')));}else{setNotice(tr('settings-backups.backupSentAndCheckedAt'));}await load();}
   finally{setBusyPlace('');}
  };
 /** Board SB1: only one place syncs. Turning it on here turns it off on the other, with Undo. */
@@ -148,7 +149,7 @@ export function SettingsBackups({client,active=true}:{client:SessionClient;activ
   if(busyPlace)return;setBusyPlace(d.id);setError('');
   try{
    const r=await client.request({method:'PUT',path:`/api/backups/destinations/${encodeURIComponent(d.id)}/sync`,body:{on}});
-   if(r.status!==200){setError(err(r,on?'Sync could not be turned on for that place.':'Sync could not be turned off.'));return;}
+   if(r.status!==200){setError(err(r,on?tr('settings-backups.errSyncCouldNotBeTurnedOn'):tr('settings-backups.errSyncCouldNotBeTurnedOff')));return;}
    const {previous}=r.body as {syncId:string|null;previous:string|null};
    const was=dests.find(x=>x.id===previous);
    if(undoing){setNotice(tr('settings-backups.undone'));setUndoSync(null);}
@@ -161,7 +162,7 @@ export function SettingsBackups({client,active=true}:{client:SessionClient;activ
  const undoPlaceSync=()=>{const u=undoSync;const d=u&&dests.find(x=>x.id===u.id);if(u&&d)void setPlaceSync(d,u.on,true);};
  const removePlace=async(id:string)=>{
   if(busyPlace)return;setBusyPlace(id);setError('');
-  try{const r=await client.request({method:'DELETE',path:`/api/backups/destinations/${encodeURIComponent(id)}`});if(r.status!==200){setError(err(r,'That place could not be removed.'));return;}setNotice(tr('settings-backups.placeRemovedTheBackupsAlready'));announceSyncChange();await load();}
+  try{const r=await client.request({method:'DELETE',path:`/api/backups/destinations/${encodeURIComponent(id)}`});if(r.status!==200){setError(err(r,tr('settings-backups.errPlaceCouldNotBeRemoved')));return;}setNotice(tr('settings-backups.placeRemovedTheBackupsAlready'));announceSyncChange();await load();}
   finally{setBusyPlace('');}
  };
  const onListKey=(e:KeyboardEvent)=>{
@@ -170,7 +171,7 @@ export function SettingsBackups({client,active=true}:{client:SessionClient;activ
   if((e.key==='Delete'||e.key==='Backspace')&&b){e.preventDefault();setSheet('delete');}
  };
  if(restarting!==null)return <div className="backups" role="region" aria-label={tr('settings-backups.backups')}><div className="backups-restarting" role="status"><UiIcon name="undo" size={22}/><strong>{tr('settings-backups.puttingTheBackupInPlace')}</strong><p>{restarting?tr('settings-backups.girruStopsPutsTheBackup'):tr('settings-backups.girruPutsTheBackupIn')}</p></div></div>;
- const part=(icon:UiIconName,label:string,ok:boolean)=><li><UiIcon name={icon} size={13}/><span>{label}</span><small data-ok={ok||undefined}>{ok?'checked':tr('settings-backups.notChecked')}</small></li>;
+ const part=(icon:UiIconName,label:string,ok:boolean)=><li><UiIcon name={icon} size={13}/><span>{label}</span><small data-ok={ok||undefined}>{ok?tr('settings-backups.partChecked'):tr('settings-backups.notChecked')}</small></li>;
  return <div className="backups" role="region" aria-label={tr('settings-backups.backups')}>
   <header className="settings-page-head backups-head"><div><h2 className="settings-page-title">{tr('settings-backups.backups')}</h2><p className="settings-page-desc">{tr('settings-backups.yourDataSavedEveryDay')}</p></div>
    <button type="button" className="primary" disabled={busy||s.running} onClick={()=>void backUp()} title={tr('settings-backups.backUpNow')}><UiIcon name="shield" size={14}/>{busy||s.running?tr('settings-backups.backingUp'):tr('settings-backups.backUpNow')}</button></header>
@@ -210,7 +211,7 @@ export function SettingsBackups({client,active=true}:{client:SessionClient;activ
     {!b?<p className="fine-print">{tr('settings-backups.chooseABackupToSee')}</p>:<>
      <small className="backups-kind">{trn('settings-backups.backup', { backupKind: backupKind(b,now) })}</small>
      <h3>{backupWhen(b.at,now)}</h3>
-     <ul className="backups-parts">{part('database','Your data (agents, chats, tasks, memory)',b.parts.data)}{part('shield','The audit log',b.parts.audit)}{part('key','The keys that unlock your saved secrets',b.parts.keys)}</ul>
+     <ul className="backups-parts">{part('database',tr('settings-backups.partYourData'),b.parts.data)}{part('shield',tr('settings-backups.partTheAuditLog'),b.parts.audit)}{part('key',tr('settings-backups.partTheKeys'),b.parts.keys)}</ul>
      <p className="fine-print">{size(b.size)}{b.keepUntil?tr('settings-backups.keptUntil', { day: String(day(b.keepUntil)) }):tr('settings-backups.keptAsASundayBackup')} {tr('settings-backups.madeWhileGirruWasRunning')}</p>
      <div className="backups-actions">
       <button type="button" disabled={!b.checked||busy} onClick={()=>setSheet('restore')} title={b.checked?tr('settings-backups.restoreThisBackup'):tr('settings-backups.thisBackupDidNotPass')}><UiIcon name="undo" size={14}/>{tr('settings-backups.restore')}</button>
@@ -266,7 +267,7 @@ export function AddPlaceSheet({client,onClose,onSaved,start}:{client:SessionClie
   let stop=false;
   const tick=async()=>{
    try{const r=await client.request({method:'GET',path:`/api/backups/cloud/connect/${encodeURIComponent(flowId)}`});if(stop)return;
-    if(r.status!==200){setCloud('idle');setFlowId('');setError(err(r,'The sign-in could not be checked.'));return;}
+    if(r.status!==200){setCloud('idle');setFlowId('');setError(err(r,tr('settings-backups.errSignInCouldNotBeChecked')));return;}
     const b=r.body as {status:string;connectionId?:string;account?:string|null;error?:string;userCode?:string;verificationUri?:string};
     if(b.status==='connected'){setConnectionId(b.connectionId||'');setAccount(b.account||'');setCloud('connected');setFlowId('');setTest('idle');}
     else if(b.status==='error'){setCloud('idle');setFlowId('');setError(b.error||tr('settings-backups.couldnTConnectCheckThe'));}
@@ -279,7 +280,7 @@ export function AddPlaceSheet({client,onClose,onSaved,start}:{client:SessionClie
  const connect=async()=>{
   if(busy||!appKey.trim())return;if(type==='gdrive'&&!appSecret.trim())return;setBusy(true);setError('');
   try{const body:Record<string,unknown>={provider:type,appKey:appKey.trim()};if(type==='gdrive')body.appSecret=appSecret.trim();
-   const r=await client.request({method:'POST',path:'/api/backups/cloud/connect',body});if(r.status!==200){setError(err(r,'The sign-in could not be started.'));return;}setFlowId((r.body as {flowId:string}).flowId);setCloud('connecting');}
+   const r=await client.request({method:'POST',path:'/api/backups/cloud/connect',body});if(r.status!==200){setError(err(r,tr('settings-backups.errSignInCouldNotBeStarted')));return;}setFlowId((r.body as {flowId:string}).flowId);setCloud('connecting');}
   finally{setBusy(false);}
  };
  const cancelConnect=()=>{const id=flowId;setCloud('idle');setFlowId('');setUserCode('');setVerifyUri('');if(id)void client.request({method:'POST',path:`/api/backups/cloud/connect/${encodeURIComponent(id)}/cancel`});};
@@ -306,24 +307,24 @@ export function AddPlaceSheet({client,onClose,onSaved,start}:{client:SessionClie
  };
  const runTest=async()=>{
   if(!canSave||busy)return;setBusy(true);setError('');setTest('checking');
-  try{const r=await client.request({method:'POST',path:'/api/backups/destinations/test',body:buildBody()});if(r.status!==200){setTest('idle');setError(err(r,'That place could not be reached.'));return;}setTest('ok');}
+  try{const r=await client.request({method:'POST',path:'/api/backups/destinations/test',body:buildBody()});if(r.status!==200){setTest('idle');setError(err(r,tr('settings-backups.errPlaceCouldNotBeReached')));return;}setTest('ok');}
   finally{setBusy(false);}
  };
  const save=async()=>{
   if(!canSave||busy)return;setBusy(true);setError('');
-  try{const r=await client.request({method:'POST',path:'/api/backups/destinations',body:buildBody()});if(r.status!==200){setTest('idle');setError(err(r,'That place could not be added.'));return;}{const d=(r.body as {destination:Destination}).destination;onSaved(d.label,d.id);}}
+  try{const r=await client.request({method:'POST',path:'/api/backups/destinations',body:buildBody()});if(r.status!==200){setTest('idle');setError(err(r,tr('settings-backups.errPlaceCouldNotBeAdded')));return;}{const d=(r.body as {destination:Destination}).destination;onSaved(d.label,d.id);}}
   finally{setBusy(false);}
  };
  const field=(k:string,span:string,props:Record<string,unknown>={})=><label className="backups-field"><span>{span}</span><input value={v(k)} onChange={set(k)} spellCheck={false} {...props}/></label>;
  const reassure=type==='folder'
-  ?'Encrypted here before it leaves — the place only ever holds scrambled data. A cloud-synced folder is fine too.'
+  ?tr('settings-backups.reassureFolder')
   :type==='dropbox'
-  ?'Girru uploads only encrypted files — Dropbox can’t read them. Your sign-in stays in your vault on this computer.'
+  ?tr('settings-backups.reassureDropbox')
   :type==='gdrive'
-  ?'Girru uploads only encrypted files — Drive can’t read them, and Girru only ever sees the files it creates. Your sign-in stays in your vault on this computer.'
+  ?tr('settings-backups.reassureGdrive')
   :type==='onedrive'
-  ?'Girru uploads only encrypted files — OneDrive can’t read them, and Girru only ever touches its own app folder. Your sign-in stays in your vault on this computer.'
-  :'Encrypted here before it leaves — the place only ever holds scrambled data; your sign-in is kept in your vault.';
+  ?tr('settings-backups.reassureOnedrive')
+  :tr('settings-backups.reassureOther');
  // A cloud place before it is connected has its own Connect button in the body, so the footer shows only Cancel.
  const cloudPending=isCloud(type)&&cloud!=='connected';
  const actions=step===1
@@ -369,38 +370,38 @@ export function AddPlaceSheet({client,onClose,onSaved,start}:{client:SessionClie
     </>}
     <div className="backups-kgroup">{tr('settings-backups.where')}</div>
     <div className="backups-fields">
-     {field('host','Host',{autoFocus:true,placeholder:'backup.example.com','aria-label':'SFTP host'})}
-     <div className="backups-grid2">{field('port','Port',{type:'number',min:1,max:65535,'aria-label':'SFTP port'})}{field('path','Folder on the server (optional)',{placeholder:'/srv/backups or backups','aria-label':'Remote folder',title:tr('settings-backups.aFullPathStartingWith')})}</div>
+     {field('host',tr('settings-backups.fieldHost'),{autoFocus:true,placeholder:'backup.example.com','aria-label':tr('settings-backups.fieldSftpHost')})}
+     <div className="backups-grid2">{field('port',tr('settings-backups.fieldPort'),{type:'number',min:1,max:65535,'aria-label':tr('settings-backups.fieldSftpPort')})}{field('path',tr('settings-backups.fieldFolderOnServer'),{placeholder:'/srv/backups or backups','aria-label':tr('settings-backups.fieldRemoteFolder'),title:tr('settings-backups.aFullPathStartingWith')})}</div>
     </div>
     <div className="backups-kgroup">{tr('settings-backups.signIn')}</div>
     <div className="backups-fields">
-     {field('username','User',{placeholder:'girru','aria-label':'SFTP user'})}
+     {field('username',tr('settings-backups.fieldUser'),{placeholder:'girru','aria-label':tr('settings-backups.fieldSftpUser')})}
      <div className="backups-place-types" role="radiogroup" aria-label={tr('settings-backups.howToSignIn')}>
       <button type="button" role="radio" aria-checked={auth==='password'} className="backups-type" onClick={()=>{setAuth('password');setTest('idle');}}>{tr('settings-backups.password')}</button>
       <button type="button" role="radio" aria-checked={auth==='key'} className="backups-type" onClick={()=>{setAuth('key');setTest('idle');}}>{tr('settings-backups.privateKey')}</button>
      </div>
      {keyName&&<p className="fine-print">{trn('settings-backups.serverUsesKeyFromSsh', { code: <code>{keyName}</code> })}</p>}
-     {auth==='password'?field('password','Password',{type:'password','aria-label':'SFTP password',autoComplete:'off'}):<>
+     {auth==='password'?field('password',tr('settings-backups.password'),{type:'password','aria-label':tr('settings-backups.fieldSftpPassword'),autoComplete:'off'}):<>
       <label className="backups-field"><span>{tr('settings-backups.privateKey')}</span><textarea value={v('privateKey')} onChange={set('privateKey')} rows={4} spellCheck={false} placeholder={tr('settings-backups.beginOpensshPrivateKey')} aria-label={tr('settings-backups.sftpPrivateKey')}/></label>
-      {field('passphrase','Key passphrase (optional)',{type:'password','aria-label':'Key passphrase',autoComplete:'off'})}
+      {field('passphrase',tr('settings-backups.fieldKeyPassphraseOptional'),{type:'password','aria-label':tr('settings-backups.fieldKeyPassphrase'),autoComplete:'off'})}
      </>}
     </div>
    </>}
    {type==='webdav'&&<>
     <div className="backups-kgroup">{tr('settings-backups.where')}</div>
-    <div className="backups-fields">{field('url','Address',{autoFocus:true,placeholder:'https://dav.example.com/remote.php/dav/files/me','aria-label':'WebDAV address'})}</div>
+    <div className="backups-fields">{field('url',tr('settings-backups.address'),{autoFocus:true,placeholder:'https://dav.example.com/remote.php/dav/files/me','aria-label':tr('settings-backups.fieldWebdavAddress')})}</div>
     <div className="backups-kgroup">{tr('settings-backups.signIn')}</div>
-    <div className="backups-fields"><div className="backups-grid2">{field('username','User',{'aria-label':'WebDAV user'})}{field('password','Password',{type:'password','aria-label':'WebDAV password',autoComplete:'off'})}</div></div>
+    <div className="backups-fields"><div className="backups-grid2">{field('username',tr('settings-backups.fieldUser'),{'aria-label':tr('settings-backups.fieldWebdavUser')})}{field('password',tr('settings-backups.password'),{type:'password','aria-label':tr('settings-backups.fieldWebdavPassword'),autoComplete:'off'})}</div></div>
    </>}
    {type==='s3'&&<>
     <div className="backups-kgroup">{tr('settings-backups.where')}</div>
     <div className="backups-fields">
-     {field('endpoint','Endpoint',{autoFocus:true,placeholder:'https://s3.eu-central-1.amazonaws.com','aria-label':'S3 endpoint'})}
-     <div className="backups-grid2">{field('bucket','Bucket',{placeholder:'my-backups','aria-label':'S3 bucket'})}{field('region','Region',{placeholder:'us-east-1','aria-label':'S3 region'})}</div>
-     {field('prefix','Folder in the bucket (optional)',{placeholder:'girru','aria-label':'S3 prefix'})}
+     {field('endpoint',tr('settings-backups.fieldEndpoint'),{autoFocus:true,placeholder:'https://s3.eu-central-1.amazonaws.com','aria-label':tr('settings-backups.fieldS3Endpoint')})}
+     <div className="backups-grid2">{field('bucket',tr('settings-backups.fieldBucket'),{placeholder:'my-backups','aria-label':tr('settings-backups.fieldS3Bucket')})}{field('region',tr('settings-backups.fieldRegion'),{placeholder:'us-east-1','aria-label':tr('settings-backups.fieldS3Region')})}</div>
+     {field('prefix',tr('settings-backups.fieldFolderInBucket'),{placeholder:'girru','aria-label':tr('settings-backups.fieldS3Prefix')})}
     </div>
     <div className="backups-kgroup">{tr('settings-backups.signIn')}</div>
-    <div className="backups-fields"><div className="backups-grid2">{field('accessKeyId','Access key ID',{'aria-label':'S3 access key id',autoComplete:'off'})}{field('secretAccessKey','Secret key',{type:'password','aria-label':'S3 secret key',autoComplete:'off'})}</div></div>
+    <div className="backups-fields"><div className="backups-grid2">{field('accessKeyId',tr('settings-backups.fieldAccessKeyId'),{'aria-label':tr('settings-backups.fieldS3AccessKeyId'),autoComplete:'off'})}{field('secretAccessKey',tr('settings-backups.fieldSecretKey'),{type:'password','aria-label':tr('settings-backups.fieldS3SecretKey'),autoComplete:'off'})}</div></div>
    </>}
    {isCloud(type)&&(cloud==='connected'?<>
     <div className="backups-kgroup" style={{marginTop:0}}>{tr('settings-backups.connected')}</div>
@@ -412,7 +413,7 @@ export function AddPlaceSheet({client,onClose,onSaved,start}:{client:SessionClie
     {type==='onedrive'?<>
      {userCode?<>
       <p className="backups-notice" role="status">{tr('settings-backups.goTo')} <code>{verifyUri?verifyUri.replace(/^https?:\/\//,''):'microsoft.com/devicelogin'}</code> {tr('settings-backups.andEnterThisCodeThis')}</p>
-      <div className="backups-devicecode" dir="ltr"><code aria-label="Device code">{userCode}</code></div>
+      <div className="backups-devicecode" dir="ltr"><code aria-label={tr('settings-backups.deviceCode')}>{userCode}</code></div>
       <button type="button" className="tool" onClick={()=>{try{void navigator.clipboard?.writeText(userCode);}catch{/* clipboard blocked; the code is on screen */}}}><UiIcon name="copy" size={14}/>{tr('settings-backups.copyCode')}</button>
      </>:<p className="backups-notice" role="status">{tr('settings-backups.gettingYourSignInCode')}</p>}
     </>:<p className="backups-notice" role="status">{tr('settings-backups.openedYourBrowserApproveGirru')}</p>}
@@ -431,7 +432,7 @@ export function AddPlaceSheet({client,onClose,onSaved,start}:{client:SessionClie
     <div className="backups-reassure"><UiIcon name="lock" size={14}/><span>{tr('settings-backups.itSYourOwnDropbox')}</span></div>
    </>:type==='onedrive'?<>
     <div className="backups-kgroup" style={{marginTop:0}}>{tr('settings-backups.yourAzureAppClientId')}</div>
-    <div className="backups-fields"><label className="backups-field"><span>Application (client) ID</span><input value={appKey} onChange={e=>{setAppKey(e.target.value);setError('');}} autoFocus spellCheck={false} placeholder="00000000-0000-…" aria-label={tr('settings-backups.azureApplicationClientId')} autoComplete="off" onKeyDown={(e:KeyboardEvent)=>{if(e.key==='Enter'&&appKey.trim())void connect();}}/></label></div>
+    <div className="backups-fields"><label className="backups-field"><span>{tr('settings-backups.applicationClientId')}</span><input value={appKey} onChange={e=>{setAppKey(e.target.value);setError('');}} autoFocus spellCheck={false} placeholder="00000000-0000-…" aria-label={tr('settings-backups.azureApplicationClientId')} autoComplete="off" onKeyDown={(e:KeyboardEvent)=>{if(e.key==='Enter'&&appKey.trim())void connect();}}/></label></div>
     <button type="button" className="link backups-help-toggle" aria-expanded={showHelp} onClick={()=>setShowHelp(h=>!h)}>{tr('settings-backups.howToGetThis5')}</button>
     {showHelp&&<ol className="backups-steps">
      <li>{trn('settings-backups.openItSFree', { b: <b>portal.azure.com</b>, b2: <b>{tr('settings-backups.microsoftEntraIdAppRegistrations')}</b> })}</li>
@@ -458,7 +459,7 @@ export function AddPlaceSheet({client,onClose,onSaved,start}:{client:SessionClie
     <button type="button" className="primary backups-connect" disabled={busy||!appKey.trim()||!appSecret.trim()} onClick={()=>void connect()}><UiIcon name="link" size={14}/>{tr('settings-backups.connectGoogleDrive')}</button>
     <div className="backups-reassure"><UiIcon name="lock" size={14}/><span>{tr('settings-backups.itSYourOwnGoogle')}</span></div>
    </>)}
-   {!cloudPending&&<><label className="backups-field" style={{marginTop:'11px'}}><span>Name (optional)</span><input value={label} onChange={e=>setLabel(e.target.value)} placeholder={DEST_LABELS[type]} aria-label={tr('settings-backups.placeName')}/></label>
+   {!cloudPending&&<><label className="backups-field" style={{marginTop:'11px'}}><span>{tr('settings-backups.nameOptional')}</span><input value={label} onChange={e=>setLabel(e.target.value)} placeholder={DEST_LABELS[type]} aria-label={tr('settings-backups.placeName')}/></label>
    <div className="backups-reassure"><UiIcon name="lock" size={14}/><span>{reassure}</span></div></>}
   </>}
   {error&&<p className="backups-alert" role="alert">{error}</p>}
@@ -478,7 +479,7 @@ function RetentionSheet({client,status,onClose,onSaved}:{client:SessionClient;st
  const save=async()=>{
   if(!valid){setError(tr('settings-backups.chooseBetweenAndDays', { min: String(min), max: String(max) }));return;}
   setBusy(true);setError('');
-  try{const r=await client.request({method:'PUT',path:'/api/backups/retention',body:{keepDays:clamped}});if(r.status!==200){setError(err(r,'That could not be saved.'));return;}onSaved((r.body as {keepDays:number}).keepDays);}
+  try{const r=await client.request({method:'PUT',path:'/api/backups/retention',body:{keepDays:clamped}});if(r.status!==200){setError(err(r,tr('settings-backups.errThatCouldNotBeSaved')));return;}onSaved((r.body as {keepDays:number}).keepDays);}
   finally{setBusy(false);}
  };
  return <Sheet title={tr('settings-backups.howLongToKeepBackups')} onClose={onClose} actions={<><button type="button" onClick={onClose}>{tr('settings-backups.cancel')}</button><button type="button" className="primary" disabled={busy||!valid} onClick={()=>void save()}>{busy?tr('settings-backups.saving'):tr('settings-backups.save')}</button></>}>
@@ -494,7 +495,7 @@ function RetentionSheet({client,status,onClose,onSaved}:{client:SessionClient;st
 function FolderSheet({client,status,onClose,onSaved}:{client:SessionClient;status:Extract<BackupStatus,{available:true}>;onClose:()=>void;onSaved:()=>void}){
  const [folder,setFolder]=useState(home(status.folder)),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const cloud=/(Library\/Mobile Documents|iCloud|Dropbox|Google Drive|OneDrive|CloudStorage|Box Sync)/i.test(folder);
- const save=async()=>{setBusy(true);setError('');try{const r=await client.request({method:'PUT',path:'/api/backups/folder',body:{folder}});if(r.status!==200){setError(err(r,'That folder cannot be used.'));return;}onSaved();}finally{setBusy(false);}};
+ const save=async()=>{setBusy(true);setError('');try{const r=await client.request({method:'PUT',path:'/api/backups/folder',body:{folder}});if(r.status!==200){setError(err(r,tr('settings-backups.errFolderCannotBeUsed')));return;}onSaved();}finally{setBusy(false);}};
  return <Sheet title={tr('settings-backups.whereBackupsAreKept')} onClose={onClose} actions={<><button type="button" onClick={onClose}>{tr('settings-backups.cancel')}</button><button type="button" className="primary" disabled={busy||!folder.trim()} onClick={()=>void save()}>{tr('settings-backups.useThisFolder')}</button></>}>
   <label className="backups-field"><span>{tr('settings-backups.folder')}</span><input autoFocus value={folder} onChange={e=>setFolder(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')void save();}} aria-label={tr('settings-backups.backupFolder')} spellCheck={false}/></label>
   <p className="fine-print">{tr('settings-backups.aFolderOnThisComputer')}{status.folder!==status.defaultFolder&&<> <button type="button" className="link" onClick={()=>setFolder(home(status.defaultFolder))}>{tr('settings-backups.useTheUsualFolder')}</button></>}</p>
@@ -520,7 +521,7 @@ function PlaceFolderSheet({client,place,onClose,onSaved}:{client:SessionClient;p
  const [folder,setFolder]=useState(placeFolderValue(place)),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const words=PLACE_FOLDER[place.type]??PLACE_FOLDER.folder,pick=place.type==='folder'?folderPicker():undefined;
  const required=place.type==='folder'||place.type==='webdav';
- const save=async()=>{setBusy(true);setError('');try{const r=await client.request({method:'PUT',path:`/api/backups/destinations/${encodeURIComponent(place.id)}/folder`,body:{folder:folder.trim()}});if(r.status!==200){setError(err(r,'That folder cannot be used.'));return;}onSaved();}finally{setBusy(false);}};
+ const save=async()=>{setBusy(true);setError('');try{const r=await client.request({method:'PUT',path:`/api/backups/destinations/${encodeURIComponent(place.id)}/folder`,body:{folder:folder.trim()}});if(r.status!==200){setError(err(r,tr('settings-backups.errFolderCannotBeUsed')));return;}onSaved();}finally{setBusy(false);}};
  const choose=async()=>{if(!pick)return;const got=await pick({multiple:false}).catch(()=>[] as string[]);if(got[0])setFolder(got[0]);};
  return <Sheet title={tr('settings-backups.whereKeepsBackups', { label: String(place.label) })} onClose={onClose} actions={<><button type="button" onClick={onClose}>{tr('settings-backups.cancel')}</button><button type="button" className="primary" disabled={busy||(required&&!folder.trim())} onClick={()=>void save()}>{busy?tr('settings-backups.checking'):tr('settings-backups.useThisFolder')}</button></>}>
   <label className="backups-field"><span>{words.label}</span><div className="backups-folderpick"><input autoFocus value={folder} onChange={e=>setFolder(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!busy)void save();}} placeholder={words.placeholder} aria-label={words.label} spellCheck={false} dir="ltr"/>{pick&&<button type="button" className="tool" onClick={()=>void choose()}>Choose\u2026</button>}</div></label>

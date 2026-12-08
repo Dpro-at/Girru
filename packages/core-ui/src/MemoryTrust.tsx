@@ -16,7 +16,7 @@ type Names = Readonly<Record<string, string>>;
 const useTrust = (c: MemoryTrustController) => useSyncExternalStore(c.subscribe, c.getSnapshot, c.getSnapshot);
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent ?? '');
 export const VERIFY_SHORTCUT = isMac ? '⌘⇧V' : 'Ctrl+Shift+V';
-const agentName = (names: Names, id: string | null | undefined) => (id ? names[id] ?? 'An agent' : 'An agent');
+const agentName = (names: Names, id: string | null | undefined) => (id ? names[id] ?? tr('memory.anAgent') : tr('memory.anAgent'));
 
 /** Three bars: how sure, drawn (never a number). */
 export function SureBars({ level }: { level: TrustView['level'] }) {
@@ -32,18 +32,19 @@ export function TrustChip({ t }: { t: TrustView | undefined }) {
 /** The inspector rows "How sure", "Why" and "Heard from" (board P9b-1). */
 export function HowSureRows({ t, names }: { t: TrustView | undefined; names: Names }) {
   if (!t) return <><dt>{tr('memory.howSure2')}</dt><dd>…</dd></>;
-  const who = t.heardFrom.map(h => (h.kind === 'you' ? 'you' : h.kind === 'agent' ? agentName(names, h.agentId) : h.kind === 'chat' ? 'a chat' : h.kind === 'tool' ? 'a coding app' : h.kind === 'channel' ? 'a channel' : h.kind === 'import' ? 'an import' : 'Girru'));
+  const you = tr('memory.heardFromYou');
+  const who = t.heardFrom.map(h => (h.kind === 'you' ? you : h.kind === 'agent' ? agentName(names, h.agentId) : h.kind === 'chat' ? tr('memory.heardFromAChat') : h.kind === 'tool' ? tr('memory.heardFromACodingApp') : h.kind === 'channel' ? tr('memory.heardFromAChannel') : h.kind === 'import' ? tr('memory.heardFromAnImport') : 'Girru'));
   return <>
     <dt>{tr('memory.howSure2')}</dt><dd className="dk-sure-row"><SureBars level={t.level}/>{LEVEL[t.level].band}<TrustChip t={t}/></dd>
     <dt>{tr('memory.why')}</dt><dd>{t.byOwner ? tr('memory.youMarkedItAsVerified') : LEVEL[t.level].word}</dd>
-    {who.length > 0 && <><dt>{tr('memory.heardFrom')}</dt><dd><span className="dk-avatars">{who.slice(0, 4).map((w, i) => <Avatar key={`${w}-${i}`} name={w === 'you' ? 'You' : w}/>)}</span>{who.join(', ')}</dd></>}
+    {who.length > 0 && <><dt>{tr('memory.heardFrom')}</dt><dd><span className="dk-avatars">{who.slice(0, 4).map((w, i) => <Avatar key={`${w}-${i}`} name={w === you ? tr('memory.youCap') : w}/>)}</span>{who.join(', ')}</dd></>}
   </>;
 }
 
 /** Needs you's three views (a segmented control of 3; board P9b-2). */
 export function NeedsViews({ c, waiting }: { c: MemoryTrustController; waiting: number }) {
   const s = useTrust(c);
-  const opts: Array<[NeedsView, string, number]> = [['decide', 'To decide', waiting], ['corrected', 'Corrected after use', s.waiting.corrected], ['questions', 'Open questions', s.waiting.questions]];
+  const opts: Array<[NeedsView, string, number]> = [['decide', tr('memory.viewToDecide'), waiting], ['corrected', tr('memory.viewCorrectedAfterUse'), s.waiting.corrected], ['questions', tr('memory.viewOpenQuestions'), s.waiting.questions]];
   return <div className="dk-segmented" role="group" aria-label={tr('memory.needsYouViews')}>
     {opts.map(([v, label, n]) => <button key={v} type="button" aria-pressed={s.view === v} onClick={() => c.setView(v)}>{label}{n > 0 && <span className="dk-count">{n}</span>}</button>)}
   </div>;
@@ -115,10 +116,10 @@ export function CorrectedInspector({ c, names, onOpenChat }: { c: MemoryTrustCon
 
 const daysLeft = (q: OpenQuestion) => Math.max(0, Math.ceil((new Date(q.endsAt).getTime() - Date.now()) / 86_400_000));
 function questionState(q: OpenQuestion): { tone: 'warn' | 'ok' | 'muted'; text: string } {
-  if (q.status === 'resolved') return { tone: 'ok', text: 'Answered' };
-  if (q.status === 'expired') return { tone: 'muted', text: 'Ended' };
+  if (q.status === 'resolved') return { tone: 'ok', text: tr('memory.answered') };
+  if (q.status === 'expired') return { tone: 'muted', text: tr('memory.questionEnded') };
   const left = daysLeft(q);
-  return left <= 2 ? { tone: 'warn', text: `Ends in ${left} ${left === 1 ? 'day' : 'days'}` } : { tone: 'warn', text: 'Waiting' };
+  return left <= 2 ? { tone: 'warn', text: tr('memory.questionEndsInDays', { count: left }) } : { tone: 'warn', text: tr('memory.questionWaiting') };
 }
 
 export function QuestionsView({ c, names }: { c: MemoryTrustController; names: Names }) {

@@ -11,7 +11,7 @@ const DEFAULTS: Choices = { voiceId: '', speak: true, size: 'm' };
 const remembered = new Map<string, Choices>();
 const readChoices = (agentId: string): Choices => remembered.get(agentId || 'default') ?? DEFAULTS;
 const HEIGHT = { s: 180, m: 260, l: 360 } as const;
-const LABEL: Record<Phase, string> = { loading: 'Loading the avatar…', ready: 'Ready', thinking: 'Thinking…', preparing: 'Preparing the voice…', speaking: 'Speaking…', unavailable: 'The avatar is not available in this build.' };
+const LABEL: Record<Phase, string> = { loading: 'chat.loadingTheAvatar', ready: 'chat.avatarReady', thinking: 'chat.thinkingEllipsis', preparing: 'chat.preparingTheVoice', speaking: 'chat.speakingEllipsis', unavailable: 'chat.avatarNotAvailableInBuild' };
 
 /** Plain, short text for speech: no code blocks, links or Markdown marks. */
 export function speakable(text: string, max = 600): string {
@@ -68,7 +68,7 @@ export function ChatAvatar({ turns, agentId, agentName, onClose, speechEnabled =
     <iframe ref={frame} title={tr('chat.agentAvatar', { name: String(agentName) })} className="chat-avatar-frame" src={`/genvr/avatar.html#${channel.current}`} sandbox="allow-scripts allow-same-origin"/>
     {(phase === 'loading' || phase === 'unavailable') && <div className="chat-avatar-placeholder" role="status"><span className="chat-avatar-placeholder-face" aria-hidden="true">{agentName.trim().slice(0,1).toUpperCase() || 'G'}</span><strong>{agentName}</strong><small>{phase === 'loading' ? tr('chat.preparingTheAvatar') : tr('chat.avatarUnavailableAudioAndChat')}</small></div>}
     {wide ? null : <div className="chat-avatar-bar">
-      <span className={`chat-avatar-state is-${phase}`} role="status"><span aria-hidden="true" className="dot"/>{agentName} · {LABEL[phase]}</span>
+      <span className={`chat-avatar-state is-${phase}`} role="status"><span aria-hidden="true" className="dot"/>{agentName} · {tr(LABEL[phase])}</span>
       <span className="chat-avatar-voice">{choices.speak ? voice ? tr('chat.voice', { name: String(voice.name) }) : tr('chat.chooseAVoiceInSettings') : tr('chat.speechOff')}</span>
       <button type="button" className="tool" aria-label={tr('chat.hideAvatar')} onClick={onClose}>✕</button>
     </div>}

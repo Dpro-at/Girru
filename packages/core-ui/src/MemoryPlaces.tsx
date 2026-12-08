@@ -21,15 +21,16 @@ const kb = (n: number) => (n >= 1_048_576 ? `${Math.round(n / 1_048_576)} MB` : 
 
 // ---------------------------------------------------------------- Trash
 export function TrashView({ d, onAsk, me }: { d: MemoryDesktopController; onAsk: (ids?: string[]) => void; me?: string }) {
-  const by = (x: string) => (!x || x === me ? 'you' : x);
+  const by = (x: string) => (!x || x === me ? tr('memory-places.byYou') : x);
   const s = useSyncExternalStore(d.subscribe, d.getSnapshot, d.getSnapshot);
   useEffect(() => { if (s.trash === null) void d.loadTrash(); }, [d]);
-  if (s.trash === 'missing') return NOT_YET('Trash');
+  if (s.trash === 'missing') return NOT_YET(tr('memory-places.trashWhat'));
   if (s.trash === null) return <p className="dk-empty" role="status">{tr('memory-places.readingTrash')}</p>;
   const items = s.trash.items;
   if (!items.length) return <div className="dk-empty"><UiIcon name="trash" size={20}/><p>{tr('memory-places.trashIsEmptyMemoriesYou')} {s.trash.trashDays ? tr('memory-places.dayCount', { count: s.trash.trashDays }) : tr('memory-places.untilYouEmptyIt')}{tr('memory-places.noAgentReadsThem')}</p></div>;
   const now = Date.now();
-  const bucket = (i: TrashItem) => { const age = now - Date.parse(i.deletedAt); return age < 86_400_000 ? 'Today' : age < 7 * 86_400_000 ? 'This week' : 'Earlier'; };
+  const bucket = (i: TrashItem) => { const age = now - Date.parse(i.deletedAt); return age < 86_400_000 ? 'today' : age < 7 * 86_400_000 ? 'week' : 'earlier'; };
+  const bucketName = { today: tr('memory-places.today'), week: tr('memory-places.thisWeek'), earlier: tr('memory-places.earlier') };
   const open = items.find(i => i.id === s.trashOpen) ?? null;
   return <div className="dk-split">
     <div className="dk-list" role="listbox" aria-label={tr('memory-places.trash')} tabIndex={0} onKeyDown={e => {
@@ -37,11 +38,11 @@ export function TrashView({ d, onAsk, me }: { d: MemoryDesktopController; onAsk:
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = items[Math.max(0, Math.min(items.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))]; if (n) d.openTrashItem(n.id); }
     }}>
       <div className="dk-list-bar"><span className="fine-print">{tr('memory-places.whileSomethingIsInTrash')}</span><span className="dk-toolbar-gap"/><button type="button" onClick={() => onAsk()}>{tr('memory-places.emptyTrash')}</button></div>
-      {(['Today', 'This week', 'Earlier'] as const).map(b => { const list = items.filter(i => bucket(i) === b); return list.length ? <section key={b} className="dk-list-group"><h3>{b}</h3>
+      {(['today', 'week', 'earlier'] as const).map(b => { const list = items.filter(i => bucket(i) === b); return list.length ? <section key={b} className="dk-list-group"><h3>{bucketName[b]}</h3>
         {list.map(i => { const left = daysLeft(i.forgetAt); return <div key={i.id} className="dk-row" role="option" aria-selected={s.trashOpen === i.id} onClick={() => d.openTrashItem(i.id)}>
           <span className="dk-row-icon"><UiIcon name={i.kind === 'project' ? 'folder' : 'trash'} size={14}/></span>
           <span className="dk-row-text"><span className="dk-row-main" dir="auto">{i.kind === 'project' ? tr('memory-places.wholeProjectMemories', { value: String(i.text || i.id.slice(8)), count: String(i.count) }) : <WithSwatches text={oneLine(i.text)}/>}</span>
-            <span className="dk-row-sub">{i.kind === 'project' ? 'project' : drawerName(i.drawer)} {trn('memory-places.by', { by: by(i.deletedBy) })}{left !== null ? tr('memory-places.left', { left: String(left), value: String(left === 1 ? 'day' : 'days') }) : ''}</span></span>
+            <span className="dk-row-sub">{i.kind === 'project' ? tr('memory-places.projectWord') : drawerName(i.drawer)} {trn('memory-places.by', { by: by(i.deletedBy) })}{left !== null ? tr('memory-places.left', { left: String(left), value: String(left === 1 ? tr('memory-places.dayWord') : tr('memory-places.daysWord')) }) : ''}</span></span>
         </div>; })}
       </section> : null; })}
     </div>
@@ -93,7 +94,7 @@ export function DesignView({ d, slug, client }: { d: MemoryDesktopController; sl
   useEffect(()=>setReviewRule(null),[slug]);
   const s = useSyncExternalStore(d.subscribe, d.getSnapshot, d.getSnapshot);
   useEffect(() => { if (s.design === null) void d.loadDesign(slug); }, [slug]);
-  if (s.design === 'missing') return NOT_YET('Design and brand found on their own');
+  if (s.design === 'missing') return NOT_YET(tr('memory-places.designWhat'));
   if (s.design === null) return <p className="dk-empty" role="status">{tr('memory-places.lookingAtTheDesign')}</p>;
   const x = s.design;
   const writeSwitch = <label className="dk-switch dk-pad"><input type="checkbox" role="switch" checked={x.writeFile} onChange={e => void d.setWriteFile(slug, e.target.checked)}/>
@@ -128,11 +129,12 @@ export function DesignView({ d, slug, client }: { d: MemoryDesktopController; sl
 
 // ---------------------------------------------------------------- Databases
 const DB_ICON: Record<string, UiIconName> = { sqlite: 'database', env: 'key', compose: 'server' };
-const LEVEL: Record<string, string> = { exists: 'Know it exists', tables: 'See its tables', data: 'Read its data (asks each time)' };
+/** Access level id → label key (translated where it is shown). */
+const LEVEL: Record<string, string> = { exists: 'memory-places.levelExists', tables: 'memory-places.levelTables', data: 'memory-places.levelData' };
 export function DatabasesView({ d, slug, agents }: { d: MemoryDesktopController; slug: string; agents: Readonly<Record<string, string>> }) {
   const s = useSyncExternalStore(d.subscribe, d.getSnapshot, d.getSnapshot);
   useEffect(() => { if (s.databases === null) void d.loadDatabases(slug); }, [slug]);
-  if (s.databases === 'missing') return NOT_YET('Databases found in a project');
+  if (s.databases === 'missing') return NOT_YET(tr('memory-places.databasesWhat'));
   if (s.databases === null) return <p className="dk-empty" role="status">{tr('memory-places.lookingForDatabases')}</p>;
   const x = s.databases;
   const open = x.databases.find(db => db.id === s.databaseOpen) ?? null;
@@ -155,9 +157,9 @@ export function DatabasesView({ d, slug, agents }: { d: MemoryDesktopController;
         {open.bytes > 0 && <><dt>{tr('memory-places.size')}</dt><dd>{kb(open.bytes)}</dd></>}
         {open.tables.length > 0 ? <><dt>{tr('memory-places.tables')}</dt><dd>{open.tables.slice(0, 6).join(', ')}{open.tables.length > 6 ? ` +${open.tables.length - 6}` : ''}</dd></> : open.tablesNote ? <><dt>{tr('memory-places.tables')}</dt><dd>{open.tablesNote}</dd></> : null}</dl>
       <h4>{tr('memory-places.agentsMay')}</h4>
-      <p className="fine-print">{trn('memory-places.everyAgent', { value: LEVEL[x.defaultLevel] })}</p>
+      <p className="fine-print">{trn('memory-places.everyAgent', { value: LEVEL[x.defaultLevel] ? tr(LEVEL[x.defaultLevel]) : x.defaultLevel })}</p>
       <ul className="dk-who-after">{x.access.map(a => <li key={a.agentId}><Avatar name={agents[a.agentId] ?? a.agentId}/><span>{agents[a.agentId] ?? a.agentId}</span>
-        <select aria-label={tr('memory-places.whatMayDo', { value: String(agents[a.agentId] ?? a.agentId) })} value={a.level} onChange={e => void d.setLevel(slug, a.agentId, e.target.value as 'exists')}>{Object.entries(LEVEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+        <select aria-label={tr('memory-places.whatMayDo', { value: String(agents[a.agentId] ?? a.agentId) })} value={a.level} onChange={e => void d.setLevel(slug, a.agentId, e.target.value as 'exists')}>{Object.entries(LEVEL).map(([v, l]) => <option key={v} value={v}>{tr(l)}</option>)}</select>
         <IconButton icon="close" label={tr('memory-places.backToTheDefault')} onClick={() => void d.setLevel(slug, a.agentId, null)}/></li>)}</ul>
       {others.length > 0 && <label className="dk-field">{tr('memory-places.letAnAgentSeeMore')}<select value="" onChange={e => { if (e.target.value) void d.setLevel(slug, e.target.value, 'tables'); }}><option value="">{tr('memory-places.chooseAnAgent')}</option>{others.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>}
       <p className="fine-print">{tr('memory-places.theseLevelsHoldForAll')}</p>

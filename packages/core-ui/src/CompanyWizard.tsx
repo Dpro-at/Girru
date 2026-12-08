@@ -241,7 +241,7 @@ export function TeamPicture({ shares, busy = false, onOpen, onMove }: { shares: 
 
 
 const teamRoleOrder: readonly TeamRole[] = ['manager', 'specialist', 'evaluator'];
-export const teamRoleLabel: Record<TeamRole, string> = { manager: 'Managers', specialist: 'Specialists', evaluator: 'Reviewers' };
+export const teamRoleLabel: Record<TeamRole, string> = { get manager() { return tr('company-wizard.managers'); }, get specialist() { return tr('company-wizard.specialists'); }, get evaluator() { return tr('company-wizard.reviewers'); } };
 
 /** The library personalities for the split; a role without one gets the balanced default (as the picker did). */
 function useLibrary(client: CompanyController['client'], shares: readonly Share[], busy: boolean, controller: CompanyController) {

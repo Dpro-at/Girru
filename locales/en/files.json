@@ -106,5 +106,10 @@
   "nextSlide": "Next slide",
   "readOnlySlideLayoutMay": "Read-only · slide layout may differ · animations are not played",
   "slide2": "Slide {value}: {title}",
-  "someSlidesShapesOrImages": "Some slides, shapes or images are omitted. Charts, grouped shapes, themes and animations are not reproduced."
+  "someSlidesShapesOrImages": "Some slides, shapes or images are omitted. Charts, grouped shapes, themes and animations are not reproduced.",
+  "save": "Save",
+  "theAgent": "the agent",
+  "theAgentCouldNotAnswer": "The agent could not answer. Try again.",
+  "jsonArrayCount": "Array · {count}",
+  "jsonObjectCount": "Object · {count}"
 }

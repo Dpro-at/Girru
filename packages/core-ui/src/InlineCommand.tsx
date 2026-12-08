@@ -15,18 +15,18 @@ export function useCommandState(run: CommandRun | null): TerminalState | null {
 
 /** Plain words for where a command is; tone colours the status line. */
 export function commandStatus(s: TerminalState, seconds: number | null): { word: string; tone: 'work' | 'done' | 'fail' | 'quiet' } {
-  const took = seconds === null || seconds < 0.1 ? '' : ` · ${seconds < 10 ? seconds.toFixed(1) : Math.round(seconds)} s`;
-  if (s.phase === 'starting') return { word: 'Starting…', tone: 'work' };
-  if (s.phase === 'open') return { word: 'Running…', tone: 'work' };
-  if (s.phase === 'stopping') return { word: 'Stopping…', tone: 'work' };
+  const took = seconds === null || seconds < 0.1 ? '' : String(seconds < 10 ? seconds.toFixed(1) : Math.round(seconds));
+  if (s.phase === 'starting') return { word: tr('chat.commandStarting'), tone: 'work' };
+  if (s.phase === 'open') return { word: tr('chat.commandRunning'), tone: 'work' };
+  if (s.phase === 'stopping') return { word: tr('chat.commandStopping'), tone: 'work' };
   if (s.phase === 'exited') {
-    if (s.signal) return { word: `Stopped${took}`, tone: 'quiet' };
-    if (s.exitCode === 0) return { word: `Done${took}`, tone: 'done' };
-    if (s.exitCode === undefined) return { word: 'Finished', tone: 'quiet' };
-    return { word: `Failed · exit ${s.exitCode}${took}`, tone: 'fail' };
+    if (s.signal) return { word: took ? tr('chat.commandStoppedAfter', { seconds: took }) : tr('chat.commandStopped'), tone: 'quiet' };
+    if (s.exitCode === 0) return { word: took ? tr('chat.commandDoneAfter', { seconds: took }) : tr('chat.commandDone'), tone: 'done' };
+    if (s.exitCode === undefined) return { word: tr('chat.commandFinished'), tone: 'quiet' };
+    return { word: took ? tr('chat.commandFailedExitAfter', { code: String(s.exitCode), seconds: took }) : tr('chat.commandFailedExit', { code: String(s.exitCode) }), tone: 'fail' };
   }
-  if (s.phase === 'error' && s.id) return { word: 'Connection lost', tone: 'fail' };
-  return { word: s.message || 'Could not start', tone: 'fail' };
+  if (s.phase === 'error' && s.id) return { word: tr('chat.commandConnectionLost'), tone: 'fail' };
+  return { word: s.message || tr('chat.commandCouldNotStart'), tone: 'fail' };
 }
 
 /**

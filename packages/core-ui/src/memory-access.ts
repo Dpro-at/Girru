@@ -7,6 +7,7 @@ import { Store, codeOf } from './memory-store';
 import type { Requester } from './memory-store';
 import { DRAWER_KINDS, queryString } from './memory-pages-contract.js';
 import type { AccessChange, AccessColumn, AccessCounts, AccessMode, AccessOverview, AccessPreview, AccessRule, DrawerKind, EffectiveAccess, ScopeAgents, TemplateDetail } from './memory-pages-contract.js';
+import { tr } from './i18n';
 
 export type Cell = { read: boolean; write: boolean; own: boolean };
 export type Level = { key: string; scope: string; agentId: string | null; label: string; note: string };
@@ -39,7 +40,7 @@ export class MemoryAccessController extends Store<AccessState> {
     if (this.getSnapshot().phase !== 'ready') this.publish({ phase: 'loading', notice: undefined });
     const [o, a, counts] = await Promise.all([this.read<AccessOverview>('/api/memory/access'), this.read<{ agents: Array<{ id: string; name?: string }> }>('/api/agents'),
       this.read<AccessCounts>('/api/memory/access/counts' + queryString({ column: 'project', mode: 'read' }))]);
-    if (!o) { this.publish({ phase: 'error', notice: 'Access could not be loaded.' }); return; }
+    if (!o) { this.publish({ phase: 'error', notice: tr('memory-access-text.notLoaded') }); return; }
     this.publish({ phase: 'ready', overview: o, counts, agents: (a?.agents ?? []).map(x => ({ id: x.id, name: x.name ?? x.id })).sort((x, y) => x.name.localeCompare(y.name)) });
     if (scope) await this.loadWho(scope);
   }
@@ -52,7 +53,7 @@ export class MemoryAccessController extends Store<AccessState> {
   }
   async openTemplate(id: string) {
     const r = await this.read<TemplateDetail>(`/api/memory/access/templates/${encodeURIComponent(id)}` + queryString({ limit: 50 }));
-    this.publish(r ? { template: r } : { notice: 'That role template no longer exists.' });
+    this.publish(r ? { template: r } : { notice: tr('memory-access-text.templateGone') });
   }
   closeTemplate() { this.publish({ template: null }); }
 
@@ -129,7 +130,7 @@ export class MemoryAccessController extends Store<AccessState> {
       const r = await this.req('POST', '/api/memory/access/preview', { changes: [...changes] });
       if (this.getSnapshot().changes !== changes) return;
       this.publish({ busy: false, ...(r.status === 200 ? { preview: r.body as AccessPreview } : { preview: null, notice: accessNotice(codeOf(r)) }) });
-    } catch { this.publish({ busy: false, notice: 'The preview did not answer (no connection).' }); }
+    } catch { this.publish({ busy: false, notice: tr('memory-access-text.previewOffline') }); }
   }
   /** Saves exactly the previewed changes. */
   async apply() {
@@ -145,10 +146,10 @@ export class MemoryAccessController extends Store<AccessState> {
         return;
       }
       const n = s.preview.agentsAffected;
-      this.publish({ busy: false, changes: [], preview: null, showSample: false, result: `Saved. Access changed for ${n} ${n === 1 ? 'agent' : 'agents'}.` });
+      this.publish({ busy: false, changes: [], preview: null, showSample: false, result: tr('memory-access-text.savedAccessChanged', { count: n }) });
       await this.load();
       if (s.checkAgent) await this.check(s.checkAgent, null);
-    } catch { this.publish({ busy: false, notice: 'The change has an unknown outcome (no connection). Load the page again.' }); }
+    } catch { this.publish({ busy: false, notice: tr('memory-access-text.unknownOutcome') }); }
   }
 
   /** "Check one agent": its effective access here, with every layer that decided it. */
@@ -172,23 +173,28 @@ export class MemoryAccessController extends Store<AccessState> {
   }
 }
 
-export const KIND_COLUMNS: ReadonlyArray<[DrawerKind, string]> = [['owner', 'About you'], ['project', 'Projects'], ['experience', 'Lessons'], ['task', 'Tasks'], ['people', 'People']];
+/** A column: its drawer kind and its label (read in the language on screen). */
+const column = (kind: DrawerKind, key: string): [DrawerKind, string] => { const c: [DrawerKind, string] = [kind, '']; Object.defineProperty(c, 1, { get: () => tr(key), enumerable: true }); return c; };
+export const KIND_COLUMNS: ReadonlyArray<[DrawerKind, string]> = [column('owner', 'memory-access-text.colAboutYou'), column('project', 'memory-access-text.colProjects'), column('experience', 'memory-access-text.colLessons'), column('task', 'memory-access-text.colTasks'), column('people', 'memory-access-text.colPeople')];
 export const cellText = (c: Cell) => (c.write ? 'R+W' : c.read ? 'R' : '—');
 export function accessNotice(code: string | undefined): string {
   switch (code) {
-    case 'preview_changed': return 'Access changed meanwhile (maybe in another window). Here is the new preview; look at it before you apply.';
-    case 'not_found': return 'An agent, project or department in the change no longer exists.';
-    case 'too_many': return 'Too many changes at once. Apply a few, then the rest.';
-    default: return 'The change was not accepted. Check it and try again.';
+    case 'preview_changed': return tr('memory-access-text.previewChanged');
+    case 'not_found': return tr('memory-access-text.notFound');
+    case 'too_many': return tr('memory-access-text.tooMany');
+    default: return tr('memory-access-text.notAccepted');
   }
 }
 /** "Marketing writer template → exception here adds write" from the layers that decided. */
 export function whyText(e: EffectiveAccess, kind: DrawerKind): string {
   const k = e.kinds[kind];
   if (!k) return '';
-  const word: Record<string, string> = { default: 'default', company: 'company rule', department: 'department rule', project: 'project rule', 'agent-company': 'agent exception (company)', 'agent-department': 'agent exception (department)', 'agent-project': 'agent exception (project)', 'agent-permissions': 'its own permissions', 'role-template': 'template' };
-  const steps = [...k.readWhy.filter(w => w.layer !== 'default').map(w => `${w.name ? `${w.name} ` : ''}${word[w.layer]} ${w.value === 'allow' ? 'allows' : 'denies'} read`),
-    ...k.writeWhy.filter(w => w.layer !== 'default' && k.read).map(w => `${w.name ? `${w.name} ` : ''}${word[w.layer]} ${w.value === 'allow' ? 'allows' : 'denies'} write${w.endsAt ? ` until ${w.endsAt.slice(0, 10)}` : ''}`)];
+  const word: Record<string, string> = { default: 'memory-access-text.layerDefault', company: 'memory-access-text.layerCompany', department: 'memory-access-text.layerDepartment', project: 'memory-access-text.layerProject', 'agent-company': 'memory-access-text.layerAgentCompany', 'agent-department': 'memory-access-text.layerAgentDepartment', 'agent-project': 'memory-access-text.layerAgentProject', 'agent-permissions': 'memory-access-text.layerAgentPermissions', 'role-template': 'memory-access-text.layerRoleTemplate' };
+  const who = (w: { name?: string | null; layer: string }) => `${w.name ? `${w.name} ` : ''}${word[w.layer] ? tr(word[w.layer]) : w.layer}`;
+  const steps = [...k.readWhy.filter(w => w.layer !== 'default').map(w => (w.value === 'allow' ? tr('memory-access-text.allowsRead', { who: who(w) }) : tr('memory-access-text.deniesRead', { who: who(w) }))),
+    ...k.writeWhy.filter(w => w.layer !== 'default' && k.read).map(w => (w.endsAt
+      ? (w.value === 'allow' ? tr('memory-access-text.allowsWriteUntil', { who: who(w), date: w.endsAt.slice(0, 10) }) : tr('memory-access-text.deniesWriteUntil', { who: who(w), date: w.endsAt.slice(0, 10) }))
+      : (w.value === 'allow' ? tr('memory-access-text.allowsWrite', { who: who(w) }) : tr('memory-access-text.deniesWrite', { who: who(w) }))))];
   return steps.join(' → ');
 }
 export const ALL_KINDS = DRAWER_KINDS;

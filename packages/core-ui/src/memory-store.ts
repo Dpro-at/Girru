@@ -1,6 +1,7 @@
 // MEM-UI-01: the small external store every memory page controller uses
 // (React reads it with useSyncExternalStore) and the owner's request helper.
 import type { WireResponse } from './session';
+import { tr } from './i18n';
 
 export type Requester = { request: (r: never) => Promise<WireResponse> };
 export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -42,18 +43,19 @@ export function ago(iso: string, now = Date.now()): string {
   return new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 }
 
-const KIND_LABEL: Record<string, string> = { owner: 'About you', experience: 'Lessons', project: 'Projects', task: 'Tasks', people: 'People' };
+const KIND_KEY: Record<string, string> = { owner: 'memory-store-text.kindOwner', experience: 'memory-store-text.kindExperience', project: 'memory-store-text.kindProject', task: 'memory-store-text.kindTask', people: 'memory-store-text.kindPeople' };
+const kindText = (k: string): string | undefined => (KIND_KEY[k] ? tr(KIND_KEY[k]) : undefined);
 /** "About you", "Projects · flowxtra", "People · ahmed". */
 export function drawerName(id: string): string {
   const i = id.indexOf(':');
-  return i < 0 ? KIND_LABEL[id] ?? id : `${KIND_LABEL[id.slice(0, i)] ?? id.slice(0, i)} · ${id.slice(i + 1)}`;
+  return i < 0 ? kindText(id) ?? id : `${kindText(id.slice(0, i)) ?? id.slice(0, i)} · ${id.slice(i + 1)}`;
 }
-export const kindLabel = (k: string) => KIND_LABEL[k] ?? k;
+export const kindLabel = (k: string) => kindText(k) ?? k;
 /** Agent id → shown name ("_main" is the Main Agent). */
 export function agentLabel(id: string | null | undefined, names: Readonly<Record<string, string>>): string {
   if (!id) return '';
   const plain = id.startsWith('agent:') ? id.slice(6) : id;
-  return names[plain] ?? (plain === '_main' ? 'Main Agent' : plain);
+  return names[plain] ?? (plain === '_main' ? tr('memory-store-text.mainAgent') : plain);
 }
 
 /** One line for a list: Markdown heading marks removed, lines joined. */

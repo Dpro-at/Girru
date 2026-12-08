@@ -10,7 +10,7 @@ import { tr, trn } from './i18n';
 
 const fmt = (n: number | null | undefined) => (n === null || n === undefined ? '…' : n.toLocaleString('en-US'));
 const Dot = ({ health }: { health: Health | 'none' }) => <span className="mem-dot" data-health={health} aria-hidden="true"/>;
-const HEALTH_WORD: Record<Health, string> = { ok: 'healthy', attention: 'needs a look', problem: 'has conflicts' };
+const HEALTH_WORD: Record<Health, string> = { ok: 'memory-home.healthOk', attention: 'memory-home.healthAttention', problem: 'memory-home.healthProblem' };
 
 /** Left rail: Everything, what waits, pinned, company → departments → projects, people, agents, archived. */
 export function ScopeRail({ c, onWaiting, onScope }: { c: MemoryScopesController; onWaiting: () => void; onScope: (scope: string) => void }) {
@@ -35,7 +35,7 @@ export function ScopeRail({ c, onWaiting, onScope }: { c: MemoryScopesController
       <label className="mem-find"><UiIcon name="search" size={13}/><input aria-label={tr('memory-home.findAScope')} placeholder={tr('memory-home.projectPersonDepartment')} value={s.find} onChange={e => c.setFind(e.target.value)}/></label>
     </div>
     <div className="mem-rail-list">
-      {row('company', 'Everything', fmt(t?.company.memories))}
+      {row('company', tr('memory-home.everything'), fmt(t?.company.memories))}
       <div className="mem-rail-row" data-tone="warn"><button type="button" className="mem-rail-pick" onClick={onWaiting}><span className="mem-rail-name">{tr('memory-home.waitingForMe')}</span><span className="mem-count">{fmt(t ? t.company.pendingReviews : null)}</span></button></div>
       {pinned.length > 0 && <p className="mem-rail-label">PINNED</p>}
       {pinned.map(p => row(`project:${p.slug}`, p.name, fmt(p.memories), { health: p.health }))}
@@ -51,18 +51,18 @@ export function ScopeRail({ c, onWaiting, onScope }: { c: MemoryScopesController
       {(() => {
         const people = (t?.people ?? []).filter(p => match(p.key));
         const open = s.open.includes('_people') || (!!q && people.length > 0);
-        return [row('_people', 'People', fmt(people.reduce((n, p) => n + p.memories, 0)), { caret: people.length ? (open ? '▾' : '▸') : '', onCaret: () => c.toggle('_people') }),
+        return [row('_people', tr('memory-home.people'), fmt(people.reduce((n, p) => n + p.memories, 0)), { caret: people.length ? (open ? '▾' : '▸') : '', onCaret: () => c.toggle('_people') }),
           ...(open ? people.slice(0, 200).map(p => row(`people:${p.key}`, p.key, fmt(p.memories), { health: p.health, depth: 1 })) : [])];
       })()}
       {(() => {
         const agents = Object.entries(s.agents).filter(([, name]) => match(name)).sort((a, b) => a[1].localeCompare(b[1]));
         const open = s.open.includes('_agents') || (!!q && agents.length > 0);
-        return [row('_agents', 'Agents', fmt(t?.agents.total), { caret: agents.length ? (open ? '▾' : '▸') : '', onCaret: () => c.toggle('_agents') }),
+        return [row('_agents', tr('memory-home.agents'), fmt(t?.agents.total), { caret: agents.length ? (open ? '▾' : '▸') : '', onCaret: () => c.toggle('_agents') }),
           ...(open ? agents.slice(0, 200).map(([id, name]) => row(`agent:${id}`, name, '', { depth: 1 })) : [])];
       })()}
       {(() => {
         const open = s.open.includes('_archived') || (!!q && archived.length > 0);
-        return [row('_archived', 'Archived projects', fmt(t ? t.company.archivedProjects : null), { tone: 'muted', caret: archived.length ? (open ? '▾' : '▸') : '', onCaret: () => c.toggle('_archived') }),
+        return [row('_archived', tr('memory-home.archivedProjects'), fmt(t ? t.company.archivedProjects : null), { tone: 'muted', caret: archived.length ? (open ? '▾' : '▸') : '', onCaret: () => c.toggle('_archived') }),
           ...(open ? archived.map(p => row(`project:${p.slug}`, p.name, fmt(p.memories), { depth: 1, tone: 'muted' })) : [])];
       })()}
     </div>
@@ -74,15 +74,15 @@ export function ScopeHeader({ c, children }: { c: MemoryScopesController; childr
   const s = useSyncExternalStore(c.subscribe, c.getSnapshot, c.getSnapshot);
   const p = c.project();
   const dept = s.tree?.departments.find(d => d.id === (p ? p.departmentId : s.scope.startsWith('department:') ? s.scope.slice(11) : ''));
-  const title = p ? p.name : dept && s.scope.startsWith('department:') ? dept.name : 'Everything';
+  const title = p ? p.name : dept && s.scope.startsWith('department:') ? dept.name : tr('memory-home.everything');
   const health = p ? p.health : dept && s.scope.startsWith('department:') ? dept.health : s.tree?.company.health;
-  const crumbs = p ? ['Company', dept?.name ?? 'General'] : s.scope.startsWith('department:') ? ['Company'] : [];
+  const crumbs = p ? [tr('memory-home.company'), dept?.name ?? tr('memory-home.general')] : s.scope.startsWith('department:') ? [tr('memory-home.company')] : [];
   const [menu, setMenu] = useState(false);
   return <div className="mem-head">
     {crumbs.length > 0 && <span className="mem-crumbs">{crumbs.join(' › ')} › </span>}
     <div className="mem-head-row">
       <h2>{title}</h2>
-      {health && <span className="mem-pill" data-health={health}>{HEALTH_WORD[health]}</span>}
+      {health && <span className="mem-pill" data-health={health}>{tr(HEALTH_WORD[health])}</span>}
       {p && <span className="mem-meta">{trn('memory-home.memoryKeyProjectMemories', { slug: p.slug, fmt: fmt(p.memories) })}{p.archived ? tr('memory-home.archivedKeptNotLoaded') : ''}</span>}
       {p && <div className="mem-head-actions">
         <button type="button" onClick={() => void c.previewAction(p.pinned ? 'unpin' : 'pin')} disabled={s.previewBusy || p.archived}>{p.pinned ? tr('memory-home.unpin') : tr('memory-home.pin')}</button>
@@ -113,7 +113,7 @@ function ProjectMenu({ c, onClose }: { c: MemoryScopesController; onClose: () =>
 /** Saves the project's readable memory files as one Markdown file. */
 async function downloadExport(c: MemoryScopesController) {
   const out = await c.exportProject();
-  if (!out || typeof document === 'undefined') { c.note(out ? '' : 'The export could not be made.'); return; }
+  if (!out || typeof document === 'undefined') { c.note(out ? '' : tr('memory-home.exportCouldNotBeMade')); return; }
   const text = out.files.map(f => `<!-- ${f.name} -->\n${f.content}`).join('\n\n');
   const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown' }));
   const a = document.createElement('a'); a.href = url; a.download = `${out.project}-memory.md`; a.click();
@@ -131,7 +131,7 @@ export function ActionDialog({ c }: { c: MemoryScopesController }) {
   if (!s.action || !p) return null;
   const a = s.action;
   const needsChoice = (a === 'merge' || a === 'move') && !s.preview;
-  const verb: Record<ProjectAction, string> = { pin: 'Pin', unpin: 'Unpin', archive: 'Archive', unarchive: 'Unarchive', move: 'Move', merge: 'Merge', forget: 'Forget for good' };
+  const verb: Record<ProjectAction, string> = { pin: tr('memory-home.pin'), unpin: tr('memory-home.unpin'), archive: tr('memory-home.actionArchive'), unarchive: tr('memory-home.actionUnarchive'), move: tr('memory-home.actionMove'), merge: tr('memory-home.actionMerge'), forget: tr('memory-home.actionForget') };
   const forget = a === 'forget';
   return <div className="mem-dialog" role="dialog" aria-modal="false" aria-labelledby="mem-action-title">
     <h3 id="mem-action-title">{verb[a]} “{p.name}”</h3>
@@ -163,7 +163,7 @@ export function HomeView({ c, go }: { c: MemoryScopesController; go: (tab: 'revi
   const drawers = t.company.drawers;
   const sum = (kind: string) => drawers[kind] ?? 0;
   const total = s.readers._total ?? 0;
-  const readBy = (k: string) => (s.readers._total === undefined ? '…' : !s.readers[k] ? 'no agent' : s.readers[k] === total ? 'all agents' : `${s.readers[k]} agents`);
+  const readBy = (k: string) => (s.readers._total === undefined ? '…' : !s.readers[k] ? tr('memory-home.readByNoAgent') : s.readers[k] === total ? tr('memory-home.readByAllAgents') : tr('memory-home.readByAgents', { count: s.readers[k] }));
   const d = s.doctor;
   return <div className="mem-home">
     <div className="mem-col">
@@ -175,7 +175,7 @@ export function HomeView({ c, go }: { c: MemoryScopesController; go: (tab: 'revi
       </div>
       <section className="mem-card">
         <div className="mem-card-head"><h3>{tr('memory-home.drawers')}</h3><span className="fine-print">{tr('memory-home.onlyTheDrawersAReply')}</span></div>
-        <div className="mem-drawers">{[['owner', 'About you'], ['project', 'Projects'], ['experience', 'Lessons'], ['task', 'Tasks'], ['people', 'People']].map(([k, label]) =>
+        <div className="mem-drawers">{[['owner', tr('memory-home.aboutYou')], ['project', tr('memory-home.projects')], ['experience', tr('memory-home.lessons')], ['task', tr('memory-home.tasks')], ['people', tr('memory-home.people')]].map(([k, label]) =>
           <button key={k} type="button" className="mem-drawer" onClick={() => go('explorer', k)}><span className="mem-drawer-name">{label}</span><span className="mem-drawer-count">{fmt(sum(k))}</span><span className="fine-print">{trn('memory-home.readBy', { readBy: readBy(k) })}</span></button>)}</div>
       </section>
       <section className="mem-card mem-grow">
@@ -227,7 +227,7 @@ export function OverviewView({ c, go }: { c: MemoryScopesController; go: (tab: '
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   if (!counts) return <p className="empty-note">{tr('memory-home.thisScopeNoLongerExists')}</p>;
-  const inherits = p ? s.tree?.departments.find(d => d.id === p.departmentId)?.name ?? 'General' : 'Company';
+  const inherits = p ? s.tree?.departments.find(d => d.id === p.departmentId)?.name ?? tr('memory-home.general') : tr('memory-home.company');
   const own = s.rules.filter(r => r.scope === s.scope && !r.agentId);
   const exceptions = s.rules.filter(r => r.scope === s.scope && r.agentId);
   return <div className="mem-home">

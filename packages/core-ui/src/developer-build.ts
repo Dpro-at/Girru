@@ -1,4 +1,5 @@
 import type { SessionClient, User } from './session';
+import { tr } from './i18n';
 
 /**
  * Practice and fixture controls (the session-mode bar, "Leave to fixture",
@@ -13,5 +14,5 @@ export function isDeveloperBuild(client: Pick<SessionClient, 'canUse'>): boolean
 
 /** Plain words under the name in the account chip; never the raw role key. */
 export function accountRoleLabel(role: User['role']): string {
-  return role === 'owner' ? 'Owner of this workspace' : role === 'guest' ? 'Guest' : '';
+  return role === 'owner' ? tr('developer-build-text.owner') : role === 'guest' ? tr('developer-build-text.guest') : '';
 }

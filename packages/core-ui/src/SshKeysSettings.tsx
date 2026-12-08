@@ -10,7 +10,7 @@ import {ContextMenu,IconButton,Notice,useMenu,type MenuItem} from './desktop-ui'
 import {canRevealFolder,revealFolder} from './chat-actions';
 import { tr, trn } from './i18n';
 
-const typeWords=(k:SshKey)=>!k.type?'No public key':k.type==='ssh-ed25519'?'Ed25519':k.type==='ssh-rsa'?'RSA':k.type.startsWith('ecdsa')?'ECDSA':k.type.startsWith('sk-')?'Security key':k.type;
+const typeWords=(k:SshKey)=>!k.type?tr('settings.noPublicKey'):k.type==='ssh-ed25519'?'Ed25519':k.type==='ssh-rsa'?'RSA':k.type.startsWith('ecdsa')?'ECDSA':k.type.startsWith('sk-')?tr('settings.securityKey'):k.type;
 const short=(k:SshKey)=>!k.type?'—':k.type==='ssh-ed25519'?'ED':k.type==='ssh-rsa'?'RSA':k.type.startsWith('sk-')?'SK':'EC';
 
 export function SshKeysSettings({client,active=true}:{client:SessionClient;active?:boolean}){
@@ -19,9 +19,9 @@ export function SshKeysSettings({client,active=true}:{client:SessionClient;activ
  useEffect(()=>{if(!active)return;let live=true;setFailed(false);void client.request({method:'GET',path:'/api/security/ssh-keys'} as never).then(r=>{if(!live)return;if(r.status!==200)throw Error();const k=(r.body as {keys:SshKey[]}).keys;setKeys(k);setSelected(s=>s&&k.some(x=>x.id===s)?s:k[0]?.id??'');}).catch(()=>{if(live)setFailed(true);});return()=>{live=false;};},[client,active,tick]);
  const key=keys?.find(k=>k.id===selected);
  const say=(text:string)=>setToast({id:Date.now(),text,undo:false});
- const copyPublic=async(k:SshKey)=>{try{const r=await client.request({method:'GET',path:`/api/security/ssh-keys/${k.id}/public`} as never);if(r.status!==200)throw Error();await navigator.clipboard.writeText((r.body as {publicKey:string}).publicKey);say('Public key copied. The private key stays in its file.');}catch{say('The public key could not be copied.');}};
- const copyPrint=async(k:SshKey)=>{if(!k.fingerprint)return;try{await navigator.clipboard.writeText(k.fingerprint);say('Fingerprint copied.');}catch{say('The fingerprint could not be copied.');}};
- const reveal=canRevealFolder(),finder=typeof navigator!=='undefined'&&/Win/i.test(navigator.userAgent)?'Show in Explorer':'Show in Finder';
+ const copyPublic=async(k:SshKey)=>{try{const r=await client.request({method:'GET',path:`/api/security/ssh-keys/${k.id}/public`} as never);if(r.status!==200)throw Error();await navigator.clipboard.writeText((r.body as {publicKey:string}).publicKey);say(tr('settings.publicKeyCopied'));}catch{say(tr('settings.thePublicKeyCouldNotBeCopied'));}};
+ const copyPrint=async(k:SshKey)=>{if(!k.fingerprint)return;try{await navigator.clipboard.writeText(k.fingerprint);say(tr('settings.fingerprintCopied'));}catch{say(tr('settings.theFingerprintCouldNotBeCopied'));}};
+ const reveal=canRevealFolder(),finder=typeof navigator!=='undefined'&&/Win/i.test(navigator.userAgent)?tr('settings.showInExplorer'):tr('settings.showInFinder');
  const actions=(k:SshKey):MenuItem[]=>[{label:tr('settings.copyPublicKey'),icon:'copy',shortcut:'⌘C',run:()=>void copyPublic(k),disabled:!k.hasPublic},{label:tr('settings.copyFingerprint'),icon:'copy',run:()=>void copyPrint(k),disabled:!k.fingerprint},...(reveal?['sep' as const,{label:finder,icon:'folder' as const,run:()=>revealFolder(k.folder)}]:[])];
  const move=(e:ReactKeyboardEvent<HTMLButtonElement>,k:SshKey)=>{
   if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10'){at(e,actions(k));return;}

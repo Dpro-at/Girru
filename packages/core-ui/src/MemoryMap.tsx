@@ -8,7 +8,8 @@ import { ago, drawerName, oneLine } from './memory-store';
 import { UiIcon } from './ui-icons';
 import { tr, trn } from './i18n';
 
-const KIND_WORD: Record<string, string> = { person: 'Person', project: 'Project', topic: 'Topic', agent: 'Agent', decision: 'Decision', place: 'Place', task: 'Task' };
+// Keys, read when shown so the chosen language is used.
+const KIND_WORD: Record<string, string> = { person: 'memory-map.kindPerson', project: 'memory-map.kindProject', topic: 'memory-map.kindTopic', agent: 'memory-map.kindAgent', decision: 'memory-map.kindDecision', place: 'memory-map.kindPlace', task: 'memory-map.kindTask' };
 const linkWord = (t: string) => t.replace(/_/g, ' ');
 
 export function KnowledgeMap({ c, onOpenMemories, agents = {} }: { c: MemoryMapController; onOpenMemories: (name: string) => void; agents?: Readonly<Record<string, string>> }) {
@@ -67,7 +68,7 @@ export function KnowledgeMap({ c, onOpenMemories, agents = {} }: { c: MemoryMapC
         </>}
       </section>
       {d && <aside className="mem-map-side" aria-label={tr('memory-map.selected')}>
-        <div><span className="fine-print">{KIND_WORD[d.entity.kind] ?? d.entity.kind}</span><h3>{d.entity.name}</h3>{d.entity.aliases.length > 0 && <span className="fine-print">{trn('memory-map.also', { join: d.entity.aliases.join(', ') })}</span>}</div>
+        <div><span className="fine-print">{(KIND_WORD[d.entity.kind] ? tr(KIND_WORD[d.entity.kind]) : d.entity.kind)}</span><h3>{d.entity.name}</h3>{d.entity.aliases.length > 0 && <span className="fine-print">{trn('memory-map.also', { join: d.entity.aliases.join(', ') })}</span>}</div>
         <h4>{tr('memory-map.links')}</h4>
         {d.links.length === 0 ? <p className="fine-print">{tr('memory-map.noLinksYet')}</p> : <ul className="mem-map-links">{d.links.map(l => {
           const other = l.from.id === d.entity.id ? l.to : l.from; const out = l.from.id === d.entity.id;

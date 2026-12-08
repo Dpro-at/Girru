@@ -80,5 +80,16 @@
   "whatMakesItCouldNot": "What makes it could not be read.",
   "doubleClickOrEnterOpens": "Double-click or Enter opens the agent. Right-click for the same actions; ⌘R changes who it reports to.",
   "nameMoves": "{name} moves",
-  "oneAgentName": "One agent"
+  "oneAgentName": "One agent",
+  "changeUndone": "Change undone",
+  "allStaff": "All staff",
+  "itsManager": "its manager",
+  "followsLibraryChanges": "follows library changes",
+  "itsOwnCopy": "its own copy",
+  "itsOwnSettings": "Its own settings",
+  "noSpecialtyYet": "No specialty yet",
+  "skillsFromSpecialtiesExtra": "{inherited} from its specialties · {extra} extra",
+  "noSkillsYet": "No skills yet",
+  "onThisComputer": "on this computer",
+  "theDefaultModel": "The default model"
 }

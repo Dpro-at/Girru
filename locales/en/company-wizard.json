@@ -68,5 +68,8 @@
   "upTo64LettersNumbers": "Up to 64 letters, numbers, spaces, hyphens or underscores. Added to your team departments.",
   "showMore": "Show {more} more",
   "skip": "Skip",
-  "departmentJobs": "{department}: jobs"
+  "departmentJobs": "{department}: jobs",
+  "managers": "Managers",
+  "specialists": "Specialists",
+  "reviewers": "Reviewers"
 }

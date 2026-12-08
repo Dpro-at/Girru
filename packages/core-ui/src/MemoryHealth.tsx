@@ -9,18 +9,18 @@ import type { CacheMetrics } from './memory-recall-contract.js';
 import { SLOW_MEMORY_MS, speedRows } from './reply-timings';
 import { tr, trn } from './i18n';
 
-const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const scopeName = (x: string) => (x === 'default' ? 'default' : x === 'company' ? 'company' : x.startsWith('department:') ? `department ${x.slice(11)}` : drawerName(x));
+const DAYS = ['memory-health.daySunday', 'memory-health.dayMonday', 'memory-health.dayTuesday', 'memory-health.dayWednesday', 'memory-health.dayThursday', 'memory-health.dayFriday', 'memory-health.daySaturday'];
+const scopeName = (x: string) => (x === 'default' ? tr('memory-health.scopeDefault') : x === 'company' ? tr('memory-health.scopeCompany') : x.startsWith('department:') ? tr('memory-health.scopeDepartment', { name: x.slice(11) }) : drawerName(x));
 
 /** Speed: cache hit rates as bars, then the numbers (Health › cache and a reply's details, board M15). */
-export function SpeedCard({ m, title = 'Speed' }: { m: CacheMetrics | null; title?: string }) {
+export function SpeedCard({ m, title = tr('memory-health.speedTitle') }: { m: CacheMetrics | null; title?: string }) {
   const rate = (x: number | null | undefined) => (x === null || x === undefined ? null : Math.round(x * 100));
-  const bars: Array<[string, number | null]> = [['Context pack', rate(m?.recent.packHitRate ?? m?.process.caches.pack.hitRate)], ['Recall', rate(m?.process.caches.recall.hitRate)], ['Search by meaning', rate(m?.process.caches.embedding.hitRate)]];
+  const bars: Array<[string, string, number | null]> = [['Context pack', tr('memory-health.barContextPack'), rate(m?.recent.packHitRate ?? m?.process.caches.pack.hitRate)], ['Recall', tr('memory-health.barRecall'), rate(m?.process.caches.recall.hitRate)], ['Search by meaning', tr('memory-health.barSearchByMeaning'), rate(m?.process.caches.embedding.hitRate)]];
   const sec = (ms: number | null | undefined) => (ms === null || ms === undefined ? '—' : `${(ms / 1000).toFixed(1)} s`);
   const chars = m?.recent.avgPackChars ?? m?.process.packChars.avg;
   return <section className="mem-card mem-speed" aria-label={tr('memory-health.cacheAndContext')}>
     <div className="mem-card-head"><h3>{title}</h3><span className="fine-print">{m?.recent.turns ? tr('memory-health.lastReplies', { turns: String(m.recent.turns) }) : tr('memory-health.sinceStart')}</span></div>
-    {bars.map(([label, v]) => <div key={label} className="mem-speed-bar"><span>{label}</span><span className="mem-speed-track"><span style={{ inlineSize: `${v ?? 0}%` }} data-bar={label}/></span><span>{v === null ? '—' : `${v}%`}</span></div>)}
+    {bars.map(([id, label, v]) => <div key={id} className="mem-speed-bar"><span>{label}</span><span className="mem-speed-track"><span style={{ inlineSize: `${v ?? 0}%` }} data-bar={id}/></span><span>{v === null ? '—' : `${v}%`}</span></div>)}
     <span className="mem-line"><span>{tr('memory-health.packSizeAverage')}</span><span>{chars ? tr('memory-health.kTokens', { value2: String((Math.round(chars / 400) / 10).toFixed(1)) }) : '—'}</span></span>
     <span className="mem-line"><span>{tr('memory-health.firstWordP50P90')}</span><span>{sec(m?.recent.ttftMs.p50 ?? m?.process.ttftMs.p50)} · {sec(m?.recent.ttftMs.p90 ?? m?.process.ttftMs.p90)}</span></span>
     <span className="mem-line"><span>{tr('memory-health.modelContextWindow')}</span><span>{m?.budget.numCtx ? `${Math.round(m.budget.numCtx / 1024)}k` : '—'}</span></span>
@@ -118,7 +118,7 @@ function RuleFields({ c, d, from, company }: { c: MemoryHealthController; d: Rul
     <label className="mem-rule-field">{tr('memory-health.importantFactsFamilyMoneyHealth')}<select value={d.important} onChange={e => c.editScopeRules({ important: e.target.value as RulesDraft['important'] })}>{inherit('important')}<option value="ask">{tr('memory-health.askMeFirstReview')}</option><option value="save">{tr('memory-health.saveAutomatically')}</option></select></label>
     <label className="mem-rule-field">{tr('memory-health.whenANewFactContradicts')}<select value={d.contradiction} onChange={e => c.editScopeRules({ contradiction: e.target.value as RulesDraft['contradiction'] })}>{inherit('contradiction')}<option value="ask">{tr('memory-health.askMeKeepNewOld')}</option><option value="keep_new">{tr('memory-health.keepTheNewOne')}</option><option value="keep_both">{tr('memory-health.keepBoth')}</option></select></label>
     {company && <label className="mem-rule-field">{tr('memory-health.weeklySummary')}<span className="mem-rule-pair">
-      <select aria-label={tr('memory-health.weeklySummaryDay')} value={d.weeklyDay} onChange={e => c.editScopeRules({ weeklyDay: Number(e.target.value) })}>{DAYS.map((x, i) => <option key={x} value={i}>{x}</option>)}</select>
+      <select aria-label={tr('memory-health.weeklySummaryDay')} value={d.weeklyDay} onChange={e => c.editScopeRules({ weeklyDay: Number(e.target.value) })}>{DAYS.map((x, i) => <option key={x} value={i}>{tr(x)}</option>)}</select>
       <select aria-label={tr('memory-health.weeklySummaryHour')} value={d.weeklyHour} onChange={e => c.editScopeRules({ weeklyHour: Number(e.target.value) })}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}</select>
     </span></label>}
     <span className="fine-print">{tr('memory-health.credentialsOutsideSendersPermissionsAnd')}</span>

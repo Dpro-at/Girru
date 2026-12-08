@@ -54,8 +54,8 @@ export function FoundOnComputer({ c, kind }: { c: DiscoveryController; kind: Dis
   if (s.phase === 'error') return <div className="dk-empty"><p>{s.notice ?? tr('tool.theScanCouldNotBe')}</p><button type="button" onClick={() => void c.load()}>{tr('tool.tryAgain')}</button></div>;
   if (s.phase !== 'ready' || !s.view) return <p className="dk-empty" role="status">{tr('tool.readingWhatTheScanFound')}</p>;
   const items = s.view.items.filter(i => i.kind === kind && i.state !== 'ignored');
-  const root = (id: string | null) => s.view?.roots.find(r => r.id === id)?.name ?? 'This computer';
-  const word = kind === 'skill' ? 'skills' : kind === 'mcp' ? 'MCP servers' : 'SSH hosts';
+  const root = (id: string | null) => s.view?.roots.find(r => r.id === id)?.name ?? tr('tool.thisComputer');
+  const word = kind === 'skill' ? tr('tool.skillsWord') : kind === 'mcp' ? tr('tool.mcpServersWord') : tr('tool.sshHostsWord');
   const p = s.preview && s.preview.kind === kind ? s.preview : null;
   return <div className="dk-split">
     <div className="dk-list" role="listbox" aria-label={tr('tool.foundOnThisComputer', { word: String(word) })}>
@@ -131,7 +131,7 @@ export function TerminalSection({ client, active, slot, onOpenTerminal }: { clie
   useSyncExternalStore(c?.subscribe ?? (() => () => {}), c?.getSnapshot ?? (() => null), c?.getSnapshot ?? (() => null));
   const places: Place[] = [{ key: 'sessions', icon: 'terminal', label: tr('tool.sessions') }, { key: 'found', icon: 'search', label: tr('tool.savedSshHosts'), badge: fresh(c, 'ssh') }];
   return <Section slot={slot} active={active} label={tr('tool.terminal')} sidebar={<SectionSidebar title={tr('tool.terminal')} places={places} current={place} onPick={setPlace}/>}>
-    <Toolbar title={place === 'found' ? tr('tool.savedSshHosts') : tr('tool.terminalSessions')} sub={place === 'found' ? 'SSH hosts from ~/.ssh/config (names only)' : 'Runs alongside the current conversation'}/>
+    <Toolbar title={place === 'found' ? tr('tool.savedSshHosts') : tr('tool.terminalSessions')} sub={place === 'found' ? tr('tool.sshHostsFromConfig') : tr('tool.runsAlongsideConversation')}/>
     <div className="dk-body">{place === 'found' ? (c ? <FoundOnComputer c={c} kind="ssh"/> : null)
       : <div className="dk-empty"><UiIcon name="terminal" size={22}/><p>{tr('tool.theTerminalOpensBesideThe')}</p><button type="button" className="primary" onClick={onOpenTerminal}>{tr('tool.openTheTerminal')}</button></div>}</div>
   </Section>;

@@ -23,7 +23,7 @@ export function mergeTimeline<T extends {at:string}>(...parts:readonly (readonly
 export function stillNeeded(item:{votesNeeded?:number;votesGiven?:number}):string|null{
  if(typeof item.votesNeeded!=='number'||typeof item.votesGiven!=='number')return null;
  const still=Math.max(0,item.votesNeeded-item.votesGiven);
- return still>0?`${still} of ${item.votesNeeded} ${item.votesNeeded===1?'person':'people'} still needed`:'Enough people agreed · the owner decides';
+ return still>0?tr('approval.stillNeeded', { still: String(still), count: item.votesNeeded }):tr('approval.enoughPeopleAgreed');
 }
 /** Reviews asked of me that still wait for my own answer. */
 export function unansweredCount(items:readonly {ownVote?:unknown}[]):number{return items.filter(i=>!i.ownVote).length;}

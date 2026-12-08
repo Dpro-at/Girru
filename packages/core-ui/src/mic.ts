@@ -1,4 +1,5 @@
 import type { SessionClient } from './session';
+import { tr } from './i18n';
 import { MAX_AUDIO_CHARS, TRANSCRIBE_PATH } from './conversation-contract.js';
 
 export type MicPhase = 'unknown' | 'off' | 'idle' | 'recording' | 'transcribing';
@@ -75,7 +76,7 @@ export class MicController {
     this.#opening = true; this.#letGo = false;
     let rec: { stop(): Promise<Blob> };
     try { rec = await this.device.open(); }
-    catch { this.#opening = false; this.#held = false; this.publish({ error: 'The microphone is blocked. Allow it for this page and try again.' }); return; }
+    catch { this.#opening = false; this.#held = false; this.publish({ error: tr('mic-text.blocked') }); return; }
     this.#opening = false;
     // Let go (or closed) before the microphone opened: a short tap records nothing.
     if (this.#letGo || this.#disposed) { this.#letGo = false; await rec.stop().catch(() => null); return; }
@@ -103,16 +104,16 @@ export class MicController {
     try {
       const audio = await base64(await rec.stop());
       if (!audio) { this.publish({ phase: 'idle' }); return; }
-      if (audio.length > MAX_AUDIO_CHARS) { this.publish({ phase: 'idle', error: 'The recording is too long.' }); return; }
+      if (audio.length > MAX_AUDIO_CHARS) { this.publish({ phase: 'idle', error: tr('mic-text.tooLong') }); return; }
       const r = await this.client.request({ method: 'POST', path: TRANSCRIBE_PATH, body: { audio } } as never);
       if (r.status === 200 && record(r.body) && typeof r.body.text === 'string') {
         this.publish({ phase: 'idle' });
-        if (r.body.text.trim()) this.onText(r.body.text.trim()); else this.publish({ error: 'No speech was heard.' });
+        if (r.body.text.trim()) this.onText(r.body.text.trim()); else this.publish({ error: tr('mic-text.noSpeech') });
         return;
       }
       const code = record(r.body) ? r.body.code : undefined;
-      this.publish({ phase: code === 'stt_unavailable' ? 'off' : 'idle', error: code === 'stt_busy' ? 'Still working on the last recording. Try again in a moment.' : 'The recording could not be turned into text.' });
-    } catch { this.publish({ phase: 'idle', error: 'The recording could not be turned into text (no connection).' }); }
+      this.publish({ phase: code === 'stt_unavailable' ? 'off' : 'idle', error: code === 'stt_busy' ? tr('mic-text.busy') : tr('mic-text.failed') });
+    } catch { this.publish({ phase: 'idle', error: tr('mic-text.offline') }); }
   }
 
   /** Drops the recording without transcribing it. */

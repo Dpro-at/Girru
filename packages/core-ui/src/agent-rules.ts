@@ -17,7 +17,7 @@ export type RuleAgent = Readonly<{ id: string; name: string; department: string 
 export type RuleGroup = Readonly<{ id: string; title: string; icon: 'bulb' | 'globe' | 'folder' | 'avatar'; rules: readonly Rule[] }>;
 /** STORE-MAP-01 P2 (AG6): precedence groups, strongest first. */
 export type PrecedenceGroup = 'safety' | 'project' | 'agents' | 'departments' | 'all';
-export const PRECEDENCE_TITLES: Readonly<Record<PrecedenceGroup, string>> = { safety: 'Safety (always on)', project: 'This project', agents: 'For this agent', departments: 'Its department', all: 'All agents' };
+export const PRECEDENCE_TITLES: Readonly<Record<PrecedenceGroup, string>> = { get safety() { return tr('agent.precedenceSafety'); }, get project() { return tr('agent.precedenceProject'); }, get agents() { return tr('agent.precedenceAgents'); }, get departments() { return tr('agent.precedenceDepartments'); }, get all() { return tr('agent.precedenceAll'); } };
 export const PRECEDENCE_ORDER: readonly PrecedenceGroup[] = ['safety', 'project', 'agents', 'departments', 'all'];
 
 export type RulesState = Readonly<{
@@ -39,7 +39,7 @@ export function ruleGroups(rules: readonly Rule[], suggestions: readonly Rule[],
   out.push({ id: 'everywhere', title: tr('agent.everywhereAllAgents'), icon: 'globe', rules: rules.filter(r => !r.projectId && r.who === 'all') });
   // Every project with a folder gets its heading (its files line lives there), even without rules of its own.
   const ids = [...new Set([...rules.filter(r => r.projectId && r.who !== 'agents').map(r => r.projectId!), ...projects.filter(p => p.folder).map(p => p.id)])];
-  for (const id of ids) out.push({ id: `project:${id}`, title: tr('agent.project', { value: String(projects.find(p => p.id === id)?.name ?? 'A project') }), icon: 'folder', rules: rules.filter(r => r.projectId === id && r.who !== 'agents') });
+  for (const id of ids) out.push({ id: `project:${id}`, title: tr('agent.project', { value: String(projects.find(p => p.id === id)?.name ?? tr('agent.aProject')) }), icon: 'folder', rules: rules.filter(r => r.projectId === id && r.who !== 'agents') });
   const chosen = rules.filter(r => r.who === 'agents' || (!r.projectId && r.who === 'departments'));
   if (chosen.length) out.push({ id: 'agents', title: tr('agent.chosenAgents'), icon: 'avatar', rules: chosen });
   return out.filter(g => g.rules.length || g.id.startsWith('project:'));
@@ -49,11 +49,11 @@ export function ruleGroups(rules: readonly Rule[], suggestions: readonly Rule[],
 export const ruleLine = (r: Pick<Rule, 'text' | 'when'>) => (r.when ? `When ${r.when}: ${r.text}` : r.text);
 /** Who follows a rule, in words ("All agents", "Development · 3 agents", "QA Tester"). */
 export function whoWords(r: Pick<Rule, 'who' | 'targets' | 'projectId'>, agents: readonly RuleAgent[], projects: readonly RuleProject[] = []): string {
-  const where = r.projectId ? ` · ${projects.find(p => p.id === r.projectId)?.name ?? 'a project'}` : '';
-  if (r.who === 'all') return r.projectId ? 'All agents in this project' : 'All agents';
-  if (r.who === 'agents') return r.targets.map(id => agents.find(a => a.id === id)?.name ?? 'An agent').join(', ') + where;
+  const where = r.projectId ? ` · ${projects.find(p => p.id === r.projectId)?.name ?? tr('agent.whoAProject')}` : '';
+  if (r.who === 'all') return r.projectId ? tr('agent.whoAllAgentsInProject') : tr('agent.precedenceAll');
+  if (r.who === 'agents') return r.targets.map(id => agents.find(a => a.id === id)?.name ?? tr('agent.whoAnAgent')).join(', ') + where;
   const n = agents.filter(a => a.department && r.targets.includes(a.department.toLowerCase())).length;
-  return `${r.targets.map(cap).join(', ')} · ${n} ${n === 1 ? 'agent' : 'agents'}`;
+  return `${r.targets.map(cap).join(', ')} · ${tr('agent.agentCount', { count: n })}`;
 }
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 /** How many agents follow it now (before the project is known). */
@@ -91,22 +91,22 @@ export class RulesController {
     this.#publish({ phase: this.#state.phase === 'ready' ? 'ready' : 'loading' });
     try {
       const [r, p] = await Promise.all([this.#req('GET', '/api/agent-rules'), this.#req('GET', '/api/chat/projects').catch(() => ({ status: 0, body: null }))]);
-      if (r.status !== 200 || !record(r.body)) { this.#publish({ phase: 'error', notice: err(r.body, 'Rules could not be read.') }); return; }
-      const projects = record(p.body) && Array.isArray(p.body.projects) ? (p.body.projects as Record<string, unknown>[]).map(x => ({ id: String(x.id), name: String(x.name ?? 'Project'), folder: typeof x.folder === 'string' ? x.folder : null })) : [];
+      if (r.status !== 200 || !record(r.body)) { this.#publish({ phase: 'error', notice: err(r.body, tr('agent.rulesCouldNotBeRead')) }); return; }
+      const projects = record(p.body) && Array.isArray(p.body.projects) ? (p.body.projects as Record<string, unknown>[]).map(x => ({ id: String(x.id), name: String(x.name ?? tr('agent.projectWord')), folder: typeof x.folder === 'string' ? x.folder : null })) : [];
       const b = r.body;
       this.#publish({ phase: 'ready', rules: (b.rules as Rule[]) ?? [], suggestions: (b.suggestions as Rule[]) ?? [], departments: (b.departments as string[]) ?? [], projects, precedence: b.precedence === true });
       // RULES-03: each project with a folder: are its coding app files written and up to date?
       void Promise.all(projects.filter(p => p.folder).map(async p => [p.id, await this.filesState(p.id)] as const)).then(list => this.#publish({ files: Object.fromEntries(list.filter((x): x is readonly [string, FilesState] => !!x[1])) }));
-    } catch { this.#publish({ phase: 'error', notice: 'Rules could not be read.' }); }
+    } catch { this.#publish({ phase: 'error', notice: tr('agent.rulesCouldNotBeRead') }); }
   }
   async #write(method: 'POST' | 'PUT', path: string, body?: unknown): Promise<Rule | null> {
     this.#publish({ busy: true, notice: null });
     try {
       const r = await this.#req(method, path, body);
       if ((r.status === 200 || r.status === 201) && record(r.body)) { await this.load(); return (r.body.rule as Rule) ?? null; }
-      this.#publish({ notice: err(r.body, 'Not saved. Try again.') });
+      this.#publish({ notice: err(r.body, tr('agent.notSavedTryAgain')) });
       return null;
-    } catch { this.#publish({ notice: 'Not saved. Try again.' }); return null; } finally { this.#publish({ busy: false }); }
+    } catch { this.#publish({ notice: tr('agent.notSavedTryAgain') }); return null; } finally { this.#publish({ busy: false }); }
   }
   async create(input: RuleChange & { text: string }): Promise<Rule | null> {
     const rule = await this.#write('POST', '/api/agent-rules', input);
@@ -122,10 +122,10 @@ export class RulesController {
     this.#publish({ busy: true });
     try {
       const r = await this.#req('POST', `/api/agent-rules/${id}/delete`);
-      if (r.status !== 200) { this.#publish({ notice: err(r.body, 'Not deleted.') }); return; }
+      if (r.status !== 200) { this.#publish({ notice: err(r.body, tr('agent.notDeleted')) }); return; }
       this.#publish({ selected: this.#state.selected === id ? null : this.#state.selected, lastDeleted: id });
       await this.load();
-      this.say('Rule deleted.', true);
+      this.say(tr('agent.ruleDeleted'), true);
     } finally { this.#publish({ busy: false }); }
   }
   async undo() {
@@ -135,7 +135,7 @@ export class RulesController {
   }
   async decide(id: string, use: boolean) {
     const rule = await this.#write('POST', `/api/agent-rules/${id}/${use ? 'accept' : 'dismiss'}`);
-    if (rule) { this.#publish({ selected: use ? rule.id : null }); this.say(use ? 'The suggestion is a rule now.' : 'Suggestion dismissed.'); }
+    if (rule) { this.#publish({ selected: use ? rule.id : null }); this.say(use ? tr('agent.suggestionIsRuleNow') : tr('agent.suggestionDismissed')); }
   }
   async starter() {
     this.#publish({ busy: true });
@@ -143,7 +143,7 @@ export class RulesController {
       const r = await this.#req('POST', '/api/agent-rules/starter');
       const added = record(r.body) && Array.isArray(r.body.added) ? r.body.added.length : 0;
       await this.load();
-      this.say(added ? `${added} usual rules added, paused. Turn on the ones that fit.` : 'Our usual rules are already here.');
+      this.say(added ? tr('agent.usualRulesAdded', { count: added }) : tr('agent.usualRulesAlreadyHere'));
     } finally { this.#publish({ busy: false }); }
   }
   async versions(id: string): Promise<RuleVersion[]> {
@@ -152,7 +152,7 @@ export class RulesController {
   }
   async restore(id: string, version: number) {
     const rule = await this.#write('POST', `/api/agent-rules/${id}/versions/${version}/restore`);
-    if (rule) this.say('Earlier version put back.');
+    if (rule) this.say(tr('agent.earlierVersionPutBack'));
   }
   /** Rules in this list that disagree (the local model compares them; b comes later, so b wins). */
   async conflicts(agentId: string, projectId: string | null): Promise<{ conflicts: { a: string; b: string; why: string }[]; checked: boolean } | null> {
@@ -163,7 +163,7 @@ export class RulesController {
   /** RULES-04: a rule Girru ships, back as it came. */
   async putBack(id: string) {
     const rule = await this.#write('POST', `/api/agent-rules/${id}/put-back`);
-    if (rule) this.say('Put back as it came.');
+    if (rule) this.say(tr('agent.putBackAsItCame'));
   }
   async filesState(projectId: string): Promise<FilesState | null> {
     const r = await this.#req('GET', `/api/agent-rules/files/${projectId}`).catch(() => null);
@@ -173,24 +173,24 @@ export class RulesController {
     this.#publish({ busy: true, notice: null });
     try {
       const r = await this.#req('POST', `/api/agent-rules/files/${projectId}`, { mode });
-      if (r.status !== 200 || !record(r.body)) { this.#publish({ notice: err(r.body, 'The files were not written.') }); return false; }
+      if (r.status !== 200 || !record(r.body)) { this.#publish({ notice: err(r.body, tr('agent.filesNotWritten')) }); return false; }
       this.#publish({ files: { ...this.#state.files, [projectId]: r.body.files as FilesState } });
-      this.say('Coding app files written.');
+      this.say(tr('agent.codingAppFilesWritten'));
       return true;
-    } catch { this.#publish({ notice: 'The files were not written.' }); return false; } finally { this.#publish({ busy: false }); }
+    } catch { this.#publish({ notice: tr('agent.filesNotWritten') }); return false; } finally { this.#publish({ busy: false }); }
   }
   /** TASKLOG-01: turn the project's task file on or off (its locked rule follows). */
   async setTasks(projectId: string, on: boolean): Promise<FilesState | null> {
     this.#publish({ busy: true, notice: null });
     try {
       const r = await this.#req('PUT', `/api/agent-rules/files/${projectId}/tasks`, { on });
-      if (r.status !== 200 || !record(r.body) || !record(r.body.files)) { this.#publish({ notice: err(r.body, 'The task file was not changed.') }); return null; }
+      if (r.status !== 200 || !record(r.body) || !record(r.body.files)) { this.#publish({ notice: err(r.body, tr('agent.taskFileNotChanged')) }); return null; }
       const f = r.body.files as FilesState;
       this.#publish({ files: { ...this.#state.files, [projectId]: f } });
-      this.say(on ? 'Task file on. Agents and apps keep their tasks in it.' : 'Task file off. The file stays in the folder.');
+      this.say(on ? tr('agent.taskFileOn') : tr('agent.taskFileOff'));
       void this.load();
       return f;
-    } catch { this.#publish({ notice: 'The task file was not changed.' }); return null; } finally { this.#publish({ busy: false }); }
+    } catch { this.#publish({ notice: tr('agent.taskFileNotChanged') }); return null; } finally { this.#publish({ busy: false }); }
   }
   async effective(agentId: string, projectId: string | null): Promise<Rule[] | null> {
     const q = new URLSearchParams({ agentId, ...(projectId ? { projectId } : {}) });

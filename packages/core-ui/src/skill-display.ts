@@ -1,10 +1,11 @@
 // How a skill looks on screen (boards SK1–SK3): a readable title instead of the package
 // name, where it came from as a group with an icon, and its own icon and colour.
 import type {UiIconName} from './ui-icons';
+import {tr} from './i18n';
 
 /** "content-studio" → "Content studio"; names that already read like words stay as they are. */
 export function skillTitle(name:string){
- const clean=name.trim();if(!clean)return 'Untitled skill';
+ const clean=name.trim();if(!clean)return tr('skill-display-text.untitled');
  if(/[A-Z ]/.test(clean)&&!/[-_]/.test(clean))return clean;
  const words=clean.replace(/\.md$/i,'').replace(/[-_]+/g,' ').replace(/\s+/g,' ').trim().toLowerCase();
  return properWords((words.charAt(0).toUpperCase()+words.slice(1)));
@@ -28,24 +29,24 @@ export function skillFileSummary(text:string){
 /** Why a found item cannot be added, in plain words (codes never reach the screen). */
 export function blockedReason(code:string){
  const say:Record<string,string>={
-  metadata_only:'SSH identity found. Its path and public fingerprint are shown for reference; the private key stays on this computer and is not imported.',
-  skill_name_taken:'Girru already has another skill with this name. It is not replaced from here; compare them in Skills.',
-  unsupported_configuration:'Its settings use a form Girru cannot run yet, so it cannot be added.',
+  metadata_only:'skill-display-text.blockedSsh',
+  skill_name_taken:'skill-display-text.blockedNameTaken',
+  unsupported_configuration:'skill-display-text.blockedUnsupported',
  };
- return say[code]??`It cannot be added here (${code.replace(/_/g,' ')}).`;
+ return say[code]?tr(say[code]):tr('skill-display-text.blockedOther',{code:code.replace(/_/g,' ')});
 }
 
 export type SkillSource={key:string;group:string;line:string;icon:UiIconName;app?:string};
 const SOURCES:Record<string,SkillSource>={
- workspace:{key:'workspace',group:'Made in this workspace',line:'Made in this workspace',icon:'pencil'},
- bundled:{key:'bundled',group:'Comes with Girru',line:'Comes with Girru',icon:'box'},
- genvr:{key:'genvr',group:'From GenVR',line:'From GenVR',icon:'dice'},
- catalogue:{key:'catalogue',group:'From Girru’s catalogue',line:'From Girru’s catalogue',icon:'download'},
- claude:{key:'claude',group:'From Claude Code',line:'From Claude Code',icon:'code',app:'Claude Code'},
- codex:{key:'codex',group:'From Codex',line:'From Codex',icon:'code',app:'Codex'},
- shared:{key:'shared',group:'From shared agent skills',line:'From shared agent skills',icon:'code',app:'Shared agent skills'},
- project:{key:'project',group:'From a project folder',line:'From a project folder',icon:'folder',app:'A project folder'},
- other:{key:'other',group:'Other places',line:'From another place',icon:'folder'},
+ workspace:{key:'workspace',get group(){return tr('skill-display-text.sourceWorkspace');},get line(){return tr('skill-display-text.sourceWorkspace');},icon:'pencil'},
+ bundled:{key:'bundled',get group(){return tr('skill-display-text.sourceBundled');},get line(){return tr('skill-display-text.sourceBundled');},icon:'box'},
+ genvr:{key:'genvr',get group(){return tr('skill-display-text.sourceGenvr');},get line(){return tr('skill-display-text.sourceGenvr');},icon:'dice'},
+ catalogue:{key:'catalogue',get group(){return tr('skill-display-text.sourceCatalogue');},get line(){return tr('skill-display-text.sourceCatalogue');},icon:'download'},
+ claude:{key:'claude',get group(){return tr('skill-display-text.sourceClaude');},get line(){return tr('skill-display-text.sourceClaude');},icon:'code',app:'Claude Code'},
+ codex:{key:'codex',get group(){return tr('skill-display-text.sourceCodex');},get line(){return tr('skill-display-text.sourceCodex');},icon:'code',app:'Codex'},
+ shared:{key:'shared',get group(){return tr('skill-display-text.sourceShared');},get line(){return tr('skill-display-text.sourceShared');},icon:'code',get app(){return tr('skill-display-text.appShared');}},
+ project:{key:'project',get group(){return tr('skill-display-text.sourceProject');},get line(){return tr('skill-display-text.sourceProject');},icon:'folder',get app(){return tr('skill-display-text.appProject');}},
+ other:{key:'other',get group(){return tr('skill-display-text.sourceOtherGroup');},get line(){return tr('skill-display-text.sourceOtherLine');},icon:'folder'},
 };
 /** The place a skill came from, in plain words (raw origin codes never reach the screen). */
 export function skillSource(origin:string):SkillSource{
@@ -74,15 +75,14 @@ export function skillLook(name:string):{icon:UiIconName;colour:string}{
 
 /** A package file in plain words: SKILL.md is the main guide, "references/claims-and-voice.md" → "Claims and voice". */
 export function fileTitle(path:string){
- if(path==='SKILL.md')return 'Main guide';
+ if(path==='SKILL.md')return tr('skill-display-text.mainGuide');
  const base=path.split('/').pop()??path;return skillTitle(base.replace(/\.md$/i,''));
 }
 export function folderTitle(path:string){const parts=path.split('/');return parts.length>1?skillTitle(parts.slice(0,-1).join(' › ')):'';}
 
 /** A marketplace or plugin id as words: "claude-plugins-official" → "Official Claude Code plugins". */
 export function publisherName(id:string){
- const known:Record<string,string>={'claude-plugins-official':'Official Claude Code plugins'};
- return known[id]??skillTitle(id);
+ return id==='claude-plugins-official'?tr('skill-display-text.officialPlugins'):skillTitle(id);
 }
 /** "name@marketplace" (a coding-app plugin) as its own name, without the marketplace id. */
 export function addonName(id:string){const at=id.lastIndexOf('@');return skillTitle(at>0?id.slice(0,at):id);}

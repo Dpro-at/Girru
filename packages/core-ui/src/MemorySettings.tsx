@@ -51,7 +51,7 @@ export function MemorySettings({ client, pane, onOpenMemory }: { client: Session
   useEffect(() => { if (scopes && !ss?.tree) void scopes.load(); }, [scopes]);
   useEffect(() => { if (disc && (pane === 'folders' || pane === 'projects' || pane === 'schedule' || pane === 'sources')) { if (disc.getSnapshot().phase === 'idle') void disc.load(); if (pane === 'folders' && !disc.getSnapshot().places.top) void disc.loadPlaces(); } }, [disc, pane]);
   const [files, setFiles] = useState(false);
-  const title = MEMORY_PANES.find(p => p.key === pane)?.label ?? 'Memory';
+  const title = MEMORY_PANES.find(p => p.key === pane)?.label ?? tr('memory-settings.memoryTitle');
   return <section className="mem-settings" aria-label={tr('memory-settings.memory', { title: String(title) })}>
     <h3>{title}</h3>
     {pane === 'rules' && health && <RulesPane client={client} health={health} scopes={scopes}/>}
@@ -60,7 +60,7 @@ export function MemorySettings({ client, pane, onOpenMemory }: { client: Session
     {pane === 'documents' && <DocumentsPane client={client}/>}
     {pane === 'projects' && scopes && disc && <ProjectsPane client={client} scopes={scopes} disc={disc}/>}
     {pane === 'access' && <AccessPane client={client} tree={ss?.tree ?? null}/>}
-    {pane === 'health' && health && <>{files ? <><button type="button" className="link-button" onClick={() => setFiles(false)}>{tr('memory-settings.backToHealthAndBackup')}</button><FilesView client={client} agents={ss?.agents ?? {}} drawers={[{ id: 'owner', name: 'About you' }, { id: 'experience', name: 'Lessons' }, ...(ss?.tree?.projects ?? []).filter(p => !p.archived && !p.mergedInto && !p.trashedAt).map(p => ({ id: `project:${p.slug}`, name: p.name }))]}/></>
+    {pane === 'health' && health && <>{files ? <><button type="button" className="link-button" onClick={() => setFiles(false)}>{tr('memory-settings.backToHealthAndBackup')}</button><FilesView client={client} agents={ss?.agents ?? {}} drawers={[{ id: 'owner', name: tr('memory-settings.aboutYou') }, { id: 'experience', name: tr('memory-settings.lessons') }, ...(ss?.tree?.projects ?? []).filter(p => !p.archived && !p.mergedInto && !p.trashedAt).map(p => ({ id: `project:${p.slug}`, name: p.name }))]}/></>
       : <><DataJobs client={client}/><MemoryEncryptionStatus client={client}/><MemoryHelperRow client={client}/><HealthLoader c={health} part="health" onReview={onOpenMemory} onFiles={() => setFiles(true)}/></>}</>}
     {pane === 'schedule' && disc && health && <SchedulePane client={client} disc={disc} health={health}/>}
   </section>;
@@ -73,19 +73,20 @@ function HealthLoader({ c, part, onReview, onFiles }: { c: MemoryHealthControlle
 }
 
 // ---------------------------------------------------------------- Rules
-const STANDING = [
-  ['Reads the project’s memory and DESIGN.md before it starts', 'colours, logos, fonts, rules, decisions'],
-  ['Keeps DESIGN.md in the project up to date', 'written only between Girru’s markers, your text stays'],
-  ['Keeps the project’s documents in Girru’s order', 'README for people, DESIGN.md, decisions and handoff notes'],
-  ['Saves what it learns in the right project on its own', 'routine facts saved; important or conflicting ones wait in Needs you'],
-  ['Follows the design it found', 'never invents colours or logos when the project has them'],
-  ['Leaves a handoff note when it stops', 'done, left, next'],
-] as const;
-/** STORE-MAP-01 P2 (MD4): what agents save, first in the list while the switch is on. */
-const SAVE_ROW = ['Saves only what will matter later', 'decisions with their reason, your preferences, facts needed again, lessons; never drafts, small talk or secrets'] as const;
 function RulesPane({ client, health, scopes }: { client: SessionClient; health: MemoryHealthController; scopes?: MemoryScopesController }) {
   const s = use(health); const ss = use(scopes);
   const p2 = useStoreP2(client);
+  // The standing rules, read in the chosen language each time the pane draws.
+  const STANDING = [
+    [tr('memory-settings.standingReadsMemory'), tr('memory-settings.standingReadsMemoryNote')],
+    [tr('memory-settings.standingKeepsDesign'), tr('memory-settings.standingKeepsDesignNote')],
+    [tr('memory-settings.standingKeepsDocuments'), tr('memory-settings.standingKeepsDocumentsNote')],
+    [tr('memory-settings.standingSavesLearned'), tr('memory-settings.standingSavesLearnedNote')],
+    [tr('memory-settings.standingFollowsDesign'), tr('memory-settings.standingFollowsDesignNote')],
+    [tr('memory-settings.standingLeavesHandoff'), tr('memory-settings.standingLeavesHandoffNote')],
+  ] as const;
+  /** STORE-MAP-01 P2 (MD4): what agents save, first in the list while the switch is on. */
+  const SAVE_ROW = [tr('memory-settings.standingSavesOnly'), tr('memory-settings.standingSavesOnlyNote')] as const;
   const [scope, setScope] = useState('company');
   // How long Trash keeps things: the company's rules (MEM-TRASH-01).
   const [trashDays, setTrashDays] = useState<number | null>(null);
@@ -126,7 +127,7 @@ function SourcesPane({ client, disc }: { client: SessionClient; disc?: Discovery
   useEffect(() => { if (tab === 'apps' && bridge) void bridge.load(); }, [tab, bridge]);
   return <div className="mem-settings-body">
     <p className="fine-print">{tr('memory-settings.chooseWhereMemoryComesFrom')}</p>
-    <div className="dk-segmented" role="group" aria-label={tr('memory-settings.sources')}>{([['computer', 'On this computer'], ['conversations', 'Conversations'], ['apps', 'Coding apps']] as const).map(([v, l]) => <button key={v} type="button" aria-pressed={tab === v} onClick={() => setTab(v)}>{l}</button>)}</div>
+    <div className="dk-segmented" role="group" aria-label={tr('memory-settings.sources')}>{([['computer', 'memory-settings.sourcesOnThisComputer'], ['conversations', 'memory-settings.sourcesConversations'], ['apps', 'memory-settings.sourcesCodingApps']] as const).map(([v, l]) => <button key={v} type="button" aria-pressed={tab === v} onClick={() => setTab(v)}>{tr(l)}</button>)}</div>
     {tab === 'computer' && <AutomaticMemoryImport client={client}/>}
     {tab === 'computer' && disc && <><DiscoveryView c={disc} active kinds={['memory', 'note', 'tool', 'design', 'database']} noFolders/>
       <p className="fine-print">{tr('memory-settings.skillsMcpServersAndSsh')}</p></>}
@@ -151,7 +152,7 @@ function ProjectsPane({ client, scopes, disc }: { client: SessionClient; scopes:
     ?? trust?.getSnapshot().view?.projects.find(v => v.name === p.name)?.projectId ?? null;
   async function setOutside(id: string, name: string, outside: boolean) {
     const u = await trust?.set(id, outside);
-    if (!u) { setToast({ id: Date.now(), text: 'Not changed. Try again.', undo: false }); return; }
+    if (!u) { setToast({ id: Date.now(), text: tr('memory-settings.notChangedTryAgain'), undo: false }); return; }
     undo.current = u;
     setToast({ id: Date.now(), text: outside ? `${name} is on Outside projects` : `${name} is trusted`, undo: true });
   }
@@ -160,7 +161,7 @@ function ProjectsPane({ client, scopes, disc }: { client: SessionClient; scopes:
   const notProjects = ss?.tree?.notProjects ?? [];
   const [showAllLibs, setShowAllLibs] = useState(false);
   async function setKind(slug: string, name: string, kind: 'project' | 'library') {
-    if (!(await scopes.setProjectKind(slug, kind))) { setToast({ id: Date.now(), text: 'Not changed. Try again.', undo: false }); return; }
+    if (!(await scopes.setProjectKind(slug, kind))) { setToast({ id: Date.now(), text: tr('memory-settings.notChangedTryAgain'), undo: false }); return; }
     undo.current = async () => { await scopes.setProjectKind(slug, kind === 'project' ? 'library' : 'project'); };
     setToast({ id: Date.now(), text: kind === 'project' ? `${name} is a project again` : `${name} moved to Not projects`, undo: true });
   }
@@ -209,13 +210,13 @@ function ProjectsPane({ client, scopes, disc }: { client: SessionClient; scopes:
     {trust && !trust.getSnapshot().off && <section className="mem-group outside-group" aria-label={tr('memory-settings.outsideProjects')}>
       <h4><UiIcon name="shield" size={14}/>{tr('memory-settings.outsideProjects')}</h4>
       <p className="fine-print">{tr('memory-settings.someoneElseSRepositoriesTheir')}</p>
-      {outsideList.length ? <ul className="mem-projects">{outsideList.map(v => <li key={v.projectId} className="mem-project outside-row" onContextMenu={e => menu.at(e, [{ label: tr('memory-settings.trustIt'), icon: 'check', run: () => void setOutside(v.projectId, v.name ?? 'Project', false) }])}>
-        <Tile name={v.name ?? 'Project'}/><span className="mem-project-name"><b>{v.name ?? tr('memory-settings.project2')}<OutsideTag store={trust} projectId={v.projectId}/></b><span className="fine-print">{verdictWhy(v)}</span></span>
-        <span className="outside-actions"><button type="button" onClick={() => void setOutside(v.projectId, v.name ?? 'Project', false)}>{tr('memory-settings.trustIt')}</button></span>
+      {outsideList.length ? <ul className="mem-projects">{outsideList.map(v => <li key={v.projectId} className="mem-project outside-row" onContextMenu={e => menu.at(e, [{ label: tr('memory-settings.trustIt'), icon: 'check', run: () => void setOutside(v.projectId, v.name ?? tr('memory-settings.project2'), false) }])}>
+        <Tile name={v.name ?? tr('memory-settings.project2')}/><span className="mem-project-name"><b>{v.name ?? tr('memory-settings.project2')}<OutsideTag store={trust} projectId={v.projectId}/></b><span className="fine-print">{verdictWhy(v)}</span></span>
+        <span className="outside-actions"><button type="button" onClick={() => void setOutside(v.projectId, v.name ?? tr('memory-settings.project2'), false)}>{tr('memory-settings.trustIt')}</button></span>
       </li>)}</ul> : <p className="fine-print">{tr('memory-settings.noneAProjectWhoseFolder')}</p>}
       <p className="fine-print outside-accounts">{tr('memory-settings.yourAccounts')} {(trust.getSnapshot().view?.owners ?? []).map((o, i) => <span key={`${o.host}/${o.name}`}>{i ? ' · ' : ''}<b title={o.host}>{o.name}</b>{!o.builtIn && <IconButton icon="close" label={tr('memory-settings.stopCountingAsYours', { name: String(o.name) })} onClick={() => void trust.removeAccount(o.name, o.host)}/>}</span>)} · <button type="button" className="link-button" onClick={() => setAdding(true)}>{tr('memory-settings.addAnAccount')}</button></p>
     </section>}
-    {adding && trust && <AddAccountSheet onClose={() => setAdding(false)} onAdd={async (name, host) => { setAdding(false); if (!(await trust.addAccount(name, host))) setToast({ id: Date.now(), text: 'Not added. Use a name like my-org (letters, numbers, - _ .).', undo: false }); }}/>}
+    {adding && trust && <AddAccountSheet onClose={() => setAdding(false)} onAdd={async (name, host) => { setAdding(false); if (!(await trust.addAccount(name, host))) setToast({ id: Date.now(), text: tr('memory-settings.accountNotAdded'), undo: false }); }}/>}
     <Notice toast={toast} onUndo={() => { void undo.current?.(); undo.current = null; setToast(null); }} onDone={id => setToast(t => (t?.id === id ? null : t))}/>
     <ContextMenu menu={menu.menu} onClose={menu.close}/>
   </div>;
@@ -255,7 +256,7 @@ function SchedulePane({ client, disc, health }: { client: SessionClient; disc: D
         <option value={0}>{tr('memory-settings.onlyWhenIScan')}</option><option value={15}>{tr('memory-settings.every15Minutes')}</option><option value={30}>{tr('memory-settings.every30Minutes')}</option><option value={60}>{tr('memory-settings.every60Minutes')}</option></select></label>
     {nightOn ? <p className="fine-print">{tr('memory-settings.importsOfProjectNotesAnd')}</p> : <><AutomaticMemoryImport client={client}/>
     <label className="settings-row"><span>{tr('memory-settings.importFromOtherAgentsConversations')}</span>
-      <select value={id ? (id.enabled ? id.intervalMinutes : 0) : 0} disabled={!id} onChange={e => { const n = Number(e.target.value); health.editImport(n ? { enabled: true, intervalMinutes: n as 15 | 30 | 60 } : { enabled: false }); void health.saveRules().then(() => setNote('Saved.')); }}>
+      <select value={id ? (id.enabled ? id.intervalMinutes : 0) : 0} disabled={!id} onChange={e => { const n = Number(e.target.value); health.editImport(n ? { enabled: true, intervalMinutes: n as 15 | 30 | 60 } : { enabled: false }); void health.saveRules().then(() => setNote(tr('memory-settings.saved'))); }}>
         <option value={0}>{tr('memory-settings.off')}</option><option value={15}>{tr('memory-settings.every15Minutes')}</option><option value={30}>{tr('memory-settings.every30Minutes')}</option><option value={60}>{tr('memory-settings.every60Minutes')}</option></select></label></>}
     <p className="fine-print">{tr('memory-settings.theWeeklySummaryTimeIs')}</p>
     {(note || ds?.result) && <p className="fine-print" role="status">{note ?? ds?.result}</p>}
@@ -297,8 +298,8 @@ function AutomaticMemoryImport({ client }: { client: SessionClient }) {
         enabled: value > 0, intervalMinutes: value || settings.intervalMinutes,
       } } as never);
       if (response.status === 200) setSettings((response.body as { settings: AutomaticSettings }).settings);
-      else setSaveError('Not saved. Your previous setting is unchanged.');
-    } catch { setSaveError('Not saved. Check the connection and try again.'); }
+      else setSaveError(tr('memory-settings.notSavedPreviousUnchanged'));
+    } catch { setSaveError(tr('memory-settings.notSavedCheckConnection')); }
     finally { setBusy(false); }
   }
   return <section aria-label={tr('memory-settings.automaticMemoryImport')}>
@@ -363,7 +364,7 @@ function MemoryEncryptionStatus({client}:{client:SessionClient}){
  const [importText,setImportText]=useState('');
  const [graphMemories,setGraphMemories]=useState<Array<{id:string;label:string}>>([]);
  const revision=useRef(0);useEffect(()=>()=>{revision.current++;},[client]);
- const request=async(path:string,body?:unknown)=>{const at=++revision.current;setBusy(true);setNotice('');try{const response=await client.request((body===undefined?{method:'GET',path}:{method:'POST',path,body}) as never);if(at!==revision.current)return;if(response.status!==200)throw Error('Unavailable');if(path.endsWith('/decision')){const result=response.body as {memoryId?:string;memoryIds?:string[]};const accepted=result.memoryIds??(result.memoryId?[result.memoryId]:[]);if(accepted.length)setGraphMemories(accepted.map((id,index)=>({id,label:(review?.entries?.[index]?.content??review?.content??'Approved memory').replace(/\s+/g,' ').slice(0,120)})));setReview(null);setIds(current=>current.filter(id=>!path.includes('/'+id+'/')));setNotice(tr('memory-settings.decisionSaved'));}else if(path.endsWith('/import')){setImportText('');setReview(null);setIds(current=>[...new Set([...current,(response.body as {proposalId:string}).proposalId])]);setNotice(tr('memory-settings.encryptedImportQueuedOpenThe'));}else if(path.endsWith('/proposals')){setReview(null);setIds((response.body as {ids:string[]}).ids);}else setReview(response.body as NonNullable<typeof review>);}catch{if(at===revision.current){setReview(null);setNotice(tr('memory-settings.reviewUnavailableReloadTheProposal'));}}finally{if(at===revision.current)setBusy(false);}};
+ const request=async(path:string,body?:unknown)=>{const at=++revision.current;setBusy(true);setNotice('');try{const response=await client.request((body===undefined?{method:'GET',path}:{method:'POST',path,body}) as never);if(at!==revision.current)return;if(response.status!==200)throw Error('Unavailable');if(path.endsWith('/decision')){const result=response.body as {memoryId?:string;memoryIds?:string[]};const accepted=result.memoryIds??(result.memoryId?[result.memoryId]:[]);if(accepted.length)setGraphMemories(accepted.map((id,index)=>({id,label:(review?.entries?.[index]?.content??review?.content??tr('memory-settings.approvedMemory')).replace(/\s+/g,' ').slice(0,120)})));setReview(null);setIds(current=>current.filter(id=>!path.includes('/'+id+'/')));setNotice(tr('memory-settings.decisionSaved'));}else if(path.endsWith('/import')){setImportText('');setReview(null);setIds(current=>[...new Set([...current,(response.body as {proposalId:string}).proposalId])]);setNotice(tr('memory-settings.encryptedImportQueuedOpenThe'));}else if(path.endsWith('/proposals')){setReview(null);setIds((response.body as {ids:string[]}).ids);}else setReview(response.body as NonNullable<typeof review>);}catch{if(at===revision.current){setReview(null);setNotice(tr('memory-settings.reviewUnavailableReloadTheProposal'));}}finally{if(at===revision.current)setBusy(false);}};
  useEffect(()=>{let live=true;setStatus('loading');setImportText('');setGraphMemories([]);setIds([]);setReview(null);setNotice('');setBusy(false);void client.request({method:'GET',path:'/api/memory/encryption/status'} as never).then(response=>{
   if(!live)return;const body=response.body as {state?:string;activationReady?:boolean};
   setStatus(response.status!==200||body.activationReady!==false?'unavailable':body.state==='ready'?'prepared':'locked');
@@ -431,7 +432,7 @@ function BackgroundMemoryConsent({client}:{client:SessionClient}){
  const [choices,setChoices]=useState<Array<{kind:'task'|'agent-cron';id:string;label:string}>>([]),[selected,setSelected]=useState(''),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[ready,setReady]=useState(false);const revision=useRef(0);
  useEffect(()=>()=>{revision.current++;},[]);
  const request=async(method:'GET'|'POST',suffix:string,body?:unknown)=>{const response=await client.request({method,path:'/api/memory/encryption/native/'+suffix,...(body===undefined?{}:{body})} as never);if(response.status!==200)throw Error('Background consent unavailable');return response.body as BackgroundMemoryConsentResponse;};
- const status=(result:BackgroundMemoryConsentResponse)=>{if(result.state==='waiting-owner-unlock')return 'Unlock the selected encrypted profile before reviewing background access.';if(result.state==='unsupported-legacy-layout')return 'Background access is unavailable for this profile layout. Prepare or resume a supported private profile first.';return '';};
+ const status=(result:BackgroundMemoryConsentResponse)=>{if(result.state==='waiting-owner-unlock')return tr('memory-settings.backgroundUnlockFirst');if(result.state==='unsupported-legacy-layout')return tr('memory-settings.backgroundUnsupportedLayout');return '';};
  const refresh=async()=>{const at=++revision.current;setBusy(true);setReady(false);setNotice('');setChoices([]);setSelected('');try{const result=await request('GET','background-definitions');if(at!==revision.current)return;if(result.state==='ready'){setChoices(result.definitions);setReady(true);setNotice(result.definitions.length?tr('memory-settings.chooseAnExistingTaskOr'):tr('memory-settings.noEligibleLocalTaskOr'));}else setNotice(status(result));}catch{if(at===revision.current)setNotice(tr('memory-settings.backgroundAccessIsUnavailableNo'));}finally{if(at===revision.current)setBusy(false);}};
  const approve=async()=>{const choice=choices.find(row=>row.kind+':'+row.id===selected);if(!choice)return;const at=++revision.current;setBusy(true);setNotice('');try{const result=await request('POST','background-approve',{kind:choice.kind,id:choice.id});if(at!==revision.current)return;setNotice(result.state==='approved'?tr('memory-settings.backgroundAccessApprovedWhileThe', { value: String('bound' in result&&'waiting' in result?` ${result.bound} queued runs linked; ${result.waiting} still need review.`:'') }):status(result));}catch{if(at===revision.current)setNotice(tr('memory-settings.reviewWasCancelledExpiredOr'));}finally{if(at===revision.current)setBusy(false);}};
  return <section aria-label={tr('memory-settings.backgroundMemoryAccess')}><h5>{tr('memory-settings.backgroundMemoryAccess')}</h5><p className="fine-print">{tr('memory-settings.reviewAnExistingLocalTask')}</p><button type="button" className="link-button" disabled={busy} onClick={()=>void refresh()}>{busy?tr('memory-settings.working'):tr('memory-settings.loadEligibleTasksAndSchedules')}</button>{ready&&choices.length>0&&<><label>{tr('memory-settings.taskOrSchedule')} <select disabled={busy} value={selected} onChange={event=>setSelected(event.target.value)}><option value="">{tr('memory-settings.choose')}</option>{choices.map(choice=><option key={choice.kind+':'+choice.id} value={choice.kind+':'+choice.id}>{choice.label} · {choice.kind==='task'?tr('memory-settings.task'):tr('memory-settings.agentSchedule')}</option>)}</select></label><button type="button" disabled={busy||!selected} onClick={()=>void approve()}>{tr('memory-settings.reviewBackgroundAccess')}</button></>}{notice&&<p role="status" className="fine-print">{notice}</p>}</section>;

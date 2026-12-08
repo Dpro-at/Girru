@@ -1,0 +1,9 @@
+{
+  "notAvailable": "Not available yet.",
+  "notRead": "What memory holds about this person could not be read.",
+  "notReadOffline": "What memory holds about this person could not be read (no connection).",
+  "fileNotSaved": "The file could not be saved.",
+  "nothingForgottenWhy": "Nothing was forgotten: {error}.",
+  "nothingForgotten": "Nothing was forgotten.",
+  "unknownOffline": "The result is unknown (no connection). Open the person again to see."
+}

@@ -12,7 +12,7 @@ const strip=(list:BookmarkItem[]):BookmarkItem[]=>list.map(x=>x.type==='folder'?
 const clone=(v:BookmarksView):BookmarksView=>JSON.parse(JSON.stringify(v));
 export function findLink(v:BookmarksView|null,url:string):BookmarkLink|null{if(!v||!url)return null;let hit:BookmarkLink|null=null;const go=(l:BookmarkItem[])=>l.forEach(x=>{if(hit)return;if(x.type==='folder')go(x.children);else if(x.url===url)hit=x;});go(v.bar);go(v.other);return hit;}
 /** Folders a bookmark can go into (two levels), with their path for the list. */
-export function folderPlaces(v:BookmarksView){const out:{id:string;name:string;depth:number}[]=[];const go=(l:BookmarkItem[],d:number,where:string)=>l.forEach(x=>{if(x.type==='folder'){out.push({id:x.id,name:where?`${where} › ${x.name}`:x.name,depth:d});if(d<1)go(x.children,d+1,x.name);}});go(v.bar,0,'');go(v.other,0,'Other bookmarks');return out;}
+export function folderPlaces(v:BookmarksView){const out:{id:string;name:string;depth:number}[]=[];const go=(l:BookmarkItem[],d:number,where:string)=>l.forEach(x=>{if(x.type==='folder'){out.push({id:x.id,name:where?`${where} › ${x.name}`:x.name,depth:d});if(d<1)go(x.children,d+1,x.name);}});go(v.bar,0,'');go(v.other,0,tr('browser.otherBookmarks'));return out;}
 function listOf(v:BookmarksView,place:Place):BookmarkItem[]|null{if(place==='bar')return v.bar;if(place==='other')return v.other;let hit:BookmarkItem[]|null=null;const go=(l:BookmarkItem[])=>l.forEach(x=>{if(x.type==='folder'){if(x.id===place)hit=x.children;else go(x.children);}});go(v.bar);go(v.other);return hit;}
 function removeId(v:BookmarksView,id:string){let taken:BookmarkItem|null=null;const go=(l:BookmarkItem[]):BookmarkItem[]=>l.filter(x=>{if(x.id===id){taken=x;return false;}return true;}).map(x=>x.type==='folder'?{...x,children:go(x.children)}:x);v.bar=go(v.bar);v.other=go(v.other);return taken as BookmarkItem|null;}
 function placeOf(v:BookmarksView,id:string):Place{let hit:Place='bar';const go=(l:BookmarkItem[],p:Place)=>l.forEach(x=>{if(x.id===id)hit=p;if(x.type==='folder')go(x.children,x.id);});go(v.bar,'bar');go(v.other,'other');return hit;}
@@ -89,7 +89,7 @@ export function BookmarksBar({view,onSave,onOpen,onAddToStart,onHide}:{view:Book
     <SiteIcon link={x}/><span>{x.name}</span></button>;
  const saveSheet=async()=>{
   if(!sheet)return;
-  if(sheet.kind==='folder'){const name=sheet.name.trim()||'New folder';const folder:BookmarkFolder={id:crypto.randomUUID(),type:'folder',name:name.slice(0,80),children:[]};const v=moveTo(view,folder,sheet.place==='bar'||sheet.place==='other'?sheet.place:'bar');if(await onSave(v)){sheet.then?.(folder.id);setSheet(null);}return;}
+  if(sheet.kind==='folder'){const name=sheet.name.trim()||tr('browser.newFolder2');const folder:BookmarkFolder={id:crypto.randomUUID(),type:'folder',name:name.slice(0,80),children:[]};const v=moveTo(view,folder,sheet.place==='bar'||sheet.place==='other'?sheet.place:'bar');if(await onSave(v)){sheet.then?.(folder.id);setSheet(null);}return;}
   const url=sheet.item.type==='link'?browserAddress(sheet.url):null;
   if(sheet.item.type==='link'&&!url)return;
   const changed:BookmarkItem=sheet.item.type==='link'?{...sheet.item,name:sheet.name.trim().slice(0,80)||sheet.item.name,url:url!}:{...sheet.item,name:sheet.name.trim().slice(0,80)||sheet.item.name};
@@ -102,7 +102,7 @@ export function BookmarksBar({view,onSave,onOpen,onAddToStart,onHide}:{view:Book
   <span className="bm-space"/>
   {(rest.length>0||view.other.length>0)&&<div className="bm-slot">
    <button type="button" className="bm-chip" aria-label={tr('browser.moreBookmarks')} title={tr('browser.moreBookmarks')} aria-haspopup="menu" aria-expanded={open==='more'} onClick={()=>setOpen(o=>o==='more'?null:'more')}>{rest.length?<UiIcon name="chevron-down" size={14}/>:<><UiIcon name="folder" size={14}/><span>{tr('browser.otherBookmarks')}</span></>}</button>
-   {open==='more'&&<FolderMenu folder={{id:'other',name:'More bookmarks',children:[...rest,...(view.other.length?[{id:'00000000-0000-4000-8000-000000000000',type:'folder',name:`Other bookmarks (${view.other.length})`,children:view.other} as BookmarkFolder]:[])]}} onOpen={onOpen} onClose={()=>setOpen(null)} onContext={(e,item)=>item.id==='00000000-0000-4000-8000-000000000000'?undefined:context(e,item)}/>}
+   {open==='more'&&<FolderMenu folder={{id:'other',name:tr('browser.moreBookmarks'),children:[...rest,...(view.other.length?[{id:'00000000-0000-4000-8000-000000000000',type:'folder',name:tr('browser.otherBookmarksCount', { count: view.other.length }),children:view.other} as BookmarkFolder]:[])]}} onOpen={onOpen} onClose={()=>setOpen(null)} onContext={(e,item)=>item.id==='00000000-0000-4000-8000-000000000000'?undefined:context(e,item)}/>}
   </div>}
   <ContextMenu menu={menu} onClose={close}/>
   {sheet&&<BookmarkSheet sheet={sheet} view={view} onChange={setSheet} onSave={()=>void saveSheet()} onClose={()=>setSheet(null)}/>}
@@ -140,12 +140,12 @@ export function StarCard({view,link,onSave,onClose}:{view:BookmarksView;link:Boo
  useEffect(()=>{const away=(e:Event)=>{if(!ref.current?.contains(e.target as Node))void done();};const key=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.preventDefault();void done();}};window.addEventListener('mousedown',away,true);window.addEventListener('keydown',key,true);return()=>{window.removeEventListener('mousedown',away,true);window.removeEventListener('keydown',key,true);};});
  const done=async()=>{
   let v=view,where=place;
-  if(newFolder!==null){const folder:BookmarkFolder={id:crypto.randomUUID(),type:'folder',name:(newFolder.trim()||'New folder').slice(0,80),children:[]};v=moveTo(v,folder,'bar');where=folder.id;}
+  if(newFolder!==null){const folder:BookmarkFolder={id:crypto.randomUUID(),type:'folder',name:(newFolder.trim()||tr('browser.newFolder2')).slice(0,80),children:[]};v=moveTo(v,folder,'bar');where=folder.id;}
   const next=moveTo(v,{...link,name:name.trim().slice(0,80)||link.name},where);
   if(next!==view||name!==link.name)await onSave(next);onClose();
  };
  const remove=async()=>{const v=clone(view);removeId(v,link.id);await onSave(v);onClose();};
- const places:{id:Place;name:string;depth:number}[]=[{id:'bar',name:'Bookmarks bar',depth:0},...folderPlaces(view),{id:'other',name:'Other bookmarks',depth:0}];
+ const places:{id:Place;name:string;depth:number}[]=[{id:'bar',name:tr('browser.bookmarksBar'),depth:0},...folderPlaces(view),{id:'other',name:tr('browser.otherBookmarks'),depth:0}];
  return <div ref={ref} className="bm-star-card" role="dialog" aria-label={tr('browser.savedToBookmarks')} data-covers-page>
   <b>{tr('browser.savedToBookmarks')}</b>
   <label>{tr('browser.name')}<input autoFocus value={name} maxLength={80} onChange={e=>setName(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void done();}}}/></label>

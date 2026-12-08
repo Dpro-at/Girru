@@ -6,10 +6,10 @@ import { tr } from './i18n';
 export type LibraryPlace='personalities'|'specialties'|'skills'|'rules';
 /** Shared Library destinations; protected rules remain owner-only. */
 export const LIBRARY_PLACES:ReadonlyArray<{id:LibraryPlace;label:string;icon:UiIconName;words:string}>=[
- {id:'personalities',get label() { return tr('skills.personalities'); },icon:'smile',words:'How an agent talks and behaves.'},
- {id:'specialties',get label() { return tr('skills.specialties'); },icon:'layers',words:'The jobs an agent can do, with their instructions.'},
- {id:'skills',get label() { return tr('skills.skills'); },icon:'star',words:'Guides an agent follows for one kind of work.'},
- {id:'rules',get label() { return tr('skills.rules'); },icon:'scale',words:'Instructions your agents follow before every task.'},
+ {id:'personalities',get label() { return tr('skills.personalities'); },icon:'smile',get words() { return tr('skills.placeWordsPersonalities'); }},
+ {id:'specialties',get label() { return tr('skills.specialties'); },icon:'layers',get words() { return tr('skills.placeWordsSpecialties'); }},
+ {id:'skills',get label() { return tr('skills.skills'); },icon:'star',get words() { return tr('skills.placeWordsSkills'); }},
+ {id:'rules',get label() { return tr('skills.rules'); },icon:'scale',get words() { return tr('skills.placeWordsRules'); }},
 ];
 
 export const libraryPlaces=(canManageRules=false)=>LIBRARY_PLACES.filter(place=>canManageRules||place.id!=='rules');

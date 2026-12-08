@@ -1,0 +1,23 @@
+{
+  "noText": "A scanned picture: there is no text in it.",
+  "encrypted": "Locked with a password.",
+  "fonts": "Its letters can’t be known from its fonts.",
+  "damaged": "Damaged, or not a real PDF.",
+  "notTextFormat": "Not in a text format Girru can read.",
+  "tooLarge": "Too large (over 20 MB).",
+  "unreadable": "It can’t be read.",
+  "noFolder": "No folder on this computer",
+  "notRead": "Not read",
+  "readingSoFar_one": "Reading… {count} file so far",
+  "readingSoFar_other": "Reading… {count} files so far",
+  "reading": "Reading…",
+  "readError": "Could not be read this time · tries again soon",
+  "readJustNow": "read just now",
+  "readMinAgo": "read {count} min ago",
+  "readHoursAgo": "read {count} h ago",
+  "readDaysAgo": "read {count} d ago",
+  "upToDate_one": "Up to date · {count} file",
+  "upToDate_other": "Up to date · {count} files",
+  "citePageShort": "{name} · p. {page}",
+  "citePage": "{name} · page {page}"
+}

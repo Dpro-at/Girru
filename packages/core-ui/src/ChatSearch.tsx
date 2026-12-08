@@ -4,7 +4,7 @@ import type { ChatSearchState, SearchHit, SearchResult } from './chat-search';
 import { snippetParts } from './chat-search';
 import { tr, trn } from './i18n';
 
-const KIND_LABEL: Record<SearchHit['kind'], string> = { get title() { return tr('chat.title'); }, user: 'You', assistant: 'Agent' };
+const KIND_LABEL: Record<SearchHit['kind'], string> = { get title() { return tr('chat.title'); }, get user() { return tr('chat.you'); }, get assistant() { return tr('chat.agent'); } };
 
 /** CHAT-LIVE-01 (LW6): a hit reads as plain text: Markdown marks (** __ ` # >) are dropped, the matched words stay marked. */
 export const plainSnippet = (text: string) => text.replace(/\*\*|__|`+/g, '').replace(/(^|\n)\s{0,3}(?:#{1,6}|>)\s+/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1');
@@ -13,7 +13,7 @@ export function HitSnippet({ hit }: { hit: SearchHit }) {
 }
 
 /** A conversation's name for a result (title, else its first hit). */
-export const resultTitle = (r: SearchResult) => r.title || 'Untitled chat';
+export const resultTitle = (r: SearchResult) => r.title || tr('chat.untitledChat');
 
 /** The sidebar's search results: one block per conversation, its hits under it. */
 export function SearchResults({ state, projectName, onOpen }: { state: ChatSearchState; projectName?: (id: string | null) => string | null; onOpen: (conversationId: string, messageId: string | null) => void }) {

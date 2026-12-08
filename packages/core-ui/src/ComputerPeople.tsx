@@ -27,21 +27,21 @@ export const personName = (p: Person) => p.nickname ?? p.publicId;
 export const personOnline = (p: LinkedPerson) => p.computers.some(c => c.presence === 'online' && !c.viaGoogle);
 
 export function peopleWords(code: string) {
-  const words: Record<string, string> = {
-    account_people_nickname_invalid: 'Use 3–24 letters, numbers, dots or dashes.',
-    account_people_nickname_taken: 'Someone already uses that nickname.',
-    account_people_wait: 'Too many tries. Wait a few minutes and try again.',
-    account_people_unavailable: 'Nobody with that nickname or ID can be added.',
-    account_people_linked: 'You already work with this person.',
-    account_people_request_waiting: 'This person already asked to work with you: answer it under Needs you.',
-    account_people_code_changed: 'The code changed. Compare the new code and try again.',
-    account_people_capacity: 'You have too many open requests. Wait for some to finish.',
-    account_sign_in_required: 'Sign in to your Girru account first.',
-    account_people_offline: 'None of their computers is on right now. Try again when one is open.',
-    account_people_task_text: 'Write the task in 1 to 4000 characters.',
-    account_people_task_start: 'The task could not start here. Try again.',
+  const words: Record<string, () => string> = {
+    account_people_nickname_invalid: () => tr('computer-people.nicknameInvalid'),
+    account_people_nickname_taken: () => tr('computer-people.nicknameTaken'),
+    account_people_wait: () => tr('computer-people.tooManyTries'),
+    account_people_unavailable: () => tr('computer-people.nobodyCanBeAdded'),
+    account_people_linked: () => tr('computer-people.alreadyWorkWithPerson'),
+    account_people_request_waiting: () => tr('computer-people.personAlreadyAsked'),
+    account_people_code_changed: () => tr('computer-people.codeChanged'),
+    account_people_capacity: () => tr('computer-people.tooManyOpenRequests'),
+    account_sign_in_required: () => tr('computer-people.signInFirst'),
+    account_people_offline: () => tr('computer-people.noComputerOn'),
+    account_people_task_text: () => tr('computer-people.taskLength'),
+    account_people_task_start: () => tr('computer-people.taskCouldNotStart'),
   };
-  return words[code] ?? 'That did not work. Try again.';
+  return Object.hasOwn(words, code) ? words[code]() : tr('computer-people.thatDidNotWork');
 }
 
 /** Reads your ID, people and requests every few seconds while the Computers page is shown. */
@@ -127,9 +127,9 @@ export function PeopleRequests({client, incoming, onChanged}: {client: SessionCl
         <span className="people-code" aria-label={tr('computer-people.code')}>{r.code.slice(0, 4)} {r.code.slice(4)}</span>
         <small>{trn('computer-people.isItTheSameCode', { personName: personName(r.person) })}</small></span>
       <span className="computer-task-actions">
-        <button type="button" className="primary" onClick={() => void act({action: 'accept', linkId: r.linkId, code: r.code, confirmed: true}, `${personName(r.person)} is added.`)}>{tr('computer-people.sameCodeAdd')}</button>
-        <button type="button" onClick={() => void act({action: 'decline', linkId: r.linkId, block: false}, 'Not added.')}>{tr('computer-people.notNow')}</button>
-        <button type="button" className="danger-text" onClick={() => void act({action: 'decline', linkId: r.linkId, block: true}, `${personName(r.person)} can no longer find you.`)}>{tr('computer-people.block')}</button>
+        <button type="button" className="primary" onClick={() => void act({action: 'accept', linkId: r.linkId, code: r.code, confirmed: true}, tr('computer-people.isAdded', { personName: personName(r.person) }))}>{tr('computer-people.sameCodeAdd')}</button>
+        <button type="button" onClick={() => void act({action: 'decline', linkId: r.linkId, block: false}, tr('computer-people.notAdded'))}>{tr('computer-people.notNow')}</button>
+        <button type="button" className="danger-text" onClick={() => void act({action: 'decline', linkId: r.linkId, block: true}, tr('computer-people.canNoLongerFindYou', { personName: personName(r.person) }))}>{tr('computer-people.block')}</button>
       </span>
     </div>)}
     {notice && <p role="status" className="fine-print">{notice}</p>}
@@ -148,8 +148,8 @@ export function PersonPage({person, tasks, onOpenChat}: {person: LinkedPerson; t
 }
 
 const taskWords = (t: PersonTask, name: string) => t.direction === 'out'
-  ? {waiting: `Waits for ${name}'s OK`, running: `Running on ${name}'s computer`, review: `Running on ${name}'s computer`, done: 'Done', declined: `${name} said no`, failed: 'Did not finish'}[t.state]
-  : {waiting: 'Waits for your OK', running: 'Running here', review: 'Answer ready: check it, then send', done: 'Done · answer sent', declined: 'You said no', failed: 'Did not finish · they were told'}[t.state];
+  ? {waiting: tr('computer-people.waitsForTheirOk', { name }), running: tr('computer-people.runningOnTheirComputer', { name }), review: tr('computer-people.runningOnTheirComputer', { name }), done: tr('computer-people.taskDone'), declined: tr('computer-people.theySaidNo', { name }), failed: tr('computer-people.didNotFinish')}[t.state]
+  : {waiting: tr('computer-people.waitsForYourOk'), running: tr('computer-people.runningHere'), review: tr('computer-people.answerReady'), done: tr('computer-people.doneAnswerSent'), declined: tr('computer-people.youSaidNo'), failed: tr('computer-people.didNotFinishTheyWereTold')}[t.state];
 
 function PersonTaskRow({task, name, onOpenChat}: {task: PersonTask; name: string; onOpenChat: (id: string) => void}) {
   return <div className="computer-task" role="listitem">

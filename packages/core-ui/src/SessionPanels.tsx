@@ -12,9 +12,9 @@ import { tr, trn } from './i18n';
 
 /** Readable status for each memory review phase. */
 const memoryLabel: Record<string, string> = {
-  idle: 'Choose an agent and drawer, then read', loading: 'Reading memory…', ready: 'Ready', deciding: 'Recording your decision…',
-  rejected: 'Rejected', denied: 'Access denied', error: 'Something went wrong', stale: 'Changed elsewhere — read again',
-  pending: 'Waiting for your review', expired: 'Session expired — sign in again', unavailable: 'Memory service unavailable', unknown: 'Outcome unknown — read again',
+  idle: 'chat.memoryIdle', loading: 'chat.memoryLoading', ready: 'chat.memoryReady', deciding: 'chat.memoryDeciding',
+  rejected: 'chat.memoryRejected', denied: 'chat.memoryDenied', error: 'chat.memoryError', stale: 'chat.memoryStale',
+  pending: 'chat.memoryPending', expired: 'chat.memoryExpired', unavailable: 'chat.memoryUnavailable', unknown: 'chat.memoryUnknown',
 };
 type DrawerKind = 'owner' | 'experience' | 'project' | 'task' | 'people';
 const drawerTabs: readonly { kind: DrawerKind; label: string; help: string }[] = [
@@ -90,13 +90,13 @@ export function MemoryPanel({ client, active = false }: { client: SessionClient;
               <button type="submit" disabled={busy || !drawerId(kind, key)}>{tr('chat.open')}</button>
             </form>}
             {(memory.phase !== 'ready' && memory.phase !== 'idle' || memory.unknownOutcome || memory.decisionNotice) && <p role="status" className="memory-status">
-              {memory.unknownOutcome ? tr('chat.decisionOutcomeUnknownReadAgain') : memory.decisionNotice ? tr('chat.openTheChangeAgainBefore', { decisionNotice: String(memory.decisionNotice) }) : memory.phase === 'accepted' ? tr('chat.approvedAndSaved') : memoryLabel[memory.phase] ?? memory.phase}</p>}
+              {memory.unknownOutcome ? tr('chat.decisionOutcomeUnknownReadAgain') : memory.decisionNotice ? tr('chat.openTheChangeAgainBefore', { decisionNotice: String(memory.decisionNotice) }) : memory.phase === 'accepted' ? tr('chat.approvedAndSaved') : (memoryLabel[memory.phase] ? tr(memoryLabel[memory.phase]) : memory.phase)}</p>}
             {bulk && <MemoryBulkReview adapter={controller.adapter} context={memory.context} proposals={memory.proposals} onClose={changed => { setBulk(false); if (changed) void controller.load(); }}/>}
             {!bulk && memory.proposals.length > 0 && <section className="memory-pending" aria-label={tr('chat.waitingForYourReview')}>
               <h4>{memory.proposals.length} {memory.proposals.length === 1 ? tr('chat.changeWaits') : tr('chat.changesWait')} {tr('chat.forYourReview')}</h4>
               {BulkReviewController.eligible(memory.proposals).length > 1 && !!controller.adapter.decide && <button type="button" className="memory-bulk-open" disabled={memory.phase === 'deciding'} onClick={() => setBulk(true)}>{trn('chat.reviewImportedMemoriesTogether', { length: BulkReviewController.eligible(memory.proposals).length })}</button>}
               <ul>{memory.proposals.map(p => <li key={p.id}>
-                <span>{sourceLabel[p.source] ?? p.source}</span><span className="fine-print">{p.createdAt.slice(0, 16).replace('T', ' ')}</span>
+                <span>{sourceLabel[p.source] ? tr(sourceLabel[p.source]) : p.source}</span><span className="fine-print">{p.createdAt.slice(0, 16).replace('T', ' ')}</span>
                 <button type="button" aria-pressed={memory.detail?.id === p.id} disabled={memory.phase === 'deciding'} onClick={() => void controller.open(p.id)}>{tr('chat.review')}</button>
               </li>)}</ul>
             </section>}
@@ -117,4 +117,4 @@ const nothing = () => undefined;
 export function readableDrawer(content: string): string {
   return content.replace(/<!--[\s\S]*?-->[ \t]*\n?/g, '').replace(/^\s+/, '');
 }
-const sourceLabel: Record<string, string> = { file: 'Edited file', upload: 'Upload', learning: 'Learned', agent: 'Agent proposal', import: 'Import' };
+const sourceLabel: Record<string, string> = { file: 'chat.sourceEditedFile', upload: 'chat.sourceUpload', learning: 'chat.sourceLearned', agent: 'chat.sourceAgentProposal', import: 'chat.sourceImport' };

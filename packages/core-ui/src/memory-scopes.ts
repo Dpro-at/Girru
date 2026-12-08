@@ -3,6 +3,7 @@
 // what waits, health, import); a project = its pinned facts, topics, who
 // uses it, its rules and the project actions (each previewed, then applied
 // with the preview's hash and confirm: true).
+import { tr } from './i18n';
 import { Store, codeOf } from './memory-store';
 import type { Requester } from './memory-store';
 import { queryString } from './memory-pages-contract.js';
@@ -39,9 +40,9 @@ const record = (x: unknown): x is Record<string, any> => !!x && typeof x === 'ob
 
 /** MR5: plain words for why an ask did not start. */
 const ASK_ERRORS: Record<string, string> = {
-  stays_local: 'This place stays on this computer. Ask an agent that uses a local model.',
-  model_unavailable: 'This agent has no model it can use now.', busy: 'Three asks are already running. Wait for one to finish.',
-  invalid_request: 'Say what should change in one line.', not_found: 'That agent is not there any more.',
+  stays_local: 'memory-scopes-text.askStaysLocal',
+  model_unavailable: 'memory-scopes-text.askModelUnavailable', busy: 'memory-scopes-text.askBusy',
+  invalid_request: 'memory-scopes-text.askInvalidRequest', not_found: 'memory-scopes-text.askAgentGone',
 };
 
 export class MemoryScopesController extends Store<ScopeState> {
@@ -58,7 +59,7 @@ export class MemoryScopesController extends Store<ScopeState> {
     if (first) this.publish({ phase: 'loading', notice: undefined });
     try {
       const r = await this.req('GET', '/api/memory/scopes/tree' + (fresh ? '?fresh=1' : ''));
-      if (r.status !== 200) { this.publish({ phase: 'error', notice: r.status === 401 || r.status === 403 ? 'Only the owner can open the memory here.' : 'Memory could not be loaded.' }); return; }
+      if (r.status !== 200) { this.publish({ phase: 'error', notice: r.status === 401 || r.status === 403 ? tr('memory-scopes-text.ownerOnly') : tr('memory-scopes-text.loadFailed') }); return; }
       const raw = r.body as ScopeTree;
       // MR3: library folders are never projects. They leave every project list and wait under Settings › Memory › Projects › Not projects.
       const tree: ScopeTree = { ...raw, projects: raw.projects.filter(p => !p.notProject), notProjects: raw.projects.filter(p => p.notProject) };
@@ -66,7 +67,7 @@ export class MemoryScopesController extends Store<ScopeState> {
       this.publish({ phase: 'ready', tree, open });
       if (!Object.keys(this.getSnapshot().agents).length) void this.loadAgents();
       await this.loadScope();
-    } catch { this.publish({ phase: 'error', notice: 'Memory could not be loaded (no connection).' }); }
+    } catch { this.publish({ phase: 'error', notice: tr('memory-scopes-text.loadOffline') }); }
   }
 
   /** MR3: "It's a project" (kind 'project') or "Not a project" (kind 'library'). True when saved; the tree reloads. */
@@ -93,19 +94,19 @@ export class MemoryScopesController extends Store<ScopeState> {
   async askAgent(agentId: string, request: string, text: string, drawer?: string): Promise<{ text: string; note: string } | { error: string }> {
     try {
       const r = await this.req('POST', '/api/memory/scopes/ask-agent', { agentId, request, text, ...(drawer ? { drawer } : {}) });
-      if (r.status !== 200) return { error: ASK_ERRORS[(r.body as { code?: string } | null)?.code ?? ''] ?? 'The agent could not answer. Try again.' };
+      if (r.status !== 200) { const key = ASK_ERRORS[(r.body as { code?: string } | null)?.code ?? '']; return { error: key ? tr(key) : tr('memory-scopes-text.agentNoAnswer') }; }
       // A model can take minutes: read the job until its answer is there (at most 5 minutes).
       const id = (r.body as { jobId: string }).jobId;
       for (let i = 0; i < 200; i++) {
         await new Promise(res => setTimeout(res, i < 5 ? 600 : 1500));
         const j = await this.req('GET', `/api/memory/scopes/ask-agent/${encodeURIComponent(id)}`);
-        if (j.status !== 200) return { error: 'The agent could not answer. Try again.' };
+        if (j.status !== 200) return { error: tr('memory-scopes-text.agentNoAnswer') };
         const b = j.body as { state: string; text?: string; note?: string; error?: string };
         if (b.state === 'done') return { text: b.text ?? '', note: b.note ?? '' };
-        if (b.state === 'error') return { error: b.error ?? 'The agent could not answer. Try again.' };
+        if (b.state === 'error') return { error: b.error ?? tr('memory-scopes-text.agentNoAnswer') };
       }
-      return { error: 'The agent took too long. Try again.' };
-    } catch { return { error: 'The agent could not answer (no connection).' }; }
+      return { error: tr('memory-scopes-text.agentTooLong') };
+    } catch { return { error: tr('memory-scopes-text.agentOffline') }; }
   }
 
   async loadAgents() {
@@ -216,7 +217,7 @@ export class MemoryScopesController extends Store<ScopeState> {
         if (p.status !== 200) return false;
         const a = await this.req('POST', '/api/memory/access/apply', { changes: change(w), expectedPreviewHash: (p.body as { previewHash: string }).previewHash, confirm: true });
         if (a.status !== 200) return false;
-        this.publish({ usage: (this.getSnapshot().usage ?? []).map(u => (u.agentId === agentId ? { ...u, write: w, why: 'exception here' } : u)) });
+        this.publish({ usage: (this.getSnapshot().usage ?? []).map(u => (u.agentId === agentId ? { ...u, write: w, why: tr('memory-scopes-text.whyException') } : u)) });
         return true;
       } catch { return false; }
     };
@@ -232,7 +233,7 @@ export class MemoryScopesController extends Store<ScopeState> {
     if (t !== this.#ticket) return;
     const usage = rows.filter((x): x is EffectiveAccess => !!x && x.kinds.project.read).map(x => ({
       agentId: x.agentId, name: x.agentName, read: x.kinds.project.read, write: x.kinds.project.write,
-      why: x.exceptions.some(e => e.scope === `project:${slug}`) ? 'exception here' : x.template ? `${x.template.name} template` : 'inherited',
+      why: x.exceptions.some(e => e.scope === `project:${slug}`) ? tr('memory-scopes-text.whyException') : x.template ? tr('memory-scopes-text.whyTemplate', { name: x.template.name }) : tr('memory-scopes-text.whyInherited'),
     }));
     this.publish({ usage, usageChecked: sample.length });
   }
@@ -244,29 +245,29 @@ export class MemoryScopesController extends Store<ScopeState> {
     this.publish({ factsBusy: true, notice: undefined });
     try {
       const r = await this.req('POST', '/api/memory/scopes/pinned', { scope, text: text.trim() });
-      if (r.status !== 201) { this.publish({ factsBusy: false, notice: 'The pinned fact was not saved.' }); return false; }
+      if (r.status !== 201) { this.publish({ factsBusy: false, notice: tr('memory-scopes-text.factNotSaved') }); return false; }
       this.publish({ factsBusy: false, facts: [...this.getSnapshot().facts, (r.body as { fact: PinnedFact }).fact] });
       return true;
-    } catch { this.publish({ factsBusy: false, notice: 'The pinned fact was not saved (no connection).' }); return false; }
+    } catch { this.publish({ factsBusy: false, notice: tr('memory-scopes-text.factNotSavedOffline') }); return false; }
   }
   async editFact(id: string, text: string) {
     if (!text.trim()) return false;
     this.publish({ factsBusy: true, notice: undefined });
     try {
       const r = await this.req('PATCH', `/api/memory/scopes/pinned/${id}`, { text: text.trim() });
-      if (r.status !== 200) { this.publish({ factsBusy: false, notice: 'The change was not saved.' }); return false; }
+      if (r.status !== 200) { this.publish({ factsBusy: false, notice: tr('memory-scopes-text.changeNotSaved') }); return false; }
       const fact = (r.body as { fact: PinnedFact }).fact;
       this.publish({ factsBusy: false, facts: this.getSnapshot().facts.map(f => (f.id === id ? fact : f)) });
       return true;
-    } catch { this.publish({ factsBusy: false, notice: 'The change was not saved (no connection).' }); return false; }
+    } catch { this.publish({ factsBusy: false, notice: tr('memory-scopes-text.changeNotSavedOffline') }); return false; }
   }
   async removeFact(id: string) {
     this.publish({ factsBusy: true, notice: undefined });
     try {
       const r = await this.req('DELETE', `/api/memory/scopes/pinned/${id}`);
-      if (r.status !== 200) { this.publish({ factsBusy: false, notice: 'The pinned fact was not removed.' }); return; }
+      if (r.status !== 200) { this.publish({ factsBusy: false, notice: tr('memory-scopes-text.factNotRemoved') }); return; }
       this.publish({ factsBusy: false, facts: this.getSnapshot().facts.filter(f => f.id !== id) });
-    } catch { this.publish({ factsBusy: false, notice: 'The pinned fact was not removed (no connection).' }); }
+    } catch { this.publish({ factsBusy: false, notice: tr('memory-scopes-text.factNotRemovedOffline') }); }
   }
 
   // ---- project actions: preview first, then apply what was previewed ----
@@ -278,7 +279,7 @@ export class MemoryScopesController extends Store<ScopeState> {
       const r = await this.req('POST', `/api/memory/scopes/projects/${p.slug}/preview`, { action, ...extra });
       if (r.status !== 200) { this.publish({ previewBusy: false, previewNotice: actionNotice(codeOf(r)) }); return; }
       this.publish({ previewBusy: false, preview: r.body as ProjectPreview });
-    } catch { this.publish({ previewBusy: false, previewNotice: 'The preview could not be made (no connection).' }); }
+    } catch { this.publish({ previewBusy: false, previewNotice: tr('memory-scopes-text.previewOffline') }); }
   }
   /** Merge and move first ask where to; the others show their preview at once. */
   startAction(action: ProjectAction) {
@@ -301,7 +302,7 @@ export class MemoryScopesController extends Store<ScopeState> {
       const gone = pv.action === 'forget' || pv.action === 'merge';
       this.publish({ previewBusy: false, preview: null, action: null, applied, ...(gone ? { scope: pv.action === 'merge' && pv.target ? `project:${pv.target.slug}` : 'company' } : {}) });
       await this.load(true);
-    } catch { this.publish({ previewBusy: false, previewNotice: 'The change has an unknown outcome (no connection). Load the memory again to see its state.' }); }
+    } catch { this.publish({ previewBusy: false, previewNotice: tr('memory-scopes-text.changeUnknown') }); }
   }
   async exportProject(): Promise<ProjectExport | null> {
     const p = this.project();
@@ -312,27 +313,27 @@ export class MemoryScopesController extends Store<ScopeState> {
 
 export function actionNotice(code: string | undefined): string {
   switch (code) {
-    case 'preview_changed': return 'The project changed since the preview. Look at the new preview before you confirm.';
-    case 'no_change': return 'Nothing to change: the project is already like that.';
-    case 'target_archived': return 'The other project is archived. Unarchive it first.';
-    case 'not_found': return 'That project or department no longer exists.';
-    case 'too_many': return 'Too many memories for one step.';
-    default: return 'The change was not made.';
+    case 'preview_changed': return tr('memory-scopes-text.previewChanged');
+    case 'no_change': return tr('memory-scopes-text.noChange');
+    case 'target_archived': return tr('memory-scopes-text.targetArchived');
+    case 'not_found': return tr('memory-scopes-text.notFound');
+    case 'too_many': return tr('memory-scopes-text.tooMany');
+    default: return tr('memory-scopes-text.notMade');
   }
 }
 
 /** Plain words for a preview's effects. */
 export function effectLines(p: ProjectPreview): string[] {
   const e = p.effects; const n = (k: string) => (typeof e[k] === 'number' ? e[k] as number : 0);
-  const mem = `${n('memories')} ${n('memories') === 1 ? 'memory' : 'memories'}`;
+  const mem = tr('memory-scopes-text.memoryCount', { count: n('memories') });
   switch (p.action) {
-    case 'pin': return ['The project moves to Pinned at the top of the list.'];
-    case 'unpin': return ['The project leaves Pinned. Nothing else changes.'];
-    case 'archive': return [`${mem} and ${n('pinnedFacts')} pinned facts are kept but never loaded into a reply.`, `${n('conversations')} chats keep their history.`, 'You can unarchive it later.'];
-    case 'unarchive': return [`${mem} are loaded into replies again.`];
-    case 'move': return [`Moves to ${p.department?.name ?? 'the other department'} with its ${mem}.`, `Inherited access changes for ${n('agentsAffected')} agents (${n('widened')} get more, ${n('narrowed')} get less).`];
-    case 'merge': return [`${mem} move into ${p.target?.name ?? 'the other project'}.`, ...(n('topicConflicts') ? [`${n('topicConflicts')} topics exist in both: each waits in Review.`] : []), 'This project is then empty and closed.'];
-    case 'forget': return [`${mem}, their history and ${n('pinnedFacts')} pinned facts are removed for good.`, 'This cannot be undone. Export first if you may need them.'];
+    case 'pin': return [tr('memory-scopes-text.pinEffect')];
+    case 'unpin': return [tr('memory-scopes-text.unpinEffect')];
+    case 'archive': return [tr('memory-scopes-text.archiveKept', { mem, facts: n('pinnedFacts') }), tr('memory-scopes-text.archiveChats', { chats: n('conversations') }), tr('memory-scopes-text.archiveUndo')];
+    case 'unarchive': return [tr('memory-scopes-text.unarchiveLoaded', { mem })];
+    case 'move': return [tr('memory-scopes-text.moveTo', { department: p.department?.name ?? tr('memory-scopes-text.otherDepartment'), mem }), tr('memory-scopes-text.moveAccess', { agents: n('agentsAffected'), widened: n('widened'), narrowed: n('narrowed') })];
+    case 'merge': return [tr('memory-scopes-text.mergeInto', { mem, project: p.target?.name ?? tr('memory-scopes-text.otherProject') }), ...(n('topicConflicts') ? [tr('memory-scopes-text.mergeTopics', { topics: n('topicConflicts') })] : []), tr('memory-scopes-text.mergeClosed')];
+    case 'forget': return [tr('memory-scopes-text.forgetRemoved', { mem, facts: n('pinnedFacts') }), tr('memory-scopes-text.forgetNoUndo')];
   }
 }
 export const isRecord = record;

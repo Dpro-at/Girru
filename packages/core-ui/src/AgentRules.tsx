@@ -21,7 +21,7 @@ const NEW = 'new';
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent ?? '');
 const mod = isMac ? '⌘' : 'Ctrl+';
 const WHERE_ICON = (r: Rule): UiIconName => (r.status === 'suggested' ? 'bulb' : r.who === 'agents' ? 'avatar' : r.projectId ? 'folder' : 'globe');
-const WHERE_TIP = (r: Rule) => (r.status === 'suggested' ? 'Suggested by an agent' : r.who === 'agents' ? 'Chosen agents' : r.projectId ? 'One project' : 'Everywhere');
+const WHERE_TIP = (r: Rule) => (r.status === 'suggested' ? tr('agent-rules.suggestedByAnAgent') : r.who === 'agents' ? tr('agent-rules.chosenAgents') : r.projectId ? tr('agent-rules.oneProject') : tr('agent-rules.everywhere'));
 
 export function AgentRules({ client, agents, active, onCount }: { client: SessionClient; agents: readonly RuleAgent[]; active: boolean; onCount?: (suggestions: number) => void }) {
   const [c] = useState(() => new RulesController(client));
@@ -39,7 +39,7 @@ export function AgentRules({ client, agents, active, onCount }: { client: Sessio
   const groups = useMemo(() => ruleGroups(s.rules.filter(shown), s.suggestions, s.projects), [s.rules, s.suggestions, s.projects, filter, agents]);
   const order = groups.flatMap(g => g.rules.map(r => r.id));
   const [filesFor, setFilesFor] = useState<string | null>(null);
-  const filesWords = (id: string) => { const f = s.files[id]; return `Files for Claude Code, Codex, Gemini${!f ? '…' : f.upToDate ? ' · up to date' : f.written ? ' · will update' : ' · not written'}`; };
+  const filesWords = (id: string) => { const f = s.files[id]; return !f ? tr('agent-rules.filesForCodingAppsLoading') : f.upToDate ? tr('agent-rules.filesForCodingAppsUpToDate') : f.written ? tr('agent-rules.filesForCodingAppsWillUpdate') : tr('agent-rules.filesForCodingAppsNotWritten'); };
   const filesLink = (id: string) => s.files[id] || s.projects.find(p => p.id === id)?.folder ? <button type="button" className="link-button rules-files-link" title={tr('agent-rules.claudeCodeReadsClaudeMd')} onClick={() => setFilesFor(id)}><UiIcon name="file" size={11}/>{filesWords(id)}</button> : null;
   const selected = s.selected === NEW ? null : c.find(s.selected);
   const filters = (filter.agentId ? 1 : 0) + (filter.projectId ? 1 : 0);
@@ -107,7 +107,7 @@ export function AgentRules({ client, agents, active, onCount }: { client: Sessio
     <ContextMenu menu={menu.menu} onClose={menu.close}/>
     {sees && <AgentSees c={c} agents={agents} projects={s.projects} initial={filter} onClose={() => setSees(false)}/>}
     {history && <VersionsSheet c={c} id={history} onClose={() => setHistory(null)}/>}
-    {filesFor && <FilesSheet c={c} client={client} folder={s.projects.find(p => p.id === filesFor)?.folder ?? null} projectId={filesFor} name={s.projects.find(p => p.id === filesFor)?.name ?? 'Project'} onClose={() => setFilesFor(null)}/>}
+    {filesFor && <FilesSheet c={c} client={client} folder={s.projects.find(p => p.id === filesFor)?.folder ?? null} projectId={filesFor} name={s.projects.find(p => p.id === filesFor)?.name ?? tr('agent-rules.project')} onClose={() => setFilesFor(null)}/>}
     <Notice toast={s.toast} onUndo={() => void c.undo()} onDone={id => c.dismiss(id)}/>
   </section>;
 }
@@ -135,7 +135,7 @@ function RuleInspector({ c, rule, agents, onHistory, onMenu }: { c: RulesControl
   const toggle = (t: string) => { const targets = reach.targets.includes(t) ? reach.targets.filter(x => x !== t) : [...reach.targets, t]; setReach({ ...reach, targets }); if (targets.length) save({ who: reach.who, targets }); };
   const setWhere = (projectId: string | null) => { setReach({ ...reach, projectId }); save({ projectId }); };
   const suggested = rule?.status === 'suggested';
-  const by = rule?.suggestedBy ? agents.find(a => a.id === rule.suggestedBy)?.name ?? 'An agent' : null;
+  const by = rule?.suggestedBy ? agents.find(a => a.id === rule.suggestedBy)?.name ?? tr('agent-rules.anAgent') : null;
   const n = followers(reach, agents);
   return <div className="rules-inspector">
     <div className="rules-inspector-head"><b>{rule ? (suggested ? tr('agent-rules.suggestedRule') : tr('agent-rules.rule')) : tr('agent-rules.newRule')}</b>
@@ -143,7 +143,7 @@ function RuleInspector({ c, rule, agents, onHistory, onMenu }: { c: RulesControl
         <input type="checkbox" role="switch" aria-label={tr('agent-rules.agentsFollowThisRule')} checked={!rule.paused} onChange={e => save({ paused: !e.target.checked })}/></label>}
       {rule && !suggested && <IconButton icon="more" label={tr('agent-rules.more')} onClick={onMenu}/>}
       <IconButton icon="close" label={tr('agent-rules.close')} shortcut="Esc" onClick={() => c.select(null)}/></div>
-    {suggested && <p className="rules-from"><Avatar name={by ?? 'Agent'} size={20}/>{trn('agent-rules.suggestsThis', { by: by })}{rule?.reason ? <> · <span className="fine-print">{trn('agent-rules.why', { reason: rule.reason })}</span></> : null}</p>}
+    {suggested && <p className="rules-from"><Avatar name={by ?? tr('agent-rules.agent')} size={20}/>{trn('agent-rules.suggestsThis', { by: by })}{rule?.reason ? <> · <span className="fine-print">{trn('agent-rules.why', { reason: rule.reason })}</span></> : null}</p>}
     <div className="dk-field">{tr('agent-rules.whenItApplies')}
       <span className="dk-segmented" role="group" aria-label={tr('agent-rules.whenItApplies')}>
         <button type="button" aria-pressed={when === null} onClick={() => setCase(false)}>{tr('agent-rules.always')}</button>
@@ -164,7 +164,7 @@ function RuleInspector({ c, rule, agents, onHistory, onMenu }: { c: RulesControl
       {reach.projectId && <select aria-label={tr('agent-rules.project')} value={reach.projectId} onChange={e => setWhere(e.target.value)}>{s.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}</div>
     <div className="dk-field">{tr('agent-rules.whoFollowsIt')}
       <span className="dk-segmented" role="group" aria-label={tr('agent-rules.whoFollowsIt')}>
-        {([['all', 'All agents'], ['departments', 'A department'], ['agents', 'Chosen agents']] as const).map(([v, label]) => <button key={v} type="button" aria-pressed={reach.who === v} onClick={() => setWho(v)}>{label}</button>)}</span>
+        {([['all', 'agent-rules.allAgents'], ['departments', 'agent-rules.aDepartment'], ['agents', 'agent-rules.chosenAgents']] as const).map(([v, label]) => <button key={v} type="button" aria-pressed={reach.who === v} onClick={() => setWho(v)}>{tr(label)}</button>)}</span>
       {reach.who !== 'all' && <span className="rules-targets" role="group" aria-label={reach.who === 'departments' ? tr('agent-rules.departments') : tr('agent-rules.agents')}>
         {(reach.who === 'departments' ? s.departments.map(d => ({ id: d, name: d[0].toUpperCase() + d.slice(1) })) : agents).map(t =>
           <button key={t.id} type="button" className="rules-chip" aria-pressed={reach.targets.includes(t.id)} onClick={() => toggle(t.id)}>{reach.who === 'agents' && <Avatar name={t.name} size={16}/>}{t.name}</button>)}
@@ -201,7 +201,7 @@ function AgentSees({ c, agents, projects, initial, onClose }: { c: RulesControll
   }, [agentId, projectId]);
   const textOf = (id: string) => { const r = list?.find(x => x.id === id); return r ? ruleLine(r) : ''; };
   const open = (id: string) => { c.select(id); onClose(); };
-  const tier = (r: Rule) => (r.who === 'agents' ? 'this agent' : r.projectId ? projects.find(p => p.id === r.projectId)?.name ?? 'project' : 'everywhere');
+  const tier = (r: Rule) => (r.who === 'agents' ? tr('agent-rules.tierThisAgent') : r.projectId ? projects.find(p => p.id === r.projectId)?.name ?? tr('agent-rules.tierProject') : tr('agent-rules.tierEverywhere'));
   const item = (r: Rule) => <li key={r.id} dir="auto">{r.when && <span className="rules-when-lead">{trn('agent-rules.when3', { when: r.when })} </span>}{r.text} <span className="fine-print">· {tier(r)}</span></li>;
   // STORE-MAP-01 P2: the backend sends the list strongest group first, each rule with its group.
   const byGroup = !!list?.length && list.every(r => r.group);
@@ -262,8 +262,8 @@ function LockedInspector({ c, rule }: { c: RulesController; rule: Rule }) {
 }
 
 const ACTION_WORDS: Record<FilesState['files'][number]['action'], string> = {
-  create: 'will be created', add: 'gets the Girru part (your notes stay)', update: 'will be updated', unchanged: 'up to date',
-  tracked: 'already in Git: left as it is while the files are private', link: 'is a link: never written through',
+  create: 'agent-rules.fileActionCreate', add: 'agent-rules.fileActionAdd', update: 'agent-rules.fileActionUpdate', unchanged: 'agent-rules.fileActionUnchanged',
+  tracked: 'agent-rules.fileActionTracked', link: 'agent-rules.fileActionLink',
 };
 /** RULES-03: one project's coding app files: what writing does, private or with the project, then Write the files. */
 function FilesSheet({ c, client, folder, projectId, name, onClose }: { c: RulesController; client: SessionClient; folder: string | null; projectId: string; name: string; onClose: () => void }) {
@@ -282,7 +282,7 @@ function FilesSheet({ c, client, folder, projectId, name, onClose }: { c: RulesC
     {!state ? <p className="fine-print" role="status">{tr('agent-rules.readingTheFolder')}</p> : !state.hasFolder ? <p className="dk-inline-notice">{tr('agent-rules.thisProjectHasNoFolder')}</p>
       : <ul className="rules-files">{state.files.map(f => { const path = at(f.name); return <li key={f.name} data-action={f.action} className="dk-file-row" tabIndex={path && f.action !== 'create' ? 0 : undefined}
         onContextMenu={path && f.action !== 'create' ? e => fm.at(e, fileMenu(client, path, null, say)) : undefined} onKeyDown={path && f.action !== 'create' ? e => fileKeys(e, client, path, null, say) : undefined}>
-        <UiIcon name="file" size={13}/><code>{f.name}</code><span className="fine-print">{ACTION_WORDS[f.action]}</span>{path && f.action !== 'create' && <OpenInCodeIcon client={client} path={path} say={say}/>}</li>; })}</ul>}
+        <UiIcon name="file" size={13}/><code>{f.name}</code><span className="fine-print">{tr(ACTION_WORDS[f.action])}</span>{path && f.action !== 'create' && <OpenInCodeIcon client={client} path={path} say={say}/>}</li>; })}</ul>}
     {said && <p className="fine-print" role="status">{said}</p>}
     <ContextMenu menu={fm.menu} onClose={fm.close}/>
     {state?.rules && <pre className="rules-files-preview" dir="auto">{state.rules.split('\n').slice(1).join('\n').trim()}</pre>}

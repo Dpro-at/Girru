@@ -89,14 +89,14 @@ export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,o
   useEffect(()=>{setTab(named(initialTab));},[initialTab]);useEffect(()=>{setPane(initialMemoryPane);},[initialMemoryPane]);
   const user=signedIn?client?.getSnapshot().user:undefined,owner=user?.role==='owner',live=signedIn&&!!client;
   const ownerOnly=(keys:Place[])=>owner?keys:[];
-  const groups:{name:string;keys:Place[]}[]=live?[
-    {name:'Application',keys:['general','account','replies',...ownerOnly(['voice','avatar'])]},
-    {name:'Security',keys:[...ownerOnly(['permissions']),...(user?.role!=='guest'?['verification' as const]:[]),...ownerOnly(['approval-rules']),'keys',...ownerOnly(['ssh-keys'])]},
-    {name:'Connections',keys:ownerOnly(['accounts','channels','phone','computers',...(client?['mcp' as const]:[]),'memory'])},
-    ...(owner&&browserApp?[{name:'Apps',keys:['browser' as const]}]:[]),
-    {name:'Workspace',keys:[...ownerOnly(['departments']),...(onOpenApps?['apps' as const]:[]),...(onOpenTool?ownerOnly(['library']):[])]},
-    {name:'',keys:[...ownerOnly(['backups','database']),'about']},
-  ]:[{name:'Application',keys:['general','account','replies']},{name:'',keys:['about']}];
+  const groups:{id:string;name:string;keys:Place[]}[]=live?[
+    {id:'application',name:tr('app.application'),keys:['general','account','replies',...ownerOnly(['voice','avatar'])]},
+    {id:'security',name:tr('app.security'),keys:[...ownerOnly(['permissions']),...(user?.role!=='guest'?['verification' as const]:[]),...ownerOnly(['approval-rules']),'keys',...ownerOnly(['ssh-keys'])]},
+    {id:'connections',name:tr('app.connections'),keys:ownerOnly(['accounts','channels','phone','computers',...(client?['mcp' as const]:[]),'memory'])},
+    ...(owner&&browserApp?[{id:'apps',name:tr('app.apps'),keys:['browser' as const]}]:[]),
+    {id:'workspace',name:tr('app.workspace'),keys:[...ownerOnly(['departments']),...(onOpenApps?['apps' as const]:[]),...(onOpenTool?ownerOnly(['library']):[])]},
+    {id:'end',name:'',keys:[...ownerOnly(['backups','database']),'about']},
+  ]:[{id:'application',name:tr('app.application'),keys:['general','account','replies']},{id:'end',name:'',keys:['about']}];
   const allowed=groups.flatMap(g=>g.keys);
   const active_:Place=aboutOnly?'about':allowed.includes(tab)?tab:'general';
   const q=query.trim().toLowerCase(),found=(p:Row)=>!q||`${p.label} ${p.words}`.toLowerCase().includes(q);
@@ -105,11 +105,11 @@ export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,o
   useEffect(()=>{if(!active||aboutOnly)return;const onKey=(e:KeyboardEvent)=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='f'&&!document.querySelector('dialog[open]')&&!e.defaultPrevented){e.preventDefault();search.current?.focus();}};window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey);},[active,aboutOnly]);
   const sidebar=<nav className="dk-sidebar settings-sidebar" aria-label={tr('app.settingsSections')}>
     <div className="dk-side-top"><label className="dk-search"><UiIcon name="search" size={13}/><input ref={search} type="search" aria-label={tr('app.searchSettings')} placeholder={tr('app.searchSettings')} value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Escape')setQuery('');}}/></label></div>
-    {groups.map(group=>{const rows=group.keys.map(k=>ROWS[k]).filter(found);return rows.length?<div key={group.name||'end'} className="settings-nav-group">{group.name&&<p className="section-label dk-label">{group.name}</p>}{rows.map(t=><div key={t.value} className="dk-group"><button type="button" className="nav-item dk-place" title={t.jump?tr('app.open', { label: String(t.label) }):undefined} aria-current={active_===t.value?'page':undefined} aria-expanded={t.value==='memory'||t.value==='mcp'?active_===t.value:undefined} onClick={()=>choose(t.value)}><UiIcon name={t.icon} size={15}/><span className="dk-place-name">{t.label}</span>{t.jump&&<UiIcon name="chevron" size={11}/>}</button>{t.value==='memory'&&active_==='memory'&&MEMORY_PANES.map(p=><button key={p.key} type="button" className="nav-item dk-place" data-nested aria-current={pane===p.key?'page':undefined} onClick={()=>setPane(p.key)}><span className="dk-place-name">{p.label}</span></button>)}{t.value==='mcp'&&active_==='mcp'&&<div ref={setMcpNav} className="mcp-settings-nav"/>}</div>)}{group.name==='Security'&&owner&&!q&&<div className="dk-group"><button type="button" className="nav-item dk-place settings-later" disabled title={tr('app.comingLater')}><UiIcon name="shield" size={15}/><span className="dk-place-name">{tr('app.securityCheck')}</span><small>later</small></button></div>}</div>:null;})}
+    {groups.map(group=>{const rows=group.keys.map(k=>ROWS[k]).filter(found);return rows.length?<div key={group.id} className="settings-nav-group">{group.name&&<p className="section-label dk-label">{group.name}</p>}{rows.map(t=><div key={t.value} className="dk-group"><button type="button" className="nav-item dk-place" title={t.jump?tr('app.open', { label: String(t.label) }):undefined} aria-current={active_===t.value?'page':undefined} aria-expanded={t.value==='memory'||t.value==='mcp'?active_===t.value:undefined} onClick={()=>choose(t.value)}><UiIcon name={t.icon} size={15}/><span className="dk-place-name">{t.label}</span>{t.jump&&<UiIcon name="chevron" size={11}/>}</button>{t.value==='memory'&&active_==='memory'&&MEMORY_PANES.map(p=><button key={p.key} type="button" className="nav-item dk-place" data-nested aria-current={pane===p.key?'page':undefined} onClick={()=>setPane(p.key)}><span className="dk-place-name">{p.label}</span></button>)}{t.value==='mcp'&&active_==='mcp'&&<div ref={setMcpNav} className="mcp-settings-nav"/>}</div>)}{group.id==='security'&&owner&&!q&&<div className="dk-group"><button type="button" className="nav-item dk-place settings-later" disabled title={tr('app.comingLater')}><UiIcon name="shield" size={15}/><span className="dk-place-name">{tr('app.securityCheck')}</span><small>{tr('app.later')}</small></button></div>}</div>:null;})}
     {q&&!groups.some(g=>g.keys.some(k=>found(ROWS[k])))&&<p className="settings-search-empty">{trn('app.noSettingMatches', { trim: query.trim() })}</p>}
     {!signedIn&&<div className="settings-signin-note"><p>{tr('app.signInToSeeYour')}</p><button type="button" onClick={onAccount}>{tr('app.signIn')}</button></div>}
   </nav>;
-  const label=aboutOnly?'About Girru':active_==='memory'?`Memory · ${MEMORY_PANES.find(p=>p.key===pane)?.label??'Settings'}`:ROWS[active_].label;
+  const label=aboutOnly?tr('app.aboutGirru'):active_==='memory'?tr('app.memoryPaneTitle', { pane: String(MEMORY_PANES.find(p=>p.key===pane)?.label??tr('app.settings')) }):ROWS[active_].label;
   const ownTitle=active_==='memory'||active_==='computers'||active_==='mcp'||active_==='backups'||active_==='database'||active_==='phone';
   const signIn=(title:string,description:string)=><PreferenceGroup title={title}><PreferenceRow title={tr('app.signInRequired')} description={description} icon="contact"><button type="button" onClick={onAccount}>{tr('app.signIn')}</button></PreferenceRow></PreferenceGroup>;
   const page=<div id="settings-view-panel" aria-label={label} className="settings-content settings-st" data-pane={active_}><div className="preferences-page">
@@ -121,8 +121,8 @@ export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,o
         {live&&<ChatNoticeSettings client={client!}/>}
         <PreferenceGroup title={tr('app.language')}><PreferenceRow title={tr('app.programLanguage')} description={tr('app.moreLanguagesComeLater')}><span className="preference-status">{tr('app.english')}</span></PreferenceRow></PreferenceGroup>
       </>}
-      {active_==='account'&&(live?<><AccountSettings client={client!}/>{owner&&<ComputerAccountPart client={client!}/>}</>:signIn('Account','Connect to your workspace to manage your account.'))}
-      {active_==='replies'&&(live&&owner?<ReplySettingsPage client={client!} onOpenStore={onOpenStore} onOpenTerminal={onOpenTerminal}/>:signIn('Models and replies','Connect to your workspace to choose reply engines.'))}
+      {active_==='account'&&(live?<><AccountSettings client={client!}/>{owner&&<ComputerAccountPart client={client!}/>}</>:signIn(tr('app.account'),tr('app.connectToManageAccount')))}
+      {active_==='replies'&&(live&&owner?<ReplySettingsPage client={client!} onOpenStore={onOpenStore} onOpenTerminal={onOpenTerminal}/>:signIn(tr('app.modelsAndReplies'),tr('app.connectToChooseReplyEngines')))}
       {active_==='move'&&owner&&<WorkspacePackSettings client={client!}/>}
       {active_==='voice'&&owner&&<VoiceSettings client={client!}/>}
       {active_==='avatar'&&owner&&<AvatarPage client={client!} onOpenChat={onOpenDeviceChat}/>}

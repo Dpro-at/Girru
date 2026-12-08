@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 // A meeting's summary reply is JSON on purpose (the decisions review reads it). In the chat it shows as
 // readable text: the summary, then the proposed decisions that wait for the owner's approval.
 type Decision = { title?: unknown; assigneeName?: unknown; department?: unknown };
@@ -15,5 +16,5 @@ export function meetingSummaryText(text: string): string | null {
     const who = [typeof d.assigneeName === 'string' ? d.assigneeName : '', typeof d.department === 'string' ? d.department : ''].filter(Boolean).join(' · ');
     return [`- ${d.title.trim()}${who ? ` — ${who}` : ''}`];
   });
-  return ['**Meeting summary**', summary.trim(), lines.length ? `**Proposed decisions** (they wait for your approval)\n${lines.join('\n')}` : '_No decisions proposed._'].filter(Boolean).join('\n\n');
+  return [tr('meeting-summary-text.heading'), summary.trim(), lines.length ? tr('meeting-summary-text.proposed', { lines: lines.join('\n') }) : tr('meeting-summary-text.noDecisions')].filter(Boolean).join('\n\n');
 }

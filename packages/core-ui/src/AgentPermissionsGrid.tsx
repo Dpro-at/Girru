@@ -12,9 +12,9 @@ type Permissions={memoryRead:string[];memoryWrite:string[];sharedMemory:boolean;
 type Row={id:string;name:string;role?:string|null;department?:string|null;permissions?:Permissions;error?:boolean};
 type Change=ModeChange;
 
-export const actionLabels:Record<string,{name:string;icon:UiIconName}>={browser:{name:'Use the browser',icon:'globe'},network:{name:'Reach the internet',icon:'wifi'},message:{name:'Send messages',icon:'send'},delete:{name:'Delete things',icon:'trash'},install:{name:'Install software',icon:'download'},money:{name:'Spend money',icon:'coin'},settings:{name:'Change settings',icon:'gear'}};
-const roleWords:Record<string,string>={main:'Main agent',manager:'Manager',specialist:'Specialist',evaluator:'Reviewer'};
-const modeWord:Record<Mode,string>={off:'Never',ask:'Asks you',allow:'Allowed'};
+export const actionLabels:Record<string,{name:string;icon:UiIconName}>={browser:{get name(){return tr('agent.useTheBrowser');},icon:'globe'},network:{get name(){return tr('agent.reachTheInternet');},icon:'wifi'},message:{get name(){return tr('agent.sendMessages');},icon:'send'},delete:{get name(){return tr('agent.deleteThings');},icon:'trash'},install:{get name(){return tr('agent.installSoftware');},icon:'download'},money:{get name(){return tr('agent.spendMoney');},icon:'coin'},settings:{get name(){return tr('agent.changeSettings');},icon:'gear'}};
+const roleWords:Record<string,string>={get main(){return tr('agent.mainAgent');},get manager(){return tr('agent.manager');},get specialist(){return tr('agent.specialist');},get evaluator(){return tr('agent.reviewer');}};
+const modeWord:Record<Mode,string>={get off(){return tr('agent.never');},get ask(){return tr('agent.asksYou');},get allow(){return tr('agent.allowed');}};
 const next:Record<Mode,Mode>={off:'ask',ask:'allow',allow:'off'};
 
 /** Board AP5: what every agent may do, one row per agent and one dot per action. Changes save at once and undo with ⌘Z.
@@ -24,7 +24,7 @@ export function AgentPermissionsGrid({client,active,onAgent,focus}:{client:Sessi
  const undo=useRef<Change[]|null>(null),anchor=useRef('');
  const setSelected=(id:string)=>{anchor.current=id;setPicked([id]);};
  const readOne=useCallback(async(id:string)=>{const r=await client.request({method:'GET',path:`/api/agents/${id}/permissions`} as never);return r.status===200?r.body as Permissions:undefined;},[client]);
- const load=useCallback(async()=>{setPhase('loading');try{const r=await client.request({method:'GET',path:'/api/agents'} as never);if(r.status!==200)throw Error();const agents=((r.body as {agents?:Row[]}).agents??[]).filter(a=>a.id!=='small-local-agent').map(a=>({id:a.id,name:a.name||'Name unavailable',role:a.role,department:a.department}));setRows(agents);setPhase('ready');setPicked(s=>s.length?s.filter(id=>agents.some(a=>a.id===id)):agents[0]?[agents[0].id]:[]);
+ const load=useCallback(async()=>{setPhase('loading');try{const r=await client.request({method:'GET',path:'/api/agents'} as never);if(r.status!==200)throw Error();const agents=((r.body as {agents?:Row[]}).agents??[]).filter(a=>a.id!=='small-local-agent').map(a=>({id:a.id,name:a.name||tr('agent.nameUnavailable'),role:a.role,department:a.department}));setRows(agents);setPhase('ready');setPicked(s=>s.length?s.filter(id=>agents.some(a=>a.id===id)):agents[0]?[agents[0].id]:[]);
   // Read each agent's permissions a few at a time so a large team stays responsive.
   for(let i=0;i<agents.length;i+=6){const part=agents.slice(i,i+6);const read=await Promise.all(part.map(async a=>{try{return [a.id,await readOne(a.id)] as const;}catch{return [a.id,undefined] as const;}}));setRows(old=>old.map(row=>{const hit=read.find(([id])=>id===row.id);return hit?{...row,permissions:hit[1],error:!hit[1]}:row;}));}
  }catch{setPhase('error');}},[client,readOne]);
@@ -37,7 +37,7 @@ export function AgentPermissionsGrid({client,active,onAgent,focus}:{client:Sessi
  }catch{setNotice(tr('agent.theChangeWasNotSaved2'));return false;}finally{setBusy(false);}},[client,rows,readOne]);
  // Saves each change through the same request as one dot; undo keeps the ones that were saved.
  const apply=useCallback(async(changes:readonly Change[],confirmRisky=false)=>{const done:Change[]=[];for(const c of changes)if(await save(c,confirmRisky&&riskyCategories.includes(c.category)&&c.to==='allow'))done.push(c);else break;
-  if(!done.length)return;undo.current=done;const first=done[0],who=done.length===1?rows.find(r=>r.id===first.agentId)?.name??'Agent':`${done.length} agents`;setNotice(`${who}: ${actionLabels[first.category].name} · ${modeWord[first.to]}${done.length<changes.length?` · ${changes.length-done.length} not saved`:''}`);},[save,rows]);
+  if(!done.length)return;undo.current=done;const first=done[0],who=done.length===1?rows.find(r=>r.id===first.agentId)?.name??tr('agent.agent'):tr('agent.agentCount',{count:done.length});const said={who,action:actionLabels[first.category].name,mode:modeWord[first.to]};setNotice(done.length<changes.length?tr('agent.permGridNoticeSomeNotSaved',{...said,count:changes.length-done.length}):tr('agent.permGridNotice',said));},[save,rows]);
  const undoLast=useCallback(()=>{const c=undo.current;if(!c||busy)return;undo.current=null;void apply(reverseChanges(c),c.some(x=>riskyCategories.includes(x.category)&&x.from==='allow'));},[apply,busy]);
  // A risky Allow asks once, for every selected agent together.
  const choose=(ids:readonly string[],category:string,to:Mode)=>{if(busy)return;const changes=planChanges(rows,ids,category,to);if(!changes.length)return;if(to==='allow'&&riskyCategories.includes(category)){setRisky(changes);return;}void apply(changes);};

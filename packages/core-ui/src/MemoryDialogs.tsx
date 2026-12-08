@@ -36,14 +36,14 @@ export function MoveDialog({ c, from }: { c: MemoryMoveController; from?: string
 
 /** The doctor's kinds as the dialog names them (board M13). */
 export const FIX_TEXT: Record<string, string> = {
-  duplicate: 'Keep the one with a topic key (else the oldest); delete the extra copies',
-  expired: 'Delete working / experience items past their expiry',
-  'embedding-missing': 'Index with the current model',
-  'embedding-stale': 'Re-index (skipped while the model does not answer)',
-  'orphan-versions': 'Close the history of a memory that no longer exists',
-  'broken-drawer': 'Move to the default drawer of its type',
-  'topic-key-invalid': 'Normalise, or clear when the standard key is taken',
-  'graph-orphan': 'Remove map links and entities that no memory mentions',
+  duplicate: 'memory.fixDuplicate',
+  expired: 'memory.fixExpired',
+  'embedding-missing': 'memory.fixEmbeddingMissing',
+  'embedding-stale': 'memory.fixEmbeddingStale',
+  'orphan-versions': 'memory.fixOrphanVersions',
+  'broken-drawer': 'memory.fixBrokenDrawer',
+  'topic-key-invalid': 'memory.fixTopicKeyInvalid',
+  'graph-orphan': 'memory.fixGraphOrphan',
 };
 
 export function SafeFixDialog({ c }: { c: MemoryHealthController }) {
@@ -58,7 +58,7 @@ export function SafeFixDialog({ c }: { c: MemoryHealthController }) {
     <div className="mem-modal-head"><span className="fine-print">{tr('memory.fromHealthCheckChecked')} {ago(r.checkedAt) === 'now' ? tr('memory.justNow') : tr('memory.timeAgo', { ago: String(ago(r.checkedAt)) })}</span><h3 id="mem-fix-title">{tr('memory.reviewSafeFixes')}</h3><span className="fine-print">{tr('memory.pickWhatToFixDeleted')}</span></div>
     <div className="mem-modal-kinds">{kinds.map(k => { const n = r.counts[k.kind] ?? 0; return <label key={k.kind}>
       <input type="checkbox" checked={s.kinds.includes(k.kind)} disabled={n === 0} aria-label={k.label} onChange={() => c.toggleKind(k.kind)}/>
-      <span><b>{k.label}</b><span className="fine-print">{FIX_TEXT[k.kind]}</span></span>
+      <span><b>{k.label}</b><span className="fine-print">{FIX_TEXT[k.kind] ? tr(FIX_TEXT[k.kind]) : null}</span></span>
       <span className="mem-modal-count" data-tone={n === 0 ? 'ok' : s.kinds.includes(k.kind) ? 'warn' : undefined}>{n}</span>
     </label>; })}</div>
     {dupGroups.length > 0 && <button type="button" className="link-button" aria-expanded={groups} onClick={() => setGroups(!groups)}>{groups ? tr('memory.hide') : tr('memory.show')} the {dupGroups.length} duplicate {dupGroups.length === 1 ? 'group' : 'groups'} ›</button>}

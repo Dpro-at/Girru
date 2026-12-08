@@ -87,7 +87,7 @@ export class ChatCardsController {
       const first = list[0]?.id ?? null;
       if (first) await this.pickBoard(first);
       return first;
-    } catch { this.#publish({ notice: 'The boards could not be read. Try again.' }); return null; }
+    } catch { this.#publish({ notice: tr('chat.theBoardsCouldNotBeRead') }); return null; }
   }
   async pickBoard(boardId: string) {
     this.#publish({ columns: [] });
@@ -95,7 +95,7 @@ export class ChatCardsController {
       const r = await this.client.request({ method: 'GET', path: `${BOARDS_PATH}/${boardId}` });
       const cols = record(r.body) && Array.isArray(r.body.columns) ? (r.body.columns as { id: string; name: string }[]) : [];
       this.#publish({ columns: Object.freeze(cols.map(c => Object.freeze({ id: c.id, name: c.name }))) });
-    } catch { this.#publish({ notice: 'The board could not be read. Try again.' }); }
+    } catch { this.#publish({ notice: tr('chat.theBoardCouldNotBeRead') }); }
   }
 
   /** Create the card from this conversation. True when it was created. */
@@ -106,14 +106,14 @@ export class ChatCardsController {
     if (input.columnId) body.columnId = input.columnId;
     const description = input.description.replace(/\r\n?/g, '\n').trim(); if (description) body.description = description;
     if (input.agents.length) body.agents = [...new Set(input.agents)];
-    if (!validChatCard(body)) { this.#publish({ notice: 'A card needs a title (1–200 characters, one line) and a board.' }); return false; }
+    if (!validChatCard(body)) { this.#publish({ notice: tr('chat.aCardNeedsATitle') }); return false; }
     this.#publish({ saving: true, notice: undefined });
     try {
       const r = await this.client.request({ method: 'POST', path: chatCardsPath(id), body });
       if (r.status === 201) { this.#publish({ saving: false }); await this.refresh(); return true; }
       const code = record(r.body) ? r.body.code : undefined;
-      this.#publish({ saving: false, notice: code === 'not_found' ? 'That board or column is gone. Pick another one.' : code === 'read_only_stage' ? 'This test server does not accept board changes.' : 'The card was not created. Check the fields.' });
-    } catch { this.#publish({ saving: false, notice: 'The card may not have been created. The chat reads its cards again.' }); void this.refresh(); }
+      this.#publish({ saving: false, notice: code === 'not_found' ? tr('chat.thatBoardOrColumnIsGone') : code === 'read_only_stage' ? tr('chat.thisTestServerDoesNotAccept') : tr('chat.theCardWasNotCreated') });
+    } catch { this.#publish({ saving: false, notice: tr('chat.theCardMayNotHaveBeenCreated') }); void this.refresh(); }
     return false;
   }
 }
@@ -131,13 +131,13 @@ export function cardDraftFrom(turns: readonly { role: string; content: string }[
 
 /** One line for an activity entry, as the chat shows it. */
 export function activityLine(a: ChatCard['activity'][number], nameOf: (agentId: string) => string): string {
-  const who = a.actorKind === 'agent' ? nameOf(a.actorId) : 'You';
+  const who = a.actorKind === 'agent' ? nameOf(a.actorId) : tr('chat.you');
   switch (a.kind) {
-    case 'created': return `${who} added it to ${a.detail || 'the board'}`;
-    case 'moved': return `${who} moved it to ${a.detail}`;
-    case 'done': return `${who} marked it done (${a.detail})`;
-    case 'comment': return `${who}: “${a.detail}”`;
-    case 'archived': return `${who} archived it`;
-    case 'restored': return `${who} restored it`;
+    case 'created': return tr('chat.activityAddedTo', { who, place: a.detail || tr('chat.theBoard') });
+    case 'moved': return tr('chat.activityMovedTo', { who, place: a.detail });
+    case 'done': return tr('chat.activityMarkedDone', { who, detail: a.detail });
+    case 'comment': return tr('chat.activityComment', { who, detail: a.detail });
+    case 'archived': return tr('chat.activityArchived', { who });
+    case 'restored': return tr('chat.activityRestored', { who });
   }
 }

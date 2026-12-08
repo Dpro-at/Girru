@@ -56,7 +56,7 @@ export function AgentsDestination({ client, active = false, onOpenMemory, sideba
   const newHire=()=>{if(hire){hire.restart();setHiring(true);}};
   const newCompany=()=>{if(company){company.restart();setBuilding(true);}};
   if (department === 'rules' && owner && controller) return <section aria-label={tr('agent.agents')} className="agents-destination">{sidebar}
-    <AgentRules client={client} active={active} onCount={setRuleSuggestions} agents={controller.getSnapshot().agents.map(a => ({ id: a.id, name: a.name ?? 'Agent', department: a.department ?? null }))}/>
+    <AgentRules client={client} active={active} onCount={setRuleSuggestions} agents={controller.getSnapshot().agents.map(a => ({ id: a.id, name: a.name ?? tr('agent.agent'), department: a.department ?? null }))}/>
   </section>;
   return <section aria-label={tr('agent.agents')} className="agents-destination">{sidebar}
     {owner && company && building && <CompanyWizard controller={company} onClose={() => { setBuilding(false); void controller?.list(); }}/>}
@@ -68,9 +68,9 @@ export function AgentsDestination({ client, active = false, onOpenMemory, sideba
 
 /** Readable status for each controller phase (the controller keeps its own words). */
 const phaseLabel: Record<string, string> = {
-  idle: 'Team not loaded yet', listing: 'Loading the team…', reading: 'Opening the agent…', ready: 'Ready',
-  generating: 'Suggesting a name…', saving: 'Saving…', saved: 'Saved', review: 'Changed elsewhere — review before saving',
-  unknown: 'Outcome unknown — reconcile before editing', reconciling: 'Checking the latest version…', error: 'Something went wrong', denied: 'Access denied',
+  idle: 'agent.phaseIdle', listing: 'agent.phaseListing', reading: 'agent.phaseReading', ready: 'agent.phaseReady',
+  generating: 'agent.phaseGenerating', saving: 'agent.phaseSaving', saved: 'agent.phaseSaved', review: 'agent.phaseReview',
+  unknown: 'agent.phaseUnknown', reconciling: 'agent.phaseReconciling', error: 'agent.phaseError', denied: 'agent.phaseDenied',
 };
 export function AgentsReview({ controller }: { controller: AgentsController }) {
   const s = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
@@ -88,7 +88,7 @@ export function AgentsReview({ controller }: { controller: AgentsController }) {
     <label className={s.agents.length > 0 ? 'sr-only' : undefined}>{tr('agent.selectedAgent')}<select value={s.selected?.id ?? ''} disabled={busy} onChange={e => void controller.select(e.target.value)}>
       <option value="">{tr('agent.selectAnAgent')}</option>{s.agents.map(a => <option value={a.id} key={a.id}>{a.name ?? tr('agent.nameUnavailable')} · {a.id}</option>)}
     </select></label>
-    <p role="status">{s.notice ?? phaseLabel[s.phase] ?? s.phase}</p>
+    <p role="status">{s.notice ?? (Object.hasOwn(phaseLabel, s.phase) ? tr(phaseLabel[s.phase]) : s.phase)}</p>
     {s.selected && <>
       <dl><dt>{tr('agent.stableId')}</dt><dd><bdi>{s.selected.id}</bdi></dd><dt>{tr('agent.latestAcknowledgedName')}</dt><dd><bdi>{s.selected.name ?? tr('agent.nameUnavailable')}</bdi></dd><dt>{tr('agent.version2')}</dt><dd>{s.selected.version}</dd></dl>
       <label>{tr('agent.draftName')}<input value={s.draft} disabled={!s.owner || s.selected.nameUnavailable || busy || s.unknown} onChange={e => controller.edit(e.target.value)}/></label>

@@ -68,11 +68,11 @@ export function ComputerAccountPart({client}: {client: SessionClient}) {
 /** Why a place is still empty, in one sentence: not signed in, this computer still waiting, or getting ready. */
 function NotReadyYet({account}: {account: ReturnType<typeof useAccountStatus>}) {
   const self = account?.view?.devices?.find(d => d.id === account?.view?.deviceId);
-  const [title, text] = account === undefined ? ['Reading…', '']
-    : account === null ? ['Your Dpro account can’t be reached right now', 'Check the internet connection; your work on this computer is not affected.']
-    : !account.connected ? ['This computer is not in your Dpro account yet', 'Open Computers to add it. Then your computers show here.']
-    : account.view?.deviceStatus === 'pending' ? [`${self?.label ?? 'This computer'} is waiting to be added`, 'Open Computers to finish adding it. Then your computers show here.']
-    : ['Getting your computers ready…', 'This takes a few seconds after a computer is added.'];
+  const [title, text] = account === undefined ? [tr('computer.reading'), '']
+    : account === null ? [tr('computer.accountCantBeReached'), tr('computer.checkTheInternetConnection')]
+    : !account.connected ? [tr('computer.notInYourAccountYet'), tr('computer.openComputersToAddIt')]
+    : account.view?.deviceStatus === 'pending' ? [tr('computer.isWaitingToBeAdded', { name: self?.label ?? tr('computer.thisComputerTitle') }), tr('computer.openComputersToFinishAdding')]
+    : [tr('computer.gettingYourComputersReady'), tr('computer.thisTakesAFewSeconds')];
   return <div className="phone-empty" role="status"><UiIcon name="screen" size={24}/><b>{title}</b>{text && <p>{text}</p>}</div>;
 }
 

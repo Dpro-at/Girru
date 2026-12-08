@@ -6,6 +6,7 @@ import type { SessionClient } from './session';
 import type { PublicAgent } from './agents';
 import type { MemoryItem, PersonaCurrent, Persona, Traits, TraitName } from './agent-card-contract.js';
 import { permissionCategories, permissionModes, riskyCategories } from './hire-contract.js';
+import { tr } from './i18n';
 
 /** A part of the agent page tells the page what it saved, and how to undo it. */
 export type PartDone = (text: string, undo?: () => void | Promise<void>) => void;
@@ -30,6 +31,19 @@ const same = (a: readonly string[], b: readonly string[]) => a.length === b.leng
 /** Tool groups on the card, in display order. */
 export const TOOL_GROUPS = ['Memory', 'Board', 'Files', 'Internet and browser', 'Messages and reminders', 'System', 'Connectors', 'Other'] as const;
 export type ToolGroup = (typeof TOOL_GROUPS)[number];
+/** The shown name of a tool group (the group itself stays the id). */
+export function toolGroupLabel(group: ToolGroup): string {
+  switch (group) {
+    case 'Memory': return tr('agent-card-text.groupMemory');
+    case 'Board': return tr('agent-card-text.groupBoard');
+    case 'Files': return tr('agent-card-text.groupFiles');
+    case 'Internet and browser': return tr('agent-card-text.groupInternet');
+    case 'Messages and reminders': return tr('agent-card-text.groupMessages');
+    case 'System': return tr('agent-card-text.groupSystem');
+    case 'Connectors': return tr('agent-card-text.groupConnectors');
+    case 'Other': return tr('agent-card-text.groupOther');
+  }
+}
 /** Which group a tool belongs to, by its name. */
 export function toolGroup(name: string): ToolGroup {
   if (/^mcp(?::|__)/.test(name)) return 'Connectors';
@@ -66,13 +80,13 @@ export class AgentCardController {
     this.publish({ phase: 'loading', notice: undefined });
     try {
       const [a, p] = await Promise.all([this.get(`/api/agents/${this.id}`), this.get(`/api/agents/${this.id}/personality/current`)]);
-      if (a.status !== 200 || !record(a.body)) { this.publish({ phase: 'error', notice: a.status === 404 ? 'This agent no longer exists.' : 'The agent could not be loaded.' }); return; }
+      if (a.status !== 200 || !record(a.body)) { this.publish({ phase: 'error', notice: a.status === 404 ? tr('agent-card-text.agentGone') : tr('agent-card-text.agentNotLoaded') }); return; }
       const agent = a.body.agent as PublicAgent;
       const persona = p.status === 200 ? (p.body as PersonaCurrent) : undefined;
       this.publish({ phase: 'ready', agent, profile: profileOf(agent), persona, versions:undefined, personaDraft: persona && { traits: { ...persona.traits }, preset: persona.preset, dialect: persona.dialect } });
       void this.loadModels();
       await this.openTab(this.#state.tab);
-    } catch { this.publish({ phase: 'error', notice: 'The agent could not be loaded.' }); }
+    } catch { this.publish({ phase: 'error', notice: tr('agent-card-text.agentNotLoaded') }); }
   }
 
   async openTab(tab: CardTab) {
@@ -105,20 +119,20 @@ export class AgentCardController {
     if (d.description !== before.description) body.description = d.description;
     if (d.model !== before.model && d.model) {
       const m = this.#state.models?.find(x => x.id === d.model);
-      if (!m) { this.publish({ notice: 'That model is no longer in the backend catalogue. Reload the model list before saving.' }); return; }
+      if (!m) { this.publish({ notice: tr('agent-card-text.modelNotInCatalogue') }); return; }
       body.modelSelection = m.id;
     }
     this.publish({ phase: 'saving' });
     try {
       const r = await this.send('PUT', `/api/agents/${this.id}`, body);
-      if (r.status === 200 && record(r.body)) { const agent = r.body.agent as PublicAgent; this.publish({ phase: 'ready', agent, profile: profileOf(agent), saved: 'Profile saved.' }); return; }
+      if (r.status === 200 && record(r.body)) { const agent = r.body.agent as PublicAgent; this.publish({ phase: 'ready', agent, profile: profileOf(agent), saved: tr('agent-card-text.profileSaved') }); return; }
       if (r.status === 409 && record(r.body) && r.body.code === 'version_conflict') {
         const agent = r.body.agent as PublicAgent;
-        this.publish({ phase: 'ready', agent, notice: 'Someone changed this agent meanwhile. The latest values are shown; your draft is kept — save again to apply it.' });
+        this.publish({ phase: 'ready', agent, notice: tr('agent-card-text.agentChangedMeanwhile') });
         return;
       }
-      this.publish({ phase: 'ready', notice: record(r.body) && r.body.code === 'invalid_model' ? 'The selected model is no longer available. Reload this page and choose again.' : r.status === 400 ? 'The department must be lowercase letters, numbers, spaces, _ or - (up to 64).' : 'The profile was not saved.' });
-    } catch { this.publish({ phase: 'ready', notice: 'The profile was not saved (no connection).' }); }
+      this.publish({ phase: 'ready', notice: record(r.body) && r.body.code === 'invalid_model' ? tr('agent-card-text.modelUnavailable') : r.status === 400 ? tr('agent-card-text.departmentInvalid') : tr('agent-card-text.profileNotSaved') });
+    } catch { this.publish({ phase: 'ready', notice: tr('agent-card-text.profileNotSavedOffline') }); }
   }
 
   // ---- persona ----
@@ -145,10 +159,10 @@ export class AgentCardController {
       ? { preset: d.preset } : { traits: d.traits };
     if (d.dialect !== c.dialect) body.dialect = d.dialect;
     if (note?.trim()) body.note = note.trim().slice(0, 500);
-    await this.personaChange('POST', 'versions', body, 'Persona saved as a new version.');
+    await this.personaChange('POST', 'versions', body, tr('agent-card-text.personaSavedNewVersion'));
   }
-  lock(locked: boolean) { return this.personaChange('POST', locked ? 'lock' : 'unlock', undefined, locked ? 'Persona locked: no changes until you unlock it.' : 'Persona unlocked.'); }
-  rollback(version: number) { return this.personaChange('POST', 'rollback', { version }, `Restored version ${version} as a new version.`); }
+  lock(locked: boolean) { return this.personaChange('POST', locked ? 'lock' : 'unlock', undefined, locked ? tr('agent-card-text.personaLocked') : tr('agent-card-text.personaUnlocked')); }
+  rollback(version: number) { return this.personaChange('POST', 'rollback', { version }, tr('agent-card-text.restoredVersion', { version })); }
   private async personaChange(method: 'POST', action: string, body: unknown, ok: string) {
     this.publish({ phase: 'saving' });
     try {
@@ -161,8 +175,8 @@ export class AgentCardController {
         return;
       }
       const code = record(r.body) ? r.body.code : undefined;
-      this.publish({ phase: 'ready', notice: code === 'personality_locked' ? 'The persona is locked. Unlock it first.' : code === 'no_change' ? 'Nothing changed.' : 'The persona was not changed.' });
-    } catch { this.publish({ phase: 'ready', notice: 'The persona was not changed (no connection).' }); }
+      this.publish({ phase: 'ready', notice: code === 'personality_locked' ? tr('agent-card-text.personaIsLocked') : code === 'no_change' ? tr('agent-card-text.nothingChanged') : tr('agent-card-text.personaNotChanged') });
+    } catch { this.publish({ phase: 'ready', notice: tr('agent-card-text.personaNotChangedOffline') }); }
   }
 
   // ---- permissions ----
@@ -172,7 +186,7 @@ export class AgentCardController {
       const permissions = p.status === 200 && record(p.body) ? p.body as Permissions : undefined;
       const grants = g.status === 200 && record(g.body) ? { version: g.body.version as number, granted: (g.body.grants as { tool: string }[]).map(x => x.tool), available: (g.body.available ?? []) as Grants['available'] } : undefined;
       this.publish({ permissions, permissionDraft: permissions && structuredClone(permissions), grants, grantDraft: grants?.granted });
-    } catch { this.publish({ notice: 'Permissions could not be loaded.' }); }
+    } catch { this.publish({ notice: tr('agent-card-text.permissionsNotLoaded') }); }
   }
   /** Turns a whole group on or off (tools the server keeps off are never turned on). */
   setTools(names: readonly string[], on: boolean) {
@@ -230,17 +244,17 @@ export class AgentCardController {
     try {
       if (p && d && (!same(p.memoryRead, d.memoryRead) || !same(p.memoryWrite, d.memoryWrite) || p.sharedMemory !== d.sharedMemory || permissionCategories.some(c => p.modes[c] !== d.modes[c]))) {
         const r = await this.send('PUT', `/api/agents/${this.id}/permissions`, { memoryRead: d.memoryRead, memoryWrite: d.memoryWrite, sharedMemory: d.sharedMemory, modes: d.modes, expectedVersion: p.version, ...(confirmRisky ? { confirmRisky: true } : {}) });
-        if (r.status !== 200) { this.publish({ phase: 'ready', notice: r.status === 409 ? 'Permissions changed elsewhere. Reload the card and try again.' : 'Permissions were not saved.' }); return; }
+        if (r.status !== 200) { this.publish({ phase: 'ready', notice: r.status === 409 ? tr('agent-card-text.permissionsChangedElsewhere') : tr('agent-card-text.permissionsNotSaved') }); return; }
       }
       if (g && gd && !same(g.granted, gd)) {
         const r = await this.send('PUT', `/api/agents/${this.id}/tool-grants`, { grants: [...gd], expectedVersion: g.version, keepScopes: true });
-        if (r.status !== 200) { this.publish({ phase: 'ready', notice: r.status === 409 ? 'Tools changed elsewhere. Reload the card and try again.' : 'Tools were not saved.' }); return; }
+        if (r.status !== 200) { this.publish({ phase: 'ready', notice: r.status === 409 ? tr('agent-card-text.toolsChangedElsewhere') : tr('agent-card-text.toolsNotSaved') }); return; }
       }
       this.publish({ permissions: undefined, grants: undefined });
       await this.loadPermissions();
-      this.publish({ phase: 'ready', saved: 'Permissions saved.', memories: undefined });
+      this.publish({ phase: 'ready', saved: tr('agent-card-text.permissionsSaved'), memories: undefined });
       if (this.#state.tab === 'memory') await this.loadMemories();
-    } catch { this.publish({ phase: 'ready', notice: 'Permissions were not saved (no connection).' }); }
+    } catch { this.publish({ phase: 'ready', notice: tr('agent-card-text.permissionsNotSavedOffline') }); }
   }
 
   // ---- memory ----
@@ -248,7 +262,7 @@ export class AgentCardController {
     try {
       const r = await this.get('/api/memory');
       if (r.status === 200 && record(r.body)) this.publish({ memories: r.body.memories as MemoryItem[] });
-      else this.publish({ memories: [], notice: 'Memories could not be loaded.' });
-    } catch { this.publish({ memories: [], notice: 'Memories could not be loaded.' }); }
+      else this.publish({ memories: [], notice: tr('agent-card-text.memoriesNotLoaded') });
+    } catch { this.publish({ memories: [], notice: tr('agent-card-text.memoriesNotLoaded') }); }
   }
 }

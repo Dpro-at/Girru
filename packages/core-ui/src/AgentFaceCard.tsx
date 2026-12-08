@@ -34,7 +34,7 @@ export function panelAgentId(agents: readonly { id: string; primary?: boolean }[
   return agents.find(a => a.primary)?.id ?? null;
 }
 
-const VIEW_WORDS: Record<AvatarView, string> = { head: 'Head', half: 'Half', full: 'Full' };
+const VIEW_WORDS: Record<AvatarView, string> = { head: 'agent.faceViewHead', half: 'agent.faceViewHalf', full: 'agent.faceViewFull' };
 type Info = { kind: 'none' | 'picture' | 'layers' | 'model'; view: AvatarView; views: AvatarView[]; source: string | null };
 
 /** What the panel needs to know about the avatar: its kind, the saved view and the views the kit can show. */
@@ -106,13 +106,13 @@ export function AgentFaceCard({ client, controller, onAvatarSettings }: { client
   };
   const act = async (text: string, work: () => Promise<void>) => {
     if (busy) return; setBusy(text);
-    try { await work(); } catch { setToast({ id: Date.now(), text: 'The avatar could not be changed. Try again.', undo: false }); } finally { setBusy(''); }
+    try { await work(); } catch { setToast({ id: Date.now(), text: tr('agent.avatarCouldNotChange'), undo: false }); } finally { setBusy(''); }
   };
-  const showAs = (v: AvatarView) => { if (info && info.view !== v) void act('Changing…', async () => { await call({ action: 'view', view: v }); }); };
-  const pick = (x: { id: string; name: string }) => void act(`Getting ${x.name}…`, async () => {
+  const showAs = (v: AvatarView) => { if (info && info.view !== v) void act(tr('agent.avatarChanging'), async () => { await call({ action: 'view', view: v }); }); };
+  const pick = (x: { id: string; name: string }) => void act(tr('agent.avatarGetting', { name: x.name }), async () => {
     const r = await call({ action: 'use_library', avatar: x.id }); setGallery(false);
     const previous = typeof r.previous === 'string' ? r.previous : null;
-    setToast({ id: Date.now(), text: `${agent.name} now uses ${x.name}`, undo: true, then: () => void act('Undoing…', async () => { await call(previous ? { action: 'use', version: previous } : { action: 'remove' }); }) });
+    setToast({ id: Date.now(), text: tr('agent.avatarNowUses', { agent: agent.name, name: x.name }), undo: true, then: () => void act(tr('agent.avatarUndoing'), async () => { await call(previous ? { action: 'use', version: previous } : { action: 'remove' }); }) });
   });
   const items: MenuItem[] = [
     { label: tr('agent.openTheAvatarView'), icon: 'expand', run: () => setStage(true) },
@@ -143,7 +143,7 @@ export function AgentFaceCard({ client, controller, onAvatarSettings }: { client
             {info && info.kind !== 'none' && <button type="button" className="panel-avatar-open" aria-label={tr('agent.openTheAvatarView')} title={tr('agent.openTheAvatarView')}
               onClick={e => { e.stopPropagation(); setStage(true); }} onKeyDown={e => { if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') menu.at(e, items); }}><UiIcon name="expand" size={13} /></button>}
             {info?.kind === 'layers' && info.views.length > 1 && <span className="segmented panel-avatar-views" role="radiogroup" aria-label={tr('agent.howMuchOfTheAvatar')} onClick={e => e.stopPropagation()}>
-              {info.views.map(v => <button key={v} type="button" role="radio" aria-checked={info.view === v} disabled={!!busy} title={v === 'full' ? tr('agent.theWholeBody') : v === 'half' ? tr('agent.halfTheBody') : tr('agent.theFace')} onClick={() => showAs(v)}>{VIEW_WORDS[v]}</button>)}
+              {info.views.map(v => <button key={v} type="button" role="radio" aria-checked={info.view === v} disabled={!!busy} title={v === 'full' ? tr('agent.theWholeBody') : v === 'half' ? tr('agent.halfTheBody') : tr('agent.theFace')} onClick={() => showAs(v)}>{tr(VIEW_WORDS[v])}</button>)}
             </span>}
           </div>
           <span className="panel-avatar-name"><b dir="auto">{agent.name}</b><small>{state}</small></span>

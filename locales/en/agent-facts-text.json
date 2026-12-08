@@ -1,0 +1,13 @@
+{
+  "browsing": "browsing",
+  "goingOnline": "going online",
+  "sending": "sending",
+  "deleting": "deleting",
+  "installing": "installing",
+  "spending": "spending",
+  "changingSettings": "changing settings",
+  "couldNotRead": "Could not be read",
+  "never": "Never: {list}",
+  "worksAlone": "Works on its own",
+  "asksBefore": "Asks before {list}"
+}

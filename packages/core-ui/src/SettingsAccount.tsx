@@ -9,12 +9,12 @@ import {UiIcon} from './ui-icons';
 import {SESSIONS_PATH} from './account-settings-contract.js';
 import type {DeviceSession} from './account-settings-contract.js';
 import { tr, trn } from './i18n';
-const roleLine:Record<string,string>={owner:'Owner of this workspace',admin:'Admin',user:'Member',guest:'Guest · read only'};
+const roleLine:Record<string,string>={owner:'settings.roleOwnerOfThisWorkspace',admin:'settings.roleAdmin',user:'settings.roleMember',guest:'settings.roleGuestReadOnly'};
 const roleHelp:Record<string,string>={
- owner:'Full control: hires agents, sets their permissions and approves memory changes.',
- admin:'Manages agents and settings, but cannot change permissions or approve memory.',
- user:'Works with the agents; cannot change the team.',
- guest:'Read-only access.',
+ owner:'settings.roleHelpOwner',
+ admin:'settings.roleHelpAdmin',
+ user:'settings.roleHelpMember',
+ guest:'settings.roleHelpGuest',
 };
 const ago=(t:number)=>{const m=Math.round((Date.now()-t)/60000);if(m<2)return 'now';if(m<60)return `${m} minutes ago`;const h=Math.round(m/60);if(h<24)return `${h} hour${h===1?'':'s'} ago`;return new Date(t).toLocaleDateString(undefined,{day:'numeric',month:'short'});};
 const deviceIcon=(label:string)=>/iPhone|Android/.test(label)?'phone' as const:'screen' as const;
@@ -33,7 +33,7 @@ export function AccountSettings({client}:{client:SessionClient}){
   setNotice(r.status===200?tr('settings.isSignedOut', { label: String(device.label) }):tr('settings.thatDeviceWasAlreadySigned'));await load();}catch{setNotice(tr('settings.couldNotSignItOut'));}finally{setBusy('');}};
  const others=Array.isArray(devices)?devices.filter(d=>!d.current):[];
  return <section className="account-settings" aria-label={tr('settings.account')}>
-  <div className="account-settings-head"><span className="team-avatar account-avatar" aria-hidden="true">{displayName(user).trim().slice(0,1).toUpperCase()||'?'}</span><div><strong><bdi>{displayName(user)}</bdi></strong><small><bdi>{user.email}</bdi> · {roleLine[user.role]??user.role}</small><small className="account-role-help">{roleHelp[user.role]??''}</small></div></div>
+  <div className="account-settings-head"><span className="team-avatar account-avatar" aria-hidden="true">{displayName(user).trim().slice(0,1).toUpperCase()||'?'}</span><div><strong><bdi>{displayName(user)}</bdi></strong><small><bdi>{user.email}</bdi> · {(roleLine[user.role]?tr(roleLine[user.role]):user.role)}</small><small className="account-role-help">{(roleHelp[user.role]?tr(roleHelp[user.role]):'')}</small></div></div>
   <VerificationSettings client={client}/>
   <GoogleAccountLink client={client}/>
   {user.role!=='guest'&&<ProblemReportAccount client={client}/>}

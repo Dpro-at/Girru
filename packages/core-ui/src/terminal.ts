@@ -46,7 +46,7 @@ export class TerminalController {
   /** CP15: shows the read-only "Agent commands" session (what agents ran) without starting a shell. */
   attach(id: string) {
     if (this.#state.phase !== 'idle') return;
-    this.publish({ phase: 'open', id, cwd: '', shell: 'Agent commands', readOnly: true, command: undefined, projectId: null });
+    this.publish({ phase: 'open', id, cwd: '', shell: tr('terminal.agentCommands'), readOnly: true, command: undefined, projectId: null });
     void this.follow(id);
   }
 

@@ -1,0 +1,12 @@
+{
+  "readUnavailable": "Read unavailable. No decision was sent. Read again explicitly.",
+  "earlierUnknown": "Earlier decision outcome is unknown. This read shows current state only; another decision is blocked.",
+  "deciding": "Decision in progress. Do not resend.",
+  "conflict": "Conflict. Refreshed details require a new full review; no decision is retried.",
+  "conflictCode": "Conflict ({code}). Refreshed details require a new full review; no decision is retried.",
+  "refused": "Decision refused. Read again before any new decision; no automatic retry.",
+  "approved": "Approval acknowledged; a new personality version was applied.",
+  "rejected": "Rejection acknowledged; personality was not changed.",
+  "outcomeUnknown": "Decision outcome unknown. Do not resend. Read current state explicitly; a read cannot prove this request succeeded.",
+  "notSent": "Decision was not sent. Access is unavailable."
+}

@@ -1,0 +1,16 @@
+{
+  "deadline": "Chat time limit reached (absolute limit: 120 seconds). Outcome unknown; server execution may continue.",
+  "retryDisabled": "Retry is disabled: keys last at most 10 minutes in backend memory and may be lost on restart or eviction. Sending again could run the turn twice.",
+  "cancelled": "Reading cancelled and local messages cleared. Server execution may continue; its outcome is unknown. {retry}",
+  "conversationLimit": "Conversation limit reached (64 messages / 128 KiB request). Nothing was sent; no history was silently dropped.",
+  "noSecureKey": "A secure request key is unavailable. Nothing was sent.",
+  "keyRunning": "This key is still running on the server.",
+  "keyReused": "The server refused a reused key with a different request.",
+  "notConfirmed": "Chat was not confirmed (HTTP {status}).",
+  "notConfirmedCode": "Chat was not confirmed (HTTP {status}, {code}).",
+  "incomplete": "The returned stream is incomplete or truncated. {retry}",
+  "modelUnavailable": "Model unavailable or not reachable. Tool side effects are not reconciled; outcome unknown. {retry}",
+  "typedError": "The server sent a typed error: Chat request failed. Tool side effects are not reconciled; outcome unknown. {retry}",
+  "streamCompleted": "Server stream completed. Plain message text is not a typed success or error verdict.",
+  "interrupted": "Stream interrupted, malformed, or over its size/time limit (absolute limit: 120 seconds). Outcome unknown; partial text is unconfirmed and server execution may continue. {retry}"
+}

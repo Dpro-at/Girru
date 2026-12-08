@@ -20,15 +20,16 @@ import { modelDisplayName } from './model-names';
 import { tr, trn } from './i18n';
 
 export const MODES: readonly { id: ChatMode; name: string; note: string; icon: UiIconName; key: string }[] = [
-  { id: 'auto', name: 'Auto', get note() { return tr('chat-composer-controls.everydayWorkRunsAnythingRisky'); }, icon: 'shield', key: '1' },
-  { id: 'ask', name: 'Ask me', get note() { return tr('chat-composer-controls.anythingThatChangesSomethingAsks'); }, icon: 'lock', key: '2' },
-  { id: 'accept_edits', name: 'Accept edits', get note() { return tr('chat-composer-controls.fileEditsInThisChat'); }, icon: 'pencil', key: '3' },
-  { id: 'plan', name: 'Plan first', get note() { return tr('chat-composer-controls.theTeamWritesAPlan'); }, icon: 'list', key: '4' },
+  { id: 'auto', get name() { return tr('chat-composer-controls.modeAuto'); }, get note() { return tr('chat-composer-controls.everydayWorkRunsAnythingRisky'); }, icon: 'shield', key: '1' },
+  { id: 'ask', get name() { return tr('chat-composer-controls.modeAskMe'); }, get note() { return tr('chat-composer-controls.anythingThatChangesSomethingAsks'); }, icon: 'lock', key: '2' },
+  { id: 'accept_edits', get name() { return tr('chat-composer-controls.modeAcceptEdits'); }, get note() { return tr('chat-composer-controls.fileEditsInThisChat'); }, icon: 'pencil', key: '3' },
+  { id: 'plan', get name() { return tr('chat-composer-controls.modePlanFirst'); }, get note() { return tr('chat-composer-controls.theTeamWritesAPlan'); }, icon: 'list', key: '4' },
 ];
-export const THINKING: readonly { id: ChatThinking; name: string }[] = [{ id: 'quick', name: 'Quick' }, { id: 'normal', name: 'Normal' }, { id: 'deep', name: 'Deep' }];
-export const COMPOSER_KEYS: readonly [string, string][] = [['Send', 'Enter'], ['New line', '⇧ Enter'], ['Stop', 'Esc'], ['Edit my last message', '↑'], ['New chat', '⌘N'], ['New chat in this project', '⌥⌘N'],['Search chats', '⌘F'], ['Commands', '⌘K'],
-  ['Who answers', '⌘J'], ['Answers with', '⇧⌘M'], ['Mode', '⇧⌘P'], ['Add files', '⌘U'], ['Long message editor', '⇧⌘E'], ['Redo the last undone file change', '⇧⌘Z'],['Dictate (hold)', '⌥Space'], ['Keys', '⌘/']];
-export const SLASH: readonly { c: string; d: string }[] = [{ c: '/board', d: 'Add this chat to the board' }, { c: '/remember', d: 'Remember the last answer' }, { c: '/export', d: 'Save the chat as a Markdown file' }, { c: '/note', d: 'Edit "Where we left off"' }, { c: '/agent', d: 'Who answers' }, { c: '/model', d: 'Answers with' }];
+export const THINKING: readonly { id: ChatThinking; name: string }[] = [{ id: 'quick', get name() { return tr('chat-composer-controls.thinkingQuick'); } }, { id: 'normal', get name() { return tr('chat-composer-controls.thinkingNormal'); } }, { id: 'deep', get name() { return tr('chat-composer-controls.thinkingDeep'); } }];
+/** One [label, shortcut] row whose label is read in the chosen language each time it is used. */
+const keyRow = (key: string, shortcut: string): [string, string] => Object.defineProperty(['', shortcut] as [string, string], 0, { get: () => tr(key), enumerable: true });
+export const COMPOSER_KEYS: readonly [string, string][] = [keyRow('chat-composer-controls.keySend', 'Enter'), keyRow('chat-composer-controls.keyNewLine', '⇧ Enter'), keyRow('chat-composer-controls.keyStop', 'Esc'), keyRow('chat-composer-controls.keyEditLast', '↑'), keyRow('chat-composer-controls.keyNewChat', '⌘N'), keyRow('chat-composer-controls.keyNewChatInProject', '⌥⌘N'), keyRow('chat-composer-controls.keySearchChats', '⌘F'), keyRow('chat-composer-controls.keyCommands', '⌘K'), keyRow('chat-composer-controls.keyWhoAnswers', '⌘J'), keyRow('chat-composer-controls.keyAnswersWith', '⇧⌘M'), keyRow('chat-composer-controls.keyMode', '⇧⌘P'), keyRow('chat-composer-controls.keyAddFiles', '⌘U'), keyRow('chat-composer-controls.keyLongEditor', '⇧⌘E'), keyRow('chat-composer-controls.keyRedoFileChange', '⇧⌘Z'), keyRow('chat-composer-controls.keyDictate', '⌥Space'), keyRow('chat-composer-controls.keyKeys', '⌘/')];
+export const SLASH: readonly { c: string; d: string }[] = [{ c: '/board', get d() { return tr('chat-composer-controls.slashBoard'); } }, { c: '/remember', get d() { return tr('chat-composer-controls.slashRemember'); } }, { c: '/export', get d() { return tr('chat-composer-controls.slashExport'); } }, { c: '/note', get d() { return tr('chat-composer-controls.slashNote'); } }, { c: '/agent', get d() { return tr('chat-composer-controls.keyWhoAnswers'); } }, { c: '/model', get d() { return tr('chat-composer-controls.keyAnswersWith'); } }];
 const APPS = [{ id: 'subscription:claude', name: 'Claude Code', Icon: ClaudeCodeIcon }, { id: 'subscription:codex', name: 'Codex', Icon: CodexIcon }, { id: 'subscription:gemini', name: 'Antigravity', Icon: GeminiIcon }] as const;
 
 /** A small menu above a composer button; Esc or a click outside closes it. Arrows move, Enter picks.
@@ -130,13 +131,13 @@ export function WhoButton({ team, agents, value, label, onChange, open, setOpen 
 /** What the model button says: "Auto", "qwen3 8b", "Claude Code · Sonnet · Deep" (the thinking word only for a model that can think). */
 export function answersLabel(model: string, models: readonly ModelOption[], thinking: ChatThinking): string {
   const t = thinking === 'normal' || !canThink(model, models) ? '' : ` · ${THINKING.find(x => x.id === thinking)!.name}`;
-  if (model === 'auto') return 'Auto';
-  if (!model) return 'Each agent’s own';
+  if (model === 'auto') return tr('chat-composer-controls.modelAuto');
+  if (!model) return tr('chat-composer-controls.modelEachAgentsOwn');
   const [base, variant = ''] = model.split('/');
   const app = APPS.find(a => base === a.id || base.startsWith(`${a.id}:`));
   if (app) {
     const v = variant ? models.find(m => m.id === app.id)?.variants?.find(x => x.id === variant)?.label ?? variant : '';
-    return `${app.name}${base !== app.id ? ' · previous session' : ''}${v ? ` · ${v}` : ''}${t}`;
+    return `${app.name}${base !== app.id ? tr('chat-composer-controls.modelPreviousSessionSuffix') : ''}${v ? ` · ${v}` : ''}${t}`;
   }
   return `${models.find(m => m.id === model)?.label ?? modelDisplayName(model)}${t}`;
 }
@@ -314,7 +315,7 @@ export function ProjectSheet({ controller, id, folder, onClose }: { controller: 
     const pid = saved ?? controller.lastCreatedProject;
     if (pid) setSaved(pid);
     for (const v of draftVars.filter(v => v.name && v.value)) {
-      const verr = pid ? await controller.setVariable(pid, v.name.trim().toUpperCase(), v.value) : 'The project was saved, but its variables were not.';
+      const verr = pid ? await controller.setVariable(pid, v.name.trim().toUpperCase(), v.value) : tr('chat-composer-controls.projectSavedVariablesNot');
       if (verr) { setBusy(false); setError(verr); return; }
     }
     setBusy(false); onClose();

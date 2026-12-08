@@ -52,7 +52,13 @@ export function readableBody(text: string, title?: string): { heading: string | 
   }
   return { heading: title, body: t };
 }
-const FROM_WORD: Record<string, string> = { import: 'Imported', memory_file: 'Imported', conversation: 'Imported', owner: 'Saved by you', agent: 'Learned', learning: 'Learned', chat: 'From a chat', retention: 'Summary', outsider: 'From outside' };
+/** A table of text keys read as a table of shown words: each value is translated when it is read. */
+function trTable<K extends string>(keys: Readonly<Record<K, string>>): Record<K, string> {
+  const table = {} as Record<K, string>;
+  for (const key of Object.keys(keys) as K[]) Object.defineProperty(table, key, { get: () => i18nTr(keys[key]), enumerable: true });
+  return table;
+}
+const FROM_WORD: Record<string, string> = trTable({ import: 'memory-desktop.wordImported', memory_file: 'memory-desktop.wordImported', conversation: 'memory-desktop.wordImported', owner: 'memory-desktop.wordSavedByYou', agent: 'memory-desktop.wordLearned', learning: 'memory-desktop.wordLearned', chat: 'memory-desktop.wordFromAChat', retention: 'memory-desktop.wordSummary', outsider: 'memory-desktop.wordFromOutside' });
 import { useStoreP3, useStoreP6, useStoreP8, useStoreP9, useStoreP9b } from './store-switches';
 import { MemoryTrustController } from './memory-trust';
 import { fileMenu } from './CodeOpen';
@@ -68,30 +74,30 @@ import { tr as i18nTr, trn as i18nTrn } from './i18n';
 
 /** Where a memory came from, as a kind icon and a short word (board rule 13: show things, not codes). */
 export function kindOf(i: Pick<ExplorerItem, 'type' | 'source' | 'drawerId' | 'sourceAgentId'>): { icon: UiIconName; word: string } {
-  if (i.drawerId === 'experience' || i.source === 'learning' || i.type === 'insight' || i.type === 'skill') return { icon: 'bulb', word: 'Lesson' };
-  if (i.source === 'chat' || i.source === 'conversation') return { icon: 'message', word: 'From a chat' };
-  if (i.source === 'memory_file') return { icon: 'file', word: 'From project notes' };
-  if (i.source === 'import') return { icon: 'download', word: 'Imported' };
-  if (i.source === 'coding_app') return { icon: 'code', word: 'From a coding app' };
-  if (i.source === 'owner') return { icon: 'avatar', word: 'Saved by you' };
-  if (i.source === 'agent' || i.sourceAgentId) return { icon: 'sparkle', word: 'Learned' };
-  if (i.type === 'event') return { icon: 'calendar', word: 'Event' };
-  if (i.type === 'relationship') return { icon: 'link', word: 'Who works with whom' };
-  return { icon: 'sparkle', word: 'Remembered' };
+  if (i.drawerId === 'experience' || i.source === 'learning' || i.type === 'insight' || i.type === 'skill') return { icon: 'bulb', word: i18nTr('memory-desktop.wordLesson') };
+  if (i.source === 'chat' || i.source === 'conversation') return { icon: 'message', word: i18nTr('memory-desktop.wordFromAChat') };
+  if (i.source === 'memory_file') return { icon: 'file', word: i18nTr('memory-desktop.wordFromProjectNotes') };
+  if (i.source === 'import') return { icon: 'download', word: i18nTr('memory-desktop.wordImported') };
+  if (i.source === 'coding_app') return { icon: 'code', word: i18nTr('memory-desktop.wordFromACodingApp') };
+  if (i.source === 'owner') return { icon: 'avatar', word: i18nTr('memory-desktop.wordSavedByYou') };
+  if (i.source === 'agent' || i.sourceAgentId) return { icon: 'sparkle', word: i18nTr('memory-desktop.wordLearned') };
+  if (i.type === 'event') return { icon: 'calendar', word: i18nTr('memory-desktop.wordEvent') };
+  if (i.type === 'relationship') return { icon: 'link', word: i18nTr('memory-desktop.wordWhoWorksWithWhom') };
+  return { icon: 'sparkle', word: i18nTr('memory-desktop.wordRemembered') };
 }
-const PLACE_NAME: Record<string, string> = { helper: 'Memory helper', all: 'All memories', owner: 'About you', experience: 'Lessons', tasks: 'Tasks', people: 'People', agents: 'Agents', archived: 'Archived', trash: 'Trash' };
-const TYPE_LABEL: Record<string, string> = { fact: 'Fact', event: 'Event', context: 'Context', insight: 'Lesson', preference: 'Preference', skill: 'Skill', relationship: 'Relationship', task: 'Task' };
+const PLACE_NAME: Record<string, string> = trTable({ helper: 'memory-desktop.placeHelper', all: 'memory-desktop.allMemories', owner: 'memory-desktop.aboutYou', experience: 'memory-desktop.lessons', tasks: 'memory-desktop.tasks', people: 'memory-desktop.people', agents: 'memory-desktop.agents', archived: 'memory-desktop.placeArchived', trash: 'memory-desktop.placeTrash' });
+const TYPE_LABEL: Record<string, string> = trTable({ fact: 'memory-desktop.typeFact', event: 'memory-desktop.wordEvent', context: 'memory-desktop.typeContext', insight: 'memory-desktop.wordLesson', preference: 'memory-desktop.typePreference', skill: 'memory-desktop.typeSkill', relationship: 'memory-desktop.typeRelationship', task: 'memory-desktop.typeTask' });
 /** STORE-MAP-01 P3 (D11): the three trust words. */
-const TRUST_LABEL = { checked: 'Checked by you', unchecked: 'Agent, not checked', imported: 'Imported — data only' } as const;
+const TRUST_LABEL = trTable({ checked: 'memory-desktop.trustChecked', unchecked: 'memory-desktop.trustUnchecked', imported: 'memory-desktop.trustImported' });
 /** Names of the project views opened from the project panel or the ⋯ menu (S1c: no view row). Design and
  * Databases left Memory (Mohamed 2026-12-01: project memory only); agents keep project_design and the
  * database access levels, and their screens get a new home later (DESIGN-HOME-01). */
-const PROJECT_VIEW_NAME: Record<string, string> = { files: 'Memory files' };
+const PROJECT_VIEW_NAME: Record<string, string> = trTable({ files: 'memory-desktop.memoryFiles' });
 const CAME_FROM: Record<string, { label: string; chip: string; icon: UiIconName }> = {
-  chat: { get label() { return i18nTr('memory-desktop.fromChats'); }, chip: 'Chats', icon: 'message' }, conversation: { get label() { return i18nTr('memory-desktop.fromImportedChats'); }, chip: 'Imported chats', icon: 'message' },
-  memory_file: { get label() { return i18nTr('memory-desktop.fromProjectFiles'); }, chip: 'Files', icon: 'file' }, import: { label: 'imported', chip: 'Imported', icon: 'download' },
-  owner: { get label() { return i18nTr('memory-desktop.addedByYou'); }, chip: 'Added by you', icon: 'pencil' }, agent: { get label() { return i18nTr('memory-desktop.savedByAgents'); }, chip: 'Agents', icon: 'users' },
-  learning: { label: 'learned', chip: 'Lessons', icon: 'layers' }, retention: { get label() { return i18nTr('memory-desktop.fromSummaries'); }, chip: 'Summaries', icon: 'note' }, outsider: { get label() { return i18nTr('memory-desktop.fromOutsideSenders'); }, chip: 'Outside senders', icon: 'inbox' },
+  chat: { get label() { return i18nTr('memory-desktop.fromChats'); }, get chip() { return i18nTr('memory-desktop.chipChats'); }, icon: 'message' }, conversation: { get label() { return i18nTr('memory-desktop.fromImportedChats'); }, get chip() { return i18nTr('memory-desktop.chipImportedChats'); }, icon: 'message' },
+  memory_file: { get label() { return i18nTr('memory-desktop.fromProjectFiles'); }, get chip() { return i18nTr('memory-desktop.chipFiles'); }, icon: 'file' }, import: { get label() { return i18nTr('memory-desktop.cameFromImported'); }, get chip() { return i18nTr('memory-desktop.wordImported'); }, icon: 'download' },
+  owner: { get label() { return i18nTr('memory-desktop.addedByYou'); }, get chip() { return i18nTr('memory-desktop.chipAddedByYou'); }, icon: 'pencil' }, agent: { get label() { return i18nTr('memory-desktop.savedByAgents'); }, get chip() { return i18nTr('memory-desktop.agents'); }, icon: 'users' },
+  learning: { get label() { return i18nTr('memory-desktop.cameFromLearned'); }, get chip() { return i18nTr('memory-desktop.lessons'); }, icon: 'layers' }, retention: { get label() { return i18nTr('memory-desktop.fromSummaries'); }, get chip() { return i18nTr('memory-desktop.summaries'); }, icon: 'note' }, outsider: { get label() { return i18nTr('memory-desktop.fromOutsideSenders'); }, get chip() { return i18nTr('memory-desktop.chipOutsideSenders'); }, icon: 'inbox' },
 };
 /**
  * MemorySearchProject S1f: chips on top of the list keep only one kind of source (All shows every memory).
@@ -109,7 +115,7 @@ export function SourceChips({ source, active, onPick }: { source: Readonly<Recor
 export function cameFrom(source: Readonly<Record<string, number>> | undefined): Array<{ source: string; n: number; label: string; chip: string; icon: UiIconName }> {
   return Object.entries(source ?? {}).filter(([k, n]) => n > 0 && CAME_FROM[k]).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ source: k, n, ...CAME_FROM[k]! }));
 }
-const SOURCE_LABEL: Record<string, string> = { owner: 'You', agent: 'An agent', chat: 'A chat', conversation: 'An imported chat', learning: 'Learning', import: 'Import', memory_file: 'Project notes', outsider: 'Outside sender', retention: 'Summary', coding_app: 'A coding app' };
+const SOURCE_LABEL: Record<string, string> = trTable({ owner: 'memory-desktop.you', agent: 'memory-desktop.sourceAnAgent', chat: 'memory-desktop.sourceAChat', conversation: 'memory-desktop.sourceAnImportedChat', learning: 'memory-desktop.sourceLearning', import: 'memory-desktop.import', memory_file: 'memory-desktop.sourceProjectNotes', outsider: 'memory-desktop.sourceOutsideSender', retention: 'memory-desktop.wordSummary', coding_app: 'memory-desktop.sourceACodingApp' });
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent ?? '');
 const mod = isMac ? '⌘' : 'Ctrl+';
 
@@ -362,9 +368,9 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
   ];
   async function exportProject() {
     const e = await sc.exportProject();
-    if (!e) { d.say('The project was not exported.'); return; }
+    if (!e) { d.say(i18nTr('memory-desktop.projectNotExported')); return; }
     const text = e.files.map(f => `<!-- ${f.name} -->\n${f.content}`).join('\n\n');
-    try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/markdown' })); a.download = `${e.project}-memory.md`; a.click(); URL.revokeObjectURL(a.href); d.say(`Exported ${e.files.length} files.`); } catch { d.say('The export could not be saved.'); }
+    try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/markdown' })); a.download = `${e.project}-memory.md`; a.click(); URL.revokeObjectURL(a.href); d.say(i18nTr('memory-desktop.exportedFiles', { count: e.files.length })); } catch { d.say(i18nTr('memory-desktop.exportCouldNotBeSaved')); }
   }
 
   const sidebar = <MemorySidebar trust={trust} k={k} p6={p6} p9={p9} peopleLocal={peopleLocal} onPersonMenu={(e, key) => menu.at(e, personMenu(key, openPerson))} filesNeedYou={p6 ? pf.needsCount() : 0} searchRef={searchRef} onRemember={() => { x.startAdd(); setSheet({ kind: 'remember' }); }} menu={menu} projectMenu={projectMenu}
@@ -373,19 +379,19 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
   // ---- the content of the open place ----
   const place = ds.place;
   const projectSub = project && !ds.extra && ds.projectView !== 'memories' ? PROJECT_VIEW_NAME[ds.projectView] : null;
-  const title = ds.extra === 'map' ? 'Map' : ds.extra === 'handoffs' ? 'Handoff notes' : ds.extra === 'files' ? 'Open as files' : ds.extra === 'project-files' ? 'Project files'
-    : project ? project.name : place.startsWith('group:') ? (Array.isArray(ds.groups) ? (ds.groups as readonly ProjectGroup[]).find(g => g.id === place.slice(6))?.name ?? 'Group' : 'Group')
-    : place.startsWith('agent:') ? ss.agents[place.slice(6)] ?? 'Agent' : person ? personName(person) : xs.query && !place.startsWith('project:') && placeScope(place) ? 'Search' : PLACE_NAME[place] ?? 'Memory';
-  const sub = ds.extra === 'map' ? 'people, projects and topics in memory' : ds.extra === 'handoffs' ? 'what agents left for the next session' : ds.extra === 'files' ? 'read-only view of the memory files per agent' : ds.extra === 'project-files' ? 'what Girru writes into each project folder for coding apps'
-    : place === 'trash' ? `kept ${ds.trash && ds.trash !== 'missing' ? (ds.trash.trashDays ? `${ds.trash.trashDays} days` : 'until you empty it') : '30 days'}, then forgotten`
-    : projectSub ? '' : project ? `${project.memories} ${project.memories === 1 ? 'memory' : 'memories'}${project.archived ? ' · archived' : ''}` : placeScope(place) && xs.phase === 'ready' ? `${xs.total} ${xs.total === 1 ? 'memory' : 'memories'}` : '';
+  const title = ds.extra === 'map' ? i18nTr('memory-desktop.titleMap') : ds.extra === 'handoffs' ? i18nTr('memory-desktop.handoffNotes') : ds.extra === 'files' ? i18nTr('memory-desktop.openAsFiles') : ds.extra === 'project-files' ? i18nTr('memory-desktop.projectFiles')
+    : project ? project.name : place.startsWith('group:') ? (Array.isArray(ds.groups) ? (ds.groups as readonly ProjectGroup[]).find(g => g.id === place.slice(6))?.name ?? i18nTr('memory-desktop.group') : i18nTr('memory-desktop.group'))
+    : place.startsWith('agent:') ? ss.agents[place.slice(6)] ?? i18nTr('memory-desktop.agent') : person ? personName(person) : xs.query && !place.startsWith('project:') && placeScope(place) ? i18nTr('memory-desktop.titleSearch') : PLACE_NAME[place] ?? i18nTr('memory-desktop.memory');
+  const sub = ds.extra === 'map' ? i18nTr('memory-desktop.subMap') : ds.extra === 'handoffs' ? i18nTr('memory-desktop.subHandoffs') : ds.extra === 'files' ? i18nTr('memory-desktop.subOpenAsFiles') : ds.extra === 'project-files' ? i18nTr('memory-desktop.subProjectFiles')
+    : place === 'trash' ? (ds.trash && ds.trash !== 'missing' && !ds.trash.trashDays ? i18nTr('memory-desktop.subTrashUntilEmptied') : i18nTr('memory-desktop.subTrashDays', { days: String(ds.trash && ds.trash !== 'missing' ? ds.trash.trashDays : 30) }))
+    : projectSub ? '' : project ? i18nTr(project.archived ? 'memory-desktop.subProjectMemoriesArchived' : 'memory-desktop.subMemories', { count: project.memories }) : placeScope(place) && xs.phase === 'ready' ? i18nTr('memory-desktop.subMemories', { count: xs.total }) : '';
   const listPlace = !ds.extra && !!placeScope(place) && (!project || ds.projectView === 'memories');
   const filterCount = [xs.type, xs.topic, xs.source, xs.agent, xs.importance, xs.since].filter(Boolean).length;
 
   const content = ds.extra === 'map' ? <KnowledgeMap c={k.map} agents={ss.agents} onOpenMemories={name => { d.setExtra(null); d.open('all'); x.setQuery(name); void x.load(); }}/>
     : ds.extra === 'handoffs' ? <HandoffsView c={k.ho} onOpenChat={onOpenChat} onOpenCard={p8 ? onOpenCard : undefined}/>
     : filesOpen ? <ProjectFilesView c={pf} onMenu={filesMenu} searchRef={filesSearchRef}/>
-    : ds.extra === 'files' ? <FilesView client={client} agents={ss.agents} drawers={[{ id: 'owner', name: 'About you' }, { id: 'experience', name: 'Lessons' }, ...(ss.tree?.projects ?? []).filter(p => !p.archived && !p.mergedInto && !p.trashedAt).map(p => ({ id: `project:${p.slug}`, name: p.name }))]}/>
+    : ds.extra === 'files' ? <FilesView client={client} agents={ss.agents} drawers={[{ id: 'owner', name: i18nTr('memory-desktop.aboutYou') }, { id: 'experience', name: i18nTr('memory-desktop.lessons') }, ...(ss.tree?.projects ?? []).filter(p => !p.archived && !p.mergedInto && !p.trashedAt).map(p => ({ id: `project:${p.slug}`, name: p.name }))]}/>
     : place === 'helper' ? <MemoryHelperPlace client={client} night={k.nw} projectName={slug => ss.tree?.projects.find(p => p.slug === slug)?.name ?? slug} onOpenNeeds={onOpenDecisions ? () => onOpenDecisions() : undefined}
       ideaTitle={id => rs?.texts[`p:${id}`]} onOpenIdea={onOpenDecisions ? id => onOpenDecisions(`p:${id}`) : undefined}
         onOpenSettings={pane => onOpenSettings?.(pane)} onOpenStore={onOpenStore}/>
@@ -440,7 +446,7 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
     </div>
     {inspector && <aside className="dk-inspector" aria-label={i18nTr('memory-desktop.details')}>{inspector}</aside>}
     <ContextMenu menu={menu.menu} onClose={menu.close}/>
-    {sheet?.kind === 'remember' && xs.adding && <RememberSheet k={k} onClose={() => { x.cancelAdd(); setSheet(null); }} onSaved={() => { setSheet(null); d.say(xs.adding?.drawer.kind === 'project' ? `Remembered in ${ss?.tree?.projects.find(p => p.slug === xs.adding!.drawer.key)?.name ?? drawerName(`project:${xs.adding.drawer.key}`)}.` : 'Remembered.'); void sc.load(true); }}/>}
+    {sheet?.kind === 'remember' && xs.adding && <RememberSheet k={k} onClose={() => { x.cancelAdd(); setSheet(null); }} onSaved={() => { setSheet(null); d.say(xs.adding?.drawer.kind === 'project' ? i18nTr('memory-desktop.rememberedIn', { name: ss?.tree?.projects.find(p => p.slug === xs.adding!.drawer.key)?.name ?? drawerName(`project:${xs.adding.drawer.key}`) }) : i18nTr('memory-desktop.rememberedToast')); void sc.load(true); }}/>}
     {sheet?.kind === 'history' && <HistorySheet k={k} onClose={() => setSheet(null)}/>}
     {sheet?.kind === 'weekly' && <WeeklySheet k={k} onClose={() => setSheet(null)} onOpen={() => { setSheet(null); d.open('all'); x.setSince('7'); }} onSettings={() => { setSheet(null); onOpenSettings?.('rules'); }}/>}
     {sheet?.kind === 'group' && <GroupSheet k={k} projects={sheet.projects} onClose={() => setSheet(null)}/>}
@@ -512,13 +518,13 @@ function MemorySidebar({ trust, k, p6, p9, peopleLocal, onPersonMenu, filesNeedY
     <div className="dk-side-top">
       <label className="dk-search"><UiIcon name="search" size={13}/><input ref={searchRef} type="search" placeholder={i18nTr('memory-desktop.searchMemory')} aria-label={i18nTr('memory-desktop.searchMemory')} value={query}
         onChange={e => search(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }}/><kbd className="dk-search-key" aria-hidden="true">{mod}F</kbd></label>
-      <button type="button" className="primary dk-main" title={`Add (${mod}N)`} onClick={onRemember}><UiIcon name="plus" size={12}/>{i18nTr('memory-desktop.add')}</button>
+      <button type="button" className="primary dk-main" title={i18nTr('memory-desktop.addShortcut', { shortcut: `${mod}N` })} onClick={onRemember}><UiIcon name="plus" size={12}/>{i18nTr('memory-desktop.add')}</button>
     </div>
-    {row('helper', 'brain', 'Memory helper')}
-    {row('all', 'layers', 'All memories')}
-    {row('owner', 'avatar', 'About you', tree?.company.drawers.owner)}
-    {row('experience', 'bulb', 'Lessons', tree?.company.drawers.experience)}
-    {row('tasks', 'check', 'Tasks', tree?.company.drawers.task)}
+    {row('helper', 'brain', PLACE_NAME.helper)}
+    {row('all', 'layers', PLACE_NAME.all)}
+    {row('owner', 'avatar', PLACE_NAME.owner, tree?.company.drawers.owner)}
+    {row('experience', 'bulb', PLACE_NAME.experience, tree?.company.drawers.experience)}
+    {row('tasks', 'check', PLACE_NAME.tasks, tree?.company.drawers.task)}
     <p className="section-label dk-label" onDragOver={e => dragOver(e, 'out')} onDragLeave={() => setDrop(null)} onDrop={e => dropOn(e, { group: null })} data-drop={drop === 'out' || undefined}>
       <span>{i18nTr('memory-desktop.projects')}</span><button type="button" className="dk-label-add" aria-label={i18nTr('memory-desktop.newGroup')} title={i18nTr('memory-desktop.newGroupOfProjects')} onClick={() => onNewGroup([])}><UiIcon name="plus" size={11}/></button>
     </p>
@@ -532,10 +538,10 @@ function MemorySidebar({ trust, k, p6, p9, peopleLocal, onPersonMenu, filesNeedY
           onClick={() => go(`group:${g.id}`)} onContextMenu={e => menu.at(e, [
             { label: i18nTr('memory-desktop.rename'), icon: 'pencil', run: () => onRenameGroup(g.id) },
             { label: g.shareWithin ? i18nTr('memory-desktop.keepEachProjectToItself') : i18nTr('memory-desktop.letItsProjectsReadEach'), icon: 'link', run: () => void d.updateGroup(g.id, { shareWithin: !g.shareWithin }) },
-            'sep', { label: 'Ungroup (projects stay)', icon: 'layers', run: () => void d.ungroup(g.id) },
+            'sep', { label: i18nTr('memory-desktop.ungroupProjectsStay'), icon: 'layers', run: () => void d.ungroup(g.id) },
           ])}>
           <span className="dk-chevron" role="presentation" data-open={!closed || undefined} onClick={e => { e.stopPropagation(); d.toggleCollapsed(g.id); }}><UiIcon name="chevron" size={11}/></span>
-          <Tile name={g.name}/><span className="dk-place-name">{g.name}</span><span className="dk-muted">{g.label ?? `${members.length} ${members.length === 1 ? 'project' : 'projects'}`}</span>
+          <Tile name={g.name}/><span className="dk-place-name">{g.name}</span><span className="dk-muted">{g.label ?? i18nTr('memory-desktop.groupProjectCount', { count: members.length })}</span>
         </button>
         {!closed && members.map(p => projectRow(p, true))}
       </div>;
@@ -544,14 +550,14 @@ function MemorySidebar({ trust, k, p6, p9, peopleLocal, onPersonMenu, filesNeedY
     {tree && !projects.length && <p className="dk-side-note">{i18nTr('memory-desktop.projectsAppearHereWhenGirru')}</p>}
     {ds.groups === 'missing' && projects.length > 1 && <p className="dk-side-note">{i18nTr('memory-desktop.groupsOfProjectsArriveWith')}</p>}
     <p className="section-label dk-label"><span>{i18nTr('memory-desktop.also')}</span></p>
-    {row('people', 'users', 'People', tree?.company.drawers.people)}
+    {row('people', 'users', PLACE_NAME.people, tree?.company.drawers.people)}
     {p9 && (tree?.people ?? []).slice().sort((a, b) => a.key.localeCompare(b.key)).map(p => <button key={p.key} type="button" className="nav-item dk-place" data-nested
       aria-current={ds.place === `people:${p.key}` && !ds.extra ? 'page' : undefined} onClick={() => go(`people:${p.key}`)} onContextMenu={e => onPersonMenu(e, p.key)}>
       <Avatar person name={personName(p.key)} size={16}/><span className="dk-place-name">{personName(p.key)}</span>{peopleLocal && <span className="dk-muted" title={i18nTr('memory-desktop.staysOnThisComputer')} aria-label={i18nTr('memory-desktop.staysOnThisComputer')}><UiIcon name="lock" size={11}/></span>}
     </button>)}
-    {row('agents', 'sparkle', 'Agents')}
-    {row('archived', 'archive', 'Archived', tree?.company.archivedProjects)}
-    {row('trash', 'trash', 'Trash', trashCount)}
+    {row('agents', 'sparkle', PLACE_NAME.agents)}
+    {row('archived', 'archive', PLACE_NAME.archived, tree?.company.archivedProjects)}
+    {row('trash', 'trash', PLACE_NAME.trash, trashCount)}
     {p6 && <>
       <p className="section-label dk-label"><span>{i18nTr('memory-desktop.codingApps')}</span></p>
       <button type="button" className="nav-item dk-place" aria-current={ds.extra === 'project-files' ? 'page' : undefined} onClick={() => d.setExtra('project-files')}>
@@ -574,10 +580,10 @@ export function MeaningNotice({ k, projectName, s, agents }: { k: K; projectName
   </select></label> : null;
   const time = info ? <> · <span className="mem-search-time" title={i18nTr('memory-desktop.timeTheSearchTookOn')}>{searchTime(info)}</span></> : null;
   const off = info?.mode === 'words' ? <> {i18nTr('memory-desktop.meaningSearchIsOffThe')}</> : null;
-  const by = info?.mode === 'words' ? 'words only' : 'meaning';
+  const by = info?.mode === 'words' ? i18nTr('memory-desktop.searchByWordsOnly') : i18nTr('memory-desktop.searchByMeaning');
   if (info?.as && s) {
     const n = s.items.length; const f = s.docs.length;
-    return <p className="dk-inline-ok mem-search-line" role="status">{as}<span>{i18nTrn('memory-desktop.asFindsIt', { name: info.as.name, n: n })} {n === 1 ? 'memory' : 'memories'}{f ? i18nTr('memory-desktop.file', { f: String(f), value: String(f === 1 ? 'part' : 'parts') }) : ''}{time}{off}</span></p>;
+    return <p className="dk-inline-ok mem-search-line" role="status">{as}<span>{i18nTrn('memory-desktop.asFindsIt', { name: info.as.name, n: n })} {i18nTr('memory-desktop.memoryNoun', { count: n })}{f ? i18nTr('memory-desktop.file', { f: String(f), value: i18nTr('memory-desktop.partNoun', { count: f }) }) : ''}{time}{off}</span></p>;
   }
   if (!projectName) return <p className="dk-inline-ok mem-search-line">{as}<span>{i18nTrn('memory-desktop.foundBy', { by: by, time: time, off: off })}{info ? ' · ' : '. '}{words}</span></p>;
   const all = () => { k.d.setExtra(null); k.d.open('all'); const scope = placeScope('all'); if (scope && k.x.getSnapshot().scope !== scope) k.x.setScope(scope); void k.x.searchMeaning(); };
@@ -676,7 +682,7 @@ function MemoryEditSheet({ k, item, onSaved }: { k: K; item: ExplorerItem; onSav
   const where = item.drawerId.startsWith('project:') ? ss?.tree?.projects.find(p => p.slug === item.drawerId.slice(8))?.name ?? drawerName(item.drawerId) : drawerName(item.drawerId);
   const save = (force = false) => { if (!s.busy && s.draft.trim()) void x.saveEdit(force).then(ok => { if (ok) onSaved(); }); };
   return <DocumentEditor title={i18nTr('memory-desktop.edit3', { value: String(item.title || 'Memory') })} note={where} maxLength={50000}
-    files={[{ id: item.id, name: item.title || 'Memory', content: s.draft }]} onChange={(_, t) => x.editDraft(t)} onClose={() => x.cancelEdit()} onSave={() => save()}
+    files={[{ id: item.id, name: item.title || i18nTr('memory-desktop.memory'), content: s.draft }]} onChange={(_, t) => x.editDraft(t)} onClose={() => x.cancelEdit()} onSave={() => save()}
     message={s.busy ? i18nTr('memory-desktop.saving') : s.notice ?? i18nTr('memory-desktop.savedAsANewVersion')}
     leaf={(t, key) => <KeyText key={key} text={t}/>}
     ask={Object.keys(ss?.agents ?? {}).length ? { agents: Object.entries(ss!.agents).map(([id, name]) => ({ id, name })), run: (agentId, request, text) => k.sc.askAgent(agentId, request, text, item.drawerId) } : undefined}
@@ -692,7 +698,7 @@ function MemoryInspector({ k, item, p6 = false, p9b = false, onHistory, onTrash,
   const insMenu = useMenu();
   useEffect(() => { if (p9b) void tr.loadTrust([item.id]); }, [p9b, item.id, s.full]);
   const det = s.detail; const kind = kindOf(item); const p3 = useContext(P3); const v = det?.id === item.id ? det.validity ?? null : null;
-  const by = item.sourceAgentId ? ss.agents[item.sourceAgentId] ?? 'An agent' : item.sourceApp ?? SOURCE_LABEL[item.source ?? ''] ?? kind.word;
+  const by = item.sourceAgentId ? ss.agents[item.sourceAgentId] ?? i18nTr('memory-desktop.sourceAnAgent') : item.sourceApp ?? SOURCE_LABEL[item.source ?? ''] ?? kind.word;
   const before = { content: s.full ?? item.preview, importance: item.importance };
   return <div className="dk-insp">
     {s.editing && <MemoryEditSheet k={k} item={item} onSaved={() => { d.edited(item.id, before); tr.forgetTrust(item.id); }}/>}
@@ -760,7 +766,7 @@ function MemoryWhereLoader({ k, memoryId, slug, name, versions }: { k: K; memory
   return <>
     <WhereItAppears where={where} busy={fs.busy}
       onWriteAgain={projectId ? () => void k.pf.rewrite(projectId).then(() => setRound(n => n + 1)) : undefined}
-      onCopy={() => { void navigator.clipboard?.writeText(memoryId); k.d.say('Memory number copied'); }}
+      onCopy={() => { void navigator.clipboard?.writeText(memoryId); k.d.say(i18nTr('memory-desktop.memoryNumberCopied')); }}
       onUpdate={projectId ? openUpdate : undefined}/>
     {update && <Sheet title={i18nTr('memory-desktop.updateTheFile')} onClose={() => setUpdate(null)} actions={<><button type="button" onClick={() => setUpdate(null)}>{i18nTr('memory-desktop.cancel')}</button>
       <button type="button" className="primary" disabled={fs.busy} onClick={() => writeUpdate(update)}>{i18nTr('memory-desktop.updateTheFile')}</button></>}>
@@ -804,7 +810,7 @@ export function ProjectInspector({ k, p6 = false, project, onSettings, onGroup, 
   // P6c1: the memory project's folder for coding apps (same id with P3, else the one with the same name).
   const files = p6 && fs.phase === 'ready' ? bridgeProjectFor(project.slug, project.name, fs.projects) : null;
   const roots = (dv?.view?.roots ?? []).filter(r => (r.project ?? '').toLowerCase() === project.slug || r.name.toLowerCase() === project.name.toLowerCase());
-  const folders = roots.flatMap(r => r.group ? r.group.members.map(m => ({ path: m.path, how: 'joined by you' })) : [{ path: r.path ?? r.name, how: r.path?.startsWith('/') ? 'this computer' : 'older computer · joined by name' }]);
+  const folders = roots.flatMap(r => r.group ? r.group.members.map(m => ({ path: m.path, how: i18nTr('memory-desktop.folderJoinedByYou') })) : [{ path: r.path ?? r.name, how: r.path?.startsWith('/') ? i18nTr('memory-desktop.folderThisComputer') : i18nTr('memory-desktop.folderOlderComputer') }]);
   const suggestion = (dv?.view?.suggestions ?? []).find(s => roots.some(r => r.id === s.a.id || r.id === s.b.id));
   const group = d.groupOf(project.slug);
   const dept = ss.tree?.departments.find(x => x.id === project.departmentId);
@@ -819,8 +825,8 @@ export function ProjectInspector({ k, p6 = false, project, onSettings, onGroup, 
     setBusyAgent(agentId);
     const undo = await sc.setReaderWrite(project.slug, agentId, write);
     setBusyAgent(null);
-    if (!undo) { d.say(`${name} was not changed. Try again.`); return; }
-    d.remember(`${name} now ${write ? 'reads and writes' : 'only reads'} ${project.name}.`, undo);
+    if (!undo) { d.say(i18nTr('memory-desktop.agentNotChangedTryAgain', { name })); return; }
+    d.remember(i18nTr(write ? 'memory-desktop.agentNowReadsAndWrites' : 'memory-desktop.agentNowOnlyReads', { name, project: project.name }), undo);
   }
   return <div className="dk-insp dk-project-panel">
     <div className="dk-insp-head"><Tile name={project.name} size={28}/><div><h3>{project.name}</h3>
@@ -892,13 +898,13 @@ function FilterPopover({ k, tree, agents }: { k: K; tree: import('./memory-pages
     <label>{i18nTr('memory-desktop.where')}<select value={placeScope(ds.place) ?? 'company'} onChange={e => d.open((e.target.value === 'company' ? 'all' : e.target.value === 'kind:task' ? 'tasks' : e.target.value === 'kind:people' ? 'people' : e.target.value) as Place)}>
       <option value="company">{i18nTr('memory-desktop.allMemories')}</option><option value="owner">{i18nTr('memory-desktop.aboutYou')}</option><option value="experience">{i18nTr('memory-desktop.lessons')}</option><option value="kind:task">{i18nTr('memory-desktop.tasks')}</option><option value="kind:people">{i18nTr('memory-desktop.people')}</option>
       {projects.map(p => <option key={p.slug} value={`project:${p.slug}`}>{p.name}</option>)}</select></label>
-    <label>{i18nTr('memory-desktop.kind')}<select value={s.type} onChange={e => x.setType(e.target.value)}><option value="">any</option>{types.map(t => <option key={t} value={t}>{TYPE_LABEL[t] ?? t}{s.facets.type[t] ? ` (${s.facets.type[t]})` : ''}</option>)}</select></label>
-    <label>{i18nTr('memory-desktop.agent')}<select value={s.agent} onChange={e => x.setAgent(e.target.value)}><option value="">any</option>{Object.entries(agents).map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>
-    <label>{i18nTr('memory-desktop.topic')}<select value={s.topic} onChange={e => x.setTopic(e.target.value as '' | 'has' | 'none')}><option value="">any</option><option value="has">{i18nTr('memory-desktop.hasATopic')}</option><option value="none">{i18nTr('memory-desktop.noTopic')}</option></select></label>
-    <label>{i18nTr('memory-desktop.from2')}<select value={s.source} onChange={e => x.setSource(e.target.value)}><option value="">any</option>{Object.entries(SOURCE_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-    <label>{i18nTr('memory-desktop.importance')}<select value={s.importance} onChange={e => x.setImportance(e.target.value as typeof s.importance)}><option value="">any</option><option value="8-10">high (8–10)</option><option value="5-7">medium (5–7)</option><option value="1-4">low (1–4)</option></select></label>
+    <label>{i18nTr('memory-desktop.kind')}<select value={s.type} onChange={e => x.setType(e.target.value)}><option value="">{i18nTr('memory-desktop.filterAny')}</option>{types.map(t => <option key={t} value={t}>{TYPE_LABEL[t] ?? t}{s.facets.type[t] ? ` (${s.facets.type[t]})` : ''}</option>)}</select></label>
+    <label>{i18nTr('memory-desktop.agent')}<select value={s.agent} onChange={e => x.setAgent(e.target.value)}><option value="">{i18nTr('memory-desktop.filterAny')}</option>{Object.entries(agents).map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>
+    <label>{i18nTr('memory-desktop.topic')}<select value={s.topic} onChange={e => x.setTopic(e.target.value as '' | 'has' | 'none')}><option value="">{i18nTr('memory-desktop.filterAny')}</option><option value="has">{i18nTr('memory-desktop.hasATopic')}</option><option value="none">{i18nTr('memory-desktop.noTopic')}</option></select></label>
+    <label>{i18nTr('memory-desktop.from2')}<select value={s.source} onChange={e => x.setSource(e.target.value)}><option value="">{i18nTr('memory-desktop.filterAny')}</option>{Object.entries(SOURCE_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+    <label>{i18nTr('memory-desktop.importance')}<select value={s.importance} onChange={e => x.setImportance(e.target.value as typeof s.importance)}><option value="">{i18nTr('memory-desktop.filterAny')}</option><option value="8-10">{i18nTr('memory-desktop.importanceHigh')}</option><option value="5-7">{i18nTr('memory-desktop.importanceMedium')}</option><option value="1-4">{i18nTr('memory-desktop.importanceLow')}</option></select></label>
     <label>{i18nTr('memory-desktop.date')}<select value={s.since} onChange={e => x.setSince(e.target.value as typeof s.since)}><option value="">{i18nTr('memory-desktop.anyTime')}</option><option value="7">{i18nTr('memory-desktop.last7Days')}</option><option value="30">{i18nTr('memory-desktop.last30Days')}</option><option value="90">{i18nTr('memory-desktop.last90Days')}</option></select></label>
-    {useContext(P3) && <><label>{i18nTr('memory-desktop.trust')}<select value={s.trust} onChange={e => x.setTrust(e.target.value as typeof s.trust)}><option value="">any</option>{(Object.keys(TRUST_LABEL) as Array<keyof typeof TRUST_LABEL>).map(t => <option key={t} value={t}>{TRUST_LABEL[t]}</option>)}</select></label>
+    {useContext(P3) && <><label>{i18nTr('memory-desktop.trust')}<select value={s.trust} onChange={e => x.setTrust(e.target.value as typeof s.trust)}><option value="">{i18nTr('memory-desktop.filterAny')}</option>{(Object.keys(TRUST_LABEL) as Array<keyof typeof TRUST_LABEL>).map(t => <option key={t} value={t}>{TRUST_LABEL[t]}</option>)}</select></label>
       <label className="dk-check"><input type="checkbox" checked={s.replaced} onChange={e => x.showReplaced(e.target.checked)}/>{i18nTr('memory-desktop.showReplacedFacts')}</label></>}
     <p className="fine-print">{i18nTr('memory-desktop.searchFindsByMeaningPut')}</p>
     <div className="actions"><button type="button" onClick={() => x.clearFilters()}>{i18nTr('memory-desktop.clear')}</button></div>
@@ -1022,13 +1028,13 @@ function MoveSheet({ k, several, onClose }: { k: K; several: string[] | null; on
 /** P3 (FD3d): who made a version and why, in plain words. */
 function versionWho(by: string | undefined, agents: Readonly<Record<string, string>>): string {
   if (!by || by === 'system') return 'Girru';
-  if (by.startsWith('agent:')) return agents[by.slice(6)] ?? 'an agent';
-  return 'you';
+  if (by.startsWith('agent:')) return agents[by.slice(6)] ?? i18nTr('memory-desktop.versionByAnAgent');
+  return i18nTr('memory-desktop.versionByYou');
 }
 function versionWhy(reason: string): string {
-  if (/^learning(:|$)/.test(reason)) return 'learned in a chat';
-  if (reason === 'api' || reason === 'edit') return 'edited';
-  if (/^(import|memory_file)/.test(reason)) return 'from a file';
+  if (/^learning(:|$)/.test(reason)) return i18nTr('memory-desktop.versionWhyLearned');
+  if (reason === 'api' || reason === 'edit') return i18nTr('memory-desktop.versionWhyEdited');
+  if (/^(import|memory_file)/.test(reason)) return i18nTr('memory-desktop.versionWhyFromFile');
   return /^[a-z_:-]+$/.test(reason) ? '' : reason.slice(0, 80);
 }
 
@@ -1096,7 +1102,7 @@ function ProjectActionSheet({ k, onClose, onDone }: { k: K; onClose: () => void;
   const [dept, setDept] = useState('');
   if (!s.action || !p) return null;
   const a = s.action;
-  const verb: Record<ProjectAction, string> = { pin: 'Pin project', unpin: 'Unpin project', archive: 'Archive', unarchive: 'Bring back', move: 'Move to another department', merge: 'Merge', forget: 'Forget for good' };
+  const verb: Record<ProjectAction, string> = { pin: i18nTr('memory-desktop.pinProject'), unpin: i18nTr('memory-desktop.unpinProject'), archive: i18nTr('memory-desktop.actionArchive'), unarchive: i18nTr('memory-desktop.bringBack'), move: i18nTr('memory-desktop.actionMove'), merge: i18nTr('memory-desktop.actionMerge'), forget: i18nTr('memory-desktop.forgetForGood3') };
   const needsChoice = (a === 'merge' || a === 'move') && !s.preview;
   const apply = async () => { await sc.applyAction(); if (!sc.getSnapshot().action) onDone(); };
   return <Sheet title={`${verb[a]} · ${p.name}`} onClose={onClose} actions={<><button type="button" onClick={onClose}>{i18nTr('memory-desktop.cancel')}</button>

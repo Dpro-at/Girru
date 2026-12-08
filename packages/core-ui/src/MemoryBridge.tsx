@@ -9,15 +9,15 @@ const MARK: Record<string, string> = { 'claude-code': 'CC', codex: 'CX', 'gemini
 const date = (iso: string) => new Date(Date.parse(iso.length === 19 ? `${iso.replace(' ', 'T')}Z` : iso)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
 function appState(a: BridgeApp): { reg: string; tone: 'ok' | 'bad' | 'warn'; last: string } {
-  const reg = a.registrationId ? (a.enabled ? `Registered · ${a.registeredAt ? date(a.registeredAt) : ''}` : 'Registered · off') : 'Not registered';
+  const reg = a.registrationId ? (a.enabled ? tr('memory.bridgeRegisteredAt', { date: a.registeredAt ? date(a.registeredAt) : '' }) : tr('memory.bridgeRegisteredOff')) : tr('memory.bridgeNotRegistered');
   const tone = a.registrationId ? (a.enabled ? 'ok' : 'bad') : 'warn';
-  const last = !a.enabled && a.registrationId ? 'Off: every call is refused' : a.lastCallAt ? `Last call ${ago(a.lastCallAt) === 'now' ? 'just now' : `${ago(a.lastCallAt)} ago`}${a.lastTool ? ` · ${a.lastTool}` : ''}` : 'No calls yet';
+  const last = !a.enabled && a.registrationId ? tr('memory.bridgeOffEveryCallRefused') : a.lastCallAt ? `${tr('memory.bridgeLastCall', { when: ago(a.lastCallAt) === 'now' ? tr('memory.justNow') : tr('memory.timeAgo', { ago: ago(a.lastCallAt) }) })}${a.lastTool ? ` · ${a.lastTool}` : ''}` : tr('memory.bridgeNoCallsYet');
   return { reg, tone, last };
 }
 
 /** A unified diff block: + lines green, - lines red, the rest quiet. */
 function Diff({ text }: { text: string }) {
-  return <pre className="mem-diff" aria-label="Change">{text.split('\n').map((l, i) => <span key={i} data-line={l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : undefined}>{l}{'\n'}</span>)}</pre>;
+  return <pre className="mem-diff" aria-label={tr('memory.change')}>{text.split('\n').map((l, i) => <span key={i} data-line={l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : undefined}>{l}{'\n'}</span>)}</pre>;
 }
 
 export function BridgeView({ c, onChangeFolder }: { c: MemoryBridgeController; onChangeFolder?: (projectId: string) => void }) {
@@ -59,7 +59,7 @@ export function BridgeView({ c, onChangeFolder }: { c: MemoryBridgeController; o
         <div className="mem-bridge-row mem-bridge-row-head"><span>{tr('memory.project')}</span><span>{tr('memory.folderOnThisComputer')}</span><span>{tr('memory.managedFiles')}</span><span>{tr('memory.hideFromGit')}</span><span>{tr('memory.bringBackAppNotes')}</span><span/></div>
         {st.projects.length === 0 && <p className="fine-print">{tr('memory.noProjectHasAFolder')}</p>}
         {st.projects.map(f => {
-          const files = f.filesEnabled ? `On${f.writtenAt ? ` · in sync ${ago(f.writtenAt) === 'now' ? 'just now' : `${ago(f.writtenAt)} ago`}` : ''}` : 'Off';
+          const files = f.filesEnabled ? (f.writtenAt ? tr('memory.bridgeOnInSync', { when: ago(f.writtenAt) === 'now' ? tr('memory.justNow') : tr('memory.timeAgo', { ago: ago(f.writtenAt) }) }) : tr('memory.bridgeOn')) : tr('memory.off');
           return <div key={f.projectId} className="mem-bridge-row">
             <span className="mem-bridge-project">{f.name}</span>
             <span className="mem-bridge-folder"><span title={f.folder}>{f.folder}</span>{onChangeFolder && <button type="button" className="link-button" onClick={() => onChangeFolder(f.projectId)}>{tr('memory.change')}</button>}</span>

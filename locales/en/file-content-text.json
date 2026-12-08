@@ -1,0 +1,4 @@
+{
+  "invalidQuotedCell": "This CSV has an invalid quoted cell. Open Source to read it.",
+  "unfinishedQuotedCell": "This CSV has an unfinished quoted cell. Open Source to read it."
+}

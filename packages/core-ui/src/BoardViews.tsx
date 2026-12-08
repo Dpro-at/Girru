@@ -8,10 +8,11 @@ import type { SortKey, WorkloadRow } from './board-views';
 import { tr, trn } from './i18n';
 
 export type BoardView = 'board' | 'table' | 'calendar' | 'workload';
-export const viewLabel: Record<BoardView, string> = { board: 'Board', table: 'Table', calendar: 'Calendar', workload: 'Workload' };
+// Getters: the words are read when shown, in the chosen language.
+export const viewLabel: Record<BoardView, string> = { get board() { return tr('board.viewBoard'); }, get table() { return tr('board.viewTable'); }, get calendar() { return tr('board.viewCalendar'); }, get workload() { return tr('board.viewWorkload'); } };
 const today = () => new Date().toISOString().slice(0, 10);
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const MONTHS = ['board.monthJanuary', 'board.monthFebruary', 'board.monthMarch', 'board.monthApril', 'board.monthMay', 'board.monthJune', 'board.monthJuly', 'board.monthAugust', 'board.monthSeptember', 'board.monthOctober', 'board.monthNovember', 'board.monthDecember'];
+const WEEKDAYS = ['board.dayMon', 'board.dayTue', 'board.dayWed', 'board.dayThu', 'board.dayFri', 'board.daySat', 'board.daySun'];
 
 /** Board / Table / Calendar / Workload switcher. */
 export function ViewSwitch({ view, onChange }: { view: BoardView; onChange: (v: BoardView) => void }) {
@@ -68,12 +69,12 @@ export function CalendarView({ controller }: { controller: BoardController }) {
   return <div className="board-calendar">
     <div className="board-cal-head">
       <button type="button" aria-label={tr('board.previousMonth')} onClick={() => shift(-1)}><UiIcon name="arrow-left" size={16}/></button>
-      <h3>{MONTHS[month.m]} {month.y}</h3>
+      <h3>{tr('board.monthYear', { month: tr(MONTHS[month.m]), year: String(month.y) })}</h3>
       <button type="button" aria-label={tr('board.nextMonth')} onClick={() => shift(1)}><UiIcon name="chevron" size={16}/></button>
       <button type="button" onClick={() => setMonth({ y: now.getFullYear(), m: now.getMonth() })}>{tr('board.today')}</button>
     </div>
-    <div className="board-cal-grid" role="grid" aria-label={`${MONTHS[month.m]} ${month.y}`}>
-      {WEEKDAYS.map(d => <div key={d} className="board-cal-weekday" role="columnheader">{d}</div>)}
+    <div className="board-cal-grid" role="grid" aria-label={tr('board.monthYear', { month: tr(MONTHS[month.m]), year: String(month.y) })}>
+      {WEEKDAYS.map(d => <div key={d} className="board-cal-weekday" role="columnheader">{tr(d)}</div>)}
       {weeks.flat().map(day => <div key={day.date} role="gridcell" className="board-cal-day" data-out={!day.inMonth || undefined} data-today={day.date === todayIso || undefined} aria-label={day.date}>
         <span className="board-cal-num">{day.day}</span>
         <ul>{(byDay.get(day.date) ?? []).map(tile)}</ul>

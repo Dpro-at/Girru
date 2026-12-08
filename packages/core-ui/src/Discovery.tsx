@@ -9,17 +9,27 @@ import type { SessionClient } from './session';
 import { tr, trn } from './i18n';
 
 const ago = (iso: string | null) => {
-  if (!iso) return 'never';
+  if (!iso) return tr('discovery.agoNever');
   const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
-  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`;
+  return m < 1 ? tr('discovery.agoJustNow') : m < 60 ? tr('discovery.agoMinutes', { m: String(m) }) : tr('discovery.agoHours', { h: String(Math.round(m / 60)) });
 };
-const ACTION: Record<DiscoveryItem['state'], string> = { new: 'Import', changed: 'Update', decision: 'Review', imported: 'Remove', ignored: 'Undo', gone: 'Keep' };
-const RULES = [
-  'Girru only reads. It never changes, moves or deletes a file here.',
-  'Never read: private SSH keys, .env files, browser, keychain and wallet data.',
-  'A token or password goes only to encrypted Credentials, after your OK.',
-  'Skills and MCP servers start off; an agent gets them only by grant.',
-  'Remove from Girru keeps the file here and the memory history.',
+/** The button word for an item in each state (only the shown label; the state stays the id). */
+const action = (state: DiscoveryItem['state']): string => {
+  switch (state) {
+    case 'new': return tr('discovery.import');
+    case 'changed': return tr('discovery.update');
+    case 'decision': return tr('discovery.actionReview');
+    case 'imported': return tr('discovery.remove');
+    case 'ignored': return tr('discovery.actionUndo');
+    case 'gone': return tr('discovery.actionKeep');
+  }
+};
+const rules = () => [
+  tr('discovery.ruleOnlyReads'),
+  tr('discovery.ruleNeverRead'),
+  tr('discovery.ruleSecrets'),
+  tr('discovery.ruleStartOff'),
+  tr('discovery.ruleRemoveKeeps'),
 ];
 
 export function Discovery({ client, active }: { client: SessionClient; active: boolean }) {
@@ -35,10 +45,10 @@ export function FolderTree({ c }: { c: DiscoveryController }) {
   const pending = c.pendingPlaces(); const changes = pending.allow.length + pending.deny.length + pending.exclude.length;
   const row = (pl: DiscoveryPlace, depth: number): ReactElement => {
     const on = c.ticked(pl), open = s.places.open.includes(pl.id), kids = s.places.children[pl.id];
-    const note = pl.state === 'exclude' ? 'left out' : pl.state === 'allow' ? 'allowed' : pl.inherited === 'allow' ? 'inside an allowed folder' : pl.kind === 'drive' ? 'drive' : 'not allowed';
+    const note = pl.state === 'exclude' ? tr('discovery.placeLeftOut') : pl.state === 'allow' ? tr('discovery.placeAllowed') : pl.inherited === 'allow' ? tr('discovery.placeInsideAllowed') : pl.kind === 'drive' ? tr('discovery.placeDrive') : tr('discovery.placeNotAllowed');
     return <li key={pl.id}>
       <div className="disc-place" style={{ paddingInlineStart: 4 + depth * 16 }}>
-        {pl.hasChildren ? <button type="button" className="disc-caret" aria-expanded={open} aria-label={`${open ? 'Close' : 'Open'} ${pl.name}`} onClick={() => void c.openPlace(pl.id)}>{open ? '▾' : '▸'}</button> : <span className="disc-caret" aria-hidden="true"/>}
+        {pl.hasChildren ? <button type="button" className="disc-caret" aria-expanded={open} aria-label={open ? tr('discovery.closePlace', { name: String(pl.name) }) : tr('discovery.openPlace', { name: String(pl.name) })} onClick={() => void c.openPlace(pl.id)}>{open ? '▾' : '▸'}</button> : <span className="disc-caret" aria-hidden="true"/>}
         <label className="check"><input type="checkbox" checked={on} onChange={e => c.tick(pl, e.target.checked)} aria-label={tr('discovery.girruMayRead', { name: String(pl.name) })}/><span className="disc-place-name"><b dir="auto">{pl.name}</b><span className="fine-print" dir="auto">{s.places.counts[pl.id] ?? note}{pl.id in s.places.ticks ? tr('discovery.changed') : ''}</span></span></label>
         {!(pl.id in s.places.counts) && <button type="button" className="link-button disc-count" onClick={() => void c.count(pl.id)}>{tr('discovery.count')}</button>}
       </div>
@@ -127,7 +137,7 @@ export function DiscoveryView({ c, active, kinds, noFolders = false }: { c: Disc
             <span className="disc-to" dir="auto">{it.to}</span>
             <span className="disc-pill" data-tone={it.state}>{STATE_LABEL[it.state]}</span>
             <span className="disc-acts">
-              <button type="button" className={it.state === 'new' || it.state === 'changed' || it.state === 'decision' ? 'primary' : undefined} disabled={s.busy} onClick={() => act(it)}>{it.kind === 'note' && it.state === 'imported' ? tr('discovery.open') : ACTION[it.state]}</button>
+              <button type="button" className={it.state === 'new' || it.state === 'changed' || it.state === 'decision' ? 'primary' : undefined} disabled={s.busy} onClick={() => act(it)}>{it.kind === 'note' && it.state === 'imported' ? tr('discovery.open') : action(it.state)}</button>
               {(it.state === 'new' || it.state === 'changed' || it.state === 'decision') && <button type="button" className="disc-quiet" disabled={s.busy} onClick={() => void c.ignore(it.id, true)}>{tr('discovery.donTShowAgain')}</button>}
             </span>
           </li>)}
@@ -183,7 +193,7 @@ export function DiscoveryView({ c, active, kinds, noFolders = false }: { c: Disc
       {v.suggestions.length > 0 && <section className="disc-suggest" aria-label={tr('discovery.suggestedMerges')}><b>{tr('discovery.suggestedMerges')}</b>
         {v.suggestions.map(x => <div key={x.key}><span dir="auto">{x.a.name} + {x.b.name}</span><button type="button" onClick={() => c.startMerge([x.a.id, x.b.id], x.b.name)}>{tr('discovery.merge')}</button><button type="button" className="link-button" onClick={() => void c.dismissSuggestion(x)}>{tr('discovery.notTheSame')}</button></div>)}
       </section>}
-      <section className="disc-rules" aria-label={tr('discovery.rulesOfThisPage')}><b>{tr('discovery.rulesOfThisPage')}</b>{RULES.map(r => <span key={r}>· {r}</span>)}</section>
+      <section className="disc-rules" aria-label={tr('discovery.rulesOfThisPage')}><b>{tr('discovery.rulesOfThisPage')}</b>{rules().map(r => <span key={r}>· {r}</span>)}</section>
     </aside>
   </div>;
 }

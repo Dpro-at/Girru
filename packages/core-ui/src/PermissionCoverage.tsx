@@ -9,13 +9,13 @@ import {mcpToolTarget} from './approvals-actions';
 import { tr, trn } from './i18n';
 type CoverageTool={name:string;category:string|null;origin:'builtin'|'mcp'|'extension';independentApproval:boolean;executionClass:boolean;allowedByServer:boolean;selfOnly:boolean};
 type Coverage={tools:CoverageTool[];limited:boolean;separatePaths?:string[]};
-const pathWords:Record<string,string>={coding_apps:'coding apps',terminal:'the terminal',workspace_scheduler:'schedules'};
+const pathWords:Record<string,string>={coding_apps:'agent.pathCodingApps',terminal:'agent.pathTheTerminal',workspace_scheduler:'agent.pathSchedules'};
 /** The paths that keep their own checks, as one plain line (they are not covered by this list). */
-export function separatePathsLine(paths:readonly string[]|undefined){const words=(paths??[]).map(p=>pathWords[p]).filter(Boolean);return words.length?`${words.length===1?words[0]:words.slice(0,-1).join(', ')+' and '+words[words.length-1]} use their own checks and are not listed here.`.replace(/^./,c=>c.toUpperCase()):'';}
-const categories:Record<string,string>={browser:'Use the browser',network:'Reach the internet',get message() { return tr('agent.sendMessages'); },delete:'Delete things',install:'Install software',money:'Spend money',settings:'Change settings'};
-const source=(t:CoverageTool)=>t.origin==='mcp'?'MCP connection':t.origin==='extension'?'Extension':'Built into Girru';
+export function separatePathsLine(paths:readonly string[]|undefined){const words=(paths??[]).filter(p=>Object.hasOwn(pathWords,p)).map(p=>tr(pathWords[p]));return words.length?tr('agent.pathsUseOwnChecks',{list:words.length===1?words[0]:tr('agent.listAndLast',{rest:words.slice(0,-1).join(', '),last:words[words.length-1]})}).replace(/^./,c=>c.toUpperCase()):'';}
+const categories:Record<string,string>={get browser() { return tr('agent.useTheBrowser'); },get network() { return tr('agent.reachTheInternet'); },get message() { return tr('agent.sendMessages'); },get delete() { return tr('agent.deleteThings'); },get install() { return tr('agent.installSoftware'); },get money() { return tr('agent.spendMoney'); },get settings() { return tr('agent.changeSettings'); }};
+const source=(t:CoverageTool)=>t.origin==='mcp'?tr('agent.originMcpConnection'):t.origin==='extension'?tr('agent.originExtension'):tr('agent.originBuiltIn');
 /** What stops a tool, in one short phrase (board AP6). */
-function guard(t:CoverageTool){if(t.executionClass&&!t.allowedByServer)return 'Blocked on this computer';if(t.independentApproval)return 'Always asks first';if(t.category)return `Follows "${categories[t.category]}"`;return 'No rule';}
+function guard(t:CoverageTool){if(t.executionClass&&!t.allowedByServer)return tr('agent.guardBlocked');if(t.independentApproval)return tr('agent.guardAlwaysAsks');if(t.category)return tr('agent.guardFollows',{name:String(categories[t.category])});return tr('agent.guardNoRule');}
 /** Board AP6: tools that no Never / Ask / Allow switch covers, with readable names. */
 export function PermissionCoverage({client,active}:{client:SessionClient;active:boolean}){
  const owner=client.getSnapshot().user?.role==='owner', [data,setData]=useState<Coverage|null>(null),[error,setError]=useState(false),[refresh,setRefresh]=useState(0),[query,setQuery]=useState(''),[filter,setFilter]=useState('uncategorized'),[selected,setSelected]=useState(''),[notice,setNotice]=useState(''),[saving,setSaving]=useState(false),menu=useMenu();

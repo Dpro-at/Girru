@@ -28,12 +28,12 @@ export function WorkStands({ sc, slug }: { sc: MemoryScopesController; slug: str
 
 /** MR8: the file's type as a short badge (PDF, DOC, XLS, PPT, CSV, MD …). */
 const TYPE_BADGE: Record<string, string> = { pdf: 'PDF', docx: 'DOC', doc: 'DOC', odt: 'DOC', rtf: 'DOC', xlsx: 'XLS', xls: 'XLS', ods: 'XLS', pptx: 'PPT', ppt: 'PPT', odp: 'PPT', csv: 'CSV', md: 'MD', markdown: 'MD', txt: 'TXT', html: 'HTML', htm: 'HTML', json: 'JSON', yaml: 'YAML', yml: 'YAML', zip: 'ZIP', mdc: 'MD' };
-const PLAIN_REASON: Record<string, string> = { encoding: 'not UTF-8 text', binary: 'not a text file' };
+const PLAIN_REASON: Record<string, string> = { encoding: 'memory.notUtf8Text', binary: 'memory.notATextFile' };
 /** How Girru read it: "Read · 3 sheets", "Read · 12 pages", or "Not read · why". */
 export function readLine(d: ProjectDocument): string {
-  if (d.status === 'unreadable') return `Not read · ${PLAIN_REASON[d.reason ?? ''] ?? d.reason ?? 'unreadable'}`;
-  if (d.reason) return `Read · ${d.reason}`;
-  return d.pages ? `Read · ${d.pages} ${d.pages === 1 ? 'page' : 'pages'}` : 'Read';
+  if (d.status === 'unreadable') return tr('memory.notReadWhy', { why: PLAIN_REASON[d.reason ?? ''] ? tr(PLAIN_REASON[d.reason ?? '']) : d.reason ?? tr('memory.unreadable') });
+  if (d.reason) return tr('memory.readWhy', { why: d.reason });
+  return d.pages ? tr('memory.readPages', { count: d.pages }) : tr('memory.readPlain');
 }
 /** MEM-PANEL-01: when the memory helper last read it ("read last night", "read 3 days ago"). */
 export function readWhen(iso: string | null, now = new Date()): string | null {
@@ -42,9 +42,9 @@ export function readWhen(iso: string | null, now = new Date()): string | null {
   const t = new Date(iso.length === 19 ? `${iso}Z` : iso); if (Number.isNaN(t.getTime())) return null;
   const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const days = Math.round((day(now) - day(t)) / 86_400_000);
-  if (days <= 0) return t.getHours() < 7 ? 'read last night' : 'read today';
-  if (days === 1) return t.getHours() >= 20 ? 'read last night' : 'read yesterday';
-  return `read ${days} days ago`;
+  if (days <= 0) return t.getHours() < 7 ? tr('memory.readLastNight') : tr('memory.readToday');
+  if (days === 1) return t.getHours() >= 20 ? tr('memory.readLastNight') : tr('memory.readYesterday');
+  return tr('memory.readDaysAgo', { count: days });
 }
 function DocRow({ d }: { d: ProjectDocument }) {
   const ext = (/\.([a-z0-9]+)$/i.exec(d.path)?.[1] ?? '').toLowerCase();
@@ -68,11 +68,11 @@ export function ProjectDocumentsList({ sc, slug }: { sc: MemoryScopesController;
 /** MemorySearchProject S1d: how a memory file Girru writes into the project folder stands, in plain words. */
 export function writtenLine(f: Pick<ProjectFile, 'state' | 'version'>): string {
   switch (f.state) {
-    case 'up_to_date': return 'Written by Girru · up to date';
-    case 'waiting': return 'Written by Girru · waiting to be updated';
-    case 'changed_in_both': return 'Changed in the folder too · see Needs you';
-    case 'folder_not_found': return 'The project folder was not found';
-    case 'could_not_write': return 'Could not be written · try again from Coding apps';
+    case 'up_to_date': return tr('memory.writtenByGirruUpToDate');
+    case 'waiting': return tr('memory.writtenByGirruWaiting');
+    case 'changed_in_both': return tr('memory.changedInTheFolderToo');
+    case 'folder_not_found': return tr('memory.theProjectFolderWasNotFound');
+    case 'could_not_write': return tr('memory.couldNotBeWrittenTryAgain');
   }
 }
 
@@ -88,7 +88,7 @@ export function GirruFilesList({ files, onOpen }: { files: ProjectFiles | null; 
 }
 
 /** MemorySearchProject S1e: the names people know for the files Girru writes memories into. */
-const WHERE_FILE_NAME: Readonly<Record<string, string>> = { 'AGENTS.md': 'AGENTS.md · Girru section', '.girru/brief.md': '.girru/brief.md' };
+const WHERE_FILE_NAME: Readonly<Record<string, string>> = { 'AGENTS.md': 'memory.agentsMdGirruSection' };
 
 export type WhereRow = Readonly<{ key: string; icon: UiIconName; name: string; line: string; attention: boolean; /** An owner's file line that says something else: "Update the file" offers the change. */ update?: OwnerFileMatch }>;
 
@@ -99,23 +99,23 @@ export type WhereRow = Readonly<{ key: string; icon: UiIconName; name: string; l
 export function whereRows(w: MemoryWhere): { rows: WhereRow[]; note: string | null; stale: boolean } {
   const rows: WhereRow[] = [{
     key: 'memory', icon: w.kind === 'pinned' ? 'pin' : 'brain',
-    name: w.kind === 'pinned' ? 'Girru memory (pinned)' : 'Girru memory (the original)',
-    line: w.version ? `version ${w.version}` : w.kind === 'pinned' ? 'pinned for every agent' : 'the newest version', attention: false,
+    name: w.kind === 'pinned' ? tr('memory.girruMemoryPinned') : tr('memory.girruMemoryTheOriginal'),
+    line: w.version ? tr('memory.versionNumber', { version: String(w.version) }) : w.kind === 'pinned' ? tr('memory.pinnedForEveryAgent') : tr('memory.theNewestVersion'), attention: false,
   }];
   for (const f of w.files) rows.push({
-    key: f.path, icon: 'file', name: WHERE_FILE_NAME[f.path] ?? f.path,
-    line: f.current ? 'same as memory · written by Girru' : `an older copy${f.version ? ` (version ${f.version})` : ''} · Girru writes it again on its next round`,
+    key: f.path, icon: 'file', name: WHERE_FILE_NAME[f.path] ? tr(WHERE_FILE_NAME[f.path]) : f.path,
+    line: f.current ? tr('memory.sameAsMemoryWrittenByGirru') : f.version ? tr('memory.anOlderCopyVersion', { version: String(f.version) }) : tr('memory.anOlderCopy'),
     attention: !f.current,
   });
   for (const f of w.ownerFiles ?? []) rows.push({
-    key: `own:${f.path}`, icon: 'file', name: `${f.path}${f.line ? ` · line ${f.line}` : ''} (your file)`,
-    line: f.state === 'same' ? 'says the same' : f.state === 'different' ? `says something else${f.text ? `: “${f.text}”` : ''}` : 'mentions it',
+    key: `own:${f.path}`, icon: 'file', name: f.line ? tr('memory.yourFileLine', { path: f.path, line: String(f.line) }) : tr('memory.yourFile', { path: f.path }),
+    line: f.state === 'same' ? tr('memory.saysTheSame') : f.state === 'different' ? (f.text ? tr('memory.saysSomethingElseText', { text: f.text }) : tr('memory.saysSomethingElse')) : tr('memory.mentionsIt'),
     attention: f.state === 'different', ...(f.state === 'different' && f.line ? { update: f } : {}),
   });
-  const note = w.folderMissing ? 'The project folder is not on this computer, so no file holds it here.'
+  const note = w.folderMissing ? tr('memory.theProjectFolderIsNotOnThisComputer')
     : w.files.length || (w.ownerFiles ?? []).length ? null
-    : w.inBrief ? 'Not in the project files yet. Girru writes them on its next round.'
-    : 'Not in the project files: only the most important memories are written there.';
+    : w.inBrief ? tr('memory.notInTheProjectFilesYet')
+    : tr('memory.notInTheProjectFilesOnlyImportant');
   return { rows, note, stale: w.files.some((f) => !f.current) };
 }
 

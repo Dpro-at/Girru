@@ -32,16 +32,16 @@ export function AgentPersonalityLibrary({card,personality,onDone}:{card:AgentCar
  const current=()=>card.getSnapshot().persona?.version??version;
  async function tune(profile:Profile,before:Profile|null,undo=true){
   setBusy(true);setNotice('');
-  try{await rpc(client,'POST',`${P}/assigned/${agentId}/tune`,{profile,expectedVersion:current()});changed();if(undo&&before)onDone('Personality adjusted',()=>tune(before,null,false));}
+  try{await rpc(client,'POST',`${P}/assigned/${agentId}/tune`,{profile,expectedVersion:current()});changed();if(undo&&before)onDone(tr('agent.personalityAdjusted'),()=>tune(before,null,false));}
   catch{setNotice(tr('agent.changedElsewhereOrLockedYour'));changed();}
   finally{setBusy(false);}
  }
  function adjust(next:Profile){setDraft(next);clearTimeout(timer.current);const before=saved.current;timer.current=setTimeout(()=>{if(JSON.stringify(next)!==JSON.stringify(before)){saved.current=next;void tune(next,before);}},900);}
- async function follow(linked:boolean){if(!assignment)return;setBusy(true);try{await rpc(client,'POST',`${P}/assigned/${agentId}/mode`,{linked,expectedVersion:current()});setAssignment({...assignment,linked});forgetFacts(client,agentId);onDone(linked?'Follows library changes':'Keeps its own copy',()=>follow(!linked));}catch{setNotice(tr('agent.couldNotChangeThisRead'));}finally{setBusy(false);}}
+ async function follow(linked:boolean){if(!assignment)return;setBusy(true);try{await rpc(client,'POST',`${P}/assigned/${agentId}/mode`,{linked,expectedVersion:current()});setAssignment({...assignment,linked});forgetFacts(client,agentId);onDone(linked?tr('agent.followsLibraryChanges'):tr('agent.keepsItsOwnCopyToast'),()=>follow(!linked));}catch{setNotice(tr('agent.couldNotChangeThisRead'));}finally{setBusy(false);}}
  async function assign(entry:{id:string;revision:number;name:string},undoTo:Assignment|undefined){
   setBusy(true);setNotice('');
   try{await rpc(client,'POST',`${P}/assigned/${agentId}`,{id:entry.id,revision:entry.revision,expectedVersion:current(),linked:assignment?.linked??true});changed();
-   onDone(`Now ${entry.name}`,undoTo?()=>assign({id:undoTo.id,revision:undoTo.revision,name:undoTo.profile.name},undefined):undefined);}
+   onDone(tr('agent.personalityNowName',{name:entry.name}),undoTo?()=>assign({id:undoTo.id,revision:undoTo.revision,name:undoTo.profile.name},undefined):undefined);}
   catch{setNotice(tr('agent.couldNotChangeThePersonality'));}
   finally{setBusy(false);}
  }
@@ -50,11 +50,11 @@ export function AgentPersonalityLibrary({card,personality,onDone}:{card:AgentCar
   if(next===text)return;const before=version;setBusy(true);setNotice('');
   try{const r=await client.request({method:'PUT',path:`/api/agents/${agentId}/personality/text`,body:{text:next,expectedVersion:before}} as never);
    if(r.status!==200){setNotice(r.status===409?tr('agent.thePersonalityChangedWhileYou'):tr('agent.theTextWasNotSaved'));changed();return;}
-   changed();onDone('Personality text saved',()=>void card.rollback(before).then(()=>{forgetFacts(client,agentId);}));}
+   changed();onDone(tr('agent.personalityTextSaved'),()=>void card.rollback(before).then(()=>{forgetFacts(client,agentId);}));}
   catch{setNotice(tr('agent.theTextWasNotSaved'));}
   finally{setBusy(false);}
  }
- async function lock(){const next=!locked;await card.lock(next);if(card.getSnapshot().saved)onDone(next?'Personality locked':'Personality unlocked',()=>void card.lock(!next));}
+ async function lock(){const next=!locked;await card.lock(next);if(card.getSnapshot().saved)onDone(next?tr('agent.personalityLocked'):tr('agent.personalityUnlocked'),()=>void card.lock(!next));}
  const off=locked||busy||s.phase==='saving';
  const name=assignment?.profile.name,from=assignment?library?.find(e=>e.id===assignment.id)?.profile:undefined;
  // ⌘L locks or unlocks, as the lock button's tooltip says.
@@ -73,7 +73,7 @@ export function AgentPersonalityLibrary({card,personality,onDone}:{card:AgentCar
    {text!==undefined&&<section aria-label={tr('agent.howItTalks')} className="ag-own"><div className="ag-head-row"><b>{tr('agent.howItTalksItsText')}</b><small className="ag-muted">{tr('agent.theSameTextAsFiles')}</small><button type="button" disabled={busy||s.phase==='saving'} onClick={()=>setEditingText(text)}>{tr('agent.edit2')}</button></div>
     {text?<pre className="ag-persona-text" dir="auto">{text}</pre>:<p className="ag-muted">{tr('agent.noTextYetItTalks')}</p>}</section>}
    {editingText!==null&&<DocumentEditor title={tr('agent.howItTalks2', { value: String(s.agent?.name??'Agent') })} files={[{id:'personality',name:'PERSONALITY.md',content:editingText}]} maxLength={1024*1024} onChange={(_,t)=>setEditingText(t)} onClose={()=>{const t=editingText;setEditingText(null);void saveText(t);}}/>}
-   {personality&&<PersonalityReview controller={personality} agentName={s.agent?.name??'This agent'}/>}
+   {personality&&<PersonalityReview controller={personality} agentName={s.agent?.name??tr('agent.thisAgentCapital')}/>}
    {draft&&assignment&&<section aria-label={tr('agent.itsOwnAdjustments')} className="ag-own"><div className="ag-head-row"><b>{tr('agent.itsOwnAdjustments')}</b><small className="ag-muted">{tr('agent.onlyThisAgentSavedAs')}{from?tr('agent.theSmallMarkIsS', { name: String(from.name) }):''}</small></div>
     <fieldset disabled={off}><div className="pl-sliders">{characterKeys.map(k=><Slider key={k} k={k} p={draft} mark={from?sliderValue(from,k):undefined} markName={from?.name} onChange={adjust}/>)}</div>
      <button type="button" className="link-button ag-own-more" onClick={()=>setSpeaking(true)}>{tr('agent.speakingLanguageAndGuidelines')}</button></fieldset></section>}
@@ -82,7 +82,7 @@ export function AgentPersonalityLibrary({card,personality,onDone}:{card:AgentCar
   </div>
   <aside className="ag-versions" aria-label={tr('agent.versions')}><small className="ag-label">{tr('agent.versions')}</small>
    {s.versions?s.versions.map(v=>{const now=v.version===version;return <div key={v.version} className="ag-version" data-current={now||undefined}><span><span>{trn('agent.version', { version: v.version })}{v.note?` · ${v.note}`:''}</span><small>{v.source==='seed'?tr('agent.firstVersion'):(v.createdAt??'').slice(0,16).replace('T',' ')}</small></span>
-    {now?<small className="ag-ok">{tr('agent.now')}</small>:<button type="button" className="dk-icon" aria-label={tr('agent.restoreVersion', { version: String(v.version) })} title={tr('agent.restoreAsANewVersion')} disabled={off} onClick={()=>void card.rollback(v.version).then(()=>{if(card.getSnapshot().saved){forgetFacts(client,agentId);onDone(`Version ${v.version} restored`);}})}><UiIcon name="history" size={14}/></button>}</div>;}):<p className="ag-muted" role="status">{tr('agent.readingVersions')}</p>}
+    {now?<small className="ag-ok">{tr('agent.now')}</small>:<button type="button" className="dk-icon" aria-label={tr('agent.restoreVersion', { version: String(v.version) })} title={tr('agent.restoreAsANewVersion')} disabled={off} onClick={()=>void card.rollback(v.version).then(()=>{if(card.getSnapshot().saved){forgetFacts(client,agentId);onDone(tr('agent.personalityVersionRestored',{version:String(v.version)}));}})}><UiIcon name="history" size={14}/></button>}</div>;}):<p className="ag-muted" role="status">{tr('agent.readingVersions')}</p>}
    <small className="ag-muted">{tr('agent.aPersonalityChangesHowIt')}</small>
   </aside>
   {choosing&&<ChoosePersonality client={client} current={assignment?.id} onClose={()=>setChoosing(false)} onPick={e=>{setChoosing(false);void assign({id:e.id,revision:e.revision,name:e.profile.name},assignment??undefined);}}/>}

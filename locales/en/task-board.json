@@ -96,5 +96,13 @@
   "paused": " · paused",
   "lastRunFailed": " · last run failed",
   "commentCount_one": "{count} comment",
-  "commentCount_other": "{count} comments"
+  "commentCount_other": "{count} comments",
+  "colorBlue": "Blue",
+  "colorGreen": "Green",
+  "colorOrange": "Orange",
+  "colorRed": "Red",
+  "colorPurple": "Purple",
+  "colorPink": "Pink",
+  "colorTeal": "Teal",
+  "colorGray": "Gray"
 }

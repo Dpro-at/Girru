@@ -14,18 +14,19 @@ import type { RecallItem, RecallTrace } from './memory-recall-contract.js';
 import { firstWordLine, memorySteps, seconds, timeParts } from './reply-timings';
 import { tr, trn } from './i18n';
 
-const WHY: Record<string, string> = { pinned: 'Pinned', topic: 'Topic', graph: 'Map', meaning: 'Meaning', keyword: 'Words', handoff: 'Handoff', document: 'File' };
-const scopeWord = (d: string | null) => (!d || d === 'company' ? 'Company' : d.startsWith('department:') ? `Department · ${d.slice(11)}` : drawerName(d));
+// Keys, read when shown so the chosen language is used.
+const WHY: Record<string, string> = { pinned: 'chat-recall.whyPinned', topic: 'chat-recall.whyTopic', graph: 'chat-recall.whyMap', meaning: 'chat-recall.whyMeaning', keyword: 'chat-recall.whyWords', handoff: 'chat-recall.whyHandoff', document: 'chat-recall.whyFile' };
+const scopeWord = (d: string | null) => (!d || d === 'company' ? tr('chat-recall.scopeCompany') : d.startsWith('department:') ? tr('chat-recall.scopeDepartment', { name: d.slice(11) }) : drawerName(d));
 /** Where a used item came from: a pinned scope fact, a handoff, or a memory drawer (with its score for a search hit). */
 function whereOf(i: RecallItem): string {
-  if (i.kind === 'handoff') return 'Handoff · this chat';
-  if (i.kind === 'document') return `${i.cite ? citeLabel(i.cite, false) : 'A document'}${i.state === 'changed' ? ' · the file changed since' : ''}`;
-  if (i.kind === 'fact') return `${scopeWord(i.drawer)} · pinned fact`;
-  if (i.state === 'forgotten' || i.state === 'deleted') return i.drawer ? `was in ${drawerName(i.drawer)}` : 'gone';
-  const where = i.drawer ? drawerName(i.drawer) : 'Memory';
-  return i.state === 'moved' && i.nowIn ? `${where} → now in ${drawerName(i.nowIn)}` : `${where}${typeof i.score === 'number' && (i.why === 'meaning' || i.why === 'keyword') ? ` · score ${i.score.toFixed(2)}` : ''}`;
+  if (i.kind === 'handoff') return tr('chat-recall.handoffThisChat');
+  if (i.kind === 'document') return `${i.cite ? citeLabel(i.cite, false) : tr('chat-recall.aDocument')}${i.state === 'changed' ? ` · ${tr('chat-recall.theFileChangedSince')}` : ''}`;
+  if (i.kind === 'fact') return tr('chat-recall.scopePinnedFact', { scope: scopeWord(i.drawer) });
+  if (i.state === 'forgotten' || i.state === 'deleted') return i.drawer ? tr('chat-recall.wasInDrawer', { drawer: drawerName(i.drawer) }) : tr('chat-recall.gone');
+  const where = i.drawer ? drawerName(i.drawer) : tr('chat-recall.memoryWord');
+  return i.state === 'moved' && i.nowIn ? tr('chat-recall.whereNowIn', { where, now: drawerName(i.nowIn) }) : `${where}${typeof i.score === 'number' && (i.why === 'meaning' || i.why === 'keyword') ? ` · ${tr('chat-recall.scoreValue', { score: i.score.toFixed(2) })}` : ''}`;
 }
-const textOf = (i: RecallItem) => (i.preview ? oneLine(i.preview) : i.state === 'forgotten' ? '(forgotten since this reply)' : i.state === 'deleted' ? '(moved to Trash since this reply)' : i.kind === 'handoff' ? 'The note from the last session.' : '—');
+const textOf = (i: RecallItem) => (i.preview ? oneLine(i.preview) : i.state === 'forgotten' ? tr('chat-recall.forgottenSinceThisReply') : i.state === 'deleted' ? tr('chat-recall.movedToTrashSinceThis') : i.kind === 'handoff' ? tr('chat-recall.theNoteFromTheLast') : '—');
 
 /** The chip under a finished reply; opens the list of what it used. */
 export function RecallChip({ c, turn }: { c: ChatRecallController; turn: { key: string; role: string; runId: string | null; pending?: boolean; status?: string } }) {
@@ -62,7 +63,7 @@ export function RecallPanel({ c, turnKey, onWrongPlace }: { c: ChatRecallControl
     <section className="recall-panel" aria-label={tr('chat-recall.whatThisReplyUsed')}>
       <div className="recall-head"><b>{tr('chat-recall.whatThisReplyUsed')}</b><span className="fine-print">{tr('chat-recall.inTheOrderItWas')}</span></div>
       {t.items.map(i => <div key={`${i.kind}:${i.id}`} className="recall-row" data-state={i.state}>
-        <span className="recall-why" data-why={i.why}>{WHY[i.why] ?? i.why}</span>
+        <span className="recall-why" data-why={i.why}>{WHY[i.why] ? tr(WHY[i.why]) : i.why}</span>
         <span className="recall-what"><span dir="auto" className="recall-text">{textOf(i)}</span><span className="fine-print">{whereOf(i)}</span></span>
         <span className="recall-actions">
           {['changed', 'moved', 'forgotten'].includes(i.state) && <span className="recall-state" data-state={i.state}>{i.state}</span>}
@@ -140,16 +141,16 @@ export function ContextCard({ trace, c }: { trace: RecallTrace | null; c?: ChatR
   const x = trace.context;
   const k = (n: number) => (n >= 1000 ? `${Math.round(n / 1024)}k` : String(n));
   const rows: Array<[string, string, string?]> = [
-    ['Turns kept in full', String(x.keptTurns)],
-    ['Older turns as summaries', x.summarisedTurns > 0 ? `1–${x.summarisedTurns} (${x.summaries.length} ${x.summaries.length === 1 ? 'summary' : 'summaries'})` : 'none'],
-    ['Turns dropped', String(x.droppedTurns)],
-    ['Context pack from cache', x.fromCache.pack ? 'yes' : 'no', x.fromCache.pack ? 'ok' : undefined],
-    ['Recall from cache', x.fromCache.recall ? 'yes' : 'no', x.fromCache.recall ? 'ok' : undefined],
-    ['Prompt size', x.promptTokens ? `${x.promptTokens.toLocaleString('en')} tokens` : '—'],
-    ['Budget · model window', x.budgetTokens || x.numCtx ? `${k(x.budgetTokens)} · ${k(x.numCtx)}` : '—'],
+    [tr('chat-recall.turnsKeptInFull'), String(x.keptTurns)],
+    [tr('chat-recall.olderTurnsAsSummaries'), x.summarisedTurns > 0 ? tr('chat-recall.turnsWithSummaries', { turns: String(x.summarisedTurns), summaries: tr('chat-recall.summaryCount', { count: x.summaries.length }) }) : tr('chat-recall.noneLower')],
+    [tr('chat-recall.turnsDropped'), String(x.droppedTurns)],
+    [tr('chat-recall.contextPackFromCache'), x.fromCache.pack ? tr('chat-recall.yesLower') : tr('chat-recall.noLower'), x.fromCache.pack ? 'ok' : undefined],
+    [tr('chat-recall.recallFromCache'), x.fromCache.recall ? tr('chat-recall.yesLower') : tr('chat-recall.noLower'), x.fromCache.recall ? 'ok' : undefined],
+    [tr('chat-recall.promptSize'), x.promptTokens ? tr('chat-recall.tokensCount', { n: x.promptTokens.toLocaleString('en') }) : '—'],
+    [tr('chat-recall.budgetModelWindow'), x.budgetTokens || x.numCtx ? `${k(x.budgetTokens)} · ${k(x.numCtx)}` : '—'],
   ];
   // Board RT1: with timings the one "Time to first word" line becomes "Where the time went".
-  if (!x.timings) rows.push(['Time to first word', x.ttftMs !== null ? `${(x.ttftMs / 1000).toFixed(1)} s` : '—']);
+  if (!x.timings) rows.push([tr('chat-recall.timeToFirstWord'), x.ttftMs !== null ? tr('chat-recall.seconds', { s: (x.ttftMs / 1000).toFixed(1) }) : '—']);
   return <>
     <section className="panel-card" aria-label={tr('chat-recall.context')}>
       <h3>{tr('chat-recall.howThisReplySContext')}</h3>
@@ -178,7 +179,7 @@ function DocActions({ c, cite }: { c: ChatRecallController; cite: NonNullable<Re
   const [note, setNote] = useState('');
   const path = cite.path!;
   const pdf = /\.pdf$/i.test(path);
-  const say = (r: string) => setNote(r === 'outside' || r === 'not_allowed' ? 'This file can’t be opened from here.' : r === 'not_found' ? 'The file is no longer there.' : r === 'failed' || r === 'no_code' ? 'It could not be opened.' : '');
+  const say = (r: string) => setNote(r === 'outside' || r === 'not_allowed' ? tr('chat-recall.thisFileCanTBeOpened') : r === 'not_found' ? tr('chat-recall.theFileIsNoLonger') : r === 'failed' || r === 'no_code' ? tr('chat-recall.itCouldNotBeOpened') : '');
   return <>
     {!pdf && codeOffered() && <IconButton icon="eye" label={tr('chat-recall.openTheFile')} onClick={() => void openInCode(c.requester, path, null, { readOnly: true }).then(say)}/>}
     {canRevealFile() && <IconButton icon="folder" label={tr('chat-recall.showIn', { finderWord: String(finderWord()) })} onClick={() => void revealFile(c.requester, path).then(say)}/>}

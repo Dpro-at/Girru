@@ -2,6 +2,7 @@ import { chatMemoriesPath, validRemember, MAX_REMEMBER } from './chat-memory-con
 import type { ChatMemory, RememberDrawer, RememberType } from './chat-memory-contract.js';
 import { parseProposal } from './memory';
 import type { SessionClient } from './session';
+import { tr } from './i18n';
 
 export type { ChatMemory, RememberDrawer, RememberType } from './chat-memory-contract.js';
 export { MAX_REMEMBER } from './chat-memory-contract.js';
@@ -92,19 +93,19 @@ export class ChatMemoryController {
     if (input.messageId) body.messageId = input.messageId; else if (input.runId) body.runId = input.runId;
     if (input.type) body.type = input.type;
     if (input.importance !== undefined) body.importance = input.importance;
-    if (!validRemember(body)) { this.#publish({ notice: `A memory needs text (1–${MAX_REMEMBER} characters) and a drawer.` }); return false; }
+    if (!validRemember(body)) { this.#publish({ notice: tr('chat-memory-text.needsTextAndDrawer', { max: String(MAX_REMEMBER) }) }); return false; }
     this.#publish({ saving: true, notice: undefined });
     try {
       const r = await this.client.request({ method: 'POST', path: chatMemoriesPath(id), body });
       if (r.status === 201 && record(r.body)) {
         const red = typeof r.body.redacted === 'number' ? r.body.redacted : 0;
-        this.#publish({ saving: false, notice: r.body.duplicate === true ? 'Already in memory; linked to this chat.' : red ? `Saved. ${red} secret ${red === 1 ? 'value was' : 'values were'} left out.` : 'Saved to memory.' });
+        this.#publish({ saving: false, notice: r.body.duplicate === true ? tr('chat-memory-text.alreadyInMemory') : red ? tr('chat-memory-text.savedSecretsLeftOut', { count: red }) : tr('chat-memory-text.savedToMemory') });
         await this.refresh();
         return true;
       }
       const code = record(r.body) ? r.body.code : undefined;
-      this.#publish({ saving: false, notice: code === 'only_secrets' ? 'Nothing is left to remember once secrets are removed.' : code === 'read_only_stage' ? 'This test server does not accept memory changes.' : code === 'not_found' ? 'This conversation no longer exists.' : 'The memory was not saved. Check the text and drawer.' });
-    } catch { this.#publish({ saving: false, notice: 'The memory may not have been saved. The chat reads its memories again.' }); void this.refresh(); }
+      this.#publish({ saving: false, notice: code === 'only_secrets' ? tr('chat-memory-text.nothingLeft') : code === 'read_only_stage' ? tr('chat-memory-text.readOnlyStage') : code === 'not_found' ? tr('chat-memory-text.conversationGone') : tr('chat-memory-text.notSavedCheck') });
+    } catch { this.#publish({ saving: false, notice: tr('chat-memory-text.maybeNotSaved') }); void this.refresh(); }
     return false;
   }
 
@@ -115,17 +116,17 @@ export class ChatMemoryController {
     this.#publish({ deciding: pid, notice: undefined });
     try {
       const review = this.#state.reviews[pid] ?? await this.review(pid);
-      if (!review) { this.#publish({ deciding: null, notice: 'The proposal could not be read. Try again.' }); return false; }
+      if (!review) { this.#publish({ deciding: null, notice: tr('chat-memory-text.proposalUnreadable') }); return false; }
       const r = await this.client.request({ method: 'POST', path: `/api/memory/proposals/${encodeURIComponent(pid)}/${action}`, body: { expectedReviewHash: review.reviewHash } });
       const code = record(r.body) ? r.body.code : undefined;
       this.#publish({
         deciding: null,
-        notice: r.status === 200 ? (action === 'approve' ? 'Saved to memory.' : 'Not saved.') : code === 'review_changed' ? 'The proposal changed; read it again before deciding.' : code === 'already_decided' ? 'Already decided.' : code === 'stale' ? 'The memory changed meanwhile; nothing was saved.' : 'Not decided. Try again.',
+        notice: r.status === 200 ? (action === 'approve' ? tr('chat-memory-text.savedToMemory') : tr('chat-memory-text.notSaved')) : code === 'review_changed' ? tr('chat-memory-text.proposalChanged') : code === 'already_decided' ? tr('chat-memory-text.alreadyDecided') : code === 'stale' ? tr('chat-memory-text.memoryChanged') : tr('chat-memory-text.notDecided'),
         ...(code === 'review_changed' ? { reviews: Object.freeze(Object.fromEntries(Object.entries(this.#state.reviews).filter(([k]) => k !== pid))) } : {}),
       });
       await this.refresh();
       return r.status === 200;
-    } catch { this.#publish({ deciding: null, notice: 'The decision may not have been saved. The chat reads its memories again.' }); void this.refresh(); return false; }
+    } catch { this.#publish({ deciding: null, notice: tr('chat-memory-text.decisionMaybeNotSaved') }); void this.refresh(); return false; }
   }
 
   clearNotice() { if (this.#state.notice) this.#publish({ notice: undefined }); }

@@ -21,7 +21,7 @@ export function useGoogleLink(client:SessionClient,onLinked?:()=>void){
 export type GoogleLink=ReturnType<typeof useGoogleLink>;
 
 /** The password (and authenticator code) step after Google answered. */
-export function GoogleLinkConfirm({link,label='Confirm link'}:{link:GoogleLink;label?:string}){
+export function GoogleLinkConfirm({link,label=tr('settings.confirmLink')}:{link:GoogleLink;label?:string}){
  return <>{link.notice&&/not right/.test(link.notice)&&<p role="alert">{link.notice}</p>}<form onSubmit={e=>{e.preventDefault();void link.finish();}}><label>{tr('settings.currentPassword')}<input type="password" autoComplete="current-password" value={link.password} required maxLength={4096} onChange={e=>link.setPassword(e.target.value)}/></label>{link.challenge&&<label>{tr('settings.authenticatorCode')}<input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" required maxLength={6} value={link.code} onChange={e=>link.setCode(e.target.value)}/></label>}<button className="primary" disabled={link.busy}>{label}</button></form></>;
 }
 

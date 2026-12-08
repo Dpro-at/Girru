@@ -54,5 +54,11 @@
   "anAgent": "An agent",
   "wroteAHandoff": "{b} wrote a handoff",
   "blocked3": "· Blocked: {value}",
-  "next": "Next"
+  "next": "Next",
+  "justNow": "just now",
+  "timeAgo": "{time} ago",
+  "memoryTasksNo": "Memory › Tasks › {no}",
+  "memoryTasks": "Memory › Tasks",
+  "noneYetLower": "none yet",
+  "agentFallback": "Agent"
 }

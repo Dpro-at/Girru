@@ -18,8 +18,8 @@ import { tr, trn } from './i18n';
 type Req=(method:'GET'|'PUT'|'POST',path:string,body?:unknown)=>Promise<{status:number;body:unknown}>;
 const reqOf=(client:SessionClient):Req=>async(method,path,body)=>client.request({method,path,...(body===undefined?{}:{body})} as never) as Promise<{status:number;body:unknown}>;
 const code=(b:unknown)=>(b as {code?:string}|null)?.code;
-const CHANGE:Record<string,string>={baseline:'first copy',create:'created',update:'changed',import:'imported'};
-const who=(by:string)=>by==='owner'?'you':by==='agent'||by.startsWith('agent:')?'the agent':'Girru';
+const CHANGE:Record<string,string>={baseline:'agent-notes.changeFirstCopy',create:'agent-notes.changeCreated',update:'agent-notes.changeChanged',import:'agent-notes.changeImported'};
+const who=(by:string)=>by==='owner'?tr('agent-notes.byYou'):by==='agent'||by.startsWith('agent:')?tr('agent-notes.byTheAgent'):'Girru';
 
 /** P5a: its own notes as one row above its memories, opening an inspector with History. */
 export function AgentNotesRow({client,agentId,name,onDone}:{client:SessionClient;agentId:string;name:string;onDone:PartDone}){
@@ -43,7 +43,7 @@ export function AgentNotesRow({client,agentId,name,onDone}:{client:SessionClient
    if(r.status!==200){if(code(r.body)==='memory_not_written')setClash(true);else setProblem(tr('agent-notes.nothingWasSavedTryAgain'));return false;}
    const b=r.body as {content:string;hash:string;redacted:boolean};setNotes({content:b.content,hash:b.hash});setEditing(false);
    if(b.redacted)setProblem(tr('agent-notes.valuesThatLookedLikePasswords'));
-   if(undoable)onDone(`${name}’s notes saved`,async()=>{const cur=latest.current;if(cur&&await save(over.content,cur,false))onDone('Change undone');});
+   if(undoable)onDone(tr('agent-notes.notesSaved',{name}),async()=>{const cur=latest.current;if(cur&&await save(over.content,cur,false))onDone(tr('agent-notes.changeUndone'));});
    return true;
   }catch{setProblem(tr('agent-notes.nothingWasSavedTryAgain'));return false;}finally{setBusy(false);}
  }
@@ -69,7 +69,7 @@ export function AgentNotesRow({client,agentId,name,onDone}:{client:SessionClient
    </form>:<p className="dk-insp-text ag-notes-text" dir="auto">{notes.content||tr('agent-notes.nothingWrittenYet')}</p>}
    {!editing&&<div className="dk-insp-icons"><IconButton icon="pencil" label={tr('agent-notes.edit')} shortcut="↩" onClick={()=>{setDraft(notes.content);setEditing(true);}}/><IconButton icon="close" label={tr('agent-notes.close')} shortcut="esc" onClick={()=>setOpen(false)}/></div>}
    <dl className="dk-facts"><dt>{tr('agent-notes.where')}</dt><dd>{tr('agent-notes.itsOwnDrawerNeverShared')}</dd><dt>{tr('agent-notes.history')}</dt><dd>{history===null?'…':`${history.length} ${history.length===1?'version':'versions'}`}</dd></dl>
-   {history&&history.length>0&&<ol className="ag-mem-history">{history.map(v=><li key={v.version}><span className="fine-print">{ago(v.createdAt)} · {CHANGE[v.change]??v.change} by {who(v.by)}</span><span dir="auto">{v.content?oneLine(v.content):'—'}</span>
+   {history&&history.length>0&&<ol className="ag-mem-history">{history.map(v=><li key={v.version}><span className="fine-print">{ago(v.createdAt)} · {tr('agent-notes.historyChangeBy',{change:Object.hasOwn(CHANGE,v.change)?tr(CHANGE[v.change]):v.change,who:who(v.by)})}</span><span dir="auto">{v.content?oneLine(v.content):'—'}</span>
     {v.content!==null&&v.content!==notes.content&&<button type="button" className="link-button" disabled={busy} onClick={()=>void save(v.content!,notes)}>{tr('agent-notes.useThisVersion')}</button>}</li>)}</ol>}
   </aside>}
   {clash&&<Sheet title={tr('agent-notes.theNotesChangedWhileYou')} onClose={()=>setClash(false)} actions={<><button type="button" onClick={()=>void settleClash(false)}>{tr('agent-notes.loadLatest')}</button><button type="button" className="primary" onClick={()=>void settleClash(true)}>{tr('agent-notes.keepMine')}</button></>}>
@@ -89,8 +89,8 @@ export function NotesOutsideChip({client,agentId,onDone,onSettled}:{client:Sessi
   const r=await req('POST',notesPath(agentId,'/outside'),{pick:p,fileHash:outside.fileHash});setBusy(false);
   if(r.status!==200){if(code(r.body)==='changed'){setProblem(tr('agent-notes.memoryMdChangedAgainHere'));void review();}else setProblem(tr('agent-notes.nothingWasChangedTryAgain'));return;}
   const before=outside.notes;setOutside(null);setChanged(false);onSettled();
-  if(p==='use')onDone('Its notes now use the MEMORY.md text',async()=>{const cur=await req('GET',notesPath(agentId));if(cur.status===200){await req('PUT',notesPath(agentId),{content:before,expectedHash:(cur.body as {hash:string}).hash});onSettled();}});
-  else onDone('MEMORY.md was written back from its notes');
+  if(p==='use')onDone(tr('agent-notes.notesNowUseMemoryMd'),async()=>{const cur=await req('GET',notesPath(agentId));if(cur.status===200){await req('PUT',notesPath(agentId),{content:before,expectedHash:(cur.body as {hash:string}).hash});onSettled();}});
+  else onDone(tr('agent-notes.memoryMdWrittenBack'));
  }
  if(!changed)return null;
  return <>
@@ -136,9 +136,11 @@ export function ExportAgentSheet({client,agentId,name,onClose,onDone}:{client:Se
  </Sheet>;
 }
 
-const SAY_IMPORT:Record<string,string>={invalid_package:'This file is not a Girru agent package.',not_an_agent_package:'This file is not a Girru agent package.',schema_version:'This package uses a format this Girru does not know.',newer_package:'This package was made by a newer Girru. Update Girru, then import it.',
- hash_mismatch:'This package was changed after it was made, so it is not imported.',secret_found:'This package holds a password or key. Remove it from the file, then import again.',too_large:'Packages up to 4 MB can be imported.',too_many_files:'This package has too many knowledge files.',
- preview_changed:'The file changed after the preview. Here is the new preview.',already_imported:'This package was imported before.'};
+const SAY_IMPORT_KEYS:Record<string,string>={invalid_package:'agent-notes.importNotAPackage',not_an_agent_package:'agent-notes.importNotAPackage',schema_version:'agent-notes.importUnknownFormat',newer_package:'agent-notes.importNewerPackage',
+ hash_mismatch:'agent-notes.importHashMismatch',secret_found:'agent-notes.importSecretFound',too_large:'agent-notes.importTooLarge',too_many_files:'agent-notes.importTooManyFiles',
+ preview_changed:'agent-notes.importPreviewChanged',already_imported:'agent-notes.importAlreadyImported'};
+/** The shown sentence for an import refusal code, or undefined for an unknown code. */
+const sayImport=(c:string):string|undefined=>Object.hasOwn(SAY_IMPORT_KEYS,c)?tr(SAY_IMPORT_KEYS[c]):undefined;
 /** P5c Import agent…: pick a file → preview (comes in / left out / this computer lacks) → import over the hash previewed. */
 export function ImportAgentSheet({client,onClose,onImported}:{client:SessionClient;onClose:()=>void;onImported:(agentId:string,name:string,note:string)=>void}){
  const req=reqOf(client),pickRef=useRef<HTMLInputElement>(null);
@@ -147,21 +149,21 @@ export function ImportAgentSheet({client,onClose,onImported}:{client:SessionClie
  async function preview(p:unknown){
   setBusy(true);setProblem('');
   const r=await req('POST','/api/agent-packages/preview',{package:p}).catch(()=>null);setBusy(false);
-  if(r?.status!==200){setPlan(null);setProblem(SAY_IMPORT[code(r?.body)??'']??tr('agent-notes.thePackageCouldNotBe'));return;}
+  if(r?.status!==200){setPlan(null);setProblem(sayImport(code(r?.body)??'')??tr('agent-notes.thePackageCouldNotBe'));return;}
   setPlan(r.body as PackagePlan);
  }
  async function pick(f:File|undefined){
   if(!f)return;setFileName(f.name);setPlan(null);
-  if(f.size>4*1024*1024){setProblem(SAY_IMPORT.too_large);return;}
-  try{const p=JSON.parse(await f.text());setPkg(p);await preview(p);}catch{setProblem(SAY_IMPORT.invalid_package);}
+  if(f.size>4*1024*1024){setProblem(tr('agent-notes.importTooLarge'));return;}
+  try{const p=JSON.parse(await f.text());setPkg(p);await preview(p);}catch{setProblem(tr('agent-notes.importNotAPackage'));}
  }
  async function doImport(again=false){
   if(!plan)return;setBusy(true);
   const r=await req('POST','/api/agent-packages/import',{package:pkg,expectedPackageHash:plan.packageHash,...(again?{again:true}:{})}).catch(()=>null);setBusy(false);
-  if(r?.status!==200){const c=code(r?.body)??'';setProblem(SAY_IMPORT[c]??tr('agent-notes.nothingWasImportedTryAgain'));if(c==='preview_changed')void preview(pkg);return;}
+  if(r?.status!==200){const c=code(r?.body)??'';setProblem(sayImport(c)??tr('agent-notes.nothingWasImportedTryAgain'));if(c==='preview_changed')void preview(pkg);return;}
   const b=r.body as {agentId:string;refused:unknown[];missing:unknown[]};
   // The new agent may get another name when this one is taken, so the notice does not repeat the package's name.
-  onImported(b.agentId,plan.agent.name,b.missing.length?`The imported agent joined the team. ${b.missing.length} ${b.missing.length===1?'part is':'parts are'} not on this computer.`:'The imported agent joined the team.');
+  onImported(b.agentId,plan.agent.name,b.missing.length?tr('agent-notes.importedJoinedMissing',{count:b.missing.length}):tr('agent-notes.importedJoined'));
  }
  const kb=(n:number)=>n<1024?`${n} B`:`${Math.max(1,Math.round(n/1024))} KB`;
  return <Sheet wide title={tr('agent-notes.importAnAgent')} onClose={onClose} actions={<><button type="button" onClick={onClose}>{tr('agent-notes.cancel')}</button>

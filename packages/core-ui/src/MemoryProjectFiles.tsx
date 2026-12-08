@@ -20,7 +20,7 @@ import { tr, trn } from './i18n';
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent ?? '');
 const mod = isMac ? '⌘' : 'Ctrl+';
-const finder = typeof navigator !== 'undefined' && /Win/.test(navigator.platform ?? '') ? 'Show in Explorer' : 'Show in Finder';
+const finder = () => (typeof navigator !== 'undefined' && /Win/.test(navigator.platform ?? '') ? tr('memory-project-files.showInExplorer') : tr('memory-project-files.showInFinder'));
 const fileName = (path: string) => path.split('/').pop() ?? path;
 
 function useStore<S>(c: { subscribe: (fn: () => void) => () => void; getSnapshot: () => S }): S {
@@ -37,7 +37,7 @@ export function StateChip({ state, off = false }: { state: FileState; off?: bool
 export function projectFilesMenu(c: ProjectFilesController, d: MemoryDesktopController, p: ProjectFiles): MenuItem[] {
   return [
     { label: tr('memory-project-files.writeTheFilesAgain'), icon: 'refresh', shortcut: `${mod}R`, disabled: !p.writeFiles, run: () => void c.rewrite(p.projectId) },
-    ...(p.folder && canRevealFolder() ? [{ label: finder, icon: 'open' as const, run: () => revealFolder(p.folder!) }] : []),
+    ...(p.folder && canRevealFolder() ? [{ label: finder(), icon: 'open' as const, run: () => revealFolder(p.folder!) }] : []),
     'sep',
     p.writeFiles ? { label: tr('memory-project-files.stopWritingFiles'), icon: 'close', run: () => void setWrite(c, d, p, false) }
       : { label: tr('memory-project-files.writeProjectFilesAgain'), icon: 'file', run: () => void setWrite(c, d, p, true) },
@@ -98,7 +98,7 @@ export function ProjectFilesInspector({ c, d, project, onMenu, client, onFileMen
       <p className="fine-print" title={p.folder ?? undefined}>{p.folder ? <span className="dk-path">{p.folder}</span> : <span>{tr('memory-project-files.noFolder')}</span>}<span>{p.files.length} {p.files.length === 1 ? 'file' : 'files'} {tr('memory-project-files.girruWrites')}</span></p></div>
       <span className="dk-toolbar-gap"/>
       <IconButton icon="refresh" label={tr('memory-project-files.writeTheFilesAgain')} shortcut={`${mod}R`} disabled={s.busy || !p.writeFiles} onClick={() => void c.rewrite(p.projectId)}/>
-      {p.folder && canRevealFolder() && <IconButton icon="open" label={finder} onClick={() => revealFolder(p.folder!)}/>}
+      {p.folder && canRevealFolder() && <IconButton icon="open" label={finder()} onClick={() => revealFolder(p.folder!)}/>}
       <IconButton icon="more" label={tr('memory-project-files.moreForThisProject')} onClick={e => onMenu(e, p)}/>
     </div>
     {p.state === 'folder_not_found' && <div className="dk-ask" role="alert"><p>{tr('memory-project-files.theFolderMovedOrThe')}</p>

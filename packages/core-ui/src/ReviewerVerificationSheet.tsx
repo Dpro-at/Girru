@@ -2,6 +2,8 @@ import {useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import type {SessionClient} from './session';
 import {ReviewerProofController,type ReviewerProofTarget} from './reviewer-proof-controller';
 import { tr } from './i18n';
+// The caller names the final action in English; the button shows it in the chosen language.
+const FINAL_LABEL={"Record decision":"settings.finalRecordDecision","Activate rule":"settings.finalActivateRule","Withdraw rule":"settings.finalWithdrawRule","Turn on":"settings.finalTurnOn","Turn off":"settings.finalTurnOff"} as const;
 export function ReviewerVerificationSheet({client,target,subject,finalLabel,onClose,onConfirm}:{client:SessionClient;target:ReviewerProofTarget;subject:string;finalLabel:'Record decision'|'Activate rule'|'Withdraw rule'|'Turn on'|'Turn off';onClose:()=>void;onConfirm:(receipt:string)=>void}){
  const controller=useMemo(()=>new ReviewerProofController(client,target),[client,target]);
  const state=useSyncExternalStore(controller.subscribe,controller.getSnapshot,controller.getSnapshot),dialog=useRef<HTMLDialogElement>(null),[code,setCode]=useState('');
@@ -17,7 +19,7 @@ export function ReviewerVerificationSheet({client,target,subject,finalLabel,onCl
   {state.phase==='verified'&&<p role="status">{tr('settings.verifiedConfirmThisReviewedDecision')}</p>}
   <div className="actions">
    {(state.phase==='code'||state.phase==='verifying')&&<button form="reviewer-verification-form" type="submit" className="primary" disabled={state.phase==='verifying'}>{tr('settings.verifyCode')}</button>}
-   {state.phase==='verified'&&<button type="button" className="primary" autoFocus onClick={()=>{const receipt=controller.takeReceipt();if(!receipt)return;dialog.current?.close();onConfirm(receipt);}}>{finalLabel}</button>}
+   {state.phase==='verified'&&<button type="button" className="primary" autoFocus onClick={()=>{const receipt=controller.takeReceipt();if(!receipt)return;dialog.current?.close();onConfirm(receipt);}}>{tr(FINAL_LABEL[finalLabel])}</button>}
    <button type="button" onClick={close}>{tr('settings.cancel')}</button>
   </div>
  </dialog>;

@@ -6,7 +6,7 @@ export type AppUpdateView={version:string;checkedAt:string|null;busy:null|'check
 type Bridge={state:()=>Promise<AppUpdateView|null>;check:()=>Promise<AppUpdateView|null>;install:()=>Promise<AppUpdateView|null>;openRelease:()=>Promise<null>;onState:(cb:(v:AppUpdateView)=>void)=>()=>void};
 /** The installed app's updater (desktop preload); absent in a browser or a dev run. */
 export const appUpdateBridge=():Bridge|null=>{const b=typeof window==='undefined'?undefined:(window as unknown as {dproApp?:{appUpdate?:Bridge}}).dproApp?.appUpdate;return b&&typeof b.state==='function'?b:null;};
-const BUSY:Record<string,string>={checking:'Looking for a new version…',downloading:'Downloading the new version…','backing-up':'Backing up your data…',installing:'Putting the new version in place…'};
+const BUSY:Record<string,string>={checking:'app.lookingForANewVersion',downloading:'app.downloadingTheNewVersion','backing-up':'app.backingUpYourData',installing:'app.puttingTheNewVersionInPlace'};
 const day=(at:string|null)=>at?new Date(at).toLocaleDateString(undefined,{month:'short',day:'numeric'}):'';
 /** "What is new": the release notes as short lines (no Markdown rendering, no links). */
 export const noteLines=(notes:string)=>notes.split('\n').map(l=>l.replace(/^[\s#*>-]+/,'').replace(/[*_`]/g,'').trim()).filter(Boolean).slice(0,8);
@@ -33,7 +33,7 @@ export function AppUpdateSettings({bridge}:{bridge:Bridge}){
   </div>
   {u&&noteLines(u.notes).length>0&&<div className="app-update-notes"><strong>{trn('app.whatIsNewIn', { version: u.version })}</strong><ul>{noteLines(u.notes).map((l,i)=><li key={i}>{l}</li>)}</ul></div>}
   {u&&!u.canInstall&&<p className="preference-note">{tr('app.thisComputerUpdatesFromThe')} <button type="button" className="link" onClick={()=>void bridge.openRelease()}>{tr('app.openTheReleasePage')}</button></p>}
-  {busy&&<p role="status" className="preference-note">{BUSY[busy]}</p>}
+  {busy&&<p role="status" className="preference-note">{tr(BUSY[busy])}</p>}
   {view.error&&<p role="alert" className="preference-note app-update-error"><UiIcon name="alert" size={13}/>{view.error}</p>}
   <p className="preference-note">{tr('app.girruLooksForANew')}</p>
  </section>;

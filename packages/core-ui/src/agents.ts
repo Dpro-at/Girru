@@ -3,6 +3,7 @@ import { createSuggestionAdapter, validatedDisplayName } from './naming';
 import type { NamingLanguage } from './naming';
 import type { SessionClient, WireResponse } from './session';
 import { orgFields, type Placed } from './org-contract.js';
+import { tr } from './i18n';
 
 export type AgentProfile = { role?: 'main' | 'manager' | 'specialist' | 'evaluator' | null; department?: string | null; description?: string; emoji?: string; isPrimary?: boolean; model?: string; provider?: string;
   /** AGENTS-ORG-01: the owner's choice (null: Girru places it), whose sub-agent it is, its manager in the chart and how it got there. */
@@ -91,8 +92,8 @@ export class AgentsController {
   #active() { return !this.#disposed && this.client.getSnapshot().phase === 'authenticated'; }
   #busy() { return ['listing', 'reading', 'saving', 'reconciling'].includes(this.#state.phase); }
   #fail(status?: number) {
-    if (status === 401 || status === 403) this.#publish({ agents: [], selected: undefined, draft: '', phase: 'denied', needsReview: false, unknown: false, refreshRequired: false, notice: 'Access denied. Read again after access is restored.' });
-    else this.#publish({ phase: 'error', notice: 'Read unavailable. No retry sent.' });
+    if (status === 401 || status === 403) this.#publish({ agents: [], selected: undefined, draft: '', phase: 'denied', needsReview: false, unknown: false, refreshRequired: false, notice: tr('agents-text.accessDeniedReadAgain') });
+    else this.#publish({ phase: 'error', notice: tr('agents-text.readUnavailable') });
   }
   dispose() { this.#disposed = true; this.#invalidate(); this.#unsubscribe(); this.#publish({ agents: [], selected: undefined, draft: '', owner: false, phase: 'denied', notice: undefined, needsReview: false, unknown: false, refreshRequired: false }); }
   async list() {
@@ -116,7 +117,7 @@ export class AgentsController {
       const a = publicAgent((r.body as { agent: unknown }).agent); if (a.id !== id) throw Error();
       const pending = this.#ledger.get(this.#key(id));
       this.#publish({ selected: a, draft: pending?.name ?? a.name ?? '', phase: pending ? 'unknown' : 'ready', unknown: !!pending,
-        notice: pending ? 'An earlier Save is unconfirmed. Explicitly reconcile before reviewing another Save.' : a.nameUnavailable ? 'Name unavailable. Rename and generation are disabled for this agent.' : undefined });
+        notice: pending ? tr('agents-text.earlierSaveUnconfirmed') : a.nameUnavailable ? tr('agents-text.nameUnavailableDisabled') : undefined });
     } catch { if (ticket === this.#ticket) this.#fail(); }
   }
   edit(draft: string) {
@@ -125,7 +126,7 @@ export class AgentsController {
   }
   cancel() {
     if (!this.#state.selected || this.#state.selected.nameUnavailable || this.#busy() || this.#state.unknown) return;
-    this.#invalidate(); this.#publish({ draft: this.#state.selected.name, phase: this.#state.needsReview ? 'review' : 'ready', notice: 'Draft cancelled. Cancel sent no write.' });
+    this.#invalidate(); this.#publish({ draft: this.#state.selected.name, phase: this.#state.needsReview ? 'review' : 'ready', notice: tr('agents-text.draftCancelled') });
   }
   async generate(language: NamingLanguage = 'en') {
     if (!this.#state.owner || !this.#state.selected || this.#state.selected.nameUnavailable || this.#busy() || this.#state.unknown) return;
@@ -134,11 +135,11 @@ export class AgentsController {
     const result = await suggest(language, this.#state.draft);
     if (ticket !== this.#ticket) return;
     if (!result.ok && (result.error === 'forbidden' || result.error === 'unauthenticated')) return this.#fail(result.error === 'forbidden' ? 403 : 401);
-    this.#publish(result.ok ? { draft: result.value.name, phase: this.#state.needsReview ? 'review' : 'ready', notice: 'Generated draft only; not reserved or saved.' } : { phase: 'error', notice: 'Suggestion unavailable. Nothing saved.' });
+    this.#publish(result.ok ? { draft: result.value.name, phase: this.#state.needsReview ? 'review' : 'ready', notice: tr('agents-text.generatedDraftOnly') } : { phase: 'error', notice: tr('agents-text.suggestionUnavailable') });
   }
   review() {
     if (!this.#state.selected || !this.#state.needsReview || this.#state.unknown || this.#state.refreshRequired || this.#busy()) return;
-    this.#publish({ needsReview: false, phase: 'ready', notice: 'Latest name and version reviewed. Save is a new deliberate request.' });
+    this.#publish({ needsReview: false, phase: 'ready', notice: tr('agents-text.latestReviewed') });
   }
   async save() {
     const a = this.#state.selected; const name = validatedDisplayName(this.#state.draft);
@@ -154,17 +155,17 @@ export class AgentsController {
         const current = publicAgent(b?.agent);
         if (current.id !== a.id || current.name !== name || current.version <= a.version) throw Error();
         this.#ledger.delete(key); this.#ack(current);
-        this.#publish({ draft: current.name ?? '', phase: 'saved', notice: 'Save response confirmed.', unknown: false }); return;
+        this.#publish({ draft: current.name ?? '', phase: 'saved', notice: tr('agents-text.saveConfirmed'), unknown: false }); return;
       }
       if (r.status === 409 && b?.code === 'version_conflict') {
         const current = publicAgent(b.agent); if (current.version <= a.version) throw Error();
         this.#ledger.delete(key); this.#ack(current);
-        this.#publish({ phase: 'review', needsReview: true, notice: 'Version conflict. Your draft is preserved. Review the latest acknowledged name and version before Save.' }); return;
+        this.#publish({ phase: 'review', needsReview: true, notice: tr('agents-text.versionConflict') }); return;
       }
       if ([400, 401, 403, 404, 409, 421, 429].includes(r.status)) {
         this.#ledger.delete(key);
-        if (r.status === 401 || r.status === 403) { this.#fail(r.status); if (b?.code === 'reserved_agent') this.#publish({ notice: 'Reserved agent access refused.' }); return; }
-        this.#publish({ phase: 'review', needsReview: true, notice: b?.code === 'name_taken' ? 'Name unavailable. Draft preserved. Read latest state before reviewing.' : b?.code === 'invalid_version' ? 'Version rejected. Read the latest state before reviewing again.' : 'Save refused. Draft preserved. Read latest state before reviewing.', unknown: false });
+        if (r.status === 401 || r.status === 403) { this.#fail(r.status); if (b?.code === 'reserved_agent') this.#publish({ notice: tr('agents-text.reservedRefused') }); return; }
+        this.#publish({ phase: 'review', needsReview: true, notice: b?.code === 'name_taken' ? tr('agents-text.nameTaken') : b?.code === 'invalid_version' ? tr('agents-text.versionRejected') : tr('agents-text.saveRefused'), unknown: false });
         // An explicit reconciliation read is required even when the error has no current agent.
         this.#publish({ refreshRequired: true }); return;
       }
@@ -172,100 +173,100 @@ export class AgentsController {
     } catch (error) {
       if (error instanceof SessionFailure && error.code === 'blocked') {
         if (this.#ledger.get(key) === attempt) this.#ledger.delete(key);
-        if (ticket === this.#ticket) this.#publish({ phase: 'ready', unknown: false, needsReview: false, refreshRequired: false, notice: 'Save refused before sending. Nothing was sent.' });
+        if (ticket === this.#ticket) this.#publish({ phase: 'ready', unknown: false, needsReview: false, refreshRequired: false, notice: tr('agents-text.saveRefusedBeforeSending') });
         return;
       }
-      if (ticket === this.#ticket) this.#publish({ phase: 'unknown', unknown: true, needsReview: true, notice: 'Save outcome unknown. No retry sent. Reconcile explicitly.' });
+      if (ticket === this.#ticket) this.#publish({ phase: 'unknown', unknown: true, needsReview: true, notice: tr('agents-text.saveOutcomeUnknown') });
     }
   }
   /** AG1 owner actions on one agent: one request each, then the team is read again. */
-  async setPrimary(id: string) { return this.#act(id, 'POST', `/api/agents/${id}/set-primary`, n => `${n} is now the main agent.`); }
-  async duplicate(id: string) { return this.#act(id, 'POST', `/api/agents/${id}/duplicate`, n => `A copy of ${n} joined the team.`); }
-  async remove(id: string) { return this.#act(id, 'DELETE', `/api/agents/${id}`, n => `${n} was removed.`); }
+  async setPrimary(id: string) { return this.#act(id, 'POST', `/api/agents/${id}/set-primary`, n => tr('agents-text.nowMain', { name: n })); }
+  async duplicate(id: string) { return this.#act(id, 'POST', `/api/agents/${id}/duplicate`, n => tr('agents-text.copyJoined', { name: n })); }
+  async remove(id: string) { return this.#act(id, 'DELETE', `/api/agents/${id}`, n => tr('agents-text.removed', { name: n })); }
   /**
    * OC2: who an agent reports to (null: Girru places it). One request, then the team is read again.
    * Returns the previous choice so the caller can offer Undo.
    */
   async setReportsTo(id: string, reportsTo: string | null): Promise<{ ok: boolean; notice: string; before?: string | null }> {
     const agent = this.#state.agents.find(a => a.id === id);
-    if (!this.#state.owner || !this.#active() || !validAgentId(id) || !agent || this.#busy() || (reportsTo !== null && !validAgentId(reportsTo))) return { ok: false, notice: 'Wait until the team has loaded, then try again.' };
+    if (!this.#state.owner || !this.#active() || !validAgentId(id) || !agent || this.#busy() || (reportsTo !== null && !validAgentId(reportsTo))) return { ok: false, notice: tr('agents-text.waitForTeam') };
     const target = reportsTo ? this.#state.agents.find(a => a.id === reportsTo) : undefined;
     try {
       const r = await this.client.request({ method: 'PUT', path: `/api/agents/${id}/reports-to`, body: { reportsTo, expectedVersion: agent.version } } as never);
       if (r.status !== 200) {
-        if (r.status === 401 || r.status === 403) { this.#fail(r.status); return { ok: false, notice: 'Access denied.' }; }
+        if (r.status === 401 || r.status === 403) { this.#fail(r.status); return { ok: false, notice: tr('agents-text.accessDenied') }; }
         const code = (r.body as { code?: string } | null)?.code;
-        const notice = code === 'circle' ? `${target?.name ?? 'That agent'} is under ${agent.name ?? 'this agent'}.` : code === 'main_fixed' ? 'The main agent always stays on top.'
-          : code === 'sub_agent' ? 'A sub-agent stays with the agent it belongs to.' : code === 'version_conflict' ? 'The team changed meanwhile. It was read again; try once more.' : 'Nothing was changed.';
+        const notice = code === 'circle' ? tr('agents-text.circle', { name: target?.name ?? tr('agents-text.thatAgentCap'), other: agent.name ?? tr('agents-text.thisAgent') }) : code === 'main_fixed' ? tr('agents-text.mainOnTop')
+          : code === 'sub_agent' ? tr('agents-text.subStays') : code === 'version_conflict' ? tr('agents-text.teamChanged') : tr('agents-text.nothingChanged');
         await this.list(); this.#publish({ notice }); return { ok: false, notice };
       }
-      const notice = reportsTo ? `${agent.name ?? 'The agent'} now reports to ${target?.name ?? 'that agent'}` : `Girru places ${agent.name ?? 'the agent'} again`;
+      const notice = reportsTo ? tr('agents-text.reportsTo', { name: agent.name ?? tr('agents-text.theAgentCap'), other: target?.name ?? tr('agents-text.thatAgent') }) : tr('agents-text.placesAgain', { name: agent.name ?? tr('agents-text.theAgent') });
       await this.list(); this.#publish({ notice });
       return { ok: true, notice, before: agent.placed === 'set' ? agent.reportsTo ?? null : null };
     } catch (error) {
       const blocked = error instanceof SessionFailure && error.code === 'blocked';
       if (!blocked) await this.list();
-      const notice = blocked ? 'Nothing was sent.' : 'The result is unknown. The team is read again.';
+      const notice = blocked ? tr('agents-text.nothingSent') : tr('agents-text.resultUnknown');
       this.#publish({ notice }); return { ok: false, notice };
     }
   }
   /** Chart › By department: move one agent to a department (null: none). Returns the old one for Undo. */
   async setDepartment(id: string, department: string | null): Promise<{ ok: boolean; notice: string; before?: string | null }> {
     const agent = this.#state.agents.find(a => a.id === id);
-    if (!this.#state.owner || !this.#active() || !agent || this.#busy() || (department !== null && !/^[a-z0-9][a-z0-9 _-]{0,63}$/.test(department))) return { ok: false, notice: 'Wait until the team has loaded, then try again.' };
-    const label = department ? department[0].toUpperCase() + department.slice(1) : 'No department';
+    if (!this.#state.owner || !this.#active() || !agent || this.#busy() || (department !== null && !/^[a-z0-9][a-z0-9 _-]{0,63}$/.test(department))) return { ok: false, notice: tr('agents-text.waitForTeam') };
+    const label = department ? department[0].toUpperCase() + department.slice(1) : tr('agents-text.noDepartment');
     try {
       const path = `/api/agents/${id}`;
       const r = agentResponse(path, await this.client.request({ method: 'PUT', path, body: { expectedVersion: agent.version, department } }));
       if (r.status !== 200) {
-        if (r.status === 401 || r.status === 403) { this.#fail(r.status); return { ok: false, notice: 'Access denied.' }; }
-        const notice = r.status === 409 ? 'The team changed meanwhile. It was read again; try once more.' : 'Nothing was changed.';
+        if (r.status === 401 || r.status === 403) { this.#fail(r.status); return { ok: false, notice: tr('agents-text.accessDenied') }; }
+        const notice = r.status === 409 ? tr('agents-text.teamChanged') : tr('agents-text.nothingChanged');
         await this.list(); this.#publish({ notice }); return { ok: false, notice };
       }
-      const notice = `${agent.name ?? 'The agent'} moved to ${label}`;
+      const notice = tr('agents-text.movedTo', { name: agent.name ?? tr('agents-text.theAgentCap'), department: label });
       await this.list(); this.#publish({ notice });
       return { ok: true, notice, before: agent.department ?? null };
     } catch (error) {
       const blocked = error instanceof SessionFailure && error.code === 'blocked';
       if (!blocked) await this.list();
-      const notice = blocked ? 'Nothing was sent.' : 'The result is unknown. The team is read again.';
+      const notice = blocked ? tr('agents-text.nothingSent') : tr('agents-text.resultUnknown');
       this.#publish({ notice }); return { ok: false, notice };
     }
   }
   /** SA1: add a sub-agent to `parent`. */
   async addSubAgent(parent: string, body: { name?: string; startsAs: 'copy' | 'specialty' | 'empty'; specialtyId?: string; description?: string; tools: string[]; model?: string; provider?: string }): Promise<{ ok: boolean; notice: string; id?: string }> {
-    if (!this.#state.owner || !this.#active() || !validAgentId(parent)) return { ok: false, notice: 'Only the owner adds sub-agents.' };
+    if (!this.#state.owner || !this.#active() || !validAgentId(parent)) return { ok: false, notice: tr('agents-text.onlyOwnerAddsSubs') };
     try {
       const r = await this.client.request({ method: 'POST', path: `/api/agents/${parent}/sub-agents`, body } as never);
       const b = r.body as { agent?: { id: string; name?: string | null }; code?: string; error?: string } | null;
       if (r.status !== 201 || !b?.agent) {
-        if (r.status === 401 || r.status === 403) return { ok: false, notice: 'Only the owner adds sub-agents.' };
-        const notice = b?.code === 'invalid_tools' ? (b.error ?? 'A sub-agent only gets tools its agent has.') : b?.code === 'one_level' ? 'A sub-agent cannot have sub-agents of its own.' : b?.code === 'not_found' ? 'That agent or specialty no longer exists.' : 'The sub-agent was not added.';
+        if (r.status === 401 || r.status === 403) return { ok: false, notice: tr('agents-text.onlyOwnerAddsSubs') };
+        const notice = b?.code === 'invalid_tools' ? (b.error ?? tr('agents-text.subOnlyParentTools')) : b?.code === 'one_level' ? tr('agents-text.subOneLevel') : b?.code === 'not_found' ? tr('agents-text.agentOrSpecialtyGone') : tr('agents-text.subNotAdded');
         return { ok: false, notice };
       }
       await this.list();
-      return { ok: true, notice: `${b.agent.name ?? 'The sub-agent'} joined as a sub-agent`, id: b.agent.id };
+      return { ok: true, notice: tr('agents-text.subJoined', { name: b.agent.name ?? tr('agents-text.theSubAgent') }), id: b.agent.id };
     } catch (error) {
-      return { ok: false, notice: error instanceof SessionFailure && error.code === 'blocked' ? 'Nothing was sent.' : 'The result is unknown. Read the team again before trying once more.' };
+      return { ok: false, notice: error instanceof SessionFailure && error.code === 'blocked' ? tr('agents-text.nothingSent') : tr('agents-text.resultUnknownReadTeam') };
     }
   }
   async #act(id: string, method: 'POST' | 'DELETE', path: string, done: (name: string) => string): Promise<{ ok: boolean; notice: string; id?: string }> {
-    const agent = this.#state.agents.find(a => a.id === id) ?? (this.#state.selected?.id === id ? this.#state.selected : undefined); const name = agent?.name ?? 'The agent';
-    if (!this.#state.owner || !this.#active() || !validAgentId(id) || this.#busy()) return { ok: false, notice: 'Wait until the team has loaded, then try again.' };
-    if (method === 'DELETE' && agent?.isPrimary && this.#state.agents.length > 1) return { ok: false, notice: 'Make another agent the main agent first.' };
+    const agent = this.#state.agents.find(a => a.id === id) ?? (this.#state.selected?.id === id ? this.#state.selected : undefined); const name = agent?.name ?? tr('agents-text.theAgentCap');
+    if (!this.#state.owner || !this.#active() || !validAgentId(id) || this.#busy()) return { ok: false, notice: tr('agents-text.waitForTeam') };
+    if (method === 'DELETE' && agent?.isPrimary && this.#state.agents.length > 1) return { ok: false, notice: tr('agents-text.makeAnotherMainFirst') };
     try {
       const r = await this.client.request({ method, path } as never);
       const b = r.body as { agent?: { id?: string } } | null;
       if (r.status !== 200 && r.status !== 201) {
-        if (r.status === 401 || r.status === 403) { this.#fail(r.status); return { ok: false, notice: 'Access denied.' }; }
-        const notice = r.status === 404 ? 'This agent no longer exists.' : method === 'DELETE' ? `${name} was not removed.` : 'Nothing was changed. Try again.';
+        if (r.status === 401 || r.status === 403) { this.#fail(r.status); return { ok: false, notice: tr('agents-text.accessDenied') }; }
+        const notice = r.status === 404 ? tr('agents-text.agentGone') : method === 'DELETE' ? tr('agents-text.notRemoved', { name }) : tr('agents-text.nothingChangedTryAgain');
         this.#publish({ notice }); return { ok: false, notice };
       }
       const notice = done(name);
       await this.list(); this.#publish({ notice });
       return { ok: true, notice, ...(b?.agent?.id ? { id: b.agent.id } : {}) };
     } catch (error) {
-      const notice = error instanceof SessionFailure && error.code === 'blocked' ? 'Nothing was sent.' : 'The result is unknown. The team is read again.';
+      const notice = error instanceof SessionFailure && error.code === 'blocked' ? tr('agents-text.nothingSent') : tr('agents-text.resultUnknown');
       if (!(error instanceof SessionFailure && error.code === 'blocked')) await this.list();
       this.#publish({ notice }); return { ok: false, notice };
     }
@@ -280,15 +281,15 @@ export class AgentsController {
       if (ticket !== this.#ticket) return;
       if (r.status === 404) {
         this.#ledger.delete(key);
-        this.#publish({ agents: Object.freeze(this.#state.agents.filter(x => x.id !== a.id)), selected: undefined, draft: '', phase: 'idle', unknown: false, refreshRequired: false, needsReview: false, notice: 'Agent no longer exists. GET cannot establish the earlier Save outcome.' });
+        this.#publish({ agents: Object.freeze(this.#state.agents.filter(x => x.id !== a.id)), selected: undefined, draft: '', phase: 'idle', unknown: false, refreshRequired: false, needsReview: false, notice: tr('agents-text.agentGoneReconcile') });
         return;
       }
       if (r.status !== 200) { if (r.status === 401 || r.status === 403) this.#fail(r.status); else throw Error(); return; }
       const current = publicAgent((r.body as { agent: unknown }).agent); if (current.id !== a.id || current.version < a.version) throw Error();
       this.#ack(current); this.#ledger.delete(key);
       this.#publish({ phase: 'review', unknown: false, refreshRequired: false, needsReview: true, notice: attempt
-        ? (current.name === attempt.name ? 'Current name matches the attempted name. GET does not prove the same operation committed. Review the fresh version; no retry sent.' : 'Current name differs. The request may not have committed or may have been overwritten. Review the fresh version; no retry sent.')
-        : 'Latest state read after refusal. Review the name, version and draft before another Save.' });
-    } catch { if (ticket === this.#ticket) this.#publish({ phase: this.#state.unknown ? 'unknown' : 'review', notice: 'Reconciliation unavailable. No write retried.' }); }
+        ? (current.name === attempt.name ? tr('agents-text.nameMatches') : tr('agents-text.nameDiffers'))
+        : tr('agents-text.latestAfterRefusal') });
+    } catch { if (ticket === this.#ticket) this.#publish({ phase: this.#state.unknown ? 'unknown' : 'review', notice: tr('agents-text.reconcileUnavailable') }); }
   }
 }

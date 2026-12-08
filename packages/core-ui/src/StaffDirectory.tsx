@@ -76,12 +76,12 @@ export function StaffDirectory({controller,department,query='',notice,hired,onOp
  /** OC2: change who an agent reports to, with Undo (the notice and ⌘Z). */
  async function moveUnder(id:string,target:string|null){
   if(busy)return;setBusy(true);const r=await controller.setReportsTo(id,target);setBusy(false);
-  if(r.ok)say(r.notice,async()=>{const back=await controller.setReportsTo(id,r.before??null);setToast({id:Date.now(),text:back.ok?'Change undone':back.notice,undo:false});});else say(r.notice);
+  if(r.ok)say(r.notice,async()=>{const back=await controller.setReportsTo(id,r.before??null);setToast({id:Date.now(),text:back.ok?tr('staff-directory.changeUndone'):back.notice,undo:false});});else say(r.notice);
  }
  /** Chart › By department: move to another department, with Undo. */
  async function moveToDepartment(id:string,department:string|null){
   if(busy)return;setBusy(true);const r=await controller.setDepartment(id,department);setBusy(false);
-  if(r.ok)say(r.notice,async()=>{const back=await controller.setDepartment(id,r.before??null);setToast({id:Date.now(),text:back.ok?'Change undone':back.notice,undo:false});});else say(r.notice);
+  if(r.ok)say(r.notice,async()=>{const back=await controller.setDepartment(id,r.before??null);setToast({id:Date.now(),text:back.ok?tr('staff-directory.changeUndone'):back.notice,undo:false});});else say(r.notice);
  }
  // ⌘Z undoes the last move while the staff page is shown (not inside a text field or sheet).
  useEffect(()=>{const on=(e:KeyboardEvent)=>{const t=e.target as HTMLElement|null;if(!(e.metaKey||e.ctrlKey)||e.shiftKey||e.key.toLowerCase()!=='z'||!undo.current||!page.current?.offsetParent)return;if(t&&(t.closest('textarea,[contenteditable="true"],dialog')||(t instanceof HTMLInputElement&&!['radio','checkbox','button'].includes(t.type))))return;e.preventDefault();runUndo();};window.addEventListener('keydown',on);return()=>window.removeEventListener('keydown',on);},[]);
@@ -117,7 +117,7 @@ export function StaffDirectory({controller,department,query='',notice,hired,onOp
   if((e.key==='Delete'||e.key==='Backspace')&&owner){e.preventDefault();setRemoving(a);}
  }
  function move(e:ReactKeyboardEvent){if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return;e.preventDefault();const at=shown.findIndex(a=>a.id===selected),n=e.key==='Home'?0:e.key==='End'?shown.length-1:Math.max(0,Math.min(shown.length-1,at+(e.key==='ArrowDown'?1:-1)));if(shown[n]){select(shown[n].id);rows.current?.querySelectorAll<HTMLButtonElement>('[role=option]')[n]?.focus();}}
- const title=department==='all'?'All staff':department==='main'?'Main agent':departmentName(department==='none'?null:department);
+ const title=department==='all'?tr('staff-directory.allStaff'):department==='main'?tr('staff-directory.mainAgent'):departmentName(department==='none'?null:department);
  return <section ref={page} className="ag-staff" aria-label={tr('staff-directory.staffDirectory')} onKeyDown={key}>
  <div className="ag-list-pane">
   <header className="ag-toolbar"><h2>{title}</h2>
@@ -148,7 +148,7 @@ export function StaffDirectory({controller,department,query='',notice,hired,onOp
  {removing&&<Sheet title={tr('staff-directory.remove', { value: String(removing.name??'this agent') })} onClose={()=>setRemoving(null)} actions={<><button type="button" onClick={()=>setRemoving(null)}>{tr('staff-directory.cancel')}</button><button type="button" className="primary ag-danger" disabled={busy||!!removing.isPrimary&&s.agents.length>1} onClick={()=>{const a=removing;setRemoving(null);void act('remove',a);}}>{tr('staff-directory.remove2')}</button></>}>
   <p>{removing.isPrimary&&s.agents.length>1?tr('staff-directory.thisIsTheMainAgent'):tr('staff-directory.itLeavesTheTeamFor')}</p>
   {!removing.isPrimary&&<RemoveEffects agent={removing} agents={s.agents}/>}</Sheet>}
- {addingTo&&controller.client&&<AddSubAgentSheet client={controller.client} agents={controller} parent={addingTo} onClose={()=>setAddingTo(null)} onAdded={(id,text)=>{setAddingTo(null);setSelected(id);say(text,async()=>{const r=await controller.remove(id);setToast({id:Date.now(),text:r.ok?'Change undone':r.notice,undo:false});});}}/>}
+ {addingTo&&controller.client&&<AddSubAgentSheet client={controller.client} agents={controller} parent={addingTo} onClose={()=>setAddingTo(null)} onAdded={(id,text)=>{setAddingTo(null);setSelected(id);say(text,async()=>{const r=await controller.remove(id);setToast({id:Date.now(),text:r.ok?tr('staff-directory.changeUndone'):r.notice,undo:false});});}}/>}
  <Notice toast={toast} onUndo={runUndo} onDone={id=>setToast(t=>t?.id===id?null:t)}/>
  </section>;
 }
@@ -156,7 +156,7 @@ export function StaffDirectory({controller,department,query='',notice,hired,onOp
 /** What removing an agent does to the chart (said in the one question before it goes). */
 function RemoveEffects({agent,agents}:{agent:PublicAgent;agents:readonly PublicAgent[]}){
  const people=agents.filter(a=>a.manager===agent.id&&a.placed!=='sub'),subs=agents.filter(a=>a.subAgentOf===agent.id);
- const up=agents.find(a=>a.id===agent.manager)?.name??'its manager';
+ const up=agents.find(a=>a.id===agent.manager)?.name??tr('staff-directory.itsManager');
  if(!people.length&&!subs.length)return null;
  return <ul className="oc-effects">{people.length>0&&<li>{people.length===1?tr('staff-directory.nameMoves', { name: String(people[0].name??tr('staff-directory.oneAgentName')) }):tr('staff-directory.agentsMove', { length: String(people.length) })} {trn('staff-directory.upTo', { up: up })}</li>}{subs.length>0&&<li>{tr('staff-directory.itsSubAgent')}{subs.length>1?'s':''} {subs.map(x=>x.name??'helper').join(', ')} {subs.length>1?'are':'is'} {tr('staff-directory.removedWithIt')}</li>}</ul>;
 }
@@ -179,11 +179,11 @@ function Inspector({controller,agent,owner,onOpen,onChat,onMenu,onClose,picking,
  const all=useSyncExternalStore(controller.subscribe,controller.getSnapshot,controller.getSnapshot).agents;
  const manager=all.find(a=>a.id===agent.manager),subs=all.filter(a=>a.subAgentOf===agent.id),movableHere=owner&&(agent.placed==='set'||agent.placed==='auto');
  const rows:{icon:UiIconName;title:string;text:string;section:CardTab}[]=facts?[
-  {icon:'smile',title:tr('staff-directory.personality'),text:facts.personality?`${facts.personality.name} · ${facts.personality.linked?'follows library changes':'its own copy'}`:'Its own settings',section:'persona'},
-  {icon:'layers',title:tr('staff-directory.specialties'),text:facts.specialties.map(x=>x.name).join(' · ')||'No specialty yet',section:'skills'},
-  {icon:'star',title:tr('staff-directory.skills'),text:facts.inherited+facts.extra?`${facts.inherited} from its specialties · ${facts.extra} extra`:'No skills yet',section:'skills'},
+  {icon:'smile',title:tr('staff-directory.personality'),text:facts.personality?`${facts.personality.name} · ${facts.personality.linked?tr('staff-directory.followsLibraryChanges'):tr('staff-directory.itsOwnCopy')}`:tr('staff-directory.itsOwnSettings'),section:'persona'},
+  {icon:'layers',title:tr('staff-directory.specialties'),text:facts.specialties.map(x=>x.name).join(' · ')||tr('staff-directory.noSpecialtyYet'),section:'skills'},
+  {icon:'star',title:tr('staff-directory.skills'),text:facts.inherited+facts.extra?tr('staff-directory.skillsFromSpecialtiesExtra',{inherited:facts.inherited,extra:facts.extra}):tr('staff-directory.noSkillsYet'),section:'skills'},
   {icon:'lock',title:tr('staff-directory.permissions'),text:permissionLine(facts.modes),section:'permissions'},
-  {icon:'cpu',title:tr('staff-directory.answersWith'),text:agent.model?`${modelDisplayName(agent.model)}${agent.provider==='claude'?(modelDisplayName(agent.model).startsWith('Claude')?'':' · Claude'):' · on this computer'}`:'The default model',section:'profile'},
+  {icon:'cpu',title:tr('staff-directory.answersWith'),text:agent.model?`${modelDisplayName(agent.model)}${agent.provider==='claude'?(modelDisplayName(agent.model).startsWith('Claude')?'':' · Claude'):` · ${tr('staff-directory.onThisComputer')}`}`:tr('staff-directory.theDefaultModel'),section:'profile'},
  ]:[];
  return <div className="ag-insp">
   <div className="ag-insp-head"><span className="ag-insp-back"><IconButton icon="arrow-left" label={tr('staff-directory.backToTheList')} onClick={onClose}/></span><Avatar agentId={agent.id} live name={agent.name??'?'} size={72}/><span><b><bdi>{agent.name??tr('staff-directory.agent')}</bdi></b><small>{roleWord(agent.role)} · {departmentName(agent.department)}</small></span></div>

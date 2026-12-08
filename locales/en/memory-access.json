@@ -63,5 +63,21 @@
   "anAgentNeverGetsMore": "An agent never gets more than the agent that delegated to it.",
   "anAgentNeverGetsMore2": "An agent never gets more than its own permissions and role template.",
   "everyChangeIsInThe": "Every change is in the audit log.",
-  "applyTo": "Apply to {n}"
+  "applyTo": "Apply to {n}",
+  "colProjectMemories": "Project memories",
+  "colAboutYou": "About you",
+  "colLessons": "Lessons",
+  "colPeople": "People",
+  "colTasks": "Tasks",
+  "colCompanyFacts": "Company facts",
+  "colDepartmentFacts": "Department facts",
+  "companyDefaultName": "Company default",
+  "allNAgents": "all {n} agents",
+  "allAgents": "all agents",
+  "nProjects": "{n} projects",
+  "thisProjectReadBy": "this project · read by {n} agents",
+  "thisProject": "this project",
+  "everywhereSuffix": " (everywhere)",
+  "countOfTotal": "{count} of {total}",
+  "whyProjects": "Why (projects): {why}"
 }
