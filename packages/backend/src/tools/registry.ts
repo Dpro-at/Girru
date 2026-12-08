@@ -5,7 +5,7 @@ import {computerTaskAcceptTool} from '../devices/tool.js';
 import {consumeComputerTicket,bindComputerApproval} from '../devices/approval.js';
 import {consumeControlTicket,bindControlCommand} from './control-command.js';
 import {workspaceControlApplyTool,isWorkspaceControlTool} from './tasks/workspace-control.js';
-import {isTeamAdminTool,mainAdminEligible,bindOwnerCommand,TEAM_ADMIN_WRITES} from './tasks/team-admin-authority.js';
+import {isTeamAdminTool,mainAdminEligible,bindOwnerCommand,TEAM_ADMIN_WRITES,TEAM_ADMIN_OTHER} from './tasks/team-admin-authority.js';
 import {selectedMemoryExecution} from '../memory/encryption/execution-context.js';
 import {redactSelectedMemoryToolResult} from '../memory/encryption/tool-result.js';
 /**
@@ -250,7 +250,8 @@ export class ToolsRegistry {
     if (!ownRules && (chatMode === 'ask' || chatMode === 'plan' || (chatMode === 'accept_edits' && !isFileEdit(tool))) && changesSomething(tool)) category = category ?? modeCategory ?? 'other';
     // CHAT-LIVE-01 (LW6): "Auto" changes the chat folder's real files only after the owner allows it (the mode text promises it).
     if (chatMode !== 'accept_edits' && chatFolderFile(tool, this.context)) category = category ?? modeCategory ?? 'other';
-    if(isTeamAdminTool(tool)&&TEAM_ADMIN_WRITES.has(toolName))category='settings';
+    // TEAM-CONTROL-01: permissions, MCP and delete keep 'other' so no permission mode lifts them.
+    if(isTeamAdminTool(tool)&&TEAM_ADMIN_WRITES.has(toolName))category=TEAM_ADMIN_OTHER.has(toolName)?'other':'settings';
     let computerCapability:ReturnType<typeof consumeComputerTicket>=null;
     let approvalConsumed=!!controlCapability;
     if(category&&!approvalConsumed&&(reviewerRequired||!isConfinedChannelReply(policy,toolName))){if(isWorkspaceControlTool(tool)){controlCapability=consumeControlTicket(options.approvalTicket,toolName);approvalConsumed=!!controlCapability;}else if((tool===computerTaskAcceptTool||tool===computerSyncApplyTool)){computerCapability=consumeComputerTicket(options.approvalTicket,toolName);approvalConsumed=!!computerCapability;}else approvalConsumed=consumeApprovalTicket(options.approvalTicket,toolName);}

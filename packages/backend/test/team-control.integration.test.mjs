@@ -146,3 +146,16 @@ test('a launch line with hidden parts is turned on only by the owner, on the MCP
   assert.match(out.error, /^owner_page_required/);
   if (before === undefined) delete process.env.AGENT_EXEC_TOOLS; else process.env.AGENT_EXEC_TOOLS = before;
 });
+
+test('a new chat with no saved agent (the default, primary agent) still gets the team tools', async () => {
+  const plain = await createConversation(owner, { title: 'Default agent chat' });
+  const row = await q.one('SELECT agent_id FROM chat_sessions WHERE id=?', plain.id);
+  if (row.agent_id !== null) await q.run('UPDATE chat_sessions SET agent_id=NULL WHERE id=?', plain.id);
+  const reg = await createAgentToolsRegistry({ ...scope, sessionId: plain.id });
+  assert.ok(reg.getAll().some((t) => t.name === 'team_admin_read'), 'listed for the main agent');
+  const out = await reg.execute('team_admin_read', { action: 'team_view' });
+  assert.equal(out.error, undefined, JSON.stringify(out));
+  // Another agent in the same chat is not the main agent.
+  const other = await createAgentToolsRegistry({ ...scope, sessionId: plain.id, agentId: worker.id });
+  assert.ok(!other.getAll().some((t) => t.name === 'team_admin_read'));
+});

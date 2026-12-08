@@ -4,6 +4,8 @@ import {userActor,type Actor} from '../../repositories/actor.js';
 
 export const TEAM_ADMIN_READ='team_admin_read';
 export const TEAM_ADMIN_WRITES=new Set(['device_task_request','device_sync_request','team_control_apply','report_publish','specialty_apply','team_agent_create','team_agent_update','team_personality_apply','team_specialty_apply','team_access_apply','team_mcp_apply','team_department_apply','team_agent_delete']);
+/** TEAM-CONTROL-01: permissions, MCP and delete always wait for the owner ('other': no permission mode lifts them). */
+export const TEAM_ADMIN_OTHER=new Set(['team_access_apply','team_mcp_apply','team_agent_delete']);
 export const isTeamAdminName=(name:string)=>name===TEAM_ADMIN_READ||name==='device_status'||TEAM_ADMIN_WRITES.has(name);
 export const isTeamAdminTool=(tool:Tool)=>!tool.extensionId&&!tool.mcp&&isTeamAdminName(tool.name);
 /** Model parameters never participate in determining administrative authority. */
@@ -11,8 +13,9 @@ export function eligibleContext(c:ToolExecutionContext){return !!c.userId&&!!c.a
 export function* mainAdminStep(c:ToolExecutionContext):Step<boolean>{
  if(!eligibleContext(c))return false;
  const row=yield* one<{role:string;is_primary:number;parent_agent_id:string|null;agent_id:string|null;archived_at:string|null}>(
-  'SELECT u.role,a.is_primary,p.parent_agent_id,s.agent_id,s.archived_at FROM users u JOIN chat_sessions s ON s.user_id=u.id JOIN agents_config a ON a.id=s.agent_id LEFT JOIN agent_grant_profiles p ON p.agent_id=a.id WHERE u.id=? AND s.id=? AND a.id=?',c.userId!,c.sessionId!,c.agentId!);
- return row?.role==='owner'&&row.is_primary===1&&!row.parent_agent_id&&!row.archived_at&&row.agent_id===c.agentId;
+  'SELECT u.role,a.is_primary,p.parent_agent_id,s.agent_id,s.archived_at FROM users u JOIN chat_sessions s ON s.user_id=u.id JOIN agents_config a ON a.id=? LEFT JOIN agent_grant_profiles p ON p.agent_id=a.id WHERE u.id=? AND s.id=?',c.agentId!,c.userId!,c.sessionId!);
+ // A chat with no saved agent talks to the primary agent (the default), so it counts as the primary agent's own chat.
+ return row?.role==='owner'&&row.is_primary===1&&!row.parent_agent_id&&!row.archived_at&&(row.agent_id===c.agentId||row.agent_id===null);
 }
 export async function mainAdminEligible(c:ToolExecutionContext){try{return await sql().read(mainAdminStep(c));}catch{return false;}}
 export function mainAdminEligibleSync(c:ToolExecutionContext){try{return sqliteSync(mainAdminStep(c));}catch{return false;}}
