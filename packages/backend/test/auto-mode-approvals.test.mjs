@@ -26,11 +26,11 @@ const tools = [
   fixture('plan_steps'), fixture('team_list'), fixture('memory_search'),
   fixture('session_start', { requiresApproval: true }), fixture('team_delegate', { requiresApproval: true }), fixture('memory_move'),
   fixture('slack_send'), fixture('memory_forget'), fixture('trading_execute'), fixture('skill_install'), fixture('credentials_save'),
-  fixture('girru_update_install'), fixture('run_command_owner'), fixture('chat_add_folder'),
+  fixture('girru_update_install'), fixture('run_command_owner'), fixture('chat_add_folder'), fixture('memory_privacy_decide', { requiresApproval: true }), fixture('memory_question_forget', { requiresApproval: true }),
   fixture('fixture_mcp_write', { mcp: {}, requiresApproval: true }), fixture('fixture_exec', { execClass: true }), fixture('web_fetch'),
 ];
 const SILENT = ['board_my_cards', 'board_comment', 'board_move', 'board_checklist', 'board_task_update', 'plan_steps', 'team_list', 'memory_search', 'session_start', 'team_delegate', 'memory_move'];
-const HARD = ['slack_send', 'memory_forget', 'trading_execute', 'skill_install', 'credentials_save', 'girru_update_install', 'run_command_owner', 'chat_add_folder', 'fixture_mcp_write', 'fixture_exec'];
+const HARD = ['slack_send', 'memory_forget', 'trading_execute', 'skill_install', 'credentials_save', 'girru_update_install', 'run_command_owner', 'chat_add_folder', 'memory_privacy_decide', 'memory_question_forget', 'fixture_mcp_write', 'fixture_exec'];
 
 // The default rules: browser and network run, the risky categories ask.
 const permissions = legacyPermissions('auto-agent');

@@ -376,7 +376,8 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
     ...(writer ? { ownNames: [team.get(writer) ?? writer, writer, ...(writer === (c.agentId ?? configured?.id) ? ['Main agent'] : [])] } : {}),
     onFinished: async status=>{await t.onFinished?.(status);await continueDecidedReportApprovals(t.userId,c.id);await sessionRunFinished(c.id,t.runId,status);
       // AUTO-CONTINUE-01: the owner's own chat (not a participant or a report run) goes on with its open plan.
-      if(!t.participantReply&&!t.ownModel&&!t.onFinished)await continueOpenPlan(t.userId,t.role,c.id,t.runId,status).catch(()=>null);},
+      // Only the owner's own chat turn continues by itself: a turn with its own start gate or fence (MCP, another computer, a report) never does.
+      if(!t.participantReply&&!t.ownModel&&!t.onFinished&&!t.canStart&&!t.effectFence)await continueOpenPlan(t.userId,t.role,c.id,t.runId,status).catch(()=>null);},
     // A failed checkpoint leaves the outcome unknown: close the row as interrupted (later turns ask before every tool).
     onUnstored: async () => { await recoverStaleRun(b.runId); },
     onPersisted: async status => {
