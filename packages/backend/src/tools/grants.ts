@@ -272,6 +272,20 @@ function* writeGrantRows(agentId: string, entries: Array<{ tool: string; scopes:
  */
 function* ensureGrantProfileStep(agentId: string, available: Available): Step<ProfileRow | undefined> {
   if (!(yield* agentExists(agentId))) return undefined;
+  // A tool added to the default set later reaches every agent whose grants the system set and the owner never edited.
+  const seeded = yield* readProfile(agentId);
+  if (seeded && (seeded.source === 'legacy' || seeded.source === 'default')) {
+    const have = new Set((yield* all<{ tool_name: string }>('SELECT tool_name FROM agent_tool_grants WHERE agent_id = ?', agentId)).map((r) => r.tool_name));
+    const missing = DEFAULT_AGENT_TOOLS.filter((t) => !have.has(t));
+    if (!missing.length) return seeded;
+    yield* atomic(function* () {
+      const now = yield* readProfile(agentId);
+      if (!now || (now.source !== 'legacy' && now.source !== 'default')) return;
+      const again = new Set((yield* all<{ tool_name: string }>('SELECT tool_name FROM agent_tool_grants WHERE agent_id = ?', agentId)).map((r) => r.tool_name));
+      for (const tool of DEFAULT_AGENT_TOOLS) if (!again.has(tool)) yield* run('INSERT INTO agent_tool_grants (agent_id, tool_name, scopes, granted_by) VALUES (?, ?, NULL, ?)', agentId, tool, 'system:default-update');
+    });
+    return yield* readProfile(agentId);
+  }
   return yield* atomic(function* () {
     const d = yield* dialect();
     if (!(yield* agentExists(agentId, true))) return undefined;
