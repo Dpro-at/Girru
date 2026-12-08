@@ -43,13 +43,13 @@ test('the gallery lists valid manifests only, in the reader’s language, standa
   const mira = all.find(a => a.id === 'mira');
   assert.equal(mira.usable, true);
   assert.deepEqual(mira.expressions, [{ id: 'smile', label: 'Smile', talk: true }]);
-  assert.equal(all.find(a => a.id === 'cole').usable, false);
+  assert.equal(all.find(a => a.id === 'cole').usable, true); // AV17: 3D items are usable (when the model is there)
   assert.equal((await lib.listLibrary('ar')).find(a => a.id === 'mira').expressions[0].label, 'ابتسامة');
   assert.equal((await lib.libraryCover('mira')).type, 'image/png');
   await assert.rejects(lib.libraryCover('../etc'), { code: 'invalid_avatar' });
 });
 
-test('using a library avatar adds a layer version with its expressions and info; 3D is not usable yet', async () => {
+test('using a library avatar adds a layer version with its expressions and info; a 3D item needs its model', async () => {
   const r = await lib.useLibraryAvatar('agent-a', 'mira');
   assert.equal(r.previous, null);
   assert.equal(r.version.kind, 'layers');
@@ -59,7 +59,7 @@ test('using a library avatar adds a layer version with its expressions and info;
   assert.equal(r.version.info.gender, 'girl');
   assert.deepEqual(av.expressionsOf(r.version.parts), [{ id: 'smile', talk: true }]);
   assert.equal((await av.avatarStatus('agent-a')).current.info.name, 'MIRA');
-  await assert.rejects(lib.useLibraryAvatar('agent-a', 'cole'), { code: 'not_usable_yet' });
+  await assert.rejects(lib.useLibraryAvatar('agent-a', 'cole'), { code: 'no_model' });
   await assert.rejects(lib.useLibraryAvatar('agent-a', 'nobody'), { code: 'no_avatar' });
 });
 
@@ -82,6 +82,36 @@ test('a random avatar goes only to an agent that never had one', async () => {
   const again = await lib.giveRandomAvatar('agent-b', undefined, () => 0);
   assert.equal(again.given, false);
   assert.equal((await lib.giveRandomAvatar('agent-c', 'boy')).given, false); // the only boy is 3D
+});
+
+test('AV17: uploads land in the library (Yours), 3D models and GenVR bodies are used like 2D ones', async () => {
+  const GLB = Buffer.alloc(32); GLB.write('glTF', 0); GLB.writeUInt32LE(2, 4); GLB.writeUInt32LE(32, 8);
+  const model = await lib.importToLibrary({ kind: 'model', name: 'Office me.glb', data: GLB.toString('base64') });
+  assert.match(model.id, /^own-[a-f0-9]{10}$/);
+  assert.equal(model.own, true); assert.equal(model.type, '3d'); assert.equal(model.format, 'GLB'); assert.equal(model.name, 'Office me');
+  const pic = await lib.importToLibrary({ kind: 'picture', name: 'me.png', data: PNG.toString('base64') });
+  assert.equal(pic.type, '2d-picture'); assert.equal((await lib.libraryCover(pic.id)).type, 'image/png');
+  await assert.rejects(lib.importToLibrary({ kind: 'model', name: 'x.glb', data: PNG.toString('base64') }), { code: 'not_a_model' });
+  await assert.rejects(lib.importToLibrary({ kind: 'script' }), { code: 'invalid_kind' });
+  // A Store manifest cannot pass itself off as the owner's own.
+  await put('fake', manifest('fake', { own: true }));
+  assert.equal((await lib.listLibrary()).find(a => a.id === 'fake').own, undefined);
+  const used = await lib.useLibraryAvatar('agent-3d', model.id);
+  assert.equal(used.version.kind, 'model'); assert.equal(used.version.format, 'GLB'); assert.equal(used.version.info.source, model.id);
+  const m = await av.avatarModel('agent-3d');
+  assert.equal(m.format, 'GLB'); assert.equal(Buffer.from(m.data, 'base64').subarray(0, 4).toString(), 'glTF');
+  await assert.rejects(lib.agentFace('agent-3d'), { code: 'no_picture' });
+  assert.equal((await lib.useLibraryAvatar('agent-pic', pic.id)).version.kind, 'picture');
+  // GenVR bodies are built in: listed in the gallery, kept as a body name, no file to draw.
+  const gallery = await lib.listGallery();
+  assert.ok(gallery.some(a => a.id === 'genvr-robot' && a.type === '3d' && a.style === 'pixel' && a.body === 'robot'));
+  assert.ok(gallery.some(a => a.id === 'genvr-rpm-female' && a.gender === 'girl'));
+  const robot = await lib.useLibraryAvatar('agent-robot', 'genvr-robot');
+  assert.equal(robot.version.kind, 'model'); assert.equal(robot.version.format, 'GenVR'); assert.equal(robot.version.body, 'robot');
+  await assert.rejects(av.avatarModel('agent-robot'), { code: 'no_model' });
+  await assert.rejects(av.addAvatar('agent-robot', {}, { body: 'dragon' }), { code: 'invalid_body' });
+  // Random avatars for new agents stay ready-made 2D layer kits.
+  assert.equal((await lib.giveRandomAvatar('agent-new', undefined, () => 0.99)).avatar, 'mira');
 });
 
 test('expressions: standard ids only, for 1–60 s, then normal again', async () => {

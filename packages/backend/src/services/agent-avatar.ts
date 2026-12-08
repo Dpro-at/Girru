@@ -87,6 +87,8 @@ export interface AvatarVersion {
   format: string;
   parts?: string[];
   missing?: string[];
+  /** AV17: a GenVR body (format 'GenVR'), drawn by GenVR, e.g. 'robot'. */
+  body?: string;
   /** Avatars from the avatar library (the Store): what its manifest says, for the screens and the filters. */
   info?: AvatarInfo;
 }
@@ -243,9 +245,13 @@ export async function avatarStatus(agentId: string): Promise<AvatarStatus> {
 
 export interface AddInput { kind?: unknown; label?: unknown; name?: unknown; data?: unknown; layers?: unknown }
 /** Only for avatars added from the avatar library (never from a request body). */
-export interface AddExtra { info?: AvatarInfo }
-/** Adds an uploaded avatar as a new version and puts it in use. Returns the new version and the one it replaced (for Undo). */
-export async function addAvatar(agentId: string, input: AddInput, extra: AddExtra = {}): Promise<{ version: AvatarVersion; previous: string | null; status: AvatarStatus }> {
+export interface AddExtra { info?: AvatarInfo; /** AV17: a GenVR body (no file; GenVR draws it), e.g. 'robot'. */ body?: string }
+/** The checked files and version of an upload (also used when a file is put in the avatar library, AV17). */
+export type PreparedAvatar = { files: { name: string; bytes: Buffer }[]; version: Omit<AvatarVersion, 'id' | 'createdAt'> };
+/** GenVR's own bodies (recipe `body`), drawn by GenVR; an agent keeps only the body's name. */
+export const GENVR_BODIES = ['robot', 'classic', 'simple', 'starter', 'human', 'anime-boy', 'warrior', 'rpm-male', 'rpm-female'] as const;
+/** Checks an upload and turns it into files, without storing anything. */
+export function prepareAvatar(input: AddInput): PreparedAvatar {
   const kind = input.kind;
   if (kind !== 'picture' && kind !== 'layers' && kind !== 'model') throw new AvatarError(400, 'invalid_kind');
   const files: { name: string; bytes: Buffer }[] = [];
@@ -294,6 +300,17 @@ export async function addAvatar(agentId: string, input: AddInput, extra: AddExtr
     const cover = files.find(x => x.name.startsWith('preview.')) ?? files.find(x => x.name.startsWith('face.')) ?? files.find(x => x.name.startsWith('body.')) ?? files.find(x => x.name.startsWith('talk_rest.')) ?? files.find(x => !x.name.endsWith('.json'))!;
     version = { kind, label: cleanLabel(input.label, 'Layer set'), bytes: total, file: cover.name, format: 'Layers', parts, missing };
   }
+  return { files, version };
+}
+/** The body file of a GenVR body version. */
+export function genvrBody(body: unknown, label: unknown): PreparedAvatar {
+  if (typeof body !== 'string' || !(GENVR_BODIES as readonly string[]).includes(body)) throw new AvatarError(400, 'invalid_body');
+  const bytes = Buffer.from(JSON.stringify({ body }));
+  return { files: [{ name: 'body.json', bytes }], version: { kind: 'model', label: cleanLabel(label, 'GenVR body'), bytes: bytes.length, file: 'body.json', format: 'GenVR', body } };
+}
+/** Adds an uploaded avatar as a new version and puts it in use. Returns the new version and the one it replaced (for Undo). */
+export async function addAvatar(agentId: string, input: AddInput, extra: AddExtra = {}): Promise<{ version: AvatarVersion; previous: string | null; status: AvatarStatus }> {
+  const { files, version } = extra.body !== undefined ? genvrBody(extra.body, input.label) : prepareAvatar(input);
   return locked(agentId, async () => {
     const f = await folders(agentId);
     const s = await readState(f.root);
@@ -384,6 +401,20 @@ export async function bringBackAvatarVersion(agentId: string, versionId: unknown
     s.versions.push(x.version);
     await writeState(f.root, s);
     return { status: view(s) };
+  });
+}
+
+/** The 3D model file of the version in use (GLB or VRM), for GenVR to draw (AV17). */
+export async function avatarModel(agentId: string): Promise<{ version: string; format: string; data: string }> {
+  return locked(agentId, async () => {
+    const f = await folders(agentId);
+    const s = await readState(f.root);
+    const v = s.versions.find(x => x.id === s.current);
+    if (!v) throw new AvatarError(404, 'no_avatar');
+    if (v.kind !== 'model' || !/^model\.(glb|vrm)$/.test(v.file)) throw new AvatarError(404, 'no_model');
+    const bytes = await readBytes(within(f.versions, v.id), v.file, MAX_MODEL_BYTES);
+    if (!bytes || !isBinaryGltf(bytes)) throw new AvatarError(404, 'no_model');
+    return { version: v.id, format: v.format, data: bytes.toString('base64') };
   });
 }
 
