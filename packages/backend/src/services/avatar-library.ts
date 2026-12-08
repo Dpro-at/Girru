@@ -16,7 +16,7 @@ import path from 'node:path';
 import { dataPath } from '../config/data-root.js';
 import { readRegularFile } from './read-regular-file.js';
 import { MAX_TALK_BYTES } from './avatar-talk.js';
-import { AvatarError, AVATAR_VIEWS, EXPRESSIONS, MAX_LAYERS, MAX_LAYER_BYTES, MAX_LAYER_SET_BYTES, addAvatar, avatarStatus, layerPart, sniffAvatarImage, type AvatarInfo } from './agent-avatar.js';
+import { AvatarError, AVATAR_VIEWS, EXPRESSIONS, MAX_LAYERS, MAX_LAYER_BYTES, MAX_LAYER_SET_BYTES, addAvatar, avatarPicture, avatarStatus, layerPart, sniffAvatarImage, type AvatarInfo } from './agent-avatar.js';
 
 const ID = /^(?=[a-z0-9-]{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const GENDERS = ['girl', 'boy', 'none'];
@@ -151,6 +151,25 @@ export async function libraryCover(id: unknown): Promise<{ type: string; data: s
     if (bytes && (type === 'image/webp' || type === 'image/png')) return { type, data: bytes.toString('base64') };
   }
   throw new AvatarError(404, 'no_picture');
+}
+
+/**
+ * The agent's face for small round pictures everywhere (AV18): the head crop of the avatar in use.
+ * A picture or layer set with its own preview/face picture gives that; an avatar from the library gives
+ * the library cover (already a head crop); else the cover the version keeps. 3D models have none yet.
+ */
+export async function agentFace(agentId: string): Promise<{ version: string; type: string; data: string; crop: 'head' | 'body'; box?: { x: number; y: number; w: number; h: number } }> {
+  const { current: v } = await avatarStatus(agentId);
+  if (!v) throw new AvatarError(404, 'no_avatar');
+  if (v.kind === 'model') throw new AvatarError(404, 'no_picture');
+  // A kit's face.* is a full-canvas layer, not a head crop: only a picture or a preview.* is shown as it is.
+  const own = v.kind === 'picture' || /^preview\./.test(v.file ?? '');
+  if (!own && v.info?.source) {
+    try { return { version: v.id, ...(await libraryCover(v.info.source)), crop: 'head' }; } catch { /* the library avatar is gone: use the version's own cover */ }
+  }
+  const p = await avatarPicture(agentId, v.id);
+  const head = v.info?.views?.head;
+  return own ? { ...p, crop: 'head' } : { ...p, crop: 'body', ...(head ? { box: { x: head.x, y: head.y, w: head.w, h: head.h } } : {}) };
 }
 
 /** The layer pictures of a library avatar: layers/ and layers/expressions/, only names of the kit. */

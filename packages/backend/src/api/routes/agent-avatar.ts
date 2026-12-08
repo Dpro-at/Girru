@@ -12,6 +12,7 @@
  *                                { action:'design' }          → 201 { conversation }   (AV15 "Make your own…": a new normal chat for this
  *                                                               agent with the Avatar designer skill and Codex chosen)
  *   GET  /api/agents/:id/avatar/picture?version=&part=  → { version, type, data(base64) }
+ *   GET  /api/agents/:id/avatar/face  → { version, type, data(base64), crop: head|body } (the head picture for round faces)
  *   GET  /api/agents/:id/avatar/expression              → { expression, until }
  *   GET  /api/avatar-library                            → { avatars }   (the gallery, AV12; Store avatars not here yet have store: true)
  *   GET  /api/avatar-library/:avatar/cover              → { type, data(base64) }
@@ -21,7 +22,7 @@ import { actorOf } from '../../auth/auth-gate.js';
 import { actorOrReply, requireOwner } from '../../repositories/scope.js';
 import { validAgentFileId } from '../../services/agent-files.js';
 import { AvatarError, MAX_LAYER_SET_BYTES, MAX_MODEL_BYTES, addAvatar, avatarPicture, avatarStatus, bringBackAvatarVersion, expressionNow, forgetAvatarVersion, gestureNow, showGesture, removeAvatar, setAvatarView, showExpression, useAvatarVersion } from '../../services/agent-avatar.js';
-import { giveRandomAvatar, libraryCover, listGallery, useLibraryAvatar } from '../../services/avatar-library.js';
+import { agentFace, giveRandomAvatar, libraryCover, listGallery, useLibraryAvatar } from '../../services/avatar-library.js';
 import { DesignError, startAvatarDesign } from '../../services/avatar-design.js';
 
 const KEYS: Record<string, string[]> = {
@@ -83,6 +84,11 @@ export async function agentAvatarRoutes(fastify: FastifyInstance) {
     const q = request.query ?? {};
     if (!Object.keys(q).every(k => k === 'version' || k === 'part')) return reply.code(400).send({ code: 'invalid_input' });
     try { return await avatarPicture(request.params.id, q.version, q.part); } catch (error) { return fail(reply, error); }
+  });
+
+  fastify.get<{ Params: { id: string } }>('/api/agents/:id/avatar/face', owner, async (request, reply) => {
+    if (!allowed(request, reply)) return reply;
+    try { return await agentFace(request.params.id); } catch (error) { return fail(reply, error); }
   });
 
   fastify.get<{ Params: { id: string } }>('/api/agents/:id/avatar/expression', owner, async (request, reply) => {

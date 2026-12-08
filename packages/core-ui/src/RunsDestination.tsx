@@ -1,4 +1,5 @@
 import {ComputerRunsRows} from './ComputerActivity';
+import { AgentFace, faceSize } from './AgentFace';
 import {ComputerExecutionBadge} from './ComputerDevices';
 import {useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import type {ReactNode} from 'react';
@@ -47,7 +48,7 @@ const full=(iso:string|null)=>iso?new Date(iso).toLocaleString(undefined,{dateSt
 const sameApp=(app:string|null,model:string)=>!!app&&model.replace(/^(subscription|local|ollama):/,'').replace(/[-_]/g,' ').toLowerCase()===app.toLowerCase();
 const initial=(name:string|null)=>(name||'?').trim().slice(0,1).toUpperCase();
 const hue=(id:string|null)=>{let h=0;for(const c of id??'girru')h=(h*31+c.charCodeAt(0))%360;return h;};
-function Face({id,name,size=20}:{id:string|null;name:string|null;size?:number}){return id?<span className="runs-face" title={name??'Agent'} style={{inlineSize:size,blockSize:size,background:`hsl(${hue(id)} 45% 42%)`,fontSize:Math.round(size*.45)}} aria-hidden="true">{initial(name)}</span>:<span className="runs-face runs-face-girru" title="Girru" aria-hidden="true" style={{inlineSize:size,blockSize:size}}><UiIcon name="gear" size={Math.round(size*.6)}/></span>;}
+function Face({id,name,size=24}:{id:string|null;name:string|null;size?:number}){const s=faceSize(size);return id?<AgentFace className="runs-face" name={name??'Agent'} agentId={id} size={s}/>:<span className="runs-face runs-face-girru" title="Girru" aria-hidden="true" style={{inlineSize:s,blockSize:s}}><UiIcon name="gear" size={Math.round(s*.6)}/></span>;}
 function State({state}:{state:RunState}){const s=STATE[state];return <span className="st-state runs-state" data-state={s.tone}><i aria-hidden="true"/>{s.label}</span>;}
 
 export function RunsDestination({client,active,sidebarSlot,request,agents=[],projects=[],models=[],onOpenChat,onOpenCard,onOpenAgent,onOpenApprovals,onOpenConnections,onOpenComputers}:{onOpenComputers?:()=>void;client:SessionClient;active:boolean;sidebarSlot?:HTMLElement|null;request?:{place:RunsPlace;n:number}|null;agents?:readonly AgentChoice[];projects?:readonly Project[];models?:readonly ModelOption[];onOpenChat:(id:string)=>void;onOpenCard:(boardId:string,cardId:string)=>void;onOpenAgent:(id:string)=>void;onOpenApprovals:()=>void;onOpenConnections?:()=>void}){

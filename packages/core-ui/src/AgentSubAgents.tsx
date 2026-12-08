@@ -66,7 +66,7 @@ export function AgentSubAgents({client,agentId,agents,onDone,onOpenAgent}:{clien
   <div className="ag-head-row"><h3>Sub-agents</h3><button type="button" className="primary ag-main-button" disabled={!me} onClick={()=>setAdding(true)}><UiIcon name="plus" size={14}/>Add sub-agent</button></div>
   <h4>Its helpers</h4>
   {subs.length?<div className="sa-helpers">{subs.map(a=><div key={a.id} className="sa-helper" onContextMenu={e=>{e.preventDefault();menu.at(e,items(a));}}>
-    <Avatar name={a.name??'?'} size={32}/><span className="sa-helper-text"><b><bdi>{a.name??'Helper'}</bdi></b><small>{[a.description?.split('\n')[0]?.slice(0,80),a.provider==='ollama'?'on this computer':a.model].filter(Boolean).join(' · ')}</small></span>
+    <Avatar agentId={a.id} name={a.name??'?'} size={32}/><span className="sa-helper-text"><b><bdi>{a.name??'Helper'}</bdi></b><small>{[a.description?.split('\n')[0]?.slice(0,80),a.provider==='ollama'?'on this computer':a.model].filter(Boolean).join(' · ')}</small></span>
     <span className="sa-state">{work?.some(w=>w.agentId===a.id&&w.status==='running')?'Working':'Ready'}</span>
     <IconButton icon="more" label={`More for ${a.name??'this helper'}`} onClick={e=>menu.at(e,items(a))}/>
    </div>)}</div>:<p className="ag-muted">No helpers yet. A helper works only for {me?.name??'this agent'}, and never gets more than it may do.</p>}

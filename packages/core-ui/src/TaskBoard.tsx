@@ -1,4 +1,5 @@
 import {ComputerCardStatus, useComputerOverview} from './ComputerDevices';
+import { AgentFace } from './AgentFace';
 import {ComputerTaskRequest} from './ComputerTaskRequest';
 import {ContextMenu, useMenu} from './desktop-ui';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -15,7 +16,6 @@ import { TaskPage } from './BoardTaskPage';
 import type { MemoryTarget } from './BoardTaskLinks';
 import type { BoardView } from './BoardViews';
 
-const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(w => w.slice(0, 1).toUpperCase()).join('') || '?';
 const DRAG_TYPE = 'application/x-dpro-card';
 
 const kindLabel = { company: 'Whole company', department: 'Department', shared: 'Shared' } as const;
@@ -210,7 +210,7 @@ function CardTile({ card, controller }: { card: Card; controller: BoardControlle
         {card.taskFile && <TaskFileMark mark={card.taskFile}/>}
         <TaskHandoffMark count={card.handoffCount} blocked={card.blocked}/>
         {card.repeat && <span className="board-repeat" title={card.repeat.paused ? 'Repeats, paused' : `Repeats: ${repeatWords(card.repeat)}`}><UiIcon name="refresh" size={11}/>{repeatWords(card.repeat)}{card.repeat.paused ? ' · paused' : ''}{card.repeat.lastResult === 'failed' ? ' · last run failed' : ''}</span>}
-        <span className="board-avatars">{card.agents.slice(0, 4).map(a => <span key={a} className="board-avatar" title={controller.agentName(a)}>{initials(controller.agentName(a))}</span>)}
+        <span className="board-avatars">{card.agents.slice(0, 4).map(a => <AgentFace key={a} className="board-avatar" name={controller.agentName(a)} agentId={a} size={24}/>)}
           {card.agents.length > 4 && <span className="board-avatar more">+{card.agents.length - 4}</span>}</span>
       </span>
     </button>

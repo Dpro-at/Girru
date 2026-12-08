@@ -65,11 +65,11 @@ export function MeetingPeople({ client, meeting, onChanged, onAnswer, onClose, i
   return <aside className="chat-panel chat-pane meeting-people" aria-label="In the meeting" onKeyDown={e => { if (e.key === 'Escape' && !e.defaultPrevented) onClose(); }}>
     <header className="meeting-people-head"><b>In the meeting</b><button type="button" className="tool" aria-label="Hide the meeting panel" title="Hide (⌥⌘I)" onClick={onClose}><UiIcon name="close" size={14}/></button></header>
     <div className="meeting-people-list" role="list" aria-label="Who is in the meeting">
-      <div className="meeting-person" role="listitem"><Avatar name={me} size={26}/><span><b>{me}</b><small>You</small></span></div>
+      <div className="meeting-person" role="listitem"><Avatar person name={me} size={26}/><span><b>{me}</b><small>You</small></span></div>
       {present.map(a => <button type="button" key={a.id} role="listitem" className="meeting-person" title="Right-click for more"
         onClick={e => menu.at(e, items(a))} onContextMenu={e => menu.at(e, items(a))}
         onKeyDown={e => { if ((e.key === 'Backspace' || e.key === 'Delete') && a.id !== meeting.coordinator?.id && live) { e.preventDefault(); remove(a); } }}>
-        <Avatar name={a.name} size={26}/><span><b>{a.name}</b><small>{a.id === meeting.coordinator?.id ? 'Coordinates' : isHead(a) && a.department ? `Head of ${departmentLabel(a.department)}` : a.department ? departmentLabel(a.department) : 'Agent'}</small></span>
+        <Avatar agentId={a.id} live name={a.name} size={32}/><span><b>{a.name}</b><small>{a.id === meeting.coordinator?.id ? 'Coordinates' : isHead(a) && a.department ? `Head of ${departmentLabel(a.department)}` : a.department ? departmentLabel(a.department) : 'Agent'}</small></span>
       </button>)}
       {meeting.count > present.length && present.length > 0 && <p className="meeting-fine">and {(meeting.count - present.length).toLocaleString()} more</p>}
     </div>

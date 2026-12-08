@@ -74,7 +74,7 @@ export function OrgChart({agents,selected,query,owner,onSelect,onOpen,onMenu,onM
         onClick={()=>onSelect(a.id)} onDoubleClick={()=>onOpen(a.id)} onKeyDown={e=>key(e,n)} onContextMenu={e=>{e.preventDefault();onSelect(a.id);onMenu(e,a);}}
         onDragStart={e=>{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',a.id);setDrag(a.id);onSelect(a.id);}} onDragEnd={()=>{setDrag(null);setOver(null);setOverGroup(null);}}
         onDragOver={e=>{if(mode==='departments'){const d=colDept(a);if(toGroup(d)){e.preventDefault();e.dataTransfer.dropEffect='move';if(overGroup!==groupKey(d))setOverGroup(groupKey(d));}return;}if(allowed(a)){e.preventDefault();e.dataTransfer.dropEffect='move';if(over!==a.id)setOver(a.id);}}} onDragLeave={()=>{if(over===a.id)setOver(null);}} onDrop={e=>mode==='departments'?dropGroup(e,colDept(a)):dropOn(e,a)}>
-        <Avatar name={a.name??'?'} size={n.sub?24:30}/>
+        <Avatar agentId={a.id} name={a.name??'?'} size={n.sub?24:30}/>
         <span className="oc-text"><span className="oc-name"><bdi>{a.name??'Name unavailable'}</bdi>{a.placed==='main'&&<span className="ag-tag">Main</span>}</span><span className="oc-role">{n.sub?'Sub-agent':a.placed==='main'?'Talks to you first':[roleWord(a.role),a.department?departmentName(a.department):null].filter(Boolean).join(' · ')}</span></span>
         {n.sub&&<span className="oc-mark" aria-hidden="true"><UiIcon name="sub-agent" size={13}/></span>}
         {n.folded&&<span className="oc-stack" title={`${n.hidden.length} under ${a.name??'it'} — click the arrow to show`}>{n.hidden.slice(0,3).map(h=><Avatar key={h.id} name={h.name??'?'} size={14}/>)}</span>}

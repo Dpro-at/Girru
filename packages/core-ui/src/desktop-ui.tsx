@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { UiIcon } from './ui-icons';
 import type { UiIconName } from './ui-icons';
 import { initial, tileColour } from './memory-desktop';
+import { AgentFace } from './AgentFace';
 
 export type MenuItem = { label: string; run: () => void; icon?: UiIconName; shortcut?: string; danger?: boolean; disabled?: boolean; checked?: boolean } | 'sep';
 export type MenuAt = { x: number; y: number; items: MenuItem[]; invoker?: HTMLElement } | null;
@@ -112,9 +113,9 @@ export function Notice({ toast, onUndo, onShow, onDone }: { toast: { id: number;
 export function Tile({ name, colour, size = 16 }: { name: string; colour?: string; size?: number }) {
   return <span className="dk-tile" aria-hidden="true" style={{ background: colour ?? tileColour(name), inlineSize: size, blockSize: size, fontSize: Math.round(size * .62) }}>{initial(name)}</span>;
 }
-/** A person's or agent's round avatar. */
-export function Avatar({ name, size = 18 }: { name: string; size?: number }) {
-  return <span className="dk-avatar" title={name} style={{ background: tileColour(name), inlineSize: size, blockSize: size, fontSize: Math.round(size * .55) }}>{initial(name)}</span>;
+/** A person's or agent's round avatar (AV18): an agent shows its real face, a person or an agent without an avatar the coloured letter. */
+export function Avatar({ name, size = 24, agentId, person, live, active }: { name: string; size?: number; agentId?: string | null; person?: boolean; live?: boolean; active?: boolean }) {
+  return <AgentFace name={name} size={size} agentId={agentId} person={person} live={live} active={active}/>;
 }
 export function Avatars({ names, max = 3 }: { names: readonly string[]; max?: number }) {
   return <span className="dk-avatars" aria-label={names.join(', ')}>{names.slice(0, max).map(n => <Avatar key={n} name={n}/>)}{names.length > max && <span className="dk-more">+{names.length - max}</span>}</span>;

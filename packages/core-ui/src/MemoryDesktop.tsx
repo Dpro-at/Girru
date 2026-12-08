@@ -546,7 +546,7 @@ function MemorySidebar({ trust, k, p6, p9, peopleLocal, onPersonMenu, filesNeedY
     {row('people', 'users', 'People', tree?.company.drawers.people)}
     {p9 && (tree?.people ?? []).slice().sort((a, b) => a.key.localeCompare(b.key)).map(p => <button key={p.key} type="button" className="nav-item dk-place" data-nested
       aria-current={ds.place === `people:${p.key}` && !ds.extra ? 'page' : undefined} onClick={() => go(`people:${p.key}`)} onContextMenu={e => onPersonMenu(e, p.key)}>
-      <Avatar name={personName(p.key)} size={16}/><span className="dk-place-name">{personName(p.key)}</span>{peopleLocal && <span className="dk-muted" title="Stays on this computer" aria-label="Stays on this computer"><UiIcon name="lock" size={11}/></span>}
+      <Avatar person name={personName(p.key)} size={16}/><span className="dk-place-name">{personName(p.key)}</span>{peopleLocal && <span className="dk-muted" title="Stays on this computer" aria-label="Stays on this computer"><UiIcon name="lock" size={11}/></span>}
     </button>)}
     {row('agents', 'sparkle', 'Agents')}
     {row('archived', 'archive', 'Archived', tree?.company.archivedProjects)}

@@ -1,5 +1,6 @@
 // MEM-FINISH-01 (board M12): Memory › Handoffs — see and edit what each agent
 // left for its next session, per chat or board task, with versions.
+import { AgentFace } from './AgentFace';
 import { useSyncExternalStore } from 'react';
 import { MemoryHandoffsController } from './memory-handoffs';
 import type { HandoffDraft, HandoffFilter } from './memory-handoffs';
@@ -21,7 +22,6 @@ function lineOf(h: Pick<Handoff, 'done' | 'left' | 'next' | 'questions'>): strin
   if (h.questions.length) return `Questions: ${h.questions.join('; ')}`;
   return h.done.length ? `Done: ${h.done.join('; ')}` : '';
 }
-const initial = (name: string) => (name.trim()[0] ?? '?').toUpperCase();
 
 export function HandoffsView({ c, onOpenChat, onOpenCard }: { c: MemoryHandoffsController; onOpenChat?: (conversationId: string) => void; /** STORE-MAP-01 P8: "Open the task T-12". */ onOpenCard?: (boardId: string, cardId: string) => void }) {
   const s = useSyncExternalStore(c.subscribe, c.getSnapshot, c.getSnapshot);
@@ -48,7 +48,7 @@ export function HandoffsView({ c, onOpenChat, onOpenCard }: { c: MemoryHandoffsC
         const kind = n ? (n.kind === 'task' ? 'Task' : 'Chat') : APP[a!.client].name;
         const meta = n ? `${name(n.agentId)} · v${n.version} · ${ago(n.createdAt)}${n.source === 'owner' ? ' · edited by you' : ''}` : `${APP[a!.client].name} · read only · ${ago(a!.createdAt)}`;
         return <button key={'coding' in it.ref ? it.ref.coding : `${it.ref.kind}:${it.ref.scopeId}:${it.ref.agentId}`} type="button" className="mem-handoff-row" aria-current={c.isOpen(it.ref) || undefined} onClick={() => void c.openNote(it)}>
-          <span className="mem-handoff-mark">{n ? initial(name(n.agentId)) : APP[a!.client].mark}</span>
+          {n ? <AgentFace className="mem-handoff-mark" name={name(n.agentId)} agentId={n.agentId} size={32}/> : <span className="mem-handoff-mark">{APP[a!.client].mark}</span>}
           <span className="mem-handoff-main">
             <span className="mem-handoff-title"><span dir="auto">{title}</span><span className="mem-handoff-kind" data-kind={n ? n.kind : 'coding'}>{kind}</span>{n?.taskNo && <span className="task-number">{n.taskNo}</span>}</span>
             <span className="mem-handoff-line" dir="auto">{lineOf(n ?? a!)}</span>

@@ -5,6 +5,7 @@
 //                                 { action:'design' } → 201 { conversation:{ id, title } } (AVATAR-MAKE-01: "Make your own…" chat)
 //   GET  /api/agents/:id/avatar/picture?version=&part=
 //   GET  /api/agents/:id/avatar/expression            (AV11: the expression the agent shows now)
+//   GET  /api/agents/:id/avatar/face                  (AV18: the head picture for round faces, crop head|body)
 //   GET  /api/avatar-library   GET /api/avatar-library/:avatar/cover   (AV12: the gallery)
 import { validAgentId } from './agent-id.js';
 
@@ -42,7 +43,7 @@ function parse(path) {
   if (base === '/api/avatar-library') return { id: '', part: 'library', q, keys: [...q.keys()] };
   const c = /^\/api\/avatar-library\/([a-z0-9-]{1,64})\/cover$/.exec(base);
   if (c) return libraryId(c[1]) ? { id: c[1], part: 'cover', q, keys: [...q.keys()] } : null;
-  const m = /^\/api\/agents\/([^/?#]+)\/avatar(\/picture|\/expression)?$/.exec(base);
+  const m = /^\/api\/agents\/([^/?#]+)\/avatar(\/picture|\/expression|\/face)?$/.exec(base);
   if (!m) return null;
   let id; try { id = decodeURIComponent(m[1]); } catch { return null; }
   if (!validAgentId(id)) return null;
@@ -140,6 +141,12 @@ export function avatarResponse(path, status_, body) {
       ...('gesture' in body ? { gesture: AVATAR_GESTURES.includes(body.gesture) ? body.gesture : null, gestureUntil: iso(body.gestureUntil) } : {}) };
   }
   if ('gesture' in body && 'gestureUntil' in body) return { gesture: AVATAR_GESTURES.includes(body.gesture) ? body.gesture : null, gestureUntil: iso(body.gestureUntil) };
+  if (p.part === 'face') {
+    if (!versionId(body.version) || !['image/png', 'image/jpeg', 'image/webp'].includes(body.type) || !base64(body.data, b64len(AVATAR_PICTURE_BYTES)) || !['head', 'body'].includes(body.crop)) throw Error('protocol');
+    const f = n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1;
+    const box = record(body.box) && f(body.box.x) && f(body.box.y) && f(body.box.w) && f(body.box.h) && body.box.w > 0 && body.box.h > 0 ? { x: body.box.x, y: body.box.y, w: body.box.w, h: body.box.h } : undefined;
+    return { version: body.version, type: body.type, data: body.data, crop: body.crop, ...(box ? { box } : {}) };
+  }
   if (p.part === 'picture') {
     if (!versionId(body.version) || !['image/png', 'image/jpeg', 'image/webp'].includes(body.type) || !base64(body.data, b64len(AVATAR_PICTURE_BYTES))) throw Error('protocol');
     return { version: body.version, type: body.type, data: body.data };

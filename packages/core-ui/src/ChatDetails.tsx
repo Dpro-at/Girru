@@ -3,6 +3,7 @@
 // Place (folders, schedule) · Team (who works, with their model; Stop) · Results (changes, files made)
 // · From memory · MCP connections. Each part folds (a one-line summary stays) and moves (drag or ⌥↑/⌥↓);
 // folds and order are saved per person. Hidden, the panel becomes a thin rail of icons with dots.
+import { AgentFace } from './AgentFace';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ServiceLogo, serviceMark } from './ServiceLogo';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react';
@@ -359,7 +360,7 @@ function Row({ icon, logo, face, badge, name, sub, end, onClick, indent, ltr, to
   /** CH8: right-click (or the menu key) on a row: open, copy, show in Finder, stop, remove from this chat. */
   items?: MenuItem[]; onMenu?: (e: ReactMouseEvent | ReactKeyboardEvent, items: MenuItem[]) => void }) {
   const context = items?.length && onMenu ? (e: ReactMouseEvent) => onMenu(e, items) : undefined;
-  const inner = <>{face ? <span className="details-face" aria-hidden="true"><span className="composer-face">{face.slice(0, 1).toUpperCase()}</span>{badge && <span className="details-face-app" data-app={badge.id}><AppMark app={badge} size={8}/></span>}</span> : logo ? <span className="details-icon">{logo}</span> : icon ? <span className="details-icon"><UiIcon name={icon} size={13}/></span> : null}
+  const inner = <>{face ? <span className="details-face" aria-hidden="true"><AgentFace className="composer-face" name={face} size={32}/>{badge && <span className="details-face-app" data-app={badge.id}><AppMark app={badge} size={8}/></span>}</span> : logo ? <span className="details-icon">{logo}</span> : icon ? <span className="details-icon"><UiIcon name={icon} size={13}/></span> : null}
     <span className="pop-text"><b dir={ltr ? 'ltr' : 'auto'} title={name}>{name}</b>{sub && <small data-tone={tone}>{sub}</small>}</span>{end}</>;
   return onClick ? <button type="button" className="details-row" data-indent={indent || undefined} onClick={onClick} onContextMenu={context}
       onKeyDown={context && onMenu && items ? e => { if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') onMenu(e, items); } : undefined}>{inner}</button>
@@ -367,4 +368,4 @@ function Row({ icon, logo, face, badge, name, sub, end, onClick, indent, ltr, to
 }
 function StopButton({ onStop }: { onStop: () => void }) { return <button type="button" className="row-tool details-stop" aria-label="Stop" title="Stop (also stops the helpers it handed work to)" onClick={onStop}><UiIcon name="stop" size={10}/></button>; }
 function ShowMore({ n, onClick }: { n: number; onClick: () => void }) { return <button type="button" className="link-button panel-more" onClick={onClick}>Show {n} more</button>; }
-function Faces({ names }: { names: readonly string[] }) { return <span className="details-faces" aria-hidden="true">{names.slice(0, 3).map((n, i) => <span key={i} className="composer-face">{n.slice(0, 1).toUpperCase()}</span>)}</span>; }
+function Faces({ names }: { names: readonly string[] }) { return <span className="details-faces" aria-hidden="true">{names.slice(0, 3).map((n, i) => <AgentFace key={i} className="composer-face" name={n} size={24}/>)}</span>; }

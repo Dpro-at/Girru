@@ -31,6 +31,9 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { FirstRunSetup, useFirstRun } from './FirstRunSetup';
 import type { ReactNode } from 'react';
 import type { SessionClient } from './session';
+import { AgentFacesProvider, type FaceAgent } from './AgentFace';
+import { chatWorkers, reportWork } from './agent-work';
+const NO_FACES: FaceAgent[] = [];
 import { displayName } from './session';
 import { ConversationsController } from './conversations';
 import { ChatView } from './ChatView';
@@ -198,6 +201,10 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
     chat ? chat.subscribe : noopSubscribe,
     chat ? chat.getSnapshot : nullSnapshot,
     chat ? chat.getSnapshot : nullSnapshot);
+  // An agent's face moves while it works on a task in the open chat, and rests when the task ends.
+  const workLead = chatState ? chatState.conversations.find(c => c.id === chatState.activeId)?.agentId || chatState.agentId || chatState.agents.find(a => a.primary)?.id || null : null;
+  useEffect(() => { reportWork('chat', chatState ? chatWorkers(chatState.turns, workLead) : []); }, [chatState?.turns, workLead]);
+  useEffect(() => () => reportWork('chat', []), []);
   const user = state.user!;
   const pendingApprovals=usePendingApprovalCount(client,user.role==='owner');
   // NEEDS-ONE-01: memory questions wait in Approvals too; the footer badge counts both.
@@ -328,7 +335,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   const sidebarShown = rail && (page === 'chat' || ownSidebar);
   // WIN-01: on Windows the menu row is gone; the ☰ button at the left of the bar opens the same menu.
   const appMenu = typeof document !== 'undefined' && document.documentElement.dataset.desktop === 'win' ? (window as unknown as { dproApp?: { openAppMenu?: (x: number, y: number) => Promise<unknown> } }).dproApp?.openAppMenu : undefined;
-  return <ComputerDevicesProvider key={user.id} client={client} enabled={owner && mode==='live'}><div className="shell app-shell" data-theme={theme} data-rail={sidebarShown ? 'open' : 'closed'} data-section={page} data-browser-chat={page==='browser'&&browserChat||undefined} data-phone={phone || undefined} lang={i18n.lang} dir={i18n.dir}>
+  return <AgentFacesProvider client={owner?client:null} agents={chatState?.agents??NO_FACES}><ComputerDevicesProvider key={user.id} client={client} enabled={owner && mode==='live'}><div className="shell app-shell" data-theme={theme} data-rail={sidebarShown ? 'open' : 'closed'} data-section={page} data-browser-chat={page==='browser'&&browserChat||undefined} data-phone={phone || undefined} lang={i18n.lang} dir={i18n.dir}>
     <header className="titlebar">
       {appMenu&&<button type="button" className="tool titlebar-app-menu" aria-label="Menu: File, Edit, View, Window, Help (Alt)" title="Menu (Alt)" onClick={e=>{const r=e.currentTarget.getBoundingClientRect();void appMenu(r.left,r.bottom);}}><UiIcon name="app-menu" size={16}/></button>}
       {browser.problem&&<span role="alert">{browser.problem}</span>}{!phone&&<WorkspaceModes onModeChange={mode=>{if(mode==='code')setPage('code');else if(page==='code')setPage('chat');}}/>}
@@ -428,7 +435,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
       memory={paletteMemory && !phone && user.role !== 'guest' ? { controller: paletteMemory, onOpen: h => { setMemoryFocus(f => ({ drawerId: h.drawerId, memoryId: h.id, n: (f?.n ?? 0) + 1 })); setPage('memory'); }, onShowAll: q => { setMemoryFocus(f => ({ query: q, n: (f?.n ?? 0) + 1 })); setPage('memory'); } } : undefined}/>
     {connect && <ConnectSheet onClose={() => setConnect(false)}/>}
     {reporting && <ProblemReportSheet client={client} page={page} onClose={() => setReporting(false)}/>}
-  </div></ComputerDevicesProvider>;
+  </div></ComputerDevicesProvider></AgentFacesProvider>;
 }
 
 const noopSubscribe = () => () => {};

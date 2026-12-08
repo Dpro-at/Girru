@@ -41,7 +41,7 @@ test('steer messages, kept notices and approval ids pass the contract and render
 test('hand-off cards and the task list', () => {
   const card = renderToStaticMarkup(React.createElement(MomentsContext.Provider, { value: { agentName: id => (id === 'qa' ? 'QA Tester' : id) } },
     React.createElement(DelegationCard, { call: { id: 'c', name: 'team_delegate', input: JSON.stringify({ agent_id: 'qa', request: 'Check the hero at 390 px' }), output: 'All good', running: false, ms: 72000 } })));
-  assert.match(card, /<span class="handoff-verb">Handed to<\/span><span class="composer-face" aria-hidden="true">Q<\/span><b>QA Tester<\/b>/); assert.match(card, /Check the hero at 390 px/); assert.match(card, /Done · 1m 12s/);
+  assert.match(card, /<span class="handoff-verb">Handed to<\/span><span class="dk-avatar agent-face composer-face"[^>]*>Q<\/span><b>QA Tester<\/b>/); assert.match(card, /Check the hero at 390 px/); assert.match(card, /Done · 1m 12s/);
   const plan = { id: 'p', name: 'plan_steps', input: JSON.stringify({ steps: [{ title: 'Read', status: 'done' }, { title: 'Write', status: 'active' }] }), running: false };
   const html = renderToStaticMarkup(React.createElement(TaskList, { turns: [{ key: 'a', role: 'assistant', content: '', parts: [{ kind: 'tools', step: 1, calls: [plan] }], status: 'running', runId: null, durationMs: null, lastSeq: 0 }] }));
   assert.match(html, /Tasks<\/b><span>1 of 2 done<\/span><span class="task-now">· Write/);
@@ -55,7 +55,7 @@ test('CH6: the role after the name, a sub-agent nested in its lead\'s card, and 
   const wrap = el => renderToStaticMarkup(React.createElement(MomentsContext.Provider, { value: ctx }, el));
   const lead = wrap(React.createElement(DelegationCard, { call: call('a', 'cx') }, React.createElement(DelegationCard, { call: call('b', 'hh'), nested: true })));
   assert.match(lead, /<b>Codex Frontend<\/b><span class="handoff-about">Frontend developer<\/span>/);
-  assert.match(lead, /class="handoff-sub"><p class="handoff-head"><span class="handoff-verb">Codex Frontend handed to its sub-agent<\/span><span class="composer-face" aria-hidden="true">H<\/span><b>Hero helper<\/b>/);
+  assert.match(lead, /class="handoff-sub"><p class="handoff-head"><span class="handoff-verb">Codex Frontend handed to its sub-agent<\/span><span class="dk-avatar agent-face composer-face"[^>]*>H<\/span><b>Hero helper<\/b>/);
   assert.match(wrap(React.createElement(DelegationCard, { call: call('c', 'hh') })), /Handed to Codex Frontend’s sub-agent/, 'alone, it says whose sub-agent it is');
   const live = wrap(React.createElement(DelegationCard, { call: call('d', 'qa', { running: true, ms: undefined }) }));
   assert.match(live, /class="handoff-live" role="status"><span class="pulse" aria-hidden="true"><\/span><span class="handoff-step">Reading read_file|class="handoff-live" role="status"><span class="pulse" aria-hidden="true"><\/span><span class="handoff-step">Reading/);

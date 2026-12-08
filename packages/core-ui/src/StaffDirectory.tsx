@@ -31,9 +31,9 @@ export function DepartmentTile({department,size=18}:{department?:string|null;siz
  return <span className="ag-tile" aria-hidden="true" style={{...tileStyle(departmentTone(department)),inlineSize:size,blockSize:size}}><UiIcon name={departmentIcon(department)} size={Math.round(size*.62)}/></span>;
 }
 /** An agent's round avatar with the small face of its personality (the same face the library draws). */
-export function AgentFace({agent,face,profile,size=30}:{agent:Pick<PublicAgent,'name'>;face?:string|null;profile?:Profile;size?:number}){
+export function AgentFace({agent,face,profile,size=32}:{agent:Pick<PublicAgent,'name'>&{id?:string};face?:string|null;profile?:Profile;size?:number}){
  const colour=personalityColour(face);
- return <span className="ag-face"><Avatar name={agent.name??'?'} size={size}/>{face!==undefined&&(profile?<span className="ag-face-mark" title={face??undefined}><PersonalityMark profile={profile} size={15}/></span>:<span className="ag-face-mark" title={face??'No personality from the library'} style={{color:colour,boxShadow:`0 0 0 1px ${colour}88`}}><UiIcon name="smile" size={10}/></span>)}</span>;
+ return <span className="ag-face"><Avatar agentId={agent.id} name={agent.name??'?'} size={size}/>{face!==undefined&&(profile?<span className="ag-face-mark" title={face??undefined}><PersonalityMark profile={profile} size={15}/></span>:<span className="ag-face-mark" title={face??'No personality from the library'} style={{color:colour,boxShadow:`0 0 0 1px ${colour}88`}}><UiIcon name="smile" size={10}/></span>)}</span>;
 }
 
 /**
@@ -185,7 +185,7 @@ function Inspector({controller,agent,owner,onOpen,onChat,onMenu,onClose,picking,
   {icon:'cpu',title:'Answers with',text:agent.model?`${modelDisplayName(agent.model)}${agent.provider==='claude'?(modelDisplayName(agent.model).startsWith('Claude')?'':' · Claude'):' · on this computer'}`:'The default model',section:'profile'},
  ]:[];
  return <div className="ag-insp">
-  <div className="ag-insp-head"><span className="ag-insp-back"><IconButton icon="arrow-left" label="Back to the list" onClick={onClose}/></span><Avatar name={agent.name??'?'} size={52}/><span><b><bdi>{agent.name??'Agent'}</bdi></b><small>{roleWord(agent.role)} · {departmentName(agent.department)}</small></span></div>
+  <div className="ag-insp-head"><span className="ag-insp-back"><IconButton icon="arrow-left" label="Back to the list" onClick={onClose}/></span><Avatar agentId={agent.id} live name={agent.name??'?'} size={72}/><span><b><bdi>{agent.name??'Agent'}</bdi></b><small>{roleWord(agent.role)} · {departmentName(agent.department)}</small></span></div>
   <div className="ag-insp-actions">{owner&&<button type="button" onClick={()=>onOpen(agent.id)}>Open</button>}{onChat&&<button type="button" onClick={()=>onChat(agent.id)}>Chat</button>}<IconButton icon="more" label="More for this agent" onClick={onMenu}/></div>
   <p className="ag-insp-text" dir="auto">{agent.description||'No responsibilities yet.'}</p>
   <hr/>

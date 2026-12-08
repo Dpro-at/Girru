@@ -155,7 +155,7 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
     {peopleOn && <div className="computers-group" role="group" aria-label="People">
       <p className="section-label dk-label computers-label"><span>People</span><button type="button" className="computers-label-add" title="Add a person (⌘⇧N)" aria-label="Add a person" onClick={() => setAddingPerson(true)}><UiIcon name="plus" size={12}/></button></p>
       {shownPeople.map(p => <button key={p.linkId} type="button" className="nav-item dk-place" aria-current={selected === 'person:' + p.linkId ? 'page' : undefined} onClick={() => setSelected('person:' + p.linkId)} onContextMenu={e => { setSelected('person:' + p.linkId); menu.at(e, menuForPerson(p)); }}>
-        <Avatar name={personName(p.person)} size={16}/><span className="dk-place-name">{personName(p.person)}</span>
+        <Avatar person name={personName(p.person)} size={16}/><span className="dk-place-name">{personName(p.person)}</span>
         <span className={`computer-dot ${personOnline(p) ? 'on' : 'off'}`} title={personOnline(p) ? 'On' : 'Off'} aria-label={personOnline(p) ? 'On' : 'Off'}/>
       </button>)}
       {!q && <button type="button" className="nav-item dk-place computers-new-group" onClick={() => setAddingPerson(true)}><UiIcon name="user-plus" size={14}/><span className="dk-place-name">Add…</span></button>}
@@ -187,7 +187,7 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
   else if (!usable || account?.view?.deviceStatus === 'pending') main = <div className="computers-main"><AddThisComputer client={client} status={account} knownName={(self ? nameOf(self.id, self.name) : accountSelf ? nameOf(accountSelf.id, accountSelf.label) : '').trim() || undefined}/></div>;
   else if (selectedPerson) main = <div className="computers-main">
       <header className="computers-head">
-        <span className="computers-tile"><Avatar name={personName(selectedPerson.person)} size={26}/></span>
+        <span className="computers-tile"><Avatar person name={personName(selectedPerson.person)} size={26}/></span>
         <span className="computers-title"><h2>{personName(selectedPerson.person)}</h2><small>{selectedPerson.person.publicId} · {personOnline(selectedPerson) ? 'On' : 'Off'}</small></span>
         <button type="button" className="primary" onClick={() => setSendingPerson(true)}>Send a task</button>
         <button type="button" className="tool" title="More" aria-label="More" onClick={e => menu.at(e, menuForPerson(selectedPerson))}><UiIcon name="more" size={15}/></button>

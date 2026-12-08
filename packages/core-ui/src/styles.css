@@ -4743,3 +4743,9 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .report-account .report-list li:hover { background:var(--row-hover); }
 .report-account .report-list a { color:inherit; text-decoration:none; min-inline-size:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .report-account .report-id { margin-inline-end:8px; font-variant-numeric:tabular-nums; color:var(--muted); }
+/* AV18: the agent's real face in a circle. Head pictures fill it; a body cover is zoomed to the head. */
+.agent-face { position:relative; overflow:hidden; background:var(--secondary); }
+.agent-face-pic > img { inline-size:100%; block-size:100%; object-fit:cover; object-position:50% 0; display:block; }
+.agent-face-pic[data-crop=body] > img { transform:scale(1.9); transform-origin:50% 6%; }
+.agent-face[data-active] { box-shadow:0 0 0 2px var(--surface), 0 0 0 3.5px var(--accent); }
+.agent-face-live > .avatar-face { position:absolute !important; inset:0; inline-size:auto !important; block-size:auto !important; border-radius:50%; }

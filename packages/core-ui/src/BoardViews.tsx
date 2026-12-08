@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { AgentFace } from './AgentFace';
 import {UiIcon} from './ui-icons';
 import { cardTypeLabel, matches, priorityLabel } from './board';
 import type { BoardController, Card } from './board';
@@ -42,7 +43,7 @@ export function TableView({ controller, busy }: { controller: BoardController; b
         <td><select aria-label={`Status of ${c.title}`} value={c.columnId} disabled={busy} onChange={e => void controller.move(c.id, e.target.value, null)}>
           {s.columns.map(col => <option key={col.id} value={col.id}>{col.name}</option>)}</select></td>
         <td><span className={`board-priority p-${c.priority}`}>{priorityLabel[c.priority]}</span></td>
-        <td>{c.agents.length?<span className="board-table-assignees">{c.agents.map(a=><span key={a} title={controller.agentName(a)}><span className="board-avatar" aria-hidden="true">{controller.agentName(a).slice(0,1).toUpperCase()}</span>{controller.agentName(a)}</span>)}</span>:'Not assigned'}</td>
+        <td>{c.agents.length?<span className="board-table-assignees">{c.agents.map(a=><span key={a} title={controller.agentName(a)}><AgentFace className="board-avatar" name={controller.agentName(a)} agentId={a} size={24}/>{controller.agentName(a)}</span>)}</span>:'Not assigned'}</td>
         <td>{c.startDate ?? '—'}</td>
         <td className={c.dueDate && c.dueDate < now ? 'board-due overdue' : undefined}>{c.dueDate ?? '—'}</td>
         <td>{c.checklist.total ? `${c.checklist.done}/${c.checklist.total}` : '—'}</td>
@@ -93,13 +94,12 @@ export function WorkloadView({ controller }: { controller: BoardController }) {
   const freeRows = rows.filter(r => !busyRows.includes(r));
   const peak = Math.max(1, ...[...busyRows, unassigned].flatMap(r => [...r.byColumn.values()].map(l => l.length)));
   const totals = { open: busyRows.reduce((a, r) => a + r.open, 0), overdue: busyRows.reduce((a, r) => a + r.overdue, 0), over: busyRows.filter(r => r.open > OVERLOAD).length };
-  const initials = (n: string) => n.trim().split(/\s+/).slice(0, 2).map(w => w.slice(0, 1).toUpperCase()).join('') || '?';
   const shown = open && [...busyRows, unassigned].find(r => r.key === open.row)?.byColumn.get(open.column);
 
   const line = (r: WorkloadRow) => <tbody key={r.key} className="wl-group">
     <tr className="wl-row" data-over={r.open > OVERLOAD || undefined}>
       <th scope="row" className="wl-agent">
-        {r.agent ? <span className="board-avatar" aria-hidden="true">{initials(r.agent.name)}</span> : <span className="wl-none" aria-hidden="true"/>}
+        {r.agent ? <AgentFace className="board-avatar" name={r.agent.name} size={24}/> : <span className="wl-none" aria-hidden="true"/>}
         <span className="wl-name">{r.agent ? r.agent.name : 'Not assigned'}</span>
         {r.agent && <span className="wl-ticks" role="img" aria-label={`${r.open} open of ${OVERLOAD}`}>
           {Array.from({ length: OVERLOAD }, (_, i) => <i key={i} data-on={i < r.open || undefined}/>)}

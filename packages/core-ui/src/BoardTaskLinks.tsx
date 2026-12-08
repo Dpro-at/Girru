@@ -3,6 +3,7 @@
 // chats, task file), the T-n list that opens from the crumb (⌘⇧L), and the "Latest
 // handoff" card in the middle (newest first; older ones folded; blockers editable,
 // files touched read only). Shown only while the backend's P8 switch is on.
+import { AgentFace } from './AgentFace';
 import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { UiIcon } from './ui-icons';
@@ -18,10 +19,9 @@ import type { TaskHandoff, TaskLinks } from './task-links-contract.js';
 /** Where a link opens: a memory place (task notes) or Memory › Handoffs. */
 export type MemoryTarget = { scope: string } | { handoffs: true };
 
-const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(w => w.slice(0, 1).toUpperCase()).join('') || '?';
 const agoWords = (iso: string) => { const a = ago(iso); return !a ? '' : a === 'now' ? 'just now' : /^\d/.test(a) ? `${a} ago` : a; };
-function Face({ name, size = 16 }: { name: string; size?: number }) {
-  return <span className="tp-face agent" style={{ inlineSize: size, blockSize: size, fontSize: Math.round(size * 0.48) }} title={name} aria-hidden="true">{initials(name)}</span>;
+function Face({ name, size = 24 }: { name: string; size?: number }) {
+  return <AgentFace className="tp-face agent" name={name} size={size}/>;
 }
 function Tool({ icon, label, onClick, disabled, expanded }: { icon: UiIconName; label: string; onClick: () => void; disabled?: boolean; expanded?: boolean }) {
   return <button type="button" className="tool" aria-label={label} title={label} disabled={disabled} aria-expanded={expanded} onClick={onClick}><UiIcon name={icon} size={14}/></button>;

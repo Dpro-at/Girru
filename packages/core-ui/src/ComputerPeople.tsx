@@ -101,7 +101,7 @@ export function AddPersonSheet({client, outgoing, onClose, onChanged}: {client: 
   };
   return <Sheet title="Add a person" onClose={onClose} actions={<button type="button" onClick={onClose}>{sent ? 'Done' : 'Cancel'}</button>}>
     {!sentId && <span className="people-find"><input autoFocus aria-label="Nickname or ID" placeholder="Nickname or ID (GR-…)" maxLength={40} value={query} onChange={e => { setQuery(e.target.value); setFound(null); }} onKeyDown={e => { if (e.key === 'Enter') void find(); }}/><button type="button" className={found ? undefined : 'primary'} disabled={busy || !query.trim()} onClick={() => void find()}>Find</button></span>}
-    {found && <span className="people-person"><Avatar name={personName(found.person)} size={28}/><span><b>{personName(found.person)}</b><small>{found.person.publicId}</small></span>
+    {found && <span className="people-person"><Avatar person name={personName(found.person)} size={28}/><span><b>{personName(found.person)}</b><small>{found.person.publicId}</small></span>
       {found.linked ? <span className="people-pill">Already added</span> : sentId ? <span className="people-pill warn">Waiting for {personName(found.person)}</span> : <button type="button" className="primary" disabled={busy} onClick={() => void ask()}>Add</button>}
     </span>}
     {sent && found && <><div className="people-code" aria-label="Code">{sent.code.slice(0, 4)} {sent.code.slice(4)}</div>
@@ -121,7 +121,7 @@ export function PeopleRequests({client, incoming, onChanged}: {client: SessionCl
   };
   return <div className="computer-list" role="list" aria-label="People who want to work with you">
     {incoming.map(r => <div key={r.linkId} className="computer-task people-request" role="listitem">
-      <Avatar name={personName(r.person)} size={28}/>
+      <Avatar person name={personName(r.person)} size={28}/>
       <span className="computer-task-text"><b>{personName(r.person)} wants to work with you</b><small>{r.person.publicId} · only tasks are shared</small>
         <span className="people-code" aria-label="Code">{r.code.slice(0, 4)} {r.code.slice(4)}</span>
         <small>Is it the same code {personName(r.person)} reads to you? It changes every 90 seconds.</small></span>
@@ -188,7 +188,7 @@ export function IncomingPersonTasks({client, tasks, onChanged, onOpenChat}: {cli
   return <div className="computer-list" role="list" aria-label="Tasks from people">
     {review.map(t => <AnswerReview key={t.id} client={client} task={t} onChanged={onChanged} onOpenChat={onOpenChat} onNotice={setNotice}/>)}
     {waiting.map(t => <div key={t.id} className="computer-task people-request" role="listitem">
-      <Avatar name={t.person.name} size={28}/>
+      <Avatar person name={t.person.name} size={28}/>
       <span className="computer-task-text"><b>{t.person.name} asks: {t.text.split('\n')[0].slice(0, 120)}</b>
         {t.text.length > 120 || t.text.includes('\n') ? <span className="computer-task-answer"><pre dir="auto">{t.text}</pre></span> : null}
         <small>Runs here in a new chat with your agent, and asks you before any change. Only its answer goes back.</small></span>
@@ -207,7 +207,7 @@ function AnswerReview({client, task, onChanged, onOpenChat, onNotice}: {client: 
     catch (e) { onNotice(peopleWords((e as Error).message)); } finally { setBusy(false); }
   };
   return <div className="computer-task people-request" role="listitem">
-    <Avatar name={task.person.name} size={28}/>
+    <Avatar person name={task.person.name} size={28}/>
     <span className="computer-task-text"><b>Answer for {task.person.name}: {task.text.split('\n')[0].slice(0, 80)}</b>
       <textarea aria-label="Answer" className="people-answer" rows={5} maxLength={8000} value={text} onChange={e => setText(e.target.value)} placeholder="Write what they should get back"/>
       <small>Only this text goes to {task.person.name}. Check it holds nothing private.</small></span>

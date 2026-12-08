@@ -8,6 +8,7 @@
 // Every change saves by itself; Esc goes back to the board.
 // STORE-MAP-01 P8 (switch on): T-n is the link hub — "Linked to T-n" in the side (Chats and
 // Task file move there from Work), "Latest handoff" in place of "From the task file".
+import { AgentFace, faceSize } from './AgentFace';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {ComputerCardPanel} from './ComputerCardPanel';
 import type { DragEvent, ReactNode } from 'react';
@@ -37,8 +38,10 @@ const APPS: ReadonlyArray<{ model: string; name: string }> = [
   { model: '', name: 'Its own model' }, { model: 'subscription:claude', name: 'Claude Code' }, { model: 'subscription:codex', name: 'Codex' }, { model: 'subscription:gemini', name: 'Antigravity' },
 ];
 
-function Face({ name, agent, size = 20 }: { name: string; agent?: boolean; size?: number }) {
-  return <span className={`tp-face${agent ? ' agent' : ''}`} style={{ inlineSize: size, blockSize: size, fontSize: Math.round(size * 0.48) }} title={name} aria-hidden="true">{initials(name)}</span>;
+function Face({ name, agent, size = 24 }: { name: string; agent?: boolean; size?: number }) {
+  if (agent) return <AgentFace className="tp-face agent" name={name} size={size}/>;
+  const s = faceSize(size);
+  return <span className="tp-face" style={{ inlineSize: s, blockSize: s, fontSize: Math.round(s * 0.44) }} title={name} aria-hidden="true">{initials(name)}</span>;
 }
 function Tool({ icon, label, onClick, disabled }: { icon: UiIconName; label: string; onClick: () => void; disabled?: boolean }) {
   return <button type="button" className="tool" aria-label={label} title={label} disabled={disabled} onClick={onClick}><UiIcon name={icon} size={15}/></button>;
