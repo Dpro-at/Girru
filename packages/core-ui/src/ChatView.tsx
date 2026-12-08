@@ -1244,7 +1244,7 @@ function ChatCardBlock({ card, progress, nameOf, onOpen }: { card: ChatCard; pro
         <li key={a.id} data-kind={a.kind}><span dir="auto">{activityLine(a, nameOf)}</span><time>{a.createdAt.slice(5, 16).replace('T', ' ')}</time></li>)}</ol>}
       {(card.activity.length > 3 || (onOpen && !card.archived)) && <div className="chat-card-foot">
         {card.activity.length > 3 && <button type="button" className="link-button" onClick={() => setAll(v => !v)}>{all ? tr('chat-view.fewerUpdates') : tr('chat-view.allUpdates', { length: String(card.activity.length) })}</button>}
-        {onOpen && !card.archived && <button type="button" className="chat-card-open" title={tr('chat-view.openOnTheBoard')} onClick={() => onOpen(card.boardId, card.id)}><UiIcon name="open" size={12}/>{tr('chat-view.openOnTheBoard')}</button>}</div>}
+        {onOpen && !card.archived && <button type="button" className="chat-card-open" title={tr('chat-view.openOnTheBoard')} aria-label={tr('chat-view.openOnTheBoard')} onClick={() => onOpen(card.boardId, card.id)}>{tr('chat-view.open')}<UiIcon name="open" size={11}/></button>}</div>}
     </div>}
   </section>;
 }
