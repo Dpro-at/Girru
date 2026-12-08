@@ -664,5 +664,10 @@
   "catalogCancelled": "Cancelled",
   "catalogApproved": "Accepted",
   "memoryCountPlain_one": "{n} memory",
-  "memoryCountPlain_other": "{n} memories"
+  "memoryCountPlain_other": "{n} memories",
+  "cameFrom": "Came from",
+  "aFile": "a file",
+  "updateNow": "Update now",
+  "linkedAutomatically": "Linked automatically ·",
+  "girruFoundThisFolderBy": "Girru found this folder by the project's name and linked it"
 }

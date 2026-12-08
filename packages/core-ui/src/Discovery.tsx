@@ -2,6 +2,7 @@
 // chosen project's items in the middle, the opened item on the right.
 import { blockedReason } from './skill-display';
 import { useEffect, useState, useSyncExternalStore, type ReactElement } from 'react';
+import { CodingAppTile, codingAppName } from './CodingAppTile';
 import { DiscoveryController, FILE_KIND_LABEL, KIND_LABEL, KIND_SHORT, STATE_LABEL } from './discovery-controller';
 import { DISCOVERY_KINDS, DISCOVERY_STATES, FILE_KINDS } from './discovery-contract.js';
 import type { DiscoveryItem, DiscoveryKind, DiscoveryPlace } from './discovery-contract.js';
@@ -132,7 +133,7 @@ export function DiscoveryView({ c, active, kinds, noFolders = false }: { c: Disc
         {!shown.length ? <p className="fine-print disc-empty">{tr('discovery.nothingHereWithThisKind')}</p> : <ul>
           {shown.map(it => <li key={it.id} className="disc-row" data-open={p?.id === it.id ? 'true' : undefined}>
             <input type="checkbox" aria-label={tr('discovery.select', { name: String(it.name) })} checked={s.selected.includes(it.id)} disabled={s.busy || !(it.state === 'new' || it.state === 'changed')} onChange={() => c.toggle(it.id)}/>
-            <span className="disc-kind">{KIND_SHORT[it.kind]}</span>
+            {codingAppName(it.app) ? <span className="disc-kind disc-kind-app" title={`${codingAppName(it.app)} · ${KIND_SHORT[it.kind]}`}><CodingAppTile app={it.app} size={20}/></span> : <span className="disc-kind">{KIND_SHORT[it.kind]}</span>}
             <button type="button" className="disc-item" onClick={() => void c.open(it.id)}><b dir="auto">{it.name}</b><span className="fine-print" dir="auto">{it.from}</span></button>
             <span className="disc-to" dir="auto">{it.to}</span>
             <span className="disc-pill" data-tone={it.state}>{STATE_LABEL[it.state]}</span>

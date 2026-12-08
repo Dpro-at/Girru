@@ -419,6 +419,7 @@ test('http transport: discovery, grant, call, headers sent, errors mapped, chann
     assert.equal(u.hostname, '127.0.0.1', 'only the configured loopback host is contacted');
     const req = new Request(u, init);
     seen.headers.push(req.headers.get('authorization'));
+    if (req.method === 'GET' && u.pathname === '/favicon.ico') return new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new Array(40).fill(1)]), { status: 200, headers: { 'content-type': 'image/png' } });
     if (req.method === 'GET') return new Response(null, { status: 405 });
     return transport.handleRequest(req);
   });
@@ -434,6 +435,10 @@ test('http transport: discovery, grant, call, headers sent, errors mapped, chann
     assert.equal(ref.statusCode, 200, ref.body);
     assert.ok(ref.json().server.tools.some((t) => t.registryName === 'mcp__local__echo'));
     assert.ok(seen.headers.includes(HEADER_SECRET), 'secret header reaches the server');
+    // MCP-ICONS-01: no icon in serverInfo, so the site icon of the same host is kept once.
+    let pic = null;
+    for (let i = 0; i < 50 && !pic; i++) { await new Promise((r) => setTimeout(r, 20)); pic = (await call('GET', '/api/mcp/servers')).json().servers.find((x) => x.id === id)?.icon; }
+    assert.match(pic ?? '', /^[a-f0-9]{64}\.png$/, 'the site icon is kept after it is turned on');
     assert.ok((await mcp.getMcpTools()).filter((t) => t.mcp.serverName === 'local').every((t) => t.execClass === false));
 
     await grant('m-other', ['mcp__local__echo', 'mcp__local__fail']);

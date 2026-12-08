@@ -19,6 +19,7 @@ import { bandOf, confidenceOf, trustRows } from '../../memory/quality/trust.js';
 import { currentVersionsStep } from '../../memory/validity.js';
 import { sql } from '../../repositories/sql-steps.js';
 
+
 export interface MemorySearchParams {
   /** Search query */
   query: string;
@@ -213,6 +214,8 @@ Returns:
       const confidence = (m: (typeof filtered)[number]) => (trust ? confidenceOf(m, trust) : null);
       // MEM-VER-01: the id and version an edit refers to (memory_edit / memory_delete check the version).
       const versions = await sql().read(currentVersionsStep(filtered.map((m) => m.id))).catch(() => new Map<string, number>());
+      // Board MS: an imported memory says which coding app and file it came from, so an agent can say where a fact came from.
+      const cameFrom = actor.userId ? await import('../../discovery/service.js').then((d) => d.cameFromLines(actor.userId!, filtered.map((m) => m.id))).catch(() => new Map<string, string>()) : new Map<string, string>();
 
       // Format response text
       let responseText = widened ? 'No memory matched the filters; these match the words without them.\n' : '';
@@ -259,6 +262,9 @@ Returns:
         if ((memory as any).source_agent_id && (memory as any).visibility !== 'private') {
           responseText += `   Source: Agent ${(memory as any).source_agent_id}\n`;
         }
+
+        const from = cameFrom.get(memory.id);
+        if (from) responseText += `   Came from: ${from}\n`;
 
         const tags = memory.metadata?.tags;
         if (Array.isArray(tags) && tags.length > 0) {
@@ -312,6 +318,7 @@ Returns:
             createdAt: m.createdAt,
             accessCount: m.accessCount,
             tags: m.metadata?.tags || [],
+            ...(cameFrom.has(m.id) ? { cameFrom: cameFrom.get(m.id) } : {}),
             ...(trust ? { confidence: confidence(m)!.confidence, verified: confidence(m)!.verified } : {}),
           })),
         },

@@ -320,7 +320,32 @@ test('automatic structured memory is redacted, versioned, replay-safe and stops 
   let source=db.prepare("SELECT item_id,ref FROM discovery_items WHERE user_id='dc-auto'").get();
   const original=source.ref;
   assert.equal((await D.importAutomaticMemoryFiles('dc-auto',isolated,allow)).imported,0);
+  // MEM-SYNC-02: the app and the file are kept, and items saved before that get them on the next round.
+  let kept=db.prepare("SELECT source_app,source_file FROM discovery_items WHERE user_id='dc-auto'").get();
+  assert.equal(kept.source_app,'claude-code');assert.ok(kept.source_file.endsWith(join('memory','preference.md')));
+  db.prepare("UPDATE discovery_items SET source_app=NULL,source_file=NULL WHERE user_id='dc-auto'").run();
+  assert.equal((await D.importAutomaticMemoryFiles('dc-auto',isolated,allow)).imported,0);
+  kept=db.prepare("SELECT source_app,source_file FROM discovery_items WHERE user_id='dc-auto'").get();
+  assert.equal(kept.source_app,'claude-code');assert.ok(kept.source_file);
+  const sources=await D.memorySources('dc-auto',[original,'not-a-memory']);
+  assert.equal(sources.length,1);assert.equal(sources[0].memoryId,original);assert.equal(sources[0].app,'claude-code');assert.equal(sources[0].kind,'memory');
+  assert.deepEqual(await D.memorySources('someone-else',[original]),[],'only the owner\'s own items');
+  const lines=await D.cameFromLines('dc-auto',[original]);assert.match(lines.get(original),/^Claude Code · .*preference\.md$/,'agents can say where a fact came from');
+  assert.equal(D.sourceApp({kind:'note',file:'/p/AGENTS.md'}),'codex');assert.equal(D.sourceApp({kind:'note',file:'/p/.cursor/rules/a.mdc'}),'cursor');
+  assert.equal(D.sourceApp({kind:'mcp',file:'/x',mcp:{origin:'Claude Desktop'}}),'claude-desktop');assert.equal(D.sourceApp({kind:'mcp',file:'/x',mcp:{origin:'Antigravity'}}),'antigravity');
+  // Board MS (MS1): the source file against the last look: same, changed, gone (never read on this call).
+  await D.scan('dc-auto',{home:isolated});
+  assert.equal((await D.memorySources('dc-auto',[original]))[0].fileState,'gone','not in the last look: gone (an id from another home)');
+  // A test home gives the automatic import its own id; use the id the look gave the same file.
+  const looked=(await D.view('dc-auto',{home:isolated})).items.find(i=>i.kind==='memory'&&i.state!=='gone');
+  const autoId=source.item_id;
+  assert.equal(looked.app,'claude-code','the Sources row knows its app (board MS2)');
+  db.prepare("UPDATE discovery_items SET item_id=? WHERE user_id='dc-auto'").run(looked.id);
+  let st=(await D.memorySources('dc-auto',[original]))[0];assert.equal(st.fileState,'same');assert.ok(st.itemId&&st.checkedAt);
   w(join(memory,'preference.md'),'---\nname: Automatic preference\ntype: user\n---\nUse reviewed release notes.\n');
+  await D.scan('dc-auto',{home:isolated});
+  assert.equal((await D.memorySources('dc-auto',[original]))[0].fileState,'changed');
+  db.prepare("UPDATE discovery_items SET item_id=? WHERE user_id='dc-auto'").run(autoId);
   assert.equal((await D.importAutomaticMemoryFiles('dc-auto',isolated,allow)).imported,1);
   source=db.prepare("SELECT ref FROM discovery_items WHERE user_id='dc-auto'").get();assert.equal(source.ref,original);
   assert.equal(db.prepare("SELECT count(*) AS n FROM memories WHERE user_id='dc-auto'").get().n,1,'changed source updates its memory');
@@ -339,6 +364,17 @@ test('automatic structured memory is redacted, versioned, replay-safe and stops 
   assert.equal(result.imported,0,'withdrawal after proposal creation prevents the memory write');
   assert.equal(db.prepare("SELECT count(*) AS n FROM memories WHERE user_id='dc-auto'").get().n,1);
   result=await D.importAutomaticMemoryFiles('dc-auto',isolated,allow);assert.equal(result.imported,1,'pending receipt resumes after re-enabling');
+});
+
+test('Codex memory notes are imported with their app (MEM-SYNC-02)', async () => {
+  const isolated=join(dir,'codex-memory-home');
+  w(join(isolated,'.codex','memories','memory_summary.md'),'# Summary\nThe owner ships on Fridays.\n');
+  w(join(isolated,'.codex','memories','rollouts','a.md'),'---\nname: Release day\ntype: project\n---\nReleases go out on Friday.\n');
+  w(join(isolated,'.codex','memories','rollouts','deeper','b.md'),'Too deep, not read.\n');
+  const r=await D.importAutomaticMemoryFiles('dc-codex',isolated,async()=>true);
+  assert.equal(r.imported,2);assert.equal(r.failed,0);
+  const rows=db.prepare("SELECT source_app,name FROM discovery_items WHERE user_id='dc-codex' ORDER BY name").all();
+  assert.deepEqual(rows.map(x=>x.source_app),['codex','codex']);assert.ok(rows.some(x=>x.name==='Release day'));
 });
 
 test('standalone SSH identities expose public fingerprints and private filenames without opening private bytes', async () => {
@@ -367,6 +403,14 @@ test('automatic project roots stay visible and reveal project MCP while honoring
   let found=await D.view('dc-auto',{home,rescan:true});
   const note=found.items.find(item=>item.kind==='note'&&found.roots.find(project=>project.id===item.rootId)?.name==='fresh-project');assert.ok(note);
   assert.ok(found.items.some(item=>item.kind==='mcp'&&item.name==='fresh-project-mcp'),'newly discovered project MCP is included in the same scan');
+  // MEM-SYNC-02: Cursor, Windsurf and VS Code lists (user and project level) are read too.
+  w(join(root,'.cursor','mcp.json'),JSON.stringify({mcpServers:{'cursor-project-mcp':{command:'node',args:['cursor.js']}}}));
+  w(join(root,'.vscode','mcp.json'),JSON.stringify({servers:{'vscode-project-mcp':{type:'stdio',command:'node',args:['vscode.js']}},inputs:[]}));
+  w(join(home,'.cursor','mcp.json'),JSON.stringify({mcpServers:{'cursor-user-mcp':{url:'https://mcp.example.test/sse'}}}));
+  w(join(home,'.codeium','windsurf','mcp_config.json'),JSON.stringify({mcpServers:{'windsurf-user-mcp':{serverUrl:'https://ws.example.test/mcp'}}}));
+  found=await D.view('dc-auto',{home,rescan:true});
+  for(const name of ['cursor-project-mcp','vscode-project-mcp','cursor-user-mcp','windsurf-user-mcp'])assert.ok(found.items.some(item=>item.kind==='mcp'&&item.name===name),name+' found');
+  const cursorProject=found.items.find(item=>item.name==='cursor-project-mcp');assert.equal(found.roots.find(r=>r.id===cursorProject.rootId)?.name,'fresh-project','a project list belongs to its project');
   await D.setRootWatch('dc-auto',note.rootId,false);assert.equal(await D.automaticNoteSource('dc-auto',id,home),false);
   await D.setRootWatch('dc-auto',note.rootId,true);await D.view('dc-auto',{home,rescan:true});
   await D.ignore('dc-auto',note.id,true);assert.equal(await D.automaticNoteSource('dc-auto',id,home),false);

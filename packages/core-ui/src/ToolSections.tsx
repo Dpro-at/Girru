@@ -113,7 +113,7 @@ export function McpSection({ client, active, slot, nav, onOpenAgents, openId }: 
     {show.map(row)}
     {add.map(row)}
   </nav>;
-  const body=place==='found'?<><McpFoundPlace client={client} found={found} query={query} onAdded={()=>void c.load()} onOpen={id=>{setOpened(id);setPlace('all');}} onAddByHand={()=>setSetup('new')}/>
+  const body=place==='found'?<><McpFoundPlace client={client} found={found} controller={c} query={query} onAdded={()=>c.load()} onOpen={id=>{setOpened(id);setPlace('all');}} onAddByHand={()=>setSetup('new')}/>
     <McpConnectionDialogs c={c} setup={setup} onSetup={setSetup} remove={remove} onRemove={setRemove} onSaved={id=>{setOpened(id);setPlace('all');}} onRemoved={()=>{}}/></>
    :<McpLibrary client={client} active={active} controller={c} query={query} searchRef={search} openId={opened} filter={(['on','off','problem'].includes(place)?place:'all') as McpFilter} view="connections" onDiscover={()=>setPlace('found')} onOpenAgents={onOpenAgents}/>;
   if(nav!==undefined){

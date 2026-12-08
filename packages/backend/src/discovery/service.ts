@@ -77,9 +77,9 @@ type Found = {
   design?: DesignFound;
   database?: DatabaseFound;
 };
-export type DiscoveryItem = { id: string; kind: DiscoveryKind; name: string; from: string; rootId: string | null; to: string; state: DiscoveryState; updatedAt: string };
+export type DiscoveryItem = { id: string; kind: DiscoveryKind; name: string; from: string; rootId: string | null; to: string; state: DiscoveryState; updatedAt: string; app: string | null };
 export type DiscoveryRoot = { id: string; name: string; path: string | null; project: string | null; count: number; fresh: number; watch: boolean; group?: { members: { id: string; name: string; path: string }[] }; hidden?: string[] };
-type Row = { item_id: string; kind: DiscoveryKind; name: string; root: string | null; state: 'imported' | 'ignored' | 'kept'; ref: string | null; hash: string | null };
+type Row = { item_id: string; kind: DiscoveryKind; name: string; root: string | null; state: 'imported' | 'ignored' | 'kept'; ref: string | null; hash: string | null; source_app?: string | null };
 type Scan = { at: number; ms: number; found: Found[]; leftOut: number };
 
 const sha = (t: string) => createHash('sha256').update(t).digest('hex');
@@ -93,6 +93,8 @@ let ready: Promise<void> | undefined;
 function init() {
   return ready ??= (async () => {
     await q.run('CREATE TABLE IF NOT EXISTS discovery_items (user_id TEXT NOT NULL, item_id TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, root TEXT, state TEXT NOT NULL, ref TEXT, hash TEXT, updated_at TEXT NOT NULL, PRIMARY KEY (user_id, item_id))');
+    // MEM-SYNC-02: which app and which file an imported item came from (home-relative), for the memory page.
+    for (const col of ['source_app', 'source_file']) await q.run(`ALTER TABLE discovery_items ADD COLUMN ${col} TEXT`).catch(() => {});
     await q.run('CREATE TABLE IF NOT EXISTS discovery_roots (user_id TEXT NOT NULL, root_id TEXT NOT NULL, watch INTEGER NOT NULL, PRIMARY KEY (user_id, root_id))');
     await q.run('CREATE TABLE IF NOT EXISTS discovery_computer_homes (user_id TEXT NOT NULL, home TEXT NOT NULL, PRIMARY KEY (user_id, home))');
     await q.run('CREATE TABLE IF NOT EXISTS discovery_computer_notes (user_id TEXT NOT NULL, file TEXT NOT NULL, root TEXT, PRIMARY KEY (user_id, file))');
@@ -173,6 +175,9 @@ export async function decodeClaudeFolder(name: string, platformSep = path.sep): 
   return walk(start, 0);
 }
 async function memoryFiles(home: string, roots: Map<string, ProjectRoot>): Promise<Found[]> {
+  return [...await claudeMemoryFiles(home, roots), ...await codexMemoryFiles(home)];
+}
+async function claudeMemoryFiles(home: string, roots: Map<string, ProjectRoot>): Promise<Found[]> {
   const out: Found[] = [];
   const top = path.join(home, '.claude', 'projects');
   if (!(await isDir(path.join(home, '.claude'))) || !(await isDir(top))) return out;
@@ -195,6 +200,32 @@ async function memoryFiles(home: string, roots: Map<string, ProjectRoot>): Promi
       out.push({ id: itemId('memory', path.relative(home, file)), kind: 'memory', name: (p.name ?? f.replace(/\.md$/, '')).slice(0, 120), from: `Claude Code memory · ${p.type}`, root, file, hash: sha(t.text), updatedAt: t.mtime, memory: { type: p.type, description: p.description, body: p.body } });
     }
   }
+  return out;
+}
+
+/**
+ * MEM-SYNC-02: Codex's own memory notes, when it keeps them as Markdown under
+ * $CODEX_HOME/memories (default ~/.codex/memories, one level of folders).
+ * They belong to no single project. Its working database is not read.
+ */
+async function codexMemoryFiles(home: string): Promise<Found[]> {
+  const out: Found[] = [];
+  const top = path.join(home, '.codex', 'memories');
+  if (!(await isDir(top))) return out;
+  const visit = async (dir: string, depth: number) => {
+    let entries; try { entries = await discoveryFs.readdir(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      if (out.length >= 200 || e.isSymbolicLink()) continue;
+      const file = path.join(dir, e.name);
+      if (e.isDirectory() && depth < 1 && !e.name.startsWith('.')) await visit(file, depth + 1);
+      else if (e.isFile() && e.name.endsWith('.md')) {
+        const t = await readText(file, MAX_MEMORY_FILE); if (!t || !t.text.trim()) continue;
+        const p = parseMemoryFile(t.text);
+        out.push({ id: itemId('memory', path.relative(home, file)), kind: 'memory', name: (p.name ?? e.name.replace(/\.md$/, '')).slice(0, 120), from: `Codex memory · ${p.type}`, root: null, file, hash: sha(t.text), updatedAt: t.mtime, memory: { type: p.type, description: p.description, body: p.body } });
+      }
+    }
+  };
+  await visit(top, 0);
   return out;
 }
 
@@ -314,12 +345,13 @@ async function skills(home: string, roots: string[], includeGlobal = true): Prom
 
 // ---- MCP servers ----
 async function mcpServers(home: string, roots: string[], mcp: LocalMcpImport): Promise<Found[]> {
-  const extra = [];
-  for (const r of roots) { const f = path.join(r, '.mcp.json'); if (await isFile(f)) extra.push({ origin: 'project', file: f }); }
+  const extra: { origin: string; file: string; root: string }[] = [];
+  // A project's own lists: .mcp.json (Claude Code), .cursor/mcp.json (Cursor), .vscode/mcp.json (VS Code).
+  for (const r of roots) for (const [origin, file] of [['project', path.join(r, '.mcp.json')], ['Cursor', path.join(r, '.cursor', 'mcp.json')], ['VS Code', path.join(r, '.vscode', 'mcp.json')]] as const) if (await isFile(file)) extra.push({ origin, file, root: r });
   const { servers } = await mcp.found(extra);
   const out: Found[] = [];
   for (const s of servers) {
-    const root = s.project ? (await projectRoot(s.project, home))?.root ?? s.project : s.origin === 'project' ? path.dirname(s.file) : null;
+    const root = s.project ? (await projectRoot(s.project, home))?.root ?? s.project : extra.find((e) => e.file === s.file)?.root ?? null;
     const secrets = [...Object.keys(s.input?.env ?? {}), ...Object.keys((s.input as any)?.headers ?? {})];
     const st = await discoveryFs.stat(s.file).catch(() => null);
     out.push({ id: itemId('mcp', path.relative(home, s.file), `${s.project ?? ''}\0${s.key}`), kind: 'mcp', name: s.name, from: `${homeRel(home, s.file)}${secrets.length ? ` · ${secrets.length} secret${secrets.length === 1 ? '' : 's'} inside` : ''}${s.issue ? ` · ${s.issue.replace(/_/g, ' ')}` : ''}`, root, file: s.file, hash: s.hash ?? sha(`issue\0${s.issue}`), updatedAt: st?.mtime.toISOString() ?? new Date(0).toISOString(), mcp: { ...s, secrets } });
@@ -543,7 +575,7 @@ function destination(f: Pick<Found, 'kind' | 'root' | 'memory' | 'mcp'> & { skil
 
 async function rows(userId: string): Promise<Map<string, Row>> {
   await init();
-  return new Map((await q.all<Row>('SELECT item_id, kind, name, root, state, ref, hash FROM discovery_items WHERE user_id = ?', userId)).map((r) => [r.item_id, r]));
+  return new Map((await q.all<Row>('SELECT item_id, kind, name, root, state, ref, hash, source_app FROM discovery_items WHERE user_id = ?', userId)).map((r) => [r.item_id, r]));
 }
 async function stateOf(f: Found, row: Row | undefined, mcp: LocalMcpImport): Promise<DiscoveryState> {
   if (row?.state === 'ignored') return 'ignored';
@@ -581,14 +613,14 @@ export async function view(userId: string, opts: DiscoveryOptions & { rescan?: b
     const rid = shownRoot(f.root);
     if (hidden.get(rid ?? 'computer')?.has(f.kind)) continue;
     if (opts.kinds && !opts.kinds.includes(f.kind)) continue;
-    items.push({ id: f.id, kind: f.kind, name: redactImportText(f.name).text, from: redactImportText(f.from).text, rootId: rid, to: destination(f, ctx).to, state: await stateOf(f, saved.get(f.id), mcp), updatedAt: f.updatedAt });
+    items.push({ id: f.id, kind: f.kind, name: redactImportText(f.name).text, from: redactImportText(f.from).text, rootId: rid, to: destination(f, ctx).to, state: await stateOf(f, saved.get(f.id), mcp), updatedAt: f.updatedAt, app: f.file ? sourceApp(f) : null });
   }
   const unwatched = new Set((await q.all<{ root_id: string }>('SELECT root_id FROM discovery_roots WHERE user_id = ? AND watch = 0', userId)).map((r) => r.root_id));
   // A kind the owner turned off is not read, so it is not "gone" either.
   const kindsOn = await P.kinds(userId);
   const KIND_OF: Record<string, P.FileKind | null> = { memory: null, note: 'notes', tool: 'tools', skill: 'skills', mcp: 'mcp', ssh: 'ssh', design: 'design', database: 'databases' };
   for (const r of saved.values()) if (!seen.has(r.item_id) && r.state === 'imported' && !unwatched.has(rootId(r.root)) && !(KIND_OF[r.kind] && !kindsOn[KIND_OF[r.kind]!]) && !(opts.kinds && !opts.kinds.includes(r.kind))) {
-    items.push({ id: r.item_id, kind: r.kind, name: r.name, from: 'no longer on this computer', rootId: shownRoot(r.root), to: destination({ kind: r.kind, root: r.root }, ctx).to, state: 'gone', updatedAt: '' });
+    items.push({ id: r.item_id, kind: r.kind, name: r.name, from: 'no longer on this computer', rootId: shownRoot(r.root), to: destination({ kind: r.kind, root: r.root }, ctx).to, state: 'gone', updatedAt: '', app: r.source_app ?? null });
   }
   const byRoot = new Map<string, { root: string | null; count: number; fresh: number }>();
   const rootPaths = new Map<string, string | null>([['computer', null]]);
@@ -694,6 +726,10 @@ export async function importAutomaticMemoryFiles(userId: string, home: string, a
     if (!await allowed()) break;
     if (unwatched.has(rootId(f.root)) || (f.root && P.isExcluded(f.root, excluded.exclude))) continue;
     const saved = (await rows(userId)).get(f.id);
+    if (saved?.hash === f.hash && saved.state !== 'ignored') {
+      // MEM-SYNC-02: items imported before the source was kept get it now.
+      await q.run('UPDATE discovery_items SET source_app = ?, source_file = ? WHERE user_id = ? AND item_id = ? AND source_file IS NULL', sourceApp(f), homeRel(home, f.file).slice(0, 1000), userId, f.id);
+    }
     if (saved?.state === 'ignored' || saved?.state === 'kept' || saved?.hash === f.hash) continue;
     try {
       // A source can change during discovery: never apply a stale snapshot.
@@ -764,10 +800,66 @@ export async function automaticNoteSource(userId: string, id: string, home = os.
   return true;
 }
 
-async function save(userId: string, f: Pick<Found, 'id' | 'kind' | 'name' | 'root'>, state: Row['state'], ref: string | null, hash: string | null) {
-  await q.run(`INSERT INTO discovery_items (user_id, item_id, kind, name, root, state, ref, hash, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT (user_id, item_id) DO UPDATE SET kind = excluded.kind, name = excluded.name, root = excluded.root, state = excluded.state, ref = excluded.ref, hash = excluded.hash, updated_at = excluded.updated_at`,
-  userId, f.id, f.kind, redactImportText(f.name).text.slice(0, 200), f.root, state, ref, hash, new Date().toISOString());
+async function save(userId: string, f: Pick<Found, 'id' | 'kind' | 'name' | 'root'> & Partial<Pick<Found, 'file' | 'skill' | 'mcp'>>, state: Row['state'], ref: string | null, hash: string | null) {
+  const file = f.file ? homeRel(os.homedir(), f.file).slice(0, 1000) : null;
+  await q.run(`INSERT INTO discovery_items (user_id, item_id, kind, name, root, state, ref, hash, updated_at, source_app, source_file) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (user_id, item_id) DO UPDATE SET kind = excluded.kind, name = excluded.name, root = excluded.root, state = excluded.state, ref = excluded.ref, hash = excluded.hash, updated_at = excluded.updated_at,
+      source_app = COALESCE(excluded.source_app, discovery_items.source_app), source_file = COALESCE(excluded.source_file, discovery_items.source_file)`,
+  userId, f.id, f.kind, redactImportText(f.name).text.slice(0, 200), f.root, state, ref, hash, new Date().toISOString(), f.file ? sourceApp(f as Found) : null, file);
+}
+
+/** The coding app a found file belongs to (MEM-SYNC-02); null when it is not one app's file. */
+export function sourceApp(f: Pick<Found, 'kind' | 'file'> & Partial<Pick<Found, 'skill' | 'mcp'>>): string | null {
+  const file = f.file.replace(/\\/g, '/'), base = path.posix.basename(file);
+  if (f.kind === 'mcp') return appOfOrigin(f.mcp?.origin);
+  if (f.kind === 'skill') return appOfOrigin(f.skill?.origin);
+  if (/\/\.codex\//.test(file)) return 'codex';
+  if (f.kind === 'memory' || /\/\.claude\//.test(file) || /^CLAUDE(\.local)?\.md$/.test(base)) return 'claude-code';
+  if (/\/\.cursor\//.test(file)) return 'cursor';
+  if (base === 'copilot-instructions.md') return 'copilot';
+  if (/\/\.codex\//.test(file) || base === 'AGENTS.md') return 'codex';
+  if (/\/\.gemini\/antigravity\//.test(file) || /\/\.agents?\//.test(file)) return 'antigravity';
+  if (/\/\.gemini\//.test(file) || base === 'GEMINI.md') return 'gemini';
+  return null;
+}
+const appOfOrigin = (origin: string | undefined): string | null => {
+  const o = (origin ?? '').toLowerCase();
+  if (o === 'claude desktop') return 'claude-desktop';
+  if (o.startsWith('claude')) return 'claude-code';
+  for (const app of ['codex', 'cursor', 'antigravity', 'gemini', 'copilot', 'windsurf']) if (o.includes(app)) return app;
+  return null;
+};
+
+/** The coding apps an imported memory can come from, as people name them (board MS). */
+const APP_NAMES: Readonly<Record<string, string>> = { 'claude-code': 'Claude Code', 'claude-desktop': 'Claude Desktop', codex: 'Codex', antigravity: 'Antigravity', gemini: 'Gemini', cursor: 'Cursor', copilot: 'Copilot', windsurf: 'Windsurf' };
+export const appName = (app: string | null): string => (app ? APP_NAMES[app] ?? app : 'a file');
+/** "Claude Code · ~/.claude/…/x.md" for each imported memory among the ids (agents say where a fact came from). */
+export async function cameFromLines(userId: string, memoryIds: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  for (const x of await memorySources(userId, memoryIds)) if (x.state === 'imported' && (x.app || x.file)) out.set(x.memoryId, `${appName(x.app)}${x.file ? ` · ${x.file}` : ''}`);
+  return out;
+}
+export type MemorySource = { memoryId: string; app: string | null; kind: DiscoveryKind; project: string | null; file: string | null; state: 'imported' | 'ignored' | 'kept'; updatedAt: string;
+  /** Board MS (MS1): the source file against the last look at this computer: same text, changed, gone, or not looked at yet (null). Never reads the disk itself. */
+  itemId: string; fileState: 'same' | 'changed' | 'gone' | null; checkedAt: string | null };
+/**
+ * Where imported memories came from (MEM-SYNC-02): the app, the project folder's name and the
+ * home-relative file, for the memory page. Only the owner's own items; at most 500 ids.
+ */
+export async function memorySources(userId: string, memoryIds: string[]): Promise<MemorySource[]> {
+  await init();
+  const ids = [...new Set(memoryIds.filter((x) => typeof x === 'string' && x.length > 0 && x.length <= 100))].slice(0, 500);
+  if (!ids.length) return [];
+  const rows = await q.all<{ item_id: string; ref: string; kind: DiscoveryKind; root: string | null; state: MemorySource['state']; source_app: string | null; source_file: string | null; updated_at: string; hash: string | null }>(
+    `SELECT item_id, ref, kind, root, state, source_app, source_file, updated_at, hash FROM discovery_items WHERE user_id = ? AND ref IN (${ids.map(() => '?').join(', ')})`, userId, ...ids);
+  const last = scans.get(userId);
+  const fileState = (r: { item_id: string; hash: string | null }): MemorySource['fileState'] => {
+    if (!last) return null;
+    const f = last.found.find((x) => x.id === r.item_id);
+    return !f ? 'gone' : f.hash === r.hash ? 'same' : 'changed';
+  };
+  return rows.map((r) => ({ memoryId: r.ref, app: r.source_app, kind: r.kind, project: r.root ? path.basename(r.root) : null, file: r.source_file, state: r.state, updatedAt: r.updated_at,
+    itemId: r.item_id, fileState: fileState(r), checkedAt: last ? new Date(last.at).toISOString() : null }));
 }
 
 export type ImportResult = { id: string; ok: boolean; state?: DiscoveryState; code?: string; jobId?: string };

@@ -42,7 +42,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { storeP4Enabled } from '../../services/store-p4.js';
 import { authorizeActiveRole } from '../../auth/route-guards.js';
 import {
-  activity, backflowNow, BridgeError, bridgeStatus, cleanUpTools, filesApply, filesPreview, mcpCall, openSession, registrationApply, registrationPreview,
+  activity, backflowNow, folderLinkUndo, BridgeError, bridgeStatus, cleanUpTools, filesApply, filesPreview, mcpCall, openSession, registrationApply, registrationPreview,
   registrationUndo, setClient, setFolder,
 } from '../../memory/bridge/service.js';
 import { CAPABILITY_HEADER, CapabilityError, issueCapability, listCapabilities, revokeCapability } from '../../memory/bridge/capability.js';
@@ -105,6 +105,7 @@ export async function memoryBridgeRoutes(fastify: FastifyInstance,options:{encry
     fastify.delete('/api/memory-bridge/projects/:projectId/task-approval', { config }, asOwner(async (o, r) => ({ approval: await revokeTaskFile(o, r.params.projectId) })));
   }
   fastify.patch('/api/memory-bridge/projects/:projectId', { config }, asOwner(async (o, r) => ({ folder: await setFolder(o, r.params.projectId, bodyOf(r)) })));
+  fastify.post('/api/memory-bridge/projects/:projectId/folder-link/undo', { config }, asOwner(async (o, r) => ({ result: await folderLinkUndo(o, r.params.projectId) })));
   fastify.post('/api/memory-bridge/projects/:projectId/backflow', { config }, asOwner(async (o, r) => ({ result: await backflowNow(o, r.params.projectId) })));
   fastify.get('/api/memory-bridge/audit', { config }, asOwner(async (o, r) => ({
     entries: await activity(o, { limit: r.query?.limit, client: r.query?.client, projectId: r.query?.projectId }),

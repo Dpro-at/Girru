@@ -91,7 +91,7 @@ export function adaptEntry(origin:string,raw:Record<string,any>):Record<string,a
   if(url!==undefined)return {...rest,url,type:'sse'};
   return rest;
  }
- if(origin==='Antigravity'){
+ if(origin==='Antigravity'||origin==='Windsurf'){
   const {serverUrl,disabled:_d,...rest}=raw;
   return serverUrl!==undefined&&rest.url===undefined?{...rest,url:serverUrl,type:rest.type??'http'}:rest;
  }
@@ -141,11 +141,22 @@ export function claudeDesktopConfig(home:string,platform:NodeJS.Platform=process
  if(platform==='win32')return path.join(home,'AppData','Roaming','Claude','claude_desktop_config.json');
  return path.join(home,'.config','Claude','claude_desktop_config.json');
 }
-/** The coding apps' own MCP lists Girru reads (never writes): Claude Code, Claude Desktop, Codex, Gemini CLI, Antigravity. */
+/** VS Code's user MCP list (`servers`) on macOS, Windows and Linux. */
+export function vsCodeUserConfig(home:string,platform:NodeJS.Platform=process.platform){
+ if(platform==='darwin')return path.join(home,'Library','Application Support','Code','User','mcp.json');
+ if(platform==='win32')return path.join(home,'AppData','Roaming','Code','User','mcp.json');
+ return path.join(home,'.config','Code','User','mcp.json');
+}
+/**
+ * The coding apps' own MCP lists Girru reads (never writes): Claude Code, Claude Desktop, Codex,
+ * Gemini CLI, Antigravity, Cursor, Windsurf and VS Code (MEM-SYNC-02 added the last three).
+ */
 export function configFiles(home:string){
  return [{origin:'Claude',file:path.join(home,'.claude.json')},{origin:'Claude Desktop',file:claudeDesktopConfig(home)},
   {origin:'Codex',file:path.join(home,'.codex','config.toml')},
-  {origin:'Gemini',file:path.join(home,'.gemini','settings.json')},{origin:'Antigravity',file:path.join(home,'.gemini','config','mcp_config.json')}];
+  {origin:'Gemini',file:path.join(home,'.gemini','settings.json')},{origin:'Antigravity',file:path.join(home,'.gemini','config','mcp_config.json')},
+  {origin:'Cursor',file:path.join(home,'.cursor','mcp.json')},{origin:'Windsurf',file:path.join(home,'.codeium','windsurf','mcp_config.json')},
+  {origin:'VS Code',file:vsCodeUserConfig(home)}];
 }
 type Scan={id:string;owner:string;sources:Source[];skipped:number};
 export class LocalMcpImport {
@@ -159,7 +170,11 @@ export class LocalMcpImport {
   if(path.resolve(file)!==resolved && path.resolve(file)!==path.join(path.resolve(this.home),path.relative(home,resolved)))throw new LocalMcpError('source_unavailable');
   return (await isolatedReadRegularFile(file,1024*1024,{root:home})).data.toString('utf8');
  }
- private async configurations(file:string):Promise<any> {const text=await this.read(file);return file.endsWith('.toml')?{mcpServers:parseMcpToml(text)}:JSON.parse(text);}
+ private async configurations(file:string):Promise<any> {
+  const text=await this.read(file);if(file.endsWith('.toml'))return {mcpServers:parseMcpToml(text)};
+  // VS Code keeps its list under `servers` (user mcp.json and a project's .vscode/mcp.json).
+  const config=JSON.parse(text);return object(config)&&config.mcpServers===undefined&&object(config.servers)?{...config,mcpServers:config.servers}:config;
+ }
  async scan(owner:string) {
   const scan:Scan={id:randomUUID(),owner,sources:[],skipped:0};
   const found=await this.found();scan.skipped=found.skipped;scan.sources=found.servers.map(s=>({id:randomUUID(),...s}));

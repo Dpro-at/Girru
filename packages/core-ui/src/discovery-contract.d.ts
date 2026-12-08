@@ -3,7 +3,9 @@ export type FileKind = 'notes' | 'tools' | 'skills' | 'mcp' | 'ssh' | 'design' |
 export type DiscoveryPlace = { id: string; name: string; path: string; kind: 'home' | 'drive' | 'folder' | 'added'; state: 'allow' | 'exclude' | null; inherited: 'allow' | 'exclude' | null; hasChildren: boolean };
 export type MergeSuggestion = { key: string; a: { id: string; name: string }; b: { id: string; name: string }; reason: string };
 export type DiscoveryState = 'new' | 'changed' | 'decision' | 'imported' | 'ignored' | 'gone';
-export type DiscoveryItem = { id: string; kind: DiscoveryKind; name: string; from: string; rootId: string | null; to: string; state: DiscoveryState; updatedAt: string };
+export type DiscoveryItem = { id: string; kind: DiscoveryKind; name: string; from: string; rootId: string | null; to: string; state: DiscoveryState; updatedAt: string;
+  /** Board MS (MS2): the coding app the file belongs to (claude-code, codex, cursor…), or null. */
+  app?: string | null };
 export type DiscoveryRoot = { id: string; name: string; path: string | null; project: string | null; count: number; fresh: number; watch: boolean; group?: { members: { id: string; name: string; path: string }[] }; hidden?: DiscoveryKind[] };
 export type DiscoverySettings = { watch: boolean; intervalMinutes: 15 | 30 | 60; kinds: Record<FileKind, boolean> };
 export type DiscoveryView = { scannedAt: string | null; ms: number; leftOut: number; allowedFolders: number; suggestions: MergeSuggestion[]; settings: DiscoverySettings; roots: DiscoveryRoot[]; items: DiscoveryItem[] };

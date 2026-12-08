@@ -139,5 +139,15 @@
   "fileActionUpdate": "will be updated",
   "fileActionUnchanged": "up to date",
   "fileActionTracked": "already in Git: left as it is while the files are private",
-  "fileActionLink": "is a link: never written through"
+  "fileActionLink": "is a link: never written through",
+  "codingAppFiles2": "Coding app files",
+  "claudeCodeCodexAndGemini": "Claude Code, Codex and Gemini read these files in every folder",
+  "upToDate": " · up to date",
+  "willUpdate": " · will update",
+  "notWritten": " · not written",
+  "foundInAnInstructionsFile": "Found in an instructions file · {reason}. Read it before you use it: a project’s file may come from someone else. Use this rule gives it to the agents; the file stays as it is.",
+  "codingAppFilesEverywhere": "Coding app files · Everywhere",
+  "undo": "Undo",
+  "claudeCodeCodexAndGemini2": "Claude Code, Codex and Gemini read these files in every folder, also when they run without Girru. Girru adds only its own part with the everywhere rules; your own text stays as it is. A rule change re-writes the part by itself. Undo puts the files back as they were.",
+  "readingTheFiles": "Reading the files…"
 }
