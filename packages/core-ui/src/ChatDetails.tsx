@@ -193,10 +193,13 @@ export function ChatDetails({ controller, client, recall, memoryCard, face, plac
   const changed = s.git?.files ?? 0;
   const conns = (live.connections ?? []).filter(c => c.enabled);
   // CH12: the lead answers with the chat's choice (or, on Auto, the one model its replies used); each helper with the model its hand-off really ran on.
-  const leadModel = s.model && s.model !== 'auto' ? s.model : live.usage.length === 1 ? live.usage[0].model : '';
+  // Other writers answer with the model their agent is set to (replies do not carry their model).
+  const agentModel = (id: string | null | undefined) => (id ? s.agents.find(a => a.id === id)?.model : undefined) ?? '';
+  const leadModel = s.model && s.model !== 'auto' ? s.model : live.usage.length === 1 ? live.usage[0].model : agentModel(chatAgent || s.agents.find(a => a.primary)?.id);
   const helpers = [...new Map(live.team.map(d => [d.agentId, d])).values()];
-  const used = modelsUsed([{ name: lead, model: leadModel }, ...helpers.map(d => ({ name: d.agentName, model: d.model }))], live.usage, m => answersLabel(m, s.models, 'normal'));
-  const people = 1 + writers.filter(w => w && w !== (conv?.agentId ?? '')).length + helpers.length;
+  const others = writers.filter(w => w && w !== (conv?.agentId ?? ''));
+  const used = modelsUsed([{ name: lead, model: leadModel }, ...others.map(w => ({ name: nameOf(w), model: agentModel(w) })), ...helpers.map(d => ({ name: d.agentName, model: d.model }))], live.usage, m => answersLabel(m, s.models, 'normal'));
+  const people = 1 + others.length + helpers.length;
   const teamTitle = `${people} ${people === 1 ? 'agent' : 'agents'}${used.length ? ` · ${used.length} ${used.length === 1 ? 'model' : 'models'}` : ''}`;
   const signedOut = (model: string) => s.modelsLoaded && model.startsWith('subscription:') && !s.models.some(m => m.provider === 'subscription' && model.split('/')[0] === m.id);
   const answers = (model: string) => { const app = modelApp(model), words = answersLabel(model, s.models, 'normal'); return app ? <><span className="details-app" aria-hidden="true"><AppMark app={app} size={10}/></span>{app.id === 'local' ? tr('chat-details.onThisComputer', { words: String(words) }) : words}</> : words; };
@@ -226,9 +229,9 @@ export function ChatDetails({ controller, client, recall, memoryCard, face, plac
     team: { has: writers.length > 0 || !!running || live.team.length > 0 || live.apps.length > 0 || subs.length > 0, summary: working.length ? tr('chat-details.countWorking', { n: String(working.length) }) : waits ? tr('chat-details.waitsForYou', { waits: String(waits) }) : teamTitle, tone: working.length ? 'work' : waits ? 'needs' : undefined,
       side: <small className="details-sum">{teamTitle}</small>,
       body: <>
-        <Row face={lead} badge={modelApp(leadModel)} name={lead} sub={<>{trn('chat-details.leads', { answers: answers(leadModel) })}{leadModel === s.model ? answersLabel(s.model, s.models, s.thinking).slice(answersLabel(s.model, s.models, 'normal').length) : ''}</>} end={running && !running.agentId ? <span className="panel-end">{running.startedAt ? elapsed(new Date(running.startedAt).toISOString(), now) : ''} <StopButton onStop={onStop}/></span> : <span className="panel-end">{running ? tr('chat-details.working') : tr('chat-details.ready')}</span>}
+        <Row face={lead} badge={modelApp(leadModel)} name={lead} sub={tr('chat-details.leadsRole')} end={running && !running.agentId ? <span className="panel-end">{running.startedAt ? elapsed(new Date(running.startedAt).toISOString(), now) : ''} <StopButton onStop={onStop}/></span> : <span className="panel-end">{running ? tr('chat-details.working') : tr('chat-details.ready')}</span>}
           onMenu={menu.at} items={[...(running ? [{ label: tr('chat-details.stop'), icon: 'stop' as const, run: onStop }] : []), { label: tr('chat-details.copyName'), icon: 'copy', run: () => copy(lead) }]}/>
-        {writers.filter(w => w && w !== (conv?.agentId ?? '')).map(w => <Row key={w} face={nameOf(w)} name={nameOf(w)} sub="Wrote a reply here" end={running?.agentId === w ? <StopButton onStop={onStop}/> : undefined}
+        {others.map(w => <Row key={w} face={nameOf(w)} badge={modelApp(agentModel(w))} name={nameOf(w)} sub="Wrote a reply here" end={running?.agentId === w ? <StopButton onStop={onStop}/> : undefined}
           onMenu={menu.at} items={[...(running?.agentId === w ? [{ label: tr('chat-details.stop'), icon: 'stop' as const, run: onStop }] : []), { label: tr('chat-details.copyName'), icon: 'copy', run: () => copy(nameOf(w)) }]}/>)}
         {live.team.slice(0, more.has('team') ? 50 : 3).map((d, i) => <Row key={`${d.agentId}-${i}`} face={d.agentName} badge={modelApp(d.model)} name={d.agentName} sub={<>{trn('chat-details.handedAPart', { answers: answers(d.model) })}{signedOut(d.model) ? tr('chat-details.notSignedIn') : ''}</>} indent
           onMenu={menu.at} items={[...(d.status === 'started' ? [{ label: tr('chat-details.stop'), icon: 'stop' as const, run: onStop }] : []), { label: tr('chat-details.copyName'), icon: 'copy', run: () => copy(d.agentName) }]}
@@ -361,7 +364,7 @@ function Row({ icon, logo, face, badge, name, sub, end, onClick, indent, ltr, to
   /** CH8: right-click (or the menu key) on a row: open, copy, show in Finder, stop, remove from this chat. */
   items?: MenuItem[]; onMenu?: (e: ReactMouseEvent | ReactKeyboardEvent, items: MenuItem[]) => void }) {
   const context = items?.length && onMenu ? (e: ReactMouseEvent) => onMenu(e, items) : undefined;
-  const inner = <>{face ? <span className="details-face" aria-hidden="true"><AgentFace className="composer-face" name={face} size={32}/>{badge && <span className="details-face-app" data-app={badge.id}><AppMark app={badge} size={8}/></span>}</span> : logo ? <span className="details-icon">{logo}</span> : icon ? <span className="details-icon"><UiIcon name={icon} size={13}/></span> : null}
+  const inner = <>{face ? <span className="details-face"><AgentFace className="composer-face" name={face} size={32}/>{badge && <span className="details-face-app" data-app={badge.id} role="img" title={badge.name} aria-label={tr('chat-details.answersWith', { name: badge.name })}><AppMark app={badge} size={8}/></span>}</span> : logo ? <span className="details-icon">{logo}</span> : icon ? <span className="details-icon"><UiIcon name={icon} size={13}/></span> : null}
     <span className="pop-text"><b dir={ltr ? 'ltr' : 'auto'} title={name}>{name}</b>{sub && <small data-tone={tone}>{sub}</small>}</span>{end}</>;
   return onClick ? <button type="button" className="details-row" data-indent={indent || undefined} onClick={onClick} onContextMenu={context}
       onKeyDown={context && onMenu && items ? e => { if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') onMenu(e, items); } : undefined}>{inner}</button>

@@ -23,7 +23,7 @@ export type ProjectOptions = WireProjectOptions;
 /** PROJECT-CHAT-01: a project's profile (department and agent ids; readers [] = every agent). */
 export type ProjectProfile = { description?: string; departments?: string[]; readers?: string[] };
 /** about: the first words of the agent's description ("Frontend developer"), shown after its name; subAgentOf: whose sub-agent it is. */
-export type AgentChoice = Readonly<{ id: string; name: string; department?: string | null; primary?: boolean; about?: string; subAgentOf?: string; role?: string | null }>;
+export type AgentChoice = Readonly<{ id: string; name: string; department?: string | null; primary?: boolean; about?: string; subAgentOf?: string; role?: string | null; /** The model the agent is set to answer with (Team badges). */ model?: string }>;
 export type ModelOption = Readonly<{ id: string; provider: 'ollama' | 'claude' | 'lmstudio' | 'subscription'; label: string; size: string; think?: boolean; sessionPrefix?: string; variants?: readonly Readonly<{ id: string; label: string; note?: string }>[] }>;
 /** Capability display comes from the backend catalogue; Auto/agent-default remains server-resolved. */
 export const canThink = (model: string, models: readonly ModelOption[]): boolean => {
@@ -460,7 +460,7 @@ export class ConversationsController {
       if (!this.live()) return;
       if (r.status !== 200 || !record(r.body) || !Array.isArray(r.body.agents)) { this.#agentsLoaded = false; return; }
       const about = (d: unknown) => { const t = typeof d === 'string' ? d.split(/[.\n]/)[0].trim() : ''; return t && t.length <= 64 ? t : ''; };
-      this.publish({ agents: (r.body.agents as { id: string; name?: string; department?: string | null; isPrimary?: boolean; description?: string; subAgentOf?: string | null; role?: string | null }[]).map(a => ({ id: a.id, name: a.name ?? a.id, department: typeof a.department === 'string' ? a.department : null, ...(a.isPrimary ? { primary: true } : {}), ...(about(a.description) ? { about: about(a.description) } : {}), ...(typeof a.subAgentOf === 'string' && a.subAgentOf ? { subAgentOf: a.subAgentOf } : {}), ...(typeof a.role === 'string' && a.role ? { role: a.role } : {}) })) });
+      this.publish({ agents: (r.body.agents as { id: string; name?: string; department?: string | null; isPrimary?: boolean; description?: string; subAgentOf?: string | null; role?: string | null; model?: string }[]).map(a => ({ id: a.id, name: a.name ?? a.id, department: typeof a.department === 'string' ? a.department : null, ...(a.isPrimary ? { primary: true } : {}), ...(about(a.description) ? { about: about(a.description) } : {}), ...(typeof a.subAgentOf === 'string' && a.subAgentOf ? { subAgentOf: a.subAgentOf } : {}), ...(typeof a.role === 'string' && a.role ? { role: a.role } : {}), ...(typeof a.model === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:@\/-]{0,99}$/.test(a.model) ? { model: a.model } : {}) })) });
     } catch { this.#agentsLoaded = false; /* the picker stays on the primary agent; the next list load tries again */ }
   }
 
@@ -672,7 +672,7 @@ export class ConversationsController {
       // Mention routing is canonical on the backend; the picker is explicit user intent.
       const writer = this.#state.replyAgent || undefined;
       const agentForRun = writer && writer !== convAgent ? writer : undefined;
-      if (named && named !== this.#state.replyAgent && this.#state.activeId) this.publish({ replyAgent: named === convAgent ? '' : named });
+      // An @mention routes only this message (the backend reads it); the next message goes to the chat's own agent again.
       // CHAT-GAPS-01: images are saved with the chat first; the message names them.
       const imageIds: string[] = [];
       for (const img of images) {
@@ -888,9 +888,11 @@ export class ConversationsController {
     try {
       const r = await this.call('POST', `/api/chat/runs/${runId}/steer`, { message: text });
       if (!this.live()) return;
-      if (r.status === 200) this.publish({ notice: 'Sent. The agent reads it at its next step.' });
-      else { this.publish({ draft: this.#state.draft || text, notice: 'The reply already ended. Your text is back in the box.' }); }
-    } catch { if (this.live()) this.publish({ draft: this.#state.draft || text, notice: 'Not sent (no connection). Your text is back in the box.' }); }
+      if (r.status === 200) { this.publish({ notice: tr('chat-view.steerSent') }); return; }
+    } catch { if (!this.live()) return; }
+    // The reply ended first (409 run_ended) or the steer did not arrive: the text waits in the queue and goes as the next message.
+    await this.send(text);
+    if (this.live() && this.#state.queue.some(q => q.text === text)) this.publish({ notice: tr('chat-view.steerQueued') });
   }
 
   /** CHAT-BUILD-01 stage 4: stops everything in this chat — its reply and the helpers it handed work to (⌘.). */

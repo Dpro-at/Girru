@@ -262,5 +262,7 @@
   "headAnswers": "{head} answers",
   "workingOn": "working: {active}",
   "replyCount_one": "{count} reply",
-  "replyCount_other": "{count} replies"
+  "replyCount_other": "{count} replies",
+  "steerSent": "Sent. The agent reads it at its next step.",
+  "steerQueued": "The reply had already moved on. Your message waits and goes next."
 }
