@@ -115,3 +115,12 @@ test('delete: preview first, a stale preview is refused, then the agent is gone'
 });
 
 test.after(async () => { globalThis.fetch = fetchBefore; closeDatabase(); fs.rmSync(root, { recursive: true, force: true }); });
+
+test('launch lines and addresses never show secret parts to the model', async () => {
+  const { redactLaunch } = await import('../src/tools/tasks/team-control.ts');
+  assert.equal(redactLaunch('npx -y server --token abc123 --port 80'), 'npx -y server --token hidden --port 80');
+  assert.equal(redactLaunch('node s.js API_KEY=xyz MODE=fast'), 'node s.js API_KEY=hidden MODE=fast');
+  assert.equal(redactLaunch('https://user:pass@mcp.example.invalid/sse?key=s3cr3t&x=1'), 'https://hidden@mcp.example.invalid/sse?key=hidden&x=hidden');
+  assert.equal(redactLaunch('run ghp_abcdefghijklmnop1234'), 'run hidden');
+  assert.equal(redactLaunch(null), null);
+});

@@ -45,8 +45,25 @@ async function target(a:Actor,c:ToolExecutionContext,raw:unknown){
  if(row.is_primary===1)throw refuse('not_allowed_target','a primary agent is changed only by the owner');
  return row;
 }
-const mcpView=(s:any)=>({id:s.id,name:s.name,description:s.description,transport:s.transport,enabled:s.enabled,active:s.active,status:s.status,lastError:s.lastError,
- launch:s.transport==='stdio'?[s.command,...(s.args??[])].filter(Boolean).join(' '):s.url,launchHash:s.launchHash,launchApproved:s.launchApproved,
+/** Secret-looking parts of a launch line or address never reach the model: URL user/password and query values,
+ *  the value after a --token/--key/--password/--secret style flag, NAME=value with such a name, and long tokens. */
+const SECRET_NAME=/(token|key|secret|passw|pwd|auth|bearer|credential|session|cookie)/i;
+export function redactLaunch(text:unknown):string|null{
+ if(typeof text!=='string'||!text)return null;
+ const parts=text.split(/\s+/);
+ return parts.map((part,i)=>{
+  if(/^[a-z][a-z0-9+.-]*:\/\//i.test(part)){
+   try{const u=new URL(part);if(u.username||u.password){u.username='hidden';u.password='';}for(const k of [...u.searchParams.keys()])u.searchParams.set(k,'hidden');return u.toString();}catch{return 'hidden-address';}
+  }
+  const eq=/^(-{0,2}[A-Za-z0-9_.-]+)=(.*)$/.exec(part);
+  if(eq&&SECRET_NAME.test(eq[1]))return `${eq[1]}=hidden`;
+  if(i>0&&/^-{1,2}[A-Za-z0-9_.-]+$/.test(parts[i-1])&&SECRET_NAME.test(parts[i-1]))return 'hidden';
+  if(/^(sk|pk|ghp|gho|ghs|xox[abp]|ya29|AKIA)[A-Za-z0-9_-]{8,}/.test(part)||/^[A-Za-z0-9_\-+/=]{32,}$/.test(part))return 'hidden';
+  return part;
+ }).join(' ');
+}
+const mcpView=(s:any)=>({id:s.id,name:s.name,description:s.description,transport:s.transport,enabled:s.enabled,active:s.active,status:s.status,lastError:redactLaunch(typeof s.lastError==='string'?s.lastError.slice(0,300):null),
+ launch:redactLaunch(s.transport==='stdio'?[s.command,...(s.args??[])].filter(Boolean).join(' '):s.url),launchHash:s.launchHash,launchApproved:s.launchApproved,
  secretNames:[...Object.keys(s.env??{}),...Object.keys(s.headers??{})],tools:(s.tools??[]).map((t:any)=>t.qualifiedName??t.name)});
 
 /** Every agent with what it can do: specialties, skills, tools, MCP, memory access and modes. */
@@ -105,6 +122,8 @@ async function deletePreview(a:Actor,c:ToolExecutionContext,raw:unknown){
   const sessions=yield* one<{n:number}>('SELECT COUNT(*) AS n FROM chat_sessions WHERE agent_id=?',row.id);
   return {subAgentsDeletedToo:subs,reportsMoveUp:reports,chats:Number(sessions?.n??0)};
  })());
+ // Its sub-agents go with it: the same targets rule applies to each (never the caller, never a primary agent).
+ for(const sub of effects.subAgentsDeletedToo)await target(a,c,sub.id);
  return {agent:safeAgent(row),effects,irreversible:true,previewHash:hash({id:row.id,version:row.version,effects})};
 }
 
@@ -119,7 +138,7 @@ export async function teamControlRead(p:Record<string,any>,c:ToolExecutionContex
    const {McpFoundList}=await import('../../mcp-client/found.js');
    const {rows,girru,skipped}=await new McpFoundList().list(a.userId!);
    // Found in the owner's other coding apps and Store apps; values of secrets are never read out.
-   return {found:rows.map(r=>({key:r.key,name:r.name,transport:r.transport,target:r.target,secretNames:r.secretNames,state:r.state,serverId:r.serverId,issue:r.issue,
+   return {found:rows.map(r=>({key:r.key,name:r.name,transport:r.transport,target:redactLaunch(r.target),secretNames:r.secretNames,state:r.state,serverId:r.serverId,issue:r.issue,
     foundIn:r.sources.map(s=>({origin:s.origin,project:s.project,appName:s.appName}))})),girru,skipped};
   }
   case 'departments':{const {departmentsOverview}=await import('../../services/departments.js');return departmentsOverview(a.userId!);}
@@ -168,7 +187,7 @@ export const teamAccessApply=managed('team_access_apply','Main agent only, owner
  throw Error('invalid_input');
 });
 
-export const teamMcpApply=managed('team_mcp_apply','Main agent only, owner approval each call. MCP servers, with the same rules as the owner\'s MCP page. action add_found: draft {key} from team_admin_read mcp_found — adds a server found in another coding app, disabled and WITHOUT its secret values (the owner adds those on the page). action enable: id + draft {launch, launchHash} copied exactly from team_admin_read mcp_server, so the owner sees the program that will run. action disable: id. Giving its tools to an agent is team_access_apply grants.',true,async(p,c,a)=>{
+export const teamMcpApply=managed('team_mcp_apply','Main agent only, owner approval each call. MCP servers, with the same rules as the owner\'s MCP page. action add_found: draft {key} from team_admin_read mcp_found — adds a server found in another coding app, disabled and WITHOUT its secret values (the owner adds those on the page). action enable: id + draft {launch, launchHash} copied exactly from team_admin_read mcp_server (secret parts already hidden), so the owner sees the program that will run. action disable: id. Giving its tools to an agent is team_access_apply grants.',true,async(p,c,a)=>{
  const mcp=await import('../../mcp-client/index.js');
  const wrap=async<T>(work:()=>Promise<T>)=>{try{return await work();}catch(e:any){if(e instanceof mcp.McpConfigError||e instanceof mcp.McpPolicyError||e?.code)throw refuse(e.code??'mcp_refused',e.message);throw e;}};
  if(p.action==='add_found'){
