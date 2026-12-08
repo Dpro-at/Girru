@@ -4754,3 +4754,8 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .app-shell .rules-app-tile[data-app="claude-code"] { background:#d97757; }
 .app-shell .rules-app-tile[data-app="codex"] { background:#10a37f; }
 .app-shell .rules-app-tile[data-app="gemini"] { background:#4285f4; }
+/* Board MS: a coding app's picture (letter tile in the app's colour). */
+.coding-app-tile { border-radius:5px; display:inline-grid; place-items:center; font-weight:700; color:#fff; flex:none; line-height:1; letter-spacing:-0.02em; }
+.dk-came-from + .dk-where { margin-top: 4px; border-top: 0; padding-top: 0; }
+.dk-came-file { overflow-wrap: anywhere; font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; }
+.disc-kind.disc-kind-app { padding:0; background:none; }

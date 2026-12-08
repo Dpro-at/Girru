@@ -330,9 +330,22 @@ test('automatic structured memory is redacted, versioned, replay-safe and stops 
   const sources=await D.memorySources('dc-auto',[original,'not-a-memory']);
   assert.equal(sources.length,1);assert.equal(sources[0].memoryId,original);assert.equal(sources[0].app,'claude-code');assert.equal(sources[0].kind,'memory');
   assert.deepEqual(await D.memorySources('someone-else',[original]),[],'only the owner\'s own items');
+  const lines=await D.cameFromLines('dc-auto',[original]);assert.match(lines.get(original),/^Claude Code · .*preference\.md$/,'agents can say where a fact came from');
   assert.equal(D.sourceApp({kind:'note',file:'/p/AGENTS.md'}),'codex');assert.equal(D.sourceApp({kind:'note',file:'/p/.cursor/rules/a.mdc'}),'cursor');
   assert.equal(D.sourceApp({kind:'mcp',file:'/x',mcp:{origin:'Claude Desktop'}}),'claude-desktop');assert.equal(D.sourceApp({kind:'mcp',file:'/x',mcp:{origin:'Antigravity'}}),'antigravity');
+  // Board MS (MS1): the source file against the last look: same, changed, gone (never read on this call).
+  await D.scan('dc-auto',{home:isolated});
+  assert.equal((await D.memorySources('dc-auto',[original]))[0].fileState,'gone','not in the last look: gone (an id from another home)');
+  // A test home gives the automatic import its own id; use the id the look gave the same file.
+  const looked=(await D.view('dc-auto',{home:isolated})).items.find(i=>i.kind==='memory'&&i.state!=='gone');
+  const autoId=source.item_id;
+  assert.equal(looked.app,'claude-code','the Sources row knows its app (board MS2)');
+  db.prepare("UPDATE discovery_items SET item_id=? WHERE user_id='dc-auto'").run(looked.id);
+  let st=(await D.memorySources('dc-auto',[original]))[0];assert.equal(st.fileState,'same');assert.ok(st.itemId&&st.checkedAt);
   w(join(memory,'preference.md'),'---\nname: Automatic preference\ntype: user\n---\nUse reviewed release notes.\n');
+  await D.scan('dc-auto',{home:isolated});
+  assert.equal((await D.memorySources('dc-auto',[original]))[0].fileState,'changed');
+  db.prepare("UPDATE discovery_items SET item_id=? WHERE user_id='dc-auto'").run(autoId);
   assert.equal((await D.importAutomaticMemoryFiles('dc-auto',isolated,allow)).imported,1);
   source=db.prepare("SELECT ref FROM discovery_items WHERE user_id='dc-auto'").get();assert.equal(source.ref,original);
   assert.equal(db.prepare("SELECT count(*) AS n FROM memories WHERE user_id='dc-auto'").get().n,1,'changed source updates its memory');

@@ -570,7 +570,10 @@ export async function mcpCall(c: unknown, token: unknown, cwd: unknown, tool: un
       const hits = await getMemoryStorage().search({ userId: ownerId, query, drawers, limit } as any);
       let results = hits.slice(0, limit).map((h) => ({ id: h.memory.id, content: clean(h.memory.content), score: Number(h.similarity.toFixed(3)) }));
       if (p6) results = capAnswer(results);
-      return { text: results.length ? results.map((r) => `- ${r.content}`).join('\n') : 'Nothing found in this project.', data: { results } };
+      // Board MS: an imported memory says which coding app and file it came from.
+      const from = await import('../../discovery/service.js').then((d) => d.cameFromLines(ownerId, results.map((r) => r.id))).catch(() => new Map<string, string>());
+      const withFrom = results.map((r) => (from.has(r.id) ? { ...r, cameFrom: from.get(r.id)! } : r));
+      return { text: withFrom.length ? withFrom.map((r) => `- ${r.content}${'cameFrom' in r ? ` (came from ${r.cameFrom})` : ''}`).join('\n') : 'Nothing found in this project.', data: { results: withFrom } };
     }
     case 'memory_where': {
       // MEM-TRUST-01 (per-fact ids): which of this project's files hold one memory, and at which version.

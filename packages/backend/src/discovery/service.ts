@@ -77,9 +77,9 @@ type Found = {
   design?: DesignFound;
   database?: DatabaseFound;
 };
-export type DiscoveryItem = { id: string; kind: DiscoveryKind; name: string; from: string; rootId: string | null; to: string; state: DiscoveryState; updatedAt: string };
+export type DiscoveryItem = { id: string; kind: DiscoveryKind; name: string; from: string; rootId: string | null; to: string; state: DiscoveryState; updatedAt: string; app: string | null };
 export type DiscoveryRoot = { id: string; name: string; path: string | null; project: string | null; count: number; fresh: number; watch: boolean; group?: { members: { id: string; name: string; path: string }[] }; hidden?: string[] };
-type Row = { item_id: string; kind: DiscoveryKind; name: string; root: string | null; state: 'imported' | 'ignored' | 'kept'; ref: string | null; hash: string | null };
+type Row = { item_id: string; kind: DiscoveryKind; name: string; root: string | null; state: 'imported' | 'ignored' | 'kept'; ref: string | null; hash: string | null; source_app?: string | null };
 type Scan = { at: number; ms: number; found: Found[]; leftOut: number };
 
 const sha = (t: string) => createHash('sha256').update(t).digest('hex');
@@ -575,7 +575,7 @@ function destination(f: Pick<Found, 'kind' | 'root' | 'memory' | 'mcp'> & { skil
 
 async function rows(userId: string): Promise<Map<string, Row>> {
   await init();
-  return new Map((await q.all<Row>('SELECT item_id, kind, name, root, state, ref, hash FROM discovery_items WHERE user_id = ?', userId)).map((r) => [r.item_id, r]));
+  return new Map((await q.all<Row>('SELECT item_id, kind, name, root, state, ref, hash, source_app FROM discovery_items WHERE user_id = ?', userId)).map((r) => [r.item_id, r]));
 }
 async function stateOf(f: Found, row: Row | undefined, mcp: LocalMcpImport): Promise<DiscoveryState> {
   if (row?.state === 'ignored') return 'ignored';
@@ -613,14 +613,14 @@ export async function view(userId: string, opts: DiscoveryOptions & { rescan?: b
     const rid = shownRoot(f.root);
     if (hidden.get(rid ?? 'computer')?.has(f.kind)) continue;
     if (opts.kinds && !opts.kinds.includes(f.kind)) continue;
-    items.push({ id: f.id, kind: f.kind, name: redactImportText(f.name).text, from: redactImportText(f.from).text, rootId: rid, to: destination(f, ctx).to, state: await stateOf(f, saved.get(f.id), mcp), updatedAt: f.updatedAt });
+    items.push({ id: f.id, kind: f.kind, name: redactImportText(f.name).text, from: redactImportText(f.from).text, rootId: rid, to: destination(f, ctx).to, state: await stateOf(f, saved.get(f.id), mcp), updatedAt: f.updatedAt, app: f.file ? sourceApp(f) : null });
   }
   const unwatched = new Set((await q.all<{ root_id: string }>('SELECT root_id FROM discovery_roots WHERE user_id = ? AND watch = 0', userId)).map((r) => r.root_id));
   // A kind the owner turned off is not read, so it is not "gone" either.
   const kindsOn = await P.kinds(userId);
   const KIND_OF: Record<string, P.FileKind | null> = { memory: null, note: 'notes', tool: 'tools', skill: 'skills', mcp: 'mcp', ssh: 'ssh', design: 'design', database: 'databases' };
   for (const r of saved.values()) if (!seen.has(r.item_id) && r.state === 'imported' && !unwatched.has(rootId(r.root)) && !(KIND_OF[r.kind] && !kindsOn[KIND_OF[r.kind]!]) && !(opts.kinds && !opts.kinds.includes(r.kind))) {
-    items.push({ id: r.item_id, kind: r.kind, name: r.name, from: 'no longer on this computer', rootId: shownRoot(r.root), to: destination({ kind: r.kind, root: r.root }, ctx).to, state: 'gone', updatedAt: '' });
+    items.push({ id: r.item_id, kind: r.kind, name: r.name, from: 'no longer on this computer', rootId: shownRoot(r.root), to: destination({ kind: r.kind, root: r.root }, ctx).to, state: 'gone', updatedAt: '', app: r.source_app ?? null });
   }
   const byRoot = new Map<string, { root: string | null; count: number; fresh: number }>();
   const rootPaths = new Map<string, string | null>([['computer', null]]);
@@ -830,7 +830,18 @@ const appOfOrigin = (origin: string | undefined): string | null => {
   return null;
 };
 
-export type MemorySource = { memoryId: string; app: string | null; kind: DiscoveryKind; project: string | null; file: string | null; state: 'imported' | 'ignored' | 'kept'; updatedAt: string };
+/** The coding apps an imported memory can come from, as people name them (board MS). */
+const APP_NAMES: Readonly<Record<string, string>> = { 'claude-code': 'Claude Code', 'claude-desktop': 'Claude Desktop', codex: 'Codex', antigravity: 'Antigravity', gemini: 'Gemini', cursor: 'Cursor', copilot: 'Copilot', windsurf: 'Windsurf' };
+export const appName = (app: string | null): string => (app ? APP_NAMES[app] ?? app : 'a file');
+/** "Claude Code · ~/.claude/…/x.md" for each imported memory among the ids (agents say where a fact came from). */
+export async function cameFromLines(userId: string, memoryIds: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  for (const x of await memorySources(userId, memoryIds)) if (x.state === 'imported' && (x.app || x.file)) out.set(x.memoryId, `${appName(x.app)}${x.file ? ` · ${x.file}` : ''}`);
+  return out;
+}
+export type MemorySource = { memoryId: string; app: string | null; kind: DiscoveryKind; project: string | null; file: string | null; state: 'imported' | 'ignored' | 'kept'; updatedAt: string;
+  /** Board MS (MS1): the source file against the last look at this computer: same text, changed, gone, or not looked at yet (null). Never reads the disk itself. */
+  itemId: string; fileState: 'same' | 'changed' | 'gone' | null; checkedAt: string | null };
 /**
  * Where imported memories came from (MEM-SYNC-02): the app, the project folder's name and the
  * home-relative file, for the memory page. Only the owner's own items; at most 500 ids.
@@ -839,9 +850,16 @@ export async function memorySources(userId: string, memoryIds: string[]): Promis
   await init();
   const ids = [...new Set(memoryIds.filter((x) => typeof x === 'string' && x.length > 0 && x.length <= 100))].slice(0, 500);
   if (!ids.length) return [];
-  const rows = await q.all<{ ref: string; kind: DiscoveryKind; root: string | null; state: MemorySource['state']; source_app: string | null; source_file: string | null; updated_at: string }>(
-    `SELECT ref, kind, root, state, source_app, source_file, updated_at FROM discovery_items WHERE user_id = ? AND ref IN (${ids.map(() => '?').join(', ')})`, userId, ...ids);
-  return rows.map((r) => ({ memoryId: r.ref, app: r.source_app, kind: r.kind, project: r.root ? path.basename(r.root) : null, file: r.source_file, state: r.state, updatedAt: r.updated_at }));
+  const rows = await q.all<{ item_id: string; ref: string; kind: DiscoveryKind; root: string | null; state: MemorySource['state']; source_app: string | null; source_file: string | null; updated_at: string; hash: string | null }>(
+    `SELECT item_id, ref, kind, root, state, source_app, source_file, updated_at, hash FROM discovery_items WHERE user_id = ? AND ref IN (${ids.map(() => '?').join(', ')})`, userId, ...ids);
+  const last = scans.get(userId);
+  const fileState = (r: { item_id: string; hash: string | null }): MemorySource['fileState'] => {
+    if (!last) return null;
+    const f = last.found.find((x) => x.id === r.item_id);
+    return !f ? 'gone' : f.hash === r.hash ? 'same' : 'changed';
+  };
+  return rows.map((r) => ({ memoryId: r.ref, app: r.source_app, kind: r.kind, project: r.root ? path.basename(r.root) : null, file: r.source_file, state: r.state, updatedAt: r.updated_at,
+    itemId: r.item_id, fileState: fileState(r), checkedAt: last ? new Date(last.at).toISOString() : null }));
 }
 
 export type ImportResult = { id: string; ok: boolean; state?: DiscoveryState; code?: string; jobId?: string };
