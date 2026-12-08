@@ -142,3 +142,22 @@ test('an approval asked by an agent a reply handed work to shows as a card in th
   assert.equal(run.parts.flatMap((p) => (p.kind === 'tools' ? p.calls : [])).filter((call) => call.approvalId === asked.details.approvalId).length, 1, 'once');
   release(); await settle();
 });
+
+test('HEARTBEAT-01: a finished session wakes the chat that started it (Auto), once; a Stop there keeps it asleep', async () => {
+  const { haltAutoContinue } = await import(join(backend, 'src/api/routes/chat-conversations.ts'));
+  const boss = await createConversation('owner', { title: 'Wake test', agentId: 'main' });
+  const bctx = ctx({ sessionId: boss.id });
+  const woke = () => db.prepare("SELECT content FROM chat_messages WHERE session_id = ? AND role = 'user' AND content LIKE 'The session %'").all(boss.id);
+  const r = await s.sessionStartTool.execute({ agent_id: 'milo', task: 'Write 3 names', title: 'Names' }, bctx);
+  assert.equal(r.error, undefined, text(r));
+  for (let i = 0; i < 200 && woke().length === 0; i++) await new Promise((res) => setTimeout(res, 25));
+  await settle();
+  assert.equal(woke().length, 1, 'the parent got one wake note');
+  assert.match(woke()[0].content, /"Names".*finished.*session_read/);
+  // The owner stopped the parent: a second finished session does not wake it.
+  haltAutoContinue(boss.id);
+  const r2 = await s.sessionStartTool.execute({ agent_id: 'milo', task: 'Write 3 more names', title: 'More names' }, bctx);
+  assert.equal(r2.error, undefined, text(r2));
+  await settle(); await new Promise((res) => setTimeout(res, 300)); await settle();
+  assert.equal(woke().length, 1, 'no wake after Stop');
+});

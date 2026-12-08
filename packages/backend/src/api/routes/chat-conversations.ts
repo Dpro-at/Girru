@@ -377,7 +377,9 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
     onFinished: async status=>{await t.onFinished?.(status);await continueDecidedReportApprovals(t.userId,c.id);await sessionRunFinished(c.id,t.runId,status);
       // AUTO-CONTINUE-01: the owner's own chat (not a participant or a report run) goes on with its open plan.
       // Only the owner's own chat turn continues by itself: a turn with its own start gate or fence (MCP, another computer, a report) never does.
-      if(!t.participantReply&&!t.ownModel&&!t.onFinished&&!t.canStart&&!t.effectFence)await continueOpenPlan(t.userId,t.role,c.id,t.runId,status).catch(()=>null);},
+      if(!t.participantReply&&!t.ownModel&&!t.onFinished&&!t.canStart&&!t.effectFence){const next=await continueOpenPlan(t.userId,t.role,c.id,t.runId,status).catch(()=>null);
+        // HEARTBEAT-01 (a): a session that is done (it does not go on by itself) wakes the chat that started it.
+        if(next?.code!==202)await wakeParentChat(t.userId,t.role,c.id,status).catch(()=>null);}},
     // A failed checkpoint leaves the outcome unknown: close the row as interrupted (later turns ask before every tool).
     onUnstored: async () => { await recoverStaleRun(b.runId); },
     onPersisted: async status => {
@@ -634,6 +636,30 @@ export async function continueOpenPlan(userId: string, role: string, conversatio
   const out = await startTurn({ userId, role: user.role, c, runId: `auto-${randomUUID()}`, message: AUTO_CONTINUE_MESSAGE + reminder, ...(c.model ? { model: c.model } : {}) });
   if (out.code !== 202) autoChain.set(c.id, count);
   console.log('[ChatRuns] Continue open plan', { step: count + 1, status: out.code });
+  return out;
+}
+
+/** HEARTBEAT-01 (a): a session started from a chat (session_start) that finished and does not continue by itself wakes
+ *  its parent chat: the note goes into the parent's running reply (Steer), or starts the parent's next turn in Auto.
+ *  It shares the parent's automatic budget (AUTO_CONTINUE_MAX) and never runs after the owner pressed Stop there. */
+export async function wakeParentChat(userId: string, role: string, conversationId: string, status: string): Promise<TurnStart | null> {
+  if (role !== 'owner' || (status !== 'complete' && status !== 'error')) return null;
+  const c = await findConversation(userId, conversationId);
+  if (!c?.parentId || chatRuns.activeFor(c.id)) return null;
+  const p = await findConversation(userId, c.parentId);
+  if (!p || (p.mode ?? 'auto') !== 'auto' || autoHalted.has(p.id)) return null;
+  const note = `The session "${(c.title ?? 'Session').slice(0, 120)}" (id ${c.id}) ${status === 'complete' ? 'finished' : 'stopped with an error'}. Read its result with session_read, then continue your plan.`;
+  const live = chatRuns.activeFor(p.id);
+  if (live) { live.steer(note); return null; }
+  const user = await q.one<{ role: string; status: string }>('SELECT role, status FROM users WHERE id = ?', userId);
+  if (!user || user.status !== 'active' || user.role !== 'owner') return null;
+  if (await q.one("SELECT id FROM tool_approvals WHERE user_id = ? AND session_id = ? AND status = 'pending' LIMIT 1", userId, p.id)) return null;
+  const count = autoChain.get(p.id) ?? 0;
+  if (count >= AUTO_CONTINUE_MAX) return null;
+  autoChain.set(p.id, count + 1);
+  const out = await startTurn({ userId, role: user.role, c: p, runId: `auto-${randomUUID()}`, message: note, ...(p.model ? { model: p.model } : {}) });
+  if (out.code !== 202) autoChain.set(p.id, count);
+  console.log('[ChatRuns] Session finished, parent chat woken', { status: out.code });
   return out;
 }
 
