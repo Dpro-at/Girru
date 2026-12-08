@@ -406,13 +406,15 @@ export class ConversationsController {
       return r.status === 200 && record(r.body) && typeof r.body.folder === 'string' ? r.body.folder : null;
     } catch { this.publish({notice:tr('conversations-text.folderNotOpened')}); return null; }
   }
-  /** Reloads the project's git state (branch, changes, ahead/behind). */
+  /** Reloads the git state (branch, changes, ahead/behind): the open chat's own work folder, else the project's. */
   refreshGit() { return this.loadGit(); }
   private async loadGit() {
     const p = this.activeProject();
     if (!p?.folder) { this.publish({ git: null }); return; }
+    const chat = this.#state.activeId;
     try {
-      const r = await this.call('GET', `/api/chat/projects/${p.id}/git`);
+      const r = await this.call('GET', chat ? `/api/chat/conversations/${chat}/git` : `/api/chat/projects/${p.id}/git`);
+      if (this.#state.activeId !== chat) return;
       if (this.live() && r.status === 200 && record(r.body)) this.publish({ git: r.body.git as WireGit });
     } catch { this.publish({ git: null }); }
   }

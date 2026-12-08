@@ -12,7 +12,7 @@ import { getTranslator } from '../../i18n/index.js';
 import { RESERVED_AGENT_ID } from '../../repositories/agents-config.js';
 import { bundledSkillFolder, chatSkillNote, copyChatSkill } from '../../services/avatar-design.js';
 import {projectFolders} from '../../services/project-folder-picker.js';
-import { workFolderFor } from '../../services/task-worktree.js';
+import { existingWorkFolderFor, workFolderFor } from '../../services/task-worktree.js';
 import { overlapsRunningApp } from '../../config/backend-root.js';
 /**
  * Saved conversations and resumable chat runs (CHAT-REBUILD-01).
@@ -196,7 +196,7 @@ const ASK_NOTE = 'This chat is in "Ask me" mode: every tool that changes somethi
 const TEAM_NOTE = 'Several agents of the team answer in this conversation. Earlier replies written by another agent start with that agent\'s name in brackets, like [Name]. Build on their work; do not repeat it, and do not write as them. Never begin your reply with your own name or a [Name] tag.';
 /** CHAT-PRO-02 H: how the agent shows its work in the chat. */
 const SECRET_NOTE = 'Secrets in this chat (keys, tokens, passwords the owner typed or a tool showed) were moved to the encrypted key store; you see a reference like [SECRET:github_token:abc123] instead. Never ask for the value again and never try to reveal it. When a tool needs it, put the reference itself in the tool input; the tool gets the real value after the owner approves that call.';
-const PLAN_NOTE = 'When a request needs several steps (3 or more), first call plan_steps with the whole plan so the owner sees it, then work through it and call plan_steps again with the whole list as each step finishes. Keep steps short. The owner sees the plan in the chat\'s Tasks tab, so never paste the checklist into your reply; point to Tasks instead. Skip the plan for a quick question or a one-step answer. When the owner gives a larger task that other agents of the team should share, you may call board_suggest_card once; the owner decides whether it becomes a board card. When the owner shares a lasting fact, preference or decision worth keeping, you may call memory_save; in this chat it is shown to the owner, who accepts or rejects it. When a tool answers that it waits for the owner\'s approval, say so in one short line and end your reply: after the owner decides, this chat continues by itself with the result. Never call the same tool again to retry it.';
+const PLAN_NOTE = 'When a request needs several steps (3 or more), first call plan_steps with the whole plan so the owner sees it, then work through it and call plan_steps again with the whole list as each step finishes. Keep steps short. The owner sees the plan in the chat\'s Tasks tab, so never paste the checklist into your reply; point to Tasks instead. Skip the plan for a quick question or a one-step answer. When the owner gives a larger task that other agents of the team should share, you may call board_suggest_card once; the owner decides, or in Auto it is made at once. When the owner shares a lasting fact, preference or decision worth keeping, you may call memory_save; in this chat it is shown to the owner, who accepts or rejects it. When a tool answers that it waits for the owner\'s approval, say so in one short line and end your reply: after the owner decides, this chat continues by itself with the result. Never call the same tool again to retry it.';
 
 /** TEAM-LEAD-01: the system note for a primary agent that leads a team in this chat. */
 export const LEAD_NOTE = 'You lead the team. Split the work into Board cards with full instructions (problem, goal, who does what, who reviews, done when, limits), assign each card to the most suitable agent by their specialties (team_profile), follow progress and review results. Do not do the work yourself.';
@@ -1066,6 +1066,23 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
     return p.folder ? await projectPullRequest(caller(request), await gitInfo(p.folder)) : { pr: null };
   });
 
+  // TEAM-AUTO-CARDS: one chat's Results read the folder its agents work in (its task worktree when one exists,
+  // never made here), so the branch, changes and pull request are the chat's own; else the project folder.
+  const chatWorkFolder = async (request: Req, reply: FastifyReply): Promise<string | null | undefined> => {
+    const c = await findConversation(caller(request), request.params.id!);
+    if (!c) { notFound(reply); return undefined; }
+    const p = c.projectId ? await findProject(caller(request), c.projectId) : null;
+    return p?.folder ? existingWorkFolderFor(p.folder, c.id) : null;
+  };
+  fastify.get('/api/chat/conversations/:id/git', { config: { access: 'owner' } }, async (request: Req, reply) => {
+    const folder = await chatWorkFolder(request, reply); if (folder === undefined) return reply;
+    return { git: folder ? await gitInfo(folder) : { branch: null, remote: null, dirty: null } };
+  });
+  fastify.get('/api/chat/conversations/:id/pr', { config: { access: 'owner' } }, async (request: Req, reply) => {
+    const folder = await chatWorkFolder(request, reply); if (folder === undefined) return reply;
+    return folder ? await projectPullRequest(caller(request), await gitInfo(folder)) : { pr: null };
+  });
+
   // ---- CHAT-VOICE-01: voice messages (the owner's recording, turned into text here; the agent's spoken answer) ----
   fastify.post('/api/chat/conversations/:id/voice', { config: { access: 'owner' }, bodyLimit: Math.ceil(MAX_VOICE_BYTES / 3) * 4 + 4096 }, async (request: Req, reply) => {
     const c = await findConversation(caller(request), request.params.id!);
@@ -1147,6 +1164,24 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
   for (const [route, fn] of [['diff', gitFileDiff], ['tree', listFolder], ['file', readFolderFile], ['pdf', readFolderPdf], ['media', readFolderMedia], ['office', readFolderOffice]] as const) {
     fastify.get(`/api/chat/projects/:id/${route}`, { config: { access: 'owner' } }, async (request: Req, reply) => {
       const folder = await folderOf(request, reply); if (!folder) return reply;
+      try { return await fn(folder, (request.query as Record<string, unknown>).path); } catch (err) { return paneError(reply, err); }
+    });
+  }
+  // TEAM-AUTO-CARDS: the same panes for one chat read the folder its agents work in (see chatWorkFolder).
+  const chatPaneFolder = async (request: Req, reply: FastifyReply) => {
+    const folder = await chatWorkFolder(request, reply);
+    if (folder === undefined) return null;
+    if (!folder) { reply.code(400).send({ error: 'This project has no folder', code: 'no_folder' }); return null; }
+    return folder;
+  };
+  fastify.get('/api/chat/conversations/:id/changes', { config: { access: 'owner' } }, async (request: Req, reply) => {
+    const folder = await chatPaneFolder(request, reply); if (!folder) return reply;
+    const c = await gitChanges(folder);
+    return c ?? { branch: null, changes: [], truncated: false, notGit: true };
+  });
+  for (const [route, fn] of [['diff', gitFileDiff], ['tree', listFolder], ['file', readFolderFile], ['pdf', readFolderPdf], ['media', readFolderMedia], ['office', readFolderOffice]] as const) {
+    fastify.get(`/api/chat/conversations/:id/${route}`, { config: { access: 'owner' } }, async (request: Req, reply) => {
+      const folder = await chatPaneFolder(request, reply); if (!folder) return reply;
       try { return await fn(folder, (request.query as Record<string, unknown>).path); } catch (err) { return paneError(reply, err); }
     });
   }

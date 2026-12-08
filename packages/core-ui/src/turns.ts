@@ -281,7 +281,10 @@ export function turnPlan(parts: readonly Part[]): PlanStep[] | null {
 
 /** CHAT-PRO-02 I step 2: an agent's suggestion to put the task on the board (the owner decides). */
 export const SUGGEST_TOOL = 'board_suggest_card';
-export type CardSuggestion = Readonly<{ title: string; description: string; agents: readonly string[]; priority: 'low' | 'normal' | 'high' | 'urgent' }>;
+/** `created`: in the owner's Auto chat the card was made at once (TEAM-AUTO-CARDS); nothing waits for the owner. */
+export type CardSuggestion = Readonly<{ title: string; description: string; agents: readonly string[]; priority: 'low' | 'normal' | 'high' | 'urgent'; created?: Readonly<{ cardId: string; boardId: string }> }>;
+/** The tool's answer when the card was created in Auto: its card and board ids. */
+const CREATED = /^Card created on the board \(Auto\): .*, card id ([A-Za-z0-9_-]{1,64}), board ([A-Za-z0-9_-]{1,64})\./s;
 
 /** The card's description limit (the backend refuses a longer suggestion, so nothing is cut here in practice). */
 const MAX_SUGGEST_DESCRIPTION = 5000;
@@ -316,11 +319,13 @@ export function turnSuggestions(parts: readonly Part[]): CardSuggestion[] {
     const title = typeof a.title === 'string' ? a.title.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
     if (!title || out.length >= 3) continue;
     // The agents of the assignments (and their reviewers) work on the card too.
+    const made = CREATED.exec(c.output);
     const assigned = Array.isArray(a.assignments) ? a.assignments.flatMap(x => x && typeof x === 'object' ? [(x as Record<string, unknown>).agent, (x as Record<string, unknown>).reviewer] : []) : [];
     out.push(Object.freeze({
       title, description: suggestionDescription(a),
       agents: [...new Set([...(Array.isArray(a.agents) ? a.agents : []), ...assigned].filter((x): x is string => typeof x === 'string').map(x => x.trim().replace(/^@/, '')).filter(Boolean))].slice(0, 10),
       priority: (['low', 'normal', 'high', 'urgent'] as const).find(x => x === a.priority) ?? 'normal',
+      ...(made ? { created: Object.freeze({ cardId: made[1]!, boardId: made[2]! }) } : {}),
     }));
   }
   return out;

@@ -1,7 +1,7 @@
 import type { OfficePayload } from './office-content';
 import { mediaKind } from './file-content';
 import type { SessionClient } from './session';
-import { panePath } from './conversation-contract.js';
+import { chatPanePath, panePath } from './conversation-contract.js';
 import type { WireChanges, WireDiff, WireFile, WireTree } from './conversation-contract.js';
 import { tr } from './i18n';
 
@@ -17,6 +17,8 @@ export type WirePdf = { path: string; pageCount: number; pages: { page: number; 
 type Load<T> = { phase: 'loading' } | { phase: 'ready'; data: T } | { phase: 'error'; message: string };
 export type PanesState = Readonly<{
   projectId: string | null;
+  /** TEAM-AUTO-CARDS: the open chat in that project; its panes read the chat's own work folder (its task branch). */
+  conversationId?: string | null;
   reply?:{conversationId:string;messageId:string};
   /** APPROVAL-CALM-01 (CH16): a file change that waits for the owner, shown before it is applied (never fetched). */
   proposed?: WireDiff;
@@ -52,9 +54,18 @@ export class PanesController {
     } catch { return { phase: 'error', message: tr('shell.noConnection') }; }
   }
   /** Switches to another project (or none): everything loaded before is dropped. */
-  setProject(projectId: string | null) {
-    if (projectId === this.#state.projectId) return;
-    this.#state = Object.freeze({ projectId, diffs: {}, tree: {}, expanded: [], diffView: this.#state.diffView }); this.#listeners.forEach(fn => fn());
+  setProject(projectId: string | null, conversationId: string | null = null) {
+    const chat = projectId ? conversationId : null;
+    if (projectId === this.#state.projectId && chat === (this.#state.conversationId ?? null)) return;
+    this.#state = Object.freeze({ projectId, conversationId: chat, diffs: {}, tree: {}, expanded: [], diffView: this.#state.diffView }); this.#listeners.forEach(fn => fn());
+  }
+  /** What is loaded now (project and chat): a reply for another one is dropped. */
+  private get key(): string | null { return this.#state.projectId ? `${this.#state.projectId}\n${this.#state.conversationId ?? ''}` : null; }
+  /** A pane request for the open chat's work folder, else for the project's folder. */
+  private pane(kind: 'changes' | 'diff' | 'tree' | 'file' | 'pdf' | 'media' | 'office', rel = ''): string {
+    const chat = this.#state.conversationId;
+    if (chat) return chatPanePath(chat, kind, rel);
+    return kind === 'changes' ? `/api/chat/projects/${this.#state.projectId}/changes` : panePath(this.#state.projectId!, kind, rel);
   }
   /** Reads the person's diff view once from the server (never browser storage). */
   async loadDiffView() {
@@ -67,14 +78,14 @@ export class PanesController {
     if (v === this.#state.diffView) return; this.#diffViewLoaded = true; this.publish({ diffView: v });
     void this.client.request({ method: 'PUT', path: DIFF_VIEW_PATH, body: { diff: v } } as never).catch(() => undefined);
   }
-  private current(id: string) { return !this.#disposed && this.#state.projectId === id; }
+  private current(id: string) { return !this.#disposed && this.key === id; }
 
   async loadChanges() {
     if (this.#state.proposed) return;
-    const id = this.#state.projectId,reply=this.#state.reply;if(!id&&!reply)return;
+    const id = this.key,reply=this.#state.reply;if(!id&&!reply)return;
     this.publish({ changes: { phase: 'loading' } });
-    const r = await this.get<WireChanges>(reply?`/api/chat/conversations/${reply.conversationId}/messages/${reply.messageId}/changes`:`/api/chat/projects/${id}/changes`);
-    if(!this.#disposed&&this.#state.projectId===id&&this.#state.reply===reply)this.publish({ changes: r, diffs: {} });
+    const r = await this.get<WireChanges>(reply?`/api/chat/conversations/${reply.conversationId}/messages/${reply.messageId}/changes`:this.pane('changes'));
+    if(!this.#disposed&&this.key===id&&this.#state.reply===reply)this.publish({ changes: r, diffs: {} });
   }
   clearReply(){if(this.#state.reply||this.#state.proposed)this.publish({reply:undefined,proposed:undefined,focusPath:undefined,changes:undefined,diffs:{}});}
   /** APPROVAL-CALM-01 "Open in Changes": the waiting change as a diff, from the exact request the box shows. */
@@ -89,16 +100,16 @@ export class PanesController {
   async toggleDiff(path: string) {
     const p = this.#state.proposed;
     if (p) { if (this.#state.diffs[path]) { const { [path]: _gone, ...rest } = this.#state.diffs; this.publish({ diffs: rest }); } else if (p.path === path) this.publish({ diffs: { ...this.#state.diffs, [path]: { phase: 'ready', data: p } } }); return; }
-    const id = this.#state.projectId,reply=this.#state.reply;if(!id&&!reply)return;
+    const id = this.key,reply=this.#state.reply;if(!id&&!reply)return;
     if (this.#state.diffs[path]) { const { [path]: _gone, ...rest } = this.#state.diffs; this.publish({ diffs: rest }); return; }
     const loading={phase:'loading' as const};this.publish({ diffs: { ...this.#state.diffs, [path]: loading } });
-    const r = await this.get<WireDiff>(reply?`/api/chat/conversations/${reply.conversationId}/messages/${reply.messageId}/diff?path=${encodeURIComponent(path)}`:panePath(id!, 'diff', path));
-    if (!this.#disposed&&this.#state.projectId===id&&this.#state.reply===reply&&this.#state.diffs[path]===loading) this.publish({ diffs: { ...this.#state.diffs, [path]: r } });
+    const r = await this.get<WireDiff>(reply?`/api/chat/conversations/${reply.conversationId}/messages/${reply.messageId}/diff?path=${encodeURIComponent(path)}`:this.pane('diff', path));
+    if (!this.#disposed&&this.key===id&&this.#state.reply===reply&&this.#state.diffs[path]===loading) this.publish({ diffs: { ...this.#state.diffs, [path]: r } });
   }
   async loadFolder(rel = '') {
-    const id = this.#state.projectId; if (!id) return;
+    const id = this.key; if (!id) return;
     this.publish({ tree: { ...this.#state.tree, [rel]: { phase: 'loading' } } });
-    const r = await this.get<WireTree>(panePath(id, 'tree', rel));
+    const r = await this.get<WireTree>(this.pane('tree', rel));
     if (this.current(id)) this.publish({ tree: { ...this.#state.tree, [rel]: r } });
   }
   async toggleFolder(rel: string) {
@@ -108,32 +119,32 @@ export class PanesController {
   }
   /** Opens a file in the viewer; a PDF opens as its pages, `mark` is text to find and mark (what the agent quoted). */
   async openFile(path: string, options: { mark?: string } = {}) {
-    const id = this.#state.projectId; if (!id) return;
+    const id = this.key; if (!id) return;
     const mark = options.mark?.trim().slice(0, 200) || undefined;
     this.publish({ file: { path, load: { phase: 'loading' }, ...(mark ? { mark } : {}) } });
     if (/\.(docx|xlsx|pptx)$/i.test(path)) {
-      const office = await this.get<OfficePayload>(panePath(id, 'office', path));
+      const office = await this.get<OfficePayload>(this.pane('office', path));
       if (this.current(id) && this.#state.file?.path === path) this.publish({ file: { ...this.#state.file, load: { phase: 'ready', data: { path, text: null, size: 0, binary: true, hidden: office.phase === 'ready' && office.data.reason === 'hidden', truncated: false } }, office } });
       return;
     }
     if (mediaKind(path)) {
-      const media = await this.get<WireMedia>(panePath(id, 'media', path));
+      const media = await this.get<WireMedia>(this.pane('media', path));
       if (this.current(id) && this.#state.file?.path === path) this.publish({ file: { ...this.#state.file, load: { phase: 'ready', data: { path, text: null, size: media.phase === 'ready' ? media.data.size : 0, binary: true, hidden: media.phase === 'ready' && media.data.reason === 'hidden', truncated: false } }, media } });
       return;
     }
     if (/\.pdf$/i.test(path)) {
-      const pdf = await this.get<WirePdf>(panePath(id, 'pdf', path));
+      const pdf = await this.get<WirePdf>(this.pane('pdf', path));
       if (this.current(id) && this.#state.file?.path === path) this.publish({ file: { ...this.#state.file, load: { phase: 'ready', data: { path, text: null, size: 0, binary: true, hidden: false, truncated: false } as WireFile }, pdf } });
       return;
     }
-    const r = await this.get<WireFile>(panePath(id, 'file', path));
+    const r = await this.get<WireFile>(this.pane('file', path));
     if (this.current(id) && this.#state.file?.path === path) this.publish({ file: { ...this.#state.file, load: r } });
   }
   /** The open file's changes (the viewer's Changes tab), from the same diff as the Changes pane. */
   async loadFileDiff() {
-    const id = this.#state.projectId, f = this.#state.file; if (!id || !f || f.diff) return;
+    const id = this.key, f = this.#state.file; if (!id || !f || f.diff) return;
     this.publish({ file: { ...f, diff: { phase: 'loading' } } });
-    const r = await this.get<WireDiff>(panePath(id, 'diff', f.path));
+    const r = await this.get<WireDiff>(this.pane('diff', f.path));
     if (this.current(id) && this.#state.file?.path === f.path) this.publish({ file: { ...this.#state.file, diff: r } });
   }
   closeFile() { this.publish({ file: undefined }); }

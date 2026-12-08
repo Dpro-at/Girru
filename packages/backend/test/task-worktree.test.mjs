@@ -30,7 +30,7 @@ writeFileSync(join(app, 'src', 'index.txt'), 'hello\n');
 git('-C', app, 'add', '.');
 git('-C', app, 'commit', '-q', '-m', 'init');
 
-const { workFolderFor, APP_FOLDER_REFUSAL } = await import('../src/services/task-worktree.ts');
+const { workFolderFor, existingWorkFolderFor, APP_FOLDER_REFUSAL } = await import('../src/services/task-worktree.ts');
 const { overlapsRunningApp, appSourceRoot } = await import('../src/config/backend-root.ts');
 const { safeChildCwd } = await import('../src/tools/exec-policy.ts');
 
@@ -59,6 +59,24 @@ test('the app checkout becomes a task worktree on its own branch, reused on the 
   assert.equal(git('-C', app, 'worktree', 'list').split('\n').length, 2, 'no second worktree');
   // A subfolder of the app maps to the same subfolder in the worktree.
   assert.equal(await workFolderFor(join(app, 'src'), CONV), join(first, 'src'));
+});
+
+test('the read-only lookup never makes a task copy: the folder itself until one exists, then the copy', async () => {
+  const KEY = 'f0e1d2c3-0000-4000-8000-000000000000';
+  const dest = join(trees, `${basename(app)}-f0e1d2c3`);
+  assert.equal(await existingWorkFolderFor(app, KEY), app);
+  assert.equal(await existingWorkFolderFor(join(app, 'src'), KEY), join(app, 'src'));
+  assert.equal(existsSync(dest), false, 'nothing was made');
+  assert.equal(git('-C', app, 'branch', '--list', 'task/f0e1d2c3'), '', 'no branch either');
+  const made = await workFolderFor(app, KEY);
+  assert.equal(made, dest);
+  assert.equal(await existingWorkFolderFor(app, KEY), dest);
+  assert.equal(await existingWorkFolderFor(join(app, 'src'), KEY), join(dest, 'src'));
+  assert.equal(await existingWorkFolderFor(other, KEY), other, 'an unrelated folder is unchanged');
+  // A folder in the task copy's place that is not that worktree is never used.
+  const fake = join(trees, `${basename(app)}-0badc0de`);
+  mkdirSync(fake, { recursive: true });
+  assert.equal(await existingWorkFolderFor(app, '0badc0de-1111'), app);
 });
 
 test('an unrelated folder is returned unchanged', async () => {

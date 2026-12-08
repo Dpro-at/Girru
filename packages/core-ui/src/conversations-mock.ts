@@ -135,9 +135,17 @@ export function createConversationsMock(options: { stepMs?: number } = {}) {
     if (sp) return search(sp.query, sp.projectId);
     const ep = exportPath(request.path);
     if (ep) return exported(ep.id, ep.tools);
-    const p = conversationPath(request.path);
+    const raw = conversationPath(request.path);
     const body = request.body as Record<string, any> | undefined;
-    if (!p) return { status: 404, body: { code: 'not_found' } };
+    if (!raw) return { status: 404, body: { code: 'not_found' } };
+    // TEAM-AUTO-CARDS: a chat's own git and panes read its project here (the practice data has no task copies).
+    let p = raw;
+    if ('chat' in raw && raw.chat) {
+      const c = convs.get(raw.id);
+      if (!c) return { status: 404, body: { code: 'not_found' } };
+      if (!c.projectId || !projects.get(c.projectId)?.folder) return raw.kind === 'project-git' ? { status: 200, body: { git: { branch: null, remote: null, dirty: null } } } : raw.kind === 'project-pr' ? { status: 200, body: { pr: null } } : { status: 400, body: { code: 'no_folder' } };
+      p = { ...raw, id: c.projectId };
+    }
     if (p.kind === 'sidebar') { if (request.method === 'PUT') sidebar = { ...sidebar, ...body }; return { status: 200, body: { sidebar } }; }
     // PROJECT-CHAT-01: a fictional proposal for a folder (practice lists only).
     if (p.kind === 'project-options') return { status: 200, body: { options: PRACTICE_PROJECT_OPTIONS } };
