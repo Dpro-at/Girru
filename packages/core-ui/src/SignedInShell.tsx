@@ -32,6 +32,7 @@ import { FirstRunSetup, useFirstRun } from './FirstRunSetup';
 import type { ReactNode } from 'react';
 import type { SessionClient } from './session';
 import { AgentFacesProvider, type FaceAgent } from './AgentFace';
+import { chatWorkers, reportWork } from './agent-work';
 const NO_FACES: FaceAgent[] = [];
 import { displayName } from './session';
 import { ConversationsController } from './conversations';
@@ -200,6 +201,10 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
     chat ? chat.subscribe : noopSubscribe,
     chat ? chat.getSnapshot : nullSnapshot,
     chat ? chat.getSnapshot : nullSnapshot);
+  // An agent's face moves while it works on a task in the open chat, and rests when the task ends.
+  const workLead = chatState ? chatState.conversations.find(c => c.id === chatState.activeId)?.agentId || chatState.agentId || chatState.agents.find(a => a.primary)?.id || null : null;
+  useEffect(() => { reportWork('chat', chatState ? chatWorkers(chatState.turns, workLead) : []); }, [chatState?.turns, workLead]);
+  useEffect(() => () => reportWork('chat', []), []);
   const user = state.user!;
   const pendingApprovals=usePendingApprovalCount(client,user.role==='owner');
   // NEEDS-ONE-01: memory questions wait in Approvals too; the footer badge counts both.

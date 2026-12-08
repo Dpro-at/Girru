@@ -8,6 +8,7 @@ import { initial, tileColour } from './memory-desktop';
 import { avatarPath } from './agent-avatar-contract.js';
 import { AVATAR_CHANGED, AvatarFace } from './AvatarFace';
 import { speech } from './lip-sync';
+import { WORK_GESTURES, WORK_TIMING, useAgentWorking } from './agent-work';
 
 export type FaceAgent = { id: string; name?: string | null };
 type Faces = { client: SessionClient | null; byId: Map<string, FaceAgent>; byName: Map<string, string> };
@@ -77,6 +78,21 @@ function useSpeaking(agentId: string | null, on: boolean): boolean {
   return useSyncExternalStore(speech.subscribe, () => on && !!agentId && speech.getSnapshot().speaking && speech.getSnapshot().agentId === agentId, () => false);
 }
 
+const between = ([lo, hi]: readonly [number, number]) => (lo + Math.random() * (hi - lo)) * 1000;
+/** While its agent works: a work gesture now and then (think, explain, point), resting in between. */
+function useWorkGesture(on: boolean): string | undefined {
+  const [g, setG] = useState<string | undefined>();
+  useEffect(() => {
+    if (!on) { setG(undefined); return; }
+    let timer: ReturnType<typeof setTimeout>, i = Math.floor(Math.random() * WORK_GESTURES.length);
+    const rest = () => { setG(undefined); timer = setTimeout(play, between(WORK_TIMING.gapS)); };
+    const play = () => { if (!document.hidden) setG(WORK_GESTURES[i++ % WORK_GESTURES.length]); timer = setTimeout(rest, between(WORK_TIMING.holdS)); };
+    timer = setTimeout(play, 600);
+    return () => clearTimeout(timer);
+  }, [on]);
+  return g;
+}
+
 /**
  * An agent's face. `live` lights the blue ring by itself while the agent speaks (chat, meetings, its header);
  * `active` lights it while it works. `person` is for people: always the letter, never an agent's picture.
@@ -87,11 +103,14 @@ export function AgentFace({ name, agentId, size = 24, live = false, active = fal
   const id = person ? null : found;
   const face = useFacePicture(client, id);
   const speaking = useSpeaking(id, live);
+  const working = useAgentWorking(id);
+  const moving = !!face && faceSize(size) >= 32 && !!client && !!id;
+  const gesture = useWorkGesture(working && moving);
   const s = faceSize(size);
   const cls = `dk-avatar agent-face${className ? ` ${className}` : ''}`;
-  const ring = active || speaking ? true : undefined;
+  const ring = active || speaking || working ? true : undefined;
   // AV18: from 32 px up the face moves (blinks, talks with its voice); only the smallest (24) stays still.
-  if (face && s >= 32 && client && id) return <span className={`${cls} agent-face-live`} data-active={ring} title={name} aria-hidden="true" style={{ inlineSize: s, blockSize: s }}><AvatarFace client={client} agentId={id} name={name} size={s} view="head" talking="voice"/></span>;
+  if (moving) return <span className={`${cls} agent-face-live`} data-active={ring} title={name} aria-hidden="true" style={{ inlineSize: s, blockSize: s }}><AvatarFace client={client!} agentId={id!} name={name} size={s} view="head" talking="voice" mood={working ? 'thinking' : undefined} gesture={gesture}/></span>;
   if (face) return <span className={`${cls} agent-face-pic`} data-active={ring} data-crop={face.box ? 'box' : face.crop} title={name} aria-hidden="true" style={{ inlineSize: s, blockSize: s }}><img src={face.src} alt="" draggable={false} style={face.box ? boxStyle(face.box) : undefined}/></span>;
   return <span className={cls} data-active={ring} title={name} aria-hidden="true" style={{ background: tileColour(name), inlineSize: s, blockSize: s, fontSize: Math.round(s * .5) }}>{initial(name)}</span>;
 }
