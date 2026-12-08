@@ -2,6 +2,7 @@
 // in plain words. Pure functions over the trace's timings (memory-recall-contract
 // ReplyTimings) and Health's reply speed; no text of the conversation is involved.
 import type { ReplySpeed, ReplyTimings } from './memory-recall-contract.js';
+import { tr } from './i18n';
 
 /** Memory work above this is "slow" (the plan's target; D-REPLY-SPEED-BOARD 3). */
 export const SLOW_MEMORY_MS = 250;
@@ -39,9 +40,9 @@ export function timeParts(t: ReplyTimings | null | undefined): TimePart[] | null
   const mem = memoryMs(t) + (t.beforeTurnMs ?? 0);
   const start = t.modelLoaded === false && t.modelLoadMs ? t.modelLoadMs : 0;
   const model = Math.max(0, t.firstVisibleMs - mem - start);
-  const parts: TimePart[] = [{ key: 'memory', label: 'Memory', ms: mem }];
-  if (start) parts.push({ key: 'start', label: 'Starting the local model', ms: start });
-  parts.push({ key: 'model', label: 'The model, until its first word', ms: model });
+  const parts: TimePart[] = [{ key: 'memory', label: tr('reply.memory'), ms: mem }];
+  if (start) parts.push({ key: 'start', label: tr('reply.startingTheLocalModel'), ms: start });
+  parts.push({ key: 'model', label: tr('reply.theModelUntilItsFirst'), ms: model });
   return parts;
 }
 
@@ -54,7 +55,7 @@ export function memorySteps(t: ReplyTimings): Array<{ label: string; value: stri
     const v = t.steps[k];
     if (typeof v === 'number') out.push({ label, value: `${v} ms` });
   }
-  if (t.scheduler && t.scheduler.waitedMs > 0) out.push({ label: 'Background work waited', value: seconds(t.scheduler.waitedMs) });
+  if (t.scheduler && t.scheduler.waitedMs > 0) out.push({ label: tr('reply.backgroundWorkWaited'), value: seconds(t.scheduler.waitedMs) });
   return out;
 }
 
@@ -74,9 +75,9 @@ export function firstWordLine(t: ReplyTimings | null | undefined): { text: strin
 export function speedRows(s: ReplySpeed | null | undefined): Array<{ label: string; value: string }> | null {
   if (!s || !s.replies) return null;
   return [
-    { label: 'Memory ready (usual · slowest)', value: `${seconds(s.memoryMs.usual)} · ${seconds(s.memoryMs.slowest)}` },
-    { label: 'First word (usual · slow ones)', value: `${seconds(s.firstWordMs.usual)} · ${seconds(s.firstWordMs.slow)}` },
-    { label: 'Local model started for a reply', value: s.modelKnown ? `${s.modelStarted} of ${s.modelKnown}` : '—' },
-    { label: 'Background work during a reply', value: s.backgroundDuringReply ? `${s.backgroundDuringReply} ${s.backgroundDuringReply === 1 ? 'time' : 'times'}` : 'never' },
+    { label: tr('reply.memoryReadyUsualSlowest'), value: `${seconds(s.memoryMs.usual)} · ${seconds(s.memoryMs.slowest)}` },
+    { label: tr('reply.firstWordUsualSlowOnes'), value: `${seconds(s.firstWordMs.usual)} · ${seconds(s.firstWordMs.slow)}` },
+    { label: tr('reply.localModelStartedForA'), value: s.modelKnown ? `${s.modelStarted} of ${s.modelKnown}` : '—' },
+    { label: tr('reply.backgroundWorkDuringAReply'), value: s.backgroundDuringReply ? `${s.backgroundDuringReply} ${s.backgroundDuringReply === 1 ? 'time' : 'times'}` : 'never' },
   ];
 }

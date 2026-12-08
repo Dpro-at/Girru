@@ -1,4 +1,5 @@
 import type { Locale } from './model';
+import { tr } from './i18n';
 const en = {
   chat: 'Chat', agents: 'Agents', memory: 'Memory', tasks: 'Tasks', settings: 'Settings', channels: 'Agent Connect channels',
   workspace: 'Core workspace', skip: 'Skip to content', commands: 'Commands', search: 'Find a destination', close: 'Close', noResults: 'No matching destinations',
@@ -8,7 +9,7 @@ const en = {
   emptyTitle: 'Nothing here yet', emptyBody: 'This fixture has no records. Connect a reviewed backend in a later release to load real data.',
   errorTitle: 'Example load failure', errorBody: 'This is a simulated error. No request was sent. Choose another fixture state to continue.',
   staleTitle: 'Example outdated state', staleBody: 'Freshness is unknown. No current activity, capacity or completion can be inferred.',
-  message: 'Message', send: 'Send unavailable', chatHelp: 'Chat and history are unavailable until authenticated integration is ready.',
+  get message() { return tr('store.message'); }, send: 'Send unavailable', chatHelp: 'Chat and history are unavailable until authenticated integration is ready.',
   identity: 'Main agent identity', name: 'Display name', generate: 'Generate name', save: 'Save local fixture', cancel: 'Cancel',
   nameHelp: 'Draft only until Save. Changes stay in this page memory and reset on reload. Server uniqueness and permissions are not verified.',
   saved: 'Saved in local fixture only. No server change.', invalid: 'Use 1–60 Unicode characters after normalization. Control and direction-formatting characters are not allowed.',
@@ -63,7 +64,7 @@ const de: Catalog = {
   emptyTitle: 'Noch keine Einträge', emptyBody: 'Dieses Muster enthält keine Datensätze. Echte Daten benötigen eine später geprüfte Backend-Anbindung.',
   errorTitle: 'Beispiel eines Ladefehlers', errorBody: 'Simulierter Fehler ohne gesendete Anfrage. Wählen Sie einen anderen Musterzustand.',
   staleTitle: 'Beispiel eines veralteten Zustands', staleBody: 'Aktualität unbekannt. Aktivität, Kapazität und Abschluss sind nicht bestätigt.',
-  message: 'Nachricht', send: 'Senden nicht verfügbar', chatHelp: 'Chat und Verlauf benötigen eine authentifizierte Anbindung.',
+  get message() { return tr('store.nachricht'); }, send: 'Senden nicht verfügbar', chatHelp: 'Chat und Verlauf benötigen eine authentifizierte Anbindung.',
   identity: 'Identität des Hauptagenten', name: 'Anzeigename', generate: 'Namen erzeugen', save: 'Im lokalen Muster speichern', cancel: 'Abbrechen',
   nameHelp: 'Bis zum Speichern nur ein Entwurf. Änderungen bleiben im Seitenspeicher und werden beim Neuladen zurückgesetzt. Keine serverseitige Prüfung.',
   saved: 'Nur im lokalen Muster gespeichert. Keine Serveränderung.', invalid: '1–60 Unicode-Zeichen nach Normalisierung. Steuerzeichen und Richtungsformatierung sind nicht erlaubt.',

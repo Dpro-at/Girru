@@ -8,6 +8,7 @@ import { Sheet } from './desktop-ui';
 import { UiIcon } from './ui-icons';
 import { useAppInfo } from './app-navigation';
 import { PreferenceGroup } from './Preferences';
+import { tr, trn } from './i18n';
 
 type Linked = { login: string } | null;
 type Status = { ready: boolean; repo: string; linked: Linked };
@@ -85,7 +86,7 @@ export function ProblemReportSheet({ client, page, onClose }: { client: SessionC
   };
   const fail = (e: unknown) => {
     const code = (e as { code?: string }).code;
-    if (code === 'github_link_needed') { setStatus(s => s && { ...s, linked: null }); setStep('connect'); setProblem('Connect GitHub again to send.'); return; }
+    if (code === 'github_link_needed') { setStatus(s => s && { ...s, linked: null }); setStep('connect'); setProblem(tr('problem.connectGithubAgainToSend')); return; }
     setProblem(say(code));
   };
 
@@ -109,7 +110,7 @@ export function ProblemReportSheet({ client, page, onClose }: { client: SessionC
       void ask<{ state: string; login?: string }>('POST', '/api/problem-reports/link/poll').then(r => {
         if (!live.current) return;
         if (r.state === 'linked' && r.login) { setDevice(null); setStatus(s => s && { ...s, linked: { login: r.login! } }); setProblem(''); setStep('write'); }
-        else if (r.state === 'stopped') { setDevice(null); setProblem('The code ran out or was refused. Start again.'); }
+        else if (r.state === 'stopped') { setDevice(null); setProblem(tr('problem.theCodeRanOutOr')); }
       }).catch(e => { if (live.current) { setDevice(null); fail(e); } });
     }, device.interval * 1000);
     return () => clearInterval(timer);
@@ -138,44 +139,44 @@ export function ProblemReportSheet({ client, page, onClose }: { client: SessionC
     <button type="button" role="switch" className="ag-switch" aria-checked={on} aria-label={label} onClick={() => set(!on)}><i/></button>
   </div>;
 
-  const close = <button type="button" onClick={onClose}>{step === 'sent' ? 'Done' : 'Cancel'}</button>;
+  const close = <button type="button" onClick={onClose}>{step === 'sent' ? tr('problem.done') : tr('problem.cancel')}</button>;
   let title = 'Report a problem', body: ReactNode = null, actions: ReactNode = close;
-  if (step === 'loading') body = <p className="muted">Getting ready…</p>;
-  else if (step === 'not-ready') { body = <p>{problem || say('reports_not_ready')}</p>; actions = <button type="button" className="primary" onClick={onClose}>Close</button>; }
+  if (step === 'loading') body = <p className="muted">{tr('problem.gettingReady')}</p>;
+  else if (step === 'not-ready') { body = <p>{problem || say('reports_not_ready')}</p>; actions = <button type="button" className="primary" onClick={onClose}>{tr('problem.close')}</button>; }
   else if (step === 'connect') {
     title = 'Connect GitHub to report';
     body = device ? <>
-      <p>On GitHub, type this code and allow Girru Reports. This window carries on by itself.</p>
-      <p className="report-code" aria-label="Code for GitHub">{device.code}</p>
-      <p className="report-actions-inline">{device.url && <a className="link-button" href={device.url} target="_blank" rel="noopener noreferrer">Open GitHub</a>}<button type="button" className="link-button" onClick={() => void navigator.clipboard?.writeText(device.code)}>Copy code</button></p>
-      <p className="muted" role="status">Waiting for GitHub…</p>
+      <p>{tr('problem.onGithubTypeThisCode')}</p>
+      <p className="report-code" aria-label={tr('problem.codeForGithub')}>{device.code}</p>
+      <p className="report-actions-inline">{device.url && <a className="link-button" href={device.url} target="_blank" rel="noopener noreferrer">{tr('problem.openGithub')}</a>}<button type="button" className="link-button" onClick={() => void navigator.clipboard?.writeText(device.code)}>{tr('problem.copyCode')}</button></p>
+      <p className="muted" role="status">{tr('problem.waitingForGithub')}</p>
     </> : <>
-      <p>Reports go to Girru’s public reports list on GitHub, under your GitHub name, so you can follow the answer. Connect your GitHub account once.</p>
-      <p className="muted">Girru only opens reports for you. You can disconnect in Settings › Account.</p>
+      <p>{tr('problem.reportsGoToGirruS')}</p>
+      <p className="muted">{tr('problem.girruOnlyOpensReportsFor')}</p>
     </>;
-    actions = <>{close}{!device && <button type="button" className="primary" disabled={busy} onClick={() => void connect()}>Connect GitHub</button>}</>;
+    actions = <>{close}{!device && <button type="button" className="primary" disabled={busy} onClick={() => void connect()}>{tr('problem.connectGithub')}</button>}</>;
   } else if (step === 'write') {
     const where = [page, info?.version ? `Girru ${info.version}` : '', log?.system ?? ''].filter(Boolean).join(' · ');
     body = <>
-      <label className="report-what"><span>What happened?</span>
-        <textarea autoFocus rows={5} maxLength={4000} value={what} placeholder="What did you do, and what went wrong?" onChange={e => setWhat(e.target.value)}/></label>
-      <div className="report-row"><span><b>This page and version</b><small>{where || 'Always added'}</small></span><UiIcon name="check" size={14}/></div>
+      <label className="report-what"><span>{tr('problem.whatHappened')}</span>
+        <textarea autoFocus rows={5} maxLength={4000} value={what} placeholder={tr('problem.whatDidYouDoAnd')} onChange={e => setWhat(e.target.value)}/></label>
+      <div className="report-row"><span><b>{tr('problem.thisPageAndVersion')}</b><small>{where || tr('problem.alwaysAdded')}</small></span><UiIcon name="check" size={14}/></div>
       {switchRow(`Errors in this window${windowErrors.length ? ` (${windowErrors.length})` : ''}`, windowErrors.length ? 'From the last 10 minutes' : 'None in the last 10 minutes', withErrors, setWithErrors)}
       {log && switchRow('Log of the last 10 minutes', 'Cleaned before sending', withLog, setWithLog)}
-      <p className="muted">Pictures can be added on GitHub after sending. Sent as @{status?.linked?.login}.</p>
+      <p className="muted">{trn('problem.picturesCanBeAddedOn', { login: status?.linked?.login })}</p>
     </>;
-    actions = <>{close}<button type="button" className="primary" disabled={busy || what.trim().length < 3} onClick={() => void review()}>Review and send</button></>;
+    actions = <>{close}<button type="button" className="primary" disabled={busy || what.trim().length < 3} onClick={() => void review()}>{tr('problem.reviewAndSend')}</button></>;
   } else if (step === 'preview' && preview) {
     title = 'This is exactly what is sent';
     body = <>
-      <p className="muted">{preview.removed ? `${preview.removed} private ${preview.removed === 1 ? 'part was' : 'parts were'} removed (marked).` : 'Nothing private was found.'} It becomes public in {preview.repo} as @{status?.linked?.login}.</p>
-      <div className="report-preview" tabIndex={0} aria-label="The report as it will be sent"><b>{preview.title}</b><pre><MarkRemoved text={preview.body}/></pre></div>
+      <p className="muted">{preview.removed ? tr('problem.privateRemovedMarked', { removed: String(preview.removed), value: String(preview.removed === 1 ? 'part was' : 'parts were') }) : tr('problem.nothingPrivateWasFound')} {trn('problem.itBecomesPublicInAs', { repo: preview.repo, login: status?.linked?.login })}</p>
+      <div className="report-preview" tabIndex={0} aria-label={tr('problem.theReportAsItWill')}><b>{preview.title}</b><pre><MarkRemoved text={preview.body}/></pre></div>
     </>;
-    actions = <><button type="button" onClick={() => setStep('write')}>Back</button><button type="button" className="primary" disabled={busy} onClick={() => void send()}>Send report</button></>;
+    actions = <><button type="button" onClick={() => setStep('write')}>{tr('problem.back')}</button><button type="button" className="primary" disabled={busy} onClick={() => void send()}>{tr('problem.sendReport')}</button></>;
   } else if (step === 'sent' && sent) {
     title = `Report ${sent.id} sent`;
-    body = <><p>Thank you. You can follow it, answer questions and add pictures on GitHub.</p>
-      <p><a className="link-button" href={sent.url} target="_blank" rel="noopener noreferrer">Open it on GitHub</a></p></>;
+    body = <><p>{tr('problem.thankYouYouCanFollow')}</p>
+      <p><a className="link-button" href={sent.url} target="_blank" rel="noopener noreferrer">{tr('problem.openItOnGithub')}</a></p></>;
   }
   return <Sheet title={title} onClose={onClose} wide={step === 'preview'} actions={actions}>
     {body}
@@ -200,11 +201,11 @@ export function ProblemReportAccount({ client }: { client: SessionClient }) {
   useEffect(() => { void load(); }, []);
   if (!data || (!data.ready && !data.linked)) return null;
   const disconnect = async () => { setBusy(true); try { await client.request({ method: 'POST', path: '/api/problem-reports/unlink' } as never); await load(); } finally { setBusy(false); } };
-  return <div className="report-account"><PreferenceGroup title="Problem reports" note="Reports are public on GitHub and sent under your GitHub name.">
-    <div className="preference-row"><span className="preference-icon"><UiIcon name="flag" size={18}/></span><div className="preference-label"><strong>GitHub</strong><small>{data.linked ? `@${data.linked.login}` : 'Not connected · you connect when you first report a problem'}</small></div>
-      {data.linked && <div className="preference-control"><button type="button" disabled={busy} onClick={() => void disconnect()}>Disconnect</button></div>}</div>
+  return <div className="report-account"><PreferenceGroup title={tr('problem.problemReports')} note={tr('problem.reportsArePublicOnGithub')}>
+    <div className="preference-row"><span className="preference-icon"><UiIcon name="flag" size={18}/></span><div className="preference-label"><strong>GitHub</strong><small>{data.linked ? `@${data.linked.login}` : tr('problem.notConnectedYouConnectWhen')}</small></div>
+      {data.linked && <div className="preference-control"><button type="button" disabled={busy} onClick={() => void disconnect()}>{tr('problem.disconnect')}</button></div>}</div>
     {data.linked && (data.items.length
-      ? <ul className="report-list" aria-label="My reports">{data.items.map(x => <li key={x.id}><a href={x.url} target="_blank" rel="noopener noreferrer"><span className="report-id">{x.id}</span>{x.title}</a><small>{x.open ? 'Open' : 'Closed'}</small></li>)}</ul>
-      : <p className="preference-inline-notice">No reports yet. Use the flag at the top of the window to report a problem.</p>)}
+      ? <ul className="report-list" aria-label={tr('problem.myReports')}>{data.items.map(x => <li key={x.id}><a href={x.url} target="_blank" rel="noopener noreferrer"><span className="report-id">{x.id}</span>{x.title}</a><small>{x.open ? tr('problem.open') : tr('problem.closed')}</small></li>)}</ul>
+      : <p className="preference-inline-notice">{tr('problem.noReportsYetUseThe')}</p>)}
   </PreferenceGroup></div>;
 }

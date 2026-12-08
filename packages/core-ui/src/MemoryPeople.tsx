@@ -9,6 +9,7 @@ import { Avatar, Sheet } from './desktop-ui';
 import type { MenuItem } from './desktop-ui';
 import { drawerName, oneLine } from './memory-store';
 import { MemoryPeopleController, exportFileName, personName } from './memory-people';
+import { tr, trn } from './i18n';
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent ?? '');
 const mod = isMac ? '⌘' : 'Ctrl+';
@@ -21,8 +22,8 @@ function usePeople(c: MemoryPeopleController) { return useSyncExternalStore(c.su
 export function personMenu(key: string, open: (s: PersonSheet) => void): MenuItem[] {
   const name = personName(key);
   return [
-    { label: `Export everything about ${name}…`, icon: 'download', shortcut: `${mod}E`, run: () => open({ kind: 'export-person', key }) },
-    { label: `Forget ${name}…`, icon: 'trash', danger: true, run: () => open({ kind: 'forget-person', key }) },
+    { label: tr('memory.exportEverythingAbout', { name: String(name) }), icon: 'download', shortcut: `${mod}E`, run: () => open({ kind: 'export-person', key }) },
+    { label: tr('memory.forget', { name: String(name) }), icon: 'trash', danger: true, run: () => open({ kind: 'forget-person', key }) },
   ];
 }
 
@@ -37,11 +38,11 @@ export function PersonInspector({ c, personKey, staysLocal }: { c: MemoryPeopleC
     <div className="dk-insp-head"><Avatar person name={name} size={28}/><div><h3>{name}</h3></div></div>
     {s.phase === 'error' && s.person === personKey && <p className="dk-inline-notice" role="alert">{s.notice}</p>}
     <dl className="dk-facts">
-      <dt>Memories</dt><dd>{data ? `${here} here · ${data.mentions.length} elsewhere mention ${name}` : '…'}</dd>
-      <dt>Stays on this computer</dt><dd><UiIcon name="lock" size={13}/>{staysLocal ? 'On (People)' : 'Off'}</dd>
-      <dt>Old facts</dt><dd>Replaced facts go after a year</dd>
+      <dt>{tr('memory.memories')}</dt><dd>{data ? tr('memory.hereElsewhereMention', { here: String(here), length: String(data.mentions.length), name: String(name) }) : '…'}</dd>
+      <dt>{tr('memory.staysOnThisComputer')}</dt><dd><UiIcon name="lock" size={13}/>{staysLocal ? 'On (People)' : tr('memory.off')}</dd>
+      <dt>{tr('memory.oldFacts')}</dt><dd>{tr('memory.replacedFactsGoAfterA')}</dd>
     </dl>
-    <p className="fine-print">Right-click {name} in the sidebar, or use ⋯, to export everything about {name} or forget {name}.</p>
+    <p className="fine-print">{trn('memory.rightClickInTheSidebar', { name: name, name2: name, name3: name })}</p>
   </div>;
 }
 
@@ -52,9 +53,9 @@ export function ExportPersonSheet({ c, personKey, onClose, onSaved }: { c: Memor
   const name = personName(personKey);
   const data = s.person === personKey ? s.data : null;
   const file = data ? exportFileName(data) : `person-${personKey}.json`;
-  return <Sheet title={`Export everything about ${name}…`} onClose={onClose}
-    actions={<><button type="button" onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={s.busy || s.phase === 'loading'} onClick={() => void c.saveFile(personKey).then(ok => { if (ok) onSaved(); })}>Save the file</button></>}>
-    <p>One file ({file}) with {name}’s memories and replaced facts, memories that mention {name}, the memory map entries and handoff lines that name {name}. An agent’s own notes appear as a count only. Saved where you choose; nothing is sent.</p>
+  return <Sheet title={tr('memory.exportEverythingAbout', { name: String(name) })} onClose={onClose}
+    actions={<><button type="button" onClick={onClose}>{tr('memory.cancel')}</button><button type="button" className="primary" disabled={s.busy || s.phase === 'loading'} onClick={() => void c.saveFile(personKey).then(ok => { if (ok) onSaved(); })}>{tr('memory.saveTheFile')}</button></>}>
+    <p>{trn('memory.oneFileWithSMemories', { file: file, name: name, name2: name, name3: name })}</p>
     {s.notice && s.person === personKey && <p className="dk-inline-notice" role="alert">{s.notice}</p>}
   </Sheet>;
 }
@@ -76,25 +77,25 @@ export function ForgetPersonSheet({ c, personKey, onClose, onExport, onForgotten
     const out = await c.forget(personKey, picked ?? []);
     if (out) onForgotten(`${name} was forgotten: ${out.drawer} ${out.drawer === 1 ? 'memory' : 'memories'}${out.mentions ? ` and ${out.mentions} ${out.mentions === 1 ? 'mention' : 'mentions'}` : ''}.`);
   }
-  return <Sheet title={`Forget ${name}`} wide onClose={onClose}
-    actions={<><button type="button" onClick={onExport}><UiIcon name="download" size={13}/>Export first…</button><button type="button" onClick={onClose}>Cancel</button>
-      <button type="button" className="danger-solid" disabled={!data || s.phase !== 'ready' || !confirmed || s.busy} onClick={() => void forget()}>Forget {name}</button></>}>
+  return <Sheet title={tr('memory.forget2', { name: String(name) })} wide onClose={onClose}
+    actions={<><button type="button" onClick={onExport}><UiIcon name="download" size={13}/>{tr('memory.exportFirst')}</button><button type="button" onClick={onClose}>{tr('memory.cancel')}</button>
+      <button type="button" className="danger-solid" disabled={!data || s.phase !== 'ready' || !confirmed || s.busy} onClick={() => void forget()}>{trn('memory.forget2', { name: name })}</button></>}>
     <div className="dk-person-forget">
-      <p className="fine-print">This cannot be undone. Girru removes {name}’s memories with their history, and they stay forgotten even if you put a backup back.</p>
-      {s.phase === 'loading' && !data && <p role="status">Reading what memory holds about {name}…</p>}
+      <p className="fine-print">{trn('memory.thisCannotBeUndoneGirru', { name: name })}</p>
+      {s.phase === 'loading' && !data && <p role="status">{trn('memory.readingWhatMemoryHoldsAbout', { name: name })}</p>}
       {s.notice && <p className="dk-inline-notice" role="alert">{s.notice}</p>}
       {data && <>
-        <section><h4>Always</h4><ul className="dk-person-always">
-          <li><UiIcon name="check" size={13}/>{name}’s {mine} {mine === 1 ? 'memory' : 'memories'} and their history</li>
-          {data.graph.length > 0 && <li><UiIcon name="check" size={13}/>{name} in the memory map</li>}
+        <section><h4>{tr('memory.always')}</h4><ul className="dk-person-always">
+          <li><UiIcon name="check" size={13}/>{name}’s {mine} {mine === 1 ? 'memory' : 'memories'} {tr('memory.andTheirHistory')}</li>
+          {data.graph.length > 0 && <li><UiIcon name="check" size={13}/>{trn('memory.inTheMemoryMap', { name: name })}</li>}
         </ul></section>
-        {data.mentions.length > 0 && <section><h4>Memories elsewhere that mention {name} <span className="fine-print">Choose</span></h4>
+        {data.mentions.length > 0 && <section><h4>{trn('memory.memoriesElsewhereThatMention', { name: name, span: <span className="fine-print">{tr('memory.choose')}</span> })}</h4>
           <div className="dk-person-mentions">{data.mentions.map(m => <label key={m.id} className="dk-check">
             <input type="checkbox" checked={(picked ?? []).includes(m.id)} onChange={() => toggle(m.id)}/>
-            <span><span dir="auto">{oneLine(m.content)}</span><span className="fine-print">{drawerName(m.drawer)} · {m.why === 'graph' ? `linked to ${name}` : `names ${name}`}</span></span>
+            <span><span dir="auto">{oneLine(m.content)}</span><span className="fine-print">{drawerName(m.drawer)} · {m.why === 'graph' ? tr('memory.linkedTo', { name: String(name) }) : tr('memory.namesPerson', { name: String(name) })}</span></span>
           </label>)}</div></section>}
-        {data.handoffs.length > 0 && <p className="fine-print">Handoff notes that name {name} stay (they are work records); they are listed in the export so you can edit them.</p>}
-        <label className="dk-field">Type {name} to confirm<input value={typed} autoComplete="off" spellCheck={false} onChange={e => setTyped(e.target.value)}
+        {data.handoffs.length > 0 && <p className="fine-print">{trn('memory.handoffNotesThatNameStay', { name: name })}</p>}
+        <label className="dk-field">{trn('memory.typeToConfirm', { name: name })}<input value={typed} autoComplete="off" spellCheck={false} onChange={e => setTyped(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter' && confirmed && s.phase === 'ready' && !s.busy) { e.preventDefault(); void forget(); } }}/></label>
       </>}
     </div>

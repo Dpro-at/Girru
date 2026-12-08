@@ -5,6 +5,7 @@ import {UiIcon} from './ui-icons';
 import type {UiIconName} from './ui-icons';
 import {Sheet} from './desktop-ui';
 import {canRevealFolder,revealFolder} from './chat-actions';
+import { tr, trn } from './i18n';
 
 /** Settings › Backups says this when the sync place changes, so the footer sync button appears or goes at once. */
 export const SYNC_CHANGED_EVENT='girru:sync-place-changed';
@@ -37,9 +38,9 @@ const DEST_DESC:Record<DestType,string>={folder:'A folder on a drive or a mounte
 export const base=(p:string)=>p.replace(/\/+$/,'').split('/').pop()||p;
 /** The one status chip a place card shows. */
 export function placeChip(st:DestStatus):{label:string;kind:'ok'|'warn'|'err'}{
- if(st.lastError)return {label:'Problem',kind:'err'};
- if(st.lastVerifiedAt)return {label:'✓ Checked',kind:'ok'};
- return {label:'Not sent',kind:'warn'};
+ if(st.lastError)return {label:tr('settings-backups.problem'),kind:'err'};
+ if(st.lastVerifiedAt)return {label:tr('settings-backups.checked'),kind:'ok'};
+ return {label:tr('settings-backups.notSent'),kind:'warn'};
 }
 /** The desktop folder picker when running inside the app; absent in a plain browser. */
 const folderPicker=()=>typeof window==='undefined'?undefined:(window as unknown as {dproApp?:{chooseProjectFolders?:(o?:{multiple:boolean})=>Promise<string[]>}}).dproApp?.chooseProjectFolders;
@@ -107,7 +108,7 @@ export function SettingsBackups({client,active=true}:{client:SessionClient;activ
  const list=useRef<HTMLDivElement>(null);
  const load=useCallback(async()=>{
   const r=await client.request({method:'GET',path:'/api/backups'});
-  if(r.status!==200){setError('The backups could not be read.');return;}
+  if(r.status!==200){setError(tr('settings-backups.theBackupsCouldNotBe'));return;}
   const s=r.body as BackupStatus;setStatus(s);setError('');
   if(s.available)setSelected(old=>s.backups.some(b=>b.id===old)?old:s.backups[0]?.id??'');
   const d=await client.request({method:'GET',path:'/api/backups/destinations'});
@@ -119,12 +120,12 @@ export function SettingsBackups({client,active=true}:{client:SessionClient;activ
  useEffect(()=>{if(!notice)return;const t=window.setTimeout(()=>{setNotice('');setUndoSync(null);},6000);return()=>window.clearTimeout(t);},[notice]);
  const backUp=async()=>{
   if(busy)return;setBusy(true);setNotice('');setError('');
-  try{const r=await client.request({method:'POST',path:'/api/backups',body:{}});if(r.status!==200){setError(err(r,'The backup could not be made.'));return;}const b=(r.body as {backup:Backup}).backup;setNotice(b.checked?'Backed up and checked.':'Backed up, but a part did not pass its check.');setSelected(b.id);await load();}
+  try{const r=await client.request({method:'POST',path:'/api/backups',body:{}});if(r.status!==200){setError(err(r,'The backup could not be made.'));return;}const b=(r.body as {backup:Backup}).backup;setNotice(b.checked?tr('settings-backups.backedUpAndChecked'):tr('settings-backups.backedUpButAPart'));setSelected(b.id);await load();}
   finally{setBusy(false);}
  };
  if(error&&!status)return <p role="alert">{error}</p>;
- if(!status)return <p role="status">Loading backups…</p>;
- if(!status.available)return <div className="backups" role="region" aria-label="Backups"><header className="settings-page-head"><h2 className="settings-page-title">Backups</h2><p className="settings-page-desc">{status.reason}.</p></header></div>;
+ if(!status)return <p role="status">{tr('settings-backups.loadingBackups')}</p>;
+ if(!status.available)return <div className="backups" role="region" aria-label={tr('settings-backups.backups')}><header className="settings-page-head"><h2 className="settings-page-title">{tr('settings-backups.backups')}</h2><p className="settings-page-desc">{status.reason}.</p></header></div>;
  const s=status,b=s.backups.find(x=>x.id===selected)??null,now=new Date();
  const restore=async()=>{
   if(!b||busy)return;setBusy(true);setError('');
@@ -133,13 +134,13 @@ export function SettingsBackups({client,active=true}:{client:SessionClient;activ
  };
  const remove=async()=>{
   if(!b||busy)return;setBusy(true);setError('');
-  try{const r=await client.request({method:'DELETE',path:`/api/backups/${encodeURIComponent(b.id)}`});setSheet(null);if(r.status!==200){setError(err(r,'The backup could not be deleted.'));return;}setNotice('Backup deleted.');await load();}
+  try{const r=await client.request({method:'DELETE',path:`/api/backups/${encodeURIComponent(b.id)}`});setSheet(null);if(r.status!==200){setError(err(r,'The backup could not be deleted.'));return;}setNotice(tr('settings-backups.backupDeleted'));await load();}
   finally{setBusy(false);}
  };
  const show=()=>{if(b)void client.request({method:'POST',path:`/api/backups/${encodeURIComponent(b.id)}/show`});};
  const pushPlace=async(id:string)=>{
   if(busyPlace)return;setBusyPlace(id);setError('');setNotice('');
-  try{const r=await client.request({method:'POST',path:`/api/backups/destinations/${encodeURIComponent(id)}/push`});if(r.status!==200){setError(err(r,'The backup could not be sent to that place.'));}else{setNotice('Backup sent and checked at the place.');}await load();}
+  try{const r=await client.request({method:'POST',path:`/api/backups/destinations/${encodeURIComponent(id)}/push`});if(r.status!==200){setError(err(r,'The backup could not be sent to that place.'));}else{setNotice(tr('settings-backups.backupSentAndCheckedAt'));}await load();}
   finally{setBusyPlace('');}
  };
 /** Board SB1: only one place syncs. Turning it on here turns it off on the other, with Undo. */
@@ -150,8 +151,8 @@ export function SettingsBackups({client,active=true}:{client:SessionClient;activ
    if(r.status!==200){setError(err(r,on?'Sync could not be turned on for that place.':'Sync could not be turned off.'));return;}
    const {previous}=r.body as {syncId:string|null;previous:string|null};
    const was=dests.find(x=>x.id===previous);
-   if(undoing){setNotice('Undone.');setUndoSync(null);}
-   else{setNotice(on?(was&&was.id!==d.id?`Sync moved to “${d.label}” from “${was.label}”.`:`Sync is on for “${d.label}”. Your other computers can bring your data from there.`):`Sync is off. “${d.label}” keeps your backups.`);
+   if(undoing){setNotice(tr('settings-backups.undone'));setUndoSync(null);}
+   else{setNotice(on?(was&&was.id!==d.id?tr('settings-backups.syncMovedToFrom', { label: String(d.label), label2: String(was.label) }):tr('settings-backups.syncIsOnForYour', { label: String(d.label) })):tr('settings-backups.syncIsOffKeepsYour', { label: String(d.label) }));
     setUndoSync(on?(was&&was.id!==d.id?{id:was.id,on:true}:{id:d.id,on:false}):{id:d.id,on:true});}
    announceSyncChange();
    await load();
@@ -160,7 +161,7 @@ export function SettingsBackups({client,active=true}:{client:SessionClient;activ
  const undoPlaceSync=()=>{const u=undoSync;const d=u&&dests.find(x=>x.id===u.id);if(u&&d)void setPlaceSync(d,u.on,true);};
  const removePlace=async(id:string)=>{
   if(busyPlace)return;setBusyPlace(id);setError('');
-  try{const r=await client.request({method:'DELETE',path:`/api/backups/destinations/${encodeURIComponent(id)}`});if(r.status!==200){setError(err(r,'That place could not be removed.'));return;}setNotice('Place removed. The backups already on it stay.');announceSyncChange();await load();}
+  try{const r=await client.request({method:'DELETE',path:`/api/backups/destinations/${encodeURIComponent(id)}`});if(r.status!==200){setError(err(r,'That place could not be removed.'));return;}setNotice(tr('settings-backups.placeRemovedTheBackupsAlready'));announceSyncChange();await load();}
   finally{setBusyPlace('');}
  };
  const onListKey=(e:KeyboardEvent)=>{
@@ -168,69 +169,69 @@ export function SettingsBackups({client,active=true}:{client:SessionClient;activ
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const n=s.backups[Math.min(s.backups.length-1,Math.max(0,i+(e.key==='ArrowDown'?1:-1)))];if(n){setSelected(n.id);list.current?.querySelector<HTMLElement>(`[data-id="${n.id}"]`)?.focus();}}
   if((e.key==='Delete'||e.key==='Backspace')&&b){e.preventDefault();setSheet('delete');}
  };
- if(restarting!==null)return <div className="backups" role="region" aria-label="Backups"><div className="backups-restarting" role="status"><UiIcon name="undo" size={22}/><strong>Putting the backup in place…</strong><p>{restarting?'Girru stops, puts the backup in place and starts again. Then you sign in again.':'Girru puts the backup in place the next time it starts. Start Girru again to finish.'}</p></div></div>;
- const part=(icon:UiIconName,label:string,ok:boolean)=><li><UiIcon name={icon} size={13}/><span>{label}</span><small data-ok={ok||undefined}>{ok?'checked':'not checked'}</small></li>;
- return <div className="backups" role="region" aria-label="Backups">
-  <header className="settings-page-head backups-head"><div><h2 className="settings-page-title">Backups</h2><p className="settings-page-desc">Your data, saved every day by itself.</p></div>
-   <button type="button" className="primary" disabled={busy||s.running} onClick={()=>void backUp()} title="Back up now"><UiIcon name="shield" size={14}/>{busy||s.running?'Backing up…':'Back up now'}</button></header>
-  {s.lastError&&<p className="backups-alert" role="alert"><UiIcon name="alert" size={14}/>The last backup failed ({backupWhen(s.lastError.at,now)}): {s.lastError.message}. Girru tries again within the hour, or back up now.</p>}
-  {s.lastRestore&&!s.lastRestore.ok&&<p className="backups-alert" role="alert"><UiIcon name="alert" size={14}/>The last restore did not finish: {s.lastRestore.error}. Your data is in the backup made just before it.</p>}
+ if(restarting!==null)return <div className="backups" role="region" aria-label={tr('settings-backups.backups')}><div className="backups-restarting" role="status"><UiIcon name="undo" size={22}/><strong>{tr('settings-backups.puttingTheBackupInPlace')}</strong><p>{restarting?tr('settings-backups.girruStopsPutsTheBackup'):tr('settings-backups.girruPutsTheBackupIn')}</p></div></div>;
+ const part=(icon:UiIconName,label:string,ok:boolean)=><li><UiIcon name={icon} size={13}/><span>{label}</span><small data-ok={ok||undefined}>{ok?'checked':tr('settings-backups.notChecked')}</small></li>;
+ return <div className="backups" role="region" aria-label={tr('settings-backups.backups')}>
+  <header className="settings-page-head backups-head"><div><h2 className="settings-page-title">{tr('settings-backups.backups')}</h2><p className="settings-page-desc">{tr('settings-backups.yourDataSavedEveryDay')}</p></div>
+   <button type="button" className="primary" disabled={busy||s.running} onClick={()=>void backUp()} title={tr('settings-backups.backUpNow')}><UiIcon name="shield" size={14}/>{busy||s.running?tr('settings-backups.backingUp'):tr('settings-backups.backUpNow')}</button></header>
+  {s.lastError&&<p className="backups-alert" role="alert"><UiIcon name="alert" size={14}/>{trn('settings-backups.theLastBackupFailedGirru', { backupWhen: backupWhen(s.lastError.at,now), message: s.lastError.message })}</p>}
+  {s.lastRestore&&!s.lastRestore.ok&&<p className="backups-alert" role="alert"><UiIcon name="alert" size={14}/>{trn('settings-backups.theLastRestoreDidNot', { error: s.lastRestore.error })}</p>}
   {error&&<p className="backups-alert" role="alert">{error}</p>}
-  {notice&&<p role="status" className="backups-notice">{notice}{undoSync&&<> <button type="button" className="link-button" onClick={undoPlaceSync}>Undo</button></>}</p>}
+  {notice&&<p role="status" className="backups-notice">{notice}{undoSync&&<> <button type="button" className="link-button" onClick={undoPlaceSync}>{tr('settings-backups.undo')}</button></>}</p>}
   <div className="backups-props">
-   <div className="backups-prop"><UiIcon name="refresh" size={14}/><span>Runs</span><strong>Every day {s.runsAt} · and before every update</strong></div>
-   <div className="backups-prop backups-kept"><UiIcon name="folder" size={14}/><span>Kept in</span><strong>{base(s.folder)}<span className="backups-path" dir="ltr">{home(s.folder)}</span></strong><span className="backups-prop-acts">{canRevealFolder()&&<button type="button" className="link" onClick={()=>revealFolder(s.folder)}>Reveal</button>}<button type="button" className="link" onClick={()=>setSheet('folder')}>Change</button></span></div>
-   {s.cloud&&<p className="backups-alert" role="alert"><UiIcon name="alert" size={14}/>This folder syncs to the cloud. Backups hold the keys to your saved secrets; choose a folder on this computer.</p>}
-   <button type="button" className="backups-prop" onClick={()=>setSheet('retention')} title="Change how long backups are kept"><UiIcon name="history" size={14}/><span>Keeps</span><strong>{s.keeps.days} days + {s.keeps.sundays} Sundays</strong><UiIcon name="chevron" size={12}/></button>
+   <div className="backups-prop"><UiIcon name="refresh" size={14}/><span>{tr('settings-backups.runs')}</span><strong>{trn('settings-backups.everyDayAndBeforeEvery', { runsAt: s.runsAt })}</strong></div>
+   <div className="backups-prop backups-kept"><UiIcon name="folder" size={14}/><span>{tr('settings-backups.keptIn')}</span><strong>{base(s.folder)}<span className="backups-path" dir="ltr">{home(s.folder)}</span></strong><span className="backups-prop-acts">{canRevealFolder()&&<button type="button" className="link" onClick={()=>revealFolder(s.folder)}>{tr('settings-backups.reveal')}</button>}<button type="button" className="link" onClick={()=>setSheet('folder')}>{tr('settings-backups.change')}</button></span></div>
+   {s.cloud&&<p className="backups-alert" role="alert"><UiIcon name="alert" size={14}/>{tr('settings-backups.thisFolderSyncsToThe')}</p>}
+   <button type="button" className="backups-prop" onClick={()=>setSheet('retention')} title={tr('settings-backups.changeHowLongBackupsAre')}><UiIcon name="history" size={14}/><span>{tr('settings-backups.keeps')}</span><strong>{trn('settings-backups.daysSundays', { days: s.keeps.days, sundays: s.keeps.sundays })}</strong><UiIcon name="chevron" size={12}/></button>
   </div>
-  <section className="backups-places" aria-label="Where backups go">
-   <header className="backups-places-head"><h3>Where backups go</h3><button type="button" className="tool" onClick={()=>setSheet('addplace')} title="Add a place"><UiIcon name="plus" size={15}/>Add a place</button></header>
-   <p className="fine-print">Add an off-site copy — a drive, a NAS, SFTP, WebDAV or S3. Each copy is encrypted here first, so the place only ever holds scrambled data.</p>
+  <section className="backups-places" aria-label={tr('settings-backups.whereBackupsGo')}>
+   <header className="backups-places-head"><h3>{tr('settings-backups.whereBackupsGo')}</h3><button type="button" className="tool" onClick={()=>setSheet('addplace')} title={tr('settings-backups.addAPlace')}><UiIcon name="plus" size={15}/>{tr('settings-backups.addAPlace')}</button></header>
+   <p className="fine-print">{tr('settings-backups.addAnOffSiteCopy')}</p>
    <ul className="backups-places-list">
-    <li className="backups-place"><span className="backups-place-ico"><UiIcon name="folder" size={16}/></span><div className="backups-place-main"><strong>This computer</strong><small dir="ltr">{base(s.folder)} · always on</small></div><span className="backups-chip-status is-base">Baseline</span></li>
+    <li className="backups-place"><span className="backups-place-ico"><UiIcon name="folder" size={16}/></span><div className="backups-place-main"><strong>{tr('settings-backups.thisComputer')}</strong><small dir="ltr">{trn('settings-backups.alwaysOn', { base: base(s.folder) })}</small></div><span className="backups-chip-status is-base">{tr('settings-backups.baseline')}</span></li>
     {dests.map(d=>{const chip=placeChip(d.status);return <li key={d.id} className="backups-place"><span className="backups-place-ico"><UiIcon name={DEST_ICON[d.type]} size={16}/></span>
-     <div className="backups-place-main"><strong>{d.label}</strong><small dir="ltr">{placeLocation(d)}{d.sync&&sync?.place?.id===d.id?` · ${lastSyncWords(sync,now)}`:d.status.lastOkAt?` · sent ${lower(backupWhen(d.status.lastOkAt,now))}`:''}</small>{chip.kind==='err'&&<small className="backups-place-err">{d.status.lastError}</small>}</div>
+     <div className="backups-place-main"><strong>{d.label}</strong><small dir="ltr">{placeLocation(d)}{d.sync&&sync?.place?.id===d.id?` · ${lastSyncWords(sync,now)}`:d.status.lastOkAt?tr('settings-backups.sent', { lower: String(lower(backupWhen(d.status.lastOkAt,now))) }):''}</small>{chip.kind==='err'&&<small className="backups-place-err">{d.status.lastError}</small>}</div>
      <span className={`backups-chip-status is-${chip.kind}`}>{chip.label}</span>
      <div className="backups-place-actions">
-      {canSync(d)&&<label className="backups-sync" title={d.sync?'This place syncs your data between your computers':'Sync your data between your computers through this place (only one place syncs)'}><input type="checkbox" checked={!!d.sync} disabled={!!busyPlace} onChange={e=>void setPlaceSync(d,e.currentTarget.checked)}/>Sync</label>}
-      <button type="button" className="tool" disabled={!!busyPlace} onClick={()=>void pushPlace(d.id)} title="Send the latest backup to this place">{busyPlace===d.id?'Sending…':'Send now'}</button>
-      <details className="st-menu"><summary className="tool" title="More" aria-label="More"><UiIcon name="more" size={15}/></summary><div role="menu">{canChangeFolder(d)&&<button type="button" role="menuitem" disabled={!!busyPlace||!!d.sync} title={d.sync?'Turn Sync off before changing the folder':undefined} onClick={e=>{(e.currentTarget.closest('details') as HTMLDetailsElement).open=false;setFolderPlace(d);}}><UiIcon name="folder" size={14}/>Change folder…</button>}<button type="button" role="menuitem" disabled={!!busyPlace} onClick={e=>{(e.currentTarget.closest('details') as HTMLDetailsElement).open=false;void removePlace(d.id);}}><UiIcon name="trash" size={14}/>Remove this place…</button></div></details>
+      {canSync(d)&&<label className="backups-sync" title={d.sync?tr('settings-backups.thisPlaceSyncsYourData'):tr('settings-backups.syncYourDataBetweenYour')}><input type="checkbox" checked={!!d.sync} disabled={!!busyPlace} onChange={e=>void setPlaceSync(d,e.currentTarget.checked)}/>{tr('settings-backups.sync')}</label>}
+      <button type="button" className="tool" disabled={!!busyPlace} onClick={()=>void pushPlace(d.id)} title={tr('settings-backups.sendTheLatestBackupTo')}>{busyPlace===d.id?tr('settings-backups.sending'):tr('settings-backups.sendNow')}</button>
+      <details className="st-menu"><summary className="tool" title={tr('settings-backups.more')} aria-label={tr('settings-backups.more')}><UiIcon name="more" size={15}/></summary><div role="menu">{canChangeFolder(d)&&<button type="button" role="menuitem" disabled={!!busyPlace||!!d.sync} title={d.sync?tr('settings-backups.turnSyncOffBeforeChanging'):undefined} onClick={e=>{(e.currentTarget.closest('details') as HTMLDetailsElement).open=false;setFolderPlace(d);}}><UiIcon name="folder" size={14}/>{tr('settings-backups.changeFolder')}</button>}<button type="button" role="menuitem" disabled={!!busyPlace} onClick={e=>{(e.currentTarget.closest('details') as HTMLDetailsElement).open=false;void removePlace(d.id);}}><UiIcon name="trash" size={14}/>{tr('settings-backups.removeThisPlace')}</button></div></details>
      </div></li>;})}
    </ul>
   </section>
   <div className="backups-panes">
-   <div className="backups-list" ref={list} role="listbox" aria-label="Backups list" onKeyDown={onListKey}>
-    {!s.backups.length?<div className="backups-empty"><UiIcon name="shield" size={24}/><p>No backup yet. Back up now, or Girru makes the first one at {s.runsAt}.</p></div>
+   <div className="backups-list" ref={list} role="listbox" aria-label={tr('settings-backups.backupsList')} onKeyDown={onListKey}>
+    {!s.backups.length?<div className="backups-empty"><UiIcon name="shield" size={24}/><p>{trn('settings-backups.noBackupYetBackUp', { runsAt: s.runsAt })}</p></div>
      :s.backups.map(x=><button key={x.id} type="button" role="option" data-id={x.id} aria-selected={x.id===selected} tabIndex={x.id===selected?0:-1} className="backups-row" onClick={()=>setSelected(x.id)} onDoubleClick={()=>{setSelected(x.id);setSheet('restore');}}>
       <UiIcon name={x.checked?'shield':'alert'} size={14}/><strong>{backupWhen(x.at,now)}</strong><span>{backupKind(x,now)}</span><small>{size(x.size)}</small></button>)}
-    {s.backups.length>0&&<p className="fine-print backups-foot">Last backup: {lower(backupWhen(s.backups[0].at,now))}{s.backups[0].checked?', checked':''}. Next: {nextWhen(s.next,now)}.</p>}
+    {s.backups.length>0&&<p className="fine-print backups-foot">{trn('settings-backups.lastBackup', { lower: lower(backupWhen(s.backups[0].at,now)) })}{s.backups[0].checked?tr('settings-backups.checked2'):''}{trn('settings-backups.next', { nextWhen: nextWhen(s.next,now) })}</p>}
    </div>
-   <aside className="backups-inspector" aria-label="Selected backup">
-    {!b?<p className="fine-print">Choose a backup to see what is in it.</p>:<>
-     <small className="backups-kind">Backup · {backupKind(b,now)}</small>
+   <aside className="backups-inspector" aria-label={tr('settings-backups.selectedBackup')}>
+    {!b?<p className="fine-print">{tr('settings-backups.chooseABackupToSee')}</p>:<>
+     <small className="backups-kind">{trn('settings-backups.backup', { backupKind: backupKind(b,now) })}</small>
      <h3>{backupWhen(b.at,now)}</h3>
      <ul className="backups-parts">{part('database','Your data (agents, chats, tasks, memory)',b.parts.data)}{part('shield','The audit log',b.parts.audit)}{part('key','The keys that unlock your saved secrets',b.parts.keys)}</ul>
-     <p className="fine-print">{size(b.size)}{b.keepUntil?` · kept until ${day(b.keepUntil)}`:' · kept as a Sunday backup'} · made while Girru was running (a consistent copy).</p>
+     <p className="fine-print">{size(b.size)}{b.keepUntil?tr('settings-backups.keptUntil', { day: String(day(b.keepUntil)) }):tr('settings-backups.keptAsASundayBackup')} {tr('settings-backups.madeWhileGirruWasRunning')}</p>
      <div className="backups-actions">
-      <button type="button" disabled={!b.checked||busy} onClick={()=>setSheet('restore')} title={b.checked?'Restore this backup':'This backup did not pass its check'}><UiIcon name="undo" size={14}/>Restore…</button>
-      <button type="button" className="tool" onClick={show} title="Show in Finder" aria-label="Show in Finder"><UiIcon name="folder" size={15}/></button>
-      <details className="st-menu"><summary className="tool" title="More" aria-label="More"><UiIcon name="more" size={15}/></summary><div role="menu"><button type="button" role="menuitem" onClick={e=>{(e.currentTarget.closest('details') as HTMLDetailsElement).open=false;setSheet('delete');}}><UiIcon name="trash" size={14}/>Delete this backup…</button></div></details>
+      <button type="button" disabled={!b.checked||busy} onClick={()=>setSheet('restore')} title={b.checked?tr('settings-backups.restoreThisBackup'):tr('settings-backups.thisBackupDidNotPass')}><UiIcon name="undo" size={14}/>{tr('settings-backups.restore')}</button>
+      <button type="button" className="tool" onClick={show} title={tr('settings-backups.showInFinder')} aria-label={tr('settings-backups.showInFinder')}><UiIcon name="folder" size={15}/></button>
+      <details className="st-menu"><summary className="tool" title={tr('settings-backups.more')} aria-label={tr('settings-backups.more')}><UiIcon name="more" size={15}/></summary><div role="menu"><button type="button" role="menuitem" onClick={e=>{(e.currentTarget.closest('details') as HTMLDetailsElement).open=false;setSheet('delete');}}><UiIcon name="trash" size={14}/>{tr('settings-backups.deleteThisBackup')}</button></div></details>
      </div>
-     <p className="fine-print backups-note">Restore puts your data back as it was at this time. Girru first backs up today, so a restore can be undone.</p>
+     <p className="fine-print backups-note">{tr('settings-backups.restorePutsYourDataBack')}</p>
     </>}
    </aside>
   </div>
-  {sheet==='restore'&&b&&<Sheet title={`Restore the backup from ${lower(backupWhen(b.at,now))}?`} onClose={()=>setSheet(null)} actions={<><button type="button" onClick={()=>setSheet(null)}>Cancel</button><button type="button" className="primary" disabled={busy} onClick={()=>void restore()}><UiIcon name="undo" size={14}/>{busy?'Backing up…':'Back up and restore'}</button></>}>
-   <p>Your data goes back to how it was then. Anything made after that (chats, tasks, memory) leaves your data — it stays in a backup Girru makes right now, so you can bring it back.</p>
-   <ul className="backups-steps"><li>Girru backs up now.</li><li>Girru stops, puts this backup in place, and starts again.</li><li>You sign in again.</li></ul>
+  {sheet==='restore'&&b&&<Sheet title={tr('settings-backups.restoreTheBackupFrom', { lower: String(lower(backupWhen(b.at,now))) })} onClose={()=>setSheet(null)} actions={<><button type="button" onClick={()=>setSheet(null)}>{tr('settings-backups.cancel')}</button><button type="button" className="primary" disabled={busy} onClick={()=>void restore()}><UiIcon name="undo" size={14}/>{busy?tr('settings-backups.backingUp'):tr('settings-backups.backUpAndRestore')}</button></>}>
+   <p>{tr('settings-backups.yourDataGoesBackTo')}</p>
+   <ul className="backups-steps"><li>{tr('settings-backups.girruBacksUpNow')}</li><li>{tr('settings-backups.girruStopsPutsThisBackup')}</li><li>{tr('settings-backups.youSignInAgain')}</li></ul>
   </Sheet>}
-  {sheet==='delete'&&b&&<Sheet title="Delete this backup?" onClose={()=>setSheet(null)} actions={<><button type="button" onClick={()=>setSheet(null)}>Cancel</button><button type="button" className="primary danger" disabled={busy} onClick={()=>void remove()}>Delete</button></>}>
-   <p>The backup from {lower(backupWhen(b.at,now))} is deleted for good. Your data and the other backups stay.</p>
+  {sheet==='delete'&&b&&<Sheet title={tr('settings-backups.deleteThisBackup2')} onClose={()=>setSheet(null)} actions={<><button type="button" onClick={()=>setSheet(null)}>{tr('settings-backups.cancel')}</button><button type="button" className="primary danger" disabled={busy} onClick={()=>void remove()}>{tr('settings-backups.delete')}</button></>}>
+   <p>{trn('settings-backups.theBackupFromIsDeleted', { lower: lower(backupWhen(b.at,now)) })}</p>
   </Sheet>}
-  {sheet==='folder'&&<FolderSheet client={client} status={s} onClose={()=>setSheet(null)} onSaved={async()=>{setSheet(null);setNotice('New backups go to the new folder. The old ones stay where they are.');await load();}}/>}
-  {sheet==='retention'&&<RetentionSheet client={client} status={s} onClose={()=>setSheet(null)} onSaved={async(days)=>{setSheet(null);setNotice(`Backups are now kept for ${days} days. Older ones are removed, but never your last ${Math.max(3,s.keeps.min)}.`);await load();}}/>}
-  {folderPlace&&<PlaceFolderSheet client={client} place={folderPlace} onClose={()=>setFolderPlace(null)} onSaved={async()=>{setFolderPlace(null);setNotice('New backups go to the new folder. The old ones stay where they were.');await load();}}/>}
-  {sheet==='addplace'&&<AddPlaceSheet client={client} onClose={()=>setSheet(null)} onSaved={async(label)=>{setSheet(null);setNotice(`Added “${label}”. Use “Send now” to copy your latest backup there.`);await load();}}/>}
+  {sheet==='folder'&&<FolderSheet client={client} status={s} onClose={()=>setSheet(null)} onSaved={async()=>{setSheet(null);setNotice(tr('settings-backups.newBackupsGoToThe'));await load();}}/>}
+  {sheet==='retention'&&<RetentionSheet client={client} status={s} onClose={()=>setSheet(null)} onSaved={async(days)=>{setSheet(null);setNotice(tr('settings-backups.backupsAreNowKeptFor', { days: String(days), max: String(Math.max(3,s.keeps.min)) }));await load();}}/>}
+  {folderPlace&&<PlaceFolderSheet client={client} place={folderPlace} onClose={()=>setFolderPlace(null)} onSaved={async()=>{setFolderPlace(null);setNotice(tr('settings-backups.newBackupsGoToThe2'));await load();}}/>}
+  {sheet==='addplace'&&<AddPlaceSheet client={client} onClose={()=>setSheet(null)} onSaved={async(label)=>{setSheet(null);setNotice(tr('settings-backups.addedUseSendNowTo', { label: String(label) }));await load();}}/>}
  </div>;
 }
 
@@ -268,7 +269,7 @@ export function AddPlaceSheet({client,onClose,onSaved,start}:{client:SessionClie
     if(r.status!==200){setCloud('idle');setFlowId('');setError(err(r,'The sign-in could not be checked.'));return;}
     const b=r.body as {status:string;connectionId?:string;account?:string|null;error?:string;userCode?:string;verificationUri?:string};
     if(b.status==='connected'){setConnectionId(b.connectionId||'');setAccount(b.account||'');setCloud('connected');setFlowId('');setTest('idle');}
-    else if(b.status==='error'){setCloud('idle');setFlowId('');setError(b.error||'Couldn’t connect — check the app id and try again.');}
+    else if(b.status==='error'){setCloud('idle');setFlowId('');setError(b.error||tr('settings-backups.couldnTConnectCheckThe'));}
     else{if(b.userCode)setUserCode(b.userCode);if(b.verificationUri)setVerifyUri(b.verificationUri);}
    }catch{/* transient; keep polling */}
   };
@@ -326,20 +327,20 @@ export function AddPlaceSheet({client,onClose,onSaved,start}:{client:SessionClie
  // A cloud place before it is connected has its own Connect button in the body, so the footer shows only Cancel.
  const cloudPending=isCloud(type)&&cloud!=='connected';
  const actions=step===1
-  ?<><button type="button" onClick={onClose}>Cancel</button><button type="button" className="primary" onClick={()=>{setError('');setStep(2);}}>Next</button></>
-  :<><button type="button" onClick={onClose}>Cancel</button>{!cloudPending&&<span className="backups-add-actions">{test==='ok'?<span className="backups-test-ok"><UiIcon name="check" size={13}/>Reachable</span>:<button type="button" disabled={busy||!canSave} onClick={()=>void runTest()}>{test==='checking'?'Checking…':'Test'}</button>}<button type="button" className="primary" disabled={busy||!canSave} onClick={()=>void save()}>{busy&&test!=='checking'?'Adding…':'Add place'}</button></span>}</>;
- return <Sheet title="Add a place for backups" onClose={onClose} actions={actions}>
+  ?<><button type="button" onClick={onClose}>{tr('settings-backups.cancel')}</button><button type="button" className="primary" onClick={()=>{setError('');setStep(2);}}>{tr('settings-backups.next2')}</button></>
+  :<><button type="button" onClick={onClose}>{tr('settings-backups.cancel')}</button>{!cloudPending&&<span className="backups-add-actions">{test==='ok'?<span className="backups-test-ok"><UiIcon name="check" size={13}/>{tr('settings-backups.reachable')}</span>:<button type="button" disabled={busy||!canSave} onClick={()=>void runTest()}>{test==='checking'?tr('settings-backups.checking'):tr('settings-backups.test')}</button>}<button type="button" className="primary" disabled={busy||!canSave} onClick={()=>void save()}>{busy&&test!=='checking'?tr('settings-backups.adding'):tr('settings-backups.addPlace')}</button></span>}</>;
+ return <Sheet title={tr('settings-backups.addAPlaceForBackups')} onClose={onClose} actions={actions}>
   {step===1?<>
-   <div className="backups-step">Step 1 of 2 — choose the kind of place</div>
-   <div className="backups-kgroup">On your own storage</div>
-   <div className="backups-kinds" role="radiogroup" aria-label="Kind of place">
+   <div className="backups-step">{tr('settings-backups.step1Of2Choose')}</div>
+   <div className="backups-kgroup">{tr('settings-backups.onYourOwnStorage')}</div>
+   <div className="backups-kinds" role="radiogroup" aria-label={tr('settings-backups.kindOfPlace')}>
     {DEST_DIRECT.map(t=><button key={t} type="button" role="radio" aria-checked={type===t} className="backups-kind" onClick={()=>pickType(t)}>
      <span className="backups-place-ico"><UiIcon name={DEST_ICON[t]} size={16}/></span>
      <span className="backups-kind-main"><b>{DEST_LABELS[t]}</b><small>{DEST_DESC[t]}</small></span>
      <span className="backups-kind-radio" aria-hidden="true"/></button>)}
    </div>
-   <div className="backups-kgroup">Cloud — your own account, encrypted</div>
-   <div className="backups-kinds" role="radiogroup" aria-label="Cloud place">
+   <div className="backups-kgroup">{tr('settings-backups.cloudYourOwnAccountEncrypted')}</div>
+   <div className="backups-kinds" role="radiogroup" aria-label={tr('settings-backups.cloudPlace')}>
     {DEST_CLOUD_READY.map(t=><button key={t} type="button" role="radio" aria-checked={type===t} className="backups-kind" onClick={()=>pickType(t)}>
      <span className="backups-place-ico"><UiIcon name={DEST_ICON[t]} size={16}/></span>
      <span className="backups-kind-main"><b>{DEST_LABELS[t]}</b><small>{DEST_DESC[t]}</small></span>
@@ -347,117 +348,117 @@ export function AddPlaceSheet({client,onClose,onSaved,start}:{client:SessionClie
    </div>
    {DEST_CLOUD_COMING.length>0&&<div className="backups-kind is-coming" aria-disabled="true">
     <span className="backups-place-ico"><UiIcon name="globe" size={16}/></span>
-    <span className="backups-kind-main"><b>{DEST_CLOUD_COMING.map(t=>DEST_LABELS[t]).join(' · ')}</b><small>Arrives with Girru Connect — coming soon</small></span>
-    <span className="backups-chip-status is-base">Coming</span></div>}
+    <span className="backups-kind-main"><b>{DEST_CLOUD_COMING.map(t=>DEST_LABELS[t]).join(' · ')}</b><small>{tr('settings-backups.arrivesWithGirruConnectComing')}</small></span>
+    <span className="backups-chip-status is-base">{tr('settings-backups.coming')}</span></div>}
   </>:<>
-   <button type="button" className="backups-back" onClick={()=>{setError('');setStep(1);}}><UiIcon name="chevron" size={13}/>Kinds</button>
-   <div className="backups-step">Step 2 of 2 — {DEST_LABELS[type]}</div>
+   <button type="button" className="backups-back" onClick={()=>{setError('');setStep(1);}}><UiIcon name="chevron" size={13}/>{tr('settings-backups.kinds')}</button>
+   <div className="backups-step">{trn('settings-backups.step2Of2', { value: DEST_LABELS[type] })}</div>
    {type==='folder'&&<div className="backups-fields">
-    <label className="backups-field"><span>Folder</span><div className="backups-folderpick"><input value={v('folder')} onChange={set('folder')} autoFocus spellCheck={false} placeholder="/Volumes/My Drive/Girru" aria-label="Destination folder" onKeyDown={(e:KeyboardEvent)=>{if(e.key==='Enter'&&canSave)void save();}}/>{pick&&<button type="button" className="tool" onClick={()=>void choose()}>Choose…</button>}</div></label>
+    <label className="backups-field"><span>{tr('settings-backups.folder')}</span><div className="backups-folderpick"><input value={v('folder')} onChange={set('folder')} autoFocus spellCheck={false} placeholder="/Volumes/My Drive/Girru" aria-label={tr('settings-backups.destinationFolder')} onKeyDown={(e:KeyboardEvent)=>{if(e.key==='Enter'&&canSave)void save();}}/>{pick&&<button type="button" className="tool" onClick={()=>void choose()}>{tr('settings-backups.choose')}</button>}</div></label>
    </div>}
    {type==='sftp'&&<>
     {hosts&&hosts.length>0&&<>
-     <div className="backups-kgroup" style={{marginTop:0}}>From your servers</div>
+     <div className="backups-kgroup" style={{marginTop:0}}>{tr('settings-backups.fromYourServers')}</div>
      <div className="backups-kinds">
       {hosts.map(h=><div key={h.alias} className="backups-kind backups-sshhost">
        <span className="backups-place-ico"><UiIcon name="server" size={16}/></span>
-       <span className="backups-kind-main"><b>{h.alias}</b><small dir="ltr">{h.login?h.login+'@':''}{h.host||h.alias}{h.port&&h.port!==22?':'+h.port:''}{h.keyName?` · key ${h.keyName}`:''} · from ~/.ssh/config</small></span>
-       <button type="button" className="tool" onClick={()=>useHost(h)}>Use</button></div>)}
+       <span className="backups-kind-main"><b>{h.alias}</b><small dir="ltr">{h.login?h.login+'@':''}{h.host||h.alias}{h.port&&h.port!==22?':'+h.port:''}{h.keyName?tr('settings-backups.key', { keyName: String(h.keyName) }):''} {tr('settings-backups.fromSshConfig')}</small></span>
+       <button type="button" className="tool" onClick={()=>useHost(h)}>{tr('settings-backups.use')}</button></div>)}
      </div>
-     <p className="fine-print">Found in your ~/.ssh/config — pick one to fill the fields, or type your own below.</p>
+     <p className="fine-print">{tr('settings-backups.foundInYourSshConfig')}</p>
     </>}
-    <div className="backups-kgroup">Where</div>
+    <div className="backups-kgroup">{tr('settings-backups.where')}</div>
     <div className="backups-fields">
      {field('host','Host',{autoFocus:true,placeholder:'backup.example.com','aria-label':'SFTP host'})}
-     <div className="backups-grid2">{field('port','Port',{type:'number',min:1,max:65535,'aria-label':'SFTP port'})}{field('path','Folder on the server (optional)',{placeholder:'/srv/backups or backups','aria-label':'Remote folder',title:'A full path starting with / or a folder inside your home folder'})}</div>
+     <div className="backups-grid2">{field('port','Port',{type:'number',min:1,max:65535,'aria-label':'SFTP port'})}{field('path','Folder on the server (optional)',{placeholder:'/srv/backups or backups','aria-label':'Remote folder',title:tr('settings-backups.aFullPathStartingWith')})}</div>
     </div>
-    <div className="backups-kgroup">Sign-in</div>
+    <div className="backups-kgroup">{tr('settings-backups.signIn')}</div>
     <div className="backups-fields">
      {field('username','User',{placeholder:'girru','aria-label':'SFTP user'})}
-     <div className="backups-place-types" role="radiogroup" aria-label="How to sign in">
-      <button type="button" role="radio" aria-checked={auth==='password'} className="backups-type" onClick={()=>{setAuth('password');setTest('idle');}}>Password</button>
-      <button type="button" role="radio" aria-checked={auth==='key'} className="backups-type" onClick={()=>{setAuth('key');setTest('idle');}}>Private key</button>
+     <div className="backups-place-types" role="radiogroup" aria-label={tr('settings-backups.howToSignIn')}>
+      <button type="button" role="radio" aria-checked={auth==='password'} className="backups-type" onClick={()=>{setAuth('password');setTest('idle');}}>{tr('settings-backups.password')}</button>
+      <button type="button" role="radio" aria-checked={auth==='key'} className="backups-type" onClick={()=>{setAuth('key');setTest('idle');}}>{tr('settings-backups.privateKey')}</button>
      </div>
-     {keyName&&<p className="fine-print">This server uses the key <code>{keyName}</code> from ~/.ssh. Paste it below, or use a password — Girru never reads your key files.</p>}
+     {keyName&&<p className="fine-print">{trn('settings-backups.serverUsesKeyFromSsh', { code: <code>{keyName}</code> })}</p>}
      {auth==='password'?field('password','Password',{type:'password','aria-label':'SFTP password',autoComplete:'off'}):<>
-      <label className="backups-field"><span>Private key</span><textarea value={v('privateKey')} onChange={set('privateKey')} rows={4} spellCheck={false} placeholder="-----BEGIN OPENSSH PRIVATE KEY-----" aria-label="SFTP private key"/></label>
+      <label className="backups-field"><span>{tr('settings-backups.privateKey')}</span><textarea value={v('privateKey')} onChange={set('privateKey')} rows={4} spellCheck={false} placeholder={tr('settings-backups.beginOpensshPrivateKey')} aria-label={tr('settings-backups.sftpPrivateKey')}/></label>
       {field('passphrase','Key passphrase (optional)',{type:'password','aria-label':'Key passphrase',autoComplete:'off'})}
      </>}
     </div>
    </>}
    {type==='webdav'&&<>
-    <div className="backups-kgroup">Where</div>
+    <div className="backups-kgroup">{tr('settings-backups.where')}</div>
     <div className="backups-fields">{field('url','Address',{autoFocus:true,placeholder:'https://dav.example.com/remote.php/dav/files/me','aria-label':'WebDAV address'})}</div>
-    <div className="backups-kgroup">Sign-in</div>
+    <div className="backups-kgroup">{tr('settings-backups.signIn')}</div>
     <div className="backups-fields"><div className="backups-grid2">{field('username','User',{'aria-label':'WebDAV user'})}{field('password','Password',{type:'password','aria-label':'WebDAV password',autoComplete:'off'})}</div></div>
    </>}
    {type==='s3'&&<>
-    <div className="backups-kgroup">Where</div>
+    <div className="backups-kgroup">{tr('settings-backups.where')}</div>
     <div className="backups-fields">
      {field('endpoint','Endpoint',{autoFocus:true,placeholder:'https://s3.eu-central-1.amazonaws.com','aria-label':'S3 endpoint'})}
      <div className="backups-grid2">{field('bucket','Bucket',{placeholder:'my-backups','aria-label':'S3 bucket'})}{field('region','Region',{placeholder:'us-east-1','aria-label':'S3 region'})}</div>
      {field('prefix','Folder in the bucket (optional)',{placeholder:'girru','aria-label':'S3 prefix'})}
     </div>
-    <div className="backups-kgroup">Sign-in</div>
+    <div className="backups-kgroup">{tr('settings-backups.signIn')}</div>
     <div className="backups-fields"><div className="backups-grid2">{field('accessKeyId','Access key ID',{'aria-label':'S3 access key id',autoComplete:'off'})}{field('secretAccessKey','Secret key',{type:'password','aria-label':'S3 secret key',autoComplete:'off'})}</div></div>
    </>}
    {isCloud(type)&&(cloud==='connected'?<>
-    <div className="backups-kgroup" style={{marginTop:0}}>Connected</div>
-    {account&&<div className="backups-acc"><span className="backups-dot" aria-hidden="true"/>{account} · signed in</div>}
-    <label className="backups-field"><span>Folder</span><div className="backups-folder-static" dir="ltr">{type==='dropbox'?'Apps / Girru Backups':type==='onedrive'?'OneDrive / Apps / girru-offsite':'Google Drive / girru-offsite'}</div></label>
-    <p className="fine-print">{type==='dropbox'?'Girru keeps your backups inside its own folder in your Dropbox — it can’t see anything else in your account.':type==='onedrive'?'Girru only ever touches its own app folder in your OneDrive — it can’t read anything else in your account.':'Girru only ever sees the backup files it creates in your Drive — it can’t read anything else in your account.'}</p>
+    <div className="backups-kgroup" style={{marginTop:0}}>{tr('settings-backups.connected')}</div>
+    {account&&<div className="backups-acc"><span className="backups-dot" aria-hidden="true"/>{trn('settings-backups.signedIn', { account: account })}</div>}
+    <label className="backups-field"><span>{tr('settings-backups.folder')}</span><div className="backups-folder-static" dir="ltr">{type==='dropbox'?tr('settings-backups.appsGirruBackups'):type==='onedrive'?tr('settings-backups.onedriveAppsGirruOffsite'):tr('settings-backups.googleDriveGirruOffsite')}</div></label>
+    <p className="fine-print">{type==='dropbox'?tr('settings-backups.girruKeepsYourBackupsInside'):type==='onedrive'?tr('settings-backups.girruOnlyEverTouchesIts'):tr('settings-backups.girruOnlyEverSeesThe')}</p>
    </>:cloud==='connecting'?<>
-    <div className="backups-kgroup" style={{marginTop:0}}>Connecting</div>
+    <div className="backups-kgroup" style={{marginTop:0}}>{tr('settings-backups.connecting')}</div>
     {type==='onedrive'?<>
      {userCode?<>
-      <p className="backups-notice" role="status">Go to <code>{verifyUri?verifyUri.replace(/^https?:\/\//,''):'microsoft.com/devicelogin'}</code> and enter this code — this finishes on its own.</p>
+      <p className="backups-notice" role="status">{tr('settings-backups.goTo')} <code>{verifyUri?verifyUri.replace(/^https?:\/\//,''):'microsoft.com/devicelogin'}</code> {tr('settings-backups.andEnterThisCodeThis')}</p>
       <div className="backups-devicecode" dir="ltr"><code aria-label="Device code">{userCode}</code></div>
-      <button type="button" className="tool" onClick={()=>{try{void navigator.clipboard?.writeText(userCode);}catch{/* clipboard blocked; the code is on screen */}}}><UiIcon name="copy" size={14}/>Copy code</button>
-     </>:<p className="backups-notice" role="status">Getting your sign-in code from Microsoft…</p>}
-    </>:<p className="backups-notice" role="status">Opened your browser. Approve Girru there, then come back — this finishes on its own.</p>}
-    <button type="button" className="tool backups-cancel-connect" onClick={cancelConnect}><UiIcon name="close" size={14}/>Cancel</button>
+      <button type="button" className="tool" onClick={()=>{try{void navigator.clipboard?.writeText(userCode);}catch{/* clipboard blocked; the code is on screen */}}}><UiIcon name="copy" size={14}/>{tr('settings-backups.copyCode')}</button>
+     </>:<p className="backups-notice" role="status">{tr('settings-backups.gettingYourSignInCode')}</p>}
+    </>:<p className="backups-notice" role="status">{tr('settings-backups.openedYourBrowserApproveGirru')}</p>}
+    <button type="button" className="tool backups-cancel-connect" onClick={cancelConnect}><UiIcon name="close" size={14}/>{tr('settings-backups.cancel')}</button>
    </>:type==='dropbox'?<>
-    <div className="backups-kgroup" style={{marginTop:0}}>Your Dropbox app key</div>
-    <div className="backups-fields"><label className="backups-field"><span>App key</span><input value={appKey} onChange={e=>{setAppKey(e.target.value);setError('');}} autoFocus spellCheck={false} placeholder="e.g. 9x2k…" aria-label="Dropbox app key" autoComplete="off" onKeyDown={(e:KeyboardEvent)=>{if(e.key==='Enter'&&appKey.trim())void connect();}}/></label></div>
-    <button type="button" className="link backups-help-toggle" aria-expanded={showHelp} onClick={()=>setShowHelp(h=>!h)}>How to get this (5 min, free)</button>
+    <div className="backups-kgroup" style={{marginTop:0}}>{tr('settings-backups.yourDropboxAppKey')}</div>
+    <div className="backups-fields"><label className="backups-field"><span>{tr('settings-backups.appKey')}</span><input value={appKey} onChange={e=>{setAppKey(e.target.value);setError('');}} autoFocus spellCheck={false} placeholder="e.g. 9x2k…" aria-label={tr('settings-backups.dropboxAppKey')} autoComplete="off" onKeyDown={(e:KeyboardEvent)=>{if(e.key==='Enter'&&appKey.trim())void connect();}}/></label></div>
+    <button type="button" className="link backups-help-toggle" aria-expanded={showHelp} onClick={()=>setShowHelp(h=>!h)}>{tr('settings-backups.howToGetThis5')}</button>
     {showHelp&&<ol className="backups-steps">
-     <li>In your Dropbox account open <b>App Console → Create app</b>.</li>
-     <li>Pick <b>Scoped access</b>, then <b>App folder</b> — Girru only ever touches its own folder.</li>
-     <li>On <b>Permissions</b>, tick <code>files.content.read</code>, <code>files.content.write</code> and <code>files.metadata.read/write</code>.</li>
-     <li>On <b>Settings</b>, add the redirect URI <code>{LOOPBACK_REDIRECT}</code>, then copy the <b>App key</b> here.</li>
+     <li>{trn('settings-backups.inYourDropboxAccountOpen', { b: <b>{tr('settings-backups.appConsoleCreateApp')}</b> })}</li>
+     <li>{trn('settings-backups.pickThenGirruOnlyEver', { b: <b>{tr('settings-backups.scopedAccess')}</b>, b2: <b>{tr('settings-backups.appFolder')}</b> })}</li>
+     <li>{trn('settings-backups.onTickDropboxScopes', { b: <b>{tr('settings-backups.permissions')}</b>, c1: <code>files.content.read</code>, c2: <code>files.content.write</code>, c3: <code>files.metadata.read/write</code> })}</li>
+     <li>{trn('settings-backups.onAddRedirectThenCopy', { b: <b>{tr('settings-backups.settings')}</b>, uri: <code>{LOOPBACK_REDIRECT}</code>, key: <b>{tr('settings-backups.appKey')}</b> })}</li>
     </ol>}
-    <button type="button" className="primary backups-connect" disabled={busy||!appKey.trim()} onClick={()=>void connect()}><UiIcon name="link" size={14}/>Connect Dropbox</button>
-    <div className="backups-reassure"><UiIcon name="lock" size={14}/><span>It’s your own Dropbox app — Girru keeps nothing on its servers.</span></div>
+    <button type="button" className="primary backups-connect" disabled={busy||!appKey.trim()} onClick={()=>void connect()}><UiIcon name="link" size={14}/>{tr('settings-backups.connectDropbox')}</button>
+    <div className="backups-reassure"><UiIcon name="lock" size={14}/><span>{tr('settings-backups.itSYourOwnDropbox')}</span></div>
    </>:type==='onedrive'?<>
-    <div className="backups-kgroup" style={{marginTop:0}}>Your Azure app (client) id</div>
-    <div className="backups-fields"><label className="backups-field"><span>Application (client) ID</span><input value={appKey} onChange={e=>{setAppKey(e.target.value);setError('');}} autoFocus spellCheck={false} placeholder="00000000-0000-…" aria-label="Azure application client id" autoComplete="off" onKeyDown={(e:KeyboardEvent)=>{if(e.key==='Enter'&&appKey.trim())void connect();}}/></label></div>
-    <button type="button" className="link backups-help-toggle" aria-expanded={showHelp} onClick={()=>setShowHelp(h=>!h)}>How to get this (5 min, free)</button>
+    <div className="backups-kgroup" style={{marginTop:0}}>{tr('settings-backups.yourAzureAppClientId')}</div>
+    <div className="backups-fields"><label className="backups-field"><span>Application (client) ID</span><input value={appKey} onChange={e=>{setAppKey(e.target.value);setError('');}} autoFocus spellCheck={false} placeholder="00000000-0000-…" aria-label={tr('settings-backups.azureApplicationClientId')} autoComplete="off" onKeyDown={(e:KeyboardEvent)=>{if(e.key==='Enter'&&appKey.trim())void connect();}}/></label></div>
+    <button type="button" className="link backups-help-toggle" aria-expanded={showHelp} onClick={()=>setShowHelp(h=>!h)}>{tr('settings-backups.howToGetThis5')}</button>
     {showHelp&&<ol className="backups-steps">
-     <li>Open <b>portal.azure.com</b> → <b>Microsoft Entra ID → App registrations → New registration</b> — it’s free.</li>
-     <li>For <b>Supported account types</b>, pick <b>Personal Microsoft accounts</b>.</li>
-     <li>Under <b>Authentication → Advanced settings</b>, turn on <b>Allow public client flows</b> (this enables the device code).</li>
-     <li>Copy the <b>Application (client) ID</b> here. Girru asks only for the <code>Files.ReadWrite.AppFolder</code> scope — its own folder only.</li>
+     <li>{trn('settings-backups.openItSFree', { b: <b>portal.azure.com</b>, b2: <b>{tr('settings-backups.microsoftEntraIdAppRegistrations')}</b> })}</li>
+     <li>{trn('settings-backups.forPick', { b: <b>{tr('settings-backups.supportedAccountTypes')}</b>, b2: <b>{tr('settings-backups.personalMicrosoftAccounts')}</b> })}</li>
+     <li>{trn('settings-backups.underTurnOnThisEnables', { b: <b>{tr('settings-backups.authenticationAdvancedSettings')}</b>, b2: <b>{tr('settings-backups.allowPublicClientFlows')}</b> })}</li>
+     <li>{trn('settings-backups.copyClientIdAppFolderScope', { b: <b>{tr('settings-backups.applicationClientId')}</b>, scope: <code>Files.ReadWrite.AppFolder</code> })}</li>
     </ol>}
-    <button type="button" className="primary backups-connect" disabled={busy||!appKey.trim()} onClick={()=>void connect()}><UiIcon name="link" size={14}/>Connect OneDrive</button>
-    <div className="backups-reassure"><UiIcon name="lock" size={14}/><span>It’s your own Azure app — Girru keeps nothing on its servers.</span></div>
+    <button type="button" className="primary backups-connect" disabled={busy||!appKey.trim()} onClick={()=>void connect()}><UiIcon name="link" size={14}/>{tr('settings-backups.connectOnedrive')}</button>
+    <div className="backups-reassure"><UiIcon name="lock" size={14}/><span>{tr('settings-backups.itSYourOwnAzure')}</span></div>
    </>:<>
-    <div className="backups-kgroup" style={{marginTop:0}}>Your Google OAuth client</div>
+    <div className="backups-kgroup" style={{marginTop:0}}>{tr('settings-backups.yourGoogleOauthClient')}</div>
     <div className="backups-fields">
-     <label className="backups-field"><span>Client ID</span><input value={appKey} onChange={e=>{setAppKey(e.target.value);setError('');}} autoFocus spellCheck={false} placeholder="…apps.googleusercontent.com" aria-label="Google client ID" autoComplete="off"/></label>
-     <label className="backups-field"><span>Client secret</span><input type="password" value={appSecret} onChange={e=>{setAppSecret(e.target.value);setError('');}} spellCheck={false} placeholder="GOCSPX-…" aria-label="Google client secret" autoComplete="off" onKeyDown={(e:KeyboardEvent)=>{if(e.key==='Enter'&&appKey.trim()&&appSecret.trim())void connect();}}/></label>
+     <label className="backups-field"><span>{tr('settings-backups.clientId')}</span><input value={appKey} onChange={e=>{setAppKey(e.target.value);setError('');}} autoFocus spellCheck={false} placeholder="…apps.googleusercontent.com" aria-label={tr('settings-backups.googleClientId')} autoComplete="off"/></label>
+     <label className="backups-field"><span>{tr('settings-backups.clientSecret')}</span><input type="password" value={appSecret} onChange={e=>{setAppSecret(e.target.value);setError('');}} spellCheck={false} placeholder={tr('settings-backups.gocspx')} aria-label={tr('settings-backups.googleClientSecret')} autoComplete="off" onKeyDown={(e:KeyboardEvent)=>{if(e.key==='Enter'&&appKey.trim()&&appSecret.trim())void connect();}}/></label>
     </div>
-    <button type="button" className="link backups-help-toggle" aria-expanded={showHelp} onClick={()=>setShowHelp(h=>!h)}>How to get this (5 min, free)</button>
+    <button type="button" className="link backups-help-toggle" aria-expanded={showHelp} onClick={()=>setShowHelp(h=>!h)}>{tr('settings-backups.howToGetThis5')}</button>
     {showHelp&&<ol className="backups-steps">
-     <li>Open <b>console.cloud.google.com</b> and make (or pick) a project — it’s free.</li>
-     <li>Under <b>APIs &amp; Services → OAuth consent screen</b>, choose <b>External</b> and add yourself as a test user.</li>
-     <li>Under <b>Credentials → Create credentials → OAuth client ID</b>, pick <b>Desktop app</b>.</li>
-     <li>Add the redirect URI <code>{LOOPBACK_REDIRECT}</code>, then copy the <b>Client ID</b> and <b>Client secret</b> here.</li>
-     <li>Girru asks only for the <code>drive.file</code> scope — it can touch only the backup files it creates.</li>
+     <li>{trn('settings-backups.openAndMakeOrPick', { b: <b>console.cloud.google.com</b> })}</li>
+     <li>{trn('settings-backups.underChooseAndAddYourself', { b: <b>{tr('settings-backups.apisServicesOauthConsentScreen')}</b>, b2: <b>{tr('settings-backups.external')}</b> })}</li>
+     <li>{trn('settings-backups.underPick', { b: <b>{tr('settings-backups.credentialsCreateCredentialsOauthClient')}</b>, b2: <b>{tr('settings-backups.desktopApp')}</b> })}</li>
+     <li>{trn('settings-backups.addRedirectCopyIdAndSecret', { uri: <code>{LOOPBACK_REDIRECT}</code>, id: <b>{tr('settings-backups.clientId')}</b>, secret: <b>{tr('settings-backups.clientSecret')}</b> })}</li>
+     <li>{trn('settings-backups.asksOnlyDriveFileScope', { scope: <code>drive.file</code> })}</li>
     </ol>}
-    <button type="button" className="primary backups-connect" disabled={busy||!appKey.trim()||!appSecret.trim()} onClick={()=>void connect()}><UiIcon name="link" size={14}/>Connect Google Drive</button>
-    <div className="backups-reassure"><UiIcon name="lock" size={14}/><span>It’s your own Google app — Girru keeps nothing on its servers.</span></div>
+    <button type="button" className="primary backups-connect" disabled={busy||!appKey.trim()||!appSecret.trim()} onClick={()=>void connect()}><UiIcon name="link" size={14}/>{tr('settings-backups.connectGoogleDrive')}</button>
+    <div className="backups-reassure"><UiIcon name="lock" size={14}/><span>{tr('settings-backups.itSYourOwnGoogle')}</span></div>
    </>)}
-   {!cloudPending&&<><label className="backups-field" style={{marginTop:'11px'}}><span>Name (optional)</span><input value={label} onChange={e=>setLabel(e.target.value)} placeholder={DEST_LABELS[type]} aria-label="Place name"/></label>
+   {!cloudPending&&<><label className="backups-field" style={{marginTop:'11px'}}><span>Name (optional)</span><input value={label} onChange={e=>setLabel(e.target.value)} placeholder={DEST_LABELS[type]} aria-label={tr('settings-backups.placeName')}/></label>
    <div className="backups-reassure"><UiIcon name="lock" size={14}/><span>{reassure}</span></div></>}
   </>}
   {error&&<p className="backups-alert" role="alert">{error}</p>}
@@ -475,17 +476,17 @@ function RetentionSheet({client,status,onClose,onSaved}:{client:SessionClient;st
  const clamped=Number.isFinite(days)?Math.round(days):min;
  const valid=Number.isInteger(clamped)&&clamped>=min&&clamped<=max;
  const save=async()=>{
-  if(!valid){setError(`Choose between ${min} and ${max} days.`);return;}
+  if(!valid){setError(tr('settings-backups.chooseBetweenAndDays', { min: String(min), max: String(max) }));return;}
   setBusy(true);setError('');
   try{const r=await client.request({method:'PUT',path:'/api/backups/retention',body:{keepDays:clamped}});if(r.status!==200){setError(err(r,'That could not be saved.'));return;}onSaved((r.body as {keepDays:number}).keepDays);}
   finally{setBusy(false);}
  };
- return <Sheet title="How long to keep backups" onClose={onClose} actions={<><button type="button" onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={busy||!valid} onClick={()=>void save()}>{busy?'Saving…':'Save'}</button></>}>
-  <div className="backups-keepfor" role="group" aria-label="Keep backups for">
+ return <Sheet title={tr('settings-backups.howLongToKeepBackups')} onClose={onClose} actions={<><button type="button" onClick={onClose}>{tr('settings-backups.cancel')}</button><button type="button" className="primary" disabled={busy||!valid} onClick={()=>void save()}>{busy?tr('settings-backups.saving'):tr('settings-backups.save')}</button></>}>
+  <div className="backups-keepfor" role="group" aria-label={tr('settings-backups.keepBackupsFor')}>
    {presets.map(p=><button key={p} type="button" className="backups-chip" aria-pressed={clamped===p} onClick={()=>setDays(p)}>{p} days</button>)}
   </div>
-  <label className="backups-field"><span>Or a custom number of days</span><input type="number" min={min} max={max} value={Number.isFinite(days)?days:''} onChange={e=>setDays(e.target.value===''?NaN:Number(e.target.value))} onKeyDown={e=>{if(e.key==='Enter')void save();}} aria-label="Days to keep backups"/></label>
-  <p className="fine-print">Backups older than this are removed on their own. Your newest {min} backups are always kept, and backups made before an update stay for {status.keeps.beforeUpdateDays} days.</p>
+  <label className="backups-field"><span>{tr('settings-backups.orACustomNumberOf')}</span><input type="number" min={min} max={max} value={Number.isFinite(days)?days:''} onChange={e=>setDays(e.target.value===''?NaN:Number(e.target.value))} onKeyDown={e=>{if(e.key==='Enter')void save();}} aria-label={tr('settings-backups.daysToKeepBackups')}/></label>
+  <p className="fine-print">{trn('settings-backups.backupsOlderThanThisAre', { min: min, beforeUpdateDays: status.keeps.beforeUpdateDays })}</p>
   {error&&<p className="backups-alert" role="alert">{error}</p>}
  </Sheet>;
 }
@@ -494,10 +495,10 @@ function FolderSheet({client,status,onClose,onSaved}:{client:SessionClient;statu
  const [folder,setFolder]=useState(home(status.folder)),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const cloud=/(Library\/Mobile Documents|iCloud|Dropbox|Google Drive|OneDrive|CloudStorage|Box Sync)/i.test(folder);
  const save=async()=>{setBusy(true);setError('');try{const r=await client.request({method:'PUT',path:'/api/backups/folder',body:{folder}});if(r.status!==200){setError(err(r,'That folder cannot be used.'));return;}onSaved();}finally{setBusy(false);}};
- return <Sheet title="Where backups are kept" onClose={onClose} actions={<><button type="button" onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={busy||!folder.trim()} onClick={()=>void save()}>Use this folder</button></>}>
-  <label className="backups-field"><span>Folder</span><input autoFocus value={folder} onChange={e=>setFolder(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')void save();}} aria-label="Backup folder" spellCheck={false}/></label>
-  <p className="fine-print">A folder on this computer, outside the data folder. Girru makes it if it is not there, and only you can open it.{status.folder!==status.defaultFolder&&<> <button type="button" className="link" onClick={()=>setFolder(home(status.defaultFolder))}>Use the usual folder</button></>}</p>
-  {cloud&&<p className="backups-alert" role="alert"><UiIcon name="alert" size={14}/>This folder syncs to the cloud. Backups hold the keys to your saved secrets.</p>}
+ return <Sheet title={tr('settings-backups.whereBackupsAreKept')} onClose={onClose} actions={<><button type="button" onClick={onClose}>{tr('settings-backups.cancel')}</button><button type="button" className="primary" disabled={busy||!folder.trim()} onClick={()=>void save()}>{tr('settings-backups.useThisFolder')}</button></>}>
+  <label className="backups-field"><span>{tr('settings-backups.folder')}</span><input autoFocus value={folder} onChange={e=>setFolder(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')void save();}} aria-label={tr('settings-backups.backupFolder')} spellCheck={false}/></label>
+  <p className="fine-print">{tr('settings-backups.aFolderOnThisComputer')}{status.folder!==status.defaultFolder&&<> <button type="button" className="link" onClick={()=>setFolder(home(status.defaultFolder))}>{tr('settings-backups.useTheUsualFolder')}</button></>}</p>
+  {cloud&&<p className="backups-alert" role="alert"><UiIcon name="alert" size={14}/>{tr('settings-backups.thisFolderSyncsToThe2')}</p>}
   {error&&<p className="backups-alert" role="alert">{error}</p>}
  </Sheet>;
 }
@@ -510,10 +511,10 @@ export function placeFolderValue(d:Pick<Destination,'type'|'config'|'folder'>):s
  return d.type==='sftp'?c.path??'':d.type==='s3'?c.prefix??'':d.type==='webdav'?c.url??'':c.folder??d.folder??'';
 }
 const PLACE_FOLDER:Record<string,{label:string;hint:string;placeholder:string}>={
- sftp:{label:'Folder on the server',hint:'A full path such as /srv/backups, or a folder inside the user\u2019s home folder. Empty means the home folder.',placeholder:'/srv/backups'},
- s3:{label:'Folder in the bucket',hint:'Empty means the top of the bucket.',placeholder:'girru'},
- webdav:{label:'Address',hint:'The same server, with the folder you want at the end.',placeholder:'https://dav.example.com/remote.php/dav/files/me'},
- folder:{label:'Folder',hint:'A drive or NAS folder, outside the data folder.',placeholder:'/Volumes/Backup Drive'},
+ sftp:{get label() { return tr('settings-backups.folderOnTheServer'); },get hint() { return tr('settings-backups.aFullPathSuchAs'); },placeholder:'/srv/backups'},
+ s3:{get label() { return tr('settings-backups.folderInTheBucket'); },get hint() { return tr('settings-backups.emptyMeansTheTopOf'); },placeholder:'girru'},
+ webdav:{get label() { return tr('settings-backups.address'); },get hint() { return tr('settings-backups.theSameServerWithThe'); },placeholder:'https://dav.example.com/remote.php/dav/files/me'},
+ folder:{get label() { return tr('settings-backups.folder'); },get hint() { return tr('settings-backups.aDriveOrNasFolder'); },placeholder:'/Volumes/Backup Drive'},
 };
 function PlaceFolderSheet({client,place,onClose,onSaved}:{client:SessionClient;place:Destination;onClose:()=>void;onSaved:()=>void}){
  const [folder,setFolder]=useState(placeFolderValue(place)),[error,setError]=useState(''),[busy,setBusy]=useState(false);
@@ -521,9 +522,9 @@ function PlaceFolderSheet({client,place,onClose,onSaved}:{client:SessionClient;p
  const required=place.type==='folder'||place.type==='webdav';
  const save=async()=>{setBusy(true);setError('');try{const r=await client.request({method:'PUT',path:`/api/backups/destinations/${encodeURIComponent(place.id)}/folder`,body:{folder:folder.trim()}});if(r.status!==200){setError(err(r,'That folder cannot be used.'));return;}onSaved();}finally{setBusy(false);}};
  const choose=async()=>{if(!pick)return;const got=await pick({multiple:false}).catch(()=>[] as string[]);if(got[0])setFolder(got[0]);};
- return <Sheet title={`Where \u201c${place.label}\u201d keeps backups`} onClose={onClose} actions={<><button type="button" onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={busy||(required&&!folder.trim())} onClick={()=>void save()}>{busy?'Checking\u2026':'Use this folder'}</button></>}>
+ return <Sheet title={tr('settings-backups.whereKeepsBackups', { label: String(place.label) })} onClose={onClose} actions={<><button type="button" onClick={onClose}>{tr('settings-backups.cancel')}</button><button type="button" className="primary" disabled={busy||(required&&!folder.trim())} onClick={()=>void save()}>{busy?tr('settings-backups.checking'):tr('settings-backups.useThisFolder')}</button></>}>
   <label className="backups-field"><span>{words.label}</span><div className="backups-folderpick"><input autoFocus value={folder} onChange={e=>setFolder(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!busy)void save();}} placeholder={words.placeholder} aria-label={words.label} spellCheck={false} dir="ltr"/>{pick&&<button type="button" className="tool" onClick={()=>void choose()}>Choose\u2026</button>}</div></label>
-  <p className="fine-print">{words.hint} Girru checks the new folder before it is used; backups already sent stay in the old one.</p>
+  <p className="fine-print">{trn('settings-backups.girruChecksTheNewFolder', { hint: words.hint })}</p>
   {error&&<p className="backups-alert" role="alert">{error}</p>}
  </Sheet>;
 }

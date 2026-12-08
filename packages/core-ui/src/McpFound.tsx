@@ -10,6 +10,7 @@ import type {ConnectorSource} from './connectors-contract.js';
 import {UiIcon,type UiIconName} from './ui-icons';
 import {ContextMenu,IconButton,Notice,Tile,useMenu,type MenuItem} from './desktop-ui';
 import {canRevealFolder,revealFolder} from './chat-actions';
+import { tr, trn } from './i18n';
 
 const CODING=['Claude','Claude Desktop','Codex','Gemini','Antigravity'];
 const iconOf=(origin:string):UiIconName=>origin==='Store app'?'store':origin==='Girru'?'sparkle':origin==='Project'?'folder':'code';
@@ -23,18 +24,18 @@ const sourceName=(s:{origin:string;appName?:string|null})=>s.origin==='Store app
 export function SourceChips({sources,max=3}:{sources:readonly {origin:string;appName?:string|null}[];max?:number}){
  const names=[...new Set(sources.map(sourceName))];
  if(!names.length)return null;
- return <span className="mcp-sources" aria-label={`From ${names.join(', ')}`}>{names.slice(0,max).map(n=><span key={n} className="mcp-source-chip"><Tile name={n} size={12}/>{n}</span>)}{names.length>max&&<span className="mcp-source-chip">+{names.length-max}</span>}</span>;
+ return <span className="mcp-sources" aria-label={tr('mcp.from', { join: String(names.join(', ')) })}>{names.slice(0,max).map(n=><span key={n} className="mcp-source-chip"><Tile name={n} size={12}/>{n}</span>)}{names.length>max&&<span className="mcp-source-chip">+{names.length-max}</span>}</span>;
 }
 
 /** "Where it comes from" in a connection's inspector: each app and file, with Show in Finder. */
 export function WhereItComesFrom({sources}:{sources:readonly (ConnectorSource|FoundSource)[]}){
  const reveal=canRevealFolder(),finder=typeof navigator!=='undefined'&&navigator.platform.startsWith('Win')?'Show in Explorer':'Show in Finder';
- return <section className="mcp-block" aria-label="Where it comes from"><h4>Where it comes from</h4>
+ return <section className="mcp-block" aria-label={tr('mcp.whereItComesFrom')}><h4>{tr('mcp.whereItComesFrom')}</h4>
   {sources.length?<ul className="mcp-where">{sources.map(s=><li key={`${s.origin}:${s.file}:${s.key}:${s.project??''}`}>
-   <UiIcon name={iconOf(s.origin)} size={14}/><span className="mcp-where-text"><strong>{sourceName(s as FoundSource)}</strong>{s.file?<small dir="ltr" title={s.file}>{shortPath(s.file)}{s.key&&s.origin!=='Girru'?` · ${s.key}`:''}</small>:<small>Added by Girru</small>}</span>
+   <UiIcon name={iconOf(s.origin)} size={14}/><span className="mcp-where-text"><strong>{sourceName(s as FoundSource)}</strong>{s.file?<small dir="ltr" title={s.file}>{shortPath(s.file)}{s.key&&s.origin!=='Girru'?` · ${s.key}`:''}</small>:<small>{tr('mcp.addedByGirru')}</small>}</span>
    {reveal&&s.file&&<IconButton icon="folder" label={finder} onClick={()=>revealFolder(dirOf(s.file))}/>}
-  </li>)}</ul>:<p className="fine-print">Added here by hand.</p>}
-  {sources.some(s=>s.file)&&<p className="fine-print">Girru keeps its own copy. The other app’s file is never changed.</p>}
+  </li>)}</ul>:<p className="fine-print">{tr('mcp.addedHereByHand')}</p>}
+  {sources.some(s=>s.file)&&<p className="fine-print">{tr('mcp.girruKeepsItsOwnCopy')}</p>}
  </section>;
 }
 
@@ -63,51 +64,51 @@ export function McpFoundPlace({client,found,onAdded,onOpen,onAddByHand,query=''}
  const row=rows.find(r=>r.key===selected),memory=selected.startsWith('girru:')?girru.find(g=>'girru:'+g.name===selected):undefined;
  useEffect(()=>{if(!selected&&rows[0])setSelected(rows[0].key);},[rows.length]);
  useEffect(()=>{setKeys('save');setNotice('');},[selected]);
- const add=async(r:FoundRow)=>{if(busy)return;setBusy(true);setNotice('');try{const x=await rpc<{id:string;duplicate:boolean}>(client,'POST','/api/mcp-import/found/add',{key:r.key,keepSecrets:keys==='save'});setNotice(x.duplicate?'Already in your connections. This place was added as one more source.':'Added off. Turn it on yourself when you are ready.');await reload();onAdded();}catch(e){setNotice(failure(e instanceof Error?e.message:''));}finally{setBusy(false);}};
- const hide=async(r:FoundRow,hidden:boolean)=>{try{await rpc(client,'POST','/api/mcp-import/found/hide',{key:r.key,hidden});await reload();if(hidden){undoRef.current=async()=>{await rpc(client,'POST','/api/mcp-import/found/hide',{key:r.key,hidden:false});await reload();};setToast({id:Date.now(),text:`${r.name} is hidden.`,undo:true});}}catch{setNotice('That did not work. Try again.');}};
+ const add=async(r:FoundRow)=>{if(busy)return;setBusy(true);setNotice('');try{const x=await rpc<{id:string;duplicate:boolean}>(client,'POST','/api/mcp-import/found/add',{key:r.key,keepSecrets:keys==='save'});setNotice(x.duplicate?tr('mcp.alreadyInYourConnectionsThis'):tr('mcp.addedOffTurnItOn'));await reload();onAdded();}catch(e){setNotice(failure(e instanceof Error?e.message:''));}finally{setBusy(false);}};
+ const hide=async(r:FoundRow,hidden:boolean)=>{try{await rpc(client,'POST','/api/mcp-import/found/hide',{key:r.key,hidden});await reload();if(hidden){undoRef.current=async()=>{await rpc(client,'POST','/api/mcp-import/found/hide',{key:r.key,hidden:false});await reload();};setToast({id:Date.now(),text:`${r.name} is hidden.`,undo:true});}}catch{setNotice(tr('mcp.thatDidNotWorkTry'));}};
  const undo=async()=>{const run=undoRef.current;undoRef.current=null;setToast(null);if(run)await run();};
- const actions=(r:FoundRow):MenuItem[]=>[...(r.state==='new'?[{label:'Add (off)',icon:'plus' as const,run:()=>void add(r),disabled:busy}]:[]),...(r.state==='added'&&r.serverId?[{label:'Open in connections',icon:'link' as const,run:()=>onOpen(r.serverId!)}]:[]),...(r.state==='manual'?[{label:'Add by hand…',icon:'pencil' as const,run:onAddByHand}]:[]),
-  ...(r.state==='hidden'?[{label:'Show again',icon:'eye' as const,run:()=>void hide(r,false)}]:r.state!=='added'?[{label:'Don’t show again',icon:'eye' as const,run:()=>void hide(r,true)}]:[])];
- const more=(e:ReactMouseEvent|ReactKeyboardEvent)=>at(e,[{label:'Look again',icon:'refresh',run:()=>void reload()},'sep',{label:'Show hidden',checked:showHidden,run:()=>setShowHidden(v=>!v)}]);
+ const actions=(r:FoundRow):MenuItem[]=>[...(r.state==='new'?[{label:'Add (off)',icon:'plus' as const,run:()=>void add(r),disabled:busy}]:[]),...(r.state==='added'&&r.serverId?[{label:tr('mcp.openInConnections'),icon:'link' as const,run:()=>onOpen(r.serverId!)}]:[]),...(r.state==='manual'?[{label:tr('mcp.addByHand'),icon:'pencil' as const,run:onAddByHand}]:[]),
+  ...(r.state==='hidden'?[{label:tr('mcp.showAgain'),icon:'eye' as const,run:()=>void hide(r,false)}]:r.state!=='added'?[{label:tr('mcp.donTShowAgain'),icon:'eye' as const,run:()=>void hide(r,true)}]:[])];
+ const more=(e:ReactMouseEvent|ReactKeyboardEvent)=>at(e,[{label:tr('mcp.lookAgain'),icon:'refresh',run:()=>void reload()},'sep',{label:tr('mcp.showHidden'),checked:showHidden,run:()=>setShowHidden(v=>!v)}]);
  const move=(e:ReactKeyboardEvent<HTMLButtonElement>,r:FoundRow|null)=>{
   if(r&&(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10')){at(e,actions(r));return;}
   if(!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;e.preventDefault();const all=[...(listRef.current?.querySelectorAll<HTMLButtonElement>('.mcp-row')??[])],i=all.indexOf(e.currentTarget),next=e.key==='Home'?0:e.key==='End'?all.length-1:(i+(e.key==='ArrowDown'?1:-1)+all.length)%all.length;all[next]?.focus();all[next]?.click();
  };
  const coding=[...new Set((list?.rows??[]).flatMap(r=>r.sources.map(s=>s.origin)).filter(o=>CODING.includes(o)))];
- return <section className="mcp-desk mcp-has-detail" aria-label="Found, not added" onKeyDown={e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'&&undoRef.current){e.preventDefault();void undo();}}}>
-  <header className="dk-toolbar"><div className="dk-title"><h2>Found, not added</h2><span className="dk-sub">{coding.length?`In ${coding.join(', ')}, your projects and Store apps`:'In your coding apps, your projects and Store apps'}</span></div><span className="dk-toolbar-gap"/>
-   <IconButton icon="refresh" label="Look again" disabled={phase==='loading'&&!list} onClick={()=>void reload()}/>
-   <IconButton icon="more" label="More" onClick={more}/>
+ return <section className="mcp-desk mcp-has-detail" aria-label={tr('mcp.foundNotAdded')} onKeyDown={e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'&&undoRef.current){e.preventDefault();void undo();}}}>
+  <header className="dk-toolbar"><div className="dk-title"><h2>{tr('mcp.foundNotAdded')}</h2><span className="dk-sub">{coding.length?tr('mcp.inYourProjectsAndStore', { join: String(coding.join(', ')) }):tr('mcp.inYourCodingAppsYour')}</span></div><span className="dk-toolbar-gap"/>
+   <IconButton icon="refresh" label={tr('mcp.lookAgain')} disabled={phase==='loading'&&!list} onClick={()=>void reload()}/>
+   <IconButton icon="more" label={tr('mcp.more')} onClick={more}/>
   </header>
   {notice&&<p className="mcp-status" role="status">{notice}</p>}
   <div className="mcp-panes"><div className="mcp-list-pane">
-   {!list&&phase==='loading'&&<p className="dk-empty" role="status">Looking…</p>}
-   {!list&&phase==='error'&&<div className="dk-empty"><p>The list could not be read.</p><button type="button" onClick={()=>void reload()}>Try again</button></div>}
-   {list&&<ul className="mcp-rows" ref={listRef} aria-label="Connections found in other places">
-    {girru.map(g=><li key={g.name}><button type="button" className="mcp-row" aria-pressed={selected==='girru:'+g.name} onKeyDown={e=>move(e,null)} onClick={()=>setSelected('girru:'+g.name)}><span className="service-tile mcp-girru-tile" aria-hidden="true"><UiIcon name="brain" size={18}/></span><span className="mcp-row-text"><strong>{g.title}</strong><small>Girru · in {g.apps.join(', ')}</small></span><small className="mcp-state" data-tone="ok"><span className="mcp-dot" aria-hidden="true"/>Girru’s own</small></button></li>)}
+   {!list&&phase==='loading'&&<p className="dk-empty" role="status">{tr('mcp.looking')}</p>}
+   {!list&&phase==='error'&&<div className="dk-empty"><p>{tr('mcp.theListCouldNotBe')}</p><button type="button" onClick={()=>void reload()}>{tr('mcp.tryAgain')}</button></div>}
+   {list&&<ul className="mcp-rows" ref={listRef} aria-label={tr('mcp.connectionsFoundInOtherPlaces')}>
+    {girru.map(g=><li key={g.name}><button type="button" className="mcp-row" aria-pressed={selected==='girru:'+g.name} onKeyDown={e=>move(e,null)} onClick={()=>setSelected('girru:'+g.name)}><span className="service-tile mcp-girru-tile" aria-hidden="true"><UiIcon name="brain" size={18}/></span><span className="mcp-row-text"><strong>{g.title}</strong><small>{trn('mcp.girruIn', { join: g.apps.join(', ') })}</small></span><small className="mcp-state" data-tone="ok"><span className="mcp-dot" aria-hidden="true"/>{tr('mcp.girruSOwn')}</small></button></li>)}
     {rows.map(r=><li key={r.key}><button type="button" className="mcp-row" aria-pressed={selected===r.key} onKeyDown={e=>move(e,r)} onClick={()=>setSelected(r.key)} onContextMenu={e=>{setSelected(r.key);at(e,actions(r));}}>
      <Tile name={r.name} size={32}/><span className="mcp-row-text"><strong>{r.name}</strong><SourceChips sources={r.sources}/></span>
      <small className="mcp-state" data-tone={r.state==='added'?'ok':r.state==='manual'?'warn':'off'}><span className="mcp-dot" aria-hidden="true"/>{stateWords[r.state]}</small></button></li>)}
    </ul>}
-   {list&&!rows.length&&!girru.length&&<div className="dk-empty"><UiIcon name="search" size={24}/><p>{q?'Nothing found with that name.':'Nothing new. Connections you set up in Claude, Codex, Gemini or Antigravity show here by themselves.'}</p></div>}
+   {list&&!rows.length&&!girru.length&&<div className="dk-empty"><UiIcon name="search" size={24}/><p>{q?tr('mcp.nothingFoundWithThatName'):tr('mcp.nothingNewConnectionsYouSet')}</p></div>}
   </div>
-  <aside className="mcp-inspector" aria-label="Selected found connection">
-   {memory?<div className="dk-insp"><div className="dk-insp-head"><span className="service-tile mcp-girru-tile" aria-hidden="true"><UiIcon name="brain" size={20}/></span><div><h3>{memory.title}</h3><p className="fine-print">Girru’s own connection ({memory.name})</p></div></div>
-     <p className="mcp-purpose">Girru gives your coding apps its memory through this connection. It is written into {memory.apps.join(', ')}.</p>
-     <p className="fine-print">Change where it is written in Memory › Coding apps. It is not added to this list, because Girru runs it itself.</p></div>
-   :row?<div className="dk-insp"><div className="dk-insp-head"><Tile name={row.name} size={36}/><div className="mcp-insp-name"><h3>{row.name}</h3><p className="fine-print">{row.transport==='stdio'?'Program on this computer':row.transport?'Web address':'Set up by hand'} · {stateWords[row.state].toLowerCase()}</p></div><span className="dk-insp-icons"><IconButton icon="more" label={`More actions for ${row.name}`} onClick={e=>at(e,actions(row))}/></span></div>
-     {row.target&&<dl className="mcp-facts"><div><dt>{row.transport==='stdio'?'Command':'Address'}</dt><dd><code dir="ltr">{row.target}</code></dd></div>{row.secretNames.length>0&&<div><dt>Secrets</dt><dd>{row.secretNames.join(', ')} · values hidden</dd></div>}</dl>}
-     {row.state==='manual'&&<div className="mcp-next" data-tone="warn" role="status"><p>Girru cannot copy it: {words(row.issue??'')}. Add it by hand instead.</p><button type="button" className="primary" onClick={onAddByHand}>Add by hand…</button></div>}
-     {row.state==='new'&&<div className="mcp-next" data-tone="off"><p>{row.sources.length>1?`Found in ${row.sources.length} places. It is added once, with each place as its source.`:'Adding saves it off. Nothing starts and no agent gets its tools.'}</p>
-      {row.secretNames.length>0&&<fieldset className="mcp-key-choice"><legend>Its {row.secretNames.length===1?'secret':'secrets'}</legend>
-       <label className="check"><input type="radio" name="mcp-keys" checked={keys==='save'} onChange={()=>setKeys('save')}/>Save in Saved keys</label>
-       <label className="check"><input type="radio" name="mcp-keys" checked={keys==='leave'} onChange={()=>setKeys('leave')}/>Leave it, I add it later</label></fieldset>}
-      <button type="button" className="primary" disabled={busy} onClick={()=>void add(row)}>{busy?'Adding…':'Add (off)'}</button></div>}
-     {row.state==='added'&&row.serverId&&<div className="mcp-next" data-tone="ok"><p>It is in your connections. Each place below is one of its sources.</p><button type="button" onClick={()=>onOpen(row.serverId!)}>Open in connections</button></div>}
-     {row.state==='hidden'&&<div className="mcp-next" data-tone="off"><p>Hidden. It stays out of this list until you show it again.</p><button type="button" onClick={()=>void hide(row,false)}>Show again</button></div>}
+  <aside className="mcp-inspector" aria-label={tr('mcp.selectedFoundConnection')}>
+   {memory?<div className="dk-insp"><div className="dk-insp-head"><span className="service-tile mcp-girru-tile" aria-hidden="true"><UiIcon name="brain" size={20}/></span><div><h3>{memory.title}</h3><p className="fine-print">{trn('mcp.girruSOwnConnection', { name: memory.name })}</p></div></div>
+     <p className="mcp-purpose">{trn('mcp.girruGivesYourCodingApps', { join: memory.apps.join(', ') })}</p>
+     <p className="fine-print">{tr('mcp.changeWhereItIsWritten')}</p></div>
+   :row?<div className="dk-insp"><div className="dk-insp-head"><Tile name={row.name} size={36}/><div className="mcp-insp-name"><h3>{row.name}</h3><p className="fine-print">{row.transport==='stdio'?tr('mcp.programOnThisComputer'):row.transport?tr('mcp.webAddress'):tr('mcp.setUpByHand')} · {stateWords[row.state].toLowerCase()}</p></div><span className="dk-insp-icons"><IconButton icon="more" label={tr('mcp.moreActionsFor', { name: String(row.name) })} onClick={e=>at(e,actions(row))}/></span></div>
+     {row.target&&<dl className="mcp-facts"><div><dt>{row.transport==='stdio'?tr('mcp.command'):tr('mcp.address')}</dt><dd><code dir="ltr">{row.target}</code></dd></div>{row.secretNames.length>0&&<div><dt>{tr('mcp.secrets')}</dt><dd>{trn('mcp.valuesHidden', { join: row.secretNames.join(', ') })}</dd></div>}</dl>}
+     {row.state==='manual'&&<div className="mcp-next" data-tone="warn" role="status"><p>{trn('mcp.girruCannotCopyItAdd', { words: words(row.issue??'') })}</p><button type="button" className="primary" onClick={onAddByHand}>{tr('mcp.addByHand')}</button></div>}
+     {row.state==='new'&&<div className="mcp-next" data-tone="off"><p>{row.sources.length>1?tr('mcp.foundInPlacesItIs', { length: String(row.sources.length) }):tr('mcp.addingSavesItOffNothing')}</p>
+      {row.secretNames.length>0&&<fieldset className="mcp-key-choice"><legend>{tr('mcp.its')} {row.secretNames.length===1?'secret':'secrets'}</legend>
+       <label className="check"><input type="radio" name="mcp-keys" checked={keys==='save'} onChange={()=>setKeys('save')}/>{tr('mcp.saveInSavedKeys')}</label>
+       <label className="check"><input type="radio" name="mcp-keys" checked={keys==='leave'} onChange={()=>setKeys('leave')}/>{tr('mcp.leaveItIAddIt')}</label></fieldset>}
+      <button type="button" className="primary" disabled={busy} onClick={()=>void add(row)}>{busy?tr('mcp.adding'):'Add (off)'}</button></div>}
+     {row.state==='added'&&row.serverId&&<div className="mcp-next" data-tone="ok"><p>{tr('mcp.itIsInYourConnections')}</p><button type="button" onClick={()=>onOpen(row.serverId!)}>{tr('mcp.openInConnections')}</button></div>}
+     {row.state==='hidden'&&<div className="mcp-next" data-tone="off"><p>{tr('mcp.hiddenItStaysOutOf')}</p><button type="button" onClick={()=>void hide(row,false)}>{tr('mcp.showAgain')}</button></div>}
      <WhereItComesFrom sources={row.sources}/>
     </div>
-   :<div className="dk-empty"><UiIcon name="link" size={24}/><p>Select one to see where it was found.</p></div>}
+   :<div className="dk-empty"><UiIcon name="link" size={24}/><p>{tr('mcp.selectOneToSeeWhere')}</p></div>}
   </aside></div>
   <ContextMenu menu={menu} onClose={close}/>
   <Notice toast={toast} onUndo={()=>void undo()} onDone={id=>setToast(t=>t?.id===id?null:t)}/>

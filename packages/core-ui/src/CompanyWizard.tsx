@@ -13,6 +13,7 @@ import type { CompanyController, CompanyKind, Share } from './company';
 import type { WorkspaceType } from './WorkspaceTypeStep';
 import { movePeople, rolesSummary } from './team-split';
 import type { TeamRole } from './team-split';
+import { tr, trn } from './i18n';
 
 /** Ready-made company sizes, in agents (D2; any other number up to the catalogue's maximum is typed in). */
 const agentCounts = [3, 5, 10, 25, 50, 100, 250, 500] as const;
@@ -60,26 +61,26 @@ export function TeamFlow({ controller, mode, workspaceType, companyKind, onBack,
     const b = s.batch;
     if (!bulk) {
       const chosen = s.hires.filter(h => h.include);
-      return <section className="setup-pane" aria-label="Hiring your team">
-        <h2>{s.step === 'done' ? 'Your team is ready' : 'Hiring your team'}</h2>
-        <p>{s.step === 'done' ? `${chosen.length} new ${chosen.length === 1 ? 'agent has' : 'agents have'} joined your team.` : 'A few seconds.'}</p>
+      return <section className="setup-pane" aria-label={tr('company-wizard.hiringYourTeam')}>
+        <h2>{s.step === 'done' ? tr('company-wizard.yourTeamIsReady') : tr('company-wizard.hiringYourTeam')}</h2>
+        <p>{s.step === 'done' ? tr('company-wizard.newJoinedYourTeam', { length: String(chosen.length), value: String(chosen.length === 1 ? 'agent has' : 'agents have') }) : tr('company-wizard.aFewSeconds')}</p>
         {s.notice && <p role="status">{s.notice}</p>}
-        {mode === 'planner' && s.step === 'done' && <div className="setup-actions"><button type="button" className="primary" onClick={onClose}>Back to team</button></div>}
+        {mode === 'planner' && s.step === 'done' && <div className="setup-actions"><button type="button" className="primary" onClick={onClose}>{tr('company-wizard.backToTeam')}</button></div>}
       </section>;
     }
     const done = s.step === 'done' || !!b?.done;
-    return <section className="setup-pane" aria-label="Hiring your team">
-      <h2>{done && mode === 'planner' ? 'Your team is ready' : 'Hiring your team'}</h2>
-      <p>{b && done && !b.failed ? `${b.created} new ${b.created === 1 ? 'agent has' : 'agents have'} joined your team.` : b ? `${b.created} of ${b.total} hired${b.failed ? `, ${b.failed} not hired` : ''}. If one fails, the others stay hired and you can try it again.` : 'Starting the hire…'}</p>
-      <ul className="setup-progress" aria-label="Progress per department">{(b?.departments ?? []).map(d => { const label = s.shares.find(x => x.department === d.department)?.departmentLabel ?? d.department;
-        return <li key={d.department}><b>{label}</b><progress max={d.total} value={d.created}>{d.created} of {d.total}</progress><span>{d.created} of {d.total}{d.failed ? ` · ${d.failed} not hired` : ''}</span></li>; })}</ul>
+    return <section className="setup-pane" aria-label={tr('company-wizard.hiringYourTeam')}>
+      <h2>{done && mode === 'planner' ? tr('company-wizard.yourTeamIsReady') : tr('company-wizard.hiringYourTeam')}</h2>
+      <p>{b && done && !b.failed ? tr('company-wizard.newJoinedYourTeam2', { created: String(b.created), value: String(b.created === 1 ? 'agent has' : 'agents have') }) : b ? tr('company-wizard.ofHiredIfOneFails', { created: String(b.created), total: String(b.total), value: String(b.failed ? `, ${b.failed} not hired` : '') }) : tr('company-wizard.startingTheHire')}</p>
+      <ul className="setup-progress" aria-label={tr('company-wizard.progressPerDepartment')}>{(b?.departments ?? []).map(d => { const label = s.shares.find(x => x.department === d.department)?.departmentLabel ?? d.department;
+        return <li key={d.department}><b>{label}</b><progress max={d.total} value={d.created}>{d.created} of {d.total}</progress><span>{d.created} of {d.total}{d.failed ? tr('company-wizard.notHired', { failed: String(d.failed) }) : ''}</span></li>; })}</ul>
       {s.notice && <p role="status">{s.notice}</p>}
-      {(s.step === 'done' || s.phase === 'stopped') && s.boardSetup === 'error' && <p role="status">Agents are kept. Board setup needs another attempt. <button type="button" onClick={() => void controller.setupBoards()}>Retry board setup</button></p>}
+      {(s.step === 'done' || s.phase === 'stopped') && s.boardSetup === 'error' && <p role="status">{tr('company-wizard.agentsAreKeptBoardSetup')} <button type="button" onClick={() => void controller.setupBoards()}>{tr('company-wizard.retryBoardSetup')}</button></p>}
       <div className="setup-actions">
-        {s.phase === 'stopped' && b && b.failed > 0 && b.pending === 0 && <button type="button" disabled={busy} onClick={() => void controller.retryFailed()}>Try the {b.failed} again</button>}
-        {(s.phase === 'stopped' || s.phase === 'error') && !done && <button type="button" className="primary" disabled={busy} onClick={() => void controller.continueBatch()}>Continue</button>}
-        {mode === 'planner' && !busy && <button type="button" className={done ? 'primary' : undefined} onClick={onClose}>Back to team</button>}
-        {mode === 'setup' && done && b && b.failed > 0 && <button type="button" className="primary" onClick={onHired}>Go on without them</button>}
+        {s.phase === 'stopped' && b && b.failed > 0 && b.pending === 0 && <button type="button" disabled={busy} onClick={() => void controller.retryFailed()}>{trn('company-wizard.tryTheAgain', { failed: b.failed })}</button>}
+        {(s.phase === 'stopped' || s.phase === 'error') && !done && <button type="button" className="primary" disabled={busy} onClick={() => void controller.continueBatch()}>{tr('company-wizard.continue')}</button>}
+        {mode === 'planner' && !busy && <button type="button" className={done ? 'primary' : undefined} onClick={onClose}>{tr('company-wizard.backToTeam')}</button>}
+        {mode === 'setup' && done && b && b.failed > 0 && <button type="button" className="primary" onClick={onHired}>{tr('company-wizard.goOnWithoutThem')}</button>}
       </div>
     </section>;
   }
@@ -87,28 +88,28 @@ export function TeamFlow({ controller, mode, workspaceType, companyKind, onBack,
   if (s.step === 'review') {
     if (!bulk) {
       const chosen = s.hires.filter(h => h.include && h.status !== 'created');
-      return <section className="setup-pane" aria-label="Your team">
-        <h2>Your team</h2>
+      return <section className="setup-pane" aria-label={tr('company-wizard.yourTeam')}>
+        <h2>{tr('company-wizard.yourTeam')}</h2>
         <ul className="setup-split">{[...new Set(s.hires.map(h => h.department))].map(dep => { const list = s.hires.filter(h => h.department === dep);
           return <li key={dep}><b>{list[0].departmentLabel}</b><span>{list.map(h => h.name || h.title).join(', ')}</span></li>; })}</ul>
-        <p className="fine-print">Everyone starts Careful and asks you before doing anything outside Girru.</p>
-        <div className="setup-actions"><button type="button" disabled={busy} onClick={() => controller.back()}>Back</button>
-          <button type="button" className="primary" disabled={busy || !chosen.length} onClick={() => void controller.hireAll()}>Hire {chosen.length} {chosen.length === 1 ? 'agent' : 'agents'}</button></div>
+        <p className="fine-print">{tr('company-wizard.everyoneStartsCarefulAndAsks')}</p>
+        <div className="setup-actions"><button type="button" disabled={busy} onClick={() => controller.back()}>{tr('company-wizard.back')}</button>
+          <button type="button" className="primary" disabled={busy || !chosen.length} onClick={() => void controller.hireAll()}>{trn('company-wizard.hire', { length: chosen.length })} {chosen.length === 1 ? 'agent' : 'agents'}</button></div>
       </section>;
     }
     const total = sharesTotal(s.shares);
     const share = s.shares.find(x => x.department === open);
     const invalid = s.shares.some(x => !validSpecialties(x.specialties, x.count));
-    return <section className="setup-pane" aria-label="Your team">
-      <h2>Your team</h2>
-      <p>{total} {total === 1 ? 'agent' : 'agents'} over {s.shares.length} {s.shares.length === 1 ? 'department' : 'departments'}. {mode === 'setup' || s.shares.length > 6 ? 'Click a department to change its agent count, jobs or personality.' : 'Drag a line to move agents; click a department to change its jobs or personality.'}</p>
-      {mode === 'setup' ? <div className="setup-review-grid">{s.shares.map(x => <button type="button" className="setup-review-row" key={x.department} disabled={busy} onClick={() => setOpen(x.department)} aria-label={`${x.departmentLabel}: ${x.count} agents. Edit jobs and personality`}><UiIcon name={departmentIcon(x.departmentLabel)} size={20}/><b>{x.departmentLabel}</b><span>{x.count}</span><UiIcon name="pencil" size={14}/></button>)}</div> : s.shares.length > 0 && <TeamPicture shares={s.shares} busy={busy} onOpen={setOpen} onMove={(a, b, [l, r]) => { controller.editShare(a.department, { count: l }); controller.editShare(b.department, { count: r }); }}/>}
-      {mode !== 'setup' && <ul className="setup-split">{s.shares.map(x => <li key={x.department}><b>{x.departmentLabel}</b><span>{jobsLine(x)}</span>{!validSpecialties(x.specialties, x.count) && <span className="badge">Check specialties</span>}</li>)}</ul>}
+    return <section className="setup-pane" aria-label={tr('company-wizard.yourTeam')}>
+      <h2>{tr('company-wizard.yourTeam')}</h2>
+      <p>{total} {total === 1 ? 'agent' : 'agents'} over {s.shares.length} {s.shares.length === 1 ? 'department' : 'departments'}. {mode === 'setup' || s.shares.length > 6 ? tr('company-wizard.clickADepartmentToChange') : tr('company-wizard.dragALineToMove')}</p>
+      {mode === 'setup' ? <div className="setup-review-grid">{s.shares.map(x => <button type="button" className="setup-review-row" key={x.department} disabled={busy} onClick={() => setOpen(x.department)} aria-label={tr('company-wizard.agentsEditJobsAndPersonality', { departmentLabel: String(x.departmentLabel), count: String(x.count) })}><UiIcon name={departmentIcon(x.departmentLabel)} size={20}/><b>{x.departmentLabel}</b><span>{x.count}</span><UiIcon name="pencil" size={14}/></button>)}</div> : s.shares.length > 0 && <TeamPicture shares={s.shares} busy={busy} onOpen={setOpen} onMove={(a, b, [l, r]) => { controller.editShare(a.department, { count: l }); controller.editShare(b.department, { count: r }); }}/>}
+      {mode !== 'setup' && <ul className="setup-split">{s.shares.map(x => <li key={x.department}><b>{x.departmentLabel}</b><span>{jobsLine(x)}</span>{!validSpecialties(x.specialties, x.count) && <span className="badge">{tr('company-wizard.checkSpecialties')}</span>}</li>)}</ul>}
       {share && <DepartmentJobs share={share} busy={busy} controller={controller} entries={entries} onClose={() => setOpen(null)}/>}
-      <p className="fine-print">Everyone starts Careful and asks you before doing anything outside Girru.</p>
+      <p className="fine-print">{tr('company-wizard.everyoneStartsCarefulAndAsks')}</p>
       {s.notice && <p role="status">{s.notice}</p>}
-      <div className="setup-actions"><button type="button" disabled={busy} onClick={() => controller.back()}>Back</button>
-        <button type="button" className="primary" disabled={busy || !total || invalid} onClick={() => void controller.hireBatch()}>Hire {total} {total === 1 ? 'agent' : 'agents'}</button></div>
+      <div className="setup-actions"><button type="button" disabled={busy} onClick={() => controller.back()}>{tr('company-wizard.back')}</button>
+        <button type="button" className="primary" disabled={busy || !total || invalid} onClick={() => void controller.hireBatch()}>{trn('company-wizard.hire2', { total: total })} {total === 1 ? 'agent' : 'agents'}</button></div>
     </section>;
   }
 
@@ -125,40 +126,40 @@ export function TeamFlow({ controller, mode, workspaceType, companyKind, onBack,
     const mainWork = s.catalogue.kinds?.find(k => s.departments.includes(k.id));
     const list = s.catalogue.departments.filter(d => `${d.label} ${d.summary}`.toLowerCase().includes(query.trim().toLowerCase()));
     const known = new Set([...s.catalogue.departments, ...(s.catalogue.kinds ?? [])].map(d => d.id));
-    return <section className="setup-pane" aria-label="Which departments?">
-      <h2>Which departments?</h2>
-      <p>{mainWork ? `Girru ticked what ${mainWork.label.toLowerCase()} work usually needs. Change it as you like.` : `Pick the work you need. Girru splits your ${s.total} ${s.total === 1 ? 'agent' : 'agents'} by what each department usually needs.`}</p>
+    return <section className="setup-pane" aria-label={tr('company-wizard.whichDepartments')}>
+      <h2>{tr('company-wizard.whichDepartments')}</h2>
+      <p>{mainWork ? tr('company-wizard.girruTickedWhatWorkUsually', { toLowerCase: String(mainWork.label.toLowerCase()) }) : tr('company-wizard.pickTheWorkYouNeed', { total: String(s.total), value: String(s.total === 1 ? 'agent' : 'agents') })}</p>
       {mainWork && <div className="setup-mainwork-row"><button type="button" className="setup-mainwork" aria-pressed disabled={busy} onClick={() => controller.toggleDepartment(mainWork.id)}>
-        <DepartmentTile department={mainWork.label} size={26}/><span><b>{mainWork.label}</b><small>Your main work</small></span><UiIcon name="check" size={15}/></button>
-        {workspaceType === 'company' && <button type="button" className="link-button setup-mainwork-change" disabled={busy} onClick={() => setKind(null)}>Change</button>}</div>}
+        <DepartmentTile department={mainWork.label} size={26}/><span><b>{mainWork.label}</b><small>{tr('company-wizard.yourMainWork')}</small></span><UiIcon name="check" size={15}/></button>
+        {workspaceType === 'company' && <button type="button" className="link-button setup-mainwork-change" disabled={busy} onClick={() => setKind(null)}>{tr('company-wizard.change')}</button>}</div>}
       <ul className="setup-departments">{list.map(d => { const on = s.departments.includes(d.id);
         return <li key={d.id}><button type="button" aria-pressed={on} disabled={busy} onClick={() => controller.toggleDepartment(d.id)}>
           <DepartmentTile department={d.label} size={26}/><span><b>{d.label}</b><small>{d.summary}</small></span>{on && <UiIcon name="check" size={15}/>}</button></li>; })}
-        {s.departments.filter(d => !known.has(d)).map(d => <li key={d}><button type="button" aria-pressed onClick={() => controller.toggleDepartment(d)}><DepartmentTile department={d} size={26}/><span><b>{d}</b><small>Your own department</small></span><UiIcon name="check" size={15}/></button></li>)}
+        {s.departments.filter(d => !known.has(d)).map(d => <li key={d}><button type="button" aria-pressed onClick={() => controller.toggleDepartment(d)}><DepartmentTile department={d} size={26}/><span><b>{d}</b><small>{tr('company-wizard.yourOwnDepartment')}</small></span><UiIcon name="check" size={15}/></button></li>)}
       </ul>
       <form className="setup-add" onSubmit={e => { e.preventDefault(); if (controller.addCustom(custom)) setCustom(''); }}>
-        <UiIcon name="plus" size={13}/><input aria-label="Add your own department" placeholder="Add your own department" maxLength={64} value={custom} onChange={e => setCustom(e.target.value)}/>{custom.trim() && <button type="submit">Add</button>}
+        <UiIcon name="plus" size={13}/><input aria-label={tr('company-wizard.addYourOwnDepartment')} placeholder={tr('company-wizard.addYourOwnDepartment')} maxLength={64} value={custom} onChange={e => setCustom(e.target.value)}/>{custom.trim() && <button type="submit">{tr('company-wizard.add')}</button>}
       </form>
       {s.notice && <p role="status">{s.notice}</p>}
-      <div className="setup-actions"><button type="button" disabled={busy} onClick={() => controller.back()}>Back</button>
-        <button type="button" className="primary" disabled={busy || !s.departments.length} onClick={() => void controller.propose()}>See the split</button></div>
+      <div className="setup-actions"><button type="button" disabled={busy} onClick={() => controller.back()}>{tr('company-wizard.back')}</button>
+        <button type="button" className="primary" disabled={busy || !s.departments.length} onClick={() => void controller.propose()}>{tr('company-wizard.seeTheSplit')}</button></div>
     </section>;
   }
 
-  return <section className="setup-pane" aria-label="How many agents do you want?">
-    <h2>How many agents do you want?</h2>
-    <p>Your Main agent leads them. You can hire or remove agents any time.</p>
-    {!s.catalogue ? <p role="status">{s.notice ?? 'Reading the departments…'}</p> : <>
-      <div className="setup-counts" role="radiogroup" aria-label="Number of agents">{agentCounts.map(n =>
+  return <section className="setup-pane" aria-label={tr('company-wizard.howManyAgentsDoYou')}>
+    <h2>{tr('company-wizard.howManyAgentsDoYou')}</h2>
+    <p>{tr('company-wizard.yourMainAgentLeadsThem')}</p>
+    {!s.catalogue ? <p role="status">{s.notice ?? tr('company-wizard.readingTheDepartments')}</p> : <>
+      <div className="setup-counts" role="radiogroup" aria-label={tr('company-wizard.numberOfAgents')}>{agentCounts.map(n =>
         <button key={n} type="button" role="radio" aria-checked={s.total === n} onClick={() => choose(n)}><strong>{n}</strong><small>agents</small></button>)}</div>
       <form className="setup-other" onSubmit={e => { e.preventDefault(); choose(Number(other)); }}>
-        <label>Another number<input type="number" inputMode="numeric" min={1} max={s.catalogue.maxTotal ?? 1000} value={other} onChange={e => setOther(e.target.value)}/></label><small>up to {s.catalogue.maxTotal ?? 1000}</small>
+        <label>{tr('company-wizard.anotherNumber')}<input type="number" inputMode="numeric" min={1} max={s.catalogue.maxTotal ?? 1000} value={other} onChange={e => setOther(e.target.value)}/></label><small>{tr('company-wizard.upTo')} {s.catalogue.maxTotal ?? 1000}</small>
       </form>
-      <p className="fine-print">More agents do more at once, and use more of your subscription.</p>
-      {s.open.length > 0 && <p className="setup-note"><UiIcon name="info" size={14}/>Unfinished hiring: {s.open[0].created} of {s.open[0].total} hired. <button type="button" className="link-button" onClick={() => void controller.resume(s.open[0].id)}>Continue it</button></p>}
+      <p className="fine-print">{tr('company-wizard.moreAgentsDoMoreAt')}</p>
+      {s.open.length > 0 && <p className="setup-note"><UiIcon name="info" size={14}/>{trn('company-wizard.unfinishedHiringOfHired', { created: s.open[0].created, total: s.open[0].total })} <button type="button" className="link-button" onClick={() => void controller.resume(s.open[0].id)}>{tr('company-wizard.continueIt')}</button></p>}
     </>}
-    <div className="setup-actions">{back && <button type="button" onClick={back}>Back</button>}
-      <button type="button" className="primary" disabled={!s.catalogue || !(Number(other) > 0)} onClick={() => choose(Number(other))}>Continue</button></div>
+    <div className="setup-actions">{back && <button type="button" onClick={back}>{tr('company-wizard.back')}</button>}
+      <button type="button" className="primary" disabled={!s.catalogue || !(Number(other) > 0)} onClick={() => choose(Number(other))}>{tr('company-wizard.continue')}</button></div>
   </section>;
 }
 
@@ -168,9 +169,9 @@ export function CompanyWizard({ controller, onClose }: { controller: CompanyCont
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { dialog.current?.showModal(); return () => dialog.current?.close(); }, []);
   const busy = ['loading', 'planning', 'hiring'].includes(s.phase);
-  return <dialog ref={dialog} className="company-wizard company-planner" aria-label="Plan a bigger company" onCancel={e => { e.preventDefault(); if (!busy) onClose(); }}>
-    <header className="company-planner-head"><h3>Plan a bigger company</h3>
-      <button type="button" className="tool" aria-label="Close" title="Close" disabled={busy} onClick={onClose}><UiIcon name="close" size={14}/></button></header>
+  return <dialog ref={dialog} className="company-wizard company-planner" aria-label={tr('company-wizard.planABiggerCompany')} onCancel={e => { e.preventDefault(); if (!busy) onClose(); }}>
+    <header className="company-planner-head"><h3>{tr('company-wizard.planABiggerCompany')}</h3>
+      <button type="button" className="tool" aria-label={tr('company-wizard.close')} title={tr('company-wizard.close')} disabled={busy} onClick={onClose}><UiIcon name="close" size={14}/></button></header>
     <TeamFlow controller={controller} workspaceType="company" mode="planner" onClose={onClose}/>
   </dialog>;
 }
@@ -193,18 +194,18 @@ function DepartmentJobs({ share, busy, controller, entries, onClose }: { share: 
     controller.editSpecialties(share.department, next);
   };
   const choices = (controller.getSnapshot().catalogue?.specialties ?? []).filter(c => c.department === share.department && !rows.some(r => r.name.toLowerCase() === c.name.toLowerCase()));
-  return <div ref={box} tabIndex={-1} className="setup-popover" role="dialog" aria-label={`${share.departmentLabel}: jobs`} onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
-    <header><b>{share.departmentLabel} · {share.count}</b><button type="button" className="tool" aria-label="Close" title="Close" onClick={onClose}><UiIcon name="close" size={13}/></button></header>
-    <div className="setup-editor-grid"><section className="setup-editor-jobs"><h3>Jobs</h3>
+  return <div ref={box} tabIndex={-1} className="setup-popover" role="dialog" aria-label={tr('company-wizard.departmentJobs', { department: String(share.departmentLabel) })} onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
+    <header><b>{share.departmentLabel} · {share.count}</b><button type="button" className="tool" aria-label={tr('company-wizard.close')} title={tr('company-wizard.close')} onClick={onClose}><UiIcon name="close" size={13}/></button></header>
+    <div className="setup-editor-grid"><section className="setup-editor-jobs"><h3>{tr('company-wizard.jobs')}</h3>
     <ul>{rows.map((r, i) => <li key={r.name || i}><span>{r.name}</span><span className="setup-stepper">
-      <button type="button" className="tool" aria-label={`One less ${r.name}`} disabled={busy || r.count < 1} onClick={() => set(i, r.count - 1)}><UiIcon name="minus" size={12}/></button>
+      <button type="button" className="tool" aria-label={tr('company-wizard.oneLess', { name: String(r.name) })} disabled={busy || r.count < 1} onClick={() => set(i, r.count - 1)}><UiIcon name="minus" size={12}/></button>
       <b>{r.count}</b>
-      <button type="button" className="tool" aria-label={`One more ${r.name}`} disabled={busy} onClick={() => set(i, r.count + 1)}><UiIcon name="plus" size={12}/></button></span></li>)}</ul>
-    {choices.length > 0 && <label className="setup-popover-add">Add a job<select value="" disabled={busy} onChange={e => { const c = choices.find(x => x.name === e.target.value); if (c) { controller.editSpecialties(share.department, [...rows, { name: c.name, description: c.description, count: 1 }]); controller.editShare(share.department, { count: share.count + 1 }); } }}>
-      <option value="">Choose from Specialties…</option>{choices.filter(c => !c.group).map(c => <option key={c.name} value={c.name}>{c.name}</option>)}
+      <button type="button" className="tool" aria-label={tr('company-wizard.oneMore', { name: String(r.name) })} disabled={busy} onClick={() => set(i, r.count + 1)}><UiIcon name="plus" size={12}/></button></span></li>)}</ul>
+    {choices.length > 0 && <label className="setup-popover-add">{tr('company-wizard.addAJob')}<select value="" disabled={busy} onChange={e => { const c = choices.find(x => x.name === e.target.value); if (c) { controller.editSpecialties(share.department, [...rows, { name: c.name, description: c.description, count: 1 }]); controller.editShare(share.department, { count: share.count + 1 }); } }}>
+      <option value="">{tr('company-wizard.chooseFromSpecialties')}</option>{choices.filter(c => !c.group).map(c => <option key={c.name} value={c.name}>{c.name}</option>)}
       {[...new Set(choices.map(c => c.group).filter((g): g is string => !!g))].map(g => <optgroup key={g} label={g}>{choices.filter(c => c.group === g).map(c => <option key={c.name} value={c.name}>{c.name}</option>)}</optgroup>)}</select></label>}
-    </section><section className="setup-editor-personality"><h3>Personality</h3>
-    <div aria-label={`Personality for ${share.departmentLabel}`}><PersonalityPicker client={controller.client} value={share.personalities?.specialist} defaultId="temperament-balanced" disabled={busy} onPick={e => controller.editShare(share.department, { role: 'specialist', personality: { id: e.id, revision: e.revision } })}/></div>
+    </section><section className="setup-editor-personality"><h3>{tr('company-wizard.personality')}</h3>
+    <div aria-label={tr('company-wizard.personalityFor', { departmentLabel: String(share.departmentLabel) })}><PersonalityPicker client={controller.client} value={share.personalities?.specialist} defaultId="temperament-balanced" disabled={busy} onPick={e => controller.editShare(share.department, { role: 'specialist', personality: { id: e.id, revision: e.revision } })}/></div>
     <small className="fine-print">{personalityLine(share, entries)}</small></section></div>
   </div>;
 }
@@ -227,13 +228,13 @@ export function TeamPicture({ shares, busy = false, onOpen, onMove }: { shares: 
     const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!step || busy || !onMove) return;
     e.preventDefault(); onMove(shares[i], shares[i + 1], movePeople(shares[i].count, shares[i + 1].count, step));
   };
-  return <div ref={box} className={`ag-team-picture${shares.length > 6 ? ' ag-team-grid' : ''}`} aria-label={`${total} agents over ${shares.length} departments`}>{shares.map((x, i) => { const tone = departmentTone(x.departmentLabel);
+  return <div ref={box} className={`ag-team-picture${shares.length > 6 ? ' ag-team-grid' : ''}`} aria-label={tr('company-wizard.agentsOverDepartments', { total: String(total), length: String(shares.length) })}>{shares.map((x, i) => { const tone = departmentTone(x.departmentLabel);
     return <Fragment key={x.department}>
-      <button type="button" className="ag-band" disabled={!onOpen} style={{ flexGrow: Math.max(1, x.count), ...tileStyle(tone) }} aria-label={`${x.departmentLabel}: ${x.count} ${x.count === 1 ? 'agent' : 'agents'}. Change…`} onClick={() => onOpen?.(x.department)}>
+      <button type="button" className="ag-band" disabled={!onOpen} style={{ flexGrow: Math.max(1, x.count), ...tileStyle(tone) }} aria-label={tr('company-wizard.change2', { departmentLabel: String(x.departmentLabel), count: String(x.count), value: String(x.count === 1 ? 'agent' : 'agents') })} onClick={() => onOpen?.(x.department)}>
         <span><UiIcon name={departmentIcon(x.departmentLabel)} size={14}/>{x.departmentLabel}</span><b>{x.count}</b><small>{rolesSummary(shareRoles(x))}</small>
       </button>
-      {onMove && shares.length <= 6 && i < shares.length - 1 && <span className="ag-band-line" role="separator" tabIndex={busy ? -1 : 0} aria-orientation="vertical" aria-label={`Move people between ${x.departmentLabel} and ${shares[i + 1].departmentLabel}`}
-        aria-valuemin={1} aria-valuemax={x.count + shares[i + 1].count - 1} aria-valuenow={x.count} title="Drag to move people" data-busy={busy || undefined}
+      {onMove && shares.length <= 6 && i < shares.length - 1 && <span className="ag-band-line" role="separator" tabIndex={busy ? -1 : 0} aria-orientation="vertical" aria-label={tr('company-wizard.movePeopleBetweenAnd', { departmentLabel: String(x.departmentLabel), departmentLabel2: String(shares[i + 1].departmentLabel) })}
+        aria-valuemin={1} aria-valuemax={x.count + shares[i + 1].count - 1} aria-valuenow={x.count} title={tr('company-wizard.dragToMovePeople')} data-busy={busy || undefined}
         onPointerDown={down(i)} onPointerMove={move(i)} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} onKeyDown={key(i)}/>}
     </Fragment>; })}</div>;
 }
@@ -274,21 +275,21 @@ export function KindStep({ workspaceType, kinds, more, query, busy, orb, value, 
   const [pick, setPick] = useState(value?.startsWith('custom:') ? '__custom' : value ?? '');
   const [customKind, setCustomKind] = useState(value?.startsWith('custom:') ? value.slice(7) : '');
   const customValid = /^[\p{L}\p{N} _-]{1,64}$/u.test(customKind.trim());
-  return <section className={orb ? 'setup-pane setup-intro' : 'setup-pane'} aria-label="What is your work?">
+  return <section className={orb ? 'setup-pane setup-intro' : 'setup-pane'} aria-label={tr('company-wizard.whatIsYourWork')}>
     {orb && <SetupOrb/>}
-    <h2>{workspaceType === 'company' ? 'What does your company do?' : workspaceType === 'individual' ? 'What do you do?' : 'What is your work?'}</h2>
-    <p>Choose your main work. Girru suggests departments to help with it. You can change them or skip this.</p>
-    <label className="setup-search"><UiIcon name="search" size={13}/><input type="search" aria-label="Search kinds of work" placeholder="Search" value={query} onChange={e => onQuery(e.target.value)}/></label>
-    <div className="setup-kinds" role="radiogroup" aria-label="Your work">
-      {[{ id: '', label: 'Office and online work' }, ...kinds].map(k =>
+    <h2>{workspaceType === 'company' ? tr('company-wizard.whatDoesYourCompanyDo') : workspaceType === 'individual' ? tr('company-wizard.whatDoYouDo') : tr('company-wizard.whatIsYourWork')}</h2>
+    <p>{tr('company-wizard.chooseYourMainWorkGirru')}</p>
+    <label className="setup-search"><UiIcon name="search" size={13}/><input type="search" aria-label={tr('company-wizard.searchKindsOfWork')} placeholder={tr('company-wizard.search')} value={query} onChange={e => onQuery(e.target.value)}/></label>
+    <div className="setup-kinds" role="radiogroup" aria-label={tr('company-wizard.yourWork')}>
+      {[{ id: '', label: tr('company-wizard.officeAndOnlineWork') }, ...kinds].map(k =>
         <label key={k.id || 'general'} className="setup-kind" data-on={pick === k.id || undefined}>
           <input type="radio" name="kind" disabled={busy} checked={pick === k.id} onChange={() => setPick(k.id)}/><span className="setup-kind-icon" aria-hidden="true"><UiIcon name={KIND_ICONS[k.label] ?? 'briefcase'} size={15}/></span><span>{k.label}</span></label>)}
     </div>
-    <label className="setup-kind" data-on={pick === '__custom' || undefined}><input type="radio" name="kind" disabled={busy} checked={pick === '__custom'} onChange={() => setPick('__custom')}/><span className="setup-kind-icon" aria-hidden="true"><UiIcon name="plus" size={15}/></span><span>Other company specialty</span></label>
-    {pick === '__custom' && <label className="setup-company-name">Company specialty<input type="text" maxLength={64} value={customKind} disabled={busy} placeholder="Enter your company specialty" onChange={e => setCustomKind(e.target.value)}/><small>Up to 64 letters, numbers, spaces, hyphens or underscores. Added to your team departments.</small></label>}
-    {more > 0 && <button type="button" className="link-button" onClick={onMore}>Show {more} more</button>}
-    <div className="setup-actions"><button type="button" disabled={busy} onClick={onBack}>Back</button>
-      <button type="button" className="link-button" disabled={busy} onClick={() => onDone('')}>Skip</button>
-      <button type="button" className="primary" disabled={busy || (pick === '__custom' && !customValid)} onClick={() => onDone(pick === '__custom' ? `custom:${customKind.trim()}` : pick)}>Continue</button></div>
+    <label className="setup-kind" data-on={pick === '__custom' || undefined}><input type="radio" name="kind" disabled={busy} checked={pick === '__custom'} onChange={() => setPick('__custom')}/><span className="setup-kind-icon" aria-hidden="true"><UiIcon name="plus" size={15}/></span><span>{tr('company-wizard.otherCompanySpecialty')}</span></label>
+    {pick === '__custom' && <label className="setup-company-name">{tr('company-wizard.companySpecialty')}<input type="text" maxLength={64} value={customKind} disabled={busy} placeholder={tr('company-wizard.enterYourCompanySpecialty')} onChange={e => setCustomKind(e.target.value)}/><small>{tr('company-wizard.upTo64LettersNumbers')}</small></label>}
+    {more > 0 && <button type="button" className="link-button" onClick={onMore}>{trn('company-wizard.showMore', { more: more })}</button>}
+    <div className="setup-actions"><button type="button" disabled={busy} onClick={onBack}>{tr('company-wizard.back')}</button>
+      <button type="button" className="link-button" disabled={busy} onClick={() => onDone('')}>{tr('company-wizard.skip')}</button>
+      <button type="button" className="primary" disabled={busy || (pick === '__custom' && !customValid)} onClick={() => onDone(pick === '__custom' ? `custom:${customKind.trim()}` : pick)}>{tr('company-wizard.continue')}</button></div>
   </section>;
 }

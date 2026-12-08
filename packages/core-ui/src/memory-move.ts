@@ -7,6 +7,7 @@ import type { Requester } from './memory-store';
 import { queryString } from './memory-pages-contract.js';
 import type { MemoryDetail, ScopeAgents, ScopeHit, ScopeTree } from './memory-pages-contract.js';
 import { memoryMovePath } from './memory-recall-contract.js';
+import { tr } from './i18n';
 
 export type MoveTarget = { drawer: string; name: string; note: string };
 export type MoveState = Readonly<{
@@ -17,7 +18,7 @@ export type MoveState = Readonly<{
 }>;
 
 const FIXED: MoveTarget[] = [
-  { drawer: 'owner', name: 'About you', note: 'facts and preferences about you' }, { drawer: 'experience', name: 'Lessons', note: 'read by all agents' },
+  { drawer: 'owner', name: 'About you', get note() { return tr('memory.factsAndPreferencesAboutYou'); } }, { drawer: 'experience', name: 'Lessons', get note() { return tr('memory.readByAllAgents'); } },
 ];
 /** The access scope and column that decide who reads a drawer. */
 function readersQuery(drawer: string): { scope: string; column: string } {

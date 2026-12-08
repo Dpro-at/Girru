@@ -12,6 +12,7 @@ import type { Requester } from './memory-store';
 import type { ContradictionRule, DoctorFix, DoctorKind, DoctorReport, ImportantRule, Retention, RetentionConfig, RoutineRule, RulesChange, ScopeRules } from './memory-pages-contract.js';
 import { queryString } from './memory-pages-contract.js';
 import type { CacheMetrics } from './memory-recall-contract.js';
+import { tr } from './i18n';
 
 export type ImportSettings = { enabled: boolean; intervalMinutes: 15 | 30 | 60; status: string; lastRun: number | null };
 /** A scope rule as the form holds it: a value, or 'inherit' (null on the wire). */
@@ -27,13 +28,13 @@ export type HealthState = Readonly<{
 
 /** The doctor kinds as the owner reads them. */
 export const CHECKS: ReadonlyArray<{ kinds: DoctorKind[]; label: string; note: string }> = [
-  { kinds: ['duplicate'], label: 'Duplicate copies', note: 'same topic, almost the same words' },
-  { kinds: ['expired'], label: 'Expired working items', note: 'working / experience items past their expiry' },
-  { kinds: ['embedding-missing', 'embedding-stale'], label: 'Search index out of date', note: 'memories search cannot find by meaning yet' },
-  { kinds: ['orphan-versions'], label: 'History without its memory', note: 'old versions of a memory that was deleted' },
-  { kinds: ['broken-drawer'], label: 'Missing project', note: 'memories of a project that was renamed or deleted' },
-  { kinds: ['topic-key-invalid'], label: 'Badly named topics', note: 'topic names Girru cannot sort' },
-  { kinds: ['graph-orphan'], label: 'Unused map links', note: 'links and names on the map no memory mentions' },
+  { kinds: ['duplicate'], get label() { return tr('memory.duplicateCopies'); }, get note() { return tr('memory.sameTopicAlmostTheSame'); } },
+  { kinds: ['expired'], get label() { return tr('memory.expiredWorkingItems'); }, get note() { return tr('memory.workingExperienceItemsPastTheir'); } },
+  { kinds: ['embedding-missing', 'embedding-stale'], get label() { return tr('memory.searchIndexOutOfDate'); }, get note() { return tr('memory.memoriesSearchCannotFindBy'); } },
+  { kinds: ['orphan-versions'], get label() { return tr('memory.historyWithoutItsMemory'); }, get note() { return tr('memory.oldVersionsOfAMemory'); } },
+  { kinds: ['broken-drawer'], get label() { return tr('memory.missingProject'); }, get note() { return tr('memory.memoriesOfAProjectThat'); } },
+  { kinds: ['topic-key-invalid'], get label() { return tr('memory.badlyNamedTopics'); }, get note() { return tr('memory.topicNamesGirruCannotSort'); } },
+  { kinds: ['graph-orphan'], get label() { return tr('memory.unusedMapLinks'); }, get note() { return tr('memory.linksAndNamesOnThe'); } },
 ];
 const draftOf = (r: ScopeRules): RulesDraft => ({ routine: r.own.routine ?? 'inherit', important: r.own.important ?? 'inherit', contradiction: r.own.contradiction ?? 'inherit', weeklyDay: r.effective.weekly.day, weeklyHour: r.effective.weekly.hour });
 

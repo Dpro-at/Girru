@@ -2,6 +2,7 @@ import { SessionFailure } from './session-failure';
 import { traitNames } from './personality-contract.js';
 import { department as validDepartment, dialects, displayName, presets, roles, riskyCategories, validCreateBody, MAX_GRANTS } from './hire-contract.js';
 import type { SessionClient } from './session';
+import { tr as i18nTr } from './i18n';
 
 export type Role = 'main' | 'manager' | 'specialist' | 'evaluator';
 export type Preset = 'balanced-assistant' | 'careful-auditor' | 'bold-creative' | 'precise-developer' | 'strict-evaluator';
@@ -28,7 +29,7 @@ export const allDrawerKinds: readonly DrawerKind[] = ['owner', 'project', 'exper
 export const drawerKindLabel: Record<DrawerKind, string> = { owner: 'About you', experience: 'Lessons learned', project: 'Projects', task: 'Tasks', people: 'People you know' };
 export const allCategories: readonly PermissionCategory[] = ['browser', 'network', 'message', 'delete', 'install', 'money', 'settings'];
 export const categoryLabel: Record<PermissionCategory, string> = {
-  browser: 'Use a web browser', network: 'Read the internet and outside tools', message: 'Send messages for you', delete: 'Delete data',
+  browser: 'Use a web browser', network: 'Read the internet and outside tools', get message() { return i18nTr('agent.sendMessagesForYou'); }, delete: 'Delete data',
   install: 'Install skills or code', money: 'Spend money or trade', settings: 'Change settings or saved keys',
 };
 export const modeLabel: Record<PermissionMode, string> = { off: 'Off', ask: 'Ask me first', allow: 'Allow' };
@@ -90,9 +91,9 @@ export function suggestedPreset(role: Role, department: string): Preset {
 /** AG4a "How careful": each choice only fills the existing memory and permission fields. */
 export type Care = 'careful' | 'normal' | 'trusted';
 export const careLevels: { key: Care; title: string; text: string }[] = [
-  { key: 'careful', title: 'Careful', text: 'Asks you before almost everything. Reads only its projects.' },
-  { key: 'normal', title: 'Normal', text: 'Uses the browser and reads; asks before sending, deleting, installing, paying.' },
-  { key: 'trusted', title: 'Trusted', text: 'Works alone on safe things; still asks before paying or deleting.' },
+  { key: 'careful', get title() { return i18nTr('agent.careful'); }, text: 'Asks you before almost everything. Reads only its projects.' },
+  { key: 'normal', get title() { return i18nTr('agent.normal'); }, text: 'Uses the browser and reads; asks before sending, deleting, installing, paying.' },
+  { key: 'trusted', get title() { return i18nTr('agent.trusted'); }, text: 'Works alone on safe things; still asks before paying or deleting.' },
 ];
 export const careFields: Record<Care, { modes: Record<PermissionCategory, PermissionMode>; memoryRead: DrawerKind[]; memoryWrite: DrawerKind[]; sharedMemory: boolean }> = {
   careful: { modes: { browser: 'ask', network: 'ask', message: 'ask', delete: 'ask', install: 'ask', money: 'off', settings: 'ask' }, memoryRead: ['project', 'task'], memoryWrite: [], sharedMemory: false },

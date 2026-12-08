@@ -135,8 +135,8 @@ test('check: coverage per language and file, same-as-English listed, a file is a
   assert.deepEqual(checker.coverage({ a: 'Save', b: 'Open' }, { a: 'x' }).missing, ['b']);
   const result = checker.run();
   assert.deepEqual(result.problems, [], 'the repository language files pass');
-  assert.ok(result.english.signin > 0 && result.english.desktop > 0);
-  assert.match(checker.markdown(result), /\| signin\.json \| /);
+  assert.ok(result.english.chat > 0 && result.english.desktop > 0);
+  assert.match(checker.markdown(result), /\| chat\.json \| Chat \|/);
 });
 
 test('check: a Store app i18n folder is checked the same way (third-party apps ship their own)', () => {

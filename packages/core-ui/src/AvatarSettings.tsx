@@ -14,6 +14,7 @@ import {AvatarFace,avatarChanged} from './AvatarFace';
 import type {AvatarView} from './AvatarFace';
 import {AvatarStage} from './AvatarStage';
 import {avatarPath,AVATAR_EXPRESSIONS,AVATAR_LAYERS,AVATAR_LAYER_BYTES,AVATAR_LAYER_SET_BYTES,AVATAR_MODEL_BYTES,AVATAR_PICTURE_BYTES} from './agent-avatar-contract.js';
+import { tr, trn } from './i18n';
 
 type Kind='picture'|'layers'|'model';
 export type AvatarInfo={source:string;name:string;type:string;gender:string;framing:string;style:string;expressions:{id:string;label:string;talk:boolean}[];views?:Partial<Record<'head'|'half'|'full',{x:number;y:number;w:number;h:number}>>};
@@ -41,7 +42,7 @@ const when=(iso:string|null)=>{if(!iso)return '';const d=new Date(iso);if(Number
 /** The face of an agent: its avatar picture when it has one, else its letter. */
 function Face({client,agent,version,size}:{client:SessionClient;agent:Agent;version:AvatarVersion|null;size:number}){
  const src=usePicture(client,agent.id,version);
- if(version?.kind==='model')return <span className="av-face av-face-3d" style={{inlineSize:size,blockSize:size}} title="3D model"><UiIcon name="cube" size={Math.round(size*0.5)}/></span>;
+ if(version?.kind==='model')return <span className="av-face av-face-3d" style={{inlineSize:size,blockSize:size}} title={tr('avatar.n3dModel')}><UiIcon name="cube" size={Math.round(size*0.5)}/></span>;
  return src?<img className="av-face" src={src} alt="" style={{inlineSize:size,blockSize:size}}/>:<Avatar agentId={agent.id} name={agent.name} size={size}/>;
 }
 const cache=new Map<string,string>();
@@ -114,8 +115,8 @@ export function AvatarPage({client,onOpenChat}:{client:SessionClient;/** AV15: o
  // AV15: a new normal chat "Avatar for <agent>" with the Avatar designer skill and Codex; the result is used at once, with Undo there.
  const makeOwn=(a:Agent)=>void act('Opening the chat…',async()=>{const r=await client.request({method:'POST',path:avatarPath(a.id),body:{action:'design'}} as never);const id=(r.body as {conversation?:{id?:string}}|null)?.conversation?.id;
   if(r.status!==201||!id)throw Error('The chat could not be opened. Try again.');setGallery(false);onOpenChat?.(id);});
- const agentItems=(a:Agent):MenuItem[]=>[{label:'Change…',icon:'person',run:()=>{setSelected(a.id);setGallery(true);}},...(onOpenChat?[{label:'Make your own…',icon:'sparkle' as const,run:()=>{setSelected(a.id);makeOwn(a);}}]:[]),'sep',{label:'Use my own file…',icon:'upload',run:()=>{setSelected(a.id);file.current?.click();}},{label:'Use a layer folder…',icon:'layers',run:()=>{setSelected(a.id);folder.current?.click();}},{label:'Versions…',icon:'history',disabled:!status[a.id]?.versions.length,run:()=>{setSelected(a.id);setVersions(true);}},'sep',{label:'Remove the avatar',icon:'close',disabled:!status[a.id]?.current,run:()=>remove(a)}];
- const versionItems=(a:Agent,v:AvatarVersion):MenuItem[]=>[{label:'Use this version',icon:'check',disabled:st?.current?.id===v.id,run:()=>use(a,v)},'sep',{label:'Forget',icon:'trash',danger:true,run:()=>forget(a,v)}];
+ const agentItems=(a:Agent):MenuItem[]=>[{label:tr('avatar.change'),icon:'person',run:()=>{setSelected(a.id);setGallery(true);}},...(onOpenChat?[{label:tr('avatar.makeYourOwn'),icon:'sparkle' as const,run:()=>{setSelected(a.id);makeOwn(a);}}]:[]),'sep',{label:tr('avatar.useMyOwnFile'),icon:'upload',run:()=>{setSelected(a.id);file.current?.click();}},{label:tr('avatar.useALayerFolder'),icon:'layers',run:()=>{setSelected(a.id);folder.current?.click();}},{label:tr('avatar.versions'),icon:'history',disabled:!status[a.id]?.versions.length,run:()=>{setSelected(a.id);setVersions(true);}},'sep',{label:tr('avatar.removeTheAvatar'),icon:'close',disabled:!status[a.id]?.current,run:()=>remove(a)}];
+ const versionItems=(a:Agent,v:AvatarVersion):MenuItem[]=>[{label:tr('avatar.useThisVersion'),icon:'check',disabled:st?.current?.id===v.id,run:()=>use(a,v)},'sep',{label:tr('avatar.forget'),icon:'trash',danger:true,run:()=>forget(a,v)}];
  function listKeys(e:React.KeyboardEvent){if(!agents?.length||!['ArrowDown','ArrowUp'].includes(e.key))return;e.preventDefault();const i=agents.findIndex(a=>a.id===selected),n=agents[Math.max(0,Math.min(agents.length-1,i+(e.key==='ArrowDown'?1:-1)))];setSelected(n.id);setPicked('');setVersions(false);list.current?.querySelector<HTMLButtonElement>(`[data-id="${CSS.escape(n.id)}"]`)?.focus();}
  const onDrop=(e:DragEvent)=>{e.preventDefault();setDrag(false);if(agent)chooseFiles(agent,[...e.dataTransfer.files]);};
  const sub=(a:Agent)=>{const s=status[a.id];if(!s)return 'Checking…';const c=s.current;if(!c)return 'No avatar yet';if(c.info)return `${c.info.name} · ${avatarLine(c.info)}`;
@@ -123,34 +124,34 @@ export function AvatarPage({client,onOpenChat}:{client:SessionClient;/** AV15: o
  const pickedV=st?.versions.find(v=>v.id===picked)??null;
  const cur=st?.current??null;
 
- return <div className="voice-settings vs av av12" aria-label="Avatar">
+ return <div className="voice-settings vs av av12" aria-label={tr('avatar.avatar')}>
   <div className="vs-split av-split">
-   <main className="vs-main av-main"><h3 className="av-title">Agents</h3>
-    <div className="vs-list av-list" ref={list} role="listbox" aria-label="Agents and their avatars" onKeyDown={listKeys}>
-     {agents===null?<p className="vs-muted vs-pad">Reading your agents…</p>:agents.length===0?<p className="vs-muted vs-pad">No agents yet.</p>:agents.map(a=><div key={a.id} className="av-agent-row" data-selected={selected===a.id||undefined}><button type="button" role="option" data-id={a.id} className="vs-voice av-agent" aria-selected={selected===a.id} tabIndex={selected===a.id?0:-1} onClick={()=>{setSelected(a.id);setPicked('');setTrying(false);setVersions(false);}} onDoubleClick={()=>{setSelected(a.id);setGallery(true);}} onContextMenu={e=>{setSelected(a.id);menu.at(e,agentItems(a));}}>
+   <main className="vs-main av-main"><h3 className="av-title">{tr('avatar.agents')}</h3>
+    <div className="vs-list av-list" ref={list} role="listbox" aria-label={tr('avatar.agentsAndTheirAvatars')} onKeyDown={listKeys}>
+     {agents===null?<p className="vs-muted vs-pad">{tr('avatar.readingYourAgents')}</p>:agents.length===0?<p className="vs-muted vs-pad">{tr('avatar.noAgentsYet')}</p>:agents.map(a=><div key={a.id} className="av-agent-row" data-selected={selected===a.id||undefined}><button type="button" role="option" data-id={a.id} className="vs-voice av-agent" aria-selected={selected===a.id} tabIndex={selected===a.id?0:-1} onClick={()=>{setSelected(a.id);setPicked('');setTrying(false);setVersions(false);}} onDoubleClick={()=>{setSelected(a.id);setGallery(true);}} onContextMenu={e=>{setSelected(a.id);menu.at(e,agentItems(a));}}>
       <Face client={client} agent={a} version={status[a.id]?.current??null} size={36}/><span className="vs-voice-text"><span dir="auto">{a.name}</span><small>{sub(a)}</small></span></button>
-      {selected===a.id&&<button type="button" className="av-change" onClick={()=>setGallery(true)}>Change</button>}</div>)}
+      {selected===a.id&&<button type="button" className="av-change" onClick={()=>setGallery(true)}>{tr('avatar.change2')}</button>}</div>)}
     </div>
    </main>
-   <aside className="vs-inspector av-inspector" aria-label="Selected agent's avatar" data-drag={drag||undefined} onDragOver={e=>{if(agent){e.preventDefault();setDrag(true);}}} onDragLeave={()=>setDrag(false)} onDrop={onDrop}>{agent?<>
-    <div className="vs-insp-head"><span className="vs-who"><b dir="auto">{agent.name}</b></span><span className="vs-push"><IconButton icon="more" label="More" onClick={e=>menu.at(e,agentItems(agent))}/></span></div>
-    <button type="button" className="av-big" aria-label={`${agent.name}'s face and expressions`} title="Click to see its face and expressions" onClick={()=>setStage(true)}>
+   <aside className="vs-inspector av-inspector" aria-label={tr('avatar.selectedAgentSAvatar')} data-drag={drag||undefined} onDragOver={e=>{if(agent){e.preventDefault();setDrag(true);}}} onDragLeave={()=>setDrag(false)} onDrop={onDrop}>{agent?<>
+    <div className="vs-insp-head"><span className="vs-who"><b dir="auto">{agent.name}</b></span><span className="vs-push"><IconButton icon="more" label={tr('avatar.more')} onClick={e=>menu.at(e,agentItems(agent))}/></span></div>
+    <button type="button" className="av-big" aria-label={tr('avatar.sFaceAndExpressions', { name: String(agent.name) })} title={tr('avatar.clickToSeeItsFace')} onClick={()=>setStage(true)}>
      {cur&&cur.kind!=='model'?<AvatarFace client={client} agentId={agent.id} name={agent.name} size={240} talking={trying?'preview':'quiet'} className="avatar-stage av-big-face"/>:<Face client={client} agent={agent} version={cur} size={120}/>}</button>
-    <span className="av-line">{cur?<>{cur.info?avatarLine(cur.info):sub(agent)}{cur.info&&<><br/>{STYLE_WORDS[cur.info.style]??''}{cur.kind==='layers'&&!talksFromTake(cur)?' · blinks and talks':''}</>}{talksFromTake(cur)&&<><br/>{TAKE_LINE}</>}</>:'No avatar yet. Choose one of ours or use your own.'}</span>
-    {cur?.missing?.length?<p className="vs-warn"><UiIcon name="alert" size={15}/><span>It can blink and talk once these layers are added: {cur.missing.map(partWords).join(', ')}.</span></p>:null}
-    <span className="av-actions"><button type="button" className="primary" disabled={!!busy} onClick={()=>setGallery(true)}>{busy||'Change…'}</button>
-     {cur?.kind==='layers'&&<button type="button" aria-pressed={trying} onClick={()=>setTrying(v=>!v)}>{trying?'Stop':'Try talking'}</button>}</span>
+    <span className="av-line">{cur?<>{cur.info?avatarLine(cur.info):sub(agent)}{cur.info&&<><br/>{STYLE_WORDS[cur.info.style]??''}{cur.kind==='layers'&&!talksFromTake(cur)?tr('avatar.blinksAndTalks'):''}</>}{talksFromTake(cur)&&<><br/>{TAKE_LINE}</>}</>:tr('avatar.noAvatarYetChooseOne')}</span>
+    {cur?.missing?.length?<p className="vs-warn"><UiIcon name="alert" size={15}/><span>{tr('avatar.itCanBlinkAndTalk')} {cur.missing.map(partWords).join(', ')}.</span></p>:null}
+    <span className="av-actions"><button type="button" className="primary" disabled={!!busy} onClick={()=>setGallery(true)}>{busy||tr('avatar.change')}</button>
+     {cur?.kind==='layers'&&<button type="button" aria-pressed={trying} onClick={()=>setTrying(v=>!v)}>{trying?tr('avatar.stop'):tr('avatar.tryTalking')}</button>}</span>
     {cur?.kind==='layers'&&(()=>{const now=st?.view??'half',views:AvatarView[]=cur.info?.framing==='full-body'||cur.info?.views?.full||now==='full'?['head','half','full']:['head','half'];
-     return <span className="av-show"><span className="vs-label">Show</span><span className="segmented" role="radiogroup" aria-label="How much of the avatar shows">{views.map(v=><button key={v} type="button" role="radio" aria-checked={now===v} disabled={!!busy} title={v==='full'?'The whole body':v==='half'?'Half the body':'The face'} onClick={()=>now!==v&&showAs(agent,v,now)}>{VIEW_WORDS[v]}</button>)}</span></span>;})()}
-    {drag&&<p className="av-drop-hint"><UiIcon name="upload" size={16}/>Drop to use this file</p>}
-    {versions&&st&&st.versions.length>0&&<><span className="vs-label av-vtitle"><UiIcon name="history" size={13}/>Versions<span className="vs-push"><IconButton icon="close" label="Hide versions" onClick={()=>setVersions(false)}/></span></span>
-     <div className="av-versions" role="listbox" aria-label="Versions">{st.versions.map(v=><button type="button" role="option" key={v.id} className="av-version" aria-selected={picked===v.id} onClick={()=>setPicked(v.id)} onDoubleClick={()=>st.current?.id!==v.id&&use(agent,v)} onContextMenu={e=>{setPicked(v.id);menu.at(e,versionItems(agent,v));}}>
-      <Face client={client} agent={agent} version={v} size={30}/><span className="vs-voice-text"><span dir="auto">{v.label}</span><small>{avatarKindWords(v)} · {when(v.createdAt)}</small></span>{st.current?.id===v.id&&<span className="vs-pill">In use</span>}</button>)}</div>
-     {pickedV&&st.current?.id!==pickedV.id&&<span className="av-version-actions"><button type="button" className="primary" disabled={!!busy} onClick={()=>use(agent,pickedV)}><UiIcon name="history" size={14}/>Use this version</button><IconButton icon="trash" label="Forget this version" danger onClick={()=>forget(agent,pickedV)}/></span>}</>}
-   </>:<p className="vs-muted">Choose an agent to give it an avatar.</p>}</aside>
+     return <span className="av-show"><span className="vs-label">{tr('avatar.show')}</span><span className="segmented" role="radiogroup" aria-label={tr('avatar.howMuchOfTheAvatar')}>{views.map(v=><button key={v} type="button" role="radio" aria-checked={now===v} disabled={!!busy} title={v==='full'?tr('avatar.theWholeBody'):v==='half'?tr('avatar.halfTheBody'):tr('avatar.theFace')} onClick={()=>now!==v&&showAs(agent,v,now)}>{VIEW_WORDS[v]}</button>)}</span></span>;})()}
+    {drag&&<p className="av-drop-hint"><UiIcon name="upload" size={16}/>{tr('avatar.dropToUseThisFile')}</p>}
+    {versions&&st&&st.versions.length>0&&<><span className="vs-label av-vtitle"><UiIcon name="history" size={13}/>{tr('avatar.versions2')}<span className="vs-push"><IconButton icon="close" label={tr('avatar.hideVersions')} onClick={()=>setVersions(false)}/></span></span>
+     <div className="av-versions" role="listbox" aria-label={tr('avatar.versions2')}>{st.versions.map(v=><button type="button" role="option" key={v.id} className="av-version" aria-selected={picked===v.id} onClick={()=>setPicked(v.id)} onDoubleClick={()=>st.current?.id!==v.id&&use(agent,v)} onContextMenu={e=>{setPicked(v.id);menu.at(e,versionItems(agent,v));}}>
+      <Face client={client} agent={agent} version={v} size={30}/><span className="vs-voice-text"><span dir="auto">{v.label}</span><small>{avatarKindWords(v)} · {when(v.createdAt)}</small></span>{st.current?.id===v.id&&<span className="vs-pill">{tr('avatar.inUse')}</span>}</button>)}</div>
+     {pickedV&&st.current?.id!==pickedV.id&&<span className="av-version-actions"><button type="button" className="primary" disabled={!!busy} onClick={()=>use(agent,pickedV)}><UiIcon name="history" size={14}/>{tr('avatar.useThisVersion')}</button><IconButton icon="trash" label={tr('avatar.forgetThisVersion')} danger onClick={()=>forget(agent,pickedV)}/></span>}</>}
+   </>:<p className="vs-muted">{tr('avatar.chooseAnAgentToGive')}</p>}</aside>
   </div>
-  <input ref={file} type="file" hidden aria-label="Choose an avatar file" accept={AVATAR_FILE_ACCEPT} onChange={e=>{const fs=[...(e.target.files??[])];e.target.value='';setFailure('');if(agent)chooseFiles(agent,fs);}}/>
-  <input ref={folder} type="file" hidden aria-label="Choose a layer folder" multiple {...{webkitdirectory:''} as Record<string,string>} onChange={e=>{const fs=[...(e.target.files??[])];e.target.value='';setFailure('');if(agent)chooseLayers(agent,fs);}}/>
+  <input ref={file} type="file" hidden aria-label={tr('avatar.chooseAnAvatarFile')} accept={AVATAR_FILE_ACCEPT} onChange={e=>{const fs=[...(e.target.files??[])];e.target.value='';setFailure('');if(agent)chooseFiles(agent,fs);}}/>
+  <input ref={folder} type="file" hidden aria-label={tr('avatar.chooseALayerFolder')} multiple {...{webkitdirectory:''} as Record<string,string>} onChange={e=>{const fs=[...(e.target.files??[])];e.target.value='';setFailure('');if(agent)chooseLayers(agent,fs);}}/>
   {failure&&<p className="vs-failure" role="alert">{failure}</p>}
   {gallery&&agent&&<AvatarGallery client={client} agentName={agent.name} current={cur?.info?.source??null} busy={busy} onPick={x=>pickFromGallery(agent,x)} onOwnFile={()=>{setGallery(false);file.current?.click();}} onMakeOwn={onOpenChat?()=>makeOwn(agent):undefined} onClose={()=>setGallery(false)}/>}
   {stage&&agent&&<AvatarStage client={client} agentId={agent.id} name={agent.name} onClose={()=>setStage(false)}/>}
@@ -179,30 +180,30 @@ export function AvatarGallery({client,agentName,current,busy,onPick,onOwnFile,on
  const pick=shown.find(x=>x.id===chosen)??null;
  const chip=(key:keyof Filter,value:string,label:string)=><button type="button" key={key+value} className="avg-chip" aria-pressed={filter[key]===value} onClick={()=>setFilter(f=>({...f,[key]:f[key]===value?'':value}))}>{label}</button>;
  return <div className="avg-scrim" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}>
-  <div className="avg" role="dialog" aria-modal="true" aria-label={`Choose an avatar for ${agentName}`}>
-   <header className="avg-head"><b>Choose an avatar for <bdi>{agentName}</bdi></b>
-    <label className="avg-search"><UiIcon name="search" size={14}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search avatars" aria-label="Search avatars"/></label>
+  <div className="avg" role="dialog" aria-modal="true" aria-label={tr('avatar.chooseAnAvatarFor', { agentName: String(agentName) })}>
+   <header className="avg-head"><b>{trn('avatar.chooseAnAvatarFor2', { bdi: <bdi>{agentName}</bdi> })}</b>
+    <label className="avg-search"><UiIcon name="search" size={14}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={tr('avatar.searchAvatars')} aria-label={tr('avatar.searchAvatars')}/></label>
     <IconButton icon="close" label="Close (Esc)" onClick={()=>onClose()}/></header>
-   {!!items?.length&&<div className="avg-filters" role="toolbar" aria-label="Filters">
-    <button type="button" className="avg-chip" aria-pressed={!filter.gender&&!filter.framing&&!filter.style} onClick={()=>setFilter({gender:'',framing:'',style:''})}>All</button>
+   {!!items?.length&&<div className="avg-filters" role="toolbar" aria-label={tr('avatar.filters')}>
+    <button type="button" className="avg-chip" aria-pressed={!filter.gender&&!filter.framing&&!filter.style} onClick={()=>setFilter({gender:'',framing:'',style:''})}>{tr('avatar.all')}</button>
     {chip('gender','girl','Girls')}{chip('gender','boy','Boys')}<i className="avg-sep"/>
     {chip('framing','half-body','Half body')}{chip('framing','full-body','Full body')}{chip('framing','head','Head')}{styles.length>1&&<i className="avg-sep"/>}
     {styles.length>1&&styles.map(s=>chip('style',s,STYLE_WORDS[s]??s))}</div>}
-   <div className="avg-grid" role="listbox" aria-label="Avatars">
-    {items===null?<p className="vs-muted">Reading the avatars…</p>
-     :!items.length?<div className="avg-empty"><UiIcon name="store" size={26}/><b>{failed?'The avatars could not be read.':'No avatars here yet.'}</b><span>Our own avatars come from the Girru Store. You can use your own file now.</span><button type="button" onClick={onOwnFile}>Use my own file…</button></div>
-     :!shown.length?<p className="vs-muted">No avatar matches these filters.</p>
-     :shown.map(x=><button type="button" role="option" key={x.id} className="avg-card" aria-selected={chosen===x.id} disabled={!x.usable} title={x.usable?x.summary||x.name:'Can’t be used yet'} onClick={()=>setChosen(x.id)} onDoubleClick={()=>x.usable&&onPick(x)}>
+   <div className="avg-grid" role="listbox" aria-label={tr('avatar.avatars')}>
+    {items===null?<p className="vs-muted">{tr('avatar.readingTheAvatars')}</p>
+     :!items.length?<div className="avg-empty"><UiIcon name="store" size={26}/><b>{failed?tr('avatar.theAvatarsCouldNotBe'):tr('avatar.noAvatarsHereYet')}</b><span>{tr('avatar.ourOwnAvatarsComeFrom')}</span><button type="button" onClick={onOwnFile}>{tr('avatar.useMyOwnFile')}</button></div>
+     :!shown.length?<p className="vs-muted">{tr('avatar.noAvatarMatchesTheseFilters')}</p>
+     :shown.map(x=><button type="button" role="option" key={x.id} className="avg-card" aria-selected={chosen===x.id} disabled={!x.usable} title={x.usable?x.summary||x.name:tr('avatar.canTBeUsedYet')} onClick={()=>setChosen(x.id)} onDoubleClick={()=>x.usable&&onPick(x)}>
       <Cover client={client} id={x.id}/>
       <span className="avg-name"><b dir="auto" title={x.name}>{x.name}</b><small>{plural(x.expressions.length,'expression')}</small></span>
-      <small className="avg-meta">{[GENDER_WORDS[x.gender],FRAMING_WORDS[x.framing]].filter(Boolean).join(' · ')} · {x.type==='3d'?'3D':'2D layers'} · {STYLE_WORDS[x.style]??x.style}</small>
-      {current===x.id&&<small className="avg-in-use">In use</small>}
-      {x.store&&<span className="avg-store" title="From the Girru Store: downloaded when you use it" aria-label="From the Girru Store, downloaded when you use it"><UiIcon name="download" size={13}/></span>}</button>)}
+      <small className="avg-meta">{[GENDER_WORDS[x.gender],FRAMING_WORDS[x.framing]].filter(Boolean).join(' · ')} · {x.type==='3d'?'3D':tr('avatar.n2dLayers')} · {STYLE_WORDS[x.style]??x.style}</small>
+      {current===x.id&&<small className="avg-in-use">{tr('avatar.inUse')}</small>}
+      {x.store&&<span className="avg-store" title={tr('avatar.fromTheGirruStoreDownloaded')} aria-label={tr('avatar.fromTheGirruStoreDownloaded2')}><UiIcon name="download" size={13}/></span>}</button>)}
    </div>
-   <footer className="avg-foot"><span className="vs-muted">Our own avatars. Pick one: it is used at once, and Undo brings the old one back.</span>
-    {onMakeOwn&&<button type="button" className="link-button avg-make" title="Make your own avatar from a photo, in chat" disabled={!!busy} onClick={onMakeOwn}><UiIcon name="sparkle" size={13}/>Make your own…</button>}
-    {!!items?.length&&<button type="button" className="link-button" onClick={onOwnFile}>Use my own file…</button>}
-    {!!items?.length&&<button type="button" className="primary" disabled={!pick||!pick.usable||!!busy} onClick={()=>pick&&onPick(pick)}>{busy||'Use this avatar'}</button>}</footer>
+   <footer className="avg-foot"><span className="vs-muted">{tr('avatar.ourOwnAvatarsPickOne')}</span>
+    {onMakeOwn&&<button type="button" className="link-button avg-make" title={tr('avatar.makeYourOwnAvatarFrom')} disabled={!!busy} onClick={onMakeOwn}><UiIcon name="sparkle" size={13}/>{tr('avatar.makeYourOwn')}</button>}
+    {!!items?.length&&<button type="button" className="link-button" onClick={onOwnFile}>{tr('avatar.useMyOwnFile')}</button>}
+    {!!items?.length&&<button type="button" className="primary" disabled={!pick||!pick.usable||!!busy} onClick={()=>pick&&onPick(pick)}>{busy||tr('avatar.useThisAvatar')}</button>}</footer>
   </div>
  </div>;
 }

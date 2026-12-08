@@ -6,6 +6,7 @@ import type { Turn } from './turns';
 import { ProjectFolderPicker } from './ProjectFolderPicker';
 import { chooseProjectDirectories } from './ChatComposerControls';
 import { Sheet } from './desktop-ui';
+import { tr } from './i18n';
 
 const CHAT_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{7,63}$/;
 type ChatWindowBridge = { openChatWindow?: (id: string) => Promise<unknown>; revealFolder?: (folder: string) => Promise<unknown> };
@@ -67,6 +68,6 @@ export function ContinueElsewhere({ controller, chatId, onDone }: { controller: 
   useEffect(() => { let live = true; const bridge = (window as unknown as { dproApp?: { chooseProjectFolders?: (o?: { multiple: boolean }) => Promise<string[]> } }).dproApp;
     void chooseProjectDirectories(false, bridge).then(paths => { if (!live) return; if (paths === null) setFallback(true); else if (paths[0]) void go(paths[0]); else onDone(); }).catch(() => { if (live) setFallback(true); });
     return () => { live = false; }; }, []);
-  if (error) return <Sheet title="Continue in another folder" onClose={onDone} actions={<button type="button" onClick={onDone}>Close</button>}><p role="alert">{error}</p></Sheet>;
+  if (error) return <Sheet title={tr('chat.continueInAnotherFolder')} onClose={onDone} actions={<button type="button" onClick={onDone}>{tr('chat.close')}</button>}><p role="alert">{error}</p></Sheet>;
   return fallback ? <ProjectFolderPicker controller={controller} onClose={onDone} onSelect={p => void go(p)}/> : null;
 }

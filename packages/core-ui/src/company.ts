@@ -4,6 +4,7 @@ import type { CreateBody, Preset, Role } from './hire';
 import type { SessionClient } from './session';
 import { rolesFor } from './team-split';
 import type { TeamRole } from './team-split';
+import { tr } from './i18n';
 
 export type CompanySize = 'solo' | 'small' | 'medium' | 'large';
 export type PlanBody = { size: CompanySize; departments: string[]; language?: string };
@@ -47,7 +48,7 @@ export function hireBody(h: PlannedHire): CreateBody | null {
 /** Total of a split as the owner edited it. */
 export const sharesTotal = (shares: readonly Share[]) => shares.reduce((a, x) => a + x.count, 0);
 /** Role split of a share (the server applies the same rule). */
-export const shareSpecialties=(share:Share):readonly Specialty[]=>share.specialties??[{name:share.titles.specialist,count:share.count,description:`${share.titles.specialist} in ${share.departmentLabel}.`}];
+export const shareSpecialties=(share:Share):readonly Specialty[]=>share.specialties??[{name:share.titles.specialist,count:share.count,description:tr('agent.in', { specialist: String(share.titles.specialist), departmentLabel: String(share.departmentLabel) })}];
 export const shareRoles = (x: Share) => rolesFor(x.count);
 
 /** A fresh batch id (letters, digits and -). */
@@ -200,13 +201,13 @@ export class CompanyController {
       try {
         const r = await this.client.request({ method: 'POST', path: '/api/agents', body: hireBody(planned)! }, this.#abort!.signal);
         if (ticket !== this.#ticket) return;
-        if (r.status === 401 || (r.status === 403 && !(record(r.body) && r.body.code === 'read_only_stage'))) { this.#mark(planned.key, { status: 'failed', note: 'Refused' }); this.#refused(r.status, r.body); return; }
+        if (r.status === 401 || (r.status === 403 && !(record(r.body) && r.body.code === 'read_only_stage'))) { this.#mark(planned.key, { status: 'failed', note: tr('agent.refused') }); this.#refused(r.status, r.body); return; }
         const b = r.body as { agent?: { name?: string }; code?: string } | null;
         if (r.status === 201 && b?.agent) this.#mark(planned.key, { status: 'created', name: b.agent.name ?? planned.name });
-        else this.#mark(planned.key, { status: 'failed', note: b?.code === 'name_taken' ? 'Name already used' : b?.code === 'read_only_stage' ? 'Server is read-only' : 'Refused' });
+        else this.#mark(planned.key, { status: 'failed', note: b?.code === 'name_taken' ? tr('agent.nameAlreadyUsed') : b?.code === 'read_only_stage' ? tr('agent.serverIsReadOnly') : tr('agent.refused') });
       } catch {
         if (ticket !== this.#ticket) return;
-        this.#mark(planned.key, { status: 'unknown', note: 'Result unknown' });
+        this.#mark(planned.key, { status: 'unknown', note: tr('agent.resultUnknown') });
         return this.#publish({ phase: 'stopped', notice: 'One hire has an unknown result, so the rest were not sent. Open Your team to check, then try the remaining ones.' });
       }
     }

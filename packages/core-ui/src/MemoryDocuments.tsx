@@ -13,6 +13,7 @@ import { DOCUMENTS_PATH, DOCUMENT_SOURCES_PATH, reindexPath } from './doc-index-
 import type { DocProject, DocumentsView } from './doc-index-contract.js';
 import { PDF_UNREADABLE, statusLine } from './doc-index';
 import { OutsideTag, useOutsideProjects } from './outside-projects';
+import { tr, trn } from './i18n';
 
 const finder = () => (typeof navigator !== 'undefined' && /Win/.test(navigator.platform ?? '') ? 'Show in Explorer' : 'Show in Finder');
 
@@ -50,49 +51,49 @@ export function DocumentsPane({ client }: { client: SessionClient }) {
     setToast({ id: Date.now(), text: `Reading ${p.name} again`, undo: false });
   }
   const items = (p: DocProject) => [
-    { label: 'Read again now', icon: 'refresh' as const, disabled: !p.source?.enabled, run: () => void again(p) },
+    { label: tr('memory.readAgainNow'), icon: 'refresh' as const, disabled: !p.source?.enabled, run: () => void again(p) },
     ...(canRevealFolder() && p.folders[0] ? [{ label: finder(), icon: 'folder' as const, run: () => revealFolder(p.folders[0].path) }] : []),
-    { label: 'Files that can’t be read', icon: 'alert' as const, disabled: !p.source?.unreadable.length, run: () => setOpen(p.id) },
+    { label: tr('memory.filesThatCanTBe'), icon: 'alert' as const, disabled: !p.source?.unreadable.length, run: () => setOpen(p.id) },
   ];
 
-  if (view === null) return <div className="mem-settings-body"><p className="fine-print" role="status">Reading…</p></div>;
-  if (view === 'off') return <div className="mem-settings-body"><p className="fine-print">Document memory is turned off on this computer.</p></div>;
-  if (view === 'error') return <div className="mem-settings-body"><p className="fine-print" role="status">The documents could not be read. <button type="button" className="link-button" onClick={() => void load()}>Try again</button></p></div>;
+  if (view === null) return <div className="mem-settings-body"><p className="fine-print" role="status">{tr('memory.reading')}</p></div>;
+  if (view === 'off') return <div className="mem-settings-body"><p className="fine-print">{tr('memory.documentMemoryIsTurnedOff')}</p></div>;
+  if (view === 'error') return <div className="mem-settings-body"><p className="fine-print" role="status">{tr('memory.theDocumentsCouldNotBe')} <button type="button" className="link-button" onClick={() => void load()}>{tr('memory.tryAgain')}</button></p></div>;
   const selected = view.projects.find(p => p.id === open) ?? null;
   return <div className="mem-settings-body doc-pane">
-    <p className="fine-print">Agents find answers in a project’s files (.md, .txt, .pdf) and say which file and page. The files stay where they are. Every project with a folder is read; turn one off here.</p>
-    {view.projects.length === 0 ? <div className="dk-empty"><UiIcon name="folder" size={24}/><p>Give a project a folder in Chat; its documents can then be read here.</p></div>
-      : <ul className="doc-list" aria-label="Projects">{view.projects.map(p => {
+    <p className="fine-print">{tr('memory.agentsFindAnswersInA')}</p>
+    {view.projects.length === 0 ? <div className="dk-empty"><UiIcon name="folder" size={24}/><p>{tr('memory.giveAProjectAFolder')}</p></div>
+      : <ul className="doc-list" aria-label={tr('memory.projects')}>{view.projects.map(p => {
         const on = !!p.source?.enabled;
         const bad = p.source?.unreadable.length ?? 0;
         const running = on && (p.source?.state === 'running' || p.source?.state === 'pending');
         return <li key={p.id} className="doc-row" data-on={on || undefined} onContextMenu={(e: ReactMouseEvent) => { e.preventDefault(); menu.at(e, items(p)); }}>
-          <button type="button" className="doc-row-main" disabled={!p.hasFolder} onClick={() => setOpen(p.id)} title={p.hasFolder ? 'Folders read and files that can’t be read' : 'This project has no folder on this computer'}>
+          <button type="button" className="doc-row-main" disabled={!p.hasFolder} onClick={() => setOpen(p.id)} title={p.hasFolder ? tr('memory.foldersReadAndFilesThat') : tr('memory.thisProjectHasNoFolder')}>
             <Tile name={p.name}/>
-            <span className="doc-row-text"><span className="doc-row-name">{p.name}<OutsideTag store={trust} projectId={p.id}/>{bad > 0 && <span className="doc-badge" data-tone="warn">{bad === 1 ? '1 can’t be read' : `${bad} can’t be read`}</span>}</span>
+            <span className="doc-row-text"><span className="doc-row-name">{p.name}<OutsideTag store={trust} projectId={p.id}/>{bad > 0 && <span className="doc-badge" data-tone="warn">{bad === 1 ? tr('memory.n1CanTBeRead') : tr('memory.canTBeRead', { bad: String(bad) })}</span>}</span>
               <span className="fine-print">{running && <UiIcon name="refresh" size={11}/>}{statusLine(p)}</span></span>
           </button>
-          <button type="button" role="switch" className="ag-switch" aria-checked={on} disabled={!p.hasFolder} aria-label={`Read the documents of ${p.name}`} title={on ? 'Agents read its documents' : 'Not read'} onClick={() => void setOn(p, !on)}><i/></button>
-          <IconButton icon="more" label={`More for ${p.name}`} onClick={e => menu.at(e, items(p))}/>
+          <button type="button" role="switch" className="ag-switch" aria-checked={on} disabled={!p.hasFolder} aria-label={tr('memory.readTheDocumentsOf', { name: String(p.name) })} title={on ? tr('memory.agentsReadItsDocuments') : tr('memory.notRead')} onClick={() => void setOn(p, !on)}><i/></button>
+          <IconButton icon="more" label={tr('memory.moreFor', { name: String(p.name) })} onClick={e => menu.at(e, items(p))}/>
         </li>;
       })}</ul>}
-    <ul className="doc-list" aria-label="Agents">
+    <ul className="doc-list" aria-label={tr('memory.agents')}>
       <li className="doc-row"><span className="doc-row-main doc-row-static"><span className="doc-person"><UiIcon name="person" size={14}/></span>
-        <span className="doc-row-text"><span className="doc-row-name">Each agent’s Knowledge files{view.agents.unreadable.length > 0 && <span className="doc-badge" data-tone="warn">{view.agents.unreadable.length} can’t be read</span>}</span>
-          <span className="fine-print">Read for that agent only · always on{view.agents.files ? ` · ${view.agents.files} ${view.agents.files === 1 ? 'file' : 'files'}` : ''}</span></span></span></li>
+        <span className="doc-row-text"><span className="doc-row-name">{tr('memory.eachAgentSKnowledgeFiles')}{view.agents.unreadable.length > 0 && <span className="doc-badge" data-tone="warn">{trn('memory.canTBeRead2', { length: view.agents.unreadable.length })}</span>}</span>
+          <span className="fine-print">{tr('memory.readForThatAgentOnly')}{view.agents.files ? ` · ${view.agents.files} ${view.agents.files === 1 ? 'file' : 'files'}` : ''}</span></span></span></li>
     </ul>
-    {selected && <Sheet wide title={`${selected.name} · Documents`} onClose={() => setOpen(null)} actions={<button type="button" className="primary" disabled={!selected.source?.enabled} onClick={() => void again(selected)}><UiIcon name="refresh" size={14}/>Read again now</button>}>
+    {selected && <Sheet wide title={tr('memory.documents', { name: String(selected.name) })} onClose={() => setOpen(null)} actions={<button type="button" className="primary" disabled={!selected.source?.enabled} onClick={() => void again(selected)}><UiIcon name="refresh" size={14}/>{tr('memory.readAgainNow')}</button>}>
       <div className="doc-sheet">
-        <p className="fine-print">Read from these folders:</p>
+        <p className="fine-print">{tr('memory.readFromTheseFolders')}</p>
         <ul className="doc-list">{selected.folders.map(f => <li key={f.path} className="doc-row"><span className="doc-row-main doc-row-static"><UiIcon name="folder" size={16}/>
-          <span className="doc-row-text"><span className="doc-row-name">{f.name}</span><span className="fine-print dk-path" title={f.path}>{f.main ? 'Main folder' : 'Added folder'}{selected.source?.enabled ? ` · ${f.files} ${f.files === 1 ? 'file' : 'files'}` : ''}</span></span></span>
+          <span className="doc-row-text"><span className="doc-row-name">{f.name}</span><span className="fine-print dk-path" title={f.path}>{f.main ? tr('memory.mainFolder') : tr('memory.addedFolder')}{selected.source?.enabled ? ` · ${f.files} ${f.files === 1 ? 'file' : 'files'}` : ''}</span></span></span>
           {canRevealFolder() && <IconButton icon="folder" label={finder()} onClick={() => revealFolder(f.path)}/>}</li>)}</ul>
-        {!selected.source?.enabled && <p className="fine-print">Not read now. Turn the switch on to read these folders.</p>}
-        {(selected.source?.unreadable.length ?? 0) > 0 && <><p className="fine-print">Can’t be read (nothing is guessed):</p>
+        {!selected.source?.enabled && <p className="fine-print">{tr('memory.notReadNowTurnThe')}</p>}
+        {(selected.source?.unreadable.length ?? 0) > 0 && <><p className="fine-print">{tr('memory.canTBeReadNothing')}</p>
           <ul className="doc-list">{selected.source!.unreadable.map(u => <li key={u.file} className="doc-row"><span className="doc-row-main doc-row-static"><UiIcon name="file" size={16}/>
             <span className="doc-row-text"><span className="doc-row-name">{u.file}</span><span className="fine-print">{PDF_UNREADABLE[u.reason] ?? PDF_UNREADABLE.unreadable}</span></span></span></li>)}</ul></>}
-        {selected.source?.limited && <p className="fine-print">Only part of these folders was read: there are more files than Girru reads in one project (500).</p>}
-        <p className="fine-print">Never read: hidden files, .env, secrets and keys, dependency folders, files over 20 MB. Secrets inside a file are hidden before it is kept.</p>
+        {selected.source?.limited && <p className="fine-print">{tr('memory.onlyPartOfTheseFolders')}</p>}
+        <p className="fine-print">{tr('memory.neverReadHiddenFilesEnv')}</p>
       </div>
     </Sheet>}
     <ContextMenu menu={menu.menu} onClose={menu.close}/>

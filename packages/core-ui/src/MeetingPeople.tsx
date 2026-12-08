@@ -13,6 +13,7 @@ import { Avatar, ContextMenu, useMenu } from './desktop-ui';
 import { UiIcon } from './ui-icons';
 import { meetingRequest } from './Meetings';
 import { DepartmentBadge } from './DepartmentBadge';
+import { tr, trn } from './i18n';
 
 type Department = { name: string; total: number; heads: number };
 export type InviteScope = 'all' | 'departments';
@@ -57,19 +58,19 @@ export function MeetingPeople({ client, meeting, onChanged, onAnswer, onClose, i
   }
   const remove = (a: MeetingAgent) => void change('dismiss', { mode: 'agents', departments: [], agentIds: [a.id], headsOnly: false }, () => `${a.name} left`);
   const items = (a: MeetingAgent) => [
-    { label: 'Answer my next message', icon: 'message' as const, run: () => onAnswer(a) },
-    ...(a.id === meeting.coordinator?.id || !live ? [] : ['sep' as const, { label: 'Remove from meeting', icon: 'close' as const, shortcut: '⌫', run: () => remove(a) }]),
+    { label: tr('meeting.answerMyNextMessage'), icon: 'message' as const, run: () => onAnswer(a) },
+    ...(a.id === meeting.coordinator?.id || !live ? [] : ['sep' as const, { label: tr('meeting.removeFromMeeting'), icon: 'close' as const, shortcut: '⌫', run: () => remove(a) }]),
   ];
   const closePicker = () => { setInviting(false); requestAnimationFrame(() => inviteButton.current?.focus()); };
 
-  return <aside className="chat-panel chat-pane meeting-people" aria-label="In the meeting" onKeyDown={e => { if (e.key === 'Escape' && !e.defaultPrevented) onClose(); }}>
-    <header className="meeting-people-head"><b>In the meeting</b><button type="button" className="tool" aria-label="Hide the meeting panel" title="Hide (⌥⌘I)" onClick={onClose}><UiIcon name="close" size={14}/></button></header>
-    <div className="meeting-people-list" role="list" aria-label="Who is in the meeting">
-      <div className="meeting-person" role="listitem"><Avatar person name={me} size={26}/><span><b>{me}</b><small>You</small></span></div>
-      {present.map(a => <button type="button" key={a.id} role="listitem" className="meeting-person" title="Right-click for more"
+  return <aside className="chat-panel chat-pane meeting-people" aria-label={tr('meeting.inTheMeeting')} onKeyDown={e => { if (e.key === 'Escape' && !e.defaultPrevented) onClose(); }}>
+    <header className="meeting-people-head"><b>{tr('meeting.inTheMeeting')}</b><button type="button" className="tool" aria-label={tr('meeting.hideTheMeetingPanel')} title="Hide (⌥⌘I)" onClick={onClose}><UiIcon name="close" size={14}/></button></header>
+    <div className="meeting-people-list" role="list" aria-label={tr('meeting.whoIsInTheMeeting')}>
+      <div className="meeting-person" role="listitem"><Avatar person name={me} size={26}/><span><b>{me}</b><small>{tr('meeting.you2')}</small></span></div>
+      {present.map(a => <button type="button" key={a.id} role="listitem" className="meeting-person" title={tr('meeting.rightClickForMore')}
         onClick={e => menu.at(e, items(a))} onContextMenu={e => menu.at(e, items(a))}
         onKeyDown={e => { if ((e.key === 'Backspace' || e.key === 'Delete') && a.id !== meeting.coordinator?.id && live) { e.preventDefault(); remove(a); } }}>
-        <Avatar agentId={a.id} live name={a.name} size={32}/><span><b>{a.name}</b><small>{a.id === meeting.coordinator?.id ? 'Coordinates' : isHead(a) && a.department ? `Head of ${departmentLabel(a.department)}` : a.department ? departmentLabel(a.department) : 'Agent'}</small></span>
+        <Avatar agentId={a.id} live name={a.name} size={32}/><span><b>{a.name}</b><small>{a.id === meeting.coordinator?.id ? tr('meeting.coordinates') : isHead(a) && a.department ? tr('meeting.headOf', { departmentLabel: String(departmentLabel(a.department)) }) : a.department ? departmentLabel(a.department) : tr('meeting.agent')}</small></span>
       </button>)}
       {meeting.count > present.length && present.length > 0 && <p className="meeting-fine">and {(meeting.count - present.length).toLocaleString()} more</p>}
     </div>
@@ -78,9 +79,9 @@ export function MeetingPeople({ client, meeting, onChanged, onAnswer, onClose, i
     {live && inviting && <InvitePicker client={client} initialScope={scope} busy={busy} onCancel={closePicker}
       onInvite={async (pick, what) => { if (await change('invite', pick, r => r.joined ? `Invited ${r.joined} ${what}` : 'They are already here')) closePicker(); }}/>}
     {live && <footer className="meeting-people-foot">
-      {done ? <span className="meeting-fine" role="status">{done.text}. <button type="button" className="link-button" disabled={busy} onClick={() => void undo()}>Undo</button></span>
-        : <span className="meeting-fine" role="status">{meeting.count.toLocaleString()} in the meeting</span>}
-      <button type="button" ref={inviteButton} aria-haspopup="dialog" aria-expanded={inviting} title="Invite everyone or departments. To invite one agent, ask the main agent in the chat." onClick={() => inviting ? closePicker() : setInviting(true)}><UiIcon name="users" size={14}/>Invite…</button>
+      {done ? <span className="meeting-fine" role="status">{done.text}. <button type="button" className="link-button" disabled={busy} onClick={() => void undo()}>{tr('meeting.undo')}</button></span>
+        : <span className="meeting-fine" role="status">{trn('meeting.inTheMeeting2', { count2: meeting.count.toLocaleString() })}</span>}
+      <button type="button" ref={inviteButton} aria-haspopup="dialog" aria-expanded={inviting} title={tr('meeting.inviteEveryoneOrDepartmentsTo')} onClick={() => inviting ? closePicker() : setInviting(true)}><UiIcon name="users" size={14}/>{tr('meeting.invite')}</button>
     </footer>}
     <ContextMenu menu={menu.menu} onClose={menu.close}/>
   </aside>;
@@ -101,15 +102,15 @@ export function MeetingProposals({ client, meeting, onChanged }: { client: Sessi
     } catch (e) { setError((e as Error).message); } finally { setBusy(null); }
   }
   if (!open.length && !added && !meeting.reviewReady) return null;
-  return <section className="meeting-proposals" aria-label="Proposed tasks">
-    <h3>Proposed tasks</h3>
-    {!open.length && <p className="meeting-fine">{added ? 'Every proposed task is on the board.' : 'The summary found no problem or decision to act on.'}</p>}
+  return <section className="meeting-proposals" aria-label={tr('meeting.proposedTasks')}>
+    <h3>{tr('meeting.proposedTasks')}</h3>
+    {!open.length && <p className="meeting-fine">{added ? tr('meeting.everyProposedTaskIsOn') : tr('meeting.theSummaryFoundNoProblem')}</p>}
     <div role="list">{open.map(d => <div key={d.id} role="listitem" className="meeting-proposal" title={d.description || undefined}>
-      <span><b dir="auto">{d.title}</b><small>{d.department ? <DepartmentBadge department={d.department}/> : 'No department'}{d.description ? <> · <span dir="auto">{d.description}</span></> : null}</small></span>
-      <button type="button" className="tool" disabled={!!busy} aria-label={`Add “${d.title}” to the board`} title={d.department ? `Add to the ${departmentLabel(d.department)} board` : 'Add to the company board'} onClick={() => void act(d.id, 'approve', d.title)}><UiIcon name="check" size={14}/></button>
-      <button type="button" className="tool" disabled={!!busy} aria-label={`Dismiss “${d.title}”`} title="Dismiss" onClick={() => void act(d.id, 'dismiss', d.title)}><UiIcon name="close" size={14}/></button>
+      <span><b dir="auto">{d.title}</b><small>{d.department ? <DepartmentBadge department={d.department}/> : tr('meeting.noDepartment')}{d.description ? <> · <span dir="auto">{d.description}</span></> : null}</small></span>
+      <button type="button" className="tool" disabled={!!busy} aria-label={tr('meeting.addToTheBoard', { title: String(d.title) })} title={d.department ? tr('meeting.addToTheBoard2', { departmentLabel: String(departmentLabel(d.department)) }) : tr('meeting.addToTheCompanyBoard')} onClick={() => void act(d.id, 'approve', d.title)}><UiIcon name="check" size={14}/></button>
+      <button type="button" className="tool" disabled={!!busy} aria-label={tr('meeting.dismiss', { title: String(d.title) })} title={tr('meeting.dismiss2')} onClick={() => void act(d.id, 'dismiss', d.title)}><UiIcon name="close" size={14}/></button>
     </div>)}</div>
-    {added > 0 && open.length > 0 && <p className="meeting-fine">{added.toLocaleString()} already on the board</p>}
+    {added > 0 && open.length > 0 && <p className="meeting-fine">{trn('meeting.alreadyOnTheBoard', { added2: added.toLocaleString() })}</p>}
     {note && <p className="meeting-fine" role="status">{note}</p>}
     {error && <p className="meeting-notice" role="alert">{error}</p>}
   </section>;
@@ -127,24 +128,24 @@ function InvitePicker({ client, initialScope, busy, onCancel, onInvite }: { clie
   const count = useMemo(() => departments.filter(d => scope === 'all' || chosen.has(d.name)).reduce((n, d) => n + (headsOnly ? d.heads : d.total), 0), [scope, departments, chosen, headsOnly]);
   const what = headsOnly ? (count === 1 ? 'head' : 'heads') : count === 1 ? 'agent' : 'agents';
   const shown = departments.filter(d => departmentLabel(d.name).toLowerCase().includes(filter.trim().toLowerCase()));
-  return <div className="meeting-invite-picker" role="dialog" aria-label="Invite to the meeting" onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel(); } }}>
-    <h3>Invite to the meeting</h3>
-    <div className="meeting-scope" role="radiogroup" aria-label="Who to invite">
+  return <div className="meeting-invite-picker" role="dialog" aria-label={tr('meeting.inviteToTheMeeting')} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel(); } }}>
+    <h3>{tr('meeting.inviteToTheMeeting')}</h3>
+    <div className="meeting-scope" role="radiogroup" aria-label={tr('meeting.whoToInvite')}>
       {([['all', 'Everyone'], ['departments', 'Departments']] as const).map(([value, text]) => <button key={value} type="button" role="radio" aria-checked={scope === value} onClick={() => setScope(value)}>{text}</button>)}
     </div>
     {scope === 'departments' && <>
-      {departments.length > 8 && <input className="meeting-people-find" aria-label="Find a department" placeholder="Find a department" value={filter} onChange={e => setFilter(e.target.value)} autoFocus/>}
+      {departments.length > 8 && <input className="meeting-people-find" aria-label={tr('meeting.findADepartment')} placeholder={tr('meeting.findADepartment')} value={filter} onChange={e => setFilter(e.target.value)} autoFocus/>}
       <div className="meeting-department-choices">{shown.map(d => { const off = headsOnly && !d.heads; return <label key={d.name} className="meeting-check" data-on={chosen.has(d.name) || undefined} data-off={off || undefined}>
         <input type="checkbox" disabled={off} checked={chosen.has(d.name)} onChange={() => setChosen(old => { const next = new Set(old); next.has(d.name) ? next.delete(d.name) : next.add(d.name); return next; })}/>
-        <span>{departmentLabel(d.name)}</span><small>{off ? 'no head' : headsOnly ? (heads[d.name] ? `head: ${heads[d.name]}` : `${d.heads} ${d.heads === 1 ? 'head' : 'heads'}`) : d.total.toLocaleString()}</small>
-      </label>; })}{!shown.length && <p className="meeting-fine">{departments.length ? 'No department matches.' : 'No departments yet.'}</p>}</div>
+        <span>{departmentLabel(d.name)}</span><small>{off ? tr('meeting.noHead') : headsOnly ? (heads[d.name] ? tr('meeting.headName', { name: String(heads[d.name]) }) : tr('meeting.headCount', { count: d.heads })) : d.total.toLocaleString()}</small>
+      </label>; })}{!shown.length && <p className="meeting-fine">{departments.length ? tr('meeting.noDepartmentMatches') : tr('meeting.noDepartmentsYet')}</p>}</div>
     </>}
-    <label className="meeting-check"><input type="checkbox" checked={headsOnly} onChange={e => setHeadsOnly(e.target.checked)}/><span>Only department heads</span></label>
+    <label className="meeting-check"><input type="checkbox" checked={headsOnly} onChange={e => setHeadsOnly(e.target.checked)}/><span>{tr('meeting.onlyDepartmentHeads')}</span></label>
     {error && <p className="meeting-notice" role="alert">{error}</p>}
     <div className="meeting-invite-actions">
-      <span className="meeting-fine">{selection && count ? `${count.toLocaleString()} ${what}` : 'Nobody chosen yet'}</span>
-      <button type="button" onClick={onCancel}>Cancel</button>
-      <button type="button" className="primary" disabled={busy || !selection || !count} title="Invitations do not start answers by themselves" onClick={() => selection && onInvite(selection, what)}>{count && selection ? `Invite ${count.toLocaleString()}` : 'Invite'}</button>
+      <span className="meeting-fine">{selection && count ? `${count.toLocaleString()} ${what}` : tr('meeting.nobodyChosenYet')}</span>
+      <button type="button" onClick={onCancel}>{tr('meeting.cancel')}</button>
+      <button type="button" className="primary" disabled={busy || !selection || !count} title={tr('meeting.invitationsDoNotStartAnswers')} onClick={() => selection && onInvite(selection, what)}>{count && selection ? tr('meeting.invite2', { count2: String(count.toLocaleString()) }) : tr('meeting.invite3')}</button>
     </div>
   </div>;
 }

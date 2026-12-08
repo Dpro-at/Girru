@@ -18,6 +18,7 @@ import { IconButton, Notice } from './desktop-ui';
 import { storeSwitches, useStoreP6, useStoreP9b } from './store-switches';
 import { PROJECT_FILES_NEEDS_PATH } from './project-files-contract.js';
 import { TRUST_WAITING_PATH } from './memory-trust-contract.js';
+import { tr as i18nTr } from './i18n';
 
 /** Everything that waits for a decision, by kind. */
 export type DecisionParts = Readonly<{ reviews: number; taskProblems: number; hiddenKeys: number; openQuestions: number; corrected: number }>;
@@ -149,7 +150,7 @@ export function MemoryDecisions({ client, active, focus, onOpenChat, onChanged }
   const toDecide = toDecideCount({ reviews: rs?.phase === 'ready' ? rs.items.length : 0, taskProblems: p6 && Array.isArray(fs?.problems) ? fs.problems.length : 0, hiddenKeys: hs?.drawers.length ?? 0 });
   const total = toDecide + (p9b && ts ? n(ts.waiting.questions) + n(ts.waiting.corrected) : 0);
   useEffect(() => { if (rs?.phase === 'ready') changed.current?.(); }, [total, rs?.phase]);
-  if (!k || !ds || !rs || !ts) return <section className="dk-mem" aria-label="Memory questions"><p className="dk-empty" role="status">Reading what waits for you…</p></section>;
+  if (!k || !ds || !rs || !ts) return <section className="dk-mem" aria-label={i18nTr('memory.memoryQuestions')}><p className="dk-empty" role="status">{i18nTr('memory.readingWhatWaitsForYou')}</p></section>;
   const { d, rv, tr, pf, hk } = k;
   const view = p9b ? ts.view : 'decide';
   const names = rs.agents;
@@ -159,19 +160,19 @@ export function MemoryDecisions({ client, active, focus, onOpenChat, onChanged }
     : <NeedsYou c={rv} mode={ds.needsMode} onOpenChat={onOpenChat} design={d} files={p6 ? pf : undefined} client={client} hidden={hk} projectName={dr => rv.projectName(dr)}/>;
   const inspector = view === 'corrected' ? <CorrectedInspector c={tr} names={names} onOpenChat={onOpenChat}/>
     : view === 'questions' ? <QuestionInspector c={tr} names={names} drawers={drawers}/> : null;
-  return <section className="dk-mem memory-decisions" aria-label="Memory questions" data-inspector={inspector ? 'open' : undefined}>
+  return <section className="dk-mem memory-decisions" aria-label={i18nTr('memory.memoryQuestions')} data-inspector={inspector ? 'open' : undefined}>
     <div className="dk-content">
       <header className="dk-toolbar">
-        <div className="dk-title"><h2>Memory questions</h2><span className="dk-sub">{rs.phase === 'ready' ? decisionsLine(total) : ''}</span></div>
+        <div className="dk-title"><h2>{i18nTr('memory.memoryQuestions')}</h2><span className="dk-sub">{rs.phase === 'ready' ? decisionsLine(total) : ''}</span></div>
         <span className="dk-toolbar-gap"/>
         {p9b && <NeedsViews c={tr} waiting={toDecide}/>}
-        {view === 'decide' && <IconButton icon={ds.needsMode === 'one' ? 'list' : 'inbox'} label={ds.needsMode === 'one' ? 'Show as a list' : 'One at a time'} onClick={() => d.setNeedsMode(ds.needsMode === 'one' ? 'list' : 'one')}/>}
-        {ds.undoDepth > 0 && <IconButton icon="undo" label="Undo" shortcut={isMac ? '⌘Z' : 'Ctrl+Z'} disabled={ds.busy} onClick={undo}/>}
-        <IconButton icon="refresh" label="Read again" onClick={() => { void rv.load(); void hk.load(); if (p6) void pf.loadProblems(); if (p9b) void tr.loadWaiting(); }}/>
+        {view === 'decide' && <IconButton icon={ds.needsMode === 'one' ? 'list' : 'inbox'} label={ds.needsMode === 'one' ? i18nTr('memory.showAsAList') : i18nTr('memory.oneAtATime')} onClick={() => d.setNeedsMode(ds.needsMode === 'one' ? 'list' : 'one')}/>}
+        {ds.undoDepth > 0 && <IconButton icon="undo" label={i18nTr('memory.undo')} shortcut={isMac ? '⌘Z' : 'Ctrl+Z'} disabled={ds.busy} onClick={undo}/>}
+        <IconButton icon="refresh" label={i18nTr('memory.readAgain')} onClick={() => { void rv.load(); void hk.load(); if (p6) void pf.loadProblems(); if (p9b) void tr.loadWaiting(); }}/>
       </header>
       <div className="dk-body">{content}</div>
     </div>
-    {inspector && <aside className="dk-inspector" aria-label="Details">{inspector}</aside>}
+    {inspector && <aside className="dk-inspector" aria-label={i18nTr('memory.details')}>{inspector}</aside>}
     <Notice toast={ds.toast} onUndo={undo} onDone={id => d.dismiss(id)}/>
   </section>;
 }

@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * The phone's terminal keys (phone boards P24–P26): what each key above the
  * phone's keyboard sends to the shell, and the rules the page keeps inside the
@@ -30,9 +31,9 @@ export interface PhoneKey { id: string; label: string; aria: string; send?: stri
 export const PHONE_KEYS: readonly PhoneKey[] = Object.freeze([
   { id: 'ctrl-c', label: '^C', aria: 'Stop (Control C)', send: '\x03', mono: true, strong: true },
   { id: 'ctrl-d', label: '^D', aria: 'Exit (Control D)', send: '\x04', mono: true, strong: true },
-  { id: 'esc', label: 'Esc', aria: 'Escape', send: '\x1b' },
-  { id: 'tab', label: 'Tab', aria: 'Tab', send: '\t' },
-  { id: 'ctrl', label: 'Ctrl', aria: 'Control: the next letter is sent with Control' },
+  { id: 'esc', get label() { return tr('phone-settings.esc'); }, aria: 'Escape', send: '\x1b' },
+  { id: 'tab', get label() { return tr('phone-settings.tab'); }, aria: 'Tab', send: '\t' },
+  { id: 'ctrl', get label() { return tr('phone-settings.ctrl'); }, aria: 'Control: the next letter is sent with Control' },
   { id: 'up', label: '↑', aria: 'Up', send: '\x1b[A' },
   { id: 'down', label: '↓', aria: 'Down', send: '\x1b[B' },
   { id: 'left', label: '←', aria: 'Left', send: '\x1b[D' },

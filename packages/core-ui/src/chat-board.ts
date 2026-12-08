@@ -3,6 +3,7 @@ import { chatCardsPath, validChatCard } from './chat-board-contract.js';
 import type { ChatCard, ChatProgress } from './chat-board-contract.js';
 import type { Priority } from './board';
 import type { SessionClient } from './session';
+import { tr } from './i18n';
 
 export type { ChatCard, ChatProgress } from './chat-board-contract.js';
 /** How often the open conversation reads its cards again while it has any. */
@@ -123,8 +124,8 @@ export function cardDraftFrom(turns: readonly { role: string; content: string }[
   const text = lastUser?.content.replace(/\r\n?/g, '\n').trim() ?? '';
   const firstLine = text.split('\n')[0].replace(/\s+/g, ' ').trim();
   return {
-    title: [...((title?.trim() || firstLine) ?? '')].slice(0, 120).join('') || 'Task from the chat',
-    description: text ? `From the chat:\n\n${[...text].slice(0, 2000).join('')}` : '',
+    title: [...((title?.trim() || firstLine) ?? '')].slice(0, 120).join('') || tr('chat.taskFromTheChat'),
+    description: text ? tr('chat.fromTheChat', { join: String([...text].slice(0, 2000).join('')) }) : '',
   };
 }
 

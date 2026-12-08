@@ -3,6 +3,7 @@ import type {SessionClient} from './session';
 import type {ComputerAttempt} from './computer-contract.js';
 import {useComputerOverview} from './ComputerDevices';
 import {UiIcon} from './ui-icons';
+import { tr } from './i18n';
 
 /** Remote work that is on its way or running, and work that waits for this computer's owner. */
 const ACTIVE = new Set(['queued', 'scheduled', 'accepted', 'running', 'cancel_requested', 'waiting_approval']);
@@ -19,9 +20,9 @@ export function ComputersFooterStatus({onOpen}: {onOpen: () => void}) {
   if (!devices.length) return null;
   const working = view.attempts.filter(a => ACTIVE.has(a.state) && a.state !== 'waiting_approval').length;
   const needs = view.attempts.filter(a => view.self && a.targetDevice === view.self.id && NEEDS.has(a.state)).length;
-  if (!online) return <button type="button" className="status-item" title="Can’t reach your other computers. Same Wi‑Fi still works; other tasks wait here and go when you are online." onClick={onOpen}><UiIcon name="wifi" size={13}/><span className="footer-label">Offline · tasks wait here</span></button>;
+  if (!online) return <button type="button" className="status-item" title={tr('computer.canTReachYourOther')} onClick={onOpen}><UiIcon name="wifi" size={13}/><span className="footer-label">{tr('computer.offlineTasksWaitHere')}</span></button>;
   const text = `${devices.length + 1} computers${working ? ` · ${working} working` : ''}`;
-  return <button type="button" className="status-item" title={needs ? `${text} · ${needs} need you` : text} aria-label={needs ? `${text}, ${needs} need you` : text} onClick={onOpen}>
+  return <button type="button" className="status-item" title={needs ? tr('computer.needYou', { text: String(text), needs: String(needs) }) : text} aria-label={needs ? tr('computer.needYou2', { text: String(text), needs: String(needs) }) : text} onClick={onOpen}>
     <UiIcon name="screen" size={13}/><span className="footer-label">{text}</span>{needs > 0 && <span className="dk-badge-pill">{needs}</span>}
   </button>;
 }
@@ -33,11 +34,11 @@ export function ComputerRunsRows({waiting, onOpen}: {waiting: boolean; onOpen: (
   const selfId = view.self?.id;
   const rows = view.attempts.filter(a => waiting ? selfId && a.targetDevice === selfId && NEEDS.has(a.state) : a.targetDevice !== selfId && ACTIVE.has(a.state)).slice(0, 20);
   if (!rows.length) return null;
-  return <section className="runs-computers" aria-label={waiting ? 'Tasks from your other computers' : 'On your other computers'}>
-    <p className="section-label">{waiting ? 'From your other computers' : 'On your other computers'}</p>
+  return <section className="runs-computers" aria-label={waiting ? tr('computer.tasksFromYourOtherComputers') : tr('computer.onYourOtherComputers')}>
+    <p className="section-label">{waiting ? tr('computer.fromYourOtherComputers') : tr('computer.onYourOtherComputers')}</p>
     {rows.map(a => <button key={a.attemptId} type="button" className="computer-task" onClick={onOpen}>
       <UiIcon name="screen" size={15}/>
-      <span className="computer-task-text"><b>{a.detail?.split('\n')[0]?.slice(0, 120) || 'Task'}</b><small>{waiting ? `From ${a.sourceName}` : a.targetName} · {a.statusLabel}</small></span>
+      <span className="computer-task-text"><b>{a.detail?.split('\n')[0]?.slice(0, 120) || tr('computer.task')}</b><small>{waiting ? tr('computer.from', { sourceName: String(a.sourceName) }) : a.targetName} · {a.statusLabel}</small></span>
     </button>)}
   </section>;
 }

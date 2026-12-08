@@ -7,6 +7,7 @@ import { ago, drawerName } from './memory-store';
 import { SafeFixDialog } from './MemoryDialogs';
 import type { CacheMetrics } from './memory-recall-contract.js';
 import { SLOW_MEMORY_MS, speedRows } from './reply-timings';
+import { tr, trn } from './i18n';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const scopeName = (x: string) => (x === 'default' ? 'default' : x === 'company' ? 'company' : x.startsWith('department:') ? `department ${x.slice(11)}` : drawerName(x));
@@ -17,15 +18,15 @@ export function SpeedCard({ m, title = 'Speed' }: { m: CacheMetrics | null; titl
   const bars: Array<[string, number | null]> = [['Context pack', rate(m?.recent.packHitRate ?? m?.process.caches.pack.hitRate)], ['Recall', rate(m?.process.caches.recall.hitRate)], ['Search by meaning', rate(m?.process.caches.embedding.hitRate)]];
   const sec = (ms: number | null | undefined) => (ms === null || ms === undefined ? '—' : `${(ms / 1000).toFixed(1)} s`);
   const chars = m?.recent.avgPackChars ?? m?.process.packChars.avg;
-  return <section className="mem-card mem-speed" aria-label="Cache and context">
-    <div className="mem-card-head"><h3>{title}</h3><span className="fine-print">{m?.recent.turns ? `last ${m.recent.turns} replies` : 'since start'}</span></div>
+  return <section className="mem-card mem-speed" aria-label={tr('memory-health.cacheAndContext')}>
+    <div className="mem-card-head"><h3>{title}</h3><span className="fine-print">{m?.recent.turns ? tr('memory-health.lastReplies', { turns: String(m.recent.turns) }) : tr('memory-health.sinceStart')}</span></div>
     {bars.map(([label, v]) => <div key={label} className="mem-speed-bar"><span>{label}</span><span className="mem-speed-track"><span style={{ inlineSize: `${v ?? 0}%` }} data-bar={label}/></span><span>{v === null ? '—' : `${v}%`}</span></div>)}
-    <span className="mem-line"><span>Pack size (average)</span><span>{chars ? `≈ ${(Math.round(chars / 400) / 10).toFixed(1)}k tokens` : '—'}</span></span>
-    <span className="mem-line"><span>First word p50 · p90</span><span>{sec(m?.recent.ttftMs.p50 ?? m?.process.ttftMs.p50)} · {sec(m?.recent.ttftMs.p90 ?? m?.process.ttftMs.p90)}</span></span>
-    <span className="mem-line"><span>Model context window</span><span>{m?.budget.numCtx ? `${Math.round(m.budget.numCtx / 1024)}k` : '—'}</span></span>
-    <span className="mem-line"><span>Summary budget</span><span>{m ? (m.budget.summaryTokens > 0 ? `${(m.budget.summaryTokens / 1000).toFixed(1)}k tokens` : 'off') : '—'}</span></span>
-    <span className="mem-line"><span>Model kept loaded</span><span>{m?.budget.keepAlive || '—'}</span></span>
-    <span className="fine-print">A cache entry is dropped when its scope changes; nothing to clear by hand.</span>
+    <span className="mem-line"><span>{tr('memory-health.packSizeAverage')}</span><span>{chars ? tr('memory-health.kTokens', { value2: String((Math.round(chars / 400) / 10).toFixed(1)) }) : '—'}</span></span>
+    <span className="mem-line"><span>{tr('memory-health.firstWordP50P90')}</span><span>{sec(m?.recent.ttftMs.p50 ?? m?.process.ttftMs.p50)} · {sec(m?.recent.ttftMs.p90 ?? m?.process.ttftMs.p90)}</span></span>
+    <span className="mem-line"><span>{tr('memory-health.modelContextWindow')}</span><span>{m?.budget.numCtx ? `${Math.round(m.budget.numCtx / 1024)}k` : '—'}</span></span>
+    <span className="mem-line"><span>{tr('memory-health.summaryBudget')}</span><span>{m ? (m.budget.summaryTokens > 0 ? tr('memory-health.kTokens2', { value2: String((m.budget.summaryTokens / 1000).toFixed(1)) }) : 'off') : '—'}</span></span>
+    <span className="mem-line"><span>{tr('memory-health.modelKeptLoaded')}</span><span>{m?.budget.keepAlive || '—'}</span></span>
+    <span className="fine-print">{tr('memory-health.aCacheEntryIsDropped')}</span>
   </section>;
 }
 
@@ -36,11 +37,11 @@ export function SpeedCard({ m, title = 'Speed' }: { m: CacheMetrics | null; titl
  */
 export function ReplySpeedCard({ m }: { m: CacheMetrics | null }) {
   const rows = speedRows(m?.speed);
-  return <section className="mem-card" aria-label="Reply speed" data-attention={m?.speed?.slow || undefined}>
-    <div className="mem-card-head"><h3>Reply speed</h3><span className="fine-print">{m?.speed?.replies ? `last ${m.speed.replies} replies` : ''}</span></div>
-    {rows ? rows.map(r => <span key={r.label} className="mem-line"><span>{r.label}</span><span>{r.value}</span></span>) : <p className="fine-print">No reply has times yet. Send a message in Chat.</p>}
-    {m?.speed?.slow && <p className="card-notice" role="status">Memory took more than {SLOW_MEMORY_MS / 1000} s on most replies.</p>}
-    <span className="fine-print">The slowest memory times are usually the first reply after Girru starts. Times only: nothing of the conversations is kept for this.</span>
+  return <section className="mem-card" aria-label={tr('memory-health.replySpeed')} data-attention={m?.speed?.slow || undefined}>
+    <div className="mem-card-head"><h3>{tr('memory-health.replySpeed')}</h3><span className="fine-print">{m?.speed?.replies ? tr('memory-health.lastReplies2', { replies: String(m.speed.replies) }) : ''}</span></div>
+    {rows ? rows.map(r => <span key={r.label} className="mem-line"><span>{r.label}</span><span>{r.value}</span></span>) : <p className="fine-print">{tr('memory-health.noReplyHasTimesYet')}</p>}
+    {m?.speed?.slow && <p className="card-notice" role="status">{trn('memory-health.memoryTookMoreThanS', { value: SLOW_MEMORY_MS / 1000 })}</p>}
+    <span className="fine-print">{tr('memory-health.theSlowestMemoryTimesAre')}</span>
   </section>;
 }
 
@@ -49,8 +50,8 @@ const TTL = [30, 60, 90, 180, 365];
 /** `part` shows only the health and backup half or only the rules half (Settings › Memory has a pane for each). */
 export function HealthView({ c, conflicts, onReview, onFiles, part }: { c: MemoryHealthController; conflicts: number | null; onReview: () => void; onFiles: () => void; part?: 'health' | 'rules' }) {
   const s = useSyncExternalStore(c.subscribe, c.getSnapshot, c.getSnapshot);
-  if (s.phase === 'error') return <p className="empty-note">{s.notice} <button type="button" className="link-button" onClick={() => void c.load()}>Try again</button></p>;
-  if (s.phase !== 'ready') return <p className="empty-note" role="status">Checking the memory…</p>;
+  if (s.phase === 'error') return <p className="empty-note">{s.notice} <button type="button" className="link-button" onClick={() => void c.load()}>{tr('memory-health.tryAgain')}</button></p>;
+  if (s.phase !== 'ready') return <p className="empty-note" role="status">{tr('memory-health.checkingTheMemory')}</p>;
   const r = s.report; const m = s.metrics; const rd = s.retentionDraft; const id = s.importDraft;
   const fixTotal = c.count(c.fixable());
   return <div className="mem-health">
@@ -58,43 +59,43 @@ export function HealthView({ c, conflicts, onReview, onFiles, part }: { c: Memor
     {s.result && <p className="memory-status" role="status">{s.result}</p>}
     <SafeFixDialog c={c}/>
     <div className="mem-health-grid">
-      {part !== 'rules' && <section className="mem-card" aria-label="Health check">
-        <div className="mem-card-head"><h3>Health check</h3><span className="fine-print">{r ? `checked ${ago(r.checkedAt) === 'now' ? 'just now' : `${ago(r.checkedAt)} ago`} · ${r.total} memories` : 'not checked'}</span></div>
+      {part !== 'rules' && <section className="mem-card" aria-label={tr('memory-health.healthCheck')}>
+        <div className="mem-card-head"><h3>{tr('memory-health.healthCheck')}</h3><span className="fine-print">{r ? tr('memory-health.checkedMemories', { value: String(ago(r.checkedAt) === 'now' ? 'just now' : `${ago(r.checkedAt)} ago`), total: String(r.total) }) : tr('memory-health.notChecked')}</span></div>
         {CHECKS.map(ch => { const n = c.count(ch.kinds);
-          return <div key={ch.label} className="mem-check"><span className="mem-dot" data-health={n ? 'attention' : 'ok'}/><span className="mem-check-label">{ch.label}<small className="fine-print"><span title={ch.kinds.includes('embedding-missing') && r?.embeddingModel ? `Indexed with ${r.embeddingModel}` : undefined}>{ch.note}</span></small></span><span className="mem-check-count">{n}</span></div>; })}
-        <div className="mem-check"><span className="mem-dot" data-health={conflicts ? 'problem' : 'ok'}/><span className="mem-check-label">Open conflicts<small className="fine-print">waiting in Review</small></span><button type="button" className="link-button mem-check-count" onClick={onReview}>{conflicts ?? '…'}</button></div>
+          return <div key={ch.label} className="mem-check"><span className="mem-dot" data-health={n ? 'attention' : 'ok'}/><span className="mem-check-label">{ch.label}<small className="fine-print"><span title={ch.kinds.includes('embedding-missing') && r?.embeddingModel ? tr('memory-health.indexedWith', { embeddingModel: String(r.embeddingModel) }) : undefined}>{ch.note}</span></small></span><span className="mem-check-count">{n}</span></div>; })}
+        <div className="mem-check"><span className="mem-dot" data-health={conflicts ? 'problem' : 'ok'}/><span className="mem-check-label">{trn('memory-health.openConflicts', { small: <small className="fine-print">{tr('memory-health.waitingInReview')}</small> })}</span><button type="button" className="link-button mem-check-count" onClick={onReview}>{conflicts ?? '…'}</button></div>
         {!s.fixing && <div className="actions mem-push-down">
-          <button type="button" disabled={s.busy} onClick={() => void c.check()}>Check again</button>
-          <button type="button" className="primary" disabled={s.busy || !fixTotal} onClick={() => c.startFix()}>Review safe fixes ({fixTotal})…</button>
+          <button type="button" disabled={s.busy} onClick={() => void c.check()}>{tr('memory-health.checkAgain')}</button>
+          <button type="button" className="primary" disabled={s.busy || !fixTotal} onClick={() => c.startFix()}>{trn('memory-health.reviewSafeFixes', { fixTotal: fixTotal })}</button>
         </div>}
-        {s.fixed && <p className="fine-print" role="status">Fixed {Object.values(s.fixed.fixed).reduce((a, b) => a + b, 0)}{s.fixed.skipped.length ? `; ${s.fixed.skipped.length} skipped (changed meanwhile)` : ''}.</p>}
-        <span className="fine-print">Nothing changes until you confirm each fix.</span>
+        {s.fixed && <p className="fine-print" role="status">{trn('memory-health.fixed', { reduce: Object.values(s.fixed.fixed).reduce((a, b) => a + b, 0) })}{s.fixed.skipped.length ? tr('memory-health.skippedChangedMeanwhile', { length: String(s.fixed.skipped.length) }) : ''}.</p>}
+        <span className="fine-print">{tr('memory-health.nothingChangesUntilYouConfirm')}</span>
       </section>}
-      {part !== 'health' && <section className="mem-card" aria-label="Rules">
-        <div className="mem-card-head"><h3>Rules</h3><span className="fine-print">{s.rules ? (s.rules.scope === 'company' ? 'for the whole company' : `for ${scopeName(s.rules.scope)}`) : ''}</span></div>
+      {part !== 'health' && <section className="mem-card" aria-label={tr('memory-health.rules')}>
+        <div className="mem-card-head"><h3>{tr('memory-health.rules')}</h3><span className="fine-print">{s.rules ? (s.rules.scope === 'company' ? tr('memory-health.forTheWholeCompany') : tr('memory-health.forScope', { scope: String(scopeName(s.rules.scope)) })) : ''}</span></div>
         {s.rules && s.rulesDraft ? <RuleFields c={c} d={s.rulesDraft} from={s.rules.effective.from} company={s.rules.scope === 'company'}/> : <>
-          <div className="mem-rule"><span>Routine facts</span><span className="fine-print">Saved automatically</span></div>
-          <div className="mem-rule"><span>Important facts (family, money, health)</span><span className="fine-print">Ask me first (Review)</span></div>
-          <div className="mem-rule"><span>When a new fact contradicts an old one</span><span className="fine-print">Ask me (Review: keep new / old / both)</span></div>
+          <div className="mem-rule"><span>{tr('memory-health.routineFacts')}</span><span className="fine-print">{tr('memory-health.savedAutomatically')}</span></div>
+          <div className="mem-rule"><span>{tr('memory-health.importantFactsFamilyMoneyHealth')}</span><span className="fine-print">{tr('memory-health.askMeFirstReview')}</span></div>
+          <div className="mem-rule"><span>{tr('memory-health.whenANewFactContradicts')}</span><span className="fine-print">{tr('memory-health.askMeReviewKeepNew')}</span></div>
         </>}
         {rd && <>
-          <label className="check mem-rule"><input type="checkbox" checked={rd.enabled} onChange={e => c.editRetention({ enabled: e.target.checked })}/>Apply the keeping rules below</label>
-          <label className="mem-rule-field">Keep task notes<select value={rd.taskTtlDays} onChange={e => c.editRetention({ taskTtlDays: Number(e.target.value) })}>{[...new Set([...TTL, rd.taskTtlDays])].sort((a, b) => a - b).map(d => <option key={d} value={d}>{d} days, then forget</option>)}</select></label>
-          <label className="mem-rule-field">Summarise lessons older than<select value={rd.experienceAfterDays} onChange={e => c.editRetention({ experienceAfterDays: Number(e.target.value) })}>{[...new Set([...TTL, rd.experienceAfterDays])].sort((a, b) => a - b).map(d => <option key={d} value={d}>{d} days</option>)}</select></label>
+          <label className="check mem-rule"><input type="checkbox" checked={rd.enabled} onChange={e => c.editRetention({ enabled: e.target.checked })}/>{tr('memory-health.applyTheKeepingRulesBelow')}</label>
+          <label className="mem-rule-field">{tr('memory-health.keepTaskNotes')}<select value={rd.taskTtlDays} onChange={e => c.editRetention({ taskTtlDays: Number(e.target.value) })}>{[...new Set([...TTL, rd.taskTtlDays])].sort((a, b) => a - b).map(d => <option key={d} value={d}>{trn('memory-health.daysThenForget', { d: d })}</option>)}</select></label>
+          <label className="mem-rule-field">{tr('memory-health.summariseLessonsOlderThan')}<select value={rd.experienceAfterDays} onChange={e => c.editRetention({ experienceAfterDays: Number(e.target.value) })}>{[...new Set([...TTL, rd.experienceAfterDays])].sort((a, b) => a - b).map(d => <option key={d} value={d}>{d} days</option>)}</select></label>
         </>}
-        {id && part !== 'rules' && <label className="mem-rule-field">Import from other agents<select value={id.enabled ? id.intervalMinutes : 0} onChange={e => { const v = Number(e.target.value); c.editImport(v ? { enabled: true, intervalMinutes: v as 15 | 30 | 60 } : { enabled: false }); }}>
-          <option value={0}>Off</option><option value={15}>Every 15 minutes</option><option value={30}>Every 30 minutes</option><option value={60}>Every 60 minutes</option></select></label>}
-        {!(s.rules?.scope === 'company') && <div className="mem-rule"><span>Weekly summary</span><span className="fine-print">Built each week (read it on Home)</span></div>}
-        <div className="actions"><button type="button" className="primary" disabled={s.busy || !c.rulesChanged()} onClick={() => void c.saveRules()}>Save rules</button></div>
-        <span className="mem-secret-note">Secrets are never saved to memory: they go to the key store.</span>
+        {id && part !== 'rules' && <label className="mem-rule-field">{tr('memory-health.importFromOtherAgents')}<select value={id.enabled ? id.intervalMinutes : 0} onChange={e => { const v = Number(e.target.value); c.editImport(v ? { enabled: true, intervalMinutes: v as 15 | 30 | 60 } : { enabled: false }); }}>
+          <option value={0}>{tr('memory-health.off')}</option><option value={15}>{tr('memory-health.every15Minutes')}</option><option value={30}>{tr('memory-health.every30Minutes')}</option><option value={60}>{tr('memory-health.every60Minutes')}</option></select></label>}
+        {!(s.rules?.scope === 'company') && <div className="mem-rule"><span>{tr('memory-health.weeklySummary')}</span><span className="fine-print">{tr('memory-health.builtEachWeekReadIt')}</span></div>}
+        <div className="actions"><button type="button" className="primary" disabled={s.busy || !c.rulesChanged()} onClick={() => void c.saveRules()}>{tr('memory-health.saveRules')}</button></div>
+        <span className="mem-secret-note">{tr('memory-health.secretsAreNeverSavedTo')}</span>
       </section>}
       {part !== 'rules' && <div className="mem-col">
         <ReplySpeedCard m={m}/>
         <SpeedCard m={m}/>
-        <section className="mem-card" aria-label="Backup">
-          <h3>Backup and export</h3>
-          <p>Readable files per drawer, kept in sync. Edits come back as reviews.</p>
-          <div className="actions"><button type="button" disabled={s.busy} onClick={() => void download(c)}>Export all memory</button><button type="button" onClick={onFiles}>Open as files</button></div>
+        <section className="mem-card" aria-label={tr('memory-health.backup')}>
+          <h3>{tr('memory-health.backupAndExport')}</h3>
+          <p>{tr('memory-health.readableFilesPerDrawerKept')}</p>
+          <div className="actions"><button type="button" disabled={s.busy} onClick={() => void download(c)}>{tr('memory-health.exportAllMemory')}</button><button type="button" onClick={onFiles}>{tr('memory-health.openAsFiles')}</button></div>
         </section>
       </div>}
     </div>
@@ -111,15 +112,15 @@ async function download(c: MemoryHealthController) {
 
 /** The scope's review rules: its own value or "as <parent>" (inherit); the weekly summary time for the company. */
 function RuleFields({ c, d, from, company }: { c: MemoryHealthController; d: RulesDraft; from: Record<'routine' | 'important' | 'contradiction', string>; company: boolean }) {
-  const inherit = (k: 'routine' | 'important' | 'contradiction') => <option value="inherit">{company ? 'Default' : `As ${scopeName(from[k] === 'default' ? 'company' : from[k])}`}</option>;
+  const inherit = (k: 'routine' | 'important' | 'contradiction') => <option value="inherit">{company ? tr('memory-health.default') : tr('memory-health.as', { scopeName: String(scopeName(from[k] === 'default' ? 'company' : from[k])) })}</option>;
   return <>
-    <label className="mem-rule-field">Routine facts<select value={d.routine} onChange={e => c.editScopeRules({ routine: e.target.value as RulesDraft['routine'] })}>{inherit('routine')}<option value="save">Save automatically</option><option value="ask">Ask me first (Review)</option></select></label>
-    <label className="mem-rule-field">Important facts (family, money, health)<select value={d.important} onChange={e => c.editScopeRules({ important: e.target.value as RulesDraft['important'] })}>{inherit('important')}<option value="ask">Ask me first (Review)</option><option value="save">Save automatically</option></select></label>
-    <label className="mem-rule-field">When a new fact contradicts an old one<select value={d.contradiction} onChange={e => c.editScopeRules({ contradiction: e.target.value as RulesDraft['contradiction'] })}>{inherit('contradiction')}<option value="ask">Ask me (keep new / old / both)</option><option value="keep_new">Keep the new one</option><option value="keep_both">Keep both</option></select></label>
-    {company && <label className="mem-rule-field">Weekly summary<span className="mem-rule-pair">
-      <select aria-label="Weekly summary day" value={d.weeklyDay} onChange={e => c.editScopeRules({ weeklyDay: Number(e.target.value) })}>{DAYS.map((x, i) => <option key={x} value={i}>{x}</option>)}</select>
-      <select aria-label="Weekly summary hour" value={d.weeklyHour} onChange={e => c.editScopeRules({ weeklyHour: Number(e.target.value) })}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}</select>
+    <label className="mem-rule-field">{tr('memory-health.routineFacts')}<select value={d.routine} onChange={e => c.editScopeRules({ routine: e.target.value as RulesDraft['routine'] })}>{inherit('routine')}<option value="save">{tr('memory-health.saveAutomatically')}</option><option value="ask">{tr('memory-health.askMeFirstReview')}</option></select></label>
+    <label className="mem-rule-field">{tr('memory-health.importantFactsFamilyMoneyHealth')}<select value={d.important} onChange={e => c.editScopeRules({ important: e.target.value as RulesDraft['important'] })}>{inherit('important')}<option value="ask">{tr('memory-health.askMeFirstReview')}</option><option value="save">{tr('memory-health.saveAutomatically')}</option></select></label>
+    <label className="mem-rule-field">{tr('memory-health.whenANewFactContradicts')}<select value={d.contradiction} onChange={e => c.editScopeRules({ contradiction: e.target.value as RulesDraft['contradiction'] })}>{inherit('contradiction')}<option value="ask">{tr('memory-health.askMeKeepNewOld')}</option><option value="keep_new">{tr('memory-health.keepTheNewOne')}</option><option value="keep_both">{tr('memory-health.keepBoth')}</option></select></label>
+    {company && <label className="mem-rule-field">{tr('memory-health.weeklySummary')}<span className="mem-rule-pair">
+      <select aria-label={tr('memory-health.weeklySummaryDay')} value={d.weeklyDay} onChange={e => c.editScopeRules({ weeklyDay: Number(e.target.value) })}>{DAYS.map((x, i) => <option key={x} value={i}>{x}</option>)}</select>
+      <select aria-label={tr('memory-health.weeklySummaryHour')} value={d.weeklyHour} onChange={e => c.editScopeRules({ weeklyHour: Number(e.target.value) })}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}</select>
     </span></label>}
-    <span className="fine-print">Credentials, outside senders, permissions and overwrites always wait for you, whatever the rules say.</span>
+    <span className="fine-print">{tr('memory-health.credentialsOutsideSendersPermissionsAnd')}</span>
   </>;
 }

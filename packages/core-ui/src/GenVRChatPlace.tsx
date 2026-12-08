@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { UiIcon } from './ui-icons';
 import { GENVR_AGENTS, GENVR_PATH } from './genvr-contract.js';
 import type { SessionClient } from './session';
+import { tr } from './i18n';
 
 /** GV1e: Girru Chat shows the GenVR place behind a world's chat under Places, with Open in Studio. */
 export const OPEN_GENVR_EVENT = 'girru:open-genvr';
@@ -32,6 +33,6 @@ export function GenVRChatPlace({ client, chatProjectId, projectName }: { client:
   return <div className="details-row">
     <span className="details-icon"><UiIcon name="globe" size={13}/></span>
     <span className="pop-text"><b dir="auto" title={world.title}>{world.title}</b><small>{sub}</small></span>
-    <button type="button" className="link-button" title="Open this place in the Studio" onClick={open}>Open in Studio</button>
+    <button type="button" className="link-button" title={tr('genvr.openThisPlaceInThe')} onClick={open}>{tr('genvr.openInStudio')}</button>
   </div>;
 }

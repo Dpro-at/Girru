@@ -8,6 +8,7 @@ import {StoreIcon} from './StoreView';
 import type {MenuItem} from './desktop-ui';
 import {storeSetupPath,storeSetupAddPath,storeSetupRemovePath,storeSetupJobPath} from './apps-contract.js';
 import type {StoreData,StoreItem,SetupPage as SetupState,SetupJob,SetupChange,SetupPartView} from './apps-contract.js';
+import { tr, trn } from './i18n';
 
 /**
  * Setups (SETUPS-01, boards SU1–SU5): ready companies from the Store. The place is a grid of
@@ -43,12 +44,12 @@ function Banner({sha,alt,useMedia,tall=false}:{sha:string|undefined;alt:string;u
 /** SU1: one quiet line, then a cover card per Setup. */
 export function SetupsPlace({data,useMedia,onOpen,onMenu}:{data:StoreData;useMedia:SetupsProps['useMedia'];onOpen:(x:StoreItem)=>void;onMenu:(x:StoreItem)=>(e:ReactMouseEvent)=>void}){
  const setups=data.items.filter(x=>x.kind==='setup');
- if(!setups.length)return <div className="st-calm st-setups"><UiIcon name="briefcase" size={22}/><strong>No Setups in the store yet</strong><p>A Setup is a ready company in one step: the team, its skills, the apps and the regular work.</p></div>;
+ if(!setups.length)return <div className="st-calm st-setups"><UiIcon name="briefcase" size={22}/><strong>{tr('store.noSetupsInTheStore')}</strong><p>{tr('store.aSetupIsAReady')}</p></div>;
  return <div className="st-setups-place">
-  <p className="st-setups-explain"><UiIcon name="briefcase" size={16}/>A Setup gives you a ready company in one step: the team, its skills, the apps and the regular work. Add one, then change anything.</p>
+  <p className="st-setups-explain"><UiIcon name="briefcase" size={16}/>{tr('store.aSetupGivesYouA')}</p>
   <div className="st-cards" data-cover>{setups.map(x=><button key={x.id} type="button" className="st-card st-cover-card" onClick={()=>onOpen(x)} onContextMenu={onMenu(x)} title={x.name}>
    <span className="st-cover"><Banner sha={coverSha(x)} alt={x.images[0]?.alt??''} useMedia={useMedia} tall/></span>
-   <span className="st-card-text"><strong>{x.name}</strong><small>{x.summary}</small><span className="st-chips"><span className="st-chip" data-tone="girru">Made by Girru</span>{x.state==='installed'?<span className="st-chip" data-tone="ok"><UiIcon name="check" size={11}/>Added</span>:<span className="st-chip">Free</span>}</span></span>
+   <span className="st-card-text"><strong>{x.name}</strong><small>{x.summary}</small><span className="st-chips"><span className="st-chip" data-tone="girru">{tr('store.madeByGirru')}</span>{x.state==='installed'?<span className="st-chip" data-tone="ok"><UiIcon name="check" size={11}/>{tr('store.added')}</span>:<span className="st-chip">{tr('store.free')}</span>}</span></span>
   </button>)}</div>
  </div>;
 }
@@ -77,8 +78,8 @@ export function SetupPage({client,data,useMedia,item,onChanged,onOpenAgent,onOpe
   setBusy(true);setProblem('');
   try{const r=(await client.request({method:'POST',path:storeSetupAddPath(id),body:{hash:item.hash,company:company.trim(),offer:offer.trim(),startWork:start}} as never)).body as SetupChange;
    if('ok' in r&&r.job){setSheet(false);void follow(r.job);}
-   else{setProblem(('message' in r&&r.message)||'It could not be added.');if('code' in r&&r.code==='changed')onChanged();}
-  }catch{setProblem('It could not be added. Try again.');}finally{setBusy(false);}
+   else{setProblem(('message' in r&&r.message)||tr('store.itCouldNotBeAdded'));if('code' in r&&r.code==='changed')onChanged();}
+  }catch{setProblem(tr('store.itCouldNotBeAdded2'));}finally{setBusy(false);}
  }
  async function remove(){
   setBusy(true);
@@ -98,52 +99,52 @@ export function SetupPage({client,data,useMedia,item,onChanged,onOpenAgent,onOpe
   const lead=p.kind==='agent'?<Face sha={member?.portrait??null} name={p.name} useMedia={useMedia}/>:app?<StoreIcon item={app} size={28}/>:<span className="st-part-icon"><UiIcon name={p.kind==='task'?'clock':p.kind==='note'?'note':'puzzle'} size={15}/></span>;
   const open=p.state==='gone'||p.state==='had'?undefined:p.kind==='agent'?()=>onOpenAgent(p.ref):p.kind==='task'&&p.board?()=>onOpenCard(p.board!,p.ref):undefined;
   const chip=p.kind==='task'&&p.state==='as-added'?(p.on?['On','ok']:['Paused',undefined]):PART_CHIP[p.state];
-  return <li key={p.kind+p.key}><button type="button" className="st-part" disabled={!open} onClick={open}>{lead}<span><strong>{p.name}</strong><small>{p.sub||(p.kind==='agent'?'Added by this Setup':'')}</small></span><span className="st-chip" data-tone={chip[1]}>{chip[0]}</span></button></li>;
+  return <li key={p.kind+p.key}><button type="button" className="st-part" disabled={!open} onClick={open}>{lead}<span><strong>{p.name}</strong><small>{p.sub||(p.kind==='agent'?tr('store.addedByThisSetup'):'')}</small></span><span className="st-chip" data-tone={chip[1]}>{chip[0]}</span></button></li>;
  };
- const more=(e:ReactMouseEvent)=>onMenu(e,[{label:'Open the team in Agents',icon:'users',run:onOpenAgents},...(state?.parts.find(p=>p.kind==='task'&&p.state!=='gone')?[{label:'Open the regular work in Board',icon:'board',run:()=>{const t=state!.parts.find(p=>p.kind==='task'&&p.state!=='gone')!;onOpenCard(t.board??'',t.ref);}} as MenuItem]:[]),'sep',{label:'Remove the Setup…',icon:'trash',danger:true,run:()=>setRemoving(true)} as MenuItem]);
+ const more=(e:ReactMouseEvent)=>onMenu(e,[{label:tr('store.openTheTeamInAgents'),icon:'users',run:onOpenAgents},...(state?.parts.find(p=>p.kind==='task'&&p.state!=='gone')?[{label:tr('store.openTheRegularWorkIn'),icon:'board',run:()=>{const t=state!.parts.find(p=>p.kind==='task'&&p.state!=='gone')!;onOpenCard(t.board??'',t.ref);}} as MenuItem]:[]),'sep',{label:tr('store.removeTheSetup'),icon:'trash',danger:true,run:()=>setRemoving(true)} as MenuItem]);
  const keep=state?.parts.filter(p=>p.state==='changed')??[],go=state?.parts.filter(p=>p.state==='as-added')??[];
  return <article className="st-setup" aria-label={item.name}>
   {!added&&<Banner sha={bannerSha(item)} alt={item.images.find(i=>i.role==='screenshot')?.alt??''} useMedia={useMedia}/>}
-  <header className="st-setup-head"><Tile item={item} size={52}/><div><h3>{item.name}</h3>{added&&state?.company?<span className="st-chip" data-tone="ok"><UiIcon name="check" size={11}/>Added · {state.company}</span>:<p>{item.summary}</p>}</div>
-   <span className="st-setup-actions">{added?<><button type="button" className="primary" onClick={onOpenAgents}>Open the team</button><IconButton icon="more" label="More" onClick={more}/></>
-    :state?.state==='adding'||job&&!job.done?<span className="st-chip">Adding…</span>
-    :<><span className="st-setup-price">Free · Made by Girru</span><button type="button" className="primary" onClick={()=>{setProblem('');setSheet(true);}}>Add…</button></>}</span></header>
-  {job&&<section className="st-setup-progress" role="status" aria-label={`Adding ${item.name}`}>
-   {job.done?(job.done.ok?<div className="st-setup-ready"><strong><UiIcon name="check" size={16}/>{state?.company||item.name} is ready</strong>
+  <header className="st-setup-head"><Tile item={item} size={52}/><div><h3>{item.name}</h3>{added&&state?.company?<span className="st-chip" data-tone="ok"><UiIcon name="check" size={11}/>{trn('store.added2', { company: state.company })}</span>:<p>{item.summary}</p>}</div>
+   <span className="st-setup-actions">{added?<><button type="button" className="primary" onClick={onOpenAgents}>{tr('store.openTheTeam')}</button><IconButton icon="more" label={tr('store.more')} onClick={more}/></>
+    :state?.state==='adding'||job&&!job.done?<span className="st-chip">{tr('store.adding')}</span>
+    :<><span className="st-setup-price">{tr('store.freeMadeByGirru')}</span><button type="button" className="primary" onClick={()=>{setProblem('');setSheet(true);}}>{tr('store.add')}</button></>}</span></header>
+  {job&&<section className="st-setup-progress" role="status" aria-label={tr('store.adding2', { name: String(item.name) })}>
+   {job.done?(job.done.ok?<div className="st-setup-ready"><strong><UiIcon name="check" size={16}/>{state?.company||item.name} {tr('store.isReady')}</strong>
      <span className="st-faces">{setup.team.map(m=><Face key={m.id} sha={m.portrait} name={m.name} useMedia={useMedia} size={30}/>)}</span>
-     {setup.needs.length>0&&<><p>One thing is left for you:</p><ul className="st-needs">{setup.needs.map(x=><li key={x}><UiIcon name="link" size={14}/>{x}</li>)}</ul></>}
-     {job.done.restart==='manual'&&<p className="st-help">Start Girru again to finish adding the apps.</p>}
-     <span className="st-setup-ready-actions"><button type="button" onClick={()=>setJob(null)}>Later</button><button type="button" className="primary" onClick={()=>{setJob(null);onOpenAgents();}}>Meet your team</button></span></div>
-    :<div className="st-setup-ready" data-failed><strong><UiIcon name="alert" size={16}/>{item.name} was not added</strong><p>{job.done.message}</p><span className="st-setup-ready-actions"><button type="button" onClick={()=>setJob(null)}>Close</button><button type="button" className="primary" onClick={()=>{setJob(null);setSheet(true);}}>Try again</button></span></div>)
-   :<ul>{STEPS.map(([k,label],i)=>{const at=STEPS.findIndex(([s])=>s===job.step);return <li key={k} data-state={i<at?'done':i===at?'now':'wait'}><UiIcon name={i<at?'check':i===at?'refresh':'clock'} size={13}/>{label}</li>;})}<li className="st-help">If something fails, Girru takes back everything it added.</li></ul>}
+     {setup.needs.length>0&&<><p>{tr('store.oneThingIsLeftFor')}</p><ul className="st-needs">{setup.needs.map(x=><li key={x}><UiIcon name="link" size={14}/>{x}</li>)}</ul></>}
+     {job.done.restart==='manual'&&<p className="st-help">{tr('store.startGirruAgainToFinish')}</p>}
+     <span className="st-setup-ready-actions"><button type="button" onClick={()=>setJob(null)}>{tr('store.later')}</button><button type="button" className="primary" onClick={()=>{setJob(null);onOpenAgents();}}>{tr('store.meetYourTeam')}</button></span></div>
+    :<div className="st-setup-ready" data-failed><strong><UiIcon name="alert" size={16}/>{trn('store.wasNotAdded', { name: item.name })}</strong><p>{job.done.message}</p><span className="st-setup-ready-actions"><button type="button" onClick={()=>setJob(null)}>{tr('store.close')}</button><button type="button" className="primary" onClick={()=>{setJob(null);setSheet(true);}}>{tr('store.tryAgain')}</button></span></div>)
+   :<ul>{STEPS.map(([k,label],i)=>{const at=STEPS.findIndex(([s])=>s===job.step);return <li key={k} data-state={i<at?'done':i===at?'now':'wait'}><UiIcon name={i<at?'check':i===at?'refresh':'clock'} size={13}/>{label}</li>;})}<li className="st-help">{tr('store.ifSomethingFailsGirruTakes')}</li></ul>}
   </section>}
   <div className="st-setup-body"><div>
-   {added?<section><h4>What it added <small>open a person or a task where it lives</small></h4><ul className="st-parts">{state!.parts.map(partRow)}</ul></section>
-   :<><section><h4>Your team <small>{setup.team.length} agents, each with its own specialty</small></h4><ul className="st-parts">{setup.team.map(m=><li key={m.id}><div className="st-part"><Face sha={m.portrait} name={m.name} useMedia={useMedia}/><span><strong>{m.name} — {m.role}</strong><small>Specialty: {nameOf(data,'specialty',m.specialty)?.name??m.specialty} · {m.job}</small></span></div></li>)}</ul></section>
-    <section><h4>Regular work <small>you can pause or change each one</small></h4><ul className="st-parts">{setup.work.map(w=><li key={w.id}><div className="st-part"><span className="st-part-icon"><UiIcon name="clock" size={15}/></span><span><strong>{w.title}</strong><small>{whenWords(w.when)} · {setup.team.find(m=>m.id===w.by)?.name}</small></span></div></li>)}</ul></section></>}
+   {added?<section><h4>{trn('store.whatItAdded', { small: <small>{tr('store.openAPersonOrA')}</small> })}</h4><ul className="st-parts">{state!.parts.map(partRow)}</ul></section>
+   :<><section><h4>{trn('store.yourTeam', { small: <small>{trn('store.agentsEachWithItsOwn', { length: setup.team.length })}</small> })}</h4><ul className="st-parts">{setup.team.map(m=><li key={m.id}><div className="st-part"><Face sha={m.portrait} name={m.name} useMedia={useMedia}/><span><strong>{m.name} — {m.role}</strong><small>{tr('store.specialty')} {nameOf(data,'specialty',m.specialty)?.name??m.specialty} · {m.job}</small></span></div></li>)}</ul></section>
+    <section><h4>{trn('store.regularWork', { small: <small>{tr('store.youCanPauseOrChange')}</small> })}</h4><ul className="st-parts">{setup.work.map(w=><li key={w.id}><div className="st-part"><span className="st-part-icon"><UiIcon name="clock" size={15}/></span><span><strong>{w.title}</strong><small>{whenWords(w.when)} · {setup.team.find(m=>m.id===w.by)?.name}</small></span></div></li>)}</ul></section></>}
   </div><aside>
-   {!added&&<><section><h4>Apps</h4><ul className="st-parts">{apps.map(a=><li key={a.id}><div className="st-part">{a.item?<StoreIcon item={a.item} size={28}/>:<span className="st-part-icon"><UiIcon name="puzzle" size={15}/></span>}<span><strong>{a.item?.name??a.id}</strong><small>{a.item?.summary}</small></span>{a.item&&a.item.state!=='available'?<span className="st-chip" data-tone="ok"><UiIcon name="check" size={11}/>Installed</span>:<span className="st-chip">Will be added</span>}</div></li>)}</ul></section>
-    <section><h4>Skills they get</h4><p className="st-skill-chips">{skills.map(s=><span key={s} className="st-chip">{s}</span>)}</p></section></>}
-   {setup.needs.length>0&&<section><h4>Needs you</h4><ul className="st-needs">{setup.needs.map(x=><li key={x}><UiIcon name="link" size={14}/>{x}</li>)}</ul></section>}
-   {added&&state?.addedAt&&<p className="st-help">Added on {new Date(state.addedAt.replace(' ','T')+(state.addedAt.includes('Z')?'':'Z')).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'})}. Change anything where it lives: your agents in Agents, the regular work in Board.</p>}
+   {!added&&<><section><h4>{tr('store.apps')}</h4><ul className="st-parts">{apps.map(a=><li key={a.id}><div className="st-part">{a.item?<StoreIcon item={a.item} size={28}/>:<span className="st-part-icon"><UiIcon name="puzzle" size={15}/></span>}<span><strong>{a.item?.name??a.id}</strong><small>{a.item?.summary}</small></span>{a.item&&a.item.state!=='available'?<span className="st-chip" data-tone="ok"><UiIcon name="check" size={11}/>{tr('store.installed')}</span>:<span className="st-chip">{tr('store.willBeAdded')}</span>}</div></li>)}</ul></section>
+    <section><h4>{tr('store.skillsTheyGet')}</h4><p className="st-skill-chips">{skills.map(s=><span key={s} className="st-chip">{s}</span>)}</p></section></>}
+   {setup.needs.length>0&&<section><h4>{tr('store.needsYou')}</h4><ul className="st-needs">{setup.needs.map(x=><li key={x}><UiIcon name="link" size={14}/>{x}</li>)}</ul></section>}
+   {added&&state?.addedAt&&<p className="st-help">{trn('store.addedOnChangeAnythingWhere', { toLocaleDateString: new Date(state.addedAt.replace(' ','T')+(state.addedAt.includes('Z')?'':'Z')).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}) })}</p>}
   </aside></div>
-  {sheet&&<Sheet title={`Add ${item.name}?`} onClose={()=>setSheet(false)} actions={<><button type="button" onClick={()=>setSheet(false)}>Cancel</button><button type="button" className="primary" disabled={busy||!company.trim()} onClick={()=>void add()}>Add Setup</button></>}>
-   <label className="st-folder"><span>Your company’s name</span><input type="text" value={company} maxLength={80} autoFocus onChange={e=>setCompany(e.target.value)} placeholder="Northwind Studio"/></label>
-   <label className="st-folder"><span>What you sell, and to whom</span><input type="text" value={offer} maxLength={200} onChange={e=>setOffer(e.target.value)} placeholder="Websites for small bakeries"/></label>
-   <p>It adds:</p>
+  {sheet&&<Sheet title={tr('store.add2', { name: String(item.name) })} onClose={()=>setSheet(false)} actions={<><button type="button" onClick={()=>setSheet(false)}>{tr('store.cancel')}</button><button type="button" className="primary" disabled={busy||!company.trim()} onClick={()=>void add()}>{tr('store.addSetup')}</button></>}>
+   <label className="st-folder"><span>{tr('store.yourCompanySName')}</span><input type="text" value={company} maxLength={80} autoFocus onChange={e=>setCompany(e.target.value)} placeholder={tr('store.northwindStudio')}/></label>
+   <label className="st-folder"><span>{tr('store.whatYouSellAndTo')}</span><input type="text" value={offer} maxLength={200} onChange={e=>setOffer(e.target.value)} placeholder={tr('store.websitesForSmallBakeries')}/></label>
+   <p>{tr('store.itAdds')}</p>
    <ul className="st-asks">
-    <li><UiIcon name="users" size={13}/>{setup.team.length} agents: {setup.team.map(m=>m.name).join(', ')}. You can rename them later in Agents.</li>
-    {newApps.length>0&&<li><UiIcon name="puzzle" size={13}/><span>The apps {newApps.map(a=>a.item?.name??a.id).join(' and ')}.{newApps.flatMap(a=>a.item?.permissions??[]).length>0&&<ul className="st-asks st-asks-sub">{newApps.flatMap(a=>(a.item?.permissions??[]).map(p=><li key={a.id+p}><UiIcon name="shield" size={12}/>{a.item?.name}: {p}</li>))}</ul>}</span></li>}
-    <li><UiIcon name="star" size={13}/>{skills.length} skills for them, from the skills that come with Girru.</li>
-    <li><UiIcon name="note" size={13}/>One note about your company that the team reads.</li>
-    <li><UiIcon name="clock" size={13}/>{setup.work.length} regular tasks on your board. Nothing goes out without your OK.</li>
+    <li><UiIcon name="users" size={13}/>{setup.team.length} agents: {setup.team.map(m=>m.name).join(', ')}{tr('store.youCanRenameThemLater')}</li>
+    {newApps.length>0&&<li><UiIcon name="puzzle" size={13}/><span>{tr('store.theApps')} {newApps.map(a=>a.item?.name??a.id).join(' and ')}.{newApps.flatMap(a=>a.item?.permissions??[]).length>0&&<ul className="st-asks st-asks-sub">{newApps.flatMap(a=>(a.item?.permissions??[]).map(p=><li key={a.id+p}><UiIcon name="shield" size={12}/>{a.item?.name}: {p}</li>))}</ul>}</span></li>}
+    <li><UiIcon name="star" size={13}/>{trn('store.skillsForThemFromThe', { length: skills.length })}</li>
+    <li><UiIcon name="note" size={13}/>{tr('store.oneNoteAboutYourCompany')}</li>
+    <li><UiIcon name="clock" size={13}/>{trn('store.regularTasksOnYourBoard', { length: setup.work.length })}</li>
    </ul>
-   <label className="st-switch"><input type="checkbox" checked={start} onChange={e=>setStart(e.target.checked)}/><span>Start the {setup.work.length} regular tasks now</span></label>
+   <label className="st-switch"><input type="checkbox" checked={start} onChange={e=>setStart(e.target.checked)}/><span>{trn('store.startTheRegularTasksNow', { length: setup.work.length })}</span></label>
    {problem&&<p className="st-problem" role="alert">{problem}</p>}
   </Sheet>}
-  {removing&&state&&<Sheet title={`Remove ${item.name}?`} onClose={()=>setRemoving(false)} actions={<><button type="button" onClick={()=>setRemoving(false)}>Cancel</button><button type="button" className="primary" disabled={busy} onClick={()=>void remove()}><UiIcon name="trash" size={14}/>Remove</button></>}>
-   <p>Girru takes away what it added and you did not change{go.length?`: ${go.map(p=>p.name).join(', ')}`:''}.</p>
-   <ul className="st-asks">{keep.length>0&&<li><UiIcon name="check" size={13}/>It keeps what you changed: {keep.map(p=>p.name).join(', ')}.</li>}<li><UiIcon name="check" size={13}/>It keeps everything the team wrote, and apps that hold data.</li><li><UiIcon name="shield" size={13}/>A backup is made first.</li></ul>
+  {removing&&state&&<Sheet title={tr('store.remove', { name: String(item.name) })} onClose={()=>setRemoving(false)} actions={<><button type="button" onClick={()=>setRemoving(false)}>{tr('store.cancel')}</button><button type="button" className="primary" disabled={busy} onClick={()=>void remove()}><UiIcon name="trash" size={14}/>{tr('store.remove2')}</button></>}>
+   <p>{tr('store.girruTakesAwayWhatIt')}{go.length?`: ${go.map(p=>p.name).join(', ')}`:''}.</p>
+   <ul className="st-asks">{keep.length>0&&<li><UiIcon name="check" size={13}/>{tr('store.itKeepsWhatYouChanged')} {keep.map(p=>p.name).join(', ')}.</li>}<li><UiIcon name="check" size={13}/>{tr('store.itKeepsEverythingTheTeam')}</li><li><UiIcon name="shield" size={13}/>{tr('store.aBackupIsMadeFirst')}</li></ul>
   </Sheet>}
  </article>;
 }

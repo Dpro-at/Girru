@@ -4,6 +4,7 @@ import {UiIcon} from './ui-icons';
 import type {UiIconName} from './ui-icons';
 import {Popover} from './desktop-ui';
 import {VOICE_LANGUAGES} from './voice-library-contract.js';
+import { tr } from './i18n';
 
 export type Fit={label:'best'|'good'|'slow'|'unfit'|'no-language';missing:string[];needsSpace:boolean};
 export type Voice={id:string;name:string;language:string;description?:string;duration?:number;authorization?:string;model:string;voiceType?:string;sourceId?:string;speaker?:{kind:'self'|'other';name?:string}};
@@ -69,7 +70,7 @@ export function LanguageList({codes,top=[],chosen,onPick,note}:{codes:string[];t
  const rows=useMemo(()=>{const q=find.trim().toLowerCase();const order=(c:string)=>c==='auto'?-2:chosen.includes(c)||top.includes(c)?-1:0;
   return codes.filter(c=>!q||`${c} ${languageName(c)} ${nativeName(c)}`.toLowerCase().includes(q)).sort((a,b)=>order(a)-order(b)||languageName(a).localeCompare(languageName(b)));},[codes,top,chosen,find]);
  return <div className="vs-lang-list">
-  <input type="search" autoFocus aria-label="Find a language" placeholder="Find a language" value={find} onChange={e=>setFind(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&rows[0]){e.preventDefault();onPick(rows[0]);}}}/>
-  <div role="listbox" aria-label="Languages">{rows.map(c=><button type="button" role="option" key={c} aria-selected={chosen.includes(c)} onClick={()=>onPick(c)}><span className="vs-check">{chosen.includes(c)&&<UiIcon name="check" size={11}/>}</span><span dir="auto">{languageName(c)}</span>{c!=='auto'&&nativeName(c)!==languageName(c)&&<small dir="auto">{nativeName(c)}</small>}{note&&<small className="vs-note">{note(c)}</small>}</button>)}{!rows.length&&<p className="vs-muted">No language matches.</p>}</div>
+  <input type="search" autoFocus aria-label={tr('voice.findALanguage')} placeholder={tr('voice.findALanguage')} value={find} onChange={e=>setFind(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&rows[0]){e.preventDefault();onPick(rows[0]);}}}/>
+  <div role="listbox" aria-label={tr('voice.languages')}>{rows.map(c=><button type="button" role="option" key={c} aria-selected={chosen.includes(c)} onClick={()=>onPick(c)}><span className="vs-check">{chosen.includes(c)&&<UiIcon name="check" size={11}/>}</span><span dir="auto">{languageName(c)}</span>{c!=='auto'&&nativeName(c)!==languageName(c)&&<small dir="auto">{nativeName(c)}</small>}{note&&<small className="vs-note">{note(c)}</small>}</button>)}{!rows.length&&<p className="vs-muted">{tr('voice.noLanguageMatches')}</p>}</div>
  </div>;
 }

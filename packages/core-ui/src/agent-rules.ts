@@ -2,6 +2,7 @@
 // (everywhere / one project) and who follows it (all agents / departments / chosen agents).
 // Agents only suggest; the owner accepts, changes or dismisses. Delete keeps the rule for Undo.
 import type { SessionClient } from './session';
+import { tr } from './i18n';
 
 export type RuleWho = 'all' | 'departments' | 'agents';
 export type Rule = Readonly<{ id: string; text: string; when: string | null; projectId: string | null; who: RuleWho; targets: readonly string[]; paused: boolean; status: 'active' | 'suggested'; source: 'owner' | 'agent' | 'girru'; shipped: boolean; locked: boolean; suggestedBy: string | null; reason: string | null; version: number; createdAt: string; updatedAt: string;
@@ -33,14 +34,14 @@ const err = (body: unknown, fallback: string) => (record(body) && typeof body.er
 /** Where a rule sits on the page (and in the order agents get it): suggestions, everywhere, each project, one agent. */
 export function ruleGroups(rules: readonly Rule[], suggestions: readonly Rule[], projects: readonly RuleProject[]): RuleGroup[] {
   const out: RuleGroup[] = [];
-  if (suggestions.length) out.push({ id: 'suggested', title: 'Suggested by an agent', icon: 'bulb', rules: suggestions });
+  if (suggestions.length) out.push({ id: 'suggested', title: tr('agent.suggestedByAnAgent'), icon: 'bulb', rules: suggestions });
   // RULES-04: plain group names that say what a rule reaches.
-  out.push({ id: 'everywhere', title: 'Everywhere · all agents', icon: 'globe', rules: rules.filter(r => !r.projectId && r.who === 'all') });
+  out.push({ id: 'everywhere', title: tr('agent.everywhereAllAgents'), icon: 'globe', rules: rules.filter(r => !r.projectId && r.who === 'all') });
   // Every project with a folder gets its heading (its files line lives there), even without rules of its own.
   const ids = [...new Set([...rules.filter(r => r.projectId && r.who !== 'agents').map(r => r.projectId!), ...projects.filter(p => p.folder).map(p => p.id)])];
-  for (const id of ids) out.push({ id: `project:${id}`, title: `Project · ${projects.find(p => p.id === id)?.name ?? 'A project'}`, icon: 'folder', rules: rules.filter(r => r.projectId === id && r.who !== 'agents') });
+  for (const id of ids) out.push({ id: `project:${id}`, title: tr('agent.project', { value: String(projects.find(p => p.id === id)?.name ?? 'A project') }), icon: 'folder', rules: rules.filter(r => r.projectId === id && r.who !== 'agents') });
   const chosen = rules.filter(r => r.who === 'agents' || (!r.projectId && r.who === 'departments'));
-  if (chosen.length) out.push({ id: 'agents', title: 'Chosen agents', icon: 'avatar', rules: chosen });
+  if (chosen.length) out.push({ id: 'agents', title: tr('agent.chosenAgents'), icon: 'avatar', rules: chosen });
   return out.filter(g => g.rules.length || g.id.startsWith('project:'));
 }
 

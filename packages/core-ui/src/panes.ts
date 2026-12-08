@@ -3,6 +3,7 @@ import { mediaKind } from './file-content';
 import type { SessionClient } from './session';
 import { panePath } from './conversation-contract.js';
 import type { WireChanges, WireDiff, WireFile, WireTree } from './conversation-contract.js';
+import { tr } from './i18n';
 
 export type PaneName = 'details' | 'tasks' | 'changes' | 'files' | 'terminal' | 'people';
 /** CH4/CH8: a diff in one column ("unified") or old beside new ("split"); kept per person with the side panel's layout. */
@@ -48,7 +49,7 @@ export class PanesController {
     try {
       const r = await this.client.request({ method: 'GET', path } as never);
       return r.status === 200 && record(r.body) ? { phase: 'ready', data: r.body as T } : { phase: 'error', message: reason(r.status, r.body) };
-    } catch { return { phase: 'error', message: 'No connection.' }; }
+    } catch { return { phase: 'error', message: tr('shell.noConnection') }; }
   }
   /** Switches to another project (or none): everything loaded before is dropped. */
   setProject(projectId: string | null) {

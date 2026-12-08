@@ -9,13 +9,14 @@ import { encodeQr, qrPath } from './qr-code';
 import { PHONE_APP_LINK } from './phone-contract.js';
 import { countdown, lifetimeWords, modelName, onPhonePaired, phoneCall, phonePaired, useNow, usePairing } from './phone';
 import type { PairingRequest, PairingView, PhonePath } from './phone';
+import { tr, trn } from './i18n';
 
 /** The pairing text as a QR code (own encoder), dark on white with its quiet zone. */
 export function QrImage({ text, size = 150 }: { text: string; size?: number }) {
   const q = useMemo(() => encodeQr(text), [text]);
   const d = useMemo(() => qrPath(q), [q]);
   const n = q.size + 8;
-  return <svg className="phone-qr" width={size} height={size} viewBox={`0 0 ${n} ${n}`} role="img" aria-label="Pairing code" shapeRendering="crispEdges">
+  return <svg className="phone-qr" width={size} height={size} viewBox={`0 0 ${n} ${n}`} role="img" aria-label={tr('phone-settings.pairingCode')} shapeRendering="crispEdges">
     <rect width={n} height={n} fill="#FFFFFF"/><path d={d} fill="#111318"/>
   </svg>;
 }
@@ -37,7 +38,7 @@ export function PairingStatus({ view, now, onRenew }: { view: PairingView; now: 
     : view.warning === 'second_request' ? 'Two phones used this code, so it stopped.'
     : view.state === 'error' ? 'Could not make a code.' : 'This code has ended.';
   return <span className="phone-status" role="status" data-state={view.state}><span className="phone-status-dot" aria-hidden="true"/>{text}
-    {ended && <button type="button" className="link-button" onClick={onRenew}>Show a new code</button>}</span>;
+    {ended && <button type="button" className="link-button" onClick={onRenew}>{tr('phone-settings.showANewCode')}</button>}</span>;
 }
 
 /** Anywhere (relay) / Only on this Wi-Fi as two large choices (board D1). */
@@ -49,8 +50,8 @@ export function PathChoice({ path, onPath, notice }: { path: PhonePath; onPath: 
       <span className="setup-row-text"><b>{title}</b><small>{text}</small></span>
     </label>;
   return <>
-    <b className="phone-subtitle">How your phone reaches this computer</b>
-    <div role="radiogroup" aria-label="How your phone connects" className="phone-paths">
+    <b className="phone-subtitle">{tr('phone-settings.howYourPhoneReachesThis')}</b>
+    <div role="radiogroup" aria-label={tr('phone-settings.howYourPhoneConnects')} className="phone-paths">
       {choice('anywhere', 'globe', 'Anywhere', 'At home and away. Messages pass through the Girru relay, locked so only your phone and this computer can read them. The relay keeps nothing.')}
       {choice('wifi', 'wifi', 'Only on this Wi-Fi', 'Your phone reaches this computer only on the same network. Nothing goes through the internet.')}
     </div>
@@ -70,13 +71,13 @@ export function AllowPhoneDialog({ request, busy, onAllow, onDeny }: { request: 
   }, []);
   const days = request.lifetimeDays ?? 90;
   return <div className="phone-allow-scrim">
-    <div ref={ref} className="phone-allow" role="dialog" aria-modal="true" aria-label={`Allow ${request.name}?`}>
+    <div ref={ref} className="phone-allow" role="dialog" aria-modal="true" aria-label={tr('phone-settings.allow', { name: String(request.name) })}>
       <div className="phone-allow-head"><span className="phone-tile"><UiIcon name="mobile" size={22}/></span>
-        <span><b>Allow <bdi>{request.name}</bdi>?</b><small>{modelName(request.model)} · wants to use this computer</small></span></div>
-      <p>Check that your phone shows the same numbers. If they are different, choose Don't allow.</p>
-      <div className="phone-check-code" aria-label="Check code">{request.checkCode.slice(0, 3)} {request.checkCode.slice(3)}</div>
-      <p className="fine-print">It can chat with your agents, see your tasks and approve what they ask. It stays signed in for {days} days after you last use it.</p>
-      <div className="phone-allow-actions"><button type="button" onClick={onDeny} disabled={busy}>Don't allow</button><button type="button" className="primary" onClick={onAllow} disabled={busy}>Allow</button></div>
+        <span><b>{trn('phone-settings.allow2', { bdi: <bdi>{request.name}</bdi> })}</b><small>{trn('phone-settings.wantsToUseThisComputer', { modelName: modelName(request.model) })}</small></span></div>
+      <p>{tr('phone-settings.checkThatYourPhoneShows')}</p>
+      <div className="phone-check-code" aria-label={tr('phone-settings.checkCode')}>{request.checkCode.slice(0, 3)} {request.checkCode.slice(3)}</div>
+      <p className="fine-print">{trn('phone-settings.itCanChatWithYour', { days: days })}</p>
+      <div className="phone-allow-actions"><button type="button" onClick={onDeny} disabled={busy}>{tr('phone-settings.donTAllow')}</button><button type="button" className="primary" onClick={onAllow} disabled={busy}>{tr('phone-settings.allow3')}</button></div>
     </div>
   </div>;
 }
@@ -94,29 +95,29 @@ type Pairing = ReturnType<typeof usePairing>;
 
 /** Board D1, without state: the setup step "Girru on your phone". */
 export function PhoneSetupView({ pairing, now, onBack, onSkip }: { pairing: Pick<Pairing, 'path' | 'setPath' | 'view' | 'notice' | 'busy' | 'allow' | 'deny' | 'renew'>; now: number; onBack: () => void; onSkip: () => void }) {
-  return <section className="setup-pane phone-setup" aria-label="Girru on your phone">
-    <h2>Girru on your phone</h2>
-    <p>Chat with your agents, approve what they ask and follow your tasks when you are away from this computer. Your chats and files stay here.</p>
+  return <section className="setup-pane phone-setup" aria-label={tr('phone-settings.girruOnYourPhone')}>
+    <h2>{tr('phone-settings.girruOnYourPhone')}</h2>
+    <p>{tr('phone-settings.chatWithYourAgentsApprove')}</p>
     <div className="phone-cards">
-      <div className="phone-card"><b>1. Get the app</b><small>Free on iPhone and Android.</small><AppLinks/><small className="phone-card-foot">Or open girru.dev/app on your phone.</small></div>
+      <div className="phone-card"><b>{tr('phone-settings.n1GetTheApp')}</b><small>{tr('phone-settings.freeOnIphoneAndAndroid')}</small><AppLinks/><small className="phone-card-foot">{tr('phone-settings.orOpenGirruDevApp')}</small></div>
       <div className="phone-card phone-card-qr"><QrSlot view={pairing.view} size={150}/>
-        <div className="phone-card-text"><b>2. Scan with the app</b><small>Open Girru on your phone, tap Pair, and point it at this code.</small><PairingStatus view={pairing.view} now={now} onRenew={pairing.renew}/></div></div>
+        <div className="phone-card-text"><b>{tr('phone-settings.n2ScanWithTheApp')}</b><small>{tr('phone-settings.openGirruOnYourPhone')}</small><PairingStatus view={pairing.view} now={now} onRenew={pairing.renew}/></div></div>
     </div>
     <PathChoice path={pairing.path} onPath={pairing.setPath} notice={pairing.notice}/>
-    <div className="setup-actions"><button type="button" onClick={onBack}>Back</button><span className="phone-later">You can do this later in Settings › Phone.</span><button type="button" className="primary" onClick={onSkip}>Skip for now</button></div>
+    <div className="setup-actions"><button type="button" onClick={onBack}>{tr('phone-settings.back')}</button><span className="phone-later">{tr('phone-settings.youCanDoThisLater')}</span><button type="button" className="primary" onClick={onSkip}>{tr('phone-settings.skipForNow')}</button></div>
     {pairing.view.state === 'request' && pairing.view.request && <AllowPhoneDialog request={pairing.view.request} busy={pairing.busy} onAllow={() => void pairing.allow()} onDeny={() => void pairing.deny()}/>}
   </section>;
 }
 
 /** Board D3: the phone is paired. */
 export function PhoneReadyView({ name, path, lifetimeDays = 90, onBack, onStart }: { name: string; path: PhonePath; lifetimeDays?: number | null; onBack: () => void; onStart: () => void }) {
-  return <section className="setup-pane phone-setup" aria-label="Your phone is ready">
-    <h2>Your phone is ready</h2>
-    <p><bdi>{name}</bdi> can now reach Girru on this computer.</p>
+  return <section className="setup-pane phone-setup" aria-label={tr('phone-settings.yourPhoneIsReady')}>
+    <h2>{tr('phone-settings.yourPhoneIsReady')}</h2>
+    <p>{trn('phone-settings.canNowReachGirruOn', { bdi: <bdi>{name}</bdi> })}</p>
     <div className="setup-row"><span className="setup-mark"><UiIcon name="mobile" size={16}/></span>
-      <span className="setup-row-text"><b><bdi>{name}</bdi></b><small data-state="ok">Paired · reaches this computer {path === 'anywhere' ? 'anywhere' : 'only on this Wi-Fi'} · {lifetimeWords(lifetimeDays as 30 | null)}</small></span><UiIcon name="check" size={16}/></div>
-    <p className="fine-print phone-center">The app asks for Face ID or your phone's code every time it opens. Rename the phone, change how it connects or forget it in Settings › Phone.</p>
-    <div className="setup-actions"><button type="button" onClick={onBack}>Back</button><button type="button" className="primary" onClick={onStart}>Start using Girru</button></div>
+      <span className="setup-row-text"><b><bdi>{name}</bdi></b><small data-state="ok">{tr('phone-settings.pairedReachesThisComputer')} {path === 'anywhere' ? 'anywhere' : tr('phone-settings.onlyOnThisWiFi')} · {lifetimeWords(lifetimeDays as 30 | null)}</small></span><UiIcon name="check" size={16}/></div>
+    <p className="fine-print phone-center">{tr('phone-settings.theAppAsksForFace')}</p>
+    <div className="setup-actions"><button type="button" onClick={onBack}>{tr('phone-settings.back')}</button><button type="button" className="primary" onClick={onStart}>{tr('phone-settings.startUsingGirru')}</button></div>
   </section>;
 }
 
@@ -132,14 +133,14 @@ export function PhoneSetupStep({ client, onBack, onDone }: { client: SessionClie
 /** Board D4, without state: the popover content. */
 export function ConnectPhoneView({ pairing, now, onSettings }: { pairing: Pick<Pairing, 'path' | 'setPath' | 'view' | 'notice' | 'busy' | 'allow' | 'deny' | 'renew'>; now: number; onSettings: () => void }) {
   return <div className="phone-connect">
-    <b>Connect a phone</b>
-    <span className="phone-connect-text">Open the Girru app on your phone, tap Pair and scan this code.</span>
+    <b>{tr('phone-settings.connectAPhone')}</b>
+    <span className="phone-connect-text">{tr('phone-settings.openTheGirruAppOn')}</span>
     <QrSlot view={pairing.view} size={160}/>
     <PairingStatus view={pairing.view} now={now} onRenew={pairing.renew}/>
     {pairing.notice && <p className="setup-note" role="note">{pairing.notice}</p>}
-    <div className="phone-connect-path"><UiIcon name={pairing.path === 'anywhere' ? 'globe' : 'wifi'} size={14}/><span>Reaches this computer {pairing.path === 'anywhere' ? 'anywhere' : 'only on this Wi-Fi'}</span>
-      <button type="button" className="link-button" title={pairing.path === 'anywhere' ? 'Use only this Wi-Fi' : 'Reach this computer anywhere'} onClick={() => pairing.setPath(pairing.path === 'anywhere' ? 'wifi' : 'anywhere')}>Change</button></div>
-    <div className="phone-connect-links"><a href={PHONE_APP_LINK} target="_blank" rel="noreferrer">No app yet? Get it</a><button type="button" className="link-button" onClick={onSettings}>Settings › Phone</button></div>
+    <div className="phone-connect-path"><UiIcon name={pairing.path === 'anywhere' ? 'globe' : 'wifi'} size={14}/><span>{tr('phone-settings.reachesThisComputer')} {pairing.path === 'anywhere' ? 'anywhere' : tr('phone-settings.onlyOnThisWiFi')}</span>
+      <button type="button" className="link-button" title={pairing.path === 'anywhere' ? tr('phone-settings.useOnlyThisWiFi') : tr('phone-settings.reachThisComputerAnywhere')} onClick={() => pairing.setPath(pairing.path === 'anywhere' ? 'wifi' : 'anywhere')}>{tr('phone-settings.change')}</button></div>
+    <div className="phone-connect-links"><a href={PHONE_APP_LINK} target="_blank" rel="noreferrer">{tr('phone-settings.noAppYetGetIt')}</a><button type="button" className="link-button" onClick={onSettings}>{tr('phone-settings.settingsPhone')}</button></div>
     {pairing.view.state === 'request' && pairing.view.request && <AllowPhoneDialog request={pairing.view.request} busy={pairing.busy} onAllow={() => void pairing.allow()} onDeny={() => void pairing.deny()}/>}
   </div>;
 }
@@ -155,8 +156,8 @@ export function ConnectPhone({ client, onSettings, onPaired }: { client: Session
 export function SidebarPhoneButton({ client, onSettings }: { client: SessionClient; onSettings: () => void }) {
   const [open, setOpen] = useState(false);
   return <span className="phone-side">
-    <button type="button" className="tool phone-side-button" data-popover-anchor title="Connect a phone" aria-label="Connect a phone" aria-expanded={open} onClick={() => setOpen(v => !v)}><UiIcon name="mobile" size={17}/></button>
-    <Popover open={open} onClose={() => setOpen(false)} label="Connect a phone">
+    <button type="button" className="tool phone-side-button" data-popover-anchor title={tr('phone-settings.connectAPhone')} aria-label={tr('phone-settings.connectAPhone')} aria-expanded={open} onClick={() => setOpen(v => !v)}><UiIcon name="mobile" size={17}/></button>
+    <Popover open={open} onClose={() => setOpen(false)} label={tr('phone-settings.connectAPhone')}>
       <ConnectPhone client={client} onSettings={() => { setOpen(false); onSettings(); }} onPaired={() => setOpen(false)}/>
     </Popover>
   </span>;
@@ -166,9 +167,9 @@ export function SidebarPhoneButton({ client, onSettings }: { client: SessionClie
 export function NewPhoneNoticeView({ name, busy, onForget, onSettings, onClose }: { name: string; busy?: boolean; onForget: () => void; onSettings: () => void; onClose: () => void }) {
   return <div className="phone-notice" role="status">
     <span className="phone-tile"><UiIcon name="mobile" size={18}/></span>
-    <span className="phone-notice-text"><b><bdi>{name}</bdi> can now use Girru</b><small>Paired just now. Not you? Forget it right away.</small>
-      <span className="phone-notice-links"><button type="button" className="link-button phone-danger" disabled={busy} onClick={onForget}>Forget this phone</button><button type="button" className="link-button" onClick={onSettings}>Open Settings › Phone</button></span></span>
-    <button type="button" className="tool" aria-label="Close" title="Close" onClick={onClose}><UiIcon name="close" size={13}/></button>
+    <span className="phone-notice-text"><b>{trn('phone-settings.canNowUseGirru', { bdi: <bdi>{name}</bdi> })}</b><small>{tr('phone-settings.pairedJustNowNotYou')}</small>
+      <span className="phone-notice-links"><button type="button" className="link-button phone-danger" disabled={busy} onClick={onForget}>{tr('phone-settings.forgetThisPhone')}</button><button type="button" className="link-button" onClick={onSettings}>{tr('phone-settings.openSettingsPhone')}</button></span></span>
+    <button type="button" className="tool" aria-label={tr('phone-settings.close')} title={tr('phone-settings.close')} onClick={onClose}><UiIcon name="close" size={13}/></button>
   </div>;
 }
 

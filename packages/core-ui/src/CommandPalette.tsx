@@ -6,6 +6,7 @@ import type { ChatSearchController, ChatSearchState } from './chat-search';
 import { HitSnippet, resultTitle } from './ChatSearch';
 import { showAllLabel } from './palette-memory';
 import type { PaletteMemoryController, PaletteMemoryHit, PaletteMemoryState } from './palette-memory';
+import { tr, trn } from './i18n';
 
 export type Command = { id: string; label: string; group: string; hint?: string; icon?: ReactNode; keywords?: string; detail?: ReactNode; run: () => void };
 /** CHAT-PRO-02 D: the ⌘K box also searches inside the chats. */
@@ -25,7 +26,7 @@ export function memoryRows(mem: PaletteMemoryState, query: string, memory: Palet
   if (mem.phase !== 'ready' || mem.query !== query.trim() || !mem.hits.length) return [];
   return [
     ...mem.hits.map(h => ({ id: `mem-${h.id}`, icon: <Icon name="database"/>, group: 'Memories', label: h.text, detail: <span className="cmdk-sub">{h.where}</span>, run: () => memory.onOpen(h) })),
-    ...(mem.total > mem.hits.length ? [{ id: 'mem-all', icon: <UiIcon name="search" size={14}/>, group: 'Memories', label: showAllLabel(mem.total), detail: <span className="cmdk-sub">Opens Memory with this search</span>, run: () => memory.onShowAll(mem.query) }] : []),
+    ...(mem.total > mem.hits.length ? [{ id: 'mem-all', icon: <UiIcon name="search" size={14}/>, group: 'Memories', label: showAllLabel(mem.total), detail: <span className="cmdk-sub">{tr('shell.opensMemoryWithThisSearch')}</span>, run: () => memory.onShowAll(mem.query) }] : []),
   ];
 }
 
@@ -55,8 +56,8 @@ export function CommandPalette({ open, commands, onClose, search, memory }: { op
   const run = (c: Command | undefined) => { if (!c) return; onClose(); c.run(); };
   let lastGroup = '';
   return <div className="cmdk-layer" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-    <div className="cmdk" role="dialog" aria-label="Commands" aria-modal="true">
-      <input ref={input} className="cmdk-input" aria-label="Type a command" placeholder={search || memory ? 'Type a command, a page, a memory or words from a chat…' : 'Type a command or a page…'} value={query}
+    <div className="cmdk" role="dialog" aria-label={tr('shell.commands')} aria-modal="true">
+      <input ref={input} className="cmdk-input" aria-label={tr('shell.typeACommand')} placeholder={search || memory ? tr('shell.typeACommandAPage') : tr('shell.typeACommandOrA')} value={query}
         onChange={e => setQuery(e.target.value)}
         onKeyDown={e => {
           if (e.key === 'Escape') { e.preventDefault(); onClose(); }
@@ -64,7 +65,7 @@ export function CommandPalette({ open, commands, onClose, search, memory }: { op
           else if (e.key === 'ArrowUp') { e.preventDefault(); setIndex(i => Math.max(i - 1, 0)); }
           else if (e.key === 'Enter') { e.preventDefault(); run(list[index]); }
         }}/>
-      <ul className="cmdk-list" role="listbox" aria-label="Commands">
+      <ul className="cmdk-list" role="listbox" aria-label={tr('shell.commands')}>
         {list.map((c, i) => {
           const heading = c.group !== lastGroup ? (lastGroup = c.group) : null;
           return <li key={c.id} role="presentation">
@@ -74,8 +75,8 @@ export function CommandPalette({ open, commands, onClose, search, memory }: { op
             </button>
           </li>;
         })}
-        {((search && found.phase === 'searching') || (memory && mem.phase === 'searching')) && <li className="cmdk-empty" role="status">{search && found.phase === 'searching' ? 'Searching the chats…' : 'Searching memory…'}</li>}
-        {list.length === 0 && found.phase !== 'searching' && mem.phase !== 'searching' && <li className="cmdk-empty">Nothing matches “{query}”.</li>}
+        {((search && found.phase === 'searching') || (memory && mem.phase === 'searching')) && <li className="cmdk-empty" role="status">{search && found.phase === 'searching' ? tr('shell.searchingTheChats') : tr('shell.searchingMemory')}</li>}
+        {list.length === 0 && found.phase !== 'searching' && mem.phase !== 'searching' && <li className="cmdk-empty">{trn('shell.nothingMatches', { query: query })}</li>}
       </ul>
     </div>
   </div>;

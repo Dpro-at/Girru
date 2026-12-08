@@ -9,6 +9,7 @@ import { UiIcon } from './ui-icons';
 import { ContextMenu, useMenu, type MenuItem } from './desktop-ui';
 import { ChatOrb } from './ChatOrb';
 import type { SessionClient } from './session';
+import { tr, trn } from './i18n';
 
 export type TaskState = 'working' | 'waits' | 'done' | 'stopped';
 export type TaskView = Readonly<{ id: string; title: string; who: string; state: TaskState; steps: readonly PlanStep[]; done: number; total: number; from?: string; chatId?: string }>;
@@ -55,7 +56,7 @@ function StepDot({ status, waits }: { status: PlanStep['status']; waits?: boolea
 
 /** CH14b-1: the task as one line in the reply. Click (or Enter) opens the Tasks tab on it. */
 export function TaskLine({ task, onOpen }: { task: TaskView; onOpen?: (id: string) => void }) {
-  return <button type="button" className="task-line moment-line" data-state={task.state} onClick={() => onOpen?.(task.id)} title="Open in Tasks (⌥⌘T)">
+  return <button type="button" className="task-line moment-line" data-state={task.state} onClick={() => onOpen?.(task.id)} title={tr('chat.openInTasksT')}>
     <StepDot status={task.state === 'working' ? 'active' : task.state === 'done' ? 'done' : 'pending'} waits={task.state === 'waits'}/>
     <span className="task-line-title" dir="auto">{task.title}</span><span className="task-line-sum">{taskSummary(task)}</span>
   </button>;
@@ -83,12 +84,12 @@ export function ChatTasksPanel({ tasks, focus, running, board, onGoTo, onDraft, 
   const current = selected ?? now[0]?.id ?? null;
   const copy = (text: string) => { void navigator.clipboard?.writeText(text).catch(() => {}); };
   const taskItems = (t: TaskView, s?: PlanStep): MenuItem[] => [
-    { label: 'Copy as a checklist', icon: 'copy', run: () => copy(checklistText(t)) },
-    ...(onGoTo && !t.from ? [{ label: 'Go to it in the chat', icon: 'chevron' as const, shortcut: 'Enter', run: () => onGoTo(t.id) }] : []),
-    ...(t.from && t.chatId && onOpenSession ? [{ label: 'Open that chat', icon: 'chevron' as const, run: () => onOpenSession(t.chatId!) }] : []),
-    ...(s && onDraft && t.state !== 'done' && s.status !== 'done' && s.status !== 'skipped' ? [{ label: 'Skip this step', icon: 'close' as const, run: () => onDraft(`Skip this step: ${s.title}`) }] : []),
-    { label: hideFinished ? 'Show finished steps' : 'Hide finished steps', icon: 'list', run: () => setHideFinished(v => !v) },
-    ...(onStop && t.state === 'working' && !t.from ? ['sep' as const, { label: 'Stop the task', icon: 'stop' as const, danger: true, run: onStop }] : []),
+    { label: tr('chat.copyAsAChecklist'), icon: 'copy', run: () => copy(checklistText(t)) },
+    ...(onGoTo && !t.from ? [{ label: tr('chat.goToItInThe'), icon: 'chevron' as const, shortcut: 'Enter', run: () => onGoTo(t.id) }] : []),
+    ...(t.from && t.chatId && onOpenSession ? [{ label: tr('chat.openThatChat'), icon: 'chevron' as const, run: () => onOpenSession(t.chatId!) }] : []),
+    ...(s && onDraft && t.state !== 'done' && s.status !== 'done' && s.status !== 'skipped' ? [{ label: tr('chat.skipThisStep'), icon: 'close' as const, run: () => onDraft(`Skip this step: ${s.title}`) }] : []),
+    { label: hideFinished ? tr('chat.showFinishedSteps') : tr('chat.hideFinishedSteps'), icon: 'list', run: () => setHideFinished(v => !v) },
+    ...(onStop && t.state === 'working' && !t.from ? ['sep' as const, { label: tr('chat.stopTheTask'), icon: 'stop' as const, danger: true, run: onStop }] : []),
   ];
   // ↑ ↓ move between the steps of the selected task, Enter shows the step, Esc goes back.
   const keys = (e: React.KeyboardEvent, t: TaskView) => {
@@ -100,38 +101,38 @@ export function ChatTasksPanel({ tasks, focus, running, board, onGoTo, onDraft, 
   const card = (t: TaskView) => {
     const open = t.id === current;
     const steps = t.steps.map((s, i) => ({ s, i })).filter(x => !hideFinished || (x.s.status !== 'done' && x.s.status !== 'skipped'));
-    return <section key={t.id} className="task-card" data-state={t.state} data-open={open || undefined} aria-label={`Task ${t.title}`} onContextMenu={e => menu.at(e, taskItems(t))}>
+    return <section key={t.id} className="task-card" data-state={t.state} data-open={open || undefined} aria-label={tr('chat.task', { title: String(t.title) })} onContextMenu={e => menu.at(e, taskItems(t))}>
       <button type="button" className="task-card-head" aria-expanded={open} onClick={() => { setSelected(open ? '' : t.id); setStep(null); }}>
         <StepDot status={t.state === 'working' ? 'active' : t.state === 'done' ? 'done' : 'pending'} waits={t.state === 'waits'}/>
-        <span className="task-card-title" dir="auto">{t.from ? <small className="task-from">From {t.from} · </small> : null}{t.title}</span>
+        <span className="task-card-title" dir="auto">{t.from ? <small className="task-from">{trn('chat.from', { from: t.from })} </small> : null}{t.title}</span>
         <span className="task-card-sum">{t.done} of {t.total}</span>
       </button>
-      {open && <><p className="task-card-who">{t.who} · {taskSummary(t).split(' · ').slice(1).join(' · ') || 'not started'}</p>
+      {open && <><p className="task-card-who">{t.who} · {taskSummary(t).split(' · ').slice(1).join(' · ') || tr('chat.notStarted')}</p>
         {t.total > 0 && <span className="task-bar" aria-hidden="true"><span style={{ width: `${Math.round(t.done / t.total * 100)}%` }}/></span>}
-        <ol className="task-steps" tabIndex={0} aria-label="Steps" onKeyDown={e => keys(e, t)}>{steps.map(({ s, i }) => {
+        <ol className="task-steps" tabIndex={0} aria-label={tr('chat.steps')} onKeyDown={e => keys(e, t)}>{steps.map(({ s, i }) => {
           const waits = t.state === 'waits' && s.status === 'active';
           return <li key={i} data-state={waits ? 'you' : s.status} data-sub={s.parent ? true : undefined} aria-selected={step === i}
             onClick={() => setStep(step === i ? null : i)} onContextMenu={e => menu.at(e, taskItems(t, s))}>
             <StepDot status={s.status} waits={waits}/><span dir="auto">{s.title}</span>
-            {step === i && <div className="task-step-detail" role="status">{waits ? 'Needs you — an OK or a choice. It is asked above the message box.' : `${STEP_WORDS[s.status]} · ${t.who}`}
-              {onGoTo && !t.from && <button type="button" className="link-button" onClick={e => { e.stopPropagation(); onGoTo(t.id); }}>Go to it in the chat</button>}</div>}
+            {step === i && <div className="task-step-detail" role="status">{waits ? tr('chat.needsYouAnOkOr') : `${STEP_WORDS[s.status]} · ${t.who}`}
+              {onGoTo && !t.from && <button type="button" className="link-button" onClick={e => { e.stopPropagation(); onGoTo(t.id); }}>{tr('chat.goToItInThe')}</button>}</div>}
           </li>;
         })}</ol></>}
     </section>;
   };
   const empty = !tasks.length && !running?.length && !board;
-  return <div className="chat-tasks" ref={list} aria-label="Tasks">
-    {empty && <div className="tasks-empty"><UiIcon name="list" size={22}/><p>No tasks in this chat yet</p><small>When work takes 3 or more steps the agent makes a plan, and it shows here.</small>
-      {onAddToBoard && <button type="button" className="ghost-action" onClick={onAddToBoard} title="Add to board (⌘B)">Add to board</button>}</div>}
+  return <div className="chat-tasks" ref={list} aria-label={tr('chat.tasks')}>
+    {empty && <div className="tasks-empty"><UiIcon name="list" size={22}/><p>{tr('chat.noTasksInThisChat')}</p><small>{tr('chat.whenWorkTakes3Or')}</small>
+      {onAddToBoard && <button type="button" className="ghost-action" onClick={onAddToBoard} title={tr('chat.addToBoardB')}>{tr('chat.addToBoard')}</button>}</div>}
     {board}
-    {now.length > 0 && <><h3 className="tasks-group">Now</h3>{now.map(card)}</>}
-    {(running?.length || others.length) ? <><h3 className="tasks-group">Also running in this chat</h3>
+    {now.length > 0 && <><h3 className="tasks-group">{tr('chat.now')}</h3>{now.map(card)}</>}
+    {(running?.length || others.length) ? <><h3 className="tasks-group">{tr('chat.alsoRunningInThisChat')}</h3>
       {others.map(card)}
       {running?.map(r => <div key={r.id} className="task-running"><ChatOrb state="work" size={14}/><span><b>{r.name}</b> · {r.about}</span>
-        {r.onOpen && <button type="button" className="link-button" onClick={r.onOpen}>Open</button>}
-        {r.onStop && <button type="button" className="row-tool" aria-label={`Stop ${r.name}`} title={`Stop ${r.name} (only this part)`} onClick={r.onStop}><UiIcon name="stop" size={10}/></button>}</div>)}</> : null}
+        {r.onOpen && <button type="button" className="link-button" onClick={r.onOpen}>{tr('chat.open')}</button>}
+        {r.onStop && <button type="button" className="row-tool" aria-label={tr('chat.stop', { name: String(r.name) })} title={tr('chat.stopOnlyThisPart', { name: String(r.name) })} onClick={r.onStop}><UiIcon name="stop" size={10}/></button>}</div>)}</> : null}
     {done.length > 0 && <details className="tasks-done" open={doneOpen} onToggle={e => setDoneOpen((e.target as HTMLDetailsElement).open)}>
-      <summary className="tasks-group">Done in this chat · {done.length}</summary>{done.map(card)}</details>}
+      <summary className="tasks-group">{trn('chat.doneInThisChat', { length: done.length })}</summary>{done.map(card)}</details>}
     <ContextMenu menu={menu.menu} onClose={menu.close}/>
   </div>;
 }
