@@ -31,12 +31,12 @@ function QrSlot({ view, size }: { view: PairingView; size: number }) {
 /** "Waiting for your phone · new code in 1:45", or what happened to the code. */
 export function PairingStatus({ view, now, onRenew }: { view: PairingView; now: number; onRenew: () => void }) {
   const ended = view.state === 'expired' || view.state === 'cancelled' || view.state === 'error';
-  const text = view.state === 'starting' ? 'Making a code…'
-    : view.state === 'waiting' ? `Waiting for your phone · new code in ${countdown(view.expiresAt, now)}`
-    : view.state === 'request' ? 'Your phone is asking. Check the numbers.'
-    : view.state === 'paired' ? 'Paired'
-    : view.warning === 'second_request' ? 'Two phones used this code, so it stopped.'
-    : view.state === 'error' ? 'Could not make a code.' : 'This code has ended.';
+  const text = view.state === 'starting' ? tr('phone-settings.makingACode')
+    : view.state === 'waiting' ? tr('phone-settings.waitingForYourPhone', { countdown: countdown(view.expiresAt, now) })
+    : view.state === 'request' ? tr('phone-settings.yourPhoneIsAsking')
+    : view.state === 'paired' ? tr('phone-settings.pairedState')
+    : view.warning === 'second_request' ? tr('phone-settings.twoPhonesUsedThisCode')
+    : view.state === 'error' ? tr('phone-settings.couldNotMakeACode') : tr('phone-settings.thisCodeHasEnded');
   return <span className="phone-status" role="status" data-state={view.state}><span className="phone-status-dot" aria-hidden="true"/>{text}
     {ended && <button type="button" className="link-button" onClick={onRenew}>{tr('phone-settings.showANewCode')}</button>}</span>;
 }
@@ -52,8 +52,8 @@ export function PathChoice({ path, onPath, notice }: { path: PhonePath; onPath: 
   return <>
     <b className="phone-subtitle">{tr('phone-settings.howYourPhoneReachesThis')}</b>
     <div role="radiogroup" aria-label={tr('phone-settings.howYourPhoneConnects')} className="phone-paths">
-      {choice('anywhere', 'globe', 'Anywhere', 'At home and away. Messages pass through the Girru relay, locked so only your phone and this computer can read them. The relay keeps nothing.')}
-      {choice('wifi', 'wifi', 'Only on this Wi-Fi', 'Your phone reaches this computer only on the same network. Nothing goes through the internet.')}
+      {choice('anywhere', 'globe', tr('phone-settings.anywhere'), tr('phone-settings.anywhereText'))}
+      {choice('wifi', 'wifi', tr('phone-settings.onlyOnThisWiFi2'), tr('phone-settings.wifiText'))}
     </div>
     {notice && <p className="setup-note" role="note"><UiIcon name="info" size={14}/>{notice}</p>}
   </>;
@@ -86,8 +86,8 @@ export function AllowPhoneDialog({ request, busy, onAllow, onDeny }: { request: 
 export function AppLinks() {
   const link = (top: string, name: string, icon: ReactNode) => <a className="phone-store" href={PHONE_APP_LINK} target="_blank" rel="noreferrer">{icon}<span><small>{top}</small><b>{name}</b></span></a>;
   return <div className="phone-stores">
-    {link('Download on the', 'App Store', <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.2-2.8.8-3.5.8-.7 0-1.8-.8-3-.8-1.5 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7 2-1.1 2.8-2.3c.9-1.3 1.2-2.5 1.3-2.6-.1 0-2.5-.9-2.5-3.7zM14.1 5.8c.6-.8 1.1-1.8 1-2.8-.9 0-2 .6-2.6 1.4-.6.7-1.1 1.7-1 2.7 1 .1 2-.5 2.6-1.3z"/></svg>)}
-    {link('Get it on', 'Google Play', <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.5l13 8.5-13 8.5z" fill="currentColor"/></svg>)}
+    {link(tr('phone-settings.downloadOnThe'), 'App Store', <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.2-2.8.8-3.5.8-.7 0-1.8-.8-3-.8-1.5 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7 2-1.1 2.8-2.3c.9-1.3 1.2-2.5 1.3-2.6-.1 0-2.5-.9-2.5-3.7zM14.1 5.8c.6-.8 1.1-1.8 1-2.8-.9 0-2 .6-2.6 1.4-.6.7-1.1 1.7-1 2.7 1 .1 2-.5 2.6-1.3z"/></svg>)}
+    {link(tr('phone-settings.getItOn'), 'Google Play', <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.5l13 8.5-13 8.5z" fill="currentColor"/></svg>)}
   </div>;
 }
 
@@ -186,8 +186,8 @@ export function NewPhoneNotice({ client, onSettings }: { client: SessionClient; 
     setBusy(true);
     const r = await phoneCall(client, 'DELETE', `/api/phone/devices/${shown.deviceId}`);
     setBusy(false);
-    if (r.status === 200) { setShown(null); setDone(`${shown.name} is forgotten. It cannot reach this computer any more.`); }
-    else setDone('Could not forget the phone. Open Settings › Phone and try again.');
+    if (r.status === 200) { setShown(null); setDone(tr('phone-settings.isForgottenItCannotReach', { name: String(shown.name) })); }
+    else setDone(tr('phone-settings.couldNotForgetOpenSettings'));
   };
   return <NewPhoneNoticeView name={shown.name} busy={busy} onForget={() => void forget()} onSettings={() => { setShown(null); onSettings(); }} onClose={() => setShown(null)}/>;
 }

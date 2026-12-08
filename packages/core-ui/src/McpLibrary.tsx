@@ -4,7 +4,7 @@ import type {Connector} from './connectors-contract.js';
 import { tr, trn } from './i18n';
 export {McpWorkspace as McpLibrary} from './McpWorkspace';
 async function rpc<T>(client:SessionClient,method:string,path:string,body?:unknown):Promise<T>{const r=await client.request({method,path,...(body===undefined?{}:{body})} as never);if(r.status!==200)throw Error((r.body as {code?:string})?.code??'unavailable');return r.body as T;}
-const failure=(_error?:unknown)=> 'Could not complete this request. Review the connection or try again.';
+const failure=(_error?:unknown)=> tr('mcp.libraryRequestFailed');
 type GrantView={version:number;grants:{tool:string}[];available:{name:string;description:string;allowedByServer:boolean}[]};
 export function AgentMcp({client,agentId}:{client:SessionClient;agentId:string}){
  const [servers,setServers]=useState<Connector[]>([]),[view,setView]=useState<GrantView>(),[draft,setDraft]=useState<string[]>([]),[phase,setPhase]=useState('loading'),[notice,setNotice]=useState(''),[retry,setRetry]=useState(0);

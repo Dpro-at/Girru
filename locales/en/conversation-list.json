@@ -68,5 +68,19 @@
   "done": "Done",
   "dragToMove": "Drag to move (⌥↑ ⌥↓)",
   "memoryCount_one": "{count} memory",
-  "memoryCount_other": "{count} memories"
+  "memoryCount_other": "{count} memories",
+  "groupToday": "Today",
+  "groupYesterday": "Yesterday",
+  "groupPrevious7Days": "Previous 7 days",
+  "groupOlder": "Older",
+  "outsideNow": "Outside now",
+  "trusted": "Trusted",
+  "chatArchived": "Chat archived.",
+  "chatBroughtBack": "Chat brought back.",
+  "newChat": "New chat",
+  "search": "Search",
+  "scheduled": "Scheduled",
+  "meetings": "Meetings",
+  "hideSection": "Hide {name}",
+  "showSection": "Show {name}"
 }

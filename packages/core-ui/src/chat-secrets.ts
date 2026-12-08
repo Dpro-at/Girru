@@ -5,6 +5,7 @@
 import { CLEANUP_PATH, SECRETS_PATH, secretPath } from './chat-secrets-contract.js';
 import type { ChatSecret, CleanupReport } from './chat-secrets-contract.js';
 import type { SessionClient } from './session';
+import { tr } from './i18n';
 
 export type MessagePiece = { kind: 'text'; text: string } | { kind: 'secret'; type: string; id: string };
 
@@ -23,17 +24,23 @@ export function splitSecrets(text: string): MessagePiece[] {
   return out;
 }
 
+// Key table: the shown names live in locales/en/chat-secrets-text.json.
 const NAMES: Record<string, string> = {
-  password: 'Password', url_credentials: 'Password in a link', basic_auth: 'Login', private_key: 'Private key', jwt: 'Sign-in token',
-  bearer_token: 'Access token', github_token: 'GitHub token', gitlab_token: 'GitLab token', openai_key: 'OpenAI key', anthropic_key: 'Anthropic key',
-  aws_access_key: 'AWS key', aws_secret_key: 'AWS secret', gcp_api_key: 'Google API key', gcp_oauth_token: 'Google token', gcp_client_secret: 'Google client secret',
-  slack_token: 'Slack token', slack_webhook: 'Slack webhook', discord_webhook: 'Discord webhook', stripe_key: 'Stripe key', huggingface_token: 'Hugging Face token',
-  npm_token: 'npm token', sendgrid_key: 'SendGrid key', twilio_key: 'Twilio key', telegram_bot_token: 'Telegram bot token',
-  azure_storage_key: 'Azure key', azure_sas_signature: 'Azure signature', azure_connection_string: 'Azure connection',
-  generic_api_key: 'API key', secret_assignment: 'Secret',
+  password: 'chat-secrets-text.password', url_credentials: 'chat-secrets-text.urlCredentials', basic_auth: 'chat-secrets-text.basicAuth',
+  private_key: 'chat-secrets-text.privateKey', jwt: 'chat-secrets-text.jwt', bearer_token: 'chat-secrets-text.bearerToken',
+  github_token: 'chat-secrets-text.githubToken', gitlab_token: 'chat-secrets-text.gitlabToken', openai_key: 'chat-secrets-text.openaiKey',
+  anthropic_key: 'chat-secrets-text.anthropicKey', aws_access_key: 'chat-secrets-text.awsAccessKey',
+  aws_secret_key: 'chat-secrets-text.awsSecretKey', gcp_api_key: 'chat-secrets-text.gcpApiKey', gcp_oauth_token: 'chat-secrets-text.gcpOauthToken',
+  gcp_client_secret: 'chat-secrets-text.gcpClientSecret', slack_token: 'chat-secrets-text.slackToken',
+  slack_webhook: 'chat-secrets-text.slackWebhook', discord_webhook: 'chat-secrets-text.discordWebhook', stripe_key: 'chat-secrets-text.stripeKey',
+  huggingface_token: 'chat-secrets-text.huggingfaceToken', npm_token: 'chat-secrets-text.npmToken', sendgrid_key: 'chat-secrets-text.sendgridKey',
+  twilio_key: 'chat-secrets-text.twilioKey', telegram_bot_token: 'chat-secrets-text.telegramBotToken',
+  azure_storage_key: 'chat-secrets-text.azureStorageKey', azure_sas_signature: 'chat-secrets-text.azureSasSignature',
+  azure_connection_string: 'chat-secrets-text.azureConnectionString', generic_api_key: 'chat-secrets-text.genericApiKey',
+  secret_assignment: 'chat-secrets-text.secretAssignment',
 };
 /** A readable name for a secret type. */
-export const secretLabel = (type: string): string => NAMES[type] ?? 'Secret';
+export const secretLabel = (type: string): string => tr(NAMES[type] ?? 'chat-secrets-text.secretAssignment');
 
 const record = (x: unknown): x is Record<string, any> => !!x && typeof x === 'object' && !Array.isArray(x);
 

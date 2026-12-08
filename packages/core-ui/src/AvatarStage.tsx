@@ -24,11 +24,12 @@ export function stageExpressions(parts: readonly string[] = [], info?: { express
   return [{ id: 'normal', label: tr('avatar.normal') }, ...AVATAR_EXPRESSIONS.filter(e => parts.includes(e)).map(id => ({ id, label: labels.get(id) || title(id) }))];
 }
 
-const HAND_WORDS: Record<string, string> = { rest: 'Rest', think: 'Think', point: 'Point', wave: 'Wave', explain: 'Explain', clap: 'Clap', ok: 'OK' };
+// Keys, read when shown so the chosen language is used.
+const HAND_WORDS: Record<string, string> = { rest: 'avatar.rest', think: 'avatar.handThink', point: 'avatar.handPoint', wave: 'avatar.handWave', explain: 'avatar.handExplain', clap: 'avatar.handClap', ok: 'avatar.handOk' };
 /** The hand poses this avatar can show: rest plus each pose the kit draws at least one arm for. */
 export function stageGestures(parts: readonly string[] = []): Expression[] {
   const poses = AVATAR_GESTURES.filter(g => parts.includes(`${g}_arm_left`) || parts.includes(`${g}_arm_right`) || parts.includes(`${g}_clip`));
-  return poses.length ? [{ id: 'rest', label: tr('avatar.rest') }, ...poses.map(id => ({ id, label: HAND_WORDS[id] ?? title(id) }))] : [];
+  return poses.length ? [{ id: 'rest', label: tr('avatar.rest') }, ...poses.map(id => ({ id, label: HAND_WORDS[id] ? tr(HAND_WORDS[id]) : title(id) }))] : [];
 }
 
 /** The window area between the top bar and the footer (the page area's top and bottom). */
@@ -97,7 +98,7 @@ export function AvatarStage({ client, agentId, name, onClose, onSettings }: { cl
       <b className="avatar-stage-name" dir="auto">{name}</b>
       <AvatarFace client={client} agentId={agentId} name={name} size={size} talking={trying ? 'preview' : 'voice'} mood={mood === 'normal' ? undefined : mood} gesture={hand === 'rest' ? undefined : hand} className="avatar-stage avatar-stage-big" />
       {only ? <span className="avatar-stage-empty">{talkable ? tr('avatar.thisAvatarHasNoExpressions') : kind === 'none' ? tr('avatar.thisAgentHasNoAvatar') : tr('avatar.thisAvatarShowsAsIt')}</span>
-        : <span className="avatar-stage-state">{[trying ? 'Speaking' : '', list.find(x => x.id === mood)?.label, hand !== 'rest' ? hands.find(x => x.id === hand)?.label : ''].filter(Boolean).join(' · ')}</span>}
+        : <span className="avatar-stage-state">{[trying ? tr('avatar.speaking') : '', list.find(x => x.id === mood)?.label, hand !== 'rest' ? hands.find(x => x.id === hand)?.label : ''].filter(Boolean).join(' · ')}</span>}
       <span className="avatar-stage-actions">
         {talkable && <button type="button" className="primary" aria-pressed={trying} onClick={() => setTrying(v => !v)}><UiIcon name={trying ? 'stop' : 'play'} size={14} />{trying ? tr('avatar.stop') : tr('avatar.tryTalking')}</button>}
         <button type="button" onClick={() => { window.dispatchEvent(new CustomEvent(LIVE_TALK_EVENT)); onClose(); }}><UiIcon name="waveform" size={14} />{tr('avatar.talkLive')}</button>

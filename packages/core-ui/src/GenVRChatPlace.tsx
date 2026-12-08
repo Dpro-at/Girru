@@ -29,7 +29,7 @@ export function GenVRChatPlace({ client, chatProjectId, projectName }: { client:
   if (!world) return null;
   const open = () => window.dispatchEvent(new CustomEvent(OPEN_GENVR_EVENT, { detail: { placeId: world.projectId } }));
   // One row in the Details style (Mohamed): the place, who answers and the agents in it, and Open in Studio.
-  const sub = ['GenVR place', world.answerer ? `answers here: ${world.answerer.name}` : '', team.length ? `in it: ${team.join(', ')}` : ''].filter(Boolean).join(' · ');
+  const sub = [tr('genvr.genvrPlace'), world.answerer ? tr('genvr.answersHere', { name: world.answerer.name }) : '', team.length ? tr('genvr.inIt', { names: team.join(', ') }) : ''].filter(Boolean).join(' · ');
   return <div className="details-row">
     <span className="details-icon"><UiIcon name="globe" size={13}/></span>
     <span className="pop-text"><b dir="auto" title={world.title}>{world.title}</b><small>{sub}</small></span>

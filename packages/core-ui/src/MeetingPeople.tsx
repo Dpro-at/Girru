@@ -38,7 +38,7 @@ export function MeetingPeople({ client, meeting, onChanged, onAnswer, onClose, i
   const [present, setPresent] = useState<MeetingAgent[]>([]), [busy, setBusy] = useState(false), [error, setError] = useState(''), [done, setDone] = useState<{ text: string; previous: string[]; version: number } | null>(null);
   const [inviting, setInviting] = useState(false), [scope, setScope] = useState<InviteScope>('departments');
   const menu = useMenu(), inviteButton = useRef<HTMLButtonElement>(null);
-  const user = client.getSnapshot().user, me = user ? displayName(user) : 'You';
+  const user = client.getSnapshot().user, me = user ? displayName(user) : tr('meeting.youName');
   const live = meeting.state === 'active' || meeting.state === 'paused';
   useEffect(() => { let on = true; void meetingRequest(client, 'GET', `/api/meetings/roster?meetingId=${encodeURIComponent(meeting.id)}&limit=100`).then(r => { if (on) setPresent(r.agents); }).catch(e => { if (on) setError((e as Error).message); }); return () => { on = false; }; }, [client, meeting.id, meeting.version]);
   const seen = useRef(inviteRequest?.n ?? 0);
@@ -77,7 +77,7 @@ export function MeetingPeople({ client, meeting, onChanged, onAnswer, onClose, i
     <MeetingProposals client={client} meeting={meeting} onChanged={onChanged}/>
     {error && <p className="meeting-notice" role="alert">{error}</p>}
     {live && inviting && <InvitePicker client={client} initialScope={scope} busy={busy} onCancel={closePicker}
-      onInvite={async (pick, what) => { if (await change('invite', pick, r => r.joined ? `Invited ${r.joined} ${what}` : 'They are already here')) closePicker(); }}/>}
+      onInvite={async (pick, what) => { if (await change('invite', pick, r => r.joined ? tr(what === 'heads' ? 'meeting.invitedHeads' : 'meeting.invitedAgents', { count: r.joined }) : tr('meeting.theyAreAlreadyHere'))) closePicker(); }}/>}
     {live && <footer className="meeting-people-foot">
       {done ? <span className="meeting-fine" role="status">{done.text}. <button type="button" className="link-button" disabled={busy} onClick={() => void undo()}>{tr('meeting.undo')}</button></span>
         : <span className="meeting-fine" role="status">{trn('meeting.inTheMeeting2', { count2: meeting.count.toLocaleString() })}</span>}
@@ -98,7 +98,7 @@ export function MeetingProposals({ client, meeting, onChanged }: { client: Sessi
     if (busy) return; setBusy(id); setError(''); setNote('');
     try {
       const r = await meetingRequest(client, 'POST', `/api/meetings/${encodeURIComponent(meeting.id)}/decisions/${encodeURIComponent(id)}/${verb}`, {});
-      onChanged(r.meeting); setNote(verb === 'approve' ? `“${title}” added to the board` : 'Dismissed');
+      onChanged(r.meeting); setNote(verb === 'approve' ? tr('meeting.titleAddedToTheBoard', { title }) : tr('meeting.dismissed'));
     } catch (e) { setError((e as Error).message); } finally { setBusy(null); }
   }
   if (!open.length && !added && !meeting.reviewReady) return null;
@@ -117,7 +117,7 @@ export function MeetingProposals({ client, meeting, onChanged }: { client: Sessi
 }
 
 /** The small picker the Invite… button opens: Everyone or Departments, optionally only heads. */
-function InvitePicker({ client, initialScope, busy, onCancel, onInvite }: { client: SessionClient; initialScope: InviteScope; busy: boolean; onCancel: () => void; onInvite: (pick: MeetingSelection, what: string) => void }) {
+function InvitePicker({ client, initialScope, busy, onCancel, onInvite }: { client: SessionClient; initialScope: InviteScope; busy: boolean; onCancel: () => void; onInvite: (pick: MeetingSelection, what: 'heads' | 'agents') => void }) {
   const [departments, setDepartments] = useState<Department[]>([]), [heads, setHeads] = useState<Record<string, string>>({});
   const [scope, setScope] = useState<InviteScope>(initialScope), [chosen, setChosen] = useState<Set<string>>(new Set()), [headsOnly, setHeadsOnly] = useState(false), [filter, setFilter] = useState(''), [error, setError] = useState('');
   useEffect(() => { let on = true; void meetingRequest(client, 'GET', '/api/meetings/departments').then(r => { if (on) setDepartments((r.departments as Department[]).filter(d => d.name)); }).catch(e => { if (on) setError((e as Error).message); }); return () => { on = false; }; }, [client]);
@@ -126,12 +126,12 @@ function InvitePicker({ client, initialScope, busy, onCancel, onInvite }: { clie
   useEffect(() => { if (headsOnly) setChosen(old => new Set([...old].filter(name => departments.find(d => d.name === name)?.heads))); }, [headsOnly, departments]);
   const selection = inviteSelection(scope, chosen, headsOnly);
   const count = useMemo(() => departments.filter(d => scope === 'all' || chosen.has(d.name)).reduce((n, d) => n + (headsOnly ? d.heads : d.total), 0), [scope, departments, chosen, headsOnly]);
-  const what = headsOnly ? (count === 1 ? 'head' : 'heads') : count === 1 ? 'agent' : 'agents';
+  const what = headsOnly ? 'heads' as const : 'agents' as const;
   const shown = departments.filter(d => departmentLabel(d.name).toLowerCase().includes(filter.trim().toLowerCase()));
   return <div className="meeting-invite-picker" role="dialog" aria-label={tr('meeting.inviteToTheMeeting')} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel(); } }}>
     <h3>{tr('meeting.inviteToTheMeeting')}</h3>
     <div className="meeting-scope" role="radiogroup" aria-label={tr('meeting.whoToInvite')}>
-      {([['all', 'Everyone'], ['departments', 'Departments']] as const).map(([value, text]) => <button key={value} type="button" role="radio" aria-checked={scope === value} onClick={() => setScope(value)}>{text}</button>)}
+      {([['all', tr('meeting.everyone')], ['departments', tr('meeting.departments')]] as const).map(([value, text]) => <button key={value} type="button" role="radio" aria-checked={scope === value} onClick={() => setScope(value)}>{text}</button>)}
     </div>
     {scope === 'departments' && <>
       {departments.length > 8 && <input className="meeting-people-find" aria-label={tr('meeting.findADepartment')} placeholder={tr('meeting.findADepartment')} value={filter} onChange={e => setFilter(e.target.value)} autoFocus/>}

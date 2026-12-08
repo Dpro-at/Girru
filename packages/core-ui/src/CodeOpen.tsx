@@ -25,7 +25,7 @@ export function fileMenu(client: Requester, path: string, line: number | null | 
   return [
     { label: code ? tr('code.openInCode') : tr('code.openInCodeCodeIs'), icon: 'code', shortcut: OPEN_SHORTCUT, disabled: !code, run: () => void openFile(client, path, line, say, options) },
     { label: tr('code.showIn', { finderWord: String(finderWord()) }), icon: 'folder', shortcut: REVEAL_SHORTCUT, run: () => void revealFile(client, path).then(r => { const n = r === 'revealed' ? null : codeOpenNotice(r === 'no_code' ? 'failed' : r); if (n) say(n); }) },
-    { label: tr('code.copyPath'), icon: 'copy', shortcut: COPY_SHORTCUT, run: () => void copyPath(path).then(ok => say(ok ? 'Path copied.' : 'The path could not be copied.')) },
+    { label: tr('code.copyPath'), icon: 'copy', shortcut: COPY_SHORTCUT, run: () => void copyPath(path).then(ok => say(ok ? tr('code.pathCopied') : tr('code.thePathCouldNotBeCopied'))) },
   ];
 }
 
@@ -41,5 +41,5 @@ export function fileKeys(e: React.KeyboardEvent, client: Requester, path: string
   const cmd = e.metaKey || e.ctrlKey; const key = e.key.toLowerCase();
   if ((e.key === 'Enter' && !cmd) || (cmd && !e.altKey && key === 'o')) { e.preventDefault(); void openFile(client, path, line, say, options); }
   else if (cmd && e.altKey && (key === 'r' || e.code === 'KeyR')) { e.preventDefault(); void revealFile(client, path).then(r => { const n = r === 'revealed' ? null : codeOpenNotice(r); if (n) say(n); }); }
-  else if (cmd && e.altKey && (key === 'c' || e.code === 'KeyC')) { e.preventDefault(); void copyPath(path).then(ok => say(ok ? 'Path copied.' : 'The path could not be copied.')); }
+  else if (cmd && e.altKey && (key === 'c' || e.code === 'KeyC')) { e.preventDefault(); void copyPath(path).then(ok => say(ok ? tr('code.pathCopied') : tr('code.thePathCouldNotBeCopied'))); }
 }

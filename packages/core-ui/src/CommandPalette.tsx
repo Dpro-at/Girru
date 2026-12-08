@@ -25,8 +25,8 @@ export const PALETTE_HITS = 12;
 export function memoryRows(mem: PaletteMemoryState, query: string, memory: PaletteMemory): Command[] {
   if (mem.phase !== 'ready' || mem.query !== query.trim() || !mem.hits.length) return [];
   return [
-    ...mem.hits.map(h => ({ id: `mem-${h.id}`, icon: <Icon name="database"/>, group: 'Memories', label: h.text, detail: <span className="cmdk-sub">{h.where}</span>, run: () => memory.onOpen(h) })),
-    ...(mem.total > mem.hits.length ? [{ id: 'mem-all', icon: <UiIcon name="search" size={14}/>, group: 'Memories', label: showAllLabel(mem.total), detail: <span className="cmdk-sub">{tr('shell.opensMemoryWithThisSearch')}</span>, run: () => memory.onShowAll(mem.query) }] : []),
+    ...mem.hits.map(h => ({ id: `mem-${h.id}`, icon: <Icon name="database"/>, group: tr('shell.memories'), label: h.text, detail: <span className="cmdk-sub">{h.where}</span>, run: () => memory.onOpen(h) })),
+    ...(mem.total > mem.hits.length ? [{ id: 'mem-all', icon: <UiIcon name="search" size={14}/>, group: tr('shell.memories'), label: showAllLabel(mem.total), detail: <span className="cmdk-sub">{tr('shell.opensMemoryWithThisSearch')}</span>, run: () => memory.onShowAll(mem.query) }] : []),
   ];
 }
 
@@ -44,7 +44,7 @@ export function CommandPalette({ open, commands, onClose, search, memory }: { op
     const matched = [...commandHits, ...memoryHits];
     if (!search || found.phase !== 'ready' || found.query !== query.trim()) return matched;
     const hits: Command[] = found.results.flatMap(r => r.hits.filter(h => h.kind !== 'title').map(h => ({
-      id: `hit-${h.messageId}`, icon:<Icon name="message-circle"/>, group: 'In conversations', label: resultTitle(r), detail: <HitSnippet hit={h}/>,
+      id: `hit-${h.messageId}`, icon:<Icon name="message-circle"/>, group: tr('shell.inConversations'), label: resultTitle(r), detail: <HitSnippet hit={h}/>,
       run: () => search.onOpen(r.conversationId, h.messageId),
     }))).slice(0, PALETTE_HITS);
     return [...matched, ...hits];

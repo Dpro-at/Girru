@@ -37,8 +37,8 @@ export const RUN_PLACES:ReadonlyArray<{id:RunsPlace;label:string;icon:UiIconName
  {id:'running',get label() { return tr('runs.runningNow'); },icon:'play'},{id:'waiting',get label() { return tr('runs.waiting'); },icon:'hourglass'},{id:'scheduled',get label() { return tr('runs.scheduled'); },icon:'calendar'},{id:'finished',get label() { return tr('runs.finished'); },icon:'check'},{id:'failed',get label() { return tr('runs.failedOrStopped'); },icon:'alert'}];
 const KIND:Record<RunKind|ScheduleKind,{icon:UiIconName;label:string}>={chat:{icon:'message',get label() { return tr('runs.chatReply'); }},task:{icon:'board',get label() { return tr('runs.agentTask'); }},helper:{icon:'sub-agent',get label() { return tr('runs.smallHelper'); }},code:{icon:'code',get label() { return tr('runs.codingApp'); }},job:{icon:'server',get label() { return tr('runs.systemJob'); }},handoff:{icon:'handoff',get label() { return tr('runs.handOff'); }},chatsch:{icon:'message',get label() { return tr('runs.chatSchedule'); }},cardsch:{icon:'board',get label() { return tr('runs.task'); }},checkin:{icon:'clock',get label() { return tr('runs.agentCheckIn'); }}};
 const STATE:Record<RunState,{label:string;tone:string}>={working:{get label() { return tr('runs.working'); },tone:'live'},queued:{get label() { return tr('runs.nextInLine'); },tone:'off'},waiting:{get label() { return tr('runs.waitsForYou'); },tone:'warn'},done:{get label() { return tr('runs.done'); },tone:'ready'},failed:{get label() { return tr('runs.failed'); },tone:'bad'},stopped:{get label() { return tr('runs.stopped'); },tone:'off'}};
-const EMPTY:Record<RunsPlace,string>={running:'Nothing is running. When an agent works, it shows here.',waiting:'Nothing waits for you.',scheduled:'No schedules yet. A schedule runs a task for you at a set time.',finished:'Finished runs show here.',failed:'Nothing failed or stopped.'};
-const STARTED:Record<string,string>={you:'You',schedule:'Its schedule',card:'A board card',approval:'Your OK',agent:'An agent',system:'Its schedule',manual:'You (Run now)'};
+const EMPTY:Record<RunsPlace,string>={running:'runs.emptyRunning',waiting:'runs.emptyWaiting',scheduled:'runs.emptyScheduled',finished:'runs.emptyFinished',failed:'runs.emptyFailed'};
+const STARTED:Record<string,string>={you:'runs.you',schedule:'runs.startedByItsSchedule',card:'runs.startedByABoardCard',approval:'runs.startedByYourOk',agent:'runs.startedByAnAgent',system:'runs.startedByItsSchedule',manual:'runs.startedByYouRunNow'};
 const LIVE_MS=4000;
 
 const at=(iso:string|null)=>{if(!iso)return '';const d=new Date(iso),now=new Date();const same=d.toDateString()===now.toDateString();return same?d.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString(undefined,{month:'short',day:'numeric'});};
@@ -49,7 +49,7 @@ const full=(iso:string|null)=>iso?new Date(iso).toLocaleString(undefined,{dateSt
 const sameApp=(app:string|null,model:string)=>!!app&&model.replace(/^(subscription|local|ollama):/,'').replace(/[-_]/g,' ').toLowerCase()===app.toLowerCase();
 const initial=(name:string|null)=>(name||'?').trim().slice(0,1).toUpperCase();
 const hue=(id:string|null)=>{let h=0;for(const c of id??'girru')h=(h*31+c.charCodeAt(0))%360;return h;};
-function Face({id,name,size=24}:{id:string|null;name:string|null;size?:number}){const s=faceSize(size);return id?<AgentFace className="runs-face" name={name??'Agent'} agentId={id} size={s}/>:<span className="runs-face runs-face-girru" title="Girru" aria-hidden="true" style={{inlineSize:s,blockSize:s}}><UiIcon name="gear" size={Math.round(s*.6)}/></span>;}
+function Face({id,name,size=24}:{id:string|null;name:string|null;size?:number}){const s=faceSize(size);return id?<AgentFace className="runs-face" name={name??tr('runs.agent')} agentId={id} size={s}/>:<span className="runs-face runs-face-girru" title="Girru" aria-hidden="true" style={{inlineSize:s,blockSize:s}}><UiIcon name="gear" size={Math.round(s*.6)}/></span>;}
 function State({state}:{state:RunState}){const s=STATE[state];return <span className="st-state runs-state" data-state={s.tone}><i aria-hidden="true"/>{s.label}</span>;}
 
 export function RunsDestination({client,active,sidebarSlot,request,agents=[],projects=[],models=[],onOpenChat,onOpenCard,onOpenAgent,onOpenApprovals,onOpenConnections,onOpenComputers}:{onOpenComputers?:()=>void;client:SessionClient;active:boolean;sidebarSlot?:HTMLElement|null;request?:{place:RunsPlace;n:number}|null;agents?:readonly AgentChoice[];projects?:readonly Project[];models?:readonly ModelOption[];onOpenChat:(id:string)=>void;onOpenCard:(boardId:string,cardId:string)=>void;onOpenAgent:(id:string)=>void;onOpenApprovals:()=>void;onOpenConnections?:()=>void}){
@@ -96,11 +96,11 @@ export function RunsDestination({client,active,sidebarSlot,request,agents=[],pro
 
  const say=(text:string,undo?:()=>void)=>{setNotice({text,undo});};
  useEffect(()=>{if(!notice)return;const t=setTimeout(()=>setNotice(null),6000);return()=>clearTimeout(t);},[notice]);
- const copy=async(text:string)=>{try{await navigator.clipboard.writeText(text);say('Details copied.');}catch{say('Copying did not work here.');}};
+ const copy=async(text:string)=>{try{await navigator.clipboard.writeText(text);say(tr('runs.detailsCopied'));}catch{say(tr('runs.copyingDidNotWorkHere'));}};
  const [stopping,setStopping]=useState<RunItem|null>(null);const stopDialog=useRef<HTMLDialogElement>(null);
  useEffect(()=>{if(stopping)stopDialog.current?.showModal();else stopDialog.current?.close();},[stopping]);
- async function stop(r:RunItem){setStopping(null);try{const x=await client.request({method:'POST',path:`/api/runs/item/${encodeURIComponent(r.id)}/stop`,body:{}} as never);if(x.status!==200)throw Error();say(`“${r.title}” is stopping.`);refresh();}catch{say('It could not be stopped. It may have finished already.');refresh();}}
- async function retry(r:RunItem){try{const x=await client.request({method:'POST',path:`/api/runs/item/${encodeURIComponent(r.id)}/retry`,body:{}} as never);if(x.status!==202&&x.status!==200)throw Error();const b=x.body as {run?:string};say('Sent again as a new run.');setPlace('running');if(b.run)setSelected(b.run);}catch{say('It could not be sent again. Open the chat to try there.');}}
+ async function stop(r:RunItem){setStopping(null);try{const x=await client.request({method:'POST',path:`/api/runs/item/${encodeURIComponent(r.id)}/stop`,body:{}} as never);if(x.status!==200)throw Error();say(tr('runs.isStopping',{title:r.title}));refresh();}catch{say(tr('runs.itCouldNotBeStopped'));refresh();}}
+ async function retry(r:RunItem){try{const x=await client.request({method:'POST',path:`/api/runs/item/${encodeURIComponent(r.id)}/retry`,body:{}} as never);if(x.status!==202&&x.status!==200)throw Error();const b=x.body as {run?:string};say(tr('runs.sentAgainAsANewRun'));setPlace('running');if(b.run)setSelected(b.run);}catch{say(tr('runs.itCouldNotBeSentAgain'));}}
  const canStop=(r:RunItem)=>(r.state==='working'||r.state==='queued'||r.state==='waiting')&&(r.kind==='chat'||r.kind==='task'||r.kind==='helper'||r.kind==='code')&&!r.id.startsWith('approval:');
  const canRetry=(r:RunItem)=>r.kind==='chat'&&(r.state==='failed'||r.state==='stopped')&&!r.id.startsWith('approval:');
  const open=(r:RunItem)=>{if(r.link.sessionId)onOpenChat(r.link.sessionId);else if(r.agentId)onOpenAgent(r.agentId);};
@@ -187,7 +187,7 @@ export function RunsDestination({client,active,sidebarSlot,request,agents=[],pro
   </div>}
   {notice&&<p role="status" className="runs-notice">{notice.text}{notice.undo&&<button type="button" onClick={()=>{notice.undo!();setNotice(null);}}>{tr('runs.undoAction')} <kbd>⌘Z</kbd></button>}</p>}
   <dialog ref={stopDialog} className="schedule-confirm" onCancel={()=>setStopping(null)} onClose={()=>setStopping(null)}><h3>{trn('runs.stop', { title: stopping?.title })}</h3><p>{tr('runs.itStopsAfterTheStep')}</p><div><button autoFocus onClick={()=>setStopping(null)}>{tr('runs.cancel')}</button><button className="primary" onClick={()=>stopping&&void stop(stopping)}>{tr('runs.stop2')}</button></div></dialog>
-  {newSchedule&&owner&&<ScheduleTaskSheet client={client} agents={agents} projects={projects} models={models} onClose={made=>{setNewSchedule(false);refresh();if(made){say('The task is scheduled. It is on the board too.');setSelected(made);}}}/>}
+  {newSchedule&&owner&&<ScheduleTaskSheet client={client} agents={agents} projects={projects} models={models} onClose={made=>{setNewSchedule(false);refresh();if(made){say(tr('runs.theTaskIsScheduled'));setSelected(made);}}}/>}
   {chatSheet&&<ScheduleSheet client={client} chatId={chatSheet} onClose={()=>{setChatSheet(null);refresh();}}/>}
  </section>;
 
@@ -197,7 +197,7 @@ export function RunsDestination({client,active,sidebarSlot,request,agents=[],pro
 
 function Empty({place,searching,onClear,onNew}:{place:RunsPlace;searching:boolean;onClear:()=>void;onNew?:()=>void}){
  const icon=RUN_PLACES.find(p=>p.id===place)!.icon;
- return <div className="runs-empty"><UiIcon name={searching?'search':icon} size={24}/><p>{searching?tr('runs.nothingHereMatches'):EMPTY[place]}</p>{searching?<button type="button" onClick={onClear}>{tr('runs.showAll')}</button>:place==='scheduled'&&onNew?<button type="button" className="primary" onClick={onNew}><UiIcon name="plus" size={14}/>{tr('runs.newSchedule')}</button>:null}</div>;
+ return <div className="runs-empty"><UiIcon name={searching?'search':icon} size={24}/><p>{searching?tr('runs.nothingHereMatches'):tr(EMPTY[place])}</p>{searching?<button type="button" onClick={onClear}>{tr('runs.showAll')}</button>:place==='scheduled'&&onNew?<button type="button" className="primary" onClick={onNew}><UiIcon name="plus" size={14}/>{tr('runs.newSchedule')}</button>:null}</div>;
 }
 
 function Why({reason}:{reason:Reason}){
@@ -206,12 +206,12 @@ function Why({reason}:{reason:Reason}){
 }
 
 function RunInspector({notes,run,detail,failed,onOpenRun,onStop,onRetry,onOpen,onApprovals,onAgent,onCopy,canStop,canRetry}:{notes?:ReactNode;run:RunItem;detail:Detail|null;failed:boolean;onOpenRun:(id:string)=>void;onStop:()=>void;onRetry:()=>void;onOpen:()=>void;onApprovals:()=>void;onAgent:(id:string)=>void;onCopy:(t:string)=>void;canStop:boolean;canRetry:boolean}){
- const opens=run.link.sessionId?'Open chat':run.agentId?'Open agent':null;
+ const opens=run.link.sessionId?tr('runs.openChat'):run.agentId?tr('runs.openAgent'):null;
  return <div className="runs-insp">
   <p className="runs-insp-kind">{KIND[run.kind].label} · {STATE[run.state].label}<span className="runs-insp-tools">{detail&&<button type="button" className="tool" aria-label={tr('runs.copyDetails')} title={tr('runs.copyDetailsC')} onClick={()=>onCopy(detail.copy)}><UiIcon name="copy" size={14}/></button>}</span></p>
   <h3>{run.title}</h3><ComputerExecutionBadge sessionId={run.link.sessionId} runId={run.id}/>
   <dl className="runs-facts">
-   <dt>{tr('runs.startedBy')}</dt><dd>{STARTED[run.startedBy]??tr('runs.you')}</dd>
+   <dt>{tr('runs.startedBy')}</dt><dd>{tr(STARTED[run.startedBy]??'runs.you')}</dd>
    {(run.agentName||run.agentId)&&<><dt>{tr('runs.agent')}</dt><dd><Face id={run.agentId} name={run.agentName} size={18}/>{run.agentId?<button type="button" className="link" onClick={()=>onAgent(run.agentId!)}>{run.agentName??tr('runs.agent')}</button>:run.agentName}</dd></>}
    {(run.app||run.model)&&<><dt>{tr('runs.app')}</dt><dd>{[run.app,run.model&&!sameApp(run.app,run.model)?run.model.replace(/^(subscription|local|ollama):/,''):null].filter(Boolean).join(' · ')}</dd></>}
    {run.projectName&&<><dt>{tr('runs.project')}</dt><dd><span className="runs-tile" style={{background:`hsl(${hue(run.projectId)} 40% 45%)`}} aria-hidden="true">{initial(run.projectName)}</span>{run.projectName}</dd></>}
@@ -230,7 +230,7 @@ function RunInspector({notes,run,detail,failed,onOpenRun,onStop,onRetry,onOpen,o
    {!!(detail.result.text||detail.result.tokensIn||detail.result.costCents)&&<section className="runs-sect"><h4>{tr('runs.result')}</h4>{detail.result.text&&<p className="runs-result">{detail.result.text}</p>}{!!(detail.result.tokensIn||detail.result.tokensOut)&&<p className="fine-print">{trn('runs.tokensInOut', { value2: (detail.result.tokensIn??0).toLocaleString(), value32: (detail.result.tokensOut??0).toLocaleString() })}{detail.result.costCents?tr('runs.eur', { value2: String((detail.result.costCents/100).toFixed(2)) }):''}</p>}</section>}
    {run.reason?.detail&&<details className="runs-tech"><summary><UiIcon name="chevron" size={11}/>{tr('runs.technicalDetails')}</summary><code>{run.reason.detail}</code></details>}
   </>}
-  <div className="runs-actions runs-actions-end">{canStop&&<button type="button" className="danger" title="Stop (⌘.)" onClick={onStop}><UiIcon name="stop" size={14}/>{tr('runs.stop3')}</button>}{opens&&<button type="button" onClick={onOpen}><UiIcon name="open" size={14}/>{opens}</button>}</div>
+  <div className="runs-actions runs-actions-end">{canStop&&<button type="button" className="danger" title={tr('runs.stopShortcut')} onClick={onStop}><UiIcon name="stop" size={14}/>{tr('runs.stop3')}</button>}{opens&&<button type="button" onClick={onOpen}><UiIcon name="open" size={14}/>{opens}</button>}</div>
  </div>;
 }
 
@@ -248,7 +248,7 @@ function OtherSchedule({client,s,tick,onChanged,say,onOpenRun,onEditChat,onOpenC
  const path=s.kind==='chatsch'&&s.link.sessionId?`/api/chat/conversations/${encodeURIComponent(s.link.sessionId)}/schedule`:s.kind==='cardsch'&&s.link.boardId&&s.link.cardId?`/api/boards/${encodeURIComponent(s.link.boardId)}/cards/${encodeURIComponent(s.link.cardId)}/schedule`:null;
  async function setPaused(paused:boolean,undo=false){if(!path||busy)return;setBusy(true);try{const g=await client.request({method:'GET',path} as never);const v=(g.body as {schedule?:Record<string,unknown>})?.schedule;if(g.status!==200||!v)throw Error();
   const body:Record<string,unknown>=s.kind==='chatsch'?{every:v.every,at:v.at,...(v.every==='weekly'?{weekday:v.weekday}:{}),message:v.message,paused}:{every:v.every,at:v.at,...(v.every==='weekly'?{weekday:v.weekday}:{}),...(v.agentId!==undefined?{agentId:v.agentId}:{}),...(v.model!==undefined?{model:v.model}:{}),paused};
-  const r=await client.request({method:'PUT',path,body} as never);if(r.status!==200)throw Error();onChanged();if(!undo)say(`“${s.title}” ${paused?'paused':'resumed'}.`,()=>void setPaused(!paused,true));}catch{say('The schedule could not be changed.');}finally{setBusy(false);}}
+  const r=await client.request({method:'PUT',path,body} as never);if(r.status!==200)throw Error();onChanged();if(!undo)say(paused?tr('runs.schedulePaused',{title:s.title}):tr('runs.scheduleResumed',{title:s.title}),()=>void setPaused(!paused,true));}catch{say(tr('runs.theScheduleCouldNotBeChanged'));}finally{setBusy(false);}}
  useEffect(()=>{if(!path)return;const onKey=(e:KeyboardEvent)=>{if((e.metaKey||e.ctrlKey)&&e.shiftKey&&e.key.toLowerCase()==='p'&&!document.querySelector('dialog[open]')){e.preventDefault();void setPaused(s.enabled);}};window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey);});
  const facts:ReactNode=<dl className="runs-facts">
   <dt>{tr('runs.whatItDoes')}</dt><dd>{s.kind==='chatsch'?tr('runs.sendsItsSavedMessageIn'):s.kind==='cardsch'?tr('runs.doesTheTaskAgainFrom'):tr('runs.checksItsTasksAndWorks')}</dd>
@@ -261,7 +261,7 @@ function OtherSchedule({client,s,tick,onChanged,say,onOpenRun,onEditChat,onOpenC
   {s.lastReason&&<Why reason={s.lastReason}/>}
   <section className="runs-sect"><h4>{tr('runs.lastRuns')}</h4><LastRuns client={client} id={s.id} tick={tick} onOpen={onOpenRun}/></section>
   <div className="runs-actions">
-   {path&&<button type="button" disabled={busy} title={`${s.enabled?'Pause':'Resume'} (⌘⇧P)`} onClick={()=>void setPaused(s.enabled)}><UiIcon name={s.enabled?'pause':'power'} size={14}/>{s.enabled?tr('runs.pause'):tr('runs.resume')}</button>}
+   {path&&<button type="button" disabled={busy} title={`${s.enabled?tr('runs.pause'):tr('runs.resume')} (⌘⇧P)`} onClick={()=>void setPaused(s.enabled)}><UiIcon name={s.enabled?'pause':'power'} size={14}/>{s.enabled?tr('runs.pause'):tr('runs.resume')}</button>}
    {s.kind==='chatsch'&&s.link.sessionId&&<><button type="button" onClick={()=>onEditChat(s.link.sessionId!)}><UiIcon name="pencil" size={14}/>{tr('runs.edit')}</button><button type="button" onClick={()=>onOpenChat(s.link.sessionId!)}><UiIcon name="open" size={14}/>{tr('runs.openChat')}</button></>}
    {s.kind==='cardsch'&&s.link.boardId&&s.link.cardId&&<button type="button" title={tr('runs.editHowItRepeatsOn')} onClick={()=>onOpenCard(s.link.boardId!,s.link.cardId!)}><UiIcon name="open" size={14}/>{tr('runs.openCard')}</button>}
    {s.kind==='checkin'&&s.link.agentId&&<button type="button" title={tr('runs.checkInsAreChangedOn')} onClick={()=>onOpenAgent(s.link.agentId!)}><UiIcon name="open" size={14}/>{tr('runs.editOnTheAgentPage')}</button>}

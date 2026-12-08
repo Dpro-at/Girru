@@ -1,0 +1,12 @@
+{
+  "ownerOnly": "Only the owner can open the memory here.",
+  "loadFailed": "Memory could not be loaded.",
+  "needName": "Give the project, task or person a short name.",
+  "badDrawer": "Check the drawer name: letters, numbers, - or _ only.",
+  "saveFailed": "The memory was not saved.",
+  "saveOffline": "The memory was not saved (no connection).",
+  "changeFailed": "The change was not saved.",
+  "changeOffline": "The change was not saved (no connection).",
+  "forgetFailed": "The memory was not forgotten.",
+  "forgetOffline": "The memory was not forgotten (no connection)."
+}

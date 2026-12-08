@@ -49,7 +49,7 @@ function AgentDepartments({client,onAgent}:{client:SessionClient;onAgent?:(id:st
   setBusy(true);setProblem('');
   try{const r=await client.request({method:'POST',path:DEPARTMENT_RENAME_PATH,body:{from,to:target}} as never);if(r.status!==200)throw Error((r.body as {code?:string})?.code??'unavailable');
    setRenaming(null);await load();
-   if(!quiet)say(merged?`${shownName(from)} joined ${shownName(target)}.`:`${shownName(from)} is now ${shownName(target)}.`,merged?undefined:async()=>{await rename(target,from,true);say(`${shownName(from)} is back.`);});
+   if(!quiet)say(merged?tr('departments-settings.joined',{from:String(shownName(from)),into:String(shownName(target))}):tr('departments-settings.isNow',{from:String(shownName(from)),to:String(shownName(target))}),merged?undefined:async()=>{await rename(target,from,true);say(tr('departments-settings.isBack',{name:String(shownName(from))}));});
    return true;}
   catch(e){setProblem(e instanceof Error&&e.message==='not_found'?tr('departments-settings.thatDepartmentHasNoAgents'):tr('departments-settings.theDepartmentWasNotRenamed'));void load();return false;}
   finally{setBusy(false);}
@@ -65,10 +65,10 @@ function AgentDepartments({client,onAgent}:{client:SessionClient;onAgent?:(id:st
   if(value==='__new'){setCreating({name:'',ids:[a.id]});return;}
   const to=value||null;if(to===(a.department??null))return;
   const done=await move([a],to);
-  if(done.length)say(`${a.name??'The agent'} moved to ${shownName(to)}.`,async()=>{const fresh=await client.request({method:'GET',path:`/api/agents/${encodeURIComponent(a.id)}`} as never);const now=(fresh.body as {agent?:PublicAgent})?.agent;if(now)await move([now],done[0].before);});
+  if(done.length)say(tr('departments-settings.agentMovedTo',{agent:a.name??tr('departments-settings.theAgent'),department:String(shownName(to))}),async()=>{const fresh=await client.request({method:'GET',path:`/api/agents/${encodeURIComponent(a.id)}`} as never);const now=(fresh.body as {agent?:PublicAgent})?.agent;if(now)await move([now],done[0].before);});
  };
  const create=async()=>{if(!creating||!agents)return;const name=cleanDepartment(creating.name);if(!validDepartment(name)){setProblem(tr('departments-settings.useLowercaseLettersNumbersSpaces'));return;}
-  const list=agents.filter(a=>creating.ids.includes(a.id));const done=await move(list,name);setCreating(null);if(done.length)say(`${shownName(name)} has ${done.length===1?'1 agent':`${done.length} agents`}.`);};
+  const list=agents.filter(a=>creating.ids.includes(a.id));const done=await move(list,name);setCreating(null);if(done.length)say(tr('departments-settings.departmentHasAgents',{department:String(shownName(name)),count:done.length}));};
  if(error)return <div className="dept-empty" role="alert"><p>{tr('departments-settings.departmentsCouldNotBeRead')}</p><button type="button" onClick={()=>void load()}>{tr('departments-settings.tryAgain')}</button></div>;
  if(!agents)return <p className="dept-empty" role="status">{tr('departments-settings.readingDepartments')}</p>;
  const {departments,none}=groupDepartments(agents);
@@ -101,7 +101,8 @@ function AgentDepartments({client,onAgent}:{client:SessionClient;onAgent?:(id:st
 
 const LOOKS=['#2F8A5B','#B5487A','#B07A1E','#1E7FA0','#6E4BC2','#8A5A2E','#3F6FD8','#A33A3A'] as const;
 type Del={id:string;name:string;effects:{projects:number;agents:number;pinnedFacts:number;accessRules:number};previewHash:string};
-const count=(n:number,one:string,many:string)=>n===1?`1 ${one}`:`${n} ${many}`;
+const agentCount=(n:number)=>tr('departments-settings.agentCount',{count:n});
+const projectCount=(n:number)=>tr('departments-settings.projectCount',{count:n});
 
 /**
  * STORE-MAP-01 P3 (FD2a): Settings › Departments as the one list. A department
@@ -128,14 +129,14 @@ function OneDepartmentList({client,onAgent}:{client:SessionClient;onAgent?:(id:s
  };
  const d=list?.find(x=>x.id===selected)??null;
  const patch=(x:DepartmentEntry,body:Record<string,unknown>,text?:string)=>act(()=>req('PATCH',`${DEPARTMENTS_PATH}/${encodeURIComponent(x.id)}`,{version:x.version,...body}),text);
- const create=async()=>{const name=(creating??'').trim();if(!name)return;const out=await act(()=>req('POST',DEPARTMENTS_PATH,{name}),`${name} is ready.`) as {department?:{id:string}}|null;setCreating(null);if(out?.department)setSelected(out.department.id);};
+ const create=async()=>{const name=(creating??'').trim();if(!name)return;const out=await act(()=>req('POST',DEPARTMENTS_PATH,{name}),tr('departments-settings.isReady',{name})) as {department?:{id:string}}|null;setCreating(null);if(out?.department)setSelected(out.department.id);};
  const merge=async(from:DepartmentEntry,into:DepartmentEntry)=>{setMerging(null);
   const out=await act(()=>req('POST',`${DEPARTMENTS_PATH}/${encodeURIComponent(from.id)}/merge`,{into:into.id})) as {mergeId?:string}|null;
-  if(out?.mergeId){const mergeId=out.mergeId;setSelected(into.id);say(`${from.name} joined ${into.name}.`,async()=>{await act(()=>req('POST',`${DEPARTMENTS_PATH}/merges/${encodeURIComponent(mergeId)}/undo`),`${from.name} is back.`);setSelected(from.id);});}
+  if(out?.mergeId){const mergeId=out.mergeId;setSelected(into.id);say(tr('departments-settings.joined',{from:from.name,into:into.name}),async()=>{await act(()=>req('POST',`${DEPARTMENTS_PATH}/merges/${encodeURIComponent(mergeId)}/undo`),tr('departments-settings.isBack',{name:from.name}));setSelected(from.id);});}
  };
  const askDelete=async(x:DepartmentEntry)=>{const out=await act(()=>req('POST',`${DEPARTMENTS_PATH}/${encodeURIComponent(x.id)}/delete-preview`)) as Omit<Del,'id'>|null;if(out)setDeleting({...out,id:x.id});};
- const doDelete=async()=>{if(!deleting)return;const x=deleting;setDeleting(null);await act(()=>req('POST',`${DEPARTMENTS_PATH}/${encodeURIComponent(x.id)}/delete`,{expectedPreviewHash:x.previewHash}),`${x.name} was deleted.`);};
- const answer=(q:DepartmentQuestion,departmentId:string|null)=>act(()=>req('POST',`${DEPARTMENTS_PATH}/questions/${encodeURIComponent(q.id)}`,{departmentId}),'The rule was updated.');
+ const doDelete=async()=>{if(!deleting)return;const x=deleting;setDeleting(null);await act(()=>req('POST',`${DEPARTMENTS_PATH}/${encodeURIComponent(x.id)}/delete`,{expectedPreviewHash:x.previewHash}),tr('departments-settings.wasDeleted',{name:x.name}));};
+ const answer=(q:DepartmentQuestion,departmentId:string|null)=>act(()=>req('POST',`${DEPARTMENTS_PATH}/questions/${encodeURIComponent(q.id)}`,{departmentId}),tr('departments-settings.theRuleWasUpdated'));
  if(error)return <div className="dept-empty" role="alert"><p>{tr('departments-settings.departmentsCouldNotBeRead')}</p><button type="button" onClick={()=>void load()}>{tr('departments-settings.tryAgain')}</button></div>;
  if(!list)return <p className="dept-empty" role="status">{tr('departments-settings.readingDepartments')}</p>;
  const tile=(x:{name:string;letter:string|null;color:string|null},size=22)=>x.color||x.letter?<span className="dept-look" style={{inlineSize:size,blockSize:size,background:x.color??undefined}} aria-hidden="true">{x.letter??x.name.charAt(0).toUpperCase()}</span>:<DepartmentTile department={x.name.toLowerCase()} size={size}/>;
@@ -160,9 +161,9 @@ function OneDepartmentList({client,onAgent}:{client:SessionClient;onAgent?:(id:s
    </div>
    {d?<aside className="specialty-inspector" aria-label={tr('departments-settings.selectedDepartment')}>
     <header className="specialty-inspector-header"><div className="specialty-title-line">{tile(d,44)}
-     {renaming!==null?<form className="dept-rename" onSubmit={e=>{e.preventDefault();const name=renaming.trim();setRenaming(null);if(name&&name!==d.name)void patch(d,{name},`${d.name} is now ${name}. Rules, boards and projects follow.`);}}>
+     {renaming!==null?<form className="dept-rename" onSubmit={e=>{e.preventDefault();const name=renaming.trim();setRenaming(null);if(name&&name!==d.name)void patch(d,{name},tr('departments-settings.renamedRulesFollow',{from:d.name,to:name}));}}>
        <input aria-label={tr('departments-settings.newNameFor2', { name: String(d.name) })} autoFocus maxLength={80} value={renaming} onChange={e=>setRenaming(e.target.value)} onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();setRenaming(null);}}}/><button type="submit" className="primary">{tr('departments-settings.rename')}</button></form>
-     :<div><h3>{d.name}</h3><small>{count(d.agents.length,'agent','agents')} · {count(d.projects.length,'project','projects')}</small></div>}
+     :<div><h3>{d.name}</h3><small>{agentCount(d.agents.length)} · {projectCount(d.projects.length)}</small></div>}
      <span className="dept-insp-tools"><IconButton icon="pencil" label="Rename (everything follows)" onClick={()=>setRenaming(d.name)} disabled={busy}/><IconButton icon="more" label={tr('departments-settings.more')} onClick={e=>open(e,itemMenu(d))}/></span>
     </div></header>
     <details open><summary><UiIcon name="palette" size={14}/>{tr('departments-settings.look')}<UiIcon name="chevron" size={12}/></summary><div className="specialty-detail-body">
@@ -183,11 +184,11 @@ function OneDepartmentList({client,onAgent}:{client:SessionClient;onAgent?:(id:s
    <p className="fine-print">{tr('departments-settings.anyLanguageAgentsAndProjects')}</p>
   </Sheet>}
   {merging&&(()=>{const from=list.find(x=>x.id===merging);if(!from)return null;return <Sheet title={tr('departments-settings.mergeInto', { name: String(from.name) })} onClose={()=>setMerging(null)} actions={<button type="button" onClick={()=>setMerging(null)}>{tr('departments-settings.cancel')}</button>}>
-   <p className="fine-print">{trn('departments-settings.hasAndTheyItsRules', { name: from.name, count: count(from.agents.length,'agent','agents'), count2: count(from.projects.length,'project','projects') })}</p>
+   <p className="fine-print">{trn('departments-settings.hasAndTheyItsRules', { name: from.name, count: agentCount(from.agents.length), count2: projectCount(from.projects.length) })}</p>
    <ul className="dept-pick" aria-label={tr('departments-settings.mergeInto2')}>{list.filter(x=>x.id!==from.id).map(x=><li key={x.id}><button type="button" className="specialty-row" disabled={busy} onClick={()=>void merge(from,x)}>{tile(x)}<span className="specialty-row-copy"><strong>{x.name}</strong></span></button></li>)}</ul>
   </Sheet>;})()}
   {deleting&&<Sheet title={tr('departments-settings.delete2', { name: String(deleting.name) })} onClose={()=>setDeleting(null)} actions={<><button type="button" onClick={()=>setDeleting(null)}>{tr('departments-settings.cancel')}</button><button type="button" className="danger" disabled={busy} onClick={()=>void doDelete()}>{tr('departments-settings.delete3')}</button></>}>
-   <p>{[deleting.effects.agents?`${count(deleting.effects.agents,'agent','agents')} will have no department`:'',deleting.effects.projects?`${count(deleting.effects.projects,'project','projects')} move to General`:'',deleting.effects.pinnedFacts?`${count(deleting.effects.pinnedFacts,'pinned fact','pinned facts')} go`:''].filter(Boolean).join('; ')||tr('departments-settings.noAgentOrProjectIs')}{tr('departments-settings.aRuleLeftWithoutA')}</p>
+   <p>{[deleting.effects.agents?tr('departments-settings.agentsWillHaveNoDepartment',{count:deleting.effects.agents}):'',deleting.effects.projects?tr('departments-settings.projectsMoveToGeneral',{count:deleting.effects.projects}):'',deleting.effects.pinnedFacts?tr('departments-settings.pinnedFactsGo',{count:deleting.effects.pinnedFacts}):''].filter(Boolean).join('; ')||tr('departments-settings.noAgentOrProjectIs')}{tr('departments-settings.aRuleLeftWithoutA')}</p>
   </Sheet>}
   <ContextMenu menu={menu} onClose={close}/>
   <Notice toast={toast} onUndo={()=>{const u=undo.current;undo.current=null;setToast(null);if(u)void u();}} onDone={id=>setToast(t=>t?.id===id?null:t)}/>

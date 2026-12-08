@@ -30,7 +30,7 @@ function JsonNode({ value, name, pointer, depth, copy }: { value: unknown; name:
   const [expanded, setExpanded] = useState(depth === 0);
   const compound = value !== null && typeof value === 'object';
   const entries = compound ? Object.entries(value as Record<string, unknown>) : [];
-  const label = <><span className="json-key">{name}</span><span className="json-value">{compound ? `${Array.isArray(value) ? 'Array' : 'Object'} · ${entries.length}` : JSON.stringify(value)}</span></>;
+  const label = <><span className="json-key">{name}</span><span className="json-value">{compound ? (Array.isArray(value) ? tr('files.jsonArrayCount', { count: String(entries.length) }) : tr('files.jsonObjectCount', { count: String(entries.length) })) : JSON.stringify(value)}</span></>;
   return <div className="json-node">
     {compound ? <details open={expanded} onToggle={e => setExpanded(e.currentTarget.open)}><summary>{label}<button type="button" className="row-tool" aria-label={tr('files.copyJsonPath', { value: String(pointer || '/') })} title={tr('files.copyJsonPath2')} onClick={e => { e.preventDefault(); copy(pointer); }}><UiIcon name="copy" size={12}/></button></summary>
       {expanded && (depth >= 40 ? <p className="muted">{tr('files.deeperValuesAreAvailableIn')}</p> : entries.slice(0, 200).map(([key, child]) => <JsonNode key={key} name={key} value={child} pointer={pointerChild(pointer, key)} depth={depth + 1} copy={copy}/>))}

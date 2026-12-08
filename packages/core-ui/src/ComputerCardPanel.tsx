@@ -59,7 +59,7 @@ export function BringWorkBack({client, taskId, targetName}: {client: SessionClie
   const r = data?.result;
   if (!r || r.mode === 'none') return null;
   const chosen = project || data?.suggested || data?.projects[0]?.id || '';
-  const name = data?.projects.find(p => p.id === chosen)?.name ?? 'the project';
+  const name = data?.projects.find(p => p.id === chosen)?.name ?? tr('computer.theProjectLower');
   const bring = async (confirmRisky = false) => {
     setBusy(true); setNotice('');
     try { const x = await client.request({method: 'POST', path: `/api/computers/tasks/${encodeURIComponent(taskId)}/bring`, body: {projectId: chosen, confirmed: true, ...(confirmRisky ? {confirmRisky: true} : {})}}); if (x.status === 200) setOutcome(x.body as typeof outcome); else setNotice(tr('computer.itCouldNotBeBrought')); }

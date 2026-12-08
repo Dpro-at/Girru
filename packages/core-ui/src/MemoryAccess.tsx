@@ -6,7 +6,8 @@ import type { Level } from './memory-access';
 import type { AccessColumn, DrawerKind, ScopeTree } from './memory-pages-contract.js';
 import { tr, trn } from './i18n';
 
-const WHO_COLUMNS: Array<[AccessColumn, string]> = [['project', 'Project memories'], ['owner', 'About you'], ['experience', 'Lessons'], ['people', 'People'], ['task', 'Tasks'], ['company', 'Company facts'], ['department', 'Department facts']];
+/** Column id → its label (a key in memory-access.json, translated where it is shown). */
+const WHO_COLUMNS: Array<[AccessColumn, string]> = [['project', 'memory-access.colProjectMemories'], ['owner', 'memory-access.colAboutYou'], ['experience', 'memory-access.colLessons'], ['people', 'memory-access.colPeople'], ['task', 'memory-access.colTasks'], ['company', 'memory-access.colCompanyFacts'], ['department', 'memory-access.colDepartmentFacts']];
 
 export function AccessView({ c, scope, tree }: { c: MemoryAccessController; scope: string; tree: ScopeTree | null }) {
   const s = useSyncExternalStore(c.subscribe, c.getSnapshot, c.getSnapshot);
@@ -14,10 +15,10 @@ export function AccessView({ c, scope, tree }: { c: MemoryAccessController; scop
   if (s.phase !== 'ready' || !s.overview) return <p className="empty-note" role="status">{tr('memory-access.readingAccess')}</p>;
   const departmentOf = (slug: string) => tree?.projects.find(p => p.slug === slug)?.departmentId ?? 'general';
   const scopes = chain(scope, departmentOf);
-  const nameOf = (x: string) => x === 'company' ? 'Company default' : x.startsWith('department:') ? tree?.departments.find(d => d.id === x.slice(11))?.name ?? x.slice(11) : tree?.projects.find(p => p.slug === x.slice(8))?.name ?? x.slice(8);
+  const nameOf = (x: string) => x === 'company' ? tr('memory-access.companyDefaultName') : x.startsWith('department:') ? tree?.departments.find(d => d.id === x.slice(11))?.name ?? x.slice(11) : tree?.projects.find(p => p.slug === x.slice(8))?.name ?? x.slice(8);
   const agentName = (id: string) => s.agents.find(a => a.id === id)?.name ?? id;
   const readers = (slug: string) => s.counts?.projects[slug];
-  const noteOf = (x: string) => x === 'company' ? `all ${tree?.agents.total ?? ''} agents`.replace('  ', ' ') : x.startsWith('department:') ? `${tree?.departments.find(d => d.id === x.slice(11))?.projects ?? 0} projects` : readers(x.slice(8)) !== undefined ? `this project · read by ${readers(x.slice(8))} agents` : 'this project';
+  const noteOf = (x: string) => x === 'company' ? (tree?.agents.total !== undefined ? tr('memory-access.allNAgents', { n: String(tree.agents.total) }) : tr('memory-access.allAgents')) : x.startsWith('department:') ? tr('memory-access.nProjects', { n: String(tree?.departments.find(d => d.id === x.slice(11))?.projects ?? 0) }) : readers(x.slice(8)) !== undefined ? tr('memory-access.thisProjectReadBy', { n: String(readers(x.slice(8))) }) : tr('memory-access.thisProject');
   const levels: Level[] = [
     ...scopes.map(x => ({ key: x, scope: x, agentId: null, label: nameOf(x), note: noteOf(x) })),
     ...c.exceptionAgents(scope).map(a => { const end = c.endsAt(scope, a); return { key: `${scope}|${a}`, scope, agentId: a, label: tr('memory-access.exception', { agentName: String(agentName(a)) }), note: end ? tr('memory-access.temporaryEnds', { slice: String(end.slice(0, 10)) }) : tr('memory-access.onlyIn', { nameOf: String(nameOf(scope)) }) }; }),
@@ -40,7 +41,7 @@ export function AccessView({ c, scope, tree }: { c: MemoryAccessController; scop
         <label>{tr('memory-access.why')}<input value={s.exception.reason} maxLength={200} placeholder={tr('memory-access.eGLegalReview')} onChange={ev => c.editException({ reason: ev.target.value })}/></label>
       </div>
       <div className="actions"><button type="submit" className="primary" disabled={!s.exception.agentId}>{tr('memory-access.addToThePreview')}</button><button type="button" onClick={() => c.cancelException()}>{tr('memory-access.cancel')}</button></div>
-      <p className="fine-print">{trn('memory-access.anExceptionAppliesIn', { nameOf: nameOf(scope) })}{scope === 'company' ? ' (everywhere)' : ''}{tr('memory-access.aDateMakesItTemporary')}</p>
+      <p className="fine-print">{trn('memory-access.anExceptionAppliesIn', { nameOf: nameOf(scope) })}{scope === 'company' ? tr('memory-access.everywhereSuffix') : ''}{tr('memory-access.aDateMakesItTemporary')}</p>
     </form>}
     <div className="mem-access-body">
       <section className="mem-access-main" aria-label={tr('memory-access.inheritance')}>
@@ -66,13 +67,13 @@ export function AccessView({ c, scope, tree }: { c: MemoryAccessController; scop
           <select aria-label={tr('memory-access.agent')} value={s.checkAgent} onChange={ev => void c.check(ev.target.value, project)}><option value="">{tr('memory-access.chooseAnAgent')}</option>{s.agents.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
           {e && <>
             <span>{tr('memory-access.effectiveHere')} <b>{KIND_COLUMNS.map(([k, l]) => `${l} ${e.kinds[k]?.write ? 'R+W' : e.kinds[k]?.read ? 'R' : '—'}`).join(' · ')}</b></span>
-            <span className="fine-print">{e.template ? tr('memory-access.template', { name: String(e.template.name) }) : ''}Why (projects): {whyText(e, 'project') || tr('memory-access.companyDefault')}</span>
+            <span className="fine-print">{e.template ? tr('memory-access.template', { name: String(e.template.name) }) : ''}{tr('memory-access.whyProjects', { why: whyText(e, 'project') || tr('memory-access.companyDefault') })}</span>
           </>}
         </section>
         <section className="mem-card" aria-label={tr('memory-access.whoReadsIt')}>
-          <div className="mem-card-head"><h3>{tr('memory-access.whoReadsItHere')}</h3><select aria-label={tr('memory-access.what')} value={s.whoColumn} onChange={ev => void c.loadWho(scope, ev.target.value as AccessColumn)}>{WHO_COLUMNS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+          <div className="mem-card-head"><h3>{tr('memory-access.whoReadsItHere')}</h3><select aria-label={tr('memory-access.what')} value={s.whoColumn} onChange={ev => void c.loadWho(scope, ev.target.value as AccessColumn)}>{WHO_COLUMNS.map(([k, l]) => <option key={k} value={k}>{tr(l)}</option>)}</select></div>
           {!s.who ? <p className="fine-print" role="status">{tr('memory-access.counting')}</p> : <>
-            <span>{trn('memory-access.agentsReadIn', { b: <b>{s.who.count} of {s.who.total}</b>, toLowerCase: WHO_COLUMNS.find(w => w[0] === s.who!.column)?.[1].toLowerCase(), nameOf: nameOf(scope) })}</span>
+            <span>{trn('memory-access.agentsReadIn', { b: <b>{tr('memory-access.countOfTotal', { count: String(s.who.count), total: String(s.who.total) })}</b>, toLowerCase: ((w?: [AccessColumn, string]) => w && tr(w[1]).toLowerCase())(WHO_COLUMNS.find(w => w[0] === s.who!.column)), nameOf: nameOf(scope) })}</span>
             {s.who.agents.length > 0 && <ul className="mem-who">{s.who.agents.map(a => <li key={a.id}>{a.name}{a.write ? tr('memory-access.writes') : ''}{a.template ? ` · ${a.template}` : ''}{a.exception ? tr('memory-access.exception2') : ''}</li>)}</ul>}
             {s.who.nextCursor && <span className="fine-print">{tr('memory-access.andMore')}</span>}
           </>}

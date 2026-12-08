@@ -59,5 +59,12 @@
   "previewListsTheMemoriesThat": "Preview lists the memories that get the topic key and any that would conflict; nothing is merged on its own.",
   "inProject": " in {project}",
   "linkInReview": "{link} (review)",
-  "getsTheKey": "“{preview}” gets the key {key}."
+  "getsTheKey": "“{preview}” gets the key {key}.",
+  "kindPerson": "Person",
+  "kindProject": "Project",
+  "kindTopic": "Topic",
+  "kindAgent": "Agent",
+  "kindDecision": "Decision",
+  "kindPlace": "Place",
+  "kindTask": "Task"
 }

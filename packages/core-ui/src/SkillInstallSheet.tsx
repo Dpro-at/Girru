@@ -25,7 +25,7 @@ export function SkillInstallSheet({client,source,onClose}:{client:SessionClient;
  const step=['code','loading-code','verifying'].includes(state.phase)?2:['verified','applying','applied'].includes(state.phase)?3:1,name=skillTitle(review?.name??source.targetName);
  return <dialog ref={dialog} className="verification-sheet skill-install-sheet sk-install" aria-labelledby={title} onCancel={event=>{event.preventDefault();close();}}>
   <header className="sk-install-head"><SkillTile name={source.targetName} size={34}/><span><h3 id={title}>{trn('skills.add', { name: name })}</h3><small>{tr('skills.officialSkillsFixedVersion')}</small></span></header>
-  <ol className="sk-steps" aria-label={tr('skills.steps')}>{['Read it','Your code','Add'].map((label,i)=><li key={label} aria-current={step===i+1?'step':undefined} data-done={step>i+1||state.phase==='applied'||undefined}><span>{step>i+1||state.phase==='applied'&&i===2?<UiIcon name="check" size={11}/>:i+1}</span>{label}</li>)}</ol>
+  <ol className="sk-steps" aria-label={tr('skills.steps')}>{['skills.stepReadIt','skills.stepYourCode','skills.stepAdd'].map((label,i)=><li key={label} aria-current={step===i+1?'step':undefined} data-done={step>i+1||state.phase==='applied'||undefined}><span>{step>i+1||state.phase==='applied'&&i===2?<UiIcon name="check" size={11}/>:i+1}</span>{tr(label)}</li>)}</ol>
   <div className="skill-install-body">
    {review&&<><p>{review.description}</p>
     <section className="sk-install-guide" aria-label={tr('skills.reviewedSkillContent')}><pre tabIndex={0}>{review.content}</pre></section>

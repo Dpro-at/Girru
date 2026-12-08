@@ -34,9 +34,9 @@ export function ComputerExecutionBadge({ sessionId, runId,cardId }: {
 }) { const view = useContext(Computers); const a = view?.attempts.find(a => sessionId && (a.sessionId === sessionId||a.sourceSessionId===sessionId)||cardId&&(a.sourceCardId===cardId||a.targetCardId===cardId)|| runId && a.runId === runId); return a ? <small className="computer-execution" title={tr('computer.from2', { sourceName: String(a.sourceName), detail: String(a.detail) })}><UiIcon name="screen" size={12}/>{a.targetName} · {a.statusLabel}</small> : null; }
 export function useComputerOverview(){return useContext(Computers);}
 /** Plain words for a computer's state (one word per thing: Computer, never device). */
-export function computerStateLabel(state:string){return ({available:'Free',busy:'Working',paused:'Not taking tasks',offline:'Off',unknown:'Can’t reach it',revoked:'Forgotten',pending:'Waiting to be added'} as Record<string,string>)[state]??state;}
+export function computerStateLabel(state:string){const key=({available:'computer.stateFree',busy:'computer.stateWorking',paused:'computer.stateNotTakingTasks',offline:'computer.stateOff',unknown:'computer.stateCantReachIt',revoked:'computer.stateForgotten',pending:'computer.stateWaitingToBeAdded'} as Record<string,string>)[state];return key?tr(key):state;}
 /** How two computers reach each other, in plain words. */
-export function computerPathLabel(path:string){return path==='direct'?'Same Wi‑Fi':path==='relay'?'Over the internet':'Not connected';}
+export function computerPathLabel(path:string){return path==='direct'?tr('computer.pathSameWifi'):path==='relay'?tr('computer.pathOverTheInternet'):tr('computer.pathNotConnected');}
 
 /** The attempt that belongs to a Board card (sent from here, or arrived here). */
 export function useCardAttempt(cardId?: string | null, sessionId?: string | null) {

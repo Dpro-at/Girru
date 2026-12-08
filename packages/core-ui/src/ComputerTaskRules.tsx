@@ -17,7 +17,7 @@ const CHOICES: ReadonlyArray<{key: TaskRule; title: string; note: string; icon: 
   {key: 'auto', get title() { return tr('computer.allowAutomatically'); }, get note() { return tr('computer.itStartsAtOnceWith'); }, icon: 'play', tint: '#8FD6B0'},
   {key: 'refuse', get title() { return tr('computer.donTAccept'); }, get note() { return tr('computer.otherComputersCanTSend'); }, icon: 'close', tint: '#F29BC0'},
 ];
-export const taskRuleWords = (r: TaskRule) => CHOICES.find(c => c.key === r)!.title.replace(' every time', '');
+export const taskRuleWords = (r: TaskRule) => r === 'ask' ? tr('computer.ruleAskMe') : CHOICES.find(c => c.key === r)!.title;
 const path = '/api/computers/task-rules';
 
 export async function post(client: SessionClient, body: unknown): Promise<Rules> {
@@ -124,8 +124,8 @@ export function AllowTask({client, approvalId, sourceName, onDone, onApprovals}:
       const r = await client.request({method: 'POST', path: `/api/approvals/${encodeURIComponent(approvalId)}/approve`, body: {paramsHash: detail.paramsHash}} as never);
       // Some approvals need a second check (verification): the Approvals page asks for it.
       if (r.status !== 200) { onApprovals(); return; }
-      onDone('Allowed. It starts now.');
-    } catch { onDone('It could not be allowed. Try again.'); } finally { setBusy(false); }
+      onDone(tr('computer.allowedItStartsNow'));
+    } catch { onDone(tr('computer.itCouldNotBeAllowed')); } finally { setBusy(false); }
   };
   return <span className="computer-allow">
     <label className="computer-allow-always"><input type="checkbox" checked={always} onChange={e => setAlways(e.target.checked)}/>{trn('computer.alwaysFromHere', { sourceName: sourceName })}</label>

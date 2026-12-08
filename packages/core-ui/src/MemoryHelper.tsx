@@ -84,7 +84,7 @@ export class MemoryHelperController extends Store<HelperState> {
       return null;
     }
     const code = r && typeof (r.body as { code?: unknown })?.code === 'string' ? (r.body as { code: string }).code : 'unavailable';
-    return SETTINGS_REFUSED[code] ?? 'Not saved. Try again.';
+    return SETTINGS_REFUSED[code] ? tr(SETTINGS_REFUSED[code]) : tr('memory.helperNotSavedTryAgain');
   }
   override dispose() { clearTimeout(this.#timer); super.dispose(); }
   #next(ms: number | null) { clearTimeout(this.#timer); if (ms !== null && !this.disposed) this.#timer = setTimeout(() => void this.load(), ms); }
@@ -122,33 +122,33 @@ const mb = (b: number) => Math.round(b / (1024 * 1024));
 export function timeLeft(s: HelperStatus, rate: number | null): string | null {
   if (s.phase !== 'downloading' || !rate || rate <= 0 || s.sizeBytes <= s.completedBytes) return null;
   const min = Math.max(1, Math.round((s.sizeBytes - s.completedBytes) / rate / 60));
-  return min <= 1 ? 'about a minute' : min >= 90 ? `about ${Math.round(min / 60)} hours` : `about ${min} minutes`;
+  return min <= 1 ? tr('memory.helperAboutAMinute') : min >= 90 ? tr('memory.helperAboutHours', { count: Math.round(min / 60) }) : tr('memory.helperAboutMinutes', { count: min });
 }
 /** "in 5 minutes" / "at 16:30" for the next try by itself. */
 export function nextTry(s: HelperStatus, now = Date.now()): string | null {
   const t = s.nextTryAt ? Date.parse(s.nextTryAt) : NaN;
   if (!Number.isFinite(t)) return null;
   const min = Math.round((t - now) / 60000);
-  if (min <= 1) return 'in a minute';
-  if (min < 60) return `in ${min} minutes`;
-  return `at ${new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+  if (min <= 1) return tr('memory.helperInAMinute');
+  if (min < 60) return tr('memory.helperInMinutes', { count: min });
+  return tr('memory.helperAtTime', { time: new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
 }
 const SETTINGS_REFUSED: Record<string, string> = {
-  worker_too_big: 'This model does not fit in the RAM limit.',
-  worker_not_installed: 'This model is not on this computer.',
-  worker_off_in_light: 'Light keeps the night writer off. Choose Automatic or Custom first.',
-  invalid_settings: 'Not saved: that value is not allowed.',
+  worker_too_big: 'memory.helperModelDoesNotFitRam',
+  worker_not_installed: 'memory.helperModelNotOnThisComputer',
+  worker_off_in_light: 'memory.helperLightKeepsNightWriterOff',
+  invalid_settings: 'memory.helperValueNotAllowed',
 };
 
 /** One word per step (MEM-PANEL-01): every place says the same, and "Downloading" only while a download runs. */
 export function stepWord(s: HelperStatus, needsYou: boolean): { word: string; tone: 'ok' | 'working' | 'attention' } {
-  if (needsYou) return { word: 'Needs you', tone: 'attention' };
+  if (needsYou) return { word: tr('memory.helperNeedsYou'), tone: 'attention' };
   switch (s.phase) {
-    case 'ready': return { word: 'Ready', tone: 'ok' };
-    case 'downloading': return { word: `Downloading ${s.percent ?? 0}%`, tone: 'working' };
-    case 'reembedding': return { word: 'Updating memories', tone: 'working' };
-    case 'fallback': return { word: 'Basic recall for now', tone: s.reason === 'hash_chosen' || s.reason === 'not_loopback' ? 'ok' : 'attention' };
-    default: return { word: 'Checking', tone: 'working' };
+    case 'ready': return { word: tr('memory.helperReady'), tone: 'ok' };
+    case 'downloading': return { word: tr('memory.helperDownloadingPercent', { percent: String(s.percent ?? 0) }), tone: 'working' };
+    case 'reembedding': return { word: tr('memory.helperUpdatingMemories'), tone: 'working' };
+    case 'fallback': return { word: tr('memory.helperBasicRecallForNow'), tone: s.reason === 'hash_chosen' || s.reason === 'not_loopback' ? 'ok' : 'attention' };
+    default: return { word: tr('memory.helperChecking'), tone: 'working' };
   }
 }
 
@@ -158,52 +158,52 @@ export const chosenBasic = (s: HelperStatus) => s.phase === 'fallback' && (s.rea
 /** The pill's words (setup bottom bar and footer). */
 export function pillWords(s: HelperStatus): string {
   switch (s.phase) {
-    case 'ready': return 'Memory helper ready';
-    case 'downloading': return s.sizeBytes ? `Memory helper · ${s.percent ?? 0}% of ${mb(s.sizeBytes)} MB` : 'Memory helper · downloading';
-    case 'reembedding': return 'Memory helper · updating memories';
-    case 'fallback': return 'Memory helper · basic recall for now';
-    default: return 'Memory helper · getting ready';
+    case 'ready': return tr('memory.helperPillReady');
+    case 'downloading': return s.sizeBytes ? tr('memory.helperPillPercentOf', { percent: String(s.percent ?? 0), mb: String(mb(s.sizeBytes)) }) : tr('memory.helperPillDownloading');
+    case 'reembedding': return tr('memory.helperPillUpdatingMemories');
+    case 'fallback': return tr('memory.helperPillBasicRecallForNow');
+    default: return tr('memory.helperPillGettingReady');
   }
 }
 
 /** The Health row (M4–M6): the line under the name and the word on the right. */
 export function rowWords(s: HelperStatus, needsYou: boolean): { line: string; word: string; tone: 'ok' | 'attention' | 'problem' } {
-  const tried = s.attempts > 1 ? ` · tried ${s.attempts} times` : '';
-  if (needsYou) return { line: s.reason === 'runtime_missing' ? 'Basic recall for now · the local runtime is not on this computer' : `Basic recall for now${tried}`, word: 'Needs you', tone: 'problem' };
+  const recall = s.attempts > 1 ? tr('memory.helperBasicRecallTried', { count: s.attempts }) : tr('memory.helperBasicRecallForNow');
+  if (needsYou) return { line: s.reason === 'runtime_missing' ? tr('memory.helperBasicRecallRuntimeMissing') : recall, word: tr('memory.helperNeedsYou'), tone: 'problem' };
   switch (s.phase) {
-    case 'ready': return { line: 'Understands meaning in every language · on this computer', word: s.remaining > 0 ? `Ready, ${s.remaining} to update` : 'Ready', tone: 'ok' };
-    case 'downloading': return { line: s.sizeBytes ? `Downloading · ${mb(s.completedBytes)} of ${mb(s.sizeBytes)} MB` : 'Downloading', word: `Downloading ${s.percent ?? 0}%`, tone: 'ok' };
-    case 'reembedding': return { line: 'Memories saved with basic recall are updated in the background', word: 'Updating memories', tone: 'ok' };
+    case 'ready': return { line: tr('memory.helperUnderstandsMeaning'), word: s.remaining > 0 ? tr('memory.helperReadyToUpdate', { count: s.remaining }) : tr('memory.helperReady'), tone: 'ok' };
+    case 'downloading': return { line: s.sizeBytes ? tr('memory.helperDownloadingOf', { done: String(mb(s.completedBytes)), total: String(mb(s.sizeBytes)) }) : tr('memory.helperDownloading'), word: tr('memory.helperDownloadingPercent', { percent: String(s.percent ?? 0) }), tone: 'ok' };
+    case 'reembedding': return { line: tr('memory.helperMemoriesUpdatedInBackground'), word: tr('memory.helperUpdatingMemories'), tone: 'ok' };
     case 'fallback':
-      if (s.reason === 'hash_chosen') return { line: 'Memory finds by words only (your choice)', word: 'Basic recall (chosen)', tone: 'ok' };
-      if (s.reason === 'not_loopback') return { line: 'The local runtime is set to another computer', word: 'Basic recall', tone: 'ok' };
-      return { line: `Basic recall for now${tried}`, word: 'Basic recall for now', tone: 'attention' };
-    default: return { line: 'Checking this computer', word: 'Getting ready', tone: 'ok' };
+      if (s.reason === 'hash_chosen') return { line: tr('memory.helperFindsByWordsOnly'), word: tr('memory.helperBasicRecallChosen'), tone: 'ok' };
+      if (s.reason === 'not_loopback') return { line: tr('memory.helperRuntimeOnAnotherComputer'), word: tr('memory.helperBasicRecall'), tone: 'ok' };
+      return { line: recall, word: tr('memory.helperBasicRecallForNow'), tone: 'attention' };
+    default: return { line: tr('memory.helperCheckingThisComputer'), word: tr('memory.helperGettingReady'), tone: 'ok' };
   }
 }
 
 // ---- Board MH-I: the Ollama row of Setup › Your AI tools ----------------------------------
 
 const INSTALL_FAILED: Readonly<Record<string, string>> = {
-  network: 'no connection', stalled: 'no connection', disk_full: 'the disk is full', too_large: 'the download was too large',
-  signature: 'the download was not signed by Ollama', not_https: 'the download was not secure', unsupported: 'not on this system', install: 'the installer stopped',
+  network: 'memory.installNoConnection', stalled: 'memory.installNoConnection', disk_full: 'memory.installDiskFull', too_large: 'memory.installTooLarge',
+  signature: 'memory.installNotSigned', not_https: 'memory.installNotSecure', unsupported: 'memory.installNotOnThisSystem', install: 'memory.installInstallerStopped',
 };
 
 /** The Ollama row: what it says and which button it shows (pure). Ollama is needed for memory; the chat model stays optional. */
 export function ollamaRow(s: HelperStatus | null, i: HelperInstall | null): { line: string; state: 'ok' | 'warn' | 'problem' | null; action: 'install' | 'retry' | 'check' | null } {
-  if (i && i.phase === 'downloading') return { line: `Installing Ollama · downloading${i.sizeBytes ? ` ${Math.min(99, Math.floor((i.completedBytes / i.sizeBytes) * 100))}%` : '…'}`, state: 'warn', action: null };
-  if (i && i.phase === 'verifying') return { line: 'Installing Ollama · checking it is the real Ollama', state: 'warn', action: null };
-  if (i && i.phase === 'installing') return { line: 'Installing Ollama…', state: 'warn', action: null };
-  if (i && i.phase === 'terminal') return { line: 'Finish in the terminal below: press Enter, then type your password', state: 'warn', action: null };
-  if (i && i.phase === 'failed' && s?.reason === 'runtime_missing') return { line: `Could not install · ${INSTALL_FAILED[i.error ?? 'install'] ?? 'try again'}`, state: 'problem', action: 'retry' };
-  if (!s) return { line: 'Looking at this computer…', state: null, action: null };
-  if (s.reason === 'runtime_missing') return { line: 'Not installed · needed for memory', state: null, action: 'install' };
-  if (s.phase === 'ready') return { line: 'Installed · memory ready', state: 'ok', action: null };
-  if (s.phase === 'downloading') return { line: `Installed · getting memory ready${s.sizeBytes ? ` ${Math.min(99, Math.floor((s.completedBytes / s.sizeBytes) * 100))}%` : ''}`, state: 'warn', action: null };
-  if (s.runtime.installed || s.runtime.running || i?.phase === 'done') return { line: 'Installed · getting memory ready', state: 'warn', action: null };
+  if (i && i.phase === 'downloading') return { line: i.sizeBytes ? tr('memory.ollamaInstallingDownloadingPercent', { percent: String(Math.min(99, Math.floor((i.completedBytes / i.sizeBytes) * 100))) }) : tr('memory.ollamaInstallingDownloading'), state: 'warn', action: null };
+  if (i && i.phase === 'verifying') return { line: tr('memory.ollamaInstallingChecking'), state: 'warn', action: null };
+  if (i && i.phase === 'installing') return { line: tr('memory.ollamaInstalling'), state: 'warn', action: null };
+  if (i && i.phase === 'terminal') return { line: tr('memory.ollamaFinishInTerminal'), state: 'warn', action: null };
+  if (i && i.phase === 'failed' && s?.reason === 'runtime_missing') return { line: tr('memory.ollamaCouldNotInstall', { why: INSTALL_FAILED[i.error ?? 'install'] ? tr(INSTALL_FAILED[i.error ?? 'install']) : tr('memory.installTryAgain') }), state: 'problem', action: 'retry' };
+  if (!s) return { line: tr('memory.ollamaLookingAtThisComputer'), state: null, action: null };
+  if (s.reason === 'runtime_missing') return { line: tr('memory.ollamaNotInstalledNeeded'), state: null, action: 'install' };
+  if (s.phase === 'ready') return { line: tr('memory.ollamaInstalledMemoryReady'), state: 'ok', action: null };
+  if (s.phase === 'downloading') return { line: s.sizeBytes ? tr('memory.ollamaInstalledGettingReadyPercent', { percent: String(Math.min(99, Math.floor((s.completedBytes / s.sizeBytes) * 100))) }) : tr('memory.ollamaInstalledGettingReady'), state: 'warn', action: null };
+  if (s.runtime.installed || s.runtime.running || i?.phase === 'done') return { line: tr('memory.ollamaInstalledGettingReady'), state: 'warn', action: null };
   // Live check: the helper has not looked yet (background work off): offer a check instead of waiting forever.
-  if (s.phase === 'waiting') return { line: 'Not checked yet', state: null, action: 'check' };
-  return { line: 'Looking at this computer…', state: null, action: null };
+  if (s.phase === 'waiting') return { line: tr('memory.ollamaNotCheckedYet'), state: null, action: 'check' };
+  return { line: tr('memory.ollamaLookingAtThisComputer'), state: null, action: null };
 }
 
 // ---- The pill and its popover (M1–M3) --------------------------------------------------
@@ -294,11 +294,12 @@ export function FooterHelperPill({ client, onOpen }: { client: Requester; onOpen
   if (st.phase !== 'ready' || !st.status || chosenBasic(st.status)) return null;
   if (!onOpen) return st.status.phase === 'ready' ? null : <Pill st={st} c={c} place="footer"/>;
   const s = st.status, w = stepWord(s, st.needsYou);
-  const nightWord = w.word === 'Ready' ? nightPillWord(ns) : null;
-  const short = w.word === 'Ready' ? nightPillShort(ns) : null;
-  const word = short ? short.word : w.word === 'Ready' ? 'Memory helper' : w.word;
+  const isReady = w.word === tr('memory.helperReady');
+  const nightWord = isReady ? nightPillWord(ns) : null;
+  const short = isReady ? nightPillShort(ns) : null;
+  const word = short ? short.word : isReady ? tr('memory.memoryHelper') : w.word;
   const state = short ? short.state : s.phase === 'ready' && !st.needsYou ? 'ready' : st.needsYou ? 'needs-you' : s.phase === 'fallback' ? 'paused' : 'working';
-  const tip = `Memory helper${nightWord ? ` · ${nightWord}` : w.word === 'Ready' ? '' : ` · ${w.word}`} (opens Memory › Memory helper)`;
+  const tip = nightWord || !isReady ? tr('memory.helperPillTipWith', { word: nightWord || w.word }) : tr('memory.helperPillTip');
   return <button type="button" className="status-item helper-pill" data-state={state} title={tip} aria-label={tip} onClick={onOpen}>
     <span className="helper-dot" aria-hidden="true"/><UiIcon name="brain" size={12}/><span>{word}</span>
   </button>;
@@ -328,27 +329,27 @@ export function MemoryHelperRow({ client }: { client: Requester }) {
     {open && <div className="helper-inspector" aria-label={tr('memory.memoryHelper3', { word: String(w.word) })}>
       <dl>
         {s.phase === 'ready' && [
-          line('What it is', 'The search model that finds memories by meaning, in any language'),
-          line('Model', `${s.model}${size ? ` · ${size}` : ''}`),
-          line('Runs', 'on this computer only (127.0.0.1), works offline'),
-          line('Ready since', day(s.readyAt)),
-          line('Memories', s.remaining > 0 ? `${s.remaining} wait to be updated` : 'all updated to it'),
-          line('Memory worker', s.worker ? `${s.worker.model} · ${s.worker.phase}` : 'later (not yet chosen)'),
+          line(tr('memory.helperWhatItIs'), tr('memory.helperWhatItIsText')),
+          line(tr('memory.helperModel'), `${s.model}${size ? ` · ${size}` : ''}`),
+          line(tr('memory.helperRuns'), tr('memory.helperRunsText')),
+          line(tr('memory.helperReadySince'), day(s.readyAt)),
+          line(tr('memory.helperMemories'), s.remaining > 0 ? tr('memory.helperWaitToBeUpdated', { count: s.remaining }) : tr('memory.helperAllUpdatedToIt')),
+          line(tr('memory.helperMemoryWorker'), s.worker ? `${s.worker.model} · ${s.worker.phase}` : tr('memory.helperLaterNotYetChosen')),
         ]}
         {s.phase === 'downloading' && [
-          line('Downloaded', `${mb(s.completedBytes)} of ${mb(s.sizeBytes)} MB`),
-          line('Time left', timeLeft(s, st.rate) ?? 'working it out'),
-          line('Meanwhile', 'basic recall'),
+          line(tr('memory.helperDownloaded'), tr('memory.helperMbOf', { done: String(mb(s.completedBytes)), total: String(mb(s.sizeBytes)) })),
+          line(tr('memory.helperTimeLeft'), timeLeft(s, st.rate) ?? tr('memory.helperWorkingItOut')),
+          line(tr('memory.helperMeanwhile'), tr('memory.helperBasicRecallLower')),
         ]}
         {failed && [
-          line('What happened', s.reason === 'runtime_missing' ? 'The local runtime is not on this computer' : `The download stopped ${s.attempts === 1 ? 'once' : `${s.attempts} times`}${s.error === 'network' || s.error === 'stalled' ? ' (no connection)' : s.error === 'disk_full' ? ' (the disk is full)' : ''}`),
-          ...(s.completedBytes ? [line('Downloaded', `${mb(s.completedBytes)} of ${mb(s.sizeBytes)} MB, kept`)] : []),
-          line('Next try', nextTry(s) ? `by itself ${nextTry(s)}` : 'at the next start'),
-          line('Meanwhile', 'memory saves and finds by words (basic recall)'),
-          ...(s.remaining ? [line('Memories', `${s.remaining} wait to be updated`)] : []),
-          line('Model', `${s.model}${size ? ` · ${size}` : ''}`),
+          line(tr('memory.helperWhatHappened'), s.reason === 'runtime_missing' ? tr('memory.helperRuntimeNotOnThisComputer') : `${s.attempts === 1 ? tr('memory.helperDownloadStoppedOnce') : tr('memory.helperDownloadStoppedTimes', { count: s.attempts })}${s.error === 'network' || s.error === 'stalled' ? tr('memory.helperNoConnectionSuffix') : s.error === 'disk_full' ? tr('memory.helperDiskFullSuffix') : ''}`),
+          ...(s.completedBytes ? [line(tr('memory.helperDownloaded'), tr('memory.helperMbOfKept', { done: String(mb(s.completedBytes)), total: String(mb(s.sizeBytes)) }))] : []),
+          line(tr('memory.helperNextTry'), nextTry(s) ? tr('memory.helperByItself', { when: nextTry(s) ?? '' }) : tr('memory.helperAtTheNextStart')),
+          line(tr('memory.helperMeanwhile'), tr('memory.helperMemorySavesByWords')),
+          ...(s.remaining ? [line(tr('memory.helperMemories'), tr('memory.helperWaitToBeUpdated', { count: s.remaining }))] : []),
+          line(tr('memory.helperModel'), `${s.model}${size ? ` · ${size}` : ''}`),
         ]}
-        {!failed && !['ready', 'downloading'].includes(s.phase) && [line('Now', w.line), line('Model', `${s.model}${size ? ` · ${size}` : ''}`)]}
+        {!failed && !['ready', 'downloading'].includes(s.phase) && [line(tr('memory.helperNow'), w.line), line(tr('memory.helperModel'), `${s.model}${size ? ` · ${size}` : ''}`)]}
       </dl>
       {s.phase === 'ready' && <p className="fine-print">{tr('memory.nothingToDoGirruChecks')}</p>}
       {s.phase === 'downloading' && <p className="fine-print">{tr('memory.nothingToDoGirruTells')}</p>}

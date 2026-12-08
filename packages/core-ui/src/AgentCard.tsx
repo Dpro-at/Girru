@@ -33,7 +33,7 @@ export const AGENT_SECTIONS: {key:CardTab;label:string;icon:UiIconName}[]=[
  {key:'skills',get label() { return tr('agent-card.specialtiesAndSkills'); },icon:'layers'},{key:'memory',get label() { return tr('agent-card.memory'); },icon:'database'},{key:'files',get label() { return tr('agent-card.files'); },icon:'file'},
  {key:'permissions',get label() { return tr('agent-card.permissions'); },icon:'lock'},{key:'activity',get label() { return tr('agent-card.activity'); },icon:'clock'},{key:'subs',get label() { return tr('agent-card.subAgents'); },icon:'sub-agent'}
 ];
-export const CATEGORY: Record<string, string> = { browser: 'Use the browser', network: 'Reach the internet', get message() { return tr('agent-card.sendMessages'); }, delete: 'Delete things', install: 'Install software', money: 'Spend money', settings: 'Change settings' };
+export const CATEGORY: Record<string, string> = { get browser() { return tr('agent-card.useTheBrowser'); }, get network() { return tr('agent-card.reachTheInternet'); }, get message() { return tr('agent-card.sendMessages'); }, get delete() { return tr('agent-card.deleteThings'); }, get install() { return tr('agent-card.installSoftware'); }, get money() { return tr('agent-card.spendMoney'); }, get settings() { return tr('agent-card.changeSettings'); } };
 
 /**
  * One agent's page (boards AG2, PL5, SP7, AG3, MC3): its parts in the
@@ -61,10 +61,10 @@ export function CardView({ card, agents, personality, onBack, onOpenMemory, side
   const runUndo=()=>{const u=undo.current;undo.current=null;setToast(null);if(u)void u();};
   useEffect(()=>{const key=(e:KeyboardEvent)=>{const t=e.target as HTMLElement|null;if(!(e.metaKey||e.ctrlKey)||e.shiftKey||e.key.toLowerCase()!=='z'||!undo.current)return;if(t&&(t.closest('textarea,[contenteditable="true"],dialog')||(t instanceof HTMLInputElement&&!['radio','checkbox','button','range'].includes(t.type))))return;e.preventDefault();runUndo();};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[]);
   const a = s.agent;
-  const name = (n?.selected?.id === s.agentId ? n.selected.name : undefined) ?? a?.name ?? 'Agent';
+  const name = (n?.selected?.id === s.agentId ? n.selected.name : undefined) ?? a?.name ?? tr('agent-card.agent2');
   const pending = p?.proposals.filter(x => x.status === 'pending').length ?? 0;
   const tab = s.tab === 'mcp' ? 'permissions' : s.tab;
-  const libraryLinks=([['Personalities','smile',library?.onPersonalities],['Specialties','layers',library?.onSpecialties],['Skills','star',library?.onSkills]] as [string,UiIconName,(()=>void)|undefined][]).filter((x):x is [string,UiIconName,()=>void]=>!!x[2]);
+  const libraryLinks=([[tr('agent-card.personalities'),'smile',library?.onPersonalities],[tr('agent-card.specialties'),'layers',library?.onSpecialties],[tr('agent-card.skills'),'star',library?.onSkills]] as [string,UiIconName,(()=>void)|undefined][]).filter((x):x is [string,UiIconName,()=>void]=>!!x[2]);
   const navigation=<nav className="agent-profile-sidebar dk-sidebar ag-parts" aria-label={tr('agent-card.partsOfThisAgent')}><button type="button" className="agent-return" onClick={onBack}><UiIcon name="arrow-left" size={13}/>{tr('agent-card.allStaff')}</button><div className="agent-sidebar-identity"><Avatar name={name} size={36}/><span><strong><bdi>{name}</bdi></strong><small>{departmentName(a?.department)}</small></span></div>{AGENT_SECTIONS.map(t=><button className="nav-item dk-place" title={t.label} type="button" key={t.key} aria-current={tab===t.key?'page':undefined} onClick={()=>void card.openTab(t.key)}><UiIcon name={t.icon} size={15}/><span className="dk-place-name">{t.label}</span>{t.key==='persona'&&pending>0&&<span className="ag-count" aria-label={tr('agent-card.waitingForYou', { pending: String(pending) })}>{pending}</span>}</button>)}{libraryLinks.length>0&&<><p className="section-label dk-label">{tr('agent-card.library')}</p>{libraryLinks.map(([label,icon,run])=><button key={label} type="button" className="nav-item dk-place" title={tr('agent-card.openInLibrary', { label: String(label) })} onClick={run}><UiIcon name={icon} size={15}/><span className="dk-place-name">{label}</span><UiIcon name="chevron" size={11}/></button>)}</>}</nav>;
   return <article className="agent-card ag-card" aria-label={a?.name ? tr('agent-card.agent', { name: String(a.name) }) : tr('agent-card.agent2')}>
     {sidebarSlot?createPortal(navigation,sidebarSlot):navigation}
@@ -104,12 +104,12 @@ function GeneralPart({ card, agents, onDone, onChat, onGone }: { card: AgentCard
     const before=card.getSnapshot().profile;const prev=Object.fromEntries(Object.keys(patch).map(k=>[k,before[k as keyof ProfileDraft]])) as Partial<ProfileDraft>;
     card.editProfile(patch);if(!card.profileChanged())return;
     await card.saveProfile();
-    if(card.getSnapshot().saved==='Profile saved.'){setHint('');if(agents&&!nameBusy&&n?.draft===sel?.name)void agents.select(id);forgetFacts(card.client,id);if(undoable)onDone(text,()=>change(prev,'Change undone',false));}
+    if(card.getSnapshot().saved==='Profile saved.'){setHint('');if(agents&&!nameBusy&&n?.draft===sel?.name)void agents.select(id);forgetFacts(card.client,id);if(undoable)onDone(text,()=>change(prev,tr('agent-card.changeUndone'),false));}
   }
   async function saveName(){
     if(!agents||!sel||sel.nameUnavailable||!nameOk||nameOk===sel.name||n?.needsReview||n?.refreshRequired||n?.unknown||nameBusy)return;
     const old=sel.name;await agents.save();
-    if(agents.getSnapshot().phase==='saved'){void card.refreshAgent();onDone('Name saved',async()=>{agents.edit(old);await agents.save();void card.refreshAgent();});}
+    if(agents.getSnapshot().phase==='saved'){void card.refreshAgent();onDone(tr('agent-card.nameSaved'),async()=>{agents.edit(old);await agents.save();void card.refreshAgent();});}
   }
   async function loadLatest(keepMine:boolean){
     if(!agents)return;const mine=agents.getSnapshot().draft;
@@ -122,7 +122,7 @@ function GeneralPart({ card, agents, onDone, onChat, onGone }: { card: AgentCard
     if(dept===null)return;const v=dept.normalize('NFKC').replace(/\s+/g,' ').trim().toLowerCase();setDept(null);
     if(v===s.profile.department.trim().toLowerCase())return;
     if(v&&!/^[a-z0-9][a-z0-9 _-]{0,63}$/.test(v)){setHint(tr('agent-card.aDepartmentIsUpTo'));return;}
-    void change({department:v},v?`Department: ${departmentName(v)}`:'No department');
+    void change({department:v},v?tr('agent-card.departmentValue', { department: String(departmentName(v)) }):tr('agent-card.noDepartment'));
   }
   async function act(kind:'main'|'copy'){
     if(!agents||acting)return;setActing(true);
@@ -135,7 +135,7 @@ function GeneralPart({ card, agents, onDone, onChat, onGone }: { card: AgentCard
     {label:tr('agent-card.copyAgentId'),icon:'key',run:()=>{void navigator.clipboard?.writeText(id);onDone(`Agent id ${id} copied`);}},
     ...(packages?[{label:tr('agent-card.exportAgent'),icon:'download' as const,shortcut:'⇧⌘E',run:()=>setExporting(true)}]:[]),'sep',
     {label:tr('agent-card.removeAgent'),icon:'trash',danger:true,disabled:!agents||acting,run:()=>setRemoving(true)}]);
-  const status=!n||!sel?'':n.phase==='generating'?'Suggesting a name…':n.phase==='saving'?'Saving…':n.phase==='reading'?'Reading…':nameOk&&nameOk!==sel.name&&!n.needsReview?'Enter saves the name · Esc puts it back':'Saved · Undo with ⌘Z';
+  const status=!n||!sel?'':n.phase==='generating'?tr('agent-card.suggestingAName'):n.phase==='saving'?tr('agent-card.saving'):n.phase==='reading'?tr('agent-card.reading'):nameOk&&nameOk!==sel.name&&!n.needsReview?tr('agent-card.enterSavesTheName'):tr('agent-card.savedUndoWithZ');
   return <div className="ag-part ag-general">
     <div className="ag-who"><Avatar agentId={id} live name={sel?.name??a?.name??'?'} size={72}/>
       <div className="ag-who-text">
@@ -160,7 +160,7 @@ function GeneralPart({ card, agents, onDone, onChat, onGone }: { card: AgentCard
       <button type="button" className="ag-longtext" title={tr('agent-card.openTheLongTextEditor')} disabled={busy} onClick={()=>setEditing(s.profile.description)}><span dir="auto">{s.profile.description||tr('agent-card.whatThisAgentIsResponsible')}</span><small>{tr('agent-card.opensTheLongTextEditor')}</small></button>
     </div>
     <small className="ag-muted">{tr('agent-card.itsRoleNeverChangesIts')} {roleWord(s.profile.role)!=='No role yet'?'':tr('agent-card.noRoleYetPickOne')}</small>
-    {editing!==null&&<DocumentEditor title={tr('agent-card.responsibilities2', { value: String(sel?.name??a?.name??'Agent') })} files={[{id:'responsibilities',name:'Responsibilities.md',content:editing}]} maxLength={1000} onChange={(_,text)=>setEditing(text)} onClose={()=>{const text=editing;setEditing(null);if(text!==s.profile.description)void change({description:text},'Responsibilities saved');}}/>}
+    {editing!==null&&<DocumentEditor title={tr('agent-card.responsibilities2', { value: String(sel?.name??a?.name??'Agent') })} files={[{id:'responsibilities',name:'Responsibilities.md',content:editing}]} maxLength={1000} onChange={(_,text)=>setEditing(text)} onClose={()=>{const text=editing;setEditing(null);if(text!==s.profile.description)void change({description:text},tr('agent-card.responsibilitiesSaved'));}}/>}
     {removing&&<Sheet title={tr('agent-card.remove', { value: String(sel?.name??a?.name??'this agent') })} onClose={()=>setRemoving(false)} actions={<><button type="button" onClick={()=>setRemoving(false)}>{tr('agent-card.cancel')}</button><button type="button" className="primary ag-danger" disabled={acting||!!a?.isPrimary&&(n?.agents.length??0)>1} onClick={()=>{setRemoving(false);setActing(true);void agents?.remove(id).then(r=>{setActing(false);if(r.ok&&onGone)onGone(r.notice);else onDone(r.notice);});}}>{tr('agent-card.remove2')}</button></>}>
       <p>{a?.isPrimary&&(n?.agents.length??0)>1?tr('agent-card.thisIsTheMainAgent'):tr('agent-card.itLeavesTheTeamFor')}</p></Sheet>}
     {exporting&&<ExportAgentSheet client={card.client as never} agentId={id} name={sel?.name??a?.name??'agent'} onClose={()=>setExporting(false)} onDone={onDone}/>}
@@ -193,7 +193,7 @@ function MemoryPart({card,name,onDone}:{card:AgentCardController;name:string;onD
  useEffect(()=>{const c=new MemoryExplorerController(card.client as never,`agent:${card.getSnapshot().agentId}`);setExplorer(c);void c.load();return()=>c.dispose();},[card]);
  const d=s.permissionDraft;
  const words=(kinds:readonly string[])=>kinds.map(k=>drawerKindLabel[k as DrawerKind]?.toLowerCase()??k).join(', ');
- const line=!d?'Reading its memory rules…':[d.memoryRead.length?`Reads ${words(d.memoryRead)}`:'Reads nothing',d.memoryWrite.length?`writes ${words(d.memoryWrite)}`:'writes nothing',d.sharedMemory?'shares with the team':'keeps to itself'].join(' · ');
+ const line=!d?tr('agent-card.readingItsMemoryRules'):[d.memoryRead.length?tr('agent-card.readsKinds', { kinds: words(d.memoryRead) }):tr('agent-card.readsNothing'),d.memoryWrite.length?tr('agent-card.writesKinds', { kinds: words(d.memoryWrite) }):tr('agent-card.writesNothing'),d.sharedMemory?tr('agent-card.sharesWithTheTeam'):tr('agent-card.keepsToItself')].join(' · ');
  return <div className="ag-part ag-memory">
   <div className="ag-head-row"><h3>{tr('agent-card.memory')}</h3><small className="ag-muted">{trn('agent-card.whatRemembersSavedMemoriesFrom', { bdi: <bdi>{name}</bdi> })}</small></div>
   <div className="ag-rules-line"><UiIcon name="database" size={15}/><span>{line}</span><button type="button" className="link-button" disabled={!d} onClick={()=>setRules(true)}>{tr('agent-card.change')}</button></div>
@@ -208,15 +208,15 @@ function MemoryRules({card,onDone,onClose}:{card:AgentCardController;onDone:Part
  const {commit,ask}=usePermissionSave(card,onDone);
  return <Sheet title={tr('agent-card.memoryRules')} onClose={onClose} actions={<button type="button" className="primary" onClick={onClose}>{tr('agent-card.done')}</button>}>
   {!d?<p role="status">{tr('agent-card.readingMemoryRules')}</p>:<>{drawerKinds.map(k=>{const level=d.memoryWrite.includes(k)?'write':d.memoryRead.includes(k)?'read':'none',label=drawerKindLabel[k as DrawerKind]??k;
-   return <div key={k} className="ag-action"><span>{label}</span><span className="dk-segmented" role="radiogroup" aria-label={label}>{([['none','None'],['read','Read'],['write','Read + write']] as const).map(([v,t])=><button type="button" key={v} role="radio" aria-checked={level===v} aria-pressed={level===v} disabled={busy} onClick={()=>commit(()=>card.setDrawer(k,v),`${label}: ${t}`)}>{t}</button>)}</span></div>;})}
-  <label className="ag-switch-label"><button type="button" role="switch" className="ag-switch" aria-checked={d.sharedMemory} aria-label={tr('agent-card.shareWhatItLearnsWith')} disabled={busy} onClick={()=>commit(()=>card.setShared(!d.sharedMemory),d.sharedMemory?'Keeps what it learns to itself':'Shares what it learns with the team')}><i/></button>{tr('agent-card.shareWhatItLearnsWith')}</label>
+   return <div key={k} className="ag-action"><span>{label}</span><span className="dk-segmented" role="radiogroup" aria-label={label}>{([['none',tr('agent-card.levelNone')],['read',tr('agent-card.levelRead')],['write',tr('agent-card.levelReadWrite')]] as const).map(([v,t])=><button type="button" key={v} role="radio" aria-checked={level===v} aria-pressed={level===v} disabled={busy} onClick={()=>commit(()=>card.setDrawer(k,v),`${label}: ${t}`)}>{t}</button>)}</span></div>;})}
+  <label className="ag-switch-label"><button type="button" role="switch" className="ag-switch" aria-checked={d.sharedMemory} aria-label={tr('agent-card.shareWhatItLearnsWith')} disabled={busy} onClick={()=>commit(()=>card.setShared(!d.sharedMemory),d.sharedMemory?tr('agent-card.keepsWhatItLearns'):tr('agent-card.sharesWhatItLearns'))}><i/></button>{tr('agent-card.shareWhatItLearnsWith')}</label>
   {s.notice&&<p className="ag-alert" role="alert">{s.notice}</p>}</>}
   {ask}
  </Sheet>;
 }
 
 const when=(iso?:string|null)=>{if(!iso)return '';const t=new Date(iso);if(Number.isNaN(t.getTime()))return '';const today=new Date();const day=(x:Date)=>Math.floor((x.getTime()-x.getTimezoneOffset()*6e4)/864e5);const diff=day(today)-day(t);
- return diff===0?`Today ${t.toTimeString().slice(0,5)}`:diff===1?'Yesterday':t.toLocaleDateString('en-GB',{day:'numeric',month:'short'});};
+ return diff===0?tr('agent-card.todayAt', { time: t.toTimeString().slice(0,5) }):diff===1?tr('agent-card.yesterday'):t.toLocaleDateString('en-GB',{day:'numeric',month:'short'});};
 /** AG3b: one timeline of what the agent did and what changed about it. */
 function ActivityPart({card,onOpenApprovals}:{card:AgentCardController;onOpenApprovals?:()=>void}){
  const s=useSyncExternalStore(card.subscribe,card.getSnapshot,card.getSnapshot),[mem,setMem]=useState<AgentMemoryController>();
@@ -226,8 +226,8 @@ function ActivityPart({card,onOpenApprovals}:{card:AgentCardController;onOpenApp
  const owner=card.client.getSnapshot().user?.role==='owner',[asked,setAsked]=useState<ApprovalActivity[]|null>(null);
  useEffect(()=>{if(!owner){setAsked([]);return;}const abort=new AbortController();setAsked(null);agentApprovals(card.client as never,s.agentId,abort.signal).then(list=>{if(!abort.signal.aborted)setAsked(approvalActivity(list));},()=>{if(!abort.signal.aborted)setAsked([]);});return()=>abort.abort();},[card,s.agentId,owner]);
  type Item={key:string;at:string;icon:UiIconName;tone:string;title:string;text:string;approvalId?:string};
- const items:Item[]=mergeTimeline<Item>((m?.handoffs??[]).map(h=>({key:`h${h.id}`,at:h.createdAt,icon:(h.kind==='conversation'?'note':'board') as UiIconName,tone:h.kind==='conversation'?'blue':'teal',title:tr('agent-card.workNote', { value: String(h.kind==='conversation'?'chat':'board task') }),text:handoffLine(h)||'No summary recorded.'})),
-  (s.versions??[]).map(v=>({key:`v${v.version}`,at:v.createdAt??'',icon:'smile' as UiIconName,tone:'purple',title:tr('agent-card.personalityVersion', { version: String(v.version), value: String(v.version===s.persona?.version?' · now':'') }),text:v.note||(v.source==='seed'?'First version':'Personality saved')})),asked??[]);
+ const items:Item[]=mergeTimeline<Item>((m?.handoffs??[]).map(h=>({key:`h${h.id}`,at:h.createdAt,icon:(h.kind==='conversation'?'note':'board') as UiIconName,tone:h.kind==='conversation'?'blue':'teal',title:tr('agent-card.workNote', { value: h.kind==='conversation'?tr('agent-card.chatWord'):tr('agent-card.boardTaskWord') }),text:handoffLine(h)||tr('agent-card.noSummaryRecorded')})),
+  (s.versions??[]).map(v=>({key:`v${v.version}`,at:v.createdAt??'',icon:'smile' as UiIconName,tone:'purple',title:tr('agent-card.personalityVersion', { version: String(v.version), value: v.version===s.persona?.version?tr('agent-card.nowSuffix'):'' }),text:v.note||(v.source==='seed'?tr('agent-card.firstVersion'):tr('agent-card.personalitySaved'))})),asked??[]);
  const reading=!m||m.phase==='loading'||m.phase==='idle';
  const body=(i:Item)=><span><span>{i.title}</span><small dir="auto">{i.text}</small></span>;
  return <div className="ag-part ag-activity"><h3>{tr('agent-card.activity')}</h3>

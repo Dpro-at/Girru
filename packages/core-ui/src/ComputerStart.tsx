@@ -38,16 +38,16 @@ export function setupRoad(status: Status | null | undefined, sameAs: boolean = S
   return null;
 }
 
-const CATEGORY: Record<string, {icon: UiIconName; one: string; many: string}> = {
-  agent: {icon: 'person', one: 'agent', many: 'agents'},
-  personality: {icon: 'smile', one: 'personality', many: 'personalities'},
-  specialty: {icon: 'cap', one: 'specialty', many: 'specialties'},
-  skill: {icon: 'sparkle', one: 'skill', many: 'skills'},
-  rule: {icon: 'shield', one: 'rule', many: 'rules'},
-  preferences: {icon: 'sliders', one: 'set of preferences', many: 'preferences'},
-  task: {icon: 'board', one: 'task', many: 'tasks'},
-  project: {icon: 'folder', one: 'project', many: 'projects'},
-  board: {icon: 'board', one: 'Board', many: 'Boards'},
+const CATEGORY: Record<string, {icon: UiIconName; key: string}> = {
+  agent: {icon: 'person', key: 'computer-start.countAgent'},
+  personality: {icon: 'smile', key: 'computer-start.countPersonality'},
+  specialty: {icon: 'cap', key: 'computer-start.countSpecialty'},
+  skill: {icon: 'sparkle', key: 'computer-start.countSkill'},
+  rule: {icon: 'shield', key: 'computer-start.countRule'},
+  preferences: {icon: 'sliders', key: 'computer-start.countPreferences'},
+  task: {icon: 'board', key: 'computer-start.countTask'},
+  project: {icon: 'folder', key: 'computer-start.countProject'},
+  board: {icon: 'board', key: 'computer-start.countBoard'},
 };
 type Resource = {category: string; logicalId: string; label?: string};
 type Preview = {workspaceId?: string; label?: string; previewFingerprint?: string; resources?: Resource[]; workspaces?: {workspaceId: string; label: string}[]; waitingForSource?: boolean};
@@ -55,15 +55,16 @@ type Preview = {workspaceId?: string; label?: string; previewFingerprint?: strin
 export function whatComes(resources: Resource[]) {
   const counts = new Map<string, number>();
   for (const r of resources) counts.set(r.category, (counts.get(r.category) ?? 0) + 1);
-  return [...counts].map(([category, n]) => ({category, n, icon: CATEGORY[category]?.icon ?? 'layers' as UiIconName, words: `${n} ${n === 1 ? CATEGORY[category]?.one ?? category : CATEGORY[category]?.many ?? category}`}));
+  return [...counts].map(([category, n]) => ({category, n, icon: CATEGORY[category]?.icon ?? 'layers' as UiIconName, words: CATEGORY[category] ? tr(CATEGORY[category].key, {count: n}) : `${n} ${category}`}));
 }
 const portable = (status: Status | null | undefined, resources: Resource[]) => resources.filter(r => (status?.coverage ?? []).some((c: {category: string; available: boolean; continuity: boolean}) => c.category === r.category && c.available && c.continuity));
 
 /** CP12 E: the four steps of a new computer, the same on every screen of that road. */
 // SIGNIN-01: the join road uses the same step dots as Set up Girru, starting with the same Account step.
-const ROAD = ['Account', 'Name', 'New or Same as', 'AI tools'] as const;
+// Keys, read when shown so the chosen language is used.
+const ROAD = ['computer-start.roadAccount', 'computer-start.roadName', 'computer-start.roadNewOrSameAs', 'computer-start.roadAiTools'] as const;
 export function SetupRoad({at}: {at: 1 | 2 | 3 | 4}) {
-  return <ol className="setup-steps computer-join-steps" aria-label={tr('computer-start.setupStepsStepOf', { at: String(at), length: String(ROAD.length) })}>{ROAD.map((s, i) => <li key={s} aria-current={i + 1 === at ? 'step' : undefined} data-done={i + 1 < at || undefined}>{s}</li>)}</ol>;
+  return <ol className="setup-steps computer-join-steps" aria-label={tr('computer-start.setupStepsStepOf', { at: String(at), length: String(ROAD.length) })}>{ROAD.map((s, i) => <li key={s} aria-current={i + 1 === at ? 'step' : undefined} data-done={i + 1 < at || undefined}>{tr(s)}</li>)}</ol>;
 }
 
 export function JoinStart({client, onFresh, onSame}: {client: SessionClient; onFresh: () => void; onSame: (from: string, comes: string, name: string) => void}) {
@@ -88,7 +89,7 @@ export function JoinStart({client, onFresh, onSame}: {client: SessionClient; onF
   useEffect(() => {
     if (!approved) return;
     const chosen = status?.workspaces?.[0];
-    if (chosen?.mode === 'continuity') leave(() => onSame(others.find(d => d.id === chosen.sourceDeviceId)?.label ?? 'your other computer', '', self?.label ?? 'This computer'));
+    if (chosen?.mode === 'continuity') leave(() => onSame(others.find(d => d.id === chosen.sourceDeviceId)?.label ?? tr('computer-start.yourOtherComputer2'), '', self?.label ?? tr('computer-start.thisComputerTitle')));
     else if (chosen) leave(onFresh);
     else if (!others.length) leave(onFresh);
   }, [approved, status?.workspaces?.length, others.length]);
@@ -111,7 +112,7 @@ export function JoinStart({client, onFresh, onSame}: {client: SessionClient; onF
         if (live) { setPreview(next); setNotice(''); setPinNeeded(false); }
       } catch (e) {
         // CP13: when the other computer has not let this one in yet, say what to do there; this page keeps asking by itself.
-        const code = (e as Error).message, name = from.label ?? 'your other computer';
+        const code = (e as Error).message, name = from.label ?? tr('computer-start.yourOtherComputer2');
         const words = ['computer_request_refused', 'computer_owner_request_refused', 'account_peer_unavailable'].includes(code) ? `Go to ${name} or your phone and pick this computer’s number. This page asks again by itself.`
           // P15 test 2026-11-11: there is no Keep to press on the other computer here; say what really works today.
           : code === 'account_peer_pin_required' ? ''
@@ -141,7 +142,7 @@ export function JoinStart({client, onFresh, onSame}: {client: SessionClient; onF
 
   const resources = portable(status, preview?.resources ?? []);
   const items = whatComes(resources);
-  const name = self?.label ?? 'This computer';
+  const name = self?.label ?? tr('computer-start.thisComputerTitle');
   const go = async () => {
     setBusy(true); setNotice('');
     try {
@@ -227,23 +228,24 @@ export function useContinuity(client: SessionClient, status: Status | null | und
  * CP13 “Same as …” on the new computer: the other computer allowed it, so what arrives is applied by itself
  * (by the program, in order). This list only shows how far it got, kind by kind; agents use this computer's AI tool.
  */
-const SAME_ORDER: [string, string][] = [['personality', 'Personalities'], ['specialty', 'Specialties'], ['skill', 'Skills'], ['rule', 'Rules'], ['preferences', 'Settings'], ['agent', 'Agents']];
+// Second value: a key, read when shown so the chosen language is used.
+const SAME_ORDER: [string, string][] = [['personality', 'computer-start.samePersonalities'], ['specialty', 'computer-start.sameSpecialties'], ['skill', 'computer-start.sameSkills'], ['rule', 'computer-start.sameRules'], ['preferences', 'computer-start.sameSettings'], ['agent', 'computer-start.sameAgents']];
 export function SameSetupArrived({client, status}: {client: SessionClient; status: Status | null | undefined}) {
   const [records, setRecords] = useState<{direction: string; category: string; state: string}[]>([]);
   const copying = (status?.workspaces ?? []).filter((w: any) => w.mode === 'continuity' && w.state !== 'ready');
   const on = copying.length > 0;
   useEffect(() => { if (!on) return; let live = true; const load = () => void client.request({method: 'GET', path: '/api/computers/sync'}).then(r => { if (live && r.status === 200) setRecords(((r.body as any)?.records ?? []).filter((x: any) => x.direction === 'in')); }).catch(() => {}); load(); const t = setInterval(load, 4000); return () => { live = false; clearInterval(t); }; }, [on, client]);
   if (!on) return null;
-  const nameOf = (id: string) => (status?.view?.devices ?? []).find((d: any) => d.id === id)?.label || 'Your other computer';
+  const nameOf = (id: string) => (status?.view?.devices ?? []).find((d: any) => d.id === id)?.label || tr('computer-start.yourOtherComputer');
   const skippedStates = new Set(['rejected', 'failed', 'unknown']);
   return <section className="computer-join-requests" aria-label={tr('computer-start.setupArrivingFromYourOther')}>
     <p className="cp-note">{records.length ? tr('computer-start.comingOverFromNowChats', { nameOf: String(nameOf(String(copying[0].sourceDeviceId ?? ''))) }) : tr('computer-start.gettingTheSetupFromKeep', { nameOf: String(nameOf(String(copying[0].sourceDeviceId ?? ''))) })}</p>
     {SAME_ORDER.map(([kind, label]) => {
       const of = records.filter(r => r.category === kind), arrived = of.filter(r => r.state === 'applied').length, skipped = of.filter(r => skippedStates.has(r.state)).length, coming = of.length - arrived - skipped;
-      const pill = !of.length ? 'waiting' : coming ? `${arrived} of ${of.length} · arriving…` : `${arrived} arrived`;
+      const pill = !of.length ? tr('computer-start.pillWaiting') : coming ? tr('computer-start.pillArriving', { arrived: String(arrived), total: String(of.length) }) : tr('computer-start.pillArrived', { arrived: String(arrived) });
       return <div key={kind} className="computer-task" role="listitem">
         <UiIcon name={coming || !of.length ? 'clock' : 'check'} size={15}/>
-        <span className="computer-task-text"><b>{label}</b>{kind === 'agent' && <small>{tr('computer-start.theyUseThisComputerS')}</small>}{skipped > 0 && <small className="cp-warn">{trn('computer-start.couldNotComeOverAdd', { skipped: skipped })} {skipped === 1 ? 'it' : 'them'} {tr('computer-start.hereByHand')}</small>}</span>
+        <span className="computer-task-text"><b>{tr(label)}</b>{kind === 'agent' && <small>{tr('computer-start.theyUseThisComputerS')}</small>}{skipped > 0 && <small className="cp-warn">{trn('computer-start.couldNotComeOverAdd', { skipped: skipped })} {skipped === 1 ? 'it' : 'them'} {tr('computer-start.hereByHand')}</small>}</span>
         <span className="computer-task-actions"><small>{pill}</small></span>
       </div>;
     })}
@@ -259,7 +261,7 @@ export function ContinuityRequests({client, status}: {client: SessionClient; sta
   return <section className="computer-join-requests" aria-label={tr('computer-start.computersThatStartTheSame')}>
     {pending.map(r => {
       let list: Resource[] = []; try { list = JSON.parse(r.selection); } catch { /* shown without the list */ }
-      const label = r.label ?? 'Your new computer';
+      const label = r.label ?? tr('computer-start.yourNewComputer');
       return <div key={r.id} className="computer-task" role="listitem">
         <UiIcon name="copy" size={16}/>
         <span className="computer-task-text"><b>{trn('computer-start.wantsToStartTheSame', { label: label })}</b><small>{whatComes(list).map(i => i.words).join(', ') || tr('computer-start.yourAgentsRulesAndProjects')} {tr('computer-start.chatsAndMemoryStayHere')}</small></span>

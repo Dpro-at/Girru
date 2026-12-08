@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /** Office content is read as XML data, never inserted as HTML or evaluated. */
 export type OfficePayload = { path: string; kind?: 'docx' | 'xlsx' | 'pptx'; parts?: { name: string; text: string }[]; images?: { name: string; mime: string; base64: string }[]; truncated?: boolean; reason?: string };
 export type OfficeRun = { text?: string; bold?: boolean; italic?: boolean; underline?: boolean; image?: { src: string; alt: string } };
@@ -55,7 +56,7 @@ export function wordPreview(payload: OfficePayload): { blocks: OfficeBlock[]; tr
       if (text) out.runs.push({ text, bold: rp && on(first(rp, 'b')), italic: rp && on(first(rp, 'i')), underline: rp && !!first(rp, 'u') && attr(first(rp, 'u'), 'val') !== 'none' });
       for (const b of all(r, 'blip')) {
         const rel = rels.get(attr(b, 'embed')), image = rel?.type === 'image' ? images.get(rel.target) : undefined;
-        if (image) out.runs.push({ image: { src: `data:${image.mime};base64,${image.base64}`, alt: attr(all(r, 'docPr')[0], 'descr') || 'Document image' } });
+        if (image) out.runs.push({ image: { src: `data:${image.mime};base64,${image.base64}`, alt: attr(all(r, 'docPr')[0], 'descr') || tr('office-content-text.documentImage') } });
         else truncated = true;
       }
     }
@@ -85,7 +86,7 @@ export function workbookPreview(payload: OfficePayload): { sheets: OfficeSheet[]
   if (candidates.length > 20) truncated = true;
   for (const s of candidates.slice(0, 20)) {
     const rel = rels.get(relId(s)); if (!rel || rel.type !== 'worksheet' || !parts.has(rel.target)) { truncated = true; continue; }
-    const sheet: OfficeSheet = { name: attr(s, 'name').slice(0, 100) || 'Sheet', rows: [], columns: 1, truncated: false };
+    const sheet: OfficeSheet = { name: attr(s, 'name').slice(0, 100) || tr('office-content-text.sheet'), rows: [], columns: 1, truncated: false };
     const doc = xml(parts, rel.target), sourceRows = all(doc, 'row'); let cellCount = 0;
     for (const r of sourceRows) {
       if (onHidden(r)) continue;
@@ -97,7 +98,7 @@ export function workbookPreview(payload: OfficePayload): { sheets: OfficeSheet[]
         const column = columnIndex(attr(c, 'r')); if (!column || column > 100) { sheet.truncated = true; continue; }
         const type = attr(c, 't'), raw = first(c, 'v')?.textContent ?? '', formula = !!first(c, 'f');
         const value = type === 's' ? strings[Number(raw)] ?? '' : type === 'inlineStr' ? all(c, 't').map(n => n.textContent ?? '').join('') : type === 'b' ? raw === '1' ? 'TRUE' : 'FALSE' : raw;
-        cells.push({ column, text: formula && !raw ? 'No saved value' : value.slice(0, 10000), formula });
+        cells.push({ column, text: formula && !raw ? tr('office-content-text.noSavedValue') : value.slice(0, 10000), formula });
         sheet.columns = Math.max(sheet.columns, column);
       }
       sheet.rows.push({ index, cells });
@@ -136,7 +137,7 @@ export function presentationPreview(payload: OfficePayload): OfficeDeck {
       if (node.localName === 'pic') {
         const b = all(node, 'blip')[0], imageRel = slideRels.get(attr(b, 'embed')), img = imageRel?.type === 'image' ? images.get(imageRel.target) : undefined;
         if (!img) { deck.truncated = true; continue; }
-        item.image = { src: `data:${img.mime};base64,${img.base64}`, alt: attr(all(node, 'cNvPr')[0], 'descr') || 'Slide image' };
+        item.image = { src: `data:${img.mime};base64,${img.base64}`, alt: attr(all(node, 'cNvPr')[0], 'descr') || tr('office-content-text.slideImage') };
       } else {
         item.paragraphs = all(node, 'p').slice(0, 100).map(p => ({ heading: 0, list: false, dir: 'auto', align: attr(first(p, 'pPr'), 'algn') === 'ctr' ? 'center' : attr(first(p, 'pPr'), 'algn') === 'r' ? 'end' : 'start', runs: all(p, 'r').slice(0, 200).map(r => { const pr = first(r, 'rPr'); return { text: all(r, 't').map(t => t.textContent ?? '').join(''), bold: ['1','true'].includes(attr(pr, 'b')), italic: ['1','true'].includes(attr(pr, 'i')), underline: !!attr(pr, 'u') && attr(pr, 'u') !== 'none' }; }) }));
         if (!slide.title) slide.title = item.paragraphs.flatMap(p => p.runs.map(r => r.text ?? '')).join(' ').trim().slice(0, 100);

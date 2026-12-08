@@ -25,7 +25,8 @@ export interface SpaceStore {
 /** The package's game limits (contracts GAME_LIMITS) and its new game (contracts newGame). */
 export const GAME_LIMITS = {minPlayers: [1, 50], durationSec: [30, 1800], health: [1, 1000], respawnDelaySec: [0, 60], scoreGoal: [1, 1000]} as const;
 export const newGame = () => ({match: {minPlayers: 2, durationSec: 300, countdownSec: 5, resultsSec: 10}, score: {from: 'kills'}, win: {by: 'highest_score'}});
-const MOVES = [{id: 'double-jump', name: 'Double jump'}, {id: 'wall-jump', name: 'Wall jump'}, {id: 'dash', name: 'Dash'}];
+// Getters: the words are read when shown, in the chosen language.
+const MOVES = [{id: 'double-jump', get name() { return tr('genvr.moveDoubleJump'); }}, {id: 'wall-jump', get name() { return tr('genvr.moveWallJump'); }}, {id: 'dash', get name() { return tr('genvr.moveDash'); }}];
 const ORDER = ['phone', 'tablet', 'computer', 'tv', 'vr'];
 const clamp = (value: number, [min, max]: readonly [number, number]) => Math.min(max, Math.max(min, value));
 
@@ -102,7 +103,7 @@ export function PlaceSection({section, store, published, onChanged}: {section: s
     const extras = game ? [['counters', 'counters'], ['rules', 'rules'], ['hud', 'on-screen values']].map(([k, n]) => Array.isArray(game[k]) && game[k].length ? `${game[k].length} ${n}` : '').filter(Boolean) : [];
     return <>
       <Lead>{tr('genvr.rulesTheServerRunsWhile')}</Lead>
-      <Group label={tr('genvr.game')}><div className="genvr-chips"><Chip on={!game} label={tr('genvr.off')} off={busy} act={() => game && setGame(undefined, 'Game turned off.')}/><Chip on={!!game} label={tr('genvr.on')} off={busy} act={() => !game && setGame(newGame())}/></div></Group>
+      <Group label={tr('genvr.game')}><div className="genvr-chips"><Chip on={!game} label={tr('genvr.off')} off={busy} act={() => game && setGame(undefined, tr('genvr.gameTurnedOff'))}/><Chip on={!!game} label={tr('genvr.on')} off={busy} act={() => !game && setGame(newGame())}/></div></Group>
       {game && <>
         <Group label={tr('genvr.teams')}><div className="genvr-chips"><Chip on={teams.mode !== 'two'} label={tr('genvr.noTeams')} off={busy} act={() => change({teams: {...teams, mode: 'none'}})}/><Chip on={teams.mode === 'two'} label={tr('genvr.twoTeams')} off={busy} act={() => change({teams: {...teams, mode: 'two'}})}/></div></Group>
         {teams.mode === 'two' && <Group label={tr('genvr.friendlyFire')}><div className="genvr-chips"><Chip on={!teams.friendlyFire} label={tr('genvr.off')} off={busy} act={() => change({teams: {...teams, friendlyFire: false}})}/><Chip on={!!teams.friendlyFire} label={tr('genvr.on')} off={busy} act={() => change({teams: {...teams, friendlyFire: true}})}/></div></Group>}
@@ -152,10 +153,10 @@ export function PlaceSection({section, store, published, onChanged}: {section: s
   if (section === 'available') return <>
     <Lead>{tr('genvr.yourPlaceGoesWhereverGenvr')}</Lead>
     <ul className="genvr-where">{([
-      ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18', 'Web browser', 'Phones, tablets, and computers', 'Available now', true],
-      ['M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2', 'GenVR app for Android and iPhone', 'Google Play and the App Store', 'Coming', false],
-      ['M4 6h16v10H4zM9 20h6', 'Steam', 'Computers', 'Later', false],
-      ['M3 6h18v11H3zM8 21h8', 'Xbox and PlayStation', 'TVs with a controller', 'Later', false],
+      ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18', tr('genvr.whereWebBrowser'), tr('genvr.wherePhonesTabletsComputers'), tr('genvr.whenAvailableNow'), true],
+      ['M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2', tr('genvr.whereGenvrApp'), tr('genvr.whereGooglePlayAppStore'), tr('genvr.whenComing'), false],
+      ['M4 6h16v10H4zM9 20h6', 'Steam', tr('genvr.whereComputers'), tr('genvr.whenLater'), false],
+      ['M3 6h18v11H3zM8 21h8', 'Xbox and PlayStation', tr('genvr.whereTvsWithAController'), tr('genvr.whenLater'), false],
     ] as const).map(([icon, name, where, when, now]) => <li key={name}><Glyph d={icon} size={18}/><span><b>{name}</b><small>{where}</small></span><em data-now={now}>{when}</em></li>)}</ul>
   </>;
 
@@ -169,14 +170,14 @@ export function PlaceSection({section, store, published, onChanged}: {section: s
   if (section === 'blocks') return <>
     <Lead>{tr('genvr.howTheBlocksOfThis')}</Lead>
     <Group label={tr('genvr.blockLook')}><div className="genvr-chips"><Chip on label={tr('genvr.clean')} sub="Smooth colors" off/><Chip on={false} label={tr('genvr.pixel')} sub="Small pixel pictures" off/></div></Group>
-    <Group label={tr('genvr.whoMayBuild')} hint={tr('genvr.youAndYourBuildersAlways')}><div className="genvr-chips">{['Everyone', 'Invited players', 'Nobody'].map(n => <Chip key={n} on={n === 'Nobody'} label={n} off/>)}</div></Group>
+    <Group label={tr('genvr.whoMayBuild')} hint={tr('genvr.youAndYourBuildersAlways')}><div className="genvr-chips">{(['genvr.buildEveryone', 'genvr.buildInvitedPlayers', 'genvr.buildNobody']).map(n => <Chip key={n} on={n === 'genvr.buildNobody'} label={tr(n)} off/>)}</div></Group>
     <Later/>
   </>;
 
   if (section === 'avatars') return <>
     <Lead>{tr('genvr.howPlayersLookInThis')}</Lead>
     <Group label={tr('genvr.look')}><div className="genvr-chips"><Chip on label={tr('genvr.theirOwnLook')} sub="Everyone wears what they picked" off/><Chip on={false} label={tr('genvr.noBigExtras')} sub="No capes, wings or backpacks" off/><Chip on={false} label={tr('genvr.yourOutfit')} sub="Everyone wears yours" off/></div></Group>
-    <Group label={tr('genvr.bodyType')}><div className="genvr-chips">{['Player’s choice', 'Robot only', 'Man only', 'Woman only'].map(n => <Chip key={n} on={n === 'Player’s choice'} label={n} off/>)}</div></Group>
+    <Group label={tr('genvr.bodyType')}><div className="genvr-chips">{(['genvr.bodyPlayersChoice', 'genvr.bodyRobotOnly', 'genvr.bodyManOnly', 'genvr.bodyWomanOnly']).map(n => <Chip key={n} on={n === 'genvr.bodyPlayersChoice'} label={tr(n)} off/>)}</div></Group>
     <p className="fine-print">{tr('genvr.charactersForAgentsAndPlayers')}</p>
     <Later/>
   </>;

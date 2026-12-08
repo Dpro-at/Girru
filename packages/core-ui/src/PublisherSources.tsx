@@ -2,12 +2,12 @@ import {useState} from 'react';
 import {UiIcon} from './ui-icons';
 import { tr } from './i18n';
 export const publisherSources=[
- {id:'mcp-registry',kind:'mcp',name:'Official MCP Registry',publisher:'Model Context Protocol project',url:'https://registry.modelcontextprotocol.io/',type:'Protocol project registry',get note() { return tr('store.publisherNamespaceAndPackageOwnership'); }},
- {id:'claude-directory',kind:'mcp',name:'Claude connectors',publisher:'Anthropic',url:'https://support.claude.com/en/articles/11176164-use-connectors-to-extend-claude-s-capabilities',type:'Provider directory guide',get note() { return tr('store.browseTheProviderDirectoryAvailability'); }},
- {id:'mcp-reference',kind:'mcp',name:'MCP reference servers',publisher:'Model Context Protocol project',url:'https://github.com/modelcontextprotocol/servers',type:'Reference collection',get note() { return tr('store.reviewTheActualImplementationMaintainer'); }},
- {id:'anthropic-skills',kind:'skill',name:'Anthropic Skills',publisher:'Anthropic',url:'https://github.com/anthropics/skills',type:'Publisher collection',get note() { return tr('store.examplesAndSkillPackagesCheck'); }},
- {id:'openai-plugins',kind:'skill',name:'OpenAI Plugins',publisher:'OpenAI',url:'https://github.com/openai/plugins',type:'Publisher plugin examples',get note() { return tr('store.currentPluginExamplesIncludeSkills'); }},
- {id:'skills-standard',kind:'skill',name:'Agent Skills specification',publisher:'Agent Skills project',url:'https://agentskills.io/home',type:'Format documentation',get note() { return tr('store.definesSkillMdAndOptional'); }},
+ {id:'mcp-registry',kind:'mcp',name:'Official MCP Registry',publisher:'Model Context Protocol project',url:'https://registry.modelcontextprotocol.io/',get type() { return tr('store.typeProtocolProjectRegistry'); },get note() { return tr('store.publisherNamespaceAndPackageOwnership'); }},
+ {id:'claude-directory',kind:'mcp',name:'Claude connectors',publisher:'Anthropic',url:'https://support.claude.com/en/articles/11176164-use-connectors-to-extend-claude-s-capabilities',get type() { return tr('store.typeProviderDirectoryGuide'); },get note() { return tr('store.browseTheProviderDirectoryAvailability'); }},
+ {id:'mcp-reference',kind:'mcp',name:'MCP reference servers',publisher:'Model Context Protocol project',url:'https://github.com/modelcontextprotocol/servers',get type() { return tr('store.typeReferenceCollection'); },get note() { return tr('store.reviewTheActualImplementationMaintainer'); }},
+ {id:'anthropic-skills',kind:'skill',name:'Anthropic Skills',publisher:'Anthropic',url:'https://github.com/anthropics/skills',get type() { return tr('store.typePublisherCollection'); },get note() { return tr('store.examplesAndSkillPackagesCheck'); }},
+ {id:'openai-plugins',kind:'skill',name:'OpenAI Plugins',publisher:'OpenAI',url:'https://github.com/openai/plugins',get type() { return tr('store.typePublisherPluginExamples'); },get note() { return tr('store.currentPluginExamplesIncludeSkills'); }},
+ {id:'skills-standard',kind:'skill',name:'Agent Skills specification',publisher:'Agent Skills project',url:'https://agentskills.io/home',get type() { return tr('store.typeFormatDocumentation'); },get note() { return tr('store.definesSkillMdAndOptional'); }},
 ] as const;
 export function PublisherSources({kind}:{kind:'skill'|'mcp'}){
  const items=publisherSources.filter(x=>x.kind===kind),[selected,setSelected]=useState(items[0].id),[query,setQuery]=useState('');const current=items.find(x=>x.id===selected)??items[0],matches=items.filter(x=>`${x.name} ${x.publisher}`.toLowerCase().includes(query.toLowerCase()));

@@ -83,7 +83,7 @@ export class VoiceRecorder {
         if (seconds >= MAX_VOICE_SECONDS) this.onLimit?.();
       }, 200);
     } catch {
-      if (epoch === this.#epoch) { this.#close(); this.#publish({ phase: 'idle', error: 'The microphone could not be opened. Check the microphone in Settings › Voice.' }); }
+      if (epoch === this.#epoch) { this.#close(); this.#publish({ phase: 'idle', error: tr('voice.microphoneCouldNotOpen') }); }
     }
   }
   pause() { if (this.#state.phase === 'recording' && this.#rec?.state === 'recording') { this.#rec.pause(); this.#publish({ phase: 'paused' }); } }

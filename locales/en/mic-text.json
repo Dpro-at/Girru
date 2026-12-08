@@ -1,0 +1,8 @@
+{
+  "blocked": "The microphone is blocked. Allow it for this page and try again.",
+  "tooLong": "The recording is too long.",
+  "noSpeech": "No speech was heard.",
+  "busy": "Still working on the last recording. Try again in a moment.",
+  "failed": "The recording could not be turned into text.",
+  "offline": "The recording could not be turned into text (no connection)."
+}

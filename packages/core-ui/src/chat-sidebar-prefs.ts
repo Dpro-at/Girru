@@ -5,13 +5,13 @@ import { tr } from './i18n';
 
 export type ChatSection = 'scheduled' | 'running' | 'pinned' | 'projects' | 'other' | 'meetings' | 'archived';
 export const CHAT_SECTIONS: readonly { id: ChatSection; name: string; note: string; icon: UiIconName }[] = [
-  { id: 'scheduled', name: 'Scheduled', get note() { return tr('chat.chatsThatRunOnA'); }, icon: 'clock' },
-  { id: 'running', name: 'Running now', get note() { return tr('chat.chatsWhereSomeoneIsWorking'); }, icon: 'pulse' },
-  { id: 'pinned', name: 'Pinned', get note() { return tr('chat.chatsYouKeepOnTop'); }, icon: 'pin' },
-  { id: 'projects', name: 'Projects', get note() { return tr('chat.eachProjectAndItsChats'); }, icon: 'folder' },
-  { id: 'other', name: 'Other chats', get note() { return tr('chat.chatsWithoutAProject'); }, icon: 'message' },
-  { id: 'meetings', name: 'Meetings', get note() { return tr('chat.meetingsWithYourTeamBy'); }, icon: 'users' },
-  { id: 'archived', name: 'Archived', get note() { return tr('chat.oldChatsStillSearchable'); }, icon: 'archive' },
+  { id: 'scheduled', get name() { return tr('chat.sectionScheduled'); }, get note() { return tr('chat.chatsThatRunOnA'); }, icon: 'clock' },
+  { id: 'running', get name() { return tr('chat.sectionRunningNow'); }, get note() { return tr('chat.chatsWhereSomeoneIsWorking'); }, icon: 'pulse' },
+  { id: 'pinned', get name() { return tr('chat.sectionPinned'); }, get note() { return tr('chat.chatsYouKeepOnTop'); }, icon: 'pin' },
+  { id: 'projects', get name() { return tr('chat.sectionProjects'); }, get note() { return tr('chat.eachProjectAndItsChats'); }, icon: 'folder' },
+  { id: 'other', get name() { return tr('chat.sectionOtherChats'); }, get note() { return tr('chat.chatsWithoutAProject'); }, icon: 'message' },
+  { id: 'meetings', get name() { return tr('chat.sectionMeetings'); }, get note() { return tr('chat.meetingsWithYourTeamBy'); }, icon: 'users' },
+  { id: 'archived', get name() { return tr('chat.sectionArchived'); }, get note() { return tr('chat.oldChatsStillSearchable'); }, icon: 'archive' },
 ];
 export type SidebarPrefs = { order: ChatSection[]; hidden: ChatSection[]; folded: string[] };
 export const DEFAULT_PREFS: SidebarPrefs = { order: CHAT_SECTIONS.map(s => s.id), hidden: ['running', 'archived'], folded: [] };

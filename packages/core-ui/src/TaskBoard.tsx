@@ -21,7 +21,7 @@ const DRAG_TYPE = 'application/x-dpro-card';
 
 const kindLabel = { company: 'Whole company', department: 'Department', shared: 'Shared' } as const;
 const typeMark: Record<CardType, UiIconName> = {task:'check',idea:'sun',bug:'alert',milestone:'pin',request:'message'};
-const colorLabel: Record<BoardColor, string> = { blue: 'Blue', green: 'Green', orange: 'Orange', red: 'Red', purple: 'Purple', pink: 'Pink', teal: 'Teal', gray: 'Gray' };
+const colorLabel: Record<BoardColor, string> = { get blue() { return tr('task-board.colorBlue'); }, get green() { return tr('task-board.colorGreen'); }, get orange() { return tr('task-board.colorOrange'); }, get red() { return tr('task-board.colorRed'); }, get purple() { return tr('task-board.colorPurple'); }, get pink() { return tr('task-board.colorPink'); }, get teal() { return tr('task-board.colorTeal'); }, get gray() { return tr('task-board.colorGray'); } };
 
 /** The company's boards: a list of boards (company, per department, shared), the open board's columns, and a card panel. */
 export function TaskBoard({controller,active=false,onOpenChat,onOpenMemory,sidebarSlot}:{controller:BoardController;active?:boolean;onOpenChat?:(id:string)=>void;onOpenMemory?:(to:MemoryTarget)=>void;sidebarSlot?:HTMLElement|null}){

@@ -73,5 +73,7 @@
   "history": "History",
   "copyOnSelect": "Copy on select",
   "resetToDefaults": "Reset to defaults",
-  "savedForYourAccount": "Saved for your account."
+  "savedForYourAccount": "Saved for your account.",
+  "restoreShortcut": "Restore ({shortcut})",
+  "maximizeShortcut": "Maximize ({shortcut})"
 }

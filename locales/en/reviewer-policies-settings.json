@@ -55,5 +55,17 @@
   "iCheckedTheRuleAnd": "I checked the rule and the people it needs.",
   "turnOnWithCode": "Turn on with code…",
   "thisRuleIsOn": "This rule is on.",
-  "selectARuleToReview": "Select a rule to review its details."
+  "selectARuleToReview": "Select a rule to review its details.",
+  "noticeUnavailable": "Approval rules are unavailable. Reload to try again.",
+  "noticeVerification": "Enable account verification before managing approval rules.",
+  "noticeChanged": "The rule changed or can no longer be applied. Reload its details.",
+  "noticeSaved": "Draft saved. It is not enforced until activated.",
+  "noticeApplied": "The rule was updated.",
+  "noticeUnknown": "The result is unknown. Reload and check the current rule before another change.",
+  "noticeRefused": "The change was refused. Reload and review the current rule.",
+  "theDraftCouldNotBeSaved": "The draft could not be saved.",
+  "turnOffName": "Turn off · {name}",
+  "currentRule": "current rule",
+  "turnOnName": "Turn on · {name}",
+  "thisDraft": "this draft"
 }

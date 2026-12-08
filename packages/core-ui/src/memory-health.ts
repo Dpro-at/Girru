@@ -53,7 +53,7 @@ export class MemoryHealthController extends Store<HealthState> {
       this.read<CacheMetrics>('/api/memory/cache/metrics'),
       this.read<ScopeRules>('/api/memory/scopes/rules' + queryString({ scope })),
     ]);
-    if (!report && !retention && !metrics) { this.publish({ phase: 'error', notice: 'Health and rules could not be loaded.' }); return; }
+    if (!report && !retention && !metrics) { this.publish({ phase: 'error', notice: tr('memory.healthAndRulesCouldNotBeLoaded') }); return; }
     this.publish({ phase: 'ready', report, retention, retentionDraft: retention ? { ...retention.config } : null, importSettings: auto?.settings ?? null,
       importDraft: auto ? { enabled: auto.settings.enabled, intervalMinutes: auto.settings.intervalMinutes } : null, metrics,
       rulesScope: scope, rules, rulesDraft: rules ? draftOf(rules) : null });
@@ -62,7 +62,7 @@ export class MemoryHealthController extends Store<HealthState> {
     this.publish({ busy: true, fixed: undefined, ...(keepNotice ? {} : { notice: undefined }) });
     const report = await this.read<DoctorReport>('/api/memory/doctor');
     const kinds = this.getSnapshot().kinds;
-    this.publish({ busy: false, ...(report ? { report, stale: false, kinds: kinds.filter(k => (report.counts[k] ?? 0) > 0) } : { notice: 'The check did not run.' }) });
+    this.publish({ busy: false, ...(report ? { report, stale: false, kinds: kinds.filter(k => (report.counts[k] ?? 0) > 0) } : { notice: tr('memory.theCheckDidNotRun') }) });
   }
   count(kinds: readonly DoctorKind[]) { const r = this.getSnapshot().report; return r ? kinds.reduce((n, k) => n + (r.counts[k] ?? 0), 0) : 0; }
   fixable(): DoctorKind[] { const r = this.getSnapshot().report; return r ? (Object.keys(r.counts) as DoctorKind[]).filter(k => r.counts[k] > 0) : []; }
@@ -78,13 +78,13 @@ export class MemoryHealthController extends Store<HealthState> {
       const r = await this.req('POST', '/api/memory/doctor/fix', { confirm: true, expectedReportHash: s.report.reportHash, kinds: [...s.kinds] });
       if (r.status !== 200) {
         // A changed memory stops every fix; the owner checks again and looks before fixing.
-        if (codeOf(r) === 'report_changed') { this.publish({ busy: false, stale: true, notice: 'Memory changed since this check. Nothing was fixed.' }); return; }
-        this.publish({ busy: false, notice: 'The fixes did not run.' });
+        if (codeOf(r) === 'report_changed') { this.publish({ busy: false, stale: true, notice: tr('memory.memoryChangedSinceThisCheck') }); return; }
+        this.publish({ busy: false, notice: tr('memory.theFixesDidNotRun') });
         return;
       }
       const fixed = r.body as DoctorFix;
       this.publish({ busy: false, fixing: false, fixed, report: fixed.report });
-    } catch { this.publish({ busy: false, notice: 'The fixes have an unknown outcome (no connection). Check again.' }); }
+    } catch { this.publish({ busy: false, notice: tr('memory.theFixesHaveAnUnknownOutcome') }); }
   }
 
   editRetention(p: Partial<RetentionConfig>) { const d = this.getSnapshot().retentionDraft; if (d) this.publish({ retentionDraft: { ...d, ...p } }); }
@@ -114,25 +114,25 @@ export class MemoryHealthController extends Store<HealthState> {
         const changed = Object.fromEntries((Object.keys(rd) as (keyof RetentionConfig)[]).filter(k => rd[k] !== r[k]).map(k => [k, rd[k]]));
         if (Object.keys(changed).length) {
           const x = await this.req('PUT', '/api/memory/retention', changed);
-          if (x.status !== 200) { this.publish({ busy: false, notice: 'The retention rules were not saved.' }); return; }
+          if (x.status !== 200) { this.publish({ busy: false, notice: tr('memory.theRetentionRulesWereNotSaved') }); return; }
           this.publish({ retention: { ...s.retention!, config: (x.body as { config: RetentionConfig }).config } });
         }
       }
       const sc = this.scopeChange();
       if (sc) {
         const x = await this.req('PUT', '/api/memory/scopes/rules', sc);
-        if (x.status !== 200) { this.publish({ busy: false, notice: 'The review rules were not saved.' }); return; }
+        if (x.status !== 200) { this.publish({ busy: false, notice: tr('memory.theReviewRulesWereNotSaved') }); return; }
         const rules = x.body as ScopeRules;
         this.publish({ rules, rulesDraft: draftOf(rules) });
       }
       const i = s.importSettings, id = s.importDraft;
       if (i && id && (i.enabled !== id.enabled || i.intervalMinutes !== id.intervalMinutes)) {
         const x = await this.req('PUT', '/api/memory/import/local/automatic', { enabled: id.enabled, intervalMinutes: id.intervalMinutes });
-        if (x.status !== 200) { this.publish({ busy: false, notice: 'The import schedule was not saved.' }); return; }
+        if (x.status !== 200) { this.publish({ busy: false, notice: tr('memory.theImportScheduleWasNotSaved') }); return; }
         this.publish({ importSettings: (x.body as { settings: ImportSettings }).settings });
       }
-      this.publish({ busy: false, result: 'Rules saved.' });
-    } catch { this.publish({ busy: false, notice: 'The rules were not saved (no connection).' }); }
+      this.publish({ busy: false, result: tr('memory.rulesSaved') });
+    } catch { this.publish({ busy: false, notice: tr('memory.theRulesWereNotSavedNoConnection') }); }
   }
 
   /** Every drawer's readable file (as the primary agent sees it) in one Markdown text. */
@@ -140,14 +140,14 @@ export class MemoryHealthController extends Store<HealthState> {
     this.publish({ busy: true, notice: undefined });
     const [d, a] = await Promise.all([this.read<{ drawers: Array<{ kind: string; key?: string }> }>('/api/memory/drawers'), this.read<{ agents: Array<{ id: string; isPrimary?: boolean }> }>('/api/agents')]);
     const agent = a?.agents.find(x => x.isPrimary)?.id ?? a?.agents[0]?.id;
-    if (!d || !agent) { this.publish({ busy: false, notice: 'The export could not start.' }); return null; }
+    if (!d || !agent) { this.publish({ busy: false, notice: tr('memory.theExportCouldNotStart') }); return null; }
     const parts: string[] = [];
     for (const x of d.drawers.slice(0, 500)) {
       const id = x.key ? `${x.kind}:${x.key}` : x.kind;
       const f = await this.read<{ content: string }>(`/api/memory/files/${encodeURIComponent(id)}?agentId=${encodeURIComponent(agent)}`);
       if (f) parts.push(`<!-- drawer: ${id} -->\n${f.content}`);
     }
-    this.publish({ busy: false, result: `Exported ${parts.length} drawers.` });
+    this.publish({ busy: false, result: tr('memory.exportedDrawers', { count: parts.length }) });
     return { text: parts.join('\n\n'), drawers: parts.length };
   }
 }

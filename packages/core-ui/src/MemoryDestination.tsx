@@ -11,16 +11,16 @@ function EntryText({ entry, label, c }: { entry: Entry; label: string; c: Memory
   return <section className="memory-entry"><h4>{label}</h4><p>{c.type}: <bdi>{entry.type}</bdi> · {c.importance}: {entry.importance}</p><pre dir="auto">{entry.content}</pre></section>;
 }
 /** Short status words for the live review. */
-const LIVE_STATUS: Record<string, string> = { pending: 'Waiting for you', approved: 'Accepted', accepted: 'Accepted', rejected: 'Rejected', cancelled: 'Cancelled', stale: 'Changed since you opened it', expired: 'Expired' };
+const LIVE_STATUS: Record<string, string> = { pending: 'memory.liveWaitingForYou', approved: 'memory.liveAccepted', accepted: 'memory.liveAccepted', rejected: 'memory.liveRejected', cancelled: 'memory.liveCancelled', stale: 'memory.liveChangedSinceYouOpenedIt', expired: 'memory.liveExpired' };
 export function MemoryReview({ state, locale, canDecide = false, contract = false, onDecision }: { state: MemoryState; locale: Locale; canDecide?: boolean; contract?: boolean; onDecision?: (action: 'approve' | 'reject', reviewed: string) => void }) {
   const c = memoryCatalogs[locale]; const p = state.detail;
   const [confirmed, setConfirmed] = useState<string | null>(null);
   if (!p) return null;
   const enabled = canDecide && state.phase === 'pending' && !!state.review && confirmed === state.review;
-  const metadata = [[c.id, p.id], [c.userId, p.userId], [c.agentId, p.agentId], [c.drawerId, p.drawerId], [c.createdBy, p.createdBy], [c.decidedBy, p.decidedBy], [c.importBatch, p.importBatchId], [c.source, p.source], [c.revision, String(p.baseRevision)], [c.hash, p.baseHash], ['Review SHA-256', p.reviewHash], [c.created, p.createdAt], [c.decided, p.decidedAt], [c.applied, p.appliedRevision === null ? null : String(p.appliedRevision)]];
+  const metadata = [[c.id, p.id], [c.userId, p.userId], [c.agentId, p.agentId], [c.drawerId, p.drawerId], [c.createdBy, p.createdBy], [c.decidedBy, p.decidedBy], [c.importBatch, p.importBatchId], [c.source, p.source], [c.revision, String(p.baseRevision)], [c.hash, p.baseHash], [tr('memory.reviewSha256'), p.reviewHash], [c.created, p.createdAt], [c.decided, p.decidedAt], [c.applied, p.appliedRevision === null ? null : String(p.appliedRevision)]];
   // Live (contract) view: plain words first; ids and hashes folded away for whoever needs them.
   if (contract) return <article className="memory-review" aria-labelledby="memory-detail-title">
-    <h2 id="memory-detail-title">{tr('memory.memoryChangeToReview')}</h2><p className="badge">{LIVE_STATUS[p.status] ?? p.status}</p>
+    <h2 id="memory-detail-title">{tr('memory.memoryChangeToReview')}</h2><p className="badge">{LIVE_STATUS[p.status] ? tr(LIVE_STATUS[p.status]) : p.status}</p>
     {p.note !== null && <section><h3>{tr('memory.whyTheAgentAsks')}</h3><pre dir="auto">{p.note}</pre></section>}
     {p.reasons.length > 0 && <><h3>{tr('memory.reasons')}</h3><ul>{p.reasons.map((reason, index) => <li key={index}><bdi>{reason}</bdi></li>)}</ul></>}
     <p className="muted">{tr('memory.theAgentWroteThisText')}</p>

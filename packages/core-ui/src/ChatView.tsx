@@ -200,16 +200,16 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
       if(pics.length){const read=await Promise.all(pics.map(f=>new Promise<{name:string;type:string;data:string}>((ok,no)=>{const r=new FileReader();r.onload=()=>ok({name:f.name,type:f.type,data:String(r.result).replace(/^data:[^,]*,/,'')});r.onerror=()=>no(r.error);r.readAsDataURL(f);})));setAttachError(controller.attachImages(read));if(pics.length===list.length){if(picker.current)picker.current.value='';return;}}
       // KNOW-INDEX-01: a PDF is read with Girru's own reader (its text, pages marked); never guessed when it can't be read.
       const pdfs=[...list].filter(f=>!pics.includes(f)&&(f.type==='application/pdf'||/\.pdf$/i.test(f.name)));
-      if([...list].some(f=>!pics.includes(f)&&!pdfs.includes(f)&&(/^(image|audio|video)\//.test(f.type)||/\.(zip|gz|png|jpe?g|gif|webp|mp4|mov|mp3|wav|svg)$/i.test(f.name)))){setAttachError('This chat attaches text and code files, PDFs, and PNG, JPEG, GIF or WebP images. Other binary files are not supported here yet.');return;}
-      if([...list].some(f=>!pdfs.includes(f)&&f.size>2_000_000)){setAttachError('Choose smaller text files. Each attachment can contain up to 60,000 characters.');return;}
-      if(pdfs.some(f=>f.size>PDF_BYTES)){setAttachError('Choose a smaller PDF (up to 10 MB).');return;}
+      if([...list].some(f=>!pics.includes(f)&&!pdfs.includes(f)&&(/^(image|audio|video)\//.test(f.type)||/\.(zip|gz|png|jpe?g|gif|webp|mp4|mov|mp3|wav|svg)$/i.test(f.name)))){setAttachError(tr('chat-view.thisChatAttachesTextAndCode'));return;}
+      if([...list].some(f=>!pdfs.includes(f)&&f.size>2_000_000)){setAttachError(tr('chat-view.chooseSmallerTextFiles'));return;}
+      if(pdfs.some(f=>f.size>PDF_BYTES)){setAttachError(tr('chat-view.chooseASmallerPdf'));return;}
       const pdfErrors:string[]=[];
       const read = await Promise.all(pdfs.map(async f => { if(!client){pdfErrors.push(`${f.name}: PDFs need the desktop app.`);return null;} const r = await readPdf(client, f); if('text' in r)return { name: f.name, text: r.text }; pdfErrors.push(`${f.name}: ${PDF_UNREADABLE[r.reason] ?? PDF_UNREADABLE.unreadable}`); return null; }));
       const files = [...read.filter((x): x is { name: string; text: string } => !!x), ...await Promise.all([...list].filter(f=>!pics.includes(f)&&!pdfs.includes(f)).map(async f => ({ name: f.name, text: await f.text() })))];
       // CH3: the files that can be read are added; each one that cannot shows its reason in a red chip.
       const errors = [...pdfErrors, ...files.map(f => controller.attach([f])).filter((e): e is string => !!e)];
       setAttachError(errors.length ? errors.join(' · ') : null);
-    } catch { setAttachError('The file could not be read.'); }
+    } catch { setAttachError(tr('chat-view.theFileCouldNotBeRead')); }
     if (picker.current) picker.current.value = '';
   };
   // CHAT-PRO-02 I / CHAT-MENTION-01: "@" at the start of a word suggests agents, then departments
@@ -298,7 +298,7 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
   const startedNow = !!lastReply && turnSessions(lastReply.parts).some(x => !s.conversations.some(c => c.id === x.id));
   useEffect(() => { if (!sessionsWorking && !startedNow) return; const t = setInterval(() => void controller.refreshList(), 5000); return () => clearInterval(t); }, [sessionsWorking, startedNow, controller]);
   const convAgentId = activeConv?.agentId ?? null;
-  const nameOf = (id: string | null | undefined) => (id ? s.agents.find(a => a.id === id)?.name : s.agents.find(a => a.primary)?.name) ?? 'Main agent';
+  const nameOf = (id: string | null | undefined) => (id ? s.agents.find(a => a.id === id)?.name : s.agents.find(a => a.primary)?.name) ?? tr('chat-view.mainAgent');
   const departmentOf = (id?: string | null) => (id ? s.agents.find(a => a.id === id) : s.agents.find(a => a.primary))?.department;
   const convAgentName = nameOf(convAgentId);
   const empty = s.turns.length === 0 && s.threadPhase !== 'loading';
@@ -478,7 +478,7 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
       if (!done) continue;
       appliedSeen.current.add(seen);
       avatarChanged(done.agentId);
-      setAvatarToast({ id: Date.now(), text: 'Avatar changed', undo: true, then: () => {
+      setAvatarToast({ id: Date.now(), text: tr('chat-view.avatarChanged'), undo: true, then: () => {
         void client.request({ method: 'POST', path: `/api/agents/${encodeURIComponent(done.agentId)}/avatar`, body: done.previous ? { action: 'use', version: done.previous } : { action: 'remove' } } as never)
           .then(r => { if (r.status === 200) avatarChanged(done.agentId); }).catch(() => undefined);
       } });
@@ -560,13 +560,13 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
   const runInTerminal = (command: string) => {
     if (!owner || !terminal) return;
     const line = terminalLine(command);
-    if (!line) { say('This command has several lines; copy it instead.'); return; }
+    if (!line) { say(tr('chat-view.thisCommandHasSeveralLines')); return; }
     setTermOpen(true);
     // Typed into your own Terminal beside the chat; nothing runs until you press Enter.
     let tries = 0;
     const put = () => { const st = terminal.tabs.getSnapshot(); const tab = st.tabs.find(t => t.key === st.active) ?? st.tabs[0];
       if (tab && tab.terminal.getSnapshot().phase === 'open') { tab.terminal.write(line); return; }
-      if (++tries < 40) setTimeout(put, 150); else say('The Terminal did not open; copy the command instead.'); };
+      if (++tries < 40) setTimeout(put, 150); else say(tr('chat-view.theTerminalDidNotOpen')); };
     setTimeout(put, 150);
   };
   // A coding app that is not signed in: its own sign-in command (the same one setup uses) runs in a new Terminal tab.
@@ -575,9 +575,9 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
     let tools: { id: string; name: string; installed: boolean; signIn: string }[] = [];
     try { const r = await client.request({ method: 'GET', path: '/api/first-run/tools' } as never); if (r.status === 200) tools = (r.body as { tools?: typeof tools }).tools ?? []; } catch { /* handled below */ }
     const tool = tools.find(t => t.installed && notice.startsWith(t.name)) ?? tools.find(t => t.installed && notice.includes(t.name));
-    if (!tool?.signIn) { say('Open Settings › Models to sign in to this coding app.'); return; }
+    if (!tool?.signIn) { say(tr('chat-view.openSettingsModelsToSignIn')); return; }
     const tab = terminal.tabs.add();
-    if (!tab) { say('Close a Terminal tab first, then try again.'); return; }
+    if (!tab) { say(tr('chat-view.closeATerminalTabFirst')); return; }
     setTermOpen(true);
     // Typed once the shell has printed its prompt, then run: the owner asked for it with the button.
     let typed = false;
@@ -589,7 +589,7 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
     const previous = terminal.tabs.getSnapshot().tabs.find(t => t.commandKey === key);
     if (start && previous?.terminal.getSnapshot().phase === 'exited' && previous.terminal.getSnapshot().exitCode !== undefined) terminal.tabs.close(previous.key);
     const tab = terminal.tabs.getSnapshot().tabs.find(t => t.commandKey === key) ?? (start ? terminal.tabs.command(key, command, folderProject) : null);
-    if (!tab) { if (start) say('Close a Terminal tab before running another command.'); return null; }
+    if (!tab) { if (start) say(tr('chat-view.closeATerminalTabBeforeRunning')); return null; }
     return { terminal: tab.terminal, prefs: terminal.prefs, show: () => { terminal.tabs.select(tab.key); setTermOpen(true); } };
   };
   const mdActions = { ...(folder ? { openFile: (rel: string) => openBeside(rel) } : {}), ...(folder && client ? { openInCode: (rel: string) => void openInCodeFile(client, joinPath(folder, rel), null, say) } : {}),
@@ -677,7 +677,7 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
           ? <p key={t.key} className="moment-line"><UiIcon name="check" size={12}/>{tr('chat-view.decidedTheAgentCarriesOn')}</p>
           : t.role === 'user'
           ? <UserMessage key={t.key} turn={t} tagNames={tagNames} highlight={flash === t.key} onKey={client ? setKeysOpen : undefined} onEdit={running ? undefined : text => { controller.edit(text); input.current?.focus(); }} onRemember={canRemember && messageRef(t) ? () => openRemember(t, t.content) : undefined}/>
-          : <AssistantTurn recovery={t.code === 'run_interrupted' && client && s.activeId ? <RecoveryApprovals key={`${s.activeId}:${client.getSnapshot().epoch}`} client={client} conversationId={s.activeId}/> : undefined} key={t.key} turn={t} highlight={flash === t.key} writer={nameOf(t.agentId ?? convAgentId)} writerDepartment={departmentOf(t.agentId ?? convAgentId)} writerRole={s.agents.find(a => a.id === (t.agentId ?? convAgentId))?.primary || (!(t.agentId ?? convAgentId) && s.agents.some(a => a.primary)) ? 'main agent' : undefined} last={i === s.turns.length - 1} onRetry={lastUser ? () => void controller.send(t.code === 'run_interrupted' ? 'Continue the interrupted work from the saved checkpoints. Review what is already done and inspect unknown outcomes before repeating any action. Ask me to approve each tool call.' : lastUser.content) : undefined}
+          : <AssistantTurn recovery={t.code === 'run_interrupted' && client && s.activeId ? <RecoveryApprovals key={`${s.activeId}:${client.getSnapshot().epoch}`} client={client} conversationId={s.activeId}/> : undefined} key={t.key} turn={t} highlight={flash === t.key} writer={nameOf(t.agentId ?? convAgentId)} writerDepartment={departmentOf(t.agentId ?? convAgentId)} writerRole={s.agents.find(a => a.id === (t.agentId ?? convAgentId))?.primary || (!(t.agentId ?? convAgentId) && s.agents.some(a => a.primary)) ? tr('chat-view.mainAgentLower') : undefined} last={i === s.turns.length - 1} onRetry={lastUser ? () => void controller.send(t.code === 'run_interrupted' ? 'Continue the interrupted work from the saved checkpoints. Review what is already done and inspect unknown outcomes before repeating any action. Ask me to approve each tool call.' : lastUser.content) : undefined}
             projectCard={owner && i === s.turns.length - 1 ? (a => <ProjectProposalCard controller={controller} ask={a}/>) : undefined}
             offerCard={owner && client && i === s.turns.length - 1 ? (o => <ComputerOfferCard client={client} offer={o} conversationId={s.activeId} onKeepHere={() => void controller.send('Keep it here: do this work on this computer.')}/>) : undefined}
             onSuggest={owner && cardsCtl && s.activeId ? openCardForm : undefined} onRemember={canRemember && messageRef(t) ? text => openRemember(t, text) : undefined}
@@ -749,7 +749,7 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
           <PlusButton onFiles={() => picker.current?.click()} onLong={() => setLongDraft(true)}/>
           <ModeButton value={s.mode} onChange={m => void controller.setMode(m)} open={popover === 'mode'} setOpen={v => setPopover(v ? 'mode' : null)}/>
           <span className="composer-spacer"/>
-          {!meetingMeta && s.agents.length > 0 && <WhoButton team={{ id: '', name: (s.activeId ? convAgentName : s.agents.find(a => a.primary)?.name) ?? 'Main agent', department: departmentOf(convAgentId) }}
+          {!meetingMeta && s.agents.length > 0 && <WhoButton team={{ id: '', name: (s.activeId ? convAgentName : s.agents.find(a => a.primary)?.name) ?? tr('chat-view.mainAgent'), department: departmentOf(convAgentId) }}
             agents={s.agents.filter(a => s.activeId ? (a.id !== convAgentId && !(a.primary && !convAgentId)) : !a.primary).map(a => ({ id: a.id, name: a.name, department: a.department }))}
             value={s.activeId ? s.replyAgent : s.agentId} label={s.activeId ? convAgentName : tr('chat-view.team')}
             onChange={id => (s.activeId ? controller.setReplyAgent(id) : controller.selectAgent(id))} open={popover === 'who'} setOpen={v => setPopover(v ? 'who' : null)}/>}
@@ -780,7 +780,7 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
   {scheduleOpen && client && s.activeId && <ScheduleSheet client={client} chatId={s.activeId} onClose={() => setScheduleOpen(false)}/>}
   {pane === 'tasks' && <aside className="chat-panel chat-pane" aria-label={tr('chat-view.tasks')} onKeyDown={e => { if (e.key === 'Escape' && !e.defaultPrevented) setPane(null); }}><PaneSwitch items={paneButtons} pane={pane} onPane={setPane}/>
     <ChatTasksPanel tasks={allTasks} focus={tasksFocus} running={runningHere}
-      board={cardsCtl ? <ChatCards controller={cardsCtl} nameOf={id => s.agents.find(a => a.id === id)?.name ?? 'Former agent'} onOpen={onOpenCard}/> : undefined}
+      board={cardsCtl ? <ChatCards controller={cardsCtl} nameOf={id => s.agents.find(a => a.id === id)?.name ?? tr('chat-view.formerAgent')} onOpen={onOpenCard}/> : undefined}
       onGoTo={goToTurn} onDraft={text => { const d = controller.getSnapshot().draft.trim(); controller.edit(d ? `${d}\n\n${text}` : text); }} onStop={() => void controller.stopAll()}
       onAddToBoard={canBoard ? () => openCardForm() : undefined} onOpenSession={id => void controller.open(id)}/>
   </aside>}
@@ -808,7 +808,7 @@ export function whoAnswers(model: string, models: readonly ModelOption[]): { app
   const app = model.startsWith('subscription:') ? TERMINAL_APPS.find(a => base === a.id || base.startsWith(`${a.id}:`)) ?? null : null;
   if (!app) return { app: null, base: '', variant: '', text: '' };
   const label = variant ? models.find(m => m.id === app.id)?.variants?.find(v => v.id === variant)?.label ?? variant : '';
-  return { app, base, variant, text: [app.label, base !== app.id ? 'previous session' : '', label].filter(Boolean).join(' · ') };
+  return { app, base, variant, text: [app.label, base !== app.id ? tr('chat-view.previousSession') : '', label].filter(Boolean).join(' · ') };
 }
 
 
@@ -829,15 +829,15 @@ function GitHubCard({ git, pr, onRefresh }: { git: NonNullable<ReturnType<Conver
   const live = usePullRequest(gh && git.upstream ? pr : undefined, git.branch);
   const when = git.lastCommit?.date ? new Date(git.lastCommit.date) : null;
   // CH8: the branch, its pull request, the repository and the last commit as quiet rows (tile · name · one muted line).
-  const sync = git.upstream ? `${git.upstream}${git.ahead !== null && git.ahead !== undefined ? ` · ↑${git.ahead} ↓${git.behind ?? 0}` : ''}` : 'Not on GitHub yet (never pushed)';
-  const note = [git.upstream && (git.ahead ?? 0) > 0 ? `${git.ahead} ${git.ahead === 1 ? 'commit is' : 'commits are'} only on this computer. Pushing is your call.` : '',
-    (git.behind ?? 0) > 0 ? `GitHub has ${git.behind} newer ${git.behind === 1 ? 'commit' : 'commits'} (as of the last sync with GitHub).` : ''].filter(Boolean).join(' ');
+  const sync = git.upstream ? `${git.upstream}${git.ahead !== null && git.ahead !== undefined ? ` · ↑${git.ahead} ↓${git.behind ?? 0}` : ''}` : tr('chat-view.notOnGithubYetNeverPushed');
+  const note = [git.upstream && (git.ahead ?? 0) > 0 ? tr('chat-view.commitsOnlyOnThisComputer', { count: git.ahead ?? 0 }) : '',
+    (git.behind ?? 0) > 0 ? tr('chat-view.githubHasNewerCommits', { count: git.behind ?? 0 }) : ''].filter(Boolean).join(' ');
   return <section className="git-rows" aria-label={gh ? 'GitHub' : tr('chat-view.git')} title={live ? tr('chat-view.countsAreFromTheLast') : tr('chat-view.countsAreFromTheLast2')}>
     {live && <div className="details-row"><span className="details-icon git-tile" data-state={live.pr?.state ?? 'none'}><UiIcon name="pr" size={13}/></span>
       <span className="pop-text">{live.pr
-        ? <><b title={live.pr.title}><a href={live.pr.url} target="_blank" rel="noopener noreferrer">{live.pr.title || `#${live.pr.number}`}</a></b><small>{trn('chat-view.pullRequest', { number: live.pr.number, span: <span className="pr-state" data-state={live.pr.state}>{PR_WORD[live.pr.state].toLowerCase()}</span> })}{live.pr.checks && <> · {CHECKS_WORD[live.pr.checks].toLowerCase()}</>}</small></>
+        ? <><b title={live.pr.title}><a href={live.pr.url} target="_blank" rel="noopener noreferrer">{live.pr.title || `#${live.pr.number}`}</a></b><small>{trn('chat-view.pullRequest', { number: live.pr.number, span: <span className="pr-state" data-state={live.pr.state}>{tr(PR_WORD[live.pr.state]).toLowerCase()}</span> })}{live.pr.checks && <> · {tr(CHECKS_WORD[live.pr.checks]).toLowerCase()}</>}</small></>
         : <><b>{live.unavailable ? tr('chat-view.pullRequestStateUnavailable') : tr('chat-view.noPullRequestYet')}</b><small dir="ltr">{git.branch}</small></>}</span>
-      {live.pr?.checks && <span className="pr-checks" data-checks={live.pr.checks} title={CHECKS_WORD[live.pr.checks]}><span className="pr-dot" aria-hidden="true"/></span>}</div>}
+      {live.pr?.checks && <span className="pr-checks" data-checks={live.pr.checks} title={tr(CHECKS_WORD[live.pr.checks])}><span className="pr-dot" aria-hidden="true"/></span>}</div>}
     <div className="details-row"><span className="details-icon git-tile"><UiIcon name="branch" size={13}/></span>
       <span className="pop-text"><b dir="ltr">{git.branch}</b><small dir="ltr">{sync}</small></span>
       <button type="button" className="row-tool" aria-label={tr('chat-view.reloadGitStatus')} title={tr('chat-view.reload')} onClick={onRefresh}><UiIcon name="refresh" size={11}/></button></div>
@@ -853,8 +853,8 @@ function GitHubCard({ git, pr, onRefresh }: { git: NonNullable<ReturnType<Conver
   </section>;
 }
 
-const PR_WORD = { open: 'Open', merged: 'Merged', closed: 'Closed', draft: 'Draft' } as const;
-const CHECKS_WORD = { passing: 'Checks pass', pending: 'Checks running', failing: 'Checks fail' } as const;
+const PR_WORD = { open: 'chat-view.prOpen', merged: 'chat-view.prMerged', closed: 'chat-view.prClosed', draft: 'chat-view.prDraft' } as const;
+const CHECKS_WORD = { passing: 'chat-view.checksPass', pending: 'chat-view.checksRunning', failing: 'chat-view.checksFail' } as const;
 type PrLive = { pr: { number: number; title: string; state: keyof typeof PR_WORD; url: string; checks: keyof typeof CHECKS_WORD | null } | null; unavailable?: true };
 /** CH8: the branch's pull request (owner only): read when the card shows, when the branch changes and when the window comes back. */
 function usePullRequest(src: { client: SessionClient; projectId: string } | undefined, branch: string | null): PrLive | null {
@@ -1182,7 +1182,7 @@ function Thinking({ part, live }: { part: Extract<Part, { kind: 'reasoning' }>; 
   const shown = open ?? live;
   useLayoutEffect(() => { if (live && body.current) body.current.scrollTop = body.current.scrollHeight; }, [part.text, live]);
   const secs = part.startedAt !== undefined && part.endedAt !== undefined ? Math.round((part.endedAt - part.startedAt) / 1000) : undefined;
-  const label = live ? 'Thinking' : secs === undefined ? 'Thought' : secs < 1 ? 'Thought briefly' : `Thought for ${duration(secs * 1000)}`;
+  const label = live ? tr('chat-view.thinking') : secs === undefined ? tr('chat-view.thought') : secs < 1 ? tr('chat-view.thoughtBriefly') : tr('chat-view.thoughtFor', { duration: duration(secs * 1000) });
   return <div className="scaffold thinking" data-open={shown || undefined}>
     <button type="button" className="scaffold-row" aria-expanded={shown} onClick={() => setOpen(!shown)}>
       <UiIcon name="brain" size={12}/><span className={live ? 'shimmer' : undefined}>{label}</span>
@@ -1266,7 +1266,7 @@ export const OUTPUT_FOLD_LINES = 6;
 export function exitOf(output: string, isError?: boolean): string {
   const m = /\bexit(?:ed)?(?: with)?(?: code| status)?[:=\s]+(-?\d{1,3})\b/i.exec(output);
   const code = m ? Number(m[1]) : null;
-  return code !== null ? (code === 0 && !isError ? 'Done · exit 0' : `Failed · exit ${code}`) : isError ? 'Failed' : 'Done';
+  return code !== null ? (code === 0 && !isError ? tr('chat-view.doneExit0') : tr('chat-view.failedExit', { code: String(code) })) : isError ? tr('chat-view.failedPlain') : tr('chat-view.done');
 }
 function CommandOutput({ call }: { call: ToolCall }) {
   const [all, setAll] = useState(false);
@@ -1394,7 +1394,7 @@ export function RememberForm({ controller, seed, project, agent, onClose }: { co
   </form>;
 }
 
-const STATUS_LABEL: Record<ChatMemory['status'], string> = { saved: 'Saved', removed: 'Removed from memory', pending: 'Waiting for you', rejected: 'Not saved', stale: 'Out of date', cancelled: 'Withdrawn' };
+const STATUS_LABEL: Record<ChatMemory['status'], string> = { saved: 'chat-view.memorySaved', removed: 'chat-view.memoryRemovedFromMemory', pending: 'chat-view.memoryWaitingForYou', rejected: 'chat-view.memoryNotSaved', stale: 'chat-view.memoryOutOfDate', cancelled: 'chat-view.memoryWithdrawn' };
 
 /** An agent's memory proposals under its reply: Accept or Reject (never saved by itself). */
 export function MemoryProposals({ controller, items }: { controller: ChatMemoryController; items: readonly ChatMemory[] }) {
@@ -1411,7 +1411,7 @@ export function MemoryProposals({ controller, items }: { controller: ChatMemoryC
         ? <span className="memory-proposal-actions">
           <button type="button" className="ghost-action strong" disabled={!!st.deciding || !review} onClick={() => void controller.decide(live, 'approve')}>{st.deciding === live.proposalId ? '…' : tr('chat-view.accept')}</button>
           <button type="button" className="ghost-action" disabled={!!st.deciding || !review} onClick={() => void controller.decide(live, 'reject')}>{tr('chat-view.reject')}</button></span>
-        : <small className="turn-chip">{STATUS_LABEL[live.status]}</small>}
+        : <small className="turn-chip">{tr(STATUS_LABEL[live.status])}</small>}
     </section>;
   })}</>;
 }
@@ -1426,7 +1426,7 @@ export function ChatMemoryCard({ controller, onOpen }: { controller: ChatMemoryC
     {items.length === 0 ? <p className="muted">{tr('chat-view.useTheBrainButtonOn')}</p>
       : <ul className="panel-memories">{items.slice(0, 30).map(m => <li key={m.id} data-status={m.status}>
         <span className="panel-memory-text" dir="auto" title={m.text}>{m.text}</span>
-        <span className="panel-memory-meta">{drawerLabel(drawerRef(m.drawerId))} · {m.kind === 'proposed' ? tr('chat-view.suggestedByTheAgent') : 'remembered'} · {STATUS_LABEL[m.status]}
+        <span className="panel-memory-meta">{drawerLabel(drawerRef(m.drawerId))} · {m.kind === 'proposed' ? tr('chat-view.suggestedByTheAgent') : tr('chat-view.remembered')} · {tr(STATUS_LABEL[m.status])}
           {m.status === 'saved' && m.memoryId && onOpen && <> · <button type="button" className="link-button" onClick={() => onOpen(m.drawerId, m.memoryId!)}>{tr('chat-view.openInMemory')}</button></>}</span>
       </li>)}</ul>}
   </section>;

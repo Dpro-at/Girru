@@ -1,0 +1,10 @@
+{
+  "noCamera": "No camera is connected. You can continue with the microphone or screen sharing.",
+  "cameraBusy": "The camera could not be opened. Close other apps using it, then try again.",
+  "cameraCancelled": "Opening the camera was cancelled.",
+  "screenCancelled": "Screen sharing was cancelled.",
+  "cameraBlocked": "Camera access is blocked. Allow it in system privacy settings, then try again.",
+  "screenBlocked": "Screen sharing is blocked. Allow screen recording in system privacy settings, then try again.",
+  "cameraFailed": "The camera could not be opened. Check its connection and permission, then try again.",
+  "screenFailed": "Screen sharing could not start. Check the system permission and try again."
+}

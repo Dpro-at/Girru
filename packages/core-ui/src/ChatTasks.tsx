@@ -26,7 +26,7 @@ export function tasksOfTurns(turns: readonly Turn[], who: (agentId?: string) => 
     const main = steps.filter(s => !s.parent);
     const closed = main.filter(s => s.status === 'done' || s.status === 'skipped').length;
     const state: TaskState = closed === main.length && t.status !== 'running' ? 'done' : t.status === 'running' ? 'working' : 'stopped';
-    out.push({ id: t.key, title: short(asked) || short(main[0]?.title ?? 'Task'), who: who(t.agentId), state, steps, done: main.filter(s => s.status === 'done').length, total: main.length });
+    out.push({ id: t.key, title: short(asked) || short(main[0]?.title ?? tr('chat.task2')), who: who(t.agentId), state, steps, done: main.filter(s => s.status === 'done').length, total: main.length });
   }
   const open = [...out].reverse().find(t => t.state !== 'done');
   return out.map(t => (t === open && waits > 0 ? { ...t, state: 'waits' as const } : t)).reverse();
@@ -35,11 +35,11 @@ export function tasksOfTurns(turns: readonly Turn[], who: (agentId?: string) => 
 /** The task's words for its line in the chat and its head: "4 of 8 · Working now: Run it". */
 export function taskSummary(t: TaskView): string {
   const now = t.steps.find(s => s.status === 'active' && s.parent) ?? t.steps.find(s => s.status === 'active');
-  const where = `${t.done} of ${t.total}`;
-  if (t.state === 'waits') return `${where} · waits for you`;
-  if (t.state === 'done') return `${where} · done`;
-  if (t.state === 'stopped') return `${where} · stopped`;
-  return now ? `${where} · Working now: ${now.title}` : where;
+  const where = tr('chat.stepsOfTotal', { done: t.done, total: t.total });
+  if (t.state === 'waits') return tr('chat.stepsWaitsForYou', { where });
+  if (t.state === 'done') return tr('chat.stepsDone', { where });
+  if (t.state === 'stopped') return tr('chat.stepsStopped', { where });
+  return now ? tr('chat.stepsWorkingNow', { where, step: now.title }) : where;
 }
 
 /** Plain text of a plan, for Copy as a checklist. */
@@ -47,7 +47,7 @@ export function checklistText(t: TaskView): string {
   return [t.title, ...t.steps.map(s => `${s.parent ? '  ' : ''}- [${s.status === 'done' ? 'x' : s.status === 'skipped' ? '-' : ' '}] ${s.title}`)].join('\n');
 }
 
-const STEP_WORDS: Record<PlanStep['status'], string> = { pending: 'Waiting', active: 'Working now', done: 'Done', skipped: 'Skipped' };
+const STEP_WORDS: Record<PlanStep['status'], string> = { pending: 'chat.stepWaiting', active: 'chat.stepWorkingNow', done: 'chat.done', skipped: 'chat.stepSkipped' };
 function StepDot({ status, waits }: { status: PlanStep['status']; waits?: boolean }) {
   if (waits) return <span className="task-dot" data-state="you" aria-hidden="true"/>;
   if (status === 'active') return <ChatOrb state="work" size={14}/>;
@@ -114,7 +114,7 @@ export function ChatTasksPanel({ tasks, focus, running, board, onGoTo, onDraft, 
           return <li key={i} data-state={waits ? 'you' : s.status} data-sub={s.parent ? true : undefined} aria-selected={step === i}
             onClick={() => setStep(step === i ? null : i)} onContextMenu={e => menu.at(e, taskItems(t, s))}>
             <StepDot status={s.status} waits={waits}/><span dir="auto">{s.title}</span>
-            {step === i && <div className="task-step-detail" role="status">{waits ? tr('chat.needsYouAnOkOr') : `${STEP_WORDS[s.status]} · ${t.who}`}
+            {step === i && <div className="task-step-detail" role="status">{waits ? tr('chat.needsYouAnOkOr') : `${tr(STEP_WORDS[s.status])} · ${t.who}`}
               {onGoTo && !t.from && <button type="button" className="link-button" onClick={e => { e.stopPropagation(); onGoTo(t.id); }}>{tr('chat.goToItInThe')}</button>}</div>}
           </li>;
         })}</ol></>}
@@ -144,7 +144,7 @@ export async function sessionTasks(client: SessionClient, chatId: string, who: (
     const tasks = (r.body as { tasks?: unknown })?.tasks;
     if (r.status !== 200 || !Array.isArray(tasks)) return [];
     return tasks.filter((t: any) => t && t.chatId !== chatId && typeof t.id === 'string' && Array.isArray(t.steps)).slice(0, 20).map((t: any) => ({
-      id: t.id, chatId: t.chatId, from: typeof t.chatTitle === 'string' && t.chatTitle ? t.chatTitle : 'a session', title: String(t.title ?? 'Task').slice(0, 120), who: who(t.agentId ?? undefined),
+      id: t.id, chatId: t.chatId, from: typeof t.chatTitle === 'string' && t.chatTitle ? t.chatTitle : tr('chat.aSession'), title: String(t.title ?? tr('chat.task2')).slice(0, 120), who: who(t.agentId ?? undefined),
       state: (['working', 'waits', 'done', 'stopped'].includes(t.state) ? t.state : 'stopped') as TaskState, steps: t.steps as PlanStep[], done: Number(t.done) || 0, total: Number(t.total) || 0 }));
   } catch { return []; }
 }

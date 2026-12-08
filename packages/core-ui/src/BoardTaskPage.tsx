@@ -30,13 +30,13 @@ import { tr, trn } from './i18n';
 const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(w => w.slice(0, 1).toUpperCase()).join('') || '?';
 const when = (iso: string) => { const d = new Date(iso); if (Number.isNaN(d.getTime())) return iso; const today = new Date().toDateString() === d.toDateString(); return today ? `Today ${d.toTimeString().slice(0, 5)}` : d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); };
 const tokens = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n));
-const colorLabel: Record<BoardColor, string> = { blue: 'Blue', green: 'Green', orange: 'Orange', red: 'Red', purple: 'Purple', pink: 'Pink', teal: 'Teal', gray: 'Gray' };
+// Getters: the words are read when shown, in the chosen language.
+const colorLabel: Record<BoardColor, string> = { get blue() { return tr('board-task-page.colorBlue'); }, get green() { return tr('board-task-page.colorGreen'); }, get orange() { return tr('board-task-page.colorOrange'); }, get red() { return tr('board-task-page.colorRed'); }, get purple() { return tr('board-task-page.colorPurple'); }, get pink() { return tr('board-task-page.colorPink'); }, get teal() { return tr('board-task-page.colorTeal'); }, get gray() { return tr('board-task-page.colorGray'); } };
 type Filter = 'all' | 'comments' | 'replies' | 'changes';
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 /** "2 people and 1 agent", leaving out a zero. */
-const onIt = (people: TaskPageData['people']) => { const u = people.filter(p => p.kind === 'user').length, a = people.length - u; return [u && count(u, 'person', 'people'), a && count(a, 'agent', 'agents')].filter(Boolean).join(' and '); };
+const onIt = (people: TaskPageData['people']) => { const u = people.filter(p => p.kind === 'user').length, a = people.length - u; return u && a ? tr('board-task-page.peopleAndAgents', { people: tr('board-task-page.peopleCount', { count: u }), agents: tr('board-task-page.agentCount', { count: a }) }) : u ? tr('board-task-page.peopleCount', { count: u }) : a ? tr('board-task-page.agentCount', { count: a }) : ''; };
 const APPS: ReadonlyArray<{ model: string; name: string }> = [
-  { model: '', name: 'Its own model' }, { model: 'subscription:claude', name: 'Claude Code' }, { model: 'subscription:codex', name: 'Codex' }, { model: 'subscription:gemini', name: 'Antigravity' },
+  { model: '', get name() { return tr('board-task-page.itsOwnModel'); } }, { model: 'subscription:claude', name: 'Claude Code' }, { model: 'subscription:codex', name: 'Codex' }, { model: 'subscription:gemini', name: 'Antigravity' },
 ];
 
 function Face({ name, agent, size = 24 }: { name: string; agent?: boolean; size?: number }) {
@@ -98,7 +98,7 @@ export function TaskPage({ card, controller, busy, onOpenChat, onOpenMemory, onB
           <span className="tp-meta"><span className="tp-pill">{column?.name ?? tr('board-task-page.task2')}</span>
             {linked && hubNo && <button type="button" className="task-number tp-hub" title={tr('board-task-page.linkedToTaskNotesHandoffs2', { hubNo: String(hubNo) })} aria-expanded={hub} onClick={() => setHub(!hub)}>{hubNo}</button>}
             <span>{[card.taskFile && (linked && hubNo ? `project ${card.taskFile.projectName}` : `${card.taskFile.no} · project ${card.taskFile.projectName}`), page && `opened by ${page.openedBy.name} ${when(page.openedAt)}`,
-              page && people.length > 0 && `${onIt(people)} on it`].filter(Boolean).join(' · ')}</span></span>
+              page && people.length > 0 && tr('board-task-page.whoIsOnIt', { who: onIt(people) })].filter(Boolean).join(' · ')}</span></span>
         </div>
         <section className="tp-card" aria-label={tr('board-task-page.description')}>
           <header>{page && <Face name={page.openedBy.name}/>}<strong>{page?.openedBy.name ?? '…'}</strong><span>{tr('board-task-page.openedIt')}{page ? ` ${when(page.openedAt)}` : ''}</span>
@@ -146,7 +146,7 @@ function ChecklistCard({ controller, busy, page }: { controller: BoardController
   const done = items.filter(i => i.done).length;
   const owners = [...(page?.people ?? []).map(p => ({ kind: p.kind, id: p.id, name: p.name })), ...(page?.team ?? []).filter(u => !page?.people.some(p => p.id === u.id)).map(u => ({ kind: 'user' as const, id: u.id, name: u.name })),
     ...s.agents.filter(a => !page?.people.some(p => p.id === a.id)).map(a => ({ kind: 'agent' as const, id: a.id, name: a.name }))];
-  const ownerName = (o: { kind: string; id: string } | null | undefined) => (o ? owners.find(x => x.kind === o.kind && x.id === o.id)?.name ?? (o.kind === 'agent' ? controller.agentName(o.id) : 'Team member') : '');
+  const ownerName = (o: { kind: string; id: string } | null | undefined) => (o ? owners.find(x => x.kind === o.kind && x.id === o.id)?.name ?? (o.kind === 'agent' ? controller.agentName(o.id) : tr('board-task-page.teamMember')) : '');
   const add = () => {
     let t = text.trim(); if (!t) return;
     const at = /@([^@]+)$/.exec(t), who = at ? owners.find(o => o.name.toLowerCase() === at[1].trim().toLowerCase()) : undefined;
@@ -231,7 +231,7 @@ const eventWords = (x: Extract<ActivityItem, { kind: 'event' }>, name: (kind: st
 };
 function ActivityRow({ x, controller, filter, onOpenChat }: { x: ActivityItem; controller: BoardController; filter: Filter; onOpenChat?: (id: string) => void }) {
   const page = controller.getSnapshot().page?.data;
-  const name = (kind: string, id: string) => (kind === 'agent' ? controller.agentName(id) : page?.team.find(u => u.id === id)?.name ?? 'Team member');
+  const name = (kind: string, id: string) => (kind === 'agent' ? controller.agentName(id) : page?.team.find(u => u.id === id)?.name ?? tr('board-task-page.teamMember'));
   if (x.kind === 'event') return <div className="tp-event"><Face name={x.actor.name} agent={x.actor.kind === 'agent'} size={18}/><span><b>{x.actor.name}</b> {eventWords(x, name)}</span><time dateTime={x.at}>{when(x.at)}</time></div>;
   if (x.kind === 'log') return <div className="tp-event"><AppLogo name={x.app} size={16}/><span><b>{x.app}</b> {x.text}</span><time dateTime={x.at}>{when(x.at)}</time></div>;
   if (x.kind === 'comment') return <article className="tp-post"><header><Face name={x.actor.name} agent={x.actor.kind === 'agent'}/><b>{x.actor.name}</b><span>commented</span><time dateTime={x.at}>{when(x.at)}</time></header>
@@ -316,7 +316,7 @@ function TaskSide({ card, controller, busy, page, onOpenChat, linked, linksMissi
   const sortable = [...new Set(s.boards.filter(b => b.kind === 'department' && b.departmentActive !== false).map(b => b.departments[0]).filter(Boolean))].sort();
   const others = s.cards.filter(c => c.id !== card.id && !page?.waitsFor.some(w => w.id === c.id));
   const me = controller.myId();
-  const agentName = agent ? controller.agentName(agent) : 'Main agent', appName = APPS.find(a => a.model === model)?.name ?? 'Its own model';
+  const agentName = agent ? controller.agentName(agent) : tr('board-task-page.mainAgent'), appName = APPS.find(a => a.model === model)?.name ?? tr('board-task-page.itsOwnModel');
   const sched = s.schedule ?? null;
   const tokensAll = (page?.spent ?? []).reduce((n, x) => n + x.tokens, 0);
   return <aside className="tp-side" aria-label={tr('board-task-page.aboutThisTask')}>
@@ -337,13 +337,13 @@ function TaskSide({ card, controller, busy, page, onOpenChat, linked, linksMissi
         <select autoFocus aria-label={tr('board-task-page.column')} value={card.columnId} disabled={busy} onChange={e => { setOpen(null); void controller.move(card.id, e.target.value, null); }}>{s.columns.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Prop>
       <Prop icon="alert" label={tr('board-task-page.priority')} value={<><span className={`tp-prio p-${d.priority}`}>{d.priority === 'urgent' ? '▲▲' : d.priority === 'high' ? '▲' : d.priority === 'low' ? '▼' : '–'}</span>{priorityLabel[d.priority]}</>} open={open === 'priority'} onToggle={() => toggle('priority')}>
         <select autoFocus aria-label={tr('board-task-page.priority')} value={d.priority} disabled={busy} onChange={e => { setOpen(null); void controller.saveField({ priority: e.target.value as never }); }}>{allPriorities.map(p => <option key={p} value={p}>{priorityLabel[p]}</option>)}</select></Prop>
-      <Prop icon="users" label={tr('board-task-page.department')} value={toSort ? 'To sort' : card.departments.join(', ') || 'Add…'} empty={!toSort && !card.departments.length} open={open === 'dept'} onToggle={() => toggle('dept')}>
+      <Prop icon="users" label={tr('board-task-page.department')} value={toSort ? tr('board-task-page.toSort') : card.departments.join(', ') || tr('board-task-page.addEllipsis')} empty={!toSort && !card.departments.length} open={open === 'dept'} onToggle={() => toggle('dept')}>
         {toSort && sortable.length ? <select autoFocus aria-label={tr('board-task-page.sendToDepartment')} value="" disabled={busy} onChange={e => { if (e.target.value) { setOpen(null); void controller.sortTask(e.target.value); } }}><option value="">{tr('board-task-page.sendTo')}</option>{sortable.map(x => <option key={x}>{x}</option>)}</select>
           : <small className="fine-print">{tr('board-task-page.theBoardSDepartmentMove')}</small>}</Prop>
-      <Prop icon="calendar" label={tr('board-task-page.dates')} value={d.startDate || d.dueDate ? `${shortDate(d.startDate) || '…'} → ${shortDate(d.dueDate) || '…'}` : 'Add…'} empty={!d.startDate && !d.dueDate} open={open === 'dates'} onToggle={() => toggle('dates')}>
+      <Prop icon="calendar" label={tr('board-task-page.dates')} value={d.startDate || d.dueDate ? `${shortDate(d.startDate) || '…'} → ${shortDate(d.dueDate) || '…'}` : tr('board-task-page.addEllipsis')} empty={!d.startDate && !d.dueDate} open={open === 'dates'} onToggle={() => toggle('dates')}>
         <label className="tp-kv">{tr('board-task-page.start')}<input type="date" value={d.startDate} disabled={busy} onChange={e => void controller.saveField({ startDate: e.target.value })}/></label>
         <label className="tp-kv">{tr('board-task-page.due')}<input type="date" value={d.dueDate} disabled={busy} onChange={e => void controller.saveField({ dueDate: e.target.value })}/></label></Prop>
-      <Prop icon="star" label={tr('board-task-page.release')} value={page?.release || 'Add…'} empty={!page?.release} open={open === 'release'} onToggle={() => toggle('release')}>
+      <Prop icon="star" label={tr('board-task-page.release')} value={page?.release || tr('board-task-page.addEllipsis')} empty={!page?.release} open={open === 'release'} onToggle={() => toggle('release')}>
         <input autoFocus aria-label={tr('board-task-page.release')} placeholder={tr('board-task-page.eGNabu')} maxLength={60} value={release} disabled={busy || !page} onChange={e => setRelease(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter') { setOpen(null); void controller.setRelease(release); } }} onBlur={() => { if ((release.trim() || null) !== (page?.release ?? null)) void controller.setRelease(release); }}/></Prop>
       <Prop icon="refresh" label={tr('board-task-page.repeats')} tip={tr('board-task-page.howOftenItRunsByItself')} value={sched ? <><span className="tp-repeat-word">{repeatWords(sched)}</span><small>{sched.paused ? tr('board-task-page.pausedWord') : tr('board-task-page.nextRunWhen', { when: String(nextWords(sched.nextRun)) })}</small></> : tr('board-task-page.neverRepeats')} empty={!sched} open={open === 'repeat'} onToggle={() => toggle('repeat')}>
@@ -384,7 +384,7 @@ function TaskSide({ card, controller, busy, page, onOpenChat, linked, linksMissi
     <Group title={tr('board-task-page.work')} side={page && (page.files.count > 0 || page.spent.length > 0 || (!linked && page.chats.length > 0)) && <button type="button" className="link-button" aria-expanded={work} onClick={() => setWork(!work)}>{work ? tr('board-task-page.less') : tr('board-task-page.details')}</button>}>
       <span className="tp-link"><UiIcon name="file" size={13}/>{tr('board-task-page.filesChanged')}<span className="tp-link-end">{page?.files.count ? <>{page.files.count} · <i className="tp-add">+{page.files.added}</i> <i className="tp-del">−{page.files.removed}</i></> : 'none'}</span></span>
       {work && page && page.files.paths.length > 0 && <small className="fine-print tp-paths">{page.files.paths.join(' · ')}</small>}
-      <span className="tp-link"><UiIcon name="coin" size={13}/>{tr('board-task-page.tokens')}<span className="tp-link-end">{tokensAll ? `${tokens(tokensAll)} · ${page?.spent.some(x => x.paid) ? 'some paid' : 'on your subscription'}` : 'none'}</span></span>
+      <span className="tp-link"><UiIcon name="coin" size={13}/>{tr('board-task-page.tokens')}<span className="tp-link-end">{tokensAll ? `${tokens(tokensAll)} · ${page?.spent.some(x => x.paid) ? tr('board-task-page.somePaid') : tr('board-task-page.onYourSubscription')}` : tr('board-task-page.noneLower')}</span></span>
       {work && page?.spent.map(x => <span key={x.model} className="tp-link sub">{appOf(x.app) ? <AppLogo name={x.app} size={12}/> : <UiIcon name="cpu" size={12}/>}{x.app}<span className="tp-link-end">{tokens(x.tokens)}</span></span>)}
       {!linked && <span className="tp-link"><UiIcon name="message" size={13}/>{tr('board-task-page.chats')}<span className="tp-link-end">{page?.chats.length ?? 0}</span></span>}
       {!linked && work && page?.chats.map(c => <button key={c.id} type="button" className="tp-chat" disabled={!onOpenChat} onClick={() => onOpenChat?.(c.id)}><UiIcon name="message" size={12}/>{c.title || tr('board-task-page.untitledChat')}</button>)}

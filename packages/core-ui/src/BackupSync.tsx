@@ -44,26 +44,26 @@ export function FooterSyncButton({client,onOpenBackups}:{client:SessionClient;on
   if(busy)return;setBusy(true);setSaid('');
   try{
    const r=await client.request({method:'POST',path:'/api/backups/sync',body:moveBody??(keep?{keep}:{})});
-   if(moveBody&&'standby' in moveBody){setMove(null);setSaid('Working on its own');return;}
-   if(r.status!==200){setSaid((r.body as {error?:string})?.error??'The sync did not work.');return;}
+   if(moveBody&&'standby' in moveBody){setMove(null);setSaid(tr('settings.workingOnItsOwn'));return;}
+   if(r.status!==200){setSaid((r.body as {error?:string})?.error??tr('settings.theSyncDidNotWork'));return;}
    const x=r.body as SyncResult;
    if(x.result==='both-changed'){setMove(null);setChoose({there:x.there});return;}
    if(x.result==='other-active'){setMove({computer:x.computer,lastSyncAt:x.lastSyncAt,unreachable:x.stale});return;}
    if(x.result==='other-unreachable'){setMove({computer:x.computer,lastSyncAt:x.lastSyncAt,unreachable:true});return;}
    setChoose(null);setMove(null);
-   if(x.result==='standby'){setSaid('Not syncing (Not now)');return;}
-   if(x.result==='brought'){setRestarting({from:x.from?.computer??'your other computer',restarting:x.restarting});return;}
-   setSaid(moveBody?'Work moved here':x.result==='sent'?'Synced':'Up to date');
-  }catch{setSaid('The sync did not work.');}
+   if(x.result==='standby'){setSaid(tr('settings.notSyncingNotNow'));return;}
+   if(x.result==='brought'){setRestarting({from:x.from?.computer??tr('settings.yourOtherComputer'),restarting:x.restarting});return;}
+   setSaid(moveBody?tr('settings.workMovedHere'):x.result==='sent'?tr('settings.synced'):tr('settings.upToDate'));
+  }catch{setSaid(tr('settings.theSyncDidNotWork'));}
   finally{setBusy(false);void load().catch(()=>{});}
  };
  if(!s?.place)return null;
  const o=s.otherActive;
- const tip=o?`${o.computer} is working on your Girru · press to move work here`:s.standby?'This computer works on its own (Not now) · press to move work here':s.error?`Sync: ${s.place.label} could not be reached (${s.error.message}). Press to try again.`
-  :s.newer&&!s.newer.bothChanged?`Sync now: newer data from ${s.newer.origin?.computer??'another computer'} is waiting · ${lastSyncWords(s)}`
-  :`Sync now: brings the latest if there is one, or sends this computer’s, and tells your other computers to sync · ${lastSyncWords(s)}`;
+ const tip=o?tr('settings.isWorkingOnYourGirruPressToMove',{computer:o.computer}):s.standby?tr('settings.thisComputerWorksOnItsOwnPress'):s.error?tr('settings.syncCouldNotBeReachedPress',{label:s.place.label,message:s.error.message})
+  :s.newer&&!s.newer.bothChanged?tr('settings.syncNowNewerDataWaiting',{from:s.newer.origin?.computer??tr('settings.anotherComputer'),last:lastSyncWords(s)})
+  :tr('settings.syncNowBringsTheLatest',{last:lastSyncWords(s)});
  return <>
-  <button type="button" className="status-item footer-sync" data-busy={busy||s.running||undefined} title={tip} aria-label={tip} onClick={()=>{if(o||s.standby){setMove({computer:o?.computer??'your other computer',lastSyncAt:o?.lastSyncAt??null,unreachable:!!o?.stale});return;}void sync();}}
+  <button type="button" className="status-item footer-sync" data-busy={busy||s.running||undefined} title={tip} aria-label={tip} onClick={()=>{if(o||s.standby){setMove({computer:o?.computer??tr('settings.yourOtherComputer'),lastSyncAt:o?.lastSyncAt??null,unreachable:!!o?.stale});return;}void sync();}}
    onContextMenu={e=>{e.stopPropagation();at(e,[{label:tr('settings.syncNow'),icon:'refresh',run:()=>void sync()},'sep',{label:tr('settings.syncSettings'),icon:'gear',run:onOpenBackups}]);}}>
    <UiIcon name="refresh" size={13}/>{said&&<span role="status">{said}</span>}{(s.error||s.newer||o)&&<span className={s.error?'footer-warn-dot':'footer-new-dot'} aria-hidden="true"/>}
   </button>
@@ -77,7 +77,7 @@ export function FooterSyncButton({client,onOpenBackups}:{client:SessionClient;on
 /** Board SB3b: both computers changed. One choice; the other is kept as a backup, so nothing is lost. */
 export function BothChangedSheet({there,here,busy,onKeep,onClose}:{there:PlaceBackup|null;here:string;busy:boolean;onKeep:(k:'here'|'there')=>void;onClose:()=>void}){
  const [pick,setPick]=useState<'here'|'there'>('here');
- const other=there?.origin?.computer??'Your other computer';
+ const other=there?.origin?.computer??tr('settings.yourOtherComputerCap');
  return <Sheet title={tr('settings.bothComputersChanged')} onClose={onClose} actions={<><button type="button" onClick={onClose}>{tr('settings.notNow')}</button><button type="button" className="primary" disabled={busy} onClick={()=>onKeep(pick)}>{busy?tr('settings.syncing'):pick==='here'?tr('settings.keepThisComputer'):tr('settings.keep', { other: String(other) })}</button></>}>
   <p>{tr('settings.whichOneDoYouWant')}</p>
   <div className="sync-choice" role="radiogroup" aria-label={tr('settings.keep2')}>

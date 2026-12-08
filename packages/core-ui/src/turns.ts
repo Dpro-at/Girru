@@ -155,28 +155,28 @@ export type ToolView = { kind: ToolKind; verb: string; target: string; command?:
 /** How a tool call reads in the transcript; verbs change tense while it runs. */
 export function toolView(call: Pick<ToolCall, 'name' | 'input' | 'running'>): ToolView {
   const a = args(call.input); const n = call.name.toLowerCase(); const live = call.running;
-  const v = (now: string, done: string) => (live ? now : done);
+  const v = (now: string, done: string) => tr(live ? now : done);
   if (/^(exec|terminal|bash|shell|run_command|execute_code|sandbox)/.test(n)) {
     const cmd = first(a, ['command', 'cmd', 'script', 'code']);
-    return { kind: 'command', verb: v('Running', 'Ran'), target: oneLine(cmd || n), command: cmd, args: a };
+    return { kind: 'command', verb: v('chat.toolRunning', 'chat.toolRan'), target: oneLine(cmd || n), command: cmd, args: a };
   }
-  if (/read|cat_file|open_file|view_file/.test(n) && !/browser/.test(n)) return { kind: 'read', verb: v('Reading', 'Read'), target: base(first(a, ['path', 'file', 'file_path', 'filename'])) || n, args: a };
-  if (/edit|patch|replace/.test(n)) return { kind: 'edit', verb: v('Editing', 'Edited'), target: base(first(a, ['path', 'file', 'file_path'])) || n, args: a };
-  if (/write|create_file|save_file/.test(n)) return { kind: 'write', verb: v('Writing', 'Wrote'), target: base(first(a, ['path', 'file', 'file_path', 'filename'])) || n, args: a };
-  if (/memory/.test(n)) return { kind: 'memory', verb: /save|store|remember|write|add/.test(n) ? v('Saving to memory', 'Saved to memory') : v('Searching memory', 'Searched memory'), target: oneLine(first(a, ['query', 'text', 'content', 'key'])), args: a };
-  if (/^board_/.test(n)) return { kind: 'board', verb: v('Updating the board', 'Updated the board'), target: oneLine(first(a, ['title', 'cardId', 'text'])), args: a };
-  if (/search|grep|find/.test(n)) { const q = first(a, ['query', 'q', 'pattern', 'text']); return { kind: 'search', verb: v('Searching', 'Searched'), target: q ? `“${oneLine(q, 60)}”` : n, args: a }; }
-  if (/browser|navigate|screenshot|click/.test(n)) return { kind: 'browser', verb: v('Browsing', 'Browsed'), target: oneLine(first(a, ['url', 'selector', 'action']) || n), args: a };
-  if (/web|url|download|http|curl|wget/.test(n) || typeof a.url === 'string') { const u = first(a, ['url', 'href', 'uri']); return { kind: 'web', verb: v('Opening', 'Opened'), target: u ? oneLine(u.replace(/^[a-z]+:\/\//i, ''), 70) : n, args: a }; }
-  return { kind: 'other', verb: v('Using', 'Used'), target: n.replace(/_/g, ' '), args: a };
+  if (/read|cat_file|open_file|view_file/.test(n) && !/browser/.test(n)) return { kind: 'read', verb: v('chat.toolReading', 'chat.toolRead'), target: base(first(a, ['path', 'file', 'file_path', 'filename'])) || n, args: a };
+  if (/edit|patch|replace/.test(n)) return { kind: 'edit', verb: v('chat.toolEditing', 'chat.toolEdited'), target: base(first(a, ['path', 'file', 'file_path'])) || n, args: a };
+  if (/write|create_file|save_file/.test(n)) return { kind: 'write', verb: v('chat.toolWriting', 'chat.toolWrote'), target: base(first(a, ['path', 'file', 'file_path', 'filename'])) || n, args: a };
+  if (/memory/.test(n)) return { kind: 'memory', verb: /save|store|remember|write|add/.test(n) ? v('chat.toolSavingToMemory', 'chat.toolSavedToMemory') : v('chat.toolSearchingMemory', 'chat.toolSearchedMemory'), target: oneLine(first(a, ['query', 'text', 'content', 'key'])), args: a };
+  if (/^board_/.test(n)) return { kind: 'board', verb: v('chat.toolUpdatingTheBoard', 'chat.toolUpdatedTheBoard'), target: oneLine(first(a, ['title', 'cardId', 'text'])), args: a };
+  if (/search|grep|find/.test(n)) { const q = first(a, ['query', 'q', 'pattern', 'text']); return { kind: 'search', verb: v('chat.toolSearching', 'chat.toolSearched'), target: q ? `“${oneLine(q, 60)}”` : n, args: a }; }
+  if (/browser|navigate|screenshot|click/.test(n)) return { kind: 'browser', verb: v('chat.toolBrowsing', 'chat.toolBrowsed'), target: oneLine(first(a, ['url', 'selector', 'action']) || n), args: a };
+  if (/web|url|download|http|curl|wget/.test(n) || typeof a.url === 'string') { const u = first(a, ['url', 'href', 'uri']); return { kind: 'web', verb: v('chat.toolOpening', 'chat.toolOpened'), target: u ? oneLine(u.replace(/^[a-z]+:\/\//i, ''), 70) : n, args: a }; }
+  return { kind: 'other', verb: v('chat.toolUsing', 'chat.toolUsed'), target: n.replace(/_/g, ' '), args: a };
 }
 
-const KIND_LABEL: Record<ToolKind, [string, string, string]> = {
-  command: ['ran', 'command', 'commands'], read: ['read', 'file', 'files'], write: ['wrote', 'file', 'files'], edit: ['edited', 'file', 'files'],
-  search: ['searched', 'time', 'times'], web: ['opened', 'page', 'pages'], browser: ['used the browser', 'time', 'times'],
-  memory: ['used memory', 'time', 'times'], board: ['updated the board', 'time', 'times'], other: ['used', 'tool', 'tools'],
+const KIND_LABEL: Record<ToolKind, string> = {
+  command: 'chat.kindRanCommands', read: 'chat.kindReadFiles', write: 'chat.kindWroteFiles', edit: 'chat.kindEditedFiles',
+  search: 'chat.kindSearchedTimes', web: 'chat.kindOpenedPages', browser: 'chat.kindUsedTheBrowserTimes',
+  memory: 'chat.kindUsedMemoryTimes', board: 'chat.kindUpdatedTheBoardTimes', other: 'chat.kindUsedTools',
 };
-const kindCount = (k: ToolKind, n: number) => `${KIND_LABEL[k][0]} ${n} ${n === 1 ? KIND_LABEL[k][1] : KIND_LABEL[k][2]}`;
+const kindCount = (k: ToolKind, n: number) => tr(KIND_LABEL[k], { count: n });
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : '');
 const kindOf = (c: ToolCall) => toolView({ ...c, running: false }).kind;
 
@@ -372,13 +372,13 @@ export function withoutPlan(parts: readonly Part[]): Part[] {
 export function livePhase(turn: Pick<Turn, 'preview' | 'previewSteps'>): { verb: string; target: string } {
   const now = [...(turn.previewSteps ?? [])].reverse().find(s => !s.done);
   if (now) {
-    if (now.name === CHOICE_TOOL) return { verb: 'Waiting for you', target: '' };
-    if (/^team_delegate|^session_/.test(now.name)) return { verb: 'Asking a teammate', target: '' };
+    if (now.name === CHOICE_TOOL) return { verb: tr('chat.liveWaitingForYou'), target: '' };
+    if (/^team_delegate|^session_/.test(now.name)) return { verb: tr('chat.liveAskingATeammate'), target: '' };
     const v = toolView({ name: now.name, input: now.input, running: true });
-    const verb = v.kind === 'search' && /web/.test(now.name) ? 'Searching the web' : v.kind === 'web' ? 'Opening' : v.verb;
+    const verb = v.kind === 'search' && /web/.test(now.name) ? tr('chat.liveSearchingTheWeb') : v.kind === 'web' ? tr('chat.toolOpening') : v.verb;
     return { verb, target: v.kind === 'other' ? '' : v.target };
   }
-  return turn.preview ? { verb: 'Answering', target: '' } : { verb: 'Thinking', target: '' };
+  return turn.preview ? { verb: tr('chat.liveAnswering'), target: '' } : { verb: tr('chat.liveThinking'), target: '' };
 }
 
 /** CHAT-LIVE-01 (LW1): the live steps as tool calls (for the same step lines as a finished reply). */
@@ -429,7 +429,7 @@ export function turnSessions(parts: readonly Part[]): StartedSession[] {
     const id = /\(id ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)/.exec(c.output)?.[1];
     if (!id || out.some(x => x.id === id)) continue;
     const a = args(c.input);
-    const title = (typeof a.title === 'string' && a.title.trim() ? a.title : typeof a.task === 'string' ? a.task : 'Session').replace(/\s+/g, ' ').trim().slice(0, 80);
+    const title = (typeof a.title === 'string' && a.title.trim() ? a.title : typeof a.task === 'string' ? a.task : tr('chat.sessionTitle')).replace(/\s+/g, ' ').trim().slice(0, 80);
     out.push(Object.freeze({ id, title, agentId: typeof a.agent_id === 'string' ? a.agent_id : '' }));
   }
   return out.slice(0, 10);

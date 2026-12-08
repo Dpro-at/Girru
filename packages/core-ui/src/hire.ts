@@ -26,13 +26,19 @@ export type PermissionMode = 'off' | 'ask' | 'allow';
 export type Permissions = Readonly<{ memoryRead: readonly DrawerKind[]; memoryWrite: readonly DrawerKind[]; sharedMemory: boolean; modes: Readonly<Record<PermissionCategory, PermissionMode>>; version: number }>;
 export type PermissionsBody = { memoryRead: DrawerKind[]; memoryWrite: DrawerKind[]; sharedMemory: boolean; modes: Record<PermissionCategory, PermissionMode>; expectedVersion: number; confirmRisky?: boolean };
 export const allDrawerKinds: readonly DrawerKind[] = ['owner', 'project', 'experience', 'task', 'people'];
-export const drawerKindLabel: Record<DrawerKind, string> = { owner: 'About you', experience: 'Lessons learned', project: 'Projects', task: 'Tasks', people: 'People you know' };
+/** A table of text keys read as a table of shown words: each value is translated when it is read. */
+function trTable<K extends string>(keys: Readonly<Record<K, string>>): Record<K, string> {
+  const table = {} as Record<K, string>;
+  for (const key of Object.keys(keys) as K[]) Object.defineProperty(table, key, { get: () => i18nTr(keys[key]), enumerable: true });
+  return table;
+}
+export const drawerKindLabel: Record<DrawerKind, string> = trTable({ owner: 'agent.drawerAboutYou', experience: 'agent.drawerLessonsLearned', project: 'agent.drawerProjects', task: 'agent.drawerTasks', people: 'agent.drawerPeopleYouKnow' });
 export const allCategories: readonly PermissionCategory[] = ['browser', 'network', 'message', 'delete', 'install', 'money', 'settings'];
 export const categoryLabel: Record<PermissionCategory, string> = {
-  browser: 'Use a web browser', network: 'Read the internet and outside tools', get message() { return i18nTr('agent.sendMessagesForYou'); }, delete: 'Delete data',
-  install: 'Install skills or code', money: 'Spend money or trade', settings: 'Change settings or saved keys',
+  get browser() { return i18nTr('agent.categoryBrowser'); }, get network() { return i18nTr('agent.categoryNetwork'); }, get message() { return i18nTr('agent.sendMessagesForYou'); }, get delete() { return i18nTr('agent.categoryDelete'); },
+  get install() { return i18nTr('agent.categoryInstall'); }, get money() { return i18nTr('agent.categoryMoney'); }, get settings() { return i18nTr('agent.categorySettings'); },
 };
-export const modeLabel: Record<PermissionMode, string> = { off: 'Off', ask: 'Ask me first', allow: 'Allow' };
+export const modeLabel: Record<PermissionMode, string> = trTable({ off: 'agent.off', ask: 'agent.modeAskMeFirst', allow: 'agent.allow' });
 export const isRisky = (c: PermissionCategory) => (riskyCategories as readonly string[]).includes(c);
 
 export type Tool = Readonly<{ name: string; description: string; requiresApproval: boolean; allowedByServer: boolean; execClass: boolean }>;
@@ -48,32 +54,29 @@ export type HireState = Readonly<{
   notice?: string;
 }>;
 
-export const roleLabel: Record<Role, string> = { main: 'Lead', manager: 'Manager', specialist: 'Specialist', evaluator: 'Reviewer' };
-export const roleHelp: Record<Role, string> = {
-  main: 'Runs the team and talks to you first.',
-  manager: 'Splits work and checks on the others.',
-  specialist: 'Does one kind of work very well.',
-  evaluator: 'Checks results before they reach you.',
-};
-export const presetLabel: Record<Preset, string> = {
-  'balanced-assistant': 'Balanced', 'careful-auditor': 'Careful auditor', 'bold-creative': 'Bold creative',
-  'precise-developer': 'Precise developer', 'strict-evaluator': 'Strict reviewer',
-};
-export const presetHelp: Record<Preset, string> = {
-  'balanced-assistant': 'Even temper; a good default for most roles.',
-  'careful-auditor': 'Doubts first, double-checks numbers and risks.',
-  'bold-creative': 'Takes initiative and proposes new ideas.',
-  'precise-developer': 'Thorough, exact and persistent with technical work.',
-  'strict-evaluator': 'Hard to convince; looks for what is wrong.',
-};
-export const traitLabel: Record<TraitName, string> = {
-  doubt: 'Doubt', caution: 'Caution', creativity: 'Creativity', thoroughness: 'Thoroughness', independence: 'Independence',
-  verbosity: 'Detail in replies', warmth: 'Warmth', curiosity: 'Curiosity', persistence: 'Persistence',
-};
-export const dialectLabel: Record<Dialect, string> = {
-  'ar-IQ': 'Arabic (Iraqi)', ar: 'Arabic', en: 'English', de: 'German', fr: 'French', es: 'Spanish', zh: 'Chinese',
-  ja: 'Japanese', ko: 'Korean', 'pt-BR': 'Portuguese (Brazil)', ru: 'Russian', tr: 'Turkish', hi: 'Hindi',
-};
+export const roleLabel: Record<Role, string> = trTable({ main: 'agent.lead', manager: 'agent.manager', specialist: 'agent.specialist', evaluator: 'agent.reviewer' });
+export const roleHelp: Record<Role, string> = trTable({
+  main: 'agent.roleHelpMain',
+  manager: 'agent.roleHelpManager',
+  specialist: 'agent.roleHelpSpecialist',
+  evaluator: 'agent.roleHelpEvaluator',
+});
+export const presetLabel: Record<Preset, string> = trTable({
+  'balanced-assistant': 'agent.presetBalanced', 'careful-auditor': 'agent.presetCarefulAuditor', 'bold-creative': 'agent.presetBoldCreative', 'precise-developer': 'agent.presetPreciseDeveloper', 'strict-evaluator': 'agent.presetStrictReviewer',
+});
+export const presetHelp: Record<Preset, string> = trTable({
+  'balanced-assistant': 'agent.presetHelpBalanced',
+  'careful-auditor': 'agent.presetHelpCarefulAuditor',
+  'bold-creative': 'agent.presetHelpBoldCreative',
+  'precise-developer': 'agent.presetHelpPreciseDeveloper',
+  'strict-evaluator': 'agent.presetHelpStrictReviewer',
+});
+export const traitLabel: Record<TraitName, string> = trTable({
+  doubt: 'agent.traitDoubt', caution: 'agent.traitCaution', creativity: 'agent.traitCreativity', thoroughness: 'agent.traitThoroughness', independence: 'agent.traitIndependence', verbosity: 'agent.traitVerbosity', warmth: 'agent.traitWarmth', curiosity: 'agent.traitCuriosity', persistence: 'agent.traitPersistence',
+});
+export const dialectLabel: Record<Dialect, string> = trTable({
+  'ar-IQ': 'agent.dialectArabicIraqi', ar: 'agent.dialectArabic', en: 'agent.dialectEnglish', de: 'agent.dialectGerman', fr: 'agent.dialectFrench', es: 'agent.dialectSpanish', zh: 'agent.dialectChinese', ja: 'agent.dialectJapanese', ko: 'agent.dialectKorean', 'pt-BR': 'agent.dialectPortugueseBrazil', ru: 'agent.dialectRussian', tr: 'agent.dialectTurkish', hi: 'agent.dialectHindi',
+});
 export const allRoles = roles as readonly Role[];
 export const allPresets = presets as readonly Preset[];
 export const allDialects = dialects as readonly Dialect[];
@@ -91,9 +94,9 @@ export function suggestedPreset(role: Role, department: string): Preset {
 /** AG4a "How careful": each choice only fills the existing memory and permission fields. */
 export type Care = 'careful' | 'normal' | 'trusted';
 export const careLevels: { key: Care; title: string; text: string }[] = [
-  { key: 'careful', get title() { return i18nTr('agent.careful'); }, text: 'Asks you before almost everything. Reads only its projects.' },
-  { key: 'normal', get title() { return i18nTr('agent.normal'); }, text: 'Uses the browser and reads; asks before sending, deleting, installing, paying.' },
-  { key: 'trusted', get title() { return i18nTr('agent.trusted'); }, text: 'Works alone on safe things; still asks before paying or deleting.' },
+  { key: 'careful', get title() { return i18nTr('agent.careful'); }, get text() { return i18nTr('agent.careCarefulText'); } },
+  { key: 'normal', get title() { return i18nTr('agent.normal'); }, get text() { return i18nTr('agent.careNormalText'); } },
+  { key: 'trusted', get title() { return i18nTr('agent.trusted'); }, get text() { return i18nTr('agent.careTrustedText'); } },
 ];
 export const careFields: Record<Care, { modes: Record<PermissionCategory, PermissionMode>; memoryRead: DrawerKind[]; memoryWrite: DrawerKind[]; sharedMemory: boolean }> = {
   careful: { modes: { browser: 'ask', network: 'ask', message: 'ask', delete: 'ask', install: 'ask', money: 'off', settings: 'ask' }, memoryRead: ['project', 'task'], memoryWrite: [], sharedMemory: false },
@@ -149,17 +152,17 @@ export class HireController {
     this.#identity = identity; this.#invalidate(); this.#plan = undefined;
     const owner = s.phase === 'authenticated' && s.user?.role === 'owner';
     this.#publish({ step: 'role', draft: emptyDraft, owner, phase: owner ? 'editing' : 'denied', agent: undefined, tools: [], selected: [], grantsVersion: undefined, scoped: false, permissions: undefined, confirmRisky: false,
-      notice: s.phase === 'authenticated' && !owner ? 'Only the owner can hire agents.' : undefined });
+      notice: s.phase === 'authenticated' && !owner ? i18nTr('agent.hireOwnerOnly') : undefined });
   };
   #invalidate() { this.#ticket++; this.#abort?.abort(); }
   #begin(phase: HireState['phase']) { this.#invalidate(); this.#abort = new AbortController(); this.#publish({ phase, notice: undefined }); return this.#ticket; }
   #busy() { return ['creating', 'loading', 'saving'].includes(this.#state.phase); }
   #denied(status: number, body?: unknown) {
     if (status === 403 && record(body) && body.code === 'read_only_stage') {
-      this.#invalidate(); this.#publish({ phase: 'error', notice: 'This test server does not accept changes yet. Nothing was saved.' }); return true;
+      this.#invalidate(); this.#publish({ phase: 'error', notice: i18nTr('agent.hireReadOnlyStage') }); return true;
     }
     if (status !== 401 && status !== 403) return false;
-    this.#invalidate(); this.#publish({ phase: 'denied', notice: 'Access denied. Sign in again as the owner.' }); return true;
+    this.#invalidate(); this.#publish({ phase: 'denied', notice: i18nTr('agent.accessDeniedSignInOwner') }); return true;
   }
   dispose() { this.#disposed = true; this.#invalidate(); this.#unsubscribe(); this.#publish({ owner: false, phase: 'denied', tools: [], selected: [], notice: undefined }); }
 
@@ -188,8 +191,8 @@ export class HireController {
     if (!this.#state.owner || this.#state.agent || this.#busy()) return;
     if (step !== 'role') {
       const name = normalizedName(this.#state.draft.name), dep = normalizedDepartment(this.#state.draft.department);
-      if (name && !displayName(name)) return this.#publish({ notice: 'Name: up to 60 characters, no hidden characters.' });
-      if (dep && !validDepartment(dep)) return this.#publish({ notice: 'Department: up to 64 letters, numbers, spaces, - or _.' });
+      if (name && !displayName(name)) return this.#publish({ notice: i18nTr('agent.nameRule') });
+      if (dep && !validDepartment(dep)) return this.#publish({ notice: i18nTr('agent.departmentRule') });
     }
     // Nothing exists yet: "How careful" starts from Careful as a local draft (version 0), sent only by hire().
     if (step === 'care' && !this.#state.permissions) return this.#publish({ step, notice: undefined, confirmRisky: false, permissions: Object.freeze({ ...careDraft('careful'), version: 0 }) });
@@ -252,7 +255,7 @@ export class HireController {
   async hire() {
     const s = this.#state;
     if (!s.owner || this.#busy() || s.phase === 'unknown' || s.phase === 'done' || this.#disposed) return;
-    if (this.riskyAllowed().length && !s.confirmRisky) return this.#publish({ notice: 'Confirm that the risky tools may run without asking you, or set them to Ask me first.' });
+    if (this.riskyAllowed().length && !s.confirmRisky) return this.#publish({ notice: i18nTr('agent.hireConfirmRisky') });
     if (!s.agent) {
       if (s.permissions) this.#plan = { p: s.permissions, confirm: s.confirmRisky };
       await this.create();
@@ -267,7 +270,7 @@ export class HireController {
     const s = this.#state;
     if (!s.owner || s.agent || this.#busy() || s.phase === 'unknown' || this.#disposed) return;
     const body = createBody(s.draft);
-    if (!body) return this.#publish({ notice: 'Check the name and department, then try again.' });
+    if (!body) return this.#publish({ notice: i18nTr('agent.hireCheckNameDepartment') });
     const ticket = this.#begin('creating');
     try {
       const r = await this.client.request({ method: 'POST', path: '/api/agents', body }, this.#abort!.signal);
@@ -278,13 +281,13 @@ export class HireController {
         this.#publish({ agent: Object.freeze({ ...b.agent }), step: 'memory', phase: 'editing', notice: undefined });
         return this.#loadTools(b.agent.id);
       }
-      const notice = b?.code === 'name_taken' ? 'That name is already used in your company (names are never reused). Pick another or leave it empty.'
-        : b?.code === 'invalid_role' ? 'The role or department was refused.' : b?.code === 'invalid_personality' ? 'The persona was refused.' : 'The agent was not created.';
+      const notice = b?.code === 'name_taken' ? i18nTr('agent.hireNameTaken')
+        : b?.code === 'invalid_role' ? i18nTr('agent.hireRoleRefused') : b?.code === 'invalid_personality' ? i18nTr('agent.hirePersonaRefused') : i18nTr('agent.hireNotCreated');
       this.#publish({ phase: 'error', step: b?.code === 'invalid_personality' ? 'persona' : 'role', notice });
     } catch (error) {
       if (ticket !== this.#ticket) return;
-      if (error instanceof SessionFailure && error.code === 'blocked') return this.#publish({ phase: 'editing', notice: 'Nothing was sent. Check the form.' });
-      this.#publish({ phase: 'unknown', notice: 'The result is unknown: the agent may or may not exist. Open Your team and check before hiring again.' });
+      if (error instanceof SessionFailure && error.code === 'blocked') return this.#publish({ phase: 'editing', notice: i18nTr('agent.hireNothingSentForm') });
+      this.#publish({ phase: 'unknown', notice: i18nTr('agent.hireResultUnknown') });
     }
   }
 
@@ -306,9 +309,9 @@ export class HireController {
       const stored = pr.body as Permissions, plan = this.#plan; this.#plan = undefined;
       const permissions = Object.freeze(plan ? { ...stored, memoryRead: plan.p.memoryRead, memoryWrite: plan.p.memoryWrite, sharedMemory: plan.p.sharedMemory, modes: plan.p.modes } : { ...stored });
       this.#publish({ tools, selected: Object.freeze(grants.map(g => g.tool)), grantsVersion: b.version as number, scoped, permissions, confirmRisky: !!plan?.confirm, phase: 'editing',
-        notice: scoped ? 'Some tools have limits (for example only certain chats). Saving keeps those limits.' : undefined });
+        notice: scoped ? i18nTr('agent.hireToolsScoped') : undefined });
     } catch {
-      if (ticket === this.#ticket) this.#publish({ phase: 'error', notice: 'The agent was hired, but its permissions could not be read. Try again.' });
+      if (ticket === this.#ticket) this.#publish({ phase: 'error', notice: i18nTr('agent.hirePermissionsNotRead') });
     }
   }
   async reloadTools() { const a = this.#state.agent; if (a && this.#state.owner && !this.#busy()) await this.#loadTools(a.id); }
@@ -316,7 +319,7 @@ export class HireController {
   async save() {
     const s = this.#state;
     if (!s.owner || !s.agent || this.#busy() || s.grantsVersion === undefined || s.phase === 'unknown' || s.phase === 'done') return;
-    if (this.riskyAllowed().length && !s.confirmRisky) return this.#publish({ notice: 'Confirm that the risky tools may run without asking you, or set them to Ask me first.' });
+    if (this.riskyAllowed().length && !s.confirmRisky) return this.#publish({ notice: i18nTr('agent.hireConfirmRisky') });
     const ticket = this.#begin('saving');
     const path = `/api/agents/${s.agent.id}/tool-grants`;
     try {
@@ -326,9 +329,9 @@ export class HireController {
       const b = r.body as { version?: number; code?: string } | null;
       if (r.status === 409 && b?.code === 'version_conflict') {
         await this.#loadTools(s.agent.id);
-        return this.#publish({ notice: 'Permissions changed elsewhere. The latest ones are shown; review and save again.' });
+        return this.#publish({ notice: i18nTr('agent.hirePermissionsChangedElsewhere') });
       }
-      if (r.status !== 200 || !b?.version) return this.#publish({ phase: 'error', notice: 'Permissions were not saved.' });
+      if (r.status !== 200 || !b?.version) return this.#publish({ phase: 'error', notice: i18nTr('agent.hirePermissionsNotSaved') });
       this.#publish({ grantsVersion: b.version });
       // CORE-PERMS-01: then the memory scope and the off / ask / allow modes.
       const p = s.permissions;
@@ -341,18 +344,18 @@ export class HireController {
         const pb = pr.body as (Permissions & { code?: string }) | null;
         if (pr.status === 409 && pb?.code === 'version_conflict') {
           await this.#loadTools(s.agent.id);
-          return this.#publish({ notice: 'Permissions changed elsewhere. The latest ones are shown; review and save again.' });
+          return this.#publish({ notice: i18nTr('agent.hirePermissionsChangedElsewhere') });
         }
         if (pr.status !== 200 || !pb || typeof pb.version !== 'number') {
-          return this.#publish({ phase: 'error', notice: pb?.code === 'risky_not_confirmed' ? 'Confirm that the risky tools may run without asking you, or set them to Ask me first.' : 'The tools were saved, but memory and approval settings were not. Try saving again.' });
+          return this.#publish({ phase: 'error', notice: pb?.code === 'risky_not_confirmed' ? i18nTr('agent.hireConfirmRisky') : i18nTr('agent.hireToolsSavedOnly') });
         }
         this.#publish({ permissions: Object.freeze({ ...pb }) });
       }
       this.#publish({ phase: 'done', step: 'done', notice: undefined });
     } catch (error) {
       if (ticket !== this.#ticket) return;
-      if (error instanceof SessionFailure && error.code === 'blocked') return this.#publish({ phase: 'editing', notice: 'Nothing was sent.' });
-      this.#publish({ phase: 'unknown', notice: 'The save result is unknown. Reload the permissions to see what is stored.' });
+      if (error instanceof SessionFailure && error.code === 'blocked') return this.#publish({ phase: 'editing', notice: i18nTr('agent.hireNothingSent') });
+      this.#publish({ phase: 'unknown', notice: i18nTr('agent.hireSaveUnknown') });
     }
   }
   async reconcile() {

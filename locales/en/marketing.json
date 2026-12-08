@@ -79,5 +79,15 @@
   "toolsComeFromYourConnected": "Tools come from your connected workspace. Viewing them does not grant tools to agents or approve an action.",
   "viewAvailableMcpTools": "View available MCP tools",
   "toolsAvailableOnTheConnected": "{length} tools available on the connected server.",
-  "thisDashboardReadsReportsOnly": "This dashboard reads reports only. No posts or videos are published."
+  "thisDashboardReadsReportsOnly": "This dashboard reads reports only. No posts or videos are published.",
+  "overview": "Overview",
+  "social": "Social",
+  "settings": "Settings",
+  "averageCtr": "Average CTR",
+  "averagePosition": "Average position",
+  "pages": "Pages",
+  "countries": "Countries",
+  "page": "Page",
+  "invalidConnectionLink": "Invalid connection link",
+  "toolsUnavailable": "Tools unavailable."
 }

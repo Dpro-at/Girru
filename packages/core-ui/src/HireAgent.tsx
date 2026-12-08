@@ -17,11 +17,11 @@ import type { Care, HireController, Permissions, Tool } from './hire';
 import { tr, trn } from './i18n';
 
 const phaseLabel: Record<string, string> = {
-  editing: 'Nothing is saved until you hire', creating: 'Hiring…', loading: 'Reading permissions…', saving: 'Saving…',
-  done: 'Hired', error: 'Something went wrong', unknown: 'Outcome unknown', denied: 'Owner only',
+  editing: 'agent.hirePhaseEditing', creating: 'agent.hirePhaseCreating', loading: 'agent.hirePhaseLoading', saving: 'agent.phaseSaving',
+  done: 'agent.hirePhaseDone', error: 'agent.phaseError', unknown: 'agent.hirePhaseUnknown', denied: 'agent.hirePhaseDenied',
 };
 const careIcon: Record<Care, UiIconName> = { careful: 'shield', normal: 'check', trusted: 'star' };
-const askWords: Record<string, string> = { browser: 'browsing', network: 'going online', message: 'sending', delete: 'deleting', install: 'installing', money: 'spending', settings: 'changing settings' };
+const askWords: Record<string, string> = { browser: 'agent.askBrowsing', network: 'agent.askGoingOnline', message: 'agent.askSending', delete: 'agent.askDeleting', install: 'agent.askInstalling', money: 'agent.askSpending', settings: 'agent.askChangingSettings' };
 
 /** AG4a: one sheet for a new agent; permissions remain reviewable after creation. */
 export function HireAgent({ controller, onClose, onOpen, onHired }: { controller: HireController; onClose: () => void; onOpen?: (agentId: string) => void; onHired?: (agent: { id: string; name: string }) => void }) {
@@ -36,11 +36,11 @@ export function HireAgent({ controller, onClose, onOpen, onHired }: { controller
   const memory = s.tools.filter(t => memoryTool(t.name));
   const other = s.tools.filter(t => !memoryTool(t.name));
   const named = s.agent?.name ?? normalizedName(d.name);
-  const who = named || 'The new agent';
+  const who = named || tr('agent.theNewAgent');
   // FR4b: once hired, the sheet closes and the team list selects the new agent with an Undo notice.
   useEffect(() => { if (s.phase === 'done' && s.agent && onHired) onHired({ id: s.agent.id, name: s.agent.name ?? who }); }, [s.phase, s.agent?.id]);
   const care = careOf(s.permissions) ?? 'careful';
-  const asks = s.permissions ? allCategories.filter(c => s.permissions!.modes[c] === 'ask').map(c => askWords[c]) : [];
+  const asks = s.permissions ? allCategories.filter(c => s.permissions!.modes[c] === 'ask').map(c => askWords[c] ? tr(askWords[c]) : c) : [];
   const risky = controller.riskyAllowed();
   const chooseCare = (value: Care) => { if (!controller.getSnapshot().permissions) controller.go('care'); controller.applyCare(value); };
   const hire = () => { if (!controller.getSnapshot().permissions) controller.go('care'); void controller.hire(); };
@@ -63,7 +63,7 @@ export function HireAgent({ controller, onClose, onOpen, onHired }: { controller
       {!s.agent && s.owner && <button type="button" className="link-button" disabled={locked} aria-pressed={templateMode} onClick={() => setTemplateMode(v => !v)}>{templateMode ? tr('agent.fillItInMyself') : tr('agent.aSpecialty')}</button>}
       <IconButton icon="close" label={tr('agent.close')} disabled={busy} onClick={onClose}/>
     </div>
-    {(s.notice || busy || s.phase === 'error' || s.phase === 'unknown') && <p role="status" className="ag-muted">{s.notice ?? phaseLabel[s.phase] ?? s.phase}</p>}
+    {(s.notice || busy || s.phase === 'error' || s.phase === 'unknown') && <p role="status" className="ag-muted">{s.notice ?? (Object.hasOwn(phaseLabel, s.phase) ? tr(phaseLabel[s.phase]) : s.phase)}</p>}
 
     {templateMode && !s.agent && <SpecialtyLibrary client={controller.client} hire onHired={onClose}/>}
     {!templateMode && !s.agent && <div className="ag-hire-one-page">

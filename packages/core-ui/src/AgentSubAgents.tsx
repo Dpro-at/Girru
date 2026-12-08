@@ -15,7 +15,7 @@ const QUICK=['quick_helper','quick_helper_result'],TEAM=['team_list','team_deleg
 /** A tool name in plain words ("memory_search" → "Memory search"). */
 export const toolWords=(name:string)=>{const t=name.replace(/^mcp(?::[^:]+:|__[a-z0-9-]+__)/,'').replace(/[_:.-]+/g,' ').trim();return t?t[0].toUpperCase()+t.slice(1):name;};
 const when=(iso:string|null)=>{if(!iso)return '';const d=new Date(iso);if(Number.isNaN(d.getTime()))return '';const today=new Date().toDateString()===d.toDateString();return today?d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString([],{month:'short',day:'numeric'});};
-const STATE:Record<Work['status'],{word:string;icon:UiIconName;tone:string}>={running:{word:'Working',icon:'play',tone:'sa-run'},waiting:{word:'Waits for you',icon:'alert',tone:'sa-wait'},finished:{word:'Finished',icon:'check',tone:'sa-done'},failed:{word:'Did not finish',icon:'close',tone:'sa-fail'}};
+const STATE:Record<Work['status'],{word:string;icon:UiIconName;tone:string}>={running:{get word(){return tr('agent-sub-agents.working');},icon:'play',tone:'sa-run'},waiting:{get word(){return tr('agent-sub-agents.waitsForYou');},icon:'alert',tone:'sa-wait'},finished:{get word(){return tr('agent-sub-agents.finished');},icon:'check',tone:'sa-done'},failed:{get word(){return tr('agent-sub-agents.didNotFinish');},icon:'close',tone:'sa-fail'}};
 
 async function readGrants(client:Pick<SessionClient,'request'>,id:string):Promise<GrantsView|null>{
  try{const r=await client.request({method:'GET',path:`/api/agents/${id}/tool-grants`} as never);return r.status===200?r.body as GrantsView:null;}catch{return null;}
@@ -47,17 +47,17 @@ export function AgentSubAgents({client,agentId,agents,onDone,onOpenAgent}:{clien
   if(!grants||busy)return;setBusy(true);
   const before=[...granted],next=on?[...before,...list]:before.filter(t=>!list.includes(t));
   const ok=await writeGrants(client,agentId,grants,next);setBusy(false);
-  if(!ok){onDone('Nothing was changed. Read again and try once more.');void loadGrants();return;}
+  if(!ok){onDone(tr('agent-sub-agents.nothingWasChangedReadAgain'));void loadGrants();return;}
   const fresh=await readGrants(client,agentId);setGrants(fresh);
-  onDone(`${word} ${on?'on':'off'}`,async()=>{const g=await readGrants(client,agentId);if(g&&await writeGrants(client,agentId,g,before))setGrants(await readGrants(client,agentId));});
+  onDone(on?tr('agent-sub-agents.switchedOn',{word}):tr('agent-sub-agents.switchedOff',{word}),async()=>{const g=await readGrants(client,agentId);if(g&&await writeGrants(client,agentId,g,before))setGrants(await readGrants(client,agentId));});
  }
  async function makeFull(a:PublicAgent){
   const g=await readGrants(client,a.id);
-  if(!g||!await writeGrants(client,a.id,g,g.grants.map(x=>x.tool),{parentAgentId:null})){onDone(`${a.name??'It'} is still a sub-agent. Try again.`);return;}
-  await agents.list();onDone(`${a.name??'It'} is now a normal team member`);
+  if(!g||!await writeGrants(client,a.id,g,g.grants.map(x=>x.tool),{parentAgentId:null})){onDone(tr('agent-sub-agents.stillASubAgentTryAgain',{name:a.name??tr('agent-sub-agents.it')}));return;}
+  await agents.list();onDone(tr('agent-sub-agents.nowANormalTeamMember',{name:a.name??tr('agent-sub-agents.it')}));
  }
  async function stop(w:Work){
-  try{const r=await client.request({method:'POST',path:`/api/agents/${agentId}/sub-agent-work/${w.id}/stop`} as never);onDone(r.status===200?'The quick helper stops':'It had already finished');}catch{onDone('Nothing was sent.');}
+  try{const r=await client.request({method:'POST',path:`/api/agents/${agentId}/sub-agent-work/${w.id}/stop`} as never);onDone(r.status===200?tr('agent-sub-agents.theQuickHelperStops'):tr('agent-sub-agents.itHadAlreadyFinished'));}catch{onDone(tr('agent-sub-agents.nothingWasSent'));}
   void loadWork();
  }
  const items=(a:PublicAgent):MenuItem[]=>[...(onOpenAgent?[{label:tr('agent-sub-agents.open'),icon:'contact' as UiIconName,run:()=>onOpenAgent(a.id)}]:[]),{label:tr('agent-sub-agents.makeAFullAgent'),icon:'user-plus',run:()=>void makeFull(a)},'sep',{label:tr('agent-sub-agents.removeSubAgent'),icon:'trash',danger:true,run:()=>setRemoving(a)}];
@@ -67,17 +67,17 @@ export function AgentSubAgents({client,agentId,agents,onDone,onOpenAgent}:{clien
   <div className="ag-head-row"><h3>{tr('agent-sub-agents.subAgents')}</h3><button type="button" className="primary ag-main-button" disabled={!me} onClick={()=>setAdding(true)}><UiIcon name="plus" size={14}/>{tr('agent-sub-agents.addSubAgent')}</button></div>
   <h4>{tr('agent-sub-agents.itsHelpers')}</h4>
   {subs.length?<div className="sa-helpers">{subs.map(a=><div key={a.id} className="sa-helper" onContextMenu={e=>{e.preventDefault();menu.at(e,items(a));}}>
-    <Avatar agentId={a.id} name={a.name??'?'} size={32}/><span className="sa-helper-text"><b><bdi>{a.name??tr('agent-sub-agents.helper')}</bdi></b><small>{[a.description?.split('\n')[0]?.slice(0,80),a.provider==='ollama'?'on this computer':a.model].filter(Boolean).join(' · ')}</small></span>
+    <Avatar agentId={a.id} name={a.name??'?'} size={32}/><span className="sa-helper-text"><b><bdi>{a.name??tr('agent-sub-agents.helper')}</bdi></b><small>{[a.description?.split('\n')[0]?.slice(0,80),a.provider==='ollama'?tr('agent-sub-agents.onThisComputer'):a.model].filter(Boolean).join(' · ')}</small></span>
     <span className="sa-state">{work?.some(w=>w.agentId===a.id&&w.status==='running')?tr('agent-sub-agents.working'):tr('agent-sub-agents.ready')}</span>
-    <IconButton icon="more" label={tr('agent-sub-agents.moreFor', { value: String(a.name??'this helper') })} onClick={e=>menu.at(e,items(a))}/>
+    <IconButton icon="more" label={tr('agent-sub-agents.moreFor', { value: String(a.name??tr('agent-sub-agents.thisHelper')) })} onClick={e=>menu.at(e,items(a))}/>
    </div>)}</div>:<p className="ag-muted">{tr('agent-sub-agents.noHelpersYetAHelper')} {me?.name??tr('agent-sub-agents.thisAgent2')}{tr('agent-sub-agents.andNeverGetsMoreThan')}</p>}
-  {teamOff&&<p className="sa-note"><UiIcon name="info" size={14}/><span>{me?.name??tr('agent-sub-agents.thisAgent')} {tr('agent-sub-agents.cannotGiveWorkYet')}{serverOff('team_delegate')?tr('agent-sub-agents.thisComputerDoesNotLet'):''}</span>{!serverOff('team_delegate')&&<button type="button" disabled={busy} onClick={()=>void switchTools(TEAM,true,'Giving work')}>{tr('agent-sub-agents.letItGiveWork')}</button>}</p>}
+  {teamOff&&<p className="sa-note"><UiIcon name="info" size={14}/><span>{me?.name??tr('agent-sub-agents.thisAgent')} {tr('agent-sub-agents.cannotGiveWorkYet')}{serverOff('team_delegate')?tr('agent-sub-agents.thisComputerDoesNotLet'):''}</span>{!serverOff('team_delegate')&&<button type="button" disabled={busy} onClick={()=>void switchTools(TEAM,true,tr('agent-sub-agents.givingWork'))}>{tr('agent-sub-agents.letItGiveWork')}</button>}</p>}
   <label className="sa-quick"><span className="sa-quick-icon"><UiIcon name="pulse" size={15}/></span><span className="sa-helper-text"><b>{tr('agent-sub-agents.quickHelper')}</b><small>{tr('agent-sub-agents.forLightWorkLookUp')}</small></span>
-   <input type="checkbox" role="switch" aria-label={tr('agent-sub-agents.allowAQuickHelper')} checked={!!grants&&has(QUICK)} disabled={!grants||busy} onChange={e=>void switchTools(QUICK,e.target.checked,'Quick helper')}/></label>
+   <input type="checkbox" role="switch" aria-label={tr('agent-sub-agents.allowAQuickHelper')} checked={!!grants&&has(QUICK)} disabled={!grants||busy} onChange={e=>void switchTools(QUICK,e.target.checked,tr('agent-sub-agents.quickHelper'))}/></label>
   {grants===null&&<p className="ag-muted" role="status">{tr('agent-sub-agents.whatItMayUseCould')} <button type="button" className="link-button" onClick={()=>void loadGrants()}>{tr('agent-sub-agents.tryAgain')}</button></p>}
   <h4>{tr('agent-sub-agents.workGivenToSubAgents')}</h4>
-  {work===undefined?<p className="ag-muted" role="status">{tr('agent-sub-agents.readingTheWork')}</p>:work===null?<p className="ag-muted" role="status">{tr('agent-sub-agents.theWorkCouldNotBe')} <button type="button" className="link-button" onClick={()=>void loadWork()}>{tr('agent-sub-agents.tryAgain')}</button></p>:!work.length?<p className="ag-muted">{tr('agent-sub-agents.nothingYetWhen')} {me?.name??'it'} {tr('agent-sub-agents.givesAHelperWorkIt')}</p>:
-   <div className="sa-work" role="listbox" aria-label={tr('agent-sub-agents.workGivenToSubAgents')}>{work.map(w=>{const st=STATE[w.status],who=w.kind==='quick'?'Quick helper':n.agents.find(a=>a.id===w.agentId)?.name??'A helper';
+  {work===undefined?<p className="ag-muted" role="status">{tr('agent-sub-agents.readingTheWork')}</p>:work===null?<p className="ag-muted" role="status">{tr('agent-sub-agents.theWorkCouldNotBe')} <button type="button" className="link-button" onClick={()=>void loadWork()}>{tr('agent-sub-agents.tryAgain')}</button></p>:!work.length?<p className="ag-muted">{tr('agent-sub-agents.nothingYetWhen')} {me?.name??tr('agent-sub-agents.itLower')} {tr('agent-sub-agents.givesAHelperWorkIt')}</p>:
+   <div className="sa-work" role="listbox" aria-label={tr('agent-sub-agents.workGivenToSubAgents')}>{work.map(w=>{const st=STATE[w.status],who=w.kind==='quick'?tr('agent-sub-agents.quickHelper'):n.agents.find(a=>a.id===w.agentId)?.name??tr('agent-sub-agents.aHelper');
     return <button type="button" role="option" key={w.id} aria-selected={picked===w.id} className="sa-work-row" onClick={()=>setPicked(picked===w.id?null:w.id)}>
      <span className={`sa-dot ${st.tone}`}><UiIcon name={st.icon} size={12}/></span>
      <span className="sa-helper-text"><span>{w.summary??(w.status==='waiting'?tr('agent-sub-agents.waitsForYouToAllow'):w.status==='running'?tr('agent-sub-agents.workingOnIt'):tr('agent-sub-agents.noAnswerText'))}</span><small>{who}{w.createdAt?` · ${when(w.createdAt)}`:''}</small></span>
@@ -111,7 +111,7 @@ export function AddSubAgentSheet({client,agents,parent,onClose,onAdded}:{client:
   const r=await agents.addSubAgent(parent.id,{startsAs,tools,...(name.trim()?{name:name.trim()}:{}),...(startsAs==='specialty'?{specialtyId:specialty}:{}),...(startsAs==='empty'&&description.trim()?{description:description.trim()}:{})});
   setBusy(false);if(r.ok&&r.id)onAdded(r.id,r.notice);else setProblem(r.notice);
  }
- const starts:{key:'copy'|'specialty'|'empty';title:string;text:string;icon:UiIconName}[]=[{key:'copy',title:tr('agent-sub-agents.copyOfIt'),text:'Same job and personality',icon:'copy'},{key:'specialty',title:tr('agent-sub-agents.aSpecialty'),text:'One from Library',icon:'layers'},{key:'empty',title:tr('agent-sub-agents.empty'),text:'Write its job yourself',icon:'file'}];
+ const starts:{key:'copy'|'specialty'|'empty';title:string;text:string;icon:UiIconName}[]=[{key:'copy',title:tr('agent-sub-agents.copyOfIt'),text:tr('agent-sub-agents.sameJobAndPersonality'),icon:'copy'},{key:'specialty',title:tr('agent-sub-agents.aSpecialty'),text:tr('agent-sub-agents.oneFromLibrary'),icon:'layers'},{key:'empty',title:tr('agent-sub-agents.empty'),text:tr('agent-sub-agents.writeItsJobYourself'),icon:'file'}];
  return <Sheet title={tr('agent-sub-agents.aHelperFor', { value: String(parent.name??'this agent') })} onClose={onClose} actions={<><button type="button" onClick={onClose}>{tr('agent-sub-agents.cancel')}</button><button type="button" className="primary" disabled={!ready} onClick={()=>void add()}>{busy?tr('agent-sub-agents.adding'):tr('agent-sub-agents.addSubAgent')}</button></>}>
   <div className="sa-sheet">
    <label className="ag-field">{tr('agent-sub-agents.name')}<input value={name} maxLength={60} placeholder={tr('agent-sub-agents.girruPicksANewName')} onChange={e=>setName(e.target.value)}/></label>

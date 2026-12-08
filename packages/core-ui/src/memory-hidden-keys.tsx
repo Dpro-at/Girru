@@ -76,7 +76,7 @@ export class HiddenKeysController {
       const r = await this.client.request({ method: 'POST', path: '/api/memory/scopes/hidden-keys/answer', body: { answer, drawer } });
       if (r.status !== 200) { this.publish({ busy: false }); return false; }
       const moved = (r.body as { moved: number }).moved;
-      this.publish({ busy: false, drawers: this.state.drawers.filter(d => d.drawer !== drawer), done: answer === 'move' ? `Moved ${moved} to Connections › Saved keys. Agents may use them only with your approval.` : 'Kept hidden here.' });
+      this.publish({ busy: false, drawers: this.state.drawers.filter(d => d.drawer !== drawer), done: answer === 'move' ? tr('memory.hiddenKeysMovedToSavedKeys', { count: moved }) : tr('memory.keptHiddenHere') });
       return true;
     } catch { this.publish({ busy: false }); return false; }
   }
@@ -99,7 +99,7 @@ export function HiddenKeysQuestion({ c, onConnections, nameOf }: { c: HiddenKeys
   useEffect(() => { void c.load(); }, [c]);
   if (!s.drawers.length) return s.done ? <p className="dk-inline-ok" role="status">{s.done}</p> : null;
   const q = s.drawers[0];
-  const where = q.drawer === 'memory' ? 'your memories' : nameOf?.(q.drawer) ?? (q.drawer.startsWith('project:') ? drawerName(q.drawer).replace(/^Projects? · /, '') : drawerName(q.drawer));
+  const where = q.drawer === 'memory' ? tr('memory.yourMemories') : nameOf?.(q.drawer) ?? (q.drawer.startsWith('project:') ? drawerName(q.drawer).replace(/^Projects? · /, '') : drawerName(q.drawer));
   return <article className="dk-question" aria-label={tr('memory.hiddenKeys')}>
     <h3><UiIcon name="lock" size={15}/>{q.count} {q.count === 1 ? tr('memory.keyOrLoginWas') : tr('memory.keysAndLoginsWere')} {trn('memory.hiddenIn', { where: where })}</h3>
     <p>{tr('memory.foundIn')} {q.memories || q.count} {(q.memories || q.count) === 1 ? 'memory' : 'memories'}{trn('memory.theyAreNoLongerShown', { kindsLine: kindsLine(q.kinds) })}</p>

@@ -20,7 +20,7 @@ import { tr, trn } from './i18n';
 const GIB = 1024 ** 3;
 /** "1 GB", "3.5 GB", "32 GB". */
 export const gb = (bytes: number) => { const v = bytes / GIB; return `${v >= 10 || Number.isInteger(Math.round(v * 10) / 10) ? Math.round(v) : (Math.round(v * 10) / 10).toFixed(1)} GB`; };
-const mode = (m: HelperRam['mode']) => (m === 'auto' ? 'Automatic' : m === 'light' ? 'Light' : 'Custom');
+const mode = (m: HelperRam['mode']) => (m === 'auto' ? tr('memory-helper-place.modeAutomatic') : m === 'light' ? tr('memory-helper-place.modeLight') : tr('memory-helper-place.modeCustom'));
 
 /** The RAM line: what the models use now, of the computer's RAM, and the limit (a mark on the bar). */
 export function RamLine({ ram, onChange }: { ram: HelperRam; onChange?: () => void }) {
@@ -55,19 +55,19 @@ export function NightBar({ settings, last, now = new Date() }: { settings: Night
   </div>;
 }
 
-const STEP: Record<NightStep, string> = { read: 'reading the files that changed', summaries: 'writing the summaries', tidy: 'tidying' };
+const STEP: Record<NightStep, string> = { read: 'memory-helper-place.stepReadingTheFilesThatChanged', summaries: 'memory-helper-place.stepWritingTheSummaries', tidy: 'memory-helper-place.stepTidying' };
 /** One sentence about last night (or now). */
 export function lastNightSentence(last: NightReport | null, ran = false): string {
   // MEM-LIVE-02: a run that found nothing new keeps no report; its list above already says so.
-  if (!last) return ran ? '' : 'It has not run yet. Tonight it starts on its own.';
-  if (last.stopped === 'low_ram') return 'Last night it waited: the computer had too little free RAM.';
-  const parts = [`read ${last.files} ${last.files === 1 ? 'file' : 'files'}`, `wrote ${last.summaries.length} ${last.summaries.length === 1 ? 'summary' : 'summaries'}`];
-  return `Last night it ${parts.join(', ')}${last.stopped === 'done' ? '' : ' and stopped early; it goes on the next night'}.`;
+  if (!last) return ran ? '' : tr('memory-helper-place.itHasNotRunYetTonight');
+  if (last.stopped === 'low_ram') return tr('memory-helper-place.lastNightItWaitedLowRam');
+  const files = tr('memory-helper-place.readFiles', { count: last.files }), summaries = tr('memory-helper-place.wroteSummaries', { count: last.summaries.length });
+  return last.stopped === 'done' ? tr('memory-helper-place.lastNightIt', { files, summaries }) : tr('memory-helper-place.lastNightItStoppedEarly', { files, summaries });
 }
 
 // ---- MEM-LIVE-01: what night work is doing now, and what it did ----------------------------
 
-const STEPS: ReadonlyArray<{ id: NightStep; name: string }> = [{ id: 'read', name: 'Read files' }, { id: 'summaries', name: 'Write summaries' }, { id: 'tidy', name: 'Tidy' }];
+const STEPS: ReadonlyArray<{ id: NightStep; name: string }> = [{ id: 'read', get name() { return tr('memory-helper-place.stepNameReadFiles'); } }, { id: 'summaries', get name() { return tr('memory-helper-place.stepNameWriteSummaries'); } }, { id: 'tidy', get name() { return tr('memory-helper-place.stepNameTidy'); } }];
 const EVENT_ICON: Record<NightEvent['kind'], UiIconName> = { start: 'play', read: 'file', idea: 'bulb', summary: 'note', tidy: 'eraser', done: 'check', stopped: 'pause' };
 const hhmm = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
 
@@ -101,7 +101,7 @@ export function NightEventList({ events, projectName, onOpenNeeds, onOpenIdea, i
 
 /** While it runs: the file it is on. */
 export function NightNowLine({ now, projectName }: { now: NightNow; projectName: (slug: string) => string }) {
-  const what = now.step === 'summaries' ? 'Writing the summaries' : now.step === 'tidy' ? 'Tidying' : now.file ? <>{trn('memory-helper-place.reading', { b: <b>{now.file}</b> })}</> : 'Looking for new and changed files';
+  const what = now.step === 'summaries' ? tr('memory-helper-place.writingTheSummaries') : now.step === 'tidy' ? tr('memory-helper-place.tidying') : now.file ? <>{trn('memory-helper-place.reading', { b: <b>{now.file}</b> })}</> : tr('memory-helper-place.lookingForNewAndChangedFiles');
   return <div className="night-now" role="status">
     <UiIcon name={now.step === 'summaries' ? 'note' : now.step === 'tidy' ? 'eraser' : 'file'} size={15}/>
     <span className="night-now-text">{what}{now.project && now.step === 'read' ? <span className="fine-print"> · {projectName(now.project)}</span> : null}</span>
@@ -123,20 +123,20 @@ export function nightCardState(ns: { running: boolean; waiting?: unknown; settin
 const lower = (t: string) => t.replace(/^Done:\s*/, '').replace(/^./, ch => ch.toLowerCase());
 /** The one sentence under the card's title. */
 export function nightCardLine(st: NightCardState, ns: { now: NightNow | null; settings: NightSettings | null; last: NightReport | null; events: NightEvent[] }): string {
-  const next = ns.settings?.enabled ? ` · next run tonight at ${ns.settings.from}` : '';
+  const next = ns.settings?.enabled ? tr('memory-helper-place.nextRunTonightAt', { time: ns.settings.from }) : '';
   if (st === 'working') {
     const start = ns.events[ns.events.length - 1];
-    const how = start?.kind === 'start' ? ` · started ${hhmm(start.at)}${/Run now/.test(start.text) ? ' with Run now' : ''}` : '';
-    return `${ns.now?.step ? STEP[ns.now.step].replace(/^./, ch => ch.toUpperCase()) : 'Getting ready'}${how}`;
+    const how = start?.kind === 'start' ? (/Run now/.test(start.text) ? tr('memory-helper-place.startedAtWithRunNow', { time: hhmm(start.at) }) : tr('memory-helper-place.startedAt', { time: hhmm(start.at) })) : '';
+    return `${ns.now?.step ? tr(STEP[ns.now.step]) : tr('memory-helper-place.gettingReady')}${how}`;
   }
-  if (st === 'waiting') return 'It is time to work, but this computer has little free RAM. It starts by itself when RAM frees up.';
-  if (st === 'off') return 'It does not read your files at night. Search still works.';
-  if (st === 'first') return 'Tonight it reads your project files and writes a short summary of each. You can start it now too.';
+  if (st === 'waiting') return tr('memory-helper-place.itIsTimeToWorkLowRam');
+  if (st === 'off') return tr('memory-helper-place.itDoesNotReadYourFilesAtNight');
+  if (st === 'first') return tr('memory-helper-place.tonightItReadsYourProjectFiles');
   const top = ns.events[0];
-  if (top && (top.kind === 'done' || top.kind === 'stopped')) return `Last run ${hhmm(top.at)}: ${lower(top.text)}${next}`;
+  if (top && (top.kind === 'done' || top.kind === 'stopped')) return `${tr('memory-helper-place.lastRunText', { time: hhmm(top.at), text: lower(top.text) })}${next}`;
   const l = ns.last;
-  if (l) return `Last run ${hhmm(l.endedAt)}: read ${l.files} ${l.files === 1 ? 'file' : 'files'}, wrote ${l.summaries.length} ${l.summaries.length === 1 ? 'summary' : 'summaries'}${next}`;
-  return `Resting${next}`;
+  if (l) return `${tr('memory-helper-place.lastRunReadWrote', { time: hhmm(l.endedAt), files: tr('memory-helper-place.readFiles', { count: l.files }), summaries: tr('memory-helper-place.wroteSummaries', { count: l.summaries.length }) })}${next}`;
+  return `${tr('memory-helper-place.resting')}${next}`;
 }
 const CARD: Record<NightCardState, { title: string; icon: UiIconName }> = {
   working: { get title() { return tr('memory-helper-place.workingNow'); }, icon: 'file' }, waiting: { get title() { return tr('memory-helper-place.waiting'); }, icon: 'hourglass' }, off: { get title() { return tr('memory-helper-place.nightWorkIsOff'); }, icon: 'moon' },
@@ -226,16 +226,16 @@ export function MemoryHelperSettingsPane({ client, night: given }: { client: Req
   return <div className="mem-settings-body helper-settings">
     <div className="settings-row helper-settings-row"><span><b>{tr('memory-helper-place.ramLimit')}</b><span className="fine-print">{trn('memory-helper-place.girruNeverLoadsAModel', { gb: gb(ram.lowFreeBytes) })}</span></span>
       <div className="helper-choices" role="radiogroup" aria-label={tr('memory-helper-place.ramLimit')}>
-        {choice('auto', 'Automatic', `Up to ${gb(Math.floor(ram.totalBytes / 4))} of RAM, a quarter of this computer’s ${gb(ram.totalBytes)} RAM`)}
-        {choice('light', 'Light', 'About 1 GB of RAM: search only, the night writer stays off')}
-        {choice('custom', 'Custom', 'You choose the most RAM it may use')}
+        {choice('auto', tr('memory-helper-place.modeAutomatic'), tr('memory-helper-place.automaticUpToAQuarter', { quarter: gb(Math.floor(ram.totalBytes / 4)), total: gb(ram.totalBytes) }))}
+        {choice('light', tr('memory-helper-place.modeLight'), tr('memory-helper-place.lightAbout1GbSearchOnly'))}
+        {choice('custom', tr('memory-helper-place.modeCustom'), tr('memory-helper-place.customYouChooseTheMostRam'))}
         {set.ram.mode === 'custom' && <label className="helper-custom"><input type="range" min={1} max={totalGb} step={1} value={custom ?? set.ram.customGb ?? 1} disabled={st.busy} aria-label={tr('memory-helper-place.mostRamItMayUse')}
           onChange={e => setCustom(Number(e.target.value))} onPointerUp={() => { if (custom && custom !== set.ram.customGb) void save({ ram: { mode: 'custom', customGb: custom } }); }}
           onKeyUp={() => { if (custom && custom !== set.ram.customGb) void save({ ram: { mode: 'custom', customGb: custom } }); }}/><b>{custom ?? set.ram.customGb} GB</b></label>}
       </div></div>
     {st.status && <div className="settings-row helper-settings-row"><span><b>{tr('memory-helper-place.search')}</b><span className="fine-print">{tr('memory-helper-place.findsMemoriesByMeaningAsk')}</span></span>
       <div><p className="fine-print"><b>{stepWord(st.status, st.needsYou).word}</b> · {st.status.model}{st.status.sizeBytes ? tr('memory-helper-place.mbOnce', { round: String(Math.round(st.status.sizeBytes / 1024 ** 2)) }) : ''} {tr('memory-helper-place.onThisComputerOnlyWorks')}
-        {st.status.phase === 'downloading' ? ` · ${timeLeft(st.status, st.rate) ?? 'working out the time left'}` : ''}</p>
+        {st.status.phase === 'downloading' ? ` · ${timeLeft(st.status, st.rate) ?? tr('memory-helper-place.workingOutTheTimeLeft')}` : ''}</p>
         {st.status.phase === 'fallback' && <button type="button" disabled={st.busy} onClick={() => void c.retry()}>{tr('memory-helper-place.tryAgain')}</button>}</div></div>}
     <div className="settings-row helper-settings-row"><span><b>{tr('memory-helper-place.rightNow')}</b></span><div><RamLine ram={ram}/>{ram.availableBytes !== null && <p className="fine-print">{trn('memory-helper-place.freeRamNow', { b: <b>{gb(ram.availableBytes)}</b> })}</p>}</div></div>
     <div className="settings-row helper-settings-row"><span><b>{tr('memory-helper-place.nightWriter')}</b><span className="fine-print">{tr('memory-helper-place.aSmallLocalModelFor')}</span></span>

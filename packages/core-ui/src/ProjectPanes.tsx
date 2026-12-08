@@ -43,7 +43,7 @@ export function ChangesPane({ panes, client, folder }: { panes: PanesController;
       {data?.branch && <span className="pane-branch" dir="ltr" title={tr('project.filesChanged', { count: data.changes.length })}><UiIcon name="branch" size={13}/>{data.branch}</span>}
       {data && total && data.changes.length > 0 && <span className="pane-sum"><span className="plus">+{total[0]}</span> <span className="minus">−{total[1]}</span></span>}
       {data && data.changes.length > 0 && <span className="dk-segmented diff-switch" role="radiogroup" aria-label={tr('project.diffView')} title={narrow && s.diffView === 'split' ? tr('project.sideBySideNeedsA') : undefined}>
-        {([['unified', 'One column'], ['split', 'Side by side']] as const).map(([v, t]) => <button type="button" key={v} role="radio" aria-checked={s.diffView === v} aria-pressed={s.diffView === v} onClick={() => panes.setDiffView(v)}>{t}</button>)}
+        {([['unified', 'project.oneColumn'], ['split', 'project.sideBySide']] as const).map(([v, t]) => <button type="button" key={v} role="radio" aria-checked={s.diffView === v} aria-pressed={s.diffView === v} onClick={() => panes.setDiffView(v)}>{tr(t)}</button>)}
       </span>}
       <button type="button" className="row-tool pane-refresh" aria-label={tr('project.reloadChanges')} title={tr('project.reload')} onClick={() => void panes.loadChanges()}><UiIcon name="refresh" size={12}/></button>
     </div>
@@ -183,7 +183,7 @@ function FileViewer({ panes, file, view, onOpenCode }: { panes: PanesController;
   useEffect(() => { if (!changes) void panes.loadChanges(); }, [changes]);
   const tracked = !(changes?.phase === 'ready' && changes.data.notGit);
   const modes: FileMode[] = (media || kind === 'office' ? ['preview'] : kind === 'pdf' ? ['pages'] : kind === 'text' ? ['source', 'changes'] : ['preview', 'source', 'changes']).filter((m): m is FileMode => tracked || m !== 'changes') as FileMode[];
-  const label: Record<FileMode, string> = { preview: 'Preview', source: 'Source', changes: 'Changes', pages: 'Pages' };
+  const label: Record<FileMode, string> = { preview: tr('project.modePreview'), source: tr('project.modeSource'), changes: tr('project.modeChanges'), pages: tr('project.modePages') };
   const copy = () => { const t = text ?? (pages ? pages.map(p => p.text).join('\n\n') : ''); if (!t || !navigator.clipboard) return; void navigator.clipboard.writeText(t).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => undefined); };
   const outline = kind === 'md' && text && mode === 'preview' ? outlineOf(text) : [];
   return <div className="pane file-viewer" aria-label={tr('project.file')} data-kind={kind} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); panes.closeFile(); } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f' && mode === 'source') { e.preventDefault(); search.current?.focus(); } }}>
@@ -222,4 +222,4 @@ function FileViewer({ panes, file, view, onOpenCode }: { panes: PanesController;
           {(f.data.truncated || text.split('\n').length > 10000) && <p className="pane-empty">{tr('project.previewLimitedTo512Kb')}</p>}</div></div>}
   </div>;
 }
-const pdfWhy = (r: string) => r === 'encrypted' ? 'This PDF is locked with a password.' : r === 'no_text' ? 'This PDF has no text Girru can read (a scan).' : r === 'too_large' ? 'This PDF is too large to show.' : r === 'hidden' ? 'Hidden: this file may hold secrets.' : 'This PDF cannot be shown.';
+const pdfWhy = (r: string) => r === 'encrypted' ? tr('project.pdfLockedWithAPassword') : r === 'no_text' ? tr('project.pdfHasNoText') : r === 'too_large' ? tr('project.pdfTooLarge') : r === 'hidden' ? tr('project.pdfHiddenMayHoldSecrets') : tr('project.pdfCannotBeShown');

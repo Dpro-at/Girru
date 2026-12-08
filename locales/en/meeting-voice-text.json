@@ -1,0 +1,9 @@
+{
+  "micStopped": "The microphone stopped. Check its permission and unmute to try again.",
+  "noMic": "No microphone is connected. Connect a microphone, then try again. You can still type and hear replies.",
+  "micDenied": "Microphone access was cancelled or denied. Allow access, then unmute to try again.",
+  "tooLong": "The spoken turn was too long. Unmute and try a shorter turn.",
+  "notTranscribed": "Speech could not be transcribed. Unmute to try again; no message was sent.",
+  "noSpeech": "No speech was recognized. Try speaking again.",
+  "notSent": "The spoken turn could not be sent."
+}

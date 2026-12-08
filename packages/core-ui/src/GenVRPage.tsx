@@ -23,8 +23,8 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,request}:{client
  const createSpec=useRef<CreateSpec|undefined>(undefined),openingLab=useRef(false),placing=useRef<string|undefined>(undefined);
  const frame=useRef<HTMLIFrameElement>(null),revisions=useRef(new Map<string,number>()),opening=useRef<string | undefined>(undefined);
  const selection=useRef<SpaceAgent[]|undefined>(undefined);
- const [mcp,setMcp]=useState('Preparing local MCP…');
- useEffect(()=>{if(!active)return;if(client.getSnapshot().user?.role!=='owner'){setMcp('Local MCP setup is managed by the workspace owner.');return;}let disposed=false;void client.request({method:'POST',path:'/api/genvr/mcp/bootstrap',body:{}} as never).then(result=>{if(disposed)return;const state=(result.body as {status?:string})?.status;setMcp(result.status!==200?'Local MCP could not be prepared.':state==='ready'?'Local MCP ready · choose tools for each agent in its MCP tab.':state==='blocked'?'Local MCP configured · blocked by the server execution policy or working-folder configuration.':state==='disabled'?'Local MCP disabled · enable it in Settings → MCP when needed.':state==='conflict'?'Local MCP needs review in Settings → MCP.':'Local MCP package unavailable in this build.');}).catch(()=>{if(!disposed)setMcp('Local MCP could not be prepared.');});return()=>{disposed=true;};},[client,active]);
+ const [mcp,setMcp]=useState(tr('genvr.mcpPreparing'));
+ useEffect(()=>{if(!active)return;if(client.getSnapshot().user?.role!=='owner'){setMcp(tr('genvr.mcpManagedByOwner'));return;}let disposed=false;void client.request({method:'POST',path:'/api/genvr/mcp/bootstrap',body:{}} as never).then(result=>{if(disposed)return;const state=(result.body as {status?:string})?.status;setMcp(result.status!==200?tr('genvr.mcpCouldNotBePrepared'):state==='ready'?tr('genvr.mcpReady'):state==='blocked'?tr('genvr.mcpBlocked'):state==='disabled'?tr('genvr.mcpDisabled'):state==='conflict'?tr('genvr.mcpNeedsReview'):tr('genvr.mcpUnavailable'));}).catch(()=>{if(!disposed)setMcp(tr('genvr.mcpCouldNotBePrepared'));});return()=>{disposed=true;};},[client,active]);
  const [channel,setChannel]=useState(''),[phase,setPhase]=useState('idle'),[notice,setNotice]=useState(''),[stuck,setStuck]=useState(false);
  const leaveTo=useRef<GenVRPlace|null>(null);
  const [projects,setProjects]=useState<Project[]>([]),[listing,setListing]=useState('loading'),[query,setQuery]=useState(''),[retry,setRetry]=useState(0);
@@ -49,7 +49,7 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,request}:{client
  async function chooseAgent(id:string){
   const world=place.current;const agentId=id||agents.find(a=>a.primary)?.id;if(!world||!agentId)return;
   try{const r=await client.request({method:'PUT',path:`/api/genvr/worlds/${world.projectId}/agent`,body:{agentId}} as never);const next=(r.body as {answerer?:Answerer})?.answerer;if(r.status!==200||!next)throw Error();shown.current.answerer=next.id;setAnswerer(next);showChat({folder,answerer:next});setChatNote('');}
-  catch{setChatNote('Could not change who answers. Try again.');}
+  catch{setChatNote(tr('genvr.couldNotChangeWhoAnswers'));}
  }
  const conversationRef=useRef(''),onOpenChatRef=useRef(onOpenChat),folderPathRef=useRef(''),chatRuns=useRef(new Map<string,AbortController>());conversationRef.current=conversation;onOpenChatRef.current=onOpenChat;folderPathRef.current=folderPath;
  const [published,setPublished]=useState<Publication[]>([]);
@@ -68,31 +68,31 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,request}:{client
     let history:{role:'user'|'assistant';text:string}[]=[];try{const h=await client.request({method:'GET',path:`/api/genvr/worlds/${world.projectId}/history`} as never);if(h.status===200)history=(h.body as {messages:{role:'user'|'assistant';text:string}[]}).messages;}catch{/* the chat starts empty */}
     if(disposed)return;showChat({folder:b.folder,answerer:b.answerer??null,history});
     try{const [saved,roster]=await Promise.all([client.request({method:'GET',path:`${GENVR_PATH}/${world.projectId}`} as never),client.request({method:'GET',path:GENVR_AGENTS} as never)]);if(!disposed&&saved.status===200&&roster.status===200){const names=new Map((roster.body as {agents:{id:string;name:string}[]}).agents.map(a=>[a.id,a.name]));const members=(saved.body as {agents:{id:string}[]}).agents.map(a=>({id:a.id,name:names.get(a.id)??a.id}));setTeam(members);if(members.length)showChat({folder:b.folder,answerer:b.answerer??null,team:members.map(a=>a.name)});}}catch{/* the list stays empty */}}
-   catch{if(!disposed){opened.current='';setChatNote('This world’s folder could not be prepared. The chat still works without it.');}}
+   catch{if(!disposed){opened.current='';setChatNote(tr('genvr.worldFolderNotPrepared'));}}
   };
   const refreshHistory=async()=>{const w=place.current;if(!w||disposed)return;try{const h=await client.request({method:'GET',path:`/api/genvr/worlds/${w.projectId}/history`} as never);if(!disposed&&h.status===200)showChat({folder:shown.current.folder,answerer:null,history:(h.body as {messages:{role:'user'|'assistant';text:string}[]}).messages});}catch{/* the panel keeps what it shows */}};
   const chatRun=async(id:string,text:string)=>{
    const conversation=conversationRef.current,stop=new AbortController();chatRuns.current.set(id,stop);
    const end=(ok:boolean,error?:string)=>{chatRuns.current.delete(id);send({operation:'chat-end',id,ok,...(error?{error}:{})});if(ok)void refreshHistory();};
-   if(!conversation||!owner){end(false,'Open the place once more; its chat is not ready.');return;}
+   if(!conversation||!owner){end(false,tr('genvr.openThePlaceOnceMore'));return;}
    const runId=`run-genvr-${crypto.randomUUID()}`;
    try{
     const r=await client.request({method:'POST',path:`/api/chat/conversations/${conversation}/runs`,body:{runId,message:text,...(shown.current.answerer?{agentId:shown.current.answerer}:{})}} as never,stop.signal);
-    if(r.status===409){end(false,'The agent is still answering in this chat. Wait for it, then send again.');return;}
-    if(r.status!==202&&r.status!==200){end(false,'Girru could not start the reply. Try again.');return;}
+    if(r.status===409){end(false,tr('genvr.agentStillAnswering'));return;}
+    if(r.status!==202&&r.status!==200){end(false,tr('genvr.couldNotStartTheReply'));return;}
     if((r.body as {completed?:boolean})?.completed===true){end(true);return;}
     let after=0,ended=false,failed='';
     for(let tries=0;!ended&&!stop.signal.aborted&&tries<200;tries++){
      const res=await client.runEvents(runId,after,e=>{
       if(e.type==='text')send({operation:'chat-delta',id,delta:e.content});
-      else if(e.type==='tool_result')for(const t of e.results)send({operation:'chat-tool',id,name:t.name.replace(/^mcp__[^_]+__/,''),ok:!t.isError&&!t.approvalId,result:t.approvalId?'Waiting for your OK in Girru Chat (Open in Chat).':t.output.slice(0,600)});
-      else if(e.type==='end'&&e.status!=='complete')failed=e.status==='stopped'?'Stopped.':'The agent could not answer. Open in Chat shows why.';
+      else if(e.type==='tool_result')for(const t of e.results)send({operation:'chat-tool',id,name:t.name.replace(/^mcp__[^_]+__/,''),ok:!t.isError&&!t.approvalId,result:t.approvalId?tr('genvr.waitingForYourOk'):t.output.slice(0,600)});
+      else if(e.type==='end'&&e.status!=='complete')failed=e.status==='stopped'?tr('genvr.stoppedDot'):tr('genvr.agentCouldNotAnswer');
      },stop.signal);
      after=res.last;ended=res.ended;
     }
     if(stop.signal.aborted)return;
     end(!failed,failed||undefined);
-   }catch{if(!stop.signal.aborted)end(false,'Girru could not reach the agent. Try again.');}
+   }catch{if(!stop.signal.aborted)end(false,tr('genvr.couldNotReachTheAgent'));}
   };
   const receive=async(event:MessageEvent)=>{
    if(disposed||event.source!==frame.current?.contentWindow||event.origin!==window.location.origin||event.data?.type!=='dpro-genvr'||event.data.channel!==channel)return;
@@ -179,8 +179,8 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,request}:{client
  const drop=()=>{const to=leaveTo.current;leaveTo.current=null;setStuck(false);setNotice('');setChannel('');setPhase('idle');setGenvrPlace(p=>to??(p==='lab'?'spaces':p));};
  const close=()=>{if(phase!=='ready'){drop();return;}setNotice('');setStuck(false);frame.current?.contentWindow?.postMessage({type:'dpro-genvr',channel,operation:'close'},window.location.origin);};
  const goPlace=(p:GenVRPlace)=>{setInsideId('');setCreating(false);if(channel&&p!=='lab'){leaveTo.current=p;close();return;}setGenvrPlace(p);if(p==='lab')open(lab?.id,undefined,true);};
- const studioTitle=world?.name??projects.find(p=>p.id===opening.current)?.title??createSpec.current?.title??'Studio';
- const who=owner&&world?(answerer?<WhoButton team={{id:'',name:agents.find(a=>a.primary)?.name??'Main agent'}} agents={agents} value={answerer.id} label={answerer.name} onChange={id=>void chooseAgent(id)} open={picking} setOpen={next=>{if(next)void loadAgents();setPicking(next);}}/>:<span className="fine-print">{tr('genvr.noAgentYet')}</span>):null;
+ const studioTitle=world?.name??projects.find(p=>p.id===opening.current)?.title??createSpec.current?.title??tr('genvr.studio');
+ const who=owner&&world?(answerer?<WhoButton team={{id:'',name:agents.find(a=>a.primary)?.name??tr('genvr.mainAgent')}} agents={agents} value={answerer.id} label={answerer.name} onChange={id=>void chooseAgent(id)} open={picking} setOpen={next=>{if(next)void loadAgents();setPicking(next);}}/>:<span className="fine-print">{tr('genvr.noAgentYet')}</span>):null;
  const nav=<GenVRSidebar place={genvrPlace} onPlace={goPlace} counts={{spaces:spaces.length,published:published.length}} inside={channel?null:inside} section={section} onSection={setSection} onBack={()=>setInsideId('')}/>;
  const mcpProblem=/could not|managed by/i.test(mcp);
  return <div className="genvr-page">{sidebarSlot&&active?createPortal(nav,sidebarSlot):null}

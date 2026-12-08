@@ -157,16 +157,16 @@ function NeedsList({ c, keys }: { c: MemoryReviewController; keys: (e: KeyboardE
   const [read, setRead] = useState(false);
   useEffect(() => setRead(false), [s.checked.length]);
   const visible = c.visible();
-  const filterLabel = s.groupBy === 'kind' ? (FILTERS.find(f => f[0] === s.filter)?.[1] ?? 'All') : s.group ? c.groupName(s.group) : 'All';
+  const filterLabel = s.groupBy === 'kind' ? (FILTERS.find(f => f[0] === s.filter)?.[1] ?? tr('memory-needs.all')) : s.group ? c.groupName(s.group) : tr('memory-needs.all');
   return <div className="dk-needs-list" tabIndex={-1} onKeyDown={keys}>
     <div className="dk-list-bar">
-      <label className="dk-check"><input type="checkbox" aria-label={tr('memory-needs.selectAll')} checked={visible.some(i => !isSensitive(i.summary)) && visible.every(i => isSensitive(i.summary) || s.checked.includes(i.key))} onChange={e => c.checkAll(e.target.checked)}/>{visible.length} {visible.length === 1 ? 'question' : 'questions'}</label>
+      <label className="dk-check"><input type="checkbox" aria-label={tr('memory-needs.selectAll')} checked={visible.some(i => !isSensitive(i.summary)) && visible.every(i => isSensitive(i.summary) || s.checked.includes(i.key))} onChange={e => c.checkAll(e.target.checked)}/>{tr('memory-needs.questionCount', { count: visible.length })}</label>
       <span className="dk-anchor" data-popover-anchor><button type="button" className="dk-pill" onClick={() => setShow(v => !v)}><UiIcon name="filter" size={12}/>{trn('memory-needs.show', { filterLabel: filterLabel })}</button>
         <Popover open={show} onClose={() => setShow(false)} label={tr('memory-needs.show2')} wide><div className="dk-filter">
           <h4>{tr('memory-needs.show2')}</h4>
           <div className="dk-chips">{FILTERS.map(([f, label]) => <button key={f} type="button" className="dk-chip-button" aria-pressed={s.groupBy === 'kind' && s.filter === f} onClick={() => { if (s.groupBy !== 'kind') void c.setGroupBy('kind'); c.setFilter(f); }}>{label} <span className="dk-count">{c.count(f)}</span></button>)}</div>
           <h4>{tr('memory-needs.groupBy')}</h4>
-          <div className="dk-segmented" role="group" aria-label={tr('memory-needs.groupBy')}>{([['kind', 'Type'], ['scope', 'Project'], ['department', 'Department'], ['agent', 'Agent']] as const).map(([v, l]) => <button key={v} type="button" aria-pressed={s.groupBy === v} onClick={() => void c.setGroupBy(v)}>{l}</button>)}</div>
+          <div className="dk-segmented" role="group" aria-label={tr('memory-needs.groupBy')}>{([['kind', 'memory-needs.groupType'], ['scope', 'memory-needs.groupProject'], ['department', 'memory-needs.groupDepartment'], ['agent', 'memory-needs.groupAgent']] as const).map(([v, l]) => <button key={v} type="button" aria-pressed={s.groupBy === v} onClick={() => void c.setGroupBy(v)}>{tr(l)}</button>)}</div>
           {s.groupBy !== 'kind' && <div className="dk-chips">{s.groups === null ? <span className="fine-print">{tr('memory-needs.grouping')}</span> : s.groups.map(g => <button key={g.key} type="button" className="dk-chip-button" aria-pressed={s.group === g.key} onClick={() => c.setGroup(s.group === g.key ? null : g.key)}>{c.groupName(g.key)} <span className="dk-count">{g.count}</span></button>)}</div>}
           {s.routine ? <div className="dk-ask"><p>{s.routine.count ? tr('memory-needs.acceptRoutineConflictsAndImportant', { count: String(s.routine.count), value: String(s.routine.count === 1 ? 'fact' : 'facts') }) : tr('memory-needs.noRoutineFactWaits')}</p>
             <div className="actions"><button type="button" onClick={() => c.cancelRoutine()}>{tr('memory-needs.cancel')}</button>{s.routine.count > 0 && <button type="button" className="primary" disabled={s.busy} onClick={() => void c.acceptRoutine()}>{trn('memory-needs.accept', { count: s.routine.count })}</button>}</div></div>
@@ -194,16 +194,17 @@ function NeedsList({ c, keys }: { c: MemoryReviewController; keys: (e: KeyboardE
 }
 
 const fileName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+const HUE_KEY: Record<string, readonly [string, string, string]> = { red: ['memory-needs.colourRed', 'memory-needs.colourDarkRed', 'memory-needs.colourLightRed'], orange: ['memory-needs.colourOrange', 'memory-needs.colourDarkOrange', 'memory-needs.colourLightOrange'], yellow: ['memory-needs.colourYellow', 'memory-needs.colourDarkYellow', 'memory-needs.colourLightYellow'], green: ['memory-needs.colourGreen', 'memory-needs.colourDarkGreen', 'memory-needs.colourLightGreen'], teal: ['memory-needs.colourTeal', 'memory-needs.colourDarkTeal', 'memory-needs.colourLightTeal'], blue: ['memory-needs.colourBlue', 'memory-needs.colourDarkBlue', 'memory-needs.colourLightBlue'], purple: ['memory-needs.colourPurple', 'memory-needs.colourDarkPurple', 'memory-needs.colourLightPurple'], pink: ['memory-needs.colourPink', 'memory-needs.colourDarkPink', 'memory-needs.colourLightPink'] };
 /** A plain name for a colour code ("Dark blue"), so the choice reads as words, not a code. */
 function colourName(hex: string) {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim()); if (!m) return 'Colour';
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim()); if (!m) return tr('memory-needs.colour');
   const n = parseInt(m[1], 16), [r, g, b] = [n >> 16 & 255, n >> 8 & 255, n & 255].map(v => v / 255);
   const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
   const sat = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
-  if (sat < 0.15) return l < 0.15 ? 'Black' : l > 0.9 ? 'White' : l < 0.4 ? 'Dark grey' : l > 0.7 ? 'Light grey' : 'Grey';
+  if (sat < 0.15) return l < 0.15 ? tr('memory-needs.colourBlack') : l > 0.9 ? tr('memory-needs.colourWhite') : l < 0.4 ? tr('memory-needs.colourDarkGrey') : l > 0.7 ? tr('memory-needs.colourLightGrey') : tr('memory-needs.colourGrey');
   const h = (max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60;
   const hue = h < 15 || h >= 345 ? 'red' : h < 40 ? 'orange' : h < 65 ? 'yellow' : h < 160 ? 'green' : h < 190 ? 'teal' : h < 255 ? 'blue' : h < 290 ? 'purple' : 'pink';
-  const word = l < 0.35 ? `Dark ${hue}` : l > 0.7 ? `Light ${hue}` : hue[0].toUpperCase() + hue.slice(1);
+  const word = tr(HUE_KEY[hue][l < 0.35 ? 1 : l > 0.7 ? 2 : 0]);
   return word;
 }
 /** Board M31 J4: only a real disagreement in a project's design asks (two main colours), one question each. */
@@ -223,7 +224,7 @@ function DesignQuestions({ d }: { d: MemoryDesktopController }) {
 }
 
 // ---------------------------------------------------------------- P9d chips
-const DATA_WORD: Record<PrivacyFlags['personalData'][number], string> = { email: 'e-mail', phone: 'phone', 'bank-account': 'bank account', card: 'card', address: 'address', 'id-number': 'ID number' };
+const DATA_WORD: Record<PrivacyFlags['personalData'][number], string> = { email: 'memory-needs.dataEmail', phone: 'memory-needs.dataPhone', 'bank-account': 'memory-needs.dataBankAccount', card: 'memory-needs.dataCard', address: 'memory-needs.dataAddress', 'id-number': 'memory-needs.dataIdNumber' };
 const isFlagged = (reasons: readonly string[]) => reasons.includes(PERSONAL_DATA) || reasons.includes(SPECIAL_CATEGORY);
 /** "Keep in People › Lena", "Keep in About you". */
 function keepIn(drawerId: string, c: MemoryReviewController) {
@@ -237,6 +238,6 @@ export function PrivacyChips({ reasons, privacy }: { reasons: readonly string[];
   const data = reasons.includes(PERSONAL_DATA), sensitive = reasons.includes(SPECIAL_CATEGORY);
   return <>
     {sensitive && <span className="dk-chip dk-privacy" data-tone="sensitive"><UiIcon name="shield" size={11}/>{tr('memory-needs.sensitive')}{privacy?.sensitive.length ? ` · ${privacy.sensitive.join(', ')}` : ''}</span>}
-    {data && <span className="dk-chip dk-privacy" data-tone="data"><UiIcon name="contact" size={11}/>{tr('memory-needs.personalData')}{privacy?.personalData.length ? ` · ${privacy.personalData.map(k => DATA_WORD[k]).join(', ')}` : ''}</span>}
+    {data && <span className="dk-chip dk-privacy" data-tone="data"><UiIcon name="contact" size={11}/>{tr('memory-needs.personalData')}{privacy?.personalData.length ? ` · ${privacy.personalData.map(k => tr(DATA_WORD[k])).join(', ')}` : ''}</span>}
   </>;
 }

@@ -17,7 +17,7 @@ const iconOf=(origin:string):UiIconName=>origin==='Store app'?'store':origin==='
 /** A path with ~ for the home folder, so the line stays short. */
 export const shortPath=(file:string)=>file.replace(/^(\/Users\/[^/]+|\/home\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)(?=[/\\])/,'~');
 const dirOf=(file:string)=>file.replace(/[/\\][^/\\]*$/,'')||file;
-const words=(issue:string)=>issue==='inline_secret_requires_manual_setup'?'a secret is written inside its command':issue==='url_credentials_require_manual_setup'?'a secret is written inside its address':'it has settings Girru cannot copy safely';
+const words=(issue:string)=>issue==='inline_secret_requires_manual_setup'?tr('mcp.foundIssueSecretInCommand'):issue==='url_credentials_require_manual_setup'?tr('mcp.foundIssueSecretInAddress'):tr('mcp.foundIssueCannotCopy');
 const sourceName=(s:{origin:string;appName?:string|null})=>s.origin==='Store app'&&s.appName?s.appName:s.origin;
 
 /** Small chips that say where a connection came from (Claude, Codex, a Store app…). */
@@ -29,7 +29,7 @@ export function SourceChips({sources,max=3}:{sources:readonly {origin:string;app
 
 /** "Where it comes from" in a connection's inspector: each app and file, with Show in Finder. */
 export function WhereItComesFrom({sources}:{sources:readonly (ConnectorSource|FoundSource)[]}){
- const reveal=canRevealFolder(),finder=typeof navigator!=='undefined'&&navigator.platform.startsWith('Win')?'Show in Explorer':'Show in Finder';
+ const reveal=canRevealFolder(),finder=typeof navigator!=='undefined'&&navigator.platform.startsWith('Win')?tr('mcp.showInExplorer'):tr('mcp.showInFinder');
  return <section className="mcp-block" aria-label={tr('mcp.whereItComesFrom')}><h4>{tr('mcp.whereItComesFrom')}</h4>
   {sources.length?<ul className="mcp-where">{sources.map(s=><li key={`${s.origin}:${s.file}:${s.key}:${s.project??''}`}>
    <UiIcon name={iconOf(s.origin)} size={14}/><span className="mcp-where-text"><strong>{sourceName(s as FoundSource)}</strong>{s.file?<small dir="ltr" title={s.file}>{shortPath(s.file)}{s.key&&s.origin!=='Girru'?` · ${s.key}`:''}</small>:<small>{tr('mcp.addedByGirru')}</small>}</span>
@@ -49,8 +49,8 @@ export function useFoundMcp(client:SessionClient,active:boolean){
  return {list,phase,reload:load,fresh:list?.rows.filter(r=>r.state==='new').length??0};
 }
 
-const stateWords:Record<FoundRow['state'],string>={new:'Not added',added:'Added',manual:'Set up by hand',hidden:'Hidden'};
-const failure=(code:string)=>code==='name_conflict'?'A connection with this name already exists. Add this one by hand with another name.':code==='preview_changed'?'It changed in that app. Look again.':'That did not work. Try again.';
+const stateWords:Record<FoundRow['state'],string>={new:'mcp.foundStateNew',added:'mcp.foundStateAdded',manual:'mcp.foundStateManual',hidden:'mcp.foundStateHidden'};
+const failure=(code:string)=>code==='name_conflict'?tr('mcp.foundFailNameConflict'):code==='preview_changed'?tr('mcp.foundFailPreviewChanged'):tr('mcp.foundFailOther');
 
 /** MO2a · Found, not added: one list across every place, selected row's details beside it. */
 export function McpFoundPlace({client,found,onAdded,onOpen,onAddByHand,query=''}:{client:SessionClient;found:ReturnType<typeof useFoundMcp>;onAdded:()=>void;onOpen:(id:string)=>void;onAddByHand:()=>void;query?:string}){
@@ -88,7 +88,7 @@ export function McpFoundPlace({client,found,onAdded,onOpen,onAddByHand,query=''}
     {girru.map(g=><li key={g.name}><button type="button" className="mcp-row" aria-pressed={selected==='girru:'+g.name} onKeyDown={e=>move(e,null)} onClick={()=>setSelected('girru:'+g.name)}><span className="service-tile mcp-girru-tile" aria-hidden="true"><UiIcon name="brain" size={18}/></span><span className="mcp-row-text"><strong>{g.title}</strong><small>{trn('mcp.girruIn', { join: g.apps.join(', ') })}</small></span><small className="mcp-state" data-tone="ok"><span className="mcp-dot" aria-hidden="true"/>{tr('mcp.girruSOwn')}</small></button></li>)}
     {rows.map(r=><li key={r.key}><button type="button" className="mcp-row" aria-pressed={selected===r.key} onKeyDown={e=>move(e,r)} onClick={()=>setSelected(r.key)} onContextMenu={e=>{setSelected(r.key);at(e,actions(r));}}>
      <Tile name={r.name} size={32}/><span className="mcp-row-text"><strong>{r.name}</strong><SourceChips sources={r.sources}/></span>
-     <small className="mcp-state" data-tone={r.state==='added'?'ok':r.state==='manual'?'warn':'off'}><span className="mcp-dot" aria-hidden="true"/>{stateWords[r.state]}</small></button></li>)}
+     <small className="mcp-state" data-tone={r.state==='added'?'ok':r.state==='manual'?'warn':'off'}><span className="mcp-dot" aria-hidden="true"/>{tr(stateWords[r.state])}</small></button></li>)}
    </ul>}
    {list&&!rows.length&&!girru.length&&<div className="dk-empty"><UiIcon name="search" size={24}/><p>{q?tr('mcp.nothingFoundWithThatName'):tr('mcp.nothingNewConnectionsYouSet')}</p></div>}
   </div>

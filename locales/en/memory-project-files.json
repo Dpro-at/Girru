@@ -54,5 +54,7 @@
   "aTaskInTasksMd": "A task in tasks.md names a number Girru does not know ({number})",
   "itWasProbablyCopiedFrom": "{projectName} · {file} · it was probably copied from another project. {at}",
   "leaveIt": "Leave it",
-  "addItAsANew": "Add it as a new task"
+  "addItAsANew": "Add it as a new task",
+  "showInExplorer": "Show in Explorer",
+  "showInFinder": "Show in Finder"
 }

@@ -1,0 +1,19 @@
+{
+  "needsTextAndDrawer": "A memory needs text (1–{max} characters) and a drawer.",
+  "savedSecretsLeftOut_one": "Saved. {count} secret value was left out.",
+  "savedSecretsLeftOut_other": "Saved. {count} secret values were left out.",
+  "alreadyInMemory": "Already in memory; linked to this chat.",
+  "savedToMemory": "Saved to memory.",
+  "nothingLeft": "Nothing is left to remember once secrets are removed.",
+  "readOnlyStage": "This test server does not accept memory changes.",
+  "conversationGone": "This conversation no longer exists.",
+  "notSavedCheck": "The memory was not saved. Check the text and drawer.",
+  "maybeNotSaved": "The memory may not have been saved. The chat reads its memories again.",
+  "proposalUnreadable": "The proposal could not be read. Try again.",
+  "notSaved": "Not saved.",
+  "proposalChanged": "The proposal changed; read it again before deciding.",
+  "alreadyDecided": "Already decided.",
+  "memoryChanged": "The memory changed meanwhile; nothing was saved.",
+  "notDecided": "Not decided. Try again.",
+  "decisionMaybeNotSaved": "The decision may not have been saved. The chat reads its memories again."
+}

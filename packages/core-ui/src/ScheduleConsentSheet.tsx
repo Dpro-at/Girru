@@ -2,8 +2,8 @@ import {useEffect,useId,useMemo,useRef,useState,useSyncExternalStore} from 'reac
 import type {SessionClient} from './session';
 import {ScheduleConsentController} from './schedule-consent-controller';
 import { tr, trn } from './i18n';
-const display=(value:string)=>value.replace(/\[REDACTED:[a-z_]+\]/g,'Hidden').replace(/%5Bhidden%5D/gi,'Hidden');
-const timing=(expression:string)=>{const daily=/^(\d{1,2}) (\d{1,2}) \* \* \*$/.exec(expression);if(daily)return `Daily at ${daily[2].padStart(2,'0')}:${daily[1].padStart(2,'0')}`;const interval=/^\*\/(\d+) \* \* \* \*$/.exec(expression);return expression==='* * * * *'?'Every minute':interval?`Every ${interval[1]} minutes`:'Custom schedule';};
+const display=(value:string)=>{const hidden=tr('schedule.hidden');return value.replace(/\[REDACTED:[a-z_]+\]/g,hidden).replace(/%5Bhidden%5D/gi,hidden);};
+const timing=(expression:string)=>{const daily=/^(\d{1,2}) (\d{1,2}) \* \* \*$/.exec(expression);if(daily)return tr('schedule.dailyAt',{time:`${daily[2].padStart(2,'0')}:${daily[1].padStart(2,'0')}`});const interval=/^\*\/(\d+) \* \* \* \*$/.exec(expression);return expression==='* * * * *'?tr('schedule.everyMinute'):interval?tr('schedule.everyMinutes',{count:Number(interval[1])}):tr('schedule.customSchedule');};
 function ReviewValue({value}:{value:unknown}){
  if(value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===1&&(value as {hidden?:boolean}).hidden===true)return <span className="fine-print">{tr('schedule.hidden')}</span>;
  if(Array.isArray(value))return <ol>{value.map((child,index)=><li key={index}><ReviewValue value={child}/></li>)}</ol>;
@@ -29,7 +29,7 @@ export function ScheduleConsentSheet({client,jobId,jobName,action,onClose}:{clie
  return <dialog ref={dialog} className="verification-sheet st-sheet schedule-consent-sheet" aria-labelledby={title} onCancel={event=>{event.preventDefault();close();}}>
   <h3 id={title}>{action==='authorize'?tr('schedule.allowThisScheduleToRun'):tr('schedule.takeBackThePermission')}</h3>
   <p className="approval-verification-tool">{subject}</p>
-  <ol className="st-steps" aria-label={tr('schedule.steps')}>{(action==='authorize'?['Check','How long','Your code']:['Check','Your code']).map((label,index,list)=>{const at=['code','verifying','verified','applying','applied'].includes(state.phase)?list.length-1:0;return <li key={label} aria-current={index===at?'step':undefined} data-done={index<at||undefined}><span>{index<at?'✓':index+1}</span>{label}</li>;})}</ol>
+  <ol className="st-steps" aria-label={tr('schedule.steps')}>{(action==='authorize'?['schedule.stepCheck','schedule.stepHowLong','schedule.stepYourCode']:['schedule.stepCheck','schedule.stepYourCode']).map((label,index,list)=>{const at=['code','verifying','verified','applying','applied'].includes(state.phase)?list.length-1:0;return <li key={label} aria-current={index===at?'step':undefined} data-done={index<at||undefined}><span>{index<at?'✓':index+1}</span>{tr(label)}</li>;})}</ol>
   {review&&<div className="schedule-consent-review"><dl className="schedule-consent-facts"><dt>{tr('schedule.to')}</dt><dd><ReviewValue value={review.actionType==='api-call'?review.action.url:review.action.to}/></dd><dt>{tr('schedule.does')}</dt><dd>{review.actionType==='api-call'?tr('schedule.callsAService'):tr('schedule.sendsAMessage')}</dd><dt>{tr('schedule.when')}</dt><dd>{timing(review.cronExpression)} · {review.timeZone}</dd></dl>
    <details><summary>{tr('schedule.everythingThatWillRun')}</summary><ReviewValue value={review.action}/><p className="fine-print">{trn('schedule.schedulePattern', { cronExpression: review.cronExpression })}</p></details>{review.maskedFields.length>0&&<p className="fine-print">{tr('schedule.credentialsAndSensitiveValuesAre')}</p>}
   </div>}

@@ -28,17 +28,20 @@ import { MemoryMoveController } from './memory-move';
 import { MoveDialog } from './MemoryDialogs';
 import { tr, trn } from './i18n';
 
-const KIND_LABEL: Record<string, string> = { owner: 'About you', experience: 'Lessons', project: 'Project', task: 'Task', people: 'Person' };
-const KIND_PLURAL: Record<string, string> = { project: 'Projects', task: 'Tasks', people: 'People' };
+// Id → label key tables; the text is translated where it is shown (`label(TABLE, id)`).
+const KIND_LABEL: Record<string, string> = { owner: 'memory-views.kindAboutYou', experience: 'memory-views.kindLessons', project: 'memory-views.kindProject', task: 'memory-views.kindTask', people: 'memory-views.kindPerson' };
+const KIND_NAME: Record<string, string> = { project: 'memory-views.projectName', task: 'memory-views.taskName', people: 'memory-views.personName' };
+const KIND_PLURAL: Record<string, string> = { project: 'memory-views.kindProjects', task: 'memory-views.kindTasks', people: 'memory-views.kindPeople' };
 const KIND_HINT: Record<string, string> = {
-  owner: 'Facts and preferences about you and the company.', experience: 'What the team learned from its work.',
-  project: 'Context for one project.', task: 'Notes for one task.', people: 'What to know about one person.',
+  owner: 'memory-views.hintOwner', experience: 'memory-views.hintExperience',
+  project: 'memory-views.hintProject', task: 'memory-views.hintTask', people: 'memory-views.hintPeople',
 };
-const TYPE_LABEL: Record<MemoryType, string> = { fact: 'Fact', event: 'Event', context: 'Context', insight: 'Insight', preference: 'Preference', skill: 'Skill', relationship: 'Relationship', task: 'Task' };
+const TYPE_LABEL: Record<MemoryType, string> = { fact: 'memory-views.typeFact', event: 'memory-views.typeEvent', context: 'memory-views.typeContext', insight: 'memory-views.typeInsight', preference: 'memory-views.typePreference', skill: 'memory-views.typeSkill', relationship: 'memory-views.typeRelationship', task: 'memory-views.typeTask' };
+const label = (table: Readonly<Record<string, string>>, id: string, fallback: string = id): string => (table[id] ? tr(table[id]) : fallback);
 
 /** "About you", "Project: launch", … */
 export function drawerLabel(d: Pick<Drawer, 'kind'> & { key?: string }): string {
-  return d.key ? `${KIND_LABEL[d.kind] ?? d.kind}: ${d.key}` : KIND_LABEL[d.kind] ?? d.kind;
+  return d.key ? `${label(KIND_LABEL, d.kind)}: ${d.key}` : label(KIND_LABEL, d.kind);
 }
 
 /** Importance as five short bars (1-10 → 0-5 filled). */
@@ -51,7 +54,7 @@ function Importance({ value }: { value: number }) {
 export function MemoryCard({ item, actions, children, focused }: { item: MemoryItem; actions?: ReactNode; children?: ReactNode; focused?: boolean }) {
   return <article className="memory-card" data-type={item.type} id={`memory-${item.id}`} data-focus={focused || undefined}>
     <header className="memory-card-head">
-      <span className="chip">{TYPE_LABEL[item.type] ?? item.type}</span>
+      <span className="chip">{label(TYPE_LABEL, item.type)}</span>
       <Importance value={item.importance}/>
       <span className="memory-drawer">{drawerLabel(item.drawer)}</span>
       <span className="memory-date">{item.createdAt.slice(0, 10)}</span>
@@ -191,8 +194,8 @@ export function ItemsView({ c, focused }: { c: MemoryItemsController; focused?: 
         const count = drawers.reduce((n, d) => n + d.count, 0);
         return <div key={kind} className="drawer-group">
           {single
-            ? <button type="button" className="drawer-row" aria-current={s.open === kind || undefined} onClick={() => c.openDrawer(kind)}><span>{KIND_LABEL[kind]}</span><span className="count">{count}</span></button>
-            : <><p className="drawer-kind">{KIND_PLURAL[kind]}</p>
+            ? <button type="button" className="drawer-row" aria-current={s.open === kind || undefined} onClick={() => c.openDrawer(kind)}><span>{label(KIND_LABEL, kind)}</span><span className="count">{count}</span></button>
+            : <><p className="drawer-kind">{label(KIND_PLURAL, kind)}</p>
               {drawers.length === 0 && <p className="drawer-empty">{tr('memory-views.noneYet')}</p>}
               {drawers.map(d => <button key={drawerId(d)} type="button" className="drawer-row nested" aria-current={s.open === drawerId(d) || undefined} onClick={() => c.openDrawer(drawerId(d))}><span><bdi>{d.key}</bdi></span><span className="count">{d.count}</span></button>)}</>}
         </div>;
@@ -202,7 +205,7 @@ export function ItemsView({ c, focused }: { c: MemoryItemsController; focused?: 
       <div className="memory-toolbar">
         <div className="memory-title">
           <h3>{s.open === 'all' ? tr('memory-views.allMemories') : drawerLabel(openDrawer ?? { kind: s.open as Drawer['kind'] })}</h3>
-          <p className="fine-print">{s.open === 'all' ? tr('memory-views.in', { total: String(total), value: String(total === 1 ? 'memory' : 'memories'), length: String(s.drawers.length), value2: String(s.drawers.length === 1 ? 'drawer' : 'drawers') }) : KIND_HINT[openKind ?? ''] ?? ''}
+          <p className="fine-print">{s.open === 'all' ? tr('memory-views.in', { total: String(total), value: String(total === 1 ? 'memory' : 'memories'), length: String(s.drawers.length), value2: String(s.drawers.length === 1 ? 'drawer' : 'drawers') }) : label(KIND_HINT, openKind ?? '', '')}
             {openKind && <> {tr('memory-views.readBy')} {readers.length ? readers.map(n => <span key={n} className="chip">{n}</span>) : tr('memory-views.noAgent')}.</>}</p>
         </div>
         <form className="memory-search" role="search" onSubmit={e => { e.preventDefault(); void c.searchServer(); }}>
@@ -255,11 +258,11 @@ function AddForm({ c }: { c: MemoryItemsController }) {
     <div className="field-grid three">
       <label className="field"><span>{tr('memory-views.drawer')}</span>
         <select value={a.drawer.kind} onChange={e => c.editAdd({ drawer: { kind: e.target.value as Drawer['kind'] } })}>
-          {drawerKinds.map(k => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}</select></label>
-      {keyed && <label className="field"><span>{KIND_LABEL[a.drawer.kind]} name</span>
+          {drawerKinds.map(k => <option key={k} value={k}>{label(KIND_LABEL, k)}</option>)}</select></label>
+      {keyed && <label className="field"><span>{label(KIND_NAME, a.drawer.kind)}</span>
         <input value={a.drawer.key ?? ''} placeholder={a.drawer.kind === 'project' ? tr('memory-views.eGLaunch') : a.drawer.kind === 'people' ? tr('memory-views.eGMona') : tr('memory-views.eGLogo')} maxLength={64} onChange={e => c.editAdd({ drawer: { kind: a.drawer.kind, key: e.target.value } })}/></label>}
       <label className="field"><span>{tr('memory-views.type')}</span>
-        <select value={a.type} onChange={e => c.editAdd({ type: e.target.value as MemoryType })}>{memoryTypes.map(t => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}</select></label>
+        <select value={a.type} onChange={e => c.editAdd({ type: e.target.value as MemoryType })}>{memoryTypes.map(t => <option key={t} value={t}>{label(TYPE_LABEL, t)}</option>)}</select></label>
     </div>
     <label className="field"><span>{tr('memory-views.whatToRemember')}</span>
       <textarea rows={3} autoFocus value={a.content} dir="auto" maxLength={50000} onChange={e => c.editAdd({ content: e.target.value })}/></label>

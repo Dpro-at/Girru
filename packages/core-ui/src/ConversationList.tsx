@@ -24,10 +24,10 @@ export function dateGroups<T extends { updatedAt: string }>(items: readonly T[],
   for (const c of items) {
     const raw = c.updatedAt.includes('T') ? c.updatedAt : `${c.updatedAt.replace(' ', 'T')}Z`;
     const t = new Date(raw); const d = Number.isNaN(t.getTime()) ? today : day(t);
-    const label = d >= today ? 'Today' : d >= today - 86_400_000 ? 'Yesterday' : d >= today - 7 * 86_400_000 ? 'Previous 7 days' : 'Older';
+    const label = d >= today ? tr('conversation-list.groupToday') : d >= today - 86_400_000 ? tr('conversation-list.groupYesterday') : d >= today - 7 * 86_400_000 ? tr('conversation-list.groupPrevious7Days') : tr('conversation-list.groupOlder');
     groups.set(label, [...(groups.get(label) ?? []), c]);
   }
-  return ['Today', 'Yesterday', 'Previous 7 days', 'Older'].filter(l => groups.has(l)).map(l => [l, groups.get(l)!]);
+  return [tr('conversation-list.groupToday'), tr('conversation-list.groupYesterday'), tr('conversation-list.groupPrevious7Days'), tr('conversation-list.groupOlder')].filter(l => groups.has(l)).map(l => [l, groups.get(l)!]);
 }
 
 /** CH1: a chat dragged onto a project moves there (the server keeps a started chat on its folder). */
@@ -55,7 +55,7 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
     const u = await trust?.set(p.id, outside);
     if (!u) return;
     trustUndo.current = u;
-    setTrustToast({ id: Date.now(), text: outside ? 'Outside now' : 'Trusted', undo: true });
+    setTrustToast({ id: Date.now(), text: outside ? tr('conversation-list.outsideNow') : tr('conversation-list.trusted'), undo: true });
   }
   const s = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const found = useSyncExternalStore(search ? search.subscribe : noSearch, search ? search.getSnapshot : idleSearch, search ? search.getSnapshot : idleSearch);
@@ -107,7 +107,7 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
 
   const open = (c: Chat) => { void controller.open(c.id); onOpen(); };
   const archive = async (c: Chat, archived: boolean) => {
-    if (await controller.archive(c.id, archived)) setToast({ id: Date.now(), text: archived ? 'Chat archived.' : 'Chat brought back.', undo: true, chat: c.id });
+    if (await controller.archive(c.id, archived)) setToast({ id: Date.now(), text: archived ? tr('conversation-list.chatArchived') : tr('conversation-list.chatBroughtBack'), undo: true, chat: c.id });
   };
   const rowItems = (c: Chat): MenuItem[] => [
     { label: tr('conversation-list.open'), icon: 'message', run: () => open(c) },
@@ -205,16 +205,16 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
     <button key={key} type="button" className="chat-nav-row" aria-pressed={pressed || undefined} title={shortcut ? `${label} (${shortcut})` : label} onClick={run}>
       <UiIcon name={icon} size={15}/><span>{label}</span>{count > 0 && <span className="chat-row-time">{count}</span>}</button>;
   const nav = <nav className="chat-nav" aria-label={tr('conversation-list.chatPlaces')}>
-    {onNewChat && navItem('new', 'compose', 'New chat', onNewChat, false, 0, '⌘N')}
-    {navItem('search', 'search', 'Search', () => { setSearchOpen(v => !v || !!query); setTimeout(() => searchBox.current?.focus(), 0); }, searchOpen || !!query, 0, '⌘F')}
-    {navItem('scheduled', 'clock', 'Scheduled', () => setPlace(place === 'scheduled' ? 'recents' : 'scheduled'), place === 'scheduled', view.scheduled.length)}
+    {onNewChat && navItem('new', 'compose', tr('conversation-list.newChat'), onNewChat, false, 0, '⌘N')}
+    {navItem('search', 'search', tr('conversation-list.search'), () => { setSearchOpen(v => !v || !!query); setTimeout(() => searchBox.current?.focus(), 0); }, searchOpen || !!query, 0, '⌘F')}
+    {navItem('scheduled', 'clock', tr('conversation-list.scheduled'), () => setPlace(place === 'scheduled' ? 'recents' : 'scheduled'), place === 'scheduled', view.scheduled.length)}
   </nav>;
   const header = (searchOpen || query) ? <div className="chat-sidebar-top">
     <label className="conversation-search"><UiIcon name="search" size={13}/><input ref={searchBox} className="conversation-filter" type="search" placeholder={tr('conversation-list.searchChats')} aria-label={tr('conversation-list.searchChatsF')} title={tr('conversation-list.searchChatsF')} value={query}
       maxLength={400} onChange={e => type(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); if (query) type(''); else setSearchOpen(false); } }} onBlur={() => { if (!query) setSearchOpen(false); }}/></label>
   </div> : null;
   const moreItems: MenuItem[] = [...(s.access !== 'denied' ? [{ label: tr('conversation-list.newProject'), icon: 'folder' as const, run: () => setProjectForm({ id: null }) }] : []), ...sectionItems];
-  const listTitle = place === 'projects' ? 'Projects' : place === 'meetings' ? 'Meetings' : place === 'scheduled' ? 'Scheduled' : 'Recents';
+  const listTitle = place === 'projects' ? tr('conversation-list.projects') : place === 'meetings' ? tr('conversation-list.meetings') : place === 'scheduled' ? tr('conversation-list.scheduled') : tr('conversation-list.recents');
   const listHead = <div className="chat-list-head">
     <button type="button" className="chat-list-title" aria-expanded={!recentsFolded} onClick={() => setRecentsFolded(v => !v)}>{listTitle}<UiIcon name="chevron-down" size={11}/></button>
     <button type="button" className="chat-list-more" aria-label={tr('conversation-list.moreForTheChatList')} title={tr('conversation-list.newProjectEditSidebar')} onClick={(e: ReactMouseEvent) => menu.at(e, moreItems)}><UiIcon name="more" size={14}/></button>
@@ -247,7 +247,7 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
   </div>;
 }
 
-const title = (c: Conversation) => c.title || c.preview || 'New chat';
+const title = (c: Conversation) => c.title || c.preview || tr('conversation-list.newChat');
 
 
 /** Splits the chats into the sidebar sections (a chat may also show under Running now). */
@@ -307,7 +307,7 @@ function SidebarEditor({ prefs, onDone, onCancel }: { prefs: SidebarPrefs; onDon
         <span className="chat-edit-handle" title={tr('conversation-list.dragToMove')} aria-hidden="true"><UiIcon name="grip" size={13}/></span>
         <UiIcon name={sec.icon} size={14}/>
         <span className="chat-edit-text"><b>{sec.name}</b><small>{sec.note}</small></span>
-        <button type="button" className="row-tool" aria-pressed={on} aria-label={`${on ? 'Hide' : 'Show'} ${sec.name}`} title={`${on ? 'Hide' : 'Show'} ${sec.name}`} onClick={() => toggle(id)}><UiIcon name={on ? 'eye' : 'eye-off'} size={16}/></button>
+        <button type="button" className="row-tool" aria-pressed={on} aria-label={tr(on ? 'conversation-list.hideSection' : 'conversation-list.showSection', { name: sec.name })} title={tr(on ? 'conversation-list.hideSection' : 'conversation-list.showSection', { name: sec.name })} onClick={() => toggle(id)}><UiIcon name={on ? 'eye' : 'eye-off'} size={16}/></button>
       </div>;
     })}</div>
   </div>;

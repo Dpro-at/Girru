@@ -38,9 +38,9 @@ export function continueSummary(title: string, turns: readonly Turn[]): string {
   const clip = (t: string, n: number) => { const s = t.replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
   const asks = turns.filter(t => t.role === 'user' && t.content.trim());
   const last = [...turns].reverse().find(t => t.role === 'assistant' && t.status === 'complete' && t.content.trim());
-  const lines = [`Continue from the chat “${title}” here, in this folder.`];
-  if (asks.length) lines.push('', 'What was asked:', ...[asks[0], ...asks.slice(1).slice(-3)].map(t => `- ${clip(t.content, 300)}`));
-  if (last) lines.push('', `Where it was left: ${clip(last.content, 1200)}`);
+  const lines = [tr('chat.continueFromTheChatHere', { title })];
+  if (asks.length) lines.push('', tr('chat.whatWasAsked'), ...[asks[0], ...asks.slice(1).slice(-3)].map(t => `- ${clip(t.content, 300)}`));
+  if (last) lines.push('', tr('chat.whereItWasLeft', { text: clip(last.content, 1200) }));
   return lines.join('\n').slice(0, 4000);
 }
 
@@ -51,12 +51,12 @@ export function ContinueElsewhere({ controller, chatId, onDone }: { controller: 
     const before = controller.getSnapshot();
     if (before.activeId !== chatId) await controller.open(chatId);
     const s = controller.getSnapshot();
-    const title = s.conversations.find(c => c.id === chatId)?.title || 'the last chat';
+    const title = s.conversations.find(c => c.id === chatId)?.title || tr('chat.theLastChat');
     const summary = continueSummary(title, s.activeId === chatId ? s.turns : []);
     const known = s.projects.find(p => p.folder === folder);
     if (known) { controller.filterProject(known.id); controller.newChat(); }
     else {
-      const name = folder.split(/[\\/]/).filter(Boolean).at(-1)?.slice(0, 80) || 'Project';
+      const name = folder.split(/[\\/]/).filter(Boolean).at(-1)?.slice(0, 80) || tr('chat.project');
       const failed = await controller.createProject({ name, folder, repoUrl: '' });
       if (failed) { setError(failed); return; }
     }

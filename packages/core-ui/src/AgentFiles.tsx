@@ -19,12 +19,12 @@ type Removed={id:string;name:string;removedAt:string|null};
 type Open={name:string;kind:Kind;content:string;hash:string|null;managed:string|null;redacted:boolean;read:boolean;version?:number;readOnly?:boolean;unreadable?:string};
 const isPdf=(n:string)=>/\.pdf$/i.test(n);
 type Version={id:string;savedAt:string|null;size:number};
-const WORDS:Record<Kind,string>={who:'Who it is',mind:'What it keeps in mind',knowledge:''};
-const titleOf=(e:{name:string;kind:Kind})=>e.kind==='knowledge'?e.name:WORDS[e.kind];
+const WORDS:Record<Kind,string>={who:'agent-files.whoItIs',mind:'agent-files.whatItKeepsInMind',knowledge:''};
+const titleOf=(e:{name:string;kind:Kind})=>e.kind==='knowledge'?e.name:tr(WORDS[e.kind]);
 const iconOf=(e:{name:string;kind:Kind}):UiIconName=>e.kind==='who'?'smile':e.kind==='mind'?'brain':/\.(csv|json)$/i.test(e.name)?'database':'file';
 const kb=(n:number)=>n<1024?`${n} B`:`${Math.max(1,Math.round(n/1024))} KB`;
-const SAY:Record<string,string>={changed:'This file changed while you were writing. Your text is kept.',too_large:'Text files up to 1 MB and PDFs up to 10 MB can be added.',not_pdf:'This file is not a PDF.',read_only:'A PDF is read here, not changed.',name_taken:'A file with this name is already there.',invalid_name:'Use a name ending in .md, .txt, .csv, .json or .pdf (letters, numbers, spaces, - _ . ( )).',not_found:'This file is no longer there.',too_many:'This agent already has 200 files.',forbidden:'Only the owner changes these files.'};
-const say=(code?:string)=>SAY[code??'']??'Nothing was saved. Try again.';
+const SAY:Record<string,string>={changed:'agent-files.sayChanged',too_large:'agent-files.sayTooLarge',not_pdf:'agent-files.sayNotPdf',read_only:'agent-files.sayReadOnly',name_taken:'agent-files.sayNameTaken',invalid_name:'agent-files.sayInvalidName',not_found:'agent-files.sayNotFound',too_many:'agent-files.sayTooMany',forbidden:'agent-files.sayForbidden'};
+const say=(code?:string)=>tr(Object.hasOwn(SAY,code??'')?SAY[code??'']:'agent-files.sayNothingSaved');
 
 /**
  * AF1–AF2: the files an agent reads — Who it is, What it keeps in mind and its
@@ -53,7 +53,7 @@ export function AgentFiles({client,agentId,name,onDone,onPersonality}:{client:Se
    const before=f.content;const next={...f,content:text,hash:b.hash??null,redacted:!!b.redacted,version:b.version??f.version};setOpen(next);setState('saved');
    // The saved text differs from the draft: show what was kept, then say why.
    if(b.redacted)void pick(f.name).then(()=>{setState('saved');setProblem(tr('agent-files.valuesThatLookedLikePasswords'));});
-   if(undoable)onDone(`${titleOf(f)} saved`,async()=>{const cur=latest.current.open;if(cur?.name!==f.name)return;if(await save(before,cur,false)){setDraft(before);onDone('Change undone');}});
+   if(undoable)onDone(tr('agent-files.fileSaved',{name:titleOf(f)}),async()=>{const cur=latest.current.open;if(cur?.name!==f.name)return;if(await save(before,cur,false)){setDraft(before);onDone(tr('agent-files.changeUndone'));}});
    void load();return true;
   }catch{setState('error');setProblem(say());return false;}
  }
@@ -70,9 +70,9 @@ export function AgentFiles({client,agentId,name,onDone,onPersonality}:{client:Se
   const r=await req('POST',libraryPath(agentId,'/remove'),{name:e.name});
   if(r.status!==200){setProblem(say((r.body as {code?:string})?.code));return;}
   const id=(r.body as {id:string}).id;if(open?.name===e.name){setOpen(null);setDraft('');}void load();
-  onDone(`${e.name} was removed`,async()=>{await req('POST',libraryPath(agentId,'/restore'),{id});void load();});
+  onDone(tr('agent-files.fileWasRemoved',{name:e.name}),async()=>{await req('POST',libraryPath(agentId,'/restore'),{id});void load();});
  }
- async function restore(x:Removed){const r=await req('POST',libraryPath(agentId,'/restore'),{id:x.id});if(r.status===200){void load();onDone(`${x.name} is back`);}else setProblem(say((r.body as {code?:string})?.code));}
+ async function restore(x:Removed){const r=await req('POST',libraryPath(agentId,'/restore'),{id:x.id});if(r.status===200){void load();onDone(tr('agent-files.fileIsBack',{name:x.name}));}else setProblem(say((r.body as {code?:string})?.code));}
  async function versionsOf(){if(!open)return;const r=await req('GET',libraryPath(agentId,'/versions',{name:open.name}));setVersions(r.status===200?(r.body as {versions:Version[]}).versions:[]);}
  async function useVersion(v:Version){if(!open)return;setVersions(null);const r=await req('GET',libraryPath(agentId,'/version',{name:open.name,id:v.id}));if(r.status!==200){setProblem(say());return;}const text=(r.body as {content:string}).content;setDraft(text);await save(text,open);}
  /** Dropped or picked files from this computer: text only, up to 1 MB each. */
@@ -85,7 +85,7 @@ export function AgentFiles({client,agentId,name,onDone,onPersonality}:{client:Se
    const r=await req('POST',libraryPath(agentId,'/file'),{name:file.name,content:pdf?await pdfBase64(file):await file.text()});
    if(r.status!==201){setProblem(`${file.name}: ${say((r.body as {code?:string})?.code)}`);continue;}
    if((r.body as {redacted?:boolean}).redacted)setProblem(tr('agent-files.valuesThatLookedLikePasswords2', { name: String(file.name) }));
-   onDone(`${file.name} added`);
+   onDone(tr('agent-files.fileAdded',{name:file.name}));
   }
   await load();
  }
@@ -99,7 +99,7 @@ export function AgentFiles({client,agentId,name,onDone,onPersonality}:{client:Se
  const always=list.files.filter(f=>f.kind!=='knowledge'),knowledge=list.files.filter(f=>f.kind==='knowledge');
  const row=(e:Entry)=><button type="button" role="option" key={e.name} aria-selected={open?.name===e.name} className="af-row" onClick={()=>void pick(e.name)} onContextMenu={(ev:ReactMouseEvent)=>{ev.preventDefault();menu.at(ev,items(e));}} onKeyDown={ev=>{if((ev.key==='Delete'||ev.key==='Backspace')&&e.kind==='knowledge'){ev.preventDefault();void remove(e);}}}>
   <span className={`af-tile af-${e.kind}${e.kind==='knowledge'&&!e.read?' af-off':''}`}><UiIcon name={iconOf(e)} size={13}/></span>
-  <span className="af-row-text"><span>{titleOf(e)}</span><small>{e.kind==='who'?tr('agent-files.personalityMdPartFromPersonality'):e.kind==='mind'?tr('agent-files.memoryMdItsOwnNotes'):`${e.read?'Read when it answers':'Found when it helps'}${isPdf(e.name)?' · PDF':''} · ${kb(e.size)}`}</small></span></button>;
+  <span className="af-row-text"><span>{titleOf(e)}</span><small>{e.kind==='who'?tr('agent-files.personalityMdPartFromPersonality'):e.kind==='mind'?tr('agent-files.memoryMdItsOwnNotes'):`${e.read?tr('agent-files.readWhenItAnswers'):tr('agent-files.foundWhenItHelps')}${isPdf(e.name)?' · PDF':''} · ${kb(e.size)}`}</small></span></button>;
  return <section className={`ag-part af-part${dropping?' af-dropping':''}`} aria-label={tr('agent-files.files')} onDragOver={e=>{if([...e.dataTransfer.types].includes('Files')){e.preventDefault();setDropping(true);}}} onDragLeave={e=>{if(!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node))setDropping(false);}} onDrop={drop}>
   <div className="af-grid">
    <div className="af-list">
@@ -131,7 +131,7 @@ export function AgentFiles({client,agentId,name,onDone,onPersonality}:{client:Se
     </>:<div className="ag-empty"><UiIcon name="file" size={28}/><p>{tr('agent-files.selectAFileToRead')}</p></div>}
    </div>
   </div>
-  {adding&&<AddFileSheet onClose={()=>setAdding(false)} onAdd={async(file,read)=>{setAdding(false);if(file.content!==undefined){const r=await req('POST',libraryPath(agentId,'/file'),{name:file.name,content:file.content,read});if(r.status!==201){setProblem(say((r.body as {code?:string})?.code));return;}onDone(`${file.name} added`);await load();void pick(file.name);}else await addFiles(file.files);}}/>}
+  {adding&&<AddFileSheet onClose={()=>setAdding(false)} onAdd={async(file,read)=>{setAdding(false);if(file.content!==undefined){const r=await req('POST',libraryPath(agentId,'/file'),{name:file.name,content:file.content,read});if(r.status!==201){setProblem(say((r.body as {code?:string})?.code));return;}onDone(tr('agent-files.fileAdded',{name:file.name}));await load();void pick(file.name);}else await addFiles(file.files);}}/>}
   <ContextMenu menu={menu.menu} onClose={menu.close}/>
  </section>;
 }

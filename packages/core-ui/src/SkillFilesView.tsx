@@ -7,7 +7,7 @@ import { tr } from './i18n';
 type File={path:string;content:string};
 /** SK2: a skill's files opened like a document — files on the left, the page in the middle
  *  (read here, never edited), its outline on the right. Esc or ⌘[ goes back. */
-export function SkillFilesView({title,sub,files,onBack,onGive,giveLabel='Give to an agent…'}:{title:string;sub:string;files:readonly File[];onBack:()=>void;onGive?:()=>void;giveLabel?:string}){
+export function SkillFilesView({title,sub,files,onBack,onGive,giveLabel=tr('skills.giveToAnAgent2')}:{title:string;sub:string;files:readonly File[];onBack:()=>void;onGive?:()=>void;giveLabel?:string}){
  const sorted=useMemo(()=>[...files].sort((a,b)=>a.path==='SKILL.md'?-1:b.path==='SKILL.md'?1:a.path.localeCompare(b.path)),[files]);
  const [path,setPath]=useState(sorted[0]?.path??''),[mode,setMode]=useState<'page'|'source'>('page'),[finding,setFinding]=useState(false),[query,setQuery]=useState('');
  const root=useRef<HTMLElement>(null),findInput=useRef<HTMLInputElement>(null),body=useRef<HTMLDivElement>(null);

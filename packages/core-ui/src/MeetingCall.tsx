@@ -28,7 +28,7 @@ export function MeetingCall({ client, controller, meeting, onLeave, onMicrophone
  const cancelSpeech = () => { speechEpoch.current++; if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel(); speaking(false); };
  const micState = useSyncExternalStore(mic.subscribe, mic.getSnapshot, mic.getSnapshot);
  const latest = [...state.turns].reverse().find(t => t.role === 'assistant'), speakerId = meeting.speaker?.id || latest?.agentId || state.replyAgent || state.agentId;
- const speaker = state.agents.find(a => a.id === speakerId), speakingName = speaker?.name ?? meeting.speaker?.name ?? 'Meeting participant';
+ const speaker = state.agents.find(a => a.id === speakerId), speakingName = speaker?.name ?? meeting.speaker?.name ?? tr('meeting.meetingParticipant');
  const speakingDepartment = speaker?.department !== undefined ? speaker.department : (meeting.speaker?.id === speakerId ? meeting.speaker.department : undefined);
  useEffect(() => { closed.current = false; capture.activate(); mic.activate(); void mic.check(); return () => { closed.current = true; speechEpoch.current++; playback.current = false; capture.close(); mic.dispose(); if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel(); }; }, [capture, mic]);
  useEffect(() => { if (typeof speechSynthesis === 'undefined') return; const update = () => setVoices(speechSynthesis.getVoices()); update(); speechSynthesis.addEventListener('voiceschanged', update); return () => speechSynthesis.removeEventListener('voiceschanged', update); }, []);

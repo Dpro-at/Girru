@@ -28,7 +28,7 @@ export const toDecideCount = (p: Partial<DecisionParts>) => n(p.reviews) + n(p.t
 /** One number for the whole place, the Approvals sidebar and the footer badge (they never disagree). */
 export const decisionCount = (p: Partial<DecisionParts>) => toDecideCount(p) + n(p.openQuestions) + n(p.corrected);
 /** The line under the title: never "0 questions". */
-export const decisionsLine = (total: number) => (total > 0 ? `${total} waiting for you` : 'Nothing waits for you');
+export const decisionsLine = (total: number) => (total > 0 ? i18nTr('memory.decisionsWaitingForYou', { count: total }) : i18nTr('memory.nothingWaitsForYou'));
 
 type Wire = { request: (r: never) => Promise<{ status: number; body: unknown }> };
 async function get(client: Wire, path: string): Promise<unknown | null> {
@@ -154,7 +154,7 @@ export function MemoryDecisions({ client, active, focus, onOpenChat, onChanged }
   const { d, rv, tr, pf, hk } = k;
   const view = p9b ? ts.view : 'decide';
   const names = rs.agents;
-  const drawers = [{ id: 'owner', name: 'About you' }, ...rs.openProjects.map(slug => ({ id: `project:${slug}`, name: rs.projects[slug] ?? slug }))];
+  const drawers = [{ id: 'owner', name: i18nTr('memory.aboutYou') }, ...rs.openProjects.map(slug => ({ id: `project:${slug}`, name: rs.projects[slug] ?? slug }))];
   const content = view === 'corrected' ? <CorrectedView c={tr} names={names}/>
     : view === 'questions' ? <QuestionsView c={tr} names={names}/>
     : <NeedsYou c={rv} mode={ds.needsMode} onOpenChat={onOpenChat} design={d} files={p6 ? pf : undefined} client={client} hidden={hk} projectName={dr => rv.projectName(dr)}/>;

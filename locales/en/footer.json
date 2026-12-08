@@ -30,5 +30,14 @@
   "iconsOnly": "Icons only",
   "bringApprovalsBackWhenSomething": "Bring Approvals back when something waits",
   "onlyWhenApprovalsIsHidden": "Only when Approvals is hidden.",
-  "restoreTheUsualFooter": "Restore the usual footer"
+  "restoreTheUsualFooter": "Restore the usual footer",
+  "namesShown": "Names shown",
+  "approvalsComesBackWhenSomethingWaits": "Approvals comes back when something waits",
+  "approvalsStaysHidden": "Approvals stays hidden",
+  "theFooterChangeWasNotSaved": "The footer change was not saved.",
+  "sectionShown": "{label} shown",
+  "sectionHidden": "{label} hidden",
+  "sectionMoved": "{label} moved",
+  "theUsualFooterIsBack": "The usual footer is back",
+  "undone": "Undone"
 }

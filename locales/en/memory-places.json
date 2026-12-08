@@ -89,5 +89,18 @@
   "theFileCouldNotBe": "The file could not be read.",
   "readOnlyEditsMadeIn": "Read-only. Edits made in these files come back as questions in Approvals.",
   "dayCount_one": "{count} day",
-  "dayCount_other": "{count} days"
+  "dayCount_other": "{count} days",
+  "byYou": "you",
+  "trashWhat": "Trash",
+  "today": "Today",
+  "thisWeek": "This week",
+  "earlier": "Earlier",
+  "projectWord": "project",
+  "dayWord": "day",
+  "daysWord": "days",
+  "designWhat": "Design and brand found on their own",
+  "levelExists": "Know it exists",
+  "levelTables": "See its tables",
+  "levelData": "Read its data (asks each time)",
+  "databasesWhat": "Databases found in a project"
 }

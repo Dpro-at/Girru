@@ -17,7 +17,7 @@ export async function meetingRequest(client: SessionClient, method: 'GET' | 'POS
  return response.body;
 }
 type Department = { name: string; total: number; heads: number };
-const label = (value: string | null) => value ? value.replace(/(^|[ _-])([a-z])/g, (_all, space: string, letter: string) => (space ? ' ' : '') + letter.toUpperCase()) : 'No department';
+const label = (value: string | null) => value ? value.replace(/(^|[ _-])([a-z])/g, (_all, space: string, letter: string) => (space ? ' ' : '') + letter.toUpperCase()) : tr('meeting.noDepartment');
 
 export function MeetingRoundControls({remaining,selected,busy,automatic,onNext,onAutomatic}:{remaining:number;selected:boolean;busy:boolean;automatic:boolean;onNext:()=>void;onAutomatic:()=>void}) {
  return <>{(remaining>0||selected)&&<button type="button" disabled={busy} onClick={onNext}>{selected?tr('meeting.askSelectedParticipant'):tr('meeting.nextSpeaker')}</button>}{(remaining>0||automatic)&&<button type="button" aria-pressed={automatic} disabled={busy&&!automatic} onClick={onAutomatic}>{automatic?tr('meeting.stopAutomaticTurns'):tr('meeting.inviteRemainingSpeakers', { remaining: String(remaining) })}</button>}</>;
@@ -94,7 +94,7 @@ export function Meetings({ client, controller, onMeetingChanged, onOpenCard, cal
  </div>;
 }
 
-const stateWords = (m: MeetingRecord) => m.state === 'completed' ? 'Finished' : m.state === 'review' ? 'Reviewing decisions' : m.state === 'paused' ? 'Paused' : 'Live';
+const stateWords = (m: MeetingRecord) => m.state === 'completed' ? tr('meeting.stateFinished') : m.state === 'review' ? tr('meeting.stateReviewingDecisions') : m.state === 'paused' ? tr('meeting.statePaused') : tr('meeting.stateLive');
 /**
  * Phone boards P27/P29: the open chat's meeting, read only. A small bar above the
  * conversation when there is one; tap for who is in and what is decided so far.
@@ -118,12 +118,12 @@ export function PhoneMeetingBar({ client, controller, active = true }: { client:
  return <>
   <button type="button" className="phone-meeting-bar" data-state={meeting.state} aria-label={tr('meeting.meetingInThisChatOpen', { title: String(meeting.title), stateWords: String(stateWords(meeting)) })} onClick={() => setOpen(true)}>
    <span className="phone-meeting-dot" aria-hidden="true"/>
-   <span className="phone-meeting-text"><b dir="auto">{trn('meeting.meeting', { title: meeting.title })}</b> · {stateWords(meeting).toLowerCase()} · {meeting.count.toLocaleString()} present</span>
+   <span className="phone-meeting-text"><b dir="auto">{trn('meeting.meeting', { title: meeting.title })}</b> · {stateWords(meeting).toLowerCase()} · {tr('meeting.presentCount', { count: meeting.count, n: meeting.count.toLocaleString() })}</span>
    <span className="phone-meeting-open">{tr('meeting.open')}<UiIcon name="arrow-right" size={13}/></span>
   </button>
   {open && <Sheet title={meeting.title} onClose={() => setOpen(false)} actions={<button type="button" className="primary" onClick={() => setOpen(false)}>{tr('meeting.backToTheChat')}</button>}>
    <div className="phone-meeting-sheet">
-    <p className="meeting-fine">{stateWords(meeting)} · {meeting.count.toLocaleString()} present{meeting.coordinator ? tr('meeting.leads', { name: String(meeting.coordinator.name) }) : ''}{meeting.speaker ? tr('meeting.isSpeaking', { name: String(meeting.speaker.name) }) : ''}</p>
+    <p className="meeting-fine">{stateWords(meeting)} · {tr('meeting.presentCount', { count: meeting.count, n: meeting.count.toLocaleString() })}{meeting.coordinator ? tr('meeting.leads', { name: String(meeting.coordinator.name) }) : ''}{meeting.speaker ? tr('meeting.isSpeaking', { name: String(meeting.speaker.name) }) : ''}</p>
     {meeting.objective && <p dir="auto">{meeting.objective}</p>}
     {decided.length > 0 && <><b>{tr('meeting.decidedSoFar')}</b><ul>{decided.map(d => <li key={d.id} dir="auto">{d.title}</li>)}</ul></>}
     <p className="meeting-fine">{tr('meeting.startAMeetingOrReview')}</p>
