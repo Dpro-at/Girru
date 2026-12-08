@@ -22,6 +22,9 @@
     "backend:build": "cd packages/backend && npm run build",
     "agent": "cd packages/backend && npm run cli --",
     "cli": "node packages/cli/dist/index.js",
+    "i18n:check": "node scripts/i18n/check.cjs",
+    "i18n:find": "node scripts/i18n/find-hardcoded.cjs",
+    "i18n:move": "node scripts/i18n/move-text.cjs",
     "docker:up": "docker-compose up -d",
     "docker:down": "docker-compose down",
     "docker:logs": "docker-compose logs -f"

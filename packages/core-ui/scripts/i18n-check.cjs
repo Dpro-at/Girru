@@ -29,6 +29,7 @@ const PARTS = [
   { name: 'server', owns: area => /^server(?:-|$)/.test(area), dir: SERVER, ext: /\.ts$/ },
   { name: 'desktop', owns: area => area === 'desktop', dir: DESKTOP, ext: /\.(?:c?js|html)$/ },
   { name: 'phone', owns: area => area === 'phone', dir: null },
+  { name: 'cli', owns: area => area === 'cli', dir: path.join(repo, 'packages', 'cli', 'src'), ext: /\.ts$/ },
   { name: 'interface', owns: () => true, dir: SRC, ext: /\.(?:tsx?|c?js)$/ },
 ];
 const partOf = area => PARTS.find(p => p.owns(area));
@@ -94,16 +95,31 @@ function sourceFiles(dir = SRC, ext = /\.(?:tsx?|c?js)$/) {
   return fs.readdirSync(dir, { recursive: true }).filter(f => ext.test(f) && !/\.d\.[cm]?ts$/.test(f) && !f.split(path.sep).includes('node_modules')).map(f => path.join(dir, f));
 }
 
-function checkKeys(english, files = sourceFiles()) {
+function checkKeys(english, files = sourceFiles(), replyTexts = false) {
   const problems = [];
   const areas = Object.keys(english);
   if (!areas.length) return problems;
   const pattern = new RegExp(`['"\`:]((?:${areas.join('|')})\\.[A-Za-z][A-Za-z0-9]*)['"\`;]`, 'g');
-  const used = new Set();
-  for (const file of files) for (const m of fs.readFileSync(file, 'utf8').matchAll(pattern)) if (!m[1].endsWith('.json')) used.add(m[1]); // a file name, not a key
+  // A key counts as asked for only inside a text call; any mention counts as used (a key kept in a list).
+  const called = new RegExp(`(?:\\b(?:t|tn|tr|trn|tx|i18nTr|i18nTrn|girruT)|\\))\\(\\s*['"\`]((?:${areas.join('|')})\\.[A-Za-z][A-Za-z0-9]*)['"\`]|data-t(?:-attr)?="(?:[^"]*:)?((?:${areas.join('|')})\\.[A-Za-z][A-Za-z0-9]*)`, 'g');
+  const used = new Set(), asked = new Set();
+  for (const file of files) {
+    const text = fs.readFileSync(file, 'utf8');
+    for (const m of text.matchAll(pattern)) if (!m[1].endsWith('.json')) used.add(m[1]); // a file name, not a key
+    for (const m of text.matchAll(called)) asked.add(m[1] ?? m[2]);
+  }
   const defined = new Set();
   for (const [area, data] of Object.entries(english)) for (const key of Object.keys(data)) defined.add(`${area}.${key.replace(PLURAL, '')}`);
-  for (const key of used) if (!defined.has(key)) problems.push(`"${key}" is used in the app but missing from locales/en/${key.split('.')[0]}.json`);
+  for (const key of asked) if (!defined.has(key)) problems.push(`"${key}" is used in the app but missing from locales/en/${key.split('.')[0]}.json`);
+  // Server reply texts stay in English in the route code (the reply hook translates them), so a
+  // server key is also used when its English text, or the longest fixed part of it, is in the code.
+  if (replyTexts) {
+    const code = files.map(f => fs.readFileSync(f, 'utf8')).join('\n');
+    for (const [area, data] of Object.entries(english)) for (const [key, value] of Object.entries(data)) {
+      const piece = String(value).split(/\{[A-Za-z][A-Za-z0-9_]*\}/).sort((a, b) => b.length - a.length)[0];
+      if (piece.trim().length >= 3 && code.includes(piece)) used.add(`${area}.${key.replace(PLURAL, '')}`);
+    }
+  }
   for (const key of defined) if (!used.has(key)) problems.push(`locales/en/${key.split('.')[0]}.json: "${key.split('.').slice(1).join('.')}" is not used anywhere`);
   return problems;
 }
@@ -177,7 +193,7 @@ function run({ root = LOCALES } = {}) {
     for (const part of PARTS) {
       if (!part.dir) continue;
       const english = Object.fromEntries(Object.entries(languages.en).filter(([area]) => partOf(area) === part));
-      problems.push(...checkKeys(english, sourceFiles(part.dir, part.ext)));
+      problems.push(...checkKeys(english, sourceFiles(part.dir, part.ext), part.name === 'server'));
     }
   }
   for (const name of MOVED) for (const hit of hardCoded(path.join(SRC, name))) problems.push(`hard-coded text (move it to locales/en): ${hit}`);

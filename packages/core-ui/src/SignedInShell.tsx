@@ -73,7 +73,7 @@ import { chatFromLink } from './chat-actions';
 import type { Command } from './CommandPalette';
 import { accountRoleLabel, isDeveloperBuild } from './developer-build';
 import { setCodeHost, setCodeInstall } from './code-open';
-import { useI18n } from './i18n';
+import { useI18n, LanguageScope } from './i18n';
 
 type Page = 'computers' | 'reports' | 'browser' | 'rules' | 'code' | 'trading' | 'library' | 'apps' | 'store' | 'approvals' | 'chat' | 'genvr' | 'agents' | 'board' | 'runs' | 'memory' | 'skills' | 'mcp' | 'terminal' | 'account' | 'settings' | 'about' | 'specialties' | 'personalities' | 'security' | 'marketing';
 /** The section a page is a place of: its "← back" on top of the sidebar goes there. */
@@ -335,7 +335,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   const sidebarShown = rail && (page === 'chat' || ownSidebar);
   // WIN-01: on Windows the menu row is gone; the ☰ button at the left of the bar opens the same menu.
   const appMenu = typeof document !== 'undefined' && document.documentElement.dataset.desktop === 'win' ? (window as unknown as { dproApp?: { openAppMenu?: (x: number, y: number) => Promise<unknown> } }).dproApp?.openAppMenu : undefined;
-  return <AgentFacesProvider client={owner?client:null} agents={chatState?.agents??NO_FACES}><ComputerDevicesProvider key={user.id} client={client} enabled={owner && mode==='live'}><div className="shell app-shell" data-theme={theme} data-rail={sidebarShown ? 'open' : 'closed'} data-section={page} data-browser-chat={page==='browser'&&browserChat||undefined} data-phone={phone || undefined} lang={i18n.lang} dir={i18n.dir}>
+  return <LanguageScope><AgentFacesProvider client={owner?client:null} agents={chatState?.agents??NO_FACES}><ComputerDevicesProvider key={user.id} client={client} enabled={owner && mode==='live'}><div className="shell app-shell" data-theme={theme} data-rail={sidebarShown ? 'open' : 'closed'} data-section={page} data-browser-chat={page==='browser'&&browserChat||undefined} data-phone={phone || undefined} lang={i18n.lang} dir={i18n.dir}>
     <header className="titlebar">
       {appMenu&&<button type="button" className="tool titlebar-app-menu" aria-label="Menu: File, Edit, View, Window, Help (Alt)" title="Menu (Alt)" onClick={e=>{const r=e.currentTarget.getBoundingClientRect();void appMenu(r.left,r.bottom);}}><UiIcon name="app-menu" size={16}/></button>}
       {browser.problem&&<span role="alert">{browser.problem}</span>}{!phone&&<WorkspaceModes onModeChange={mode=>{if(mode==='code')setPage('code');else if(page==='code')setPage('chat');}}/>}
@@ -435,7 +435,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
       memory={paletteMemory && !phone && user.role !== 'guest' ? { controller: paletteMemory, onOpen: h => { setMemoryFocus(f => ({ drawerId: h.drawerId, memoryId: h.id, n: (f?.n ?? 0) + 1 })); setPage('memory'); }, onShowAll: q => { setMemoryFocus(f => ({ query: q, n: (f?.n ?? 0) + 1 })); setPage('memory'); } } : undefined}/>
     {connect && <ConnectSheet onClose={() => setConnect(false)}/>}
     {reporting && <ProblemReportSheet client={client} page={page} onClose={() => setReporting(false)}/>}
-  </div></ComputerDevicesProvider></AgentFacesProvider>;
+  </div></ComputerDevicesProvider></AgentFacesProvider></LanguageScope>;
 }
 
 const noopSubscribe = () => () => {};

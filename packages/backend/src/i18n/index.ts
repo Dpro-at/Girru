@@ -99,6 +99,54 @@ export function pickServerLanguage(header: unknown, available: Iterable<string> 
   return 'en';
 }
 
+/**
+ * Reply texts written in English in the server code (`reply.send({ error: 'Card not found' })`)
+ * are listed in `server*.json` too. `translateReplyText` finds the English text (or its pattern,
+ * `Could not open {name}.`) and returns it in `lang`; any other text comes back unchanged.
+ * The reply hook in api/app.ts uses it, so route code keeps its plain English.
+ */
+type ReplyMatcher = { key: string; exact?: string; pattern?: RegExp; names?: string[] };
+let replyMatchers: { exact: Map<string, string>; patterns: ReplyMatcher[] } | null = null;
+function matchers() {
+  if (replyMatchers) return replyMatchers;
+  const exact = new Map<string, string>(), patterns: ReplyMatcher[] = [];
+  for (const [key, value] of Object.entries(SERVER.get('en') ?? {})) {
+    const names = [...value.matchAll(/\{([A-Za-z][A-Za-z0-9_]*)\}/g)].map(m => m[1]);
+    if (!names.length) { if (!exact.has(value)) exact.set(value, key); continue; }
+    const source = value.split(/\{[A-Za-z][A-Za-z0-9_]*\}/).map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('([\\s\\S]*?)');
+    patterns.push({ key, pattern: new RegExp(`^${source}$`), names });
+  }
+  replyMatchers = { exact, patterns };
+  return replyMatchers;
+}
+export function translateReplyText(lang: string, english: string): string {
+  if (lang === 'en' || !english || english.length > 2000 || !SERVER.has(lang)) return english;
+  const { exact, patterns } = matchers();
+  const key = exact.get(english);
+  if (key) return translateServer(SERVER, lang, key);
+  for (const m of patterns) {
+    const hit = m.pattern!.exec(english);
+    if (hit) return translateServer(SERVER, lang, m.key, Object.fromEntries(m.names!.map((n, i) => [n, hit[i + 1]])));
+  }
+  return english;
+}
+const REPLY_FIELDS = ['error', 'message', 'detail', 'hint', 'reason', 'title', 'description', 'label'] as const;
+/** A JSON reply body with its text fields in `lang` (top level and one `error: {…}` level); unchanged when nothing matched. */
+export function translateReplyBody(lang: string, payload: string): string {
+  if (lang === 'en' || payload.length > 65536 || !/"(?:error|message|detail|hint|reason|title|description|label)"/.test(payload)) return payload;
+  let body: unknown;
+  try { body = JSON.parse(payload); } catch { return payload; }
+  let changed = false;
+  const fix = (o: unknown) => {
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return;
+    const rec = o as Record<string, unknown>;
+    for (const f of REPLY_FIELDS) if (typeof rec[f] === 'string') { const t = translateReplyText(lang, rec[f] as string); if (t !== rec[f]) { rec[f] = t; changed = true; } }
+  };
+  fix(body);
+  if (body && typeof body === 'object' && !Array.isArray(body)) fix((body as Record<string, unknown>).error);
+  return changed ? JSON.stringify(body) : payload;
+}
+
 // Extensions' own translations (i18next, `{{name}}` placeholders).
 const extensionI18n: i18n = i18next.createInstance();
 void extensionI18n.init({ lng: 'en', fallbackLng: 'en', resources: {}, interpolation: { escapeValue: false } });

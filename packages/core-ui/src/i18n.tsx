@@ -13,6 +13,7 @@ import { createContext, useContext, useEffect, useMemo, useState, useSyncExterna
 import { Fragment } from 'react';
 import type { ReactNode } from 'react';
 import { englishFiles, languageFiles, languageMetas } from './locale-files';
+import { PSEUDO_LANGUAGES, pseudoMessages } from './pseudo-locales';
 
 export type Messages = Readonly<Record<string, string>>;
 export type Vars = Readonly<Record<string, string | number>>;
@@ -54,7 +55,9 @@ export function availableLanguages(metas: Readonly<Record<string, unknown>> = la
     if ((m.dir !== 'ltr' && m.dir !== 'rtl') || (m.status !== 'draft' && m.status !== 'reviewed')) continue;
     list.push({ code, name: m.name, nativeName: m.nativeName, dir: m.dir, status: m.status });
   }
-  return list.sort((a, b) => a.code === 'en' ? -1 : b.code === 'en' ? 1 : a.name.localeCompare(b.name));
+  list.sort((a, b) => a.code === 'en' ? -1 : b.code === 'en' ? 1 : a.name.localeCompare(b.name));
+  // The test languages (accents, +40% long) are always there to choose, never picked automatically.
+  return metas === languageMetas ? [...list, ...PSEUDO_LANGUAGES] : list;
 }
 
 function pluralForm(lang: string, count: number): string {
@@ -145,6 +148,7 @@ export function pickLanguage(preference: LanguagePreference, system: readonly st
 /** Loads one language's area files (its own chunk in the build). */
 export async function loadLanguage(code: string, files: Readonly<Record<string, () => Promise<unknown>>> = languageFiles): Promise<Messages> {
   if (code === 'en') return ENGLISH;
+  if (PSEUDO_LANGUAGES.some(l => l.code === code)) return pseudoMessages(code, ENGLISH);
   const entries = Object.entries(files).filter(([file]) => fileParts(file)?.code === code);
   const loaded = await Promise.all(entries.map(async ([file, load]) => [file, await load()] as const));
   return flatten(Object.fromEntries(loaded));
@@ -154,6 +158,18 @@ export async function loadLanguage(code: string, files: Readonly<Record<string, 
 
 const englishI18n: I18n = i18nFor(ENGLISH, 'en', 'ltr');
 const I18nContext = createContext<I18n>(englishI18n);
+/** The language on screen now, for `tr`/`trn` (set by I18nProvider before its children render). */
+let current: I18n = englishI18n;
+
+/**
+ * The text helper for any code: `tr('<area>.<key>', { name })`. It reads the language on screen,
+ * so it works in components, in callbacks and in object fields read while rendering. Do not call
+ * it at the top level of a module (that runs once, before the language is known); use a getter:
+ * `{ get label() { return tr('chat.send'); } }`. Changing the language redraws the window.
+ */
+export const tr: Translate = (key, vars) => current.t(key, vars);
+/** Like `tr`, with React nodes (a link, `<b>`, a component) for `{name}` placeholders. */
+export const trn: TranslateNodes = (key, nodes, vars) => current.tn(key, nodes, vars);
 
 /** The text helper for a component: `const { t } = useI18n(); t('<area>.<key>')`. Without a provider it is English. */
 export function useI18n(): I18n { return useContext(I18nContext); }
@@ -171,19 +187,34 @@ function systemLanguages(): readonly string[] {
 export function I18nProvider({ children, languages = availableLanguages(), system = systemLanguages() }: { children: ReactNode; languages?: readonly LanguageMeta[]; system?: readonly string[] }) {
   const preference = useLanguagePreference();
   const meta = pickLanguage(preference, system, languages);
-  const [loaded, setLoaded] = useState<{ code: string; messages: Messages }>({ code: 'en', messages: ENGLISH });
+  const [loaded, setLoaded] = useState<{ code: string; messages: Messages; failed?: string }>({ code: 'en', messages: ENGLISH });
   useEffect(() => {
-    if (meta.code === loaded.code) return;
+    if (meta.code === loaded.code || meta.code === loaded.failed) return;
     let live = true;
-    loadLanguage(meta.code).then(messages => { if (live) setLoaded({ code: meta.code, messages }); }, () => { if (live) setLoaded({ code: 'en', messages: ENGLISH }); });
+    loadLanguage(meta.code).then(messages => { if (live) setLoaded({ code: meta.code, messages }); }, () => { if (live) setLoaded({ code: 'en', messages: ENGLISH, failed: meta.code }); });
     return () => { live = false; };
-  }, [meta.code, loaded.code]);
+  }, [meta.code, loaded.code, loaded.failed]);
   const shown = loaded.code === meta.code ? meta : languages.find(l => l.code === loaded.code) ?? englishI18n;
   const value = useMemo<I18n>(() => i18nFor(loaded.messages, loaded.code, shown.dir), [loaded, shown.dir]);
+  // The first language waits for its file (a few milliseconds) instead of flashing English.
+  const [started, setStarted] = useState(meta.code === 'en');
+  const ready = started || loaded.code === meta.code || loaded.failed === meta.code;
+  useEffect(() => { if (ready && !started) setStarted(true); }, [ready, started]);
+  current = value;
   useEffect(() => {
     if (typeof document === 'undefined') return;
     document.documentElement.lang = value.lang;
     document.documentElement.dir = value.dir;
   }, [value.lang, value.dir]);
-  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
+  return <I18nContext.Provider value={value}>{ready ? children : null}</I18nContext.Provider>;
+}
+
+/**
+ * Text from `tr` is read while rendering, so a new language draws what is inside this scope again
+ * (its children mount anew). Put it below anything that must survive a language change, such as
+ * the session and the open page: the component that renders the scope keeps its own state.
+ */
+export function LanguageScope({ children }: { children: ReactNode }) {
+  const { lang } = useI18n();
+  return <Fragment key={lang}>{children}</Fragment>;
 }

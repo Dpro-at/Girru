@@ -11,7 +11,7 @@ The Store is a separate repository: [Dpro-at/girru-store](https://github.com/Dpr
 
 An app is complete inside the Store repository. Skill and specialty folders hold only a listing: their content must already ship in Girru (see [skills](skills.md) and [specialties](specialties.md)). Personalities have no Store folder.
 
-Each manifest lists the languages the item offers in `languages`. An app that offers more than one language carries its own `i18n/<code>.json` files in its package; see [translations](translations.md).
+Each manifest lists the languages the item offers in `languages`. An app that offers more than one language carries its own `i18n/<code>.json` files in its package (Girru does not translate third-party apps); check them with `npm run i18n:check -- --app <app folder>`. See [translations](translations.md).
 
 Read its README and CONTRIBUTING before editing. Generate `index.json` with `node scripts/build-index.mjs`; never hand-edit the generated index. Run `node scripts/build-index.mjs --check` there after changes.
 
