@@ -132,6 +132,7 @@
   "read": "Read",
   "you": "You",
   "askedForNeverGiven": "{who} asked for {path}. {sentence}: Girru never gives that to agents, so it was not asked of you.",
+  "thisReplyStoppedEarly": "This reply stopped before it finished.",
   "hintDeletesFiles": "Deletes files",
   "hintSendsToGithub": "Sends to GitHub or a registry",
   "hintChangesHistory": "Changes history or files",

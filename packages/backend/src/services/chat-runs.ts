@@ -20,6 +20,7 @@ import type { FastifyReply } from 'fastify';
 import { addAssistantMessage, type ToolCallPart, type TurnPart, type TurnStatus } from '../repositories/chat-conversations.js';
 import { vaultRunSecrets } from './chat-secrets.js';
 import { chunkText } from './chat-sse.js';
+import { ownTagLength, runStopText } from './chat-reply-text.js';
 import { redactImportText } from '../memory/import/redact.js';
 import { q } from '../repositories/sql-steps.js';
 import { storeP8Enabled } from './store-p8.js';
@@ -76,9 +77,9 @@ export type RunStatus = 'running' | TurnStatus;
 
 /** Notices a turn may show (CHAT-BUILD-01). */
 export const NOTICE_SUMMARY_CHARS = 2400;
-export const NOTICE_CODES = new Set(['rate_limited', 'claude_key_missing', 'local_model_slow', 'injection', 'summarized', 'plan_limit', 'images_not_seen', 'not_signed_in']);
+export const NOTICE_CODES = new Set(['rate_limited', 'claude_key_missing', 'local_model_slow', 'injection', 'summarized', 'plan_limit', 'images_not_seen', 'not_signed_in', 'run_stopped']);
 /** Notices kept with the stored reply (CH10): the owner sees them again when the chat opens. */
-const KEPT_NOTICES = new Set(['injection', 'summarized', 'plan_limit', 'images_not_seen', 'not_signed_in']);
+const KEPT_NOTICES = new Set(['injection', 'summarized', 'plan_limit', 'images_not_seen', 'not_signed_in', 'run_stopped']);
 /** Runs one user may have running at the same time. */
 export const MAX_RUNNING_PER_USER = 3;
 /** How long a finished run stays attachable in memory. */
@@ -309,6 +310,36 @@ export class ChatRun {
     this.emitter.emit('end');
   }
 
+  /**
+   * A reply that starts with the writer's own "[Name]" tag (copied from the named history) is stored and shown without it.
+   * Runs before the checked publish, so the tag never reaches a reader.
+   */
+  stripOwnTag(names: readonly string[]) {
+    if (this.published) return;
+    const first = this.parts.find((p): p is Extract<TurnPart, { kind: 'text' }> => p.kind === 'text');
+    if (!first) return;
+    const cut = ownTagLength(first.text, names);
+    if (!cut || !this.answer.startsWith(first.text.slice(0, cut))) return;
+    first.text = first.text.slice(cut);
+    this.answer = this.answer.slice(cut);
+    let left = cut;
+    for (const event of this.pendingEvents) {
+      if (left <= 0) break;
+      if (event.frame.type !== 'text') continue;
+      const content = String(event.frame.content ?? '');
+      const take = Math.min(left, content.length);
+      event.frame = { ...event.frame, content: content.slice(take) };
+      left -= take;
+    }
+  }
+
+  /** A reply that did not complete keeps one short reason (unless the turn already gave one). */
+  noteStopReason() {
+    if (!this.error && !this.stopRequested) return;
+    if (this.parts.some((p) => p.kind === 'notice' && p.code === 'run_stopped')) return;
+    this.notice('run_stopped', runStopText(this.error, this.stopRequested));
+  }
+
   /** Closes an open thinking part before the turn is stored. */
   settle(now: number) { this.closeReasoning(now - this.startedAt); }
 
@@ -386,6 +417,8 @@ export interface StartRunInput {
   onPersisted?: (status: TurnStatus) => Promise<void>;
   /** Called only after the stored run is closed, so a next participant can acquire the writer. */
   onFinished?: (status: TurnStatus) => Promise<void>;
+  /** The writer's own names: a leading "[Name]" tag with one of them is removed from the reply before it is stored. */
+  ownNames?: string[];
   /** CHAT-BUILD-01: the turn could not be stored; the caller must still close its journal row. */
   onUnstored?: () => Promise<void>;
 }
@@ -418,6 +451,8 @@ export class ChatRunRegistry {
       try { await input.execute(runReply(run)); }
       catch (err) { if (!run.error) run.error = 'failed'; console.error('[ChatRuns] Turn failed', { runId: run.id, name: (err as Error)?.name ?? 'Error' }); }
       run.settle(this.now());
+      if (input.ownNames?.length) run.stripOwnTag(input.ownNames);
+      run.noteStopReason();
       await run.publishChecked();
       const status: TurnStatus = run.error ? 'error' : run.stopping ? 'stopped' : 'complete';
       let durableStatus = status;

@@ -38,14 +38,15 @@ test('a tool request written as <invoke> is asked again once as JSON, then runs;
   assert.match(prompts[1], /Your last reply was not one JSON object/);
 });
 
-test('the ask-again happens once; an <invoke> of a tool not offered, or plain prose, stays the reply', async () => {
+test('the ask-again happens once; tool-call markup (offered or not) is never the reply, plain prose stays', async () => {
+  const dropped = 'The coding app tried to call a tool in a format Girru does not run, so nothing was run.';
   const xml = '<invoke name="plan_steps"></invoke>';
   let n = 0;
   const twice = await subscriptionToolLoop({ prompt: 'p', signal: new AbortController().signal, tools, reply: async () => { n++; return xml; }, execute: async () => ({ content: [] }) });
-  assert.equal(twice, xml); assert.equal(n, 2);
-  for (const text of ['<invoke name="exec"></invoke>', 'Here is the report.']) {
+  assert.equal(twice, dropped); assert.equal(n, 2);
+  for (const [text, shown, asks] of [['<invoke name="exec"></invoke>', dropped, 2], ['Here is the report.', 'Here is the report.', 1]]) {
     let k = 0;
     const r = await subscriptionToolLoop({ prompt: 'p', signal: new AbortController().signal, tools, reply: async () => { k++; return text; }, execute: async () => ({ content: [] }) });
-    assert.equal(r, text); assert.equal(k, 1);
+    assert.equal(r, shown); assert.equal(k, asks);
   }
 });

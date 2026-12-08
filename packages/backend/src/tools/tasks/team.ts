@@ -37,19 +37,29 @@ export async function coordinator(context?: ToolExecutionContext): Promise<OrgRo
   return rows;
 }
 
+export const TEAM_LIST_DEFAULT = 100;
+export const TEAM_LIST_MAX = 200;
 export const teamListTool: Tool = {
   name: 'team_list',
-  description: 'List the team agents you may give work to with their role, department and configured reply sources: as the main agent, the team; as a manager, the agents under you; and your own sub-agents. Only in an owner chat. No agents or grants are created.',
-  input_schema: { type: 'object', properties: {} },
-  async execute(_params, context) {
+  description: `List the team agents you may give work to with their role, department and configured reply sources: as the main agent, the team; as a manager, the agents under you; and your own sub-agents. Only in an owner chat. No agents or grants are created. Paged: when "next" is a number, call again with offset=next.`,
+  input_schema: { type: 'object', properties: {
+    offset: { type: 'number' },
+    limit: { type: 'number', description: `Default ${TEAM_LIST_DEFAULT}, at most ${TEAM_LIST_MAX}` },
+  } },
+  async execute(params, context) {
     const rows = await coordinator(context);
     if (!rows) return fail();
+    const int = (v: unknown, dflt: number, min: number, max: number) => typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.floor(v))) : dflt;
+    const offset = int(params?.offset, 0, 0, Number.MAX_SAFE_INTEGER), limit = int(params?.limit, TEAM_LIST_DEFAULT, 1, TEAM_LIST_MAX);
     const allowed = new Set(rows.filter(r => mayDelegate(context!.agentId!, r.id, rows)).map(r => r.id));
     // Each agent's role (its place in the chart wins: main agent, sub-agent) and department ("" = none).
     const placement = placeAgents(rows), byId = new Map(rows.map(r => [r.id, r]));
-    const agents = (await sql().read(all<Agent>('SELECT id,name,model,provider FROM agents_config WHERE id<>? ORDER BY name,id', context!.agentId!))).filter(a => allowed.has(a.id)).slice(0, 100)
+    const everyone = (await sql().read(all<Agent>('SELECT id,name,model,provider FROM agents_config WHERE id<>? ORDER BY name,id', context!.agentId!))).filter(a => allowed.has(a.id));
+    const agents = everyone.slice(offset, offset + limit)
       .map(a => { const r = byId.get(a.id)!; return { ...a, role: teamRole(r, placement.get(a.id)), department: r.department || null }; });
-    return { content: [{ type: 'text', text: JSON.stringify(agents) }], details: { count: agents.length, limit: 100 } };
+    const total = everyone.length, next = offset + agents.length < total ? offset + agents.length : null;
+    const page = { total, offset, count: agents.length, next };
+    return { content: [{ type: 'text', text: JSON.stringify({ ...page, agents }) }], details: { ...page, limit } };
   },
 };
 

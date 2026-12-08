@@ -12,6 +12,7 @@
  */
 
 import { protectedDataDirs, realish } from '../config/data-root.js';
+import { isWithinFolder, overlapsRunningApp, worktreesRoot } from '../config/backend-root.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -148,12 +149,17 @@ export function isInsideDataDir(p: string): boolean {
 
 /**
  * Working directory for an agent-tool child process. Throws when the
- * requested directory is inside the data directory.
+ * requested directory is inside the data directory or the running Girru
+ * program's source folder (task worktrees excepted).
  */
 export function safeChildCwd(requested?: string): string {
   if (requested) {
     if (isInsideDataDir(requested)) {
       throw new Error('Working directory inside the data directory is not allowed');
+    }
+    // A task copy (worktree) is fine; the running program's own source folder never is.
+    if (overlapsRunningApp(requested) && !isWithinFolder(requested, worktreesRoot())) {
+      throw new Error('Working directory inside the running Girru app is not allowed');
     }
     return path.resolve(requested);
   }

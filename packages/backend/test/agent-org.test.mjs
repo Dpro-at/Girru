@@ -163,7 +163,7 @@ test('sub-agent work lists only work given to its own sub-agents', async () => {
 });
 
 test('team_list shows each coordinator only whom it may give work to; quick helper refuses sub-agents and children', async () => {
-  const names = async agentId => { const r = await teamListTool.execute({}, { userId: 'og-owner', agentId, sessionId: 'chat-1' }); return r.error ? null : JSON.parse(r.content[0].text).map(a => a.id).sort(); };
+  const names = async agentId => { const r = await teamListTool.execute({}, { userId: 'og-owner', agentId, sessionId: 'chat-1' }); return r.error ? null : JSON.parse(r.content[0].text).agents.map(a => a.id).sort(); };
   assert.deepEqual(await names(ids.dev), [ids.coder, ids.writer].sort());
   assert.deepEqual(await names(ids.coder), [ids.helper]);
   assert.equal(await names(ids.helper), null, 'a sub-agent coordinates nobody');
@@ -173,7 +173,7 @@ test('team_list shows each coordinator only whom it may give work to; quick help
   assert.equal(child.error, 'team_request_refused');
   for (const ctx of [{ userId: 'og-owner', agentId: ids.helper }, { userId: 'og-owner', agentId: ids.coder, delegatedFrom: [ids.main] }, { userId: 'og-admin', agentId: ids.coder }])
     assert.equal((await quickHelperTool.execute({ task: 'Sum up the fixture notes' }, ctx)).error, 'quick_helper_refused');
-  const listed = JSON.parse((await teamListTool.execute({}, { userId: 'og-owner', agentId: ids.dev, sessionId: 'chat-1' })).content[0].text);
+  const listed = JSON.parse((await teamListTool.execute({}, { userId: 'og-owner', agentId: ids.dev, sessionId: 'chat-1' })).content[0].text).agents;
   assert.deepEqual(listed.map(a => [a.name, a.role, a.department]).sort(), [['Fictional Coder', 'specialist', 'development'], ['Fictional Writer', 'specialist', 'research']]);
   assert.ok(listed.every(a => !('api_key' in a)));
   const dev = await teamContext(ids.dev);
@@ -203,4 +203,23 @@ test('removing an agent: its people move up to its manager, its sub-agents go wi
   a = await list();
   assert.equal(a.has(ids.helper), false, 'its sub-agent is removed too');
   assert.equal(a.has(ids.writer), true);
+});
+
+test('team_list pages: total, offset, count and next; limit at most 200, default 100', async () => {
+  const ctx = { userId: 'og-owner', agentId: ids.main, sessionId: 'chat-1' };
+  const page = async (params) => { const r = await teamListTool.execute(params, ctx); assert.equal(r.error, undefined); const body = JSON.parse(r.content[0].text); assert.deepEqual({ total: r.details.total, offset: r.details.offset, count: r.details.count, next: r.details.next }, { total: body.total, offset: body.offset, count: body.count, next: body.next }); return body; };
+  const base = (await page({})).total;
+  const add = db.prepare(`INSERT INTO agents_config (id, name, provider, model, role) VALUES (?, ?, 'ollama', 'qwen-test', 'specialist')`);
+  for (let i = 0; i < 150; i++) add.run(`og-bulk-${String(i).padStart(3, '0')}`, `Bulk Agent ${String(i).padStart(3, '0')}`);
+  const total = base + 150;
+  const first = await page({});
+  assert.deepEqual([first.total, first.offset, first.count, first.next, first.agents.length], [total, 0, 100, 100, 100]);
+  const second = await page({ offset: first.next });
+  assert.deepEqual([second.offset, second.count, second.next], [100, total - 100, null]);
+  const ids1 = new Set([...first.agents, ...second.agents].map(a => a.id));
+  assert.equal(ids1.size, total, 'every agent once across the pages');
+  assert.deepEqual([(await page({ limit: 0 })).count, (await page({ offset: total + 5 })).count, (await page({ offset: total + 5 })).next], [1, 0, null]);
+  for (let i = 150; i < 210; i++) add.run(`og-bulk-${String(i).padStart(3, '0')}`, `Bulk Agent ${String(i).padStart(3, '0')}`);
+  const capped = await page({ limit: 500 });
+  assert.deepEqual([capped.total, capped.count, capped.next], [total + 60, 200, 200], 'limit is capped at 200');
 });

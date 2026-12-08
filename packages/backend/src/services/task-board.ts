@@ -564,18 +564,23 @@ export function addComment(ownerId: string, boardId: string, cardId: string, bod
 
 export interface AgentCard { id: string; boardId: string; title: string; description: string; column: string; priority: Priority; dueDate: string | null; departments: string[] }
 
-/** Cards the agent is assigned to (not archived), most urgent first, at most 50. */
-export function agentCards(ownerId: string, agentId: string): Promise<AgentCard[]> {
+/**
+ * Cards the agent is assigned to (not archived), most urgent first, at most 50.
+ * The main agent (AgentCardAccess.mainAgent) also sees the cards made from its
+ * current chat (`conversationId`), the ones it suggested, assigned or not.
+ */
+export function agentCards(ownerId: string, agentId: string, access: AgentCardAccess & { conversationId?: string } = {}): Promise<AgentCard[]> {
+  const fromChat = access.mainAgent === true && typeof access.conversationId === 'string' && access.conversationId ? access.conversationId : null;
   return sql().read((function* () {
     const rows = yield* all<{ id: string; board_id: string; title: string; description: string; col: string; priority: Priority; due_date: string | null }>(`
       SELECT c.id, c.board_id, c.title, c.description, col.name AS col, c.priority, c.due_date
       FROM board_cards c
-      JOIN board_card_agents a ON a.card_id = c.id
       JOIN boards b ON b.id = c.board_id
       JOIN board_columns col ON col.id = c.column_id
-      WHERE a.agent_id = ? AND b.owner_id = ? AND b.archived = 0 AND c.archived = 0
+      WHERE (EXISTS (SELECT 1 FROM board_card_agents a WHERE a.card_id = c.id AND a.agent_id = ?)${fromChat ? ' OR c.conversation_id = ?' : ''})
+        AND b.owner_id = ? AND b.archived = 0 AND c.archived = 0
       ORDER BY CASE c.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END, c.due_date IS NULL, c.due_date, c.created_at
-      LIMIT 50`, agentId, ownerId);
+      LIMIT 50`, ...(fromChat ? [agentId, fromChat, ownerId] : [agentId, ownerId]));
     const out: AgentCard[] = [];
     for (const r of rows) {
       const deps = (yield* all<{ department: string }>('SELECT department FROM board_card_departments WHERE card_id = ? ORDER BY department', r.id)).map((d) => d.department);
@@ -585,9 +590,22 @@ export function agentCards(ownerId: string, agentId: string): Promise<AgentCard[
   })());
 }
 
-function* assignedCard(ownerId: string, agentId: string, cardId: unknown): Step<{ id: string; board_id: string; version: number }> {
+/**
+ * How an agent reaches a card: `mainAgent` is set only by the board tools after
+ * mainAdminEligible(context) (the owner's primary agent in its own owner chat);
+ * it may then work on any non-archived card of the owner's boards, e.g. the
+ * cards it suggested. Every other agent only on cards it is assigned to.
+ */
+export interface AgentCardAccess { mainAgent?: boolean }
+
+function* assignedCard(ownerId: string, agentId: string, cardId: unknown, access: AgentCardAccess = {}): Step<{ id: string; board_id: string; version: number }> {
   if (typeof cardId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(cardId)) throw bad('cardId is required');
-  const card = yield* one<{ id: string; board_id: string; version: number }>(`
+  const card = access.mainAgent === true
+    ? yield* one<{ id: string; board_id: string; version: number }>(`
+    SELECT c.id, c.board_id, c.version FROM board_cards c
+    JOIN boards b ON b.id = c.board_id
+    WHERE c.id = ? AND b.owner_id = ? AND c.archived = 0`, cardId, ownerId)
+    : yield* one<{ id: string; board_id: string; version: number }>(`
     SELECT c.id, c.board_id, c.version FROM board_cards c
     JOIN boards b ON b.id = c.board_id
     JOIN board_card_agents a ON a.card_id = c.id AND a.agent_id = ?
@@ -598,11 +616,11 @@ function* assignedCard(ownerId: string, agentId: string, cardId: unknown): Step<
 }
 
 /** The agent adds a comment to a card it is assigned to. */
-export function agentComment(ownerId: string, agentId: string, cardId: unknown, body: unknown): Promise<number> {
+export function agentComment(ownerId: string, agentId: string, cardId: unknown, body: unknown, access: AgentCardAccess = {}): Promise<number> {
   const textBody = text(body, 'comment', MAX_COMMENT, true);
   return sql().tx(function* () {
     const d = yield* dialect();
-    const card = yield* assignedCard(ownerId, agentId, cardId);
+    const card = yield* assignedCard(ownerId, agentId, cardId, access);
     yield* run(`INSERT INTO board_card_comments (id, card_id, author_kind, author_id, body, created_at) VALUES (?, ?, 'agent', ?, ?, ${nowText(d)})`,
       randomUUID(), card.id, agentId, textBody);
     yield* logActivity(card.id, 'comment', { kind: 'agent', id: agentId }, textBody);
@@ -612,11 +630,11 @@ export function agentComment(ownerId: string, agentId: string, cardId: unknown, 
 }
 
 /** The agent moves a card it is assigned to into another column (by name, case-insensitive), at the end. Never into the last column. */
-export function agentMove(ownerId: string, agentId: string, cardId: unknown, columnName: unknown): Promise<{ column: string }> {
+export function agentMove(ownerId: string, agentId: string, cardId: unknown, columnName: unknown, access: AgentCardAccess = {}): Promise<{ column: string }> {
   const wanted = line(columnName, 'column', 60).toLowerCase();
   return sql().tx(function* () {
     const d = yield* dialect();
-    const card = yield* assignedCard(ownerId, agentId, cardId);
+    const card = yield* assignedCard(ownerId, agentId, cardId, access);
     const cols = yield* all<{ id: string; name: string }>('SELECT id, name FROM board_columns WHERE board_id = ? ORDER BY position', card.board_id);
     const col = cols.find((c) => c.name.toLowerCase() === wanted);
     if (!col) throw bad(`No column named "${wanted.slice(0, 60)}". Columns: ${cols.map((c) => c.name).join(', ')}`);
@@ -731,16 +749,16 @@ export function updateChecklistItem(ownerId: string, boardId: string, cardId: st
 }
 
 /** The checklist of a card the agent is assigned to. */
-export function agentChecklist(ownerId: string, agentId: string, cardId: unknown): Promise<ChecklistItem[]> {
-  return sql().read((function* () { const card = yield* assignedCard(ownerId, agentId, cardId); return yield* checklistOf(card.id); })());
+export function agentChecklist(ownerId: string, agentId: string, cardId: unknown, access: AgentCardAccess = {}): Promise<ChecklistItem[]> {
+  return sql().read((function* () { const card = yield* assignedCard(ownerId, agentId, cardId, access); return yield* checklistOf(card.id); })());
 }
 
 /** The agent ticks (or unticks) a checklist item on a card it is assigned to. */
-export function agentCheck(ownerId: string, agentId: string, cardId: unknown, itemId: unknown, done: unknown): Promise<ChecklistItem[]> {
+export function agentCheck(ownerId: string, agentId: string, cardId: unknown, itemId: unknown, done: unknown, access: AgentCardAccess = {}): Promise<ChecklistItem[]> {
   if (typeof itemId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(itemId)) return Promise.reject(bad('item_id is required'));
   if (typeof done !== 'boolean') return Promise.reject(bad('done must be true or false'));
   return sql().tx(function* () {
-    const card = yield* assignedCard(ownerId, agentId, cardId);
+    const card = yield* assignedCard(ownerId, agentId, cardId, access);
     const r = yield* run('UPDATE board_card_checklist SET done = ? WHERE id = ? AND card_id = ?', done ? 1 : 0, itemId, card.id);
     if (r.changes !== 1) throw notFound('Checklist item');
     return yield* checklistOf(card.id);

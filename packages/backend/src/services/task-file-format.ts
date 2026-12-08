@@ -7,6 +7,8 @@
  *   - Agent: Backend Lead
  *   - Priority: High
  *   - Worked on by: Claude Code 2026-10-29, Codex 2026-10-29
+ *   ### Instructions
+ *   - the card's description, one item per line (only when the card has one)
  *   ### Done
  *   - one line per item
  *   ### Left
@@ -27,15 +29,20 @@ export const MAX_FILE = 256 * 1024;
 export const MAX_TITLE = 200;
 export const MAX_ITEM = 300;
 export const MAX_ITEMS = 30;
+/** Instructions: the card's description, one item per line (long lines split), so an agent opening the file has the task without the chat. */
+export const MAX_BRIEF_ITEM = 500;
+export const MAX_BRIEF_ITEMS = 120;
 /** How many Log lines the board shows (the file keeps them all; Girru never drops an agent's line). */
 export const SHOW_LOG = 5;
 
-export type Part = 'done' | 'left' | 'next' | 'log';
+export type Part = 'brief' | 'done' | 'left' | 'next' | 'log';
 /** P6 (AG5): `agent` = the Girru agent the app worked for ("Codex (Sara) 2026-10-29"). */
 export interface WorkedOn { app: string; date: string; agent?: string }
 export interface TaskBlock {
   no: string; title: string; state: string; department: string; agent: string; priority: string;
   workedOn: WorkedOn[]; done: string[]; left: string[]; next: string[]; log: string[];
+  /** "### Instructions": the card's description as lines. Absent when the block has none (older blocks stay the same). Always the last key. */
+  brief?: string[];
 }
 /**
  * STORE-MAP-01 P6: Girru's hidden line under a task heading,
@@ -53,11 +60,28 @@ export interface ReadFile { tasks: ReadTask[]; problems: FileProblem[] }
 
 const HEAD = /^##\s+(T-(\d{1,6}))\s*[·:\-–—]\s*(\S.*?)\s*$/;
 const FIELDS: Record<string, 'state' | 'department' | 'agent' | 'priority' | 'workedOn'> = { state: 'state', department: 'department', agent: 'agent', priority: 'priority', 'worked on by': 'workedOn' };
-const PARTS: Record<string, Part> = { done: 'done', left: 'left', next: 'next', log: 'log' };
+const PARTS: Record<string, Part> = { instructions: 'brief', done: 'done', left: 'left', next: 'next', log: 'log' };
 // eslint-disable-next-line no-control-regex
 const oneLine = (s: string, max: number) => s.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 export const emptyTask = (no: string, title: string): TaskBlock => ({ no, title, state: '', department: '', agent: '', priority: '', workedOn: [], done: [], left: [], next: [], log: [] });
 export const taskNumber = (no: string) => Number(no.slice(2));
+
+/** A card description as Instructions items: one per non-empty line, a long line split at a space, bounded in count. */
+export function briefLines(description: string): string[] {
+  const out: string[] = [];
+  for (const raw of description.replace(/\r\n?/g, '\n').split('\n')) {
+    let rest = oneLine(raw, Number.MAX_SAFE_INTEGER);
+    while (rest && out.length < MAX_BRIEF_ITEMS) {
+      if ([...rest].length <= MAX_BRIEF_ITEM) { out.push(rest); break; }
+      const head = [...rest].slice(0, MAX_BRIEF_ITEM).join('');
+      const cut = head.lastIndexOf(' ') > MAX_BRIEF_ITEM / 2 ? head.lastIndexOf(' ') : head.length;
+      out.push(head.slice(0, cut).trim());
+      rest = rest.slice(cut).trim();
+    }
+    if (out.length >= MAX_BRIEF_ITEMS) break;
+  }
+  return out;
+}
 
 /** "Claude Code 2026-10-29, Codex 2026-10-29" (a date is optional); with P6, "Codex (Sara) 2026-10-29" names the agent too. */
 export function readWorkedOn(v: string, withAgent = storeP6Enabled()): WorkedOn[] {
@@ -108,12 +132,17 @@ export function readTasks(text: string): ReadFile {
     const sub = l.match(/^###\s+(.+?)\s*$/);
     if (sub) {
       const p = PARTS[sub[1].toLowerCase()];
-      if (!p) flag(n, `"${oneLine(sub[1], 40)}" is not a part of a task (Done, Left, Next, Log)`);
+      if (!p) flag(n, `"${oneLine(sub[1], 40)}" is not a part of a task (Instructions, Done, Left, Next, Log)`);
       part = p ?? null;
       continue;
     }
     const item = l.match(/^\s*[-*]\s+(.*)$/);
     if (!item) { flag(n, 'this line is not in the task format'); continue; }
+    if (part === 'brief') {
+      const v = oneLine(item[1], MAX_BRIEF_ITEM);
+      if (v) { const list = c.task.brief ??= []; if (list.length < MAX_BRIEF_ITEMS) list.push(v); }
+      continue;
+    }
     if (part) {
       const list = c.task[part];
       if (list.length < (part === 'log' ? 200 : MAX_ITEMS)) { const v = oneLine(item[1], MAX_ITEM); if (v) list.push(v); }
@@ -148,8 +177,9 @@ export function stampTasks(text: string, stamps: ReadonlyMap<string, Stamp>): st
 
 /** One block as Girru writes it (sections always present, so every app knows where to write). */
 export function writeTask(t: TaskBlock): string {
-  const items = (list: string[]) => list.map((x) => `- ${oneLine(x, MAX_ITEM)}`).filter((x) => x !== '- ').join('\n');
+  const items = (list: string[], max = MAX_ITEM) => list.map((x) => `- ${oneLine(x, max)}`).filter((x) => x !== '- ').join('\n');
   const worked = t.workedOn.map(workedOnText).join(', ');
+  const brief = items((t.brief ?? []).slice(0, MAX_BRIEF_ITEMS), MAX_BRIEF_ITEM);
   return [
     `## ${t.no} · ${oneLine(t.title, MAX_TITLE)}`,
     `- State: ${oneLine(t.state, 40)}`,
@@ -157,6 +187,7 @@ export function writeTask(t: TaskBlock): string {
     `- Agent: ${oneLine(t.agent, 120)}`,
     `- Priority: ${oneLine(t.priority, 40)}`,
     `- Worked on by: ${worked}`,
+    ...(brief ? ['### Instructions', brief] : []),
     '### Done', items(t.done), '### Left', items(t.left), '### Next', items(t.next), '### Log', items(t.log),
   ].filter((x) => x !== '').join('\n') + '\n';
 }

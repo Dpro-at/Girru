@@ -1,3 +1,4 @@
+import { currentChatRun, COORDINATOR_DROPPED_TOOLS } from '../services/chat-run-context.js';
 import { runCommandTool, runCommandOwnerTool } from './core/run-command.js';
 import {computerNativeTools} from '../devices/native.js';
 import {computerSyncApplyTool} from '../devices/sync-tool.js';
@@ -279,7 +280,19 @@ export async function createAgentToolsRegistry(context: ToolExecutionContext): P
   // CORE-PERMS-01: the agent's memory scope and off / ask / allow modes,
   // narrowed by every agent this run was delegated from.
   if (!context.permissions && context.agentId) registry.updateContext({ permissions: await loadRunPermissions(context.agentId, context.delegatedFrom || [], runScope(context)) });
+  dropCoordinatorTools(registry, context);
   return registry;
+}
+
+/**
+ * TEAM-LEAD-01: in a chat turn where the primary agent leads a team, its own registry has no tools
+ * that change files or run commands (reading, search, board and team tools stay). Work it starts for
+ * other agents (delegations, tasks) builds its own registry and is not affected.
+ */
+export function dropCoordinatorTools(registry: ToolsRegistry, context: ToolExecutionContext): void {
+  const lead = currentChatRun()?.coordinatorAgent;
+  if (!lead || context.agentId !== lead || context.delegation || context.taskId || context.taskRun || context.delegatedFrom?.length || context.toolPolicy) return;
+  for (const tool of registry.listRegistered()) if (COORDINATOR_DROPPED_TOOLS.has(tool.name)) registry.unregister(tool.name);
 }
 
 /**

@@ -263,6 +263,7 @@
   "workingOn": "working: {active}",
   "replyCount_one": "{count} reply",
   "replyCount_other": "{count} replies",
+  "steerQueued": "The reply had already moved on. Your message waits and goes next.",
   "thisChatAttachesTextAndCode": "This chat attaches text and code files, PDFs, and PNG, JPEG, GIF or WebP images. Other binary files are not supported here yet.",
   "chooseSmallerTextFiles": "Choose smaller text files. Each attachment can contain up to 60,000 characters.",
   "chooseASmallerPdf": "Choose a smaller PDF (up to 10 MB).",

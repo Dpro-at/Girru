@@ -113,6 +113,12 @@ test('helpers: a card draft from the chat, activity lines, agent suggestions hid
   ] }];
   assert.deepEqual(turnSuggestions(parts).map(s => ({ ...s })), [{ title: 'Website relaunch', description: '', agents: ['Writer'], priority: 'urgent' }]);
   assert.deepEqual(withoutPlan(parts)[0].calls.map(c => c.name), ['read']);
+  const long = 'a'.repeat(3000);
+  const structured = turnSuggestions([{ kind: 'tools', step: 0, calls: [{ id: '4', name: 'board_suggest_card', output: 'Card suggestion shown to the owner', input: JSON.stringify({
+    title: 'Board fixes', description: long, problem: 'Cards are cut.', goal: 'Full instructions.', assignments: [{ agent: '@Writer', work: 'write  the text', reviewer: 'Coder' }],
+    doneWhen: ['tests pass'], limits: ['no new UI'], openQuestions: ['which board?'], agents: ['Writer'] }) }] }])[0];
+  assert.equal(structured.description, `${long}\n\n## Problem\nCards are cut.\n\n## Goal\nFull instructions.\n\n## Assignments\n- Writer: write the text (reviewer: Coder)\n\n## Done when\n- tests pass\n\n## Limits\n- no new UI\n\n## Open questions\n- which board?`);
+  assert.deepEqual(structured.agents, ['Writer', 'Coder']);
 });
 
 test('not the owner: nothing is read or sent', async () => {

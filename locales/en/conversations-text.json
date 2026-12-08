@@ -40,8 +40,6 @@
   "groupPreparing": "The group is still preparing its next reply. Reopen this chat to check its saved progress.",
   "groupConnectionLost": "Lost the connection to the group. Reopen this chat to see its saved replies.",
   "steerSent": "Sent. The agent reads it at its next step.",
-  "replyEnded": "The reply already ended. Your text is back in the box.",
-  "steerNotSentOffline": "Not sent (no connection). Your text is back in the box.",
   "stopFailed": "Stop did not reach the server. Try again.",
   "modeNotSaved": "The mode was not saved. Choose it again before sending.",
   "thinkingNotSaved": "The thinking choice was not saved. Choose it again before sending.",
