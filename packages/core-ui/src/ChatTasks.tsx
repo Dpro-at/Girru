@@ -3,7 +3,7 @@
 // tick, who does each, what waits for you), other work running in this chat, and the tasks it finished (folded, D4).
 // In the conversation a task is one line; clicking it opens this tab on that task. Sessions this chat started are
 // listed too, marked "from" (D2). The tab never opens by itself when a plan starts; it gets a dot (D1).
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { planOf, type PlanStep, type Turn } from './turns';
 import { UiIcon, type UiIconName } from './ui-icons';
 import { ContextMenu, useMenu, type MenuItem } from './desktop-ui';
@@ -16,11 +16,22 @@ export type TaskView = Readonly<{ id: string; title: string; who: string; state:
 const short = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 120);
 
 /** The tasks of this chat's replies, newest first; the open task waits for you when something waits in the chat. */
+/** CHAT-AUTO-LINE-01: true for a user turn Girru wrote itself, never the owner's words. */
+/**
+ * Owner 2026-12-08: in the Tasks tab every card (task or board card) is one closed line; a click opens it and closes
+ * the one that was open. The tab shares which one is open with the board cards through this context.
+ */
+export const OpenCardContext = createContext<{ open: string | null; toggle: (id: string) => void } | null>(null);
+
+export function automaticAsk(runId: string | null | undefined, content: string): boolean {
+  return !!runId?.startsWith('auto-') || content.startsWith('I decided the waiting approval.') || content.startsWith('Continue the interrupted work');
+}
 export function tasksOfTurns(turns: readonly Turn[], who: (agentId?: string) => string, waits = 0): TaskView[] {
   const out: TaskView[] = [];
   let asked = '';
   for (const t of turns) {
-    if (t.role === 'user') { asked = t.content; continue; }
+    // A turn Girru started by itself (auto-continue, a wake note, an approval decided) is not the owner's ask.
+    if (t.role === 'user') { if (!automaticAsk(t.runId, t.content)) asked = t.content; continue; }
     const steps = planOf(t);
     if (!steps?.length) continue;
     const main = steps.filter(s => !s.parent);
@@ -85,7 +96,7 @@ export function ChatTasksPanel({ tasks, focus, running, ended, memory, board, on
   const now = tasks.filter(t => t.state !== 'done' && !t.from);
   const others = tasks.filter(t => t.state !== 'done' && t.from);
   const done = tasks.filter(t => t.state === 'done');
-  const current = selected ?? now[0]?.id ?? null;
+  const current = selected;
   const copy = (text: string) => { void navigator.clipboard?.writeText(text).catch(() => {}); };
   const taskItems = (t: TaskView, s?: PlanStep): MenuItem[] => [
     { label: tr('chat.copyAsAChecklist'), icon: 'copy', run: () => copy(checklistText(t)) },
@@ -106,7 +117,7 @@ export function ChatTasksPanel({ tasks, focus, running, ended, memory, board, on
     const open = t.id === current;
     const steps = t.steps.map((s, i) => ({ s, i })).filter(x => !hideFinished || (x.s.status !== 'done' && x.s.status !== 'skipped'));
     return <section key={t.id} className="task-card" data-state={t.state} data-open={open || undefined} aria-label={tr('chat.task', { title: String(t.title) })} onContextMenu={e => menu.at(e, taskItems(t))}>
-      <button type="button" className="task-card-head" aria-expanded={open} onClick={() => { setSelected(open ? '' : t.id); setStep(null); }}>
+      <button type="button" className="task-card-head" aria-expanded={open} title={t.title} onClick={() => { setSelected(open ? null : t.id); setStep(null); }}>
         <StepDot status={t.state === 'working' ? 'active' : t.state === 'done' ? 'done' : 'pending'} waits={t.state === 'waits'}/>
         <span className="task-card-title" dir="auto">{t.from ? <small className="task-from">{trn('chat.from', { from: t.from })} </small> : null}{t.title}</span>
         <span className="task-card-sum">{t.done} of {t.total}</span>
@@ -127,7 +138,7 @@ export function ChatTasksPanel({ tasks, focus, running, ended, memory, board, on
   const endedAny = !!ended && (ended.finished > 0 || ended.failed > 0);
   const memoryAny = !!memory && (memory.learned > 0 || memory.waiting.length > 0);
   const empty = !tasks.length && !running?.length && !board && !endedAny && !memoryAny;
-  return <div className="chat-tasks" ref={list} aria-label={tr('chat.tasks')}>
+  return <OpenCardContext.Provider value={{ open: selected, toggle: id => { setSelected(v => (v === id ? null : id)); setStep(null); } }}><div className="chat-tasks" ref={list} aria-label={tr('chat.tasks')}>
     {empty && <div className="tasks-empty"><UiIcon name="list" size={22}/><p>{tr('chat.noTasksInThisChat')}</p><small>{tr('chat.whenWorkTakes3Or')}</small>
       {onAddToBoard && <button type="button" className="ghost-action" onClick={onAddToBoard} title={tr('chat.addToBoardB')}>{tr('chat.addToBoard')}</button>}</div>}
     {board}
@@ -146,7 +157,7 @@ export function ChatTasksPanel({ tasks, focus, running, ended, memory, board, on
     {done.length > 0 && <details className="tasks-done" open={doneOpen} onToggle={e => setDoneOpen((e.target as HTMLDetailsElement).open)}>
       <summary className="tasks-group">{trn('chat.doneInThisChat', { length: done.length })}</summary>{done.map(card)}</details>}
     <ContextMenu menu={menu.menu} onClose={menu.close}/>
-  </div>;
+  </div></OpenCardContext.Provider>;
 }
 
 /** D2: the tasks of sessions this chat started (read from the server), marked "from" that session. */

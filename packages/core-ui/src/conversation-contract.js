@@ -113,7 +113,7 @@ export function conversationPath(path) {
   m = /^\/api\/chat\/conversations\/([^/?#]+)\/messages(?:\?limit=([1-9]\d{0,2})(?:&before=([^&#]+))?)?$/.exec(path);
   if (m) return uuid(m[1]) && (m[2] === undefined || Number(m[2]) <= 500) && (m[3] === undefined || uuid(m[3])) ? { kind: 'messages', id: m[1] } : null;
   // CHAT-BUILD-01 stage 4 (CH8): the side panel's data for one chat.
-  m = /^\/api\/chat\/conversations\/([^/?#]+)\/(usage|team|schedule|stop|editor-directory)$/.exec(path);
+  m = /^\/api\/chat\/conversations\/([^/?#]+)\/(usage|team|schedule|stop|editor-directory|tasks|branches)$/.exec(path);
   if (m) return uuid(m[1]) ? { kind: `chat-${m[2]}`, id: m[1] } : null;
   m = /^\/api\/chat\/conversations\/([^/?#]+)\/apps\/([a-f0-9]{32})\/stop$/.exec(path);
   if (m) return uuid(m[1]) ? { kind: 'app-stop', id: m[1], run: m[2] } : null;
@@ -152,12 +152,54 @@ export function chatPanePath(id, kind, rel = '') { return `/api/chat/conversatio
 
 export function conversationRoute(path) { return conversationPath(path) !== null; }
 
+/** A pull request as the panel shows it, or null when it is not a real GitHub pull request. */
+function prView(pr) {
+  const ok = record(pr) && Number.isSafeInteger(pr.number) && pr.number > 0 && typeof pr.url === 'string' && /^https:\/\/github\.com\/[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}\/pull\/\d{1,9}$/.test(pr.url)
+    && ['open', 'merged', 'closed', 'draft'].includes(pr.state);
+  return ok ? { number: pr.number, title: str(pr.title, 200), state: pr.state, url: pr.url, checks: ['passing', 'pending', 'failing'].includes(pr.checks) ? pr.checks : null } : null;
+}
+/** A folder's git state (branch, changes, GitHub links), only the reviewed fields. */
+function gitView(raw) {
+    const g = record(raw) ? raw : {}; const count = x => (Number.isSafeInteger(x) && x >= 0 ? x : null);
+    const s = (x, max) => (typeof x === 'string' && x ? x.slice(0, max) : null);
+    const lc = record(g.lastCommit) && typeof g.lastCommit.hash === 'string' && /^[0-9a-f]{4,40}$/.test(g.lastCommit.hash) ? g.lastCommit : null;
+    const gh = record(g.github) && githubUrl(g.github.repoUrl) ? g.github : null;
+    return { branch: s(g.branch, 200), remote: s(g.remote, 300), dirty: typeof g.dirty === 'boolean' ? g.dirty : null, added: count(g.added), removed: count(g.removed), files: count(g.files),
+      upstream: s(g.upstream, 200), ahead: count(g.ahead), behind: count(g.behind), defaultBranch: s(g.defaultBranch, 200),
+      lastCommit: lc ? { hash: lc.hash, subject: str(lc.subject, 200), author: str(lc.author, 100), date: str(lc.date, 40) } : null,
+      github: gh ? { owner: str(gh.owner, 39), repo: str(gh.repo, 100), repoUrl: gh.repoUrl, branchUrl: githubUrl(gh.branchUrl) ? gh.branchUrl : null, compareUrl: githubUrl(gh.compareUrl) ? gh.compareUrl : null } : null };
+}
+const TASK_STATES = ['working', 'waits', 'done', 'stopped'], STEP_STATUS = ['pending', 'active', 'done', 'skipped'];
+const RUN_KINDS = ['chat', 'task', 'helper', 'code', 'job', 'handoff'];
+const idOr = (x, re) => (typeof x === 'string' && re.test(x) ? x : null);
+const RUN_ID = /^[a-z]{2,10}:[A-Za-z0-9_.:-]{1,120}$/, AGENT = /^[A-Za-z0-9_.:-]{1,128}$/;
+/** CHAT-TASKS-01 / CHAT-BG-01: a chat's tasks, what it has running now and how many runs ended. */
+function chatTasksView(body) {
+  if (!Array.isArray(body.tasks)) throw Error('protocol');
+  const nat = x => (Number.isSafeInteger(x) && x >= 0 ? x : 0);
+  const tasks = body.tasks.slice(0, 40).filter(t => record(t) && uuid(t.id) && uuid(t.chatId) && Array.isArray(t.steps)).map(t => ({
+    id: t.id, chatId: t.chatId, chatTitle: typeof t.chatTitle === 'string' ? t.chatTitle.slice(0, 200) : null, title: str(t.title, 200), agentId: idOr(t.agentId, AGENT),
+    state: TASK_STATES.includes(t.state) ? t.state : 'stopped', done: nat(t.done), total: nat(t.total), at: str(t.at, 40),
+    steps: t.steps.slice(0, 20).filter(x => record(x) && typeof x.title === 'string').map(x => ({ title: x.title.slice(0, 200), status: STEP_STATUS.includes(x.status) ? x.status : 'pending', ...(Number.isSafeInteger(x.parent) && x.parent >= 0 && x.parent < 20 ? { parent: x.parent } : {}) })) }));
+  const running = (Array.isArray(body.running) ? body.running : []).slice(0, 30).filter(r => record(r) && RUN_ID.test(String(r.id))).map(r => ({
+    id: r.id, kind: RUN_KINDS.includes(r.kind) ? r.kind : 'chat', title: str(r.title, 160), agentId: idOr(r.agentId, AGENT), agentName: typeof r.agentName === 'string' ? r.agentName.slice(0, 80) : null,
+    app: typeof r.app === 'string' ? r.app.slice(0, 60) : null, startedAt: str(r.startedAt, 40), sessionId: uuid(r.sessionId) ? r.sessionId : null, card: r.card === true }));
+  const e = record(body.ended) ? body.ended : {};
+  return { tasks, waits: nat(body.waits), running, ended: { finished: nat(e.finished), failed: nat(e.failed) } };
+}
+/** CHAT-BRANCHES-01: the branches this chat's folders are on, each with its pull request. */
+function chatBranchesView(body) {
+  if (!Array.isArray(body.branches)) throw Error('protocol');
+  return { branches: body.branches.slice(0, 9).filter(b => record(b) && record(b.git)).map(b => ({ name: str(b.name, 120), main: b.main === true, git: gitView(b.git), pr: prView(b.pr) })) };
+}
+
 export function allowedConversation(method, path, body) {
   if (approvalPath(path)) return allowedApproval(method, path, body);
   const p = conversationPath(path);
   if (!p) return false;
   if (p.kind === 'chat-editor-directory') return method === 'POST' && body === undefined;
-  if (p.kind === 'chat-usage' || p.kind === 'chat-team') return method === 'GET' && body === undefined;
+  // CHAT-TASKS-01 / CHAT-BG-01 (Tasks tab) and CHAT-BRANCHES-01 (branches in the side panel): read only.
+  if (p.kind === 'chat-usage' || p.kind === 'chat-team' || p.kind === 'chat-tasks' || p.kind === 'chat-branches') return method === 'GET' && body === undefined;
   if (p.kind === 'chat-stop' || p.kind === 'app-stop') return method === 'POST' && body === undefined;
   if (p.kind === 'chat-schedule') return method === 'GET' || method === 'DELETE' ? body === undefined : method === 'PUT' && scheduleOk(body);
   if (p.kind === 'panel') return method === 'GET' ? body === undefined : method === 'PUT' && record(body) && onlyKeys(body, ['order', 'folded', 'diff']) && (body.order === undefined || partList(body.order)) && (body.folded === undefined || partList(body.folded)) && (body.diff === undefined || DIFF_VIEWS.includes(body.diff));
@@ -307,22 +349,9 @@ export function conversationResponse(path, status, body) {
   if (p.kind === 'projects' || (p.kind === 'project' && record(body.project))) return { project: project(body.project), ...(body.readersApplied === false ? { readersApplied: false } : {}) };
   if (p.kind === 'project') { if (body.ok !== true) throw Error('protocol'); return { ok: true }; }
   if (p.kind === 'project-pr') {
-    const pr = record(body.pr) ? body.pr : null;
-    const ok = pr && Number.isSafeInteger(pr.number) && pr.number > 0 && typeof pr.url === 'string' && /^https:\/\/github\.com\/[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}\/pull\/\d{1,9}$/.test(pr.url)
-      && ['open', 'merged', 'closed', 'draft'].includes(pr.state);
-    return { pr: ok ? { number: pr.number, title: str(pr.title, 200), state: pr.state, url: pr.url, checks: ['passing', 'pending', 'failing'].includes(pr.checks) ? pr.checks : null } : null,
-      ...(body.unavailable === true ? { unavailable: true } : {}) };
+    return { pr: prView(body.pr), ...(body.unavailable === true ? { unavailable: true } : {}) };
   }
-  if (p.kind === 'project-git') {
-    const g = record(body.git) ? body.git : {}; const count = x => (Number.isSafeInteger(x) && x >= 0 ? x : null);
-    const s = (x, max) => (typeof x === 'string' && x ? x.slice(0, max) : null);
-    const lc = record(g.lastCommit) && typeof g.lastCommit.hash === 'string' && /^[0-9a-f]{4,40}$/.test(g.lastCommit.hash) ? g.lastCommit : null;
-    const gh = record(g.github) && githubUrl(g.github.repoUrl) ? g.github : null;
-    return { git: { branch: s(g.branch, 200), remote: s(g.remote, 300), dirty: typeof g.dirty === 'boolean' ? g.dirty : null, added: count(g.added), removed: count(g.removed), files: count(g.files),
-      upstream: s(g.upstream, 200), ahead: count(g.ahead), behind: count(g.behind), defaultBranch: s(g.defaultBranch, 200),
-      lastCommit: lc ? { hash: lc.hash, subject: str(lc.subject, 200), author: str(lc.author, 100), date: str(lc.date, 40) } : null,
-      github: gh ? { owner: str(gh.owner, 39), repo: str(gh.repo, 100), repoUrl: gh.repoUrl, branchUrl: githubUrl(gh.branchUrl) ? gh.branchUrl : null, compareUrl: githubUrl(gh.compareUrl) ? gh.compareUrl : null } : null } };
-  }
+  if (p.kind === 'project-git') return { git: gitView(body.git) };
   const n = x => (Number.isSafeInteger(x) && x >= 0 ? x : null);
   if (p.kind === 'transcribe') return typeof body.text === 'string' ? { text: body.text.slice(0, 20_000), ms: n(body.ms) ?? 0 }
     : { available: body.available === true, missing: Array.isArray(body.missing) ? body.missing.filter(m => typeof m === 'string').slice(0, 5).map(m => m.slice(0, 40)) : [] };
@@ -383,6 +412,8 @@ export function conversationResponse(path, status, body) {
   }
   if (p.kind === 'chat-editor-directory') { if (!folderOk(body.folder) || !/^(?:\/|[A-Za-z]:[\/\\]|\\\\)/.test(body.folder)) throw Error('protocol'); return { folder: body.folder }; }
   if (p.kind === 'chat-usage') return { usage: (Array.isArray(body.usage) ? body.usage : []).slice(0, 50).filter(record).map(u => ({ model: str(u.model, 120), tokensIn: num(u.tokensIn) ?? 0, tokensOut: num(u.tokensOut) ?? 0, replies: num(u.replies) ?? 0 })) };
+  if (p.kind === 'chat-tasks') return chatTasksView(body);
+  if (p.kind === 'chat-branches') return chatBranchesView(body);
   if (p.kind === 'chat-team') return { team: (Array.isArray(body.team) ? body.team : []).slice(0, 20).filter(record).map(t => ({ agentId: str(t.agentId, 128), agentName: str(t.agentName, 80), model: str(t.model, 120), status: ['started', 'answered', 'waiting_approval', 'failed'].includes(t.status) ? t.status : 'failed', at: str(t.at, 40) })),
     steps: (Array.isArray(body.steps) ? body.steps : []).slice(0, 20).filter(x => record(x) && typeof x.agentId === 'string' && typeof x.tool === 'string' && /^[A-Za-z0-9_.:-]{1,80}$/.test(x.tool)).map(x => ({ agentId: str(x.agentId, 128), tool: x.tool, at: str(x.at, 40) })),
     apps: (Array.isArray(body.apps) ? body.apps : []).slice(0, 20).filter(a => record(a) && typeof a.id === 'string' && /^[a-f0-9]{32}$/.test(a.id)).map(a => ({ id: a.id, app: str(a.app, 60), agentName: typeof a.agentName === 'string' ? str(a.agentName, 80) : null, about: str(a.about, 120), startedAt: str(a.startedAt, 40) })) };

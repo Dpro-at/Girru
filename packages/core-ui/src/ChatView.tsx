@@ -18,7 +18,7 @@ import { isPhoneShell } from './phone-terminal-keys';
 import { PhoneMeetingBar } from './Meetings';
 import type { PanelPart } from './ChatDetails';
 import { reviewDiff } from './edit-review';
-import { ChatTasksPanel, TaskLine, sessionTasks, tasksOfTurns, type ChatRunningRow, type TaskView } from './ChatTasks';
+import { ChatTasksPanel, OpenCardContext, TaskLine, sessionTasks, tasksOfTurns, type ChatRunningRow, type TaskView } from './ChatTasks';
 import { ApprovalCard, useApprovalDock, ChangesLine, ChoiceCard, DelegationCard, FileChips, MomentsContext, replyFiles, NoticeCard, SessionsCard, StartedByLine, SteerLine, TitleFaces, chatPeople, redoTarget, FolderRefused, folderOfAsk, familyOf, familyAsks } from './ChatMoments';
 import { ScheduleSheet } from './ScheduleSheet';
 import { KeysSheet, ModeButton, ModelButton, PlusButton, ProjectChip, ProjectSheet, SlashList, WhoButton, slashMatches } from './ChatComposerControls';
@@ -1193,32 +1193,43 @@ function ChatCards({ controller, nameOf, onOpen }: { controller: ChatCardsContro
 }
 
 function ChatCardBlock({ card, progress, nameOf, onOpen }: { card: ChatCard; progress: ChatProgress; nameOf: (agentId: string) => string; onOpen?: (boardId: string, cardId: string) => void }) {
-  const [open, setOpen] = useState(false);
+  // Owner 2026-12-08: a board card in the Tasks tab is one closed line (title, column); a click opens it and closes the
+  // card or task that was open. Outside the Tasks tab (no shared context) it opens on its own.
+  const shared = useContext(OpenCardContext);
+  const [own, setOwn] = useState(false);
+  const key = `card:${card.id}`;
+  const expanded = shared ? shared.open === key : own;
+  const toggle = () => (shared ? shared.toggle(key) : setOwn(v => !v));
+  const [all, setAll] = useState(false);
   const status = card.archived ? 'archived' : card.done ? 'done' : 'open';
   const people = card.agents.map(id => ({ id, p: progress.agents.find(a => a.agentId === id) }));
-  const recent = open ? card.activity : card.activity.slice(-3);
-  return <section className="chat-card-block" data-status={status} aria-label={tr('chat-view.boardCard', { title: String(card.title) })}>
-    <div className="chat-card-head">
+  const running = people.some(x => x.p?.running);
+  const recent = all ? card.activity : card.activity.slice(-3);
+  return <section className="chat-card-block" data-status={status} data-open={expanded || undefined} aria-label={tr('chat-view.boardCard', { title: String(card.title) })}>
+    <button type="button" className="chat-card-head" aria-expanded={expanded} title={card.title} onClick={toggle}>
       <UiIcon name="board" size={13}/>
-      <span className="chat-card-where">{card.boardName} · <b>{card.archived ? tr('chat-view.archived') : card.column}</b></span>
-      {card.done && !card.archived && <span className="chat-card-badge">{tr('chat-view.done')}</span>}
-      {onOpen && !card.archived && <button type="button" className="ghost-action strong" onClick={() => onOpen(card.boardId, card.id)}>{tr('chat-view.openCard')}</button>}
-    </div>
-    <p className="chat-card-title" dir="auto">{card.title}</p>
-    {people.length > 0 && <ul className="chat-card-people" aria-label={tr('chat-view.agentsOnThisCard')}>{people.map(({ id, p }) =>
-      <li key={id} data-running={p?.running || undefined}>
-        <AgentFace className="avatar" name={nameOf(id)} agentId={id} size={24} active={!!p?.running}/>
-        <span>{nameOf(id)}</span>
-        <small>{p?.running ? (p.plan?.active ? tr('chat-view.workingOn', { active: String(p.plan.active) }) : tr('chat-view.workingNow'))
-          : p?.plan ? tr('chat-view.planOf', { done: String(p.plan.done), total: String(p.plan.total) }) : p?.replies ? tr('chat-view.replyCount', { count: p.replies }) : tr('chat-view.notStarted')}</small>
-        {p?.plan && p.plan.total > 0 && <span className="plan-bar" aria-hidden="true"><i style={{ inlineSize: `${Math.round((p.plan.done / p.plan.total) * 100)}%` }}/></span>}
-      </li>)}</ul>}
-    {(card.checklist.total > 0 || card.comments > 0) && <p className="chat-card-meta">
-      {card.checklist.total > 0 && <span>{trn('chat-view.checklist', { done: card.checklist.done, total: card.checklist.total })}</span>}
-      {card.comments > 0 && <span>{card.comments} {card.comments === 1 ? 'comment' : 'comments'}</span>}</p>}
-    {recent.length > 0 && <ol className="chat-card-activity" aria-label={tr('chat-view.boardUpdates')}>{recent.map(a =>
-      <li key={a.id} data-kind={a.kind}><span dir="auto">{activityLine(a, nameOf)}</span><time>{a.createdAt.slice(5, 16).replace('T', ' ')}</time></li>)}</ol>}
-    {card.activity.length > 3 && <button type="button" className="ghost-action" onClick={() => setOpen(v => !v)}>{open ? tr('chat-view.fewerUpdates') : tr('chat-view.allUpdates', { length: String(card.activity.length) })}</button>}
+      <span className="chat-card-title" dir="auto">{card.title}</span>
+      {running && <span className="chat-card-live" aria-label={tr('chat-view.workingNow')}/>}
+      <span className="chat-card-col">{card.archived ? tr('chat-view.archived') : card.done ? tr('chat-view.done') : card.column}</span>
+    </button>
+    {expanded && <div className="chat-card-body">
+      <div className="chat-card-where-row"><span className="chat-card-where">{card.boardName}</span>
+        {onOpen && !card.archived && <button type="button" className="ghost-action strong" onClick={() => onOpen(card.boardId, card.id)}>{tr('chat-view.openCard')}</button>}</div>
+      {people.length > 0 && <ul className="chat-card-people" aria-label={tr('chat-view.agentsOnThisCard')}>{people.map(({ id, p }) =>
+        <li key={id} data-running={p?.running || undefined}>
+          <AgentFace className="avatar" name={nameOf(id)} agentId={id} size={24} active={!!p?.running}/>
+          <span>{nameOf(id)}</span>
+          <small>{p?.running ? (p.plan?.active ? tr('chat-view.workingOn', { active: String(p.plan.active) }) : tr('chat-view.workingNow'))
+            : p?.plan ? tr('chat-view.planOf', { done: String(p.plan.done), total: String(p.plan.total) }) : p?.replies ? tr('chat-view.replyCount', { count: p.replies }) : tr('chat-view.notStarted')}</small>
+          {p?.plan && p.plan.total > 0 && <span className="plan-bar" aria-hidden="true"><i style={{ inlineSize: `${Math.round((p.plan.done / p.plan.total) * 100)}%` }}/></span>}
+        </li>)}</ul>}
+      {(card.checklist.total > 0 || card.comments > 0) && <p className="chat-card-meta">
+        {card.checklist.total > 0 && <span>{trn('chat-view.checklist', { done: card.checklist.done, total: card.checklist.total })}</span>}
+        {card.comments > 0 && <span>{card.comments} {card.comments === 1 ? 'comment' : 'comments'}</span>}</p>}
+      {recent.length > 0 && <ol className="chat-card-activity" aria-label={tr('chat-view.boardUpdates')}>{recent.map(a =>
+        <li key={a.id} data-kind={a.kind}><span dir="auto">{activityLine(a, nameOf)}</span><time>{a.createdAt.slice(5, 16).replace('T', ' ')}</time></li>)}</ol>}
+      {card.activity.length > 3 && <button type="button" className="ghost-action" onClick={() => setAll(v => !v)}>{all ? tr('chat-view.fewerUpdates') : tr('chat-view.allUpdates', { length: String(card.activity.length) })}</button>}
+    </div>}
   </section>;
 }
 
