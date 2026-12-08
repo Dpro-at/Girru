@@ -336,3 +336,25 @@ export function writeSection(folderRaw: string | null, relative: string, block: 
   writeAtomic(folder, relative, abs, after, cur.mode);
   return { action: cur.text === null ? 'create' : 'update', file: abs };
 }
+
+/**
+ * MEM-SYNC-02 Undo of an automatic folder link: Girru's sections leave the
+ * managed files of `folder`; the owner's own text stays byte for byte, and a
+ * file that held nothing but Girru's text is removed. A file with broken
+ * markers, or one that is not a plain text file, is left alone.
+ * Returns how many files changed.
+ */
+export function removeGirruSections(folderRaw: string): number {
+  const folder = checkFolder(folderRaw);
+  let changed = 0;
+  for (const name of MANAGED_FILES) {
+    const cur = readExisting(folder, name);
+    if (cur.problem || cur.text === null) continue;
+    const out = withoutSections(cur.text, ALL_GIRRU_MARKS);
+    if (out === 'broken' || out.text === cur.text) continue;
+    if (!out.text.trim()) fs.rmSync(path.join(folder, name));
+    else writeAtomic(folder, name, path.join(folder, name), out.text, cur.mode);
+    changed++;
+  }
+  return changed;
+}

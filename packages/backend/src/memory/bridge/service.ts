@@ -32,6 +32,7 @@ import { briefHash, briefMarkdown, bridgeDrawers, clean, handoffText, projectBri
 const STAYS_LOCAL_TEXT = 'This project\'s memory stays on this computer, so it is not shared with coding apps. Do not guess it.';
 import { applyFiles, ManagedFileError, previewFiles, type FilesPreview, type SectionExtras } from './managed-files.js';
 import { createHash } from 'node:crypto';
+import { folderLinks, linkProjectFolders, undoFolderLink } from './folder-links.js';
 import { applyRegistration, previewRegistration, RegistrationError, staleEntry, undoAllRegistrations, undoRegistration } from './registration.js';
 import { storeP7Enabled } from '../../services/store-p7.js';
 import { runBackflow, type BackflowResult } from './backflow.js';
@@ -87,6 +88,7 @@ export async function bridgeStatus(ownerId: string) {
   const folders = new Map((await allFolderSettings(ownerId)).map((f) => [f.projectId, f]));
   const projects = (await listProjects(ownerId)).filter((p) => p.folder);
   const calls = await lastCalls(ownerId);
+  const linkedOnItsOwn = new Map((await folderLinks(ownerId)).map((l) => [l.projectId, l.linkedAt]));
   return {
     clients: bridgeClients().map((c) => {
       const active = regs.find((r) => r.client === c && r.status === 'applied');
@@ -96,7 +98,7 @@ export async function bridgeStatus(ownerId: string) {
     }),
     projects: projects.map((p) => {
       const f = folders.get(p.id);
-      return { projectId: p.id, name: p.name, folder: p.folder, filesEnabled: !!f?.filesEnabled, backflowEnabled: !!f?.backflowEnabled, gitExclude: f?.gitExclude ?? true, writtenAt: f?.writtenAt ?? null, confirmedAt: f?.confirmedAt ?? null };
+      return { projectId: p.id, name: p.name, folder: p.folder, filesEnabled: !!f?.filesEnabled, backflowEnabled: !!f?.backflowEnabled, gitExclude: f?.gitExclude ?? true, writtenAt: f?.writtenAt ?? null, confirmedAt: f?.confirmedAt ?? null, linkedAt: linkedOnItsOwn.get(p.id) ?? null };
     }),
     registrations: regs,
     serverReady: launchReady(serverLaunch('claude-code')),
@@ -200,6 +202,15 @@ export async function setFolder(ownerId: string, projectId: unknown, patch: { fi
   const f = await patchFolder(ownerId, p.id, next);
   await audit(ownerId, 'folder-settings', { projectId: p.id, note: `${JSON.stringify(next)} by ${actor}` });
   return f;
+}
+
+/** MEM-SYNC-02: Undo of a folder Girru linked to a project by itself. */
+export async function folderLinkUndo(ownerId: string, projectId: unknown, actor = 'owner') {
+  const p = await ownProject(ownerId, projectId);
+  const r = await undoFolderLink(ownerId, p.id);
+  if (!r.undone) throw new BridgeError('This project was not linked to its folder by Girru', 404, 'not_found');
+  await audit(ownerId, 'folder-unlinked', { projectId: p.id, note: `${r.filesChanged} file(s) cleaned by ${actor}` });
+  return r;
 }
 
 export async function backflowNow(ownerId: string, projectId: unknown, actor = 'owner'): Promise<BackflowResult> {
@@ -335,9 +346,9 @@ export async function syncProjectSection(ownerId: string, projectId: string): Pr
  *     turned off stays off; a conflict is recorded once and left alone.
  * Every step is audited ('automatic'). Never throws.
  */
-export async function autoConnect(ownerId: string, allowed: boolean): Promise<{ registered: BridgeClient[]; folders: string[]; conflicts: number }> {
+export async function autoConnect(ownerId: string, allowed: boolean): Promise<{ registered: BridgeClient[]; folders: string[]; conflicts: number; linked?: string[] }> {
   assertNoDefaultMemoryAccess();
-  const out = { registered: [] as BridgeClient[], folders: [] as string[], conflicts: 0 };
+  const out: { registered: BridgeClient[]; folders: string[]; conflicts: number; linked?: string[] } = { registered: [], folders: [], conflicts: 0 };
   const w = where();
   // MEM-SYNC-02: an app run from source never writes the coding apps' configs on its own:
   // its server path points into a source folder that is later moved or removed.
@@ -355,6 +366,8 @@ export async function autoConnect(ownerId: string, allowed: boolean): Promise<{ 
   }
   // A source run (often on a copy of the owner's data) never turns new project folders on by itself either.
   if (!allowed || sourceRun()) return out;
+  // MEM-SYNC-02: projects without a folder get the one Girru found with their name (Undo in Project files).
+  try { out.linked = await linkProjectFolders(ownerId); } catch (err) { console.warn('[Memory bridge] automatic folder links failed:', (err as Error)?.message); }
   await writeKnownFolders(ownerId, out);
   return out;
 }
