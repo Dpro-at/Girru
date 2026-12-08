@@ -116,7 +116,7 @@ test('check script: catches wrong placeholders, unknown keys, HTML, bad meta and
 test('check script: each part owns its files, and desktop pages need a data-t key for every word', () => {
   const part = area => PARTS.find(p => p.owns(area)).name;
   assert.deepEqual(['server', 'server-trading', 'desktop', 'phone', 'signin', 'trading'].map(part), ['server', 'server', 'desktop', 'phone', 'interface', 'interface']);
-  assert.equal(Object.keys(i18n.ENGLISH).some(k => /^(?:server|server-[a-z0-9-]+|desktop|phone)\./.test(k)), false, 'server and desktop words are not in the interface bundle');
+  assert.equal(Object.keys(i18n.ENGLISH).some(k => /^(?:server|server-[a-z0-9-]+|desktop|phone|cli)\./.test(k)), false, 'server and desktop words are not in the interface bundle');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pages-'));
   try {
     const html = path.join(root, 'page.html');

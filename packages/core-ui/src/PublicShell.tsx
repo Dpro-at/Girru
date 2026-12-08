@@ -3,7 +3,7 @@ import { ConnectSheet } from './ConnectSheet';
 import { useAppNavigation, useAppTheme } from './app-navigation';
 import { SetupSteps } from './FirstRunSetup';
 import { SetupRoad } from './ComputerStart';
-import { useI18n } from './i18n';
+import { LanguageScope, useI18n } from './i18n';
 /**
  * SIGNIN-01 (D-ONE-SIGNIN): signed out is the "Set up Girru" window itself. One card, no welcome page,
  * no sidebar, no Settings and no footer: nothing private shows before sign-in (CH11). A new owner sees the
@@ -20,7 +20,7 @@ export function PublicShell({ children, steps = false, road = false, blocking = 
   return <div className="shell app-shell first-run-shell public-shell" data-theme={appearance.theme} data-blocking={blocking || undefined} lang="en" dir="ltr">
     <main className="first-run-setup sign-in-window" aria-label={steps ? t('signin.windowSetUp') : t('signin.windowSignIn')}>
       {steps && (road ? <SetupRoad at={1}/> : <SetupSteps current="Account"/>)}
-      {children}
+      <LanguageScope>{children}</LanguageScope>
     </main>
     {connect && <ConnectSheet onClose={() => setConnect(false)}/>}
   </div>;

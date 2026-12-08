@@ -442,6 +442,12 @@ const developerMenu = [
 ];
 ```
 
+### Languages
+
+Girru translates only its own text. A Store app ships its own translations: put one JSON file per language in an `i18n/` folder of the app (`i18n/en.json` is the source; `i18n/de.json`, `i18n/ar.json`… translate its values). Change the folder with `i18n.dir` in `agentplayer.plugin.json`. The backend registers the files when the app starts; read them with `api.t(key, locale)` (English is used for a missing key). Placeholders are `{{name}}`. List only complete languages in the manifest's `languages`.
+
+Check the files with Girru's own tool from a Girru checkout: `npm run i18n:check -- --app <your app folder>` (add `--min 100` to require every language complete). Details: [translations](../../../docs/contributing/translations.md#store-apps-in-more-than-one-language).
+
 ## 7. Testing Extension
 
 ### 1. Install Extension

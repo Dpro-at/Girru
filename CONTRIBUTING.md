@@ -157,7 +157,7 @@ Store item folders and the generated Store index belong to the separate [girru-s
 ## Development guidelines
 
 - Keep changes focused and reuse the owning package's existing services, components, and contracts.
-- Use English for public documentation, code comments, and commit messages. Interface text is English today; follow the [translation guide](docs/contributing/translations.md) before adding text in another language, and preserve RTL behaviour.
+- Use English for public documentation, code comments, and commit messages. Text people see goes in `locales/en/<file>.json`, never directly in the code (`npm run i18n:check -- --ci` refuses new hard-coded text); follow the [translation guide](docs/contributing/translations.md), and preserve RTL behaviour.
 - Use TypeScript for current UI and backend code, and executable JavaScript for extension runtime entries. Do not put uncompiled TypeScript syntax in `.js` files.
 - Reuse the core UI's existing icons, notifications, dialogs, styling, and accessibility patterns. Bundled Tabler assets are available in `packages/core-ui/assets/tabler`; legacy Lucide/Sonner guidance is not a requirement for the current UI.
 - Preserve authenticated owner and agent context, tool grants, approval checks, and data ownership. Never hardcode a user ID or trust a client-supplied identity as authority.

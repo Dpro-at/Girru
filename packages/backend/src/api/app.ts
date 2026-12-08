@@ -173,7 +173,7 @@ import { registerAuthGate } from '../auth/auth-gate.js';
 import { registerPublicStatic } from './static-access.js';
 import { registerGlobalErrorHandler } from './error-handler.js';
 import { registerLaunchToken } from './launch-token.js';
-import { pickServerLanguage } from '../i18n/index.js';
+import { pickServerLanguage, translateReplyBody } from '../i18n/index.js';
 
 export interface BuildServerOptions {
   /** Actual SAME-control-process private native service; absent stays unavailable. */
@@ -375,6 +375,13 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
   // I18N-01: the request's language for the server's own words (Accept-Language; English otherwise).
   fastify.addHook('preHandler', async (request) => {
     (request as any).locale = pickServerLanguage(request.headers['accept-language']);
+  });
+  // I18N-ALL-01: English reply texts written in route code are given in the request's language
+  // when locales/<lang>/server*.json has them; anything else is sent as it is.
+  fastify.addHook('onSend', async (request, reply, payload) => {
+    const lang = (request as any).locale ?? pickServerLanguage(request.headers['accept-language']);
+    if (lang === 'en' || typeof payload !== 'string' || !String(reply.getHeader('content-type') ?? '').includes('json')) return payload;
+    return translateReplyBody(lang, payload);
   });
 
   // Register routes
