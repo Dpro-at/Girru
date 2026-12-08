@@ -1,4 +1,5 @@
 import {admitReportRun,finishReportRun,reportCanStart,reconcileReportAttempts,recordReportApprovalDecision,decidedReportApprovals,resumeReportAfterApproval,isBoardReport,captureBoardReport} from '../../services/reports.js';
+import fs from 'node:fs';
 import { chatTasks } from '../../services/chat-tasks.js';
 import { sessionRunFinished } from '../../services/session-run-hooks.js';
 import { runEventWire } from '../../agent/contracts/events.js';
@@ -1181,6 +1182,25 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
   fastify.get('/api/chat/conversations/:id/git', { config: { access: 'owner' } }, async (request: Req, reply) => {
     const folder = await chatWorkFolder(request, reply); if (folder === undefined) return reply;
     return { git: folder ? await gitInfo(folder) : { branch: null, remote: null, dirty: null } };
+  });
+  // CHAT-BRANCHES-01: every folder this chat's agents work in — its own work folder, then the project's added folders —
+  // each with its branch, changes and pull request, so the side panel shows the branches really being worked on.
+  fastify.get('/api/chat/conversations/:id/branches', { config: { access: 'owner' } }, async (request: Req, reply) => {
+    const c = await findConversation(caller(request), request.params.id!);
+    if (!c) return notFound(reply);
+    const p = c.projectId ? await findProject(caller(request), c.projectId) : null;
+    if (!p?.folder) return { branches: [] };
+    const seen = new Set<string>(); const out: Array<{ name: string; main: boolean; git: Awaited<ReturnType<typeof gitInfo>>; pr: unknown }> = [];
+    const folders = [await existingWorkFolderFor(p.folder, c.id), ...p.folders.map((f) => f.path)].slice(0, 9);
+    for (const [i, folder] of folders.entries()) {
+      let key: string; try { key = fs.realpathSync(folder); } catch { continue; }
+      if (seen.has(key)) continue; seen.add(key);
+      const git = await gitInfo(folder).catch(() => null);
+      if (!git?.branch) continue;
+      const pr = await projectPullRequest(caller(request), git).then((r) => r.pr ?? null, () => null);
+      out.push({ name: path.basename(folder), main: i === 0, git, pr });
+    }
+    return { branches: out };
   });
   fastify.get('/api/chat/conversations/:id/pr', { config: { access: 'owner' } }, async (request: Req, reply) => {
     const folder = await chatWorkFolder(request, reply); if (folder === undefined) return reply;
