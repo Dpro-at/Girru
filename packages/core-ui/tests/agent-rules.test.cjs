@@ -76,7 +76,7 @@ test('wiring: Rules is the owner\'s place in the Agents sidebar with a "needs yo
   assert.match(d, /if \(department === 'rules' && owner && controller\)/);
   assert.match(d, /<span className="dk-place-name">Rules<\/span>\{rules>0&&<span className="dk-place-badge"/);
   const p = src('src/AgentRules.tsx');
-  assert.equal((p.match(/className="primary"/g) ?? []).length, 4, 'New rule; Use this rule (only for a suggestion); Done and Write the files, each in its own sheet');
+  assert.equal((p.match(/className="primary"/g) ?? []).length, 5, 'New rule; Use this rule (only for a suggestion); Done, Write the files and the everywhere Write the files, each in its own sheet');
   for (const re of [/onContextMenu=/, /e\.key === 'Delete' \|\| e\.key === 'Backspace'/, /e\.key\.toLowerCase\(\) === 'z' && s\.lastDeleted/, /<Notice toast=\{s\.toast\} onUndo=/, /What an agent sees/, /Two rules disagree/, /\{byGroup \? 'The stronger one' : 'The later one'\}, “\{textOf\(winner\(x\.a, x\.b\)\)\}”, wins/, /Start with our usual rules/, /DocumentEditor/]) assert.match(p, re);
   assert.match(src('scripts/application-server.cjs'), /if \(agentRulesRoute\(target\)\) return allowedAgentRules\(method, target, body\);/);
 });
@@ -103,4 +103,18 @@ test('RULES-04: one list — put back and the files routes pass the contract; th
   const p = src('src/AgentRules.tsx');
   assert.doesNotMatch(p, /Girru basics|Built in|Write my own version/);
   for (const re of [/r\.locked \? <span className="rules-paused" title="Safety rule: always on">/, /LockedInspector/, /Put back as it came/, /Files for Claude Code, Codex, Gemini/, /No rules of its own; it gets the everywhere rules\./, /Private on this computer/, /Write the files/, /!selected\.shipped\) \{ e\.preventDefault\(\); void c\.remove/]) assert.match(p, re);
+});
+
+test('INSTR-01: the coding apps home files pass the bridge (read, write, undo; no body) and only their fields come back', () => {
+  assert.equal(allowedAgentRules('GET', '/api/agent-rules/global-files'), true);
+  assert.equal(allowedAgentRules('POST', '/api/agent-rules/global-files'), true);
+  assert.equal(allowedAgentRules('POST', '/api/agent-rules/global-files/undo'), true);
+  assert.equal(allowedAgentRules('POST', '/api/agent-rules/global-files', { path: '/etc/passwd' }), false);
+  assert.equal(allowedAgentRules('PUT', '/api/agent-rules/global-files'), false);
+  const out = agentRulesResponse('/api/agent-rules/global-files', 200, { files: { written: true, upToDate: false, canUndo: true, rules: '<!-- x -->\n# Rules', extra: 1,
+    files: [{ app: 'claude-code', label: 'Claude Code', file: '/h/.claude/CLAUDE.md', shown: '~/.claude/CLAUDE.md', action: 'add', secret: 'x' }, { app: 'other', shown: 'x', action: 'add' }] } });
+  assert.deepEqual(out, { files: { written: true, upToDate: false, canUndo: true, rules: '<!-- x -->\n# Rules', files: [{ app: 'claude-code', label: 'Claude Code', file: '/h/.claude/CLAUDE.md', shown: '~/.claude/CLAUDE.md', action: 'add' }] } });
+  const p = fs.readFileSync(path.join(__dirname, '../src/AgentRules.tsx'), 'utf8');
+  assert.match(p, /g\.id === 'everywhere' && <span className="rules-group-side">\{globalLink\}/);
+  assert.match(p, /const fromFile = \(r: Rule\) => r\.status === 'suggested' && !r\.suggestedBy && !!r\.reason\?\.startsWith\('From '\)/);
 });

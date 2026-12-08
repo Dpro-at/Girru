@@ -13,15 +13,17 @@ import { Avatar, ContextMenu, IconButton, Notice, Popover, Sheet, useMenu } from
 import type { MenuItem } from './desktop-ui';
 import { DocumentEditor } from './DocumentEditor';
 import { PRECEDENCE_ORDER, PRECEDENCE_TITLES, RulesController, followers, reaches, ruleGroups, ruleLine, whoWords } from './agent-rules';
-import type { FilesState, Rule, RuleAgent, RuleChange, RuleVersion, RuleWho } from './agent-rules';
+import type { FilesState, GlobalFilesState, Rule, RuleAgent, RuleChange, RuleVersion, RuleWho } from './agent-rules';
 import type { SessionClient } from './session';
 import { tr, trn } from './i18n';
 
 const NEW = 'new';
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent ?? '');
 const mod = isMac ? '⌘' : 'Ctrl+';
-const WHERE_ICON = (r: Rule): UiIconName => (r.status === 'suggested' ? 'bulb' : r.who === 'agents' ? 'avatar' : r.projectId ? 'folder' : 'globe');
-const WHERE_TIP = (r: Rule) => (r.status === 'suggested' ? tr('agent-rules.suggestedByAnAgent') : r.who === 'agents' ? tr('agent-rules.chosenAgents') : r.projectId ? tr('agent-rules.oneProject') : tr('agent-rules.everywhere'));
+/** INSTR-01: a suggestion Girru read from a CLAUDE.md / AGENTS.md / GEMINI.md (the server marks it; never guessed from the words). */
+const fromFile = (r: Rule) => r.status === 'suggested' && r.source === 'file';
+const WHERE_ICON = (r: Rule): UiIconName => (r.status === 'suggested' && r.source === 'file' ? 'file' : r.status === 'suggested' ? 'bulb' : r.who === 'agents' ? 'avatar' : r.projectId ? 'folder' : 'globe');
+const WHERE_TIP = (r: Rule) => (fromFile(r) ? 'Found in an instructions file' : r.status === 'suggested' ? tr('agent-rules.suggestedByAnAgent') : r.who === 'agents' ? tr('agent-rules.chosenAgents') : r.projectId ? tr('agent-rules.oneProject') : tr('agent-rules.everywhere'));
 
 export function AgentRules({ client, agents, active, onCount }: { client: SessionClient; agents: readonly RuleAgent[]; active: boolean; onCount?: (suggestions: number) => void }) {
   const [c] = useState(() => new RulesController(client));
@@ -41,6 +43,10 @@ export function AgentRules({ client, agents, active, onCount }: { client: Sessio
   const [filesFor, setFilesFor] = useState<string | null>(null);
   const filesWords = (id: string) => { const f = s.files[id]; return !f ? tr('agent-rules.filesForCodingAppsLoading') : f.upToDate ? tr('agent-rules.filesForCodingAppsUpToDate') : f.written ? tr('agent-rules.filesForCodingAppsWillUpdate') : tr('agent-rules.filesForCodingAppsNotWritten'); };
   const filesLink = (id: string) => s.files[id] || s.projects.find(p => p.id === id)?.folder ? <button type="button" className="link-button rules-files-link" title={tr('agent-rules.claudeCodeReadsClaudeMd')} onClick={() => setFilesFor(id)}><UiIcon name="file" size={11}/>{filesWords(id)}</button> : null;
+  // INSTR-01: the everywhere rules also go to each coding app's own home file.
+  const [globalOpen, setGlobalOpen] = useState(false);
+  const g = s.globalFiles;
+  const globalLink = <button type="button" className="link-button rules-files-link" title="Claude Code, Codex and Gemini read these files in every folder" onClick={() => setGlobalOpen(true)}><UiIcon name="file" size={11}/>Coding app files{!g ? '' : g.upToDate ? ' · up to date' : g.written ? ' · will update' : ' · not written'}</button>;
   const selected = s.selected === NEW ? null : c.find(s.selected);
   const filters = (filter.agentId ? 1 : 0) + (filter.projectId ? 1 : 0);
 
@@ -87,13 +93,13 @@ export function AgentRules({ client, agents, active, onCount }: { client: Sessio
             <span className="rules-empty-actions"><button type="button" disabled={s.busy} onClick={() => void c.starter()}>{tr('agent-rules.startWithOurUsualRules')}</button><button type="button" onClick={() => c.select(NEW)}><UiIcon name="plus" size={13}/>{tr('agent-rules.newRule')}</button></span>
             <small className="fine-print">{tr('agent-rules.ourUsualRulesAddsThem')}</small></div>
           : <div className="dk-list" role="listbox" aria-label={tr('agent-rules.rules')} tabIndex={0} ref={listRef}>
-            {groups.map(g => <div key={g.id} className="dk-list-group" role="group" aria-label={g.title}><h3>{g.title}{g.id.startsWith('project:') && <span className="rules-group-side">{filesLink(g.id.slice(8))}</span>}</h3>
+            {groups.map(g => <div key={g.id} className="dk-list-group" role="group" aria-label={g.title}><h3>{g.title}{g.id.startsWith('project:') && <span className="rules-group-side">{filesLink(g.id.slice(8))}</span>}{g.id === 'everywhere' && <span className="rules-group-side">{globalLink}</span>}</h3>
               {!g.rules.length && <p className="dk-pad fine-print">{tr('agent-rules.noRulesOfItsOwn')}</p>}
               {g.rules.map(r => <div key={r.id} role="option" className="dk-row rules-row" aria-selected={s.selected === r.id} data-paused={r.paused || undefined} data-suggested={r.status === 'suggested' || undefined}
                 onClick={() => { c.select(r.id); listRef.current?.focus(); }} onContextMenu={(e: ReactMouseEvent) => { c.select(r.id); if (itemsFor(r).length) menu.at(e, itemsFor(r)); else e.preventDefault(); }}>
                 <span className="dk-row-icon" title={WHERE_TIP(r)}><UiIcon name={WHERE_ICON(r)} size={15}/></span>
                 <span className="dk-row-text"><span className="dk-row-main" dir="auto">{r.text}</span>
-                  <span className="dk-row-sub">{r.when && <><span className="rules-when" title={tr('agent-rules.onlyInThisCase')}><UiIcon name="branch" size={11}/>{trn('agent-rules.when', { when: r.when })}</span> · </>}{r.status === 'suggested' ? tr('agent-rules.suggests', { value: String(agents.find(a => a.id === r.suggestedBy)?.name ?? 'An agent'), whoWords: String(whoWords(r, agents, s.projects)), value2: String(r.projectId ? '' : ' · everywhere') }) : whoWords(r, agents, s.projects)}</span></span>
+                  <span className="dk-row-sub">{r.when && <><span className="rules-when" title={tr('agent-rules.onlyInThisCase')}><UiIcon name="branch" size={11}/>{trn('agent-rules.when', { when: r.when })}</span> · </>}{fromFile(r) ? `${r.reason} · ${whoWords(r, agents, s.projects)}${r.projectId ? '' : ' · everywhere'}` : r.status === 'suggested' ? tr('agent-rules.suggests', { value: String(agents.find(a => a.id === r.suggestedBy)?.name ?? 'An agent'), whoWords: String(whoWords(r, agents, s.projects)), value2: String(r.projectId ? '' : ' · everywhere') }) : whoWords(r, agents, s.projects)}</span></span>
                 {r.locked && r.projectId ? <span className="rules-paused" title={tr('agent-rules.comesWithTheProjectS')}><UiIcon name="lock" size={11}/>{r.paused ? tr('agent-rules.taskFileOff') : tr('agent-rules.withTheTaskFile')}</span>
                   : r.locked ? <span className="rules-paused" title={tr('agent-rules.safetyRuleAlwaysOn')}><UiIcon name="lock" size={11}/>{tr('agent-rules.alwaysOn')}</span> : r.paused && <span className="rules-paused"><UiIcon name="pause" size={11}/>{tr('agent-rules.paused')}</span>}
               </div>)}</div>)}
@@ -107,6 +113,7 @@ export function AgentRules({ client, agents, active, onCount }: { client: Sessio
     <ContextMenu menu={menu.menu} onClose={menu.close}/>
     {sees && <AgentSees c={c} agents={agents} projects={s.projects} initial={filter} onClose={() => setSees(false)}/>}
     {history && <VersionsSheet c={c} id={history} onClose={() => setHistory(null)}/>}
+    {globalOpen && <GlobalFilesSheet c={c} onClose={() => setGlobalOpen(false)}/>}
     {filesFor && <FilesSheet c={c} client={client} folder={s.projects.find(p => p.id === filesFor)?.folder ?? null} projectId={filesFor} name={s.projects.find(p => p.id === filesFor)?.name ?? tr('agent-rules.project')} onClose={() => setFilesFor(null)}/>}
     <Notice toast={s.toast} onUndo={() => void c.undo()} onDone={id => c.dismiss(id)}/>
   </section>;
@@ -143,7 +150,8 @@ function RuleInspector({ c, rule, agents, onHistory, onMenu }: { c: RulesControl
         <input type="checkbox" role="switch" aria-label={tr('agent-rules.agentsFollowThisRule')} checked={!rule.paused} onChange={e => save({ paused: !e.target.checked })}/></label>}
       {rule && !suggested && <IconButton icon="more" label={tr('agent-rules.more')} onClick={onMenu}/>}
       <IconButton icon="close" label={tr('agent-rules.close')} shortcut="Esc" onClick={() => c.select(null)}/></div>
-    {suggested && <p className="rules-from"><Avatar name={by ?? tr('agent-rules.agent')} size={20}/>{trn('agent-rules.suggestsThis', { by: by })}{rule?.reason ? <> · <span className="fine-print">{trn('agent-rules.why', { reason: rule.reason })}</span></> : null}</p>}
+    {suggested && rule && fromFile(rule) ? <p className="rules-from"><UiIcon name="file" size={13}/>Found in an instructions file · {rule.reason}. Read it before you use it: a project’s file may come from someone else. Use this rule gives it to the agents; the file stays as it is.</p>
+    : suggested && <p className="rules-from"><Avatar name={by ?? tr('agent-rules.agent')} size={20}/>{trn('agent-rules.suggestsThis', { by: by })}{rule?.reason ? <> · <span className="fine-print">{trn('agent-rules.why', { reason: rule.reason })}</span></> : null}</p>}
     <div className="dk-field">{tr('agent-rules.whenItApplies')}
       <span className="dk-segmented" role="group" aria-label={tr('agent-rules.whenItApplies')}>
         <button type="button" aria-pressed={when === null} onClick={() => setCase(false)}>{tr('agent-rules.always')}</button>
@@ -298,5 +306,22 @@ function FilesSheet({ c, client, folder, projectId, name, onClose }: { c: RulesC
       <small className="fine-print">{tr('agent-rules.oneFileInTheProject')} {state.tasks?.on ? tr('agent-rules.openOnTheBoard', { open: String(state.tasks.open) }) : tr('agent-rules.offKeepsTheFileAnd')}</small>
       {state.tasks?.on && (state.tasks.problems.length ?? 0) > 0 && <ul className="rules-task-problems">{state.tasks.problems.map(p => <li key={p.line}><UiIcon name="alert" size={12}/>{trn('agent-rules.line', { line: p.line, message: p.message })}{at('.girru/tasks.md') && <button type="button" className="link-button" onClick={() => void openFile(client, at('.girru/tasks.md')!, p.line, say)}>{tr('agent-rules.openInCode')}</button>}</li>)}</ul>}
     </div>}
+  </Sheet>;
+}
+
+const APP_LETTER: Record<GlobalFilesState['files'][number]['app'], string> = { 'claude-code': 'C', codex: 'X', gemini: 'G' };
+/** INSTR-01: the everywhere rules in each coding app's home file. Girru writes only its own part, keeps your text, and Undo puts the files back. */
+function GlobalFilesSheet({ c, onClose }: { c: RulesController; onClose: () => void }) {
+  const s = useSyncExternalStore(c.subscribe, c.getSnapshot, c.getSnapshot);
+  const g = s.globalFiles;
+  useEffect(() => { void c.globalFilesState(); }, [c]);
+  return <Sheet title="Coding app files · Everywhere" wide onClose={onClose} actions={<>{g?.canUndo && <button type="button" disabled={s.busy} onClick={() => void c.undoGlobalFiles()}><UiIcon name="undo" size={13}/>Undo</button>}
+    <span className="dk-toolbar-gap"/><button type="button" onClick={onClose}>Not now</button>
+    <button type="button" className="primary" disabled={s.busy || !g || g.upToDate} onClick={() => void c.writeGlobalFiles()}>{g?.written ? 'Write the files again' : 'Write the files'}</button></>}>
+    <p className="fine-print rules-files-intro">Claude Code, Codex and Gemini read these files in every folder, also when they run without Girru. Girru adds only its own part with the everywhere rules; your own text stays as it is. A rule change re-writes the part by itself. Undo puts the files back as they were.</p>
+    {!g ? <p className="fine-print" role="status">Reading the files…</p>
+      : <ul className="rules-files">{g.files.map(f => <li key={f.app} data-action={f.action} className="dk-file-row">
+        <span className="rules-app-tile" data-app={f.app} aria-hidden="true">{APP_LETTER[f.app]}</span><b>{f.label}</b><code>{f.shown}</code><span className="fine-print">{ACTION_WORDS[f.action]}</span></li>)}</ul>}
+    {g?.rules && <pre className="rules-files-preview" dir="auto">{g.rules.split('\n').slice(1).join('\n').trim() || 'No everywhere rules yet.'}</pre>}
   </Sheet>;
 }

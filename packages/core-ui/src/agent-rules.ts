@@ -13,6 +13,9 @@ export type RuleProject = Readonly<{ id: string; name: string; folder?: string |
 export type FilesState = Readonly<{ projectId: string; hasFolder: boolean; mode: 'private' | 'project'; written: boolean; upToDate: boolean; files: readonly { name: string; action: 'create' | 'add' | 'update' | 'unchanged' | 'tracked' | 'link' }[]; rules: string;
   /** TASKLOG-01: the project's task file (.girru/tasks.md): on or off, open tasks, lines to fix. */
   tasks?: Readonly<{ on: boolean; file: string; open: number; problems: readonly { line: number; message: string }[] }> }>;
+/** INSTR-01: the coding apps' own home files (Claude Code, Codex, Gemini/Antigravity) that get the everywhere rules. */
+export type GlobalFilesState = Readonly<{ written: boolean; upToDate: boolean; canUndo: boolean; rules: string;
+  files: readonly Readonly<{ app: 'claude-code' | 'codex' | 'gemini'; label: string; file: string; shown: string; action: FilesState['files'][number]['action'] }>[] }>;
 export type RuleAgent = Readonly<{ id: string; name: string; department: string | null }>;
 export type RuleGroup = Readonly<{ id: string; title: string; icon: 'bulb' | 'globe' | 'folder' | 'avatar'; rules: readonly Rule[] }>;
 /** STORE-MAP-01 P2 (AG6): precedence groups, strongest first. */
@@ -21,7 +24,7 @@ export const PRECEDENCE_TITLES: Readonly<Record<PrecedenceGroup, string>> = { ge
 export const PRECEDENCE_ORDER: readonly PrecedenceGroup[] = ['safety', 'project', 'agents', 'departments', 'all'];
 
 export type RulesState = Readonly<{
-  phase: 'idle' | 'loading' | 'ready' | 'error'; files: Readonly<Record<string, FilesState>>; rules: readonly Rule[]; suggestions: readonly Rule[]; departments: readonly string[]; projects: readonly RuleProject[];
+  phase: 'idle' | 'loading' | 'ready' | 'error'; files: Readonly<Record<string, FilesState>>; globalFiles: GlobalFilesState | null; rules: readonly Rule[]; suggestions: readonly Rule[]; departments: readonly string[]; projects: readonly RuleProject[];
   selected: string | null; notice: string | null; toast: { id: number; text: string; undo: boolean } | null; lastDeleted: string | null; busy: boolean;
   /** STORE-MAP-01 P2: the backend applies rules by precedence group (the page says so). */
   precedence: boolean;
@@ -71,7 +74,7 @@ export function reaches(r: Pick<Rule, 'who' | 'targets' | 'projectId'>, agent: R
 
 export class RulesController {
   #client: SessionClient;
-  #state: RulesState = Object.freeze({ phase: 'idle', files: {}, rules: [], suggestions: [], departments: [], projects: [], selected: null, notice: null, toast: null, lastDeleted: null, busy: false, precedence: false });
+  #state: RulesState = Object.freeze({ phase: 'idle', files: {}, globalFiles: null, rules: [], suggestions: [], departments: [], projects: [], selected: null, notice: null, toast: null, lastDeleted: null, busy: false, precedence: false });
   #listeners = new Set<() => void>();
   #toastId = 0;
   constructor(client: SessionClient) { this.#client = client; }
@@ -96,6 +99,7 @@ export class RulesController {
       const b = r.body;
       this.#publish({ phase: 'ready', rules: (b.rules as Rule[]) ?? [], suggestions: (b.suggestions as Rule[]) ?? [], departments: (b.departments as string[]) ?? [], projects, precedence: b.precedence === true });
       // RULES-03: each project with a folder: are its coding app files written and up to date?
+      void this.globalFilesState();
       void Promise.all(projects.filter(p => p.folder).map(async p => [p.id, await this.filesState(p.id)] as const)).then(list => this.#publish({ files: Object.fromEntries(list.filter((x): x is readonly [string, FilesState] => !!x[1])) }));
     } catch { this.#publish({ phase: 'error', notice: tr('agent.rulesCouldNotBeRead') }); }
   }
@@ -165,6 +169,25 @@ export class RulesController {
     const rule = await this.#write('POST', `/api/agent-rules/${id}/put-back`);
     if (rule) this.say(tr('agent.putBackAsItCame'));
   }
+  /** INSTR-01: the home files of Claude Code, Codex and Gemini/Antigravity: written, up to date, what writing does. */
+  async globalFilesState(): Promise<GlobalFilesState | null> {
+    const r = await this.#req('GET', '/api/agent-rules/global-files').catch(() => null);
+    const f = r?.status === 200 && record(r.body) && record(r.body.files) ? r.body.files as GlobalFilesState : null;
+    if (f) this.#publish({ globalFiles: f });
+    return f;
+  }
+  async #globalWrite(path: string, done: string, failed: string): Promise<boolean> {
+    this.#publish({ busy: true, notice: null });
+    try {
+      const r = await this.#req('POST', path);
+      if (r.status !== 200 || !record(r.body) || !record(r.body.files)) { this.#publish({ notice: err(r.body, failed) }); return false; }
+      this.#publish({ globalFiles: r.body.files as GlobalFilesState });
+      this.say(done);
+      return true;
+    } catch { this.#publish({ notice: failed }); return false; } finally { this.#publish({ busy: false }); }
+  }
+  writeGlobalFiles() { return this.#globalWrite('/api/agent-rules/global-files', 'Everywhere rules written for Claude Code, Codex and Gemini.', 'The files were not written.'); }
+  undoGlobalFiles() { return this.#globalWrite('/api/agent-rules/global-files/undo', 'The files are back as they were.', 'The files could not be put back.'); }
   async filesState(projectId: string): Promise<FilesState | null> {
     const r = await this.#req('GET', `/api/agent-rules/files/${projectId}`).catch(() => null);
     return r?.status === 200 && record(r.body) && record(r.body.files) ? r.body.files as FilesState : null;

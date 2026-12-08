@@ -28,6 +28,7 @@ import { storeP2Enabled } from '../../services/agent-context/switch.js';
 import { authorizeActiveRole } from '../../auth/route-guards.js';
 import { q } from '../../repositories/sql-steps.js';
 import { RuleFilesError, filesState, setTasks, syncWrittenProjects, writeFiles } from '../../services/agent-rule-files.js';
+import { globalState, suggestFromOwnFiles, syncGlobalFiles, undoGlobalFiles, writeGlobalFiles } from '../../services/global-rule-files.js';
 import { TASKS_FILE, ensureTaskFile, fileProblems, openTasks, syncTasks, taskFileOn, watchTaskFiles } from '../../services/task-file.js';
 import {
   RuleInputError, STARTER_RULES, suggestRule, UNDO_MS, addStarterRules, createRule, decideSuggestion, deleteRule, editRule,
@@ -49,7 +50,7 @@ export async function agentRulesRoutes(fastify: FastifyInstance) {
   const id = (request: Req) => (ID.test(request.params.id ?? '') ? request.params.id! : null);
   // RULES-03: after a rule changes, the coding app files of the projects the owner already wrote follow.
   fastify.addHook('onResponse', async (request, reply) => {
-    if ((request.method === 'POST' || request.method === 'PUT') && reply.statusCode < 300 && !/\/(suggestions|files\/[^/]+)$/.test(request.url.split('?')[0])) void syncWrittenProjects();
+    if ((request.method === 'POST' || request.method === 'PUT') && reply.statusCode < 300 && !/\/(suggestions|files\/[^/]+|global-files(\/undo)?)$/.test(request.url.split('?')[0])) { void syncWrittenProjects(); void syncGlobalFiles(); }
   });
   const PROJECT = /^[A-Za-z0-9_-]{1,64}$/;
   // TASKLOG-01: the task file part of the files sheet.
@@ -70,6 +71,19 @@ export async function agentRulesRoutes(fastify: FastifyInstance) {
     if (owner(request, reply) === null) return reply;
     const rid = id(request); if (!rid) return missing(reply);
     try { const rule = await putBack(rid); return rule ? { rule } : missing(reply); } catch (err) { return bad(reply, err); }
+  });
+  // INSTR-01 (board IN): the everywhere rules in each coding app's own home file.
+  fastify.get('/api/agent-rules/global-files', { config }, async (request: Req, reply) => {
+    if (owner(request, reply) === null) return reply;
+    return { files: await globalState() };
+  });
+  fastify.post('/api/agent-rules/global-files', { config }, async (request: Req, reply) => {
+    if (owner(request, reply) === null) return reply;
+    try { return { files: await writeGlobalFiles() }; } catch (err) { return filesError(reply, err); }
+  });
+  fastify.post('/api/agent-rules/global-files/undo', { config }, async (request: Req, reply) => {
+    if (owner(request, reply) === null) return reply;
+    try { return { files: await undoGlobalFiles() }; } catch (err) { return filesError(reply, err); }
   });
   fastify.get('/api/agent-rules/files/:id', { config }, async (request: Req, reply) => {
     if (owner(request, reply) === null) return reply;
@@ -92,7 +106,9 @@ export async function agentRulesRoutes(fastify: FastifyInstance) {
   });
 
   fastify.get('/api/agent-rules', { config }, async (request: Req, reply) => {
-    if (owner(request, reply) === null) return reply;
+    const me = owner(request, reply); if (me === null) return reply;
+    // INSTR-01 IN2: the owner's own instructions in the coding apps' files wait as suggestions.
+    await suggestFromOwnFiles(me).catch(() => 0);
     const deps = await q.all<{ department: string }>("SELECT DISTINCT lower(department) AS department FROM agents_config WHERE department IS NOT NULL AND department <> '' ORDER BY 1");
     return { ...(await listRules()), departments: deps.map((d) => d.department), starter: STARTER_RULES, precedence: storeP2Enabled() };
   });
