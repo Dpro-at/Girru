@@ -22,7 +22,10 @@ process.env.OLLAMA_URL = 'http://127.0.0.1:11434';
 process.env.AGENT_PLAYER_BACKGROUND = 'off';
 console.log = () => {}; console.warn = () => {};
 const fetchOriginal = globalThis.fetch;
-globalThis.fetch = async (url) => {
+let releaseHelper = null;
+globalThis.fetch = async (url, init = {}) => {
+  // A helper whose task says HELPER_LONG keeps working until the test releases it.
+  if (String(url).startsWith('http://127.0.0.1:11434') && String(init.body ?? '').includes('HELPER_LONG')) await new Promise((r) => { releaseHelper = r; });
   if (String(url).startsWith('http://127.0.0.1:11434')) return new Response(JSON.stringify({ message: { role: 'assistant', content: 'Report: five slogans written.' }, done: true }), { status: 200 });
   return new Response('{}', { status: 404 });
 };
@@ -57,7 +60,7 @@ test('a start makes a chat under this one with the agent and the task; list, rea
   const id = r.details.session.id;
   const child = await findConversation('owner', id);
   assert.equal(child.parentId, parent.id); assert.equal(child.agentId, 'milo'); assert.equal(child.title, 'Slogans');
-  assert.equal(child.mode, 'ask', 'a sub-session never gets a looser mode than Ask me');
+  assert.equal(child.mode ?? 'auto', 'auto', 'a sub-session of an Auto chat works in Auto (AUTO-MODE-01)');
   await settle();
   const list = await s.sessionListTool.execute({}, ctx());
   assert.equal(list.details.sessions.length, 1);
@@ -85,4 +88,57 @@ test('refused: other agents, members, channels, unknown chats, too deep', async 
   const b = await createConversation('owner', { title: 'B', agentId: 'main', parentId: a.id });
   const deep = await s.sessionStartTool.execute({ agent_id: 'milo', task: 'x' }, ctx({ sessionId: b.id }));
   assert.match(text(deep), /deep/);
+});
+
+test('a sub-session of an "Ask me" chat still works in Ask me', async () => {
+  const strict = await createConversation('owner', { title: 'Careful', agentId: 'main', mode: 'ask' });
+  const r = await s.sessionStartTool.execute({ agent_id: 'milo', task: 'Draft a note' }, ctx({ sessionId: strict.id }));
+  assert.equal(r.error, undefined, text(r));
+  assert.equal((await findConversation('owner', r.details.session.id)).mode, 'ask');
+  await settle();
+});
+
+test('a helper keeps working when the main agent\'s reply ends, the owner writes again or stops the main reply; only session_stop stops it, and says who', async () => {
+  const { startTurn } = await import(join(backend, 'src/api/routes/chat-conversations.ts'));
+  const main = await createConversation('owner', { title: 'Big job', agentId: 'main' });
+  const started = await s.sessionStartTool.execute({ agent_id: 'milo', task: 'HELPER_LONG: research the market', title: 'Research' }, ctx({ sessionId: main.id }));
+  assert.equal(started.error, undefined, text(started));
+  const helperId = started.details.session.id;
+  for (let i = 0; i < 100 && !releaseHelper; i++) await new Promise((r) => setTimeout(r, 10));
+  const helper = chatRuns.activeFor(helperId);
+  assert.ok(helper, 'the helper is working');
+  // The main chat: a new owner message, its reply ending, and Stop on the main reply.
+  const conv = await findConversation('owner', main.id);
+  const turn = await startTurn({ userId: 'owner', role: 'owner', c: conv, runId: 'run-mainreply01', message: 'How is it going?' });
+  assert.equal(turn.code, 202);
+  for (let i = 0; i < 200 && chatRuns.activeFor(main.id); i++) await new Promise((r) => setTimeout(r, 10));
+  const { stopDelegations } = await import(join(backend, 'src/tools/tasks/team.ts'));
+  stopDelegations(main.id);
+  assert.equal(helper.status, 'running', 'still working after the main reply ended and a stop of the main chat');
+  // An explicit session_stop by the main agent stops it and its chat says who stopped it.
+  assert.match(text(await s.sessionStopTool.execute({ session_id: helperId }, ctx({ sessionId: main.id }))), /Stopped/);
+  releaseHelper?.();
+  await settle();
+  const reply = db.prepare("SELECT status, parts FROM chat_messages WHERE session_id = ? AND role = 'assistant' ORDER BY rowid DESC LIMIT 1").get(helperId);
+  assert.equal(reply.status, 'stopped');
+  assert.match(reply.parts, /Stopped by Main Agent \(session_stop\)\./);
+  assert.doesNotMatch(reply.parts, /you stopped this reply/);
+});
+
+test('an approval asked by an agent a reply handed work to shows as a card in that chat (not only on the Approvals page)', async () => {
+  const c = await createConversation('owner', { title: 'Cards', agentId: 'main' });
+  let release; const gate = new Promise((r) => { release = r; });
+  const run = chatRuns.start({ runId: 'run-cardtest001', userId: 'owner', sessionId: c.id, agentId: 'main', execute: () => gate });
+  const { ToolsRegistry } = await import(join(backend, 'src/tools/registry.ts'));
+  const { staticGrants } = await import(join(backend, 'src/tools/grants.ts'));
+  const r = new ToolsRegistry({ userId: 'owner', agentId: 'milo', sessionId: c.id, delegatedFrom: ['main'], workspaceDir: dir, grants: staticGrants(['fixture_send']) });
+  r.register({ name: 'fixture_send', description: 'fixture', input_schema: { type: 'object', properties: {} }, async execute() { return { content: [{ type: 'text', text: 'sent' }] }; } });
+  const asked = await r.execute('fixture_send', {});
+  assert.equal(asked.details?.status, 'pending_approval');
+  const card = run.parts.flatMap((p) => (p.kind === 'tools' ? p.calls : [])).find((call) => call.approvalId === asked.details.approvalId);
+  assert.ok(card, 'the chat shows the card');
+  assert.equal(card.name, 'fixture_send');
+  run.approvalCard(asked.details.approvalId, 'fixture_send');
+  assert.equal(run.parts.flatMap((p) => (p.kind === 'tools' ? p.calls : [])).filter((call) => call.approvalId === asked.details.approvalId).length, 1, 'once');
+  release(); await settle();
 });

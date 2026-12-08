@@ -85,3 +85,23 @@ test('background work uses the native desktop bridge without a web permission pr
     if (oldNotification === undefined) delete globalThis.Notification; else globalThis.Notification = oldNotification;
   }
 });
+
+// APPROVAL-IN-CHAT-01: a request from a session this chat started shows in this chat's box, with that agent's name.
+test('requests waiting in the sessions a chat started (and theirs) become cards of that chat; others never', () => {
+  const { familyOf, familyAsks, askedBy } = require('../src/ChatMoments.tsx');
+  const list = [{ id: 'main' }, { id: 'child', parentId: 'main' }, { id: 'grand', parentId: 'child' }, { id: 'other' }, { id: 'stranger', parentId: 'other' }];
+  const family = familyOf('main', list);
+  assert.deepEqual([...family].sort(), ['child', 'grand']);
+  const rows = { approvals: [
+    { id: 'aaaaaaaa-1', status: 'pending', toolName: 'slack_send', agentId: 'milo', sessionId: 'child' },
+    { id: 'aaaaaaaa-2', status: 'pending', toolName: 'memory_forget', agentId: 'nora', sessionId: 'grand' },
+    { id: 'aaaaaaaa-3', status: 'pending', toolName: 'slack_send', agentId: 'milo', sessionId: 'stranger' },
+    { id: 'aaaaaaaa-4', status: 'executed', toolName: 'slack_send', agentId: 'milo', sessionId: 'child' },
+    { id: 'aaaaaaaa-5', status: 'pending', toolName: 'slack_send', agentId: 'milo', sessionId: 'main' },
+  ] };
+  assert.deepEqual(familyAsks(rows, family).map(a => a.id), ['aaaaaaaa-1', 'aaaaaaaa-2'], 'only pending requests of its own sessions (its own requests already have cards)');
+  assert.deepEqual(familyAsks(null, family), []);
+  const names = (id) => ({ milo: 'Milo' })[id] ?? id;
+  assert.equal(askedBy({ id: 'approval-aaaaaaaa-1', name: 'slack_send', input: JSON.stringify({ by: 'milo' }), running: false }, names), 'Milo');
+  assert.equal(askedBy({ id: 'call-1', name: 'slack_send', input: JSON.stringify({ by: 'milo' }), running: false }, names), undefined, 'a normal call keeps the reply\'s writer');
+});

@@ -15,6 +15,7 @@
 
 import { randomUUID, createHash } from 'node:crypto';
 import { orderedId } from '../repositories/ordered-id.js';
+import { getTranslator } from '../i18n/index.js';
 import { all, dialect, one, run, sql, type Step } from '../repositories/sql-steps.js';
 import { nowText } from '../db/pg/dialect.js';
 import { normalizeDepartment } from './personality.js';
@@ -596,7 +597,11 @@ export function agentCards(ownerId: string, agentId: string, access: AgentCardAc
  * it may then work on any non-archived card of the owner's boards, e.g. the
  * cards it suggested. Every other agent only on cards it is assigned to.
  */
-export interface AgentCardAccess { mainAgent?: boolean }
+export interface AgentCardAccess {
+  mainAgent?: boolean;
+  /** AUTO-CLOSE-01: the owner's main agent works in an "Auto" owner chat (from the trusted run context only). */
+  autoMode?: boolean;
+}
 
 function* assignedCard(ownerId: string, agentId: string, cardId: unknown, access: AgentCardAccess = {}): Step<{ id: string; board_id: string; version: number }> {
   if (typeof cardId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(cardId)) throw bad('cardId is required');
@@ -630,7 +635,7 @@ export function agentComment(ownerId: string, agentId: string, cardId: unknown, 
 }
 
 /** The agent moves a card it is assigned to into another column (by name, case-insensitive), at the end. Never into the last column. */
-export function agentMove(ownerId: string, agentId: string, cardId: unknown, columnName: unknown, access: AgentCardAccess = {}): Promise<{ column: string }> {
+export function agentMove(ownerId: string, agentId: string, cardId: unknown, columnName: unknown, access: AgentCardAccess = {}): Promise<{ column: string; closedAfterReview?: true }> {
   const wanted = line(columnName, 'column', 60).toLowerCase();
   return sql().tx(function* () {
     const d = yield* dialect();
@@ -638,14 +643,57 @@ export function agentMove(ownerId: string, agentId: string, cardId: unknown, col
     const cols = yield* all<{ id: string; name: string }>('SELECT id, name FROM board_columns WHERE board_id = ? ORDER BY position', card.board_id);
     const col = cols.find((c) => c.name.toLowerCase() === wanted);
     if (!col) throw bad(`No column named "${wanted.slice(0, 60)}". Columns: ${cols.map((c) => c.name).join(', ')}`);
-    // Finishing is the owner's decision: an agent never moves a card into "Done" or the board's last column.
-    if (col.name.toLowerCase() === 'done' || col.id === cols[cols.length - 1].id) throw new BoardError(403, 'owner_only_column', `Only the owner moves cards to "${col.name}". Move it to the column before it when your work is ready.`);
+    // Finishing is the owner's decision: an agent never moves a card into "Done" or the board's last column —
+    // AUTO-CLOSE-01: except the owner's main agent in Auto, after another agent's review accepted it and the checklist is done.
+    const finishing = col.name.toLowerCase() === 'done' || col.id === cols[cols.length - 1].id;
+    const autoClose = finishing && (yield* autoCloseRefusal(card.id, agentId, access)) === null;
+    if (finishing && !autoClose) {
+      const why = yield* autoCloseRefusal(card.id, agentId, access);
+      throw new BoardError(403, 'owner_only_column', `Only the owner moves cards to "${col.name}"${why ? ` (${why})` : ''}. Move it to the column before it when your work is ready.`);
+    }
     const pos = yield* nextPosition(col.id);
     const r = yield* run(`UPDATE board_cards SET column_id = ?, position = ?, version = version + 1, updated_at = ${nowText(d)} WHERE id = ? AND version = ?`,
       col.id, pos, card.id, card.version);
     if (r.changes !== 1) throw new BoardError(409, 'version_conflict', 'The card was changed meanwhile; try again.');
+    if (autoClose) {
+      // The owner sees why it closed (and can move it back).
+      const note = getTranslator('en')('server.boardClosedAfterReview');
+      yield* run(`INSERT INTO board_card_comments (id, card_id, author_kind, author_id, body, created_at) VALUES (?, ?, 'agent', ?, ?, ${nowText(d)})`, randomUUID(), card.id, agentId, note);
+      yield* logActivity(card.id, 'done', { kind: 'agent', id: agentId }, note);
+      return { column: col.name, closedAfterReview: true };
+    }
     yield* logActivity(card.id, 'moved', { kind: 'agent', id: agentId }, col.name);
     return { column: col.name };
+  }, { immediate: true });
+}
+
+/**
+ * AUTO-CLOSE-01: why the main agent may not close this card itself, or null when it may: the owner's main agent in
+ * an Auto owner chat, the card's own chat (if any) in Auto too, the newest review verdict 'accept' from another agent,
+ * and every checklist item done.
+ */
+function* autoCloseRefusal(cardId: string, agentId: string, access: AgentCardAccess): Step<string | null> {
+  if (access.mainAgent !== true || access.autoMode !== true) return 'only in Auto';
+  const own = yield* one<{ mode: string | null }>('SELECT s.mode FROM board_cards c JOIN chat_sessions s ON s.id = c.conversation_id WHERE c.id = ?', cardId);
+  if (own && (own.mode ?? 'auto') !== 'auto') return "the card's chat is not in Auto";
+  const review = yield* one<{ verdict: string; reviewer_id: string }>('SELECT verdict, reviewer_id FROM board_card_reviews WHERE card_id = ? ORDER BY created_at DESC, id DESC LIMIT 1', cardId);
+  if (!review || review.verdict !== 'accept' || review.reviewer_id === agentId) return 'no accepted review from the checker yet';
+  const open = yield* one<{ n: number }>('SELECT COUNT(*) AS n FROM board_card_checklist WHERE card_id = ? AND done = 0', cardId);
+  if (Number(open?.n ?? 0) > 0) return 'checklist items are still open';
+  return null;
+}
+
+/** AUTO-CLOSE-01: an assigned reviewer agent gives its verdict on a card: 'accept' or 'changes' (with a short note). */
+export function agentReview(ownerId: string, agentId: string, cardId: unknown, verdict: unknown, note: unknown, access: AgentCardAccess = {}): Promise<{ verdict: 'accept' | 'changes' }> {
+  if (verdict !== 'accept' && verdict !== 'changes') throw bad('verdict must be "accept" or "changes"');
+  const noteText = note === undefined || note === null || note === '' ? '' : text(note, 'note', MAX_COMMENT, true);
+  return sql().tx(function* () {
+    const d = yield* dialect();
+    // Only an agent assigned to the card reviews it (never the main agent by its any-card access).
+    const card = yield* assignedCard(ownerId, agentId, cardId, { ...access, mainAgent: false });
+    yield* run(`INSERT INTO board_card_reviews (id, card_id, reviewer_id, verdict, note, created_at) VALUES (?, ?, ?, ?, ?, ${nowText(d)})`, orderedId(), card.id, agentId, verdict, noteText);
+    yield* logActivity(card.id, 'comment', { kind: 'agent', id: agentId }, `${verdict === 'accept' ? 'Review: accepted' : 'Review: changes needed'}${noteText ? ` — ${noteText}` : ''}`);
+    return { verdict };
   }, { immediate: true });
 }
 

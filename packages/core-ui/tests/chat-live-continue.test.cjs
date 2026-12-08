@@ -7,7 +7,8 @@ const path = require('node:path');
 const { ConversationsController, CONTINUE_RETRY_MS } = require('../src/conversations.ts');
 const src = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
 const CID = '9a8b7c6d-1d2a-4f4e-9b1a-6c7d8e9f0a1b', AID = '12345678-1234-4234-8234-123456789abc', RUN = `approval-${AID}`;
-const conversation = { id: CID, title: 'T', agentId: null, projectId: null, pinned: false, preview: '', createdAt: '', updatedAt: '' };
+// "Ask me": the read count below is not mixed with Auto's own look for a next turn after a reply (AUTO-CONTINUE-01).
+const conversation = { id: CID, title: 'T', agentId: null, projectId: null, pinned: false, preview: '', createdAt: '', updatedAt: '', mode: 'ask' };
 const asked = { id: 'm1', role: 'user', content: 'Send the report', parts: null, status: 'complete', runId: 'run-first-0001', durationMs: null, createdAt: '' };
 const waited = { id: 'm2', role: 'assistant', content: 'It waits for you.', parts: [{ kind: 'tools', step: 1, calls: [{ id: 't1', name: 'send_email', input: '{}', output: 'Waiting for approval', approvalId: AID }] }], status: 'complete', runId: 'run-first-0001', durationMs: 5, createdAt: '' };
 const cont = { id: 'm3', role: 'user', content: 'I decided the waiting approval. Continue the task with its result.', parts: null, status: 'complete', runId: RUN, durationMs: null, createdAt: '' };
@@ -111,4 +112,19 @@ test('Allow once that loses to a decision made elsewhere shows the real outcome,
   assert.match(allow, /v\.status !== 'pending'/);
   assert.ok(allow.indexOf("setState('allowed'); onDecided?.(); }") > allow.indexOf('Decided in another place first'), 'an approval made elsewhere still picks up the continuation');
   assert.ok(allow.lastIndexOf('It was not allowed') > allow.indexOf("v.status !== 'pending'"), 'the refusal notice shows only while it still waits');
+});
+
+test('Auto: after a reply completes the open chat looks for the next automatic turn, never re-following the one that ended', async () => {
+  const server = fakeServer({ startAfter: 0 });
+  const auto = { ...conversation, mode: 'auto' };
+  const base = server.client.request;
+  server.client.request = async (r) => { const out = await base(r); if (out.body?.conversation) out.body.conversation = auto; if (out.body?.conversations) out.body.conversations = [auto]; return out; };
+  const c = new ConversationsController(server.client);
+  try {
+    await c.load(); await c.open(CID);
+    await until(() => c.getSnapshot().turns.some(t => t.role === 'assistant' && t.runId === RUN && t.status === 'complete'));
+    await new Promise(r => setTimeout(r, 50));
+    assert.deepEqual(server.streamed, [{ runId: RUN, after: 0 }], 'the ended run is followed once');
+    assert.ok(server.reads() >= 2, 'it looked again for a next turn');
+  } finally { c.dispose(); }
 });

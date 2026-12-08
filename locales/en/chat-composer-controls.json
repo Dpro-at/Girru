@@ -1,5 +1,5 @@
 {
-  "everydayWorkRunsAnythingRisky": "Everyday work runs; anything risky asks you (the agent’s rules)",
+  "everydayWorkRunsAnythingRisky": "Works on its own until the task is done; only money, messages sent outside, deleting and permission changes ask you",
   "anythingThatChangesSomethingAsks": "Anything that changes something asks first",
   "fileEditsInThisChat": "File edits in this chat’s folders run; the rest asks",
   "theTeamWritesAPlan": "The team writes a plan; it runs after you approve it",

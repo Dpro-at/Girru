@@ -424,7 +424,9 @@ function projectEvent(x) {
   // AVATAR-MAKE-01: pictures the agent shows in its reply (saved with the chat, read from the chat).
   if (x.type === 'images' && Array.isArray(x.images) && x.images.length <= REPLY_IMAGES) return { seq, type: 'images', images: x.images.filter(i => record(i) && typeof i.id === 'string' && IMAGE_ID.test(i.id) && IMAGE_TYPES.includes(i.type)).map(i => ({ id: i.id, type: i.type, name: str(i.name, 120) })) };
   if (x.type === 'end' && ['complete', 'stopped', 'error'].includes(x.status)) {
-    return { seq, type: 'end', status: x.status, ms: num(x.ms) ?? 0, ...(END_CODES.includes(x.code) ? { code: x.code } : {}) };
+    // Steer now: up to 5 messages the run never took (they wait as the next message).
+    const unused = Array.isArray(x.unusedSteers) ? x.unusedSteers.filter(t => typeof t === 'string' && t.trim()).slice(0, 5).map(t => t.slice(0, 4000)) : [];
+    return { seq, type: 'end', status: x.status, ms: num(x.ms) ?? 0, ...(END_CODES.includes(x.code) ? { code: x.code } : {}), ...(unused.length ? { unusedSteers: unused } : {}) };
   }
   return undefined;
 }

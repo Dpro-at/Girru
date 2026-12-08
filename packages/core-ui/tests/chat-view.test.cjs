@@ -331,20 +331,64 @@ test('steer: the running reply gets the text through the allowed route', async t
   await c.stop(); await until(() => !c.getSnapshot().runId);
 });
 
-test('steer: a reply that already ended, or any failure, queues the text instead of putting it back in the box', async t => {
-  for (const reply of [() => ({ status: 409, body: { code: 'run_ended', error: 'The reply has ended' } }), () => { throw new Error('offline'); }]) {
-    const { c } = await steerFixture(t, reply);
-    await c.send('Long job');
-    await until(() => c.getSnapshot().turns.at(-1).parts.length > 0);
-    c.edit('Then update the docs');
-    await c.steer();
-    const s = c.getSnapshot();
-    assert.equal(s.draft, '', 'the text is not put back in the box');
-    assert.deepEqual(s.queue.map(q => q.text), ['Then update the docs']);
-    assert.equal(s.notice, 'The reply had already moved on. Your message waits and goes next.');
-    assert.doesNotMatch(String(s.notice), /no connection/i);
-    await c.stop(); await until(() => !c.getSnapshot().runId);
-  }
+test('steer: a reply that already ended queues the text once instead of putting it back in the box', async t => {
+  const { c } = await steerFixture(t, () => ({ status: 409, body: { code: 'run_ended', error: 'The reply has ended' } }));
+  await c.send('Long job');
+  await until(() => c.getSnapshot().turns.at(-1).parts.length > 0);
+  c.edit('Then update the docs');
+  await c.steer();
+  const s = c.getSnapshot();
+  assert.equal(s.draft, '', 'the text is not put back in the box');
+  assert.deepEqual(s.queue.map(q => q.text), ['Then update the docs']);
+  assert.equal(s.notice, 'The reply had already moved on. Your message waits and goes next.');
+  // The same text again (a second Enter, a retyped copy) never waits twice.
+  c.edit('Then update the docs'); await c.steer();
+  assert.deepEqual(c.getSnapshot().queue.map(q => q.text), ['Then update the docs']);
+  await c.stop(); await until(() => !c.getSnapshot().runId);
+});
+
+test('steer: an unknown outcome (the request failed) is never queued as a second copy; the text goes back to the owner', async t => {
+  const { c } = await steerFixture(t, () => { throw new Error('offline'); });
+  await c.send('Long job');
+  await until(() => c.getSnapshot().turns.at(-1).parts.length > 0);
+  c.edit('Then update the docs');
+  await c.steer();
+  const s = c.getSnapshot();
+  assert.equal(s.queue.length, 0, 'a steer the server may have taken is not queued too');
+  assert.equal(s.draft, 'Then update the docs');
+  assert.match(String(s.notice), /Not sure the agent got it/);
+  await c.stop(); await until(() => !c.getSnapshot().runId);
+});
+
+test('steer: Enter pressed again while a steer is on its way sends it once; the box clears at once', async t => {
+  let release; const gate = new Promise(r => { release = r; });
+  const { c, calls } = await steerFixture(t, async () => { await gate; return { status: 200, body: { ok: true } }; });
+  await c.send('Long job');
+  await until(() => c.getSnapshot().turns.at(-1).parts.length > 0);
+  c.edit('Also the footer');
+  const first = c.steer();
+  assert.equal(c.getSnapshot().draft, '', 'cleared before the server answers');
+  c.edit('Also the footer'); const second = c.steer();
+  release(); await Promise.all([first, second]);
+  assert.equal(calls.filter(x => x.method === 'POST' && x.path.endsWith('/steer')).length, 1);
+  assert.equal(c.getSnapshot().queue.length, 0, 'an accepted steer is not queued as well');
+  await c.stop(); await until(() => !c.getSnapshot().runId);
+});
+
+test('queue: the same text sent twice while the agent works waits once', async t => {
+  const { c } = await steerFixture(t, () => ({ status: 200, body: { ok: true } }));
+  await c.send('Long job');
+  await until(() => c.getSnapshot().turns.at(-1).parts.length > 0);
+  await c.send('And the tests'); await c.send('And the tests');
+  assert.deepEqual(c.getSnapshot().queue.map(q => q.text), ['And the tests']);
+  await c.stop(); await until(() => !c.getSnapshot().runId);
+});
+
+test('run events: steers a run never took come back on its end event (bounded strings only)', () => {
+  const { projectRunEvent } = require('../src/conversation-contract.js');
+  const e = projectRunEvent({ seq: 3, type: 'end', status: 'complete', ms: 5, unusedSteers: ['one', 7, '  ', 'two'] });
+  assert.deepEqual(e.unusedSteers, ['one', 'two']);
+  assert.equal(projectRunEvent({ seq: 4, type: 'end', status: 'complete', ms: 5 }).unusedSteers, undefined);
 });
 
 test('an @mention routes that one message; the next message goes to the chat agent again', async t => {

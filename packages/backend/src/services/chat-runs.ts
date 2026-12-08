@@ -128,6 +128,21 @@ export class ChatRun {
     this.steers.push(text);
     return true;
   }
+  /**
+   * APPROVAL-IN-CHAT-01: an approval asked by work this reply started outside its own model loop (an agent it handed a
+   * task to) shows as a card in this chat too, not only on the Approvals page. Same gate text as the registry's, so the
+   * card is bound to the stored request's id and tool; shown once per request.
+   */
+  private cardStep = 100000;
+  approvalCard(approvalId: string, toolName: string, by?: string | null) {
+    if (this.status !== 'running' || !/^[A-Za-z0-9-]{8,64}$/.test(approvalId) || !/^[A-Za-z0-9_.:-]{1,128}$/.test(toolName)) return;
+    if (this.parts.some((p) => p.kind === 'tools' && p.calls.some((c) => c.approvalId === approvalId))) return;
+    const step = ++this.cardStep, id = `approval-${approvalId}`;
+    this.push({ type: 'tool_start', step, tools: [{ id, name: toolName, input: JSON.stringify(by ? { by } : {}) }] });
+    this.push({ type: 'tool_result', step, results: [{ id, name: toolName, output: `Waiting for owner approval: "${toolName}" was NOT run. Approval request ${approvalId} is pending; the owner decides it here or in Approvals.` }] });
+  }
+  /** True when the owner's messages wait for the next step. */
+  hasSteers(): boolean { return this.steers.length > 0; }
   /** Called by the model loop before each step: the waiting steer messages (shown in the reply, sent to the model). */
   takeSteers(): string[] {
     if (!this.steers.length) return [];
@@ -303,7 +318,9 @@ export class ChatRun {
     if (this.status !== 'running') return;
     this.closeReasoning(now - this.startedAt);
     this.endedAt = now;
-    const event = { seq: ++this.seq, frame: { type: 'end', status, ms: now - this.startedAt, at: now - this.startedAt, ...(this.error ? { code: this.error } : {}) } };
+    // Steer now: messages the run never took go back to the owner's window, which sends them as the next message (never lost).
+    const unused = this.steers.splice(0);
+    const event = { seq: ++this.seq, frame: { type: 'end', status, ms: now - this.startedAt, at: now - this.startedAt, ...(this.error ? { code: this.error } : {}), ...(unused.length ? { unusedSteers: unused } : {}) } };
     this.status = status;
     this.events.push(event);
     this.emitter.emit('event', event);
@@ -337,15 +354,20 @@ export class ChatRun {
   noteStopReason() {
     if (!this.error && !this.stopRequested) return;
     if (this.parts.some((p) => p.kind === 'notice' && p.code === 'run_stopped')) return;
-    this.notice('run_stopped', runStopText(this.error, this.stopRequested));
+    this.notice('run_stopped', runStopText(this.error, this.stopRequested, this.stoppedBy));
   }
+
+  /** Who asked this run to stop (named in its stop notice); the owner when not said. */
+  stoppedBy?: string;
 
   /** Closes an open thinking part before the turn is stored. */
   settle(now: number) { this.closeReasoning(now - this.startedAt); }
 
-  requestStop() {
+  /** `by`: who stops it when it is not the owner (an agent's name, "the meeting", …); shown in the stop notice. */
+  requestStop(by?: string) {
     if (this.status !== 'running' || this.stopRequested) return;
     this.stopRequested = true;
+    if (by) this.stoppedBy = by;
     this.raw.close();
   }
 

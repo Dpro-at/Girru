@@ -50,3 +50,44 @@ test('the ask-again happens once; tool-call markup (offered or not) is never the
     assert.equal(r, shown); assert.equal(k, asks);
   }
 });
+
+// Steer now in a coding-app reply: the owner's message reaches the next step, once, and is never lost.
+test('a steer sent while the coding app works goes into its next step, once', async () => {
+  const steers = [];
+  const prompts = []; let n = 0;
+  const answer = await subscriptionToolLoop({ prompt: 'p', signal: new AbortController().signal, tools,
+    reply: async (prompt) => { prompts.push(prompt); return n++ === 0 ? JSON.stringify({ type: 'tool', name: 'plan_steps', arguments: {} }) : JSON.stringify({ type: 'answer', text: 'done' }); },
+    execute: async () => { steers.push('also check the README'); return { content: [{ type: 'text', text: 'ok' }] }; },
+    takeSteers: () => steers.splice(0), peekSteers: () => steers.length > 0 });
+  assert.equal(answer, 'done');
+  assert.ok(!prompts[0].includes('README'));
+  assert.equal(prompts[1].split('also check the README').length - 1, 1, 'in the next step exactly once');
+  assert.equal(steers.length, 0);
+});
+
+test('a steer that arrives while the answer is written is answered in the same reply', async () => {
+  const steers = [];
+  const prompts = []; let n = 0;
+  const answer = await subscriptionToolLoop({ prompt: 'p', signal: new AbortController().signal, tools,
+    reply: async (prompt) => { prompts.push(prompt); if (n++ === 0) { steers.push('and in Arabic'); return JSON.stringify({ type: 'answer', text: 'first' }); } return JSON.stringify({ type: 'answer', text: 'both' }); },
+    execute: async () => ({ content: [{ type: 'text', text: 'ok' }] }),
+    takeSteers: () => steers.splice(0), peekSteers: () => steers.length > 0 });
+  assert.equal(answer, 'both');
+  assert.equal(prompts.length, 2);
+  assert.ok(prompts[1].includes('and in Arabic') && prompts[1].includes('first'));
+});
+
+test('a pending approval ends the reply unless the owner wrote meanwhile; then the message is answered first', async () => {
+  const pending = { content: [{ type: 'text', text: 'waits' }], details: { status: 'pending_approval' } };
+  const ended = await subscriptionToolLoop({ prompt: 'p', signal: new AbortController().signal, tools,
+    reply: async () => JSON.stringify({ type: 'tool', name: 'plan_steps', arguments: {} }), execute: async () => pending,
+    takeSteers: () => [], peekSteers: () => false });
+  assert.equal(ended, 'Sent for your OK (the card above).');
+  const steers = []; let n = 0; const prompts = [];
+  const answered = await subscriptionToolLoop({ prompt: 'p', signal: new AbortController().signal, tools,
+    reply: async (prompt) => { prompts.push(prompt); return n++ === 0 ? JSON.stringify({ type: 'tool', name: 'plan_steps', arguments: {} }) : JSON.stringify({ type: 'answer', text: 'waiting for your OK; README noted' }); },
+    execute: async () => { steers.push('note the README'); return pending; },
+    takeSteers: () => steers.splice(0), peekSteers: () => steers.length > 0 });
+  assert.equal(answered, 'waiting for your OK; README noted');
+  assert.ok(prompts[1].includes('note the README'));
+});

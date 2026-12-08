@@ -20,6 +20,8 @@ export interface ChatRunContext {
   usage?: { model: string; tokensIn: number };
   /** CHAT-BUILD-01 stage 5: messages the owner sent while the agent works (taken at the next step). */
   takeSteers?: () => string[];
+  /** True when such messages wait (without taking them). */
+  hasSteers?: () => boolean;
   /** A notice shown in the chat (a tool result that tried to give orders, the chat summed up). */
   notice?: (code: string, text?: string) => void;
   /** AVATAR-MAKE-01: pictures (saved with this chat) the agent shows in this reply. */

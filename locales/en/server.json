@@ -1,5 +1,6 @@
 {
   "validation": "Invalid input data",
+  "boardClosedAfterReview": "Closed automatically after review (the checker accepted it and every checklist item was done). Move it back if it is not finished.",
   "authentication": "Authentication required",
   "authorization": "Access denied",
   "notFound": "Resource not found",
