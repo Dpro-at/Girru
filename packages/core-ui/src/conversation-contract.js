@@ -100,6 +100,11 @@ export function conversationPath(path) {
   if (pm) return uuid(pm[1]) ? { kind: 'project-changes', id: pm[1] } : null;
   pm = /^\/api\/chat\/projects\/([^/?#]+)\/(diff|tree|file|pdf|media|office)(?:\?path=([A-Za-z0-9%._~!*'()-]{0,3000}))?$/.exec(path);
   if (pm) { const rel = paneRel(pm[3]); return uuid(pm[1]) && rel !== null && (rel !== '' || pm[2] === 'tree') ? { kind: `project-${pm[2]}`, id: pm[1], rel } : null; }
+  // TEAM-AUTO-CARDS: one chat's Results and panes read the folder its agents work in (same answers as the project's).
+  pm = /^\/api\/chat\/conversations\/([^/?#]+)\/(git|pr|changes)$/.exec(path);
+  if (pm) return uuid(pm[1]) ? { kind: `project-${pm[2]}`, id: pm[1], chat: true } : null;
+  pm = /^\/api\/chat\/conversations\/([^/?#]+)\/(diff|tree|file|pdf|media|office)(?:\?path=([A-Za-z0-9%._~!*'()-]{0,3000}))?$/.exec(path);
+  if (pm) { const rel = paneRel(pm[3]); return uuid(pm[1]) && rel !== null && (rel !== '' || pm[2] === 'tree') ? { kind: `project-${pm[2]}`, id: pm[1], rel, chat: true } : null; }
   const saved=/^\/api\/chat\/conversations\/([^/?#]+)\/messages\/([^/?#]+)\/(changes|diff)(?:\?path=([A-Za-z0-9%._~!*'()-]{0,3000}))?$/.exec(path);
   if(saved){const rel=paneRel(saved[4]);return uuid(saved[1])&&uuid(saved[2])&&(saved[3]==='changes'?saved[4]===undefined:rel!==null&&rel!=='')?{kind:saved[3]==='changes'?'reply-changes':'reply-diff',id:saved[1],messageId:saved[2],rel}:null;}
   let m = /^\/api\/chat\/conversations\/([^/?#]+)$/.exec(path);
@@ -142,6 +147,8 @@ function paneRel(raw) {
 }
 /** The path for a pane request: GET /api/chat/projects/:id/{diff|tree|file}?path=… */
 export function panePath(id, kind, rel = '') { return `/api/chat/projects/${id}/${kind}${rel ? `?path=${encodeURIComponent(rel)}` : ''}`; }
+/** The same pane request for one chat: GET /api/chat/conversations/:id/{changes|diff|tree|file|…}?path=… (the chat's work folder). */
+export function chatPanePath(id, kind, rel = '') { return `/api/chat/conversations/${id}/${kind}${rel ? `?path=${encodeURIComponent(rel)}` : ''}`; }
 
 export function conversationRoute(path) { return conversationPath(path) !== null; }
 

@@ -1,9 +1,13 @@
 /**
  * The agent suggests a board card for the task of the chat (CHAT-PRO-02 I
- * step 2). It writes nothing: the chat shows the suggestion and only the
- * owner creates the card (the board stays owner-only, like BOARD-02, where an
- * agent works only on cards the owner assigned to it). Self-only, so every
- * agent has it in chat runs without a grant.
+ * step 2). In "Ask" and "Plan first" it writes nothing: the chat shows the
+ * suggestion and only the owner creates the card (the board stays owner-only,
+ * like BOARD-02, where an agent works only on cards the owner assigned to it).
+ * TEAM-AUTO-CARDS (owner decision 2026-12-08): in the owner's own chat turn in
+ * "Auto" the owner has already approved the work, so the card is created at
+ * once through the owner's own create path (services/chat-board.ts
+ * createChatCard: same validation and limits), on the owner's first board.
+ * Self-only, so every agent has it in chat runs without a grant.
  *
  * Structured instructions (problem, goal, assignments, done when, limits, open
  * questions) are written into the card description as Markdown sections after
@@ -11,8 +15,11 @@
  * without the chat. The whole description stays within the card limit
  * (MAX_DESCRIPTION); past it the suggestion is refused, never cut.
  */
-import type { Tool, ToolResult } from '../types.js';
-import { MAX_DESCRIPTION } from '../../services/task-board.js';
+import type { Tool, ToolExecutionContext, ToolResult } from '../types.js';
+import { BoardError, MAX_DESCRIPTION, listBoards } from '../../services/task-board.js';
+import { createChatCard } from '../../services/chat-board.js';
+import { currentChatRun } from '../../services/chat-run-context.js';
+import { all, one, sql } from '../../repositories/sql-steps.js';
 
 export const MAX_SUGGEST_TITLE = 200;
 /** The card's own description limit: the suggestion is never cut, it is refused past it. */
@@ -90,10 +97,31 @@ export function cardSuggestion(params: Record<string, unknown>): CardSuggestion 
 
 const listOf = { type: 'array', items: { type: 'string' } };
 
+/** The owner and conversation when this call is the owner's own chat turn in "Auto"; otherwise null (suggest only). */
+async function autoOwnerTurn(context: ToolExecutionContext | undefined): Promise<{ ownerId: string; conversationId: string } | null> {
+  const run = currentChatRun();
+  if (!context || !run?.conversationId || run.conversationId !== context.sessionId) return null;
+  // Imported here: the registry imports the tool list, which holds this tool.
+  const { ownerAutoTurn } = await import('../registry.js');
+  if (!ownerAutoTurn(context, run.chatMode) || context.taskRun || context.delegation) return null;
+  try {
+    const row = await sql().read(one<{ role: string }>('SELECT u.role FROM users u JOIN chat_sessions s ON s.user_id = u.id WHERE u.id = ? AND s.id = ?', context.userId!, run.conversationId));
+    return row?.role === 'owner' ? { ownerId: context.userId!, conversationId: run.conversationId } : null;
+  } catch { return null; }
+}
+
+/** Team agent names (or ids) as the agent wrote them, to agent ids; unknown names are left out, as in the owner's form. */
+async function agentIds(names: readonly string[]): Promise<string[]> {
+  if (!names.length) return [];
+  const rows = await sql().read(all<{ id: string; name: string }>('SELECT id, name FROM agents_config'));
+  const ids = names.map((n) => rows.find((a) => a.id === n || a.name.trim().toLowerCase() === n.toLowerCase())?.id).filter((x): x is string => !!x);
+  return [...new Set(ids)];
+}
+
 export const boardSuggestCardTool: Tool = {
   name: 'board_suggest_card',
   selfOnly: true,
-  description: `Suggest a board card for a larger task of this chat that several agents or sessions will work on; the owner decides whether to create it (this call creates nothing). Give full instructions (problem, goal, assignments, doneWhen, limits, openQuestions): they become Markdown sections of the card description. Description plus sections: at most ${MAX_SUGGEST_DESCRIPTION} characters, longer is refused.`,
+  description: `Suggest a board card for a larger task of this chat that several agents or sessions will work on. In Ask and Plan modes the owner decides whether to create it (this call creates nothing); in the owner's Auto chat the card is created at once and its id is returned. Give full instructions (problem, goal, assignments, doneWhen, limits, openQuestions): they become Markdown sections of the card description. Description plus sections: at most ${MAX_SUGGEST_DESCRIPTION} characters, longer is refused.`,
   input_schema: {
     type: 'object',
     properties: {
@@ -113,10 +141,23 @@ export const boardSuggestCardTool: Tool = {
     },
     required: ['title'],
   },
+  // Task runs (where idempotent matters) never create: the Auto path needs the owner's own chat turn.
   idempotent: true,
-  async execute(params): Promise<ToolResult> {
+  async execute(params, context): Promise<ToolResult> {
     const s = cardSuggestion(params);
     if (typeof s === 'string') return fail(`Not suggested: ${s}.`);
+    const auto = await autoOwnerTurn(context);
+    if (auto) {
+      try {
+        const boardId = (await listBoards(auto.ownerId))[0]?.id;
+        if (!boardId) return fail('Not created: the owner has no board.');
+        const card = await createChatCard(auto.ownerId, auto.conversationId, { boardId, title: s.title, description: s.description, priority: s.priority, agents: await agentIds(s.agents) });
+        return { content: [{ type: 'text', text: `Card created on the board (Auto): "${card.title}", card id ${card.id}, board ${boardId}. Work on it now; do not suggest it again.` }], details: { suggestion: s, card: { id: card.id, boardId } } };
+      } catch (err) {
+        if (err instanceof BoardError) return fail(`Not created: ${err.message}.`);
+        throw err;
+      }
+    }
     return { content: [{ type: 'text', text: `Card suggestion shown to the owner: "${s.title}". The owner decides whether to create it; do not ask again in this reply.` }], details: { suggestion: s } };
   },
 };

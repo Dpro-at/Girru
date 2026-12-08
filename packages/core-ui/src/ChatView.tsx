@@ -437,7 +437,8 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
   const avatarOn = useSyncExternalStore(avatarShown.subscribe, avatarShown.get, avatarShown.get);
   const toggleAvatar = avatarShown.toggle;
   const folderProject = project?.folder ? project.id : null;
-  useEffect(() => { panes?.setProject(folderProject); }, [panes, folderProject]);
+  // TEAM-AUTO-CARDS: Changes and Files of an open chat read the folder its agents work in (its task branch).
+  useEffect(() => { panes?.setProject(folderProject, s.activeId); }, [panes, folderProject, s.activeId]);
   // CHAT-TASKS-01 (CH14): Details · Tasks · Changes · Files (D3). The Tasks tab shows what waits (badge) and gets a dot
   // when work runs while another tab is open (D1: it never switches by itself).
   const tasks = tasksOfTurns(s.turns, id => nameOf(id ?? convAgentId), activeConv?.waiting ?? 0);
@@ -690,7 +691,7 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
           : <AssistantTurn recovery={t.code === 'run_interrupted' && client && s.activeId ? <RecoveryApprovals key={`${s.activeId}:${client.getSnapshot().epoch}`} client={client} conversationId={s.activeId}/> : undefined} key={t.key} turn={t} highlight={flash === t.key} writer={nameOf(t.agentId ?? convAgentId)} writerDepartment={departmentOf(t.agentId ?? convAgentId)} writerRole={s.agents.find(a => a.id === (t.agentId ?? convAgentId))?.primary || (!(t.agentId ?? convAgentId) && s.agents.some(a => a.primary)) ? tr('chat-view.mainAgentLower') : undefined} last={i === s.turns.length - 1} onRetry={lastUser ? () => void controller.send(t.code === 'run_interrupted' ? 'Continue the interrupted work from the saved checkpoints. Review what is already done and inspect unknown outcomes before repeating any action. Ask me to approve each tool call.' : lastUser.content) : undefined}
             projectCard={owner && i === s.turns.length - 1 ? (a => <ProjectProposalCard controller={controller} ask={a}/>) : undefined}
             offerCard={owner && client && i === s.turns.length - 1 ? (o => <ComputerOfferCard client={client} offer={o} conversationId={s.activeId} onKeepHere={() => void controller.send('Keep it here: do this work on this computer.')}/>) : undefined}
-            onSuggest={owner && cardsCtl && s.activeId ? openCardForm : undefined} onRemember={canRemember && messageRef(t) ? text => openRemember(t, text) : undefined}
+            onSuggest={owner && cardsCtl && s.activeId ? openCardForm : undefined} onOpenCard={owner ? onOpenCard : undefined} onRemember={canRemember && messageRef(t) ? text => openRemember(t, text) : undefined}
             proposals={t.runId && memCtl ? <MemoryProposals controller={memCtl} items={byRun.get(t.runId) ?? []}/> : null} recall={recallCtl} onWrongPlace={moveCtl ? m => void moveCtl.open(m) : undefined}/>)}
         {moveCtl && <MoveDialog c={moveCtl} from="From a reply’s “wrong place”"/>}
         {owner && client && s.activeId && <ChatMemoryQuestions client={client} conversationId={s.activeId} active={active} refresh={repliesEnded} skip={shownInline} onOpen={onOpenMemoryQuestion} onChanged={onMemoryDecided}/>}
@@ -780,7 +781,7 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
   {pane === 'details' ? <ChatDetails controller={controller} client={client} recall={recallCtl}
       face={client && owner && mode === 'live' ? <AgentFaceCard client={client} controller={controller} onAvatarSettings={() => (onOpenAvatarSettings ?? onOpenVoiceSettings)?.()}/> : undefined} onSettings={onAddConnector} onSignIn={onSetUpModel} onClose={() => setPane(null)} folderAsks={folderAsks} onReviewAsk={id => approvalDock.show?.(id)}
       memoryCard={s.activeId ? <>{recallCtl && <HandoffCard c={recallCtl} agentId={convAgentId || s.agentId || s.agents[0]?.id || ''} agentName={convAgentName}/>}{memCtl && <ChatMemoryCard controller={memCtl} onOpen={onOpenMemory}/>}</> : undefined}
-      resultsExtra={withRunNotes(project?.folder && s.git?.branch ? <GitHubCard git={s.git} pr={owner && client ? { client, projectId: project.id } : undefined} onRefresh={() => void controller.refreshGit()}/> : undefined, p8 && owner && client && s.runId ? <ChatRunNotes client={client} runId={s.runId}/> : undefined)}
+      resultsExtra={withRunNotes(project?.folder && s.git?.branch ? <GitHubCard git={s.git} pr={owner && client ? { client, projectId: project.id, conversationId: s.activeId } : undefined} onRefresh={() => void controller.refreshGit()}/> : undefined, p8 && owner && client && s.runId ? <ChatRunNotes client={client} runId={s.runId}/> : undefined)}
       placeExtra={client && owner && project ? <>{<GenVRChatPlace key={project.id} client={client} chatProjectId={project.id} projectName={project.name}/>}{project.folder ? <details className="details-more"><summary>{tr('chat-view.codingSessionsInThisFolder')}</summary><CodingSessions key={project.id + ':' + project.folder} client={client} controller={controller} folder={project.folder}/></details> : null}</> : undefined}
       onOpenPane={(p, file) => { if (p === 'terminal') setTermOpen(true); else { setPane(p); if (p === 'files' && file) void panes?.openFile(file); } }} onStop={() => void controller.stopAll()}
       onSchedule={() => setScheduleOpen(true)} onAddFolder={() => project && setProjectSheet({ id: project.id })} onChooseFolder={!s.activeId || !s.turns.length ? () => setProjectSheet({ id: null }) : undefined} onOpenMemory={onOpenMemoryPage} onContinue={() => setChatSheet('continue')} focusPart={focusPart}
@@ -835,7 +836,7 @@ function RecallContext({ c, keys }: { c: ChatRecallController; keys: readonly st
 }
 
 /** The branch against GitHub: upstream, ahead/behind (last known state, offline), last commit, links to open on github.com. */
-function GitHubCard({ git, pr, onRefresh }: { git: NonNullable<ReturnType<ConversationsController['getSnapshot']>['git']>; pr?: { client: SessionClient; projectId: string }; onRefresh: () => void }) {
+function GitHubCard({ git, pr, onRefresh }: { git: NonNullable<ReturnType<ConversationsController['getSnapshot']>['git']>; pr?: PrSource; onRefresh: () => void }) {
   const gh = git.github;
   const live = usePullRequest(gh && git.upstream ? pr : undefined, git.branch);
   const when = git.lastCommit?.date ? new Date(git.lastCommit.date) : null;
@@ -867,22 +868,24 @@ function GitHubCard({ git, pr, onRefresh }: { git: NonNullable<ReturnType<Conver
 const PR_WORD = { open: 'chat-view.prOpen', merged: 'chat-view.prMerged', closed: 'chat-view.prClosed', draft: 'chat-view.prDraft' } as const;
 const CHECKS_WORD = { passing: 'chat-view.checksPass', pending: 'chat-view.checksRunning', failing: 'chat-view.checksFail' } as const;
 type PrLive = { pr: { number: number; title: string; state: keyof typeof PR_WORD; url: string; checks: keyof typeof CHECKS_WORD | null } | null; unavailable?: true };
+/** Where the pull request is read: the open chat's own work folder (its task branch), else the project's folder. */
+type PrSource = { client: SessionClient; projectId: string; conversationId?: string | null };
 /** CH8: the branch's pull request (owner only): read when the card shows, when the branch changes and when the window comes back. */
-function usePullRequest(src: { client: SessionClient; projectId: string } | undefined, branch: string | null): PrLive | null {
+function usePullRequest(src: PrSource | undefined, branch: string | null): PrLive | null {
   const [live, setLive] = useState<PrLive | null>(null);
-  const client = src?.client, projectId = src?.projectId;
+  const client = src?.client, projectId = src?.projectId, conversationId = src?.conversationId ?? null;
   useEffect(() => {
     if (!client || !projectId) { setLive(null); return; }
     let on = true;
     const load = async () => {
-      try { const r = await client.request({ method: 'GET', path: `/api/chat/projects/${projectId}/pr` } as never); if (on) setLive(r.status === 200 ? r.body as PrLive : { pr: null, unavailable: true }); }
+      try { const r = await client.request({ method: 'GET', path: conversationId ? `/api/chat/conversations/${conversationId}/pr` : `/api/chat/projects/${projectId}/pr` } as never); if (on) setLive(r.status === 200 ? r.body as PrLive : { pr: null, unavailable: true }); }
       catch { if (on) setLive({ pr: null, unavailable: true }); }
     };
     void load();
     const focus = () => { if (document.visibilityState === 'visible') void load(); };
     window.addEventListener('focus', focus); document.addEventListener('visibilitychange', focus);
     return () => { on = false; window.removeEventListener('focus', focus); document.removeEventListener('visibilitychange', focus); };
-  }, [client, projectId, branch]);
+  }, [client, projectId, conversationId, branch]);
   return live;
 }
 
@@ -1008,7 +1011,7 @@ function SecretChip({ type, id, onOpen }: { type: string; id: string; onOpen?: (
 }
 
 /** One assistant turn: live parts in order while running; work folded once finished. */
-function AssistantTurn({ turn, last, onRetry, writer, writerDepartment, writerRole, recovery, onSuggest, onRemember, proposals, highlight, recall, onWrongPlace, offerCard, projectCard }: { offerCard?: (offer: ComputerOffer) => ReactNode; projectCard?: (ask: ProjectAsk) => ReactNode; turn: Turn; last: boolean; onRetry?: () => void; writer?: string; writerDepartment?: string | null; writerRole?: string; recovery?: ReactNode; onSuggest?: (s: CardSuggestion) => void; onRemember?: (text: string) => void; proposals?: ReactNode; highlight?: boolean; recall?: ChatRecallController | null; onWrongPlace?: (m: { id: string; text: string; drawerId: string }) => void }) {
+function AssistantTurn({ turn, last, onRetry, writer, writerDepartment, writerRole, recovery, onSuggest, onOpenCard, onRemember, proposals, highlight, recall, onWrongPlace, offerCard, projectCard }: { onOpenCard?: (boardId: string, cardId: string) => void; offerCard?: (offer: ComputerOffer) => ReactNode; projectCard?: (ask: ProjectAsk) => ReactNode; turn: Turn; last: boolean; onRetry?: () => void; writer?: string; writerDepartment?: string | null; writerRole?: string; recovery?: ReactNode; onSuggest?: (s: CardSuggestion) => void; onRemember?: (text: string) => void; proposals?: ReactNode; highlight?: boolean; recall?: ChatRecallController | null; onWrongPlace?: (m: { id: string; text: string; drawerId: string }) => void }) {
   const live = turn.status === 'running';
   const plan = planOf(turn);
   const suggestions = turnSuggestions(turn.parts);
@@ -1064,7 +1067,7 @@ function AssistantTurn({ turn, last, onRetry, writer, writerDepartment, writerRo
         <FileChips files={replyFiles(turn.parts)}/>
         {sessions.length > 0 && <SessionsCard sessions={sessions}/>}
         {choice && <ChoiceCard choice={choice} open={last}/>}
-        {suggestions.map((g, i) => <CardSuggestionView key={i} suggestion={g} onCreate={onSuggest}/>)}
+        {suggestions.map((g, i) => <CardSuggestionView key={i} suggestion={g} onCreate={onSuggest} onOpenCard={onOpenCard}/>)}
         {offer && offerCard?.(offer)}
         {projectAsk && projectCard?.(projectAsk)}
         {proposals}
@@ -1076,13 +1079,15 @@ function AssistantTurn({ turn, last, onRetry, writer, writerDepartment, writerRo
   </article>;
 }
 
-/** An agent's suggestion to put the task on the board; only the owner creates the card. */
-function CardSuggestionView({ suggestion, onCreate }: { suggestion: CardSuggestion; onCreate?: (s: CardSuggestion) => void }) {
-  return <section className="card-suggestion" aria-label={tr('chat-view.suggestedBoardCard')}>
+/** An agent's suggestion to put the task on the board; only the owner creates the card (in Auto it is already created). */
+function CardSuggestionView({ suggestion, onCreate, onOpenCard }: { suggestion: CardSuggestion; onCreate?: (s: CardSuggestion) => void; onOpenCard?: (boardId: string, cardId: string) => void }) {
+  const made = suggestion.created;
+  return <section className="card-suggestion" data-state={made ? 'created' : 'suggested'} aria-label={made ? tr('chat-view.boardCardCreated') : tr('chat-view.suggestedBoardCard')}>
     <UiIcon name="board" size={13}/>
-    <span className="card-suggestion-text"><span className="card-suggestion-label">{tr('chat-view.suggestedCard')}</span><strong dir="auto">{suggestion.title}</strong>
+    <span className="card-suggestion-text"><span className="card-suggestion-label">{made ? tr('chat-view.cardCreated') : tr('chat-view.suggestedCard')}</span><strong dir="auto">{suggestion.title}</strong>
       {suggestion.agents.length > 0 && <small>for {suggestion.agents.join(', ')}</small>}</span>
-    {onCreate ? <button type="button" className="ghost-action strong" onClick={() => onCreate(suggestion)}>{tr('chat-view.reviewAndCreate')}</button> : <small>{tr('chat-view.theOwnerDecides')}</small>}
+    {made ? onOpenCard && <button type="button" className="ghost-action strong" onClick={() => onOpenCard(made.boardId, made.cardId)}>{tr('chat-view.openCard')}</button>
+      : onCreate ? <button type="button" className="ghost-action strong" onClick={() => onCreate(suggestion)}>{tr('chat-view.reviewAndCreate')}</button> : <small>{tr('chat-view.theOwnerDecides')}</small>}
   </section>;
 }
 

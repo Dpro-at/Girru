@@ -180,6 +180,8 @@
   "tryAgain": "Try again",
   "suggestedBoardCard": "Suggested board card",
   "suggestedCard": "Suggested card",
+  "boardCardCreated": "Board card created",
+  "cardCreated": "Card created",
   "reviewAndCreate": "Review and create",
   "theOwnerDecides": "The owner decides.",
   "addThisTaskToA": "Add this task to a board",

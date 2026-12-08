@@ -35,9 +35,20 @@ export function taskKey(key: string): string {
 
 const pending = new Map<string, Promise<string>>();
 
+/** Where the task copy of checkout `top` for `key8` lives (it may not exist yet). */
+const worktreeDest = (top: string, key8: string) => path.join(worktreesRoot(), `${path.basename(top)}-${key8}`);
+
+/** `folder`'s place inside the task copy `dest` of checkout `top`. */
+function inWorktree(top: string, folder: string, dest: string): string {
+  let rel: string;
+  try { rel = path.relative(fs.realpathSync(top), fs.realpathSync(folder)); } catch { rel = path.relative(top, path.resolve(folder)); }
+  // A folder that holds the whole checkout (rel starts with ..) works at the worktree's top.
+  return rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? path.join(dest, rel) : dest;
+}
+
 async function ensureWorktree(top: string, key8: string): Promise<string> {
   const root = worktreesRoot();
-  const dest = path.join(root, `${path.basename(top)}-${key8}`);
+  const dest = worktreeDest(top, key8);
   const branch = `task/${key8}`;
   if (fs.existsSync(dest)) {
     const existing = await topLevel(dest);
@@ -68,9 +79,23 @@ export async function workFolderFor(folder: string, key: string): Promise<string
     job = ensureWorktree(top, key8).finally(() => pending.delete(id));
     pending.set(id, job);
   }
-  const dest = await job;
-  let rel: string;
-  try { rel = path.relative(fs.realpathSync(top), fs.realpathSync(folder)); } catch { rel = path.relative(top, path.resolve(folder)); }
-  // A folder that holds the whole checkout (rel starts with ..) works at the worktree's top.
-  return rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? path.join(dest, rel) : dest;
+  return inWorktree(top, folder, await job);
+}
+
+/**
+ * The folder a chat's agents work in for `folder`, read only: like workFolderFor, but it never makes a task copy.
+ * When the folder overlaps the running program and its task copy does not exist yet (or is not that checkout's
+ * worktree), the folder itself is returned, so a reader (Results, Changes, Files) shows the project as it is.
+ */
+export async function existingWorkFolderFor(folder: string, key: string): Promise<string> {
+  if (!overlapsRunningApp(folder)) return folder;
+  const top = await topLevel(folder);
+  if (!top) return folder;
+  let key8: string;
+  try { key8 = taskKey(key); } catch { return folder; }
+  const dest = worktreeDest(top, key8);
+  if (!fs.existsSync(dest)) return folder;
+  const existing = await topLevel(dest);
+  try { if (!existing || fs.realpathSync(existing) !== fs.realpathSync(dest)) return folder; } catch { return folder; }
+  return inWorktree(top, folder, dest);
 }
