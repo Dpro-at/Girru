@@ -60,6 +60,8 @@ const index = { schema: 1, featured: null, collections: [], items: [item('seo', 
 let storeUp = false;
 globalThis.fetch = async (url) => {
   const u = String(url);
+  // No setups.json and no index.sig.json in this fake Store (unsigned, as before QSL-01 Q2 signing starts).
+  if (storeUp && /\/(?:setups|index\.sig)\.json$/.test(u)) return { ok: false, status: 404, text: async () => '' };
   const m = /^https:\/\/store\.test\/apps\/([a-z-]+)\/package\/(.+)$/.exec(u);
   const body = !storeUp ? undefined : u === 'https://store.test/index.json' ? JSON.stringify(index) : m ? packages[m[1]]?.[m[2]] : undefined;
   if (body === undefined) return { ok: false, status: 503, text: async () => '', arrayBuffer: async () => new ArrayBuffer(0) };

@@ -232,7 +232,8 @@ export async function readStoreRepo(options: { now?: Date; fetch?: Fetch; fresh?
       const setupsText = await readOptionalFile(get, 'setups.json');
       const check = checkStoreSignature({ indexText: text, setupsText, sigText: await readOptionalFile(get, STORE_SIG_FILE), keys, state: await readSignatureState(), now });
       if (check.mode === 'signed') accepted = check.state;
-      setups = setupsText === null ? [] : setupsFromText(setupsText) ?? [];
+      // A signed but unusable setups.json keeps the setups of the last good copy, as below.
+      setups = setupsText === null ? [] : setupsFromText(setupsText) ?? (cached?.index.items.filter((x) => x.kind === 'setup') ?? []).map((x) => ({ ...x, id: String(x.id).replace(/^girru:/, '') }));
     } else {
       // SETUPS-01: setups live in setups.json (Girru versions before Setups read only index.json). A failed
       // read of it keeps the Store working without setups, or with the setups of the last good copy.

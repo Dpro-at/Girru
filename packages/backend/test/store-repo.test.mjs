@@ -29,7 +29,8 @@ const item = (id, extra = {}) => ({ id, kind: 'app', source: 'girru', name: id[0
 const REPO = { schema: 1, featured: 'genvr', collections: [{ id: 'new', title: 'New in the store', items: ['notes', '../bad'] }], items: [item('genvr', { category: 'worlds', description: 'GenVR as the repository says it' }), item('notes', { maker: 'Someone' })] };
 let calls = 0;
 // setups.json (SETUPS-01) is answered apart and not counted: these tests are about index.json.
-const github = (body, ok = true, setups = null) => async (url, init) => { if (url.endsWith('/setups.json')) return { ok: !!setups, status: setups ? 200 : 404, text: async () => JSON.stringify(setups) }; calls++; assert.equal(url, STORE_INDEX_URL); assert.ok(init.signal); return { ok, status: ok ? 200 : 500, text: async () => JSON.stringify(body) }; };
+// index.sig.json (QSL-01 Q2) is answered 404: these tests are not about signatures (see qsl-store-signature.test.mjs).
+const github = (body, ok = true, setups = null) => async (url, init) => { if (url.endsWith('/index.sig.json')) return { ok: false, status: 404, text: async () => '' }; if (url.endsWith('/setups.json')) return { ok: !!setups, status: setups ? 200 : 404, text: async () => JSON.stringify(setups) }; calls++; assert.equal(url, STORE_INDEX_URL); assert.ok(init.signal); return { ok, status: ok ? 200 : 500, text: async () => JSON.stringify(body) }; };
 const down = async () => { calls++; throw new Error('offline'); };
 
 test('the repository index becomes Girru catalogue items: girru: ids, pricing ignored, bad ids refused', () => {
