@@ -37,7 +37,12 @@ import { createGzip, createGunzip } from 'node:zlib';
 import { pipeline } from 'node:stream/promises';
 import Database from 'better-sqlite3';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { CARRIED_FILE_NAME, SEALED_FILE_NAME } from '../config/secrets-sealed.js';
+import { CARRIED_FILE_NAME, SEALED_FILE_NAME, openSecrets } from '../config/secrets-sealed.js';
+import { parseSecretsFile } from '../config/secrets-bootstrap.js';
+import { sealFile, openFile, isSealedFile, type FileSealKey } from '../security/qsl/file-seal.js';
+import { seal as sealText, open as openText, SealingKey } from '../security/qsl/envelope.js';
+import { canonicalJson } from '../security/qsl/algorithms.js';
+import { currentBackupKey, kidOf, openWithRecoveryCode, parseRecoveryWrap, readRecoveryWrap, RecoveryError, RECOVERY_FILE, type RecoveryWrap } from './backup-recovery.js';
 import { dataRoot, dataPathOr, mainDatabasePath, realish, defaultBackupsFolder, backupsFolder, setSavedBackupsFolder } from '../config/data-root.js';
 import { storeP9Enabled } from './store-p9.js';
 import { LEDGER_FILE, LEDGER_KEY_FILE, REPLAY_MARKER, mergeLedgerAfterRestore, readLedger } from '../memory/forget-ledger.js';
@@ -59,6 +64,8 @@ const ID = /^\d{8}-\d{6}-(daily|manual|before-update|before-restore)$/;
 const MANIFEST = 'manifest.json';
 const STATE_FILE = 'backups-state.json';
 export const RESTORE_MARKER = 'restore-pending.json';
+/** QSL-01 Q5: a version 2 backup is opened here when the restore is asked for; the next start moves it in. */
+export const RESTORE_STAGING = 'restore-staging';
 /** Top-level names in the data root that are never part of a backup. */
 const KEY_FILE = 'backups.key';
 /** SYNC-BACKUP-01: each computer's own sync state; never saved, so a sync never brings another computer's. */
@@ -67,18 +74,23 @@ export const SYNC_STATE_FILE = 'backup-sync-state.json';
 export const JOIN_FILE = 'sync-join-pending.json';
 /** The data keys a computer hands to the owner's new computer; the sign-in secret (JWT_SECRET) stays per computer. */
 export const CARRIED_SECRETS = ['MASTER_ENCRYPTION_KEY', 'ENCRYPTION_KEY', 'WORKFLOW_SECRET'] as const;
-const SKIP_TOP = new Set(['backups', 'logs', 'tmp', 'run', 'home', 'browser', 'python', 'node_modules', STATE_FILE, RESTORE_MARKER, KEY_FILE, SYNC_STATE_FILE, JOIN_FILE, 'secrets.before-join.env', CARRIED_FILE_NAME, 'secrets.before-join.sealed', LEDGER_KEY_FILE, REPLAY_MARKER]);
+/** QSL-01 Q5: carried when present (an older computer has none), so both computers open the same backups. */
+export const CARRIED_OPTIONAL = ['BACKUP_ENCRYPTION_KEY'] as const;
+const carriedValue = (v: unknown): v is string => typeof v === 'string' && v.length >= 32 && v.length <= 512 && /^[\x21-\x7e]+$/.test(v);
+const SKIP_TOP = new Set(['backups', 'logs', 'tmp', 'run', 'home', 'browser', 'python', 'node_modules', STATE_FILE, RESTORE_MARKER, KEY_FILE, SYNC_STATE_FILE, JOIN_FILE, 'secrets.before-join.env', CARRIED_FILE_NAME, 'secrets.before-join.sealed', RESTORE_STAGING, SEALED_FILE_NAME, 'secrets.env', LEDGER_KEY_FILE, REPLAY_MARKER]);
 /** The SQLite stores Girru itself writes (relative to the data root). Every other file, uploads included, is copied byte for byte. */
 const STORES = ['audit/audit.db', 'encryption/keys.db', 'encryption/credentials.db', 'multi-agent/orchestrator.db', 'webhooks/webhooks.db', 'memory/memory.db'];
 /** Saved, but a restore leaves the current ones (configuration and identity). */
-const KEEP_ON_RESTORE = new Set(['secrets.env', SEALED_FILE_NAME, CARRIED_FILE_NAME, 'secrets.before-join.sealed', 'instance.json', '.env', LEDGER_FILE]);
+const KEEP_ON_RESTORE = new Set([RECOVERY_FILE, 'secrets.env', SEALED_FILE_NAME, CARRIED_FILE_NAME, 'secrets.before-join.sealed', 'instance.json', '.env', LEDGER_FILE]);
 const CLOUD = /(Library\/Mobile Documents|iCloud|Dropbox|Google Drive|OneDrive|CloudStorage|Box Sync)/i;
 
 type Root = 'data' | 'database' | 'memory' | 'uploads' | 'config';
 interface Entry { root: Root; path: string; type: 'sqlite' | 'file'; size: number; mtimeMs: number; stored: number; sha256?: string; check?: 'ok' | 'failed' }
 /** P9 (D10): the result of the real restore of the main database into a scratch folder. */
 export interface RestoreTest { ok: boolean; at: string; tables: number; memories: number; error?: string }
-export interface Manifest { version: 1; id: string; kind: BackupKind; at: string; checked: boolean; entries: Entry[]; restoreTest?: RestoreTest; mac?: string }
+/** QSL-01 Q5: version 2 backups store every file encrypted with the backup key (security/qsl/file-seal.ts). */
+export interface BackupCrypto { kid: string; recovery: RecoveryWrap | null; keys: string }
+export interface Manifest { version: 1 | 2; id: string; kind: BackupKind; at: string; checked: boolean; entries: Entry[]; restoreTest?: RestoreTest; mac?: string; crypto?: BackupCrypto }
 export interface BackupInfo { id: string; kind: BackupKind; at: string; checked: boolean; size: number; parts: { data: boolean; audit: boolean; keys: boolean }; keepUntil: string | null; restoreTested?: boolean | null }
 
 export class BackupError extends Error { constructor(readonly status: number, readonly code: string, message: string) { super(message); } }
@@ -227,7 +239,7 @@ function keepUntil(b: { id: string; at: string; kind: BackupKind }, all: Array<{
 
 function readManifest(dir: string): Manifest | null {
   const m = readJson<Manifest>(path.join(dir, MANIFEST));
-  return m && m.version === 1 && typeof m.id === 'string' && ID.test(m.id) && Array.isArray(m.entries) ? m : null;
+  return m && (m.version === 1 || (m.version === 2 && !!m.crypto && typeof m.crypto.kid === 'string' && typeof m.crypto.keys === 'string')) && typeof m.id === 'string' && ID.test(m.id) && Array.isArray(m.entries) ? m : null;
 }
 function manifests(): Manifest[] {
   const dir = workspaceBackupsDir();
@@ -296,6 +308,8 @@ function isStore(rootKind: Root, rel: string, src: string): boolean {
 }
 
 // --- manifest signature: an HMAC with a key that stays in the data folder, and each stored file's SHA-256 ---
+/** Signs a list with this workspace's backup signing key (a brought backup, an opened one, tests). */
+export function signManifest(m: Manifest): void { m.mac = macOf(m, backupKey(true)!); }
 function backupKey(create: boolean): Buffer | null {
   const file = path.join(dataRoot(), KEY_FILE);
   try { const k = fs.readFileSync(file); if (k.length === 32) return k; } catch { /* none yet */ }
@@ -403,7 +417,7 @@ async function sqliteCopy(src: string, dest: string, counts?: { tables: number; 
  * integrity_check and compare its tables and memories with the numbers read
  * when the backup was made. Nothing in the data folder is touched.
  */
-export async function restoreTest(dir: string, main: Entry, expected: { tables: number; memories: number } | null): Promise<RestoreTest> {
+export async function restoreTest(dir: string, main: Entry, expected: { tables: number; memories: number } | null, key?: FileSealKey): Promise<RestoreTest> {
   assertNoRawProtectedMemoryCopy();
   const at = new Date().toISOString();
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'girru-restore-test-'));
@@ -412,8 +426,11 @@ export async function restoreTest(dir: string, main: Entry, expected: { tables: 
     const stored = path.join(dir, main.root, main.path);
     if (typeof main.sha256 !== 'string' || (await sha256(stored)) !== main.sha256) return { ok: false, at, tables: 0, memories: 0, error: 'The stored copy does not match its checksum' };
     const file = path.join(scratch, 'restored.db');
-    if (main.type === 'sqlite') await gunzipTo(stored, file);
-    else fs.copyFileSync(stored, file);
+    let source = stored;
+    if (!key && isSealedFile(stored)) key = currentBackupKey();
+    if (key) { source = path.join(scratch, 'opened'); openFile(() => key, stored, source, entryLabel(main.root, main.path)); }
+    if (main.type === 'sqlite') await gunzipTo(source, file);
+    else fs.copyFileSync(source, file);
     const db = new Database(file, { readonly: true, fileMustExist: true });
     try {
       if ((db.pragma('integrity_check', { simple: true }) as string) !== 'ok') return { ok: false, at, tables: 0, memories: 0, error: 'The restored copy did not pass its integrity check' };
@@ -481,10 +498,17 @@ async function make(kind: BackupKind, now: Date): Promise<BackupInfo> {
     if (fs.existsSync(dir)) throw new BackupError(409, 'exists', 'A backup was just made');
     fs.mkdirSync(dir, { mode: 0o700 });
     // Unchanged files link to the last backup only when that backup is signed by this workspace.
-    const previous = manifests().find((m) => signed(m));
+    const previous = manifests().find((m) => signed(m) && m.version === 2 && m.crypto?.kid === currentBackupKey().kid);
     const prevDir = previous ? path.join(base, previous.id) : null;
     const prev = new Map(previous?.entries.map((e) => [`${e.root}:${e.path}`, e]) ?? []);
     const entries: Entry[] = [];
+    const bek = currentBackupKey();
+    /** The stored copy is encrypted: written plain beside it first, sealed, the plain copy removed. */
+    const sealInPlace = (dest: string, rootKind: Root, rel: string) => {
+      const plain = dest + '.plain';
+      fs.renameSync(dest, plain);
+      try { sealFile(bek, plain, dest, entryLabel(rootKind, rel)); } finally { fs.rmSync(plain, { force: true }); }
+    };
     let mainCounts: { tables: number; memories: number } | null = null;
     for (const [rootKind, root] of Object.entries(roots()) as Array<[Root, string]>) {
       for (const { rel, st } of walk(root, rootKind)) {
@@ -500,6 +524,7 @@ async function make(kind: BackupKind, now: Date): Promise<BackupInfo> {
             fs.rmSync(dest, { force: true }); fs.rmSync(dest + '.tmp', { force: true });
             fs.copyFileSync(src, dest); fs.chmodSync(dest, 0o600);
           }
+          sealInPlace(dest, rootKind, rel);
           entries.push({ root: rootKind, path: rel, type: 'sqlite', size: st.size, mtimeMs: st.mtimeMs, stored: fs.statSync(dest).size, sha256: await sha256(dest), check });
           continue;
         }
@@ -513,15 +538,19 @@ async function make(kind: BackupKind, now: Date): Promise<BackupInfo> {
             if (!linked) fs.rmSync(dest, { force: true });
           } catch { fs.rmSync(dest, { force: true }); }
         }
-        if (!linked) { fs.copyFileSync(src, dest); fs.chmodSync(dest, 0o600); }
+        if (!linked) { fs.copyFileSync(src, dest); fs.chmodSync(dest, 0o600); sealInPlace(dest, rootKind, rel); }
         entries.push({ root: rootKind, path: rel, type: 'file', size: st.size, mtimeMs: st.mtimeMs, stored: linked ? 0 : st.size, sha256: await sha256(dest) });
       }
     }
     if (!entries.some((e) => isMain(e))) throw new BackupError(500, 'no_database', 'The database was not found');
-    const manifest: Manifest = { version: 1, id, kind, at: now.toISOString(), checked: entries.every((e) => e.type === 'file' || e.check === 'ok'), entries };
+    const wrap = readRecoveryWrap();
+    const manifest: Manifest = {
+      version: 2, id, kind, at: now.toISOString(), checked: entries.every((e) => e.type === 'file' || e.check === 'ok'), entries,
+      crypto: { kid: bek.kid, recovery: wrap && wrap.bekKid === bek.kid ? wrap : null, keys: sealBackupKeys(bek, id, entries) },
+    };
     if (storeP9Enabled()) {
       // P9 (D10): a backup counts as checked only when it really restores.
-      manifest.restoreTest = await restoreTest(dir, entries.find((e) => isMain(e))!, mainCounts);
+      manifest.restoreTest = await restoreTest(dir, entries.find((e) => isMain(e))!, mainCounts, bek);
       if (!manifest.restoreTest.ok) manifest.checked = false;
     }
     manifest.mac = macOf(manifest, backupKey(true)!);
@@ -552,7 +581,7 @@ export async function adoptBroughtBackup(id: string): Promise<BackupInfo> {
   if (!m || m.id !== id || !BACKUP_KINDS.includes(m.kind) || typeof m.at !== 'string') throw new BackupError(409, 'not_verified', 'The brought backup has no valid list');
   const bad = await partsBad(dir, m);
   if (bad) throw new BackupError(409, 'not_verified', bad);
-  m.mac = macOf(m, backupKey(true)!);
+  signManifest(m);
   writePrivate(path.join(dir, MANIFEST), m);
   const all = manifests();
   return info(all.find((x) => x.id === id) ?? m, all);
@@ -639,11 +668,124 @@ export async function requestRestore(id: string): Promise<{ undoId: string }> {
   const b = getBackup(id);
   if (!b.checked) throw new BackupError(409, 'not_checked', 'This backup did not pass its check, so it cannot be restored');
   const m = readManifest(b.dir);
+  let bek: FileSealKey | null = null;
+  if (m?.version === 2) {
+    // Asked first (only a hint, nothing is trusted yet): a backup from another computer needs the recovery code.
+    try { bek = currentBackupKey(); } catch { throw new BackupError(409, 'no_backup_key', 'This computer has no backup key; restore with the recovery code'); }
+    if (m.crypto!.kid !== bek.kid) throw new BackupError(409, 'other_backup_key', 'This backup was made with another backup key; restore it with the recovery code');
+  }
   const bad = m ? await verified(b.dir, m) : 'The backup is missing';
   if (bad) throw new BackupError(409, 'not_verified', `${bad}, so it cannot be restored`);
+  if (bek) {
+    openBackupKeys(bek, m!);
+    await stageBackup(b.dir, m!, bek);
+  }
   const undo = await backUpNow('before-restore');
-  writePrivate(path.join(dataRoot(), RESTORE_MARKER), { id: b.id, folder: workspaceBackupsDir(), at: new Date().toISOString() });
+  writePrivate(path.join(dataRoot(), RESTORE_MARKER), { id: b.id, folder: workspaceBackupsDir(), staged: m!.version === 2, at: new Date().toISOString() });
   return { undoId: undo.id };
+}
+
+/**
+ * QSL-01 Q5: restore a backup with the owner's recovery code, on this computer or a new one
+ * (the backup was copied into this workspace's backups folder, or brought by sync). The code
+ * opens the backup key; the sealed key list proves which files belong to the backup; its data
+ * keys are applied after the restore, as for a join (settleJoin).
+ */
+export async function requestRestoreWithRecoveryCode(id: string, code: unknown): Promise<{ undoId: string }> {
+  assertNoRawProtectedMemoryCopy();
+  if (!ID.test(id)) throw new BackupError(404, 'not_found', 'Backup not found');
+  const dir = path.join(workspaceBackupsDir(), id);
+  const m = readManifest(dir);
+  if (!m || m.id !== id || m.version !== 2 || !m.checked) throw new BackupError(409, 'not_verified', 'This backup cannot be restored with a recovery code');
+  const wrap = parseRecoveryWrap(m.crypto!.recovery);
+  if (!wrap || wrap.bekKid !== m.crypto!.kid) throw new BackupError(409, 'no_recovery', 'This backup was made before a recovery code existed');
+  let bek: FileSealKey;
+  try { bek = await openWithRecoveryCode(wrap, code); }
+  catch (err) { throw new BackupError(403, 'bad_code', err instanceof RecoveryError ? err.message : 'The recovery code does not open this backup'); }
+  const keys = openBackupKeys(bek, m);
+  const bad = await partsBad(dir, m);
+  if (bad) throw new BackupError(409, 'not_verified', `${bad}, so it cannot be restored`);
+  await stageBackup(dir, m, bek);
+  const undo = await backUpNow('before-restore');
+  writePrivate(path.join(dataRoot(), JOIN_FILE), { backupId: id, secrets: { ...keys.secrets, BACKUP_ENCRYPTION_KEY: bek.key.toString('hex') } });
+  writePrivate(path.join(dataRoot(), RESTORE_MARKER), { id, folder: workspaceBackupsDir(), staged: true, at: new Date().toISOString() });
+  return { undoId: undo.id };
+}
+
+// --- QSL-01 Q5: encrypted backups ---------------------------------------------------------
+
+/** Opens one stored file of a backup made here into `dest` (a plain copy for version 1). */
+export function openStoredBackupFile(id: string, root: string, rel: string, dest: string): void {
+  if (!ID.test(id)) throw new BackupError(404, 'not_found', 'Backup not found');
+  openBackupFile(path.join(workspaceBackupsDir(), id), root, rel, dest);
+}
+/** The same for a backup folder anywhere (e.g. one rebuilt from an off-site archive). */
+export function openBackupFile(dir: string, root: string, rel: string, dest: string): void {
+  const m = readManifest(dir);
+  const e = m?.entries.find((x) => x.root === root && x.path === rel);
+  if (!m || !e) throw new BackupError(404, 'not_found', 'Not in this backup');
+  const src = path.join(dir, e.root, e.path);
+  if (m.version === 1) { fs.copyFileSync(src, dest); return; }
+  openFile(() => currentBackupKey(), src, dest, entryLabel(e.root, e.path));
+}
+
+/** What each stored file is bound to (moving a file to another place in the backup fails to open). */
+const entryLabel = (root: Root, rel: string) => `backup/${createHash('sha256').update(`${root}\0${rel.split(path.sep).join('/')}`).digest('hex').slice(0, 40)}`;
+const entriesDigest = (entries: Entry[]) => createHash('sha256').update(canonicalJson(entries.map((e) => [e.root, e.path, e.type, e.sha256 ?? null]))).digest('hex');
+const keysScope = (id: string) => ({ purpose: 'backup.keys', context: ['girru-backup', id] });
+
+/** The data keys (for a restore on a new computer) and the list of stored files, sealed with the backup key. */
+function sealBackupKeys(bek: FileSealKey, id: string, entries: Entry[]): string {
+  const k = new SealingKey(bek.kid, Buffer.from(bek.key));
+  try {
+    const secrets = Object.fromEntries(CARRIED_SECRETS.filter((n) => typeof process.env[n] === 'string').map((n) => [n, process.env[n]!]));
+    return sealText(k, JSON.stringify({ secrets, entries: entriesDigest(entries) }), keysScope(id));
+  } finally { k.destroy(); }
+}
+function openBackupKeys(bek: FileSealKey, m: Manifest): { secrets: Record<string, string> } {
+  const k = new SealingKey(bek.kid, Buffer.from(bek.key));
+  let v: { secrets?: Record<string, string>; entries?: string };
+  try { v = JSON.parse(openText(() => k, m.crypto!.keys, keysScope(m.id)).toString('utf8')); }
+  catch { throw new BackupError(409, 'not_verified', 'The backup key does not open this backup'); }
+  finally { k.destroy(); }
+  if (v.entries !== entriesDigest(m.entries)) throw new BackupError(409, 'not_verified', 'The list of files in the backup was changed');
+  return { secrets: v.secrets ?? {} };
+}
+const stagingDir = (id: string) => path.join(dataRoot(), RESTORE_STAGING, id);
+
+/** At start, before the secrets are loaded: the backup key from the environment, secrets.env, or the sealed secrets. */
+function backupKeyAtStart(irk: Buffer | null): FileSealKey | null {
+  try { return currentBackupKey(); } catch { /* not loaded yet */ }
+  const read = (values: Map<string, string>) => { try { return currentBackupKey({ BACKUP_ENCRYPTION_KEY: values.get('BACKUP_ENCRYPTION_KEY') }); } catch { return null; } };
+  try { const k = read(parseSecretsFile(fs.readFileSync(path.join(dataRoot(), 'secrets.env'), 'utf8'))); if (k) return k; } catch { /* none */ }
+  if (irk) { try { return read(openSecrets(irk, fs.readFileSync(path.join(dataRoot(), SEALED_FILE_NAME), 'utf8'))); } catch { /* none */ } }
+  return null;
+}
+
+/** Opens every stored file into the private staging folder, with a list signed for this workspace. */
+async function stageBackup(dir: string, m: Manifest, bek: FileSealKey): Promise<void> {
+  const out = stagingDir(m.id);
+  fs.rmSync(path.join(dataRoot(), RESTORE_STAGING), { recursive: true, force: true });
+  fs.mkdirSync(out, { recursive: true, mode: 0o700 });
+  fs.chmodSync(path.dirname(out), 0o700);
+  try {
+    const entries: Entry[] = [];
+    for (const e of m.entries) {
+      const src = path.join(dir, e.root, e.path), dest = path.join(out, e.root, e.path);
+      if (path.isAbsolute(e.path) || e.path.split(/[\\/]/).includes('..') || !inside(dest, out)) throw new BackupError(409, 'not_verified', 'A part of the backup has a bad name');
+      if (typeof e.sha256 !== 'string' || (await sha256(src)) !== e.sha256) throw new BackupError(409, 'not_verified', 'A part of the backup was changed');
+      fs.mkdirSync(path.dirname(dest), { recursive: true, mode: 0o700 });
+      try { openFile(() => bek, src, dest, entryLabel(e.root, e.path)); }
+      catch { throw new BackupError(409, 'not_verified', 'A part of the backup cannot be opened with its key'); }
+      entries.push({ ...e, sha256: await sha256(dest) });
+    }
+    const staged: Manifest = { version: 1, id: m.id, kind: m.kind, at: m.at, checked: m.checked, entries };
+    signManifest(staged);
+    writePrivate(path.join(out, MANIFEST), staged);
+  } catch (err) {
+    fs.rmSync(path.join(dataRoot(), RESTORE_STAGING), { recursive: true, force: true });
+    throw err;
+  }
 }
 
 async function gunzipTo(src: string, dest: string) {
@@ -654,8 +796,8 @@ async function gunzipTo(src: string, dest: string) {
  * On start, before any store opens: put a requested backup in place. The marker is
  * removed first, so a restore that fails never repeats. Returns what happened.
  */
-export async function applyPendingRestore(): Promise<{ id: string; ok: boolean; error?: string } | null> {
-  const done = await applyPendingRestoreOnce();
+export async function applyPendingRestore(options: { irk?: Buffer | null } = {}): Promise<{ id: string; ok: boolean; error?: string } | null> {
+  const done = await applyPendingRestoreOnce(options.irk ?? null);
   settleJoin(done);
   return done;
 }
@@ -677,6 +819,13 @@ function settleJoin(done: { id: string; ok: boolean } | null): void {
       const v = carried.secrets[name];
       if (typeof v !== 'string' || v.length < 32 || v.length > 512 || !/^[\x21-\x7e]+$/.test(v)) return;
       values.set(name, v);
+    }
+    for (const name of CARRIED_OPTIONAL) { const v = carried.secrets[name]; if (carriedValue(v)) values.set(name, v); }
+    // QSL-01 Q5: the recovery code that opens the carried backup key comes with the backup it was in.
+    const bekHex = values.get('BACKUP_ENCRYPTION_KEY');
+    if (bekHex && /^[0-9a-f]{64}$/i.test(bekHex)) {
+      const wrap = parseRecoveryWrap(readManifest(path.join(workspaceBackupsDir(), done.id))?.crypto?.recovery);
+      if (wrap && wrap.bekKid === kidOf(Buffer.from(bekHex, 'hex'))) writePrivate(path.join(dataRoot(), RECOVERY_FILE), wrap);
     }
     // QSL-01 Q3: with keychain-sealed secrets the keys wait in their own private file; the next
     // start (config/secrets-bootstrap.ts) seals them in and wipes that file.
@@ -704,7 +853,7 @@ function settleJoin(done: { id: string; ok: boolean } | null): void {
   } finally { fs.rmSync(file, { force: true }); }
 }
 
-async function applyPendingRestoreOnce(): Promise<{ id: string; ok: boolean; error?: string } | null> {
+async function applyPendingRestoreOnce(irk: Buffer | null): Promise<{ id: string; ok: boolean; error?: string } | null> {
   assertNoRawProtectedMemoryCopy();
   const marker = path.join(dataRoot(), RESTORE_MARKER);
   const ask = readJson<{ id?: unknown; folder?: unknown }>(marker);
@@ -714,11 +863,21 @@ async function applyPendingRestoreOnce(): Promise<{ id: string; ok: boolean; err
   const id = typeof ask.id === 'string' ? ask.id : '';
   const result = (ok: boolean, error?: string) => { patchState({ lastRestore: { id, at: new Date().toISOString(), ok, ...(error ? { error } : {}) } }); return { id, ok, ...(error ? { error } : {}) }; };
   if (!ID.test(id) || typeof ask.folder !== 'string' || path.resolve(ask.folder) !== workspaceBackupsDir()) return result(false, 'The restore request was not valid');
-  const dir = path.join(workspaceBackupsDir(), id);
-  const m = readManifest(dir);
+  let staged = (ask as { staged?: unknown }).staged === true;
+  let dir = staged ? stagingDir(id) : path.join(workspaceBackupsDir(), id);
+  let m = readManifest(dir);
   if (!m || m.id !== id || !m.checked) return result(false, 'The backup is missing or did not pass its check');
   const bad = await verified(dir, m);
   if (bad) return result(false, bad);
+  if (!staged && m.version === 2) {
+    // An encrypted backup asked for without being opened first (the app's update rollback):
+    // open it now with the backup key from the secrets, before any store opens.
+    const bek = backupKeyAtStart(irk);
+    if (!bek || bek.kid !== m.crypto!.kid) return result(false, 'This backup was made with another backup key; restore it with the recovery code');
+    try { openBackupKeys(bek, m); await stageBackup(dir, m, bek); } catch (err) { return result(false, err instanceof Error ? err.message.slice(0, 200) : 'The backup cannot be opened'); }
+    staged = true; dir = stagingDir(id); m = readManifest(dir);
+    if (!m) return result(false, 'The backup cannot be opened');
+  } else if (staged && m.version !== 1) return result(false, 'The backup is missing or did not pass its check');
   const where = roots();
   try {
     for (const e of m.entries) {
@@ -746,5 +905,7 @@ async function applyPendingRestoreOnce(): Promise<{ id: string; ok: boolean; err
     return result(true);
   } catch (err) {
     return result(false, err instanceof Error ? err.message.slice(0, 200) : 'The restore failed');
+  } finally {
+    if (staged) fs.rmSync(path.join(dataRoot(), RESTORE_STAGING), { recursive: true, force: true });
   }
 }

@@ -28,6 +28,7 @@ process.env.DATABASE_PATH = join(data, 'agent-player.db');
 process.env.GIRRU_BACKUPS_DIR = outside;
 process.env.JWT_SECRET = randomBytes(64).toString('hex'); // throwaway, test only
 process.env.ENCRYPTION_KEY = randomBytes(32).toString('hex'); // throwaway, test only
+process.env.BACKUP_ENCRYPTION_KEY = randomBytes(32).toString('hex'); // throwaway, test only (QSL-01 Q5)
 process.env.NODE_ENV = 'test';
 globalThis.fetch = async (url) => { throw new Error(`unexpected network call in test: ${url}`); };
 const quiet = () => {}; console.log = quiet; console.info = quiet; console.warn = quiet;
@@ -55,6 +56,9 @@ await app.ready();
 const call = (user, method, url, payload) => app.inject({ method, url, headers: { authorization: `Bearer ${generateToken(user, 1)}` }, ...(payload ? { payload } : {}) });
 const ok = async (r, code = 200) => { const x = await r; assert.equal(x.statusCode, code, x.body); return x.json(); };
 const manifest = (id) => JSON.parse(readFileSync(join(B.workspaceBackupsDir(), id, 'manifest.json'), 'utf8'));
+// QSL-01 Q5: stored files are encrypted; this opens one into a scratch file and returns its bytes.
+let openedN = 0;
+const opened = (id, rel, root = 'data') => { const out = join(dir, `opened-${++openedN}`); B.openStoredBackupFile(id, root, rel, out); return readFileSync(out); };
 const at = (s) => new Date(s);
 // The test folder holds several backups of a database: remove it at the end.
 after(async () => { const { rmSync } = await import('node:fs'); rmSync(dir, { recursive: true, force: true }); });
@@ -69,12 +73,14 @@ test('a backup copies the whole data folder outside it, checked, owner-only', as
   assert.equal(statSync(join(base, first.id)).mode & 0o777, 0o700);
   const m = manifest(first.id);
   const paths = m.entries.map((e) => e.path);
-  for (const p of ['agent-player.db', join('encryption', 'keys.db'), join('audit', 'audit.db'), join('agents', 'g-lead', 'rules.md'), 'secrets.env']) assert.ok(paths.includes(p), p);
+  for (const p of ['agent-player.db', join('encryption', 'keys.db'), join('audit', 'audit.db'), join('agents', 'g-lead', 'rules.md')]) assert.ok(paths.includes(p), p);
+  assert.ok(!paths.includes('secrets.env'), 'the root secrets are never in a backup (QSL-01 Q5; a restore kept them anyway)');
   assert.ok(!paths.some((p) => p.startsWith('logs')), 'logs are not saved');
   assert.ok(!paths.some((p) => /-(wal|shm)$/.test(p)), 'no SQLite side files');
   for (const e of m.entries.filter((x) => x.type === 'sqlite')) assert.equal(e.check, 'ok', e.path);
-  // The stored keys DB is gzip'd, not the plain file.
-  const gz = readFileSync(join(base, first.id, 'data', 'encryption', 'keys.db'));
+  // The stored keys DB is encrypted (QSL-01 Q5); opened, it is gzip'd, not the plain file.
+  assert.equal(readFileSync(join(base, first.id, 'data', 'encryption', 'keys.db')).subarray(0, 4).toString('latin1'), 'GQF1');
+  const gz = opened(first.id, join('encryption', 'keys.db'));
   assert.equal(gz[0], 0x1f); assert.equal(gz[1], 0x8b);
 
   // Not changed since the last backup: a link, nothing new stored.
@@ -206,7 +212,7 @@ test('uploads and other files are copied byte for byte, never opened as database
   assert.equal(b.checked, true);
   const e = manifest(b.id).entries.find((x) => x.path === join('uploads', 'evil.db'));
   assert.equal(e.type, 'file');
-  assert.deepEqual(readFileSync(join(B.workspaceBackupsDir(), b.id, 'data', 'uploads', 'evil.db')), readFileSync(join(data, 'uploads', 'evil.db')));
+  assert.deepEqual(opened(b.id, join('uploads', 'evil.db')), readFileSync(join(data, 'uploads', 'evil.db')));
   assert.match(manifest(b.id).mac, /^[0-9a-f]{64}$/, 'signed');
   assert.ok(!manifest(b.id).entries.some((x) => x.path === 'backups.key'), 'the signing key is not in the backup');
 });
@@ -254,7 +260,7 @@ test('an unchanged file is linked only when its bytes still match the signed bac
   rmSync(stored); w(stored, 'BE KIND\n');
   const second = (await ok(call('b-owner', 'POST', '/api/backups', {}))).backup;
   const copy = join(B.workspaceBackupsDir(), second.id, 'data', 'agents', 'g-lead', 'rules.md');
-  assert.equal(readFileSync(copy, 'utf8'), 'be kind\n', 'copied from the data folder, not linked');
+  assert.equal(opened(second.id, join('agents', 'g-lead', 'rules.md')).toString('utf8'), 'be kind\n', 'copied from the data folder, not linked');
   assert.notEqual(statSync(copy).ino, statSync(stored).ino, 'the swapped file is never linked');
   rmSync(join(B.workspaceBackupsDir(), first.id), { recursive: true, force: true });
 });

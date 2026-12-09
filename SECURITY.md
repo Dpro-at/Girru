@@ -151,12 +151,12 @@ Girru implements multiple security layers:
    ```
 
 2. **Regular backups**
-   - Use `/dashboard/database` for backups
-   - Store backups securely (encrypted)
+   - Girru's own backups encrypt every file with the workspace's backup key (AES-256-GCM, in chunks bound to their place in the backup); the root secrets file `secrets.env` is never copied into a backup
+   - Make a recovery code and keep it somewhere safe, away from the computer: it is the only way to open your backups on a new computer. It is shown once and never stored; making a new one replaces the old one for later backups
    - Test restore process regularly
 
 3. **Sensitive data**
-   - Credentials encrypted at rest (AES-256-GCM); keep `ENCRYPTION_KEY` and `MASTER_ENCRYPTION_KEY` (in `secrets.env` in the data folder) with your backups: data encrypted with a lost key cannot be read again
+   - Credentials encrypted at rest (AES-256-GCM). Their keys (`ENCRYPTION_KEY`, `MASTER_ENCRYPTION_KEY`) travel inside each backup sealed with the backup key, so the recovery code brings them back; if you copy the data folder by hand instead, keep `secrets.env` with it: data encrypted with a lost key cannot be read again
    - User data isolated per user ID
    - Audit logs track all access
 

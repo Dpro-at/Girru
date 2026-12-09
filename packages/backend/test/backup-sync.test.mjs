@@ -25,6 +25,7 @@ process.env.DATABASE_PATH = join(data, 'agent-player.db');
 process.env.GIRRU_BACKUPS_DIR = outside;
 process.env.JWT_SECRET = randomBytes(64).toString('hex');
 process.env.ENCRYPTION_KEY = randomBytes(32).toString('hex');
+process.env.BACKUP_ENCRYPTION_KEY = randomBytes(32).toString('hex'); // throwaway, test only (QSL-01 Q5)
 process.env.MASTER_ENCRYPTION_KEY = randomBytes(32).toString('base64');
 process.env.NODE_ENV = 'test';
 globalThis.fetch = async (url) => { throw new Error(`unexpected network call in test: ${url}`); };

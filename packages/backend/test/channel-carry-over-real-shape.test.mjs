@@ -26,6 +26,7 @@ process.env.DATABASE_PATH = join(data, 'agent-player.db');
 process.env.GIRRU_BACKUPS_DIR = join(dir, 'Girru Backups');
 process.env.JWT_SECRET = randomBytes(64).toString('hex'); // throwaway, test only
 process.env.ENCRYPTION_KEY = randomBytes(32).toString('hex'); // throwaway, test only
+process.env.BACKUP_ENCRYPTION_KEY = randomBytes(32).toString('hex'); // throwaway, test only (QSL-01 Q5)
 process.env.NODE_ENV = 'test';
 const quiet = () => {}; console.log = quiet; console.warn = quiet; console.error = quiet;
 
@@ -37,7 +38,7 @@ const manager = getDatabase();
 const db = manager.getDb();
 db.exec(shape); // the real shape, not Girru's current schema: no initialize()
 const { carryOverChannels, CARRIED_OVER } = await import(join(backendDir, 'src/services/channel-carry-over.ts'));
-const { workspaceBackupsDir } = await import(join(backendDir, 'src/services/backups.ts'));
+const { workspaceBackupsDir, openStoredBackupFile } = await import(join(backendDir, 'src/services/backups.ts'));
 const { default: Database } = await import('better-sqlite3');
 const { registerAgentConnect } = await import(join(backendDir, 'test/fixtures/agent-connect-legacy/index.js'));
 const { stopChannel } = await import(join(backendDir, 'extensions/shared/channel-host.js'));
@@ -66,7 +67,8 @@ test('the real shape: backup first, settings identical under agent-connect, agen
   assert.equal(backups.length, 1, 'one backup');
   assert.match(backups[0], /-before-update$/);
   // The backup holds the old rows and tables: it was made before the move.
-  const saved = join(workspaceBackupsDir(), backups[0], 'data', 'agent-player.db');
+  const saved = join(dir, 'backup-opened.db');
+  openStoredBackupFile(backups[0], 'data', 'agent-player.db', saved); // stored encrypted (QSL-01 Q5)
   const copy = join(dir, 'backup-copy.db');
   const bytes = readFileSync(saved); // the database is stored compressed
   writeFileSync(copy, bytes[0] === 0x1f && bytes[1] === 0x8b ? gunzipSync(bytes) : bytes);

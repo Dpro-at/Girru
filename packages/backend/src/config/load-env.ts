@@ -39,9 +39,13 @@ if (process.env[ISOLATED_ENV] === '1') {
   loadDotenv({ quiet: true });
 }
 
+// QSL-01 Q3: the desktop app hands the keychain key over its private IPC channel (never env or a file).
+const irk = await requestKeychainKey();
+
 // BACKUP-01: a restore asked for before the last stop is put in place now, before any store opens.
+// QSL-01 Q5: an encrypted backup is opened with the backup key from the secrets (irk opens sealed ones).
 if (existsSync(path.join(dataRoot(), RESTORE_MARKER))) {
-  const done = await applyPendingRestore();
+  const done = await applyPendingRestore({ irk });
   if (done) console.log(done.ok ? `[Backups] Restored backup ${done.id}` : `[Backups] Restore of ${done.id} failed: ${done.error}`);
 }
 // REMOTE-DB-01: the owner's work brought from their server on first run takes the database's place now.
@@ -53,8 +57,6 @@ if (existsSync(path.join(dataRoot(), RESTORE_MARKER))) {
   }
 }
 
-// QSL-01 Q3: the desktop app hands the keychain key over its private IPC channel (never env or a file).
-const irk = await requestKeychainKey();
 try {
   const report = bootstrapSecrets({ irk });
   if (process.env.GIRRU_SECRETS_CUSTODY === 'desktop' && report.custody === 'file') console.warn('[Secrets] secrets.env is not protected by the keychain on this computer.');

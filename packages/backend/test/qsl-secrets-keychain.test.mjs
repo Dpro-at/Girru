@@ -9,8 +9,8 @@ import crypto from 'node:crypto';
 import { fork } from 'node:child_process';
 
 const backendDir = process.cwd();
-const { bootstrapSecrets, SecretsBootstrapError, JOIN_CARRIED_SECRETS, REQUIRED_SECRETS } = await import(path.join(backendDir, 'src/config/secrets-bootstrap.ts'));
-const { CARRIED_SECRETS } = await import(path.join(backendDir, 'src/services/backups.ts'));
+const { bootstrapSecrets, SecretsBootstrapError, JOIN_CARRIED_SECRETS, JOIN_CARRIED_OPTIONAL, REQUIRED_SECRETS } = await import(path.join(backendDir, 'src/config/secrets-bootstrap.ts'));
+const { CARRIED_SECRETS, CARRIED_OPTIONAL } = await import(path.join(backendDir, 'src/services/backups.ts'));
 
 const quiet = () => {};
 const fresh = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ap-secrets-kc-'));
@@ -94,7 +94,7 @@ test('values from the environment still win and are not written', () => {
   assert.ok(!fs.readFileSync(path.join(dir, 'secrets.sealed')).includes(Buffer.from(jwt)));
 });
 
-test('the join list matches backups.ts', () => assert.deepEqual([...JOIN_CARRIED_SECRETS], [...CARRIED_SECRETS]));
+test('the join list matches backups.ts', () => { assert.deepEqual([...JOIN_CARRIED_SECRETS], [...CARRIED_SECRETS]); assert.deepEqual([...JOIN_CARRIED_OPTIONAL], [...CARRIED_OPTIONAL]); });
 
 test('IPC: the backend asks once and takes a 32-byte key; without the desktop flag it never asks', async () => {
   const script = path.join(fresh(), 'child.mjs');

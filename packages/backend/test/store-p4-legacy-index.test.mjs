@@ -25,6 +25,7 @@ process.env.DATABASE_PATH = join(data, 'agent-player.db');
 process.env.GIRRU_BACKUPS_DIR = join(dir, 'Girru Backups');
 process.env.JWT_SECRET = randomBytes(64).toString('hex'); // throwaway, test only
 process.env.ENCRYPTION_KEY = randomBytes(32).toString('hex'); // throwaway, test only
+process.env.BACKUP_ENCRYPTION_KEY = randomBytes(32).toString('hex'); // throwaway, test only (QSL-01 Q5)
 process.env.NODE_ENV = 'test';
 process.env.MEMORY_EMBEDDINGS = 'hash';
 process.env.GIRRU_STORE_P4 = '1';

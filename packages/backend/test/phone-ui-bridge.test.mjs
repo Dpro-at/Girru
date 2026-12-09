@@ -23,6 +23,7 @@ process.env.AGENT_PLAYER_CONFIG_DIR = join(dir, 'cli-config');
 process.env.DATABASE_PATH = join(dir, '.data', 'agent-player.db');
 process.env.JWT_SECRET = randomBytes(64).toString('hex'); // throwaway, test only
 process.env.ENCRYPTION_KEY = randomBytes(32).toString('hex'); // throwaway, test only
+process.env.BACKUP_ENCRYPTION_KEY = randomBytes(32).toString('hex'); // throwaway, test only (QSL-01 Q5)
 process.env.NODE_ENV = 'test';
 process.env.AGENT_PLAYER_BACKGROUND = 'off';
 globalThis.WebSocket = class { constructor(url) { throw new Error(`no network in this test: ${url}`); } };

@@ -27,6 +27,7 @@ process.env.DATABASE_PATH = join(data, 'agent-player.db');
 process.env.GIRRU_BACKUPS_DIR = join(dir, 'Girru Backups');
 process.env.JWT_SECRET = randomBytes(64).toString('hex');
 process.env.ENCRYPTION_KEY = randomBytes(32).toString('hex');
+process.env.BACKUP_ENCRYPTION_KEY = randomBytes(32).toString('hex'); // throwaway, test only (QSL-01 Q5)
 process.env.MASTER_ENCRYPTION_KEY = randomBytes(32).toString('base64');
 process.env.NODE_ENV = 'test';
 globalThis.fetch = async (url) => { throw new Error(`unexpected network call in test: ${url}`); };
@@ -46,6 +47,9 @@ await getKeyManager().initialize(join(data, 'encryption', 'keys.db'));
 const { getCredentialVault } = await import(join(backendDir, 'src/encryption/credential-vault.ts'));
 await getCredentialVault().initialize();
 const Arch = await import(join(backendDir, 'src/services/backup-archive.ts'));
+const { openBackupFile } = await import(join(backendDir, 'src/services/backups.ts'));
+// QSL-01 Q5: backup files are encrypted; open one from a rebuilt backup folder.
+const openedFrom = (folder, rel) => { const out = join(dir, `opened-${randomBytes(4).toString('hex')}`); openBackupFile(folder, 'data', rel, out); return readFileSync(out, 'utf8'); };
 const Dest = await import(join(backendDir, 'src/services/backup-destinations.ts'));
 const Connect = await import(join(backendDir, 'src/services/cloud-connect.ts'));
 const { generateToken } = await import(join(backendDir, 'src/auth/jwt.ts'));
@@ -197,7 +201,7 @@ test('Add, push, ciphertext-only on OneDrive, remote-verify, restore', async () 
   const meta = Arch.readArchiveMeta(`${blobFile}.meta.json`);
   const restored = join(dir, 'from-onedrive');
   await Arch.decryptBackupArchive(blobFile, meta, restored, getKeyManager(), meta.id);
-  assert.equal(readFileSync(join(restored, 'data', 'agents', 'g-lead', 'rules.md'), 'utf8'), `be kind\n${marker}\n`);
+  assert.equal(openedFrom(restored, join('agents', 'g-lead', 'rules.md')), `be kind\n${marker}\n`);
   assert.ok(refreshCalls >= 1 && ownerCalls >= 1, 'the access token was refreshed on demand and the account was read');
 });
 

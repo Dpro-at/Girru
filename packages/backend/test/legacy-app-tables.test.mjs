@@ -24,6 +24,7 @@ process.env.GIRRU_BACKUPS_DIR = join(dir, 'Girru Backups');
 process.env.GIRRU_STORE_URL = 'https://store.test';
 process.env.JWT_SECRET = randomBytes(64).toString('hex'); // throwaway, test only
 process.env.ENCRYPTION_KEY = randomBytes(32).toString('hex'); // throwaway, test only
+process.env.BACKUP_ENCRYPTION_KEY = randomBytes(32).toString('hex'); // throwaway, test only (QSL-01 Q5)
 process.env.NODE_ENV = 'test';
 const quiet = () => {}; console.log = quiet; console.warn = quiet; console.error = quiet;
 

@@ -29,8 +29,9 @@ import { isLoopbackPeer } from '../../auth/setup-token.js';
 import { dbDriver } from '../../db/pg/config.js';
 import { handleError } from '../error-handler.js';
 import { requestRestart } from '../restart-request.js';
-import { BackupError, backUpNow, backupStatus, deleteBackup, getBackup, requestRestore, setBackupsFolder, setBackupKeepDays, type BackupKind } from '../../services/backups.js';
+import { BackupError, backUpNow, backupStatus, deleteBackup, getBackup, requestRestore, requestRestoreWithRecoveryCode, setBackupsFolder, setBackupKeepDays, type BackupKind } from '../../services/backups.js';
 import { addDestination, listDestinations, pushToDestination, removeDestination, setDestinationFolder, setSyncDestination, testDestination, testDestinationConfig } from '../../services/backup-destinations.js';
+import { createRecoveryCode, recoveryStatus } from '../../services/backup-recovery.js';
 import { moveHere, standBy, syncNow, syncStatus } from '../../services/backup-sync.js';
 import { startCloudConnect, pollCloudConnect, cancelCloudConnect } from '../../services/cloud-connect.js';
 import { listSshHostsWithKey } from '../../discovery/service.js';
@@ -252,6 +253,28 @@ export async function backupRoutes(fastify: FastifyInstance) {
     } catch (err) { return fail(reply, err, 'Sync place'); }
   });
 
+  // QSL-01 Q5: the recovery code that opens the encrypted backups on any computer. Made and shown on
+  // this computer only, once (never stored); asking again replaces it.
+  fastify.get('/api/backups/recovery-code', async (request, reply) => {
+    try { getUserIdFromRequest(request); return recoveryStatus(); } catch (err) { return fail(reply, err, 'Recovery code'); }
+  });
+  fastify.post('/api/backups/recovery-code', async (request, reply) => {
+    try {
+      getUserIdFromRequest(request);
+      if (!isLoopbackPeer(request.raw.socket?.remoteAddress)) return reply.code(403).send({ error: 'Open this on the computer itself.', code: 'this_computer_only' });
+      void reply.header('Cache-Control', 'no-store');
+      return await createRecoveryCode();
+    } catch (err) { return fail(reply, err, 'Recovery code'); }
+  });
+  fastify.post<{ Params: { id: string }; Body: { code?: unknown } | undefined }>('/api/backups/:id/restore-with-code', async (request, reply) => {
+    try {
+      getUserIdFromRequest(request);
+      if (!sqliteOnly(reply)) return;
+      if (!isLoopbackPeer(request.raw.socket?.remoteAddress)) return reply.code(403).send({ error: 'Open this on the computer itself.', code: 'this_computer_only' });
+      const { undoId } = await requestRestoreWithRecoveryCode(request.params.id, request.body?.code);
+      return { restarting: requestRestart(), undoId };
+    } catch (err) { return fail(reply, err, 'Restore'); }
+  });
   fastify.post<{ Params: { id: string } }>('/api/backups/:id/restore', async (request, reply) => {
     try {
       getUserIdFromRequest(request);

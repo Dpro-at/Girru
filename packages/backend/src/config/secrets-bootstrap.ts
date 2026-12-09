@@ -44,6 +44,8 @@ export const REQUIRED_SECRETS: readonly SecretSpec[] = [
   },
   { name: 'MASTER_ENCRYPTION_KEY', bytes: 32 },
   { name: 'WORKFLOW_SECRET', bytes: 32 },
+  // QSL-01 Q5: encrypts every backup (services/backup-recovery.ts); the recovery code opens it elsewhere.
+  { name: 'BACKUP_ENCRYPTION_KEY', bytes: 32, pattern: /^[0-9a-fA-F]{64}$/, formatHint: '64 hex characters (32 bytes)' },
 ];
 
 /** Minimum length for values that come from outside (generated ones are longer). */
@@ -112,6 +114,8 @@ export interface SecretsReport {
 
 /** The data keys a backup join may carry (same list as services/backups.ts CARRIED_SECRETS; a test keeps them equal). */
 export const JOIN_CARRIED_SECRETS = ['MASTER_ENCRYPTION_KEY', 'ENCRYPTION_KEY', 'WORKFLOW_SECRET'] as const;
+/** Carried when present (QSL-01 Q5; same list as services/backups.ts CARRIED_OPTIONAL). */
+export const JOIN_CARRIED_OPTIONAL = ['BACKUP_ENCRYPTION_KEY'] as const;
 
 /** `AGENT_PLAYER_DATA_DIR` when set (and no cwd is given), else `<cwd>/.data`. */
 export function defaultDataDir(cwd?: string): string {
@@ -315,6 +319,12 @@ function bootstrapSealed(o: { env: NodeJS.ProcessEnv; specs: readonly SecretSpec
     for (const name of JOIN_CARRIED_SECRETS) {
       const v = carried?.secrets?.[name];
       if (typeof v !== 'string' || v.length < 32 || v.length > 512 || !/^[\x21-\x7e]+$/.test(v)) throw new SecretsBootstrapError(`Refusing to start: ${CARRIED_FILE_NAME} is not valid.`);
+      next.set(name, v);
+    }
+    for (const name of JOIN_CARRIED_OPTIONAL) {
+      const v = carried?.secrets?.[name];
+      if (v === undefined) continue;
+      if (typeof v !== 'string' || !/^[0-9a-fA-F]{64}$/.test(v)) throw new SecretsBootstrapError(`Refusing to start: ${CARRIED_FILE_NAME} is not valid.`);
       next.set(name, v);
     }
     if (o.sealedExists) writePrivateFileAtomic(path.join(dataDir, 'secrets.before-join.sealed'), fs.readFileSync(sealedFile, 'utf8'));

@@ -23,9 +23,9 @@ const capture = () => {
   return { lines, log: (m) => lines.push(String(m)) };
 };
 const mode = (p) => statSync(p).mode & 0o777;
-const NAMES = ['JWT_SECRET', 'ENCRYPTION_KEY', 'MASTER_ENCRYPTION_KEY', 'WORKFLOW_SECRET'];
+const NAMES = ['JWT_SECRET', 'ENCRYPTION_KEY', 'MASTER_ENCRYPTION_KEY', 'WORKFLOW_SECRET', 'BACKUP_ENCRYPTION_KEY'];
 
-test('empty env: 4 secrets of the right length in a 0600 file inside a 0700 dir; nothing secret printed', () => {
+test('empty env: 5 secrets of the right length in a 0600 file inside a 0700 dir; nothing secret printed', () => {
   const dataDir = freshDir();
   const env = {};
   const out = capture();
@@ -44,7 +44,7 @@ test('empty env: 4 secrets of the right length in a 0600 file inside a 0700 dir;
   assert.match(env.ENCRYPTION_KEY, /^[0-9a-f]{64}$/);
   assert.equal(env.MASTER_ENCRYPTION_KEY.length, 64);
   assert.equal(env.WORKFLOW_SECRET.length, 64);
-  assert.equal(new Set(NAMES.map((k) => env[k])).size, 4, 'values differ');
+  assert.equal(new Set(NAMES.map((k) => env[k])).size, NAMES.length, 'values differ');
 
   const file = join(dataDir, SECRETS_FILE_NAME);
   assert.equal(report.file, file);
@@ -89,7 +89,7 @@ test('env (.env) values win and are never copied into the file; existing file va
   assert.equal(report.sources.ENCRYPTION_KEY, 'env');
   assert.equal(env.JWT_SECRET, fileJwt);
   assert.equal(report.sources.JWT_SECRET, 'file');
-  assert.deepEqual(report.generated, ['MASTER_ENCRYPTION_KEY', 'WORKFLOW_SECRET']);
+  assert.deepEqual(report.generated, ['MASTER_ENCRYPTION_KEY', 'WORKFLOW_SECRET', 'BACKUP_ENCRYPTION_KEY']);
   const text = readFileSync(file, 'utf-8');
   assert.ok(!text.includes(envKey), 'env value copied to the file');
   assert.ok(text.startsWith(`# mine\nJWT_SECRET=${fileJwt}\nOTHER_VALUE=keep\n`), 'existing lines changed');

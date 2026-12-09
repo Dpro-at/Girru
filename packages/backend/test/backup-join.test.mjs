@@ -25,6 +25,7 @@ process.env.DATABASE_PATH = join(data, 'agent-player.db');
 process.env.GIRRU_BACKUPS_DIR = outside;
 process.env.JWT_SECRET = randomBytes(64).toString('hex');
 process.env.ENCRYPTION_KEY = randomBytes(32).toString('hex');
+process.env.BACKUP_ENCRYPTION_KEY = randomBytes(32).toString('hex'); // throwaway, test only (QSL-01 Q5)
 process.env.MASTER_ENCRYPTION_KEY = randomBytes(32).toString('base64');
 process.env.WORKFLOW_SECRET = randomBytes(32).toString('hex');
 process.env.NODE_ENV = 'test';
@@ -72,7 +73,7 @@ test('the first computer: sends its newest data, then hands over the place, its 
   const h = await Join.handoverPackage();
   assert.equal(h.backup.id, sent); assert.equal(h.place.id, a.id); assert.equal(h.place.label, 'Place A');
   assert.equal(Buffer.from(h.dataKey.key, 'base64').length, 32);
-  assert.deepEqual(h.secrets, { MASTER_ENCRYPTION_KEY: process.env.MASTER_ENCRYPTION_KEY, ENCRYPTION_KEY: process.env.ENCRYPTION_KEY, WORKFLOW_SECRET: process.env.WORKFLOW_SECRET });
+  assert.deepEqual(h.secrets, { MASTER_ENCRYPTION_KEY: process.env.MASTER_ENCRYPTION_KEY, ENCRYPTION_KEY: process.env.ENCRYPTION_KEY, WORKFLOW_SECRET: process.env.WORKFLOW_SECRET, BACKUP_ENCRYPTION_KEY: process.env.BACKUP_ENCRYPTION_KEY });
   assert.equal(h.secrets.JWT_SECRET, undefined, 'the sign-in secret stays per computer');
   assert.ok(Buffer.byteLength(JSON.stringify(h)) < 64_000, 'fits one message on the computer link');
 });

@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { dataRoot } from '../config/data-root.js';
 import { getKeyManager } from '../encryption/key-manager.js';
-import { BackupError, CARRIED_SECRETS, JOIN_FILE, requestRestore } from './backups.js';
+import { BackupError, CARRIED_OPTIONAL, CARRIED_SECRETS, JOIN_FILE, requestRestore } from './backups.js';
 import { bringFromPlace, listSyncBackups, placeKeyId, placeSignIn, syncDestination, withPlaceSignIn, writeActive, type BackupOrigin, type Destination } from './backup-destinations.js';
 import { noteJoined, syncRunning } from './backup-sync.js';
 
@@ -44,6 +44,7 @@ export async function handoverPackage(): Promise<HandoverAnswer> {
     if (!v) throw new BackupError(409, 'no_keys', 'This computer’s keys could not be read');
     secrets[name] = v;
   }
+  for (const name of CARRIED_OPTIONAL) { const v = process.env[name]; if (v) secrets[name] = v; }
   return {
     version: 1,
     place: { id: dest.id, type: dest.type, label: dest.label, config: { ...dest.config } },
@@ -71,7 +72,9 @@ function checked(raw: unknown): Handover {
   if (!dataKey || !text(dataKey.id, 128) || !text(dataKey.key, 64) || Buffer.from(dataKey.key, 'base64').length !== 32) throw bad();
   if (!secrets || typeof secrets !== 'object') throw bad();
   for (const name of CARRIED_SECRETS) { const v = (secrets as Record<string, unknown>)[name]; if (typeof v !== 'string' || v.length < 32 || v.length > 512 || !/^[\x21-\x7e]+$/.test(v)) throw bad(); }
-  return { version: 1, place, signIn, backup: { id: backup.id, createdAt: backup.createdAt, origin }, dataKey, secrets: Object.fromEntries(CARRIED_SECRETS.map((n) => [n, (secrets as Record<string, string>)[n]])) };
+  const optional = CARRIED_OPTIONAL.filter((n) => (secrets as Record<string, unknown>)[n] !== undefined);
+  for (const name of optional) { const v = (secrets as Record<string, unknown>)[name]; if (typeof v !== 'string' || !/^[0-9a-fA-F]{64}$/.test(v)) throw bad(); }
+  return { version: 1, place, signIn, backup: { id: backup.id, createdAt: backup.createdAt, origin }, dataKey, secrets: Object.fromEntries([...CARRIED_SECRETS, ...optional].map((n) => [n, (secrets as Record<string, string>)[n]])) };
 }
 
 /**

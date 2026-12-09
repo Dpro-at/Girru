@@ -28,6 +28,7 @@ export const REQUIRED_SECRETS: readonly SecretSpec[] = [
   { name: 'ENCRYPTION_KEY', bytes: 32, pattern: /^[0-9a-fA-F]{64}$/, formatHint: '64 hex characters (32 bytes)' },
   { name: 'MASTER_ENCRYPTION_KEY', bytes: 32 },
   { name: 'WORKFLOW_SECRET', bytes: 32 },
+  { name: 'BACKUP_ENCRYPTION_KEY', bytes: 32, pattern: /^[0-9a-fA-F]{64}$/, formatHint: '64 hex characters (32 bytes)' },
 ];
 
 export const MIN_SECRET_LENGTH = 32;
