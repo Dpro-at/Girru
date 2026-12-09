@@ -57,7 +57,8 @@ export function sealFile(key: FileSealKey, src: string, dest: string, label: str
     do {
       const n = fs.readSync(input, buf, 0, FILE_CHUNK, pos);
       pos += n;
-      const last = pos >= size;
+      // A short read (the file shrank while it was read) also ends the file: never loop on empty reads.
+      const last = pos >= size || n < FILE_CHUNK;
       const c = createCipheriv('aes-256-gcm', fk, nonce(index), { authTagLength: TAG });
       c.setAAD(aad(headerBytes, index, last));
       const ct = Buffer.concat([c.update(buf.subarray(0, n)), c.final(), c.getAuthTag()]);
