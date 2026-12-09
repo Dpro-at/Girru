@@ -22,17 +22,30 @@ export type LoadedAvatar = { version: Version | null; images: Record<string, str
 
 /** Tells every face of this agent to read its avatar again (after a change in Settings or by an agent). */
 export const AVATAR_CHANGED = 'girru-avatar-changed';
-export const avatarChanged = (agentId: string) => window.dispatchEvent(new CustomEvent(AVATAR_CHANGED, { detail: agentId }));
+/** How many times each agent's avatar changed in this window: every face that reloads for the same change shares one read. */
+const changes = new Map<string, number>();
+export const avatarChanged = (agentId: string) => { changes.set(agentId, (changes.get(agentId) ?? 0) + 1); window.dispatchEvent(new CustomEvent(AVATAR_CHANGED, { detail: agentId })); };
 
-const loaded = new Map<string, Promise<LoadedAvatar>>();
+const loaded = new Map<string, { change: number; work: Promise<LoadedAvatar> }>();
 const picture = async (client: SessionClient, agentId: string, version: string, part?: string) => {
   const r = await client.request({ method: 'GET', path: avatarPath(agentId, '/picture', part ? { version, part } : { version }) } as never);
   const b = r.body as { type?: string; data?: string } | null;
   return r.status === 200 && b?.type && b.data ? `data:${b.type};base64,${b.data}` : '';
 };
-/** The avatar an agent uses now, with its pictures (one request per layer, read once). */
+/** Layer pictures read this many at a time (a kit can have more than a hundred; all at once froze the window). */
+export const PICTURE_READS = 6;
+/** Runs `work` on every item with at most `limit` running at once. */
+export async function inBatches<T>(items: readonly T[], limit: number, work: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => { while (next < items.length) await work(items[next++]!); }));
+}
+/**
+ * The avatar an agent uses now, with its pictures (one request per layer, read once). `fresh` reads it again after
+ * a change, but only once per change: the other faces of the same agent get that same read.
+ */
 export function loadAvatar(client: SessionClient, agentId: string, fresh = false): Promise<LoadedAvatar> {
-  const hit = loaded.get(agentId); if (hit && !fresh) return hit;
+  const change = changes.get(agentId) ?? 0;
+  const hit = loaded.get(agentId); if (hit && (!fresh || hit.change === change)) return hit.work;
   const work = (async (): Promise<LoadedAvatar> => {
     const r = await client.request({ method: 'GET', path: avatarPath(agentId) } as never);
     const body = r.status === 200 ? (r.body as { current?: Version | null; view?: AvatarView } | null) : null;
@@ -41,11 +54,11 @@ export function loadAvatar(client: SessionClient, agentId: string, fresh = false
     if (version.kind === 'picture') return { version, images: { picture: await picture(client, agentId, version.id) }, view };
     const parts = (version.parts ?? []).filter(p => p !== 'preview');
     const images: Record<string, string> = {};
-    await Promise.all(parts.map(async p => { const src = await picture(client, agentId, version.id, p).catch(() => ''); if (src) images[p] = src; }));
+    await inBatches(parts, PICTURE_READS, async p => { const src = await picture(client, agentId, version.id, p).catch(() => ''); if (src) images[p] = src; });
     return { version, images, view };
   })();
-  loaded.set(agentId, work); if (loaded.size > 60) loaded.delete(loaded.keys().next().value as string);
-  work.catch(() => loaded.delete(agentId));
+  loaded.set(agentId, { change, work }); if (loaded.size > 60) loaded.delete(loaded.keys().next().value as string);
+  work.catch(() => { if (loaded.get(agentId)?.work === work) loaded.delete(agentId); });
   return work;
 }
 
