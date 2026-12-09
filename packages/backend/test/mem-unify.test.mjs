@@ -107,6 +107,20 @@ test('a memory that is gone leaves; a file Girru did not write is never touched'
   assert.ok(existsSync(join(memDir, 'mine.md')));
 });
 
+test('open tasks go to all three apps as "Open tasks" in Girru\'s part', async () => {
+  const { TASK_HEADER, writeTask, emptyTask } = await import(join(backendDir, 'src/services/task-file-format.ts'));
+  mkdirSync(join(folder, '.girru'), { recursive: true });
+  const t = { ...emptyTask('T-1', 'Build the home page'), state: 'Open', next: ['Add the hero section'] };
+  writeFileSync(join(folder, '.girru', 'tasks.md'), `${TASK_HEADER}\n${writeTask(t)}\n`);
+  await p2(async () => { db.prepare("UPDATE memory_bridge_folders SET brief_hash = 'stale' WHERE project_id = ?").run(project.id); await syncOwner(OWNER); });
+  for (const n of ['AGENTS.md', 'GEMINI.md', 'CLAUDE.md']) {
+    const text = read(n);
+    assert.match(text, /## Open tasks \(from Girru\)/, n);
+    assert.match(text, /- T-1 · Build the home page \(Open\) — next: Add the hero section/, n);
+    assert.ok(text.indexOf('Open tasks') < text.indexOf('<!-- girru:end -->'), `${n}: inside Girru's part`);
+  }
+});
+
 test('switch off: the earlier layout (pointers) comes back and no memory files are written', async () => {
   process.env.GIRRU_MEM_UNIFY = '0';
   try {

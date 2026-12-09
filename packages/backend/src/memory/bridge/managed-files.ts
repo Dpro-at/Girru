@@ -65,7 +65,7 @@ export const PRE_P2_LEGACY: readonly Marks[] = [GIRRU_MARKS];
 const ALL_GIRRU_MARKS: readonly Marks[] = [MEMORY_MARKS, GIRRU_MARKS, RULES_MARKS];
 
 /** What else goes into the one Girru section (P2): the project's rules for coding apps and the task file pointer. */
-export interface SectionExtras { rules: string; tasks: boolean }
+export interface SectionExtras { rules: string; tasks: boolean; /** MEM-UNIFY-01: one line per open task, written as "Open tasks". */ openTasks?: string[] }
 
 /** The one Girru section of AGENTS.md (P2): memory brief (when the owner turned memory files on), rules, task pointer. */
 export function unifiedBlock(brief: ProjectBrief | null, extras: SectionExtras): string {
@@ -74,6 +74,7 @@ export function unifiedBlock(brief: ProjectBrief | null, extras: SectionExtras):
   else parts.push('## Girru project instructions');
   if (extras.rules.trim()) parts.push(`### Rules from the owner (Agents › Rules)\n\n${extras.rules.trim()}`);
   if (extras.tasks) parts.push('### Tasks\n\nThe project\'s tasks are in `.girru/tasks.md`: one `## T-n · title` block per task. Keep that format when you update a task; finished tasks move to `.girru/tasks-done.md`.');
+  if (extras.openTasks?.length) parts.push(`## Open tasks (from Girru)\n\n${extras.openTasks.join('\n')}`);
   return parts.join('\n\n');
 }
 
