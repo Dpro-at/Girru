@@ -503,13 +503,15 @@ async function make(kind: BackupKind, now: Date): Promise<BackupInfo> {
     const prev = new Map(previous?.entries.map((e) => [`${e.root}:${e.path}`, e]) ?? []);
     const entries: Entry[] = [];
     const bek = currentBackupKey();
-    /** The stored copy is encrypted: written plain beside it first, sealed, the plain copy removed. */
-    const sealInPlace = (dest: string, rootKind: Root, rel: string) => {
-      const plain = dest + '.plain';
-      fs.renameSync(dest, plain);
-      try { sealFile(bek, plain, dest, entryLabel(rootKind, rel)); } finally { fs.rmSync(plain, { force: true }); }
-    };
+    // Plain intermediate copies (a database snapshot before it is sealed) stay in a private scratch
+    // folder inside the data folder, never in the backups folder (which may be a synced cloud folder).
+    const tmpRoot = path.join(dataRoot(), 'tmp');
+    fs.mkdirSync(tmpRoot, { recursive: true, mode: 0o700 });
+    const scratch = fs.mkdtempSync(path.join(tmpRoot, 'backup-'));
+    fs.chmodSync(scratch, 0o700);
+    let n = 0;
     let mainCounts: { tables: number; memories: number } | null = null;
+    try {
     for (const [rootKind, root] of Object.entries(roots()) as Array<[Root, string]>) {
       for (const { rel, st } of walk(root, rootKind)) {
         const src = path.join(root, rel);
@@ -518,13 +520,16 @@ async function make(kind: BackupKind, now: Date): Promise<BackupInfo> {
         if (isStore(rootKind, rel, src)) {
           let check: 'ok' | 'failed' = 'failed';
           const counts = isMain({ root: rootKind, path: rel } as Entry) ? (mainCounts = { tables: 0, memories: 0 }) : undefined;
-          try { check = await sqliteCopy(src, dest, counts); } catch (err) {
-            // The main database must be in every backup; another store that cannot be read is noted, not fatal.
-            if (isMain({ root: rootKind, path: rel } as Entry)) throw err;
-            fs.rmSync(dest, { force: true }); fs.rmSync(dest + '.tmp', { force: true });
-            fs.copyFileSync(src, dest); fs.chmodSync(dest, 0o600);
-          }
-          sealInPlace(dest, rootKind, rel);
+          const plain = path.join(scratch, `s${++n}`);
+          try {
+            try { check = await sqliteCopy(src, plain, counts); } catch (err) {
+              // The main database must be in every backup; another store that cannot be read is noted, not fatal.
+              if (isMain({ root: rootKind, path: rel } as Entry)) throw err;
+              fs.rmSync(plain, { force: true }); fs.rmSync(plain + '.tmp', { force: true });
+              fs.copyFileSync(src, plain); fs.chmodSync(plain, 0o600);
+            }
+            sealFile(bek, plain, dest, entryLabel(rootKind, rel));
+          } finally { fs.rmSync(plain, { force: true }); fs.rmSync(plain + '.tmp', { force: true }); }
           entries.push({ root: rootKind, path: rel, type: 'sqlite', size: st.size, mtimeMs: st.mtimeMs, stored: fs.statSync(dest).size, sha256: await sha256(dest), check });
           continue;
         }
@@ -538,10 +543,11 @@ async function make(kind: BackupKind, now: Date): Promise<BackupInfo> {
             if (!linked) fs.rmSync(dest, { force: true });
           } catch { fs.rmSync(dest, { force: true }); }
         }
-        if (!linked) { fs.copyFileSync(src, dest); fs.chmodSync(dest, 0o600); sealInPlace(dest, rootKind, rel); }
+        if (!linked) sealFile(bek, src, dest, entryLabel(rootKind, rel)); // read once from the source, sealed straight into the backup
         entries.push({ root: rootKind, path: rel, type: 'file', size: st.size, mtimeMs: st.mtimeMs, stored: linked ? 0 : st.size, sha256: await sha256(dest) });
       }
     }
+    } finally { fs.rmSync(scratch, { recursive: true, force: true }); }
     if (!entries.some((e) => isMain(e))) throw new BackupError(500, 'no_database', 'The database was not found');
     const wrap = readRecoveryWrap();
     const manifest: Manifest = {

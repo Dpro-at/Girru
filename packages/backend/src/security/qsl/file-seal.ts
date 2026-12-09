@@ -2,17 +2,19 @@
  * Encrypted files of any size (QSL-01 Q5): AES-256-GCM in 1 MiB chunks.
  *
  * File layout:
- *   "GQF1" | u32 header length | header JSON {v,alg,kid,label,prefix}
+ *   "GQF1" | u32 header length | header JSON {v,alg,kid,label,salt}
  *   then per chunk: u32 ciphertext length | ciphertext | 16-byte tag
  *
- * Each chunk's nonce = 4-byte random file prefix + 8-byte chunk index, and its
- * additional data binds the header, the chunk index and whether it is the last
- * one. So chunks cannot be reordered, dropped, cut off at the end or moved into
+ * Each file has its own key: HKDF(backup key, 32-byte random salt in the header),
+ * so the nonce can simply count chunks (zero bytes + 8-byte index) without ever
+ * repeating under a key. Each chunk's additional data binds the header, the chunk
+ * index and whether it is the last one. So chunks cannot be reordered, dropped, cut off at the end or moved into
  * another file (the label, e.g. "backup/<id>/data/x.db", is in the header).
  */
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import { ALG, canonicalJson, QslError, requireLabel } from './algorithms.js';
+import { deriveKey } from './hkdf.js';
 
 const MAGIC = Buffer.from('GQF1', 'latin1');
 export const FILE_CHUNK = 1024 * 1024;
@@ -27,12 +29,12 @@ function aad(headerBytes: Buffer, index: number, last: boolean): Buffer {
   idx[8] = last ? 1 : 0;
   return Buffer.concat([headerBytes, idx]);
 }
-function nonce(prefix: Buffer, index: number): Buffer {
+function nonce(index: number): Buffer {
   const n = Buffer.alloc(12);
-  prefix.copy(n, 0);
   n.writeBigUInt64BE(BigInt(index), 4);
   return n;
 }
+const fileKey = (key: Buffer, salt: Buffer) => deriveKey(key, 'file-seal.chunk', { salt });
 function checkKey(k: FileSealKey) {
   if (!Buffer.isBuffer(k?.key) || k.key.length !== 32 || typeof k.kid !== 'string' || !/^[A-Za-z0-9._-]{1,64}$/.test(k.kid)) throw new QslError('bad_key');
 }
@@ -40,8 +42,9 @@ function checkKey(k: FileSealKey) {
 /** Encrypts `src` into `dest` (created 0600, never overwritten). */
 export function sealFile(key: FileSealKey, src: string, dest: string, label: string): void {
   checkKey(key); requireLabel(label);
-  const prefix = randomBytes(4);
-  const headerBytes = Buffer.from(canonicalJson({ v: 1, alg: ALG.A256GCM, kid: key.kid, label, prefix: prefix.toString('hex') }), 'utf8');
+  const salt = randomBytes(32);
+  const fk = fileKey(key.key, salt);
+  const headerBytes = Buffer.from(canonicalJson({ v: 1, alg: ALG.A256GCM, kid: key.kid, label, salt: salt.toString('hex') }), 'utf8');
   const input = fs.openSync(src, 'r');
   const output = fs.openSync(dest, 'wx', 0o600);
   try {
@@ -55,7 +58,7 @@ export function sealFile(key: FileSealKey, src: string, dest: string, label: str
       const n = fs.readSync(input, buf, 0, FILE_CHUNK, pos);
       pos += n;
       const last = pos >= size;
-      const c = createCipheriv('aes-256-gcm', key.key, nonce(prefix, index), { authTagLength: TAG });
+      const c = createCipheriv('aes-256-gcm', fk, nonce(index), { authTagLength: TAG });
       c.setAAD(aad(headerBytes, index, last));
       const ct = Buffer.concat([c.update(buf.subarray(0, n)), c.final(), c.getAuthTag()]);
       const l = Buffer.alloc(4); l.writeUInt32BE(ct.length - TAG);
@@ -63,9 +66,10 @@ export function sealFile(key: FileSealKey, src: string, dest: string, label: str
       index++;
       if (last) break;
     } while (true);
-    buf.fill(0);
+    buf.fill(0); fk.fill(0);
     fs.fsyncSync(output);
   } catch (err) {
+    fk.fill(0);
     fs.closeSync(output); fs.closeSync(input);
     fs.rmSync(dest, { force: true });
     throw err;
@@ -87,7 +91,7 @@ function readHeader(fd: number): { header: Record<string, unknown>; headerBytes:
   if (fs.readSync(fd, headerBytes, 0, hl, 8) !== hl) throw new QslError('bad_format');
   let header: Record<string, unknown>;
   try { header = JSON.parse(headerBytes.toString('utf8')); } catch { throw new QslError('bad_format'); }
-  if (canonicalJson(header as never) !== headerBytes.toString('utf8') || header.v !== 1 || header.alg !== ALG.A256GCM || typeof header.prefix !== 'string' || !/^[0-9a-f]{8}$/.test(header.prefix)) throw new QslError('bad_format');
+  if (canonicalJson(header as never) !== headerBytes.toString('utf8') || header.v !== 1 || header.alg !== ALG.A256GCM || typeof header.salt !== 'string' || !/^[0-9a-f]{64}$/.test(header.salt)) throw new QslError('bad_format');
   return { header, headerBytes, offset: 8 + hl };
 }
 
@@ -107,7 +111,7 @@ export function openFile(keys: (kid: string) => FileSealKey | undefined, src: st
     const key = typeof header.kid === 'string' ? keys(header.kid) : undefined;
     if (!key) throw new QslError('unknown_key');
     checkKey(key);
-    const prefix = Buffer.from(header.prefix as string, 'hex');
+    const fk = fileKey(key.key, Buffer.from(header.salt as string, 'hex'));
     const size = fs.fstatSync(input).size;
     output = fs.openSync(dest, 'wx', 0o600);
     let pos = offset, index = 0;
@@ -120,7 +124,7 @@ export function openFile(keys: (kid: string) => FileSealKey | undefined, src: st
       if (fs.readSync(input, body, 0, n + TAG, pos + 4) !== n + TAG) throw new QslError('bad_format', 'cut off');
       pos += 4 + n + TAG;
       const last = pos === size;
-      const d = createDecipheriv('aes-256-gcm', key.key, nonce(prefix, index), { authTagLength: TAG });
+      const d = createDecipheriv('aes-256-gcm', fk, nonce(index), { authTagLength: TAG });
       d.setAAD(aad(headerBytes, index, last));
       d.setAuthTag(body.subarray(n));
       let plain: Buffer;

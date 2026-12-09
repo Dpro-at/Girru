@@ -76,6 +76,10 @@ test('a sealed file opens only whole, in order, in its own place, with its key',
   fails((b) => b.subarray(0, b.length - (F.FILE_CHUNK + 12345 + 20))); // the last chunk cut off
   assert.throws(() => F.openFile(() => key, sealed, back, 'backup/other'));
   assert.throws(() => F.openFile(() => ({ kid: 'k1', key: randomBytes(32) }), sealed, back, 'backup/test'));
+  // Every file gets its own salt, so the same bytes under the same key never share a key stream.
+  const again = join(dir, 'big2.gqf'); F.sealFile(key, src, again, 'backup/test');
+  const salt = (f) => JSON.parse(readFileSync(f).subarray(8, 8 + readFileSync(f).readUInt32BE(4)).toString('utf8')).salt;
+  assert.match(salt(sealed), /^[0-9a-f]{64}$/); assert.notEqual(salt(sealed), salt(again));
   // An empty file round-trips too.
   writeFileSync(src, ''); rmSync(sealed); F.sealFile(key, src, sealed, 'backup/test');
   F.openFile(() => key, sealed, back, 'backup/test'); assert.equal(readFileSync(back).length, 0);
@@ -113,6 +117,9 @@ test('a backup holds no readable data and no root secrets', async () => {
     assert.deepEqual(contains(bdir, needle), [], `not readable in the backup: ${needle.slice(0, 12)}…`);
   }
   for (const e of m.entries) assert.ok(F.isSealedFile(join(bdir, e.root, e.path)), e.path);
+  // Plain database snapshots were made in a private scratch folder inside the data folder, and removed.
+  assert.deepEqual(existsSync(join(data, 'tmp')) ? readdirSync(join(data, 'tmp')).filter((x) => x.startsWith('backup-')) : [], []);
+  assert.ok(!allFiles(bdir).some((f) => /\.(plain|tmp)$/.test(f)), 'no plain or temporary file in the backup folder');
 });
 
 test('on this computer a restore needs no code; with another backup key it asks for the code', async () => {
