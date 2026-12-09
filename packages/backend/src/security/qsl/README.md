@@ -23,5 +23,5 @@ Rules every caller follows:
 - Every failure throws `QslError` with a code; messages never contain keys or plaintext.
 - Record a key's seal count if it must survive restarts, and rotate to a new key id before the limit.
 
-Tests: `test/qsl-core.test.mjs`. Known-answer tests against NIST ACVP vectors
-are still to be added.
+Tests: `test/qsl-core.test.mjs`, including known-answer tests against NIST ACVP
+vectors for ML-KEM-768 and ML-DSA-65 (`test/fixtures/qsl`).

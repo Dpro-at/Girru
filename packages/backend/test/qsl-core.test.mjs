@@ -1,7 +1,7 @@
 // QSL-01 Q1: the QSL core module (security/qsl). Round trips, and every
 // tamper / swap / unknown-algorithm / downgrade case fails closed.
 // No stored data, no network, no files: everything is in memory.
-// NIST ACVP known-answer vectors are pending (downloading them needs the owner's OK).
+// Known answers: NIST ACVP vectors in fixtures/qsl (ML-KEM-768, ML-DSA-65).
 //
 // Run: node --import tsx --test test/qsl-core.test.mjs
 import test from 'node:test';
@@ -274,4 +274,71 @@ test('module uses Node crypto only (no third-party imports)', async () => {
   }
 });
 
-test('KAT: NIST ACVP vectors for ML-KEM-768 and ML-DSA-65', { todo: 'pending: fetching the vector files needs the owner’s approval' }, () => {});
+// ---------- NIST ACVP known-answer tests (fixtures/qsl, see its README) ----------
+
+const { gunzipSync } = await import('node:zlib');
+const { readFileSync } = await import('node:fs');
+const nodeCrypto = await import('node:crypto');
+const KAT = JSON.parse(gunzipSync(readFileSync(new URL('./fixtures/qsl/nist-acvp-mlkem768-mldsa65.json.gz', import.meta.url))).toString('utf8'));
+const H = (hex) => Buffer.from(hex, 'hex');
+// PKCS#8 with the expanded private key (CHOICE expandedKey), to load NIST's dk / sk.
+const derLen = (n) => (n < 128 ? Buffer.from([n]) : n < 256 ? Buffer.from([0x81, n]) : Buffer.from([0x82, n >> 8, n & 255]));
+const tlv = (tag, body) => Buffer.concat([Buffer.from([tag]), derLen(body.length), body]);
+const OID = { mlkem768: H('0609608648016503040402'), mldsa65: H('0609608648016503040312') };
+const expandedPrivateKey = (oid, expanded) => nodeCrypto.createPrivateKey({
+  key: tlv(0x30, Buffer.concat([H('020100'), tlv(0x30, oid), tlv(0x04, tlv(0x04, expanded))])), format: 'der', type: 'pkcs8',
+});
+const rawPublic = (k) => nodeCrypto.createPublicKey(k).export({ format: 'raw-public' });
+const succeeds = (fn) => { try { fn(); return true; } catch { return false; } };
+
+test('KAT: fixture comes from the NIST ACVP-Server and covers the expected groups', () => {
+  assert.equal(KAT.source.repository, 'https://github.com/usnistgov/ACVP-Server');
+  assert.match(KAT.source.commit, /^[0-9a-f]{40}$/);
+  assert.equal(KAT.mlkem768.keyGen.length, 10);
+  assert.equal(KAT.mlkem768.decapsulation.length, 10);
+  assert.equal(KAT.mldsa65.sigVerPureExternal.length, 15);
+});
+
+test('KAT ML-KEM-768 keyGen (FIPS 203): seed d||z gives NIST ek and dk', () => {
+  for (const t of KAT.mlkem768.keyGen) {
+    const key = nodeCrypto.createPrivateKey({ key: Buffer.concat([H(t.d), H(t.z)]), format: 'raw-seed', asymmetricKeyType: 'ml-kem-768' });
+    assert.ok(rawPublic(key).equals(H(t.ek)), `tcId ${t.tcId} ek`);
+    assert.ok(key.export({ format: 'der', type: 'pkcs8' }).includes(H(t.dk)), `tcId ${t.tcId} dk`);
+  }
+});
+
+test('KAT ML-KEM-768 decapsulation: NIST dk and c give NIST k (valid and modified ciphertexts)', () => {
+  for (const t of [...KAT.mlkem768.encapsulation, ...KAT.mlkem768.decapsulation]) {
+    const dk = expandedPrivateKey(OID.mlkem768, H(t.dk));
+    assert.ok(nodeCrypto.decapsulate(dk, H(t.c)).equals(H(t.k)), `tcId ${t.tcId} ${t.reason ?? ''}`);
+    if (t.ek) assert.ok(rawPublic(dk).equals(H(t.ek)), `tcId ${t.tcId} ek`);
+  }
+  // A modified ciphertext gives the implicit-rejection key, never an error (FIPS 203).
+  assert.ok(KAT.mlkem768.decapsulation.some((t) => t.testPassed === false));
+});
+
+test('KAT ML-KEM-768 key checks: invalid dk (hash) and ek (coefficients) are refused', () => {
+  for (const t of KAT.mlkem768.decapsulationKeyCheck) {
+    assert.equal(succeeds(() => expandedPrivateKey(OID.mlkem768, H(t.dk))), t.testPassed, `tcId ${t.tcId} ${t.reason}`);
+  }
+  for (const t of KAT.mlkem768.encapsulationKeyCheck) {
+    assert.equal(succeeds(() => q.hybridEncapsulate(Buffer.concat([Buffer.alloc(32, 9), H(t.ek)]))), t.testPassed, `tcId ${t.tcId} ${t.reason}`);
+  }
+});
+
+test('KAT ML-DSA-65 keyGen (FIPS 204): seed gives NIST pk and sk', () => {
+  for (const t of KAT.mldsa65.keyGen) {
+    const key = nodeCrypto.createPrivateKey({ key: H(t.seed), format: 'raw-seed', asymmetricKeyType: 'ml-dsa-65' });
+    assert.ok(rawPublic(key).equals(H(t.pk)), `tcId ${t.tcId} pk`);
+    assert.ok(key.export({ format: 'der', type: 'pkcs8' }).includes(H(t.sk)), `tcId ${t.tcId} sk`);
+  }
+});
+
+test('KAT ML-DSA-65 sigVer (pure, with context): NIST verdicts match, incl. modified signatures and messages', () => {
+  for (const t of KAT.mldsa65.sigVerPureExternal) {
+    const pk = nodeCrypto.createPublicKey({ key: H(t.pk), format: 'raw-public', asymmetricKeyType: 'ml-dsa-65' });
+    let ok = false;
+    try { ok = nodeCrypto.verify(null, H(t.message), { key: pk, context: H(t.context) }, H(t.signature)); } catch { ok = false; }
+    assert.equal(ok, t.testPassed, `tcId ${t.tcId} ${t.reason}`);
+  }
+});

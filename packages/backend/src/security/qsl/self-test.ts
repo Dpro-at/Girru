@@ -3,8 +3,8 @@
  * on this machine's Node. When it fails, callers must not offer the
  * post-quantum suites and must say so; they never fall back silently.
  *
- * Known-answer tests against NIST ACVP vectors are still pending (QSL-01 Q1:
- * fetching the vector files needs the owner's approval).
+ * Known-answer tests against NIST ACVP vectors run in the test suite
+ * (test/qsl-core.test.mjs), not at start-up.
  */
 import { randomBytes } from 'node:crypto';
 import { ALG } from './algorithms.js';
