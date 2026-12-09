@@ -43,8 +43,9 @@ import { storeP4Enabled } from '../../services/store-p4.js';
 import { authorizeActiveRole } from '../../auth/route-guards.js';
 import {
   activity, backflowNow, folderLinkUndo, BridgeError, bridgeStatus, cleanUpTools, filesApply, filesPreview, mcpCall, openSession, registrationApply, registrationPreview,
-  registrationUndo, setClient, setFolder,
+  registrationUndo, rewriteAllApps, setClient, setFolder,
 } from '../../memory/bridge/service.js';
+import { memUnifyEnabled } from '../../memory/bridge/app-memory-switch.js';
 import { CAPABILITY_HEADER, CapabilityError, issueCapability, listCapabilities, revokeCapability } from '../../memory/bridge/capability.js';
 import { findProject } from '../../repositories/chat-conversations.js';
 import { projectScope } from '../../memory/outbox/events.js';
@@ -62,6 +63,7 @@ import { compareFile, listProjectFiles, projectWhere, updateFileApply, updateFil
 import { numberProblems, resolveNumberProblem } from '../../services/task-file.js';
 import { BoardError } from '../../services/task-board.js';
 import { PlaceSettingsError, placeSettings, setPlaceSetting } from '../../memory/place-settings.js';
+import { CodingAppError, addCodingApp, listCodingApps, removeCodingApp, setCodingAppOn } from '../../memory/bridge/coding-apps.js';
 
 const OWNER_ONLY = ['owner'] as const;
 export const BRIDGE_TOKEN_HEADER = 'x-dpro-bridge-token';
@@ -72,7 +74,7 @@ const bodyOf = (r: { body?: unknown }): Record<string, any> => (r.body && typeof
 
 function fail(reply: FastifyReply, err: unknown) {
   if(err instanceof MemoryCipherError)return reply.code(403).send({error:'Encrypted memory bridge unavailable',code:'encrypted_memory_unavailable'});
-  if (err instanceof BridgeError || err instanceof CapabilityError || err instanceof TaskTrustError || err instanceof PlaceSettingsError || err instanceof BoardError) return reply.code(err.status).send({ error: err.message, code: err.code });
+  if (err instanceof BridgeError || err instanceof CapabilityError || err instanceof TaskTrustError || err instanceof PlaceSettingsError || err instanceof BoardError || err instanceof CodingAppError) return reply.code(err.status).send({ error: err.message, code: err.code });
   throw err;
 }
 
@@ -87,6 +89,12 @@ export async function memoryBridgeRoutes(fastify: FastifyInstance,options:{encry
   };
 
   fastify.get('/api/memory-bridge', { config }, asOwner((o) => bridgeStatus(o)));
+  // MEM-UNIFY-01 (board M42): the open list of coding apps Girru writes every memory to.
+  fastify.get('/api/memory-bridge/coding-apps', { config }, asOwner(async () => ({ ...listCodingApps(), unify: memUnifyEnabled() })));
+  fastify.post('/api/memory-bridge/coding-apps/rewrite', { config }, asOwner(async (o) => ({ result: await rewriteAllApps(o), apps: listCodingApps().apps })));
+  fastify.put('/api/memory-bridge/coding-apps/:id', { config }, asOwner(async (_o, r) => ({ apps: setCodingAppOn(r.params.id, bodyOf(r).on) })));
+  fastify.post('/api/memory-bridge/coding-apps', { config }, asOwner(async (_o, r) => ({ apps: addCodingApp(bodyOf(r)) })));
+  fastify.delete('/api/memory-bridge/coding-apps/:id', { config }, asOwner(async (_o, r) => ({ apps: removeCodingApp(r.params.id) })));
   fastify.put('/api/memory-bridge/clients/:client', { config }, asOwner((o, r) => setClient(o, r.params.client, bodyOf(r).enabled)));
   fastify.get('/api/memory-bridge/clients/:client/registration', { config }, asOwner(async (o, r) => ({ preview: await registrationPreview(o, r.params.client) })));
   fastify.post('/api/memory-bridge/clients/:client/registration', { config }, asOwner((o, r) => registrationApply(o, r.params.client, bodyOf(r))));

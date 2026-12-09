@@ -11,6 +11,7 @@ import {assertNoDefaultMemoryAccess} from '../encryption/execution-context.js';
  *                CLI runs in; nothing for a folder Girru does not know
  */
 import { memUnifyEnabled, writeClaudeMemories } from './app-memory.js';
+import { addedAppsOn, appOn, appsKey, markWritten } from './coding-apps.js';
 import { isOutsideProject, outsideProjectIds } from '../project-trust.js';
 import { designBlock, getDesign } from '../project-design.js';
 import fs from 'node:fs';
@@ -301,9 +302,14 @@ async function writeSectionIfChanged(ownerId: string, p: Project & { folder: str
       const written = applyFiles(p.id, brief, p.folder, current.gitExclude, null, extras);
       // MEM-UNIFY-01: Claude Code gets every memory as its own memory file, in the same round.
       if (memUnifyEnabled() && extras) {
-        const c = writeClaudeMemories(p.folder, brief.memories, where().home);
-        if (c.problem) throw new ManagedFileError(c.problem, 409, 'conflict');
-        return { ...written, changes: written.changes + c.written + c.removed };
+        let changes = written.changes;
+        if (appOn('claude-code')) {
+          const c = writeClaudeMemories(p.folder, brief.memories, where().home);
+          if (c.problem) throw new ManagedFileError(c.problem, 409, 'conflict');
+          changes += c.written + c.removed;
+        }
+        markWritten(['claude-code', 'codex', 'antigravity', ...addedAppsOn().map((a) => a.id)].filter(appOn));
+        return { ...written, changes };
       }
       return written;
     },
@@ -438,7 +444,7 @@ export async function extrasOf(projectId: string): Promise<SectionExtras | undef
 
 /** What the files are written from: the brief, plus (P2) the rules and the task pointer. */
 export function sectionHash(brief: Parameters<typeof briefHash>[0], extras: SectionExtras | undefined): string {
-  return extras ? createHash('sha256').update(JSON.stringify([briefHash(brief), extras, memUnifyEnabled() ? 'unify-1' : 0])).digest('hex') : briefHash(brief);
+  return extras ? createHash('sha256').update(JSON.stringify([briefHash(brief), extras, memUnifyEnabled() ? ['unify-1', appsKey()] : 0])).digest('hex') : briefHash(brief);
 }
 
 async function sectionInputs(projectId: string): Promise<{ ownerId: string; project: Project; brief: Awaited<ReturnType<typeof projectBrief>> | null; extras: SectionExtras; gitExclude: boolean }> {
@@ -820,4 +826,13 @@ async function linkAppHandoff(ownerId: string, projectId: string, cl: BridgeClie
     JSON.stringify(body.blockers ?? []), JSON.stringify(body.files ?? []), card?.id ?? null, card?.taskNo ?? null, id, ownerId);
   // HANDOFF-EXACT: the exact items, their hash and the format the note is written in.
   await q.run(...exactUpdate(id, body.exact));
+}
+
+/** MEM-UNIFY-01 (board M42, right-click › Write everything again): writes Girru's part into every
+ *  folder that has its files on, even when nothing changed. */
+export async function rewriteAllApps(ownerId: string): Promise<{ written: number; conflicts: number }> {
+  assertNoDefaultMemoryAccess();
+  await q.run("UPDATE memory_bridge_folders SET brief_hash = NULL WHERE owner_id = ? AND files_enabled = 1", ownerId);
+  const r = await syncOwner(ownerId);
+  return { written: r.written, conflicts: r.conflicts };
 }

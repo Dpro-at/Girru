@@ -128,3 +128,24 @@ test('switch off: the earlier layout (pointers) comes back and no memory files a
     assert.match(read('GEMINI.md'), /@\.\/AGENTS\.md/);
   } finally { process.env.GIRRU_MEM_UNIFY = '1'; }
 });
+
+test('Settings › Coding apps: an app switched off is left as it is; an added app gets the whole section (M42)', async () => {
+  const apps = await import(join(backendDir, 'src/memory/bridge/coding-apps.ts'));
+  const list = apps.listCodingApps(dir);
+  assert.deepEqual(list.apps.map((a) => [a.id, a.on]), [['claude-code', true], ['codex', true], ['antigravity', true]]);
+  assert.ok(list.apps.every((a) => a.lastWrite), 'the last write time is kept');
+  assert.deepEqual(list.available, [], 'Qwen Code is offered only when its folder is on this computer');
+  mkdirSync(join(dir, '.qwen'), { recursive: true });
+  assert.deepEqual(apps.listCodingApps(dir).available.map((a) => a.id), ['qwen-code']);
+  apps.addCodingApp({ known: 'qwen-code' }, dir);
+  assert.throws(() => apps.addCodingApp({ name: 'Mine', file: 'AGENTS.md' }), /file name of its own/);
+  assert.throws(() => apps.addCodingApp({ name: 'Mine', file: '../x.md' }), /file name of its own/);
+  assert.throws(() => apps.removeCodingApp('codex'), /switch a built-in app off/);
+  const before = read('GEMINI.md');
+  apps.setCodingAppOn('antigravity', false);
+  await p2(async () => { await syncOwner(OWNER); });
+  assert.ok(read('QWEN.md').includes('End of the long memory.'), 'the added app gets every memory in full');
+  assert.equal(read('GEMINI.md'), before, 'an app switched off keeps its file as it is');
+  apps.setCodingAppOn('antigravity', true);
+  apps.removeCodingApp('qwen-code');
+});

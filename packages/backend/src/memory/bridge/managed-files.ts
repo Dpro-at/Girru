@@ -28,6 +28,7 @@ import { SERVER_NAME } from './clients.js';
 import { safeWriteFile, SafeFileError } from '../../services/safe-file.js';
 import { storeP7Enabled } from '../../services/store-p7.js';
 import { memUnifyEnabled } from './app-memory-switch.js';
+import { addedAppsOn, appOn } from './coding-apps.js';
 
 export const MARK_START = '<!-- dpro-memory:start — managed by Dpro: the text between these two markers is replaced on every sync; write your own notes outside them -->';
 export const MARK_END = '<!-- dpro-memory:end -->';
@@ -48,6 +49,8 @@ export const RULES_END_RE = /<!-- \/girru:rules -->/g;
 export const MAX_MANAGED_FILE_BYTES = 1024 * 1024;
 export const MANAGED_FILES = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md'] as const;
 export type ManagedName = (typeof MANAGED_FILES)[number];
+/** MEM-UNIFY-01: the coding app each managed file is for. */
+export const FILE_APP: Record<ManagedName, string> = { 'AGENTS.md': 'codex', 'CLAUDE.md': 'claude-code', 'GEMINI.md': 'antigravity' };
 
 export class ManagedFileError extends Error {
   constructor(message: string, readonly status = 400, readonly code = 'invalid_request') { super(message); }
@@ -253,8 +256,12 @@ function plan(brief: ProjectBrief | null, folderRaw: string | null, gitExclude: 
       throw err;
     }
   }
-  const files: Planned[] = MANAGED_FILES.map((name) => planFile(folder, name, blockFor(name, canonical, brief, extras),
-    extras ? GIRRU_MARKS : MEMORY_MARKS, extras ? P2_LEGACY : PRE_P2_LEGACY));
+  // MEM-UNIFY-01 (board M42): each file belongs to its app; an app switched off keeps its file as it is,
+  // and an app the owner added gets the whole section in its own memory file (QWEN.md, …).
+  const unify = memUnifyEnabled() && !!extras;
+  const files: Planned[] = MANAGED_FILES.filter((name) => !unify || appOn(FILE_APP[name]))
+    .map((name) => planFile(folder, name, blockFor(name, canonical, brief, extras), extras ? GIRRU_MARKS : MEMORY_MARKS, extras ? P2_LEGACY : PRE_P2_LEGACY));
+  if (unify) for (const a of addedAppsOn()) files.push(planFile(folder, a.file, canonical, GIRRU_MARKS, P2_LEGACY));
   if (gitExclude) {
     const g = planGitExclude(folder, files.filter((f) => f.action === 'create').map((f) => f.relative));
     if (g) files.push(g);

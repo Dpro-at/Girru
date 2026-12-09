@@ -21,3 +21,8 @@ export function memoryBridgePath(path: string): { route: 'status' | 'audit' | 'c
 export function memoryBridgeRoute(path: string): boolean;
 export function allowedMemoryBridge(method: string, path: string, body?: unknown): boolean;
 export function memoryBridgeResponse(path: string, status: number, body: unknown): unknown;
+/** MEM-UNIFY-01 (board M42): Settings › Memory › Sources › Coding apps. */
+export type CodingApp = { id: string; name: string; reads: string; writes: string; on: boolean; builtIn: boolean; file?: string; folder?: string; lastWrite: string | null };
+export type FoundApp = { id: string; name: string; file: string; folder: string };
+export const CODING_APPS_PATH: '/api/memory-bridge/coding-apps';
+export function codingAppPath(id: string): string;
