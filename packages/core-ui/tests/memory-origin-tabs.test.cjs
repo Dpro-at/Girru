@@ -26,3 +26,16 @@ test('a tab asks the list for that source only', async () => {
   assert.ok(!/app=/.test(calls[calls.length - 1]), 'All sends no tab');
   x.dispose();
 });
+
+test('the window lets the tab through and keeps where a memory came from (MEM-UNIFY-01)', () => {
+  const { memoryPagesPath, memoryPagesResponse } = require('../src/memory-pages-contract.js');
+  const { allowed } = require('../scripts/application-server.cjs');
+  assert.ok(memoryPagesPath('/api/memory/scopes/memories?scope=company&app=codex'));
+  assert.ok(allowed('GET', '/api/memory/scopes/memories?scope=company&app=antigravity'));
+  assert.ok(!memoryPagesPath('/api/memory/scopes/memories?scope=company&app=gemini'), 'unknown tab refused');
+  const page = memoryPagesResponse('/api/memory/scopes/memories', 200, { scope: 'company', total: 1, nextCursor: null, facets: { type: {}, layer: {}, drawer: {}, source: {} },
+    items: [{ id: 'm1', type: 'fact', preview: 'x', drawerId: 'owner', topicKey: null, importance: 5, layer: 'factual', createdAt: '2026-12-09T00:00:00', sourceAgentId: null, source: 'import', originApp: 'codex', originFile: 'AGENTS.md', alsoIn: ['claude-code', 'codex', 'antigravity', 'gemini'] }] });
+  assert.equal(page.items[0].originApp, 'codex');
+  assert.equal(page.items[0].originFile, 'AGENTS.md');
+  assert.deepEqual(page.items[0].alsoIn, ['claude-code', 'codex', 'antigravity']);
+});

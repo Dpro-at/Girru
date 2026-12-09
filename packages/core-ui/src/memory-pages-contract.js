@@ -164,6 +164,8 @@ const QUERIES = {
     scope: validScope, q: queryText(200), type: word, layer: word, topic: x => x === 'has' || x === 'none', cursor, limit: limit(200),
     source: x => MEMORY_SOURCES.includes(x), agent: agentId, importance: x => /^(10|[1-9])(-(10|[1-9]))?$/.test(x), from: day, to: day,
     trust: x => ['checked', 'unchecked', 'imported'].includes(x), replaced: x => x === 'show' || x === 'hide',
+    // MEM-UNIFY-01: the source tab.
+    app: x => ORIGIN_TABS.includes(x),
   },
   pinned: { scope: validRuleScope },
   effective: { project: slug },
@@ -422,6 +424,9 @@ function facet(x) {
   if (record(x)) for (const [k, v] of Object.entries(x).slice(0, 50)) if (k.length <= 160) out[k] = count(v);
   return out;
 }
+/** MEM-UNIFY-01: the Memory page's source tabs and the coding apps Girru writes to. */
+const ORIGIN_TABS = ['girru', 'claude-code', 'codex', 'antigravity', 'files'];
+const CODING_APP_IDS = ['claude-code', 'codex', 'antigravity'];
 function explorerItem(i) {
   if (!record(i) || !plainId(i.id)) fail();
   return {
@@ -433,6 +438,10 @@ function explorerItem(i) {
     ...(typeof i.title === 'string' && i.title ? { title: clip(i.title, 120) } : {}), ...(typeof i.lines === 'string' && i.lines ? { lines: clip(i.lines, 300) } : {}),
     // About you: the coding app whose answer this fact is.
     ...(typeof i.sourceApp === 'string' && i.sourceApp ? { sourceApp: clip(i.sourceApp, 40) } : {}),
+    // MEM-UNIFY-01: its source tab, the file it came from, and the coding apps it is also written to.
+    ...(ORIGIN_TABS.includes(i.originApp) ? { originApp: i.originApp } : {}),
+    ...(typeof i.originFile === 'string' && i.originFile ? { originFile: clip(i.originFile, 120) } : {}),
+    ...(Array.isArray(i.alsoIn) ? { alsoIn: i.alsoIn.filter(a => CODING_APP_IDS.includes(a)) } : {}),
   };
 }
 function fact(f) {
