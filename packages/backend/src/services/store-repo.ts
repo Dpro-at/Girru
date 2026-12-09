@@ -11,6 +11,8 @@
  */
 import { parseStoreIndex, type StoreIndex, type StoreManifest } from './store-index.js';
 import { PIN as GENVR_PIN } from '../config/genvr-runtime-path.cjs';
+import { checkStoreSignature, STORE_SIG_FILE, type StoreSignatureState } from '../security/qsl/store-signature.js';
+import { STORE_INDEX_KEYS, type TrustedKey } from '../security/qsl/trust-roots.js';
 
 /** The repository's files on GitHub; GIRRU_STORE_URL points a test run at its own copy (https, or http on 127.0.0.1). */
 export function storeBase(): string {
@@ -152,6 +154,16 @@ async function writeCache(fetchedAt: string, index: StoreIndex, packages: Record
   } catch { /* the Store still shows what it read now */ }
 }
 
+/** The setups in a setups.json text, in the repository's item shape; null = not usable. */
+function setupsFromText(text: string): unknown[] | null {
+  if (text.length > MAX_BYTES) return null;
+  try {
+    const raw = JSON.parse(text) as { schema?: unknown; items?: unknown };
+    if (raw?.schema !== 1 || !Array.isArray(raw.items) || raw.items.length > 200) return null;
+    return raw.items.filter((x) => !!x && typeof x === 'object' && (x as { kind?: unknown }).kind === 'setup');
+  } catch { return null; }
+}
+
 /** The setups of setups.json in the repository's item shape; on any failure, the given fallback (cached, already in Girru's shape). */
 async function readSetupsFile(get: Fetch, fallback: StoreManifest[]): Promise<unknown[]> {
   const asRepo = fallback.map((x) => ({ ...x, id: String(x.id).replace(/^girru:/, '') }));
@@ -159,12 +171,35 @@ async function readSetupsFile(get: Fetch, fallback: StoreManifest[]): Promise<un
     const res = await get(`${storeBase()}/setups.json`, { signal: AbortSignal.timeout(8000), headers: { Accept: 'application/json', 'User-Agent': 'Girru' } });
     if (res.status === 404) return [];
     if (!res.ok) return asRepo;
-    const text = await res.text();
-    if (text.length > MAX_BYTES) return asRepo;
-    const raw = JSON.parse(text) as { schema?: unknown; items?: unknown };
-    if (raw?.schema !== 1 || !Array.isArray(raw.items) || raw.items.length > 200) return asRepo;
-    return raw.items.filter((x) => !!x && typeof x === 'object' && (x as { kind?: unknown }).kind === 'setup');
+    return setupsFromText(await res.text()) ?? asRepo;
   } catch { return asRepo; }
+}
+
+/** A repository file's text; null when it does not exist (404). Any other failure throws. */
+async function readOptionalFile(get: Fetch, name: string): Promise<string | null> {
+  const res = await get(`${storeBase()}/${name}`, { signal: AbortSignal.timeout(8000), headers: { Accept: 'application/json', 'User-Agent': 'Girru' } });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`status ${res.status}`);
+  const text = await res.text();
+  if (text.length > MAX_BYTES) throw new Error('too large');
+  return text;
+}
+
+// QSL-01 Q2: the last signed statement this computer accepted (sequence number + digest).
+const SIG_STATE_KEY = 'store.girru-store.signature';
+async function readSignatureState(): Promise<StoreSignatureState | null> {
+  const { q } = await import('../repositories/sql-steps.js');
+  await q.run(APP_SETTINGS_SQL);
+  const row = await q.one<{ value: string }>('SELECT value FROM app_settings WHERE key = ?', SIG_STATE_KEY);
+  if (!row) return null;
+  const v = JSON.parse(row.value) as { seq?: unknown; digest?: unknown };
+  if (!Number.isSafeInteger(v.seq) || typeof v.digest !== 'string' || !HEX.test(v.digest)) throw new Error('store signature state');
+  return { seq: v.seq as number, digest: v.digest };
+}
+async function writeSignatureState(state: StoreSignatureState) {
+  const { q } = await import('../repositories/sql-steps.js');
+  await q.run(APP_SETTINGS_SQL);
+  await q.run('INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at', SIG_STATE_KEY, JSON.stringify(state), Date.now());
 }
 
 /**
@@ -172,7 +207,7 @@ async function readSetupsFile(get: Fetch, fallback: StoreManifest[]): Promise<un
  * when the read fails, the last good copy with its date (or nothing the first time).
  * GIRRU_STORE_REPO=off leaves the repository out (tests, closed networks).
  */
-export async function readStoreRepo(options: { now?: Date; fetch?: Fetch; fresh?: boolean } = {}): Promise<RepoRead> {
+export async function readStoreRepo(options: { now?: Date; fetch?: Fetch; fresh?: boolean; trustedKeys?: readonly TrustedKey[] } = {}): Promise<RepoRead> {
   if ((process.env.GIRRU_STORE_REPO ?? '').trim().toLowerCase() === 'off') return { index: null, asOf: null, fresh: true };
   const now = options.now ?? new Date();
   const cached = await readCache();
@@ -187,15 +222,29 @@ export async function readStoreRepo(options: { now?: Date; fetch?: Fetch; fresh?
     if (!res.ok) throw new Error(`status ${res.status}`);
     const text = await res.text();
     if (text.length > MAX_BYTES) throw new Error('too large');
+    const keys = options.trustedKeys ?? STORE_INDEX_KEYS;
+    let setups: unknown[];
+    let accepted: StoreSignatureState | null = null;
+    if (keys.length) {
+      // QSL-01 Q2: with a pinned key, index.json and setups.json are used only as the signed statement
+      // lists them (exact bytes, not older than the last one accepted here, not expired). Any refusal
+      // keeps the last good copy, as when GitHub cannot be reached.
+      const setupsText = await readOptionalFile(get, 'setups.json');
+      const check = checkStoreSignature({ indexText: text, setupsText, sigText: await readOptionalFile(get, STORE_SIG_FILE), keys, state: await readSignatureState(), now });
+      if (check.mode === 'signed') accepted = check.state;
+      setups = setupsText === null ? [] : setupsFromText(setupsText) ?? [];
+    } else {
+      // SETUPS-01: setups live in setups.json (Girru versions before Setups read only index.json). A failed
+      // read of it keeps the Store working without setups, or with the setups of the last good copy.
+      setups = await readSetupsFile(get, cached?.index.items.filter((x) => x.kind === 'setup') ?? []);
+    }
     const base = JSON.parse(text) as { items?: unknown };
-    // SETUPS-01: setups live in setups.json (Girru versions before Setups read only index.json). A failed
-    // read of it keeps the Store working without setups, or with the setups of the last good copy.
-    const setups = await readSetupsFile(get, cached?.index.items.filter((x) => x.kind === 'setup') ?? []);
     const raw = Array.isArray(base?.items) ? { ...base, items: [...base.items, ...setups] } : base;
     const index = fromRepo(raw);
     const packages = packagesFrom(raw);
     const runtimes = runtimesFrom(raw);
     const fetchedAt = now.toISOString();
+    if (accepted) await writeSignatureState(accepted);
     await writeCache(fetchedAt, index, packages, runtimes);
     return { index, packages, runtimes, asOf: fetchedAt, fresh: true };
   } catch {

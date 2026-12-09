@@ -10,3 +10,6 @@ export * from './signatures.js';
 export * from './password.js';
 export { runQslSelfTest, type QslSelfTest } from './self-test.js';
 export { hasPostQuantumSupport } from './node-pq.js';
+export * from './store-signature.js';
+export * from './signing-key-file.js';
+export { STORE_INDEX_KEYS, type TrustedKey } from './trust-roots.js';
