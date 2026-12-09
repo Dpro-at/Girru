@@ -4844,3 +4844,10 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .dk-came-from + .dk-where { margin-top: 4px; border-top: 0; padding-top: 0; }
 .dk-came-file { overflow-wrap: anywhere; font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; }
 .disc-kind.disc-kind-app { padding:0; background:none; }
+
+/* MEM-UNIFY-01 (board M38/M40): source tabs over the memory list; "Also in" logos in the inspector. */
+.dk-origin-tabs { display:flex; gap:2px; flex-wrap:wrap; padding:2px 0 8px; }
+.dk-origin-tab { display:inline-flex; align-items:center; gap:6px; min-block-size:26px; padding:0 10px; border-radius:6px; background:transparent; color:var(--muted); font-size:12.5px; white-space:nowrap; }
+.dk-origin-tab:hover { background:color-mix(in srgb,var(--text) 6%,transparent); }
+.dk-origin-tab[aria-selected="true"] { background:color-mix(in srgb,var(--text) 10%,transparent); color:var(--text); font-weight:600; }
+.dk-also-in { display:flex; gap:6px; align-items:center; }

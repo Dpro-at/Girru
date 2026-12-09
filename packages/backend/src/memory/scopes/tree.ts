@@ -26,6 +26,9 @@ import { memoryUseCounts } from '../context/trace.js';
 import { GENERAL_DEPARTMENT, NOT_LIBRARY_SQL, ScopeInputError, departmentStep, listDepartmentsStep, listProjectsStep, type ProjectScope } from './store.js';
 import { NOT_REPLACED_SQL, TRUST } from '../validity.js';
 import { readableMemory } from '../readable.js';
+import { memUnifyEnabled } from '../bridge/app-memory-switch.js';
+import { q as sq } from '../../repositories/sql-steps.js';
+import { ORIGIN_TABS, labelOrigins, originCondition, originOf, type OriginTab } from '../origin-tabs.js';
 
 export const SCOPE_TREE_TTL_MS = 15_000;
 export const STALE_DAYS = 90;
@@ -227,6 +230,10 @@ export interface ExplorerItem {
   source: string | null;
   /** The coding app whose answer it is (metadata.app, source coding_app), else absent. */
   sourceApp?: string;
+  /** MEM-UNIFY-01: the source tab it shows under, and the name of the file it came from. */
+  originApp?: OriginTab; originFile?: string;
+  /** MEM-UNIFY-01: the coding apps this memory is also written to (only while that is on and its project writes files). */
+  alsoIn?: string[];
   /** Replies that used it (reply trace, MEM-GAPS-02). */
   usedIn: number;
   /** STORE-MAP-01 P3: checked | unchecked | imported, else null (not filled yet). */
@@ -284,6 +291,8 @@ function* scopeCondition(ownerId: string, scope: string): Step<{ sql: string; pa
 export interface ExplorerInput {
   scope?: unknown; q?: unknown; type?: unknown; layer?: unknown; topic?: unknown; cursor?: unknown; limit?: unknown;
   source?: unknown; agent?: unknown; importance?: unknown; from?: unknown; to?: unknown;
+  /** MEM-UNIFY-01 source tab: girru | claude-code | codex | antigravity | files. */
+  app?: unknown;
   /** STORE-MAP-01 P3 filter: checked | unchecked | imported. */
   trust?: unknown;
   /** STORE-MAP-01 P3: 'show' lists replaced facts too (Filter › Show replaced facts); hidden by default. */
@@ -320,6 +329,9 @@ export async function exploreScope(ownerId: string, input: ExplorerInput): Promi
   if (trust !== null && !(TRUST as readonly unknown[]).includes(trust)) throw new ScopeInputError(`trust must be one of ${TRUST.join(', ')}`);
   if (input.replaced !== undefined && input.replaced !== '' && input.replaced !== 'show' && input.replaced !== 'hide') throw new ScopeInputError('replaced must be show or hide');
   const showReplaced = input.replaced === 'show';
+  const app = input.app === undefined || input.app === '' ? null : input.app;
+  if (app !== null && !(ORIGIN_TABS as readonly unknown[]).includes(app)) throw new ScopeInputError(`app must be one of ${ORIGIN_TABS.join(', ')}`);
+  await labelOrigins(ownerId);
   return sql().read((function* () {
     const d = yield* dialect();
     const cond = yield* scopeCondition(ownerId, scope);
@@ -340,6 +352,7 @@ export async function exploreScope(ownerId: string, input: ExplorerInput): Promi
     if (topic === 'none') filters.push('topic_key IS NULL');
     if (source) { filters.push(SOURCE_SQL); filterParams.push(sourceParam(source as string)); }
     if (agent) { filters.push('source_agent_id = ?'); filterParams.push(agent as string); }
+    if (app) { const c = originCondition(app as OriginTab); filters.push(c.sql); filterParams.push(...c.params); }
     // Shown importance = round(score * 10): the range is matched on the same rounding.
     if (range) { filters.push('COALESCE(importance_score, 0.5) >= ? AND COALESCE(importance_score, 0.5) < ?'); filterParams.push((range[0] - 0.5) / 10, (range[1] + 0.5) / 10); }
     if (from) { filters.push('created_at >= ?'); filterParams.push(from); }
@@ -367,7 +380,7 @@ export async function exploreScope(ownerId: string, input: ExplorerInput): Promi
       id: r.id, type: r.type, preview: r.content.length > PREVIEW_CHARS ? `${r.content.slice(0, PREVIEW_CHARS)}…` : r.content,
       drawerId: drawerIdOf(r.drawer_kind, r.drawer_key), topicKey: r.topic_key, importance: Math.round((r.importance_score ?? 0.5) * 10),
       layer: r.memory_layer ?? 'factual', createdAt: r.created_at, sourceAgentId: r.source_agent_id ?? null,
-      source: sourceOf(r.metadata), ...appOf(r.metadata), usedIn: 0, trust: r.trust ?? null, supersededBy: r.superseded_by ?? null, validTo: r.valid_to ?? null,
+      source: sourceOf(r.metadata), ...appOf(r.metadata), ...originOf(r.metadata), usedIn: 0, trust: r.trust ?? null, supersededBy: r.superseded_by ?? null, validTo: r.valid_to ?? null,
       ...readableMemory(r.content),
     }));
     const last = items[items.length - 1];
@@ -377,6 +390,12 @@ export async function exploreScope(ownerId: string, input: ExplorerInput): Promi
       facets: { type: type_, layer: layer_, drawer: Object.fromEntries(drawerRows.map((r) => [drawerIdOf(r.k, r.key), Number(r.n)])), source: source_ },
     };
   })()).then(async (page) => {
+    if (memUnifyEnabled()) {
+      // MEM-UNIFY-01: a project memory is in every coding app's own memory when its project writes files.
+      const on = await sq.all<{ id: string; slug: string }>('SELECT p.id, p.slug FROM chat_projects p JOIN memory_bridge_folders f ON f.project_id = p.id AND f.owner_id = p.user_id WHERE p.user_id = ? AND f.files_enabled = 1', ownerId).catch(() => []);
+      const keys = new Set(on.flatMap((p) => [`project:${p.id}`, `project:${p.slug}`]));
+      for (const i of page.items) if (keys.has(i.drawerId)) i.alsoIn = ['claude-code', 'codex', 'antigravity'];
+    }
     const used = await memoryUseCounts(ownerId, page.items.map((i) => i.id)).catch(() => new Map<string, number>());
     for (const i of page.items) i.usedIn = used.get(i.id) ?? 0;
     return page;

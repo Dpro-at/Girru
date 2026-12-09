@@ -11,6 +11,7 @@ import type { DragEvent, KeyboardEvent as ReactKeyboardEvent, ReactNode } from '
 import { createPortal } from 'react-dom';
 import type { SessionClient } from './session';
 import { UiIcon } from './ui-icons';
+import { AppLogo } from './BoardTaskFile';
 import type { UiIconName } from './ui-icons';
 import { MemoryDesktopController, placeScope } from './memory-desktop';
 import type { Place } from './memory-desktop';
@@ -112,6 +113,23 @@ export function SourceChips({ source, active, onPick }: { source: Readonly<Recor
     {kinds.map(c => <button key={c.source} type="button" className="dk-chip-button" aria-pressed={active === c.source} title={i18nTr('memory-desktop.onlyTheOnes', { label: String(c.label), n: String(c.n) })} onClick={() => onPick(active === c.source ? '' : c.source)}><UiIcon name={c.icon} size={12}/>{c.chip}</button>)}
   </div>;
 }
+/** MEM-UNIFY-01 (board M38/M40): where a memory came from, as tabs: All, Girru, the coding apps, Files. */
+const ORIGIN_TABS: ReadonlyArray<{ id: string; label: () => string; app?: string; icon?: UiIconName; hint: () => string }> = [
+  { id: '', label: () => i18nTr('memory-desktop.tabAll'), hint: () => i18nTr('memory-desktop.tabAllHint') },
+  { id: 'girru', label: () => 'Girru', icon: 'brain', hint: () => i18nTr('memory-desktop.tabGirruHint') },
+  { id: 'claude-code', label: () => 'Claude Code', app: 'Claude Code', hint: () => i18nTr('memory-desktop.tabClaudeHint') },
+  { id: 'codex', label: () => 'Codex', app: 'Codex', hint: () => i18nTr('memory-desktop.tabCodexHint') },
+  { id: 'antigravity', label: () => 'Antigravity', app: 'Antigravity', hint: () => i18nTr('memory-desktop.tabAntigravityHint') },
+  { id: 'files', label: () => i18nTr('memory-desktop.tabFiles'), icon: 'file', hint: () => i18nTr('memory-desktop.tabFilesHint') },
+];
+export function OriginTabs({ active, onPick }: { active: string; onPick: (id: string) => void }) {
+  return <div className="dk-origin-tabs" role="tablist" aria-label={i18nTr('memory-desktop.cameFromTabs')}>
+    {ORIGIN_TABS.map(t => <button key={t.id || 'all'} type="button" role="tab" className="dk-origin-tab" aria-selected={active === t.id} title={t.hint()} onClick={() => onPick(t.id)}>
+      {t.app ? <AppLogo name={t.app} size={13}/> : t.icon ? <UiIcon name={t.icon} size={13}/> : null}{t.label()}</button>)}
+  </div>;
+}
+const APP_LABEL: Record<string, string> = { 'claude-code': 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' };
+
 /** "Where its memories came from" (S1c): one row per source that has memories, largest first. */
 export function cameFrom(source: Readonly<Record<string, number>> | undefined): Array<{ source: string; n: number; label: string; chip: string; icon: UiIconName }> {
   return Object.entries(source ?? {}).filter(([k, n]) => n > 0 && CAME_FROM[k]).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ source: k, n, ...CAME_FROM[k]! }));
@@ -409,7 +427,7 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
 
   const inspector = filesOpen ? (filesProject ? <ProjectFilesInspector c={pf} d={d} project={filesProject} onMenu={filesMenu} client={client} onFileMenu={(e, path) => menu.at(e, fileMenu(client, path, null, t => d.say(t)))}/> : null)
     : ds.extra ? null
-    : xs.open && open && listPlace ? <MemoryInspector k={k} item={open} p6={p6} p9b={p9b} onHistory={() => setSheet({ kind: 'history' })} onTrash={() => void trashIds([open.id])}/>
+    : xs.open && open && listPlace ? <MemoryInspector k={k} item={open} p6={p6} p9b={p9b} onHistory={() => setSheet({ kind: 'history' })} onTrash={() => void trashIds([open.id])} onRules={onOpenSettings ? () => onOpenSettings('rules') : undefined}/>
     : person ? <PersonInspector c={pp} personKey={person} staysLocal={peopleLocal}/>
     : project && !projectSub && (ds.details === 'project' || !panelHidden) ? <ProjectInspector k={k} p6={p6} project={project} onOpenFiles={() => d.setView('files')} onSettings={onOpenSettings} onGroup={() => setSheet({ kind: 'group', projects: [project.slug] })}/>
     : null;
@@ -524,7 +542,6 @@ function MemorySidebar({ trust, k, p6, p9, peopleLocal, onPersonMenu, filesNeedY
     {row('helper', 'brain', PLACE_NAME.helper)}
     {row('all', 'layers', PLACE_NAME.all)}
     {row('owner', 'avatar', PLACE_NAME.owner, tree?.company.drawers.owner)}
-    {row('experience', 'bulb', PLACE_NAME.experience, tree?.company.drawers.experience)}
     {row('tasks', 'check', PLACE_NAME.tasks, tree?.company.drawers.task)}
     <p className="section-label dk-label" onDragOver={e => dragOver(e, 'out')} onDragLeave={() => setDrop(null)} onDrop={e => dropOn(e, { group: null })} data-drop={drop === 'out' || undefined}>
       <span>{i18nTr('memory-desktop.projects')}</span><button type="button" className="dk-label-add" aria-label={i18nTr('memory-desktop.newGroup')} title={i18nTr('memory-desktop.newGroupOfProjects')} onClick={() => onNewGroup([])}><UiIcon name="plus" size={11}/></button>
@@ -640,7 +657,7 @@ function MemoryList({ k, p9b = false, pinned, showPinned, onMenu, onPinnedMenu, 
   return <div className="dk-list" ref={bodyRef} tabIndex={0} role="listbox" aria-label={i18nTr('memory-desktop.memories')} aria-multiselectable="true" onKeyDown={keys}>
     {s.result && <p className="dk-inline-ok" role="status">{s.result}</p>}
     {s.meaning && <MeaningNotice k={k} s={s} agents={ss?.agents} projectName={s.meaningIn ? projectName ?? s.meaningIn : null}/>}
-    {!s.meaning && <SourceChips source={s.facets.source} active={s.source} onPick={v => x.setSource(v)}/>}
+    {!s.meaning && <OriginTabs active={s.app} onPick={v => x.setApp(v)}/>}
     {showPinned && pinned.length > 0 && !s.query && <section className="dk-list-group"><h3>{i18nTr('memory-desktop.pinnedForEveryAgent')}</h3>
       {pinned.map(f => <div key={f.id} className="dk-row" role="option" aria-selected={false} onContextMenu={e => onPinnedMenu(e, f)}>
         <span className="dk-row-icon"><UiIcon name="pin" size={14}/></span><span className="dk-row-text"><span className="dk-row-main" dir="auto"><WithSwatches text={oneLine(f.text)}/></span><span className="dk-row-sub">{i18nTr('memory-desktop.pinned')} {f.scope === 'company' ? i18nTr('memory-desktop.companyRule') : i18nTr('memory-desktop.forThisProject')}</span></span>
@@ -652,7 +669,7 @@ function MemoryList({ k, p9b = false, pinned, showPinned, onMenu, onPinnedMenu, 
         <span className="dk-row-icon" title={kind.word}><UiIcon name={kind.icon} size={14}/></span>
         <span className="dk-row-text"><span className="dk-row-main dk-row-title" dir="auto"><KeyText text={i.title || oneLine(i.preview)}/></span>
           {i.lines && <span className="dk-row-lines" dir="auto"><KeyText text={i.lines}/></span>}
-          <span className="dk-row-sub">{i.supersededBy ? i18nTr('memory-desktop.notTrueAnyMore') : ''}{i.sourceApp ? i18nTr('memory-desktop.from', { sourceApp: String(i.sourceApp) }) : FROM_WORD[i.source ?? ''] ?? kind.word} · {ago(i.createdAt)}{!i.drawerId.startsWith('project:') || placeScope(k.d.getSnapshot().place) === 'company' ? ` · ${placeName(i.drawerId)}` : ''}{hiddenSummary(i.preview) ? <span className="dk-key-count"><UiIcon name="lock" size={10}/>{hiddenSummary(i.preview)}</span> : null}
+          <span className="dk-row-sub">{i.supersededBy ? i18nTr('memory-desktop.notTrueAnyMore') : ''}{i.originFile ? i.originFile : i.sourceApp ? i18nTr('memory-desktop.from', { sourceApp: String(i.sourceApp) }) : FROM_WORD[i.source ?? ''] ?? kind.word} · {ago(i.createdAt)}{!i.drawerId.startsWith('project:') || placeScope(k.d.getSnapshot().place) === 'company' ? ` · ${placeName(i.drawerId)}` : ''}{hiddenSummary(i.preview) ? <span className="dk-key-count"><UiIcon name="lock" size={10}/>{hiddenSummary(i.preview)}</span> : null}
             {s.open !== i.id && <> · <button type="button" className="link-button dk-read-more" tabIndex={-1}>{i18nTr('memory-desktop.readMore')}</button></>}</span></span>
         {p9b && <TrustChip t={trust?.[i.id]}/>}
       </div>; })}
@@ -692,7 +709,7 @@ function MemoryEditSheet({ k, item, onSaved }: { k: K; item: ExplorerItem; onSav
     footer={<label className="doc-importance">{i18nTr('memory-desktop.importance')}<input type="range" min={1} max={10} value={s.draftImportance} onChange={e => x.editImportance(Number(e.target.value))}/><b>{s.draftImportance}</b></label>}/>;
 }
 
-function MemoryInspector({ k, item, p6 = false, p9b = false, onHistory, onTrash, onChecked }: { k: K; item: ExplorerItem; p6?: boolean; p9b?: boolean; onHistory: () => void; onTrash: () => void; onChecked?: (id: string) => void }) {
+function MemoryInspector({ k, item, p6 = false, p9b = false, onHistory, onTrash, onChecked, onRules }: { k: K; item: ExplorerItem; p6?: boolean; p9b?: boolean; onHistory: () => void; onTrash: () => void; onChecked?: (id: string) => void; /** Opens Library › Rules for its project. */ onRules?: () => void }) {
   const { x, d, mv, sc, tr } = k;
   const s = useStore(x)!; const ss = useStore(sc)!; const ts = useStore(tr)!;
   const t = p9b ? ts.trust[item.id] : undefined;
@@ -728,12 +745,14 @@ function MemoryInspector({ k, item, p6 = false, p9b = false, onHistory, onTrash,
         {v.trust !== 'checked' && <button type="button" className="link-button" disabled={s.busy} onClick={() => void x.setChecked(item.id, true).then(ok => { if (ok) onChecked?.(item.id); })}>{i18nTr('memory-desktop.markAsChecked')}</button>}</dd></>}
       {p3 && v && v.replaces.length > 0 && <><dt>{i18nTr('memory-desktop.valid')}</dt><dd>since {v.validFrom ? new Date(v.validFrom).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : i18nTr('memory-desktop.itWasSaved')} {i18nTr('memory-desktop.replacesAnOlderFact')} <button type="button" className="link-button" onClick={() => { const older = v.replaces[0]; void (s.replaced ? x.openMemory(older) : x.showReplaced(true).then(() => x.openMemory(older))); }}>open</button></dd></>}
       <dt>{i18nTr('memory-desktop.where')}</dt><dd>{item.drawerId.startsWith('project:') ? ss.tree?.projects.find(p => p.slug === item.drawerId.slice(8))?.name ?? drawerName(item.drawerId) : drawerName(item.drawerId)}</dd>
-      <dt>{i18nTr('memory-desktop.kind')}</dt><dd><UiIcon name={kind.icon} size={13}/>{TYPE_LABEL[item.type] ?? item.type} {i18nTrn('memory-desktop.importance2', { importance: item.importance })}</dd>
       {p9b && <HowSureRows t={t} names={ss.agents}/>}
       <dt>{i18nTr('memory-desktop.used')}</dt><dd>{det ? (det.usage.usedIn ? (det.usage.lastUsedAt ? i18nTr('memory-desktop.inRepliesLast', { count: det.usage.usedIn, ago: String(ago(det.usage.lastUsedAt)) }) : i18nTr('memory-desktop.inReplies', { count: det.usage.usedIn })) : i18nTr('memory-desktop.notUsedInAReply')) : '…'}</dd>
       <dt>{i18nTr('memory-desktop.readBy')}</dt><dd>{det ? (det.readers.all ? i18nTr('memory-desktop.everyAgent') : i18nTr('memory-desktop.ofAgents', { count: String(det.readers.count), total: String(det.readers.total) })) : '…'}</dd>
       {det && det.graph.entities.length > 0 && <><dt>{i18nTr('memory-desktop.onTheMap')}</dt><dd className="dk-chips">{det.graph.entities.slice(0, 6).map(e => <span key={e.id} className="dk-chip">{e.name}</span>)}</dd></>}
       {item.topicKey && <><dt>{i18nTr('memory-desktop.topic')}</dt><dd>{item.topicKey.replace(/-/g, ' ')}</dd></>}
+      {onRules && item.drawerId.startsWith('project:') && <><dt>{i18nTr('memory-desktop.rules')}</dt><dd><button type="button" className="link-button" onClick={onRules}>{i18nTr('memory-desktop.rulesForThisProject')}</button></dd></>}
+      {item.alsoIn?.length ? <><dt>{i18nTr('memory-desktop.alsoIn')}</dt><dd className="dk-also-in" title={i18nTr('memory-desktop.alsoInHint')}>{item.alsoIn.map(a => <AppLogo key={a} name={APP_LABEL[a] ?? a} size={13}/>)}</dd></> : null}
+      <dt>{i18nTr('memory-desktop.inGirru')}</dt><dd>{i18nTr('memory-desktop.databaseAndFile')}</dd>
       <dt>{i18nTr('memory-desktop.history')}</dt><dd><button type="button" className="link-button" onClick={onHistory}>{s.versions ? `${s.versions.length} ${s.versions.length === 1 ? 'version' : 'versions'}` : 'versions'}</button></dd>
     </dl>
     {/* Board MS (MS1): where an imported memory came from, first. */}

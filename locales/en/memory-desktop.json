@@ -376,5 +376,18 @@
   "filterAny": "any",
   "importanceHigh": "high (8–10)",
   "importanceMedium": "medium (5–7)",
-  "importanceLow": "low (1–4)"
+  "importanceLow": "low (1–4)",
+  "tabAll": "All",
+  "tabAllHint": "Every memory",
+  "tabGirruHint": "Saved in Girru: by you, an agent, a chat, a task or a pin",
+  "tabClaudeHint": "Collected from Claude Code: its memory files, CLAUDE.md and its chats",
+  "tabCodexHint": "Collected from Codex: AGENTS.md, its memories and its chats",
+  "tabAntigravityHint": "Collected from Antigravity: GEMINI.md, its rules and its chats",
+  "tabFiles": "Files",
+  "tabFilesHint": "Collected from other files on this computer",
+  "cameFromTabs": "Where memories came from",
+  "alsoIn": "Also in",
+  "alsoInHint": "Written in full to each app's own memory, all at once",
+  "inGirru": "In Girru",
+  "databaseAndFile": "database + file"
 }
