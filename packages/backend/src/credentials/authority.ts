@@ -54,7 +54,7 @@ async function agentRow(agentId: string): Promise<{ id: string; name: string; pr
   }
 }
 
-/** True when ENCRYPTION_KEY is a usable 32-byte hex key (not the temporary random key). */
+/** True when ENCRYPTION_KEY is a usable 32-byte hex key (without one, encryption refuses to run). */
 export function hasPersistentEncryptionKey(): boolean {
   const key = process.env.ENCRYPTION_KEY;
   return typeof key === 'string' && /^[0-9a-fA-F]{64}$/.test(key);

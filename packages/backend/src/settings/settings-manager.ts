@@ -38,6 +38,17 @@ export const APP_SETTINGS_SQL = `
 
 const SETTINGS_KEY = 'agent_settings';
 
+type Provider = 'claude' | 'openai';
+const PROVIDERS: readonly Provider[] = ['claude', 'openai'];
+
+/**
+ * Stored API keys that could not be decrypted (wrong or missing key, damaged
+ * value), per parsed settings object. The UI sees an empty key, but a later
+ * update that does not set a new key writes the stored value back unchanged,
+ * so saving another setting never erases it (QSL-01 Q0).
+ */
+const unreadableKeys = new WeakMap<AgentSettings, Partial<Record<Provider, string>>>();
+
 /** Stored row -> settings with decrypted API keys (defaults when absent or unreadable). */
 function parseSettings(row: { value: string } | undefined): AgentSettings {
   if (!row) {
@@ -47,28 +58,27 @@ function parseSettings(row: { value: string } | undefined): AgentSettings {
 
   try {
     const settings = JSON.parse(row.value) as AgentSettings;
+    const unreadable: Partial<Record<Provider, string>> = {};
 
-    // Decrypt API keys — handle individually so one failure doesn't block everything
-    if (settings.claude?.apiKey && isEncrypted(settings.claude.apiKey)) {
+    // Decrypt API keys — handle individually so one failure doesn't block everything.
+    // A value without our encrypted shape is an older plaintext key: it is used
+    // as is and encrypted on the next save.
+    for (const provider of PROVIDERS) {
+      const block = settings[provider];
+      if (!block?.apiKey || !isEncrypted(block.apiKey)) continue;
       try {
-        settings.claude.apiKey = decrypt(settings.claude.apiKey);
+        block.apiKey = decrypt(block.apiKey);
       } catch {
-        console.warn('[Settings] ⚠️ Could not decrypt Claude API key — re-save it in Settings to fix');
-        settings.claude.apiKey = '';
-      }
-    }
-
-    if (settings.openai?.apiKey && isEncrypted(settings.openai.apiKey)) {
-      try {
-        settings.openai.apiKey = decrypt(settings.openai.apiKey);
-      } catch {
-        console.warn('[Settings] ⚠️ Could not decrypt OpenAI API key — re-save it in Settings to fix');
-        settings.openai.apiKey = '';
+        console.warn(`[Settings] ⚠️ Could not decrypt the ${provider === 'claude' ? 'Claude' : 'OpenAI'} API key; it is kept as stored. Enter it again in Settings to replace it.`);
+        unreadable[provider] = block.apiKey;
+        block.apiKey = '';
       }
     }
 
     // Merge with defaults to ensure all fields exist
-    return { ...DEFAULT_SETTINGS, ...settings };
+    const result = { ...DEFAULT_SETTINGS, ...settings };
+    if (Object.keys(unreadable).length) unreadableKeys.set(result, unreadable);
+    return result;
   } catch (error) {
     console.error('[Settings] ❌ Failed to parse settings:', error);
     return DEFAULT_SETTINGS;
@@ -82,17 +92,23 @@ function* readSettingsStep(): Step<AgentSettings> {
 /** Merge an update into the current settings and encrypt the API keys (pure). */
 function mergeSettings(current: AgentSettings, settings: Partial<AgentSettings>): AgentSettings {
   const updated = { ...current, ...settings };
+  const unreadable = unreadableKeys.get(current) ?? {};
+  const keptAsStored = new Set<Provider>();
 
   // Provider blocks are merged, not replaced. A missing or masked apiKey
   // (the UI only ever sees a masked key) keeps the stored key.
-  for (const provider of ['claude', 'openai'] as const) {
+  for (const provider of PROVIDERS) {
     const incoming = settings[provider];
-    if (!incoming) continue;
-    const merged: any = { ...(current[provider] || {}), ...incoming };
-    if (incoming.apiKey === undefined || isMaskedSecret(incoming.apiKey)) {
+    const merged: any = { ...(current[provider] || {}), ...(incoming || {}) };
+    if (!incoming || incoming.apiKey === undefined || isMaskedSecret(incoming.apiKey)) {
       merged.apiKey = current[provider]?.apiKey;
+      if (unreadable[provider]) {
+        merged.apiKey = unreadable[provider];
+        keptAsStored.add(provider);
+      }
     }
-    (updated as any)[provider] = merged;
+    // A copy, so encrypting below never changes the object that was read.
+    if (incoming || current[provider] || keptAsStored.has(provider)) (updated as any)[provider] = merged;
   }
 
   // Owner switch for anonymous public-room access: strictly boolean, default off.
@@ -100,13 +116,14 @@ function mergeSettings(current: AgentSettings, settings: Partial<AgentSettings>)
     updated.publicRooms = { allowAnonymous: (settings.publicRooms as any)?.allowAnonymous === true };
   }
 
-  // Encrypt API keys before saving
-  if (updated.claude?.apiKey && !isEncrypted(updated.claude.apiKey)) {
-    updated.claude.apiKey = encrypt(updated.claude.apiKey);
-  }
-
-  if (updated.openai?.apiKey && !isEncrypted(updated.openai.apiKey)) {
-    updated.openai.apiKey = encrypt(updated.openai.apiKey);
+  // Encrypt API keys before saving. Every key here is plaintext (read keys are
+  // decrypted, new keys come from the owner), except an unreadable stored value
+  // kept above, so a new key is always encrypted, even one that happens to look
+  // like our stored shape. encrypt() throws when ENCRYPTION_KEY is missing:
+  // then nothing is written.
+  for (const provider of PROVIDERS) {
+    const block = (updated as any)[provider];
+    if (block?.apiKey && !keptAsStored.has(provider)) block.apiKey = encrypt(block.apiKey);
   }
   return updated;
 }

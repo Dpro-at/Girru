@@ -7,30 +7,22 @@
 
 import crypto from 'crypto';
 import type { IEncryptionService } from './types.js';
+import { parseHexKey32 } from '../encryption/key-errors.js';
 
 const ALGORITHM = 'aes-256-gcm';
-const KEY_LENGTH = 32; // 256 bits
 const IV_LENGTH = 16;  // 128 bits
 const AUTH_TAG_LENGTH = 16; // 128 bits
 
 export class EncryptionService implements IEncryptionService {
   private masterKey: Buffer;
 
-  constructor(masterKeyHex?: string) {
-    if (masterKeyHex) {
-      this.masterKey = Buffer.from(masterKeyHex, 'hex');
-    } else {
-      // Generate a new key if none provided
-      this.masterKey = crypto.randomBytes(KEY_LENGTH);
-      // SECURITY (S0-Q.4): never print the generated key to stdout/logs.
-      console.warn('⚠️  [Encryption] No ENCRYPTION_KEY set — using a temporary random key for this session.');
-      console.warn('⚠️  [Encryption] Credentials saved now cannot be decrypted after a restart. Set ENCRYPTION_KEY in .env (64 hex chars, e.g. from `openssl rand -hex 32`).\n');
-    }
-
-    // Validate key length
-    if (this.masterKey.length !== KEY_LENGTH) {
-      throw new Error('Invalid encryption key length. Must be 32 bytes (64 hex chars)');
-    }
+  /**
+   * The key is required: 64 hex characters (ENCRYPTION_KEY). There is no
+   * temporary random key any more; credentials saved with one were lost at
+   * the next restart (QSL-01 Q0).
+   */
+  constructor(masterKeyHex: string | undefined) {
+    this.masterKey = parseHexKey32('ENCRYPTION_KEY', masterKeyHex);
   }
 
   /**
@@ -75,7 +67,8 @@ export class EncryptionService implements IEncryptionService {
       const decipher = crypto.createDecipheriv(
         ALGORITHM,
         this.masterKey,
-        Buffer.from(iv, 'hex')
+        Buffer.from(iv, 'hex'),
+        { authTagLength: AUTH_TAG_LENGTH }
       );
 
       // Set authentication tag
@@ -109,21 +102,16 @@ export class EncryptionService implements IEncryptionService {
     return crypto.randomBytes(length).toString('hex');
   }
 
-  /**
-   * Get the master key (for backup purposes)
-   */
-  getMasterKeyHex(): string {
-    return this.masterKey.toString('hex');
-  }
 }
 
 // Singleton instance
 let encryptionService: EncryptionService | null = null;
 
 export function getEncryptionService(): EncryptionService {
+  // Throws EncryptionKeyMissingError when ENCRYPTION_KEY is not set; the
+  // singleton is only kept once a real key was read.
   if (!encryptionService) {
-    const key = process.env.ENCRYPTION_KEY;
-    encryptionService = new EncryptionService(key);
+    encryptionService = new EncryptionService(process.env.ENCRYPTION_KEY);
   }
   return encryptionService;
 }

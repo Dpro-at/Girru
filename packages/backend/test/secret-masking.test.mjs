@@ -14,14 +14,20 @@ process.env.DATABASE_PATH = join(dir, '.data', 'agent-player.db');
 process.env.JWT_SECRET = randomBytes(64).toString('hex'); // throwaway, test only
 delete process.env.ENCRYPTION_KEY; // exercise the "no key" path
 
-// Capture everything printed while the encryption modules create a temporary key.
+// Without a key the encryption modules refuse (QSL-01 Q0: no temporary key);
+// capture everything printed while they do.
 const printed = [];
 const orig = { log: console.log, warn: console.warn, error: console.error, info: console.info };
 for (const k of Object.keys(orig)) console[k] = (...args) => printed.push(args.map(String).join(' '));
 const settingsEnc = await import('../src/settings/encryption.ts');
 const { getEncryptionService } = await import('../src/credentials/encryption.ts');
-const credEnc = getEncryptionService();
+const noKeyErrors = [];
+for (const attempt of [() => getEncryptionService(), () => settingsEnc.encrypt('sk-no-key')]) {
+  try { attempt(); } catch (e) { noKeyErrors.push(e); }
+}
 Object.assign(console, orig);
+const TEST_KEY = randomBytes(32).toString('hex'); // throwaway, test only
+process.env.ENCRYPTION_KEY = TEST_KEY;
 
 const { getDatabase, closeDatabase } = await import('../src/db/database.ts');
 const { default: Fastify } = await import('fastify');
@@ -58,12 +64,14 @@ const ownerAuth = { authorization: `Bearer ${ownerToken('mask-owner', 1)}` };
 const call = (method, url, payload) => app.inject({ method, url, payload, headers: ownerAuth });
 const noSecret = (res, secret = SECRET) => assert.ok(!res.body.includes(secret), `secret leaked in ${res.body}`);
 
-test('a generated encryption key is never printed', () => {
-  const keys = [credEnc.getMasterKeyHex()];
-  const out = printed.join('\n');
-  assert.match(out, /ENCRYPTION_KEY/); // the operator is still warned
-  for (const k of keys) assert.ok(!out.includes(k), 'generated key printed');
-  assert.doesNotMatch(out, /\b[0-9a-f]{64}\b/i);
+test('without a key nothing is generated, and the refusal names the variable only', () => {
+  assert.equal(noKeyErrors.length, 2);
+  for (const e of noKeyErrors) {
+    assert.equal(e.code, 'ENCRYPTION_KEY_MISSING');
+    assert.match(e.message, /ENCRYPTION_KEY/); // the operator is still told what to set
+  }
+  assert.ok(!printed.join('\n').match(/[0-9a-f]{64}/i), 'key-like value printed');
+  assert.ok(!printed.join('\n').includes(TEST_KEY));
   assert.equal(typeof settingsEnc.encrypt, 'function');
 });
 

@@ -33,6 +33,7 @@ import {
   hashSHA256,
   secureWipe,
 } from './crypto-utils.js';
+import { EncryptionKeyMissingError } from './key-errors.js';
 import { dbDriver, type DbDriver } from '../db/pg/config.js';
 import { pgRowStore, requirePgTable, sqliteRowStore, mapMaybe, mapAll, type Maybe, type RowStore } from './row-store.js';
 
@@ -162,30 +163,19 @@ export class KeyManager {
         break;
 
       case 'vault':
-        // Vault integration would go here
-        console.warn('[KeyManager] Vault integration not implemented, using env fallback');
-        masterKeyMaterial = process.env[this.config.masterKeyEnv || 'MASTER_ENCRYPTION_KEY'];
-        break;
+        // Not implemented: refuse instead of quietly reading the environment.
+        throw new Error("[KeyManager] masterKeySource 'vault' is not implemented");
     }
 
-    // If no master key found, generate one for development
+    // No master key: fail closed (QSL-01 Q0). Earlier versions deleted the
+    // stored master config and made a new random key here, so everything
+    // encrypted before could never be decrypted again. The key normally comes
+    // from config/secrets-bootstrap.ts (MASTER_ENCRYPTION_KEY in secrets.env).
     if (!masterKeyMaterial) {
-      console.warn('[KeyManager] No master key found, generating one for development');
-      console.warn('[KeyManager] Set MASTER_ENCRYPTION_KEY environment variable for production');
-
-      // Check if we already have a stored master key config
-      const existingConfig = await this.getMasterKeyConfig();
-      if (existingConfig) {
-        // In development, delete old config and create new one
-        console.warn('[KeyManager] Deleting old master key config and generating new one');
-        await this.db.run(`DELETE FROM ${this.table} WHERE type = 'master'`);
-      }
-
-      // Generate new master key for development
-      masterKeyMaterial = generateKey(32).toString('base64');
-
-      // Store in env for this session
-      process.env.MASTER_ENCRYPTION_KEY = masterKeyMaterial;
+      const source = this.config.masterKeySource === 'file'
+        ? `the key file was not found or is empty`
+        : `environment variable ${this.config.masterKeyEnv || 'MASTER_ENCRYPTION_KEY'}`;
+      throw new EncryptionKeyMissingError('MASTER_ENCRYPTION_KEY', source);
     }
 
     // Derive the actual master key

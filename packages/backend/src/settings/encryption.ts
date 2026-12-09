@@ -6,44 +6,28 @@
 
 import crypto from 'node:crypto';
 import { maskSecret, SECRET_PLACEHOLDER } from '../credentials/secret-mask.js';
+import { parseHexKey32 } from '../encryption/key-errors.js';
 
-// Master encryption key (generated on first run)
 const ALGORITHM = 'aes-256-gcm';
-const KEY_LENGTH = 32; // 256 bits
-const IV_LENGTH = 16;
+const IV_LENGTH = 16; // kept at 16 bytes: values stored by earlier versions use it
 const AUTH_TAG_LENGTH = 16;
 
 /**
- * Get or create master encryption key
- * Stored in environment or generated
+ * The key comes only from ENCRYPTION_KEY (created by config/secrets-bootstrap.ts
+ * on first start). It is read at each use and never replaced by a temporary
+ * random key: a missing or malformed key throws, so nothing is written that a
+ * later run could not read (QSL-01 Q0).
  */
 function getMasterKey(): Buffer {
-  // Try to get from environment first
-  let keyHex = process.env.ENCRYPTION_KEY;
-
-  if (!keyHex) {
-    // Generate new key
-    const key = crypto.randomBytes(KEY_LENGTH);
-    keyHex = key.toString('hex');
-
-    // SECURITY (S0-Q.4): never print the generated key to stdout/logs.
-    console.warn('⚠️  [Encryption] No ENCRYPTION_KEY set — using a temporary random key for this session.');
-    console.warn('⚠️  [Encryption] Values encrypted now cannot be decrypted after a restart. Set ENCRYPTION_KEY in .env (64 hex chars, e.g. from `openssl rand -hex 32`).');
-
-    return key;
-  }
-
-  return Buffer.from(keyHex, 'hex');
+  return parseHexKey32('ENCRYPTION_KEY', process.env.ENCRYPTION_KEY);
 }
-
-const MASTER_KEY = getMasterKey();
 
 /**
  * Encrypt sensitive data (API keys)
  */
 export function encrypt(plaintext: string): string {
   const iv = crypto.randomBytes(IV_LENGTH);
-  const cipher = crypto.createCipheriv(ALGORITHM, MASTER_KEY, iv);
+  const cipher = crypto.createCipheriv(ALGORITHM, getMasterKey(), iv);
 
   let encrypted = cipher.update(plaintext, 'utf8', 'hex');
   encrypted += cipher.final('hex');
@@ -58,16 +42,15 @@ export function encrypt(plaintext: string): string {
  * Decrypt sensitive data (API keys)
  */
 export function decrypt(ciphertext: string): string {
-  const parts = ciphertext.split(':');
-  if (parts.length !== 3) {
+  if (!isEncrypted(ciphertext)) {
     throw new Error('Invalid encrypted data format');
   }
 
-  const [ivHex, authTagHex, encrypted] = parts;
+  const [ivHex, authTagHex, encrypted] = ciphertext.split(':');
   const iv = Buffer.from(ivHex, 'hex');
   const authTag = Buffer.from(authTagHex, 'hex');
 
-  const decipher = crypto.createDecipheriv(ALGORITHM, MASTER_KEY, iv);
+  const decipher = crypto.createDecipheriv(ALGORITHM, getMasterKey(), iv, { authTagLength: AUTH_TAG_LENGTH });
   decipher.setAuthTag(authTag);
 
   let decrypted = decipher.update(encrypted, 'hex', 'utf8');
@@ -85,9 +68,11 @@ export function maskApiKey(apiKey: string): string {
 }
 
 /**
- * Check if string is encrypted (our format)
+ * Check if a string has exactly our stored shape: 16-byte IV, 16-byte tag and
+ * a non-empty ciphertext, all hex (`iv:tag:ct`). Shape only: it says nothing
+ * about whether the value decrypts.
  */
+const ENCRYPTED_SHAPE = new RegExp(`^[0-9a-f]{${IV_LENGTH * 2}}:[0-9a-f]{${AUTH_TAG_LENGTH * 2}}:(?:[0-9a-f]{2})+$`, 'i');
 export function isEncrypted(value: string): boolean {
-  const parts = value.split(':');
-  return parts.length === 3 && /^[0-9a-f]+$/i.test(parts.join(''));
+  return ENCRYPTED_SHAPE.test(value);
 }
