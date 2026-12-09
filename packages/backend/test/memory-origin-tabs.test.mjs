@@ -61,3 +61,16 @@ test('an older import with no known source is labelled as Files once; items carr
   assert.equal(items[0].originFile, 'AGENTS.md');
   await assert.rejects(() => exploreScope(OWNER, { scope: 'company', app: 'gemini' }), /app must be one of/);
 });
+
+test('a large install: every older import is labelled on the first open, not 500 every few minutes', async () => {
+  const { labelOrigins } = await import(join(backendDir, 'src/memory/origin-tabs.ts'));
+  const seed = db.prepare("SELECT * FROM memories WHERE user_id = ? LIMIT 1").get(OWNER);
+  const cols = Object.keys(seed);
+  const put = db.prepare(`INSERT INTO memories (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`);
+  for (let i = 0; i < 1200; i++) put.run(...cols.map((c) => (c === 'id' ? `bulk-${i}` : c === 'metadata' ? JSON.stringify({ source: 'import', n: i }) : seed[c])));
+  resetOriginLabels();
+  const n = await labelOrigins(OWNER);
+  assert.ok(n >= 1200, `labelled ${n}`);
+  const left = db.prepare(`SELECT COUNT(*) AS c FROM memories WHERE user_id = ? AND metadata LIKE '%"source":"import"%' AND metadata NOT LIKE '%"originApp"%'`).get(OWNER).c;
+  assert.equal(left, 0);
+});

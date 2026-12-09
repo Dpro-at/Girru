@@ -54,37 +54,50 @@ const lastRun = new Map<string, number>();
 const EVERY_MS = 5 * 60_000;
 
 /**
- * Labels imported memories that do not carry their app yet (at most 500 a
- * round, once every few minutes per owner). Never throws; never runs while
+ * Labels imported memories that do not carry their app yet: 500 a batch, batch after batch for up to a few
+ * seconds, so a large install has its tabs right on the first open (5,000+ memories: one or two opens).
+ * Once nothing is left it looks again only every few minutes per owner. Never throws; never runs while
  * encrypted memory is selected.
  */
 export async function labelOrigins(ownerId: string, now = Date.now()): Promise<number> {
   if (selectedMemoryExecution()) return 0;
   if (now - (lastRun.get(ownerId) ?? 0) < EVERY_MS) return 0;
-  lastRun.set(ownerId, now);
+  let n = 0;
+  const until = Date.now() + BUDGET_MS;
   try {
-    const rows = await q.all<{ id: string; metadata: string }>(
-      `SELECT id, metadata FROM memories WHERE user_id = ? AND (${L} OR ${L}) AND metadata NOT LIKE ? ESCAPE '\\' LIMIT 500`,
-      ownerId, like(COLLECTED[0]), like(COLLECTED[1]), like('"originApp"'));
-    if (!rows.length) return 0;
-    const { memorySources } = await import('../discovery/service.js');
-    const sources = new Map((await memorySources(ownerId, rows.map((r) => r.id))).map((s) => [s.memoryId, s]));
-    let n = 0;
-    for (const r of rows) {
-      const s = sources.get(r.id);
-      const app = s?.app && (APPS as readonly string[]).includes(s.app) ? s.app : 'files';
-      const file = s?.file ? s.file.replace(/\\/g, '/').split('/').slice(-2).join('/') : undefined;
-      let meta: Record<string, unknown>;
-      try { meta = JSON.parse(r.metadata) as Record<string, unknown>; } catch { continue; }
-      meta.originApp = app; if (file) meta.originFile = file;
-      await q.run('UPDATE memories SET metadata = ? WHERE id = ? AND user_id = ?', JSON.stringify(meta), r.id, ownerId);
-      n++;
+    for (;;) {
+      const rows = await q.all<{ id: string; metadata: string }>(
+        `SELECT id, metadata FROM memories WHERE user_id = ? AND (${L} OR ${L}) AND metadata NOT LIKE ? ESCAPE '\\' LIMIT ${BATCH}`,
+        ownerId, like(COLLECTED[0]), like(COLLECTED[1]), like('"originApp"'));
+      if (rows.length) n += await labelBatch(ownerId, rows);
+      // All done: rest for a while. Time used up with more left: the next open goes on.
+      if (rows.length < BATCH) { lastRun.set(ownerId, now); return n; }
+      if (Date.now() > until) return n;
     }
-    return n;
   } catch (err) {
+    lastRun.set(ownerId, now);
     console.warn('[Memory] origins not labelled:', (err as Error)?.message?.slice(0, 160));
-    return 0;
+    return n;
   }
+}
+const BATCH = 500;
+const BUDGET_MS = 4000;
+async function labelBatch(ownerId: string, rows: Array<{ id: string; metadata: string }>): Promise<number> {
+  const { memorySources } = await import('../discovery/service.js');
+  const sources = new Map((await memorySources(ownerId, rows.map((r) => r.id))).map((s) => [s.memoryId, s]));
+  let n = 0;
+  for (const r of rows) {
+    const s = sources.get(r.id);
+    const app = s?.app && (APPS as readonly string[]).includes(s.app) ? s.app : 'files';
+    const file = s?.file ? s.file.replace(/\\/g, '/').split('/').slice(-2).join('/') : undefined;
+    let meta: Record<string, unknown>;
+    try { meta = JSON.parse(r.metadata) as Record<string, unknown>; } catch { meta = {}; }
+    // A row whose metadata cannot be read still gets its tab, so the loop never meets it again.
+    meta.originApp = app; if (file) meta.originFile = file;
+    await q.run('UPDATE memories SET metadata = ? WHERE id = ? AND user_id = ?', JSON.stringify(meta), r.id, ownerId);
+    n++;
+  }
+  return n;
 }
 /** Test hook: forget when each owner was last labelled. */
 export function resetOriginLabels(): void { lastRun.clear(); }
