@@ -1,7 +1,7 @@
 // MEM-UNIFY-01: every Girru memory, in full, in each coding app's own memory (GIRRU_MEM_UNIFY=1).
-//  - Codex: Girru's part of AGENTS.md; Antigravity: Girru's part of GEMINI.md (the whole section, no pointer);
+//  - Codex: Girru's part of AGENTS.md; CLAUDE.md and GEMINI.md keep importing AGENTS.md while it is written
+//    (the import also brings the owner's own rules); with Codex off they get the whole section;
 //  - Claude Code: one memory file per memory in its auto memory folder + Girru's part of MEMORY.md;
-//    CLAUDE.md does not list the memories again;
 //  - loop guard: Girru's own memory files are never read back (back-flow, discovery);
 //  - the owner's own files and text are kept.
 // Run: node --import tsx --test test/mem-unify.test.mjs
@@ -74,10 +74,9 @@ test('every memory, in full, goes to all three apps at once, each in its own way
   const agents = read('AGENTS.md'), gemini = read('GEMINI.md'), claude = read('CLAUDE.md');
   assert.ok(agents.includes('End of the long memory.'), 'Codex: the long memory is not cut');
   assert.match(agents, /npm run deploy/);
-  assert.ok(gemini.includes('End of the long memory.'), 'Antigravity: the whole section, not a pointer');
-  assert.doesNotMatch(gemini, /@\.\/AGENTS\.md/);
-  assert.doesNotMatch(claude, /npm run deploy/, 'Claude Code reads the memories from its own files, not twice');
-  assert.match(claude, /In your memory files/);
+  assert.match(gemini, /@\.\/AGENTS\.md/, 'Antigravity keeps importing AGENTS.md (the owner\'s rules come with it)');
+  assert.match(claude, /@AGENTS\.md/, 'Claude Code keeps importing AGENTS.md');
+  assert.doesNotMatch(claude, /npm run deploy/);
   const files = readdirSync(memDir).filter((n) => n.startsWith('girru_'));
   assert.equal(files.length, 2);
   const texts = files.map((n) => readFileSync(join(memDir, n), 'utf8'));
@@ -113,7 +112,7 @@ test('open tasks go to all three apps as "Open tasks" in Girru\'s part', async (
   const t = { ...emptyTask('T-1', 'Build the home page'), state: 'Open', next: ['Add the hero section'] };
   writeFileSync(join(folder, '.girru', 'tasks.md'), `${TASK_HEADER}\n${writeTask(t)}\n`);
   await p2(async () => { db.prepare("UPDATE memory_bridge_folders SET brief_hash = 'stale' WHERE project_id = ?").run(project.id); await syncOwner(OWNER); });
-  for (const n of ['AGENTS.md', 'GEMINI.md', 'CLAUDE.md']) {
+  for (const n of ['AGENTS.md']) {
     const text = read(n);
     assert.match(text, /## Open tasks \(from Girru\)/, n);
     assert.match(text, /- T-1 · Build the home page \(Open\) — next: Add the hero section/, n);
@@ -164,10 +163,27 @@ test('"Also in": each app says where it holds the memory and in what state (M41)
   assert.equal(s.antigravity.state, 'written');
   apps.setCodingAppOn('codex', false);
   try { s = await state(); assert.equal(s.codex.state, 'off'); } finally { apps.setCodingAppOn('codex', true); }
-  // Someone edits Girru's part of GEMINI.md by hand: Girru never writes over it.
-  writeFileSync(join(folder, 'GEMINI.md'), read('GEMINI.md').replace('npm run deploy', 'npm run ship'));
   s = await state();
-  assert.equal(s.antigravity.state, 'changed');
-  assert.match(s.antigravity.text, /npm run ship/, 'the file\'s own words, for Use mine');
-  assert.equal(s.codex.state, 'written');
+  assert.equal(s.antigravity.path, 'AGENTS.md', 'Antigravity reads it through the import');
+  // Someone edits Girru's part of AGENTS.md by hand: Girru never writes over it.
+  writeFileSync(join(folder, 'AGENTS.md'), read('AGENTS.md').replace('npm run deploy', 'npm run ship'));
+  s = await state();
+  assert.equal(s.codex.state, 'changed');
+  assert.match(s.codex.text, /npm run ship/, 'the file\'s own words, for Use mine');
+  assert.equal(s['claude-code'].state, 'written');
+});
+
+test('Codex off: CLAUDE.md and GEMINI.md get the whole section instead of the import', async () => {
+  const apps = await import(join(backendDir, 'src/memory/bridge/coding-apps.ts'));
+  writeFileSync(join(folder, 'AGENTS.md'), read('AGENTS.md').replace('npm run ship', 'npm run deploy'));
+  apps.setCodingAppOn('codex', false);
+  try {
+    await p2(async () => { db.prepare("UPDATE memory_bridge_folders SET brief_hash = 'stale' WHERE project_id = ?").run(project.id); await syncOwner(OWNER); });
+    const gemini = read('GEMINI.md'), claude = read('CLAUDE.md');
+    assert.ok(gemini.includes('End of the long memory.'), 'Antigravity: the whole section');
+    assert.doesNotMatch(gemini, /@\.\/AGENTS\.md/);
+    assert.doesNotMatch(claude, /@AGENTS\.md/);
+    assert.doesNotMatch(claude, /npm run deploy/, 'Claude Code reads the memories from its own files, not twice');
+    assert.match(claude, /In your memory files/);
+  } finally { apps.setCodingAppOn('codex', true); }
 });

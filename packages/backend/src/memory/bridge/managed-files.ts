@@ -142,6 +142,10 @@ export function outsideManaged(text: string): string {
 export function blockFor(name: ManagedName, canonical: string, brief: ProjectBrief | null, extras?: SectionExtras): string {
   if (name === 'AGENTS.md') return canonical;
   if (!memUnifyEnabled() || !extras) return adapterBlock(name);
+  // While AGENTS.md is written (Codex on), CLAUDE.md and GEMINI.md keep importing it: the import also
+  // brings the owner's own text outside Girru's markers (their rules), which a full copy would drop.
+  // A full copy is written only when Codex is off and AGENTS.md is no longer Girru's.
+  if (appOn(FILE_APP['AGENTS.md'])) return adapterBlock(name);
   if (name === 'GEMINI.md') return canonical;
   return unifiedBlock(brief ? { ...brief, memoriesInOwnFiles: true } : null, extras);
 }

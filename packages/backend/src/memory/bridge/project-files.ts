@@ -456,7 +456,9 @@ async function appsWhere(ownerId: string, p: Project, w: MemoryWhere): Promise<A
     out.push({ app: 'claude-code', name: claudeName, state: there ? 'written' : 'waiting', path: `memory/${file}`, ...(there ? { absolute: path.join(dir, file) } : {}) });
   }
   out.push(one('codex', names.codex ?? 'Codex', 'AGENTS.md', 'AGENTS.md'));
-  out.push(one('antigravity', names.antigravity ?? 'Antigravity', 'GEMINI.md', 'GEMINI.md'));
+  // While Codex is on, GEMINI.md imports AGENTS.md (managed-files.ts blockFor): Antigravity reads the memory there.
+  const geminiFile = appOn('codex') ? 'AGENTS.md' : 'GEMINI.md';
+  out.push(one('antigravity', names.antigravity ?? 'Antigravity', geminiFile, geminiFile));
   for (const a of addedAppsOn()) out.push(one(a.id, a.name, a.file, null));
   if (root) for (const x of out) if (!x.absolute && (x.state === 'written' || x.state === 'changed')) x.absolute = path.join(root, x.path);
   return out;
