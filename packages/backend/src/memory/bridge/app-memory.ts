@@ -60,6 +60,7 @@ function nameOf(content: string): string {
   return (words.join('-').toLowerCase() || 'memory').slice(0, 60);
 }
 const yamlText = (s: string) => JSON.stringify(oneLine(s));
+export const claudeMemoryFileName = (id: string): string => fileOf(id);
 const fileOf = (id: string) => `${GIRRU_FILE_PREFIX}${id.replace(/[^A-Za-z0-9-]/g, '').slice(0, 40)}.md`;
 
 /** One Claude Code memory file for one Girru memory. */

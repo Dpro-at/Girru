@@ -36,7 +36,8 @@ import { NightWorkController } from './MemoryNightWork';
 import { MemoryHelperPlace, ReadLastNightLine } from './MemoryHelperPlace';
 import { DocumentEditor, MarkdownDocument } from './DocumentEditor';
 import { GirruFilesList, ProjectDocumentsList, UpdatePreviewBody, WhereItAppears, WorkStands } from './MemoryProjectWork';
-import type { MemoryWhere, OwnerFileMatch, UpdatePreview } from './project-files-contract.js';
+import type { AppWhere, MemoryWhere, OwnerFileMatch, UpdatePreview } from './project-files-contract.js';
+import { canRevealFolder, revealFolder } from './chat-actions';
 
 /** MEM-READ-01 MR1: how a memory came ("Imported", "Saved by you", "Learned"), else its kind. */
 /** MR1: the inspector shows the title on top and the text without an imported file name or the repeated title. */
@@ -427,7 +428,7 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
 
   const inspector = filesOpen ? (filesProject ? <ProjectFilesInspector c={pf} d={d} project={filesProject} onMenu={filesMenu} client={client} onFileMenu={(e, path) => menu.at(e, fileMenu(client, path, null, t => d.say(t)))}/> : null)
     : ds.extra ? null
-    : xs.open && open && listPlace ? <MemoryInspector k={k} item={open} p6={p6} p9b={p9b} onHistory={() => setSheet({ kind: 'history' })} onTrash={() => void trashIds([open.id])} onRules={onOpenSettings ? () => onOpenSettings('rules') : undefined}/>
+    : xs.open && open && listPlace ? <MemoryInspector k={k} item={open} p6={p6} p9b={p9b} onHistory={() => setSheet({ kind: 'history' })} onTrash={() => void trashIds([open.id])} onRules={onOpenSettings ? () => onOpenSettings('rules') : undefined} onCodingApps={onOpenSettings ? () => onOpenSettings('sources') : undefined}/>
     : person ? <PersonInspector c={pp} personKey={person} staysLocal={peopleLocal}/>
     : project && !projectSub && (ds.details === 'project' || !panelHidden) ? <ProjectInspector k={k} p6={p6} project={project} onOpenFiles={() => d.setView('files')} onSettings={onOpenSettings} onGroup={() => setSheet({ kind: 'group', projects: [project.slug] })}/>
     : null;
@@ -709,7 +710,7 @@ function MemoryEditSheet({ k, item, onSaved }: { k: K; item: ExplorerItem; onSav
     footer={<label className="doc-importance">{i18nTr('memory-desktop.importance')}<input type="range" min={1} max={10} value={s.draftImportance} onChange={e => x.editImportance(Number(e.target.value))}/><b>{s.draftImportance}</b></label>}/>;
 }
 
-function MemoryInspector({ k, item, p6 = false, p9b = false, onHistory, onTrash, onChecked, onRules }: { k: K; item: ExplorerItem; p6?: boolean; p9b?: boolean; onHistory: () => void; onTrash: () => void; onChecked?: (id: string) => void; /** Opens Library › Rules for its project. */ onRules?: () => void }) {
+function MemoryInspector({ k, item, p6 = false, p9b = false, onHistory, onTrash, onChecked, onRules, onCodingApps }: { k: K; item: ExplorerItem; p6?: boolean; p9b?: boolean; onHistory: () => void; onTrash: () => void; onChecked?: (id: string) => void; onCodingApps?: () => void; /** Opens Library › Rules for its project. */ onRules?: () => void }) {
   const { x, d, mv, sc, tr } = k;
   const s = useStore(x)!; const ss = useStore(sc)!; const ts = useStore(tr)!;
   const t = p9b ? ts.trust[item.id] : undefined;
@@ -751,7 +752,7 @@ function MemoryInspector({ k, item, p6 = false, p9b = false, onHistory, onTrash,
       {det && det.graph.entities.length > 0 && <><dt>{i18nTr('memory-desktop.onTheMap')}</dt><dd className="dk-chips">{det.graph.entities.slice(0, 6).map(e => <span key={e.id} className="dk-chip">{e.name}</span>)}</dd></>}
       {item.topicKey && <><dt>{i18nTr('memory-desktop.topic')}</dt><dd>{item.topicKey.replace(/-/g, ' ')}</dd></>}
       {onRules && item.drawerId.startsWith('project:') && <><dt>{i18nTr('memory-desktop.rules')}</dt><dd><button type="button" className="link-button" onClick={onRules}>{i18nTr('memory-desktop.rulesForThisProject')}</button></dd></>}
-      {item.alsoIn?.length ? <><dt>{i18nTr('memory-desktop.alsoIn')}</dt><dd className="dk-also-in" title={i18nTr('memory-desktop.alsoInHint')}>{item.alsoIn.map(a => <AppLogo key={a} name={APP_LABEL[a] ?? a} size={13}/>)}</dd></> : null}
+      {item.alsoIn?.length ? <AlsoInRow k={k} item={item} name={ss.tree?.projects.find(p => p.slug === item.drawerId.slice(8))?.name ?? ''} onCodingApps={onCodingApps}/> : null}
       <dt>{i18nTr('memory-desktop.inGirru')}</dt><dd>{i18nTr('memory-desktop.databaseAndFile')}</dd>
       <dt>{i18nTr('memory-desktop.history')}</dt><dd><button type="button" className="link-button" onClick={onHistory}>{s.versions ? `${s.versions.length} ${s.versions.length === 1 ? 'version' : 'versions'}` : 'versions'}</button></dd>
     </dl>
@@ -760,6 +761,67 @@ function MemoryInspector({ k, item, p6 = false, p9b = false, onHistory, onTrash,
     {p6 && item.drawerId.startsWith('project:') && <MemoryWhereLoader k={k} memoryId={item.id} slug={item.drawerId.slice(8)} name={ss.tree?.projects.find(p => p.slug === item.drawerId.slice(8))?.name ?? ''} versions={s.versions?.length ?? 0}/>}
     <p className="fine-print">{i18nTrn('memory-desktop.rightClickAMemoryFor', { mod: mod })}</p>
   </div>;
+}
+
+/**
+ * MEM-UNIFY-01 (board M41): "Also in" — where Girru wrote this memory in each coding app. One row of the apps' logos;
+ * colour only when something needs you. Hover a logo = the file and line; click a logo = open that file;
+ * click the row = where it is written. Waiting / changed by hand (Use mine, ⋯ › Use Girru's) / could not write
+ * (Show = Settings › Coding apps) / switched off (grey logo) / only in Girru (private).
+ */
+const APP_STATE_TEXT: Record<AppWhere['state'], () => string> = {
+  written: () => i18nTr('memory-desktop.appStateWritten'), waiting: () => i18nTr('memory-desktop.appStateWaiting'), changed: () => i18nTr('memory-desktop.appStateChanged'),
+  failed: () => i18nTr('memory-desktop.appStateFailed'), off: () => i18nTr('memory-desktop.appStateOff'), private: () => i18nTr('memory-desktop.appStatePrivate'),
+};
+function AlsoInRow({ k, item, name, onCodingApps }: { k: K; item: ExplorerItem; name: string; onCodingApps?: () => void }) {
+  const fs = useStore(k.pf)!;
+  const [where, setWhere] = useState<MemoryWhere | null>(null);
+  const [round, setRound] = useState(0);
+  const [open, setOpen] = useState(false);
+  const menu = useMenu();
+  useEffect(() => { if (fs.phase === 'idle') void k.pf.load(); }, [k.pf]);
+  const projectId = fs.phase === 'ready' && item.drawerId.startsWith('project:') ? bridgeProjectFor(item.drawerId.slice(8), name, fs.projects)?.projectId ?? null : null;
+  useEffect(() => {
+    if (!projectId) { setWhere(null); return; }
+    let live = true;
+    void k.pf.where(projectId, item.id).then(w => { if (live) setWhere(w && w !== 'error' ? w : null); });
+    return () => { live = false; };
+  }, [k.pf, projectId, item.id, round]);
+  const apps = where?.apps;
+  const label = <dt>{i18nTr('memory-desktop.alsoIn')}</dt>;
+  // Before the answer comes (or without the shared memory): the logos of the apps it is written to.
+  if (!apps) return <>{label}<dd className="dk-also-in" title={i18nTr('memory-desktop.alsoInHint')}>{(item.alsoIn ?? []).map(a => <AppLogo key={a} name={APP_LABEL[a] ?? a} size={13}/>)}</dd></>;
+  if (apps.every(a => a.state === 'private' || a.state === 'off') && apps.some(a => a.state === 'private')) return <>{label}<dd className="fine-print" title={i18nTr('memory-desktop.onlyInGirruHint')}>{i18nTr('memory-desktop.onlyInGirru')}</dd></>;
+  const where1 = (a: AppWhere) => `${a.path}${a.line ? ` · ${i18nTr('memory-desktop.lineN', { line: String(a.line) })}` : ''}`;
+  const tip = (a: AppWhere) => a.state === 'off' ? i18nTr('memory-desktop.appSwitchedOff', { name: a.name }) : `${a.name} · ${where1(a)}`;
+  const reveal = (a: AppWhere) => { if (a.absolute && canRevealFolder()) revealFolder(a.absolute); };
+  const waiting = apps.filter(a => a.state === 'waiting'), changed = apps.find(a => a.state === 'changed'), failed = apps.find(a => a.state === 'failed');
+  const useMine = (a: AppWhere) => { if (!a.text) return; k.x.startEdit(); k.x.editDraft(a.text); void k.x.saveEdit().then(() => setRound(n => n + 1)); };
+  const useGirrus = (a: AppWhere) => {
+    if (!projectId) return;
+    void k.pf.useGirru(projectId, a.path).then(token => {
+      setRound(n => n + 1);
+      if (token) k.d.remember(i18nTr('memory-desktop.girruPartBackIn', { file: a.path }), async () => { const ok = await k.pf.undo(projectId, token); setRound(n => n + 1); return ok; });
+    });
+  };
+  return <>{label}<dd className="dk-also-in" data-popover-anchor>
+    {apps.filter(a => a.state !== 'private').map(a => <button key={a.app} type="button" className="dk-also-in-app" data-state={a.state} title={tip(a)} aria-label={tip(a)} onClick={() => (a.absolute ? reveal(a) : setOpen(true))}><AppLogo name={a.name} size={13}/></button>)}
+    {failed ? <span className="dk-also-in-bad">{i18nTr('memory-desktop.appCouldNotWrite', { name: failed.name, why: failed.reason === 'folder_not_found' ? i18nTr('memory-desktop.folderNotFound') : i18nTr('memory-desktop.couldNotWrite') })}{onCodingApps && <button type="button" className="link-button" onClick={onCodingApps}>{i18nTr('memory-desktop.show')}</button>}</span>
+      : changed ? <span>{i18nTr('memory-desktop.changedIn', { file: changed.path })}{changed.text && <button type="button" className="link-button" disabled={fs.busy} onClick={() => useMine(changed)}>{i18nTr('memory-desktop.useMine')}</button>}
+        <IconButton icon="more" label={i18nTr('memory-desktop.more')} onClick={e => menu.at(e, [{ label: i18nTr('memory-desktop.useGirrus'), icon: 'undo', run: () => useGirrus(changed) }])}/></span>
+      : waiting.length ? <span className="fine-print">{i18nTr('memory-desktop.appWaits', { name: waiting.map(a => a.name).join(', ') })}</span>
+      : apps.some(a => a.state === 'written') ? <UiIcon name="check" size={13}/> : null}
+    <button type="button" className="link-button" onClick={() => setOpen(o => !o)}>{i18nTr('memory-desktop.whereItIsWritten')}</button>
+    <Popover open={open} onClose={() => setOpen(false)} label={i18nTr('memory-desktop.whereItIsWritten')}>
+      <ul className="dk-also-in-list">{apps.filter(a => a.state !== 'private').map(a => <li key={a.app} data-state={a.state}>
+        <AppLogo name={a.name} size={14}/><span><b>{a.name}</b><small dir="ltr">{where1(a)}</small></span>
+        <span className="fine-print">{APP_STATE_TEXT[a.state]()}</span>
+        {a.absolute && canRevealFolder() && <button type="button" className="link-button" onClick={() => reveal(a)}>{i18nTr('memory-desktop.open')}</button>}
+      </li>)}</ul>
+      <p className="fine-print">{i18nTr('memory-desktop.sameWordsInAll')}</p>
+    </Popover>
+    <ContextMenu menu={menu.menu} onClose={menu.close}/>
+  </dd></>;
 }
 
 /** MemorySearchProject S1e: loads "Where it appears" for a project memory (asked again after an edit makes a new version). */

@@ -28,6 +28,8 @@ export type MemoryWhere = {
   folderMissing: boolean;
   /** S1e part 2: the owner's own text files that hold it (older answers have none). */
   ownerFiles?: OwnerFileMatch[];
+  /** MEM-UNIFY-01 (board M41): each coding app's copy and its state (only with the shared memory on). */
+  apps?: AppWhere[];
 };
 export type OwnerFileMatch = { path: string; line: number | null; text: string | null; state: 'same' | 'different' | 'mentions' };
 /** S1e part 2: before -> after for one line of the owner's file. */
@@ -39,3 +41,5 @@ export function projectFilesPathOf(path: string): { route: 'list' | 'needs' | 'p
 export function projectFilesRoute(path: string): boolean;
 export function allowedProjectFiles(method: string, path: string, body?: unknown): boolean;
 export function projectFilesResponse(path: string, status: number, body: unknown): unknown;
+
+export type AppWhere = { app: string; name: string; state: 'written' | 'waiting' | 'changed' | 'failed' | 'off' | 'private'; path: string; line?: number; absolute?: string; reason?: string; text?: string };

@@ -4872,3 +4872,14 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .coding-app-form { display: grid; gap: 10px; }
 .coding-app-form label { display: grid; gap: 4px; }
 .coding-apps-more > summary { cursor: default; opacity: .8; padding: 4px 0; }
+/* MEM-UNIFY-01 (board M41): "Also in" states. Colour only when something needs you. */
+.dk-also-in { flex-wrap: wrap; }
+.dk-also-in-app { display: inline-flex; padding: 2px; border: 0; background: transparent; border-radius: 4px; }
+.dk-also-in-app:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.dk-also-in-app[data-state="off"], .dk-also-in-app[data-state="waiting"] { opacity: .45; filter: grayscale(1); }
+.dk-also-in-bad { color: var(--danger, #c0392b); display: inline-flex; gap: 6px; align-items: center; }
+.dk-also-in-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
+.dk-also-in-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
+.dk-also-in-list li > span:first-of-type { display: grid; min-width: 0; }
+.dk-also-in-list small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-also-in-list li[data-state="off"] { opacity: .55; }

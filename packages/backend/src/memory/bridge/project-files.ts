@@ -30,9 +30,13 @@ import { redactImportText } from '../import/redact.js';
 import { briefMarkdown, projectBrief, projectDrawer } from './brief.js';
 import { MANAGED_FILES, MAX_MANAGED_FILE_BYTES, ManagedFileError, managedPart, previewFiles, writeSection, type ManagedName } from './managed-files.js';
 import { readRegularFile } from './regular-file.js';
-import { memoryWhere, whereTarget, WhereError, type MemoryWhere } from './where.js';
+import { memoryWhere, whereTarget, WhereError, type AppWhere, type MemoryWhere } from './where.js';
 import { applyUpdate, previewUpdate, undoUpdate, type UpdatePreview } from './owner-files.js';
-import { BridgeError, extrasOf, filesApply, filesPreview, sectionHash, setFolder } from './service.js';
+import { BridgeError, bridgeHome, extrasOf, filesApply, filesPreview, sectionHash, setFolder } from './service.js';
+import { claudeMemoryFileName, memUnifyEnabled } from './app-memory.js';
+import { claudeProjectDir } from './clients.js';
+import { BUILT_IN, addedAppsOn, appOn, listCodingApps } from './coding-apps.js';
+import { factMarks, withoutFactMarks } from './brief.js';
 import { CURSOR_RULE, CURSOR_RULE_TEXT } from './layout.js';
 import { audit, folderSettings, MAX_WRITE_ATTEMPTS, writeState } from './store.js';
 import { BRIEF_CONSUMER, getState, runBriefProjection, withBriefProjectionBarrier } from '../outbox/projection.js';
@@ -217,6 +221,7 @@ export async function projectWhere(ownerId: string, projectId: unknown, id: unkn
   try {
     const where = await memoryWhere(ownerId, p, id, true);
     if (!where) throw new BridgeError('Not found', 404, 'not_found');
+    if (memUnifyEnabled() && where.kind === 'memory') where.apps = await appsWhere(ownerId, p, where);
     return { where };
   } catch (err) {
     if (err instanceof WhereError) throw new BridgeError(err.message, err.status, err.code);
@@ -404,4 +409,55 @@ export async function patchProjectFiles(ownerId: string, projectId: unknown, bod
     }
   }
   return { project: await projectFiles(ownerId, p.id) };
+}
+
+/**
+ * MEM-UNIFY-01 (board M41): the "Also in" row — where Girru wrote this memory in each coding app, and in what state:
+ * written (with the line), waiting (Girru writes it on its next round), changed (someone edited Girru's part by hand;
+ * Girru never writes over it), failed (folder not found / could not write), off (switched off in Settings › Coding apps),
+ * private (not written to any app: only in Girru).
+ */
+async function appsWhere(ownerId: string, p: Project, w: MemoryWhere): Promise<AppWhere[]> {
+  const i = await inspect(ownerId, p);
+  const root = i.root;
+  const lineOf = (text: string | null): number | null => {
+    if (text === null) return null;
+    const at = text.split('\n').findIndex((l) => factMarks(l).some((m) => m.id === w.id && m.kind === 'memory'));
+    return at < 0 ? null : at + 1;
+  };
+  const fileState = (name: string): FileState | undefined => i.details.get(name)?.file.state;
+  const one = (app: string, name: string, file: string, folderFile: string | null): AppWhere => {
+    if (!appOn(app)) return { app, name, state: 'off', path: file };
+    if (!w.inBrief) return { app, name, state: 'private', path: file };
+    if (!root) return { app, name, state: 'failed', path: file, reason: 'folder_not_found' };
+    const st = folderFile ? fileState(folderFile) : undefined;
+    if (st === 'could_not_write' || st === 'folder_not_found') return { app, name, state: 'failed', path: file, reason: st };
+    let text: string | null = null;
+    try { text = readRegularFile(root, path.join(...file.split('/')), MAX_MANAGED_FILE_BYTES).bytes.toString('utf8'); } catch { text = null; }
+    const line = lineOf(text);
+    if (st === 'changed_in_both') {
+      // The file's own words for this memory, for "Use mine" (only when its line is still marked as this memory).
+      const mine = line && text ? withoutFactMarks(text.split('\n')[line - 1]).replace(/^\s*[-*]\s+/, '').trim() : '';
+      return { app, name, state: 'changed', path: file, ...(line ? { line } : {}), ...(mine ? { text: mine.slice(0, 4000) } : {}) };
+    }
+    return line ? { app, name, state: 'written', path: file, line } : { app, name, state: 'waiting', path: file };
+  };
+  const names = Object.fromEntries(listCodingApps().apps.map((a) => [a.id, a.name]));
+  const out: AppWhere[] = [];
+  // Claude Code: one memory file per memory in its own memory folder (outside the project folder).
+  const claudeName = names['claude-code'] ?? BUILT_IN[0].name;
+  if (!appOn('claude-code')) out.push({ app: 'claude-code', name: claudeName, state: 'off', path: 'MEMORY.md' });
+  else if (!w.inBrief) out.push({ app: 'claude-code', name: claudeName, state: 'private', path: 'MEMORY.md' });
+  else if (!root || !p.folder) out.push({ app: 'claude-code', name: claudeName, state: 'failed', path: 'MEMORY.md', reason: 'folder_not_found' });
+  else {
+    const dir = path.join(claudeProjectDir(p.folder, bridgeHome()), 'memory');
+    const file = claudeMemoryFileName(w.id);
+    const there = fs.existsSync(path.join(dir, file));
+    out.push({ app: 'claude-code', name: claudeName, state: there ? 'written' : 'waiting', path: `memory/${file}`, ...(there ? { absolute: path.join(dir, file) } : {}) });
+  }
+  out.push(one('codex', names.codex ?? 'Codex', 'AGENTS.md', 'AGENTS.md'));
+  out.push(one('antigravity', names.antigravity ?? 'Antigravity', 'GEMINI.md', 'GEMINI.md'));
+  for (const a of addedAppsOn()) out.push(one(a.id, a.name, a.file, null));
+  if (root) for (const x of out) if (!x.absolute && (x.state === 'written' || x.state === 'changed')) x.absolute = path.join(root, x.path);
+  return out;
 }

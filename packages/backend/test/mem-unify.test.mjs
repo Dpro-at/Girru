@@ -149,3 +149,25 @@ test('Settings › Coding apps: an app switched off is left as it is; an added a
   apps.setCodingAppOn('antigravity', true);
   apps.removeCodingApp('qwen-code');
 });
+
+test('"Also in": each app says where it holds the memory and in what state (M41)', async () => {
+  const { projectWhere } = await import(join(backendDir, 'src/memory/bridge/project-files.ts'));
+  const apps = await import(join(backendDir, 'src/memory/bridge/coding-apps.ts'));
+  await p2(async () => { db.prepare("UPDATE memory_bridge_folders SET brief_hash = 'stale' WHERE project_id = ?").run(project.id); await syncOwner(OWNER); });
+  const id = db.prepare("SELECT id FROM memories WHERE content LIKE '%npm run deploy%'").get().id;
+  const state = () => p2(async () => Object.fromEntries((await projectWhere(OWNER, project.id, id)).where.apps.map((a) => [a.app, a])));
+  let s = await state();
+  assert.equal(s['claude-code'].state, 'written');
+  assert.ok(s['claude-code'].path.startsWith('memory/girru_'));
+  assert.equal(s.codex.state, 'written');
+  assert.ok(s.codex.line > 0, 'the line of the memory in AGENTS.md');
+  assert.equal(s.antigravity.state, 'written');
+  apps.setCodingAppOn('codex', false);
+  try { s = await state(); assert.equal(s.codex.state, 'off'); } finally { apps.setCodingAppOn('codex', true); }
+  // Someone edits Girru's part of GEMINI.md by hand: Girru never writes over it.
+  writeFileSync(join(folder, 'GEMINI.md'), read('GEMINI.md').replace('npm run deploy', 'npm run ship'));
+  s = await state();
+  assert.equal(s.antigravity.state, 'changed');
+  assert.match(s.antigravity.text, /npm run ship/, 'the file\'s own words, for Use mine');
+  assert.equal(s.codex.state, 'written');
+});
