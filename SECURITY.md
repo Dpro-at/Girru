@@ -63,7 +63,7 @@ Girru implements multiple security layers:
 
 ### 2. Data Protection
 
-- ✅ **Encrypted credentials** - AES-256-GCM encryption
+- ✅ **Encrypted credentials** - AES-256-GCM encryption. Without its key, encryption stops with an error instead of using a temporary key; new data is never written with unauthenticated AES-CBC; a new API key is always encrypted, even if it looks like an encrypted value
 - ✅ **SQLite database** - Local-only, not exposed to network
 - ✅ **File access control** - User-scoped file permissions
 - ✅ **Input validation** - Zod schemas for all API inputs
@@ -156,7 +156,7 @@ Girru implements multiple security layers:
    - Test restore process regularly
 
 3. **Sensitive data**
-   - Credentials encrypted at rest (AES-256-GCM)
+   - Credentials encrypted at rest (AES-256-GCM); keep `ENCRYPTION_KEY` and `MASTER_ENCRYPTION_KEY` (in `secrets.env` in the data folder) with your backups: data encrypted with a lost key cannot be read again
    - User data isolated per user ID
    - Audit logs track all access
 
