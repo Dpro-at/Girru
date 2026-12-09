@@ -21,6 +21,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { dataRootOverride } from './data-root.js';
+import { CARRIED_FILE_NAME, openSecrets, sealedFilePath, sealSecrets, SecretsSealedError, shredFile, writePrivateFileAtomic } from './secrets-sealed.js';
 
 export const SECRETS_FILE_NAME = 'secrets.env';
 
@@ -105,7 +106,12 @@ export interface SecretsReport {
   generated: string[];
   /** Names whose value is shorter than MIN_SECRET_LENGTH (kept, but weak). */
   weak: string[];
+  /** QSL-01 Q3: 'keychain' = sealed with the OS keychain key; 'file' = plain secrets.env (not protected by the keychain). */
+  custody: 'keychain' | 'file';
 }
+
+/** The data keys a backup join may carry (same list as services/backups.ts CARRIED_SECRETS; a test keeps them equal). */
+export const JOIN_CARRIED_SECRETS = ['MASTER_ENCRYPTION_KEY', 'ENCRYPTION_KEY', 'WORKFLOW_SECRET'] as const;
 
 /** `AGENT_PLAYER_DATA_DIR` when set (and no cwd is given), else `<cwd>/.data`. */
 export function defaultDataDir(cwd?: string): string {
@@ -189,6 +195,8 @@ export interface BootstrapOptions {
   specs?: readonly SecretSpec[];
   /** Names-only notices (default console.warn). */
   log?: (message: string) => void;
+  /** QSL-01 Q3: the install root key from the OS keychain (desktop app); absent = plain file mode. */
+  irk?: Buffer | null;
 }
 
 /**
@@ -201,6 +209,13 @@ export function bootstrapSecrets(options: BootstrapOptions = {}): SecretsReport 
   const dataDir = options.dataDir ?? defaultDataDir();
   const log = options.log ?? ((m: string) => console.warn(m));
   const file = secretsFilePath(dataDir);
+
+  const sealedFile = sealedFilePath(dataDir);
+  const sealedExists = fs.existsSync(sealedFile);
+  if (!options.irk && sealedExists) {
+    throw new SecretsBootstrapError(`Girru's secrets are kept with the computer's keychain (${sealedFile}). Start Girru from the desktop app; this start has no keychain access.`);
+  }
+  if (options.irk) return bootstrapSealed({ env, specs, dataDir, log, file, sealedFile, sealedExists, irk: options.irk });
 
   const { text, values } = readSecretsFile(file);
   const sources: Record<string, SecretSource> = {};
@@ -263,5 +278,92 @@ export function bootstrapSecrets(options: BootstrapOptions = {}): SecretsReport 
     log(`[Secrets] ${weak.join(', ')} shorter than ${MIN_SECRET_LENGTH} characters; consider a longer random value.`);
   }
 
-  return { file, sources, generated, weak };
+  return { file, sources, generated, weak, custody: 'file' };
+}
+
+/**
+ * QSL-01 Q3: secrets sealed with the keychain key. A plain secrets.env is moved into the sealed
+ * file (then wiped); keys carried by a backup join are applied; the plain file never comes back.
+ */
+function bootstrapSealed(o: { env: NodeJS.ProcessEnv; specs: readonly SecretSpec[]; dataDir: string; log: (m: string) => void; file: string; sealedFile: string; sealedExists: boolean; irk: Buffer }): SecretsReport {
+  const { env, specs, dataDir, log, file, sealedFile, irk } = o;
+  const plain = readSecretsFile(file);
+  const plainExists = fs.existsSync(file);
+  let values: Map<string, string>;
+  let changed = false;
+  try {
+    values = o.sealedExists ? openSecrets(irk, fs.readFileSync(sealedFile, 'utf8')) : new Map(plain.values);
+  } catch (err) {
+    if (err instanceof SecretsSealedError) throw new SecretsBootstrapError(`Refusing to start: ${err.message}`);
+    throw err;
+  }
+  if (!o.sealedExists && plainExists) changed = true;
+  if (o.sealedExists && plainExists) {
+    // A plain file next to the sealed one: left over from a stop during the move (same values), or
+    // written by an older tool. Only matching values are accepted; anything else is refused.
+    for (const [k, v] of plain.values) {
+      const have = values.get(k);
+      if (have === undefined) values.set(k, v);
+      else if (have !== v) throw new SecretsBootstrapError(`Refusing to start: ${SECRETS_FILE_NAME} and ${path.basename(sealedFile)} disagree on ${k}. Move ${SECRETS_FILE_NAME} out of the data folder to keep the sealed values.`);
+    }
+    changed = true;
+  }
+  const carriedFile = path.join(dataDir, CARRIED_FILE_NAME);
+  if (fs.existsSync(carriedFile)) {
+    const carried = JSON.parse(fs.readFileSync(carriedFile, 'utf8')) as { secrets?: Record<string, unknown> };
+    const next = new Map<string, string>();
+    for (const name of JOIN_CARRIED_SECRETS) {
+      const v = carried?.secrets?.[name];
+      if (typeof v !== 'string' || v.length < 32 || v.length > 512 || !/^[\x21-\x7e]+$/.test(v)) throw new SecretsBootstrapError(`Refusing to start: ${CARRIED_FILE_NAME} is not valid.`);
+      next.set(name, v);
+    }
+    if (o.sealedExists) writePrivateFileAtomic(path.join(dataDir, 'secrets.before-join.sealed'), fs.readFileSync(sealedFile, 'utf8'));
+    for (const [k, v] of next) values.set(k, v);
+    changed = true;
+    log('[Secrets] Applied the keys carried from your other computer.');
+  }
+
+  const sources: Record<string, SecretSource> = {};
+  const generated: string[] = [];
+  const weak: string[] = [];
+  const problems: string[] = [];
+  for (const spec of specs) {
+    const fromEnv = env[spec.name];
+    if (typeof fromEnv === 'string' && fromEnv.trim() !== '') {
+      const problem = checkSecretValue(spec, fromEnv.trim(), 'the environment (.env)');
+      if (problem) problems.push(problem);
+      if (fromEnv.trim().length < MIN_SECRET_LENGTH) weak.push(spec.name);
+      sources[spec.name] = 'env';
+      continue;
+    }
+    const stored = values.get(spec.name);
+    if (typeof stored === 'string' && stored !== '') {
+      const problem = checkSecretValue(spec, stored, path.basename(sealedFile));
+      if (problem) problems.push(problem);
+      if (stored.length < MIN_SECRET_LENGTH) weak.push(spec.name);
+      env[spec.name] = stored;
+      sources[spec.name] = 'file';
+      continue;
+    }
+    const value = generateSecret(spec);
+    values.set(spec.name, value);
+    env[spec.name] = value;
+    sources[spec.name] = 'generated';
+    generated.push(spec.name);
+    changed = true;
+  }
+  if (problems.length > 0) throw new SecretsBootstrapError(`Refusing to start: ${problems.join(' ')}`);
+
+  if (changed) {
+    ensurePrivateDir(dataDir);
+    writePrivateFileAtomic(sealedFile, sealSecrets(irk, values));
+    // Read it back before the plain copy goes: a sealed file that cannot be opened never replaces it.
+    const back = openSecrets(irk, fs.readFileSync(sealedFile, 'utf8'));
+    for (const [k, v] of values) if (back.get(k) !== v) throw new SecretsBootstrapError('Refusing to start: the sealed secrets could not be read back.');
+    if (plainExists) { shredFile(file); log(`[Secrets] Moved ${SECRETS_FILE_NAME} into ${path.basename(sealedFile)} (keychain); the plain file was wiped.`); }
+    if (fs.existsSync(carriedFile)) shredFile(carriedFile);
+    if (generated.length) log(`[Secrets] Generated ${generated.join(', ')} in ${path.basename(sealedFile)} (values not shown).`);
+  }
+  if (weak.length > 0) log(`[Secrets] ${weak.join(', ')} shorter than ${MIN_SECRET_LENGTH} characters; consider a longer random value.`);
+  return { file: sealedFile, sources, generated, weak, custody: 'keychain' };
 }

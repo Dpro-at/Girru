@@ -37,6 +37,7 @@ import { createGzip, createGunzip } from 'node:zlib';
 import { pipeline } from 'node:stream/promises';
 import Database from 'better-sqlite3';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { CARRIED_FILE_NAME, SEALED_FILE_NAME } from '../config/secrets-sealed.js';
 import { dataRoot, dataPathOr, mainDatabasePath, realish, defaultBackupsFolder, backupsFolder, setSavedBackupsFolder } from '../config/data-root.js';
 import { storeP9Enabled } from './store-p9.js';
 import { LEDGER_FILE, LEDGER_KEY_FILE, REPLAY_MARKER, mergeLedgerAfterRestore, readLedger } from '../memory/forget-ledger.js';
@@ -66,11 +67,11 @@ export const SYNC_STATE_FILE = 'backup-sync-state.json';
 export const JOIN_FILE = 'sync-join-pending.json';
 /** The data keys a computer hands to the owner's new computer; the sign-in secret (JWT_SECRET) stays per computer. */
 export const CARRIED_SECRETS = ['MASTER_ENCRYPTION_KEY', 'ENCRYPTION_KEY', 'WORKFLOW_SECRET'] as const;
-const SKIP_TOP = new Set(['backups', 'logs', 'tmp', 'run', 'home', 'browser', 'python', 'node_modules', STATE_FILE, RESTORE_MARKER, KEY_FILE, SYNC_STATE_FILE, JOIN_FILE, 'secrets.before-join.env', LEDGER_KEY_FILE, REPLAY_MARKER]);
+const SKIP_TOP = new Set(['backups', 'logs', 'tmp', 'run', 'home', 'browser', 'python', 'node_modules', STATE_FILE, RESTORE_MARKER, KEY_FILE, SYNC_STATE_FILE, JOIN_FILE, 'secrets.before-join.env', CARRIED_FILE_NAME, 'secrets.before-join.sealed', LEDGER_KEY_FILE, REPLAY_MARKER]);
 /** The SQLite stores Girru itself writes (relative to the data root). Every other file, uploads included, is copied byte for byte. */
 const STORES = ['audit/audit.db', 'encryption/keys.db', 'encryption/credentials.db', 'multi-agent/orchestrator.db', 'webhooks/webhooks.db', 'memory/memory.db'];
 /** Saved, but a restore leaves the current ones (configuration and identity). */
-const KEEP_ON_RESTORE = new Set(['secrets.env', 'instance.json', '.env', LEDGER_FILE]);
+const KEEP_ON_RESTORE = new Set(['secrets.env', SEALED_FILE_NAME, CARRIED_FILE_NAME, 'secrets.before-join.sealed', 'instance.json', '.env', LEDGER_FILE]);
 const CLOUD = /(Library\/Mobile Documents|iCloud|Dropbox|Google Drive|OneDrive|CloudStorage|Box Sync)/i;
 
 type Root = 'data' | 'database' | 'memory' | 'uploads' | 'config';
@@ -676,6 +677,12 @@ function settleJoin(done: { id: string; ok: boolean } | null): void {
       const v = carried.secrets[name];
       if (typeof v !== 'string' || v.length < 32 || v.length > 512 || !/^[\x21-\x7e]+$/.test(v)) return;
       values.set(name, v);
+    }
+    // QSL-01 Q3: with keychain-sealed secrets the keys wait in their own private file; the next
+    // start (config/secrets-bootstrap.ts) seals them in and wipes that file.
+    if (fs.existsSync(path.join(dataRoot(), SEALED_FILE_NAME))) {
+      fs.writeFileSync(path.join(dataRoot(), CARRIED_FILE_NAME), JSON.stringify({ secrets: Object.fromEntries(values) }), { mode: 0o600 });
+      return;
     }
     const target = path.join(dataRoot(), 'secrets.env');
     let text = '';

@@ -74,7 +74,7 @@ function redactor(secrets) {
  * cwd, env (from backendEnv), secrets (values to redact), onLog(line), onExit({ code, signal }) after ready,
  * spawn (tests), readyTimeoutMs (longest silence while starting), readyMaxMs (longest start in total).
  */
-function startBackend({ node, args, cwd, env, secrets = [], onLog = () => {}, onExit = () => {}, spawn = nodeSpawn, readyTimeoutMs = READY_QUIET_MS, readyMaxMs = READY_MAX_MS, signal, deviceCustody, appUpdate, memoryOwnerFactory, memoryControlBootstrap }) {
+function startBackend({ node, args, cwd, env, secrets = [], onLog = () => {}, onExit = () => {}, spawn = nodeSpawn, readyTimeoutMs = READY_QUIET_MS, readyMaxMs = READY_MAX_MS, signal, deviceCustody, appUpdate, memoryOwnerFactory, memoryControlBootstrap, secretsKey }) {
   const redact = redactor([env.AGENT_PLAYER_LAUNCH_TOKEN, ...secrets]);
   const tail = [];
   let progress = () => {};
@@ -97,6 +97,16 @@ function startBackend({ node, args, cwd, env, secrets = [], onLog = () => {}, on
     });
     stream.on('end', () => { if (rest) log(rest); rest = ''; });
   }
+  // QSL-01 Q3: the backend asks once, at start, for the keychain key of its root secrets.
+  let secretsKeyAsked=false;
+  child.on('message',async message=>{
+    if(!message||message.type!=='secrets-key-request'||secretsKeyAsked)return;
+    secretsKeyAsked=true;
+    let key=null;
+    try{key=secretsKey?await secretsKey():null;}catch(error){onLog(`[Secrets] keychain key unavailable (${/^secrets_[a-z_]+$/.test(error?.message??'')?error.message:'secrets_custody_refused'})`);}
+    if(child.connected)child.send({type:'secrets-key-response',key:key?key.toString('base64'):null});
+    key?.fill(0);
+  });
   let custodyPending=0,custodyLastId=0;
   // APP-UPDATE-CHAT-01: an agent asks the app about its own update. Two operations only; the app decides the rest.
   let updateLastId=0,updatePending=false;

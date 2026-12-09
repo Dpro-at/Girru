@@ -18,6 +18,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config as loadDotenv } from 'dotenv';
 import { bootstrapSecrets, SecretsBootstrapError } from './secrets-bootstrap.js';
+import { requestKeychainKey } from './secrets-keychain.js';
 import { checkIsolatedServerEnv, ISOLATED_ENV } from './isolation.js';
 import { checkIsolatedTree } from './isolated-tree.js';
 import { existsSync } from 'node:fs';
@@ -52,8 +53,11 @@ if (existsSync(path.join(dataRoot(), RESTORE_MARKER))) {
   }
 }
 
+// QSL-01 Q3: the desktop app hands the keychain key over its private IPC channel (never env or a file).
+const irk = await requestKeychainKey();
 try {
-  bootstrapSecrets();
+  const report = bootstrapSecrets({ irk });
+  if (process.env.GIRRU_SECRETS_CUSTODY === 'desktop' && report.custody === 'file') console.warn('[Secrets] secrets.env is not protected by the keychain on this computer.');
 } catch (err) {
   if (err instanceof SecretsBootstrapError) {
     console.error(`FATAL: ${err.message}`);
