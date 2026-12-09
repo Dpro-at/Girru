@@ -10,6 +10,7 @@ import {assertNoDefaultMemoryAccess} from '../encryption/execution-context.js';
  *                or handoff notes (handoff_write), for the project whose folder the
  *                CLI runs in; nothing for a folder Girru does not know
  */
+import { memUnifyEnabled, writeClaudeMemories } from './app-memory.js';
 import { isOutsideProject, outsideProjectIds } from '../project-trust.js';
 import { designBlock, getDesign } from '../project-design.js';
 import fs from 'node:fs';
@@ -296,7 +297,16 @@ async function writeSectionIfChanged(ownerId: string, p: Project & { folder: str
   if (w.pendingHash === h && w.attempts >= MAX_WRITE_ATTEMPTS) return;
   try {
     await assertManagedProjectionAllowed(p);
-    const r = await journaledWrite(ownerId, p.id, h, () => applyFiles(p.id, brief, p.folder, current.gitExclude, null, extras),
+    const r = await journaledWrite(ownerId, p.id, h, () => {
+      const written = applyFiles(p.id, brief, p.folder, current.gitExclude, null, extras);
+      // MEM-UNIFY-01: Claude Code gets every memory as its own memory file, in the same round.
+      if (memUnifyEnabled() && extras) {
+        const c = writeClaudeMemories(p.folder, brief.memories, where().home);
+        if (c.problem) throw new ManagedFileError(c.problem, 409, 'conflict');
+        return { ...written, changes: written.changes + c.written + c.removed };
+      }
+      return written;
+    },
       async () => { await patchFolder(ownerId, p.id, { briefHash: h, written: true }); });
     if (r.changes) { out.written += r.changes; await audit(ownerId, 'files-synced', { projectId: p.id, note: `${r.changes} file(s)` }); }
   } catch (err) {
@@ -428,7 +438,7 @@ export async function extrasOf(projectId: string): Promise<SectionExtras | undef
 
 /** What the files are written from: the brief, plus (P2) the rules and the task pointer. */
 export function sectionHash(brief: Parameters<typeof briefHash>[0], extras: SectionExtras | undefined): string {
-  return extras ? createHash('sha256').update(JSON.stringify([briefHash(brief), extras])).digest('hex') : briefHash(brief);
+  return extras ? createHash('sha256').update(JSON.stringify([briefHash(brief), extras, memUnifyEnabled() ? 'unify-1' : 0])).digest('hex') : briefHash(brief);
 }
 
 async function sectionInputs(projectId: string): Promise<{ ownerId: string; project: Project; brief: Awaited<ReturnType<typeof projectBrief>> | null; extras: SectionExtras; gitExclude: boolean }> {

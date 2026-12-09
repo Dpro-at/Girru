@@ -28,6 +28,7 @@ import { chunkMarkdown } from '../import/pipeline.js';
 import { learn } from '../learning.js';
 import { storeP6Enabled } from '../../services/store-p6.js';
 import { projectDrawer, withoutFactMarks } from './brief.js';
+import { GIRRU_FILE_PREFIX, writtenByGirru } from './app-memory.js';
 import { claudeProjectDir, type BridgeClient } from './clients.js';
 import { outsideManaged, MAX_MANAGED_FILE_BYTES } from './managed-files.js';
 import { audit, markChunk, seenChunks } from './store.js';
@@ -48,14 +49,15 @@ export function backflowSources(folder: string, home = os.homedir()): BackflowSo
   const list: BackflowSource[] = [
     at('claude-code', 'CLAUDE.md', true), at('claude-code', 'CLAUDE.local.md'), at('claude-code', path.join('.claude', 'CLAUDE.md')),
     ...mdIn(path.join(folder, '.claude', 'rules')).map((file) => ({ client: 'claude-code' as const, file, outsideOnly: false })),
-    ...mdIn(path.join(claudeProjectDir(folder, home), 'memory')).map((file) => ({ client: 'claude-code' as const, file, outsideOnly: false })),
+    // MEM-UNIFY-01 loop guard: MEMORY.md is read outside Girru's part; Girru's own memory files are skipped below.
+    ...mdIn(path.join(claudeProjectDir(folder, home), 'memory')).map((file) => ({ client: 'claude-code' as const, file, outsideOnly: path.basename(file) === 'MEMORY.md' })),
     at('codex', 'AGENTS.md', true), at('codex', 'AGENTS.override.md'),
     at('gemini-cli', 'GEMINI.md', true),
     at('antigravity', path.join('.agents', 'AGENTS.md')), at('antigravity', path.join('.agents', 'GEMINI.md')),
     ...mdIn(path.join(folder, '.agents', 'rules')).map((file) => ({ client: 'antigravity' as const, file, outsideOnly: false })),
     ...mdIn(path.join(folder, '.agent', 'rules')).map((file) => ({ client: 'antigravity' as const, file, outsideOnly: false })),
   ];
-  return list.filter((s) => { try { const st = fs.lstatSync(s.file); return st.isFile() && !st.isSymbolicLink() && st.size <= MAX_MANAGED_FILE_BYTES; } catch { return false; } });
+  return list.filter((s) => { try { const st = fs.lstatSync(s.file); return st.isFile() && !st.isSymbolicLink() && st.size <= MAX_MANAGED_FILE_BYTES && !(path.basename(s.file).startsWith(GIRRU_FILE_PREFIX) && writtenByGirru(fs.readFileSync(s.file, 'utf8'))); } catch { return false; } });
 }
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');

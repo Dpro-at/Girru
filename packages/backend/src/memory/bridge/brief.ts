@@ -25,10 +25,14 @@ import { projectKeyOf } from '../project-keys.js';
 import { graphClusters } from '../graph/clusters.js';
 import { storeP7Enabled } from '../../services/store-p7.js';
 import { selectedMemoryExecution } from '../encryption/execution-context.js';
+import { memUnifyEnabled } from './app-memory-switch.js';
 
 export const MAX_PINNED = 40;
 const MAX_FACT_CHARS = 400;
 const MAX_HANDOFF_ITEM = 300;
+/** MEM-UNIFY-01 bounds: memories per project and characters per memory written to the apps. */
+const MAX_UNIFIED = 2000;
+const MAX_UNIFIED_CHARS = 20_000;
 
 /** An owner-pinned fact of the project's scope ('company', 'department:<id>', 'project:<slug>'). */
 export interface PinnedFact { id: string; scope: string; content: string }
@@ -36,7 +40,7 @@ export interface ApprovedMemory { id: string; type: string; importance: number; 
 export interface BriefHandoff { from: string; createdAt: string; done: string[]; left: string[]; next: string[]; questions: string[]; blockers?: string[]; files?: string[]; format?: number; exact?: string[]; exactHash?: string | null; exactOk?: boolean }
 /** P7 (A3, M6): one line of the topic index. `key` is what memory_search finds the details by. */
 export interface BriefTopic { key: string; kind: 'topic' | 'cluster'; label: string }
-export interface ProjectBrief { projectId: string; name: string; slug: string; facts: PinnedFact[]; memories: ApprovedMemory[]; handoff: BriefHandoff | null; topics?: BriefTopic[] }
+export interface ProjectBrief { projectId: string; name: string; slug: string; facts: PinnedFact[]; memories: ApprovedMemory[]; handoff: BriefHandoff | null; topics?: BriefTopic[]; /** MEM-UNIFY-01: the app reads the memories from its own memory files (Claude Code), not from this section. */ memoriesInOwnFiles?: boolean }
 
 /** Secrets removed, one line, bounded. */
 export function clean(text: string, max = MAX_FACT_CHARS): string {
@@ -70,7 +74,9 @@ export async function bridgeDrawers(ownerId: string, project: Pick<Project, 'id'
 }
 
 /** The project's approved memories, most important first, newest first on a tie. */
-export async function approvedMemories(ownerId: string, project: Pick<Project, 'id' | 'slug'>, limit = MAX_PINNED): Promise<ApprovedMemory[]> {
+export async function approvedMemories(ownerId: string, project: Pick<Project, 'id' | 'slug'>, limit = memUnifyEnabled() ? MAX_UNIFIED : MAX_PINNED): Promise<ApprovedMemory[]> {
+  // MEM-UNIFY-01: every memory, in full, goes to the coding apps (a bound only against a runaway drawer).
+  const max = memUnifyEnabled() ? MAX_UNIFIED_CHARS : MAX_FACT_CHARS;
   const drawers = await bridgeDrawers(ownerId, project);
   if (drawers.length === 0) return [];
   const rows = await getMemoryStorage().getByDrawers(ownerId, drawers);
@@ -78,7 +84,7 @@ export async function approvedMemories(ownerId: string, project: Pick<Project, '
     .map((m) => ({ m, at: new Date(m.createdAt as any).getTime() || 0, imp: Number(m.importance ?? 5) }))
     .sort((a, b) => b.imp - a.imp || b.at - a.at)
     .slice(0, limit)
-    .map(({ m, imp }) => ({ id: m.id, type: String(m.type), importance: imp, content: clean(m.content), drawer: m.drawer ? drawerId(m.drawer) : undefined }))
+    .map(({ m, imp }) => ({ id: m.id, type: String(m.type), importance: imp, content: clean(m.content, max), drawer: m.drawer ? drawerId(m.drawer) : undefined }))
     .filter((f) => f.content);
   const versions = await latestVersions(ownerId, picked.map((m) => m.id));
   return picked.map((m) => ({ ...m, version: versions.get(m.id) ?? null }));
@@ -261,7 +267,8 @@ export function briefMarkdown(b: ProjectBrief): string {
     ...(b.facts.length ? b.facts.map((f) => `- ${f.content} ${pinnedMark(f)}`) : ['- (none pinned yet)']),
     '',
     '### Approved project memory',
-    ...(b.memories.length ? b.memories.map((f) => `- ${f.content} ${memoryMark(f)}`) : ['- (none approved yet)']),
+    ...(b.memoriesInOwnFiles ? ['- In your memory files (MEMORY.md, the `girru_*.md` files), written by Girru.']
+      : b.memories.length ? b.memories.map((f) => `- ${f.content} ${memoryMark(f)}`) : ['- (none approved yet)']),
   ];
   if (b.topics) {
     lines.push('', '### Working with tasks and handoffs', ...WORK_GUIDE.map((r) => `- ${r}`));

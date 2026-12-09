@@ -1,4 +1,5 @@
 import { discoveryFs, isolatedReadRegularFile } from '../services/discovery-fs.js';
+import { writtenByGirru } from '../memory/bridge/app-memory.js';
 import { outsideFile } from '../memory/project-trust.js';
 import { projectKeyOf } from '../memory/project-keys.js';
 import { isLibraryPath, libraryDirName } from '../memory/import/library-folders.js';
@@ -196,6 +197,8 @@ async function claudeMemoryFiles(home: string, roots: Map<string, ProjectRoot>):
     for (const f of files.slice(0, 500)) {
       const file = path.join(mem, f);
       const t = await readText(file, MAX_MEMORY_FILE); if (!t) continue;
+      // MEM-UNIFY-01 loop guard: a memory file Girru wrote is Girru's own memory, never a new find.
+      if (writtenByGirru(t.text)) continue;
       const p = parseMemoryFile(t.text);
       out.push({ id: itemId('memory', path.relative(home, file)), kind: 'memory', name: (p.name ?? f.replace(/\.md$/, '')).slice(0, 120), from: `Claude Code memory · ${p.type}`, root, file, hash: sha(t.text), updatedAt: t.mtime, memory: { type: p.type, description: p.description, body: p.body } });
     }

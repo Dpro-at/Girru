@@ -1,0 +1,116 @@
+// MEM-UNIFY-01: every Girru memory, in full, in each coding app's own memory (GIRRU_MEM_UNIFY=1).
+//  - Codex: Girru's part of AGENTS.md; Antigravity: Girru's part of GEMINI.md (the whole section, no pointer);
+//  - Claude Code: one memory file per memory in its auto memory folder + Girru's part of MEMORY.md;
+//    CLAUDE.md does not list the memories again;
+//  - loop guard: Girru's own memory files are never read back (back-flow, discovery);
+//  - the owner's own files and text are kept.
+// Run: node --import tsx --test test/mem-unify.test.mjs
+// Throwaway DB + HOME, random test-only secrets, no network.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
+
+import { clearEnv } from './helpers/switches.mjs';
+const backendDir = process.cwd();
+const dir = realpathSync(mkdtempSync(join(tmpdir(), 'ap-mem-unify-')));
+mkdirSync(join(dir, '.data'), { recursive: true });
+process.chdir(dir);
+process.env.HOME = dir;
+process.env.AGENT_PLAYER_CONFIG_DIR = join(dir, 'cli-config');
+process.env.DATABASE_PATH = join(dir, '.data', 'agent-player.db');
+process.env.JWT_SECRET = randomBytes(64).toString('hex'); // throwaway, test only
+process.env.ENCRYPTION_KEY = randomBytes(32).toString('hex'); // throwaway, test only
+process.env.NODE_ENV = 'test';
+process.env.MEMORY_EMBEDDINGS = 'hash';
+process.env.MEMORY_GRAPH_MODEL = 'off';
+for (const k of ['GIRRU_STORE_P2', 'GIRRU_STORE_PILOT', 'AGENT_PLAYER_DATA_DIR']) clearEnv(k);
+process.env.GIRRU_MEM_UNIFY = '1';
+globalThis.fetch = async (url) => { throw new Error(`unexpected network call in test: ${url}`); };
+const quiet = () => {};
+console.log = quiet; console.info = quiet; console.warn = quiet;
+
+const { getDatabase } = await import(join(backendDir, 'src/db/database.ts'));
+const { projectKeyOf } = await import(join(backendDir, 'src/memory/project-keys.ts'));
+const db = getDatabase();
+await db.initialize();
+const OWNER = 'mu-owner';
+db.prepare(`INSERT INTO users (id, email, username, password_hash, role, status, email_verified) VALUES (?, ?, ?, 'x', 'owner', 'active', 1)`).run(OWNER, `${OWNER}@example.test`, OWNER);
+const { createProject } = await import(join(backendDir, 'src/repositories/chat-conversations.ts'));
+const { setBridgeEnv, filesPreview, filesApply, syncOwner } = await import(join(backendDir, 'src/memory/bridge/service.ts'));
+const { newMemory, saveVersioned } = await import(join(backendDir, 'src/memory/learning.ts'));
+const { claudeProjectDir } = await import(join(backendDir, 'src/memory/bridge/clients.ts'));
+const { backflowSources } = await import(join(backendDir, 'src/memory/bridge/backflow.ts'));
+const { writeClaudeMemories, writtenByGirru, CODING_APPS } = await import(join(backendDir, 'src/memory/bridge/app-memory.ts'));
+setBridgeEnv({ home: dir, env: {} });
+
+const folder = join(dir, 'site');
+mkdirSync(folder, { recursive: true });
+const project = await createProject(OWNER, { name: 'Site', folder });
+const LONG = `The Site project keeps its colour tokens in src/tokens.css. ${'Every page reads them; never hard-code a colour. '.repeat(12)}End of the long memory.`;
+await saveVersioned(newMemory(OWNER, { kind: 'project', key: projectKeyOf(project) }, { type: 'fact', importance: 8, content: LONG }, {}), 'test', 'test');
+await saveVersioned(newMemory(OWNER, { kind: 'project', key: projectKeyOf(project) }, { type: 'fact', importance: 6, content: 'The Site deploys with npm run deploy.' }, {}), 'test', 'test');
+const memDir = join(claudeProjectDir(folder, dir), 'memory');
+mkdirSync(memDir, { recursive: true });
+const OWNER_INDEX = '- [My own note](mine.md) — kept by me\n';
+writeFileSync(join(memDir, 'MEMORY.md'), OWNER_INDEX);
+writeFileSync(join(memDir, 'mine.md'), '---\nname: mine\ndescription: x\nmetadata:\n  type: user\n---\n\nMy own Claude memory.\n');
+const read = (n) => readFileSync(join(folder, n), 'utf8');
+const p2 = async (fn) => { process.env.GIRRU_STORE_P2 = '1'; try { return await fn(); } finally { process.env.GIRRU_STORE_P2 = '0'; } };
+
+test('the app list is open and names the three apps', () => {
+  assert.deepEqual(CODING_APPS.map((a) => a.id), ['claude-code', 'codex', 'antigravity']);
+});
+
+test('every memory, in full, goes to all three apps at once, each in its own way', async () => {
+  await p2(async () => {
+    const pv = await filesPreview(OWNER, project.id);
+    await filesApply(OWNER, project.id, { previewHash: pv.previewHash, confirm: true });
+    db.prepare("UPDATE memory_bridge_folders SET brief_hash = 'stale' WHERE project_id = ?").run(project.id);
+    await syncOwner(OWNER);
+  });
+  const agents = read('AGENTS.md'), gemini = read('GEMINI.md'), claude = read('CLAUDE.md');
+  assert.ok(agents.includes('End of the long memory.'), 'Codex: the long memory is not cut');
+  assert.match(agents, /npm run deploy/);
+  assert.ok(gemini.includes('End of the long memory.'), 'Antigravity: the whole section, not a pointer');
+  assert.doesNotMatch(gemini, /@\.\/AGENTS\.md/);
+  assert.doesNotMatch(claude, /npm run deploy/, 'Claude Code reads the memories from its own files, not twice');
+  assert.match(claude, /In your memory files/);
+  const files = readdirSync(memDir).filter((n) => n.startsWith('girru_'));
+  assert.equal(files.length, 2);
+  const texts = files.map((n) => readFileSync(join(memDir, n), 'utf8'));
+  assert.ok(texts.every(writtenByGirru), 'each file carries origin: girru');
+  assert.ok(texts.some((t) => t.includes('End of the long memory.')));
+  const index = readFileSync(join(memDir, 'MEMORY.md'), 'utf8');
+  assert.ok(index.startsWith(OWNER_INDEX), "the owner's own index lines are kept");
+  assert.equal((index.match(/<!-- girru:start/g) ?? []).length, 1);
+  for (const n of files) assert.ok(index.includes(`(${n})`));
+  assert.equal(readFileSync(join(memDir, 'mine.md'), 'utf8').includes('My own Claude memory.'), true);
+});
+
+test('loop guard: back-flow never reads Girru\'s own memory files back', () => {
+  const sources = backflowSources(folder, dir).map((s) => s.file);
+  assert.ok(sources.some((f) => f.endsWith('mine.md')), "the owner's own memory file is read");
+  assert.ok(!sources.some((f) => /girru_/.test(f)), "Girru's files are skipped");
+  const idx = backflowSources(folder, dir).find((s) => s.file.endsWith('MEMORY.md'));
+  assert.equal(idx.outsideOnly, true, 'MEMORY.md is read outside Girru\'s part only');
+});
+
+test('a memory that is gone leaves; a file Girru did not write is never touched', () => {
+  writeFileSync(join(memDir, 'girru_owner-made.md'), 'Not written by Girru.\n');
+  const r = writeClaudeMemories(folder, [{ id: 'only-one', type: 'fact', importance: 5, content: 'Only this memory stays.' }], dir);
+  assert.equal(r.problem, null);
+  const left = readdirSync(memDir).filter((n) => n.startsWith('girru_')).sort();
+  assert.deepEqual(left, ['girru_only-one.md', 'girru_owner-made.md']);
+  assert.ok(existsSync(join(memDir, 'mine.md')));
+});
+
+test('switch off: the earlier layout (pointers) comes back and no memory files are written', async () => {
+  process.env.GIRRU_MEM_UNIFY = '0';
+  try {
+    await p2(async () => { db.prepare("UPDATE memory_bridge_folders SET brief_hash = 'stale' WHERE project_id = ?").run(project.id); await syncOwner(OWNER); });
+    assert.match(read('GEMINI.md'), /@\.\/AGENTS\.md/);
+  } finally { process.env.GIRRU_MEM_UNIFY = '1'; }
+});

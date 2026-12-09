@@ -27,6 +27,7 @@ import { assertProjectFilesOnly, briefMarkdown, ProjectFilesScopeError, type Pro
 import { SERVER_NAME } from './clients.js';
 import { safeWriteFile, SafeFileError } from '../../services/safe-file.js';
 import { storeP7Enabled } from '../../services/store-p7.js';
+import { memUnifyEnabled } from './app-memory-switch.js';
 
 export const MARK_START = '<!-- dpro-memory:start — managed by Dpro: the text between these two markers is replaced on every sync; write your own notes outside them -->';
 export const MARK_END = '<!-- dpro-memory:end -->';
@@ -126,6 +127,19 @@ export function replaceManaged(text: string, block: string, marks: Marks = MEMOR
 export function outsideManaged(text: string): string {
   const out = withoutSections(text, ALL_GIRRU_MARKS);
   return out === 'broken' ? text : out.text;
+}
+
+/**
+ * What Girru writes into one managed file. MEM-UNIFY-01 (on): each app gets
+ * the whole section in its own file: Codex AGENTS.md, Antigravity GEMINI.md,
+ * and Claude Code CLAUDE.md with the memories in its own memory files
+ * (app-memory.ts), so it never reads them twice. Off: AGENTS.md plus pointers.
+ */
+export function blockFor(name: ManagedName, canonical: string, brief: ProjectBrief | null, extras?: SectionExtras): string {
+  if (name === 'AGENTS.md') return canonical;
+  if (!memUnifyEnabled() || !extras) return adapterBlock(name);
+  if (name === 'GEMINI.md') return canonical;
+  return unifiedBlock(brief ? { ...brief, memoriesInOwnFiles: true } : null, extras);
 }
 
 export function adapterBlock(name: ManagedName): string {
@@ -238,7 +252,7 @@ function plan(brief: ProjectBrief | null, folderRaw: string | null, gitExclude: 
       throw err;
     }
   }
-  const files: Planned[] = MANAGED_FILES.map((name) => planFile(folder, name, name === 'AGENTS.md' ? canonical : adapterBlock(name),
+  const files: Planned[] = MANAGED_FILES.map((name) => planFile(folder, name, blockFor(name, canonical, brief, extras),
     extras ? GIRRU_MARKS : MEMORY_MARKS, extras ? P2_LEGACY : PRE_P2_LEGACY));
   if (gitExclude) {
     const g = planGitExclude(folder, files.filter((f) => f.action === 'create').map((f) => f.relative));
@@ -267,7 +281,7 @@ export interface ManagedPart { folder: string; marks: Marks; girru: string; curr
 export function managedPart(brief: ProjectBrief, folderRaw: string | null, name: ManagedName, extras?: SectionExtras): ManagedPart {
   const folder = checkFolder(folderRaw);
   const marks = extras ? GIRRU_MARKS : MEMORY_MARKS;
-  const girru = (name === 'AGENTS.md' ? (extras ? unifiedBlock(brief, extras) : briefMarkdown(brief)) : adapterBlock(name)).trim();
+  const girru = blockFor(name, extras ? unifiedBlock(brief, extras) : briefMarkdown(brief), brief, extras).trim();
   const cur = readExisting(folder, name);
   if (cur.problem) return { folder, marks, girru, current: null, whole: null, problem: `${name} ${cur.problem}` };
   const split = cur.text === null ? null : splitManaged(cur.text, marks);
