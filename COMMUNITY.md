@@ -2,7 +2,7 @@
 
 Everything you can add from the Store inside Girru: apps, MCP servers, skills, specialties, setups and avatars. Each item lives in [Girru Store](https://github.com/Dpro-at/girru-store).
 
-**7 apps · 0 MCP servers · 53 skills · 122 specialties · 3 setups · 1 avatar** from the Girru team, and a growing list from the community.
+**7 apps · 1 MCP server · 53 skills · 122 specialties · 3 setups · 1 avatar** from the Girru team, and a growing list from the community.
 
 ## From the community
 
@@ -41,6 +41,12 @@ We review and merge pull requests every Saturday.
 | [Marketing](https://github.com/Dpro-at/girru-store/tree/main/apps/seo) | Connect SEO Agent reports and approved social publishing. |
 | [Security](https://github.com/Dpro-at/girru-store/tree/main/apps/waf-security) | Watch the security of the servers and sites you own — scans, findings and a server overview. |
 | [Terminal](https://github.com/Dpro-at/girru-store/tree/main/apps/terminal) | Your shell next to your agents. |
+
+### MCP servers (1)
+
+| Item | What it does |
+|---|---|
+| [SEO Agent](https://github.com/Dpro-at/girru-store/tree/main/mcp/seo-agent) | SEO Agent tools for any agent: sites, keywords, competitors, content briefs and SEO checks. |
 
 ### Setups (3)
 
