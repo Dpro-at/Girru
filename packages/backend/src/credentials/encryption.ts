@@ -8,6 +8,15 @@
 import crypto from 'crypto';
 import type { IEncryptionService } from './types.js';
 import { parseHexKey32 } from '../encryption/key-errors.js';
+import { atRestGq1On, isGq1, openAtRest, sealAtRest } from '../security/qsl/at-rest.js';
+
+/** QSL-01 Q4: a gq1 value keeps the whole record in `encrypted`; iv and tag hold this marker. */
+export const GQ1_MARKER = 'gq1';
+/** Where a stored value belongs: a gq1 value opens only in the same place. */
+export interface ValuePlace { purpose: string; context: string[] }
+/** A saved credential's value, bound to its id. */
+export const credentialPlace = (id: string): ValuePlace => ({ purpose: 'credentials.value', context: [id] });
+export const isGq1Stored = (iv: string, authTag: string) => iv === GQ1_MARKER && authTag === GQ1_MARKER;
 
 const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 16;  // 128 bits
@@ -28,11 +37,13 @@ export class EncryptionService implements IEncryptionService {
   /**
    * Encrypt plaintext using AES-256-GCM
    */
-  async encrypt(plaintext: string): Promise<{
+  async encrypt(plaintext: string, place?: ValuePlace): Promise<{
     encrypted: string;
     iv: string;
     authTag: string;
   }> {
+    // Callers that name the value's place get gq1 when the owner turned it on (off by default).
+    if (place && atRestGq1On()) return { encrypted: sealAtRest(plaintext, place.purpose, place.context), iv: GQ1_MARKER, authTag: GQ1_MARKER };
     try {
       // Generate random IV
       const iv = crypto.randomBytes(IV_LENGTH);
@@ -61,7 +72,12 @@ export class EncryptionService implements IEncryptionService {
   /**
    * Decrypt ciphertext using AES-256-GCM
    */
-  async decrypt(encrypted: string, iv: string, authTag: string): Promise<string> {
+  async decrypt(encrypted: string, iv: string, authTag: string, place?: ValuePlace): Promise<string> {
+    if (isGq1Stored(iv, authTag)) {
+      if (!place || !isGq1(encrypted)) throw new Error('Decryption failed - data may be corrupted or tampered with');
+      try { return openAtRest(encrypted, place.purpose, place.context); }
+      catch { throw new Error('Decryption failed - data may be corrupted or tampered with'); }
+    }
     try {
       // Create decipher
       const decipher = crypto.createDecipheriv(

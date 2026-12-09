@@ -6,6 +6,7 @@ import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'girru-team-control-'));
 process.env.HOME = root; process.env.AGENT_PLAYER_DATA_DIR = root; process.env.DATABASE_PATH = path.join(root, 'test.db'); process.env.AGENT_PLAYER_DB = 'sqlite';
+process.env.ENCRYPTION_KEY ||= (await import('node:crypto')).randomBytes(32).toString('hex'); process.env.MASTER_ENCRYPTION_KEY ||= (await import('node:crypto')).randomBytes(32).toString('base64'); // throwaway, test only (keys fail closed since QSL-01 Q0)
 const fetchBefore = globalThis.fetch; globalThis.fetch = async () => { throw Error('External network forbidden in team control test'); };
 const { getDatabase, closeDatabase } = await import('../src/db/database.ts'); const db = getDatabase({ path: process.env.DATABASE_PATH }); await db.initialize();
 const { getCredentialStorage } = await import('../src/credentials/storage.ts'); await getCredentialStorage().initialize();

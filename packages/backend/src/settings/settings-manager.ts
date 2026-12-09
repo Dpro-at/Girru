@@ -21,7 +21,7 @@
 
 import type { AgentSettings } from './types.js';
 import { DEFAULT_SETTINGS } from './types.js';
-import { encrypt, decrypt, maskApiKey, isEncrypted } from './encryption.js';
+import { encrypt, decrypt, maskApiKey, isEncrypted, settingsKeyPlace } from './encryption.js';
 import { isMaskedSecret } from '../credentials/secret-mask.js';
 import { dbDriver } from '../db/pg/config.js';
 import { lockName, one, run, sql, sqliteSync, type Step } from '../repositories/sql-steps.js';
@@ -67,7 +67,7 @@ function parseSettings(row: { value: string } | undefined): AgentSettings {
       const block = settings[provider];
       if (!block?.apiKey || !isEncrypted(block.apiKey)) continue;
       try {
-        block.apiKey = decrypt(block.apiKey);
+        block.apiKey = decrypt(block.apiKey, settingsKeyPlace(provider));
       } catch {
         console.warn(`[Settings] ⚠️ Could not decrypt the ${provider === 'claude' ? 'Claude' : 'OpenAI'} API key; it is kept as stored. Enter it again in Settings to replace it.`);
         unreadable[provider] = block.apiKey;
@@ -123,7 +123,7 @@ function mergeSettings(current: AgentSettings, settings: Partial<AgentSettings>)
   // then nothing is written.
   for (const provider of PROVIDERS) {
     const block = (updated as any)[provider];
-    if (block?.apiKey && !keptAsStored.has(provider)) block.apiKey = encrypt(block.apiKey);
+    if (block?.apiKey && !keptAsStored.has(provider)) block.apiKey = encrypt(block.apiKey, settingsKeyPlace(provider));
   }
   return updated;
 }

@@ -7,6 +7,12 @@
 import crypto from 'node:crypto';
 import { maskSecret, SECRET_PLACEHOLDER } from '../credentials/secret-mask.js';
 import { parseHexKey32 } from '../encryption/key-errors.js';
+import { atRestGq1On, isGq1, openAtRest, sealAtRest, type AtRestContext } from '../security/qsl/at-rest.js';
+
+/** Where a value belongs (QSL-01 Q4): a gq1 value opens only in the same place. */
+export interface SecretPlace { purpose: string; context: AtRestContext }
+/** Settings API keys: one place per provider. */
+export const settingsKeyPlace = (provider: string): SecretPlace => ({ purpose: 'settings.api-key', context: [provider] });
 
 const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 16; // kept at 16 bytes: values stored by earlier versions use it
@@ -25,7 +31,9 @@ function getMasterKey(): Buffer {
 /**
  * Encrypt sensitive data (API keys)
  */
-export function encrypt(plaintext: string): string {
+export function encrypt(plaintext: string, place?: SecretPlace): string {
+  // QSL-01 Q4: gq1 (bound to its place) when the owner turned it on; otherwise the older format.
+  if (place && atRestGq1On()) return sealAtRest(plaintext, place.purpose, place.context);
   const iv = crypto.randomBytes(IV_LENGTH);
   const cipher = crypto.createCipheriv(ALGORITHM, getMasterKey(), iv);
 
@@ -41,7 +49,11 @@ export function encrypt(plaintext: string): string {
 /**
  * Decrypt sensitive data (API keys)
  */
-export function decrypt(ciphertext: string): string {
+export function decrypt(ciphertext: string, place?: SecretPlace): string {
+  if (isGq1(ciphertext)) {
+    if (!place) throw new Error('This value needs to know where it belongs');
+    return openAtRest(ciphertext, place.purpose, place.context);
+  }
   if (!isEncrypted(ciphertext)) {
     throw new Error('Invalid encrypted data format');
   }
@@ -74,5 +86,7 @@ export function maskApiKey(apiKey: string): string {
  */
 const ENCRYPTED_SHAPE = new RegExp(`^[0-9a-f]{${IV_LENGTH * 2}}:[0-9a-f]{${AUTH_TAG_LENGTH * 2}}:(?:[0-9a-f]{2})+$`, 'i');
 export function isEncrypted(value: string): boolean {
-  return ENCRYPTED_SHAPE.test(value);
+  return ENCRYPTED_SHAPE.test(value) || isGq1(value);
 }
+/** The older format only (what a re-seal still has to convert). */
+export const isLegacyEncrypted = (value: string) => ENCRYPTED_SHAPE.test(value);
