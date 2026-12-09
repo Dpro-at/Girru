@@ -69,11 +69,12 @@ it does not recover work-content keys.
    unchanged, preserving the previous lease directory. A live, reused or unknown
    process refuses recovery. Review the exact host process and paths first;
    never add this option to the service unit or automate a retry.
-   One case is safe without review: a lease written before the host last
-   started cannot belong to a running process, so the service sets it aside by
+   One case is safe without review: each lease records the kernel boot id
+   (Linux `/proc/sys/kernel/random/boot_id`), and a lease from an earlier boot
+   cannot belong to a running process. The service sets such a lease aside by
    itself at startup (keeping it as a `stopped-lease-*` directory) and logs one
-   line. A lease from the current boot, or one without a start time, still
-   refuses startup and needs the reviewed option above.
+   line. A lease from the current boot, or one without a boot id, still refuses
+   startup and needs the reviewed option above.
 5. Adapt `dpro-account.service.example`: Node path, source directory and both
    writable roots must match the approved host. The environment file contains
    public configuration, not credentials. The service runs without initialization
