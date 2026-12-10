@@ -1,13 +1,16 @@
 /* Girru Vault (VAULT-01, boards V1–V7). Desktop habits: sidebar places, list + inspector, sheets. No side edges. */
 .page-vault { display:flex; min-block-size:0; }
 .vault-section { flex:1; }
-.vault-main { display:grid; grid-template-rows:auto auto auto minmax(0,1fr) auto; min-block-size:0; min-inline-size:0; }
-.vault-main > .dk-split { min-block-size:0; overflow:hidden; }
+.vault-main { display:flex; flex-direction:column; block-size:100%; min-block-size:0; min-inline-size:0; }
+.vault-main > .dk-split { flex:1; min-block-size:0; overflow:hidden; }
 .vault-main .dk-list { overflow:auto; }
+.vault-main .dk-row[aria-selected="true"] { box-shadow:none; }
+.vault-foot { max-inline-size:none; }
 .vault-main .dk-search { display:flex; align-items:center; gap:6px; }
 .vault-main .dk-search input { inline-size:200px; }
-.vault-asks { display:flex; align-items:center; gap:10px; margin:8px 16px 0; padding:8px 12px; border-radius:8px; background:var(--surface-2, var(--sidebar)); }
-.vault-asks > span { flex:1; }
+.vault-main .vault-asks { display:flex; flex-direction:row; grid-template-columns:none; align-items:center; gap:10px; margin:8px 16px 0; padding:8px 12px; border-radius:8px; background:var(--surface-2, var(--sidebar)); }
+.vault-main .vault-asks > span { flex:1; }
+.vault-main .vault-asks > button { flex:none; inline-size:auto; }
 .vault-foot { padding:6px 16px; border-block-start:1px solid var(--border); margin:0; }
 .vault-empty, .vault-locked { display:grid; justify-items:center; align-content:center; gap:12px; text-align:center; padding:48px 24px; block-size:100%; }
 .vault-empty h2, .vault-locked h2 { margin:0; font-size:17px; }
@@ -28,7 +31,9 @@
 .vault-uses p { margin:0; }
 .vault-agent-row { display:flex; align-items:center; gap:8px; min-block-size:28px; }
 .vault-agent-row > span { flex:1; min-inline-size:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.vault-agent-row select { inline-size:auto; }
+.vault-agent-row select { inline-size:auto; min-inline-size:0; max-inline-size:52%; flex:0 1 auto; }
+.vault-agent-row > button { flex:none; }
+.vault-main .dk-split-detail { overflow-x:hidden; }
 .vault-add-agent { justify-self:start; inline-size:auto; }
 .vault-use-list { list-style:none; margin:0; padding:0; display:grid; gap:4px; max-block-size:60vh; overflow:auto; }
 .vault-use-list li { display:grid; grid-template-columns:130px 140px 1fr auto; gap:8px; font-size:12.5px; }
@@ -42,6 +47,10 @@
 .vault-code-text { display:block; padding:12px; border-radius:8px; background:var(--surface-2, var(--sidebar)); font-family:var(--mono, ui-monospace, monospace); font-size:16px; letter-spacing:.06em; text-align:center; user-select:all; }
 .vault-address { overflow-wrap:anywhere; }
 .vault-toast { position:absolute; inset-block-end:16px; inset-inline-start:50%; transform:translateX(-50%); display:flex; gap:12px; align-items:center; padding:8px 14px; border-radius:8px; background:var(--text); color:var(--surface); font-size:12.5px; box-shadow:0 6px 20px rgb(0 0 0 / .18); z-index:20; }
-.vault-toast .link { color:inherit; text-decoration:underline; }
+.vault-toast .link, .vault-toast button { color:inherit; background:none; border:0; padding:0; font-weight:600; text-decoration:underline; cursor:pointer; }
 .settings-vault { display:grid; gap:16px; }
 @media (max-width: 900px) { .vault-main .dk-split { grid-template-columns:minmax(0,1fr); } .vault-main .dk-split-detail { border-inline-start:0; border-block-start:1px solid var(--border); } .vault-kinds { grid-template-columns:repeat(2, minmax(0,1fr)); } }
+.vault-main .vault-insp { grid-template-columns:minmax(0,1fr); }
+.vault-main .vault-insp .dk-facts, .vault-main .vault-secret { min-inline-size:0; }
+.vault-agent-row { flex-wrap:wrap; }
+.vault-uses > button { justify-self:start; inline-size:auto; }

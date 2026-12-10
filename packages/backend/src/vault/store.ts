@@ -512,7 +512,7 @@ function viewOf(id: string, d: ItemDetails): ItemView {
   return { ...d, id, hint };
 }
 export function listItems(): ItemView[] {
-  const o = need(); touch();
+  const o = need(); // a list refresh (the page polls it) is not use: it must not keep the Vault open
   const v = readVault()!;
   return [...o.details.entries()].map(([id, d]) => {
     let hint = '';

@@ -69,8 +69,9 @@ test('wrong passphrase is refused; five wrong tries start a 15-minute wait', asy
 
 test('the Vault locks after the timeout, and the setting changes it', async () => {
   now += 4 * 60_000; assert.ok(S.isUnlocked());
-  S.listItems(); // use resets the timer
+  S.readSecret(S.listItems()[0].id); // use resets the timer
   now += 4 * 60_000; assert.ok(S.isUnlocked());
+  S.listItems(); // the page refreshing its list is not use
   now += 61_000; assert.ok(!S.isUnlocked());
   assert.ok(S.lockIfIdle() || !S.vaultStatus().unlocked);
   assert.equal(S.vaultStatus().unlocked, false);

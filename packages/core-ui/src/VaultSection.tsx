@@ -48,6 +48,8 @@ const DETAILS:Record<VaultKind,string[]>={login:['site','user'],aikey:['provider
 const SECRETS:Record<VaultKind,string[]>={login:['password'],aikey:['key'],card:['number','code'],ssh:['privateKey'],database:['password'],note:['text'],token:['value']};
 const fieldLabel=(f:string)=>({site:tr('vault.fSite'),user:tr('vault.fUser'),provider:tr('vault.fProvider'),holder:tr('vault.fHolder'),expires:tr('vault.fExpires'),host:tr('vault.fHost'),publicKey:tr('vault.fPublicKey'),engine:tr('vault.fEngine'),port:tr('vault.fPort'),database:tr('vault.fDatabase'),password:tr('vault.fPassword'),key:tr('vault.fKey'),number:tr('vault.fNumber'),code:tr('vault.fCode'),privateKey:tr('vault.fPrivateKey'),text:tr('vault.fText'),value:tr('vault.fValue')} as Record<string,string>)[f]??f;
 const MULTILINE=new Set(['privateKey','text','publicKey']);
+const PROVIDERS:Record<string,string>={openai:'OpenAI',anthropic:'Anthropic',gemini:'Gemini',openrouter:'OpenRouter',mistral:'Mistral',groq:'Groq',deepseek:'DeepSeek'};
+const shownValue=(f:string,v:string)=>f==='provider'?(PROVIDERS[v]??(v==='other'?tr('vault.other'):v)):v;
 const ago=(at:string)=>new Date(at).toLocaleString(undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 
 /** Copies a value and clears the clipboard after 60 seconds if it still holds it (V1). */
@@ -77,29 +79,31 @@ export function VaultSection({client,active,sidebarSlot,onOpenSettings,onAttenti
  const touch=useTouchId();
  const close=()=>setSheet(null);
 
+ const [stamp,setStamp]=useState(0);
  const load=useCallback(async()=>{
   const s=await req(client,'GET','/api/vault');if(s.status!==200)return;
   const st=s.body as unknown as VaultStatus;setStatus(st);
   onAttention?.((st.asks??0)+(st.lockedNotice&&!st.unlocked?1:0));
   if(!st.unlocked){setItems([]);setAsks([]);return;}
   const [i,a]=await Promise.all([req(client,'GET','/api/vault/items'),req(client,'GET','/api/vault/asks')]);
-  if(i.status===200)setItems(i.body.items as VaultItem[]);if(a.status===200)setAsks(a.body.asks as Ask[]);
+  if(i.status===200)setItems(i.body.items as VaultItem[]);if(a.status===200)setAsks(a.body.asks as Ask[]);setStamp(n=>n+1);
  },[client,onAttention]);
  useEffect(()=>{void load();const t=window.setInterval(()=>{if(document.visibilityState==='visible')void load();},active?5000:15000);return()=>window.clearInterval(t);},[load,active]);
- useEffect(()=>{if(active&&status?.unlocked&&!agents.length)void req(client,'GET','/api/vault/agents').then(r=>{if(r.status===200)setAgents(r.body.agents as Agent[]);});},[active,status?.unlocked,agents.length,client]);
+ useEffect(()=>{if(active&&(status?.unlocked||status?.lockedNotice)&&!agents.length)void req(client,'GET','/api/vault/agents').then(r=>{if(r.status===200)setAgents(r.body.agents as Agent[]);});},[active,status?.unlocked,status?.lockedNotice,agents.length,client]);
  // V7: lock when the computer sleeps or its screen locks (desktop app).
  useEffect(()=>vaultBridge()?.onSleep(()=>{if(status?.lockOnSleep!==false)void req(client,'POST','/api/vault/lock').then(load);}),[client,status?.lockOnSleep,load]);
  useEffect(()=>{if(!toast)return;const t=window.setTimeout(()=>setToast(null),6000);return()=>window.clearTimeout(t);},[toast]);
 
  const shown=useMemo(()=>items.filter(i=>place==='trash'?!!i.trashedAt:!i.trashedAt&&(place==='all'||(place==='shared'?!!i.received:i.kind===place))).filter(i=>!q||`${i.name} ${i.host} ${Object.values(i.fields).join(' ')}`.toLowerCase().includes(q.toLowerCase())),[items,place,q]);
  const item=items.find(i=>i.id===sel)??null;
- const agentName=(id:string)=>agents.find(a=>a.id===id)?.name??id;
+ const agentName=(id:string)=>agents.find(a=>a.id===id)?.name??(id==='mcp'?tr('vault.mcpName'):id);
  const waiting=items.filter(i=>i.received?.state==='waiting'&&!i.trashedAt).length;
 
  const lock=useCallback(async()=>{await req(client,'POST','/api/vault/lock');setSel(null);await load();},[client,load]);
+ const undoRef=useRef<(()=>void)|null>(null);
  const trash=async(i:VaultItem,trashed=true)=>{
   const r=await req(client,'POST',`/api/vault/items/${i.id}/trash`,{trashed});if(r.status!==200){setToast({text:errOf(r)});return;}
-  await load();if(trashed)setToast({text:tr('vault.movedToTrash'),undo:()=>void trash(i,false)});
+  await load();if(trashed){const undo=()=>{undoRef.current=null;void trash(i,false);};undoRef.current=undo;setToast({text:tr('vault.movedToTrash'),undo});}
  };
  const copy=async(i:VaultItem,field?:string)=>{
   const r=await req(client,'POST',`/api/vault/items/${i.id}/copy`,field?{field}:{});
@@ -115,7 +119,7 @@ export function VaultSection({client,active,sidebarSlot,onOpenSettings,onAttenti
    if(mod&&e.key.toLowerCase()==='n'){e.preventDefault();setSheet(<ItemSheet client={client} kind={place!=='all'&&place!=='shared'&&place!=='trash'?place:undefined} onClose={close} onSaved={id=>{close();setSel(id);void load();}}/>);}
    else if(mod&&e.key.toLowerCase()==='l'){e.preventDefault();void lock();}
    else if((e.key==='Delete'||e.key==='Backspace')&&item&&!item.trashedAt){e.preventDefault();void trash(item);}
-   else if(mod&&e.key.toLowerCase()==='z'&&toast?.undo){e.preventDefault();toast.undo();setToast(null);}
+   else if(mod&&!e.shiftKey&&e.key.toLowerCase()==='z'&&undoRef.current){e.preventDefault();undoRef.current();setToast(null);}
   };
   window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);
  });
@@ -139,7 +143,7 @@ export function VaultSection({client,active,sidebarSlot,onOpenSettings,onAttenti
    <label className="dk-search"><UiIcon name="search" size={13}/><input type="search" value={q} onChange={e=>setQ(e.target.value)} placeholder={tr('vault.search')} aria-label={tr('vault.search')}/></label>
    {place==='shared'&&<IconButton icon="download" label={tr('vault.receive')} onClick={()=>setSheet(<ReceiveSheet client={client} onClose={close} onDone={id=>{close();setSel(id);void load();}}/>)}/>}
    <IconButton icon="lock" label={tr('vault.lockNow')} shortcut="⌘L" onClick={()=>void lock()}/>
-   <button type="button" className="primary" title="⌘N" onClick={()=>setSheet(<ItemSheet client={client} kind={place!=='all'&&place!=='shared'&&place!=='trash'?place:undefined} onClose={close} onSaved={id=>{close();setSel(id);void load();}}/>)}><UiIcon name="plus" size={14}/> {tr('vault.newItem')}</button>
+   <button type="button" className="primary" title={`${tr('vault.newItem')} (⌘N)`} onClick={()=>setSheet(<ItemSheet client={client} kind={place!=='all'&&place!=='shared'&&place!=='trash'?place:undefined} onClose={close} onSaved={id=>{close();setSel(id);void load();}}/>)}><UiIcon name="plus" size={14}/> {tr('vault.newItem')}</button>
   </header>
   {asks.length>0&&<div className="dk-ask vault-asks" role="alert"><UiIcon name="shield" size={14}/><span>{asks[0].kind==='see'?tr('vault.askSeeLine',{agent:agentName(asks[0].agentId),item:asks[0].itemName}):tr('vault.askUseLine',{agent:agentName(asks[0].agentId),item:asks[0].itemName})}{asks.length>1?` · ${tr('vault.moreAsks',{count:asks.length-1})}`:''}</span><button type="button" className="primary" onClick={()=>setSheet(<AskSheet client={client} ask={asks[0]} agentName={agentName(asks[0].agentId)} touch={touch} onClose={close} onDone={()=>{close();void load();}}/>)}>{tr('vault.answer')}</button></div>}
   {status.damaged>0&&<p className="dk-inline-notice" role="alert">{tr('vault.damaged')}</p>}
@@ -157,7 +161,7 @@ export function VaultSection({client,active,sidebarSlot,onOpenSettings,onAttenti
      {i.received?.state==='waiting'&&<span className="dk-badge-pill">{tr('vault.new')}</span>}
     </div>)}
    </div>
-   <aside className="dk-split-detail" aria-label={tr('vault.selected')}>{item?<Inspector client={client} item={item} agents={agents} agentName={agentName} touch={touch} onCopy={f=>void copy(item,f)} onTrash={()=>void trash(item)} onRestore={()=>void trash(item,false)} onSheet={setSheet} onChanged={()=>void load()} onGone={()=>{setSel(null);void load();}} onToast={text=>setToast({text})}/>:<p className="dk-empty">{tr('vault.selectOne')}</p>}</aside>
+   <aside className="dk-split-detail" aria-label={tr('vault.selected')}>{item?<Inspector client={client} item={item} stamp={stamp} agents={agents} agentName={agentName} touch={touch} onCopy={f=>void copy(item,f)} onTrash={()=>void trash(item)} onRestore={()=>void trash(item,false)} onSheet={setSheet} onChanged={()=>void load()} onGone={()=>{setSel(null);void load();}} onToast={text=>setToast({text})}/>:<p className="dk-empty">{tr('vault.selectOne')}</p>}</aside>
   </div>
   <p className="fine-print vault-foot"><button type="button" className="link" onClick={onOpenSettings}>{tr('vault.settingsLink')}</button></p>
  </div>;
@@ -174,6 +178,8 @@ export function VaultSection({client,active,sidebarSlot,onOpenSettings,onAttenti
 /** V3: the locked Vault. Passphrase or Touch ID; five wrong tries start a wait; Forgot opens the recovery code. */
 function LockedView({client,status,touch,agentName,onUnlocked,onForgot}:{client:SessionClient;status:VaultStatus;touch:{available:boolean;saved:boolean};agentName:(id:string)=>string;onUnlocked:()=>void;onForgot:()=>void}){
  const [pass,setPass]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const field=useRef<HTMLInputElement>(null);
+ useEffect(()=>{if(error){field.current?.focus();field.current?.select();}},[error]);
  const canTouch=status.touchId&&touch.available&&touch.saved&&!status.touchIdNeedsPassphrase;
  const unlock=async(body:Record<string,unknown>)=>{
   setBusy(true);setError('');const r=await req(client,'POST','/api/vault/unlock',body);setBusy(false);
@@ -188,7 +194,7 @@ function LockedView({client,status,touch,agentName,onUnlocked,onForgot}:{client:
   {status.lockedNotice&&<p className="dk-inline-notice" role="alert">{tr('vault.needsUnlock',{agent:agentName(status.lockedNotice.agentId)})}</p>}
   {status.touchIdNeedsPassphrase&&status.touchId&&<p className="fine-print">{tr('vault.weekly')}</p>}
   <form className="vault-unlock" onSubmit={e=>{e.preventDefault();if(pass)void unlock({passphrase:pass});}}>
-   <input type="password" autoFocus={!canTouch} autoComplete="current-password" value={pass} onChange={e=>setPass(e.target.value)} placeholder={tr('vault.passphrase')} aria-label={tr('vault.passphrase')} disabled={!!status.waitUntil&&Date.parse(status.waitUntil)>Date.now()}/>
+   <input ref={field} type="password" autoFocus={!canTouch} autoComplete="current-password" value={pass} onChange={e=>setPass(e.target.value)} placeholder={tr('vault.passphrase')} aria-label={tr('vault.passphrase')} disabled={!!status.waitUntil&&Date.parse(status.waitUntil)>Date.now()}/>
    <button type="submit" className="primary" disabled={!pass||busy}>{tr('vault.unlock')}</button>
   </form>
   {canTouch&&<button type="button" onClick={()=>void viaTouch()}><UiIcon name="lock" size={14}/> {tr('vault.useTouchId')}</button>}
@@ -253,7 +259,7 @@ function RecoverSheet({client,onClose,onDone}:{client:SessionClient;onClose:()=>
 /** Touch ID or the passphrase, for Show and for "Show once" to an agent (V1, V5). */
 function useConfirm(touch:{available:boolean;saved:boolean}){
  const [pass,setPass]=useState('');
- const field=<label className="dk-field"><span>{tr('vault.confirmPass')}</span><input type="password" autoComplete="current-password" value={pass} onChange={e=>setPass(e.target.value)}/></label>;
+ const field=<label className="dk-field"><span>{tr('vault.confirmPass')}</span><input type="password" autoComplete="current-password" value={pass} onChange={e=>setPass(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.closest('[role="dialog"]')?.querySelector<HTMLButtonElement>('.dk-sheet-actions button.primary:not(:disabled)')?.click();}}}/></label>;
  const proof=async():Promise<Record<string,string>|null>=>{
   if(touch.available&&touch.saved&&!pass){const k=await vaultBridge()?.unlockWithTouchId(tr('vault.touchShow'));return k?{quickKey:k}:null;}
   return pass?{passphrase:pass}:null;
@@ -262,12 +268,13 @@ function useConfirm(touch:{available:boolean;saved:boolean}){
 }
 
 /** V1 inspector: details, Show / Copy, the agents that may use it, last uses, Share, Edit, Trash. */
-function Inspector({client,item,agents,agentName,touch,onCopy,onTrash,onRestore,onSheet,onChanged,onGone,onToast}:{client:SessionClient;item:VaultItem;agents:Agent[];agentName:(id:string)=>string;touch:{available:boolean;saved:boolean};onCopy:(field?:string)=>void;onTrash:()=>void;onRestore:()=>void;onSheet:(n:ReactNode)=>void;onChanged:()=>void;onGone:()=>void;onToast:(t:string)=>void}){
+function Inspector({client,item,stamp,agents,agentName,touch,onCopy,onTrash,onRestore,onSheet,onChanged,onGone,onToast}:{client:SessionClient;item:VaultItem;stamp:number;agents:Agent[];agentName:(id:string)=>string;touch:{available:boolean;saved:boolean};onCopy:(field?:string)=>void;onTrash:()=>void;onRestore:()=>void;onSheet:(n:ReactNode)=>void;onChanged:()=>void;onGone:()=>void;onToast:(t:string)=>void}){
  const [secret,setSecret]=useState<Record<string,string>|null>(null);
  const [uses,setUses]=useState<Use[]>([]);
  const [checking,setChecking]=useState(false);
  const close=()=>onSheet(null);
- useEffect(()=>{setSecret(null);void req(client,'GET',`/api/vault/items/${item.id}/uses`).then(r=>{if(r.status===200)setUses(r.body.uses as Use[]);});},[client,item.id,item.updatedAt]);
+ useEffect(()=>setSecret(null),[item.id,item.updatedAt]);
+ useEffect(()=>{void req(client,'GET',`/api/vault/items/${item.id}/uses`).then(r=>{if(r.status===200)setUses(r.body.uses as Use[]);});},[client,item.id,item.updatedAt,stamp]);
  useEffect(()=>{if(!secret)return;const t=window.setTimeout(()=>setSecret(null),30_000);return()=>window.clearTimeout(t);},[secret]);
  const canSee=!item.received||item.received.canSee;
  const grant=async(agentId:string,mode:'use'|'ask'|null)=>{const r=await req(client,'PUT',`/api/vault/items/${item.id}/agents`,{agentId,mode});if(r.status!==200)onToast(errOf(r));onChanged();};
@@ -288,7 +295,7 @@ function Inspector({client,item,agents,agentName,touch,onCopy,onTrash,onRestore,
   </div>
   {item.received?.state==='waiting'&&<div className="dk-ask"><p>{tr('vault.sharedAsk',{name:item.received.fromName})} {item.received.canSee?'':tr('vault.useOnly')}</p><div className="actions"><button type="button" onClick={()=>void decide(false)}>{tr('vault.decline')}</button><button type="button" className="primary" onClick={()=>void decide(true)}>{tr('vault.keep')}</button></div></div>}
   <dl className="dk-facts">
-   {DETAILS[item.kind].filter(f=>item.fields[f]).map(f=><div key={f}><dt>{fieldLabel(f)}</dt><dd dir="auto">{item.fields[f]}</dd></div>)}
+   {DETAILS[item.kind].filter(f=>item.fields[f]).map(f=><div key={f}><dt>{fieldLabel(f)}</dt><dd dir="auto">{shownValue(f,item.fields[f])}</dd></div>)}
    {SECRETS[item.kind].map(f=><div key={f} className="vault-secret"><dt>{fieldLabel(f)}</dt><dd>{secret?<code className="vault-shown">{secret[f]??''}</code>:<span className="vault-dots">{f===SECRETS[item.kind][0]&&item.hint?item.hint:'••••••••'}</span>}
     {canSee&&<span className="vault-secret-acts">
      {!secret&&<IconButton icon="eye" label={tr('vault.show')} onClick={()=>onSheet(<ShowSheet client={client} item={item} touch={touch} onClose={close} onShown={s=>{close();setSecret(s);}}/>)}/>}
@@ -353,7 +360,7 @@ function ItemSheet({client,kind:start,edit,onClose,onSaved}:{client:SessionClien
  const locked=!!edit?.received&&!edit.received.canSee;
  return <Sheet title={edit?tr('vault.editTitle',{name:edit.name}):tr('vault.newKind',{kind:kindLabel(kind)})} onClose={onClose} wide={kind==='ssh'||kind==='note'}><form className="vault-form" onSubmit={e=>{e.preventDefault();void save();}}>
   <label className="dk-field"><span>{tr('vault.name')}</span><input autoFocus value={name} onChange={e=>setName(e.target.value)} placeholder={kind==='aikey'?'OpenAI':kind==='login'?tr('vault.namePh'):''}/></label>
-  {DETAILS[kind].map(f=><label key={f} className="dk-field"><span>{fieldLabel(f)}</span>{f==='provider'?<select disabled={locked} value={fields[f]??''} onChange={e=>setFields({...fields,[f]:e.target.value})}><option value="">{tr('vault.pick')}</option>{['openai','anthropic','gemini','openrouter','mistral','groq','deepseek','other'].map(p=><option key={p} value={p}>{p==='other'?tr('vault.other'):p[0].toUpperCase()+p.slice(1)}</option>)}</select>:MULTILINE.has(f)?<textarea disabled={locked} rows={3} spellCheck={false} value={fields[f]??''} onChange={e=>setFields({...fields,[f]:e.target.value})}/>:<input disabled={locked} spellCheck={false} value={fields[f]??''} onChange={e=>setFields({...fields,[f]:e.target.value})}/>}</label>)}
+  {DETAILS[kind].filter(f=>!(kind==='aikey'&&f==='site'&&fields.provider!=='other')).map(f=><label key={f} className="dk-field"><span>{fieldLabel(f)}</span>{f==='provider'?<select disabled={locked} value={fields[f]??''} onChange={e=>setFields({...fields,[f]:e.target.value})}><option value="">{tr('vault.pick')}</option>{[...Object.keys(PROVIDERS),'other'].map(p=><option key={p} value={p}>{shownValue('provider',p)}</option>)}</select>:MULTILINE.has(f)?<textarea disabled={locked} rows={3} spellCheck={false} value={fields[f]??''} onChange={e=>setFields({...fields,[f]:e.target.value})}/>:<input disabled={locked} spellCheck={false} value={fields[f]??''} onChange={e=>setFields({...fields,[f]:e.target.value})}/>}</label>)}
   {!locked&&SECRETS[kind].map(f=><label key={f} className="dk-field"><span>{fieldLabel(f)}{edit?` (${tr('vault.keepEmpty')})`:''}</span><span className="vault-secret-input">{MULTILINE.has(f)?<textarea rows={f==='text'?8:5} spellCheck={false} autoComplete="off" value={secret[f]??''} onChange={e=>setSecret({...secret,[f]:e.target.value})}/>:<input type="password" autoComplete="off" spellCheck={false} value={secret[f]??''} onChange={e=>setSecret({...secret,[f]:e.target.value})}/>}
    {(kind==='login'||kind==='database')&&f==='password'&&<button type="button" onClick={()=>setSecret({...secret,password:makePassword()})}>{tr('vault.makePassword')}</button>}</span></label>)}
   {kind!=='note'&&<label className="dk-field"><span>{tr('vault.note')}</span><textarea rows={2} value={note} onChange={e=>setNote(e.target.value)}/></label>}
@@ -419,7 +426,7 @@ function ReceiveSheet({client,onClose,onDone}:{client:SessionClient;onClose:()=>
 export function ImportSheet({client,first,onClose,onDone}:{client:SessionClient;first?:boolean;onClose:()=>void;onDone:()=>void}){
  const [found,setFound]=useState<{source:string;name:string;kind:string;agents:string[];already:boolean}[]|null>(null);
  const [pick,setPick]=useState<string[]>([]),[keep,setKeep]=useState(true),[error,setError]=useState(''),[result,setResult]=useState('');
- useEffect(()=>{void req(client,'GET','/api/vault/import').then(r=>{if(r.status!==200){setError(errOf(r));setFound([]);return;}const f=r.body.found as NonNullable<typeof found>;setFound(f);setPick(f.filter(x=>!x.already).map(x=>x.source));});},[client]);
+ useEffect(()=>{void req(client,'GET','/api/vault/import').then(r=>{if(r.status!==200){setError(errOf(r));setFound([]);return;}const f=r.body.found as NonNullable<typeof found>;if(first&&!f.some(x=>!x.already)){onClose();return;}setFound(f);setPick(f.filter(x=>!x.already).map(x=>x.source));});},[client]);
  const go=async()=>{const r=await req(client,'POST','/api/vault/import',{sources:pick,keepAgents:keep});if(r.status!==200){setError(errOf(r));return;}setResult(tr('vault.broughtIn',{count:Number(r.body.brought??0)}));};
  return <Sheet title={tr('vault.bringTitle')} onClose={onClose} actions={result?<button type="button" className="primary" onClick={onDone}>{tr('vault.done')}</button>:<><button type="button" onClick={onClose}>{first?tr('vault.later'):tr('vault.cancel')}</button><button type="button" className="primary" disabled={!pick.length} onClick={()=>void go()}>{tr('vault.bring')}</button></>}>
   {result?<p role="status">{result}</p>:found===null?<p role="status">{tr('vault.looking')}</p>:!found.length?<p>{tr('vault.noneFound')}</p>:<>

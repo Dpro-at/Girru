@@ -199,7 +199,8 @@
   "sLockAfterWords": "When the Vault is not used for this long.",
   "sWhenQuit": "When Girru closes",
   "sHour": "1 hour",
-  "sMinutes": "{count} minutes",
+  "sMinutes_one": "{count} minute",
+  "sMinutes_other": "{count} minutes",
   "sSleep": "Lock when the computer sleeps",
   "sSleepWords": "Also when the screen locks.",
   "sTouch": "Unlock with Touch ID",
@@ -224,5 +225,6 @@
   "sDeleteBtn2": "Delete the Vault",
   "sDeleteSure": "Every item in the Vault is deleted from this computer. This cannot be undone. Type DELETE to go on.",
   "sTypeDelete": "Type DELETE",
-  "sNote": "How the Vault locks, Touch ID, the passphrase and the recovery code"
+  "sNote": "How the Vault locks, Touch ID, the passphrase and the recovery code",
+  "mcpName": "Coding apps (MCP)"
 }
