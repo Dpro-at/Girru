@@ -23,7 +23,7 @@ test('encrypted references are bound to owner/member/snapshot id and never autho
  const cipher=sealExternalReferenceSnapshot(refs,context,key,'synthetic-key');
  assert.ok(!cipher.includes(refs[0].path));assert.deepEqual(openExternalReferenceSnapshot(cipher,context,key,'synthetic-key'),refs);
  for(const c of [{...context,ownerId:'other'},{...context,memberId:'other'},{...context,recordId:'other'}])assert.throws(()=>openExternalReferenceSnapshot(cipher,c,key,'synthetic-key'));
- const corrupted=JSON.parse(cipher);corrupted.c=(corrupted.c[0]==='A'?'B':'A')+corrupted.c.slice(1);assert.throws(()=>openExternalReferenceSnapshot(JSON.stringify(corrupted),context,key,'synthetic-key'));
+ const corrupted=JSON.parse(Buffer.from(cipher.slice(4),'base64url').toString());corrupted.c=(corrupted.c[0]==='A'?'B':'A')+corrupted.c.slice(1);assert.throws(()=>openExternalReferenceSnapshot('gq1:'+Buffer.from(JSON.stringify(corrupted)).toString('base64url'),context,key,'synthetic-key'));
  assert.throws(()=>sealExternalReferenceSnapshot([{...refs[0],authorized:true}],context,key,'synthetic-key'));
  assert.throws(()=>sealExternalReferenceSnapshot(Array.from({length:100},()=>({...refs[0],path:'x'.repeat(16384)})),context,key,'synthetic-key'));
 });

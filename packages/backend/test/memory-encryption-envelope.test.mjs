@@ -29,13 +29,38 @@ test('same key cannot decrypt ciphertext swapped between owners, members, record
 });
 test('ciphertext, nonce, tag, key id and format tampering fail closed, with no plaintext fallback', () => {
   const raw = sealMemoryText('do not return on error', key, keyId, context);
+  assert.match(raw, /^gq1:[A-Za-z0-9_-]+$/, 'QSL-01 Q9: memory is sealed as gq1');
+  const record = JSON.parse(Buffer.from(raw.slice(4), 'base64url').toString('utf8'));
+  const pack = (r) => 'gq1:' + Buffer.from(JSON.stringify(r), 'utf8').toString('base64url');
+  assert.equal(openMemoryText(pack(record), key, keyId, context), 'do not return on error');
   for (const field of ['n', 't', 'c']) {
-    const e = JSON.parse(raw), bytes = Buffer.from(e[field], 'base64'); bytes[0] ^= 1; e[field] = bytes.toString('base64');
-    expectInvalid(() => openMemoryText(JSON.stringify(e), key, keyId, context));
+    const bytes = Buffer.from(record[field], 'base64url'); bytes[0] ^= 1;
+    expectInvalid(() => openMemoryText(pack({ ...record, [field]: bytes.toString('base64url') }), key, keyId, context));
   }
-  for (const malformed of ['plain memory', '{}', 'null', '[]', raw.replace('"v":1', '"v":2'), JSON.stringify({ ...JSON.parse(raw), algorithm: 'aes-256-cbc' }), JSON.stringify({ ...JSON.parse(raw), n: 'bad' })]) {
+  const salt = Buffer.from(record.kid.slice(3), 'base64url'); salt[0] ^= 1;
+  expectInvalid(() => openMemoryText(pack({ ...record, kid: 'm1.' + salt.toString('base64url') }), key, keyId, context));
+  for (const malformed of ['plain memory', '{}', 'null', '[]', 'gq1:', pack({ ...record, v: 2 }), pack({ ...record, alg: 'aes-256-cbc' }), pack({ ...record, n: 'bad' }), pack({ ...record, kid: 'other-kid' }), pack({ ...record, extra: 1 })]) {
     expectInvalid(() => openMemoryText(malformed, key, keyId, context));
   }
+  expectInvalid(() => openMemoryText(raw, key, 'key-b', context));
+  expectInvalid(() => openMemoryText(raw, randomBytes(32), keyId, context));
+});
+
+/** The older JSON envelope, as written before QSL-01 Q9. */
+function legacySeal(plain, k, id, ctx, purpose = 'memory') {
+  const e = encryptAES256GCM(Buffer.from(plain, 'utf8'), k, id, Buffer.from(JSON.stringify(['girru-memory', 1, purpose, id, ctx.ownerId, ctx.memberId, ctx.recordId, ctx.field])));
+  return JSON.stringify({ v: 1, k: id, n: e.iv, t: e.authTag, c: e.ciphertext });
+}
+test('older-format memory values still open (read only); changed ones and other places fail', () => {
+  const old = legacySeal('written before gq1', key, keyId, context);
+  assert.equal(openMemoryText(old, key, keyId, context), 'written before gq1');
+  for (const field of ['n', 't', 'c']) {
+    const e = JSON.parse(old), bytes = Buffer.from(e[field], 'base64'); bytes[0] ^= 1; e[field] = bytes.toString('base64');
+    expectInvalid(() => openMemoryText(JSON.stringify(e), key, keyId, context));
+  }
+  expectInvalid(() => openMemoryText(old, key, keyId, { ...context, recordId: 'memory-b' }));
+  expectInvalid(() => openMemoryText(old.replace('"v":1', '"v":2'), key, keyId, context));
+  assert.match(sealMemoryText('written before gq1', key, keyId, context), /^gq1:/, 'a new write is never the older format');
 });
 test('member data keys are independent and only wrapped records are persisted', () => {
   const master = randomBytes(32), a = createMemoryDataKey(master, 'owner-a', 'member-a'), b = createMemoryDataKey(master, 'owner-a', 'member-b');
