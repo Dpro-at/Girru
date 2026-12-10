@@ -99,7 +99,9 @@ test('owner changes grants; the change is audited and takes effect', async () =>
   assert.equal(entry.event_type, 'authz.permission.change');
   assert.equal(entry.resource_id, 'ga-agent');
   const meta = JSON.parse(entry.metadata);
-  assert.ok(meta.added.includes('read'));
+  // 'read' is one of an agent's default tools now, so only telegram_send is new.
+  assert.ok(meta.added.includes('telegram_send'));
+  assert.ok(!meta.removed.includes('read'));
   assert.ok(meta.removed.includes('memory_search'));
 
   const reg = tools.createToolsRegistry({ workspaceDir: dir, agentId: 'ga-agent' });
