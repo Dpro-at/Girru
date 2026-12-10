@@ -29,3 +29,10 @@ test('reports and plans are not claims', () => {
   ];
   for (const t of plain) assert.deepEqual(unbackedFileClaims(t, []), [], t);
 });
+
+test('a very long reply is checked quickly (no slow pattern)', () => {
+  const t = Date.now();
+  unbackedFileClaims(`I've created ${'a'.repeat(200_000)} and ${'x/'.repeat(50_000)}`, []);
+  unbackedFileClaims(`I've created ${'a.'.repeat(100_000)}`, []);
+  assert.ok(Date.now() - t < 500, `took ${Date.now() - t} ms`);
+});
