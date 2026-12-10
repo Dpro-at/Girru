@@ -214,7 +214,8 @@ export function withDone(text: string, t: TaskBlock): string {
 /** "2026-10-29 15:40 · Codex · test added" */
 export interface LogLine { at: string; app: string; what: string }
 export function readLog(line: string): LogLine | null {
-  const m = line.match(/^(\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?)\s*[·|-]\s*([^·|]{1,40}?)\s*[·|-]\s*(.+)$/);
+  // M44: an agent's "09:30 UTC (approx.)" still reads as a Log line (the time stays as written).
+  const m = line.match(/^(\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?)(?:\s*(?:UTC|Z))?(?:\s*\((?:approx\.?|approximately|ca\.?)\))?\s*[·|-]\s*([^·|]{1,40}?)\s*[·|-]\s*(.+)$/);
   return m ? { at: m[1], app: m[2].trim(), what: m[3].trim() } : null;
 }
 export const logLine = (at: Date, app: string, what: string) => `${at.toISOString().slice(0, 16).replace('T', ' ')} · ${oneLine(app, 40)} · ${oneLine(what, MAX_ITEM - 40)}`;

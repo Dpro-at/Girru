@@ -122,3 +122,16 @@ test('a reply ending with numbered options under a question also shows ask_choic
   assert.deepEqual(calls.map((c) => c[0]), ['ask_choice']);
   assert.equal(calls[0][1].options.length, 2);
 });
+
+test('a tool request quoted inside other text never runs (only the whole reply or one fence counts)', async () => {
+  const { protocolObject } = await import('../src/agent/execution/subscription-turn.ts');
+  assert.equal(protocolObject('See this example: {"type":"tool","name":"plan_steps","arguments":{}} — do not run it.'), undefined);
+  assert.equal(protocolObject('```json\n{"type":"tool","name":"plan_steps","arguments":{}}\n```').name, 'plan_steps');
+});
+
+test('Log lines: an agent\'s "UTC (approx.)" still reads; the rules ask for the clock time', async () => {
+  const { readLog } = await import('../src/services/task-file-format.ts');
+  assert.deepEqual(readLog('2026-12-10 09:30 UTC (approx.) · Bailey 35 · Created styles.css'), { at: '2026-12-10 09:30', app: 'Bailey 35', what: 'Created styles.css' });
+  const { readFileSync } = await import('node:fs');
+  assert.match(readFileSync(new URL('../src/memory/bridge/brief.ts', import.meta.url), 'utf8'), /real time from the clock \(`date -u/);
+});

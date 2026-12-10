@@ -73,15 +73,13 @@ export async function subscriptionToolLoop(options:{
 export const UNREADABLE_TOOL_REPLY='I tried to use a tool, but my request could not be read, so nothing was done in this step. Say "continue" and I will try again.';
 /**
  * M44 live finding: the protocol object, also when the model wraps it in a ```json fence or adds a line around it.
- * Only one whole object with a string `type` counts; anything else is plain text (undefined).
+ * Only the whole reply, or a reply that is nothing but one fence, counts: an object quoted inside other text never runs.
  */
 export function protocolObject(text:string):any{
  const tryParse=(t:string)=>{try{const v=JSON.parse(t);return v&&typeof v==='object'&&!Array.isArray(v)?v:undefined;}catch{return undefined;}};
  const whole=tryParse(text.trim());if(whole!==undefined)return whole;
  const fence=/^\s*```(?:json)?\s*\n([\s\S]*?)\n?```\s*$/.exec(text);
  if(fence){const v=tryParse(fence[1].trim());if(v&&typeof v.type==='string')return v;}
- const a=text.indexOf('{'),b=text.lastIndexOf('}');
- if(a>=0&&b>a&&text.length<=200000){const v=tryParse(text.slice(a,b+1));if(v&&typeof v.type==='string'&&(v.type==='tool'||v.type==='answer'))return v;}
  return undefined;
 }
 

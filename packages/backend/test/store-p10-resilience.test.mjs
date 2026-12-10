@@ -249,7 +249,8 @@ test('a rename reaches every file: project, task and agent names', async () => {
   assert.ok(where(/Orchard Two/).includes('AGENTS.md'), 'AGENTS.md has the new project name');
   assert.ok(where(/Orchard Two/).includes('.girru/brief.md'), 'the brief has the new project name');
   assert.deepEqual(where(/Draft the onboarding guide/), [], 'the old task title is in no file');
-  assert.deepEqual(where(/Write the onboarding guide/), ['.girru/tasks.md']);
+  // MEM-UNIFY-01: open tasks are also listed in AGENTS.md ("Open tasks (from Girru)"), under the new title there too.
+  assert.deepEqual(where(/Write the onboarding guide/), ['AGENTS.md', '.girru/tasks.md']);
   assert.deepEqual(where(/Sara Builder/), [], 'the old agent name is in no file');
   assert.match(readFileSync(tasksPath, 'utf8'), /- Agent: Sara Lead/);
 });
