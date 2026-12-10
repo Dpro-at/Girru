@@ -466,6 +466,30 @@ inside every signed payload, so a g2 hello relabelled g1 fails its signature.
 The relay sees the same shape as for g1 (`suite.kind.base64url.base64url`) and
 needs no change.
 
+### Group documents: ML-DSA-65 next to P-256 (computer groups)
+
+The documents that hold a computer group together are signed commands like
+any other: owner-membership snapshots (also on the account path) and the
+witness requests and answers. A key made by a newer Girru has an ML-DSA-65
+key next to its P-256 key (NIST FIPS 204; made from a random 32-byte seed kept
+in the operating system's safe store with the P-256 key). Its documents carry
+one more field:
+
+```
+pq  = {key: base64url(ML-DSA-65 SPKI), sig: base64url(signature)}
+sig = ML-DSA-65 with context "girru/v1/group-doc" over
+      "girru/v1/group-pq\n" + JSON([device, to, ctr, ts, nonce, body, sig])
+```
+
+The P-256 signature is checked first, as before. Then, per P-256 signing key:
+a `pq` field must verify; the first good one pins that ML-DSA key; after that
+a document without `pq`, or with another ML-DSA key, is refused (downgrade
+lock). Keys that never dual-signed, such as those of older computers and
+groups made before this version, are accepted with P-256 alone, and older
+verifiers ignore the extra field. A new group (or one rotated by new-group
+recovery) gets new keys, so its lock starts fresh. Normal link messages do
+not carry the field. Phones and the account service do not take part.
+
 ## Envelope
 
 Every message after the handshake is one envelope:
