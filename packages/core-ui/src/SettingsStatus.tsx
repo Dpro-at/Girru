@@ -95,7 +95,7 @@ export function SettingsStatus({client,onOpenPlace,onChanged}:{client:SessionCli
      <div className="dk-insp-head"><UiIcon name={ROW[row.id]?.icon??'shield'} size={18}/><h3>{tr(ROW[row.id]?.name??row.id)}</h3></div>
      <span className="sec-state" data-state={row.state}><UiIcon name={STATE[row.state].icon} size={13}/>{tr(STATE[row.state].word)}</span>
      <p>{row.id==='keys'&&row.state!=='protected'?tr('security-status.aboutKeysFile'):tr(ROW[row.id]?.about??'')}</p>
-     <p className="dk-row-sub">{row.words}</p>
+     <p className="sec-insp-words">{row.words}</p>
      {(row.state==='needs_you'||row.state==='failed')&&<div className="sec-insp-actions">
       {row.id==='check'?<><button type="button" className="primary" disabled={checking} onClick={()=>void check()}>{tr('security-status.checkAgain')}</button><button type="button" onClick={()=>onOpenPlace?.('backups')}>{tr('security-status.openShort',{place:tr('app.backups')})}</button></>
       :row.open&&<button type="button" className="primary" onClick={()=>open(row)}>{tr('security-status.openShort',{place:tr(PLACE_NAME[row.open]??row.open)})}</button>}
