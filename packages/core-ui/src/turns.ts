@@ -11,7 +11,7 @@ export type Part =
   | Readonly<{ kind: 'text'; text: string }>
   | Readonly<{ kind: 'tools'; step: number; calls: readonly ToolCall[] }>
   | Readonly<{ kind: 'steer'; text: string; step: number }>
-  | Readonly<{ kind: 'notice'; code: 'injection' | 'summarized' | 'plan_limit' | 'images_not_seen' | 'choices' | 'not_signed_in' | 'run_stopped'; text?: string }>
+  | Readonly<{ kind: 'notice'; code: 'injection' | 'summarized' | 'plan_limit' | 'images_not_seen' | 'choices' | 'not_signed_in' | 'run_stopped' | 'claim_unchecked'; text?: string }>
   | Readonly<{ kind: 'images'; images: readonly Readonly<{ id: string; type: string; name: string }>[] }>
   /** CHAT-VOICE-01: a voice message (the owner's recording or the agent's spoken answer); `id` is empty while it uploads. */
   | Readonly<{ kind: 'voice'; id: string; seconds: number; from: 'owner' | 'agent' }>;
@@ -114,7 +114,7 @@ export function applyEvent(turn: Turn, e: RunEvent, received: number): Turn {
       if (e.images.length) parts.push({ kind: 'images', images: e.images });
       break;
     case 'notice':
-      if ((e.code === 'injection' || e.code === 'summarized' || e.code === 'plan_limit' || e.code === 'images_not_seen' || e.code === 'not_signed_in' || e.code === 'run_stopped') && !parts.some(p => p.kind === 'notice' && p.code === e.code)) parts.push({ kind: 'notice', code: e.code, ...(e.text ? { text: e.text } : {}) });
+      if ((e.code === 'injection' || e.code === 'summarized' || e.code === 'plan_limit' || e.code === 'images_not_seen' || e.code === 'not_signed_in' || e.code === 'run_stopped' || e.code === 'claim_unchecked') && !parts.some(p => p.kind === 'notice' && p.code === e.code)) parts.push({ kind: 'notice', code: e.code, ...(e.text ? { text: e.text } : {}) });
       break;
     case 'end':
       closeReasoning();

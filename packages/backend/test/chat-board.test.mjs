@@ -233,6 +233,26 @@ test('in Auto the card is created at once: linked to the chat, in "To do", with 
   assert.equal((await call('cb-owner', 'GET', `/api/boards/${board.id}`)).json().cards.length, before + 1);
 });
 
+// M44 live finding: in a project whose task file is off, the agent is told the card is not in .girru/tasks.md.
+test('in a project with its task file off, the card says it is NOT in .girru/tasks.md', async () => {
+  const { mkdirSync: mk } = await import('node:fs');
+  const folder = join(dir, 'm44-site'); mk(folder, { recursive: true });
+  const pr = await call('cb-owner', 'POST', '/api/chat/projects', { name: 'M44 site', folder });
+  assert.ok([200, 201].includes(pr.statusCode), pr.body);
+  const projectId = (pr.json().project ?? pr.json()).id;
+  const c = (await call('cb-owner', 'POST', '/api/chat/conversations', { title: 'M44 card', projectId })).json().conversation;
+  script.push(
+    [{ message: { content: '', tool_calls: [{ function: { name: 'board_suggest_card', arguments: { title: 'Bakery site', description: 'Three pages' } } }] } }, { done: true }],
+    [{ message: { content: 'Card made.' } }, { done: true }],
+  );
+  const runId = `run-${randomBytes(6).toString('hex')}`;
+  assert.equal((await call('cb-owner', 'POST', `/api/chat/conversations/${c.id}/runs`, { runId, message: 'Put the bakery site on the board' })).statusCode, 202);
+  await ended(runId);
+  const callPart = (await call('cb-owner', 'GET', `/api/chat/conversations/${c.id}/messages`)).json().messages.at(-1).parts.find((p) => p.kind === 'tools').calls[0];
+  assert.ok(!callPart.isError, callPart.output);
+  assert.match(callPart.output, /NOT in the project's \.girru\/tasks\.md: the task file is off/);
+});
+
 test('in Auto the same card limits apply: a refused card is reported, nothing is created', async () => {
   const c = (await call('cb-owner', 'POST', '/api/chat/conversations', { title: 'Auto limit' })).json().conversation;
   const { MAX_CHAT_CARDS } = await import(join(backendDir, 'src/services/chat-board.ts'));

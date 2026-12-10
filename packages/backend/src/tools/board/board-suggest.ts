@@ -22,6 +22,18 @@ import { setPerson } from '../../services/task-page.js';
 import { currentChatRun } from '../../services/chat-run-context.js';
 import { all, one, sql } from '../../repositories/sql-steps.js';
 
+/**
+ * M44 live finding: the card's block in .girru/tasks.md is written only when the project's task file is on.
+ * Say which it is, so the agent never reports a task file entry that does not exist.
+ */
+async function taskFileNote(cardId: string, conversationId: string): Promise<string> {
+  const linked = await sql().read(one<{ task_no: string }>('SELECT task_no FROM task_file_cards WHERE card_id = ?', cardId)).catch(() => undefined);
+  if (linked) return ` Its task is ${linked.task_no} in the project's .girru/tasks.md.`;
+  const project = await sql().read(one<{ folder: string | null }>('SELECT p.folder FROM chat_sessions s JOIN chat_projects p ON p.id = s.project_id WHERE s.id = ?', conversationId)).catch(() => undefined);
+  if (!project?.folder) return '';
+  return " It is NOT in the project's .girru/tasks.md: the task file is off for this project, so do not say it was written there (the owner can turn on the project's task file in Girru).";
+}
+
 export const MAX_SUGGEST_TITLE = 200;
 /** The card's own description limit: the suggestion is never cut, it is refused past it. */
 export const MAX_SUGGEST_DESCRIPTION = MAX_DESCRIPTION;
@@ -157,7 +169,7 @@ export const boardSuggestCardTool: Tool = {
         if (!boardId) return fail('Not created: the owner has no board.');
         const card = await createChatCard(auto.ownerId, auto.conversationId, { boardId, title: s.title, description: s.description, priority: s.priority, agents: await agentIds(s.agents) });
         for (const id of await agentIds(s.reviewers ?? [])) await setPerson(auto.ownerId, boardId, card.id, { kind: 'agent', id, role: 'checks' });
-        return { content: [{ type: 'text', text: `Card created on the board (Auto): "${card.title}", card id ${card.id}, board ${boardId}. Work on it now; do not suggest it again.` }], details: { suggestion: s, card: { id: card.id, boardId } } };
+        return { content: [{ type: 'text', text: `Card created on the board (Auto): "${card.title}", card id ${card.id}, board ${boardId}.${await taskFileNote(card.id, auto.conversationId)} Work on it now; do not suggest it again.` }], details: { suggestion: s, card: { id: card.id, boardId } } };
       } catch (err) {
         if (err instanceof BoardError) return fail(`Not created: ${err.message}.`);
         throw err;
