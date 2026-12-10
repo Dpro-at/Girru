@@ -45,6 +45,8 @@ const shapes = {
   chevron: <path d="M9 6l6 6-6 6"/>,
   'chevron-left': <path d="M15 6l-6 6 6 6"/>,
   'chevron-down': <path d="M6 9l6 6 6-6"/>,
+  'rotate-left': <><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></>,
+  'rotate-right': <><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></>,
   clipboard: <><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/></>,
   'arrow-down': <><path d="M12 5v14"/><path d="M6 13l6 6 6-6"/></>,
   pin: <><path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/></>,

@@ -76,6 +76,7 @@ const { allowedAgentRules, agentRulesRoute, agentRulesResponse } = require('../s
 const { allowedOrg, orgRoute, orgResponse, orgFields } = require('../src/org-contract.js');
 const { allowedLibrary: allowedAgentLibrary, libraryRoute: agentLibraryRoute, libraryResponse: agentLibraryResponse } = require('../src/agent-library-contract.js');
 const { allowedAvatar, avatarRoute, avatarResponse, AVATAR_BODY_LIMIT, AVATAR_MODEL_RESPONSE } = require('../src/agent-avatar-contract.js');
+const { allowedAvatarSets, avatarSetsRoute, avatarSetsResponse, AVATAR_SET_RESPONSE } = require('../src/avatar-sets-contract.js');
 const { allowedNotes, notesRoute, notesResponse } = require('../src/agent-notes-contract.js');
 const { allowedAccountSettings, accountSettingsResponse, sessionsRoute, updatesRoute, deviceLabel, DEVICE_LABEL_HEADER } = require('../src/account-settings-contract.js');
 const { allowedConversation, conversationPath, conversationRoute, conversationResponse, RunEventParser, RUN_STREAM_MS, RUN_IDLE_MS } = require('../src/conversation-contract.js');
@@ -198,6 +199,7 @@ function allowed(method, target, body) {
   if (orgRoute(target)) return allowedOrg(method, target, body);
   if (agentLibraryRoute(target)) return allowedAgentLibrary(method, target, body);
   if (avatarRoute(target)) return allowedAvatar(method, target, body);
+  if (avatarSetsRoute(target)) return allowedAvatarSets(method, target, body);
   if (notesRoute(target)) return allowedNotes(method, target, body);
   if (sessionsRoute(target) || updatesRoute(target)) return allowedAccountSettings(method, target, body);
   if (memoryDesktopRoute(target)) return allowedMemoryDesktop(method, target, body);
@@ -312,6 +314,7 @@ function project(target, status, body) {
   if (orgRoute(target)) return orgResponse(target, status, body);
   if (agentLibraryRoute(target)) return agentLibraryResponse(target, status, body);
   if (avatarRoute(target)) return avatarResponse(target, status, body);
+  if (avatarSetsRoute(target)) return avatarSetsResponse(target, status, body);
   if (notesRoute(target)) return notesResponse(target, status, body);
   if (sessionsRoute(target) || updatesRoute(target)) return accountSettingsResponse(target, status, body);
   if (connectionsRoute(target)) return connectionsResponse(target,status,body);
@@ -688,7 +691,7 @@ function createApplicationServer({ healthCheck = null, browserController = null,
         }
         // The terminal answers input, resize and close with 204: a fixed { ok: true } leaves the bridge.
         if (status === 204 && terminalRoute(raw) && req.method !== 'GET') { response.resume(); return send(200, { ok: true }); }
-        const responseLimit = /^\/api\/agents\/[^/?#]+\/avatar\/model$/.test(raw) ? AVATAR_MODEL_RESPONSE : conversationPath(raw)?.kind === 'project-media' ? 44_739_244 + 8192 : raw===GENVR_RUNTIME ? 8192 : genvrRoute(raw) ? GENVR_BYTES + 65536 : chat ? 16384 : req.method === 'GET' && /^\/api\/chat\/conversations\/[^/?#]+\/images\/[a-f0-9]{32}$/.test(raw) ? IMAGE_LIMIT : RESPONSE_LIMIT;
+        const responseLimit = /^\/api\/agents\/[^/?#]+\/avatar\/model$/.test(raw) ? AVATAR_MODEL_RESPONSE : avatarSetsRoute(raw) && raw.endsWith('/preview') ? AVATAR_SET_RESPONSE : conversationPath(raw)?.kind === 'project-media' ? 44_739_244 + 8192 : raw===GENVR_RUNTIME ? 8192 : genvrRoute(raw) ? GENVR_BYTES + 65536 : chat ? 16384 : req.method === 'GET' && /^\/api\/chat\/conversations\/[^/?#]+\/images\/[a-f0-9]{32}$/.test(raw) ? IMAGE_LIMIT : RESPONSE_LIMIT;
         if (status >= 300 && status < 400 || response.headers.location || response.headers['set-cookie'] || response.headers['content-encoding'] || !/^application\/json(?:\s*;|$)/i.test(response.headers['content-type'] || '') || Number(response.headers['content-length'] || 0) > responseLimit) return fail();
         const parts = []; let count = 0;
         response.on('data', chunk => { count += chunk.length; if (count > responseLimit) fail(); else parts.push(chunk); });

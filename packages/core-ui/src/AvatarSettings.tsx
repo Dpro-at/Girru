@@ -16,13 +16,14 @@ import {AvatarFace,avatarChanged} from './AvatarFace';
 import type {AvatarView} from './AvatarFace';
 import {AvatarStage} from './AvatarStage';
 import {GenVRAvatar} from './GenVRAvatar';
+import {AvatarSetCard,AvatarSetSheet,useAvatarSets} from './AvatarSetSheet';
 import {avatarPath,GENVR_BODIES,AVATAR_EXPRESSIONS,AVATAR_LAYERS,AVATAR_LAYER_BYTES,AVATAR_LAYER_SET_BYTES,AVATAR_MODEL_BYTES,AVATAR_PICTURE_BYTES} from './agent-avatar-contract.js';
 import { tr, trn } from './i18n';
 
 type Kind='picture'|'layers'|'model';
 export type AvatarInfo={source:string;name:string;type:string;gender:string;framing:string;style:string;expressions:{id:string;label:string;talk:boolean}[];views?:Partial<Record<'head'|'half'|'full',{x:number;y:number;w:number;h:number}>>};
 export type AvatarVersion={id:string;kind:Kind;label:string;createdAt:string|null;bytes:number;format:string;parts?:string[];missing?:string[];body?:string;info?:AvatarInfo};
-export type LibraryAvatar={id:string;name:string;summary:string;type:string;gender:string;framing:string;style:string;expressions:{id:string;label:string;talk:boolean}[];usable:boolean;store?:boolean;/** AV17: uploaded by the owner (Yours). */own?:boolean;/** AV17: a GenVR body GenVR draws. */body?:string;format?:string;/** AV19: a 3D model with a skeleton moves in worlds. */moves?:boolean;/** AV19: made in GenVR. */from?:'genvr'};
+export type LibraryAvatar={id:string;name:string;summary:string;type:string;gender:string;framing:string;style:string;expressions:{id:string;label:string;talk:boolean}[];usable:boolean;store?:boolean;/** AV17: uploaded by the owner (Yours). */own?:boolean;/** AV17: a GenVR body GenVR draws. */body?:string;format?:string;/** AV19: a 3D model with a skeleton moves in worlds. */moves?:boolean;/** AV19: made in GenVR. */from?:'genvr';/** AVATAR-SETS-01: installed from this avatar set. */fromSet?:{id:string;name:string}};
 /** A layer kit that talks with frames of its own talking video (AVATAR-TALK-RUNTIME-01). */
 export const talksFromTake=(v:{kind:string;parts?:string[]}|null|undefined)=>!!v&&v.kind==='layers'&&['talk_rest','talk_mouths','talk'].every(p=>v.parts?.includes(p));
 export const TAKE_LINE='Talks with frames from its video';
@@ -169,7 +170,7 @@ export function AvatarPage({client,onOpenChat,onOpenGenvr}:{client:SessionClient
   <input ref={model} type="file" hidden aria-label={tr('avatar.chooseA3dModel')} accept={MODEL_ACCEPT} onChange={e=>{const fs=[...(e.target.files??[])];e.target.value='';setFailure('');if(agent)chooseFiles(agent,fs);}}/>
   <input ref={folder} type="file" hidden aria-label={tr('avatar.chooseALayerFolder')} multiple {...{webkitdirectory:''} as Record<string,string>} onChange={e=>{const fs=[...(e.target.files??[])];e.target.value='';setFailure('');if(agent)chooseLayers(agent,fs);}}/>
   {failure&&<p className="vs-failure" role="alert">{failure}</p>}
-  {gallery&&agent&&<AvatarGallery client={client} agentName={agent.name} current={cur?.info?.source??null} busy={busy} initialSide={galleryAt3d||cur?.kind==='model'?'3d':'2d'} onPick={x=>pickFromGallery(agent,x)} onNotice={say} onOwnFile={()=>{setGallery(false);setUploading(true);}} onMakeOwn={onOpenChat?()=>makeOwn(agent):undefined} onEditInGenVR={onOpenGenvr?()=>{setGallery(false);onOpenGenvr();}:undefined} onClose={()=>{setGallery(false);setGalleryAt3d(false);}}/>}
+  {gallery&&agent&&<AvatarGallery client={client} agentName={agent.name} agentId={agent.id} onSetDone={r=>{setGallery(false);setGalleryAt3d(false);void call(agent.id).then(()=>avatarChanged(agent.id),()=>{});say(r.text,r.usedBy?undoTo(agent,r.usedBy.previous):undefined);}} current={cur?.info?.source??null} busy={busy} initialSide={galleryAt3d||cur?.kind==='model'?'3d':'2d'} onPick={x=>pickFromGallery(agent,x)} onNotice={say} onOwnFile={()=>{setGallery(false);setUploading(true);}} onMakeOwn={onOpenChat?()=>makeOwn(agent):undefined} onEditInGenVR={onOpenGenvr?()=>{setGallery(false);onOpenGenvr();}:undefined} onClose={()=>{setGallery(false);setGalleryAt3d(false);}}/>}
   {uploading&&agent&&<UploadSheet onFiles={fs=>{setFailure('');chooseFiles(agent,fs);}} onPicture={()=>picture.current?.click()} onFolder={()=>folder.current?.click()} onModel={()=>model.current?.click()} onMakeOwn={onOpenChat?()=>{setUploading(false);makeOwn(agent);}:undefined} onClose={()=>setUploading(false)}/>}
   {stage&&agent&&<AvatarStage client={client} agentId={agent.id} name={agent.name} onClose={()=>setStage(false)}/>}
   <ContextMenu menu={menu.menu} onClose={menu.close}/>
@@ -200,14 +201,17 @@ const GROUPS:Record<AvatarSide,{name:string;note:string}[]>={'2d':[{name:'Yours'
 /** The short card line (AV17): "Painted · full body", "GLB model · yours", "Pixel 3D · GenVR body". */
 export function cardLine(x:LibraryAvatar&{own?:boolean;format?:string;body?:string}){
  if(x.body)return `${STYLE_WORDS[x.style]?.replace(/ 3D$/,'')??x.style} 3D · GenVR body`;
+ if(x.fromSet)return tr('avatar-sets.fromSet',{choice:'3D',set:x.fromSet.name});
  if(x.own)return x.type==='3d'?(x.format==='GenVR'?'GenVR character · yours':`${x.format??'GLB'} model · yours`):[x.type==='2d-picture'?'Picture':'Layers',FRAMING_WORDS[x.framing],'yours'].filter(Boolean).join(' · ');
  return [(STYLE_WORDS[x.style]??x.style).replace(/ 3D$/,''),FRAMING_WORDS[x.framing]].filter(Boolean).join(' · ');
 }
 /** AV12 + AV17: our avatars and yours, 2D and 3D; one main button. */
-export function AvatarGallery({client,agentName,current,busy,initialSide='2d',onPick,onOwnFile,onMakeOwn,onEditInGenVR,onNotice,onClose}:{client:SessionClient;agentName:string;current:string|null;busy:string;initialSide?:AvatarSide;/** AV19: a short notice on the page, with Undo. */onNotice?:(text:string,undo?:()=>void)=>void;onPick:(x:LibraryAvatar)=>void;/** AV17: opens the Upload sheet. */onOwnFile:()=>void;/** AV15: opens our chat with the Avatar designer. */onMakeOwn?:()=>void;/** AV17: opens GenVR's Avatar tab. */onEditInGenVR?:(x:LibraryAvatar)=>void;onClose:()=>void}){
+export function AvatarGallery({client,agentName,agentId,onSetDone,current,busy,initialSide='2d',onPick,onOwnFile,onMakeOwn,onEditInGenVR,onNotice,onClose}:{client:SessionClient;agentName:string;/** AVATAR-SETS-01: the agent a set choice is used for. */agentId?:string;/** AVATAR-SETS-01: a set choice is in use (notice + Undo). */onSetDone?:(r:{text:string;usedBy?:{agentId:string;previous:string|null}})=>void;current:string|null;busy:string;initialSide?:AvatarSide;/** AV19: a short notice on the page, with Undo. */onNotice?:(text:string,undo?:()=>void)=>void;onPick:(x:LibraryAvatar)=>void;/** AV17: opens the Upload sheet. */onOwnFile:()=>void;/** AV15: opens our chat with the Avatar designer. */onMakeOwn?:()=>void;/** AV17: opens GenVR's Avatar tab. */onEditInGenVR?:(x:LibraryAvatar)=>void;onClose:()=>void}){
  const [items,setItems]=useState<LibraryAvatar[]|null>(null),[failed,setFailed]=useState(false),[chosen,setChosen]=useState(current??''),[search,setSearch]=useState('');
  const [side,setSide]=useState<AvatarSide>(initialSide),[filter,setFilter]=useState<Filter>(NO_FILTER);
  const menu=useMenu();
+ const [openSet,setOpenSet]=useState<string|null>(null),{sets}=useAvatarSets(client,!!agentId&&!!onSetDone);
+ const set=sets?.find(s=>s.id===openSet)??null;
  const [renaming,setRenaming]=useState(''),[reload,setReload]=useState(0);
  useEffect(()=>{let alive=true;void client.request({method:'GET',path:'/api/avatar-library'} as never).then(r=>{if(!alive)return;if(r.status!==200){setFailed(true);setItems([]);return;}setItems(((r.body as {avatars?:LibraryAvatar[]})?.avatars??[]));}).catch(()=>{if(alive){setFailed(true);setItems([]);}});return()=>{alive=false;};},[client,reload]);
  // AV19 item menu for your own avatars: Rename (inline), Forget with Undo (the file is kept, not deleted).
@@ -218,7 +222,7 @@ export function AvatarGallery({client,agentName,current,busy,initialSide='2d',on
   ...(x.type==='3d'&&onEditInGenVR?[{label:tr('avatar.editInGenvr'),icon:'pencil' as const,run:()=>onEditInGenVR(x)}]:[]),
   ...(x.own?['sep' as const,{label:tr('avatar.rename'),icon:'pencil' as const,shortcut:'F2',run:()=>setRenaming(x.id)},{label:tr('avatar.forget'),icon:'trash' as const,danger:true,shortcut:'⌫',run:()=>forgetOwn(x)}]:[])];
  const cardKeys=(e:React.KeyboardEvent,x:LibraryAvatar)=>{if(!x.own)return;if(e.key==='F2'){e.preventDefault();setRenaming(x.id);}else if(e.key==='Backspace'||e.key==='Delete'){e.preventDefault();forgetOwn(x);}};
- useEffect(()=>{const esc=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!menu.menu){e.preventDefault();onClose();}};window.addEventListener('keydown',esc);return()=>window.removeEventListener('keydown',esc);},[onClose,menu.menu]);
+ useEffect(()=>{const esc=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!menu.menu&&!openSet){e.preventDefault();onClose();}};window.addEventListener('keydown',esc);return()=>window.removeEventListener('keydown',esc);},[onClose,menu.menu,openSet]);
  const q=search.trim().toLowerCase();
  const shown=(items??[]).filter(x=>avatarGroup(x).side===side&&(!filter.who||x.gender===filter.who)&&(!filter.style||x.style===filter.style)&&(!filter.body||x.framing===filter.body)&&(!q||x.name.toLowerCase().includes(q)));
  const pick=shown.find(x=>x.id===chosen)??null;
@@ -247,6 +251,7 @@ export function AvatarGallery({client,agentName,current,busy,initialSide='2d',on
       :!items.length?<div className="avg-empty"><UiIcon name="store" size={26}/><b>{failed?tr('avatar.theAvatarsCouldNotBe'):tr('avatar.noAvatarsHereYet')}</b><span>{tr('avatar.ourOwnAvatarsComeFrom2')}</span><button type="button" onClick={onOwnFile}><UiIcon name="upload" size={14}/>{tr('avatar.upload')}</button></div>
       :<p className="vs-muted">{tr('avatar.noAvatarMatchesTheseFilters')}</p>)
      :groups.map(g=><section key={g.name} className="avg-group" aria-label={g.name}><h4 className="avg-group-title">{g.name}{g.note&&<small>{g.note}</small>}</h4><div className="avg-group-grid">{g.items.map(card)}</div></section>)}
+    {side==='3d'&&!q&&!filtered&&!!sets?.length&&<section className="avg-group" aria-label={tr('avatar-sets.sets')}><h4 className="avg-group-title">{tr('avatar-sets.sets')}<small>{tr('avatar.fromTheStore')}</small></h4><div className="as-grid as-grid-small">{sets.map(s=><AvatarSetCard key={s.id} client={client} set={s} onOpen={()=>setOpenSet(s.id)}/>)}</div></section>}
    </div>
    <footer className="avg-foot"><span className="vs-muted">{side==='3d'?tr('avatar.genvrDraws3dAvatarsPicked'):tr('avatar.pickedAvatarsAreUsedAt')}</span>
     {side==='2d'&&onMakeOwn&&<button type="button" className="link-button avg-make" title={tr('avatar.makeYourOwnAvatarFrom')} disabled={!!busy} onClick={onMakeOwn}><UiIcon name="sparkle" size={13}/>{tr('avatar.makeYourOwn')}</button>}
@@ -255,6 +260,7 @@ export function AvatarGallery({client,agentName,current,busy,initialSide='2d',on
     <button type="button" className="primary" disabled={!pick||!pick.usable||!!busy} onClick={()=>pick&&onPick(pick)}>{busy||tr('avatar.useThisAvatar')}</button></footer>
   </div>
   <ContextMenu menu={menu.menu} onClose={menu.close}/>
+  {set&&agentId&&onSetDone&&<AvatarSetSheet client={client} set={set} agent={{id:agentId,name:agentName}} inUse={current} onClose={()=>setOpenSet(null)} onDone={r=>{setOpenSet(null);onSetDone(r);}}/>}
  </div>;
 }
 

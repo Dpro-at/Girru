@@ -126,7 +126,9 @@ function libraryAvatar(a) {
   return { id: a.id, name: a.name, summary: word(a.summary, 200), version: word(a.version, 40), updated: iso(a.updated), maker: word(a.maker, 80),
     type: TYPES.includes(a.type) ? a.type : '2d-layers', gender: GENDERS.includes(a.gender) ? a.gender : 'none', framing: FRAMINGS.includes(a.framing) ? a.framing : 'head',
     style: STYLES.includes(a.style) ? a.style : a.own === true ? '' : 'painted-3d', madeWithAI: a.madeWithAI === true, expressions: expressionList(a.expressions), usable: a.usable === true, ...(a.store === true ? { store: true } : {}),
-    ...(a.own === true ? { own: true } : {}), ...(GENVR_BODIES.includes(a.body) ? { body: a.body } : {}), ...(['GLB', 'VRM', 'GenVR'].includes(a.format) ? { format: a.format } : {}) };
+    ...(a.own === true ? { own: true } : {}), ...(GENVR_BODIES.includes(a.body) ? { body: a.body } : {}), ...(['GLB', 'VRM', 'GenVR'].includes(a.format) ? { format: a.format } : {}),
+    // AVATAR-SETS-01: a choice installed from an avatar set says which set it came from.
+    ...(record(a.fromSet) && /^[a-z0-9-]{1,64}$/.test(a.fromSet.id) && text(a.fromSet.name, 80) && a.fromSet.name ? { fromSet: { id: a.fromSet.id, name: a.fromSet.name } } : {}) };
 }
 function status(s) {
   if (!record(s) || !Array.isArray(s.versions) || s.versions.length > 250 || !Array.isArray(s.forgotten) || s.forgotten.length > 250) throw Error('protocol');
