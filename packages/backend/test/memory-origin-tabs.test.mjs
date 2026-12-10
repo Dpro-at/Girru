@@ -53,6 +53,17 @@ test('each tab shows only its own memories', async () => {
   assert.equal((await exploreScope(OWNER, { scope: 'company' })).items.length, 8, 'All shows every memory');
 });
 
+test('MCP parity: memory_scopes memories takes the same app filter as the page', async () => {
+  const { memoryScopesTool } = await import(join(backendDir, 'src/tools/memory/scopes.ts'));
+  const ctx = { workspaceDir: dir, userId: OWNER, memoryDrawers: [{ kind: 'owner', key: '' }] };
+  const r = await memoryScopesTool.execute({ action: 'memories', scope: 'owner', app: 'codex' }, ctx);
+  assert.ok(r.data?.success, JSON.stringify(r).slice(0, 300));
+  assert.deepEqual(r.data.items.map((i) => i.preview), ['From AGENTS.md.']);
+  assert.equal(r.data.items[0].originApp, 'codex');
+  const bad = await memoryScopesTool.execute({ action: 'memories', scope: 'owner', app: 'cursor' }, ctx);
+  assert.ok(bad.error, 'an unknown app is refused');
+});
+
 test('an older import with no known source is labelled as Files once; items carry their tab and file name', async () => {
   const row = db.prepare("SELECT metadata FROM memories WHERE content = 'An old import nobody labelled.'").get();
   assert.match(row.metadata, /"originApp":"files"/);

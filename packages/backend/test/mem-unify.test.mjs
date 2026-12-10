@@ -206,3 +206,19 @@ test('bounds: imported memories stay in Girru; at most 150 / 30 KB go to the app
   void ids; void imp;
   db.prepare("DELETE FROM memories WHERE content LIKE 'Bound test fact number %' OR content = 'An imported note nobody checked.'").run();
 });
+
+test('MCP parity: Settings › Coding apps through memory_bridge / memory_bridge_apply, owner only', async () => {
+  const { memoryBridgeTool, memoryBridgeApplyTool } = await import(join(backendDir, 'src/tools/memory/bridge.ts'));
+  const own = { userId: OWNER, agentId: 'mu-main' };
+  const list = await memoryBridgeTool.execute({ action: 'coding_apps' }, own);
+  assert.ok(list.data?.success, JSON.stringify(list).slice(0, 200));
+  assert.deepEqual(list.data.apps.map((a) => a.id), ['claude-code', 'codex', 'antigravity']);
+  const off = await memoryBridgeApplyTool.execute({ action: 'set_coding_app', app_id: 'antigravity', enabled: false }, own);
+  assert.ok(off.data?.success);
+  assert.equal(off.data.apps.find((a) => a.id === 'antigravity').on, false);
+  await memoryBridgeApplyTool.execute({ action: 'set_coding_app', app_id: 'antigravity', enabled: true }, own);
+  const builtIn = await memoryBridgeApplyTool.execute({ action: 'remove_coding_app', app_id: 'codex' }, own);
+  assert.match(builtIn.error, /switch a built-in app off/);
+  const outsider = await memoryBridgeApplyTool.execute({ action: 'set_coding_app', app_id: 'codex', enabled: false }, { ...own, toolPolicy: { channel: 'telegram' } });
+  assert.ok(outsider.error, 'never when answering someone else');
+});

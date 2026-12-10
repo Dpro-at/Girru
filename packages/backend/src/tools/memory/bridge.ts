@@ -17,8 +17,10 @@
 import type { Tool, ToolResult, ToolExecutionContext } from '../types.js';
 import { toolActor } from '../../repositories/actor.js';
 import {
-  activity, backflowNow, BridgeError, bridgeStatus, filesApply, filesPreview, registrationApply, registrationPreview, registrationUndo, setClient, setFolder,
+  activity, backflowNow, BridgeError, bridgeStatus, filesApply, filesPreview, registrationApply, registrationPreview, registrationUndo, rewriteAllApps, setClient, setFolder,
 } from '../../memory/bridge/service.js';
+import { CodingAppError, addCodingApp, listCodingApps, removeCodingApp, setCodingAppOn } from '../../memory/bridge/coding-apps.js';
+import { memUnifyEnabled } from '../../memory/bridge/app-memory-switch.js';
 import { BRIDGE_CLIENTS, type BridgeClient } from '../../memory/bridge/clients.js';
 import { listBridgeHandoffs } from '../../memory/bridge/store.js';
 import { groupByPeriod, periodSummary } from '../../memory/handoff/periods.js';
@@ -40,7 +42,7 @@ async function guarded(context: ToolExecutionContext | undefined, fn: (owner: st
   const owner = ownerOf(context);
   if (typeof owner !== 'string') return fail(owner.refused);
   try { return await fn(owner, `agent:${context?.agentId ?? 'unknown'}`); } catch (err) {
-    if (err instanceof BridgeError) return fail(err.message);
+    if (err instanceof BridgeError || err instanceof CodingAppError) return fail(err.message);
     throw err;
   }
 }
@@ -53,11 +55,12 @@ action "preview_files" (project_id): the AGENTS.md / CLAUDE.md / GEMINI.md chang
 action "preview_registration" (client): the dpro-memory entry for that CLI's config file, with a previewHash.
 action "activity" (optional client, project_id, limit): what the bridge did, newest first (sessions, tool calls, files written, registrations, settings).
 action "handoffs" (optional client, project_id, limit): the handoff notes coding apps left for each other (done / left / next), newest first.
+action "coding_apps": Settings › Memory › Sources › Coding apps — each app Girru writes every memory into (on/off, what it reads and writes, its folder, last write) and the apps found on this computer that can be added.
 To apply a preview, call memory_bridge_apply with its previewHash (the owner approves the call).`,
   input_schema: {
     type: 'object',
     properties: {
-      action: { type: 'string', enum: ['status', 'preview_files', 'preview_registration', 'activity', 'handoffs'] },
+      action: { type: 'string', enum: ['status', 'preview_files', 'preview_registration', 'activity', 'handoffs', 'coding_apps'] },
       project_id: { type: 'string' },
       client: { type: 'string', enum: [...BRIDGE_CLIENTS] },
       limit: { type: 'number', minimum: 1, maximum: 500 },
@@ -100,6 +103,11 @@ To apply a preview, call memory_bridge_apply with its previewHash (the owner app
           : 'No handoff notes from coding apps yet.';
         return ok(text, { handoffs: notes, periods: groups.map((g) => ({ period: g.period, label: g.label, count: g.items.length, ids: g.items.map((n) => n.id) })) });
       }
+      if (params.action === 'coding_apps') {
+        const l = listCodingApps();
+        const text = `${l.apps.map((a) => `${a.name} (${a.id}) ${a.on ? 'on' : 'off'}: writes ${a.writes}${a.lastWrite ? `, last write ${a.lastWrite}` : ', not written yet'}`).join('\n')}${l.available.length ? `\nFound, can be added: ${l.available.map((a) => `${a.name} (${a.id})`).join(', ')}` : ''}${memUnifyEnabled() ? '' : '\n(The one-memory-for-every-app switch is off.)'}`;
+        return ok(text, { ...l, unify: memUnifyEnabled() });
+      }
       return fail('unknown action');
     });
   },
@@ -115,11 +123,20 @@ action "undo_registration" (registration_id): restore the CLI config.
 action "set_client" (client, enabled): kill switch for one CLI.
 action "set_backflow" (project_id, enabled): import that folder's CLI memory files as review proposals from now on.
 action "backflow_now" (project_id): do that import once now.
+action "set_coding_app" (app_id, enabled): switch one coding app on or off (off: its files are left as they are).
+action "add_coding_app" (known, or name + file + folder): add an app found on this computer (known = its id) or one by hand.
+action "remove_coding_app" (app_id): remove an added app (built-in apps can only be switched off).
+action "rewrite_coding_apps": write every memory into every app that is on again now.
 action "set_git_exclude" (project_id, enabled): list the files Girru creates in that folder in .git/info/exclude (hidden from Git), or stop doing so for files it creates from now on.`,
   input_schema: {
     type: 'object',
     properties: {
-      action: { type: 'string', enum: ['apply_files', 'stop_files', 'register', 'undo_registration', 'set_client', 'set_backflow', 'backflow_now', 'set_git_exclude'] },
+      action: { type: 'string', enum: ['apply_files', 'stop_files', 'register', 'undo_registration', 'set_client', 'set_backflow', 'backflow_now', 'set_git_exclude', 'set_coding_app', 'add_coding_app', 'remove_coding_app', 'rewrite_coding_apps'] },
+      app_id: { type: 'string', description: 'set_coding_app / remove_coding_app: claude-code, codex, antigravity or an added app id' },
+      known: { type: 'string', description: 'add_coding_app: id of an app found on this computer' },
+      name: { type: 'string', description: 'add_coding_app by hand: the app name' },
+      file: { type: 'string', description: 'add_coding_app by hand: its memory file name, e.g. QWEN.md' },
+      folder: { type: 'string', description: 'add_coding_app by hand: its own folder in the home folder, e.g. .qwen' },
       project_id: { type: 'string' },
       client: { type: 'string', enum: [...BRIDGE_CLIENTS] },
       preview_hash: { type: 'string' },
@@ -139,6 +156,10 @@ action "set_git_exclude" (project_id, enabled): list the files Girru creates in 
         case 'set_client': { const r = await setClient(owner, params.client, params.enabled, actor); return ok(`${r.client} is ${r.enabled ? 'on' : 'off'}.`, r); }
         case 'set_backflow': { const r = await setFolder(owner, params.project_id, { backflowEnabled: params.enabled }, actor); return ok(`Back-flow ${r.backflowEnabled ? 'on' : 'off'}.`, r); }
         case 'set_git_exclude': { const r = await setFolder(owner, params.project_id, { gitExclude: params.enabled }, actor); return ok(`Managed files ${r.gitExclude ? 'are hidden from Git (.git/info/exclude)' : 'are no longer added to .git/info/exclude'} for this folder.`, r); }
+        case 'set_coding_app': { const apps = setCodingAppOn(params.app_id, params.enabled); return ok(`${String(params.app_id)} is ${params.enabled ? 'on' : 'off'}.`, { apps }); }
+        case 'add_coding_app': { const apps = addCodingApp(typeof params.known === 'string' ? { known: params.known } : { name: params.name, file: params.file, folder: params.folder }); return ok('Coding app added; Girru writes every memory into it from the next sync.', { apps }); }
+        case 'remove_coding_app': { const apps = removeCodingApp(params.app_id); return ok(`${String(params.app_id)} removed.`, { apps }); }
+        case 'rewrite_coding_apps': { const result = await rewriteAllApps(owner); return ok('Every memory written again into every app that is on.', { result, apps: listCodingApps().apps }); }
         case 'backflow_now': { const r = await backflowNow(owner, params.project_id, actor); return ok(`${r.proposed} proposal(s) from ${r.files} file(s); the owner reviews them in Memory.`, r); }
         default: return fail('unknown action');
       }

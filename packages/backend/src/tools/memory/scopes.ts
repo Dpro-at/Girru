@@ -80,7 +80,7 @@ Actions:
 - pinned: pinned facts of a scope (scope = company | department:<id> | project:<slug>)
 - access: inherited access rules and role templates
 - effective: an agent's effective memory access and why (agent_id, optional project)
-- memories: memories of one scope (scope = a drawer open in this conversation), newest first (q, type, source, agent_id, importance "n" or "a-b", from / to YYYY-MM-DD, cursor); each says in how many replies it was used
+- memories: memories of one scope (scope = a drawer open in this conversation), newest first (q, type, source, app, agent_id, importance "n" or "a-b", from / to YYYY-MM-DD, cursor); app = the Memory page's source tab (girru | claude-code | codex | antigravity | files); each says in how many replies it was used and which app it came from
 - memory: one memory of an open drawer (memory_id): text, used in N replies, the map entities it names, how many agents may read it
 - who: agents that may read or write one column of a scope (scope, column = owner | project | experience | task | people | company | department, mode = read | write, q, cursor)
 - access_counts: how many agents may read (or write) a column per company / department / project (column, mode)
@@ -108,6 +108,7 @@ To change anything, call memory_scope_apply / memory_access_apply / memory_scope
       changes: { type: 'array', items: { type: 'object' }, description: 'preview_access: set_rule | clear_rule | save_template | delete_template | assign_template changes' },
       source: { type: 'string', description: 'memories: who or what saved it (owner, agent, import, chat, ...)' },
       importance: { type: 'string', description: 'memories: "n" or "a-b" (1-10)' },
+      app: { type: 'string', enum: ['girru', 'claude-code', 'codex', 'antigravity', 'files'], description: 'memories: only those from this source tab (where it came from)' },
       from: { type: 'string', description: 'memories: from this date (YYYY-MM-DD)' },
       to: { type: 'string', description: 'memories: up to this date (YYYY-MM-DD)' },
       memory_id: { type: 'string' },
@@ -165,7 +166,7 @@ To change anything, call memory_scope_apply / memory_access_apply / memory_scope
           if (!scope || !open.includes(scope)) return fail('memory_scopes', `scope must be a drawer open in this conversation (${open.join(', ') || 'none'})`);
           const page = await exploreScope(ownerId, {
             scope, q: params.q, type: params.type, cursor: params.cursor,
-            source: params.source, agent: params.agent_id, importance: params.importance, from: params.from, to: params.to,
+            source: params.source, app: params.app, agent: params.agent_id, importance: params.importance, from: params.from, to: params.to,
           });
           return ok(`${page.total} memories in ${scope}${page.nextCursor ? ' (more: pass cursor)' : ''}.`, page as unknown as Record<string, unknown>);
         }
