@@ -107,6 +107,12 @@ async function studioHost(ticket){
  if(!ticket)return options;
  const listeners=new Set(),changed=()=>{for(const l of listeners)try{l();}catch{}};
  options.userLibrary={scope:'dpro-owner',storage:{
+  // AV19: one avatar library with Girru Settings › Avatar: Forget with Undo, 2D face cards, Settings uploads converted once.
+  source:'In your Girru avatar library',
+  restore:async id=>{await call('restore',{id});changed();},
+  faces:async()=>(await call('faces')).faces,
+  waiting:async()=>(await call('waiting')).waiting,
+  waitingFile:avatar=>call('waiting-file',{avatar},true),
   list:async()=>(await call('list')).assets,
   get:async id=>{const all=(await call('list')).assets;const metadata=all.find(a=>a.id===id);if(!metadata)return null;return {metadata,data:await call('get',{id},true)};},
   put:async asset=>{const meta=btoa(unescape(encodeURIComponent(JSON.stringify(asset.metadata)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');const r=await fetch('/studio-library/put',{method:'POST',headers:{Authorization:'Bearer '+token,'X-Studio-Library':ticket,'Content-Type':'application/octet-stream','X-Library-Metadata':meta},body:asset.data});if(!r.ok){let m='Saving the library item failed.';try{m=(await r.json()).error||m;}catch{}throw Error(m);}changed();},

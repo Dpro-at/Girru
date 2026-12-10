@@ -53,3 +53,35 @@ test('characters saved by older versions are copied in once; their old files sta
   assert.ok(fs.existsSync(path.join(old, `${ma.id}.glb`)));
   assert.deepEqual((await lib.list()).map(m => m.id), [ma.id]);
 });
+
+test('AV19: a 3D file uploaded in Settings waits for GenVR, gets its copy next to it, and Forget has Undo', async () => {
+  const lib = createCharacterLibrary({ root: path.join(root, 'c', 'avatars') });
+  const up = path.join(lib.root, 'own-abcdef0123'), still = path.join(lib.root, 'own-0000000001'), face = path.join(lib.root, 'mira');
+  fs.mkdirSync(up, { recursive: true }); fs.mkdirSync(still); fs.mkdirSync(face);
+  const original = glb({ skins: [{ joints: [0] }] });
+  fs.writeFileSync(path.join(up, 'model.glb'), original);
+  fs.writeFileSync(path.join(up, 'avatar.json'), JSON.stringify({ schema: 1, kind: 'avatar', id: 'own-abcdef0123', type: '3d', name: 'Office me', own: true, format: 'GLB', moves: true }));
+  fs.writeFileSync(path.join(still, 'avatar.json'), JSON.stringify({ schema: 1, kind: 'avatar', id: 'own-0000000001', type: '3d', name: 'Statue', own: true, format: 'GLB', moves: false }));
+  fs.writeFileSync(path.join(face, 'avatar.json'), JSON.stringify({ schema: 1, kind: 'avatar', id: 'mira', type: '2d-layers', name: { en: 'Mira' } }));
+  fs.writeFileSync(path.join(face, 'cover.webp'), Buffer.from('RIFFxxxxWEBP'));
+  assert.deepEqual(await lib.waiting(), [{ avatar: 'own-abcdef0123', name: 'Office me', format: 'GLB' }]);
+  assert.deepEqual(await lib.waiting(new Set(['own-abcdef0123'])), []);
+  assert.deepEqual(await lib.waitingFile('own-abcdef0123'), original);
+  const faces = await lib.faces();
+  assert.deepEqual(faces.map(f => [f.id, f.name, f.picture.startsWith('data:image/webp;base64,')]), [['mira', 'Mira', true]]);
+
+  const converted = glb({ skins: [{ joints: [0, 1] }] });
+  const m = { ...meta(converted), id: meta(converted).id.replace('.mixamo.', '.file.'), provider: 'file', avatar: 'own-abcdef0123' };
+  delete m.sourcePage;
+  assert.equal(await lib.put(m, converted), true);
+  assert.deepEqual(fs.readFileSync(path.join(up, 'model.glb')), original);
+  assert.deepEqual((await lib.get(m.id)).data, converted);
+  assert.deepEqual(await lib.waiting(), []);
+  await assert.rejects(lib.put({ ...m, id: m.id.replace(/[a-f0-9]{64}/, 'b'.repeat(64)), avatar: 'own-0000000099' }, converted), /not in the library/);
+
+  assert.equal(await lib.forget(m.id), true);
+  assert.equal(fs.existsSync(up), false);
+  assert.equal(await lib.restore(m.id), true);
+  assert.deepEqual((await lib.get(m.id)).data, converted);
+  await assert.rejects(lib.restore(m.id), /Not found/);
+});

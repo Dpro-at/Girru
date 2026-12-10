@@ -22,7 +22,7 @@ const { pathToFileURL } = require('node:url');
 const { createCharacterLibrary, avatarLibraryRoot } = require('./genvr-characters.cjs');
 
 const MAX_ASSET = 64 * 1024 * 1024;
-const ASSET_ID = /^user\.mixamo\.[a-f0-9]{64}\.(character|motion)$/;
+const ASSET_ID = /^user\.(mixamo|file)\.[a-f0-9]{64}\.(character|motion)$/;
 const SAFE = /^[A-Za-z0-9._-]{1,120}$/;
 
 function json(res, status, value) {
@@ -105,7 +105,7 @@ function createStudioHost({ env = process.env, packageRoot, voiceProvider, runti
     await atomicWrite(connectionFile, JSON.stringify({ version: 1, url: origin, token: bridge.token }));
   }
 
-  async function readIndex() { try { const v = JSON.parse(await fsp.readFile(indexFile, 'utf8')); return { assets: Array.isArray(v.assets) ? v.assets : [], assignments: v.assignments && typeof v.assignments === 'object' ? v.assignments : {}, ...(v.charactersMoved ? { charactersMoved: v.charactersMoved } : {}) }; } catch { return { assets: [], assignments: {} }; } }
+  async function readIndex() { try { const v = JSON.parse(await fsp.readFile(indexFile, 'utf8')); return { assets: Array.isArray(v.assets) ? v.assets : [], assignments: v.assignments && typeof v.assignments === 'object' ? v.assignments : {}, ...(v.charactersMoved ? { charactersMoved: v.charactersMoved } : {}), ...(Array.isArray(v.tried) ? { tried: v.tried.filter(x => /^own-[a-f0-9]{10}$/.test(x)).slice(-2000) } : {}) }; } catch { return { assets: [], assignments: {} }; } }
   let queue = Promise.resolve();
   const update = fn => (queue = queue.then(async () => { const index = await readIndex(); const out = await fn(index); await atomicWrite(indexFile, JSON.stringify(index)); return out; }));
   const assetFile = id => path.join(state, 'user-library', `${id}.glb`);
@@ -134,9 +134,9 @@ function createStudioHost({ env = process.env, packageRoot, voiceProvider, runti
     if (pathname === '/studio-library/put') {
       // Metadata travels in a header (base64url JSON): request URLs are kept short.
       let metadata = null; try { metadata = JSON.parse(Buffer.from(String(req.headers['x-library-metadata'] ?? ''), 'base64url').toString('utf8')); } catch { /* invalid below */ }
-      if (!metadata || !ASSET_ID.test(metadata.id) || metadata.kind !== metadata.id.split('.').pop() || metadata.bundled !== false || metadata.provider !== 'mixamo' || JSON.stringify(metadata).length > 200000) return json(res, 400, { error: 'Invalid library item.' });
+      if (!metadata || !ASSET_ID.test(metadata.id) || metadata.kind !== metadata.id.split('.').pop() || metadata.bundled !== false || !['mixamo', 'file'].includes(metadata.provider) || metadata.id.split('.')[1] !== metadata.provider || JSON.stringify(metadata).length > 200000) return json(res, 400, { error: 'Invalid library item.' });
       const data = await body(req, MAX_ASSET);
-      if (crypto.createHash('sha256').update(data).digest('hex') !== metadata.sha256 || metadata.id !== `user.mixamo.${metadata.sha256}.${metadata.kind}`) return json(res, 400, { error: 'Library item does not match its hash.' });
+      if (crypto.createHash('sha256').update(data).digest('hex') !== metadata.sha256 || metadata.id !== `user.${metadata.provider}.${metadata.sha256}.${metadata.kind}`) return json(res, 400, { error: 'Library item does not match its hash.' });
       if (metadata.kind === 'character') return json(res, 200, { ok: true, created: await characters.put(metadata, data) });
       const created = await update(async index => {
         if (index.assets.some(a => a.id === metadata.id)) return false; // same bytes already imported: keep the first copy and its provenance
@@ -173,6 +173,20 @@ function createStudioHost({ env = process.env, packageRoot, voiceProvider, runti
         await update(async index => { if (input.assetId === null) delete index.assignments[key]; else if (index.assets.some(a => a.id === input.assetId && a.kind !== 'character') || await characters.has(input.assetId)) index.assignments[key] = input.assetId; else throw Object.assign(Error('Unknown library item.'), { status: 404 }); });
         return json(res, 200, { ok: true });
       }
+      // AV19: Undo of Forget, the library's 2D avatars as face cards, and 3D files from Settings for GenVR to convert once.
+      case '/studio-library/restore': {
+        if (!ASSET_ID.test(input.id) || !isCharacter(input.id)) return json(res, 400, { error: 'Invalid id.' });
+        await characters.restore(input.id); return json(res, 200, { ok: true });
+      }
+      case '/studio-library/faces': return json(res, 200, { faces: await characters.faces() });
+      case '/studio-library/waiting': return json(res, 200, { waiting: await characters.waiting(new Set((await readIndex()).tried ?? [])) });
+      case '/studio-library/waiting-file': {
+        if (typeof input.avatar !== 'string' || !/^own-[a-f0-9]{10}$/.test(input.avatar)) return json(res, 400, { error: 'Invalid avatar.' });
+        const data = await characters.waitingFile(input.avatar);
+        // Tried once: a file GenVR cannot convert is not offered again (it stands still in Settings).
+        await update(async index => { index.tried = [...new Set([...(index.tried ?? []), input.avatar])].slice(-2000); });
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': data.length, 'Cache-Control': 'no-store' }); res.end(data); return;
+      }
       case '/studio-library/motions': return json(res, 200, { motions: motions.entries.map(({ file, contentHash, ...m }) => m) });
       case '/studio-library/motion': {
         const entry = motions.entries.find(m => m.id === input.id); if (!entry) return json(res, 404, { error: 'Not found.' });
@@ -193,7 +207,7 @@ function createStudioHost({ env = process.env, packageRoot, voiceProvider, runti
     if (isBridge) return bridge.handle(req, res);
     if (!allowedRequest(req)) { json(res, 401, { error: 'Studio authentication required.' }); return true; }
     if (!ticketOk(req)) { json(res, 403, { error: 'The private library is for the workspace owner.' }); return true; }
-    if (!libraryRoot && !pathname.match(/^\/studio-library\/(list|get|put|remove|assignment|assign)$/)) { json(res, 404, { error: 'No private library is configured.' }); return true; }
+    if (!libraryRoot && !pathname.match(/^\/studio-library\/(list|get|put|remove|assignment|assign|restore|faces|waiting|waiting-file)$/)) { json(res, 404, { error: 'No private library is configured.' }); return true; }
     try { await library(req, res, pathname); } catch (e) { if (!res.headersSent) json(res, e?.status ?? 400, { error: e instanceof Error ? e.message.slice(0, 300) : 'Library request failed.' }); }
     return true;
   }
