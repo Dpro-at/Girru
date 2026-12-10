@@ -157,3 +157,19 @@ test('an entry whose folder does not match its owner or id is left out', async (
   listing.items = [owned('sara', { path: 'avatars/girru/store-kit' }), owned('sara', { path: 'avatars/sara/other' }), owned('sara', { path: '../x' })];
   assert.deepEqual(await store.readStoreAvatars({ fresh: true }), []);
 });
+
+test('reserved names, owners in the older layout and a folder that is not this avatar are refused', async () => {
+  publish('2.0.0');
+  listing.items = [owned('own', { id: 'x' }), owned('genvr', { id: 'robot' }), owned('made', { id: 'in-chat' }), { ...owned('sara'), path: undefined }];
+  for (const x of listing.items) if (x.path) x.path = `avatars/${x.owner.id}/${x.id}`;
+  assert.deepEqual(await store.readStoreAvatars({ fresh: true }), []);
+  // An upload already named sara-store-kit is never replaced by a Store avatar.
+  await fs.rm(join(lib.libraryRoot(), 'sara-store-kit'), { recursive: true, force: true });
+  await fs.mkdir(join(lib.libraryRoot(), 'sara-store-kit'), { recursive: true });
+  await fs.writeFile(join(lib.libraryRoot(), 'sara-store-kit', 'avatar.json'), '{}');
+  publish('2.0.0');
+  listing.items = [owned('sara')];
+  await store.readStoreAvatars({ fresh: true });
+  await assert.rejects(store.installStoreAvatar('sara-store-kit'), (e) => e.code === 'avatar_taken');
+  assert.equal(await fs.readFile(join(lib.libraryRoot(), 'sara-store-kit', 'avatar.json'), 'utf8'), '{}');
+});

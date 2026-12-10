@@ -47,15 +47,20 @@ export function parseAvatarPackage(raw: unknown): StorePackage {
 /** storeId: the id inside the Store folder; path: that folder; id: the avatar's name in this library. */
 export type StoreAvatar = LibraryAvatar & { package: StorePackage; storeId: string; path: string };
 const OWN_OWNER = 'girru';
+const RESERVED_OWNERS = new Set(['own', 'genvr', 'made', 'girru']);
+const RESERVED_ID = /^(?:own-|genvr-|made-in-chat$)/;
 
 /** Where a listed avatar lives in the Store and what it is called here, or null when the entry is not valid. */
 export function storePlace(x: { id?: unknown; path?: unknown; owner?: unknown }): { storeId: string; path: string; id: string } | null {
   if (typeof x.id !== 'string' || !ID.test(x.id)) return null;
-  if (x.path === undefined) return { storeId: x.id, path: `avatars/${x.id}`, id: x.id };
-  const m = typeof x.path === 'string' ? /^avatars\/([a-z0-9-]{1,64})\/([a-z0-9-]{1,64})$/.exec(x.path) : null;
   const owner = (x.owner as { id?: unknown } | undefined)?.id;
+  // The older layout (no path) holds only the project's own avatars.
+  if (x.path === undefined) return x.owner === undefined || owner === OWN_OWNER ? { storeId: x.id, path: `avatars/${x.id}`, id: x.id } : null;
+  const m = typeof x.path === 'string' ? /^avatars\/([a-z0-9-]{1,64})\/([a-z0-9-]{1,64})$/.exec(x.path) : null;
   if (!m || m[2] !== x.id || !ID.test(m[1]) || owner !== m[1]) return null;
   const id = m[1] === OWN_OWNER ? x.id : `${m[1]}-${x.id}`;
+  // Names the library gives its own kinds are never a Store avatar's: uploads (own-…), GenVR bodies (genvr-…), made in chat.
+  if (m[1] !== OWN_OWNER && (RESERVED_OWNERS.has(m[1]) || RESERVED_ID.test(id))) return null;
   return ID.test(id) ? { storeId: x.id, path: x.path as string, id } : null;
 }
 type ListFetch = (url: string, init: { signal: AbortSignal; headers: Record<string, string> }) => Promise<{ ok: boolean; status: number; text(): Promise<string> }>;
@@ -78,7 +83,7 @@ export async function readStoreAvatars(options: { fetch?: ListFetch; fresh?: boo
     const items: StoreAvatar[] = [];
     // The project's own avatars first, so their names are never taken by someone else's entry.
     const entries = (raw.items as Array<Record<string, unknown>>).filter((x) => x && typeof x === 'object');
-    const own = (x: Record<string, unknown>) => (x.owner as { id?: unknown } | undefined)?.id === OWN_OWNER || x.path === undefined;
+    const own = (x: Record<string, unknown>) => (x.owner as { id?: unknown } | undefined)?.id === OWN_OWNER || (x.path === undefined && x.owner === undefined);
     for (const x of [...entries.filter(own), ...entries.filter((x) => !own(x))]) {
       const place = storePlace(x);
       if (!place || items.some((a) => a.id === place.id)) continue;
@@ -167,12 +172,20 @@ async function install(id: unknown, get: PackageFetch = globalThis.fetch as unkn
   try {
     for (const f of files) {
       // Someone else's avatar is kept here as <owner>-<id>: its manifest says so, after every file was checked.
-      if (f.path === 'avatar.json' && item.id !== item.storeId) fs.writeFileSync(path.join(incoming, 'avatar.json'), JSON.stringify({ ...manifestJson, id: item.id }), { mode: 0o600, flag: 'wx' });
+      if (f.path === 'avatar.json' && item.id !== item.storeId) fs.writeFileSync(path.join(incoming, 'avatar.json'), JSON.stringify({ ...manifestJson, id: item.id, own: undefined }), { mode: 0o600, flag: 'wx' });
       else writeVerifiedStoreFile(incoming, f);
     }
     fs.writeFileSync(path.join(incoming, '.girru-store.json'), JSON.stringify({ source: 'store', id: item.id, storeId: item.storeId, path: item.path, version: item.version, packageSha256: pkg.sha256 }), { mode: 0o600, flag: 'wx' });
     const dest = inLibrary(item.id), old = inLibrary(`.old-${item.id}-${Date.now()}`);
     const had = fs.existsSync(dest);
+    // Replace a folder only when it is this same Store avatar (never an upload or another avatar of that name).
+    if (had) {
+      let before: { source?: unknown; id?: unknown; storeId?: unknown; path?: unknown } | null = null;
+      try { before = JSON.parse(fs.readFileSync(path.join(dest, '.girru-store.json'), 'utf8')); } catch { before = null; }
+      const sameStoreId = (typeof before?.storeId === 'string' ? before.storeId : before?.id) === item.storeId;
+      const samePath = (typeof before?.path === 'string' ? before.path : `avatars/${String(before?.id)}`) === item.path;
+      if (before?.source !== 'store' || !sameStoreId || !samePath) throw new AvatarError(409, 'avatar_taken', 'Another avatar already uses this name here.');
+    }
     if (had) fs.renameSync(dest, old);
     try { fs.renameSync(incoming, dest); } catch (error) { if (had) fs.renameSync(old, dest); throw error; }
     fs.rmSync(old, { recursive: true, force: true });
