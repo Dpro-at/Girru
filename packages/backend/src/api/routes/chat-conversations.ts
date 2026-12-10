@@ -637,6 +637,8 @@ const autoStuck = new Map<string, number>();
 let autoStuckLimit = 2;
 /** Tests only: how many continuations in a row may do nothing before Auto stops (default 2). */
 export function setAutoStuckLimit(n: number) { autoStuckLimit = n; }
+/** A question with buttons, or a Store card (STORE-SUGGEST-01), waits for the owner's click. */
+const waitsOnOwner = (call: { name: string; isError?: boolean }) => (call.name === 'ask_choice' || call.name === 'store_suggest') && !call.isError;
 /** The one gate every automatic start in a chat passes (continue, wake): nothing waits for the owner there — no queued
  *  message, no approval pending or decided-but-not-run, no question with buttons in the last reply. False = leave it. */
 async function nothingWaitsForOwner(userId: string, c: Conversation, checkChoice = true): Promise<boolean> {
@@ -644,7 +646,7 @@ async function nothingWaitsForOwner(userId: string, c: Conversation, checkChoice
   if (await q.one("SELECT id FROM tool_approvals WHERE user_id = ? AND session_id = ? AND status IN ('pending','approved') LIMIT 1", userId, c.id)) return false;
   if (!checkChoice) return true;
   const last = [...await listConversationMessages(c.id)].reverse().find((m) => m.role === 'assistant');
-  return !(last?.parts ?? []).some((p) => p.kind === 'tools' && p.calls.some((call) => call.name === 'ask_choice' && !call.isError));
+  return !(last?.parts ?? []).some((p) => p.kind === 'tools' && p.calls.some(waitsOnOwner));
 }
 export async function continueOpenPlan(userId: string, role: string, conversationId: string, runId: string, status: string): Promise<TurnStart | null> {
   if (status !== 'complete' || role !== 'owner' || autoHalted.has(conversationId)) return null;
@@ -662,7 +664,7 @@ export async function continueOpenPlan(userId: string, role: string, conversatio
   const last = [...messages].reverse().find((m) => m.role === 'assistant');
   if (!last || last.runId !== runId || last.status !== 'complete') return null;
   // A question with buttons waits for the owner's answer.
-  if ((last.parts ?? []).some((p) => p.kind === 'tools' && p.calls.some((call) => call.name === 'ask_choice' && !call.isError))) return null;
+  if ((last.parts ?? []).some((p) => p.kind === 'tools' && p.calls.some(waitsOnOwner))) return null;
   // A question in text waits for the owner's answer too.
   if (asksOwner(last.content ?? '')) return null;
   const reminder = openPlanReminder(messages);

@@ -4885,3 +4885,13 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .dk-also-in-list li > span:first-of-type { display: grid; min-width: 0; }
 .dk-also-in-list small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dk-also-in-list li[data-state="off"] { opacity: .55; }
+
+/* STORE-SUGGEST-01: an app or skill from the Girru Store, shown in the chat for a tool the agent lacks. */
+.store-suggest-card .choice-question { display:flex; align-items:center; gap:6px; }
+.store-suggest-list { list-style:none; margin:8px 0 0; padding:0; display:grid; gap:6px; }
+.store-suggest-item { display:flex; align-items:center; gap:10px; padding:8px; border-radius:8px; background:color-mix(in srgb,var(--text) 5%,transparent); }
+.store-suggest-icon { inline-size:30px; block-size:30px; border-radius:7px; display:grid; place-items:center; flex:none; background:color-mix(in srgb,var(--accent, var(--text)) 14%,transparent); }
+.store-suggest-text { display:grid; gap:2px; min-inline-size:0; flex:1; }
+.store-suggest-name { font-weight:600; font-size:13px; }
+.store-suggest-name small { font-weight:400; opacity:.65; margin-inline-start:4px; }
+.store-suggest-summary { font-size:12px; opacity:.75; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

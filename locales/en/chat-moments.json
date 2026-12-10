@@ -177,5 +177,12 @@
   "verbHandedTo": "Handed to",
   "theLead": "The lead",
   "handThisTo": "hand this to {name}",
-  "thinking": "Thinking…"
+  "thinking": "Thinking…",
+  "fromTheGirruStore": "From the Girru Store",
+  "storeGet": "Get…",
+  "storeOpen": "Open",
+  "storeApp": "App",
+  "storeSkill": "Skill",
+  "storeGetHint": "Opens it in the Store, where you see what it asks for before adding it",
+  "storeOpenHint": "Already added: open it in the Store to turn it on"
 }

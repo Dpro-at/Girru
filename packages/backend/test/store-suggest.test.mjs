@@ -1,0 +1,48 @@
+// STORE-SUGGEST-01: a missing tool becomes a Store card; the tool only reads the Store and never adds anything.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { matchStore, storeSuggestTool, setStoreReader, cardLine } from '../src/tools/store-suggest.ts';
+import { ASK_TOOLS } from '../src/tools/on-demand.ts';
+
+const items = [
+  { id: 'store:browser', kind: 'app', name: 'Browser', summary: 'Open and check web pages', description: 'A real browser agents can drive', icon: 'globe', state: 'installed', category: 'tools' },
+  { id: 'store:pdf', kind: 'skill', name: 'PDF', summary: 'Read and fill PDF files', description: '', icon: null, state: 'available', category: 'documents' },
+  { id: 'claude-code:web', kind: 'skill', name: 'Web browser', summary: 'Browser add-on', description: '', icon: null, state: 'elsewhere', category: 'tools' },
+  { id: 'store:hiring', kind: 'setup', name: 'Browser team', summary: 'A setup', description: '', icon: null, state: 'available', category: 'tools' },
+];
+
+test('matchStore finds apps and skills by name first and leaves out items only elsewhere and setups', () => {
+  const found = matchStore(items, 'check the site in a browser');
+  assert.deepEqual(found.map(x => x.id), ['store:browser']);
+  assert.equal(matchStore(items, 'pdf').at(0)?.id, 'store:pdf');
+  assert.deepEqual(matchStore(items, 'browser', 'skill'), []);
+  assert.deepEqual(matchStore(items, ''), []);
+});
+
+test('store_suggest shows cards in the chat, one line each, and asks the agent to stop', async () => {
+  setStoreReader(async () => ({ items }));
+  try {
+    const r = await storeSuggestTool.execute({ need: 'open the pages in a browser' }, { userId: 'owner-1' });
+    assert.equal(r.error, undefined);
+    assert.equal(r.details.status, 'store_suggestion');
+    assert.equal(r.details.items[0].id, 'store:browser');
+    assert.match(r.content[0].text, /^- \[store:browser\] Browser · app · installed — Open and check web pages$/m);
+    assert.match(r.content[0].text, /Stop here/);
+    const none = await storeSuggestTool.execute({ need: 'fly a drone' }, { userId: 'owner-1' });
+    assert.deepEqual(none.details.items, []);
+    assert.match(none.content[0].text, /Nothing in the Girru Store/);
+    assert.ok((await storeSuggestTool.execute({}, {})).error);
+  } finally { setStoreReader(null); }
+});
+
+test('a Store that cannot be read says so instead of failing the turn', async () => {
+  setStoreReader(async () => { throw new Error('offline'); });
+  try { const r = await storeSuggestTool.execute({ need: 'browser' }, { userId: 'o' }); assert.equal(r.error, 'store_unavailable'); }
+  finally { setStoreReader(null); }
+});
+
+test('store_suggest is always at hand and is self-only', () => {
+  assert.ok(ASK_TOOLS.includes('store_suggest'));
+  assert.equal(storeSuggestTool.selfOnly, true);
+  assert.equal(cardLine({ id: 'store:x', kind: 'app', name: 'A · B', summary: 's', icon: null, state: 'available' }), '- [store:x] A   B · app · available — s');
+});

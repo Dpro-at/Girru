@@ -391,6 +391,22 @@ export function liveCalls(steps: readonly LiveStep[] | undefined): ToolCall[] {
   return (steps ?? []).filter(s => s.name !== CHOICE_TOOL).map((s, i) => ({ id: `live-${i}`, name: s.name, input: s.input, running: !s.done, ...(s.done ? { output: '' } : {}), ...(s.failed ? { isError: true } : {}), ...(s.ms !== undefined ? { ms: s.ms } : {}) }));
 }
 
+/** STORE-SUGGEST-01: the Store apps and skills an agent showed for a tool it lacks (lines "- [id] Name · kind · state — summary"). */
+export const STORE_SUGGEST_TOOL = 'store_suggest';
+export type StoreSuggestion = Readonly<{ id: string; kind: 'app' | 'skill'; name: string; summary: string; state: 'available' | 'installed' | 'included' }>;
+const STORE_LINE = /^- \[([a-z0-9][a-z0-9._@:-]{0,319})\] (.{1,60}?) · (app|skill) · (available|installed|included) — (.{0,160})$/i;
+export function turnStoreCards(parts: readonly Part[]): StoreSuggestion[] {
+  const out: StoreSuggestion[] = [];
+  for (const p of parts) if (p.kind === 'tools') for (const c of p.calls) {
+    if (c.name !== STORE_SUGGEST_TOOL || c.isError || !c.output) continue;
+    for (const line of c.output.split('\n')) {
+      const m = STORE_LINE.exec(line.trim());
+      if (m && !out.some(x => x.id === m[1]) && out.length < 3) out.push(Object.freeze({ id: m[1], name: m[2].trim(), kind: m[3].toLowerCase() as 'app' | 'skill', state: m[4].toLowerCase() as StoreSuggestion['state'], summary: m[5].trim() }));
+    }
+  }
+  return out;
+}
+
 /** CHAT-LIVE-01 (LW2): the agent's question with buttons. */
 export const CHOICE_TOOL = 'ask_choice';
 export type ChoiceAsk = Readonly<{ question: string; options: readonly string[]; reasons?: readonly string[]; multiple: boolean; suggested?: number }>;

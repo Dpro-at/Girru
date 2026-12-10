@@ -12,7 +12,7 @@ import type { ReactNode } from 'react';
 import type {WireChanges} from './conversation-contract.js';
 import type { SessionClient } from './session';
 import { ChatOrb } from './ChatOrb';
-import type { ChoiceAsk, Part, PlanStep, StartedSession, ToolCall, Turn } from './turns';
+import type { ChoiceAsk, StoreSuggestion, Part, PlanStep, StartedSession, ToolCall, Turn } from './turns';
 import { duration, planOf, toolView } from './turns';
 import { UiIcon } from './ui-icons';
 import { ContextMenu, useMenu } from './desktop-ui';
@@ -38,6 +38,8 @@ export type Moments = {
   onDraft?: (text: string) => void; onOpenAgent?: (agentId: string) => void; onOpenRules?: (agentId: string, category: string) => void;
   /** CHAT-LIVE-01 (LW2): send the owner's answer to a choice as the next message. */
   onAnswer?: (text: string) => void;
+  /** STORE-SUGGEST-01: open a Store item's page (owner only), where Get shows what it asks for. */
+  onOpenStoreItem?: (id: string) => void;
   /** CHAT-ORCH-01 (LW4): open a chat (a sub-session), and a chat's live state from the sidebar list. */
   /** CHAT-CONTENT-01: a file the reply named: open it beside the chat (mark = text to find in it), or its right-click menu. */
   onOpenFile?: (path: string, mark?: string) => void; onFileMenu?: (e: React.MouseEvent, path: string) => void;
@@ -631,6 +633,24 @@ export function ChoiceCard({ choice, open, answered }: { choice: ChoiceAsk; open
     </div>
     {choice.multiple && <span className="moment-actions"><button type="button" className="moment-main" disabled={!picked.length || !onAnswer} onClick={() => send(picked.join(', '))}>{tr('chat-moments.continueWith')} {picked.length || 'none'}</button></span>}
     <p className="choice-hint"><span>{tr('chat-moments.press')} {order.slice(0, 3).map((_, k) => k + 1).join(', ')}{order.length > 3 ? '…' : ''} {tr('chat-moments.orTypeYourOwnEsc')}</span>{choice.multiple && <span>{tr('chat-moments.severalCanBePicked')}</span>}</p>
+  </section>;
+}
+
+/** STORE-SUGGEST-01: an app or skill from the Girru Store for a tool the agent lacks; Get opens it in the Store (the owner adds it there). */
+export function StoreCards({ items }: { items: readonly StoreSuggestion[] }) {
+  const { onOpenStoreItem } = useContext(MomentsContext);
+  if (!items.length) return null;
+  return <section className="moment-card store-suggest-card" aria-label={tr('chat-moments.fromTheGirruStore')}>
+    <strong className="choice-question"><UiIcon name="store" size={13}/> {tr('chat-moments.fromTheGirruStore')}</strong>
+    <ul className="store-suggest-list">
+      {items.map(x => { const added = x.state !== 'available';
+        return <li key={x.id} className="store-suggest-item">
+          <span className="store-suggest-icon" aria-hidden="true"><UiIcon name={x.kind === 'skill' ? 'puzzle' : 'store'} size={16}/></span>
+          <span className="store-suggest-text"><span className="store-suggest-name" dir="auto">{x.name} <small>{x.kind === 'skill' ? tr('chat-moments.storeSkill') : tr('chat-moments.storeApp')}</small></span>
+            {x.summary && <span className="store-suggest-summary" dir="auto">{x.summary}</span>}</span>
+          {onOpenStoreItem && <button type="button" className="moment-main" title={added ? tr('chat-moments.storeOpenHint') : tr('chat-moments.storeGetHint')} onClick={() => onOpenStoreItem(x.id)}>{added ? tr('chat-moments.storeOpen') : tr('chat-moments.storeGet')}</button>}
+        </li>; })}
+    </ul>
   </section>;
 }
 
