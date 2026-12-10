@@ -748,6 +748,9 @@ function candidateDirs(folder: string): string[] {
   const isDir = (p: string) => fs.lstatSync(p, { throwIfNoEntry: false })?.isDirectory() === true;
   const kids = (p: string) => { try { return fs.readdirSync(p).slice(0, FIND_LIMIT); } catch { return []; } };
   if (fs.lstatSync(path.join(folder, MANIFEST), { throwIfNoEntry: false })?.isFile()) return [folder];
+  // The owner picked the drive itself: look in its "Girru Backups" folder too.
+  const named = path.join(folder, 'Girru Backups');
+  if (isDir(named)) out.push(...candidateDirs(named));
   for (const a of kids(folder)) {
     const pa = path.join(folder, a);
     if (!isDir(pa)) continue;

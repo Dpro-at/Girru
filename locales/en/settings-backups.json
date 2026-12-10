@@ -344,5 +344,6 @@
   "rcInspectorLocked": "Locked: it opens on this computer, or on a new one with your recovery code.",
   "rcSavedNotice": "Recovery code saved. Girru does not keep it.",
   "rcBroughtNotice": "Backup brought. Restore it with your recovery code.",
-  "rcBackedUpMakeACode": "Backed up and checked. Make a recovery code so you can bring your backups to a new computer."
+  "rcBackedUpMakeACode": "Backed up and checked. Make a recovery code so you can bring your backups to a new computer.",
+  "rcChecking": "Checking…"
 }

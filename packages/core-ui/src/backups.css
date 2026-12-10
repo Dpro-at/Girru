@@ -142,8 +142,14 @@ button.backups-kind:hover{background:var(--row-active)}
 .backups-code{font:600 16px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em;text-align:center;padding:14px 10px}
 .backups-code-acts{display:flex;gap:8px;flex-wrap:wrap;margin-block:4px 10px}
 .backups-saved{display:flex;align-items:center;gap:8px;margin-block-start:10px;font-size:13px}
+.app-shell .backups-saved input[type=checkbox]{inline-size:auto;block-size:auto;flex:none;margin:0}
 .backups-code-input{inline-size:100%;font:15px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em;padding:8px 10px;margin-block-start:8px}
 .backups-bring-path{display:flex;gap:8px;margin-block-end:10px}
 .backups-bring-path input{flex:1}
 .backups-bring-list{max-block-size:260px;overflow:auto;margin-block:6px 10px}
 .backups-bring-list .backups-row[disabled]{opacity:.5;cursor:default}
+/* The sheets are drawn over the whole window, outside .backups: the same rows, never a side edge (D-NO-SIDE-EDGE). */
+.app-shell .backups-bring-list .backups-row{box-shadow:none!important;border-radius:0;padding:0 12px;border-bottom:1px solid var(--border)!important}
+.app-shell .backups-head .st-menu [role=menuitem]{white-space:nowrap}
+.app-shell .backups-text-link{background:transparent!important;box-shadow:none!important;border:0;padding:0;inline-size:auto;color:var(--accent);font-size:13px;justify-content:flex-start;align-self:flex-start;cursor:pointer}
+.app-shell .backups-text-link:hover{text-decoration:underline}

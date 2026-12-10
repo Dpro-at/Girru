@@ -104,7 +104,7 @@ const err=(r:{status:number;body:unknown},fallback:string)=>{const b=r.body as {
  */
 export function SettingsBackups({client,active=true}:{client:SessionClient;active?:boolean}){
  const [status,setStatus]=useState<BackupStatus|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
- const [selected,setSelected]=useState(''),[sheet,setSheet]=useState<null|'restore'|'delete'|'folder'|'retention'|'addplace'|'makecode'|'lost'|'restorecode'|'bring'>(null),[restarting,setRestarting]=useState<null|boolean>(null),[folderPlace,setFolderPlace]=useState<Destination|null>(null);
+ const [selected,setSelected]=useState(''),[sheet,setSheet]=useState<null|'restore'|'delete'|'folder'|'retention'|'addplace'|'makecode'|'makecodenow'|'lost'|'restorecode'|'bring'>(null),[restarting,setRestarting]=useState<null|boolean>(null),[folderPlace,setFolderPlace]=useState<Destination|null>(null);
  const [dests,setDests]=useState<Destination[]>([]),[busyPlace,setBusyPlace]=useState('');
  const [sync,setSync]=useState<SyncStatus|null>(null),[undoSync,setUndoSync]=useState<null|{id:string;on:boolean}>(null);
  const [recovery,setRecovery]=useState<RecoveryStatus|null>(null),askShown=useRef(false);
@@ -211,12 +211,12 @@ export function SettingsBackups({client,active=true}:{client:SessionClient;activ
    <div className="backups-list" ref={list} role="listbox" aria-label={tr('settings-backups.backupsList')} onKeyDown={onListKey}>
     {!s.backups.length?<div className="backups-empty"><UiIcon name="shield" size={24}/><p>{trn('settings-backups.noBackupYetBackUp', { runsAt: s.runsAt })}</p><button type="button" className="link" onClick={()=>setSheet('bring')}>{tr('settings-backups.rcComingFromAnother')}</button></div>
      :s.backups.map(x=><button key={x.id} type="button" role="option" data-id={x.id} aria-selected={x.id===selected} tabIndex={x.id===selected?0:-1} className="backups-row" onClick={()=>setSelected(x.id)} onDoubleClick={()=>{setSelected(x.id);setSheet(x.needsCode?'restorecode':'restore');}}>
-      <UiIcon name={x.checked?'shield':'alert'} size={14}/><strong>{backupWhen(x.at,now)}</strong><span>{backupKind(x,now)}</span><small>{size(x.size)}</small></button>)}
+      <UiIcon name={x.checked?'shield':'alert'} size={14}/><strong>{backupWhen(x.at,now)}</strong><span>{x.needsCode&&x.madeOn?tr('settings-backups.rcFrom',{computer:x.madeOn}):backupKind(x,now)}</span><small>{size(x.size)}</small></button>)}
     {s.backups.length>0&&<p className="fine-print backups-foot">{trn('settings-backups.lastBackup', { lower: lower(backupWhen(s.backups[0].at,now)) })}{s.backups[0].checked?tr('settings-backups.checked2'):''}{trn('settings-backups.next', { nextWhen: nextWhen(s.next,now) })}</p>}
    </div>
    <aside className="backups-inspector" aria-label={tr('settings-backups.selectedBackup')}>
     {!b?<p className="fine-print">{tr('settings-backups.chooseABackupToSee')}</p>:<>
-     <small className="backups-kind">{trn('settings-backups.backup', { backupKind: backupKind(b,now) })}</small>
+     <small className="backups-kind">{trn('settings-backups.backup', { backupKind: b.needsCode&&b.madeOn?tr('settings-backups.rcFrom',{computer:b.madeOn}):backupKind(b,now) })}</small>
      <h3>{backupWhen(b.at,now)}</h3>
      <ul className="backups-parts">{part('database',tr('settings-backups.partYourData'),b.parts.data)}{part('shield',tr('settings-backups.partTheAuditLog'),b.parts.audit)}{part('key',tr('settings-backups.partTheKeys'),b.parts.keys)}</ul>
      <p className="fine-print">{size(b.size)}{b.keepUntil?tr('settings-backups.keptUntil', { day: String(day(b.keepUntil)) }):tr('settings-backups.keptAsASundayBackup')} {tr('settings-backups.madeWhileGirruWasRunning')}</p>
@@ -241,8 +241,8 @@ export function SettingsBackups({client,active=true}:{client:SessionClient;activ
   {sheet==='folder'&&<FolderSheet client={client} status={s} onClose={()=>setSheet(null)} onSaved={async()=>{setSheet(null);setNotice(tr('settings-backups.newBackupsGoToThe'));await load();}}/>}
   {sheet==='retention'&&<RetentionSheet client={client} status={s} onClose={()=>setSheet(null)} onSaved={async(days)=>{setSheet(null);setNotice(tr('settings-backups.backupsAreNowKeptFor', { days: String(days), max: String(Math.max(3,s.keeps.min)) }));await load();}}/>}
   {folderPlace&&<PlaceFolderSheet client={client} place={folderPlace} onClose={()=>setFolderPlace(null)} onSaved={async()=>{setFolderPlace(null);setNotice(tr('settings-backups.newBackupsGoToThe2'));await load();}}/>}
-  {sheet==='makecode'&&<MakeCodeSheet client={client} hasCode={!!recovery?.hasCode} onClose={()=>{setSheet(null);void load();}} onDone={()=>{setSheet(null);void backUp(tr('settings-backups.rcSavedNotice'));}}/>}
-  {sheet==='lost'&&<LostCodeSheet onClose={()=>setSheet(null)} onMake={()=>setSheet('makecode')}/>}
+  {(sheet==='makecode'||sheet==='makecodenow')&&<MakeCodeSheet client={client} hasCode={sheet==='makecode'&&!!recovery?.hasCode} onClose={()=>{setSheet(null);void load();}} onDone={()=>{setSheet(null);void backUp(tr('settings-backups.rcSavedNotice'));}}/>}
+  {sheet==='lost'&&<LostCodeSheet onClose={()=>setSheet(null)} onMake={()=>setSheet('makecodenow')}/>}
   {sheet==='restorecode'&&b&&<RestoreWithCodeSheet client={client} backup={b} when={lower(backupWhen(b.at,now))} onClose={()=>setSheet(null)} onRestarting={r=>{setSheet(null);setRestarting(r);}}/>}
   {sheet==='bring'&&<BringSheet client={client} onClose={()=>setSheet(null)} onBrought={async id=>{setSheet(null);setNotice(tr('settings-backups.rcBroughtNotice'));setSelected(id);await load();}}/>}
   {sheet==='addplace'&&<AddPlaceSheet client={client} onClose={()=>setSheet(null)} onSaved={async(label)=>{setSheet(null);setNotice(tr('settings-backups.addedUseSendNowTo', { label: String(label) }));await load();}}/>}

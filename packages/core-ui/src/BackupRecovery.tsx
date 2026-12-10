@@ -118,7 +118,7 @@ export function RestoreWithCodeSheet({client,backup,when,onClose,onRestarting}:{
   <p>{tr('settings-backups.rcCantOpenBody')}</p>
   <p className="fine-print">{tr('settings-backups.rcStartFreshNote')}</p>
  </Sheet>;
- return <Sheet title={tr('settings-backups.rcEnterYourCode')} onClose={onClose} actions={<><button type="button" onClick={onClose}>{tr('settings-backups.cancel')}</button><button type="button" className="primary" disabled={busy||!code.trim()||!!waitUntil} onClick={()=>void go()}><UiIcon name="undo" size={14}/>{busy?tr('settings-backups.backingUp'):tr('settings-backups.rcContinue')}</button></>}>
+ return <Sheet title={tr('settings-backups.rcEnterYourCode')} onClose={onClose} actions={<><button type="button" onClick={onClose}>{tr('settings-backups.cancel')}</button><button type="button" className="primary" disabled={busy||!code.trim()||!!waitUntil} onClick={()=>void go()}><UiIcon name="undo" size={14}/>{busy?tr('settings-backups.rcChecking'):tr('settings-backups.rcContinue')}</button></>}>
   <p>{tr('settings-backups.rcMadeOnOther',{from,when})}</p>
   <input className="backups-code-input" dir="ltr" autoFocus spellCheck={false} autoComplete="off" aria-label={tr('settings-backups.rcRecoveryCode')} placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" value={code} disabled={!!waitUntil} onChange={e=>{setCode(e.currentTarget.value);if(problem!=='wait')setProblem(null);}} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void go();}}}/>
   <p className="fine-print">{tr('settings-backups.rcDashesFine')}</p>
@@ -128,7 +128,7 @@ export function RestoreWithCodeSheet({client,backup,when,onClose,onRestarting}:{
   {problem==='other'&&<p className="backups-alert" role="alert">{other}</p>}
   <ul className="backups-steps"><li>{tr('settings-backups.girruBacksUpNow')}</li><li>{tr('settings-backups.girruStopsPutsThisBackup')}</li><li>{tr('settings-backups.youSignInAgain')}</li></ul>
   <p className="fine-print">{tr('settings-backups.rcTakesOver',{from})}</p>
-  <button type="button" className="link" onClick={()=>setNoCode(true)}>{tr('settings-backups.rcIDontHaveTheCode')}</button>
+  <button type="button" className="backups-text-link" onClick={()=>setNoCode(true)}>{tr('settings-backups.rcIDontHaveTheCode')}</button>
  </Sheet>;
 }
 

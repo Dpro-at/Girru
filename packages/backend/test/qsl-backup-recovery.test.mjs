@@ -274,6 +274,8 @@ test('RC1/RC4: each backup says which computer made it; one brought from a folde
   const before = allFiles(drive).map((f) => [f, readFileSync(f).toString('base64')]);
   const found = await ok(call('POST', '/api/backups/bring/find', { folder: drive }));
   assert.deepEqual(found.backups.map((x) => [x.id, x.madeOn, x.usable]).sort(), [[brokenId, 'Mac Studio', false], [otherId, 'Mac Studio', true]].sort());
+  // Picking the drive itself also finds its "Girru Backups" folder.
+  assert.deepEqual((await ok(call('POST', '/api/backups/bring/find', { folder: join(dir, 'USB') }))).backups.map((x) => x.id).sort(), [brokenId, otherId].sort());
   await ok(call('POST', '/api/backups/bring', { folder: drive, id: brokenId }), 409);
   const brought = (await ok(call('POST', '/api/backups/bring', { folder: drive, id: otherId }))).backup;
   assert.equal(brought.madeOn, 'Mac Studio'); assert.equal(brought.needsCode, true);
