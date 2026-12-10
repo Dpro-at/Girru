@@ -420,7 +420,7 @@ export function ImportSheet({client,first,onClose,onDone}:{client:SessionClient;
  const [found,setFound]=useState<{source:string;name:string;kind:string;agents:string[];already:boolean}[]|null>(null);
  const [pick,setPick]=useState<string[]>([]),[keep,setKeep]=useState(true),[error,setError]=useState(''),[result,setResult]=useState('');
  useEffect(()=>{void req(client,'GET','/api/vault/import').then(r=>{if(r.status!==200){setError(errOf(r));setFound([]);return;}const f=r.body.found as NonNullable<typeof found>;setFound(f);setPick(f.filter(x=>!x.already).map(x=>x.source));});},[client]);
- const go=async()=>{const r=await req(client,'POST','/api/vault/import',{sources:pick,keepAgents:keep});if(r.status!==200){setError(errOf(r));return;}setResult(tr('vault.broughtIn',{count:(r.body.brought as unknown[]|undefined)?.length??0}));};
+ const go=async()=>{const r=await req(client,'POST','/api/vault/import',{sources:pick,keepAgents:keep});if(r.status!==200){setError(errOf(r));return;}setResult(tr('vault.broughtIn',{count:Number(r.body.brought??0)}));};
  return <Sheet title={tr('vault.bringTitle')} onClose={onClose} actions={result?<button type="button" className="primary" onClick={onDone}>{tr('vault.done')}</button>:<><button type="button" onClick={onClose}>{first?tr('vault.later'):tr('vault.cancel')}</button><button type="button" className="primary" disabled={!pick.length} onClick={()=>void go()}>{tr('vault.bring')}</button></>}>
   {result?<p role="status">{result}</p>:found===null?<p role="status">{tr('vault.looking')}</p>:!found.length?<p>{tr('vault.noneFound')}</p>:<>
    <p>{tr('vault.bringWords')}</p>
