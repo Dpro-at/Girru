@@ -22,6 +22,18 @@ export function rememberG2Phone(id: string): void {
   if (all.has(id)) return;
   if (all.size >= MAX) throw new Error('phone_suite_lock_capacity');
   all.add(id);
+  write(all);
+}
+
+/** A forgotten phone pairs again from scratch (the owner approves that pairing). */
+export function forgetG2Phones(ids: readonly string[]): void {
+  const all = readG2Phones();
+  let changed = false;
+  for (const id of ids) changed = all.delete(id) || changed;
+  if (changed) write(all);
+}
+
+function write(all: Set<string>): void {
   const f = file();
   fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 });
   const tmp = `${f}.${process.pid}.tmp`;

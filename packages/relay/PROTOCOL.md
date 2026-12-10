@@ -472,9 +472,9 @@ The phone's identity key stays the P-256 key in the Secure Enclave or Android
 Keystore; only the session secret gains the ML-KEM-768 part, and the phone's
 ML-KEM key is fresh for every handshake. Once a phone has finished a g2
 handshake, the computer stores its id (`<data>/phone/link-suites.json`) and
-gives no answer to a later g1 hello from it. A phone that gets no answer to a
-g2 hello from a computer it has never had g2 with tries g1 once (an older
-computer). Reference vectors: `packages/mobile/tools/g2-vectors.mjs`, checked by
+gives no answer to a later g1 hello from it; the lock is written before the
+first g2 answer (no answer if it cannot be written) and removed when the phone
+is forgotten. A phone that can speak g2 never falls back to g1. Reference vectors: `packages/mobile/tools/g2-vectors.mjs`, checked by
 `packages/mobile/ios/Tests/CoreChecks` (`ReferenceVectorsG2.swift`).
 
 ### Group documents: ML-DSA-65 next to P-256 (computer groups)

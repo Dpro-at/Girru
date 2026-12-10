@@ -396,6 +396,7 @@ test('Q7: a phone with ML-KEM-768 opens g2; replies are g2; its later g1 hello i
   assert.equal((await older.reply('q4')).ok, true);
   await call('DELETE', `/api/phone/devices/${modern.identity.id}`);
   await call('DELETE', `/api/phone/devices/${older.identity.id}`);
+  assert.equal(readG2Phones().has(modern.identity.id), false, 'a forgotten phone leaves the lock list');
 });
 
 test('Wi-Fi path (off by default): a phone pairs and talks over the local listener, never via the relay', async () => {

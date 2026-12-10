@@ -21,7 +21,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { backgroundEnabled } from '../config/background.js';
 import { logAudit } from '../services/audit-logger.js';
 import { CommandVerifier, DEFAULT_WINDOW_MS, answerHandshake, answerHandshakeG2, open, seal, type Identity, type PairingLifetimeDays, type Session } from './protocol/e2e.js';
-import { readG2Phones, rememberG2Phone } from './suite-lock.js';
+import { forgetG2Phones, readG2Phones, rememberG2Phone } from './suite-lock.js';
 import { b64url } from './protocol/encoding.js';
 import {
   checkCode, cleanName, newPairingId, newPairingSecret, openPairingRequest, qrText, sealChallenge, sealNotice, sealWelcome, type PairingRequest,
@@ -326,6 +326,7 @@ export class PhoneLink {
     this.revoked.add(id);
     this.dropDevice(id);
     await S.forgetDevice(id, now);
+    this.g2Phones.delete(id); try { forgetG2Phones([id]); } catch { /* a stale entry only makes that phone stricter */ }
     audit(ownerId, 'phone.forget', id, { name: d.name });
     await this.refresh();
     return true;
@@ -334,7 +335,8 @@ export class PhoneLink {
   async forgetAll(ownerId: string, now = Date.now()): Promise<number> {
     for (const d of await S.listDevices(ownerId)) { this.revoked.add(d.id); this.dropDevice(d.id); }
     const ids = await S.forgetAll(ownerId, now);
-    for (const id of ids) { this.revoked.add(id); this.dropDevice(id); }
+    for (const id of ids) { this.revoked.add(id); this.dropDevice(id); this.g2Phones.delete(id); }
+    try { forgetG2Phones(ids); } catch { /* a stale entry only makes that phone stricter */ }
     audit(ownerId, 'phone.forget_all', ownerId, { count: ids.length });
     await this.refresh();
     return ids.length;
@@ -465,7 +467,8 @@ export class PhoneLink {
       let answered: ReturnType<typeof answerHandshake>;
       try { answered = g2 ? answerHandshakeG2(this.identity, device.publicKey, env, now) : answerHandshake(this.identity, device.publicKey, env, now); } catch { return; }
       this.rememberHs1(seen, now);
-      if (g2 && !this.g2Phones.has(from)) { this.g2Phones.add(from); try { rememberG2Phone(from); } catch { /* kept in memory */ } }
+      // The lock is on disk before the first g2 answer; if it cannot be written, there is no answer.
+      if (g2 && !this.g2Phones.has(from)) { try { rememberG2Phone(from); } catch { return; } this.g2Phones.add(from); }
       this.sessions.set(from, { session: answered.session, transport });
       this.deliver(from, answered.env, transport);
       if (this.verifier?.touch(from, now)) { device.lastUsedAt = Math.max(device.lastUsedAt, now); void S.markUsed(from, now).catch(() => undefined); }

@@ -51,11 +51,6 @@ public actor SessionLink {
     /// Envelopes go out in the order they were sealed: the computer refuses a
     /// `seq` that is not above the last one it took.
     private var sendChain: Task<Void, Never>?
-    /// QSL-01 Q7: this link had a g2 session, so it never falls back to g1
-    /// (the computer refuses g1 from this phone from then on as well).
-    private var spokeG2 = false
-    /// The computer did not answer a g2 hello (an older version): use g1.
-    private var computerIsOlder = false
 
     public init(computer: PairedComputer, urlSession: URLSession = .shared, crypto: PairingCrypto = CryptoKitPairingCrypto(), timeout: TimeInterval = 20) {
         computerId = computer.computerId
@@ -77,16 +72,9 @@ public actor SessionLink {
         let c = RelayClient(relay: relay, session: urlSession)
         try await c.connect(signer: signer, allow: [computerId])
         do {
-            let g2 = Self.canSpeakG2 && !computerIsOlder
-            do {
-                session = try await handshake(c, signer: signer, g2: g2)
-            } catch RelayError.timedOut where g2 && !spokeG2 {
-                // An older computer ignores a g2 hello. One g1 try; a computer
-                // that has had g2 from this phone refuses g1 anyway.
-                computerIsOlder = true
-                session = try await handshake(c, signer: signer, g2: false)
-            }
-            if session?.suite == "g2" { spokeG2 = true }
+            // A phone that can speak g2 always does: no fallback to g1, so a
+            // dropped answer can never push it down to the older suite.
+            session = try await handshake(c, signer: signer, g2: Self.canSpeakG2)
         } catch {
             await c.close()
             throw error
