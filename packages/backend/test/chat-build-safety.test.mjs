@@ -521,6 +521,28 @@ test('Auto continuation stops at once on Stop, waits for an approval card, and n
   script.length = 0;
 });
 
+// M44 live finding: Auto re-read "still working" five times while a sub-session worked; now it waits for the wake-up.
+test('Auto waits while a session started from the chat still works', async () => {
+  const { childStillWorking } = await import(join(backendDir, 'src/api/routes/chat-conversations.ts'));
+  const { createConversation } = await import(join(backendDir, 'src/repositories/chat-conversations.ts'));
+  const parent = await newConversation();
+  const child = await createConversation('b-owner', { title: 'Review', parentId: parent.id });
+  assert.equal(await childStillWorking('b-owner', parent.id), false, 'an idle sub-session does not hold Auto');
+  script.length = 0;
+  script.push(answer('Reviewing.'));
+  let release; const gate = new Promise((r) => { release = r; });
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (...a) => { await gate; return realFetch(...a); };
+  const r = rid();
+  try {
+    assert.equal((await call('b-owner', 'POST', `/api/chat/conversations/${child.id}/runs`, { runId: r, message: 'Go' })).statusCode, 202);
+    assert.equal(await childStillWorking('b-owner', parent.id), true, 'a working sub-session holds Auto');
+  } finally { globalThis.fetch = realFetch; release(); }
+  await ended(r); await settleChat(child.id);
+  assert.equal(await childStillWorking('b-owner', parent.id), false);
+  script.length = 0;
+});
+
 test('Auto continuation is capped at AUTO_CONTINUE_MAX turns in a row', async () => {
   const { AUTO_CONTINUE_MAX, setAutoStuckLimit } = await import(join(backendDir, 'src/api/routes/chat-conversations.ts'));
   // The mock model is shared with background calls, so a turn may lose its plan call; only the cap is tested here.

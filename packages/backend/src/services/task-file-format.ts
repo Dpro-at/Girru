@@ -231,3 +231,23 @@ export const priorityOf = (v: string) => PRIORITY[v.trim().toLowerCase()];
 export const priorityName = (p: string) => (p ? p[0].toUpperCase() + p.slice(1) : '');
 /** Same task, same meaning (the stored copy and the file's copy). */
 export const sameTask = (a: TaskBlock, b: TaskBlock) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * M44 live finding: agents guess Log times ("09:30 UTC (approx.)" written at 14:35). A Log line that is new since
+ * the last sync gets the real time the file was written when its own time is missing, marked approximate, or more
+ * than LOG_DRIFT_MS away from it. Lines Girru already knew are never touched.
+ */
+export const LOG_DRIFT_MS = 10 * 60_000;
+const GUESS = /^\s*(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}))?(?:\s*(?:UTC|Z))?\s*(\((?:approx\.?|approximately|ca\.?)\)|~)?\s*[·|-]\s*/i;
+export function clockLog(log: readonly string[], known: readonly string[], written: Date): string[] {
+  const seen = new Set(known);
+  const stamp = written.toISOString().slice(0, 16).replace('T', ' ');
+  return log.map((line) => {
+    if (seen.has(line) || !line.trim()) return line;
+    const m = GUESS.exec(line);
+    if (!m) return `${stamp} · ${line.trim()}`;
+    const at = m[2] ? Date.parse(`${m[1]}T${m[2]}:00Z`) : NaN;
+    if (!m[3] && m[2] && Math.abs(at - written.getTime()) <= LOG_DRIFT_MS) return line;
+    return `${stamp} · ${line.slice(m[0].length)}`;
+  });
+}

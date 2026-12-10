@@ -655,6 +655,9 @@ export async function continueOpenPlan(userId: string, role: string, conversatio
   const user = await q.one<{ role: string; status: string }>('SELECT role, status FROM users WHERE id = ?', userId);
   if (!user || user.status !== 'active' || user.role !== 'owner') return null;
   if (!await nothingWaitsForOwner(userId, c, false)) return null;
+  // M44 live finding: while a session or card run started from this chat still works, Auto waits quietly;
+  // wakeParentChat starts the next turn when it finishes (no turns spent re-reading "still working").
+  if (await childStillWorking(userId, c.id)) return null;
   const messages = await listConversationMessages(c.id);
   const last = [...messages].reverse().find((m) => m.role === 'assistant');
   if (!last || last.runId !== runId || last.status !== 'complete') return null;
@@ -733,6 +736,17 @@ export async function startReadyCards(): Promise<number> {
     console.log('[ChatRuns] Card started by itself', { status: out.code });
   }
   return started;
+}
+
+/** A session (session_start, any depth) or a card run started from this chat that is still running. */
+export async function childStillWorking(userId: string, conversationId: string): Promise<boolean> {
+  for (const [chat, o] of cardRunOrigin) if (o.origin === conversationId && chatRuns.activeFor(chat)) return true;
+  const chats = await listConversations(userId, 500);
+  const kids = new Map<string, string[]>();
+  for (const x of chats) if (x.parentId) kids.set(x.parentId, [...(kids.get(x.parentId) ?? []), x.id]);
+  const todo = [...(kids.get(conversationId) ?? [])];
+  for (let i = 0; i < todo.length && i < 200; i++) { if (chatRuns.activeFor(todo[i])) return true; todo.push(...(kids.get(todo[i]) ?? [])); }
+  return false;
 }
 
 /** HEARTBEAT-01 (a): a session started from a chat (session_start) that finished and does not continue by itself wakes
