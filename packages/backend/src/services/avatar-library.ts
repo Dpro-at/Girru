@@ -26,6 +26,7 @@ const GENDERS = ['girl', 'boy', 'none'];
 const FRAMINGS = ['full-body', 'half-body', 'head'];
 const STYLES = ['painted-3d', 'anime', 'flat-2d', 'realistic', 'pixel'];
 const TYPES = ['2d-layers', '2d-picture', '3d'];
+const FIGURES = ['person', 'animal', 'robot', 'creature', 'other'];
 const MANIFEST_BYTES = 64 * 1024;
 const MAX_OWN = 300;
 /** GenVR's own bodies as built-in 3D library items (board AV17: Pixel 3D and Smooth 3D). */
@@ -51,6 +52,11 @@ export interface LibraryAvatar {
   own?: boolean;
   /** AV17: one of GenVR's own bodies, built in (no folder); GenVR draws it. */
   body?: string;
+  /** Store layout by owner: what the character is, and whether it shows a real person or animal. */
+  figure?: string;
+  portrays?: 'fictional' | 'real';
+  /** Store layout by owner: who added it to the Store. */
+  owner?: { id: string; name: string };
   /** AV17: a 3D model's file kind (GLB or VRM). */
   format?: string;
   /** AVATAR-STORE-01: in the Girru Store, not on this computer yet; using it gets it first. */
@@ -88,6 +94,13 @@ export function manifestViews(m: Record<string, unknown>): AvatarInfo['views'] |
 }
 
 /** The manifest as Girru shows it; null when it breaks the rules (the folder is then left out). */
+function storeOwner(v: unknown): { id: string; name: string } | null {
+  const o = v as { id?: unknown; name?: unknown } | null;
+  if (!o || typeof o !== 'object' || typeof o.id !== 'string' || !ID.test(o.id)) return null;
+  const name = text(o.name, 80);
+  return name ? { id: o.id, name } : null;
+}
+
 export function parseAvatarManifest(raw: unknown, folderId: string, lang = 'en'): LibraryAvatar | null {
   const m = raw as Record<string, unknown>;
   if (!m || typeof m !== 'object' || Array.isArray(m) || m.schema !== 1 || m.kind !== 'avatar' || m.id !== folderId || !ID.test(folderId)) return null;
@@ -110,6 +123,9 @@ export function parseAvatarManifest(raw: unknown, folderId: string, lang = 'en')
     style: pick(m.style, STYLES, own ? '' : 'painted-3d'), madeWithAI: m.madeWithAI === true, expressions, usable: true,
     ...(own ? { own: true } : {}), ...(type === '3d' && (m.format === 'GLB' || m.format === 'VRM') ? { format: m.format } : {}),
     ...(manifestViews(m) ? { views: manifestViews(m) } : {}),
+    ...(typeof m.figure === 'string' && FIGURES.includes(m.figure) ? { figure: m.figure } : {}),
+    ...(m.portrays === 'real' || m.portrays === 'fictional' ? { portrays: m.portrays } : {}),
+    ...(storeOwner(m.owner) ? { owner: storeOwner(m.owner)! } : {}),
   };
 }
 

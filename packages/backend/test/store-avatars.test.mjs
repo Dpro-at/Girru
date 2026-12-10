@@ -42,7 +42,7 @@ function publish(version = '1.0.0', change = (files) => files) {
 const server = http.createServer((req, res) => {
   const url = decodeURIComponent(req.url ?? '');
   if (url === '/avatars.json') { if (!listing) { res.writeHead(404).end(); return; } res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(listing)); return; }
-  const m = /^\/avatars\/store-kit\/(.+)$/.exec(url);
+  const m = /^\/avatars\/(?:(?:girru|sara)\/)?store-kit\/(.+)$/.exec(url);
   const b = m && served.get(m[1]);
   if (!b) { res.writeHead(404).end(); return; }
   res.writeHead(200, { 'content-length': b.length }).end(b);
@@ -126,4 +126,34 @@ test('an unknown id, or the Store turned off, gets nothing', async () => {
   await assert.rejects(store.installStoreAvatar('not-listed'), (e) => e.code === 'no_avatar');
   process.env.GIRRU_STORE_REPO = 'off';
   try { assert.deepEqual(await store.readStoreAvatars({ fresh: true }), []); } finally { delete process.env.GIRRU_STORE_REPO; }
+});
+
+// The Store kept by owner (avatars/<owner>/<id>/): each entry gives owner and path.
+const owned = (owner, extra = {}) => {
+  const item = structuredClone(listing.items[0]);
+  return { ...item, owner: { id: owner, name: owner === 'girru' ? 'Girru' : 'Sara' }, path: `avatars/${owner}/store-kit`, figure: 'animal', portrays: 'fictional', ...extra };
+};
+
+test('the Store kept by owner: the project\'s own keep their name, anyone else\'s get owner-id', async () => {
+  publish('2.0.0');
+  listing.items = [owned('sara'), owned('girru')]; // someone else's listed first must not take the name
+  const items = await store.readStoreAvatars({ fresh: true });
+  assert.deepEqual(items.map((a) => [a.id, a.path]).sort(), [['sara-store-kit', 'avatars/sara/store-kit'], ['store-kit', 'avatars/girru/store-kit']]);
+  const sara = items.find((a) => a.id === 'sara-store-kit');
+  assert.deepEqual(sara.owner, { id: 'sara', name: 'Sara' });
+  assert.equal(sara.figure, 'animal');
+  assert.equal(sara.portrays, 'fictional');
+  await store.installStoreAvatar('sara-store-kit');
+  const dir = join(lib.libraryRoot(), 'sara-store-kit');
+  assert.equal(JSON.parse(await fs.readFile(join(dir, 'avatar.json'), 'utf8')).id, 'sara-store-kit');
+  assert.deepEqual(await fs.readFile(join(dir, 'layers', 'face.png')), served.get('layers/face.png'));
+  const meta = JSON.parse(await fs.readFile(join(dir, '.girru-store.json'), 'utf8'));
+  assert.deepEqual([meta.storeId, meta.path], ['store-kit', 'avatars/sara/store-kit']);
+  assert.ok((await lib.listLibrary()).some((a) => a.id === 'sara-store-kit'));
+});
+
+test('an entry whose folder does not match its owner or id is left out', async () => {
+  publish('2.0.0');
+  listing.items = [owned('sara', { path: 'avatars/girru/store-kit' }), owned('sara', { path: 'avatars/sara/other' }), owned('sara', { path: '../x' })];
+  assert.deepEqual(await store.readStoreAvatars({ fresh: true }), []);
 });
