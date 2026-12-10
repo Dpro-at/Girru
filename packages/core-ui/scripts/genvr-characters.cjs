@@ -15,6 +15,10 @@
  * Motions are not avatars and stay in the GenVR host's own folder. Forget moves the folder to
  * <data>/avatar-library/forgotten/ (nothing is deleted); restore brings the newest copy back (the Undo).
  * Characters imported before this change are copied in once; their old files are left where they were.
+ *
+ * A character made in GenVR's avatar editor is a recipe (body, face, colours…), not a file. Save puts it in
+ * its own folder (avatar.json with format GenVR, recipe.json, cover.webp); saving the same character again
+ * keeps the previous recipe in versions/<ms>/ and Undo brings it back (a first save's Undo forgets the folder).
  */
 const fs = require('node:fs'), fsp = require('node:fs/promises'), path = require('node:path'), crypto = require('node:crypto');
 
@@ -25,6 +29,10 @@ const MAX_META = 200000;
 const MAX_FOLDERS = 2000;
 const MAX_FACE = 200 * 1024;
 const MAX_FACES = 120;
+const MAX_RECIPE = 64 * 1024;
+const MAX_RECIPES = 200;
+const MAX_VERSIONS = 30;
+const VERSION = /^\d{13}$/;
 
 /** Girru's avatar library folder (the backend's dataPath('avatar-library', 'avatars')). */
 function avatarLibraryRoot(env = process.env) {
@@ -217,7 +225,105 @@ function createCharacterLibrary({ root }) {
     return copied;
   }
 
-  return { root, list, has, get, put, forget, restore, waiting, waitingFile, faces, moveIn };
+  /** A folder holding a character made in GenVR's avatar editor, with its manifest. */
+  async function recipeFolder(folder) {
+    if (typeof folder !== 'string' || !FOLDER.test(folder)) return null;
+    const dir = path.join(root, folder);
+    if (!isDir(dir)) return null;
+    const m = await manifest(dir);
+    return m && m.id === folder && m.own === true && m.type === '3d' && m.format === 'GenVR' && m.from === 'genvr' ? { dir, m } : null;
+  }
+  async function readRecipe(dir) {
+    try { const raw = await readSmall(path.join(dir, 'recipe.json'), MAX_RECIPE); const r = raw ? JSON.parse(raw.toString('utf8')) : null; return r && typeof r === 'object' && !Array.isArray(r) ? r : null; } catch { return null; }
+  }
+  async function versionsOf(dir) {
+    try { return (await fsp.readdir(path.join(dir, 'versions'))).filter(n => VERSION.test(n)).sort(); } catch { return []; }
+  }
+
+  /** The characters saved from GenVR's avatar editor, newest first. */
+  async function recipes() {
+    const out = [];
+    for (const n of await folders()) {
+      const found = await recipeFolder(n); if (!found) continue;
+      const recipe = await readRecipe(found.dir); if (!recipe) continue;
+      const st = await fsp.stat(path.join(found.dir, 'recipe.json')).catch(() => null);
+      out.push({ avatar: n, name: textOf(found.m.name).slice(0, 150) || 'Character', recipe, savedAt: st ? Math.round(st.mtimeMs) : 0 });
+    }
+    return out.sort((a, b) => b.savedAt - a.savedAt).slice(0, MAX_RECIPES);
+  }
+
+  /**
+   * Save from the avatar editor. The same character (its folder, or else the same name) gets a new version and the
+   * previous one is kept; otherwise a new library item. Returns the folder and whether it is new.
+   */
+  async function saveRecipe({ avatar, name, recipe, cover } = {}) {
+    const label = textOf(name).replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+    const body = recipe && typeof recipe === 'object' && !Array.isArray(recipe) ? JSON.stringify(recipe) : '';
+    if (!label || !body || Buffer.byteLength(body) > MAX_RECIPE) throw fail(400, 'Invalid character.');
+    const picture = typeof cover === 'string' ? /^data:image\/(webp|png);base64,([A-Za-z0-9+/=]+)$/.exec(cover) : null;
+    const coverData = picture ? Buffer.from(picture[2], 'base64') : null;
+    if (cover !== undefined && cover !== null && (!picture || coverData.length > MAX_FACE)) throw fail(400, 'Invalid picture.');
+    let found = avatar === undefined || avatar === null ? null : await recipeFolder(avatar);
+    if (avatar !== undefined && avatar !== null && !found) throw fail(404, 'That character is not in the library.');
+    if (!found) for (const n of await folders()) { const f = await recipeFolder(n); if (f && textOf(f.m.name) === label) { found = f; break; } }
+    const updated = new Date().toISOString().slice(0, 10);
+    if (found) {
+      const folder = found.m.id, last = (await versionsOf(found.dir)).at(-1);
+      const keep = path.join(found.dir, 'versions', String(Math.max(Date.now(), last ? Number(last) + 1 : 0)));
+      await fsp.mkdir(keep, { recursive: true, mode: 0o700 });
+      for (const file of ['recipe.json', 'cover.webp', 'cover.png', 'avatar.json']) await fsp.copyFile(path.join(found.dir, file), path.join(keep, file)).catch(() => {});
+      const old = await versionsOf(found.dir);
+      for (const n of old.slice(0, Math.max(0, old.length - MAX_VERSIONS))) await fsp.rm(path.join(found.dir, 'versions', n), { recursive: true, force: true });
+      await writeAtomic(path.join(found.dir, 'recipe.json'), body);
+      for (const file of ['cover.webp', 'cover.png']) await fsp.rm(path.join(found.dir, file), { force: true });
+      if (coverData) await writeAtomic(path.join(found.dir, `cover.${picture[1]}`), coverData);
+      const count = Number.parseInt(String(found.m.version ?? '1'), 10);
+      await writeAtomic(path.join(found.dir, 'avatar.json'), JSON.stringify({ ...found.m, name: label, updated, version: String((Number.isFinite(count) ? count : 1) + 1) }, null, 1));
+      return { avatar: folder, created: false };
+    }
+    await fsp.mkdir(root, { recursive: true, mode: 0o700 });
+    let folder; do { folder = `own-${crypto.randomBytes(5).toString('hex')}`; } while (fs.existsSync(path.join(root, folder)));
+    const temp = path.join(root, `.${folder}-${crypto.randomUUID()}`);
+    await fsp.mkdir(temp, { mode: 0o700 });
+    try {
+      const m = { schema: 1, kind: 'avatar', id: folder, type: '3d', name: label, own: true, maker: 'you', updated, version: '1', framing: 'full-body', format: 'GenVR', moves: true, from: 'genvr' };
+      await fsp.writeFile(path.join(temp, 'recipe.json'), body, { flag: 'wx', mode: 0o600 });
+      if (coverData) await fsp.writeFile(path.join(temp, `cover.${picture[1]}`), coverData, { flag: 'wx', mode: 0o600 });
+      await fsp.writeFile(path.join(temp, 'avatar.json'), JSON.stringify(m, null, 1), { flag: 'wx', mode: 0o600 });
+      await fsp.rename(temp, path.join(root, folder));
+    } catch (e) { await fsp.rm(temp, { recursive: true, force: true }).catch(() => {}); throw e; }
+    return { avatar: folder, created: true };
+  }
+
+  /** Undo of a Save: the previous version comes back; a first save's Undo forgets the new item (kept in forgotten/). */
+  async function undoRecipe(avatar) {
+    const found = await recipeFolder(avatar);
+    if (!found) throw fail(404, 'That character is not in the library.');
+    const versions = await versionsOf(found.dir);
+    if (!versions.length) {
+      await fsp.mkdir(forgottenRoot, { recursive: true, mode: 0o700 });
+      await fsp.rename(found.dir, path.join(forgottenRoot, `${avatar}-${Date.now()}`));
+      return { avatar, forgotten: true };
+    }
+    const from = path.join(found.dir, 'versions', versions.at(-1));
+    const previous = await readRecipe(from);
+    if (!previous) throw fail(409, 'The previous version can’t be read.');
+    for (const file of ['cover.webp', 'cover.png']) await fsp.rm(path.join(found.dir, file), { force: true });
+    for (const file of ['cover.webp', 'cover.png', 'avatar.json', 'recipe.json']) {
+      const data = await readSmall(path.join(from, file), Math.max(MAX_RECIPE, MAX_FACE));
+      if (data) await writeAtomic(path.join(found.dir, file), data);
+    }
+    await fsp.rm(from, { recursive: true, force: true });
+    return { avatar, forgotten: false };
+  }
+
+  async function writeAtomic(file, data) {
+    const temp = `${path.join(path.dirname(file), '.' + path.basename(file))}.${crypto.randomUUID()}`;
+    try { await fsp.writeFile(temp, data, { flag: 'wx', mode: 0o600 }); await fsp.rename(temp, file); }
+    catch (e) { await fsp.rm(temp, { force: true }).catch(() => {}); throw e; }
+  }
+
+  return { root, list, has, get, put, forget, restore, waiting, waitingFile, faces, moveIn, recipes, saveRecipe, undoRecipe };
 }
 
 module.exports = { createCharacterLibrary, avatarLibraryRoot, glbHasSkin, CHARACTER_ID };

@@ -164,5 +164,6 @@
   "avatarForgotten": "“{name}” forgotten.",
   "avatarRenamed": "Renamed to “{name}”.",
   "useForName": "Use for {name}",
-  "rename": "Rename"
+  "rename": "Rename",
+  "genvrCharacterWhy": "Made in GenVR's avatar editor. GenVR draws it in its worlds; choosing it for an agent here comes later. Edit in GenVR… opens it there."
 }

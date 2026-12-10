@@ -57,7 +57,7 @@ export interface LibraryAvatar {
   portrays?: 'fictional' | 'real';
   /** Store layout by owner: who added it to the Store. */
   owner?: { id: string; name: string };
-  /** AV17: a 3D model's file kind (GLB or VRM). */
+  /** AV17: a 3D model's file kind (GLB or VRM); AV19: GenVR for a character saved in GenVR's avatar editor. */
   format?: string;
   /** AV19: a 3D model with a skeleton moves in worlds; without one it stands still. */
   moves?: boolean;
@@ -114,6 +114,8 @@ export function parseAvatarManifest(raw: unknown, folderId: string, lang = 'en')
   if (!name) return null;
   // Only folders Girru made from an upload count as the owner's own (a Store manifest cannot claim it).
   const own = m.own === true && /^own-[a-f0-9]{10}$/.test(folderId);
+  // AV19: a character saved in GenVR's avatar editor is a recipe GenVR draws, not a file; an agent can't use it here yet.
+  const recipe = own && type === '3d' && m.format === 'GenVR' && m.from === 'genvr';
   const pick = (v: unknown, list: string[], fallback: string) => typeof v === 'string' && list.includes(v) ? v : fallback;
   const std = new Set<string>(EXPRESSIONS);
   const expressions = (Array.isArray(m.expressions) ? m.expressions : []).slice(0, 40).flatMap((e: any) => {
@@ -124,8 +126,8 @@ export function parseAvatarManifest(raw: unknown, folderId: string, lang = 'en')
     id: folderId, name, summary: words(m.summary, lang, 200), version: text(m.version, 40) || '1.0.0',
     updated: typeof m.updated === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(m.updated) ? m.updated : null,
     maker: text(m.maker, 80), type, gender: pick(m.gender, GENDERS, 'none'), framing: pick(m.framing, FRAMINGS, 'head'),
-    style: pick(m.style, STYLES, own ? '' : 'painted-3d'), madeWithAI: m.madeWithAI === true, expressions, usable: true,
-    ...(own ? { own: true } : {}), ...(type === '3d' && (m.format === 'GLB' || m.format === 'VRM') ? { format: m.format } : {}),
+    style: pick(m.style, STYLES, own ? '' : 'painted-3d'), madeWithAI: m.madeWithAI === true, expressions, usable: !recipe,
+    ...(own ? { own: true } : {}), ...(type === '3d' && (m.format === 'GLB' || m.format === 'VRM' || recipe) ? { format: m.format as string } : {}),
     ...(manifestViews(m) ? { views: manifestViews(m) } : {}),
     ...(typeof m.figure === 'string' && FIGURES.includes(m.figure) ? { figure: m.figure } : {}),
     ...(m.portrays === 'real' || m.portrays === 'fictional' ? { portrays: m.portrays } : {}),

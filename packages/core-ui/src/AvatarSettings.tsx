@@ -200,7 +200,7 @@ const GROUPS:Record<AvatarSide,{name:string;note:string}[]>={'2d':[{name:'Yours'
 /** The short card line (AV17): "Painted · full body", "GLB model · yours", "Pixel 3D · GenVR body". */
 export function cardLine(x:LibraryAvatar&{own?:boolean;format?:string;body?:string}){
  if(x.body)return `${STYLE_WORDS[x.style]?.replace(/ 3D$/,'')??x.style} 3D · GenVR body`;
- if(x.own)return x.type==='3d'?`${x.format??'GLB'} model · yours`:[x.type==='2d-picture'?'Picture':'Layers',FRAMING_WORDS[x.framing],'yours'].filter(Boolean).join(' · ');
+ if(x.own)return x.type==='3d'?(x.format==='GenVR'?'GenVR character · yours':`${x.format??'GLB'} model · yours`):[x.type==='2d-picture'?'Picture':'Layers',FRAMING_WORDS[x.framing],'yours'].filter(Boolean).join(' · ');
  return [(STYLE_WORDS[x.style]??x.style).replace(/ 3D$/,''),FRAMING_WORDS[x.framing]].filter(Boolean).join(' · ');
 }
 /** AV12 + AV17: our avatars and yours, 2D and 3D; one main button. */
@@ -227,7 +227,7 @@ export function AvatarGallery({client,agentName,current,busy,initialSide='2d',on
  const filterItems:MenuItem[]=[opt('who','','Everyone'),opt('who','girl','Women'),opt('who','boy','Men'),'sep',opt('style','','All styles'),opt('style','painted-3d','Painted'),opt('style','anime','Anime'),opt('style','realistic','Realistic'),opt('style','pixel','Pixel'),'sep',opt('body','','Any body'),opt('body','head','Head only'),opt('body','half-body','Half body'),opt('body','full-body','Full body')];
  const order=(x:LibraryAvatar)=>x.body?GENVR_BODIES.indexOf(x.body):-1;
  const groups=GROUPS[side].map(g=>({...g,items:shown.filter(x=>avatarGroup(x).group===g.name).sort((x,y)=>order(x)-order(y))})).filter(g=>g.items.length);
- const card=(x:LibraryAvatar)=><button type="button" role="option" key={x.id} className="avg-card" aria-selected={chosen===x.id} disabled={!x.usable} title={x.usable?x.summary||x.name:tr('avatar.canTBeUsedYet')} onClick={()=>setChosen(x.id)} onDoubleClick={()=>x.usable&&onPick(x)} onContextMenu={e=>{setChosen(x.id);menu.at(e,itemMenu(x));}} onKeyDown={e=>cardKeys(e,x)}>
+ const card=(x:LibraryAvatar)=><button type="button" role="option" key={x.id} className="avg-card" aria-selected={chosen===x.id} disabled={!x.usable&&!x.own} title={x.usable?x.summary||x.name:x.format==='GenVR'?tr('avatar.genvrCharacterWhy'):tr('avatar.canTBeUsedYet')} onClick={()=>setChosen(x.id)} onDoubleClick={()=>x.usable&&onPick(x)} onContextMenu={e=>{setChosen(x.id);menu.at(e,itemMenu(x));}} onKeyDown={e=>cardKeys(e,x)}>
   <Cover client={client} item={x}/>
   <span className="avg-name">{renaming===x.id?<input className="avg-rename" autoFocus defaultValue={x.name} maxLength={80} aria-label={tr('avatar.rename')} onClick={e=>e.stopPropagation()} onKeyDown={e=>{e.stopPropagation();if(e.key==='Enter')renameOwn(x,e.currentTarget.value);if(e.key==='Escape')setRenaming('');}} onBlur={e=>renameOwn(x,e.currentTarget.value)}/>:<b dir="auto" title={x.name}>{x.name}</b>}{x.type==='3d'&&<small className="avg-3d" title={tr('avatar.genvrDrawsIt2')}>3D</small>}</span>
   <small className="avg-meta">{cardLine(x)}</small>

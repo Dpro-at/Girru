@@ -169,3 +169,19 @@ test('AV19: an uploaded model with a skeleton moves in worlds', async () => {
   const model = await lib.importToLibrary({ kind: 'model', name: 'Ninja.glb', data: glb.toString('base64') });
   assert.equal(model.moves, true);
 });
+
+test('AV19: a character saved in GenVR’s avatar editor shows in the gallery as GenVR, not usable for an agent yet', () => {
+  const m = { schema: 1, kind: 'avatar', id: 'own-abcdef0123', type: '3d', name: 'Hero', own: true, maker: 'you', version: '2', framing: 'full-body', format: 'GenVR', moves: true, from: 'genvr' };
+  const a = lib.parseAvatarManifest(m, 'own-abcdef0123');
+  assert.equal(a.format, 'GenVR');
+  assert.equal(a.usable, false);
+  assert.equal(a.from, 'genvr');
+  assert.equal(a.moves, true);
+  // A Store folder cannot claim it (not own), and a GenVR format without from=genvr stays a plain own model.
+  const store = lib.parseAvatarManifest({ ...m, id: 'hero', own: undefined }, 'hero');
+  assert.equal(store.usable, true);
+  assert.equal(store.format, undefined);
+  const other = lib.parseAvatarManifest({ ...m, from: undefined }, 'own-abcdef0123');
+  assert.equal(other.usable, true);
+  assert.equal(other.format, undefined);
+});

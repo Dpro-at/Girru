@@ -144,7 +144,8 @@ function createStudioHost({ env = process.env, packageRoot, voiceProvider, runti
       });
       return json(res, 200, { ok: true, created });
     }
-    const input = JSON.parse((await body(req, 65536)).toString() || '{}');
+    // A saved character carries its recipe (≤ 64 KB) and a small picture; every other call is small.
+    const input = JSON.parse((await body(req, pathname === '/studio-library/save-recipe' ? 400 * 1024 : 65536)).toString() || '{}');
     switch (pathname) {
       case '/studio-library/list': return json(res, 200, { assets: [...(await readIndex()).assets.filter(a => a.kind !== 'character'), ...await characters.list()] });
       case '/studio-library/get': {
@@ -187,6 +188,13 @@ function createStudioHost({ env = process.env, packageRoot, voiceProvider, runti
         await update(async index => { index.tried = [...new Set([...(index.tried ?? []), input.avatar])].slice(-2000); });
         res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': data.length, 'Cache-Control': 'no-store' }); res.end(data); return;
       }
+      // AV19: Save in GenVR's avatar editor writes the library item (a new version each time; Undo brings the last back).
+      case '/studio-library/recipes': return json(res, 200, { recipes: await characters.recipes() });
+      case '/studio-library/save-recipe': return json(res, 200, await characters.saveRecipe({ avatar: input.avatar, name: input.name, recipe: input.recipe, cover: input.cover }));
+      case '/studio-library/undo-recipe': {
+        if (typeof input.avatar !== 'string' || !/^own-[a-f0-9]{10}$/.test(input.avatar)) return json(res, 400, { error: 'Invalid avatar.' });
+        return json(res, 200, await characters.undoRecipe(input.avatar));
+      }
       case '/studio-library/motions': return json(res, 200, { motions: motions.entries.map(({ file, contentHash, ...m }) => m) });
       case '/studio-library/motion': {
         const entry = motions.entries.find(m => m.id === input.id); if (!entry) return json(res, 404, { error: 'Not found.' });
@@ -207,7 +215,7 @@ function createStudioHost({ env = process.env, packageRoot, voiceProvider, runti
     if (isBridge) return bridge.handle(req, res);
     if (!allowedRequest(req)) { json(res, 401, { error: 'Studio authentication required.' }); return true; }
     if (!ticketOk(req)) { json(res, 403, { error: 'The private library is for the workspace owner.' }); return true; }
-    if (!libraryRoot && !pathname.match(/^\/studio-library\/(list|get|put|remove|assignment|assign|restore|faces|waiting|waiting-file)$/)) { json(res, 404, { error: 'No private library is configured.' }); return true; }
+    if (!libraryRoot && !pathname.match(/^\/studio-library\/(list|get|put|remove|assignment|assign|restore|faces|waiting|waiting-file|recipes|save-recipe|undo-recipe)$/)) { json(res, 404, { error: 'No private library is configured.' }); return true; }
     try { await library(req, res, pathname); } catch (e) { if (!res.headersSent) json(res, e?.status ?? 400, { error: e instanceof Error ? e.message.slice(0, 300) : 'Library request failed.' }); }
     return true;
   }

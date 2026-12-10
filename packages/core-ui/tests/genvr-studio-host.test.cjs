@@ -72,3 +72,18 @@ test('imported characters: hash-checked, stored once, assignable; originals neve
   assert.equal(fs.readdirSync(path.join(root, 'avatar-library', 'forgotten')).length, 1);
   assert.equal((await (await post('/studio-library/list', {}, auth)).json()).assets.length, 0);
 });
+
+test('AV19: Save in GenVR’s avatar editor goes into the library through the host; Undo through the host', { skip: !hasVendor }, async () => {
+  const { ticket } = host.issueTicket('owner-1');
+  const auth = { Authorization: 'Bearer ' + token, 'X-Studio-Library': ticket };
+  assert.equal((await post('/studio-library/save-recipe', { name: 'Hero', recipe: { name: 'Hero' } })).status, 401);
+  const saved = await (await post('/studio-library/save-recipe', { name: 'Hero', recipe: { name: 'Hero', height: 1 }, cover: 'data:image/webp;base64,UklGRg==' }, auth)).json();
+  assert.equal(saved.created, true);
+  assert.equal((await (await post('/studio-library/save-recipe', { avatar: saved.avatar, name: 'Hero', recipe: { name: 'Hero', height: 2 } }, auth)).json()).created, false);
+  const { recipes } = await (await post('/studio-library/recipes', {}, auth)).json();
+  assert.deepEqual(recipes.map(r => [r.avatar, r.name, r.recipe.height]), [[saved.avatar, 'Hero', 2]]);
+  assert.equal((await post('/studio-library/undo-recipe', { avatar: '../x' }, auth)).status, 400);
+  assert.equal((await (await post('/studio-library/undo-recipe', { avatar: saved.avatar }, auth)).json()).forgotten, false);
+  assert.equal((await (await post('/studio-library/recipes', {}, auth)).json()).recipes[0].recipe.height, 1);
+  assert.equal((await post('/studio-library/save-recipe', { name: 'X', recipe: { a: 'b'.repeat(70000) } }, auth)).status, 400);
+});

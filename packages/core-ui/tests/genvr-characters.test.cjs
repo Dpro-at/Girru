@@ -85,3 +85,46 @@ test('AV19: a 3D file uploaded in Settings waits for GenVR, gets its copy next t
   assert.deepEqual((await lib.get(m.id)).data, converted);
   await assert.rejects(lib.restore(m.id), /Not found/);
 });
+
+test('AV19: Save in the avatar editor writes the library item; saving again is a new version; Undo brings the last back', async () => {
+  const avatars = path.join(root, 'r', 'avatars'), lib = createCharacterLibrary({ root: avatars });
+  const read = (folder, file) => JSON.parse(fs.readFileSync(path.join(avatars, folder, file), 'utf8'));
+  const first = await lib.saveRecipe({ name: 'Hero', recipe: { name: 'Hero', height: 1 }, cover: 'data:image/webp;base64,UklGRg==' });
+  assert.equal(first.created, true);
+  assert.match(first.avatar, /^own-[a-f0-9]{10}$/);
+  assert.deepEqual({ ...read(first.avatar, 'avatar.json'), updated: 'x' }, { schema: 1, kind: 'avatar', id: first.avatar, type: '3d', name: 'Hero', own: true, maker: 'you', updated: 'x', version: '1', framing: 'full-body', format: 'GenVR', moves: true, from: 'genvr' });
+  assert.ok(fs.existsSync(path.join(avatars, first.avatar, 'cover.webp')));
+  // Same name (or the same folder): the same item, the previous recipe kept.
+  assert.deepEqual(await lib.saveRecipe({ name: 'Hero', recipe: { name: 'Hero', height: 2 } }), { avatar: first.avatar, created: false });
+  assert.deepEqual(await lib.saveRecipe({ avatar: first.avatar, name: 'Hero B', recipe: { name: 'Hero B', height: 3 } }), { avatar: first.avatar, created: false });
+  assert.equal(read(first.avatar, 'avatar.json').version, '3');
+  assert.equal(read(first.avatar, 'avatar.json').name, 'Hero B');
+  assert.equal(fs.existsSync(path.join(avatars, first.avatar, 'cover.webp')), false);
+  const listed = await lib.recipes();
+  assert.equal(listed.length, 1);
+  assert.equal(listed[0].name, 'Hero B');
+  assert.deepEqual(listed[0].recipe, { name: 'Hero B', height: 3 });
+  // Recipes are not GenVR file characters and are never offered for conversion.
+  assert.deepEqual(await lib.list(), []);
+  assert.deepEqual(await lib.waiting(), []);
+  // Undo twice: back to the first save, cover included.
+  assert.deepEqual(await lib.undoRecipe(first.avatar), { avatar: first.avatar, forgotten: false });
+  assert.deepEqual(read(first.avatar, 'recipe.json'), { name: 'Hero', height: 2 });
+  await lib.undoRecipe(first.avatar);
+  assert.deepEqual(read(first.avatar, 'recipe.json'), { name: 'Hero', height: 1 });
+  assert.equal(read(first.avatar, 'avatar.json').version, '1');
+  assert.ok(fs.existsSync(path.join(avatars, first.avatar, 'cover.webp')));
+  // Undo of a first save forgets the item (kept in forgotten/, not deleted).
+  assert.deepEqual(await lib.undoRecipe(first.avatar), { avatar: first.avatar, forgotten: true });
+  assert.equal(fs.existsSync(path.join(avatars, first.avatar)), false);
+  assert.equal(fs.readdirSync(path.join(root, 'r', 'forgotten')).length, 1);
+  // Bad input is refused; another library item can't be overwritten.
+  await assert.rejects(lib.saveRecipe({ name: '', recipe: {} }), /Invalid character/);
+  await assert.rejects(lib.saveRecipe({ name: 'X', recipe: [] }), /Invalid character/);
+  await assert.rejects(lib.saveRecipe({ name: 'X', recipe: { a: 'b'.repeat(70000) } }), /Invalid character/);
+  await assert.rejects(lib.saveRecipe({ name: 'X', recipe: {}, cover: 'data:image/svg+xml;base64,AA==' }), /Invalid picture/);
+  const moving = glb({ skins: [{ joints: [0] }] }); await lib.put(meta(moving), moving);
+  const glbFolder = `own-${meta(moving).sha256.slice(0, 10)}`;
+  await assert.rejects(lib.saveRecipe({ avatar: glbFolder, name: 'X', recipe: {} }), /not in the library/);
+  await assert.rejects(lib.undoRecipe(glbFolder), /not in the library/);
+});
