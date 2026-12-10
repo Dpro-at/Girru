@@ -74,6 +74,19 @@ public protocol PairingCrypto: Sendable {
 public struct EphemeralKey: @unchecked Sendable {
     let key: P256.KeyAgreement.PrivateKey
     public var publicKeySPKI: Data { key.publicKey.derRepresentation }
+
+    /// The raw ECDH P-256 secret (x coordinate). Suite g2 joins it with the
+    /// ML-KEM-768 secret before HKDF, so it cannot use `derive`.
+    func rawSecret(peerSPKI: Data) throws -> Data {
+        let peer: P256.KeyAgreement.PublicKey
+        do { peer = try P256.KeyAgreement.PublicKey(derRepresentation: peerSPKI) } catch { throw ProtocolError.wrongKey }
+        return try key.sharedSecretFromKeyAgreement(with: peer).withUnsafeBytes { Data($0) }
+    }
+
+    /// For reference vectors only: a fixed key from its 32-byte scalar.
+    static func fixed(rawPrivateKey: Data) throws -> EphemeralKey {
+        do { return EphemeralKey(key: try P256.KeyAgreement.PrivateKey(rawRepresentation: rawPrivateKey)) } catch { throw ProtocolError.wrongKey }
+    }
 }
 
 public struct CryptoKitPairingCrypto: PairingCrypto {
@@ -178,7 +191,7 @@ public enum IdentityAgreement {
 enum G1Text {
     static let suite = "g1"
 
-    static func split(_ text: String, kind: String) throws -> (String, String) {
+    static func split(_ text: String, kind: String, suite: String = G1Text.suite) throws -> (String, String) {
         let parts = text.split(separator: ".", omittingEmptySubsequences: false)
         guard parts.count == 4, parts[0] == suite, parts[1] == kind else { throw ProtocolError.badFormat }
         return (String(parts[2]), String(parts[3]))

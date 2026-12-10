@@ -24,7 +24,9 @@ public enum RunEvent: @unchecked Sendable {
 /// The end-to-end session with the paired computer over the relay
 /// (MOB-LINK-01): one relay connection that allows only the computer, a fresh
 /// signed hs1 for every session (never resent), then sealed `g1.msg`
-/// envelopes in both directions.
+/// envelopes in both directions. From iOS 26 the hello is suite g2 (the session
+/// secret also has an ML-KEM-768 part) and the envelopes are `g2.msg`; earlier
+/// iOS versions stay on g1.
 ///
 /// Replies are matched by `ref` (the command body's `ref`, else its nonce, which
 /// is also what a command refused before its body was read comes back with).
@@ -49,6 +51,11 @@ public actor SessionLink {
     /// Envelopes go out in the order they were sealed: the computer refuses a
     /// `seq` that is not above the last one it took.
     private var sendChain: Task<Void, Never>?
+    /// QSL-01 Q7: this link had a g2 session, so it never falls back to g1
+    /// (the computer refuses g1 from this phone from then on as well).
+    private var spokeG2 = false
+    /// The computer did not answer a g2 hello (an older version): use g1.
+    private var computerIsOlder = false
 
     public init(computer: PairedComputer, urlSession: URLSession = .shared, crypto: PairingCrypto = CryptoKitPairingCrypto(), timeout: TimeInterval = 20) {
         computerId = computer.computerId
@@ -69,16 +76,17 @@ public actor SessionLink {
         guard let relay else { throw PairingLinkError.noRelay }
         let c = RelayClient(relay: relay, session: urlSession)
         try await c.connect(signer: signer, allow: [computerId])
-        let pending = try Handshake.start(signer: signer, peerId: computerId, crypto: crypto)
         do {
-            try await c.send(to: computerId, env: pending.hello)
-            let computer = computerId
-            let frame = try await c.next(timeout: timeout) { f in
-                guard let m = RelayFrames.message(f) else { return false }
-                return m.from == computer && m.env.hasPrefix("g1.hs2.")
+            let g2 = Self.canSpeakG2 && !computerIsOlder
+            do {
+                session = try await handshake(c, signer: signer, g2: g2)
+            } catch RelayError.timedOut where g2 && !spokeG2 {
+                // An older computer ignores a g2 hello. One g1 try; a computer
+                // that has had g2 from this phone refuses g1 anyway.
+                computerIsOlder = true
+                session = try await handshake(c, signer: signer, g2: false)
             }
-            guard let reply = RelayFrames.message(frame)?.env else { throw ProtocolError.badFormat }
-            session = try Handshake.finish(pending, peerSPKI: computerKey, reply: reply, crypto: crypto)
+            if session?.suite == "g2" { spokeG2 = true }
         } catch {
             await c.close()
             throw error
@@ -179,13 +187,39 @@ public actor SessionLink {
         pendingQueries.removeValue(forKey: id)?.resume(throwing: RelayError.timedOut)
     }
 
+    /// ML-KEM-768 is in CryptoKit from iOS 26.
+    static var canSpeakG2: Bool {
+        if #available(iOS 26.0, macOS 26.0, *) { return true }
+        return false
+    }
+
+    private func handshake(_ c: RelayClient, signer: IdentitySigner, g2: Bool) async throws -> Session {
+        let pending: PendingHandshake
+        if g2, #available(iOS 26.0, macOS 26.0, *) {
+            pending = try HandshakeG2.start(signer: signer, peerId: computerId, crypto: crypto)
+        } else {
+            pending = try Handshake.start(signer: signer, peerId: computerId, crypto: crypto)
+        }
+        try await c.send(to: computerId, env: pending.hello)
+        let computer = computerId, answer = "\(pending.suite).hs2."
+        let frame = try await c.next(timeout: timeout) { f in
+            guard let m = RelayFrames.message(f) else { return false }
+            return m.from == computer && m.env.hasPrefix(answer)
+        }
+        guard let reply = RelayFrames.message(frame)?.env else { throw ProtocolError.badFormat }
+        if pending.suite == HandshakeG2Suite.name, #available(iOS 26.0, macOS 26.0, *) {
+            return try HandshakeG2.finish(pending, peerSPKI: computerKey, reply: reply, crypto: crypto)
+        }
+        return try Handshake.finish(pending, peerSPKI: computerKey, reply: reply, crypto: crypto)
+    }
+
     private func receive(from c: RelayClient) async {
         let computer = computerId
         while true {
             do {
                 let frame = try await c.next(timeout: nil) { f in
                     guard let m = RelayFrames.message(f) else { return false }
-                    return m.from == computer && m.env.hasPrefix("g1.msg.")
+                    return m.from == computer && (m.env.hasPrefix("g1.msg.") || m.env.hasPrefix("g2.msg."))
                 }
                 guard let env = RelayFrames.message(frame)?.env else { continue }
                 handle(env)

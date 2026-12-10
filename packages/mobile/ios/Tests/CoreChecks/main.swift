@@ -899,13 +899,57 @@ func checkComputerJoin() throws {
     check(v.entries.isEmpty, "never recorded for Approve / Deny buttons")
 }
 
+// MARK: - suite g2 (QSL-01 Q7)
+
+func checkSuiteG2() throws {
+    guard #available(iOS 26.0, macOS 26.0, *) else { print("suite g2: skipped (needs ML-KEM-768 in CryptoKit)"); return }
+    typealias V = ReferenceVectorsG2
+    let phone = try signer(d: ReferenceVectors.phoneD), computer = try signer(d: ReferenceVectors.computerD)
+    check(Base64URL.encode(computer.publicKeySPKI) == V.computerKey, "g2 vectors use the reference computer key")
+
+    // The phone's hello from the fixed inputs matches the reference payload byte for byte.
+    let eph = try EphemeralKey.fixed(rawPrivateKey: Base64URL.decode(V.ephD)!)
+    let kem = try MLKEM768.PrivateKey(seedRepresentation: Base64URL.decode(V.kemSeed)!, publicKey: nil)
+    let mine = try HandshakeG2.start(signer: phone, peerId: computer.deviceId, crypto: crypto, ephemeral: eph, kem: kem, nonce: Base64URL.decode(V.nonce)!, now: now)
+    check(mine.hello.split(separator: ".")[2] == Substring(V.hs1Payload), "g2 hello payload matches the computer's reference")
+    check(mine.hello.hasPrefix("g2.hs1."), "g2 hello is labelled g2")
+
+    // The computer's real answer to the reference hello finishes here, and its sealed message opens.
+    let pending = PendingHandshake(selfId: phone.deviceId, peerId: computer.deviceId, ephemeral: eph, hello: V.hs1, suite: "g2", kemSeed: Base64URL.decode(V.kemSeed)!)
+    var session = try HandshakeG2.finish(pending, peerSPKI: computer.publicKeySPKI, reply: V.hs2, crypto: crypto, now: now)
+    check(session.id == V.sessionId && session.suite == "g2", "g2 session id matches the reference")
+    check(String(decoding: try session.open(V.msg, crypto: crypto), as: UTF8.self) == V.plaintext, "a g2.msg sealed by the computer opens")
+    check(try session.seal(Data("x".utf8), crypto: crypto).hasPrefix("g2.msg."), "replies are g2.msg")
+
+    // A changed KEM ciphertext, a changed signature, or a g1 label is refused.
+    let parts = V.hs2.split(separator: ".").map(String.init)
+    var reply = try G1Text.json(parts[2]); reply["kemct"] = Base64URL.encode(Data(repeating: 7, count: 1088))
+    let forged = Base64URL.encode(try JSONSerialization.data(withJSONObject: reply))
+    fails(ProtocolError.badSignature, "g2 answer with a swapped KEM ciphertext is refused") {
+        _ = try HandshakeG2.finish(pending, peerSPKI: computer.publicKeySPKI, reply: "g2.hs2.\(forged).\(parts[3])", crypto: crypto, now: now)
+    }
+    fails(ProtocolError.badFormat, "a g1-labelled answer is not a g2 answer") {
+        _ = try HandshakeG2.finish(pending, peerSPKI: computer.publicKeySPKI, reply: "g1.hs2.\(parts[2]).\(parts[3])", crypto: crypto, now: now)
+    }
+    var g1View = Session(id: session.id, selfId: session.selfId, peerId: session.peerId, sendKey: session.sendKey, recvKey: session.recvKey)
+    fails(ProtocolError.badFormat, "a g1 session does not take a g2.msg") { _ = try g1View.open(V.msg, crypto: crypto) }
+
+    // Both ends in Swift: start → answer → finish, then messages both ways.
+    let p = try HandshakeG2.start(signer: phone, peerId: computer.deviceId, crypto: crypto, now: now)
+    var (hs2, computerSide) = try HandshakeG2.answer(signer: computer, peerSPKI: phone.publicKeySPKI, hello: p.hello, crypto: crypto, now: now)
+    var phoneSide = try HandshakeG2.finish(p, peerSPKI: computer.publicKeySPKI, reply: hs2, crypto: crypto, now: now)
+    check(String(decoding: try computerSide.open(try phoneSide.seal(Data("hi".utf8), crypto: crypto), crypto: crypto), as: UTF8.self) == "hi", "g2 phone → computer")
+    check(String(decoding: try phoneSide.open(try computerSide.seal(Data("ok".utf8), crypto: crypto), crypto: crypto), as: UTF8.self) == "ok", "g2 computer → phone")
+    hs2 = ""
+}
+
 let groups: [(String, () throws -> Void)] = [
     ("base64url", checkBase64), ("crypto", checkCrypto), ("session", checkSession), ("commands", checkCommands),
     ("replay window", checkReplayWindow), ("QR payload", checkPayload), ("pairing messages", checkPairingMessages),
     ("reference vectors", checkReferenceVectors), ("pairing progress", checkPairingProgress), ("session messages + approvals", checkSessionMessages),
     ("pairing lifetime", checkLifetime), ("lock policy", checkLock), ("bridge + navigation", checkBridge), ("notices", checkNotices),
     ("verified approvals", checkVerifiedApprovals), ("relay hello", checkRelayHello), ("chat page bridge", checkPageBridge), ("phone screens", checkPhoneScreens),
-    ("computer join", checkComputerJoin),
+    ("computer join", checkComputerJoin), ("suite g2", checkSuiteG2),
 ]
 for (name, run) in groups {
     do { try run() } catch {

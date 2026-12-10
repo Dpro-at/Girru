@@ -20,7 +20,8 @@ import { hostname } from 'node:os';
 import { createHash, randomBytes } from 'node:crypto';
 import { backgroundEnabled } from '../config/background.js';
 import { logAudit } from '../services/audit-logger.js';
-import { CommandVerifier, DEFAULT_WINDOW_MS, answerHandshake, open, seal, type Identity, type PairingLifetimeDays, type Session } from './protocol/e2e.js';
+import { CommandVerifier, DEFAULT_WINDOW_MS, answerHandshake, answerHandshakeG2, open, seal, type Identity, type PairingLifetimeDays, type Session } from './protocol/e2e.js';
+import { readG2Phones, rememberG2Phone } from './suite-lock.js';
 import { b64url } from './protocol/encoding.js';
 import {
   checkCode, cleanName, newPairingId, newPairingSecret, openPairingRequest, qrText, sealChallenge, sealNotice, sealWelcome, type PairingRequest,
@@ -89,6 +90,8 @@ export class PhoneLink {
   private refreshing: Promise<void> = Promise.resolve();
   /** Answered handshakes (hash → time): a replayed hs1 never swaps a session. */
   private readonly seenHs1 = new Map<string, number>();
+  /** QSL-01 Q7: phones that spoke g2; their g1 hellos are refused (downgrade lock per phone). */
+  private readonly g2Phones = readG2Phones();
 
   /** Starts the link (server.ts, background on). Connects only when something needs it. */
   async start(): Promise<void> {
@@ -450,21 +453,25 @@ export class PhoneLink {
     if (transport === 'relay' && device.path !== 'anywhere') return;
     const now = Date.now();
     if (S.isExpired(device, now)) { this.dropDevice(from); return; }
-    if (env.startsWith('g1.hs1.')) {
+    if (env.startsWith('g1.hs1.') || env.startsWith('g2.hs1.')) {
+      // QSL-01 Q7: a phone that can do ML-KEM-768 (iOS 26+) opens g2; older phones stay on g1.
+      const g2 = env.startsWith('g2.');
+      if (!g2 && this.g2Phones.has(from)) return;
       // A replayed hs1 (the relay or the network keeps a copy) would swap the session or its transport.
       // Keyed on the signed hello only: an ECDSA signature can be re-encoded (s, n−s) without the key,
       // so a hash over the whole envelope would let a re-signed copy through.
       const seen = createHash('sha256').update(env.split('.')[2] ?? '').digest('base64url');
       if (this.seenHs1.has(seen)) return;
       let answered: ReturnType<typeof answerHandshake>;
-      try { answered = answerHandshake(this.identity, device.publicKey, env, now); } catch { return; }
+      try { answered = g2 ? answerHandshakeG2(this.identity, device.publicKey, env, now) : answerHandshake(this.identity, device.publicKey, env, now); } catch { return; }
       this.rememberHs1(seen, now);
+      if (g2 && !this.g2Phones.has(from)) { this.g2Phones.add(from); try { rememberG2Phone(from); } catch { /* kept in memory */ } }
       this.sessions.set(from, { session: answered.session, transport });
       this.deliver(from, answered.env, transport);
       if (this.verifier?.touch(from, now)) { device.lastUsedAt = Math.max(device.lastUsedAt, now); void S.markUsed(from, now).catch(() => undefined); }
       return;
     }
-    if (!env.startsWith('g1.msg.')) return;
+    if (!env.startsWith('g1.msg.') && !env.startsWith('g2.msg.')) return;
     const live = this.sessions.get(from);
     if (!live || live.transport !== transport) return;
     let plain: Buffer;

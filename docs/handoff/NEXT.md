@@ -1,3 +1,43 @@
+# Next: phone link suite g2 checks (10 December 2026)
+
+The computer now answers a phone hello in suite g2: the session secret is ECDH
+P-256 joined with ML-KEM-768 (NIST FIPS 203). The phone's identity key stays
+P-256 (Secure Enclave / Android Keystore). Once a phone has had a g2 session,
+the computer refuses g1 from it. Phones without ML-KEM stay on g1.
+Read [packages/relay/PROTOCOL.md](../../packages/relay/PROTOCOL.md) › "Suite g2" first.
+
+- **Code:** branch `week/2026-12-12` at or after the commit that added this section.
+- **Data:** throwaway profiles only, bound to `127.0.0.1`. No real phone pairing data.
+- **Do not** add any package or library (Android included), and do not push,
+  merge, tag or release from this computer. Build, test, report.
+
+Steps:
+
+1. **iOS checks.** `cd packages/mobile/ios && swift run CoreChecks`: all pass,
+   including the "suite g2" group (it runs on macOS 26 or later).
+2. **iOS builds.** Build the app for an iOS 26 simulator and for an iOS 17
+   simulator. Pair each with a test computer (`packages/mobile/tools/pair-harness.mjs`
+   or the app from source). Expected: iOS 26 uses g2 (`g2.hs1` / `g2.msg` on the
+   relay), iOS 17 uses g1. Chat works on both.
+3. **Android platform check (no code change).** Find out whether Android offers
+   ML-KEM-768 without a library for `minSdk` 31 and up:
+   - In the installed SDK `android.jar` files (API 31 to the newest), look for
+     `javax.crypto.KEM` and an `ML-KEM` / `ML-KEM-768` algorithm name.
+   - On an emulator of the newest API level, run once:
+     `javax.crypto.KEM.getInstance("ML-KEM")` and
+     `java.security.KeyPairGenerator.getInstance("ML-KEM-768")` (or `"ML-KEM"`
+     with an ML-KEM-768 parameter spec). Note which work and from which API level.
+   - Report the result only. Android stays on g1 until the owner decides.
+4. **Kotlin vectors for later.** From `packages/backend`:
+   `node --import tsx ../mobile/tools/g2-vectors.mjs --kotlin` prints the same
+   reference vectors as `ReferenceVectorsG2.swift`. Do not add them to the
+   Android tests yet.
+
+Report in [RESULT.md](RESULT.md): the commit tested, each step's result and its
+output summary, what was not checked.
+
+---
+
 # Next: your work online on a second computer (5 December 2026)
 
 A live test of Settings › Database ("Your work online") between two

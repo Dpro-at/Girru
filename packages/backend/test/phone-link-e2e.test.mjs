@@ -125,12 +125,22 @@ class Phone {
     this.session = E.finishHandshake(pending, this.qr.computerKey, f.env);
     return f;
   }
+  /** QSL-01 Q7: what a phone with ML-KEM-768 (iOS 26+) sends; the identity stays P-256. */
+  async handshakeG2() {
+    const { env, pending } = E.startHandshakeG2(this.identity, this.qr.computerId);
+    this.lastHs1 = env;
+    this.client.send(this.qr.computerId, env);
+    const f = await this.next((f) => (f.t === 'msg' && f.env.startsWith('g2.hs2.')) || f.t === 'drop');
+    if (f.t === 'drop') return f;
+    this.session = E.finishHandshakeG2(pending, this.qr.computerKey, f.env);
+    return f;
+  }
   sendRaw(obj) { this.client.send(this.qr.computerId, E.seal(this.session, JSON.stringify(obj))); }
   signed(body) { return E.signCommand(this.identity, this.qr.computerId, ++this.ctr, JSON.stringify(body)); }
   command(body) { const cmd = this.signed(body); this.sendRaw(cmd); return cmd; }
   async read(match = () => true, ms = 3000) {
     for (;;) {
-      const f = await this.next((f) => f.t === 'msg' && f.env.startsWith('g1.msg.') || f.t === 'drop', ms);
+      const f = await this.next((f) => f.t === 'msg' && /^g[12]\.msg\./.test(f.env) || f.t === 'drop', ms);
       if (f.t === 'drop') return { drop: f.reason };
       const m = JSON.parse(E.open(this.session, f.env).toString());
       if (match(m)) return m;
@@ -357,6 +367,35 @@ test('L6: a phone paired again starts its counter over', async () => {
   again.command({ type: 'chat.list', ref: 'c4' });
   assert.deepEqual({ ok: (await again.reply('c4')).ok }, { ok: true });
   await call('DELETE', `/api/phone/devices/${again.identity.id}`);
+});
+
+test('Q7: a phone with ML-KEM-768 opens g2; replies are g2; its later g1 hello is refused; g1 phones keep working', async () => {
+  const modern = new Phone('New iPhone');
+  await pair(modern);
+  assert.equal((await modern.handshakeG2()).t, 'msg');
+  assert.equal(modern.session.suite, 'g2');
+  modern.command({ type: 'chat.list', ref: 'q1' });
+  const reply = await modern.read((m) => m.type === 'reply' && m.ref === 'q1');
+  assert.equal(reply.ok, true);
+  // A g1 hello from the same phone now gets no answer (downgrade lock, kept on disk).
+  const { env } = E.startHandshake(modern.identity, modern.qr.computerId);
+  modern.client.send(modern.qr.computerId, env);
+  await assert.rejects(modern.next((f) => f.t === 'msg' && f.env.startsWith('g1.hs2.'), 600), /timed out/);
+  const { readG2Phones } = await import(join(backendDir, 'src/phone/suite-lock.ts'));
+  assert.ok(readG2Phones().has(modern.identity.id));
+  // A g1 message on the g2 session is not opened either; the g2 session keeps working.
+  modern.client.send(modern.qr.computerId, E.seal({ ...modern.session, suite: undefined }, JSON.stringify(modern.signed({ type: 'chat.list', ref: 'q2' }))));
+  await assert.rejects(modern.read((m) => m.ref === 'q2', 600), /timed out/);
+  modern.command({ type: 'chat.list', ref: 'q3' });
+  assert.equal((await modern.reply('q3')).ok, true);
+  // An older phone (g1 only) pairs and talks as before.
+  const older = new Phone('Older iPhone');
+  await pair(older);
+  assert.equal((await older.handshake()).t, 'msg');
+  older.command({ type: 'chat.list', ref: 'q4' });
+  assert.equal((await older.reply('q4')).ok, true);
+  await call('DELETE', `/api/phone/devices/${modern.identity.id}`);
+  await call('DELETE', `/api/phone/devices/${older.identity.id}`);
 });
 
 test('Wi-Fi path (off by default): a phone pairs and talks over the local listener, never via the relay', async () => {

@@ -420,15 +420,14 @@ The answering side answers each hs1 text once: a copy sent again (by the relay
 or anyone on the path) within its time window is ignored, so it can never
 replace a live session or move it to another path.
 
-### Suite g2: hybrid with ML-KEM-768 (computer ↔ computer)
+### Suite g2: hybrid with ML-KEM-768 (computers and phones)
 
 Suite g2 adds ML-KEM-768 (NIST FIPS 203) to the same handshake, next to ECDH
 P-256. The session key is derived from both shared secrets, so recovering it
 needs both to be broken. A computer whose Girru profile was made with g2 on (new profiles,
 recorded in `profile-defaults.json`) opens g2 sessions to other computers;
 older profiles open g1 until the owner turns g2 on (`GIRRU_LINK_G2=on`), and
-`GIRRU_LINK_G2=off` keeps g1. Every computer always answers a g2 hello. Phones
-speak g1 for now. Identity signatures stay ECDSA P-256.
+`GIRRU_LINK_G2=off` keeps g1. Every computer always answers a g2 hello. Identity signatures stay ECDSA P-256.
 
 **Older computers.** A computer on an older Girru cannot read a g2 hello; it
 answers with its own g1 hello, or not at all. When a g1 hello arrives while a
@@ -465,6 +464,18 @@ inside every signed payload, so a g2 hello relabelled g1 fails its signature.
 
 The relay sees the same shape as for g1 (`suite.kind.base64url.base64url`) and
 needs no change.
+
+**Phones.** A phone opens g2 when its platform has ML-KEM-768: on iPhone,
+CryptoKit `MLKEM768` from iOS 26. Earlier iOS versions and Android (until its
+platform check is done) open g1, and the computer keeps answering g1 for them.
+The phone's identity key stays the P-256 key in the Secure Enclave or Android
+Keystore; only the session secret gains the ML-KEM-768 part, and the phone's
+ML-KEM key is fresh for every handshake. Once a phone has finished a g2
+handshake, the computer stores its id (`<data>/phone/link-suites.json`) and
+gives no answer to a later g1 hello from it. A phone that gets no answer to a
+g2 hello from a computer it has never had g2 with tries g1 once (an older
+computer). Reference vectors: `packages/mobile/tools/g2-vectors.mjs`, checked by
+`packages/mobile/ios/Tests/CoreChecks` (`ReferenceVectorsG2.swift`).
 
 ### Group documents: ML-DSA-65 next to P-256 (computer groups)
 
