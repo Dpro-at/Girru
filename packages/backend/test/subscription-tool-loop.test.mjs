@@ -91,3 +91,34 @@ test('a pending approval ends the reply unless the owner wrote meanwhile; then t
   assert.equal(answered, 'waiting for your OK; README noted');
   assert.ok(prompts[1].includes('note the README'));
 });
+
+// M44 live finding: a tool call wrapped in a ```json fence was shown to the owner as raw JSON.
+test('a tool request in a ```json fence runs; an unreadable one after the retry is never shown as raw JSON', async () => {
+  const fenced = '```json\n' + JSON.stringify({ type: 'tool', name: 'plan_steps', arguments: { steps: [] } }) + '\n```';
+  const r = await loop(fenced);
+  assert.deepEqual(r.calls, [['plan_steps', { steps: [] }]]);
+  assert.equal(r.answer, 'done');
+  const broken = '```json\n{"type":"tool","name":"plan_steps","arguments":{"steps":[\n```';
+  const replies = [broken, broken];
+  const answer = await subscriptionToolLoop({ prompt: 'p', signal: new AbortController().signal, tools,
+    reply: async () => replies.shift(), execute: async () => ({ content: [{ type: 'text', text: 'ok' }] }) });
+  assert.doesNotMatch(answer, /"type"/);
+  assert.match(answer, /could not be read, so nothing was done/);
+});
+
+// M44 live finding: options asked in text ("1. … 2. … write 1 or 2") get ask_choice buttons; the text stays.
+test('a reply ending with numbered options under a question also shows ask_choice buttons', async () => {
+  const { textChoice } = await import('../src/services/text-choice.ts');
+  const text = 'Bailey finished the build.\n\n**The next step needs your decision:** who reviews it in a browser?\n1. **Cameron 18** (`subscription:codex`). I recommend it, another model reviews.\n2. **Jordan 31**, but first switch it to `subscription:claude`.\n\nWrite 1 or 2.';
+  assert.deepEqual(textChoice(text), { question: 'The next step needs your decision: who reviews it in a browser?', options: ['Cameron 18 (subscription:codex)', 'Jordan 31, but first switch it to subscription:claude'] });
+  assert.equal(textChoice('Done.\n1. styles.css\n2. index.html'), null, 'a plain list is not a question');
+  assert.equal(textChoice('Which one?\n1. Only one'), null);
+  const withChoice = [...tools, { name: 'ask_choice', description: 'c', input_schema: { type: 'object', properties: {} } }];
+  const calls = [];
+  const answer = await subscriptionToolLoop({ prompt: 'p', signal: new AbortController().signal, tools: withChoice,
+    reply: async () => JSON.stringify({ type: 'answer', text }),
+    execute: async (name, args) => { calls.push([name, args]); return { content: [{ type: 'text', text: 'ok' }], details: { status: 'waiting_choice' } }; } });
+  assert.equal(answer, text);
+  assert.deepEqual(calls.map((c) => c[0]), ['ask_choice']);
+  assert.equal(calls[0][1].options.length, 2);
+});

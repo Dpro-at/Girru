@@ -1,3 +1,4 @@
+import { textChoice } from '../../services/text-choice.js';
 import type {Tool,ToolResult} from '../../tools/types.js';
 import {asProtocol} from '../../tools/tool-doors.js';
 import {frameToolResultForModel} from './tool-step.js';
@@ -34,15 +35,20 @@ export async function subscriptionToolLoop(options:{
   const text=await options.reply(prompt);
   if(signal.aborted)throw Error('cancelled');
   if(!options.tools.length)return shown(text);
-  let row:any;try{row=JSON.parse(text);}catch{
+  let row:any=protocolObject(text);if(row===undefined){
    // A tool request written another way (<invoke name="team_delegate">…) is not an answer: ask once for the JSON form instead of showing it as the reply.
    // Tool-call markup for a tool not offered (or in another format) is never shown as the reply either: ask once, then drop it.
    if(!asked&&(looksLikeToolRequest(text,offered)||hasToolMarkup(text))){asked=true;prompt+=`\nYour last reply was not one JSON object: ${JSON.stringify(text.slice(0,2000))}\nReply again with exactly one JSON object as the Girru tool protocol says. A tool that is not listed must be loaded with tool_load first, when tool_load is offered.`;continue;}
+   // M44 live finding: a tool request is never shown to the owner as the reply, even after the one retry.
+   if(!hasToolMarkup(text)&&/"type"\s*:\s*"tool"/.test(text))return shown(UNREADABLE_TOOL_REPLY);
    return shown(text);
   }
   if(row?.type==='answer'&&typeof row.text==='string'){
    // A message the owner sent while this answer was written is answered too, in the same reply.
    if(step<SUBSCRIPTION_TOOL_STEPS-1&&steered()){prompt+=`\nYour answer so far (not shown yet): ${JSON.stringify(row.text.slice(0,8000))}\nReply again with one JSON object that also takes the owner's new message into account.`;continue;}
+   // M44: options asked in text become ask_choice buttons; the reply text is shown as written.
+   const choice=offered.has('ask_choice')?textChoice(row.text):null;
+   if(choice){try{const r=await options.execute('ask_choice',choice);options.onTool?.('ask_choice',r);}catch{/* the text still asks */}}
    return shown(row.text);
   }
   // A model sometimes writes the tool's own name as the type ({"type":"plan_steps","name":"plan_steps",…}): still a call, but only for an offered tool.
@@ -62,6 +68,21 @@ export async function subscriptionToolLoop(options:{
  }
  // AUTO-STEPS-01: running out of steps is not a failure; say so plainly so Auto (or the owner) continues the work in the next turn.
  return `I used all ${SUBSCRIPTION_TOOL_STEPS} tool steps of this turn and stopped here. The work is not finished; I continue in the next turn.`;
+}
+
+export const UNREADABLE_TOOL_REPLY='I tried to use a tool, but my request could not be read, so nothing was done in this step. Say "continue" and I will try again.';
+/**
+ * M44 live finding: the protocol object, also when the model wraps it in a ```json fence or adds a line around it.
+ * Only one whole object with a string `type` counts; anything else is plain text (undefined).
+ */
+export function protocolObject(text:string):any{
+ const tryParse=(t:string)=>{try{const v=JSON.parse(t);return v&&typeof v==='object'&&!Array.isArray(v)?v:undefined;}catch{return undefined;}};
+ const whole=tryParse(text.trim());if(whole!==undefined)return whole;
+ const fence=/^\s*```(?:json)?\s*\n([\s\S]*?)\n?```\s*$/.exec(text);
+ if(fence){const v=tryParse(fence[1].trim());if(v&&typeof v.type==='string')return v;}
+ const a=text.indexOf('{'),b=text.lastIndexOf('}');
+ if(a>=0&&b>a&&text.length<=200000){const v=tryParse(text.slice(a,b+1));if(v&&typeof v.type==='string'&&(v.type==='tool'||v.type==='answer'))return v;}
+ return undefined;
 }
 
 /** A reply that tries to call an offered tool in another format (XML invoke, a JSON tool object inside text). */
