@@ -615,7 +615,18 @@ export async function continueAfterApproval(approvalId: string): Promise<TurnSta
  * (or an error) ends the chain at once, and the owner's next own message starts a fresh count.
  */
 export const AUTO_CONTINUE_MAX = 20;
-export const AUTO_CONTINUE_MESSAGE = 'Continue with the next open step of your plan.';
+export const AUTO_CONTINUE_MESSAGE = 'Continue with the next open step of your plan. If only the owner can decide the next step, call ask_choice with the options once and stop; do not repeat the question in text.';
+/**
+ * M44 live finding: a reply that ends by asking the owner to decide (in text, without ask_choice buttons) waits for
+ * the owner too; continuing by itself only repeated the same question twice.
+ */
+export function asksOwner(text: string): boolean {
+  const tail = text.trim().slice(-400);
+  if (!tail) return false;
+  const lastLines = tail.split('\n').slice(-6).join('\n');
+  return /[?؟]\s*\**\s*$/.test(tail) || /\b(?:choose|pick|reply with|tell me which|your call|which (?:one|option))\b/i.test(lastLines)
+    || /(?:اختار|اختر|اكتبلي|كلي|قرار منك|تختار)/.test(lastLines);
+}
 const autoChain = new Map<string, number>();
 const autoHalted = new Set<string>();
 /** The owner stopped this chat: no automatic continuation until the owner writes again. */
@@ -649,6 +660,8 @@ export async function continueOpenPlan(userId: string, role: string, conversatio
   if (!last || last.runId !== runId || last.status !== 'complete') return null;
   // A question with buttons waits for the owner's answer.
   if ((last.parts ?? []).some((p) => p.kind === 'tools' && p.calls.some((call) => call.name === 'ask_choice' && !call.isError))) return null;
+  // A question in text waits for the owner's answer too.
+  if (asksOwner(last.content ?? '')) return null;
   const reminder = openPlanReminder(messages);
   if (!reminder) return null;
   // Two continuations in a row that did nothing: the agent is stuck, so stop and leave it to the owner.

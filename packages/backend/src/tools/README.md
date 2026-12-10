@@ -297,6 +297,15 @@ commands as the owner UI. Model selection resolves through the server catalogue.
 Credentials, grants, primary status, schedules and reserved local-agent settings
 are not accepted.
 
+`team_list` marks an agent whose saved setting cannot run on this computer with
+`runsOn` (for example a Claude API model with no key, which falls back to the
+small local model, or a coding app that is not signed in) and a `fix` to offer
+the owner, usually switching it with `team_agent_update`.
+
+`board_card_run` runs one board card like the owner's Run button, optionally
+with another team agent. It works only in the owner's own chat in Auto; the chat
+continues by itself when the card's run is done.
+
 `team_personality_apply` creates/edits library templates and assigns/tunes them.
 `team_specialty_apply` creates/edits templates and links/unlinks specialties using
 the existing specialty service. Existing `specialty_apply` is also restricted to
