@@ -65,6 +65,7 @@ Girru implements multiple security layers:
 
 - ✅ **Encrypted credentials** - AES-256-GCM encryption. Without its key, encryption stops with an error instead of using a temporary key; new data is never written with unauthenticated AES-CBC; a new API key is always encrypted, even if it looks like an encrypted value
 - ✅ **SQLite database** - Local-only, not exposed to network
+- ✅ **Vault** - The owner's passwords and keys, sealed per item (AES-256-GCM) under a key from the owner's passphrase (Argon2id). It locks after a few unused minutes and when the computer sleeps; five wrong passphrases start a 15-minute wait. Agents use only the items the owner gave them and never receive the value unless the owner confirms with Touch ID or the passphrase each time; the routes that return a value answer only on the computer itself. Shares are sealed with ML-KEM-768 + X25519 and signed with ML-DSA-65 + Ed25519. Not released yet
 - ✅ **File access control** - User-scoped file permissions
 - ✅ **Input validation** - Zod schemas for all API inputs
 
@@ -138,7 +139,11 @@ Girru implements multiple security layers:
    OPENAI_API_KEY=sk-...
    ```
 
-3. **Rotate regularly**
+3. **Keep them in the Vault**
+   - In Girru, keep keys and passwords in the Vault and give each one only to the agents that need it
+   - Never paste a key into a chat
+
+4. **Rotate regularly**
    - Rotate API keys every 90 days
    - Rotate immediately if compromised
 
