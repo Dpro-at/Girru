@@ -143,7 +143,7 @@ export async function vaultRoutes(fastify: FastifyInstance) {
     if (op === 'status') { const s = S.vaultStatus(); return { exists: s.exists, unlocked: s.unlocked }; }
     if (op === 'ask_unlock') { G.authorizeUse(S.MCP_AGENT, '', 'unlock'); return { asked: !S.isUnlocked() }; }
     if (op === 'list') { if (!S.isUnlocked()) return { locked: true, items: [] }; return { items: G.itemsForAgent(S.MCP_AGENT, S.listItems()) }; }
-    if (op === 'use_http') return useHttp(S.MCP_AGENT, { itemId: a.itemId, url: a.url, method: a.method, headers: a.headers, body: a.body, place: a.place, name: a.name, purpose: a.purpose });
+    if (op === 'use_http') return useHttp(S.MCP_AGENT, { itemId: a.itemId, url: a.url, method: a.method, headers: a.headers, body: a.body, purpose: a.purpose });
     if (op === 'request_reveal') { const x = G.requestReveal(S.MCP_AGENT, a.itemId, a.purpose); return x.ok ? { ok: true, secret: x.secret } : x; }
     throw new S.VaultError('bad_input', 'Unknown operation');
   });

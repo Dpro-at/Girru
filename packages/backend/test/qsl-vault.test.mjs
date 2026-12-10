@@ -130,6 +130,13 @@ test('agents: no grant is refused; ask waits for the owner; once, always, deny; 
   await S.unlockVault(PASS);
 });
 
+test('changing where a secret goes takes it away from its agents', () => {
+  const it = S.addItem({ name: 'Grant check', kind: 'aikey', fields: { provider: 'openai' }, secret: { key: 'sk-grant-check-0001' } });
+  G.setAgentGrant(it.id, 'mind', 'use');
+  assert.deepEqual(S.editItem(it.id, { note: 'same place' }).agents, { mind: 'use' });
+  assert.deepEqual(S.editItem(it.id, { fields: { provider: 'other', site: 'https://elsewhere.example' } }).agents, {});
+  S.trashItem(it.id, true); S.deleteItemForever(it.id);
+});
 test('seeing a raw value: per time, only after the owner confirms', async () => {
   G.resetGateForTests();
   let r = G.requestReveal('mind', aiId, 'paste elsewhere');
@@ -221,6 +228,10 @@ test('sharing between two test devices: sealed to the other Vault, signed, versi
   G.setAgentGrant(r.itemId, 'mind', 'use');
   assert.equal(G.requestReveal('mind', r.itemId, 'x').ok, false, 'can-use-only items are never shown to agents');
   assert.throws(() => H.receiveShare(f1.file), { code: 'refused' }, 'a replay of the same version is refused');
+  // the receiver cannot point a can-use-only item at another site (that would send the secret there)
+  const before = S.getItem(r.itemId).fields;
+  assert.throws(() => S.editItem(r.itemId, { fields: { ...before, site: 'https://evil.example' } }), { code: 'not_allowed' });
+  assert.equal(S.editItem(r.itemId, { name: 'Shop login (shared)' }).name, 'Shop login (shared)', 'the name may change');
   // a file for another Vault is refused
   useIn(devA); await S.unlockVault('brand new pass phrase');
   assert.throws(() => H.receiveShare(f1.file), { code: 'refused' });

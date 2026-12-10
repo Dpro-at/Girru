@@ -54,7 +54,8 @@ If an item waits for the owner ("Asks me each time") or the Vault is locked, tel
       }
       case 'request_reveal': {
         const r = requestReveal(agentId, params.itemId, params.purpose);
-        return r.ok ? text(`Shown once by the owner. Use it only for: ${String(params.purpose ?? '')}. Do not save it or repeat it.`, { secret: r.secret }) : err(r.message);
+        // Only in the text the agent reads now (the owner chose to show it to this agent); never repeated in structured data.
+        return r.ok ? text(`Shown once by the owner. Use it only for: ${String(params.purpose ?? '')}. Do not save it, repeat it or put it in a note or memory.\n${Object.entries(r.secret).map(([k, v]) => `${k}: ${v}`).join('\n')}`) : err(r.message);
       }
       default: return err('operation is list, use_http, use_ssh or request_reveal');
     }

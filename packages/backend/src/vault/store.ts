@@ -458,7 +458,14 @@ export function editItem(id: unknown, input: ItemInput): ItemView {
   const c = current(id);
   const d = { ...c.d };
   if (input.name !== undefined) { d.name = clean(input.name, 120).trim(); if (!d.name) throw new VaultError('bad_input', 'Give the item a name'); }
-  if (input.fields !== undefined) d.fields = cleanFields(d.kind, input.fields, DETAIL_FIELDS[d.kind], 500);
+  if (input.fields !== undefined) {
+    const next = cleanFields(d.kind, input.fields, DETAIL_FIELDS[d.kind], 500);
+    // A can-use-only shared item keeps the sharer's site and user: changing them could send the secret elsewhere.
+    if (d.received && !d.received.canSee && JSON.stringify(next) !== JSON.stringify(d.fields)) throw new VaultError('not_allowed', 'A shared item is changed by the person who shared it');
+    // Where the secret goes changed: agents given this item must be given it again.
+    if (worksWithHost({ ...d, fields: next }) !== worksWithHost(d) || (next.host ?? '') !== (d.fields.host ?? '') || (next.user ?? '') !== (d.fields.user ?? '')) d.agents = {};
+    d.fields = next;
+  }
   if (input.note !== undefined) d.note = clean(input.note, 4000);
   let secret = openSecret(c.o, c.id, c.s, d.kind);
   if (input.secret !== undefined) {
