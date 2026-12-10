@@ -1,6 +1,6 @@
 // QSL-01 Q4b: the other encrypted columns (tool approvals, phones and this computer's phone
 // identity, team results, task contracts, task runs and step results) move to gq1 records
-// bound to their row. Off by default. On a synthetic database in a throwaway folder:
+// bound to their row, on for every profile. On a synthetic database in a throwaway folder:
 // every value opens after the move and after the rollback, values copied to another row
 // fail, unfinished runs are left alone, and with the switch on the services write and read
 // gq1. No network.
@@ -20,7 +20,6 @@ process.env.DATABASE_PATH = join(dir, '.data', 'agent-player.db');
 process.env.JWT_SECRET = randomBytes(64).toString('hex'); // throwaway, test only
 process.env.ENCRYPTION_KEY = randomBytes(32).toString('hex'); // throwaway, test only
 process.env.NODE_ENV = 'test';
-delete process.env.GIRRU_AT_REST_GQ1;
 globalThis.fetch = async (url) => { throw new Error(`unexpected network call in test: ${url}`); };
 const quiet = () => {}; console.log = quiet; console.info = quiet; console.warn = quiet; console.error = quiet;
 
@@ -143,8 +142,7 @@ test('a damaged value is kept as it is and counted', async () => {
   await resealAtRest('legacy');
 });
 
-test('switch on: the services write gq1 bound to their row and read it back', async () => {
-  process.env.GIRRU_AT_REST_GQ1 = 'on';
+test('every profile: the services write gq1 bound to their row and read it back', async () => {
   try {
     const id = await team.startTeamResult({ owner: 'q4b-owner', session: 's1', coordinator: 'c1', agent: 'a1', model: 'm1' });
     await team.finishTeamResult(id, { content: [{ type: 'text', text: 'synthetic result' }] });
@@ -165,5 +163,5 @@ test('switch on: the services write gq1 bound to their row and read it back', as
     const pi = raw.prepare("SELECT private_key_iv, private_key_tag FROM phone_identity WHERE id = 'computer'").get();
     assert.ok(C.isGq1Stored(pi.private_key_iv, pi.private_key_tag));
     assert.equal((await phone.loadIdentity(false)).id, identity.id);
-  } finally { delete process.env.GIRRU_AT_REST_GQ1; }
+  } finally { /* nothing to reset */ }
 });

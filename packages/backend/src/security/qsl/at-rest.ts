@@ -10,9 +10,12 @@
  * The key is derived from ENCRYPTION_KEY with HKDF (purpose "at-rest.v1"); the
  * key id names that derivation, so a later key change is visible in the record.
  *
- * Reading always accepts both formats. Writing gq1 is OFF by default: older
- * Girru versions cannot read gq1, so a downgrade after writing it would lose
- * those values. Turn it on with GIRRU_AT_REST_GQ1=on once the owner agrees.
+ * On for every profile (Mohamed, 2026-12-10): values with a known place are
+ * always written as gq1. Older values are moved once by the background re-seal
+ * (services/at-rest-reseal.ts); when a run leaves none behind it writes
+ * <data>/at-rest-gq1.json, and from then on an older-format value in a known
+ * place is refused (legacyAtRestRefused in config/at-rest-state.ts). The rollback (`to: 'legacy'`, for
+ * tests on copies) removes that marker first.
  */
 import { createHash } from 'node:crypto';
 import { parseHexKey32 } from '../../encryption/key-errors.js';
@@ -22,8 +25,6 @@ import { deriveKey } from './hkdf.js';
 
 export type AtRestContext = string[];
 
-/** Whether new values are written as gq1 (off unless the owner turned it on). */
-export const atRestGq1On = (env: NodeJS.ProcessEnv = process.env) => env.GIRRU_AT_REST_GQ1 === 'on';
 export const isGq1 = (value: unknown): boolean => typeof value === 'string' && value.startsWith(GQ1_PREFIX);
 
 let cached: { hex: string; key: SealingKey } | null = null;

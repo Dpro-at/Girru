@@ -424,10 +424,9 @@ replace a live session or move it to another path.
 
 Suite g2 adds ML-KEM-768 (NIST FIPS 203) to the same handshake, next to ECDH
 P-256. The session key is derived from both shared secrets, so recovering it
-needs both to be broken. A computer whose Girru profile was made with g2 on (new profiles,
-recorded in `profile-defaults.json`) opens g2 sessions to other computers;
-older profiles open g1 until the owner turns g2 on (`GIRRU_LINK_G2=on`), and
-`GIRRU_LINK_G2=off` keeps g1. Every computer always answers a g2 hello. Identity signatures stay ECDSA P-256.
+needs both to be broken. Every computer opens g2 sessions to other computers
+and always answers a g2 hello; there is no switch. Once both computers run a
+version with g2, the downgrade lock below keeps them on g2. Identity signatures stay ECDSA P-256.
 
 **Older computers.** A computer on an older Girru cannot read a g2 hello; it
 answers with its own g1 hello, or not at all. When a g1 hello arrives while a
@@ -481,9 +480,10 @@ is forgotten. A phone that can speak g2 never falls back to g1. Reference vector
 
 The documents that hold a computer group together are signed commands like
 any other: owner-membership snapshots (also on the account path) and the
-witness requests and answers. A key made by a newer Girru has an ML-DSA-65
-key next to its P-256 key (NIST FIPS 204; made from a random 32-byte seed kept
-in the operating system's safe store with the P-256 key). Its documents carry
+witness requests and answers. Every group key has an ML-DSA-65 key next to
+its P-256 key (NIST FIPS 204; made from a random 32-byte seed kept in the
+operating system's safe store with the P-256 key; keys made before this get
+their seed at the next start). Its documents carry
 one more field:
 
 ```
@@ -493,10 +493,14 @@ sig = ML-DSA-65 with context "girru/v1/group-doc" over
 ```
 
 The P-256 signature is checked first, as before. Then, per P-256 signing key:
-a `pq` field must verify; the first good one pins that ML-DSA key; after that
+a `pq` field must verify. The ML-DSA key is pinned at setup: a computer pins
+its own keys when it unlocks them, and the owner invitation carries
+`authorityPq` = hex(SHA-256(ML-DSA-65 SPKI)) of the group's membership key,
+which the joining computer pins once the owner has confirmed the check code.
+A key no setup step has seen is pinned by its first good document. After that
 a document without `pq`, or with another ML-DSA key, is refused (downgrade
-lock). Keys that never dual-signed, such as those of older computers and
-groups made before this version, are accepted with P-256 alone, and older
+lock). Keys that never dual-signed (computers still on an older Girru) are
+accepted with P-256 alone until they are updated, and older
 verifiers ignore the extra field. A new group (or one rotated by new-group
 recovery) gets new keys, so its lock starts fresh. Normal link messages do
 not carry the field. Phones and the account service do not take part.
@@ -965,8 +969,6 @@ to give commands to the agents on your computer.
 
 ### Not in v1
 
-- Group membership and recovery documents signed with both ML-DSA-65 and
-  P-256 (planned, QSL-01 Q6b).
 - Message content is not padded, so sizes are visible to the relay.
 - Post-compromise recovery inside one session: a new session is made at each
   reconnect and path change, but there is no ratchet inside a session.

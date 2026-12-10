@@ -485,7 +485,7 @@ export async function readBoundReviewerParams(id:string,expectedParamsHash:strin
   if(!row||row.status!=='pending'||row.params_hash!==expectedParamsHash||quorumRequestHash(row)!==expectedRequestHash)return null;
   // Bound both work and output; an oversized request must never be silently truncated for review.
   const gq1=isGq1Stored(row.params_iv,row.params_tag);
-  if(typeof row.params_encrypted!=='string'||row.params_encrypted.length>2097152||(gq1?!/^gq1\.[A-Za-z0-9._-]+$/.test(row.params_encrypted):(row.params_encrypted.length%2!==0||!/^[a-f0-9]+$/i.test(row.params_encrypted)||typeof row.params_iv!=='string'||!/^[a-f0-9]{32}$/i.test(row.params_iv)||typeof row.params_tag!=='string'||!/^[a-f0-9]{32}$/i.test(row.params_tag))))return null;
+  if(typeof row.params_encrypted!=='string'||row.params_encrypted.length>2097152||(gq1?!/^gq1:[A-Za-z0-9_-]+$/.test(row.params_encrypted):(row.params_encrypted.length%2!==0||!/^[a-f0-9]+$/i.test(row.params_encrypted)||typeof row.params_iv!=='string'||!/^[a-f0-9]{32}$/i.test(row.params_iv)||typeof row.params_tag!=='string'||!/^[a-f0-9]{32}$/i.test(row.params_tag))))return null;
   try{
     const plain=await getEncryptionService().decrypt(row.params_encrypted,row.params_iv,row.params_tag,paramsPlace(row.id));
     if(plain.length>1048576)return null;

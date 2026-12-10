@@ -15,12 +15,14 @@
  * open is left exactly as it was and counted, never dropped. `to: 'legacy'` is
  * the rollback (back to the format older Girru versions read).
  *
- * Runs at start in the background only when GIRRU_AT_REST_GQ1=on; off by default.
+ * Runs at start in the background on every profile until nothing older is left
+ * (then the marker in security/qsl/at-rest.ts is written and older values are refused).
  */
 import { all, one, run, sql } from '../repositories/sql-steps.js';
 import { credentialPlace, GQ1_MARKER, getEncryptionService, isGq1Stored, rowPlace, type ValuePlace } from '../credentials/encryption.js';
 import { decrypt as decryptSetting, encrypt as encryptSetting, isEncrypted as isSettingEncrypted, isLegacyEncrypted, settingsKeyPlace } from '../settings/encryption.js';
 import { openAtRest, sealAtRest } from '../security/qsl/at-rest.js';
+import { clearAtRestMigrated, legacyAtRestRefused, markAtRestMigrated } from '../config/at-rest-state.js';
 
 export type ResealTarget = 'gq1' | 'legacy';
 export interface ResealCount { changed: number; kept: number; failed: number }
@@ -47,6 +49,7 @@ const PROVIDERS = ['claude', 'openai'] as const;
 
 export async function resealAtRest(to: ResealTarget): Promise<ResealReport> {
   const report: ResealReport = { credentials: { changed: 0, kept: 0, failed: 0 }, settings: { changed: 0, kept: 0, failed: 0 }, rows: { changed: 0, kept: 0, failed: 0, skipped: 0 } };
+  if (to === 'legacy') clearAtRestMigrated(); // rollback: older values must be readable again
   const enc = getEncryptionService();
   const db = sql();
 
@@ -143,12 +146,24 @@ export async function resealAtRest(to: ResealTarget): Promise<ResealReport> {
   return report;
 }
 
-/** At start: re-seal in the background when the owner turned gq1 on. Never blocks start; logs counts only. */
+/**
+ * The one-time move: older values become gq1; when none is left (nothing unreadable, nothing in
+ * use), the profile is marked and older values are refused from then on. Returns whether it is done.
+ */
+export async function migrateAtRest(): Promise<{ done: boolean; report: ResealReport | null }> {
+  if (legacyAtRestRefused()) return { done: true, report: null };
+  const r = await resealAtRest('gq1');
+  const done = r.credentials.failed === 0 && r.settings.failed === 0 && r.rows.failed === 0 && r.rows.skipped === 0;
+  if (done) markAtRestMigrated();
+  return { done, report: r };
+}
+
+/** At start, in the background on every profile until done. Never blocks start; logs counts only. */
 export function startAtRestReseal(): void {
-  if (process.env.GIRRU_AT_REST_GQ1 !== 'on') return;
+  if (legacyAtRestRefused()) return;
   setTimeout(() => {
-    resealAtRest('gq1').then(
-      (r) => console.log(`[Secrets] gq1 re-seal: credentials ${r.credentials.changed} changed, ${r.credentials.failed} not readable (kept); settings keys ${r.settings.changed} changed, ${r.settings.failed} not readable (kept); other records ${r.rows.changed} changed, ${r.rows.skipped} in use (later), ${r.rows.failed} not readable (kept)`),
+    migrateAtRest().then(
+      ({ report: r }) => r && console.log(`[Secrets] gq1 re-seal: credentials ${r.credentials.changed} changed, ${r.credentials.failed} not readable (kept); settings keys ${r.settings.changed} changed, ${r.settings.failed} not readable (kept); other records ${r.rows.changed} changed, ${r.rows.skipped} in use (later), ${r.rows.failed} not readable (kept)`),
       () => console.warn('[Secrets] gq1 re-seal did not finish; stored values are unchanged'),
     );
   }, 2000).unref();

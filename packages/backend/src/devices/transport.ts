@@ -1,15 +1,14 @@
 /**
  * Shared g1/g2 sessions over the existing outbound connector and opt-in LAN listener.
- * QSL-01 Q6: a profile made by Girru with g2 on by default (profile-defaults.json), or with
- * GIRRU_LINK_G2=on, opens g2 sessions (hybrid ECDH + ML-KEM-768); GIRRU_LINK_G2=off keeps g1.
- * Once a peer has spoken g2, g1 from it is refused (kept in <data>/devices/link-suites.json).
+ * QSL-01: every computer opens g2 sessions (hybrid ECDH + ML-KEM-768); on for every profile.
+ * Once a peer has spoken g2, g1 from it is refused (kept in <data>/devices/link-suites.json), so
+ * two computers that both run this version never use g1 with each other again.
  * g2 hellos are always answered. An older peer that never spoke g2 answers a g2 hello with a g1
  * hello (or not at all): this computer then opens g1 to it for a while and tries g2 again later.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import {dataRoot} from '../config/data-root.js';
-import {readProfileDefaults} from '../config/profile-defaults.js';
 import {deviceIdOf} from '../phone/protocol/encoding.js';
 import type {Actor} from '../repositories/actor.js';
 import {RelayConnector,type RelayState} from '../phone/relay-connector.js';
@@ -25,7 +24,8 @@ const DIRECT_GRACE_MS=350;
 const DIRECT_ACK_MS=600;
 const HANDSHAKE_MS=700;
 /** QSL-01 Q6: open g2 sessions: on for new profiles, =on/=off overrides. */
-export const linkG2On=(env:NodeJS.ProcessEnv=process.env)=>env.GIRRU_LINK_G2==='on'||env.GIRRU_LINK_G2!=='off'&&readProfileDefaults().linkG2;
+/** Every computer of this version opens g2 (no switch since Mohamed, 2026-12-10). */
+export const linkG2On=()=>true;
 /** How long a peer that answered g2 with g1 (or not at all) is spoken to in g1 before g2 is tried again. */
 const G1_ONLY_MS=10*60_000;
 const G2_TRIES=3;

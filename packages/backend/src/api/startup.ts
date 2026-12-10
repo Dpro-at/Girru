@@ -294,7 +294,7 @@ export async function initializeBackend(fastify: FastifyInstance): Promise<Start
       console.warn('[SideQuestion] Could not reconcile leftover side questions:', (err as Error)?.message);
     }
 
-    // QSL-01 Q4: stored secrets move to gq1 in the background, only when GIRRU_AT_REST_GQ1=on.
+    // QSL-01: stored secrets move to gq1 once, in the background (every profile).
     (await import('../services/at-rest-reseal.js')).startAtRestReseal();
     // BACKUP-01: the daily backup at 03:00 (or on waking after it).
     const { startDailyBackups } = await import('../services/backups.js');

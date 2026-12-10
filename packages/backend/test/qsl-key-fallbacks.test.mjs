@@ -84,7 +84,7 @@ test('settings: a new API key is always encrypted, even when it looks like our s
   await silent(() => settings.updateSettings({ claude: { apiKey: lookalike } }));
   const raw = storedRow().claude.apiKey;
   assert.notEqual(raw, lookalike);
-  assert.equal(settingsCrypto.decrypt(raw), lookalike);
+  assert.equal(settingsCrypto.decrypt(raw, settingsCrypto.settingsKeyPlace('claude')), lookalike);
   assert.equal((await silent(() => settings.getSettings())).claude.apiKey, lookalike);
 });
 

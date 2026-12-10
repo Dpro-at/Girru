@@ -117,3 +117,17 @@ test('a seed that is not 32 bytes is refused; no seed means P-256 only', () => {
   const a = G.groupPqKey('A'.repeat(43)), b = G.groupPqKey('A'.repeat(43));
   assert.equal(a.text, b.text, 'the same seed gives the same key after a restart');
 });
+
+test('pinned at setup: the confirmed ML-DSA key is locked before any document; a P-256-only or other-key document is refused', () => {
+  const a = signer(), b = signer(), other = signer();
+  G.pinGroupKey(text(a), { fingerprint: G.groupPqFingerprint(a.pq.text) }); // as from an owner invitation
+  G.pinGroupKey(text(a), { text: a.pq.text }); // the same key again: nothing changes
+  assert.throws(() => G.pinGroupKey(text(a), { text: other.pq.text }), /computer_group_signature_key_changed/);
+  const plain = E.signCommand(a, b.id, ++ctr, JSON.stringify({ version: 1 }));
+  assert.throws(() => G.checkGroupSignature(plain, text(a)), /computer_group_signature_downgrade/, 'no first-use window: already pinned');
+  const swapped = G.addGroupSignature(E.signCommand(a, b.id, ++ctr, JSON.stringify({ version: 1 })), { ...a, pq: other.pq });
+  assert.throws(() => G.checkGroupSignature(swapped, text(a)), /computer_group_signature_key_changed/);
+  assert.equal(G.checkGroupSignature(doc(a, b), text(a)), 'dual');
+  assert.throws(() => G.pinGroupKey(text(b), { fingerprint: 'not-a-hash' }), /computer_group_signature_invalid/);
+  assert.throws(() => G.pinGroupKey(text(b), { text: text(b) }), /computer_group_signature_invalid/, 'a P-256 key is not an ML-DSA key');
+});

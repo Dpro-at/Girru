@@ -12,6 +12,9 @@
  *   field must verify; the first good one pins that ML-DSA key; from then on a document without
  *   `pq`, or with another ML-DSA key, is refused (downgrade lock, kept in
  *   <data>/devices/group-signatures.json). A key that never dual-signed is accepted as before.
+ * - Pinned at setup (QSL-01, every profile): a computer pins its own keys when it unlocks them, and
+ *   a joining computer pins the group's membership key from the owner invitation once the owner
+ *   confirmed the check code. Pin-on-first-use is only left for keys no setup step has seen.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -48,6 +51,30 @@ export function addGroupSignature(signed:SignedCommand,signer:GroupSigner):Group
 
 function readLocks():Record<string,string>{try{const v=JSON.parse(fs.readFileSync(LOCK_FILE(),'utf8'));if(v?.v!==1||!v.locks||typeof v.locks!=='object')return {};const out:Record<string,string>={};for(const [k,x] of Object.entries(v.locks))if(/^[a-f0-9]{64}$/.test(k)&&typeof x==='string'&&/^[a-f0-9]{64}$/.test(x))out[k]=x;return out;}catch{return {};}}
 function writeLock(id:string,keyHash:string){const f=LOCK_FILE(),locks=readLocks();if(locks[id])return;if(Object.keys(locks).length>=4096)throw Error('computer_group_lock_capacity');locks[id]=keyHash;fs.mkdirSync(path.dirname(f),{recursive:true,mode:0o700});const tmp=`${f}.${process.pid}.${Date.now()}.tmp`;fs.writeFileSync(tmp,JSON.stringify({v:1,locks}),{mode:0o600});fs.renameSync(tmp,f);}
+
+/** The ML-DSA-65 public key text (base64url SPKI) checked for shape; throws when it is not one. */
+export function groupPqKeyText(text:unknown):string{
+ if(typeof text!=='string'||!B64.test(text)||text.length>4096)throw Error('computer_group_signature_invalid');
+ let key:KeyObject;try{key=createPublicKey({key:Buffer.from(text,'base64url'),format:'der',type:'spki'});}catch{throw Error('computer_group_signature_invalid');}
+ if((key.asymmetricKeyType as string)!=='ml-dsa-65')throw Error('computer_group_signature_invalid');
+ return text;
+}
+
+/** The fingerprint (sha256 hex of the SPKI) that an owner invitation carries for an ML-DSA-65 key. */
+export const groupPqFingerprint=(pqText:string)=>sha(Buffer.from(groupPqKeyText(pqText),'base64url'));
+
+/**
+ * Pin the ML-DSA-65 key of a P-256 group key at an owner-confirmed setup step, by key text or by
+ * fingerprint. Another key already pinned is refused.
+ */
+export function pinGroupKey(signerPublicKey:string,pq:{text:string}|{fingerprint:string}):void{
+ const keyHash='text' in pq?groupPqFingerprint(pq.text):pq.fingerprint;
+ if(typeof keyHash!=='string'||!/^[a-f0-9]{64}$/.test(keyHash))throw Error('computer_group_signature_invalid');
+ const id=sha('girru/v1/group-lock\n'+signerPublicKey),pinned=readLocks()[id];
+ if(pinned===keyHash)return;
+ if(pinned)throw Error('computer_group_signature_key_changed');
+ writeLock(id,keyHash);
+}
 
 /**
  * Check the ML-DSA-65 part of a group document whose P-256 signature by `signerPublicKey` (base64url

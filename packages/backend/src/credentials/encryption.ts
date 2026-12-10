@@ -8,7 +8,8 @@
 import crypto from 'crypto';
 import type { IEncryptionService } from './types.js';
 import { parseHexKey32 } from '../encryption/key-errors.js';
-import { atRestGq1On, isGq1, openAtRest, sealAtRest } from '../security/qsl/at-rest.js';
+import { isGq1, openAtRest, sealAtRest } from '../security/qsl/at-rest.js';
+import { legacyAtRestRefused } from '../config/at-rest-state.js';
 
 /** QSL-01 Q4: a gq1 value keeps the whole record in `encrypted`; iv and tag hold this marker. */
 export const GQ1_MARKER = 'gq1';
@@ -48,8 +49,8 @@ export class EncryptionService implements IEncryptionService {
     iv: string;
     authTag: string;
   }> {
-    // Callers that name the value's place get gq1 when the owner turned it on (off by default).
-    if (place && atRestGq1On()) return { encrypted: sealAtRest(plaintext, place.purpose, place.context), iv: GQ1_MARKER, authTag: GQ1_MARKER };
+    // Callers that name the value's place always get gq1 (QSL-01, on for every profile).
+    if (place) return { encrypted: sealAtRest(plaintext, place.purpose, place.context), iv: GQ1_MARKER, authTag: GQ1_MARKER };
     try {
       // Generate random IV
       const iv = crypto.randomBytes(IV_LENGTH);
@@ -84,6 +85,8 @@ export class EncryptionService implements IEncryptionService {
       try { return openAtRest(encrypted, place.purpose, place.context); }
       catch { throw new Error('Decryption failed - data may be corrupted or tampered with'); }
     }
+    // After the one-time move to gq1, an older-format value in a known place is refused.
+    if (place && legacyAtRestRefused()) throw new Error('Decryption failed - older format no longer accepted');
     try {
       // Create decipher
       const decipher = crypto.createDecipheriv(

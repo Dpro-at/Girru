@@ -7,7 +7,8 @@
 import crypto from 'node:crypto';
 import { maskSecret, SECRET_PLACEHOLDER } from '../credentials/secret-mask.js';
 import { parseHexKey32 } from '../encryption/key-errors.js';
-import { atRestGq1On, isGq1, openAtRest, sealAtRest, type AtRestContext } from '../security/qsl/at-rest.js';
+import { isGq1, openAtRest, sealAtRest, type AtRestContext } from '../security/qsl/at-rest.js';
+import { legacyAtRestRefused } from '../config/at-rest-state.js';
 
 /** Where a value belongs (QSL-01 Q4): a gq1 value opens only in the same place. */
 export interface SecretPlace { purpose: string; context: AtRestContext }
@@ -32,8 +33,8 @@ function getMasterKey(): Buffer {
  * Encrypt sensitive data (API keys)
  */
 export function encrypt(plaintext: string, place?: SecretPlace): string {
-  // QSL-01 Q4: gq1 (bound to its place) when the owner turned it on; otherwise the older format.
-  if (place && atRestGq1On()) return sealAtRest(plaintext, place.purpose, place.context);
+  // QSL-01: gq1 (bound to its place) for every profile; the older format only without a place.
+  if (place) return sealAtRest(plaintext, place.purpose, place.context);
   const iv = crypto.randomBytes(IV_LENGTH);
   const cipher = crypto.createCipheriv(ALGORITHM, getMasterKey(), iv);
 
@@ -57,6 +58,8 @@ export function decrypt(ciphertext: string, place?: SecretPlace): string {
   if (!isEncrypted(ciphertext)) {
     throw new Error('Invalid encrypted data format');
   }
+  // After the one-time move to gq1, an older-format value in a known place is refused.
+  if (place && legacyAtRestRefused()) throw new Error('This value is in an older format that is no longer accepted');
 
   const [ivHex, authTagHex, encrypted] = ciphertext.split(':');
   const iv = Buffer.from(ivHex, 'hex');

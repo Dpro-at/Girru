@@ -1,6 +1,6 @@
 // QSL-01 Q6: suite g2 for computer↔computer links (hybrid ECDH P-256 + ML-KEM-768).
 // Protocol tests (g2↔g2, suite bound in signatures and transcript, tampering refused) and
-// transport tests (opens g2 only with GIRRU_LINK_G2=on, answers g2 always, refuses g1 from a
+// transport tests (every computer opens g2, answers g2 always, refuses g1 from a
 // peer that has spoken g2, what goes to the relay is only ciphertext). Throwaway keys and
 // folders; no network.
 // Run: node --import tsx --test test/qsl-link-g2.test.mjs
@@ -12,7 +12,6 @@ import { join } from 'node:path';
 
 const dir = mkdtempSync(join(tmpdir(), 'ap-q6-'));
 process.env.AGENT_PLAYER_DATA_DIR = join(dir, '.data');
-delete process.env.GIRRU_LINK_G2;
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 const E = await import('../src/phone/protocol/e2e.ts');
@@ -83,19 +82,13 @@ function transport(identity, peer) {
   return value;
 }
 
-test('transport: g2 only with the switch; once a peer spoke g2, its g1 hello is refused; the relay carries only ciphertext', async () => {
+test('transport: g2 from the start; once a peer spoke g2, its g1 hello is refused; the relay carries only ciphertext', async () => {
   const a = createIdentity(), b = createIdentity();
   const wire = [];
   const toB = [], toA = [];
   const routeA = { key: 'relay', path: 'relay', send: (_p, env) => { wire.push(env); toB.push(env); return true; } };
   const routeB = { key: 'relay', path: 'relay', send: (_p, env) => { wire.push(env); toA.push(env); return true; } };
-  // Off (default): a g1 hello.
-  let left = transport(a, b), right = transport(b, a);
-  try {
-    await left.connectOn(b.id, routeA);
-    assert.match(toB.shift(), /^g1\.hs1\./);
-  } finally { left.stop(); right.stop(); }
-  process.env.GIRRU_LINK_G2 = 'on';
+  let left, right;
   try {
     left = transport(a, b); right = transport(b, a);
     await left.connectOn(b.id, routeA);
@@ -125,24 +118,10 @@ test('transport: g2 only with the switch; once a peer spoke g2, its g1 hello is 
       assert.ok(!env.includes(secret));
       assert.ok(!Buffer.from(env.split('.')[3], 'base64url').toString('latin1').includes(secret));
     }
-  } finally { delete process.env.GIRRU_LINK_G2; left.stop(); right.stop(); }
+  } finally { left.stop(); right.stop(); }
 });
 
-test('switch off on the answering side: a g2 hello is still answered, but no lock is kept', async () => {
-  const a = createIdentity(), b = createIdentity();
-  const toA = [];
-  const right = transport(b, a);
-  try {
-    await right.frame({ t: 'msg', from: a.id, env: E.startHandshakeG2(a, b.id).env }, { key: 'relay', path: 'relay', send: (_p, env) => { toA.push(env); return true; } });
-    assert.match(toA[0], /^g2\.hs2\./);
-    assert.ok(!right.g2Peers.has(a.id));
-    await right.frame({ t: 'msg', from: a.id, env: E.startHandshake(a, b.id).env }, { key: 'relay', path: 'relay', send: (_p, env) => { toA.push(env); return true; } });
-    assert.match(toA[1], /^g1\.hs2\./, 'an older-suite hello still works while the owner has not turned g2 on');
-  } finally { right.stop(); }
-});
-
-// Mohamed, 2026-12-10: g2 on from the start for new profiles; older g1 computers keep working.
-const defaultsFile = () => join(dir, '.data', 'profile-defaults.json');
+// Mohamed, 2026-12-10: g2 on for every profile; computers on an older Girru keep working until both run this version.
 const relayTo = (box) => ({ key: 'relay', path: 'relay', send: (_p, env) => { box.push(env); return true; } });
 /** A computer on an older Girru: it never opens g2 and, as that code did, answers anything it cannot read with its own g1 hello. */
 function olderComputer(identity, peer) {
@@ -154,20 +133,13 @@ function olderComputer(identity, peer) {
 }
 const pairOrdered = (lower) => { for (;;) { const a = createIdentity(), b = createIdentity(); if ((a.id < b.id) === lower) return [a, b]; } };
 
-test('new profile: g2 without any switch; GIRRU_LINK_G2=off keeps g1', async () => {
-  const { writeFileSync, mkdirSync } = await import('node:fs');
-  mkdirSync(join(dir, '.data'), { recursive: true });
-  writeFileSync(defaultsFile(), JSON.stringify({ v: 1, linkG2: true }));
+test('every profile opens g2, with no switch and no profile file', async () => {
   const a = createIdentity(), b = createIdentity(), toB = [];
-  let left = transport(a, b);
+  const left = transport(a, b);
   try { await left.connectOn(b.id, relayTo(toB)); assert.match(toB.shift(), /^g2\.hs1\./); } finally { left.stop(); }
-  process.env.GIRRU_LINK_G2 = 'off';
-  left = transport(a, b);
-  try { await left.connectOn(b.id, relayTo(toB)); assert.match(toB.shift(), /^g1\.hs1\./); } finally { delete process.env.GIRRU_LINK_G2; left.stop(); rmSync(defaultsFile()); }
 });
 
 for (const lower of [true, false]) test(`g2 ↔ older g1 computer (${lower ? 'lower' : 'higher'} id opens): a g1 session, no lock; g2 again later`, async () => {
-  process.env.GIRRU_LINK_G2 = 'on';
   const [a, b] = pairOrdered(lower), toA = [], toB = [];
   const left = transport(a, b), right = olderComputer(b, a);
   try {
@@ -186,11 +158,10 @@ for (const lower of [true, false]) test(`g2 ↔ older g1 computer (${lower ? 'lo
     await left.connectOn(b.id, relayTo(toB), true); assert.match(toB.shift(), /^g1\.hs1\./);
     left.g1Only.set(b.id, Date.now() - 1); left.handshakes.clear(); left.probes.clear();
     await left.connectOn(b.id, relayTo(toB), true); assert.match(toB.shift(), /^g2\.hs1\./);
-  } finally { delete process.env.GIRRU_LINK_G2; left.stop(); right.stop(); }
+  } finally { left.stop(); right.stop(); }
 });
 
 test('a g2 hello that is never answered: after three tries g1 is opened; a peer that spoke g2 never falls back', async () => {
-  process.env.GIRRU_LINK_G2 = 'on';
   const a = createIdentity(), b = createIdentity(), c = createIdentity(), toB = [];
   const left = transport(a, b);
   const expire = (peer) => { left.handshakes.get('relay|' + peer).at -= 10_000; };
@@ -204,11 +175,10 @@ test('a g2 hello that is never answered: after three tries g1 is opened; a peer 
       for (let i = 0; i < 4; i++) { await other.connectOn(c.id, relayTo(toB)); assert.match(toB.shift(), /^g2\.hs1\./); other.handshakes.get('relay|' + c.id).at -= 10_000; }
       await assert.rejects(other.frame({ t: 'msg', from: c.id, env: E.startHandshake(c, a.id).env }, relayTo(toB)), /computer_downgrade_refused/);
     } finally { other.stop(); }
-  } finally { delete process.env.GIRRU_LINK_G2; left.stop(); }
+  } finally { left.stop(); }
 });
 
 test('a g1 hello with a bad signature does not cancel the g2 hello or mark the peer older', async () => {
-  process.env.GIRRU_LINK_G2 = 'on';
   const a = createIdentity(), b = createIdentity(), stranger = createIdentity(), toB = [];
   const left = transport(a, b);
   try {
@@ -217,5 +187,5 @@ test('a g1 hello with a bad signature does not cancel the g2 hello or mark the p
     await assert.rejects(left.frame({ t: 'msg', from: b.id, env: E.startHandshake(stranger, a.id).env }, relayTo(toB)));
     assert.ok(!left.g1Only.has(b.id), 'not treated as an older computer');
     assert.equal(left.handshakes.get('relay|' + b.id)?.pending.suite, 'g2', 'the g2 hello is still waiting');
-  } finally { delete process.env.GIRRU_LINK_G2; left.stop(); }
+  } finally { left.stop(); }
 });

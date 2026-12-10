@@ -1,5 +1,6 @@
 // QSL-01 Q4: stored secrets (saved credentials, Settings API keys) move from the older
-// iv:tag:ciphertext format to gq1 records bound to their place. Off by default. On a
+// iv:tag:ciphertext format to gq1 records bound to their place, on for every profile; the
+// move runs once and older values are refused after it. On a
 // synthetic database in a throwaway folder: counts stay equal, every value opens, values
 // swapped between rows fail, the older reader still works, and the rollback writes the
 // older format back. No network.
@@ -19,7 +20,6 @@ process.env.DATABASE_PATH = join(dir, '.data', 'agent-player.db');
 process.env.JWT_SECRET = randomBytes(64).toString('hex'); // throwaway, test only
 process.env.ENCRYPTION_KEY = randomBytes(32).toString('hex'); // throwaway, test only
 process.env.NODE_ENV = 'test';
-delete process.env.GIRRU_AT_REST_GQ1;
 globalThis.fetch = async (url) => { throw new Error(`unexpected network call in test: ${url}`); };
 const quiet = () => {}; console.log = quiet; console.info = quiet; console.warn = quiet; console.error = quiet;
 
@@ -33,7 +33,8 @@ const { CredentialType } = await import(join(backendDir, 'src/credentials/types.
 const { SettingsManager } = await import(join(backendDir, 'src/settings/settings-manager.ts'));
 const S = await import(join(backendDir, 'src/settings/encryption.ts'));
 const C = await import(join(backendDir, 'src/credentials/encryption.ts'));
-const { resealAtRest } = await import(join(backendDir, 'src/services/at-rest-reseal.ts'));
+const { resealAtRest, migrateAtRest } = await import(join(backendDir, 'src/services/at-rest-reseal.ts'));
+const A = await import(join(backendDir, 'src/config/at-rest-state.ts'));
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 const raw = () => db.getDb().prepare('SELECT id, encrypted_value, iv, auth_tag FROM credentials ORDER BY id').all();
@@ -43,16 +44,20 @@ const manager = getCredentialManager();
 const settings = new SettingsManager();
 const CLAUDE = `sk-ant-test-${randomBytes(12).toString('hex')}`, OPENAI = `sk-test-${randomBytes(12).toString('hex')}`;
 
-test('off by default: new values keep the older format', async () => {
+test('every profile writes gq1; a rollback makes an older profile to move', async () => {
   for (let i = 0; i < 6; i++) {
     const value = `secret-${i}-${randomBytes(8).toString('hex')}`;
     const c = await manager.create({ name: `cred_${i}`, type: CredentialType.API_KEY, value, skillId: 'test', userId: 'q4-owner' });
     values.set(c.id, value);
   }
   await settings.updateSettings({ claude: { apiKey: CLAUDE }, openai: { apiKey: OPENAI } });
+  for (const r of raw()) assert.equal(r.iv, C.GQ1_MARKER);
+  assert.match(rawSettings().claude.apiKey, /^gq1:/);
+  assert.match(S.encrypt('x', S.settingsKeyPlace('claude')), /^gq1:/, 'a placed value is always gq1');
+  // The data of a profile from before this version (made here with the rollback, on this copy).
+  await resealAtRest('legacy');
   for (const r of raw()) { assert.notEqual(r.iv, C.GQ1_MARKER); assert.match(r.encrypted_value, /^[0-9a-f]+$/); }
   assert.ok(S.isLegacyEncrypted(rawSettings().claude.apiKey));
-  assert.ok(S.isLegacyEncrypted(S.encrypt('x', S.settingsKeyPlace('claude'))), 'without the switch even a placed value is written the older way');
 });
 
 test('re-seal to gq1: counts equal, every value opens, a second run changes nothing', async () => {
@@ -86,26 +91,24 @@ test('a value moved to another row does not open there', async () => {
   assert.throws(() => S.decrypt(s.claude.apiKey), 'a gq1 value needs its place');
 });
 
-test('the older reader still works: an older-format value written next to gq1 ones opens', async () => {
+/** Puts an older-format copy of `value` into a credential's row (as an older Girru wrote it). */
+async function writeLegacy(id, value) {
+  const e = await new C.EncryptionService(process.env.ENCRYPTION_KEY).encrypt(value);
+  db.getDb().prepare('UPDATE credentials SET encrypted_value = ?, iv = ?, auth_tag = ? WHERE id = ?').run(e.encrypted, e.iv, e.authTag, id);
+}
+
+test('before the move is done, an older-format value next to gq1 ones still opens', async () => {
   const value = `legacy-${randomBytes(6).toString('hex')}`;
   const c = await manager.create({ name: 'cred_legacy', type: CredentialType.API_KEY, value, skillId: 'test', userId: 'q4-owner' });
   values.set(c.id, value);
+  assert.equal(raw().find((r) => r.id === c.id).iv, C.GQ1_MARKER);
+  await writeLegacy(c.id, value);
   assert.notEqual(raw().find((r) => r.id === c.id).iv, C.GQ1_MARKER);
   assert.equal(await manager.getValue(c.id), value);
-});
-
-test('with the switch on, new and updated values are written as gq1', async () => {
-  process.env.GIRRU_AT_REST_GQ1 = 'on';
-  try {
-    const value = `new-${randomBytes(6).toString('hex')}`;
-    const c = await manager.create({ name: 'cred_new', type: CredentialType.API_KEY, value, skillId: 'test', userId: 'q4-owner' });
-    values.set(c.id, value);
-    assert.equal(raw().find((r) => r.id === c.id).iv, C.GQ1_MARKER);
-    assert.equal(await manager.getValue(c.id), value);
-    const changed = `changed-${randomBytes(6).toString('hex')}`;
-    await manager.update(c.id, { value: changed }); values.set(c.id, changed);
-    assert.equal(await manager.getValue(c.id), changed);
-  } finally { delete process.env.GIRRU_AT_REST_GQ1; }
+  const changed = `changed-${randomBytes(6).toString('hex')}`;
+  await manager.update(c.id, { value: changed }); values.set(c.id, changed);
+  assert.equal(raw().find((r) => r.id === c.id).iv, C.GQ1_MARKER, 'an updated value is written as gq1');
+  await writeLegacy(c.id, changed);
 });
 
 test('a value that does not open is kept exactly as stored and counted', async () => {
@@ -117,6 +120,21 @@ test('a value that does not open is kept exactly as stored and counted', async (
   assert.equal(r.credentials.failed, 1);
   assert.deepEqual(raw().find((x) => x.id === id), before, 'untouched');
   db.getDb().prepare('DELETE FROM credentials WHERE id = ?').run(id); values.delete(id);
+});
+
+test('the move runs once: done, then older values in a known place are refused', async () => {
+  assert.equal(A.legacyAtRestRefused(), false);
+  const m = await migrateAtRest();
+  assert.equal(m.done, true);
+  assert.equal(A.legacyAtRestRefused(), true);
+  for (const [id, value] of values) assert.equal(await manager.getValue(id), value, 'no value lost');
+  const [first] = raw();
+  await writeLegacy(first.id, values.get(first.id));
+  await assert.rejects(manager.getValue(first.id), /older format no longer accepted/);
+  const legacySetting = S.encrypt(CLAUDE); // no place: the older format
+  assert.throws(() => S.decrypt(legacySetting, S.settingsKeyPlace('claude')), /older format/);
+  assert.equal((await migrateAtRest()).report, null, 'a done profile does not scan again');
+  db.getDb().prepare('UPDATE credentials SET encrypted_value = ?, iv = ?, auth_tag = ? WHERE id = ?').run(first.encrypted_value, first.iv, first.auth_tag, first.id);
 });
 
 test('rollback: back to the older format, every value opens with the older reader', async () => {
@@ -132,4 +150,11 @@ test('rollback: back to the older format, every value opens with the older reade
   const s = rawSettings();
   assert.equal(S.decrypt(s.claude.apiKey), CLAUDE);
   assert.equal(S.decrypt(s.openai.apiKey), OPENAI);
+});
+
+test('after a rollback the move runs again and finishes', async () => {
+  assert.equal(A.legacyAtRestRefused(), false, 'the rollback removed the marker');
+  assert.equal((await migrateAtRest()).done, true);
+  for (const [id, value] of values) assert.equal(await manager.getValue(id), value);
+  assert.equal(await settings.getApiKey('claude'), CLAUDE);
 });
