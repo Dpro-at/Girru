@@ -153,5 +153,16 @@
   "errNoModel": "The 3D model of this avatar is missing.",
   "errTooManyAvatars": "The library is full. Forget some of your own avatars first.",
   "theFileCouldNotBeAdded": "The file could not be added. Try again.",
-  "uploadedToYours": "Uploaded “{file}” to {side} · Yours, and {name} uses it now."
+  "uploadedToYours": "Uploaded “{file}” to {side} · Yours, and {name} uses it now.",
+  "itMovesInWorlds": "It moves in worlds.",
+  "itStandsStill": "It stands still: the file has no skeleton.",
+  "movesInWorlds": "Moves in worlds",
+  "standsStill": "Stands still",
+  "movesWhy": "It has a skeleton, so it can walk and wave in GenVR worlds.",
+  "stillWhy": "The file has no skeleton, so it stands still in GenVR worlds. Add a skeleton (for example in Mixamo) and upload it again to make it move.",
+  "genvrCharactersCopied": "Your GenVR characters ({count}) are now in 3D · Yours. GenVR’s old folder is kept as it was.",
+  "avatarForgotten": "“{name}” forgotten.",
+  "avatarRenamed": "Renamed to “{name}”.",
+  "useForName": "Use for {name}",
+  "rename": "Rename"
 }

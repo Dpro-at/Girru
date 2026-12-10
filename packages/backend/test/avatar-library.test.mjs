@@ -88,7 +88,7 @@ test('AV17: uploads land in the library (Yours), 3D models and GenVR bodies are 
   const GLB = Buffer.alloc(32); GLB.write('glTF', 0); GLB.writeUInt32LE(2, 4); GLB.writeUInt32LE(32, 8);
   const model = await lib.importToLibrary({ kind: 'model', name: 'Office me.glb', data: GLB.toString('base64') });
   assert.match(model.id, /^own-[a-f0-9]{10}$/);
-  assert.equal(model.own, true); assert.equal(model.type, '3d'); assert.equal(model.format, 'GLB'); assert.equal(model.name, 'Office me');
+  assert.equal(model.own, true); assert.equal(model.type, '3d'); assert.equal(model.format, 'GLB'); assert.equal(model.name, 'Office me'); assert.equal(model.moves, false);
   const pic = await lib.importToLibrary({ kind: 'picture', name: 'me.png', data: PNG.toString('base64') });
   assert.equal(pic.type, '2d-picture'); assert.equal((await lib.libraryCover(pic.id)).type, 'image/png');
   await assert.rejects(lib.importToLibrary({ kind: 'model', name: 'x.glb', data: PNG.toString('base64') }), { code: 'not_a_model' });
@@ -131,4 +131,41 @@ test('AV14: crop boxes from the manifest become fractions of the canvas; bad one
     { head: { x: 0.25, y: 0, w: 0.5, h: 0.25 }, half: { x: 0, y: 0, w: 1, h: 0.5 } });
   assert.equal(manifestViews({ crops: { head: [0, 0, 1, 1] } }), undefined);
   assert.equal(manifestViews({ canvas: [1024, 2048], crops: { head: [-1, 0, 10, 10] } }), undefined);
+});
+
+test('AV19: a GenVR character shows where it came from and whether it moves; Rename, Forget and Undo', async () => {
+  const id = 'own-1234567890';
+  const dir = join(lib.libraryRoot(), id);
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(join(dir, 'avatar.json'), JSON.stringify({ schema: 1, kind: 'avatar', id, type: '3d', name: 'Ninja', own: true, maker: 'you', format: 'GLB', moves: false, from: 'genvr' }));
+  let item = (await lib.listLibrary()).find(a => a.id === id);
+  assert.deepEqual([item.own, item.moves, item.from, item.format], [true, false, 'genvr', 'GLB']);
+  assert.equal((await lib.renameLibraryAvatar(id, '  Night ninja\u0007 ')).name, 'Night ninja');
+  await assert.rejects(lib.renameLibraryAvatar('mira', 'x'), { code: 'invalid_avatar' });
+  await assert.rejects(lib.forgetLibraryAvatar('../mira'), { code: 'invalid_avatar' });
+  assert.deepEqual(await lib.forgetLibraryAvatar(id), { forgotten: id });
+  assert.equal((await lib.listLibrary()).some(a => a.id === id), false);
+  item = await lib.restoreLibraryAvatar(id);
+  assert.equal(item.name, 'Night ninja');
+  await assert.rejects(lib.restoreLibraryAvatar(id), { code: 'no_avatar' });
+  // A Store manifest cannot claim to be from GenVR.
+  await put('store-one', manifest('store-one', { type: '3d', from: 'genvr', moves: true }));
+  const s = (await lib.listLibrary()).find(a => a.id === 'store-one');
+  assert.deepEqual([s.from, s.moves], [undefined, true]);
+});
+
+test('AV19: the GenVR copy notice shows once', async () => {
+  await fs.writeFile(join(root, 'avatar-library', 'genvr-moved.json'), JSON.stringify({ count: 3, shown: false }));
+  assert.deepEqual(await lib.genvrMovedNotice(), { count: 3 });
+  assert.equal(await lib.genvrMovedNotice(), null);
+});
+
+test('AV19: an uploaded model with a skeleton moves in worlds', async () => {
+  const j = Buffer.from(JSON.stringify({ asset: { version: '2.0' }, skins: [{ joints: [0] }], nodes: [{}] }));
+  const chunk = Buffer.concat([j, Buffer.alloc((4 - j.length % 4) % 4, 0x20)]);
+  const h = Buffer.alloc(20); h.write('glTF', 0); h.writeUInt32LE(2, 4); h.writeUInt32LE(20 + chunk.length, 8); h.writeUInt32LE(chunk.length, 12); h.writeUInt32LE(0x4e4f534a, 16);
+  const glb = Buffer.concat([h, chunk]);
+  assert.equal(lib.gltfHasSkin(glb), true);
+  const model = await lib.importToLibrary({ kind: 'model', name: 'Ninja.glb', data: glb.toString('base64') });
+  assert.equal(model.moves, true);
 });

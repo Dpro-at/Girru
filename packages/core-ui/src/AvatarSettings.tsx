@@ -22,13 +22,13 @@ import { tr, trn } from './i18n';
 type Kind='picture'|'layers'|'model';
 export type AvatarInfo={source:string;name:string;type:string;gender:string;framing:string;style:string;expressions:{id:string;label:string;talk:boolean}[];views?:Partial<Record<'head'|'half'|'full',{x:number;y:number;w:number;h:number}>>};
 export type AvatarVersion={id:string;kind:Kind;label:string;createdAt:string|null;bytes:number;format:string;parts?:string[];missing?:string[];body?:string;info?:AvatarInfo};
-export type LibraryAvatar={id:string;name:string;summary:string;type:string;gender:string;framing:string;style:string;expressions:{id:string;label:string;talk:boolean}[];usable:boolean;store?:boolean;/** AV17: uploaded by the owner (Yours). */own?:boolean;/** AV17: a GenVR body GenVR draws. */body?:string;format?:string};
+export type LibraryAvatar={id:string;name:string;summary:string;type:string;gender:string;framing:string;style:string;expressions:{id:string;label:string;talk:boolean}[];usable:boolean;store?:boolean;/** AV17: uploaded by the owner (Yours). */own?:boolean;/** AV17: a GenVR body GenVR draws. */body?:string;format?:string;/** AV19: a 3D model with a skeleton moves in worlds. */moves?:boolean;/** AV19: made in GenVR. */from?:'genvr'};
 /** A layer kit that talks with frames of its own talking video (AVATAR-TALK-RUNTIME-01). */
 export const talksFromTake=(v:{kind:string;parts?:string[]}|null|undefined)=>!!v&&v.kind==='layers'&&['talk_rest','talk_mouths','talk'].every(p=>v.parts?.includes(p));
 export const TAKE_LINE='Talks with frames from its video';
 type Status={current:AvatarVersion|null;view?:AvatarView;versions:AvatarVersion[];forgotten:{id:string;label:string}[]};
 type Agent={id:string;name:string};
-type Toast={id:number;text:string;undo:boolean;then?:()=>void}|null;
+type Toast={id:number;text:string;undo:boolean;then?:()=>void;show?:true}|null;
 
 /** Files a person may drop or choose for an avatar. */
 export const AVATAR_FILE_ACCEPT='.png,.jpg,.jpeg,.webp,.glb,.vrm,image/png,image/jpeg,image/webp';
@@ -73,7 +73,7 @@ export function avatarLine(x:{gender:string;framing:string;expressions:unknown[]
 export function AvatarPage({client,onOpenChat,onOpenGenvr}:{client:SessionClient;/** AV15: open a chat in Chat (Make your own…). */onOpenChat?:(conversationId:string)=>void;/** AV17: Edit in GenVR… opens GenVR. */onOpenGenvr?:()=>void}){
  const [agents,setAgents]=useState<Agent[]|null>(null),[status,setStatus]=useState<Record<string,Status>>({}),[selected,setSelected]=useState('');
  const [busy,setBusy]=useState(''),[trying,setTrying]=useState(false),[failure,setFailure]=useState(''),[toast,setToast]=useState<Toast>(null),[drag,setDrag]=useState(false),[picked,setPicked]=useState('');
- const [gallery,setGallery]=useState(false),[uploading,setUploading]=useState(false),[versions,setVersions]=useState(false),[stage,setStage]=useState(false);
+ const [galleryAt3d,setGalleryAt3d]=useState(false),[gallery,setGallery]=useState(false),[uploading,setUploading]=useState(false),[versions,setVersions]=useState(false),[stage,setStage]=useState(false);
  const alive=useRef(true),file=useRef<HTMLInputElement>(null),picture=useRef<HTMLInputElement>(null),model=useRef<HTMLInputElement>(null),folder=useRef<HTMLInputElement>(null),list=useRef<HTMLDivElement>(null);
  const menu=useMenu();
  const say=(text:string,undo?:()=>void)=>setToast({id:Date.now(),text,undo:!!undo,then:undo});
@@ -85,6 +85,8 @@ export function AvatarPage({client,onOpenChat,onOpenGenvr}:{client:SessionClient
  },[client]);
  useEffect(()=>{alive.current=true;void (async()=>{try{const r=await client.request({method:'GET',path:'/api/agents'} as never);if(r.status!==200)throw Error();const rows=((r.body as {agents?:{id:string;name?:string;subAgentOf?:string|null}[]}).agents??[]).filter(a=>!a.subAgentOf&&a.id!=='small-local-agent').map(a=>({id:a.id,name:a.name||tr('avatar.agentFallback')}));if(!alive.current)return;setAgents(rows);setSelected(s=>s&&rows.some(a=>a.id===s)?s:rows[0]?.id??'');await Promise.all(rows.map(a=>call(a.id).catch(()=>null)));}catch{if(alive.current){setAgents([]);setFailure(tr('avatar.theAgentsCouldNotBeRead'));}}})();return()=>{alive.current=false;};},[client,call]);
 
+ // AV19: after the update GenVR's characters were copied into the library once; say so once, with Show.
+ useEffect(()=>{let on=true;void client.request({method:'GET',path:'/api/avatar-library'} as never).then(r=>{const n=(r.body as {notice?:{count?:number}}|null)?.notice?.count;if(on&&r.status===200&&n)setToast({id:Date.now(),text:tr('avatar.genvrCharactersCopied',{count:n}),undo:false,show:true});}).catch(()=>{});return()=>{on=false;};},[client]);
  const agent=agents?.find(a=>a.id===selected)??null,st=agent?status[agent.id]:undefined;
  async function act(text:string,work:()=>Promise<void>){if(busy)return;setBusy(text);setFailure('');try{await work();}catch(e){if(alive.current)setFailure(e instanceof Error?e.message:tr('avatar.theAvatarCouldNotBeChanged'));}finally{if(alive.current)setBusy('');}}
  const undoTo=(a:Agent,previous:string|null)=>()=>void act('Undoing…',async()=>{await call(a.id,previous?{action:'use',version:previous}:{action:'remove'});});
@@ -97,7 +99,7 @@ export function AvatarPage({client,onOpenChat,onOpenGenvr}:{client:SessionClient
   const x=pb.avatar as LibraryAvatar;
   const r=await call(a.id,{action:'use_library',avatar:x.id});const v=r.version as AvatarVersion|undefined;
   const missing=v?.missing?.length?' '+tr('avatar.itCanBlinkAndTalkOnce',{parts:v.missing.map(partWords).join(', ')}):'';
-  say(tr('avatar.uploadedToYours',{file:x.name,side:x.type==='3d'?'3D':'2D',name:a.name})+missing,undoTo(a,(r.previous as string|null)??null));
+  say(tr('avatar.uploadedToYours',{file:x.name,side:x.type==='3d'?'3D':'2D',name:a.name})+(x.type==='3d'&&x.moves!==undefined?' '+(x.moves?tr('avatar.itMovesInWorlds'):tr('avatar.itStandsStill')):'')+missing,undoTo(a,(r.previous as string|null)??null));
  }
  function chooseFiles(a:Agent,files:File[]){
   if(!files.length)return;
@@ -167,11 +169,11 @@ export function AvatarPage({client,onOpenChat,onOpenGenvr}:{client:SessionClient
   <input ref={model} type="file" hidden aria-label={tr('avatar.chooseA3dModel')} accept={MODEL_ACCEPT} onChange={e=>{const fs=[...(e.target.files??[])];e.target.value='';setFailure('');if(agent)chooseFiles(agent,fs);}}/>
   <input ref={folder} type="file" hidden aria-label={tr('avatar.chooseALayerFolder')} multiple {...{webkitdirectory:''} as Record<string,string>} onChange={e=>{const fs=[...(e.target.files??[])];e.target.value='';setFailure('');if(agent)chooseLayers(agent,fs);}}/>
   {failure&&<p className="vs-failure" role="alert">{failure}</p>}
-  {gallery&&agent&&<AvatarGallery client={client} agentName={agent.name} current={cur?.info?.source??null} busy={busy} initialSide={cur?.kind==='model'?'3d':'2d'} onPick={x=>pickFromGallery(agent,x)} onOwnFile={()=>{setGallery(false);setUploading(true);}} onMakeOwn={onOpenChat?()=>makeOwn(agent):undefined} onEditInGenVR={onOpenGenvr?()=>{setGallery(false);onOpenGenvr();}:undefined} onClose={()=>setGallery(false)}/>}
+  {gallery&&agent&&<AvatarGallery client={client} agentName={agent.name} current={cur?.info?.source??null} busy={busy} initialSide={galleryAt3d||cur?.kind==='model'?'3d':'2d'} onPick={x=>pickFromGallery(agent,x)} onNotice={say} onOwnFile={()=>{setGallery(false);setUploading(true);}} onMakeOwn={onOpenChat?()=>makeOwn(agent):undefined} onEditInGenVR={onOpenGenvr?()=>{setGallery(false);onOpenGenvr();}:undefined} onClose={()=>{setGallery(false);setGalleryAt3d(false);}}/>}
   {uploading&&agent&&<UploadSheet onFiles={fs=>{setFailure('');chooseFiles(agent,fs);}} onPicture={()=>picture.current?.click()} onFolder={()=>folder.current?.click()} onModel={()=>model.current?.click()} onMakeOwn={onOpenChat?()=>{setUploading(false);makeOwn(agent);}:undefined} onClose={()=>setUploading(false)}/>}
   {stage&&agent&&<AvatarStage client={client} agentId={agent.id} name={agent.name} onClose={()=>setStage(false)}/>}
   <ContextMenu menu={menu.menu} onClose={menu.close}/>
-  <Notice toast={toast} onUndo={()=>{const t=toast?.then;setToast(null);t?.();}} onDone={id=>setToast(t=>t?.id===id?null:t)}/>
+  <Notice toast={toast} onUndo={()=>{const t=toast?.then;setToast(null);t?.();}} onShow={()=>{setToast(null);setGalleryAt3d(true);setGallery(true);}} onDone={id=>setToast(t=>t?.id===id?null:t)}/>
  </div>;
 }
 
@@ -202,11 +204,20 @@ export function cardLine(x:LibraryAvatar&{own?:boolean;format?:string;body?:stri
  return [(STYLE_WORDS[x.style]??x.style).replace(/ 3D$/,''),FRAMING_WORDS[x.framing]].filter(Boolean).join(' · ');
 }
 /** AV12 + AV17: our avatars and yours, 2D and 3D; one main button. */
-export function AvatarGallery({client,agentName,current,busy,initialSide='2d',onPick,onOwnFile,onMakeOwn,onEditInGenVR,onClose}:{client:SessionClient;agentName:string;current:string|null;busy:string;initialSide?:AvatarSide;onPick:(x:LibraryAvatar)=>void;/** AV17: opens the Upload sheet. */onOwnFile:()=>void;/** AV15: opens our chat with the Avatar designer. */onMakeOwn?:()=>void;/** AV17: opens GenVR's Avatar tab. */onEditInGenVR?:(x:LibraryAvatar)=>void;onClose:()=>void}){
+export function AvatarGallery({client,agentName,current,busy,initialSide='2d',onPick,onOwnFile,onMakeOwn,onEditInGenVR,onNotice,onClose}:{client:SessionClient;agentName:string;current:string|null;busy:string;initialSide?:AvatarSide;/** AV19: a short notice on the page, with Undo. */onNotice?:(text:string,undo?:()=>void)=>void;onPick:(x:LibraryAvatar)=>void;/** AV17: opens the Upload sheet. */onOwnFile:()=>void;/** AV15: opens our chat with the Avatar designer. */onMakeOwn?:()=>void;/** AV17: opens GenVR's Avatar tab. */onEditInGenVR?:(x:LibraryAvatar)=>void;onClose:()=>void}){
  const [items,setItems]=useState<LibraryAvatar[]|null>(null),[failed,setFailed]=useState(false),[chosen,setChosen]=useState(current??''),[search,setSearch]=useState('');
  const [side,setSide]=useState<AvatarSide>(initialSide),[filter,setFilter]=useState<Filter>(NO_FILTER);
  const menu=useMenu();
- useEffect(()=>{let alive=true;void client.request({method:'GET',path:'/api/avatar-library'} as never).then(r=>{if(!alive)return;if(r.status!==200){setFailed(true);setItems([]);return;}setItems(((r.body as {avatars?:LibraryAvatar[]})?.avatars??[]));}).catch(()=>{if(alive){setFailed(true);setItems([]);}});return()=>{alive=false;};},[client]);
+ const [renaming,setRenaming]=useState(''),[reload,setReload]=useState(0);
+ useEffect(()=>{let alive=true;void client.request({method:'GET',path:'/api/avatar-library'} as never).then(r=>{if(!alive)return;if(r.status!==200){setFailed(true);setItems([]);return;}setItems(((r.body as {avatars?:LibraryAvatar[]})?.avatars??[]));}).catch(()=>{if(alive){setFailed(true);setItems([]);}});return()=>{alive=false;};},[client,reload]);
+ // AV19 item menu for your own avatars: Rename (inline), Forget with Undo (the file is kept, not deleted).
+ const own=async(body:Record<string,unknown>)=>{const r=await client.request({method:'POST',path:'/api/avatar-library',body} as never);if(r.status!==200)throw Error(ERRORS[String((r.body as {code?:string}|null)?.code)]??tr('avatar.theAvatarCouldNotBeChanged'));setReload(n=>n+1);};
+ const forgetOwn=(x:LibraryAvatar)=>void own({action:'forget',avatar:x.id}).then(()=>{setChosen('');onNotice?.(tr('avatar.avatarForgotten',{name:x.name}),()=>void own({action:'restore',avatar:x.id}).catch(e=>onNotice?.(e instanceof Error?e.message:'')));}).catch(e=>onNotice?.(e instanceof Error?e.message:''));
+ const renameOwn=(x:LibraryAvatar,name:string)=>{setRenaming('');const n=name.trim();if(!n||n===x.name)return;void own({action:'rename',avatar:x.id,name:n}).then(()=>onNotice?.(tr('avatar.avatarRenamed',{name:n}),()=>void own({action:'rename',avatar:x.id,name:x.name}))).catch(e=>onNotice?.(e instanceof Error?e.message:''));};
+ const itemMenu=(x:LibraryAvatar):MenuItem[]=>[{label:tr('avatar.useForName',{name:agentName}),icon:'check',disabled:!x.usable||!!busy,run:()=>onPick(x)},
+  ...(x.type==='3d'&&onEditInGenVR?[{label:tr('avatar.editInGenvr'),icon:'pencil' as const,run:()=>onEditInGenVR(x)}]:[]),
+  ...(x.own?['sep' as const,{label:tr('avatar.rename'),icon:'pencil' as const,shortcut:'F2',run:()=>setRenaming(x.id)},{label:tr('avatar.forget'),icon:'trash' as const,danger:true,shortcut:'⌫',run:()=>forgetOwn(x)}]:[])];
+ const cardKeys=(e:React.KeyboardEvent,x:LibraryAvatar)=>{if(!x.own)return;if(e.key==='F2'){e.preventDefault();setRenaming(x.id);}else if(e.key==='Backspace'||e.key==='Delete'){e.preventDefault();forgetOwn(x);}};
  useEffect(()=>{const esc=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!menu.menu){e.preventDefault();onClose();}};window.addEventListener('keydown',esc);return()=>window.removeEventListener('keydown',esc);},[onClose,menu.menu]);
  const q=search.trim().toLowerCase();
  const shown=(items??[]).filter(x=>avatarGroup(x).side===side&&(!filter.who||x.gender===filter.who)&&(!filter.style||x.style===filter.style)&&(!filter.body||x.framing===filter.body)&&(!q||x.name.toLowerCase().includes(q)));
@@ -216,10 +227,11 @@ export function AvatarGallery({client,agentName,current,busy,initialSide='2d',on
  const filterItems:MenuItem[]=[opt('who','','Everyone'),opt('who','girl','Women'),opt('who','boy','Men'),'sep',opt('style','','All styles'),opt('style','painted-3d','Painted'),opt('style','anime','Anime'),opt('style','realistic','Realistic'),opt('style','pixel','Pixel'),'sep',opt('body','','Any body'),opt('body','head','Head only'),opt('body','half-body','Half body'),opt('body','full-body','Full body')];
  const order=(x:LibraryAvatar)=>x.body?GENVR_BODIES.indexOf(x.body):-1;
  const groups=GROUPS[side].map(g=>({...g,items:shown.filter(x=>avatarGroup(x).group===g.name).sort((x,y)=>order(x)-order(y))})).filter(g=>g.items.length);
- const card=(x:LibraryAvatar)=><button type="button" role="option" key={x.id} className="avg-card" aria-selected={chosen===x.id} disabled={!x.usable} title={x.usable?x.summary||x.name:tr('avatar.canTBeUsedYet')} onClick={()=>setChosen(x.id)} onDoubleClick={()=>x.usable&&onPick(x)}>
+ const card=(x:LibraryAvatar)=><button type="button" role="option" key={x.id} className="avg-card" aria-selected={chosen===x.id} disabled={!x.usable} title={x.usable?x.summary||x.name:tr('avatar.canTBeUsedYet')} onClick={()=>setChosen(x.id)} onDoubleClick={()=>x.usable&&onPick(x)} onContextMenu={e=>{setChosen(x.id);menu.at(e,itemMenu(x));}} onKeyDown={e=>cardKeys(e,x)}>
   <Cover client={client} item={x}/>
-  <span className="avg-name"><b dir="auto" title={x.name}>{x.name}</b>{x.type==='3d'&&<small className="avg-3d" title={tr('avatar.genvrDrawsIt2')}>3D</small>}</span>
+  <span className="avg-name">{renaming===x.id?<input className="avg-rename" autoFocus defaultValue={x.name} maxLength={80} aria-label={tr('avatar.rename')} onClick={e=>e.stopPropagation()} onKeyDown={e=>{e.stopPropagation();if(e.key==='Enter')renameOwn(x,e.currentTarget.value);if(e.key==='Escape')setRenaming('');}} onBlur={e=>renameOwn(x,e.currentTarget.value)}/>:<b dir="auto" title={x.name}>{x.name}</b>}{x.type==='3d'&&<small className="avg-3d" title={tr('avatar.genvrDrawsIt2')}>3D</small>}</span>
   <small className="avg-meta">{cardLine(x)}</small>
+  {x.type==='3d'&&x.moves!==undefined&&<small className={x.moves?'avg-moves':'avg-moves avg-still'} title={x.moves?tr('avatar.movesWhy'):tr('avatar.stillWhy')}>{x.moves?tr('avatar.movesInWorlds'):tr('avatar.standsStill')}</small>}
   {current===x.id&&<small className="avg-in-use">{tr('avatar.inUse')}</small>}
   {x.store&&<span className="avg-store" title={tr('avatar.fromTheGirruStoreDownloaded')} aria-label={tr('avatar.fromTheGirruStoreDownloaded2')}><UiIcon name="download" size={13}/></span>}</button>;
  return <div className="avg-scrim" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}>

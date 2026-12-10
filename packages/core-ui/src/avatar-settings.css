@@ -180,3 +180,7 @@
 .genvr-avatar-frame { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; border: 0; }
 .genvr-avatar-wait { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 12px; text-align: center; color: var(--muted); background: var(--secondary); }
 .genvr-avatar-wait small { font-size: 11.5px; max-inline-size: 220px; }
+/* AV19: whether a 3D avatar moves in worlds; inline rename of your own avatar. */
+.avg-moves { font-size: 11.5px; color: var(--muted); }
+.avg-moves.avg-still { color: var(--warning, #d29922); }
+.avg-rename { inline-size: 100%; font: inherit; font-size: 13.5px; padding: 1px 4px; border-radius: 4px; border: 1px solid var(--accent); background: var(--surface, transparent); color: inherit; }

@@ -2,7 +2,8 @@
 /**
  * Local Studio host services for the GenVR frame (same origin, loopback only):
  * - the SDK's live bridge (live MCP control and the local voice service), and
- * - the owner's private character/motion library, read from local files.
+ * - the owner's private character/motion library, read from local files. Characters are kept in Girru's
+ *   avatar library (AV19, genvr-characters.cjs) so Settings › Avatar shows them too; motions stay here.
  *
  * Nothing here is published or uploaded. The motion catalog is served from its
  * own folder (no copy); characters converted by the Studio importer are kept
@@ -18,6 +19,7 @@
  */
 const fs = require('node:fs'), fsp = require('node:fs/promises'), path = require('node:path'), os = require('node:os'), crypto = require('node:crypto');
 const { pathToFileURL } = require('node:url');
+const { createCharacterLibrary, avatarLibraryRoot } = require('./genvr-characters.cjs');
 
 const MAX_ASSET = 64 * 1024 * 1024;
 const ASSET_ID = /^user\.mixamo\.[a-f0-9]{64}\.(character|motion)$/;
@@ -103,10 +105,20 @@ function createStudioHost({ env = process.env, packageRoot, voiceProvider, runti
     await atomicWrite(connectionFile, JSON.stringify({ version: 1, url: origin, token: bridge.token }));
   }
 
-  async function readIndex() { try { const v = JSON.parse(await fsp.readFile(indexFile, 'utf8')); return { assets: Array.isArray(v.assets) ? v.assets : [], assignments: v.assignments && typeof v.assignments === 'object' ? v.assignments : {} }; } catch { return { assets: [], assignments: {} }; } }
+  async function readIndex() { try { const v = JSON.parse(await fsp.readFile(indexFile, 'utf8')); return { assets: Array.isArray(v.assets) ? v.assets : [], assignments: v.assignments && typeof v.assignments === 'object' ? v.assignments : {}, ...(v.charactersMoved ? { charactersMoved: v.charactersMoved } : {}) }; } catch { return { assets: [], assignments: {} }; } }
   let queue = Promise.resolve();
   const update = fn => (queue = queue.then(async () => { const index = await readIndex(); const out = await fn(index); await atomicWrite(indexFile, JSON.stringify(index)); return out; }));
   const assetFile = id => path.join(state, 'user-library', `${id}.glb`);
+  const characters = createCharacterLibrary({ root: avatarLibraryRoot(env) });
+  const isCharacter = id => typeof id === 'string' && id.endsWith('.character');
+  // AV19: characters saved here by older versions are copied into the avatar library once (old files stay).
+  let moved = null;
+  const moveIn = () => (moved ??= update(async index => {
+    if (index.charactersMoved) return;
+    const count = await characters.moveIn(index.assets, assetFile);
+    index.charactersMoved = { at: new Date().toISOString(), count };
+    if (count) await atomicWrite(path.join(path.dirname(characters.root), 'genvr-moved.json'), JSON.stringify({ count, at: index.charactersMoved.at, shown: false }));
+  }).catch(() => { moved = null; }));
 
   function allowedRequest(req) {
     let host; try { host = new URL('http://' + req.headers.host); } catch { return false; }
@@ -118,12 +130,14 @@ function createStudioHost({ env = process.env, packageRoot, voiceProvider, runti
 
   async function library(req, res, pathname) {
     if (req.method !== 'POST') return json(res, 405, { error: 'POST required.' });
+    await moveIn();
     if (pathname === '/studio-library/put') {
       // Metadata travels in a header (base64url JSON): request URLs are kept short.
       let metadata = null; try { metadata = JSON.parse(Buffer.from(String(req.headers['x-library-metadata'] ?? ''), 'base64url').toString('utf8')); } catch { /* invalid below */ }
       if (!metadata || !ASSET_ID.test(metadata.id) || metadata.kind !== metadata.id.split('.').pop() || metadata.bundled !== false || metadata.provider !== 'mixamo' || JSON.stringify(metadata).length > 200000) return json(res, 400, { error: 'Invalid library item.' });
       const data = await body(req, MAX_ASSET);
       if (crypto.createHash('sha256').update(data).digest('hex') !== metadata.sha256 || metadata.id !== `user.mixamo.${metadata.sha256}.${metadata.kind}`) return json(res, 400, { error: 'Library item does not match its hash.' });
+      if (metadata.kind === 'character') return json(res, 200, { ok: true, created: await characters.put(metadata, data) });
       const created = await update(async index => {
         if (index.assets.some(a => a.id === metadata.id)) return false; // same bytes already imported: keep the first copy and its provenance
         await atomicWrite(assetFile(metadata.id), data); index.assets.push(metadata); return true;
@@ -132,17 +146,23 @@ function createStudioHost({ env = process.env, packageRoot, voiceProvider, runti
     }
     const input = JSON.parse((await body(req, 65536)).toString() || '{}');
     switch (pathname) {
-      case '/studio-library/list': return json(res, 200, { assets: (await readIndex()).assets });
+      case '/studio-library/list': return json(res, 200, { assets: [...(await readIndex()).assets.filter(a => a.kind !== 'character'), ...await characters.list()] });
       case '/studio-library/get': {
         if (!ASSET_ID.test(input.id)) return json(res, 400, { error: 'Invalid id.' });
+        if (isCharacter(input.id)) {
+          const found = await characters.get(input.id); if (!found) return json(res, 404, { error: 'Not found.' });
+          res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': found.data.length, 'Cache-Control': 'no-store' }); res.end(found.data); return;
+        }
         const meta = (await readIndex()).assets.find(a => a.id === input.id); if (!meta) return json(res, 404, { error: 'Not found.' });
         const data = await fsp.readFile(assetFile(input.id));
         res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': data.length, 'Cache-Control': 'no-store' }); res.end(data); return;
       }
       case '/studio-library/remove': {
         // Removes Girru's converted copy only; the original download is never touched.
+        // A character is forgotten from the avatar library (its folder is kept in forgotten/).
         if (!ASSET_ID.test(input.id)) return json(res, 400, { error: 'Invalid id.' });
-        await update(async index => { index.assets = index.assets.filter(a => a.id !== input.id); for (const k of Object.keys(index.assignments)) if (index.assignments[k] === input.id) delete index.assignments[k]; await fsp.rm(assetFile(input.id), { force: true }); });
+        if (isCharacter(input.id)) await characters.forget(input.id);
+        await update(async index => { index.assets = index.assets.filter(a => a.id !== input.id); for (const k of Object.keys(index.assignments)) if (index.assignments[k] === input.id) delete index.assignments[k]; if (!isCharacter(input.id)) await fsp.rm(assetFile(input.id), { force: true }); });
         return json(res, 200, { ok: true });
       }
       case '/studio-library/assignment': case '/studio-library/assign': {
@@ -150,7 +170,7 @@ function createStudioHost({ env = process.env, packageRoot, voiceProvider, runti
         const key = `${input.projectId}\u0000${input.target}`;
         if (pathname === '/studio-library/assignment') return json(res, 200, { assetId: (await readIndex()).assignments[key] ?? null });
         if (!(input.assetId === null || ASSET_ID.test(input.assetId))) return json(res, 400, { error: 'Invalid id.' });
-        await update(async index => { if (input.assetId === null) delete index.assignments[key]; else if (index.assets.some(a => a.id === input.assetId)) index.assignments[key] = input.assetId; else throw Object.assign(Error('Unknown library item.'), { status: 404 }); });
+        await update(async index => { if (input.assetId === null) delete index.assignments[key]; else if (index.assets.some(a => a.id === input.assetId && a.kind !== 'character') || await characters.has(input.assetId)) index.assignments[key] = input.assetId; else throw Object.assign(Error('Unknown library item.'), { status: 404 }); });
         return json(res, 200, { ok: true });
       }
       case '/studio-library/motions': return json(res, 200, { motions: motions.entries.map(({ file, contentHash, ...m }) => m) });

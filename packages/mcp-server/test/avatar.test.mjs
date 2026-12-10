@@ -162,3 +162,17 @@ test('AV17: one library — gallery side and filters, add_to_library, use a 3D i
  assert.equal(v.data.status.voice,'v1');assert.equal(v.data.previousVoice,null);
  assert.deepEqual(calls.filter(c=>c.method==='POST'&&c.path==='/api/agents/mira/avatar').map(c=>c.body),[{action:'use_library',avatar:'genvr-robot'},{action:'voice',voice:'v1'}]);
 });
+
+test('AV19: rename, forget and restore only your own library avatars, with confirmed',async()=>{
+ const {calls,backend}=fixture();
+ await assert.rejects(()=>workspaceAvatarTool({operation:'forget_library_avatar',avatar:'own-1234567890'},backend),/confirmed/);
+ await assert.rejects(()=>workspaceAvatarTool({operation:'forget_library_avatar',avatar:'mira',confirmed:true},backend),/your own avatars/);
+ const f=await workspaceAvatarTool({operation:'forget_library_avatar',avatar:'own-1234567890',confirmed:true},backend);
+ assert.match(f.message,/restore_library_avatar/);
+ await workspaceAvatarTool({operation:'rename_library_avatar',avatar:'own-1234567890',label:' Ninja ',confirmed:true},backend);
+ await workspaceAvatarTool({operation:'restore_library_avatar',avatar:'own-1234567890',confirmed:true},backend);
+ assert.deepEqual(calls.filter(c=>c.method==='POST').map(c=>[c.path,c.body]),[
+  ['/api/avatar-library',{action:'forget',avatar:'own-1234567890'}],
+  ['/api/avatar-library',{action:'rename',avatar:'own-1234567890',name:'Ninja'}],
+  ['/api/avatar-library',{action:'restore',avatar:'own-1234567890'}]]);
+});

@@ -59,6 +59,10 @@ export interface LibraryAvatar {
   owner?: { id: string; name: string };
   /** AV17: a 3D model's file kind (GLB or VRM). */
   format?: string;
+  /** AV19: a 3D model with a skeleton moves in worlds; without one it stands still. */
+  moves?: boolean;
+  /** AV19: made in GenVR (its character importer or editor). */
+  from?: 'genvr';
   /** AVATAR-STORE-01: in the Girru Store, not on this computer yet; using it gets it first. */
   store?: boolean;
 }
@@ -126,6 +130,8 @@ export function parseAvatarManifest(raw: unknown, folderId: string, lang = 'en')
     ...(typeof m.figure === 'string' && FIGURES.includes(m.figure) ? { figure: m.figure } : {}),
     ...(m.portrays === 'real' || m.portrays === 'fictional' ? { portrays: m.portrays } : {}),
     ...(storeOwner(m.owner) ? { owner: storeOwner(m.owner)! } : {}),
+    ...(type === '3d' && typeof m.moves === 'boolean' ? { moves: m.moves } : {}),
+    ...(own && m.from === 'genvr' ? { from: 'genvr' as const } : {}),
   };
 }
 
@@ -277,6 +283,17 @@ export async function giveRandomAvatar(agentId: string, gender?: unknown, random
  * Puts an uploaded file in the library (AV17 Upload…): a picture, a layer folder or a 3D model (GLB/VRM), checked
  * like an agent upload. It lands in the Yours group of its side (2D or 3D); using it is a separate step.
  */
+/** AV19: a binary glTF (GLB or VRM) with a skin, i.e. a skeleton the body can move with. */
+export function gltfHasSkin(data: Buffer): boolean {
+  try {
+    if (data.length < 20 || data.readUInt32LE(0) !== 0x46546c67) return false;
+    const len = data.readUInt32LE(12);
+    if (data.readUInt32LE(16) !== 0x4e4f534a || 20 + len > data.length) return false;
+    const gltf = JSON.parse(data.subarray(20, 20 + len).toString('utf8'));
+    return Array.isArray(gltf.skins) && gltf.skins.some((s: any) => Array.isArray(s?.joints) && s.joints.length > 0);
+  } catch { return false; }
+}
+
 export async function importToLibrary(input: AddInput): Promise<LibraryAvatar> {
   const { files, version } = prepareAvatar(input);
   const root = libraryRoot();
@@ -289,7 +306,7 @@ export async function importToLibrary(input: AddInput): Promise<LibraryAvatar> {
   const manifest: Record<string, unknown> = {
     schema: 1, kind: 'avatar', id, type, name, own: true, maker: 'you', updated: new Date().toISOString().slice(0, 10),
     framing: version.kind === 'model' ? 'full-body' : version.kind === 'picture' ? 'head' : 'half-body',
-    ...(version.kind === 'model' ? { format: version.format } : {}),
+    ...(version.kind === 'model' ? { format: version.format, moves: files.some(f => gltfHasSkin(f.bytes)) } : {}),
     ...(version.kind === 'layers' ? { expressions: expressionsOf(version.parts).map(e => ({ id: e.id, label: e.id, talk: e.talk })) } : {}),
   };
   const temp = path.join(root, `.${id}`);
@@ -307,4 +324,66 @@ export async function importToLibrary(input: AddInput): Promise<LibraryAvatar> {
   const added = (await listLibrary()).find(a => a.id === id);
   if (!added) throw new AvatarError(503, 'avatar_unavailable');
   return added;
+}
+
+/**
+ * AV19 item menu for the owner's own avatars (folders own-<hex>): Rename, Forget and Undo.
+ * Forget moves the folder to <data>/avatar-library/forgotten/ (nothing is deleted); Undo brings the newest one back.
+ */
+const forgottenRoot = () => dataPath('avatar-library', 'forgotten');
+const OWN_ID = /^own-[a-f0-9]{10}$/;
+
+async function ownEntry(id: unknown) {
+  if (typeof id !== 'string' || !OWN_ID.test(id)) throw new AvatarError(400, 'invalid_avatar');
+  const dir = inLibrary(id);
+  if (!await realDir(dir)) throw new AvatarError(404, 'no_avatar');
+  const raw = await readFile(dir, 'avatar.json', MANIFEST_BYTES);
+  let manifest: Record<string, unknown>; try { manifest = JSON.parse(String(raw)); } catch { throw new AvatarError(404, 'no_avatar'); }
+  if (!raw || manifest.own !== true || manifest.id !== id) throw new AvatarError(404, 'no_avatar');
+  return { dir, manifest };
+}
+
+export async function renameLibraryAvatar(id: unknown, name: unknown): Promise<LibraryAvatar> {
+  const clean = typeof name === 'string' ? name.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80) : '';
+  if (!clean) throw new AvatarError(400, 'invalid_name');
+  const { dir, manifest } = await ownEntry(id);
+  const temp = path.join(dir, `.avatar.json.${randomBytes(4).toString('hex')}`);
+  await fs.writeFile(temp, JSON.stringify({ ...manifest, name: clean }, null, 1), { flag: 'wx' });
+  await fs.rename(temp, path.join(dir, 'avatar.json'));
+  const out = (await listLibrary()).find(a => a.id === id);
+  if (!out) throw new AvatarError(404, 'no_avatar');
+  return out;
+}
+
+export async function forgetLibraryAvatar(id: unknown): Promise<{ forgotten: string }> {
+  const { dir } = await ownEntry(id);
+  await fs.mkdir(forgottenRoot(), { recursive: true });
+  await fs.rename(dir, path.join(forgottenRoot(), `${id}-${Date.now()}`));
+  return { forgotten: id as string };
+}
+
+/** Undo of Forget: the newest forgotten copy of this avatar comes back, if its name is still free. */
+export async function restoreLibraryAvatar(id: unknown): Promise<LibraryAvatar> {
+  if (typeof id !== 'string' || !OWN_ID.test(id)) throw new AvatarError(400, 'invalid_avatar');
+  const root = forgottenRoot();
+  if (!await realDir(root)) throw new AvatarError(404, 'no_avatar');
+  const kept = (await fs.readdir(root)).filter(n => new RegExp(`^${id}-\\d{13}$`).test(n)).sort().pop();
+  if (!kept || !await realDir(path.join(root, kept))) throw new AvatarError(404, 'no_avatar');
+  const dest = inLibrary(id);
+  if (await fs.lstat(dest).catch(() => null)) throw new AvatarError(409, 'avatar_taken');
+  await fs.rename(path.join(root, kept), dest);
+  const out = (await listLibrary()).find(a => a.id === id);
+  if (!out) throw new AvatarError(404, 'no_avatar');
+  return out;
+}
+
+/** AV19 first-start notice: how many GenVR characters were copied in, shown once. */
+export async function genvrMovedNotice(): Promise<{ count: number } | null> {
+  const file = dataPath('avatar-library', 'genvr-moved.json');
+  try {
+    const v = JSON.parse(await fs.readFile(file, 'utf8'));
+    if (v?.shown !== false || !Number.isInteger(v.count) || v.count < 1) return null;
+    await fs.writeFile(file, JSON.stringify({ ...v, shown: true }));
+    return { count: Math.min(v.count, 10000) };
+  } catch { return null; }
 }
