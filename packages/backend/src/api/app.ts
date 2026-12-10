@@ -109,6 +109,7 @@ import { reviewerVoteRoutes } from './routes/reviewer-votes.js';
 import { databaseRoutes } from './routes/database.js';
 import { backupRoutes } from './routes/backups.js';
 import { vaultRoutes } from './routes/vault.js';
+import { securityStatusRoutes } from './routes/security-status.js';
 import { workflowRoutes } from './routes/workflows.js';
 import { sandboxRoutes } from './routes/sandbox.js';
 import { auditRoutes } from './routes/audit.js';
@@ -397,6 +398,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
   await fastify.register(databaseRoutes); // 🗄️ Database Management (Stats, Backups, Vacuum)
   await fastify.register(backupRoutes); // Automatic backups (BACKUP-01, Settings › Backups)
   await fastify.register(vaultRoutes); // Girru Vault (VAULT-01)
+  await fastify.register(securityStatusRoutes); // Settings › Security › Status (QSL-01 Q11)
   await fastify.register(workflowRoutes); // ⚡ Workflow Builder
   await fastify.register(sessionsRoutes);
   await fastify.register(modelsRoutes);

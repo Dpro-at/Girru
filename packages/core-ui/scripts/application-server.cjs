@@ -62,6 +62,7 @@ const { allowedProjectTrust, projectTrustResponse, projectTrustRoute } = require
 const { allowedStoreSwitches, storeSwitchesResponse, storeSwitchesRoute } = require('../src/store-switches-contract.js');
 const { allowedBackups, backupsRoute, backupsResponse } = require('../src/backups-contract.js');
 const { allowedVault, vaultRoute, vaultResponse } = require('../src/vault-contract.js');
+const { allowedSecurityStatus, securityStatusRoute, securityStatusResponse } = require('../src/security-status-contract.js');
 const { allowedChartPrefs, chartPrefsRoute, chartPrefsResponse } = require('../src/chart-prefs-contract.js');
 const { allowedDepartments, departmentsRoute, departmentsResponse } = require('../src/departments-contract.js');
 const { allowedFirstRun, firstRunRoute, firstRunResponse } = require('../src/first-run-contract.js');
@@ -184,6 +185,7 @@ function allowed(method, target, body) {
   if (storeSwitchesRoute(target)) return allowedStoreSwitches(method, target, body);
   if (backupsRoute(target)) return allowedBackups(method, target, body);
   if (vaultRoute(target)) return allowedVault(method, target, body);
+  if (securityStatusRoute(target)) return allowedSecurityStatus(method, target, body);
   if (chartPrefsRoute(target)) return allowedChartPrefs(method, target, body);
   if (departmentsRoute(target)) return allowedDepartments(method, target, body);
   if(reportsRoute(target))return allowedReports(method,target,body);
@@ -297,6 +299,7 @@ function project(target, status, body) {
   if (storeSwitchesRoute(target)) return storeSwitchesResponse(status, body);
   if (backupsRoute(target)) return backupsResponse(target, status, body);
   if (vaultRoute(target)) return vaultResponse(target, status, body);
+  if (securityStatusRoute(target)) return securityStatusResponse(target, status, body);
   if (chartPrefsRoute(target)) return chartPrefsResponse(status, body);
   if (departmentsRoute(target)) return departmentsResponse(status, body, target);
   if(reportsRoute(target))return reportsResponse(target,status,body);

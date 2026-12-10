@@ -131,6 +131,12 @@ Use these MCP tools through the owner's authenticated local session.
 - `request_reveal` shows a raw value once, after the owner confirms with Touch ID or the passphrase. Ask for it only when nothing else works, use it only for what you said, and never save it, repeat it or put it in a note, file or memory.
 - Cards are never used or seen by agents. Never ask the owner to type or paste a password or key into the chat; if they want to keep one, point them to New item in the Vault (⌘N). Adding, changing, sharing and deleting items, and giving items to agents, are done by the owner in the app.
 
+### Security status
+
+- Settings › Security › Status shows, in plain words, how each part of the owner's data is protected: saved keys and passwords, stored data, backups, links to their computers, the phone, Store and updates, the Vault and memory. Each row says Protected, Needs you, Off, Could be stronger, Not yet or Check failed.
+- To answer questions about security, call `security_status` (coding apps: the MCP tool of the same name) and say what it says in plain words. Never claim more than it says, and never promise that anything cannot be broken; name standards only when the owner asks for details.
+- It is read only. Each fix is the owner's, in its own Settings place (for example a recovery code in Settings › Backups); point them there. When a check failed, tell the owner; nothing was changed or deleted.
+
 ### Backups and sync
 
 - The owner can turn on Sync for one backup place outside this computer (SFTP, WebDAV, S3, a cloud drive or a NAS). Then their computers share the same Girru data through it: agents, projects, memory and chats. Project folders never travel; local models, folder access, the terminal and running work stay per computer.

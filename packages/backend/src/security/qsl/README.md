@@ -24,7 +24,7 @@ Built only on Node's own `crypto` (Node 24, OpenSSL 3.5+). No other library.
 | `file-seal.ts` | Files of any size encrypted in 1 MiB AES-256-GCM chunks (`GQF1`); each chunk is bound to the file's label, its index and the end, so changed, reordered, cut or moved files fail. Used for backups (`services/backups.ts`, recovery code in `services/backup-recovery.ts`) |
 | `signing-key-file.ts` | The owner's offline signing key, encrypted with a passphrase (Argon2id + gq1) |
 | `trust-roots.ts` | Public keys pinned in Girru; empty = Store signatures not checked yet |
-| `self-test.ts` | Round trip of every primitive, for a start-up check |
+| `self-test.ts` | Round trip of every primitive; run by the Security status page (`../status.ts`) at first read, once a day and on Check now |
 | `node-pq.ts` | Typed access to Node's ML-KEM, ML-DSA and Argon2 functions |
 
 Rules every caller follows:
@@ -35,5 +35,5 @@ Rules every caller follows:
 
 Signing tools for the owner: `scripts/store-signing.ts` (Store index) and `scripts/update-signing.ts` (app update sums, a separate key; the app's checker is `packages/desktop/src/update-signature.cjs`), each keygen / sign / verify.
 
-Tests: `test/qsl-core.test.mjs`, `test/qsl-store-signature.test.mjs`, `test/qsl-secrets-keychain.test.mjs`, `test/qsl-backup-recovery.test.mjs`, `test/qsl-at-rest.test.mjs`, `test/qsl-at-rest-rows.test.mjs`, `test/qsl-link-g2.test.mjs`, `test/qsl-vault.test.mjs`, `test/qsl-vault-routes.test.mjs`, `test/qsl-vault-import.test.mjs`, including known-answer tests against NIST ACVP
+Tests: `test/qsl-core.test.mjs`, `test/qsl-store-signature.test.mjs`, `test/qsl-secrets-keychain.test.mjs`, `test/qsl-backup-recovery.test.mjs`, `test/qsl-at-rest.test.mjs`, `test/qsl-at-rest-rows.test.mjs`, `test/qsl-link-g2.test.mjs`, `test/qsl-vault.test.mjs`, `test/qsl-vault-routes.test.mjs`, `test/qsl-vault-import.test.mjs`, `test/security-status.test.mjs`, including known-answer tests against NIST ACVP
 vectors for ML-KEM-768 and ML-DSA-65 (`test/fixtures/qsl`).

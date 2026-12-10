@@ -142,6 +142,7 @@ export const TIER_RULES: readonly Rule[] = [
   { methods: '*', prefix: '/api/database', access: 'owner' },        // raw SQL, restore, wipe, backups
   { methods: '*', prefix: '/api/backups', access: 'owner' },         // whole-data backups and restore (BACKUP-01)
   { methods: '*', prefix: '/api/vault', access: 'owner' },           // the owner's secrets manager (VAULT-01)
+  { methods: '*', prefix: '/api/security/status', access: 'owner' }, // Security status page + MCP security_status (QSL-01 Q11)
   { methods: '*', prefix: '/api/sandbox', access: 'owner' },         // command execution (native fallback)
   { methods: '*', prefix: '/api/terminal', access: 'owner' },        // interactive shell on the host (TERM-01)
   { methods: ['GET'], exact: '/api/onboarding/team-catalogue', access: 'owner' }, // company setup catalogue (ONBOARD-TEAM-01)

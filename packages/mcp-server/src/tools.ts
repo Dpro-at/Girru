@@ -151,6 +151,12 @@ export const TOOL_DEFINITIONS = [
     inputSchema:{type:'object',properties:{operation:{type:'string',enum:['status','ask_unlock','list','use_http','request_reveal']},itemId:{type:'string',pattern:'^[A-Za-z0-9_-]{22}$'},url:{type:'string',maxLength:2048},method:{type:'string',enum:['GET','POST','PUT','PATCH','DELETE']},headers:{type:'object',additionalProperties:{type:'string',maxLength:2000}},body:{type:'string',maxLength:1048576},purpose:{type:'string',maxLength:200}},required:['operation'],additionalProperties:false},
   },
   {
+    name:'security_status',title:'Security status',
+    description:'Owner-session only. Read only. Settings \u203a Security \u203a Status in plain words: one row per protection (saved keys and passwords, stored data, backups, links to the owner\u2019s computers, phone, Store and updates, Vault, memory) with its state: protected, needs_you, off, weaker (could be stronger), not_yet or failed, and the Settings place that changes it. status reads it; check runs the local self-check first (nothing leaves the computer). details:true adds the standards by name. It never holds a key, secret, id or folder path, and nothing here changes a protection: each fix is the owner\u2019s, in its own Settings place. Say it in plain words; never claim more than it says, never call anything unbreakable.',
+    inputSchema:{type:'object',properties:{operation:{type:'string',enum:['status','check']},details:{type:'boolean'}},required:['operation'],additionalProperties:false},
+    annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},
+  },
+  {
     name:'workspace_database',title:'Your work online',
     description:'Owner-session only. Settings › Database: the owner’s work (agents, projects, memory of the app, chats, tasks) can be kept online on the owner’s own server (SFTP) or a mounted folder. The database stays on each computer; every change is sent locked with the owner’s key, and the owner’s other computers bring it in. Read: status (on or off, the server, when the last change was sent and brought, changes waiting, a problem, whether this Girru needs an update, the computers seen) and servers (places that can keep the work online: SFTP and folder places, never a sign-in). check (placeId) signs in and tests that Girru can write there and whether the sign-in is root or sudo. Only on the owner’s explicit instruction: send_now (send what waits and bring other computers’ changes), full_copy (put a fresh locked full copy on the server, for a new computer). Only on the owner’s explicit instruction for that exact server, with confirmed: true: turn_on (placeId: keep the work online there; check it first), own_user (placeId: make a Girru-only user on that server with a root or sudo sign-in; it returns a new place to turn on with), stop (stop keeping the work online; the work here stays). The recovery key is shown only to the owner in Settings › Database and never returned here. A new computer opens the same work when the owner signs in there and presses Allow on a computer they already use; there is no tool for it.',
     inputSchema:{type:'object',properties:{operation:{type:'string',enum:['status','servers','check','send_now','full_copy','turn_on','own_user','stop']},placeId:{type:'string',pattern:'^[0-9a-f-]{36}$',description:'a place id from servers (check, turn_on, own_user)'},confirmed:{type:'boolean',const:true,description:'turn_on, own_user, stop: true only after the owner asked for this exact step'}},required:['operation'],additionalProperties:false},
@@ -415,6 +421,7 @@ export async function callTool(name: string, rawArgs: unknown, deps: HandlerDeps
       case 'account_settings': return await accountSettingsTool(args,deps);
       case 'workspace_backups': return await workspaceBackupsTool(args,deps);
       case 'workspace_vault': return await workspaceVaultTool(args,deps);
+      case 'security_status': return await securityStatusTool(args,deps);
       case 'workspace_database': return await workspaceDatabaseTool(args,deps);
       case 'skill_library': return await skillLibraryTool(args,deps);
       case 'personality_library': return await personalityLibraryTool(args,deps);
@@ -735,6 +742,19 @@ async function accountSettingsTool(args:Record<string,unknown>,{backend}:Handler
 
 const BACKUPS_REFUSED='Restoring, deleting or moving backups is done by the owner in Settings \u203a Backups. This tool reads the backups (status) and, on the owner\u2019s instruction, makes one now (back_up_now); sync_status reads the sync and sync_now sends this computer\u2019s data; places lists the backup places and set_place_folder changes where one keeps backups. Bringing another computer\u2019s data is the owner\u2019s, with the footer sync button.';
 // VAULT-01: coding apps act as the agent "mcp"; the backend gate decides per item. No route here returns a secret unless the owner showed it once.
+const SECURITY_WORDS:Record<string,string>={protected:'Protected',needs_you:'Needs you',off:'Off',weaker:'Could be stronger',not_yet:'Not yet',failed:'Check failed'};
+const SECURITY_NAMES:Record<string,string>={check:'Self-check',keys:'Saved keys and passwords',data:'Stored data',backups:'Backups',computers:'Links to your computers',phones:'Phone',store:'Store and updates',vault:'Vault',memory:'Memory'};
+async function securityStatusTool(args:Record<string,unknown>,{backend}:HandlerDeps):Promise<ToolCallResult>{
+ only(args,['operation','details']);
+ if(args.operation!=='status'&&args.operation!=='check')throw new InputError('operation is status or check');
+ if(args.details!==undefined&&typeof args.details!=='boolean')throw new InputError('details is true or false');
+ const q=args.details===true?'?details=1':'';
+ const r=obj(args.operation==='check'?await backend.request('POST','/api/security/status/check'+q):await backend.request('GET','/api/security/status'+q));
+ const items=Array.isArray(r.items)?r.items:[];
+ const head=r.summary==='failed'?'A security check failed.':r.summary==='needs_you'?'Something needs the owner.':'The owner\u2019s data is protected.';
+ const lines=items.map((i:any)=>`- ${SECURITY_NAMES[i.id]??i.id}: ${SECURITY_WORDS[i.state]??i.state} \u2014 ${i.words}${Array.isArray(i.details)?' ('+i.details.map((d:any)=>`${d[0]}: ${d[1]}`).join('; ')+')':''}`);
+ return ok([head,...lines].join('\n'),r);
+}
 async function workspaceVaultTool(args:Record<string,unknown>,{backend}:HandlerDeps):Promise<ToolCallResult>{
  const op=args.operation;
  const allowed:Record<string,string[]>={status:['operation'],ask_unlock:['operation'],list:['operation'],use_http:['operation','itemId','url','method','headers','body','purpose'],request_reveal:['operation','itemId','purpose']};

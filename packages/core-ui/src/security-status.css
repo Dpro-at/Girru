@@ -1,0 +1,30 @@
+/* Settings › Security › Status (QSL-01 Q11) */
+.sec-status { display:flex; flex-direction:column; min-block-size:0; block-size:100%; }
+.sec-status-head { display:flex; align-items:center; gap:12px; padding:4px 0 12px; }
+.sec-status-head > div { flex:1; min-inline-size:0; }
+.sec-status-head h3 { margin:0; font-size:16px; }
+.sec-status-head p { margin:2px 0 0; color:var(--muted); font-size:12.5px; }
+.sec-status-head[data-tone="ok"] > svg { color:var(--sec-ok); }
+.sec-status-head[data-tone="needs"] > svg { color:var(--sec-needs); }
+.sec-status-head[data-tone="failed"] > svg { color:var(--danger); }
+.sec-status-head[data-tone="busy"] > svg { color:var(--accent); }
+.sec-status-split { flex:1; min-block-size:0; border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+.sec-status { --sec-ok:#2F9E66; --sec-needs:#B7791F; }
+.shell[data-theme="dark"] .sec-status { --sec-ok:#5FC28C; --sec-needs:#E0A63A; }
+.sec-row { align-items:center; padding:9px 14px; }
+.sec-row[aria-selected="true"] { box-shadow:none; }
+.sec-row .dk-row-text { flex:1; min-inline-size:0; }
+.sec-state { display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--muted); white-space:nowrap; }
+.sec-state[data-state="protected"] { color:var(--sec-ok); }
+.sec-state[data-state="needs_you"], .sec-state[data-state="weaker"] { color:var(--sec-needs); }
+.sec-state[data-state="failed"] { color:var(--danger); }
+.sec-insp { display:flex; flex-direction:column; gap:10px; padding:16px; }
+.sec-insp .dk-insp-head { display:flex; align-items:center; gap:8px; }
+.sec-insp .dk-insp-head h3 { margin:0; font-size:14.5px; }
+.sec-insp p { margin:0; line-height:1.5; }
+.sec-insp-actions { display:flex; gap:8px; flex-wrap:wrap; }
+.sec-insp > button, .sec-experts > button:not(.sec-disclose) { align-self:flex-start; inline-size:auto; }
+.sec-experts { display:flex; flex-direction:column; gap:8px; }
+.sec-disclose { display:inline-flex; align-items:center; gap:6px; align-self:flex-start; }
+.sec-experts .dk-facts { margin:0; padding:10px 12px; border-radius:8px; background:var(--subtle); font-size:12px; }
+@media (max-width: 860px) { .sec-status-split { grid-template-columns:minmax(0,1fr); } .sec-status-split > .dk-split-detail { border-inline-start:0; border-block-start:1px solid var(--border); } }
