@@ -57,6 +57,14 @@ contextBridge.exposeInMainWorld('dproApp', {
     },
   },
   chooseProjectFolders: options => ipcRenderer.invoke('dpro:choose-project-folders', options),
+  // VAULT-01: Touch ID for the Vault (macOS only; the app checks the page) and a sign when the computer sleeps.
+  vault: {
+    touchId: () => ipcRenderer.invoke('dpro:vault-touch-id'),
+    saveQuickKey: key => ipcRenderer.invoke('dpro:vault-touch-id-save', String(key)),
+    forgetQuickKey: () => ipcRenderer.invoke('dpro:vault-touch-id-forget'),
+    unlockWithTouchId: reason => ipcRenderer.invoke('dpro:vault-touch-id-unlock', String(reason ?? '')),
+    onSleep: callback => { const listener = () => callback(); ipcRenderer.on('dpro:vault-sleep', listener); return () => ipcRenderer.removeListener('dpro:vault-sleep', listener); },
+  },
   // BROWSER-IN-01: where the Browser page's content area is, so its pages are placed there (no other data).
   browserLayout: value => ipcRenderer.send('dpro:browser-layout', value && typeof value === 'object' ? { x: Number(value.x), y: Number(value.y), width: Number(value.width), height: Number(value.height), visible: value.visible === true, ...(value.devtools && typeof value.devtools === 'object' ? { devtools: { x: Number(value.devtools.x), y: Number(value.devtools.y), width: Number(value.devtools.width), height: Number(value.devtools.height) } } : {}) } : { visible: false }),
   openChatWindow: id => ipcRenderer.invoke('dpro:open-chat-window', String(id)),

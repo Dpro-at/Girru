@@ -366,6 +366,22 @@ ipcMain.handle('dpro:choose-project-folders', async (event, options) => {
   if (origin !== appOrigin || !appOrigin.startsWith('http://127.0.0.1:')) return [];
   return folderPicker.choose(mainWindow, { multiple: options?.multiple !== false });
 });
+// VAULT-01: Touch ID for the Vault (macOS) and locking it when the computer sleeps or locks.
+let vaultQuickNow = null;
+const vaultQuick = () => (vaultQuickNow ??= require('./vault-quick.cjs').createVaultQuick({ root: path.join(settingsDir(), 'vault-quick'), safeStorage: electron.safeStorage, systemPreferences: electron.systemPreferences }));
+function fromVaultPage(event) {
+  if (!runtime || !appOrigin || !mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) return false;
+  try { return appOrigin.startsWith('http://127.0.0.1:') && new URL(event.senderFrame.url).origin === appOrigin; } catch { return false; }
+}
+ipcMain.handle('dpro:vault-touch-id', event => fromVaultPage(event) ? { available: vaultQuick().available(), saved: vaultQuick().has() } : { available: false, saved: false });
+ipcMain.handle('dpro:vault-touch-id-save', (event, key) => fromVaultPage(event) ? vaultQuick().save(key) : false);
+ipcMain.handle('dpro:vault-touch-id-forget', event => fromVaultPage(event) ? vaultQuick().forget() : false);
+ipcMain.handle('dpro:vault-touch-id-unlock', (event, reason) => fromVaultPage(event) ? vaultQuick().unlock(reason) : null);
+app.whenReady().then(() => {
+  const sleep = () => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('dpro:vault-sleep'); };
+  electron.powerMonitor.on('suspend', sleep);
+  electron.powerMonitor.on('lock-screen', sleep);
+});
 const notificationControl = require('./desktop-notifications.cjs').createDesktopNotifications({
   Notification: electron.Notification,
   optedIn: (() => { try { return JSON.parse(fs.readFileSync(path.join(settingsDir(), 'desktop-notifications.json'), 'utf8')).requested === true; } catch { return false; } })(),
