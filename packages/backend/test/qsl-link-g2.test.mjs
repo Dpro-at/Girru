@@ -206,3 +206,16 @@ test('a g2 hello that is never answered: after three tries g1 is opened; a peer 
     } finally { other.stop(); }
   } finally { delete process.env.GIRRU_LINK_G2; left.stop(); }
 });
+
+test('a g1 hello with a bad signature does not cancel the g2 hello or mark the peer older', async () => {
+  process.env.GIRRU_LINK_G2 = 'on';
+  const a = createIdentity(), b = createIdentity(), stranger = createIdentity(), toB = [];
+  const left = transport(a, b);
+  try {
+    await left.connectOn(b.id, relayTo(toB)); assert.match(toB.shift(), /^g2\.hs1\./);
+    // Signed by someone else's key but claiming to come from b.
+    await assert.rejects(left.frame({ t: 'msg', from: b.id, env: E.startHandshake(stranger, a.id).env }, relayTo(toB)));
+    assert.ok(!left.g1Only.has(b.id), 'not treated as an older computer');
+    assert.equal(left.handshakes.get('relay|' + b.id)?.pending.suite, 'g2', 'the g2 hello is still waiting');
+  } finally { delete process.env.GIRRU_LINK_G2; left.stop(); }
+});

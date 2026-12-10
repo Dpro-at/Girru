@@ -38,8 +38,7 @@ export const SUITE = 'g1';
 /**
  * Suite g2 (QSL-01 Q6, computer↔computer first): the g1 handshake plus an ML-KEM-768
  * encapsulation. Session secret = HKDF(ECDH P-256 ‖ ML-KEM shared secret, transcript),
- * so recorded traffic stays closed even to a later quantum computer, as long as either
- * part holds. The suite is in every signed payload and in the transcript. Identity
+ * so recovering the session key needs both the ECDH and the ML-KEM-768 secret. The suite is in every signed payload and in the transcript. Identity
  * signatures stay P-256. Messages are `g2.msg.…` with the same counter nonces.
  */
 export const SUITE_G2 = 'g2';

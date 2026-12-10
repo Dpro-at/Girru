@@ -1,8 +1,8 @@
 /**
  * Hybrid key encapsulation X25519 + ML-KEM-768 ("X25519+MLKEM768").
  *
- * The shared secret stays safe while either part holds: X25519 against
- * today's attackers, ML-KEM-768 (FIPS 203) against a future quantum computer.
+ * The shared secret is derived from both parts (X25519 and ML-KEM-768, NIST
+ * FIPS 203), so recovering it needs both to be broken.
  *
  *   public key  = X25519 public (32) || ML-KEM-768 encapsulation key (1184)   = 1216 bytes
  *   ciphertext  = X25519 ephemeral public (32) || ML-KEM-768 ciphertext (1088) = 1120 bytes

@@ -422,9 +422,9 @@ replace a live session or move it to another path.
 
 ### Suite g2: hybrid with ML-KEM-768 (computer ↔ computer)
 
-Suite g2 adds a post-quantum key agreement to the same handshake, so traffic
-recorded today stays closed even to a later quantum computer, as long as either
-part holds. A computer whose Girru profile was made with g2 on (new profiles,
+Suite g2 adds ML-KEM-768 (NIST FIPS 203) to the same handshake, next to ECDH
+P-256. The session key is derived from both shared secrets, so recovering it
+needs both to be broken. A computer whose Girru profile was made with g2 on (new profiles,
 recorded in `profile-defaults.json`) opens g2 sessions to other computers;
 older profiles open g1 until the owner turns g2 on (`GIRRU_LINK_G2=on`), and
 `GIRRU_LINK_G2=off` keeps g1. Every computer always answers a g2 hello. Phones
