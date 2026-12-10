@@ -312,7 +312,7 @@ Girru's memory is the centre of the system. You explain something once, and ever
 | **Sandbox** | Commands can run inside a container. | ✅ Built |
 | **Memory encryption** | Optionally encrypt all memory on disk and keep a log of every read. | 🧭 Planned |
 | **System keychain** | Girru's secrets stay locked in the operating system's keychain (macOS Keychain, Windows, Linux keyring), on from the start for new profiles. Not released yet. | ✅ Built |
-| **Post-quantum key agreement for computer links** | Links between your own computers add ML-KEM-768 (NIST FIPS 203) next to the classical key agreement (ECDH P-256), on from the start for new profiles; older computers still connect with the classical one. Phone links use it too on iPhones with iOS 26 or later; earlier iPhones and Android phones keep the classical one for now. The documents that hold a new group of computers together are also signed with ML-DSA-65 (NIST FIPS 204) next to P-256. Not released yet. | ✅ Built |
+| **Post-quantum key agreement for computer links** | Links between your own computers add ML-KEM-768 (NIST FIPS 203) next to the classical key agreement (ECDH P-256), on from the start for new profiles; older computers still connect with the classical one. Phone links use it too on iPhones with iOS 26 or later; earlier iPhones and Android phones keep the classical one for now. The documents that hold a new group of computers together are also signed with ML-DSA-65 (NIST FIPS 204) next to P-256. App updates are checked against the owner's signed release checksums (Ed25519 + ML-DSA-65) once the update key is pinned. Not released yet. | ✅ Built |
 
 ## 💾 Backups, settings and updates
 

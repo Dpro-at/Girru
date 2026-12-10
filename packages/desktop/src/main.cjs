@@ -566,8 +566,11 @@ ipcMain.handle('dpro:open-local-model-provider', async (event, provider) => {
 });
 function startUpdater() {
   if (!app.isPackaged || updater) return;
+  // QSL-01 Q8: the update signature (ML-DSA-65) is checked by the bundled Node; Electron's crypto has no ML-DSA.
+  const updatePayload = resolvePayload({ packaged: app.isPackaged, resourcesPath: process.resourcesPath });
   updater = require('./app-update.cjs').createUpdater({
     currentVersion: app.getVersion(), settingsDir: settingsDir(),
+    verifyUpdate: request => require('./update-signature.cjs').checkWithNode(updatePayload.node, request),
     backUp: () => runtime ? runtime.backUp() : Promise.resolve({ ok: false, error: 'Girru is not running here' }),
     relaunch: () => { app.relaunch(); app.quit(); },
     // WIN-UPD-01: Girru closes as usual (its engine stops, keys are put away), then the installer runs.

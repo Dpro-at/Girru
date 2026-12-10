@@ -31,7 +31,7 @@ Rules every caller follows:
 - Every failure throws `QslError` with a code; messages never contain keys or plaintext.
 - Record a key's seal count if it must survive restarts, and rotate to a new key id before the limit.
 
-Signing tool for the owner: `scripts/store-signing.ts` (keygen / sign / verify).
+Signing tools for the owner: `scripts/store-signing.ts` (Store index) and `scripts/update-signing.ts` (app update sums, a separate key; the app's checker is `packages/desktop/src/update-signature.cjs`), each keygen / sign / verify.
 
 Tests: `test/qsl-core.test.mjs`, `test/qsl-store-signature.test.mjs`, `test/qsl-secrets-keychain.test.mjs`, `test/qsl-backup-recovery.test.mjs`, `test/qsl-at-rest.test.mjs`, `test/qsl-at-rest-rows.test.mjs`, `test/qsl-link-g2.test.mjs`, including known-answer tests against NIST ACVP
 vectors for ML-KEM-768 and ML-DSA-65 (`test/fixtures/qsl`).
