@@ -187,3 +187,22 @@ test('Codex off: CLAUDE.md and GEMINI.md get the whole section instead of the im
     assert.match(claude, /In your memory files/);
   } finally { apps.setCodingAppOn('codex', true); }
 });
+
+test('bounds: imported memories stay in Girru; at most 150 / 30 KB go to the apps; the rest is named (Mohamed, 2026-12-10)', async () => {
+  const { approvedMemoriesAndRest, briefMarkdown, projectBrief } = await import(join(backendDir, 'src/memory/bridge/brief.ts'));
+  const drawer = { kind: 'project', key: projectKeyOf(project) };
+  const ids = [];
+  for (let i = 0; i < 160; i++) ids.push((await saveVersioned(newMemory(OWNER, drawer, { type: 'fact', importance: 5, content: `Bound test fact number ${i}.` }, {}), 'test', 'test'))?.id);
+  const imp = await saveVersioned(newMemory(OWNER, drawer, { type: 'fact', importance: 9, content: 'An imported note nobody checked.' }, { source: 'import' }), 'test', 'test');
+  db.prepare("UPDATE memories SET trust = 'imported' WHERE content = 'An imported note nobody checked.'").run();
+  const r = await p2(() => approvedMemoriesAndRest(OWNER, project));
+  assert.equal(r.memories.length, 150, 'at most 150 memories');
+  assert.ok(!r.memories.some((m) => m.content.includes('imported note')), 'an import is not written out');
+  assert.equal(r.imported, 1);
+  assert.ok(r.more >= 12);
+  assert.ok(r.memories.reduce((n, m) => n + m.content.length, 0) <= 30_000);
+  const text = await p2(async () => briefMarkdown(await projectBrief(OWNER, project)));
+  assert.match(text, /more in Girru \(imported or less important\): find them with `memory_search`/);
+  void ids; void imp;
+  db.prepare("DELETE FROM memories WHERE content LIKE 'Bound test fact number %' OR content = 'An imported note nobody checked.'").run();
+});
