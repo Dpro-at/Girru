@@ -37,7 +37,7 @@ const PASS_THROUGH = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_AL
   // The memory switches are on by default; `=0` turns one off (backend services/memory-switches.ts).
   'GIRRU_STORE_P2', 'GIRRU_STORE_P2B', 'GIRRU_STORE_P3', 'GIRRU_STORE_P4', 'GIRRU_STORE_P5', 'GIRRU_STORE_P6',
   'GIRRU_STORE_P7', 'GIRRU_STORE_P8', 'GIRRU_STORE_P9', 'GIRRU_STORE_P9B', 'GIRRU_MEMORY_HELPER', 'GIRRU_DOC_INDEX', 'GIRRU_REPO_TRUST',
-  // Opt-in until MEM-UNIFY-01 is finished: one memory written into every coding app (memory/bridge/app-memory-switch.ts).
+  // On by default; `=0` turns off one memory written into every coding app (memory/bridge/app-memory-switch.ts).
   'GIRRU_MEM_UNIFY'];
 
 const DESKTOP_VERSION = (() => { try { const v = require('../package.json').version; return typeof v === 'string' && /^[A-Za-z0-9.+_-]{1,40}$/.test(v) ? v : '1'; } catch { return '1'; } })();

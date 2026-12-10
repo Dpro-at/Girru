@@ -17,6 +17,7 @@ import { storeP9bEnabled } from '../src/services/store-p9b.ts';
 import { memoryHelperEnabled } from '../src/services/memory-helper-switch.ts';
 import { docIndexEnabled } from '../src/services/doc-index-switch.ts';
 import { repoTrustEnabled } from '../src/services/repo-trust-switch.ts';
+import { memUnifyEnabled } from '../src/memory/bridge/app-memory-switch.ts';
 
 const require = createRequire(import.meta.url);
 const { backendEnv } = require('../../desktop/src/backend-process.cjs');
@@ -26,6 +27,7 @@ const CHECKS = {
   GIRRU_STORE_P4: storeP4Enabled, GIRRU_STORE_P5: storeP5Enabled, GIRRU_STORE_P6: storeP6Enabled,
   GIRRU_STORE_P7: storeP7Enabled, GIRRU_STORE_P8: storeP8Enabled, GIRRU_STORE_P9: storeP9Enabled,
   GIRRU_STORE_P9B: storeP9bEnabled, GIRRU_MEMORY_HELPER: memoryHelperEnabled, GIRRU_DOC_INDEX: docIndexEnabled, GIRRU_REPO_TRUST: repoTrustEnabled,
+  GIRRU_MEM_UNIFY: memUnifyEnabled,
 };
 
 test('every memory switch is listed once, with a removal date after the day it went on', () => {

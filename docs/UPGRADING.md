@@ -493,6 +493,7 @@ switch covers.
 | `GIRRU_STORE_P9B` | The memory quality engine | 2027-01-31 |
 | `GIRRU_MEMORY_HELPER` | The memory helper (local embedding model) installs itself | 2027-01-31 |
 | `GIRRU_DOC_INDEX` | Document memory: project and knowledge files (.md, .txt, .pdf) found by recall with file and page | 2027-01-31 |
+| `GIRRU_MEM_UNIFY` | One memory for every coding app: trusted memories written into Claude Code, Codex, Antigravity and added apps; Memory's source tabs; Settings › Memory › Sources › Coding apps | 2027-01-31 |
 
 After that date (one release after they went on) the off path is removed from
 the code; the start-up log warns about a switch past its date.
@@ -530,6 +531,7 @@ What start-up does for each switch:
 | `GIRRU_MEMORY_HELPER` | A background job (never blocking start-up) starts the local runtime if it is installed, downloads the embedding model (about 640 MB) and then re-computes memories saved with the offline fallback. Its state is in `memory-helper.json` in the data folder | Everything; the offline fallback stays available |
 
 | `GIRRU_DOC_INDEX` | Migration 184 adds `doc_index_sources`, `doc_index_files` and `doc_index_chunks` (always, empty). With the switch on, every project with a folder and each agent's Knowledge folder are read in the background (a 20-minute job looks again); files stay where they are, only their text pieces and vectors are kept. Turning a project off forgets its index | Everything; the index is built again from the files |
+| `GIRRU_MEM_UNIFY` | No migration. Older imports get their source tab once, in the background. On the next sync of a project with managed files on, Girru's section of `AGENTS.md` carries the project's trusted memories (at most 150 and 30 KB, most important first; imports stay in Girru and are found with `memory_search`); `CLAUDE.md` and `GEMINI.md` keep importing `AGENTS.md` while Codex is on; Claude Code gets one `girru_*.md` memory file per memory plus Girru's part of its `MEMORY.md`. Files of an app switched off are left as they are | Everything outside Girru's markers; the owner's own memory files |
 
 Migration 182 (always) records the file Girru is about to write for each project's brief, so a crash during the write is not mistaken for an outside edit; a project rename now reaches the brief file.
 

@@ -144,6 +144,21 @@ config is refused.
 The file is `~/.claude/agents/girru-<name>.md` in the user's home, never in a project. A
 file without Girru's marker line (or with another agent's) is never changed or removed.
 
+### Coding apps (owner only, `GIRRU_MEM_UNIFY`)
+| Route | Body / answer |
+|---|---|
+| `GET /api/memory-bridge/coding-apps` | `{ apps: [{ id, name, on, reads, writes, folder, lastWrite, builtIn }], available: [{ id, name }], unify }`; `available` lists known apps found on this computer that are not added yet |
+| `PUT /api/memory-bridge/coding-apps/:id` | `{ on: true \| false }` → `{ apps }`; an app switched off keeps its files as they are |
+| `POST /api/memory-bridge/coding-apps` | `{ known }` or `{ name, file, folder }` → `{ apps }`. `400 invalid_request` for a file name that is taken or unsafe, `409 exists`; at most 10 added apps |
+| `DELETE /api/memory-bridge/coding-apps/:id` | → `{ apps }`; `400 built_in` for Claude Code, Codex and Antigravity (switch them off instead) |
+| `POST /api/memory-bridge/coding-apps/rewrite` | → `{ result, apps }`: every trusted memory written again into every app that is on |
+
+`GET /api/memory/scopes/memories` also takes `app` (`girru`, `claude-code`, `codex`,
+`antigravity`, `files`): the Memory page's source tabs. Each item carries `originApp`,
+`originFile` (the file's name) and `alsoIn`, and a memory's `where` carries `apps`: one
+entry per coding app with `state` (`written`, `waiting`, `changed`, `failed`, `off`,
+`private`), `path` and `line`.
+
 ### Tasks from the project's task file (owner only, `GIRRU_STORE_P7`)
 | Route | Body / answer |
 |---|---|
