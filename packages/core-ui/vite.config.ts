@@ -5,6 +5,10 @@ const {reactResolve} = load('./scripts/react-runtime.cjs');
 // Desktop dev mode (packages/desktop/scripts/dev.cjs) serves the UI through the app's own server;
 // the live-reload socket then connects straight to this Vite port.
 const devPort = Number(process.env.GIRRU_DEV_UI_PORT) || 0;
+// node_modules may be a link to another checkout; let the dev server read agent-connect-dpro from where it really is.
+const repoRoot = load('node:path').resolve(load('node:url').fileURLToPath(new URL('../..', import.meta.url)));
+const connectDir = (() => { try { return load('node:fs').realpathSync(new URL('./node_modules/agent-connect-dpro', import.meta.url)); } catch { return null; } })();
+const fsAllow = { allow: [repoRoot, ...(connectDir ? [connectDir] : [])] };
 // Dev quick sign-in (src/dev-quick-login.ts): only when the Git-ignored dev-accounts.local.json exists;
 // the button still shows only on a loopback host. A broken file is refused like in a --dev-quick-login build.
 function devAccounts() {
@@ -26,12 +30,15 @@ export default {
   plugins: [cjsSource],
   // Desktop dev mode talks to the real local engine, like the live candidate build.
   ...(devPort ? { define: { __LIVE_ENTRY_CANDIDATE__: 'true', __DEV_QUICK_LOGIN__: JSON.stringify(devAccounts()) } } : {}),
+  // agent-connect-dpro finds its icons with new URL('./icons/…', import.meta.url); pre-bundling it into
+  // .vite/deps loses that folder (the brand icons went blank in dev). It is plain ESM, so serve it as is.
+  optimizeDeps: { exclude: ['agent-connect-dpro'] },
   base: '/',
   resolve: reactResolve(),
   envDir: false,
   publicDir: false,
   css: { postcss: { plugins: [] } },
-  server: devPort ? { host: '127.0.0.1', port: devPort, strictPort: true, hmr: { host: '127.0.0.1', port: devPort, clientPort: devPort, protocol: 'ws' } } : { host: '127.0.0.1', port: 42522, strictPort: true },
+  server: devPort ? { host: '127.0.0.1', port: devPort, strictPort: true, hmr: { host: '127.0.0.1', port: devPort, clientPort: devPort, protocol: 'ws' }, fs: fsAllow } : { host: '127.0.0.1', port: 42522, strictPort: true },
   preview: { host: '127.0.0.1', port: 42522, strictPort: true },
   // Production builds use scripts/build.cjs and a new versioned directory.
   build: { outDir: 'dist/manual-build-not-for-preview', emptyOutDir: false, license: true },
