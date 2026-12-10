@@ -53,6 +53,7 @@ export interface AgentToolGrants {
 export const DEFAULT_AGENT_TOOLS: readonly string[] = [
   'read', // CODEX-READ-01: read-only, inside the agent's own folder or its chat's folders; secrets, keys and databases are always denied
   'memory_search',
+  'vault', // VAULT-01: the tool alone opens nothing; each Vault item lists its agents (owner gate)
   'memory_save',
   'memory_reflect',
   'memory_stats',

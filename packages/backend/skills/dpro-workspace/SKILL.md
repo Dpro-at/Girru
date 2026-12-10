@@ -123,6 +123,14 @@ Use these MCP tools through the owner's authenticated local session.
 - Never ask the owner to type, paste or read the code to you, and never put it in a chat, a note or a file. If they paste it anyway, tell them to make a new one.
 - On a new computer the owner copies the "Girru Backups" folder over (a drive, a shared folder), then in Settings › Backups chooses ⋯ › Bring a backup from another computer, selects the backup and enters the code. A new code does not open older backups. Five wrong codes make Girru wait 15 minutes, and longer after that. Without the code a backup cannot be opened by anyone.
 
+### The Vault
+
+- The Vault (its own section in the footer) keeps the owner's passwords, AI keys, SSH keys, database logins, cards, notes and tokens, locked with the owner's passphrase (and Touch ID when they turned it on). It locks by itself after a few unused minutes and when the computer sleeps.
+- Use items by name, never by value. Inside Girru the `vault` tool lists only the items the owner gave you and uses them for you (`use_http` to the item's own site, `use_ssh` on the item's own host); the answer comes back with the key hidden. Coding apps use `workspace_vault` the same way, as "Coding apps (MCP)".
+- An item set to "Asks me each time" waits for the owner: tell them what you need it for and try again after they answer. When the Vault is locked, say so; the owner sees a notice to unlock it.
+- `request_reveal` shows a raw value once, after the owner confirms with Touch ID or the passphrase. Ask for it only when nothing else works, use it only for what you said, and never save it, repeat it or put it in a note, file or memory.
+- Cards are never used or seen by agents. Never ask the owner to type or paste a password or key into the chat; if they want to keep one, point them to New item in the Vault (⌘N). Adding, changing, sharing and deleting items, and giving items to agents, are done by the owner in the app.
+
 ### Backups and sync
 
 - The owner can turn on Sync for one backup place outside this computer (SFTP, WebDAV, S3, a cloud drive or a NAS). Then their computers share the same Girru data through it: agents, projects, memory and chats. Project folders never travel; local models, folder access, the terminal and running work stay per computer.

@@ -146,6 +146,11 @@ export const TOOL_DEFINITIONS = [
     inputSchema:{type:'object',properties:{operation:{type:'string',enum:['status','back_up_now','sync_status','sync_now','places','set_place_folder','recovery_status','ask_recovery_code']},kind:{type:'string',enum:['manual','before_update']},id:{type:'string',pattern:'^[0-9a-f-]{36}$',description:'place id (set_place_folder)'},confirmed:{type:'boolean',const:true,description:'set_place_folder: true only after the owner asked for this exact folder'},folder:{type:'string',maxLength:1024,description:'the new folder (set_place_folder): SFTP a full path like /srv/backups or a folder in the home folder, S3 the folder in the bucket, WebDAV the address on the same server, drive/NAS a full path'}},required:['operation'],additionalProperties:false},
   },
   {
+    name:'workspace_vault',title:'Vault',
+    description:'Owner-session only. The Girru Vault keeps the owner\u2019s passwords, AI keys, SSH keys, database logins, notes and tokens, locked with the owner\u2019s passphrase. This tool acts as the agent "Coding apps (MCP)": it sees only the items the owner gave to "Coding apps (MCP)" in the Vault, and never sees a secret by default. status: whether a Vault exists and is unlocked. ask_unlock: asks the owner to unlock it (a notice on the owner\u2019s screen). list: the items you may use (id, name, kind, host). use_http (itemId, url, method?, headers?, body?, purpose): Girru sends one HTTPS request to the item\u2019s own host with the key put in, and returns the answer with the key hidden; an item set to "Asks me each time" waits for the owner \u2014 tell them and try again after they answer. request_reveal (itemId, purpose): rare; asks the owner to show the raw value once (they confirm with Touch ID or the passphrase); only when nothing else works, never save or repeat it. Cards are never used or shown. Adding, changing, sharing or deleting items is done by the owner in the app. Never ask the owner to paste a key into the chat.',
+    inputSchema:{type:'object',properties:{operation:{type:'string',enum:['status','ask_unlock','list','use_http','request_reveal']},itemId:{type:'string',pattern:'^[A-Za-z0-9_-]{22}$'},url:{type:'string',maxLength:2048},method:{type:'string',enum:['GET','POST','PUT','PATCH','DELETE']},headers:{type:'object',additionalProperties:{type:'string',maxLength:2000}},body:{type:'string',maxLength:1048576},purpose:{type:'string',maxLength:200}},required:['operation'],additionalProperties:false},
+  },
+  {
     name:'workspace_database',title:'Your work online',
     description:'Owner-session only. Settings › Database: the owner’s work (agents, projects, memory of the app, chats, tasks) can be kept online on the owner’s own server (SFTP) or a mounted folder. The database stays on each computer; every change is sent locked with the owner’s key, and the owner’s other computers bring it in. Read: status (on or off, the server, when the last change was sent and brought, changes waiting, a problem, whether this Girru needs an update, the computers seen) and servers (places that can keep the work online: SFTP and folder places, never a sign-in). check (placeId) signs in and tests that Girru can write there and whether the sign-in is root or sudo. Only on the owner’s explicit instruction: send_now (send what waits and bring other computers’ changes), full_copy (put a fresh locked full copy on the server, for a new computer). Only on the owner’s explicit instruction for that exact server, with confirmed: true: turn_on (placeId: keep the work online there; check it first), own_user (placeId: make a Girru-only user on that server with a root or sudo sign-in; it returns a new place to turn on with), stop (stop keeping the work online; the work here stays). The recovery key is shown only to the owner in Settings › Database and never returned here. A new computer opens the same work when the owner signs in there and presses Allow on a computer they already use; there is no tool for it.',
     inputSchema:{type:'object',properties:{operation:{type:'string',enum:['status','servers','check','send_now','full_copy','turn_on','own_user','stop']},placeId:{type:'string',pattern:'^[0-9a-f-]{36}$',description:'a place id from servers (check, turn_on, own_user)'},confirmed:{type:'boolean',const:true,description:'turn_on, own_user, stop: true only after the owner asked for this exact step'}},required:['operation'],additionalProperties:false},
@@ -409,6 +414,7 @@ export async function callTool(name: string, rawArgs: unknown, deps: HandlerDeps
       case 'run_command': return await runCommandTool(args,deps);
       case 'account_settings': return await accountSettingsTool(args,deps);
       case 'workspace_backups': return await workspaceBackupsTool(args,deps);
+      case 'workspace_vault': return await workspaceVaultTool(args,deps);
       case 'workspace_database': return await workspaceDatabaseTool(args,deps);
       case 'skill_library': return await skillLibraryTool(args,deps);
       case 'personality_library': return await personalityLibraryTool(args,deps);
@@ -728,6 +734,22 @@ async function accountSettingsTool(args:Record<string,unknown>,{backend}:Handler
 }
 
 const BACKUPS_REFUSED='Restoring, deleting or moving backups is done by the owner in Settings \u203a Backups. This tool reads the backups (status) and, on the owner\u2019s instruction, makes one now (back_up_now); sync_status reads the sync and sync_now sends this computer\u2019s data; places lists the backup places and set_place_folder changes where one keeps backups. Bringing another computer\u2019s data is the owner\u2019s, with the footer sync button.';
+// VAULT-01: coding apps act as the agent "mcp"; the backend gate decides per item. No route here returns a secret unless the owner showed it once.
+async function workspaceVaultTool(args:Record<string,unknown>,{backend}:HandlerDeps):Promise<ToolCallResult>{
+ const op=args.operation;
+ const allowed:Record<string,string[]>={status:['operation'],ask_unlock:['operation'],list:['operation'],use_http:['operation','itemId','url','method','headers','body','purpose'],request_reveal:['operation','itemId','purpose']};
+ if(typeof op!=='string'||!allowed[op])throw new InputError('Unknown operation');
+ only(args,allowed[op]);
+ if(op==='use_http'||op==='request_reveal'){if(typeof args.itemId!=='string'||!/^[A-Za-z0-9_-]{22}$/.test(args.itemId))throw new InputError('itemId is an item id from list');}
+ if(op==='use_http'&&(typeof args.url!=='string'||!args.url.startsWith('https://')))throw new InputError('url is a full https:// address');
+ const r=obj(await backend.request('POST','/api/vault/mcp',args));
+ if(op==='status')return ok(r.exists!==true?'No Vault yet: the owner sets it up in the Vault section.':r.unlocked===true?'The Vault is unlocked.':'The Vault is locked. Use ask_unlock to ask the owner.',{exists:r.exists===true,unlocked:r.unlocked===true});
+ if(op==='ask_unlock')return ok(r.asked===true?'Asked: the owner sees a notice to unlock the Vault.':'The Vault is already unlocked.',{asked:r.asked===true});
+ if(op==='list'){const items=Array.isArray(r.items)?r.items:[];return ok(r.locked===true?'The Vault is locked.':items.length?items.map((i:any)=>`- ${i.name} (${i.kind}${i.host?`, ${i.host}`:''}) id ${i.id}${i.mode==='ask'?' \u2014 asks the owner each time':''}`).join('\n'):'No Vault items are given to Coding apps (MCP).',{items,locked:r.locked===true});}
+ if(op==='use_http')return r.ok===true?ok(String(r.text??''),{ok:true}):ok(String(r.message??'Not used.'),{ok:false,waiting:r.waiting===true,locked:r.locked===true});
+ if(op==='request_reveal')return r.ok===true?ok('Shown once by the owner. Use it only for the purpose you gave; never save or repeat it.',{ok:true,secret:r.secret}):ok(String(r.message??'Not shown.'),{ok:false,waiting:r.waiting===true});
+ throw new InputError('Unknown operation');
+}
 async function workspaceBackupsTool(args:Record<string,unknown>,{backend}:HandlerDeps):Promise<ToolCallResult>{
  if(args.operation==='status'){only(args,['operation']);return ok('Backups: every day at 03:00 and before every update, kept outside the data folder.',await backend.request('GET','/api/backups'));}
  if(args.operation==='back_up_now'){

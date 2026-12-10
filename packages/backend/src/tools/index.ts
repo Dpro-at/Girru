@@ -10,6 +10,7 @@ import {teamAdminTools} from './tasks/team-admin.js';
 import {teamControlTools} from './tasks/team-control.js';
 import {meetingAttendanceTool,meetingHost,meetingHostSync} from './meetings/attendance.js';
 import { avatarDesignTool } from './avatar-design.js';
+import { vaultTool } from './vault.js';
 import { avatarDesigner, avatarDesignerSync } from '../services/avatar-design.js';
 import {mainAdminEligible,mainAdminEligibleSync} from './tasks/team-admin-authority.js';
 import {specialtyLibraryTool,specialtyApplyTool} from './specialties.js';
@@ -171,6 +172,7 @@ const CORE_TOOLS: Tool[] = [
   storageSaveTool, storageSearchTool, storageDeleteTool,
   createReminderTool,
   credentialsSaveTool,
+  vaultTool, // VAULT-01: use Vault items without seeing them; each item lists the agents that may use it
   skillInstallTool,
   boardMyCardsTool, boardCommentTool, boardMoveTool, boardReviewTool, boardChecklistTool, boardCheckTool, boardTaskUpdateTool, // BOARD-02/03: only the agent's own board cards; TASKLOG-01: their task in the project's task file
   planStepsTool, // CHAT-PRO-02 H: the agent's own live task plan (self-only, no grant)

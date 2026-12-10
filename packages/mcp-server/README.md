@@ -43,6 +43,7 @@ The public definitions in `src/tools.ts` (and domain modules) and `publicToolCat
 | `run_command` | Run a command in a project | See the tool input schema |
 | `account_settings` | Account security and updates | `two_step`, `devices`, `sign_out_device`, `updates`, `check_updates` |
 | `workspace_backups` | Backups | `status`, `back_up_now`, `sync_status`, `sync_now`, `places`, `set_place_folder`, `recovery_status`, `ask_recovery_code` |
+| `workspace_vault` | Vault | `status`, `ask_unlock`, `list`, `use_http`, `request_reveal` (acts as the agent "Coding apps (MCP)"; only items the owner gave it; secrets hidden) |
 | `workspace_database` | Your work online | `status`, `servers`, `check`, `send_now`, `full_copy`, `turn_on`, `own_user`, `stop` |
 | `skill_library` | Skill library | `versions`, `list`, `read`, `agent`, `catalogue`, `found`, `look`, `look_status`, `preview`, `add` |
 | `personality_library` | Personality library | `list`, `read`, `team`, `versions`, `exams`, `save`, `preview`, `assign`, `archive`, `blend`, `assess`, `try`, `assignment`, `tune`, `mode`, `agentCurrent`, `agentVersions`, `lock`, `unlock`, `restore`, `proposals`, `proposal` |
