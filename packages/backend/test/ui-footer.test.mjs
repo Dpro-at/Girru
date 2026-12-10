@@ -39,7 +39,7 @@ const call = (method, who, payload) => app.inject({ method, url: '/api/me/footer
 test('footer: usual footer first, each person saves their own, unknown values refused', async () => {
   assert.equal((await call('GET')).statusCode, 401);
   const first = (await call('GET', 'ft-owner')).json().footer;
-  assert.deepEqual(first.order.slice(0, 9), ['chat', 'agents', 'library', 'board', 'runs', 'reports', 'memory', 'approvals', 'store']);
+  assert.deepEqual(first.order.slice(0, 10), ['chat', 'agents', 'library', 'board', 'runs', 'reports', 'memory', 'vault', 'approvals', 'store']);
   assert.ok(!first.hidden.includes('reports'), 'Reports shows by default');
   assert.ok(!first.hidden.includes('runs'), 'RUNS-01: Runs shows by default');
   assert.ok(first.hidden.includes('skills') && !first.hidden.includes('chat') && !first.hidden.includes('library'));
@@ -52,7 +52,7 @@ test('footer: usual footer first, each person saves their own, unknown values re
   assert.notDeepEqual((await call('GET', 'ft-user')).json().footer.hidden, ['board']);
   const moved = (await call('PUT', 'ft-owner', { order: ['store', 'chat'] })).json().footer;
   assert.deepEqual(moved.order.slice(0, 3), ['store', 'marketing', 'computers']);
-  assert.equal(moved.order.length, 19);
+  assert.equal(moved.order.length, 20);
   assert.ok(moved.order.includes('runs'), 'RUNS-01: Runs is a footer section');
   const marketing=await call('PUT', 'ft-owner', {hidden:['marketing']});assert.equal(marketing.statusCode,200);assert.deepEqual(marketing.json().footer.hidden,['marketing']);
   assert.ok(moved.order.includes('browser'), 'Browser remains available after reordering an older footer');
@@ -68,4 +68,5 @@ test('footer: an older saved footer gets Library after Agents, shown, and loses 
   assert.deepEqual(old.order.slice(0, 5), ['board', 'runs', 'chat', 'agents', 'library']);
   assert.ok(!old.order.includes('mcp') && !old.hidden.includes('library'));
   assert.deepEqual(old.hidden, ['memory']);
+  assert.equal(old.order[old.order.indexOf('memory') + 1], 'vault', 'the Vault lands after Memory in an older saved footer');
 });

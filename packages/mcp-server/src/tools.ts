@@ -42,7 +42,7 @@ const RULES_REFUSED='Adding, changing, pausing, deleting rules and using or dism
 const TASK_OPS=['list','get','activity','continue','sort','people','checklist','schedule'];
 /** TASKLOG-01: turning a project's task file on or off, and moving or editing cards, stay with the owner in the app. */
 const TASKS_REFUSED='Turning a project\u2019s task file on or off is done by the owner in Agents \u203a Rules (the files sheet); moving, editing and archiving cards is done on the Board. This tool reads tasks (list, get, activity) and, on the owner\u2019s instruction, continues one, sends one waiting in To sort to a department, puts people or agents on it, adds, ticks or gives checklist items, and sets how it repeats.';
-const FOOTER_IDS=['chat','agents','library','board','runs','reports','memory','approvals','store','computers','genvr','terminal','code','browser','skills','personalities','specialties'];
+const FOOTER_IDS=['chat','agents','library','board','runs','reports','memory','vault','approvals','store','computers','genvr','terminal','code','browser','skills','personalities','specialties'];
 /** RUNS-01: read everything that runs; Stop and Retry go through the same backend gates as in the app. */
 const RUN_OPS=['list','get','schedules','schedule_runs','schedule_task','stop','retry'];
 const RUN_PLACES=['running','waiting','finished','failed'];

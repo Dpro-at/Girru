@@ -18,6 +18,7 @@ import {UpdateSettings} from './UpdateSettings';
 import {DepartmentsSettings} from './DepartmentsSettings';
 import {SpecialtyUpdates} from './SpecialtyUpdates';
 import {SettingsBackups} from './SettingsBackups';
+import {SettingsVault} from './SettingsVault';
 import {readRecoveryStatus} from './BackupRecovery';
 import { SettingsDatabase } from './SettingsDatabase';
 import {PhoneSettings} from './PhoneSettings';
@@ -36,7 +37,7 @@ import type { UiIconName } from './ui-icons';
 import { tr, trn } from './i18n';
 /** Places that are sections of their own; their Settings rows open them. MCP connections stays in Settings with its places nested, like Memory. */
 type Tool='mcp'|'library';
-type Place='browser'|'voice'|'avatar'|'general'|'account'|'replies'|'move'|'permissions'|'verification'|'approval-rules'|'keys'|'ssh-keys'|'accounts'|'channels'|'phone'|'computers'|'memory'|'departments'|'apps'|Tool|'backups'|'database'|'about';
+type Place='browser'|'voice'|'avatar'|'general'|'account'|'replies'|'move'|'permissions'|'verification'|'approval-rules'|'keys'|'ssh-keys'|'accounts'|'channels'|'phone'|'computers'|'memory'|'departments'|'apps'|Tool|'backups'|'database'|'vault'|'about';
 /** Old names ('models', 'sharing', 'connections') still open their places. */
 export type SettingsTab=Place|'models'|'sharing'|'connections';
 type Row={value:Place;label:string;icon:UiIconName;words:string;note?:string;jump?:boolean};
@@ -52,6 +53,7 @@ const ROWS:Record<Place,Row>={
  verification:{value:'verification',get label() { return tr('app.verification'); },icon:'check',words:'sign-in methods password passkeys reviewers who can authorize two-person',get note() { return tr('app.signInMethodsAndReview'); }},
  'approval-rules':{value:'approval-rules',get label() { return tr('app.approvalRules'); },icon:'shield',words:'rules people must agree quorum activate withdraw',get note() { return tr('app.whenSeveralPeopleMustAgree'); }},
  'ssh-keys':{value:'ssh-keys',get label() { return tr('app.sshKeys'); },icon:'key',words:'ssh keys public key fingerprint ed25519 rsa ecdsa id_ed25519 ~/.ssh config hosts copy',get note() { return tr('app.sshKeysOnThisComputer'); }},
+ vault:{value:'vault',get label() { return tr('footer.vault'); },icon:'lock',words:'vault passwords keys passphrase touch id lock recovery code import',get note() { return tr('vault.sNote'); }},
  keys:{value:'keys',get label() { return tr('app.savedKeys'); },icon:'key',words:'secrets tokens passwords key store older chats',get note() { return tr('app.keysYouPastedInChats'); }},
  accounts:{value:'accounts',get label() { return tr('app.accounts'); },icon:'contact',words:'connections accounts genvr world account connect disconnect test publication',get note() { return tr('app.accountsConnectedToThisWorkspace'); }},
  channels:{value:'channels',get label() { return tr('app.channels'); },icon:'message',words:'messaging services telegram discord whatsapp trusted senders conversations automatic replies',get note() { return tr('app.messagingServicesAndTrustedSenders'); }},
@@ -78,7 +80,7 @@ const ROWS:Record<Place,Row>={
  * Memory has its own sub-places); without a slot (signed out, tests) the same
  * places sit on the left of the page.
  */
-export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,onOpenTerminal, signedIn, preference, onTheme, onAccount, onAgents, client, aboutOnly = false, initialTab = 'general', initialMemoryPane = 'rules', sidebarSlot, active = true, onOpenMemory, onOpenChat, onOpenApps, onOpenTool, onOpenGenvr, onApprovals, onBoard, onAgent, mcpOpenId, browserApp = false, browserAgentFocus = null }: { onOpenDeviceChat?:(id:string)=>void;onOpenChannelsStore?:()=>void;onOpenStore?: (local: 'claude-code' | 'codex') => void;onOpenTerminal?:()=>void; signedIn: boolean; preference: ThemePreference; onTheme: (v: ThemePreference) => void; onAccount: () => void; onAgents?: () => void; client?: SessionClient; aboutOnly?: boolean; initialTab?: SettingsTab; initialMemoryPane?: MemorySettingsPane; sidebarSlot?: HTMLElement | null; active?: boolean; onOpenMemory?: () => void; onOpenChat?: () => void; onOpenApps?: () => void; onOpenTool?: (tool: Tool) => void; onOpenGenvr?: () => void; onApprovals?: () => void; onBoard?: () => void; onAgent?: (id: string) => void; mcpOpenId?: string; browserApp?: boolean; browserAgentFocus?: string | null }) {
+export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,onOpenTerminal, signedIn, preference, onTheme, onAccount, onAgents, client, aboutOnly = false, initialTab = 'general', initialMemoryPane = 'rules', sidebarSlot, active = true, onOpenMemory, onOpenChat, onOpenApps, onOpenTool, onOpenGenvr, onOpenVault, onApprovals, onBoard, onAgent, mcpOpenId, browserApp = false, browserAgentFocus = null }: { onOpenDeviceChat?:(id:string)=>void;onOpenChannelsStore?:()=>void;onOpenStore?: (local: 'claude-code' | 'codex') => void;onOpenTerminal?:()=>void; signedIn: boolean; preference: ThemePreference; onTheme: (v: ThemePreference) => void; onAccount: () => void; onAgents?: () => void; client?: SessionClient; aboutOnly?: boolean; initialTab?: SettingsTab; initialMemoryPane?: MemorySettingsPane; sidebarSlot?: HTMLElement | null; active?: boolean; onOpenMemory?: () => void; onOpenChat?: () => void; onOpenApps?: () => void; onOpenTool?: (tool: Tool) => void; onOpenGenvr?: () => void; onOpenVault?: () => void; onApprovals?: () => void; onBoard?: () => void; onAgent?: (id: string) => void; mcpOpenId?: string; browserApp?: boolean; browserAgentFocus?: string | null }) {
   // Share settings is off (owner, 2026-12-01): its old names open General instead.
   const named=(t:SettingsTab):Place=>t==='models'?'replies':t==='sharing'||t==='move'?'general':t==='connections'?'accounts':t;
   const [query,setQuery]=useState('');const search=useRef<HTMLInputElement>(null);
@@ -95,7 +97,7 @@ export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,o
   useEffect(()=>{if(!active||!owner||!live)return;let gone=false;void readRecoveryStatus(client!).then(s=>{if(!gone)setCodeNeeded(!!s&&(!s.current||s.asked));});return()=>{gone=true;};},[active,owner,live,client,tab]);
   const groups:{id:string;name:string;keys:Place[]}[]=live?[
     {id:'application',name:tr('app.application'),keys:['general','account','replies',...ownerOnly(['voice','avatar'])]},
-    {id:'security',name:tr('app.security'),keys:[...ownerOnly(['permissions']),...(user?.role!=='guest'?['verification' as const]:[]),...ownerOnly(['approval-rules']),'keys',...ownerOnly(['ssh-keys'])]},
+    {id:'security',name:tr('app.security'),keys:[...ownerOnly(['permissions']),...(user?.role!=='guest'?['verification' as const]:[]),...ownerOnly(['approval-rules','vault']),'keys',...ownerOnly(['ssh-keys'])]},
     {id:'connections',name:tr('app.connections'),keys:ownerOnly(['accounts','channels','phone','computers',...(client?['mcp' as const]:[]),'memory'])},
     ...(owner&&browserApp?[{id:'apps',name:tr('app.apps'),keys:['browser' as const]}]:[]),
     {id:'workspace',name:tr('app.workspace'),keys:[...ownerOnly(['departments']),...(onOpenApps?['apps' as const]:[]),...(onOpenTool?ownerOnly(['library']):[])]},
@@ -149,6 +151,7 @@ export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,o
       {active_==='memory'&&owner&&<MemorySettings client={client!} pane={pane} onOpenMemory={onOpenMemory}/>}
       {active_==='mcp'&&owner&&<McpSection client={client!} active={active} nav={mcpNav} openId={mcpOpenId} onOpenAgents={onAgents}/>}
       {active_==='backups'&&owner&&<SettingsBackups client={client!} active={active}/>}
+      {active_==='vault'&&owner&&<SettingsVault client={client!} onOpenVault={onOpenVault}/>}
       {active_==='database'&&owner&&<SettingsDatabase client={client!} active={active}/>}
       {active_==='about'&&<>
         <div className="settings-about-head"><span className="settings-about-mark" aria-hidden="true">G</span><div><strong>Girru</strong><small>{tr('app.version')} {info?.version??tr('app.developmentPreview')} · {info?(info.connection==='local'?tr('app.runsOnThisComputer'):tr('app.connectedInstallation')):tr('app.localBrowserPreview')}</small></div></div>
