@@ -36,7 +36,10 @@
  */
 
 import { existsSync, statSync } from 'node:fs';
-import { getEncryptionService } from '../credentials/encryption.js';
+import { getEncryptionService, rowPlace, type ValuePlace } from '../credentials/encryption.js';
+/** QSL-01 Q4b: a task's own contract, and the copy pinned on a run. */
+export const taskContractPlace = (taskId: string) => rowPlace('task_contracts', 'contract', taskId);
+export const runContractPlace = (runId: string) => rowPlace('task_runs', 'contract', runId);
 import { dialect, one, run, sql } from '../repositories/sql-steps.js';
 import { nowText } from '../db/pg/dialect.js';
 import { DrawerInputError, parseDrawerId, drawerId, sameDrawer, type DrawerRef } from '../memory/drawers.js';
@@ -312,17 +315,17 @@ export function contractRunDrawers(contract: TaskContract, effective: readonly D
 // Storage
 // ---------------------------------------------------------------------------
 
-export async function encryptContract(contract: TaskContract) {
-  return getEncryptionService().encrypt(JSON.stringify(contract));
+export async function encryptContract(contract: TaskContract, place: ValuePlace) {
+  return getEncryptionService().encrypt(JSON.stringify(contract), place);
 }
 
-export async function decryptContract(enc: string | null, iv: string | null, tag: string | null): Promise<TaskContract | null> {
+export async function decryptContract(enc: string | null, iv: string | null, tag: string | null, place: ValuePlace): Promise<TaskContract | null> {
   if (!enc || !iv || !tag) return null;
-  return JSON.parse(await getEncryptionService().decrypt(enc, iv, tag)) as TaskContract;
+  return JSON.parse(await getEncryptionService().decrypt(enc, iv, tag, place)) as TaskContract;
 }
 
 export async function storeTaskContract(taskId: string, contract: TaskContract, createdBy: string | null): Promise<void> {
-  const { encrypted, iv, authTag } = await encryptContract(contract);
+  const { encrypted, iv, authTag } = await encryptContract(contract, taskContractPlace(taskId));
   await sql().read((function* () {
     const d = yield* dialect();
     // ON CONFLICT ... DO UPDATE: the same upsert on both drivers (created_at is TEXT).
@@ -337,7 +340,7 @@ export async function storeTaskContract(taskId: string, contract: TaskContract, 
 export async function getTaskContract(taskId: string): Promise<TaskContract | null> {
   const row = await sql().read(one<{ contract_encrypted: string; contract_iv: string; contract_tag: string }>(
     'SELECT contract_encrypted, contract_iv, contract_tag FROM task_contracts WHERE task_id = ?', taskId));
-  return row ? decryptContract(row.contract_encrypted, row.contract_iv, row.contract_tag) : null;
+  return row ? decryptContract(row.contract_encrypted, row.contract_iv, row.contract_tag, taskContractPlace(taskId)) : null;
 }
 
 // ---------------------------------------------------------------------------

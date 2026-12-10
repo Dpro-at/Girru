@@ -8,7 +8,7 @@
  */
 
 import { createPrivateKey, randomBytes, type KeyObject } from 'node:crypto';
-import { getEncryptionService } from '../credentials/encryption.js';
+import { getEncryptionService, rowPlace, type ValuePlace } from '../credentials/encryption.js';
 import { q } from '../repositories/sql-steps.js';
 import { b64url, deviceIdOf, fromB64url, p256PublicKey } from './protocol/encoding.js';
 import { PAIRING_LIFETIME_DAYS, createIdentity, publicKeyText, type Identity, type PairingLifetimeDays } from './protocol/e2e.js';
@@ -79,8 +79,8 @@ export async function getDevice(id: string): Promise<PhoneDevice | undefined> {
   return r ? toDevice(r) : undefined;
 }
 
-async function seal(value: string): Promise<[string, string, string]> {
-  const e = await getEncryptionService().encrypt(value);
+async function seal(value: string, place: ValuePlace): Promise<[string, string, string]> {
+  const e = await getEncryptionService().encrypt(value, place);
   return [e.encrypted, e.iv, e.authTag];
 }
 
@@ -91,8 +91,8 @@ export async function addDevice(input: {
 }): Promise<Buffer> {
   if (deviceIdOf(input.publicKey) !== input.id) throw new PhoneStoreError('wrong_key');
   const notifyKey = randomBytes(32);
-  const [ke, ki, kt] = await seal(b64url(notifyKey));
-  const push = input.push ? await seal(input.push) : [null, null, null];
+  const [ke, ki, kt] = await seal(b64url(notifyKey), rowPlace('phone_devices', 'notify_key', input.id));
+  const push = input.push ? await seal(input.push, rowPlace('phone_devices', 'push', input.id)) : [null, null, null];
   await q.run(
     `INSERT INTO phone_devices (id, owner_id, name, model, public_key, path, lifetime_days, last_counter, notify_counter,
        notify_key_enc, notify_key_iv, notify_key_tag, push_enc, push_iv, push_tag, created_at, last_used_at, revoked_at)
@@ -112,7 +112,7 @@ export async function notifyKeyOf(id: string): Promise<Buffer | null> {
   const r = await q.one<{ notify_key_enc: string | null; notify_key_iv: string | null; notify_key_tag: string | null }>(
     'SELECT notify_key_enc, notify_key_iv, notify_key_tag FROM phone_devices WHERE id = ? AND revoked_at IS NULL', id);
   if (!r?.notify_key_enc || !r.notify_key_iv || !r.notify_key_tag) return null;
-  return fromB64url(await getEncryptionService().decrypt(r.notify_key_enc, r.notify_key_iv, r.notify_key_tag));
+  return fromB64url(await getEncryptionService().decrypt(r.notify_key_enc, r.notify_key_iv, r.notify_key_tag, rowPlace('phone_devices', 'notify_key', id)));
 }
 
 /** The next notice counter for a phone (stored before the notice is sent, so it never repeats). */
@@ -213,7 +213,7 @@ export async function loadIdentity(create = true): Promise<Identity | null> {
     "SELECT device_id, public_key, private_key_enc, private_key_iv, private_key_tag FROM phone_identity WHERE id = 'computer'");
   if (row) {
     let pkcs8: string;
-    try { pkcs8 = await getEncryptionService().decrypt(row.private_key_enc, row.private_key_iv, row.private_key_tag); }
+    try { pkcs8 = await getEncryptionService().decrypt(row.private_key_enc, row.private_key_iv, row.private_key_tag, rowPlace('phone_identity', 'private_key', 'computer')); }
     catch { throw new PhoneStoreError('identity_unavailable'); }
     const privateKey = createPrivateKey({ key: fromB64url(pkcs8), format: 'der', type: 'pkcs8' });
     const publicKey = p256PublicKey(fromB64url(row.public_key));
@@ -222,7 +222,7 @@ export async function loadIdentity(create = true): Promise<Identity | null> {
   }
   if (!create) return null;
   const fresh = createIdentity();
-  const [e, i, t] = await seal(b64url(fresh.privateKey.export({ type: 'pkcs8', format: 'der' })));
+  const [e, i, t] = await seal(b64url(fresh.privateKey.export({ type: 'pkcs8', format: 'der' })), rowPlace('phone_identity', 'private_key', 'computer'));
   await q.run(
     "INSERT INTO phone_identity (id, device_id, public_key, private_key_enc, private_key_iv, private_key_tag, created_at) VALUES ('computer', ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
     fresh.id, publicKeyText(fresh.publicKey), e, i, t, Date.now());

@@ -4,7 +4,7 @@ import {all,one} from '../../repositories/sql-steps.js';
 import {loadStep,strictest} from '../../tools/agent-permissions.js';
 import {loadSnapshotStep,narrowPermissions} from '../scopes/access.js';
 import {selectDrawers,drawerId} from '../drawers.js';
-import {decryptContract,contractRunDrawers,contractPrompt} from '../../services/task-contracts.js';
+import {decryptContract,contractRunDrawers,contractPrompt,taskContractPlace} from '../../services/task-contracts.js';
 import {getOrchestrator} from '../../multi-agent/index.js';
 import {captureStoredTaskScope} from '../../agent/execution/stored-task-scope.js';
 import {storedRunDigest as hash,storedRunModelPolicyHash} from './stored-run-control.js';
@@ -23,7 +23,7 @@ export function createStoredRunDefinitionProducer(input:{runner:StepRunner;captu
   const task=definition.kind==='task'?getOrchestrator().getTask(definition.taskId):null,agentId=definition.kind==='task'?task?.assignedTo:definition.agentId;if(!agentId)fail();
   const taskScope=task?captureStoredTaskScope(task.id,owner.ownerId):null;
   function* capture():Step<any>{const agent=yield* one<any>('SELECT id,name,provider,model,system_prompt,temperature,max_tokens,cron_schedule,cron_enabled FROM agents_config WHERE id=?',agentId!);if(!agent||!['ollama','lmstudio'].includes(agent.provider)||definition.kind==='agent-cron'&&agent.cron_enabled!==1)fail();const contract=(task?yield* one<any>('SELECT contract_encrypted,contract_iv,contract_tag FROM task_contracts WHERE task_id=?',task.id):null)??null;const permissions=[];for(const id of [agentId!,...(taskScope?.delegatedFrom??[])])permissions.push(yield* loadStep(id));const access=yield* loadSnapshotStep(owner.ownerId);return{agent,contract,permissions,access};}
-  const captured=await input.runner.tx(()=>capture()),contract=captured.contract?await decryptContract(captured.contract.contract_encrypted,captured.contract.contract_iv,captured.contract.contract_tag):null;
+  const captured=await input.runner.tx(()=>capture()),contract=captured.contract?await decryptContract(captured.contract.contract_encrypted,captured.contract.contract_iv,captured.contract.contract_tag,taskContractPlace(task!.id)):null;
   const effective=narrowPermissions(strictest(agentId,captured.permissions),captured.access,taskScope?.project??null),allowed=selectDrawers({audience:'owner',task:task?.id}).filter(d=>effective.memoryRead.includes(d.kind)),drawers=(contract?contractRunDrawers(contract,allowed):allowed).map(drawerId).sort();
   if(!drawers.length)fail();const heartbeat=task?null:captureStoredHeartbeatTemplate(captured.agent.name);const prompt=task?storedTaskPrompt(task,contract):heartbeat!.prompt;
   const taskHash=hash(task?{id:task.id,title:task.title,description:task.description,input:task.input,assignedTo:task.assignedTo}: {definition,template:heartbeat!.hash}),observed=hash(captured),expiresAt=Date.now()+8*60*60*1000;

@@ -16,7 +16,7 @@ Built only on Node's own `crypto` (Node 24, OpenSSL 3.5+). No other library.
 | `signatures.ts` | Composite signatures Ed25519 or P-256 + ML-DSA-65 (FIPS 204); both parts must verify |
 | `password.ts` | Argon2id password keys (RFC 9106) with a refused-below minimum |
 | `store-signature.ts` | Signed Store index: `index.sig.json` covers index.json + setups.json, with key id, sequence number and expiry; refuses tampering, rollback, expiry and unsigned-after-signed |
-| `at-rest.ts` | Stored secrets (saved credentials, Settings API keys) as gq1 bound to their place (purpose + id/provider), key derived from ENCRYPTION_KEY. Reading accepts both formats; writing gq1 and the background re-seal (`services/at-rest-reseal.ts`, with a rollback to the older format) only when `GIRRU_AT_REST_GQ1=on` |
+| `at-rest.ts` | Stored secrets (saved credentials, Settings API keys, and the encrypted columns of tool approvals, phones and the phone identity, team results, task contracts, task runs and step results via `rowPlace(table, column, id)`) as gq1 bound to their place (purpose + id/provider), key derived from ENCRYPTION_KEY. Reading accepts both formats; writing gq1 and the background re-seal (`services/at-rest-reseal.ts`, with a rollback to the older format) only when `GIRRU_AT_REST_GQ1=on` |
 | `phone/protocol/e2e.ts` (suite g2) | Computer↔computer sessions with a hybrid key agreement (ECDH P-256 + ML-KEM-768) and a per-peer downgrade lock (`devices/transport.ts`). Opened only when `GIRRU_LINK_G2=on`; always answered. Phones stay on g1. See `packages/relay/PROTOCOL.md` |
 | `file-seal.ts` | Files of any size encrypted in 1 MiB AES-256-GCM chunks (`GQF1`); each chunk is bound to the file's label, its index and the end, so changed, reordered, cut or moved files fail. Used for backups (`services/backups.ts`, recovery code in `services/backup-recovery.ts`) |
 | `signing-key-file.ts` | The owner's offline signing key, encrypted with a passphrase (Argon2id + gq1) |
@@ -32,5 +32,5 @@ Rules every caller follows:
 
 Signing tool for the owner: `scripts/store-signing.ts` (keygen / sign / verify).
 
-Tests: `test/qsl-core.test.mjs`, `test/qsl-store-signature.test.mjs`, `test/qsl-secrets-keychain.test.mjs`, `test/qsl-backup-recovery.test.mjs`, `test/qsl-at-rest.test.mjs`, `test/qsl-link-g2.test.mjs`, including known-answer tests against NIST ACVP
+Tests: `test/qsl-core.test.mjs`, `test/qsl-store-signature.test.mjs`, `test/qsl-secrets-keychain.test.mjs`, `test/qsl-backup-recovery.test.mjs`, `test/qsl-at-rest.test.mjs`, `test/qsl-at-rest-rows.test.mjs`, `test/qsl-link-g2.test.mjs`, including known-answer tests against NIST ACVP
 vectors for ML-KEM-768 and ML-DSA-65 (`test/fixtures/qsl`).

@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { all, run, sql } from '../repositories/sql-steps.js';
-import { getEncryptionService } from '../credentials/encryption.js';
+import { getEncryptionService, rowPlace } from '../credentials/encryption.js';
+/** QSL-01 Q4b: where a team result is stored. */
+export const teamResultPlace = (id: string) => rowPlace('team_delegation_results', 'result', id);
 import type { ToolResult } from '../tools/types.js';
 import { currentChatRun } from './chat-run-context.js';
 
@@ -13,7 +15,7 @@ export async function startTeamResult(scope: { owner: string; session: string; c
 
 export async function finishTeamResult(id: string, result: ToolResult): Promise<void> {
   const status = result.error ? 'failed' : result.details?.status === 'pending_approval' ? 'waiting_approval' : 'answered';
-  const encrypted = await getEncryptionService().encrypt(JSON.stringify(result));
+  const encrypted = await getEncryptionService().encrypt(JSON.stringify(result), teamResultPlace(id));
   await sql().read(run('UPDATE team_delegation_results SET status=?,result_encrypted=?,result_iv=?,result_tag=?,ended_at=? WHERE id=? AND status=?', status, encrypted.encrypted, encrypted.iv, encrypted.authTag, new Date().toISOString(), id, 'started'));
 }
 
@@ -23,7 +25,7 @@ export async function teamResults(owner: string, session: string, coordinator: s
   const results = [];
   for (const row of rows) {
     const result = row.result_encrypted && row.result_iv && row.result_tag
-      ? JSON.parse(await getEncryptionService().decrypt(row.result_encrypted, row.result_iv, row.result_tag)) as ToolResult : null;
+      ? JSON.parse(await getEncryptionService().decrypt(row.result_encrypted, row.result_iv, row.result_tag, teamResultPlace(row.id))) as ToolResult : null;
     results.push({ id: row.id, agentId: row.agent_id, model: row.model, status: row.status, result });
   }
   return results;

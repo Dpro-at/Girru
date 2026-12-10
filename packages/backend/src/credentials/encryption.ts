@@ -16,6 +16,12 @@ export const GQ1_MARKER = 'gq1';
 export interface ValuePlace { purpose: string; context: string[] }
 /** A saved credential's value, bound to its id. */
 export const credentialPlace = (id: string): ValuePlace => ({ purpose: 'credentials.value', context: [id] });
+/**
+ * QSL-01 Q4b: the place of an encrypted column in one row, e.g. rowPlace('tool_approvals', 'params', id).
+ * A record copied to another row, column or table no longer opens.
+ */
+export const rowPlace = (table: string, column: string, ...ids: Array<string | number>): ValuePlace =>
+  ({ purpose: `row.${table.replace(/_/g, '-')}.${column.replace(/_/g, '-')}`, context: ids.map(String) });
 export const isGq1Stored = (iv: string, authTag: string) => iv === GQ1_MARKER && authTag === GQ1_MARKER;
 
 const ALGORITHM = 'aes-256-gcm';

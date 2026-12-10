@@ -23,7 +23,8 @@ export type {DeciderKind} from './argv-gate.js';
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { all, dialect, one, run, sql, type Step } from '../repositories/sql-steps.js';
 import { isParam, nowPlusText, nowText, offset } from '../db/pg/dialect.js';
-import { getEncryptionService } from '../credentials/encryption.js';
+import { getEncryptionService, isGq1Stored, rowPlace } from '../credentials/encryption.js';
+const paramsPlace = (id: string) => rowPlace('tool_approvals', 'params', id);
 import { isSecretKey } from '../credentials/secret-mask.js';
 import type { Tool, ToolResult, ToolExecutionContext } from './types.js';
 import { CHANNEL_SEND_TOOLS, createChannelToolPolicy, type ChannelToolPolicy } from './channel-policy.js';
@@ -377,8 +378,8 @@ export async function requestApproval(
     };
   }
 
-  const { encrypted, iv, authTag } = await getEncryptionService().encrypt(JSON.stringify(params ?? {}));
   const id = randomUUID();
+  const { encrypted, iv, authTag } = await getEncryptionService().encrypt(JSON.stringify(params ?? {}), paramsPlace(id));
   const salt = randomBytes(16).toString('hex');
   const runScope = runScopeOf(context);
   const hash = paramsHash(salt, hashedPayload(params ?? {}, runScope));
@@ -453,7 +454,7 @@ export async function getApprovalDetail(id: string): Promise<ApprovalDetail | nu
   let params: unknown = null;
   let maskedFields: string[] = [];
   try {
-    const raw = JSON.parse(await getEncryptionService().decrypt(row.params_encrypted, row.params_iv, row.params_tag));
+    const raw = JSON.parse(await getEncryptionService().decrypt(row.params_encrypted, row.params_iv, row.params_tag, paramsPlace(row.id)));
     params = maskApprovalParams(row.tool_name, raw, maskedFields);
   } catch {
     params = null;
@@ -483,9 +484,10 @@ export async function readBoundReviewerParams(id:string,expectedParamsHash:strin
   const row=await sql().read(one('SELECT * FROM tool_approvals WHERE id=?',id));
   if(!row||row.status!=='pending'||row.params_hash!==expectedParamsHash||quorumRequestHash(row)!==expectedRequestHash)return null;
   // Bound both work and output; an oversized request must never be silently truncated for review.
-  if(typeof row.params_encrypted!=='string'||row.params_encrypted.length>2097152||row.params_encrypted.length%2!==0||!/^[a-f0-9]+$/i.test(row.params_encrypted)||typeof row.params_iv!=='string'||!/^[a-f0-9]{32}$/i.test(row.params_iv)||typeof row.params_tag!=='string'||!/^[a-f0-9]{32}$/i.test(row.params_tag))return null;
+  const gq1=isGq1Stored(row.params_iv,row.params_tag);
+  if(typeof row.params_encrypted!=='string'||row.params_encrypted.length>2097152||(gq1?!/^gq1\.[A-Za-z0-9._-]+$/.test(row.params_encrypted):(row.params_encrypted.length%2!==0||!/^[a-f0-9]+$/i.test(row.params_encrypted)||typeof row.params_iv!=='string'||!/^[a-f0-9]{32}$/i.test(row.params_iv)||typeof row.params_tag!=='string'||!/^[a-f0-9]{32}$/i.test(row.params_tag))))return null;
   try{
-    const plain=await getEncryptionService().decrypt(row.params_encrypted,row.params_iv,row.params_tag);
+    const plain=await getEncryptionService().decrypt(row.params_encrypted,row.params_iv,row.params_tag,paramsPlace(row.id));
     if(plain.length>1048576)return null;
     const raw=JSON.parse(plain),scope=parseRunScope(row.run_scope);
     if(scope==='invalid'||!row.params_salt||!sameHash(paramsHash(row.params_salt,hashedPayload(raw,scope)),row.params_hash))return null;
@@ -548,13 +550,13 @@ export async function editApprovalRequest(id: string, ownerId: string, expectedH
   if (!sameHash(row.params_hash, expectedHash)) throw new ApprovalStateError('paramsHash does not match the stored parameters; open the full view and change it again', 409);
   const scope = parseRunScope(row.run_scope);
   let params: Record<string, any>;
-  try { params = JSON.parse(await getEncryptionService().decrypt(row.params_encrypted, row.params_iv, row.params_tag)); }
+  try { params = JSON.parse(await getEncryptionService().decrypt(row.params_encrypted, row.params_iv, row.params_tag, paramsPlace(id))); }
   catch { throw new ApprovalStateError('Stored parameters could not be read', 409); }
   if (scope === 'invalid' || !row.params_salt || !sameHash(paramsHash(row.params_salt, hashedPayload(params, scope)), row.params_hash)
     || !params || typeof params !== 'object' || Array.isArray(params) || typeof params[rule.param] !== 'string') throw new ApprovalStateError('Stored parameters changed after the request', 409);
   if (params[rule.param] === text) return { detail: (await getApprovalDetail(id))!, changed: false };
   const next = { ...params, [rule.param]: text };
-  const { encrypted, iv, authTag } = await getEncryptionService().encrypt(JSON.stringify(next));
+  const { encrypted, iv, authTag } = await getEncryptionService().encrypt(JSON.stringify(next), paramsPlace(id));
   const salt = randomBytes(16).toString('hex');
   const hash = paramsHash(salt, hashedPayload(next, scope));
   const { preview, truncated } = previewParams(row.tool_name, next);
@@ -612,7 +614,7 @@ export async function approveAndRun(id: string, ownerId: string, expectedHash: u
   let params: Record<string, any>;
   const runScope = parseRunScope(row.run_scope);
   try {
-    const plain = await getEncryptionService().decrypt(row.params_encrypted, row.params_iv, row.params_tag);
+    const plain = await getEncryptionService().decrypt(row.params_encrypted, row.params_iv, row.params_tag, paramsPlace(row.id));
     params = JSON.parse(plain);
     if (runScope === 'invalid' || !row.params_salt || !sameHash(paramsHash(row.params_salt, hashedPayload(params, runScope)), row.params_hash)) {
       await finish('failed', null, 'Stored parameters changed after the request');

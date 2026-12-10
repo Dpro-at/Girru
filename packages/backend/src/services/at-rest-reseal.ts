@@ -1,8 +1,14 @@
 /**
  * QSL-01 Q4: move stored secrets between the older AES-GCM format and gq1.
  *
- * Covered: saved credentials (credentials table) and the Settings API keys
- * (app_settings and the legacy settings row "agent_settings").
+ * Covered: saved credentials (credentials table), the Settings API keys
+ * (app_settings and the legacy settings row "agent_settings"), and (Q4b) the
+ * encrypted columns of tool approvals, phones and this computer's phone
+ * identity, team results, task contracts, task runs and their step results.
+ *
+ * Task runs that are not finished, and the contract of a task with such a run,
+ * are skipped: a stored run keeps a fingerprint of those exact records and
+ * would be refused if they changed under it. They are moved at a later start.
  *
  * Read old, write new, one row at a time in a transaction: a value is replaced
  * only after the new record opens back to the same text. A value that does not
@@ -12,17 +18,35 @@
  * Runs at start in the background only when GIRRU_AT_REST_GQ1=on; off by default.
  */
 import { all, one, run, sql } from '../repositories/sql-steps.js';
-import { credentialPlace, GQ1_MARKER, getEncryptionService, isGq1Stored } from '../credentials/encryption.js';
+import { credentialPlace, GQ1_MARKER, getEncryptionService, isGq1Stored, rowPlace, type ValuePlace } from '../credentials/encryption.js';
 import { decrypt as decryptSetting, encrypt as encryptSetting, isEncrypted as isSettingEncrypted, isLegacyEncrypted, settingsKeyPlace } from '../settings/encryption.js';
 import { openAtRest, sealAtRest } from '../security/qsl/at-rest.js';
 
 export type ResealTarget = 'gq1' | 'legacy';
-export interface ResealReport { credentials: { changed: number; kept: number; failed: number }; settings: { changed: number; kept: number; failed: number } }
+export interface ResealCount { changed: number; kept: number; failed: number }
+export interface ResealReport { credentials: ResealCount; settings: ResealCount; rows: ResealCount & { skipped: number } }
+
+/** Q4b: one encrypted column (value, iv, tag) and how to name its place from the row. */
+interface Column { table: string; key: string[]; value: string; iv: string; tag: string; place: (row: Record<string, unknown>) => ValuePlace; skip?: string }
+const ACTIVE_RUN = "status IN ('queued', 'running', 'waiting_approval')";
+const COLUMNS: Column[] = [
+  { table: 'tool_approvals', key: ['id'], value: 'params_encrypted', iv: 'params_iv', tag: 'params_tag', place: (r) => rowPlace('tool_approvals', 'params', String(r.id)) },
+  { table: 'phone_devices', key: ['id'], value: 'notify_key_enc', iv: 'notify_key_iv', tag: 'notify_key_tag', place: (r) => rowPlace('phone_devices', 'notify_key', String(r.id)) },
+  { table: 'phone_devices', key: ['id'], value: 'push_enc', iv: 'push_iv', tag: 'push_tag', place: (r) => rowPlace('phone_devices', 'push', String(r.id)) },
+  { table: 'phone_identity', key: ['id'], value: 'private_key_enc', iv: 'private_key_iv', tag: 'private_key_tag', place: (r) => rowPlace('phone_identity', 'private_key', String(r.id)) },
+  { table: 'team_delegation_results', key: ['id'], value: 'result_encrypted', iv: 'result_iv', tag: 'result_tag', place: (r) => rowPlace('team_delegation_results', 'result', String(r.id)) },
+  { table: 'task_contracts', key: ['task_id'], value: 'contract_encrypted', iv: 'contract_iv', tag: 'contract_tag', place: (r) => rowPlace('task_contracts', 'contract', String(r.task_id)),
+    skip: `EXISTS (SELECT 1 FROM task_runs r WHERE r.task_id = task_contracts.task_id AND r.${ACTIVE_RUN})` },
+  { table: 'task_runs', key: ['id'], value: 'input_encrypted', iv: 'input_iv', tag: 'input_tag', place: (r) => rowPlace('task_runs', 'input', String(r.id)), skip: ACTIVE_RUN },
+  { table: 'task_runs', key: ['id'], value: 'contract_encrypted', iv: 'contract_iv', tag: 'contract_tag', place: (r) => rowPlace('task_runs', 'contract', String(r.id)), skip: ACTIVE_RUN },
+  { table: 'task_run_steps', key: ['run_id', 'step_index'], value: 'result_encrypted', iv: 'result_iv', tag: 'result_tag', place: (r) => rowPlace('task_run_steps', 'result', String(r.run_id), Number(r.step_index)),
+    skip: `EXISTS (SELECT 1 FROM task_runs r WHERE r.id = task_run_steps.run_id AND r.${ACTIVE_RUN})` },
+];
 
 const PROVIDERS = ['claude', 'openai'] as const;
 
 export async function resealAtRest(to: ResealTarget): Promise<ResealReport> {
-  const report: ResealReport = { credentials: { changed: 0, kept: 0, failed: 0 }, settings: { changed: 0, kept: 0, failed: 0 } };
+  const report: ResealReport = { credentials: { changed: 0, kept: 0, failed: 0 }, settings: { changed: 0, kept: 0, failed: 0 }, rows: { changed: 0, kept: 0, failed: 0, skipped: 0 } };
   const enc = getEncryptionService();
   const db = sql();
 
@@ -83,6 +107,39 @@ export async function resealAtRest(to: ResealTarget): Promise<ResealReport> {
       if (changed.changes !== 1) report.settings.changed = 0; // changed meanwhile: nothing written, try again next start
     }
   }
+
+  // Q4b: the other encrypted columns, row by row, same rules as credentials.
+  for (const c of COLUMNS) {
+    const keys = c.key.join(', ');
+    let rows: Array<Record<string, any>> = [];
+    try {
+      rows = await db.read(all(`SELECT ${keys}, ${c.value} AS v, ${c.iv} AS i, ${c.tag} AS t${c.skip ? `, CASE WHEN ${c.skip} THEN 1 ELSE 0 END AS busy` : ''} FROM ${c.table} WHERE ${c.value} IS NOT NULL`));
+    } catch { continue; } // table not there in this database
+    for (const r of rows) {
+      if (!r.v || !r.i || !r.t) continue;
+      const isNew = isGq1Stored(r.i, r.t);
+      if ((to === 'gq1') === isNew) { report.rows.kept++; continue; }
+      if (Number(r.busy) === 1) { report.rows.skipped++; continue; }
+      try {
+        const place = c.place(r);
+        const plain = await enc.decrypt(r.v, r.i, r.t, place);
+        let next: { encrypted: string; iv: string; authTag: string };
+        if (to === 'gq1') {
+          next = { encrypted: sealAtRest(plain, place.purpose, place.context), iv: GQ1_MARKER, authTag: GQ1_MARKER };
+          if (openAtRest(next.encrypted, place.purpose, place.context) !== plain) throw new Error('read-back');
+        } else {
+          next = await enc.encrypt(plain);
+          if ((await enc.decrypt(next.encrypted, next.iv, next.authTag)) !== plain) throw new Error('read-back');
+        }
+        const where = c.key.map((k) => `${k} = ?`).join(' AND ');
+        const changed = await db.tx(function* () {
+          return yield* run(`UPDATE ${c.table} SET ${c.value} = ?, ${c.iv} = ?, ${c.tag} = ? WHERE ${where} AND ${c.value} = ? AND ${c.iv} = ? AND ${c.tag} = ?${c.skip ? ` AND NOT (${c.skip})` : ''}`,
+            next.encrypted, next.iv, next.authTag, ...c.key.map((k) => r[k]), r.v, r.i, r.t);
+        });
+        if (changed.changes === 1) report.rows.changed++; else report.rows.kept++;
+      } catch { report.rows.failed++; }
+    }
+  }
   return report;
 }
 
@@ -91,7 +148,7 @@ export function startAtRestReseal(): void {
   if (process.env.GIRRU_AT_REST_GQ1 !== 'on') return;
   setTimeout(() => {
     resealAtRest('gq1').then(
-      (r) => console.log(`[Secrets] gq1 re-seal: credentials ${r.credentials.changed} changed, ${r.credentials.failed} not readable (kept); settings keys ${r.settings.changed} changed, ${r.settings.failed} not readable (kept)`),
+      (r) => console.log(`[Secrets] gq1 re-seal: credentials ${r.credentials.changed} changed, ${r.credentials.failed} not readable (kept); settings keys ${r.settings.changed} changed, ${r.settings.failed} not readable (kept); other records ${r.rows.changed} changed, ${r.rows.skipped} in use (later), ${r.rows.failed} not readable (kept)`),
       () => console.warn('[Secrets] gq1 re-seal did not finish; stored values are unchanged'),
     );
   }, 2000).unref();
