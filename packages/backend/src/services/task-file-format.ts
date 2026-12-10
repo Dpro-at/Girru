@@ -51,7 +51,7 @@ export interface TaskBlock {
  * the version the block was written from (version stamp). Kept outside
  * TaskBlock, so the stored copy of a task is the same with or without it.
  */
-export interface ReadTask { task: TaskBlock; start: number; end: number; line: number; problem: string | null; id?: string | null; v?: number | null; idAt?: { start: number; end: number } | null }
+export interface ReadTask { task: TaskBlock; start: number; end: number; line: number; problem: string | null; id?: string | null; v?: number | null; idAt?: { start: number; end: number } | null; /** A field line was written without its dash: write the task back in the format. */ loose?: boolean }
 export interface Stamp { id: string; v: number }
 const HIDDEN = /^<!--\s*girru:id=([A-Za-z0-9_-]{1,64})(?:\s+v=(\d{1,9}))?\s*-->$/;
 export const stampLine = (s: Stamp) => `<!-- girru:id=${s.id} v=${s.v} -->`;
@@ -136,7 +136,10 @@ export function readTasks(text: string): ReadFile {
       part = p ?? null;
       continue;
     }
-    const item = l.match(/^\s*[-*]\s+(.*)$/);
+    // M44 live finding: agents write "State: in progress" without the dash; the task was then never linked
+    // (no card, no clock). A known field line is read either way, and the next sync writes it back with the dash.
+    const bare = part === null && !/^\s*[-*]\s/.test(l) ? l.trim().match(/^([A-Za-z ]+?)\s*:\s*(.*)$/) : null;
+    const item = l.match(/^\s*[-*]\s+(.*)$/) ?? (bare && FIELDS[bare[1].trim().toLowerCase()] ? (c.loose = true, ['', l.trim()] as RegExpMatchArray) : null);
     if (!item) { flag(n, 'this line is not in the task format'); continue; }
     if (part === 'brief') {
       const v = oneLine(item[1], MAX_BRIEF_ITEM);
@@ -238,7 +241,8 @@ export const sameTask = (a: TaskBlock, b: TaskBlock) => JSON.stringify(a) === JS
  * than LOG_DRIFT_MS away from it. Lines Girru already knew are never touched.
  */
 export const LOG_DRIFT_MS = 10 * 60_000;
-const GUESS = /^\s*(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}))?(?:\s*(?:UTC|Z))?\s*(\((?:approx\.?|approximately|ca\.?)\)|~)?\s*[·|-]\s*/i;
+// Any note in brackets after the date (\"(approx.)\", \"(time unknown)\") marks the time as not known.
+const GUESS = /^\s*(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}))?(?:\s*(?:UTC|Z))?\s*(\([^)]{0,80}\)|~)?\s*[·|-]\s*/i;
 export function clockLog(log: readonly string[], known: readonly string[], written: Date): string[] {
   const seen = new Set(known);
   const stamp = written.toISOString().slice(0, 16).replace('T', ' ');

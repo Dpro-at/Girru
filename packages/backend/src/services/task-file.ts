@@ -256,9 +256,10 @@ export function syncTasks(projectId: string): Promise<SyncResult> {
       }
       const task = { ...t.task };
       // M44: a new Log line gets the real time the file was written (agents guess it).
-      const knownLog = link ? (parse(link.block)?.log ?? []) : [];
+      // A task Girru sees for the first time keeps its Log as written: nothing tells which of its lines are new.
+      const knownLog = link ? (parse(link.block)?.log ?? []) : task.log;
       const clocked = clockLog(task.log, knownLog, written);
-      if (clocked.some((l, i) => l !== task.log[i])) { task.log = clocked; text = withTask(text, task); rewrite = true; }
+      if (clocked.some((l, i) => l !== task.log[i]) || t.loose) { task.log = clocked; text = withTask(text, task); rewrite = true; }
       if (!link) {
         // A new task: find its department and agent, make its card.
         let dept = findDept(depts, task.department);
