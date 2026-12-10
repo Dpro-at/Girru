@@ -102,6 +102,8 @@ export class ChatRun {
   status: RunStatus = 'running';
   answer = '';
   readonly startedAt: number;
+  /** M44: when this reply last started or finished a tool step (the lead reads it to tell working from stuck). */
+  lastStepAt: number;
   endedAt?: number;
   readonly emitter = new EventEmitter();
   /** Fires 'close' on the fake response: the turn's own abort path stops model calls and tools. */
@@ -114,6 +116,7 @@ export class ChatRun {
 
   constructor(readonly id: string, readonly userId: string, readonly sessionId: string, now: number, clock: () => number = Date.now) {
     this.startedAt = now;
+    this.lastStepAt = now;
     this.clock = clock;
     this.emitter.setMaxListeners(50);
     this.raw = new FakeRaw((frame) => this.push(frame));
@@ -242,6 +245,7 @@ export class ChatRun {
   }
 
   private addTools(type: 'tool_start' | 'tool_result', frame: RunFrame) {
+    this.lastStepAt = this.clock();
     const step = Number.isSafeInteger(frame.step) ? (frame.step as number) : 0;
     type ToolsPart = Extract<TurnPart, { kind: 'tools' }>;
     let part = [...this.parts].reverse().find((p): p is ToolsPart => p.kind === 'tools' && p.step === step);
