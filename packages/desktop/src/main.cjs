@@ -222,10 +222,11 @@ async function startLocal() {
     const memoryCatalogPermission=nativeControl.kind==='new-app-owned-control'?nativeControlAuthority.catalogPermission():null;
     const memoryOwnerFactory=nativeControl.kind==='new-app-owned-control'?require('./memory-native-owner-runtime.cjs').createMemoryNativeOwnerRuntime({dialog,protector:electron.safeStorage,getWindow:()=>mainWindow,platform:process.platform,catalogPermission:memoryCatalogPermission,catalogDirectory:memoryCatalogPermission.catalogDirectory,catalogWitnessDirectory:memoryCatalogPermission.catalogWitnessDirectory,forbiddenRoots:[...new Set([dataDir(),...discovered.map(entry=>entry.dir).filter(value=>typeof value==='string'&&path.isAbsolute(value)),path.join(settingsDir(),'device-custody'),path.join(settingsDir(),'secrets-custody'),path.join(settingsDir(),'browser'),appRuntimesDir()])]}):undefined;
     const controlLaunchId=require('node:crypto').randomBytes(32).toString('base64url');
-    // QSL-01 Q3: root secrets sealed with the keychain. Off until the recovery code exists (Q5), unless
-    // GIRRU_SECRETS_KEYCHAIN=on; once a keychain key exists it stays in use, or the sealed secrets could not be opened.
+    // QSL-01 Q3: root secrets sealed with the keychain: on for a new profile (Mohamed, 2026-12-10), with
+    // GIRRU_SECRETS_KEYCHAIN=on, or when this profile's secrets are already sealed.
+    // Existing profiles keep secrets.env. No keychain (Linux basic_text): the backend keeps secrets.env and says so.
     const secretsCustody=require('./secrets-key-custody.cjs').createSecretsKeyCustody({root:path.join(settingsDir(),'secrets-custody'),safeStorage:electron.safeStorage});
-    const secretsInKeychain=process.env.GIRRU_SECRETS_KEYCHAIN==='on'||secretsCustody.exists();
+    const secretsInKeychain=require('./secrets-key-custody.cjs').keychainForProfile({env:process.env,dataDir:dataDir()});
     runtime = createLocalRuntime({
       deviceCustody:deviceBroker,
       secretsKey:secretsInKeychain?()=>secretsCustody.getKey({create:true}):undefined,

@@ -140,3 +140,69 @@ test('switch off on the answering side: a g2 hello is still answered, but no loc
     assert.match(toA[1], /^g1\.hs2\./, 'an older-suite hello still works while the owner has not turned g2 on');
   } finally { right.stop(); }
 });
+
+// Mohamed, 2026-12-10: g2 on from the start for new profiles; older g1 computers keep working.
+const defaultsFile = () => join(dir, '.data', 'profile-defaults.json');
+const relayTo = (box) => ({ key: 'relay', path: 'relay', send: (_p, env) => { box.push(env); return true; } });
+/** A computer on an older Girru: it never opens g2 and, as that code did, answers anything it cannot read with its own g1 hello. */
+function olderComputer(identity, peer) {
+  const t = transport(identity, peer);
+  t.opensG2 = () => false;
+  const frame = t.frame.bind(t);
+  t.frame = async (f, route) => { if (typeof f.env === 'string' && f.env.startsWith('g2.')) { await t.connectOn(f.from, route); return; } return frame(f, route); };
+  return t;
+}
+const pairOrdered = (lower) => { for (;;) { const a = createIdentity(), b = createIdentity(); if ((a.id < b.id) === lower) return [a, b]; } };
+
+test('new profile: g2 without any switch; GIRRU_LINK_G2=off keeps g1', async () => {
+  const { writeFileSync, mkdirSync } = await import('node:fs');
+  mkdirSync(join(dir, '.data'), { recursive: true });
+  writeFileSync(defaultsFile(), JSON.stringify({ v: 1, linkG2: true }));
+  const a = createIdentity(), b = createIdentity(), toB = [];
+  let left = transport(a, b);
+  try { await left.connectOn(b.id, relayTo(toB)); assert.match(toB.shift(), /^g2\.hs1\./); } finally { left.stop(); }
+  process.env.GIRRU_LINK_G2 = 'off';
+  left = transport(a, b);
+  try { await left.connectOn(b.id, relayTo(toB)); assert.match(toB.shift(), /^g1\.hs1\./); } finally { delete process.env.GIRRU_LINK_G2; left.stop(); rmSync(defaultsFile()); }
+});
+
+for (const lower of [true, false]) test(`g2 ↔ older g1 computer (${lower ? 'lower' : 'higher'} id opens): a g1 session, no lock; g2 again later`, async () => {
+  process.env.GIRRU_LINK_G2 = 'on';
+  const [a, b] = pairOrdered(lower), toA = [], toB = [];
+  const left = transport(a, b), right = olderComputer(b, a);
+  try {
+    await left.connectOn(b.id, relayTo(toB));
+    assert.match(toB[0], /^g2\.hs1\./);
+    await right.frame({ t: 'msg', from: a.id, env: toB.shift() }, relayTo(toA));
+    const hello = toA.shift(); assert.match(hello, /^g1\.hs1\./, 'the older computer answers with its own g1 hello');
+    await left.frame({ t: 'msg', from: b.id, env: hello }, relayTo(toB));
+    const reply = toB.shift(); assert.match(reply, /^g1\.hs2\./);
+    await right.frame({ t: 'msg', from: a.id, env: reply }, relayTo(toA));
+    const ls = left.sessions.get('relay|' + b.id), rs = right.sessions.get('relay|' + a.id);
+    assert.ok(ls && rs); assert.equal(ls.id, rs.id); assert.notEqual(ls.suite, 'g2');
+    assert.equal(E.open(rs, E.seal(ls, 'to the older computer')).toString(), 'to the older computer');
+    assert.ok(!left.g2Peers.has(b.id), 'never spoke g2: no downgrade lock');
+    // The next hello to it is g1 for a while, then g2 is tried again.
+    await left.connectOn(b.id, relayTo(toB), true); assert.match(toB.shift(), /^g1\.hs1\./);
+    left.g1Only.set(b.id, Date.now() - 1); left.handshakes.clear(); left.probes.clear();
+    await left.connectOn(b.id, relayTo(toB), true); assert.match(toB.shift(), /^g2\.hs1\./);
+  } finally { delete process.env.GIRRU_LINK_G2; left.stop(); right.stop(); }
+});
+
+test('a g2 hello that is never answered: after three tries g1 is opened; a peer that spoke g2 never falls back', async () => {
+  process.env.GIRRU_LINK_G2 = 'on';
+  const a = createIdentity(), b = createIdentity(), c = createIdentity(), toB = [];
+  const left = transport(a, b);
+  const expire = (peer) => { left.handshakes.get('relay|' + peer).at -= 10_000; };
+  try {
+    for (let i = 0; i < 3; i++) { await left.connectOn(b.id, relayTo(toB)); assert.match(toB.shift(), /^g2\.hs1\./); expire(b.id); }
+    await left.connectOn(b.id, relayTo(toB)); assert.match(toB.shift(), /^g1\.hs1\./, 'older peer that ignores g2');
+    // The downgrade lock stays per peer: a peer that has spoken g2 keeps getting g2, and its g1 hello is refused.
+    const other = transport(a, c);
+    try {
+      other.g2Peers.add(c.id);
+      for (let i = 0; i < 4; i++) { await other.connectOn(c.id, relayTo(toB)); assert.match(toB.shift(), /^g2\.hs1\./); other.handshakes.get('relay|' + c.id).at -= 10_000; }
+      await assert.rejects(other.frame({ t: 'msg', from: c.id, env: E.startHandshake(c, a.id).env }, relayTo(toB)), /computer_downgrade_refused/);
+    } finally { other.stop(); }
+  } finally { delete process.env.GIRRU_LINK_G2; left.stop(); }
+});

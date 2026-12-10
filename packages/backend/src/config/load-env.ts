@@ -24,6 +24,7 @@ import { checkIsolatedTree } from './isolated-tree.js';
 import { existsSync } from 'node:fs';
 import { dataRoot, mainDatabasePath } from './data-root.js';
 import { applyPendingRestore, RESTORE_MARKER } from '../services/backups.js';
+import { isNewProfile, recordNewProfileDefaults } from './profile-defaults.js';
 
 if (process.env[ISOLATED_ENV] === '1') {
   // src/config (or dist/config) -> packages/backend -> packages -> repo root.
@@ -57,8 +58,11 @@ if (existsSync(path.join(dataRoot(), RESTORE_MARKER))) {
   }
 }
 
+// QSL-01: a profile starting for the first time gets the newer protections on from the start.
+const newProfile = isNewProfile(dataRoot(), mainDatabasePath());
 try {
   const report = bootstrapSecrets({ irk });
+  if (newProfile) recordNewProfileDefaults(dataRoot());
   if (process.env.GIRRU_SECRETS_CUSTODY === 'desktop' && report.custody === 'file') console.warn('[Secrets] secrets.env is not protected by the keychain on this computer.');
 } catch (err) {
   if (err instanceof SecretsBootstrapError) {

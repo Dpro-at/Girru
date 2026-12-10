@@ -48,3 +48,15 @@ test('a loosened folder or a linked key file is refused', async () => {
   fs.linkSync(path.join(root, 'secrets-key.bin'), path.join(path.dirname(root), 'extra-link'));
   await assert.rejects(c.getKey(), /secrets_custody_file_refused/);
 });
+
+test('keychain from the start only for a new profile; existing profiles keep secrets.env (Mohamed, 2026-12-10)', () => {
+  const { keychainForProfile } = require('../src/secrets-key-custody.cjs');
+  const p = (...files) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'girru-profile-')); for (const f of files) fs.writeFileSync(path.join(d, f), ''); return d; };
+  assert.equal(keychainForProfile({ env: {}, dataDir: p() }), true, 'new profile');
+  assert.equal(keychainForProfile({ env: {}, dataDir: path.join(p(), 'not-made-yet') }), true, 'folder not made yet');
+  assert.equal(keychainForProfile({ env: {}, dataDir: p('secrets.env') }), false, 'existing profile is not moved');
+  assert.equal(keychainForProfile({ env: {}, dataDir: p('agent-player.db') }), false);
+  assert.equal(keychainForProfile({ env: { GIRRU_SECRETS_KEYCHAIN: 'off' }, dataDir: p('secrets.sealed') }), true, 'sealed secrets need the key');
+  assert.equal(keychainForProfile({ env: { GIRRU_SECRETS_KEYCHAIN: 'on' }, dataDir: p('secrets.env') }), true);
+  assert.equal(keychainForProfile({ env: { GIRRU_SECRETS_KEYCHAIN: 'off' }, dataDir: p() }), false);
+});

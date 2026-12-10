@@ -1,7 +1,7 @@
 # QSL — shared crypto layer (internal)
 
-Status: in use for the signed Store index, keychain-sealed secrets (off by
-default), encrypted backups with a recovery code and gq1 secrets at rest (off
+Status: in use for the signed Store index, keychain-sealed secrets (on from the
+start for new desktop profiles), encrypted backups with a recovery code and gq1 secrets at rest (off
 by default). Device links and the
 remaining stored secrets move onto it later, one at a time, with migrations.
 
@@ -17,7 +17,7 @@ Built only on Node's own `crypto` (Node 24, OpenSSL 3.5+). No other library.
 | `password.ts` | Argon2id password keys (RFC 9106) with a refused-below minimum |
 | `store-signature.ts` | Signed Store index: `index.sig.json` covers index.json + setups.json, with key id, sequence number and expiry; refuses tampering, rollback, expiry and unsigned-after-signed |
 | `at-rest.ts` | Stored secrets (saved credentials, Settings API keys, and the encrypted columns of tool approvals, phones and the phone identity, team results, task contracts, task runs and step results via `rowPlace(table, column, id)`) as gq1 bound to their place (purpose + id/provider), key derived from ENCRYPTION_KEY. Reading accepts both formats; writing gq1 and the background re-seal (`services/at-rest-reseal.ts`, with a rollback to the older format) only when `GIRRU_AT_REST_GQ1=on` |
-| `phone/protocol/e2e.ts` (suite g2) | Computer↔computer sessions with a hybrid key agreement (ECDH P-256 + ML-KEM-768) and a per-peer downgrade lock (`devices/transport.ts`). Opened only when `GIRRU_LINK_G2=on`; always answered. Phones stay on g1. See `packages/relay/PROTOCOL.md` |
+| `phone/protocol/e2e.ts` (suite g2) | Computer↔computer sessions with a hybrid key agreement (ECDH P-256 + ML-KEM-768) and a per-peer downgrade lock (`devices/transport.ts`). Opened by profiles made with g2 on (`config/profile-defaults.ts`, new profiles) or with `GIRRU_LINK_G2=on`; `=off` keeps g1; always answered; a peer that never spoke g2 gets g1 for a while. Phones stay on g1. See `packages/relay/PROTOCOL.md` |
 | `file-seal.ts` | Files of any size encrypted in 1 MiB AES-256-GCM chunks (`GQF1`); each chunk is bound to the file's label, its index and the end, so changed, reordered, cut or moved files fail. Used for backups (`services/backups.ts`, recovery code in `services/backup-recovery.ts`) |
 | `signing-key-file.ts` | The owner's offline signing key, encrypted with a passphrase (Argon2id + gq1) |
 | `trust-roots.ts` | Public keys pinned in Girru; empty = Store signatures not checked yet |

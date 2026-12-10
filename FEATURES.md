@@ -311,7 +311,8 @@ Girru's memory is the centre of the system. You explain something once, and ever
 | **Risky tools gated** | Tools that run commands or control the computer are off unless you allow them, and ask for approval. | ✅ Built |
 | **Sandbox** | Commands can run inside a container. | ✅ Built |
 | **Memory encryption** | Optionally encrypt all memory on disk and keep a log of every read. | 🧭 Planned |
-| **System keychain** | Keep Girru's secrets in the operating system's keychain. | 🧭 Planned |
+| **System keychain** | Girru's secrets stay locked in the operating system's keychain (macOS Keychain, Windows, Linux keyring), on from the start for new profiles. Not released yet. | ✅ Built |
+| **Quantum-safe computer links** | Links between your own computers add a post-quantum key agreement, on from the start for new profiles; older computers still connect. Not released yet. | ✅ Built |
 
 ## 💾 Backups, settings and updates
 

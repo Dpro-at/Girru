@@ -157,6 +157,8 @@ Girru implements multiple security layers:
 
 3. **Sensitive data**
    - Credentials encrypted at rest (AES-256-GCM). Their keys (`ENCRYPTION_KEY`, `MASTER_ENCRYPTION_KEY`) travel inside each backup sealed with the backup key, so the recovery code brings them back; if you copy the data folder by hand instead, keep `secrets.env` with it: data encrypted with a lost key cannot be read again
+   - In the desktop app, a new profile keeps its root secrets (`ENCRYPTION_KEY` and the others) sealed with the operating system's keychain: macOS Keychain, Windows (DPAPI, bound to your Windows user) or a Linux keyring (libsecret or KWallet); no plain `secrets.env` is written. Profiles made before this keep `secrets.env` until you move them (`GIRRU_SECRETS_KEYCHAIN=on`). On Linux without a keyring (`basic_text`) the keychain is refused and Girru keeps `secrets.env`, and says so in its log. Runs from source keep `secrets.env`
+   - Links between your own computers in a new profile use a hybrid key agreement (ECDH P-256 + ML-KEM-768); computers on an older Girru still connect with the older suite, and a computer that has spoken the new suite is never accepted with the older one again
    - User data isolated per user ID
    - Audit logs track all access
 

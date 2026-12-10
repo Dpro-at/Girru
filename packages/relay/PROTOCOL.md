@@ -424,9 +424,18 @@ replace a live session or move it to another path.
 
 Suite g2 adds a post-quantum key agreement to the same handshake, so traffic
 recorded today stays closed even to a later quantum computer, as long as either
-part holds. Computers open g2 sessions to each other only when the owner turns
-it on (`GIRRU_LINK_G2=on`); they always answer a g2 hello. Phones speak g1 for
-now. Identity signatures stay ECDSA P-256.
+part holds. A computer whose Girru profile was made with g2 on (new profiles,
+recorded in `profile-defaults.json`) opens g2 sessions to other computers;
+older profiles open g1 until the owner turns g2 on (`GIRRU_LINK_G2=on`), and
+`GIRRU_LINK_G2=off` keeps g1. Every computer always answers a g2 hello. Phones
+speak g1 for now. Identity signatures stay ECDSA P-256.
+
+**Older computers.** A computer on an older Girru cannot read a g2 hello; it
+answers with its own g1 hello, or not at all. When a g1 hello arrives while a
+g2 hello to the same peer is still waiting, or three g2 hellos in a row go
+unanswered, the newer computer speaks g1 to that peer for ten minutes and then
+tries g2 again. This only happens for a peer that has never spoken g2: the
+downgrade lock below always wins.
 
 ```
 g2.hs1.<payload>.<signature>

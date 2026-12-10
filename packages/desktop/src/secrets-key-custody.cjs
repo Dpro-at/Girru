@@ -67,4 +67,19 @@ function createSecretsKeyCustody({ root, safeStorage, platform = process.platfor
   };
 }
 
-module.exports = { createSecretsKeyCustody };
+/**
+ * Whether this start seals the root secrets with the keychain (Mohamed, 2026-12-10):
+ * - a profile whose secrets are already sealed always uses it (they cannot be opened otherwise);
+ * - GIRRU_SECRETS_KEYCHAIN=on turns it on, =off keeps a new profile on the plain file;
+ * - a profile that has never started (no secrets file and no database) gets it from the start;
+ * - an existing profile with secrets.env keeps it until the owner moves it, even when another
+ *   profile of the same user already made a keychain key.
+ */
+function keychainForProfile({ env = process.env, dataDir }) {
+  const has = (f) => fs.existsSync(path.join(dataDir, f));
+  if (has('secrets.sealed') || env.GIRRU_SECRETS_KEYCHAIN === 'on') return true;
+  if (env.GIRRU_SECRETS_KEYCHAIN === 'off') return false;
+  return !has('secrets.env') && !has('agent-player.db');
+}
+
+module.exports = { createSecretsKeyCustody, keychainForProfile };
