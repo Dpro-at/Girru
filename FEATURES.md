@@ -318,6 +318,7 @@ Girru's memory is the centre of the system. You explain something once, and ever
 | Feature | What it does | Status |
 |---|---|---|
 | **Daily backups** | A backup every night and before every update, with restore and a warning if one failed. | ✅ Built |
+| **Recovery code** | Backups are encrypted. A recovery code, shown once and never kept by Girru, opens them on a new computer: bring a copied backup from a folder and restore it with the code. Agents can only ask you to make one. Not released yet. | ✅ Built |
 | **Move your settings** | Export your settings to a file and import them on another computer. | ✅ Built |
 | **Searchable settings** | One Settings window for the app, security, connections and workspace, with search. | ✅ Built |
 | **Notifications** | In-app notices, and a desktop notice when long work ends while Girru is in the background. | ✅ Built |

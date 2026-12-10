@@ -152,7 +152,7 @@ Girru implements multiple security layers:
 
 2. **Regular backups**
    - Girru's own backups encrypt every file with the workspace's backup key (AES-256-GCM, in chunks bound to their place in the backup); the root secrets file `secrets.env` is never copied into a backup
-   - Make a recovery code and keep it somewhere safe, away from the computer: it is the only way to open your backups on a new computer. It is shown once and never stored; making a new one replaces the old one for later backups
+   - Make a recovery code and keep it somewhere safe, away from the computer: it is the only way to open your backups on a new computer. It is shown once and never stored; making a new one replaces the old one for later backups. On a new computer, Settings › Backups › ⋯ › Bring a backup from another computer copies a backup from a folder you choose (the folder is not changed), and the code restores it. After five wrong codes Girru waits 15 minutes, and longer after that. Agents can see only whether a code exists; they never see the code
    - Test restore process regularly
 
 3. **Sensitive data**
