@@ -420,6 +420,43 @@ The answering side answers each hs1 text once: a copy sent again (by the relay
 or anyone on the path) within its time window is ignored, so it can never
 replace a live session or move it to another path.
 
+### Suite g2: hybrid with ML-KEM-768 (computer ↔ computer)
+
+Suite g2 adds a post-quantum key agreement to the same handshake, so traffic
+recorded today stays closed even to a later quantum computer, as long as either
+part holds. Computers open g2 sessions to each other only when the owner turns
+it on (`GIRRU_LINK_G2=on`); they always answer a g2 hello. Phones speak g1 for
+now. Identity signatures stay ECDSA P-256.
+
+```
+g2.hs1.<payload>.<signature>
+payload   = base64url(JSON {suite:"g2", from, to, eph, kem, ts, nonce})
+signature = ECDSA-P256-SHA256 over "girru/v1/g2-hs1\n" + payload
+kem       = base64url(fresh ML-KEM-768 public key, 1184 bytes)
+
+g2.hs2.<payload>.<signature>
+payload   = base64url(JSON {suite:"g2", from, to, eph, kemct, ts, h1})
+signature = ECDSA-P256-SHA256 over "girru/v1/g2-hs2\n" + payload
+kemct     = base64url(ML-KEM-768 ciphertext to `kem`, 1088 bytes)
+```
+
+```
+shared = ECDH(eph keys) || ML-KEM-768 shared secret
+okm    = HKDF-SHA-256(shared, salt = transcript, info = "girru/v2/session", 64 bytes)
+```
+
+The transcript, key split and session id are as in g1. Messages are
+`g2.msg.<header>.<body>` with the same nonces and checks; a g1 session never
+opens a g2 message and the other way round.
+
+**Downgrade lock.** Once a peer has finished a g2 handshake with a computer
+that has g2 turned on, that computer stores the peer's id and refuses any later
+g1 hello from it. A g1 answer to a g2 hello is refused too. The suite name is
+inside every signed payload, so a g2 hello relabelled g1 fails its signature.
+
+The relay sees the same shape as for g1 (`suite.kind.base64url.base64url`) and
+needs no change.
+
 ## Envelope
 
 Every message after the handshake is one envelope:
@@ -884,6 +921,8 @@ to give commands to the agents on your computer.
 
 ### Not in v1
 
+- Group membership and recovery documents signed with both ML-DSA-65 and
+  P-256 (planned, QSL-01 Q6b).
 - Message content is not padded, so sizes are visible to the relay.
 - Post-compromise recovery inside one session: a new session is made at each
   reconnect and path change, but there is no ratchet inside a session.

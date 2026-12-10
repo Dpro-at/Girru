@@ -22,8 +22,29 @@ import {
   type KeyObject,
 } from 'node:crypto';
 import { ID_PATTERN, b64url, deviceIdOf, fromB64url, p256PublicKey, relayHelloBytes } from './encoding.js';
+import * as nodeCrypto from 'node:crypto';
+
+// ML-KEM-768 from Node's own crypto (Node 24 / OpenSSL 3.5+); typed loosely because the
+// bundled type definitions may not list it yet. Self-contained so the relay keeps the same file.
+const pq = nodeCrypto as unknown as {
+  generateKeyPairSync(type: 'ml-kem-768'): { publicKey: KeyObject; privateKey: KeyObject };
+  encapsulate(key: KeyObject): { sharedKey: Uint8Array; ciphertext: Uint8Array };
+  decapsulate(key: KeyObject, ciphertext: Uint8Array): Uint8Array;
+};
+const mlKemPublicRaw = (key: KeyObject) => Buffer.from((key.export as unknown as (o: { format: 'raw-public' }) => Buffer)({ format: 'raw-public' }));
+const mlKemPublicFromRaw = (raw: Buffer) => nodeCrypto.createPublicKey({ key: raw, format: 'raw-public', asymmetricKeyType: 'ml-kem-768' } as unknown as nodeCrypto.PublicKeyInput);
 
 export const SUITE = 'g1';
+/**
+ * Suite g2 (QSL-01 Q6, computer↔computer first): the g1 handshake plus an ML-KEM-768
+ * encapsulation. Session secret = HKDF(ECDH P-256 ‖ ML-KEM shared secret, transcript),
+ * so recorded traffic stays closed even to a later quantum computer, as long as either
+ * part holds. The suite is in every signed payload and in the transcript. Identity
+ * signatures stay P-256. Messages are `g2.msg.…` with the same counter nonces.
+ */
+export const SUITE_G2 = 'g2';
+export type Suite = typeof SUITE | typeof SUITE_G2;
+const MLKEM_PUB = 1184, MLKEM_CT = 1088;
 /** Accepted clock difference for handshakes and commands. */
 export const DEFAULT_WINDOW_MS = 2 * 60 * 1000;
 
@@ -41,6 +62,8 @@ export interface Session {
   recvKey: Buffer;
   sendSeq: number;
   recvSeq: number;
+  /** g1 when absent. */
+  suite?: Suite;
 }
 
 export interface PendingHandshake {
@@ -48,6 +71,9 @@ export interface PendingHandshake {
   peerId: string;
   ephemeral: KeyObject;
   hello: string;
+  suite?: Suite;
+  /** g2: the ML-KEM-768 private key of this handshake. */
+  kem?: KeyObject;
 }
 
 export interface SignedCommand {
@@ -120,9 +146,9 @@ function checkSigned(context: string, payload: string, sig: string, key: KeyObje
   if (!ok) throw new ProtocolError('bad_signature');
 }
 
-function splitEnvelope(env: string, kind: string): [string, string] {
+function splitEnvelope(env: string, kind: string, suite: Suite = SUITE): [string, string] {
   const parts = typeof env === 'string' ? env.split('.') : [];
-  if (parts.length !== 4 || parts[0] !== SUITE || parts[1] !== kind) throw new ProtocolError('bad_format');
+  if (parts.length !== 4 || parts[0] !== suite || parts[1] !== kind) throw new ProtocolError('bad_format');
   return [parts[2], parts[3]];
 }
 
@@ -144,8 +170,8 @@ function newEphemeral(): { privateKey: KeyObject; text: string } {
   return { privateKey, text: publicKeyText(publicKey) };
 }
 
-function deriveSession(selfId: string, peerId: string, initiator: boolean, shared: Buffer, transcript: Buffer): Session {
-  const okm = Buffer.from(hkdfSync('sha256', shared, transcript, 'girru/v1/session', 64));
+function deriveSession(selfId: string, peerId: string, initiator: boolean, shared: Buffer, transcript: Buffer, suite: Suite = SUITE): Session {
+  const okm = Buffer.from(hkdfSync('sha256', shared, transcript, suite === SUITE ? 'girru/v1/session' : 'girru/v2/session', 64));
   const i2r = okm.subarray(0, 32);
   const r2i = okm.subarray(32, 64);
   return {
@@ -156,6 +182,7 @@ function deriveSession(selfId: string, peerId: string, initiator: boolean, share
     recvKey: Buffer.from(initiator ? r2i : i2r),
     sendSeq: 0,
     recvSeq: 0,
+    ...(suite === SUITE ? {} : { suite }),
   };
 }
 
@@ -205,6 +232,66 @@ export function finishHandshake(pending: PendingHandshake, peer: KeyObject, env:
   return deriveSession(pending.self.id, pending.peerId, true, shared, transcriptOf(pending.hello, payload));
 }
 
+// ---------- session handshake, suite g2 (hybrid ECDH + ML-KEM-768) ----------
+
+/** g2 step 1: like g1, plus a fresh ML-KEM-768 public key. */
+export function startHandshakeG2(self: Identity, peerId: string, now = Date.now()): { env: string; pending: PendingHandshake } {
+  if (!ID_PATTERN.test(peerId)) throw new ProtocolError('bad_format');
+  const eph = newEphemeral();
+  const kem = pq.generateKeyPairSync('ml-kem-768');
+  const payload = b64url(Buffer.from(JSON.stringify({
+    suite: SUITE_G2, from: self.id, to: peerId, eph: eph.text, kem: b64url(mlKemPublicRaw(kem.publicKey)), ts: now, nonce: b64url(randomBytes(16)),
+  })));
+  const env = `${SUITE_G2}.hs1.${payload}.${signedPart('g2-hs1', payload, self.privateKey)}`;
+  return { env, pending: { self, peerId, ephemeral: eph.privateKey, hello: env, suite: SUITE_G2, kem: kem.privateKey } };
+}
+
+/** g2 step 2: checks the hello, encapsulates to its ML-KEM key and returns the reply and the session. */
+export function answerHandshakeG2(self: Identity, peer: KeyObject, env: string, now = Date.now(), windowMs = DEFAULT_WINDOW_MS) {
+  const [payload, sig] = splitEnvelope(env, 'hs1', SUITE_G2);
+  checkSigned('g2-hs1', payload, sig, peer);
+  const hello = readJson(payload);
+  const peerId = deviceIdOf(peer);
+  if (hello.suite !== SUITE_G2 || hello.from !== peerId || hello.to !== self.id || typeof hello.eph !== 'string' || typeof hello.kem !== 'string') throw new ProtocolError('bad_format');
+  checkTime(hello.ts, now, windowMs);
+  const peerEph = peerKey(hello.eph);
+  const kemPub = fromB64url(hello.kem);
+  if (kemPub.length !== MLKEM_PUB) throw new ProtocolError('bad_format');
+  let encapsulated: { sharedKey: Buffer; ciphertext: Buffer };
+  try { const r = pq.encapsulate(mlKemPublicFromRaw(kemPub)); encapsulated = { sharedKey: Buffer.from(r.sharedKey), ciphertext: Buffer.from(r.ciphertext) }; }
+  catch { throw new ProtocolError('bad_format'); }
+  const eph = newEphemeral();
+  const reply = b64url(Buffer.from(JSON.stringify({
+    suite: SUITE_G2, from: self.id, to: peerId, eph: eph.text, kemct: b64url(encapsulated.ciphertext), ts: now, h1: b64url(createHash('sha256').update(env).digest()),
+  })));
+  const ecdh = diffieHellman({ privateKey: eph.privateKey, publicKey: peerEph });
+  const shared = Buffer.concat([ecdh, encapsulated.sharedKey]);
+  const session = deriveSession(self.id, peerId, false, shared, transcriptOf(env, reply), SUITE_G2);
+  shared.fill(0); encapsulated.sharedKey.fill(0);
+  return { env: `${SUITE_G2}.hs2.${reply}.${signedPart('g2-hs2', reply, self.privateKey)}`, session };
+}
+
+/** g2 step 3: checks the reply, decapsulates and derives the same session. */
+export function finishHandshakeG2(pending: PendingHandshake, peer: KeyObject, env: string, now = Date.now(), windowMs = DEFAULT_WINDOW_MS): Session {
+  if (pending.suite !== SUITE_G2 || !pending.kem) throw new ProtocolError('bad_format');
+  const [payload, sig] = splitEnvelope(env, 'hs2', SUITE_G2);
+  checkSigned('g2-hs2', payload, sig, peer);
+  const reply = readJson(payload);
+  if (deviceIdOf(peer) !== pending.peerId) throw new ProtocolError('wrong_key');
+  if (reply.suite !== SUITE_G2 || reply.from !== pending.peerId || reply.to !== pending.self.id || typeof reply.eph !== 'string' || typeof reply.kemct !== 'string') throw new ProtocolError('bad_format');
+  if (reply.h1 !== b64url(createHash('sha256').update(pending.hello).digest())) throw new ProtocolError('bad_format');
+  checkTime(reply.ts, now, windowMs);
+  const ct = fromB64url(reply.kemct);
+  if (ct.length !== MLKEM_CT) throw new ProtocolError('bad_format');
+  let ssM: Buffer;
+  try { ssM = Buffer.from(pq.decapsulate(pending.kem, ct)); } catch { throw new ProtocolError('bad_format'); }
+  const ecdh = diffieHellman({ privateKey: pending.ephemeral, publicKey: peerKey(reply.eph) });
+  const shared = Buffer.concat([ecdh, ssM]);
+  const session = deriveSession(pending.self.id, pending.peerId, true, shared, transcriptOf(pending.hello, payload), SUITE_G2);
+  shared.fill(0); ssM.fill(0);
+  return session;
+}
+
 // ---------- envelope (g1.msg) ----------
 
 function nonceFor(seq: number): Buffer {
@@ -222,12 +309,12 @@ export function seal(session: Session, plaintext: Uint8Array | string): string {
   cipher.setAAD(Buffer.from(header));
   const data = typeof plaintext === 'string' ? Buffer.from(plaintext, 'utf8') : Buffer.from(plaintext);
   const body = Buffer.concat([cipher.update(data), cipher.final(), cipher.getAuthTag()]);
-  return `${SUITE}.msg.${header}.${b64url(body)}`;
+  return `${session.suite ?? SUITE}.msg.${header}.${b64url(body)}`;
 }
 
 /** Decrypts one message; refuses tampering, other sessions and any sequence number not above the last one. */
 export function open(session: Session, env: string): Buffer {
-  const [header, bodyText] = splitEnvelope(env, 'msg');
+  const [header, bodyText] = splitEnvelope(env, 'msg', session.suite ?? SUITE);
   const h = readJson(header);
   if (h.sid !== session.id || h.from !== session.peerId || h.to !== session.selfId) throw new ProtocolError('wrong_session');
   if (typeof h.seq !== 'number' || !Number.isSafeInteger(h.seq) || h.seq < 1) throw new ProtocolError('bad_format');
