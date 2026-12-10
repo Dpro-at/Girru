@@ -667,6 +667,19 @@ export async function continueOpenPlan(userId: string, role: string, conversatio
 
 /** HEARTBEAT-01 (b): card runs started by themselves, by their chat id: the chat whose Auto made the card (woken when the run is done). */
 const cardRunOrigin = new Map<string, { origin: string; cardId: string; title: string }>();
+/**
+ * M44 live finding: the lead agent runs a board card itself (like the owner's Run button), from the owner's own Auto
+ * chat, optionally with another agent doing it. When the run is done, that chat wakes like for a card started by itself.
+ */
+export async function runCardFromChat(ownerId: string, originId: string, cardId: string, agentId?: string): Promise<{ ok: true; conversationId: string } | { ok: false; reason: string }> {
+  const card = await q.one<{ board_id: string; title: string }>('SELECT c.board_id, c.title FROM board_cards c JOIN boards b ON b.id = c.board_id WHERE c.id = ? AND b.owner_id = ? AND c.archived = 0', cardId, ownerId);
+  if (!card) return { ok: false, reason: 'no such card on the owner\'s boards' };
+  if ([...cardRunOrigin.values()].some((v) => v.cardId === cardId)) return { ok: false, reason: 'this card is already running' };
+  const out = await continueCard(ownerId, 'owner', card.board_id, cardId, agentId).catch((e) => ({ code: 500, body: { code: e instanceof Error ? e.message : 'failed' } } as const));
+  if (out.code >= 300 || !('conversationId' in out) || !out.conversationId) return { ok: false, reason: String((out.body as { code?: string })?.code ?? out.code) };
+  cardRunOrigin.set(out.conversationId, { origin: originId, cardId, title: card.title });
+  return { ok: true, conversationId: out.conversationId };
+}
 /** At most this many cards run by themselves at once (all boards). */
 export const CARD_AUTOSTART_MAX = 3;
 /**

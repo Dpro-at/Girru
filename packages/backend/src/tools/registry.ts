@@ -31,7 +31,7 @@ import { hasSecretRef, resolveSecretRefs, scrubSecretValues, vaultToolResult } f
 const KEEPS_TEXT = /^(?:memory_|board_|task_|handoff_|session_|rule_suggest$|plan_steps$|ask_choice$|create_reminder$)/;
 
 /** Self-only tools need no grant; an extension or MCP tool can never claim it. */
-const SELF_ONLY_TOOLS = new Set(['plan_steps', 'ask_choice', 'session_start', 'session_list', 'session_read', 'session_message', 'session_stop', 'board_suggest_card', 'computer_offer', 'project_propose', 'rule_suggest', 'handoff_save', 'handoff_read', 'guide_read', 'run_note', 'meeting_attendance', 'avatar_design']);
+const SELF_ONLY_TOOLS = new Set(['plan_steps', 'ask_choice', 'session_start', 'session_list', 'session_read', 'session_message', 'session_stop', 'board_suggest_card', 'board_card_run', 'computer_offer', 'project_propose', 'rule_suggest', 'handoff_save', 'handoff_read', 'guide_read', 'run_note', 'meeting_attendance', 'avatar_design']);
 const isSelfOnly = (tool: Tool) => tool.selfOnly === true && SELF_ONLY_TOOLS.has(tool.name) && !tool.extensionId && !(tool as { mcp?: unknown }).mcp && !tool.execClass;
 /**
  * CORE-MEM-HANDOFF: the agent's own handoff note also lives in board task runs

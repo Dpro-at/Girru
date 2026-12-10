@@ -184,6 +184,28 @@ export const boardSuggestCardTool: Tool = {
  * or is taken off (role "none"). Outside Auto it changes nothing (the owner does it on the card's page). Continue and the
  * automatic start run the agent that does the card, never its checker.
  */
+/** M44 live finding: the agent can run a card like the owner's Run button (owner's own Auto chat only, same checks). */
+export const boardCardRunTool: Tool = {
+  name: 'board_card_run',
+  description: 'Run one board card now, like the owner pressing Run on it: its agent (or the agent you name) works on it in its own chat, and this chat continues when it is done. Only in the owner\'s own chat in Auto. Use it instead of asking the owner to start a card.',
+  selfOnly: true,
+  input_schema: { type: 'object', properties: { card_id: { type: 'string' }, agent: { type: 'string', description: 'Optional: the team agent name that does the card instead of its own agent' } }, required: ['card_id'] },
+  async execute(params, context): Promise<ToolResult> {
+    const auto = await autoOwnerTurn(context);
+    if (!auto) return fail('Not run: only in the owner\'s own chat in Auto. Ask the owner to press Run on the card.');
+    if (typeof params?.card_id !== 'string' || !params.card_id) return fail('Not run: card_id is required.');
+    let agentId: string | undefined;
+    if (typeof params.agent === 'string' && params.agent.trim()) {
+      agentId = (await agentIds([params.agent]))[0];
+      if (!agentId) return fail(`Not run: no team agent named "${params.agent}".`);
+    }
+    const { runCardFromChat } = await import('../../api/routes/chat-conversations.js');
+    const out = await runCardFromChat(auto.ownerId, auto.conversationId, params.card_id, agentId);
+    if (!out.ok) return fail(`Not run: ${out.reason}.`);
+    return { content: [{ type: 'text', text: `Card ${params.card_id} is running${params.agent ? ` with ${params.agent}` : ''}. This chat continues by itself when it is done; check its result then (team_results / board), do not report it done before.` }], details: { cardId: params.card_id, conversationId: out.conversationId } };
+  },
+};
+
 export const boardCardPeopleTool: Tool = {
   name: 'board_card_people',
   description: 'In Auto: set the role of a team agent on a board card — does (works on it; a card run starts with this agent), checks (reviews it), tests, or none (taken off the card). Use it to change who translates or reviews. Outside Auto this changes nothing: ask the owner.',
