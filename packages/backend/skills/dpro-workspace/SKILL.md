@@ -114,6 +114,14 @@ Use these MCP tools through the owner's authenticated local session.
 - Restoring replaces the owner's data, so only the owner does it, in Settings › Backups (Girru backs up first, so a restore can be undone). Deleting a backup and changing the folder are done there too.
 - Places (where encrypted copies go: SFTP, WebDAV, S3, a drive or NAS, a cloud drive): `places` lists them with their folder and whether one syncs, never a sign-in. Only when the owner asks for that exact folder, `set_place_folder` (id, folder, confirmed: true) changes where an SFTP, S3 or WebDAV place keeps backups: on SFTP a full path such as `/srv/backups`, or a folder inside the user's home; on S3 the folder in the bucket; on WebDAV the address on the same server. A drive or NAS folder on this computer is changed only by the owner in the app. Girru checks the new folder first; copies already sent stay in the old one. The sync place keeps its folder (turn Sync off first), and Dropbox, Google Drive and OneDrive keep their own app folder. Adding or removing a place is the owner's, in Settings › Backups.
 
+### The recovery code
+
+- Backups are locked. They open on this computer, and on a new computer only with the owner's recovery code: 24 letters and numbers in 6 groups of 4, made and shown once in Settings › Backups. Girru never keeps it, and no tool ever sees it.
+- `recovery_status` says whether a code is made, when, and whether it opens the newest backups. `ask_recovery_code` asks the owner to make one: Girru opens the sheet in Settings › Backups on the owner's screen, and the owner saves the code there.
+- Remind the owner once when there is no code (or it no longer opens the newest backups) and they back up, add a place, or talk about a new or lost computer. Ask before you call `ask_recovery_code`.
+- Never ask the owner to type, paste or read the code to you, and never put it in a chat, a note or a file. If they paste it anyway, tell them to make a new one.
+- On a new computer the owner copies the "Girru Backups" folder over (a drive, a shared folder), then in Settings › Backups chooses ⋯ › Bring a backup from another computer, selects the backup and enters the code. A new code does not open older backups. Five wrong codes make Girru wait 15 minutes, and longer after that. Without the code a backup cannot be opened by anyone.
+
 ### Backups and sync
 
 - The owner can turn on Sync for one backup place outside this computer (SFTP, WebDAV, S3, a cloud drive or a NAS). Then their computers share the same Girru data through it: agents, projects, memory and chats. Project folders never travel; local models, folder access, the terminal and running work stay per computer.

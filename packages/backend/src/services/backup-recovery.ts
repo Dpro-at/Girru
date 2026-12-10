@@ -57,6 +57,7 @@ async function wrapKeyFor(code: string, kdf: string) {
 /** A new recovery code for the current backup key; replaces the previous one. Returns the code (show it once). */
 export async function createRecoveryCode(now: Date = new Date()): Promise<{ code: string; createdAt: string }> {
   const bek = currentBackupKey();
+  clearRecoveryAsk();
   const raw = Array.from({ length: GROUPS * GROUP }, () => ALPHABET[randomInt(ALPHABET.length)]).join('');
   const kdf = encodePasswordKeyParams(newPasswordKeyParams());
   const wk = await wrapKeyFor(raw, kdf);
@@ -82,12 +83,58 @@ export function parseRecoveryWrap(w: unknown): RecoveryWrap | null {
 }
 
 /** Whether a recovery code exists and still opens the current backup key. */
-export function recoveryStatus(): { hasCode: boolean; createdAt: string | null; current: boolean } {
+export function recoveryStatus(now: number = Date.now()): { hasCode: boolean; createdAt: string | null; current: boolean; waitUntil: string | null; asked: boolean } {
   const w = readRecoveryWrap();
   let kid: string | null = null;
   try { kid = currentBackupKey().kid; } catch { /* no key yet */ }
-  return { hasCode: !!w, createdAt: w?.createdAt ?? null, current: !!w && w.bekKid === kid };
+  const wait = recoveryWaitUntil(now);
+  return { hasCode: !!w, createdAt: w?.createdAt ?? null, current: !!w && w.bekKid === kid, waitUntil: wait ? new Date(wait).toISOString() : null, asked: askedAt !== null && now - askedAt < ASK_MS };
 }
+
+// --- RC3 (decision D2): a limit on wrong codes, kept across restarts -------------------------
+/** Wrong-code count and the time the next try is allowed (data folder; never in a backup). */
+export const TRIES_FILE = 'recovery-tries.json';
+export const FREE_TRIES = 5;
+export const FIRST_WAIT_MS = 15 * 60 * 1000;
+interface Tries { wrong: number; until: number | null }
+const triesFile = () => path.join(dataRoot(), TRIES_FILE);
+function readTries(): Tries {
+  try {
+    const t = JSON.parse(fs.readFileSync(triesFile(), 'utf8')) as Partial<Tries>;
+    const wrong = Number.isSafeInteger(t.wrong) && t.wrong! >= 0 ? t.wrong! : 0;
+    const until = Number.isSafeInteger(t.until) ? t.until! : null;
+    return { wrong, until };
+  } catch { return { wrong: 0, until: null }; }
+}
+function writeTries(t: Tries): void {
+  const file = triesFile();
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(t), { mode: 0o600 });
+  fs.renameSync(tmp, file);
+}
+/** When the next try is allowed (ms), or null when a try is allowed now. */
+export function recoveryWaitUntil(now: number = Date.now()): number | null {
+  const t = readTries();
+  return t.until !== null && t.until > now ? t.until : null;
+}
+/**
+ * Records one try. The first FREE_TRIES wrong codes cost nothing; the fifth starts a 15-minute
+ * wait and each further wrong code doubles it (at most one day). A right code clears the count.
+ */
+export function noteRecoveryTry(ok: boolean, now: number = Date.now()): void {
+  if (ok) { writeTries({ wrong: 0, until: null }); return; }
+  const wrong = readTries().wrong + 1;
+  const until = wrong >= FREE_TRIES ? now + Math.min(FIRST_WAIT_MS * 2 ** (wrong - FREE_TRIES), 24 * 60 * 60 * 1000) : null;
+  writeTries({ wrong, until });
+}
+
+// --- an agent asks the owner to make a code (MCP); the agent never sees the code -------------
+const ASK_MS = 10 * 60 * 1000;
+let askedAt: number | null = null;
+/** Settings › Backups opens the code sheet when it sees this (within ten minutes). */
+export function askOwnerForRecoveryCode(now: number = Date.now()): void { askedAt = now; }
+export function clearRecoveryAsk(): void { askedAt = null; }
 
 /** The backup key a wrap holds, opened with the owner's recovery code. */
 export async function openWithRecoveryCode(wrap: RecoveryWrap, codeInput: unknown): Promise<FileSealKey> {

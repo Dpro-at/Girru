@@ -139,3 +139,27 @@ test('cloud connect: start/poll/cancel pass the gate, and no token or URL is eve
  assert.deepEqual(od.config,{account:'me@onedrive.test'});
  assert.ok(!JSON.stringify(od).includes('LEAK')&&!JSON.stringify(od).includes('cred_o'));
 });
+test('recovery code (QSL-01 Q5, RC1–RC5): the page’s own requests pass both gates; an agent’s ask and bad bodies do not',()=>{
+ const {RecoveryRow,MakeCodeSheet,RestoreWithCodeSheet}=require('../src/BackupRecovery.tsx');
+ for(const [m,p,b] of [['GET','/api/backups/recovery-code'],['POST','/api/backups/recovery-code'],['POST',`/api/backups/${id}/restore-with-code`,{code:'abcd-efgh'}],['POST','/api/backups/bring/find',{folder:'/Volumes/USB/Girru Backups'}],['POST','/api/backups/bring',{folder:'/Volumes/USB/Girru Backups',id}]]){
+  assert.ok(allowedBackups(m,p,b),`${m} ${p}`);assert.ok(allowed(m,p,b),`bridge ${m} ${p}`);assert.ok(allowedRequest(m,p,b),`client ${m} ${p}`);
+ }
+ for(const [m,p,b] of [['POST','/api/backups/recovery-code/ask'],['POST','/api/backups/recovery-code',{code:'x'}],['DELETE','/api/backups/recovery-code'],['POST',`/api/backups/${id}/restore-with-code`],['POST',`/api/backups/${id}/restore-with-code`,{code:''}],['POST',`/api/backups/${id}/restore-with-code`,{code:'x'.repeat(101)}],['POST',`/api/backups/${id}/restore-with-code`,{code:'x',extra:1}],['POST','/api/backups/bring/find',{}],['POST','/api/backups/bring',{folder:'/x',id:'../x'}],['GET','/api/backups/bring/find']]){
+  assert.equal(allowed(m,p,b),false,`${m} ${p}`);assert.equal(allowedRequest(m,p,b),false,`client ${m} ${p}`);
+ }
+ // Only what the page shows passes back.
+ const code='ABCD-EFGH-JKMN-PQRS-TVWX-YZ01';
+ assert.deepEqual(backupsResponse('/api/backups/recovery-code',200,{code,createdAt:'2026-12-10T09:00:00.000Z',wrapped:'secret'}),{code,createdAt:'2026-12-10T09:00:00.000Z'});
+ assert.deepEqual(backupsResponse('/api/backups/recovery-code',200,{code:'not a code'}).code,'');
+ assert.deepEqual(backupsResponse('/api/backups/recovery-code',200,{hasCode:true,createdAt:'2026-12-10T09:00:00.000Z',current:true,waitUntil:null,asked:false,bekKid:'bek-x'}),{hasCode:true,createdAt:'2026-12-10T09:00:00.000Z',current:true,waitUntil:null,asked:false});
+ assert.deepEqual(backupsResponse('/api/backups/bring/find',200,{folder:'/v',backups:[{id,kind:'daily',at:'2026-10-29T01:00:00.000Z',madeOn:'Mac Studio',usable:true,dir:'/secret'},{id:'../x'}]}),{folder:'/v',backups:[{id,kind:'daily',at:'2026-10-29T01:00:00.000Z',madeOn:'Mac Studio',usable:true}]});
+ const one=backupsResponse('/api/backups/bring',200,{backup:{id,kind:'daily',at:'2026-10-29T01:00:00.000Z',checked:true,size:1,parts:{},keepUntil:null,madeOn:'Mac Studio',needsCode:true,sealed:true}}).backup;
+ assert.equal(one.madeOn,'Mac Studio');assert.equal(one.needsCode,true);assert.equal(one.sealed,true);
+ assert.deepEqual(backupsResponse(`/api/backups/${id}/restore-with-code`,200,{restarting:true,undoId:'20261029-184000-before-restore'}),{restarting:true,undoId:'20261029-184000-before-restore'});
+ // The row: made / not made; the sheets draw their words without a code before one is made.
+ const made=renderToStaticMarkup(React.createElement(RecoveryRow,{status:{hasCode:true,createdAt:'2026-12-10T09:00:00.000Z',current:true,waitUntil:null,asked:false},onMake(){},onLost(){}}));
+ assert.match(made,/Recovery code/);assert.match(made,/You need it to bring your backups to a new computer/);assert.match(made,/Make a new code…/);assert.match(made,/Lost your code\?/);
+ const none=renderToStaticMarkup(React.createElement(RecoveryRow,{status:{hasCode:false,createdAt:null,current:false,waitUntil:null,asked:false},onMake(){},onLost(){}}));
+ assert.match(none,/Not made yet/);assert.match(none,/class="primary"[^>]*>Make a code…/);
+ assert.ok(typeof MakeCodeSheet==='function'&&typeof RestoreWithCodeSheet==='function');
+});

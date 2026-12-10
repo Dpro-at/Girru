@@ -5,7 +5,7 @@
 // Run: node --import tsx --test test/qsl-backup-recovery.test.mjs
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync, statSync, cpSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -87,14 +87,17 @@ test('a sealed file opens only whole, in order, in its own place, with its key',
 
 let code; let backupId;
 test('the recovery code: made once on this computer, never stored, and copied into each backup as a wrap', async () => {
-  assert.deepEqual(await ok(call('GET', '/api/backups/recovery-code')), { hasCode: false, createdAt: null, current: false });
+  assert.deepEqual(await ok(call('GET', '/api/backups/recovery-code')), { hasCode: false, createdAt: null, current: false, waitUntil: null, asked: false });
+  // An agent asks the owner to make one: the sheet opens on the owner's screen; the agent gets no code.
+  assert.deepEqual(await ok(call('POST', '/api/backups/recovery-code/ask')), { asked: true });
+  assert.equal((await ok(call('GET', '/api/backups/recovery-code'))).asked, true);
   const r = await call('POST', '/api/backups/recovery-code');
   assert.equal(r.statusCode, 200, r.body);
   assert.equal(r.headers['cache-control'], 'no-store');
   code = r.json().code;
   assert.match(code, /^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){5}$/);
   const s = await ok(call('GET', '/api/backups/recovery-code'));
-  assert.equal(s.hasCode, true); assert.equal(s.current, true);
+  assert.equal(s.hasCode, true); assert.equal(s.current, true); assert.equal(s.asked, false, 'making the code answers the ask');
   assert.equal(statSync(join(data, R.RECOVERY_FILE)).mode & 0o777, 0o600);
   assert.deepEqual(contains(data, code.replace(/-/g, '')), [], 'the code is stored nowhere');
   assert.deepEqual(contains(data, code), []);
@@ -142,8 +145,9 @@ test('on this computer a restore needs no code; with another backup key it asks 
 test('a wrong recovery code fails and asks for nothing', async () => {
   const marker = join(data, B.RESTORE_MARKER);
   const wrong = R.normalizeRecoveryCode(code).split('').reverse().join('');
-  for (const bad of [wrong, 'hello', '', null]) {
-    await assert.rejects(B.requestRestoreWithRecoveryCode(backupId, bad), (e) => e.status === 403 && e.code === 'bad_code');
+  await assert.rejects(B.requestRestoreWithRecoveryCode(backupId, wrong), (e) => e.status === 403 && e.code === 'bad_code');
+  for (const bad of ['hello', '', null]) {
+    await assert.rejects(B.requestRestoreWithRecoveryCode(backupId, bad), (e) => e.status === 400 && e.code === 'bad_code_format', 'not a code: no try is counted');
   }
   const r = await call('POST', `/api/backups/${backupId}/restore-with-code`, { code: wrong });
   assert.equal(r.statusCode, 403);
@@ -223,4 +227,72 @@ test('a version 1 backup made before Q5 still restores', async () => {
   const done = await B.applyPendingRestore();
   assert.equal(done.ok, true, done.error);
   assert.equal(readFileSync(join(data, 'agents', 'g-lead', 'rules.md'), 'utf8'), `be kind\n${SENTINEL}\n`);
+});
+
+test('RC3: five wrong codes, then a wait that doubles and survives a restart; the right code clears it', async () => {
+  rmSync(join(data, R.TRIES_FILE), { force: true });
+  const wrong = 'AAAA-AAAA-AAAA-AAAA-AAAA-AAAA';
+  for (let i = 1; i <= 4; i++) await assert.rejects(B.requestRestoreWithRecoveryCode(backupId, wrong), (e) => e.code === 'bad_code', `try ${i}`);
+  assert.equal(R.recoveryWaitUntil(), null, 'four wrong codes cost nothing');
+  await assert.rejects(B.requestRestoreWithRecoveryCode(backupId, wrong), (e) => e.status === 429 && e.code === 'too_many_tries');
+  const first = R.recoveryWaitUntil();
+  assert.ok(first && first - Date.now() > 14 * 60_000 && first - Date.now() <= 15 * 60_000, 'a 15-minute wait');
+  // Even the right code waits: guessing cannot go on.
+  await assert.rejects(B.requestRestoreWithRecoveryCode(backupId, code), (e) => e.code === 'too_many_tries');
+  const st = (await ok(call('GET', '/api/backups/recovery-code'))).waitUntil;
+  assert.equal(st, new Date(first).toISOString());
+  // Kept in the data folder (a restart reads it again), never in a backup.
+  const saved = JSON.parse(readFileSync(join(data, R.TRIES_FILE), 'utf8'));
+  assert.equal(saved.wrong, 5); assert.equal(statSync(join(data, R.TRIES_FILE)).mode & 0o777, 0o600);
+  R.noteRecoveryTry(false, first + 1);
+  const second = R.recoveryWaitUntil(first + 1);
+  assert.equal(second - (first + 1), 30 * 60_000, 'the next wrong code doubles the wait');
+  R.noteRecoveryTry(true);
+  assert.equal(R.recoveryWaitUntil(), null, 'the right code clears the count');
+  const b = (await ok(call('POST', '/api/backups', {}))).backup;
+  const m = JSON.parse(readFileSync(join(B.workspaceBackupsDir(), b.id, 'manifest.json'), 'utf8'));
+  assert.ok(!m.entries.some((e) => e.path === R.TRIES_FILE), 'the count is not saved in a backup');
+});
+
+test('RC1/RC4: each backup says which computer made it; one brought from a folder waits for the code', async () => {
+  const s = await ok(call('GET', '/api/backups'));
+  const mine = s.backups.find((x) => x.id === backupId);
+  assert.equal(typeof mine.madeOn, 'string'); assert.ok(mine.madeOn.length > 0);
+  assert.equal(mine.needsCode, false);
+  // A drive with a backup made on another computer (another backup key, its own code).
+  const drive = join(dir, 'USB', 'Girru Backups');
+  const otherId = backupId.replace(/^(\d{8})-(\d{6})/, (_, d) => `${d}-010203`);
+  const theirs = join(drive, 'Main', otherId);
+  cpSync(join(B.workspaceBackupsDir(), backupId), theirs, { recursive: true });
+  const tm = JSON.parse(readFileSync(join(theirs, 'manifest.json'), 'utf8'));
+  tm.id = otherId; tm.origin = { computer: 'Mac Studio' }; tm.crypto.kid = 'bek-0000000000000000'; tm.crypto.recovery = { ...tm.crypto.recovery, bekKid: 'bek-0000000000000000' };
+  writeFileSync(join(theirs, 'manifest.json'), JSON.stringify(tm));
+  // A damaged one beside it.
+  const brokenId = backupId.replace(/^(\d{8})-(\d{6})/, (_, d) => `${d}-010204`);
+  cpSync(theirs, join(drive, 'Main', brokenId), { recursive: true });
+  writeFileSync(join(drive, 'Main', brokenId, 'manifest.json'), JSON.stringify({ ...tm, id: brokenId, checked: false }));
+  const before = allFiles(drive).map((f) => [f, readFileSync(f).toString('base64')]);
+  const found = await ok(call('POST', '/api/backups/bring/find', { folder: drive }));
+  assert.deepEqual(found.backups.map((x) => [x.id, x.madeOn, x.usable]).sort(), [[brokenId, 'Mac Studio', false], [otherId, 'Mac Studio', true]].sort());
+  await ok(call('POST', '/api/backups/bring', { folder: drive, id: brokenId }), 409);
+  const brought = (await ok(call('POST', '/api/backups/bring', { folder: drive, id: otherId }))).backup;
+  assert.equal(brought.madeOn, 'Mac Studio'); assert.equal(brought.needsCode, true);
+  assert.deepEqual(allFiles(drive).map((f) => [f, readFileSync(f).toString('base64')]), before, 'the drive is not changed');
+  await assert.rejects(B.requestRestore(otherId), (e) => e.code === 'other_backup_key');
+  assert.ok(!B.prune(new Date(Date.now() + 400 * 86_400_000)).includes(otherId), 'a brought backup waits for the code, not rotated away');
+  // A folder with nothing in it, a relative path, a missing one.
+  mkdirSync(join(dir, 'Empty'), { recursive: true });
+  assert.deepEqual((await ok(call('POST', '/api/backups/bring/find', { folder: join(dir, 'Empty') }))).backups, []);
+  await ok(call('POST', '/api/backups/bring/find', { folder: 'relative/path' }), 400);
+  await ok(call('POST', '/api/backups/bring/find', { folder: join(dir, 'nope') }), 404);
+  // A changed part is caught while copying, and nothing half-copied stays.
+  const tamperedId = backupId.replace(/^(\d{8})-(\d{6})/, (_, d) => `${d}-010205`);
+  const tampered = join(drive, 'Main', tamperedId);
+  cpSync(theirs, tampered, { recursive: true });
+  writeFileSync(join(tampered, 'manifest.json'), JSON.stringify({ ...tm, id: tamperedId }));
+  const part = tm.entries.find((e) => e.type === 'file');
+  const pf = join(tampered, part.root, part.path); const bytes = readFileSync(pf); bytes[bytes.length - 1] ^= 1; writeFileSync(pf, bytes);
+  await ok(call('POST', '/api/backups/bring', { folder: drive, id: tamperedId }), 409);
+  assert.equal(existsSync(join(B.workspaceBackupsDir(), tamperedId)), false);
+  assert.deepEqual(readdirSync(B.workspaceBackupsDir()).filter((n) => n.startsWith('.bringing-')), []);
 });

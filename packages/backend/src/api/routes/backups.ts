@@ -21,6 +21,9 @@
  *   POST   /api/backups/online/full-copy DB2 step 3: put the first (or a fresh) locked full copy on the server
  *   GET    /api/backups/online/recovery-key DB2 step 4: the key, to keep safe (owner only)
  *   POST   /api/backups/online/unlock { placeId, key } DB4 1b: no other computer is on; open the work with the recovery key
+ *   POST   /api/backups/recovery-code/ask  an agent asks the owner to make a recovery code (opens the sheet; the code is never sent to it)
+ *   POST   /api/backups/bring/find { folder }  RC4: the Girru backups in a folder picked on this computer
+ *   POST   /api/backups/bring { folder, id }   RC4: copy one in, checked part by part; the restore then needs the code
  */
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { execFile } from 'node:child_process';
@@ -29,9 +32,9 @@ import { isLoopbackPeer } from '../../auth/setup-token.js';
 import { dbDriver } from '../../db/pg/config.js';
 import { handleError } from '../error-handler.js';
 import { requestRestart } from '../restart-request.js';
-import { BackupError, backUpNow, backupStatus, deleteBackup, getBackup, requestRestore, requestRestoreWithRecoveryCode, setBackupsFolder, setBackupKeepDays, type BackupKind } from '../../services/backups.js';
+import { BackupError, backUpNow, backupStatus, deleteBackup, getBackup, requestRestore, requestRestoreWithRecoveryCode, setBackupsFolder, setBackupKeepDays, type BackupKind, bringBackup, findBackupsIn } from '../../services/backups.js';
 import { addDestination, listDestinations, pushToDestination, removeDestination, setDestinationFolder, setSyncDestination, testDestination, testDestinationConfig } from '../../services/backup-destinations.js';
-import { createRecoveryCode, recoveryStatus } from '../../services/backup-recovery.js';
+import { askOwnerForRecoveryCode, createRecoveryCode, recoveryStatus } from '../../services/backup-recovery.js';
 import { moveHere, standBy, syncNow, syncStatus } from '../../services/backup-sync.js';
 import { startCloudConnect, pollCloudConnect, cancelCloudConnect } from '../../services/cloud-connect.js';
 import { listSshHostsWithKey } from '../../discovery/service.js';
@@ -265,6 +268,27 @@ export async function backupRoutes(fastify: FastifyInstance) {
       void reply.header('Cache-Control', 'no-store');
       return await createRecoveryCode();
     } catch (err) { return fail(reply, err, 'Recovery code'); }
+  });
+  // An agent (MCP) asks the owner to make a code: Settings › Backups opens the sheet. The agent never sees the code.
+  fastify.post('/api/backups/recovery-code/ask', async (request, reply) => {
+    try { getUserIdFromRequest(request); askOwnerForRecoveryCode(); return { asked: true }; } catch (err) { return fail(reply, err, 'Recovery code'); }
+  });
+  // RC4: bring a backup copied by hand from another computer (a folder picked on this computer).
+  fastify.post<{ Body: { folder?: unknown } | undefined }>('/api/backups/bring/find', async (request, reply) => {
+    try {
+      getUserIdFromRequest(request);
+      if (!sqliteOnly(reply)) return;
+      if (!isLoopbackPeer(request.raw.socket?.remoteAddress)) return reply.code(403).send({ error: 'Open this on the computer itself.', code: 'this_computer_only' });
+      return findBackupsIn(request.body?.folder);
+    } catch (err) { return fail(reply, err, 'Find backups'); }
+  });
+  fastify.post<{ Body: { folder?: unknown; id?: unknown } | undefined }>('/api/backups/bring', async (request, reply) => {
+    try {
+      getUserIdFromRequest(request);
+      if (!sqliteOnly(reply)) return;
+      if (!isLoopbackPeer(request.raw.socket?.remoteAddress)) return reply.code(403).send({ error: 'Open this on the computer itself.', code: 'this_computer_only' });
+      return { backup: await bringBackup(request.body?.folder, request.body?.id) };
+    } catch (err) { return fail(reply, err, 'Bring a backup'); }
   });
   fastify.post<{ Params: { id: string }; Body: { code?: unknown } | undefined }>('/api/backups/:id/restore-with-code', async (request, reply) => {
     try {

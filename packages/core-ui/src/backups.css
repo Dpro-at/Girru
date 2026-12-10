@@ -136,3 +136,14 @@ button.backups-kind:hover{background:var(--row-active)}
 .sync-choice button[aria-checked=true]{box-shadow:inset 0 0 0 1.5px var(--accent)}
 .sync-choice small{color:var(--text-2);font-size:11.5px}
 @media (prefers-reduced-motion: reduce){.shell-footer .footer-sync[data-busy] svg{animation:none}}
+/* QSL-01 Q5 boards RC1–RC5: the recovery code */
+.backups-recovery[data-missing] strong{color:var(--text-2)}
+.backups-recovery .primary{font-size:12px;padding:3px 10px}
+.backups-code{font:600 16px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em;text-align:center;padding:14px 10px}
+.backups-code-acts{display:flex;gap:8px;flex-wrap:wrap;margin-block:4px 10px}
+.backups-saved{display:flex;align-items:center;gap:8px;margin-block-start:10px;font-size:13px}
+.backups-code-input{inline-size:100%;font:15px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em;padding:8px 10px;margin-block-start:8px}
+.backups-bring-path{display:flex;gap:8px;margin-block-end:10px}
+.backups-bring-path input{flex:1}
+.backups-bring-list{max-block-size:260px;overflow:auto;margin-block:6px 10px}
+.backups-bring-list .backups-row[disabled]{opacity:.5;cursor:default}

@@ -50,6 +50,10 @@ function parse(path) {
   if (path === '/api/backups/cloud/connect') return { kind: 'cloud-connect' };
   if (path === '/api/backups/sync') return { kind: 'sync' };
   if (path === '/api/backups/join') return { kind: 'join' };
+  // QSL-01 Q5 (boards RC1–RC5): the recovery code and bringing a backup from another computer.
+  if (path === '/api/backups/recovery-code') return { kind: 'recovery' };
+  if (path === '/api/backups/bring/find') return { kind: 'bring-find' };
+  if (path === '/api/backups/bring') return { kind: 'bring' };
   // REMOTE-DB-01: Settings › Database (owner only).
   if (path === '/api/backups/online') return { kind: 'online' };
   const om = /^\/api\/backups\/online\/(send|check|own-user|full-copy|recovery-key|unlock)$/.exec(path);
@@ -58,7 +62,7 @@ function parse(path) {
   if (cm) return FLOW_ID.test(cm[1]) ? { kind: cm[2] ? 'cloud-cancel' : 'cloud-poll', flowId: cm[1] } : null;
   const dm = /^\/api\/backups\/destinations\/([^/?#]+)(?:\/(push|test|sync|folder))?$/.exec(path);
   if (dm) return DEST_ID.test(dm[1]) ? { kind: 'dest-' + (dm[2] || 'one'), destId: dm[1] } : null;
-  const m = /^\/api\/backups\/([^/?#]+)(?:\/(restore|show))?$/.exec(path);
+  const m = /^\/api\/backups\/([^/?#]+)(?:\/(restore|show|restore-with-code))?$/.exec(path);
   if (!m || !ID.test(m[1])) return null;
   return { kind: m[2] || 'one', id: m[1] };
 }
@@ -114,8 +118,14 @@ export function allowedBackups(method, path, body) {
   // DB4 1b: open the work with the recovery key when no other computer is on.
   if (r.kind === 'online-unlock') return method === 'POST' && record(body) && Object.keys(body).length === 2 && typeof body.placeId === 'string' && DEST_ID.test(body.placeId) && typeof body.key === 'string' && body.key.length > 0 && body.key.length <= 200;
   if (r.kind === 'restore' || r.kind === 'show') return method === 'POST' && body === undefined;
+  // The code is made and shown only to the page on this computer; an agent never asks for it here.
+  if (r.kind === 'recovery') return (method === 'GET' || method === 'POST') && body === undefined;
+  if (r.kind === 'restore-with-code') return method === 'POST' && record(body) && Object.keys(body).length === 1 && typeof body.code === 'string' && body.code.length > 0 && body.code.length <= 100;
+  if (r.kind === 'bring-find') return method === 'POST' && record(body) && Object.keys(body).length === 1 && folderPath(body.folder);
+  if (r.kind === 'bring') return method === 'POST' && record(body) && Object.keys(body).length === 2 && folderPath(body.folder) && ID.test(body.id);
   return method === 'DELETE' && body === undefined;
 }
+const folderPath = (f) => typeof f === 'string' && f.length > 0 && f.length <= 4096;
 const placeOnly = (body) => record(body) && Object.keys(body).length === 1 && typeof body.placeId === 'string' && DEST_ID.test(body.placeId);
 const ms = (v) => Number.isSafeInteger(v) && v > 0 ? v : null;
 const POWERS = ['root', 'sudo', 'limited'];
@@ -135,7 +145,17 @@ function backup(b) {
   const v = record(b) ? b : {};
   const p = record(v.parts) ? v.parts : {};
   return { id: ID.test(v.id) ? v.id : '', kind: KINDS.includes(v.kind) ? v.kind : 'manual', at: iso(v.at) ?? new Date(0).toISOString(), checked: v.checked === true, size: num(v.size),
-    parts: { data: p.data === true, audit: p.audit === true, keys: p.keys === true }, keepUntil: iso(v.keepUntil) };
+    parts: { data: p.data === true, audit: p.audit === true, keys: p.keys === true }, keepUntil: iso(v.keepUntil),
+    madeOn: typeof v.madeOn === 'string' ? v.madeOn.slice(0, 80) : null, needsCode: v.needsCode === true, sealed: v.sealed === true };
+}
+const CODE = /^[0-9A-HJKMNP-TV-Z]{4}(?:-[0-9A-HJKMNP-TV-Z]{4}){5}$/;
+function recoveryView(v) {
+  if (typeof v.code === 'string') return { code: CODE.test(v.code) ? v.code : '', createdAt: iso(v.createdAt) };
+  return { hasCode: v.hasCode === true, createdAt: iso(v.createdAt), current: v.current === true, waitUntil: iso(v.waitUntil), asked: v.asked === true };
+}
+function found(f) {
+  const v = record(f) ? f : {};
+  return { id: ID.test(v.id) ? v.id : '', kind: KINDS.includes(v.kind) ? v.kind : 'manual', at: iso(v.at) ?? new Date(0).toISOString(), madeOn: typeof v.madeOn === 'string' ? v.madeOn.slice(0, 80) : null, usable: v.usable === true };
 }
 function status(s) {
   if (!record(s) || s.available !== true) return { available: false, reason: str(record(s) ? s.reason : '', 200) || 'Backups are not available' };
@@ -271,6 +291,10 @@ export function backupsResponse(path, status_, body) {
   if (r.kind === 'online-own-user') return { placeId: DEST_ID.test(v.placeId) ? v.placeId : '' };
   if (r.kind === 'online-recovery-key') return { key: typeof v.key === 'string' && /^[0-9A-Z]{4}(?:-[0-9A-Z]{4}){12}$/.test(v.key) ? v.key : '' };
   if (r.kind === 'online-unlock') return { restarting: v.restarting === true, undoId: ID.test(v.undoId) ? v.undoId : '' };
+  if (r.kind === 'recovery') return recoveryView(v);
+  if (r.kind === 'bring-find') return { folder: str(v.folder, 4096), backups: Array.isArray(v.backups) ? v.backups.slice(0, 400).map(found).filter((x) => x.id) : [] };
+  if (r.kind === 'bring') return { backup: backup(v.backup) };
+  if (r.kind === 'restore-with-code') return { restarting: v.restarting === true, undoId: ID.test(v.undoId) ? v.undoId : '' };
   if (r.kind === 'restore') return { restarting: v.restarting === true, undoId: ID.test(v.undoId) ? v.undoId : '' };
   if (r.kind === 'show') return { shown: v.shown === true };
   return { deleted: v.deleted === true };

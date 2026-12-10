@@ -42,7 +42,8 @@ import { parseSecretsFile } from '../config/secrets-bootstrap.js';
 import { sealFile, openFile, isSealedFile, type FileSealKey } from '../security/qsl/file-seal.js';
 import { seal as sealText, open as openText, SealingKey } from '../security/qsl/envelope.js';
 import { canonicalJson } from '../security/qsl/algorithms.js';
-import { currentBackupKey, kidOf, openWithRecoveryCode, parseRecoveryWrap, readRecoveryWrap, RecoveryError, RECOVERY_FILE, type RecoveryWrap } from './backup-recovery.js';
+import { currentBackupKey, kidOf, noteRecoveryTry, normalizeRecoveryCode, openWithRecoveryCode, parseRecoveryWrap, readRecoveryWrap, recoveryWaitUntil, RecoveryError, RECOVERY_FILE, TRIES_FILE, type RecoveryWrap } from './backup-recovery.js';
+import { thisComputerLabel } from '../accounts/this-computer.js';
 import { dataRoot, dataPathOr, mainDatabasePath, realish, defaultBackupsFolder, backupsFolder, setSavedBackupsFolder } from '../config/data-root.js';
 import { storeP9Enabled } from './store-p9.js';
 import { LEDGER_FILE, LEDGER_KEY_FILE, REPLAY_MARKER, mergeLedgerAfterRestore, readLedger } from '../memory/forget-ledger.js';
@@ -77,11 +78,11 @@ export const CARRIED_SECRETS = ['MASTER_ENCRYPTION_KEY', 'ENCRYPTION_KEY', 'WORK
 /** QSL-01 Q5: carried when present (an older computer has none), so both computers open the same backups. */
 export const CARRIED_OPTIONAL = ['BACKUP_ENCRYPTION_KEY'] as const;
 const carriedValue = (v: unknown): v is string => typeof v === 'string' && v.length >= 32 && v.length <= 512 && /^[\x21-\x7e]+$/.test(v);
-const SKIP_TOP = new Set(['backups', 'logs', 'tmp', 'run', 'home', 'browser', 'python', 'node_modules', STATE_FILE, RESTORE_MARKER, KEY_FILE, SYNC_STATE_FILE, JOIN_FILE, 'secrets.before-join.env', CARRIED_FILE_NAME, 'secrets.before-join.sealed', RESTORE_STAGING, SEALED_FILE_NAME, 'secrets.env', LEDGER_KEY_FILE, REPLAY_MARKER]);
+const SKIP_TOP = new Set([TRIES_FILE, 'backups', 'logs', 'tmp', 'run', 'home', 'browser', 'python', 'node_modules', STATE_FILE, RESTORE_MARKER, KEY_FILE, SYNC_STATE_FILE, JOIN_FILE, 'secrets.before-join.env', CARRIED_FILE_NAME, 'secrets.before-join.sealed', RESTORE_STAGING, SEALED_FILE_NAME, 'secrets.env', LEDGER_KEY_FILE, REPLAY_MARKER]);
 /** The SQLite stores Girru itself writes (relative to the data root). Every other file, uploads included, is copied byte for byte. */
 const STORES = ['audit/audit.db', 'encryption/keys.db', 'encryption/credentials.db', 'multi-agent/orchestrator.db', 'webhooks/webhooks.db', 'memory/memory.db'];
 /** Saved, but a restore leaves the current ones (configuration and identity). */
-const KEEP_ON_RESTORE = new Set([RECOVERY_FILE, 'secrets.env', SEALED_FILE_NAME, CARRIED_FILE_NAME, 'secrets.before-join.sealed', 'instance.json', '.env', LEDGER_FILE]);
+const KEEP_ON_RESTORE = new Set([RECOVERY_FILE, TRIES_FILE, 'secrets.env', SEALED_FILE_NAME, CARRIED_FILE_NAME, 'secrets.before-join.sealed', 'instance.json', '.env', LEDGER_FILE]);
 const CLOUD = /(Library\/Mobile Documents|iCloud|Dropbox|Google Drive|OneDrive|CloudStorage|Box Sync)/i;
 
 type Root = 'data' | 'database' | 'memory' | 'uploads' | 'config';
@@ -90,8 +91,8 @@ interface Entry { root: Root; path: string; type: 'sqlite' | 'file'; size: numbe
 export interface RestoreTest { ok: boolean; at: string; tables: number; memories: number; error?: string }
 /** QSL-01 Q5: version 2 backups store every file encrypted with the backup key (security/qsl/file-seal.ts). */
 export interface BackupCrypto { kid: string; recovery: RecoveryWrap | null; keys: string }
-export interface Manifest { version: 1 | 2; id: string; kind: BackupKind; at: string; checked: boolean; entries: Entry[]; restoreTest?: RestoreTest; mac?: string; crypto?: BackupCrypto }
-export interface BackupInfo { id: string; kind: BackupKind; at: string; checked: boolean; size: number; parts: { data: boolean; audit: boolean; keys: boolean }; keepUntil: string | null; restoreTested?: boolean | null }
+export interface Manifest { version: 1 | 2; id: string; kind: BackupKind; at: string; checked: boolean; entries: Entry[]; restoreTest?: RestoreTest; mac?: string; crypto?: BackupCrypto; origin?: { computer: string } }
+export interface BackupInfo { id: string; kind: BackupKind; at: string; checked: boolean; size: number; parts: { data: boolean; audit: boolean; keys: boolean }; keepUntil: string | null; restoreTested?: boolean | null; madeOn?: string | null; needsCode?: boolean; sealed?: boolean }
 
 export class BackupError extends Error { constructor(readonly status: number, readonly code: string, message: string) { super(message); } }
 
@@ -247,12 +248,20 @@ function manifests(): Manifest[] {
   try { names = fs.readdirSync(dir); } catch { return []; }
   return names.filter((n) => ID.test(n)).map((n) => readManifest(path.join(dir, n))).filter((m): m is Manifest => !!m && ID.test(m.id)).sort((a, b) => b.at.localeCompare(a.at));
 }
+/** RC1/RC3: the name of the computer that made a backup (newer backups carry it). */
+const madeOn = (m: Manifest): string | null => typeof m.origin?.computer === 'string' && /^[^\u0000-\u001f]{1,80}$/.test(m.origin.computer) ? m.origin.computer : null;
+/** RC3: a backup sealed with another backup key opens here only with the recovery code. */
+function needsCode(m: Manifest): boolean {
+  if (m.version !== 2) return false;
+  try { return currentBackupKey().kid !== m.crypto!.kid; } catch { return true; }
+}
 const isAudit = (e: Entry) => e.root === 'data' && path.join(path.resolve(dataRoot()), e.path) === auditPath();
 const isMain = (e: Entry) => (e.root === 'data' && path.join(path.resolve(dataRoot()), e.path) === path.resolve(mainDatabasePath())) || (e.root === 'database' && e.path === path.basename(mainDatabasePath()));
 const info = (m: Manifest, all: Manifest[], keepDays: number = backupKeepDays()): BackupInfo => ({
   id: m.id, kind: m.kind, at: m.at, checked: m.checked, size: m.entries.reduce((s, e) => s + (e.stored || 0), 0),
   parts: { data: m.entries.some((e) => isMain(e) && e.check === 'ok'), audit: m.entries.some((e) => isAudit(e) && e.check === 'ok'), keys: m.entries.some((e) => e.root === 'data' && e.path.startsWith('encryption' + path.sep) && (e.type === 'file' || e.check === 'ok')) },
   keepUntil: keepUntil(m, all, keepDays),
+  madeOn: madeOn(m), needsCode: needsCode(m), sealed: m.version === 2,
   ...(m.restoreTest ? { restoreTested: m.restoreTest.ok } : storeP9Enabled() ? { restoreTested: null } : {}),
 });
 
@@ -553,6 +562,7 @@ async function make(kind: BackupKind, now: Date): Promise<BackupInfo> {
     const manifest: Manifest = {
       version: 2, id, kind, at: now.toISOString(), checked: entries.every((e) => e.type === 'file' || e.check === 'ok'), entries,
       crypto: { kid: bek.kid, recovery: wrap && wrap.bekKid === bek.kid ? wrap : null, keys: sealBackupKeys(bek, id, entries) },
+      origin: { computer: thisComputerLabel().slice(0, 80) },
     };
     if (storeP9Enabled()) {
       // P9 (D10): a backup counts as checked only when it really restores.
@@ -612,7 +622,8 @@ export function dataFingerprint(): string {
 /** Retention, plus folders a crashed backup left without a manifest (older than an hour). */
 export function prune(now: Date = new Date()): string[] {
   const base = workspaceBackupsDir();
-  const all = manifests();
+  // A backup brought from another computer is not rotated: it waits for the owner's code (RC4).
+  const all = manifests().filter((m) => !needsCode(m));
   const gone = expiredBackups(all, now, backupKeepDays());
   for (const id of gone) fs.rmSync(path.join(base, id), { recursive: true, force: true });
   try {
@@ -705,9 +716,17 @@ export async function requestRestoreWithRecoveryCode(id: string, code: unknown):
   if (!m || m.id !== id || m.version !== 2 || !m.checked) throw new BackupError(409, 'not_verified', 'This backup cannot be restored with a recovery code');
   const wrap = parseRecoveryWrap(m.crypto!.recovery);
   if (!wrap || wrap.bekKid !== m.crypto!.kid) throw new BackupError(409, 'no_recovery', 'This backup was made before a recovery code existed');
+  // RC3 (D2): five wrong codes, then a wait that doubles; kept across restarts.
+  if (recoveryWaitUntil() !== null) throw new BackupError(429, 'too_many_tries', 'Too many tries. Try again later.');
+  if (!normalizeRecoveryCode(code)) throw new BackupError(400, 'bad_code_format', 'That is not a recovery code. It has 6 groups of 4 letters and numbers.');
   let bek: FileSealKey;
   try { bek = await openWithRecoveryCode(wrap, code); }
-  catch (err) { throw new BackupError(403, 'bad_code', err instanceof RecoveryError ? err.message : 'The recovery code does not open this backup'); }
+  catch (err) {
+    noteRecoveryTry(false);
+    if (recoveryWaitUntil() !== null) throw new BackupError(429, 'too_many_tries', 'Too many tries. Try again later.');
+    throw new BackupError(403, 'bad_code', err instanceof RecoveryError ? err.message : 'The recovery code does not open this backup');
+  }
+  noteRecoveryTry(true);
   const keys = openBackupKeys(bek, m);
   const bad = await partsBad(dir, m);
   if (bad) throw new BackupError(409, 'not_verified', `${bad}, so it cannot be restored`);
@@ -716,6 +735,83 @@ export async function requestRestoreWithRecoveryCode(id: string, code: unknown):
   writePrivate(path.join(dataRoot(), JOIN_FILE), { backupId: id, secrets: { ...keys.secrets, BACKUP_ENCRYPTION_KEY: bek.key.toString('hex') } });
   writePrivate(path.join(dataRoot(), RESTORE_MARKER), { id, folder: workspaceBackupsDir(), staged: true, at: new Date().toISOString() });
   return { undoId: undo.id };
+}
+
+// --- RC4: bring a backup copied by hand from another computer -----------------------------
+
+export interface FoundBackup { id: string; kind: BackupKind; at: string; madeOn: string | null; usable: boolean }
+const FIND_LIMIT = 400;
+
+/** The backup folders inside what the owner picked: that folder itself, its children, or its workspace folders. */
+function candidateDirs(folder: string): string[] {
+  const out: string[] = [];
+  const isDir = (p: string) => fs.lstatSync(p, { throwIfNoEntry: false })?.isDirectory() === true;
+  const kids = (p: string) => { try { return fs.readdirSync(p).slice(0, FIND_LIMIT); } catch { return []; } };
+  if (fs.lstatSync(path.join(folder, MANIFEST), { throwIfNoEntry: false })?.isFile()) return [folder];
+  for (const a of kids(folder)) {
+    const pa = path.join(folder, a);
+    if (!isDir(pa)) continue;
+    if (ID.test(a)) { out.push(pa); continue; }
+    for (const b of kids(pa)) if (ID.test(b) && isDir(path.join(pa, b))) out.push(path.join(pa, b));
+    if (out.length >= FIND_LIMIT) break;
+  }
+  return out;
+}
+function cleanFolder(folder: unknown): string {
+  if (typeof folder !== 'string' || !folder || folder.length > 4096 || !path.isAbsolute(folder)) throw new BackupError(400, 'invalid_folder', 'Choose a folder');
+  const st = fs.lstatSync(folder, { throwIfNoEntry: false });
+  if (!st?.isDirectory()) throw new BackupError(404, 'folder_not_found', 'That folder was not found');
+  return path.resolve(folder);
+}
+
+/** RC4: the Girru backups in a folder (newest first). Reads only each backup's list. */
+export function findBackupsIn(folder: unknown): { folder: string; backups: FoundBackup[] } {
+  const root = cleanFolder(folder);
+  const found = new Map<string, FoundBackup>();
+  for (const dir of candidateDirs(root)) {
+    const m = readManifest(dir);
+    if (!m || path.basename(dir) !== m.id && dir !== root || found.has(m.id) || !BACKUP_KINDS.includes(m.kind) || typeof m.at !== 'string') continue;
+    const usable = m.version === 2 && m.checked && !!parseRecoveryWrap(m.crypto!.recovery);
+    found.set(m.id, { id: m.id, kind: m.kind, at: m.at, madeOn: madeOn(m), usable });
+  }
+  return { folder: root, backups: [...found.values()].sort((a, b) => b.at.localeCompare(a.at)) };
+}
+
+/**
+ * RC4 (D4): copies one backup from the picked folder into this workspace's backups folder and
+ * checks every part against its list before it shows. Nothing in the picked folder changes; the
+ * restore then needs the recovery code (RC3).
+ */
+export async function bringBackup(folder: unknown, id: unknown): Promise<BackupInfo> {
+  if (typeof id !== 'string' || !ID.test(id)) throw new BackupError(404, 'not_found', 'Backup not found');
+  const root = cleanFolder(folder);
+  const src = candidateDirs(root).find((d) => readManifest(d)?.id === id);
+  const m = src ? readManifest(src) : null;
+  if (!src || !m) throw new BackupError(404, 'not_found', 'That backup is not in the folder');
+  if (m.version !== 2 || !m.checked || !parseRecoveryWrap(m.crypto!.recovery)) throw new BackupError(409, 'not_usable', 'This backup cannot be brought: it is damaged or was made before recovery codes');
+  const base = workspaceBackupsDir();
+  const dest = path.join(base, id);
+  if (fs.existsSync(dest)) { const all = manifests(); const here = all.find((x) => x.id === id); if (here) return info(here, all); throw new BackupError(409, 'exists', 'A backup with that name is already here'); }
+  fs.mkdirSync(base, { recursive: true, mode: 0o700 });
+  const tmp = path.join(base, `.bringing-${randomBytes(6).toString('hex')}`);
+  try {
+    fs.mkdirSync(tmp, { mode: 0o700 });
+    for (const e of m.entries) {
+      if (typeof e.path !== 'string' || typeof e.root !== 'string' || path.isAbsolute(e.path) || e.path.split(/[\\/]/).includes('..') || !/^[a-z]+$/.test(e.root)) throw new BackupError(409, 'not_usable', 'The backup list is not valid');
+      const from = path.join(src, e.root, e.path);
+      const st = fs.lstatSync(from, { throwIfNoEntry: false });
+      if (!st?.isFile() || !inside(from, src)) throw new BackupError(409, 'not_usable', 'A part of the backup is missing');
+      const to = path.join(tmp, e.root, e.path);
+      fs.mkdirSync(path.dirname(to), { recursive: true, mode: 0o700 });
+      fs.copyFileSync(from, to);
+    }
+    writePrivate(path.join(tmp, MANIFEST), m);
+    const bad = await partsBad(tmp, m);
+    if (bad) throw new BackupError(409, 'not_usable', bad);
+    fs.renameSync(tmp, dest);
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  const all = manifests();
+  return info(all.find((x) => x.id === id)!, all);
 }
 
 // --- QSL-01 Q5: encrypted backups ---------------------------------------------------------

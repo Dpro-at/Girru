@@ -270,8 +270,11 @@ test('module uses Node crypto only (no third-party imports)', async () => {
   const dir = new URL('../src/security/qsl/', import.meta.url);
   for (const f of readdirSync(dir).filter((n) => n.endsWith('.ts'))) {
     const src = readFileSync(new URL(f, dir), 'utf8');
-    for (const m of src.matchAll(/from '([^']+)'/g)) assert.ok(m[1].startsWith('node:') || m[1].startsWith('./'), `${f} imports ${m[1]}`);
+    // One first-party exception: the shared key errors (fail closed on a missing key), which import nothing.
+    for (const m of src.matchAll(/from '([^']+)'/g)) assert.ok(m[1].startsWith('node:') || m[1].startsWith('./') || m[1] === '../../encryption/key-errors.js', `${f} imports ${m[1]}`);
   }
+  const keyErrors = readFileSync(new URL('../src/encryption/key-errors.ts', import.meta.url), 'utf8');
+  assert.deepEqual([...keyErrors.matchAll(/from '([^']+)'/g)], [], 'key-errors.ts imports nothing');
 });
 
 // ---------- NIST ACVP known-answer tests (fixtures/qsl, see its README) ----------
