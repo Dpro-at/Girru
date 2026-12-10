@@ -266,7 +266,10 @@ test('project panes: per-file changes, a diff, the folder listing and a file, al
   g('init', '-q'); g('-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'add', 'src/a.ts'); g('-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'commit', '-qm', 'init');
   writeFileSync(join(folder, 'src', 'a.ts'), 'one\nTWO\nthree\n'); writeFileSync(join(folder, 'new.md'), 'hello\nworld\n');
   symlinkSync('/etc/hosts', join(folder, 'escape'));
+  // The panes show only the owner's files here: the project starts without Girru's files (chat-board tests those).
+  process.env.GIRRU_MEM_UNIFY = '0';
   const p = (await call('r-owner', 'POST', '/api/chat/projects', { name: 'Panes', folder })).json().project;
+  delete process.env.GIRRU_MEM_UNIFY;
   const base = `/api/chat/projects/${p.id}`;
   assert.equal((await call('r-other', 'GET', `${base}/changes`)).statusCode, 403, 'owner only');
   const ch = (await call('r-owner', 'GET', `${base}/changes`)).json();

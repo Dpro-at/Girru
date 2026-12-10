@@ -233,8 +233,8 @@ test('in Auto the card is created at once: linked to the chat, in "To do", with 
   assert.equal((await call('cb-owner', 'GET', `/api/boards/${board.id}`)).json().cards.length, before + 1);
 });
 
-// M44 live finding: in a project whose task file is off, the agent is told the card is not in .girru/tasks.md.
-test('in a project with its task file off, the card says it is NOT in .girru/tasks.md', async () => {
+// M44 live finding: a new project with a folder writes its memory files and task file at once; its card is in tasks.md.
+test('a new project writes AGENTS.md, CLAUDE.md, GEMINI.md and .girru/tasks.md; its card is T-1 there', async () => {
   const { mkdirSync: mk } = await import('node:fs');
   const folder = join(dir, 'm44-site'); mk(folder, { recursive: true });
   const pr = await call('cb-owner', 'POST', '/api/chat/projects', { name: 'M44 site', folder });
@@ -250,7 +250,34 @@ test('in a project with its task file off, the card says it is NOT in .girru/tas
   await ended(runId);
   const callPart = (await call('cb-owner', 'GET', `/api/chat/conversations/${c.id}/messages`)).json().messages.at(-1).parts.find((p) => p.kind === 'tools').calls[0];
   assert.ok(!callPart.isError, callPart.output);
+  assert.match(callPart.output, /Its task is T-1 in the project's \.girru\/tasks\.md\./);
+  const { readFileSync: rd, existsSync: ex } = await import('node:fs');
+  for (const f of ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.girru/tasks.md']) assert.ok(ex(join(folder, f)), f);
+  assert.match(rd(join(folder, 'CLAUDE.md'), 'utf8'), /@AGENTS\.md/);
+  assert.match(rd(join(folder, '.girru/tasks.md'), 'utf8'), /## T-1 · Bakery site/);
+});
+
+test('a project the owner turned off stays off: a later chat writes nothing, the card says it is not in tasks.md', async () => {
+  const { mkdirSync: mk, existsSync: ex } = await import('node:fs');
+  const folder = join(dir, 'm44-off'); mk(folder, { recursive: true });
+  const projectId = ((await call('cb-owner', 'POST', '/api/chat/projects', { name: 'M44 off', folder })).json().project).id;
+  const { patchFolder } = await import(join(backendDir, 'src/memory/bridge/store.ts'));
+  const { q } = await import(join(backendDir, 'src/repositories/sql-steps.ts'));
+  await patchFolder('cb-owner', projectId, { filesEnabled: false });
+  await q.run('UPDATE agent_rule_files SET tasks = 0 WHERE project_id = ?', projectId);
+  const { rmSync } = await import('node:fs');
+  for (const f of ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.girru']) rmSync(join(folder, f), { recursive: true, force: true });
+  const c = (await call('cb-owner', 'POST', '/api/chat/conversations', { title: 'M44 off card', projectId })).json().conversation;
+  script.push(
+    [{ message: { content: '', tool_calls: [{ function: { name: 'board_suggest_card', arguments: { title: 'Off site' } } }] } }, { done: true }],
+    [{ message: { content: 'Card made.' } }, { done: true }],
+  );
+  const runId = `run-${randomBytes(6).toString('hex')}`;
+  assert.equal((await call('cb-owner', 'POST', `/api/chat/conversations/${c.id}/runs`, { runId, message: 'Put it on the board' })).statusCode, 202);
+  await ended(runId);
+  const callPart = (await call('cb-owner', 'GET', `/api/chat/conversations/${c.id}/messages`)).json().messages.at(-1).parts.find((p) => p.kind === 'tools').calls[0];
   assert.match(callPart.output, /NOT in the project's \.girru\/tasks\.md: the task file is off/);
+  assert.ok(!ex(join(folder, 'AGENTS.md')) && !ex(join(folder, '.girru/tasks.md')), 'nothing written');
 });
 
 test('in Auto the same card limits apply: a refused card is reported, nothing is created', async () => {

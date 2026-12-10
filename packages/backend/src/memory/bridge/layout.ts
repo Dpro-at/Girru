@@ -168,3 +168,22 @@ export async function layoutApply(ownerId: string, projectId: unknown, input: { 
   const after = await plan(ownerId, p.project.id);
   return summary(p.project.id, after.folder, after.files);
 }
+
+/**
+ * M44 live finding (Mohamed, 2026-12-10): a project with a folder gets its memory files (Girru's section in AGENTS.md,
+ * CLAUDE.md/GEMINI.md importing it) and .girru/tasks.md before any work, without the owner turning them on.
+ * Only when the owner never decided (no folder settings row yet): a project the owner turned off stays off.
+ * Never into an Outside project, never over a conflict. Returns whether the files were written.
+ */
+export async function autoLayout(ownerId: string, projectId: string): Promise<boolean> {
+  const { memUnifyEnabled } = await import('./app-memory-switch.js');
+  if (!memUnifyEnabled()) return false;
+  const { q } = await import('../../repositories/sql-steps.js');
+  if (await q.one('SELECT project_id FROM memory_bridge_folders WHERE owner_id = ? AND project_id = ?', ownerId, projectId)) return false;
+  try {
+    const preview = await layoutPreview(ownerId, projectId);
+    if (preview.conflicts) return false;
+    await layoutApply(ownerId, projectId, { previewHash: preview.previewHash, confirm: true }, 'Girru (new project)');
+    return true;
+  } catch { return false; }
+}

@@ -273,6 +273,8 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
   }
   // CHAT-PRO-02 A: a project conversation reads the project folder and opens its memory drawer.
   const project = c.projectId ? await findProject(userId, c.projectId) : undefined;
+  // M44: before the owner's first work in a project folder, its memory files and task file exist (unless the owner turned them off).
+  if (project?.folder && t.role === 'owner') await (await import('../../memory/bridge/layout.js')).autoLayout(userId, project.id).catch(() => false);
   // Resolve the saved agent source before folder setup and owner gating.
   const configured = replyAgent ? await q.one<{id:string;model:string}>('SELECT id,model FROM agents_config WHERE id=?',replyAgent) : (await q.one<{id:string;model:string}>('SELECT id,model FROM agents_config WHERE is_primary=1 ORDER BY id LIMIT 1')??await q.one<{id:string;model:string}>('SELECT id,model FROM agents_config ORDER BY created_at,id LIMIT 1'));
   // A participant, meeting attendee or round member answers with its own model; the chat's own agent follows the picker.
