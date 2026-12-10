@@ -684,14 +684,23 @@ const cardRunOrigin = new Map<string, { origin: string; cardId: string; title: s
  * M44 live finding: the lead agent runs a board card itself (like the owner's Run button), from the owner's own Auto
  * chat, optionally with another agent doing it. When the run is done, that chat wakes like for a card started by itself.
  */
+const pendingCardRuns = new Set<string>();
 export async function runCardFromChat(ownerId: string, originId: string, cardId: string, agentId?: string): Promise<{ ok: true; conversationId: string } | { ok: false; reason: string }> {
   const card = await q.one<{ board_id: string; title: string }>('SELECT c.board_id, c.title FROM board_cards c JOIN boards b ON b.id = c.board_id WHERE c.id = ? AND b.owner_id = ? AND c.archived = 0', cardId, ownerId);
   if (!card) return { ok: false, reason: 'no such card on the owner\'s boards' };
-  if ([...cardRunOrigin.values()].some((v) => v.cardId === cardId)) return { ok: false, reason: 'this card is already running' };
-  const out = await continueCard(ownerId, 'owner', card.board_id, cardId, agentId).catch((e) => ({ code: 500, body: { code: e instanceof Error ? e.message : 'failed' } } as const));
-  if (out.code >= 300 || !('conversationId' in out) || !out.conversationId) return { ok: false, reason: String((out.body as { code?: string })?.code ?? out.code) };
-  cardRunOrigin.set(out.conversationId, { origin: originId, cardId, title: card.title });
-  return { ok: true, conversationId: out.conversationId };
+  // A card's own chat never starts further cards (no chains of card runs); a stopped chat starts nothing.
+  if (cardRunOrigin.has(originId) || await q.one('SELECT card_id FROM board_card_chats WHERE conversation_id = ? LIMIT 1', originId)) return { ok: false, reason: 'a card run cannot start another card' };
+  if (autoHalted.has(originId)) return { ok: false, reason: 'the owner stopped this chat' };
+  if (pendingCardRuns.has(cardId) || [...cardRunOrigin.values()].some((v) => v.cardId === cardId)) return { ok: false, reason: 'this card is already running' };
+  // The same limit as cards started by themselves, counting runs being started now.
+  if ([...cardRunOrigin.keys()].filter((chat) => chatRuns.activeFor(chat)).length + pendingCardRuns.size >= CARD_AUTOSTART_MAX) return { ok: false, reason: `at most ${CARD_AUTOSTART_MAX} cards run at once; wait for one to finish` };
+  pendingCardRuns.add(cardId);
+  try {
+    const out = await continueCard(ownerId, 'owner', card.board_id, cardId, agentId).catch((e) => ({ code: 500, body: { code: e instanceof Error ? e.message : 'failed' } } as const));
+    if (out.code >= 300 || !('conversationId' in out) || !out.conversationId) return { ok: false, reason: String((out.body as { code?: string })?.code ?? out.code) };
+    cardRunOrigin.set(out.conversationId, { origin: originId, cardId, title: card.title });
+    return { ok: true, conversationId: out.conversationId };
+  } finally { pendingCardRuns.delete(cardId); }
 }
 /** At most this many cards run by themselves at once (all boards). */
 export const CARD_AUTOSTART_MAX = 3;

@@ -314,6 +314,11 @@ test('board_card_run: in the owner\'s Auto chat the agent runs a card with the n
     await new Promise((r) => setTimeout(r, 25));
   }
   assert.ok(found, 'the card ran in its own chat');
+  // A card's own chat cannot start further cards.
+  const { runCardFromChat } = await import(join(backendDir, 'src/api/routes/chat-conversations.ts'));
+  const { q: qq } = await import(join(backendDir, 'src/repositories/sql-steps.ts'));
+  const cardConv = (await qq.one('SELECT conversation_id FROM board_card_chats WHERE card_id = ?', cardId)).conversation_id;
+  assert.deepEqual(await runCardFromChat('cb-owner', cardConv, cardId), { ok: false, reason: 'a card run cannot start another card' });
   while (chatRuns.activeFor(c.id)) await new Promise((r) => setTimeout(r, 25));
   script.length = 0;
   const again = await boardCardRunTool.execute({ card_id: 'no-such-card' }, { userId: 'cb-owner', sessionId: c.id });
