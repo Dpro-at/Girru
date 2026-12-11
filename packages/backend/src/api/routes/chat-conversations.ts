@@ -836,12 +836,12 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
 
   // BOT-CHAT-01: the Bot place — every agent, its mark (main / department head) and its latest direct chat (owner only, like Meetings).
   fastify.get('/api/chat/agents', async (request: Req, reply) => {
-    if ((request as any).chatUserRole !== 'owner') return reply.code(403).send({ error: 'Bot chats are available to the owner.', code: 'forbidden' });
+    if ((request as any).chatUserRole !== 'owner') return reply.code(403).send({ error: getTranslator('en')('server-chat.botOwnerOnly'), code: 'forbidden' });
     const userId = caller(request);
     return chatAgents(userId, await withStatus(userId, await listConversations(userId, 1000)));
   });
   fastify.put('/api/chat/agents/prefs', async (request: Req, reply) => {
-    if ((request as any).chatUserRole !== 'owner') return reply.code(403).send({ error: 'Bot chats are available to the owner.', code: 'forbidden' });
+    if ((request as any).chatUserRole !== 'owner') return reply.code(403).send({ error: getTranslator('en')('server-chat.botOwnerOnly'), code: 'forbidden' });
     const change = botPrefChange(request.body);
     if (!change) return bad(reply, 'agentId and pinned or hidden (true or false) are required');
     const prefs = await changeBotPrefs(caller(request), change);
