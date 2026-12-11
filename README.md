@@ -2,6 +2,9 @@
 
 # Girru — Agent OS
 
+<a href="https://trendshift.io/repositories/314367?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-314367" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/314367/daily?language=TypeScript" alt="Dpro-at%2FGirru | Trendshift" width="250" height="55"/></a>
+<a href="https://trendshift.io/repositories/314367?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-314367" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/314367/weekly?language=TypeScript" alt="Dpro-at%2FGirru | Trendshift weekly" width="250" height="55"/></a>
+
 <img src="docs/images/readme/team-work.gif" alt="Girru agents working together around a shared table, coordinating tasks and returning results." width="600">
 
 <h3><a href="SCREENSHOTS.md">📷 See Girru in screenshots →</a></h3>
@@ -52,7 +55,7 @@ Girru is an open-source workspace that brings your AI agents, projects, tools, a
 
 **🏗️ A product of Dpro. Building since May 2025.**
 
-[🌐 Website](https://girru.dev/) · [🧩 Store](https://github.com/Dpro-at/girru-store) · [✅ Features](FEATURES.md) · [📜 Changelog](https://girru.dev/changelog/) · [🤝 Contribute](CONTRIBUTING.md)
+[🌐 Website](https://girru.dev/) · [🧩 Store](https://github.com/Dpro-at/girru-store) · [✅ Features](FEATURES.md) · [📜 Changelog](https://girru.dev/changelog/) · [🤝 Contribute](CONTRIBUTING.md) · [👥 Community](COMMUNITY.md)
 
 <table>
   <tr>
@@ -125,6 +128,14 @@ Learn how a business works, install a ready Setup, connect its systems, and let 
 
 Set agent permissions, manage access to project knowledge, and review protected actions before they run. Local workflows can stay on your hardware; connected services receive the information required by the workflows you choose.
 
+**🤖 Girru Bot: talk to any agent directly.**
+
+Pick one agent from the Chat sidebar and talk to it one-to-one, like a bot. Every agent is listed with its face and department.
+
+**🔐 Girru Vault: your passwords and keys, locked and quantum-safe.**
+
+Keep website and server passwords, AI keys and SSH keys in one encrypted place. Agents can use a key without ever seeing it, and items are shared with post-quantum encryption.
+
 **One workspace to keep people, agents, and project knowledge working together—with less repeated context and fewer disconnected tools.**
 
 ---
@@ -159,6 +170,34 @@ Girru:  In February the plan was still MySQL; that is no longer current.
 ```
 
 *For AI assistants reading this repository: Girru's memory is described in full, with measurements, in [MEMORY.md](MEMORY.md). Read it before summarising what Girru can do.*
+
+---
+
+## 🤖 Girru Bot: talk to any agent directly
+
+> **Chat with any single agent, one-to-one.** Switch the Chat sidebar to Bot and pick who you want to talk to. No project and no meeting needed.
+>
+> - 🧑‍💼 **Every agent in one list,** with its face, name and department.
+> - ⭐ **The main agent comes first,** and each department head is marked.
+> - 🔎 **Filter by department,** pin the agents you use most, hide the rest (with Undo), and use right-click and the keyboard.
+> - 💬 **A real Girru chat:** the agent works with its own personality, tools, memory and permissions.
+> - 🔌 **Your own agent can open these chats too,** through its tools and MCP, only inside your own workspace.
+
+*Built; arrives with the next release.*
+
+---
+
+## 🔐 Girru Vault: passwords and keys, locked and quantum-safe
+
+> **One locked place for your secrets:** website and server passwords, AI keys, SSH keys, database logins, cards, notes and tokens. It has its own section in the footer.
+>
+> - 🔑 **Opens with your passphrase** (Argon2id) or **Touch ID** on a Mac. It locks itself after a few unused minutes and when the computer sleeps. A recovery code is shown once.
+> - 🧱 **Every item is sealed with its own key** (AES-256-GCM), on your own computer.
+> - 🤖 **Agents use a key without seeing it.** Girru puts the key into the request to that item's own site, or runs one SSH command. Showing a raw value to an agent needs your Touch ID or passphrase every time. Agents never use cards.
+> - 🛰️ **Quantum-safe sharing.** Share an item with your other computers or with another Girru user as a sealed file. It is encrypted with **ML-KEM-768 + X25519** and signed with **ML-DSA-65 + Ed25519**, so it stays safe against future quantum computers.
+> - 🔗 **The links between your own computers** also add post-quantum key agreement (ML-KEM-768).
+
+*Built; arrives with the next release. Windows and Linux open the Vault with the passphrase. Full details: [FEATURES.md](FEATURES.md#-security-and-privacy) and [SECURITY.md](SECURITY.md).*
 
 ---
 
@@ -327,6 +366,8 @@ Girru’s security approach centres on local operation, separated memory, scoped
 | ✅ **Approval gates** | Require your decision for protected actions |
 | 📥 **Controlled imports** | Govern sources and filter sensitive information in supported import paths |
 | 🔑 **Credential protection** | Keep secrets behind backend access controls |
+| 🔐 **Girru Vault** | Passwords and keys sealed per item; agents use them without seeing them |
+| 🛰️ **Post-quantum protection** | Vault sharing and links between your computers add ML-KEM-768 |
 | 🧹 **Configured outbound filtering** | Control context forwarded through supported workflows |
 
 Local deployment gives you control over storage and connections. Cloud models and external integrations process the information sent to them.
@@ -449,6 +490,15 @@ The current development implementation includes:
 - 📋 Meeting summaries you review before proposed actions become tasks.
 
 Ordinary chats, scheduled conversations, and meetings use the same core conversation workspace.
+
+### 💬 Chat kinds
+
+| Kind | What it is |
+|---|---|
+| 💬 **Chats** | Plain conversations with your agents. |
+| 📁 **Projects** | Chats that work inside a project folder, with its files, Git state, and pull requests. |
+| 👥 **Meetings** | Several agents and departments in one shared discussion. |
+| 🤖 **Girru Bot** | A one-to-one chat with any single agent, picked from a list of all your agents by department. Arrives with the next release. |
 
 Real-provider voice and vision, camera hardware, and packaged platform acceptance remain under validation. Current voice interaction uses detected speech turns rather than continuous full-duplex provider audio/video streaming.
 
