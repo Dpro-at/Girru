@@ -157,7 +157,7 @@ Girru's memory is the centre of the system. You explain something once, and ever
 | **Chat and board** | Add a chat to a board, see the cards the agent suggests, and get board updates in the chat. | ✅ Built |
 | **Export** | Save a chat as Markdown, with secrets removed. | ✅ Built |
 | **Talking avatar beside the chat** | An agent face that shows when it is thinking or speaking. It needs the optional GenVR package. | 🟡 Partly built |
-| **Bot: one-to-one chats** | A Bot mode in Chat lists every agent with its face and department, the main agent and department heads marked. Pick one to talk with it alone; filter by department, pin or hide agents. Agents can open such a chat for you when you ask. | 🧭 Planned |
+| **Girru Bot: one-to-one chats** | Girru Bot, a mode in Chat, lists every agent with its face and department, the main agent and department heads marked. Pick one to talk with it alone; filter by department, pin or hide agents. Agents can open such a chat for you when you ask. | 🧭 Planned |
 | **More chat tools** | Branch a reply to compare models, side chats, and sources under research answers. | 🧭 Planned |
 
 ## 🤝 Meetings
