@@ -385,9 +385,10 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
       {/* CH1/SH1: Commands sits in the middle of the title bar; the theme lives in Settings › General and in Commands. */}
       {!phone&&<button type="button" className="titlebar-cmdk" onClick={() => {if(page==='code'&&window.dproApp?.nabu?.showCommands)void window.dproApp.nabu.showCommands();else setPalette(true);}} aria-label={page==='code'?tr('shell.codeCommands'):tr('shell.searchOrRunACommand')}><UiIcon name="search" size={13}/>{tr('shell.commandsButton')}<kbd>⌘K</kbd></button>}
       {owner && mode === 'live' && <AppUpdateNotice onOpen={()=>openSettings('about')}/>}
-      {page==='genvr'&&worldChat&&<button type="button" className="tool titlebar-world-chat" aria-pressed={worldChatShown} aria-label={worldChatShown?tr('shell.hideTheGenvrChat'):tr('shell.showTheGenvrChat')} title={worldChatShown?tr('shell.hideTheGenvrChat'):tr('shell.showTheGenvrChat')} onClick={()=>setWorldChatShown(v=>!v)}><UiIcon name="inspector" size={14}/></button>}
       <div className="titlebar-tools end" ref={setTitleSlot}/>
       {!phone&&<ProblemReportButton onOpen={()=>setReporting(true)}/>}
+      {/* Mirrors the sidebar button: the left edge shows the sidebar, the right edge the GenVR chat. */}
+      {page==='genvr'&&worldChat&&<button type="button" className="tool titlebar-world-chat" aria-pressed={worldChatShown} aria-label={worldChatShown?tr('shell.hideTheGenvrChat'):tr('shell.showTheGenvrChat')} title={worldChatShown?tr('shell.hideTheGenvrChat'):tr('shell.showTheGenvrChat')} onClick={()=>setWorldChatShown(v=>!v)}><UiIcon name="inspector" size={14}/></button>}
       <ContextMenu menu={titleMenu.menu} onClose={titleMenu.close}/>
     </header>
     <aside className="sidebar">
