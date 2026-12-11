@@ -48,8 +48,10 @@ const when=(iso:string|null)=>{if(!iso)return '';const d=new Date(iso);if(Number
 
 /** The face of an agent: its avatar picture when it has one, else its letter. */
 function Face({client,agent,version,size}:{client:SessionClient;agent:Agent;version:AvatarVersion|null;size:number}){
- const src=usePicture(client,agent.id,version);
- if(version?.kind==='model')return version.body&&GENVR_COVERS[version.body]?<img className="av-face" src={GENVR_COVERS[version.body]} alt="" style={{inlineSize:size,blockSize:size}} title={tr('avatar.n3dGenvrBody')}/>:<span className="av-face av-face-3d" style={{inlineSize:size,blockSize:size}} title={tr('avatar.n3dModel')}><UiIcon name="cube" size={Math.round(size*0.5)}/></span>;
+ const src=usePicture(client,agent.id,version),[noBody,setNoBody]=useState(false);
+ // An older GenVR may not have this body's picture yet: the cube stands in instead of a broken image.
+ const body=version?.kind==='model'&&version.body&&!noBody?GENVR_COVERS[version.body]:undefined;
+ if(version?.kind==='model')return body?<img className="av-face" src={body} alt="" onError={()=>setNoBody(true)} style={{inlineSize:size,blockSize:size}} title={tr('avatar.n3dGenvrBody')}/>:<span className="av-face av-face-3d" style={{inlineSize:size,blockSize:size}} title={tr('avatar.n3dModel')}><UiIcon name="cube" size={Math.round(size*0.5)}/></span>;
  return src?<img className="av-face" src={src} alt="" style={{inlineSize:size,blockSize:size}}/>:<Avatar agentId={agent.id} name={agent.name} size={size}/>;
 }
 const cache=new Map<string,string>();
@@ -179,8 +181,8 @@ export function AvatarPage({client,onOpenChat,onOpenGenvr}:{client:SessionClient
 }
 
 const covers=new Map<string,string>();
-/** GenVR's own body pictures, served with GenVR (AV17); bodies without one show the cube. */
-const GENVR_COVERS:Record<string,string>={'anime-boy':'/genvr/dist/studio-assets/bodies/anime-boy.webp',warrior:'/genvr/dist/studio-assets/bodies/warrior.webp'};
+/** GenVR's own body pictures, served with GenVR (AV17); bodies without one (or an older GenVR without the picture) show the cube. */
+const GENVR_COVERS:Record<string,string>=Object.fromEntries(['robot','classic','simple','starter','human','anime-boy','warrior'].map(body=>[body,`/genvr/dist/studio-assets/bodies/${body}.webp`]));
 function Cover({client,item}:{client:SessionClient;item:LibraryAvatar}){
  const id=item.id,builtIn=!!item.body,[src,setSrc]=useState(builtIn?GENVR_COVERS[item.body!]??'':covers.get(id)??''),[broken,setBroken]=useState(false);
  useEffect(()=>{let alive=true;if(builtIn)return;if(covers.has(id)){setSrc(covers.get(id)!);return;}
