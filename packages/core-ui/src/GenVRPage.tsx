@@ -10,6 +10,7 @@ import type { SessionClient } from './session';
 import { canRevealFolder, revealFolder } from './chat-actions';
 import { GENVR_PATH, GENVR_AGENTS, STUDIO_TICKET_PATH, genvrId, validStudioProject } from './genvr-contract.js';
 import { tr } from './i18n';
+import { AvatarGallery } from './AvatarSettings';
 type Project=SpaceRow;
 /** GENVR-WORLD-01 (board W1): the open world as the Studio tells it, who answers there, and its folder. */
 type Place={projectId:string;name:string;tab:string;look:string;kind:string};
@@ -36,6 +37,8 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,request}:{client
   }).catch(()=>{if(!disposed)setListing('error');});return()=>{disposed=true;};
  },[client,active,channel,retry]);
  const owner=client.getSnapshot?.().user?.role==='owner';
+ // GenVR Studio's My character › Change: the Settings avatar window, answered with the picked library avatar.
+ const [choosing,setChoosing]=useState<{id:string;name:string}|null>(null);
  const place=useRef<Place|null>(null),opened=useRef(''),sendRef=useRef<(value:Record<string,unknown>)=>void>(()=>{});
  const shown=useRef<{folder:string;answerer:string}>({folder:'',answerer:''});
  const [world,setWorld]=useState<Place|null>(null),[answerer,setAnswerer]=useState<Answerer|null>(null),[folder,setFolder]=useState('');
@@ -106,6 +109,7 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,request}:{client
    if(data.operation==='chat-cancel'&&typeof data.id==='string'){const run=chatRuns.current.get(data.id);run?.abort();chatRuns.current.delete(data.id);return;}
    if(data.operation==='open-folder'){if(folderPathRef.current&&canRevealFolder())revealFolder(folderPathRef.current);return;}
    if(data.operation==='open-chat'){const id=conversationRef.current;if(id)onOpenChatRef.current?.(id);return;}
+   if(data.operation==='choose-avatar'&&typeof data.id==='string'&&/^\d{1,10}$/.test(data.id)){if(!owner){send({id:data.id,response:true,ok:true,value:null});return;}const v=data.value as {name?:unknown}|undefined;setChoosing({id:data.id,name:typeof v?.name==='string'&&v.name!=='My avatar'?v.name.slice(0,80):(client.getSnapshot().user?.name??tr('genvr.you'))});return;}
    if(data.operation==='choose-answerer'){if(owner&&place.current){void loadAgents();setPicking(true);}return;}
    if(typeof data.id!=='string'||!/^\d{1,10}$/.test(data.id))return;
    try{
@@ -176,6 +180,7 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,request}:{client
  // GV1e: Open in Studio from Girru Chat.
  useEffect(()=>{if(request&&genvrId(request.placeId)){setInsideId('');setCreating(false);open(request.placeId);}},[request?.n]);
  /** X and the sidebar always leave: a Studio that is not open yet has nothing to save. */
+ const answerAvatar=(value:string|null)=>{if(choosing)sendRef.current({id:choosing.id,response:true,ok:true,value});setChoosing(null);};
  const drop=()=>{const to=leaveTo.current;leaveTo.current=null;setStuck(false);setNotice('');setChannel('');setPhase('idle');setGenvrPlace(p=>to??(p==='lab'?'spaces':p));};
  const close=()=>{if(phase!=='ready'){drop();return;}setNotice('');setStuck(false);frame.current?.contentWindow?.postMessage({type:'dpro-genvr',channel,operation:'close'},window.location.origin);};
  const goPlace=(p:GenVRPlace)=>{setInsideId('');setCreating(false);if(channel&&p!=='lab'){leaveTo.current=p;close();return;}setGenvrPlace(p);if(p==='lab')open(lab?.id,undefined,true);};
@@ -184,6 +189,7 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,request}:{client
  const nav=<GenVRSidebar place={genvrPlace} onPlace={goPlace} counts={{spaces:spaces.length,published:published.length}} inside={channel?null:inside} section={section} onSection={setSection} onBack={()=>setInsideId('')}/>;
  const mcpProblem=/could not|managed by/i.test(mcp);
  return <div className="genvr-page">{sidebarSlot&&active?createPortal(nav,sidebarSlot):null}
+ {choosing&&createPortal(<AvatarGallery client={client} agentName={choosing.name} current={null} busy="" initialSide="3d" onPick={x=>{if(x.type!=='3d'){answerAvatar(null);setNotice(tr('genvr.worldsNeed3d'));return;}answerAvatar(x.body?`builtin:${x.body}`:x.id);}} onOwnFile={()=>{answerAvatar(null);setNotice(tr('genvr.addOwn3dInSettings'));}} onClose={()=>answerAvatar(null)}/>,document.querySelector('.shell')??document.body)}
  {channel?<header className="genvr-toolbar genvr-toolbar-slim"><b>{studioTitle}</b></header>:null}
  {mcpProblem&&<p className="fine-print" role="status">{mcp}</p>}
  {notice&&<p role="alert" className="genvr-row-line">{notice}{stuck&&channel?<button type="button" className="link-button" onClick={drop}>{tr('genvr.closeWithoutSaving')}</button>:null}</p>}

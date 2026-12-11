@@ -1,6 +1,8 @@
 let mountStudio;
 const channel=location.hash.slice(1),pending=new Map();let studio,sequence=0;
 const send=value=>parent.postMessage({type:'dpro-genvr',channel,...value},location.origin);
+// A question the owner answers in Girru (the avatar window): no time limit.
+function ask(operation,value){const id=String(++sequence);return new Promise((resolve,reject)=>{pending.set(id,{resolve,reject,timer:0});send({id,operation,value});});}
 function request(operation,value){const id=String(++sequence);return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{pending.delete(id);reject(Error('Studio storage did not respond. Keep this project open and retry saving.'));},30000);pending.set(id,{resolve,reject,timer});send({id,operation,value});});}
 window.addEventListener('message',async event=>{
  if(event.source!==parent||event.origin!==location.origin||event.data?.type!=='dpro-genvr'||event.data.channel!==channel)return;
@@ -113,6 +115,11 @@ async function studioHost(ticket){
   faces:async()=>(await call('faces')).faces,
   waiting:async()=>(await call('waiting')).waiting,
   waitingFile:avatar=>call('waiting-file',{avatar},true),
+  // My character › Change opens Girru's avatar window; a picked library avatar becomes its GenVR character id
+  // (a 3D file GenVR has not converted yet comes back as the avatar id; the Studio converts it once).
+  choose:async({target,name})=>{const picked=await ask('choose-avatar',{target,name});if(typeof picked!=='string')return null;if(/^builtin:[a-z][a-z-]{0,39}$/.test(picked))return picked;if(!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(picked))return null;
+   const own=id=>{const m=/^user\.(?:mixamo|file)\.([a-f0-9]{64})\.character$/.exec(id);return m?'own-'+m[1].slice(0,10):null;};
+   const hit=(await call('list')).assets.find(a=>a.kind==='character'&&(a.avatar===picked||own(a.id)===picked));return hit?hit.id:picked;},
   // AV19: Save in the avatar editor writes the library item; Undo brings the previous version back.
   recipes:async()=>(await call('recipes')).recipes,
   saveRecipe:async entry=>{const r=await call('save-recipe',entry);changed();return r;},
