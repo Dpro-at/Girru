@@ -314,5 +314,7 @@
   "autoCardEnded": "A board card finished — the agent looks at it",
   "runningBoardCard": "board card · {title}",
   "runningSession": "session · {title}",
-  "runningReplyHere": "replies here"
+  "runningReplyHere": "replies here",
+  "whatShouldWeBuildHere": "What should we build here?",
+  "askTheAgentToBuildHere": "Ask the agent to build, change or move things in this place."
 }

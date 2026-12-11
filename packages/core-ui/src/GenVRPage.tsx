@@ -18,7 +18,7 @@ type Answerer={id:string;name:string;detail:string;color:string};
 const TABS=['build','items','avatar','filming','lab'];
 const placeOf=(value:unknown):Place|null=>{const c=value as Record<string,unknown>|null;return c&&typeof c==='object'&&genvrId(c.projectId)&&typeof c.name==='string'&&c.name.length<=200&&TABS.includes(c.tab as string)&&typeof c.look==='string'&&c.look.length<=40&&typeof c.kind==='string'&&c.kind.length<=40?{projectId:c.projectId as string,name:c.name,tab:c.tab as string,look:c.look,kind:c.kind}:null;};
 type MarketItem={manifest:{id:string}};
-export function GenVRPage({client,active,sidebarSlot,onOpenChat,request}:{client:SessionClient;active:boolean;sidebarSlot?:HTMLElement|null;/** GV1e: open this place's Girru chat in Chat. */onOpenChat?:(conversationId:string)=>void;/** GV1e: Chat's Open in Studio. */request?:{placeId:string;n:number}|null}){
+export function GenVRPage({client,active,sidebarSlot,onOpenChat,onWorldChat,request}:{client:SessionClient;active:boolean;sidebarSlot?:HTMLElement|null;/** The open place's Girru chat, shown beside the Studio (null when none). */onWorldChat?:(conversationId:string|null)=>void;/** GV1e: open this place's Girru chat in Chat. */onOpenChat?:(conversationId:string)=>void;/** GV1e: Chat's Open in Studio. */request?:{placeId:string;n:number}|null}){
  /* GV1: the section's place in the sidebar, the space we are inside (its settings), and the create page. */
  const [genvrPlace,setGenvrPlace]=useState<GenVRPlace>('spaces'),[insideId,setInsideId]=useState(''),[section,setSection]=useState('basic'),[creating,setCreating]=useState(false);
  const createSpec=useRef<CreateSpec|undefined>(undefined),openingLab=useRef(false),placing=useRef<string|undefined>(undefined);
@@ -39,6 +39,8 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,request}:{client
  const owner=client.getSnapshot?.().user?.role==='owner';
  // GenVR Studio's My character › Change: the Settings avatar window, answered with the picked library avatar.
  const [choosing,setChoosing]=useState<{id:string;name:string}|null>(null);
+ // Girru's chat beside the Studio: only when the Studio dropped its own Assistant panel for it.
+ const [beside,setBeside]=useState(false);
  const place=useRef<Place|null>(null),opened=useRef(''),sendRef=useRef<(value:Record<string,unknown>)=>void>(()=>{});
  const shown=useRef<{folder:string;answerer:string}>({folder:'',answerer:''});
  const [world,setWorld]=useState<Place|null>(null),[answerer,setAnswerer]=useState<Answerer|null>(null),[folder,setFolder]=useState('');
@@ -54,6 +56,10 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,request}:{client
   try{const r=await client.request({method:'PUT',path:`/api/genvr/worlds/${world.projectId}/agent`,body:{agentId}} as never);const next=(r.body as {answerer?:Answerer})?.answerer;if(r.status!==200||!next)throw Error();shown.current.answerer=next.id;setAnswerer(next);showChat({folder,answerer:next});setChatNote('');}
   catch{setChatNote(tr('genvr.couldNotChangeWhoAnswers'));}
  }
+ const besideChat=active&&!!channel&&beside&&conversation?conversation:null;
+ useEffect(()=>{onWorldChat?.(besideChat);},[besideChat,onWorldChat]);
+ useEffect(()=>()=>onWorldChat?.(null),[onWorldChat]);
+ useEffect(()=>{if(!channel)setBeside(false);},[channel]);
  const conversationRef=useRef(''),onOpenChatRef=useRef(onOpenChat),folderPathRef=useRef(''),chatRuns=useRef(new Map<string,AbortController>());conversationRef.current=conversation;onOpenChatRef.current=onOpenChat;folderPathRef.current=folderPath;
  const [published,setPublished]=useState<Publication[]>([]);
  useEffect(()=>{if(!active||channel||client.getSnapshot().user?.role!=='owner')return;let disposed=false;void client.request({method:'GET',path:'/api/connections/genvr/publications'} as never).then(r=>{if(!disposed&&r.status===200)setPublished((r.body as {publications:Publication[]}).publications);}).catch(()=>{});return()=>{disposed=true;};},[client,active,channel,retry]);
@@ -99,7 +105,7 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,request}:{client
   };
   const receive=async(event:MessageEvent)=>{
    if(disposed||event.source!==frame.current?.contentWindow||event.origin!==window.location.origin||event.data?.type!=='dpro-genvr'||event.data.channel!==channel)return;
-   const data=event.data;if(data.operation==='ready'){let privateLibrary:string|undefined;if(client.getSnapshot().user?.role==='owner'){try{const t=await client.request({method:'POST',path:STUDIO_TICKET_PATH,body:{}} as never);if(t.status===200)privateLibrary=(t.body as {ticket:string}).ticket;}catch{/* library stays off */}}if(disposed)return;send({operation:'start',projectId:opening.current,storageNamespace:client.getSnapshot().user?.id,privateLibrary,chat:owner,...(createSpec.current?{create:createSpec.current}:{}),...(openingLab.current?{lab:true}:{}),...(placing.current?{placeItem:placing.current}:{})});return;}if(data.operation==='mounted'){setPhase('ready');return;}
+   const data=event.data;if(data.operation==='ready'){let privateLibrary:string|undefined;if(client.getSnapshot().user?.role==='owner'){try{const t=await client.request({method:'POST',path:STUDIO_TICKET_PATH,body:{}} as never);if(t.status===200)privateLibrary=(t.body as {ticket:string}).ticket;}catch{/* library stays off */}}if(disposed)return;send({operation:'start',projectId:opening.current,storageNamespace:client.getSnapshot().user?.id,privateLibrary,chat:owner,...(createSpec.current?{create:createSpec.current}:{}),...(openingLab.current?{lab:true}:{}),...(placing.current?{placeItem:placing.current}:{})});return;}if(data.operation==='mounted'){setPhase('ready');setBeside(data.chatBeside===true);return;}
    if(data.operation==='unavailable'){setPhase('unavailable');return;}
    if(data.operation==='home'){const to=leaveTo.current;leaveTo.current=null;setChannel('');setPhase('idle');setStuck(false);setNotice('');setGenvrPlace(p=>to??(p==='lab'?'spaces':p));return;}
    if(data.operation==='closed'){if(data.ok){const to=leaveTo.current;leaveTo.current=null;setChannel('');setPhase('idle');setStuck(false);setGenvrPlace(p=>to??(p==='lab'?'spaces':p));}else{leaveTo.current=null;setNotice(tr('genvr.theStudioCouldNotSave'));setStuck(true);}return;}

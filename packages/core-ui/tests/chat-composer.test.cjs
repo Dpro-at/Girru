@@ -81,7 +81,7 @@ test('project sheet uses the native directory picker, preserves cancel and suppo
 
 test('Code chat resizing preserves editor space and supports narrow windows',()=>{
  const {codeChatWidth}=require('../src/CodeChatResize.tsx');assert.equal(codeChatWidth(420,1280),420);assert.equal(codeChatWidth(1200,1280),960);assert.equal(codeChatWidth(100,1280),280);assert.equal(codeChatWidth(780,800),480);
- const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/ChatView.tsx'),'utf8');assert.match(source,/const compact = embeddedCode \|\| !!browserSide;/,'the side chat (Code or Browser) is one compact mode');assert.match(source,/!compact && mode === 'live'.*<Meetings/);assert.match(source,/compact&&<CodeChatResize/);
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/ChatView.tsx'),'utf8');assert.match(source,/const compact = embeddedCode \|\| !!browserSide \|\| !!worldSide;/,'the side chat (Code, Browser or a GenVR place) is one compact mode');assert.match(source,/!compact && mode === 'live'.*<Meetings/);assert.match(source,/compact&&<CodeChatResize/);
 });
 
 test('two window controllers reuse the queued item identity and keep failed admission paused', async t => {
