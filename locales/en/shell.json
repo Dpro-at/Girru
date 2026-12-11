@@ -137,5 +137,7 @@
   "watchingThisPage": "Watching this page. See it in Runs › Scheduled.",
   "theLastBackupFailed": "the last backup failed",
   "bot": "Bot",
-  "botTalkWithOneAgent": "Bot: talk with one agent"
+  "botTalkWithOneAgent": "Bot: talk with one agent",
+  "hideTheGenvrChat": "Hide the chat",
+  "showTheGenvrChat": "Show the chat"
 }

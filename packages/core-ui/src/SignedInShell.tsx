@@ -133,6 +133,10 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   const [browserRulesFor,setBrowserRulesFor]=useState<string|null>(null); // BR4: an agent page's Browser settings link
   // An open GenVR place shows its Girru chat beside the Studio (Mohamed, 2026-12-11).
   const [worldChat,setWorldChat]=useState<string|null>(null);
+  // Its button on the right hides and shows it; every place opens with the chat shown.
+  const [worldChatShown,setWorldChatShown]=useState(true);
+  useEffect(()=>{setWorldChatShown(true);},[worldChat]);
+  const sideWorld=page==='genvr'&&!!worldChat&&worldChatShown;
   const [browserChat,setBrowserChat]=useState(false),[browserTab,setBrowserTab]=useState<BrowserActiveTab|null>(null),[browserAttach,setBrowserAttach]=useState(true);
   const readBrowserPage=async()=>{if(!browserTab||browserTab.agentId!=='owner'||!browserTab.url)return null;const r=await client.request({method:'POST',path:BROWSER_APP_PATH,body:{action:'page-context',id:browserTab.id}} as never);if(r.status!==200)return null;const p=(r.body as {page?:{title:string;url:string;selection:string;text:string}}).page;if(!p)return null;
    // The address goes without its query and #part: they can carry sign-in codes or private ids.
@@ -224,6 +228,11 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   // Phone boards P27–P29: inside the Girru phone app only the chat page shows; the chat list is a drawer, closed at the start.
   const phone = isPhoneShell();
   const [rail, setRail] = useState(!phone);
+  // Inside a GenVR place the left sidebar folds away (Mohamed, 2026-12-11); the sidebar button still brings it back, and it returns as it was when the Studio closes.
+  const railBeforeStudio=useRef<boolean|null>(null),inStudio=!phone&&page==='genvr'&&!!worldChat;
+  useEffect(()=>{if(inStudio){if(railBeforeStudio.current===null){railBeforeStudio.current=rail;setRail(false);}}else if(railBeforeStudio.current!==null){setRail(railBeforeStudio.current);railBeforeStudio.current=null;}
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[inStudio]);
   useEffect(() => { if (phone) setRail(false); }, [phone, chatState?.activeId]);
   // Live check: the command box shows a project's name, never its id.
   useEffect(() => { paletteMemory?.setProjectNames(Object.fromEntries((chatState?.projects ?? []).flatMap(p => [[p.id, p.name], ...(p.slug ? [[p.slug, p.name]] : [])]))); }, [paletteMemory, chatState?.projects]);
@@ -346,7 +355,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   const sidebarShown = rail && (page === 'chat' || ownSidebar);
   // WIN-01: on Windows the menu row is gone; the ☰ button at the left of the bar opens the same menu.
   const appMenu = typeof document !== 'undefined' && document.documentElement.dataset.desktop === 'win' ? (window as unknown as { dproApp?: { openAppMenu?: (x: number, y: number) => Promise<unknown> } }).dproApp?.openAppMenu : undefined;
-  return <LanguageScope><AgentFacesProvider client={owner?client:null} agents={chatState?.agents??NO_FACES}><ComputerDevicesProvider key={user.id} client={client} enabled={owner && mode==='live'}><div className="shell app-shell" data-theme={theme} data-rail={sidebarShown ? 'open' : 'closed'} data-section={page} data-browser-chat={page==='browser'&&browserChat||undefined} data-world-chat={page==='genvr'&&!!worldChat||undefined} data-phone={phone || undefined} lang={i18n.lang} dir={i18n.dir}>
+  return <LanguageScope><AgentFacesProvider client={owner?client:null} agents={chatState?.agents??NO_FACES}><ComputerDevicesProvider key={user.id} client={client} enabled={owner && mode==='live'}><div className="shell app-shell" data-theme={theme} data-rail={sidebarShown ? 'open' : 'closed'} data-section={page} data-browser-chat={page==='browser'&&browserChat||undefined} data-world-chat={sideWorld||undefined} data-phone={phone || undefined} lang={i18n.lang} dir={i18n.dir}>
     <header className="titlebar">
       {appMenu&&<button type="button" className="tool titlebar-app-menu" aria-label={tr('shell.menuFileEditViewWindow')} title="Menu (Alt)" onClick={e=>{const r=e.currentTarget.getBoundingClientRect();void appMenu(r.left,r.bottom);}}><UiIcon name="app-menu" size={16}/></button>}
       {browser.problem&&<span role="alert">{browser.problem}</span>}{!phone&&<WorkspaceModes onModeChange={mode=>{if(mode==='code')setPage('code');else if(page==='code')setPage('chat');}}/>}
@@ -376,6 +385,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
       {/* CH1/SH1: Commands sits in the middle of the title bar; the theme lives in Settings › General and in Commands. */}
       {!phone&&<button type="button" className="titlebar-cmdk" onClick={() => {if(page==='code'&&window.dproApp?.nabu?.showCommands)void window.dproApp.nabu.showCommands();else setPalette(true);}} aria-label={page==='code'?tr('shell.codeCommands'):tr('shell.searchOrRunACommand')}><UiIcon name="search" size={13}/>{tr('shell.commandsButton')}<kbd>⌘K</kbd></button>}
       {owner && mode === 'live' && <AppUpdateNotice onOpen={()=>openSettings('about')}/>}
+      {page==='genvr'&&worldChat&&<button type="button" className="tool titlebar-world-chat" aria-pressed={worldChatShown} aria-label={worldChatShown?tr('shell.hideTheGenvrChat'):tr('shell.showTheGenvrChat')} title={worldChatShown?tr('shell.hideTheGenvrChat'):tr('shell.showTheGenvrChat')} onClick={()=>setWorldChatShown(v=>!v)}><UiIcon name="inspector" size={14}/></button>}
       <div className="titlebar-tools end" ref={setTitleSlot}/>
       {!phone&&<ProblemReportButton onOpen={()=>setReporting(true)}/>}
       <ContextMenu menu={titleMenu.menu} onClose={titleMenu.close}/>
@@ -401,8 +411,8 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
     {phone && sidebarShown && <button type="button" className="phone-scrim" aria-label={tr('shell.closeTheChatList')} onClick={() => setRail(false)}/>}
     <main id="content" className="page-area">
       {notice}
-      <section className="page page-chat" aria-label={tr('shell.chat')} hidden={page !== 'chat' && page !== 'code' && !(page === 'browser' && browserChat) && !(page === 'genvr' && !!worldChat)}>
-        {chat ? <ChatView onOpenStoreItem={user.role==='owner'?id=>{setStoreRequest(r=>({updates:false,item:id,n:(r?.n??0)+1}));setPage('store');}:undefined} onOpenRuns={user.role!=='guest'?c=>openRuns('finished',c):undefined} embeddedCode={page==='code'} worldSide={page==='genvr'&&worldChat?{label:'GenVR'}:undefined} browserSide={page==='browser'&&browserChat?{pageTitle:browserTab?.agentId==='owner'?browserTab.title:'',attach:browserAttach&&!!browserTab?.url&&browserTab.agentId==='owner',onAttach:setBrowserAttach,readPage:readBrowserPage,onClose:()=>setBrowserChat(false),onNewChat:()=>chat.newChat()}:undefined} onOpenCode={nativeEditor&&owner?openProjectCode:undefined} active={page === 'chat'||page==='code'||(page==='browser'&&browserChat)||(page==='genvr'&&!!worldChat)} titleSlot={titleSlot} onChooseContext={newChat} terminalRequest={terminalRequest} boardRequest={boardRequest} placeRequest={placeRequest} controller={chat} mode={mode} client={client} onAddConnector={() => setPage('mcp')} onSetUpModel={() => openSettings('replies')} onOpenVoiceSettings={() => openSettings('voice')} onOpenAvatarSettings={() => openSettings('avatar')} onOpenApprovals={() => setPage('approvals')} onOpenMemoryQuestion={user.role === 'owner' ? item => { setApprovalsPlace(r => ({ place: 'memory', item, n: (r?.n ?? 0) + 1 })); setPage('approvals'); } : undefined} onMemoryDecided={memoryDecisions.reload} onOpenAgent={id => { setAgentFocus(f => ({ id, n: (f?.n ?? 0) + 1 })); setPage('agents'); }} onOpenRules={user.role === 'owner' ? (agent, category) => { setApprovalsPlace(r => ({ place: 'perms', agent, category, n: (r?.n ?? 0) + 1 })); setPage('approvals'); } : undefined}
+      <section className="page page-chat" aria-label={tr('shell.chat')} hidden={page !== 'chat' && page !== 'code' && !(page === 'browser' && browserChat) && !sideWorld}>
+        {chat ? <ChatView onOpenStoreItem={user.role==='owner'?id=>{setStoreRequest(r=>({updates:false,item:id,n:(r?.n??0)+1}));setPage('store');}:undefined} onOpenRuns={user.role!=='guest'?c=>openRuns('finished',c):undefined} embeddedCode={page==='code'} worldSide={sideWorld?{label:'GenVR'}:undefined} browserSide={page==='browser'&&browserChat?{pageTitle:browserTab?.agentId==='owner'?browserTab.title:'',attach:browserAttach&&!!browserTab?.url&&browserTab.agentId==='owner',onAttach:setBrowserAttach,readPage:readBrowserPage,onClose:()=>setBrowserChat(false),onNewChat:()=>chat.newChat()}:undefined} onOpenCode={nativeEditor&&owner?openProjectCode:undefined} active={page === 'chat'||page==='code'||(page==='browser'&&browserChat)||sideWorld} titleSlot={titleSlot} onChooseContext={newChat} terminalRequest={terminalRequest} boardRequest={boardRequest} placeRequest={placeRequest} controller={chat} mode={mode} client={client} onAddConnector={() => setPage('mcp')} onSetUpModel={() => openSettings('replies')} onOpenVoiceSettings={() => openSettings('voice')} onOpenAvatarSettings={() => openSettings('avatar')} onOpenApprovals={() => setPage('approvals')} onOpenMemoryQuestion={user.role === 'owner' ? item => { setApprovalsPlace(r => ({ place: 'memory', item, n: (r?.n ?? 0) + 1 })); setPage('approvals'); } : undefined} onMemoryDecided={memoryDecisions.reload} onOpenAgent={id => { setAgentFocus(f => ({ id, n: (f?.n ?? 0) + 1 })); setPage('agents'); }} onOpenRules={user.role === 'owner' ? (agent, category) => { setApprovalsPlace(r => ({ place: 'perms', agent, category, n: (r?.n ?? 0) + 1 })); setPage('approvals'); } : undefined}
           onOpenCard={(boardId, cardId) => { setPage('board'); void board?.reveal(boardId, cardId); }}
           onOpenMemoryPage={() => setPage('memory')} onOpenMemory={(drawerId, memoryId) => { setMemoryFocus(f => ({ drawerId, memoryId, n: (f?.n ?? 0) + 1 })); setPage('memory'); }}/> : null}
       </section>
