@@ -452,6 +452,15 @@ The current development implementation includes:
 
 Ordinary chats, scheduled conversations, and meetings use the same core conversation workspace.
 
+### 💬 Chat kinds
+
+| Kind | What it is |
+|---|---|
+| 💬 **Chats** | Plain conversations with your agents. |
+| 📁 **Projects** | Chats that work inside a project folder, with its files, Git state, and pull requests. |
+| 👥 **Meetings** | Several agents and departments in one shared discussion. |
+| 🤖 **Bot** | Coming: a one-to-one chat with any single agent, picked from a list of all your agents by department. |
+
 Real-provider voice and vision, camera hardware, and packaged platform acceptance remain under validation. Current voice interaction uses detected speech turns rather than continuous full-duplex provider audio/video streaming.
 
 ## 📡 Connect through your channels

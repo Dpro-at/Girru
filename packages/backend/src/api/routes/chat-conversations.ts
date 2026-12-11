@@ -21,6 +21,8 @@ import { overlapsRunningApp } from '../../config/backend-root.js';
  *   GET    /api/chat/conversations                 the caller's conversations (pinned first)
  *   GET    /api/chat/search?q=&projectId=&limit=   the caller's conversations containing q, grouped, newest first (CHAT-PRO-02 D)
  *   POST   /api/chat/conversations                 { title?, agentId?, targetMessage? } → new conversation (owner mention intent resolved by backend)
+ *   GET    /api/chat/agents                        owner: { agents: [{ id, name, department, departmentId, mark: main|head|member, pinned, hidden, chat }], departments } (BOT-CHAT-01)
+ *   PUT    /api/chat/agents/prefs                  owner: { agentId, pinned?, hidden? } → { prefs: { pinned, hidden } }
  *   PUT    /api/chat/conversations/:id             { title?, pinned? }
  *   DELETE /api/chat/conversations/:id
  *   GET    /api/chat/conversations/:id/messages    turns with their work + the running run id
@@ -83,6 +85,7 @@ import { notify as notifyOwner } from '../../services/notification-service.js';
 import { ChatMemoryError, conversationMemories, rememberFromChat } from '../../services/chat-memory.js';
 import { actorOf } from '../../auth/auth-gate.js';
 import { ChatSearchError, parseSearch, searchConversations } from '../../services/chat-search.js';
+import { botPrefChange, changeBotPrefs, chatAgents } from '../../services/chat-agents.js';
 import { exportConversation } from '../../services/chat-export.js';
 import { cleanupChatSecrets, deleteChatSecret, listChatSecrets, vaultSecretsInText } from '../../services/chat-secrets.js';
 import { redactImportText, SECRET_REF_RE } from '../../memory/import/redact.js';
@@ -197,6 +200,8 @@ const ASK_NOTE = 'This chat is in "Ask me" mode: every tool that changes somethi
 const TEAM_NOTE = 'Several agents of the team answer in this conversation. Earlier replies written by another agent start with that agent\'s name in brackets, like [Name]. Build on their work; do not repeat it, and do not write as them. Never begin your reply with your own name or a [Name] tag.';
 /** CHAT-PRO-02 H: how the agent shows its work in the chat. */
 const SECRET_NOTE = 'Secrets in this chat (keys, tokens, passwords the owner typed or a tool showed) were moved to the encrypted key store; you see a reference like [SECRET:github_token:abc123] instead. Never ask for the value again and never try to reveal it. When a tool needs it, put the reference itself in the tool input; the tool gets the real value after the owner approves that call.';
+/** BOT-CHAT-01: how agents use Chat › Bot (the owner's one to one chats with each agent). */
+const BOT_NOTE = 'Chat › Bot is the owner\'s one to one chat with each agent. When the owner asks to talk to an agent directly ("let me talk to Nora", "open my chat with the head of Marketing"), call chat_agents_list if you need the id, then chat_open_with_agent once; the owner\'s window opens that chat, so do not relay their messages yourself. To ask another agent something inside this chat, mention it with @ instead.';
 const PLAN_NOTE = 'When a request needs several steps (3 or more), first call plan_steps with the whole plan so the owner sees it, then work through it and call plan_steps again with the whole list as each step finishes. Keep steps short. The owner sees the plan in the chat\'s Tasks tab, so never paste the checklist into your reply; point to Tasks instead. Skip the plan for a quick question or a one-step answer. When the owner gives a larger task that other agents of the team should share, you may call board_suggest_card once; the owner decides, or in Auto it is made at once. When the owner shares a lasting fact, preference or decision worth keeping, you may call memory_save; in this chat it is shown to the owner, who accepts or rejects it. When a tool answers that it waits for the owner\'s approval, say so in one short line and end your reply: after the owner decides, this chat continues by itself with the result. Never call the same tool again to retry it.';
 
 /** TEAM-LEAD-01: the system note for a primary agent that leads a team in this chat. */
@@ -413,7 +418,7 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
       ...(writeFolders.length ? { writeFolders } : {}),
       ...(project ? { memoryScope: { project: projectKeyOf(project) }, ...(projectFolder ? { fileReadRoot: projectFolder } : {}) } : {}),
       ...(codingFolder ? { fileReadRoot: codingFolder } : {}),
-      systemPromptAppend: [leadAgent ? LEAD_NOTE : '', codeEnabled ? 'Code is open on this conversation folder. Change its files with edit (part of an existing file) or write (a whole file); both change the real files in this folder after the owner approves (in "Accept edits" they run at once). Never claim a file changed until the tool confirms it. A stale proposal must be read and proposed again.' : '', t.participantContext ?? '', t.participantReply ? 'You are the selected participant in this shared conversation. Give only your own reply, in your own personality and department; never impersonate or answer on behalf of another participant.' : '', chatSkillNote(c), approvedResults, project ? projectNote(project.name, project.folder, project.repoUrl, project.folders) : '', PLAN_NOTE, c.mode === 'plan' ? PLAN_FIRST_NOTE : c.mode === 'ask' ? ASK_NOTE : '', HANDOFF_NOTE, [...prior, userMessage].some((m) => new RegExp(SECRET_REF_RE.source).test(m.content)) ? SECRET_NOTE : '', prior.some((m) => m.role === 'assistant' && (m.agentId ?? c.agentId ?? writer ?? null) !== (writer ?? null)) ? TEAM_NOTE : ''].filter(Boolean).join('\n\n'),
+      systemPromptAppend: [leadAgent ? LEAD_NOTE : '', codeEnabled ? 'Code is open on this conversation folder. Change its files with edit (part of an existing file) or write (a whole file); both change the real files in this folder after the owner approves (in "Accept edits" they run at once). Never claim a file changed until the tool confirms it. A stale proposal must be read and proposed again.' : '', t.participantContext ?? '', t.participantReply ? 'You are the selected participant in this shared conversation. Give only your own reply, in your own personality and department; never impersonate or answer on behalf of another participant.' : '', chatSkillNote(c), approvedResults, project ? projectNote(project.name, project.folder, project.repoUrl, project.folders) : '', PLAN_NOTE, BOT_NOTE, c.mode === 'plan' ? PLAN_FIRST_NOTE : c.mode === 'ask' ? ASK_NOTE : '', HANDOFF_NOTE, [...prior, userMessage].some((m) => new RegExp(SECRET_REF_RE.source).test(m.content)) ? SECRET_NOTE : '', prior.some((m) => m.role === 'assistant' && (m.agentId ?? c.agentId ?? writer ?? null) !== (writer ?? null)) ? TEAM_NOTE : ''].filter(Boolean).join('\n\n'),
       ...(effectiveModel ? { model: effectiveModel, ...(effectiveModel === AUTO_MODEL ? {} : { provider: modelProvider(effectiveModel) }) } : {}),
     })),
   });
@@ -827,6 +832,20 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
     const sidebar = sidebarPrefs({ ...sidebarPrefs(await getPref(caller(request), 'chat-sidebar')), ...(request.body as object) });
     await setPref(caller(request), 'chat-sidebar', sidebar);
     return { sidebar };
+  });
+
+  // BOT-CHAT-01: the Bot place — every agent, its mark (main / department head) and its latest direct chat (owner only, like Meetings).
+  fastify.get('/api/chat/agents', async (request: Req, reply) => {
+    if ((request as any).chatUserRole !== 'owner') return reply.code(403).send({ error: 'Bot chats are available to the owner.', code: 'forbidden' });
+    const userId = caller(request);
+    return chatAgents(userId, await withStatus(userId, await listConversations(userId, 1000)));
+  });
+  fastify.put('/api/chat/agents/prefs', async (request: Req, reply) => {
+    if ((request as any).chatUserRole !== 'owner') return reply.code(403).send({ error: 'Bot chats are available to the owner.', code: 'forbidden' });
+    const change = botPrefChange(request.body);
+    if (!change) return bad(reply, 'agentId and pinned or hidden (true or false) are required');
+    const prefs = await changeBotPrefs(caller(request), change);
+    return prefs ? { prefs } : notFound(reply);
   });
 
   // CH10: chat settings per person (Settings › General): a desktop notice when long work ends in the background.

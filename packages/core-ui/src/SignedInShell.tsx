@@ -299,7 +299,10 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   }, []);
   // CHAT-BUILD-01 stage 3 (CH5): a new chat opens at once, in the project you are in — no dialog.
   // CHAT-MODES-01: a new chat in Chat (or Meeting) has no project; in Code it stays in the project of the open chat.
-  const newChat = () => { const c = chat?.getSnapshot(); const p = chatPlace.getSnapshot().place === 'projects' ? c?.conversations.find(x => x.id === c.activeId)?.projectId ?? c?.projectFilter ?? '' : ''; if (p === '' && chatPlace.getSnapshot().place === 'meetings') chatPlace.set('recents'); chat?.filterProject(p); chat?.newChat(); setPage('chat'); };
+  const newChat = () => { const c = chat?.getSnapshot();
+    // BOT-CHAT-01: in Bot, New chat (⌘N) starts a new one to one chat with the agent that is open.
+    if (chatPlace.getSnapshot().place === 'bots' && c) { const open = c.conversations.find(x => x.id === c.activeId); const agent = (open && !open.projectId ? open.agentId : null) || c.agentId; chat?.newChatIn(''); if (agent) chat?.selectAgent(agent); setPage('chat'); return; }
+    const p = chatPlace.getSnapshot().place === 'projects' ? c?.conversations.find(x => x.id === c.activeId)?.projectId ?? c?.projectFilter ?? '' : ''; if (p === '' && chatPlace.getSnapshot().place === 'meetings') chatPlace.set('recents'); chat?.filterProject(p); chat?.newChat(); setPage('chat'); };
   const commands: Command[] = [
     ...pages.filter(p=>p.key!=='genvr'&&(p.key!=='approvals'||user.role!=='guest')&&(p.key!=='runs'||user.role!=='guest')&&(!['library','reports'].includes(p.key)||user.role==='owner')).map(p => ({ id: `go-${p.key}`, group: tr('shell.groupGoTo'), label: p.label, icon:p.icon==='board'||p.icon==='book'||p.icon==='play'?<UiIcon name={p.icon} size={14}/>:<Icon name={p.icon}/>, run: () => setPage(p.key) })),
     ...tools.map(t=>({...t,id:'tool-'+t.id,group:tr('shell.groupTools'),keywords:t.id==='terminal'?'console shell':t.id==='genvr'?'spaces worlds':'editor'})),
@@ -348,10 +351,12 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
         <button type="button" className="tool" aria-label={phone ? (rail ? tr('shell.closeTheChatList') : tr('shell.chats')) : rail ? tr('shell.hideTheSidebar') : tr('shell.showTheSidebar')} title={phone ? undefined : rail ? tr('shell.hideTheSidebar2') : tr('shell.showTheSidebar2')} aria-pressed={rail} onClick={() => setRail(v => !v)}><UiIcon name="sidebar" size={14}/></button>
         {/* CHAT-MODES-01: Back and Forward through the opened chats are keyboard only (⌘[ and ⌘]). */}
       </div>
-      {/* CHAT-MODES-01: one switch for the three ways of working: Chat, Meeting and Code. */}
+      {/* CHAT-MODES-01: one switch for the ways of working: Chat, Meeting, Bot (owner) and Code. */}
       {!phone && chat && <div className="titlebar-modes" role="radiogroup" aria-label={tr('shell.chatMeetingOrCode')}>
-        <button type="button" role="radio" aria-checked={page === 'chat' && (places.place === 'recents' || places.place === 'scheduled')} aria-label={tr('shell.chat')} title={tr('shell.chat')} onClick={() => { if (places.place === 'meetings' || places.place === 'projects') chatPlace.set('recents'); setPage('chat'); }}><UiIcon name="message" size={14}/></button>
+        <button type="button" role="radio" aria-checked={page === 'chat' && (places.place === 'recents' || places.place === 'scheduled')} aria-label={tr('shell.chat')} title={tr('shell.chat')} onClick={() => { if (places.place === 'meetings' || places.place === 'projects' || places.place === 'bots') chatPlace.set('recents'); setPage('chat'); }}><UiIcon name="message" size={14}/></button>
         <button type="button" role="radio" aria-checked={page === 'chat' && places.place === 'meetings'} aria-label={tr('shell.meeting')} title={tr('shell.meetings')} onClick={() => { chatPlace.set('meetings'); setPage('chat'); }}><UiIcon name="users" size={14}/></button>
+        {/* BOT-CHAT-01: the owner's one to one chats, listed by agent (owner only, like Meetings). */}
+        {owner && <button type="button" role="radio" aria-checked={page === 'chat' && places.place === 'bots'} aria-label={tr('shell.bot')} title={tr('shell.botTalkWithOneAgent')} onClick={() => { chatPlace.set('bots'); setPage('chat'); }}><UiIcon name="bot" size={14}/></button>}
         {/* Code is the chats inside projects; the Code editor keeps its own place (footer, Open in Code). */}
         <button type="button" role="radio" aria-checked={page === 'chat' && places.place === 'projects'} aria-label={tr('shell.code')} title={tr('shell.codeProjectsAndTheirChats')} onClick={() => { chatPlace.set('projects'); setPage('chat'); }}><UiIcon name="code" size={14}/></button>
       </div>}
@@ -378,7 +383,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
       {placeParent[page]&&<button type="button" className="agent-return place-return" onClick={()=>setPage(placeParent[page]!)}><UiIcon name="arrow-left" size={13}/>{tr(PARENT_LABEL[placeParent[page]!])}</button>}
       <div className="section-sidebar" ref={setSlot} hidden={page === 'chat'}/>
       {page === 'chat' && <div className="session-list">
-        {chat && <ConversationList onOpenInBrowser={owner&&browser.available?url=>{setBrowserOpen(r=>({url,n:(r?.n??0)+1}));setPage('browser');}:undefined} controller={chat} search={user.role === 'guest' ? undefined : search?.side} onOpen={() => setPage('chat')} onNewChat={newChat} onAddToBoard={user.role === 'owner' ? id => { void chat.open(id).then(() => setBoardRequest(n => n + 1)); setPage('chat'); } : undefined} trustClient={user.role === 'owner' ? client : undefined}/>}
+        {chat && <ConversationList onOpenInBrowser={owner&&browser.available?url=>{setBrowserOpen(r=>({url,n:(r?.n??0)+1}));setPage('browser');}:undefined} controller={chat} search={user.role === 'guest' ? undefined : search?.side} onOpen={() => setPage('chat')} onNewChat={newChat} botClient={owner ? client : undefined} onOpenAgent={owner ? id => { setAgentFocus(f => ({ id, n: (f?.n ?? 0) + 1 })); setPage('agents'); } : undefined} onHireAgent={owner ? () => setPage('agents') : undefined} onAddToBoard={user.role === 'owner' ? id => { void chat.open(id).then(() => setBoardRequest(n => n + 1)); setPage('chat'); } : undefined} trustClient={user.role === 'owner' ? client : undefined}/>}
       </div>}
       {!phone&&<div className="sidebar-footer">
         <details className="account-menu"><summary className="user-chip" title={tr('shell.account')}>

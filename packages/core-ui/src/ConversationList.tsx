@@ -7,6 +7,8 @@ import type { ConversationsController, Conversation } from './conversations';
 import type { ChatSearchController, ChatSearchState } from './chat-search';
 import { validQuery } from './chat-search-contract.js';
 import { SearchResults } from './ChatSearch';
+import { BotList } from './BotList';
+import type { SessionClient } from './session';
 import { UiIcon, type UiIconName } from './ui-icons';
 import { chatPlace, type ChatPlace } from './chat-place';
 import { ContextMenu, Notice, Sheet, useMenu } from './desktop-ui';
@@ -47,7 +49,7 @@ type Chat = Conversation & { schedule?: { next?: string } };
  * someone works, an amber number when approvals wait for the owner.
  * Row actions are on right-click (or the menu key).
  */
-export function ConversationList({ controller, onOpen, search, onNewChat, onAddToBoard, trustClient, onOpenInBrowser }: { controller: ConversationsController; onOpen: () => void; search?: ChatSearchController; onNewChat?: () => void; onAddToBoard?: (id: string) => void; /** REPO-TRUST-01: the owner's session, for the outside tag and its two actions. */ trustClient?: { request: (r: never) => Promise<{ status: number; body: unknown }> }; /** BR11: a chat started beside a Browser page opens that page again. */ onOpenInBrowser?: (url: string) => void }) {
+export function ConversationList({ controller, onOpen, search, onNewChat, onAddToBoard, trustClient, onOpenInBrowser, botClient, onOpenAgent, onHireAgent }: { /** BOT-CHAT-01: the owner's session; with it, Chat › Bot lists the agents. */ botClient?: SessionClient; onOpenAgent?: (id: string) => void; onHireAgent?: () => void; controller: ConversationsController; onOpen: () => void; search?: ChatSearchController; onNewChat?: () => void; onAddToBoard?: (id: string) => void; /** REPO-TRUST-01: the owner's session, for the outside tag and its two actions. */ trustClient?: { request: (r: never) => Promise<{ status: number; body: unknown }> }; /** BR11: a chat started beside a Browser page opens that page again. */ onOpenInBrowser?: (url: string) => void }) {
   const trust = useOutsideProjects(trustClient);
   const [trustToast, setTrustToast] = useState<{ id: number; text: string; undo: boolean } | null>(null);
   const trustUndo = useRef<(() => Promise<void>) | null>(null);
@@ -233,6 +235,7 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
     </Sheet>}
     {editing ? <SidebarEditor prefs={prefs} onDone={p => { setPrefs(p); setEditing(false); }} onCancel={() => setEditing(false)}/>
       : searching ? <SearchResults state={found} projectName={projectName} onOpen={openHit}/>
+      : place === 'bots' && botClient ? <BotList controller={controller} client={botClient} onOpen={onOpen} onOpenAgent={onOpenAgent} onHire={onHireAgent}/>
       : !s.conversations.length ? <p className="session-empty">{tr('conversation-list.noChatsYetStartOne')}</p>
       : <>{!q && listHead}{!recentsFolded && (place === 'projects' ? ['projects' as ChatSection, ...(shown.includes('running') ? ['running' as ChatSection] : [])]
           : place === 'meetings' ? ['meetings' as ChatSection] : place === 'scheduled' ? ['scheduled' as ChatSection]

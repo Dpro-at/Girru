@@ -1,0 +1,42 @@
+/* BOT-CHAT-01 (boards B1–B9): Chat › Bot — agents as rows; selection is the row background (no side edge). */
+.app-shell .bot-list { display:flex; flex-direction:column; min-block-size:0; flex:1; }
+.app-shell .bot-head { display:flex; align-items:center; gap:6px; }
+.app-shell .bot-head .chat-list-title { flex:1; }
+.app-shell .bot-filter, .app-shell .bot-filter-name { display:inline-flex; align-items:center; gap:5px; block-size:22px; padding:0 7px; border:0; border-radius:5px; background:var(--secondary); color:var(--text-2); font-size:11px; cursor:default; }
+.app-shell .bot-filter.is-on { display:inline-flex; align-items:center; padding:0; background:var(--row-active); }
+.app-shell .bot-filter.is-on .bot-filter-name { background:transparent; color:var(--text); }
+.app-shell .bot-filter-clear { display:grid; place-items:center; inline-size:20px; block-size:22px; border:0; background:transparent; color:var(--text-3); border-radius:5px; }
+.app-shell .bot-filter-clear:hover, .app-shell .bot-filter:hover { color:var(--text); }
+.app-shell .bot-head { position:relative; }
+.app-shell .bot-head .dk-popover { position:absolute; z-index:50; inset-block-start:calc(100% + 4px); inset-inline-end:0; inset-inline-start:auto; inline-size:230px; padding:5px; }
+.app-shell .bot-filter-menu { display:flex; flex-direction:column; max-block-size:360px; overflow:auto; }
+.app-shell .bot-filter-menu button { display:flex; align-items:center; gap:9px; inline-size:100%; padding:5px 8px; border:0; border-radius:5px; background:transparent; color:var(--text); font-size:12.5px; text-align:start; }
+.app-shell .bot-filter-menu button > span:not(.bot-dept-tile) { flex:1; min-inline-size:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.app-shell .bot-filter-menu button:hover, .app-shell .bot-filter-menu button:focus-visible { background:var(--accent); color:var(--on-accent); outline:none; }
+.app-shell .bot-filter-menu hr { border:0; border-block-start:1px solid var(--border); margin:4px 2px; inline-size:auto; }
+.app-shell .bot-dept-tile { display:grid; place-items:center; inline-size:18px; block-size:18px; border-radius:5px; flex:none; }
+.app-shell .bot-rows { display:flex; flex-direction:column; min-block-size:0; overflow:auto; padding-block-end:8px; }
+.app-shell .bot-group { display:flex; align-items:center; gap:6px; inline-size:100%; padding:10px 8px 3px; border:0; background:transparent; color:var(--text-4); font-size:11px; text-align:start; }
+.app-shell button.bot-group:hover { color:var(--text-2); }
+.app-shell .bot-row { display:flex; align-items:center; gap:9px; inline-size:100%; padding:5px 8px; border:0; border-radius:6px; background:transparent; color:var(--text-2); text-align:start; }
+.app-shell .bot-row:hover { background:var(--row-hover); color:var(--text); }
+.app-shell .bot-row[aria-current="true"] { background:var(--row-active); color:var(--text); }
+.app-shell .bot-row[data-hidden] { opacity:.6; }
+.app-shell .bot-face { position:relative; flex:none; display:grid; }
+.app-shell .bot-mark { position:absolute; inset-inline-end:-3px; inset-block-end:-3px; display:grid; place-items:center; inline-size:13px; block-size:13px; border-radius:50%; border:2px solid var(--sidebar); }
+.app-shell .bot-mark.main { background:#E9A23B; color:#fff; }
+.app-shell .bot-mark.main svg { fill:currentColor; }
+.app-shell .bot-mark.head { background:var(--accent); color:var(--on-accent); }
+.app-shell .bot-mark.head svg { stroke-width:3.5; }
+.app-shell .bot-row-text { display:flex; flex-direction:column; flex:1; min-inline-size:0; gap:1px; }
+.app-shell .bot-row-name { font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text); }
+.app-shell .bot-row-sub { display:flex; align-items:center; gap:4px; min-inline-size:0; font-size:11px; color:var(--text-4); }
+.app-shell .bot-row-sub > span:last-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-inline-size:0; }
+.app-shell .bot-role { flex:none; padding:0 5px; border-radius:4px; font-size:10px; font-weight:600; line-height:15px; }
+.app-shell .bot-role.main { color:#B4740F; background:color-mix(in srgb,#E9A23B 18%,transparent); }
+.app-shell[data-theme="dark"] .bot-role.main, .shell[data-theme="dark"] .app-shell .bot-role.main { color:#F0C27A; }
+.app-shell .bot-role.head { color:var(--accent); background:color-mix(in srgb,var(--accent) 14%,transparent); }
+.app-shell .bot-row-meta { display:flex; flex-direction:column; align-items:flex-end; gap:3px; flex:none; }
+.app-shell .bot-empty { align-items:center; justify-content:center; gap:10px; padding:32px 16px; text-align:center; color:var(--text-3); }
+.app-shell .bot-empty p { margin:0; font-size:12px; max-inline-size:200px; }
+.app-shell .bot-empty .primary { display:inline-flex; align-items:center; gap:6px; }

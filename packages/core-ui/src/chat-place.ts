@@ -1,8 +1,9 @@
 /**
- * CHAT-MODES-01: what the chat sidebar shows (Recents, Projects, Meetings, Scheduled) and the chats opened in
+ * CHAT-MODES-01: what the chat sidebar shows (Recents, Projects, Meetings, Scheduled, Bot) and the chats opened in
  * this window, in order, for Back and Forward in the title bar. One small store the title bar and the sidebar share.
  */
-export type ChatPlace = 'recents' | 'projects' | 'meetings' | 'scheduled';
+/** BOT-CHAT-01: 'bots' = the owner's one to one chats, listed by agent. */
+export type ChatPlace = 'recents' | 'projects' | 'meetings' | 'scheduled' | 'bots';
 type State = Readonly<{ place: ChatPlace; history: readonly string[]; at: number }>;
 
 let state: State = { place: 'recents', history: [], at: -1 };

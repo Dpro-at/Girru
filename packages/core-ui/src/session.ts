@@ -70,6 +70,7 @@ import { allowedStoreSwitches, storeSwitchesResponse, storeSwitchesRoute } from 
 import { allowedBackups, backupsRoute, backupsResponse } from './backups-contract.js';
 import { allowedVault, vaultRoute, vaultResponse } from './vault-contract.js';
 import { allowedSecurityStatus, securityStatusRoute, securityStatusResponse } from './security-status-contract.js';
+import { allowedBotChat, botChatRoute, botChatResponse } from './bot-chat-contract.js';
 import { allowedChartPrefs, chartPrefsRoute, chartPrefsResponse } from './chart-prefs-contract.js';
 import { allowedDepartments, departmentsRoute, departmentsResponse } from './departments-contract.js';
 import { allowedFirstRun, firstRunRoute, firstRunResponse } from './first-run-contract.js';
@@ -179,6 +180,7 @@ export function allowedRequest(method: string, path: string, body?: unknown): bo
   if (backupsRoute(path)) return allowedBackups(method, path, body);
   if (vaultRoute(path)) return allowedVault(method, path, body);
   if (securityStatusRoute(path)) return allowedSecurityStatus(method, path, body);
+  if (botChatRoute(path)) return allowedBotChat(method, path, body);
   if (chartPrefsRoute(path)) return allowedChartPrefs(method, path, body);
   if (departmentsRoute(path)) return allowedDepartments(method, path, body);
   if(reportsRoute(path))return allowedReports(method,path,body);
@@ -304,6 +306,7 @@ function projectResponse(path: string, response: WireResponse): WireResponse {
   if (backupsRoute(path)) return { status: response.status, body: backupsResponse(path, response.status, response.body) };
   if (vaultRoute(path)) return { status: response.status, body: vaultResponse(path, response.status, response.body) };
   if (securityStatusRoute(path)) return { status: response.status, body: securityStatusResponse(path, response.status, response.body) };
+  if (botChatRoute(path)) return { status: response.status, body: botChatResponse(path, response.status, response.body) };
   if (chartPrefsRoute(path)) return { status: response.status, body: chartPrefsResponse(response.status, response.body) };
   if (departmentsRoute(path)) return { status: response.status, body: departmentsResponse(response.status, response.body, path) };
   if(reportsRoute(path))return {status:response.status,body:reportsResponse(path,response.status,response.body)};

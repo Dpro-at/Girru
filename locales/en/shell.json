@@ -62,7 +62,7 @@
   "chats": "Chats",
   "hideTheSidebar2": "Hide the sidebar (⌘\\)",
   "showTheSidebar2": "Show the sidebar (⌘\\)",
-  "chatMeetingOrCode": "Chat, Meeting or Code",
+  "chatMeetingOrCode": "Chat, Meeting, Bot or Code",
   "meeting": "Meeting",
   "meetings": "Meetings",
   "codeProjectsAndTheirChats": "Code: projects and their chats",
@@ -135,5 +135,7 @@
   "watchPage": "Open {address} ({title}) and check the page. Tell me only when it changed since the last check, and what changed.",
   "watchPageSelection": "Open {address} ({title}) and check “{selection}”. Tell me only when it changed since the last check, and what changed.",
   "watchingThisPage": "Watching this page. See it in Runs › Scheduled.",
-  "theLastBackupFailed": "the last backup failed"
+  "theLastBackupFailed": "the last backup failed",
+  "bot": "Bot",
+  "botTalkWithOneAgent": "Bot: talk with one agent"
 }

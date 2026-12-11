@@ -160,6 +160,7 @@ const shapes = {
   'line-curved': <><path d="M5 4c0 9 14 7 14 16"/><circle cx="5" cy="4" r="1.5"/><circle cx="19" cy="20" r="1.5"/></>,
   'line-straight': <><path d="M5 4l14 16"/><circle cx="5" cy="4" r="1.5"/><circle cx="19" cy="20" r="1.5"/></>,
   org: <><rect x="9" y="3" width="6" height="5" rx="1"/><path d="M12 8v3M5 14v-3h14v3"/><rect x="3" y="14" width="4" height="5" rx="1"/><rect x="10" y="14" width="4" height="5" rx="1"/><rect x="17" y="14" width="4" height="5" rx="1"/></>,
+  bot: <><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 4v4"/><circle cx="12" cy="3.5" r="1"/><path d="M9 13v1M15 13v1M2 13v2M22 13v2"/></>,
   'sub-agent': <><circle cx="6" cy="5" r="2"/><circle cx="18" cy="9" r="2"/><circle cx="6" cy="19" r="2"/><path d="M6 7v10M16 9.5c-4 .5-8 2.5-10 7.5"/></>,
 } as const;
 

@@ -10,6 +10,7 @@ import { DepartmentBadge } from './DepartmentBadge';
 import { MeetingPanels } from './MeetingPanels';
 import { MeetingPeople, undoAttendance } from './MeetingPeople';
 import { Meetings } from './Meetings';
+import { chatPlace } from './chat-place';
 import { meetingSummaryText } from './meeting-summary';
 import type { MeetingRecord } from './meetings-contract.js';
 import { AgentFaceCard } from './AgentFaceCard';
@@ -495,6 +496,23 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
       if (c.name !== 'ui_open_panel' || c.isError || !c.output || shownPanels.current.has(c.id)) continue;
       shownPanels.current.add(c.id);
       try { const tab = (JSON.parse(c.input) as { tab?: unknown }).tab; if (tab === 'tasks' || tab === 'details' || ((tab === 'changes' || tab === 'files') && panes)) setPane(tab as PaneName); } catch { /* not a tab */ }
+    }
+  }, [lastReply]);
+  // BOT-CHAT-01: chat_open_with_agent — show Chat › Bot and open the direct chat with that agent (once per call, only live).
+  const botOpened = useRef(new Set<string>());
+  useEffect(() => {
+    if (!lastReply || lastReply.status !== 'running') return;
+    for (const p of lastReply.parts) if (p.kind === 'tools') for (const c of p.calls) {
+      if (c.name !== 'chat_open_with_agent' || c.isError || !c.output || botOpened.current.has(c.id)) continue;
+      botOpened.current.add(c.id);
+      let input: { agent_id?: unknown; new?: unknown } = {};
+      try { input = JSON.parse(c.input) as typeof input; } catch { /* no agent: only the list */ }
+      chatPlace.set('bots');
+      if (typeof input.agent_id !== 'string') continue;
+      const agentId = input.agent_id;
+      const direct = s.conversations.filter(x => x.agentId === agentId && !x.projectId && !x.meeting && !x.parentId && !x.archived).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+      if (direct && input.new !== true) void controller.open(direct.id);
+      else { controller.newChatIn(''); controller.selectAgent(agentId); }
     }
   }, [lastReply]);
   // AVATAR-MAKE-01 (AV15): the agent put its new avatar in use — the usual notice with Undo (once per call, only live).
