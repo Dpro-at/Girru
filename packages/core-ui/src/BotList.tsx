@@ -133,7 +133,8 @@ export function BotList({ controller, client, onOpen, onOpenAgent, onHire }: { c
 
   const row = (a: BotAgent) => {
     const role = a.mark === 'main' ? tr('bot-list.mainAgent') : a.mark === 'head' ? tr('bot-list.headOf', { department: a.department ?? '' }) : a.department ?? tr('bot-list.noDepartment');
-    const line = a.chat?.preview || (filter || a.mark === 'main' ? role : tr('bot-list.noMessagesYet'));
+    // The chip names the role and the group or filter names the department, so the line shows only the chat.
+    const line = a.chat?.preview || tr('bot-list.noMessagesYet');
     return <button key={a.id} type="button" className="bot-row" data-name={a.name} data-hidden={a.hidden || undefined} aria-current={a.id === selected ? 'true' : undefined}
       title={`${a.name} · ${role}`} onClick={e => open(a, e.altKey)} onContextMenu={(e: ReactMouseEvent) => menu.at(e, items(a))} onKeyDown={e => rowKey(e, a)}>
       <span className="bot-face"><AgentFace name={a.name} agentId={a.id} size={24}/>
