@@ -55,6 +55,7 @@
   "turnRight": "Turn right",
   "previewLoading": "GenVR is getting it ready…",
   "previewOff": "The moving preview needs GenVR.",
+  "previewNoMove": "This file can't move in GenVR yet, so its picture is shown.",
   "previewMoves": "GenVR's moves, as in worlds.",
   "moreMoves": "More moves",
   "nMoves": "{count} moves"

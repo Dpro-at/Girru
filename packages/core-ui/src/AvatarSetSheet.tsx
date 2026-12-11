@@ -71,7 +71,7 @@ function Picture({ client, set, picture, className }: { client: SessionClient; s
 }
 
 const MAIN_MOVES = ['Idle', 'Walk', 'Run'];
-type PreviewState = { state: 'loading' } | { state: 'ready'; clips: string[] } | { state: 'off' };
+type PreviewState = { state: 'loading' } | { state: 'ready'; clips: string[] } | { state: 'off' } | { state: 'no-move' };
 
 /**
  * AS2: the moving preview. The set window reads the chosen option's file from the Store and hands its bytes to
@@ -92,7 +92,9 @@ function useFilePreview(client: SessionClient, set: AvatarSet, option: AvatarSet
       const op = event.data.operation;
       if (op === 'ready') { ready = true; hand(); }
       else if (op === 'mounted' && Array.isArray(event.data.clips)) setPreview({ state: 'ready', clips: event.data.clips.filter((c: unknown) => typeof c === 'string') });
-      else if (op === 'unavailable' || op === 'failed') setPreview({ state: 'off' });
+      else if (op === 'unavailable') setPreview({ state: 'off' });
+      // GenVR is there but could not turn this file into a moving body (e.g. its bones do not match).
+      else if (op === 'failed') setPreview({ state: 'no-move' });
     };
     window.addEventListener('message', receive);
     const timer = setTimeout(() => setPreview(p => p.state === 'loading' ? { state: 'off' } : p), 30000);
@@ -241,7 +243,7 @@ export function AvatarSetSheet({ client, set, agent: fixed, agents, inUse, onClo
       {licence && <p className="as-licence" role="note">{tr('avatar-sets.licenceText', { maker: set.source.designer })}</p>}
       <div className="as-body">
         <div className="as-chars" role="listbox" aria-label={tr('avatar-sets.characters')} ref={list} onKeyDown={onListKey}>
-          {set.characters.map(c => <button key={c.id} type="button" role="option" data-id={c.id} aria-selected={c.id === char.id} tabIndex={c.id === char.id ? 0 : -1} className="as-char" onClick={() => pick(c)}>
+          {set.characters.map(c => <button key={c.id} type="button" role="option" data-id={c.id} aria-selected={c.id === char.id} tabIndex={c.id === char.id ? 0 : -1} className="as-char" title={characterLabel(c)} onClick={() => pick(c)}>
             <Picture client={client} set={set.id} picture={c.thumb} className="as-char-pic" />
             <span><b>{characterLabel(c)}</b><small>{c.styles.length ? tr('avatar-sets.nStyles', { count: String(c.styles.length) }) : tr('avatar-sets.oneStyle')}</small></span>
           </button>)}
@@ -253,7 +255,7 @@ export function AvatarSetSheet({ client, set, agent: fixed, agents, inUse, onClo
             {live.preview.state === 'ready' && <span className="as-view-turn">
               <IconButton icon="rotate-left" label={tr('avatar-sets.turnLeft')} onClick={() => live.turn(-30)} />
               <IconButton icon="rotate-right" label={tr('avatar-sets.turnRight')} onClick={() => live.turn(30)} /></span>}
-            <small className="as-view-note">{live.preview.state === 'loading' ? tr('avatar-sets.previewLoading') : live.preview.state === 'off' ? tr('avatar-sets.previewOff') : tr('avatar-sets.previewMoves')}</small></div>
+            <small className="as-view-note">{live.preview.state === 'loading' ? tr('avatar-sets.previewLoading') : live.preview.state === 'off' ? tr('avatar-sets.previewOff') : live.preview.state === 'no-move' ? tr('avatar-sets.previewNoMove') : tr('avatar-sets.previewMoves')}</small></div>
           <div className="as-controls">
             {char.styles.length > 0 && <div className="as-row"><span className="as-label">{tr('avatar-sets.skin')}</span>
               <span className="as-skins" role="radiogroup" aria-label={tr('avatar-sets.skin')} onKeyDown={onSkinKey}>

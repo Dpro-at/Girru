@@ -48,9 +48,9 @@
 .as-progress{display:inline-flex;align-items:center;gap:10px;color:var(--text-3);font-size:12.5px}
 .as-bar{display:inline-block;inline-size:120px;block-size:4px;border-radius:3px;background:var(--border);overflow:hidden}
 .as-bar i{display:block;block-size:100%;background:var(--accent)}
-@media (max-width:820px){.as-body{grid-template-columns:1fr;grid-template-rows:auto 1fr}.as-chars{flex-direction:row;overflow-x:auto;border-inline-end:0;border-block-end:1px solid var(--border)}.as-char span{display:none}}
 .as-moves{flex:1;min-inline-size:0;overflow-wrap:anywhere}
 .as-char{inline-size:100%;justify-content:flex-start;flex:none}
+@media (max-width:820px){.as-body{grid-template-columns:1fr;grid-template-rows:auto 1fr}.as-chars{flex-direction:row;overflow-x:auto;border-inline-end:0;border-block-end:1px solid var(--border)}.as-char{inline-size:auto}.as-char span{display:none}}
 .as-view-pic{position:absolute;inset:0;inline-size:100%;block-size:100%;object-fit:contain;padding:24px 0 30px;box-sizing:border-box;image-rendering:auto}
 .as-view-frame{position:absolute;inset:0;inline-size:100%;block-size:100%;border:0;background:transparent;opacity:0;pointer-events:none}
 .as-view[data-state=ready] .as-view-frame{opacity:1;pointer-events:auto}
