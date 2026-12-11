@@ -2,6 +2,8 @@
 
 # Girru — Agent OS
 
+<a href="https://trendshift.io/repositories/314367?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-314367" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/314367/daily?language=TypeScript" alt="Dpro-at%2FGirru | Trendshift" width="250" height="55"/></a>
+
 <img src="docs/images/readme/team-work.gif" alt="Girru agents working together around a shared table, coordinating tasks and returning results." width="600">
 
 <h3><a href="SCREENSHOTS.md">📷 See Girru in screenshots →</a></h3>
