@@ -186,7 +186,7 @@ function Cover({client,item}:{client:SessionClient;item:LibraryAvatar}){
  useEffect(()=>{let alive=true;if(builtIn)return;if(covers.has(id)){setSrc(covers.get(id)!);return;}
   void client.request({method:'GET',path:`/api/avatar-library/${encodeURIComponent(id)}/cover`} as never).then(r=>{const b=r.body as {type?:string;data?:string};if(alive&&r.status===200&&b?.data&&b.type){const url=`data:${b.type};base64,${b.data}`;if(covers.size>300)covers.clear();covers.set(id,url);setSrc(url);}}).catch(()=>{});
   return()=>{alive=false;};},[client,id,builtIn]);
- return src&&!broken?<img className="avg-cover" src={src} alt="" draggable={false} onError={()=>setBroken(true)}/>:<span className="avg-cover avg-cover-empty"><UiIcon name={item.type==='3d'?'cube':'person'} size={28}/></span>;
+ return src&&!broken?<img className={item.type==='3d'&&item.framing==='full-body'?'avg-cover avg-cover-body':'avg-cover'} src={src} alt="" draggable={false} onError={()=>setBroken(true)}/>:<span className="avg-cover avg-cover-empty"><UiIcon name={item.type==='3d'?'cube':'person'} size={28}/></span>;
 }
 /** AV17: the gallery's two sides. */
 export type AvatarSide='2d'|'3d';
@@ -248,7 +248,8 @@ export function AvatarGallery({client,agentName,agentId,onSetDone,current,busy,i
    <div className="avg-grid" role="listbox" aria-label={tr('avatar.avatars')}>
     {items===null?<p className="vs-muted">{tr('avatar.readingTheAvatars')}</p>
      :!shown.length?(side==='3d'&&!filtered&&!q?<div className="avg-empty"><UiIcon name="cube" size={26}/><b>{tr('avatar.no3dAvatarsYet')}</b><span>{tr('avatar.uploadAGlbOrVrm')}</span><button type="button" onClick={onOwnFile}><UiIcon name="upload" size={14}/>{tr('avatar.upload')}</button></div>
-      :!items.length?<div className="avg-empty"><UiIcon name="store" size={26}/><b>{failed?tr('avatar.theAvatarsCouldNotBe'):tr('avatar.noAvatarsHereYet')}</b><span>{tr('avatar.ourOwnAvatarsComeFrom2')}</span><button type="button" onClick={onOwnFile}><UiIcon name="upload" size={14}/>{tr('avatar.upload')}</button></div>
+      // This side has nothing at all (not a filter's doing): most often the Store could not be reached.
+      :!items.some(x=>avatarGroup(x).side===side)?<div className="avg-empty"><UiIcon name="store" size={26}/><b>{failed?tr('avatar.theAvatarsCouldNotBe'):tr('avatar.noAvatarsHereYet')}</b><span>{tr('avatar.readyMadeComeFromTheStore')}</span><span className="avg-empty-actions"><button type="button" onClick={()=>{setFailed(false);setItems(null);setReload(n=>n+1);}}><UiIcon name="refresh" size={14}/>{tr('avatar.tryAgain')}</button><button type="button" onClick={onOwnFile}><UiIcon name="upload" size={14}/>{tr('avatar.upload')}</button></span></div>
       :<p className="vs-muted">{tr('avatar.noAvatarMatchesTheseFilters')}</p>)
      :groups.map(g=><section key={g.name} className="avg-group" aria-label={g.name}><h4 className="avg-group-title">{g.name}{g.note&&<small>{g.note}</small>}</h4><div className="avg-group-grid">{g.items.map(card)}</div></section>)}
     {side==='3d'&&!q&&!filtered&&!!sets?.length&&<section className="avg-group" aria-label={tr('avatar-sets.sets')}><h4 className="avg-group-title">{tr('avatar-sets.sets')}<small>{tr('avatar.fromTheStore')}</small></h4><div className="as-grid as-grid-small">{sets.map(s=><AvatarSetCard key={s.id} client={client} set={s} onOpen={()=>setOpenSet(s.id)}/>)}</div></section>}

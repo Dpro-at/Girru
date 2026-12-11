@@ -137,7 +137,6 @@
   "filter": "Filter",
   "no3dAvatarsYet": "No 3D avatars yet.",
   "uploadAGlbOrVrm": "Upload a GLB or VRM file, or use a GenVR body from the GenVR page.",
-  "ourOwnAvatarsComeFrom2": "Our own avatars come from the Girru Store. You can upload your own now.",
   "genvrDraws3dAvatarsPicked": "GenVR draws 3D avatars. Picked avatars are used at once; Undo brings the old one back.",
   "pickedAvatarsAreUsedAt": "Picked avatars are used at once; Undo brings the old one back.",
   "editInGenvr": "Edit in GenVR…",
@@ -165,5 +164,7 @@
   "avatarRenamed": "Renamed to “{name}”.",
   "useForName": "Use for {name}",
   "rename": "Rename",
-  "genvrCharacterWhy": "Made in GenVR's avatar editor. GenVR draws it in its worlds; choosing it for an agent here comes later. Edit in GenVR… opens it there."
+  "genvrCharacterWhy": "Made in GenVR's avatar editor. GenVR draws it in its worlds; choosing it for an agent here comes later. Edit in GenVR… opens it there.",
+  "tryAgain": "Try again",
+  "readyMadeComeFromTheStore": "Ready-made avatars come from the Girru Store, which could not be reached just now. Try again, or upload your own."
 }

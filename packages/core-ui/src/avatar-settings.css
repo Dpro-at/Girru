@@ -109,6 +109,8 @@
 .avg-card[aria-selected="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .avg-card:disabled { opacity: .55; }
 .avg-cover { flex: none; inline-size: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; background: var(--surface); display: grid; place-items: center; color: var(--muted); }
+/* A full-body picture is tall: show the whole body (head to feet) instead of cutting it to a square. */
+.avg-cover-body { object-fit: contain; padding-block: 4px; box-sizing: border-box; }
 .avg-name { display: flex; align-items: baseline; gap: 6px; min-inline-size: 0; }
 /* One line. The name comes first: the count gives way ("…") before the name does; a name too long for the card
    ends in "…" too, with the full name in the tooltip. */
@@ -159,6 +161,8 @@
 .avg-3d { flex: none !important; padding: 0 5px; border-radius: 4px; font-size: 10.5px !important; font-weight: 600; color: var(--accent) !important; background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .avg-foot > .avg-upload, .avg-foot > .avg-edit { display: inline-flex; align-items: center; gap: 6px; min-block-size: 32px; padding: 0 12px; border-radius: 8px; }
 .avg-empty > button { display: inline-flex; align-items: center; gap: 6px; }
+.avg-empty-actions { display: flex; gap: 8px; }
+.avg-empty-actions > button { display: inline-flex; align-items: center; gap: 6px; }
 .avu { inline-size: min(720px, 92vw); display: flex; flex-direction: column; border-radius: 14px; background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--border), 0 30px 80px rgba(0,0,0,.55); overflow: hidden; }
 .avu-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 12px 18px; border-block-end: 1px solid var(--border); }
 .avu-head > b { font-size: 15px; }

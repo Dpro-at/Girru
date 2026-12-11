@@ -2314,7 +2314,7 @@ button.status-item:hover { background:var(--row-hover); color:var(--text); }
 .dk-anchor { position:relative; display:inline-flex; }
 .dk-segmented { display:inline-flex; padding:2px; gap:2px; border-radius:7px; background:color-mix(in srgb,var(--text) 6%,transparent); }
 .dk-segmented button { min-block-size:22px; padding:0 10px; background:transparent; border-radius:5px; font-size:12px; color:var(--text-2); }
-.dk-segmented button[aria-pressed="true"] { background:var(--surface); color:var(--text); box-shadow:0 1px 2px #0002; }
+.dk-segmented button[aria-pressed="true"], .dk-segmented button[aria-checked="true"] { background:var(--surface); color:var(--text); box-shadow:0 1px 2px #0002; }
 .dk-body { flex:1; min-block-size:0; overflow:hidden; display:flex; flex-direction:column; }
 .dk-body > * { flex:1; min-block-size:0; }
 .dk-list { overflow:auto; padding:4px 0 24px; outline:none; }
@@ -2611,7 +2611,7 @@ button.danger-solid { background:var(--danger); color:#fff; }
 .dk-pad-x { margin:8px 16px; } .dk-colour { text-align:start; background:transparent; justify-items:start; padding:4px; border-radius:8px; } .dk-colour:hover { background:var(--row-hover); }
 .dk-segmented button { display:inline-flex; align-items:center; gap:5px; }
 .dk-segmented button svg { opacity:.75; }
-.dk-segmented button[aria-pressed="true"] svg { opacity:1; color:var(--accent); }
+.dk-segmented button[aria-pressed="true"] svg, .dk-segmented button[aria-checked="true"] svg { opacity:1; color:var(--accent); }
 .dk-files-bar { padding-inline:0; border:0; }
 .dk-file-text { padding:12px 16px; border-radius:8px; background:color-mix(in srgb,var(--text) 3%,transparent); font-size:12.5px; overflow:auto; }
 
