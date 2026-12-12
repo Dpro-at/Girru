@@ -24,6 +24,13 @@
 
 Girru is an open-source workspace that brings your AI agents, projects, tools, and connected computers into one place. Organise your work, collaborate with others, and give your agents the context and responsibilities they need to help.
 
+**An open alternative to single AI assistants like Dot, Muse or Grok** — but Girru runs on the accounts you already have (Claude, ChatGPT, Grok, Gemini or local models), and you use them all from one place, as one team.
+
+- **Not one assistant — a team.** Each agent has its own role, personality, voice and memory, like employees in a company.
+- **Uses the AI you already pay for.** Sign in with your existing subscription or run local models.
+- **A desktop app you own.** Your data, memory and backups stay on your computers; your linked computers work as one workspace.
+- **Grows with the Store.** Add apps, skills and MCP servers in one click.
+
 **🧩 [Girru Store](https://github.com/Dpro-at/girru-store)** — Discover and contribute apps, extensions, MCP servers, skills, and specialties for your workspace. Build and share new Store items in the [Store repository](https://github.com/Dpro-at/girru-store).
 
 **🏠 Local-first · 🛡️ Security-focused · 🔓 Open source**
