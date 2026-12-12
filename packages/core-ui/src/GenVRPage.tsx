@@ -18,7 +18,7 @@ type Answerer={id:string;name:string;detail:string;color:string};
 const TABS=['build','items','avatar','filming','lab'];
 const placeOf=(value:unknown):Place|null=>{const c=value as Record<string,unknown>|null;return c&&typeof c==='object'&&genvrId(c.projectId)&&typeof c.name==='string'&&c.name.length<=200&&TABS.includes(c.tab as string)&&typeof c.look==='string'&&c.look.length<=40&&typeof c.kind==='string'&&c.kind.length<=40?{projectId:c.projectId as string,name:c.name,tab:c.tab as string,look:c.look,kind:c.kind}:null;};
 type MarketItem={manifest:{id:string}};
-export function GenVRPage({client,active,sidebarSlot,onOpenChat,onWorldChat,request}:{client:SessionClient;active:boolean;sidebarSlot?:HTMLElement|null;/** The open place's Girru chat, shown beside the Studio (null when none). */onWorldChat?:(conversationId:string|null)=>void;/** GV1e: open this place's Girru chat in Chat. */onOpenChat?:(conversationId:string)=>void;/** GV1e: Chat's Open in Studio. */request?:{placeId:string;n:number}|null}){
+export function GenVRPage({client,active,sidebarSlot,onOpenChat,onWorldChat,onVoiceSettings,request}:{client:SessionClient;active:boolean;sidebarSlot?:HTMLElement|null;/** A16: the Studio's Voice tab asks for Settings › Voice (make or copy a voice). */onVoiceSettings?:()=>void;/** The open place's Girru chat, shown beside the Studio (null when none). */onWorldChat?:(conversationId:string|null)=>void;/** GV1e: open this place's Girru chat in Chat. */onOpenChat?:(conversationId:string)=>void;/** GV1e: Chat's Open in Studio. */request?:{placeId:string;n:number}|null}){
  /* GV1: the section's place in the sidebar, the space we are inside (its settings), and the create page. */
  const [genvrPlace,setGenvrPlace]=useState<GenVRPlace>('spaces'),[insideId,setInsideId]=useState(''),[section,setSection]=useState('basic'),[creating,setCreating]=useState(false);
  const createSpec=useRef<CreateSpec|undefined>(undefined),openingLab=useRef(false),placing=useRef<string|undefined>(undefined);
@@ -60,7 +60,7 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,onWorldChat,requ
  useEffect(()=>{onWorldChat?.(besideChat);},[besideChat,onWorldChat]);
  useEffect(()=>()=>onWorldChat?.(null),[onWorldChat]);
  useEffect(()=>{if(!channel)setBeside(false);},[channel]);
- const conversationRef=useRef(''),onOpenChatRef=useRef(onOpenChat),folderPathRef=useRef(''),chatRuns=useRef(new Map<string,AbortController>());conversationRef.current=conversation;onOpenChatRef.current=onOpenChat;folderPathRef.current=folderPath;
+ const conversationRef=useRef(''),onOpenChatRef=useRef(onOpenChat),onVoiceSettingsRef=useRef(onVoiceSettings),folderPathRef=useRef(''),chatRuns=useRef(new Map<string,AbortController>());conversationRef.current=conversation;onOpenChatRef.current=onOpenChat;onVoiceSettingsRef.current=onVoiceSettings;folderPathRef.current=folderPath;
  const [published,setPublished]=useState<Publication[]>([]);
  useEffect(()=>{if(!active||channel||client.getSnapshot().user?.role!=='owner')return;let disposed=false;void client.request({method:'GET',path:'/api/connections/genvr/publications'} as never).then(r=>{if(!disposed&&r.status===200)setPublished((r.body as {publications:Publication[]}).publications);}).catch(()=>{});return()=>{disposed=true;};},[client,active,channel,retry]);
  // GV1: with no space, the create page shows (the Studio no longer opens by itself).
@@ -114,6 +114,7 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,onWorldChat,requ
    if(data.operation==='chat-send'&&typeof data.id==='string'&&/^c\d{1,10}$/.test(data.id)&&typeof data.text==='string'){void chatRun(data.id,data.text);return;}
    if(data.operation==='chat-cancel'&&typeof data.id==='string'){const run=chatRuns.current.get(data.id);run?.abort();chatRuns.current.delete(data.id);return;}
    if(data.operation==='open-folder'){if(folderPathRef.current&&canRevealFolder())revealFolder(folderPathRef.current);return;}
+   if(data.operation==='open-voice-settings'){if(owner)onVoiceSettingsRef.current?.();return;}
    if(data.operation==='open-chat'){const id=conversationRef.current;if(id)onOpenChatRef.current?.(id);return;}
    if(data.operation==='choose-avatar'&&typeof data.id==='string'&&/^\d{1,10}$/.test(data.id)){if(!owner){send({id:data.id,response:true,ok:true,value:null});return;}const v=data.value as {name?:unknown}|undefined;setChoosing({id:data.id,name:typeof v?.name==='string'&&v.name!=='My avatar'?v.name.slice(0,80):(client.getSnapshot().user?.name??tr('genvr.you'))});return;}
    if(data.operation==='choose-answerer'){if(owner&&place.current){void loadAgents();setPicking(true);}return;}

@@ -13,7 +13,7 @@ import {browserMic,chooseMicrophone} from './mic';
 import {VoiceEngines} from './VoiceEngines';
 import {avatarPath} from './agent-avatar-contract.js';
 import type {EngineActions} from './VoiceEngines';
-import {ENGINE_WORDS,Face,LanguagePicker,emptyCatalog,engineName,languageName,origin,size,voiceEngine} from './voice-ui';
+import {ENGINE_WORDS,Face,LanguageFilter,LanguagePicker,baseLanguage,emptyCatalog,engineName,languageName,origin,size,voiceEngine} from './voice-ui';
 import type {Catalog,Clip,Voice} from './voice-ui';
 import { tr, trn } from './i18n';
 
@@ -34,7 +34,7 @@ type Confirm={title:string;words:string;button:string;danger?:boolean;go:()=>voi
 
 export function VoiceSettings({client}:{client:SessionClient}){
  const [data,setData]=useState<Catalog>(emptyCatalog),[loaded,setLoaded]=useState(false),[view,setView]=useState<'voices'|'engines'>('voices'),[engineFocus,setEngineFocus]=useState('');
- const [selected,setSelected]=useState(''),[filter,setFilter]=useState(''),[open,setOpen]=useState<Record<string,boolean>>({mine:true});
+ const [selected,setSelected]=useState(''),[filter,setFilter]=useState(''),[lang,setLang]=useState('all'),[open,setOpen]=useState<Record<string,boolean>>({mine:true});
  const [busy,setBusy]=useState(false),[saying,setSaying]=useState<{id:string;phase:'making'|'playing'}|null>(null),[job,setJob]=useState<Job>(null);
  const [toast,setToast]=useState<Toast>(null),[failure,setFailure]=useState(''),[confirm,setConfirm]=useState<Confirm>(null),[sheet,setSheet]=useState<'describe'|'copy'|null>(null);
  const [testText,setTestText]=useState(''),[renaming,setRenaming]=useState(false),[stt,setStt]=useState<boolean|null>(null),[mics,setMics]=useState<{id:string;label:string}[]>([]),[mic,setMic]=useState('');
@@ -67,7 +67,7 @@ export function VoiceSettings({client}:{client:SessionClient}){
  const inUseEngine=data.models.find(m=>m.id===data.engineId);
  const readyEngine=data.models.some(m=>m.installed&&m.runtimeAvailable&&m.defaultable);
  const main=data.voices.find(v=>v.id===data.selectedVoiceId),chosen=data.voices.find(v=>v.id===selected);
- const q=filter.trim().toLowerCase(),match=(v:Voice)=>!q||`${v.name} ${languageName(v.language)}`.toLowerCase().includes(q);
+ const q=filter.trim().toLowerCase(),narrowed=!!q||lang!=='all',match=(v:Voice)=>(lang==='all'||baseLanguage(v.language)===lang)&&(!q||`${v.name} ${languageName(v.language)}`.toLowerCase().includes(q));
  const forEngine=(v:Voice)=>v.model===data.engineId||(data.engineId==='chatterbox-torch'&&v.model==='chatterbox-multilingual-v3');
  const groups:[string,string,Voice[]][]=[
   ['mine',tr('voice.groupYourVoices'),data.voices.filter(v=>v.authorization!=='built-in'&&v.authorization!=='publisher-demo'&&match(v))],
@@ -75,7 +75,7 @@ export function VoiceSettings({client}:{client:SessionClient}){
   ['other',tr('voice.groupOtherEngineVoices'),data.voices.filter(v=>v.authorization==='built-in'&&!forEngine(v)&&match(v))],
   ['examples',tr('voice.groupLanguageExamples'),data.voices.filter(v=>v.authorization==='publisher-demo'&&match(v))],
  ];
- const visible=groups.flatMap(([k,,list])=>open[k]||q?list:[]);
+ const visible=groups.flatMap(([k,,list])=>open[k]||narrowed?list:[]);
  // VOICE-LANG-01: the test sentence is in the voice's own language and never names a person.
  useEffect(()=>{if(chosen)setTestText(sampleSentence(chosen.language));setRenaming(false);},[chosen?.id]);
 
@@ -134,6 +134,7 @@ export function VoiceSettings({client}:{client:SessionClient}){
  return <div className="voice-settings vs" aria-label={tr('voice.voiceSettings')}>
   <div className="vs-toolbar">
    <span className="vs-push vs-search"><UiIcon name="search" size={12}/><input ref={search} type="search" aria-label={tr('voice.searchVoices')} placeholder={tr('voice.searchVoices')} value={filter} onChange={e=>setFilter(e.target.value)}/></span>
+   <LanguageFilter voices={data.voices} value={lang} onChange={setLang}/>
    <IconButton icon="plus" label={tr('voice.newVoice')} shortcut="⌘N" onClick={()=>setSheet('describe')}/>
    <IconButton icon="more" label={tr('voice.more')} onClick={e=>menu.at(e,[{label:tr('voice.voiceEngines2'),icon:'cpu',run:()=>openEngines()},{label:tr('voice.addAVoiceFile'),icon:'file',run:()=>setSheet('copy')},'sep',{label:open.examples?tr('voice.hideLanguageExamples'):tr('voice.showLanguageExamples'),icon:'globe',run:()=>setOpen(o=>({...o,examples:!o.examples}))},{label:tr('voice.stopPlayback'),icon:'stop',shortcut:'Esc',disabled:!saying,run:stopAudio}])}/>
   </div>
@@ -163,12 +164,13 @@ export function VoiceSettings({client}:{client:SessionClient}){
       <span className="vs-push vs-muted vs-inline"><UiIcon name="cpu" size={13}/>{stt===null?tr('voice.checking'):stt?tr('voice.whisperOnThisComputer'):tr('voice.whisperIsNotSetUp')}<button type="button" className="link-button" onClick={()=>openEngines()}>{tr('voice.change')}</button></span></div>
     </section>
     <div className="vs-list" ref={listRef} role="listbox" aria-label={tr('voice.voices')} onKeyDown={listKeys}>
-     {groups.map(([key,title,list])=>list.length?<section key={key}><h4><button type="button" className="vs-fold" aria-expanded={!!(open[key]||q)} onClick={()=>setOpen(o=>({...o,[key]:!o[key]}))}><UiIcon name={open[key]||q?'chevron-down':'chevron'} size={12}/>{title}<span>{key==='mine'?'':list.length}</span></button></h4>
-      {(open[key]||q)&&list.map(v=><button type="button" role="option" key={v.id} data-id={v.id} className="vs-voice" aria-selected={selected===v.id} tabIndex={selected===v.id?0:-1} data-dim={!usable(v)||undefined} onClick={()=>setSelected(v.id)} onDoubleClick={()=>usable(v)&&listen(v)} onContextMenu={e=>{setSelected(v.id);menu.at(e,voiceItems(v));}}>
+     {groups.map(([key,title,list])=>list.length?<section key={key}><h4><button type="button" className="vs-fold" aria-expanded={!!(open[key]||narrowed)} onClick={()=>setOpen(o=>({...o,[key]:!o[key]}))}><UiIcon name={open[key]||narrowed?'chevron-down':'chevron'} size={12}/>{title}<span>{key==='mine'?'':list.length}</span></button></h4>
+      {(open[key]||narrowed)&&list.map(v=><button type="button" role="option" key={v.id} data-id={v.id} className="vs-voice" aria-selected={selected===v.id} tabIndex={selected===v.id?0:-1} data-dim={!usable(v)||undefined} onClick={()=>setSelected(v.id)} onDoubleClick={()=>usable(v)&&listen(v)} onContextMenu={e=>{setSelected(v.id);menu.at(e,voiceItems(v));}}>
        <Face voice={v}/><span className="vs-voice-text"><span dir="auto">{v.name}</span><small>{languageName(v.language)} · {origin(v)}</small></span>
        {v.id===data.selectedVoiceId?<span className="vs-pill">{tr('voice.mainAgent')}</span>:saying?.id===v.id?<UiIcon name="speaker" size={14}/>:null}</button>)}</section>:null)}
      {visibleCount===0&&<p className="vs-muted vs-pad">{tr('voice.noVoicesYetPressNew')}</p>}
      {visibleCount>0&&q&&!visible.length&&<p className="vs-muted vs-pad">{trn('voice.noVoiceMatches', { filter: filter })}</p>}
+     {visibleCount>0&&!q&&lang!=='all'&&!visible.length&&<p className="vs-muted vs-pad">{tr('voice.noVoiceInLanguage',{language:languageName(lang)})} <button type="button" className="link-button" onClick={()=>setLang('all')}>{tr('voice.showAllLanguages')}</button></p>}
     </div>
    </main>
    <aside className="vs-inspector" aria-label={tr('voice.selectedVoice')}>{chosen?<>

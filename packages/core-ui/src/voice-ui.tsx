@@ -15,9 +15,9 @@ export type Catalog={engineId:string;voices:Voice[];forgottenVoices:{id:string;n
 export const emptyCatalog:Catalog={engineId:'',voices:[],forgottenVoices:[],recordings:[],models:[],demos:[],selectedVoiceId:'',readAloud:false,language:'auto',runtimeConfigured:false,busy:false,recommendedEngine:'',computer:null,yourLanguages:['en']};
 
 const display=(code:string,locale:string)=>{try{return new Intl.DisplayNames([locale],{type:'language'}).of(code)??code;}catch{return code;}};
-export const languageName=(id:string)=>id==='auto'?tr('voice.languageAutomatic'):display(id,'en');
+export const languageName=(id:string)=>id==='auto'?tr('voice.languageAutomatic'):id==='all'?tr('voice.allLanguages'):display(id,'en');
 /** The language's own name (Deutsch, العربية), so people can search in their language too. */
-export const nativeName=(id:string)=>id==='auto'?'':display(id,id);
+export const nativeName=(id:string)=>id==='auto'||id==='all'?'':display(id,id);
 export const size=(bytes:number)=>bytes>=1e9?`${(bytes/1e9).toFixed(1)} GB`:`${Math.max(1,Math.round(bytes/1e6))} MB`;
 
 /** Plain engine names; the model names stay in "About this engine". */
@@ -64,10 +64,21 @@ export function LanguagePicker({value,onChange,label,automatic=false,only,top=[]
   <Popover open={open} onClose={()=>setOpen(false)} label={label}><LanguageList codes={[...(automatic?['auto']:[]),...(only??VOICE_LANGUAGES)]} top={top} chosen={[value]} onPick={v=>{onChange(v);setOpen(false);}}/></Popover>
  </span>;
 }
+/** A voice's base language: region and script do not matter (ar-EG and ar count as Arabic). */
+export const baseLanguage=(code?:string|null)=>(code??'').trim().toLowerCase().split(/[-_]/)[0]??'';
+/** A16c: "All languages" or one language; only languages that have voices are listed, each with its count. */
+export function LanguageFilter({voices,value,onChange}:{voices:readonly {language?:string|null}[];value:string;onChange:(v:string)=>void}){
+ const [open,setOpen]=useState(false);
+ const counts=useMemo(()=>{const m=new Map<string,number>();for(const v of voices){const b=baseLanguage(v.language);if(b)m.set(b,(m.get(b)??0)+1);}return m;},[voices]);
+ return <span className="vs-lang" data-popover-anchor="">
+  <button type="button" className="vs-select" data-on={value!=='all'||undefined} aria-label={tr('voice.showVoicesInLanguage')} title={tr('voice.showVoicesInLanguage')} aria-haspopup="dialog" aria-expanded={open} onClick={()=>setOpen(o=>!o)}><UiIcon name="globe" size={12}/><span dir="auto">{languageName(value)}</span><UiIcon name="chevron-down" size={12}/></button>
+  <Popover open={open} onClose={()=>setOpen(false)} label={tr('voice.showVoicesInLanguage')}><LanguageList codes={['all',...counts.keys()]} chosen={[value]} note={c=>String(c==='all'?voices.length:counts.get(c)??0)} onPick={v=>{onChange(v);setOpen(false);}}/></Popover>
+ </span>;
+}
 /** The list inside a language picker; with several chosen it works as check boxes (Your languages). */
 export function LanguageList({codes,top=[],chosen,onPick,note}:{codes:string[];top?:string[];chosen:string[];onPick:(v:string)=>void;note?:(code:string)=>string}){
  const [find,setFind]=useState('');
- const rows=useMemo(()=>{const q=find.trim().toLowerCase();const order=(c:string)=>c==='auto'?-2:chosen.includes(c)||top.includes(c)?-1:0;
+ const rows=useMemo(()=>{const q=find.trim().toLowerCase();const order=(c:string)=>c==='auto'||c==='all'?-2:chosen.includes(c)||top.includes(c)?-1:0;
   return codes.filter(c=>!q||`${c} ${languageName(c)} ${nativeName(c)}`.toLowerCase().includes(q)).sort((a,b)=>order(a)-order(b)||languageName(a).localeCompare(languageName(b)));},[codes,top,chosen,find]);
  return <div className="vs-lang-list">
   <input type="search" autoFocus aria-label={tr('voice.findALanguage')} placeholder={tr('voice.findALanguage')} value={find} onChange={e=>setFind(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&rows[0]){e.preventDefault();onPick(rows[0]);}}}/>

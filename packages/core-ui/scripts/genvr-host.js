@@ -108,6 +108,8 @@ async function studioHost(ticket){
  const call=async(route,body,raw)=>{const r=await fetch('/studio-library/'+route,{method:'POST',headers:{Authorization:'Bearer '+token,'X-Studio-Library':ticket,'Content-Type':'application/json'},body:JSON.stringify(body??{})});if(!r.ok){let m='Library request failed.';try{m=(await r.json()).error||m;}catch{}throw Error(m);}return raw?r.arrayBuffer():r.json();};
  const options={liveBridge:{url:location.origin,token}};
  if(!ticket)return options;
+ // A16: for the owner the Avatar Voice tab is a picker of Girru's voice library; making and copying voices stay in Settings › Voice.
+ options.voiceSettings=()=>send({operation:'open-voice-settings'});
  const listeners=new Set(),changed=()=>{for(const l of listeners)try{l();}catch{}};
  options.userLibrary={scope:'dpro-owner',storage:{
   // AV19: one avatar library with Girru Settings › Avatar: Forget with Undo, 2D face cards, Settings uploads converted once.
