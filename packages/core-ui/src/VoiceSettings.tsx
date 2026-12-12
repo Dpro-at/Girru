@@ -80,6 +80,8 @@ export function VoiceSettings({client}:{client:SessionClient}){
   ['examples',tr('voice.groupLanguageExamples'),data.voices.filter(v=>v.authorization==='publisher-demo'&&match(v))],
  ];
  const visible=groups.flatMap(([k,,list])=>open[k]||narrowed?list:[]);
+ // A16c: a language choice shows at once: the list starts at the top and the first voice of that language is selected.
+ useEffect(()=>{if(lang==='all')return;listRef.current?.scrollTo?.({top:0});const first=groups.flatMap(([,,list])=>list)[0];setSelected(v=>first&&!groups.some(([,,list])=>list.some(x=>x.id===v))?first.id:v);},[lang]);
  // VOICE-LANG-01: the test sentence is in the voice's own language and never names a person.
  useEffect(()=>{if(chosen)setTestText(sampleSentence(chosen.language));setRenaming(false);},[chosen?.id]);
 

@@ -41,3 +41,9 @@ test('the GenVR Voice tab asks Girru for Settings › Voice, only for the owner'
  assert.match(read('src/SignedInShell.tsx'),/onVoiceSettings=\{\(\)=>\{requestNewVoice\(\);openSettings\('voice'\);\}\}/);
  assert.match(read('src/VoiceSettings.tsx'),/if\(newVoiceWanted\)\{newVoiceWanted=false;setSheet\('describe'\);\}/,'Settings › Voice opens New voice when asked');
 });
+
+test('choosing a language selects its first voice and scrolls the list to the top',()=>{
+ const src=read('src/VoiceSettings.tsx');
+ assert.match(src,/listRef\.current\?\.scrollTo\?\.\(\{top:0\}\)/);
+ assert.match(src,/setSelected\(v=>first&&!groups\.some\(\(\[,,list\]\)=>list\.some\(x=>x\.id===v\)\)\?first\.id:v\)/);
+});
