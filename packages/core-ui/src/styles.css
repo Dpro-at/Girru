@@ -4898,3 +4898,26 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .store-suggest-name { font-weight:600; font-size:13px; }
 .store-suggest-name small { font-weight:400; opacity:.65; margin-inline-start:4px; }
 .store-suggest-summary { font-size:12px; opacity:.75; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+/* CHAT-TIDY-01 RT1 (Mohamed 2026-12-13): the running task as a quiet card under the agent's message. No colours:
+   white ring = now / waits for you, grey tick = done, dashed ring = later. */
+.app-shell .step-card { margin:6px 0 2px; border:1px solid color-mix(in srgb,var(--text) 12%,transparent); border-radius:12px; background:color-mix(in srgb,var(--text) 3%,transparent); padding:8px 12px; display:flex; flex-direction:column; gap:2px; max-inline-size:640px; }
+.app-shell .step-card-list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:0; }
+.app-shell .step-card-list li { display:flex; align-items:center; gap:10px; min-block-size:26px; font-size:13px; color:var(--text-3); }
+.app-shell .step-card-list li[data-sub] { padding-inline-start:24px; font-size:12.5px; }
+.app-shell .step-card-list li[data-state="active"], .app-shell .step-card-list li[data-state="you"] { color:var(--text); }
+.app-shell .step-card-list li[data-state="done"], .app-shell .step-card-list li[data-state="skipped"] { color:var(--text-2, var(--text-3)); }
+.app-shell .step-card-title { min-inline-size:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.app-shell .step-card-who { margin-inline-start:auto; font-size:11.5px; color:var(--text-3); white-space:nowrap; }
+.app-shell .step-card-foot { display:flex; gap:12px; justify-content:flex-end; padding-top:2px; font-size:12px; }
+.app-shell .step-card-fold { display:flex; justify-content:flex-start; inline-size:fit-content; min-inline-size:260px; flex-direction:row; align-items:center; gap:10px; font:inherit; font-size:13px; color:var(--text-2, var(--text-3)); cursor:pointer; text-align:start; }
+.app-shell .step-card .link-button { color:var(--text-3); text-decoration:underline; text-underline-offset:2px; }
+.app-shell .step-card-fold > svg { margin-inline-start:auto; }
+.app-shell .step-card-fold:hover, .app-shell .step-card-fold:focus-visible { background:var(--row-hover); }
+.app-shell .task-dot[data-state="done"] { background:var(--secondary); color:var(--text-2, var(--text-3)); }
+.app-shell .task-dot[data-state="pending"] { background:transparent; border:1.5px dashed color-mix(in srgb,var(--text) 28%,transparent); box-sizing:border-box; }
+.app-shell .task-dot[data-state="active"] { background:transparent; box-sizing:border-box; border:2px solid color-mix(in srgb,var(--text) 18%,transparent); border-top-color:var(--text); animation:step-spin .9s linear infinite; }
+.app-shell .task-dot[data-state="you"] { background:transparent; box-sizing:border-box; border:2px solid var(--text); box-shadow:inset 0 0 0 3px var(--bg, transparent); }
+.app-shell .task-steps li[data-state="you"] > span[dir] { color:var(--text); }
+@keyframes step-spin { to { transform:rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .app-shell .task-dot[data-state="active"] { animation:none; } }

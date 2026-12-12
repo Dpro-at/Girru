@@ -387,5 +387,10 @@
   "notesSavedFromThisChat_one": "Saved {count} note from this chat",
   "notesSavedFromThisChat_other": "Saved {count} notes from this chat",
   "waitsForYou": "Waits for you",
-  "check": "Check"
+  "check": "Check",
+  "stepCardDone": "Done · {count} steps",
+  "stepCardShow": "Show the steps",
+  "stepCardFold": "Fold",
+  "stepCardOpenTab": "Open in Tasks",
+  "stepCardNeedsYou": "needs you"
 }

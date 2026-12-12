@@ -12,7 +12,7 @@ Object.assign(globalThis, { window: dom.window, document: dom.window.document, H
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: dom.window.navigator });
 const React = require('../node_modules/react'); const { act } = React;
 const { createRoot } = require('../node_modules/react-dom/client');
-const { ChatTasksPanel, TaskLine, tasksOfTurns, taskSummary, checklistText } = require('../src/ChatTasks.tsx');
+const { ChatTasksPanel, StepCard, TaskLine, tasksOfTurns, taskSummary, checklistText } = require('../src/ChatTasks.tsx');
 
 const planCall = steps => ({ id: Math.random().toString(36).slice(2), name: 'plan_steps', input: JSON.stringify({ steps }), running: false });
 const user = (key, content) => ({ key, role: 'user', content, parts: [], status: 'complete', runId: null, durationMs: null });
@@ -46,6 +46,26 @@ test('the task line opens the Tasks tab on its task', async t => {
   assert.match(container.textContent, /Add a test for 100 agents1 of 3 · Working now: Run it/);
   await act(async () => { container.querySelector('button').click(); });
   assert.deepEqual(opened, ['r2']);
+});
+
+test('CHAT-TIDY-01: the step card under the message — rows with neutral marks, folds when done, opens the Tasks tab', async t => {
+  const opened = [];
+  const [working, done] = tasksOfTurns(turns, () => 'Main Agent');
+  const { container } = await mount(t, React.createElement(StepCard, { task: working, live: true, onOpen: id => opened.push(id) }));
+  assert.deepEqual([...container.querySelectorAll('.step-card-list li')].map(li => li.dataset.state), working.steps.map(s => s.status));
+  assert.equal(container.querySelector('li[data-state="active"] .step-card-who').textContent, 'Main Agent', 'who works on the step now');
+  assert.equal(container.querySelector('li[data-state="active"] .task-dot').dataset.state, 'active', 'a neutral spinning ring, no orb');
+  await act(async () => { button(container, 'Open in Tasks').click(); });
+  assert.deepEqual(opened, ['r2']);
+  const waits = tasksOfTurns(turns, () => 'Main Agent', 1)[0];
+  const w = await mount(t, React.createElement(StepCard, { task: waits, live: true }));
+  assert.equal(w.container.querySelector('li[data-state="you"] .step-card-who').textContent, 'needs you');
+  const f = await mount(t, React.createElement(StepCard, { task: done, live: false, ms: 360000 }));
+  assert.match(f.container.textContent, /^Done · 3 steps · 6m/);
+  await act(async () => { f.container.querySelector('.step-card-fold').click(); });
+  assert.equal(f.container.querySelectorAll('.step-card-list li').length, 3, 'opens to the steps again');
+  await act(async () => { button(f.container, 'Fold').click(); });
+  assert.ok(f.container.querySelector('.step-card-fold'));
 });
 
 test('the tab: Now with steps, a selected step, Done folded, sessions from this chat, Stop, Go to it, Skip drafts', async t => {

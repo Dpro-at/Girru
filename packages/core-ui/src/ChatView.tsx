@@ -19,7 +19,7 @@ import { isPhoneShell } from './phone-terminal-keys';
 import { PhoneMeetingBar } from './Meetings';
 import type { PanelPart } from './ChatDetails';
 import { reviewDiff } from './edit-review';
-import { ChatTasksPanel, OpenCardContext, TaskLine, sessionTasks, tasksOfTurns, type ChatRunningRow, type TaskView } from './ChatTasks';
+import { ChatTasksPanel, OpenCardContext, StepCard, sessionTasks, tasksOfTurns, type ChatRunningRow, type TaskView } from './ChatTasks';
 import { ApprovalCard, useApprovalDock, ChangesLine, ChoiceCard, StoreCards, DelegationCard, FileChips, MomentsContext, replyFiles, NoticeCard, SessionsCard, StartedByLine, SteerLine, TitleFaces, chatPeople, redoTarget, FolderRefused, folderOfAsk, familyOf, familyAsks } from './ChatMoments';
 import { ScheduleSheet } from './ScheduleSheet';
 import { KeysSheet, ModeButton, ModelButton, PlusButton, ProjectChip, ProjectSheet, SlashList, WhoButton, slashMatches } from './ChatComposerControls';
@@ -1108,13 +1108,13 @@ function AssistantTurn({ turn, last, onRetry, writer, writerDepartment, writerRo
   return <article className="chat-assistant" aria-busy={live || undefined} data-message-id={turn.key} data-highlight={highlight || undefined}>
     {/* CH1/CH2: who wrote it, their role and the time, beside their face. */}
     {writer ? <p className="reply-writer"><AgentFace className="avatar" name={writer} agentId={turn.agentId} size={32} live={last}/><span className="reply-writer-name">{writer}</span><DepartmentBadge department={writerDepartment}/>{(writerRole || turn.at) && <span className="reply-meta">{[writerRole, turn.at ? clockTime(turn.at) : ''].filter(Boolean).map(x => ` · ${x}`).join('')}</span>}</p> : <p className="sr-only">{tr('chat-view.agent')}</p>}
-    {/* CHAT-TASKS-01 (CH14): the task is one line in the reply; it opens the Tasks tab on that task. */}
-    {live && plan && taskView && <TaskLine task={taskView} onOpen={onOpenTasks}/>}
     {live
       ? <>{parts.map((p, i) => <PartView key={i} part={p} live last={i === parts.length - 1}/>)}
         {/* CHAT-BUILD-01 stage 5: the reply as it is written (checked text replaces it at the end). */}
         {!parts.some(p => p.kind === 'text') && turn.preview && <div className="chat-prose turn-text md-host chat-live" aria-live="off"><Markdown text={turn.preview}/><span className="orb-caret" aria-hidden="true"/></div>}
         {liveSteps.length > 0 && <ToolStep calls={liveSteps} live/>}
+        {/* CHAT-TIDY-01 RT1 (D1): the steps sit in a quiet card under the message, above the live line. */}
+        {plan && taskView && <StepCard task={taskView} live onOpen={onOpenTasks}/>}
         {(quiet || parts.length === 0) && <WorkingRow since={since} label={parts.length && !turn.previewSteps ? tr('chat-view.working') : phase.verb} target={phase.target}/>}</>
       : <>
         {tools > 0
@@ -1122,7 +1122,7 @@ function AssistantTurn({ turn, last, onRetry, writer, writerDepartment, writerRo
           : work.map((p, i) => <PartView key={i} part={p}/>)}
         {/* CH1: the plan's quiet line comes after the work row. */}
         {/* CHAT-LIVE-01: a finished reply keeps its plan as one line that opens to the steps (the box above is for live work). */}
-        {plan && taskView && <TaskLine task={taskView} onOpen={onOpenTasks}/>}
+        {plan && taskView && <StepCard task={taskView} live={false} ms={turn.durationMs} onOpen={onOpenTasks}/>}
         {/* CHAT-BUILD-01 stage 5: hand-offs, what waits for you and notices stay in view when the work is folded. */}
         {/* CH6: a hand-off to a sub-agent of someone handed work in the same reply sits inside that person's card. */}
         <HandOffs calls={work.flatMap(p => (p.kind === 'tools' ? p.calls : [])).filter(c => c.name === 'team_delegate')}/>
