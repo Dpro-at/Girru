@@ -64,5 +64,6 @@ test('A16d: Settings › Voice shows the voices in three tabs, Mine · Ready · 
  assert.match(src,/e\.key!=='ArrowRight'&&e\.key!=='ArrowLeft'/,'← → move between the tabs');
  assert.match(src,/onClick=\{\(\)=>setTab\(otherTab\)\}/,'an empty tab points to the tab that has matches');
  assert.doesNotMatch(src,/vs-fold/,'no fold-open groups any more');
- assert.match(src,/localStorage\.setItem\(TAB_KEY,t\)/,'the last tab is remembered');
+ assert.match(src,/const setTab=\(t:VoiceTab\)=>\{lastTab=t;setTabState\(t\);\}/,'the last tab is remembered while the app is open');
+ assert.doesNotMatch(src,/localStorage/,'no browser storage');
 });

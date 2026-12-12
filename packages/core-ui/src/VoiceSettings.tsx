@@ -37,12 +37,12 @@ type Confirm={title:string;words:string;button:string;danger?:boolean;go:()=>voi
 let newVoiceWanted=false;const newVoiceListeners=new Set<()=>void>();
 export function requestNewVoice(){newVoiceWanted=true;newVoiceListeners.forEach(l=>l());}
 // A16d: the voices sit in three tabs, the same words as the GenVR Voice tab.
-const VOICE_TABS=['mine','ready','examples'] as const;type VoiceTab=typeof VOICE_TABS[number];const TAB_KEY='girru.voiceSettings.tab';
+const VOICE_TABS=['mine','ready','examples'] as const;type VoiceTab=typeof VOICE_TABS[number];let lastTab:VoiceTab='mine';// remembered while the app is open (no browser storage)
 const TAB_ICON:Record<VoiceTab,UiIconName>={mine:'person',ready:'book',examples:'globe'};
 export function VoiceSettings({client}:{client:SessionClient}){
  const [data,setData]=useState<Catalog>(emptyCatalog),[loaded,setLoaded]=useState(false),[view,setView]=useState<'voices'|'engines'>('voices'),[engineFocus,setEngineFocus]=useState('');
- const [selected,setSelected]=useState(''),[filter,setFilter]=useState(''),[lang,setLang]=useState('all'),[tab,setTabState]=useState<VoiceTab>(()=>{try{const t=localStorage.getItem(TAB_KEY);return (VOICE_TABS as readonly string[]).includes(t??'')?t as VoiceTab:'mine';}catch{return 'mine';}});
- const setTab=(t:VoiceTab)=>{setTabState(t);try{localStorage.setItem(TAB_KEY,t);}catch{/* private window */}};
+ const [selected,setSelected]=useState(''),[filter,setFilter]=useState(''),[lang,setLang]=useState('all'),[tab,setTabState]=useState<VoiceTab>(lastTab);
+ const setTab=(t:VoiceTab)=>{lastTab=t;setTabState(t);};
  const [busy,setBusy]=useState(false),[saying,setSaying]=useState<{id:string;phase:'making'|'playing'}|null>(null),[job,setJob]=useState<Job>(null);
  const [toast,setToast]=useState<Toast>(null),[failure,setFailure]=useState(''),[confirm,setConfirm]=useState<Confirm>(null),[sheet,setSheet]=useState<'describe'|'copy'|null>(null);
  useEffect(()=>{const take=()=>{if(newVoiceWanted){newVoiceWanted=false;setSheet('describe');}};take();newVoiceListeners.add(take);return()=>{newVoiceListeners.delete(take);};},[]);
