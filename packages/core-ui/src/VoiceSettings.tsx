@@ -32,11 +32,15 @@ type Toast={id:number;text:string;undo:boolean;then?:()=>void}|null;
 type Job={model:string;stage:'download'|'try';progress?:number}|null;
 type Confirm={title:string;words:string;button:string;danger?:boolean;go:()=>void}|null;
 
+// A16: another page (the GenVR Voice tab's Make or copy a voice link) asks Settings › Voice to open New voice.
+let newVoiceWanted=false;const newVoiceListeners=new Set<()=>void>();
+export function requestNewVoice(){newVoiceWanted=true;newVoiceListeners.forEach(l=>l());}
 export function VoiceSettings({client}:{client:SessionClient}){
  const [data,setData]=useState<Catalog>(emptyCatalog),[loaded,setLoaded]=useState(false),[view,setView]=useState<'voices'|'engines'>('voices'),[engineFocus,setEngineFocus]=useState('');
  const [selected,setSelected]=useState(''),[filter,setFilter]=useState(''),[lang,setLang]=useState('all'),[open,setOpen]=useState<Record<string,boolean>>({mine:true});
  const [busy,setBusy]=useState(false),[saying,setSaying]=useState<{id:string;phase:'making'|'playing'}|null>(null),[job,setJob]=useState<Job>(null);
  const [toast,setToast]=useState<Toast>(null),[failure,setFailure]=useState(''),[confirm,setConfirm]=useState<Confirm>(null),[sheet,setSheet]=useState<'describe'|'copy'|null>(null);
+ useEffect(()=>{const take=()=>{if(newVoiceWanted){newVoiceWanted=false;setSheet('describe');}};take();newVoiceListeners.add(take);return()=>{newVoiceListeners.delete(take);};},[]);
  const [testText,setTestText]=useState(''),[renaming,setRenaming]=useState(false),[stt,setStt]=useState<boolean|null>(null),[mics,setMics]=useState<{id:string;label:string}[]>([]),[mic,setMic]=useState('');
  const alive=useRef(true),audio=useRef<HTMLAudioElement|null>(null),audioUrl=useRef<string|null>(null),listRef=useRef<HTMLDivElement>(null),search=useRef<HTMLInputElement>(null);
  const menu=useMenu();

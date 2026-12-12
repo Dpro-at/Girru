@@ -38,5 +38,6 @@ test('the GenVR Voice tab asks Girru for Settings › Voice, only for the owner'
  assert.ok(host.indexOf('if(!ticket)return options;')<at,'only with the owner ticket');
  const page=read('src/GenVRPage.tsx');
  assert.match(page,/data\.operation==='open-voice-settings'\)\{if\(owner\)onVoiceSettingsRef\.current\?\.\(\)/);
- assert.match(read('src/SignedInShell.tsx'),/onVoiceSettings=\{\(\)=>openSettings\('voice'\)\}/);
+ assert.match(read('src/SignedInShell.tsx'),/onVoiceSettings=\{\(\)=>\{requestNewVoice\(\);openSettings\('voice'\);\}\}/);
+ assert.match(read('src/VoiceSettings.tsx'),/if\(newVoiceWanted\)\{newVoiceWanted=false;setSheet\('describe'\);\}/,'Settings › Voice opens New voice when asked');
 });
