@@ -45,9 +45,24 @@ test('the GenVR Voice tab asks Girru for Settings › Voice, only for the owner'
 test('choosing a language selects its first voice and scrolls the list to the top',()=>{
  const src=read('src/VoiceSettings.tsx');
  assert.match(src,/listRef\.current\?\.scrollTo\?\.\(\{top:0\}\)/);
- assert.match(src,/setSelected\(v=>first&&!groups\.some\(\(\[,,list\]\)=>list\.some\(x=>x\.id===v\)\)\?first\.id:v\)/);
+ assert.match(src,/setSelected\(v=>first&&!visible\.some\(x=>x\.id===v\)\?first\.id:v\);\},\[lang,tab\]\)/);
 });
 
 test('choosing the reply language also shows only voices in that language',()=>{
  assert.match(read('src/VoiceSettings.tsx'),/automatic value=\{data\.language\}[^>]*onChange=\{l=>\{setLang\(l==='auto'\?'all':baseLanguage\(l\)\);/);
+});
+
+test('A16d: Settings › Voice shows the voices in three tabs, Mine · Ready · Examples', () => {
+ const src=read('src/VoiceSettings.tsx');
+ assert.match(src,/const VOICE_TABS=\['mine','ready','examples'\] as const/);
+ assert.match(src,/TAB_ICON:Record<VoiceTab,UiIconName>=\{mine:'person',ready:'book',examples:'globe'\}/);
+ // Ready = this engine's voices first, then other engines' voices
+ assert.match(src,/ready:\[\.\.\.data\.voices\.filter\(v=>v\.authorization==='built-in'&&forEngine\(v\)&&match\(v\)\),\.\.\.data\.voices\.filter\(v=>v\.authorization==='built-in'&&!forEngine\(v\)&&match\(v\)\)\]/);
+ assert.match(src,/role="radiogroup"/,'tabs are a radio group');
+ assert.match(src,/title=\{`\$\{tabHint\[t\]\} · \$\{lists\[t\]\.length\}`\}/,'the count lives in the tooltip');
+ assert.doesNotMatch(src,/\['1','2','3'\]\.includes\(e\.key\)/,'⌘1-9 belong to the footer sections');
+ assert.match(src,/e\.key!=='ArrowRight'&&e\.key!=='ArrowLeft'/,'← → move between the tabs');
+ assert.match(src,/onClick=\{\(\)=>setTab\(otherTab\)\}/,'an empty tab points to the tab that has matches');
+ assert.doesNotMatch(src,/vs-fold/,'no fold-open groups any more');
+ assert.match(src,/localStorage\.setItem\(TAB_KEY,t\)/,'the last tab is remembered');
 });

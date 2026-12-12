@@ -83,8 +83,6 @@
   "newVoice": "New voice…",
   "voiceEngines2": "Voice engines…",
   "addAVoiceFile": "Add a voice file…",
-  "hideLanguageExamples": "Hide language examples",
-  "showLanguageExamples": "Show language examples",
   "stopPlayback": "Stop playback",
   "giveYourAgentsAVoice": "Give your agents a voice",
   "girruDownloadsOneVoiceEngine": "Girru downloads one voice engine once. After that everything works without the internet.",
@@ -207,8 +205,6 @@
   "toastForgotten": "{name} forgotten",
   "toastCopyMade": "{name} copy made",
   "groupYourVoices": "Your voices",
-  "groupEngineVoices": "This engine’s own voices",
-  "groupOtherEngineVoices": "Other engines’ voices",
   "groupLanguageExamples": "Language examples",
   "toastEngineInUse": "{name} is in use",
   "removeEngineWords": "This frees {size}. Voices made with it stay, but they are silent until you download it again.",
@@ -260,5 +256,14 @@
   "allLanguages": "All languages",
   "showVoicesInLanguage": "Show only voices in one language",
   "noVoiceInLanguage": "No voice in {language} yet.",
-  "showAllLanguages": "Show all languages"
+  "showAllLanguages": "Show all languages",
+  "tabMine": "Mine",
+  "tabReady": "Ready",
+  "tabExamples": "Examples",
+  "tabReadyHint": "Ready voices: this engine first, then other engines",
+  "voiceKinds": "Kinds of voices",
+  "otherEngines": "Other engines",
+  "needsEngine": "Made for {engine}",
+  "noneInTab": "Nothing here in {tab}.",
+  "someInTab": "{count} in {tab} →"
 }
