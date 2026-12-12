@@ -18,6 +18,7 @@ import { getKeyManager } from '../encryption/key-manager.js';
 import { BackupError, CARRIED_OPTIONAL, CARRIED_SECRETS, JOIN_FILE, requestRestore } from './backups.js';
 import { bringFromPlace, listSyncBackups, placeKeyId, placeSignIn, syncDestination, withPlaceSignIn, writeActive, type BackupOrigin, type Destination } from './backup-destinations.js';
 import { noteJoined, syncRunning } from './backup-sync.js';
+import { readOwnLink } from '../accounts/joined-principal.js';
 
 export interface Handover {
   version: 1;
@@ -91,7 +92,9 @@ export async function joinFromHandover(raw: unknown, ownerId: string): Promise<{
       async getKey(id: string) { if (id !== h.dataKey.id) throw new Error('Key not found'); return Buffer.from(key); },
     }));
     // The keys wait beside the restore marker; they are written only if this exact backup goes in place.
-    fs.writeFileSync(joinFile, JSON.stringify({ backupId: h.backup.id, secrets: h.secrets }), { mode: 0o600 });
+    // This computer's own account link: the restored one names the other computer until it is given back.
+    const link = await readOwnLink(ownerId).catch(() => null);
+    fs.writeFileSync(joinFile, JSON.stringify({ backupId: h.backup.id, secrets: h.secrets, ...(link ? { link } : {}) }), { mode: 0o600 });
     let undoId: string;
     try { ({ undoId } = await requestRestore(h.backup.id, { backupKeyHex: h.secrets.BACKUP_ENCRYPTION_KEY })); }
     catch (err) { fs.rmSync(joinFile, { force: true }); throw err; }

@@ -73,12 +73,14 @@ const KEY_FILE = 'backups.key';
 export const SYNC_STATE_FILE = 'backup-sync-state.json';
 /** SB2: keys carried from the owner's first computer, waiting for the restore that brings its data (never in a backup). */
 export const JOIN_FILE = 'sync-join-pending.json';
+/** SB2: this computer's own Dpro account link, noted at a join and given back to the restored link after the restart (accounts/joined-principal.ts). */
+export const JOINED_PRINCIPAL_FILE = 'sync-join-principal.json';
 /** The data keys a computer hands to the owner's new computer; the sign-in secret (JWT_SECRET) stays per computer. */
 export const CARRIED_SECRETS = ['MASTER_ENCRYPTION_KEY', 'ENCRYPTION_KEY', 'WORKFLOW_SECRET'] as const;
 /** QSL-01 Q5: carried when present (an older computer has none), so both computers open the same backups. */
 export const CARRIED_OPTIONAL = ['BACKUP_ENCRYPTION_KEY'] as const;
 const carriedValue = (v: unknown): v is string => typeof v === 'string' && v.length >= 32 && v.length <= 512 && /^[\x21-\x7e]+$/.test(v);
-const SKIP_TOP = new Set([TRIES_FILE, 'backups', 'logs', 'tmp', 'run', 'home', 'browser', 'python', 'node_modules', STATE_FILE, RESTORE_MARKER, KEY_FILE, SYNC_STATE_FILE, JOIN_FILE, 'secrets.before-join.env', CARRIED_FILE_NAME, 'secrets.before-join.sealed', RESTORE_STAGING, SEALED_FILE_NAME, 'secrets.env', LEDGER_KEY_FILE, REPLAY_MARKER]);
+const SKIP_TOP = new Set([TRIES_FILE, JOINED_PRINCIPAL_FILE, 'backups', 'logs', 'tmp', 'run', 'home', 'browser', 'python', 'node_modules', STATE_FILE, RESTORE_MARKER, KEY_FILE, SYNC_STATE_FILE, JOIN_FILE, 'secrets.before-join.env', CARRIED_FILE_NAME, 'secrets.before-join.sealed', RESTORE_STAGING, SEALED_FILE_NAME, 'secrets.env', LEDGER_KEY_FILE, REPLAY_MARKER]);
 /** The SQLite stores Girru itself writes (relative to the data root). Every other file, uploads included, is copied byte for byte. */
 const STORES = ['audit/audit.db', 'encryption/keys.db', 'encryption/credentials.db', 'multi-agent/orchestrator.db', 'webhooks/webhooks.db', 'memory/memory.db'];
 /** Saved, but a restore leaves the current ones (configuration and identity). */
@@ -921,8 +923,10 @@ function settleJoin(done: { id: string; ok: boolean } | null): void {
   const file = path.join(dataRoot(), JOIN_FILE);
   if (!fs.existsSync(file)) return;
   try {
-    const carried = readJson<{ backupId?: unknown; secrets?: Record<string, unknown> }>(file);
+    const carried = readJson<{ backupId?: unknown; secrets?: Record<string, unknown>; link?: unknown }>(file);
     if (!done || !done.ok || !carried || carried.backupId !== done.id || !carried.secrets) return;
+    // This computer's own account link waits for the next account start, which gives it back to the restored link.
+    if (carried.link && typeof carried.link === 'object') writePrivate(path.join(dataRoot(), JOINED_PRINCIPAL_FILE), carried.link);
     const values = new Map<string, string>();
     for (const name of CARRIED_SECRETS) {
       const v = carried.secrets[name];
