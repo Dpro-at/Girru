@@ -102,7 +102,7 @@ type JoinAnswer={result:'brought';from:SyncOrigin|null;restarting:boolean}|{resu
 export function JoinBring({client}:{client:SessionClient}){
  const [step,setStep]=useState<JoinStep|null>(null),[unlock,setUnlock]=useState(false);
  const look=useCallback(async()=>{const r=await client.request({method:'GET',path:'/api/backups/join'});const f=r.status===200?(r.body as {from:JoinFrom|null}).from:null;if(f)setStep(s=>s??{from:f,phase:'bringing'});},[client]);
- useEffect(()=>{void look().catch(()=>{});const on=()=>{void look().catch(()=>{});};window.addEventListener(COMPUTER_JOINED_EVENT,on);return()=>window.removeEventListener(COMPUTER_JOINED_EVENT,on);},[look]);
+ useEffect(()=>{void look().catch(()=>{});const on=()=>{void look().catch(()=>{});};window.addEventListener(COMPUTER_JOINED_EVENT,on);/* A Google join gets no joined event: ask again until the other computer trusts this one. */const t=step?0:window.setInterval(on,5000);return()=>{window.removeEventListener(COMPUTER_JOINED_EVENT,on);window.clearInterval(t);};},[look,!step]);
  const asking=step?.phase==='bringing'||step?.phase==='waiting';
  useEffect(()=>{
   if(!step||!asking)return;
