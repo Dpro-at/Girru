@@ -93,7 +93,7 @@ export async function joinFromHandover(raw: unknown, ownerId: string): Promise<{
     // The keys wait beside the restore marker; they are written only if this exact backup goes in place.
     fs.writeFileSync(joinFile, JSON.stringify({ backupId: h.backup.id, secrets: h.secrets }), { mode: 0o600 });
     let undoId: string;
-    try { ({ undoId } = await requestRestore(h.backup.id)); }
+    try { ({ undoId } = await requestRestore(h.backup.id, { backupKeyHex: h.secrets.BACKUP_ENCRYPTION_KEY })); }
     catch (err) { fs.rmSync(joinFile, { force: true }); throw err; }
     noteJoined(h.backup.id, h.backup.origin);
     // SB2d/SB3a: this computer works now; the first computer waits until work moves back.

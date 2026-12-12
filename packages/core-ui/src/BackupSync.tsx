@@ -110,8 +110,12 @@ export function JoinBring({client}:{client:SessionClient}){
   const again=(ms:number)=>{if(!stopped)timer=window.setTimeout(()=>void go(),ms);};
   const go=async()=>{
    let x:JoinAnswer|null=null;
-   try{const r=await client.request({method:'POST',path:'/api/backups/join',body:{deviceId:step.from.deviceId,confirmed:true}});x=r.status===200?r.body as JoinAnswer:{result:'unavailable'};}catch{x={result:'unavailable'};}
+   let refused='';
+   try{const r=await client.request({method:'POST',path:'/api/backups/join',body:{deviceId:step.from.deviceId,confirmed:true}});x=r.status===200?r.body as JoinAnswer:{result:'unavailable'};
+    /* The data came but could not be put in place (a 4xx that is not "the other computer could not be reached"): say why instead of asking again. */
+    const e=r.body as {error?:unknown;code?:unknown}|null;if(r.status>=400&&r.status<500&&typeof e?.code==='string'&&!e.code.startsWith('account_')&&typeof e.error==='string')refused=e.error.slice(0,300);}catch{x={result:'unavailable'};}
    if(stopped)return;
+   if(refused){setStep({from:step.from,phase:'failed',note:refused});return;}
    if(x.result==='brought'){setStep({from:step.from,phase:'restarting',note:x.restarting?'':tr('settings.startGirruAgainToFinish')});return;}
    if(x.result==='none'){setStep(null);return;}
    if(Date.now()>until){setStep({from:step.from,phase:'failed',note:tr('settings.didNotFinishSendingYour', { label: String(step.from.label) })});return;}

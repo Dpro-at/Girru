@@ -680,7 +680,11 @@ export async function backupHolds(id: string, rel: string): Promise<boolean> {
 }
 
 /** Ask for a restore: back up now, then leave the marker for the next start. The caller restarts. */
-export async function requestRestore(id: string): Promise<{ undoId: string }> {
+/**
+ * `backupKeyHex`: a computer that just joined opens the backup with the key its other computer
+ * handed over (it becomes this computer's backup key once Girru starts again), not with its own new one.
+ */
+export async function requestRestore(id: string, opts: { backupKeyHex?: string } = {}): Promise<{ undoId: string }> {
   assertNoRawProtectedMemoryCopy();
   const b = getBackup(id);
   if (!b.checked) throw new BackupError(409, 'not_checked', 'This backup did not pass its check, so it cannot be restored');
@@ -688,7 +692,7 @@ export async function requestRestore(id: string): Promise<{ undoId: string }> {
   let bek: FileSealKey | null = null;
   if (m?.version === 2) {
     // Asked first (only a hint, nothing is trusted yet): a backup from another computer needs the recovery code.
-    try { bek = currentBackupKey(); } catch { throw new BackupError(409, 'no_backup_key', 'This computer has no backup key; restore with the recovery code'); }
+    try { bek = opts.backupKeyHex ? currentBackupKey({ BACKUP_ENCRYPTION_KEY: opts.backupKeyHex }) : currentBackupKey(); } catch { throw new BackupError(409, 'no_backup_key', 'This computer has no backup key; restore with the recovery code'); }
     if (m.crypto!.kid !== bek.kid) throw new BackupError(409, 'other_backup_key', 'This backup was made with another backup key; restore it with the recovery code');
   }
   const bad = m ? await verified(b.dir, m) : 'The backup is missing';

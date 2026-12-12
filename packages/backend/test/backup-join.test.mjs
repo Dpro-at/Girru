@@ -96,8 +96,14 @@ test('the new computer brings the newest data; its keys change only after that r
   writeFileSync(secretsFile, `JWT_SECRET=${'j'.repeat(64)}\nENCRYPTION_KEY=${'a'.repeat(64)}\n`, { mode: 0o600 });
   writeFileSync(rules, 'made on the new computer\n');
   const h = await asNew();
-  const r = await Join.joinFromHandover({ ...h, secrets: firstKeys }, 's-owner');
+  // The new computer made its own backup key at first start; the backup opens with the handed-over one.
+  const firstBackupKey = process.env.BACKUP_ENCRYPTION_KEY;
+  process.env.BACKUP_ENCRYPTION_KEY = randomBytes(32).toString('hex');
+  let r;
+  try { r = await Join.joinFromHandover({ ...h, secrets: { ...firstKeys, BACKUP_ENCRYPTION_KEY: h.secrets.BACKUP_ENCRYPTION_KEY } }, 's-owner'); }
+  finally { process.env.BACKUP_ENCRYPTION_KEY = firstBackupKey; }
   assert.equal(r.backupId, sent); assert.ok(r.undoId, 'the new computer is backed up first');
+  assert.equal(JSON.parse(readFileSync(joinFile, 'utf8')).secrets.BACKUP_ENCRYPTION_KEY, firstBackupKey, 'the handed-over backup key becomes this computer\'s after the restart');
   assert.ok(existsSync(marker));
   const active = JSON.parse(readFileSync(join(placeA, 'girru-offsite', Dest.SYNC_DIR, Dest.ACTIVE_FILE), 'utf8'));
   assert.equal(active.released, false, 'the new computer works now; the first one waits until work moves back');
