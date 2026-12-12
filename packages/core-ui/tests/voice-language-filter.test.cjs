@@ -47,3 +47,7 @@ test('choosing a language selects its first voice and scrolls the list to the to
  assert.match(src,/listRef\.current\?\.scrollTo\?\.\(\{top:0\}\)/);
  assert.match(src,/setSelected\(v=>first&&!groups\.some\(\(\[,,list\]\)=>list\.some\(x=>x\.id===v\)\)\?first\.id:v\)/);
 });
+
+test('choosing the reply language also shows only voices in that language',()=>{
+ assert.match(read('src/VoiceSettings.tsx'),/automatic value=\{data\.language\}[^>]*onChange=\{l=>\{setLang\(l==='auto'\?'all':baseLanguage\(l\)\);/);
+});

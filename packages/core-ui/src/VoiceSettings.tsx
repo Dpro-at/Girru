@@ -161,7 +161,7 @@ export function VoiceSettings({client}:{client:SessionClient}){
        <button type="button" onClick={e=>menu.at(e,data.voices.filter(usable).slice(0,30).map(v=>({label:v.name,checked:v.id===data.selectedVoiceId,run:()=>useFor(v)})))}>{tr('voice.change')}</button></span></div>
      <hr/>
      <div className="vs-card-row vs-small"><label className="vs-toggle"><input type="checkbox" role="switch" aria-label={tr('voice.readRepliesAloud')} checked={data.readAloud} disabled={busy} onChange={e=>{const on=e.target.checked;void run(async()=>{await request({action:'preferences',readAloud:on,language:data.language});});}}/>{tr('voice.readRepliesAloud')}</label>
-      <span className="vs-inline">{tr('voice.language')} <LanguagePicker label={tr('voice.speechLanguage')} automatic value={data.language} top={data.yourLanguages} disabled={busy} onChange={l=>void run(async()=>{await request({action:'preferences',readAloud:data.readAloud,language:l});})}/></span>
+      <span className="vs-inline">{tr('voice.language')} <LanguagePicker label={tr('voice.speechLanguage')} automatic value={data.language} top={data.yourLanguages} disabled={busy} onChange={l=>{setLang(l==='auto'?'all':baseLanguage(l));void run(async()=>{await request({action:'preferences',readAloud:data.readAloud,language:l});});}}/></span>
       <span className="vs-push vs-muted vs-inline"><UiIcon name="cpu" size={13}/>{inUseEngine?engineName(inUseEngine.id):tr('voice.noEngineInUse')}<button type="button" className="link-button" onClick={()=>openEngines(data.engineId)}>{tr('voice.change')}</button></span></div>
      <hr/>
      <div className="vs-card-row vs-small"><b className="vs-inline"><UiIcon name="mic" size={14}/>{tr('voice.listening2')}</b>
