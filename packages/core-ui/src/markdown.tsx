@@ -148,6 +148,16 @@ export function terminalLine(command: string): string | null {
   return safe || null;
 }
 
+/**
+ * CHAT-TIDY-01 D4: true when a reply's command may run with one press — one short line, fully visible, exactly what
+ * the block shows (no output lines filtered away), and no shell operators that chain, redirect or substitute.
+ */
+export function plainCommand(text: string, command: string): boolean {
+  const shown = text.replace(/\r\n?/g, '\n').trim().replace(/^\s*[$>]\s/, '');
+  return !!command && command === shown && !command.includes('\n') && command.length <= 80
+    && !/[;&|$`<>()\\{}*?!~]/.test(command) && !/\s{2,}/.test(command) && !HIDDEN_COMMAND_CHARS.test(command);
+}
+
 /** Control and format characters (zero-width, text-direction, tags), separators and invisible fillers; tab and newline allowed. A command with them is copy-only. */
 export const HIDDEN_COMMAND_CHARS = /(?![\t\n])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\u115f\u1160\u3164\uffa0]/u;
 
@@ -169,11 +179,11 @@ export function TerminalBlock({ text, open = false }: { text: string; open?: boo
   const start = () => { setReview(false); setStarted(commandRun?.(command, true) ?? null); };
   const copy = () => { if (!navigator.clipboard) return; void navigator.clipboard.writeText(command).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => undefined); };
   // One main action, always in the same place: Run, then Stop while it runs, then Run again.
-  // CHAT-TIDY-01 D4 (Mohamed 2026-12-13): one press runs a one-line command (it is shown right above); only several
-  // lines still ask "Run these N lines?" first.
+  // CHAT-TIDY-01 D4 (Mohamed 2026-12-13): one press runs a short, plain one-line command that is shown whole right
+  // above; anything else (several lines, shell operators, long, or text hidden by the prompt filter) still asks first.
   const main = !canRun || review ? null
     : busy ? <button type="button" className="md-code-btn md-stop" disabled={s?.phase !== 'open'} title={tr('chat.stopThisCommand')} onClick={() => void run?.terminal.stop()}><UiIcon name="stop" size={11}/>{tr('chat.stop2')}</button>
-    : <button type="button" className="md-code-btn md-run" aria-expanded={review} title={run ? tr('chat.runThisCommandAgain') : tr('chat.runThisCommand')} onClick={() => { if (commandRun) { if (command.includes('\n')) setReview(true); else start(); } else runCommand?.(command); }}><UiIcon name={run ? 'refresh' : 'play'} size={11}/>{run ? tr('chat.runAgain') : tr('chat.run')}</button>;
+    : <button type="button" className="md-code-btn md-run" aria-expanded={review} title={run ? tr('chat.runThisCommandAgain') : tr('chat.runThisCommand')} onClick={() => { if (commandRun) { if (plainCommand(text, command)) start(); else setReview(true); } else runCommand?.(command); }}><UiIcon name={run ? 'refresh' : 'play'} size={11}/>{run ? tr('chat.runAgain') : tr('chat.run')}</button>;
   return <div className="md-codeblock md-terminal" data-streaming={open || undefined}>
     <div className="md-code-head">
       <span className="md-code-lang">{tr('chat.terminal')}{folderName ? tr('chat.in', { folderName: String(folderName) }) : ''}</span>

