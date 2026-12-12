@@ -169,9 +169,11 @@ export function TerminalBlock({ text, open = false }: { text: string; open?: boo
   const start = () => { setReview(false); setStarted(commandRun?.(command, true) ?? null); };
   const copy = () => { if (!navigator.clipboard) return; void navigator.clipboard.writeText(command).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => undefined); };
   // One main action, always in the same place: Run, then Stop while it runs, then Run again.
+  // CHAT-TIDY-01 D4 (Mohamed 2026-12-13): one press runs a one-line command (it is shown right above); only several
+  // lines still ask "Run these N lines?" first.
   const main = !canRun || review ? null
     : busy ? <button type="button" className="md-code-btn md-stop" disabled={s?.phase !== 'open'} title={tr('chat.stopThisCommand')} onClick={() => void run?.terminal.stop()}><UiIcon name="stop" size={11}/>{tr('chat.stop2')}</button>
-    : <button type="button" className="md-code-btn md-run" aria-expanded={review} title={run ? tr('chat.runThisCommandAgain') : tr('chat.runThisCommand')} onClick={() => { if (commandRun) setReview(true); else runCommand?.(command); }}><UiIcon name={run ? 'refresh' : 'play'} size={11}/>{run ? tr('chat.runAgain') : tr('chat.run')}</button>;
+    : <button type="button" className="md-code-btn md-run" aria-expanded={review} title={run ? tr('chat.runThisCommandAgain') : tr('chat.runThisCommand')} onClick={() => { if (commandRun) { if (command.includes('\n')) setReview(true); else start(); } else runCommand?.(command); }}><UiIcon name={run ? 'refresh' : 'play'} size={11}/>{run ? tr('chat.runAgain') : tr('chat.run')}</button>;
   return <div className="md-codeblock md-terminal" data-streaming={open || undefined}>
     <div className="md-code-head">
       <span className="md-code-lang">{tr('chat.terminal')}{folderName ? tr('chat.in', { folderName: String(folderName) }) : ''}</span>
