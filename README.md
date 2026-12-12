@@ -30,6 +30,7 @@ Girru is an open-source workspace that brings your AI agents, projects, tools, a
 - **Uses the AI you already pay for.** Sign in with your existing subscription or run local models.
 - **A desktop app you own.** Your data, memory and backups stay on your computers; your linked computers work as one workspace.
 - **Grows with the Store.** Add apps, skills and MCP servers in one click.
+- **Build your own apps — like having your own forward-deployed engineer.** Make a custom CRM, shop or invoicing system shaped around your business, run it locally, or share it in the Store.
 
 **🧩 [Girru Store](https://github.com/Dpro-at/girru-store)** — Discover and contribute apps, extensions, MCP servers, skills, and specialties for your workspace. Build and share new Store items in the [Store repository](https://github.com/Dpro-at/girru-store).
 
