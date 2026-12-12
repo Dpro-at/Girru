@@ -18,6 +18,22 @@ function createDesktopNotifications({ Notification, optedIn = false, saveOptIn =
       lastSent = now(); notice.show(); return true;
     } catch { if (test) state = 'failed'; return false; }
   }
-  return { view, test: () => { send(true); return view(); }, done: () => send(false) };
+  // NOTIFY-01: a side card shown while Girru is in the background also shows as a system notification
+  // (after the person allowed system notifications). Security cards are not spaced out; others wait 5 s.
+  let lastCard = -Infinity;
+  function card(title, body, security, onClick) {
+    if (!optedIn || !Notification.isSupported()) return false;
+    if (typeof title !== 'string' || !title.trim() || title.length > 120 || (body !== undefined && (typeof body !== 'string' || body.length > 300))) return false;
+    if (!security && now() - lastCard < 5000) return false;
+    try {
+      const notice = new Notification({ title: title.trim(), body: body ?? '', silent: false });
+      active.add(notice);
+      notice.once('click', () => { try { onClick?.(); } catch { /* window gone */ } });
+      notice.once('failed', () => active.delete(notice));
+      notice.once('close', () => active.delete(notice));
+      lastCard = now(); notice.show(); return true;
+    } catch { return false; }
+  }
+  return { view, test: () => { send(true); return view(); }, done: () => send(false), card };
 }
 module.exports = { createDesktopNotifications };

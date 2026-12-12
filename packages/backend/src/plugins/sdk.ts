@@ -147,6 +147,27 @@ export interface ExtensionApi {
       unread: number;
       byType: Record<string, number>;
     }>;
+
+    /**
+     * NOTIFY-01: send a side card (source app:<extensionId>). Kinds: info, needs-you (≤ 3 buttons,
+     * ≤ 1 primary), question, progress, rich, pointer. Never security; never secrets in a card.
+     * Same groupKey = the open card is updated instead of a second card.
+     */
+    card(card: {
+      userId: string;
+      title: string;
+      body?: string;
+      kind?: 'info' | 'needs-you' | 'question' | 'progress' | 'rich' | 'pointer';
+      priority?: 'normal' | 'high';
+      groupKey?: string;
+      payload?: import('../services/notification-service.js').NoticePayload;
+    }): Promise<import('../services/notification-service.js').PublicNotice>;
+
+    /** Change or take away one of this app's own cards. */
+    updateCard(userId: string, id: string, change: { title?: string; body?: string; progress?: { value: number | null; label?: string }; withdraw?: boolean }): Promise<import('../services/notification-service.js').PublicNotice>;
+
+    /** Called once when the person answers one of this app's cards. The app decides what the answer does. */
+    onAnswer(handler: (notice: import('../services/notification-service.js').PublicNotice, answer: import('../services/notification-service.js').NoticeAnswer) => void | Promise<void>): () => void;
   };
 
   // i18n — internationalization support
@@ -674,6 +695,22 @@ export function createExtensionApi(
         const { total, unread, byType } = await notificationStatsBySource(extensionId);
 
         return { total, unread, byType };
+      },
+
+      async card(card) {
+        const { createNotice } = await import('../services/notification-service.js');
+        return createNotice({ ...card, source: `app:${extensionId}` }, 'app');
+      },
+
+      async updateCard(userId, id, change) {
+        const { updateNotice } = await import('../services/notification-service.js');
+        return updateNotice(userId, id, change, `app:${extensionId}`);
+      },
+
+      onAnswer(handler) {
+        let off: (() => void) | null = null, stopped = false;
+        void import('../services/notification-service.js').then(({ onNotificationAnswer }) => { if (!stopped) off = onNotificationAnswer(`app:${extensionId}`, handler); });
+        return () => { stopped = true; off?.(); };
       },
     },
 

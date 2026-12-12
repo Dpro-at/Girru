@@ -387,6 +387,20 @@ const notificationControl = require('./desktop-notifications.cjs').createDesktop
   optedIn: (() => { try { return JSON.parse(fs.readFileSync(path.join(settingsDir(), 'desktop-notifications.json'), 'utf8')).requested === true; } catch { return false; } })(),
   saveOptIn: () => fs.writeFileSync(path.join(settingsDir(), 'desktop-notifications.json'), '{"requested":true}\n', { mode: 0o600 }),
 });
+// NOTIFY-01: a side card while the window is in the background; clicking it brings Girru forward.
+ipcMain.handle('dpro:notify-card', (event, value) => {
+  if (!fromVaultPage(event) || mainWindow.isFocused() || !value || typeof value !== 'object') return false;
+  return notificationControl.card(value.title, value.body, value.security === true, () => { if (mainWindow && !mainWindow.isDestroyed()) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.show(); mainWindow.focus(); } });
+});
+// NOTIFY-01 (D8): Touch ID before a new computer joins (macOS). Without Touch ID the number pick alone decides.
+ipcMain.handle('dpro:confirm-touch-id', async (event, reason) => {
+  if (!fromVaultPage(event)) return { available: false, ok: false };
+  let available = false;
+  try { available = process.platform === 'darwin' && !!electron.systemPreferences?.canPromptTouchID?.(); } catch { available = false; }
+  if (!available) return { available: false, ok: false };
+  try { await electron.systemPreferences.promptTouchID(typeof reason === 'string' && reason.length > 0 && reason.length <= 80 ? reason : 'allow a new computer'); return { available: true, ok: true }; }
+  catch { return { available: true, ok: false }; }
+});
 ipcMain.handle('dpro:notify-done', event => {
   if (!runtime || !appOrigin || !mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame || mainWindow.isFocused()) return false;
   try { if (!appOrigin.startsWith('http://127.0.0.1:') || new URL(event.senderFrame.url).origin !== appOrigin) return false; } catch { return false; }

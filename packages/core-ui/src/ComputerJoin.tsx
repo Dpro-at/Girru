@@ -193,12 +193,12 @@ export function ComputerJoinRequests({client, status}: {client: SessionClient; s
 }
 
 /** A short notice anywhere in the window when a new computer asks to join. */
-export function ComputerJoinNotice({client, enabled, onOpen}: {client: SessionClient; enabled: boolean; onOpen: () => void}) {
+export function ComputerJoinNotice({client, enabled, onOpen, sameSetupOnly = false}: {client: SessionClient; enabled: boolean; onOpen: () => void; /** NOTIFY-01: the join request itself shows as a side card; only the same-setup request stays here. */ sameSetupOnly?: boolean}) {
   const status = useAccountStatus(client, enabled);
   const [hidden, setHidden] = useState('');
   useShareByDefault(client, status);
   const [continuity] = useContinuity(client, status);
-  const r = status?.pairing?.requests?.find(x => !x.elsewhere);
+  const r = sameSetupOnly ? undefined : status?.pairing?.requests?.find(x => !x.elsewhere);
   const same = continuity.find(x => x.state === 'pending');
   if ((!r || hidden === r.deviceId) && same && hidden !== same.id) return <div className="computer-join-notice" role="status"><UiIcon name="copy" size={16}/><span><b>{same.label ?? tr('computer-join.yourNewComputer')} {tr('computer-join.wantsToStartTheSame')}</b><small>{tr('computer-join.yourAgentsRulesAndProjects')}</small></span><button type="button" className="primary" onClick={() => { setHidden(same.id); onOpen(); }}>{tr('computer-join.review')}</button><button type="button" className="tool" aria-label={tr('computer-join.later')} title={tr('computer-join.later')} onClick={() => setHidden(same.id)}><UiIcon name="close" size={13}/></button></div>;
   if (!r || hidden === r.deviceId) return null;

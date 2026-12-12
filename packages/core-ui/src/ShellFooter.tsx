@@ -47,7 +47,7 @@ export function ShellFooter({controller,entries,status,extra,settingsCurrent,set
  return <footer className="statusbar shell-footer" data-icons-only={iconsOnly||undefined} onContextMenu={e=>at(e,items())}>
   <span className="statusbar-group" ref={groupRef}>
    {status}
-   {shown.map(id=>{const e=entries[id],s=footerSections[id];return <button key={id} type="button" className="status-item" draggable aria-current={lit(id)?'page':undefined} data-dragging={dragging===id||undefined}
+   {shown.map(id=>{const e=entries[id],s=footerSections[id];return <button key={id} type="button" className="status-item" data-notice-place={`footer:${id}`} draggable aria-current={lit(id)?'page':undefined} data-dragging={dragging===id||undefined}
     title={s.label+(keyOf(id)?` (${keyOf(id)})`:'')} aria-label={e.badge?tr('shell.labelWaiting', { label: String(s.label), badge: String(e.badge) }):s.label} onClick={e.run}
     onDragStart={ev=>{setDragging(id);ev.dataTransfer.effectAllowed='move';ev.dataTransfer.setData('text/plain',id);}} onDragEnd={()=>setDragging(null)}
     onDragOver={ev=>{if(dragging&&dragging!==id){ev.preventDefault();ev.dataTransfer.dropEffect='move';}}} onDrop={ev=>{ev.preventDefault();if(dragging)controller.move(dragging,id);setDragging(null);}}>

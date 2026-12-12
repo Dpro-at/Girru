@@ -64,6 +64,7 @@ import { useSecurityAlert } from './SettingsStatus';
 import { CommandPalette } from './CommandPalette';
 import { NewPhoneNotice, SidebarPhoneButton } from './PhonePairing';
 import { ShellFooter } from './ShellFooter';
+import { NoticeBell, NoticeCards, NoticeCenter } from './Notifications';
 import { FooterHelperPill } from './MemoryHelper';
 import { FooterSyncButton, JoinBring } from './BackupSync';
 import { FooterOnline } from './SettingsDatabase';
@@ -255,6 +256,11 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   const [boardRequest,setBoardRequest]=useState(0);
   const [placeRequest,setPlaceRequest]=useState(0);
   const openSettings=(tab:SettingsTab)=>{setSettingsTab(tab);setSettingsVisit(n=>n+1);setPage('settings');};
+  // NOTIFY-01: a card's Open goes to a named place of Girru (never a free address).
+  const PLACES:readonly Page[]=['computers','reports','browser','rules','code','trading','library','store','approvals','chat','genvr','agents','board','runs','memory','skills','mcp','terminal','specialties','personalities','security','marketing','vault'];
+  const openPlace=(place:string)=>{if(place==='settings')setPage('settings');else if((PLACES as readonly string[]).includes(place))setPage(place as Page);};
+  useEffect(()=>{const go=(e:Event)=>{const p=(e as CustomEvent<{place?:string}>).detail?.place;if(typeof p==='string')openPlace(p);};window.addEventListener('girru:open-place',go);return()=>window.removeEventListener('girru:open-place',go);},[]);
+  const noticesOn=user.role!=='guest'&&mode==='live'&&!phone;
   const [runsRequest,setRunsRequest]=useState<{place:RunsPlace;n:number;chat?:{id:string;title:string}}|null>(null);
   const openRuns=(place:RunsPlace,chat?:{id:string;title:string})=>{setRunsRequest(r=>({place,n:(r?.n??0)+1,...(chat?{chat}:{})}));setPage('runs');};
   const [storeRequest,setStoreRequest]=useState<{updates:boolean;n:number;local?:'claude-code'|'codex';mine?:boolean;item?:string}>();
@@ -452,10 +458,13 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
     {!phone&&<ShellFooter controller={footer} settingsCurrent={page==='settings'} settingsAlert={backupFailed?tr('shell.theLastBackupFailed'):securityNeeds?tr('security-status.stateNeedsYou'):undefined} onSettings={()=>backupFailed?openSettings('backups'):securityNeeds?openSettings('status'):setPage('settings')} onCustomize={()=>openSettings('general')}
       status={mode === 'mock' ? <span className="status-item"><span className={`status-dot ${mode}`} aria-hidden="true"/>{tr('shell.offlinePracticeFictionalData')}</span>
         : <span className="status-item status-dot-only" title={tr('shell.connectedThisInstallation')} aria-label={tr('shell.connectedThisInstallation')} role="img"><span className={`status-dot ${mode}`} aria-hidden="true"/></span>}
-      extra={<>{owner && mode === 'live' && <ComputersFooterStatus onOpen={() => setPage('computers')}/>}{isDeveloperBuild(client) && <button className="status-item statusbar-button" onClick={() => client.selectMode('fixture')} title={tr('shell.clearsThisLocalSessionThe')}>{tr('shell.leaveToFixture')}</button>}{owner && mode === 'live' && <FooterHelperPill client={client} onOpen={() => { setMemoryFocus(f => ({ helper: true, n: (f?.n ?? 0) + 1 })); setPage('memory'); }}/>}{owner && mode === 'live' && <><FooterSyncButton client={client} onOpenBackups={() => openSettings('backups')}/><FooterOnline client={client} onOpenDatabase={() => openSettings('database')}/><JoinBring client={client}/></>}</>}
+      extra={<>{noticesOn && <NoticeBell client={client}/>}{owner && mode === 'live' && <ComputersFooterStatus onOpen={() => setPage('computers')}/>}{isDeveloperBuild(client) && <button className="status-item statusbar-button" onClick={() => client.selectMode('fixture')} title={tr('shell.clearsThisLocalSessionThe')}>{tr('shell.leaveToFixture')}</button>}{owner && mode === 'live' && <FooterHelperPill client={client} onOpen={() => { setMemoryFocus(f => ({ helper: true, n: (f?.n ?? 0) + 1 })); setPage('memory'); }}/>}{owner && mode === 'live' && <><FooterSyncButton client={client} onOpenBackups={() => openSettings('backups')}/><FooterOnline client={client} onOpenDatabase={() => openSettings('database')}/><JoinBring client={client}/></>}</>}
       entries={footerEntries}/>}
     {owner && mode === 'live' && !phone && <NewPhoneNotice client={client} onSettings={() => openSettings('phone')}/>}
-    {owner && mode === 'live' && !phone && page !== 'computers' && <ComputerJoinNotice client={client} enabled={owner && mode === 'live'} onOpen={() => setPage('computers')}/>}
+    {/* NOTIFY-01: a new computer asking to join is a side card now (Allow / Don't allow); the same-setup request keeps its notice. */}
+    {owner && mode === 'live' && !phone && page !== 'computers' && <ComputerJoinNotice client={client} enabled={owner && mode === 'live'} onOpen={() => setPage('computers')} sameSetupOnly/>}
+    {noticesOn && <NoticeCards client={client} onOpen={openPlace} onSettings={()=>openSettings('general')}/>}
+    {noticesOn && <NoticeCenter client={client} onOpen={openPlace} onSettings={()=>openSettings('general')}/>}
     <CommandPalette open={palette} commands={commands} onClose={() => setPalette(false)}
       search={chat && search && user.role !== 'guest' ? { controller: search.palette, onOpen: (id, messageId) => { void chat.openAt(id, messageId); setPage('chat'); } } : undefined}
       memory={paletteMemory && !phone && user.role !== 'guest' ? { controller: paletteMemory, onOpen: h => { setMemoryFocus(f => ({ drawerId: h.drawerId, memoryId: h.id, n: (f?.n ?? 0) + 1 })); setPage('memory'); }, onShowAll: q => { setMemoryFocus(f => ({ query: q, n: (f?.n ?? 0) + 1 })); setPage('memory'); } } : undefined}/>

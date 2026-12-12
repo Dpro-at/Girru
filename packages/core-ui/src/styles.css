@@ -32,6 +32,7 @@
 @import './computers.css';
 @import './project-proposal.css';
 @import './memory-helper.css';
+@import './notifications.css';
 :root { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif; font-size: 13px; line-height: 1.5; }
 * { box-sizing: border-box; }
 body { margin: 0; }

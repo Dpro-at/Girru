@@ -40,6 +40,9 @@ if (window.location.protocol === 'file:') {
 // Public application metadata and fixed navigation only; never filesystem or authentication access.
 contextBridge.exposeInMainWorld('dproApp', {
   notifyDone: () => ipcRenderer.invoke('dpro:notify-done'),
+  // NOTIFY-01: a side card as a system notification while Girru is in the background, and Touch ID for allowing a new computer.
+  notifyCard: value => ipcRenderer.invoke('dpro:notify-card', value && typeof value === 'object' ? { title: String(value.title ?? '').slice(0, 120), body: String(value.body ?? '').slice(0, 300), security: value.security === true } : null),
+  confirmTouchId: reason => ipcRenderer.invoke('dpro:confirm-touch-id', String(reason ?? '').slice(0, 80)),
   nabu: {
     review: value => ipcRenderer.invoke('dpro:nabu-review', value),
     clearReview: id => ipcRenderer.invoke('dpro:nabu-review-clear', id),
