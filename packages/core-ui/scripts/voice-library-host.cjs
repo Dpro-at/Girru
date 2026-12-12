@@ -82,6 +82,29 @@ function createVoiceLibrary({packageRoot,env=process.env,blocked=()=>false,porta
   if(typeof input.voiceId==='string'&&input.voiceId.startsWith('copy-')){const v=voices.find(v=>v.id===input.voiceId);if(!v)throw Error('invalid_voice');input={...input,voiceId:v.sourceId};}
   return legacy.call(owner,input);
  }
- return {call,chatCall,shared(generated){generatedSink=generated;return ensure();},async isBusy(){if(!service)return false;return portable.isBusy()||(await service.call({action:'models'})).busy===true;},close(){portable.close();service?.close();jobs.clear();}};
+ // A16d: GenVR's Voice tab also lists the engines' own voices (Ready tab). Those voices are spoken by
+ // the portable engines, not by GenVR's voice service, so this wrapper routes their sample and speech,
+ // plays the result through the same generated() path and keeps their avatar assignment in girru-settings.
+ const STUDIO='genvr-studio',delivered=new Set(),studioJobs=new Map();
+ function studioVoice(svc,generated){
+  const presets=async()=>(await portable.models()).filter(m=>m.installed).flatMap(m=>portable.presets(m.id));
+  const preset=async id=>typeof id==='string'?(await presets()).find(v=>v.id===id):undefined;
+  return {...svc,async call(args){
+   if(args?.action==='voices'){const r=await svc.call(args),extra=await presets(),own=(await prefs())[STUDIO]?.assignments??{};
+    return {...r,voices:[...r.voices,...extra.filter(v=>!r.voices.some(x=>x.id===v.id))],assignments:{...r.assignments,...own}};}
+   if(args?.action==='assign'){const v=await preset(args.voiceId),key=String(args.projectId??'')+':'+String(args.target??'self'),own={...((await prefs())[STUDIO]?.assignments)};
+    if(v){own[key]=v.id;await updatePrefs(STUDIO,{assignments:own});return {target:args.target??'self',voiceId:v.id};}
+    if(own[key]){delete own[key];await updatePrefs(STUDIO,{assignments:own});}return svc.call(args);}
+   if(args?.action==='preview'||args?.action==='speak'){const v=await preset(args.voiceId);if(v){
+    if((await svc.call({action:'models'})).busy)throw Error('voice_busy');
+    const text=String(args.text??require('../src/speech-language.js').sampleSentence(v.language)).slice(0,600);
+    const j=await portable.start(STUDIO,{action:'speak',model:v.model,voiceId:v.id,text,language:args.language??v.language??'en'});
+    studioJobs.set(j.id,{target:args.target??'self',text,sessionId:args.sessionId,projectId:args.projectId});return {id:j.id,status:'running'};}}
+   if(args?.action==='job'&&studioJobs.has(args.jobId)){const j=portable.job(STUDIO,args.jobId),meta=studioJobs.get(args.jobId);
+    if(j.status==='done'&&!delivered.has(j.id)){delivered.add(j.id);const a=portable.audio(STUDIO,j.id);await generated({data:a.data,duration:j.result?.duration,target:meta.target,text:meta.text},meta.sessionId,meta.projectId);}
+    return {id:j.id,status:j.status==='done'?'done':j.status==='failed'?'failed':'running',...(j.status==='failed'?{error:j.errorCode??'Voice operation failed.'}:{})};}
+   return svc.call(args);}};
+ }
+ return {call,chatCall,shared(generated){generatedSink=generated;return ensure().then(svc=>studioVoice(svc,generated));},async isBusy(){if(!service)return false;return portable.isBusy()||(await service.call({action:'models'})).busy===true;},close(){portable.close();service?.close();jobs.clear();}};
 }
 module.exports={createVoiceLibrary};
