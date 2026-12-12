@@ -8,6 +8,8 @@
  *                                { action:'bring_back', version } → { status }
  *                                { action:'use_library', avatar }  → 201 { version, previous, status }  (AV12)
  *                                { action:'random', gender? } → { given, status }   (a new agent with no avatar)
+ *                                { action:'use_random', side?, group?, set?, exclude?, replace? } → 201 { avatar, version, previous?, status }
+ *                                                               (AV20 "Pick at random": from the gallery's usable avatars)
  *                                { action:'expression', expression|null, seconds? } → { expression, until } (AV11)
  *                                { action:'design' }          → 201 { conversation }   (AV15 "Make your own…": a new normal chat for this
  *                                                               agent with the Avatar designer skill and Codex chosen)
@@ -28,6 +30,7 @@ import { validAgentFileId } from '../../services/agent-files.js';
 import { AvatarError, MAX_LAYER_SET_BYTES, MAX_MODEL_BYTES, addAvatar, avatarModel, avatarPicture, avatarStatus, bringBackAvatarVersion, expressionNow, forgetAvatarVersion, gestureNow, showGesture, removeAvatar, setAvatarView, setAvatarVoice, showExpression, useAvatarVersion } from '../../services/agent-avatar.js';
 import { agentFace, forgetLibraryAvatar, genvrMovedNotice, giveRandomAvatar, importToLibrary, libraryCover, listGallery, renameLibraryAvatar, restoreLibraryAvatar, useLibraryAvatar } from '../../services/avatar-library.js';
 import { DesignError, startAvatarDesign } from '../../services/avatar-design.js';
+import { useRandomAvatar } from '../../services/avatar-random.js';
 
 const KEYS: Record<string, string[]> = {
   add: ['action', 'kind', 'label', 'name', 'data', 'layers'],
@@ -37,6 +40,7 @@ const KEYS: Record<string, string[]> = {
   bring_back: ['action', 'version'],
   use_library: ['action', 'avatar'],
   random: ['action', 'gender'],
+  use_random: ['action', 'side', 'group', 'set', 'exclude', 'replace'],
   expression: ['action', 'expression', 'seconds'],
   view: ['action', 'view'],
   voice: ['action', 'voice'],
@@ -75,6 +79,7 @@ export async function agentAvatarRoutes(fastify: FastifyInstance) {
       if (action === 'remove') return await removeAvatar(id);
       if (action === 'forget') return await forgetAvatarVersion(id, b.version);
       if (action === 'use_library') return reply.code(201).send(await useLibraryAvatar(id, b.avatar));
+      if (action === 'use_random') return reply.code(201).send(await useRandomAvatar(id, b));
       if (action === 'random') { const r = await giveRandomAvatar(id, b.gender); return { given: r.given, status: r.status }; }
       if (action === 'expression') return showExpression(id, b.expression, b.seconds);
       if (action === 'view') return await setAvatarView(id, b.view);

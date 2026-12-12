@@ -67,6 +67,15 @@ function upload(body) {
   for (const l of body.layers) { if (!only(l, ['name', 'data']) || !text(l.name, 200) || !base64(l.data, b64len(AVATAR_LAYER_BYTES))) return false; total += l.data.length; }
   return total <= b64len(AVATAR_LAYER_SET_BYTES) + AVATAR_LAYERS * 4;
 }
+/** AV20 "Pick at random": 2D, 3D or any; one gallery group or one avatar set; ids to avoid; the try it replaces. */
+export const RANDOM_SIDES = ['2d', '3d', 'any'], RANDOM_GROUPS = ['yours', 'ready-made', 'pixel-3d', 'smooth-3d'];
+function randomChoice(body) {
+  return only(body, ['action', 'side', 'group', 'set', 'exclude', 'replace']) && (body.side === undefined || RANDOM_SIDES.includes(body.side))
+    && (body.group === undefined || RANDOM_GROUPS.includes(body.group)) && (body.set === undefined || libraryId(body.set)) && !(body.group !== undefined && body.set !== undefined)
+    && (body.exclude === undefined || (Array.isArray(body.exclude) && body.exclude.length <= 100 && body.exclude.every(libraryId)))
+    && (body.replace === undefined || versionId(body.replace));
+}
+const picked = a => record(a) && libraryId(a.id) && (a.side === '2d' || a.side === '3d') ? { id: a.id, name: word(a.name, 80), side: a.side, group: RANDOM_GROUPS.includes(a.group) ? a.group : null, ...(libraryId(a.set) ? { set: a.set } : {}) } : null;
 export function avatarRoute(path) { return parse(path) !== null; }
 export function allowedAvatar(method, path, body) {
   const p = parse(path);
@@ -86,6 +95,7 @@ export function allowedAvatar(method, path, body) {
     case 'remove': case 'design': return only(body, ['action']);
     case 'use_library': return only(body, ['action', 'avatar']) && libraryId(body.avatar);
     case 'random': return only(body, ['action', 'gender']) && (body.gender === undefined || GENDERS.includes(body.gender));
+    case 'use_random': return randomChoice(body);
     case 'expression': return only(body, ['action', 'expression', 'seconds']) && (body.expression === null || body.expression === 'normal' || AVATAR_EXPRESSIONS.includes(body.expression))
       && (body.seconds === undefined || (typeof body.seconds === 'number' && body.seconds >= 1 && body.seconds <= 60));
     case 'view': return only(body, ['action', 'view']) && AVATAR_VIEWS.includes(body.view);
@@ -95,7 +105,7 @@ export function allowedAvatar(method, path, body) {
     default: return false;
   }
 }
-const CODES = ['invalid_agent', 'invalid_input', 'invalid_kind', 'invalid_data', 'too_large', 'too_many_layers', 'not_a_picture', 'not_a_model', 'no_layers', 'invalid_layer', 'duplicate_part', 'layer_not_transparent', 'no_known_layers', 'too_many_versions', 'invalid_version', 'no_version', 'invalid_part', 'no_avatar', 'no_picture', 'no_part', 'avatar_unavailable', 'invalid_avatar', 'invalid_expression', 'not_usable_yet', 'invalid_view', 'invalid_gesture', 'store_unavailable', 'invalid_talk', 'no_agent', 'skill_missing', 'no_model', 'invalid_body', 'too_many_avatars', 'invalid_voice'];
+const CODES = ['invalid_agent', 'invalid_input', 'invalid_kind', 'invalid_data', 'too_large', 'too_many_layers', 'not_a_picture', 'not_a_model', 'no_layers', 'invalid_layer', 'duplicate_part', 'layer_not_transparent', 'no_known_layers', 'too_many_versions', 'invalid_version', 'no_version', 'invalid_part', 'no_avatar', 'no_picture', 'no_part', 'avatar_unavailable', 'invalid_avatar', 'invalid_expression', 'not_usable_yet', 'invalid_view', 'invalid_gesture', 'store_unavailable', 'invalid_talk', 'no_agent', 'skill_missing', 'no_model', 'invalid_body', 'too_many_avatars', 'invalid_voice', 'nothing_to_pick', 'invalid_side', 'invalid_group', 'invalid_set', 'group_or_set', 'invalid_exclude'];
 const iso = x => text(x, 40) ? x : null;
 const word = (x, n) => text(x, n) ? x : '';
 const expressionList = list => Array.isArray(list) ? list.filter(e => record(e) && AVATAR_EXPRESSIONS.includes(e.id)).slice(0, 40).map(e => ({ id: e.id, label: word(e.label, 40) || e.id, talk: e.talk === true })) : [];
@@ -179,5 +189,5 @@ export function avatarResponse(path, status_, body) {
     return { conversation: { id: c.id, title: word(c.title, 120) } };
   }
   if (!record(body.status)) throw Error('protocol');
-  return { status: status(body.status), ...('given' in body ? { given: body.given === true } : {}), ...(body.version ? { version: version(body.version) } : {}), ...('previous' in body ? { previous: versionId(body.previous) ? body.previous : null } : {}), ...('wasInUse' in body ? { wasInUse: body.wasInUse === true } : {}), ...('previousView' in body ? { previousView: AVATAR_VIEWS.includes(body.previousView) ? body.previousView : 'half' } : {}), ...('previousVoice' in body ? { previousVoice: typeof body.previousVoice === 'string' && AVATAR_VOICE_ID.test(body.previousVoice) ? body.previousVoice : null } : {}) };
+  return { status: status(body.status), ...(picked(body.avatar) ? { avatar: picked(body.avatar) } : {}), ...('given' in body ? { given: body.given === true } : {}), ...(body.version ? { version: version(body.version) } : {}), ...('previous' in body ? { previous: versionId(body.previous) ? body.previous : null } : {}), ...('wasInUse' in body ? { wasInUse: body.wasInUse === true } : {}), ...('previousView' in body ? { previousView: AVATAR_VIEWS.includes(body.previousView) ? body.previousView : 'half' } : {}), ...('previousVoice' in body ? { previousVoice: typeof body.previousVoice === 'string' && AVATAR_VOICE_ID.test(body.previousVoice) ? body.previousVoice : null } : {}) };
 }

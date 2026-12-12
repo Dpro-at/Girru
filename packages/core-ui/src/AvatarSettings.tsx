@@ -29,7 +29,7 @@ export const talksFromTake=(v:{kind:string;parts?:string[]}|null|undefined)=>!!v
 export const TAKE_LINE='Talks with frames from its video';
 type Status={current:AvatarVersion|null;view?:AvatarView;versions:AvatarVersion[];forgotten:{id:string;label:string}[]};
 type Agent={id:string;name:string};
-type Toast={id:number;text:string;undo:boolean;then?:()=>void;show?:true}|null;
+type Toast={id:number;text:string;undo:boolean;then?:()=>void;show?:true;/** AV20: Try again (a random pick). */again?:()=>void}|null;
 
 /** Files a person may drop or choose for an avatar. */
 export const AVATAR_FILE_ACCEPT='.png,.jpg,.jpeg,.webp,.glb,.vrm,image/png,image/jpeg,image/webp';
@@ -43,7 +43,7 @@ const model3dWords=(v:AvatarVersion)=>v.body&&v.info?`${(STYLE_WORDS[v.info.styl
 const partWords=(p:string)=>p.replace(/_/g,' ');
 /** What a dropped or chosen file is, by its name; the backend checks the bytes again. */
 export function fileKind(name:string):'picture'|'model'|null{return /\.(png|jpe?g|webp)$/i.test(name)?'picture':/\.(glb|vrm)$/i.test(name)?'model':null;}
-const ERRORS:Record<string,string>={get no_model(){return tr('avatar.errNoModel');},get too_many_avatars(){return tr('avatar.errTooManyAvatars');},get store_unavailable(){return tr('avatar.errStoreUnavailable');},get not_a_picture(){return tr('avatar.errNotAPicture');},get not_a_model(){return tr('avatar.errNotAModel');},get too_large(){return tr('avatar.errTooLarge');},get layer_not_transparent(){return tr('avatar.errLayerNotTransparent');},get no_known_layers(){return tr('avatar.errNoKnownLayers');},get duplicate_part(){return tr('avatar.errDuplicatePart');},get too_many_layers(){return tr('avatar.layerSetUpToPictures',{max:String(AVATAR_LAYERS)});},get too_many_versions(){return tr('avatar.errTooManyVersions');},get not_usable_yet(){return tr('avatar.errNotUsableYet');},get no_avatar(){return tr('avatar.errNoAvatar');}};
+const ERRORS:Record<string,string>={get no_model(){return tr('avatar.errNoModel');},get too_many_avatars(){return tr('avatar.errTooManyAvatars');},get store_unavailable(){return tr('avatar.errStoreUnavailable');},get not_a_picture(){return tr('avatar.errNotAPicture');},get not_a_model(){return tr('avatar.errNotAModel');},get too_large(){return tr('avatar.errTooLarge');},get layer_not_transparent(){return tr('avatar.errLayerNotTransparent');},get no_known_layers(){return tr('avatar.errNoKnownLayers');},get duplicate_part(){return tr('avatar.errDuplicatePart');},get too_many_layers(){return tr('avatar.layerSetUpToPictures',{max:String(AVATAR_LAYERS)});},get too_many_versions(){return tr('avatar.errTooManyVersions');},get not_usable_yet(){return tr('avatar.errNotUsableYet');},get no_avatar(){return tr('avatar.errNoAvatar');},get nothing_to_pick(){return tr('avatar.errNothingToPick');}};
 const when=(iso:string|null)=>{if(!iso)return '';const d=new Date(iso);if(Number.isNaN(d.getTime()))return '';const today=new Date();return d.toDateString()===today.toDateString()?d.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString(undefined,{day:'numeric',month:'short'});};
 
 /** The face of an agent: its avatar picture when it has one, else its letter. */
@@ -76,6 +76,8 @@ export function avatarLine(x:{gender:string;framing:string;expressions:unknown[]
 export function AvatarPage({client,onOpenChat,onOpenGenvr}:{client:SessionClient;/** AV15: open a chat in Chat (Make your own…). */onOpenChat?:(conversationId:string)=>void;/** AV17: Edit in GenVR… opens GenVR. */onOpenGenvr?:()=>void}){
  const [agents,setAgents]=useState<Agent[]|null>(null),[status,setStatus]=useState<Record<string,Status>>({}),[selected,setSelected]=useState('');
  const [busy,setBusy]=useState(''),[trying,setTrying]=useState(false),[failure,setFailure]=useState(''),[toast,setToast]=useState<Toast>(null),[drag,setDrag]=useState(false),[picked,setPicked]=useState('');
+ // AV20: Pick at random — where to pick from (remembered while the app is open), the popover, and where the last pick came from.
+ const [choice,setChoice]=useState<RandomChoice>(readChoice),[randomOpen,setRandomOpen]=useState(false),[pickedFrom,setPickedFrom]=useState<Record<string,string>>({});
  const [galleryAt3d,setGalleryAt3d]=useState(false),[gallery,setGallery]=useState(false),[uploading,setUploading]=useState(false),[versions,setVersions]=useState(false),[stage,setStage]=useState(false);
  const alive=useRef(true),file=useRef<HTMLInputElement>(null),picture=useRef<HTMLInputElement>(null),model=useRef<HTMLInputElement>(null),folder=useRef<HTMLInputElement>(null),list=useRef<HTMLDivElement>(null);
  const menu=useMenu();
@@ -123,6 +125,29 @@ export function AvatarPage({client,onOpenChat,onOpenGenvr}:{client:SessionClient
   void act(tr('avatar.adding'),async()=>{await upload(a,{kind:'layers',label:dir.slice(0,80),layers:await Promise.all(pics.map(async f=>({name:f.name.slice(0,200),data:await encode(f)})))},dir);});
  }
  const pickFromGallery=(a:Agent,x:LibraryAvatar)=>act(x.store?tr('avatar.downloadingName',{name:x.name}):tr('avatar.gettingName',{name:x.name}),async()=>{const r=await call(a.id,{action:'use_library',avatar:x.id});setGallery(false);say(tr('avatar.nowUsesName',{name:a.name,avatar:x.name}),undoTo(a,(r.previous as string|null)??null));});
+ // AV20: from the gallery's usable avatars; one click uses the last place; Try again replaces the try; Undo goes back to before the first try.
+ const tryPick=async(a:Agent,body:Record<string,unknown>)=>{const r=await client.request({method:'POST',path:avatarPath(a.id),body:{action:'use_random',...body}} as never);const b=(r.body??{}) as Record<string,unknown>;
+  if(r.status===201){if(alive.current)setStatus(m=>({...m,[a.id]:b.status as Status}));avatarChanged(a.id);return b as {avatar?:{id:string;name:string};version?:AvatarVersion;previous?:string|null};}
+  if(b.code==='nothing_to_pick')return null;throw Error(ERRORS[String(b.code)]??(typeof b.message==='string'?b.message:tr('avatar.theAvatarCouldNotBeChanged')));};
+ const randomPick=(a:Agent,c:RandomChoice=choice,again?:{first:string|null;last:string})=>void act(tr('avatar.picking'),async()=>{
+  const replace=again?{replace:again.last}:{};
+  let r=await tryPick(a,{...choiceBody(c),...replace}),fell=false;
+  // The chosen group or set has nothing usable now: pick from everything on that side, and say so.
+  if(!r&&(c.group||c.set)){r=await tryPick(a,{side:c.side,...replace});fell=!!r;}
+  if(!r?.avatar||!r.version){setSelected(a.id);setRandomOpen(true);return;}
+  const first=again?again.first:(r.previous??null),last=r.version.id,name=r.avatar.name;
+  setPickedFrom(m=>({...m,[a.id]:fell?tr('avatar.everything'):placeWords(c)}));setRandomOpen(false);
+  setToast({id:Date.now(),text:fell?tr('avatar.nowUsesFallback',{name:a.name,avatar:name,place:placeWords(c)}):tr('avatar.nowUsesName',{name:a.name,avatar:name}),undo:true,
+   then:()=>{setPickedFrom(m=>{const n={...m};delete n[a.id];return n;});undoTo(a,first)();},again:()=>randomPick(a,fell?{side:c.side}:c,{first,last})});});
+ const chooseAndPick=(a:Agent,c:RandomChoice)=>{setChoice(c);saveChoice(c);randomPick(a,c);};
+ const withoutAvatar=()=>(agents??[]).filter(x=>status[x.id]&&!status[x.id].current);
+ // AV20 D5: every agent with no avatar gets one, different ones where the pool allows; one notice, one Undo for all.
+ const pickForAll=()=>void act(tr('avatar.picking'),async()=>{const none=withoutAvatar();if(!none.length){say(tr('avatar.everyoneHasOne'));return;}
+  const used:string[]=[],given:Agent[]=[];
+  for(const x of none){const r=await tryPick(x,{...choiceBody(choice),exclude:used.slice(-100)});if(!r?.avatar)break;used.push(r.avatar.id);given.push(x);}
+  if(!given.length){setRandomOpen(true);return;}
+  say(tr('avatar.gaveAll',{count:given.length}),()=>void act(tr('avatar.undoing'),async()=>{for(const x of given)await call(x.id,{action:'remove'});}));});
+ useEffect(()=>{if(!agent)return;const key=(e:KeyboardEvent)=>{if(e.shiftKey&&(e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='r'){e.preventDefault();randomPick(agent);}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);});
  const VIEW_WORDS:Record<AvatarView,string>={head:tr('avatar.viewHead'),half:tr('avatar.viewHalf'),full:tr('avatar.viewFull')};
  const showAs=(a:Agent,v:AvatarView,before:AvatarView)=>void act(tr('avatar.changing'),async()=>{await call(a.id,{action:'view',view:v});say(v==='head'?tr('avatar.showsTheHead',{name:a.name}):v==='half'?tr('avatar.showsHalfTheBody',{name:a.name}):tr('avatar.showsTheWholeBody',{name:a.name}),()=>void act(tr('avatar.undoing'),async()=>{await call(a.id,{action:'view',view:before});}));});
  const use=(a:Agent,v:AvatarVersion)=>void act(tr('avatar.changing'),async()=>{const r=await call(a.id,{action:'use',version:v.id});say(tr('avatar.usesVersionAgain',{name:a.name,label:v.label}),undoTo(a,(r.previous as string|null)??null));});
@@ -132,7 +157,7 @@ export function AvatarPage({client,onOpenChat,onOpenGenvr}:{client:SessionClient
  // AV15: a new normal chat "Avatar for <agent>" with the Avatar designer skill and Codex; the result is used at once, with Undo there.
  const makeOwn=(a:Agent)=>void act(tr('avatar.openingTheChat'),async()=>{const r=await client.request({method:'POST',path:avatarPath(a.id),body:{action:'design'}} as never);const id=(r.body as {conversation?:{id?:string}}|null)?.conversation?.id;
   if(r.status!==201||!id)throw Error(tr('avatar.theChatCouldNotBeOpened'));setGallery(false);onOpenChat?.(id);});
- const agentItems=(a:Agent):MenuItem[]=>[{label:tr('avatar.change'),icon:'person',run:()=>{setSelected(a.id);setGallery(true);}},...(onOpenChat?[{label:tr('avatar.makeYourOwn'),icon:'sparkle' as const,run:()=>{setSelected(a.id);makeOwn(a);}}]:[]),'sep',{label:tr('avatar.upload'),icon:'upload',run:()=>{setSelected(a.id);setUploading(true);}},{label:tr('avatar.versions'),icon:'history',disabled:!status[a.id]?.versions.length,run:()=>{setSelected(a.id);setVersions(true);}},'sep',{label:tr('avatar.removeTheAvatar'),icon:'close',disabled:!status[a.id]?.current,run:()=>remove(a)}];
+ const agentItems=(a:Agent):MenuItem[]=>[{label:tr('avatar.change'),icon:'person',run:()=>{setSelected(a.id);setGallery(true);}},...(onOpenChat?[{label:tr('avatar.makeYourOwn'),icon:'sparkle' as const,run:()=>{setSelected(a.id);makeOwn(a);}}]:[]),{label:tr('avatar.pickAtRandom'),icon:'dice',shortcut:'⇧⌘R',run:()=>{setSelected(a.id);randomPick(a);}},{label:tr('avatar.pickFrom'),icon:'filter',run:()=>{setSelected(a.id);setRandomOpen(true);}},{label:tr('avatar.pickForAll'),icon:'dice',disabled:!withoutAvatar().length,run:pickForAll},'sep',{label:tr('avatar.upload'),icon:'upload',run:()=>{setSelected(a.id);setUploading(true);}},{label:tr('avatar.versions'),icon:'history',disabled:!status[a.id]?.versions.length,run:()=>{setSelected(a.id);setVersions(true);}},'sep',{label:tr('avatar.removeTheAvatar'),icon:'close',disabled:!status[a.id]?.current,run:()=>remove(a)}];
  const versionItems=(a:Agent,v:AvatarVersion):MenuItem[]=>[{label:tr('avatar.useThisVersion'),icon:'check',disabled:st?.current?.id===v.id,run:()=>use(a,v)},'sep',{label:tr('avatar.forget'),icon:'trash',danger:true,run:()=>forget(a,v)}];
  function listKeys(e:React.KeyboardEvent){if(!agents?.length||!['ArrowDown','ArrowUp'].includes(e.key))return;e.preventDefault();const i=agents.findIndex(a=>a.id===selected),n=agents[Math.max(0,Math.min(agents.length-1,i+(e.key==='ArrowDown'?1:-1)))];setSelected(n.id);setPicked('');setVersions(false);list.current?.querySelector<HTMLButtonElement>(`[data-id="${CSS.escape(n.id)}"]`)?.focus();}
  const onDrop=(e:DragEvent)=>{e.preventDefault();setDrag(false);if(agent)chooseFiles(agent,[...e.dataTransfer.files]);};
@@ -145,7 +170,7 @@ export function AvatarPage({client,onOpenChat,onOpenGenvr}:{client:SessionClient
   <div className="vs-split av-split">
    <main className="vs-main av-main"><h3 className="av-title">{tr('avatar.agents')}</h3>
     <div className="vs-list av-list" ref={list} role="listbox" aria-label={tr('avatar.agentsAndTheirAvatars')} onKeyDown={listKeys}>
-     {agents===null?<p className="vs-muted vs-pad">{tr('avatar.readingYourAgents')}</p>:agents.length===0?<p className="vs-muted vs-pad">{tr('avatar.noAgentsYet')}</p>:agents.map(a=><div key={a.id} className="av-agent-row" data-selected={selected===a.id||undefined}><button type="button" role="option" data-id={a.id} className="vs-voice av-agent" aria-selected={selected===a.id} tabIndex={selected===a.id?0:-1} onClick={()=>{setSelected(a.id);setPicked('');setTrying(false);setVersions(false);}} onDoubleClick={()=>{setSelected(a.id);setGallery(true);}} onContextMenu={e=>{setSelected(a.id);menu.at(e,agentItems(a));}}>
+     {agents===null?<p className="vs-muted vs-pad">{tr('avatar.readingYourAgents')}</p>:agents.length===0?<p className="vs-muted vs-pad">{tr('avatar.noAgentsYet')}</p>:agents.map(a=><div key={a.id} className="av-agent-row" data-selected={selected===a.id||undefined}><button type="button" role="option" data-id={a.id} className="vs-voice av-agent" aria-selected={selected===a.id} tabIndex={selected===a.id?0:-1} onClick={()=>{setSelected(a.id);setPicked('');setTrying(false);setVersions(false);setRandomOpen(false);}} onDoubleClick={()=>{setSelected(a.id);setGallery(true);}} onContextMenu={e=>{setSelected(a.id);menu.at(e,agentItems(a));}}>
       <Face client={client} agent={a} version={status[a.id]?.current??null} size={36}/><span className="vs-voice-text"><span dir="auto">{a.name}</span><small>{sub(a)}</small></span></button>
       {selected===a.id&&<button type="button" className="av-change" onClick={()=>setGallery(true)}>{tr('avatar.change2')}</button>}</div>)}
     </div>
@@ -154,10 +179,12 @@ export function AvatarPage({client,onOpenChat,onOpenGenvr}:{client:SessionClient
     <div className="vs-insp-head"><span className="vs-who"><b dir="auto">{agent.name}</b></span><span className="vs-push"><IconButton icon="more" label={tr('avatar.more')} onClick={e=>menu.at(e,agentItems(agent))}/></span></div>
     <button type="button" className="av-big" aria-label={tr('avatar.sFaceAndExpressions', { name: String(agent.name) })} title={tr('avatar.clickToSeeItsFace')} onClick={()=>setStage(true)}>
      {cur?.kind==='model'&&cur.body?<GenVRAvatar body={cur.body} name={agent.name} size={240} className="av-big-face"/>:cur&&cur.kind!=='model'?<AvatarFace client={client} agentId={agent.id} name={agent.name} size={240} talking={trying?'preview':'quiet'} className="avatar-stage av-big-face"/>:<Face client={client} agent={agent} version={cur} size={120}/>}</button>
-    <span className="av-line">{cur?.kind==='model'?<>{trn('avatar.genvrDrawsIt', { model3dWords: model3dWords(cur), br: <br/> })}</>:cur?<>{cur.info?avatarLine(cur.info):sub(agent)}{cur.info&&<><br/>{STYLE_WORDS[cur.info.style]??''}{cur.kind==='layers'&&!talksFromTake(cur)?tr('avatar.blinksAndTalks'):''}</>}{talksFromTake(cur)&&<><br/>{tr('avatar.takeLine')}</>}</>:tr('avatar.noAvatarYetChooseOne')}</span>
+    <span className="av-line">{cur?.kind==='model'?<>{trn('avatar.genvrDrawsIt', { model3dWords: model3dWords(cur), br: <br/> })}</>:cur?<>{cur.info?avatarLine(cur.info):sub(agent)}{cur.info&&<><br/>{STYLE_WORDS[cur.info.style]??''}{cur.kind==='layers'&&!talksFromTake(cur)?tr('avatar.blinksAndTalks'):''}</>}{talksFromTake(cur)&&<><br/>{tr('avatar.takeLine')}</>}</>:tr('avatar.noAvatarYetPick')}{cur&&pickedFrom[agent.id]&&<><br/>{tr('avatar.pickedFrom',{place:pickedFrom[agent.id]})}</>}</span>
     {cur?.missing?.length?<p className="vs-warn"><UiIcon name="alert" size={15}/><span>{tr('avatar.itCanBlinkAndTalk')} {cur.missing.map(partWords).join(', ')}.</span></p>:null}
-    <span className="av-actions"><button type="button" className="primary" disabled={!!busy} onClick={()=>setGallery(true)}>{busy||tr('avatar.change')}</button>
+    <span className="av-actions"><button type="button" className="primary" disabled={!!busy} onClick={()=>setGallery(true)}>{busy||(cur?tr('avatar.change'):tr('avatar.choose'))}</button>
+     {!cur&&<span className="av-split"><button type="button" title={tr('avatar.pickAtRandomTip')} disabled={!!busy} onClick={()=>randomPick(agent)}><UiIcon name="dice" size={14}/>{tr('avatar.pickAtRandom')}</button><button type="button" className="av-split-more" aria-label={tr('avatar.pickFromTip')} title={tr('avatar.pickFromTip')} aria-haspopup="dialog" aria-expanded={randomOpen} disabled={!!busy} onClick={()=>setRandomOpen(v=>!v)}><UiIcon name="chevron-down" size={13}/></button></span>}
      {cur?.kind==='layers'&&<button type="button" aria-pressed={trying} onClick={()=>setTrying(v=>!v)}>{trying?tr('avatar.stop'):tr('avatar.tryTalking')}</button>}</span>
+    {randomOpen&&<div className="av-random-anchor"><RandomPicker client={client} choice={choice} onPick={c=>chooseAndPick(agent,c)} onUpload={()=>{setRandomOpen(false);setUploading(true);}} onClose={()=>setRandomOpen(false)}/></div>}
     {cur?.kind==='layers'&&(()=>{const now=st?.view??'half',views:AvatarView[]=cur.info?.framing==='full-body'||cur.info?.views?.full||now==='full'?['head','half','full']:['head','half'];
      return <span className="av-show"><span className="vs-label">{tr('avatar.show')}</span><span className="segmented" role="radiogroup" aria-label={tr('avatar.howMuchOfTheAvatar')}>{views.map(v=><button key={v} type="button" role="radio" aria-checked={now===v} disabled={!!busy} title={v==='full'?tr('avatar.theWholeBody'):v==='half'?tr('avatar.halfTheBody'):tr('avatar.theFace')} onClick={()=>now!==v&&showAs(agent,v,now)}>{VIEW_WORDS[v]}</button>)}</span></span>;})()}
     {drag&&<p className="av-drop-hint"><UiIcon name="upload" size={16}/>{tr('avatar.dropToUseThisFile')}</p>}
@@ -176,7 +203,7 @@ export function AvatarPage({client,onOpenChat,onOpenGenvr}:{client:SessionClient
   {uploading&&agent&&<UploadSheet onFiles={fs=>{setFailure('');chooseFiles(agent,fs);}} onPicture={()=>picture.current?.click()} onFolder={()=>folder.current?.click()} onModel={()=>model.current?.click()} onMakeOwn={onOpenChat?()=>{setUploading(false);makeOwn(agent);}:undefined} onClose={()=>setUploading(false)}/>}
   {stage&&agent&&<AvatarStage client={client} agentId={agent.id} name={agent.name} onClose={()=>setStage(false)}/>}
   <ContextMenu menu={menu.menu} onClose={menu.close}/>
-  <Notice toast={toast} onUndo={()=>{const t=toast?.then;setToast(null);t?.();}} onShow={()=>{setToast(null);setGalleryAt3d(true);setGallery(true);}} onDone={id=>setToast(t=>t?.id===id?null:t)}/>
+  <Notice toast={toast} onUndo={()=>{const t=toast?.then;setToast(null);t?.();}} onAgain={()=>{const t=toast?.again;setToast(null);t?.();}} onShow={()=>{setToast(null);setGalleryAt3d(true);setGallery(true);}} onDone={id=>setToast(t=>t?.id===id?null:t)}/>
  </div>;
 }
 
@@ -233,7 +260,10 @@ export function AvatarGallery({client,agentName,agentId,onSetDone,current,busy,i
  const filterItems:MenuItem[]=[opt('who','','Everyone'),opt('who','girl','Women'),opt('who','boy','Men'),'sep',opt('style','','All styles'),opt('style','painted-3d','Painted'),opt('style','anime','Anime'),opt('style','realistic','Realistic'),opt('style','pixel','Pixel'),'sep',opt('body','','Any body'),opt('body','head','Head only'),opt('body','half-body','Half body'),opt('body','full-body','Full body')];
  const order=(x:LibraryAvatar)=>x.body?GENVR_BODIES.indexOf(x.body):-1;
  const groups=GROUPS[side].map(g=>({...g,items:shown.filter(x=>avatarGroup(x).group===g.name).sort((x,y)=>order(x)-order(y))})).filter(g=>g.items.length);
- const card=(x:LibraryAvatar)=><button type="button" role="option" key={x.id} className="avg-card" aria-selected={chosen===x.id} disabled={!x.usable&&!x.own} title={x.usable?x.summary||x.name:x.format==='GenVR'?tr('avatar.genvrCharacterWhy'):tr('avatar.canTBeUsedYet')} onClick={()=>setChosen(x.id)} onDoubleClick={()=>x.usable&&onPick(x)} onContextMenu={e=>{setChosen(x.id);menu.at(e,itemMenu(x));}} onKeyDown={e=>cardKeys(e,x)}>
+ // AV20: the dice only selects a random card from what is shown (side, search and Filter apply); Use this avatar still decides.
+ const dice=()=>{const pool=shown.filter(x=>x.usable&&x.id!==chosen);if(!pool.length)return;const x=pool[Math.floor(Math.random()*pool.length)];setChosen(x.id);
+  requestAnimationFrame(()=>document.querySelector<HTMLElement>(`.avg-card[data-id="${CSS.escape(x.id)}"]`)?.scrollIntoView({block:'nearest'}));};
+ const card=(x:LibraryAvatar)=><button type="button" role="option" key={x.id} data-id={x.id} className="avg-card" aria-selected={chosen===x.id} disabled={!x.usable&&!x.own} title={x.usable?x.summary||x.name:x.format==='GenVR'?tr('avatar.genvrCharacterWhy'):tr('avatar.canTBeUsedYet')} onClick={()=>setChosen(x.id)} onDoubleClick={()=>x.usable&&onPick(x)} onContextMenu={e=>{setChosen(x.id);menu.at(e,itemMenu(x));}} onKeyDown={e=>cardKeys(e,x)}>
   <Cover client={client} item={x}/>
   <span className="avg-name">{renaming===x.id?<input className="avg-rename" autoFocus defaultValue={x.name} maxLength={80} aria-label={tr('avatar.rename')} onClick={e=>e.stopPropagation()} onKeyDown={e=>{e.stopPropagation();if(e.key==='Enter')renameOwn(x,e.currentTarget.value);if(e.key==='Escape')setRenaming('');}} onBlur={e=>renameOwn(x,e.currentTarget.value)}/>:<b dir="auto" title={x.name}>{x.name}</b>}{x.type==='3d'&&<small className="avg-3d" title={tr('avatar.genvrDrawsIt2')}>3D</small>}</span>
   <small className="avg-meta">{cardLine(x)}</small>
@@ -241,10 +271,11 @@ export function AvatarGallery({client,agentName,agentId,onSetDone,current,busy,i
   {current===x.id&&<small className="avg-in-use">{tr('avatar.inUse')}</small>}
   {x.store&&<span className="avg-store" title={tr('avatar.fromTheGirruStoreDownloaded')} aria-label={tr('avatar.fromTheGirruStoreDownloaded2')}><UiIcon name="download" size={13}/></span>}</button>;
  return <div className="avg-scrim" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}>
-  <div className="avg" role="dialog" aria-modal="true" aria-label={tr('avatar.chooseAnAvatarFor', { agentName: String(agentName) })}>
+  <div className="avg" role="dialog" aria-modal="true" aria-label={tr('avatar.chooseAnAvatarFor', { agentName: String(agentName) })} onKeyDown={e=>{if((e.key==='r'||e.key==='R')&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!(e.target instanceof HTMLInputElement)){e.preventDefault();dice();}}}>
    <header className="avg-head"><b>{trn('avatar.chooseAnAvatarFor2', { bdi: <bdi>{agentName}</bdi> })}</b>
     <span className="dk-segmented avg-side" role="group" aria-label={tr('avatar.n2dOr3d')}>{(['2d','3d'] as const).map(v=><button key={v} type="button" aria-pressed={side===v} onClick={()=>{setSide(v);setChosen('');}}>{v.toUpperCase()}</button>)}</span>
     <label className="avg-search"><UiIcon name="search" size={14}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={tr('avatar.searchAvatars')} aria-label={tr('avatar.searchAvatars')}/></label>
+    <IconButton icon="dice" label={tr('avatar.diceTip')} onClick={dice}/>
     <IconButton icon="filter" label={filtered?'Filter (on)':tr('avatar.filter')} pressed={filtered} onClick={e=>menu.at(e,filterItems)}/>
     <IconButton icon="close" label={tr('avatar.closeEsc')} onClick={()=>onClose()}/></header>
    <div className="avg-grid" role="listbox" aria-label={tr('avatar.avatars')}>
@@ -291,5 +322,53 @@ export function UploadSheet({onFiles,onPicture,onFolder,onModel,onMakeOwn,onClos
     <button type="button" onClick={onPicture}><UiIcon name="upload" size={14}/>{tr('avatar.chooseAFile')}</button></div>
    <div className="avu-tiles">{tile('image','Picture','PNG, JPG, WebP',onPicture)}{tile('layers','Layer folder','our moving kit',onFolder)}{tile('cube','3D model','GLB, VRM',onModel)}{onMakeOwn&&tile('sparkle','Make your own','from a photo, in chat',onMakeOwn)}</div>
   </div>
+ </div>;
+}
+
+/** AV20: where "Pick at random" picks from: 2D, 3D or both; everything, one gallery group, or one avatar set already got. */
+type RandomGroup='yours'|'ready-made'|'pixel-3d'|'smooth-3d';
+export type RandomChoice={side:'2d'|'3d'|'any';group?:RandomGroup;set?:string;setName?:string};
+const RANDOM_GROUP_NAMES:Record<RandomGroup,string>={yours:'Yours','ready-made':'Ready-made','pixel-3d':'Pixel 3D','smooth-3d':'Smooth 3D'};
+const RANDOM_GROUP_NOTES:Record<RandomGroup,()=>string>={yours:()=>tr('avatar.groupYoursNote'),'ready-made':()=>tr('avatar.groupReadyNote'),'pixel-3d':()=>tr('avatar.groupPixelNote'),'smooth-3d':()=>tr('avatar.groupSmoothNote')};
+const SIDE_GROUPS:Record<RandomChoice['side'],RandomGroup[]>={'2d':['yours','ready-made'],'3d':['yours','pixel-3d','smooth-3d'],any:['yours','ready-made','pixel-3d','smooth-3d']};
+/** The last place picked from, kept while the app is open (this UI keeps no browser storage). */
+let lastChoice:RandomChoice={side:'any'};
+/** The gallery group of an item (the same groups as the gallery, AV17). */
+export function randomGroupOf(x:Pick<LibraryAvatar,'type'|'style'>&{own?:boolean}):RandomGroup{return x.own?'yours':x.type!=='3d'?'ready-made':x.style==='pixel'?'pixel-3d':'smooth-3d';}
+export function readChoice():RandomChoice{return lastChoice;}
+function saveChoice(c:RandomChoice){lastChoice=c;}
+export const choiceBody=(c:RandomChoice)=>({side:c.side,...(c.group?{group:c.group}:c.set?{set:c.set}:{})});
+const placeWords=(c:RandomChoice)=>c.set?(c.setName??c.set):c.group?RANDOM_GROUP_NAMES[c.group]:tr('avatar.everything');
+/** AV20 popover: 2D | 3D | Both, then Everything I have, one group or one set, each with a few of its real faces; empty when nothing is usable. */
+export function RandomPicker({client,choice,onPick,onUpload,onClose}:{client:SessionClient;choice:RandomChoice;onPick:(c:RandomChoice)=>void;onUpload:()=>void;onClose:()=>void}){
+ const [items,setItems]=useState<LibraryAvatar[]|null>(null),[reload,setReload]=useState(0),[side,setSide]=useState(choice.side);
+ const [sel,setSel]=useState(choice.group?`g:${choice.group}`:choice.set?`s:${choice.set}`:'all');
+ const box=useRef<HTMLDivElement>(null);
+ useEffect(()=>{let on=true;void client.request({method:'GET',path:'/api/avatar-library'} as never).then(r=>{if(on)setItems(r.status===200?((r.body as {avatars?:LibraryAvatar[]})?.avatars??[]):[]);}).catch(()=>{if(on)setItems([]);});return()=>{on=false;};},[client,reload]);
+ useEffect(()=>{const out=(e:MouseEvent)=>{if(box.current&&!box.current.contains(e.target as Node)&&!(e.target as HTMLElement).closest?.('.av-split-more'))onClose();};const esc=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();onClose();}};
+  document.addEventListener('mousedown',out);window.addEventListener('keydown',esc,true);box.current?.focus();return()=>{document.removeEventListener('mousedown',out);window.removeEventListener('keydown',esc,true);};},[onClose]);
+ const usable=(items??[]).filter(x=>x.usable&&(side==='any'||(side==='3d')===(x.type==='3d')));
+ const sets=side==='2d'?[]:[...new Map(usable.filter(x=>x.fromSet).map(x=>[x.fromSet!.id,x.fromSet!])).values()];
+ const rows:{key:string;name:string;note:string;icon?:'layers';xs:LibraryAvatar[];choice:RandomChoice}[]=[
+  {key:'all',name:tr('avatar.everythingIHave'),note:tr('avatar.everythingNote'),xs:usable,choice:{side}},
+  ...SIDE_GROUPS[side].map(g=>({key:`g:${g}`,name:RANDOM_GROUP_NAMES[g],note:RANDOM_GROUP_NOTES[g](),xs:usable.filter(x=>randomGroupOf(x)===g),choice:{side,group:g}})),
+  ...sets.map(t=>({key:`s:${t.id}`,name:t.name,note:tr('avatar.setNote'),icon:'layers' as const,xs:usable.filter(x=>x.fromSet?.id===t.id),choice:{side,set:t.id,setName:t.name}}))];
+ const now=rows.find(r=>r.key===sel&&r.xs.length)??rows[0];
+ const pick=()=>{if(now.xs.length)onPick(now.choice);};
+ const row=(r:typeof rows[number])=><button key={r.key} type="button" role="radio" aria-checked={now.key===r.key} className="av-rp-row" disabled={!r.xs.length} onClick={()=>setSel(r.key)} onDoubleClick={()=>r.xs.length&&onPick(r.choice)}>
+  <span className="av-rp-radio" aria-hidden="true"/><span className="av-rp-text"><span>{r.icon&&<UiIcon name={r.icon} size={12}/>}{r.name}</span><small>{r.xs.length?r.note:tr('avatar.nothingHereYet')}</small></span>
+  <span className="av-rp-stack" aria-hidden="true">{r.xs.slice(0,3).map(x=><Cover key={x.id} client={client} item={x}/>)}</span></button>;
+ return <div ref={box} className="av-random-pop" role="dialog" aria-label={tr('avatar.pickAtRandomFrom')} tabIndex={-1} onKeyDown={e=>{if(e.key==='Enter'&&!(e.target instanceof HTMLButtonElement&&e.target.closest('.dk-segmented'))){e.preventDefault();pick();}}}>
+  {items!==null&&!usable.length?<div className="av-rp-empty">
+    <span className="dk-segmented" role="group" aria-label={tr('avatar.n2dOr3d')}>{(['2d','3d','any'] as const).map(v=><button key={v} type="button" aria-pressed={side===v} onClick={()=>setSide(v)}>{v==='any'?tr('avatar.sideBoth'):v.toUpperCase()}</button>)}</span>
+    <UiIcon name="store" size={24}/><b>{side==='any'?tr('avatar.nothingToPickAny'):tr('avatar.nothingToPickIn',{side:side.toUpperCase()})}</b><span>{tr('avatar.nothingToPickWhy')}</span>
+    <span className="av-rp-actions"><button type="button" onClick={()=>{setItems(null);setReload(n=>n+1);}}><UiIcon name="refresh" size={14}/>{tr('avatar.tryAgain')}</button><button type="button" onClick={onUpload}><UiIcon name="upload" size={14}/>{tr('avatar.upload')}</button></span></div>
+  :<><b className="av-rp-title">{tr('avatar.pickAtRandomFrom')}</b>
+   <span className="dk-segmented" role="group" aria-label={tr('avatar.n2dOr3d')}>{(['2d','3d','any'] as const).map(v=><button key={v} type="button" aria-pressed={side===v} onClick={()=>setSide(v)}>{v==='any'?tr('avatar.sideBoth'):v.toUpperCase()}</button>)}</span>
+   {items===null?<p className="vs-muted">{tr('avatar.readingTheAvatars')}</p>:<div className="av-rp-list" role="radiogroup" aria-label={tr('avatar.pickAtRandomFrom')}>
+    {row(rows[0])}
+    <span className="av-rp-group">{tr('avatar.aGroup')}</span>{rows.filter(r=>r.key.startsWith('g:')).map(row)}
+    {sets.length>0&&<><span className="av-rp-group">{tr('avatar.aSet')}</span>{rows.filter(r=>r.key.startsWith('s:')).map(row)}</>}</div>}
+   <span className="av-rp-actions"><button type="button" className="primary" disabled={!now.xs.length} onClick={pick}><UiIcon name="dice" size={14}/>{tr('avatar.pick')}</button></span></>}
  </div>;
 }
