@@ -46,3 +46,12 @@ test('store_suggest is always at hand and is self-only', () => {
   assert.equal(storeSuggestTool.selfOnly, true);
   assert.equal(cardLine({ id: 'store:x', kind: 'app', name: 'A · B', summary: 's', icon: null, state: 'available' }), '- [store:x] A   B · app · available — s');
 });
+
+test('CHAT-TIDY-01: the plan tool is always at hand, so the step card can show', async () => {
+  const { PLAN_TOOLS, OnDemandTools } = await import('../src/tools/on-demand.ts');
+  assert.ok(PLAN_TOOLS.includes('plan_steps'));
+  const def = (name) => ({ name, description: name, input_schema: { type: 'object', properties: {} } });
+  const tools = new OnDemandTools([def('memory_search'), def('plan_steps'), def('web_fetch')], 'small');
+  assert.ok(tools.always().includes('plan_steps'));
+  assert.ok(!tools.always().includes('web_fetch'));
+});
