@@ -60,6 +60,10 @@ test('CHAT-TIDY-01: the step card under the message — rows with neutral marks,
   const waits = tasksOfTurns(turns, () => 'Main Agent', 1)[0];
   const w = await mount(t, React.createElement(StepCard, { task: waits, live: true }));
   assert.equal(w.container.querySelector('li[data-state="you"] .step-card-who').textContent, 'needs you');
+  let slot = null;
+  const ws = await mount(t, React.createElement(StepCard, { task: waits, live: true, askSlot: el => { slot = el; } }));
+  assert.equal(slot, ws.container.querySelector('li[data-state="you"] .step-card-ask'), 'D2: the ask goes inside the waiting step');
+  assert.equal(w.container.querySelector('.step-card-ask'), null, 'no place without askSlot');
   const f = await mount(t, React.createElement(StepCard, { task: done, live: false, ms: 360000 }));
   assert.match(f.container.textContent, /^Done · 3 steps · 6m/);
   await act(async () => { f.container.querySelector('.step-card-fold').click(); });

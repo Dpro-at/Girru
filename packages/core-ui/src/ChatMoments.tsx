@@ -46,6 +46,9 @@ export type Moments = {
   onOpenChat?: (id: string) => void; onStopChat?: (id: string) => void; chatState?: (id: string) => { running: boolean; waiting: number; title?: string } | undefined;
   /** APPROVAL-CALM-01 (CH16): the place above the message box where the calm box of what waits shows, one at a time. */
   dock?: ApprovalDock;
+  /** CHAT-TIDY-01 D2 (Mohamed 2026-12-13): the place inside the waiting step of the running task; when it is there the
+   *  ask shows inside that step instead of the box above the message box. */
+  stepSlot?: HTMLElement | null; setStepSlot?: (el: HTMLElement | null) => void;
   /** CHAT-TASKS-01 (CH14): open the Tasks tab on a task (its reply), and a reply's task as the tab shows it. */
   /** APPROVAL-CALM-01 (CH16): Open in Changes — the waiting file change in the side panel's Changes, before it is applied. */
   onOpenProposed?: (review: import('./edit-review').EditReview) => void;
@@ -162,7 +165,7 @@ export const DENY_UNDO_MS = 6000;
  * CH6 Change the task… (a waiting hand-off only): the owner rewrites the task in the long-text editor; the server makes a
  * new paramsHash over the edited text, so Allow once covers exactly it. `onTask` hears the task the card will allow. */
 export function ApprovalCard({ call, who: writer, what, onTask, session }: { call: ToolCall; who?: string; what?: string; onTask?: (text: string, changed: boolean) => void; /** A request from a session this chat started: the chat it belongs to. */ session?: string }) {
-  const { nativeCode, client, conversationId, onOpenApprovals, onOpenRules, onDecided, folder, dock, projectFolders, onRemoveFolder, onOpenProposed, agentName } = useContext(MomentsContext);
+  const { nativeCode, client, conversationId, onOpenApprovals, onOpenRules, onDecided, folder, dock, stepSlot, projectFolders, onRemoveFolder, onOpenProposed, agentName } = useContext(MomentsContext);
   // APPROVAL-IN-CHAT-01: a request from an agent this reply handed work to names that agent, not the reply's writer.
   const who = askedBy(call, agentName) ?? writer;
   const [folderUndo, setFolderUndo] = useState<'' | 'busy' | 'done' | 'failed'>('');
@@ -304,10 +307,12 @@ export function ApprovalCard({ call, who: writer, what, onTask, session }: { cal
     show={ask.show} always={always} details={folderAsk ? <><code className="approval-exact" dir="ltr">{folderAsk.path}</code><span className="approval-folder-note">{tr('chat-moments.addedToThisChatS')}</span></> : details || changeTask ? <>{details}{changeTask}</> : undefined} count={dock && dock.ids.length > 1 && index >= 0 ? { at: index + 1, of: dock.ids.length, step: dock.step } : undefined}
     notice={notice} code={codeInBox} onMenu={menuItems.length ? e => more.at(e, menuItems) : undefined}/>;
   const shown = !dock?.el ? 'inline' : !later && index === dock.index ? 'dock' : 'none';
+  // CHAT-TIDY-01 D2: the ask shown now sits inside the waiting step when the running task has one.
+  const target = shown === 'dock' && stepSlot ? stepSlot : dock?.el;
   return <>
-    {shown !== 'inline' && <p className="moment-line approval-wait" onContextMenu={menuItems.length ? e => { e.preventDefault(); more.at(e, menuItems); } : undefined}>
+    {shown !== 'inline' && !(shown === 'dock' && stepSlot) && <p className="moment-line approval-wait" onContextMenu={menuItems.length ? e => { e.preventDefault(); more.at(e, menuItems); } : undefined}>
       <span className="approval-wait-dot" aria-hidden="true"/><span className="approval-wait-text" title={said}>{trn('chat-moments.waitsForYou', { said: said })}</span>{later && <button type="button" className="link-button" onClick={() => setLater(false)}>{tr('chat-moments.answerNow')}</button>}</p>}
-    {shown === 'inline' ? box : shown === 'dock' && dock?.el ? createPortal(box, dock.el) : null}
+    {shown === 'inline' ? box : shown === 'dock' && target ? createPortal(box, target) : null}
     <ContextMenu menu={more.menu} onClose={more.close}/>
     {task !== null && detail && <DocumentEditor title={what ? tr('chat-moments.changeTheTask2', { what: String(what) }) : tr('chat-moments.changeTheTask3')} files={[{ id: 'task', name: 'Task.md', content: task }]} maxLength={TASK_MAX}
       note={tr('chat-moments.allowRunsOnlyTheSaved')} saveLabel="Save the task" message={taskError}

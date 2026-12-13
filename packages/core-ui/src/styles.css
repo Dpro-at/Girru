@@ -4921,3 +4921,8 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .app-shell .task-steps li[data-state="you"] > span[dir] { color:var(--text); }
 @keyframes step-spin { to { transform:rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .app-shell .task-dot[data-state="active"] { animation:none; } }
+/* CHAT-TIDY-01 D2: the ask inside the waiting step — the calm box without its own frame. */
+.app-shell .step-card-ask { flex-basis:100%; padding:4px 0 6px 25px; }
+.app-shell .step-card-ask:empty { display:none; }
+.app-shell .step-card-ask > * { margin:0; box-shadow:none; background:transparent; border:0; padding-inline:0; }
+.app-shell .step-card-list li { flex-wrap:wrap; }

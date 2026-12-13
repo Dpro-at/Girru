@@ -648,6 +648,7 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
   // APPROVAL-CALM-01 (CH16 D1): what waits for you shows above the message box, one calm box at a time (1 of N).
   const [dockEl, setDockEl] = useState<HTMLElement | null>(null);
   const approvalDock = useApprovalDock(dockEl);
+  const [stepSlot, setStepSlot] = useState<HTMLElement | null>(null);
   // APPROVAL-IN-CHAT-01: what the sessions this chat started wait for shows in this chat's box too (with that agent's name).
   const family = useMemo(() => familyOf(s.activeId, s.conversations as readonly { id: string; parentId?: string }[]), [s.activeId, s.conversations]);
   const familyWaiting = s.conversations.filter(c => family.has(c.id)).map(c => `${c.id}:${(c as { waiting?: number }).waiting ?? 0}`).join(',');
@@ -663,7 +664,7 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
     .flatMap(c => { const f = folderOfAsk((() => { try { return JSON.parse(c.input); } catch { return null; } })()); return f ? [{ id: c.approvalId!, path: f.path, who: nameOf(convAgentId) }] : []; });
   // CHAT-FOLDER-ASK-01: the project's added folders (Undo after Allow, "Allow writing too?") and removing one again.
   const removeFolder = async (path: string) => { const p = controller.activeProject(); if (!p) return false; return (await controller.editProject(p.id, { name: p.name, folder: p.folder ?? '', repoUrl: p.repoUrl ?? '', folders: (p.folders ?? []).filter(f => f.path !== path) })) === null; };
-  const moments = { client, conversationId: s.activeId, onOpenApprovals, steps, changeCards, onOpenProposed: panes ? (r: import('./edit-review').EditReview) => { const d = reviewDiff(r); panes.openProposed({ path: r.path, diff: d.diff, truncated: false, binary: false, hidden: false }, d.added, d.removed); setPane('changes'); } : undefined, onOpenTasks: openTasks, taskFor: (key: string) => tasks.find(t => t.id === key), nativeCode:embeddedCode, folder, dock: approvalDock, projectFolders: project?.folders, onRemoveFolder: removeFolder,
+  const moments = { client, conversationId: s.activeId, onOpenApprovals, steps, changeCards, onOpenProposed: panes ? (r: import('./edit-review').EditReview) => { const d = reviewDiff(r); panes.openProposed({ path: r.path, diff: d.diff, truncated: false, binary: false, hidden: false }, d.added, d.removed); setPane('changes'); } : undefined, onOpenTasks: openTasks, taskFor: (key: string) => tasks.find(t => t.id === key), stepSlot, setStepSlot, nativeCode:embeddedCode, folder, dock: approvalDock, projectFolders: project?.folders, onRemoveFolder: removeFolder,
     ...(folder ? { onOpenFile: openBeside } : {}), ...(folder && client ? { onFileMenu: (e: React.MouseEvent, rel: string) => fileCtl.at(e, fileMenu(client, joinPath(folder, rel), null, say)) } : {}),
     // CH6/CH10 team moments: Hand it again adds to the box (never sends), Set a model opens the agent, Always allow opens What agents may do.
     onOpenAgent, onOpenRules, onAnswer: (text: string) => { void controller.send(text); }, ...(onOpenStoreItem ? { onOpenStoreItem } : {}),
@@ -1091,7 +1092,7 @@ function AssistantTurn({ turn, last, onRetry, writer, writerDepartment, writerRo
   const choice = turnChoice(turn.parts);
   const storeCards = turnStoreCards(turn.parts);
   const sessions = turnSessions(turn.parts);
-  const { onOpenTasks, taskFor } = useContext(MomentsContext);
+  const { onOpenTasks, taskFor, setStepSlot } = useContext(MomentsContext);
   const taskView = taskFor?.(turn.key);
   const offer = turnOffer(turn.parts);
   const projectAsk = turnProjectAsk(turn.parts);
@@ -1114,7 +1115,7 @@ function AssistantTurn({ turn, last, onRetry, writer, writerDepartment, writerRo
         {!parts.some(p => p.kind === 'text') && turn.preview && <div className="chat-prose turn-text md-host chat-live" aria-live="off"><Markdown text={turn.preview}/><span className="orb-caret" aria-hidden="true"/></div>}
         {liveSteps.length > 0 && <ToolStep calls={liveSteps} live/>}
         {/* CHAT-TIDY-01 RT1 (D1): the steps sit in a quiet card under the message, above the live line. */}
-        {plan && taskView && <StepCard task={taskView} live onOpen={onOpenTasks}/>}
+        {plan && taskView && <StepCard task={taskView} live onOpen={onOpenTasks} askSlot={setStepSlot}/>}
         {(quiet || parts.length === 0) && <WorkingRow since={since} label={parts.length && !turn.previewSteps ? tr('chat-view.working') : phase.verb} target={phase.target}/>}</>
       : <>
         {tools > 0

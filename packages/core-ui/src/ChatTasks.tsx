@@ -79,7 +79,7 @@ export function TaskLine({ task, onOpen }: { task: TaskView; onOpen?: (id: strin
  * per step (tick done, spinning ring now, white ring when it waits for you, dashed ring later), no colours. When the
  * reply has ended and every step is closed it folds to one line "Done · 5 steps · 6 min ›" that opens again.
  */
-export function StepCard({ task, live, ms, onOpen }: { task: TaskView; live: boolean; ms?: number | null; onOpen?: (id: string) => void }) {
+export function StepCard({ task, live, ms, onOpen, askSlot }: { task: TaskView; live: boolean; ms?: number | null; onOpen?: (id: string) => void; /** D2: receives the place under the waiting step where the ask shows. */ askSlot?: (el: HTMLElement | null) => void }) {
   const [open, setOpen] = useState(false);
   if (!live && task.state === 'done' && !open) {
     const parts = [tr('chat.stepCardDone', { count: task.total }), ms ? duration(ms) : ''].filter(Boolean).join(' · ');
@@ -93,6 +93,7 @@ export function StepCard({ task, live, ms, onOpen }: { task: TaskView; live: boo
       return <li key={i} data-state={waits ? 'you' : s.status} data-sub={s.parent !== undefined || undefined}>
         <StepDot status={s.status} waits={waits}/><span className="step-card-title" dir="auto">{s.title}</span>
         {waits ? <span className="step-card-who">{tr('chat.stepCardNeedsYou')}</span> : s.status === 'active' && !s.parent ? <span className="step-card-who">{task.who}</span> : null}
+        {waits && live && askSlot && <div className="step-card-ask" ref={askSlot}/>}
       </li>;
     })}</ol>
     {(onOpen || open) && <span className="step-card-foot">
