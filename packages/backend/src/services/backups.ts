@@ -766,27 +766,30 @@ function candidateDirs(folder: string): string[] {
   }
   return out;
 }
-/** Where a backup may be brought from: the owner's home, external drives, the temp folder, and drives on Windows. */
+/** Where a backup may be brought from: the owner's home, external drives, the temp folder, and drives on Windows
+ *  (each as written and as its real path, so /var and /private/var both match on macOS). */
 function pickRoots(): string[] {
   const roots = [os.homedir(), os.tmpdir(), '/Volumes', '/media', '/mnt', '/run/media'];
   if (process.platform === 'win32') for (let c = 65; c <= 90; c++) roots.push(`${String.fromCharCode(c)}:\\`);
-  return roots.map((r) => { try { return fs.realpathSync(r); } catch { return path.resolve(r); } });
+  const out = new Set<string>();
+  for (const r of roots) { out.add(path.resolve(r)); try { out.add(path.resolve(fs.realpathSync(r))); } catch { /* not on this computer */ } }
+  return [...out];
 }
+const underRoot = (p: string, roots: string[]) => roots.some((r) => p === r || p.startsWith(r.endsWith(path.sep) ? r : r + path.sep));
 function cleanFolder(folder: unknown): string {
   if (typeof folder !== 'string' || !folder || folder.length > 4096 || !path.isAbsolute(folder)) throw new BackupError(400, 'invalid_folder', 'Choose a folder');
+  const roots = pickRoots();
+  // Checked as written first, then again as its real path after links are followed.
+  const asked = path.resolve(folder);
+  if (!underRoot(asked, roots)) throw new BackupError(400, 'invalid_folder', 'Choose a folder in your home folder or on a drive');
   let real: string;
-  try { real = fs.realpathSync(path.resolve(folder)); } catch { throw new BackupError(404, 'folder_not_found', 'That folder was not found'); }
-  // Only a folder inside one of the places above (the real path, after links are followed).
-  for (const r of pickRoots()) {
-    const base = r.endsWith(path.sep) ? r : r + path.sep;
-    if (real === r || real.startsWith(base)) {
-      const st = fs.lstatSync(real, { throwIfNoEntry: false });
-      if (!st?.isDirectory()) throw new BackupError(404, 'folder_not_found', 'That folder was not found');
-      return real;
-    }
-  }
-  throw new BackupError(400, 'invalid_folder', 'Choose a folder in your home folder or on a drive');
+  try { real = path.resolve(fs.realpathSync(asked)); } catch { throw new BackupError(404, 'folder_not_found', 'That folder was not found'); }
+  if (!underRoot(real, roots)) throw new BackupError(400, 'invalid_folder', 'Choose a folder in your home folder or on a drive');
+  const st = fs.lstatSync(real, { throwIfNoEntry: false });
+  if (!st?.isDirectory()) throw new BackupError(404, 'folder_not_found', 'That folder was not found');
+  return real;
 }
+
 
 /** RC4: the Girru backups in a folder (newest first). Reads only each backup's list. */
 export function findBackupsIn(folder: unknown): { folder: string; backups: FoundBackup[] } {
