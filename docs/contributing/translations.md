@@ -30,7 +30,7 @@ The file name decides which part of Girru reads it: `server*.json` the server, `
 Not translated: text written for the agents (prompts, MCP tool descriptions, skills), logs, code, product names, sample data shown in offline practice, and what people or agents write themselves.
 
 - **English is the source.** New text is always added to `locales/en/` first. A language may be partial: any key it does not have shows in English.
-- **`meta.json`** gives `name` (in English), `nativeName`, `dir` (`ltr`, or `rtl` for Arabic, Hebrew, Persian, Urdu…) and `status`. A new language starts as `draft`. It becomes `reviewed` only after a native speaker has checked it. When a computer is set to a language, Girru uses it automatically only if it is `reviewed`. A `draft` language is shown only when someone chooses it.
+- **`meta.json`** gives `name` (in English), `nativeName`, `dir` (`ltr`, or `rtl` for Arabic, Hebrew, Persian, Urdu…) and `status`. A new language starts as `draft`. It becomes `reviewed` after the Girru team has reviewed it. When a computer is set to a language, Girru uses it automatically only if it is `reviewed`. A `draft` language is shown only when someone chooses it.
 - **Keys** are plain names such as `saveChanges`. In the code a key is written `<file>.<key>`, for example `chat.saveChanges`, `server.notFound` or `desktop.quitGirru`.
 - **Placeholders** such as `{name}` or `{count}` are filled in by the app. Keep them exactly; you may move them inside the sentence. In a sentence with a link or a bold word, the link or word is a placeholder too (`{link}`, `{b}`), and its own text is a separate key.
 - **Plural forms** use the key with `_one`, `_other` and, where your language needs them, `_zero`, `_two`, `_few` or `_many` (the CLDR plural forms). English has `_one` and `_other`; add the forms your language uses.
@@ -51,7 +51,7 @@ A language can also be translated by a team of agents inside Girru, file by file
 1. `node scripts/i18n/agent-tasks.cjs --lang de` lists one task per file that is not complete (big files in parts of 250 texts), each with its instructions and the check command.
 2. In a **test workspace** (never your real one), make a board for the language and create the cards: `GIRRU_TOKEN=<owner session> node scripts/i18n/agent-tasks.cjs --lang de --post <boardId> --column <columnId> [--agent <agentId>]`.
 3. Each agent translates its file and runs `npm run i18n:check -- --lang de --file <file> --min 100`. ACCEPTED closes the task; anything else goes back to the agent with the check's list.
-4. A person who speaks the language reviews before the language's `status` becomes `reviewed`.
+4. The Girru team reviews the pull request before the language's `status` becomes `reviewed`.
 
 `node scripts/i18n/agent-tasks.cjs --lang de --log` prints the coverage per file with a time stamp, for keeping a log of time and quality.
 
@@ -89,7 +89,7 @@ Right-to-left layout is still in progress: until the screens use logical CSS pro
 - Translate values only. Never change keys, identifiers, schema keys, stored values, commands, paths or product names such as Girru.
 - Keep placeholders, plural forms, links and Markdown exactly as in English.
 - Keep accessible labels translated too, and keep the plain tone of the English text.
-- Machine translation may be a starting point, but it is not marked reviewed until a native speaker has checked it.
+- Translations made with AI tools are welcome. Leave `status` as `draft`; the Girru team reviews every pull request and sets `reviewed`.
 - Test Arabic (RTL), long labels, mixed-direction names and paths, keyboard navigation and narrow windows.
 
 ## Store apps in more than one language
@@ -106,4 +106,4 @@ Skill and specialty content is written in English (`packages/backend/skills/<id>
 
 ## Checks
 
-Run `npm run i18n:check`, the core UI type check and the affected layout tests, and look at the screens in `en-XA` and `en-XL`. Describe which languages and screens you checked, and whether the text was reviewed by a native speaker.
+Run `npm run i18n:check`, the core UI type check and the affected layout tests, and look at the screens in `en-XA` and `en-XL`. Describe which languages and screens you checked.
