@@ -785,13 +785,14 @@ function cleanFolder(folder: unknown): string {
     if (asked !== r && !asked.startsWith(base)) continue;
     let resolved: string;
     try { resolved = fs.realpathSync(asked); } catch { throw new BackupError(404, 'folder_not_found', 'That folder was not found'); }
-    const real = path.resolve(resolved);
+    // With a trailing separator, one prefix check covers the place itself and everything under it.
+    const real = path.resolve(resolved) + path.sep;
     for (const q of roots) {
       const qb = q.endsWith(path.sep) ? q : q + path.sep;
-      if (real === q || real.startsWith(qb)) {
+      if (real.startsWith(qb)) {
         const st = fs.lstatSync(real, { throwIfNoEntry: false });
         if (!st?.isDirectory()) throw new BackupError(404, 'folder_not_found', 'That folder was not found');
-        return real;
+        return real.length > 1 && real.endsWith(path.sep) ? real.slice(0, -1) : real;
       }
     }
     break;
