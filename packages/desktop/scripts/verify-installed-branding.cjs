@@ -140,6 +140,13 @@ async function inspect(executable, icon, root) {
       visible = result.result.value === true;
       if (!visible) await delay(500);
     }
+    if (!visible) {
+      // Show what opened instead, so a failed run says why without another run.
+      const seen = await call('Runtime.evaluate', { expression: `JSON.stringify({ url: location.href, text: document.body.innerText.slice(0, 1500) })`, returnByValue: true });
+      console.error(`First screen instead of the account step: ${seen.result.value}`);
+      const shot = await call('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(path.join(release, 'installed-failed-first-screen.png'), Buffer.from(shot.data, 'base64'));
+    }
     assert.ok(visible, 'The installed app must open on the Set up Girru account step');
     const imageSource = `data:image/png;base64,${fs.readFileSync(icon).toString('base64')}`;
     const nativeIcon = await call('Runtime.evaluate', {

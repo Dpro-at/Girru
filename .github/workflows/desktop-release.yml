@@ -145,7 +145,8 @@ jobs:
         if: ${{ matrix.platform == 'linux-x64' }}
         run: xvfb-run -a node packages/desktop/scripts/verify-installed-branding.cjs
       - uses: actions/upload-artifact@v4
-        if: ${{ matrix.platform == 'win-x64' || matrix.platform == 'linux-x64' }}
+        # Also after a failed check, so its first-screen picture can be seen.
+        if: ${{ always() && (matrix.platform == 'win-x64' || matrix.platform == 'linux-x64') }}
         with:
           name: installed-branding-${{ matrix.platform }}
           path: packages/desktop/release/installed-*.png
