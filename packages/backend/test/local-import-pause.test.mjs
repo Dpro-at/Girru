@@ -41,7 +41,9 @@ test('pause HTTP route rejects guests, members and another owner before changing
  db.prepare("INSERT INTO users(id,email,username,password_hash,role,status) VALUES('pause-member','member@example.invalid','member','fixture','user','active')").run();
  const app=Fastify();registerAuthGate(app);await app.register(memoryImportRoutes);await app.ready();
  try {
- const job=await R.latestImportJob('pause-owner');const url='/api/memory/import/local/jobs/'+job.id+'/pause';
+ // The earlier import may still be finishing on a busy machine; this test needs it done.
+ let job=await R.latestImportJob('pause-owner');for(let i=0;i<100&&job.status==='running';i++){await new Promise(r=>setTimeout(r,100));job=await R.latestImportJob('pause-owner');}
+ const url='/api/memory/import/local/jobs/'+job.id+'/pause';
  assert.equal((await app.inject({method:'POST',url})).statusCode,401);
  const call=who=>app.inject({method:'POST',url,headers:{authorization:'Bearer '+generateToken(who,1)}});
  assert.equal((await call('pause-member')).statusCode,403);assert.equal((await call('pause-other')).statusCode,404);
