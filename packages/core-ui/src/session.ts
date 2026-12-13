@@ -10,6 +10,7 @@ import {encryptionRoute,allowedEncryption,encryptionResponse} from './memory-enc
 import {hostAppRoute,allowedHostApp,hostAppResponse} from './store-host-app-contract.js';
 import {BROWSER_APP_PATH,allowedBrowserApp,browserAppResponse} from './browser-app-contract.js';
 import {VOICE_LIBRARY_PATH,allowedVoiceLibrary,voiceLibraryResponse} from './voice-library-contract.js';
+import {gifRoute,allowedGif,gifResponse} from './gif-contract.js';
 import { CHAT_VOICE_PATH, allowedChatVoice, chatVoiceResponse } from './chat-voice-contract.js';
 import { meetingsRoute, allowedMeetings, meetingsResponse } from './meetings-contract.js';
 import {upgradeRoute,allowedUpgrade,upgradeResponse} from './specialty-update-contract.js';
@@ -63,11 +64,15 @@ import { allowedDiscovery, discoveryRoute, discoveryResponse } from './discovery
 import { allowedMemoryDesktop, memoryDesktopRoute, memoryDesktopResponse } from './memory-desktop-contract.js';
 import { allowedTerminal, terminalPath, terminalRoute, terminalResponse, TerminalEventParser, TERMINAL_STREAM_MS } from './terminal-contract.js';
 import { allowedFooter, footerRoute, footerResponse } from './footer-contract.js';
+import { allowedNotice, noticeRoute, noticeResponse } from './notifications-contract.js';
 import { allowedMemoryHelper, memoryHelperRoute, memoryHelperResponse } from './memory-helper-contract.js';
 import { allowedDocIndex, docIndexResponse, docIndexRoute } from './doc-index-contract.js';
 import { allowedProjectTrust, projectTrustResponse, projectTrustRoute } from './project-trust-contract.js';
 import { allowedStoreSwitches, storeSwitchesResponse, storeSwitchesRoute } from './store-switches-contract.js';
 import { allowedBackups, backupsRoute, backupsResponse } from './backups-contract.js';
+import { allowedVault, vaultRoute, vaultResponse } from './vault-contract.js';
+import { allowedSecurityStatus, securityStatusRoute, securityStatusResponse } from './security-status-contract.js';
+import { allowedBotChat, botChatRoute, botChatResponse } from './bot-chat-contract.js';
 import { allowedChartPrefs, chartPrefsRoute, chartPrefsResponse } from './chart-prefs-contract.js';
 import { allowedDepartments, departmentsRoute, departmentsResponse } from './departments-contract.js';
 import { allowedFirstRun, firstRunRoute, firstRunResponse } from './first-run-contract.js';
@@ -76,6 +81,7 @@ import { allowedAgentRules, agentRulesRoute, agentRulesResponse } from './agent-
 import { allowedOrg, orgRoute, orgResponse } from './org-contract.js';
 import { allowedLibrary as allowedAgentLibrary, libraryRoute as agentLibraryRoute, libraryResponse as agentLibraryResponse } from './agent-library-contract.js';
 import { allowedAvatar, avatarRoute, avatarResponse } from './agent-avatar-contract.js';
+import { allowedAvatarSets, avatarSetsRoute, avatarSetsResponse } from './avatar-sets-contract.js';
 import { allowedNotes, notesRoute, notesResponse } from './agent-notes-contract.js';
 import { allowedAccountSettings, accountSettingsResponse, sessionsRoute, updatesRoute } from './account-settings-contract.js';
 import type { TerminalFrame } from './terminal-contract.js';
@@ -135,6 +141,7 @@ export function allowedRequest(method: string, path: string, body?: unknown): bo
   if(googleAuthRoute(path))return allowedGoogleAuth(method,path,body);
   if(computerRoute(path))return allowedComputer(method,path,body);
   if(path===VOICE_LIBRARY_PATH)return allowedVoiceLibrary(method,path,body);
+  if(gifRoute(path))return allowedGif(method,path,body);
   if(upgradeRoute(path))return allowedUpgrade(method,path,body);
   if(packRoute(path))return allowedPack(method,path,body);
   if(marketRoute(path))return allowedMarket(method,path,body);
@@ -167,6 +174,7 @@ export function allowedRequest(method: string, path: string, body?: unknown): bo
   if (templatePath(path)) return allowedTemplates(method,path,body);
   if (skillLibraryPath(path)) return allowedSkillLibrary(method,path,body);
   if (footerRoute(path)) return allowedFooter(method, path, body);
+  if (noticeRoute(path)) return allowedNotice(method, path, body);
   if (path === '/api/me/agent-commands') return method === 'GET' ? body === undefined : method === 'PUT' && record(body) && Object.keys(body).join() === 'on' && typeof body.on === 'boolean';
   if (path === THEME_PATH) return method === 'GET' ? body === undefined : method === 'PUT' && record(body) && Object.keys(body).join() === 'theme' && ['system', 'light', 'dark'].includes(body.theme as string);
   if (memoryHelperRoute(path)) return allowedMemoryHelper(method, path, body);
@@ -174,6 +182,9 @@ export function allowedRequest(method: string, path: string, body?: unknown): bo
   if (projectTrustRoute(path)) return allowedProjectTrust(method, path, body);
   if (storeSwitchesRoute(path)) return allowedStoreSwitches(method, path, body);
   if (backupsRoute(path)) return allowedBackups(method, path, body);
+  if (vaultRoute(path)) return allowedVault(method, path, body);
+  if (securityStatusRoute(path)) return allowedSecurityStatus(method, path, body);
+  if (botChatRoute(path)) return allowedBotChat(method, path, body);
   if (chartPrefsRoute(path)) return allowedChartPrefs(method, path, body);
   if (departmentsRoute(path)) return allowedDepartments(method, path, body);
   if(reportsRoute(path))return allowedReports(method,path,body);
@@ -184,6 +195,7 @@ export function allowedRequest(method: string, path: string, body?: unknown): bo
   if (orgRoute(path)) return allowedOrg(method, path, body);
   if (agentLibraryRoute(path)) return allowedAgentLibrary(method, path, body);
   if (avatarRoute(path)) return allowedAvatar(method, path, body);
+  if (avatarSetsRoute(path)) return allowedAvatarSets(method, path, body);
   if (notesRoute(path)) return allowedNotes(method, path, body);
   if (sessionsRoute(path) || updatesRoute(path)) return allowedAccountSettings(method, path, body);
   if (memoryDesktopRoute(path)) return allowedMemoryDesktop(method, path, body);
@@ -250,6 +262,7 @@ function safeResponse(path: string, response: WireResponse): WireResponse {
 function projectResponse(path: string, response: WireResponse): WireResponse {
   if(marketingRoute(path))return {status:response.status,body:marketingResponse(path,response.status,response.body)};
   if(path===VOICE_LIBRARY_PATH)return {status:response.status,body:voiceLibraryResponse(response.status,response.body)};
+  if(gifRoute(path))return {status:response.status,body:gifResponse(path,response.status,response.body)};
   if(path===BROWSER_APP_PATH)return {status:response.status,body:browserAppResponse(response.status,response.body)};
   if (path === CHAT_VOICE_PATH) return {status:response.status,body:chatVoiceResponse(response.status,response.body)};
   if(upgradeRoute(path))return {status:response.status,body:upgradeResponse(path,response.status,response.body)};
@@ -289,6 +302,7 @@ function projectResponse(path: string, response: WireResponse): WireResponse {
   if (cardRoute(path)) return { status: response.status, body: agentCardResponse(path, response.status, response.body) };
   if (terminalRoute(path)) return { status: response.status, body: terminalResponse(path, response.status, response.body) };
   if (footerRoute(path)) return { status: response.status, body: footerResponse(response.status, response.body) };
+  if (noticeRoute(path)) return { status: response.status, body: noticeResponse(response.status, response.body, path) };
   if (path === '/api/me/agent-commands') return { status: response.status, body: record(response.body) && typeof response.body.on === 'boolean' ? { on: response.body.on } : {} };
   if (path === THEME_PATH) return { status: response.status, body: record(response.body) && ['system', 'light', 'dark', null].includes(response.body.theme as string) ? { theme: response.body.theme } : {} };
   if (memoryHelperRoute(path)) return { status: response.status, body: memoryHelperResponse(path, response.status, response.body) };
@@ -296,6 +310,9 @@ function projectResponse(path: string, response: WireResponse): WireResponse {
   if (projectTrustRoute(path)) return { status: response.status, body: projectTrustResponse(path, response.status, response.body) };
   if (storeSwitchesRoute(path)) return { status: response.status, body: storeSwitchesResponse(response.status, response.body) };
   if (backupsRoute(path)) return { status: response.status, body: backupsResponse(path, response.status, response.body) };
+  if (vaultRoute(path)) return { status: response.status, body: vaultResponse(path, response.status, response.body) };
+  if (securityStatusRoute(path)) return { status: response.status, body: securityStatusResponse(path, response.status, response.body) };
+  if (botChatRoute(path)) return { status: response.status, body: botChatResponse(path, response.status, response.body) };
   if (chartPrefsRoute(path)) return { status: response.status, body: chartPrefsResponse(response.status, response.body) };
   if (departmentsRoute(path)) return { status: response.status, body: departmentsResponse(response.status, response.body, path) };
   if(reportsRoute(path))return {status:response.status,body:reportsResponse(path,response.status,response.body)};
@@ -306,6 +323,7 @@ function projectResponse(path: string, response: WireResponse): WireResponse {
   if (orgRoute(path)) return { status: response.status, body: orgResponse(path, response.status, response.body) };
   if (agentLibraryRoute(path)) return { status: response.status, body: agentLibraryResponse(path, response.status, response.body) };
   if (avatarRoute(path)) return { status: response.status, body: avatarResponse(path, response.status, response.body) };
+  if (avatarSetsRoute(path)) return { status: response.status, body: avatarSetsResponse(path, response.status, response.body) };
   if (notesRoute(path)) return { status: response.status, body: notesResponse(path, response.status, response.body) };
   if (sessionsRoute(path) || updatesRoute(path)) return { status: response.status, body: accountSettingsResponse(path, response.status, response.body) };
   if (connectionsRoute(path)) return { status: response.status, body: connectionsResponse(path, response.status, response.body) };
@@ -423,6 +441,9 @@ export function createSameOriginTransport(origin: string, fetcher: typeof fetch)
     } catch { throw new SessionFailure(request.signal.aborted ? 'cancelled' : 'unavailable'); }
   };
 }
+
+/** Resuming a kept sign-in waits this long (tries × wait) for a restarting local engine. */
+export const RESUME_TRIES = 15, RESUME_WAIT_MS = 1000;
 
 /** Where a local test build keeps its sign-in across a refresh (dev-session-keep.ts). */
 export type TokenKeep = { load(): string | null; save(token: string | null): void };
@@ -672,13 +693,27 @@ export class SessionClient {
     this.#reset('live', 'signing-in'); const epoch = this.#state.epoch;
     this.#nextKeep = keep;
     try {
-      const me = await this.#send('GET', '/api/auth/me', undefined, token, epoch);
-      if (epoch !== this.#state.epoch) return false;
-      if (me.status !== 200 || !record(me.body)) { keep.save(null); this.#reset('live', 'signed-out'); return false; }
+      // A refresh can land while the local engine restarts (dev mode restarts it on a saved file):
+      // only a clear "no such session" (401/403) ends the kept sign-in; anything else is retried for a while.
+      let me: WireResponse | undefined;
+      for (let attempt = 1; ; attempt++) {
+        try { me = await this.#send('GET', '/api/auth/me', undefined, token, epoch); } catch { me = undefined; }
+        if (epoch !== this.#state.epoch) return false;
+        if (me && (me.status === 200 || me.status === 401 || me.status === 403)) break;
+        if (attempt >= RESUME_TRIES) break;
+        await new Promise(resolve => setTimeout(resolve, RESUME_WAIT_MS));
+        if (epoch !== this.#state.epoch) return false;
+      }
+      if (me?.status !== 200 || !record(me.body)) {
+        const ended = me?.status === 401 || me?.status === 403;
+        if (ended) keep.save(null);
+        this.#reset('live', 'signed-out', ended ? undefined : 'unavailable');
+        return false;
+      }
       this.#token = token; this.#keep = keep; keep.save(token);
       this.#publish({ mode: 'live', phase: 'authenticated', epoch, user: user(me.body.user) });
       return true;
-    } catch { if (epoch === this.#state.epoch) { keep.save(null); this.#reset('live', 'signed-out'); } return false; }
+    } catch { if (epoch === this.#state.epoch) this.#reset('live', 'signed-out', 'unavailable'); return false; }
   }
   request = async (request: Request, signal?: AbortSignal): Promise<WireResponse> => {
     if(marketingRoute(request.path)&&this.#state.user?.role!=='owner')throw new SessionFailure('blocked');
@@ -709,7 +744,7 @@ export class SessionClient {
     if ((personalityRoute(request.path) || cardRoute(request.path) || (request.method === 'DELETE' && !conversationRoute(request.path) && !chatSecretsRoute(request.path))) && this.#state.user?.role !== 'owner') throw new SessionFailure('blocked');
     if (orgRoute(request.path) && this.#state.user?.role !== 'owner') throw new SessionFailure('blocked');
     if (phoneRoute(request.path) && this.#state.user?.role !== 'owner') throw new SessionFailure('blocked');
-    if ((agentLibraryRoute(request.path) || avatarRoute(request.path) || notesRoute(request.path)) && this.#state.user?.role !== 'owner') throw new SessionFailure('blocked');
+    if ((agentLibraryRoute(request.path) || avatarRoute(request.path) || avatarSetsRoute(request.path) || notesRoute(request.path)) && this.#state.user?.role !== 'owner') throw new SessionFailure('blocked');
     if (((request.method === 'POST' && request.path === '/api/agents') || grantsAgentId(request.path) || request.path === CATALOGUE_PATH || request.path === PLAN_PATH || request.path === DISTRIBUTION_PATH || request.path === BATCHES_PATH || batchPath(request.path) || permissionsAgentId(request.path) || request.path === BOARDS_PATH || request.path.startsWith(`${BOARDS_PATH}/`)) && this.#state.user?.role !== 'owner') throw new SessionFailure('blocked');
     const epoch = this.#state.epoch;
     const result = await this.#send(request.method, request.path, 'body' in request ? request.body : undefined, this.#token, epoch, signal);

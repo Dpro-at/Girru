@@ -11,7 +11,7 @@ export type Part =
   | Readonly<{ kind: 'text'; text: string }>
   | Readonly<{ kind: 'tools'; step: number; calls: readonly ToolCall[] }>
   | Readonly<{ kind: 'steer'; text: string; step: number }>
-  | Readonly<{ kind: 'notice'; code: 'injection' | 'summarized' | 'plan_limit' | 'images_not_seen' | 'choices' | 'not_signed_in' | 'run_stopped'; text?: string }>
+  | Readonly<{ kind: 'notice'; code: 'injection' | 'summarized' | 'plan_limit' | 'images_not_seen' | 'choices' | 'not_signed_in' | 'run_stopped' | 'claim_unchecked'; text?: string }>
   | Readonly<{ kind: 'images'; images: readonly Readonly<{ id: string; type: string; name: string }>[] }>
   /** CHAT-VOICE-01: a voice message (the owner's recording or the agent's spoken answer); `id` is empty while it uploads. */
   | Readonly<{ kind: 'voice'; id: string; seconds: number; from: 'owner' | 'agent' }>;
@@ -114,7 +114,7 @@ export function applyEvent(turn: Turn, e: RunEvent, received: number): Turn {
       if (e.images.length) parts.push({ kind: 'images', images: e.images });
       break;
     case 'notice':
-      if ((e.code === 'injection' || e.code === 'summarized' || e.code === 'plan_limit' || e.code === 'images_not_seen' || e.code === 'not_signed_in' || e.code === 'run_stopped') && !parts.some(p => p.kind === 'notice' && p.code === e.code)) parts.push({ kind: 'notice', code: e.code, ...(e.text ? { text: e.text } : {}) });
+      if ((e.code === 'injection' || e.code === 'summarized' || e.code === 'plan_limit' || e.code === 'images_not_seen' || e.code === 'not_signed_in' || e.code === 'run_stopped' || e.code === 'claim_unchecked') && !parts.some(p => p.kind === 'notice' && p.code === e.code)) parts.push({ kind: 'notice', code: e.code, ...(e.text ? { text: e.text } : {}) });
       break;
     case 'end':
       closeReasoning();
@@ -389,6 +389,39 @@ export function livePhase(turn: Pick<Turn, 'preview' | 'previewSteps'>): { verb:
 /** CHAT-LIVE-01 (LW1): the live steps as tool calls (for the same step lines as a finished reply). */
 export function liveCalls(steps: readonly LiveStep[] | undefined): ToolCall[] {
   return (steps ?? []).filter(s => s.name !== CHOICE_TOOL).map((s, i) => ({ id: `live-${i}`, name: s.name, input: s.input, running: !s.done, ...(s.done ? { output: '' } : {}), ...(s.failed ? { isError: true } : {}), ...(s.ms !== undefined ? { ms: s.ms } : {}) }));
+}
+
+/** STORE-SUGGEST-01: the Store apps and skills an agent showed for a tool it lacks (lines "- [id] Name · kind · state — summary"). */
+export const STORE_SUGGEST_TOOL = 'store_suggest';
+export type StoreSuggestion = Readonly<{ id: string; kind: 'app' | 'skill' | 'mcp' | 'specialty'; name: string; summary: string; state: 'available' | 'installed' | 'included' }>;
+const STORE_LINE = /^- \[([a-z0-9][a-z0-9._@:-]{0,319})\] (.{1,60}?) · (app|skill|mcp|specialty) · (available|installed|included) — (.{0,160})$/i;
+export function turnStoreCards(parts: readonly Part[]): StoreSuggestion[] {
+  // CHAT-STORE-01: an agent may search more than once in a reply; the card shows its newest search that found something.
+  let out: StoreSuggestion[] = [];
+  for (const p of parts) if (p.kind === 'tools') for (const c of p.calls) {
+    if (c.name !== STORE_SUGGEST_TOOL || c.isError || !c.output) continue;
+    const found: StoreSuggestion[] = [];
+    for (const line of c.output.split('\n')) {
+      const m = STORE_LINE.exec(line.trim());
+      if (m && !found.some(x => x.id === m[1]) && found.length < 3) found.push(Object.freeze({ id: m[1], name: m[2].trim(), kind: m[3].toLowerCase() as StoreSuggestion['kind'], state: m[4].toLowerCase() as StoreSuggestion['state'], summary: m[5].trim() }));
+    }
+    if (found.length) out = found;
+  }
+  return out;
+}
+
+/** CHAT-STORE-01: what the agent searched the Store for in its newest search that found something ("Show all in the Store"). */
+export function turnStoreQuery(parts: readonly Part[]): string {
+  let q = '';
+  for (const p of parts) if (p.kind === 'tools') for (const c of p.calls) {
+    if (c.name !== STORE_SUGGEST_TOOL || c.isError || !c.output || !c.output.split('\n').some(l => STORE_LINE.test(l.trim()))) continue;
+    try {
+      const input = JSON.parse(c.input || '{}') as { query?: unknown; need?: unknown };
+      const v = typeof input.query === 'string' && input.query.trim() ? input.query : input.need;
+      if (typeof v === 'string' && v.trim()) q = v.trim().slice(0, 80);
+    } catch { /* keep the one before */ }
+  }
+  return q;
 }
 
 /** CHAT-LIVE-01 (LW2): the agent's question with buttons. */

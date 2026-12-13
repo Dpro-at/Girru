@@ -127,12 +127,19 @@ const NEEDS = ['changed_in_both', 'folder_not_found', 'could_not_write'];
 
 /** S1e: where one memory appears (Girru's files and the owner's own), safe fields only. */
 const OWNER_STATES = ['same', 'different', 'mentions'];
+const APP_STATES = ['written', 'waiting', 'changed', 'failed', 'off', 'private'];
 function whereOf(w, memoryId) {
   if (!record(w) || w.id !== memoryId) fail();
   return {
     id: memoryId, kind: w.kind === 'pinned' ? 'pinned' : 'memory', version: versionOf(w.version), inBrief: w.inBrief === true, folderMissing: w.folderMissing === true,
     files: list(w.files, 10).filter(f => record(f) && PROJECT_FILE_PATHS.includes(f.path)).map(f => ({ path: f.path, version: versionOf(f.version), current: f.current === true })),
     ownerFiles: list(w.ownerFiles, 5).filter(f => record(f) && ownerPath(f.path)).map(f => ({ path: f.path, line: lineNo(f.line) ? f.line : null, text: typeof f.text === 'string' ? clip(f.text, 300) : null, state: OWNER_STATES.includes(f.state) ? f.state : 'mentions' })),
+    // MEM-UNIFY-01 (board M41): each coding app's copy and its state.
+    ...(Array.isArray(w.apps) ? { apps: list(w.apps, 12).filter(a => record(a) && typeof a.app === 'string' && /^[a-z0-9][a-z0-9-]{1,39}$/.test(a.app) && APP_STATES.includes(a.state)).map(a => ({
+      app: a.app, name: clip(a.name, 40), state: a.state, path: clip(a.path, 200), ...(lineNo(a.line) ? { line: a.line } : {}),
+      ...(typeof a.absolute === 'string' && a.absolute.startsWith('/') || /^[A-Za-z]:\\/.test(a.absolute ?? '') ? { absolute: clip(a.absolute, 1024) } : {}),
+      ...(typeof a.reason === 'string' && /^[a-z_]{1,40}$/.test(a.reason) ? { reason: a.reason } : {}),
+      ...(a.state === 'changed' && typeof a.text === 'string' && a.text.trim() ? { text: clip(a.text, 4000) } : {}) })) } : {}),
   };
 }
 function file(f) {

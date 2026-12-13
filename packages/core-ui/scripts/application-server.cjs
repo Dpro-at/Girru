@@ -6,6 +6,7 @@ const path = require('node:path');
 const {BROWSER_APP_PATH,allowedBrowserApp,browserAppResponse}=require('../src/browser-app-contract.js');
 const {createVoiceLibrary}=require('./voice-library-host.cjs');
 const {VOICE_LIBRARY_PATH,allowedVoiceLibrary,voiceLibraryResponse}=require('../src/voice-library-contract.js');
+const {gifRoute,allowedGif,gifResponse}=require('../src/gif-contract.js');
 const { meetingsRoute, allowedMeetings, meetingsResponse } = require('../src/meetings-contract.js');
 const {upgradeRoute,allowedUpgrade,upgradeResponse}=require('../src/specialty-update-contract.js');
 const {packRoute,allowedPack,packResponse}=require('../src/workspace-pack-contract.js');
@@ -55,12 +56,16 @@ const { allowedChatExport, chatExportRoute, chatExportResponse } = require('../s
 const { allowedChatSecrets, chatSecretsRoute, chatSecretsResponse } = require('../src/chat-secrets-contract.js');
 const { allowedTerminal, terminalPath, terminalRoute, terminalResponse, TerminalEventParser, TERMINAL_STREAM_MS } = require('../src/terminal-contract.js');
 const { allowedFooter, footerRoute, footerResponse } = require('../src/footer-contract.js');
+const { allowedNotice, noticeRoute, noticeResponse } = require('../src/notifications-contract.js');
 const { allowedMePrefs, mePrefsRoute, mePrefsResponse } = require('../src/me-prefs-contract.js');
 const { allowedMemoryHelper, memoryHelperRoute, memoryHelperResponse } = require('../src/memory-helper-contract.js');
 const { allowedDocIndex, docIndexResponse, docIndexRoute, READ_PDF_BASE64 } = require('../src/doc-index-contract.js');
 const { allowedProjectTrust, projectTrustResponse, projectTrustRoute } = require('../src/project-trust-contract.js');
 const { allowedStoreSwitches, storeSwitchesResponse, storeSwitchesRoute } = require('../src/store-switches-contract.js');
 const { allowedBackups, backupsRoute, backupsResponse } = require('../src/backups-contract.js');
+const { allowedVault, vaultRoute, vaultResponse } = require('../src/vault-contract.js');
+const { allowedSecurityStatus, securityStatusRoute, securityStatusResponse } = require('../src/security-status-contract.js');
+const { allowedBotChat, botChatRoute, botChatResponse } = require('../src/bot-chat-contract.js');
 const { allowedChartPrefs, chartPrefsRoute, chartPrefsResponse } = require('../src/chart-prefs-contract.js');
 const { allowedDepartments, departmentsRoute, departmentsResponse } = require('../src/departments-contract.js');
 const { allowedFirstRun, firstRunRoute, firstRunResponse } = require('../src/first-run-contract.js');
@@ -74,6 +79,7 @@ const { allowedAgentRules, agentRulesRoute, agentRulesResponse } = require('../s
 const { allowedOrg, orgRoute, orgResponse, orgFields } = require('../src/org-contract.js');
 const { allowedLibrary: allowedAgentLibrary, libraryRoute: agentLibraryRoute, libraryResponse: agentLibraryResponse } = require('../src/agent-library-contract.js');
 const { allowedAvatar, avatarRoute, avatarResponse, AVATAR_BODY_LIMIT, AVATAR_MODEL_RESPONSE } = require('../src/agent-avatar-contract.js');
+const { allowedAvatarSets, avatarSetsRoute, avatarSetsResponse, AVATAR_SET_RESPONSE } = require('../src/avatar-sets-contract.js');
 const { allowedNotes, notesRoute, notesResponse } = require('../src/agent-notes-contract.js');
 const { allowedAccountSettings, accountSettingsResponse, sessionsRoute, updatesRoute, deviceLabel, DEVICE_LABEL_HEADER } = require('../src/account-settings-contract.js');
 const { allowedConversation, conversationPath, conversationRoute, conversationResponse, RunEventParser, RUN_STREAM_MS, RUN_IDLE_MS } = require('../src/conversation-contract.js');
@@ -144,6 +150,7 @@ function allowed(method, target, body) {
   }
   if(target===BROWSER_APP_PATH)return allowedBrowserApp(method,target,body);
   if(target===VOICE_LIBRARY_PATH)return allowedVoiceLibrary(method,target,body);
+  if(gifRoute(target))return allowedGif(method,target,body);
   if (target === CHAT_VOICE_PATH) return allowedChatVoice(method,target,body);
   if(upgradeRoute(target))return allowedUpgrade(method,target,body);
   if(packRoute(target))return allowedPack(method,target,body);
@@ -176,12 +183,16 @@ function allowed(method, target, body) {
   if (templatePath(target)) return allowedTemplates(method,target,body);
   if (skillLibraryPath(target)) return allowedSkillLibrary(method,target,body);
   if (footerRoute(target)) return allowedFooter(method, target, body);
+  if (noticeRoute(target)) return allowedNotice(method, target, body);
   if (mePrefsRoute(target)) return allowedMePrefs(method, target, body);
   if (memoryHelperRoute(target)) return allowedMemoryHelper(method, target, body);
   if (docIndexRoute(target)) return allowedDocIndex(method, target, body);
   if (projectTrustRoute(target)) return allowedProjectTrust(method, target, body);
   if (storeSwitchesRoute(target)) return allowedStoreSwitches(method, target, body);
   if (backupsRoute(target)) return allowedBackups(method, target, body);
+  if (vaultRoute(target)) return allowedVault(method, target, body);
+  if (securityStatusRoute(target)) return allowedSecurityStatus(method, target, body);
+  if (botChatRoute(target)) return allowedBotChat(method, target, body);
   if (chartPrefsRoute(target)) return allowedChartPrefs(method, target, body);
   if (departmentsRoute(target)) return allowedDepartments(method, target, body);
   if(reportsRoute(target))return allowedReports(method,target,body);
@@ -194,6 +205,7 @@ function allowed(method, target, body) {
   if (orgRoute(target)) return allowedOrg(method, target, body);
   if (agentLibraryRoute(target)) return allowedAgentLibrary(method, target, body);
   if (avatarRoute(target)) return allowedAvatar(method, target, body);
+  if (avatarSetsRoute(target)) return allowedAvatarSets(method, target, body);
   if (notesRoute(target)) return allowedNotes(method, target, body);
   if (sessionsRoute(target) || updatesRoute(target)) return allowedAccountSettings(method, target, body);
   if (memoryDesktopRoute(target)) return allowedMemoryDesktop(method, target, body);
@@ -250,6 +262,7 @@ function project(target, status, body) {
   // The response gate already bounded it (application/json, size limit) and the app
   // owns this data for its own embedded UI, so there is no fixed shape to whitelist.
   if (/^\/api\/ext\/[a-z0-9][a-z0-9-]{0,62}\/(?!ui(?:\/|$))/.test(target)) return body === undefined ? null : body;
+  if(gifRoute(target))return gifResponse(target,status,body);
   if(upgradeRoute(target))return upgradeResponse(target,status,body);
   if(packRoute(target))return packResponse(target,status,body);
   if(marketRoute(target))return marketResponse(target,status,body);
@@ -288,12 +301,16 @@ function project(target, status, body) {
   if (cardRoute(target)) return agentCardResponse(target, status, body);
   if (terminalRoute(target)) return terminalResponse(target, status, body);
   if (footerRoute(target)) return footerResponse(status, body);
+  if (noticeRoute(target)) return noticeResponse(status, body, target);
   if (mePrefsRoute(target)) return mePrefsResponse(target, status, body);
   if (memoryHelperRoute(target)) return memoryHelperResponse(target, status, body);
   if (docIndexRoute(target)) return docIndexResponse(target, status, body);
   if (projectTrustRoute(target)) return projectTrustResponse(target, status, body);
   if (storeSwitchesRoute(target)) return storeSwitchesResponse(status, body);
   if (backupsRoute(target)) return backupsResponse(target, status, body);
+  if (vaultRoute(target)) return vaultResponse(target, status, body);
+  if (securityStatusRoute(target)) return securityStatusResponse(target, status, body);
+  if (botChatRoute(target)) return botChatResponse(target, status, body);
   if (chartPrefsRoute(target)) return chartPrefsResponse(status, body);
   if (departmentsRoute(target)) return departmentsResponse(status, body, target);
   if(reportsRoute(target))return reportsResponse(target,status,body);
@@ -306,6 +323,7 @@ function project(target, status, body) {
   if (orgRoute(target)) return orgResponse(target, status, body);
   if (agentLibraryRoute(target)) return agentLibraryResponse(target, status, body);
   if (avatarRoute(target)) return avatarResponse(target, status, body);
+  if (avatarSetsRoute(target)) return avatarSetsResponse(target, status, body);
   if (notesRoute(target)) return notesResponse(target, status, body);
   if (sessionsRoute(target) || updatesRoute(target)) return accountSettingsResponse(target, status, body);
   if (connectionsRoute(target)) return connectionsResponse(target,status,body);
@@ -682,7 +700,7 @@ function createApplicationServer({ healthCheck = null, browserController = null,
         }
         // The terminal answers input, resize and close with 204: a fixed { ok: true } leaves the bridge.
         if (status === 204 && terminalRoute(raw) && req.method !== 'GET') { response.resume(); return send(200, { ok: true }); }
-        const responseLimit = /^\/api\/agents\/[^/?#]+\/avatar\/model$/.test(raw) ? AVATAR_MODEL_RESPONSE : conversationPath(raw)?.kind === 'project-media' ? 44_739_244 + 8192 : raw===GENVR_RUNTIME ? 8192 : genvrRoute(raw) ? GENVR_BYTES + 65536 : chat ? 16384 : req.method === 'GET' && /^\/api\/chat\/conversations\/[^/?#]+\/images\/[a-f0-9]{32}$/.test(raw) ? IMAGE_LIMIT : RESPONSE_LIMIT;
+        const responseLimit = /^\/api\/agents\/[^/?#]+\/avatar\/model$/.test(raw) ? AVATAR_MODEL_RESPONSE : avatarSetsRoute(raw) && raw.endsWith('/preview') ? AVATAR_SET_RESPONSE : conversationPath(raw)?.kind === 'project-media' ? 44_739_244 + 8192 : raw===GENVR_RUNTIME ? 8192 : genvrRoute(raw) ? GENVR_BYTES + 65536 : chat ? 16384 : req.method === 'GET' && /^\/api\/chat\/conversations\/[^/?#]+\/images\/[a-f0-9]{32}$/.test(raw) ? IMAGE_LIMIT : RESPONSE_LIMIT;
         if (status >= 300 && status < 400 || response.headers.location || response.headers['set-cookie'] || response.headers['content-encoding'] || !/^application\/json(?:\s*;|$)/i.test(response.headers['content-type'] || '') || Number(response.headers['content-length'] || 0) > responseLimit) return fail();
         const parts = []; let count = 0;
         response.on('data', chunk => { count += chunk.length; if (count > responseLimit) fail(); else parts.push(chunk); });

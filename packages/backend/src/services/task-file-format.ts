@@ -51,7 +51,7 @@ export interface TaskBlock {
  * the version the block was written from (version stamp). Kept outside
  * TaskBlock, so the stored copy of a task is the same with or without it.
  */
-export interface ReadTask { task: TaskBlock; start: number; end: number; line: number; problem: string | null; id?: string | null; v?: number | null; idAt?: { start: number; end: number } | null }
+export interface ReadTask { task: TaskBlock; start: number; end: number; line: number; problem: string | null; id?: string | null; v?: number | null; idAt?: { start: number; end: number } | null; /** A field line was written without its dash: write the task back in the format. */ loose?: boolean }
 export interface Stamp { id: string; v: number }
 const HIDDEN = /^<!--\s*girru:id=([A-Za-z0-9_-]{1,64})(?:\s+v=(\d{1,9}))?\s*-->$/;
 export const stampLine = (s: Stamp) => `<!-- girru:id=${s.id} v=${s.v} -->`;
@@ -136,7 +136,10 @@ export function readTasks(text: string): ReadFile {
       part = p ?? null;
       continue;
     }
-    const item = l.match(/^\s*[-*]\s+(.*)$/);
+    // M44 live finding: agents write "State: in progress" without the dash; the task was then never linked
+    // (no card, no clock). A known field line is read either way, and the next sync writes it back with the dash.
+    const bare = part === null && !/^\s*[-*]\s/.test(l) ? l.trim().match(/^([A-Za-z ]+?)\s*:\s*(.*)$/) : null;
+    const item = l.match(/^\s*[-*]\s+(.*)$/) ?? (bare && FIELDS[bare[1].trim().toLowerCase()] ? (c.loose = true, ['', l.trim()] as RegExpMatchArray) : null);
     if (!item) { flag(n, 'this line is not in the task format'); continue; }
     if (part === 'brief') {
       const v = oneLine(item[1], MAX_BRIEF_ITEM);
@@ -214,7 +217,8 @@ export function withDone(text: string, t: TaskBlock): string {
 /** "2026-10-29 15:40 · Codex · test added" */
 export interface LogLine { at: string; app: string; what: string }
 export function readLog(line: string): LogLine | null {
-  const m = line.match(/^(\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?)\s*[·|-]\s*([^·|]{1,40}?)\s*[·|-]\s*(.+)$/);
+  // M44: an agent's "09:30 UTC (approx.)" still reads as a Log line (the time stays as written).
+  const m = line.match(/^(\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?)(?:\s*(?:UTC|Z))?(?:\s*\((?:approx\.?|approximately|ca\.?)\))?\s*[·|-]\s*([^·|]{1,40}?)\s*[·|-]\s*(.+)$/);
   return m ? { at: m[1], app: m[2].trim(), what: m[3].trim() } : null;
 }
 export const logLine = (at: Date, app: string, what: string) => `${at.toISOString().slice(0, 16).replace('T', ' ')} · ${oneLine(app, 40)} · ${oneLine(what, MAX_ITEM - 40)}`;
@@ -230,3 +234,24 @@ export const priorityOf = (v: string) => PRIORITY[v.trim().toLowerCase()];
 export const priorityName = (p: string) => (p ? p[0].toUpperCase() + p.slice(1) : '');
 /** Same task, same meaning (the stored copy and the file's copy). */
 export const sameTask = (a: TaskBlock, b: TaskBlock) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * M44 live finding: agents guess Log times ("09:30 UTC (approx.)" written at 14:35). A Log line that is new since
+ * the last sync gets the real time the file was written when its own time is missing, marked approximate, or more
+ * than LOG_DRIFT_MS away from it. Lines Girru already knew are never touched.
+ */
+export const LOG_DRIFT_MS = 10 * 60_000;
+// Any note in brackets after the date (\"(approx.)\", \"(time unknown)\") marks the time as not known.
+const GUESS = /^\s*(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}))?(?:\s*(?:UTC|Z))?\s*(\([^)]{0,80}\)|~)?\s*[·|-]\s*/i;
+export function clockLog(log: readonly string[], known: readonly string[], written: Date): string[] {
+  const seen = new Set(known);
+  const stamp = written.toISOString().slice(0, 16).replace('T', ' ');
+  return log.map((line) => {
+    if (seen.has(line) || !line.trim()) return line;
+    const m = GUESS.exec(line);
+    if (!m) return `${stamp} · ${line.trim()}`;
+    const at = m[2] ? Date.parse(`${m[1]}T${m[2]}:00Z`) : NaN;
+    if (!m[3] && m[2] && Math.abs(at - written.getTime()) <= LOG_DRIFT_MS) return line;
+    return `${stamp} · ${line.slice(m[0].length)}`;
+  });
+}

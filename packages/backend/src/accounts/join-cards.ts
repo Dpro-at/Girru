@@ -1,0 +1,60 @@
+/**
+ * NOTIFY-01: a computer asking to join the account shows as a side card on the owner's
+ * computers (security priority, so do not disturb and muted sources never hide it).
+ *
+ * The card only shows and collects the answer. "Don't allow" goes to the same deny step as
+ * Computers › Needs you; "Allow" opens the number pick in the card, and the page sends the
+ * picked number to the existing approve endpoint (NC2: a wrong number stops the request).
+ * The card leaves by itself once the request is no longer waiting, wherever it was answered.
+ */
+import { createNotice, withdrawNoticeGroup, onNotificationAnswer, type PublicNotice, type NoticeAnswer } from '../services/notification-service.js';
+import type { PhoneJoinItem } from './runtime.js';
+
+export const JOIN_SOURCE = 'system:computers';
+const key = (deviceId: string) => `join-${deviceId}`;
+
+export async function show(ownerId: string, item: PhoneJoinItem): Promise<PublicNotice> {
+  const label = item.label.slice(0, 64) || 'New computer';
+  return createNotice({
+    userId: ownerId,
+    source: JOIN_SOURCE,
+    kind: 'needs-you',
+    priority: 'security',
+    groupKey: key(item.deviceId),
+    title: item.kind === 'add' ? `${label} wants to join your account` : `${label} joined with your sign-in code`,
+    body: item.kind === 'add' ? 'Allow it only if you are setting it up now.' : 'Keep it only if you added it yourself.',
+    payload: {
+      actions: [
+        { id: 'allow', label: item.kind === 'add' ? 'Allow' : 'Keep', style: 'primary' },
+        { id: 'deny', label: item.kind === 'add' ? 'Don’t allow' : 'Forget', style: 'normal' },
+      ],
+      open: { place: 'computers' },
+      ...(item.expiresAt && !Number.isNaN(Date.parse(item.expiresAt)) ? { expiresAt: item.expiresAt } : {}),
+    },
+    // What the page needs to draw the card in the reader's language and find the request
+    // in Computers › Needs you. A public key and a label only; never a code.
+    meta: { join: { deviceId: item.deviceId, kind: item.kind, label, osFamily: item.osFamily } },
+  }, 'system');
+}
+
+export function withdraw(ownerId: string, deviceId: string): Promise<boolean> {
+  return withdrawNoticeGroup(ownerId, JOIN_SOURCE, key(deviceId));
+}
+
+/** "Don't allow" / "Forget" answered on the card: the same step as the Computers page. */
+export async function onAnswer(notice: PublicNotice, answer: NoticeAnswer): Promise<void> {
+  if (answer.actionId !== 'deny') return;
+  const join = (notice.meta as { join?: { deviceId?: string; kind?: string } } | null)?.join;
+  if (!join?.deviceId) return;
+  const { dproAccountRuntime } = await import('./runtime.js');
+  const { userActor } = await import('../repositories/actor.js');
+  const { q } = await import('../repositories/sql-steps.js');
+  const owner = await q.one<{ user_id: string }>(`SELECT n.user_id FROM notifications n WHERE n.id = ?`, notice.id);
+  if (!owner) return;
+  const actor = userActor({ id: owner.user_id, role: 'owner' });
+  const rt = dproAccountRuntime();
+  if (join.kind === 'joined') await rt.revokeDevice(actor, { deviceId: join.deviceId, confirmed: true });
+  else await rt.denyRequest(actor, { deviceId: join.deviceId, confirmed: true });
+}
+
+onNotificationAnswer(JOIN_SOURCE, onAnswer);

@@ -15,7 +15,14 @@ import {
   updateSchedule,
   deleteSchedule,
   type CreateNotificationInput,
+  NoticeError,
+  noticeFeed,
+  createNotice,
+  answerNotice,
+  updateNotice,
+  toPublicNotice,
 } from '../../services/notification-service.js';
+import { actorOf } from '../../auth/auth-gate.js';
 
 /** The JSON body as a plain object ({} for a missing or non-object body, which used to crash with a 500). */
 function bodyOf<T extends object>(body: unknown): Partial<T> {
@@ -40,6 +47,7 @@ function getUserId(request: any): string | null {
 
 function rowToNotif(r: any) {
   return {
+    ...toPublicNotice(r),
     id: r.id,
     userId: r.user_id,
     title: r.title,
@@ -105,6 +113,69 @@ export async function notificationsRoutes(fastify: FastifyInstance) {
 
     const notif = await notify({ userId, title, body, type, channel, actionUrl, meta, source });
     return reply.status(201).send({ success: true, notification: notif });
+  });
+
+  // ── NOTIFY-01: cards, answers, live feed ───────────────────────────────────
+  const fail = (reply: any, e: unknown) => {
+    if (e instanceof NoticeError) return reply.status(e.code === 'notify_not_found' ? 404 : e.code === 'notify_rate_limited' || e.code === 'notify_too_many_questions' ? 429 : e.code === 'notify_not_open' || e.code === 'notify_not_yours' ? 409 : 400).send({ code: e.code });
+    throw e;
+  };
+
+  // GET /api/notifications/feed?after=<ms>&wait=1 — every card changed after the cursor (long poll ≤ 8 s)
+  fastify.get('/api/notifications/feed', async (request: any, reply) => {
+    const userId = getUserId(request);
+    if (!userId) return reply.status(401).send({ error: 'Unauthorized' });
+    const q = request.query ?? {};
+    const after = Number(q.after ?? 0);
+    const out = await noticeFeed(userId, Number.isFinite(after) && after >= 0 ? after : 0, q.wait === '1' ? 8000 : 0);
+    reply.header('Cache-Control', 'no-store');
+    return reply.send(out);
+  });
+
+  // POST /api/notifications/cards — the owner's own Girru page sends a card (system:* sources allowed for the owner)
+  fastify.post<{ Body: any }>('/api/notifications/cards', async (request, reply) => {
+    const actor = actorOf(request);
+    if (!actor?.userId) return reply.status(401).send({ error: 'Unauthorized' });
+    const b = bodyOf<any>(request.body);
+    const source = typeof b.source === 'string' ? b.source : 'system';
+    if (!/^system(:[a-z][a-z0-9-]{0,40})?$/.test(source) || (actor.role !== 'owner' && source !== 'system')) return reply.status(403).send({ code: 'notify_source' });
+    try {
+      const notice = await createNotice({ userId: actor.userId, title: b.title, body: b.body, source, kind: b.kind, priority: b.priority, payload: b.payload, groupKey: b.groupKey }, 'owner-ui');
+      return reply.status(201).send({ notice });
+    } catch (e) { return fail(reply, e); }
+  });
+
+  // POST /api/notifications/agent — an agent sends a card through MCP (source agent:<id>; no security cards, no approval buttons)
+  fastify.post<{ Body: any }>('/api/notifications/agent', async (request, reply) => {
+    const userId = getUserId(request);
+    if (!userId) return reply.status(401).send({ error: 'Unauthorized' });
+    const b = bodyOf<any>(request.body);
+    const agent = typeof b.agentId === 'string' && /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/.test(b.agentId) ? b.agentId : 'mcp';
+    try {
+      const notice = await createNotice({ userId, title: b.title, body: b.body, source: `agent:${agent}`, kind: b.kind, payload: b.payload, groupKey: b.groupKey }, 'agent');
+      return reply.status(201).send({ notice });
+    } catch (e) { return fail(reply, e); }
+  });
+
+  // POST /api/notifications/:id/answer — the person answers a card ({actionId} | {choiceId} | {text})
+  fastify.post<{ Body: any }>('/api/notifications/:id/answer', async (request: any, reply) => {
+    const userId = getUserId(request);
+    if (!userId) return reply.status(401).send({ error: 'Unauthorized' });
+    try { return reply.send({ notice: await answerNotice(userId, String(request.params.id), request.body, 'owner') }); }
+    catch (e) { return fail(reply, e); }
+  });
+
+  // PATCH /api/notifications/:id — read state (the person) or progress / withdraw (the sender: ?as=agent:<id>)
+  fastify.patch<{ Body: any }>('/api/notifications/:id', async (request: any, reply) => {
+    const userId = getUserId(request);
+    if (!userId) return reply.status(401).send({ error: 'Unauthorized' });
+    const b = bodyOf<any>(request.body);
+    const as = typeof b.as === 'string' ? b.as : null;
+    if (as !== null && !/^agent:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/.test(as)) return reply.status(400).send({ code: 'notify_source' });
+    try {
+      const notice = await updateNotice(userId, String(request.params.id), { read: typeof b.read === 'boolean' ? b.read : undefined, withdraw: b.withdraw === true || undefined, title: b.title, body: b.body, progress: b.progress }, as);
+      return reply.send({ notice });
+    } catch (e) { return fail(reply, e); }
   });
 
   // PATCH /api/notifications/:id/read — mark one as read

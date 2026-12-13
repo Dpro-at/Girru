@@ -102,7 +102,7 @@ type JoinAnswer={result:'brought';from:SyncOrigin|null;restarting:boolean}|{resu
 export function JoinBring({client}:{client:SessionClient}){
  const [step,setStep]=useState<JoinStep|null>(null),[unlock,setUnlock]=useState(false);
  const look=useCallback(async()=>{const r=await client.request({method:'GET',path:'/api/backups/join'});const f=r.status===200?(r.body as {from:JoinFrom|null}).from:null;if(f)setStep(s=>s??{from:f,phase:'bringing'});},[client]);
- useEffect(()=>{void look().catch(()=>{});const on=()=>{void look().catch(()=>{});};window.addEventListener(COMPUTER_JOINED_EVENT,on);return()=>window.removeEventListener(COMPUTER_JOINED_EVENT,on);},[look]);
+ useEffect(()=>{void look().catch(()=>{});const on=()=>{void look().catch(()=>{});};window.addEventListener(COMPUTER_JOINED_EVENT,on);/* A Google join gets no joined event: ask again until the other computer trusts this one. */const t=step?0:window.setInterval(on,5000);return()=>{window.removeEventListener(COMPUTER_JOINED_EVENT,on);window.clearInterval(t);};},[look,!step]);
  const asking=step?.phase==='bringing'||step?.phase==='waiting';
  useEffect(()=>{
   if(!step||!asking)return;
@@ -110,8 +110,12 @@ export function JoinBring({client}:{client:SessionClient}){
   const again=(ms:number)=>{if(!stopped)timer=window.setTimeout(()=>void go(),ms);};
   const go=async()=>{
    let x:JoinAnswer|null=null;
-   try{const r=await client.request({method:'POST',path:'/api/backups/join',body:{deviceId:step.from.deviceId,confirmed:true}});x=r.status===200?r.body as JoinAnswer:{result:'unavailable'};}catch{x={result:'unavailable'};}
+   let refused='';
+   try{const r=await client.request({method:'POST',path:'/api/backups/join',body:{deviceId:step.from.deviceId,confirmed:true}});x=r.status===200?r.body as JoinAnswer:{result:'unavailable'};
+    /* The data came but could not be put in place (a 4xx that is not "the other computer could not be reached"): say why instead of asking again. */
+    const e=r.body as {error?:unknown;code?:unknown}|null;if(r.status>=400&&r.status<500&&typeof e?.code==='string'&&!e.code.startsWith('account_')&&typeof e.error==='string')refused=e.error.slice(0,300);}catch{x={result:'unavailable'};}
    if(stopped)return;
+   if(refused){setStep({from:step.from,phase:'failed',note:refused});return;}
    if(x.result==='brought'){setStep({from:step.from,phase:'restarting',note:x.restarting?'':tr('settings.startGirruAgainToFinish')});return;}
    if(x.result==='none'){setStep(null);return;}
    if(Date.now()>until){setStep({from:step.from,phase:'failed',note:tr('settings.didNotFinishSendingYour', { label: String(step.from.label) })});return;}

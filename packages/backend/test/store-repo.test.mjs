@@ -29,7 +29,8 @@ const item = (id, extra = {}) => ({ id, kind: 'app', source: 'girru', name: id[0
 const REPO = { schema: 1, featured: 'genvr', collections: [{ id: 'new', title: 'New in the store', items: ['notes', '../bad'] }], items: [item('genvr', { category: 'worlds', description: 'GenVR as the repository says it' }), item('notes', { maker: 'Someone' })] };
 let calls = 0;
 // setups.json (SETUPS-01) is answered apart and not counted: these tests are about index.json.
-const github = (body, ok = true, setups = null) => async (url, init) => { if (url.endsWith('/setups.json')) return { ok: !!setups, status: setups ? 200 : 404, text: async () => JSON.stringify(setups) }; calls++; assert.equal(url, STORE_INDEX_URL); assert.ok(init.signal); return { ok, status: ok ? 200 : 500, text: async () => JSON.stringify(body) }; };
+// index.sig.json (QSL-01 Q2) is answered 404: these tests are not about signatures (see qsl-store-signature.test.mjs).
+const github = (body, ok = true, setups = null) => async (url, init) => { if (url.endsWith('/index.sig.json')) return { ok: false, status: 404, text: async () => '' }; if (url.endsWith('/setups.json')) return { ok: !!setups, status: setups ? 200 : 404, text: async () => JSON.stringify(setups) }; calls++; assert.equal(url, STORE_INDEX_URL); assert.ok(init.signal); return { ok, status: ok ? 200 : 500, text: async () => JSON.stringify(body) }; };
 const down = async () => { calls++; throw new Error('offline'); };
 
 test('the repository index becomes Girru catalogue items: girru: ids, pricing ignored, bad ids refused', () => {
@@ -118,4 +119,25 @@ test('setups come from setups.json, never from index.json; a missing or broken f
   r = await readStoreRepo({ now: t, fresh: true, fetch: github(REPO) });
   assert.equal(r.index.items.some((x) => x.kind === 'setup'), false, 'no setups.json (404): no setups');
   assert.equal(r.index.items.length, REPO.items.length);
+});
+
+// STORE-SIGN-01: a refused refresh says why in the log (reason code or a short error), once per
+// reason within ten minutes, and keeps the saved copy.
+test('a refused refresh logs its reason once, then again only after ten minutes', async () => {
+  const { storeRefusalReason } = await import(join(backendDir, 'src/services/store-repo.ts'));
+  const { StoreSignatureError } = await import(join(backendDir, 'src/security/qsl/store-signature.ts'));
+  assert.equal(storeRefusalReason(new StoreSignatureError('revoked_key')), 'signature revoked_key');
+  assert.equal(storeRefusalReason(new Error('status 503')), 'status 503');
+  assert.equal(storeRefusalReason(new Error('x'.repeat(500))).length, 160);
+  const lines = []; console.warn = (m) => lines.push(String(m));
+  try {
+    const t0 = new Date('2026-11-02T10:00:00Z');
+    const failing = async () => { throw new Error('offline'); };
+    await readStoreRepo({ now: t0, fetch: failing, fresh: true });
+    await readStoreRepo({ now: new Date(t0.getTime() + 60_000), fetch: failing, fresh: true });
+    assert.equal(lines.length, 1, 'the same reason is not repeated within ten minutes');
+    assert.match(lines[0], /\[Store\] index refresh refused \(offline\); keeping the copy from /);
+    await readStoreRepo({ now: new Date(t0.getTime() + 11 * 60_000), fetch: failing, fresh: true });
+    assert.equal(lines.length, 2, 'said again after ten minutes');
+  } finally { console.warn = quiet; }
 });

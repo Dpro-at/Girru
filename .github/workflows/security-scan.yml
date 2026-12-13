@@ -77,7 +77,7 @@ jobs:
             '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb' \
             "$scanner_dir/gitleaks.tar.gz" | sha256sum --check --strict
           tar -xzf "$scanner_dir/gitleaks.tar.gz" -C "$scanner_dir" gitleaks
-          "$scanner_dir/gitleaks" git --redact=100 --no-banner --log-opts="--all" .
+          "$scanner_dir/gitleaks" git --redact=100 --verbose --no-banner --log-opts="--all" .
 
   code-security:
     name: CodeQL current source

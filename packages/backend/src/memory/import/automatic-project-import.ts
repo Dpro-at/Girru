@@ -7,7 +7,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {dataPath} from '../../config/data-root.js';
 import {q} from '../../repositories/sql-steps.js';
 import {scanProjectDocuments} from './project-documents.js';
-import {getJob,importedSessions,latestImportJob,startImport,type ExtractFn} from './local-import.js';
+import {getJob,importedSessions,latestImportJob,resumeImport,startImport,type ExtractFn} from './local-import.js';
 export type AutomaticImportSettings={enabled:boolean;intervalMinutes:15|30|60;nextRun:number;lastRun:number|null;status:'idle'|'scanning'|'importing'|'review'|'error';lastImported:number;lastProposed:number;notice:string};
 type Saved=AutomaticImportSettings&{userId:string;configured?:boolean;cursor?:string;pending?:string[];scanningComplete?:boolean;memoryHomes?:string[]};
 const folder=()=>dataPath('automatic-project-import');
@@ -55,6 +55,10 @@ async function run(user:string,opts:Options){
   const previous=await latestImportJob(user);
   // An unfinished note import (usually: the local model is missing) holds back only the model step. The search still runs,
   // so new projects, memory files and their homes keep showing up; the new notes wait in `pending` with the old ones.
+  // An automatic import that stopped on a model error is resumed on the next due run (MEM-COLLECT-01): it used to wait
+  // for a person forever, so one evening without the local model held every new project note back for days.
+  if(previous&&previous.automatic&&previous.status==='error'&&previous.done<previous.total&&await allowed())
+   await resumeImport(user,previous.id,{extract:opts.extract,home:opts.home,automatic:true}).catch(()=>undefined);
   const notesWaiting=!!(previous&&previous.done<previous.total);
   const saved=await read(user),known=await importedSessions(user),ids=new Set<string>((saved.pending??[]).filter(id=>!known.has(id)));let cursor=saved.cursor;
   // Every note seen so far comes back on each page: a turned-down note (someone else's repository) is checked once per run.

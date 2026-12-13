@@ -233,6 +233,98 @@ test('in Auto the card is created at once: linked to the chat, in "To do", with 
   assert.equal((await call('cb-owner', 'GET', `/api/boards/${board.id}`)).json().cards.length, before + 1);
 });
 
+// M44 live finding: a new project with a folder writes its memory files and task file at once; its card is in tasks.md.
+test('a new project writes AGENTS.md, CLAUDE.md, GEMINI.md and .girru/tasks.md; its card is T-1 there', async () => {
+  const { mkdirSync: mk } = await import('node:fs');
+  const folder = join(dir, 'm44-site'); mk(folder, { recursive: true });
+  const pr = await call('cb-owner', 'POST', '/api/chat/projects', { name: 'M44 site', folder });
+  assert.ok([200, 201].includes(pr.statusCode), pr.body);
+  const projectId = (pr.json().project ?? pr.json()).id;
+  const c = (await call('cb-owner', 'POST', '/api/chat/conversations', { title: 'M44 card', projectId })).json().conversation;
+  script.push(
+    [{ message: { content: '', tool_calls: [{ function: { name: 'board_suggest_card', arguments: { title: 'Bakery site', description: 'Three pages' } } }] } }, { done: true }],
+    [{ message: { content: 'Card made.' } }, { done: true }],
+  );
+  const runId = `run-${randomBytes(6).toString('hex')}`;
+  assert.equal((await call('cb-owner', 'POST', `/api/chat/conversations/${c.id}/runs`, { runId, message: 'Put the bakery site on the board' })).statusCode, 202);
+  await ended(runId);
+  const callPart = (await call('cb-owner', 'GET', `/api/chat/conversations/${c.id}/messages`)).json().messages.at(-1).parts.find((p) => p.kind === 'tools').calls[0];
+  assert.ok(!callPart.isError, callPart.output);
+  assert.match(callPart.output, /Its task is T-1 in the project's \.girru\/tasks\.md\./);
+  const { readFileSync: rd, existsSync: ex } = await import('node:fs');
+  for (const f of ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.girru/tasks.md']) assert.ok(ex(join(folder, f)), f);
+  assert.match(rd(join(folder, 'CLAUDE.md'), 'utf8'), /@AGENTS\.md/);
+  assert.match(rd(join(folder, '.girru/tasks.md'), 'utf8'), /## T-1 · Bakery site/);
+});
+
+test('a project the owner turned off stays off: a later chat writes nothing, the card says it is not in tasks.md', async () => {
+  const { mkdirSync: mk, existsSync: ex } = await import('node:fs');
+  const folder = join(dir, 'm44-off'); mk(folder, { recursive: true });
+  const projectId = ((await call('cb-owner', 'POST', '/api/chat/projects', { name: 'M44 off', folder })).json().project).id;
+  const { patchFolder } = await import(join(backendDir, 'src/memory/bridge/store.ts'));
+  const { q } = await import(join(backendDir, 'src/repositories/sql-steps.ts'));
+  await patchFolder('cb-owner', projectId, { filesEnabled: false });
+  await q.run('UPDATE agent_rule_files SET tasks = 0 WHERE project_id = ?', projectId);
+  const { rmSync } = await import('node:fs');
+  for (const f of ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.girru']) rmSync(join(folder, f), { recursive: true, force: true });
+  const c = (await call('cb-owner', 'POST', '/api/chat/conversations', { title: 'M44 off card', projectId })).json().conversation;
+  script.push(
+    [{ message: { content: '', tool_calls: [{ function: { name: 'board_suggest_card', arguments: { title: 'Off site' } } }] } }, { done: true }],
+    [{ message: { content: 'Card made.' } }, { done: true }],
+  );
+  const runId = `run-${randomBytes(6).toString('hex')}`;
+  assert.equal((await call('cb-owner', 'POST', `/api/chat/conversations/${c.id}/runs`, { runId, message: 'Put it on the board' })).statusCode, 202);
+  await ended(runId);
+  const callPart = (await call('cb-owner', 'GET', `/api/chat/conversations/${c.id}/messages`)).json().messages.at(-1).parts.find((p) => p.kind === 'tools').calls[0];
+  assert.match(callPart.output, /NOT in the project's \.girru\/tasks\.md: the task file is off/);
+  assert.ok(!ex(join(folder, 'AGENTS.md')) && !ex(join(folder, '.girru/tasks.md')), 'nothing written');
+});
+
+// M44 live finding: the lead agent runs a card itself (like the owner's Run button), with the agent it names.
+test('board_card_run: in the owner\'s Auto chat the agent runs a card with the named agent; outside it is refused', async () => {
+  const { boardCardRunTool } = await import(join(backendDir, 'src/tools/board/board-suggest.ts'));
+  const c = (await call('cb-owner', 'POST', '/api/chat/conversations', { title: 'Run a card' })).json().conversation;
+  const card = (await call('cb-owner', 'POST', `/api/chat/conversations/${c.id}/cards`, { boardId: board.id, title: 'Bakery pages', agents: ['cb-coder'] })).json();
+  const cardId = (card.card ?? card).id;
+  assert.ok(cardId, JSON.stringify(card));
+  const refused = await boardCardRunTool.execute({ card_id: cardId }, { userId: 'cb-owner', sessionId: c.id });
+  assert.match(refused.error, /only in the owner's own chat in Auto/);
+  script.push(
+    [{ message: { content: '', tool_calls: [{ function: { name: 'board_card_run', arguments: { card_id: cardId, agent: 'Writer' } } }] } }, { done: true }],
+    [{ message: { content: 'The card is running.' } }, { done: true }],
+    [{ message: { content: 'Pages written.' } }, { done: true }],
+    [{ message: { content: 'Done.' } }, { done: true }],
+  );
+  const runId = `run-${randomBytes(6).toString('hex')}`;
+  assert.equal((await call('cb-owner', 'POST', `/api/chat/conversations/${c.id}/runs`, { runId, message: 'Run the bakery card with Writer' })).statusCode, 202);
+  await ended(runId);
+  const callPart = (await call('cb-owner', 'GET', `/api/chat/conversations/${c.id}/messages`)).json().messages.at(-1).parts.find((p) => p.kind === 'tools').calls[0];
+  assert.equal(callPart.name, 'board_card_run');
+  assert.ok(!callPart.isError, callPart.output);
+  assert.match(callPart.output, new RegExp(`Card ${cardId} is running with Writer`));
+  // The card works in its own chat with Writer; wait until it (and the chat it wakes) are done.
+  const cardChat = (await call('cb-owner', 'GET', `/api/chat/conversations/${c.id}/cards`)).json().cards.find((x) => x.id === cardId);
+  assert.ok(cardChat, 'card linked to the chat');
+  let found = false;
+  for (let i = 0; i < 200; i++) {
+    const { q } = await import(join(backendDir, 'src/repositories/sql-steps.ts'));
+    const rows = await q.all("SELECT s.id, s.agent_id FROM chat_sessions s JOIN board_card_chats h ON h.conversation_id = s.id WHERE h.card_id = ?", cardId);
+    const busy = rows.some((r) => chatRuns.activeFor(r.id)) || chatRuns.activeFor(c.id);
+    if (rows.length && !busy) { assert.equal(rows[0].agent_id, 'cb-writer', 'Writer does the card'); found = true; break; }
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  assert.ok(found, 'the card ran in its own chat');
+  // A card's own chat cannot start further cards.
+  const { runCardFromChat } = await import(join(backendDir, 'src/api/routes/chat-conversations.ts'));
+  const { q: qq } = await import(join(backendDir, 'src/repositories/sql-steps.ts'));
+  const cardConv = (await qq.one('SELECT conversation_id FROM board_card_chats WHERE card_id = ?', cardId)).conversation_id;
+  assert.deepEqual(await runCardFromChat('cb-owner', cardConv, cardId), { ok: false, reason: 'a card run cannot start another card' });
+  while (chatRuns.activeFor(c.id)) await new Promise((r) => setTimeout(r, 25));
+  script.length = 0;
+  const again = await boardCardRunTool.execute({ card_id: 'no-such-card' }, { userId: 'cb-owner', sessionId: c.id });
+  assert.ok(again.error);
+});
+
 test('in Auto the same card limits apply: a refused card is reported, nothing is created', async () => {
   const c = (await call('cb-owner', 'POST', '/api/chat/conversations', { title: 'Auto limit' })).json().conversation;
   const { MAX_CHAT_CARDS } = await import(join(backendDir, 'src/services/chat-board.ts'));

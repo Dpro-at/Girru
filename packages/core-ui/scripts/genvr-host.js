@@ -1,6 +1,8 @@
 let mountStudio;
 const channel=location.hash.slice(1),pending=new Map();let studio,sequence=0;
 const send=value=>parent.postMessage({type:'dpro-genvr',channel,...value},location.origin);
+// A question the owner answers in Girru (the avatar window): no time limit.
+function ask(operation,value){const id=String(++sequence);return new Promise((resolve,reject)=>{pending.set(id,{resolve,reject,timer:0});send({id,operation,value});});}
 function request(operation,value){const id=String(++sequence);return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{pending.delete(id);reject(Error('Studio storage did not respond. Keep this project open and retry saving.'));},30000);pending.set(id,{resolve,reject,timer});send({id,operation,value});});}
 window.addEventListener('message',async event=>{
  if(event.source!==parent||event.origin!==location.origin||event.data?.type!=='dpro-genvr'||event.data.channel!==channel)return;
@@ -18,7 +20,7 @@ window.addEventListener('message',async event=>{
    studio=mountStudio(document.getElementById('studio'),{filmExample:typeof projectId==='string'||data.lab===true?false:'/film-examples/island-languages.genvrfilm',forceWebGL:true,
     // Girru keeps the place list: My projects (after saving) goes back to it; Motion lab opens the lab itself.
     onHome:()=>send({operation:'home'}),desktopLayout:true,...(typeof data.placeItem==='string'&&/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(data.placeItem)&&typeof projectId==='string'?{placeItem:data.placeItem}:{}),...(data.lab===true&&typeof projectId!=='string'?{openLab:true}:{}),initialProjectId:projectId,...host,...(data.chat===true?hostChat():{}),agents:id=>request('agents',id),catalog:{list:()=>request('catalog-list'),asset:id=>request('catalog-asset',id)},storage:{list:()=>request('list'),read:id=>request('read',id),write:project=>request('write',project)}});
-   send({operation:'mounted'});
+   send({operation:'mounted',...(data.chat===true&&studio?.chatBeside===true?{chatBeside:true}:{})});
   }catch{send({operation:'unavailable'});}
  }
  if(data.operation==='notify'&&studio&&data.notification&&typeof data.notification==='object'){
@@ -60,7 +62,8 @@ function hostChat(){
  return {
   onContext:context=>{if(!context||typeof context!=='object'||typeof context.projectId!=='string'||typeof context.name!=='string')return;send({operation:'context',context:{projectId:context.projectId.slice(0,100),name:context.name.slice(0,200),tab:PLACE_TABS.includes(context.tab)?context.tab:'build',look:String(context.look??'').slice(0,40),kind:String(context.kind??'').slice(0,40)}});},
   // GV1e: the Studio chat is the place's Girru chat: Open in Chat goes to Girru Chat; earlier lines come with chat-info.
-  chat:{chooseAnswerer:()=>send({operation:'choose-answerer'}),openChat:()=>send({operation:'open-chat'}),send:sendToGirru,...(window.parent&&canOpenFolder()?{openFolder:()=>send({operation:'open-folder'})}:{})},
+  // Girru's own chat window sits beside the Studio (Mohamed, 2026-12-11); a Studio without it keeps its Assistant panel.
+  chat:{beside:true,chooseAnswerer:()=>send({operation:'choose-answerer'}),openChat:()=>send({operation:'open-chat'}),send:sendToGirru,...(window.parent&&canOpenFolder()?{openFolder:()=>send({operation:'open-folder'})}:{})},
  };
 }
 
@@ -105,8 +108,25 @@ async function studioHost(ticket){
  const call=async(route,body,raw)=>{const r=await fetch('/studio-library/'+route,{method:'POST',headers:{Authorization:'Bearer '+token,'X-Studio-Library':ticket,'Content-Type':'application/json'},body:JSON.stringify(body??{})});if(!r.ok){let m='Library request failed.';try{m=(await r.json()).error||m;}catch{}throw Error(m);}return raw?r.arrayBuffer():r.json();};
  const options={liveBridge:{url:location.origin,token}};
  if(!ticket)return options;
+ // A16: for the owner the Avatar Voice tab is a picker of Girru's voice library; making and copying voices stay in Settings › Voice.
+ options.voiceSettings=()=>send({operation:'open-voice-settings'});
  const listeners=new Set(),changed=()=>{for(const l of listeners)try{l();}catch{}};
  options.userLibrary={scope:'dpro-owner',storage:{
+  // AV19: one avatar library with Girru Settings › Avatar: Forget with Undo, 2D face cards, Settings uploads converted once.
+  source:'In your Girru avatar library',
+  restore:async id=>{await call('restore',{id});changed();},
+  faces:async()=>(await call('faces')).faces,
+  waiting:async()=>(await call('waiting')).waiting,
+  waitingFile:avatar=>call('waiting-file',{avatar},true),
+  // My character › Change opens Girru's avatar window; a picked library avatar becomes its GenVR character id
+  // (a 3D file GenVR has not converted yet comes back as the avatar id; the Studio converts it once).
+  choose:async({target,name})=>{const picked=await ask('choose-avatar',{target,name});if(typeof picked!=='string')return null;if(/^builtin:[a-z][a-z-]{0,39}$/.test(picked))return picked;if(!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(picked))return null;
+   const own=id=>{const m=/^user\.(?:mixamo|file)\.([a-f0-9]{64})\.character$/.exec(id);return m?'own-'+m[1].slice(0,10):null;};
+   const hit=(await call('list')).assets.find(a=>a.kind==='character'&&(a.avatar===picked||own(a.id)===picked));return hit?hit.id:picked;},
+  // AV19: Save in the avatar editor writes the library item; Undo brings the previous version back.
+  recipes:async()=>(await call('recipes')).recipes,
+  saveRecipe:async entry=>{const r=await call('save-recipe',entry);changed();return r;},
+  undoRecipe:async avatar=>{const r=await call('undo-recipe',{avatar});changed();return r;},
   list:async()=>(await call('list')).assets,
   get:async id=>{const all=(await call('list')).assets;const metadata=all.find(a=>a.id===id);if(!metadata)return null;return {metadata,data:await call('get',{id},true)};},
   put:async asset=>{const meta=btoa(unescape(encodeURIComponent(JSON.stringify(asset.metadata)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');const r=await fetch('/studio-library/put',{method:'POST',headers:{Authorization:'Bearer '+token,'X-Studio-Library':ticket,'Content-Type':'application/octet-stream','X-Library-Metadata':meta},body:asset.data});if(!r.ok){let m='Saving the library item failed.';try{m=(await r.json()).error||m;}catch{}throw Error(m);}changed();},

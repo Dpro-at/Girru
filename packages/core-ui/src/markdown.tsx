@@ -121,13 +121,17 @@ function listItem(t: string, j: number) {
 export const CODE_FOLD_LINES = 14;
 
 /** A ```spec block drawn as a rich view; one that does not parse stays visible as code. */
-function SpecBlock({ text }: { text: string }) { return parseSpec(text) ? <SpecView text={text}/> : <CodeBlock lang="spec" text={text}/>; }
+function SpecBlock({ text }: { text: string }) {
+  // CHAT-TIDY-01: the chat lends the parts what only it can do, like playing an audio file from its folder.
+  const { renderAudio, renderGif } = useContext(MarkdownActionsContext);
+  return parseSpec(text) ? <SpecView text={text} host={renderAudio || renderGif ? { renderAudio, renderGif } : undefined}/> : <CodeBlock lang="spec" text={text}/>;
+}
 
 /**
  * CHAT-CONTENT-01: what a reply's code can do in this place (the chat gives it; elsewhere nothing extra shows):
  * open a named file beside the chat or in Code, and run a terminal command (the owner's own Terminal).
  */
-export type MarkdownActions = { openFile?: (path: string) => void; openInCode?: (path: string) => void; runCommand?: (command: string) => void; commandRun?: (command: string, start?: boolean) => CommandRun | null; folderName?: string };
+export type MarkdownActions = { openFile?: (path: string) => void; openInCode?: (path: string) => void; runCommand?: (command: string) => void; commandRun?: (command: string, start?: boolean) => CommandRun | null; folderName?: string; renderAudio?: (file: string, title: string) => ReactNode; renderGif?: (id: string, title: string) => ReactNode };
 export const MarkdownActionsContext = createContext<MarkdownActions>({});
 const LANG_NAMES: Record<string, string> = { ts: 'TypeScript', tsx: 'TypeScript', typescript: 'TypeScript', js: 'JavaScript', jsx: 'JavaScript', mjs: 'JavaScript', cjs: 'JavaScript', javascript: 'JavaScript', py: 'Python', python: 'Python', rb: 'Ruby', go: 'Go', rs: 'Rust', rust: 'Rust', java: 'Java', php: 'PHP', css: 'CSS', scss: 'SCSS', html: 'HTML', json: 'JSON', yaml: 'YAML', yml: 'YAML', toml: 'TOML', sql: 'SQL', md: 'Markdown', markdown: 'Markdown', swift: 'Swift', kt: 'Kotlin', c: 'C', cpp: 'C++', cs: 'C#', xml: 'XML', diff: 'Diff' };
 export const langName = (lang: string) => LANG_NAMES[lang.toLowerCase()] ?? (lang || 'code');
@@ -146,6 +150,16 @@ export function terminalLine(command: string): string | null {
   if (one.includes('\n')) return null;
   const safe = one.replace(/[\x00-\x1f\x7f-\x9f]/g, '').trim();
   return safe || null;
+}
+
+/**
+ * CHAT-TIDY-01 D4: true when a reply's command may run with one press — one short line, fully visible, exactly what
+ * the block shows (no output lines filtered away), and no shell operators that chain, redirect or substitute.
+ */
+export function plainCommand(text: string, command: string): boolean {
+  const shown = text.replace(/\r\n?/g, '\n').trim().replace(/^\s*[$>]\s/, '');
+  return !!command && command === shown && !command.includes('\n') && command.length <= 80
+    && !/[;&|$`<>()\\{}*?!~]/.test(command) && !/\s{2,}/.test(command) && !HIDDEN_COMMAND_CHARS.test(command);
 }
 
 /** Control and format characters (zero-width, text-direction, tags), separators and invisible fillers; tab and newline allowed. A command with them is copy-only. */
@@ -169,9 +183,11 @@ export function TerminalBlock({ text, open = false }: { text: string; open?: boo
   const start = () => { setReview(false); setStarted(commandRun?.(command, true) ?? null); };
   const copy = () => { if (!navigator.clipboard) return; void navigator.clipboard.writeText(command).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => undefined); };
   // One main action, always in the same place: Run, then Stop while it runs, then Run again.
+  // CHAT-TIDY-01 D4 (Mohamed 2026-12-13): one press runs a short, plain one-line command that is shown whole right
+  // above; anything else (several lines, shell operators, long, or text hidden by the prompt filter) still asks first.
   const main = !canRun || review ? null
     : busy ? <button type="button" className="md-code-btn md-stop" disabled={s?.phase !== 'open'} title={tr('chat.stopThisCommand')} onClick={() => void run?.terminal.stop()}><UiIcon name="stop" size={11}/>{tr('chat.stop2')}</button>
-    : <button type="button" className="md-code-btn md-run" aria-expanded={review} title={run ? tr('chat.runThisCommandAgain') : tr('chat.runThisCommand')} onClick={() => { if (commandRun) setReview(true); else runCommand?.(command); }}><UiIcon name={run ? 'refresh' : 'play'} size={11}/>{run ? tr('chat.runAgain') : tr('chat.run')}</button>;
+    : <button type="button" className="md-code-btn md-run" aria-expanded={review} title={run ? tr('chat.runThisCommandAgain') : tr('chat.runThisCommand')} onClick={() => { if (commandRun) { if (plainCommand(text, command)) start(); else setReview(true); } else runCommand?.(command); }}><UiIcon name={run ? 'refresh' : 'play'} size={11}/>{run ? tr('chat.runAgain') : tr('chat.run')}</button>;
   return <div className="md-codeblock md-terminal" data-streaming={open || undefined}>
     <div className="md-code-head">
       <span className="md-code-lang">{tr('chat.terminal')}{folderName ? tr('chat.in', { folderName: String(folderName) }) : ''}</span>

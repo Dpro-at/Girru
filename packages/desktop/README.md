@@ -114,7 +114,14 @@ The installed app looks for a new published Girru release once a day and never
 updates by itself. When one is ready, an **Update** button appears in the top bar.
 Pressing it asks once, then Girru downloads the release file for this computer from
 the official Girru releases on GitHub, checks it against the release's
-`SHA256SUMS-<platform>.txt`, and makes a backup of your data first.
+`SHA256SUMS-<platform>.txt`, and makes a backup of your data first. Once the
+owner's update key is pinned in `src/update-signature.cjs`, that sums file must
+also match `SHA256SUMS.sig.json`, a statement signed with the update key (Ed25519
+and ML-DSA-65, NIST FIPS 204, both must verify) for exactly this version; a
+missing or changed signature, another version or an older statement than one
+this computer already took is refused. The update key is not the Store key, is
+kept offline by the owner and is used with
+`packages/backend/scripts/update-signing.ts`; CI never signs.
 
 - **macOS:** the new Girru.app replaces the running one and Girru starts again.
 - **Windows:** Girru closes, the installer runs silently into the same folder and

@@ -170,4 +170,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION=$(node -p "require('./packages/desktop/package.json').version")
-          gh release create "v$VERSION" release-assets/* --draft --target "$GITHUB_SHA" --title "Girru $VERSION" --notes "Current Electron desktop application with background imports and existing workspace reuse. macOS builds are signed with Developer ID and notarized by Apple; Windows builds are unsigned. Verify the platform SHA256 manifest before installation."
+          gh release create "v$VERSION" release-assets/* --draft --target "$GITHUB_SHA" --title "Girru $VERSION" --notes "Current Electron desktop application with background imports and existing workspace reuse. macOS builds are signed with Developer ID and notarized by Apple; Windows builds are unsigned. Verify the platform SHA256 manifest before installation. The SHA256SUMS files are signed by the update key (SHA256SUMS.sig.json, Ed25519 + ML-DSA-65); the app installs an update only when that signature checks."
+      - name: Owner signs the update sums before publishing
+        # CI never holds the update signing key. The owner signs on their own computer:
+        #   gh release download "v$VERSION" -p 'SHA256SUMS-*.txt' -D sums
+        #   (cd packages/backend && npx tsx scripts/update-signing.ts sign <update-keyId> ../../sums "$VERSION")
+        #   gh release upload "v$VERSION" sums/SHA256SUMS.sig.json
+        # and only then publishes the draft. Apps with an update key pinned refuse a release without it.
+        run: |
+          VERSION=$(node -p "require('./packages/desktop/package.json').version")
+          {
+            echo "### Before publishing v$VERSION"
+            echo "Sign the sums files on the owner's computer (scripts/update-signing.ts sign) and upload SHA256SUMS.sig.json to this draft."
+          } >> "$GITHUB_STEP_SUMMARY"

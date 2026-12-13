@@ -149,7 +149,8 @@ export function decryptAES256GCM(
   const ciphertext = Buffer.from(encrypted.ciphertext, 'base64');
   const authTag = Buffer.from(encrypted.authTag, 'base64');
 
-  const decipher = createDecipheriv('aes-256-gcm', key, iv);
+  // A fixed tag length: without it Node also accepts a cut tag (down to 4 bytes).
+  const decipher = createDecipheriv('aes-256-gcm', key, iv, { authTagLength: AUTH_TAG_SIZE });
   if (additionalData) decipher.setAAD(additionalData);
   decipher.setAuthTag(authTag);
 
@@ -157,33 +158,11 @@ export function decryptAES256GCM(
 }
 
 /**
- * Encrypt data using AES-256-CBC
+ * Decrypt data using AES-256-CBC: read-only, for any record written by an
+ * older version. CBC has no authentication, so nothing new is ever encrypted
+ * with it (QSL-01 Q0); it is not exported from this module.
  */
-export function encryptAES256CBC(
-  plaintext: Buffer | string,
-  key: Buffer,
-  keyId: string
-): EncryptedData {
-  const iv = generateIV('aes-256-cbc');
-  const cipher = createCipheriv('aes-256-cbc', key, iv);
-
-  const plaintextBuffer = Buffer.isBuffer(plaintext) ? plaintext : Buffer.from(plaintext, 'utf8');
-  const ciphertext = Buffer.concat([cipher.update(plaintextBuffer), cipher.final()]);
-
-  return {
-    algorithm: 'aes-256-cbc',
-    iv: iv.toString('base64'),
-    ciphertext: ciphertext.toString('base64'),
-    keyId,
-    version: ENCRYPTION_VERSION,
-    encryptedAt: new Date().toISOString(),
-  };
-}
-
-/**
- * Decrypt data using AES-256-CBC
- */
-export function decryptAES256CBC(
+function decryptLegacyAES256CBC(
   encrypted: EncryptedData,
   key: Buffer
 ): Buffer {
@@ -206,10 +185,9 @@ export function encrypt(
   switch (algorithm) {
     case 'aes-256-gcm':
       return encryptAES256GCM(plaintext, key, keyId);
-    case 'aes-256-cbc':
-      return encryptAES256CBC(plaintext, key, keyId);
     default:
-      throw new Error(`Unsupported algorithm: ${algorithm}`);
+      // Only authenticated encryption is written (CBC is read-only legacy).
+      throw new Error(`Unsupported algorithm for new data: ${algorithm}`);
   }
 }
 
@@ -224,7 +202,7 @@ export function decrypt(
     case 'aes-256-gcm':
       return decryptAES256GCM(encrypted, key);
     case 'aes-256-cbc':
-      return decryptAES256CBC(encrypted, key);
+      return decryptLegacyAES256CBC(encrypted, key);
     default:
       throw new Error(`Unsupported algorithm: ${encrypted.algorithm}`);
   }

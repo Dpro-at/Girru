@@ -20,7 +20,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import os from 'os';
 import { getDatabase } from '../db/index.js';
-import { getEncryptionService } from './encryption.js';
+import { credentialPlace, getEncryptionService } from './encryption.js';
 import type { Credential, ICredentialStorage } from './types.js';
 import { sqliteRunner, type SqlRunner } from '../repositories/sql-runner.js';
 import { pgRunner } from '../repositories/pg/sql-runner.js';
@@ -327,7 +327,8 @@ ${CREDENTIALS_INDEXES_SQL}`);
     return await this.encryption.decrypt(
       credential.encryptedValue,
       credential.iv,
-      credential.authTag
+      credential.authTag,
+      credentialPlace(credential.id)
     );
   }
 

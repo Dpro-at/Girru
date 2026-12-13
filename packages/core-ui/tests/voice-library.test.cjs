@@ -62,3 +62,22 @@ test('Clone a voice takes recordings from a phone or computer, converted here an
  // 30 s of mono 16-bit at 24 kHz stays inside the library's sample limit once base64-encoded.
  assert.ok(Math.ceil((44+24000*30*2)/3)*4<=4194304);
 });
+test('A16d: GenVR Studio also gets the installed engines\' own voices, speaks them through the engine and keeps their avatar choice',async t=>{
+ const directory=await fs.mkdtemp(path.join(os.tmpdir(),'girru-genvr-voices-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));
+ await fs.writeFile(path.join(directory,'library.json'),JSON.stringify({voices:[{id,name:'Mine',language:'ar',model:'chatterbox-multilingual-v3',authorization:'synthetic-design'}],assignments:{}}));
+ const started=[];const preset={id:'supertonic-m1',name:'Supertonic · M1',language:'ar',model:'supertonic-3',authorization:'built-in'};
+ const portableService={models:async()=>[{id:'supertonic-3',installed:true},{id:'kitten-nano',installed:false}],presets:m=>m==='supertonic-3'?[preset]:[{id:'kitten-x',model:'kitten-nano',authorization:'built-in'}],
+  start:async(owner,input)=>{started.push({owner,...input});return {id:'job-1',status:'running'};},job:()=>({id:'job-1',status:'done',result:{duration:1.5}}),audio:()=>({mime:'audio/wav',data:'UklGRg=='}),has:()=>false,owns:()=>false,isBusy:()=>false,close(){}};
+ const host=createVoiceLibrary({packageRoot:path.resolve(__dirname,'..'),portableService,env:{DPRO_GENVR_VOICES:directory,DPRO_VOICE_PYTHON:path.join(directory,'none')}});t.after(()=>host.close());
+ const played=[];const studio=await host.shared(async(clip,session,project)=>{played.push({clip,session,project});return {played:true};});
+ const list=await studio.call({action:'voices'});
+ assert.deepEqual(list.voices.map(v=>v.id),[id,'supertonic-m1'],'installed engines only, saved voices first');
+ assert.deepEqual(await studio.call({action:'assign',voiceId:'supertonic-m1',target:'hero',projectId:'space-1'}),{target:'hero',voiceId:'supertonic-m1'});
+ assert.equal((await studio.call({action:'voices'})).assignments['space-1:hero'],'supertonic-m1','the choice survives a reload');
+ const job=await studio.call({action:'speak',voiceId:'supertonic-m1',target:'hero',projectId:'space-1',text:'Hello',language:'en'});
+ assert.deepEqual(job,{id:'job-1',status:'running'});assert.equal(started[0].model,'supertonic-3');assert.equal(started[0].voiceId,'supertonic-m1');assert.equal(started[0].text,'Hello');
+ assert.equal((await studio.call({action:'job',jobId:'job-1'})).status,'done');await studio.call({action:'job',jobId:'job-1'});
+ assert.equal(played.length,1,'the clip plays once');assert.equal(played[0].clip.target,'hero');assert.equal(played[0].project,'space-1');
+ await studio.call({action:'assign',voiceId:id,target:'hero',projectId:'space-1'});
+ assert.equal((await studio.call({action:'voices'})).assignments['space-1:hero'],id,'a saved voice replaces the engine voice');
+});

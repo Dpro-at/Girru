@@ -101,10 +101,11 @@ export function Sheet({ title, onClose, children, actions, wide }: { title: stri
 }
 
 /** The quiet notice at the bottom of the window; fades after a few seconds. */
-export function Notice({ toast, onUndo, onShow, onDone }: { toast: { id: number; text: string; undo: boolean; show?: unknown } | null; onUndo: () => void; onShow?: () => void; onDone: (id: number) => void }) {
+export function Notice({ toast, onUndo, onShow, onAgain, onDone }: { toast: { id: number; text: string; undo: boolean; show?: unknown; again?: unknown } | null; onUndo: () => void; onShow?: () => void; /** AV20: "Try again" (a random pick). */ onAgain?: () => void; onDone: (id: number) => void }) {
   useEffect(() => { if (!toast) return; const t = setTimeout(() => onDone(toast.id), toast.undo ? 8000 : 4000); return () => clearTimeout(t); }, [toast?.id]);
   if (!toast) return null;
   return <div className="dk-notice" role="status"><span dir="auto">{toast.text}</span>
+    {toast.again !== undefined && onAgain && <button type="button" className="link-button" onClick={onAgain}>{tr('shell.tryAgain')}</button>}
     {toast.undo && <button type="button" className="link-button" onClick={onUndo}>{tr('shell.undo')}</button>}
     {toast.show !== undefined && onShow && <button type="button" className="link-button" onClick={onShow}>{tr('shell.show')}</button>}
   </div>;

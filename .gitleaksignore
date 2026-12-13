@@ -135,3 +135,14 @@ a742e03d1b98d34889a50b6c32f2d469141351cf:packages/backend/test/backup-destinatio
 4f89858be976772a0d390e7dfbff5a628f3ef4e2:packages/core-ui/tests/company-kind-signup.test.cjs:generic-api-key:17
 # Public HuggingFace commit pinning the multilingual voice tokenizer (mlx-community/S3TokenizerV2), not a credential.
 80dea8fe8c3b430fd838bb5572437dde2338b923:packages/core-ui/tests/voice-tokenizer-pin.test.cjs:generic-api-key:9
+# Vault route tests: a made-up AI key (sk-route-test-…) stored and read back on a throwaway test vault, not a credential.
+63187a9afbea2d94ee97ed1b39cb0a9610da2f7b:packages/backend/test/qsl-vault-routes.test.mjs:generic-api-key:45
+63187a9afbea2d94ee97ed1b39cb0a9610da2f7b:packages/backend/test/qsl-vault-routes.test.mjs:generic-api-key:51
+# Vault core tests: made-up AI key (sk-test-…) and login password (hunter2-…) on a throwaway test vault, not credentials.
+a6cf95d18efc5d4949e08b5ea2149221e51a81d5:packages/backend/test/qsl-vault.test.mjs:generic-api-key:45
+a6cf95d18efc5d4949e08b5ea2149221e51a81d5:packages/backend/test/qsl-vault.test.mjs:generic-api-key:47
+a6cf95d18efc5d4949e08b5ea2149221e51a81d5:packages/backend/test/qsl-vault.test.mjs:generic-api-key:102
+a6cf95d18efc5d4949e08b5ea2149221e51a81d5:packages/backend/test/qsl-vault.test.mjs:generic-api-key:144
+a6cf95d18efc5d4949e08b5ea2149221e51a81d5:packages/backend/test/qsl-vault.test.mjs:generic-api-key:219
+# Phone link g2 reference vectors: a public P-256 key (SPKI) shared with the backend tests, not a secret.
+d778f01893b9630407ee66df1b7556d1e9b12390:packages/mobile/ios/Tests/CoreChecks/ReferenceVectorsG2.swift:generic-api-key:7

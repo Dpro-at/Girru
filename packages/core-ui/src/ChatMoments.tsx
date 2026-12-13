@@ -12,7 +12,8 @@ import type { ReactNode } from 'react';
 import type {WireChanges} from './conversation-contract.js';
 import type { SessionClient } from './session';
 import { ChatOrb } from './ChatOrb';
-import type { ChoiceAsk, Part, PlanStep, StartedSession, ToolCall, Turn } from './turns';
+import { ChatStoreCard } from './ChatStoreCard';
+import type { ChoiceAsk, StoreSuggestion, Part, PlanStep, StartedSession, ToolCall, Turn } from './turns';
 import { duration, planOf, toolView } from './turns';
 import { UiIcon } from './ui-icons';
 import { ContextMenu, useMenu } from './desktop-ui';
@@ -38,12 +39,21 @@ export type Moments = {
   onDraft?: (text: string) => void; onOpenAgent?: (agentId: string) => void; onOpenRules?: (agentId: string, category: string) => void;
   /** CHAT-LIVE-01 (LW2): send the owner's answer to a choice as the next message. */
   onAnswer?: (text: string) => void;
+  /** STORE-SUGGEST-01: open a Store item's page (owner only), where Get shows what it asks for. */
+  onOpenStoreItem?: (id: string) => void;
+  /** CHAT-STORE-01: the window's client, so a Store card installs in the chat (through the Store's own route). */
+  storeClient?: SessionClient;
+  /** CHAT-STORE-01: "Show all in the Store" — the Store's search with these words (owner only). */
+  onSearchStore?: (query: string) => void;
   /** CHAT-ORCH-01 (LW4): open a chat (a sub-session), and a chat's live state from the sidebar list. */
   /** CHAT-CONTENT-01: a file the reply named: open it beside the chat (mark = text to find in it), or its right-click menu. */
   onOpenFile?: (path: string, mark?: string) => void; onFileMenu?: (e: React.MouseEvent, path: string) => void;
   onOpenChat?: (id: string) => void; onStopChat?: (id: string) => void; chatState?: (id: string) => { running: boolean; waiting: number; title?: string } | undefined;
   /** APPROVAL-CALM-01 (CH16): the place above the message box where the calm box of what waits shows, one at a time. */
   dock?: ApprovalDock;
+  /** CHAT-TIDY-01 D2 (Mohamed 2026-12-13): the place inside the waiting step of the running task; when it is there the
+   *  ask shows inside that step instead of the box above the message box. */
+  stepSlot?: HTMLElement | null; setStepSlot?: (el: HTMLElement | null) => void;
   /** CHAT-TASKS-01 (CH14): open the Tasks tab on a task (its reply), and a reply's task as the tab shows it. */
   /** APPROVAL-CALM-01 (CH16): Open in Changes — the waiting file change in the side panel's Changes, before it is applied. */
   onOpenProposed?: (review: import('./edit-review').EditReview) => void;
@@ -128,6 +138,7 @@ export function NoticeCard({ part }: { part: Extract<Part, { kind: 'notice' }> }
     {m.onSignIn && <div className="moment-actions"><button type="button" className="moment-main" onClick={() => m.onSignIn!(part.text ?? '')}><UiIcon name="terminal" size={13}/>{tr('chat-moments.signInInTerminal')}</button></div>}
   </div>;
   // A reply that ended early says why (timeout, exit code, an error, or the owner stopped it).
+  if (part.code === 'claim_unchecked' && part.text) return <p className="moment-line" role="note"><UiIcon name="alert" size={12}/>{part.text}</p>;
   if (part.code === 'run_stopped') return <p className="moment-line" role="note"><UiIcon name="alert" size={12}/>{part.text ?? tr('chat-moments.thisReplyStoppedEarly')}</p>;
   if (part.code === 'plan_limit' && shown) return <p className="moment-line"><UiIcon name="pulse" size={12}/>{tr('chat-moments.keptTheModelItAnswers')}</p>;
   if (part.code === 'plan_limit') return <div className="moment-card" data-tone="needs" role="note">
@@ -159,7 +170,7 @@ export const DENY_UNDO_MS = 6000;
  * CH6 Change the task… (a waiting hand-off only): the owner rewrites the task in the long-text editor; the server makes a
  * new paramsHash over the edited text, so Allow once covers exactly it. `onTask` hears the task the card will allow. */
 export function ApprovalCard({ call, who: writer, what, onTask, session }: { call: ToolCall; who?: string; what?: string; onTask?: (text: string, changed: boolean) => void; /** A request from a session this chat started: the chat it belongs to. */ session?: string }) {
-  const { nativeCode, client, conversationId, onOpenApprovals, onOpenRules, onDecided, folder, dock, projectFolders, onRemoveFolder, onOpenProposed, agentName } = useContext(MomentsContext);
+  const { nativeCode, client, conversationId, onOpenApprovals, onOpenRules, onDecided, folder, dock, stepSlot, projectFolders, onRemoveFolder, onOpenProposed, agentName } = useContext(MomentsContext);
   // APPROVAL-IN-CHAT-01: a request from an agent this reply handed work to names that agent, not the reply's writer.
   const who = askedBy(call, agentName) ?? writer;
   const [folderUndo, setFolderUndo] = useState<'' | 'busy' | 'done' | 'failed'>('');
@@ -301,10 +312,12 @@ export function ApprovalCard({ call, who: writer, what, onTask, session }: { cal
     show={ask.show} always={always} details={folderAsk ? <><code className="approval-exact" dir="ltr">{folderAsk.path}</code><span className="approval-folder-note">{tr('chat-moments.addedToThisChatS')}</span></> : details || changeTask ? <>{details}{changeTask}</> : undefined} count={dock && dock.ids.length > 1 && index >= 0 ? { at: index + 1, of: dock.ids.length, step: dock.step } : undefined}
     notice={notice} code={codeInBox} onMenu={menuItems.length ? e => more.at(e, menuItems) : undefined}/>;
   const shown = !dock?.el ? 'inline' : !later && index === dock.index ? 'dock' : 'none';
+  // CHAT-TIDY-01 D2: the ask shown now sits inside the waiting step when the running task has one.
+  const target = shown === 'dock' && stepSlot ? stepSlot : dock?.el;
   return <>
-    {shown !== 'inline' && <p className="moment-line approval-wait" onContextMenu={menuItems.length ? e => { e.preventDefault(); more.at(e, menuItems); } : undefined}>
+    {shown !== 'inline' && !(shown === 'dock' && stepSlot) && <p className="moment-line approval-wait" onContextMenu={menuItems.length ? e => { e.preventDefault(); more.at(e, menuItems); } : undefined}>
       <span className="approval-wait-dot" aria-hidden="true"/><span className="approval-wait-text" title={said}>{trn('chat-moments.waitsForYou', { said: said })}</span>{later && <button type="button" className="link-button" onClick={() => setLater(false)}>{tr('chat-moments.answerNow')}</button>}</p>}
-    {shown === 'inline' ? box : shown === 'dock' && dock?.el ? createPortal(box, dock.el) : null}
+    {shown === 'inline' ? box : shown === 'dock' && target ? createPortal(box, target) : null}
     <ContextMenu menu={more.menu} onClose={more.close}/>
     {task !== null && detail && <DocumentEditor title={what ? tr('chat-moments.changeTheTask2', { what: String(what) }) : tr('chat-moments.changeTheTask3')} files={[{ id: 'task', name: 'Task.md', content: task }]} maxLength={TASK_MAX}
       note={tr('chat-moments.allowRunsOnlyTheSaved')} saveLabel="Save the task" message={taskError}
@@ -594,6 +607,12 @@ export function notifyDone(title: string, body: string) {
 
 /** CHAT-LIVE-01 (LW2) + CHAT-CONTENT-01: the agent's question: numbered answers (its pick first, marked Recommended, a reason under each),
  * "Something else…", 1–5 to answer, Esc to skip; several can be picked when the agent allows it. After an answer it is one line. */
+/** True when the text's first strong letter reads right to left (Arabic, Hebrew, Persian…). */
+export function rtlText(text: string): boolean {
+  const m = /[A-Za-z\u00C0-\u024F\u0370-\u03FF\u0400-\u04FF]|[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.exec(text);
+  return !!m && /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(m[0]);
+}
+
 export function ChoiceCard({ choice, open, answered }: { choice: ChoiceAsk; open: boolean; answered?: string }) {
   const { onAnswer, onDraft } = useContext(MomentsContext);
   const [picked, setPicked] = useState<string[]>([]);
@@ -609,7 +628,8 @@ export function ChoiceCard({ choice, open, answered }: { choice: ChoiceAsk; open
   const pick = (i: number) => { const o = choice.options[i]; if (choice.multiple) setPicked(v => v.includes(o) ? v.filter(x => x !== o) : [...v, o]); else send(o); };
   if (done || !open || skipped) return <p className="moment-line choice-done"><UiIcon name={done ? 'check' : 'info'} size={12}/>{done ? <>{trn('chat-moments.youChose', { b: <b dir="auto">{done}</b> })}</> : skipped ? <span>{trn('chat-moments.skipped', { span: <span dir="auto">{choice.question}</span> })}</span> : <span dir="auto">{choice.question}</span>}
     {(done || skipped) && open && onDraft && <button type="button" className="link-button" onClick={() => { setSkipped(false); onDraft(`About "${choice.question}": `); }}>{done ? tr('chat-moments.change') : tr('chat-moments.answer')}</button>}</p>;
-  return <section ref={card} className="moment-card choice-card" aria-label={tr('chat-moments.aChoiceForYou')} tabIndex={-1}
+  // CHAT-TIDY-01: the card follows the question's reading direction (Arabic from the right), hint line included.
+  return <section ref={card} className="moment-card choice-card" dir={rtlText(choice.question) ? 'rtl' : undefined} aria-label={tr('chat-moments.aChoiceForYou')} tabIndex={-1}
     onKeyDown={e => {
       if (e.target instanceof HTMLInputElement) { if (e.key === 'Escape') { e.preventDefault(); setOwn(null); } return; }
       const n = Number(e.key);
@@ -625,12 +645,19 @@ export function ChoiceCard({ choice, open, answered }: { choice: ChoiceAsk; open
             {choice.reasons?.[i] && <span className="choice-reason" dir="auto">{choice.reasons[i]}</span>}</span>
         </button>; })}
       {own === null
-        ? <button type="button" className="choice-option choice-else" onClick={() => setOwn('')}><span className="choice-num" aria-hidden="true"><UiIcon name="pencil" size={11}/></span>{tr('chat-moments.somethingElse')}</button>
+        ? <button type="button" className="choice-option choice-else" onClick={() => setOwn('')}><span className="choice-num" aria-hidden="true"><UiIcon name="pencil" size={11}/></span><span dir="auto">{tr('chat-moments.somethingElse')}</span></button>
         : <form className="choice-own" onSubmit={e => { e.preventDefault(); send(own); }}><UiIcon name="pencil" size={12}/><input autoFocus value={own} onChange={e => setOwn(e.target.value)} placeholder={tr('chat-moments.sayItYourWayThen')} aria-label={tr('chat-moments.yourOwnAnswer')} dir="auto"/></form>}
     </div>
     {choice.multiple && <span className="moment-actions"><button type="button" className="moment-main" disabled={!picked.length || !onAnswer} onClick={() => send(picked.join(', '))}>{tr('chat-moments.continueWith')} {picked.length || 'none'}</button></span>}
     <p className="choice-hint"><span>{tr('chat-moments.press')} {order.slice(0, 3).map((_, k) => k + 1).join(', ')}{order.length > 3 ? '…' : ''} {tr('chat-moments.orTypeYourOwnEsc')}</span>{choice.multiple && <span>{tr('chat-moments.severalCanBePicked')}</span>}</p>
   </section>;
+}
+
+/** STORE-SUGGEST-01 + CHAT-STORE-01: Store items the agent found; installed here after the owner's press. */
+export function StoreCards({ items, query = '' }: { items: readonly StoreSuggestion[]; query?: string }) {
+  const { onOpenStoreItem, storeClient, onSearchStore } = useContext(MomentsContext);
+  if (!items.length || !storeClient) return null;
+  return <ChatStoreCard client={storeClient} items={items} owner={!!onOpenStoreItem} onOpen={onOpenStoreItem} {...(query && onSearchStore ? { onShowAll: () => onSearchStore(query) } : {})}/>;
 }
 
 /** CHAT-ORCH-01 (LW4): the sessions a reply started, each with its live state and Open. */

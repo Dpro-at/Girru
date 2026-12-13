@@ -38,7 +38,7 @@ function closeServer(server) {
  * onLog(line), onBackendExit(result) (unexpected stop after start), extraEnv, baseEnv, spawn, readyTimeoutMs.
  */
 function createLocalRuntime(options) {
-  const { node, args, cwd, dataDir, createBridge, onLog = () => {}, onBackendExit = () => {}, extraEnv, baseEnv, spawn, readyTimeoutMs, bridgePort = 0,deviceCustody,appUpdate,memoryOwnerFactory,memoryControlBootstrap } = options;
+  const { node, args, cwd, dataDir, createBridge, onLog = () => {}, onBackendExit = () => {}, extraEnv, baseEnv, spawn, readyTimeoutMs, bridgePort = 0,deviceCustody,appUpdate,memoryOwnerFactory,memoryControlBootstrap,secretsKey } = options;
   let backend = null, bridge = null, state = 'idle';
   let startupAbort, pendingBackend;
 
@@ -53,7 +53,7 @@ function createLocalRuntime(options) {
       const uiPort = await listen(bridge, bridgePort); // 0 = a free port; dev mode keeps one fixed port so the sign-in survives engine restarts
       const origin = `http://${HOST}:${uiPort}`;
       const launch = () => (pendingBackend = startBackend({
-        node, args, cwd, spawn, readyTimeoutMs, onLog,deviceCustody,appUpdate,memoryOwnerFactory,memoryControlBootstrap, signal: startupAbort.signal,
+        node, args, cwd, spawn, readyTimeoutMs, onLog,deviceCustody,appUpdate,memoryOwnerFactory,memoryControlBootstrap,secretsKey, signal: startupAbort.signal,
         env: backendEnv({ base: baseEnv, dataDir, token, allowedOrigin: origin, extra: extraEnv }),
         onExit: result => { if (state === 'running') onBackendExit(result); },
       }));

@@ -12,7 +12,7 @@ Object.assign(globalThis, { window: dom.window, document: dom.window.document, H
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: dom.window.navigator });
 const React = require('../node_modules/react'); const { act } = React;
 const { createRoot } = require('../node_modules/react-dom/client');
-const { ChatTasksPanel, TaskLine, tasksOfTurns, taskSummary, checklistText } = require('../src/ChatTasks.tsx');
+const { ChatTasksPanel, StepCard, TaskLine, tasksOfTurns, taskSummary, checklistText } = require('../src/ChatTasks.tsx');
 
 const planCall = steps => ({ id: Math.random().toString(36).slice(2), name: 'plan_steps', input: JSON.stringify({ steps }), running: false });
 const user = (key, content) => ({ key, role: 'user', content, parts: [], status: 'complete', runId: null, durationMs: null });
@@ -46,6 +46,30 @@ test('the task line opens the Tasks tab on its task', async t => {
   assert.match(container.textContent, /Add a test for 100 agents1 of 3 · Working now: Run it/);
   await act(async () => { container.querySelector('button').click(); });
   assert.deepEqual(opened, ['r2']);
+});
+
+test('CHAT-TIDY-01: the step card under the message — rows with neutral marks, folds when done, opens the Tasks tab', async t => {
+  const opened = [];
+  const [working, done] = tasksOfTurns(turns, () => 'Main Agent');
+  const { container } = await mount(t, React.createElement(StepCard, { task: working, live: true, onOpen: id => opened.push(id) }));
+  assert.deepEqual([...container.querySelectorAll('.step-card-list li')].map(li => li.dataset.state), working.steps.map(s => s.status));
+  assert.equal(container.querySelector('li[data-state="active"] .step-card-who').textContent, 'Main Agent', 'who works on the step now');
+  assert.equal(container.querySelector('li[data-state="active"] .task-dot').dataset.state, 'active', 'a neutral spinning ring, no orb');
+  await act(async () => { button(container, 'Open in Tasks').click(); });
+  assert.deepEqual(opened, ['r2']);
+  const waits = tasksOfTurns(turns, () => 'Main Agent', 1)[0];
+  const w = await mount(t, React.createElement(StepCard, { task: waits, live: true }));
+  assert.equal(w.container.querySelector('li[data-state="you"] .step-card-who').textContent, 'needs you');
+  let slot = null;
+  const ws = await mount(t, React.createElement(StepCard, { task: waits, live: true, askSlot: el => { slot = el; } }));
+  assert.equal(slot, ws.container.querySelector('li[data-state="you"] .step-card-ask'), 'D2: the ask goes inside the waiting step');
+  assert.equal(w.container.querySelector('.step-card-ask'), null, 'no place without askSlot');
+  const f = await mount(t, React.createElement(StepCard, { task: done, live: false, ms: 360000 }));
+  assert.match(f.container.textContent, /^Done · 3 steps · 6m/);
+  await act(async () => { f.container.querySelector('.step-card-fold').click(); });
+  assert.equal(f.container.querySelectorAll('.step-card-list li').length, 3, 'opens to the steps again');
+  await act(async () => { button(f.container, 'Fold').click(); });
+  assert.ok(f.container.querySelector('.step-card-fold'));
 });
 
 test('the tab: Now with steps, a selected step, Done folded, sessions from this chat, Stop, Go to it, Skip drafts', async t => {
@@ -161,4 +185,24 @@ test('task titles skip what Girru wrote itself', () => {
   const reply = (key, steps) => ({ key, role: 'assistant', content: '', parts: [{ kind: 'tools', step: 0, calls: [planCall(steps)] }], status: 'complete', runId: null, durationMs: null });
   const tasks = tasksOfTurns([user('u1', 'Translate to German'), user('u2', 'Continue with the next open step of your plan.', 'auto-1'), reply('r1', [{ title: 'a', status: 'done' }, { title: 'b', status: 'active' }])], () => 'x');
   assert.equal(tasks[0].title, 'Translate to German');
+});
+
+test('board cards in the Tasks tab show their stage as a dot', () => {
+  const { cardStage } = require('../src/ChatView.tsx');
+  assert.equal(cardStage({ column: 'To do', done: false, archived: false }), 'todo');
+  assert.equal(cardStage({ column: 'In progress', done: false, archived: false }), 'active');
+  assert.equal(cardStage({ column: 'Review', done: false, archived: false }), 'review');
+  assert.equal(cardStage({ column: 'Review', done: true, archived: false }), 'done');
+  assert.equal(cardStage({ column: 'To do', done: false, archived: true }), 'archived');
+});
+
+test('CHAT-TIDY-01: Arabic steps read from the right; Running now uses the quiet ring, not the orb', () => {
+  const React = require('react'); const { renderToStaticMarkup } = require('react-dom/server');
+  const { StepCard } = require('../src/ChatTasks.tsx');
+  const task = { id: 't', title: 'x', who: 'Main Agent', state: 'working', steps: [{ title: 'اقتراح ثلاثة أسماء', status: 'done' }, { title: 'اختيار أفضل اسم', status: 'active' }], done: 1, total: 2 };
+  assert.match(renderToStaticMarkup(React.createElement(StepCard, { task, live: true })), /<section class="step-card" dir="rtl"/);
+  const en = { ...task, steps: [{ title: 'Read', status: 'active' }] };
+  assert.doesNotMatch(renderToStaticMarkup(React.createElement(StepCard, { task: en, live: true })), /dir="rtl"/);
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/ChatTasks.tsx'), 'utf8');
+  assert.doesNotMatch(src, /ChatOrb/);
 });

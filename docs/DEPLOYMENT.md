@@ -90,6 +90,9 @@ If supplying your own, use a stable random JWT secret of at least 32 characters
 and a 64-character hex encryption key. With neither supplied, first boot generates
 private values in the data volume and reuses them on restart. Keep that volume
 and externally supplied keys together when backing up the instance.
+Girru never replaces a missing key with a temporary one: a save that needs
+encryption stops with an error naming the missing variable, so nothing is
+written that a later restart could not read.
 
 For host Ollama on Docker Desktop, set `OLLAMA_URL=http://host.docker.internal:11434`
 before starting Compose and configure Ollama to accept connections from Docker.

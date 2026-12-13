@@ -63,8 +63,10 @@ Girru implements multiple security layers:
 
 ### 2. Data Protection
 
-- ✅ **Encrypted credentials** - AES-256-GCM encryption
+- ✅ **Encrypted credentials** - AES-256-GCM encryption. Without its key, encryption stops with an error instead of using a temporary key; new data is never written with unauthenticated AES-CBC; a new API key is always encrypted, even if it looks like an encrypted value
 - ✅ **SQLite database** - Local-only, not exposed to network
+- ✅ **Security status** - Settings › Security › Status lists every protection in plain words with its state and what to do when it needs the owner; the standards (for example ML-KEM-768 and ML-DSA-65 next to classic algorithms) appear only under Details for experts. It is read only, owner only, and never shows a key, a secret, an id or a folder path.
+- ✅ **Vault** - The owner's passwords and keys, sealed per item (AES-256-GCM) under a key from the owner's passphrase (Argon2id). It locks after a few unused minutes and when the computer sleeps; five wrong passphrases start a 15-minute wait. Agents use only the items the owner gave them and never receive the value unless the owner confirms with Touch ID or the passphrase each time; the routes that return a value answer only on the computer itself. Shares are sealed with ML-KEM-768 + X25519 and signed with ML-DSA-65 + Ed25519. Not released yet
 - ✅ **File access control** - User-scoped file permissions
 - ✅ **Input validation** - Zod schemas for all API inputs
 
@@ -138,7 +140,11 @@ Girru implements multiple security layers:
    OPENAI_API_KEY=sk-...
    ```
 
-3. **Rotate regularly**
+3. **Keep them in the Vault**
+   - In Girru, keep keys and passwords in the Vault and give each one only to the agents that need it
+   - Never paste a key into a chat
+
+4. **Rotate regularly**
    - Rotate API keys every 90 days
    - Rotate immediately if compromised
 
@@ -151,12 +157,17 @@ Girru implements multiple security layers:
    ```
 
 2. **Regular backups**
-   - Use `/dashboard/database` for backups
-   - Store backups securely (encrypted)
+   - Girru's own backups encrypt every file with the workspace's backup key (AES-256-GCM, in chunks bound to their place in the backup); the root secrets file `secrets.env` is never copied into a backup
+   - Make a recovery code and keep it somewhere safe, away from the computer: it is the only way to open your backups on a new computer. It is shown once and never stored; making a new one replaces the old one for later backups. On a new computer, Settings › Backups › ⋯ › Bring a backup from another computer copies a backup from a folder you choose (the folder is not changed), and the code restores it. After five wrong codes Girru waits 15 minutes, and longer after that. Agents can see only whether a code exists; they never see the code
    - Test restore process regularly
 
 3. **Sensitive data**
-   - Credentials encrypted at rest (AES-256-GCM)
+   - Credentials encrypted at rest (AES-256-GCM). Their keys (`ENCRYPTION_KEY`, `MASTER_ENCRYPTION_KEY`) travel inside each backup sealed with the backup key, so the recovery code brings them back; if you copy the data folder by hand instead, keep `secrets.env` with it: data encrypted with a lost key cannot be read again
+   - Saved credentials, Settings API keys and the other encrypted columns are stored as gq1 records bound to their place (purpose and row), for every profile. Values in the older format are moved once in the background at start (sealed again, read back, counted); when every value has moved, the older format is refused for them. A value that cannot be read is kept as it is and counted, and the move runs again at the next start
+   - In the desktop app, every profile keeps its root secrets (`ENCRYPTION_KEY` and the others) sealed with the operating system's keychain: macOS Keychain, Windows (DPAPI, bound to your Windows user) or a Linux keyring (libsecret or KWallet). An existing `secrets.env` is moved once (sealed, read back, then wiped). On Linux without a keyring (`basic_text`) the keychain is refused and Girru keeps `secrets.env`, and says so in its log. Runs from source keep `secrets.env`
+   - Links between your own computers use a hybrid key agreement (ECDH P-256 + ML-KEM-768) for every profile; a computer on an older Girru still connects with the older suite until it is updated, and a computer that has spoken the new suite is never accepted with the older one again
+   - The documents that hold a group of your computers together (membership snapshots and the witness) are signed with ML-DSA-65 (NIST FIPS 204) next to P-256, for every profile (keys made earlier get their ML-DSA key at the next start); both must check out. A computer pins its own ML-DSA keys when it unlocks them, and a joining computer pins the group's key from the owner invitation once you confirm the check code; after that a document with only one signature, or another ML-DSA key, is refused. Computers on an older Girru keep working with P-256 until they are updated
+   - App updates: with the owner's update key pinned, the updater installs a release only when its `SHA256SUMS-<platform>.txt` matches `SHA256SUMS.sig.json`, signed with Ed25519 and ML-DSA-65 (NIST FIPS 204; both must verify) for that exact version and no older than the last one this computer took. The update key is separate from the Store key, made and kept offline by the owner; CI never signs. Until the key is pinned, the checksum check runs as before.
    - User data isolated per user ID
    - Audit logs track all access
 

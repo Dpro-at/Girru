@@ -10,15 +10,17 @@
  *     present locally. Only fast-forward moves are allowed;
  *  4. consistent backup into <data dir>/backups/update-<timestamp>/ (0700):
  *     every SQLite database in the data dir through the SQLite online backup
- *     API, each copy checked with `PRAGMA integrity_check`, plus secrets.env
- *     and instance.json (all files 0600) and a manifest with the recorded
- *     commit;
+ *     API, each copy checked with `PRAGMA integrity_check`, plus
+ *     instance.json (all files 0600) and a manifest with the recorded
+ *     commit. secrets.env is never copied (QSL-01 Q5): the manifest keeps a
+ *     short fingerprint of each key so a rollback can tell when the update
+ *     changed one;
  *  5. move the checkout to the target;
  *  6. run the backend's own migrations in a separate process;
  *  7. health check in a separate process: the real app (buildServer) answers
  *     GET /health through inject(), no port is bound;
  *  8. on any failure after the backup: automatic rollback — databases and
- *     secrets are restored from the backup and the checkout goes back to the
+ *     instance.json are restored from the backup (a changed key is reported) and the checkout goes back to the
  *     recorded commit. Files that appeared during the failed update are moved
  *     into the backup folder, never deleted. The backup is never deleted.
  *
@@ -35,7 +37,7 @@ import { pathToFileURL } from 'url';
 import { spawn as nodeSpawn, spawnSync } from 'child_process';
 import type { InstallPaths } from './install-root.js';
 import { lockFilePath, lockIsLive, readLock, realProcessOps, stopRunning, type ProcessOps, type SpawnFn } from './runtime.js';
-import { SECRETS_FILE_NAME } from './secrets-file.js';
+import { readEnvFile, SECRETS_FILE_NAME } from './secrets-file.js';
 import { cliText } from './text.js';
 
 export const BACKUPS_DIR_NAME = 'backups';
@@ -43,7 +45,15 @@ export const INSTANCE_FILE_NAME = 'instance.json';
 export const TASK_RESULT_PREFIX = 'AGENT_PLAYER_TASK_RESULT ';
 export const UPDATE_TASKS_SOURCE = path.join('src', 'maintenance', 'update-tasks.ts');
 const SQLITE_MAGIC = Buffer.from('SQLite format 3\u0000', 'latin1');
-const PRIVATE_FILES = [SECRETS_FILE_NAME, INSTANCE_FILE_NAME] as const;
+const PRIVATE_FILES = [INSTANCE_FILE_NAME] as const;
+/** 32-bit fingerprints of the root secrets: enough to see a change, far too short to guess a value from. */
+function secretFingerprints(dataDir: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  try {
+    for (const [k, v] of readEnvFile(path.join(dataDir, SECRETS_FILE_NAME))) out[k] = crypto.createHash('sha256').update(`girru-update-fp\0${k}\0${v}`).digest('hex').slice(0, 8);
+  } catch { /* no secrets file */ }
+  return out;
+}
 
 // ---------------------------------------------------------------------------
 // Git
@@ -184,6 +194,8 @@ export interface BackupManifest {
   files: string[];
   /** Private files that did not exist at backup time. */
   absentFiles: string[];
+  /** Short fingerprints of the root secrets at backup time (never their values). */
+  secrets?: Record<string, string>;
 }
 
 export function newBackupDir(dataDir: string, now: Date): string {
@@ -233,6 +245,7 @@ export async function createBackup(Database: any, paths: InstallPaths, dir: stri
     databases,
     files,
     absentFiles,
+    secrets: secretFingerprints(paths.dataDir),
   };
   const mf = path.join(dir, 'manifest.json');
   fs.writeFileSync(mf, `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o600 });
@@ -247,7 +260,7 @@ function moveAside(src: string, backupDir: string, rel: string): void {
   fs.renameSync(src, fs.existsSync(dest) ? `${dest}.${Date.now()}` : dest);
 }
 
-export interface RestoreReport { databases: number; files: number; movedAside: number }
+export interface RestoreReport { databases: number; files: number; movedAside: number; changedSecrets: string[] }
 
 export function restoreBackup(Database: any, paths: InstallPaths, dir: string, manifest: BackupManifest): RestoreReport {
   let movedAside = 0;
@@ -277,7 +290,10 @@ export function restoreBackup(Database: any, paths: InstallPaths, dir: string, m
     const abs = path.join(paths.dataDir, name);
     if (fs.existsSync(abs)) { moveAside(abs, dir, name); movedAside++; }
   }
-  return { databases: manifest.databases.length, files: manifest.files.length, movedAside };
+  // The root secrets were not copied: a key the failed update changed or removed cannot come back from here.
+  const now = secretFingerprints(paths.dataDir);
+  const changedSecrets = Object.entries(manifest.secrets ?? {}).filter(([k, fp]) => now[k] !== fp).map(([k]) => k);
+  return { databases: manifest.databases.length, files: manifest.files.length, movedAside, changedSecrets };
 }
 
 // ---------------------------------------------------------------------------
@@ -500,6 +516,7 @@ export async function runUpdate(options: UpdateOptions, deps: UpdateDeps): Promi
   try {
     const r = restoreBackup(Database, paths, backupDir, manifest);
     log(cliText('cli.restoredDatabaseSAndPrivate', { databases: String(r.databases), files: String(r.files), value: String(r.movedAside ? `; ${r.movedAside} new file(s) moved into the backup folder` : '') }));
+    if (r.changedSecrets.length) problems.push(`the update changed ${r.changedSecrets.join(', ')} in ${SECRETS_FILE_NAME}; the old values are not in the backup`);
   } catch (err: any) {
     problems.push(`restore failed (${String(err?.message ?? err).slice(0, 200)})`);
   }

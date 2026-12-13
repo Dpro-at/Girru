@@ -19,6 +19,8 @@ export type ExplorerState = Readonly<{
   meaningIn: string | null; type: string; topic: '' | 'has' | 'none';
   /** MEM-GAPS-02 filters: who saved it, how important, how recent (days). */
   source: string; agent: string; importance: '' | '8-10' | '5-7' | '1-4'; since: '' | '7' | '30' | '90';
+  /** MEM-UNIFY-01 source tab: '' (All), girru, claude-code, codex, antigravity, files. */
+  app: string;
   items: readonly ExplorerItem[]; total: number; nextCursor: string | null; facets: ExplorerPage['facets'];
   open: string | null; versions: readonly MemoryVersion[] | null; full: string | null; detail: MemoryDetail | null;
   editing: boolean; draft: string; draftImportance: number;
@@ -60,7 +62,7 @@ const EMPTY_FACETS = { type: {}, layer: {}, drawer: {} };
 export class MemoryExplorerController extends Store<ExplorerState> {
   #ticket = 0;
   constructor(client: Requester,readonly fixedScope?:string) {
-    super({ phase: 'idle', busy: false, scope: fixedScope??'company', query: '', meaning: false, meaningIn: null, type: '', topic: '', source: '', agent: '', importance: '', since: '', items: [], total: 0, nextCursor: null, facets: EMPTY_FACETS,
+    super({ phase: 'idle', busy: false, scope: fixedScope??'company', query: '', meaning: false, meaningIn: null, type: '', topic: '', source: '', agent: '', importance: '', since: '', app: '', items: [], total: 0, nextCursor: null, facets: EMPTY_FACETS,
       open: null, versions: null, full: null, detail: null, editing: false, draft: '', draftImportance: 5, moving: false, moveTo: '', confirmForget: false,
       checked: [], bulk: null, bulkTo: '', adding: null, trust: '', replaced: false, conflict: null, searchInfo: null, as: '', docs: [] }, client);
   }
@@ -68,7 +70,7 @@ export class MemoryExplorerController extends Store<ExplorerState> {
   private path(cursor?: string | null) {
     const s = this.getSnapshot();
     const from = s.since ? new Date(Date.now() - Number(s.since) * 86400000).toISOString().slice(0, 10) : undefined;
-    return '/api/memory/scopes/memories' + queryString({ scope: s.scope, q: s.query.trim().slice(0, 200), type: s.type, topic: s.topic, source: s.source, agent: s.agent, importance: s.importance, from, trust: s.trust, replaced: s.replaced ? 'show' : undefined, cursor: cursor ?? undefined, limit: 50 });
+    return '/api/memory/scopes/memories' + queryString({ scope: s.scope, q: s.query.trim().slice(0, 200), type: s.type, topic: s.topic, source: s.source, app: s.app, agent: s.agent, importance: s.importance, from, trust: s.trust, replaced: s.replaced ? 'show' : undefined, cursor: cursor ?? undefined, limit: 50 });
   }
 
   /** First page of the current scope, search and filters (words; the server counts). */
@@ -151,6 +153,8 @@ export class MemoryExplorerController extends Store<ExplorerState> {
     else this.close();
   }
   setSource(source: string) { this.publish({ source }); void this.load(); }
+  /** MEM-UNIFY-01: one source tab ('' = All). */
+  setApp(app: string) { this.publish({ app }); void this.load(); }
   setAgent(agent: string) { this.publish({ agent }); void this.load(); }
   setTrust(trust: ExplorerState['trust']) { this.publish({ trust }); void this.load(); }
   showReplaced(replaced: boolean) { this.publish({ replaced }); return this.load(); }

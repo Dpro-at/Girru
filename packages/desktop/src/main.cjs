@@ -220,10 +220,16 @@ async function startLocal() {
     if(!nativeControlAuthority){nativeControlAuthority=require('./memory-native-control.cjs').createNativeControlAuthority({root:dataDir(),settingsDirectory:settingsDir(),protector:electron.safeStorage,enrollment:nativeControlEnrollment,platform:process.platform,encryptNewWorkspaces:process.env.GIRRU_MEMORY_ENCRYPTION==='on'});nativeControlRoot=dataDir();}
     const nativeControl=nativeControlLease??await nativeControlAuthority.resolve();nativeControlLease=nativeControl;nativeControlEnrollment=null;
     const memoryCatalogPermission=nativeControl.kind==='new-app-owned-control'?nativeControlAuthority.catalogPermission():null;
-    const memoryOwnerFactory=nativeControl.kind==='new-app-owned-control'?require('./memory-native-owner-runtime.cjs').createMemoryNativeOwnerRuntime({dialog,protector:electron.safeStorage,getWindow:()=>mainWindow,platform:process.platform,catalogPermission:memoryCatalogPermission,catalogDirectory:memoryCatalogPermission.catalogDirectory,catalogWitnessDirectory:memoryCatalogPermission.catalogWitnessDirectory,forbiddenRoots:[...new Set([dataDir(),...discovered.map(entry=>entry.dir).filter(value=>typeof value==='string'&&path.isAbsolute(value)),path.join(settingsDir(),'device-custody'),path.join(settingsDir(),'browser'),appRuntimesDir()])]}):undefined;
+    const memoryOwnerFactory=nativeControl.kind==='new-app-owned-control'?require('./memory-native-owner-runtime.cjs').createMemoryNativeOwnerRuntime({dialog,protector:electron.safeStorage,getWindow:()=>mainWindow,platform:process.platform,catalogPermission:memoryCatalogPermission,catalogDirectory:memoryCatalogPermission.catalogDirectory,catalogWitnessDirectory:memoryCatalogPermission.catalogWitnessDirectory,forbiddenRoots:[...new Set([dataDir(),...discovered.map(entry=>entry.dir).filter(value=>typeof value==='string'&&path.isAbsolute(value)),path.join(settingsDir(),'device-custody'),path.join(settingsDir(),'secrets-custody'),path.join(settingsDir(),'browser'),appRuntimesDir()])]}):undefined;
     const controlLaunchId=require('node:crypto').randomBytes(32).toString('base64url');
+    // QSL-01: root secrets sealed with the keychain for every profile (Mohamed, 2026-12-10). An existing
+    // secrets.env is moved once (sealed, read back, then wiped). No keychain (Linux basic_text): the
+    // backend keeps secrets.env and says so; a profile already sealed never starts without its key.
+    const secretsCustody=require('./secrets-key-custody.cjs').createSecretsKeyCustody({root:path.join(settingsDir(),'secrets-custody'),safeStorage:electron.safeStorage});
+    const secretsInKeychain=true;
     runtime = createLocalRuntime({
       deviceCustody:deviceBroker,
+      secretsKey:secretsInKeychain?()=>secretsCustody.getKey({create:true}):undefined,
       appUpdate:agentAppUpdate,
       memoryOwnerFactory,
       memoryControlBootstrap:async()=>{if(nativeControl.kind!=='new-app-owned-control')return {control:null,selection:{selected:false,profileId:null,mode:'none'}};if(!nativeControl.isCurrent())throw new Error('memory_control_bootstrap_unavailable');const selection=await memoryOwnerFactory.selectionState(),control=await nativeControlAuthority.bootstrap({launchId:controlLaunchId});if(!nativeControl.isCurrent())throw new Error('memory_control_bootstrap_unavailable');return {control,selection};},
@@ -233,7 +239,7 @@ async function startLocal() {
       args: backendArgs(payload.backendDir),
       cwd: path.basename(dataDir()) === '.data' ? path.dirname(dataDir()) : dataDir(),
       dataDir: dataDir(),
-      extraEnv: { MCP_SERVERS_DIR: mcpServersDir(), DPRO_BROWSER_CONNECTION_FILE:browserRuntime.connectionFile, AGENT_TERMINAL: 'true', DPRO_SUBSCRIPTION_CHAT: '1', GIRRU_APP_RUNTIMES_DIR: appRuntimesDir(), GIRRU_CODE_RUNTIME_BUNDLED: codeRuntime()?.source === 'bundled' ? '1' : '0', ...(path.basename(dataDir()) === '.data' ? { AGENT_PLAYER_DATA_DIR: undefined } : {}), ...(app.isPackaged ? {} : { GIRRU_SOURCE_RUN: '1' }) },
+      extraEnv: { ...(secretsInKeychain?{GIRRU_SECRETS_CUSTODY:'desktop'}:{}), MCP_SERVERS_DIR: mcpServersDir(), DPRO_BROWSER_CONNECTION_FILE:browserRuntime.connectionFile, AGENT_TERMINAL: 'true', DPRO_SUBSCRIPTION_CHAT: '1', GIRRU_APP_RUNTIMES_DIR: appRuntimesDir(), GIRRU_CODE_RUNTIME_BUNDLED: codeRuntime()?.source === 'bundled' ? '1' : '0', ...(path.basename(dataDir()) === '.data' ? { AGENT_PLAYER_DATA_DIR: undefined } : {}), ...(app.isPackaged ? {} : { GIRRU_SOURCE_RUN: '1' }) },
       createBridge: ({ upstreamPort, launchToken }) => createApplicationServer({ devUiPort: dev ? dev.uiPort : null, packageRoot: payload.coreUiDir, genvrRuntimesDir:appRuntimesDir(), storeAppsDataDir:dataDir(), channel: 'candidate', upstreamPort, launchToken, browserController:browserRuntime }),
       onLog: line => log.write(line),
       onBackendExit: ({ code, signal }) => {
@@ -360,10 +366,40 @@ ipcMain.handle('dpro:choose-project-folders', async (event, options) => {
   if (origin !== appOrigin || !appOrigin.startsWith('http://127.0.0.1:')) return [];
   return folderPicker.choose(mainWindow, { multiple: options?.multiple !== false });
 });
+// VAULT-01: Touch ID for the Vault (macOS) and locking it when the computer sleeps or locks.
+let vaultQuickNow = null;
+const vaultQuick = () => (vaultQuickNow ??= require('./vault-quick.cjs').createVaultQuick({ root: path.join(settingsDir(), 'vault-quick'), safeStorage: electron.safeStorage, systemPreferences: electron.systemPreferences }));
+function fromVaultPage(event) {
+  if (!runtime || !appOrigin || !mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) return false;
+  try { return appOrigin.startsWith('http://127.0.0.1:') && new URL(event.senderFrame.url).origin === appOrigin; } catch { return false; }
+}
+ipcMain.handle('dpro:vault-touch-id', event => fromVaultPage(event) ? { available: vaultQuick().available(), saved: vaultQuick().has() } : { available: false, saved: false });
+ipcMain.handle('dpro:vault-touch-id-save', (event, key) => fromVaultPage(event) ? vaultQuick().save(key) : false);
+ipcMain.handle('dpro:vault-touch-id-forget', event => fromVaultPage(event) ? vaultQuick().forget() : false);
+ipcMain.handle('dpro:vault-touch-id-unlock', (event, reason) => fromVaultPage(event) ? vaultQuick().unlock(reason) : null);
+app.whenReady().then(() => {
+  const sleep = () => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('dpro:vault-sleep'); };
+  electron.powerMonitor.on('suspend', sleep);
+  electron.powerMonitor.on('lock-screen', sleep);
+});
 const notificationControl = require('./desktop-notifications.cjs').createDesktopNotifications({
   Notification: electron.Notification,
   optedIn: (() => { try { return JSON.parse(fs.readFileSync(path.join(settingsDir(), 'desktop-notifications.json'), 'utf8')).requested === true; } catch { return false; } })(),
   saveOptIn: () => fs.writeFileSync(path.join(settingsDir(), 'desktop-notifications.json'), '{"requested":true}\n', { mode: 0o600 }),
+});
+// NOTIFY-01: a side card while the window is in the background; clicking it brings Girru forward.
+ipcMain.handle('dpro:notify-card', (event, value) => {
+  if (!fromVaultPage(event) || mainWindow.isFocused() || !value || typeof value !== 'object') return false;
+  return notificationControl.card(value.title, value.body, value.security === true, () => { if (mainWindow && !mainWindow.isDestroyed()) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.show(); mainWindow.focus(); } });
+});
+// NOTIFY-01 (D8): Touch ID before a new computer joins (macOS). Without Touch ID the number pick alone decides.
+ipcMain.handle('dpro:confirm-touch-id', async (event, reason) => {
+  if (!fromVaultPage(event)) return { available: false, ok: false };
+  let available = false;
+  try { available = process.platform === 'darwin' && !!electron.systemPreferences?.canPromptTouchID?.(); } catch { available = false; }
+  if (!available) return { available: false, ok: false };
+  try { await electron.systemPreferences.promptTouchID(typeof reason === 'string' && reason.length > 0 && reason.length <= 80 ? reason : 'allow a new computer'); return { available: true, ok: true }; }
+  catch { return { available: true, ok: false }; }
 });
 ipcMain.handle('dpro:notify-done', event => {
   if (!runtime || !appOrigin || !mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame || mainWindow.isFocused()) return false;
@@ -560,8 +596,11 @@ ipcMain.handle('dpro:open-local-model-provider', async (event, provider) => {
 });
 function startUpdater() {
   if (!app.isPackaged || updater) return;
+  // QSL-01 Q8: the update signature (ML-DSA-65) is checked by the bundled Node; Electron's crypto has no ML-DSA.
+  const updatePayload = resolvePayload({ packaged: app.isPackaged, resourcesPath: process.resourcesPath });
   updater = require('./app-update.cjs').createUpdater({
     currentVersion: app.getVersion(), settingsDir: settingsDir(),
+    verifyUpdate: request => require('./update-signature.cjs').checkWithNode(updatePayload.node, request),
     backUp: () => runtime ? runtime.backUp() : Promise.resolve({ ok: false, error: 'Girru is not running here' }),
     relaunch: () => { app.relaunch(); app.quit(); },
     // WIN-UPD-01: Girru closes as usual (its engine stops, keys are put away), then the installer runs.

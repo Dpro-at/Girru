@@ -322,6 +322,15 @@ exports.COMPONENT_PROPS = {
         "feelsLike": "number",
         "size": "string",
         "forecast": "array"
+    },
+    "AudioPlayer": {
+        "file": "string",
+        "title": "string",
+        "artist": "string"
+    },
+    "GifCard": {
+        "id": "string",
+        "title": "string"
     }
 };
 exports.COMPONENT_TYPES = Object.freeze(Object.keys(exports.COMPONENT_PROPS));

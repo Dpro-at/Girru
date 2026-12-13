@@ -17,6 +17,7 @@ mkdirSync(join(dir, '.data', 'audit'), { recursive: true });
 process.chdir(dir);
 process.env.HOME = dir;
 process.env.DATABASE_PATH = join(dir, '.data', 'agent-player.db');
+process.env.ENCRYPTION_KEY ||= randomBytes(32).toString('hex'); process.env.MASTER_ENCRYPTION_KEY ||= randomBytes(32).toString('base64'); // throwaway, test only (keys fail closed since QSL-01 Q0)
 process.env.ENCRYPTION_DB_PATH = join(dir, '.data', 'encryption', 'credentials.db');
 process.env.JWT_SECRET = randomBytes(64).toString('hex'); // throwaway, test only
 process.env.ENCRYPTION_KEY = randomBytes(32).toString('hex'); // throwaway, test only

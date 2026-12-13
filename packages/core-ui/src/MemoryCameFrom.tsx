@@ -31,7 +31,7 @@ export function MemoryCameFrom({ disc, memoryId, version }: { disc: DiscoveryCon
     <ul className="dk-where-rows"><li data-attention={src.fileState === 'changed' || src.fileState === 'gone' || undefined}>
       {app ? <CodingAppTile app={src.app} size={16}/> : <UiIcon name="file" size={13}/>}
       <span><b>{tr('memory.cameFrom')} {app ?? tr('memory.aFile')}</b>{src.file && <small className="dk-came-file" dir="ltr" title={src.file}>{src.file}</small>}
-        <small>{cameFromLine(src)}{src.fileState === 'changed' && <> · <button type="button" className="link-button" disabled={busy} onClick={() => void update()}>{tr('memory.updateNow')}</button></>}</small></span>
+        <small>{cameFromLine(src)}{src.fileState === 'changed' && src.itemId && <> · <button type="button" className="link-button" disabled={busy} onClick={() => void update()}>{tr('memory.updateNow')}</button></>}</small></span>
     </li></ul>
   </section>;
 }

@@ -175,7 +175,12 @@ The pairing request `g1.preq` (with its `sig`), the check challenge
 `g1.pchal`, the check code, the welcome `g1.pwel` (with the wrapped
 notification key) and the notice `g1.ntf` follow PROTOCOL.md byte for byte;
 `Tests/CoreChecks/ReferenceVectors.swift` holds envelopes made by the
-computer's reference code, and the checks open them. The phone may send
+computer's reference code, and the checks open them. From iOS 26 the session
+handshake is suite g2 (ECDH P-256 joined with CryptoKit ML-KEM-768, PROTOCOL.md
+"Suite g2"); iOS 17 to 25 keep g1. `ReferenceVectorsG2.swift` (made by
+`packages/mobile/tools/g2-vectors.mjs`) holds a g2 hello, the computer's answer
+and a sealed message; the checks rebuild the hello byte for byte and open the
+message. The phone may send
 "never expires" only as "no wish" (the request allows 30, 60, 90 or 120); the
 computer's welcome sets the final lifetime.
 

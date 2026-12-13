@@ -8,7 +8,7 @@ test('backups MCP tool: reads, backs up now on instruction; never restores, dele
  for(const input of [{operation:'restore',id:'20261029-030000-daily'},{operation:'delete'},{operation:'folder',folder:'/tmp'},{operation:'status',id:'x'},{operation:'back_up_now',kind:'daily'}])assert.equal((await callTool('workspace_backups',input,{backend})).isError,true,JSON.stringify(input));
  assert.equal(calls.length,before);
  const def=TOOL_DEFINITIONS.find(t=>t.name==='workspace_backups');
- assert.deepEqual(def.inputSchema.properties.operation.enum,['status','back_up_now','sync_status','sync_now','places','set_place_folder']);
+ assert.deepEqual(def.inputSchema.properties.operation.enum,['status','back_up_now','sync_status','sync_now','places','set_place_folder','recovery_status','ask_recovery_code']);
 });
 test('backups MCP tool, sync (SYNC-BACKUP-01): reads the sync, sends only, never brings another computer\'s data',async()=>{
  const calls=[];let answer={};
@@ -36,4 +36,20 @@ test('backups MCP tool, places: lists without sign-ins; changes one folder on in
  const puts=()=>calls.filter(c=>c.method==='PUT').length,before=puts();
  for(const input of [{operation:'set_place_folder',id:'../x',folder:'/a',confirmed:true},{operation:'set_place_folder',id,confirmed:true},{operation:'set_place_folder',id,folder:'/a'},{operation:'set_place_folder',id,folder:'/a',confirmed:true,password:'p'},{operation:'set_place_folder',id:drive,folder:'/tmp',confirmed:true},{operation:'places',id}])assert.equal((await callTool('workspace_backups',input,{backend})).isError,true,JSON.stringify(input));
  assert.equal(puts(),before,'no change is sent');
+});
+test('backups MCP tool, recovery code (QSL-01 Q5): reads whether one exists and asks the owner; never sees or sends a code',async()=>{
+ const calls=[];let answer={};
+ const backend={async request(method,path,body){calls.push({method,path,body});return answer;}};
+ answer={hasCode:false,createdAt:null,current:false,waitUntil:null,asked:false};
+ let r=await callTool('workspace_backups',{operation:'recovery_status'},{backend});
+ assert.notEqual(r.isError,true);assert.deepEqual(calls.at(-1),{method:'GET',path:'/api/backups/recovery-code',body:undefined});assert.match(r.content[0].text,/No recovery code yet/);
+ answer={hasCode:true,createdAt:'2026-12-10T09:00:00.000Z',current:true};
+ r=await callTool('workspace_backups',{operation:'recovery_status'},{backend});assert.match(r.content[0].text,/made 2026-12-10/);
+ answer={asked:true};
+ r=await callTool('workspace_backups',{operation:'ask_recovery_code'},{backend});
+ assert.notEqual(r.isError,true);assert.deepEqual(calls.at(-1),{method:'POST',path:'/api/backups/recovery-code/ask',body:undefined});assert.match(r.content[0].text,/never sent to you/);
+ const before=calls.length;
+ for(const input of [{operation:'ask_recovery_code',code:'AAAA'},{operation:'recovery_status',id:'x'},{operation:'make_recovery_code'},{operation:'restore_with_code',code:'AAAA'}])assert.equal((await callTool('workspace_backups',input,{backend})).isError,true,JSON.stringify(input));
+ assert.equal(calls.length,before);
+ assert.ok(!calls.some(c=>c.method==='POST'&&c.path==='/api/backups/recovery-code'),'the tool never makes (and so never sees) a code');
 });

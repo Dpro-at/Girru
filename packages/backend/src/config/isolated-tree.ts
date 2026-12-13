@@ -37,7 +37,7 @@ export const ISOLATED_DIRS: readonly string[] = [
 
 /** Store files under the root (checked when present; created later by the server). */
 export const ISOLATED_FILES: readonly string[] = [
-  'agent-player.db', 'agent-player.db-wal', 'agent-player.db-shm', 'secrets.env', 'instance.json',
+  'agent-player.db', 'agent-player.db-wal', 'agent-player.db-shm', 'secrets.env', 'secrets.sealed', 'instance.json',
   '.setup_complete', 'logs/backend.log',
   'encryption/keys.db', 'encryption/credentials.db', 'memory/memory.db', 'multi-agent/orchestrator.db',
   'audit/audit.db', 'audit/audit.log', 'webhooks/webhooks.db',

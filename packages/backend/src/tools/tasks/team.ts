@@ -41,7 +41,7 @@ export const TEAM_LIST_DEFAULT = 100;
 export const TEAM_LIST_MAX = 200;
 export const teamListTool: Tool = {
   name: 'team_list',
-  description: `List the team agents you may give work to with their role, department and configured reply sources: as the main agent, the team; as a manager, the agents under you; and your own sub-agents. Only in an owner chat. No agents or grants are created. Paged: when "next" is a number, call again with offset=next.`,
+  description: `List the team agents you may give work to with their role, department and configured reply sources (an agent with runsOn does NOT run on its saved setting: tell the owner and follow its fix before giving it work): as the main agent, the team; as a manager, the agents under you; and your own sub-agents. Only in an owner chat. No agents or grants are created. Paged: when "next" is a number, call again with offset=next.`,
   input_schema: { type: 'object', properties: {
     offset: { type: 'number' },
     limit: { type: 'number', description: `Default ${TEAM_LIST_DEFAULT}, at most ${TEAM_LIST_MAX}` },
@@ -55,8 +55,9 @@ export const teamListTool: Tool = {
     // Each agent's role (its place in the chart wins: main agent, sub-agent) and department ("" = none).
     const placement = placeAgents(rows), byId = new Map(rows.map(r => [r.id, r]));
     const everyone = (await sql().read(all<Agent>('SELECT id,name,model,provider FROM agents_config WHERE id<>? ORDER BY name,id', context!.agentId!))).filter(a => allowed.has(a.id));
-    const agents = everyone.slice(offset, offset + limit)
-      .map(a => { const r = byId.get(a.id)!; return { ...a, role: teamRole(r, placement.get(a.id)), department: r.department || null }; });
+    const signed = await signedApps();
+    const agents = await Promise.all(everyone.slice(offset, offset + limit)
+      .map(async a => { const r = byId.get(a.id)!; return { ...a, role: teamRole(r, placement.get(a.id)), department: r.department || null, ...await runsOn(a, signed) }; }));
     const total = everyone.length, next = offset + agents.length < total ? offset + agents.length : null;
     const page = { total, offset, count: agents.length, next };
     return { content: [{ type: 'text', text: JSON.stringify({ ...page, agents }) }], details: { ...page, limit } };
@@ -64,6 +65,28 @@ export const teamListTool: Tool = {
 };
 
 // A coordinator gets one active child at a time; no background queue or detached inference.
+/**
+ * M44 live finding: an agent set to the Claude API with no key answers with the small local model, and a coding app
+ * that is not signed in cannot answer. Say so next to the saved setting, so the lead agent never trusts a setting
+ * that does not run, and names the fix (team_agent_update to a signed-in subscription, with the owner's approval).
+ */
+let signedCheck: (() => Promise<Set<string>>) | null = null;
+/** Tests only: which coding apps count as signed in (null = ask this computer). */
+export function setTeamSignedApps(fn: (() => Promise<Set<string>>) | null): void { signedCheck = fn; }
+async function signedApps(): Promise<Set<string>> {
+  try { return await (signedCheck ?? (await import('../../devices/ai-tool.js')).signedInCodingApps)(); } catch { return new Set(); }
+}
+async function runsOn(a: Agent, signed: Set<string>): Promise<{ runsOn?: string; fix?: string }> {
+  const suggest = [...signed].sort()[0];
+  const fix = suggest ? `Ask the owner to switch it to ${suggest} with team_agent_update (signed in on this computer).` : 'Ask the owner to add a Claude API key or sign in to a coding app.';
+  if (subscriptionModel(a.model)) return signed.has(String(a.model)) ? {} : { runsOn: `nothing: ${a.model} is not signed in on this computer`, fix };
+  if (a.provider === 'claude' || /^claude-/.test(String(a.model ?? ''))) {
+    const { resolveProviderApiKey } = await import('../../credentials/authority.js');
+    if (!(await resolveProviderApiKey('claude', { agentId: a.id }).catch(() => ''))) return { runsOn: 'the small local model: no Claude API key is set, so it cannot do real build work', fix };
+  }
+  return {};
+}
+
 const active = new Set<string>();
 /** CHAT-BUILD-01: one model call of a delegated agent (was 30 s, too short for real work). */
 export const CHILD_CALL_MS = 120_000;

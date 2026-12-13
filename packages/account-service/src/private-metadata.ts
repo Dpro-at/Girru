@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 function privateStat(s:fs.Stats,directory=false){if(directory?!s.isDirectory():!s.isFile()||s.nlink!==1)throw Error('private_metadata_identity_refused');if(process.platform!=='win32'&&(s.uid!==process.getuid!()||(s.mode&0o077)!==0))throw Error('private_metadata_permissions_refused');}
+/** Linux kernel boot identifier; undefined where the system offers none. */
+export function currentBootId(){try{const id=fs.readFileSync('/proc/sys/kernel/random/boot_id','utf8').trim();return /^[0-9a-f-]{36}$/.test(id)?id:undefined;}catch{return undefined;}}
 function same(a:fs.Stats,b:fs.Stats){return a.dev===b.dev&&a.ino===b.ino;}
 export function readPrivateMetadata(file:string,maxBytes:number){
  const fd=fs.openSync(file,fs.constants.O_RDONLY|(fs.constants.O_NOFOLLOW??0)|fs.constants.O_NONBLOCK);
@@ -15,7 +17,7 @@ export function acquirePrivateMetadataLease(root:string,name:string){
  const rootStat=fs.lstatSync(root);privateStat(rootStat,true);if(rootStat.isSymbolicLink()||fs.realpathSync(root)!==root)throw Error('private_metadata_root_refused');
  const lock=path.join(root,name);fs.mkdirSync(lock,{mode:0o700});
  const lockStat=fs.lstatSync(lock);privateStat(lockStat,true);
- const owner=path.join(lock,'owner'),text=JSON.stringify({pid:process.pid,nonce:randomUUID(),started:Date.now()});
+ const owner=path.join(lock,'owner'),text=JSON.stringify({pid:process.pid,nonce:randomUUID(),started:Date.now(),boot:currentBootId()});
  // On any initialization error retain the lock as evidence; never turn uncertainty into a new grant.
  const fd=fs.openSync(owner,fs.constants.O_WRONLY|fs.constants.O_CREAT|fs.constants.O_EXCL|(fs.constants.O_NOFOLLOW??0),0o600);
  try{fs.writeFileSync(fd,text);fs.fsyncSync(fd);}finally{fs.closeSync(fd);}

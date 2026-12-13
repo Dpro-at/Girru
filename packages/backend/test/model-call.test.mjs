@@ -133,6 +133,7 @@ test('static: no file outside the choke point calls a paid model provider from a
     'api/routes/settings.ts': 'owner tests an API key',
     'api/routes/agents-status.ts': 'owner checks provider status',
     'services/audio-service.ts': 'interactive transcription / speech requested by a user',
+    'vault/store.ts': 'host names only: an AI key may be sent to its own provider address; makes no model call',
   };
   const hits = [];
   for (const file of sourceFiles(src)) {

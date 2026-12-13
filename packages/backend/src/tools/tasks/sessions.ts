@@ -62,13 +62,41 @@ function target(f: Family, id: unknown): Conversation | null {
   return typeof id === 'string' ? f.children.find(c => c.id === id) ?? null : null;
 }
 
-async function state(c: Conversation): Promise<{ state: 'working' | 'needs_you' | 'done' | 'stopped' | 'failed' | 'new'; last: string; at?: string }> {
+/** Files a run's own calls wrote (write/edit paths). */
+const WRITES = new Set(['write', 'edit']);
+/**
+ * M44 live finding: the lead stopped a sub-session after two minutes because no reply or file showed yet, although
+ * it was working. A working run says how long it runs, how many tool steps it made, its last step and the files it
+ * wrote, so the lead can tell working from stuck.
+ */
+export function runProgress(run: { startedAt: number; lastStepAt: number; parts: readonly any[] }, now = Date.now()) {
+  const calls = run.parts.filter((p) => p?.kind === 'tools').flatMap((p) => p.calls ?? []);
+  const files: string[] = [];
+  for (const call of calls) {
+    if (!WRITES.has(call.name)) continue;
+    try { const f = JSON.parse(call.input ?? '{}'); const pth = f.path ?? f.file_path ?? f.file; if (typeof pth === 'string' && !files.includes(pth)) files.push(pth.slice(0, 200)); } catch { /* not JSON */ }
+  }
+  const lastCall = calls.at(-1);
+  const minutes = (ms: number) => Math.max(0, Math.round(ms / 60000));
+  return {
+    runningMinutes: minutes(now - run.startedAt),
+    toolSteps: calls.length,
+    lastStep: lastCall ? lastCall.name : null,
+    minutesSinceLastStep: minutes(now - run.lastStepAt),
+    filesWritten: files.slice(-10),
+    hint: now - run.lastStepAt < 5 * 60000
+      ? 'Moving: it made a step in the last 5 minutes. Do not stop it; you are woken when it finishes.'
+      : 'No step for 5 minutes or more: it may be slow (one long model call) or stuck; ask the owner before stopping it.',
+  };
+}
+
+async function state(c: Conversation): Promise<{ state: 'working' | 'needs_you' | 'done' | 'stopped' | 'failed' | 'new'; last: string; at?: string; progress?: ReturnType<typeof runProgress> }> {
   const run = chatRuns.activeFor(c.id);
   const waiting = (await sql().read(one<{ n: number }>("SELECT COUNT(*) AS n FROM tool_approvals WHERE session_id = ? AND status = 'pending'", c.id)).catch(() => undefined))?.n ?? 0;
   const msgs = await listConversationMessages(c.id);
   const reply = [...msgs].reverse().find(m => m.role === 'assistant');
   const last = (reply?.content ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
-  if (run) return { state: waiting ? 'needs_you' : 'working', last };
+  if (run) return { state: waiting ? 'needs_you' : 'working', last, progress: runProgress(run) };
   if (waiting) return { state: 'needs_you', last, at: reply?.createdAt };
   if (!reply) return { state: 'new', last };
   return { state: reply.status === 'complete' ? 'done' : reply.status === 'stopped' ? 'stopped' : 'failed', last, at: reply.createdAt };
@@ -131,7 +159,7 @@ export const sessionStartTool: Tool = {
 export const sessionListTool: Tool = {
   name: 'session_list',
   selfOnly: true,
-  description: 'List the sub-sessions of this chat (and theirs) with who works on each, its state (working, needs_you, done, stopped, failed) and its last line.',
+  description: 'List the sub-sessions of this chat (and theirs) with who works on each, its state (working, needs_you, done, stopped, failed) and its last line; a working one also has progress (minutes running, tool steps, last step, files written).',
   input_schema: { type: 'object', properties: {} },
   async execute(_params, context) {
     const g = await gate(context);
@@ -144,7 +172,7 @@ export const sessionListTool: Tool = {
 export const sessionReadTool: Tool = {
   name: 'session_read',
   selfOnly: true,
-  description: 'Read one sub-session: its state and its newest replies (its report when it is done).',
+  description: 'Read one sub-session: its state, its progress while it works (minutes running, tool steps, last step, files written) and its newest replies (its report when it is done). No reply yet is normal while it works: judge by progress, and you are woken when it finishes.',
   input_schema: { type: 'object', properties: { session_id: { type: 'string' } }, required: ['session_id'] },
   async execute(params, context) {
     const g = await gate(context);
@@ -153,7 +181,7 @@ export const sessionReadTool: Tool = {
     if (!c) return refused('that is not a sub-session of this chat');
     const s = await state(c);
     const replies = (await listConversationMessages(c.id)).filter(m => m.role === 'assistant').slice(-3).map(m => ({ status: m.status, text: m.content.slice(0, 4000) }));
-    return text(JSON.stringify({ id: c.id, title: c.title, agent: await agentName(c.agentId), state: s.state, replies }), { session: { id: c.id, state: s.state } });
+    return text(JSON.stringify({ id: c.id, title: c.title, agent: await agentName(c.agentId), state: s.state, ...(s.progress ? { progress: s.progress } : {}), replies }), { session: { id: c.id, state: s.state } });
   },
 };
 

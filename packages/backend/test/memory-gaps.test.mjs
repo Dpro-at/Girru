@@ -107,7 +107,12 @@ const system = (body) => body.messages[0].content;
 
 const folder = join(dir, 'work', 'alpha');
 mkdirSync(folder, { recursive: true });
+// These tests walk the owner's own file decisions: the project starts undecided, so Girru writes no files by itself.
+const { patchFolder: undecided } = await import(join(backendDir, 'src/memory/bridge/store.ts'));
+process.env.GIRRU_MEM_UNIFY = '0';
 const project = (await ok('POST', '/api/chat/projects', { name: 'Alpha', folder }, 201)).project;
+delete process.env.GIRRU_MEM_UNIFY;
+await undecided(OWNER, project.id, { filesEnabled: false });
 const conv = (await ok('POST', '/api/chat/conversations', { title: 'Alpha work', projectId: project.id }, 201)).conversation;
 const dept = (await ok('POST', '/api/memory/scopes/departments', { name: 'Engineering' }, 201)).department;
 const facts = {};

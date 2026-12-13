@@ -321,7 +321,7 @@ function GlobalFilesSheet({ c, onClose }: { c: RulesController; onClose: () => v
     <p className="fine-print rules-files-intro">{tr('agent-rules.claudeCodeCodexAndGemini2')}</p>
     {!g ? <p className="fine-print" role="status">{tr('agent-rules.readingTheFiles')}</p>
       : <ul className="rules-files">{g.files.map(f => <li key={f.app} data-action={f.action} className="dk-file-row">
-        <span className="rules-app-tile" data-app={f.app} aria-hidden="true">{APP_LETTER[f.app]}</span><b>{f.label}</b><code>{f.shown}</code><span className="fine-print">{ACTION_WORDS[f.action]}</span></li>)}</ul>}
+        <span className="rules-app-tile" data-app={f.app} aria-hidden="true">{APP_LETTER[f.app]}</span><b>{f.label}</b><code>{f.shown}</code><span className="fine-print">{tr(ACTION_WORDS[f.action])}</span></li>)}</ul>}
     {g?.rules && <pre className="rules-files-preview" dir="auto">{g.rules.split('\n').slice(1).join('\n').trim() || 'No everywhere rules yet.'}</pre>}
   </Sheet>;
 }

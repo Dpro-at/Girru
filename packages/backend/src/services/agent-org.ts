@@ -22,6 +22,7 @@
 import { all, dialect, one, run, sql, type Step } from '../repositories/sql-steps.js';
 import { nowText } from '../db/pg/dialect.js';
 import { getEncryptionService } from '../credentials/encryption.js';
+import { teamResultPlace } from './team-results.js';
 import { redactSecrets } from './secret-redact.js';
 import { isoUtc } from '../api/timestamps.js';
 
@@ -194,7 +195,7 @@ export async function subAgentWork(ownerId: string, agentId: string): Promise<Su
     let summary: string | null = null;
     if (r.result_encrypted && r.result_iv && r.result_tag) {
       try {
-        const res = JSON.parse(await getEncryptionService().decrypt(r.result_encrypted, r.result_iv, r.result_tag)) as { content?: Array<{ type: string; text?: string }> };
+        const res = JSON.parse(await getEncryptionService().decrypt(r.result_encrypted, r.result_iv, r.result_tag, teamResultPlace(r.id))) as { content?: Array<{ type: string; text?: string }> };
         const text = (res.content ?? []).filter(c => c.type === 'text' && typeof c.text === 'string').map(c => c.text).join('\n');
         if (text) summary = firstLine(text);
       } catch { summary = null; }

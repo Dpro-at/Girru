@@ -463,7 +463,21 @@ test('Auto: a reply that ends with open plan steps continues by itself until the
   assert.equal(auto.length, 1, 'exactly one automatic continuation');
   assert.equal(auto[0].state, 'complete');
   const users = db.prepare("SELECT content FROM chat_messages WHERE session_id = ? AND role = 'user' ORDER BY rowid").all(c.id).map((m) => m.content);
-  assert.match(users[1], /^Continue with the next open step of your plan\. Your plan shows 1 of 2 done/);
+  assert.match(users[1], /^Continue with the next open step of your plan\. If only the owner can decide the next step, call ask_choice .* Your plan shows 1 of 2 done/);
+});
+
+// M44 live finding: a reply that asks the owner in text waited for nobody and repeated the question twice.
+test('Auto: a reply that asks the owner to decide (in text) does not continue by itself', async () => {
+  const { asksOwner } = await import(join(backendDir, 'src/api/routes/chat-conversations.ts'));
+  for (const t of ['Which one do you want: 1 or 2?', 'اختار وحدة:\n1. sub-session\n2. شغّلت البطاقة', 'حتى نكمل، اكتبلي رقم 1 أو 2.', 'Shall I go on? **']) assert.ok(asksOwner(t), t);
+  for (const t of ['Step 1 done.', 'Wrote index.html and styles.css.', '']) assert.ok(!asksOwner(t), t);
+  const c = await newConversation();
+  script.length = 0;
+  script.push(planCall(['done', 'pending']), answer('The build is stuck. Choose one: 1. run it with Bailey 35, 2. you press Run. Which one?'));
+  const runId = rid();
+  assert.equal((await call('b-owner', 'POST', `/api/chat/conversations/${c.id}/runs`, { runId, message: 'Build it' })).statusCode, 202);
+  await ended(runId); await settleChat(c.id);
+  assert.equal(autoRuns(c.id).length, 0, 'it waits for the owner');
 });
 
 test('Auto continuation stops at once on Stop, waits for an approval card, and never runs in "Ask me"', async () => {
@@ -504,6 +518,28 @@ test('Auto continuation stops at once on Stop, waits for an approval card, and n
   assert.equal((await call('b-owner', 'POST', `/api/chat/conversations/${waits.id}/runs`, { runId: r3, message: 'Go' })).statusCode, 202);
   await ended(r3); await settleChat(waits.id);
   assert.equal(autoRuns(waits.id).length, 0);
+  script.length = 0;
+});
+
+// M44 live finding: Auto re-read "still working" five times while a sub-session worked; now it waits for the wake-up.
+test('Auto waits while a session started from the chat still works', async () => {
+  const { childStillWorking } = await import(join(backendDir, 'src/api/routes/chat-conversations.ts'));
+  const { createConversation } = await import(join(backendDir, 'src/repositories/chat-conversations.ts'));
+  const parent = await newConversation();
+  const child = await createConversation('b-owner', { title: 'Review', parentId: parent.id });
+  assert.equal(await childStillWorking('b-owner', parent.id), false, 'an idle sub-session does not hold Auto');
+  script.length = 0;
+  script.push(answer('Reviewing.'));
+  let release; const gate = new Promise((r) => { release = r; });
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (...a) => { await gate; return realFetch(...a); };
+  const r = rid();
+  try {
+    assert.equal((await call('b-owner', 'POST', `/api/chat/conversations/${child.id}/runs`, { runId: r, message: 'Go' })).statusCode, 202);
+    assert.equal(await childStillWorking('b-owner', parent.id), true, 'a working sub-session holds Auto');
+  } finally { globalThis.fetch = realFetch; release(); }
+  await ended(r); await settleChat(child.id);
+  assert.equal(await childStillWorking('b-owner', parent.id), false);
   script.length = 0;
 });
 

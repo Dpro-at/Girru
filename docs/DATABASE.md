@@ -482,6 +482,6 @@ Typical sizes:
 
 - Database file: chmod 600 (owner read/write only)
 - No remote access (SQLite is file-based)
-- Credentials encrypted with AES-256-GCM
+- Credentials encrypted with AES-256-GCM (full 16-byte tag). A missing key stops encryption with an error; there is no temporary key. New data is never written with AES-CBC (older CBC records stay readable). A new API key is always encrypted, even when it looks like an encrypted value, and a stored key that cannot be decrypted is kept, not erased
 - Password hashes use bcrypt
 - All queries use parameterized statements (prevents SQL injection)

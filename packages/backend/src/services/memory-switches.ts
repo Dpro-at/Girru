@@ -50,6 +50,7 @@ export const MEMORY_SWITCHES: readonly MemorySwitch[] = Object.freeze([
   { env: 'GIRRU_MEMORY_HELPER', key: 'memoryHelper', what: 'the memory helper (local embedding model) installs itself', onByDefaultSince: SINCE, removeBy: REMOVE_BY },
   { env: 'GIRRU_REPO_TRUST', key: 'repoTrust', what: 'outside projects: someone else\'s repository is kept apart', onByDefaultSince: SINCE, removeBy: REMOVE_BY },
   { env: 'GIRRU_DOC_INDEX', key: 'docIndex', what: 'document memory: project and knowledge files (md, txt, pdf) cited by file and page', onByDefaultSince: SINCE, removeBy: REMOVE_BY },
+  { env: 'GIRRU_MEM_UNIFY', key: 'memUnify', what: 'one memory written into every coding app (Claude Code, Codex, Antigravity, added apps)', onByDefaultSince: '2026-12-12', removeBy: REMOVE_BY },
 ]);
 
 /** The pilot switch: opt-in (it names a project), superseded by P2 + P6. */

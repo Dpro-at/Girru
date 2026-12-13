@@ -41,6 +41,16 @@ export interface MemoryWhere {
   folderMissing: boolean;
   /** S1e part 2: the owner's own text files that hold it (found by meaning; a line only when one matched). */
   ownerFiles: OwnerFile[];
+  /** MEM-UNIFY-01 (board M41): each coding app's copy of it (only with the shared memory on). */
+  apps?: AppWhere[];
+}
+export interface AppWhere {
+  app: string; name: string;
+  state: 'written' | 'waiting' | 'changed' | 'failed' | 'off' | 'private';
+  /** The file in the app's own place (relative to the project folder, or to Claude Code's memory folder). */
+  path: string; line?: number; absolute?: string; reason?: string;
+  /** Changed by hand: the file's own words for this memory (for "Use mine"). */
+  text?: string;
 }
 
 export class WhereError extends Error {

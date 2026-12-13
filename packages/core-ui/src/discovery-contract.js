@@ -115,7 +115,7 @@ export function discoveryResponse(path, status, body) {
   if (p.kind === 'kinds') return { kinds: kinds(body.kinds) };
   if (p.kind === 'sources') {
     if (!Array.isArray(body.sources)) throw Error('protocol');
-    return { sources: body.sources.slice(0, 500).filter(x => record(x) && typeof x.memoryId === 'string' && ID.test(x.itemId)).map(x => ({ memoryId: x.memoryId.slice(0, 100), itemId: x.itemId, app: str(x.app, 40), kind: DISCOVERY_KINDS.includes(x.kind) ? x.kind : 'memory',
+    return { sources: body.sources.slice(0, 500).filter(x => record(x) && typeof x.memoryId === 'string' && (x.itemId === '' || ID.test(x.itemId))).map(x => ({ memoryId: x.memoryId.slice(0, 100), itemId: x.itemId, app: str(x.app, 40), kind: DISCOVERY_KINDS.includes(x.kind) ? x.kind : 'memory',
       project: str(x.project, 200), file: str(x.file, 1000), state: ['imported', 'ignored', 'kept'].includes(x.state) ? x.state : 'imported',
       fileState: ['same', 'changed', 'gone'].includes(x.fileState) ? x.fileState : null, checkedAt: str(x.checkedAt, 40), updatedAt: str(x.updatedAt, 40) ?? '' })) };
   }

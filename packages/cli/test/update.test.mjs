@@ -116,8 +116,10 @@ test('success: backup (0700/0600, integrity ok, manifest), fast-forward, migrate
   assert.equal(manifest.target, b);
   assert.equal(manifest.branch, 'main');
   assert.deepEqual(manifest.databases.map((d) => d.path).sort(), ['agent-player.db', join('memory', 'memory.db')].sort());
-  assert.deepEqual(manifest.files.sort(), ['instance.json', 'secrets.env']);
-  for (const f of ['manifest.json', join('db', 'agent-player.db'), join('db', 'memory', 'memory.db'), join('files', 'secrets.env'), join('files', 'instance.json')]) {
+  assert.deepEqual(manifest.files.sort(), ['instance.json']);
+  assert.ok(!existsSync(join(dir, 'files', 'secrets.env')), 'secrets.env is never copied in plain text (QSL-01 Q5)');
+  assert.match(manifest.secrets.JWT_SECRET, /^[0-9a-f]{8}$/, 'only a short fingerprint');
+  for (const f of ['manifest.json', join('db', 'agent-player.db'), join('db', 'memory', 'memory.db'), join('files', 'instance.json')]) {
     assert.equal(mode(join(dir, f)), 0o600, f);
   }
   assert.equal(mode(join(dir, 'db', 'memory')), 0o700);
@@ -125,13 +127,12 @@ test('success: backup (0700/0600, integrity ok, manifest), fast-forward, migrate
   const check = new Database(join(dir, 'db', 'agent-player.db'), { readonly: true });
   assert.equal(check.pragma('integrity_check', { simple: true }), 'ok');
   check.close();
-  assert.equal(readFileSync(join(dir, 'files', 'secrets.env'), 'utf-8'), readFileSync(join(paths.dataDir, 'secrets.env'), 'utf-8'));
   assert.ok(!readFileSync(join(dir, 'manifest.json'), 'utf-8').includes(FAKE_SECRET), 'manifest has no secret values');
   assert.ok(!q.lines.join('\n').includes(FAKE_SECRET), 'output has no secret values');
   assert.ok(existsSync(join(paths.dataDir, 'agent-player.db')));
 });
 
-test('migration failure: rollback restores DB bytes, secrets and the recorded commit; backup kept; new files moved aside', async () => {
+test('migration failure: rollback restores DB bytes and the recorded commit; backup kept; new files moved aside', async () => {
   const { root, paths, a } = fakeInstall();
   const { git } = gitFor(root);
   const before = notes(paths);
@@ -145,7 +146,6 @@ test('migration failure: rollback restores DB bytes, secrets and the recorded co
     const extra = new Database(join(paths.dataDir, 'created-by-new.db'));
     extra.exec('CREATE TABLE t (x)');
     extra.close();
-    writeFileSync(join(paths.dataDir, 'secrets.env'), 'JWT_SECRET=changed-by-new-version-0000000000000000000\n');
     return { ok: false, reason: 'migrate failed (exit 1)' };
   };
   const q = quiet();
@@ -308,4 +308,21 @@ test('update command: refused message and exit code', async () => {
   const code = await updateCommand({}, { paths, git: up.realGit(root), sqlite: Database, log: q.log, ops: fakeOps(), taskRunner: okTasks().taskRunner });
   assert.equal(code, 1);
   assert.match(q.lines.join('\n'), /Update refused: .*uncommitted/);
+});
+
+test('QSL-01 Q5: a key the failed update changed is reported, never restored from a plain copy', async () => {
+  const { root, paths, a } = fakeInstall();
+  const { git } = gitFor(root);
+  const taskRunner = () => async () => {
+    writeFileSync(join(paths.dataDir, 'secrets.env'), 'JWT_SECRET=changed-by-new-version-0000000000000000000\nNEW_KEY=added-by-new-version-000000000000000000\n');
+    return { ok: false, reason: 'migrate failed (exit 1)' };
+  };
+  const q = quiet();
+  const r = await up.runUpdate({}, { paths, git, taskRunner, sqlite: Database, log: q.log, ops: fakeOps() });
+  assert.equal(r.state, 'rollback-failed', q.lines.join('\n'));
+  assert.equal(sh(root, 'rev-parse', 'HEAD'), a, 'the checkout still goes back');
+  const out = q.lines.join('\n');
+  assert.match(out, /JWT_SECRET/);
+  assert.ok(!/NEW_KEY/.test(out), 'a key the update only added is fine');
+  assert.ok(!out.includes(FAKE_SECRET) && !out.includes('changed-by-new-version'), 'no secret values in the output');
 });

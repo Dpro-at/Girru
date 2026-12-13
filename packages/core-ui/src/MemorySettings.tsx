@@ -2,6 +2,8 @@
 // memory options moved out of the Memory window. Rules · Folders and drives ·
 // Sources · Documents · Projects · Access · Health and backup · Schedule. Each pane reuses
 // the controller the old Memory tabs used, so nothing is lost on the way.
+import { CodingAppsController } from './coding-apps';
+import { CodingAppsView } from './CodingApps';
 import { NightWorkController } from './MemoryNightWork';
 import { MemoryHelperSettingsPane } from './MemoryHelperPlace';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -124,7 +126,9 @@ function RulesPane({ client, health, scopes }: { client: SessionClient; health: 
 function SourcesPane({ client, disc }: { client: SessionClient; disc?: DiscoveryController }) {
   const [tab, setTab] = useState<'computer' | 'conversations' | 'apps'>('computer');
   const bridge = useOnce(() => new MemoryBridgeController(client), [client]);
-  useEffect(() => { if (tab === 'apps' && bridge) void bridge.load(); }, [tab, bridge]);
+  const apps = useOnce(() => new CodingAppsController(client), [client]);
+  const unify = use(apps)?.unify === true;
+  useEffect(() => { if (tab === 'apps' && bridge) void bridge.load(); if (tab === 'apps' && apps) void apps.load(); }, [tab, bridge, apps]);
   return <div className="mem-settings-body">
     <p className="fine-print">{tr('memory-settings.chooseWhereMemoryComesFrom')}</p>
     <div className="dk-segmented" role="group" aria-label={tr('memory-settings.sources')}>{([['computer', 'memory-settings.sourcesOnThisComputer'], ['conversations', 'memory-settings.sourcesConversations'], ['apps', 'memory-settings.sourcesCodingApps']] as const).map(([v, l]) => <button key={v} type="button" aria-pressed={tab === v} onClick={() => setTab(v)}>{tr(l)}</button>)}</div>
@@ -132,7 +136,9 @@ function SourcesPane({ client, disc }: { client: SessionClient; disc?: Discovery
     {tab === 'computer' && disc && <><DiscoveryView c={disc} active kinds={['memory', 'note', 'tool', 'design', 'database']} noFolders/>
       <p className="fine-print">{tr('memory-settings.skillsMcpServersAndSsh')}</p></>}
     {tab === 'conversations' && <LocalImport client={client} active onReview={() => {}}/>}
-    {tab === 'apps' && bridge && <><p className="fine-print">{tr('memory-settings.whenYouAllowMemoryFrom')}</p><BridgeView c={bridge}/></>}
+    {/* MEM-UNIFY-01 (board M42): with the shared memory on, the open list of apps; the connection and folders move under it. */}
+    {tab === 'apps' && bridge && apps && unify && <CodingAppsView c={apps} details={<BridgeView c={bridge}/>}/>}
+    {tab === 'apps' && bridge && !unify && <><p className="fine-print">{tr('memory-settings.whenYouAllowMemoryFrom')}</p><BridgeView c={bridge}/></>}
   </div>;
 }
 

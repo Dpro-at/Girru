@@ -5,7 +5,10 @@
  * Once a day the app asks GitHub for the latest published Girru release. It never
  * updates by itself: the owner presses "Back up and update", and then
  *   1. the release zip for this Mac is downloaded and checked against the release's
- *      SHA256SUMS file (both from github.com/Dpro-at/Girru only);
+ *      SHA256SUMS file (both from github.com/Dpro-at/Girru only); with an update key
+ *      pinned (update-signature.cjs, QSL-01 Q8) that sums file must first match the
+ *      owner's signed statement SHA256SUMS.sig.json (Ed25519 + ML-DSA-65), for this
+ *      version and no older than one this computer already took;
  *   2. the running program makes a "before update" backup (Settings › Backups);
  *   3. the new Girru.app is unpacked (ditto) and checked (same app id, the new version);
  *   4. it replaces the running app (the old one is kept beside it until the next start)
@@ -20,6 +23,7 @@ const path = require('node:path');
 const https = require('node:https');
 const { createHash } = require('node:crypto');
 const { execFile } = require('node:child_process');
+const updateSignature = require('./update-signature.cjs');
 
 const REPO = 'Dpro-at/Girru';
 const APP_ID = 'app.dpro.desktop';
@@ -62,6 +66,7 @@ function readRelease(body, current, platform = platformId()) {
     zipName,
     zip: url(zipName),
     sums: url(`SHA256SUMS-${platform}.txt`),
+    sig: url(updateSignature.SIG_FILE),
   };
 }
 
@@ -144,8 +149,11 @@ function validPrevious(p) {
     backupFolder: typeof p.backupFolder === 'string' && path.isAbsolute(p.backupFolder) ? p.backupFolder : null, at: typeof p.at === 'string' ? p.at : null };
 }
 
-function createUpdater({ currentVersion, settingsDir, backUp, relaunch, runInstaller = null, fetchRelease = () => get(LATEST, { json: true }), download = get, now = () => Date.now(), platform = process.platform, arch = process.arch, execPath = process.execPath, unpack = (zip, dir) => run('/usr/bin/ditto', ['-x', '-k', zip, dir]), readApp = appInfo, keepPrevious = !/^(0|false|no|off)$/i.test(String(process.env.GIRRU_STORE_P3 || '').trim()) }) {
+function createUpdater({ currentVersion, settingsDir, backUp, relaunch, runInstaller = null, fetchRelease = () => get(LATEST, { json: true }), download = get, now = () => Date.now(), platform = process.platform, arch = process.arch, execPath = process.execPath, unpack = (zip, dir) => run('/usr/bin/ditto', ['-x', '-k', zip, dir]), readApp = appInfo, updateKeys = updateSignature.UPDATE_KEYS, verifyUpdate = request => updateSignature.checkUpdateSignature({ ...request, keys: updateKeys, now: now() }), keepPrevious = !/^(0|false|no|off)$/i.test(String(process.env.GIRRU_STORE_P3 || '').trim()) }) {
   const stateFile = path.join(settingsDir, 'app-update.json');
+  // QSL-01 Q8: the last signed statement this computer took (rollback check).
+  const signatureFile = path.join(settingsDir, 'update-signature.json');
+  const signed = updateKeys.length > 0;
   // Windows: the installer is kept here until it has run (the next start removes it).
   const installers = path.join(settingsDir, 'updates');
   const windowsApp = platform === 'win32' && typeof runInstaller === 'function' && /(^|[\\/])girru\.exe$/i.test(String(execPath));
@@ -162,7 +170,7 @@ function createUpdater({ currentVersion, settingsDir, backUp, relaunch, runInsta
   const view = () => ({
     version: state.version, checkedAt: state.checkedAt, busy: state.busy, error: state.error,
     update: state.release && state.release.available && newer(state.release.version, state.version)
-      ? { version: state.release.version, publishedAt: state.release.publishedAt, notes: state.release.notes, page: state.release.page, canInstall: !!state.release.zip && !!state.release.sums && ((platform === 'darwin' && !!currentAppPath(execPath)) || windowsApp) }
+      ? { version: state.release.version, publishedAt: state.release.publishedAt, notes: state.release.notes, page: state.release.page, canInstall: !!state.release.zip && !!state.release.sums && (!signed || !!state.release.sig) && ((platform === 'darwin' && !!currentAppPath(execPath)) || windowsApp) }
       : null,
   });
 
@@ -189,6 +197,18 @@ function createUpdater({ currentVersion, settingsDir, backUp, relaunch, runInsta
     try {
       set({ busy: 'downloading', error: null });
       const sums = await download(r.sums, { maxBytes: 64 * 1024 });
+      if (signed) {
+        // The sums file is trusted only when the owner's update key signed it for this version.
+        if (!r.sig) throw new Error('the release is not signed');
+        const sigText = await download(r.sig, { maxBytes: 64 * 1024 });
+        let previousSig = null;
+        try { const p = JSON.parse(fs.readFileSync(signatureFile, 'utf8')); if (Number.isSafeInteger(p.seq) && typeof p.digest === 'string') previousSig = { seq: p.seq, digest: p.digest }; } catch { /* none yet */ }
+        let checked;
+        try { checked = await verifyUpdate({ sigText: String(sigText), sumsText: String(sums), sumsName: `SHA256SUMS-${platformId(platform, arch)}.txt`, version: r.version, state: previousSig }); }
+        catch (error) { throw new Error(`the update is not signed by Girru (${error && error.reason ? error.reason : 'check failed'})`); }
+        if (!checked || checked.mode !== 'signed') throw new Error('the update is not signed by Girru');
+        fs.writeFileSync(signatureFile, JSON.stringify(checked.state), { mode: 0o600 });
+      }
       const expected = sumFor(sums, r.zipName);
       if (!expected) throw new Error('the release has no checksum for this computer');
       if (platform === 'win32') fs.mkdirSync(installers, { recursive: true, mode: 0o700 });

@@ -13,6 +13,8 @@ import fs from 'fs';
 import path from 'path';
 
 export const SECRETS_FILE_NAME = 'secrets.env';
+/** QSL-01 Q3: root secrets sealed with the desktop app's keychain key (backend config/secrets-sealed.ts). */
+export const SEALED_FILE_NAME = 'secrets.sealed';
 
 export interface SecretSpec {
   name: string;
@@ -26,6 +28,7 @@ export const REQUIRED_SECRETS: readonly SecretSpec[] = [
   { name: 'ENCRYPTION_KEY', bytes: 32, pattern: /^[0-9a-fA-F]{64}$/, formatHint: '64 hex characters (32 bytes)' },
   { name: 'MASTER_ENCRYPTION_KEY', bytes: 32 },
   { name: 'WORKFLOW_SECRET', bytes: 32 },
+  { name: 'BACKUP_ENCRYPTION_KEY', bytes: 32, pattern: /^[0-9a-fA-F]{64}$/, formatHint: '64 hex characters (32 bytes)' },
 ];
 
 export const MIN_SECRET_LENGTH = 32;
@@ -81,7 +84,7 @@ export interface SecretStatus {
   name: string;
   state: SecretState;
   /** Where the value that the backend will use comes from. */
-  source: 'env' | '.env' | 'file' | 'none';
+  source: 'env' | '.env' | 'file' | 'keychain' | 'none';
 }
 
 /**
@@ -94,7 +97,10 @@ export function inspectSecrets(
   env: Record<string, string | undefined> = {},
 ): SecretStatus[] {
   const file = readEnvFile(path.join(dataDir, SECRETS_FILE_NAME));
+  // QSL-01 Q3: secrets sealed with the desktop app's keychain key. The CLI cannot open them (no keychain access here).
+  const sealed = fs.existsSync(path.join(dataDir, SEALED_FILE_NAME));
   return REQUIRED_SECRETS.map((spec) => {
+    if (sealed && !env[spec.name] && !dotenv.get(spec.name)) return { name: spec.name, state: 'ok', source: 'keychain' };
     let value: string | undefined;
     let source: SecretStatus['source'] = 'none';
     if (env[spec.name]) { value = env[spec.name]; source = 'env'; }
@@ -115,6 +121,8 @@ export function inspectSecrets(
  * Returns the names written.
  */
 export function addMissingSecrets(dataDir: string, names: readonly string[]): string[] {
+  // Never a plain secrets.env next to keychain-sealed secrets (the backend would refuse to start).
+  if (fs.existsSync(path.join(dataDir, SEALED_FILE_NAME))) return [];
   const file = path.join(dataDir, SECRETS_FILE_NAME);
   let text = '';
   try { text = fs.readFileSync(file, 'utf-8'); } catch (err: any) { if (err?.code !== 'ENOENT') throw err; }

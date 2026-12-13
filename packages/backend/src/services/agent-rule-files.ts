@@ -10,6 +10,7 @@
  * Girru never commits or pushes. The first write comes only from the owner's button; after
  * that a rule change re-writes the project's files by itself.
  */
+import { memUnifyEnabled } from '../memory/bridge/app-memory-switch.js';
 import { constants, promises as fs } from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
@@ -66,7 +67,25 @@ export async function sectionExtras(projectId: string): Promise<SectionExtras | 
   if (!storeP2Enabled()) return undefined;
   const s = await settings(projectId);
   const rules = s.written ? await projectFileRules(projectId) : [];
-  return { rules: rules.length ? rulesByPrecedenceText(rules) : '', tasks: s.written && s.tasks };
+  const extras: SectionExtras = { rules: rules.length ? rulesByPrecedenceText(rules) : '', tasks: s.written && s.tasks };
+  // MEM-UNIFY-01: the project's open tasks go to every coding app with the memory (on by default with it).
+  if (memUnifyEnabled()) extras.openTasks = await openTaskLines(projectId);
+  return extras;
+}
+
+/** One line per open task of the project's task file: number, title, state and the next step. */
+async function openTaskLines(projectId: string): Promise<string[]> {
+  const folder = await folderOf(projectId).catch(() => null);
+  if (!folder) return [];
+  const { readTaskFileText } = await import('./task-file.js');
+  const { readTasks } = await import('./task-file-format.js');
+  const text = await readTaskFileText(folder).catch(() => null);
+  if (!text) return [];
+  const one = (s: string) => s.replace(/\s+/g, ' ').trim();
+  return readTasks(text).tasks.slice(0, 100).map(({ task: t }) => {
+    const next = t.next.map(one).filter(Boolean)[0];
+    return `- ${t.no} · ${one(t.title)}${t.state ? ` (${one(t.state)})` : ''}${next ? ` — next: ${next.slice(0, 200)}` : ''}`;
+  });
 }
 
 export async function folderOf(projectId: string): Promise<string> {

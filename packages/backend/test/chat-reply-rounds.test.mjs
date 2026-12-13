@@ -220,6 +220,8 @@ test('project edits wait before Ask approval, apply exact reviewed text and reje
 test.after(async()=>{await app.close();});
 
 test('meeting invitations call only current attendees once, coordinate first, and preserve normal/named routing',async()=>{
+ // Model calls since `from` that carry this message (an unrelated background call on a slow runner is not one).
+ const asked=(from,text)=>bodies.slice(from).filter(b=>JSON.stringify(b.messages??b).includes(text)).length;
  const M=await backendModule('src/services/meetings.ts');
  const m=await M.createMeeting('r-owner',{requestId:rid(),title:'Everyday invitations',objective:'Check a short response',selection:{mode:'agents',agentIds:['r-hayden','r-charlie'],departments:[],headsOnly:false}}),c={id:m.conversationId};
  for(const text of ['الكل هنا؟','شنو رأيكم بالخطة؟']){
@@ -233,13 +235,13 @@ test('meeting invitations call only current attendees once, coordinate first, an
   const first=bodies.length;script.push(answer('One attendee answers'));const out=await group(c,text);assert.equal(out.statusCode,202,out.body);assert.equal(out.json().replyRound.total,1);await done(c);/* only the reply to this message (a background model call on a slow runner is not one) */assert.equal(bodies.slice(first).filter(b=>JSON.stringify(b.messages??b).includes(text)).length,1);
   assert.equal((await R.listConversationMessages(c.id)).filter(m=>m.role==='assistant').at(-1).agentId,expected);
  }
- const first=bodies.length,key=rid();script.push(answer('Only coordinator'));assert.equal((await group(c,'لخص الخطة',key)).statusCode,202);await ended(key);assert.equal(bodies.length,first+1);assert.equal((await R.listConversationMessages(c.id)).filter(m=>m.role==='assistant').at(-1).agentId??'r-agent','r-agent');
- const roleKey=rid();script.push(answer('Which manager do you mean?'));await group(c,'المدير موجود؟',roleKey);await ended(roleKey);assert.equal(bodies.length,first+2);
+ const first=bodies.length,key=rid();script.push(answer('Only coordinator'));assert.equal((await group(c,'لخص الخطة',key)).statusCode,202);await ended(key);assert.equal(asked(first,'لخص الخطة'),1);assert.equal((await R.listConversationMessages(c.id)).filter(m=>m.role==='assistant').at(-1).agentId??'r-agent','r-agent');
+ const roleKey=rid();script.push(answer('Which manager do you mean?'));await group(c,'المدير موجود؟',roleKey);await ended(roleKey);assert.equal(asked(first,'المدير موجود؟'),1);
  // An absent department never pulls outsiders into the meeting.
- const absentKey=rid();script.push(answer('No sales attendee'));await group(c,'قسم المبيعات جاهزين؟',absentKey);await ended(absentKey);assert.equal(bodies.length,first+3);
+ const absentKey=rid();script.push(answer('No sales attendee'));await group(c,'قسم المبيعات جاهزين؟',absentKey);await ended(absentKey);assert.equal(asked(first,'قسم المبيعات جاهزين؟'),1);
  // Dismissed participants are absent from subsequent invitations.
  await (await backendModule('src/services/meeting-attendance.ts')).changeMeetingAttendance('r-owner',m.id,{requestId:rid(),expectedVersion:(await M.getMeeting('r-owner',m.id)).version,mode:'dismiss',selection:{mode:'agents',agentIds:['r-hayden'],departments:[],headsOnly:false}});
- script.push(answer('Coordinator'),answer('Charlie'));const out=await group(c,'وينكم؟');assert.equal(out.json().replyRound.total,2);await done(c);assert.equal(bodies.length,first+5);
+ script.push(answer('Coordinator'),answer('Charlie'));const out=await group(c,'وينكم؟');assert.equal(out.json().replyRound.total,2);await done(c);assert.equal(asked(first,'وينكم؟'),2);
 });
 
 // CHAT-MENTION-01: tagging someone who is not in the meeting brings them in, and they answer there

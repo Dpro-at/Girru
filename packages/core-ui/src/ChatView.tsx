@@ -10,6 +10,7 @@ import { DepartmentBadge } from './DepartmentBadge';
 import { MeetingPanels } from './MeetingPanels';
 import { MeetingPeople, undoAttendance } from './MeetingPeople';
 import { Meetings } from './Meetings';
+import { chatPlace } from './chat-place';
 import { meetingSummaryText } from './meeting-summary';
 import type { MeetingRecord } from './meetings-contract.js';
 import { AgentFaceCard } from './AgentFaceCard';
@@ -18,8 +19,10 @@ import { isPhoneShell } from './phone-terminal-keys';
 import { PhoneMeetingBar } from './Meetings';
 import type { PanelPart } from './ChatDetails';
 import { reviewDiff } from './edit-review';
-import { ChatTasksPanel, OpenCardContext, TaskLine, sessionTasks, tasksOfTurns, type ChatRunningRow, type TaskView } from './ChatTasks';
-import { ApprovalCard, useApprovalDock, ChangesLine, ChoiceCard, DelegationCard, FileChips, MomentsContext, replyFiles, NoticeCard, SessionsCard, StartedByLine, SteerLine, TitleFaces, chatPeople, redoTarget, FolderRefused, folderOfAsk, familyOf, familyAsks } from './ChatMoments';
+import { ChatAudio } from './ChatAudio';
+import { ChatGif } from './ChatGif';
+import { ChatTasksPanel, OpenCardContext, StepCard, sessionTasks, tasksOfTurns, type ChatRunningRow, type TaskView } from './ChatTasks';
+import { ApprovalCard, useApprovalDock, ChangesLine, ChoiceCard, StoreCards, DelegationCard, FileChips, MomentsContext, replyFiles, NoticeCard, SessionsCard, StartedByLine, SteerLine, TitleFaces, chatPeople, redoTarget, FolderRefused, folderOfAsk, familyOf, familyAsks } from './ChatMoments';
 import { ScheduleSheet } from './ScheduleSheet';
 import { KeysSheet, ModeButton, ModelButton, PlusButton, ProjectChip, ProjectSheet, SlashList, WhoButton, slashMatches } from './ChatComposerControls';
 import { modelDisplayName } from './model-names';
@@ -52,7 +55,7 @@ import { joinPath } from './code-open';
 import { UiIcon } from './ui-icons';
 import { ClaudeCodeIcon, CodexIcon, GeminiIcon } from './brand-icons';
 import type { UiIconName } from './ui-icons';
-import { approxTokens, duration, groupLabel, liveCalls, livePhase, planOf, splitWork, toolCount, toolView, turnChoice, turnOutputs, turnOffer, turnProjectAsk, turnSessions, turnSuggestions, withoutPlan, workGroups, workSegments, type WorkItem } from './turns';
+import { approxTokens, duration, groupLabel, liveCalls, livePhase, planOf, splitWork, toolCount, toolView, turnChoice, turnStoreCards, turnStoreQuery, turnOutputs, turnOffer, turnProjectAsk, turnSessions, turnSuggestions, withoutPlan, workGroups, workSegments, type WorkItem } from './turns';
 import type { CardSuggestion, ComputerOffer, ProjectAsk } from './turns';
 import { ComputerOfferCard } from './ComputerOfferCard';
 import { ProjectProposalCard } from './ProjectProposalCard';
@@ -116,10 +119,12 @@ function AutoLine({ turn }: { turn: Turn }) {
   return <p className="moment-line auto-line" data-message-id={turn.key} title={turn.content}><UiIcon name={icon} size={12}/>{autoLineText(turn.content)}</p>;
 }
 
+/** The chat beside an open GenVR place: the place's own Girru chat, its name tagged in the heading. */
+export type WorldSide = { label: string };
 export type BrowserSide = { pageTitle: string; attach: boolean; onAttach: (on: boolean) => void; readPage: () => Promise<{ name: string; text: string } | null>; onClose: () => void; onNewChat: () => void };
 /** Clears what is typed on the shell's line first (Ctrl+U; Esc in PowerShell). */
 const SIGN_IN_CLEAR = typeof navigator !== 'undefined' && /win/i.test(navigator.platform) ? '\u001b' : '\u0015';
-export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controller, mode, productName = 'Girru', client, onAddConnector, onOpenCard, onOpenMemory, onOpenMemoryPage, onOpenRuns, onChooseContext, onSetUpModel, onOpenVoiceSettings, onOpenAvatarSettings, onOpenApprovals, onOpenMemoryQuestion, onMemoryDecided, onOpenAgent, onOpenRules, terminalRequest = 0, boardRequest = 0, placeRequest = 0, active = true, titleSlot = null }: { embeddedCode?:boolean; browserSide?: BrowserSide; onOpenCode?:(folder:string,file?:string)=>void; titleSlot?: HTMLElement | null; placeRequest?: number; controller: ConversationsController; mode: 'live' | 'mock'; productName?: string; terminalRequest?: number; boardRequest?: number; client?: SessionClient; onChooseContext?:()=>void; onAddConnector?: () => void; onSetUpModel?: () => void; onOpenVoiceSettings?: () => void; /** AV12: Settings › Avatar. */ onOpenAvatarSettings?: () => void; onOpenApprovals?: () => void; /** NEEDS-ONE-01: Approvals › Memory questions at one item. */ onOpenMemoryQuestion?: (item: string) => void; onMemoryDecided?: () => void; onOpenAgent?: (agentId: string) => void; onOpenRules?: (agentId: string, category: string) => void; onOpenCard?: (boardId: string, cardId: string) => void; onOpenMemory?: (drawerId: string, memoryId: string) => void; onOpenMemoryPage?: () => void; /** CHAT-BG-01: Runs filtered to one chat. */ onOpenRuns?: (chat: { id: string; title: string }) => void; active?: boolean }) {
+export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCode, controller, mode, productName = 'Girru', client, onAddConnector, onOpenCard, onOpenMemory, onOpenMemoryPage, onOpenRuns, onChooseContext, onSetUpModel, onOpenVoiceSettings, onOpenAvatarSettings, onOpenApprovals, onOpenMemoryQuestion, onMemoryDecided, onOpenAgent, onOpenRules, onOpenStoreItem, onSearchStore, terminalRequest = 0, boardRequest = 0, placeRequest = 0, active = true, titleSlot = null }: { embeddedCode?:boolean; browserSide?: BrowserSide; worldSide?: WorldSide; onOpenCode?:(folder:string,file?:string)=>void; titleSlot?: HTMLElement | null; placeRequest?: number; controller: ConversationsController; mode: 'live' | 'mock'; productName?: string; terminalRequest?: number; boardRequest?: number; client?: SessionClient; onChooseContext?:()=>void; onAddConnector?: () => void; onSetUpModel?: () => void; onOpenVoiceSettings?: () => void; /** AV12: Settings › Avatar. */ onOpenAvatarSettings?: () => void; onOpenApprovals?: () => void; /** NEEDS-ONE-01: Approvals › Memory questions at one item. */ onOpenMemoryQuestion?: (item: string) => void; onMemoryDecided?: () => void; onOpenAgent?: (agentId: string) => void; onOpenRules?: (agentId: string, category: string) => void; /** STORE-SUGGEST-01: open a Store item's page (owner only). */ onOpenStoreItem?: (id: string) => void; /** CHAT-STORE-01: the Store's search with these words (owner only). */ onSearchStore?: (query: string) => void; onOpenCard?: (boardId: string, cardId: string) => void; onOpenMemory?: (drawerId: string, memoryId: string) => void; onOpenMemoryPage?: () => void; /** CHAT-BG-01: Runs filtered to one chat. */ onOpenRuns?: (chat: { id: string; title: string }) => void; active?: boolean }) {
   const s = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const [meetingMeta, setMeetingMeta] = useState<MeetingRecord | null>(null);
   // Mohamed: New meeting lives in the chat's ⋯ menu; the meeting bar shows only while a meeting is on.
@@ -328,7 +333,7 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
   const openTasks = (id?: string) => { setPane('tasks'); if (id) setTasksFocus(f => ({ id, n: (f?.n ?? 0) + 1 })); };
   const [childTasks, setChildTasks] = useState<TaskView[]>([]);
   const [codeExpanded,setCodeExpanded]=useState(false);
-  const compact = embeddedCode || !!browserSide;
+  const compact = embeddedCode || !!browserSide || !!worldSide;
   useEffect(()=>{if(compact)setPane(null);},[compact]);
   const [focusPart, setFocusPart] = useState<{ id: PanelPart; n: number } | null>(null);
   const [termOpen, setTermOpen] = useState(false);
@@ -497,6 +502,23 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
       try { const tab = (JSON.parse(c.input) as { tab?: unknown }).tab; if (tab === 'tasks' || tab === 'details' || ((tab === 'changes' || tab === 'files') && panes)) setPane(tab as PaneName); } catch { /* not a tab */ }
     }
   }, [lastReply]);
+  // BOT-CHAT-01: chat_open_with_agent — show Chat › Bot and open the direct chat with that agent (once per call, only live).
+  const botOpened = useRef(new Set<string>());
+  useEffect(() => {
+    if (!lastReply || lastReply.status !== 'running') return;
+    for (const p of lastReply.parts) if (p.kind === 'tools') for (const c of p.calls) {
+      if (c.name !== 'chat_open_with_agent' || c.isError || !c.output || botOpened.current.has(c.id)) continue;
+      botOpened.current.add(c.id);
+      let input: { agent_id?: unknown; new?: unknown } = {};
+      try { input = JSON.parse(c.input) as typeof input; } catch { /* no agent: only the list */ }
+      chatPlace.set('bots');
+      if (typeof input.agent_id !== 'string') continue;
+      const agentId = input.agent_id;
+      const direct = s.conversations.filter(x => x.agentId === agentId && !x.projectId && !x.meeting && !x.parentId && !x.archived).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+      if (direct && input.new !== true) void controller.open(direct.id);
+      else { controller.newChatIn(''); controller.selectAgent(agentId); }
+    }
+  }, [lastReply]);
   // AVATAR-MAKE-01 (AV15): the agent put its new avatar in use — the usual notice with Undo (once per call, only live).
   const appliedSeen = useRef(new Set<string>());
   const [avatarToast, setAvatarToast] = useState<{ id: number; text: string; undo: boolean; then: () => void } | null>(null);
@@ -623,11 +645,16 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
     return { terminal: tab.terminal, prefs: terminal.prefs, show: () => { terminal.tabs.select(tab.key); setTermOpen(true); } };
   };
   const mdActions = { ...(folder ? { openFile: (rel: string) => openBeside(rel) } : {}), ...(folder && client ? { openInCode: (rel: string) => void openInCodeFile(client, joinPath(folder, rel), null, say) } : {}),
-    ...(owner && terminal ? { runCommand: runInTerminal, commandRun } : {}), ...(folder ? { folderName: folder.split(/[\\/]/).filter(Boolean).at(-1) } : {}) };
+    ...(owner && terminal ? { runCommand: runInTerminal, commandRun } : {}), ...(folder ? { folderName: folder.split(/[\\/]/).filter(Boolean).at(-1) } : {}),
+    // CHAT-TIDY-01: the JSON render's AudioPlayer plays a file from this chat's folder (owner only, never by itself).
+    ...(owner && client && s.activeId ? { renderAudio: (file: string, title: string) => <ChatAudio client={client} chatId={s.activeId!} file={file} title={title}/> } : {}),
+    // GIF-01: the GifCard part, drawn through Girru's own server by its GIPHY id.
+    ...(client ? { renderGif: (id: string, title: string) => <ChatGif client={client} id={id} title={title}/> } : {}) };
   useEffect(()=>{panes?.clearReply();},[panes,s.activeId]);
   // APPROVAL-CALM-01 (CH16 D1): what waits for you shows above the message box, one calm box at a time (1 of N).
   const [dockEl, setDockEl] = useState<HTMLElement | null>(null);
   const approvalDock = useApprovalDock(dockEl);
+  const [stepSlot, setStepSlot] = useState<HTMLElement | null>(null);
   // APPROVAL-IN-CHAT-01: what the sessions this chat started wait for shows in this chat's box too (with that agent's name).
   const family = useMemo(() => familyOf(s.activeId, s.conversations as readonly { id: string; parentId?: string }[]), [s.activeId, s.conversations]);
   const familyWaiting = s.conversations.filter(c => family.has(c.id)).map(c => `${c.id}:${(c as { waiting?: number }).waiting ?? 0}`).join(',');
@@ -643,10 +670,10 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
     .flatMap(c => { const f = folderOfAsk((() => { try { return JSON.parse(c.input); } catch { return null; } })()); return f ? [{ id: c.approvalId!, path: f.path, who: nameOf(convAgentId) }] : []; });
   // CHAT-FOLDER-ASK-01: the project's added folders (Undo after Allow, "Allow writing too?") and removing one again.
   const removeFolder = async (path: string) => { const p = controller.activeProject(); if (!p) return false; return (await controller.editProject(p.id, { name: p.name, folder: p.folder ?? '', repoUrl: p.repoUrl ?? '', folders: (p.folders ?? []).filter(f => f.path !== path) })) === null; };
-  const moments = { client, conversationId: s.activeId, onOpenApprovals, steps, changeCards, onOpenProposed: panes ? (r: import('./edit-review').EditReview) => { const d = reviewDiff(r); panes.openProposed({ path: r.path, diff: d.diff, truncated: false, binary: false, hidden: false }, d.added, d.removed); setPane('changes'); } : undefined, onOpenTasks: openTasks, taskFor: (key: string) => tasks.find(t => t.id === key), nativeCode:embeddedCode, folder, dock: approvalDock, projectFolders: project?.folders, onRemoveFolder: removeFolder,
+  const moments = { client, conversationId: s.activeId, onOpenApprovals, steps, changeCards, onOpenProposed: panes ? (r: import('./edit-review').EditReview) => { const d = reviewDiff(r); panes.openProposed({ path: r.path, diff: d.diff, truncated: false, binary: false, hidden: false }, d.added, d.removed); setPane('changes'); } : undefined, onOpenTasks: openTasks, taskFor: (key: string) => tasks.find(t => t.id === key), stepSlot, setStepSlot, nativeCode:embeddedCode, folder, dock: approvalDock, projectFolders: project?.folders, onRemoveFolder: removeFolder,
     ...(folder ? { onOpenFile: openBeside } : {}), ...(folder && client ? { onFileMenu: (e: React.MouseEvent, rel: string) => fileCtl.at(e, fileMenu(client, joinPath(folder, rel), null, say)) } : {}),
     // CH6/CH10 team moments: Hand it again adds to the box (never sends), Set a model opens the agent, Always allow opens What agents may do.
-    onOpenAgent, onOpenRules, onAnswer: (text: string) => { void controller.send(text); },
+    onOpenAgent, onOpenRules, onAnswer: (text: string) => { void controller.send(text); }, ...(onOpenStoreItem ? { onOpenStoreItem } : {}), ...(onSearchStore ? { onSearchStore } : {}), storeClient: client,
     onOpenChat: (id: string) => { void controller.open(id); }, onStopChat: (id: string) => { void controller.stopChat(id); },
     chatState: (id: string) => { const x = s.conversations.find(c => c.id === id) as (typeof s.conversations[number] & { running?: boolean; waiting?: number }) | undefined; return x ? { running: x.running === true, waiting: x.waiting ?? 0, title: x.title ?? undefined } : undefined; }, onDraft: (text: string) => { const d = controller.getSnapshot().draft.trim(); controller.edit(d ? `${d}\n\n${text}` : text); },
     agentAbout: (id?: string) => s.agents.find(a => a.id === id)?.about, subAgentOf: (id?: string) => s.agents.find(a => a.id === id)?.subAgentOf, onStop: () => void controller.stopAll(), agentName: (id?: string) => (id ? s.agents.find(a => a.id === id)?.name ?? id : nameOf(convAgentId)),
@@ -662,6 +689,7 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
   <div className="chat-screen" onDragOver={e=>{if(e.dataTransfer.types.includes('Files'))e.preventDefault();}} onDrop={e=>{if(e.dataTransfer.files.length){e.preventDefault();void onFiles(e.dataTransfer.files);}}}>
     {/* START-SCREEN: ambient ASCII embers fill the whole chat screen (behind the composer), so the fire rises from the window's bottom edge; fades while typing. */}
     {empty && !compact && <EmberBackdrop dim={!!s.draft}/>}
+    {worldSide&&!browserSide&&<div className="code-chat-heading browser-chat-heading world-chat-heading"><span className="world-chat-title"><strong>{activeConv?.title||tr('chat-view.newChat')}</strong><span className="world-chat-tag"><UiIcon name="box" size={11}/>{worldSide.label}</span></span></div>}
     {browserSide&&<div className="code-chat-heading browser-chat-heading"><span className="browser-chat-title"><strong>{activeConv?.title||tr('chat-view.newChat')}</strong><button type="button" className="browser-chat-page" aria-pressed={browserSide.attach} title={browserSide.attach?tr('chat-view.thisPageGoesWithYour'):tr('chat-view.clickToSendThisPage')} onClick={()=>browserSide.onAttach(!browserSide.attach)}><UiIcon name="globe" size={11}/><span>{browserSide.attach?tr('chat-view.thisPage'):tr('chat-view.pageLeftOut')}{browserSide.pageTitle?` · ${browserSide.pageTitle}`:''}</span></button></span>
       <button type="button" className="tool" aria-label={tr('chat-view.openAnotherChat')} title={tr('chat-view.openAnotherChatO')} aria-haspopup="menu" onClick={e=>moreMenu.at(e,s.conversations.filter(c=>!c.archived).slice(0,14).map(c=>({label:c.title||tr('chat-view.untitledChat'),icon:'message' as const,checked:c.id===s.activeId,run:()=>void controller.open(c.id)})))}><UiIcon name="message" size={14}/></button>
       <button type="button" className="tool" aria-label={tr('chat-view.newChatHere')} title={tr('chat-view.newChatHere')} onClick={browserSide.onNewChat}><UiIcon name="plus" size={14}/></button>
@@ -679,8 +707,9 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
       {canMeet && !meetingMeta && <button type="button" className="chat-start-meeting" aria-label={tr('chat-view.startMeeting')} title={tr('chat-view.startAMeetingWithThe')} onClick={() => setMeetingCreate(n => n + 1)}><UiIcon name="users" size={14}/><span>{tr('chat-view.meeting')}</span></button>}
       {((s.activeId && activeConv) || canMeet) && <button type="button" className="tool chat-more" aria-label={tr('chat-view.moreForThisChat')} title={tr('chat-view.startMeetingRenamePinExport')} aria-haspopup="menu"
         onClick={e => moreMenu.at(e, moreItems())}><UiIcon name="more" size={15}/></button>}
-      <button type="button" className="tool" aria-pressed={pane !== null} aria-label={pane !== null ? tr('chat-view.hideTheSidePanel') : tr('chat-view.showTheSidePanel')} title={pane !== null ? tr('chat-view.hideTheSidePanelI') : tr('chat-view.showTheSidePanelI')}
-        onClick={() => setPane(p => p === null ? 'details' : null)}><UiIcon name="inspector" size={15}/>{pane === null && (activeConv?.waiting ?? 0) > 0 && <span className="pane-dot" data-tone="needs" aria-label={tr('chat-view.somethingWaitsForYou')}/>}</button>
+      {/* Beside a GenVR place the shell's own button opens and closes this chat: one button, no details panel. */}
+      {!worldSide && <button type="button" className="tool" aria-pressed={pane !== null} aria-label={pane !== null ? tr('chat-view.hideTheSidePanel') : tr('chat-view.showTheSidePanel')} title={pane !== null ? tr('chat-view.hideTheSidePanelI') : tr('chat-view.showTheSidePanelI')}
+        onClick={() => setPane(p => p === null ? 'details' : null)}><UiIcon name="inspector" size={15}/>{pane === null && (activeConv?.waiting ?? 0) > 0 && <span className="pane-dot" data-tone="needs" aria-label={tr('chat-view.somethingWaitsForYou')}/>}</button>}
     </span>, titleSlot)}
     {phone && mode === 'live' && client && <PhoneMeetingBar client={client} controller={controller} active={active}/>}
     {!phone && !compact && mode === 'live' && client && client.getSnapshot().user?.role === 'owner' && <Meetings key={s.activeId ?? 'new'} client={client} controller={controller} active={active} onMeetingChanged={setMeetingMeta} createRequest={meetingCreate} onStarted={() => setPane('people')} onOpenPeople={() => setPane('people')} callTarget={meetingStage} onCallChanged={setMeetingCall} onOpenCard={onOpenCard}/>}
@@ -697,10 +726,10 @@ export function ChatView({ embeddedCode=false, browserSide, onOpenCode, controll
         {meetingChips.length > 0 ? <><h2 className="chat-wordmark">{tr('chat-view.theMeetingHasStarted')}</h2>
           <p className="chat-tagline">{tr('chat-view.talkToTheMainAgent')}</p>
           <div className="meeting-chips" role="group" aria-label={tr('chat-view.suggestions')}>{meetingChips.map(c => <button key={c.label} type="button" onClick={() => c.send ? void controller.send(c.send) : (setPane('people'), setInviteRequest(r => ({ n: r.n + 1, scope: 'departments' })))}>{c.label}</button>)}</div>
-        </> : <><h2 className="chat-wordmark">{browserSide?tr('chat-view.askAboutThisPage'):embeddedCode?tr('chat-view.whatAreWeWorkingOn'):tr('chat-view.whatShouldTheTeamDo')}</h2>
+        </> : <><h2 className="chat-wordmark">{worldSide&&!browserSide?tr('chat-view.whatShouldWeBuildHere'):browserSide?tr('chat-view.askAboutThisPage'):embeddedCode?tr('chat-view.whatAreWeWorkingOn'):tr('chat-view.whatShouldTheTeamDo')}</h2>
         <p className="chat-tagline">{mode === 'mock'
           ? tr('chat-view.offlinePracticeRepliesAreFictional')
-          : browserSide ? tr('chat-view.askAQuestionOrAsk') : embeddedCode ? tr('chat-view.askAboutThisProjectReview') : tr('chat-view.writeItTheWayYou')}</p></>}
+          : worldSide && !browserSide ? tr('chat-view.askTheAgentToBuildHere') : browserSide ? tr('chat-view.askAQuestionOrAsk') : embeddedCode ? tr('chat-view.askAboutThisProjectReview') : tr('chat-view.writeItTheWayYou')}</p></>}
         {/* CH5 first run: nothing on this computer can answer yet (no local model, no key, no signed-in coding app). */}
         {mode === 'live' && owner && s.modelsLoaded && s.models.length === 0 && onSetUpModel && <div className="first-run-card" role="note">
           <UiIcon name="cpu" size={20}/>
@@ -1067,12 +1096,15 @@ function AssistantTurn({ turn, last, onRetry, writer, writerDepartment, writerRo
   const plan = planOf(turn);
   const suggestions = turnSuggestions(turn.parts);
   const choice = turnChoice(turn.parts);
+  const storeCards = turnStoreCards(turn.parts);
   const sessions = turnSessions(turn.parts);
-  const { onOpenTasks, taskFor } = useContext(MomentsContext);
+  const { onOpenTasks, taskFor, setStepSlot } = useContext(MomentsContext);
   const taskView = taskFor?.(turn.key);
   const offer = turnOffer(turn.parts);
   const projectAsk = turnProjectAsk(turn.parts);
-  const parts = plan || suggestions.length || choice || sessions.length || offer || projectAsk ? withoutPlan(turn.parts) : turn.parts;
+  const allParts = plan || suggestions.length || choice || sessions.length || offer || projectAsk ? withoutPlan(turn.parts) : turn.parts;
+  // CHAT-TIDY-01: the question card says it waits; the backend's stand-in line "Waiting for your choice." is not shown too.
+  const parts = choice ? allParts.filter(p => !(p.kind === 'text' && p.text.trim() === 'Waiting for your choice.')) : allParts;
   // CHAT-LIVE-01 (LW1): while it runs, the steps so far come from the live preview (the checked parts replace them at the end).
   const liveSteps = live && parts.length === 0 ? liveCalls(turn.previewSteps) : [];
   const phase = livePhase(turn);
@@ -1085,13 +1117,13 @@ function AssistantTurn({ turn, last, onRetry, writer, writerDepartment, writerRo
   return <article className="chat-assistant" aria-busy={live || undefined} data-message-id={turn.key} data-highlight={highlight || undefined}>
     {/* CH1/CH2: who wrote it, their role and the time, beside their face. */}
     {writer ? <p className="reply-writer"><AgentFace className="avatar" name={writer} agentId={turn.agentId} size={32} live={last}/><span className="reply-writer-name">{writer}</span><DepartmentBadge department={writerDepartment}/>{(writerRole || turn.at) && <span className="reply-meta">{[writerRole, turn.at ? clockTime(turn.at) : ''].filter(Boolean).map(x => ` · ${x}`).join('')}</span>}</p> : <p className="sr-only">{tr('chat-view.agent')}</p>}
-    {/* CHAT-TASKS-01 (CH14): the task is one line in the reply; it opens the Tasks tab on that task. */}
-    {live && plan && taskView && <TaskLine task={taskView} onOpen={onOpenTasks}/>}
     {live
       ? <>{parts.map((p, i) => <PartView key={i} part={p} live last={i === parts.length - 1}/>)}
         {/* CHAT-BUILD-01 stage 5: the reply as it is written (checked text replaces it at the end). */}
         {!parts.some(p => p.kind === 'text') && turn.preview && <div className="chat-prose turn-text md-host chat-live" aria-live="off"><Markdown text={turn.preview}/><span className="orb-caret" aria-hidden="true"/></div>}
         {liveSteps.length > 0 && <ToolStep calls={liveSteps} live/>}
+        {/* CHAT-TIDY-01 RT1 (D1): the steps sit in a quiet card under the message, above the live line. */}
+        {plan && taskView && <StepCard task={taskView} live onOpen={onOpenTasks} askSlot={setStepSlot}/>}
         {(quiet || parts.length === 0) && <WorkingRow since={since} label={parts.length && !turn.previewSteps ? tr('chat-view.working') : phase.verb} target={phase.target}/>}</>
       : <>
         {tools > 0
@@ -1099,7 +1131,7 @@ function AssistantTurn({ turn, last, onRetry, writer, writerDepartment, writerRo
           : work.map((p, i) => <PartView key={i} part={p}/>)}
         {/* CH1: the plan's quiet line comes after the work row. */}
         {/* CHAT-LIVE-01: a finished reply keeps its plan as one line that opens to the steps (the box above is for live work). */}
-        {plan && taskView && <TaskLine task={taskView} onOpen={onOpenTasks}/>}
+        {plan && taskView && <StepCard task={taskView} live={false} ms={turn.durationMs} onOpen={onOpenTasks}/>}
         {/* CHAT-BUILD-01 stage 5: hand-offs, what waits for you and notices stay in view when the work is folded. */}
         {/* CH6: a hand-off to a sub-agent of someone handed work in the same reply sits inside that person's card. */}
         <HandOffs calls={work.flatMap(p => (p.kind === 'tools' ? p.calls : [])).filter(c => c.name === 'team_delegate')}/>
@@ -1118,6 +1150,7 @@ function AssistantTurn({ turn, last, onRetry, writer, writerDepartment, writerRo
         <FileChips files={replyFiles(turn.parts)}/>
         {sessions.length > 0 && <SessionsCard sessions={sessions}/>}
         {choice && <ChoiceCard choice={choice} open={last}/>}
+        {storeCards.length > 0 && <StoreCards items={storeCards} query={turnStoreQuery(turn.parts)}/>}
         {suggestions.map((g, i) => <CardSuggestionView key={i} suggestion={g} onCreate={onSuggest} onOpenCard={onOpenCard}/>)}
         {offer && offerCard?.(offer)}
         {projectAsk && projectCard?.(projectAsk)}
@@ -1184,8 +1217,26 @@ function ChatCardForm({ controller, seed, agents, onClose }: { controller: ChatC
 /** The board cards made from this conversation: column, agents and their progress, newest board activity. */
 function ChatCards({ controller, nameOf, onOpen }: { controller: ChatCardsController; nameOf: (agentId: string) => string; onOpen?: (boardId: string, cardId: string) => void }) {
   const st = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
+  const [more, setMore] = useState(false);
   if (!st.owner || !st.cards.length) return null;
-  return <>{st.cards.map(c => <ChatCardBlock key={c.id} card={c} progress={st.progress} nameOf={nameOf} onOpen={onOpen}/>)}</>;
+  const shown = more ? st.cards : st.cards.slice(0, CARDS_SHOWN);
+  return <>
+    <h3 className="tasks-group">{tr('chat-view.onTheBoard')}</h3>
+    {shown.map(c => <ChatCardBlock key={c.id} card={c} progress={st.progress} nameOf={nameOf} onOpen={onOpen}/>)}
+    {st.cards.length > CARDS_SHOWN && <button type="button" className="link-button tasks-more" onClick={() => setMore(v => !v)}>
+      {more ? tr('chat-view.showFewer') : tr('chat-view.showMoreCards', { count: st.cards.length - CARDS_SHOWN })}</button>}
+  </>;
+}
+
+/** Board cards shown before "Show N more" in the Tasks tab. */
+const CARDS_SHOWN = 5;
+
+/** The card's place as a status colour: to do, in progress, review, done, archived. */
+export function cardStage(card: Pick<ChatCard, 'column' | 'done' | 'archived'>): 'todo' | 'active' | 'review' | 'done' | 'archived' {
+  if (card.archived) return 'archived';
+  if (card.done) return 'done';
+  const c = card.column.toLowerCase();
+  return /review|check/.test(c) ? 'review' : /progress|doing|working/.test(c) ? 'active' : /done|finished/.test(c) ? 'done' : 'todo';
 }
 
 function ChatCardBlock({ card, progress, nameOf, onOpen }: { card: ChatCard; progress: ChatProgress; nameOf: (agentId: string) => string; onOpen?: (boardId: string, cardId: string) => void }) {
@@ -1203,14 +1254,14 @@ function ChatCardBlock({ card, progress, nameOf, onOpen }: { card: ChatCard; pro
   const recent = all ? card.activity : card.activity.slice(-3);
   return <section className="chat-card-block" data-status={status} data-open={expanded || undefined} aria-label={tr('chat-view.boardCard', { title: String(card.title) })}>
     <button type="button" className="chat-card-head" aria-expanded={expanded} title={card.title} onClick={toggle}>
-      <UiIcon name="board" size={13}/>
+      <span className="chat-card-stage" data-stage={cardStage(card)} aria-hidden="true"/>
       <span className="chat-card-title" dir="auto">{card.title}</span>
       {running && <span className="chat-card-live" aria-label={tr('chat-view.workingNow')}/>}
       <span className="chat-card-col">{card.archived ? tr('chat-view.archived') : card.done ? tr('chat-view.done') : card.column}</span>
     </button>
     {expanded && <div className="chat-card-body">
-      <div className="chat-card-where-row"><span className="chat-card-where">{card.boardName}</span>
-        {onOpen && !card.archived && <button type="button" className="ghost-action strong" onClick={() => onOpen(card.boardId, card.id)}>{tr('chat-view.openCard')}</button>}</div>
+      <p className="chat-card-where-row"><span className="chat-card-where">{card.boardName}</span><span aria-hidden="true">·</span>
+        <span className="chat-card-where-col">{card.archived ? tr('chat-view.archived') : card.done ? tr('chat-view.done') : card.column}</span></p>
       {people.length > 0 && <ul className="chat-card-people" aria-label={tr('chat-view.agentsOnThisCard')}>{people.map(({ id, p }) =>
         <li key={id} data-running={p?.running || undefined}>
           <AgentFace className="avatar" name={nameOf(id)} agentId={id} size={24} active={!!p?.running}/>
@@ -1224,7 +1275,9 @@ function ChatCardBlock({ card, progress, nameOf, onOpen }: { card: ChatCard; pro
         {card.comments > 0 && <span>{card.comments} {card.comments === 1 ? 'comment' : 'comments'}</span>}</p>}
       {recent.length > 0 && <ol className="chat-card-activity" aria-label={tr('chat-view.boardUpdates')}>{recent.map(a =>
         <li key={a.id} data-kind={a.kind}><span dir="auto">{activityLine(a, nameOf)}</span><time>{a.createdAt.slice(5, 16).replace('T', ' ')}</time></li>)}</ol>}
-      {card.activity.length > 3 && <button type="button" className="ghost-action" onClick={() => setAll(v => !v)}>{all ? tr('chat-view.fewerUpdates') : tr('chat-view.allUpdates', { length: String(card.activity.length) })}</button>}
+      {(card.activity.length > 3 || (onOpen && !card.archived)) && <div className="chat-card-foot">
+        {card.activity.length > 3 && <button type="button" className="link-button" onClick={() => setAll(v => !v)}>{all ? tr('chat-view.fewerUpdates') : tr('chat-view.allUpdates', { length: String(card.activity.length) })}</button>}
+        {onOpen && !card.archived && <button type="button" className="chat-card-open" title={tr('chat-view.openOnTheBoard')} aria-label={tr('chat-view.openOnTheBoard')} onClick={() => onOpen(card.boardId, card.id)}>{tr('chat-view.open')}<UiIcon name="open" size={11}/></button>}</div>}
     </div>}
   </section>;
 }

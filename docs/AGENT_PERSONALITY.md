@@ -55,6 +55,24 @@ With the switch on:
 
 With the switch off, `PERSONALITY.md` is read as before.
 
+### Humour, emoji and GIFs
+
+The **Humour** setting (Personality › Speaking) also decides emoji and GIFs;
+there is no separate switch:
+
+- **off** — plain replies, no emoji or GIFs.
+- **light** — an emoji now and then, no GIFs.
+- **playful** — emoji, and after good news or a celebration one GIF
+  (the `gif_search` tool, shown as a `GifCard` with "Powered by GIPHY").
+  Never for bad news, errors, money, security or serious topics.
+
+Only the search word leaves the computer. By default it goes through Girru's
+relay, so no key is needed; an owner can save their own GIPHY key under
+Settings › Saved keys. Content is always filtered to safe GIFs, the chat shows
+the picture through Girru's own server, and when the computer asks for less
+motion a GIF waits until it is played. If GIFs are not available the agent
+simply replies without one.
+
 ---
 
 ## PERSONALITY.md

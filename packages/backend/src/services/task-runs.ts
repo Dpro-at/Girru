@@ -34,11 +34,13 @@ import { createHash, randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import { all, atomic, dialect, one, run, sql, type Step } from '../repositories/sql-steps.js';
 import { forUpdate, greatest, insertOrIgnore, isParam, nowPlusText, nowText, offset } from '../db/pg/dialect.js';
-import { getEncryptionService } from '../credentials/encryption.js';
+import { getEncryptionService, rowPlace } from '../credentials/encryption.js';
+const inputPlace = (runId: string) => rowPlace('task_runs', 'input', runId);
+const stepPlace = (runId: string, index: number) => rowPlace('task_run_steps', 'result', runId, index);
 import { orderedId } from '../repositories/ordered-id.js';
 import { currentChatRun } from './chat-run-context.js';
 import { onRunFinished } from '../memory/rsi/extract.js';
-import { decryptContract, encryptContract, type TaskContract, type Verdict, type VerificationStatus, contractView, type ContractView } from './task-contracts.js';
+import { decryptContract, encryptContract, runContractPlace, type TaskContract, type Verdict, type VerificationStatus, contractView, type ContractView } from './task-contracts.js';
 
 export type TaskRunStatus = 'queued' | 'running' | 'waiting_approval' | 'completed' | 'failed' | 'cancelled';
 export type StepStatus = 'started' | 'completed' | 'failed' | 'unknown' | 'waiting_approval' | 'retry';
@@ -179,14 +181,14 @@ export async function createRun(input: CreateRunInput): Promise<TaskRunRow> {
   const existing = await activeRunForTask(input.taskId);
   if (existing) return existing;
   const d = runDefaults();
-  const { encrypted, iv, authTag } = await getEncryptionService().encrypt(JSON.stringify({ prompt: input.prompt }));
   const id = orderedId(); // sorts in creation order (listRuns ties on created_at)
+  const { encrypted, iv, authTag } = await getEncryptionService().encrypt(JSON.stringify({ prompt: input.prompt }), inputPlace(id));
   const contract = input.contract ?? null;
   let maxSteps = clampInt(input.maxSteps, d.maxSteps, 1, 10_000);
   let maxDurationMs = clampInt(input.maxDurationMs, d.maxDurationMs, 1, 24 * 3_600_000);
   if (contract?.budget?.maxSteps) maxSteps = Math.min(maxSteps, contract.budget.maxSteps);
   if (contract?.budget?.maxDurationMs) maxDurationMs = Math.min(maxDurationMs, contract.budget.maxDurationMs);
-  const enc = contract ? await encryptContract(contract) : null;
+  const enc = contract ? await encryptContract(contract, runContractPlace(id)) : null;
   // RUNS-01: a run an agent starts from a chat reply (a small helper) is that reply's sub-task.
   const parentRun = currentChatRun()?.runId;
   return sql().read((function* () {
@@ -219,13 +221,13 @@ function clampInt(v: unknown, fallback: number, min: number, max: number): numbe
 
 export async function runPrompt(run: TaskRunRow): Promise<string> {
   if (!run.input_encrypted || !run.input_iv || !run.input_tag) return '';
-  const plain = await getEncryptionService().decrypt(run.input_encrypted, run.input_iv, run.input_tag);
+  const plain = await getEncryptionService().decrypt(run.input_encrypted, run.input_iv, run.input_tag, inputPlace(run.id));
   return String(JSON.parse(plain).prompt ?? '');
 }
 
 /** R1: the contract pinned on a run (null = no contract). */
-export async function runContract(run: Pick<TaskRunRow, 'contract_encrypted' | 'contract_iv' | 'contract_tag'>): Promise<TaskContract | null> {
-  return decryptContract(run.contract_encrypted, run.contract_iv, run.contract_tag);
+export async function runContract(run: Pick<TaskRunRow, 'id' | 'contract_encrypted' | 'contract_iv' | 'contract_tag'>): Promise<TaskContract | null> {
+  return decryptContract(run.contract_encrypted, run.contract_iv, run.contract_tag, runContractPlace(run.id));
 }
 
 export interface Lease { runId: string; owner: string; generation: number }
@@ -319,18 +321,18 @@ export function elapsedMs(run: TaskRunRow, now = Date.now()): number {
 // Durable steps
 // ---------------------------------------------------------------------------
 
-async function encryptJson(value: unknown) {
-  return getEncryptionService().encrypt(JSON.stringify(value ?? null));
+async function encryptJson(value: unknown, place: ReturnType<typeof stepPlace>) {
+  return getEncryptionService().encrypt(JSON.stringify(value ?? null), place);
 }
 
 async function stepResult<T>(row: TaskRunStepRow): Promise<T> {
   if (!row.result_encrypted || !row.result_iv || !row.result_tag) return null as T;
-  return JSON.parse(await getEncryptionService().decrypt(row.result_encrypted, row.result_iv, row.result_tag)) as T;
+  return JSON.parse(await getEncryptionService().decrypt(row.result_encrypted, row.result_iv, row.result_tag, stepPlace(row.run_id, row.step_index))) as T;
 }
 
 /** Store a completed step result (fenced by the lease). */
 async function completeStep(lease: Lease, index: number, result: unknown, extra: { resolvedBy?: string } = {}): Promise<void> {
-  const enc = await encryptJson(result);
+  const enc = await encryptJson(result, stepPlace(lease.runId, index));
   await sql().tx(function* () {
     const d = yield* dialect();
     if (!(yield* holdsLeaseStep(lease, true))) throw new LeaseLostError();
@@ -590,7 +592,7 @@ export async function resolveUncertainStep(runId: string, stepIndex: number, out
       ? `The owner confirmed this action already happened before an interruption; it was not repeated.`
       : `The owner chose not to run this action after an interruption; it was not run.`;
     const result = { content: [{ type: 'text', text }], ...(outcome === 'skip' ? { error: 'skipped by owner' } : {}) };
-    enc = await encryptJson(result);
+    enc = await encryptJson(result, stepPlace(runId, stepIndex));
   }
   const out = await sql().tx(function* () {
     const d = yield* dialect();

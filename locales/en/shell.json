@@ -15,6 +15,7 @@
   "address": "Address",
   "addressOfTheOtherGirru": "Address of the other Girru",
   "undo": "Undo",
+  "tryAgain": "Try again",
   "show": "Show",
   "noConnection": "No connection.",
   "iconsOnly": "Icons only",
@@ -62,9 +63,7 @@
   "chats": "Chats",
   "hideTheSidebar2": "Hide the sidebar (⌘\\)",
   "showTheSidebar2": "Show the sidebar (⌘\\)",
-  "chatMeetingOrCode": "Chat, Meeting or Code",
-  "meeting": "Meeting",
-  "meetings": "Meetings",
+  "chatMeetingOrCode": "Chat, Meeting, Bot or Code",
   "codeProjectsAndTheirChats": "Code: projects and their chats",
   "chatName": "Chat name",
   "renamePinOrArchiveThis": "Rename, pin or archive this chat",
@@ -135,5 +134,9 @@
   "watchPage": "Open {address} ({title}) and check the page. Tell me only when it changed since the last check, and what changed.",
   "watchPageSelection": "Open {address} ({title}) and check “{selection}”. Tell me only when it changed since the last check, and what changed.",
   "watchingThisPage": "Watching this page. See it in Runs › Scheduled.",
-  "theLastBackupFailed": "the last backup failed"
+  "theLastBackupFailed": "the last backup failed",
+  "bot": "Bot",
+  "botTalkWithOneAgent": "Bot: talk with one agent",
+  "hideTheGenvrChat": "Hide the chat",
+  "showTheGenvrChat": "Show the chat"
 }

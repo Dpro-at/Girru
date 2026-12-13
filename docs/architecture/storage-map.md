@@ -210,6 +210,7 @@ The memory work is built and in the source. Each part sits behind one backend sw
 | `GIRRU_STORE_P9B` | One write pipeline, confidence, careful recall | [Memory quality](#memory-quality) |
 | `GIRRU_MEMORY_HELPER` | The memory helper gets itself ready | [Memory helper](#memory-helper) |
 | `GIRRU_DOC_INDEX` | Document memory: answers from project files, cited by file and page | [Document memory](#document-memory) |
+| `GIRRU_MEM_UNIFY` | One memory for every coding app | [One memory for every coding app](#one-memory-for-every-coding-app) |
 
 All switches were tested together: the full backend test suite passes with every switch on and with every switch off, on SQLite and on PostgreSQL. See [Measured on this computer](#measured-on-this-computer).
 
@@ -390,6 +391,19 @@ The memory helper's status is one row in Memory › Health.
 - **What is kept:** for each file its hash and a revision, and for each piece of text its page (PDF) or heading (Markdown) and its vector. A changed file is read again; a deleted file loses its pieces. The work runs in the background and goes on after a restart; a reply never waits for it.
 - **Recall:** the same places and privacy as memory. A project's documents are recalled only when its memory is open for the turn, never for a model off this computer when the project stays on this computer. Lines are marked as the file's own words (data, not instructions), share the recall size budget with memories, and carry the file and page. The reply's details (Used N memories · N documents) list each file and page; `memory_search` returns the same lines.
 - **Knowledge files:** a file marked "It reads this file" that fits is put whole into the agent's instructions and is not indexed; every other Knowledge file (PDFs included) is indexed. A file is never in both places.
+
+## One memory for every coding app
+
+`GIRRU_MEM_UNIFY` (on by default; `GIRRU_MEM_UNIFY=0` turns it off) writes the memory saved in Girru into each coding app's own memory, in that app's own format, for projects whose managed files are on:
+
+- **Which memories:** trusted ones only: checked, or saved in Girru by the owner, an agent or a chat. Memories imported from files and never checked stay in Girru (the apps read those files already); agents find them with `memory_search`. At most 150 memories and 30 KB per project, most important first; Girru's section ends with how many more Girru keeps.
+- **Codex:** Girru's section of `AGENTS.md`. **Antigravity and Claude Code:** `GEMINI.md` and `CLAUDE.md` keep importing `AGENTS.md` while Codex is on, so the owner's own text in `AGENTS.md` is read too; with Codex off they get the whole section themselves.
+- **Claude Code memory:** one `girru_<id>.md` file per memory in its project memory folder (`~/.claude/projects/<folder>/memory`), each marked `origin: girru`, plus Girru's part of its `MEMORY.md`. Files Girru did not write are never touched; Girru's own files are never read back in.
+- **Open tasks** of `.girru/tasks.md` go into Girru's section as "Open tasks (from Girru)".
+- **Coding apps:** Settings › Memory › Sources › Coding apps switches each app on or off (off: its files are left as they are), adds an app found on this computer (Qwen Code) or one by hand (a name, a memory file name of its own and its home folder; at most 10), and writes everything again. The list is kept in `memory-coding-apps.json` in the data folder.
+- **Where a memory is:** the Memory page's source tabs (All, Girru, Claude Code, Codex, Antigravity, Files) show where each memory came from; a selected memory's "Also in" shows each app's copy and its state: written (with the line), waiting, changed in the app (Use mine / Use Girru's), could not write, off, or only in Girru.
+- **About you** is read in from the apps and never written out.
+- **Agents** do the same through MCP: `memory_scopes` (`memories` with `app`), `memory_bridge` (`coding_apps`) and `memory_bridge_apply` (`set_coding_app`, `add_coding_app`, `remove_coding_app`, `rewrite_coding_apps`), owner only, each change approved by the owner.
 
 ## Code as a Store app
 

@@ -1,5 +1,6 @@
 {
   "folderUnavailable": "This folder cannot be used",
+  "botOwnerOnly": "Bot chats are available to the owner.",
   "appUnavailable": "{app} isn't available on this computer, so {agent} did not answer.",
   "stoppedByOwner": "Stopped: you stopped this reply.",
   "stoppedBy": "Stopped by {name}.",

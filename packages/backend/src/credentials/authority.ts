@@ -27,7 +27,7 @@ import { getCredentialManager } from './manager.js';
 import { isMaskedSecret } from './secret-mask.js';
 import { CredentialType } from './types.js';
 import { getSettingsManager } from '../settings/index.js';
-import { decrypt as decryptSettingsValue, isEncrypted as isSettingsEncrypted } from '../settings/encryption.js';
+import { decrypt as decryptSettingsValue, isEncrypted as isSettingsEncrypted, settingsKeyPlace } from '../settings/encryption.js';
 
 export type ProviderName = 'claude' | 'openai' | 'gemini';
 
@@ -54,7 +54,7 @@ async function agentRow(agentId: string): Promise<{ id: string; name: string; pr
   }
 }
 
-/** True when ENCRYPTION_KEY is a usable 32-byte hex key (not the temporary random key). */
+/** True when ENCRYPTION_KEY is a usable 32-byte hex key (without one, encryption refuses to run). */
 export function hasPersistentEncryptionKey(): boolean {
   const key = process.env.ENCRYPTION_KEY;
   return typeof key === 'string' && /^[0-9a-fA-F]{64}$/.test(key);
@@ -186,7 +186,7 @@ async function legacySettingsValue(key: string): Promise<string> {
   try {
     const row = await sql().read(one<{ value?: string }>('SELECT value FROM settings WHERE key = ? LIMIT 1', key));
     const value = typeof row?.value === 'string' ? row.value : '';
-    return value && isSettingsEncrypted(value) ? decryptSettingsValue(value) : value;
+    return value && isSettingsEncrypted(value) ? decryptSettingsValue(value, { purpose: 'settings.legacy-row', context: [key] }) : value;
   } catch {
     return '';
   }
@@ -224,7 +224,7 @@ export async function getMemoryExtractionClaudeConfig(): Promise<{ apiKey: strin
     let apiKey: string = settings?.claude?.apiKey || '';
     const model: string = settings?.claude?.model || 'claude-haiku-4-5-20251001';
     if (!apiKey) return null;
-    if (isSettingsEncrypted(apiKey)) apiKey = decryptSettingsValue(apiKey);
+    if (isSettingsEncrypted(apiKey)) apiKey = decryptSettingsValue(apiKey, settingsKeyPlace('claude'));
     return { apiKey, model };
   } catch {
     return null;

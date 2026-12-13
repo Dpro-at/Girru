@@ -119,3 +119,10 @@ test('INSTR-01: the coding apps home files pass the bridge (read, write, undo; n
   assert.match(p, /const fromFile = \(r: Rule\) => r\.status === 'suggested' && r\.source === 'file';/);
   assert.equal(agentRulesResponse('/api/agent-rules', 200, { rule: { id: 'x', text: 't', source: 'file' } }).rule.source, 'file');
 });
+
+test('coding app files: each file action is shown in words, never as its text key', () => {
+  const p = src('src/AgentRules.tsx');
+  const uses = p.match(/ACTION_WORDS\[f\.action\]/g) ?? [];
+  assert.ok(uses.length >= 2);
+  assert.equal((p.match(/tr\(ACTION_WORDS\[f\.action\]\)/g) ?? []).length, uses.length);
+});

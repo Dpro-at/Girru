@@ -1,6 +1,7 @@
 // Chat avatar frame: one live avatar (SDK mountAvatarLive) that speaks the agent's replies
 // with a saved voice from the local voice service. Same origin as Girru; the parent page
-// only sends text and display choices, never files or credentials.
+// sends text and display choices, never paths or credentials; the Store set window may hand
+// over the bytes of one 3D file it already read from the Store (AVATAR-SETS-01), shown here only.
 const channel=location.hash.slice(1);
 const send=value=>parent.postMessage({type:'dpro-avatar',channel,...value},location.origin);
 const token=document.querySelector('meta[name="genvr-studio-token"]')?.content;
@@ -36,13 +37,32 @@ async function speak(text,voiceId,language){
 window.addEventListener('message',event=>{
  if(event.source!==parent||event.origin!==location.origin||event.data?.type!=='dpro-avatar'||event.data.channel!==channel)return;
  const data=event.data;
+ // AVATAR-SETS-01: preview one Store 3D file before it is got. GenVR converts it as an import does and
+ // plays its own moves on it (the moves it will use in worlds); nothing is saved.
+ if(data.operation==='file'&&!live&&data.data instanceof ArrayBuffer&&data.data.byteLength>=24&&data.data.byteLength<=20*1024*1024){
+  void import('/genvr/dist/studio.js').then(async sdk=>{
+   if(typeof sdk.mountAvatarFilePreview!=='function'){send({operation:'unavailable',reason:'old'});return;}
+   const box=document.getElementById('avatar');
+   document.body.style.background=/^#[0-9a-f]{6}$/i.test(data.color??'')?data.color:'#101827';
+   const preview=await sdk.mountAvatarFilePreview(box,{data:data.data,name:typeof data.name==='string'?data.name.slice(0,100):undefined,framing:'full'});
+   const clips=[...preview.clips].filter(c=>typeof c==='string').slice(0,200);
+   live={file:preview,setRecipe(){},setHost(){},execute(){},speak:async()=>{}};
+   if(clips.includes('Idle'))preview.play('Idle');
+   send({operation:'mounted',clips});
+  }).catch(error=>send({operation:'failed',error:String(error?.message||error).slice(0,300)}));
+  return;
+ }
+ if(live?.file&&data.operation==='play'&&typeof data.clip==='string'){live.file.play(data.clip);return;}
+ if(live?.file&&data.operation==='turn'&&Number.isFinite(data.degrees)){live.file.turnView(Math.max(-180,Math.min(180,data.degrees)));return;}
+ if(live?.file&&data.operation==='zoom'&&Number.isFinite(data.factor)){live.file.zoomView(Math.max(.5,Math.min(2,data.factor)));return;}
  if(data.operation==='start'&&!live&&data.bare===true){
   // AV17 picture mode (Settings inspector, face card): no speech, no Settings window, no notices.
   // Avatar Live keeps its right side for notices and draws the body at 28 % of the width, which
   // looked crooked in a square; GenVR's own character stage draws it centred instead.
   void import('/genvr/dist/studio.js').then(async sdk=>{
    const recipe=await recipeFor(sdk,data.body);
-   const {createCharacterStage}=await import('/genvr/dist/'+STAGE_CHUNK);
+   // The public export first: a chunk name changes with every GenVR build.
+   const createCharacterStage=typeof sdk.createCharacterStage==='function'?sdk.createCharacterStage:(await import('/genvr/dist/'+STAGE_CHUNK)).createCharacterStage;
    const box=document.getElementById('avatar');
    document.body.style.background=/^#[0-9a-f]{6}$/i.test(data.color??'')?data.color:'#101827';
    const stage=await createCharacterStage({container:box,recipe:recipe??(await recipeFor(sdk,'robot')),viewCube:false,forceWebGL:true});
@@ -52,7 +72,7 @@ window.addEventListener('message',event=>{
    let shape='';stage.onChange(info=>{const next=`${info.body}:${info.ready}:${info.height}`;if(next!==shape){shape=next;frame();}});
    live={setRecipe:next=>{stage.setRecipe(next);frame();},setHost(){},execute(){},speak:async()=>{}};
    send({operation:'mounted'});
-  }).catch(()=>send({operation:'unavailable'}));
+  }).catch(error=>send({operation:'unavailable',error:String(error?.message||error).slice(0,300)}));
   return;
  }
  if(data.operation==='start'&&!live){

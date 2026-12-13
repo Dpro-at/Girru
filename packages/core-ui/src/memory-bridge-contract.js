@@ -15,6 +15,11 @@
 //   POST  /api/memory-bridge/projects/:projectId/backflow        bring the apps' own notes back as reviews now
 //   POST  /api/memory-bridge/projects/:projectId/folder-link/undo  take back a folder Girru linked by itself
 //   GET   /api/memory-bridge/audit?limit=&client=&projectId=     activity, newest first
+//   GET   /api/memory-bridge/coding-apps                         MEM-UNIFY-01 (M42): the apps Girru writes to + apps found
+//   PUT   /api/memory-bridge/coding-apps/:id                     { on }
+//   POST  /api/memory-bridge/coding-apps                         { known } | { name, file, folder? }
+//   DELETE /api/memory-bridge/coding-apps/:id                    an added app only
+//   POST  /api/memory-bridge/coding-apps/rewrite                 write Girru's part to every app again
 
 const record = x => !!x && typeof x === 'object' && !Array.isArray(x);
 const onlyKeys = (x, keys) => Object.keys(x).every(k => keys.includes(k));
@@ -31,6 +36,9 @@ export const bridgeUndoPath = id => `/api/memory-bridge/registrations/${id}/undo
 export const bridgeFilesPath = id => `/api/memory-bridge/projects/${encodeURIComponent(id)}/files`;
 export const bridgeProjectPath = id => `/api/memory-bridge/projects/${encodeURIComponent(id)}`;
 export const bridgeBackflowPath = id => `/api/memory-bridge/projects/${encodeURIComponent(id)}/backflow`;
+export const CODING_APPS_PATH = '/api/memory-bridge/coding-apps';
+export const codingAppPath = id => `/api/memory-bridge/coding-apps/${id}`;
+const appId = x => typeof x === 'string' && /^[a-z0-9][a-z0-9-]{1,39}$/.test(x);
 export const bridgeFolderLinkUndoPath = id => `/api/memory-bridge/projects/${encodeURIComponent(id)}/folder-link/undo`;
 
 /** Which bridge route a path is, with its id and query, or null. */
@@ -54,7 +62,9 @@ export function memoryBridgePath(path) {
     return { route: 'audit', params };
   }
   if (raw !== '') return null;
+  if (base === CODING_APPS_PATH) return { route: 'apps' };
   let m;
+  if ((m = /^\/api\/memory-bridge\/coding-apps\/([^/]+)$/.exec(base)) && appId(m[1])) return m[1] === 'rewrite' ? { route: 'rewrite' } : { route: 'app', id: m[1] };
   if ((m = /^\/api\/memory-bridge\/clients\/([^/]+)(\/registration)?$/.exec(base)) && BRIDGE_CLIENTS.includes(m[1])) return { route: m[2] ? 'registration' : 'client', id: m[1] };
   if ((m = /^\/api\/memory-bridge\/registrations\/([^/]+)\/undo$/.exec(base)) && registrationId(m[1])) return { route: 'undo', id: m[1] };
   if ((m = /^\/api\/memory-bridge\/projects\/([^/]+)(\/files|\/backflow|\/folder-link\/undo)?$/.exec(base))) {
@@ -77,6 +87,11 @@ export function allowedMemoryBridge(method, path, body) {
     case 'client': return method === 'PUT' && record(body) && Object.keys(body).length === 1 && typeof body.enabled === 'boolean';
     case 'registration': case 'files': return get || (method === 'POST' && confirmed(body));
     case 'undo': case 'backflow': case 'unlink': return method === 'POST' && body === undefined;
+    case 'apps': return get || (method === 'POST' && record(body) && (Object.keys(body).length === 1 && appId(body.known)
+      || onlyKeys(body, ['name', 'file', 'folder']) && typeof body.name === 'string' && body.name.length <= 40 && typeof body.file === 'string' && body.file.length <= 64
+        && (body.folder === undefined || typeof body.folder === 'string' && body.folder.length <= 200)));
+    case 'rewrite': return method === 'POST' && body === undefined;
+    case 'app': return (method === 'PUT' && record(body) && Object.keys(body).length === 1 && typeof body.on === 'boolean') || (method === 'DELETE' && body === undefined);
     case 'project':
       return method === 'PATCH' && record(body) && Object.keys(body).length > 0 && onlyKeys(body, ['filesEnabled', 'backflowEnabled', 'gitExclude'])
         && (body.filesEnabled === undefined || body.filesEnabled === false)
@@ -135,7 +150,13 @@ function entry(e) {
   return { id: clip(e.id, 64), client: client(e.client), projectId: projectId(e.projectId) ? e.projectId : null, action: clip(e.action, 64), detail: typeof e.detail === 'string' ? clip(e.detail, 300) : null, createdAt: when(e.createdAt) };
 }
 
-const CODES = ['confirm_required', 'preview_stale', 'conflict', 'not_found', 'no_folder', 'folder_missing', 'markers_broken', 'config_unparsable', 'already_undone', 'backup_missing'];
+function codingApp(a) {
+  if (!record(a) || !appId(a.id)) fail();
+  return { id: a.id, name: clip(a.name, 40), reads: clip(a.reads, 120), writes: clip(a.writes, 120), on: a.on === true, builtIn: a.builtIn === true,
+    ...(typeof a.file === 'string' ? { file: clip(a.file, 64) } : {}), ...(typeof a.folder === 'string' ? { folder: clip(a.folder, 200) } : {}), lastWrite: whenOrNull(a.lastWrite) };
+}
+const appList = x => list(x, 20).map(codingApp);
+const CODES = ['confirm_required', 'preview_stale', 'conflict', 'not_found', 'no_folder', 'folder_missing', 'markers_broken', 'config_unparsable', 'already_undone', 'backup_missing', 'invalid_request', 'exists', 'built_in'];
 
 export function memoryBridgeResponse(path, status, body) {
   const p = memoryBridgePath(path);
@@ -164,6 +185,11 @@ export function memoryBridgeResponse(path, status, body) {
     case 'backflow': { const r = record(body.result) ? body.result : fail(); return { result: { files: count(r.files), proposed: count(r.proposed), known: count(r.known), skipped: count(r.skipped) } }; }
     case 'unlink': { const r = record(body.result) ? body.result : fail(); return { result: { undone: r.undone === true, filesChanged: count(r.filesChanged) } }; }
     case 'audit': return { entries: list(body.entries, 500).map(entry) };
+    case 'rewrite': { const r = record(body.result) ? body.result : fail(); return { result: { written: count(r.written), conflicts: count(r.conflicts) }, apps: appList(body.apps) }; }
+    case 'apps': return 'available' in body
+      ? { unify: body.unify === true, apps: appList(body.apps), available: list(body.available, 10).filter(a => record(a) && appId(a.id)).map(a => ({ id: a.id, name: clip(a.name, 40), file: clip(a.file, 64), folder: clip(a.folder, 200) })) }
+      : { apps: appList(body.apps) };
+    case 'app': return { apps: appList(body.apps) };
   }
   return fail();
 }

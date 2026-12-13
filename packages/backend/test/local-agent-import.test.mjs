@@ -298,6 +298,28 @@ test('one project file: selected-folder discovery, redacted preview, durable imp
  await assert.rejects(()=>scanProjectDocuments('li-owner',[dir]),()=>false).catch(()=>{});
 });
 
+test('an automatic import stopped by a model error resumes on the next due run (MEM-COLLECT-01)', async () => {
+ await L.stopLocalImports();
+ const A=await loadFile(join(backendDir,'src/memory/import/automatic-project-import.ts'));
+ db.prepare("INSERT INTO users (id,email,username,password_hash,role,status) VALUES ('resume-owner','resume@example.invalid','resume','x','owner','active')").run();
+ const {scanProjectDocuments}=await loadFile(join(backendDir,'src/memory/import/project-documents.ts'));
+ const folder=join(dir,'resume-project');mkdirSync(folder);const fact='The Cassini site keeps its colour tokens in one shared file.';
+ writeFileSync(join(folder,'AGENTS.md'),fact);
+ const id=(await scanProjectDocuments('resume-owner',[folder])).documents[0].id;
+ await createProject('resume-owner',{name:'Resume project',folder});
+ let up=false,calls=0;const extract=async()=>{calls++;if(!up)throw new Error('model unavailable (fixture)');return [{title:'Cassini tokens',content:fact,scope:'owner',evidence:fact}]};
+ const opts={now:1000,home:dir,pollMs:5,scan:async()=>({documents:[{id}],nextCursor:null}),extract};
+ await A.configureAutomaticImport('resume-owner',{enabled:true,intervalMinutes:15},1000);
+ await A.runDueAutomaticImports(opts);
+ let job=await L.latestImportJob('resume-owner');assert.equal(job.status,'error','the model was down: the import stopped');
+ up=true;
+ await A.runDueAutomaticImports({...opts,now:1000+15*60000});
+ for(let i=0;i<200;i++){job=await L.latestImportJob('resume-owner');if(job.status!=='running')break;await new Promise(r=>setTimeout(r,10));}
+ assert.equal(job.status,'done','the stopped import was resumed by itself');assert.equal(job.done,job.total);
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM memories WHERE user_id='resume-owner'").get().n,1);
+ await A.configureAutomaticImport('resume-owner',{enabled:false,intervalMinutes:15});
+});
+
 test('automatic import persists an opt-in schedule, catches up due work and saves memories only for enabled automatic imports', async () => {
  const A=await loadFile(join(backendDir,'src/memory/import/automatic-project-import.ts'));
  db.prepare("INSERT INTO users (id,email,username,password_hash,role,status) VALUES ('auto-owner','automatic@example.invalid','automatic','x','owner','active')").run();

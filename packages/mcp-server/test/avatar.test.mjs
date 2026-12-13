@@ -162,3 +162,44 @@ test('AV17: one library — gallery side and filters, add_to_library, use a 3D i
  assert.equal(v.data.status.voice,'v1');assert.equal(v.data.previousVoice,null);
  assert.deepEqual(calls.filter(c=>c.method==='POST'&&c.path==='/api/agents/mira/avatar').map(c=>c.body),[{action:'use_library',avatar:'genvr-robot'},{action:'voice',voice:'v1'}]);
 });
+
+test('AV19: rename, forget and restore only your own library avatars, with confirmed',async()=>{
+ const {calls,backend}=fixture();
+ await assert.rejects(()=>workspaceAvatarTool({operation:'forget_library_avatar',avatar:'own-1234567890'},backend),/confirmed/);
+ await assert.rejects(()=>workspaceAvatarTool({operation:'forget_library_avatar',avatar:'mira',confirmed:true},backend),/your own avatars/);
+ const f=await workspaceAvatarTool({operation:'forget_library_avatar',avatar:'own-1234567890',confirmed:true},backend);
+ assert.match(f.message,/restore_library_avatar/);
+ await workspaceAvatarTool({operation:'rename_library_avatar',avatar:'own-1234567890',label:' Ninja ',confirmed:true},backend);
+ await workspaceAvatarTool({operation:'restore_library_avatar',avatar:'own-1234567890',confirmed:true},backend);
+ assert.deepEqual(calls.filter(c=>c.method==='POST').map(c=>[c.path,c.body]),[
+  ['/api/avatar-library',{action:'forget',avatar:'own-1234567890'}],
+  ['/api/avatar-library',{action:'rename',avatar:'own-1234567890',name:'Ninja'}],
+  ['/api/avatar-library',{action:'restore',avatar:'own-1234567890'}]]);
+});
+
+test('AV20 use_random: owner gate, choice checked, sends side/group/set and the try to replace',async()=>{
+ const {calls,backend}=fixture();
+ await assert.rejects(()=>workspaceAvatarTool({operation:'use_random',agentId:'mira'},backend),/confirmed/);
+ await assert.rejects(()=>workspaceAvatarTool({operation:'use_random',agentId:'mira',group:'all',confirmed:true},backend),/group/);
+ await assert.rejects(()=>workspaceAvatarTool({operation:'use_random',agentId:'mira',group:'yours',set:'crew',confirmed:true},backend),/not both/);
+ await assert.rejects(()=>workspaceAvatarTool({operation:'gallery',side:'any'},backend),/side/);
+ assert.equal(calls.length,0);
+ await assert.rejects(()=>workspaceAvatarTool({operation:'use_random',agentId:'mira',confirmed:true},fixture('member').backend),/owner/);
+ const r=await workspaceAvatarTool({operation:'use_random',agentId:'mira',side:'3d',group:'pixel-3d',version:V,confirmed:true},backend);
+ assert.deepEqual(posts(calls),[{action:'use_random',side:'3d',group:'pixel-3d',replace:V}]);
+ assert.match(r.message,/picked at random/);
+ assert.ok(workspaceAvatarDefinition.inputSchema.properties.operation.enum.includes('use_random_for_all'));
+});
+
+test('AV20 use_random_for_all gives only agents with no avatar, spreading picks',async()=>{
+ const calls=[];let n=0;
+ const backend={request:async(method,path,body)=>{calls.push({method,path,body});
+  if(path==='/api/auth/me')return {user:{role:'owner',status:'active'}};
+  if(path==='/api/agents')return {agents:[{id:'mira',name:'Mira'},{id:'kai',name:'Kai'},{id:'rio',name:'Rio'}]};
+  if(method==='GET')return {current:path.includes('/mira/')?cur:null,versions:[],forgotten:[]};
+  return {avatar:{id:`a${++n}`,name:`A${n}`},version:cur,previous:null,status:{}};}};
+ const r=await workspaceAvatarTool({operation:'use_random_for_all',side:'2d',confirmed:true},backend);
+ assert.deepEqual(r.data.agents.map(a=>a.agentId),['kai','rio']);
+ const p=calls.filter(c=>c.method==='POST').map(c=>c.body);
+ assert.deepEqual(p,[{action:'use_random',side:'2d',exclude:[]},{action:'use_random',side:'2d',exclude:['a1']}]);
+});

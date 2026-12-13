@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {randomBytes} from 'node:crypto';
 import {createStoredRunControlFixture} from './fixtures/stored-run-control.mjs';
+process.env.ENCRYPTION_KEY ||= randomBytes(32).toString('hex'); process.env.MASTER_ENCRYPTION_KEY ||= randomBytes(32).toString('base64'); // throwaway, test only (keys fail closed since QSL-01 Q0)
 import {getOrchestrator} from '../src/multi-agent/index.ts';
 import {getEncryptionService} from '../src/credentials/encryption.ts';
 import {createStoredRunDefinitionProducer,inspectStoredRunDefinition} from '../src/memory/encryption/stored-run-definition.ts';

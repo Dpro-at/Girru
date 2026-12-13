@@ -48,6 +48,16 @@ test('the plan panel shows sub-steps live and goes away for the next task', () =
   assert.equal(renderToStaticMarkup(React.createElement(TaskList, { turns: [done, next] })), '', 'a finished plan does not stay for an unrelated reply');
 });
 
+test('CHAT-TIDY-01: an Arabic question reads from the right; the stand-in line is not shown under the card', () => {
+  const { rtlText } = require('../src/ChatMoments.tsx');
+  assert.equal(rtlText('السؤال ١ من ٥: شنو أكبر حيوان؟'), true); assert.equal(rtlText('Lunch? غداء'), false); assert.equal(rtlText('ok'), false);
+  const choice = { question: 'شنو أكبر حيوان يعيش على الأرض؟', options: ['الفيل', 'الحوت الأزرق'], multiple: false };
+  const html = renderToStaticMarkup(React.createElement(MomentsContext.Provider, { value: { onAnswer: () => {} } }, React.createElement(ChoiceCard, { choice, open: true })));
+  assert.match(html, /<section[^>]*class="moment-card choice-card" dir="rtl"/);
+  const en = renderToStaticMarkup(React.createElement(MomentsContext.Provider, { value: { onAnswer: () => {} } }, React.createElement(ChoiceCard, { choice: { ...choice, question: 'Lunch?' }, open: true })));
+  assert.doesNotMatch(en, /dir="rtl"/);
+});
+
 test('a choice shows buttons (suggested first) and a click sends the answer', () => {
   const call = { id: 'q', name: 'ask_choice', input: JSON.stringify({ question: 'Lunch?', options: ['Pizza', 'Sushi', 'Salad'], suggested: 2 }), running: false, output: 'asked' };
   const parts = [{ kind: 'tools', step: 1, calls: [call] }, { kind: 'text', text: 'Waiting for your choice.' }];

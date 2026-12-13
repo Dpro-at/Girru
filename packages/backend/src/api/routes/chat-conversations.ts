@@ -21,6 +21,8 @@ import { overlapsRunningApp } from '../../config/backend-root.js';
  *   GET    /api/chat/conversations                 the caller's conversations (pinned first)
  *   GET    /api/chat/search?q=&projectId=&limit=   the caller's conversations containing q, grouped, newest first (CHAT-PRO-02 D)
  *   POST   /api/chat/conversations                 { title?, agentId?, targetMessage? } → new conversation (owner mention intent resolved by backend)
+ *   GET    /api/chat/agents                        owner: { agents: [{ id, name, department, departmentId, mark: main|head|member, pinned, hidden, chat }], departments } (BOT-CHAT-01)
+ *   PUT    /api/chat/agents/prefs                  owner: { agentId, pinned?, hidden? } → { prefs: { pinned, hidden } }
  *   PUT    /api/chat/conversations/:id             { title?, pinned? }
  *   DELETE /api/chat/conversations/:id
  *   GET    /api/chat/conversations/:id/messages    turns with their work + the running run id
@@ -83,6 +85,7 @@ import { notify as notifyOwner } from '../../services/notification-service.js';
 import { ChatMemoryError, conversationMemories, rememberFromChat } from '../../services/chat-memory.js';
 import { actorOf } from '../../auth/auth-gate.js';
 import { ChatSearchError, parseSearch, searchConversations } from '../../services/chat-search.js';
+import { botPrefChange, changeBotPrefs, chatAgents } from '../../services/chat-agents.js';
 import { exportConversation } from '../../services/chat-export.js';
 import { cleanupChatSecrets, deleteChatSecret, listChatSecrets, vaultSecretsInText } from '../../services/chat-secrets.js';
 import { redactImportText, SECRET_REF_RE } from '../../memory/import/redact.js';
@@ -197,7 +200,9 @@ const ASK_NOTE = 'This chat is in "Ask me" mode: every tool that changes somethi
 const TEAM_NOTE = 'Several agents of the team answer in this conversation. Earlier replies written by another agent start with that agent\'s name in brackets, like [Name]. Build on their work; do not repeat it, and do not write as them. Never begin your reply with your own name or a [Name] tag.';
 /** CHAT-PRO-02 H: how the agent shows its work in the chat. */
 const SECRET_NOTE = 'Secrets in this chat (keys, tokens, passwords the owner typed or a tool showed) were moved to the encrypted key store; you see a reference like [SECRET:github_token:abc123] instead. Never ask for the value again and never try to reveal it. When a tool needs it, put the reference itself in the tool input; the tool gets the real value after the owner approves that call.';
-const PLAN_NOTE = 'When a request needs several steps (3 or more), first call plan_steps with the whole plan so the owner sees it, then work through it and call plan_steps again with the whole list as each step finishes. Keep steps short. The owner sees the plan in the chat\'s Tasks tab, so never paste the checklist into your reply; point to Tasks instead. Skip the plan for a quick question or a one-step answer. When the owner gives a larger task that other agents of the team should share, you may call board_suggest_card once; the owner decides, or in Auto it is made at once. When the owner shares a lasting fact, preference or decision worth keeping, you may call memory_save; in this chat it is shown to the owner, who accepts or rejects it. When a tool answers that it waits for the owner\'s approval, say so in one short line and end your reply: after the owner decides, this chat continues by itself with the result. Never call the same tool again to retry it.';
+/** BOT-CHAT-01: how agents use Chat › Bot (the owner's one to one chats with each agent). */
+const BOT_NOTE = 'Chat › Bot is the owner\'s one to one chat with each agent. When the owner asks to talk to an agent directly ("let me talk to Nora", "open my chat with the head of Marketing"), call chat_agents_list if you need the id, then chat_open_with_agent once; the owner\'s window opens that chat, so do not relay their messages yourself. To ask another agent something inside this chat, mention it with @ instead.';
+const PLAN_NOTE = 'When a request needs several steps (3 or more), first call plan_steps with the whole plan so the owner sees it, then work through it and call plan_steps again with the whole list as each step finishes. Keep steps short. Any work with 3 or more steps counts, also when the owner did not ask for a plan. The owner sees the plan as a step card under your reply (and in the Tasks tab), so never paste the checklist into your reply. Skip the plan for a quick question or a one-step answer. When the owner gives a larger task that other agents of the team should share, you may call board_suggest_card once; the owner decides, or in Auto it is made at once. When the owner shares a lasting fact, preference or decision worth keeping, you may call memory_save; in this chat it is shown to the owner, who accepts or rejects it. When a tool answers that it waits for the owner\'s approval, say so in one short line and end your reply: after the owner decides, this chat continues by itself with the result. Never call the same tool again to retry it.';
 
 /** TEAM-LEAD-01: the system note for a primary agent that leads a team in this chat. */
 export const LEAD_NOTE = 'You lead the team. Split the work into Board cards with full instructions (problem, goal, who does what, who reviews, done when, limits), assign each card to the most suitable agent by their specialties (team_profile), follow progress and review results. Do not do the work yourself.';
@@ -273,6 +278,8 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
   }
   // CHAT-PRO-02 A: a project conversation reads the project folder and opens its memory drawer.
   const project = c.projectId ? await findProject(userId, c.projectId) : undefined;
+  // M44: before the owner's first work in a project folder, its memory files and task file exist (unless the owner turned them off).
+  if (project?.folder && t.role === 'owner') await (await import('../../memory/bridge/layout.js')).autoLayout(userId, project.id).catch(() => false);
   // Resolve the saved agent source before folder setup and owner gating.
   const configured = replyAgent ? await q.one<{id:string;model:string}>('SELECT id,model FROM agents_config WHERE id=?',replyAgent) : (await q.one<{id:string;model:string}>('SELECT id,model FROM agents_config WHERE is_primary=1 ORDER BY id LIMIT 1')??await q.one<{id:string;model:string}>('SELECT id,model FROM agents_config ORDER BY created_at,id LIMIT 1'));
   // A participant, meeting attendee or round member answers with its own model; the chat's own agent follows the picker.
@@ -411,7 +418,7 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
       ...(writeFolders.length ? { writeFolders } : {}),
       ...(project ? { memoryScope: { project: projectKeyOf(project) }, ...(projectFolder ? { fileReadRoot: projectFolder } : {}) } : {}),
       ...(codingFolder ? { fileReadRoot: codingFolder } : {}),
-      systemPromptAppend: [leadAgent ? LEAD_NOTE : '', codeEnabled ? 'Code is open on this conversation folder. Change its files with edit (part of an existing file) or write (a whole file); both change the real files in this folder after the owner approves (in "Accept edits" they run at once). Never claim a file changed until the tool confirms it. A stale proposal must be read and proposed again.' : '', t.participantContext ?? '', t.participantReply ? 'You are the selected participant in this shared conversation. Give only your own reply, in your own personality and department; never impersonate or answer on behalf of another participant.' : '', chatSkillNote(c), approvedResults, project ? projectNote(project.name, project.folder, project.repoUrl, project.folders) : '', PLAN_NOTE, c.mode === 'plan' ? PLAN_FIRST_NOTE : c.mode === 'ask' ? ASK_NOTE : '', HANDOFF_NOTE, [...prior, userMessage].some((m) => new RegExp(SECRET_REF_RE.source).test(m.content)) ? SECRET_NOTE : '', prior.some((m) => m.role === 'assistant' && (m.agentId ?? c.agentId ?? writer ?? null) !== (writer ?? null)) ? TEAM_NOTE : ''].filter(Boolean).join('\n\n'),
+      systemPromptAppend: [leadAgent ? LEAD_NOTE : '', codeEnabled ? 'Code is open on this conversation folder. Change its files with edit (part of an existing file) or write (a whole file); both change the real files in this folder after the owner approves (in "Accept edits" they run at once). Never claim a file changed until the tool confirms it. A stale proposal must be read and proposed again.' : '', t.participantContext ?? '', t.participantReply ? 'You are the selected participant in this shared conversation. Give only your own reply, in your own personality and department; never impersonate or answer on behalf of another participant.' : '', chatSkillNote(c), approvedResults, project ? projectNote(project.name, project.folder, project.repoUrl, project.folders) : '', PLAN_NOTE, BOT_NOTE, c.mode === 'plan' ? PLAN_FIRST_NOTE : c.mode === 'ask' ? ASK_NOTE : '', HANDOFF_NOTE, [...prior, userMessage].some((m) => new RegExp(SECRET_REF_RE.source).test(m.content)) ? SECRET_NOTE : '', prior.some((m) => m.role === 'assistant' && (m.agentId ?? c.agentId ?? writer ?? null) !== (writer ?? null)) ? TEAM_NOTE : ''].filter(Boolean).join('\n\n'),
       ...(effectiveModel ? { model: effectiveModel, ...(effectiveModel === AUTO_MODEL ? {} : { provider: modelProvider(effectiveModel) }) } : {}),
     })),
   });
@@ -613,7 +620,18 @@ export async function continueAfterApproval(approvalId: string): Promise<TurnSta
  * (or an error) ends the chain at once, and the owner's next own message starts a fresh count.
  */
 export const AUTO_CONTINUE_MAX = 20;
-export const AUTO_CONTINUE_MESSAGE = 'Continue with the next open step of your plan.';
+export const AUTO_CONTINUE_MESSAGE = 'Continue with the next open step of your plan. If only the owner can decide the next step, call ask_choice with the options once and stop; do not repeat the question in text.';
+/**
+ * M44 live finding: a reply that ends by asking the owner to decide (in text, without ask_choice buttons) waits for
+ * the owner too; continuing by itself only repeated the same question twice.
+ */
+export function asksOwner(text: string): boolean {
+  const tail = text.trim().slice(-400);
+  if (!tail) return false;
+  const lastLines = tail.split('\n').slice(-6).join('\n');
+  return /[?؟]\s*\**\s*$/.test(tail) || /\b(?:choose|pick|reply with|tell me which|your call|which (?:one|option))\b/i.test(lastLines)
+    || /(?:اختار|اختر|اكتبلي|كلي|قرار منك|تختار)/.test(lastLines);
+}
 const autoChain = new Map<string, number>();
 const autoHalted = new Set<string>();
 /** The owner stopped this chat: no automatic continuation until the owner writes again. */
@@ -624,6 +642,8 @@ const autoStuck = new Map<string, number>();
 let autoStuckLimit = 2;
 /** Tests only: how many continuations in a row may do nothing before Auto stops (default 2). */
 export function setAutoStuckLimit(n: number) { autoStuckLimit = n; }
+/** A question with buttons, or a Store card (STORE-SUGGEST-01), waits for the owner's click. */
+const waitsOnOwner = (call: { name: string; isError?: boolean }) => (call.name === 'ask_choice' || call.name === 'store_suggest') && !call.isError;
 /** The one gate every automatic start in a chat passes (continue, wake): nothing waits for the owner there — no queued
  *  message, no approval pending or decided-but-not-run, no question with buttons in the last reply. False = leave it. */
 async function nothingWaitsForOwner(userId: string, c: Conversation, checkChoice = true): Promise<boolean> {
@@ -631,7 +651,7 @@ async function nothingWaitsForOwner(userId: string, c: Conversation, checkChoice
   if (await q.one("SELECT id FROM tool_approvals WHERE user_id = ? AND session_id = ? AND status IN ('pending','approved') LIMIT 1", userId, c.id)) return false;
   if (!checkChoice) return true;
   const last = [...await listConversationMessages(c.id)].reverse().find((m) => m.role === 'assistant');
-  return !(last?.parts ?? []).some((p) => p.kind === 'tools' && p.calls.some((call) => call.name === 'ask_choice' && !call.isError));
+  return !(last?.parts ?? []).some((p) => p.kind === 'tools' && p.calls.some(waitsOnOwner));
 }
 export async function continueOpenPlan(userId: string, role: string, conversationId: string, runId: string, status: string): Promise<TurnStart | null> {
   if (status !== 'complete' || role !== 'owner' || autoHalted.has(conversationId)) return null;
@@ -642,11 +662,16 @@ export async function continueOpenPlan(userId: string, role: string, conversatio
   const user = await q.one<{ role: string; status: string }>('SELECT role, status FROM users WHERE id = ?', userId);
   if (!user || user.status !== 'active' || user.role !== 'owner') return null;
   if (!await nothingWaitsForOwner(userId, c, false)) return null;
+  // M44 live finding: while a session or card run started from this chat still works, Auto waits quietly;
+  // wakeParentChat starts the next turn when it finishes (no turns spent re-reading "still working").
+  if (await childStillWorking(userId, c.id)) return null;
   const messages = await listConversationMessages(c.id);
   const last = [...messages].reverse().find((m) => m.role === 'assistant');
   if (!last || last.runId !== runId || last.status !== 'complete') return null;
   // A question with buttons waits for the owner's answer.
-  if ((last.parts ?? []).some((p) => p.kind === 'tools' && p.calls.some((call) => call.name === 'ask_choice' && !call.isError))) return null;
+  if ((last.parts ?? []).some((p) => p.kind === 'tools' && p.calls.some(waitsOnOwner))) return null;
+  // A question in text waits for the owner's answer too.
+  if (asksOwner(last.content ?? '')) return null;
   const reminder = openPlanReminder(messages);
   if (!reminder) return null;
   // Two continuations in a row that did nothing: the agent is stuck, so stop and leave it to the owner.
@@ -665,6 +690,28 @@ export async function continueOpenPlan(userId: string, role: string, conversatio
 
 /** HEARTBEAT-01 (b): card runs started by themselves, by their chat id: the chat whose Auto made the card (woken when the run is done). */
 const cardRunOrigin = new Map<string, { origin: string; cardId: string; title: string }>();
+/**
+ * M44 live finding: the lead agent runs a board card itself (like the owner's Run button), from the owner's own Auto
+ * chat, optionally with another agent doing it. When the run is done, that chat wakes like for a card started by itself.
+ */
+const pendingCardRuns = new Set<string>();
+export async function runCardFromChat(ownerId: string, originId: string, cardId: string, agentId?: string): Promise<{ ok: true; conversationId: string } | { ok: false; reason: string }> {
+  const card = await q.one<{ board_id: string; title: string }>('SELECT c.board_id, c.title FROM board_cards c JOIN boards b ON b.id = c.board_id WHERE c.id = ? AND b.owner_id = ? AND c.archived = 0', cardId, ownerId);
+  if (!card) return { ok: false, reason: 'no such card on the owner\'s boards' };
+  // A card's own chat never starts further cards (no chains of card runs); a stopped chat starts nothing.
+  if (cardRunOrigin.has(originId) || await q.one('SELECT card_id FROM board_card_chats WHERE conversation_id = ? LIMIT 1', originId)) return { ok: false, reason: 'a card run cannot start another card' };
+  if (autoHalted.has(originId)) return { ok: false, reason: 'the owner stopped this chat' };
+  if (pendingCardRuns.has(cardId) || [...cardRunOrigin.values()].some((v) => v.cardId === cardId)) return { ok: false, reason: 'this card is already running' };
+  // The same limit as cards started by themselves, counting runs being started now.
+  if ([...cardRunOrigin.keys()].filter((chat) => chatRuns.activeFor(chat)).length + pendingCardRuns.size >= CARD_AUTOSTART_MAX) return { ok: false, reason: `at most ${CARD_AUTOSTART_MAX} cards run at once; wait for one to finish` };
+  pendingCardRuns.add(cardId);
+  try {
+    const out = await continueCard(ownerId, 'owner', card.board_id, cardId, agentId).catch((e) => ({ code: 500, body: { code: e instanceof Error ? e.message : 'failed' } } as const));
+    if (out.code >= 300 || !('conversationId' in out) || !out.conversationId) return { ok: false, reason: String((out.body as { code?: string })?.code ?? out.code) };
+    cardRunOrigin.set(out.conversationId, { origin: originId, cardId, title: card.title });
+    return { ok: true, conversationId: out.conversationId };
+  } finally { pendingCardRuns.delete(cardId); }
+}
 /** At most this many cards run by themselves at once (all boards). */
 export const CARD_AUTOSTART_MAX = 3;
 /**
@@ -696,6 +743,17 @@ export async function startReadyCards(): Promise<number> {
     console.log('[ChatRuns] Card started by itself', { status: out.code });
   }
   return started;
+}
+
+/** A session (session_start, any depth) or a card run started from this chat that is still running. */
+export async function childStillWorking(userId: string, conversationId: string): Promise<boolean> {
+  for (const [chat, o] of cardRunOrigin) if (o.origin === conversationId && chatRuns.activeFor(chat)) return true;
+  const chats = await listConversations(userId, 500);
+  const kids = new Map<string, string[]>();
+  for (const x of chats) if (x.parentId) kids.set(x.parentId, [...(kids.get(x.parentId) ?? []), x.id]);
+  const todo = [...(kids.get(conversationId) ?? [])];
+  for (let i = 0; i < todo.length && i < 200; i++) { if (chatRuns.activeFor(todo[i])) return true; todo.push(...(kids.get(todo[i]) ?? [])); }
+  return false;
 }
 
 /** HEARTBEAT-01 (a): a session started from a chat (session_start) that finished and does not continue by itself wakes
@@ -774,6 +832,20 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
     const sidebar = sidebarPrefs({ ...sidebarPrefs(await getPref(caller(request), 'chat-sidebar')), ...(request.body as object) });
     await setPref(caller(request), 'chat-sidebar', sidebar);
     return { sidebar };
+  });
+
+  // BOT-CHAT-01: the Bot place — every agent, its mark (main / department head) and its latest direct chat (owner only, like Meetings).
+  fastify.get('/api/chat/agents', async (request: Req, reply) => {
+    if ((request as any).chatUserRole !== 'owner') return reply.code(403).send({ error: getTranslator('en')('server-chat.botOwnerOnly'), code: 'forbidden' });
+    const userId = caller(request);
+    return chatAgents(userId, await withStatus(userId, await listConversations(userId, 1000)));
+  });
+  fastify.put('/api/chat/agents/prefs', async (request: Req, reply) => {
+    if ((request as any).chatUserRole !== 'owner') return reply.code(403).send({ error: getTranslator('en')('server-chat.botOwnerOnly'), code: 'forbidden' });
+    const change = botPrefChange(request.body);
+    if (!change) return bad(reply, 'agentId and pinned or hidden (true or false) are required');
+    const prefs = await changeBotPrefs(caller(request), change);
+    return prefs ? { prefs } : notFound(reply);
   });
 
   // CH10: chat settings per person (Settings › General): a desktop notice when long work ends in the background.

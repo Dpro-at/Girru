@@ -7,6 +7,7 @@ import {problemReportDefinition,problemReportTool,ProblemReportInputError} from 
 import {workspaceReportsDefinition,workspaceReportsTool,ReportsInputError} from './domains/reports.js';
 import {workspaceMemoryDefinition,workspaceMemoryTool,MemoryInputError} from './domains/memory.js';
 import {workspaceGenvrDefinition,workspaceGenvrTool,GenvrInputError} from './domains/genvr.js';
+import {workspaceNotifyDefinition,workspaceNotifyTool,NotifyInputError} from './domains/notify.js';
 /**
  * The MCP tools and the result-card rendering.
  *
@@ -42,7 +43,7 @@ const RULES_REFUSED='Adding, changing, pausing, deleting rules and using or dism
 const TASK_OPS=['list','get','activity','continue','sort','people','checklist','schedule'];
 /** TASKLOG-01: turning a project's task file on or off, and moving or editing cards, stay with the owner in the app. */
 const TASKS_REFUSED='Turning a project\u2019s task file on or off is done by the owner in Agents \u203a Rules (the files sheet); moving, editing and archiving cards is done on the Board. This tool reads tasks (list, get, activity) and, on the owner\u2019s instruction, continues one, sends one waiting in To sort to a department, puts people or agents on it, adds, ticks or gives checklist items, and sets how it repeats.';
-const FOOTER_IDS=['chat','agents','library','board','runs','reports','memory','approvals','store','computers','genvr','terminal','code','browser','skills','personalities','specialties'];
+const FOOTER_IDS=['chat','agents','library','board','runs','reports','memory','vault','approvals','store','computers','genvr','terminal','code','browser','skills','personalities','specialties'];
 /** RUNS-01: read everything that runs; Stop and Retry go through the same backend gates as in the app. */
 const RUN_OPS=['list','get','schedules','schedule_runs','schedule_task','stop','retry'];
 const RUN_PLACES=['running','waiting','finished','failed'];
@@ -61,6 +62,7 @@ export const TOOL_DEFINITIONS = [
   workspaceAvatarDefinition,
   workspaceControlDefinition,
   workspaceGenvrDefinition,
+  workspaceNotifyDefinition,
   {
     name:'meetings',title:'Department meetings',
     description:'Owner-session only. Read meetings, departments and paged participants. On the owner’s explicit instruction create a meeting: with only a requestId it starts at once with just the main agent (the owner’s first message becomes its question), or with a title, objective and selected departments, all departments, heads only or exact agents. On the owner’s explicit instruction invite agents into one of the owner’s ordinary or project chats: create with only requestId and conversationId attaches a live meeting to that same chat (it keeps its title, project and sidebar place; repeating it returns the same meeting), then attendance invites them. On the owner’s explicit instruction change who attends a live meeting (attendance: invite, dismiss, keep or replace; departments, everyone, heads only or exact agents; the main agent always stays; the result lists who was present before so the owner can undo); invitations do not start any model call. Edit draft decisions only while the owner is reviewing the meeting. Problems and decisions from the meeting summary are proposed tasks (read lists them with their department): only on the owner’s explicit instruction for one named proposal, approve_task (body: decisionId, optional boardId, confirmed=true) adds it to its department’s board and dismiss_task (body: decisionId, confirmed=true) hides it for good. Starting speaking rounds, media capture and approving the whole meeting are performed by the owner in the app and are not offered by this tool. Never claim a task exists until a saved card id is returned by the meeting.',
@@ -142,8 +144,19 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name:'workspace_backups',title:'Backups',
-    description:'Owner-session only. Girru backs up the whole data folder by itself every day at 03:00 (or on waking after it) and before every update, to a folder outside the data folder that only the owner can open; it keeps 14 days and 4 Sundays. status reads it: the folder, when the next one runs, the last one and whether it passed its check, a failure if the last try failed, and the list. Only on the owner\u2019s explicit instruction: back_up_now (one backup now; kind before_update before you update Girru). Sync (when the owner turned Sync on for one backup place, so their computers share the same data): sync_status reads which place syncs, when the last sync was and from which computer, whether this computer changed since, whether another computer sent newer data, and a failure. Only on the owner\u2019s explicit instruction: sync_now sends this computer\u2019s data to the sync place. Bringing another computer\u2019s data replaces the owner\u2019s, so the owner does it with the sync button in the footer; when newer data waits or both computers changed, tell the owner. Restoring a backup replaces the owner\u2019s data, so the owner does it in Settings \u203a Backups; this tool never restores, brings, deletes or moves backups. Places (where copies go): places lists them (name, kind, folder, whether it syncs; never a sign-in); only on the owner\u2019s explicit instruction set_place_folder (id, folder, confirmed: true) changes where an SFTP, S3 or WebDAV place keeps backups \u2014 Girru checks the new folder first, old copies stay in the old one, the sync place keeps its folder, a drive or NAS folder on this computer is changed only by the owner in the app, and Dropbox, Google Drive and OneDrive keep their own app folder. Adding or removing a place is done by the owner in Settings \u203a Backups.',
-    inputSchema:{type:'object',properties:{operation:{type:'string',enum:['status','back_up_now','sync_status','sync_now','places','set_place_folder']},kind:{type:'string',enum:['manual','before_update']},id:{type:'string',pattern:'^[0-9a-f-]{36}$',description:'place id (set_place_folder)'},confirmed:{type:'boolean',const:true,description:'set_place_folder: true only after the owner asked for this exact folder'},folder:{type:'string',maxLength:1024,description:'the new folder (set_place_folder): SFTP a full path like /srv/backups or a folder in the home folder, S3 the folder in the bucket, WebDAV the address on the same server, drive/NAS a full path'}},required:['operation'],additionalProperties:false},
+    description:'Owner-session only. Girru backs up the whole data folder by itself every day at 03:00 (or on waking after it) and before every update, to a folder outside the data folder that only the owner can open; it keeps 14 days and 4 Sundays. status reads it: the folder, when the next one runs, the last one and whether it passed its check, a failure if the last try failed, and the list. Only on the owner\u2019s explicit instruction: back_up_now (one backup now; kind before_update before you update Girru). Sync (when the owner turned Sync on for one backup place, so their computers share the same data): sync_status reads which place syncs, when the last sync was and from which computer, whether this computer changed since, whether another computer sent newer data, and a failure. Only on the owner\u2019s explicit instruction: sync_now sends this computer\u2019s data to the sync place. Bringing another computer\u2019s data replaces the owner\u2019s, so the owner does it with the sync button in the footer; when newer data waits or both computers changed, tell the owner. Restoring a backup replaces the owner\u2019s data, so the owner does it in Settings \u203a Backups; this tool never restores, brings, deletes or moves backups. Places (where copies go): places lists them (name, kind, folder, whether it syncs; never a sign-in); only on the owner\u2019s explicit instruction set_place_folder (id, folder, confirmed: true) changes where an SFTP, S3 or WebDAV place keeps backups \u2014 Girru checks the new folder first, old copies stay in the old one, the sync place keeps its folder, a drive or NAS folder on this computer is changed only by the owner in the app, and Dropbox, Google Drive and OneDrive keep their own app folder. Adding or removing a place is done by the owner in Settings \u203a Backups. Recovery code (the code that opens the backups on a new computer; Girru never keeps it and no tool ever sees it): recovery_status reads whether one is made, when, and whether it opens the newest backups; ask_recovery_code asks the owner to make one \u2014 Girru opens the sheet in Settings \u203a Backups on the owner\u2019s screen and the owner makes and saves it there. Remind the owner when there is no code (or it is not current) and they back up, add a place or plan a new computer; never ask them to type or paste the code to you.',
+    inputSchema:{type:'object',properties:{operation:{type:'string',enum:['status','back_up_now','sync_status','sync_now','places','set_place_folder','recovery_status','ask_recovery_code']},kind:{type:'string',enum:['manual','before_update']},id:{type:'string',pattern:'^[0-9a-f-]{36}$',description:'place id (set_place_folder)'},confirmed:{type:'boolean',const:true,description:'set_place_folder: true only after the owner asked for this exact folder'},folder:{type:'string',maxLength:1024,description:'the new folder (set_place_folder): SFTP a full path like /srv/backups or a folder in the home folder, S3 the folder in the bucket, WebDAV the address on the same server, drive/NAS a full path'}},required:['operation'],additionalProperties:false},
+  },
+  {
+    name:'workspace_vault',title:'Vault',
+    description:'Owner-session only. The Girru Vault keeps the owner\u2019s passwords, AI keys, SSH keys, database logins, notes and tokens, locked with the owner\u2019s passphrase. This tool acts as the agent "Coding apps (MCP)": it sees only the items the owner gave to "Coding apps (MCP)" in the Vault, and never sees a secret by default. status: whether a Vault exists and is unlocked. ask_unlock: asks the owner to unlock it (a notice on the owner\u2019s screen). list: the items you may use (id, name, kind, host). use_http (itemId, url, method?, headers?, body?, purpose): Girru sends one HTTPS request to the item\u2019s own host with the key put in, and returns the answer with the key hidden; an item set to "Asks me each time" waits for the owner \u2014 tell them and try again after they answer. request_reveal (itemId, purpose): rare; asks the owner to show the raw value once (they confirm with Touch ID or the passphrase); only when nothing else works, never save or repeat it. Cards are never used or shown. Adding, changing, sharing or deleting items is done by the owner in the app. Never ask the owner to paste a key into the chat.',
+    inputSchema:{type:'object',properties:{operation:{type:'string',enum:['status','ask_unlock','list','use_http','request_reveal']},itemId:{type:'string',pattern:'^[A-Za-z0-9_-]{22}$'},url:{type:'string',maxLength:2048},method:{type:'string',enum:['GET','POST','PUT','PATCH','DELETE']},headers:{type:'object',additionalProperties:{type:'string',maxLength:2000}},body:{type:'string',maxLength:1048576},purpose:{type:'string',maxLength:200}},required:['operation'],additionalProperties:false},
+  },
+  {
+    name:'security_status',title:'Security status',
+    description:'Owner-session only. Read only. Settings \u203a Security \u203a Status in plain words: one row per protection (saved keys and passwords, stored data, backups, links to the owner\u2019s computers, phone, Store and updates, Vault, memory) with its state: protected, needs_you, off, weaker (could be stronger), not_yet or failed, and the Settings place that changes it. status reads it; check runs the local self-check first (nothing leaves the computer). details:true adds the standards by name. It never holds a key, secret, id or folder path, and nothing here changes a protection: each fix is the owner\u2019s, in its own Settings place. Say it in plain words; never claim more than it says, never call anything unbreakable.',
+    inputSchema:{type:'object',properties:{operation:{type:'string',enum:['status','check']},details:{type:'boolean'}},required:['operation'],additionalProperties:false},
+    annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},
   },
   {
     name:'workspace_database',title:'Your work online',
@@ -393,6 +406,7 @@ export async function callTool(name: string, rawArgs: unknown, deps: HandlerDeps
       case 'workspace_reports': {const out=await workspaceReportsTool(args,deps.backend);return ok(out.message,out.data);}
     case 'workspace_memory': {const out=await workspaceMemoryTool(args,deps.backend);return ok(out.message,out.data);}
       case 'genvr_spaces': {const out=await workspaceGenvrTool(args,deps.backend);return ok(out.message,out.data);}
+      case 'workspace_notify': {const out=await workspaceNotifyTool(args,deps.backend);return ok(out.message,out.data);}
       case 'workspace_settings': return await workspaceSettingsTool(args,deps);
       case 'trading_practice': return await tradingPracticeTool(args,deps);
       case 'workspace_apps': return await workspaceAppsTool(args,deps);
@@ -409,6 +423,8 @@ export async function callTool(name: string, rawArgs: unknown, deps: HandlerDeps
       case 'run_command': return await runCommandTool(args,deps);
       case 'account_settings': return await accountSettingsTool(args,deps);
       case 'workspace_backups': return await workspaceBackupsTool(args,deps);
+      case 'workspace_vault': return await workspaceVaultTool(args,deps);
+      case 'security_status': return await securityStatusTool(args,deps);
       case 'workspace_database': return await workspaceDatabaseTool(args,deps);
       case 'skill_library': return await skillLibraryTool(args,deps);
       case 'personality_library': return await personalityLibraryTool(args,deps);
@@ -422,7 +438,7 @@ export async function callTool(name: string, rawArgs: unknown, deps: HandlerDeps
       default: return fail(`Unknown tool "${name}"`);
     }
   } catch (err) {
-    if (err instanceof InputError || err instanceof ControlInputError || err instanceof DraftInputError || err instanceof ProblemReportInputError || err instanceof ReportsInputError || err instanceof MemoryInputError || err instanceof GenvrInputError) return fail(`Invalid arguments: ${err.message}`);
+    if (err instanceof InputError || err instanceof ControlInputError || err instanceof DraftInputError || err instanceof ProblemReportInputError || err instanceof ReportsInputError || err instanceof MemoryInputError || err instanceof GenvrInputError || err instanceof NotifyInputError) return fail(`Invalid arguments: ${err.message}`);
     if (err instanceof BackendError) {
       if (err.status === 429 && err.data?.capacity) {
         return fail(`The small agent is busy (${capacityLine(err.data.capacity)}). Do the task yourself or try again after a run finishes.`, { refused: 'capacity', capacity: err.data.capacity });
@@ -728,6 +744,35 @@ async function accountSettingsTool(args:Record<string,unknown>,{backend}:Handler
 }
 
 const BACKUPS_REFUSED='Restoring, deleting or moving backups is done by the owner in Settings \u203a Backups. This tool reads the backups (status) and, on the owner\u2019s instruction, makes one now (back_up_now); sync_status reads the sync and sync_now sends this computer\u2019s data; places lists the backup places and set_place_folder changes where one keeps backups. Bringing another computer\u2019s data is the owner\u2019s, with the footer sync button.';
+// VAULT-01: coding apps act as the agent "mcp"; the backend gate decides per item. No route here returns a secret unless the owner showed it once.
+const SECURITY_WORDS:Record<string,string>={protected:'Protected',needs_you:'Needs you',off:'Off',weaker:'Could be stronger',not_yet:'Not yet',failed:'Check failed'};
+const SECURITY_NAMES:Record<string,string>={check:'Self-check',keys:'Saved keys and passwords',data:'Stored data',backups:'Backups',computers:'Links to your computers',phones:'Phone',store:'Store and updates',vault:'Vault',memory:'Memory'};
+async function securityStatusTool(args:Record<string,unknown>,{backend}:HandlerDeps):Promise<ToolCallResult>{
+ only(args,['operation','details']);
+ if(args.operation!=='status'&&args.operation!=='check')throw new InputError('operation is status or check');
+ if(args.details!==undefined&&typeof args.details!=='boolean')throw new InputError('details is true or false');
+ const q=args.details===true?'?details=1':'';
+ const r=obj(args.operation==='check'?await backend.request('POST','/api/security/status/check'+q):await backend.request('GET','/api/security/status'+q));
+ const items=Array.isArray(r.items)?r.items:[];
+ const head=r.summary==='failed'?'A security check failed.':r.summary==='needs_you'?'Something needs the owner.':'The owner\u2019s data is protected.';
+ const lines=items.map((i:any)=>`- ${SECURITY_NAMES[i.id]??i.id}: ${SECURITY_WORDS[i.state]??i.state} \u2014 ${i.words}${Array.isArray(i.details)?' ('+i.details.map((d:any)=>`${d[0]}: ${d[1]}`).join('; ')+')':''}`);
+ return ok([head,...lines].join('\n'),r);
+}
+async function workspaceVaultTool(args:Record<string,unknown>,{backend}:HandlerDeps):Promise<ToolCallResult>{
+ const op=args.operation;
+ const allowed:Record<string,string[]>={status:['operation'],ask_unlock:['operation'],list:['operation'],use_http:['operation','itemId','url','method','headers','body','purpose'],request_reveal:['operation','itemId','purpose']};
+ if(typeof op!=='string'||!allowed[op])throw new InputError('Unknown operation');
+ only(args,allowed[op]);
+ if(op==='use_http'||op==='request_reveal'){if(typeof args.itemId!=='string'||!/^[A-Za-z0-9_-]{22}$/.test(args.itemId))throw new InputError('itemId is an item id from list');}
+ if(op==='use_http'&&(typeof args.url!=='string'||!args.url.startsWith('https://')))throw new InputError('url is a full https:// address');
+ const r=obj(await backend.request('POST','/api/vault/mcp',args));
+ if(op==='status')return ok(r.exists!==true?'No Vault yet: the owner sets it up in the Vault section.':r.unlocked===true?'The Vault is unlocked.':'The Vault is locked. Use ask_unlock to ask the owner.',{exists:r.exists===true,unlocked:r.unlocked===true});
+ if(op==='ask_unlock')return ok(r.asked===true?'Asked: the owner sees a notice to unlock the Vault.':'The Vault is already unlocked.',{asked:r.asked===true});
+ if(op==='list'){const items=Array.isArray(r.items)?r.items:[];return ok(r.locked===true?'The Vault is locked.':items.length?items.map((i:any)=>`- ${i.name} (${i.kind}${i.host?`, ${i.host}`:''}) id ${i.id}${i.mode==='ask'?' \u2014 asks the owner each time':''}`).join('\n'):'No Vault items are given to Coding apps (MCP).',{items,locked:r.locked===true});}
+ if(op==='use_http')return r.ok===true?ok(String(r.text??''),{ok:true}):ok(String(r.message??'Not used.'),{ok:false,waiting:r.waiting===true,locked:r.locked===true});
+ if(op==='request_reveal')return r.ok===true?ok('Shown once by the owner. Use it only for the purpose you gave; never save or repeat it.',{ok:true,secret:r.secret}):ok(String(r.message??'Not shown.'),{ok:false,waiting:r.waiting===true});
+ throw new InputError('Unknown operation');
+}
 async function workspaceBackupsTool(args:Record<string,unknown>,{backend}:HandlerDeps):Promise<ToolCallResult>{
  if(args.operation==='status'){only(args,['operation']);return ok('Backups: every day at 03:00 and before every update, kept outside the data folder.',await backend.request('GET','/api/backups'));}
  if(args.operation==='back_up_now'){
@@ -735,6 +780,18 @@ async function workspaceBackupsTool(args:Record<string,unknown>,{backend}:Handle
   if(args.kind!==undefined&&args.kind!=='manual'&&args.kind!=='before_update')throw new InputError('kind must be manual or before_update');
   const r=obj(await backend.request('POST','/api/backups',{kind:args.kind==='before_update'?'before-update':'manual'}));
   return ok(obj(r.backup).checked===false?'Backed up, but a part did not pass its check: tell the owner.':'Backed up and checked.',r);
+ }
+ // QSL-01 Q5: the recovery code. The agent sees only whether one exists; making it happens on the owner's screen.
+ if(args.operation==='recovery_status'){
+  only(args,['operation']);
+  const r=obj(await backend.request('GET','/api/backups/recovery-code'));
+  const made=r.hasCode===true&&r.current===true;
+  return ok(made?`A recovery code was made ${String(r.createdAt??'').slice(0,10)}; it opens the newest backups.`:r.hasCode===true?'A recovery code exists but does not open the newest backups: ask the owner to make a new one (ask_recovery_code).':'No recovery code yet: without it the backups open only on this computer. Ask the owner whether to make one (ask_recovery_code).',{hasCode:r.hasCode===true,current:r.current===true,createdAt:typeof r.createdAt==='string'?r.createdAt:null});
+ }
+ if(args.operation==='ask_recovery_code'){
+  only(args,['operation']);
+  await backend.request('POST','/api/backups/recovery-code/ask');
+  return ok('Asked. Settings \u203a Backups opens "Make a recovery code" on the owner\u2019s screen; the owner makes and saves it there. The code is never sent to you: do not ask for it.',{asked:true});
  }
  // SYNC-BACKUP-01: read the sync; send only. Bringing another computer's data is the owner's (footer button).
  if(args.operation==='places'){

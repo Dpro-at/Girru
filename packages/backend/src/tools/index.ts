@@ -10,6 +10,7 @@ import {teamAdminTools} from './tasks/team-admin.js';
 import {teamControlTools} from './tasks/team-control.js';
 import {meetingAttendanceTool,meetingHost,meetingHostSync} from './meetings/attendance.js';
 import { avatarDesignTool } from './avatar-design.js';
+import { vaultTool } from './vault.js';
 import { avatarDesigner, avatarDesignerSync } from '../services/avatar-design.js';
 import {mainAdminEligible,mainAdminEligibleSync} from './tasks/team-admin-authority.js';
 import {specialtyLibraryTool,specialtyApplyTool} from './specialties.js';
@@ -50,6 +51,7 @@ import {
   webFetchTool,
   executeCodeTool,
 } from './core/index.js';
+import { gifSearchTool } from './core/gif-search.js'; // GIF-01
 
 import {
   memorySaveTool,
@@ -111,9 +113,10 @@ import {
 
 import { planStepsTool } from './plan/plan-steps.js';
 import { askChoiceTool } from './plan/ask-choice.js';
+import { storeSuggestTool } from './store-suggest.js';
 import { sessionTools } from './tasks/sessions.js';
 import { askCodingAppTool } from './cli/ask-coding-app.js';
-import { boardSuggestCardTool, boardCardPeopleTool } from './board/board-suggest.js';
+import { boardSuggestCardTool, boardCardPeopleTool, boardCardRunTool } from './board/board-suggest.js';
 import { computerOfferTool } from './computer-offer.js';
 import { projectProposeTool } from './project-propose.js';
 import { ruleSuggestTool } from './rules/rule-suggest.js';
@@ -132,6 +135,7 @@ import { phoneDevicesTool } from './phone.js';
 import { approvalsListTool } from './approvals-list.js';
 import { girruUpdateCheckTool, girruUpdateInstallTool } from './app-update.js';
 import { chatTasksTool, uiOpenPanelTool } from './chat-tasks.js';
+import { chatAgentsListTool, chatOpenWithAgentTool, chatAgentPinTool } from './chat-agents.js';
 import { chatAddFolderTool, chatFoldersTool } from './chat-folders.js';
 
 import { getMcpTools, getMcpToolsSync, isMcpToolName } from '../mcp-client/index.js';
@@ -146,7 +150,7 @@ const CORE_TOOLS: Tool[] = [
   teamListTool, teamDelegateTool, teamResultsTool, quickHelperTool, quickHelperResultTool,
   ...teamAdminTools,...teamControlTools,meetingAttendanceTool,workspaceControlApplyTool,teamControlApplyTool,reportPublishTool,displayCatalogueTool,
   specialtyLibraryTool, specialtyApplyTool,
-  execTool, runCommandTool, runCommandOwnerTool, readTool, writeTool, editTool, webFetchTool, executeCodeTool, // CP15: commands in the chat's project folder
+  execTool, runCommandTool, runCommandOwnerTool, readTool, writeTool, editTool, webFetchTool, gifSearchTool, executeCodeTool, // CP15: commands in the chat's project folder
   memorySaveTool, memorySearchTool, memoryReflectTool, memoryStatsTool, memoryEditTool, memoryDeleteTool, memoryForgetTool, memoryGraphTool,
   memoryDoctorTool, memoryDoctorFixTool, memoryMoveTool,
   memoryScopesTool, memoryScopeApplyTool, memoryAccessApplyTool, memoryScopeForgetTool,
@@ -159,6 +163,7 @@ const CORE_TOOLS: Tool[] = [
   avatarDesignTool, // AVATAR-MAKE-01: show pictures / apply the kit, only in the owner's own "Make your own…" chat
   chatAddFolderTool, chatFoldersTool, // CHAT-FOLDER-ASK-01: ask to add a folder (always the owner's Allow), read the chat's folders
   chatTasksTool, uiOpenPanelTool, // CHAT-TASKS-01: read this chat's tasks; show the owner a side panel tab (read only, changes nothing)
+  chatAgentsListTool, chatOpenWithAgentTool, chatAgentPinTool, // BOT-CHAT-01: owner's own chat only; read the Bot list, open a direct chat in the owner's window, pin/hide (undoable)
   girruUpdateCheckTool, girruUpdateInstallTool, // APP-UPDATE-CHAT-01: what is new in Girru (read only); updating always waits for the owner's Allow
   approvalsListTool, // APPROVAL-CALM-01: the calling agent's own waiting requests in plain words; read only, never another agent's
   phoneDevicesTool, // MOB-PAIR-01: the paired phones, read only and owner-only; no tool pairs, allows or forgets a phone
@@ -171,13 +176,16 @@ const CORE_TOOLS: Tool[] = [
   storageSaveTool, storageSearchTool, storageDeleteTool,
   createReminderTool,
   credentialsSaveTool,
+  vaultTool, // VAULT-01: use Vault items without seeing them; each item lists the agents that may use it
   skillInstallTool,
   boardMyCardsTool, boardCommentTool, boardMoveTool, boardReviewTool, boardChecklistTool, boardCheckTool, boardTaskUpdateTool, // BOARD-02/03: only the agent's own board cards; TASKLOG-01: their task in the project's task file
   planStepsTool, // CHAT-PRO-02 H: the agent's own live task plan (self-only, no grant)
+  storeSuggestTool, // STORE-SUGGEST-01: a missing tool becomes a Store card in the chat (self-only, no grant)
   askChoiceTool, // CHAT-LIVE-01: the agent asks the owner to choose, with buttons (self-only, no grant)
   ...sessionTools, // CHAT-ORCH-01: sub-sessions (start asks the owner; only coordinators in the owner's chat)
   ruleSuggestTool, // RULES-01: suggests a rule; only the owner turns it into one (self-only, no grant)
   boardCardPeopleTool, // CARD-ROLES-01: the main agent sets who does or checks a card, in the owner's Auto chat only
+  boardCardRunTool, // M44: the agent runs a card like the owner's Run button (owner's Auto chat only)
   boardSuggestCardTool, // CHAT-PRO-02 I step 2: suggests a board card; only the owner creates it (self-only, no grant)
   computerOfferTool, // CP11a: offers steps for other computers; only the owner sends them (self-only, no grant)
   projectProposeTool, // PROJECT-CHAT-01: proposes a project for a folder; only the owner's Confirm creates it (self-only, owner chat only)

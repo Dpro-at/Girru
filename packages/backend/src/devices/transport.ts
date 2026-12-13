@@ -1,9 +1,19 @@
-/** Shared g1 sessions over the existing outbound connector and opt-in LAN listener. */
+/**
+ * Shared g1/g2 sessions over the existing outbound connector and opt-in LAN listener.
+ * QSL-01: every computer opens g2 sessions (hybrid ECDH + ML-KEM-768); on for every profile.
+ * Once a peer has spoken g2, g1 from it is refused (kept in <data>/devices/link-suites.json), so
+ * two computers that both run this version never use g1 with each other again.
+ * g2 hellos are always answered. An older peer that never spoke g2 answers a g2 hello with a g1
+ * hello (or not at all): this computer then opens g1 to it for a while and tries g2 again later.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import {dataRoot} from '../config/data-root.js';
 import {deviceIdOf} from '../phone/protocol/encoding.js';
 import type {Actor} from '../repositories/actor.js';
 import {RelayConnector,type RelayState} from '../phone/relay-connector.js';
 import {LanListener} from '../phone/lan-listener.js';
-import {ProtocolError,signCommand,CommandVerifier,startHandshake,answerHandshake,finishHandshake,seal,open,peerKey,type Session,type PendingHandshake} from '../phone/protocol/e2e.js';
+import {ProtocolError,signCommand,CommandVerifier,startHandshake,answerHandshake,finishHandshake,startHandshakeG2,answerHandshakeG2,finishHandshakeG2,seal,open,peerKey,type Session,type PendingHandshake} from '../phone/protocol/e2e.js';
 import {readEnvelope,canonical,fingerprint,type Envelope} from './contracts.js';
 import type {ComputerMembership} from './membership.js';
 
@@ -13,6 +23,16 @@ type Direct={url:string;binding:string;openedAt:number;connector:RelayConnector}
 const DIRECT_GRACE_MS=350;
 const DIRECT_ACK_MS=600;
 const HANDSHAKE_MS=700;
+/** QSL-01 Q6: open g2 sessions: on for new profiles, =on/=off overrides. */
+/** Every computer of this version opens g2 (no switch since Mohamed, 2026-12-10). */
+export const linkG2On=()=>true;
+/** How long a peer that answered g2 with g1 (or not at all) is spoken to in g1 before g2 is tried again. */
+const G1_ONLY_MS=10*60_000;
+const G2_TRIES=3;
+const suitesFile=()=>path.join(dataRoot(),'devices','link-suites.json');
+/** Peers that have spoken g2 with this computer: g1 from them is a downgrade and refused. */
+export function readG2Peers():Set<string>{try{const v=JSON.parse(fs.readFileSync(suitesFile(),'utf8'));return new Set(Array.isArray(v?.g2)?v.g2.filter((x:unknown)=>typeof x==='string'&&x.length<=128):[]);}catch{return new Set();}}
+function writeG2Peers(peers:Set<string>){const f=suitesFile();peers=new Set([...readG2Peers(),...peers]);fs.mkdirSync(path.dirname(f),{recursive:true,mode:0o700});const tmp=`${f}.${process.pid}.tmp`;fs.writeFileSync(tmp,JSON.stringify({g2:[...peers].sort()}),{mode:0o600});fs.renameSync(tmp,f);}
 export class ComputerTransport {
  readonly connector:RelayConnector;
  private direct=new Map<string,Direct>();
@@ -22,6 +42,13 @@ export class ComputerTransport {
  private sessions=new Map<string,Session>();
  private probes=new Map<string,number>();
  private handshakes=new Map<string,{pending:PendingHandshake;at:number}>();
+ private g2Peers=readG2Peers();
+ private g1Only=new Map<string,number>();
+ private g2Unanswered=new Map<string,number>();
+ private opensG2(peer:string){const until=this.g1Only.get(peer);if(until!==undefined&&until<=Date.now())this.g1Only.delete(peer);return linkG2On()&&!this.g1Only.has(peer);}
+ private olderPeer(peer:string){if(this.g2Peers.has(peer))return;this.g2Unanswered.delete(peer);if(this.g1Only.size>=256)this.g1Only.delete(this.g1Only.keys().next().value!);this.g1Only.set(peer,Date.now()+G1_ONLY_MS);}
+ private spokeG2(peer:string){this.g1Only.delete(peer);this.g2Unanswered.delete(peer);this.markG2(peer);}
+ private markG2(peer:string){if(!linkG2On()||this.g2Peers.has(peer))return;this.g2Peers.add(peer);try{writeG2Peers(this.g2Peers);}catch{/* kept in memory */}}
  private verifiers=new Map<string,CommandVerifier>();
  private deliveries=new Map<string,{peer:string;at:number;fallback:boolean}>();
  private lastPaths=new Map<string,Path>();
@@ -78,7 +105,7 @@ export class ComputerTransport {
   if(this.listener?.isConnected(peer)&&this.listenerPeers.has(peer))return {route:this.incomingRoute(peer),waiting:false};
   return {route:null,waiting:!!outbound&&Date.now()-outbound.openedAt<DIRECT_GRACE_MS};
  }
- private async connectOn(peer:string,route:Route,probe=false,expectedGeneration=this.generation){if(!this.wanted||this.generation!==expectedGeneration)return;const key=route.key+'|'+peer,pending=this.handshakes.get(key);if(pending&&Date.now()-pending.at>=HANDSHAKE_MS)this.handshakes.delete(key);if(this.handshakes.has(key)||this.sessions.has(key)&&!probe)return;if(probe){const at=performance.now();for(const [old,started]of this.probes)if(at-started>=120000)this.probes.delete(old);const prior=this.probes.get(key);if(prior!==undefined&&at-prior<HANDSHAKE_MS*2)return;if(!this.probes.has(key)&&this.probes.size>=256)return;this.probes.set(key,at);}const h=startHandshake(this.membership.identity,peer);this.handshakes.set(key,{pending:h.pending,at:Date.now()});if(!route.send(peer,h.env))this.handshakes.delete(key);}
+ private async connectOn(peer:string,route:Route,probe=false,expectedGeneration=this.generation){if(!this.wanted||this.generation!==expectedGeneration)return;const key=route.key+'|'+peer,pending=this.handshakes.get(key);if(pending&&Date.now()-pending.at>=HANDSHAKE_MS){this.handshakes.delete(key);if(pending.pending.suite==='g2'&&!this.g2Peers.has(peer)){const n=(this.g2Unanswered.get(peer)??0)+1;if(n>=G2_TRIES)this.olderPeer(peer);else{if(this.g2Unanswered.size>=256)this.g2Unanswered.delete(this.g2Unanswered.keys().next().value!);this.g2Unanswered.set(peer,n);}}}if(this.handshakes.has(key)||this.sessions.has(key)&&!probe)return;if(probe){const at=performance.now();for(const [old,started]of this.probes)if(at-started>=120000)this.probes.delete(old);const prior=this.probes.get(key);if(prior!==undefined&&at-prior<HANDSHAKE_MS*2)return;if(!this.probes.has(key)&&this.probes.size>=256)return;this.probes.set(key,at);}const h=this.opensG2(peer)?startHandshakeG2(this.membership.identity,peer):startHandshake(this.membership.identity,peer);this.handshakes.set(key,{pending:h.pending,at:Date.now()});if(!route.send(peer,h.env))this.handshakes.delete(key);}
  async connect(peer:string){await this.membership.current(peer);const direct=await this.directRoute(peer);await this.connectOn(peer,direct.route??this.relayRoute());}
  acknowledge(peer:string,eventId:string){if(this.deliveries.get(eventId)?.peer===peer)this.deliveries.delete(eventId);}
  send(e:Envelope):Promise<boolean>{const next=this.outbound.then(()=>this.sendOne(e));this.outbound=next.catch(()=>undefined);return next;}
@@ -110,8 +137,9 @@ export class ComputerTransport {
   if(frame.t!=='msg'||typeof frame.from!=='string'||typeof frame.env!=='string')return;
   const from=frame.from;if(route.path==='relay'&&(typeof frame.via==='string'||frame.env.startsWith('g1.pchal.'))){const reply=await this.membership.pairingFrame(from,frame.env,typeof frame.via==='string'?frame.via:undefined);if(reply)this.connector.send(reply.to,reply.env);return;}if(route.path==='direct'&&route.key.split(':')[1]!==from)throw Error('computer_direct_peer_mismatch');
   if(route.path==='direct'){const endpoint=await this.membership.repo.direct(from),member=await this.membership.repo.peer(from);if(!endpoint||!member||member.revoked||endpoint.expires_at===null||Number(endpoint.expires_at)<=Date.now()||Number(endpoint.epoch)!==Number(member.epoch)||endpoint.public_key!==member.public_key)throw Error('computer_direct_consent_required');const {binding_hash,...record}=endpoint;if(fingerprint(record)!==binding_hash)throw Error('computer_direct_consent_required');}const pinned=route.path==='relay'?this.controlPeers.get(from):null,member=pinned?null:await this.membership.repo.peer(from),publicKey=peerKey(pinned??(!member?.revoked?member?.public_key:undefined)??'',from),env=frame.env,key=route.key+'|'+from;if(!this.wanted||this.generation!==frameGeneration)return;
-  if(env.startsWith('g1.hs1.')){const seen=fingerprint([from,route.key,env.split('.')[2]]);for(const [id,at]of this.seenHellos)if(Date.now()-at>120000)this.seenHellos.delete(id);if(this.seenHellos.has(seen))return;if(this.handshakes.has(key)&&this.membership.identity.id<from)return;this.handshakes.delete(key);const h=answerHandshake(this.membership.identity,publicKey,env);if(this.seenHellos.size>=1024)this.seenHellos.delete(this.seenHellos.keys().next().value!);this.seenHellos.set(seen,Date.now());this.sessions.set(key,h.session);this.verifier(key,publicKey);route.send(from,h.env);return;}
-  if(env.startsWith('g1.hs2.')){const pending=this.handshakes.get(key);if(!pending)throw Error('computer_unsolicited_handshake');this.sessions.set(key,finishHandshake(pending.pending,publicKey,env));this.handshakes.delete(key);this.verifier(key,publicKey);return;}
+  if(env.startsWith('g1.hs1.')&&this.g2Peers.has(from))throw Error('computer_downgrade_refused');
+  if(env.startsWith('g1.hs1.')||env.startsWith('g2.hs1.')){const g2=env.startsWith('g2.');const seen=fingerprint([from,route.key,env.split('.')[2]]);for(const [id,at]of this.seenHellos)if(Date.now()-at>120000)this.seenHellos.delete(id);if(this.seenHellos.has(seen))return;const mine=this.handshakes.get(key),older=!g2&&mine?.pending.suite==='g2'&&!this.g2Peers.has(from);if(!older&&mine&&this.membership.identity.id<from)return;const h=g2?answerHandshakeG2(this.membership.identity,publicKey,env):answerHandshake(this.membership.identity,publicKey,env);if(older)this.olderPeer(from);this.handshakes.delete(key);if(g2)this.spokeG2(from);if(this.seenHellos.size>=1024)this.seenHellos.delete(this.seenHellos.keys().next().value!);this.seenHellos.set(seen,Date.now());this.sessions.set(key,h.session);this.verifier(key,publicKey);route.send(from,h.env);return;}
+  if(env.startsWith('g1.hs2.')||env.startsWith('g2.hs2.')){const pending=this.handshakes.get(key);if(!pending)throw Error('computer_unsolicited_handshake');const g2=env.startsWith('g2.');if(g2!==(pending.pending.suite==='g2'))throw Error('computer_handshake_suite_mismatch');this.sessions.set(key,g2?finishHandshakeG2(pending.pending,publicKey,env):finishHandshake(pending.pending,publicKey,env));this.handshakes.delete(key);if(g2)this.spokeG2(from);this.verifier(key,publicKey);return;}
   const session=this.sessions.get(key);if(!session){await this.connectOn(from,route);return;}
   let plain:Buffer;try{plain=open(session,env);}catch(error){if(error instanceof ProtocolError&&error.reason==='wrong_session'){await this.connectOn(from,route,true,frameGeneration);throw error;}if(error instanceof ProtocolError&&error.reason==='replay')throw error;if(this.sessions.get(key)===session){this.sessions.delete(key);this.verifiers.delete(key);await this.connectOn(from,route);}throw error;}
   if(plain.byteLength>96000)throw Error('computer_envelope_too_large');const signed=JSON.parse(plain.toString('utf8'));if(!signed||typeof signed!=='object'||Object.keys(signed).some(k=>!['device','to','ctr','ts','nonce','body','sig'].includes(k)))throw Error('computer_signed_field');const checked=this.verifiers.get(key)?.verify(signed);if(!checked?.ok)throw Error('computer_signature_refused');const control=JSON.parse(checked.body);if(control?.protocol==='girru-computer-control'){if(control.version!==1||Object.keys(control).sort().join(',')!=='body,protocol,version'||!control.body||typeof control.body!=='object'||Array.isArray(control.body)||!this.controlReceiver)throw Error('computer_control_refused');const generation=this.generation;void Promise.resolve().then(()=>{if(!this.wanted||generation!==this.generation)throw Error('computer_transport_generation_changed');return this.controlReceiver!(from,control.body);}).catch(error=>{this.error=/^computer_[a-z_]+$/.test(error?.message??'')?error.message:'computer_control_refused';});return;}const e=readEnvelope(control);

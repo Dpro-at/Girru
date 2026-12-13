@@ -8,7 +8,7 @@ import { safeConsole } from '../services/safe-error-log.js';
 import { v4 as uuidv4 } from 'uuid';
 import { credentialStorageFor, type CredentialStorage } from './storage.js';
 import { dbDriver, type DbDriver } from '../db/pg/config.js';
-import { getEncryptionService } from './encryption.js';
+import { credentialPlace, getEncryptionService } from './encryption.js';
 import { isMaskedSecret } from './secret-mask.js';
 import { CredentialType } from './types.js';
 import type {
@@ -45,14 +45,15 @@ export class CredentialManager implements ICredentialManager {
       );
     }
 
-    // Encrypt the value
+    // Encrypt the value, bound to the new credential's id (QSL-01 Q4)
+    const id = uuidv4();
     const { encrypted, iv, authTag } = await this.encryption.encrypt(
-      request.value
+      request.value, credentialPlace(id)
     );
 
     // Create credential object
     const credential: Credential = {
-      id: uuidv4(),
+      id,
       name: request.name,
       type: request.type,
       encryptedValue: encrypted,
@@ -124,7 +125,7 @@ export class CredentialManager implements ICredentialManager {
     // back by a client (e.g. "••••abcd") means "keep the stored value".
     if (updates.value && !isMaskedSecret(updates.value)) {
       const { encrypted, iv, authTag } = await this.encryption.encrypt(
-        updates.value
+        updates.value, credentialPlace(id)
       );
 
       await this.storage.update(id, {

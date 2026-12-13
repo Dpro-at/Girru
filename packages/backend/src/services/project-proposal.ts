@@ -332,6 +332,8 @@ export async function createProjectWithProfile(userId: string, input: ProfileInp
     departments, readers,
   });
   const { readersApplied } = await applyMemoryProfile(userId, project, { departments: [], readers: [] });
+  // M44: the project's memory files and task file are written at once, before any work in it.
+  await (await import('../memory/bridge/layout.js')).autoLayout(userId, project.id).catch(() => false);
   if (!readersApplied) return { project: (await patchProject(userId, project.id, { readers: [] }))!, readersApplied };
   return { project, readersApplied };
 }

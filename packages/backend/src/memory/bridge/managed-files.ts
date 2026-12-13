@@ -27,6 +27,8 @@ import { assertProjectFilesOnly, briefMarkdown, ProjectFilesScopeError, type Pro
 import { SERVER_NAME } from './clients.js';
 import { safeWriteFile, SafeFileError } from '../../services/safe-file.js';
 import { storeP7Enabled } from '../../services/store-p7.js';
+import { memUnifyEnabled } from './app-memory-switch.js';
+import { addedAppsOn, appOn } from './coding-apps.js';
 
 export const MARK_START = '<!-- dpro-memory:start — managed by Dpro: the text between these two markers is replaced on every sync; write your own notes outside them -->';
 export const MARK_END = '<!-- dpro-memory:end -->';
@@ -47,6 +49,8 @@ export const RULES_END_RE = /<!-- \/girru:rules -->/g;
 export const MAX_MANAGED_FILE_BYTES = 1024 * 1024;
 export const MANAGED_FILES = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md'] as const;
 export type ManagedName = (typeof MANAGED_FILES)[number];
+/** MEM-UNIFY-01: the coding app each managed file is for. */
+export const FILE_APP: Record<ManagedName, string> = { 'AGENTS.md': 'codex', 'CLAUDE.md': 'claude-code', 'GEMINI.md': 'antigravity' };
 
 export class ManagedFileError extends Error {
   constructor(message: string, readonly status = 400, readonly code = 'invalid_request') { super(message); }
@@ -64,7 +68,7 @@ export const PRE_P2_LEGACY: readonly Marks[] = [GIRRU_MARKS];
 const ALL_GIRRU_MARKS: readonly Marks[] = [MEMORY_MARKS, GIRRU_MARKS, RULES_MARKS];
 
 /** What else goes into the one Girru section (P2): the project's rules for coding apps and the task file pointer. */
-export interface SectionExtras { rules: string; tasks: boolean }
+export interface SectionExtras { rules: string; tasks: boolean; /** MEM-UNIFY-01: one line per open task, written as "Open tasks". */ openTasks?: string[] }
 
 /** The one Girru section of AGENTS.md (P2): memory brief (when the owner turned memory files on), rules, task pointer. */
 export function unifiedBlock(brief: ProjectBrief | null, extras: SectionExtras): string {
@@ -73,6 +77,7 @@ export function unifiedBlock(brief: ProjectBrief | null, extras: SectionExtras):
   else parts.push('## Girru project instructions');
   if (extras.rules.trim()) parts.push(`### Rules from the owner (Agents › Rules)\n\n${extras.rules.trim()}`);
   if (extras.tasks) parts.push('### Tasks\n\nThe project\'s tasks are in `.girru/tasks.md`: one `## T-n · title` block per task. Keep that format when you update a task; finished tasks move to `.girru/tasks-done.md`.');
+  if (extras.openTasks?.length) parts.push(`## Open tasks (from Girru)\n\n${extras.openTasks.join('\n')}`);
   return parts.join('\n\n');
 }
 
@@ -126,6 +131,23 @@ export function replaceManaged(text: string, block: string, marks: Marks = MEMOR
 export function outsideManaged(text: string): string {
   const out = withoutSections(text, ALL_GIRRU_MARKS);
   return out === 'broken' ? text : out.text;
+}
+
+/**
+ * What Girru writes into one managed file. MEM-UNIFY-01 (on): each app gets
+ * the whole section in its own file: Codex AGENTS.md, Antigravity GEMINI.md,
+ * and Claude Code CLAUDE.md with the memories in its own memory files
+ * (app-memory.ts), so it never reads them twice. Off: AGENTS.md plus pointers.
+ */
+export function blockFor(name: ManagedName, canonical: string, brief: ProjectBrief | null, extras?: SectionExtras): string {
+  if (name === 'AGENTS.md') return canonical;
+  if (!memUnifyEnabled() || !extras) return adapterBlock(name);
+  // While AGENTS.md is written (Codex on), CLAUDE.md and GEMINI.md keep importing it: the import also
+  // brings the owner's own text outside Girru's markers (their rules), which a full copy would drop.
+  // A full copy is written only when Codex is off and AGENTS.md is no longer Girru's.
+  if (appOn(FILE_APP['AGENTS.md'])) return adapterBlock(name);
+  if (name === 'GEMINI.md') return canonical;
+  return unifiedBlock(brief ? { ...brief, memoriesInOwnFiles: true } : null, extras);
 }
 
 export function adapterBlock(name: ManagedName): string {
@@ -238,8 +260,12 @@ function plan(brief: ProjectBrief | null, folderRaw: string | null, gitExclude: 
       throw err;
     }
   }
-  const files: Planned[] = MANAGED_FILES.map((name) => planFile(folder, name, name === 'AGENTS.md' ? canonical : adapterBlock(name),
-    extras ? GIRRU_MARKS : MEMORY_MARKS, extras ? P2_LEGACY : PRE_P2_LEGACY));
+  // MEM-UNIFY-01 (board M42): each file belongs to its app; an app switched off keeps its file as it is,
+  // and an app the owner added gets the whole section in its own memory file (QWEN.md, …).
+  const unify = memUnifyEnabled() && !!extras;
+  const files: Planned[] = MANAGED_FILES.filter((name) => !unify || appOn(FILE_APP[name]))
+    .map((name) => planFile(folder, name, blockFor(name, canonical, brief, extras), extras ? GIRRU_MARKS : MEMORY_MARKS, extras ? P2_LEGACY : PRE_P2_LEGACY));
+  if (unify) for (const a of addedAppsOn()) files.push(planFile(folder, a.file, canonical, GIRRU_MARKS, P2_LEGACY));
   if (gitExclude) {
     const g = planGitExclude(folder, files.filter((f) => f.action === 'create').map((f) => f.relative));
     if (g) files.push(g);
@@ -267,7 +293,7 @@ export interface ManagedPart { folder: string; marks: Marks; girru: string; curr
 export function managedPart(brief: ProjectBrief, folderRaw: string | null, name: ManagedName, extras?: SectionExtras): ManagedPart {
   const folder = checkFolder(folderRaw);
   const marks = extras ? GIRRU_MARKS : MEMORY_MARKS;
-  const girru = (name === 'AGENTS.md' ? (extras ? unifiedBlock(brief, extras) : briefMarkdown(brief)) : adapterBlock(name)).trim();
+  const girru = blockFor(name, extras ? unifiedBlock(brief, extras) : briefMarkdown(brief), brief, extras).trim();
   const cur = readExisting(folder, name);
   if (cur.problem) return { folder, marks, girru, current: null, whole: null, problem: `${name} ${cur.problem}` };
   const split = cur.text === null ? null : splitManaged(cur.text, marks);

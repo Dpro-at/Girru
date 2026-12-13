@@ -197,6 +197,12 @@
   "archived": "Archived",
   "done": "Done",
   "openCard": "Open card",
+  "openOnTheBoard": "Open on the board",
+  "open": "Open",
+  "onTheBoard": "On the board",
+  "showFewer": "Show fewer",
+  "showMoreCards_one": "Show {count} more card",
+  "showMoreCards_other": "Show {count} more cards",
   "agentsOnThisCard": "Agents on this card",
   "workingNow": "working now",
   "planOf": "plan {done} of {total}",
@@ -308,5 +314,7 @@
   "autoCardEnded": "A board card finished — the agent looks at it",
   "runningBoardCard": "board card · {title}",
   "runningSession": "session · {title}",
-  "runningReplyHere": "replies here"
+  "runningReplyHere": "replies here",
+  "whatShouldWeBuildHere": "What should we build here?",
+  "askTheAgentToBuildHere": "Ask the agent to build, change or move things in this place."
 }

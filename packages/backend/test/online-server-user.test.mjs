@@ -20,6 +20,7 @@ process.env.AGENT_PLAYER_DATA_DIR = data;
 process.env.DATABASE_PATH = join(data, 'agent-player.db');
 process.env.JWT_SECRET = randomBytes(64).toString('hex');
 process.env.ENCRYPTION_KEY = randomBytes(32).toString('hex');
+process.env.BACKUP_ENCRYPTION_KEY = randomBytes(32).toString('hex'); // throwaway, test only (QSL-01 Q5)
 process.env.MASTER_ENCRYPTION_KEY = randomBytes(32).toString('base64');
 process.env.NODE_ENV = 'test';
 const quiet = () => {}; console.log = quiet; console.info = quiet; console.warn = quiet;

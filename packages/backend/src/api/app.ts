@@ -96,6 +96,7 @@ import { discoveryRoutes } from './routes/discovery.js';
 import { credentialsRoutes } from './routes/credentials.js';
 // import { onboardingRoutes } from './routes/onboarding.js'; // S0-Q.14: disabled, see below
 import { onboardingWebRoutes } from './routes/onboarding-web.js'; // F-05: web wizard after first owner login
+import { gifRoutes } from './routes/gifs.js'; // GIF-01: GIFs in agent replies
 import { firstRunRoutes } from './routes/first-run.js'; // FIRSTRUN-01: AI tools, local model, team, Welcome chat
 import { teamPlanRoutes } from './routes/team-plan.js'; // ONBOARD-TEAM-01: company size -> departments -> proposed team
 import { agentRulesRoutes } from './routes/agent-rules.js'; // RULES-01: Agents › Rules, the owner's rules for how agents work
@@ -108,6 +109,8 @@ import { reviewerRequestRoutes } from './routes/reviewer-requests.js';
 import { reviewerVoteRoutes } from './routes/reviewer-votes.js';
 import { databaseRoutes } from './routes/database.js';
 import { backupRoutes } from './routes/backups.js';
+import { vaultRoutes } from './routes/vault.js';
+import { securityStatusRoutes } from './routes/security-status.js';
 import { workflowRoutes } from './routes/workflows.js';
 import { sandboxRoutes } from './routes/sandbox.js';
 import { auditRoutes } from './routes/audit.js';
@@ -395,6 +398,8 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
   await fastify.register(reviewerVoteRoutes);
   await fastify.register(databaseRoutes); // 🗄️ Database Management (Stats, Backups, Vacuum)
   await fastify.register(backupRoutes); // Automatic backups (BACKUP-01, Settings › Backups)
+  await fastify.register(vaultRoutes); // Girru Vault (VAULT-01)
+  await fastify.register(securityStatusRoutes); // Settings › Security › Status (QSL-01 Q11)
   await fastify.register(workflowRoutes); // ⚡ Workflow Builder
   await fastify.register(sessionsRoutes);
   await fastify.register(modelsRoutes);
@@ -476,6 +481,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
   // F-05: the web wizard (/onboarding page) has its own owner-only API with
   // per-user state in the DB; it never runs the terminal wizard.
   await fastify.register(onboardingWebRoutes);
+  await fastify.register(gifRoutes);
   await fastify.register(firstRunRoutes);
   await fastify.register(teamPlanRoutes);
   await fastify.register(agentRulesRoutes);

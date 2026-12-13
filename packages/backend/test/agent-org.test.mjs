@@ -162,6 +162,26 @@ test('sub-agent work lists only work given to its own sub-agents', async () => {
   assert.equal((await call('POST', `/api/agents/${ids.coder}/sub-agent-work/nope/stop`, 'og-owner')).statusCode, 404);
 });
 
+// M44 live finding: a saved setting that cannot run is named next to the agent, with the fix.
+test('team_list says when an agent does not run on its saved setting (no Claude key, app not signed in) and how to fix it', async () => {
+  const { setTeamSignedApps } = await import(join(backendDir, 'src/tools/tasks/team.ts'));
+  const db = getDatabase();
+  db.prepare("UPDATE agents_config SET provider = 'claude', model = 'claude-sonnet-4-5-20250929' WHERE id = ?").run(ids.coder);
+  db.prepare("UPDATE agents_config SET provider = 'subscription', model = 'subscription:codex' WHERE id = ?").run(ids.writer);
+  const roster = async () => new Map(JSON.parse((await teamListTool.execute({}, { userId: 'og-owner', agentId: ids.dev, sessionId: 'chat-1' })).content[0].text).agents.map(a => [a.id, a]));
+  try {
+    setTeamSignedApps(async () => new Set(['subscription:claude']));
+    let r = await roster();
+    assert.match(r.get(ids.coder).runsOn, /small local model: no Claude API key/);
+    assert.match(r.get(ids.coder).fix, /switch it to subscription:claude with team_agent_update/);
+    assert.match(r.get(ids.writer).runsOn, /subscription:codex is not signed in/);
+    setTeamSignedApps(async () => new Set(['subscription:codex']));
+    r = await roster();
+    assert.equal(r.get(ids.writer).runsOn, undefined, 'a signed-in app runs as set');
+    assert.match(teamListTool.description, /runsOn does NOT run on its saved setting/);
+  } finally { setTeamSignedApps(null); }
+});
+
 test('team_list shows each coordinator only whom it may give work to; quick helper refuses sub-agents and children', async () => {
   const names = async agentId => { const r = await teamListTool.execute({}, { userId: 'og-owner', agentId, sessionId: 'chat-1' }); return r.error ? null : JSON.parse(r.content[0].text).agents.map(a => a.id).sort(); };
   assert.deepEqual(await names(ids.dev), [ids.coder, ids.writer].sort());

@@ -25,6 +25,7 @@ process.env.DATABASE_PATH = join(data, 'agent-player.db');
 process.env.GIRRU_BACKUPS_DIR = outside;
 process.env.JWT_SECRET = randomBytes(64).toString('hex'); // throwaway, test only
 process.env.ENCRYPTION_KEY = randomBytes(32).toString('hex'); // throwaway, test only
+process.env.BACKUP_ENCRYPTION_KEY = randomBytes(32).toString('hex'); // throwaway, test only (QSL-01 Q5)
 process.env.MASTER_ENCRYPTION_KEY = randomBytes(32).toString('base64'); // throwaway, test only
 process.env.NODE_ENV = 'test';
 globalThis.fetch = async (url) => { throw new Error(`unexpected network call in test: ${url}`); };
@@ -42,6 +43,9 @@ writeFileSync(join(data, 'agents', 'g-lead', 'rules.md'), `be kind\n${marker}\n`
 const { getKeyManager } = await import(join(backendDir, 'src/encryption/key-manager.ts'));
 await getKeyManager().initialize(join(data, 'encryption', 'keys.db'));
 const Arch = await import(join(backendDir, 'src/services/backup-archive.ts'));
+const { openBackupFile } = await import(join(backendDir, 'src/services/backups.ts'));
+// QSL-01 Q5: backup files are encrypted; open one from a rebuilt backup folder.
+const openedFrom = (folder, rel) => { const out = join(dir, `opened-${randomBytes(4).toString('hex')}`); openBackupFile(folder, 'data', rel, out); return readFileSync(out, 'utf8'); };
 const { generateToken } = await import(join(backendDir, 'src/auth/jwt.ts'));
 const { buildServer } = await import(join(backendDir, 'src/api/app.ts'));
 const app = await buildServer({ logger: false });
@@ -100,7 +104,7 @@ test('add a folder place, push, and the place holds only ciphertext that restore
   const meta = Arch.readArchiveMeta(sidecar);
   const restored = join(dir, 'from-place');
   await Arch.decryptBackupArchive(blob, meta, restored, getKeyManager(), meta.id);
-  assert.equal(readFileSync(join(restored, 'data', 'agents', 'g-lead', 'rules.md'), 'utf8'), `be kind\n${marker}\n`);
+  assert.equal(openedFrom(restored, join('agents', 'g-lead', 'rules.md')), `be kind\n${marker}\n`);
   assert.ok(existsSync(join(restored, 'manifest.json')));
 });
 

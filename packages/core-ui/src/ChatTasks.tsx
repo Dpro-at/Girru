@@ -4,10 +4,10 @@
 // In the conversation a task is one line; clicking it opens this tab on that task. Sessions this chat started are
 // listed too, marked "from" (D2). The tab never opens by itself when a plan starts; it gets a dot (D1).
 import { createContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { planOf, type PlanStep, type Turn } from './turns';
+import { rtlText } from './ChatMoments';
+import { duration, planOf, type PlanStep, type Turn } from './turns';
 import { UiIcon, type UiIconName } from './ui-icons';
 import { ContextMenu, useMenu, type MenuItem } from './desktop-ui';
-import { ChatOrb } from './ChatOrb';
 import type { SessionClient } from './session';
 import { tr, trn } from './i18n';
 
@@ -61,7 +61,8 @@ export function checklistText(t: TaskView): string {
 const STEP_WORDS: Record<PlanStep['status'], string> = { pending: 'chat.stepWaiting', active: 'chat.stepWorkingNow', done: 'chat.done', skipped: 'chat.stepSkipped' };
 function StepDot({ status, waits }: { status: PlanStep['status']; waits?: boolean }) {
   if (waits) return <span className="task-dot" data-state="you" aria-hidden="true"/>;
-  if (status === 'active') return <ChatOrb state="work" size={14}/>;
+  // CHAT-TIDY-01: a neutral spinning ring for the step working now (no colour).
+  if (status === 'active') return <span className="task-dot" data-state="active" aria-hidden="true"/>;
   return <span className="task-dot" data-state={status} aria-hidden="true">{status === 'done' ? <UiIcon name="check" size={10}/> : status === 'skipped' ? <UiIcon name="close" size={9}/> : null}</span>;
 }
 
@@ -71,6 +72,36 @@ export function TaskLine({ task, onOpen }: { task: TaskView; onOpen?: (id: strin
     <StepDot status={task.state === 'working' ? 'active' : task.state === 'done' ? 'done' : 'pending'} waits={task.state === 'waits'}/>
     <span className="task-line-title" dir="auto">{task.title}</span><span className="task-line-sum">{taskSummary(task)}</span>
   </button>;
+}
+
+/**
+ * CHAT-TIDY-01 RT1 (D1, D3; Mohamed 2026-12-13): the task as a quiet card right under the agent's message — one row
+ * per step (tick done, spinning ring now, white ring when it waits for you, dashed ring later), no colours. When the
+ * reply has ended and every step is closed it folds to one line "Done · 5 steps · 6 min ›" that opens again.
+ */
+export function StepCard({ task, live, ms, onOpen, askSlot }: { task: TaskView; live: boolean; ms?: number | null; onOpen?: (id: string) => void; /** D2: receives the place under the waiting step where the ask shows. */ askSlot?: (el: HTMLElement | null) => void }) {
+  const [open, setOpen] = useState(false);
+  if (!live && task.state === 'done' && !open) {
+    const parts = [tr('chat.stepCardDone', { count: task.total }), ms ? duration(ms) : ''].filter(Boolean).join(' · ');
+    return <button type="button" className="step-card step-card-fold" aria-expanded={false} onClick={() => setOpen(true)} title={tr('chat.stepCardShow')}>
+      <StepDot status="done"/><span>{parts}</span><UiIcon name="chevron" size={11}/>
+    </button>;
+  }
+  // CHAT-TIDY-01: Arabic steps read from the right, marks included (like the question card).
+  return <section className="step-card" dir={task.steps?.[0] && rtlText(String(task.steps[0].title)) ? 'rtl' : undefined} data-state={task.state} aria-label={tr('chat.task', { title: String(task.title) })}>
+    <ol className="step-card-list">{task.steps.map((s, i) => {
+      const waits = task.state === 'waits' && s.status === 'active';
+      return <li key={i} data-state={waits ? 'you' : s.status} data-sub={s.parent !== undefined || undefined}>
+        <StepDot status={s.status} waits={waits}/><span className="step-card-title" dir="auto">{s.title}</span>
+        {waits ? <span className="step-card-who">{tr('chat.stepCardNeedsYou')}</span> : s.status === 'active' && !s.parent ? <span className="step-card-who">{task.who}</span> : null}
+        {waits && live && askSlot && <div className="step-card-ask" ref={askSlot}/>}
+      </li>;
+    })}</ol>
+    {(onOpen || open) && <span className="step-card-foot">
+      {open && <button type="button" className="link-button" onClick={() => setOpen(false)}>{tr('chat.stepCardFold')}</button>}
+      {onOpen && <button type="button" className="link-button" onClick={() => onOpen(task.id)} title={tr('chat.openInTasksT')}>{tr('chat.stepCardOpenTab')}</button>}
+    </span>}
+  </section>;
 }
 
 /** The Tasks tab. `focus` = a task id to show selected (from a task line). */
@@ -145,7 +176,7 @@ export function ChatTasksPanel({ tasks, focus, running, ended, memory, board, on
     {now.length > 0 && <><h3 className="tasks-group">{tr('chat.now')}</h3>{now.map(card)}</>}
     {(running?.length || others.length || endedAny) ? <><h3 className="tasks-group">{tr('chat.runningNow')}</h3>
       {others.map(card)}
-      {running?.map(r => <div key={r.id} className="task-running">{r.icon ? <UiIcon name={r.icon} size={13}/> : <ChatOrb state="work" size={14}/>}<span><b>{r.name}</b> · {r.about}</span>
+      {running?.map(r => <div key={r.id} className="task-running">{r.icon ? <UiIcon name={r.icon} size={13}/> : <span className="task-dot" data-state="active" aria-hidden="true"/>}<span><b>{r.name}</b> · {r.about}</span>
         {r.onOpen && <button type="button" className="link-button" onClick={r.onOpen}>{tr('chat.open')}</button>}
         {r.onStop && <button type="button" className="row-tool" aria-label={tr('chat.stop', { name: String(r.name) })} title={tr('chat.stopOnlyThisPart', { name: String(r.name) })} onClick={r.onStop}><UiIcon name="stop" size={10}/></button>}</div>)}
       {endedAny && <button type="button" className="tasks-ended link-button" disabled={!ended!.onOpen} title={tr('chat.openTheRunsOfThis')} onClick={ended!.onOpen}>

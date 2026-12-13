@@ -143,8 +143,10 @@ export function fitLocalTurn<M extends FitMessage>(input: { system: string; mess
  * and the new message are never touched). Mutates `messages`; returns how many
  * were shortened.
  */
-export function shrinkStep(messages: { role: string; content: unknown }[], tokens: number, keepChars = 400): number {
-  const size = () => messages.reduce((n, m) => n + estimateTokens(textOf(m.content)) + 4, 0);
+export function shrinkStep(messages: { role: string; content: unknown; tool_calls?: unknown }[], tokens: number, keepChars = 400): number {
+  // Counted as sent: the text JSON-quoted (quotes and new lines cost room too) and the tool calls'
+  // arguments, which the earlier count left out, so a long turn on an 8k model went over the window.
+  const size = () => messages.reduce((n, m) => n + estimateTokens(JSON.stringify(m.content ?? '')) + (m.tool_calls ? estimateTokens(JSON.stringify(m.tool_calls)) : 0) + 4, 0);
   let shortened = 0;
   for (const role of ['tool', 'assistant']) {
     for (let i = 0; i < messages.length - 1 && size() > tokens; i++) {

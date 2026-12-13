@@ -74,7 +74,7 @@ test('healthy install: every check ok (deps check aside), read-only DB open', as
   const paths = fakeInstall();
   makeDb(paths, { users: [['owner-1', 'a-long-' + randomBytes(6).toString('hex')]] });
   for (const d of [paths.logsDir, paths.runDir]) mkdirSync(d, { recursive: true, mode: 0o700 });
-  const env = { JWT_SECRET: randomBytes(64).toString('hex'), ENCRYPTION_KEY: randomBytes(32).toString('hex'), MASTER_ENCRYPTION_KEY: randomBytes(32).toString('hex'), WORKFLOW_SECRET: randomBytes(32).toString('hex') };
+  const env = { JWT_SECRET: randomBytes(64).toString('hex'), ENCRYPTION_KEY: randomBytes(32).toString('hex'), MASTER_ENCRYPTION_KEY: randomBytes(32).toString('hex'), WORKFLOW_SECRET: randomBytes(32).toString('hex'), BACKUP_ENCRYPTION_KEY: randomBytes(32).toString('hex') };
   writeFileSync(join(paths.dataDir, 'secrets.env'), Object.entries(env).map(([k, v]) => `${k}=${v}`).join('\n') + '\n', { mode: 0o600 });
   writeFileSync(join(paths.dataDir, 'instance.json'), '{}', { mode: 0o600 });
   let openedReadOnly = 0;
@@ -114,7 +114,7 @@ test('problems are reported: missing secrets, loose modes, 0.0.0.0 bind, HOST, p
   assert.match(r['data-dir'].detail, /0755/);
   assert.equal(r['secrets-file'].status, 'fail');
   assert.equal(r.secrets.status, 'warn');
-  assert.match(r.secrets.detail, /ENCRYPTION_KEY, MASTER_ENCRYPTION_KEY, WORKFLOW_SECRET missing/);
+  assert.match(r.secrets.detail, /ENCRYPTION_KEY, MASTER_ENCRYPTION_KEY, WORKFLOW_SECRET, BACKUP_ENCRYPTION_KEY missing/);
   assert.equal(r['env-files'].status, 'fail');
   assert.equal(r.instance.status, 'fail');
   assert.equal(r.host.status, 'fail');
@@ -169,10 +169,10 @@ test('--fix: chmod, create folders, generate missing secrets; never deletes; sec
   assert.equal(statSync(file).mode & 0o777, 0o600);
   const text = readFileSync(file, 'utf-8');
   assert.ok(text.startsWith(`JWT_SECRET=${jwt}\n`), 'existing value kept');
-  for (const k of ['ENCRYPTION_KEY', 'MASTER_ENCRYPTION_KEY', 'WORKFLOW_SECRET']) assert.match(text, new RegExp(`^${k}=[0-9a-f]{64}$`, 'm'));
+  for (const k of ['ENCRYPTION_KEY', 'MASTER_ENCRYPTION_KEY', 'WORKFLOW_SECRET', 'BACKUP_ENCRYPTION_KEY']) assert.match(text, new RegExp(`^${k}=[0-9a-f]{64}$`, 'm'));
   assert.equal(statSync(join(paths.root, '.env')).mode & 0o777, 0o600);
   assert.equal(readFileSync(join(paths.root, '.env'), 'utf-8'), 'X=1\n');
-  assert.match(r.secrets.fixed, /generated ENCRYPTION_KEY, MASTER_ENCRYPTION_KEY, WORKFLOW_SECRET/);
+  assert.match(r.secrets.fixed, /generated ENCRYPTION_KEY, MASTER_ENCRYPTION_KEY, WORKFLOW_SECRET, BACKUP_ENCRYPTION_KEY/);
   assert.equal(r.secrets.status, 'ok');
   for (const name of before) assert.ok(existsSync(join(paths.dataDir, name)), `${name} kept`);
   const all = out.join('\n');

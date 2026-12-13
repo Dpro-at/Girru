@@ -24,6 +24,7 @@ import { ownTagLength, runStopText } from './chat-reply-text.js';
 import { redactImportText } from '../memory/import/redact.js';
 import { q } from '../repositories/sql-steps.js';
 import { storeP8Enabled } from './store-p8.js';
+import { unbackedClaimText, unbackedFileClaims } from './claim-check.js';
 
 /** CHAT-BUILD-01 stage 5: how often a running reply sends its live preview. */
 export const PREVIEW_MS = 250;
@@ -77,9 +78,9 @@ export type RunStatus = 'running' | TurnStatus;
 
 /** Notices a turn may show (CHAT-BUILD-01). */
 export const NOTICE_SUMMARY_CHARS = 2400;
-export const NOTICE_CODES = new Set(['rate_limited', 'claude_key_missing', 'local_model_slow', 'injection', 'summarized', 'plan_limit', 'images_not_seen', 'not_signed_in', 'run_stopped']);
+export const NOTICE_CODES = new Set(['rate_limited', 'claude_key_missing', 'local_model_slow', 'injection', 'summarized', 'plan_limit', 'images_not_seen', 'not_signed_in', 'run_stopped', 'claim_unchecked']);
 /** Notices kept with the stored reply (CH10): the owner sees them again when the chat opens. */
-const KEPT_NOTICES = new Set(['injection', 'summarized', 'plan_limit', 'images_not_seen', 'not_signed_in', 'run_stopped']);
+const KEPT_NOTICES = new Set(['injection', 'summarized', 'plan_limit', 'images_not_seen', 'not_signed_in', 'run_stopped', 'claim_unchecked']);
 /** Runs one user may have running at the same time. */
 export const MAX_RUNNING_PER_USER = 3;
 /** How long a finished run stays attachable in memory. */
@@ -101,6 +102,8 @@ export class ChatRun {
   status: RunStatus = 'running';
   answer = '';
   readonly startedAt: number;
+  /** M44: when this reply last started or finished a tool step (the lead reads it to tell working from stuck). */
+  lastStepAt: number;
   endedAt?: number;
   readonly emitter = new EventEmitter();
   /** Fires 'close' on the fake response: the turn's own abort path stops model calls and tools. */
@@ -113,6 +116,7 @@ export class ChatRun {
 
   constructor(readonly id: string, readonly userId: string, readonly sessionId: string, now: number, clock: () => number = Date.now) {
     this.startedAt = now;
+    this.lastStepAt = now;
     this.clock = clock;
     this.emitter.setMaxListeners(50);
     this.raw = new FakeRaw((frame) => this.push(frame));
@@ -241,6 +245,7 @@ export class ChatRun {
   }
 
   private addTools(type: 'tool_start' | 'tool_result', frame: RunFrame) {
+    this.lastStepAt = this.clock();
     const step = Number.isSafeInteger(frame.step) ? (frame.step as number) : 0;
     type ToolsPart = Extract<TurnPart, { kind: 'tools' }>;
     let part = [...this.parts].reverse().find((p): p is ToolsPart => p.kind === 'tools' && p.step === step);
@@ -355,6 +360,12 @@ export class ChatRun {
     if (!this.error && !this.stopRequested) return;
     if (this.parts.some((p) => p.kind === 'notice' && p.code === 'run_stopped')) return;
     this.notice('run_stopped', runStopText(this.error, this.stopRequested, this.stoppedBy));
+  }
+
+  /** M44: a reply that says it wrote files with no file-writing tool call keeps a notice (claim-check.ts). */
+  noteUnbackedClaim() {
+    const names = unbackedFileClaims(this.answer, this.parts);
+    if (names.length && !this.parts.some((p) => p.kind === 'notice' && p.code === 'claim_unchecked')) this.notice('claim_unchecked', unbackedClaimText(names));
   }
 
   /** Who asked this run to stop (named in its stop notice); the owner when not said. */
@@ -475,6 +486,7 @@ export class ChatRunRegistry {
       run.settle(this.now());
       if (input.ownNames?.length) run.stripOwnTag(input.ownNames);
       run.noteStopReason();
+      run.noteUnbackedClaim();
       await run.publishChecked();
       const status: TurnStatus = run.error ? 'error' : run.stopping ? 'stopped' : 'complete';
       let durableStatus = status;

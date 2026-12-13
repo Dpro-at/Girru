@@ -19,7 +19,7 @@ export class CheckpointError extends Error {}
 /** A project's own git config never makes these calls start a program (fsmonitor, hooks, filters, pagers). */
 const SAFE = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'core.untrackedCache=false', '-c', 'core.pager=cat', '-c', 'core.attributesFile=/dev/null', '-c', 'diff.external=', '--no-pager'];
 /** Files a snapshot never copies into git's object store (keys and secrets that are not ignored). */
-const NEVER = ['.env', '.env.*', '*.pem', '*.key', '*.p12', '*.pfx', 'id_rsa*', 'id_ed25519*', 'secrets.env', 'credentials*', '.credentials.json', '.npmrc', '.netrc', '.git-credentials', '.pgpass', 'auth.json'];
+const NEVER = ['.env', '.env.*', '*.pem', '*.key', '*.p12', '*.pfx', 'id_rsa*', 'id_ed25519*', 'secrets.env', 'secrets.sealed', 'secrets.carried.json', 'credentials*', '.credentials.json', '.npmrc', '.netrc', '.git-credentials', '.pgpass', 'auth.json'];
 function git(folder: string, args: string[], index?: string): Promise<string> {
   return new Promise((resolve, reject) => execFile('git', [...SAFE, ...args], {
     cwd: folder, timeout: 20_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true,

@@ -291,7 +291,17 @@ export async function stopLocalImports() {
   await Promise.allSettled([...workers.values()].map(w => w.promise));
 }
 
-async function runImport(job: SavedImport, extract: ExtractFn, home: string | undefined, signal: AbortSignal) {
+let batchTable: Promise<unknown> | null = null;
+/** Board MS (MS1): which conversation or project file each import batch was made from, so a memory can say where it came from. */
+export async function rememberImportBatch(userId: string, batchId: string, sourceId: string): Promise<void> {
+  batchTable ??= q.run('CREATE TABLE IF NOT EXISTS memory_import_batch_sources (user_id TEXT NOT NULL, batch_id TEXT NOT NULL, source_id TEXT NOT NULL, PRIMARY KEY (user_id, batch_id))');
+  try {
+    await batchTable;
+    await q.run('INSERT INTO memory_import_batch_sources (user_id, batch_id, source_id) VALUES (?, ?, ?) ON CONFLICT (user_id, batch_id) DO NOTHING', userId, batchId, sourceId);
+  } catch { batchTable = null; /* only the "Came from" row is missing; the import goes on */ }
+}
+
+async function runImport(job: SavedImport,extract: ExtractFn, home: string | undefined, signal: AbortSignal) {
   const settings = await getImportSettings(job.userId);
   const projects = await listProjects(job.userId);
   const dir = archiveDir(home);
@@ -361,6 +371,7 @@ async function runImport(job: SavedImport, extract: ExtractFn, home: string | un
         const receipt = await commitPreview(job.userId, preview.id, { version: preview.version, contentHash: preview.hash, operationKey: preview.key, confirm: true });
         preview.count = receipt.proposals.length; preview.proposals = receipt.proposals.map(p => p.proposalId);
         await saveImport(job); // A crash before this write replays the same committed receipt.
+        await rememberImportBatch(job.userId, preview.id, id);
         }
         if (job.automatic && preview.proposals?.length) {
           const {automaticImportSettings}=await import('./automatic-project-import.js');

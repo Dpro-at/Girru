@@ -30,6 +30,9 @@ export function AgentFacesProvider({ client, agents, children }: { client: Sessi
   return <FacesContext.Provider value={value}>{children}</FacesContext.Provider>;
 }
 
+/** NOTIFY-01: an agent's name from its id (a card from an agent shows its face and name, never its id). */
+export function useAgentName(agentId: string | null | undefined): string | null { const faces = useContext(FacesContext); return agentId ? faces.byId.get(agentId)?.name ?? null : null; }
+
 /** The face sizes of AV18: small 24, medium 32, large 44, extra large 72; bigger stays as asked. Nothing is under 24. */
 export const FACE_SIZES = [24, 32, 44, 72] as const;
 export const faceSize = (n: number) => FACE_SIZES.find(s => n <= s) ?? Math.round(n);

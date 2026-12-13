@@ -3,6 +3,7 @@ import { AvatarPage } from './AvatarSettings';
 import { VoiceSettings } from './VoiceSettings';
 import {FooterSettings} from './FooterSettings';
 import {ChatNoticeSettings} from './ChatNoticeSettings';
+import {NoticeSettingsPanel} from './Notifications';
 import {WorkspacePackSettings} from './WorkspacePackSettings';
 import {PreferenceGroup,PreferenceRow} from './Preferences';
 import {AccountSettings} from './SettingsAccount';
@@ -18,6 +19,9 @@ import {UpdateSettings} from './UpdateSettings';
 import {DepartmentsSettings} from './DepartmentsSettings';
 import {SpecialtyUpdates} from './SpecialtyUpdates';
 import {SettingsBackups} from './SettingsBackups';
+import {SettingsStatus,readSecurityStatus,statusNeedsOwner} from './SettingsStatus';
+import {SettingsVault} from './SettingsVault';
+import {readRecoveryStatus} from './BackupRecovery';
 import { SettingsDatabase } from './SettingsDatabase';
 import {PhoneSettings} from './PhoneSettings';
 import {AppUpdateSettings,appUpdateBridge} from './AppUpdateSettings';
@@ -35,7 +39,7 @@ import type { UiIconName } from './ui-icons';
 import { tr, trn } from './i18n';
 /** Places that are sections of their own; their Settings rows open them. MCP connections stays in Settings with its places nested, like Memory. */
 type Tool='mcp'|'library';
-type Place='browser'|'voice'|'avatar'|'general'|'account'|'replies'|'move'|'permissions'|'verification'|'approval-rules'|'keys'|'ssh-keys'|'accounts'|'channels'|'phone'|'computers'|'memory'|'departments'|'apps'|Tool|'backups'|'database'|'about';
+type Place='browser'|'voice'|'avatar'|'general'|'account'|'replies'|'move'|'permissions'|'verification'|'approval-rules'|'keys'|'ssh-keys'|'accounts'|'channels'|'phone'|'computers'|'memory'|'departments'|'apps'|Tool|'backups'|'database'|'vault'|'status'|'about';
 /** Old names ('models', 'sharing', 'connections') still open their places. */
 export type SettingsTab=Place|'models'|'sharing'|'connections';
 type Row={value:Place;label:string;icon:UiIconName;words:string;note?:string;jump?:boolean};
@@ -43,7 +47,7 @@ type Row={value:Place;label:string;icon:UiIconName;words:string;note?:string;jum
 const ROWS:Record<Place,Row>={
  voice:{value:'voice',get label() { return tr('app.voice'); },icon:'speaker',words:'voice speech audio generate clone saved voices microphone text to speech local models',get note() { return tr('app.howYourAgentsSoundEverything'); }},
  avatar:{value:'avatar',get label() { return tr('app.avatar'); },icon:'person',words:'avatar look face picture 2d 3d model glb vrm layers versions expressions gallery change girl boy body style',get note() { return tr('app.howYourAgentsLookPick'); }},
- general:{value:'general',get label() { return tr('app.general'); },icon:'sun',words:'theme appearance light dark system footer sections icons language english notifications notify done',get note() { return tr('app.appearanceTheFooterAndNotifications'); }},
+ general:{value:'general',get label() { return tr('app.general'); },icon:'sun',words:'theme appearance light dark system footer sections icons language english notifications notify done cards do not disturb quiet sound touch id',get note() { return tr('app.appearanceTheFooterAndNotifications'); }},
  account:{value:'account',get label() { return tr('app.account'); },icon:'contact',words:'two-step sign-in authenticator recovery codes password sign out everywhere devices sessions email role',get note() { return tr('app.yourIdentityTwoStepSign'); }},
  replies:{value:'replies',get label() { return tr('app.modelsAndReplies'); },icon:'cpu',words:'models tools main agent primary model ollama local coding apps claude code codex gemini antigravity answer chat reply source',get note() { return tr('app.chooseWhereYourAgentsGet'); }},
  move:{value:'move',get label() { return tr('app.shareSettings'); },icon:'archive',words:'move another computer export import file agents personalities specialties skills bring in take',get note() { return tr('app.moveYourGeneralSetupTo'); }},
@@ -51,6 +55,8 @@ const ROWS:Record<Place,Row>={
  verification:{value:'verification',get label() { return tr('app.verification'); },icon:'check',words:'sign-in methods password passkeys reviewers who can authorize two-person',get note() { return tr('app.signInMethodsAndReview'); }},
  'approval-rules':{value:'approval-rules',get label() { return tr('app.approvalRules'); },icon:'shield',words:'rules people must agree quorum activate withdraw',get note() { return tr('app.whenSeveralPeopleMustAgree'); }},
  'ssh-keys':{value:'ssh-keys',get label() { return tr('app.sshKeys'); },icon:'key',words:'ssh keys public key fingerprint ed25519 rsa ecdsa id_ed25519 ~/.ssh config hosts copy',get note() { return tr('app.sshKeysOnThisComputer'); }},
+ status:{value:'status',get label() { return tr('security-status.place'); },icon:'shield',words:'security status protection protected encryption encrypted keychain safe check self-check details',get note() { return tr('security-status.note'); }},
+ vault:{value:'vault',get label() { return tr('footer.vault'); },icon:'lock',words:'vault passwords keys passphrase touch id lock recovery code import',get note() { return tr('vault.sNote'); }},
  keys:{value:'keys',get label() { return tr('app.savedKeys'); },icon:'key',words:'secrets tokens passwords key store older chats',get note() { return tr('app.keysYouPastedInChats'); }},
  accounts:{value:'accounts',get label() { return tr('app.accounts'); },icon:'contact',words:'connections accounts genvr world account connect disconnect test publication',get note() { return tr('app.accountsConnectedToThisWorkspace'); }},
  channels:{value:'channels',get label() { return tr('app.channels'); },icon:'message',words:'messaging services telegram discord whatsapp trusted senders conversations automatic replies',get note() { return tr('app.messagingServicesAndTrustedSenders'); }},
@@ -77,7 +83,7 @@ const ROWS:Record<Place,Row>={
  * Memory has its own sub-places); without a slot (signed out, tests) the same
  * places sit on the left of the page.
  */
-export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,onOpenTerminal, signedIn, preference, onTheme, onAccount, onAgents, client, aboutOnly = false, initialTab = 'general', initialMemoryPane = 'rules', sidebarSlot, active = true, onOpenMemory, onOpenChat, onOpenApps, onOpenTool, onOpenGenvr, onApprovals, onBoard, onAgent, mcpOpenId, browserApp = false, browserAgentFocus = null }: { onOpenDeviceChat?:(id:string)=>void;onOpenChannelsStore?:()=>void;onOpenStore?: (local: 'claude-code' | 'codex') => void;onOpenTerminal?:()=>void; signedIn: boolean; preference: ThemePreference; onTheme: (v: ThemePreference) => void; onAccount: () => void; onAgents?: () => void; client?: SessionClient; aboutOnly?: boolean; initialTab?: SettingsTab; initialMemoryPane?: MemorySettingsPane; sidebarSlot?: HTMLElement | null; active?: boolean; onOpenMemory?: () => void; onOpenChat?: () => void; onOpenApps?: () => void; onOpenTool?: (tool: Tool) => void; onOpenGenvr?: () => void; onApprovals?: () => void; onBoard?: () => void; onAgent?: (id: string) => void; mcpOpenId?: string; browserApp?: boolean; browserAgentFocus?: string | null }) {
+export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,onOpenTerminal, signedIn, preference, onTheme, onAccount, onAgents, client, aboutOnly = false, initialTab = 'general', initialMemoryPane = 'rules', sidebarSlot, active = true, onOpenMemory, onOpenChat, onOpenApps, onOpenTool, onOpenGenvr, onOpenVault, onApprovals, onBoard, onAgent, mcpOpenId, browserApp = false, browserAgentFocus = null }: { onOpenDeviceChat?:(id:string)=>void;onOpenChannelsStore?:()=>void;onOpenStore?: (local: 'claude-code' | 'codex') => void;onOpenTerminal?:()=>void; signedIn: boolean; preference: ThemePreference; onTheme: (v: ThemePreference) => void; onAccount: () => void; onAgents?: () => void; client?: SessionClient; aboutOnly?: boolean; initialTab?: SettingsTab; initialMemoryPane?: MemorySettingsPane; sidebarSlot?: HTMLElement | null; active?: boolean; onOpenMemory?: () => void; onOpenChat?: () => void; onOpenApps?: () => void; onOpenTool?: (tool: Tool) => void; onOpenGenvr?: () => void; onOpenVault?: () => void; onApprovals?: () => void; onBoard?: () => void; onAgent?: (id: string) => void; mcpOpenId?: string; browserApp?: boolean; browserAgentFocus?: string | null }) {
   // Share settings is off (owner, 2026-12-01): its old names open General instead.
   const named=(t:SettingsTab):Place=>t==='models'?'replies':t==='sharing'||t==='move'?'general':t==='connections'?'accounts':t;
   const [query,setQuery]=useState('');const search=useRef<HTMLInputElement>(null);
@@ -89,9 +95,15 @@ export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,o
   useEffect(()=>{setTab(named(initialTab));},[initialTab]);useEffect(()=>{setPane(initialMemoryPane);},[initialMemoryPane]);
   const user=signedIn?client?.getSnapshot().user:undefined,owner=user?.role==='owner',live=signedIn&&!!client;
   const ownerOnly=(keys:Place[])=>owner?keys:[];
+  // RC5: a dot on Backups while no recovery code opens the newest backups (or an agent asked for one).
+  const [codeNeeded,setCodeNeeded]=useState(false);
+  // QSL-01 Q11: a dot on Status while something needs the owner or a check failed.
+  const [securityNeeds,setSecurityNeeds]=useState(false);
+  useEffect(()=>{if(!active||!owner||!live)return;let gone=false;void readSecurityStatus(client!).then(s=>{if(!gone)setSecurityNeeds(statusNeedsOwner(s));});return()=>{gone=true;};},[active,owner,live,client,tab]);
+  useEffect(()=>{if(!active||!owner||!live)return;let gone=false;void readRecoveryStatus(client!).then(s=>{if(!gone)setCodeNeeded(!!s&&(!s.current||s.asked));});return()=>{gone=true;};},[active,owner,live,client,tab]);
   const groups:{id:string;name:string;keys:Place[]}[]=live?[
     {id:'application',name:tr('app.application'),keys:['general','account','replies',...ownerOnly(['voice','avatar'])]},
-    {id:'security',name:tr('app.security'),keys:[...ownerOnly(['permissions']),...(user?.role!=='guest'?['verification' as const]:[]),...ownerOnly(['approval-rules']),'keys',...ownerOnly(['ssh-keys'])]},
+    {id:'security',name:tr('app.security'),keys:[...ownerOnly(['status','permissions']),...(user?.role!=='guest'?['verification' as const]:[]),...ownerOnly(['approval-rules','vault']),'keys',...ownerOnly(['ssh-keys'])]},
     {id:'connections',name:tr('app.connections'),keys:ownerOnly(['accounts','channels','phone','computers',...(client?['mcp' as const]:[]),'memory'])},
     ...(owner&&browserApp?[{id:'apps',name:tr('app.apps'),keys:['browser' as const]}]:[]),
     {id:'workspace',name:tr('app.workspace'),keys:[...ownerOnly(['departments']),...(onOpenApps?['apps' as const]:[]),...(onOpenTool?ownerOnly(['library']):[])]},
@@ -105,7 +117,7 @@ export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,o
   useEffect(()=>{if(!active||aboutOnly)return;const onKey=(e:KeyboardEvent)=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='f'&&!document.querySelector('dialog[open]')&&!e.defaultPrevented){e.preventDefault();search.current?.focus();}};window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey);},[active,aboutOnly]);
   const sidebar=<nav className="dk-sidebar settings-sidebar" aria-label={tr('app.settingsSections')}>
     <div className="dk-side-top"><label className="dk-search"><UiIcon name="search" size={13}/><input ref={search} type="search" aria-label={tr('app.searchSettings')} placeholder={tr('app.searchSettings')} value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Escape')setQuery('');}}/></label></div>
-    {groups.map(group=>{const rows=group.keys.map(k=>ROWS[k]).filter(found);return rows.length?<div key={group.id} className="settings-nav-group">{group.name&&<p className="section-label dk-label">{group.name}</p>}{rows.map(t=><div key={t.value} className="dk-group"><button type="button" className="nav-item dk-place" title={t.jump?tr('app.open', { label: String(t.label) }):undefined} aria-current={active_===t.value?'page':undefined} aria-expanded={t.value==='memory'||t.value==='mcp'?active_===t.value:undefined} onClick={()=>choose(t.value)}><UiIcon name={t.icon} size={15}/><span className="dk-place-name">{t.label}</span>{t.jump&&<UiIcon name="chevron" size={11}/>}</button>{t.value==='memory'&&active_==='memory'&&MEMORY_PANES.map(p=><button key={p.key} type="button" className="nav-item dk-place" data-nested aria-current={pane===p.key?'page':undefined} onClick={()=>setPane(p.key)}><span className="dk-place-name">{p.label}</span></button>)}{t.value==='mcp'&&active_==='mcp'&&<div ref={setMcpNav} className="mcp-settings-nav"/>}</div>)}{group.id==='security'&&owner&&!q&&<div className="dk-group"><button type="button" className="nav-item dk-place settings-later" disabled title={tr('app.comingLater')}><UiIcon name="shield" size={15}/><span className="dk-place-name">{tr('app.securityCheck')}</span><small>{tr('app.later')}</small></button></div>}</div>:null;})}
+    {groups.map(group=>{const rows=group.keys.map(k=>ROWS[k]).filter(found);return rows.length?<div key={group.id} className="settings-nav-group">{group.name&&<p className="section-label dk-label">{group.name}</p>}{rows.map(t=><div key={t.value} className="dk-group"><button type="button" className="nav-item dk-place" title={t.jump?tr('app.open', { label: String(t.label) }):undefined} aria-current={active_===t.value?'page':undefined} aria-expanded={t.value==='memory'||t.value==='mcp'?active_===t.value:undefined} onClick={()=>choose(t.value)}><UiIcon name={t.icon} size={15}/><span className="dk-place-name">{t.label}</span>{t.value==='status'&&securityNeeds&&<span className="status-dot" role="img" aria-label={tr('security-status.stateNeedsYou')} title={tr('security-status.stateNeedsYou')}/>}{t.value==='backups'&&codeNeeded&&<span className="status-dot" role="img" aria-label={tr('settings-backups.rcNotMadeYet')} title={tr('settings-backups.rcNotMadeYet')}/>}{t.jump&&<UiIcon name="chevron" size={11}/>}</button>{t.value==='memory'&&active_==='memory'&&MEMORY_PANES.map(p=><button key={p.key} type="button" className="nav-item dk-place" data-nested aria-current={pane===p.key?'page':undefined} onClick={()=>setPane(p.key)}><span className="dk-place-name">{p.label}</span></button>)}{t.value==='mcp'&&active_==='mcp'&&<div ref={setMcpNav} className="mcp-settings-nav"/>}</div>)}</div>:null;})}
     {q&&!groups.some(g=>g.keys.some(k=>found(ROWS[k])))&&<p className="settings-search-empty">{trn('app.noSettingMatches', { trim: query.trim() })}</p>}
     {!signedIn&&<div className="settings-signin-note"><p>{tr('app.signInToSeeYour')}</p><button type="button" onClick={onAccount}>{tr('app.signIn')}</button></div>}
   </nav>;
@@ -118,6 +130,7 @@ export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,o
         <PreferenceGroup title={tr('app.appearance')}><div className="preference-row settings-theme-row"><div className="preference-label"><strong>{tr('app.theme')}</strong><small>{tr('app.useYourDeviceAppearanceOr')}</small></div>
           <div className="settings-themes" role="radiogroup" aria-label={tr('app.theme')}>{(['system','light','dark'] as const).map(v=><label key={v} className="settings-theme" data-theme-choice={v}><input type="radio" name="app-theme" value={v} checked={preference===v} onChange={()=>onTheme(v)} aria-label={v==='system'?tr('app.system'):v==='light'?tr('app.light'):tr('app.dark')}/><span className="settings-theme-picture" aria-hidden="true"/><span>{v==='system'?tr('app.system'):v==='light'?tr('app.light'):tr('app.dark')}</span></label>)}</div></div></PreferenceGroup>
         {live&&<FooterSettings client={client!}/>}
+        {live&&<NoticeSettingsPanel client={client!}/>}
         {live&&<ChatNoticeSettings client={client!}/>}
         <PreferenceGroup title={tr('app.language')}><PreferenceRow title={tr('app.programLanguage')} description={tr('app.moreLanguagesComeLater')}><span className="preference-status">{tr('app.english')}</span></PreferenceRow></PreferenceGroup>
       </>}
@@ -145,6 +158,8 @@ export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,o
       {active_==='memory'&&owner&&<MemorySettings client={client!} pane={pane} onOpenMemory={onOpenMemory}/>}
       {active_==='mcp'&&owner&&<McpSection client={client!} active={active} nav={mcpNav} openId={mcpOpenId} onOpenAgents={onAgents}/>}
       {active_==='backups'&&owner&&<SettingsBackups client={client!} active={active}/>}
+      {active_==='status'&&owner&&<SettingsStatus client={client!} onOpenPlace={p=>choose(p as Place)} onChanged={s=>setSecurityNeeds(statusNeedsOwner(s))}/>}
+      {active_==='vault'&&owner&&<SettingsVault client={client!} onOpenVault={onOpenVault}/>}
       {active_==='database'&&owner&&<SettingsDatabase client={client!} active={active}/>}
       {active_==='about'&&<>
         <div className="settings-about-head"><span className="settings-about-mark" aria-hidden="true">G</span><div><strong>Girru</strong><small>{tr('app.version')} {info?.version??tr('app.developmentPreview')} · {info?(info.connection==='local'?tr('app.runsOnThisComputer'):tr('app.connectedInstallation')):tr('app.localBrowserPreview')}</small></div></div>

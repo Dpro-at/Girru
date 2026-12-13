@@ -15,7 +15,7 @@ fs.writeFileSync(path.join(library, 'Engine', 'catalog.json'), JSON.stringify({ 
 ] }));
 const vendorRoot = path.resolve(__dirname, '..');
 const hasVendor = fs.existsSync(path.join(vendorRoot, 'vendor', 'genvr', 'package', 'live-studio-bridge.mjs'));
-const host = createStudioHost({ packageRoot: vendorRoot, env: { DPRO_GENVR_LIBRARY: library, DPRO_GENVR_STATE: state, DPRO_GENVR_VOICES: path.join(root, 'voices') } });
+const host = createStudioHost({ packageRoot: vendorRoot, env: { DPRO_GENVR_LIBRARY: library, DPRO_GENVR_STATE: state, DPRO_GENVR_VOICES: path.join(root, 'voices'), DPRO_GENVR_AVATARS: path.join(root, 'avatar-library', 'avatars') } });
 let server, base, token;
 test.before(async () => {
   if (!hasVendor) return;
@@ -63,4 +63,27 @@ test('imported characters: hash-checked, stored once, assignable; originals neve
   assert.equal((await (await post('/studio-library/assignment', { projectId: 'p1', target: 'self' }, auth)).json()).assetId, metadata.id);
   assert.equal((await post('/studio-library/assign', { projectId: 'p1', target: '../x', assetId: metadata.id }, auth)).status, 400);
   assert.ok(fs.existsSync(path.join(library, 'Engine', 'motions', 'wave.glb')));
+  // AV19: the character is an avatar in Girru's library; forgetting keeps its folder in forgotten/.
+  const folder = path.join(root, 'avatar-library', 'avatars', `own-${sha256.slice(0, 10)}`);
+  const manifest = JSON.parse(fs.readFileSync(path.join(folder, 'avatar.json'), 'utf8'));
+  assert.deepEqual([manifest.type, manifest.own, manifest.format, manifest.from], ['3d', true, 'GLB', 'genvr']);
+  assert.equal((await post('/studio-library/remove', { id: metadata.id }, auth)).status, 200);
+  assert.equal(fs.existsSync(folder), false);
+  assert.equal(fs.readdirSync(path.join(root, 'avatar-library', 'forgotten')).length, 1);
+  assert.equal((await (await post('/studio-library/list', {}, auth)).json()).assets.length, 0);
+});
+
+test('AV19: Save in GenVR’s avatar editor goes into the library through the host; Undo through the host', { skip: !hasVendor }, async () => {
+  const { ticket } = host.issueTicket('owner-1');
+  const auth = { Authorization: 'Bearer ' + token, 'X-Studio-Library': ticket };
+  assert.equal((await post('/studio-library/save-recipe', { name: 'Hero', recipe: { name: 'Hero' } })).status, 401);
+  const saved = await (await post('/studio-library/save-recipe', { name: 'Hero', recipe: { name: 'Hero', height: 1 }, cover: 'data:image/webp;base64,UklGRg==' }, auth)).json();
+  assert.equal(saved.created, true);
+  assert.equal((await (await post('/studio-library/save-recipe', { avatar: saved.avatar, name: 'Hero', recipe: { name: 'Hero', height: 2 } }, auth)).json()).created, false);
+  const { recipes } = await (await post('/studio-library/recipes', {}, auth)).json();
+  assert.deepEqual(recipes.map(r => [r.avatar, r.name, r.recipe.height]), [[saved.avatar, 'Hero', 2]]);
+  assert.equal((await post('/studio-library/undo-recipe', { avatar: '../x' }, auth)).status, 400);
+  assert.equal((await (await post('/studio-library/undo-recipe', { avatar: saved.avatar }, auth)).json()).forgotten, false);
+  assert.equal((await (await post('/studio-library/recipes', {}, auth)).json()).recipes[0].recipe.height, 1);
+  assert.equal((await post('/studio-library/save-recipe', { name: 'X', recipe: { a: 'b'.repeat(70000) } }, auth)).status, 400);
 });

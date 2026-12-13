@@ -218,5 +218,8 @@
   "avatarVioletJacket": "Violet jacket",
   "genvrPlace": "GenVR place",
   "answersHere": "answers here: {name}",
-  "inIt": "in it: {names}"
+  "inIt": "in it: {names}",
+  "you": "you",
+  "addOwn3dInSettings": "Add your own 3D file in Settings › Avatar, then choose it here.",
+  "worldsNeed3d": "2D avatars show in chats. GenVR worlds need a 3D avatar: choose one on the 3D side."
 }

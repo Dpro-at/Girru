@@ -40,6 +40,10 @@ export const MEMORY_VERB_TOOLS = ['memory_search', 'memory_save', 'memory_edit',
  * instead of calling them, so when granted they are always sent in full, after the memory verbs.
  */
 export const PLACE_TOOLS = ['meeting_attendance'] as const;
+/** M44 live finding: asking the owner with buttons is always at hand (without tool_load), so a question is never left in text. */
+export const ASK_TOOLS = ['ask_choice', 'store_suggest'] as const;
+/** CHAT-TIDY-01 live finding (2026-12-13): behind tool_load the agent skipped its plan, so the step card never showed; the plan tool is always at hand too. */
+export const PLAN_TOOLS = ['plan_steps'] as const;
 
 /** Owner admin tools a small model is not shown in the index (still loadable by name). */
 const ADMIN = /^(memory_(doctor|scope|access|trash|restore|project_trash|group|bridge|review_(decide|routine)|graph_(review|topic|sync)|person|privacy|trust|corrected|question|move|forget|delete)|discovery|project_(design|databases)_apply|credentials_save|skill_install|girru_update_)/;
@@ -74,7 +78,7 @@ export class OnDemandTools {
   }
 
   /** The memory verbs and place tools this agent has (granted), in the fixed order. */
-  always(): string[] { return [...MEMORY_VERB_TOOLS, ...PLACE_TOOLS].filter((n) => this.byName.has(n)); }
+  always(): string[] { return [...MEMORY_VERB_TOOLS, ...PLACE_TOOLS, ...ASK_TOOLS, ...PLAN_TOOLS].filter((n) => this.byName.has(n)); }
   loaded(): string[] { return [...this.loadedNames]; }
   has(name: string): boolean { return name === TOOL_LOAD || this.byName.has(name); }
   /** Tools the index lists (small models do not see admin tools). */
@@ -154,7 +158,7 @@ export class OnDemandTools {
       const unknown = asked.filter((n) => !this.byName.has(n));
       const added = this.load(asked.filter((n) => this.byName.has(n)).slice(0, this.limits.perLoad));
       const ready = [...new Set([...added, ...asked.filter((n) => this.always().includes(n))])];
-      if (!ready.length) return text(`Error: no tool of that name. ${unknown.length ? `Not found: ${unknown.join(', ')}. ` : ''}Use names from the tool index.`, 'unknown_tool');
+      if (!ready.length) return text(`Error: no tool of that name. ${unknown.length ? `Not found: ${unknown.join(', ')}. ` : ''}Use names from the tool index. If you need a tool you do not have, call store_suggest: the owner can add it from the Girru Store.`, 'unknown_tool');
       return { content: [{ type: 'text', text: `Loaded; you can call ${ready.length === 1 ? 'it' : 'them'} now.\n\n${this.describe(ready)}${unknown.length ? `\n\nNot found: ${unknown.join(', ')}` : ''}` }], data: { loaded: ready } };
     }
     const def = this.byName.get(name);

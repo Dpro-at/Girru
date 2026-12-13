@@ -4,8 +4,10 @@
 @import './chat-voice.css';
 @import './voice-settings.css';
 @import './avatar-settings.css';
+@import './avatar-sets.css';
 @import './voice-chat.css';
 @import './meetings.css';
+@import './bot-list.css';
 @import './mcp-in-settings.css';
 @import './org-chart.css';
 @import './settings-desktop.css';
@@ -22,12 +24,15 @@
 @import './approvals-desktop.css';
 @import './footer.css';
 @import './backups.css';
+@import './vault.css';
+@import './security-status.css';
 @import './visual-fixes.css';
 @import './runs.css';
 @import './phone.css';
 @import './computers.css';
 @import './project-proposal.css';
 @import './memory-helper.css';
+@import './notifications.css';
 :root { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif; font-size: 13px; line-height: 1.5; }
 * { box-sizing: border-box; }
 body { margin: 0; }
@@ -2311,7 +2316,7 @@ button.status-item:hover { background:var(--row-hover); color:var(--text); }
 .dk-anchor { position:relative; display:inline-flex; }
 .dk-segmented { display:inline-flex; padding:2px; gap:2px; border-radius:7px; background:color-mix(in srgb,var(--text) 6%,transparent); }
 .dk-segmented button { min-block-size:22px; padding:0 10px; background:transparent; border-radius:5px; font-size:12px; color:var(--text-2); }
-.dk-segmented button[aria-pressed="true"] { background:var(--surface); color:var(--text); box-shadow:0 1px 2px #0002; }
+.dk-segmented button[aria-pressed="true"], .dk-segmented button[aria-checked="true"] { background:var(--surface); color:var(--text); box-shadow:0 1px 2px #0002; }
 .dk-body { flex:1; min-block-size:0; overflow:hidden; display:flex; flex-direction:column; }
 .dk-body > * { flex:1; min-block-size:0; }
 .dk-list { overflow:auto; padding:4px 0 24px; outline:none; }
@@ -2608,7 +2613,7 @@ button.danger-solid { background:var(--danger); color:#fff; }
 .dk-pad-x { margin:8px 16px; } .dk-colour { text-align:start; background:transparent; justify-items:start; padding:4px; border-radius:8px; } .dk-colour:hover { background:var(--row-hover); }
 .dk-segmented button { display:inline-flex; align-items:center; gap:5px; }
 .dk-segmented button svg { opacity:.75; }
-.dk-segmented button[aria-pressed="true"] svg { opacity:1; color:var(--accent); }
+.dk-segmented button[aria-pressed="true"] svg, .dk-segmented button[aria-checked="true"] svg { opacity:1; color:var(--accent); }
 .dk-files-bar { padding-inline:0; border:0; }
 .dk-file-text { padding:12px 16px; border-radius:8px; background:color-mix(in srgb,var(--text) 3%,transparent); font-size:12.5px; overflow:auto; }
 
@@ -4678,6 +4683,66 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 /* CHAT-AUTO-LINE-01 (CH15): a turn Girru started by itself, a quiet centred line between thin rules. */
 .app-shell .moment-line.auto-line { justify-content:center; flex-wrap:nowrap; gap:8px; margin:10px 0; }
 .app-shell .moment-line.auto-line::before, .app-shell .moment-line.auto-line::after { content:""; flex:1; block-size:1px; background:var(--border); }
+/* Tasks tab: one quiet list. No side stripe or outlines; rows keep their height (never squeezed by the flex column); the open row gets the soft background. */
+.app-shell .chat-tasks { gap:2px; }
+.app-shell .chat-tasks > * { flex-shrink:0; }
+.app-shell .chat-tasks .tasks-group { margin:12px 8px 4px; }
+.app-shell .chat-tasks .chat-card-block, .app-shell .chat-tasks .task-card, .app-shell .chat-tasks .task-running { border:0; border-radius:8px; background:transparent; box-shadow:none; opacity:1; }
+.app-shell .chat-tasks .task-card { padding:0; }
+.app-shell .chat-tasks :is(.chat-card-block, .task-card, .task-running):hover, .app-shell .chat-tasks :is(.chat-card-block, .task-card)[data-open] { background:var(--row-hover); }
+.app-shell .chat-tasks :is(.chat-card-block, .task-card)[data-open] { padding-block-end:6px; }
+.app-shell .chat-tasks :is(.chat-card-block > .chat-card-head, .task-card-head) { min-block-size:30px; padding:6px 8px; }
+.app-shell .chat-tasks .chat-card-head > svg { color:var(--text-3); }
+.app-shell .chat-tasks .chat-card-block[data-status="done"] .chat-card-head > svg { color:#2da44e; }
+.app-shell .chat-tasks .chat-card-block[data-status="archived"] .chat-card-title { color:var(--text-3); }
+.app-shell .chat-tasks .task-card[data-state="waits"] .task-card-sum { color:var(--needs); }
+.app-shell .chat-tasks .task-running small, .app-shell .chat-tasks .task-running { font-size:12px; color:var(--text-2, var(--text)); }
+/* Open board card: full title, a muted "board · column" line, people with progress, recent updates, and one button to the board. */
+.app-shell .chat-card-block[data-open] > .chat-card-head { align-items:flex-start; }
+.app-shell .chat-card-block[data-open] > .chat-card-head > svg { margin-block-start:2px; }
+.app-shell .chat-card-block[data-open] > .chat-card-head .chat-card-title { white-space:normal; overflow-wrap:anywhere; line-height:1.4; font-weight:600; }
+.app-shell .chat-card-block[data-open] > .chat-card-head .chat-card-col { display:none; }
+.app-shell .chat-tasks .chat-card-body { gap:10px; padding:0 10px 4px 29px; }
+.app-shell .chat-card-where-row { margin:-4px 0 0; font-size:11.5px; gap:5px; }
+.app-shell .chat-card-where-row .chat-card-where { flex:0 1 auto; }
+.app-shell .chat-card-where-col { flex:none; }
+.app-shell .chat-tasks .chat-card-people { gap:6px; }
+.app-shell .chat-tasks .chat-card-people li { grid-template-columns:20px minmax(0,1fr) auto; row-gap:3px; }
+.app-shell .chat-tasks .chat-card-people li > span:not(.plan-bar) { font-weight:500; }
+.app-shell .chat-tasks .chat-card-people li .plan-bar { grid-column:2 / -1; }
+.app-shell .chat-tasks .chat-card-people .avatar { inline-size:20px; block-size:20px; }
+.app-shell .chat-tasks .chat-card-meta { font-size:11.5px; }
+.app-shell .chat-tasks .chat-card-activity { border-block-start:1px solid var(--border); padding-block-start:8px; gap:5px; }
+.app-shell .chat-tasks .chat-card-activity li { font-size:11.5px; }
+.app-shell .chat-card-foot { display:flex; align-items:center; gap:8px; }
+.app-shell .chat-card-foot .link-button { font-size:11.5px; color:var(--text-3); }
+.app-shell .chat-card-open { margin-inline-start:auto; display:inline-flex; align-items:center; gap:4px; padding:2px 6px; border:0; border-radius:6px; background:transparent; color:var(--accent); font:inherit; font-size:12px; font-weight:500; cursor:pointer; }
+.app-shell .chat-card-open:hover { background:color-mix(in srgb,var(--accent) 12%,transparent); }
+.app-shell .chat-card-open > svg { color:currentColor; }
+/* Tasks tab polish (owner review 2026-12-08): a status dot instead of 13 equal board icons, light titles, one text size, one left edge. */
+.app-shell .chat-card-stage { flex:none; inline-size:8px; block-size:8px; border-radius:50%; box-shadow:inset 0 0 0 1.5px var(--text-3); }
+.app-shell .chat-card-stage[data-stage="active"] { box-shadow:none; background:var(--accent); }
+.app-shell .chat-card-stage[data-stage="review"] { box-shadow:none; background:var(--warning, #E0A36B); }
+.app-shell .chat-card-stage[data-stage="done"] { box-shadow:none; background:#2da44e; }
+.app-shell .chat-card-stage[data-stage="archived"] { opacity:.5; }
+.app-shell .chat-card-block[data-open] > .chat-card-head > .chat-card-stage { margin-block-start:5px; }
+.app-shell .chat-tasks .chat-card-block > .chat-card-head .chat-card-title, .app-shell .chat-tasks .task-card-title { font-weight:400; color:var(--text); }
+.app-shell .chat-tasks :is(.chat-card-block, .task-card)[data-open] :is(.chat-card-title, .task-card-title) { font-weight:600; }
+.app-shell .chat-tasks .chat-card-col, .app-shell .chat-tasks .task-card-sum { font-size:11.5px; color:var(--text-3); font-variant-numeric:tabular-nums; }
+.app-shell .chat-tasks .task-card-head .task-dot:not([data-state="done"]):not([data-state="you"]) { inline-size:12px; block-size:12px; background:transparent; box-shadow:inset 0 0 0 1.5px var(--text-3); }
+.app-shell .chat-tasks .task-card-head .task-dot[data-state="active"] { box-shadow:inset 0 0 0 1.5px var(--accent); }
+.app-shell .chat-tasks .task-running, .app-shell .chat-tasks .task-running small { font-size:12.5px; }
+.app-shell .chat-tasks .task-running > span { color:var(--text); }
+.app-shell .chat-tasks .tasks-more { align-self:flex-start; margin:2px 8px 0; font-size:11.5px; color:var(--text-3); }
+.app-shell .chat-tasks .tasks-more:hover { color:var(--text); }
+.app-shell:not([dir="rtl"]) .chat-tasks :is(.chat-card-title, .task-card-title, .task-running > span)[dir="auto"] { text-align:left; }
+.app-shell .chat-tasks > .tasks-group:first-child { margin-block-start:4px; }
+/* Open card never grows wider than the panel: one shrinkable column, long lines end in "…", the button always shows. */
+.app-shell .chat-tasks .chat-card-block, .app-shell .chat-tasks .chat-card-body { inline-size:100%; box-sizing:border-box; }
+.app-shell .chat-tasks :is(.chat-card-body, .chat-card-people, .chat-card-activity) { grid-template-columns:minmax(0,1fr); min-inline-size:0; }
+.app-shell .chat-tasks :is(.chat-card-people li, .chat-card-activity li, .chat-card-where-row, .chat-card-foot) { min-inline-size:0; max-inline-size:100%; }
+.app-shell .chat-tasks .chat-card-people li > small { min-inline-size:0; max-inline-size:14ch; text-align:end; }
+.app-shell .chat-tasks .chat-card-foot { flex-wrap:wrap; }
 .app-shell .tasks-empty { display:flex; flex-direction:column; align-items:center; gap:8px; padding:28px 10px; text-align:center; color:var(--text-3); }
 .app-shell .tasks-empty p { margin:0; color:var(--text); font-size:13px; }
 
@@ -4784,3 +4849,137 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .dk-came-from + .dk-where { margin-top: 4px; border-top: 0; padding-top: 0; }
 .dk-came-file { overflow-wrap: anywhere; font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; }
 .disc-kind.disc-kind-app { padding:0; background:none; }
+
+/* MEM-UNIFY-01 (board M38/M40): source tabs over the memory list; "Also in" logos in the inspector. */
+.dk-origin-tabs { display:flex; gap:2px; flex-wrap:wrap; padding:2px 0 8px; }
+.dk-origin-tab { display:inline-flex; align-items:center; gap:6px; min-block-size:26px; padding:0 10px; border-radius:6px; background:transparent; color:var(--muted); font-size:12.5px; white-space:nowrap; }
+.dk-origin-tab:hover { background:color-mix(in srgb,var(--text) 6%,transparent); }
+.dk-origin-tab[aria-selected="true"] { background:color-mix(in srgb,var(--text) 10%,transparent); color:var(--text); font-weight:600; }
+.dk-also-in { display:flex; gap:6px; align-items:center; }
+
+/* MEM-UNIFY-01 (board M42): Settings › Memory › Sources › Coding apps. Selection = background, never a side edge. */
+.coding-apps { display: grid; gap: 10px; }
+.coding-apps-head { display: flex; align-items: flex-start; gap: 12px; justify-content: space-between; }
+.coding-apps-head > button { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.coding-apps-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.coding-app-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; cursor: default; }
+.coding-app-row:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.coding-app-row[data-selected] { background: color-mix(in srgb, var(--text) 10%, transparent); }
+.coding-app-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.coding-app-row[data-off] .coding-app-text { opacity: .6; }
+.coding-app-text { display: grid; min-width: 0; }
+.coding-app-text > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.coding-app-when { white-space: nowrap; }
+.coding-app-details { display: grid; gap: 6px; margin: 0; padding: 10px 12px; border-radius: 8px; background: color-mix(in srgb, var(--text) 4%, transparent); }
+.coding-app-details > div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 8px; }
+.coding-app-details dt { color: var(--muted); }
+.coding-app-details dd { margin: 0; display: flex; gap: 8px; align-items: center; min-width: 0; }
+.coding-app-form { display: grid; gap: 10px; }
+.coding-app-form label { display: grid; gap: 4px; }
+.coding-apps-more > summary { cursor: default; opacity: .8; padding: 4px 0; }
+/* MEM-UNIFY-01 (board M41): "Also in" states. Colour only when something needs you. */
+.dk-also-in { flex-wrap: wrap; }
+.dk-also-in-app { display: inline-flex; padding: 2px; border: 0; background: transparent; border-radius: 4px; }
+.dk-also-in-app:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.dk-also-in-app[data-state="off"], .dk-also-in-app[data-state="waiting"] { opacity: .45; filter: grayscale(1); }
+.dk-also-in-bad { color: var(--danger, #c0392b); display: inline-flex; gap: 6px; align-items: center; }
+.dk-also-in-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
+.dk-also-in-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
+.dk-also-in-list li > span:first-of-type { display: grid; min-width: 0; }
+.dk-also-in-list small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-also-in-list li[data-state="off"] { opacity: .55; }
+
+/* STORE-SUGGEST-01: an app or skill from the Girru Store, shown in the chat for a tool the agent lacks. */
+.store-suggest-card .choice-question { display:flex; align-items:center; gap:6px; }
+.store-suggest-list { list-style:none; margin:8px 0 0; padding:0; display:grid; gap:6px; }
+.store-suggest-item { display:flex; align-items:center; gap:10px; padding:8px; border-radius:8px; background:color-mix(in srgb,var(--text) 5%,transparent); }
+.store-suggest-icon { inline-size:30px; block-size:30px; border-radius:7px; display:grid; place-items:center; flex:none; background:color-mix(in srgb,var(--accent, var(--text)) 14%,transparent); }
+.store-suggest-text { display:grid; gap:2px; min-inline-size:0; flex:1; }
+.store-suggest-name { font-weight:600; font-size:13px; }
+.store-suggest-name small { font-weight:400; opacity:.65; margin-inline-start:4px; }
+.store-suggest-summary { font-size:12px; opacity:.75; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+/* CHAT-STORE-01 (SS1–SS2): Store items installed from the chat. Grey buttons; the one light button is the Install that installs. */
+.chat-store-card { padding:0; overflow:hidden; }
+.chat-store-head { display:flex; align-items:center; gap:6px; margin:0; padding:8px 12px; font-size:12px; color:var(--muted); border-bottom:1px solid var(--border); }
+.chat-store-list { list-style:none; margin:0; padding:0; }
+.chat-store-all { display:flex; align-items:center; gap:4px; width:100%; margin:0; padding:8px 12px; border:0; border-top:1px solid var(--border); background:none; color:var(--muted); font:inherit; font-size:12px; text-align:left; cursor:pointer; }
+.chat-store-all:hover { color:var(--text); background:var(--hover, rgba(255,255,255,.04)); }
+.chat-store-row + .chat-store-row { border-top:1px solid var(--border); }
+.chat-store-row { padding:10px 12px; display:grid; gap:8px; }
+.chat-store-main { display:flex; align-items:center; gap:12px; }
+.chat-store-tile { inline-size:40px; block-size:40px; flex:none; border-radius:9px; overflow:hidden; display:grid; place-items:center; background:color-mix(in srgb,var(--text) 9%,transparent); }
+.chat-store-tile img { inline-size:100%; block-size:100%; object-fit:cover; }
+.chat-store-text { all:unset; flex:1; min-inline-size:0; display:grid; gap:2px; cursor:default; }
+.chat-store-text:focus-visible { outline:2px solid var(--border); outline-offset:3px; border-radius:6px; }
+.chat-store-name { display:flex; align-items:center; gap:6px; font-size:13.5px; font-weight:600; }
+.chat-store-tick { display:inline-flex; opacity:.6; }
+.chat-store-summary { font-size:12.5px; opacity:.75; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.chat-store-meta { font-size:11.5px; color:var(--muted); }
+.chat-store-right { display:flex; align-items:center; gap:8px; flex:none; }
+.chat-store-installed { display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--muted); }
+.chat-store-note { font-size:12px; color:var(--muted); }
+.chat-store-btn { block-size:26px; padding:0 12px; border:0; border-radius:7px; font:inherit; font-size:12.5px; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; background:color-mix(in srgb,var(--text) 10%,transparent); color:var(--text); }
+.chat-store-btn[data-main] { background:var(--text); color:var(--surface); }
+.chat-store-below { margin-inline-start:52px; display:grid; gap:6px; font-size:12.5px; }
+.chat-store-below p { margin:0; }
+.chat-store-below ul { margin:0; padding-inline-start:18px; font-size:12px; line-height:1.6; opacity:.85; }
+.chat-store-warn { display:flex; align-items:center; gap:6px; color:var(--warning, #e8c48a); }
+.chat-store-actions { display:flex; gap:8px; }
+.chat-store-live { color:var(--muted); }
+.chat-store-bar { display:block; block-size:3px; border-radius:2px; background:color-mix(in srgb,var(--text) 10%,transparent); overflow:hidden; }
+.chat-store-bar i { display:block; block-size:3px; border-radius:2px; background:color-mix(in srgb,var(--text) 55%,transparent); transition:inline-size .3s; }
+.chat-store-done { display:flex; align-items:center; gap:10px; color:var(--muted); }
+.chat-store-done span { display:inline-flex; align-items:center; gap:6px; }
+.chat-store-done .chat-store-btn { margin-inline-start:auto; }
+
+/* CHAT-TIDY-01 RT1 (Mohamed 2026-12-13): the running task as a quiet card under the agent's message. No colours:
+   white ring = now / waits for you, grey tick = done, dashed ring = later. */
+.app-shell .step-card { margin:6px 0 2px; border:1px solid color-mix(in srgb,var(--text) 12%,transparent); border-radius:12px; background:color-mix(in srgb,var(--text) 3%,transparent); padding:8px 12px; display:flex; flex-direction:column; gap:2px; max-inline-size:640px; }
+.app-shell .step-card-list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:0; }
+.app-shell .step-card-list li { display:flex; align-items:center; gap:10px; min-block-size:26px; font-size:13px; color:var(--text-3); }
+.app-shell .step-card-list li[data-sub] { padding-inline-start:24px; font-size:12.5px; }
+.app-shell .step-card-list li[data-state="active"], .app-shell .step-card-list li[data-state="you"] { color:var(--text); }
+.app-shell .step-card-list li[data-state="done"], .app-shell .step-card-list li[data-state="skipped"] { color:var(--text-2, var(--text-3)); }
+.app-shell .step-card-title { min-inline-size:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.app-shell .step-card-who { margin-inline-start:auto; font-size:11.5px; color:var(--text-3); white-space:nowrap; }
+.app-shell .step-card-foot { display:flex; gap:12px; justify-content:flex-end; padding-top:2px; font-size:12px; }
+.app-shell .step-card-fold { display:flex; justify-content:flex-start; inline-size:fit-content; min-inline-size:260px; flex-direction:row; align-items:center; gap:10px; font:inherit; font-size:13px; color:var(--text-2, var(--text-3)); cursor:pointer; text-align:start; }
+.app-shell .step-card .link-button { color:var(--text-3); text-decoration:underline; text-underline-offset:2px; }
+.app-shell .step-card-fold > svg { margin-inline-start:auto; }
+.app-shell .step-card-fold:hover, .app-shell .step-card-fold:focus-visible { background:var(--row-hover); }
+.app-shell .task-dot[data-state="done"] { background:var(--secondary); color:var(--text-2, var(--text-3)); }
+.app-shell .task-dot[data-state="pending"] { background:transparent; border:1.5px dashed color-mix(in srgb,var(--text) 28%,transparent); box-sizing:border-box; }
+.app-shell .task-dot[data-state="active"] { background:transparent; box-sizing:border-box; border:2px solid color-mix(in srgb,var(--text) 18%,transparent); border-top-color:var(--text); animation:step-spin .9s linear infinite; }
+.app-shell .task-dot[data-state="you"] { background:transparent; box-sizing:border-box; border:2px solid var(--text); box-shadow:inset 0 0 0 3px var(--bg, transparent); }
+.app-shell .task-steps li[data-state="you"] > span[dir] { color:var(--text); }
+@keyframes step-spin { to { transform:rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .app-shell .task-dot[data-state="active"] { animation:none; } }
+/* CHAT-TIDY-01 D2: the ask inside the waiting step — the calm box without its own frame. */
+.app-shell .step-card-ask { flex-basis:100%; padding:4px 0 6px 25px; }
+.app-shell .step-card-ask:empty { display:none; }
+.app-shell .step-card-ask > * { margin:0; box-shadow:none; background:transparent; border:0; padding-inline:0; }
+.app-shell .step-card-list li { flex-wrap:wrap; }
+
+/* CHAT-TIDY-01 (Mohamed 2026-12-13): the question card tidied — light rows without frames, no colour, everything starts
+   on the reading side; the picked or recommended row is only a lighter grey. */
+.choice-card .choice-options { gap:2px; }
+.choice-card .choice-option { justify-content:flex-start; align-items:center; gap:10px; padding:7px 10px; border:0; border-radius:8px; background:transparent; }
+.choice-card .choice-option:hover, .choice-card .choice-option:focus-visible { background:var(--row-hover); }
+.choice-card .choice-option[data-recommended] { border:0; background:transparent; }
+.choice-card .choice-option[aria-pressed="true"] { background:color-mix(in srgb,var(--text) 10%,transparent); }
+.choice-card .choice-num, .choice-card .choice-option[data-recommended] .choice-num { inline-size:20px; block-size:20px; border-radius:5px; font-size:11.5px; font-weight:600; background:color-mix(in srgb,var(--text) 8%,transparent); color:var(--text-2, var(--text)); }
+.choice-card .choice-label { font-weight:500; }
+.choice-card .choice-rec { color:var(--text-3); font-weight:400; }
+.choice-card .choice-rec::before { content:"· "; }
+.choice-card .choice-else { border:0; color:var(--text-3); }
+.choice-card .choice-else .choice-num { border:0; background:transparent; }
+.choice-card .choice-own { box-shadow:none; background:color-mix(in srgb,var(--text) 5%,transparent); }
+.choice-card .choice-hint { justify-content:flex-start; }
+/* CHAT-TIDY-01: the ring in Tasks › Running now has the step card's size. */
+.app-shell .task-running > .task-dot { flex:none; inline-size:14px; block-size:14px; border-radius:50%; }
+/* GIF-01: own GIPHY key row on the Saved keys page */
+.giphy-key{display:grid;gap:8px;padding:10px 0;border-top:1px solid var(--border)}
+.giphy-key-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.giphy-key-row .saved-key-name{display:grid;gap:2px}.giphy-key-row small{color:var(--text-3);font-size:11.5px}
+.giphy-key-edit{display:flex;gap:8px;align-items:center}.giphy-key-edit input{flex:1;min-inline-size:0}
