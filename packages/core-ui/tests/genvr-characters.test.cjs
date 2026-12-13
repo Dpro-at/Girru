@@ -12,7 +12,7 @@ const meta = (data, extra = {}) => { const sha256 = crypto.createHash('sha256').
   return { id: `user.mixamo.${sha256}.character`, kind: 'character', name: 'Ninja', originalFile: 'Ninja.fbx', sha256, importedAt: new Date().toISOString(), source: 'user-import', provider: 'mixamo', sourcePage: 'https://www.mixamo.com/', bundled: false, ...extra }; };
 
 test('the library folder follows the backend data folder', () => {
-  assert.equal(avatarLibraryRoot({ AGENT_PLAYER_DATA_DIR: '/x/data' }), path.join('/x/data', 'avatar-library', 'avatars'));
+  assert.equal(avatarLibraryRoot({ AGENT_PLAYER_DATA_DIR: '/x/data' }), path.resolve('/x/data', 'avatar-library', 'avatars'));
   assert.equal(avatarLibraryRoot({ DPRO_GENVR_AVATARS: '/y' }), path.resolve('/y'));
 });
 
