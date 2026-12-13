@@ -37,6 +37,7 @@ function Tile({ client, item, kind }: { client: SessionClient; item: StoreItem |
 function StoreRow({ client, owner, found, item, onOpen }: { client: SessionClient; owner: boolean; found: StoreSuggestion; item: StoreItem | undefined; onOpen?: (id: string) => void }) {
   const [row, setRow] = useState<Row>({ phase: 'idle' });
   const installed = row.phase === 'done' || (row.phase !== 'removed' && (item ? item.state !== 'available' : found.state !== 'available'));
+  const included = row.phase !== 'done' && (item ? item.state === 'included' : found.state === 'included');
   const name = item ? itemName(item) : found.name;
   const verified = item?.verified ?? true;
   const asks = item?.permissions ?? [];
@@ -76,7 +77,7 @@ function StoreRow({ client, owner, found, item, onOpen }: { client: SessionClien
   }
 
   const right = row.phase === 'asking' || row.phase === 'installing' ? null
-    : installed ? <><span className="chat-store-installed"><UiIcon name="check" size={12}/>{tr('chat-moments.storeInstalled')}</span>
+    : installed ? <><span className="chat-store-installed"><UiIcon name="check" size={12}/>{included ? tr('chat-moments.storeIncluded') : tr('chat-moments.storeInstalled')}</span>
         {onOpen && <button type="button" className="chat-store-btn" onClick={() => onOpen(found.id)}>{tr('chat-moments.storeOpen')}</button>}</>
     : !owner ? <span className="chat-store-note">{tr('chat-moments.storeOwnerOnly')}</span>
     : <button type="button" className="chat-store-btn" onClick={() => setRow({ phase: 'asking' })}>

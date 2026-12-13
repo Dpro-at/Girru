@@ -41,3 +41,13 @@ test('MCP servers and specialties read as cards too', () => {
   const cards = turnStoreCards([{ kind: 'tools', step: 1, calls: [{ id: 'c2', name: 'store_suggest', input: '{}', output: out, running: false }] }]);
   assert.deepEqual(cards.map(c => c.kind), ['mcp', 'specialty']);
 });
+
+test('two searches in one reply: the card shows the newest one that found something', () => {
+  const call = (id, output) => ({ id, name: 'store_suggest', input: '{}', output, running: false });
+  const cards = turnStoreCards([{ kind: 'tools', step: 1, calls: [
+    call('a', '- [store:code] Code · app · available — Editor'),
+    call('b', '- [store:security] Security · app · available — Watch your sites'),
+    call('c', 'Nothing in the Girru Store matches "fax".'),
+  ] }]);
+  assert.deepEqual(cards.map(c => c.id), ['store:security']);
+});

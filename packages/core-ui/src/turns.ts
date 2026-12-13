@@ -396,13 +396,16 @@ export const STORE_SUGGEST_TOOL = 'store_suggest';
 export type StoreSuggestion = Readonly<{ id: string; kind: 'app' | 'skill' | 'mcp' | 'specialty'; name: string; summary: string; state: 'available' | 'installed' | 'included' }>;
 const STORE_LINE = /^- \[([a-z0-9][a-z0-9._@:-]{0,319})\] (.{1,60}?) · (app|skill|mcp|specialty) · (available|installed|included) — (.{0,160})$/i;
 export function turnStoreCards(parts: readonly Part[]): StoreSuggestion[] {
-  const out: StoreSuggestion[] = [];
+  // CHAT-STORE-01: an agent may search more than once in a reply; the card shows its newest search that found something.
+  let out: StoreSuggestion[] = [];
   for (const p of parts) if (p.kind === 'tools') for (const c of p.calls) {
     if (c.name !== STORE_SUGGEST_TOOL || c.isError || !c.output) continue;
+    const found: StoreSuggestion[] = [];
     for (const line of c.output.split('\n')) {
       const m = STORE_LINE.exec(line.trim());
-      if (m && !out.some(x => x.id === m[1]) && out.length < 3) out.push(Object.freeze({ id: m[1], name: m[2].trim(), kind: m[3].toLowerCase() as StoreSuggestion['kind'], state: m[4].toLowerCase() as StoreSuggestion['state'], summary: m[5].trim() }));
+      if (m && !found.some(x => x.id === m[1]) && found.length < 3) found.push(Object.freeze({ id: m[1], name: m[2].trim(), kind: m[3].toLowerCase() as StoreSuggestion['kind'], state: m[4].toLowerCase() as StoreSuggestion['state'], summary: m[5].trim() }));
     }
+    if (found.length) out = found;
   }
   return out;
 }

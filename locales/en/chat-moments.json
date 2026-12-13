@@ -206,5 +206,6 @@
   "storeNotListed": "It is not in the Store list now. Open the Store to look again.",
   "storeCouldNotInstall": "It could not be installed. Try again.",
   "storeCouldNotRemove": "It could not be removed. Remove it in the Store.",
-  "storeLostTrack": "Girru lost track of the install. Check it in the Store."
+  "storeLostTrack": "Girru lost track of the install. Check it in the Store.",
+  "storeIncluded": "Comes with Girru"
 }
