@@ -65,7 +65,11 @@ export async function useHttp(agentId: string, a: HttpUse, fetchImpl: typeof fet
   }
   // The address goes out to the item's own host as stored by the owner; only the path, query and port the agent gave
   // are kept (the host check above already refused any other host).
-  url = new URL(`${url.pathname}${url.search}`, `https://${host}${url.port ? `:${url.port}` : ''}`);
+  // Never re-parse the path as a relative address ("//other.host/x" would change the host).
+  const out = new URL(`https://${host}`);
+  out.port = url.port; out.pathname = url.pathname; out.search = url.search;
+  if (out.protocol !== 'https:' || out.hostname.toLowerCase() !== host) return { ok: false, message: `This item may only be sent to https://${host}.` };
+  url = out;
   const headers: Record<string, string> = {};
   if (a.headers !== undefined) {
     if (!a.headers || typeof a.headers !== 'object' || Array.isArray(a.headers)) return { ok: false, message: 'headers is an object of names and values.' };
