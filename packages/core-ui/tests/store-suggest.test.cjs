@@ -1,4 +1,4 @@
-// STORE-SUGGEST-01: the Store apps and skills an agent showed become a card with Get (or Open) in the chat.
+// STORE-SUGGEST-01 + CHAT-STORE-01: the Store items an agent showed become a card that installs in the chat.
 require('./load.cjs');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -18,12 +18,26 @@ test('a store_suggest result reads as cards; a refused or other call shows none'
   assert.deepEqual(turnStoreCards([{ kind: 'tools', step: 1, calls: [{ ...parts[0].calls[0], name: 'web_fetch' }] }]), []);
 });
 
-test('the owner gets Get for a new item and Open for an added one; others see the card without buttons', () => {
+// CHAT-STORE-01: the card installs in the chat. The owner gets Install for a new item and Installed + Open for an
+// added one; someone else sees "Only the owner can install"; no client = no card. Kinds mcp and specialty parse too.
+const client = { request: async () => ({ status: 503, body: null }) };
+test('the owner gets Install for a new item and Installed + Open for an added one; others cannot install', () => {
   const items = turnStoreCards(parts);
-  const owner = renderToStaticMarkup(React.createElement(MomentsContext.Provider, { value: { onOpenStoreItem: () => {} } }, React.createElement(StoreCards, { items })));
-  assert.match(owner, /From the Girru Store/);
+  const render = value => renderToStaticMarkup(React.createElement(MomentsContext.Provider, { value }, React.createElement(StoreCards, { items })));
+  const owner = render({ onOpenStoreItem: () => {}, storeClient: client });
+  assert.match(owner, /Girru Store/);
+  assert.match(owner, />Installed</);
   assert.match(owner, />Open</);
-  assert.match(owner, />Get…</);
-  const member = renderToStaticMarkup(React.createElement(StoreCards, { items }));
-  assert.doesNotMatch(member, /<button/);
+  assert.match(owner, />Install</);
+  assert.doesNotMatch(owner, /Get…/);
+  const member = render({ storeClient: client });
+  assert.match(member, /Only the owner can install/);
+  assert.doesNotMatch(member, />Install</);
+  assert.equal(render({ onOpenStoreItem: () => {} }), '', 'no client: no card');
+});
+
+test('MCP servers and specialties read as cards too', () => {
+  const out = '- [store:stripe] Stripe · mcp · available — Payments\n- [store:accountant] Accountant · specialty · available — Books';
+  const cards = turnStoreCards([{ kind: 'tools', step: 1, calls: [{ id: 'c2', name: 'store_suggest', input: '{}', output: out, running: false }] }]);
+  assert.deepEqual(cards.map(c => c.kind), ['mcp', 'specialty']);
 });

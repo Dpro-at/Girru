@@ -12,6 +12,7 @@ import type { ReactNode } from 'react';
 import type {WireChanges} from './conversation-contract.js';
 import type { SessionClient } from './session';
 import { ChatOrb } from './ChatOrb';
+import { ChatStoreCard } from './ChatStoreCard';
 import type { ChoiceAsk, StoreSuggestion, Part, PlanStep, StartedSession, ToolCall, Turn } from './turns';
 import { duration, planOf, toolView } from './turns';
 import { UiIcon } from './ui-icons';
@@ -40,6 +41,8 @@ export type Moments = {
   onAnswer?: (text: string) => void;
   /** STORE-SUGGEST-01: open a Store item's page (owner only), where Get shows what it asks for. */
   onOpenStoreItem?: (id: string) => void;
+  /** CHAT-STORE-01: the window's client, so a Store card installs in the chat (through the Store's own route). */
+  storeClient?: SessionClient;
   /** CHAT-ORCH-01 (LW4): open a chat (a sub-session), and a chat's live state from the sidebar list. */
   /** CHAT-CONTENT-01: a file the reply named: open it beside the chat (mark = text to find in it), or its right-click menu. */
   onOpenFile?: (path: string, mark?: string) => void; onFileMenu?: (e: React.MouseEvent, path: string) => void;
@@ -648,22 +651,11 @@ export function ChoiceCard({ choice, open, answered }: { choice: ChoiceAsk; open
   </section>;
 }
 
-/** STORE-SUGGEST-01: an app or skill from the Girru Store for a tool the agent lacks; Get opens it in the Store (the owner adds it there). */
+/** STORE-SUGGEST-01 + CHAT-STORE-01: Store items the agent found; installed here after the owner's press. */
 export function StoreCards({ items }: { items: readonly StoreSuggestion[] }) {
-  const { onOpenStoreItem } = useContext(MomentsContext);
-  if (!items.length) return null;
-  return <section className="moment-card store-suggest-card" aria-label={tr('chat-moments.fromTheGirruStore')}>
-    <strong className="choice-question"><UiIcon name="store" size={13}/> {tr('chat-moments.fromTheGirruStore')}</strong>
-    <ul className="store-suggest-list">
-      {items.map(x => { const added = x.state !== 'available';
-        return <li key={x.id} className="store-suggest-item">
-          <span className="store-suggest-icon" aria-hidden="true"><UiIcon name={x.kind === 'skill' ? 'puzzle' : 'store'} size={16}/></span>
-          <span className="store-suggest-text"><span className="store-suggest-name" dir="auto">{x.name} <small>{x.kind === 'skill' ? tr('chat-moments.storeSkill') : tr('chat-moments.storeApp')}</small></span>
-            {x.summary && <span className="store-suggest-summary" dir="auto">{x.summary}</span>}</span>
-          {onOpenStoreItem && <button type="button" className="moment-main" title={added ? tr('chat-moments.storeOpenHint') : tr('chat-moments.storeGetHint')} onClick={() => onOpenStoreItem(x.id)}>{added ? tr('chat-moments.storeOpen') : tr('chat-moments.storeGet')}</button>}
-        </li>; })}
-    </ul>
-  </section>;
+  const { onOpenStoreItem, storeClient } = useContext(MomentsContext);
+  if (!items.length || !storeClient) return null;
+  return <ChatStoreCard client={storeClient} items={items} owner={!!onOpenStoreItem} onOpen={onOpenStoreItem}/>;
 }
 
 /** CHAT-ORCH-01 (LW4): the sessions a reply started, each with its live state and Open. */

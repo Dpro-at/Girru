@@ -55,3 +55,16 @@ test('CHAT-TIDY-01: the plan tool is always at hand, so the step card can show',
   assert.ok(tools.always().includes('plan_steps'));
   assert.ok(!tools.always().includes('web_fetch'));
 });
+
+// CHAT-STORE-01: MCP servers and specialties are found too; setups and other kinds still are not.
+test('matchStore also finds MCP servers and specialties, never setups or avatars', async () => {
+  const { matchStore: m } = await import('../src/tools/store-suggest.ts');
+  const more = [
+    { id: 'store:stripe', kind: 'mcp', name: 'Stripe', summary: 'Read payments and send invoice links', description: '', icon: null, state: 'available', category: 'money' },
+    { id: 'store:accountant', kind: 'specialty', name: 'Accountant', summary: 'Keeps the books and makes each invoice', description: '', icon: null, state: 'available', category: 'money' },
+    { id: 'store:invoice-team', kind: 'setup', name: 'Invoice team', summary: 'A setup', description: '', icon: null, state: 'available', category: 'money' },
+    { id: 'avatar:inv', kind: 'avatar', name: 'Invoice', summary: '', description: '', icon: null, state: 'available', category: 'money' },
+  ];
+  assert.deepEqual(m(more, 'invoice').map(x => x.id).sort(), ['store:accountant', 'store:stripe']);
+  assert.deepEqual(m(more, 'invoice', 'mcp').map(x => x.kind), ['mcp']);
+});
