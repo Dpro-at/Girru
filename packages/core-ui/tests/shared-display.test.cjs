@@ -2,7 +2,7 @@ require('./load.cjs');const{test}=require('node:test'),assert=require('node:asse
 const {normalizeDisplay,COMPONENT_TYPES,safeDisplayUrl}=require('../../display-renderer/src/contract.ts');const {DisplayDocumentView,ReportSpecView,AvatarSpecView}=require('../../display-renderer/src/renderer.tsx');const fixtures=require('../../display-renderer/test/fixtures.json');
 const doc=(type,props={},children=[])=>({schemaVersion:1,root:'root',elements:{root:{type,props,children}}});
 const render=(type,props=fixtures[type])=>renderToStaticMarkup(React.createElement(DisplayDocumentView,{input:doc(type,props)}));
-test('all62 audited types have validated, explicit render paths rather than unknown placeholders',()=>{assert.equal(COMPONENT_TYPES.length,62);assert.deepEqual([...COMPONENT_TYPES].sort(),Object.keys(fixtures).sort());for(const type of COMPONENT_TYPES){const result=normalizeDisplay(doc(type,fixtures[type]));assert.equal(result.ok,true,type+JSON.stringify(result));const html=render(type);assert.doesNotMatch(html,/Unsupported component:|Unable to display/,type);}});
+test('all63 audited types have validated, explicit render paths rather than unknown placeholders',()=>{assert.equal(COMPONENT_TYPES.length,63);assert.deepEqual([...COMPONENT_TYPES].sort(),Object.keys(fixtures).sort());for(const type of COMPONENT_TYPES){const result=normalizeDisplay(doc(type,fixtures[type]));assert.equal(result.ok,true,type+JSON.stringify(result));const html=render(type);assert.doesNotMatch(html,/Unsupported component:|Unable to display/,type);}});
 test('versioned contract bounds cycles, props, operations, prototype paths and unknown nodes',()=>{
  for(const input of [{...doc('Card'),schemaVersion:2},doc('Text',{content:()=>{}}),doc('ProgressBar',{value:'not numeric'}),doc('Text',{onClick:'delete'}),doc('Card',{},['root']),doc('Card',{},['missing']),JSON.parse('{"root":"x","elements":{},"__proto__":{}}'),'{"op":"add","path":"/elements/__proto__","value":{}}'])assert.equal(normalizeDisplay(input).ok,false);
  const unknown=normalizeDisplay(doc('NewComponent'));assert.equal(unknown.ok,true);assert.equal(unknown.warnings.length,1);assert.match(renderToStaticMarkup(React.createElement(DisplayDocumentView,{input:doc('NewComponent')})),/Unsupported component: NewComponent/);
@@ -28,4 +28,12 @@ test('finite but extreme chart data never produces NaN or Infinity geometry',()=
  for(const [type,p] of [['LineChart',{xKey:'x',yKey:'y',data:[{x:'a',y:1e308},{x:'b',y:-1e308}]}],['PieChart',{nameKey:'n',valueKey:'v',data:[{n:'a',v:1e308},{n:'b',v:1e308}]}],['StockCandlestickChart',{data:[{open:1e308,high:1e308,low:-1e308,close:0}]}],['PortfolioPerformanceChart',{data:[{date:'a',portfolioValue:1e-300},{date:'b',portfolioValue:1e308}]}]]){const html=render(type,p);assert.doesNotMatch(html,/(?:NaN|Infinity)/,type);assert.match(html,/supported numeric range/,type);}
  const html=render('AreaChart',{data:[{x:'a',y:2},{x:'b',y:3}],xKey:'x',yKey:'y',gradient:true});assert.match(html,/linearGradient/);
  assert.doesNotMatch(render('AssetAllocationPie',{holdings:[{symbol:'A',value:10,percentage:100}],showPercentages:false,interactive:false}),/>Table<|100%[)<]/);
+});
+
+test('GIF-01: GifCard draws only a checked GIPHY id through the host, always with its source line',()=>{
+ const seen=[];const host={renderGif:(id,title)=>{seen.push([id,title]);return React.createElement('img',{alt:title});}};
+ const html=renderToStaticMarkup(React.createElement(DisplayDocumentView,{input:doc('GifCard',{id:'abcDEF123',title:'Yay'}),host}));
+ assert.deepEqual(seen,[['abcDEF123','Yay']]);assert.match(html,/Powered by GIPHY/);
+ for(const id of ['../x','https://evil.example/a.gif','a b'])assert.doesNotMatch(renderToStaticMarkup(React.createElement(DisplayDocumentView,{input:doc('GifCard',{id,title:'T'}),host})),/<img/);
+ assert.doesNotMatch(render('GifCard'),/<img|https?:/);
 });

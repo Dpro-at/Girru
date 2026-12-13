@@ -43,7 +43,7 @@ test('generated mirror exactly matches canonical source and provenance',()=>{
 });
 test('all existing component fixtures retain their display schema and source/mirror trees',()=>{
  const fixtures=JSON.parse(fs.readFileSync(path.join(root,'packages/display-renderer/test/fixtures.json'),'utf8'));
- assert.equal(Object.keys(fixtures).length,62);
+ assert.equal(Object.keys(fixtures).length,63);
  for(const [type,props] of Object.entries(fixtures)){
   const input={schemaVersion:1,root:'r',elements:{r:{type,props,children:[]}}};
   const a=source.normalizeDisplay(input),b=mirror.normalizeDisplay(input);assert.equal(a.ok,true,type);assert.deepEqual(a,b);

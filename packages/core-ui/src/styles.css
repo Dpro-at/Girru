@@ -4944,3 +4944,8 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .choice-card .choice-hint { justify-content:flex-start; }
 /* CHAT-TIDY-01: the ring in Tasks › Running now has the step card's size. */
 .app-shell .task-running > .task-dot { flex:none; inline-size:14px; block-size:14px; border-radius:50%; }
+/* GIF-01: own GIPHY key row on the Saved keys page */
+.giphy-key{display:grid;gap:8px;padding:10px 0;border-top:1px solid var(--border)}
+.giphy-key-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.giphy-key-row .saved-key-name{display:grid;gap:2px}.giphy-key-row small{color:var(--text-3);font-size:11.5px}
+.giphy-key-edit{display:flex;gap:8px;align-items:center}.giphy-key-edit input{flex:1;min-inline-size:0}

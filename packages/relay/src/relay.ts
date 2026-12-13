@@ -123,7 +123,10 @@ const FRAME_OVERHEAD = 1024;
 const ENV_PATTERN = /^[A-Za-z0-9._-]+$/;
 const REF_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
-export function createRelay(options: RelayOptions = {}): Relay {
+/** Extra plain HTTP handlers (e.g. GIF-01 search). Each returns true when it answered. */
+export type RelayHttpHandler = (req: IncomingMessage, res: ServerResponse) => boolean;
+
+export function createRelay(options: RelayOptions = {}, http: RelayHttpHandler[] = []): Relay {
   const cfg: Required<RelayOptions> = { ...DEFAULTS, ...stripUndefined(options) };
   if (cfg.relayUrl && !RELAY_NAME_PATTERN.test(cfg.relayUrl)) throw new Error('relayUrl must look like wss://host/v1');
   let relayName = cfg.relayUrl;
@@ -133,6 +136,7 @@ export function createRelay(options: RelayOptions = {}): Relay {
   let heartbeat: NodeJS.Timeout | null = null;
 
   const server: Server = createServer((req: IncomingMessage, res: ServerResponse) => {
+    for (const handle of http) if (handle(req, res)) return;
     const ok = req.method === 'GET' && req.url === '/health';
     res.writeHead(ok ? 200 : 404, { 'content-type': 'text/plain', 'cache-control': 'no-store' });
     res.end(ok ? 'ok\n' : '');

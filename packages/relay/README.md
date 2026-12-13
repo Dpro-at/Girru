@@ -16,6 +16,8 @@ envelopes and stores nothing.** The full protocol and threat model are in
   envelope.
 - **Keeps:** only an in-memory list of live connections. When a device
   disconnects, its entry is gone. When the process stops, everything is gone.
+- **GIF search (optional):** the search word passes through to GIPHY and is
+  forgotten; only a per-address count for the hourly budget stays in memory.
 - **Never:** message content, files, private keys or session keys. No database,
   no files written, no message logs. Envelopes for a device that is offline are
   dropped and the sender is told; the computer keeps and resends.
@@ -46,8 +48,19 @@ Settings (environment variables):
 | `GIRRU_RELAY_MESSAGES_PER_SECOND` | `50` | Steady message rate per connection |
 | `GIRRU_RELAY_BYTES_PER_SECOND` | `4194304` | Steady byte rate per connection |
 | `GIRRU_RELAY_MAX_CONNECTIONS` | `10000` | Live connections in total |
+| `GIRRU_GIPHY_KEY` | (none) | Turns on the GIF search below. Never printed |
+| `GIRRU_GIF_PER_HOUR` | `60` | GIF searches per client address per hour |
+| `GIRRU_RELAY_TRUST_PROXY` | (off) | `1` = take the client address from `X-Forwarded-For`; set it only behind your own proxy |
 
 `GET /health` answers `ok`. Devices connect with WebSocket at `/v1`.
+
+### GIF search
+
+With `GIRRU_GIPHY_KEY` set, `GET /v1/gif/search?q=<word>` lets Girru apps find
+GIFs for agent replies without shipping a key. The relay adds its key, always
+asks GIPHY for rating `g`, and answers only `{ "data": [{ "id", "title", "rating" }] }`.
+The search word is not logged or stored, and each client address has an hourly
+budget. Without the key the path answers `404` and the apps reply without GIFs.
 
 ## Self-hosting
 

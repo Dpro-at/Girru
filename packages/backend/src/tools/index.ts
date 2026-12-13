@@ -51,6 +51,7 @@ import {
   webFetchTool,
   executeCodeTool,
 } from './core/index.js';
+import { gifSearchTool } from './core/gif-search.js'; // GIF-01
 
 import {
   memorySaveTool,
@@ -149,7 +150,7 @@ const CORE_TOOLS: Tool[] = [
   teamListTool, teamDelegateTool, teamResultsTool, quickHelperTool, quickHelperResultTool,
   ...teamAdminTools,...teamControlTools,meetingAttendanceTool,workspaceControlApplyTool,teamControlApplyTool,reportPublishTool,displayCatalogueTool,
   specialtyLibraryTool, specialtyApplyTool,
-  execTool, runCommandTool, runCommandOwnerTool, readTool, writeTool, editTool, webFetchTool, executeCodeTool, // CP15: commands in the chat's project folder
+  execTool, runCommandTool, runCommandOwnerTool, readTool, writeTool, editTool, webFetchTool, gifSearchTool, executeCodeTool, // CP15: commands in the chat's project folder
   memorySaveTool, memorySearchTool, memoryReflectTool, memoryStatsTool, memoryEditTool, memoryDeleteTool, memoryForgetTool, memoryGraphTool,
   memoryDoctorTool, memoryDoctorFixTool, memoryMoveTool,
   memoryScopesTool, memoryScopeApplyTool, memoryAccessApplyTool, memoryScopeForgetTool,

@@ -612,5 +612,9 @@
     "file": "music/intro.mp3",
     "title": "Intro",
     "artist": "Girru"
+  },
+  "GifCard": {
+    "id": "3o7abKhOpu0NwenH3O",
+    "title": "Celebrate"
   }
 }

@@ -51,6 +51,7 @@ export interface AgentToolGrants {
 
 /** Minimal safe set for new agents and for registries without an agent. */
 export const DEFAULT_AGENT_TOOLS: readonly string[] = [
+  'gif_search', // GIF-01: sends only a search word to Girru's relay (or the owner's own GIPHY key); playful personalities use it
   'read', // CODEX-READ-01: read-only, inside the agent's own folder or its chat's folders; secrets, keys and databases are always denied
   'memory_search',
   'vault', // VAULT-01: the tool alone opens nothing; each Vault item lists its agents (owner gate)

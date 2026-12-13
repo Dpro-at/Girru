@@ -8,6 +8,9 @@
  *   GIRRU_RELAY_PORT   port to bind (default 41540, 0 = any free port)
  *   GIRRU_RELAY_MAX_ENVELOPE_BYTES, GIRRU_RELAY_MESSAGES_PER_SECOND,
  *   GIRRU_RELAY_BYTES_PER_SECOND, GIRRU_RELAY_MAX_CONNECTIONS   optional limits
+ *   GIRRU_GIPHY_KEY    turns on GET /v1/gif/search (GIF-01); never printed
+ *   GIRRU_GIF_PER_HOUR searches per client address per hour (default 60)
+ *   GIRRU_RELAY_TRUST_PROXY=1  read the client address from X-Forwarded-For (only behind our proxy)
  *
  * The only output is one line when it starts listening and one when it stops.
  * Message contents, device ids and addresses are never printed.
@@ -15,6 +18,7 @@
 
 import { RELAY_NAME_PATTERN } from './encoding.js';
 import { createRelay } from './relay.js';
+import { createGifSearch } from './gif.js';
 
 function numberFromEnv(name: string): number | undefined {
   const raw = process.env[name];
@@ -33,6 +37,9 @@ if (relayUrl !== undefined && !RELAY_NAME_PATTERN.test(relayUrl)) {
   process.exit(2);
 }
 
+const giphyKey = process.env.GIRRU_GIPHY_KEY || '';
+const http = giphyKey ? [createGifSearch({ apiKey: giphyKey, perHour: numberFromEnv('GIRRU_GIF_PER_HOUR'), trustProxy: process.env.GIRRU_RELAY_TRUST_PROXY === '1' })] : [];
+
 const relay = createRelay({
   relayUrl,
   host: process.env.GIRRU_RELAY_HOST || undefined,
@@ -41,7 +48,7 @@ const relay = createRelay({
   messagesPerSecond: numberFromEnv('GIRRU_RELAY_MESSAGES_PER_SECOND'),
   bytesPerSecond: numberFromEnv('GIRRU_RELAY_BYTES_PER_SECOND'),
   maxConnections: numberFromEnv('GIRRU_RELAY_MAX_CONNECTIONS'),
-});
+}, http);
 
 relay.listen().then(
   ({ host, port }) => {

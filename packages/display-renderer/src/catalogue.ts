@@ -324,6 +324,10 @@ export const COMPONENT_PROPS = {
     "file": "string",
     "title": "string",
     "artist": "string"
+  },
+  "GifCard": {
+    "id": "string",
+    "title": "string"
   }
 } as const;
 export type ComponentType = keyof typeof COMPONENT_PROPS;

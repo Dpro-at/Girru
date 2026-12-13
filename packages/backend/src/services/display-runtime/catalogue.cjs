@@ -327,6 +327,10 @@ exports.COMPONENT_PROPS = {
         "file": "string",
         "title": "string",
         "artist": "string"
+    },
+    "GifCard": {
+        "id": "string",
+        "title": "string"
     }
 };
 exports.COMPONENT_TYPES = Object.freeze(Object.keys(exports.COMPONENT_PROPS));

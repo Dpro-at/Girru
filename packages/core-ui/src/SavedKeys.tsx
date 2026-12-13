@@ -6,6 +6,7 @@ import type { ChatSecret, CleanupReport } from './chat-secrets-contract.js';
 import { cleanupSecrets, deleteSecret, listSecrets, secretLabel } from './chat-secrets';
 import type { SessionClient } from './session';
 import { UiIcon } from './ui-icons';
+import { GiphyKeyRow } from './GiphyKeyRow';
 import { tr, trn } from './i18n';
 
 const when = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); };
@@ -42,6 +43,7 @@ export function SavedKeys({ client, owner, highlight, onClose, page = false }: {
             <span className="saved-key-when">{when(k.createdAt)}{k.lastUsed ? tr('settings.used', { when: String(when(k.lastUsed)) }) : ''}</span>
             <button type="button" className="tool" onClick={() => void remove(k)} aria-label={tr('settings.delete', { secretLabel: String(secretLabel(k.type)), id: String(k.id) })}><UiIcon name="trash" size={12}/></button>
           </li>)}</ul>}
+    {owner && page && <GiphyKeyRow client={client}/>}
     {owner && <div className="saved-keys-cleanup">
       {!scan ? <button type="button" className="link-button" disabled={busy} onClick={() => void check()}>{busy ? tr('settings.checking') : tr('settings.checkOlderChatsForSecrets')}</button>
         : scan.secrets === 0 ? <p className="chat-export-hint">{tr('settings.noSecretsFoundInYour')}</p>

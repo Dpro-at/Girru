@@ -398,5 +398,7 @@
   "audioHidden": "This file is hidden.",
   "audioCannotPlay": "This file cannot be played here.",
   "audioNoConnection": "No connection. Try again.",
-  "audioLoading": "Loading…"
+  "audioLoading": "Loading…",
+  "gifLoading": "Loading…",
+  "gifPlay": "Play GIF"
 }

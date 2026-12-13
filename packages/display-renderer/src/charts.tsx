@@ -85,7 +85,7 @@ export function PieChart({ props }: { props: Record<string, unknown> }) {
   </figure>;
 }
 
-function niceTicks(min: number, max: number): number[] {
+export function niceTicks(min: number, max: number): number[] {
   const span = max - min || 1; const raw = span / 4; const mag = 10 ** Math.floor(Math.log10(raw));
   const stepv = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => span / s <= 5) ?? mag * 10;
   const out: number[] = []; for (let v = Math.ceil(min / stepv) * stepv; v <= max + 1e-9 && out.length < 8; v += stepv) out.push(Math.round(v * 1e6) / 1e6);

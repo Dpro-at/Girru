@@ -123,15 +123,15 @@ export const CODE_FOLD_LINES = 14;
 /** A ```spec block drawn as a rich view; one that does not parse stays visible as code. */
 function SpecBlock({ text }: { text: string }) {
   // CHAT-TIDY-01: the chat lends the parts what only it can do, like playing an audio file from its folder.
-  const { renderAudio } = useContext(MarkdownActionsContext);
-  return parseSpec(text) ? <SpecView text={text} host={renderAudio ? { renderAudio } : undefined}/> : <CodeBlock lang="spec" text={text}/>;
+  const { renderAudio, renderGif } = useContext(MarkdownActionsContext);
+  return parseSpec(text) ? <SpecView text={text} host={renderAudio || renderGif ? { renderAudio, renderGif } : undefined}/> : <CodeBlock lang="spec" text={text}/>;
 }
 
 /**
  * CHAT-CONTENT-01: what a reply's code can do in this place (the chat gives it; elsewhere nothing extra shows):
  * open a named file beside the chat or in Code, and run a terminal command (the owner's own Terminal).
  */
-export type MarkdownActions = { openFile?: (path: string) => void; openInCode?: (path: string) => void; runCommand?: (command: string) => void; commandRun?: (command: string, start?: boolean) => CommandRun | null; folderName?: string; renderAudio?: (file: string, title: string) => ReactNode };
+export type MarkdownActions = { openFile?: (path: string) => void; openInCode?: (path: string) => void; runCommand?: (command: string) => void; commandRun?: (command: string, start?: boolean) => CommandRun | null; folderName?: string; renderAudio?: (file: string, title: string) => ReactNode; renderGif?: (id: string, title: string) => ReactNode };
 export const MarkdownActionsContext = createContext<MarkdownActions>({});
 const LANG_NAMES: Record<string, string> = { ts: 'TypeScript', tsx: 'TypeScript', typescript: 'TypeScript', js: 'JavaScript', jsx: 'JavaScript', mjs: 'JavaScript', cjs: 'JavaScript', javascript: 'JavaScript', py: 'Python', python: 'Python', rb: 'Ruby', go: 'Go', rs: 'Rust', rust: 'Rust', java: 'Java', php: 'PHP', css: 'CSS', scss: 'SCSS', html: 'HTML', json: 'JSON', yaml: 'YAML', yml: 'YAML', toml: 'TOML', sql: 'SQL', md: 'Markdown', markdown: 'Markdown', swift: 'Swift', kt: 'Kotlin', c: 'C', cpp: 'C++', cs: 'C#', xml: 'XML', diff: 'Diff' };
 export const langName = (lang: string) => LANG_NAMES[lang.toLowerCase()] ?? (lang || 'code');

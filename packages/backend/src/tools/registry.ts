@@ -64,7 +64,7 @@ export function injectedOrder(result: { content?: { type: string; text?: string 
 }
 
 /** Tools that only read, or keep text in Girru's own owner-reviewed stores, never ask because of the chat mode. */
-const MODE_FREE = new Set(['read', 'search', 'list', 'plan_steps', 'ask_choice', 'store_suggest', 'session_list', 'session_read', 'board_suggest_card', 'computer_offer', 'project_propose', 'rule_suggest', 'memory_save', 'memory_search', 'memory_recall', 'team_list', 'team_results', 'web_fetch', 'web_search']);
+const MODE_FREE = new Set(['read', 'search', 'list', 'plan_steps', 'ask_choice', 'store_suggest', 'session_list', 'session_read', 'board_suggest_card', 'computer_offer', 'project_propose', 'rule_suggest', 'memory_save', 'memory_search', 'memory_recall', 'team_list', 'team_results', 'web_fetch', 'web_search', 'gif_search']);
 /** Girru's own file tools (in the agent's workspace). An extension or MCP tool never counts as one. */
 const isFileEdit = (tool: { name: string; extensionId?: string; mcp?: unknown }) => !tool.extensionId && !tool.mcp && (tool.name === 'write' || tool.name === 'edit');
 /**
