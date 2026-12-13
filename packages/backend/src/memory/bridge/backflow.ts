@@ -28,7 +28,7 @@ import { chunkMarkdown } from '../import/pipeline.js';
 import { learn } from '../learning.js';
 import { storeP6Enabled } from '../../services/store-p6.js';
 import { projectDrawer, withoutFactMarks } from './brief.js';
-import { GIRRU_FILE_PREFIX, writtenByGirru } from './app-memory.js';
+import { GIRRU_FILE_PREFIX, readRegularFile, writtenByGirru } from './app-memory.js';
 import { claudeProjectDir, type BridgeClient } from './clients.js';
 import { outsideManaged, MAX_MANAGED_FILE_BYTES } from './managed-files.js';
 import { audit, markChunk, seenChunks } from './store.js';
@@ -57,7 +57,7 @@ export function backflowSources(folder: string, home = os.homedir()): BackflowSo
     ...mdIn(path.join(folder, '.agents', 'rules')).map((file) => ({ client: 'antigravity' as const, file, outsideOnly: false })),
     ...mdIn(path.join(folder, '.agent', 'rules')).map((file) => ({ client: 'antigravity' as const, file, outsideOnly: false })),
   ];
-  return list.filter((s) => { try { const st = fs.lstatSync(s.file); return st.isFile() && !st.isSymbolicLink() && st.size <= MAX_MANAGED_FILE_BYTES && !(path.basename(s.file).startsWith(GIRRU_FILE_PREFIX) && writtenByGirru(fs.readFileSync(s.file, 'utf8'))); } catch { return false; } });
+  return list.filter((s) => { try { const text = readRegularFile(s.file, MAX_MANAGED_FILE_BYTES); return text !== null && !(path.basename(s.file).startsWith(GIRRU_FILE_PREFIX) && writtenByGirru(text)); } catch { return false; } });
 }
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');

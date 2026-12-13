@@ -163,7 +163,7 @@ test('use over HTTPS: only the item host, the secret put in by Girru and hidden 
   assert.equal(seen.init.redirect, 'manual');
   assert.ok(!r.text.includes('sk-test-SECRET'), 'the answer never carries the secret');
   r = await U.useHttp('mind', { itemId: aiId, url: 'https://evil.example/steal' }, fake);
-  assert.equal(r.ok, false); assert.match(r.message, /api\.openai\.com/);
+  assert.equal(r.ok, false); assert.ok(r.message.includes('https://api.openai.com'), r.message);
   r = await U.useHttp('mind', { itemId: aiId, url: 'http://api.openai.com/v1' }, fake);
   assert.equal(r.ok, false);
   r = await U.useHttp('mind', { itemId: aiId, url: 'https://api.openai.com/v1', headers: { Authorization: 'x' } }, fake);

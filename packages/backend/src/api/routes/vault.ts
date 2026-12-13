@@ -142,13 +142,18 @@ export async function vaultRoutes(fastify: FastifyInstance) {
 
   // Coding apps on MCP act as the agent "mcp": the same gate as any agent.
   route('POST', '/api/vault/mcp', async (r) => {
-    const a = b(r); const op = a.operation;
-    if (op === 'status') { const s = S.vaultStatus(); return { exists: s.exists, unlocked: s.unlocked }; }
-    if (op === 'ask_unlock') { G.authorizeUse(S.MCP_AGENT, '', 'unlock'); return { asked: !S.isUnlocked() }; }
-    if (op === 'list') { if (!S.isUnlocked()) return { locked: true, items: [] }; return { items: G.itemsForAgent(S.MCP_AGENT, S.listItems()) }; }
-    if (op === 'use_http') return useHttp(S.MCP_AGENT, { itemId: a.itemId, url: a.url, method: a.method, headers: a.headers, body: a.body, purpose: a.purpose });
-    if (op === 'request_reveal') { const x = G.requestReveal(S.MCP_AGENT, a.itemId, a.purpose); return x.ok ? { ok: true, secret: x.secret } : x; }
-    throw new S.VaultError('bad_input', 'Unknown operation');
+    const a = b(r);
+    // A fixed table of operations; every one goes through the Vault's own gate (G.*) for the agent "mcp".
+    const ops: Record<string, () => unknown> = {
+      status: () => { const s = S.vaultStatus(); return { exists: s.exists, unlocked: s.unlocked }; },
+      ask_unlock: () => { G.authorizeUse(S.MCP_AGENT, '', 'unlock'); return { asked: !S.isUnlocked() }; },
+      list: () => S.isUnlocked() ? { items: G.itemsForAgent(S.MCP_AGENT, S.listItems()) } : { locked: true, items: [] },
+      use_http: () => useHttp(S.MCP_AGENT, { itemId: a.itemId, url: a.url, method: a.method, headers: a.headers, body: a.body, purpose: a.purpose }),
+      request_reveal: () => { const x = G.requestReveal(S.MCP_AGENT, a.itemId, a.purpose); return x.ok ? { ok: true, secret: x.secret } : x; },
+    };
+    const run = typeof a.operation === 'string' && Object.hasOwn(ops, a.operation) ? ops[a.operation] : undefined;
+    if (!run) throw new S.VaultError('bad_input', 'Unknown operation');
+    return run();
   });
 }
 

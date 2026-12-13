@@ -75,9 +75,8 @@ export function writePrivateFileAtomic(file: string, text: string): void {
 /** Overwrite a plain secrets file with zeros, then remove it. */
 export function shredFile(file: string): void {
   try {
-    const size = fs.statSync(file).size;
     const fd = fs.openSync(file, 'r+');
-    try { fs.writeSync(fd, Buffer.alloc(size)); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    try { fs.writeSync(fd, Buffer.alloc(fs.fstatSync(fd).size)); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
   } catch { /* gone already, or not writable: removed below */ }
   fs.rmSync(file, { force: true });
 }

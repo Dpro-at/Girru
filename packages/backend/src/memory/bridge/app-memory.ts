@@ -47,6 +47,18 @@ export const ORIGIN_LINE = 'origin: girru';
 export const GIRRU_FILE_PREFIX = 'girru_';
 const FRONT_RE = /^---\n([\s\S]*?)\n---\n/;
 
+/** Read a regular file through one descriptor (links refused, no check-then-read gap); null when it is not a plain file. */
+export function readRegularFile(file: string, maxBytes = Infinity): string | null {
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0));
+  try {
+    const st = fs.fstatSync(fd);
+    if (!st.isFile() || st.size > maxBytes) return null;
+    // Windows has no O_NOFOLLOW: refuse a link after the open (reads below use the descriptor only).
+    if (process.platform === 'win32' && fs.lstatSync(file).isSymbolicLink()) return null;
+    return fs.readFileSync(fd, 'utf8');
+  } finally { fs.closeSync(fd); }
+}
+
 /** True when this memory file text was written by Girru (the loop guard). */
 export function writtenByGirru(text: string): boolean {
   const m = FRONT_RE.exec(text.replace(/\r\n/g, '\n'));
@@ -121,8 +133,8 @@ export function writeClaudeMemories(folder: string, memories: readonly ApprovedM
       if (!n.startsWith(GIRRU_FILE_PREFIX) || !n.endsWith('.md') || keep.has(n)) continue;
       const abs = path.join(dir, n);
       try {
-        const st = fs.lstatSync(abs);
-        if (st.isFile() && writtenByGirru(fs.readFileSync(abs, 'utf8'))) { fs.rmSync(abs); out.removed++; }
+        const text = readRegularFile(abs);
+        if (text !== null && writtenByGirru(text)) { fs.rmSync(abs); out.removed++; }
       } catch { /* gone already */ }
     }
     const index = path.join(dir, 'MEMORY.md');

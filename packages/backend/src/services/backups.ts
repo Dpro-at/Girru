@@ -766,11 +766,26 @@ function candidateDirs(folder: string): string[] {
   }
   return out;
 }
+/** Where a backup may be brought from: the owner's home, external drives, the temp folder, and drives on Windows. */
+function pickRoots(): string[] {
+  const roots = [os.homedir(), os.tmpdir(), '/Volumes', '/media', '/mnt', '/run/media'];
+  if (process.platform === 'win32') for (let c = 65; c <= 90; c++) roots.push(`${String.fromCharCode(c)}:\\`);
+  return roots.map((r) => { try { return fs.realpathSync(r); } catch { return path.resolve(r); } });
+}
 function cleanFolder(folder: unknown): string {
   if (typeof folder !== 'string' || !folder || folder.length > 4096 || !path.isAbsolute(folder)) throw new BackupError(400, 'invalid_folder', 'Choose a folder');
-  const st = fs.lstatSync(folder, { throwIfNoEntry: false });
-  if (!st?.isDirectory()) throw new BackupError(404, 'folder_not_found', 'That folder was not found');
-  return path.resolve(folder);
+  let real: string;
+  try { real = fs.realpathSync(path.resolve(folder)); } catch { throw new BackupError(404, 'folder_not_found', 'That folder was not found'); }
+  // Only a folder inside one of the places above (the real path, after links are followed).
+  for (const r of pickRoots()) {
+    const base = r.endsWith(path.sep) ? r : r + path.sep;
+    if (real === r || real.startsWith(base)) {
+      const st = fs.lstatSync(real, { throwIfNoEntry: false });
+      if (!st?.isDirectory()) throw new BackupError(404, 'folder_not_found', 'That folder was not found');
+      return real;
+    }
+  }
+  throw new BackupError(400, 'invalid_folder', 'Choose a folder in your home folder or on a drive');
 }
 
 /** RC4: the Girru backups in a folder (newest first). Reads only each backup's list. */
@@ -807,9 +822,10 @@ export async function bringBackup(folder: unknown, id: unknown): Promise<BackupI
     fs.mkdirSync(tmp, { mode: 0o700 });
     for (const e of m.entries) {
       if (typeof e.path !== 'string' || typeof e.root !== 'string' || path.isAbsolute(e.path) || e.path.split(/[\\/]/).includes('..') || !/^[a-z]+$/.test(e.root)) throw new BackupError(409, 'not_usable', 'The backup list is not valid');
-      const from = path.join(src, e.root, e.path);
+      const from = path.resolve(src, e.root, e.path);
+      if (!from.startsWith(src + path.sep)) throw new BackupError(409, 'not_usable', 'A part of the backup is missing');
       const st = fs.lstatSync(from, { throwIfNoEntry: false });
-      if (!st?.isFile() || !inside(from, src)) throw new BackupError(409, 'not_usable', 'A part of the backup is missing');
+      if (!st?.isFile()) throw new BackupError(409, 'not_usable', 'A part of the backup is missing');
       const to = path.join(tmp, e.root, e.path);
       fs.mkdirSync(path.dirname(to), { recursive: true, mode: 0o700 });
       fs.copyFileSync(from, to);

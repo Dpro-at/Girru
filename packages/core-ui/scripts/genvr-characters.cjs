@@ -28,6 +28,7 @@ const MAX_MODEL = 64 * 1024 * 1024;
 const MAX_META = 200000;
 const MAX_FOLDERS = 2000;
 const MAX_FACE = 200 * 1024;
+const MAX_COVER = MAX_META;
 const MAX_FACES = 120;
 const MAX_RECIPE = 64 * 1024;
 const MAX_RECIPES = 200;
@@ -53,13 +54,31 @@ function glbHasSkin(data) {
 }
 
 const isDir = p => { try { const st = fs.lstatSync(p); return st.isDirectory() && !st.isSymbolicLink(); } catch { return false; } };
+/** Reads a regular file of at most `max` bytes through one descriptor (no symlink, no check-then-read gap). */
 async function readSmall(file, max) {
-  const st = await fsp.lstat(file).catch(() => null);
-  if (!st || !st.isFile() || st.size > max) return null;
-  return fsp.readFile(file);
+  const fh = await fsp.open(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0)).catch(() => null);
+  if (!fh) return null;
+  try {
+    const st = await fh.stat();
+    if (!st.isFile() || st.size > max) return null;
+    const data = await fh.readFile();
+    return data.length > max ? null : data;
+  } catch { return null; } finally { await fh.close().catch(() => {}); }
 }
 const textOf = v => typeof v === 'string' ? v : v && typeof v === 'object' && typeof v.en === 'string' ? v.en : '';
 const fail = (status, message) => Object.assign(Error(message), { status });
+/** The model bytes must hash to the SHA-256 named in the character id. */
+const hashMatches = (id, data) => { const m = CHARACTER_ID.exec(id); return !!m && Buffer.isBuffer(data) && crypto.createHash('sha256').update(data).digest('hex') === m[1]; };
+/** GenVR's metadata as stored JSON, or null when it is too large to be read back. */
+const metaText = metadata => { const text = JSON.stringify(metadata); return Buffer.byteLength(text) <= MAX_META ? text : null; };
+/** A portrait from a data URL: a RIFF/WEBP image within the size limit, else null (no cover is saved). */
+function coverOf(thumbnail) {
+  const m = typeof thumbnail === 'string' && thumbnail.length <= MAX_META ? /^data:image\/webp;base64,([A-Za-z0-9+/=]+)$/.exec(thumbnail) : null;
+  if (!m) return null;
+  const data = Buffer.from(m[1], 'base64');
+  if (data.length < 4 || data.length > MAX_COVER || data.toString('latin1', 0, 4) !== 'RIFF') return null;
+  return data.length < 12 || data.toString('latin1', 8, 12) === 'WEBP' ? data : null;
+}
 
 function createCharacterLibrary({ root }) {
   const forgottenRoot = path.join(path.dirname(root), 'forgotten');
@@ -108,12 +127,14 @@ function createCharacterLibrary({ root }) {
 
   /** Saves a character GenVR converted; false when the same character is already there. */
   async function put(metadata, data) {
-    if (!CHARACTER_ID.test(metadata?.id) || metadata.kind !== 'character' || data.length > MAX_MODEL) throw fail(400, 'Invalid character.');
+    if (!CHARACTER_ID.test(metadata?.id) || metadata.kind !== 'character' || !Buffer.isBuffer(data) || data.length > MAX_MODEL) throw fail(400, 'Invalid character.');
     if (await has(metadata.id)) return false;
     if (metadata.avatar !== undefined) return putLinked(metadata, data);
+    if (!hashMatches(metadata.id, data) || metaText(metadata) === null) throw fail(400, 'Invalid character.');
     const folder = ownFolder(metadata.id), dest = path.join(root, folder);
     await fsp.mkdir(root, { recursive: true, mode: 0o700 });
     if (fs.existsSync(dest)) throw fail(409, 'Another avatar already uses this name.');
+    const metaJson = metaText(metadata), cover = coverOf(metadata.thumbnail);
     const temp = path.join(root, `.${folder}-${crypto.randomUUID()}`);
     await fsp.mkdir(temp, { mode: 0o700 });
     try {
@@ -123,9 +144,8 @@ function createCharacterLibrary({ root }) {
         updated: new Date().toISOString().slice(0, 10), framing: 'full-body', format: 'GLB', moves, from: 'genvr',
       };
       await fsp.writeFile(path.join(temp, 'model.glb'), data, { flag: 'wx', mode: 0o600 });
-      await fsp.writeFile(path.join(temp, 'genvr.json'), JSON.stringify(metadata), { flag: 'wx', mode: 0o600 });
-      const cover = /^data:image\/webp;base64,([A-Za-z0-9+/=]+)$/.exec(metadata.thumbnail ?? '');
-      if (cover) await fsp.writeFile(path.join(temp, 'cover.webp'), Buffer.from(cover[1], 'base64'), { flag: 'wx', mode: 0o600 });
+      await fsp.writeFile(path.join(temp, 'genvr.json'), metaJson, { flag: 'wx', mode: 0o600 });
+      if (cover) await fsp.writeFile(path.join(temp, 'cover.webp'), cover, { flag: 'wx', mode: 0o600 });
       await fsp.writeFile(path.join(temp, 'avatar.json'), JSON.stringify(avatar, null, 1), { flag: 'wx', mode: 0o600 });
       await fsp.rename(temp, dest);
     } catch (e) { await fsp.rm(temp, { recursive: true, force: true }).catch(() => {}); throw e; }
@@ -138,11 +158,12 @@ function createCharacterLibrary({ root }) {
     const m = FOLDER.test(folder) && isDir(dir) ? await manifest(dir) : null;
     if (!m || m.own !== true || m.id !== folder || m.type !== '3d') throw fail(404, 'That avatar is not in the library.');
     if (fs.existsSync(path.join(dir, 'genvr.json'))) throw fail(409, 'This avatar already has a GenVR copy.');
-    const stamp = crypto.randomUUID();
+    if (!hashMatches(metadata.id, data) || metaText(metadata) === null) throw fail(400, 'Invalid character.');
+    const metaJson = metaText(metadata), stamp = crypto.randomUUID();
     const glbTemp = path.join(dir, `.genvr.glb.${stamp}`), metaTemp = path.join(dir, `.genvr.json.${stamp}`);
     try {
       await fsp.writeFile(glbTemp, data, { flag: 'wx', mode: 0o600 });
-      await fsp.writeFile(metaTemp, JSON.stringify(metadata), { flag: 'wx', mode: 0o600 });
+      await fsp.writeFile(metaTemp, metaJson, { flag: 'wx', mode: 0o600 });
       await fsp.rename(glbTemp, path.join(dir, 'genvr.glb'));
       await fsp.rename(metaTemp, path.join(dir, 'genvr.json'));
     } catch (e) { await fsp.rm(glbTemp, { force: true }).catch(() => {}); await fsp.rm(metaTemp, { force: true }).catch(() => {}); throw e; }

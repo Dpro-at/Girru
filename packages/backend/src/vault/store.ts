@@ -352,12 +352,14 @@ export function turnOffQuickUnlock(): void {
 export function setLockSettings(s: { lockMinutes?: unknown; lockOnSleep?: unknown }): void {
   need(); const v = readVault()!;
   if (s.lockMinutes !== undefined) {
-    if (!LOCK_CHOICES.includes(s.lockMinutes as never)) throw new VaultError('bad_input', 'Pick 1, 5, 15 or 60 minutes, or when Girru closes');
-    v.settings.lockMinutes = s.lockMinutes as number;
+    // The stored values are our own constants, never the request's.
+    const minutes = LOCK_CHOICES.find((m) => m === s.lockMinutes);
+    if (minutes === undefined) throw new VaultError('bad_input', 'Pick 1, 5, 15 or 60 minutes, or when Girru closes');
+    v.settings.lockMinutes = minutes;
   }
   if (s.lockOnSleep !== undefined) {
     if (typeof s.lockOnSleep !== 'boolean') throw new VaultError('bad_input', 'lockOnSleep is true or false');
-    v.settings.lockOnSleep = s.lockOnSleep;
+    v.settings.lockOnSleep = s.lockOnSleep === true;
   }
   writeVault(v); touch();
 }
@@ -545,8 +547,12 @@ export const vaultIdNow = () => need().vaultId;
 // ------------------------------------------------------------------------- use log
 export interface UseEntry { at: string; itemId: string; agentId: string; action: string; how: 'auto' | 'once' | 'always' | 'denied' | 'owner' | 'see' | 'refused' | 'waiting' }
 export function logUse(e: Omit<UseEntry, 'at'>): void {
+  // Every caller logs an item that exists: the id written is the Vault's own key for it, never the caller's text.
+  let items: Record<string, StoredItem> = {}; try { items = readVault()?.items ?? {}; } catch { /* damaged: nothing to log against */ }
+  const itemId = Object.keys(items).find((k) => k === e.itemId);
+  if (!itemId) return;
   fs.mkdirSync(dir(), { recursive: true, mode: 0o700 });
-  fs.appendFileSync(usesFile(), JSON.stringify({ at: new Date(clock()).toISOString(), ...e, action: clean(e.action, 120) }) + '\n', { mode: 0o600 });
+  fs.appendFileSync(usesFile(), JSON.stringify({ at: new Date(clock()).toISOString(), ...e, itemId, action: clean(e.action, 120) }) + '\n', { mode: 0o600 });
 }
 export function readUses(itemId?: string, limit = 200): UseEntry[] {
   let lines: string[] = [];

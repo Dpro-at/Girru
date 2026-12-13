@@ -20,7 +20,7 @@
  * The passphrase is typed at the prompt (not shown, never an argument or an
  * environment variable). Nothing is sent anywhere; CI never signs.
  */
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -74,16 +74,28 @@ export function buildSignedStatement(privateKey: Parameters<typeof signComposite
   return `${JSON.stringify({ ...statement, sig: signComposite(privateKey, U.LABEL, U.statementText(statement)) }, null, 2)}\n`;
 }
 
+function createOnly(file: string): number {
+  try { return openSync(file, 'wx', 0o600); } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'EEXIST') throw new Error(`${file} already exists; choose a new key id`);
+    throw e;
+  }
+}
+
 async function keygen(keyId: string) {
   if (!/^update-[a-z0-9-]{2,33}$/.test(keyId)) throw new Error('the update key id must start with "update-" (the Store key is a different key)');
   const file = join(KEY_DIR, `${keyId}.key`);
-  if (existsSync(file)) throw new Error(`${file} already exists; choose a new key id`);
-  const pass = await askHidden('New passphrase (12+ characters): ');
-  if ((await askHidden('Repeat passphrase: ')) !== pass) throw new Error('the passphrases differ');
-  const { fileText, publicKey } = await createSigningKeyFile(keyId, pass);
-  if (STORE_INDEX_KEYS.some((k) => k.publicKey === publicKey)) throw new Error('this is the Store key; make a new one');
   mkdirSync(KEY_DIR, { recursive: true, mode: 0o700 }); chmodSync(KEY_DIR, 0o700);
-  writeFileSync(file, fileText, { mode: 0o600, flag: 'wx' });
+  // Claim the name first (create-only), so no check-then-write gap exists; an unfinished key file is removed.
+  const fd = createOnly(file);
+  let publicKey: string;
+  try {
+    const pass = await askHidden('New passphrase (12+ characters): ');
+    if ((await askHidden('Repeat passphrase: ')) !== pass) throw new Error('the passphrases differ');
+    const made = await createSigningKeyFile(keyId, pass);
+    if (STORE_INDEX_KEYS.some((k) => k.publicKey === made.publicKey)) throw new Error('this is the Store key; make a new one');
+    writeFileSync(fd, made.fileText); publicKey = made.publicKey;
+  } catch (e) { closeSync(fd); rmSync(file, { force: true }); throw e; }
+  closeSync(fd);
   console.log(`Private key saved (encrypted): ${file}\nKeep a copy on an offline backup. Never commit or upload it, and never put it in GitHub secrets.\n\nPublic line for packages/desktop/src/update-signature.cjs (UPDATE_KEYS):\n{ keyId: '${keyId}', publicKey: '${publicKey}' }`);
 }
 

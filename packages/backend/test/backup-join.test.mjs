@@ -145,7 +145,7 @@ test('after a join the restored account link takes this computer back; another a
   assert.equal(row.approved_token_version, db.prepare(`SELECT token_version FROM users WHERE id='s-owner'`).get().token_version);
   const pins = db.prepare(`SELECT device_id FROM dpro_trusted_devices WHERE user_id='s-owner' AND account_id='acc-1' AND revoked=0 ORDER BY device_id`).all().map((x) => x.device_id);
   assert.deepEqual(pins, ['first-dev'], 'it trusts the computer it came from, and is no peer of itself');
-  assert.equal(existsSync(linkFile), false, 'runs once');
+  assert.throws(() => readFileSync(linkFile), { code: 'ENOENT' }, 'runs once');
   writeFileSync(linkFile, JSON.stringify(link('acc-2')), { mode: 0o600 });
   assert.equal(await P.adoptJoinedPrincipal(), 'dropped');
   assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM dpro_local_principals WHERE user_id='s-owner'`).get().n, 0, 'another account: linked again, never bound');

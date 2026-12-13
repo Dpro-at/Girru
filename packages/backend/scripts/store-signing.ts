@@ -16,7 +16,7 @@
  * The passphrase is typed at the prompt (not shown, never an argument or an
  * environment variable). Nothing is sent anywhere.
  */
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createSigningKeyFile, openSigningKeyFile } from '../src/security/qsl/signing-key-file.js';
@@ -44,16 +44,28 @@ function askHidden(question: string): Promise<string> {
   });
 }
 
-const readOptional = (p: string) => (existsSync(p) ? readFileSync(p, 'utf8') : null);
+const readOptional = (p: string) => { try { return readFileSync(p, 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; } };
+
+function createOnly(file: string): number {
+  try { return openSync(file, 'wx', 0o600); } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'EEXIST') throw new Error(`${file} already exists; choose a new key id`);
+    throw e;
+  }
+}
 
 async function keygen(keyId: string) {
   const file = join(KEY_DIR, `${keyId}.key`);
-  if (existsSync(file)) throw new Error(`${file} already exists; choose a new key id`);
-  const pass = await askHidden('New passphrase (12+ characters): ');
-  if ((await askHidden('Repeat passphrase: ')) !== pass) throw new Error('the passphrases differ');
-  const { fileText, publicKey } = await createSigningKeyFile(keyId, pass);
   mkdirSync(KEY_DIR, { recursive: true, mode: 0o700 }); chmodSync(KEY_DIR, 0o700);
-  writeFileSync(file, fileText, { mode: 0o600, flag: 'wx' });
+  // Claim the name first (create-only), so no check-then-write gap exists; an unfinished key file is removed.
+  const fd = createOnly(file);
+  let publicKey: string;
+  try {
+    const pass = await askHidden('New passphrase (12+ characters): ');
+    if ((await askHidden('Repeat passphrase: ')) !== pass) throw new Error('the passphrases differ');
+    const made = await createSigningKeyFile(keyId, pass);
+    writeFileSync(fd, made.fileText); publicKey = made.publicKey;
+  } catch (e) { closeSync(fd); rmSync(file, { force: true }); throw e; }
+  closeSync(fd);
   console.log(`Private key saved (encrypted): ${file}\nKeep a copy on an offline backup. Never commit or upload it.\n\nPublic key for trust-roots.ts:\n{ keyId: '${keyId}', publicKey: '${publicKey}' }`);
 }
 

@@ -359,8 +359,10 @@ export async function renameLibraryAvatar(id: unknown, name: unknown): Promise<L
 
 export async function forgetLibraryAvatar(id: unknown): Promise<{ forgotten: string }> {
   const { dir } = await ownEntry(id);
-  await fs.mkdir(forgottenRoot(), { recursive: true });
-  await fs.rename(dir, path.join(forgottenRoot(), `${id}-${Date.now()}`));
+  const root = path.resolve(forgottenRoot()), dest = path.resolve(root, `${path.basename(dir)}-${Date.now()}`);
+  if (!dest.startsWith(root + path.sep) || path.dirname(dest) !== root) throw new AvatarError(400, 'invalid_avatar');
+  await fs.mkdir(root, { recursive: true });
+  await fs.rename(dir, dest);
   return { forgotten: id as string };
 }
 
@@ -369,7 +371,7 @@ export async function restoreLibraryAvatar(id: unknown): Promise<LibraryAvatar> 
   if (typeof id !== 'string' || !OWN_ID.test(id)) throw new AvatarError(400, 'invalid_avatar');
   const root = forgottenRoot();
   if (!await realDir(root)) throw new AvatarError(404, 'no_avatar');
-  const kept = (await fs.readdir(root)).filter(n => new RegExp(`^${id}-\\d{13}$`).test(n)).sort().pop();
+  const kept = (await fs.readdir(root)).filter(n => n.startsWith(`${id}-`) && /^\d{13}$/.test(n.slice(id.length + 1))).sort().pop();
   if (!kept || !await realDir(path.join(root, kept))) throw new AvatarError(404, 'no_avatar');
   const dest = inLibrary(id);
   if (await fs.lstat(dest).catch(() => null)) throw new AvatarError(409, 'avatar_taken');

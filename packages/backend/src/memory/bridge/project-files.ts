@@ -450,10 +450,16 @@ async function appsWhere(ownerId: string, p: Project, w: MemoryWhere): Promise<A
   else if (!w.inBrief) out.push({ app: 'claude-code', name: claudeName, state: 'private', path: 'MEMORY.md' });
   else if (!root || !p.folder) out.push({ app: 'claude-code', name: claudeName, state: 'failed', path: 'MEMORY.md', reason: 'folder_not_found' });
   else {
-    const dir = path.join(claudeProjectDir(p.folder, bridgeHome()), 'memory');
+    // Claude Code's memory file always lies under <home>/.claude/projects; anything else is not looked at.
+    const base = path.resolve(bridgeHome(), '.claude', 'projects');
     const file = claudeMemoryFileName(w.id);
-    const there = fs.existsSync(path.join(dir, file));
-    out.push({ app: 'claude-code', name: claudeName, state: there ? 'written' : 'waiting', path: `memory/${file}`, ...(there ? { absolute: path.join(dir, file) } : {}) });
+    const full = path.resolve(claudeProjectDir(p.folder, bridgeHome()), 'memory', file);
+    const rel = path.relative(base, full);
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) out.push({ app: 'claude-code', name: claudeName, state: 'failed', path: 'MEMORY.md', reason: 'folder_not_found' });
+    else {
+      const there = fs.existsSync(full);
+      out.push({ app: 'claude-code', name: claudeName, state: there ? 'written' : 'waiting', path: `memory/${file}`, ...(there ? { absolute: full } : {}) });
+    }
   }
   out.push(one('codex', names.codex ?? 'Codex', 'AGENTS.md', 'AGENTS.md'));
   // While Codex is on, GEMINI.md imports AGENTS.md (managed-files.ts blockFor): Antigravity reads the memory there.
