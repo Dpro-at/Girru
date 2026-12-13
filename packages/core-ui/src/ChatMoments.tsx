@@ -602,6 +602,12 @@ export function notifyDone(title: string, body: string) {
 
 /** CHAT-LIVE-01 (LW2) + CHAT-CONTENT-01: the agent's question: numbered answers (its pick first, marked Recommended, a reason under each),
  * "Something else…", 1–5 to answer, Esc to skip; several can be picked when the agent allows it. After an answer it is one line. */
+/** True when the text's first strong letter reads right to left (Arabic, Hebrew, Persian…). */
+export function rtlText(text: string): boolean {
+  const m = /[A-Za-z\u00C0-\u024F\u0370-\u03FF\u0400-\u04FF]|[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.exec(text);
+  return !!m && /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(m[0]);
+}
+
 export function ChoiceCard({ choice, open, answered }: { choice: ChoiceAsk; open: boolean; answered?: string }) {
   const { onAnswer, onDraft } = useContext(MomentsContext);
   const [picked, setPicked] = useState<string[]>([]);
@@ -617,7 +623,8 @@ export function ChoiceCard({ choice, open, answered }: { choice: ChoiceAsk; open
   const pick = (i: number) => { const o = choice.options[i]; if (choice.multiple) setPicked(v => v.includes(o) ? v.filter(x => x !== o) : [...v, o]); else send(o); };
   if (done || !open || skipped) return <p className="moment-line choice-done"><UiIcon name={done ? 'check' : 'info'} size={12}/>{done ? <>{trn('chat-moments.youChose', { b: <b dir="auto">{done}</b> })}</> : skipped ? <span>{trn('chat-moments.skipped', { span: <span dir="auto">{choice.question}</span> })}</span> : <span dir="auto">{choice.question}</span>}
     {(done || skipped) && open && onDraft && <button type="button" className="link-button" onClick={() => { setSkipped(false); onDraft(`About "${choice.question}": `); }}>{done ? tr('chat-moments.change') : tr('chat-moments.answer')}</button>}</p>;
-  return <section ref={card} className="moment-card choice-card" aria-label={tr('chat-moments.aChoiceForYou')} tabIndex={-1}
+  // CHAT-TIDY-01: the card follows the question's reading direction (Arabic from the right), hint line included.
+  return <section ref={card} className="moment-card choice-card" dir={rtlText(choice.question) ? 'rtl' : undefined} aria-label={tr('chat-moments.aChoiceForYou')} tabIndex={-1}
     onKeyDown={e => {
       if (e.target instanceof HTMLInputElement) { if (e.key === 'Escape') { e.preventDefault(); setOwn(null); } return; }
       const n = Number(e.key);
@@ -633,7 +640,7 @@ export function ChoiceCard({ choice, open, answered }: { choice: ChoiceAsk; open
             {choice.reasons?.[i] && <span className="choice-reason" dir="auto">{choice.reasons[i]}</span>}</span>
         </button>; })}
       {own === null
-        ? <button type="button" className="choice-option choice-else" onClick={() => setOwn('')}><span className="choice-num" aria-hidden="true"><UiIcon name="pencil" size={11}/></span>{tr('chat-moments.somethingElse')}</button>
+        ? <button type="button" className="choice-option choice-else" onClick={() => setOwn('')}><span className="choice-num" aria-hidden="true"><UiIcon name="pencil" size={11}/></span><span dir="auto">{tr('chat-moments.somethingElse')}</span></button>
         : <form className="choice-own" onSubmit={e => { e.preventDefault(); send(own); }}><UiIcon name="pencil" size={12}/><input autoFocus value={own} onChange={e => setOwn(e.target.value)} placeholder={tr('chat-moments.sayItYourWayThen')} aria-label={tr('chat-moments.yourOwnAnswer')} dir="auto"/></form>}
     </div>
     {choice.multiple && <span className="moment-actions"><button type="button" className="moment-main" disabled={!picked.length || !onAnswer} onClick={() => send(picked.join(', '))}>{tr('chat-moments.continueWith')} {picked.length || 'none'}</button></span>}

@@ -4926,3 +4926,19 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .app-shell .step-card-ask:empty { display:none; }
 .app-shell .step-card-ask > * { margin:0; box-shadow:none; background:transparent; border:0; padding-inline:0; }
 .app-shell .step-card-list li { flex-wrap:wrap; }
+
+/* CHAT-TIDY-01 (Mohamed 2026-12-13): the question card tidied — light rows without frames, no colour, everything starts
+   on the reading side; the picked or recommended row is only a lighter grey. */
+.choice-card .choice-options { gap:2px; }
+.choice-card .choice-option { justify-content:flex-start; align-items:center; gap:10px; padding:7px 10px; border:0; border-radius:8px; background:transparent; }
+.choice-card .choice-option:hover, .choice-card .choice-option:focus-visible { background:var(--row-hover); }
+.choice-card .choice-option[data-recommended] { border:0; background:transparent; }
+.choice-card .choice-option[aria-pressed="true"] { background:color-mix(in srgb,var(--text) 10%,transparent); }
+.choice-card .choice-num, .choice-card .choice-option[data-recommended] .choice-num { inline-size:20px; block-size:20px; border-radius:5px; font-size:11.5px; font-weight:600; background:color-mix(in srgb,var(--text) 8%,transparent); color:var(--text-2, var(--text)); }
+.choice-card .choice-label { font-weight:500; }
+.choice-card .choice-rec { color:var(--text-3); font-weight:400; }
+.choice-card .choice-rec::before { content:"· "; }
+.choice-card .choice-else { border:0; color:var(--text-3); }
+.choice-card .choice-else .choice-num { border:0; background:transparent; }
+.choice-card .choice-own { box-shadow:none; background:color-mix(in srgb,var(--text) 5%,transparent); }
+.choice-card .choice-hint { justify-content:flex-start; }

@@ -1099,7 +1099,9 @@ function AssistantTurn({ turn, last, onRetry, writer, writerDepartment, writerRo
   const taskView = taskFor?.(turn.key);
   const offer = turnOffer(turn.parts);
   const projectAsk = turnProjectAsk(turn.parts);
-  const parts = plan || suggestions.length || choice || sessions.length || offer || projectAsk ? withoutPlan(turn.parts) : turn.parts;
+  const allParts = plan || suggestions.length || choice || sessions.length || offer || projectAsk ? withoutPlan(turn.parts) : turn.parts;
+  // CHAT-TIDY-01: the question card says it waits; the backend's stand-in line "Waiting for your choice." is not shown too.
+  const parts = choice ? allParts.filter(p => !(p.kind === 'text' && p.text.trim() === 'Waiting for your choice.')) : allParts;
   // CHAT-LIVE-01 (LW1): while it runs, the steps so far come from the live preview (the checked parts replace them at the end).
   const liveSteps = live && parts.length === 0 ? liveCalls(turn.previewSteps) : [];
   const phase = livePhase(turn);
