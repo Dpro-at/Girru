@@ -116,7 +116,7 @@ function StoreRow({ client, owner, found, item, onOpen }: { client: SessionClien
 }
 
 /** The card under the agent's reply: up to three Store items, each installable here. */
-export function ChatStoreCard({ client, items, owner, onOpen }: { client: SessionClient; items: readonly StoreSuggestion[]; owner: boolean; onOpen?: (id: string) => void }) {
+export function ChatStoreCard({ client, items, owner, onOpen, onShowAll }: { client: SessionClient; items: readonly StoreSuggestion[]; owner: boolean; onOpen?: (id: string) => void; onShowAll?: () => void }) {
   const [data, setData] = useState<StoreData | null>(null);
   useEffect(() => { let live = true; void readStore(client).then(d => { if (live) setData(d); }); return () => { live = false; }; }, [client]);
   if (!items.length) return null;
@@ -125,5 +125,6 @@ export function ChatStoreCard({ client, items, owner, onOpen }: { client: Sessio
     <ul className="chat-store-list">
       {items.map(x => <StoreRow key={x.id} client={client} owner={owner} found={x} item={data?.items.find(i => i.id === x.id)} onOpen={onOpen}/>)}
     </ul>
+    {owner && onShowAll && <button type="button" className="chat-store-all" onClick={onShowAll}>{tr('chat-moments.storeShowAll')}</button>}
   </section>;
 }

@@ -4,7 +4,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const React = require('../node_modules/react');
 const { renderToStaticMarkup } = require('../node_modules/react-dom/server');
-const { turnStoreCards } = require('../src/turns.ts');
+const { turnStoreCards, turnStoreQuery } = require('../src/turns.ts');
 const { StoreCards, MomentsContext } = require('../src/ChatMoments.tsx');
 
 const output = 'The owner now sees these cards in the chat:\n- [store:browser] Browser · app · installed — Open and check web pages\n- [store:pdf] PDF · skill · available — Read and fill PDF files\nStop here.';
@@ -50,4 +50,15 @@ test('two searches in one reply: the card shows the newest one that found someth
     call('c', 'Nothing in the Girru Store matches "fax".'),
   ] }]);
   assert.deepEqual(cards.map(c => c.id), ['store:security']);
+});
+
+test('Show all in the Store: the owner gets it with the words of the search that found the items', () => {
+  const call = (id, input, output) => ({ id, name: 'store_suggest', input, output, running: false });
+  const p = [{ kind: 'tools', step: 1, calls: [call('a', '{"need":"watch my sites","query":"security"}', '- [store:security] Security · app · available — Watch'), call('b', '{"need":"fax"}', 'Nothing in the Girru Store matches.')] }];
+  assert.equal(turnStoreQuery(p), 'security');
+  const items = turnStoreCards(p); let asked = '';
+  const render = value => renderToStaticMarkup(React.createElement(MomentsContext.Provider, { value }, React.createElement(StoreCards, { items, query: turnStoreQuery(p) })));
+  assert.match(render({ onOpenStoreItem: () => {}, storeClient: client, onSearchStore: q => { asked = q; } }), /Show all in the Store/);
+  assert.doesNotMatch(render({ storeClient: client, onSearchStore: () => {} }), /Show all in the Store/);
+  assert.equal(asked, '');
 });

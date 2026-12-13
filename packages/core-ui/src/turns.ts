@@ -410,6 +410,20 @@ export function turnStoreCards(parts: readonly Part[]): StoreSuggestion[] {
   return out;
 }
 
+/** CHAT-STORE-01: what the agent searched the Store for in its newest search that found something ("Show all in the Store"). */
+export function turnStoreQuery(parts: readonly Part[]): string {
+  let q = '';
+  for (const p of parts) if (p.kind === 'tools') for (const c of p.calls) {
+    if (c.name !== STORE_SUGGEST_TOOL || c.isError || !c.output || !c.output.split('\n').some(l => STORE_LINE.test(l.trim()))) continue;
+    try {
+      const input = JSON.parse(c.input || '{}') as { query?: unknown; need?: unknown };
+      const v = typeof input.query === 'string' && input.query.trim() ? input.query : input.need;
+      if (typeof v === 'string' && v.trim()) q = v.trim().slice(0, 80);
+    } catch { /* keep the one before */ }
+  }
+  return q;
+}
+
 /** CHAT-LIVE-01 (LW2): the agent's question with buttons. */
 export const CHOICE_TOOL = 'ask_choice';
 export type ChoiceAsk = Readonly<{ question: string; options: readonly string[]; reasons?: readonly string[]; multiple: boolean; suggested?: number }>;

@@ -115,7 +115,7 @@ function Chips({item}:{item:StoreItem}){
  * its page (SA2); Get opens a short sheet (SA3); updates that need the owner
  * are a toolbar icon with a badge.
  */
-export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPermissions,onAccounts,footerItem,canCode=true,canBrowser=false,codeMissing=false,onOpenAgent,onOpenAgents,onOpenCard}:{client:SessionClient;codeMissing?:boolean;active:boolean;sidebarSlot?:HTMLElement|null;onOpenApp:(id:IncludedApp)=>void;onOpenAgent?:(id:string)=>void;onOpenAgents?:()=>void;onOpenCard?:(boardId:string,cardId:string)=>void;request?:{updates:boolean;n:number;local?:'claude-code'|'codex';mine?:boolean;item?:string};onPermissions:()=>void;onAccounts:()=>void;footerItem?:(id:string)=>MenuItem|null;canCode?:boolean;canBrowser?:boolean}){
+export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPermissions,onAccounts,footerItem,canCode=true,canBrowser=false,codeMissing=false,onOpenAgent,onOpenAgents,onOpenCard}:{client:SessionClient;codeMissing?:boolean;active:boolean;sidebarSlot?:HTMLElement|null;onOpenApp:(id:IncludedApp)=>void;onOpenAgent?:(id:string)=>void;onOpenAgents?:()=>void;onOpenCard?:(boardId:string,cardId:string)=>void;request?:{updates:boolean;n:number;local?:'claude-code'|'codex';mine?:boolean;item?:string;search?:string};onPermissions:()=>void;onAccounts:()=>void;footerItem?:(id:string)=>MenuItem|null;canCode?:boolean;canBrowser?:boolean}){
  const owner=client.getSnapshot().user?.role==='owner',store=useStore(client,active&&owner,0),{data,error}=store,onReload=store.reload;
  // SA6 (Mohamed): the owner's Store opens on All, then My apps (what is on this computer), then the kinds; others have My apps only.
  const [view,setView]=useState<StoreView>({kind:'all',category:'all',shelf:null,mine:!owner}),[mineRefresh,setMineRefresh]=useState(0),[folderOpen,setFolderOpen]=useState(false),[folder,setFolder]=useState(''),[sort,setSort]=useState<StoreSort>('new'),[query,setQuery]=useState('');
@@ -125,7 +125,9 @@ export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPe
  useEffect(()=>{if(request?.updates)setUpdatesOpen(true);if(request?.local||request?.mine){setView({kind:'all',category:'all',shelf:null,local:request.local??null,mine:!!request.mine});setPage(null);setQuery('');}
   // CODE-STORE-01: "Code" while it is not installed opens its page here (Get, then the usual steps).
   if(request?.item&&!owner){setProblem(tr('store.askTheWorkspaceOwnerTo'));return;}
-  if(request?.item){setView(v=>({...v,mine:false,local:null,shelf:null}));setQuery('');setPage(request.item);}},[request?.n]);
+  if(request?.item){setView(v=>({...v,mine:false,local:null,shelf:null}));setQuery('');setPage(request.item);}
+  // CHAT-STORE-01: "Show all in the Store" from a chat card opens the Store's search with the agent's words.
+  if(request?.search&&owner){setView({kind:'all',category:'all',shelf:null,mine:false});setPage(null);setQuery(request.search);}},[request?.n]);
  const [picked,setPicked]=useState<string|null>(null);
  const show=(next:Partial<StoreView>)=>{setView(v=>({...v,shelf:null,local:null,mine:false,setups:false,avatars:false,...next}));setPage(null);setPicked(null);setQuery('');scroll.current?.scrollTo?.(0,0);};
  const item=page?data?.items.find(x=>x.id===page)??null:null;

@@ -43,6 +43,8 @@ export type Moments = {
   onOpenStoreItem?: (id: string) => void;
   /** CHAT-STORE-01: the window's client, so a Store card installs in the chat (through the Store's own route). */
   storeClient?: SessionClient;
+  /** CHAT-STORE-01: "Show all in the Store" — the Store's search with these words (owner only). */
+  onSearchStore?: (query: string) => void;
   /** CHAT-ORCH-01 (LW4): open a chat (a sub-session), and a chat's live state from the sidebar list. */
   /** CHAT-CONTENT-01: a file the reply named: open it beside the chat (mark = text to find in it), or its right-click menu. */
   onOpenFile?: (path: string, mark?: string) => void; onFileMenu?: (e: React.MouseEvent, path: string) => void;
@@ -652,10 +654,10 @@ export function ChoiceCard({ choice, open, answered }: { choice: ChoiceAsk; open
 }
 
 /** STORE-SUGGEST-01 + CHAT-STORE-01: Store items the agent found; installed here after the owner's press. */
-export function StoreCards({ items }: { items: readonly StoreSuggestion[] }) {
-  const { onOpenStoreItem, storeClient } = useContext(MomentsContext);
+export function StoreCards({ items, query = '' }: { items: readonly StoreSuggestion[]; query?: string }) {
+  const { onOpenStoreItem, storeClient, onSearchStore } = useContext(MomentsContext);
   if (!items.length || !storeClient) return null;
-  return <ChatStoreCard client={storeClient} items={items} owner={!!onOpenStoreItem} onOpen={onOpenStoreItem}/>;
+  return <ChatStoreCard client={storeClient} items={items} owner={!!onOpenStoreItem} onOpen={onOpenStoreItem} {...(query && onSearchStore ? { onShowAll: () => onSearchStore(query) } : {})}/>;
 }
 
 /** CHAT-ORCH-01 (LW4): the sessions a reply started, each with its live state and Open. */
