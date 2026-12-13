@@ -136,7 +136,8 @@ export function createRelay(options: RelayOptions = {}, http: RelayHttpHandler[]
   let heartbeat: NodeJS.Timeout | null = null;
 
   const server: Server = createServer((req: IncomingMessage, res: ServerResponse) => {
-    for (const handle of http) if (handle(req, res)) return;
+    try { for (const handle of http) if (handle(req, res)) return; }
+    catch { if (!res.headersSent) res.writeHead(400, { 'content-type': 'text/plain', 'cache-control': 'no-store' }); res.end(); return; }
     const ok = req.method === 'GET' && req.url === '/health';
     res.writeHead(ok ? 200 : 404, { 'content-type': 'text/plain', 'cache-control': 'no-store' });
     res.end(ok ? 'ok\n' : '');

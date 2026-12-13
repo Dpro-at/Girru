@@ -41,6 +41,16 @@ test('each client has an hourly budget; the proxy header counts only when truste
   t = 3600_000;
   assert.equal((await call(handler, '/v1/gif/search?q=a')).status, 200, 'budget renews after an hour');
   const proxied = createGifSearch({ apiKey: 'K', perHour: 1, trustProxy: true, fetchImpl: ok, now: () => 0 });
-  assert.equal((await call(proxied, '/v1/gif/search?q=a', { headers: { 'x-forwarded-for': '192.0.2.1, 10.0.0.1' } })).status, 200);
+  assert.equal((await call(proxied, '/v1/gif/search?q=a', { headers: { 'x-forwarded-for': 'spoof-1, 192.0.2.1' } })).status, 200);
+  assert.equal((await call(proxied, '/v1/gif/search?q=a', { headers: { 'x-forwarded-for': 'spoof-2, 192.0.2.1' } })).status, 429, 'a client-made first entry does not give a new budget');
   assert.equal((await call(proxied, '/v1/gif/search?q=a', { headers: { 'x-forwarded-for': '192.0.2.2' } })).status, 200);
+});
+
+test('a whole-relay hourly cap protects the shared key; odd request paths never throw', async () => {
+  const ok = async () => new Response(JSON.stringify({ data: [] }));
+  const handler = createGifSearch({ apiKey: 'K', perHour: 10, totalPerHour: 2, fetchImpl: ok, now: () => 0 });
+  assert.equal((await call(handler, '/v1/gif/search?q=a', { ip: '192.0.2.10' })).status, 200);
+  assert.equal((await call(handler, '/v1/gif/search?q=a', { ip: '192.0.2.11' })).status, 200);
+  assert.equal((await call(handler, '/v1/gif/search?q=a', { ip: '192.0.2.12' })).status, 429);
+  for (const odd of ['//[', 'http://[::', '/v1/gif/search?q=%E0%A4%A', '*']) assert.doesNotThrow(() => handler({ url: odd, method: 'GET', headers: {}, socket: { remoteAddress: '192.0.2.13' } }, { writeHead() {}, end() {} }));
 });

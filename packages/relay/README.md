@@ -50,7 +50,8 @@ Settings (environment variables):
 | `GIRRU_RELAY_MAX_CONNECTIONS` | `10000` | Live connections in total |
 | `GIRRU_GIPHY_KEY` | (none) | Turns on the GIF search below. Never printed |
 | `GIRRU_GIF_PER_HOUR` | `60` | GIF searches per client address per hour |
-| `GIRRU_RELAY_TRUST_PROXY` | (off) | `1` = take the client address from `X-Forwarded-For`; set it only behind your own proxy |
+| `GIRRU_GIF_TOTAL_PER_HOUR` | `3000` | GIF searches per hour for the whole relay (protects the shared key) |
+| `GIRRU_RELAY_TRUST_PROXY` | (off) | `1` = take the client address from the last `X-Forwarded-For` entry, the one your proxy adds; set it only behind your own proxy |
 
 `GET /health` answers `ok`. Devices connect with WebSocket at `/v1`.
 

@@ -10,7 +10,8 @@
  *   GIRRU_RELAY_BYTES_PER_SECOND, GIRRU_RELAY_MAX_CONNECTIONS   optional limits
  *   GIRRU_GIPHY_KEY    turns on GET /v1/gif/search (GIF-01); never printed
  *   GIRRU_GIF_PER_HOUR searches per client address per hour (default 60)
- *   GIRRU_RELAY_TRUST_PROXY=1  read the client address from X-Forwarded-For (only behind our proxy)
+ *   GIRRU_GIF_TOTAL_PER_HOUR searches per hour for the whole relay (default 3000)
+ *   GIRRU_RELAY_TRUST_PROXY=1  read the client address from the last X-Forwarded-For entry (only behind our proxy)
  *
  * The only output is one line when it starts listening and one when it stops.
  * Message contents, device ids and addresses are never printed.
@@ -38,7 +39,7 @@ if (relayUrl !== undefined && !RELAY_NAME_PATTERN.test(relayUrl)) {
 }
 
 const giphyKey = process.env.GIRRU_GIPHY_KEY || '';
-const http = giphyKey ? [createGifSearch({ apiKey: giphyKey, perHour: numberFromEnv('GIRRU_GIF_PER_HOUR'), trustProxy: process.env.GIRRU_RELAY_TRUST_PROXY === '1' })] : [];
+const http = giphyKey ? [createGifSearch({ apiKey: giphyKey, perHour: numberFromEnv('GIRRU_GIF_PER_HOUR'), totalPerHour: numberFromEnv('GIRRU_GIF_TOTAL_PER_HOUR'), trustProxy: process.env.GIRRU_RELAY_TRUST_PROXY === '1' })] : [];
 
 const relay = createRelay({
   relayUrl,

@@ -11,7 +11,9 @@ export interface GifSearchOptions {
   apiKey: string;
   /** Searches per client address per hour. Default 60. */
   perHour?: number;
-  /** Take the client address from the first X-Forwarded-For entry (only behind our own proxy). */
+  /** Searches per hour for the whole relay, so many addresses together cannot use up the key. Default 3000. */
+  totalPerHour?: number;
+  /** Take the client address from the last X-Forwarded-For entry, the one our own proxy added (only behind it). */
   trustProxy?: boolean;
   fetchImpl?: typeof fetch;
   now?: () => number;
@@ -24,19 +26,24 @@ export function createGifSearch(options: GifSearchOptions): (req: IncomingMessag
   const perHour = options.perHour ?? 60;
   const fetchImpl = options.fetchImpl ?? fetch;
   const now = options.now ?? Date.now;
+  const totalPerHour = options.totalPerHour ?? 3000;
   const budget = new Map<string, { start: number; used: number }>();
+  let total = { start: 0, used: 0 };
 
   function client(req: IncomingMessage): string {
-    const forwarded = options.trustProxy ? String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() : '';
+    const forwarded = options.trustProxy ? String(req.headers['x-forwarded-for'] ?? '').split(',').map((x) => x.trim()).filter(Boolean).at(-1) ?? '' : '';
     return forwarded || req.socket.remoteAddress || 'unknown';
   }
   function allow(who: string): boolean {
     const t = now();
+    if (t - total.start >= HOUR) total = { start: t, used: 0 };
+    if (total.used >= totalPerHour) return false;
     if (budget.size > 50_000) for (const [k, v] of budget) if (t - v.start >= HOUR) budget.delete(k);
     const b = budget.get(who);
-    if (!b || t - b.start >= HOUR) { budget.set(who, { start: t, used: 1 }); return true; }
+    if (!b && budget.size >= 100_000) return false;
+    if (!b || t - b.start >= HOUR) { budget.set(who, { start: t, used: 1 }); total.used++; return true; }
     if (b.used >= perHour) return false;
-    b.used++;
+    b.used++; total.used++;
     return true;
   }
   function send(res: ServerResponse, status: number, body: unknown): void {
@@ -45,10 +52,12 @@ export function createGifSearch(options: GifSearchOptions): (req: IncomingMessag
   }
 
   return (req, res) => {
-    const url = new URL(req.url ?? '/', 'http://relay');
-    if (url.pathname !== '/v1/gif/search') return false;
+    const raw = req.url ?? '/';
+    const mark = raw.indexOf('?');
+    if ((mark < 0 ? raw : raw.slice(0, mark)) !== '/v1/gif/search') return false;
+    const params = new URLSearchParams(mark < 0 ? '' : raw.slice(mark + 1));
     if (req.method !== 'GET') { send(res, 405, { code: 'method' }); return true; }
-    const q = (url.searchParams.get('q') ?? '').replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 50);
+    const q = (params.get('q') ?? '').replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 50);
     if (!q) { send(res, 400, { code: 'query_required' }); return true; }
     if (!allow(client(req))) { send(res, 429, { code: 'limit' }); return true; }
     const target = `https://api.giphy.com/v1/gifs/search?api_key=${encodeURIComponent(options.apiKey)}&q=${encodeURIComponent(q)}&limit=6&rating=g`;
