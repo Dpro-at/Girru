@@ -195,3 +195,14 @@ test('board cards in the Tasks tab show their stage as a dot', () => {
   assert.equal(cardStage({ column: 'Review', done: true, archived: false }), 'done');
   assert.equal(cardStage({ column: 'To do', done: false, archived: true }), 'archived');
 });
+
+test('CHAT-TIDY-01: Arabic steps read from the right; Running now uses the quiet ring, not the orb', () => {
+  const React = require('react'); const { renderToStaticMarkup } = require('react-dom/server');
+  const { StepCard } = require('../src/ChatTasks.tsx');
+  const task = { id: 't', title: 'x', who: 'Main Agent', state: 'working', steps: [{ title: 'اقتراح ثلاثة أسماء', status: 'done' }, { title: 'اختيار أفضل اسم', status: 'active' }], done: 1, total: 2 };
+  assert.match(renderToStaticMarkup(React.createElement(StepCard, { task, live: true })), /<section class="step-card" dir="rtl"/);
+  const en = { ...task, steps: [{ title: 'Read', status: 'active' }] };
+  assert.doesNotMatch(renderToStaticMarkup(React.createElement(StepCard, { task: en, live: true })), /dir="rtl"/);
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/ChatTasks.tsx'), 'utf8');
+  assert.doesNotMatch(src, /ChatOrb/);
+});

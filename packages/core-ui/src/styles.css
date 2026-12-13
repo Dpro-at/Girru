@@ -4942,3 +4942,5 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .choice-card .choice-else .choice-num { border:0; background:transparent; }
 .choice-card .choice-own { box-shadow:none; background:color-mix(in srgb,var(--text) 5%,transparent); }
 .choice-card .choice-hint { justify-content:flex-start; }
+/* CHAT-TIDY-01: the ring in Tasks › Running now has the step card's size. */
+.app-shell .task-running > .task-dot { flex:none; inline-size:14px; block-size:14px; border-radius:50%; }

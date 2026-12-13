@@ -4,10 +4,10 @@
 // In the conversation a task is one line; clicking it opens this tab on that task. Sessions this chat started are
 // listed too, marked "from" (D2). The tab never opens by itself when a plan starts; it gets a dot (D1).
 import { createContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { rtlText } from './ChatMoments';
 import { duration, planOf, type PlanStep, type Turn } from './turns';
 import { UiIcon, type UiIconName } from './ui-icons';
 import { ContextMenu, useMenu, type MenuItem } from './desktop-ui';
-import { ChatOrb } from './ChatOrb';
 import type { SessionClient } from './session';
 import { tr, trn } from './i18n';
 
@@ -87,7 +87,8 @@ export function StepCard({ task, live, ms, onOpen, askSlot }: { task: TaskView; 
       <StepDot status="done"/><span>{parts}</span><UiIcon name="chevron" size={11}/>
     </button>;
   }
-  return <section className="step-card" data-state={task.state} aria-label={tr('chat.task', { title: String(task.title) })}>
+  // CHAT-TIDY-01: Arabic steps read from the right, marks included (like the question card).
+  return <section className="step-card" dir={task.steps?.[0] && rtlText(String(task.steps[0].title)) ? 'rtl' : undefined} data-state={task.state} aria-label={tr('chat.task', { title: String(task.title) })}>
     <ol className="step-card-list">{task.steps.map((s, i) => {
       const waits = task.state === 'waits' && s.status === 'active';
       return <li key={i} data-state={waits ? 'you' : s.status} data-sub={s.parent !== undefined || undefined}>
@@ -175,7 +176,7 @@ export function ChatTasksPanel({ tasks, focus, running, ended, memory, board, on
     {now.length > 0 && <><h3 className="tasks-group">{tr('chat.now')}</h3>{now.map(card)}</>}
     {(running?.length || others.length || endedAny) ? <><h3 className="tasks-group">{tr('chat.runningNow')}</h3>
       {others.map(card)}
-      {running?.map(r => <div key={r.id} className="task-running">{r.icon ? <UiIcon name={r.icon} size={13}/> : <ChatOrb state="work" size={14}/>}<span><b>{r.name}</b> · {r.about}</span>
+      {running?.map(r => <div key={r.id} className="task-running">{r.icon ? <UiIcon name={r.icon} size={13}/> : <span className="task-dot" data-state="active" aria-hidden="true"/>}<span><b>{r.name}</b> · {r.about}</span>
         {r.onOpen && <button type="button" className="link-button" onClick={r.onOpen}>{tr('chat.open')}</button>}
         {r.onStop && <button type="button" className="row-tool" aria-label={tr('chat.stop', { name: String(r.name) })} title={tr('chat.stopOnlyThisPart', { name: String(r.name) })} onClick={r.onStop}><UiIcon name="stop" size={10}/></button>}</div>)}
       {endedAny && <button type="button" className="tasks-ended link-button" disabled={!ended!.onOpen} title={tr('chat.openTheRunsOfThis')} onClick={ended!.onOpen}>
