@@ -11,7 +11,7 @@
  */
 import { parseStoreIndex, type StoreIndex, type StoreManifest } from './store-index.js';
 import { PIN as GENVR_PIN } from '../config/genvr-runtime-path.cjs';
-import { checkStoreSignature, STORE_SIG_FILE, type StoreSignatureState } from '../security/qsl/store-signature.js';
+import { checkStoreSignature, STORE_SIG_FILE, StoreSignatureError, type StoreSignatureState } from '../security/qsl/store-signature.js';
 import { STORE_INDEX_KEYS, type TrustedKey } from '../security/qsl/trust-roots.js';
 
 /** The repository's files on GitHub; GIRRU_STORE_URL points a test run at its own copy (https, or http on 127.0.0.1). */
@@ -248,7 +248,25 @@ export async function readStoreRepo(options: { now?: Date; fetch?: Fetch; fresh?
     if (accepted) await writeSignatureState(accepted);
     await writeCache(fetchedAt, index, packages, runtimes);
     return { index, packages, runtimes, asOf: fetchedAt, fresh: true };
-  } catch {
+  } catch (err) {
+    noteRefusal(err, cached?.fetchedAt ?? null, now);
     return cached ? { index: cached.index, packages: cached.packages, runtimes: cached.runtimes, asOf: cached.fetchedAt, fresh: false } : { index: null, asOf: null, fresh: false };
   }
+}
+
+// STORE-SIGN-01: a refused refresh used to be silent, so the Store showed an old copy for weeks with
+// no sign why. Say why in the log: the signature reason code or a short error, once per reason and
+// at most every ten minutes, never the file contents.
+const REFUSAL_LOG_MS = 10 * 60_000;
+let lastRefusal: { reason: string; at: number } | null = null;
+export function storeRefusalReason(err: unknown): string {
+  if (err instanceof StoreSignatureError) return `signature ${err.reason}`;
+  const text = err instanceof Error ? `${err.name === 'Error' ? '' : `${err.name}: `}${err.message}` : String(err);
+  return text.replace(/\s+/g, ' ').slice(0, 160);
+}
+function noteRefusal(err: unknown, asOf: string | null, now: Date): void {
+  const reason = storeRefusalReason(err);
+  if (lastRefusal && lastRefusal.reason === reason && now.getTime() - lastRefusal.at < REFUSAL_LOG_MS) return;
+  lastRefusal = { reason, at: now.getTime() };
+  console.warn(`[Store] index refresh refused (${reason}); ${asOf ? `keeping the copy from ${asOf}` : 'no saved copy'}`);
 }
