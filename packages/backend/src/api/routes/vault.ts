@@ -44,12 +44,15 @@ import * as G from '../../vault/gate.js';
 import * as H from '../../vault/share.js';
 import { bringKeys, findKeys, keptInVault } from '../../vault/import.js';
 import { useHttp } from '../../vault/use.js';
+import { backgroundEnabled } from '../../config/background.js';
 
 const STATUS: Record<string, number> = { no_vault: 404, exists: 409, locked: 423, wrong_passphrase: 403, wait: 429, weak_passphrase: 400, bad_code: 403, not_found: 404, bad_input: 400, damaged: 422, quick_expired: 403, refused: 422, not_allowed: 403 };
 let timer: NodeJS.Timeout | null = null;
 
 export async function vaultRoutes(fastify: FastifyInstance) {
-  if (!timer) { timer = setInterval(() => { try { S.lockIfIdle(); } catch { /* ignore */ } }, 15_000); timer.unref(); }
+  // The idle lock clears the key from memory between requests. With background work off (RUN-ISO F2) there is no
+  // timer: every use still checks the idle time first and locks (store.ts), so the Vault never answers when idle.
+  if (!timer && backgroundEnabled()) { timer = setInterval(() => { try { S.lockIfIdle(); } catch { /* ignore */ } }, 15_000); timer.unref(); }
   const fail = (reply: FastifyReply, err: unknown) => err instanceof S.VaultError
     ? reply.code(STATUS[err.code] ?? 400).send({ error: err.message, code: err.code, ...(err.until ? { until: new Date(err.until).toISOString() } : {}) })
     : handleError(reply, err, 'internal', '[Vault] request failed');
