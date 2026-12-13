@@ -53,6 +53,8 @@ After your text response, output a ` ```spec ` block with JSON Patch lines.
 
 **Interactive**: `Tabs {tabs:[{value,label}]} + TabContent {value}` | `Button {label, variant}` | `Link {text, href}`
 
+**Media**: `AudioPlayer {file, title?, artist?}` — an mp3, wav or m4a in this chat's folder (relative path such as `music/intro.mp3`); it never plays by itself and links are not loaded
+
 See [components.md](references/components.md) for full props and examples.
 
 ## Example — 4 Metrics Grid

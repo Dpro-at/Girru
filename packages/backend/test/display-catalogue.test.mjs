@@ -3,7 +3,7 @@ import {displayCatalogue,validateDisplayDocument} from '../src/services/display-
 import {displayCatalogueTool} from '../src/tools/display-catalogue.ts';
 const doc=(type,props={})=>({schemaVersion:1,root:'r',elements:{r:{type,props,children:[]}}});
 test('backend catalogue is pure data and shares the frontend61-type contract',async()=>{
- const result=displayCatalogue();assert.equal(result.components.length,61);assert.equal(result.authority,'display_only');
+ const result=displayCatalogue();assert.equal(result.components.length,62);assert.equal(result.authority,'display_only');
  assert.equal(validateDisplayDocument(doc('Metric',{label:'Synthetic',value:12})).ok,true);
  assert.equal(validateDisplayDocument(doc('InputField',{label:'Name',onChange:'delete everything'})).ok,false);
  const out=await displayCatalogueTool.execute({action:'validate',document:doc('Button',{label:'Request'})});assert.equal(out.data.ok,true);assert.equal(out.data.document.elements.r.type,'Button');

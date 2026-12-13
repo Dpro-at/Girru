@@ -607,5 +607,10 @@
     "feelsLike": 41,
     "size": "md",
     "forecast": null
+  },
+  "AudioPlayer": {
+    "file": "music/intro.mp3",
+    "title": "Intro",
+    "artist": "Girru"
   }
 }

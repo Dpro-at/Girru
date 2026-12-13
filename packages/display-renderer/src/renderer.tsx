@@ -13,7 +13,7 @@ export function DisplayDocumentView({input,host={},surface='chat'}:{input:unknow
  const normalized=normalizeDisplay(input);if(!normalized.ok)return <p className="display-error" role="status" data-display-error={normalized.error}>This display document is invalid or unsupported.</p>;
  return <DisplayHostContext.Provider value={{...host,readOnly:host.readOnly||surface==='report'}}><style>{DISPLAY_CSS+DISPLAY_CONTROL_CSS}</style><div className="spec display-document" data-display-version="1" data-surface={surface} dir="auto"><SpecPart key={JSON.stringify(normalized.document)} node={displayTree(normalized.document)}/></div></DisplayHostContext.Provider>;
 }
-export function SpecView({text}:{text:string}){return <DisplayDocumentView input={text}/>;}
+export function SpecView({text,host}:{text:string;host?:DisplayHost}){return <DisplayDocumentView input={text} host={host}/>;}
 export function ReportSpecView({document,title,capturedAt,sourceLabel}:{document:unknown;title:string;capturedAt:string;sourceLabel:string}){return <article className="display-report"><header><h2>{title}</h2><p>Saved report · <time>{capturedAt}</time> · {sourceLabel}</p></header><DisplayDocumentView input={document} surface="report"/></article>;}
 export function AvatarSpecView({document,host}:{document:unknown;host?:DisplayHost}){return <DisplayDocumentView input={document} host={host} surface="avatar"/>;}
 function SpecPart({node}:{node:SpecNode}){return <Part node={node}/>;}
@@ -67,6 +67,7 @@ function Part({node:n}:{node:SpecNode}):ReactNode{
   case 'MDCBlock':return <Mdc text={str(p.content,8000)}/>;
   case 'AvatarCard':return <AvatarCard p={p} content={host.avatar}/>;
   case 'SupportChatBlock':case 'AgentSupportPortal':return <Support type={n.type} id={n.id} p={p}/>;
+  case 'AudioPlayer':{const file=safeAudioFile(p.file),title=str(p.title)||(file?file.split('/').pop()!:'Audio');return <section className="display-audio" aria-label={'Audio: '+title}><strong dir="auto">{title}</strong>{str(p.artist)&&<span dir="auto">{str(p.artist)}</span>}{file&&host.renderAudio?host.renderAudio(file,title):<small>{file?'Audio plays inside Girru chats only.':'Audio plays from a file in this chat\u2019s folder (mp3, wav or m4a).'}</small>}</section>;}
   case 'WeatherCard':return <section className="display-weather" data-size={str(p.size)}><strong>{str(p.location)}</strong><p>{str(p.temperature)}°{str(p.unit)} · {str(p.condition)}</p><p>Humidity {str(p.humidity)}% · Wind {str(p.wind)}{p.feelsLike!=null?' · Feels like '+str(p.feelsLike)+'°':''}</p>{rows(p.forecast).map((r,i)=><p key={i}>{str(r.day)} · {str(r.condition)} · {str(r.low)}°–{str(r.high)}°</p>)}</section>;
   default:return <aside role="status" className="display-unsupported">Unsupported component: {n.type}</aside>;
  }
@@ -80,3 +81,9 @@ function Mdc({text}:{text:string}){
 }
 
 function AvatarCard({p,content}:{p:Record<string,unknown>;content?:ReactNode}){const [hidden,setHidden]=useState(false);if(hidden)return <button type="button" onClick={()=>setHidden(false)}>Show avatar card</button>;return <section data-size={str(p.size)}><strong>{str(p.title)||'Avatar'}</strong>{content??<p>No avatar attached to this view.</p>}{p.removable===true&&<button type="button" onClick={()=>setHidden(true)}>Hide avatar card</button>}</section>;}
+/** CHAT-TIDY-01: an audio file inside the chat's folder — a relative path to mp3, wav or m4a, nothing that climbs out. */
+export function safeAudioFile(value:unknown):string|null{
+ if(typeof value!=='string'||!value||value.length>512||/[\u0000-\u001f\\]/.test(value)||value.startsWith('/')||/^[a-z][a-z0-9+.-]*:/i.test(value))return null;
+ const parts=value.split('/');if(parts.some(x=>!x||x==='.'||x==='..'))return null;
+ return /\.(mp3|wav|m4a)$/i.test(value)?value:null;
+}

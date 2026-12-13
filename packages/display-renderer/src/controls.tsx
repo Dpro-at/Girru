@@ -2,7 +2,7 @@ import {Children,createContext,useEffect,useContext,useState,useId,type ReactNod
 import {rows,str,num,bounded,color} from './utils';
 import {safeDisplayUrl} from './contract';
 export type DisplayAction={nodeId:string;component:string;event:'press'|'confirm'|'support.send';value?:string};
-export type DisplayHost={onAction?:(event:DisplayAction)=>Promise<void>|void;readOnly?:boolean;allowMotion?:boolean;avatar?:ReactNode;support?:ReactNode;renderMedia?:(url:string,alt:string)=>ReactNode};
+export type DisplayHost={onAction?:(event:DisplayAction)=>Promise<void>|void;readOnly?:boolean;allowMotion?:boolean;avatar?:ReactNode;support?:ReactNode;renderMedia?:(url:string,alt:string)=>ReactNode;/** CHAT-TIDY-01: plays an audio file from the chat's own folder (never a link, never on its own). */renderAudio?:(file:string,title:string)=>ReactNode};
 export const DisplayHostContext=createContext<DisplayHost>({});
 const TabContext=createContext({value:'',set:(_v:string)=>{}});
 export function Tabs({p,children}:{p:Record<string,unknown>;children:ReactNode}){

@@ -319,6 +319,11 @@ export const COMPONENT_PROPS = {
     "feelsLike": "number",
     "size": "string",
     "forecast": "array"
+  },
+  "AudioPlayer": {
+    "file": "string",
+    "title": "string",
+    "artist": "string"
   }
 } as const;
 export type ComponentType = keyof typeof COMPONENT_PROPS;

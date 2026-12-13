@@ -48,3 +48,17 @@ test('one press only for short, plain, fully shown commands; anything else asks 
   assert.ok(c.querySelector('.inline-command-review'), 'a piped command still asks');
   assert.deepEqual(calls.filter(Boolean), []);
 });
+
+test('CHAT-TIDY-01: AudioPlayer plays only a file from the chat folder, through the chat', async t => {
+  const { safeAudioFile } = require('../../display-renderer/src/renderer.tsx');
+  assert.equal(safeAudioFile('music/intro.mp3'), 'music/intro.mp3');
+  for (const bad of ['../x.mp3', '/etc/a.mp3', 'https://x.example/a.mp3', 'a//b.mp3', 'a.exe', 'C:\\a.mp3', 'file:a.mp3', ''])
+    assert.equal(safeAudioFile(bad), null, bad);
+  const spec = JSON.stringify({ root: 'a', elements: { a: { type: 'AudioPlayer', props: { file: 'music/intro.mp3', title: 'Intro' }, children: [] } } });
+  const asked = [];
+  const c = await mount(t, '```spec\n' + spec + '\n```', { renderAudio: (file, title) => { asked.push([file, title]); return React.createElement('audio', { 'data-test': 'player' }); } });
+  assert.deepEqual(asked, [['music/intro.mp3', 'Intro']]);
+  assert.ok(c.querySelector('.display-audio audio[data-test="player"]'));
+  const none = await mount(t, '```spec\n' + spec + '\n```', {});
+  assert.match(none.textContent, /Audio plays inside Girru chats only/);
+});

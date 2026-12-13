@@ -31,6 +31,7 @@ COMPONENTS:
 - Tabs: {tabs:[{value,label}]} + TabContent: {value}
 - Button: {label, variant:"default|outline|secondary"}
 - Link: {text, href}
+- AudioPlayer: {file, title, artist} — plays an mp3/wav/m4a from this chat's folder (relative path); the owner presses play
 - ProgressBar: {label, value:0-100, color:"default|success|warning|destructive", showPercent:bool}
 - Alert: {title, description, variant:"default|destructive"}
 - UserCard: {name, role, email, src, size:"sm|md|lg"}

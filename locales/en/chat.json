@@ -392,5 +392,11 @@
   "stepCardShow": "Show the steps",
   "stepCardFold": "Fold",
   "stepCardOpenTab": "Open in Tasks",
-  "stepCardNeedsYou": "needs you"
+  "stepCardNeedsYou": "needs you",
+  "audioNoFile": "This chat has no folder with that file.",
+  "audioTooLarge": "The file is too large to play here.",
+  "audioHidden": "This file is hidden.",
+  "audioCannotPlay": "This file cannot be played here.",
+  "audioNoConnection": "No connection. Try again.",
+  "audioLoading": "Loading…"
 }
