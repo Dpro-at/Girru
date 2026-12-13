@@ -10,6 +10,7 @@ import {encryptionRoute,allowedEncryption,encryptionResponse} from './memory-enc
 import {hostAppRoute,allowedHostApp,hostAppResponse} from './store-host-app-contract.js';
 import {BROWSER_APP_PATH,allowedBrowserApp,browserAppResponse} from './browser-app-contract.js';
 import {VOICE_LIBRARY_PATH,allowedVoiceLibrary,voiceLibraryResponse} from './voice-library-contract.js';
+import {gifRoute,allowedGif,gifResponse} from './gif-contract.js';
 import { CHAT_VOICE_PATH, allowedChatVoice, chatVoiceResponse } from './chat-voice-contract.js';
 import { meetingsRoute, allowedMeetings, meetingsResponse } from './meetings-contract.js';
 import {upgradeRoute,allowedUpgrade,upgradeResponse} from './specialty-update-contract.js';
@@ -140,6 +141,7 @@ export function allowedRequest(method: string, path: string, body?: unknown): bo
   if(googleAuthRoute(path))return allowedGoogleAuth(method,path,body);
   if(computerRoute(path))return allowedComputer(method,path,body);
   if(path===VOICE_LIBRARY_PATH)return allowedVoiceLibrary(method,path,body);
+  if(gifRoute(path))return allowedGif(method,path,body);
   if(upgradeRoute(path))return allowedUpgrade(method,path,body);
   if(packRoute(path))return allowedPack(method,path,body);
   if(marketRoute(path))return allowedMarket(method,path,body);
@@ -260,6 +262,7 @@ function safeResponse(path: string, response: WireResponse): WireResponse {
 function projectResponse(path: string, response: WireResponse): WireResponse {
   if(marketingRoute(path))return {status:response.status,body:marketingResponse(path,response.status,response.body)};
   if(path===VOICE_LIBRARY_PATH)return {status:response.status,body:voiceLibraryResponse(response.status,response.body)};
+  if(gifRoute(path))return {status:response.status,body:gifResponse(path,response.status,response.body)};
   if(path===BROWSER_APP_PATH)return {status:response.status,body:browserAppResponse(response.status,response.body)};
   if (path === CHAT_VOICE_PATH) return {status:response.status,body:chatVoiceResponse(response.status,response.body)};
   if(upgradeRoute(path))return {status:response.status,body:upgradeResponse(path,response.status,response.body)};

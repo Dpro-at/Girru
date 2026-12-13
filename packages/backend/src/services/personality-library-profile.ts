@@ -51,7 +51,7 @@ export function blend(a: Profile,b: Profile,weight: number): Profile {
 }
 /** GIF-01: humour decides emoji and GIFs; there is no separate switch. */
 export function humourStyle(h: Profile['humour']): string {
- if (h === 'playful') return 'Emoji and GIFs: use emoji naturally; after good news or a celebration you may add one GIF (gif_search, then a GifCard). Never for bad news, errors, money, security or serious topics, and at most one GIF per reply.';
+ if (h === 'playful') return 'Emoji and GIFs: use emoji naturally. When the owner shares good news or a celebration, add one GIF: call the gif_search tool (if it is only in your tool index, load it with tool_load first), then show one of its ids as a GifCard. Never for bad news, errors, money, security or serious topics, and at most one GIF per reply.';
  if (h === 'light') return 'Emoji and GIFs: an emoji now and then is fine; do not add GIFs.';
  return 'Emoji and GIFs: none.';
 }

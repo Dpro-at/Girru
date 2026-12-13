@@ -6,6 +6,7 @@ const path = require('node:path');
 const {BROWSER_APP_PATH,allowedBrowserApp,browserAppResponse}=require('../src/browser-app-contract.js');
 const {createVoiceLibrary}=require('./voice-library-host.cjs');
 const {VOICE_LIBRARY_PATH,allowedVoiceLibrary,voiceLibraryResponse}=require('../src/voice-library-contract.js');
+const {gifRoute,allowedGif,gifResponse}=require('../src/gif-contract.js');
 const { meetingsRoute, allowedMeetings, meetingsResponse } = require('../src/meetings-contract.js');
 const {upgradeRoute,allowedUpgrade,upgradeResponse}=require('../src/specialty-update-contract.js');
 const {packRoute,allowedPack,packResponse}=require('../src/workspace-pack-contract.js');
@@ -149,6 +150,7 @@ function allowed(method, target, body) {
   }
   if(target===BROWSER_APP_PATH)return allowedBrowserApp(method,target,body);
   if(target===VOICE_LIBRARY_PATH)return allowedVoiceLibrary(method,target,body);
+  if(gifRoute(target))return allowedGif(method,target,body);
   if (target === CHAT_VOICE_PATH) return allowedChatVoice(method,target,body);
   if(upgradeRoute(target))return allowedUpgrade(method,target,body);
   if(packRoute(target))return allowedPack(method,target,body);
@@ -260,6 +262,7 @@ function project(target, status, body) {
   // The response gate already bounded it (application/json, size limit) and the app
   // owns this data for its own embedded UI, so there is no fixed shape to whitelist.
   if (/^\/api\/ext\/[a-z0-9][a-z0-9-]{0,62}\/(?!ui(?:\/|$))/.test(target)) return body === undefined ? null : body;
+  if(gifRoute(target))return gifResponse(target,status,body);
   if(upgradeRoute(target))return upgradeResponse(target,status,body);
   if(packRoute(target))return packResponse(target,status,body);
   if(marketRoute(target))return marketResponse(target,status,body);

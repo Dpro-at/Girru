@@ -23,7 +23,8 @@ const OWN_KEY_NAME = 'gif:giphy';
 const OWN_KEY_SKILL = 'gif';
 export const GIF_ID_RE = /^[A-Za-z0-9]{4,64}$/;
 const MAX_JSON = 512 * 1024;
-const MAX_GIF = 4 * 1024 * 1024;
+// Base64 grows a file by a third; the app server passes answers up to 4 MB, so a GIF stays under 2.8 MB.
+const MAX_GIF = 2_800_000;
 const TIMEOUT_MS = 8000;
 const CACHE_SIZE = 40;
 

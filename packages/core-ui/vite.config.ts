@@ -33,6 +33,9 @@ export default {
   // agent-connect-dpro finds its icons with new URL('./icons/…', import.meta.url); pre-bundling it into
   // .vite/deps loses that folder (the brand icons went blank in dev). It is plain ESM, so serve it as is.
   optimizeDeps: { exclude: ['agent-connect-dpro'] },
+  // Files outside core-ui (packages/display-renderer) have no tsconfig of their own; build their JSX the same
+  // automatic way as core-ui, or the dev window breaks with "React is not defined".
+  esbuild: { jsx: 'automatic' as const },
   base: '/',
   resolve: reactResolve(),
   envDir: false,
