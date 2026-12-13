@@ -370,14 +370,15 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
         <button type="button" className="tool" aria-label={phone ? (rail ? tr('shell.closeTheChatList') : tr('shell.chats')) : rail ? tr('shell.hideTheSidebar') : tr('shell.showTheSidebar')} title={phone ? undefined : rail ? tr('shell.hideTheSidebar2') : tr('shell.showTheSidebar2')} aria-pressed={rail} onClick={() => setRail(v => !v)}><UiIcon name="sidebar" size={14}/></button>
         {/* CHAT-MODES-01: Back and Forward through the opened chats are keyboard only (⌘[ and ⌘]). */}
       </div>
-      {/* CHAT-MODES-01: one switch for the ways of working: Chat, Meeting, Bot (owner) and Code. */}
+      {/* CHAT-MODES-01: one switch for the ways of working: Chat, Bot (owner) and Code. */}
       {!phone && chat && <div className="titlebar-modes" role="radiogroup" aria-label={tr('shell.chatMeetingOrCode')}>
-        <button type="button" role="radio" aria-checked={page === 'chat' && (places.place === 'recents' || places.place === 'scheduled')} aria-label={tr('shell.chat')} title={tr('shell.chat')} onClick={() => { if (places.place === 'meetings' || places.place === 'projects' || places.place === 'bots') chatPlace.set('recents'); setPage('chat'); }}><UiIcon name="message" size={14}/></button>
-        <button type="button" role="radio" aria-checked={page === 'chat' && places.place === 'meetings'} aria-label={tr('shell.meeting')} title={tr('shell.meetings')} onClick={() => { chatPlace.set('meetings'); setPage('chat'); }}><UiIcon name="users" size={14}/></button>
+        {/* Mohamed 2026-12-13: Bot first, then Code, then Chat. */}
         {/* BOT-CHAT-01: the owner's one to one chats, listed by agent (owner only, like Meetings). */}
         {owner && <button type="button" role="radio" aria-checked={page === 'chat' && places.place === 'bots'} aria-label={tr('shell.bot')} title={tr('shell.botTalkWithOneAgent')} onClick={() => { chatPlace.set('bots'); setPage('chat'); }}><UiIcon name="bot" size={14}/></button>}
         {/* Code is the chats inside projects; the Code editor keeps its own place (footer, Open in Code). */}
         <button type="button" role="radio" aria-checked={page === 'chat' && places.place === 'projects'} aria-label={tr('shell.code')} title={tr('shell.codeProjectsAndTheirChats')} onClick={() => { chatPlace.set('projects'); setPage('chat'); }}><UiIcon name="code" size={14}/></button>
+        <button type="button" role="radio" aria-checked={page === 'chat' && (places.place === 'recents' || places.place === 'scheduled')} aria-label={tr('shell.chat')} title={tr('shell.chat')} onClick={() => { if (places.place === 'meetings' || places.place === 'projects' || places.place === 'bots') chatPlace.set('recents'); setPage('chat'); }}><UiIcon name="message" size={14}/></button>
+        {/* Mohamed 2026-12-13: Meeting left this switch; the Meeting button (top right) and the Meetings section in the chat list open it. */}
       </div>}
       <p className="titlebar-title">{page === 'chat' && activeProject && <span className="titlebar-tile" aria-hidden="true"><UiIcon name="folder" size={12}/></span>}{page === 'chat' && active && chat ? (renamingTitle
         ? <input className="titlebar-rename" autoFocus aria-label={tr('shell.chatName')} defaultValue={active.title ?? ''} maxLength={120}

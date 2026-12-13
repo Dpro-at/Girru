@@ -155,7 +155,7 @@ export function BotList({ controller, client, onOpen, onOpenAgent, onHire }: { c
   const fold = (key: string) => { const next = new Set(folded); if (next.has(key)) next.delete(key); else next.add(key); windowState.folded = next; setFolded(next); };
 
   const head = <div className="chat-list-head bot-head">
-    <span className="chat-list-title">{tr('bot-list.agents')}</span>
+    <span className="chat-list-title">{tr('bot-list.bots')}</span>
     {filter
       ? <span className="bot-filter is-on"><button type="button" data-popover-anchor className="bot-filter-name" title={tr('bot-list.changeDepartment')} onClick={() => setFilterOpen(v => !v)}><UiIcon name={filter === NONE ? 'inbox' : departmentIcon(filterName)} size={12}/>{filterName}</button>
           <button type="button" className="bot-filter-clear" aria-label={tr('bot-list.showAllDepartments')} title={tr('bot-list.showAllDepartments')} onClick={() => setFilter('')}><UiIcon name="close" size={10}/></button></span>

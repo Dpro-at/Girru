@@ -220,3 +220,8 @@
 .av-rp-empty > b { color: var(--text); }
 .av-rp-empty > .dk-segmented { align-self: center; }
 .av-rp-empty .av-rp-actions { justify-content: center; }
+
+/* The owner sizes the avatar by dragging its lower corner (double-click: fill the panel again). */
+.panel-avatar-resize { position: absolute; inset-block-end: 0; inset-inline-end: 0; inline-size: 18px; block-size: 18px; cursor: nwse-resize; opacity: 0; transition: opacity .15s; touch-action: none;
+  background: linear-gradient(135deg, transparent 50%, color-mix(in srgb, var(--text) 45%, transparent) 50% 58%, transparent 58% 70%, color-mix(in srgb, var(--text) 45%, transparent) 70% 78%, transparent 78%); }
+.panel-avatar-square:hover .panel-avatar-resize, .panel-avatar-resize:focus-visible { opacity: 1; }

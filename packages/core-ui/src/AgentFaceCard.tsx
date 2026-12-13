@@ -26,6 +26,13 @@ export { LIVE_TALK_EVENT };
 /** "Hide the avatar" is a view setting of this window (kept with its other view choices, not on the server). */
 export const AVATAR_HIDDEN_KEY = 'girru.chat.avatarHidden';
 export function readAvatarHidden(): boolean { try { return localStorage.getItem(AVATAR_HIDDEN_KEY) === '1'; } catch { return false; } }
+// The owner drags the avatar's corner to size it (Mohamed 2026-12-13); kept in this window like the hide choice.
+export const AVATAR_SIZE_KEY = 'girru.chat.avatarSize';
+export const AVATAR_MIN = 96, AVATAR_MAX = 320;
+/** A size made safe: whole pixels between the smallest and largest; anything else means "fill the panel". */
+export function avatarSize(v: unknown): number | null { const n = typeof v === 'string' ? Number(v) : v; return typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.round(Math.min(AVATAR_MAX, Math.max(AVATAR_MIN, n))) : null; }
+export function readAvatarSize(): number | null { try { return avatarSize(localStorage.getItem(AVATAR_SIZE_KEY)); } catch { return null; } }
+function saveAvatarSize(size: number | null) { try { if (size) localStorage.setItem(AVATAR_SIZE_KEY, String(size)); else localStorage.removeItem(AVATAR_SIZE_KEY); } catch { /* this window only */ } }
 function saveAvatarHidden(hidden: boolean) { try { if (hidden) localStorage.setItem(AVATAR_HIDDEN_KEY, '1'); else localStorage.removeItem(AVATAR_HIDDEN_KEY); } catch { /* this window only */ } }
 
 /** Which agent the panel shows: the one whose voice plays now (when it is one of the agents), else the chat's lead. */
@@ -84,6 +91,7 @@ export function AgentFaceCard({ client, controller, onAvatarSettings }: { client
   const menu = useMenu();
   const [stage, setStage] = useState(false);
   const [hidden, setHiddenState] = useState(readAvatarHidden);
+  const [size, setSizeState] = useState(readAvatarSize);
   const [gallery, setGallery] = useState(false);
   const [busy, setBusy] = useState('');
   const [toast, setToast] = useState<Toast>(null);
@@ -99,6 +107,17 @@ export function AgentFaceCard({ client, controller, onAvatarSettings }: { client
   const mood = look.expression ?? (state === 'working' ? 'thinking' : undefined);
 
   const setHidden = (v: boolean) => { setHiddenState(v); saveAvatarHidden(v); };
+  const setSize = (v: number | null) => { const n = v === null ? null : avatarSize(v); setSizeState(n); saveAvatarSize(n); };
+  // Drag the corner: the square follows the pointer; it is saved when you let go.
+  const drag = (e: React.PointerEvent<HTMLSpanElement>) => {
+    e.preventDefault(); e.stopPropagation();
+    const el = e.currentTarget; const box = el.parentElement?.getBoundingClientRect(); if (!box) return;
+    const from = { x: e.clientX, y: e.clientY, w: box.width }; let last = from.w;
+    el.setPointerCapture?.(e.pointerId);
+    const move = (m: PointerEvent) => { last = avatarSize(from.w + Math.max(m.clientX - from.x, m.clientY - from.y)) ?? from.w; setSizeState(last); };
+    const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); setSize(last); };
+    el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  };
   const call = async (body: Record<string, unknown>) => {
     const r = await client.request({ method: 'POST', path: avatarPath(agent.id), body } as never);
     if (r.status !== 200 && r.status !== 201) throw Error();
@@ -119,6 +138,7 @@ export function AgentFaceCard({ client, controller, onAvatarSettings }: { client
     { label: tr('agent.openTheAvatarView'), icon: 'expand', run: () => setStage(true) },
     { label: tr('agent.changeAvatar'), icon: 'person', run: () => setGallery(true) },
     'sep',
+    ...(size && !hidden ? [{ label: tr('agent.avatarFullSize'), icon: 'expand', run: () => setSize(null) } as MenuItem] : []),
     hidden ? { label: tr('agent.showTheAvatar'), icon: 'eye', run: () => setHidden(false) } : { label: tr('agent.hideTheAvatar'), icon: 'eye', run: () => setHidden(true) },
   ];
   const label = `${agent.name}, ${state}`;
@@ -131,7 +151,7 @@ export function AgentFaceCard({ client, controller, onAvatarSettings }: { client
           <span className="agent-face-text"><b dir="auto">{agent.name}</b><small>{state}</small></span>
         </button>
       : <div className="panel-avatar" data-speaking={speaking || undefined}>
-          <div ref={square} className="panel-avatar-square" aria-label={label} title={tr('agent.clickToOpenTheAvatar', { name: String(agent.name) })}
+          <div ref={square} className="panel-avatar-square" style={size ? { maxInlineSize: size } : undefined} aria-label={label} title={tr('agent.clickToOpenTheAvatar', { name: String(agent.name) })}
             onClick={() => { if (info && info.kind !== 'none') setStage(true); }} onContextMenu={e => menu.at(e, items)}>
             {info?.kind === 'none'
               ? <span className="panel-avatar-empty">
@@ -149,6 +169,10 @@ export function AgentFaceCard({ client, controller, onAvatarSettings }: { client
             {info?.kind === 'layers' && info.views.length > 1 && <span className="segmented panel-avatar-views" role="radiogroup" aria-label={tr('agent.howMuchOfTheAvatar')} onClick={e => e.stopPropagation()}>
               {info.views.map(v => <button key={v} type="button" role="radio" aria-checked={info.view === v} disabled={!!busy} title={v === 'full' ? tr('agent.theWholeBody') : v === 'half' ? tr('agent.halfTheBody') : tr('agent.theFace')} onClick={() => showAs(v)}>{tr(VIEW_WORDS[v])}</button>)}
             </span>}
+            <span className="panel-avatar-resize" role="slider" tabIndex={0} aria-label={tr('agent.avatarSize')} title={tr('agent.avatarSizeHint')}
+              aria-valuemin={AVATAR_MIN} aria-valuemax={AVATAR_MAX} aria-valuenow={size ?? Math.round(width)}
+              onPointerDown={drag} onClick={e => e.stopPropagation()} onDoubleClick={e => { e.stopPropagation(); setSize(null); }}
+              onKeyDown={e => { const by = e.key === 'ArrowUp' || e.key === 'ArrowRight' ? 16 : e.key === 'ArrowDown' || e.key === 'ArrowLeft' ? -16 : 0; if (by) { e.preventDefault(); e.stopPropagation(); setSize((size ?? width) + by); } }}/>
           </div>
           <span className="panel-avatar-name"><b dir="auto">{agent.name}</b><small>{state}</small></span>
         </div>}
