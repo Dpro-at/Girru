@@ -38,6 +38,7 @@ import { allowedConnections, connectionsRoute, connectionsResponse } from './con
 import {allowedTemplates,templatePath,templatesResponse} from './specialty-contract.js';
 import { allowedMcpImport, mcpImportPath, mcpImportResponse } from './mcp-import-contract.js';
 import { allowedSshKeys, sshKeysRoute, sshKeysResponse } from './ssh-keys-contract.js';
+import { allowedTeam, teamRoute, teamResponse } from './team-contract.js';
 import { allowedSkillLibrary, skillLibraryPath, skillLibraryResponse } from './skill-library-contract.js';
 import { allowedGenVR, genvrRoute, genvrResponse, GENVR_BYTES, worldRoute } from './genvr-contract.js';
 import { allowedChannel, channelRoute, channelResponse } from './agent-connect-contract.js';
@@ -170,6 +171,7 @@ export function allowedRequest(method: string, path: string, body?: unknown): bo
   if (connectionsRoute(path)) return allowedConnections(method,path,body);
   if (mcpImportPath(path)) return allowedMcpImport(method,path,body);
   if (sshKeysRoute(path)) return allowedSshKeys(method,path,body);
+  if (teamRoute(path)) return allowedTeam(method,path,body);
   if (libraryPath(path)) return allowedLibrary(method,path,body);
   if (templatePath(path)) return allowedTemplates(method,path,body);
   if (skillLibraryPath(path)) return allowedSkillLibrary(method,path,body);
@@ -329,6 +331,7 @@ function projectResponse(path: string, response: WireResponse): WireResponse {
   if (connectionsRoute(path)) return { status: response.status, body: connectionsResponse(path, response.status, response.body) };
   if (mcpImportPath(path)) return { status: response.status, body: mcpImportResponse(path,response.status,response.body) };
   if (sshKeysRoute(path)) return { status: response.status, body: sshKeysResponse(path,response.status,response.body) };
+  if (teamRoute(path)) return { status: response.status, body: teamResponse(path,response.status,response.body) };
   if (libraryPath(path)) return {status:response.status,body:libraryResponse(path,response.status,response.body)};
   if (templatePath(path)) return {status:response.status,body:templatesResponse(path,response.status,response.body)};
   if (skillLibraryPath(path)) return { status: response.status, body: skillLibraryResponse(path,response.status,response.body) };
@@ -736,6 +739,7 @@ export class SessionClient {
     if ((conversationRoute(request.path) || chatSearchRoute(request.path) || chatExportRoute(request.path) || chatSecretsRoute(request.path)) && this.#state.user?.role === 'guest') throw new SessionFailure('blocked');
     if (request.path === CLEANUP_PATH && this.#state.user?.role !== 'owner') throw new SessionFailure('blocked');
     if (worldRoute(request.path) && this.#state.user?.role !== 'owner') throw new SessionFailure('blocked');
+    if (teamRoute(request.path) && this.#state.user?.role !== 'owner') throw new SessionFailure('blocked');
     if ((reportsRoute(request.path) || meetingsRoute(request.path) || marketRoute(request.path) || practiceRoute(request.path) || packRoute(request.path) || workspaceAppsRoute(request.path) || sourceCatalogueRoute(request.path) || appsCatalogueRoute(request.path) || storeRoute(request.path) || hostAppRoute(request.path) || chatAddonsRoute(request.path) || request.path === '/api/chat/project-folders' || approvalRoute(request.path) || connectionsRoute(request.path) || libraryPath(request.path) || templatePath(request.path) || mcpImportPath(request.path) || sshKeysRoute(request.path) || channelRoute(request.path) || connectorRoute(request.path) || localImportRoute(request.path) || chatBoardRoute(request.path) || chatMemoryRoute(request.path)) && this.#state.user?.role !== 'owner') throw new SessionFailure('blocked');
     if ((memoryDesktopRoute(request.path) || memoryPagesRoute(request.path) || memoryRecallRoute(request.path) || memoryBridgeRoute(request.path) || projectFilesRoute(request.path) || taskLinksRoute(request.path) || personRoute(request.path) || trustRoute(request.path) || docIndexRoute(request.path) || projectTrustRoute(request.path) || codeOpenRoute(request.path) || discoveryRoute(request.path)) && this.#state.user?.role !== 'owner') throw new SessionFailure('blocked');
     if (terminalRoute(request.path) && (this.#state.user?.role !== 'owner' || terminalPath(request.path)?.kind === 'stream')) throw new SessionFailure('blocked');

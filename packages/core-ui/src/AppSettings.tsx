@@ -22,6 +22,7 @@ import {SettingsBackups} from './SettingsBackups';
 import {SettingsStatus,readSecurityStatus,statusNeedsOwner} from './SettingsStatus';
 import {SettingsVault} from './SettingsVault';
 import {readRecoveryStatus} from './BackupRecovery';
+import {TeamSettings} from './TeamSettings';
 import { SettingsDatabase } from './SettingsDatabase';
 import {PhoneSettings} from './PhoneSettings';
 import {AppUpdateSettings,appUpdateBridge} from './AppUpdateSettings';
@@ -39,7 +40,7 @@ import type { UiIconName } from './ui-icons';
 import { tr, trn } from './i18n';
 /** Places that are sections of their own; their Settings rows open them. MCP connections stays in Settings with its places nested, like Memory. */
 type Tool='mcp'|'library';
-type Place='browser'|'voice'|'avatar'|'general'|'account'|'replies'|'move'|'permissions'|'verification'|'approval-rules'|'keys'|'ssh-keys'|'accounts'|'channels'|'phone'|'computers'|'memory'|'departments'|'apps'|Tool|'backups'|'database'|'vault'|'status'|'about';
+type Place='team'|'browser'|'voice'|'avatar'|'general'|'account'|'replies'|'move'|'permissions'|'verification'|'approval-rules'|'keys'|'ssh-keys'|'accounts'|'channels'|'phone'|'computers'|'memory'|'departments'|'apps'|Tool|'backups'|'database'|'vault'|'status'|'about';
 /** Old names ('models', 'sharing', 'connections') still open their places. */
 export type SettingsTab=Place|'models'|'sharing'|'connections';
 type Row={value:Place;label:string;icon:UiIconName;words:string;note?:string;jump?:boolean};
@@ -69,6 +70,7 @@ const ROWS:Record<Place,Row>={
  apps:{value:'apps',get label() { return tr('app.myApps'); },icon:'layers',words:'applications my apps store add-ons catalogue private',jump:true},
  library:{value:'library',get label() { return tr('app.library'); },icon:'book',words:'personalities specialties skills library',jump:true},
  database:{value:'database',get label() { return tr('app.database'); },icon:'database',words:'database online server sftp ssh vps link same work every computer recovery key sync',get note() { return tr('app.yourWorkOnlineOnYour'); }},
+ team:{value:'team',get label() { return tr('team-settings.title'); },icon:'users',words:'team people invite members share projects company staff colleagues',get note() { return tr('team-settings.emptyText'); }},
  backups:{value:'backups',get label() { return tr('app.backups'); },icon:'shield',words:'backup back up restore daily copy save data folder keep undo',get note() { return tr('app.yourDataSavedEveryDay'); }},
  about:{value:'about',get label() { return tr('app.aboutAndUpdates'); },icon:'info',words:'version updates check connection installation log folder',get note() { return tr('app.versionAndInstallationDetails'); }},
 };
@@ -106,7 +108,7 @@ export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,o
     {id:'security',name:tr('app.security'),keys:[...ownerOnly(['status','permissions']),...(user?.role!=='guest'?['verification' as const]:[]),...ownerOnly(['approval-rules','vault']),'keys',...ownerOnly(['ssh-keys'])]},
     {id:'connections',name:tr('app.connections'),keys:ownerOnly(['accounts','channels','phone','computers',...(client?['mcp' as const]:[]),'memory'])},
     ...(owner&&browserApp?[{id:'apps',name:tr('app.apps'),keys:['browser' as const]}]:[]),
-    {id:'workspace',name:tr('app.workspace'),keys:[...ownerOnly(['departments']),...(onOpenApps?['apps' as const]:[]),...(onOpenTool?ownerOnly(['library']):[])]},
+    {id:'workspace',name:tr('app.workspace'),keys:[...ownerOnly(['team','departments']),...(onOpenApps?['apps' as const]:[]),...(onOpenTool?ownerOnly(['library']):[])]},
     {id:'end',name:'',keys:[...ownerOnly(['backups','database']),'about']},
   ]:[{id:'application',name:tr('app.application'),keys:['general','account','replies']},{id:'end',name:'',keys:['about']}];
   const allowed=groups.flatMap(g=>g.keys);
@@ -122,7 +124,7 @@ export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,o
     {!signedIn&&<div className="settings-signin-note"><p>{tr('app.signInToSeeYour')}</p><button type="button" onClick={onAccount}>{tr('app.signIn')}</button></div>}
   </nav>;
   const label=aboutOnly?tr('app.aboutGirru'):active_==='memory'?tr('app.memoryPaneTitle', { pane: String(MEMORY_PANES.find(p=>p.key===pane)?.label??tr('app.settings')) }):ROWS[active_].label;
-  const ownTitle=active_==='memory'||active_==='computers'||active_==='mcp'||active_==='backups'||active_==='database'||active_==='phone';
+  const ownTitle=active_==='team'||active_==='memory'||active_==='computers'||active_==='mcp'||active_==='backups'||active_==='database'||active_==='phone';
   const signIn=(title:string,description:string)=><PreferenceGroup title={title}><PreferenceRow title={tr('app.signInRequired')} description={description} icon="contact"><button type="button" onClick={onAccount}>{tr('app.signIn')}</button></PreferenceRow></PreferenceGroup>;
   const page=<div id="settings-view-panel" aria-label={label} className="settings-content settings-st" data-pane={active_}><div className="preferences-page">
       {!ownTitle&&<header className="settings-page-head"><h2 className="settings-page-title">{label}</h2>{ROWS[active_].note&&<p className="settings-page-desc">{ROWS[active_].note}</p>}</header>}
@@ -157,6 +159,7 @@ export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,o
       {active_==='phone'&&owner&&<PhoneSettings client={client!} active={active}/>}
       {active_==='memory'&&owner&&<MemorySettings client={client!} pane={pane} onOpenMemory={onOpenMemory}/>}
       {active_==='mcp'&&owner&&<McpSection client={client!} active={active} nav={mcpNav} openId={mcpOpenId} onOpenAgents={onAgents}/>}
+      {active_==='team'&&owner&&<TeamSettings client={client!} onBackups={()=>setTab('backups')}/>}
       {active_==='backups'&&owner&&<SettingsBackups client={client!} active={active}/>}
       {active_==='status'&&owner&&<SettingsStatus client={client!} onOpenPlace={p=>choose(p as Place)} onChanged={s=>setSecurityNeeds(statusNeedsOwner(s))}/>}
       {active_==='vault'&&owner&&<SettingsVault client={client!} onOpenVault={onOpenVault}/>}
