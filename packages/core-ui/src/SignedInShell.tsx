@@ -174,6 +174,8 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   useProblemReportKey(() => setReporting(true));
   useAppNavigation(destination => { if (destination === 'connect') { setConnect(true); return; } if (destination === 'report') { setReporting(true); return; } if (destination === 'new-chat') { chat?.newChat(); setPage('chat'); } else setPage(destination === 'home' ? 'chat' : destination); });
   const places = useSyncExternalStore(chatPlace.subscribe, chatPlace.getSnapshot, chatPlace.getSnapshot);
+  // Mohamed 2026-12-14: the owner's window opens on Bot (the main agent), not Chat or Code; switching stays free.
+  useEffect(() => { if (user.role === 'owner') chatPlace.set('bots'); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const goStep = (by: -1 | 1) => { const id = chatPlace.step(by); if (id && chat) { setPage('chat'); void chat.open(id); } };
   useEffect(() => { const key = (e: KeyboardEvent) => { if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || (e.key !== '[' && e.key !== ']')) return; e.preventDefault(); goStep(e.key === '[' ? -1 : 1); };
     window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key); }, [chat]);
