@@ -34,7 +34,7 @@ function createSecretsKeyCustody({ root, safeStorage, platform = process.platfor
   function secureDirectory() {
     fs.mkdirSync(root, { recursive: true, mode: 0o700 });
     const st = fs.lstatSync(root);
-    if (!st.isDirectory() || st.isSymbolicLink() || (platform !== 'win32' && ((st.mode & 0o077) !== 0 || st.uid !== process.getuid()))) throw Error('secrets_custody_directory_refused');
+    if (!st.isDirectory() || st.isSymbolicLink() || (process.platform !== 'win32' && ((st.mode & 0o077) !== 0 || st.uid !== process.getuid()))) throw Error('secrets_custody_directory_refused');
   }
   function readBytes() {
     const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
