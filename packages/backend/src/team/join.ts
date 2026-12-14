@@ -36,7 +36,7 @@ export interface OwnerParts {
   workKey(password: string): Promise<Buffer>;                   // the key of the work online
   folder(): Promise<OnlineFolder>;                              // the online folder, as girru-online
   server(): Promise<{ host: string; port: number; hostKey: string | null }>;
-  setLogin(login: string, sshPublicKey: string, projects: Record<string, Level>): Promise<void>; // team-server.ts, with an admin sign-in
+  setLogin(login: string, sshPublicKey: string | null, projects: Record<string, Level>): Promise<void>; // team-server.ts, with an admin sign-in
   sshKeys(comment: string): Promise<{ publicKey: string; privateKey: string }>;
   map?: ProjectMap;
 }

@@ -89,10 +89,11 @@ echo GIRRU_OK
 }
 
 /** Make or update one member's login: their key, the groups of their projects, and their write folders. */
-export function memberLoginScript(folder: string, login: string, publicKey: string, projects: Record<string, Level>): string {
+/** `publicKey` null: keep the login's key (only the projects change). */
+export function memberLoginScript(folder: string, login: string, publicKey: string | null, projects: Record<string, Level>): string {
   checkFolder(folder);
   if (!validLogin(login)) throw new TeamServerError('bad_input', 'login');
-  if (!PUBKEY_RE.test(publicKey)) throw new TeamServerError('bad_input', 'key');
+  if (publicKey !== null && !PUBKEY_RE.test(publicKey)) throw new TeamServerError('bad_input', 'key');
   const rows = Object.entries(projects);
   if (rows.some(([p, l]) => !validProject(p) || (l !== 'read' && l !== 'write'))) throw new TeamServerError('bad_input', 'projects');
   const groups = [TEAM_GROUP, ...rows.map(([p]) => projectGroup(p))].join(',');
@@ -101,7 +102,7 @@ export function memberLoginScript(folder: string, login: string, publicKey: stri
 umask 022
 D='${folder}'
 U='${login}'
-K='${publicKey}'
+K='${publicKey ?? ''}'
 O='${GIRRU_USER}'
 H="$D/team/m/$U"
 getent group '${TEAM_GROUP}' >/dev/null 2>&1 || { echo GIRRU_TEAM_NOT_SET_UP; exit 3; }
@@ -114,7 +115,7 @@ for x in "$H" "$H/.ssh" "$H/pkg"; do [ -L "$x" ] && { echo GIRRU_TEAM_UNSAFE; ex
 mkdir -p "$H/.ssh" "$H/pkg"
 chown -h "0:$U" "$H"; chmod 750 "$H"
 chown -h 0:0 "$H/.ssh"; chmod 755 "$H/.ssh"
-T=$(mktemp "$H/.ssh/.girru.XXXXXX"); printf 'restrict %s\\n' "$K" > "$T"; chmod 644 "$T"; mv -f "$T" "$H/.ssh/authorized_keys"
+if [ -n "$K" ]; then T=$(mktemp "$H/.ssh/.girru.XXXXXX"); printf 'restrict %s\\n' "$K" > "$T"; chmod 644 "$T"; mv -f "$T" "$H/.ssh/authorized_keys"; else [ -f "$H/.ssh/authorized_keys" ] || { echo GIRRU_TEAM_NO_KEY; exit 9; }; fi
 chown -h "$O:$U" "$H/pkg"; chmod 2750 "$H/pkg"
 # Closed for writing: the member's folder is moved, whole, into team/x (root only). Root never changes owners or
 # permissions inside a folder a member controlled (a planted hard link would hand them a system file). What they wrote
@@ -177,5 +178,5 @@ async function run(session: SftpSession, power: ServerPower, script: string): Pr
   throw new TeamServerError('failed', r.out.split('\n').find(l => l.startsWith('GIRRU_')) ?? r.err);
 }
 export const setUpTeamServer = (s: SftpSession, power: ServerPower, folder: string) => run(s, power, teamSetupScript(folder));
-export const setMemberLogin = (s: SftpSession, power: ServerPower, folder: string, login: string, publicKey: string, projects: Record<string, Level>) => run(s, power, memberLoginScript(folder, login, publicKey, projects));
+export const setMemberLogin = (s: SftpSession, power: ServerPower, folder: string, login: string, publicKey: string | null, projects: Record<string, Level>) => run(s, power, memberLoginScript(folder, login, publicKey, projects));
 export const removeMemberLogin = (s: SftpSession, power: ServerPower, folder: string, login: string) => run(s, power, removeMemberScript(folder, login));
