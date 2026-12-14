@@ -15,7 +15,9 @@ function systemMachineId(platform = process.platform, run = execFileSync, read =
       return /"IOPlatformUUID"\s*=\s*"([0-9A-Fa-f-]{36})"/.exec(out)?.[1] ?? null;
     }
     if (platform === 'win32') {
-      const out = run('reg', ['query', 'HKLM\\SOFTWARE\\Microsoft\\Cryptography', '/v', 'MachineGuid'], { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+      // Full path and a trusted working folder: never a reg.exe planted in the current folder or on PATH.
+      const system32 = require('node:path').win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
+      const out = run(require('node:path').win32.join(system32, 'reg.exe'), ['query', 'HKLM\\SOFTWARE\\Microsoft\\Cryptography', '/v', 'MachineGuid'], { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, cwd: system32 });
       return /MachineGuid\s+REG_SZ\s+([0-9A-Fa-f-]{36})/.exec(out)?.[1] ?? null;
     }
     for (const file of ['/etc/machine-id', '/var/lib/dbus/machine-id']) {
