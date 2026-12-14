@@ -26,15 +26,17 @@ export interface Access { all: Level | null; projects: Record<string, Level> }
 /** The shape every handover must have before anything connects with it. */
 export function checkHandover(h: Handover): Handover {
   if (!h || h.v !== 1 || typeof h.host !== 'string' || !/^[A-Za-z0-9.:-]{1,253}$/.test(h.host) || !Number.isInteger(h.port) || h.port < 1 || h.port > 65535 || h.base !== '/'
-    || typeof h.hostKey !== 'string' || !HOST_KEY_RE.test(h.hostKey) || !/^gt[a-z0-9]{6,14}$/.test(h.login) || typeof h.privateKey !== 'string' || typeof h.owner !== 'string') throw Error('team_handover_invalid');
+    || typeof h.hostKey !== 'string' || !HOST_KEY_RE.test(h.hostKey) || !/^gt[a-z0-9]{6,14}$/.test(h.login) || typeof h.privateKey !== 'string' || typeof h.owner !== 'string' || (h.name !== undefined && (typeof h.name !== 'string' || h.name.length > 80))) throw Error('team_handover_invalid');
   return h;
 }
-export interface Handover { v: 1; host: string; port: number; hostKey: string; login: string; privateKey: string; base: '/'; owner: string; mac?: string }
+export interface Handover { v: 1; host: string; port: number; hostKey: string; login: string; privateKey: string; base: '/'; owner: string; name?: string; mac?: string }
 /** Made with the link secret, which only the owner's computer and the person's have (never the service). */
 const handoverMac = (secret: Buffer, h: Handover) => createHmac('sha256', secret).update('girru-team-handover:' + JSON.stringify({ ...h, mac: undefined })).digest('hex');
 const HOST_KEY_RE = /^[A-Za-z0-9+/=:_.-]{8,200}$/;
 
 export interface OwnerParts {
+  /** The owner's own name, shown to the member as "<name>'s company" (inside the sealed, signed handover). */
+  ownerName?: string;
   db: Database.Database;                                        // this computer's own database (projects, rows to copy)
   computer: string;                                             // this computer's online id
   service(op: string, payload: unknown): Promise<any>;          // account service team.* (AccountRuntime.team)
@@ -139,7 +141,8 @@ export async function letIn(o: OwnerParts, inviteId: string, picked: unknown, pa
   await folder.put(ACCESS_FILE, seal(work, ACCESS_FILE, list));
   await sendMemberPackage(folder, me, list, member.fingerprint, theirs);
   for (const p of given) await sendProjectCopy(o.db, folder, p, map, o.computer, currentKey(keys, p), c => signCopy(me, c));
-  const handover: Handover = { v: 1, host: server.host, port: server.port, hostKey: server.hostKey, login, privateKey: ssh.privateKey, base: '/', owner: me.fingerprint };
+  const handover: Handover = { v: 1, host: server.host, port: server.port, hostKey: server.hostKey, login, privateKey: ssh.privateKey, base: '/', owner: me.fingerprint,
+    ...(o.ownerName ? { name: o.ownerName.replace(/[\x00-\x1f]/g, '').slice(0, 80) } : {}) };
   handover.mac = handoverMac(Buffer.from(row.secret, 'base64url'), handover);
   await o.service('team.confirm', { inviteId, letIn: true, handover: sealFor(member, Buffer.from(JSON.stringify(handover)), 'team-handover/' + inviteId) });
   o.db.prepare(`DELETE FROM ${INVITES} WHERE id = ?`).run(inviteId);

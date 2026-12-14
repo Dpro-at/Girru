@@ -33,6 +33,8 @@ export async function firstRunRoutes(fastify: FastifyInstance, options: {discove
   }});
   fastify.get('/api/first-run', async (request, reply) => {
     const userId = owner(request, reply); if (userId === null) return reply;
+    // TEAM-ACCESS-01 (board ST2u): a company workspace skips the setup steps: sign-in, the Girru password, then Chat.
+    if ((await import('../../team/runtime.js')).isCompanyWorkspace()) return { pending: false, step: 'tools' };
     try { return await firstRunState(userId); } catch (error) { if((error as any)?.code==='discovery_required')return reply.code(409).send({code:'discovery_required'});return handleError(reply, error, 'internal', '[FirstRun]'); }
   });
 

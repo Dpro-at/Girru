@@ -53,7 +53,7 @@ test('a member opens the company from the starter file, gets its projects, write
   C.markSent(ownerDb, C.collectBatch(ownerDb).last);
   const parts = { db: ownerDb, computer: 'owner-mac-1', service: svc.as('owner'), identity: async () => ownerId, workKey: async () => work, folder: async () => server,
     server: async () => ({ host: 'srv.example', port: 22, hostKey: 'SHA256:abcdefgh' }), sshKeys: async (c) => ({ publicKey: 'ssh-ed25519 AAAA ' + c, privateKey: 'K' + c }),
-    setLogin: async () => {}, removeLogin: async () => {} };
+    setLogin: async () => {}, removeLogin: async () => {}, ownerName: 'Mohamed' };
   // Let in, on Sara's own workspace; it makes the starter file.
   const own = { db: db('sara-own'), service: svc.as('sara'), identity: async () => saraId };
   const inv = await J.makeInvite(parts, 'Sara', { all: null, projects: { p1: 'write', p2: 'read' } });
@@ -66,6 +66,8 @@ test('a member opens the company from the starter file, gets its projects, write
   // A file sealed for Sara's public key by someone else (pointing at their own server) is refused: it is not signed by her.
   const forged = { ...seed, ownerFingerprint: 'f'.repeat(64), sealed: I.sealFor(I.teamPublic(saraId.publicKey, saraId.fingerprint), Buffer.from(JSON.stringify({ ...h, host: 'evil.example', owner: 'f'.repeat(64) })), 'team-company/' + inv.inviteId) };
   assert.throws(() => W.openSeed(saraId, 'sara', forged), /team_company_not_yours/);
+  assert.equal(seed.ownerName, 'Mohamed', "the menu shows Mohamed's company");
+  assert.throws(() => W.openSeed(saraId, 'sara', { ...seed, ownerName: 'Eve' }), /team_company_not_yours/);
   const opened = W.openSeed(saraId, 'sara', seed);
   assert.equal(opened.login, h.login);
 

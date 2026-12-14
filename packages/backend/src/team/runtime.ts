@@ -25,7 +25,7 @@ import { ACCESS_FILE, cancelInvite, checkHandover, joinState, letIn, linkOf, mak
 import { changeAccess, removeMember, type ManageParts } from './manage.js';
 
 type Actor = any;
-const ROOT_SETTING = 'team.root', JOINED_SETTING = 'team.joined', SERVER_READY = 'team.server_ready';
+const ROOT_SETTING = 'team.root', JOINED_SETTING = 'team.joined', NAMES_SETTING = 'team.joined_names', SERVER_READY = 'team.server_ready';
 
 function setting(db: Database.Database, key: string): string | null {
   db.exec('CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)');
@@ -67,8 +67,9 @@ async function owner<T>(actor: Actor, password: string | undefined, fn: (parts: 
   const admin = <R>(f: (s: any, power: any) => Promise<R>) => withTeamAdmin(place, f).catch((e: unknown) => {
     throw Error(e instanceof Error && /team_admin_place_missing/.test((e as any).code ?? e.message) ? 'team_admin_place_missing' : 'team_server_refused');
   });
+  const me = db.prepare('SELECT full_name, username FROM users WHERE id = ?').get(actor?.userId ?? '') as { full_name?: string | null; username?: string } | undefined;
   const parts: OwnerParts & ManageParts = {
-    db, computer: c.computerId,
+    db, computer: c.computerId, ownerName: (me?.full_name || me?.username || '').trim() || undefined,
     service: (op, payload) => dproAccountRuntime().team(op, payload),
     identity: () => identity(actor, password),
     workKey: () => ws.workKey(),
@@ -161,6 +162,9 @@ export async function teamJoinState(actor: Actor, b: { inviteId: unknown; passwo
   if (joined[inviteId]) await forgetTeamSecret(joined[inviteId]).catch(() => undefined);
   joined[inviteId] = await storeTeamSecret('team:join', { handover: JSON.stringify(r.handover), inviteId });
   setSetting(db, JOINED_SETTING, JSON.stringify(joined));
+  const names = JSON.parse(setting(db, NAMES_SETTING) ?? '{}') as Record<string, string | null>;
+  names[inviteId] = r.handover.name ?? null;
+  setSetting(db, NAMES_SETTING, JSON.stringify(names));
   return { state: 'joined', ...(await teamCompanySeed(actor, b)) };
 }
 /**
@@ -180,21 +184,43 @@ export async function teamCompanySeed(actor: Actor, b: { inviteId: unknown; pass
 
 /* ---------- the owner's company, as its own workspace on a member's computer ---------- */
 
-const COMPANY_SETTING = 'team.company';
+const COMPANY_SETTING = 'team.company', LEVELS_SETTING = 'team.company_levels';
+const CONVERSATION_RE = /^\/api\/chat\/conversations\/([^/?]+)/;
+/**
+ * Board ST2u (screen 9): in a company workspace a project shared with Read only can be read, never written in. The
+ * company's server never takes those writes either; this keeps this computer's copy the same as the owner's.
+ */
+export function readOnlyRefusal(method: string, url: string, body: unknown): string | null {
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS' || !url.startsWith('/api/chat/') || !seedHere()) return null;
+  const db = getDatabase().getDb();
+  let levels: Record<string, string>;
+  try { levels = JSON.parse(setting(db, LEVELS_SETTING) ?? '{}'); } catch { levels = {}; }
+  const readOnly = (project: unknown) => typeof project === 'string' && levels[project] === 'read';
+  const path = url.split('?')[0];
+  if (path === '/api/chat/conversations' && readOnly((body as { projectId?: unknown } | null)?.projectId)) return 'team_read_only';
+  const m = CONVERSATION_RE.exec(path);
+  if (m) {
+    const row = db.prepare('SELECT project_id FROM chat_sessions WHERE id = ?').get(decodeURIComponent(m[1])) as { project_id?: string } | undefined;
+    if (readOnly(row?.project_id)) return 'team_read_only';
+  }
+  return null;
+}
 interface CompanySetting { join: string; root: string; computer: string; since: number; removed?: boolean }
-const companyStatus: { lastAt: number | null; problem: string | null; projects: number } = { lastAt: null, problem: null, projects: 0 };
+const companyStatus: { lastAt: number | null; problem: string | null; projects: number; levels: Record<string, 'read' | 'write'> } = { lastAt: null, problem: null, projects: 0, levels: {} };
 let companyTimer: NodeJS.Timeout | null = null, companyBusy = false;
 function seedHere(): CompanySeed | null {
   try { return checkSeed(JSON.parse(fs.readFileSync(dataPath(SEED_FILE), 'utf8'))); } catch { return null; }
 }
 const companySetting = (db: Database.Database) => { try { return JSON.parse(setting(db, COMPANY_SETTING) ?? 'null') as CompanySetting | null; } catch { return null; } };
 
+/** This data folder is the owner's company on a member's computer (it holds the starter file). */
+export const isCompanyWorkspace = (): boolean => seedHere() !== null;
 export async function companyView(actor: Actor) {
   await dproAccountRuntime().teamOwner(actor);
   const seed = seedHere();
   if (!seed) return { company: false };
   const c = companySetting(getDatabase().getDb());
-  return { company: true, ownerId: seed.ownerId, state: !c ? 'needs_password' : c.removed ? 'removed' : 'on', ...companyStatus };
+  return { company: true, ownerId: seed.ownerId, ownerName: seed.ownerName ?? null, state: !c ? 'needs_password' : c.removed ? 'removed' : 'on', ...companyStatus };
 }
 /** Open the starter file once with the Girru password; the sign-in and the team root go to this workspace's vault. */
 export async function companyStart(actor: Actor, b: { password: unknown }) {
@@ -228,7 +254,8 @@ async function companyTick(): Promise<void> {
       folder: () => openTeamFolder(h),
       removed: async () => (((await dproAccountRuntime().team('team.memberships', {})) as { teams?: { inviteId: string; state: string }[] }).teams ?? [])
         .some(t => t.inviteId === seed.inviteId && (t.state === 'removed' || t.state === 'left')) });
-    companyStatus.lastAt = Date.now(); companyStatus.problem = null; companyStatus.projects = out.projects.length;
+    companyStatus.lastAt = Date.now(); companyStatus.problem = null; companyStatus.projects = out.projects.length; companyStatus.levels = out.levels;
+    setSetting(db, LEVELS_SETTING, JSON.stringify(out.levels));
     if (out.removed) { setSetting(db, COMPANY_SETTING, JSON.stringify({ ...c, removed: true })); stopTeamCompany(); }
   } catch (e) {
     companyStatus.problem = e instanceof Error && /^(team|online)_[a-z_]+$/.test(e.message) ? e.message : 'team_company_server_not_answering';
@@ -245,9 +272,26 @@ export function startTeamCompany(): boolean {
   return true;
 }
 export function stopTeamCompany(): void { if (companyTimer) clearInterval(companyTimer); companyTimer = null; }
+/** Settings › Team › Companies I'm in (board ST2u screen 7): each company joined, with its owner's name. */
 export async function teamMemberships(actor: Actor) {
   await dproAccountRuntime().teamOwner(actor);
-  return dproAccountRuntime().team('team.memberships', {});
+  const r = (await dproAccountRuntime().team('team.memberships', {})) as { teams?: { inviteId: string; state: string; ownerId?: string | null }[] };
+  const db = getDatabase().getDb();
+  const names = JSON.parse(setting(db, NAMES_SETTING) ?? '{}') as Record<string, string | null>;
+  const joined = JSON.parse(setting(db, JOINED_SETTING) ?? '{}') as Record<string, string>;
+  return { teams: (r.teams ?? []).filter(t => t.state === 'joined').map(t => ({ inviteId: t.inviteId, ownerId: t.ownerId ?? null, ownerName: names[t.inviteId] ?? null, here: !!joined[t.inviteId] })) };
+}
+/** Leave a company (asked once in the app: it cannot be undone). The company workspace wipes its work at its next round. */
+export async function teamLeave(actor: Actor, b: { inviteId: unknown; confirmed: unknown }) {
+  await dproAccountRuntime().teamOwner(actor);
+  if (b.confirmed !== true) throw Error('team_confirm_needed');
+  const inviteId = id(b.inviteId), db = getDatabase().getDb();
+  await dproAccountRuntime().team('team.leave', { inviteId, confirmed: true });
+  const joined = JSON.parse(setting(db, JOINED_SETTING) ?? '{}') as Record<string, string>;
+  if (joined[inviteId]) await forgetTeamSecret(joined[inviteId]).catch(() => undefined);
+  delete joined[inviteId];
+  setSetting(db, JOINED_SETTING, JSON.stringify(joined));
+  return { state: 'left' };
 }
 
 /* ---------- each online round on the owner's computers ---------- */

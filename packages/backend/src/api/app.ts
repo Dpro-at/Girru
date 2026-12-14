@@ -405,6 +405,13 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
   await fastify.register(sessionsRoutes);
   await fastify.register(modelsRoutes);
   await fastify.register(securityCoverageRoutes);
+  // TEAM-ACCESS-01: a Read-only project in a company workspace is never written in (board ST2u).
+  fastify.addHook('preHandler', async (request, reply) => {
+    if (request.method === 'GET') return;
+    const { readOnlyRefusal } = await import('../team/runtime.js');
+    const refused = readOnlyRefusal(request.method, request.url, request.body);
+    if (refused) return reply.code(403).send({ code: refused });
+  });
   await fastify.register(chatAddonsRoutes,{home:process.env.DPRO_ADDON_METADATA_HOME});
   await fastify.register(storeRoutes,{home:process.env.DPRO_ADDON_METADATA_HOME});
   await fastify.register(chatRoutes);

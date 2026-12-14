@@ -74,6 +74,8 @@ contextBridge.exposeInMainWorld('dproApp', {
   // SIGNIN-01: the owner's name for the sign-in card; Connect as a sheet; Uninstall Girru… (each checked by the app).
   workspaceOwner: () => ipcRenderer.invoke('dpro:workspace-owner'),
   openTeamCompany: seed => ipcRenderer.invoke('dpro:team-company-open', seed),
+  workspaces: () => ipcRenderer.invoke('dpro:workspaces'),
+  switchWorkspace: id => ipcRenderer.invoke('dpro:workspace-switch', id),
   connect: url => ipcRenderer.invoke('dpro:connect', String(url)),
   uninstall: () => ipcRenderer.invoke('dpro:open-uninstall'),
   setSetupWindow: compact => ipcRenderer.invoke('dpro:setup-window', compact === true),

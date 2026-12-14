@@ -14,6 +14,7 @@ const fields = {
   '/join/state': ['inviteId', 'password'],
   '/join/seed': ['inviteId', 'password'],
   '/company': null,
+  '/leave': ['inviteId', 'confirmed'],
   '/company/start': ['password'],
 };
 const sub = (path) => (path === root ? '' : path.startsWith(root + '/') ? path.slice(root.length) : null);

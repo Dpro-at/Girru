@@ -34,5 +34,6 @@ export async function teamRoutes(app: FastifyInstance) {
   route('GET', '/memberships', [], a => T.teamMemberships(a));
   route('POST', '/join/seed', ['inviteId', 'password'], (a, b) => T.teamCompanySeed(a, b));
   route('GET', '/company', [], a => T.companyView(a));
+  route('POST', '/leave', ['inviteId', 'confirmed'], (a, b) => T.teamLeave(a, b));
   route('POST', '/company/start', ['password'], (a, b) => T.companyStart(a, b));
 }

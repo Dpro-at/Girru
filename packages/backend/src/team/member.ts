@@ -21,15 +21,15 @@ import { checkHandover, type Handover } from './join.js';
 import { memberCheck } from './manage.js';
 
 export const SEED_FILE = 'team-company.json';
-export interface CompanySeed { v: 1; kind: 'girru-team-company'; inviteId: string; ownerId: string | null; ownerFingerprint: string; accountId: string; memberFingerprint: string; sealed: string; sig: string }
+export interface CompanySeed { v: 1; kind: 'girru-team-company'; inviteId: string; ownerId: string | null; ownerFingerprint: string; ownerName: string | null; accountId: string; memberFingerprint: string; sealed: string; sig: string }
 
-const seedMessage = (s: Omit<CompanySeed, 'sig'>) => JSON.stringify([s.v, s.kind, s.inviteId, s.ownerId, s.ownerFingerprint, s.accountId, s.memberFingerprint, s.sealed]);
+const seedMessage = (s: Omit<CompanySeed, 'sig'>) => JSON.stringify([s.v, s.kind, s.inviteId, s.ownerId, s.ownerFingerprint, s.ownerName, s.accountId, s.memberFingerprint, s.sealed]);
 const FP = /^[a-f0-9]{64}$/, ID = /^[A-Za-z0-9_-]{8,80}$/;
 /** The starter file for the company workspace (made by the member's own workspace, right after Let in). */
 export function makeSeed(me: TeamIdentity, accountId: string, inviteId: string, ownerId: string | null, h: Handover): CompanySeed {
   checkHandover(h);
-  const clean: Handover = { v: 1, host: h.host, port: h.port, hostKey: h.hostKey, login: h.login, privateKey: h.privateKey, base: '/', owner: h.owner };
-  const body = { v: 1 as const, kind: 'girru-team-company' as const, inviteId, ownerId, ownerFingerprint: h.owner, accountId, memberFingerprint: me.fingerprint,
+  const clean: Handover = { v: 1, host: h.host, port: h.port, hostKey: h.hostKey, login: h.login, privateKey: h.privateKey, base: '/', owner: h.owner, ...(h.name ? { name: h.name } : {}) };
+  const body = { v: 1 as const, kind: 'girru-team-company' as const, inviteId, ownerId, ownerFingerprint: h.owner, ownerName: h.name ?? null, accountId, memberFingerprint: me.fingerprint,
     sealed: sealFor(teamPublic(me.publicKey, me.fingerprint), Buffer.from(JSON.stringify(clean)), 'team-company/' + inviteId) };
   // Sealing needs only the public key, so anyone could make one: the member's own signature says it came from their workspace.
   return { ...body, sig: signTeam(me, 'company-seed', seedMessage(body)) };
@@ -37,7 +37,7 @@ export function makeSeed(me: TeamIdentity, accountId: string, inviteId: string, 
 export function checkSeed(raw: unknown): CompanySeed {
   const s = raw as CompanySeed;
   if (!s || s.v !== 1 || s.kind !== 'girru-team-company' || !ID.test(String(s.inviteId)) || !FP.test(String(s.ownerFingerprint)) || !FP.test(String(s.memberFingerprint))
-    || typeof s.sig !== 'string' || s.sig.length > 12000 || typeof s.accountId !== 'string' || !s.accountId || typeof s.sealed !== 'string' || s.sealed.length > 20000 || (s.ownerId !== null && typeof s.ownerId !== 'string')) throw Error('team_company_invalid');
+    || (s.ownerName !== null && (typeof s.ownerName !== 'string' || s.ownerName.length > 80)) || typeof s.sig !== 'string' || s.sig.length > 12000 || typeof s.accountId !== 'string' || !s.accountId || typeof s.sealed !== 'string' || s.sealed.length > 20000 || (s.ownerId !== null && typeof s.ownerId !== 'string')) throw Error('team_company_invalid');
   return s;
 }
 /** Only the same account (same team key) opens it; the sign-in must point at the owner the file names. */
@@ -45,7 +45,7 @@ export function openSeed(me: TeamIdentity, accountId: string, seed: CompanySeed)
   if (seed.accountId !== accountId || seed.memberFingerprint !== me.fingerprint) throw Error('team_company_other_account');
   try { verifyTeam(teamPublic(me.publicKey, me.fingerprint), 'company-seed', seedMessage(seed), seed.sig); } catch { throw Error('team_company_not_yours'); }
   const h = checkHandover(JSON.parse(openFor(me, seed.sealed, 'team-company/' + seed.inviteId).toString()) as Handover);
-  if (h.owner !== seed.ownerFingerprint) throw Error('team_handover_not_from_owner');
+  if (h.owner !== seed.ownerFingerprint || (h.name ?? null) !== seed.ownerName) throw Error('team_handover_not_from_owner');
   return h;
 }
 
@@ -59,7 +59,7 @@ export interface CompanyParts {
   removed(): Promise<boolean>;                  // the account service says removed (or left)
   map?: ProjectMap;
 }
-export interface CompanyRound { removed: boolean; projects: string[]; forgot: string[]; brought: string[]; applied: number; sent: number }
+export interface CompanyRound { removed: boolean; projects: string[]; levels: Record<string, 'read' | 'write'>; forgot: string[]; brought: string[]; applied: number; sent: number }
 
 const HELD = '_girru_team_held';
 const held = (db: Database.Database) => {
@@ -70,7 +70,7 @@ export const newCompanyComputer = () => 'c' + randomBytes(8).toString('hex');
 
 export async function companyRound(p: CompanyParts): Promise<CompanyRound> {
   const map = p.map ?? TEAM_MAP, db = p.db;
-  const out: CompanyRound = { removed: false, projects: [], forgot: [], brought: [], applied: 0, sent: 0 };
+  const out: CompanyRound = { removed: false, projects: [], levels: {}, forgot: [], brought: [], applied: 0, sent: 0 };
   const before = held(db);
   const folder = await p.folder();
   try {
@@ -84,6 +84,7 @@ export async function companyRound(p: CompanyParts): Promise<CompanyRound> {
     if (check.removed || !pkg) { out.removed = check.removed; return out; }
     const entry = pkg.list.members[p.me.fingerprint];
     out.projects = Object.keys(check.keys).filter(validProject);
+    for (const project of out.projects) out.levels[project] = levelOf(entry, project) === 'write' ? 'write' : 'read';
     for (const project of out.projects) {
       const keys = check.keys[project];
       if (!before.includes(project)) {

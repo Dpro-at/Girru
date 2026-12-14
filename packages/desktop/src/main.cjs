@@ -358,6 +358,7 @@ async function scanData(extra) {
   if (extra && !dirs.includes(extra)) dirs.push(extra);
   discovered = await discovery.discover(payload.node, payload.backendDir, dirs, extra ? null : readSelection());
   fs.writeFileSync(path.join(settingsDir(), 'workspace-discovery.json'), JSON.stringify(discovered), { mode: 0o600 });
+  if (Menu.getApplicationMenu()) buildMenu();
   return discovered;
 }
 const folderPicker = require('./folder-picker.cjs').createFolderPicker({ dialog, app });
@@ -665,6 +666,25 @@ ipcMain.handle('dpro:team-company-open', async (event, seed) => {
   fs.writeFileSync(file + '.tmp', JSON.stringify({ dir: selectedData, newWorkspace: true }), { mode: 0o600 }); fs.renameSync(file + '.tmp', file);
   await applyMode(); return { ok: true };
 });
+/** Board ST2u screens 5–6: the name menu lists the workspaces and switches with no dialog (the page asks first when work is running). */
+const workspaceList = require('./workspace-list.cjs');
+ipcMain.handle('dpro:workspaces', async event => {
+  if (!fromAppPage(event)) return [];
+  if (!discovered.some(r => r.dir === dataDir() && r.state === 'existing')) await scanData().catch(() => undefined);
+  return workspaceList.forPage(workspaceList.workspaceRows(discovered, dataDir()));
+});
+async function switchWorkspace(id) {
+  const row = workspaceList.workspaceRows(discovered, dataDir()).find(r => r.id === id);
+  if (!row) return false;
+  if (row.dir === dataDir() && runtime) return true;
+  const done = await selectWorkspace(row.dir);
+  buildMenu();
+  return done;
+}
+ipcMain.handle('dpro:workspace-switch', async (event, id) => {
+  if (!fromAppPage(event) || typeof id !== 'string' || !/^[a-f0-9]{16}$/.test(id)) return false;
+  return switchWorkspace(id);
+});
 /** SIGNIN-01: File › Choose Workspace… — a native choice of the workspaces Girru found (or another folder); no welcome page. */
 async function selectWorkspace(dir) {
   const payload = resolvePayload({ packaged: app.isPackaged, resourcesPath: process.resourcesPath });
@@ -771,6 +791,10 @@ function buildMenu() {
     ...(mac ? [{ label: 'Girru', submenu: [about, settings, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, uninstall, { role: 'quit' }] }] : []),
     { label: desktopText('desktop.file'), submenu: [
       { label: desktopText('desktop.chooseWorkspace'), click: chooseWorkspace },
+      // Board ST2u: ⌃⌘1… (Ctrl+Alt+1… on Windows) open each workspace, mine first.
+      ...workspaceList.workspaceRows(discovered, dataDir()).slice(0, 9).map((r, i) => ({
+        label: r.kind === 'company' ? desktopText('desktop.ownersCompany', { name: r.name ?? '—' }) : desktopText('desktop.myWork'),
+        type: 'checkbox', checked: r.open, accelerator: (mac ? 'Ctrl+Cmd+' : 'Ctrl+Alt+') + (i + 1), click: () => void switchWorkspace(r.id) })),
       { label: desktopText('desktop.useGirruOnThisComputer2'), click: async () => { saveSettings(settingsDir(), { ...loadSettings(settingsDir()), mode: 'local' }); await applyMode(); } },
       { label: desktopText('desktop.connectToAnExistingGirru'), click: openConnect },
       { type: 'separator' }, { label: desktopText('desktop.account'), click: () => navigate('account') },
