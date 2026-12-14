@@ -1,3 +1,4 @@
+import { ReadOnlyLine, useCompanyHere } from './TeamCompany';
 import {ComputerTaskRequest} from './ComputerTaskRequest';
 import { AgentFace } from './AgentFace';
 import { GenVRChatPlace } from './GenVRChatPlace';
@@ -324,6 +325,9 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
   const empty = s.turns.length === 0 && s.threadPhase !== 'loading';
 
   const project = controller.activeProject();
+  // TEAM-ACCESS-01 (board ST2u screen 9): a company project shared with Read only can be read, not written in.
+  const company = useCompanyHere();
+  const readOnlyHere = !!project && company?.levels?.[project.id] === 'read';
   // CHAT-BUILD-01 stage 4 (CH8): the side panel opens on Details; hidden, it is a thin rail. The terminal is its own panel under the chat.
   // Phone boards P27/P5: inside the Girru phone app the details are a drawer from the right, closed at the start.
   const phone = isPhoneShell();
@@ -790,6 +794,7 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
       </ul>}
       {sessionAsks.map(a => <ApprovalCard key={`f${a.id}`} session={a.sessionId} call={{ id: `approval-${a.id}`, name: a.toolName, input: JSON.stringify({ by: a.agentId ?? '' }), running: false, approvalId: a.id }}/>)}
       <div className="approval-dock" ref={setDockEl}/>
+      {readOnlyHere && company ? <ReadOnlyLine company={company}/> : <>
       <form className="chat-composer" method="post" onSubmit={e => { e.preventDefault(); submit(); }}
         onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={e => { if (e.dataTransfer.files.length) { e.preventDefault(); void onFiles(e.dataTransfer.files); } }}>
         <label htmlFor="chat-input" className="sr-only">{tr('chat-view.message')}</label>
@@ -833,6 +838,7 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
             : <button type="submit" className="round-button" disabled={(!s.draft.trim() && !s.attachments.length) || s.access === 'denied'} aria-label={busy ? tr('chat-view.queueTheMessage') : tr('chat-view.send')}><UiIcon name="arrow-up" size={15}/></button>}
         </div>
       </form>
+      </>}
     </div>
     </MeetingPanels>
     {terminal && termOpen && <section className="chat-terminal" aria-label={tr('chat-view.terminal')}><TerminalPane tabs={terminal.tabs} prefs={terminal.prefs} projectId={folderProject} maximized={maximized} onToggleMax={() => setMaximized(v => !v)} onClose={() => { setMaximized(false); setTermOpen(false); }}/></section>}

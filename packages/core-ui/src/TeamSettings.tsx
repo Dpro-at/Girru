@@ -1,7 +1,8 @@
 import {useCallback,useEffect,useState} from 'react';
 import type {SessionClient} from './session';
 import {UiIcon} from './ui-icons';
-import {IconButton,Notice,Sheet} from './desktop-ui';
+import {ContextMenu,IconButton,Notice,Sheet,useMenu} from './desktop-ui';
+import {CompanyTile,companyName} from './TeamCompany';
 import {tr} from './i18n';
 
 /** One team call; an error comes back as its code only. */
@@ -44,7 +45,7 @@ export function TeamSettings({client,onBackups}:{client:SessionClient;onBackups?
  if(notReady)return <div className="dk-empty team-empty"><UiIcon name="users" size={28}/><p>{notReady}</p>
   {onBackups&&<button type="button" className="primary" onClick={onBackups}>{tr('team-settings.openBackups')}</button>}
   <button type="button" className="link-button" onClick={()=>setSheet('join')}>{tr('team-settings.haveALink')}</button>
-  {sheet==='join'&&<JoinSheet client={client} onClose={()=>setSheet(null)}/>}</div>;
+  {sheet==='join'&&<JoinSheet client={client} onClose={()=>setSheet(null)}/>}<CompaniesIn client={client}/></div>;
 
  const member=pick?.kind==='member'?view.members.find(m=>m.fingerprint===pick.id):undefined;
  const invite=pick?.kind==='invite'?view.invites.find(i=>i.inviteId===pick.id):undefined;
@@ -83,6 +84,7 @@ export function TeamSettings({client,onBackups}:{client:SessionClient;onBackups?
   {sheet==='join'&&<JoinSheet client={client} onClose={()=>setSheet(null)}/>}
   {sheet&&typeof sheet==='object'&&'letIn' in sheet&&<LetInSheet client={client} inviteId={sheet.letIn} onClose={(t)=>{setSheet(null);if(t)say(t);setPick(null);void load();}}/>}
   {sheet&&typeof sheet==='object'&&'remove' in sheet&&<RemoveSheet client={client} member={view.members.find(m=>m.fingerprint===sheet.remove)} onClose={(t)=>{setSheet(null);if(t){say(t);setPick(null);}void load();}}/>}
+  <CompaniesIn client={client}/>
   <Notice toast={toast} onUndo={()=>{}} onDone={id=>setToast(t=>t?.id===id?null:t)}/>
  </div>;
 }
@@ -166,18 +168,61 @@ function RemoveSheet({client,member,onClose}:{client:SessionClient;member?:View[
 /** The person who got a link: open it, tell the owner the number, wait to be let in. The password stays only while this is open. */
 function JoinSheet({client,onClose}:{client:SessionClient;onClose:()=>void}){
  const [link,setLink]=useState(''),[password,setPassword]=useState(''),[opened,setOpened]=useState<{inviteId:string;number:number}|null>(null);
- const [state,setState]=useState('claimed'),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null);
- useEffect(()=>{if(!opened||state!=='claimed')return;const t=setInterval(()=>void call(client,'/api/team/join/state',{inviteId:opened.inviteId,password}).then(r=>setState(r.state)).catch(()=>{}),5000);return()=>clearInterval(t);},[client,opened,state,password]);
+ const [state,setState]=useState('claimed'),[seed,setSeed]=useState<{ownerName?:string|null}|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null);
+ useEffect(()=>{if(!opened||state!=='claimed')return;const t=setInterval(()=>void call(client,'/api/team/join/state',{inviteId:opened.inviteId,password}).then(r=>{if(r.seed)setSeed(r.seed);setState(r.state);}).catch(()=>{}),5000);return()=>clearInterval(t);},[client,opened,state,password]);
  const close=()=>{setPassword('');onClose();};
  const open=async()=>{setBusy(true);setError(null);try{const r=await call(client,'/api/team/join/open',{link:link.trim(),password});setOpened({inviteId:r.inviteId,number:r.number});}catch(e){setError(said(e));}finally{setBusy(false);}};
+ // Board ST2u screens 1–2: let in, the company opens as its own workspace (the desktop asks once, then restarts there).
+ if(opened&&state==='joined'&&seed)return <Sheet title={tr('team-settings.joinTitle')} onClose={close}
+  actions={<><button type="button" onClick={close}>{tr('team-settings.later')}</button>{window.dproApp?.openTeamCompany&&<button type="button" className="primary" onClick={()=>void window.dproApp!.openTeamCompany!(seed).then(r=>{if(r?.ok)close();})}>{tr('team-settings.openCompany')}</button>}</>}>
+  <div className="team-joined"><CompanyTile name={seed.ownerName} size={56}/><b>{tr('team-settings.youreIn',{company:companyName(seed.ownerName)})}</b>
+   <p className="fine-print">{tr('team-settings.ownWorkspaceText')}</p></div></Sheet>;
  if(opened)return <Sheet title={tr('team-settings.joinTitle')} onClose={close} actions={<button type="button" className="primary" onClick={close}>{state==='claimed'?tr('team-settings.hide'):tr('team-settings.done')}</button>}>
   {state==='claimed'?<><p>{tr('team-settings.tellNumber')}</p><p className="team-big-number" aria-live="polite">{String(opened.number).padStart(2,'0')}</p><p className="fine-print">{tr('team-settings.waitingToBeLetIn')}</p></>
   :<p role="status">{state==='joined'?tr('team-settings.youJoined'):tr('team-settings.notLetIn')}</p>}</Sheet>;
  return <Sheet title={tr('team-settings.joinTitle')} onClose={close}
   actions={<><button type="button" onClick={close}>{tr('team-settings.cancel')}</button><button type="button" className="primary" disabled={!link.trim()||!password||busy} onClick={()=>void open()}>{tr('team-settings.openLink')}</button></>}>
-  <label className="team-field"><span>{tr('team-settings.link')}</span><input autoFocus value={link} onChange={e=>setLink(e.target.value)} placeholder="https://girru.net/join#…"/></label>
+  <label className="team-field"><span>{tr('team-settings.link')}</span><input autoFocus value={link} onChange={e=>setLink(e.target.value)} placeholder={tr('team-settings.linkPlaceholder')}/></label>
   <input type="password" autoComplete="current-password" aria-label={tr('team-settings.password')} placeholder={tr('team-settings.password')} value={password} onChange={e=>setPassword(e.target.value)}/>
   {error&&<p className="fine-print team-error" role="alert">{error}</p>}</Sheet>;
+}
+
+type Company={inviteId:string;ownerId:string|null;ownerName:string|null;here:boolean};
+/**
+ * Board ST2u screen 7: Settings › Team › Companies I'm in. Select one: its inspector has Open. Right-click: Open,
+ * Leave the company… (asked once: it removes the company's work from this computer and cannot be undone).
+ */
+function CompaniesIn({client}:{client:SessionClient}){
+ const [list,setList]=useState<Company[]>([]),[pick,setPick]=useState<string|null>(null),[sheet,setSheet]=useState<null|{open:Company}|{leave:Company}>(null);
+ const [password,setPassword]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null);
+ const {menu,at,close}=useMenu();
+ const load=useCallback(()=>void call(client,'/api/team/memberships').then(r=>setList((r.teams??[]).filter((t:Company)=>t.here))).catch(()=>{}),[client]);
+ useEffect(()=>{load();},[load]);
+ if(!list.length)return null;
+ const chosen=list.find(c=>c.inviteId===pick);
+ const done=()=>{setSheet(null);setPassword('');setError(null);setBusy(false);};
+ const openIt=async(c:Company)=>{setBusy(true);setError(null);try{const r=await call(client,'/api/team/join/seed',{inviteId:c.inviteId,password});setPassword('');const ok=await window.dproApp?.openTeamCompany?.(r.seed);if(ok?.ok)done();else setBusy(false);}catch(e){setError(said(e));setBusy(false);}};
+ const leave=async(c:Company)=>{setBusy(true);setError(null);try{await call(client,'/api/team/leave',{inviteId:c.inviteId,confirmed:true});setPick(null);done();load();}catch(e){setError(said(e));setBusy(false);}};
+ return <div className="team-companies">
+  <p className="section-label dk-label">{tr('team-settings.companiesImIn')}</p>
+  <div className="dk-split team-split"><div className="dk-list" role="listbox" aria-label={tr('team-settings.companiesImIn')}>
+   {list.map(c=><button type="button" role="option" key={c.inviteId} className="team-row" aria-selected={pick===c.inviteId} onClick={()=>setPick(c.inviteId)}
+     onContextMenu={e=>{setPick(c.inviteId);at(e,[{label:tr('team-settings.open'),icon:'arrow-right',run:()=>setSheet({open:c})},'sep',{label:tr('team-settings.leaveCompany'),icon:'close',danger:true,run:()=>setSheet({leave:c})}]);}}>
+    <CompanyTile name={c.ownerName}/><span className="team-row-name">{companyName(c.ownerName)}</span></button>)}
+  </div>
+  <aside className="dk-split-detail team-inspector">{chosen?<div className="team-details"><h3><CompanyTile name={chosen.ownerName} size={28}/> {companyName(chosen.ownerName)}</h3>
+    <p className="fine-print">{tr('team-settings.companyText')}</p>
+    <button type="button" className="primary" onClick={()=>setSheet({open:chosen})}>{tr('team-settings.open')}</button></div>
+   :<div className="dk-empty"><p className="fine-print">{tr('team-settings.selectOne')}</p></div>}</aside></div>
+  <ContextMenu menu={menu} onClose={close}/>
+  {sheet&&'open' in sheet&&<Sheet title={tr('team-settings.openTitle',{company:companyName(sheet.open.ownerName)})} onClose={done}
+   actions={<><button type="button" onClick={done}>{tr('team-settings.cancel')}</button><button type="button" className="primary" disabled={!password||busy} onClick={()=>void openIt(sheet.open)}>{tr('team-settings.open')}</button></>}>
+   <input type="password" autoFocus autoComplete="current-password" aria-label={tr('team-settings.password')} placeholder={tr('team-settings.password')} value={password} onChange={e=>setPassword(e.target.value)}/>
+   {error&&<p className="fine-print team-error" role="alert">{error}</p>}</Sheet>}
+  {sheet&&'leave' in sheet&&<Sheet title={tr('team-settings.leaveTitle',{company:companyName(sheet.leave.ownerName)})} onClose={done}
+   actions={<><button type="button" onClick={done}>{tr('team-settings.cancel')}</button><button type="button" className="primary danger" disabled={busy} onClick={()=>void leave(sheet.leave)}>{tr('team-settings.leave')}</button></>}>
+   <p>{tr('team-settings.leaveText')}</p>{error&&<p className="fine-print team-error" role="alert">{error}</p>}</Sheet>}
+ </div>;
 }
 
 /**

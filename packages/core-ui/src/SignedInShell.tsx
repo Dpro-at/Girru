@@ -64,6 +64,7 @@ import { useSecurityAlert } from './SettingsStatus';
 import { CommandPalette } from './CommandPalette';
 import { NewPhoneNotice, SidebarPhoneButton } from './PhonePairing';
 import { ShellFooter } from './ShellFooter';
+import { CompanyContext, CompanyFooterStatus, CompanyGate, WorkspaceMenu, companyName, useCompany, useCompanyHere } from './TeamCompany';
 import { NoticeBell, NoticeCards, NoticeCenter } from './Notifications';
 import { PasswordGate } from './PasswordGate';
 import { FooterHelperPill } from './MemoryHelper';
@@ -116,13 +117,16 @@ export function SignedInShell({ client, notice }: { client: SessionClient; notic
   // Only a real (live) owner session can still have setup steps; practice and offline modes open the workspace.
   const first = useFirstRun(client, state.user?.role === 'owner' && state.mode === 'live');
   const [finished, setFinished] = useState(false);
+  // TEAM-ACCESS-01 (board ST2u): a company workspace asks for the Girru password once; removed, it says so.
+  const [company, reloadCompany] = useCompany(client, state.user?.role === 'owner' && state.mode === 'live');
   if (first.pending === null) return <div className="first-run-setup" aria-busy="true"/>;
   const liveOwner = state.user?.role === 'owner' && state.mode === 'live';
   if (first.pending && !finished) return <>{liveOwner && <JoinBring client={client}/>}<FirstRunSetup client={client} initialStep={first.step} workspaceType={first.workspaceType} companyName={first.companyName} companyKind={first.companyKind} onDone={chatId => {
     if (chatId) try { window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#chat=${chatId}`); } catch { /* the last chat opens instead */ }
     setFinished(true);
   }}/></>;
-  return <Workspace client={client} notice={notice}/>;
+  if (company && (company.state === 'needs_password' || company.state === 'removed')) return <CompanyGate client={client} company={company} onChanged={reloadCompany}/>;
+  return <CompanyContext.Provider value={company}><Workspace client={client} notice={notice}/></CompanyContext.Provider>;
 }
 
 function Workspace({ client, notice }: { client: SessionClient; notice: ReactNode }) {
@@ -130,6 +134,10 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   // The small setup window grows to the normal size once (a no-op when it is already normal).
   useEffect(() => { void window.dproApp?.setSetupWindow?.(false).catch(() => {}); }, []);
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot, client.getSnapshot);
+  const company = useCompanyHere();
+  const accountMenu = useRef<HTMLDetailsElement>(null);
+  // The window says which workspace is open (board ST2u).
+  useEffect(() => { if (company) document.title = companyName(company.ownerName); }, [company?.ownerName]);
   const [page, setPage] = useState<Page>('chat');
   // BR10: Girru's chat beside the Browser (like Code). The page goes with a message only when "This page" is on.
   const [browserOpen,setBrowserOpen]=useState<{url:string;n:number}|null>(null);
@@ -411,10 +419,10 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
         {chat && <ConversationList onOpenInBrowser={owner&&browser.available?url=>{setBrowserOpen(r=>({url,n:(r?.n??0)+1}));setPage('browser');}:undefined} controller={chat} search={user.role === 'guest' ? undefined : search?.side} onOpen={() => setPage('chat')} onNewChat={newChat} botClient={owner ? client : undefined} onOpenAgent={owner ? id => { setAgentFocus(f => ({ id, n: (f?.n ?? 0) + 1 })); setPage('agents'); } : undefined} onHireAgent={owner ? () => setPage('agents') : undefined} onAddToBoard={user.role === 'owner' ? id => { void chat.open(id).then(() => setBoardRequest(n => n + 1)); setPage('chat'); } : undefined} trustClient={user.role === 'owner' ? client : undefined}/>}
       </div>}
       {!phone&&<div className="sidebar-footer">
-        <details className="account-menu"><summary className="user-chip" title={tr('shell.account')}>
+        <details className="account-menu" ref={accountMenu}><summary className="user-chip" title={tr('shell.account')}>
           <span className="avatar" aria-hidden="true">{(displayName(user) || '?').slice(0, 1).toUpperCase()}</span>
-          <span className="user-name"><bdi>{displayName(user)}</bdi>{accountRoleLabel(user.role)&&<small>{accountRoleLabel(user.role)}</small>}</span>
-        </summary><div><button onClick={() => openSettings('account')}>{tr('shell.account')}</button><button onClick={() => client.cancel()}>{tr('shell.signOutOnThisDevice')}</button></div></details>
+          <span className="user-name"><bdi>{displayName(user)}</bdi>{company?<small>{companyName(company.ownerName)}</small>:accountRoleLabel(user.role)&&<small>{accountRoleLabel(user.role)}</small>}</span>
+        </summary><div>{owner&&mode==='live'&&<WorkspaceMenu client={client} onPicked={()=>accountMenu.current?.removeAttribute('open')}/>}<button onClick={() => openSettings('account')}>{tr('shell.account')}</button><button onClick={() => client.cancel()}>{tr('shell.signOutOnThisDevice')}</button></div></details>
         {owner && mode === 'live' && <SidebarPhoneButton client={client} onSettings={() => openSettings('phone')}/>}
       </div>}
       {/* Phone board P33: the app's own Settings open from the gear at the foot of the chat drawer. */}
@@ -462,7 +470,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
     {!phone&&<ShellFooter controller={footer} settingsCurrent={page==='settings'} settingsAlert={backupFailed?tr('shell.theLastBackupFailed'):securityNeeds?tr('security-status.stateNeedsYou'):undefined} onSettings={()=>backupFailed?openSettings('backups'):securityNeeds?openSettings('status'):setPage('settings')} onCustomize={()=>openSettings('general')}
       status={mode === 'mock' ? <span className="status-item"><span className={`status-dot ${mode}`} aria-hidden="true"/>{tr('shell.offlinePracticeFictionalData')}</span>
         : <span className="status-item status-dot-only" title={tr('shell.connectedThisInstallation')} aria-label={tr('shell.connectedThisInstallation')} role="img"><span className={`status-dot ${mode}`} aria-hidden="true"/></span>}
-      extra={<>{noticesOn && <NoticeBell client={client}/>}{owner && mode === 'live' && <ComputersFooterStatus onOpen={() => setPage('computers')}/>}{isDeveloperBuild(client) && <button className="status-item statusbar-button" onClick={() => client.selectMode('fixture')} title={tr('shell.clearsThisLocalSessionThe')}>{tr('shell.leaveToFixture')}</button>}{owner && mode === 'live' && <FooterHelperPill client={client} onOpen={() => { setMemoryFocus(f => ({ helper: true, n: (f?.n ?? 0) + 1 })); setPage('memory'); }}/>}{owner && mode === 'live' && <><FooterOnline client={client} onOpenDatabase={() => openSettings('database')}/><JoinBring client={client}/></>}</>}
+      extra={<>{company && <CompanyFooterStatus company={company}/>}{noticesOn && <NoticeBell client={client}/>}{owner && mode === 'live' && <ComputersFooterStatus onOpen={() => setPage('computers')}/>}{isDeveloperBuild(client) && <button className="status-item statusbar-button" onClick={() => client.selectMode('fixture')} title={tr('shell.clearsThisLocalSessionThe')}>{tr('shell.leaveToFixture')}</button>}{owner && mode === 'live' && <FooterHelperPill client={client} onOpen={() => { setMemoryFocus(f => ({ helper: true, n: (f?.n ?? 0) + 1 })); setPage('memory'); }}/>}{owner && mode === 'live' && <><FooterOnline client={client} onOpenDatabase={() => openSettings('database')}/><JoinBring client={client}/></>}</>}
       entries={footerEntries}/>}
     {owner && mode === 'live' && !phone && <NewPhoneNotice client={client} onSettings={() => openSettings('phone')}/>}
     {/* NOTIFY-01: a new computer asking to join is a side card now (Allow / Don't allow); the same-setup request keeps its notice. */}

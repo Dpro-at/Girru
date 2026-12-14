@@ -1,0 +1,23 @@
+{
+  "ownersCompany": "{name}'s company",
+  "theCompany": "The company",
+  "theOwner": "the owner",
+  "noLongerIn": "You're no longer in {company}",
+  "removedText": "Its projects were removed from this computer.",
+  "backToMyWork": "Back to my work",
+  "passwordWrong": "That password is not right.",
+  "couldNotConnect": "Could not connect. Try again in a moment.",
+  "connectTo": "Connect to {company}",
+  "connect": "Connect",
+  "yourPassword": "Your Girru password",
+  "cantReach": "Can't reach {company} — your changes wait and are sent when it answers",
+  "upToDate": "{company} · up to date",
+  "myWork": "My work",
+  "workspaces": "Workspaces",
+  "workIsRunning": "Work is running ({count})",
+  "stay": "Stay",
+  "switchAndStop": "Switch and stop them",
+  "workIsRunningText": "They run in {place}. Switching stops them.",
+  "opening": "Opening {place}…",
+  "readOnly": "You can read this project. {name} decides who writes."
+}

@@ -86,5 +86,18 @@
   "shareWith": "Share with…",
   "shareTitle": "Share “{name}”",
   "noMembersYet": "Nobody is in your team yet.",
-  "inviteSomeone": "Invite someone…"
+  "inviteSomeone": "Invite someone…",
+  "later": "Later",
+  "openCompany": "Open company",
+  "youreIn": "You're in {company}",
+  "ownWorkspaceText": "It opens as its own workspace, beside yours. Your own work stays where it is.",
+  "companiesImIn": "Companies I'm in",
+  "open": "Open",
+  "leaveCompany": "Leave the company…",
+  "companyText": "Opens as its own workspace. Switch back from your name at the foot of the sidebar.",
+  "openTitle": "Open {company}",
+  "leaveTitle": "Leave {company}?",
+  "leave": "Leave",
+  "leaveText": "Its projects are removed from this computer. This can't be undone; the owner would have to invite you again.",
+  "linkPlaceholder": "The link you were sent"
 }

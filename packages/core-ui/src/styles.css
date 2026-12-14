@@ -5022,3 +5022,23 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .team-big-number { font-size:40px; font-weight:600; text-align:center; margin:8px 0; font-variant-numeric:tabular-nums; letter-spacing:2px; }
 .team-empty { gap:10px; }
 @media (max-width:900px) { .team-split { grid-template-columns:minmax(0,1fr); } .team-split .dk-split-detail { border-inline-start:0; border-block-start:1px solid var(--border); } }
+
+/* TEAM-ACCESS-01, board ST2u: the owner's company as its own workspace on a member's computer. */
+.team-company-tile{display:inline-grid;place-items:center;flex:none;border-radius:6px;background:var(--surface-raised,#2B3A55);color:var(--text,#D9E0E6);font-weight:700;line-height:1}
+.team-company-page{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:24px}
+.team-company-page h2{margin:4px 0 0;font-size:17px}
+.team-company-head{display:flex;align-items:center;gap:10px;font-weight:600}
+.team-company-status{display:inline-flex;align-items:center;gap:6px}
+.team-company-away{color:var(--warning,#C9A46A)}
+.team-workspace-item{display:flex;align-items:center;gap:10px;width:100%;text-align:start}
+.team-workspace-item[aria-current="true"]{background:var(--selection,rgba(122,165,255,.14))}
+.team-workspace-item>span{flex:1}
+.team-workspace-item kbd{font:inherit;font-size:11px;color:var(--muted,#8A95AA)}
+.team-switching{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:var(--bg,#0F1114)}
+.team-switching-bar{width:160px;height:4px;border-radius:2px;background:var(--surface,#1E232B);overflow:hidden}
+.team-switching-bar>span{display:block;width:45%;height:4px;background:var(--accent,#7AA5FF);animation:team-switching 1.2s ease-in-out infinite alternate}
+@keyframes team-switching{from{transform:translateX(-60%)}to{transform:translateX(160%)}}
+@media (prefers-reduced-motion:reduce){.team-switching-bar>span{animation:none}}
+.team-read-only{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;margin:8px 16px 12px;border-radius:10px;background:var(--surface,#14171C);color:var(--muted,#8A95AA)}
+.team-joined{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+.team-companies{margin-top:18px}
