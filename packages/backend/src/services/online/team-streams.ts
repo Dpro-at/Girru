@@ -204,7 +204,8 @@ export function rowsOfProject(db: Database.Database, map: ProjectMap, project: s
     const hereProject = here ? projectNow(db, map, c.t, col => here[col]) : null;
     const noted = (known.get(c.t, JSON.stringify(c.k)) as { project: string } | undefined)?.project;
     let ok: boolean;
-    if (c.op === 'd') ok = noted === project || (byOwner && hereProject === project) || (!!here && hereProject === project);
+    // A row still here is judged by where it is now; only a row already gone falls back to where it was noted.
+    if (c.op === 'd') ok = here ? hereProject === project : (byOwner || noted === project);
     else ok = c.op === 'u' && !!c.row && cols.every((x, i) => c.row?.[x] === c.k[i])
       && projectNow(db, map, c.t, col => c.row?.[col], pending) === project
       && (byOwner || !here || hereProject === project);

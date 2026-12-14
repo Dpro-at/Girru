@@ -115,6 +115,13 @@ chown -h "0:$U" "$H"; chmod 750 "$H"
 chown -h 0:0 "$H/.ssh"; chmod 755 "$H/.ssh"
 T=$(mktemp "$H/.ssh/.girru.XXXXXX"); printf 'restrict %s\\n' "$K" > "$T"; chmod 644 "$T"; mv -f "$T" "$H/.ssh/authorized_keys"
 chown -h "$O:$U" "$H/pkg"; chmod 2750 "$H/pkg"
+# Closed for writing: links inside go first, then everything belongs to root (links are never followed).
+close_tree() {
+  find "$1" -mindepth 1 -type l -delete 2>/dev/null || true
+  chown -hR "0:$2" "$1"
+  find "$1" -type d -exec chmod 2750 {} + 2>/dev/null || true
+  find "$1" -type f -exec chmod 0640 {} + 2>/dev/null || true
+}
 project() {
   P="$D/team/p/$1"
   getent group "$2" >/dev/null 2>&1 || groupadd --system "$2" 2>/dev/null || addgroup -S "$2"
@@ -126,7 +133,7 @@ project() {
   [ -L "$W" ] && { echo GIRRU_TEAM_UNSAFE; exit 6; }
   [ -d "$W" ] || mkdir "$W"
   # Read and write: the member's own folder is theirs; Read: it stays, but closed for writing.
-  if [ "$3" = write ]; then chown -h "$U:$2" "$W"; chmod 2750 "$W"; else chown -h "0:$2" "$W"; chmod 2750 "$W"; fi
+  if [ "$3" = write ]; then chown -h "$U:$2" "$W"; chmod 2750 "$W"; else close_tree "$W" "$2"; fi
 }
 ${perProject}
 usermod -G '${groups}' "$U" 2>/dev/null || { echo GIRRU_NO_USERADD; exit 4; }
@@ -147,7 +154,12 @@ if id -u "$U" >/dev/null 2>&1; then
   pkill -KILL -u "$U" 2>/dev/null || true
   userdel "$U" 2>/dev/null || deluser "$U" 2>/dev/null || { echo GIRRU_NO_USERADD; exit 4; }
 fi
-for W in "$D"/team/p/*/"$U"; do [ -d "$W" ] && [ ! -L "$W" ] && { chown -h 0 "$W"; chmod 2750 "$W"; }; done
+for W in "$D"/team/p/*/"$U"; do
+  [ -d "$W" ] && [ ! -L "$W" ] || continue
+  find "$W" -mindepth 1 -type l -delete 2>/dev/null || true
+  chown -hR 0 "$W"
+  find "$W" -type d -exec chmod 2750 {} + 2>/dev/null || true
+done
 [ -d "$H" ] && [ ! -L "$H" ] && rm -rf -- "$H"
 echo GIRRU_OK
 `;
