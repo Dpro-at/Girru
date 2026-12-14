@@ -57,7 +57,7 @@ function projectOfRow(rule: Exclude<TableRule, 'company' | { via: unknown }> & {
 }
 
 export interface ProjectKeys { v: 1; projects: Record<string, { keys: string[] }> }
-export interface TeamBatch extends Batch { project: string; epoch: number; prev: number }
+export interface TeamBatch extends Batch { project: string; epoch: number; prev: number; by?: string; signedAt?: number; sig?: string }
 
 const q = (name: string) => '"' + name.replace(/"/g, '""') + '"';
 export const validProject = (id: unknown): id is string => typeof id === 'string' && PROJECT_RE.test(id);
@@ -106,43 +106,89 @@ export function keyForFile(keys: Buffer[], data: Buffer): Buffer | undefined {
 
 /* ---------- which project a row belongs to ---------- */
 
-/** The project of each change in a batch, per the map; changes of unmapped tables are left out. */
+type Row = Record<string, unknown>;
+const encodeCell = (v: unknown) => v == null ? null : typeof v === 'bigint' ? { big: v.toString() } : Buffer.isBuffer(v) ? { b64: v.toString('base64') } : typeof v === 'number' || typeof v === 'string' ? v : String(v);
+const pkCols = (db: Database.Database, table: string) => (db.prepare(`PRAGMA table_info(${q(table)})`).all() as { name: string; pk: number }[]).filter(c => c.pk > 0).sort((a, b) => a.pk - b.pk).map(c => c.name);
+const rowKey = (table: string, k: unknown[]) => table + '\n' + JSON.stringify(k);
+
+/**
+ * The project a row belongs to now: by its own columns, or by its parent's current row (a parent changed in the same
+ * batch counts as it is in the batch). null = the row is not shared.
+ */
+export function projectNow(db: Database.Database, map: ProjectMap, table: string, get: (c: string) => unknown, pending?: Map<string, Row>): string | null {
+  const rule = map[table];
+  if (!rule) return null;
+  if (rule === 'company') return COMPANY;
+  let project: string | null;
+  if ('col' in rule) project = projectOfRow(rule, get);
+  else {
+    const v = get(rule.via.col);
+    const parentRule = map[rule.via.table];
+    if (v == null || typeof v === 'object' || !parentRule) return null;
+    if (parentRule === 'company') return COMPANY;
+    if (!('col' in parentRule)) return null;
+    const p = pending?.get(rowKey(rule.via.table, [v])) ?? db.prepare(`SELECT * FROM ${q(rule.via.table)} WHERE ${q(rule.via.key)} = ?`).get(v) as Row | undefined;
+    project = p ? projectOfRow(parentRule, c => p[c]) : null;
+  }
+  return project !== null && validProject(project) ? project : null;
+}
+const pendingOf = (changes: RowChange[]) => new Map(changes.filter(c => c.op === 'u' && c.row).map(c => [rowKey(c.t, c.k), c.row as Row]));
+
+/**
+ * The project of each change in a batch, per the map; changes of unmapped tables are left out. A row that left a
+ * project (moved, or no longer shared) is removed from that project's stream, and a parent that moved takes its child
+ * rows along (a chat moved to another project takes its messages).
+ */
 export function splitByProject(db: Database.Database, batch: Batch, map: ProjectMap): Map<string, RowChange[]> {
   ensure(db);
   const out = new Map<string, RowChange[]>();
+  const push = (p: string, c: RowChange) => { if (!out.has(p)) out.set(p, []); out.get(p)!.push(c); };
   const known = db.prepare(`SELECT project FROM ${ROW_PROJECT} WHERE tbl = ? AND pk = ?`);
   const remember = db.prepare(`INSERT INTO ${ROW_PROJECT} (tbl, pk, project) VALUES (?, ?, ?) ON CONFLICT(tbl, pk) DO UPDATE SET project = excluded.project`);
   const forget = db.prepare(`DELETE FROM ${ROW_PROJECT} WHERE tbl = ? AND pk = ?`);
-  const parents = new Map<string, Database.Statement>();
-  for (const c of batch.changes) {
-    const rule = map[c.t];
-    if (!rule) continue;
+  const pending = pendingOf(batch.changes);
+  const inBatch = new Set(batch.changes.map(c => rowKey(c.t, c.k)));
+  const place = (c: RowChange, now: string | null) => {
     const pk = JSON.stringify(c.k);
-    let project: string | null = null;
-    if (c.op === 'd') project = (known.get(c.t, pk) as { project: string } | undefined)?.project ?? null;
-    else if (rule === 'company') project = COMPANY;
-    else if ('col' in rule) project = projectOfRow(rule, col => c.row?.[col]);
-    else {
-      const v = c.row?.[rule.via.col];
-      if (v == null || typeof v === 'object') project = null;
-      else {
-        const parentRule = map[rule.via.table];
-        const key = rule.via.table + '\n' + rule.via.key;
-        if (!parents.has(key)) parents.set(key, db.prepare(`SELECT project FROM ${ROW_PROJECT} WHERE tbl = ? AND pk = ?`));
-        // The parent's project as last seen; a parent never sent is looked up in the table itself.
-        project = (parents.get(key)!.get(rule.via.table, JSON.stringify([v])) as { project: string } | undefined)?.project ?? null;
-        if (project === null && parentRule && parentRule !== 'company' && 'col' in parentRule) {
-          const r = db.prepare(`SELECT * FROM ${q(rule.via.table)} WHERE ${q(rule.via.key)} = ?`).get(v) as Record<string, unknown> | undefined;
-          project = r ? projectOfRow(parentRule, col => r[col]) : null;
-        }
+    const before = (known.get(c.t, pk) as { project: string } | undefined)?.project ?? null;
+    if (before && before !== now) push(before, { t: c.t, k: c.k, op: 'd', at: c.at });
+    if (now) { remember.run(c.t, pk, now); push(now, c); } else forget.run(c.t, pk);
+    return before;
+  };
+  for (const c of batch.changes) {
+    if (!map[c.t]) continue;
+    const now = c.op === 'd' ? null : projectNow(db, map, c.t, col => c.row?.[col], pending);
+    const before = place(c, now);
+    if (c.op !== 'u' || before === now) continue;
+    for (const [child, rule] of Object.entries(map)) {
+      if (rule === 'company' || !('via' in rule) || rule.via.table !== c.t) continue;
+      const parentKey = c.row?.[rule.via.key];
+      if (parentKey == null || typeof parentKey === 'object') continue;
+      const cols = pkCols(db, child);
+      if (!cols.length) continue;
+      for (const r of db.prepare(`SELECT * FROM ${q(child)} WHERE ${q(rule.via.col)} = ?`).all(parentKey) as Row[]) {
+        if (inBatch.has(rowKey(child, cols.map(x => r[x])))) continue;
+        const row = Object.fromEntries(Object.entries(r).map(([k, v]) => [k, encodeCell(v)]));
+        place({ t: child, k: cols.map(x => r[x]), op: 'u', at: c.at, row: row as RowChange['row'] }, now);
       }
     }
-    if (project === null || !validProject(project)) { if (c.op === 'd') forget.run(c.t, pk); continue; }
-    if (c.op === 'd') forget.run(c.t, pk); else remember.run(c.t, pk, project);
-    if (!out.has(project)) out.set(project, []);
-    out.get(project)!.push(c);
   }
   return out;
+}
+
+/** The receiving side: only rows that really belong to this project by this computer's own reading of the map. */
+export function rowsOfProject(db: Database.Database, map: ProjectMap, project: string, changes: RowChange[]): { keep: RowChange[]; dropped: number } {
+  ensure(db);
+  const known = db.prepare(`SELECT project FROM ${ROW_PROJECT} WHERE tbl = ? AND pk = ?`);
+  const pending = pendingOf(changes);
+  const keep: RowChange[] = [];
+  for (const c of changes) {
+    const ok = !!map[c.t] && Array.isArray(c.k) && (c.op === 'd'
+      ? (known.get(c.t, JSON.stringify(c.k)) as { project: string } | undefined)?.project === project
+      : c.op === 'u' && !!c.row && projectNow(db, map, c.t, col => c.row?.[col], pending) === project);
+    if (ok) keep.push(c);
+  }
+  return { keep, dropped: changes.length - keep.length };
 }
 
 /* ---------- writing ---------- */
@@ -151,7 +197,7 @@ export function splitByProject(db: Database.Database, batch: Batch, map: Project
  * After a batch of this computer's changes: write the part of each shared project to its stream. Run before the batch
  * counts as sent, so a failure here sends the batch again next time (a file written twice is the same file).
  */
-export async function sendTeamParts(db: Database.Database, folder: OnlineFolder, batch: Batch, map: ProjectMap, keyOf: (project: string) => { key: Buffer; epoch: number } | null): Promise<number> {
+export async function sendTeamParts(db: Database.Database, folder: OnlineFolder, batch: Batch, map: ProjectMap, keyOf: (project: string) => { key: Buffer; epoch: number } | null, sign: (part: TeamBatch) => TeamBatch): Promise<number> {
   ensure(db);
   let files = 0;
   const lastOf = db.prepare(`SELECT last FROM ${SENT} WHERE project = ?`);
@@ -161,7 +207,7 @@ export async function sendTeamParts(db: Database.Database, folder: OnlineFolder,
     if (!k) continue;
     const prev = (lastOf.get(project) as { last: number } | undefined)?.last ?? 0;
     if (batch.last <= prev) continue;
-    const part: TeamBatch = { ...batch, changes, project, epoch: k.epoch, prev };
+    const part = sign({ ...batch, changes, project, epoch: k.epoch, prev });
     const name = teamFile(project, batch.from, batch.last);
     await folder.put(name, seal(k.key, name, part));
     setLast.run(project, batch.last);
@@ -179,17 +225,17 @@ function noteRows(db: Database.Database, project: string, changes: RowChange[]):
   for (const c of changes) if (c.op === 'd') del.run(c.t, JSON.stringify(c.k)); else put.run(c.t, JSON.stringify(c.k), project);
 }
 
-export interface TeamReceive { files: number; applied: number; failed: number; held: boolean; missing: boolean; refused: number }
+export interface TeamReceive { files: number; applied: number; failed: number; held: boolean; missing: boolean; refused: number; dropped: number }
 
 /**
  * Apply, in order, what the other writers of one project left. `keys` are the epochs this computer holds for the project;
  * `accept` decides per file (members: signed by a writer allowed to write, see team-access.ts).
  */
 export async function receiveTeamProject(db: Database.Database, folder: OnlineFolder, project: string, keys: Buffer[], self: string,
-  accept: (batch: TeamBatch, writer: string) => boolean = () => true): Promise<TeamReceive> {
+  map: ProjectMap, accept: (batch: TeamBatch, writer: string) => boolean): Promise<TeamReceive> {
   ensure(db);
   if (!validProject(project)) throw new Error('team_project_invalid');
-  const out: TeamReceive = { files: 0, applied: 0, failed: 0, held: false, missing: false, refused: 0 };
+  const out: TeamReceive = { files: 0, applied: 0, failed: 0, held: false, missing: false, refused: 0, dropped: 0 };
   const seenOf = db.prepare(`SELECT last FROM ${SEEN} WHERE project = ? AND writer = ?`);
   const setSeen = db.prepare(`INSERT INTO ${SEEN} (project, writer, last, at) VALUES (?, ?, ?, ?) ON CONFLICT(project, writer) DO UPDATE SET last = excluded.last, at = excluded.at`);
   for (const writer of (await folder.list(`team/p/${project}`)).filter(n => WRITER_RE.test(n) && n !== self).sort()) {
@@ -209,9 +255,11 @@ export async function receiveTeamProject(db: Database.Database, folder: OnlineFo
       if (part.from !== writer || part.last !== f.last || part.project !== project || !Array.isArray(part.changes)) break;
       if (part.prev !== since) { out.missing = true; break; }
       if (!accept(part, writer)) { out.refused++; break; }
-      const r: ApplyResult = applyBatch(db, { v: 1, from: part.from, first: part.first, last: part.last, schema: part.schema, changes: part.changes });
+      const { keep, dropped } = rowsOfProject(db, map, project, part.changes);
+      out.dropped += dropped;
+      const r: ApplyResult = applyBatch(db, { v: 1, from: part.from, first: part.first, last: part.last, schema: part.schema, changes: keep });
       if (r.held) { out.held = true; break; }
-      noteRows(db, project, part.changes);
+      noteRows(db, project, keep);
       setSeen.run(project, writer, f.last, Date.now());
       since = f.last;
       out.files++; out.applied += r.applied; out.failed += r.failed;
@@ -222,11 +270,14 @@ export async function receiveTeamProject(db: Database.Database, folder: OnlineFo
 
 /* ---------- a project's full copy (for a member who joins later) ---------- */
 
-export interface ProjectCopy { v: 1; project: string; epoch: number; at: number; from: string; schema: string; seen: Record<string, number>; changes: RowChange[] }
-export const projectCopyFile = (project: string) => `team/p/${project}/copy.lock`;
+export interface ProjectCopy { v: 1; project: string; epoch: number; at: number; from: string; schema: string; seen: Record<string, number>; changes: RowChange[]; by?: string; sig?: string }
+export const projectCopyFile = (project: string) => `team/p/${project}/copy/copy.lock`;
 
 /** Every row of one project now, with how far each writer's stream it already contains. */
 export function makeProjectCopy(db: Database.Database, project: string, map: ProjectMap, from: string): Omit<ProjectCopy, 'epoch'> {
+  return makeCopy(db, project, map, from);
+}
+function makeCopy(db: Database.Database, project: string, map: ProjectMap, from: string): Omit<ProjectCopy, 'epoch'> {
   ensure(db);
   if (!validProject(project)) throw new Error('team_project_invalid');
   const changes: RowChange[] = [];
@@ -259,13 +310,14 @@ export function makeProjectCopy(db: Database.Database, project: string, map: Pro
   if (mine) seen[from] = mine.last;
   return { v: 1, project, at: now, from, schema: schemaMark(db), seen, changes };
 }
-export async function sendProjectCopy(db: Database.Database, folder: OnlineFolder, project: string, map: ProjectMap, from: string, k: { key: Buffer; epoch: number }): Promise<ProjectCopy> {
-  const copy: ProjectCopy = { ...makeProjectCopy(db, project, map, from), epoch: k.epoch };
+/** Only the owner's computers write a project's copy; it is signed with the owner's team key. */
+export async function sendProjectCopy(db: Database.Database, folder: OnlineFolder, project: string, map: ProjectMap, from: string, k: { key: Buffer; epoch: number }, sign: (copy: ProjectCopy) => ProjectCopy): Promise<ProjectCopy> {
+  const copy = sign({ ...makeProjectCopy(db, project, map, from), epoch: k.epoch });
   await folder.put(projectCopyFile(project), seal(k.key, projectCopyFile(project), copy));
   return copy;
 }
 /** A member's computer: take the project's full copy, then its streams continue from where the copy stopped. */
-export async function bringProjectCopy(db: Database.Database, folder: OnlineFolder, project: string, keys: Buffer[]): Promise<{ applied: number } | null> {
+export async function bringProjectCopy(db: Database.Database, folder: OnlineFolder, project: string, keys: Buffer[], map: ProjectMap, fromOwner: (copy: ProjectCopy) => boolean): Promise<{ applied: number; dropped: number } | null> {
   ensure(db);
   const data = await folder.get(projectCopyFile(project));
   if (!data) return null;
@@ -273,12 +325,14 @@ export async function bringProjectCopy(db: Database.Database, folder: OnlineFold
   if (!key) throw new SealError('wrong_key');
   const copy = open<ProjectCopy>(key, projectCopyFile(project), data);
   if (copy?.v !== 1 || copy.project !== project || !Array.isArray(copy.changes)) throw new SealError('damaged');
-  const r = applyBatch(db, { v: 1, from: copy.from, first: 0, last: 0, schema: copy.schema, changes: copy.changes });
+  if (!fromOwner(copy)) throw new Error('team_copy_not_from_owner');
+  const { keep, dropped } = rowsOfProject(db, map, project, copy.changes.filter(c => c.op === 'u'));
+  const r = applyBatch(db, { v: 1, from: copy.from, first: 0, last: 0, schema: copy.schema, changes: keep });
   if (r.held) throw new Error('online_needs_update');
-  noteRows(db, project, copy.changes);
+  noteRows(db, project, keep);
   const setSeen = db.prepare(`INSERT INTO ${SEEN} (project, writer, last, at) VALUES (?, ?, ?, ?) ON CONFLICT(project, writer) DO UPDATE SET last = MAX(last, excluded.last), at = excluded.at`);
   for (const [w, last] of Object.entries(copy.seen ?? {})) if (WRITER_RE.test(w) && Number.isSafeInteger(last)) setSeen.run(project, w, last, Date.now());
-  return { applied: r.applied };
+  return { applied: r.applied, dropped };
 }
 /** Forget a project on this computer (a member lost it): its rows by the map and what was seen of it. */
 export function wipeProject(db: Database.Database, project: string, map: ProjectMap): number {

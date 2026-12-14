@@ -12,6 +12,16 @@ const C = await import('../src/services/online/changes.ts');
 const T = await import('../src/services/online/team-streams.ts');
 const F = await import('../src/services/online/folder.ts');
 const S = await import('../src/services/online/seal.ts');
+const A = await import('../src/services/online/team-access.ts');
+const I = await import('../src/team/identity.ts');
+const { randomBytes } = await import('node:crypto');
+const ownerId = I.teamIdentity(randomBytes(32), 'owner-acc'), saraId = I.teamIdentity(randomBytes(32), 'sara-acc');
+const ownerPub = I.teamPublic(ownerId.publicKey);
+const list = (level) => ({ v: 1, version: 1, at: 1, owner: ownerId.publicKey, members: { [saraId.fingerprint]: { login: 'gtsara01', name: 'Sara', publicKey: saraId.publicKey, all: null, projects: { p1: level }, since: 0 } } });
+const asOwner = (part) => A.signPart(ownerId, part);
+const fromAny = (level = 'write') => (part) => A.acceptPart(part, list(level), ownerPub);
+const ownerCopy = (c) => A.signCopy(ownerId, c), isOwnerCopy = (c) => A.acceptCopy(c, ownerPub);
+async function send(db, folder, keyOf, sign = asOwner) { for (let b = C.collectBatch(db); b; b = C.collectBatch(db)) { await T.sendTeamParts(db, folder, b, T.TEAM_MAP, keyOf, sign); C.markSent(db, b.last); } }
 const SCHEMA = `
   CREATE TABLE migrations (id TEXT PRIMARY KEY, name TEXT NOT NULL); INSERT INTO migrations VALUES ('100','base');
   CREATE TABLE chat_projects (id TEXT PRIMARY KEY, name TEXT);
@@ -41,20 +51,20 @@ test('a member with the key of one project gets only that project, in order; a l
   const keys = { v: 1, projects: {} };
   const keyOf = (p) => (p === 'p1' || p === 'company') ? T.currentKey(keys, p) : null;
   owner.exec(`INSERT INTO chat_projects VALUES ('p1','Shop'),('p2','Blog'); INSERT INTO chat_sessions VALUES ('s1','p1','shop'),('s2','p2','blog');`);
-  for (let b = C.collectBatch(owner); b; b = C.collectBatch(owner)) { await T.sendTeamParts(owner, folder, b, T.TEAM_MAP, keyOf); C.markSent(owner, b.last); }
+  await send(owner, folder, keyOf);
   owner.exec(`INSERT INTO chat_messages VALUES ('m1','s1','first order'),('m2','s2','blog draft')`);
-  for (let b = C.collectBatch(owner); b; b = C.collectBatch(owner)) { await T.sendTeamParts(owner, folder, b, T.TEAM_MAP, keyOf); C.markSent(owner, b.last); }
+  await send(owner, folder, keyOf);
   assert.deepEqual((await folder.list('team/p')).sort(), ['p1'], 'no folder for a project nobody was given');
   await T.saveProjectKeys(folder, S.newOnlineKey(), keys);
-  const r = await T.receiveTeamProject(member, folder, 'p1', [T.currentKey(keys, 'p1').key], 'sara-pc-01');
+  const r = await T.receiveTeamProject(member, folder, 'p1', [T.currentKey(keys, 'p1').key], 'sara-pc-01', T.TEAM_MAP, fromAny());
   assert.equal(r.missing, false); assert.equal(r.files, 2);
   assert.deepEqual(member.prepare('SELECT id FROM chat_sessions ORDER BY id').all().map(x => x.id), ['s1']);
   assert.deepEqual(member.prepare('SELECT id FROM chat_messages').all().map(x => x.id), ['m1'], 'a message follows its chat\'s project');
   // Take-away: new epoch; the member keeps only epoch 1 and stops at the first new file.
   T.newEpoch(keys, 'p1');
   owner.exec(`INSERT INTO chat_messages VALUES ('m3','s1','after take away')`);
-  for (let b = C.collectBatch(owner); b; b = C.collectBatch(owner)) { await T.sendTeamParts(owner, folder, b, T.TEAM_MAP, keyOf); C.markSent(owner, b.last); }
-  const r2 = await T.receiveTeamProject(member, folder, 'p1', [Buffer.from(keys.projects.p1.keys[0], 'base64url')], 'sara-pc-01');
+  await send(owner, folder, keyOf);
+  const r2 = await T.receiveTeamProject(member, folder, 'p1', [Buffer.from(keys.projects.p1.keys[0], 'base64url')], 'sara-pc-01', T.TEAM_MAP, fromAny());
   assert.equal(r2.refused, 1); assert.equal(member.prepare("SELECT COUNT(*) n FROM chat_messages WHERE id='m3'").get().n, 0);
   assert.equal(T.wipeProject(member, 'p1', T.TEAM_MAP), 3, 'the member forgets the project'); assert.equal(member.prepare('SELECT COUNT(*) n FROM chat_sessions').get().n, 0);
 });
@@ -63,13 +73,13 @@ test('a project copy brings a late member up to date and the stream continues fr
   const owner = computer('owner-mac-1'), late = computer('omar-pc-01'), folder = server();
   const keys = { v: 1, projects: {} }, keyOf = (p) => p === 'p1' ? T.currentKey(keys, p) : null;
   owner.exec(`INSERT INTO chat_projects VALUES ('p1','Shop'); INSERT INTO chat_sessions VALUES ('s1','p1','shop'),('s0',NULL,'private'); INSERT INTO memories VALUES ('k1','project','p1','fact'),('k0','owner','me','mine')`);
-  for (let b = C.collectBatch(owner); b; b = C.collectBatch(owner)) { await T.sendTeamParts(owner, folder, b, T.TEAM_MAP, keyOf); C.markSent(owner, b.last); }
-  const copy = await T.sendProjectCopy(owner, folder, 'p1', T.TEAM_MAP, 'owner-mac-1', T.currentKey(keys, 'p1'));
+  await send(owner, folder, keyOf);
+  const copy = await T.sendProjectCopy(owner, folder, 'p1', T.TEAM_MAP, 'owner-mac-1', T.currentKey(keys, 'p1'), ownerCopy);
   assert.deepEqual(copy.changes.map(c => c.k[0]).sort(), ['k1', 'p1', 's1']);
   owner.exec(`INSERT INTO chat_messages VALUES ('m1','s1','new')`);
-  for (let b = C.collectBatch(owner); b; b = C.collectBatch(owner)) { await T.sendTeamParts(owner, folder, b, T.TEAM_MAP, keyOf); C.markSent(owner, b.last); }
-  assert.equal((await T.bringProjectCopy(late, folder, 'p1', [T.currentKey(keys, 'p1').key])).applied, 3);
-  const r = await T.receiveTeamProject(late, folder, 'p1', [T.currentKey(keys, 'p1').key], 'omar-pc-01');
+  await send(owner, folder, keyOf);
+  assert.equal((await T.bringProjectCopy(late, folder, 'p1', [T.currentKey(keys, 'p1').key], T.TEAM_MAP, isOwnerCopy)).applied, 3);
+  const r = await T.receiveTeamProject(late, folder, 'p1', [T.currentKey(keys, 'p1').key], 'omar-pc-01', T.TEAM_MAP, fromAny());
   assert.equal(r.files, 1, 'only the file after the copy'); assert.equal(r.missing, false);
   assert.equal(late.prepare("SELECT COUNT(*) n FROM memories WHERE drawer_kind='owner'").get().n, 0);
 });
@@ -81,4 +91,54 @@ test('the project keys are kept locked with the work key', async () => {
   assert.deepEqual(await T.loadProjectKeys(folder, work), keys);
   await assert.rejects(T.loadProjectKeys(folder, S.newOnlineKey()), /online_wrong_key/);
   assert.throws(() => T.currentKey(keys, '../x'), /team_project_invalid/);
+});
+
+test('a chat moved out of a project leaves that project with its messages', async () => {
+  const owner = computer('owner-mac-1'), member = computer('sara-pc-01'), folder = server();
+  const keys = { v: 1, projects: {} }, keyOf = (p) => p === 'p1' || p === 'p2' ? T.currentKey(keys, p) : null;
+  owner.exec(`INSERT INTO chat_projects VALUES ('p1','Shop'),('p2','Blog'); INSERT INTO chat_sessions VALUES ('s1','p1','shop'); INSERT INTO chat_messages VALUES ('m1','s1','hi')`);
+  await send(owner, folder, keyOf);
+  await T.receiveTeamProject(member, folder, 'p1', [T.currentKey(keys, 'p1').key], 'sara-pc-01', T.TEAM_MAP, fromAny());
+  assert.equal(member.prepare('SELECT COUNT(*) n FROM chat_messages').get().n, 1);
+  owner.exec(`UPDATE chat_sessions SET project_id = NULL WHERE id = 's1'`);
+  await send(owner, folder, keyOf);
+  await T.receiveTeamProject(member, folder, 'p1', [T.currentKey(keys, 'p1').key], 'sara-pc-01', T.TEAM_MAP, fromAny());
+  assert.equal(member.prepare('SELECT COUNT(*) n FROM chat_sessions').get().n, 0, 'the private chat is gone from the member');
+  assert.equal(member.prepare('SELECT COUNT(*) n FROM chat_messages').get().n, 0, 'and its messages with it');
+});
+
+test('a member file: signed and Read and write applies; a row of another project is dropped; Read only or unsigned is refused', async () => {
+  const owner = computer('owner-mac-1'), sara = computer('sara-pc-01'), folder = server();
+  const keys = { v: 1, projects: {} }, keyOf = (p) => p === 'p1' ? T.currentKey(keys, p) : null;
+  owner.exec(`INSERT INTO chat_projects VALUES ('p1','Shop'),('p2','Blog'); INSERT INTO chat_sessions VALUES ('s1','p1','shop'),('s2','p2','blog')`);
+  await send(owner, folder, keyOf);
+  await T.receiveTeamProject(sara, folder, 'p1', [T.currentKey(keys, 'p1').key], 'sara-pc-01', T.TEAM_MAP, fromAny());
+  // Sara writes in p1 and smuggles a row into p2's chat inside the same file.
+  sara.exec(`INSERT INTO chat_messages VALUES ('x1','s1','from sara'),('x2','s2','sneaky')`);
+  const b = C.collectBatch(sara);
+  const part = A.signPart(saraId, { ...b, changes: b.changes, project: 'p1', epoch: 1, prev: 0 });
+  const name = T.teamFile('p1', 'sara-pc-01', b.last);
+  await folder.put(name, S.seal(T.currentKey(keys, 'p1').key, name, part));
+  const r = await T.receiveTeamProject(owner, folder, 'p1', [T.currentKey(keys, 'p1').key], 'owner-mac-1', T.TEAM_MAP, fromAny('write'));
+  assert.equal(r.files, 1); assert.equal(r.dropped, 1);
+  assert.deepEqual(owner.prepare('SELECT id FROM chat_messages ORDER BY id').all().map(x => x.id), ['x1']);
+  // The same file from a Read-only member, or with a broken signature, is refused.
+  const other = computer('owner-mac-2');
+  other.exec(`INSERT INTO chat_projects VALUES ('p1','Shop'); INSERT INTO chat_sessions VALUES ('s1','p1','shop')`);
+  assert.equal((await T.receiveTeamProject(other, folder, 'p1', [T.currentKey(keys, 'p1').key], 'owner-mac-2', T.TEAM_MAP, (p, w) => w === 'sara-pc-01' ? fromAny('read')(p) : true)).refused, 1);
+  assert.equal(A.acceptPart({ ...part, changes: [] }, list('write'), ownerPub), false, 'changed after signing');
+  assert.equal(A.acceptPart({ ...part, signedAt: -1 }, { ...list('write'), members: { [saraId.fingerprint]: { ...list('write').members[saraId.fingerprint], since: 5 } } }, ownerPub), false);
+});
+
+test('a copy not signed by the owner is refused; the access package opens only for the member', async () => {
+  const owner = computer('owner-mac-1'), late = computer('omar-pc-01'), folder = server();
+  const keys = { v: 1, projects: {} };
+  owner.exec(`INSERT INTO chat_projects VALUES ('p1','Shop')`);
+  await T.sendProjectCopy(owner, folder, 'p1', T.TEAM_MAP, 'owner-mac-1', T.currentKey(keys, 'p1'), (c) => A.signCopy(saraId, c));
+  await assert.rejects(T.bringProjectCopy(late, folder, 'p1', [T.currentKey(keys, 'p1').key], T.TEAM_MAP, isOwnerCopy), /team_copy_not_from_owner/);
+  await A.sendMemberPackage(folder, ownerId, list('write'), saraId.fingerprint, { p1: keys.projects.p1.keys });
+  const pkg = await A.readMemberPackage(folder, saraId, 'gtsara01', ownerId.fingerprint);
+  assert.ok(pkg.keys.p1[0].equals(T.currentKey(keys, 'p1').key)); assert.equal(A.levelOf(pkg.list.members[saraId.fingerprint], 'p1'), 'write');
+  await assert.rejects(A.readMemberPackage(folder, ownerId, 'gtsara01', ownerId.fingerprint), 'only Sara opens it');
+  await assert.rejects(A.readMemberPackage(folder, saraId, 'gtsara01', saraId.fingerprint), /team_key_changed/, 'a list not signed by the owner she knows');
 });
