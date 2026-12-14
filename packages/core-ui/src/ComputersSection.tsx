@@ -112,7 +112,7 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
     {label: tr('computers-section.project'), icon: 'board', run: () => { setSelected(d.id); setInspector(true); }},
     renameItem(d.id, nameOf(d.id, d.name)),
     ...(groups.length ? ['sep' as const, ...groups.filter(g => !g.members.includes(d.id)).map(g => ({label: tr('computers-section.moveTo', { name: String(g.name) }), icon: 'folder' as const, run: () => void group({action: 'move', id: g.id, deviceId: d.id}).catch(() => setNotice(tr('computers-section.theGroupCouldNotBe')))})), ...(groupOf(d.id) ? [{label: tr('computers-section.removeFromGroup'), icon: 'close' as const, run: () => void group({action: 'move', id: null, deviceId: d.id}).catch(() => setNotice(tr('computers-section.theGroupCouldNotBe')))}] : [])] : []),
-    {label: tr('computers-section.checkTheCode'), icon: 'shield', run: () => { setSelected(d.id); void call(client, '/api/computers/account/devices/code', {deviceId: d.id}).then(setChecking).catch(e => setNotice(computerAccountWords((e as Error).message))); }},
+    {label: tr('computers-section.checkTheCode'), icon: 'shield', run: () => { setSelected(d.id); void call(client, '/api/computers/account/devices/check-code', {deviceId: d.id}).then(setChecking).catch(e => setNotice(computerAccountWords((e as Error).message))); }},
     'sep',
     {label: tr('computers-section.forgetThisComputer'), icon: 'trash', shortcut: '⌫', danger: true, run: () => { forgetComputerLater(client, {id: d.id, name: nameOf(d.id, d.name), publicKey: d.publicKey}); setSelected(self?.id ?? ''); }},
   ];
