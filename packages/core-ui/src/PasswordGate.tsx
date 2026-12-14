@@ -77,15 +77,16 @@ export function PasswordGate({ client, enabled }: { client: SessionClient; enabl
   return needed === 'set' ? <SetPassword client={client} onSet={setRecoveryKey}/> : <OpenWithPassword client={client}/>;
 }
 
-function useSubmit() {
+/** `words` replaces the general sentence for a code where this sheet means something more exact. */
+function useSubmit(words: Record<string, string> = {}) {
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState('');
-  const run = async (e: FormEvent, work: () => Promise<void>) => { e.preventDefault(); if (busy) return; setBusy(true); setProblem(''); try { await work(); } catch (err) { setProblem(computerAccountWords((err as Error).message)); } finally { setBusy(false); } };
+  const run = async (e: FormEvent, work: () => Promise<void>) => { e.preventDefault(); if (busy) return; setBusy(true); setProblem(''); try { await work(); } catch (err) { const code = (err as Error).message; setProblem(words[code] ?? computerAccountWords(code)); } finally { setBusy(false); } };
   return { busy, problem, setProblem, run };
 }
 
 export function SetPassword({ client, onSet }: { client: SessionClient; onSet: (key: string) => void }) {
   const [password, setPassword] = useState(''), [again, setAgain] = useState('');
-  const { busy, problem, setProblem, run } = useSubmit();
+  const { busy, problem, setProblem, run } = useSubmit({ account_device_unconfirmed: tr('girru-password.setNeedsConfirm') });
   const submit = (e: FormEvent) => {
     if ([...password].length < 10) { e.preventDefault(); setProblem(tr('girru-password.tooShort')); return; }
     if (password !== again) { e.preventDefault(); setProblem(tr('girru-password.notSame')); return; }
