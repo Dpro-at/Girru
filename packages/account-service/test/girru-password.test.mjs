@@ -67,5 +67,10 @@ test('starting fresh with Google keeps the Girru password; the new computer must
   assert.equal(r.view.deviceStatus,'approved');assert.equal(proven(r.view,r.view.deviceId),false,'not trusted until the password');
   const s=request(fresh,'vault.status');assert.equal(s.set,true,'the password survived the reset');
   assert.throws(()=>request(fresh,'vault.set',vaultFor().payload),/account_password_exists/);
+  assert.equal(request(fresh,'people.me').confirmed,false,'not the trusted first computer yet');
+  assert.throws(()=>request(fresh,'twofactor.setup'),/account_device_unconfirmed/,'alone on the account, it still cannot use two-step to trust itself');
+  assert.equal(store.one('SELECT a.bootstrap_device_id b FROM accounts a JOIN devices d ON d.account_id=a.id WHERE d.id=?',r.view.deviceId).b,null);
   assert.deepEqual(request(fresh,'vault.unlock',{proof:v.proof}),{box:v.payload.box});
-  assert.equal(proven(request(fresh,'account.view'),r.view.deviceId),true);});
+  assert.equal(proven(request(fresh,'account.view'),r.view.deviceId),true);
+  assert.equal(request(fresh,'people.me').confirmed,true,'after the password it is the first computer again');
+  assert.equal(store.one('SELECT a.bootstrap_device_id b FROM accounts a JOIN devices d ON d.account_id=a.id WHERE d.id=?',r.view.deviceId).b,r.view.deviceId);});
