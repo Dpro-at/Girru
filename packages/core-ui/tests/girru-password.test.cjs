@@ -16,3 +16,10 @@ test('Settings › Account: change the password (current, new twice, a way to th
  assert.match(h,/Change the Girru password/);assert.equal((h.match(/type="password"/g)||[]).length,3);assert.equal((h.match(/class="primary"/g)||[]).length,1);assert.match(h,/Forgot it\? Use your recovery key/);assert.match(h,/recovery key keep working/);
  const k=html(G.NewRecoveryKey,{onClose:n,onKey:n});assert.match(k,/New recovery key/);assert.equal((k.match(/type="password"/g)||[]).length,1);assert.match(k,/old one stops working/);
  const src=require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/PasswordGate.tsx'),'utf8');assert.match(src,/root \+ '\/change', \{ password: current, newPassword: password \}/);assert.match(src,/root \+ '\/recovery-key', \{ password \}/);});
+test('a new password shows its strength and whether the two match; Make one for me makes a strong one here and Copy copies it',()=>{
+ assert.equal(G.passwordStrength(''),null);assert.equal(G.passwordStrength('short1'),'weak');assert.equal(G.passwordStrength('aaaaaaaaaaaa'),'weak');
+ assert.equal(G.passwordStrength('river-lamp-92'),'fair');assert.equal(G.passwordStrength('Correct-Horse-Battery-9'),'strong');
+ const made=new Set(Array.from({length:20},()=>G.makePassword()));assert.equal(made.size,20,'never the same');
+ for(const p of made){assert.match(p,/^([A-Za-z2-9]{4}-){5}[A-Za-z2-9]{4}$/);assert.doesNotMatch(p,/[O0Il1]/);assert.equal(G.passwordStrength(p),'strong');}
+ const h=html(G.SetPassword,{onSet:()=>{}});assert.match(h,/Make one for me/);assert.match(h,/aria-label="Copy"/);assert.match(h,/aria-label="Show"/);
+ const src=require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/PasswordGate.tsx'),'utf8');assert.match(src,/crypto\.getRandomValues/,'made on this computer');const en=JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname,'../../../locales/en/girru-password.json'),'utf8'));assert.equal(en.match,'They match');assert.equal(en.strengthStrong,'Strong');});

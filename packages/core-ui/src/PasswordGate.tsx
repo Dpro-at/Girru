@@ -24,6 +24,49 @@ function Field({ label, value, onChange, hint, autoFocus, mono }: { label: strin
   </label>;
 }
 
+/** Strength in plain words: weak, fair or strong (length and kinds of characters; no word lists sent anywhere). */
+export function passwordStrength(pw: string): 'weak' | 'fair' | 'strong' | null {
+  const n = [...pw].length; if (!n) return null;
+  const kinds = [/[a-z]/, /[A-Z]/, /[0-9]/, /[^A-Za-z0-9]/].filter(r => r.test(pw)).length;
+  const repeats = /(.)\1\1/.test(pw) || /^(?:0123|1234|abcd|qwer|pass)/i.test(pw);
+  if (n < 10 || (kinds < 2 && n < 16) || repeats && n < 16) return 'weak';
+  if (n >= 16 && kinds >= 3 || n >= 20 && kinds >= 2) return 'strong';
+  return 'fair';
+}
+/** A strong password made on this computer: 24 letters and digits in groups of 4, easy to read (no O/0, I/l/1). */
+export function makePassword(): string {
+  const abc = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789', out: string[] = [], bytes = new Uint32Array(24);
+  crypto.getRandomValues(bytes);
+  for (let i = 0; i < 24; i++) out.push(abc[bytes[i] % abc.length]);
+  const groups = out.join('').match(/.{4}/g)!;
+  return groups.join('-');
+}
+/** The new password and its repeat, with strength, match, Make one for me and Copy (Mohamed, 2026-12-14). */
+function NewPasswordFields({ label, againLabel, password, again, onPassword, onAgain, autoFocus }: { label: string; againLabel: string; password: string; again: string; onPassword: (v: string) => void; onAgain: (v: string) => void; autoFocus?: boolean }) {
+  const [shown, setShown] = useState(false), [copied, setCopied] = useState(false);
+  const strength = passwordStrength(password);
+  const make = () => { const p = makePassword(); onPassword(p); onAgain(p); setShown(true); setCopied(false); };
+  const copy = () => { void navigator.clipboard?.writeText(password).then(() => setCopied(true)).catch(() => {}); };
+  return <>
+    <label className="pw-field">{label}
+      <span className="pw-input-row">
+        <input type={shown ? 'text' : 'password'} value={password} autoFocus={autoFocus} autoComplete="new-password" spellCheck={false} className={shown ? 'pw-mono' : undefined} onChange={e => { onPassword(e.target.value); setCopied(false); }}/>
+        <button type="button" className="icon-button" title={shown ? tr('girru-password.hide') : tr('girru-password.show')} aria-label={shown ? tr('girru-password.hide') : tr('girru-password.show')} onClick={() => setShown(v => !v)}><UiIcon name={shown ? 'eye-off' : 'eye'} size={15}/></button>
+        <button type="button" className="icon-button" title={copied ? tr('girru-password.copied') : tr('girru-password.copy')} aria-label={tr('girru-password.copy')} disabled={!password} onClick={copy}><UiIcon name={copied ? 'check' : 'copy'} size={15}/></button>
+      </span>
+      <span className="pw-meta">
+        {strength ? <small className={`pw-strength is-${strength}`} role="status"><span className="pw-bars" aria-hidden="true"><i/><i/><i/></span>{strength === 'weak' ? tr('girru-password.strengthWeak') : strength === 'fair' ? tr('girru-password.strengthFair') : tr('girru-password.strengthStrong')}</small> : <small className="fine-print">{tr('girru-password.rule')}</small>}
+        <button type="button" className="link-button" onClick={make}><UiIcon name="sparkle" size={13}/>{tr('girru-password.makeOne')}</button>
+      </span>
+    </label>
+    <label className="pw-field">{againLabel}
+      <input type={shown ? 'text' : 'password'} value={again} autoComplete="new-password" spellCheck={false} className={shown ? 'pw-mono' : undefined} onChange={e => onAgain(e.target.value)}/>
+      {again && <small className={`pw-match ${again === password ? 'is-ok' : 'is-no'}`} role="status"><UiIcon name={again === password ? 'check' : 'alert'} size={12}/>{again === password ? tr('girru-password.match') : tr('girru-password.notSame')}</small>}
+    </label>
+    {copied && shown && <p className="fine-print">{tr('girru-password.keepItSafe')}</p>}
+  </>;
+}
+
 /** Shown over the whole window until the account has a Girru password and this computer has passed it. */
 export function PasswordGate({ client, enabled }: { client: SessionClient; enabled: boolean }) {
   const status = useAccountStatus(client, enabled);
@@ -51,8 +94,7 @@ export function SetPassword({ client, onSet }: { client: SessionClient; onSet: (
   return <Sheet title={tr('girru-password.protectTitle')} onClose={noClose}>
     <form className="pw-form" onSubmit={submit}>
       <p>{tr('girru-password.protectIntro')}</p>
-      <Field label={tr('girru-password.password')} value={password} onChange={setPassword} autoFocus/>
-      <Field label={tr('girru-password.again')} value={again} onChange={setAgain} hint={tr('girru-password.rule')}/>
+      <NewPasswordFields label={tr('girru-password.password')} againLabel={tr('girru-password.again')} password={password} again={again} onPassword={setPassword} onAgain={setAgain} autoFocus/>
       {problem && <p role="alert" className="cp-warn">{problem}</p>}
       <div className="dk-sheet-actions"><button type="submit" className="primary" disabled={busy || !password || !again}>{busy ? tr('girru-password.working') : tr('girru-password.continue')}</button></div>
     </form>
@@ -90,8 +132,7 @@ export function OpenWithPassword({ client }: { client: SessionClient }) {
       <form className="pw-form" onSubmit={submit}>
         <p>{tr('girru-password.recoverIntro')}</p>
         <Field label={tr('girru-password.recoveryKey')} value={key} onChange={setKey} autoFocus mono/>
-        <Field label={tr('girru-password.newPassword')} value={password} onChange={setPassword}/>
-        <Field label={tr('girru-password.again')} value={again} onChange={setAgain} hint={tr('girru-password.rule')}/>
+        <NewPasswordFields label={tr('girru-password.newPassword')} againLabel={tr('girru-password.again')} password={password} again={again} onPassword={setPassword} onAgain={setAgain}/>
         {problem && <p role="alert" className="cp-warn">{problem}</p>}
         <div className="dk-sheet-actions">
           <button type="button" onClick={() => { setMode('password'); setProblem(''); }}>{tr('girru-password.back')}</button>
@@ -147,8 +188,7 @@ export function ChangePassword({ client, onClose, onForgot, onDone }: { client: 
   return <Sheet title={tr('girru-password.changeTitle')} onClose={onClose}>
     <form className="pw-form" onSubmit={submit}>
       <Field label={tr('girru-password.currentPassword')} value={current} onChange={setCurrent} autoFocus/>
-      <Field label={tr('girru-password.newPassword')} value={password} onChange={setPassword}/>
-      <Field label={tr('girru-password.newAgain')} value={again} onChange={setAgain} hint={tr('girru-password.rule')}/>
+      <NewPasswordFields label={tr('girru-password.newPassword')} againLabel={tr('girru-password.newAgain')} password={password} again={again} onPassword={setPassword} onAgain={setAgain}/>
       <p className="fine-print">{tr('girru-password.changeNote')}</p>
       {problem && <p role="alert" className="cp-warn">{problem}</p>}
       <div className="dk-sheet-actions">
@@ -172,8 +212,7 @@ function RecoverInSettings({ client, onClose, onDone }: { client: SessionClient;
     <form className="pw-form" onSubmit={submit}>
       <p>{tr('girru-password.recoverIntro')}</p>
       <Field label={tr('girru-password.recoveryKey')} value={key} onChange={setKey} autoFocus mono/>
-      <Field label={tr('girru-password.newPassword')} value={password} onChange={setPassword}/>
-      <Field label={tr('girru-password.again')} value={again} onChange={setAgain} hint={tr('girru-password.rule')}/>
+      <NewPasswordFields label={tr('girru-password.newPassword')} againLabel={tr('girru-password.again')} password={password} again={again} onPassword={setPassword} onAgain={setAgain}/>
       {problem && <p role="alert" className="cp-warn">{problem}</p>}
       <div className="dk-sheet-actions">
         <button type="button" onClick={onClose}>{tr('girru-password.cancel')}</button>

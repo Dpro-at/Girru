@@ -4989,6 +4989,16 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .pw-form p { margin: 0; line-height: 1.5; }
 .pw-field { display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
 .pw-field input { height: 34px; padding: 0 10px; border-radius: 7px; font: inherit; font-size: 13px; }
+.pw-input-row { display: flex; align-items: center; gap: 4px; }
+.pw-input-row input { flex: 1; min-inline-size: 0; }
+.pw-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pw-meta .link-button { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.pw-strength, .pw-match { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.pw-bars { display: inline-flex; gap: 2px; }
+.pw-bars i { inline-size: 14px; block-size: 4px; border-radius: 2px; background: var(--border); }
+.pw-strength.is-weak .pw-bars i:nth-child(1), .pw-strength.is-fair .pw-bars i:nth-child(-n+2), .pw-strength.is-strong .pw-bars i { background: var(--text); }
+.pw-strength.is-weak, .pw-match.is-no { color: var(--danger); }
+.pw-strength.is-weak .pw-bars i:nth-child(1) { background: var(--danger); }
 .pw-mono, .pw-key { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .04em; }
 .pw-key { margin: 6px 0 0; padding: 12px 14px; border-radius: 8px; background: var(--surface-2, rgba(127,127,127,.12)); font-size: 14px; line-height: 1.7; word-break: break-word; user-select: all; }
 
