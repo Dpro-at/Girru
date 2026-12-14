@@ -47,6 +47,8 @@ test('dev mode on real data works on a copy and points it at its own workspace',
     fs.mkdirSync(path.join(source, 'Cache')); fs.writeFileSync(path.join(source, 'Cache', 'x'), 'cache');
     fs.writeFileSync(path.join(source, 'workspace.json'), JSON.stringify({ dir: ws, newWorkspace: true }));
     fs.writeFileSync(path.join(source, 'workspace-discovery.json'), JSON.stringify([{ dir: ws }]));
+    fs.mkdirSync(path.join(source, 'device-custody')); fs.writeFileSync(path.join(source, 'device-custody', 'device-vault.bin'), 'keys and account connection');
+    fs.mkdirSync(path.join(source, 'device-witness-metadata')); fs.writeFileSync(path.join(source, 'device-witness-metadata', 'anchor'), 'witness');
 
     assert.deepEqual(copyRealProfile({ source, target }), { copied: true });
     const saved = JSON.parse(fs.readFileSync(path.join(target, 'workspace.json'), 'utf8'));
@@ -55,6 +57,9 @@ test('dev mode on real data works on a copy and points it at its own workspace',
     assert.equal(fs.readFileSync(path.join(saved.dir, '.data', 'db.sqlite'), 'utf8'), 'original');
     assert.equal(fs.existsSync(path.join(target, 'Cache')), false, 'caches are left out');
     assert.equal(fs.existsSync(path.join(target, 'workspace-discovery.json')), false, 'the saved list naming the original is left out');
+    assert.equal(fs.existsSync(path.join(target, 'device-custody')), false, 'the computer keys and account connection stay with the installed app');
+    assert.equal(fs.existsSync(path.join(target, 'device-witness-metadata')), false, 'the computer witness stays with the installed app');
+    assert.equal(fs.readFileSync(path.join(source, 'device-custody', 'device-vault.bin'), 'utf8'), 'keys and account connection', 'the original vault is untouched');
 
     fs.writeFileSync(path.join(saved.dir, '.data', 'db.sqlite'), 'changed in dev');
     assert.deepEqual(copyRealProfile({ source, target }), { copied: false }, 'the copy is kept between runs');

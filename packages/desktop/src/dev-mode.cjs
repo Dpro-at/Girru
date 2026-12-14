@@ -80,6 +80,12 @@ function installedProfile({ platform = process.platform, env = process.env, home
 }
 /** Caches and locks the copy does not need; the browser rebuilds them. */
 const SKIP_IN_COPY = new Set(['Cache', 'Code Cache', 'GPUCache', 'DawnGraphiteCache', 'DawnWebGPUCache', 'GraphiteDawnCache', 'GPUPersistentCache', 'Shared Dictionary', 'blob_storage', 'SingletonLock', 'SingletonSocket', 'SingletonCookie', 'lockfile', 'logs', 'workspace-discovery.json']);
+/**
+ * The computer's own keys and its account connection stay with the installed app (Mohamed 2026-12-14). A copied vault
+ * shares one account connection whose renewal key works once, so the copy and the installed app knocked each other
+ * out and Girru asked to sign in again. The copy is its own computer: it signs in by itself when it needs the account.
+ */
+const COMPUTER_ONLY = new Set(['device-custody', 'device-witness-metadata']);
 const RUNNING_MARKS = ['SingletonLock', 'SingletonSocket', 'lockfile'];
 
 /**
@@ -98,11 +104,11 @@ function copyRealProfile({ source, target, refresh = false }) {
   if (typeof saved.dir !== 'string' || !(path.resolve(saved.dir) + path.sep).startsWith(source + path.sep)) throw new Error('The installed Girru keeps its workspace outside its own folder; dev mode copies only workspaces inside it.');
   fs.rmSync(target, { recursive: true, force: true });
   fs.mkdirSync(target, { recursive: true, mode: 0o700 });
-  fs.cpSync(source, target, { recursive: true, verbatimSymlinks: true, filter: from => !SKIP_IN_COPY.has(path.basename(from)) || path.dirname(from) !== source });
+  fs.cpSync(source, target, { recursive: true, verbatimSymlinks: true, filter: from => path.dirname(from) !== source || !SKIP_IN_COPY.has(path.basename(from)) && !COMPUTER_ONLY.has(path.basename(from)) });
   const dir = path.join(target, path.relative(source, path.resolve(saved.dir)));
   fs.writeFileSync(path.join(target, 'workspace.json'), JSON.stringify({ ...saved, dir }), { mode: 0o600 });
   if (process.platform !== 'win32') fs.chmodSync(target, 0o700);
   return { copied: true };
 }
 
-module.exports = { devMode, startViteServer, watchSources, installedProfile, copyRealProfile, DEFAULT_UI_PORT, RELAUNCH_CODE, IGNORED };
+module.exports = { devMode, startViteServer, watchSources, installedProfile, copyRealProfile, COMPUTER_ONLY, DEFAULT_UI_PORT, RELAUNCH_CODE, IGNORED };
