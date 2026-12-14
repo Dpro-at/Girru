@@ -1,0 +1,22 @@
+// TEAM-ACCESS-01: the team key pair comes from the account key (same on every computer), locks for one account only,
+// signs; the invite link's number depends on who claimed it. No network.
+import test from 'node:test';import assert from 'node:assert/strict';import {randomBytes} from 'node:crypto';
+const T=await import('../src/team/identity.ts');
+test('the same account key gives the same key pair; another account does not',()=>{const k=randomBytes(32);
+  const a=T.teamIdentity(k,'acc1'),b=T.teamIdentity(k,'acc1'),c=T.teamIdentity(k,'acc2');
+  assert.equal(a.publicKey,b.publicKey);assert.notEqual(a.publicKey,c.publicKey);assert.match(a.fingerprint,/^[a-f0-9]{64}$/);
+  assert.ok(a.publicKey.length<6000,'fits the account service limit');
+  const p=T.teamPublic(a.publicKey,a.fingerprint);assert.throws(()=>T.teamPublic(a.publicKey,c.fingerprint),/team_key_changed/);
+  const sealed=T.sealFor(p,Buffer.from('project key'),'team/p1/sara');assert.equal(T.openFor(b,sealed,'team/p1/sara').toString(),'project key');
+  assert.throws(()=>T.openFor(c,sealed,'team/p1/sara'),'another account cannot open it');assert.throws(()=>T.openFor(a,sealed,'team/p2/sara'),/team_sealed_invalid/,'bound to its context');
+  const sig=T.signTeam(a,'access','list v1');T.verifyTeam(p,'access','list v1',sig);assert.throws(()=>T.verifyTeam(p,'access','list v2',sig));assert.throws(()=>T.verifyTeam(T.teamPublic(c.publicKey),'access','list v1',sig));});
+test('the link: the service gets a check only; the number changes with who claimed it',()=>{const s=T.newInviteSecret(),id='0b8d7f1e-1111-4222-8333-944455556666';
+  const link=T.inviteLink(id,s);assert.match(link,/^https:\/\/girru\.net\/join#/);const back=T.parseInviteLink(link);assert.equal(back.inviteId,id);assert.ok(back.secret.equals(s));
+  assert.notEqual(T.claimCheck(s),T.claimProof(s));assert.throws(()=>T.parseInviteLink('https://girru.net/join#nope'),/team_link_invalid/);
+  const n=T.inviteNumber(s,'a'.repeat(64));assert.ok(n>=0&&n<100);assert.equal(n,T.inviteNumber(s,'a'.repeat(64)));
+  const others=new Set(Array.from({length:30},(_,i)=>T.inviteNumber(s,String(i).padStart(64,'0'))));assert.ok(others.size>5,'other accounts see other numbers');
+  const ch=T.numberChoices(n);assert.equal(ch.length,3);assert.ok(ch.includes(n));assert.equal(new Set(ch).size,3);});
+test('a changed Girru password keeps the same team key (the account key does not change)',async()=>{const P=await import('../src/accounts/girru-password.ts');
+  const v=await P.newPasswordVault('correct horse battery','acc9'),before=T.teamIdentity(v.accountKey,'acc9').publicKey;
+  const c=await P.rewrapWithPassword(v.accountKey,'a brand new phrase','acc9'),k=await P.passwordKeys('a brand new phrase',c.salt,c.kdf);
+  assert.equal(T.teamIdentity(P.openBox(k.wrap,c.box,'acc9'),'acc9').publicKey,before);});

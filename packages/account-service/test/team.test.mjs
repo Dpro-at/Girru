@@ -41,7 +41,7 @@ test('a link is held by the first account that proves it; the owner lets it in o
   assert.deepEqual(request(sara,'team.state',{inviteId:inv.inviteId}),{state:'joined',handover:null},'the sealed handover is given once');
   assert.equal(request(owner,'people.list').people.length,1,'added to each other\'s People');
   assert.equal(request(sara,'team.memberships').teams[0].state,'joined');
-  request(owner,'team.remove',{inviteId:inv.inviteId,confirmed:true});assert.equal(request(sara,'team.memberships').teams[0].state,'removed','her computers learn to wipe it');});
+  request(owner,'team.remove',{inviteId:inv.inviteId,confirmed:true});assert.equal(request(owner,'people.list').people.length,0,'the People link the team made goes with it');assert.equal(request(sara,'team.memberships').teams[0].state,'removed','her computers learn to wipe it');});
 
 test('a wrong number closes the link for good; cancel and 3 days end it too',async()=>{
   const owner=peer(),p=peer();await login(owner,'954');await login(p,'955');keyed(owner);keyed(p);
@@ -54,7 +54,7 @@ test('a wrong number closes the link for good; cancel and 3 days end it too',asy
 
 test('a computer added by Google alone cannot invite or claim; the account key is set once',async()=>{
   const a=peer(),b=peer();await login(a,'956');await login(b,'956');
-  assert.throws(()=>request(b,'team.invite',{claimCheck:check(hex())}),/account_device_unconfirmed/);
+  for(const [op,body] of [['team.invite',{claimCheck:check(hex())}],['team.invites',{}],['team.memberships',{}],['team.state',{inviteId:'00000000-0000-4000-8000-000000000000'}],['team.leave',{inviteId:'00000000-0000-4000-8000-000000000000',confirmed:true}]])assert.throws(()=>request(b,op,body),/account_device_unconfirmed/,op);
   const k=pub();request(a,'team.key',{publicKey:k});assert.throws(()=>request(a,'team.key',{publicKey:pub()}),/account_team_key_exists/);
   assert.deepEqual(request(a,'team.key',{publicKey:k}),{fingerprint:createHash('sha256').update(k).digest('hex')});
   assert.throws(()=>request(a,'team.invite',{claimCheck:'nothex'}),/account_input_invalid/);});
