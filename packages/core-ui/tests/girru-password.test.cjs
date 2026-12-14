@@ -1,0 +1,13 @@
+// ACCOUNT-ONLINE-01: the Girru password sheets (FR2a, NC1 · 3): required, no Skip, one main button, the recovery key shown once.
+require('./load.cjs');const {test}=require('node:test'),assert=require('node:assert/strict');
+const React=require('../node_modules/react'),{renderToStaticMarkup}=require('../node_modules/react-dom/server');
+const G=require('../src/PasswordGate.tsx'),client={request:async()=>({status:200,body:{}})};
+const html=(C,props)=>renderToStaticMarkup(React.createElement(C,{client,...props}));
+test('Protect your account: two password fields, one main button, no Skip or Cancel',()=>{const h=html(G.SetPassword,{onSet:()=>{}});
+ assert.match(h,/Protect your account/);assert.equal((h.match(/type="password"/g)||[]).length,2);assert.equal((h.match(/class="primary"/g)||[]).length,1);assert.doesNotMatch(h,/Skip|Cancel|Later/);assert.match(h,/At least 10 characters/);});
+test('the recovery key is shown with Copy, Save as a file and I saved it',()=>{const key='ABCD-'.repeat(12)+'ABCD';const h=html(G.RecoveryKeyShown,{recoveryKey:key,onDone:()=>{}});
+ assert.ok(h.includes(key));assert.match(h,/>Copy</);assert.match(h,/>Save as a file…</);assert.match(h,/>I saved it</);});
+test('Open your work here: the password, and the recovery key as the other way',()=>{const h=html(G.OpenWithPassword,{});
+ assert.match(h,/Open your work here/);assert.equal((h.match(/type="password"/g)||[]).length,1);assert.match(h,/Use my recovery key/);assert.doesNotMatch(h,/Skip|Cancel/);});
+test('the password never goes anywhere but this computer’s own backend',()=>{const src=require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/PasswordGate.tsx'),'utf8');
+ assert.match(src,/'\/api\/computers\/account\/password'/);assert.doesNotMatch(src,/https?:\/\//);assert.doesNotMatch(src,/localStorage|sessionStorage|console\./);});

@@ -12,7 +12,7 @@ import { tr, trn } from './i18n';
 
 /** Adding a computer (DEVICES-PROJECT-01 B2, boards CP1, CP2, CP7, CP9c): plain words, matching device codes. */
 const root = '/api/computers/account';
-export type Status = {/** CP16 A: computers of this account this one does not trust yet, with the code to compare. */ trust?: {deviceId: string; label: string; code: string}[]; desktopAvailable?: boolean; configured?: boolean; mapping?: unknown; connected?: boolean; active?: boolean; googleLinked?: boolean; workspaces?: {id: string; label: string; mode: string; state: string; sourceDeviceId?: string | null}[]; coverage?: {category: string; label: string; available: boolean; continuity: boolean}[]; view?: {deviceId?: string; deviceStatus?: string; devices?: {id: string; label: string; status: string; presence?: string; osFamily?: string; publicKey?: string; appVersion?: string; registeredAt?: number}[]} | null; pairing?: {fromPhone?: {deviceId: string; label: string; allowed: boolean; phone: string; at: number}[]; self: {waiting: boolean; approver: string | null; number?: number | null; changed?: boolean} | null; requests: {deviceId: string; label: string; osFamily: string; ready?: boolean; choices?: number[] | null; publicKey?: string; elsewhere: boolean; changed?: boolean}[]; addedWithCode: {deviceId: string; label: string; publicKey: string; checkCode: string; choices: number[]}[]; twoFactorFailuresToday?: number; thisComputerCheck?: string; thisComputerNumber?: number} | null; stoppedJoins?: {deviceId: string; label: string; at: number}[]};
+export type Status = {/** ACCOUNT-ONLINE-01: the Girru password; null with an older account service. */ password?: {set: boolean; needed: 'set' | 'unlock' | null} | null; /** CP16 A: computers of this account this one does not trust yet, with the code to compare. */ trust?: {deviceId: string; label: string; code: string}[]; desktopAvailable?: boolean; configured?: boolean; mapping?: unknown; connected?: boolean; active?: boolean; googleLinked?: boolean; workspaces?: {id: string; label: string; mode: string; state: string; sourceDeviceId?: string | null}[]; coverage?: {category: string; label: string; available: boolean; continuity: boolean}[]; view?: {deviceId?: string; deviceStatus?: string; devices?: {id: string; label: string; status: string; presence?: string; osFamily?: string; publicKey?: string; appVersion?: string; registeredAt?: number}[]} | null; pairing?: {fromPhone?: {deviceId: string; label: string; allowed: boolean; phone: string; at: number}[]; self: {waiting: boolean; approver: string | null; number?: number | null; changed?: boolean} | null; requests: {deviceId: string; label: string; osFamily: string; ready?: boolean; choices?: number[] | null; publicKey?: string; elsewhere: boolean; changed?: boolean}[]; addedWithCode: {deviceId: string; label: string; publicKey: string; checkCode: string; choices: number[]}[]; twoFactorFailuresToday?: number; thisComputerCheck?: string; thisComputerNumber?: number} | null; stoppedJoins?: {deviceId: string; label: string; at: number}[]};
 
 /** Plain words for the account service's answers (one name per thing; never a code on screen). */
 export function computerAccountWords(code: string) {
@@ -22,6 +22,13 @@ export function computerAccountWords(code: string) {
     account_flow_session_changed: 'computer-join.accountFlowSessionChanged',
     account_flow_not_ready: 'computer-join.accountFlowNotReady',
     account_twofactor_code_wrong: 'computer-join.accountTwofactorCodeWrong',
+    account_password_short: 'girru-password.tooShort',
+    account_password_wrong: 'girru-password.wrong',
+    account_password_wait: 'girru-password.wait',
+    account_password_locked: 'girru-password.locked',
+    account_password_exists: 'girru-password.exists',
+    account_recovery_key_invalid: 'girru-password.recoveryKeyInvalid',
+    account_recovery_key_wrong: 'girru-password.recoveryKeyWrong',
     account_join_paused: 'computer-join.accountJoinPaused',
     account_join_number_wrong: 'computer-join.accountJoinNumberWrong',
     account_twofactor_wait: 'computer-join.accountTwofactorWait',

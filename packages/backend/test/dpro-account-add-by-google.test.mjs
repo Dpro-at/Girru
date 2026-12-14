@@ -1,12 +1,24 @@
-// D11 (owner, 2026-11-10): signing in with Google on the app adds the computer. Since ACCOUNT-ONLINE-01 (2026-12-14) it is trusted by itself; the other computers are told once.
+// D11 (owner, 2026-11-10): signing in with Google on the app adds the computer. Since ACCOUNT-ONLINE-01 (2026-12-14) it is trusted by itself after the Girru password; the other computers are told once.
 import test from 'node:test';import assert from 'node:assert/strict';import {createDproHarness} from './fixtures/dpro-harness.mjs';
 const h=await createDproHarness(),{peers,until}=h;test.after(()=>h.close());
 async function connect(p){await p.request('connect-start',{kind:'connect'});await until(async()=> (await p.request('flow-status')).state==='ready');return p.request('connect-finish');}
-// ACCOUNT-ONLINE-01 (owner, 2026-12-14): one sign-in. The computers trust each other by themselves, with no Keep and no number; the first one is told once and can Remove it.
-test('the second computer is added by signing in, and the first one trusts it and is told once',async()=>{
- const [a,b]=peers;await connect(a);await connect(b);
+// ACCOUNT-ONLINE-01 (owner, 2026-12-14): one sign-in and the required Girru password. The first computer sets it; a computer added with Google is trusted only after the right password, with no Keep and no number; the first one is told once and can Remove it.
+test('the first computer must set the Girru password, and gets a recovery key once',async()=>{
+ const [a]=peers;await connect(a);
+ const need=await until(async()=>(await a.request('status')).password??false);assert.deepEqual(need,{set:false,needed:'set'});
+ await assert.rejects(()=>a.request('password-set',{password:'short',confirmed:true}),/account_password_short/);
+ const r=await a.request('password-set',{password:'a long girru password',confirmed:true});assert.equal(r.set,true);assert.match(r.recoveryKey,/^([0-9A-Z]{4}-){12}[0-9A-Z]{4}$/);
+ assert.deepEqual((await a.request('status')).password,{set:true,needed:null});
+});
+test('a computer added with Google waits for the password: not trusted, no question on the first; the right password trusts it and the first is told once',async()=>{
+ const [a,b]=peers;await connect(b);
  assert.equal((await b.request('status')).view.deviceStatus,'approved');
  const second=(await b.request('status')).view.deviceId;
+ assert.deepEqual(await until(async()=>(await b.request('status')).password??false),{set:true,needed:'unlock'});
+ for(let i=0;i<2;i++){const s=await a.request('status');assert.ok(!(s.trust??[]).some(t=>t.deviceId===second),'no Is it yours? question');assert.ok(!(await a.request('notices')).some(x=>JSON.parse(x.meta).join?.deviceId===second));await new Promise(r=>setTimeout(r,2100));}
+ await assert.rejects(()=>b.request('password-unlock',{password:'not the password'}),/account_password_wrong/);
+ assert.deepEqual(await b.request('password-unlock',{password:'a long girru password'}),{unlocked:true});
+ assert.deepEqual((await b.request('status')).password,{set:true,needed:null});
  const told=await until(async()=>{await a.request('status');const n=(await a.request('notices')).filter(x=>JSON.parse(x.meta).join?.kind==='added');return n.length?n:false;});
  assert.equal(told.length,1);assert.equal(JSON.parse(told[0].meta).join.deviceId,second);
  const s=await a.request('status');

@@ -1,0 +1,58 @@
+// ACCOUNT-ONLINE-01: the Girru password. The service keeps only a check value and locked boxes; a computer added by Google alone is trusted only after the right password. Temporary metadata only.
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {randomUUID,randomBytes} from 'node:crypto';
+process.env.NODE_ENV='test';
+const {AccountStore}=await import('../src/store.ts'),{AccountService}=await import('../src/service.ts'),{purgeMetadata}=await import('../src/retention.ts'),C=await import('../src/contracts.ts'),{accountProofBody}=await import('../src/proof.ts'),E=await import('../../backend/src/phone/protocol/e2e.ts');
+const {createIdentity,signCommand,publicKeyText}=E;
+const root=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'dpro-vault-')));let now=Date.now();
+const store=new AccountStore({databasePath:path.join(root,'db','metadata.db'),epochRoot:path.join(root,'epoch'),initializeNewStore:true,confirmedIndependentRetention:true});
+const verify=async(token,_c,nonce)=>{const d=JSON.parse(token);assert.equal(d.nonce,nonce);return {issuer:'https://accounts.google.com',subject:d.subject,verifiedAt:now,expiresAt:now+300000};};
+const service=new AccountService({store,origin:'https://accounts.example.test/identity/v1',clientId:C.DEFAULT_GOOGLE_CLIENT_ID,verifyGoogle:verify,temporaryTestOnly:true,now:()=>now});
+const peer=()=>({key:createIdentity(),sequence:0,session:null});
+const command=(p,challenge,op,payload)=>signCommand(p.key,C.servicePeerId(service.origin),++p.sequence,accountProofBody(service.origin,challenge,op,payload));
+async function login(p,subject,extra={}){const publicKey=publicKeyText(p.key.publicKey),{challenge}=service.googleChallenge({publicKey}),payload={publicKey,idToken:JSON.stringify({nonce:challenge,subject}),label:'Mac Mini',osFamily:'macos',appVersion:'1',confirmFirstDevice:true,addByGoogle:true,...extra},result=await service.googleExchange({challenge,command:command(p,challenge,'google.exchange',payload),...payload});p.session=result.session;return result;}
+const request=(p,op,payload={})=>{const {challenge}=service.requestChallenge(p.session.accessToken,{publicKey:publicKeyText(p.key.publicKey),operation:op,bodyHash:C.digest(C.canonical(payload))});return service.execute(p.session.accessToken,op,{challenge,command:command(p,challenge,op,payload),payload});};
+const machine=()=>randomBytes(32).toString('base64url');
+const live=view=>view.devices.filter(d=>d.status!=='revoked');
+import {createHash} from 'node:crypto';
+test.after(()=>store.close());
+const sha=h=>createHash('sha256').update(Buffer.from(h,'hex')).digest('hex');
+const secret=()=>randomBytes(32).toString('hex'),salt=()=>randomBytes(16).toString('base64url'),box=()=>randomBytes(60).toString('base64url');
+const kdf={name:'scrypt',n:65536,r:8,p:1};
+function vaultFor(){const proof=secret(),recoveryProof=secret();return {proof,recoveryProof,payload:{kdf,salt:salt(),verifier:sha(proof),box:box(),recoverySalt:salt(),recoveryVerifier:sha(recoveryProof),recoveryBox:box(),confirmed:true}};}
+const proven=(view,id)=>view.devices.find(d=>d.id===id).proven;
+
+test('the first computer sets the password; only a check value and locked boxes are kept',async()=>{const a=peer();await login(a,'901');
+  assert.deepEqual(request(a,'vault.status'),{set:false,proven:true});
+  const v=vaultFor();assert.deepEqual(request(a,'vault.set',v.payload),{set:true});
+  const row=JSON.parse(store.one("SELECT vault FROM accounts WHERE subject='901'").vault);
+  assert.equal(row.verifier,v.payload.verifier);assert.ok(!JSON.stringify(row).includes(v.proof),'never the proof itself');
+  const st=request(a,'vault.status');assert.equal(st.set,true);assert.equal(st.box,undefined,'the locked key only after the password');assert.equal(st.recoveryBox,v.payload.recoveryBox);
+  assert.throws(()=>request(a,'vault.set',vaultFor().payload),/account_password_exists/);});
+
+test('a computer added by Google alone is not trusted until the right password, then it is',async()=>{const a=peer(),b=peer();await login(a,'902');const v=vaultFor();request(a,'vault.set',v.payload);
+  const bv=(await login(b,'902')).view;assert.equal(bv.deviceStatus,'approved');assert.equal(proven(bv,bv.deviceId),false);
+  assert.equal(proven(request(a,'account.view'),bv.deviceId),false,'the other computer sees it is not trusted yet');
+  assert.throws(()=>request(b,'vault.unlock',{proof:secret()}),/account_password_wrong/);
+  assert.deepEqual(request(b,'vault.unlock',{proof:v.proof}),{box:v.payload.box});
+  assert.equal(proven(request(a,'account.view'),bv.deviceId),true);});
+
+test('a stolen Google sign-in cannot set the first password while the owner has another computer',async()=>{const a=peer(),thief=peer();await login(a,'903');await login(thief,'903');
+  assert.throws(()=>request(thief,'vault.set',vaultFor().payload),/account_device_unconfirmed/);
+  assert.deepEqual(request(a,'vault.set',vaultFor().payload),{set:true});});
+
+test('five wrong passwords wait 15 minutes, twenty a day lock; wrong tries are counted even though the request fails',async()=>{const a=peer(),b=peer();await login(a,'904');const v=vaultFor();request(a,'vault.set',v.payload);await login(b,'904');
+  for(let i=0;i<5;i++)assert.throws(()=>request(b,'vault.unlock',{proof:secret()}),/account_password_wrong/);
+  assert.throws(()=>request(b,'vault.unlock',{proof:v.proof}),/account_password_wait/,'even the right one waits');
+  /* 16 minutes later (moved on the row, so the 10-minute session stays valid in the test) */store.transaction(()=>store.run("UPDATE accounts SET vault_window_start=vault_window_start-16*60000 WHERE subject='904'"));assert.deepEqual(request(b,'vault.unlock',{proof:v.proof}),{box:v.payload.box});
+  assert.ok(store.all("SELECT event FROM security_audit WHERE event='password.failed'").length>=5);});
+
+test('the recovery key sets a new password and trusts the computer; the old password stops working',async()=>{const a=peer(),b=peer();await login(a,'905');const v=vaultFor();request(a,'vault.set',v.payload);const bid=(await login(b,'905')).view.deviceId;
+  const proof=secret(),next={kdf,salt:salt(),verifier:sha(proof),box:box()};
+  assert.throws(()=>request(b,'vault.recover',{recoveryProof:secret(),...next}),/account_password_wrong/);
+  assert.deepEqual(request(b,'vault.recover',{recoveryProof:v.recoveryProof,...next}),{set:true});
+  assert.equal(proven(request(a,'account.view'),bid),true);
+  assert.throws(()=>request(a,'vault.unlock',{proof:v.proof}),/account_password_wrong/);
+  assert.deepEqual(request(a,'vault.unlock',{proof}),{box:next.box});});
+
+test('odd values are refused',async()=>{const a=peer();await login(a,'906');const bad=vaultFor().payload;
+  for(const p of [{...bad,kdf:{...kdf,n:1024}},{...bad,salt:'x'},{...bad,box:'short'},{...bad,verifier:'zz'},{...bad,confirmed:false},{...bad,extra:1}])assert.throws(()=>request(a,'vault.set',p),/input|unexpected|invalid/);});
