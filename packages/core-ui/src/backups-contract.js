@@ -49,6 +49,8 @@ function parse(path) {
   if (path === '/api/backups/destinations/test') return { kind: 'dest-try' };
   if (path === '/api/backups/cloud/connect') return { kind: 'cloud-connect' };
   if (path === '/api/backups/join') return { kind: 'join' };
+  if (path === '/api/backups/account-places/open') return { kind: 'places-open' };
+  if (path === '/api/backups/account-places/adopt') return { kind: 'places-adopt' };
   // QSL-01 Q5 (boards RC1–RC5): the recovery code and bringing a backup from another computer.
   if (path === '/api/backups/recovery-code') return { kind: 'recovery' };
   if (path === '/api/backups/bring/find') return { kind: 'bring-find' };
@@ -89,6 +91,10 @@ export function allowedBackups(method, path, body) {
   if (r.kind === 'dest-one') return method === 'DELETE' && body === undefined;
   if (r.kind === 'dest-folder') return method === 'PUT' && record(body) && Object.keys(body).length === 1 && typeof body.folder === 'string' && body.folder.length <= 1024;
   // A new computer brings the owner's work from the computer that allowed it (owner, explicit).
+  // NEWPC-PLACES-01: the Girru password opens the sealed list of places; the chosen place takes its own sign-in.
+  if (r.kind === 'places-open') return method === 'POST' && record(body) && Object.keys(body).length === 1 && typeof body.password === 'string' && body.password.length > 0 && body.password.length <= 256;
+  if (r.kind === 'places-adopt') return method === 'POST' && record(body) && typeof body.placeId === 'string' && DEST_ID.test(body.placeId) && Object.keys(body).every(k => ['placeId', 'password', 'privateKey', 'passphrase'].includes(k))
+    && (body.password === undefined || (typeof body.password === 'string' && body.password.length <= 1024)) && (body.privateKey === undefined || (typeof body.privateKey === 'string' && body.privateKey.length <= 16384)) && (body.passphrase === undefined || (typeof body.passphrase === 'string' && body.passphrase.length <= 1024));
   if (r.kind === 'join') {
     if (method === 'GET') return body === undefined;
     return method === 'POST' && record(body) && Object.keys(body).length === 2 && JOIN_DEVICE.test(body.deviceId) && body.confirmed === true;
@@ -223,6 +229,8 @@ export function backupsResponse(path, status_, body) {
   if (!r) return { code: 'unavailable' };
   if (r.kind === 'list') return record(v.backup) ? { backup: backup(v.backup) } : status(v);
   if (r.kind === 'folder') return { folder: str(v.folder, 1024), cloud: v.cloud === true };
+  if (r.kind === 'places-open') return { places: Array.isArray(v.places) ? v.places.slice(0, 50).filter(p => record(p) && DEST_ID.test(p.id)).map(p => ({ id: p.id, type: DEST_TYPES.includes(p.type) ? p.type : 'folder', label: str(p.label, 120), where: str(p.where, 300), online: p.online === true, canOpen: p.canOpen === true, signIn: p.signIn === 'server' ? 'server' : 'none' })) : [] };
+  if (r.kind === 'places-adopt') return { placeId: typeof v.placeId === 'string' && DEST_ID.test(v.placeId) ? v.placeId : '' };
   if (r.kind === 'retention') return { keepDays: Number.isInteger(v.keepDays) ? v.keepDays : 0 };
   if (r.kind === 'destinations') return record(v.destination) ? { destination: destination(v.destination) } : { destinations: Array.isArray(v.destinations) ? v.destinations.slice(0, 50).map(destination) : [] };
   if (r.kind === 'dest-push' || r.kind === 'dest-folder') return { destination: destination(v.destination) };

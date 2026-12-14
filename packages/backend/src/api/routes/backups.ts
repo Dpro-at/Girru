@@ -24,6 +24,7 @@
  *   POST   /api/backups/bring/find { folder }  RC4: the Girru backups in a folder picked on this computer
  *   POST   /api/backups/bring { folder, id }   RC4: copy one in, checked part by part; the restore then needs the code
  */
+import { getTranslator } from '../../i18n/index.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { execFile } from 'node:child_process';
 import { getUserIdFromRequest } from '../../auth/jwt.js';
@@ -84,11 +85,11 @@ export async function backupRoutes(fastify: FastifyInstance) {
     if (code === 'online_join_waiting_for_restart') return reply.code(409).send({ error: 'Start Girru again to finish opening your work.', code });
     if (code === 'online_place_invalid') return reply.code(400).send({ error: 'Choose your server', code });
     // KEEP-ONLINE: the Girru password that makes the key.
-    if (code === 'account_password_wrong') return reply.code(400).send({ error: 'That is not your Girru password.', code });
-    if (code === 'account_password_wait') return reply.code(429).send({ error: 'Too many tries. Wait 15 minutes, then try again.', code });
-    if (code === 'account_password_locked') return reply.code(429).send({ error: 'Too many tries today. Try again tomorrow.', code });
-    if (code === 'account_password_not_set') return reply.code(409).send({ error: 'Set your Girru password first.', code });
-    if (code === 'account_sign_in_required') return reply.code(409).send({ error: 'Sign in to your Girru account on this computer first.', code });
+    if (code === 'account_password_wrong') return reply.code(400).send({ error: getTranslator('en')('server-backups.notYourGirruPassword'), code });
+    if (code === 'account_password_wait') return reply.code(429).send({ error: getTranslator('en')('server-backups.tooManyTriesWait15'), code });
+    if (code === 'account_password_locked') return reply.code(429).send({ error: getTranslator('en')('server-backups.tooManyTriesToday'), code });
+    if (code === 'account_password_not_set') return reply.code(409).send({ error: getTranslator('en')('server-backups.setGirruPasswordFirst'), code });
+    if (code === 'account_sign_in_required') return reply.code(409).send({ error: getTranslator('en')('server-backups.signInGirruAccountFirst'), code });
     return fail(reply, err, what);
   };
   fastify.get('/api/backups/online', async (request, reply) => {
@@ -188,12 +189,12 @@ export async function backupRoutes(fastify: FastifyInstance) {
       if (!isLoopbackPeer(request.raw.socket?.remoteAddress)) return reply.code(403).send({ error: 'Open this on the computer itself.', code: 'online_this_computer_only' });
       const b = request.body ?? {};
       const place = openedPlaces && Date.now() - openedPlaces.at < 15 * 60_000 ? openedPlaces.list.places.find(p => p.id === b.placeId) : undefined;
-      if (!place) return reply.code(404).send({ error: 'Type your Girru password again', code: 'places_not_open' });
+      if (!place) return reply.code(404).send({ error: getTranslator('en')('server-backups.typeGirruPasswordAgain'), code: 'places_not_open' });
       const secret: Record<string, string> = {};
       const text = (v: unknown, n: number) => typeof v === 'string' && v.length > 0 && v.length <= n ? v : '';
       if (place.type === 'sftp') {
         const password = text(b.password, 1024), privateKey = text(b.privateKey, 1 << 14), passphrase = text(b.passphrase, 1024);
-        if (!password && !privateKey) return reply.code(400).send({ error: 'Give the server password or its key', code: 'no_secret' });
+        if (!password && !privateKey) return reply.code(400).send({ error: getTranslator('en')('server-backups.giveServerPasswordOrKey'), code: 'no_secret' });
         if (password) secret.password = password; if (privateKey) secret.privateKey = privateKey; if (passphrase) secret.passphrase = passphrase;
       }
       const { adoptOnlinePlace, checkOnlinePlace, removeDestination } = await import('../../services/backup-destinations.js');

@@ -8,5 +8,12 @@
   "chooseYourServer": "Choose your server",
   "openThisOnTheComputer": "Open this on the computer itself.",
   "yourOtherComputerCouldNot": "Your other computer could not be reached. Try again.",
-  "signInFirst": "Sign in first"
+  "signInFirst": "Sign in first",
+  "notYourGirruPassword": "That is not your Girru password.",
+  "tooManyTriesWait15": "Too many tries. Wait 15 minutes, then try again.",
+  "tooManyTriesToday": "Too many tries today. Try again tomorrow.",
+  "setGirruPasswordFirst": "Set your Girru password first.",
+  "signInGirruAccountFirst": "Sign in to your Girru account on this computer first.",
+  "typeGirruPasswordAgain": "Type your Girru password again",
+  "giveServerPasswordOrKey": "Give the server password or its key"
 }
