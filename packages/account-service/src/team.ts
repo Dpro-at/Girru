@@ -30,7 +30,7 @@ export class Team {
   private publicId(accountId:string){return this.profile(accountId).public_id;}
   /** Links past their end close by themselves: open or claimed but not let in within 3 days. */
   private expire(){this.store.run("UPDATE team_invites SET status='closed',ended_at=?,handover=NULL WHERE status IN ('open','claimed') AND expires_at<=?",this.now(),this.now());}
-  private ownerView(r:InviteRow){return {inviteId:r.id,state:r.status,createdAt:r.created_at,expiresAt:r.expires_at,claimedAt:r.claimed_at,joinedAt:r.joined_at,memberId:r.member_account?this.publicId(r.member_account):null,memberFingerprint:r.member_fingerprint};}
+  private ownerView(r:InviteRow){return {inviteId:r.id,state:r.status,createdAt:r.created_at,expiresAt:r.expires_at,claimedAt:r.claimed_at,joinedAt:r.joined_at,memberId:r.member_account?this.publicId(r.member_account):null,memberFingerprint:r.member_fingerprint,memberPublicKey:r.member_account?this.keyOf(r.member_account)?.public_key??null:null};}
 
   /** Runs inside the service's request transaction, after the caller's device is approved. */
   run(context:{account:AccountRow;device:DeviceRow},operation:TeamOperation,payload:any){

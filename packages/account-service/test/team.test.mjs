@@ -34,7 +34,7 @@ test('a link is held by the first account that proves it; the owner lets it in o
   assert.throws(()=>request(owner,'team.claim',{inviteId:inv.inviteId,claimProof:inv.proof}),/account_team_own_invite/);
   const c=request(sara,'team.claim',{inviteId:inv.inviteId,claimProof:inv.proof});assert.equal(c.state,'claimed');assert.ok(c.ownerFingerprint);
   assert.throws(()=>request(thief,'team.claim',{inviteId:inv.inviteId,claimProof:inv.proof}),/account_team_invite_taken/);
-  const seen=request(owner,'team.invites').invites.find(i=>i.inviteId===inv.inviteId);assert.equal(seen.state,'claimed');assert.match(seen.memberFingerprint,/^[a-f0-9]{64}$/);assert.match(seen.memberId,/^GR-/);
+  const seen=request(owner,'team.invites').invites.find(i=>i.inviteId===inv.inviteId);assert.equal(seen.state,'claimed');assert.match(seen.memberFingerprint,/^[a-f0-9]{64}$/);assert.match(seen.memberId,/^GR-/);assert.ok(seen.memberPublicKey.length>40,'the owner gets the public key to lock project keys for her');
   assert.deepEqual(request(sara,'team.state',{inviteId:inv.inviteId}),{state:'claimed',handover:null},'nothing before the owner lets in');
   const j=request(owner,'team.confirm',{inviteId:inv.inviteId,letIn:true,handover:'c2VhbGVk'});assert.equal(j.state,'joined');assert.equal(j.memberFingerprint,seen.memberFingerprint);
   assert.deepEqual(request(sara,'team.state',{inviteId:inv.inviteId}),{state:'joined',handover:'c2VhbGVk'});
