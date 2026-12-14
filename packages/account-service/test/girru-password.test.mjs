@@ -111,3 +111,8 @@ test('a refused request still uses up its challenge, so refusals never fill the 
   for(let i=0;i<20;i++)assert.throws(()=>request(a,'places.set',{box:box()}),/account_password_not_set/);
   assert.equal(open(),0,'no challenge left behind');
   assert.deepEqual(request(a,'vault.status'),{set:false,proven:true},'later requests still work');});
+
+test('a request refused before it runs (sign-in no longer valid) also uses up its challenge',async()=>{const a=peer();const s=await login(a,'912');
+  const key=publicKeyText(a.key.publicKey),payload={},{challenge}=service.requestChallenge(a.session.accessToken,{publicKey:key,operation:'vault.status',bodyHash:C.digest(C.canonical(payload))});
+  assert.throws(()=>service.execute('not-a-token','vault.status',{challenge,command:'x',payload}));
+  assert.equal(Number(store.one('SELECT COUNT(*) n FROM challenges WHERE public_key=?',key).n),0);});
