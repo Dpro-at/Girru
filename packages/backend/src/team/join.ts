@@ -106,6 +106,9 @@ export async function letIn(o: OwnerParts, inviteId: string, picked: unknown, pa
     return { state: 'closed' };
   }
   const member = teamPublic(inv.memberPublicKey, inv.memberFingerprint);
+  // The server's key first: nothing is made on the server for a sign-in Girru could not hand over safely.
+  const server = await o.server();
+  if (typeof server.hostKey !== 'string' || !HOST_KEY_RE.test(server.hostKey)) throw Error('team_server_key_missing');
   const me = await o.identity(password), work = await o.workKey(password), folder = await o.folder();
   const map = o.map ?? TEAM_MAP;
   // The access list, with the new entry.
@@ -130,8 +133,6 @@ export async function letIn(o: OwnerParts, inviteId: string, picked: unknown, pa
   await folder.put(ACCESS_FILE, seal(work, ACCESS_FILE, list));
   await sendMemberPackage(folder, me, list, member.fingerprint, theirs);
   for (const p of given) await sendProjectCopy(o.db, folder, p, map, o.computer, currentKey(keys, p), c => signCopy(me, c));
-  const server = await o.server();
-  if (typeof server.hostKey !== 'string' || !HOST_KEY_RE.test(server.hostKey)) throw Error('team_server_key_missing');
   const handover: Handover = { v: 1, host: server.host, port: server.port, hostKey: server.hostKey, login, privateKey: ssh.privateKey, base: '/', owner: me.fingerprint };
   handover.mac = handoverMac(Buffer.from(row.secret, 'base64url'), handover);
   await o.service('team.confirm', { inviteId, letIn: true, handover: sealFor(member, Buffer.from(JSON.stringify(handover)), 'team-handover/' + inviteId) });

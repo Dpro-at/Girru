@@ -30,6 +30,8 @@ export interface OnlineDeps {
   forgetKey(credentialId: string): Promise<void>;
   computerId(): string;
   now(): number;
+  /** TEAM-ACCESS-01: the team's part of a round (send shared projects' changes, take in members' writes). */
+  team?(db: Database.Database, folder: OnlineFolder, key: Buffer, computer: string): Promise<{ onBatch(batch: import('./changes.js').Batch): Promise<void>; after(): Promise<void> } | null>;
 }
 
 function readConfig(db: Database.Database): OnlineConfig | null {
@@ -60,6 +62,8 @@ export class OnlineWorkspace {
   constructor(private deps: OnlineDeps) {}
 
   config(): OnlineConfig | null { return readConfig(this.deps.db()); }
+  /** TEAM-ACCESS-01: the key of the work online, for the team's own files (access list, project keys). */
+  async workKey(): Promise<Buffer> { const c = this.config(); if (!c) throw new Error('online_not_on'); return this.key ??= await this.deps.readKey(c.keyCredentialId); }
 
   view(): OnlineView {
     const c = this.config();
@@ -114,7 +118,9 @@ export class OnlineWorkspace {
       try {
         this.key ??= await this.deps.readKey(c.keyCredentialId);
         folder = await this.deps.open(c.placeId);
-        await exchangeOnce(this.deps.db(), folder, this.key);
+        const team = this.deps.team ? await this.deps.team(this.deps.db(), folder, this.key, c.computerId).catch(() => null) : null;
+        await exchangeOnce(this.deps.db(), folder, this.key, team ? (b) => team.onBatch(b) : undefined);
+        await team?.after().catch(() => undefined);
         this.retryAt = 0;
         // KEEP-ONLINE: every few hours, note what was taken, refresh the weekly full copy and remove change files nobody needs. Never a problem to show.
         if (this.deps.now() - this.lastTidy >= TIDY_EVERY_MS) {

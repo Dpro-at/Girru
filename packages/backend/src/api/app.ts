@@ -1,6 +1,7 @@
 import type {createNativeRequestContext} from '../memory/encryption/native-request-context.js';
 import {nativeMemoryOwnerRoutes,type NativeMemoryPreparationService} from './routes/native-memory-owner.js';
 import {dproAccountRoutes} from './routes/dpro-account.js';
+import {teamRoutes} from './routes/team.js';
 import {googleAuthRoutes} from './routes/google-auth.js';
 import {deviceEnrollmentRoutes} from './routes/device-enrollment.js';
 import {bindComputerApplication,type ComputerApplication} from '../devices/application.js';
@@ -455,6 +456,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
   await fastify.register(deviceCoopRoutes,{application:options.computerApplication});
   await fastify.register(deviceEnrollmentRoutes);
   await fastify.register(dproAccountRoutes);
+  await fastify.register(teamRoutes);
   await fastify.register(googleAuthRoutes);
   await fastify.register(workspaceControlRoutes);
   await fastify.register(workspaceDraftRoutes);

@@ -1,4 +1,4 @@
-import * as joinCards from './join-cards.js';import {teamIdentity,type TeamIdentity} from '../team/identity.js';import {newPasswordVault,passwordKeys,openBox,rewrapWithRecovery,workKeyFrom,rewrapWithPassword,newRecoveryFor,passwordProblem} from './girru-password.js';
+import * as joinCards from './join-cards.js';import {teamIdentity,teamIdentityFromRoot,teamRootFrom,type TeamIdentity} from '../team/identity.js';import {newPasswordVault,passwordKeys,openBox,rewrapWithRecovery,workKeyFrom,rewrapWithPassword,newRecoveryFor,passwordProblem} from './girru-password.js';
 import {readArchivedComputerTasks} from '../devices/archive-read.js';
 /** One account runtime composes the existing coordinator/sync/admission; registry never executes work. */
 import {randomBytes,randomUUID,createPublicKey} from 'node:crypto';
@@ -73,6 +73,10 @@ const m=error instanceof Error?error.message:'';console.warn('account_flow_faile
   private async publishTeamKey(accountKey:Buffer,accountId:string){try{await this.client?.request('team.key',{publicKey:teamIdentity(accountKey,accountId).publicKey});}catch{console.warn('account_team_key_later');}finally{accountKey.fill(0);}}
   /** TEAM-ACCESS-01: this account's team key pair, opened with the Girru password. Only for this computer's own backend. */
   async teamIdentity(actor:Actor,input:any):Promise<{identity:TeamIdentity;accountId:string}>{await this.owner(actor);exact(input,['password']);const {accountKey,view}=await this.openAccountKey(input.password);try{const identity=teamIdentity(accountKey,view.id);await this.client!.request('team.key',{publicKey:identity.publicKey}).catch(()=>undefined);return {identity,accountId:view.id};}finally{accountKey.fill(0);}}
+  /** TEAM-ACCESS-01: the team root (made from the account key, never the key itself), so this computer can keep it in its vault. */
+  async teamRoot(actor:Actor,input:any):Promise<{root:Buffer;accountId:string}>{await this.owner(actor);exact(input,['password']);const {accountKey,view}=await this.openAccountKey(input.password);try{const root=teamRootFrom(accountKey,view.id);await this.client!.request('team.key',{publicKey:teamIdentityFromRoot(root,view.id).publicKey}).catch(()=>undefined);return {root,accountId:view.id};}finally{accountKey.fill(0);}}
+  /** TEAM-ACCESS-01: only the owner, on this computer, uses Settings › Team. */
+  async teamOwner(actor:Actor){await this.owner(actor);}
   /** TEAM-ACCESS-01: account-service team calls (invites, claims, members); the payload is checked there. */
   async team(operation:string,payload:unknown){if(!this.client)throw Error('account_sign_in_required');if(!/^team\.(invite|invites|cancel|claim|state|confirm|remove|memberships|leave)$/.test(operation))throw Error('account_input_invalid');await this.bound();return this.client.request(operation,payload);}
   /** Opens the account key with the Girru password (the service counts wrong tries). */

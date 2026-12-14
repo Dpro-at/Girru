@@ -33,6 +33,7 @@ export function onlineWorkspace(): OnlineWorkspace {
     forgetKey: (id) => forgetOnlineKey(id),
     computerId: newComputerId,
     now: Date.now,
+    team: (db, folder, key, computer) => import('../../team/runtime.js').then(m => m.teamRound(db, folder, key, computer)),
   });
   return ws;
 }

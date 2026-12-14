@@ -1079,3 +1079,12 @@ export async function withTeamAdmin<T>(online: Destination, fn: (session: Awaite
   const session = await sftpConnect(place);
   try { return await fn(session, await serverPower(session)); } finally { await session.close(); }
 }
+/** TEAM-ACCESS-01: a team secret (the team root, a member's server sign-in) in this computer's vault. */
+export async function storeTeamSecret(name: 'team:root' | 'team:join', data: Record<string, string>): Promise<string> {
+  const cred = await (await vault()).store({ name, type: 'secret', data, service: 'team', ownerId: 'girru-team', ownerType: 'system' });
+  return cred.id;
+}
+export async function readTeamSecret(id: string): Promise<Record<string, unknown> | null> {
+  return (await (await vault()).retrieve(id).catch(() => null))?.data ?? null;
+}
+export const forgetTeamSecret = (id: string) => forgetSecret(id);
