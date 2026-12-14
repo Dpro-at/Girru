@@ -1,6 +1,6 @@
 <div align="center">
 
-# Girru — Agent OS
+# Girru Bot — Agent OS
 
 <a href="https://trendshift.io/repositories/314367?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-314367" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/314367/daily?language=TypeScript" alt="Dpro-at%2FGirru | Trendshift" width="250" height="55"/></a>
 <a href="https://trendshift.io/repositories/314367?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-314367" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/314367/weekly?language=TypeScript" alt="Dpro-at%2FGirru | Trendshift weekly" width="250" height="55"/></a>
