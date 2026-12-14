@@ -21,6 +21,13 @@ test('both computers trust each other with no question, so each can ask the othe
  assert.ok(fromA);
  assert.deepEqual((await b.request('status')).trust??[],[]);
 });
+test('⋯ › Check the code: both computers show the same code for each other, and reading it changes nothing',async()=>{
+ const [a,b]=peers,first=(await a.request('status')).view.deviceId,second=(await b.request('status')).view.deviceId;
+ const onA=await a.request('device-code',{deviceId:second}),onB=await b.request('device-code',{deviceId:first});
+ assert.equal(onA.code,onB.code);assert.match(onA.code,/^[A-Z0-9]{6,}$/);assert.equal(onA.deviceId,second);
+ await assert.rejects(()=>a.request('device-code',{deviceId:first}),/account_peer_unavailable/,'never this computer itself');
+ assert.deepEqual((await a.request('status')).trust??[],[]);
+});
 test('the computer added by signing in is never asked to keep itself',async()=>{
  const [,b]=peers,self=(await b.request('status')).view.deviceId;
  for(let i=0;i<3;i++){const s=await b.request('status');assert.ok(!(s.pairing?.addedWithCode??[]).some(a=>a.deviceId===self));await new Promise(r=>setTimeout(r,2100));}
