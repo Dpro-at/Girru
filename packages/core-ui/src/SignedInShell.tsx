@@ -67,7 +67,7 @@ import { ShellFooter } from './ShellFooter';
 import { NoticeBell, NoticeCards, NoticeCenter } from './Notifications';
 import { PasswordGate } from './PasswordGate';
 import { FooterHelperPill } from './MemoryHelper';
-import { FooterSyncButton, JoinBring } from './BackupSync';
+import { JoinBring } from './JoinBring';
 import { FooterOnline } from './SettingsDatabase';
 import type { FooterEntry } from './ShellFooter';
 import { footerFor } from './footer-prefs';
@@ -462,7 +462,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
     {!phone&&<ShellFooter controller={footer} settingsCurrent={page==='settings'} settingsAlert={backupFailed?tr('shell.theLastBackupFailed'):securityNeeds?tr('security-status.stateNeedsYou'):undefined} onSettings={()=>backupFailed?openSettings('backups'):securityNeeds?openSettings('status'):setPage('settings')} onCustomize={()=>openSettings('general')}
       status={mode === 'mock' ? <span className="status-item"><span className={`status-dot ${mode}`} aria-hidden="true"/>{tr('shell.offlinePracticeFictionalData')}</span>
         : <span className="status-item status-dot-only" title={tr('shell.connectedThisInstallation')} aria-label={tr('shell.connectedThisInstallation')} role="img"><span className={`status-dot ${mode}`} aria-hidden="true"/></span>}
-      extra={<>{noticesOn && <NoticeBell client={client}/>}{owner && mode === 'live' && <ComputersFooterStatus onOpen={() => setPage('computers')}/>}{isDeveloperBuild(client) && <button className="status-item statusbar-button" onClick={() => client.selectMode('fixture')} title={tr('shell.clearsThisLocalSessionThe')}>{tr('shell.leaveToFixture')}</button>}{owner && mode === 'live' && <FooterHelperPill client={client} onOpen={() => { setMemoryFocus(f => ({ helper: true, n: (f?.n ?? 0) + 1 })); setPage('memory'); }}/>}{owner && mode === 'live' && <><FooterSyncButton client={client} onOpenBackups={() => openSettings('backups')}/><FooterOnline client={client} onOpenDatabase={() => openSettings('database')}/><JoinBring client={client}/></>}</>}
+      extra={<>{noticesOn && <NoticeBell client={client}/>}{owner && mode === 'live' && <ComputersFooterStatus onOpen={() => setPage('computers')}/>}{isDeveloperBuild(client) && <button className="status-item statusbar-button" onClick={() => client.selectMode('fixture')} title={tr('shell.clearsThisLocalSessionThe')}>{tr('shell.leaveToFixture')}</button>}{owner && mode === 'live' && <FooterHelperPill client={client} onOpen={() => { setMemoryFocus(f => ({ helper: true, n: (f?.n ?? 0) + 1 })); setPage('memory'); }}/>}{owner && mode === 'live' && <><FooterOnline client={client} onOpenDatabase={() => openSettings('database')}/><JoinBring client={client}/></>}</>}
       entries={footerEntries}/>}
     {owner && mode === 'live' && !phone && <NewPhoneNotice client={client} onSettings={() => openSettings('phone')}/>}
     {/* NOTIFY-01: a new computer asking to join is a side card now (Allow / Don't allow); the same-setup request keeps its notice. */}

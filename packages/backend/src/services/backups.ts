@@ -69,18 +69,18 @@ export const RESTORE_MARKER = 'restore-pending.json';
 export const RESTORE_STAGING = 'restore-staging';
 /** Top-level names in the data root that are never part of a backup. */
 const KEY_FILE = 'backups.key';
-/** SYNC-BACKUP-01: each computer's own sync state; never saved, so a sync never brings another computer's. */
-export const SYNC_STATE_FILE = 'backup-sync-state.json';
-/** SB2: keys carried from the owner's first computer, waiting for the restore that brings its data (never in a backup). */
+/** Left by an older Girru (its removed whole-workspace sync): never saved in a backup. */
+const OLD_SYNC_STATE_FILE = 'backup-sync-state.json';
+/** Keys carried for a restore (the recovery code, or an older join), waiting for the restore that brings that data (never in a backup). */
 export const JOIN_FILE = 'sync-join-pending.json';
-/** SB2: this computer's own Dpro account link, noted at a join and given back to the restored link after the restart (accounts/joined-principal.ts). */
+/** This computer's own Dpro account link, noted at a join and given back to the restored link after the restart (accounts/joined-principal.ts). */
 export const JOINED_PRINCIPAL_FILE = 'sync-join-principal.json';
 /** The data keys a computer hands to the owner's new computer; the sign-in secret (JWT_SECRET) stays per computer. */
 export const CARRIED_SECRETS = ['MASTER_ENCRYPTION_KEY', 'ENCRYPTION_KEY', 'WORKFLOW_SECRET'] as const;
 /** QSL-01 Q5: carried when present (an older computer has none), so both computers open the same backups. */
 export const CARRIED_OPTIONAL = ['BACKUP_ENCRYPTION_KEY'] as const;
 const carriedValue = (v: unknown): v is string => typeof v === 'string' && v.length >= 32 && v.length <= 512 && /^[\x21-\x7e]+$/.test(v);
-const SKIP_TOP = new Set([TRIES_FILE, JOINED_PRINCIPAL_FILE, 'backups', 'logs', 'tmp', 'run', 'home', 'browser', 'python', 'node_modules', STATE_FILE, RESTORE_MARKER, KEY_FILE, SYNC_STATE_FILE, JOIN_FILE, 'secrets.before-join.env', CARRIED_FILE_NAME, 'secrets.before-join.sealed', RESTORE_STAGING, SEALED_FILE_NAME, 'secrets.env', LEDGER_KEY_FILE, REPLAY_MARKER]);
+const SKIP_TOP = new Set([TRIES_FILE, JOINED_PRINCIPAL_FILE, 'backups', 'logs', 'tmp', 'run', 'home', 'browser', 'python', 'node_modules', STATE_FILE, RESTORE_MARKER, KEY_FILE, OLD_SYNC_STATE_FILE, JOIN_FILE, 'secrets.before-join.env', CARRIED_FILE_NAME, 'secrets.before-join.sealed', RESTORE_STAGING, SEALED_FILE_NAME, 'secrets.env', LEDGER_KEY_FILE, REPLAY_MARKER]);
 /** The SQLite stores Girru itself writes (relative to the data root). Every other file, uploads included, is copied byte for byte. */
 const STORES = ['audit/audit.db', 'encryption/keys.db', 'encryption/credentials.db', 'multi-agent/orchestrator.db', 'webhooks/webhooks.db', 'memory/memory.db'];
 /** Saved, but a restore leaves the current ones (configuration and identity). */
@@ -584,43 +584,6 @@ async function make(kind: BackupKind, now: Date): Promise<BackupInfo> {
   }
 }
 
-// --- sync (SYNC-BACKUP-01) -------------------------------------------------------------
-
-/**
- * A backup brought from the sync place was made and signed on another of the
- * owner's computers. Its encrypted copy already proved it was sealed with the
- * owner's key; here every part is checked against its recorded hash and the list
- * is signed for this workspace, so the normal restore can use it.
- */
-export async function adoptBroughtBackup(id: string): Promise<BackupInfo> {
-  if (!ID.test(id)) throw new BackupError(404, 'not_found', 'Backup not found');
-  const dir = path.join(workspaceBackupsDir(), id);
-  const m = readManifest(dir);
-  if (!m || m.id !== id || !BACKUP_KINDS.includes(m.kind) || typeof m.at !== 'string') throw new BackupError(409, 'not_verified', 'The brought backup has no valid list');
-  const bad = await partsBad(dir, m);
-  if (bad) throw new BackupError(409, 'not_verified', bad);
-  signManifest(m);
-  writePrivate(path.join(dir, MANIFEST), m);
-  const all = manifests();
-  return info(all.find((x) => x.id === id) ?? m, all);
-}
-
-/** Files a sync never counts as a change: Girru's own backup bookkeeping. */
-const NOT_A_CHANGE = /^backup-[a-z-]+\.json$/;
-/**
- * A quick fingerprint of what a backup would save (each file's name, size and
- * change time), so sync sends only when something changed. Reads no contents.
- */
-export function dataFingerprint(): string {
-  const h = createHash('sha256');
-  for (const [rootKind, root] of Object.entries(roots()) as Array<[Root, string]>) {
-    if (rootKind === 'config') continue;
-    const files = walk(root, rootKind).filter((f) => !(rootKind === 'data' && NOT_A_CHANGE.test(f.rel))).sort((a, b) => a.rel.localeCompare(b.rel));
-    for (const { rel, st } of files) h.update(`${rootKind}\0${rel.split(path.sep).join('/')}\0${st.size}\0${Math.floor(st.mtimeMs)}\n`);
-  }
-  return h.digest('hex');
-}
-
 /** Retention, plus folders a crashed backup left without a manifest (older than an hour). */
 export function prune(now: Date = new Date()): string[] {
   const base = workspaceBackupsDir();
@@ -710,7 +673,7 @@ export async function requestRestore(id: string, opts: { backupKeyHex?: string }
 
 /**
  * QSL-01 Q5: restore a backup with the owner's recovery code, on this computer or a new one
- * (the backup was copied into this workspace's backups folder, or brought by sync). The code
+ * (the backup was copied into this workspace's backups folder). The code
  * opens the backup key; the sealed key list proves which files belong to the backup; its data
  * keys are applied after the restore, as for a join (settleJoin).
  */
@@ -943,8 +906,8 @@ export async function applyPendingRestore(options: { irk?: Buffer | null } = {})
 }
 
 /**
- * SB2: a new computer that brought the owner's data also got the keys that open it
- * (they sealed keys.db and credentials.db on the first computer). They go into
+ * A restore that brings the owner's data from another computer (the recovery code) also
+ * gets the keys that open it (they sealed keys.db and credentials.db there). They go into
  * secrets.env only after that exact backup was put in place; otherwise they are dropped.
  * The values it replaces are kept beside it (secrets.before-join.env), private.
  */

@@ -158,9 +158,6 @@ async function shutdown(code = 0): Promise<void> {
   const force = setTimeout(() => { try { (fastify.server as { closeAllConnections?: () => void }).closeAllConnections?.(); } catch { /* already closed */ } }, 5000);
   force.unref();
   try {
-    // SYNC-BACKUP-01: a normal close sends what changed to the sync place (bounded). A restart does not:
-    // it is a restore or an update, and the next start syncs.
-    if (code === 0) await import('../services/backup-sync.js').then((m) => m.syncOnQuit()).catch(() => undefined);
     // REMOTE-DB-01: changes still waiting go to the owner's server before Girru closes (at most 10 s).
     await import('../services/online/runtime.js').then((m) => m.onlineWorkspace().onQuit(10_000)).catch(() => undefined);
     await stopSubscriptionProcesses();

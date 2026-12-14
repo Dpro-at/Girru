@@ -144,8 +144,8 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name:'workspace_backups',title:'Backups',
-    description:'Owner-session only. Girru backs up the whole data folder by itself every day at 03:00 (or on waking after it) and before every update, to a folder outside the data folder that only the owner can open; it keeps 14 days and 4 Sundays. status reads it: the folder, when the next one runs, the last one and whether it passed its check, a failure if the last try failed, and the list. Only on the owner\u2019s explicit instruction: back_up_now (one backup now; kind before_update before you update Girru). Sync (when the owner turned Sync on for one backup place, so their computers share the same data): sync_status reads which place syncs, when the last sync was and from which computer, whether this computer changed since, whether another computer sent newer data, and a failure. Only on the owner\u2019s explicit instruction: sync_now sends this computer\u2019s data to the sync place. Bringing another computer\u2019s data replaces the owner\u2019s, so the owner does it with the sync button in the footer; when newer data waits or both computers changed, tell the owner. Restoring a backup replaces the owner\u2019s data, so the owner does it in Settings \u203a Backups; this tool never restores, brings, deletes or moves backups. Places (where copies go): places lists them (name, kind, folder, whether it syncs; never a sign-in); only on the owner\u2019s explicit instruction set_place_folder (id, folder, confirmed: true) changes where an SFTP, S3 or WebDAV place keeps backups \u2014 Girru checks the new folder first, old copies stay in the old one, the sync place keeps its folder, a drive or NAS folder on this computer is changed only by the owner in the app, and Dropbox, Google Drive and OneDrive keep their own app folder. Adding or removing a place is done by the owner in Settings \u203a Backups. Recovery code (the code that opens the backups on a new computer; Girru never keeps it and no tool ever sees it): recovery_status reads whether one is made, when, and whether it opens the newest backups; ask_recovery_code asks the owner to make one \u2014 Girru opens the sheet in Settings \u203a Backups on the owner\u2019s screen and the owner makes and saves it there. Remind the owner when there is no code (or it is not current) and they back up, add a place or plan a new computer; never ask them to type or paste the code to you.',
-    inputSchema:{type:'object',properties:{operation:{type:'string',enum:['status','back_up_now','sync_status','sync_now','places','set_place_folder','recovery_status','ask_recovery_code']},kind:{type:'string',enum:['manual','before_update']},id:{type:'string',pattern:'^[0-9a-f-]{36}$',description:'place id (set_place_folder)'},confirmed:{type:'boolean',const:true,description:'set_place_folder: true only after the owner asked for this exact folder'},folder:{type:'string',maxLength:1024,description:'the new folder (set_place_folder): SFTP a full path like /srv/backups or a folder in the home folder, S3 the folder in the bucket, WebDAV the address on the same server, drive/NAS a full path'}},required:['operation'],additionalProperties:false},
+    description:'Owner-session only. Girru backs up the whole data folder by itself every day at 03:00 (or on waking after it) and before every update, to a folder outside the data folder that only the owner can open; it keeps 14 days and 4 Sundays. status reads it: the folder, when the next one runs, the last one and whether it passed its check, a failure if the last try failed, and the list. Only on the owner\u2019s explicit instruction: back_up_now (one backup now; kind before_update before you update Girru). Keeping every computer on the same work is \u201cYour work online\u201d (the workspace_database tool), not this one. Restoring a backup replaces the owner\u2019s data, so the owner does it in Settings \u203a Backups; this tool never restores, brings, deletes or moves backups. Places (where copies go): places lists them (name, kind, folder; never a sign-in); only on the owner\u2019s explicit instruction set_place_folder (id, folder, confirmed: true) changes where an SFTP, S3 or WebDAV place keeps backups \u2014 Girru checks the new folder first, old copies stay in the old one, a drive or NAS folder on this computer is changed only by the owner in the app, and Dropbox, Google Drive and OneDrive keep their own app folder. Adding or removing a place is done by the owner in Settings \u203a Backups. Recovery code (the code that opens the backups on a new computer; Girru never keeps it and no tool ever sees it): recovery_status reads whether one is made, when, and whether it opens the newest backups; ask_recovery_code asks the owner to make one \u2014 Girru opens the sheet in Settings \u203a Backups on the owner\u2019s screen and the owner makes and saves it there. Remind the owner when there is no code (or it is not current) and they back up, add a place or plan a new computer; never ask them to type or paste the code to you.',
+    inputSchema:{type:'object',properties:{operation:{type:'string',enum:['status','back_up_now','places','set_place_folder','recovery_status','ask_recovery_code']},kind:{type:'string',enum:['manual','before_update']},id:{type:'string',pattern:'^[0-9a-f-]{36}$',description:'place id (set_place_folder)'},confirmed:{type:'boolean',const:true,description:'set_place_folder: true only after the owner asked for this exact folder'},folder:{type:'string',maxLength:1024,description:'the new folder (set_place_folder): SFTP a full path like /srv/backups or a folder in the home folder, S3 the folder in the bucket, WebDAV the address on the same server, drive/NAS a full path'}},required:['operation'],additionalProperties:false},
   },
   {
     name:'workspace_vault',title:'Vault',
@@ -743,7 +743,7 @@ async function accountSettingsTool(args:Record<string,unknown>,{backend}:Handler
  throw new InputError('operation must be two_step, devices, sign_out_device, updates or check_updates');
 }
 
-const BACKUPS_REFUSED='Restoring, deleting or moving backups is done by the owner in Settings \u203a Backups. This tool reads the backups (status) and, on the owner\u2019s instruction, makes one now (back_up_now); sync_status reads the sync and sync_now sends this computer\u2019s data; places lists the backup places and set_place_folder changes where one keeps backups. Bringing another computer\u2019s data is the owner\u2019s, with the footer sync button.';
+const BACKUPS_REFUSED='Restoring, deleting or moving backups is done by the owner in Settings \u203a Backups. This tool reads the backups (status) and, on the owner\u2019s instruction, makes one now (back_up_now); places lists the backup places and set_place_folder changes where one keeps backups.';
 // VAULT-01: coding apps act as the agent "mcp"; the backend gate decides per item. No route here returns a secret unless the owner showed it once.
 const SECURITY_WORDS:Record<string,string>={protected:'Protected',needs_you:'Needs you',off:'Off',weaker:'Could be stronger',not_yet:'Not yet',failed:'Check failed'};
 const SECURITY_NAMES:Record<string,string>={check:'Self-check',keys:'Saved keys and passwords',data:'Stored data',backups:'Backups',computers:'Links to your computers',phones:'Phone',store:'Store and updates',vault:'Vault',memory:'Memory'};
@@ -793,11 +793,10 @@ async function workspaceBackupsTool(args:Record<string,unknown>,{backend}:Handle
   await backend.request('POST','/api/backups/recovery-code/ask');
   return ok('Asked. Settings \u203a Backups opens "Make a recovery code" on the owner\u2019s screen; the owner makes and saves it there. The code is never sent to you: do not ask for it.',{asked:true});
  }
- // SYNC-BACKUP-01: read the sync; send only. Bringing another computer's data is the owner's (footer button).
  if(args.operation==='places'){
   only(args,['operation']);
   const r=obj(await backend.request('GET','/api/backups/destinations'));
-  const places=(Array.isArray(r.destinations)?r.destinations:[]).slice(0,50).map((d:unknown)=>{const v=obj(d),c=obj(v.config);const t=String(v.type??'');return{id:text(v.id,64),name:text(v.label,120),kind:t,folder:text(t==='sftp'?c.path:t==='s3'?c.prefix:t==='webdav'?c.url:c.folder,1024)||null,sync:v.sync===true};});
+  const places=(Array.isArray(r.destinations)?r.destinations:[]).slice(0,50).map((d:unknown)=>{const v=obj(d),c=obj(v.config);const t=String(v.type??'');return{id:text(v.id,64),name:text(v.label,120),kind:t,folder:text(t==='sftp'?c.path:t==='s3'?c.prefix:t==='webdav'?c.url:c.folder,1024)||null};});
   return ok(places.length?'Places where encrypted copies of the backups go.':'No backup places yet; the owner adds one in Settings \u203a Backups.',{places});
  }
  if(args.operation==='set_place_folder'){
@@ -812,18 +811,6 @@ async function workspaceBackupsTool(args:Record<string,unknown>,{backend}:Handle
   if(target.type==='folder'||target.type==='dropbox'||target.type==='gdrive'||target.type==='onedrive')throw new InputError('The owner changes a drive or NAS folder in Settings \u203a Backups; cloud drives keep their own app folder.');
   const r=obj(await backend.request('PUT','/api/backups/destinations/'+args.id+'/folder',{folder:args.folder.trim()}));
   return ok('Done: new copies go to the new folder (Girru checked it). Copies already sent stay in the old one.',{place:{id:text(obj(r.destination).id,64),name:text(obj(r.destination).label,120)}});
- }
- if(args.operation==='sync_status'){only(args,['operation']);const r=obj(await backend.request('GET','/api/backups/sync'));return ok(syncWords(r),r);}
- if(args.operation==='sync_now'){
-  only(args,['operation']);
-  const r=obj(await backend.request('POST','/api/backups/sync',{onlySend:true}));
-  const said=r.result==='off'?'Sync is off: no backup place syncs. The owner turns it on in Settings \u203a Backups.'
-   :r.result==='sent'?'Sent this computer\u2019s data to the sync place.'
-   :r.result==='both-changed'?'Both computers changed since the last sync: ask the owner which to keep (the sync button in the footer).'
-   :r.result==='other-active'?`${String(r.computer??'Another computer')} is working on the owner\u2019s Girru now, so this computer does not sync. Only the owner moves work here (the sync button in the footer).`
-   :r.result==='standby'?'The owner chose Not now: this computer works on its own and does not sync until the owner moves work here.'
-   :'Up to date. If another computer sent newer data, the owner brings it with the sync button in the footer.';
-  return ok(said,r);
  }
  throw new InputError(BACKUPS_REFUSED);
 }
@@ -883,16 +870,6 @@ async function workspaceDatabaseTool(args:Record<string,unknown>,{backend}:Handl
  }
  throw new InputError(DATABASE_REFUSED);
 }
-function syncWords(r:Record<string,any>):string{
- if(!record(r.place))return 'Sync is off: no backup place syncs.';
- const from=record(r.lastSyncFrom)&&typeof r.lastSyncFrom.computer==='string'?` from ${r.lastSyncFrom.computer}`:'';
- const last=typeof r.lastSyncAt==='string'?`Last sync ${r.lastSyncAt}${from}.`:'Not synced yet.';
- const newer=record(r.newer)?(r.newer.bothChanged?' Both computers changed: the owner chooses which to keep.':' Newer data from another computer waits: the owner brings it with the footer sync button.'):'';
- const err=record(r.error)?` The last try failed: ${String(r.error.message)}. Tell the owner.`:'';
- const other=record(r.otherActive)?` ${String(r.otherActive.computer)} is working now, so this computer does not sync until the owner moves work here.`:r.standby===true?' The owner chose Not now: this computer works on its own.':'';
- return `Syncs through ${String(r.place.label)}. ${last}${other}${newer}${err}`;
-}
-
 const record=(x:unknown):x is Record<string,any>=>!!x&&typeof x==='object'&&!Array.isArray(x);
 const MCP_SCAN=/^[a-f0-9-]{36}$/,MCP_HASH=/^[a-f0-9]{64}$/;
 /** My apps and the MCP connections apart, as the window shows them (Apps › My apps, Settings › MCP connections). */

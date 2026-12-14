@@ -29,8 +29,8 @@ export function setupRoad(status: Status | null | undefined, sameAs: boolean = S
   if (!status?.connected) return null;
   if (status.workspaces?.some(w => w.mode === 'continuity')) return 'same';
   const view = status.view;
-  /* SYNC-BACKUP-01 (owner, 2026-12-04): an owner who already uses Girru on another computer never
-     sets up from zero again. This computer brings the data from that one; no workspace questions. */
+  /* Owner, 2026-12-04: an owner who already uses Girru on another computer never sets up from
+     zero again. This computer brings the work from that one ("Your work online"); no workspace questions. */
   const hasOthers = (view?.devices ?? []).some(d => d.id !== view?.deviceId && d.status === 'approved');
   if (!sameAs) return hasOthers && !status.workspaces?.length && (view?.deviceStatus === 'pending' || view?.deviceStatus === 'approved') ? 'signin' : null;
   if (view?.deviceStatus === 'pending') return 'signin';
@@ -132,7 +132,7 @@ export function JoinStart({client, onFresh, onSame}: {client: SessionClient; onF
     <p className="computer-join fine-print"><button type="button" className="link-button" onClick={() => leave(onFresh)}>{tr('computer-start.setUpThisComputerOn')}</button></p>
   </>;
   if (!others.length || status.workspaces?.length) return <p role="status" className="setup-note">{tr('computer-start.opening')}</p>;
-  /* SYNC-BACKUP-01: with the Same as / Start fresh page off, the data simply comes from the other computer (JoinBring). */
+  /* With the Same as / Start fresh page off, the work simply comes from the other computer through "Your work online" (JoinBring). */
   if (!SETUP_SAME_AS) return <section className="setup-note join-scan" role="status" aria-live="polite">
     <p><b>{tr('computer-start.allowItOnYourOther')}</b></p>
     {status.pairing?.thisComputerNumber ? <><p>{trn('computer-start.pickThisNumberOnOr', { value: String(from?.label ?? 'your other computer') })}</p><JoinNumber n={status.pairing.thisComputerNumber}/>{status.pairing.thisComputerCheck ? <p className="fine-print">{trn('computer-start.checkThisCodeIsTheSame', { code: <code className="computer-check-code">{status.pairing.thisComputerCheck.replace(/(.{4})(?=.)/g, '$1 ')}</code> })}</p> : null}</> : null}

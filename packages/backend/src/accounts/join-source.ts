@@ -1,5 +1,5 @@
 /**
- * SB2 for a computer that joined with Google: which computer it brings its data from, and when
+ * A computer that joined with Google: which computer it brings its work from, and when
  * the computer that trusted it may hand the data over.
  *
  * A computer approved by a number pick remembers the computer that allowed it (joinedFrom). A

@@ -1,4 +1,4 @@
-// SB2 for a computer that joined with Google: which computer it brings its data from, and when
+// A computer that joined with Google: which computer it brings its work from, and when
 // "Is it yours?" lets it. Pure logic, no network.
 // Run: node --import tsx --test test/join-source.test.mjs
 import test from 'node:test';

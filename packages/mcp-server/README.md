@@ -42,7 +42,7 @@ The public definitions in `src/tools.ts` (and domain modules) and `publicToolCat
 | `workspace_footer` | Footer sections | `read`, `set` |
 | `run_command` | Run a command in a project | See the tool input schema |
 | `account_settings` | Account security and updates | `two_step`, `devices`, `sign_out_device`, `updates`, `check_updates` |
-| `workspace_backups` | Backups | `status`, `back_up_now`, `sync_status`, `sync_now`, `places`, `set_place_folder`, `recovery_status`, `ask_recovery_code` |
+| `workspace_backups` | Backups | `status`, `back_up_now`, `places`, `set_place_folder`, `recovery_status`, `ask_recovery_code` |
 | `workspace_vault` | Vault | `status`, `ask_unlock`, `list`, `use_http`, `request_reveal` (acts as the agent "Coding apps (MCP)"; only items the owner gave it; secrets hidden) |
 | `security_status` | Security status | `status`, `check` (read only; plain words per protection; `details: true` adds the standards by name) |
 | `workspace_database` | Your work online | `status`, `servers`, `check`, `send_now`, `full_copy`, `turn_on`, `own_user`, `stop` |

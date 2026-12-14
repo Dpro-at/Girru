@@ -1,5 +1,5 @@
 /**
- * SB2: a computer that joined brought the owner's data from another computer, and with it that
+ * A computer that joined brought the owner's data from another computer, and with it that
  * computer's Dpro account link (its device id, key and approved family). Kept as it is, the link
  * names the other computer, so this computer's account stays locked ("review required").
  * Before the restore this computer notes its own link and pins; after the restart the restored

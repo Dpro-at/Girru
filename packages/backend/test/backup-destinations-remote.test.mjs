@@ -265,10 +265,8 @@ test('SFTP folder: a full path stays full, a name stays in the home folder, and 
     assert.equal((await call('d-owner', 'PUT', `/api/backups/destinations/${full.id}/folder`, { folder: '/srv/../etc' })).statusCode, 400);
     assert.equal((await call('d-owner', 'PUT', `/api/backups/destinations/${full.id}/folder`, { folder: 7 })).statusCode, 400);
     assert.equal((await call('d-user', 'PUT', `/api/backups/destinations/${full.id}/folder`, { folder: '/x' })).statusCode, 403, 'owner only');
-    // The sync place keeps its folder: the other computers read it.
-    await ok(call('d-owner', 'PUT', `/api/backups/destinations/${full.id}/sync`, { on: true }));
-    assert.equal((await call('d-owner', 'PUT', `/api/backups/destinations/${full.id}/folder`, { folder: '/elsewhere' })).statusCode, 409);
-    await ok(call('d-owner', 'PUT', `/api/backups/destinations/${full.id}/sync`, { on: false }));
+    // The removed whole-workspace sync has no route any more.
+    assert.equal((await call('d-owner', 'PUT', `/api/backups/destinations/${full.id}/sync`, { on: true })).statusCode, 404);
   } finally { Dest.__setRemoteTransports({ sftp: fakeSftp }); }
 });
 

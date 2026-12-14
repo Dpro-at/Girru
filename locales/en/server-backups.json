@@ -7,11 +7,6 @@
   "startGirruAgainToFinish": "Start Girru again to finish opening your work.",
   "chooseYourServer": "Choose your server",
   "openThisOnTheComputer": "Open this on the computer itself.",
-  "moveOrStandbyAlone": "move or standby, alone",
-  "moveIsTrueForceIs": "move is true; force is true or left out",
-  "keepMustBeHereOr": "keep must be 'here' or 'there'",
-  "onlysendIsTrueWithoutKeep": "onlySend is true, without keep",
   "yourOtherComputerCouldNot": "Your other computer could not be reached. Try again.",
-  "signInFirst": "Sign in first",
-  "onMustBeTrueOr": "on must be true or false"
+  "signInFirst": "Sign in first"
 }

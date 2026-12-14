@@ -299,11 +299,6 @@ export async function initializeBackend(fastify: FastifyInstance): Promise<Start
     // BACKUP-01: the daily backup at 03:00 (or on waking after it).
     const { startDailyBackups } = await import('../services/backups.js');
     startDailyBackups();
-    // SYNC-BACKUP-01: when a place syncs, bring newer data on start, send changes hourly.
-    const { startBackupSync, setSyncSignal, setReleaseSignal } = await import('../services/backup-sync.js');
-    setSyncSignal(async () => { const { dproAccountRuntime } = await import('../accounts/runtime.js'); return dproAccountRuntime().signalOwnComputers('backup.sync'); });
-    setReleaseSignal(async () => { const { dproAccountRuntime } = await import('../accounts/runtime.js'); return dproAccountRuntime().signalOwnComputers('backup.release'); });
-    startBackupSync();
     // REMOTE-DB-01: when this workspace is kept online, send changes within seconds and look for others' every half minute.
     try {
       const { startOnlineWorkspace } = await import('../services/online/runtime.js');
