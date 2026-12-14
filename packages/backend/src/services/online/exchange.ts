@@ -34,12 +34,15 @@ function me(db: Database.Database): string {
 
 export interface SendResult { files: number; rows: number }
 /** Send everything waiting, in batches. Each batch is forgotten here only after the server has it. */
-export async function sendWaiting(db: Database.Database, folder: OnlineFolder, key: Buffer): Promise<SendResult> {
+/** TEAM-ACCESS-01: also writes each batch's shared projects to their own streams, before the batch counts as sent. */
+export type BatchHook = (batch: Batch) => Promise<unknown>;
+export async function sendWaiting(db: Database.Database, folder: OnlineFolder, key: Buffer, onBatch?: BatchHook): Promise<SendResult> {
   ensure(db);
   let files = 0, rows = 0;
   for (let batch = collectBatch(db); batch; batch = collectBatch(db)) {
     const name = changeFile(batch.from, batch.last);
     await folder.put(name, seal(key, name, batch));
+    if (onBatch) await onBatch(batch);
     markSent(db, batch.last);
     files++; rows += batch.changes.length;
     db.prepare(`UPDATE ${STATUS} SET sent_at = ? WHERE id = 1`).run(Date.now());
@@ -100,10 +103,10 @@ export function onlineStatus(db: Database.Database): OnlineStatus {
 }
 
 /** One round: send, then receive. A failure is kept for the status and thrown again. */
-export async function exchangeOnce(db: Database.Database, folder: OnlineFolder, key: Buffer): Promise<{ sent: SendResult; received: ReceiveResult }> {
+export async function exchangeOnce(db: Database.Database, folder: OnlineFolder, key: Buffer, onBatch?: BatchHook): Promise<{ sent: SendResult; received: ReceiveResult }> {
   ensure(db);
   try {
-    const sent = await sendWaiting(db, folder, key);
+    const sent = await sendWaiting(db, folder, key, onBatch);
     const received = await receiveChanges(db, folder, key);
     if (received.missing) db.prepare(`UPDATE ${STATUS} SET error = 'online_missing_changes', error_at = ? WHERE id = 1`).run(Date.now());
     else db.prepare(`UPDATE ${STATUS} SET error = NULL, error_at = NULL WHERE id = 1`).run();
