@@ -167,7 +167,7 @@ async function setupWindows(): Promise<void> {
 
     console.log('\n[Setup] Installing pip...');
     execFileSync(pythonExe, [getPipPath, '--no-warn-script-location'], {
-      stdio: 'inherit',
+      stdio: 'inherit', windowsHide: true,
       timeout: 300_000,
     });
   } else {
@@ -178,21 +178,21 @@ async function setupWindows(): Promise<void> {
   console.log('\n[Setup] Installing Python packages from requirements.txt...');
   execFileSync(
     pythonExe, ['-m', 'pip', 'install', '-r', REQUIREMENTS_PATH, '--no-warn-script-location', '-q'],
-    { stdio: 'inherit', timeout: 600_000 }
+    { stdio: 'inherit', windowsHide: true, timeout: 600_000 }
   );
 
   // Step 6: Install desktop control packages (Windows-specific)
   console.log('\n[Setup] Installing desktop control packages...');
   execFileSync(
     pythonExe, ['-m', 'pip', 'install', 'pyautogui', 'pywin32', '--no-warn-script-location', '-q'],
-    { stdio: 'inherit', timeout: 300_000 }
+    { stdio: 'inherit', windowsHide: true, timeout: 300_000 }
   );
 
   // Step 7: Install gTTS (reliable TTS fallback)
   console.log('\n[Setup] Installing TTS packages...');
   execFileSync(
     pythonExe, ['-m', 'pip', 'install', 'gTTS', '--no-warn-script-location', '-q'],
-    { stdio: 'inherit', timeout: 120_000 }
+    { stdio: 'inherit', windowsHide: true, timeout: 120_000 }
   );
 
   console.log(`\n[Setup] Windows Python ${PYTHON_VERSION} ready at: ${pythonExe}`);
@@ -211,11 +211,11 @@ async function setupUnix(): Promise<void> {
   // Step 1: Find system python3
   let systemPython = 'python3';
   try {
-    execFileSync(systemPython, ['--version'], { stdio: 'ignore', timeout: 2000 });
+    execFileSync(systemPython, ['--version'], { stdio: 'ignore', timeout: 2000, windowsHide: true });
   } catch {
     // Try 'python' as fallback
     try {
-      execFileSync('python', ['--version'], { stdio: 'ignore', timeout: 2000 });
+      execFileSync('python', ['--version'], { stdio: 'ignore', timeout: 2000, windowsHide: true });
       systemPython = 'python';
     } catch {
       throw new Error(
@@ -229,7 +229,7 @@ async function setupUnix(): Promise<void> {
   }
 
   // Step 2: Check version >= 3.10
-  const versionOutput = execFileSync(systemPython, ['--version'], { timeout: 2000 })
+  const versionOutput = execFileSync(systemPython, ['--version'], { timeout: 2000, windowsHide: true })
     .toString().trim();
   console.log(`\n[Setup] Found: ${versionOutput}`);
 
@@ -248,7 +248,7 @@ async function setupUnix(): Promise<void> {
   if (!fs.existsSync(venvPython)) {
     console.log('\n[Setup] Creating virtual environment...');
     execFileSync(systemPython, ['-m', 'venv', venvDir], {
-      stdio: 'inherit',
+      stdio: 'inherit', windowsHide: true,
       timeout: 120_000,
     });
     console.log('  venv created.');
@@ -259,21 +259,21 @@ async function setupUnix(): Promise<void> {
   // Step 4: Upgrade pip
   console.log('\n[Setup] Upgrading pip...');
   execFileSync(venvPython, ['-m', 'pip', 'install', '--upgrade', 'pip', '-q'], {
-    stdio: 'inherit',
+    stdio: 'inherit', windowsHide: true,
     timeout: 120_000,
   });
 
   // Step 5: Install packages
   console.log('\n[Setup] Installing Python packages from requirements.txt...');
   execFileSync(venvPython, ['-m', 'pip', 'install', '-r', REQUIREMENTS_PATH, '-q'], {
-    stdio: 'inherit',
+    stdio: 'inherit', windowsHide: true,
     timeout: 600_000,
   });
 
   // Step 6: Install desktop control packages (no pywin32 on Unix)
   console.log('\n[Setup] Installing desktop control packages...');
   execFileSync(venvPython, ['-m', 'pip', 'install', 'pyautogui', 'gTTS', '-q'], {
-    stdio: 'inherit',
+    stdio: 'inherit', windowsHide: true,
     timeout: 300_000,
   });
 

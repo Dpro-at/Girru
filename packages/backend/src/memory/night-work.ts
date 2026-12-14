@@ -100,7 +100,7 @@ export function nightDue(s: NightSettings & { lastNight: string | null }, now: D
   return s.lastNight !== key && s.lastNight !== yesterday && m.idleSeconds !== null && m.idleSeconds >= IDLE_SECONDS;
 }
 
-const exec = (cmd: string, args: string[]) => new Promise<string>((resolve) => { execFile(cmd, args, { timeout: 4000, maxBuffer: 1 << 20 }, (err, out) => resolve(err ? '' : String(out))); });
+const exec = (cmd: string, args: string[]) => new Promise<string>((resolve) => { execFile(cmd, args, { timeout: 4000, maxBuffer: 1 << 20, windowsHide: true }, (err, out) => resolve(err ? '' : String(out))); });
 /** Idle seconds and charger state of this computer, as far as it says (null = unknown). */
 export async function machineState(): Promise<MachineState> {
   if (process.env.GIRRU_NIGHT_STATE) { try { const v = JSON.parse(process.env.GIRRU_NIGHT_STATE); return { idleSeconds: v.idleSeconds ?? null, onPower: v.onPower ?? null }; } catch { /* fall through */ } }

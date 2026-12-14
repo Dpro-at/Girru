@@ -201,6 +201,7 @@ export class DockerManager {
 
       const proc = spawn('docker', execArgs, {
         timeout,
+        windowsHide: true,
       });
 
       // Handle stdin

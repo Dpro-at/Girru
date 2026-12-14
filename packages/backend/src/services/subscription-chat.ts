@@ -11,6 +11,7 @@ import {minimalChildEnv,safeChildCwd} from '../tools/exec-policy.js';
 import {overlapsRunningApp} from '../config/backend-root.js';
 import {storeP6Enabled} from './store-p6.js';
 import {storeP7Enabled} from './store-p7.js';
+import {windowsAppCliDirs} from './windows-app-clis.js';
 import {MAX_IMAGE_BYTES,sniffImage} from './chat-images.js';
 export type SubscriptionKind='claude'|'codex'|'gemini';
 export const subscriptionModel=(value:unknown):value is string=>typeof value==='string'&&/^subscription:(?:(?:claude|codex)(?::[a-f0-9]{32})?|gemini)(?:\/[a-z0-9][a-z0-9.-]{0,40})?$/.test(value);
@@ -63,7 +64,9 @@ export async function subscriptionSearchDirs(home=os.homedir(),pathEnv=process.e
   // The Codex desktop app (ChatGPT.app, bundle com.openai.codex) carries its own `codex` CLI; it is never put on PATH.
   ...(process.platform==='darwin'?BUNDLED_CLI_DIRS.flatMap(rel=>['/Applications',path.join(home,'Applications')].map(base=>path.join(base,rel))):[]),
   // Google's Antigravity installer puts `agy` here on Windows; Girru's own PATH was read before an install from the settings page.
-  ...(process.platform==='win32'?[path.join(process.env.LOCALAPPDATA||path.join(home,'AppData','Local'),'agy','bin')]:[])];
+  ...(process.platform==='win32'?[path.join(process.env.LOCALAPPDATA||path.join(home,'AppData','Local'),'agy','bin')]:[]),
+  // WIN-CLI-01: the Claude and Codex desktop apps keep their own CLI outside PATH on Windows.
+  ...(process.platform==='win32'?await windowsAppCliDirs({home}):[])];
  return [...new Set(dirs.filter(d=>path.isAbsolute(d)))];
 }
 /** Where a chat without a project folder lets a coding app work: one private, empty folder per conversation, outside Girru's data (CORE-PICKER-03). */
@@ -77,9 +80,9 @@ export async function removeChatWorkspace(conversationId:string):Promise<void>{
  if(!CONVERSATION_ID.test(conversationId))return;await fs.rm(path.join(chatWorkspacesRoot(),conversationId.replace(/:/g,'_')),{recursive:true,force:true});
 }
 export async function subscriptionBinary(kind:SubscriptionKind){
- // SUB2 (P7): on Windows only the program itself (.exe) is started, never a .cmd shim.
- const name=(kind==='gemini'?'agy':kind)+(windowsJobs()?'.exe':'');
- for(const dir of await subscriptionSearchDirs()){const file=path.join(dir,name);try{if((await fs.stat(file)).isFile()){if(!windowsJobs())await fs.access(file,fs.constants.X_OK);return file;}}catch{}}
+ // SUB2 (P7): on Windows only the program itself (.exe) is started, never a .cmd shim (WIN-CLI-01: with or without P7).
+ const win=process.platform==='win32',name=(kind==='gemini'?'agy':kind)+(win?'.exe':'');
+ for(const dir of await subscriptionSearchDirs()){const file=path.join(dir,name);try{if((await fs.stat(file)).isFile()){if(!win)await fs.access(file,fs.constants.X_OK);return file;}}catch{}}
  return null;
 }
 /** CHAT-GAPS-01: images a coding app may see — only files of Girru's own chat-images folder, at most 4 (Codex takes them with -i). */

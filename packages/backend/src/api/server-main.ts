@@ -54,7 +54,7 @@ async function probePython(): Promise<string> {
     ];
     for (const p of pythonPaths) {
       try {
-        const ver = execFileSync(p, ['--version'], { timeout: 2000 }).toString().trim();
+        const ver = execFileSync(p, ['--version'], { timeout: 2000, windowsHide: true }).toString().trim();
         pythonStatus = `✅ ${ver}`;
         break;
       } catch { /* try next */ }

@@ -57,7 +57,7 @@ export function firstRunResponse(path, status, body) {
   if (path === `${FIRST_RUN_PATH}/tools`) {
     if (!Array.isArray(body.tools) || body.tools.length > 6) throw Error('protocol');
     return { tools: body.tools.filter(t => record(t) && TOOLS.includes(t.id) && text(t.name, 40) && typeof t.installed === 'boolean' && typeof t.signedIn === 'boolean' && command(t.install) && command(t.signIn) && t.signIn !== null)
-      .map(t => ({ id: t.id, name: t.name, installed: t.installed, signedIn: t.signedIn, install: t.install, signIn: t.signIn, ...(t.needs === 'node' ? { needs: 'node' } : {}) })) };
+      .map(t => ({ id: t.id, name: t.name, installed: t.installed, signedIn: t.signedIn, install: t.install, signIn: t.signIn, ...(['node', 'native', 'app'].includes(t.needs) ? { needs: t.needs } : {}) })) };
   }
   if (!Array.isArray(body.choices) || body.choices.length > 6 || !Number.isFinite(body.memoryGb) || !text(body.recommended, 60) || !record(body.commands)) throw Error('protocol');
   const choices = body.choices.filter(c => record(c) && text(c.id, 60) && text(c.label, 60) && Number.isFinite(c.sizeGb) && text(c.note, 200))

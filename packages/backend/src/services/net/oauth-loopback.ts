@@ -36,7 +36,7 @@ export const systemOpenBrowser: OpenBrowser = (url) => {
   const [cmd, args] = process.platform === 'darwin' ? ['open', [url]]
     : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]]
     : ['xdg-open', [url]];
-  execFile(cmd, args, () => { /* best effort; the owner can also paste the URL */ });
+  execFile(cmd, args, { windowsHide: true }, () => { /* best effort; the owner can also paste the URL */ });
 };
 
 export interface LoopbackAuthInput {

@@ -9,7 +9,7 @@ function stop(){if(stopping)return;stopping=true;try{process.kill(-process.pid,'
 process.on('SIGTERM',stop);process.on('SIGINT',stop);
 process.on('disconnect',()=>{if(!done)stop();});
 process.on('message',m=>{if(started||!m||m.type!=='start')return;started=true;
- try{child=spawn(m.program,m.args,{shell:false,stdio:['pipe','pipe','pipe'],env:process.env});
+ try{child=spawn(m.program,m.args,{shell:false,windowsHide:true,stdio:['pipe','pipe','pipe'],env:process.env});
  child.stdout.pipe(process.stdout);child.stderr.pipe(process.stderr);child.stdin.on('error',()=>{});child.stdin.end(m.prompt);
  child.on('error',()=>stop());
  child.on('close',(code,signal)=>{if(stopping)return;done=true;if(process.connected)process.send({type:'done',code:Number.isInteger(code)?code:1},stop);else stop();});

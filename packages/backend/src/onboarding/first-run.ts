@@ -19,6 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { lockName, one, run, sql, type Step } from '../repositories/sql-steps.js';
 import { bundledCli, subscriptionSearchDirs } from '../services/subscription-chat.js';
+import { powershellCall, windowsAppCli } from '../services/windows-app-clis.js';
 /** A path typed into the owner's shell: single quotes, so spaces in an app's folder name stay one word. */
 const shellQuote = (p: string) => `'${p.replace(/'/g, `'\\''`)}'`;
 import { storeP7Enabled } from '../services/store-p7.js';
@@ -75,12 +76,12 @@ export async function saveFirstRunStep(userId: string, step: FirstRunStep, works
 // ---- AI tools ---------------------------------------------------------------
 
 export type AiToolId = 'claude' | 'codex' | 'gemini';
-export type AiTool = Readonly<{ id: AiToolId; name: string; installed: boolean; signedIn: boolean; install: string | null; signIn: string; needs?: 'node'; removable?: boolean }>;
+export type AiTool = Readonly<{ id: AiToolId; name: string; installed: boolean; signedIn: boolean; install: string | null; signIn: string; needs?: 'node' | 'native' | 'app'; removable?: boolean }>;
 type Env = { home: string; platform: NodeJS.Platform; dirs: string[]; keychain?: (service: string, home: string) => Promise<boolean>; claudeStatus?: (bin: string, home: string) => Promise<boolean | null>; runTool?: (file:string,args:readonly string[],home:string,platform:NodeJS.Platform)=>Promise<void> };
 
 async function exists(file: string): Promise<boolean> { try { await fs.access(file); return true; } catch { return false; } }
-async function findBinary(env: Env, names: readonly string[]): Promise<string | null> {
-  const exts = env.platform === 'win32' ? ['.exe', '.cmd', ''] : [''];
+async function findBinary(env: Env, names: readonly string[], only?: readonly string[]): Promise<string | null> {
+  const exts = only ?? (env.platform === 'win32' ? ['.exe', '.cmd', ''] : ['']);
   for (const dir of env.dirs) for (const n of names) for (const e of exts) { const f = path.join(dir, n + e); if (await exists(f)) return f; }
   return null;
 }
@@ -139,7 +140,12 @@ export async function aiTools(env?: Partial<Env>): Promise<AiTool[]> {
   const win = platform === 'win32';
   const npm = await findBinary(e, ['npm']), brew = win ? null : await findBinary(e, ['brew']);
   const pkg = (npmName: string, brewName: string) => npm ? `npm install -g ${npmName}` : brew ? `brew install ${brewName}` : `npm install -g ${npmName}`;
-  const claude = await findBinary(e, ['claude']), codex = await findBinary(e, ['codex']), gemini = await findBinary(e, ['gemini']);
+  // WIN-CLI-01: chat starts only claude.exe / codex.exe on Windows, so only those count as ready here;
+  // an npm shim (.cmd/.ps1) alone is reported, never shown as signed in.
+  const exe = win ? ['.exe'] : undefined, shim = (n: string) => win ? findBinary(e, [n], ['.cmd', '.ps1']) : Promise.resolve(null);
+  const claude = await findBinary(e, ['claude'], exe), codex = await findBinary(e, ['codex'], exe), gemini = await findBinary(e, ['gemini']);
+  const claudeShim = !claude && !!await shim('claude');
+  const call = (file: string) => win ? powershellCall(file) : shellQuote(file);
   const codexHome = process.env.CODEX_HOME && !env?.home ? process.env.CODEX_HOME : path.join(home, '.codex');
   // SUB1 (P7): the Google app is Antigravity (`agy`); the Gemini CLI no longer serves personal accounts.
   const agy = storeP7Enabled() ? await findBinary(e, ['agy']) : null;
@@ -151,9 +157,12 @@ export async function aiTools(env?: Partial<Env>): Promise<AiTool[]> {
       install: gemini ? null : pkg('@google/gemini-cli', 'gemini-cli'), signIn: 'gemini', ...(!gemini && !npm && !brew ? { needs: 'node' as const } : {}) };
   return [
     { id: 'claude', name: 'Claude Code', installed: !!claude, signedIn: !!claude && ((await (env?.claudeStatus ?? claudeAuthStatus)(claude, home)) ?? await claudeSignedIn(home, platform, env?.keychain ?? keychainItem)),
-      install: claude ? null : win ? 'irm https://claude.ai/install.ps1 | iex' : 'curl -fsSL https://claude.ai/install.sh | bash', signIn: 'claude' },
+      install: claude ? null : win ? 'irm https://claude.ai/install.ps1 | iex' : 'curl -fsSL https://claude.ai/install.sh | bash',
+      signIn: claude && win && windowsAppCli(claude) ? call(claude) : 'claude', ...(claudeShim ? { needs: 'native' as const } : {}) },
     { id: 'codex', name: 'ChatGPT Codex', installed: !!codex, signedIn: !!codex && await exists(path.join(codexHome, 'auth.json')),
-      install: codex ? null : pkg('@openai/codex', 'codex'), signIn: codex && bundledCli(codex) ? `${shellQuote(codex)} login` : 'codex login', ...(!codex && !npm && !brew ? { needs: 'node' as const } : {}) },
+      // On Windows an npm install only gives a shim chat cannot start: point to the Codex app instead.
+      install: codex || win ? null : pkg('@openai/codex', 'codex'), signIn: codex && (bundledCli(codex) || (win && windowsAppCli(codex))) ? `${call(codex)} login` : 'codex login',
+      ...(!codex && win ? { needs: 'app' as const } : !codex && !npm && !brew ? { needs: 'node' as const } : {}) },
     google,
   ];
 }

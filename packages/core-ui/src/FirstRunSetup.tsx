@@ -25,7 +25,7 @@ const ALL_STEPS = ['Account', 'Your files', 'AI tools', 'Team', 'Phone'] as cons
 export const SETUP_PHONE_STEP = false;
 const STEPS = ALL_STEPS.filter(s => SETUP_PHONE_STEP || s !== 'Phone');
 const STEP_KEYS = { Account: 'setup.stepAccount', 'Your files': 'setup.stepFiles', 'AI tools': 'setup.stepTools', Team: 'setup.stepTeam', Phone: 'setup.stepPhone' } as const;
-export type AiTool = { id: 'claude' | 'codex' | 'gemini'; name: string; installed: boolean; signedIn: boolean; install: string | null; signIn: string; needs?: 'node'; removable?: boolean };
+export type AiTool = { id: 'claude' | 'codex' | 'gemini'; name: string; installed: boolean; signedIn: boolean; install: string | null; signIn: string; needs?: 'node' | 'native' | 'app'; removable?: boolean };
 type LocalChoice = { id: string; label: string; sizeGb: number; note: string; minMemoryGb: number; installed?: boolean };
 type LocalStep = { memoryGb: number; recommended: string; choices: LocalChoice[]; ollama: boolean; installed: string[]; download: string | null; commands: Record<string, string | null> };
 
@@ -324,7 +324,7 @@ function ToolsStep({ client, terminal, onNext, transferSource }: { client: Sessi
     {!tools ? (failed ? <p role="alert">{t('setup.toolsCheckFailed')}</p> : <p role="status">{t('setup.lookingAtComputer')}</p>) : <ul className="setup-rows">{tools.map(tool => <li key={tool.id} className="setup-row" data-active={(terminal.open && terminal.label === tool.name) || undefined}>
       <span className="setup-mark" data-tool={tool.id} aria-hidden="true">{tool.id === 'claude' ? <ClaudeCodeIcon size={18}/> : tool.id === 'codex' ? <CodexIcon size={18}/> : <GeminiIcon size={18}/>}</span>
       <span className="setup-row-text"><b>{tool.name}</b><small data-state={tool.signedIn ? 'ok' : tool.installed ? 'warn' : undefined}>
-        {tool.signedIn ? t('setup.toolSignedIn') : tool.installed ? t('setup.toolNotSignedIn') : tool.needs === 'node' ? t('setup.toolNeedsNode') : t('setup.toolNotInstalled')}</small></span>
+        {tool.signedIn ? t('setup.toolSignedIn') : tool.installed ? t('setup.toolNotSignedIn') : tool.needs === 'node' ? t('setup.toolNeedsNode') : tool.needs === 'native' ? t('setup.toolNeedsNative') : tool.needs === 'app' ? t('setup.toolNeedsApp', { name: tool.name }) : t('setup.toolNotInstalled')}</small></span>
       {tool.signedIn ? <UiIcon name="check" size={16}/>
         : terminal.label === tool.name && terminal.open ? <button type="button" className="setup-in-terminal" aria-label={t('setup.inTerminalLabel', { name: tool.name })} disabled>{t('setup.inTerminal')}</button>
         : terminal.label === tool.name ? <span className="setup-row-actions"><button type="button" className="setup-in-terminal" onClick={terminal.show}><UiIcon name="terminal" size={13}/>{t('setup.showTerminal')}</button>{(tool.installed || tool.install) && <button type="button" onClick={() => terminal.type(tool.name, tool.installed ? tool.signIn : tool.install!)}>{t(tool.installed ? 'setup.signInAgain' : 'setup.installAgain')}</button>}</span>

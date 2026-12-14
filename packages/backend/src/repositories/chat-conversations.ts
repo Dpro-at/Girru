@@ -396,7 +396,7 @@ export type GitInfo = {
  */
 export function gitInfo(folder: string): Promise<GitInfo> {
   const git = (args: string[]) => new Promise<string | null>((resolve) => {
-    execFile('git', ['-C', folder, ...args], { timeout: 3000, env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: process.env.HOME ?? '', GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' } },
+    execFile('git', ['-C', folder, ...args], { timeout: 3000, windowsHide: true, env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: process.env.HOME ?? '', GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' } },
       (err, out) => resolve(err ? null : String(out).trim()));
   });
   return Promise.all([git(['rev-parse', '--abbrev-ref', 'HEAD']), git(['remote', 'get-url', 'origin']), git(['status', '--porcelain']), git(['diff', '--shortstat', 'HEAD']),

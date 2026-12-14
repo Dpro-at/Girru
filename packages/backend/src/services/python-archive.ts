@@ -9,6 +9,6 @@ export function extractPythonArchive(archive: string, destination: string): void
     "$ErrorActionPreference = 'Stop'; $env:PSModulePath = [System.IO.Path]::Combine($PSHOME, 'Modules'); Import-Module Microsoft.PowerShell.Archive -Force; Expand-Archive -LiteralPath $env:DPRO_PYTHON_ARCHIVE -DestinationPath $env:DPRO_PYTHON_DESTINATION -Force",
   ], {
     env: { ...process.env, DPRO_PYTHON_ARCHIVE: archive, DPRO_PYTHON_DESTINATION: destination },
-    stdio: 'inherit', timeout: 120000,
+    stdio: 'inherit', timeout: 120000, windowsHide: true,
   });
 }

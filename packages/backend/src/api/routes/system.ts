@@ -26,7 +26,7 @@ export async function systemRoutes(fastify: FastifyInstance) {
       const scriptPath = resolve('./restart-backend.ps1');
 
       // Execute restart script in background
-      exec(`powershell -ExecutionPolicy Bypass -File "${scriptPath}"`, (error) => {
+      exec(`powershell -ExecutionPolicy Bypass -File "${scriptPath}"`, { windowsHide: true }, (error) => {
         if (error) {
           console.error('[System] ❌ Restart failed:', error);
         }

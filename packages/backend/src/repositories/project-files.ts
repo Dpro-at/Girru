@@ -50,7 +50,7 @@ async function secretTarget(folder: string, real: string): Promise<boolean> {
 
 const gitEnv = () => ({ PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: process.env.HOME ?? '', GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', LC_ALL: 'C' });
 function git(folder: string, args: string[], maxBuffer = 8 * 1024 * 1024): Promise<string | null> {
-  return new Promise(resolve => execFile('git', ['-C', folder, '-c', 'core.quotepath=off', ...args], { timeout: 5000, maxBuffer, env: gitEnv() },
+  return new Promise(resolve => execFile('git', ['-C', folder, '-c', 'core.quotepath=off', ...args], { timeout: 5000, maxBuffer, env: gitEnv(), windowsHide: true },
     (err, out) => resolve(err ? null : String(out))));
 }
 

@@ -36,7 +36,7 @@ export function sttSetup() {
 
 /** Runs a tool; `input` (the recording) goes to its stdin, so the upload itself is never written to disk. */
 const run = (file: string, args: string[], timeout: number, input?: Buffer) => new Promise<string>((resolve, reject) => {
-  const child = execFile(file, args, { timeout, maxBuffer: 4 * 1024 * 1024, env: { PATH: [...SEARCH, process.env.PATH ?? ''].join(':'), HOME: os.homedir(), LC_ALL: 'C' } },
+  const child = execFile(file, args, { timeout, windowsHide: true, maxBuffer: 4 * 1024 * 1024, env: { PATH: [...SEARCH, process.env.PATH ?? ''].join(':'), HOME: os.homedir(), LC_ALL: 'C' } },
     (err, out) => (err ? reject(err) : resolve(String(out))));
   child.stdin?.on('error', () => {}); // the tool may stop reading early; its exit code decides
   child.stdin?.end(input);

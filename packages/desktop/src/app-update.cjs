@@ -120,7 +120,7 @@ function sumFor(text, name) {
   return null;
 }
 
-const run = (cmd, args) => new Promise((resolve, reject) => execFile(cmd, args, { timeout: 300_000 }, (error, stdout) => error ? reject(error) : resolve(String(stdout))));
+const run = (cmd, args) => new Promise((resolve, reject) => execFile(cmd, args, { timeout: 300_000, windowsHide: true }, (error, stdout) => error ? reject(error) : resolve(String(stdout))));
 
 /** The .app the running process belongs to (…/Girru.app/Contents/MacOS/Girru). */
 function currentAppPath(execPath = process.execPath) {

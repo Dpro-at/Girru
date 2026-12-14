@@ -48,6 +48,8 @@
   "toolSignedIn": "Installed · signed in",
   "toolNotSignedIn": "Installed · not signed in",
   "toolNeedsNode": "Not installed · needs Node.js first",
+  "toolNeedsNative": "An older copy is here that Girru can't start · install it again",
+  "toolNeedsApp": "Not found · install the {name} app, then come back",
   "toolNotInstalled": "Not installed",
   "signIn": "Sign in",
   "install": "Install",

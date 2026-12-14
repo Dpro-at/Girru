@@ -32,7 +32,7 @@ const MIN_GAP_MS = 30_000;
 
 export function realGit(root: string): GitRun {
   return (args, timeoutMs) => {
-    const r = spawnSync('git', args, { cwd: root, encoding: 'utf-8', timeout: timeoutMs, stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+    const r = spawnSync('git', args, { windowsHide: true, cwd: root, encoding: 'utf-8', timeout: timeoutMs, stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
     return { code: r.status ?? 1, stdout: (r.stdout ?? '').trim() };
   };
 }

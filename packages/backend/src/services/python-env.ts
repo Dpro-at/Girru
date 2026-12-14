@@ -82,7 +82,7 @@ function findSystemPython(): string | null {
   if (process.platform !== 'win32') {
     // Linux/Mac: just try python3
     try {
-      execFileSync('python3', ['--version'], { stdio: 'ignore', timeout: 2000 });
+      execFileSync('python3', ['--version'], { stdio: 'ignore', timeout: 2000, windowsHide: true });
       return 'python3';
     } catch {
       return null;
@@ -105,7 +105,7 @@ function findSystemPython(): string | null {
 
   for (const candidate of candidates) {
     try {
-      execFileSync(candidate, ['--version'], { stdio: 'ignore', timeout: 2000 });
+      execFileSync(candidate, ['--version'], { stdio: 'ignore', timeout: 2000, windowsHide: true });
       return candidate;
     } catch {
       // Try next
@@ -201,6 +201,7 @@ export function spawnPython(
 
   return spawn(pythonPath, [scriptPath, ...args], {
     env,
+    windowsHide: true,
     ...spawnOptions,
   });
 }
@@ -220,7 +221,7 @@ export function getStatus(): PythonEnvStatus {
 
   let version: string | null = null;
   try {
-    version = execFileSync(pythonPath, ['--version'], { timeout: 3000 })
+    version = execFileSync(pythonPath, ['--version'], { timeout: 3000, windowsHide: true })
       .toString()
       .trim()
       .replace('Python ', '');

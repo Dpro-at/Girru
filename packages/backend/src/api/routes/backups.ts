@@ -313,7 +313,7 @@ export async function backupRoutes(fastify: FastifyInstance) {
       getUserIdFromRequest(request);
       const { dir } = getBackup(request.params.id);
       const [cmd, args] = process.platform === 'darwin' ? ['open', ['-R', dir]] : process.platform === 'win32' ? ['explorer', [dir]] : ['xdg-open', [dir]];
-      execFile(cmd, args as string[], () => { /* nothing to report */ });
+      execFile(cmd, args as string[], { windowsHide: true }, () => { /* nothing to report */ });
       return { shown: true };
     } catch (err) { return fail(reply, err, 'Show'); }
   });
