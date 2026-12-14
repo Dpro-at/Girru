@@ -384,6 +384,30 @@ Delete old records (90+ days)
 
 ---
 
+## Team (owner only, this computer only)
+
+People who share chosen projects of the owner's company. Errors come back as codes only.
+
+### GET /api/team
+The team: members and what each may open, links not used yet, and whether the server is ready.
+
+### POST /api/team/invite · /link · /cancel · /choices
+Make a one-time invite link (`{name, access}`), show it again, cancel it, or read the numbers to pick from.
+
+### POST /api/team/let-in · /access · /remove
+Let a person in (`{inviteId, number, password}`), change what they may open, or remove them. Each needs the Girru password.
+
+### POST /api/team/join/open · /join/state · /join/seed
+The person's side: open a link, wait to be let in, and get the starter file for the company workspace.
+
+### GET /api/team/memberships · POST /api/team/leave
+The companies this account is in; leave one (`{inviteId, confirmed: true}`).
+
+### GET /api/team/company · POST /api/team/company/start
+In a company workspace: its state, and connecting once with the Girru password.
+
+---
+
 ## Notifications
 
 ### GET /api/notifications

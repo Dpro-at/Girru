@@ -134,6 +134,7 @@ import { discoveryTool, discoveryApplyTool } from './discovery.js';
 import { phoneDevicesTool } from './phone.js';
 import { approvalsListTool } from './approvals-list.js';
 import { girruUpdateCheckTool, girruUpdateInstallTool } from './app-update.js';
+import { companyInviteCancelTool, companyInviteTool, companyPeopleTool } from './company.js';
 import { chatTasksTool, uiOpenPanelTool } from './chat-tasks.js';
 import { chatAgentsListTool, chatOpenWithAgentTool, chatAgentPinTool } from './chat-agents.js';
 import { chatAddFolderTool, chatFoldersTool } from './chat-folders.js';
@@ -164,6 +165,7 @@ const CORE_TOOLS: Tool[] = [
   chatAddFolderTool, chatFoldersTool, // CHAT-FOLDER-ASK-01: ask to add a folder (always the owner's Allow), read the chat's folders
   chatTasksTool, uiOpenPanelTool, // CHAT-TASKS-01: read this chat's tasks; show the owner a side panel tab (read only, changes nothing)
   chatAgentsListTool, chatOpenWithAgentTool, chatAgentPinTool, // BOT-CHAT-01: owner's own chat only; read the Bot list, open a direct chat in the owner's window, pin/hide (undoable)
+  companyPeopleTool, companyInviteTool, companyInviteCancelTool, // TEAM-ACCESS-01: read the company's people; invite / cancel a link with the owner's Allow
   girruUpdateCheckTool, girruUpdateInstallTool, // APP-UPDATE-CHAT-01: what is new in Girru (read only); updating always waits for the owner's Allow
   approvalsListTool, // APPROVAL-CALM-01: the calling agent's own waiting requests in plain words; read only, never another agent's
   phoneDevicesTool, // MOB-PAIR-01: the paired phones, read only and owner-only; no tool pairs, allows or forgets a phone

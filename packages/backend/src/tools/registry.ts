@@ -82,7 +82,7 @@ const chatFolderFile = (tool: Tool, context: ToolExecutionContext) => isFileEdit
  */
 export const AUTO_HARD_CATEGORIES: ReadonlySet<string> = new Set(['message', 'delete', 'money', 'install', 'settings']);
 export const AUTO_HARD_TOOLS: ReadonlySet<string> = new Set([
-  'girru_update_install', 'chat_add_folder', 'run_command_owner', 'report_publish', 'credentials_save',
+  'girru_update_install', 'company_invite', 'company_invite_cancel', 'chat_add_folder', 'run_command_owner', 'report_publish', 'credentials_save',
   'team_access_apply', 'team_mcp_apply', 'team_agent_delete', 'memory_person_export', 'memory_privacy_decide', 'memory_question_forget', 'discovery', 'discovery_apply',
   'device_task_request', 'device_sync_request', 'computer_task_accept', 'computer_sync_apply', 'workspace_control_apply', 'team_control_apply',
 ]);

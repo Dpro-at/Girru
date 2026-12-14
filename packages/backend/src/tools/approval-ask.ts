@@ -8,6 +8,8 @@ export type ApprovalAsk = { summary: string; question: string };
 const KNOWN: Readonly<Record<string, [string, string]>> = {
   run_command_owner: ['run a command on this computer', 'Run this command now?'],
   girru_update_install: ['update Girru to the new version', 'Back up and update Girru now?'],
+  company_invite: ['make an invite link to your company', 'Make this invite link?'],
+  company_invite_cancel: ['cancel an invite link to your company', 'Cancel this invite link?'],
   chat_add_folder: ['use a folder outside this chat’s folder', 'Add this folder to the project?'],
   team_delegate: ['hand a part of the work to another agent', 'Hand this part to the other agent?'],
   telegram_send: ['send a Telegram message for you', 'Send this message?'],

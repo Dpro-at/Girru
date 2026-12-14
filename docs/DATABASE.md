@@ -399,6 +399,38 @@ open the same account.
   brings the locked full copy and opens it on the next start; this computer is
   backed up first.
 
+### People in the owner's company (team)
+
+The owner can let other people work in chosen projects (**Settings › Team**).
+Each person has their own Girru account; nothing of the work passes through
+Girru's servers.
+
+- Each project shared has its own keys. A person receives only the keys of the
+  projects they may open, sealed for their own team key (X25519 + ML-KEM-1024,
+  signed with Ed25519 + ML-DSA-87). Taking a project away gives that project a
+  new key, so later changes are closed to them.
+- The access list (who may open what, Read or Read and write) is kept locked in
+  the server folder at `girru-online/team/`; each person's copy of it is signed
+  by the owner. Each person signs in to the owner's server with their own login,
+  closed to their own folders.
+- On the person's computer, the owner's company is **its own workspace** (its own
+  data folder), never mixed with their own work. Its folder holds
+  `team-company.json`, the starter file: the server sign-in sealed for the
+  person's team key and signed by them, so only their Girru password opens it.
+  A company workspace is never kept online on the person's own server.
+- In a company workspace: `_girru_team_held` (projects brought in) and the app
+  settings `team.company` (where the sign-in is kept in this computer's vault)
+  and `team.company_levels` (Read or Read and write per project). A project with
+  Read only is never written in: the engine refuses those changes, and the
+  owner's server would not take them either.
+- Removing a person (or the person leaving) wipes the company's work from their
+  computer at its next round.
+- Owner routes live under `/api/team` (this computer only). Agents use
+  `company_people` (read only), `company_invite` and `company_invite_cancel`
+  (each waits for the owner's Allow; the invite link never enters the chat).
+  Letting someone in, changing access and removing need the Girru password, so
+  only the owner does them, in Settings › Team.
+
 ---
 
 ### A new computer

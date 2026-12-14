@@ -172,6 +172,18 @@ generated from that one definition, and the server checks every argument itself:
 |------|------|-------------|----------|
 | `credentials_save` | credentials/credentials-save.ts | Securely store credentials | 3 examples |
 
+### Company Tools (3)
+
+The owner's company: people who share chosen projects (TEAM-ACCESS-01). Owner's own chat only.
+
+| Tool | File | Description | Approval |
+|------|------|-------------|----------|
+| `company_people` | company.ts | Who is in the team and what each may open, links not used yet, the companies this account is in (read only) | None |
+| `company_invite` | company.ts | Make a one-time invite link with what the person may open; the owner copies it in Settings › Team (the link never enters the chat) | Every call |
+| `company_invite_cancel` | company.ts | Cancel a link not used yet | Every call |
+
+Letting someone in, changing access, removing and opening a company need the Girru password, so the owner finishes them in Settings › Team; agents never ask for the password.
+
 ### Girru Update Tools (2)
 
 The owner can say "update Girru" in a chat. The agent reads what is new, tells the owner, and updates only after the owner's Allow. They work only in the installed Girru app.

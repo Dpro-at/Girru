@@ -109,6 +109,8 @@ export const DEFAULT_AGENT_TOOLS: readonly string[] = [
   'chat_add_folder', // CHAT-FOLDER-ASK-01: every call needs the owner's Allow; guard refuses disk, home, system, key and Girru data folders
   'chat_tasks', 'ui_open_panel', // CHAT-TASKS-01: read only; this chat or a session it started; opening a tab changes nothing
   'chat_agents_list', 'chat_open_with_agent', 'chat_agent_pin', // BOT-CHAT-01: owner's own chat only; list read only, open changes nothing, pin/hide undoable
+  'company_people', // TEAM-ACCESS-01: read only, owner's own chat
+  'company_invite', 'company_invite_cancel', // TEAM-ACCESS-01: every call needs the owner's Allow; the link never enters the chat
   'girru_update_check', // APP-UPDATE-CHAT-01: read only, the newest Girru release and its notes
   'girru_update_install', // APP-UPDATE-CHAT-01: every call needs the owner's Allow; the installed app backs up, checks and reopens
   'approvals_list', // APPROVAL-CALM-01: read-only; the calling agent's own waiting requests only, in plain words
