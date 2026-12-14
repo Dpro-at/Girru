@@ -11,6 +11,8 @@ import type { SessionClient } from './session';
 import { Sheet } from './desktop-ui';
 import { tr } from './i18n';
 import { call, computerAccountWords, useAccountStatus } from './ComputerJoin';
+import { UiIcon } from './ui-icons';
+import { PreferenceGroup } from './Preferences';
 
 const root = '/api/computers/account/password';
 const noClose = () => {};
@@ -106,6 +108,92 @@ export function OpenWithPassword({ client }: { client: SessionClient }) {
       <div className="dk-sheet-actions">
         <button type="button" className="link-button" onClick={() => { setMode('recovery'); setProblem(''); }}>{tr('girru-password.useRecovery')}</button>
         <button type="submit" className="primary" disabled={busy || !password}>{busy ? tr('girru-password.working') : tr('girru-password.open')}</button>
+      </div>
+    </form>
+  </Sheet>;
+}
+
+const whenText = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+
+/** Settings › Account (board ST2, 2026-12-14): change the Girru password, or make a new recovery key. Only for the owner, on this computer. */
+export function GirruPasswordSettings({ client }: { client: SessionClient }) {
+  const status = useAccountStatus(client);
+  const [open, setOpen] = useState<'change' | 'key' | 'recover' | null>(null), [shownKey, setShownKey] = useState(''), [notice, setNotice] = useState('');
+  const pw = status?.password;
+  if (!pw?.set) return null;
+  return <PreferenceGroup title={tr('girru-password.settingsTitle')}>
+    <div className="preference-row"><span className="preference-icon"><UiIcon name="lock" size={18}/></span>
+      <div className="preference-label"><strong>{tr('girru-password.settingsSet')}</strong><small>{typeof pw.changedAt === 'number' ? tr('girru-password.settingsChanged', { when: whenText(pw.changedAt) }) : tr('girru-password.settingsNever')}</small></div>
+      <div className="preference-control"><button type="button" onClick={() => { setNotice(''); setOpen('change'); }}>{tr('girru-password.change')}</button></div></div>
+    <div className="preference-row">
+      <div className="preference-label"><strong>{tr('girru-password.recoveryRow')}</strong><small>{tr('girru-password.recoveryRowNote')}</small></div>
+      <div className="preference-control"><button type="button" onClick={() => { setNotice(''); setOpen('key'); }}>{tr('girru-password.newKey')}</button></div></div>
+    {notice && <p role="status" className="preference-inline-notice">{notice}</p>}
+    {open === 'change' && <ChangePassword client={client} onClose={() => setOpen(null)} onForgot={() => setOpen('recover')} onDone={() => { setOpen(null); setNotice(tr('girru-password.changed')); }}/>}
+    {open === 'recover' && <RecoverInSettings client={client} onClose={() => setOpen(null)} onDone={() => { setOpen(null); setNotice(tr('girru-password.changed')); }}/>}
+    {open === 'key' && <NewRecoveryKey client={client} onClose={() => setOpen(null)} onKey={k => { setOpen(null); setShownKey(k); }}/>}
+    {shownKey && <RecoveryKeyShown recoveryKey={shownKey} onDone={() => setShownKey('')}/>}
+  </PreferenceGroup>;
+}
+
+export function ChangePassword({ client, onClose, onForgot, onDone }: { client: SessionClient; onClose: () => void; onForgot: () => void; onDone: () => void }) {
+  const [current, setCurrent] = useState(''), [password, setPassword] = useState(''), [again, setAgain] = useState('');
+  const { busy, problem, setProblem, run } = useSubmit();
+  const submit = (e: FormEvent) => {
+    if ([...password].length < 10) { e.preventDefault(); setProblem(tr('girru-password.tooShort')); return; }
+    if (password !== again) { e.preventDefault(); setProblem(tr('girru-password.notSame')); return; }
+    void run(e, async () => { await call(client, root + '/change', { password: current, newPassword: password }); setCurrent(''); setPassword(''); setAgain(''); onDone(); });
+  };
+  return <Sheet title={tr('girru-password.changeTitle')} onClose={onClose}>
+    <form className="pw-form" onSubmit={submit}>
+      <Field label={tr('girru-password.currentPassword')} value={current} onChange={setCurrent} autoFocus/>
+      <Field label={tr('girru-password.newPassword')} value={password} onChange={setPassword}/>
+      <Field label={tr('girru-password.newAgain')} value={again} onChange={setAgain} hint={tr('girru-password.rule')}/>
+      <p className="fine-print">{tr('girru-password.changeNote')}</p>
+      {problem && <p role="alert" className="cp-warn">{problem}</p>}
+      <div className="dk-sheet-actions">
+        <button type="button" className="link-button" onClick={onForgot}>{tr('girru-password.forgot')}</button>
+        <button type="button" onClick={onClose}>{tr('girru-password.cancel')}</button>
+        <button type="submit" className="primary" disabled={busy || !current || !password || !again}>{busy ? tr('girru-password.working') : tr('girru-password.changeButton')}</button>
+      </div>
+    </form>
+  </Sheet>;
+}
+
+function RecoverInSettings({ client, onClose, onDone }: { client: SessionClient; onClose: () => void; onDone: () => void }) {
+  const [key, setKey] = useState(''), [password, setPassword] = useState(''), [again, setAgain] = useState('');
+  const { busy, problem, setProblem, run } = useSubmit();
+  const submit = (e: FormEvent) => {
+    if ([...password].length < 10) { e.preventDefault(); setProblem(tr('girru-password.tooShort')); return; }
+    if (password !== again) { e.preventDefault(); setProblem(tr('girru-password.notSame')); return; }
+    void run(e, async () => { await call(client, root + '/recover', { recoveryKey: key, password }); setKey(''); setPassword(''); setAgain(''); onDone(); });
+  };
+  return <Sheet title={tr('girru-password.recoverTitle')} onClose={onClose}>
+    <form className="pw-form" onSubmit={submit}>
+      <p>{tr('girru-password.recoverIntro')}</p>
+      <Field label={tr('girru-password.recoveryKey')} value={key} onChange={setKey} autoFocus mono/>
+      <Field label={tr('girru-password.newPassword')} value={password} onChange={setPassword}/>
+      <Field label={tr('girru-password.again')} value={again} onChange={setAgain} hint={tr('girru-password.rule')}/>
+      {problem && <p role="alert" className="cp-warn">{problem}</p>}
+      <div className="dk-sheet-actions">
+        <button type="button" onClick={onClose}>{tr('girru-password.cancel')}</button>
+        <button type="submit" className="primary" disabled={busy || !key || !password || !again}>{busy ? tr('girru-password.working') : tr('girru-password.setNew')}</button>
+      </div>
+    </form>
+  </Sheet>;
+}
+
+export function NewRecoveryKey({ client, onClose, onKey }: { client: SessionClient; onClose: () => void; onKey: (k: string) => void }) {
+  const [password, setPassword] = useState('');
+  const { busy, problem, run } = useSubmit();
+  return <Sheet title={tr('girru-password.newKeyTitle')} onClose={onClose}>
+    <form className="pw-form" onSubmit={e => void run(e, async () => { const r = await call(client, root + '/recovery-key', { password }); setPassword(''); onKey(String(r.recoveryKey)); })}>
+      <p>{tr('girru-password.newKeyIntro')}</p>
+      <Field label={tr('girru-password.password')} value={password} onChange={setPassword} autoFocus/>
+      {problem && <p role="alert" className="cp-warn">{problem}</p>}
+      <div className="dk-sheet-actions">
+        <button type="button" onClick={onClose}>{tr('girru-password.cancel')}</button>
+        <button type="submit" className="primary" disabled={busy || !password}>{busy ? tr('girru-password.working') : tr('girru-password.newKeyButton')}</button>
       </div>
     </form>
   </Sheet>;

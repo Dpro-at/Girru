@@ -5,6 +5,7 @@ import {displayName} from './session';
 import type {SessionClient} from './session';
 import {PreferenceGroup} from './Preferences';
 import {VerificationSettings} from './VerificationSettings';
+import {GirruPasswordSettings} from './PasswordGate';
 import {UiIcon} from './ui-icons';
 import {SESSIONS_PATH} from './account-settings-contract.js';
 import type {DeviceSession} from './account-settings-contract.js';
@@ -35,6 +36,7 @@ export function AccountSettings({client}:{client:SessionClient}){
  return <section className="account-settings" aria-label={tr('settings.account')}>
   <div className="account-settings-head"><span className="team-avatar account-avatar" aria-hidden="true">{displayName(user).trim().slice(0,1).toUpperCase()||'?'}</span><div><strong><bdi>{displayName(user)}</bdi></strong><small><bdi>{user.email}</bdi> · {(roleLine[user.role]?tr(roleLine[user.role]):user.role)}</small><small className="account-role-help">{(roleHelp[user.role]?tr(roleHelp[user.role]):'')}</small></div></div>
   <VerificationSettings client={client}/>
+  {user.role==='owner'&&<GirruPasswordSettings client={client}/>}
   <GoogleAccountLink client={client}/>
   {user.role!=='guest'&&<ProblemReportAccount client={client}/>}
   <PreferenceGroup title={tr('settings.signedIn')} note={tr('settings.signingOutADeviceEnds')}>

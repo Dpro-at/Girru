@@ -14,3 +14,11 @@ test('the work key comes from the account key: the same on every computer of the
  const k=await P.passwordKeys('correct horse battery',v.payload.salt,v.payload.kdf),opened=P.openBox(k.wrap,v.payload.box,'acc1');
  const a=P.workKeyFrom(v.accountKey,'acc1'),b=P.workKeyFrom(opened,'acc1');assert.equal(a.length,32);assert.deepEqual(a,b);
  assert.notDeepEqual(P.workKeyFrom(v.accountKey,'acc2'),a);assert.notDeepEqual(a,v.accountKey);assert.throws(()=>P.workKeyFrom(Buffer.alloc(16),'acc1'));});
+test('a changed password and a new recovery key lock the same account key, so the work key does not change',async()=>{const v=await P.newPasswordVault('correct horse battery','acc3');
+  const c=await P.rewrapWithPassword(v.accountKey,'a brand new phrase','acc3');
+  const k=await P.passwordKeys('a brand new phrase',c.salt,c.kdf);assert.equal(c.verifier,k.verifier);
+  assert.deepEqual(P.openBox(k.wrap,c.box,'acc3'),v.accountKey);
+  await assert.rejects(P.rewrapWithPassword(v.accountKey,'short','acc3'),/account_password_short/);
+  const r=P.newRecoveryFor(v.accountKey,'acc3');assert.notEqual(r.recoveryKey,v.recoveryKey);
+  assert.deepEqual(P.openBox(P.recoveryKeys(r.recoveryKey,r.payload.recoverySalt).wrap,r.payload.recoveryBox,'acc3'),v.accountKey);
+  assert.throws(()=>P.openBox(P.recoveryKeys(v.recoveryKey,r.payload.recoverySalt).wrap,r.payload.recoveryBox,'acc3'),'the old key does not open the new box');});

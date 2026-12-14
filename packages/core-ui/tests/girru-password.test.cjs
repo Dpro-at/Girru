@@ -11,3 +11,8 @@ test('Open your work here: the password, and the recovery key as the other way',
  assert.match(h,/Open your work here/);assert.equal((h.match(/type="password"/g)||[]).length,1);assert.match(h,/Use my recovery key/);assert.doesNotMatch(h,/Skip|Cancel/);});
 test('the password never goes anywhere but this computer’s own backend',()=>{const src=require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/PasswordGate.tsx'),'utf8');
  assert.match(src,/'\/api\/computers\/account\/password'/);assert.doesNotMatch(src,/https?:\/\//);assert.doesNotMatch(src,/localStorage|sessionStorage|console\./);});
+test('Settings › Account: change the password (current, new twice, a way to the recovery key) and a new recovery key with the password',async()=>{
+ const n=()=>{};const h=html(G.ChangePassword,{onClose:n,onForgot:n,onDone:n});
+ assert.match(h,/Change the Girru password/);assert.equal((h.match(/type="password"/g)||[]).length,3);assert.equal((h.match(/class="primary"/g)||[]).length,1);assert.match(h,/Forgot it\? Use your recovery key/);assert.match(h,/recovery key keep working/);
+ const k=html(G.NewRecoveryKey,{onClose:n,onKey:n});assert.match(k,/New recovery key/);assert.equal((k.match(/type="password"/g)||[]).length,1);assert.match(k,/old one stops working/);
+ const src=require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/PasswordGate.tsx'),'utf8');assert.match(src,/root \+ '\/change', \{ password: current, newPassword: password \}/);assert.match(src,/root \+ '\/recovery-key', \{ password \}/);});

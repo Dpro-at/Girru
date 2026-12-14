@@ -74,3 +74,20 @@ test('starting fresh with Google keeps the Girru password; the new computer must
   assert.equal(proven(request(fresh,'account.view'),r.view.deviceId),true);
   assert.equal(request(fresh,'people.me').confirmed,true,'after the password it is the first computer again');
   assert.equal(store.one('SELECT a.bootstrap_device_id b FROM accounts a JOIN devices d ON d.account_id=a.id WHERE d.id=?',r.view.deviceId).b,r.view.deviceId);});
+
+test('changing the password needs the old one; the same box stays openable by the recovery key; a new recovery key replaces the old',async()=>{const a=peer();await login(a,'909');const v=vaultFor();request(a,'vault.set',v.payload);
+  assert.equal(typeof request(a,'vault.status').changedAt,'number');
+  const np=secret(),next={kdf,salt:salt(),verifier:sha(np),box:box()};
+  assert.throws(()=>request(a,'vault.change',{proof:secret(),...next}),/account_password_wrong/);
+  assert.deepEqual(request(a,'vault.change',{proof:v.proof,...next}),{set:true});
+  assert.throws(()=>request(a,'vault.unlock',{proof:v.proof}),/account_password_wrong/,'the old password stops working');
+  assert.deepEqual(request(a,'vault.unlock',{proof:np}),{box:next.box});
+  assert.equal(request(a,'vault.status').recoveryBox,v.payload.recoveryBox,'the recovery key is not touched by a change');
+  const rp=secret(),rk={recoverySalt:salt(),recoveryVerifier:sha(rp),recoveryBox:box()};
+  assert.throws(()=>request(a,'vault.rekey',{proof:v.proof,...rk}),/account_password_wrong/);
+  assert.deepEqual(request(a,'vault.rekey',{proof:np,...rk}),{set:true});
+  assert.equal(request(a,'vault.status').recoveryBox,rk.recoveryBox);
+  const again={kdf,salt:salt(),verifier:sha(secret()),box:box()};
+  assert.throws(()=>request(a,'vault.recover',{recoveryProof:v.recoveryProof,...again}),/account_password_wrong/,'the old recovery key stops working');
+  assert.deepEqual(request(a,'vault.recover',{recoveryProof:rp,...again}),{set:true});
+  assert.throws(()=>request(a,'vault.change',{proof:np,...next,extra:1}),/account_input_invalid|exact/);});
