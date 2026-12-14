@@ -105,3 +105,9 @@ test('NEWPC-PLACES-01: the place list is kept sealed; only a trusted computer (o
   request(b,'vault.unlock',{proof:v.proof});
   assert.equal(request(b,'places.get').box,sealed,'after the password the new computer gets the sealed list');
   assert.ok(!JSON.stringify(store.one("SELECT places FROM accounts WHERE subject='910'")).includes('host'),'the service keeps only the sealed box');});
+
+test('a refused request still uses up its challenge, so refusals never fill the 16 open challenges',async()=>{const a=peer();await login(a,'911');
+  const key=publicKeyText(a.key.publicKey),open=()=>Number(store.one('SELECT COUNT(*) n FROM challenges WHERE public_key=?',key).n);
+  for(let i=0;i<20;i++)assert.throws(()=>request(a,'places.set',{box:box()}),/account_password_not_set/);
+  assert.equal(open(),0,'no challenge left behind');
+  assert.deepEqual(request(a,'vault.status'),{set:false,proven:true},'later requests still work');});
