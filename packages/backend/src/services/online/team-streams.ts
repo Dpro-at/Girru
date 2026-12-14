@@ -21,10 +21,16 @@ import type { OnlineFolder } from './folder.js';
 import { keyIdOf, open, openBytes, seal, SealError } from './seal.js';
 import { applyBatch, schemaMark, type Batch, type RowChange, type ApplyResult } from './changes.js';
 
-export const TEAM_KEYS_FILE = 'team/keys.lock';
+/** Only the owner's login can open team/o/ on the server. */
+export const TEAM_KEYS_FILE = 'team/o/keys.lock';
 export const COMPANY = 'company';
 const PROJECT_RE = /^[A-Za-z0-9_-]{1,80}$/;
 const WRITER_RE = /^[A-Za-z0-9_-]{6,80}$/;
+/** A member writes under their own login folder, one folder per computer of theirs: team/p/<project>/<login>/<computer>/. */
+const MEMBER_DIR_RE = /^gt[a-z0-9]{6,14}$/;
+const WRITER_PATH_RE = /^(?:gt[a-z0-9]{6,14}\/)?[A-Za-z0-9_-]{6,80}$/;
+/** Where this computer writes: the owner's computers by their id, a member's under their login. */
+export const writerPath = (computer: string, login?: string) => login ? `${login}/${computer}` : computer;
 const FILE_RE = /^(\d{12})\.chg$/;
 const ROW_PROJECT = '_girru_row_project';
 const SENT = '_girru_team_sent';
@@ -176,18 +182,35 @@ export function splitByProject(db: Database.Database, batch: Batch, map: Project
   return out;
 }
 
-/** The receiving side: only rows that really belong to this project by this computer's own reading of the map. */
-export function rowsOfProject(db: Database.Database, map: ProjectMap, project: string, changes: RowChange[]): { keep: RowChange[]; dropped: number } {
+/**
+ * The receiving side: only rows that really belong to this project by this computer's own reading of the map. A
+ * member may add rows to the project and change rows already in it, never take a row from elsewhere; only the owner
+ * moves rows between projects (`byOwner`).
+ */
+export function rowsOfProject(db: Database.Database, map: ProjectMap, project: string, changes: RowChange[], byOwner: boolean): { keep: RowChange[]; dropped: number } {
   ensure(db);
   const known = db.prepare(`SELECT project FROM ${ROW_PROJECT} WHERE tbl = ? AND pk = ?`);
-  const pending = pendingOf(changes);
-  const keep: RowChange[] = [];
-  for (const c of changes) {
-    const ok = !!map[c.t] && Array.isArray(c.k) && (c.op === 'd'
-      ? (known.get(c.t, JSON.stringify(c.k)) as { project: string } | undefined)?.project === project
-      : c.op === 'u' && !!c.row && projectNow(db, map, c.t, col => c.row?.[col], pending) === project);
-    if (ok) keep.push(c);
+  // Rows that stand alone first; rows that hang on a parent then, using only parents already accepted.
+  const pending = new Map<string, Row>();
+  const kept = new Set<RowChange>();
+  const keysOf = new Map<string, string[]>();
+  const isVia = (c: RowChange) => { const r = map[c.t]; return !!r && r !== 'company' && 'via' in r; };
+  for (const c of [...changes.filter(x => !isVia(x)), ...changes.filter(isVia)]) {
+    if (!map[c.t] || !Array.isArray(c.k)) continue;
+    if (!keysOf.has(c.t)) keysOf.set(c.t, pkCols(db, c.t));
+    const cols = keysOf.get(c.t)!;
+    if (!cols.length || cols.length !== c.k.length) continue;
+    const here = db.prepare(`SELECT * FROM ${q(c.t)} WHERE ${cols.map(x => `${q(x)} IS ?`).join(' AND ')}`).get(...c.k) as Row | undefined;
+    const hereProject = here ? projectNow(db, map, c.t, col => here[col]) : null;
+    const noted = (known.get(c.t, JSON.stringify(c.k)) as { project: string } | undefined)?.project;
+    let ok: boolean;
+    if (c.op === 'd') ok = noted === project || (byOwner && hereProject === project) || (!!here && hereProject === project);
+    else ok = c.op === 'u' && !!c.row && cols.every((x, i) => c.row?.[x] === c.k[i])
+      && projectNow(db, map, c.t, col => c.row?.[col], pending) === project
+      && (byOwner || !here || hereProject === project);
+    if (ok) { kept.add(c); if (c.op === 'u' && c.row) pending.set(rowKey(c.t, c.k), c.row as Row); }
   }
+  const keep = changes.filter(c => kept.has(c));
   return { keep, dropped: changes.length - keep.length };
 }
 
@@ -197,7 +220,7 @@ export function rowsOfProject(db: Database.Database, map: ProjectMap, project: s
  * After a batch of this computer's changes: write the part of each shared project to its stream. Run before the batch
  * counts as sent, so a failure here sends the batch again next time (a file written twice is the same file).
  */
-export async function sendTeamParts(db: Database.Database, folder: OnlineFolder, batch: Batch, map: ProjectMap, keyOf: (project: string) => { key: Buffer; epoch: number } | null, sign: (part: TeamBatch) => TeamBatch): Promise<number> {
+export async function sendTeamParts(db: Database.Database, folder: OnlineFolder, batch: Batch, map: ProjectMap, keyOf: (project: string) => { key: Buffer; epoch: number } | null, sign: (part: TeamBatch) => TeamBatch, login?: string): Promise<number> {
   ensure(db);
   let files = 0;
   const lastOf = db.prepare(`SELECT last FROM ${SENT} WHERE project = ?`);
@@ -208,7 +231,7 @@ export async function sendTeamParts(db: Database.Database, folder: OnlineFolder,
     const prev = (lastOf.get(project) as { last: number } | undefined)?.last ?? 0;
     if (batch.last <= prev) continue;
     const part = sign({ ...batch, changes, project, epoch: k.epoch, prev });
-    const name = teamFile(project, batch.from, batch.last);
+    const name = teamFile(project, writerPath(batch.from, login), batch.last);
     await folder.put(name, seal(k.key, name, part));
     setLast.run(project, batch.last);
     files++;
@@ -238,7 +261,13 @@ export async function receiveTeamProject(db: Database.Database, folder: OnlineFo
   const out: TeamReceive = { files: 0, applied: 0, failed: 0, held: false, missing: false, refused: 0, dropped: 0 };
   const seenOf = db.prepare(`SELECT last FROM ${SEEN} WHERE project = ? AND writer = ?`);
   const setSeen = db.prepare(`INSERT INTO ${SEEN} (project, writer, last, at) VALUES (?, ?, ?, ?) ON CONFLICT(project, writer) DO UPDATE SET last = excluded.last, at = excluded.at`);
-  for (const writer of (await folder.list(`team/p/${project}`)).filter(n => WRITER_RE.test(n) && n !== self).sort()) {
+  const writers: string[] = [];
+  for (const n of (await folder.list(`team/p/${project}`)).sort()) {
+    if (MEMBER_DIR_RE.test(n)) for (const c of (await folder.list(`team/p/${project}/${n}`)).sort()) { if (WRITER_RE.test(c)) writers.push(`${n}/${c}`); }
+    else if (WRITER_RE.test(n)) writers.push(n);
+  }
+  for (const writer of writers.filter(w => w !== self)) {
+    const computer = writer.includes('/') ? writer.slice(writer.indexOf('/') + 1) : writer;
     let since = (seenOf.get(project, writer) as { last: number } | undefined)?.last ?? 0;
     const names = (await folder.list(`team/p/${project}/${writer}`))
       .map(n => FILE_RE.exec(n)).filter((m): m is RegExpExecArray => !!m)
@@ -252,10 +281,10 @@ export async function receiveTeamProject(db: Database.Database, folder: OnlineFo
       if (!key) { out.refused++; break; }
       let part: TeamBatch;
       try { part = open<TeamBatch>(key, rel, data); } catch { break; }
-      if (part.from !== writer || part.last !== f.last || part.project !== project || !Array.isArray(part.changes)) break;
+      if (part.from !== computer || part.last !== f.last || part.project !== project || !Array.isArray(part.changes)) break;
       if (part.prev !== since) { out.missing = true; break; }
       if (!accept(part, writer)) { out.refused++; break; }
-      const { keep, dropped } = rowsOfProject(db, map, project, part.changes);
+      const { keep, dropped } = rowsOfProject(db, map, project, part.changes, !writer.includes('/'));
       out.dropped += dropped;
       const r: ApplyResult = applyBatch(db, { v: 1, from: part.from, first: part.first, last: part.last, schema: part.schema, changes: keep });
       if (r.held) { out.held = true; break; }
@@ -326,12 +355,12 @@ export async function bringProjectCopy(db: Database.Database, folder: OnlineFold
   const copy = open<ProjectCopy>(key, projectCopyFile(project), data);
   if (copy?.v !== 1 || copy.project !== project || !Array.isArray(copy.changes)) throw new SealError('damaged');
   if (!fromOwner(copy)) throw new Error('team_copy_not_from_owner');
-  const { keep, dropped } = rowsOfProject(db, map, project, copy.changes.filter(c => c.op === 'u'));
+  const { keep, dropped } = rowsOfProject(db, map, project, copy.changes.filter(c => c.op === 'u'), true);
   const r = applyBatch(db, { v: 1, from: copy.from, first: 0, last: 0, schema: copy.schema, changes: keep });
   if (r.held) throw new Error('online_needs_update');
   noteRows(db, project, keep);
   const setSeen = db.prepare(`INSERT INTO ${SEEN} (project, writer, last, at) VALUES (?, ?, ?, ?) ON CONFLICT(project, writer) DO UPDATE SET last = MAX(last, excluded.last), at = excluded.at`);
-  for (const [w, last] of Object.entries(copy.seen ?? {})) if (WRITER_RE.test(w) && Number.isSafeInteger(last)) setSeen.run(project, w, last, Date.now());
+  for (const [w, last] of Object.entries(copy.seen ?? {})) if (WRITER_PATH_RE.test(w) && Number.isSafeInteger(last)) setSeen.run(project, w, last, Date.now());
   return { applied: r.applied, dropped };
 }
 /** Forget a project on this computer (a member lost it): its rows by the map and what was seen of it. */

@@ -19,7 +19,7 @@ const ownerId = I.teamIdentity(randomBytes(32), 'owner-acc'), saraId = I.teamIde
 const ownerPub = I.teamPublic(ownerId.publicKey);
 const list = (level) => ({ v: 1, version: 1, at: 1, owner: ownerId.publicKey, members: { [saraId.fingerprint]: { login: 'gtsara01', name: 'Sara', publicKey: saraId.publicKey, all: null, projects: { p1: level }, since: 0 } } });
 const asOwner = (part) => A.signPart(ownerId, part);
-const fromAny = (level = 'write') => (part) => A.acceptPart(part, list(level), ownerPub);
+const fromAny = (level = 'write') => (part, writer) => A.acceptPart(part, list(level), ownerPub, writer);
 const ownerCopy = (c) => A.signCopy(ownerId, c), isOwnerCopy = (c) => A.acceptCopy(c, ownerPub);
 async function send(db, folder, keyOf, sign = asOwner) { for (let b = C.collectBatch(db); b; b = C.collectBatch(db)) { await T.sendTeamParts(db, folder, b, T.TEAM_MAP, keyOf, sign); C.markSent(db, b.last); } }
 const SCHEMA = `
@@ -116,18 +116,23 @@ test('a member file: signed and Read and write applies; a row of another project
   // Sara writes in p1 and smuggles a row into p2's chat inside the same file.
   sara.exec(`INSERT INTO chat_messages VALUES ('x1','s1','from sara'),('x2','s2','sneaky')`);
   const b = C.collectBatch(sara);
+  // She also tries to pull the Blog chat (s2, which she never got) into her project.
+  b.changes.push({ t: 'chat_sessions', k: ['s2'], op: 'u', at: Date.now(), row: { id: 's2', project_id: 'p1', title: 'mine now' } });
   const part = A.signPart(saraId, { ...b, changes: b.changes, project: 'p1', epoch: 1, prev: 0 });
-  const name = T.teamFile('p1', 'sara-pc-01', b.last);
+  const name = T.teamFile('p1', 'gtsara01/sara-pc-01', b.last);
   await folder.put(name, S.seal(T.currentKey(keys, 'p1').key, name, part));
   const r = await T.receiveTeamProject(owner, folder, 'p1', [T.currentKey(keys, 'p1').key], 'owner-mac-1', T.TEAM_MAP, fromAny('write'));
-  assert.equal(r.files, 1); assert.equal(r.dropped, 1);
+  assert.equal(r.files, 1); assert.equal(r.dropped, 2);
+  assert.equal(owner.prepare("SELECT project_id FROM chat_sessions WHERE id='s2'").get().project_id, 'p2', 'the Blog chat stays in Blog');
   assert.deepEqual(owner.prepare('SELECT id FROM chat_messages ORDER BY id').all().map(x => x.id), ['x1']);
   // The same file from a Read-only member, or with a broken signature, is refused.
   const other = computer('owner-mac-2');
   other.exec(`INSERT INTO chat_projects VALUES ('p1','Shop'); INSERT INTO chat_sessions VALUES ('s1','p1','shop')`);
-  assert.equal((await T.receiveTeamProject(other, folder, 'p1', [T.currentKey(keys, 'p1').key], 'owner-mac-2', T.TEAM_MAP, (p, w) => w === 'sara-pc-01' ? fromAny('read')(p) : true)).refused, 1);
-  assert.equal(A.acceptPart({ ...part, changes: [] }, list('write'), ownerPub), false, 'changed after signing');
-  assert.equal(A.acceptPart({ ...part, signedAt: -1 }, { ...list('write'), members: { [saraId.fingerprint]: { ...list('write').members[saraId.fingerprint], since: 5 } } }, ownerPub), false);
+  assert.equal((await T.receiveTeamProject(other, folder, 'p1', [T.currentKey(keys, 'p1').key], 'owner-mac-2', T.TEAM_MAP, (p, w) => w.startsWith('gtsara01/') ? fromAny('read')(p, w) : true)).refused, 1);
+  assert.equal(A.acceptPart({ ...part, changes: [] }, list('write'), ownerPub, 'gtsara01/sara-pc-01'), false, 'changed after signing');
+  assert.equal(A.acceptPart(part, list('write'), ownerPub, 'owner-mac-1'), false, 'her signature in the owner\'s folder');
+  assert.equal(A.acceptPart(part, list('write'), ownerPub, 'gtomar001/sara-pc-01'), false, 'her signature in another member\'s folder');
+  assert.equal(A.acceptPart({ ...part, signedAt: -1 }, { ...list('write'), members: { [saraId.fingerprint]: { ...list('write').members[saraId.fingerprint], since: 5 } } }, ownerPub, 'gtsara01/sara-pc-01'), false);
 });
 
 test('a copy not signed by the owner is refused; the access package opens only for the member', async () => {

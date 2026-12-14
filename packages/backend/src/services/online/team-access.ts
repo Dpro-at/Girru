@@ -29,7 +29,8 @@ export interface SignedAccess { list: AccessList; sig: string }
 export interface MemberPackage { v: 1; access: SignedAccess; keys: Record<string, string[]> }
 
 const LOGIN_RE = /^gt[a-z0-9]{6,14}$/;
-export const accessFile = (login: string) => `team/m/${login}/access.lock`;
+/** In the member's own folder; only the owner's login writes it, only that member's login reads it. */
+export const accessFile = (login: string) => `team/m/${login}/pkg/access.lock`;
 export const validLogin = (login: unknown): login is string => typeof login === 'string' && LOGIN_RE.test(login);
 const canonical = (v: unknown): string => JSON.stringify(v, (_k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, x[k]])) : x);
 
@@ -94,12 +95,14 @@ export function signPart(me: TeamIdentity, part: TeamBatch): TeamBatch {
   return { ...out, sig: signTeam(me, 'part', partDigest(out)) };
 }
 /** Should this file be applied here? Good signature, and the writer may write in this project. */
-export function acceptPart(part: TeamBatch, list: AccessList, owner: TeamPublic): boolean {
+export function acceptPart(part: TeamBatch, list: AccessList, owner: TeamPublic, writer: string): boolean {
   if (typeof part.sig !== 'string' || typeof part.by !== 'string') return false;
-  const writer = part.by === owner.fingerprint ? owner : list.members[part.by] ? teamPublic(list.members[part.by].publicKey, part.by) : null;
-  if (!writer) return false;
-  try { verifyTeam(writer, 'part', partDigest(part), part.sig); } catch { return false; }
-  if (writer === owner) return true;
+  // The folder must match the signer: the owner's computers write outside member folders, a member only in their own.
+  const entry0 = list.members[part.by];
+  if (part.by === owner.fingerprint ? writer.includes('/') : !entry0 || !writer.startsWith(entry0.login + '/')) return false;
+  const signer = part.by === owner.fingerprint ? owner : teamPublic(entry0!.publicKey, part.by);
+  try { verifyTeam(signer, 'part', partDigest(part), part.sig); } catch { return false; }
+  if (signer === owner) return true;
   const entry = list.members[part.by];
   return levelOf(entry, part.project) === 'write' && typeof part.signedAt === 'number' && part.signedAt >= entry.since;
 }
