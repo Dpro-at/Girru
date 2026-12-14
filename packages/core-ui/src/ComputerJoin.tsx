@@ -23,6 +23,7 @@ export function computerAccountWords(code: string) {
     account_flow_not_ready: 'computer-join.accountFlowNotReady',
     account_twofactor_code_wrong: 'computer-join.accountTwofactorCodeWrong',
     account_password_short: 'girru-password.tooShort',
+    account_device_unconfirmed: 'girru-password.unconfirmed',
     account_password_wrong: 'girru-password.wrong',
     account_password_wait: 'girru-password.wait',
     account_password_locked: 'girru-password.locked',

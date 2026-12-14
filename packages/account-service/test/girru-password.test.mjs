@@ -56,3 +56,16 @@ test('the recovery key sets a new password and trusts the computer; the old pass
 
 test('odd values are refused',async()=>{const a=peer();await login(a,'906');const bad=vaultFor().payload;
   for(const p of [{...bad,kdf:{...kdf,n:1024}},{...bad,salt:'x'},{...bad,box:'short'},{...bad,verifier:'zz'},{...bad,confirmed:false},{...bad,extra:1}])assert.throws(()=>request(a,'vault.set',p),/input|unexpected|invalid/);});
+test('a computer added by Google alone cannot turn two-step on or off to make itself trusted',async()=>{const a=peer(),b=peer();await login(a,'907');request(a,'vault.set',vaultFor().payload);
+  const bv=(await login(b,'907')).view;
+  assert.throws(()=>request(b,'twofactor.setup'),/account_device_unconfirmed/);assert.throws(()=>request(b,'twofactor.enable',{code:'123456'}),/account_device_unconfirmed/);
+  assert.equal(proven(request(a,'account.view'),bv.deviceId),false);});
+test('starting fresh with Google keeps the Girru password; the new computer must pass it',async()=>{const a=peer(),fresh=peer();await login(a,'908');const v=vaultFor();request(a,'vault.set',v.payload);
+  const publicKey=publicKeyText(fresh.key.publicKey),{challenge}=service.googleChallenge({publicKey});
+  const payload={publicKey,idToken:JSON.stringify({nonce:challenge,subject:'908'}),label:'Fresh',osFamily:'macos',appVersion:'1',confirmFirstDevice:true,resetAccount:true,resetConfirmation:'START A NEW DEVICE GROUP'};
+  const r=await service.googleExchange({challenge,command:command(fresh,challenge,'google.exchange',payload),...payload});fresh.session=r.session;
+  assert.equal(r.view.deviceStatus,'approved');assert.equal(proven(r.view,r.view.deviceId),false,'not trusted until the password');
+  const s=request(fresh,'vault.status');assert.equal(s.set,true,'the password survived the reset');
+  assert.throws(()=>request(fresh,'vault.set',vaultFor().payload),/account_password_exists/);
+  assert.deepEqual(request(fresh,'vault.unlock',{proof:v.proof}),{box:v.payload.box});
+  assert.equal(proven(request(fresh,'account.view'),r.view.deviceId),true);});
