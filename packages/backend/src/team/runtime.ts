@@ -34,18 +34,19 @@ function setSetting(db: Database.Database, key: string, value: string): void {
 const pw = (p: unknown) => (typeof p === 'string' && p.length > 0 && p.length <= 1024 ? p : undefined);
 const id = (v: unknown) => { if (typeof v !== 'string' || !/^[A-Za-z0-9_-]{8,80}$/.test(v)) throw Error('team_input_invalid'); return v; };
 
-/** The owner's team key: from the vault when it is kept there, else opened with the Girru password (and kept). */
+/**
+ * The owner's team key for a change the owner makes (Let in, change access, remove): always opened with the Girru
+ * password, which the account service checks (and counts wrong tries). The copy kept in the vault is refreshed here and
+ * is used only by the background rounds (teamRound), never to skip the password.
+ */
 async function identity(actor: Actor, password?: string): Promise<TeamIdentity> {
-  const db = getDatabase().getDb();
-  const kept = setting(db, ROOT_SETTING);
-  if (kept) {
-    const d = await readTeamSecret(kept);
-    if (typeof d?.root === 'string' && typeof d.accountId === 'string') return teamIdentityFromRoot(Buffer.from(d.root, 'base64url'), d.accountId);
-  }
   if (!password) throw Error('team_password_needed');
+  const db = getDatabase().getDb();
   const { root, accountId } = await dproAccountRuntime().teamRoot(actor, { password });
   try {
+    const old = setting(db, ROOT_SETTING);
     setSetting(db, ROOT_SETTING, await storeTeamSecret('team:root', { root: root.toString('base64url'), accountId }));
+    if (old) await forgetTeamSecret(old).catch(() => undefined);
     return teamIdentityFromRoot(root, accountId);
   } finally { root.fill(0); }
 }
