@@ -224,5 +224,8 @@
   "board": "Board",
   "memory": "Memory",
   "checkForUpdates": "Check for Updates…",
-  "quitGirru": "Quit Girru"
+  "quitGirru": "Quit Girru",
+  "openTheCompanyWorkspace": "Open the company as its own workspace?",
+  "girruRestartsInTheCompany": "Girru restarts in a new workspace for this company. Your own work stays where it is; switch back with File › Choose Workspace…",
+  "openCompany": "Open company"
 }

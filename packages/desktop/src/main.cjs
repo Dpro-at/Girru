@@ -646,6 +646,25 @@ ipcMain.handle('dpro:app-update-install', async event => {
   return answer.response === 1 ? updater.install() : updater.view();
 });
 ipcMain.handle('dpro:app-update-page', event => { if (fromAppPage(event) && updater?.view().update) void shell.openExternal(updater.view().update.page); return null; });
+/**
+ * TEAM-ACCESS-01: the owner's company opens as its own workspace (Mohamed, 2026-12-14). The member's own workspace
+ * hands over the starter file (its server sign-in is sealed for the member's team key); a new, empty workspace is made
+ * beside the others, the file goes in it, and Girru restarts there. It shows in File › Choose Workspace… like any other.
+ */
+ipcMain.handle('dpro:team-company-open', async (event, seed) => {
+  if (!fromAppPage(event) || !seed || typeof seed !== 'object' || Array.isArray(seed) || seed.v !== 1 || seed.kind !== 'girru-team-company') return { ok: false };
+  const text = JSON.stringify(seed);
+  if (text.length > 32768) return { ok: false };
+  const answer = await dialog.showMessageBox(mainWindow, { type: 'question', message: desktopText('desktop.openTheCompanyWorkspace'), detail: desktopText('desktop.girruRestartsInTheCompany'),
+    buttons: [desktopText('desktop.openCompany'), desktopText('desktop.cancel')], defaultId: 0, cancelId: 1 });
+  if (answer.response !== 0) return { ok: false };
+  const allocated = require('./memory-native-control.cjs').allocateNativeControlWorkspace(settingsDir());
+  fs.writeFileSync(path.join(allocated.root, 'team-company.json'), text, { mode: 0o600, flag: 'wx' });
+  await stopLocal(); selectedData = allocated.root; nativeControlEnrollment = allocated.proof;
+  const file = path.join(settingsDir(), 'workspace.json');
+  fs.writeFileSync(file + '.tmp', JSON.stringify({ dir: selectedData, newWorkspace: true }), { mode: 0o600 }); fs.renameSync(file + '.tmp', file);
+  await applyMode(); return { ok: true };
+});
 /** SIGNIN-01: File › Choose Workspace… — a native choice of the workspaces Girru found (or another folder); no welcome page. */
 async function selectWorkspace(dir) {
   const payload = resolvePayload({ packaged: app.isPackaged, resourcesPath: process.resourcesPath });
