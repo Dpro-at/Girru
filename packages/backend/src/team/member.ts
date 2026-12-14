@@ -16,30 +16,34 @@ import type { OnlineFolder } from '../services/online/folder.js';
 import { collectBatch, markSent } from '../services/online/changes.js';
 import { bringProjectCopy, receiveTeamProject, sendTeamParts, TEAM_MAP, validProject, writerPath, type ProjectMap } from '../services/online/team-streams.js';
 import { acceptCopy, acceptPart, levelOf, readMemberPackage, signPart } from '../services/online/team-access.js';
-import { openFor, sealFor, teamPublic, type TeamIdentity } from './identity.js';
+import { openFor, sealFor, signTeam, teamPublic, verifyTeam, type TeamIdentity } from './identity.js';
 import { checkHandover, type Handover } from './join.js';
 import { memberCheck } from './manage.js';
 
 export const SEED_FILE = 'team-company.json';
-export interface CompanySeed { v: 1; kind: 'girru-team-company'; inviteId: string; ownerId: string | null; ownerFingerprint: string; accountId: string; memberFingerprint: string; sealed: string }
+export interface CompanySeed { v: 1; kind: 'girru-team-company'; inviteId: string; ownerId: string | null; ownerFingerprint: string; accountId: string; memberFingerprint: string; sealed: string; sig: string }
 
+const seedMessage = (s: Omit<CompanySeed, 'sig'>) => JSON.stringify([s.v, s.kind, s.inviteId, s.ownerId, s.ownerFingerprint, s.accountId, s.memberFingerprint, s.sealed]);
 const FP = /^[a-f0-9]{64}$/, ID = /^[A-Za-z0-9_-]{8,80}$/;
 /** The starter file for the company workspace (made by the member's own workspace, right after Let in). */
 export function makeSeed(me: TeamIdentity, accountId: string, inviteId: string, ownerId: string | null, h: Handover): CompanySeed {
   checkHandover(h);
   const clean: Handover = { v: 1, host: h.host, port: h.port, hostKey: h.hostKey, login: h.login, privateKey: h.privateKey, base: '/', owner: h.owner };
-  return { v: 1, kind: 'girru-team-company', inviteId, ownerId, ownerFingerprint: h.owner, accountId, memberFingerprint: me.fingerprint,
+  const body = { v: 1 as const, kind: 'girru-team-company' as const, inviteId, ownerId, ownerFingerprint: h.owner, accountId, memberFingerprint: me.fingerprint,
     sealed: sealFor(teamPublic(me.publicKey, me.fingerprint), Buffer.from(JSON.stringify(clean)), 'team-company/' + inviteId) };
+  // Sealing needs only the public key, so anyone could make one: the member's own signature says it came from their workspace.
+  return { ...body, sig: signTeam(me, 'company-seed', seedMessage(body)) };
 }
 export function checkSeed(raw: unknown): CompanySeed {
   const s = raw as CompanySeed;
   if (!s || s.v !== 1 || s.kind !== 'girru-team-company' || !ID.test(String(s.inviteId)) || !FP.test(String(s.ownerFingerprint)) || !FP.test(String(s.memberFingerprint))
-    || typeof s.accountId !== 'string' || !s.accountId || typeof s.sealed !== 'string' || s.sealed.length > 20000 || (s.ownerId !== null && typeof s.ownerId !== 'string')) throw Error('team_company_invalid');
+    || typeof s.sig !== 'string' || s.sig.length > 12000 || typeof s.accountId !== 'string' || !s.accountId || typeof s.sealed !== 'string' || s.sealed.length > 20000 || (s.ownerId !== null && typeof s.ownerId !== 'string')) throw Error('team_company_invalid');
   return s;
 }
 /** Only the same account (same team key) opens it; the sign-in must point at the owner the file names. */
 export function openSeed(me: TeamIdentity, accountId: string, seed: CompanySeed): Handover {
   if (seed.accountId !== accountId || seed.memberFingerprint !== me.fingerprint) throw Error('team_company_other_account');
+  try { verifyTeam(teamPublic(me.publicKey, me.fingerprint), 'company-seed', seedMessage(seed), seed.sig); } catch { throw Error('team_company_not_yours'); }
   const h = checkHandover(JSON.parse(openFor(me, seed.sealed, 'team-company/' + seed.inviteId).toString()) as Handover);
   if (h.owner !== seed.ownerFingerprint) throw Error('team_handover_not_from_owner');
   return h;

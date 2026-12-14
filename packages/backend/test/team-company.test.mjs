@@ -63,6 +63,9 @@ test('a member opens the company from the starter file, gets its projects, write
   const seed = W.checkSeed(JSON.parse(JSON.stringify(W.makeSeed(saraId, 'sara', inv.inviteId, o.ownerId, h))));
   assert.ok(!JSON.stringify(seed).includes(h.privateKey), 'the sign-in is sealed in the file');
   assert.throws(() => W.openSeed(I.teamIdentity(randomBytes(32), 'eve'), 'sara', seed), /team_company_other_account/);
+  // A file sealed for Sara's public key by someone else (pointing at their own server) is refused: it is not signed by her.
+  const forged = { ...seed, ownerFingerprint: 'f'.repeat(64), sealed: I.sealFor(I.teamPublic(saraId.publicKey, saraId.fingerprint), Buffer.from(JSON.stringify({ ...h, host: 'evil.example', owner: 'f'.repeat(64) })), 'team-company/' + inv.inviteId) };
+  assert.throws(() => W.openSeed(saraId, 'sara', forged), /team_company_not_yours/);
   const opened = W.openSeed(saraId, 'sara', seed);
   assert.equal(opened.login, h.login);
 
