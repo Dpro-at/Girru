@@ -4,6 +4,7 @@
  */
 
 import { getDatabase, getRepositories } from './index.js';
+import { DEFAULT_CLAUDE_MODEL } from '../llm/claude-models.js';
 
 export async function seedDatabase() {
   console.log('[Seed] Starting database seeding...');
@@ -26,7 +27,7 @@ export async function seedDatabase() {
         const session = repos.sessions.createSession({
           user_id: ownerUser.id,
           title: 'Welcome Chat',
-          model: 'claude-sonnet-4-5-20250929',
+          model: DEFAULT_CLAUDE_MODEL,
           system_prompt: 'You are a helpful AI assistant.'
         });
 

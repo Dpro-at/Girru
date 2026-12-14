@@ -28,6 +28,7 @@ import { isMaskedSecret } from './secret-mask.js';
 import { CredentialType } from './types.js';
 import { getSettingsManager } from '../settings/index.js';
 import { decrypt as decryptSettingsValue, isEncrypted as isSettingsEncrypted, settingsKeyPlace } from '../settings/encryption.js';
+import { CLAUDE_MODELS } from '../llm/claude-models.js';
 
 export type ProviderName = 'claude' | 'openai' | 'gemini';
 
@@ -222,7 +223,7 @@ export async function getMemoryExtractionClaudeConfig(): Promise<{ apiKey: strin
     if (!row?.value) return null;
     const settings = JSON.parse(row.value);
     let apiKey: string = settings?.claude?.apiKey || '';
-    const model: string = settings?.claude?.model || 'claude-haiku-4-5-20251001';
+    const model: string = settings?.claude?.model || CLAUDE_MODELS.haiku;
     if (!apiKey) return null;
     if (isSettingsEncrypted(apiKey)) apiKey = decryptSettingsValue(apiKey, settingsKeyPlace('claude'));
     return { apiKey, model };

@@ -11,6 +11,7 @@ import {repositories} from '../repositories/index.js';
 import {insertAgentConfigStep,newAgentId,roleAndDepartment} from '../repositories/agents-config.js';
 import {validateAgentName} from './agent-names.js';
 import {canonicalModelSelection,loadModelCatalogue} from './model-catalogue.js';
+import {DEFAULT_CLAUDE_MODEL} from '../llm/claude-models.js';
 import {PersonalityLibrary} from './personality-library.js';
 import {validateProfile} from './personality-library-profile.js';
 import {getCurrentPersonality} from './personality-store.js';
@@ -73,7 +74,7 @@ async function snapshot(actor:Actor,b:any){
  const capture=async(query:string,...params:(string|number)[])=>{const expected=await q.all(query,...params);privateData.guardQueries.push({query,params,expected});};
  if(b.kind==='agent'){
   if(b.draft.model!==undefined){const selected=canonicalModelSelection(b.draft.model,(await loadModelCatalogue()).models);if(selected.provider!==b.draft.provider)throw new ControlError('Model selection changed',409);}
-  if(b.action!=='create'){const row=await agentRow(actor,b.targetId);before=agentSafe(row);revision=row.version;after={...before,...b.draft};}else after={name:b.draft.name,description:b.draft.description??'',emoji:b.draft.emoji??'🤖',system_prompt:b.draft.system_prompt??'',model:b.draft.model??'claude-sonnet-4-5-20250929',provider:b.draft.provider??'claude',role:b.draft.role??'specialist',department:b.draft.department??null};
+  if(b.action!=='create'){const row=await agentRow(actor,b.targetId);before=agentSafe(row);revision=row.version;after={...before,...b.draft};}else after={name:b.draft.name,description:b.draft.description??'',emoji:b.draft.emoji??'🤖',system_prompt:b.draft.system_prompt??'',model:b.draft.model??DEFAULT_CLAUDE_MODEL,provider:b.draft.provider??'claude',role:b.draft.role??'specialist',department:b.draft.department??null};
  }else if(b.kind==='personality'){
   if(b.action==='assign'){await agentRow(actor,b.targetId);const current=await getCurrentPersonality(b.targetId);if(!current)throw new ControlError('Personality unavailable',404);const template=await personalities.read(b.draft.id);if(template.revision!==b.draft.revision)throw new ControlError('Personality revision changed',409);const assignmentAgent=await agentRow(actor,b.targetId);before={agent:agentSafe(assignmentAgent),assignment:await personalities.assignment(b.targetId),current};after={...b.draft,profile:template.profile};revision=current.version;impact=[{id:b.targetId,name:assignmentAgent.name,locked:current.locked,version:current.version}];}
   else if(b.action==='update'){const current=await personalities.read(b.targetId);before=current;revision=current.revision;const review=await personalities.preview(b.targetId,{revision,profile:b.draft.profile});privateData.confirmation=review.confirmation;impact=review.agents;after={id:b.targetId,revision:revision+1,profile:b.draft.profile};}

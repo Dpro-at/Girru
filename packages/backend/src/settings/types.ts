@@ -17,7 +17,7 @@ export interface AgentSettings {
   // Claude API
   claude?: {
     apiKey: string;
-    model: 'claude-opus-4-6' | 'claude-sonnet-4-5-20250929' | 'claude-haiku-4-5-20251001';
+    model: string; // IDs in llm/claude-models.ts; a saved value can be a retired ID
     maxTokens?: number;
   };
 

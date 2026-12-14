@@ -24,6 +24,7 @@ import { DEFAULT_SETTINGS } from '../settings/types.js';
 import type { AgentSettings } from '../settings/types.js';
 import { isMaskedSecret, maskSecret } from '../credentials/secret-mask.js';
 import { getGlobalProviderApiKey } from '../credentials/authority.js';
+import { DEFAULT_CLAUDE_MODEL, SUPPORTED_CLAUDE_MODELS } from '../llm/claude-models.js';
 
 export const TOTAL_STEPS = 6;
 
@@ -42,8 +43,6 @@ export const CHANNELS = ['web', 'whatsapp', 'telegram', 'discord'] as const;
 export const DEFAULT_OLLAMA_URL = DEFAULT_SETTINGS.local!.url; // F4: OLLAMA_URL, else http://127.0.0.1:11434
 export const DEFAULT_OLLAMA_MODEL = DEFAULT_SETTINGS.local!.model; // qwen3.5:9b
 
-const CLAUDE_MODELS = ['claude-opus-4-6', 'claude-sonnet-4-5-20250929', 'claude-haiku-4-5-20251001'] as const;
-const DEFAULT_CLAUDE_MODEL = 'claude-sonnet-4-5-20250929';
 const DEFAULT_OPENAI_MODEL = 'gpt-4';
 
 const MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,99}$/;
@@ -159,7 +158,7 @@ export function validateStep(step: unknown, data: unknown): ValidatedStep {
         provider === 'ollama' ? DEFAULT_OLLAMA_MODEL : provider === 'anthropic' ? DEFAULT_CLAUDE_MODEL : DEFAULT_OPENAI_MODEL;
       const model = aiModel === undefined || aiModel === '' ? defaultModel : aiModel;
       if (typeof model !== 'string' || !MODEL_PATTERN.test(model)) throw new WizardInputError('Invalid model name');
-      if (provider === 'anthropic' && !(CLAUDE_MODELS as readonly string[]).includes(model)) {
+      if (provider === 'anthropic' && !SUPPORTED_CLAUDE_MODELS.includes(model)) {
         throw new WizardInputError('Unsupported Claude model');
       }
 

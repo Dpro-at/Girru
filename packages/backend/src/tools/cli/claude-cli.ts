@@ -20,6 +20,7 @@ import * as path from 'node:path';
 import * as fs from 'node:fs/promises';
 import type { Tool, ToolResult, ToolExecutionContext } from '../types.js';
 import { getAgentApiKey, getEnvProviderApiKey } from '../../credentials/authority.js';
+import { DEFAULT_CLAUDE_MODEL } from '../../llm/claude-models.js';
 import { getCredentialManager } from '../../credentials/manager.js';
 import { resolveToolUser } from '../credentials/credentials-save.js';
 import {
@@ -115,7 +116,7 @@ export const claudeCliTool: Tool = {
       model: {
         type: 'string',
         description:
-          'Model to use (optional). Example: "claude-sonnet-4-5-20250929". ' +
+          `Model to use (optional). Example: "${DEFAULT_CLAUDE_MODEL}". ` +
           'Leave empty to use the CLI default.',
       },
       timeout: {

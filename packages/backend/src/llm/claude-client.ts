@@ -4,6 +4,8 @@
  * Handles communication with Anthropic Claude API
  */
 
+import { DEFAULT_CLAUDE_MODEL } from './claude-models.js';
+
 interface ClaudeMessage {
   role: 'user' | 'assistant';
   // string for text-only; array for multimodal (text + image blocks)
@@ -66,7 +68,7 @@ export class ClaudeClient {
   private model: string;
   private baseUrl = 'https://api.anthropic.com/v1';
 
-  constructor(apiKey: string, model: string = 'claude-sonnet-4-5-20250929') {
+  constructor(apiKey: string, model: string = DEFAULT_CLAUDE_MODEL) {
     this.apiKey = apiKey;
     this.model = model;
   }

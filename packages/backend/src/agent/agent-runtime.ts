@@ -29,6 +29,7 @@ import { SmartPromptBuilder } from './smart-prompt-builder.js';
 import { RequestAnalyzer } from './request-analyzer.js';
 import { SkillsSelector } from './skills-selector.js';
 import { createToolsRegistry, ToolsRegistry } from '../tools/index.js';
+import { DEFAULT_CLAUDE_MODEL } from '../llm/claude-models.js';
 
 export interface AgentResponse {
   content: string;
@@ -292,7 +293,7 @@ export class AgentRuntime {
 
     // Complex requests: powerful model
     if (complexity === 'complex') {
-      return 'claude-sonnet-4-5-20250929'; // or GPT-4
+      return DEFAULT_CLAUDE_MODEL; // or GPT-4
     }
 
     // Medium: balanced

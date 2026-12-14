@@ -142,6 +142,7 @@ test('input is validated per step', async () => {
     { step: 'provider', data: { aiProvider: 'ollama', ollamaUrl: 'http://127.0.0.1:11434/' + '../'.repeat(1000) } },
     { step: 'provider', data: { aiProvider: 'ollama', apiKey: 'sk-should-not-be-here' } },
     { step: 'provider', data: { aiProvider: 'anthropic', aiModel: 'claude-x' } },
+    { step: 'provider', data: { aiProvider: 'anthropic', aiModel: 'claude-sonnet-4-5-20250929' } }, // retired 30 Nov 2026
     { step: 'provider', data: { aiProvider: 'openai', apiKey: 'has space in it' } },
     { step: 'channels', data: { selectedChannels: ['web', 'sms'] } },
     { step: 'channels', data: { selectedChannels: 'web' } },
@@ -166,7 +167,7 @@ test('provider step: API key stored encrypted, returned masked, never logged', a
   assert.ok(!res.body.includes(KEY));
   const data = res.json().state.data;
   assert.equal(data.aiProvider, 'anthropic');
-  assert.equal(data.aiModel, 'claude-sonnet-4-5-20250929');
+  assert.equal(data.aiModel, 'claude-sonnet-5-5');
   assert.equal(data.apiKeySet, true);
   assert.equal(data.apiKeyMasked, '••••' + KEY.slice(-4));
   assert.equal(data.ollamaUrl, undefined);

@@ -12,6 +12,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
 import { getEnvProviderApiKey } from '../../credentials/authority.js';
+import { DEFAULT_CLAUDE_MODEL } from '../../llm/claude-models.js';
 import { sendInternalError } from '../error-handler.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -95,7 +96,7 @@ Generate the 3D world JSON description:`,
         system: systemPrompt,
         maxOutputTokens: 4096,
         temperature: 0.7,
-        paid: apiKey ? { provider: 'claude', model: agent.model || 'claude-sonnet-4-5-20250929', apiKey } : null,
+        paid: apiKey ? { provider: 'claude', model: agent.model || DEFAULT_CLAUDE_MODEL, apiKey } : null,
       });
       if (!result.ok) {
         return reply.status(503).send({
