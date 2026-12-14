@@ -19,7 +19,7 @@ const wire = { models: [
   { id: 'qwen3:8b', name: '🏠 qwen3:8b', provider: 'local', size: '5GB', think: true },
   { id: 'llama3.2:3b', name: '🏠 llama3.2:3b', provider: 'local', size: '2GB' },
   { id: 'lmstudio:qwen/qwen3-8b', name: 'qwen/qwen3-8b', provider: 'lmstudio', size: '', think: 'yes' },
-  { id: 'claude-sonnet-4-5-20250929', name: '🧠 Claude Sonnet 4.5', provider: 'claude', size: 'API', think: true },
+  { id: 'claude-sonnet-5-5', name: '🧠 Claude Sonnet 5.5', provider: 'claude', size: 'API', think: true },
 ] };
 
 test('the contract keeps Gemini Pro / Flash with their notes and only a real think flag', () => {
@@ -28,14 +28,14 @@ test('the contract keeps Gemini Pro / Flash with their notes and only a real thi
   const gemini = models.find(m => m.id === 'subscription:gemini');
   assert.deepEqual(gemini.variants, [{ id: 'gemini-3.1-pro', label: 'Gemini Pro', note: 'Long documents and research' }, { id: 'gemini-3.8-flash', label: 'Gemini Flash', note: 'Quick' }]);
   assert.equal(gemini.think, undefined);
-  assert.deepEqual(models.filter(m => m.think).map(m => m.id), ['subscription:claude', 'subscription:codex', 'qwen3:8b', 'claude-sonnet-4-5-20250929']);
+  assert.deepEqual(models.filter(m => m.think).map(m => m.id), ['subscription:claude', 'subscription:codex', 'qwen3:8b', 'claude-sonnet-5-5']);
   assert.equal(answersLabel('subscription:gemini/gemini-3.1-pro', models, 'normal'), 'Antigravity · Gemini Pro');
   assert.equal(answersLabel('subscription:gemini/gemini-3.8-flash', models, 'normal'), 'Antigravity · Gemini Flash');
 });
 
 test('canThink: Claude, Claude Code, Codex and thinking local models; never Gemini, LM Studio or a plain local model', () => {
   const { models } = agentCardResponse('/api/models', 200, wire);
-  for (const m of ['auto', '', 'subscription:claude', 'subscription:claude/opus', 'subscription:codex/gpt-5.5', 'qwen3:8b', 'claude-sonnet-4-5-20250929']) assert.equal(canThink(m, models), true, m);
+  for (const m of ['auto', '', 'subscription:claude', 'subscription:claude/opus', 'subscription:codex/gpt-5.5', 'qwen3:8b', 'claude-sonnet-5-5']) assert.equal(canThink(m, models), true, m);
   for (const m of [`subscription:codex:${'a'.repeat(32)}`, 'subscription:gemini', 'subscription:gemini/gemini-3.1-pro', 'llama3.2:3b', 'lmstudio:qwen/qwen3-8b', 'gone:1b']) assert.equal(canThink(m, models), false, m);
   // The muted word is left out for a model that cannot think; the saved value is unchanged.
   assert.equal(answersLabel('llama3.2:3b', models, 'deep'), 'llama3.2:3b');
