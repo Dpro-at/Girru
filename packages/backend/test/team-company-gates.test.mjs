@@ -47,7 +47,7 @@ test('agents: read only for anyone but the owner’s own chat; invite and cancel
   assert.equal(sub.error, 'not_owner');
   const { APPROVAL_REQUIRED_TOOLS } = await import('../src/tools/approvals.ts');
   const { AUTO_HARD_TOOLS } = await import('../src/tools/registry.ts');
-  for (const t of ['company_invite', 'company_invite_cancel']) { assert.ok(APPROVAL_REQUIRED_TOOLS[t], t); assert.ok(AUTO_HARD_TOOLS.has(t), t); }
+  for (const t of ['company_invite', 'company_invite_cancel']) { assert.equal(APPROVAL_REQUIRED_TOOLS[t], 'other', `${t}: no permission mode may lift it`); assert.ok(AUTO_HARD_TOOLS.has(t), t); }
   assert.ok(!APPROVAL_REQUIRED_TOOLS.company_people);
   const src = readFileSync(new URL('../src/tools/company.ts', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /\.link\b/, 'the invite link (a secret) is never put in the tool result');

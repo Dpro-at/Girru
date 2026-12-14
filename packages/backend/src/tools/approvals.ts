@@ -46,7 +46,7 @@ export type ApprovalStatus = 'pending' | 'approved' | 'denied' | 'executed' | 'f
 
 /** Built-in and known tools that always need approval. */
 export const APPROVAL_REQUIRED_TOOLS: Readonly<Record<string, ApprovalCategory>> = {
-  company_invite:'settings', company_invite_cancel:'settings', // TEAM-ACCESS-01: a link into the owner's company only with the owner's Allow
+  company_invite:'other', company_invite_cancel:'other', // TEAM-ACCESS-01: a link into the owner's company only with the owner's Allow; 'other' so no permission mode lifts it
   girru_update_install:'other', // APP-UPDATE-CHAT-01: Girru updates itself only with the owner's Allow; 'other' so no permission mode lifts it
   chat_add_folder:'other', // CHAT-FOLDER-ASK-01: a folder joins the project only with the owner's Allow; no rule lifts it
   run_command_owner:'other', // CP15: a risky command waits for the owner's Run
