@@ -168,6 +168,7 @@ export function FirstRunSetup({ client, initialStep, workspaceType: initialType,
   // DEVICES-PROJECT-01 (CP1–CP2): “Sign in” on the welcome joins an account that may already have computers.
   const [chosen, setEntry] = useState(readSetupEntry);
   const [alone, setAlone] = useState(false);
+  const [viaPassword, setViaPassword] = useState(false);
   const account = useAccountStatus(client);
   const entry = alone ? null : chosen ?? setupRoad(account);
   const [joined, setJoined] = useState<{ from: string; comes: string; name: string } | null>(null);
@@ -213,7 +214,8 @@ export function FirstRunSetup({ client, initialStep, workspaceType: initialType,
   return <div className="shell app-shell first-run-shell" data-theme={appearance.theme} lang={i18n.lang} dir={i18n.dir} {...terminal.shell}><main className="first-run-setup" aria-label={t('setup.windowLabel')}>
     {!named ? <NameThisComputer client={client} onDone={() => setNamed(true)}/>
     : entry === 'recover' ? <UnlockSheet client={client} onClose={() => { writeSetupEntry(null); setEntry(null); setAlone(true); }}/>
-    : entry === 'signin' ? <JoinStart client={client} onFresh={() => { writeSetupEntry(null); setEntry(null); setAlone(true); }} onSame={(from, comes, name) => { writeSetupEntry('same'); setJoined({ from, comes, name }); setEntry('same'); }}/>
+    : entry === 'signin' && viaPassword ? <UnlockSheet client={client} onClose={() => setViaPassword(false)}/>
+    : entry === 'signin' ? <JoinStart client={client} onPassword={() => setViaPassword(true)} onFresh={() => { writeSetupEntry(null); setEntry(null); setAlone(true); }} onSame={(from, comes, name) => { writeSetupEntry('same'); setJoined({ from, comes, name }); setEntry('same'); }}/>
     : entry === 'same' ? <>
       {stepNotice && <p className="setup-note" role="alert">{stepNotice}</p>}
       {step === 'discovery' ? <section className="setup-note join-scan" role="status" aria-live="polite">

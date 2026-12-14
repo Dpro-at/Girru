@@ -153,6 +153,11 @@ async function saveDestinations(list: Destination[]): Promise<void> {
   const { q } = await import('../repositories/sql-steps.js');
   await q.run(APP_SETTINGS_SQL);
   await q.run('INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at', DEST_KEY, JSON.stringify(list), Date.now());
+  void import('./account-places.js').then((m) => m.placesChanged()).catch(() => undefined);
+}
+/** NEWPC-PLACES-01: the places with their non-secret settings only, for the sealed list in the owner's account. */
+export async function placesForAccount(): Promise<Array<Pick<Destination, 'id' | 'type' | 'label' | 'config'>>> {
+  return (await loadDestinations()).map((d) => ({ id: d.id, type: d.type, label: d.label, config: { ...d.config } }));
 }
 
 // --- per-place status (state file) -------------------------------------------
@@ -828,6 +833,17 @@ function buildInput(type: DestinationType, o: Record<string, unknown>): Built {
     case 'gdrive': return cleanConnectionInput(o);
     case 'onedrive': return cleanConnectionInput(o);
     default: throw new BackupError(400, 'invalid_type', 'Unknown place');
+  }
+}
+/** NEWPC-PLACES-01: where a place is, in words (no sign-ins): a server address, a folder, a bucket, a cloud name. */
+export function describePlace(d: Pick<Destination, 'type' | 'label' | 'config'>): string {
+  const c = d.config;
+  switch (d.type) {
+    case 'sftp': return `${c.username ?? ''}@${c.host ?? ''}${c.port && c.port !== '22' ? ':' + c.port : ''}`;
+    case 'folder': return c.folder ?? '';
+    case 'webdav': return c.url ?? '';
+    case 's3': return `${c.bucket ?? ''}`;
+    default: return DEFAULT_LABEL[d.type] ?? d.type;
   }
 }
 /** The same key the input builders compute, from a stored place, to catch duplicates. */

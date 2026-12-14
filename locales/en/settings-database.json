@@ -136,5 +136,21 @@
   "unlockWithPassword": "Choose your server and type your Girru password. Your work opens here.",
   "useOlderRecoveryKey": "Use a recovery key from before…",
   "usePasswordInstead": "Use my Girru password",
-  "yourWorkIsAlreadyOnline2": "Your work is already online? Open it here…"
+  "yourWorkIsAlreadyOnline2": "Your work is already online? Open it here…",
+  "openYourWork": "Open your work",
+  "typeGirruPasswordPlaces": "Type your Girru password. Girru then shows where your work is kept.",
+  "placesCouldNotOpen": "Your places could not be opened. Check your Girru password.",
+  "yourWorkIsOn": "Your work is kept here. Sign in to it once on this computer.",
+  "noPlacesInAccount": "No places are saved in your account yet. Add your server.",
+  "yourWorkOnlineHere": "Your work online is here",
+  "backupsOnlyHere": "Backups only. Add it later in Settings › Backups.",
+  "serverPassword": "Password for {label}",
+  "useServerKey": "Use a key instead",
+  "useServerPassword": "Use the password instead",
+  "serverKey": "Server key",
+  "keyPassphrase": "Key passphrase (if it has one)",
+  "serverSignInStaysHere": "This sign-in stays on this computer. Girru never sends it anywhere.",
+  "placeSignInFailed": "Girru could not sign in to this place. Check the password.",
+  "working": "Working…",
+  "continue": "Continue"
 }

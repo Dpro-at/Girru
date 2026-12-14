@@ -40,6 +40,9 @@ import { listSshHostsWithKey } from '../../discovery/service.js';
 const POSTGRES = { available: false, reason: 'On PostgreSQL, back up the database with pg_dump outside the app' };
 
 export async function backupRoutes(fastify: FastifyInstance) {
+  /* NEWPC-PLACES-01: the place list this computer opened with the Girru password (no sign-ins in it), kept 15 minutes for the place sign-in. */
+  let openedPlaces: { at: number; list: import('../../services/account-places.js').AccountPlaces } | null = null;
+  const placesMoved = () => { void import('../../services/account-places.js').then(m => m.placesChanged()).catch(() => undefined); };
   const fail = (reply: FastifyReply, err: unknown, what: string) => err instanceof BackupError
     ? reply.code(err.status).send({ error: err.message, code: err.code })
     : handleError(reply, err, 'internal', `[Backups] ${what} failed`);
@@ -122,9 +125,9 @@ export async function backupRoutes(fastify: FastifyInstance) {
       // With the Girru password the key comes from it (every computer of the owner opens it with the same password); without, a random key and its own recovery key, as before.
       if (request.body?.password !== undefined) {
         if (!isLoopbackPeer(request.raw.socket?.remoteAddress)) return reply.code(403).send({ error: 'Open this on the computer itself.', code: 'online_this_computer_only' });
-        return await (await online()).turnOn(placeId, await workKey(request, request.body.password), 'password');
+        const on = await (await online()).turnOn(placeId, await workKey(request, request.body.password), 'password'); placesMoved(); return on;
       }
-      return await (await online()).turnOn(placeId);
+      const on = await (await online()).turnOn(placeId); placesMoved(); return on;
     } catch (err) { return onlineFail(reply, err, 'Keep online'); }
   });
   fastify.post('/api/backups/online/send', async (request, reply) => {
@@ -162,11 +165,48 @@ export async function backupRoutes(fastify: FastifyInstance) {
       return { undoId: r.undoId, restarting: requestRestart() };
     } catch (err) { return onlineFail(reply, err, 'Unlock'); }
   });
+  /* NEWPC-PLACES-01: a new computer opens the owner's sealed place list with the Girru password, signs in to one
+     place (the sign-in stays in this computer's vault) and then opens the work with the same password (online/unlock). */
+  fastify.post<{ Body: { password?: unknown } | undefined }>('/api/backups/account-places/open', async (request, reply) => {
+    try {
+      const userId = getUserIdFromRequest(request); if (!sqliteOnly(reply)) return;
+      if (!isLoopbackPeer(request.raw.socket?.remoteAddress)) return reply.code(403).send({ error: 'Open this on the computer itself.', code: 'online_this_computer_only' });
+      void reply.header('Cache-Control', 'no-store');
+      void userId;
+      const { actorOf } = await import('../../auth/auth-gate.js'); const actor = actorOf(request);
+      if (!actor) throw new Error('account_sign_in_required');
+      const { dproAccountRuntime } = await import('../../accounts/runtime.js');
+      const list = await dproAccountRuntime().accountPlaces(actor, { password: request.body?.password });
+      openedPlaces = list ? { at: Date.now(), list } : null;
+      const { describePlace, ONLINE_TYPES } = await import('../../services/backup-destinations.js');
+      return { places: (list?.places ?? []).map(p => ({ id: p.id, type: p.type, label: p.label, where: describePlace(p as never), online: p.id === list?.online, canOpen: (ONLINE_TYPES as readonly string[]).includes(p.type), signIn: p.type === 'sftp' ? 'server' : 'none' })) };
+    } catch (err) { return onlineFail(reply, err, 'Your places'); }
+  });
+  fastify.post<{ Body: { placeId?: unknown; password?: unknown; privateKey?: unknown; passphrase?: unknown } | undefined }>('/api/backups/account-places/adopt', async (request, reply) => {
+    try {
+      const userId = getUserIdFromRequest(request); if (!sqliteOnly(reply)) return;
+      if (!isLoopbackPeer(request.raw.socket?.remoteAddress)) return reply.code(403).send({ error: 'Open this on the computer itself.', code: 'online_this_computer_only' });
+      const b = request.body ?? {};
+      const place = openedPlaces && Date.now() - openedPlaces.at < 15 * 60_000 ? openedPlaces.list.places.find(p => p.id === b.placeId) : undefined;
+      if (!place) return reply.code(404).send({ error: 'Type your Girru password again', code: 'places_not_open' });
+      const secret: Record<string, string> = {};
+      const text = (v: unknown, n: number) => typeof v === 'string' && v.length > 0 && v.length <= n ? v : '';
+      if (place.type === 'sftp') {
+        const password = text(b.password, 1024), privateKey = text(b.privateKey, 1 << 14), passphrase = text(b.passphrase, 1024);
+        if (!password && !privateKey) return reply.code(400).send({ error: 'Give the server password or its key', code: 'no_secret' });
+        if (password) secret.password = password; if (privateKey) secret.privateKey = privateKey; if (passphrase) secret.passphrase = passphrase;
+      }
+      const { adoptOnlinePlace, checkOnlinePlace, removeDestination } = await import('../../services/backup-destinations.js');
+      const id = await adoptOnlinePlace(userId, place as never, secret);
+      try { await checkOnlinePlace(id); } catch (e) { await removeDestination(id).catch(() => undefined); throw e; }
+      return { placeId: id };
+    } catch (err) { return onlineFail(reply, err, 'Sign in to the place'); }
+  });
   fastify.get('/api/backups/online/recovery-key', async (request, reply) => {
     try { getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; if (!isLoopbackPeer(request.raw.socket?.remoteAddress)) return reply.code(403).send({ error: 'Open this on the computer itself.', code: 'online_this_computer_only' }); void reply.header('Cache-Control', 'no-store'); const { onlineRecoveryKey } = await import('../../services/online/runtime.js'); return { key: await onlineRecoveryKey() }; } catch (err) { return onlineFail(reply, err, 'Recovery key'); }
   });
   fastify.delete('/api/backups/online', async (request, reply) => {
-    try { getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; return await (await online()).turnOff(); } catch (err) { return onlineFail(reply, err, 'Stop online'); }
+    try { getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; const off = await (await online()).turnOff(); placesMoved(); return off; } catch (err) { return onlineFail(reply, err, 'Stop online'); }
   });
 
   // Off-site destinations (BACKUP-02): the places encrypted backups are copied to.

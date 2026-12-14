@@ -67,7 +67,7 @@ export function SetupRoad({at}: {at: 1 | 2 | 3 | 4}) {
   return <ol className="setup-steps computer-join-steps" aria-label={tr('computer-start.setupStepsStepOf', { at: String(at), length: String(ROAD.length) })}>{ROAD.map((s, i) => <li key={s} aria-current={i + 1 === at ? 'step' : undefined} data-done={i + 1 < at || undefined}>{tr(s)}</li>)}</ol>;
 }
 
-export function JoinStart({client, onFresh, onSame}: {client: SessionClient; onFresh: () => void; onSame: (from: string, comes: string, name: string) => void}) {
+export function JoinStart({client, onFresh, onSame, onPassword}: {client: SessionClient; onFresh: () => void; onSame: (from: string, comes: string, name: string) => void; onPassword?: () => void}) {
   const status = useAccountStatus(client);
   const [choice, setChoice] = useState<'same' | 'fresh'>('same');
   const [source, setSource] = useState('');
@@ -133,7 +133,15 @@ export function JoinStart({client, onFresh, onSame}: {client: SessionClient; onF
   </>;
   if (!others.length || status.workspaces?.length) return <p role="status" className="setup-note">{tr('computer-start.opening')}</p>;
   /* With the Same as / Start fresh page off, the work simply comes from the other computer through "Your work online" (JoinBring). */
+  /* NEWPC-PLACES-01 (Mohamed, 2026-12-14): with a Girru password the work comes from the owner's own place by itself;
+     allowing it on another computer stays as the second way. */
   if (!SETUP_SAME_AS) return <section className="setup-note join-scan" role="status" aria-live="polite">
+    {onPassword && status.password?.set === true && <>
+      <p><b>{tr('computer-start.openWithPasswordTitle')}</b></p>
+      <p>{tr('computer-start.openWithPasswordBody')}</p>
+      <div className="setup-actions"><button type="button" className="primary" onClick={onPassword}><UiIcon name="key" size={15}/>{tr('computer-start.openWithPassword')}</button></div>
+      <p className="sign-in-or" aria-hidden="true"><span>{tr('computer-start.orAllowOnOther')}</span></p>
+    </>}
     <p><b>{tr('computer-start.allowItOnYourOther')}</b></p>
     {status.pairing?.thisComputerNumber ? <><p>{trn('computer-start.pickThisNumberOnOr', { value: String(from?.label ?? 'your other computer') })}</p><JoinNumber n={status.pairing.thisComputerNumber}/>{status.pairing.thisComputerCheck ? <p className="fine-print">{trn('computer-start.checkThisCodeIsTheSame', { code: <code className="computer-check-code">{status.pairing.thisComputerCheck.replace(/(.{4})(?=.)/g, '$1 ')}</code> })}</p> : null}</> : null}
     <p>{trn('computer-start.keepGirruOpenOnOnce', { value: String(from?.label ?? 'your other computer') })}</p>

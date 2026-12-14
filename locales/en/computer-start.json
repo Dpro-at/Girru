@@ -83,5 +83,9 @@
   "pillWaiting": "waiting",
   "pillArriving": "{arrived} of {total} · arriving…",
   "pillArrived": "{arrived} arrived",
-  "yourNewComputer": "Your new computer"
+  "yourNewComputer": "Your new computer",
+  "openWithPasswordTitle": "Bring your work here",
+  "openWithPasswordBody": "Your Girru password opens your work from the place you keep it. No other computer has to be on.",
+  "openWithPassword": "Open with your Girru password",
+  "orAllowOnOther": "or"
 }

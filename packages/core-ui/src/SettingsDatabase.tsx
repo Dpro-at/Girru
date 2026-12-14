@@ -162,6 +162,7 @@ export function UnlockSheet({client,onClose}:{client:SessionClient;onClose:()=>v
   catch{setError(tr('settings-database.yourWorkCouldNotBe2'));}
   finally{setBusy(false);}};
  if(adding)return <AddPlaceSheet client={client} start="sftp" onClose={()=>setAdding(false)} onSaved={(_l,id)=>{setAdding(false);void loadPlaces(id);}}/>;
+ if(!done&&withPassword&&places!==null&&places.length===0)return <AccountPlacesSheet client={client} onClose={onClose} onAdd={()=>setAdding(true)}/>;
  if(done)return <Sheet title={tr('settings-database.everythingIsHere')} onClose={()=>{}}>
   <p>{tr('settings-database.yourChatsAgentsProjectsAnd')}</p>
   <p className="fine-print">{done.restarting?tr('settings-database.localAiModelsAndFolder'):tr('settings-database.startGirruAgainToFinish')}</p>
@@ -178,6 +179,56 @@ export function UnlockSheet({client,onClose}:{client:SessionClient;onClose:()=>v
   <div className="db-key-acts"><button type="button" onClick={()=>file.current?.click()}><UiIcon name="folder" size={14}/>{tr('settings-database.openTheSavedKeyFile')}</button>
    <input ref={file} type="file" accept=".txt,text/plain" hidden onChange={e=>{void readFile(e.target.files?.[0]);e.target.value='';}}/></div></>}
   <p className="fine-print">{tr('settings-database.thisComputerIsBackedUp')}</p>
+  {error&&<p className="backups-alert" role="alert">{error}</p>}
+ </Sheet>;
+}
+
+type AccountPlace={id:string;type:string;label:string;where:string;online:boolean;canOpen:boolean;signIn:'server'|'none'};
+/**
+ * NEWPC-PLACES-01 (Mohamed, 2026-12-14): a new computer knows where the work is. The Girru password opens the
+ * place list kept (sealed) in the account; the owner signs in to the server once and the work comes from it.
+ * No other computer has to be on. The server sign-in stays in this computer's vault.
+ */
+function AccountPlacesSheet({client,onClose,onAdd}:{client:SessionClient;onClose:()=>void;onAdd:()=>void}){
+ const [password,setPassword]=useState(''),[list,setList]=useState<AccountPlace[]|null>(null),[pick,setPick]=useState('');
+ const [serverPassword,setServerPassword]=useState(''),[useKey,setUseKey]=useState(false),[privateKey,setPrivateKey]=useState(''),[passphrase,setPassphrase]=useState('');
+ const [busy,setBusy]=useState(false),[error,setError]=useState(''),[done,setDone]=useState<null|{restarting:boolean}>(null);
+ const place=list?.find(p=>p.id===pick);
+ const openList=async()=>{if(!password||busy)return;setBusy(true);setError('');
+  try{const r=await client.request({method:'POST',path:'/api/backups/account-places/open',body:{password}});
+   if(r.status!==200){setError(err(r,tr('settings-database.placesCouldNotOpen')));return;}
+   const got=((r.body as {places:AccountPlace[]}).places??[]).sort((a,b)=>Number(b.online)-Number(a.online));setList(got);setPick(got.find(p=>p.canOpen)?.id??'');}
+  catch{setError(tr('settings-database.placesCouldNotOpen'));}finally{setBusy(false);}};
+ const signedIn=!place||place.signIn==='none'||(useKey?!!privateKey.trim():!!serverPassword);
+ const bring=async()=>{if(!place||!signedIn||busy)return;setBusy(true);setError('');
+  try{const a=await client.request({method:'POST',path:'/api/backups/account-places/adopt',body:place.signIn==='none'?{placeId:place.id}:useKey?{placeId:place.id,privateKey,...(passphrase?{passphrase}:{})}:{placeId:place.id,password:serverPassword}});
+   if(a.status!==200){setError(err(a,tr('settings-database.placeSignInFailed')));return;}
+   const u=await client.request({method:'POST',path:'/api/backups/online/unlock',body:{placeId:(a.body as {placeId:string}).placeId,password}});
+   if(u.status!==200){setError(err(u,tr('settings-database.errYourWorkCouldNotBeOpened')));return;}
+   setServerPassword('');setPrivateKey('');setPassphrase('');setDone({restarting:(u.body as {restarting:boolean}).restarting});}
+  catch{setError(tr('settings-database.yourWorkCouldNotBe2'));}finally{setBusy(false);}};
+ if(done)return <Sheet title={tr('settings-database.everythingIsHere')} onClose={()=>{}}>
+  <p>{tr('settings-database.yourChatsAgentsProjectsAnd')}</p>
+  <p className="fine-print">{done.restarting?tr('settings-database.localAiModelsAndFolder'):tr('settings-database.startGirruAgainToFinish')}</p>
+ </Sheet>;
+ if(list===null)return <Sheet title={tr('settings-database.openYourWork')} onClose={onClose} actions={<><button type="button" onClick={onClose}>{tr('settings-database.cancel')}</button><button type="button" className="primary" disabled={busy||!password} onClick={()=>void openList()}>{busy?tr('settings-database.working'):tr('settings-database.continue')}</button></>}>
+  <p>{tr('settings-database.typeGirruPasswordPlaces')}</p>
+  <PasswordField value={password} onChange={setPassword} onEnter={()=>void openList()}/>
+  {error&&<p className="backups-alert" role="alert">{error}</p>}
+ </Sheet>;
+ return <Sheet title={tr('settings-database.openYourWork')} onClose={onClose} actions={<><button type="button" onClick={onClose}>{tr('settings-database.cancel')}</button><button type="button" className="primary" disabled={busy||!place?.canOpen||!signedIn} onClick={()=>void bring()}>{busy?tr('settings-database.working'):tr('settings-database.openYourWork')}</button></>}>
+  <p>{list.length?tr('settings-database.yourWorkIsOn'):tr('settings-database.noPlacesInAccount')}</p>
+  <div className="db-places" role="radiogroup" aria-label={tr('settings-database.yourServer')}>
+   {list.map(p=><label key={p.id} className="db-place" aria-disabled={!p.canOpen||undefined}><input type="radio" name="account-place" disabled={!p.canOpen} checked={pick===p.id} onChange={()=>setPick(p.id)}/><UiIcon name={p.type==='sftp'?'server':p.type==='folder'?'folder':'cloud'} size={15}/><span><strong>{p.label}</strong><small dir="ltr">{p.where}</small>{p.online&&<small>{tr('settings-database.yourWorkOnlineHere')}</small>}{!p.canOpen&&<small>{tr('settings-database.backupsOnlyHere')}</small>}</span></label>)}
+   <button type="button" className="db-place db-place-add" onClick={onAdd}><UiIcon name="plus" size={15}/><span><strong>{tr('settings-database.addAServer')}</strong><small>{tr('settings-database.fromYourSshConfigOr')}</small></span></button>
+  </div>
+  {place?.signIn==='server'&&(useKey?<>
+   <label className="db-key-field"><span>{tr('settings-database.serverKey')}</span><textarea dir="ltr" rows={4} spellCheck={false} autoComplete="off" value={privateKey} onChange={e=>setPrivateKey(e.target.value)}/></label>
+   <label className="db-key-field"><span>{tr('settings-database.keyPassphrase')}</span><input type="password" autoComplete="off" value={passphrase} onChange={e=>setPassphrase(e.target.value)}/></label>
+   <button type="button" className="link-button" onClick={()=>setUseKey(false)}>{tr('settings-database.useServerPassword')}</button></>:<>
+   <label className="db-key-field"><span>{tr('settings-database.serverPassword', {label: place.label})}</span><input type="password" autoComplete="off" spellCheck={false} value={serverPassword} onChange={e=>setServerPassword(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')void bring();}}/></label>
+   <button type="button" className="link-button" onClick={()=>setUseKey(true)}>{tr('settings-database.useServerKey')}</button></>)}
+  <p className="fine-print"><UiIcon name="lock" size={12}/> {tr('settings-database.serverSignInStaysHere')}</p>
   {error&&<p className="backups-alert" role="alert">{error}</p>}
  </Sheet>;
 }

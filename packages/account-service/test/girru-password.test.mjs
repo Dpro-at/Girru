@@ -91,3 +91,17 @@ test('changing the password needs the old one; the same box stays openable by th
   assert.throws(()=>request(a,'vault.recover',{recoveryProof:v.recoveryProof,...again}),/account_password_wrong/,'the old recovery key stops working');
   assert.deepEqual(request(a,'vault.recover',{recoveryProof:rp,...again}),{set:true});
   assert.throws(()=>request(a,'vault.change',{proof:np,...next,extra:1}),/account_input_invalid|exact/);});
+
+test('NEWPC-PLACES-01: the place list is kept sealed; only a trusted computer (or one that proved the password) reads or writes it',async()=>{const a=peer(),b=peer();await login(a,'910');
+  assert.throws(()=>request(a,'places.set',{box:box()}),/account_password_not_set/,'no list before a Girru password');
+  const v=vaultFor();request(a,'vault.set',v.payload);
+  assert.deepEqual(request(a,'places.get'),{box:null,changedAt:null});
+  const sealed=randomBytes(300).toString('base64url');assert.deepEqual(request(a,'places.set',{box:sealed}),{saved:true});
+  assert.throws(()=>request(a,'places.set',{box:'not base64 !'}),/account_input_invalid/);
+  assert.throws(()=>request(a,'places.set',{box:sealed,extra:1}),/account_/);
+  await login(b,'910');
+  assert.throws(()=>request(b,'places.get'),/account_device_unconfirmed/,'Google alone cannot read the list');
+  assert.throws(()=>request(b,'places.set',{box:box()}),/account_device_unconfirmed/,'Google alone cannot replace the list');
+  request(b,'vault.unlock',{proof:v.proof});
+  assert.equal(request(b,'places.get').box,sealed,'after the password the new computer gets the sealed list');
+  assert.ok(!JSON.stringify(store.one("SELECT places FROM accounts WHERE subject='910'")).includes('host'),'the service keeps only the sealed box');});

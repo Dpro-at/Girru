@@ -43,3 +43,9 @@ export function newRecoveryFor(accountKey:Buffer,accountId:string){const recover
 
 /** KEEP-ONLINE (Mohamed, 2026-12-14): the key that locks the work kept on the owner's own server comes from the account key, so the Girru password (or its recovery key) opens it on any of the owner's computers; there is no second key to keep. */
 export function workKeyFrom(accountKey:Buffer,accountId:string):Buffer{if(accountKey.length!==32)throw Error('account_password_box_invalid');return Buffer.from(hkdfSync('sha256',accountKey,Buffer.alloc(0),'girru-work-online-v1:'+accountId,32));}
+
+/** NEWPC-PLACES-01: the key that seals the owner's place list in the account; the Girru password opens it on a new computer. */
+export function placesKeyFrom(accountKey:Buffer,accountId:string):Buffer{if(accountKey.length!==32)throw Error('account_password_box_invalid');return Buffer.from(hkdfSync('sha256',accountKey,Buffer.alloc(0),'girru-places-v1:'+accountId,32));}
+const placesAad=(accountId:string)=>Buffer.from('girru-places-v1:'+accountId);
+export function sealPlaces(key:Buffer,accountId:string,data:unknown):string{const iv=randomBytes(12),c=createCipheriv('aes-256-gcm',key,iv);c.setAAD(placesAad(accountId));const body=Buffer.concat([c.update(Buffer.from(JSON.stringify(data),'utf8')),c.final()]);return Buffer.concat([iv,body,c.getAuthTag()]).toString('base64url');}
+export function openPlaces(key:Buffer,accountId:string,box:string):unknown{const raw=Buffer.from(box,'base64url');if(raw.length<29)throw Error('account_places_invalid');const d=createDecipheriv('aes-256-gcm',key,raw.subarray(0,12));d.setAAD(placesAad(accountId));d.setAuthTag(raw.subarray(raw.length-16));try{return JSON.parse(Buffer.concat([d.update(raw.subarray(12,raw.length-16)),d.final()]).toString('utf8'));}catch{throw Error('account_places_invalid');}}
