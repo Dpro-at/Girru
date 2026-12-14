@@ -56,7 +56,7 @@ export class People {
   constructor(private store:AccountStore,private now:()=>number,private presence:Map<string,Presence>){}
 
   private profile(accountId:string){return this.store.one<ProfileRow>('SELECT * FROM people_profiles WHERE account_id=?',accountId);}
-  private ensureProfile(accountId:string):ProfileRow{
+  ensureProfile(accountId:string):ProfileRow{
     const old=this.profile(accountId);if(old)return old;
     for(let i=0;i<8;i++){
       const id=newPublicId();
