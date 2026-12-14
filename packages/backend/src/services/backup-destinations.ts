@@ -37,7 +37,7 @@ import { getCredentialVault } from '../encryption/credential-vault.js';
 import { nodeHttpTransport, readText, drain, type HttpTransport } from './net/http-client.js';
 import { ssh2SftpTransport, type SftpTransport } from './net/sftp-client.js';
 import { localFolder, sftpFolder, type OnlineFolder } from './online/folder.js';
-import { makeGirruUser, serverPower, type ServerPower } from './online/server-user.js';
+import { GIRRU_USER, makeGirruUser, serverPower, type ServerPower } from './online/server-user.js';
 import { signS3, encodePath, rfc3986, EMPTY_SHA256, UNSIGNED_PAYLOAD } from './net/s3-sigv4.js';
 import { dropboxAccessToken, dropboxUpload, dropboxDownload, dropboxList, dropboxDelete, __clearDropboxTokenCache } from './net/dropbox-client.js';
 import { driveAccessToken, driveResolveDir, driveUpload, driveDownload, driveList, driveDelete, __clearDriveTokenCache } from './net/drive-client.js';
@@ -1049,4 +1049,33 @@ async function fileSha256(file: string): Promise<string> {
   const h = createHash('sha256');
   await pipeline(fs.createReadStream(file), h);
   return h.digest('hex');
+}
+
+/**
+ * TEAM-ACCESS-01 (Mohamed, 2026-12-14: "Yes, Backups place"): a team member's server login is made with the sign-in of
+ * the Backups place on the same server (same address, port and server key) that can do everything there. The work
+ * online itself keeps only Girru's own limited user.
+ */
+export async function teamAdminPlace(online: Destination): Promise<Destination | null> {
+  if (online.type !== 'sftp') return null;
+  const port = (d: Destination) => Number(d.config.port || 22);
+  for (const d of await loadDestinations()) {
+    if (d.type !== 'sftp' || d.config.username === GIRRU_USER || d.config.host !== online.config.host || port(d) !== port(online)) continue;
+    if (online.config.hostKeyHash && d.config.hostKeyHash && d.config.hostKeyHash !== online.config.hostKeyHash) continue;
+    if ((await serverPowerOn(d).catch(() => 'limited' as const)) !== 'limited') return d;
+  }
+  return null;
+}
+/** The online folder as a full path on the server (team scripts need it). */
+export function onlineFolderPath(online: Destination): string {
+  const p = onlineRemoteRoot(online);
+  if (!p.startsWith('/')) throw new BackupError(400, 'online_folder', 'The online folder needs a full path for a team');
+  return p;
+}
+/** Run a team change on the server with that Backups place's sign-in. */
+export async function withTeamAdmin<T>(online: Destination, fn: (session: Awaited<ReturnType<typeof sftpConnect>>, power: ServerPower) => Promise<T>): Promise<T> {
+  const place = await teamAdminPlace(online);
+  if (!place) throw new BackupError(400, 'team_admin_place_missing', 'Add this server in Backups with a sign-in that can manage it');
+  const session = await sftpConnect(place);
+  try { return await fn(session, await serverPower(session)); } finally { await session.close(); }
 }

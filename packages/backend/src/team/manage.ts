@@ -66,8 +66,10 @@ export async function changeAccess(o: ManageParts, memberFp: string, access: Acc
   list.members[memberFp] = next; list.version += 1; list.at = Date.now();
   await o.setLogin(entry.login, null, levels(next, all));
   await folder.put(ACCESS_FILE, seal(work, ACCESS_FILE, list));
-  // Everyone who shares a project that got a new key, and the member, get their package again.
-  const touched = new Set([memberFp, ...Object.entries(list.members).filter(([, m]) => lost.some(p => levelOf(m, p))).map(([fp]) => fp)]);
+  // Everyone who shares any of the member's projects (before or after), and the member, get the new list: so nobody
+  // keeps accepting writes the member may no longer make.
+  const theirs = [...new Set([...before, ...after])];
+  const touched = new Set([memberFp, ...Object.entries(list.members).filter(([, m]) => theirs.some(p => levelOf(m, p))).map(([fp]) => fp)]);
   await handOut(folder, me, list, keys, all, touched);
   return { newKeys: lost };
 }

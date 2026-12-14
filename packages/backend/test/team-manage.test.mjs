@@ -79,16 +79,21 @@ test('take a project away re-keys only it; remove re-keys theirs, closes the log
   const op = await A.readMemberPackage(server, omarId, omar.login, ownerId.fingerprint);
   assert.equal(op.keys.p1.length, 2, 'Omar reads the old and the new p1 files');
 
-  // Lowering Read and write → Read needs no new key.
+  // Lowering Read and write → Read needs no new key, and Omar (who shares p1 with her) learns it at once.
+  await M.changeAccess(parts, saraId.fingerprint, { all: null, projects: { p1: 'write', p2: 'read' } }, 'pw');
+  assert.equal((await A.readMemberPackage(server, omarId, omar.login, ownerId.fingerprint)).list.members[saraId.fingerprint].projects.p1, 'write');
+  const before = await epochs();
+  await M.changeAccess(parts, saraId.fingerprint, { all: null, projects: { p1: 'read', p2: 'read' } }, 'pw');
+  assert.deepEqual(await epochs(), before);
+  assert.equal((await A.readMemberPackage(server, omarId, omar.login, ownerId.fingerprint)).list.members[saraId.fingerprint].projects.p1, 'read');
   await M.changeAccess(parts, saraId.fingerprint, { all: null, projects: { p2: 'read' } }, 'pw');
-  assert.deepEqual(await epochs(), { p1: 2, p2: 1 });
 
   // Remove Omar: his login goes first, his package goes, p1 gets a new key, the service marks him removed.
   calls.length = 0;
   assert.deepEqual((await M.removeMember(parts, omarId.fingerprint, omar.inviteId, 'pw')).newKeys, ['p1']);
   assert.deepEqual(calls, [['remove', omar.login]]);
   assert.equal(await server.get(A.accessFile(omar.login)), null);
-  assert.deepEqual(await epochs(), { p1: 3, p2: 1 });
+  assert.deepEqual(await epochs(), { p1: 4, p2: 1 }, 'taken from Sara twice, then from Omar');
   const oc = await M.memberCheck(omar.m.db, server, omarId, omar.login, ownerId.fingerprint, false, ['p1']);
   assert.equal(oc.removed, false, 'no package and no word from the service yet: keep, check again later');
   const gone = await M.memberCheck(omar.m.db, server, omarId, omar.login, ownerId.fingerprint, true, ['p1']);

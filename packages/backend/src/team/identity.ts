@@ -21,12 +21,20 @@ export const TEAM_PUBLIC_KEY_BYTES = 1 + HYBRID_PUBLIC_KEY_BYTES + ED_PUB + DSA_
 export interface TeamIdentity { publicKey: string; fingerprint: string; kem: HybridKemPrivateKey; kemPublic: Buffer; sign: CompositePrivateKey; verify: CompositePublicKey }
 export interface TeamPublic { publicKey: string; fingerprint: string; kemPublic: Buffer; verify: CompositePublicKey }
 
-const seed = (accountKey: Buffer, accountId: string, part: string, n: number) => Buffer.from(hkdfSync('sha256', accountKey, Buffer.alloc(0), `girru-team-v1:${part}:${accountId}`, n));
+const seed = (root: Buffer, accountId: string, part: string, n: number) => Buffer.from(hkdfSync('sha256', root, Buffer.alloc(0), `girru-team-v1:${part}:${accountId}`, n));
+/** The team root: made from the account key, never the account key itself. A computer may keep it in its vault so it
+ *  can sign team files without asking for the Girru password each time (like the key of the work online). */
+export const teamRootFrom = (accountKey: Buffer, accountId: string) => {
+  if (!Buffer.isBuffer(accountKey) || accountKey.length !== 32) throw Error('team_identity_invalid');
+  return Buffer.from(hkdfSync('sha256', accountKey, Buffer.alloc(0), 'girru-team-root-v1:' + accountId, 32));
+};
 export const fingerprintOf = (publicKey: string) => createHash('sha256').update(publicKey).digest('hex');
 
 /** The same key pair on every computer of the account; nothing is stored. */
-export function teamIdentity(accountKey: Buffer, accountId: string): TeamIdentity {
-  if (!Buffer.isBuffer(accountKey) || accountKey.length !== 32) throw Error('team_identity_invalid');
+export function teamIdentity(accountKey: Buffer, accountId: string): TeamIdentity { return teamIdentityFromRoot(teamRootFrom(accountKey, accountId), accountId); }
+export function teamIdentityFromRoot(root: Buffer, accountId: string): TeamIdentity {
+  if (!Buffer.isBuffer(root) || root.length !== 32) throw Error('team_identity_invalid');
+  const accountKey = root;
   const x = createPrivateKey({ key: seed(accountKey, accountId, 'x25519', 32), format: 'raw-private', asymmetricKeyType: 'x25519' } as any);
   const m = createPrivateKey({ key: seed(accountKey, accountId, 'ml-kem-768', 64), format: 'raw-seed', asymmetricKeyType: 'ml-kem-768' } as any);
   const e = createPrivateKey({ key: seed(accountKey, accountId, 'ed25519', 32), format: 'raw-private', asymmetricKeyType: 'ed25519' } as any);
