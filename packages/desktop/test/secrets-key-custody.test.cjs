@@ -23,8 +23,10 @@ test('makes one key, stores only OS ciphertext (0600 in 0700), and returns the s
   assert.equal(key.length, 32);
   const file = path.join(root, 'secrets-key.bin'), bytes = fs.readFileSync(file);
   assert.ok(!bytes.includes(Buffer.from(key.toString('hex'))) && !bytes.includes(key), 'no plain key on disk');
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
-  assert.equal(fs.statSync(root).mode & 0o777, 0o700);
+  if (process.platform !== 'win32') { // Windows has no POSIX modes; its user profile folder guards the file.
+    assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+    assert.equal(fs.statSync(root).mode & 0o777, 0o700);
+  }
   assert.deepEqual(fs.readdirSync(root), ['secrets-key.bin'], 'no temp file left');
   const again = await createSecretsKeyCustody({ root, safeStorage, platform: 'darwin' }).getKey({ create: true });
   assert.ok(again.equals(key), 'never replaced');
@@ -42,9 +44,11 @@ test('a loosened folder or a linked key file is refused', async () => {
   const root = dir(), safeStorage = mockSafeStorage();
   const c = createSecretsKeyCustody({ root, safeStorage, platform: 'darwin' });
   await c.getKey({ create: true });
-  fs.chmodSync(root, 0o755);
-  await assert.rejects(c.getKey(), /secrets_custody_directory_refused/);
-  fs.chmodSync(root, 0o700);
+  if (process.platform !== 'win32') {
+    fs.chmodSync(root, 0o755);
+    await assert.rejects(c.getKey(), /secrets_custody_directory_refused/);
+    fs.chmodSync(root, 0o700);
+  }
   fs.linkSync(path.join(root, 'secrets-key.bin'), path.join(path.dirname(root), 'extra-link'));
   await assert.rejects(c.getKey(), /secrets_custody_file_refused/);
 });

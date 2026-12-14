@@ -47,7 +47,8 @@ async function main(args = process.argv.slice(2)) {
     const check = spawnSync(process.execPath, [path.join(__dirname, 'typecheck.cjs')], { cwd: root, stdio: 'inherit' });
     if (check.error || check.status !== 0) throw new Error('Typecheck failed');
     const { build } = await import('vite');
-    await build({ configFile: false, root, base: '/', resolve: reactResolve(), envDir: false, publicDir: false,
+    // Files outside core-ui (packages/display-renderer) must get the same automatic JSX as core-ui, or the window is blank ("React is not defined").
+    await build({ configFile: false, root, base: '/', resolve: reactResolve(), envDir: false, publicDir: false, esbuild: { jsx: 'automatic' },
       define: { __LIVE_ENTRY_CANDIDATE__: JSON.stringify(entryMode === 'live-candidate'), __DEV_QUICK_LOGIN__: JSON.stringify(devAccounts) },
       plugins: [{ name: 'entry-provenance', transformIndexHtml: () => [
         { tag: 'meta', attrs: { name: 'core-ui-entry', content: entryMode }, injectTo: 'head' },
