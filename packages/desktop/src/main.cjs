@@ -22,6 +22,9 @@ const { resolvePayload, backendArgs, checkPayload } = require('./payload.cjs');
 // Desktop dev mode (source only, `npm run dev`): live UI reload, engine restart on backend saves, relaunch on desktop saves.
 const devModule = require('./dev-mode.cjs');
 const dev = devModule.devMode({ packaged: app.isPackaged });
+/** D-ACCOUNT-ONLINE: the installed app tells the account which computer this is (a hash of the system's own ID), so one computer is one row.
+ *  Dev mode and separate trial profiles send none: they are copies on the same computer and must not replace the installed app's row. */
+function computerIdEnv(){if(dev||process.env.GIRRU_PROFILE_DIR||process.argv.some(a=>a.startsWith('--user-data-dir=')))return {};const {systemMachineId,machineIdHash}=require('./machine-id.cjs');const id=machineIdHash(systemMachineId());return id?{GIRRU_MACHINE_ID:id}:{};}
 let devVite = null, devWatchers = [], devRelaunch = false;
 const { loadSettings, saveSettings, remoteOrigin } = require('./settings.cjs');
 const { installNabuEditor } = require('./nabu-editor.cjs');
@@ -239,7 +242,7 @@ async function startLocal() {
       args: backendArgs(payload.backendDir),
       cwd: path.basename(dataDir()) === '.data' ? path.dirname(dataDir()) : dataDir(),
       dataDir: dataDir(),
-      extraEnv: { ...(secretsInKeychain?{GIRRU_SECRETS_CUSTODY:'desktop'}:{}), MCP_SERVERS_DIR: mcpServersDir(), DPRO_BROWSER_CONNECTION_FILE:browserRuntime.connectionFile, AGENT_TERMINAL: 'true', DPRO_SUBSCRIPTION_CHAT: '1', GIRRU_APP_RUNTIMES_DIR: appRuntimesDir(), GIRRU_CODE_RUNTIME_BUNDLED: codeRuntime()?.source === 'bundled' ? '1' : '0', ...(path.basename(dataDir()) === '.data' ? { AGENT_PLAYER_DATA_DIR: undefined } : {}), ...(app.isPackaged ? {} : { GIRRU_SOURCE_RUN: '1' }) },
+      extraEnv: { ...(secretsInKeychain?{GIRRU_SECRETS_CUSTODY:'desktop'}:{}), ...computerIdEnv(), MCP_SERVERS_DIR: mcpServersDir(), DPRO_BROWSER_CONNECTION_FILE:browserRuntime.connectionFile, AGENT_TERMINAL: 'true', DPRO_SUBSCRIPTION_CHAT: '1', GIRRU_APP_RUNTIMES_DIR: appRuntimesDir(), GIRRU_CODE_RUNTIME_BUNDLED: codeRuntime()?.source === 'bundled' ? '1' : '0', ...(path.basename(dataDir()) === '.data' ? { AGENT_PLAYER_DATA_DIR: undefined } : {}), ...(app.isPackaged ? {} : { GIRRU_SOURCE_RUN: '1' }) },
       createBridge: ({ upstreamPort, launchToken }) => createApplicationServer({ devUiPort: dev ? dev.uiPort : null, packageRoot: payload.coreUiDir, genvrRuntimesDir:appRuntimesDir(), storeAppsDataDir:dataDir(), channel: 'candidate', upstreamPort, launchToken, browserController:browserRuntime }),
       onLog: line => log.write(line),
       onBackendExit: ({ code, signal }) => {

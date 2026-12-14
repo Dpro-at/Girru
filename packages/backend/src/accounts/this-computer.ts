@@ -36,4 +36,7 @@ export function thisAppVersion():string{
  return version='1';
 }
 
+/** The fixed computer ID the installed desktop app passes (a hash of the system's own ID); absent in dev mode and trial profiles. */
+export function thisMachineId(env:NodeJS.ProcessEnv=process.env):string|null{const v=env.GIRRU_MACHINE_ID;return typeof v==='string'&&/^[A-Za-z0-9_-]{43}$/.test(v)?v:null;}
+
 export function thisComputer(){return {label:thisComputerLabel(),osFamily:osFamilyOf(),appVersion:thisAppVersion()};}
