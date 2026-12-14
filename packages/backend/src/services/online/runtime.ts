@@ -33,6 +33,7 @@ export function onlineWorkspace(): OnlineWorkspace {
     forgetKey: (id) => forgetOnlineKey(id),
     computerId: newComputerId,
     now: Date.now,
+    refuse: () => (fs.existsSync(path.join(dataRoot(), 'team-company.json')) ? 'online_team_company' : null),
     team: (db, folder, key, computer) => import('../../team/runtime.js').then(m => m.teamRound(db, folder, key, computer)),
   });
   return ws;

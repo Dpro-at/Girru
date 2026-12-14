@@ -32,4 +32,7 @@ export async function teamRoutes(app: FastifyInstance) {
   route('POST', '/join/open', ['link', 'password'], (a, b) => T.teamOpen(a, b));
   route('POST', '/join/state', ['inviteId', 'password'], (a, b) => T.teamJoinState(a, b));
   route('GET', '/memberships', [], a => T.teamMemberships(a));
+  route('POST', '/join/seed', ['inviteId', 'password'], (a, b) => T.teamCompanySeed(a, b));
+  route('GET', '/company', [], a => T.companyView(a));
+  route('POST', '/company/start', ['password'], (a, b) => T.companyStart(a, b));
 }

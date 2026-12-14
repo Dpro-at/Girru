@@ -306,6 +306,13 @@ export async function initializeBackend(fastify: FastifyInstance): Promise<Start
     } catch (err) {
       console.warn('[Online] Could not start:', (err as Error)?.message);
     }
+    // TEAM-ACCESS-01: a company workspace on a member's computer keeps the owner's shared projects up to date.
+    try {
+      const { startTeamCompany } = await import('../team/runtime.js');
+      if (startTeamCompany()) console.log('[Team] Following the company');
+    } catch (err) {
+      console.warn('[Team] Could not start:', (err as Error)?.message);
+    }
 
     // CORE-MEM-HANDOFF: one generated handoff note per idle conversation /
     // ended task run that has none (local model, fallback when none answers).

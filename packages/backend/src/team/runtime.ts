@@ -5,10 +5,14 @@
  * The team root (made from the account key) is kept in the vault after the first Let in, so the owner's computer
  * can sign what it sends to the team without asking for the Girru password each round.
  */
+import fs from 'node:fs';
 import type Database from 'better-sqlite3';
+import { dataPath } from '../config/data-root.js';
+import { installCapture } from '../services/online/changes.js';
+import { checkSeed, companyRound, makeSeed, newCompanyComputer, openSeed, SEED_FILE, type CompanySeed } from './member.js';
 import { getDatabase } from '../db/database.js';
 import { dproAccountRuntime } from '../accounts/runtime.js';
-import { forgetTeamSecret, onlinePlace, onlineFolderPath, openOnlineFolder, readTeamSecret, storeTeamSecret, teamAdminPlace, withTeamAdmin } from '../services/backup-destinations.js';
+import { forgetTeamSecret, openTeamFolder, onlinePlace, onlineFolderPath, openOnlineFolder, readTeamSecret, storeTeamSecret, teamAdminPlace, withTeamAdmin } from '../services/backup-destinations.js';
 import type { OnlineFolder } from '../services/online/folder.js';
 import { onlineWorkspace } from '../services/online/runtime.js';
 import { removeMemberLogin, setMemberLogin, setUpTeamServer } from '../services/online/team-server.js';
@@ -17,7 +21,7 @@ import { acceptPart, levelOf, projectsOf, signPart, type AccessList } from '../s
 import { open } from '../services/online/seal.js';
 import type { Batch } from '../services/online/changes.js';
 import { teamIdentityFromRoot, type TeamIdentity } from './identity.js';
-import { ACCESS_FILE, cancelInvite, joinState, letIn, linkOf, makeInvite, openInvite, waitingChoices, type Access, type OwnerParts } from './join.js';
+import { ACCESS_FILE, cancelInvite, checkHandover, joinState, letIn, linkOf, makeInvite, openInvite, waitingChoices, type Access, type OwnerParts } from './join.js';
 import { changeAccess, removeMember, type ManageParts } from './manage.js';
 
 type Actor = any;
@@ -157,8 +161,90 @@ export async function teamJoinState(actor: Actor, b: { inviteId: unknown; passwo
   if (joined[inviteId]) await forgetTeamSecret(joined[inviteId]).catch(() => undefined);
   joined[inviteId] = await storeTeamSecret('team:join', { handover: JSON.stringify(r.handover), inviteId });
   setSetting(db, JOINED_SETTING, JSON.stringify(joined));
-  return { state: 'joined' };
+  return { state: 'joined', ...(await teamCompanySeed(actor, b)) };
 }
+/**
+ * The starter file for the owner's company workspace on this computer (made again whenever asked, with the Girru
+ * password). The server sign-in in it is sealed for this account's team key: only the same password opens it.
+ */
+export async function teamCompanySeed(actor: Actor, b: { inviteId: unknown; password: unknown }): Promise<{ seed: CompanySeed }> {
+  await dproAccountRuntime().teamOwner(actor);
+  const inviteId = id(b.inviteId), db = getDatabase().getDb();
+  const cred = (JSON.parse(setting(db, JOINED_SETTING) ?? '{}') as Record<string, string>)[inviteId];
+  const d = cred ? await readTeamSecret(cred) : null;
+  if (typeof d?.handover !== 'string') throw Error('team_invite_unknown');
+  const { identity, accountId } = await dproAccountRuntime().teamIdentity(actor, { password: pw(b.password) ?? '' });
+  const teams = ((await dproAccountRuntime().team('team.memberships', {}).catch(() => ({ teams: [] }))) as { teams?: { inviteId: string; ownerId?: string }[] }).teams ?? [];
+  return { seed: makeSeed(identity, accountId, inviteId, teams.find(t => t.inviteId === inviteId)?.ownerId ?? null, JSON.parse(d.handover)) };
+}
+
+/* ---------- the owner's company, as its own workspace on a member's computer ---------- */
+
+const COMPANY_SETTING = 'team.company';
+interface CompanySetting { join: string; root: string; computer: string; since: number; removed?: boolean }
+const companyStatus: { lastAt: number | null; problem: string | null; projects: number } = { lastAt: null, problem: null, projects: 0 };
+let companyTimer: NodeJS.Timeout | null = null, companyBusy = false;
+function seedHere(): CompanySeed | null {
+  try { return checkSeed(JSON.parse(fs.readFileSync(dataPath(SEED_FILE), 'utf8'))); } catch { return null; }
+}
+const companySetting = (db: Database.Database) => { try { return JSON.parse(setting(db, COMPANY_SETTING) ?? 'null') as CompanySetting | null; } catch { return null; } };
+
+export async function companyView(actor: Actor) {
+  await dproAccountRuntime().teamOwner(actor);
+  const seed = seedHere();
+  if (!seed) return { company: false };
+  const c = companySetting(getDatabase().getDb());
+  return { company: true, ownerId: seed.ownerId, state: !c ? 'needs_password' : c.removed ? 'removed' : 'on', ...companyStatus };
+}
+/** Open the starter file once with the Girru password; the sign-in and the team root go to this workspace's vault. */
+export async function companyStart(actor: Actor, b: { password: unknown }) {
+  await dproAccountRuntime().teamOwner(actor);
+  const seed = seedHere();
+  if (!seed) throw Error('team_company_invalid');
+  if (onlineWorkspace().config()) throw Error('team_company_online');
+  const { root, accountId } = await dproAccountRuntime().teamRoot(actor, { password: pw(b.password) ?? '' });
+  try {
+    const h = openSeed(teamIdentityFromRoot(root, accountId), accountId, seed);
+    const db = getDatabase().getDb(), computer = newCompanyComputer();
+    const s: CompanySetting = { join: await storeTeamSecret('team:join', { handover: JSON.stringify(h), inviteId: seed.inviteId }),
+      root: await storeTeamSecret('team:root', { root: root.toString('base64url'), accountId }), computer, since: Date.now() };
+    installCapture(db, computer);
+    setSetting(db, COMPANY_SETTING, JSON.stringify(s));
+  } finally { root.fill(0); }
+  startTeamCompany();
+  void companyTick();
+  return companyView(actor);
+}
+async function companyTick(): Promise<void> {
+  if (companyBusy) return;
+  companyBusy = true;
+  try {
+    const db = getDatabase().getDb(), c = companySetting(db), seed = seedHere();
+    if (!c || c.removed || !seed) return;
+    const [j, r] = [await readTeamSecret(c.join), await readTeamSecret(c.root)];
+    if (typeof j?.handover !== 'string' || typeof r?.root !== 'string' || typeof r.accountId !== 'string') { companyStatus.problem = 'team_company_key_missing'; return; }
+    const h = checkHandover(JSON.parse(j.handover));
+    const out = await companyRound({ db, me: teamIdentityFromRoot(Buffer.from(r.root, 'base64url'), r.accountId), login: h.login, ownerFingerprint: h.owner, computer: c.computer,
+      folder: () => openTeamFolder(h),
+      removed: async () => (((await dproAccountRuntime().team('team.memberships', {})) as { teams?: { inviteId: string; state: string }[] }).teams ?? [])
+        .some(t => t.inviteId === seed.inviteId && (t.state === 'removed' || t.state === 'left')) });
+    companyStatus.lastAt = Date.now(); companyStatus.problem = null; companyStatus.projects = out.projects.length;
+    if (out.removed) { setSetting(db, COMPANY_SETTING, JSON.stringify({ ...c, removed: true })); stopTeamCompany(); }
+  } catch (e) {
+    companyStatus.problem = e instanceof Error && /^(team|online)_[a-z_]+$/.test(e.message) ? e.message : 'team_company_server_not_answering';
+  } finally { companyBusy = false; }
+}
+/** On start: a company workspace looks for the team's changes every half minute. */
+export function startTeamCompany(): boolean {
+  if (companyTimer) return true;
+  const c = companySetting(getDatabase().getDb());
+  if (!c || c.removed || !seedHere()) return false;
+  companyTimer = setInterval(() => void companyTick(), 30_000);
+  companyTimer.unref?.();
+  void companyTick();
+  return true;
+}
+export function stopTeamCompany(): void { if (companyTimer) clearInterval(companyTimer); companyTimer = null; }
 export async function teamMemberships(actor: Actor) {
   await dproAccountRuntime().teamOwner(actor);
   return dproAccountRuntime().team('team.memberships', {});

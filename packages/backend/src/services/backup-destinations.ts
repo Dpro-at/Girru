@@ -1088,3 +1088,9 @@ export async function readTeamSecret(id: string): Promise<Record<string, unknown
   return (await (await vault()).retrieve(id).catch(() => null))?.data ?? null;
 }
 export const forgetTeamSecret = (id: string) => forgetSecret(id);
+/** TEAM-ACCESS-01: a team member's own sign-in to the owner's server (closed to their folders), the server's key pinned. */
+export async function openTeamFolder(h: { host: string; port: number; login: string; privateKey: string; hostKey: string }): Promise<OnlineFolder> {
+  const { session } = await TRANSPORTS.sftp.connect({ host: h.host, port: h.port, username: h.login, privateKey: h.privateKey, pinnedHostKey: h.hostKey })
+    .catch((e: unknown) => { throw new BackupError(502, 'unreachable', e instanceof Error ? e.message.slice(0, 160) : 'The team server could not be reached'); });
+  return sftpFolder(session, '/');
+}

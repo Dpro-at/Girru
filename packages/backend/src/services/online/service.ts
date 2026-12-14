@@ -31,6 +31,8 @@ export interface OnlineDeps {
   computerId(): string;
   now(): number;
   /** TEAM-ACCESS-01: the team's part of a round (send shared projects' changes, take in members' writes). */
+  /** TEAM-ACCESS-01: a reason this workspace may not be kept online (a team company workspace never is). */
+  refuse?(): string | null;
   team?(db: Database.Database, folder: OnlineFolder, key: Buffer, computer: string): Promise<{ onBatch(batch: import('./changes.js').Batch): Promise<void>; after(): Promise<void> } | null>;
 }
 
@@ -81,6 +83,8 @@ export class OnlineWorkspace {
    */
   async turnOn(placeId: string, key: Buffer = newOnlineKey(), keyFrom?: 'password'): Promise<OnlineView> {
     if (this.config()) throw new Error('online_already_on');
+    const refused = this.deps.refuse?.();
+    if (refused) throw new Error(refused);
     const folder = await this.deps.open(placeId); // proves the server answers before anything changes here
     await folder.close();
     const db = this.deps.db();

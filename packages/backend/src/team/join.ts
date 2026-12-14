@@ -23,6 +23,12 @@ const JOINS = '_girru_team_joins';
 
 export interface Access { all: Level | null; projects: Record<string, Level> }
 /** Where the person's computer finds the owner's server, and the key of their closed login there. */
+/** The shape every handover must have before anything connects with it. */
+export function checkHandover(h: Handover): Handover {
+  if (!h || h.v !== 1 || typeof h.host !== 'string' || !/^[A-Za-z0-9.:-]{1,253}$/.test(h.host) || !Number.isInteger(h.port) || h.port < 1 || h.port > 65535 || h.base !== '/'
+    || typeof h.hostKey !== 'string' || !HOST_KEY_RE.test(h.hostKey) || !/^gt[a-z0-9]{6,14}$/.test(h.login) || typeof h.privateKey !== 'string' || typeof h.owner !== 'string') throw Error('team_handover_invalid');
+  return h;
+}
 export interface Handover { v: 1; host: string; port: number; hostKey: string; login: string; privateKey: string; base: '/'; owner: string; mac?: string }
 /** Made with the link secret, which only the owner's computer and the person's have (never the service). */
 const handoverMac = (secret: Buffer, h: Handover) => createHmac('sha256', secret).update('girru-team-handover:' + JSON.stringify({ ...h, mac: undefined })).digest('hex');
@@ -168,8 +174,7 @@ export async function joinState(m: MemberParts, inviteId: string, password: stri
   if (!kept) throw Error('team_invite_unknown');
   const me = await m.identity(password);
   const h = JSON.parse(openFor(me, r.handover, 'team-handover/' + inviteId).toString()) as Handover;
-  if (h.v !== 1 || typeof h.host !== 'string' || !/^[A-Za-z0-9.:-]{1,253}$/.test(h.host) || !Number.isInteger(h.port) || h.port < 1 || h.port > 65535 || h.base !== '/'
-    || typeof h.hostKey !== 'string' || !HOST_KEY_RE.test(h.hostKey) || !/^gt[a-z0-9]{6,14}$/.test(h.login) || typeof h.privateKey !== 'string') throw Error('team_handover_invalid');
+  checkHandover(h);
   // Only the owner who made the link could make this: the service, which never saw the link secret, cannot.
   const want = Buffer.from(handoverMac(Buffer.from(kept.secret, 'base64url'), h)), got = Buffer.from(String(h.mac ?? ''));
   if (want.length !== got.length || !timingSafeEqual(want, got) || (kept.owner && kept.owner !== h.owner)) throw Error('team_handover_not_from_owner');

@@ -12,6 +12,9 @@ const fields = {
   '/remove': ['fingerprint', 'password'],
   '/join/open': ['link', 'password'],
   '/join/state': ['inviteId', 'password'],
+  '/join/seed': ['inviteId', 'password'],
+  '/company': null,
+  '/company/start': ['password'],
 };
 const sub = (path) => (path === root ? '' : path.startsWith(root + '/') ? path.slice(root.length) : null);
 const record = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
