@@ -35,3 +35,6 @@ export function recoveryKeys(recoveryKey:string,recoverySalt:string){return keys
 
 /** Forgot the password: the recovery key opens the account key; a new password locks it again. */
 export async function rewrapWithRecovery(recoveryKey:string,recoverySalt:string,recoveryBox:string,newPassword:string,accountId:string){const problem=passwordProblem(newPassword);if(problem)throw Error(problem);const r=recoveryKeys(recoveryKey,recoverySalt);let accountKey:Buffer;try{accountKey=openBox(r.wrap,recoveryBox,accountId);}catch{throw Error('account_recovery_key_wrong');}const salt=randomBytes(16).toString('base64url'),p=keys(await stretch(newPassword,salt,PASSWORD_KDF),'password');return {payload:{recoveryProof:r.proof,kdf:{...PASSWORD_KDF},salt,verifier:p.verifier,box:lock(p.wrap,accountKey,accountId)},accountKey};}
+
+/** KEEP-ONLINE (Mohamed, 2026-12-14): the key that locks the work kept on the owner's own server comes from the account key, so the Girru password (or its recovery key) opens it on any of the owner's computers; there is no second key to keep. */
+export function workKeyFrom(accountKey:Buffer,accountId:string):Buffer{if(accountKey.length!==32)throw Error('account_password_box_invalid');return Buffer.from(hkdfSync('sha256',accountKey,Buffer.alloc(0),'girru-work-online-v1:'+accountId,32));}

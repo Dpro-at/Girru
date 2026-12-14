@@ -5,6 +5,7 @@ import type {UiIconName} from './ui-icons';
 import {ContextMenu,Popover,Sheet,useMenu} from './desktop-ui';
 import {AddPlaceSheet} from './SettingsBackups';
 import { tr, trn } from './i18n';
+import {useAccountStatus} from './ComputerJoin';
 
 /**
  * REMOTE-DB-01, boards DB1–DB3: Settings › Database, the Link a server sheet and
@@ -13,7 +14,7 @@ import { tr, trn } from './i18n';
  * and every computer they sign in on opens the same work.
  */
 export type OnlineView={on:boolean;placeId:string|null;since:string|null;busy:boolean;waiting:number;lastSentAt:number|null;lastReceivedAt:number|null;problem:string|null;problemAt:number|null;needsUpdate:boolean;
- computers:{id:string;me:boolean;lastAt:number|null}[];place:{id:string;label:string;type:string;where:string}|null};
+ computers:{id:string;me:boolean;lastAt:number|null}[];place:{id:string;label:string;type:string;where:string}|null;/** KEEP-ONLINE: the key comes from the Girru password (no separate recovery key). */keyFrom?:'password'};
 type Place={id:string;label:string;type:string;config:Record<string,string>};
 type Power='root'|'sudo'|'limited';
 export const ONLINE_CHANGED_EVENT='girru:online-changed';
@@ -66,17 +67,17 @@ export function SettingsDatabase({client,active=true}:{client:SessionClient;acti
  return <div className="backups db-page" role="region" aria-label={tr('settings-database.database')}>
   <header className="settings-page-head backups-head"><div><h2 className="settings-page-title">{tr('settings-database.database')}</h2><p className="settings-page-desc">{linked?<span className={`db-state is-${st.kind}`}><UiIcon name={st.icon} size={13}/>{st.tip}</span>:tr('settings-database.yourChatsAgentsProjectsTasks')}</p></div>
    {linked&&<div className="db-head-acts"><button type="button" disabled={busy||v.busy} onClick={()=>void sendNow()} title={tr('settings-database.sendWhatIsWaitingAnd')}><UiIcon name="refresh" size={14}/>{busy||v.busy?tr('settings-database.sending'):tr('settings-database.sendNow')}</button>
-    <button type="button" className="tool" title={tr('settings-database.more')} aria-label={tr('settings-database.more')} onClick={e=>at(e,[{label:tr('settings-database.checkTheServer'),icon:'server',run:()=>void check()},{label:tr('settings-database.showTheRecoveryKey'),icon:'key',run:()=>setSheet('key')},'sep',{label:tr('settings-database.stopKeepingOnline'),icon:'unlink',danger:true,run:()=>setSheet('stop')}])}><UiIcon name="more" size={15}/></button></div>}
+    <button type="button" className="tool" title={tr('settings-database.more')} aria-label={tr('settings-database.more')} onClick={e=>at(e,[{label:tr('settings-database.checkTheServer'),icon:'server',run:()=>void check()},...(v.keyFrom==='password'?[]:[{label:tr('settings-database.showTheRecoveryKey'),icon:'key' as const,run:()=>setSheet('key')}]),'sep',{label:tr('settings-database.stopKeepingOnline'),icon:'unlink',danger:true,run:()=>setSheet('stop')}])}><UiIcon name="more" size={15}/></button></div>}
   </header>
   {error&&<p className="backups-alert" role="alert"><UiIcon name="alert" size={14}/>{error}</p>}
   {notice&&<p role="status" className="backups-notice">{notice}</p>}
   {!linked?<div className="db-empty">
    <span className="db-empty-ico"><UiIcon name="database" size={26}/></span>
    <h3>{tr('settings-database.yourWorkIsOnlyOn')}</h3>
-   <p>{tr('settings-database.linkYourOwnServerAnd')}</p>
-   <button type="button" className="primary" onClick={()=>setLink(true)}><UiIcon name="link" size={14}/>{tr('settings-database.linkAServer')}</button>
+   <p>{tr('settings-database.keepYourWorkOnYourServer')}</p>
+   <button type="button" className="primary" onClick={()=>setLink(true)}><UiIcon name="link" size={14}/>{tr('settings-database.keepMyWorkOnline')}</button>
    <p className="fine-print">{tr('settings-database.anyServerYouReachWith')}</p>
-   <button type="button" className="link-button" onClick={()=>setUnlock(true)}><UiIcon name="key" size={13}/>{tr('settings-database.yourWorkIsAlreadyOnline')}</button>
+   <button type="button" className="link-button" onClick={()=>setUnlock(true)}><UiIcon name="key" size={13}/>{tr('settings-database.yourWorkIsAlreadyOnline2')}</button>
   </div>:<>
    <ul className="backups-places-list db-rows">
     <li className="backups-place"><span className={`backups-place-ico db-ico is-${st.kind}`}><UiIcon name={st.icon} size={16}/></span><div className="backups-place-main"><strong>{tr('settings-database.onlineCopy')}</strong><small>{st.kind==='ok'?tr('settings-database.upToDate', { value: String(v.lastSentAt?' · last change sent '+clock(v.lastSentAt):'') }):st.tip}</small></div></li>
@@ -132,6 +133,13 @@ function useServerPlaces(client:SessionClient){
  return {places,pick,setPick,loadPlaces};
 }
 
+/** KEEP-ONLINE: the Girru password field (DB1 corrected 2026-12-14): typed once; it makes the key on this computer only. */
+function PasswordField({value,onChange,onEnter}:{value:string;onChange:(v:string)=>void;onEnter:()=>void}){
+ return <label className="db-key-field"><span>{tr('settings-database.girruPassword')}</span>
+  <input type="password" autoComplete="current-password" spellCheck={false} value={value} onChange={e=>onChange(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')onEnter();}}/>
+ </label>;
+}
+
 /** The key as written in a saved key file or typed: 13 groups of 4 letters and digits. */
 export function keyFromText(text:string):string{const m=/\b[0-9A-Za-z]{4}(?:[\s-]+[0-9A-Za-z]{4}){12}\b/.exec(text);return m?m[0].toUpperCase().replace(/[\s-]+/g,'-'):'';}
 
@@ -141,12 +149,14 @@ export function keyFromText(text:string):string{const m=/\b[0-9A-Za-z]{4}(?:[\s-
  */
 export function UnlockSheet({client,onClose}:{client:SessionClient;onClose:()=>void}){
  const {places,pick,setPick,loadPlaces}=useServerPlaces(client);
- const [adding,setAdding]=useState(false),[key,setKey]=useState('');
+ const [adding,setAdding]=useState(false),[key,setKey]=useState(''),[password,setPassword]=useState('');
+ const account=useAccountStatus(client);const [olderKey,setOlderKey]=useState(false);
+ const withPassword=account?.password?.set===true&&!olderKey;
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[done,setDone]=useState<null|{restarting:boolean}>(null);
  const file=useRef<HTMLInputElement>(null);
  const readFile=async(f:File|undefined)=>{if(!f)return;if(f.size>10_000){setError(tr('settings-database.thatFileIsNotA'));return;}const k=keyFromText(await f.text());if(k){setKey(k);setError('');}else setError(tr('settings-database.noRecoveryKeyWasFound'));};
- const unlock=async()=>{if(!pick||!key.trim())return;setBusy(true);setError('');
-  try{const r=await client.request({method:'POST',path:'/api/backups/online/unlock',body:{placeId:pick,key:key.trim()}});
+ const unlock=async()=>{if(!pick||(withPassword?!password:!key.trim()))return;setBusy(true);setError('');
+  try{const r=await client.request({method:'POST',path:'/api/backups/online/unlock',body:withPassword?{placeId:pick,password}:{placeId:pick,key:key.trim()}});
    if(r.status!==200){setError(err(r,tr('settings-database.errYourWorkCouldNotBeOpened')));return;}
    setDone({restarting:(r.body as {restarting:boolean}).restarting});}
   catch{setError(tr('settings-database.yourWorkCouldNotBe2'));}
@@ -156,14 +166,17 @@ export function UnlockSheet({client,onClose}:{client:SessionClient;onClose:()=>v
   <p>{tr('settings-database.yourChatsAgentsProjectsAnd')}</p>
   <p className="fine-print">{done.restarting?tr('settings-database.localAiModelsAndFolder'):tr('settings-database.startGirruAgainToFinish')}</p>
  </Sheet>;
- return <Sheet title={tr('settings-database.unlockYourWork')} onClose={onClose} actions={<><button type="button" onClick={onClose}>{tr('settings-database.cancel')}</button><button type="button" className="primary" disabled={busy||!pick||!key.trim()} onClick={()=>void unlock()}>{busy?tr('settings-database.unlocking'):tr('settings-database.unlock')}</button></>}>
-  <p>{tr('settings-database.withAGirruAccountYour')}</p>
+ return <Sheet title={tr('settings-database.unlockYourWork')} onClose={onClose} actions={<><button type="button" onClick={onClose}>{tr('settings-database.cancel')}</button><button type="button" className="primary" disabled={busy||!pick||(withPassword?!password:!key.trim())} onClick={()=>void unlock()}>{busy?tr('settings-database.unlocking'):tr('settings-database.unlock')}</button></>}>
+  <p>{withPassword?tr('settings-database.unlockWithPassword'):tr('settings-database.withAGirruAccountYour')}</p>
   <ServerPicker places={places} pick={pick} onPick={setPick} onAdd={()=>setAdding(true)}/>
+  {withPassword?<><PasswordField value={password} onChange={setPassword} onEnter={()=>void unlock()}/>
+   <button type="button" className="link-button" onClick={()=>{setOlderKey(true);setError('');}}>{tr('settings-database.useOlderRecoveryKey')}</button></>:<>
+  {account?.password?.set===true&&<button type="button" className="link-button" onClick={()=>{setOlderKey(false);setError('');}}>{tr('settings-database.usePasswordInstead')}</button>}
   <label className="db-key-field"><span>{tr('settings-database.recoveryKey')}</span>
    <input type="text" dir="ltr" autoComplete="off" spellCheck={false} value={key} placeholder={tr('settings-database.xxxxXxxxXxxx')} onChange={e=>setKey(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')void unlock();}}/>
   </label>
   <div className="db-key-acts"><button type="button" onClick={()=>file.current?.click()}><UiIcon name="folder" size={14}/>{tr('settings-database.openTheSavedKeyFile')}</button>
-   <input ref={file} type="file" accept=".txt,text/plain" hidden onChange={e=>{void readFile(e.target.files?.[0]);e.target.value='';}}/></div>
+   <input ref={file} type="file" accept=".txt,text/plain" hidden onChange={e=>{void readFile(e.target.files?.[0]);e.target.value='';}}/></div></>}
   <p className="fine-print">{tr('settings-database.thisComputerIsBackedUp')}</p>
   {error&&<p className="backups-alert" role="alert">{error}</p>}
  </Sheet>;
@@ -172,6 +185,8 @@ export function UnlockSheet({client,onClose}:{client:SessionClient;onClose:()=>v
 /** Board DB2: Link a server — one sheet, four steps. */
 export function LinkServerSheet({client,onClose}:{client:SessionClient;onClose:()=>void}){
  const [step,setStep]=useState<1|2|3|4>(1);
+ /* KEEP-ONLINE: with a Girru password the key comes from it (typed once here); an account without one keeps the older recovery key. */
+ const account=useAccountStatus(client);const withPassword=account?.password?.set===true;const [password,setPassword]=useState('');
  const {places,pick,setPick,loadPlaces}=useServerPlaces(client);
  const [adding,setAdding]=useState(false);
  const [checked,setChecked]=useState<{label:string;where:string;power:Power}|null>(null);
@@ -182,9 +197,9 @@ export function LinkServerSheet({client,onClose}:{client:SessionClient;onClose:(
   try{
    let placeId=pick;
    if(checked&&checked.power!=='limited'&&ownUser){const r=await client.request({method:'POST',path:'/api/backups/online/own-user',body:{placeId}});if(r.status!==200){setError(err(r,tr('settings-database.errGirruCouldNotMakeItsOwnUser')));return;}placeId=(r.body as {placeId:string}).placeId;}
-   const on=await client.request({method:'POST',path:'/api/backups/online',body:{placeId}});
+   const on=await client.request({method:'POST',path:'/api/backups/online',body:withPassword?{placeId,password}:{placeId}});
    if(on.status!==200){setError(err(on,tr('settings-database.errYourWorkCouldNotBeKeptOnline')));return;}
-   changed();setStep(3);
+   setPassword('');changed();setStep(3);
    const full=await client.request({method:'POST',path:'/api/backups/online/full-copy'});
    if(full.status!==200){setError(err(full,tr('settings-database.errFirstFullCopyDidNotFinish')));}
    setStep(4);changed();
@@ -193,19 +208,22 @@ export function LinkServerSheet({client,onClose}:{client:SessionClient;onClose:(
  };
  const dots=<div className="db-steps" aria-label={tr('settings-database.stepOf4', { step: String(step) })}>{[1,2,3,4].map(i=><span key={i} data-on={i<=step||undefined}/>)}</div>;
  if(adding)return <AddPlaceSheet client={client} start="sftp" onClose={()=>setAdding(false)} onSaved={(_l,id)=>{setAdding(false);void loadPlaces(id);}}/>;
- if(step===4)return <RecoveryKeySheet client={client} onClose={onClose} done/>;
+ if(step===4)return withPassword?<Sheet title={tr('settings-database.yourWorkIsOnline')} onClose={onClose} actions={<button type="button" className="primary" onClick={onClose}>{tr('settings-database.done')}</button>}>
+  <p>{tr('settings-database.signInOnAnotherComputer2')}</p><p className="fine-print"><UiIcon name="lock" size={12}/> {tr('settings-database.openedWithYourPassword')}</p>
+ </Sheet>:<RecoveryKeySheet client={client} onClose={onClose} done/>;
  if(step===3)return <Sheet title={tr('settings-database.sendingYourWork')} onClose={onClose} actions={<button type="button" onClick={onClose}>{tr('settings-database.keepWorking')}</button>}>
   {dots}<p>{tr('settings-database.aFullCopyOfYour')}</p>
   <div className="db-progress" role="progressbar" aria-label={tr('settings-database.sendingYourWork2')}><span/></div>
   {error&&<p className="backups-alert" role="alert">{error}</p>}
  </Sheet>;
- if(step===2&&checked)return <Sheet title={tr('settings-database.isReady', { value: String(checked.where||checked.label) })} onClose={onClose} actions={<><button type="button" onClick={()=>{setStep(1);setError('');}}>{tr('settings-database.back')}</button><button type="button" className="primary" disabled={busy} onClick={()=>void goOnline()}>{busy?tr('settings-database.settingUp'):tr('settings-database.useThisServer')}</button></>}>
+ if(step===2&&checked)return <Sheet title={tr('settings-database.isReady', { value: String(checked.where||checked.label) })} onClose={onClose} actions={<><button type="button" onClick={()=>{setStep(1);setError('');}}>{tr('settings-database.back')}</button><button type="button" className="primary" disabled={busy||(withPassword&&!password)} onClick={()=>void goOnline()}>{busy?tr('settings-database.settingUp'):tr('settings-database.useThisServer')}</button></>}>
   {dots}
   <ul className="db-checks"><li><UiIcon name="check" size={13}/>{tr('settings-database.reachedTheServerAndSigned')}{checked.power==='root'?tr('settings-database.asRoot'):''}</li><li><UiIcon name="check" size={13}/>{tr('settings-database.girruCanWriteInIts')}</li></ul>
   {checked.power!=='limited'&&<div className="db-own-user">
    <label><input type="radio" name="db-user" checked={ownUser} onChange={()=>setOwnUser(true)}/><span><strong>{tr('settings-database.giveGirruItsOwnUser')}</strong><small>{tr('settings-database.thisSignInCanDo')}</small></span></label>
    <label><input type="radio" name="db-user" checked={!ownUser} onChange={()=>setOwnUser(false)}/><span><strong>{tr('settings-database.keepSigningInAs')} {checked.power==='root'?'root':tr('settings-database.thisUser')}</strong></span></label>
   </div>}
+  {withPassword&&<><PasswordField value={password} onChange={setPassword} onEnter={()=>{if(password&&!busy)void goOnline();}}/><p className="fine-print"><UiIcon name="lock" size={12}/> {tr('settings-database.girruPasswordLocks')}</p></>}
   {error&&<p className="backups-alert" role="alert">{error}</p>}
  </Sheet>;
  return <Sheet title={tr('settings-database.linkYourServer')} onClose={onClose} actions={<><button type="button" onClick={onClose}>{tr('settings-database.cancel')}</button><button type="button" className="primary" disabled={busy||!pick} onClick={()=>void checkServer()}>{busy?tr('settings-database.checking'):tr('settings-database.checkTheServer')}</button></>}>

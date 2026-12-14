@@ -60,6 +60,9 @@ function newComputer(name, extraMigration) {
 test('the handover is checked field by field', () => {
   const good = { version: 1, place: { id: '11111111-2222-3333-4444-555555555555', type: 'sftp', label: 'My server', config: { host: 'h', hostKeyHash: 'abc' } }, signIn: { privateKey: 'k' }, key: key.toString('base64'), owner: 'u-first' };
   assert.equal(J.checkedHandover(good).owner, 'u-first');
+  assert.equal(J.checkedHandover(good).keyFrom, undefined);
+  assert.equal(J.checkedHandover({ ...good, keyFrom: 'password' }).keyFrom, 'password', 'a key from the Girru password stays marked so');
+  assert.equal(J.checkedHandover({ ...good, keyFrom: 'other' }).keyFrom, undefined);
   for (const bad of [null, { ...good, version: 2 }, { ...good, key: 'short' }, { ...good, owner: 'a b' },
     { ...good, place: { ...good.place, type: 's3' } }, { ...good, place: { ...good.place, config: { host: 'h' } } }, { ...good, signIn: { 'bad key': 'x' } }]) {
     assert.throws(() => J.checkedHandover(bad), /handover_invalid/);

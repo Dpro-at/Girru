@@ -354,20 +354,35 @@ CREATE TABLE IF NOT EXISTS users (
 
 ## Your work online
 
-The database stays local on every computer. When the owner links a server in
-**Settings › Database**, every change to shared rows is sent, locked with the
-owner's key (AES-256-GCM), to a folder on the owner's own server over SFTP (or a
-mounted folder). Other computers of the same owner bring those changes in; the
-later edit wins. A locked full copy lets a new computer open the same account.
+The database stays local on every computer. When the owner chooses **Keep my
+work online** in **Settings › Database**, every change to shared rows is sent,
+locked with the owner's key (AES-256-GCM), to a folder on the owner's own server
+over SFTP (or a mounted folder), picked from or added like a Backups place.
+Girru's own servers store none of it. Other computers of the same owner bring
+those changes in; the later edit wins, and the edit that lost is kept in
+`_girru_row_history` on that computer. A locked full copy lets a new computer
+open the same account.
+
+- With a Girru account, the key comes from the Girru password: the account key it
+  opens is turned into the work key with HKDF (`girru-work-online-v1`), so every
+  computer of the owner opens the work with the same password, and the account's
+  recovery key is the only key to keep. The password is typed once when the work
+  is first kept online; it never leaves the computer. Without a Girru account, a
+  random key and its own recovery key are used, as before.
 
 - What stays on each computer is never sent: sign-ins, devices, backup places and
   app settings (`auth_sessions`, `dpro_local_principals`, `app_settings`, …).
 - Bookkeeping tables start with `_girru_`: `_girru_changes` (waiting changes),
-  `_girru_row_clock` (who changed a row last), `_girru_online_state` and
-  `_girru_online_seen` (the computers seen in the folder).
-- The server folder holds only locked files: `girru-online/changes/<computer>/`
-  and `girru-online/full/`. Without the key (shown once as the recovery key) they
-  cannot be read.
+  `_girru_row_clock` (who changed a row last), `_girru_online_state`,
+  `_girru_online_seen` (the computers seen in the folder) and `_girru_row_history`
+  (edits that lost, the newest 5000, never sent).
+- The server folder holds only locked files: `girru-online/changes/<computer>/`,
+  `girru-online/full/` and `girru-online/seen/<computer>.lock` (what each computer
+  has taken). Without the key they cannot be read.
+- The folder stays small: a fresh full copy is put there once a week, and a
+  computer removes its own change files once every other computer has taken them
+  and the full copy holds them. While any computer has not said what it took,
+  nothing is removed.
 - Owner routes live under `/api/backups/online` (status, send now, check the
   server, full copy, recovery key, unlock). The recovery key and unlock answer only
   this computer (a request from another address gets `online_this_computer_only`).
@@ -379,9 +394,10 @@ later edit wins. A locked full copy lets a new computer open the same account.
   key stays in that computer's keychain, so keeping the work online is refused
   there and the status shows it as paused.
 - If every other computer is lost, a new computer opens the work with the server
-  added again and the recovery key (13 groups of 4 letters and digits).
-  `POST /api/backups/online/unlock` brings the locked full copy and opens it on the
-  next start; this computer is backed up first.
+  added again and the Girru password (or, for work kept online without one, the
+  older recovery key). `POST /api/backups/online/unlock {placeId, password | key}`
+  brings the locked full copy and opens it on the next start; this computer is
+  backed up first.
 
 ---
 

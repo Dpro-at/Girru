@@ -95,13 +95,14 @@ export function allowedBackups(method, path, body) {
   }
   if (r.kind === 'online') {
     if (method === 'GET' || method === 'DELETE') return body === undefined;
-    return method === 'POST' && placeOnly(body);
+    // KEEP-ONLINE: { placeId } or { placeId, password } (the Girru password makes the key on this computer).
+    return method === 'POST' && (placeOnly(body) || placeAndPassword(body));
   }
   if (r.kind === 'online-send' || r.kind === 'online-full-copy') return method === 'POST' && body === undefined;
   if (r.kind === 'online-check' || r.kind === 'online-own-user') return method === 'POST' && placeOnly(body);
   if (r.kind === 'online-recovery-key') return method === 'GET' && body === undefined;
   // DB4 1b: open the work with the recovery key when no other computer is on.
-  if (r.kind === 'online-unlock') return method === 'POST' && record(body) && Object.keys(body).length === 2 && typeof body.placeId === 'string' && DEST_ID.test(body.placeId) && typeof body.key === 'string' && body.key.length > 0 && body.key.length <= 200;
+  if (r.kind === 'online-unlock') return method === 'POST' && (placeAndPassword(body) || (record(body) && Object.keys(body).length === 2 && typeof body.placeId === 'string' && DEST_ID.test(body.placeId) && typeof body.key === 'string' && body.key.length > 0 && body.key.length <= 200));
   if (r.kind === 'restore' || r.kind === 'show') return method === 'POST' && body === undefined;
   // The code is made and shown only to the page on this computer; an agent never asks for it here.
   if (r.kind === 'recovery') return (method === 'GET' || method === 'POST') && body === undefined;
@@ -114,6 +115,11 @@ const folderPath = (f) => typeof f === 'string' && f.length > 0 && f.length <= 4
 const placeOnly = (body) => record(body) && Object.keys(body).length === 1 && typeof body.placeId === 'string' && DEST_ID.test(body.placeId);
 const ms = (v) => Number.isSafeInteger(v) && v > 0 ? v : null;
 const POWERS = ['root', 'sudo', 'limited'];
+/** KEEP-ONLINE: a place and the Girru password, nothing else. */
+function placeAndPassword(body) {
+  return record(body) && Object.keys(body).length === 2 && typeof body.placeId === 'string' && DEST_ID.test(body.placeId) && typeof body.password === 'string' && body.password.length > 0 && body.password.length <= 256;
+}
+
 /** REMOTE-DB-01: the state of the work online. Never a key or a sign-in. */
 function onlineView(v) {
   const p = record(v.place) && DEST_ID.test(v.place.id) ? { id: v.place.id, label: str(v.place.label, 120), type: DEST_TYPES.includes(v.place.type) ? v.place.type : 'folder', where: str(v.place.where, 300) } : null;
@@ -123,6 +129,7 @@ function onlineView(v) {
     problem: typeof v.problem === 'string' ? v.problem.slice(0, 64) : null, problemAt: ms(v.problemAt), needsUpdate: v.needsUpdate === true,
     computers: Array.isArray(v.computers) ? v.computers.slice(0, 20).filter(record).map(c => ({ id: str(c.id, 64), me: c.me === true, lastAt: ms(c.lastAt) })) : [],
     place: p,
+    ...(v.keyFrom === 'password' ? { keyFrom: 'password' } : {}),
   };
 }
 

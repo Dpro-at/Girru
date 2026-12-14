@@ -17,9 +17,10 @@ import { newOnlineKey } from './seal.js';
 export const ONLINE_KEY = 'online.workspace';
 const SEND_CHECK_MS = 2_000;
 const LOOK_EVERY_MS = 30_000;
+const TIDY_EVERY_MS = 6 * 3600_000;
 const RETRY_AFTER_MS = 60_000;
 
-export interface OnlineConfig { placeId: string; computerId: string; keyCredentialId: string; since: string }
+export interface OnlineConfig { placeId: string; computerId: string; keyCredentialId: string; since: string; /** KEEP-ONLINE: 'password' when the key comes from the Girru password (no separate recovery key). */ keyFrom?: 'password' }
 
 export interface OnlineDeps {
   db(): Database.Database;
@@ -46,10 +47,11 @@ function writeConfig(db: Database.Database, c: OnlineConfig | null): void {
 }
 
 export interface OnlineComputer { id: string; me: boolean; lastAt: number | null }
-export interface OnlineView extends OnlineStatus { on: boolean; placeId: string | null; since: string | null; busy: boolean; computers: OnlineComputer[] }
+export interface OnlineView extends OnlineStatus { on: boolean; placeId: string | null; since: string | null; busy: boolean; computers: OnlineComputer[]; keyFrom?: 'password' }
 
 export class OnlineWorkspace {
   private timer: NodeJS.Timeout | null = null;
+  private lastTidy = 0;
   private running: Promise<void> | null = null;
   private lastLook = 0;
   private retryAt = 0;
@@ -66,14 +68,14 @@ export class OnlineWorkspace {
     const st = onlineStatus(db);
     const computers: OnlineComputer[] = [{ id: c.computerId, me: true, lastAt: st.lastSentAt }];
     try { for (const r of db.prepare('SELECT computer, at FROM _girru_online_seen ORDER BY at DESC LIMIT 20').all() as { computer: string; at: number }[]) if (r.computer !== c.computerId) computers.push({ id: r.computer, me: false, lastAt: r.at }); } catch { /* nothing received yet */ }
-    return { on: true, placeId: c.placeId, since: c.since, busy: !!this.running, computers, ...st };
+    return { on: true, placeId: c.placeId, since: c.since, busy: !!this.running, computers, ...st, ...(c.keyFrom ? { keyFrom: c.keyFrom } : {}) };
   }
 
   /**
    * Keep this workspace online on a place. The first computer makes a new key; a
    * computer joining gets the key from the owner's other computer (step 5).
    */
-  async turnOn(placeId: string, key: Buffer = newOnlineKey()): Promise<OnlineView> {
+  async turnOn(placeId: string, key: Buffer = newOnlineKey(), keyFrom?: 'password'): Promise<OnlineView> {
     if (this.config()) throw new Error('online_already_on');
     const folder = await this.deps.open(placeId); // proves the server answers before anything changes here
     await folder.close();
@@ -82,7 +84,7 @@ export class OnlineWorkspace {
     const computerId = this.deps.computerId();
     try {
       installCapture(db, computerId);
-      writeConfig(db, { placeId, computerId, keyCredentialId, since: new Date(this.deps.now()).toISOString() });
+      writeConfig(db, { placeId, computerId, keyCredentialId, since: new Date(this.deps.now()).toISOString(), ...(keyFrom ? { keyFrom } : {}) });
     } catch (e) { removeCapture(db); await this.deps.forgetKey(keyCredentialId); throw e; }
     this.key = key;
     this.start();
@@ -114,6 +116,12 @@ export class OnlineWorkspace {
         folder = await this.deps.open(c.placeId);
         await exchangeOnce(this.deps.db(), folder, this.key);
         this.retryAt = 0;
+        // KEEP-ONLINE: every few hours, note what was taken, refresh the weekly full copy and remove change files nobody needs. Never a problem to show.
+        if (this.deps.now() - this.lastTidy >= TIDY_EVERY_MS) {
+          this.lastTidy = this.deps.now();
+          const { tidyOnline } = await import('./tidy.js');
+          await tidyOnline(this.deps.db(), folder, this.key, this.deps.now()).catch(() => undefined);
+        }
       } catch {
         // exchangeOnce keeps the reason for the status; opening the folder can fail before it.
         const db = this.deps.db();

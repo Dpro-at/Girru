@@ -39,6 +39,9 @@ const LOCAL_PREFIXES = ['sqlite_', '_girru_', 'computer_', 'discovery_', 'doc_in
 export const CHANGES_TABLE = '_girru_changes';
 const STATE_TABLE = '_girru_online_state';
 const CLOCK_TABLE = '_girru_row_clock';
+/** KEEP-ONLINE: when the same row was changed on two computers, the edit that lost is kept here (on this computer only, the newest few thousand). */
+export const HISTORY_TABLE = '_girru_row_history';
+const HISTORY_KEEP = 5000;
 const TRIGGER_PREFIX = '_girru_t_';
 
 export interface SyncedTable { name: string; pk: string[]; columns: string[] }
@@ -196,6 +199,9 @@ export function applyBatch(db: Database.Database, batch: Batch): ApplyResult {
   const tables = new Map(syncedTables(db).map(t => [t.name, t]));
   const clockOf = db.prepare(`SELECT at, by FROM ${CLOCK_TABLE} WHERE tbl = ? AND pk = ?`);
   const setClock = db.prepare(`INSERT INTO ${CLOCK_TABLE} (tbl, pk, at, by) VALUES (?, ?, ?, ?) ON CONFLICT(tbl, pk) DO UPDATE SET at = excluded.at, by = excluded.by`);
+  db.exec(`CREATE TABLE IF NOT EXISTS ${HISTORY_TABLE} (id INTEGER PRIMARY KEY AUTOINCREMENT, tbl TEXT NOT NULL, pk TEXT NOT NULL, op TEXT NOT NULL, row TEXT, at INTEGER NOT NULL, by TEXT NOT NULL, kept_at INTEGER NOT NULL)`);
+  const keep = db.prepare(`INSERT INTO ${HISTORY_TABLE} (tbl, pk, op, row, at, by, kept_at) VALUES (?, ?, ?, ?, ?, ?, ?)`);
+  let kept = 0;
   let applied = 0, skipped = 0, failed = 0;
   // The other computer's own cascades arrive as their own removals, so foreign keys are
   // not enforced while its rows go in (the order inside a batch is not parent-first).
@@ -210,8 +216,17 @@ export function applyBatch(db: Database.Database, batch: Batch): ApplyResult {
           if (!t || !Array.isArray(c.k) || c.k.length !== t.pk.length || typeof c.at !== 'number') { skipped++; continue; }
           const pkText = JSON.stringify(c.k);
           const mine = clockOf.get(c.t, pkText) as { at: number; by: string } | undefined;
-          if (mine && (mine.at > c.at || (mine.at === c.at && mine.by > batch.from))) { skipped++; continue; }
+          if (mine && (mine.at > c.at || (mine.at === c.at && mine.by > batch.from))) {
+            // The other computer's edit lost: kept, never just dropped.
+            if (mine.by !== batch.from) { keep.run(c.t, pkText, c.op, c.row ? JSON.stringify(c.row) : null, c.at, batch.from, Date.now()); kept++; }
+            skipped++; continue;
+          }
           const where = t.pk.map(col => `${q(col)} IS ?`).join(' AND ');
+          // This row was last changed by someone else: what it holds now is kept before the newer edit replaces it.
+          if (mine && mine.by !== batch.from) {
+            const found = db.prepare(`SELECT * FROM ${q(t.name)} WHERE ${where}`).get(...c.k) as Record<string, unknown> | undefined;
+            if (found) { const row: Record<string, Cell> = {}; for (const col of t.columns) row[col] = encodeCell(found[col]); keep.run(c.t, pkText, 'u', JSON.stringify(row), mine.at, mine.by, Date.now()); kept++; }
+          }
           try {
             if (c.op === 'd') {
               db.prepare(`DELETE FROM ${q(t.name)} WHERE ${where}`).run(...c.k);
@@ -233,6 +248,7 @@ export function applyBatch(db: Database.Database, batch: Batch): ApplyResult {
         }
       } finally {
         db.prepare(`UPDATE ${STATE_TABLE} SET applying = 0 WHERE id = 1`).run();
+        if (kept) db.prepare(`DELETE FROM ${HISTORY_TABLE} WHERE id <= (SELECT MAX(id) FROM ${HISTORY_TABLE}) - ?`).run(HISTORY_KEEP);
       }
     })();
   } finally {

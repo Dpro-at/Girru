@@ -7,7 +7,7 @@ const {onlineState,keyFromText}=require('../src/SettingsDatabase.tsx');
 const place='0f8fad5b-d9cb-469f-a165-70867728950e';
 
 test('only the Database requests pass, each with its exact body',()=>{
- for(const [m,p,b] of [['GET','/api/backups/online',undefined],['POST','/api/backups/online',{placeId:place}],['DELETE','/api/backups/online',undefined],['POST','/api/backups/online/send',undefined],['POST','/api/backups/online/check',{placeId:place}],['POST','/api/backups/online/own-user',{placeId:place}],['POST','/api/backups/online/full-copy',undefined],['GET','/api/backups/online/recovery-key',undefined],['POST','/api/backups/online/unlock',{placeId:place,key:'7K3M-0000'}]]){
+ for(const [m,p,b] of [['GET','/api/backups/online',undefined],['POST','/api/backups/online',{placeId:place}],['DELETE','/api/backups/online',undefined],['POST','/api/backups/online/send',undefined],['POST','/api/backups/online/check',{placeId:place}],['POST','/api/backups/online/own-user',{placeId:place}],['POST','/api/backups/online/full-copy',undefined],['GET','/api/backups/online/recovery-key',undefined],['POST','/api/backups/online/unlock',{placeId:place,key:'7K3M-0000'}],['POST','/api/backups/online',{placeId:place,password:'correct horse battery'}],['POST','/api/backups/online/unlock',{placeId:place,password:'correct horse battery'}]]){
   assert.equal(allowedBackups(m,p,b),true,`${m} ${p}`);assert.equal(allowedRequest(m,p,b),true,`${m} ${p} (session)`);
  }
  for(const [m,p,b] of [['POST','/api/backups/online',{placeId:'../x'}],['POST','/api/backups/online',{placeId:place,key:'x'}],['POST','/api/backups/online/send',{x:1}],['POST','/api/backups/online/recovery-key',undefined],['GET','/api/backups/online/other',undefined],['PUT','/api/backups/online',{placeId:place}],['POST','/api/backups/online/unlock',{placeId:place}],['POST','/api/backups/online/unlock',{placeId:'../x',key:'k'}],['POST','/api/backups/online/unlock',{placeId:place,key:'k',owner:'x'}],['GET','/api/backups/online/unlock',undefined]]){
@@ -47,4 +47,12 @@ test('DB4 1b: the recovery key is found in a saved key file or typed text',()=>{
  assert.equal(keyFromText(shown.toLowerCase().replace(/-/g,' ')),shown);
  assert.equal(keyFromText('Keep this file safe with your work then open again'),'');
  assert.equal(keyFromText('7K3M-0000'),'');
+});
+
+test('KEEP-ONLINE: the Girru password goes only with a place, and only to keep online or open the work',()=>{
+ for(const b of [{placeId:place,password:''},{placeId:place,password:'x'.repeat(257)},{placeId:place,password:'p',key:'k'},{placeId:'../x',password:'p'},{password:'p'}])assert.equal(allowedBackups('POST','/api/backups/online',b),false,JSON.stringify(b).slice(0,60));
+ for(const p of ['/api/backups/online/check','/api/backups/online/own-user','/api/backups/online/send'])assert.equal(allowedBackups('POST',p,{placeId:place,password:'p'}),false,p);
+ const v=backupsResponse('/api/backups/online',200,{on:true,placeId:place,computers:[],keyFrom:'password'});assert.equal(v.keyFrom,'password');
+ assert.equal(backupsResponse('/api/backups/online',200,{on:true,placeId:place,computers:[],keyFrom:'x'}).keyFrom,undefined);
+ const src=require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/SettingsDatabase.tsx'),'utf8');assert.doesNotMatch(src,/localStorage|sessionStorage|console\./);
 });

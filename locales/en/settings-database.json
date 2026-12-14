@@ -16,10 +16,7 @@
   "showTheRecoveryKey": "Show the recovery key…",
   "stopKeepingOnline": "Stop keeping online…",
   "yourWorkIsOnlyOn": "Your work is only on this computer",
-  "linkYourOwnServerAnd": "Link your own server and Girru keeps your work online too, the moment it changes. Every computer you sign in on then opens the same work, and nothing is lost if this one breaks.",
-  "linkAServer": "Link a server…",
   "anyServerYouReachWith": "Any server you reach with SSH: a VPS, shared hosting or a managed server. No database to install: Girru only needs a folder there.",
-  "yourWorkIsAlreadyOnline": "Your work is already online? Unlock it with your recovery key…",
   "onlineCopy": "Online copy",
   "upToDate": "Up to date{value}",
   "yourServer": "Your server",
@@ -130,5 +127,14 @@
   "errYourWorkCouldNotBeOpened": "Your work could not be opened. Nothing on this computer changed.",
   "errGirruCouldNotMakeItsOwnUser": "Girru could not make its own user. You can keep the sign-in you used instead.",
   "errYourWorkCouldNotBeKeptOnline": "Your work could not be kept online there.",
-  "errFirstFullCopyDidNotFinish": "Your work is linked, but the first full copy did not finish. Girru sends your changes; press Send now later."
+  "errFirstFullCopyDidNotFinish": "Your work is linked, but the first full copy did not finish. Girru sends your changes; press Send now later.",
+  "keepMyWorkOnline": "Keep my work online…",
+  "keepYourWorkOnYourServer": "Keep your work on your own server and every computer you sign in on opens the same work, even when this one is off. It is locked here with your Girru password before it leaves; your server can’t read it.",
+  "girruPassword": "Girru password",
+  "girruPasswordLocks": "Your Girru password locks your work before it leaves this computer. Your other computers open it with the same password.",
+  "openedWithYourPassword": "Your other computers open it with your Girru password. There is no second key to keep.",
+  "unlockWithPassword": "Choose your server and type your Girru password. Your work opens here.",
+  "useOlderRecoveryKey": "Use a recovery key from before…",
+  "usePasswordInstead": "Use my Girru password",
+  "yourWorkIsAlreadyOnline2": "Your work is already online? Open it here…"
 }

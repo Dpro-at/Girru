@@ -12,19 +12,19 @@
  *   POST   /api/backups/join         { deviceId, confirmed } bring the work from that computer through "Your work online"
  *   PUT    /api/backups/destinations/:destId/folder { folder } where that place keeps backups (checked before saved)
  *   GET    /api/backups/online       REMOTE-DB-01: is the work kept online, last sent / received, waiting changes, problem
- *   POST   /api/backups/online       { placeId } keep the work online on the owner's server (SFTP) or folder
+ *   POST   /api/backups/online       { placeId, password? } keep the work online on the owner's server (SFTP) or folder; with the Girru password the key comes from it
  *   POST   /api/backups/online/send  send what is waiting and look for other computers' changes now
  *   DELETE /api/backups/online       stop keeping it online (the work here stays as it is)
  *   POST   /api/backups/online/check { placeId } DB2: sign in, can Girru write there, can the sign-in do everything
  *   POST   /api/backups/online/own-user { placeId } DB2: make the Girru-only user; returns its new place id
  *   POST   /api/backups/online/full-copy DB2 step 3: put the first (or a fresh) locked full copy on the server
  *   GET    /api/backups/online/recovery-key DB2 step 4: the key, to keep safe (owner only)
- *   POST   /api/backups/online/unlock { placeId, key } DB4 1b: no other computer is on; open the work with the recovery key
+ *   POST   /api/backups/online/unlock { placeId, password | key } DB4 1b: no other computer is on; open the work with the Girru password (or an older recovery key)
  *   POST   /api/backups/recovery-code/ask  an agent asks the owner to make a recovery code (opens the sheet; the code is never sent to it)
  *   POST   /api/backups/bring/find { folder }  RC4: the Girru backups in a folder picked on this computer
  *   POST   /api/backups/bring { folder, id }   RC4: copy one in, checked part by part; the restore then needs the code
  */
-import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { execFile } from 'node:child_process';
 import { getUserIdFromRequest } from '../../auth/jwt.js';
 import { isLoopbackPeer } from '../../auth/setup-token.js';
@@ -80,6 +80,12 @@ export async function backupRoutes(fastify: FastifyInstance) {
     if (code === 'online_no_full_copy') return reply.code(404).send({ error: 'No work is kept online in that server folder.', code });
     if (code === 'online_join_waiting_for_restart') return reply.code(409).send({ error: 'Start Girru again to finish opening your work.', code });
     if (code === 'online_place_invalid') return reply.code(400).send({ error: 'Choose your server', code });
+    // KEEP-ONLINE: the Girru password that makes the key.
+    if (code === 'account_password_wrong') return reply.code(400).send({ error: 'That is not your Girru password.', code });
+    if (code === 'account_password_wait') return reply.code(429).send({ error: 'Too many tries. Wait 15 minutes, then try again.', code });
+    if (code === 'account_password_locked') return reply.code(429).send({ error: 'Too many tries today. Try again tomorrow.', code });
+    if (code === 'account_password_not_set') return reply.code(409).send({ error: 'Set your Girru password first.', code });
+    if (code === 'account_sign_in_required') return reply.code(409).send({ error: 'Sign in to your Girru account on this computer first.', code });
     return fail(reply, err, what);
   };
   fastify.get('/api/backups/online', async (request, reply) => {
@@ -95,7 +101,15 @@ export async function backupRoutes(fastify: FastifyInstance) {
       return { ...v, place: d ? { id: d.id, label: d.label, type: d.type, where: d.type === 'sftp' ? `${d.config.username ? d.config.username + '@' : ''}${d.config.host ?? ''}` : (d.config.folder ?? '') } : null };
     } catch (err) { return onlineFail(reply, err, 'Online status'); }
   });
-  fastify.post<{ Body: { placeId?: unknown } | undefined }>('/api/backups/online', async (request, reply) => {
+  /** KEEP-ONLINE: the key from the Girru password (this computer's own account sign-in checks it). */
+  const workKey = async (request: FastifyRequest, password: unknown): Promise<Buffer> => {
+    const { actorOf } = await import('../../auth/auth-gate.js');
+    const actor = actorOf(request);
+    if (!actor) throw new Error('account_sign_in_required');
+    const { dproAccountRuntime } = await import('../../accounts/runtime.js');
+    return dproAccountRuntime().workKey(actor, { password });
+  };
+  fastify.post<{ Body: { placeId?: unknown; password?: unknown } | undefined }>('/api/backups/online', async (request, reply) => {
     try {
       getUserIdFromRequest(request);
       if (!sqliteOnly(reply)) return;
@@ -105,6 +119,11 @@ export async function backupRoutes(fastify: FastifyInstance) {
       const { assertMemoryCanTravel } = await import('../../services/online/runtime.js');
       assertMemoryCanTravel();
       await onlinePlace(placeId);
+      // With the Girru password the key comes from it (every computer of the owner opens it with the same password); without, a random key and its own recovery key, as before.
+      if (request.body?.password !== undefined) {
+        if (!isLoopbackPeer(request.raw.socket?.remoteAddress)) return reply.code(403).send({ error: 'Open this on the computer itself.', code: 'online_this_computer_only' });
+        return await (await online()).turnOn(placeId, await workKey(request, request.body.password), 'password');
+      }
       return await (await online()).turnOn(placeId);
     } catch (err) { return onlineFail(reply, err, 'Keep online'); }
   });
@@ -132,12 +151,14 @@ export async function backupRoutes(fastify: FastifyInstance) {
   fastify.post('/api/backups/online/full-copy', async (request, reply) => {
     try { getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; const { sendOnlineFullCopy } = await import('../../services/online/runtime.js'); await sendOnlineFullCopy(); return (await online()).view(); } catch (err) { return onlineFail(reply, err, 'Send your work'); }
   });
-  fastify.post<{ Body: { placeId?: unknown; key?: unknown } | undefined }>('/api/backups/online/unlock', async (request, reply) => {
+  fastify.post<{ Body: { placeId?: unknown; key?: unknown; password?: unknown } | undefined }>('/api/backups/online/unlock', async (request, reply) => {
     try {
       const userId = getUserIdFromRequest(request); if (!sqliteOnly(reply)) return;
       if (!isLoopbackPeer(request.raw.socket?.remoteAddress)) return reply.code(403).send({ error: 'Open this on the computer itself.', code: 'online_this_computer_only' });
-      const { unlockWithRecoveryKey } = await import('../../services/online/runtime.js');
-      const r = await unlockWithRecoveryKey(request.body?.placeId, request.body?.key, userId);
+      const { unlockWithRecoveryKey, unlockWithWorkKey } = await import('../../services/online/runtime.js');
+      const r = request.body?.password !== undefined
+        ? await unlockWithWorkKey(request.body?.placeId, await workKey(request, request.body.password), userId)
+        : await unlockWithRecoveryKey(request.body?.placeId, request.body?.key, userId);
       return { undoId: r.undoId, restarting: requestRestart() };
     } catch (err) { return onlineFail(reply, err, 'Unlock'); }
   });

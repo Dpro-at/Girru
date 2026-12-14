@@ -108,7 +108,7 @@ export async function onlineHandover(ownerId: string): Promise<OnlineHandover | 
   const dest = await onlinePlace(c.placeId);
   const key = await readOnlineKey(c.keyCredentialId);
   try {
-    return { version: 1, place: { id: dest.id, type: dest.type, label: dest.label, config: { ...dest.config } }, signIn: await placeSignIn(dest), key: key.toString('base64'), owner: ownerId };
+    return { version: 1, place: { id: dest.id, type: dest.type, label: dest.label, config: { ...dest.config } }, signIn: await placeSignIn(dest), key: key.toString('base64'), owner: ownerId, ...(c.keyFrom ? { keyFrom: c.keyFrom } : {}) };
   } finally { key.fill(0); }
 }
 
@@ -152,16 +152,21 @@ export function ownerInCopy(file: string): string {
  * full copy from there and open it on the next start, like a join.
  */
 export function unlockWithRecoveryKey(placeId: unknown, recoveryKey: unknown, ownerId: string): Promise<{ computerId: string; undoId: string }> {
-  joining ??= recoverOnce(placeId, recoveryKey, ownerId).finally(() => { joining = null; });
+  joining ??= Promise.resolve().then(() => recoverOnce(placeId, parseRecoveryKey(recoveryKey), ownerId)).finally(() => { joining = null; });
   return joining;
 }
 
-async function recoverOnce(placeId: unknown, recoveryKey: unknown, ownerId: string): Promise<{ computerId: string; undoId: string }> {
-  if (typeof placeId !== 'string') throw new Error('online_place_invalid');
-  assertMemoryCanTravel();
-  if (onlineWorkspace().config()) throw new Error('online_already_on');
-  const key = parseRecoveryKey(recoveryKey);
+/** KEEP-ONLINE: the same, with the key that comes from the Girru password (the caller derives it; it is wiped here). */
+export function unlockWithWorkKey(placeId: unknown, key: Buffer, ownerId: string): Promise<{ computerId: string; undoId: string }> {
+  joining ??= recoverOnce(placeId, key, ownerId, 'password').finally(() => { joining = null; });
+  return joining;
+}
+
+async function recoverOnce(placeId: unknown, key: Buffer, ownerId: string, keyFrom?: 'password'): Promise<{ computerId: string; undoId: string }> {
   try {
+    if (typeof placeId !== 'string') throw new Error('online_place_invalid');
+    assertMemoryCanTravel();
+    if (onlineWorkspace().config()) throw new Error('online_already_on');
     if (fs.existsSync(path.join(dataRoot(), ONLINE_JOIN_FILE))) throw new Error('online_join_waiting_for_restart');
     const dest = await onlinePlace(placeId);
     const pending = mainDatabasePath() + PENDING_SUFFIX;
@@ -179,7 +184,7 @@ async function recoverOnce(placeId: unknown, recoveryKey: unknown, ownerId: stri
       await bringFullCopy(folder, key, pending, computerId);
       const ownerFrom = ownerInCopy(pending);
       keyCredentialId = await storeOnlineKey('', key);
-      writeJoinNote(dataRoot(), { ownerFrom, ownerTo: ownerId, config: { placeId: dest.id, computerId, keyCredentialId, since: new Date().toISOString() } });
+      writeJoinNote(dataRoot(), { ownerFrom, ownerTo: ownerId, config: { placeId: dest.id, computerId, keyCredentialId, since: new Date().toISOString(), ...(keyFrom ? { keyFrom } : {}) } });
       return { computerId, undoId };
     } catch (e) {
       fs.rmSync(pending, { force: true });
@@ -209,7 +214,7 @@ async function joinOnce(raw: unknown, ownerId: string): Promise<{ computerId: st
     });
     await adoptOnlinePlace(ownerId, dest, h.signIn);
     keyCredentialId = await storeOnlineKey('', key);
-    writeJoinNote(dataRoot(), { ownerFrom: h.owner, ownerTo: ownerId, config: { placeId: dest.id, computerId, keyCredentialId, since: new Date().toISOString() } });
+    writeJoinNote(dataRoot(), { ownerFrom: h.owner, ownerTo: ownerId, config: { placeId: dest.id, computerId, keyCredentialId, since: new Date().toISOString(), ...(h.keyFrom ? { keyFrom: h.keyFrom } : {}) } });
     return { computerId, undoId: undo.id };
   } catch (e) {
     fs.rmSync(pending, { force: true });

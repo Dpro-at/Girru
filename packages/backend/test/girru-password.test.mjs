@@ -10,3 +10,7 @@ test('round trip',async()=>{const v=await P.newPasswordVault('correct horse batt
  await assert.rejects(()=>P.rewrapWithRecovery(P.formatRecoveryKey(Buffer.alloc(32,7)),v.payload.recoverySalt,v.payload.recoveryBox,'a brand new password','acc1'),/account_recovery_key_wrong/);
  await assert.rejects(()=>P.newPasswordVault('short','acc1'),/account_password_short/);
  assert.equal(v.payload.box.length,80);assert.equal(v.payload.salt.length,22);});
+test('the work key comes from the account key: the same on every computer of the owner, different per account, never the account key itself',async()=>{const v=await P.newPasswordVault('correct horse battery','acc1');
+ const k=await P.passwordKeys('correct horse battery',v.payload.salt,v.payload.kdf),opened=P.openBox(k.wrap,v.payload.box,'acc1');
+ const a=P.workKeyFrom(v.accountKey,'acc1'),b=P.workKeyFrom(opened,'acc1');assert.equal(a.length,32);assert.deepEqual(a,b);
+ assert.notDeepEqual(P.workKeyFrom(v.accountKey,'acc2'),a);assert.notDeepEqual(a,v.accountKey);assert.throws(()=>P.workKeyFrom(Buffer.alloc(16),'acc1'));});

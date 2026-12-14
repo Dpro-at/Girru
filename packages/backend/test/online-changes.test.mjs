@@ -82,7 +82,12 @@ test('both computers work at once: new things join, the same row keeps the later
   for (const db of [a, b]) {
     assert.deepEqual(db.prepare('SELECT id FROM memories ORDER BY id').all().map(r => r.id), ['ma', 'mb']);
     assert.equal(db.prepare("SELECT name FROM agents WHERE id = 'shared'").get().name, 'Writer B (later)', 'the later edit wins on both');
+    // KEEP-ONLINE: the edit that lost is kept on both computers, never dropped.
+    const lost = db.prepare(`SELECT tbl, row, by FROM ${C.HISTORY_TABLE}`).all();
+    assert.equal(lost.length, 1);
+    assert.equal(lost[0].tbl, 'agents'); assert.equal(lost[0].by, 'one'); assert.equal(JSON.parse(lost[0].row).name, 'Writer A');
   }
+  assert.equal(C.collectBatch(a), null, 'the history itself never travels');
 });
 
 test('a batch from a newer Girru waits; a batch from this computer is ignored; bad input is refused', () => {

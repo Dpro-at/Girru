@@ -37,6 +37,8 @@ export interface OnlineHandover {
   signIn: Record<string, string>;
   key: string;
   owner: string;
+  /** KEEP-ONLINE: the key comes from the Girru password. */
+  keyFrom?: 'password';
 }
 
 export class OnlineJoinError extends Error {
@@ -59,7 +61,7 @@ export function checkedHandover(raw: unknown): OnlineHandover {
   if (!strings(signIn, 20, 16_384)) throw bad();
   if (!text(key, 64) || Buffer.from(key, 'base64').length !== 32) throw bad();
   if (!text(owner, 128) || !ID.test(owner)) throw bad();
-  return { version: 1, place: { id: place.id, type: place.type, label: place.label, config: { ...place.config } }, signIn: { ...signIn }, key, owner };
+  return { version: 1, place: { id: place.id, type: place.type, label: place.label, config: { ...place.config } }, signIn: { ...signIn }, key, owner, ...(h.keyFrom === 'password' ? { keyFrom: 'password' as const } : {}) };
 }
 
 /** A new name for this computer in the online folder (never one another computer used). */
