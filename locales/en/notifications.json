@@ -39,6 +39,8 @@
   "joinWantsBody": "Allow it only if you are setting it up now.",
   "joinJoined": "{label} joined with your sign-in code",
   "joinJoinedBody": "Keep it only if you added it yourself.",
+  "joinAdded": "{label} was added to your account",
+  "joinAddedBody": "Added with your sign-in. Remove it if it was not you.",
   "joinNotWaiting": "This request is not waiting any more.",
   "joinAllowed": "{label} is allowed. It shows in your computers.",
   "joinStopped": "{label} was stopped: the number did not match. Nothing was shared.",

@@ -37,6 +37,22 @@ export async function show(ownerId: string, item: PhoneJoinItem): Promise<Public
   }, 'system');
 }
 
+/** ACCOUNT-ONLINE-01: a computer added with the owner's own sign-in is trusted by itself; the owner is told once and can Remove it. */
+export async function showAdded(ownerId: string, item: { deviceId: string; label: string; osFamily: string | null }): Promise<PublicNotice> {
+  const label = item.label.slice(0, 64) || 'New computer';
+  return createNotice({
+    userId: ownerId,
+    source: JOIN_SOURCE,
+    kind: 'info',
+    priority: 'security',
+    groupKey: `added-${item.deviceId}`,
+    title: `${label} was added to your account`,
+    body: 'Added with your sign-in. Remove it if it was not you.',
+    payload: { actions: [{ id: 'deny', label: 'Remove', style: 'normal' }], open: { place: 'computers' } },
+    meta: { join: { deviceId: item.deviceId, kind: 'added', label, osFamily: item.osFamily } },
+  }, 'system');
+}
+
 export function withdraw(ownerId: string, deviceId: string): Promise<boolean> {
   return withdrawNoticeGroup(ownerId, JOIN_SOURCE, key(deviceId));
 }
@@ -53,7 +69,7 @@ export async function onAnswer(notice: PublicNotice, answer: NoticeAnswer): Prom
   if (!owner) return;
   const actor = userActor({ id: owner.user_id, role: 'owner' });
   const rt = dproAccountRuntime();
-  if (join.kind === 'joined') await rt.revokeDevice(actor, { deviceId: join.deviceId, confirmed: true });
+  if (join.kind === 'joined' || join.kind === 'added') await rt.revokeDevice(actor, { deviceId: join.deviceId, confirmed: true });
   else await rt.denyRequest(actor, { deviceId: join.deviceId, confirmed: true });
 }
 

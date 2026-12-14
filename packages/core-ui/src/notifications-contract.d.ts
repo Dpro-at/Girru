@@ -12,7 +12,7 @@ export type NoticePayload = {
   open?: { place: string; id?: string };
   expiresAt?: string;
 };
-export type JoinMeta = { deviceId: string; kind: 'add' | 'joined'; label: string; osFamily: string | null };
+export type JoinMeta = { deviceId: string; kind: 'add' | 'joined' | 'added'; label: string; osFamily: string | null };
 export type Notice = {
   id: string; title: string; body: string; source: string; kind: NoticeKind; priority: NoticePriority;
   state: NoticeState; type: string; isRead: boolean; groupKey: string | null; payload: NoticePayload;

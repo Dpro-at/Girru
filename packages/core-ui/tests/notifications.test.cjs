@@ -31,6 +31,8 @@ test('response: only the card fields pass; odd values are dropped',()=>{
  const r=C.noticeResponse(200,{notices:[{id:'ab12',title:'T',body:'B',source:'agent:mira',kind:'evil',priority:'security',state:'open',isRead:false,payload:{actions:[{id:'a',label:'A',style:'primary'},{id:'bad id',label:'x'}],script:'x',pointTo:'javascript:x'},meta:{join:{deviceId:'d',kind:'add',label:'MacBook'},secret:'x'},changedAt:5,userId:'u'}],cursor:5},'/api/notifications/feed?after=0&wait=1');
  assert.equal(r.cursor,5);const n=r.notices[0];
  assert.equal(n.kind,'info');assert.deepEqual(n.payload,{actions:[{id:'a',label:'A',style:'primary'}]});assert.equal(n.meta.join.label,'MacBook');assert.equal(n.meta.secret,undefined);assert.equal(n.userId,undefined);
+ const kinds=k=>C.noticeResponse(200,{notices:[{id:'ab13',title:'T',source:'system:computers',kind:'info',priority:'security',state:'open',isRead:false,payload:{},meta:{join:{deviceId:'d',kind:k,label:'Mac'}},changedAt:6}],cursor:6},'/api/notifications/feed?after=0&wait=1').notices[0].meta.join.kind;
+ assert.equal(kinds('added'),'added','ACCOUNT-ONLINE-01: the quiet "was added" card keeps its kind');assert.equal(kinds('joined'),'joined');assert.equal(kinds('evil'),'add');
  assert.deepEqual(C.noticeResponse(429,{code:'notify_rate_limited',detail:'x'},'/api/notifications/cards'),{code:'notify_rate_limited'});
  assert.equal(C.noticeResponse(200,{settings:{cardPosition:'nope',emailAddress:'a@b.c'}},'/api/notifications/settings').settings.cardPosition,'top-right');
  assert.equal(C.noticeResponse(200,{settings:{emailAddress:'a@b.c'}},'/api/notifications/settings').settings.emailAddress,undefined);

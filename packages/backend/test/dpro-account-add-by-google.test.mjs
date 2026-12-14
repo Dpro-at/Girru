@@ -1,22 +1,25 @@
-// D11 (owner, 2026-11-10): signing in with Google on the app adds the computer; the other computers are told (Keep / Forget).
+// D11 (owner, 2026-11-10): signing in with Google on the app adds the computer. Since ACCOUNT-ONLINE-01 (2026-12-14) it is trusted by itself; the other computers are told once.
 import test from 'node:test';import assert from 'node:assert/strict';import {createDproHarness} from './fixtures/dpro-harness.mjs';
 const h=await createDproHarness(),{peers,until}=h;test.after(()=>h.close());
 async function connect(p){await p.request('connect-start',{kind:'connect'});await until(async()=> (await p.request('flow-status')).state==='ready');return p.request('connect-finish');}
-test('the second computer is added by signing in, and the first one is told about it',async()=>{
+// ACCOUNT-ONLINE-01 (owner, 2026-12-14): one sign-in. The computers trust each other by themselves, with no Keep and no number; the first one is told once and can Remove it.
+test('the second computer is added by signing in, and the first one trusts it and is told once',async()=>{
  const [a,b]=peers;await connect(a);await connect(b);
  assert.equal((await b.request('status')).view.deviceStatus,'approved');
- const told=await until(async()=>{const s=await a.request('status');return s.pairing?.addedWithCode?.length?s.pairing.addedWithCode:false;});
- assert.equal(told[0].deviceId,(await b.request('status')).view.deviceId);
+ const second=(await b.request('status')).view.deviceId;
+ const told=await until(async()=>{await a.request('status');const n=(await a.request('notices')).filter(x=>JSON.parse(x.meta).join?.kind==='added');return n.length?n:false;});
+ assert.equal(told.length,1);assert.equal(JSON.parse(told[0].meta).join.deviceId,second);
+ const s=await a.request('status');
+ assert.deepEqual(s.pairing?.addedWithCode??[],[]);assert.deepEqual(s.trust??[],[]);
+ assert.ok(!(await a.request('notices')).some(x=>JSON.parse(x.meta).join?.kind==='joined'));
 });
-test('the computer added by signing in trusts the first one, so it can ask it what it shares',async()=>{
- const [a,b]=peers,first=(await a.request('status')).view.deviceId;
- // The first computer presses Keep (as on the Mac), which pins the new one there.
- const added=await until(async()=>{const s=await a.request('status');return s.pairing?.addedWithCode?.[0]??false;});
- const shown=await until(async()=>(await b.request('status')).pairing?.thisComputerNumber??false);
- await a.request('keep-added',{deviceId:added.deviceId,publicKey:added.publicKey,number:shown,checkCode:added.checkCode,confirmed:true});
- // Before the fix every request from b to a failed with account_peer_pin_required.
- const result=await until(async()=>{await b.request('status');try{return await b.request('source',{deviceId:first});}catch(e){if(/account_peer_pin_required/.test(e.message))return false;throw e;}});
- assert.ok(result);
+test('both computers trust each other with no question, so each can ask the other what it shares',async()=>{
+ const [a,b]=peers,first=(await a.request('status')).view.deviceId,second=(await b.request('status')).view.deviceId;
+ const fromB=await until(async()=>{await b.request('status');try{return await b.request('source',{deviceId:first});}catch(e){if(/account_peer_pin_required/.test(e.message))return false;throw e;}});
+ assert.ok(fromB);
+ const fromA=await until(async()=>{await a.request('status');try{return await a.request('source',{deviceId:second});}catch(e){if(/account_peer_pin_required/.test(e.message))return false;throw e;}});
+ assert.ok(fromA);
+ assert.deepEqual((await b.request('status')).trust??[],[]);
 });
 test('the computer added by signing in is never asked to keep itself',async()=>{
  const [,b]=peers,self=(await b.request('status')).view.deviceId;

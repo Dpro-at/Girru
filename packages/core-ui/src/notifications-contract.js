@@ -90,7 +90,7 @@ export function cleanNoticeRow(n) {
   if (typeof p.pointTo === 'string' && /^(footer|sidebar|toolbar):[a-z][a-z0-9-]{0,40}$/.test(p.pointTo)) payload.pointTo = p.pointTo;
   if (record(p.open) && /^[a-z][a-z0-9-]{0,40}$/.test(String(p.open.place))) payload.open = { place: p.open.place, ...(typeof p.open.id === 'string' && p.open.id.length <= 128 ? { id: p.open.id } : {}) };
   if (str(p.expiresAt, 40)) payload.expiresAt = p.expiresAt;
-  const meta = record(n.meta) && record(n.meta.join) ? { join: { deviceId: String(n.meta.join.deviceId ?? '').slice(0, 64), kind: n.meta.join.kind === 'joined' ? 'joined' : 'add', label: String(n.meta.join.label ?? '').slice(0, 64), osFamily: typeof n.meta.join.osFamily === 'string' ? n.meta.join.osFamily.slice(0, 24) : null } } : null;
+  const meta = record(n.meta) && record(n.meta.join) ? { join: { deviceId: String(n.meta.join.deviceId ?? '').slice(0, 64), kind: n.meta.join.kind === 'joined' || n.meta.join.kind === 'added' ? n.meta.join.kind : 'add', label: String(n.meta.join.label ?? '').slice(0, 64), osFamily: typeof n.meta.join.osFamily === 'string' ? n.meta.join.osFamily.slice(0, 24) : null } } : null;
   const a = record(n.answer) ? n.answer : null;
   return {
     id: n.id,

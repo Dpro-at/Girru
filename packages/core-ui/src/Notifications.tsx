@@ -142,8 +142,10 @@ function AnsweredLine({ notice }: { notice: Notice }) {
 export function NoticeCard({ client, store, notice, mode, onOpen, onContext }: { client: SessionClient; store: NoticeStore; notice: Notice; mode: 'side' | 'row'; onOpen?: (place: string, id?: string) => void; onContext?: (e: ReactMouseEvent, n: Notice) => void }) {
   const from = useSourceName(notice.source);
   const isJoin = notice.source === 'system:computers' && !!notice.meta?.join;
+  // ACCOUNT-ONLINE-01: a computer added with the owner's own sign-in is already trusted; the card only tells and offers Remove.
+  const isAdded = isJoin && notice.meta!.join.kind === 'added';
   const open = notice.state === 'open';
-  const joinTitle = isJoin ? (notice.meta!.join.kind === 'add' ? trn('notifications.joinWants', { label: <b>{notice.meta!.join.label || tr('notifications.aNewComputer')}</b> }) : trn('notifications.joinJoined', { label: <b>{notice.meta!.join.label || tr('notifications.aNewComputer')}</b> })) : null;
+  const joinTitle = isAdded ? trn('notifications.joinAdded', { label: <b>{notice.meta!.join.label || tr('notifications.aNewComputer')}</b> }) : isJoin ? (notice.meta!.join.kind === 'add' ? trn('notifications.joinWants', { label: <b>{notice.meta!.join.label || tr('notifications.aNewComputer')}</b> }) : trn('notifications.joinJoined', { label: <b>{notice.meta!.join.label || tr('notifications.aNewComputer')}</b> })) : null;
   const goTo = notice.payload.open && onOpen ? () => { onOpen(notice.payload.open!.place, notice.payload.open!.id); if (mode === 'side') store.later(notice.id); if (!notice.isRead) void store.markRead(notice.id).catch(() => {}); } : undefined;
   const body = <>
     <div className="notice-head">
@@ -151,13 +153,13 @@ export function NoticeCard({ client, store, notice, mode, onOpen, onContext }: {
       <div className="notice-text">
         <b className="notice-title">{joinTitle ?? notice.title}</b>
         <small className="notice-from">{from}{mode === 'row' && <> · {timeOf(notice.createdAt)}</>}{notice.priority === 'security' && <> · <UiIcon name="shield" size={11}/> {tr('notifications.security')}</>}</small>
-        {(isJoin ? (notice.meta!.join.kind === 'add' ? tr('notifications.joinWantsBody') : tr('notifications.joinJoinedBody')) : notice.body) && <p className="notice-body">{isJoin ? (notice.meta!.join.kind === 'add' ? tr('notifications.joinWantsBody') : tr('notifications.joinJoinedBody')) : notice.body}</p>}
+        {(() => { const text = isAdded ? tr('notifications.joinAddedBody') : isJoin ? (notice.meta!.join.kind === 'add' ? tr('notifications.joinWantsBody') : tr('notifications.joinJoinedBody')) : notice.body; return text && <p className="notice-body">{text}</p>; })()}
       </div>
       {mode === 'side' && <button type="button" className="tool notice-later" aria-label={waitsForYou(notice) ? tr('notifications.later') : tr('notifications.close')} title={waitsForYou(notice) ? tr('notifications.laterTip') : tr('notifications.close')} onClick={e => { e.stopPropagation(); store.later(notice.id); }}><UiIcon name="close" size={12}/></button>}
     </div>
-    {open && isJoin && <JoinCardBody client={client} store={store} notice={notice} onDone={() => store.later(notice.id)}/>}
+    {open && isJoin && !isAdded && <JoinCardBody client={client} store={store} notice={notice} onDone={() => store.later(notice.id)}/>}
     {open && !isJoin && notice.kind === 'question' && notice.payload.question && <QuestionBody store={store} notice={notice}/>}
-    {open && !isJoin && notice.kind !== 'question' && <ActionsBody store={store} notice={notice}/>}
+    {open && (!isJoin || isAdded) && notice.kind !== 'question' && <ActionsBody store={store} notice={notice}/>}
     {notice.kind === 'progress' && notice.payload.progress && <ProgressBody notice={notice}/>}
     {notice.kind === 'rich' && notice.payload.display && <div className="notice-rich"><SpecView text={JSON.stringify(notice.payload.display)}/></div>}
     {notice.kind === 'pointer' && notice.payload.pointTo && <p className="notice-point"><UiIcon name="arrow-down" size={12}/> {tr('notifications.lookHere')}</p>}
