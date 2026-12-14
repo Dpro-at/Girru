@@ -10,7 +10,7 @@
  * Everything that reaches the outside goes through the injected parts, so this file is tested without a network.
  */
 import type Database from 'better-sqlite3';
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { OnlineFolder } from '../services/online/folder.js';
 import { claimCheck, claimProof, inviteLink, inviteNumber, newInviteSecret, numberChoices, openFor, parseInviteLink, sealFor, teamPublic, type TeamIdentity } from './identity.js';
 import { COMPANY, currentKey, loadProjectKeys, saveProjectKeys, sendProjectCopy, TEAM_MAP, validProject, type ProjectMap } from '../services/online/team-streams.js';
@@ -23,7 +23,10 @@ const JOINS = '_girru_team_joins';
 
 export interface Access { all: Level | null; projects: Record<string, Level> }
 /** Where the person's computer finds the owner's server, and the key of their closed login there. */
-export interface Handover { v: 1; host: string; port: number; hostKey: string | null; login: string; privateKey: string; base: '/'; owner: string }
+export interface Handover { v: 1; host: string; port: number; hostKey: string; login: string; privateKey: string; base: '/'; owner: string; mac?: string }
+/** Made with the link secret, which only the owner's computer and the person's have (never the service). */
+const handoverMac = (secret: Buffer, h: Handover) => createHmac('sha256', secret).update('girru-team-handover:' + JSON.stringify({ ...h, mac: undefined })).digest('hex');
+const HOST_KEY_RE = /^[A-Za-z0-9+/=:_.-]{8,200}$/;
 
 export interface OwnerParts {
   db: Database.Database;                                        // this computer's own database (projects, rows to copy)
@@ -40,7 +43,7 @@ export interface OwnerParts {
 
 function ensure(db: Database.Database) {
   db.exec(`CREATE TABLE IF NOT EXISTS ${INVITES} (id TEXT PRIMARY KEY, secret TEXT NOT NULL, name TEXT NOT NULL, access TEXT NOT NULL, choices TEXT, at INTEGER NOT NULL);
-    CREATE TABLE IF NOT EXISTS ${JOINS} (id TEXT PRIMARY KEY, secret TEXT NOT NULL, at INTEGER NOT NULL)`);
+    CREATE TABLE IF NOT EXISTS ${JOINS} (id TEXT PRIMARY KEY, secret TEXT NOT NULL, owner TEXT, at INTEGER NOT NULL)`);
 }
 function checkAccess(a: Access): Access {
   const level = (l: unknown) => l === 'read' || l === 'write';
@@ -128,7 +131,9 @@ export async function letIn(o: OwnerParts, inviteId: string, picked: unknown, pa
   await sendMemberPackage(folder, me, list, member.fingerprint, theirs);
   for (const p of given) await sendProjectCopy(o.db, folder, p, map, o.computer, currentKey(keys, p), c => signCopy(me, c));
   const server = await o.server();
+  if (typeof server.hostKey !== 'string' || !HOST_KEY_RE.test(server.hostKey)) throw Error('team_server_key_missing');
   const handover: Handover = { v: 1, host: server.host, port: server.port, hostKey: server.hostKey, login, privateKey: ssh.privateKey, base: '/', owner: me.fingerprint };
+  handover.mac = handoverMac(Buffer.from(row.secret, 'base64url'), handover);
   await o.service('team.confirm', { inviteId, letIn: true, handover: sealFor(member, Buffer.from(JSON.stringify(handover)), 'team-handover/' + inviteId) });
   o.db.prepare(`DELETE FROM ${INVITES} WHERE id = ?`).run(inviteId);
   return { state: 'joined', login };
@@ -147,7 +152,7 @@ export async function openInvite(m: MemberParts, link: unknown, password: string
   const { inviteId, secret } = parseInviteLink(link);
   const me = await m.identity(password);
   const r = await m.service('team.claim', { inviteId, claimProof: claimProof(secret) });
-  m.db.prepare(`INSERT INTO ${JOINS} (id, secret, at) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING`).run(inviteId, secret.toString('base64url'), Date.now());
+  m.db.prepare(`INSERT INTO ${JOINS} (id, secret, owner, at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`).run(inviteId, secret.toString('base64url'), typeof r.ownerFingerprint === 'string' ? r.ownerFingerprint : null, Date.now());
   return { inviteId, number: inviteNumber(secret, me.fingerprint), ownerId: r.ownerId ?? null, expiresAt: r.expiresAt };
 }
 /** Wait for the owner: once let in, the handover opens with this account's team key (given once by the service). */
@@ -158,9 +163,15 @@ export async function joinState(m: MemberParts, inviteId: string, password: stri
     if (r.state === 'closed') m.db.prepare(`DELETE FROM ${JOINS} WHERE id = ?`).run(inviteId);
     return { state: r.state };
   }
+  const kept = m.db.prepare(`SELECT secret, owner FROM ${JOINS} WHERE id = ?`).get(inviteId) as { secret: string; owner: string | null } | undefined;
+  if (!kept) throw Error('team_invite_unknown');
   const me = await m.identity(password);
   const h = JSON.parse(openFor(me, r.handover, 'team-handover/' + inviteId).toString()) as Handover;
-  if (h.v !== 1 || typeof h.host !== 'string' || !/^gt[a-z0-9]{6,14}$/.test(h.login) || typeof h.privateKey !== 'string') throw Error('team_handover_invalid');
+  if (h.v !== 1 || typeof h.host !== 'string' || !/^[A-Za-z0-9.:-]{1,253}$/.test(h.host) || !Number.isInteger(h.port) || h.port < 1 || h.port > 65535 || h.base !== '/'
+    || typeof h.hostKey !== 'string' || !HOST_KEY_RE.test(h.hostKey) || !/^gt[a-z0-9]{6,14}$/.test(h.login) || typeof h.privateKey !== 'string') throw Error('team_handover_invalid');
+  // Only the owner who made the link could make this: the service, which never saw the link secret, cannot.
+  const want = Buffer.from(handoverMac(Buffer.from(kept.secret, 'base64url'), h)), got = Buffer.from(String(h.mac ?? ''));
+  if (want.length !== got.length || !timingSafeEqual(want, got) || (kept.owner && kept.owner !== h.owner)) throw Error('team_handover_not_from_owner');
   m.db.prepare(`DELETE FROM ${JOINS} WHERE id = ?`).run(inviteId);
   return { state: 'joined', handover: h };
 }

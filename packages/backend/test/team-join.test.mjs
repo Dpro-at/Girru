@@ -29,7 +29,7 @@ function fakeService() {
   const as = (account) => async (op, p) => {
     if (op === 'team.invite') { const id = randomUUID(); invites.set(id, { id, owner: account, check: p.claimCheck, state: 'open' }); return { inviteId: id, expiresAt: Date.now() + 3 * 864e5 }; }
     if (op === 'team.invites') return { invites: [...invites.values()].filter(i => i.owner === account).map(i => ({ inviteId: i.id, state: i.state, memberFingerprint: i.fp ?? null, memberPublicKey: i.member ? keys.get(i.member) : null, memberId: i.member ? 'GR-AAAA-BBBB' : null })) };
-    if (op === 'team.claim') { const i = invites.get(p.inviteId); if (!i || sha(p.claimProof) !== i.check) throw Error('account_team_invite_unknown'); if (i.state === 'closed') throw Error('account_team_invite_ended'); if (i.member && i.member !== account) throw Error('account_team_invite_taken'); i.member = account; i.fp = I.fingerprintOf(keys.get(account)); i.state = 'claimed'; return { state: 'claimed', ownerId: 'GR-OWNR-0001', expiresAt: 1 }; }
+    if (op === 'team.claim') { const i = invites.get(p.inviteId); if (!i || sha(p.claimProof) !== i.check) throw Error('account_team_invite_unknown'); if (i.state === 'closed') throw Error('account_team_invite_ended'); if (i.member && i.member !== account) throw Error('account_team_invite_taken'); i.member = account; i.fp = I.fingerprintOf(keys.get(account)); i.state = 'claimed'; return { state: 'claimed', ownerId: 'GR-OWNR-0001', ownerFingerprint: I.fingerprintOf(keys.get(i.owner)), expiresAt: 1 }; }
     if (op === 'team.state') { const i = invites.get(p.inviteId); const h = i.state === 'joined' ? i.handover : null; i.handover = null; return { state: i.state, handover: h }; }
     if (op === 'team.confirm') { const i = invites.get(p.inviteId); if (p.letIn) { i.state = 'joined'; i.handover = p.handover; } else i.state = 'closed'; return { state: i.state }; }
     if (op === 'team.cancel') { invites.get(p.inviteId).state = 'closed'; return {}; }
@@ -48,7 +48,7 @@ test('invite, a wrong number closes it, the right one lets her in to her project
     INSERT INTO memories VALUES ('k1','project','p1','shop fact'),('k0','owner','me','mine')`);
   const logins = [];
   const owner = { db: ownerDb, computer: 'owner-mac-1', service: svc.as('owner'), identity: async (pw) => { assert.equal(pw, 'owner pass'); return ownerId; }, workKey: async () => work,
-    folder: async () => server, server: async () => ({ host: 'srv.example', port: 22, hostKey: 'SHA256:abc' }),
+    folder: async () => server, server: async () => ({ host: 'srv.example', port: 22, hostKey: 'SHA256:abcdefgh' }),
     setLogin: async (login, pub, projects) => { logins.push({ login, pub, projects }); }, sshKeys: async (c) => ({ publicKey: 'ssh-ed25519 AAAA ' + c, privateKey: 'PRIVATE-' + c }) };
   const sara = { db: db('sara-pc-01'), service: svc.as('sara'), identity: async () => saraId };
 
@@ -68,8 +68,13 @@ test('invite, a wrong number closes it, the right one lets her in to her project
   await J.waitingChoices(owner, b.inviteId);
   const r = await J.letIn(owner, b.inviteId, o2.number, 'owner pass');
   assert.equal(r.state, 'joined'); assert.equal(logins.length, 1); assert.deepEqual(logins[0].projects, { p1: 'write' });
+  // A handover swapped in the middle (sealed for her, but without the link secret) is refused.
+  const real = svc.invites.get(b.inviteId).handover;
+  svc.invites.get(b.inviteId).handover = I.sealFor(I.teamPublic(saraId.publicKey), Buffer.from(JSON.stringify({ v: 1, host: 'evil.example', port: 22, hostKey: 'SHA256:evilevil', login: 'gtevil0001', privateKey: 'x', base: '/', owner: ownerId.fingerprint, mac: '00' })), 'team-handover/' + b.inviteId);
+  await assert.rejects(J.joinState(sara, b.inviteId, 'sara pass'), /team_handover_not_from_owner/);
+  svc.invites.get(b.inviteId).handover = real;
   const h = await J.joinState(sara, b.inviteId, 'sara pass');
-  assert.equal(h.state, 'joined'); assert.equal(h.handover.login, r.login); assert.equal(h.handover.privateKey, 'PRIVATE-' + r.login); assert.equal(h.handover.hostKey, 'SHA256:abc');
+  assert.equal(h.state, 'joined'); assert.equal(h.handover.login, r.login); assert.equal(h.handover.privateKey, 'PRIVATE-' + r.login); assert.equal(h.handover.hostKey, 'SHA256:abcdefgh');
   assert.throws(() => J.linkOf(owner, b.inviteId), /team_invite_unknown/, 'the secret is gone once she is in');
 
   // Her computer: her package opens only for her and gives only p1; the copy brings p1's rows and nothing private.

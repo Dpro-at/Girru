@@ -2,7 +2,7 @@
 // with stub system tools (no user is made, SSH is not touched); nothing on this Mac changes.
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, statSync, rmSync, existsSync, chmodSync, realpathSync } from 'node:fs';
+import { readdirSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, statSync, rmSync, existsSync, chmodSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -67,13 +67,14 @@ test('a member login: own key, project folders by group, a write folder only wit
   for (const p of ['p1', 'p2']) assert.equal(statSync(join(D, 'team/p', p)).mode & 0o7777, 0o2750);
   const calls = t.log();
   assert.match(calls, new RegExp(`chown -h gtsara01:${S.projectGroup('p1')} ${D}/team/p/p1/gtsara01`), 'writes in p1');
-  assert.match(calls, new RegExp(`chown -hR 0:${S.projectGroup('p2')} ${D}/team/p/p2/gtsara01`), 'not in p2, with everything inside');
+  assert.ok(!existsSync(join(D, 'team/p/p2/gtsara01')), 'no folder of hers in a Read project');
+  assert.ok(!/chown -hR|chmod -R/.test(calls), 'root never walks a member folder');
   assert.match(calls, new RegExp(`usermod -G girru-team,${S.projectGroup('p1')},${S.projectGroup('p2')} gtsara01`));
   assert.match(calls, /useradd --system --home-dir \S+gtsara01 --no-create-home --shell \/usr\/sbin\/nologin gtsara01/);
   assert.match(tools('d1', true, true).run(S.removeMemberScript(D, 'gtsara01')).stdout, /GIRRU_USER_ELSEWHERE/, 'a user living elsewhere is never removed');
   assert.ok(existsSync(H));
   const t2 = tools('d2', true, true, H), gone = t2.run(S.removeMemberScript(D, 'gtsara01'));
   assert.match(gone.stdout, /GIRRU_OK/, gone.stderr);
-  assert.match(t2.log(), /userdel gtsara01/); assert.match(t2.log(), new RegExp(`chown -hR 0 ${D}/team/p/p1/gtsara01`), 'her write folder is closed, with everything inside');
-  assert.ok(!existsSync(H), 'her login folder is gone'); assert.ok(existsSync(join(D, 'team/p/p1/gtsara01')), 'what she wrote stays');
+  assert.match(t2.log(), /userdel gtsara01/); assert.ok(!/chown -hR/.test(t2.log()));
+  assert.ok(!existsSync(H), 'her login folder is gone'); assert.ok(!existsSync(join(D, 'team/p/p1/gtsara01')), 'her folder left the project'); assert.equal(readdirSync(join(D, 'team/x')).filter(n => n.startsWith('gtsara01.p1.')).length, 1, 'kept aside, root only');
 });
