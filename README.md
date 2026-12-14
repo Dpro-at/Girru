@@ -687,7 +687,7 @@ Third-party components retain their respective licences. See [THIRD_PARTY_LICENS
 
 <div align="center">
 
-### 🤖 Girru — Agent OS
+### 🤖 Girru Bot
 
 **One team. Unified memory. Your control.**
 
