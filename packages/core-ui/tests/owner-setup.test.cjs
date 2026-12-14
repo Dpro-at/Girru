@@ -96,14 +96,15 @@ test('refusals keep the user signed out with a fixed code; setup_complete moves 
   assert.equal(s.client.getSnapshot().setup, 'login');
 });
 
-test('screen: NC1 Set up Girru opens on one question — new to Girru, or already use it', async () => {
+test('screen: Set up Girru opens on one page — Google decides new or existing; email and recovery key below', async () => {
   const s = clientFor(createLoginMock(undefined, 'first-run')); s.client.selectMode('mock'); await s.client.discoverSetup();
   const html = render(s.client);
   assert.match(html, /aria-label="Set up Girru"/);
   assert.match(html, /aria-current="step"[^>]*>Account</, 'setup steps with Account first');
   assert.match(html, /<h2>Welcome to Girru<\/h2>/);
-  assert.match(html, /I’m new to Girru/); assert.match(html, /I already use Girru/);
-  assert.doesNotMatch(html, /id="owner-name"|Create your account/, 'someone who already uses Girru never sees Create account');
+  assert.doesNotMatch(html, /I’m new to Girru|I already use Girru/, 'no new-or-already question');
+  assert.match(html, /Continue with Google/); assert.match(html, /Create your account with email/); assert.match(html, /Use your recovery key/);
+  assert.doesNotMatch(html, /id="owner-name"/, 'the email form opens only from its link');
   assert.ok((html.match(/class="primary"/g) || []).length <= 1, 'at most one main button');
   assert.doesNotMatch(html, /Repeat the password|Check setup again|Setup code received|masked-only|Setup reports complete/);
   assert.ok(!html.includes(CODE), 'code not rendered');

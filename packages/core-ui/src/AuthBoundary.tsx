@@ -97,7 +97,7 @@ function SessionWorkspace({ client, setupCode }: { client: SessionClient; setupC
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot, client.getSnapshot);
   const [ownerNotice, setOwnerNotice] = useState<keyof typeof ownerSetupNotices | null>(null);
   const [viaGoogle, setViaGoogle] = useState(false);
-  const [mode, setMode] = useState<SetupMode>(() => readSetupEntry() === 'signin' ? 'join' : readSetupEntry() === 'recover' ? 'recover' : 'choose');
+  const [mode, setMode] = useState<SetupMode>(() => readSetupEntry() === 'recover' ? 'recover' : 'join');
   useEffect(() => { if (state.phase !== 'signing-in') setViaGoogle(false); }, [state.phase]);
   useEffect(() => {
     if (state.setup === 'required') void window.dproApp?.setSetupWindow?.(true).catch(() => {});
@@ -164,7 +164,7 @@ function PasswordField({ id, value, onChange, disabled, create }: { id: string; 
  * Who Girru is for and what the company does are asked in the next setup step, for both ways.
  */
 /** NC1: the first screen asks “new or already use Girru”; someone who already uses it never sees Create account. */
-type SetupMode = 'choose' | 'create' | 'join' | 'recover';
+type SetupMode = 'create' | 'join' | 'recover';
 function AccountStep({ client, setupCode, mode, setMode, notice, onNotice, onGoogle }: { client: SessionClient; setupCode: string | null; mode: SetupMode; setMode: (m: SetupMode) => void; notice: keyof typeof ownerSetupNotices | null; onNotice: (n: keyof typeof ownerSetupNotices | null) => void; onGoogle: (setup: Parameters<SessionClient['loginGoogle']>[0]) => void }) {
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot, client.getSnapshot);
   const { t, tn } = useI18n();
@@ -185,23 +185,17 @@ function AccountStep({ client, setupCode, mode, setMode, notice, onNotice, onGoo
       : <p role="status">{t('signin.openHereToCreate')}</p>}
   </section>;
   const fieldError = (n: keyof typeof ownerSetupNotices) => notice === n ? <p className="owner-field-error" role="alert">{t(ownerSetupNotices[n])}</p> : null;
-  if (mode === 'choose') return <section className="setup-pane sign-in-pane" aria-label={t('signin.welcomeTitle')}>
+  /* One first page (Mohamed, 2026-12-14): no "new or already?" question. Google says who it is; the account service
+     knows whether that account exists, so Girru makes a new account (with the Terms) or brings the work from the
+     owner's other computer by itself (setupRoad). Email and the recovery key stay one click below. */
+  if (mode === 'join' && google !== false) return <section className="setup-pane sign-in-pane" aria-label={t('signin.welcomeTitle')}>
     <h2>{t('signin.welcomeTitle')}</h2>
-    <p>{t('signin.welcomeBody')}</p>
-    <div className="computer-start-choices" role="group" aria-label={t('signin.welcomeTitle')}>
-      <button type="button" className="computer-start-choice" onClick={() => { writeSetupEntry(null); setMode('create'); }}><span className="computer-start-tile"><UiIcon name="plus" size={16}/></span><span><b>{t('signin.chooseNew')}</b><small>{t('signin.chooseNewBody')}</small></span></button>
-      <button type="button" className="computer-start-choice" onClick={() => setMode('join')}><span className="computer-start-tile"><UiIcon name="laptop" size={16}/></span><span><b>{t('signin.chooseAlready')}</b><small>{t('signin.chooseAlreadyBody')}</small></span></button>
-    </div>
-  </section>;
-  if (mode === 'join') return <section className="setup-pane sign-in-pane" aria-label={t('signin.openWorkTitle')}>
-    <h2>{t('signin.openWorkTitle')}</h2>
-    <p>{t('signin.openWorkBody')}</p>
-    {google === false ? <p className="setup-note" role="status"><UiIcon name="info" size={14}/><span>{t('signin.joinNeedsGoogle')}</span></p>
-      : <button type="button" className="primary google-button" disabled={busy || google !== true} onClick={() => { writeSetupEntry('signin'); onGoogle({ setupToken: code, unifiedWelcome: true }); }}><GoogleMark/>{t('signin.continueWithGoogle')}</button>}
-    <p className="sign-in-or" aria-hidden="true"><span>{t('signin.noGirruAccount')}</span></p>
+    <p>{t('signin.welcomeOneBody')}</p>
+    <button type="button" className="primary google-button" disabled={busy || google !== true} onClick={() => { writeSetupEntry(null); onGoogle({ setupToken: code, unifiedWelcome: true }); }}><GoogleMark/>{t('signin.continueWithGoogle')}</button>
+    <p className="sign-in-or" aria-hidden="true"><span>{t('signin.noGoogle')}</span></p>
+    <button type="button" disabled={busy} onClick={() => { writeSetupEntry(null); setMode('create'); }}><UiIcon name="inbox" size={15}/>{t('signin.createWithEmail')}</button>
     <button type="button" disabled={busy} onClick={() => { writeSetupEntry('recover'); setMode('recover'); }}><UiIcon name="key" size={15}/>{t('signin.useRecoveryKey')}</button>
     <p className="fine-print">{t('signin.recoveryKeyHint')}</p>
-    <p className="sign-in-switch"><button type="button" className="link-button" onClick={() => { writeSetupEntry(null); setMode('choose'); }}>{t('signin.back')}</button></p>
   </section>;
   const recover = mode === 'recover';
   return <form className="setup-pane sign-in-pane owner-setup" aria-label={t('signin.createTitle')} method="post" onSubmit={e => {
@@ -214,8 +208,6 @@ function AccountStep({ client, setupCode, mode, setMode, notice, onNotice, onGoo
     <h2>{t(recover ? 'signin.recoverWorkTitle' : 'signin.createTitle')}</h2>
     <p>{t(recover ? 'signin.recoverWorkBody' : 'signin.createBody')}</p>
     {notice && !['invalid_email', 'weak_password', 'missing_fields'].includes(notice) && <p className="setup-note" role="alert"><UiIcon name="alert" size={14}/><span>{t(ownerSetupNotices[notice])}</span></p>}
-    {google !== false && !recover && <><button type="button" className="google-button" disabled={busy || google !== true} onClick={() => { writeSetupEntry(null); onGoogle({ setupToken: code, unifiedWelcome: true, ...(name.trim() ? { name: name.trim() } : {}) }); }}><GoogleMark/>{t('signin.continueWithGoogle')}</button>
-      <p className="sign-in-or" aria-hidden="true"><span>{t('signin.orWithEmail')}</span></p></>}
     <label htmlFor="owner-name">{t('signin.yourName')}</label><input id="owner-name" required maxLength={100} autoComplete="name" value={name} onChange={e => setName(e.target.value)} disabled={busy}/>
     <label htmlFor="owner-email">{t('signin.email')} <span className="owner-field-hint">{t('signin.emailHint')}</span></label><input id="owner-email" type="email" name="username" required maxLength={320} autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} disabled={busy}/>
     {fieldError('invalid_email')}
@@ -224,7 +216,7 @@ function AccountStep({ client, setupCode, mode, setMode, notice, onNotice, onGoo
     <div className="owner-strength" aria-label={t('signin.passwordStrength', { label: t(STRENGTH[strength.value]) })}><span data-strength={strength.value}/><b>{password ? t(STRENGTH[strength.value]) : ''}</b></div>
     {fieldError('weak_password')}{fieldError('missing_fields')}
     <div className="setup-actions">
-      <p className="sign-in-switch"><button type="button" className="link-button" onClick={() => { writeSetupEntry(null); setMode(recover ? 'join' : 'choose'); }}>{t('signin.back')}</button></p>
+      <p className="sign-in-switch"><button type="button" className="link-button" onClick={() => { writeSetupEntry(null); setMode('join'); }}>{t('signin.back')}</button></p>
       <button className="primary" disabled={busy}>{busy ? t('signin.pleaseWait') : t('signin.continue')}</button>
     </div>
   </form>;

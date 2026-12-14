@@ -49,7 +49,6 @@
   "setupCodeInvalid": "這不是 Girru 的設定連結或代碼。",
   "openHereToCreate": "請在這台電腦上開啟 Girru 來建立帳號。",
   "signInTitle": "登入",
-  "joinNeedsGoogle": "用另一台電腦的帳號登入需要 Google，但這裡無法使用 Google 登入。",
   "continueWithGoogle": "使用 Google 繼續",
   "createBody": "帳號只留在這台電腦上。你是擁有者：你決定你的代理人可以做什麼。",
   "orWithEmail": "或使用電子郵件",

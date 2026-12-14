@@ -45,17 +45,19 @@ test('a server or remote Girru opened by its own address (not this computer) sti
   finally { globalThis.window.location.hostname = '127.0.0.1'; }
 });
 
-test('source: NC1 first screen asks new or already; already = Google or recovery key; Terms before every new owner', () => {
+test('source: one first page — Google decides new or existing (no new-or-already question); email and recovery key below; Terms before every new owner', () => {
   const auth = fs.readFileSync(path.join(__dirname, '../src/AuthBoundary.tsx'), 'utf8');
-  assert.match(auth, /readSetupEntry\(\) === 'recover' \? 'recover' : 'choose'/, 'a fresh install opens on the new-or-already question');
-  assert.match(auth, /onClick=\{\(\) => \{ writeSetupEntry\(null\); setMode\('create'\); \}\}>[^\n]{0,160}signin\.chooseNew'/);
-  assert.match(auth, /onClick=\{\(\) => setMode\('join'\)\}>[^\n]{0,160}signin\.chooseAlready'/);
+  assert.match(auth, /readSetupEntry\(\) === 'recover' \? 'recover' : 'join'/, 'a fresh install opens on the one Google page');
+  assert.doesNotMatch(auth, /signin\.choose(New|Already)/, 'no new-or-already question');
+  assert.match(auth, /writeSetupEntry\(null\); onGoogle\(\{ setupToken: code, unifiedWelcome: true \}\)/, 'the road after Google is decided from the account (setupRoad)');
+  assert.match(auth, /writeSetupEntry\(null\); setMode\('create'\); \}\}>[^\n]{0,80}signin\.createWithEmail'/);
   assert.match(auth, /writeSetupEntry\('recover'\); setMode\('recover'\);/, 'an owner without a Girru account opens the work with the recovery key');
   const first = fs.readFileSync(path.join(__dirname, '../src/FirstRunSetup.tsx'), 'utf8');
   assert.match(first, /entry === 'recover' \? <UnlockSheet/, 'right after this computer’s sign-in, the unlock sheet opens');
   const en = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../locales/en/signin.json'), 'utf8'));
-  assert.equal(en.welcomeTitle, 'Welcome to Girru'); assert.equal(en.chooseAlready, 'I already use Girru'); assert.equal(en.useRecoveryKey, 'Use your recovery key');
-  assert.match(auth, /writeSetupEntry\('signin'\)/, 'joining an account from another computer continues on the join road after sign-in');
+  assert.equal(en.welcomeTitle, 'Welcome to Girru'); assert.equal(en.createWithEmail, 'Create your account with email'); assert.equal(en.useRecoveryKey, 'Use your recovery key');
+  const start = fs.readFileSync(path.join(__dirname, '../src/ComputerStart.tsx'), 'utf8');
+  assert.match(start, /hasOthers && !status\.workspaces\?\.length/, 'an account with other computers brings the work from them by itself');
   assert.match(auth, /client\.createOwnerAfterTerms\(/, 'an email owner reads and accepts the Terms first');
   const session = fs.readFileSync(path.join(__dirname, '../src/session.ts'), 'utf8');
   assert.match(session, /if\(pending\.owner\)\{this\.#publish\(\{\.\.\.this\.#state,legalConsent:undefined\}\);return this\.createOwner\(\{\.\.\.pending\.owner,legalAcceptance\}\);\}/);
