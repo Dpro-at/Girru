@@ -59,6 +59,18 @@ function comesWithGirru(x:StoreManifest):boolean{
 const category=(x:unknown):StoreCategoryId=>{const v=typeof x==='string'?x.trim().toLowerCase():'';return STORE_CATEGORIES.find(c=>c.id===v||c.title.toLowerCase()===v)?.id??'more';};
 
 /** Today's source: the local catalogues on this computer. Reading never downloads or installs. */
+/**
+ * STORE-HANG-01: one Store step that does not answer in time is left out instead of keeping the whole Store
+ * from opening (a first opening right after launch once never answered). The step is named in the log.
+ */
+const storeStepMs=()=>Number(process.env.GIRRU_STORE_STEP_MS)||10_000;
+export async function inTime<T>(step:string,work:Promise<T>,fallback:T,onLate?:()=>void):Promise<T>{
+ work.catch(()=>{});// a late failure is not an unhandled rejection
+ let timer:ReturnType<typeof setTimeout>|undefined;
+ const ms=storeStepMs();
+ const late=new Promise<T>(resolve=>{timer=setTimeout(()=>{console.warn(`[Store] ${step} did not answer in ${ms/1000}s; the Store opens without it`);onLate?.();resolve(fallback);},ms);});
+ try{return await Promise.race([work,late]);}finally{clearTimeout(timer);}
+}
 export function localCatalogue(options:{home?:string;repo?:()=>Promise<RepoRead>}={}):LocalCatalogue{
  let limited:string[]=[],have:Have={installed:new Set(),present:new Set()},asOf:string|null=null,addable=new Set<string>(),code:StoreRuntime|null=null,genvr:StoreRuntime|null=null,browser:StoreRuntime|null=null;
  return {
@@ -74,11 +86,12 @@ export function localCatalogue(options:{home?:string;repo?:()=>Promise<RepoRead>
    const items:StoreManifest[]=[...INCLUDED];
    // APPS-06: the Girru Store repository. Its words win for the apps that come with Girru;
    // anything else it lists is shown as "store:<id>" (adding those comes with real installs).
-   const repo=await (options.repo??readStoreRepo)().catch(():RepoRead=>({index:null,asOf:null,fresh:false}));
+   const noRepo=():RepoRead=>({index:null,asOf:null,fresh:false});
+   const repo=await inTime('the Store index',(options.repo??readStoreRepo)().catch(noRepo),noRepo());
    asOf=repo.asOf;if(!repo.fresh)limited.push('store');
    code=repo.runtimes?.[CODE_ITEM]??null;browser=repo.runtimes?.[BROWSER_ITEM]??null;
    genvr=repo.runtimes?.[GENVR_ITEM]??null;
-   const added=await installedApps();
+   const added=await inTime('the added apps',installedApps(),{});
    for(const [id,x] of Object.entries(added))if(x.source==='store')have.installed.add('store:'+id);
    addable=new Set(Object.keys(repo.packages??{}).map(k=>'store:'+k.slice(6)));
    for(const r of repo.index?.items??[]){
@@ -88,10 +101,10 @@ export function localCatalogue(options:{home?:string;repo?:()=>Promise<RepoRead>
     else items.push(comesWithGirru(r)?r:{...r,id:'store:'+r.id.slice(6)});
    }
    try{
-    const {extensions}=await searchMarketplace({userId:ownerId,limit:200,offset:0});
+    const {extensions}=await inTime('the registry',searchMarketplace({userId:ownerId,limit:200,offset:0}),{extensions:[]} as unknown as Awaited<ReturnType<typeof searchMarketplace>>,()=>limited.push('registry'));
     for(const x of extensions){if(x.installed)have.installed.add('registry:'+x.id);items.push({id:'registry:'+x.id,kind:'app',source:'girru',name:x.name||'Unnamed app',summary:(x.description??'').split(/(?<=\.)\s/)[0]??'',description:x.description??'',icon:null,maker:x.author||'',verified:x.verified===true,version:x.version||null,updated:x.updated_at?String(x.updated_at).slice(0,10):null,category:category(x.category),permissions:x.permissions??[],worksWith:[],languages:[]});}
    }catch{limited.push('registry');}
-   const addons=await addonCatalogue(options.home);
+   const addons=await inTime('the coding apps\' add-ons',addonCatalogue(options.home),{items:[],sources:[]});
    for(const x of addons.items){if(x.present)have.present.add(x.source+':'+x.id);items.push({id:x.source+':'+x.id,kind:'app',source:x.source,name:x.name,summary:x.description.split(/(?<=\.)\s/)[0]??'',description:x.description,icon:null,maker:makerName(x.publisher),verified:false,version:null,updated:null,category:'developer',permissions:[],worksWith:[],languages:[]});}
    const of=(source:string)=>items.filter(x=>x.source===source).slice(0,8).map(x=>x.id);
    return parseStoreIndex({schema:1,featured:STORE_CONFIG.featured,collections:[
@@ -142,10 +155,10 @@ export const consentHash=(x:Pick<StoreManifest,'id'|'version'|'permissions'>)=>c
 export async function readStore(ownerId:string,source:LocalCatalogue=localCatalogue()){
  const index:StoreIndex=await source.read(ownerId);
  let updates:Awaited<ReturnType<typeof checkForUpdates>>=[];
- try{updates=await checkForUpdates(ownerId);}catch{/* No registry here: no registry updates. */}
+ try{updates=await inTime('the registry updates',checkForUpdates(ownerId),[]);}catch{/* No registry here: no registry updates. */}
  const {installed:registry,present}=source.have();
- const installedStore=await installedApps();
- const setups=await setupsFor(ownerId);
+ const installedStore=await inTime('the added apps',installedApps(),{});
+ const setups=await inTime('the setups',setupsFor(ownerId),{});
  const items:StoreEntry[]=index.items.map(x=>{
   // SETUPS-01: a setup is added (or available); its hash covers the setup and its apps' asks.
   if(x.kind==='setup'&&x.setup){const apps=x.setup.apps.map(a=>index.items.find(i=>i.kind==='app'&&i.id.replace(/^[a-z-]+:/,'')===a)).filter((i):i is StoreManifest=>!!i);const s=setups[x.id.slice(x.id.indexOf(':')+1)];return {...x,state:s?'installed':'available',present:!!s,update:null,hash:setupHash(x as StoreManifest&{setup:NonNullable<StoreManifest['setup']>},apps)};}

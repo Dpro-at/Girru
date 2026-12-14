@@ -56,3 +56,20 @@ test('GenVR runtime metadata is owner-only, local-only and does not reveal files
  assert.equal((await app.inject({url:'/api/apps/genvr?other=1',headers:owner})).statusCode,400);
  assert.equal((await app.inject({url:'/api/apps/genvr',headers:owner,remoteAddress:'203.0.113.10'})).statusCode,403);
 });
+test('STORE-HANG-01: a step that never answers leaves the Store open, limited, and named in the log',async()=>{
+ const {readStore,localCatalogue,inTime}=await import('../src/services/store-catalogue.ts');
+ const before=process.env.GIRRU_STORE_STEP_MS;process.env.GIRRU_STORE_STEP_MS='100';
+ const warn=console.warn,said=[];console.warn=m=>said.push(String(m));
+ try{
+  const started=Date.now();
+  const s=await readStore('store-owner',localCatalogue({home,repo:()=>new Promise(()=>{})}));
+  assert.ok(Date.now()-started<3000,'answers soon');
+  assert.ok(s.limited.includes('store'));
+  assert.deepEqual(s.items.filter(x=>x.state==='included').map(x=>x.id),['girru:terminal','girru:code'],'what comes with Girru still shows');
+  assert.ok(said.some(m=>/the Store index did not answer/.test(m)),said.join('\n'));
+  // A late failure after the limit is not an unhandled rejection; a quick answer wins.
+  let late;const failing=new Promise((_,reject)=>{late=reject;});
+  assert.equal(await inTime('a test step',failing,'fallback'),'fallback');late(new Error('late'));
+  assert.equal(await inTime('a quick step',Promise.resolve('real'),'fallback'),'real');
+ }finally{console.warn=warn;if(before===undefined)delete process.env.GIRRU_STORE_STEP_MS;else process.env.GIRRU_STORE_STEP_MS=before;}
+});
