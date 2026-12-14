@@ -4,7 +4,7 @@
  * Handles communication with Anthropic Claude API
  */
 
-import { DEFAULT_CLAUDE_MODEL } from './claude-models.js';
+import { DEFAULT_CLAUDE_MODEL, currentClaudeModel } from './claude-models.js';
 
 interface ClaudeMessage {
   role: 'user' | 'assistant';
@@ -70,7 +70,8 @@ export class ClaudeClient {
 
   constructor(apiKey: string, model: string = DEFAULT_CLAUDE_MODEL) {
     this.apiKey = apiKey;
-    this.model = model;
+    // A model saved before an upgrade (settings, agent rows) can be a retired ID: send its replacement.
+    this.model = currentClaudeModel(model);
   }
 
   /**

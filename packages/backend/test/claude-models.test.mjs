@@ -29,3 +29,20 @@ test('any other ID is returned unchanged', () => {
     assert.equal(currentClaudeModel(id), id);
   }
 });
+
+test('the Claude client sends the replacement for a saved retired ID (no network: fetch is stubbed)', async () => {
+  const { ClaudeClient } = await import('../src/llm/claude-client.ts');
+  const realFetch = globalThis.fetch;
+  const sent = [];
+  globalThis.fetch = async (url, init) => {
+    sent.push(JSON.parse(init.body).model);
+    return new Response(JSON.stringify({ content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn' }), { status: 200 });
+  };
+  try {
+    for (const saved of ['claude-sonnet-4-5-20250929', '', 'claude-opus-4-6']) await new ClaudeClient('test-key', saved).sendMessage([{ role: 'user', content: 'hi' }]);
+    await new ClaudeClient('test-key').sendMessage([{ role: 'user', content: 'hi' }]);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.deepEqual(sent, ['claude-sonnet-5-5', 'claude-sonnet-5-5', 'claude-opus-4-6', 'claude-sonnet-5-5']);
+});

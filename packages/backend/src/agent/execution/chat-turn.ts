@@ -32,7 +32,7 @@ import { AgentRuntime, type Message, type Skill } from '../../agent/index.js';
 import { getSettingsManager } from '../../settings/index.js';
 import { all, one, sql } from '../../repositories/sql-steps.js';
 import { streamChatClaude } from './cloud-turn.js';
-import { DEFAULT_CLAUDE_MODEL } from '../../llm/claude-models.js';
+import { DEFAULT_CLAUDE_MODEL, currentClaudeModel } from '../../llm/claude-models.js';
 import { createAgentToolsRegistry, useRemoteModelTools } from '../../tools/index.js';
 import { codingStopText } from '../../services/chat-reply-text.js';
 import { channelTurnFromHeaders, type ChannelToolPolicy } from '../../tools/channel-policy.js';
@@ -1055,7 +1055,7 @@ You: [Present results with \`\`\`spec blocks showing temperature, conditions, et
     return streamChatClaude(
       reply,
       apiKey,
-      selectedModel || (await getSettingsManager().getSettings()).claude?.model || DEFAULT_CLAUDE_MODEL,
+      currentClaudeModel(selectedModel || (await getSettingsManager().getSettings()).claude?.model),
       ollamaMessages,
       finalSystemPrompt,
       tools,
@@ -1120,7 +1120,7 @@ You: [Present results with \`\`\`spec blocks showing temperature, conditions, et
       await beforeAdmittedModel();
       const result = await claudeCliTool.execute({
         prompt: claudeFullPrompt,
-        model: model || undefined,
+        model: model ? currentClaudeModel(model) : undefined,
         timeout: 180000  // 3 minutes
       }, { workspaceDir: process.cwd(), userId, sessionId, agentId });
       const text = result.content?.[0]?.text || '(no response)';
@@ -1340,7 +1340,7 @@ async function nonStreamChat(
   }
   if (provider === 'claude' && apiKey) {
     console.log('[Chat] 🤖 Using Claude API (non-stream)');
-    return streamChatClaude(reply, apiKey, model || (await getSettingsManager().getSettings()).claude?.model || DEFAULT_CLAUDE_MODEL, ollamaMessages, finalSystemPromptNS, tools, temperature, userId, sessionId, chatContext, toolPolicy, agentId, maxTokens, memoryDrawers);
+    return streamChatClaude(reply, apiKey, currentClaudeModel(model || (await getSettingsManager().getSettings()).claude?.model), ollamaMessages, finalSystemPromptNS, tools, temperature, userId, sessionId, chatContext, toolPolicy, agentId, maxTokens, memoryDrawers);
   }
 
   // Gemini CLI provider (non-stream path)

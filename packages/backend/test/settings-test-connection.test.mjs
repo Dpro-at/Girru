@@ -139,3 +139,15 @@ test('FU-04: invalid provider has a code and makes no outbound call', async () =
   assert.equal(res.json().code, 'invalid_provider');
   assert.equal(outbound.length, before);
 });
+
+test('#428: a saved retired Claude model is tested as its replacement', async () => {
+  await getSettingsManager().updateSettings({ claude: { apiKey: CLAUDE_KEY, model: 'claude-sonnet-4-5-20250929' } });
+  let model;
+  upstream = (url, init) => { model = JSON.parse(init.body).model; return new Response('{}', { status: 200 }); };
+  try {
+    assert.equal((await runTest('claude')).statusCode, 200);
+    assert.equal(model, 'claude-sonnet-5-5');
+  } finally {
+    await getSettingsManager().updateSettings({ claude: { apiKey: CLAUDE_KEY, model: 'm1' } });
+  }
+});
