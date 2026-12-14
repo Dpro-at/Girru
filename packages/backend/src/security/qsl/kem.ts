@@ -21,30 +21,36 @@ import { ALG, QslError } from './algorithms.js';
 import { generatePqKeyPair, mlKemDecapsulate, mlKemEncapsulate, publicKeyFromRaw, rawPublicKey } from './node-pq.js';
 
 const X_PUB = 32;
-const M_PUB = 1184;
-const M_CT = 1088;
-export const HYBRID_PUBLIC_KEY_BYTES = X_PUB + M_PUB;
-export const HYBRID_CIPHERTEXT_BYTES = X_PUB + M_CT;
-const LABEL = Buffer.from(`girru-qsl/v1/kem/${ALG.X25519_MLKEM768}`, 'utf8');
+export type KemAlg = typeof ALG.X25519_MLKEM768 | typeof ALG.X25519_MLKEM1024;
+/** ML-KEM-1024 (X25519+MLKEM1024): public 32 + 1568 = 1600 bytes, ciphertext 32 + 1568 = 1600 bytes. */
+const SIZES: Record<KemAlg, { type: 'ml-kem-768' | 'ml-kem-1024'; pub: number; ct: number }> = {
+  [ALG.X25519_MLKEM768]: { type: 'ml-kem-768', pub: 1184, ct: 1088 },
+  [ALG.X25519_MLKEM1024]: { type: 'ml-kem-1024', pub: 1568, ct: 1568 },
+};
+export const HYBRID_PUBLIC_KEY_BYTES = X_PUB + 1184;
+export const HYBRID_CIPHERTEXT_BYTES = X_PUB + 1088;
+export const hybridSizes = (alg: KemAlg) => ({ publicKey: X_PUB + SIZES[alg].pub, ciphertext: X_PUB + SIZES[alg].ct });
+const labelOf = (alg: KemAlg) => Buffer.from(`girru-qsl/v1/kem/${alg}`, 'utf8');
+const kemOf = (alg: unknown): KemAlg => { if (alg !== ALG.X25519_MLKEM768 && alg !== ALG.X25519_MLKEM1024) throw new QslError('unknown_alg'); return alg; };
 
 export interface HybridKemPrivateKey { readonly x25519: KeyObject; readonly mlkem: KeyObject }
 export interface HybridKemKeyPair { readonly alg: typeof ALG.X25519_MLKEM768; readonly publicKey: Buffer; readonly privateKey: HybridKemPrivateKey }
 
 const sha256 = (b: Buffer) => createHash('sha256').update(b).digest();
 
-function combine(ssM: Buffer, ssX: Buffer, publicKey: Buffer, ciphertext: Buffer): Buffer {
+function combine(alg: KemAlg, ssM: Buffer, ssX: Buffer, publicKey: Buffer, ciphertext: Buffer): Buffer {
   const ikm = Buffer.concat([ssM, ssX]);
   try {
-    return Buffer.from(hkdfSync('sha256', ikm, sha256(publicKey), Buffer.concat([LABEL, sha256(ciphertext)]), 32));
+    return Buffer.from(hkdfSync('sha256', ikm, sha256(publicKey), Buffer.concat([labelOf(alg), sha256(ciphertext)]), 32));
   } finally {
     ikm.fill(0); ssM.fill(0); ssX.fill(0);
   }
 }
 
-function splitPublicKey(publicKey: Buffer): { x: KeyObject; m: KeyObject } {
-  if (!Buffer.isBuffer(publicKey) || publicKey.length !== HYBRID_PUBLIC_KEY_BYTES) throw new QslError('bad_key', 'hybrid public key must be 1216 bytes');
+function splitPublicKey(alg: KemAlg, publicKey: Buffer): { x: KeyObject; m: KeyObject } {
+  if (!Buffer.isBuffer(publicKey) || publicKey.length !== X_PUB + SIZES[alg].pub) throw new QslError('bad_key', `hybrid public key must be ${X_PUB + SIZES[alg].pub} bytes`);
   try {
-    return { x: publicKeyFromRaw('x25519', publicKey.subarray(0, X_PUB)), m: publicKeyFromRaw('ml-kem-768', publicKey.subarray(X_PUB)) };
+    return { x: publicKeyFromRaw('x25519', publicKey.subarray(0, X_PUB)), m: publicKeyFromRaw(SIZES[alg].type, publicKey.subarray(X_PUB)) };
   } catch {
     throw new QslError('bad_key');
   }
@@ -61,28 +67,30 @@ export function generateHybridKemKeyPair(): HybridKemKeyPair {
 }
 
 /** Sender side: a fresh shared secret for the recipient's public key, and the ciphertext to send. */
-export function hybridEncapsulate(publicKey: Buffer): { ciphertext: Buffer; sharedSecret: Buffer } {
-  const { x, m } = splitPublicKey(publicKey);
+export function hybridEncapsulate(publicKey: Buffer, alg: KemAlg = ALG.X25519_MLKEM768): { ciphertext: Buffer; sharedSecret: Buffer } {
+  kemOf(alg);
+  const { x, m } = splitPublicKey(alg, publicKey);
   const { sharedKey: ssM, ciphertext: ctM } = mlKemEncapsulate(m);
   const eph = generatePqKeyPair('x25519');
   let ssX: Buffer;
   try { ssX = diffieHellman({ privateKey: eph.privateKey, publicKey: x }); } catch { throw new QslError('bad_key'); }
   const ciphertext = Buffer.concat([rawPublicKey(eph.publicKey), Buffer.from(ctM)]);
-  return { ciphertext, sharedSecret: combine(Buffer.from(ssM), ssX, publicKey, ciphertext) };
+  return { ciphertext, sharedSecret: combine(alg, Buffer.from(ssM), ssX, publicKey, ciphertext) };
 }
 
 /** Recipient side. `publicKey` is the recipient's own hybrid public key (bound into the secret). */
-export function hybridDecapsulate(privateKey: HybridKemPrivateKey, publicKey: Buffer, ciphertext: Buffer): Buffer {
-  splitPublicKey(publicKey);
-  if (!Buffer.isBuffer(ciphertext) || ciphertext.length !== HYBRID_CIPHERTEXT_BYTES) throw new QslError('bad_format', 'hybrid ciphertext must be 1120 bytes');
-  if (privateKey?.x25519?.asymmetricKeyType !== 'x25519' || (privateKey.mlkem?.asymmetricKeyType as string) !== 'ml-kem-768') throw new QslError('bad_key');
+export function hybridDecapsulate(privateKey: HybridKemPrivateKey, publicKey: Buffer, ciphertext: Buffer, alg: KemAlg = ALG.X25519_MLKEM768): Buffer {
+  kemOf(alg);
+  splitPublicKey(alg, publicKey);
+  if (!Buffer.isBuffer(ciphertext) || ciphertext.length !== X_PUB + SIZES[alg].ct) throw new QslError('bad_format', `hybrid ciphertext must be ${X_PUB + SIZES[alg].ct} bytes`);
+  if (privateKey?.x25519?.asymmetricKeyType !== 'x25519' || (privateKey.mlkem?.asymmetricKeyType as string) !== SIZES[alg].type) throw new QslError('bad_key');
   let ssX: Buffer;
   try { ssX = diffieHellman({ privateKey: privateKey.x25519, publicKey: publicKeyFromRaw('x25519', ciphertext.subarray(0, X_PUB)) }); }
   catch { throw new QslError('bad_format'); }
   let ssM: Buffer;
   try { ssM = Buffer.from(mlKemDecapsulate(privateKey.mlkem, ciphertext.subarray(X_PUB))); }
   catch { throw new QslError('bad_format'); }
-  return combine(ssM, ssX, publicKey, ciphertext);
+  return combine(alg, ssM, ssX, publicKey, ciphertext);
 }
 
 /** Private key as PKCS#8 DER parts (for sealing into custody later). */

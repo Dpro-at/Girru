@@ -20,27 +20,29 @@ import { createPublicKey, generateKeyPairSync, sign as nodeSign, verify as nodeV
 import { ALG, QSL_VERSION, QslError, b64url, fromB64url, parseExactObject, requireAlg, requireLabel } from './algorithms.js';
 import { generatePqKeyPair } from './node-pq.js';
 
-export type CompositeAlg = typeof ALG.ED25519_MLDSA65 | typeof ALG.P256_MLDSA65;
+export type CompositeAlg = typeof ALG.ED25519_MLDSA65 | typeof ALG.P256_MLDSA65 | typeof ALG.ED25519_MLDSA87;
 export const SIG_PREFIX = 'gqs1:';
 const PK_PREFIX = 'gqp1:';
-const ML_DSA_65_SIG_BYTES = 3309;
-const CLASSIC_SIG_BYTES: Record<CompositeAlg, number> = { [ALG.ED25519_MLDSA65]: 64, [ALG.P256_MLDSA65]: 64 };
+const PQ_SIG_BYTES: Record<CompositeAlg, number> = { [ALG.ED25519_MLDSA65]: 3309, [ALG.P256_MLDSA65]: 3309, [ALG.ED25519_MLDSA87]: 4627 };
+const CLASSIC_SIG_BYTES: Record<CompositeAlg, number> = { [ALG.ED25519_MLDSA65]: 64, [ALG.P256_MLDSA65]: 64, [ALG.ED25519_MLDSA87]: 64 };
+const pqType = (alg: CompositeAlg) => (alg === ALG.ED25519_MLDSA87 ? 'ml-dsa-87' : 'ml-dsa-65');
+const SIGN_ALGS = [ALG.ED25519_MLDSA65, ALG.P256_MLDSA65, ALG.ED25519_MLDSA87];
 
 export interface CompositePublicKey { readonly alg: CompositeAlg; readonly classic: KeyObject; readonly pq: KeyObject }
 export interface CompositePrivateKey { readonly alg: CompositeAlg; readonly classic: KeyObject; readonly pq: KeyObject }
 
-function classicType(alg: CompositeAlg): 'ed25519' | 'ec' { return alg === ALG.ED25519_MLDSA65 ? 'ed25519' : 'ec'; }
+function classicType(alg: CompositeAlg): 'ed25519' | 'ec' { return alg === ALG.P256_MLDSA65 ? 'ec' : 'ed25519'; }
 
 function checkKeyPair(alg: CompositeAlg, classic: KeyObject, pq: KeyObject): void {
   if (classic.asymmetricKeyType !== classicType(alg)) throw new QslError('bad_key');
   if (alg === ALG.P256_MLDSA65 && classic.asymmetricKeyDetails?.namedCurve !== 'prime256v1') throw new QslError('bad_key', 'P-256 required');
-  if ((pq.asymmetricKeyType as string) !== 'ml-dsa-65') throw new QslError('bad_key');
+  if ((pq.asymmetricKeyType as string) !== pqType(alg)) throw new QslError('bad_key');
 }
 
 export function generateCompositeKeyPair(alg: CompositeAlg = ALG.ED25519_MLDSA65): { publicKey: CompositePublicKey; privateKey: CompositePrivateKey } {
-  requireAlg(alg, 'sig', [ALG.ED25519_MLDSA65, ALG.P256_MLDSA65]);
-  const classic = alg === ALG.ED25519_MLDSA65 ? generatePqKeyPair('ed25519') : generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
-  const pq = generatePqKeyPair('ml-dsa-65');
+  requireAlg(alg, 'sig', SIGN_ALGS);
+  const classic = alg === ALG.P256_MLDSA65 ? generateKeyPairSync('ec', { namedCurve: 'prime256v1' }) : generatePqKeyPair('ed25519');
+  const pq = generatePqKeyPair(pqType(alg));
   return {
     publicKey: { alg, classic: classic.publicKey, pq: pq.publicKey },
     privateKey: { alg, classic: classic.privateKey, pq: pq.privateKey },
@@ -53,15 +55,15 @@ const pqContext = (alg: string) => Buffer.from(`girru-qsl/v1/${alg}`, 'utf8');
 const asBuffer = (m: Buffer | string) => (Buffer.isBuffer(m) ? m : Buffer.from(m, 'utf8'));
 
 function classicSign(alg: CompositeAlg, key: KeyObject, data: Buffer): Buffer {
-  return alg === ALG.ED25519_MLDSA65 ? nodeSign(null, data, key) : nodeSign('sha256', data, { key, dsaEncoding: 'ieee-p1363' });
+  return alg !== ALG.P256_MLDSA65 ? nodeSign(null, data, key) : nodeSign('sha256', data, { key, dsaEncoding: 'ieee-p1363' });
 }
 function classicVerify(alg: CompositeAlg, key: KeyObject, data: Buffer, sig: Buffer): boolean {
-  return alg === ALG.ED25519_MLDSA65 ? nodeVerify(null, data, key, sig) : nodeVerify('sha256', data, { key, dsaEncoding: 'ieee-p1363' }, sig);
+  return alg !== ALG.P256_MLDSA65 ? nodeVerify(null, data, key, sig) : nodeVerify('sha256', data, { key, dsaEncoding: 'ieee-p1363' }, sig);
 }
 
 export function signComposite(privateKey: CompositePrivateKey, label: string, message: Buffer | string): string {
   requireLabel(label);
-  const alg = requireAlg(privateKey?.alg, 'sig', [ALG.ED25519_MLDSA65, ALG.P256_MLDSA65]) as CompositeAlg;
+  const alg = requireAlg(privateKey?.alg, 'sig', SIGN_ALGS) as CompositeAlg;
   checkKeyPair(alg, privateKey.classic, privateKey.pq);
   const data = signedText(alg, label, asBuffer(message));
   const c = classicSign(alg, privateKey.classic, data);
@@ -82,7 +84,7 @@ export function verifyComposite(publicKey: CompositePublicKey, label: string, me
   if (alg !== publicKey.alg) throw new QslError('downgrade', 'signature algorithm does not match the key');
   checkKeyPair(alg, publicKey.classic, publicKey.pq);
   const c = fromB64url(r.c, CLASSIC_SIG_BYTES[alg]);
-  const q = fromB64url(r.q, ML_DSA_65_SIG_BYTES);
+  const q = fromB64url(r.q, PQ_SIG_BYTES[alg]);
   const data = signedText(alg, label, asBuffer(message));
   let ok = false;
   try {

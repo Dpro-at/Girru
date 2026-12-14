@@ -7,7 +7,7 @@
 import * as nodeCrypto from 'node:crypto';
 import type { KeyObject } from 'node:crypto';
 
-export type PqKeyType = 'ml-kem-768' | 'ml-dsa-65' | 'x25519' | 'ed25519';
+export type PqKeyType = 'ml-kem-768' | 'ml-kem-1024' | 'ml-dsa-65' | 'ml-dsa-87' | 'x25519' | 'ed25519';
 
 export interface Argon2Parameters {
   message: string | Buffer;
@@ -45,7 +45,7 @@ export function rawPublicKey(key: KeyObject): Buffer {
 }
 
 /** Public key from raw bytes of the given type. */
-export function publicKeyFromRaw(type: 'x25519' | 'ml-kem-768', raw: Buffer): KeyObject {
+export function publicKeyFromRaw(type: 'x25519' | 'ml-kem-768' | 'ml-kem-1024', raw: Buffer): KeyObject {
   return nodeCrypto.createPublicKey({ key: raw, format: 'raw-public', asymmetricKeyType: type } as unknown as nodeCrypto.PublicKeyInput);
 }
 

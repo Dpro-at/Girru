@@ -16,8 +16,12 @@ export const ALG = Object.freeze({
   HKDF_SHA256: 'HKDF-SHA256',
   /** Hybrid key encapsulation: X25519 (RFC 7748) + ML-KEM-768 (FIPS 203). */
   X25519_MLKEM768: 'X25519+MLKEM768',
+  /** Hybrid key encapsulation: X25519 + ML-KEM-1024 (FIPS 203, category 5); team keys. */
+  X25519_MLKEM1024: 'X25519+MLKEM1024',
   /** Composite signature: Ed25519 (RFC 8032) + ML-DSA-65 (FIPS 204); both must verify. */
   ED25519_MLDSA65: 'ED25519+MLDSA65',
+  /** Composite signature: Ed25519 + ML-DSA-87 (FIPS 204, category 5); team keys. */
+  ED25519_MLDSA87: 'ED25519+MLDSA87',
   /** Composite signature: ECDSA P-256/SHA-256 + ML-DSA-65; for keys held by phone hardware. */
   P256_MLDSA65: 'P256+MLDSA65',
   /** Argon2id password hashing (RFC 9106). */
@@ -31,7 +35,9 @@ export const REGISTRY: Readonly<Record<AlgId, { kind: AlgKind; postQuantum: bool
   [ALG.A256GCM]: { kind: 'aead', postQuantum: true },
   [ALG.HKDF_SHA256]: { kind: 'kdf', postQuantum: true },
   [ALG.X25519_MLKEM768]: { kind: 'kem', postQuantum: true },
+  [ALG.X25519_MLKEM1024]: { kind: 'kem', postQuantum: true },
   [ALG.ED25519_MLDSA65]: { kind: 'sig', postQuantum: true },
+  [ALG.ED25519_MLDSA87]: { kind: 'sig', postQuantum: true },
   [ALG.P256_MLDSA65]: { kind: 'sig', postQuantum: true },
   [ALG.ARGON2ID]: { kind: 'pwhash', postQuantum: true },
 });

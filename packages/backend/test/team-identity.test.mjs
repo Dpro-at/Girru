@@ -20,3 +20,16 @@ test('a changed Girru password keeps the same team key (the account key does not
   const v=await P.newPasswordVault('correct horse battery','acc9'),before=T.teamIdentity(v.accountKey,'acc9').publicKey;
   const c=await P.rewrapWithPassword(v.accountKey,'a brand new phrase','acc9'),k=await P.passwordKeys('a brand new phrase',c.salt,c.kdf);
   assert.equal(T.teamIdentity(P.openBox(k.wrap,c.box,'acc9'),'acc9').publicKey,before);});
+test('team keys are NIST category 5 (ML-KEM-1024, ML-DSA-87); a weaker signature or an old key is refused',async()=>{
+  const S=await import('../src/security/qsl/signatures.ts'),{ALG}=await import('../src/security/qsl/algorithms.ts');
+  const me=T.teamIdentity(randomBytes(32),'acc9');
+  assert.equal(me.sign.alg,'ED25519+MLDSA87');assert.equal(me.kem.mlkem.asymmetricKeyType,'ml-kem-1024');
+  assert.equal(Buffer.from(me.publicKey,'base64url')[0],2,'key format 2');
+  const pub=T.teamPublic(me.publicKey,me.fingerprint);
+  T.verifyTeam(pub,'part','m',T.signTeam(me,'part','m'));
+  const weak=S.generateCompositeKeyPair(ALG.ED25519_MLDSA65);
+  assert.throws(()=>T.verifyTeam(pub,'part','m',S.signComposite(weak.privateKey,'team.part','m')));
+  const old=Buffer.from(me.publicKey,'base64url');old[0]=1;
+  assert.throws(()=>T.teamPublic(old.toString('base64url')),/team_key_invalid/);
+  assert.equal(T.openFor(me,T.sealFor(pub,Buffer.from('hi'),'ctx'),'ctx').toString(),'hi');
+});

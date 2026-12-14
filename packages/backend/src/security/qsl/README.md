@@ -12,8 +12,8 @@ Built only on Node's own `crypto` (Node 24, OpenSSL 3.5+). No other library.
 | `algorithms.ts` | Closed list of algorithm ids, `QslError`, strict encoding helpers, canonical JSON |
 | `envelope.ts` | `gq1:` encrypted records (AES-256-GCM). Purpose, context, key id and algorithm are bound as additional data; random 96-bit nonces with a per-key seal limit; no plaintext fallback |
 | `hkdf.ts` | Sub-keys with HKDF-SHA256, info `girru-qsl/v1/<purpose>` |
-| `kem.ts` | Hybrid key encapsulation X25519 + ML-KEM-768 (FIPS 203) |
-| `signatures.ts` | Composite signatures Ed25519 or P-256 + ML-DSA-65 (FIPS 204); both parts must verify |
+| `kem.ts` | Hybrid key encapsulation X25519 + ML-KEM-768 (FIPS 203); X25519 + ML-KEM-1024 (category 5) for team keys |
+| `signatures.ts` | Composite signatures Ed25519 or P-256 + ML-DSA-65 (FIPS 204), and Ed25519 + ML-DSA-87 (category 5) for team keys; both parts must verify |
 | `password.ts` | Argon2id password keys (RFC 9106) with a refused-below minimum |
 | `store-signature.ts` | Signed Store index: `index.sig.json` covers index.json + setups.json, with key id, sequence number and expiry; refuses tampering, rollback, expiry and unsigned-after-signed |
 | `at-rest.ts` | Stored secrets (saved credentials, Settings API keys, and the encrypted columns of tool approvals, phones and the phone identity, team results, task contracts, task runs and step results via `rowPlace(table, column, id)`) as gq1 bound to their place (purpose + id/provider), key derived from ENCRYPTION_KEY. Every profile writes gq1. At start `migrateAtRest()` (`services/at-rest-reseal.ts`) moves older values once; when nothing failed it writes `<data>/at-rest-gq1.json`, and from then on older values in a known place are refused. The rollback `resealAtRest('legacy')` removes that file first |
