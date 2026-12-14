@@ -24,7 +24,7 @@ Items that contributors built and published in Girru Store.
 
 3. Link the merged Store pull request in your pull request's description.
 
-Rules for a row: only items already merged in Girru Store; one row per item, in English, with a plain one-sentence description; if using the item costs money with an outside service (for example, a bring-your-own-key service), say so.
+Rules for a row: only items already merged in Girru Store; one row per item, in English, with a plain one-sentence description. If using the item costs money with its maker, say so in the row and set the item's `pricing` in Girru Store to match: `free_plan` (free with a paid plan) or `usage` (pay as you go, for example a bring-your-own-key service), with `"billedBy": "provider"`. Girru then shows "Pay as you go" or "Free plan" instead of "Free".
 
 We review and merge pull requests every Saturday.
 

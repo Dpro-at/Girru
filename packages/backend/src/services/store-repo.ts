@@ -6,8 +6,10 @@
  * keeps the last good copy (checked) in the database, and shows it when there is no
  * internet ("showing the store from <date>"). Reading never installs anything.
  * Everything goes through parseStoreIndex, so the repository cannot widen what the
- * Store shows. Items are free only; the repository's `pricing` field is ignored
- * until paid apps open (STORE-PAID-01).
+ * Store shows. The repository's `pricing` ({ model, billedBy }) becomes a price word
+ * (STORE-PRICING-01): free, a free plan or pay as you go billed by the item's maker, or
+ * paid by its maker. Anything billed through Girru waits for STORE-PAID-01 and shows
+ * "See details", like a kind this Girru does not know yet.
  */
 import { parseStoreIndex, type StoreIndex, type StoreManifest } from './store-index.js';
 import { PIN as GENVR_PIN } from '../config/genvr-runtime-path.cjs';
@@ -112,6 +114,16 @@ export function packagesFrom(raw: unknown): Record<string, StorePackage> {
 }
 type Fetch = (url: string, init: { signal: AbortSignal; headers: Record<string, string> }) => Promise<{ ok: boolean; status: number; text(): Promise<string> }>;
 
+/** STORE-PRICING-01: the repository's pricing object in Girru's shape. */
+export function repoPricing(p: unknown): { pricing?: 'free_plan' | 'usage' | 'paid' | 'other'; billedBy?: 'provider' } {
+  if (p === undefined || p === null) return {};
+  const r = typeof p === 'object' && !Array.isArray(p) ? (p as Record<string, unknown>) : {};
+  const model = r.model, by = r.billedBy ?? 'provider';
+  if (model === 'free') return {};
+  if ((model === 'free_plan' || model === 'usage' || model === 'paid') && by === 'provider') return { pricing: model, billedBy: 'provider' };
+  return { pricing: 'other' };
+}
+
 /** The repository's index in Girru's catalogue shape: ids get the "girru:" prefix, sources are Girru's. */
 export function fromRepo(raw: unknown): StoreIndex {
   const r = raw as { schema?: unknown; featured?: unknown; collections?: unknown; items?: unknown };
@@ -123,8 +135,8 @@ export function fromRepo(raw: unknown): StoreIndex {
     collections: (r.collections as Array<Record<string, unknown>>).map((c) => ({ id: c?.id, title: c?.title, items: Array.isArray(c?.items) ? (c.items as unknown[]).filter((x) => typeof x === 'string' && ID.test(x)).map(id) : [] })),
     items: (r.items as Array<Record<string, unknown>>).map((x) => {
       if (!x || typeof x !== 'object') throw new TypeError('store index');
-      const { pricing: _pricing, package: _package, runtime: _runtime, ...rest } = x;
-      return { ...rest, id: id(x.id), source: 'girru' };
+      const { pricing, billedBy: _billedBy, package: _package, runtime: _runtime, ...rest } = x;
+      return { ...rest, ...repoPricing(pricing), id: id(x.id), source: 'girru' };
     }),
   });
 }

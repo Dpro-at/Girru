@@ -33,12 +33,12 @@ let calls = 0;
 const github = (body, ok = true, setups = null) => async (url, init) => { if (url.endsWith('/index.sig.json')) return { ok: false, status: 404, text: async () => '' }; if (url.endsWith('/setups.json')) return { ok: !!setups, status: setups ? 200 : 404, text: async () => JSON.stringify(setups) }; calls++; assert.equal(url, STORE_INDEX_URL); assert.ok(init.signal); return { ok, status: ok ? 200 : 500, text: async () => JSON.stringify(body) }; };
 const down = async () => { calls++; throw new Error('offline'); };
 
-test('the repository index becomes Girru catalogue items: girru: ids, pricing ignored, bad ids refused', () => {
+test('the repository index becomes Girru catalogue items: girru: ids, free adds no price, bad ids refused', () => {
   const x = fromRepo(REPO);
   assert.deepEqual(x.items.map((i) => i.id), ['girru:genvr', 'girru:notes']);
   assert.equal(x.featured, 'girru:genvr');
   assert.deepEqual(x.collections[0].items, ['girru:notes'], 'ids that are not items are dropped');
-  assert.ok(!('pricing' in x.items[0]), 'paid apps are not open yet');
+  assert.ok(!('pricing' in x.items[0]), 'a free item keeps its old shape');
   assert.throws(() => fromRepo({ ...REPO, items: [item('Bad Id')] }));
   assert.throws(() => fromRepo({ ...REPO, items: [item('x', { kind: 'virus' })] }));
 });
@@ -140,4 +140,17 @@ test('a refused refresh logs its reason once, then again only after ten minutes'
     await readStoreRepo({ now: new Date(t0.getTime() + 11 * 60_000), fetch: failing, fresh: true });
     assert.equal(lines.length, 2, 'said again after ten minutes');
   } finally { console.warn = quiet; }
+});
+
+// STORE-PRICING-01: the repository's { model, billedBy } becomes Girru's price word; Girru billing waits for STORE-PAID-01.
+test('repository pricing: free, free plan and pay as you go billed by the maker; anything else says See details', () => {
+  const one = (pricing) => fromRepo({ ...REPO, items: [item('x', { pricing })] }).items[0];
+  assert.ok(!('pricing' in one({ model: 'free' })));
+  assert.ok(!('pricing' in one(undefined)));
+  assert.deepEqual([one({ model: 'usage' }).pricing, one({ model: 'usage' }).billedBy], ['usage', 'provider']);
+  assert.deepEqual([one({ model: 'free_plan', billedBy: 'provider' }).pricing, one({ model: 'paid', billedBy: 'provider' }).pricing], ['free_plan', 'paid']);
+  assert.equal(one({ model: 'paid', billedBy: 'girru' }).pricing, 'other', 'Girru billing is not open yet');
+  assert.ok(!('billedBy' in one({ model: 'paid', billedBy: 'girru' })));
+  assert.equal(one({ model: 'tokens' }).pricing, 'other', 'a later kind');
+  assert.equal(one('free').pricing, 'other', 'not the object shape');
 });

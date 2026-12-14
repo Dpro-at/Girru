@@ -36,8 +36,11 @@ export interface StoreManifest{
  /** Specialty names that work well with it. */
  worksWith:string[];
  languages:string[];
- /** STORE-LABELS-01: free, a free plan with a paid one, or paid. Missing means free. */
+ /** STORE-LABELS-01 / STORE-PRICING-01: free, a free plan with a paid one, usage (pay as you go), paid, or other
+  * (a kind this Girru does not know yet: "See details"). Missing means free. */
  pricing?:StorePricing;
+ /** STORE-PRICING-01: who takes the money: the item's own maker (provider) or Girru. Missing when nothing is billed. */
+ billedBy?:StoreBilledBy;
  /** One plain line per plan, e.g. "Free: one website, no social media." */
  plans?:string[];
  /** 'preview' = still in development (shown, can be added, labelled). Missing means ready. */
@@ -95,8 +98,10 @@ export function parseSetup(x:unknown):StoreSetup|null{
   return {team,apps:[...new Set(x.apps as string[])],work,needs:list(x.needs,6,200),about:text(x.about,1000,true)};
  }catch{return null;}
 }
-export const STORE_PRICING=['free','free_plan','paid'] as const;
+export const STORE_PRICING=['free','free_plan','usage','paid','other'] as const;
 export type StorePricing=typeof STORE_PRICING[number];
+export const STORE_BILLED_BY=['provider','girru'] as const;
+export type StoreBilledBy=typeof STORE_BILLED_BY[number];
 export const STORE_STAGES=['ready','preview'] as const;
 export type StoreStage=typeof STORE_STAGES[number];
 export interface StoreCollection{id:string;title:string;items:string[]}
@@ -124,7 +129,7 @@ export function parseStoreIndex(raw:unknown):StoreIndex{
   seen.add(x.id);
   return {id:x.id,kind:x.kind as StoreKind,source:x.source as StoreSource,name:text(x.name,150,true),summary:text(x.summary??'',200),description:text(x.description??'',3000),icon:(x.icon as string|undefined)??null,maker:text(x.maker??'',150),verified:x.verified===true,version:maybe(x.version,80),updated:maybe(x.updated,40),category:x.category as StoreCategoryId,permissions:list(x.permissions,60,200),worksWith:list(x.worksWith,20,120),languages:list(x.languages,20,60),
    // Only set when not the default, so a plain item keeps its old shape (and a saved copy stays the same).
-   ...(x.pricing==='free_plan'||x.pricing==='paid'?{pricing:x.pricing as StorePricing}:{}),...(Array.isArray(x.plans)&&x.plans.length?{plans:list(x.plans,4,200)}:{}),...(x.stage==='preview'?{stage:'preview' as const}:{}),...(images(x.images).length?{images:images(x.images)}:{}),...(x.kind==='setup'?{setup:parseSetup(x.setup)!}:{})};
+   ...(STORE_PRICING.includes(x.pricing as StorePricing)&&x.pricing!=='free'?{pricing:x.pricing as StorePricing,...(STORE_BILLED_BY.includes(x.billedBy as StoreBilledBy)?{billedBy:x.billedBy as StoreBilledBy}:{})}:{}),...(Array.isArray(x.plans)&&x.plans.length?{plans:list(x.plans,4,200)}:{}),...(x.stage==='preview'?{stage:'preview' as const}:{}),...(images(x.images).length?{images:images(x.images)}:{}),...(x.kind==='setup'?{setup:parseSetup(x.setup)!}:{})};
  });
  const collections=raw.collections.map((c):StoreCollection=>{if(!record(c)||typeof c.id!=='string'||!ID.test(c.id))throw new TypeError('store index');return {id:c.id,title:text(c.title,80,true),items:list(c.items,60,320).filter(id=>seen.has(id))};});
  const featured=typeof raw.featured==='string'&&seen.has(raw.featured)?raw.featured:null;

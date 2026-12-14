@@ -100,8 +100,10 @@ function Cover({item,size=48}:{item:StoreItem;size?:number}){
  const cover=coverOf(item),url=useStoreImage(useContext(MediaClient),cover?.sha256);
  return <span className="st-cover" style={{'--tint':TINT[item.category]??TINT.more} as never}>{url?<img src={url} alt={cover?.alt||''}/>:<StoreIcon item={item} size={size}/>}</span>;
 }
-/** STORE-LABELS-01: the price word; never "Free" for an app that has a paid plan. */
-export const priceWord=(x:{pricing?:string})=>x.pricing==='free_plan'?tr('store.freePlan'):x.pricing==='paid'?tr('store.paid'):tr('store.free');
+/** STORE-LABELS-01 / STORE-PRICING-01: the price word; never "Free" for an app that costs money somewhere. */
+export const priceWord=(x:{pricing?:string})=>x.pricing==='free_plan'?tr('store.freePlan'):x.pricing==='usage'?tr('store.payAsYouGo'):x.pricing==='paid'?tr('store.paid'):x.pricing==='other'?tr('store.seeDetails'):tr('store.free');
+/** STORE-PRICING-01: who takes the money, when the item's own maker bills the owner's account. */
+export const billedLine=(x:{pricing?:string;billedBy?:string;maker?:string})=>x.billedBy==='provider'&&x.pricing&&x.pricing!=='free'&&x.pricing!=='other'&&x.maker?tr('store.billedByMaker',{name:x.maker}):null;
 /** Where it comes from, then Free or Installed (no ratings or install counts until they are real). */
 function Chips({item}:{item:StoreItem}){
  return <span className="st-chips"><span className="st-chip" data-tone={item.source}>{sourceChip(item)}</span>
@@ -325,7 +327,7 @@ function AppPage({item,data,onAct,onUpdate,onRemove,onCategory}:{item:StoreItem;
   {coverOf(item)&&<div className="st-app-cover"><Cover item={item} size={88}/></div>}
   <header className="st-app-head"><StoreIcon item={item} size={88}/><div><h3>{itemName(item)}</h3>
    <p className="st-maker">{item.verified&&<UiIcon name="shield" size={13}/>}{item.maker||sourceChip(item)}</p>
-   <p className="st-meta">{category&&<button type="button" className="link-button" onClick={()=>onCategory(category.id)}>{category.title}</button>}<span className="st-chip" data-tone={item.source}>{sourceChip(item)}</span><span>{priceWord(item)}</span>{item.stage==='preview'&&<span className="st-chip" data-tone="preview" title={tr('store.notCompleteYet')}>{tr('store.inDevelopment')}</span>}</p>{item.plans.length>0&&<ul className="st-plans">{item.plans.map(p=><li key={p} dir="auto">{p}</li>)}</ul>}</div>
+   <p className="st-meta">{category&&<button type="button" className="link-button" onClick={()=>onCategory(category.id)}>{category.title}</button>}<span className="st-chip" data-tone={item.source}>{sourceChip(item)}</span><span>{priceWord(item)}</span>{item.stage==='preview'&&<span className="st-chip" data-tone="preview" title={tr('store.notCompleteYet')}>{tr('store.inDevelopment')}</span>}</p>{billedLine(item)&&<p className="st-help" dir="auto">{billedLine(item)}</p>}{item.plans.length>0&&<ul className="st-plans">{item.plans.map(p=><li key={p} dir="auto">{p}</li>)}</ul>}</div>
    <div className="st-app-actions">{label&&item.state==='installed'?<><button type="button" className="primary" onClick={()=>onAct(item)}>{label}</button>{item.update&&<button type="button" onClick={onUpdate}><UiIcon name="download" size={13}/>{trn('store.updateTo', { update: item.update })}</button>}<button type="button" onClick={onRemove}>{tr('store.remove2')}</button></>:label?<button type="button" className="primary" onClick={()=>onAct(item)}>{label}</button>:item.state==='installed'?<><span className="st-chip" data-tone="ok"><UiIcon name="check" size={11}/>{tr('store.installed')}</span><button type="button" onClick={onRemove}>{tr('store.remove2')}</button></>:item.present?<span className="st-chip" data-tone="ok">{tr('store.onThisComputer')}</span>:null}</div></header>
   <div className="st-app-body"><div>
    <section><h4>{tr('store.whatItDoes')}</h4><p>{item.description||item.summary||tr('store.noDescriptionGiven')}</p>{item.state==='elsewhere'&&(item.source==='codex'||item.source==='claude-code'?<p className="st-help">{tr('store.addItIn')} {item.source==='codex'?'Codex':tr('store.claudeCode')} {tr('store.itselfGirruDoesNotCopy')}</p>:<p className="st-help">{tr('store.theStoreHasNoVersion')}</p>)}</section>

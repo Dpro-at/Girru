@@ -17,9 +17,9 @@ import {parseStoreIndex,STORE_CATEGORIES,type CatalogueSource,type StoreIndex,ty
 /**
  * Store config (STORE-UI-01). The featured app is a config value, not a
  * guess: Girru picks it here (or GIRRU_STORE_FEATURED) until the store
- * repository's index.json carries it. Ratings, reviews, install counts and
- * prices have no real source yet, so the index has no fields for them and
- * every item is free (SA4 decisions 1, 2 and 4 are still open).
+ * repository's index.json carries it. Ratings, reviews and install counts
+ * have no real source yet, so the index has no fields for them. Prices are a
+ * word only (STORE-PRICING-01), never an amount, until STORE-PAID-01.
  */
 export const STORE_CONFIG={featured:process.env.GIRRU_STORE_FEATURED||'girru:genvr'};
 

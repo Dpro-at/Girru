@@ -18,3 +18,12 @@ test('unknown values fall back to free and ready', () => {
   const x = parse({ pricing: 'cheap', stage: 'soon' });
   assert.ok(!('pricing' in x) && !('stage' in x));
 });
+// STORE-PRICING-01: pay as you go, who bills, and a kind this Girru does not know yet.
+test('usage keeps who bills; billedBy alone on a free item is dropped', () => {
+  const x = parse({ pricing: 'usage', billedBy: 'provider' });
+  assert.equal(x.pricing, 'usage'); assert.equal(x.billedBy, 'provider');
+  const y = parse({ pricing: 'free', billedBy: 'provider' });
+  assert.ok(!('pricing' in y) && !('billedBy' in y));
+  const z = parse({ pricing: 'other', billedBy: 'someone' });
+  assert.equal(z.pricing, 'other'); assert.ok(!('billedBy' in z));
+});
