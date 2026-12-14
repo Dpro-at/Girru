@@ -9,6 +9,8 @@
 
 <h3><a href="SCREENSHOTS.md">📷 See Girru in screenshots →</a></h3>
 
+**Join the Girru community** · [Discord](https://discord.gg/mx8eY8mAuV) · [Facebook group](https://www.facebook.com/groups/girru)
+
 <p>
   <a href="https://girru.dev/"><img src="docs/images/readme/os-apple.svg" alt="" width="23" height="28">&nbsp; macOS</a> &nbsp;&nbsp;
   <a href="https://girru.dev/"><img src="docs/images/readme/os-windows.svg" alt="" width="28" height="28">&nbsp; Windows</a> &nbsp;&nbsp;
@@ -654,6 +656,8 @@ Contributions are welcome across development, integrations, testing, documentati
 Building an app, extension package, MCP listing, skill, or specialty? Contribute it in **[girru-store](https://github.com/Dpro-at/girru-store)** and follow its [contribution guide](https://github.com/Dpro-at/girru-store/blob/main/CONTRIBUTING.md). Shared workspace, memory, permissions, and desktop changes belong in this Girru repository.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+
+💬 Ask questions and share what you’re building on [Discord](https://discord.gg/mx8eY8mAuV) or in the [Girru Facebook group](https://www.facebook.com/groups/girru).
 
 💡 Have an idea or found a problem? [Open an issue](https://github.com/Dpro-at/Girru/issues).
 
