@@ -2,8 +2,14 @@ import {useCallback,useEffect,useState} from 'react';
 import type {SessionClient} from './session';
 import {UiIcon} from './ui-icons';
 import {IconButton,Notice,Sheet} from './desktop-ui';
-import {call} from './ComputerJoin';
 import {tr} from './i18n';
+
+/** One team call; an error comes back as its code only. */
+async function call(client:SessionClient,path:string,body?:unknown){
+ const r=await client.request(body===undefined?{method:'GET',path}:{method:'POST',path,body});
+ if(r.status!==200)throw Error((r.body as {code?:string})?.code??'team_operation_refused');
+ return r.body as any;
+}
 
 type Level='read'|'write';
 type Access={all:Level|null;projects:Record<string,Level>};
@@ -118,8 +124,8 @@ function MemberDetails({client,member,projects,onSaved,onRemove}:{client:Session
  </div>;
 }
 
-function InviteSheet({client,projects,onClose}:{client:SessionClient;projects:View['projects'];onClose:()=>void}){
- const [name,setName]=useState(''),[access,setAccess]=useState<Access>({all:null,projects:{}}),[link,setLink]=useState<string|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null);
+function InviteSheet({client,projects,onClose,start}:{client:SessionClient;projects:View['projects'];onClose:()=>void;start?:Access}){
+ const [name,setName]=useState(''),[access,setAccess]=useState<Access>(start??{all:null,projects:{}}),[link,setLink]=useState<string|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null);
  const ok=name.trim()&&(access.all||Object.keys(access.projects).length);
  const make=async()=>{setBusy(true);setError(null);try{setLink((await call(client,'/api/team/invite',{name:name.trim(),access})).link);}catch(e){setError(said(e));}finally{setBusy(false);}};
  if(link)return <Sheet title={tr('team-settings.linkFor',{name:name.trim()})} onClose={onClose}
@@ -172,4 +178,33 @@ function JoinSheet({client,onClose}:{client:SessionClient;onClose:()=>void}){
   <label className="team-field"><span>{tr('team-settings.link')}</span><input autoFocus value={link} onChange={e=>setLink(e.target.value)} placeholder="https://girru.net/join#…"/></label>
   <input type="password" autoComplete="current-password" aria-label={tr('team-settings.password')} placeholder={tr('team-settings.password')} value={password} onChange={e=>setPassword(e.target.value)}/>
   {error&&<p className="fine-print team-error" role="alert">{error}</p>}</Sheet>;
+}
+
+/**
+ * A project's right-click › Share with… (board ST2t): who on the team may open this project, each with eye (Read)
+ * or pencil (Read and write); ✕ takes it away. One save asks for the Girru password. Invite someone new from here too.
+ */
+export function ShareProjectSheet({client,project,onClose}:{client:SessionClient;project:{id:string;name:string};onClose:()=>void}){
+ const [view,setView]=useState<View|null>(null),[failed,setFailed]=useState<string|null>(null),[levels,setLevels]=useState<Record<string,Level|null>>({});
+ const [password,setPassword]=useState(''),[busy,setBusy]=useState(false),[inviting,setInviting]=useState(false);
+ useEffect(()=>{void call(client,'/api/team').then((v:View)=>{setView(v);setLevels(Object.fromEntries(v.members.map(m=>[m.fingerprint,m.all??m.projects[project.id]??null])));}).catch(e=>setFailed(said(e)));},[client,project.id]);
+ if(inviting&&view)return <InviteSheet client={client} projects={view.projects} start={{all:null,projects:{[project.id]:'read'}}} onClose={onClose}/>;
+ const before=(m:View['members'][number])=>m.all??m.projects[project.id]??null;
+ const changed=(view?.members??[]).filter(m=>!m.all&&levels[m.fingerprint]!==before(m));
+ const save=async()=>{setBusy(true);setFailed(null);try{for(const m of changed){const p={...m.projects};const l=levels[m.fingerprint];if(l)p[project.id]=l;else delete p[project.id];
+   if(!Object.keys(p).length)throw Error('team_access_empty');await call(client,'/api/team/access',{fingerprint:m.fingerprint,access:{all:null,projects:p},password});}onClose();}
+  catch(e){setFailed(said(e));}finally{setBusy(false);}};
+ const r=view?.ready,notReady=!r?null:!r.online?tr('team-settings.needOnline'):!r.server?tr('team-settings.needServer'):!r.admin?tr('team-settings.needAdmin'):null;
+ return <Sheet title={tr('team-settings.shareTitle',{name:project.name})} onClose={onClose}
+  actions={<><button type="button" onClick={onClose}>{tr('team-settings.cancel')}</button>{changed.length>0&&<button type="button" className="primary" disabled={!password||busy} onClick={()=>void save()}>{tr('team-settings.save')}</button>}</>}>
+  {!view?<p role="status">{failed??tr('team-settings.reading')}</p>:notReady?<p>{notReady}</p>:<>
+   {view.members.length===0&&<p className="fine-print">{tr('team-settings.noMembersYet')}</p>}
+   {view.members.map(m=><div key={m.fingerprint} className="team-access-row"><UiIcon name="person" size={14}/><span>{m.name}</span>
+    {m.all?<span className="fine-print">{tr('team-settings.allProjects')}</span>:<span className="team-levels" role="radiogroup" aria-label={m.name}>
+     <IconButton icon="eye" label={tr('team-settings.read')} pressed={levels[m.fingerprint]==='read'} onClick={()=>setLevels(x=>({...x,[m.fingerprint]:'read'}))}/>
+     <IconButton icon="pencil" label={tr('team-settings.readWrite')} pressed={levels[m.fingerprint]==='write'} onClick={()=>setLevels(x=>({...x,[m.fingerprint]:'write'}))}/>
+     <IconButton icon="close" label={tr('team-settings.takeAway')} pressed={levels[m.fingerprint]===null} onClick={()=>setLevels(x=>({...x,[m.fingerprint]:null}))}/></span>}</div>)}
+   <button type="button" className="link-button" onClick={()=>setInviting(true)}><UiIcon name="user-plus" size={13}/> {tr('team-settings.inviteSomeone')}</button>
+   {changed.length>0&&<input type="password" autoComplete="current-password" aria-label={tr('team-settings.password')} placeholder={tr('team-settings.password')} value={password} onChange={e=>setPassword(e.target.value)}/>}
+   {failed&&<p className="fine-print team-error" role="alert">{failed}</p>}</>}</Sheet>;
 }

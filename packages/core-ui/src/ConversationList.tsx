@@ -17,6 +17,7 @@ import { ContinueElsewhere, canRevealFolder, openChatWindow, revealFolder } from
 import { CHAT_SECTIONS, DEFAULT_PREFS, moveSection, shortTime } from './chat-sidebar-prefs';
 import type { ChatSection, SidebarPrefs } from './chat-sidebar-prefs';
 import { tr, trn } from './i18n';
+import { ShareProjectSheet } from './TeamSettings';
 
 /** Today / Yesterday / Previous 7 days / Older, by last activity (newest first). */
 export function dateGroups<T extends { updatedAt: string }>(items: readonly T[], now: Date = new Date()): [string, T[]][] {
@@ -66,6 +67,7 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
   const [renaming, setRenaming] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [projectForm, setProjectForm] = useState<{ id: string | null } | null>(null);
+  const [sharing, setSharing] = useState<{ id: string; name: string } | null>(null);
   const [continueFrom, setContinueFrom] = useState<string | null>(null);
   const [dropOn, setDropOn] = useState<string | null>(null);
   const [toast, setToast] = useState<{ id: number; text: string; undo: boolean; chat: string } | null>(null);
@@ -128,6 +130,8 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
     { label: tr('conversation-list.newChatHere'), icon: 'compose', run: () => { controller.newChatIn(p.id); onOpen(); } },
     { label: tr('conversation-list.rename2'), icon: 'pencil', run: () => setProjectForm({ id: p.id }) },
     { label: tr('conversation-list.foldersAndVariables'), icon: 'folder', run: () => setProjectForm({ id: p.id }) },
+    // TEAM-ACCESS-01: who on the team may open this project.
+    ...(botClient ? [{ label: tr('team-settings.shareWith'), icon: 'users' as const, run: () => setSharing({ id: p.id, name: p.name }) }] : []),
     ...(p.folder && canRevealFolder() ? [{ label: navigator.platform.startsWith('Win') ? tr('conversation-list.showInExplorer') : tr('conversation-list.showInFinder'), icon: 'open' as const, run: () => revealFolder(p.folder!) }] : []),
     // REPO-TRUST-01: someone else's repository is kept apart; the owner decides.
     ...(trust && !trust.getSnapshot().off ? [trust.isOutside(p.id)
@@ -228,6 +232,7 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
     {header}
     {continueFrom && <ContinueElsewhere controller={controller} chatId={continueFrom} onDone={() => { setContinueFrom(null); onOpen(); }}/>}
     {projectForm && <ProjectSheet controller={controller} id={projectForm.id} onClose={() => setProjectForm(null)}/>}
+    {sharing && botClient && <ShareProjectSheet client={botClient} project={sharing} onClose={() => setSharing(null)}/>}
     {!projectForm && s.adoptOffer && <Sheet title={tr('conversation-list.startEmpty', { name: String(s.adoptOffer.name) })} onClose={() => void controller.answerAdoptOffer(false)}
       actions={<><button type="button" onClick={() => void controller.answerAdoptOffer(true)}>{tr('conversation-list.useItsMemory')}</button><button type="button" className="primary" autoFocus onClick={() => void controller.answerAdoptOffer(false)}>{tr('conversation-list.startEmpty2')}</button></>}>
       <p>{trn('conversation-list.aProjectCalledWasDeleted', { name: s.adoptOffer.name })}{tr('conversation-list.memoryCount', { count: s.adoptOffer.memories })}{tr('conversation-list.isStillKept')}</p>

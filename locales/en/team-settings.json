@@ -82,5 +82,9 @@
   "errorTeamAccessEmpty": "Give at least one project.",
   "errorTeamNameInvalid": "Type a name of up to 60 letters.",
   "errorTeamHandoverNotFromOwner": "The answer did not come from the owner. Nothing was saved.",
-  "errorTeamUnavailable": "The team service is not answering. Try again later."
+  "errorTeamUnavailable": "The team service is not answering. Try again later.",
+  "shareWith": "Share with…",
+  "shareTitle": "Share “{name}”",
+  "noMembersYet": "Nobody is in your team yet.",
+  "inviteSomeone": "Invite someone…"
 }
