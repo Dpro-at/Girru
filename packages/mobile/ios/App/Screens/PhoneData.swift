@@ -31,7 +31,13 @@ final class PhoneData: ObservableObject {
     /// Terminals this phone opened after a fingerprint / Face ID check.
     let terminal = TerminalGate()
 
-    init(model: AppModel) { self.model = model }
+    init(model: AppModel) {
+        self.model = model
+        AgentFaces.shared.send = { [weak model] body in
+            guard let model else { throw AppLocked() }
+            return try await model.send(body)
+        }
+    }
 
     /// The agents with their status, for the Team screen and for names elsewhere.
     var board: [TeamMember] { TeamBoard.members(team, running: running, approvals: approvals) }

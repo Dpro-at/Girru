@@ -106,6 +106,8 @@ const TERMINAL_KINDS: Record<string, Method[]> = {
 const APPROVALS_READ = /^\/api\/approvals\?status=pending&limit=(?:[1-9]\d?|100)$/;
 const STEER = /^\/api\/chat\/runs\/[A-Za-z0-9][A-Za-z0-9_.:-]{7,127}\/steer$/;
 const AGENT = /^\/api\/agents\/[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
+/** AV18: an agent's round-face picture (read only), so the phone shows the same faces as the computer. */
+const AGENT_FACE = /^\/api\/agents\/[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\/avatar\/face$/;
 /** The open chat's meetings, read only (phone board P29): starting, steering and reviewing stay on the computer. */
 /** Owner's decision (11 November): export, Add to board and Remember work from the phone too. The desktop gate still checks each body. */
 const ID = '[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}';
@@ -126,6 +128,7 @@ const MEETINGS_READ = /^\/api\/meetings\?conversationId=[A-Za-z0-9][A-Za-z0-9_.:
 export async function phoneMayCall(method: string, target: string): Promise<boolean> {
   if (typeof target !== 'string' || !target.startsWith('/api/') || target.length > 2048) return false;
   if (method === 'GET' && (target === '/api/auth/me' || target === '/api/agents' || (AGENT.test(target) && !target.endsWith('/name-suggestion')))) return true;
+  if (method === 'GET' && AGENT_FACE.test(target)) return true;
   if (method === 'POST' && STEER.test(target)) return true;
   // The page's approvals badge reads the pending count; deciding stays on the phone's own Approvals screen.
   if (method === 'GET' && APPROVALS_READ.test(target)) return true;

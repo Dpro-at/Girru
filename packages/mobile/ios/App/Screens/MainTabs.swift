@@ -113,19 +113,25 @@ extension Notification.Name {
 struct AgentAvatar: View {
     let id: String
     var size: CGFloat = 40
+    @ObservedObject private var faces = AgentFaces.shared
 
     var body: some View {
         Circle()
             .fill(Theme.avatar(for: id))
             .frame(width: size, height: size)
             .overlay {
-                Image(systemName: "person.fill")
-                    .font(.system(size: size * 0.5))
-                    .foregroundStyle(.white.opacity(0.92))
-                    .offset(y: size * 0.08)
+                if let picture = faces.pictures[id] {
+                    Image(uiImage: picture).resizable().scaledToFill()
+                } else {
+                    Image(systemName: "person.fill")
+                        .font(.system(size: size * 0.5))
+                        .foregroundStyle(.white.opacity(0.92))
+                        .offset(y: size * 0.08)
+                }
             }
             .clipShape(Circle())
             .accessibilityHidden(true)
+            .task(id: id) { await faces.load(id) }
     }
 }
 

@@ -72,6 +72,7 @@ test('the phone list is exactly the chat page (pinned)', async () => {
     ['GET', '/api/chat/projects'], ['GET', `/api/chat/projects/${PID}/changes`], ['GET', `/api/chat/projects/${PID}/tree`],
     ['GET', `/api/chat/projects/${PID}/file?path=a.txt`], ['GET', `/api/chat/projects/${PID}/diff?path=a`], ['GET', `/api/chat/projects/${PID}/git`],
     // The owner's decision: the terminal too (the app asks for its biometric check first).
+    ['GET', '/api/agents/main/avatar/face'],
     ['GET', '/api/terminal'], ['GET', '/api/terminal/prefs'], ['PUT', '/api/terminal/prefs'], ['POST', '/api/terminal/sessions'],
     ['POST', `/api/terminal/sessions/${TID}/input`], ['POST', `/api/terminal/sessions/${TID}/resize`], ['DELETE', `/api/terminal/sessions/${TID}`],
   ];
@@ -82,7 +83,7 @@ test('the phone list is exactly the chat page (pinned)', async () => {
     ['GET', '/api/chat/projects/abcdefgh1/variables'], ['PUT', '/api/chat/projects/abcdefgh1/variables/API_KEY'], ['GET', '/api/chat/project-folders'],
     ['POST', '/api/chat/transcribe'], ['POST', '/api/chat/conversations/abcdefgh1/images'],
     ['GET', '/api/chat/runs/run-abcdefgh/events'], ['PUT', '/api/chat/settings'],
-    ['POST', '/api/auth/login'], ['POST', '/api/auth/logout'], ['GET', '/api/users'], ['PUT', '/api/agents/main'], ['POST', '/api/agents/name-suggestion'],
+    ['POST', '/api/auth/login'], ['POST', '/api/auth/logout'], ['GET', '/api/users'], ['PUT', '/api/agents/main'], ['POST', '/api/agents/name-suggestion'], ['POST', '/api/agents/main/avatar'], ['GET', '/api/agents/main/avatar/model'], ['GET', '/api/agents/main/avatar/face/x'],
     ['GET', '/api/credentials'], ['GET', '/api/backups'], ['GET', '/api/audit'], ['GET', '/api/extensions'], ['POST', '/api/mcp/servers'],
     ['GET', '/api/meetings'], ['POST', '/api/meetings'], ['GET', '/api/meetings/departments'], ['GET', '/api/meetings?conversationId=abcdefgh1&x=1'],
     ['POST', '/api/meetings/abcdefgh1/turns'], ['POST', '/api/meetings/abcdefgh1/state'], ['GET', '/api/specialty-templates'],
