@@ -11,11 +11,13 @@ struct WebHostView: UIViewRepresentable {
     let computer: PairedComputer?
     let bridge: WebBridge
     var source: CoreUISource = UnavailableCoreUISource()
+    /// PHONE-OPEN-01: told when the page has loaded; asks for a new load on Try again.
+    var opening: PageOpening? = nil
 
     static var fallbackPage: URL? { Bundle.main.url(forResource: "NotPaired", withExtension: "html") }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(policy: NavigationPolicy(paired: computer != nil, fallbackPage: Self.fallbackPage), bridge: bridge)
+        Coordinator(policy: NavigationPolicy(paired: computer != nil, fallbackPage: Self.fallbackPage), bridge: bridge, opening: opening)
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -37,9 +39,14 @@ struct WebHostView: UIViewRepresentable {
         web.uiDelegate = context.coordinator
         web.allowsLinkPreview = false
         web.allowsBackForwardNavigationGestures = false
+        // Never a white flash behind the opening screen.
+        web.isOpaque = false
+        web.backgroundColor = UIColor(Theme.background)
+        web.scrollView.backgroundColor = UIColor(Theme.background)
         #if DEBUG
         web.isInspectable = true
         #endif
+        context.coordinator.reloads = opening?.reloads ?? 0
         context.coordinator.load(in: web)
         context.coordinator.watchTerminal(web)
         return web
@@ -50,16 +57,24 @@ struct WebHostView: UIViewRepresentable {
         if paired != context.coordinator.policy.paired {
             context.coordinator.policy = NavigationPolicy(paired: paired, fallbackPage: Self.fallbackPage)
             context.coordinator.load(in: web)
+        } else if let opening, opening.reloads != context.coordinator.reloads {
+            context.coordinator.reloads = opening.reloads
+            context.coordinator.failedLoads = 0
+            context.coordinator.load(in: web)
         }
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply {
         var policy: NavigationPolicy
         let bridge: WebBridge
+        weak var opening: PageOpening?
+        /// The last Try again this web view has answered.
+        var reloads = 0
 
-        init(policy: NavigationPolicy, bridge: WebBridge) {
+        init(policy: NavigationPolicy, bridge: WebBridge, opening: PageOpening?) {
             self.policy = policy
             self.bridge = bridge
+            self.opening = opening
         }
 
         private var terminalWatch: NSObjectProtocol?
@@ -75,7 +90,7 @@ struct WebHostView: UIViewRepresentable {
         deinit { if let terminalWatch { NotificationCenter.default.removeObserver(terminalWatch) } }
 
         /// Failed loads in a row; the page is tried again with a growing pause until it loads.
-        private var failedLoads = 0
+        var failedLoads = 0
 
         /// The chat page could not load (for example the session dropped while it opened): try again
         /// after 2, 4, 8, 16, then every 30 seconds, while this phone is still paired and nothing else loaded.
@@ -102,6 +117,12 @@ struct WebHostView: UIViewRepresentable {
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             failedLoads = 0
+            if policy.paired { opening?.loaded() }
+        }
+
+        /// The page's process ended (memory pressure): load it again behind the opening screen.
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            load(in: webView)
         }
 
         func load(in web: WKWebView) {

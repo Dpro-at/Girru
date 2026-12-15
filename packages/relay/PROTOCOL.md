@@ -740,6 +740,9 @@ through the session, never from the network. Three signed commands carry them:
   512 KiB of the file per answer (it is base64 twice on the way, and the
   sealed envelope must stay under the relay's 1 MiB); a bigger file is fetched part by part
   (`part` 0 … `parts`−1). `build` names the build, so a phone never mixes two.
+  The phone may keep `assets/*` files and the notices of the build that its
+  latest `index.html` answer named, and serve them from its own copy until the
+  build changes; it never keeps `index.html` or any `api.call` answer.
 - **`api.call {method, path, body?}`**: one request of the pages, run inside
   the computer **as the owner** without any token reaching the phone. `path`
   includes the query. It must pass two gates: the phone's own short list

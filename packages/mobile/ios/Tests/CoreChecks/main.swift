@@ -963,13 +963,46 @@ func checkSuiteG2() throws {
     hs2 = ""
 }
 
+func checkPageCache() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("girru-page-check-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let cache = PageCache(root: root)
+    let js = "text/javascript; charset=utf-8"
+    check(PageCache.keeps("/assets/index-abc.js"), "keeps built scripts")
+    check(PageCache.keeps("/assets/a.css") && PageCache.keeps("/assets/l.gif") && PageCache.keeps("/THIRD_PARTY_NOTICES.txt"), "keeps styles, pictures and notices")
+    check(!PageCache.keeps("/") && !PageCache.keeps("/chat") && !PageCache.keeps("/index.html"), "never the page itself")
+    check(!PageCache.keeps("/api/chat/sessions") && !PageCache.keeps("/assets/x.js?y=1") && !PageCache.keeps("/assets/../x.js") && !PageCache.keeps("/assets/a/b.js"), "never data, queries or other folders")
+    check(!PageCache.safeBuild("..") && !PageCache.safeBuild("a/b") && PageCache.safeBuild("2026.12.15-abc_1"), "build names are plain")
+
+    cache.keep("/assets/a.js", build: "b1", type: js, body: Data("one".utf8))
+    check(cache.file("/assets/a.js") == nil, "nothing kept before the computer names its build")
+    cache.current(build: "b1")
+    cache.keep("/assets/a.js", build: "b1", type: js, body: Data("one".utf8))
+    check(cache.file("/assets/a.js")?.body == Data("one".utf8) && cache.file("/assets/a.js")?.type == js, "a kept file comes back")
+    cache.keep("/assets/b.js", build: "b0", type: js, body: Data("old".utf8))
+    check(cache.file("/assets/b.js") == nil, "a file of another build is not kept")
+    cache.keep("/assets/c.js", build: "b1", type: "text/html; charset=utf-8", body: Data("x".utf8))
+    check(cache.file("/assets/c.js") == nil, "only page file types")
+
+    let again = PageCache(root: root)
+    check(again.file("/assets/a.js") == nil, "a new launch asks the computer for its build first")
+    again.current(build: "b1")
+    check(again.file("/assets/a.js")?.body == Data("one".utf8), "same build after a new launch: opens from the phone")
+    again.current(build: "b2")
+    check(again.file("/assets/a.js") == nil, "a new build drops the old files")
+    check(!FileManager.default.fileExists(atPath: root.appendingPathComponent("b1").path), "the old build's folder is gone")
+    again.keep("/assets/a.js", build: "b2", type: js, body: Data("two".utf8))
+    again.clear()
+    check(again.file("/assets/a.js") == nil && !FileManager.default.fileExists(atPath: root.path), "forgetting the phone deletes every kept file")
+}
+
 let groups: [(String, () throws -> Void)] = [
     ("base64url", checkBase64), ("crypto", checkCrypto), ("session", checkSession), ("commands", checkCommands),
     ("replay window", checkReplayWindow), ("QR payload", checkPayload), ("pairing messages", checkPairingMessages),
     ("reference vectors", checkReferenceVectors), ("pairing progress", checkPairingProgress), ("session messages + approvals", checkSessionMessages),
     ("pairing lifetime", checkLifetime), ("lock policy", checkLock), ("bridge + navigation", checkBridge), ("notices", checkNotices),
     ("verified approvals", checkVerifiedApprovals), ("relay hello", checkRelayHello), ("chat page bridge", checkPageBridge), ("phone screens", checkPhoneScreens),
-    ("computer join", checkComputerJoin), ("suite g2", checkSuiteG2),
+    ("computer join", checkComputerJoin), ("suite g2", checkSuiteG2), ("page cache", checkPageCache),
 ]
 for (name, run) in groups {
     do { try run() } catch {

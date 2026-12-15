@@ -41,8 +41,18 @@ this folder.
   They load only from `girru-app://computer/`, a scheme the app answers itself
   by fetching each file through the authenticated end-to-end session. The web
   view never loads core-ui over `http` or `https`, so nobody else on the
-  network can serve a page into the app. Links to other sites open in Safari,
-  and nothing is cached on the phone.
+  network can serve a page into the app. Links to other sites open in Safari.
+  Only the page's own built files (`assets/*.js|css|gif` and the notices) are
+  kept on the phone, per computer build, so the chat page opens at once after
+  the first time; `index.html` is asked for on every open and names the build.
+  Chats, tasks, files and names are never kept: every `/api/` request goes to
+  the computer. Forgetting the phone, an ended pairing or a fresh install
+  deletes the kept files.
+- **Opening screen.** Until the page has loaded, the app shows the Girru mark
+  instead of a white page: "Connecting to …", "No internet connection" (a bar
+  at the top, and the page opens by itself when the iPhone is back online), or
+  "… is not answering" after 12 seconds with Try again. If the internet goes
+  while the page is open, a bar says so and the screen stays.
 - **Notifications.** The computer sends sealed, signed notices. A Notification
   Service Extension opens them on the phone and shows the real text; Apple and
   the relay see only a sealed blob. Anything that does not verify is shown as

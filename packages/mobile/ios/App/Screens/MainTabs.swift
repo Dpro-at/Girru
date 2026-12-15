@@ -13,6 +13,7 @@ struct MainTabs: View {
     @StateObject private var data: PhoneData
     @State private var place: Place = .chat
     @State private var settingsOpen = false
+    @StateObject private var opening = PageOpening()
 
     init(computer: PairedComputer, model: AppModel) {
         self.computer = computer
@@ -25,7 +26,16 @@ struct MainTabs: View {
                 try await model.send(body, stream: stream)
             }, terminal: data.terminal, confirm: { [model] reason in
                 await model.lock.confirmSensitive(reason: reason) != nil
-            }))
+            }), opening: opening)
+            // E (board P54): the internet went while the page is open; what is on screen stays.
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if opening.phase == .ready && !opening.online {
+                    OfflineBar(text: "No internet · reconnecting…")
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Theme.background)
+                }
+            }
             .tabItem { Label("Chat", systemImage: "message") }
             .tag(Place.chat)
 
@@ -90,6 +100,14 @@ struct MainTabs: View {
                 }
             }
         }
+        // PHONE-OPEN-01 (board P54): the Girru mark until the chat page is ready; never a white page.
+        .overlay {
+            if opening.phase != .ready {
+                OpeningScreen(opening: opening, computerName: computer.computerName)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.25), value: opening.phase)
         .sheet(isPresented: $settingsOpen) {
             SettingsScreen(computer: computer, close: { settingsOpen = false })
                 .environmentObject(model)

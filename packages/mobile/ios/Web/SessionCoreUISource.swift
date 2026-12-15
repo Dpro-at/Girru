@@ -11,6 +11,8 @@ struct SessionCoreUISource: CoreUISource {
     let terminal: TerminalGate
     /// Asks for that check; true when it passed.
     let confirm: @Sendable (_ reason: String) async -> Bool
+    /// The page's own files kept on the phone; never chats or other data.
+    var cache: PageCache = .shared
 
     func fetch(method: String, path: String, headers: [String: String], body: Data?) async throws -> CoreUIResponse {
         switch PageBridge.classify(method: method, path: path) {
@@ -84,17 +86,31 @@ struct SessionCoreUISource: CoreUISource {
         }
     }
 
-    /// Every part of one file, of one build.
+    /// Every part of one file, of one build. The page's own files of the current
+    /// build come from the phone's saved copy (PHONE-OPEN-01); `index.html` is
+    /// always asked for, and names the build.
     private func page(_ path: String) async throws -> CoreUIResponse {
+        if let kept = cache.file(path) {
+            return CoreUIResponse(status: 200, headers: ["Content-Type": kept.type, "Cache-Control": "no-store"], body: kept.body)
+        }
         var parts: [PageBridge.FilePart] = []
         repeat {
             let r = try await send(try CommandBody.uiGet(path: path, part: parts.count, ref: Self.ref()), nil)
-            guard r.ok else { return response(PageBridge.apiResponse(ok: false, data: nil, error: r.error)) }
+            // The computer did not answer: the web view retries and the opening screen stays.
+            guard r.ok else { throw PageLoadError.refused(r.error ?? "internal_error") }
             let part = try PageBridge.filePart(r.data)
             parts.append(part)
             if part.status != 200 { break }
         } while parts.count < parts[0].parts
-        return response(try PageBridge.assemble(parts))
+        let page = try PageBridge.assemble(parts)
+        if let first = parts.first, first.status == 200 {
+            if PageCache.keeps(path) {
+                cache.keep(path, build: first.build, type: first.type, body: page.body)
+            } else if first.type.hasPrefix("text/html") {
+                cache.current(build: first.build)
+            }
+        }
+        return response(page)
     }
 
     private func response(_ r: PageResponse) -> CoreUIResponse {
@@ -102,6 +118,17 @@ struct SessionCoreUISource: CoreUISource {
     }
 
     private static func ref() -> String { "p" + UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(20) }
+}
+
+/// A page file the computer refused to send (for example the session dropped).
+enum PageLoadError: Error {
+    case refused(String)
+}
+
+extension PageCache {
+    /// Library/Caches/girru-page: the system may empty it when space is short.
+    static let shared = PageCache(root: (FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+        ?? FileManager.default.temporaryDirectory).appendingPathComponent("girru-page", isDirectory: true))
 }
 
 /// Finishes the page's stream only after it started, whichever comes first.

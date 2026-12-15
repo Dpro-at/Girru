@@ -71,6 +71,7 @@ final class AppModel: ObservableObject {
             PairingStore().clear()
             DeviceIdentity.destroy()
             KeychainStore.shared.delete(account: "push-token")
+            PageCache.shared.clear()
             defaults.set(true, forKey: Self.installedKey)
         }
         pairing = PairingState.evaluate(PairingStore().load())
@@ -119,11 +120,13 @@ final class AppModel: ObservableObject {
     func unpairThisPhone() {
         store.clear()
         DeviceIdentity.destroy()
+        PageCache.shared.clear()
         pairing = .notPaired
     }
 
     private func end(_ reason: PairingEndReason) {
         store.clear()
+        PageCache.shared.clear()
         pairing = .ended(reason)
     }
 
