@@ -7,7 +7,8 @@ import { discoveryFs, isolatedReadRegularFile } from '../../services/discovery-f
  *   antigravity   ~/.gemini/antigravity/conversation_summaries.db (its search
  *                 index holds each conversation's plain user and agent text; the
  *                 per-conversation step stores are binary and are not read)
- *   gemini-cli    ~/.gemini/tmp/<project>/chats/*.json and …/logs.json
+ *   gemini-cli    ~/.gemini/tmp/<project>/chats/*.jsonl (event logs, replayed),
+ *                 the older chats/*.json and …/logs.json
  * Only these exact files are opened (READABLE): never the credential, account or
  * settings files that sit next to them. Read-only: nothing is changed, moved or
  * deleted (a SQLite store is opened from a private temporary copy). Only the human and agent text turns are
@@ -73,7 +74,7 @@ const READABLE: Record<LocalSource, RegExp> = {
   'claude-code': /^[^/]+\/[^/]+\.jsonl$/,
   codex: /^(?:sessions\/(?:[^/]+\/){0,3}[^/]+\.jsonl|archived_sessions\/[^/]+\.jsonl(?:\.zst)?)$/,
   antigravity: /^conversation_summaries\.db$/,
-  'gemini-cli': /^[^/]+\/(?:chats\/[^/]+\.json|logs\.json|\.project_root)$/,
+  'gemini-cli': /^[^/]+\/(?:chats\/[^/]+\.jsonl?|logs\.json|\.project_root)$/,
 };
 export function readable(source: LocalSource, file: string, home?: string): boolean {
   const rel = path.relative(sourceRoot(source, home), file);
@@ -166,6 +167,51 @@ export function geminiChat(o: any): GeminiChat | null {
   }
   return { turns, startedAt: typeof o.startTime === 'string' ? o.startTime : null, key: typeof o.sessionId === 'string' ? o.sessionId : '' };
 }
+/**
+ * Gemini CLI: a chat event log (chats/session-*.jsonl, its current format). A first line
+ * with the session's metadata, then message records (`id`, `type`, `content`) and edits to
+ * them: `$set` (metadata, or the whole message list in older files), `$patch` (new content,
+ * removed or reordered messages) and `$rewindTo` (the message and everything after it are
+ * dropped). Replayed in order the way Gemini CLI loads its own sessions
+ * (packages/core/src/services/chatRecordingService.ts); then read like a recorded chat.
+ */
+export function geminiChatLog(text: string): GeminiChat | null {
+  let meta: Record<string, unknown> = {};
+  const messages = new Map<string, any>(); // insertion order, as Gemini CLI keeps it
+  const setAll = (list: unknown) => { if (Array.isArray(list)) { messages.clear(); for (const m of list) if (typeof m?.id === 'string') messages.set(m.id, m); } };
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue;
+    let r: any; try { r = JSON.parse(line); } catch { continue; }
+    if (!r || typeof r !== 'object') continue;
+    if (typeof r.$rewindTo === 'string') {
+      if (!messages.has(r.$rewindTo)) messages.clear();
+      else { let after = false; for (const id of [...messages.keys()]) { if (id === r.$rewindTo) after = true; if (after) messages.delete(id); } }
+    } else if (r.$patch && typeof r.$patch === 'object') {
+      const p = r.$patch;
+      for (const u of [p, ...(Array.isArray(p.updates) ? p.updates : [])]) {
+        const m = typeof u?.id === 'string' ? messages.get(u.id) : undefined;
+        if (m && u.content !== undefined) m.content = u.content;
+      }
+      if (Array.isArray(p.removeIds)) for (const id of p.removeIds) if (typeof id === 'string') messages.delete(id);
+      if (Array.isArray(p.orderIds)) {
+        const ordered = p.orderIds.filter((id: unknown): id is string => typeof id === 'string' && messages.has(id));
+        const last = new Set(ordered);
+        const entries = [...[...messages].filter(([id]) => !last.has(id)), ...ordered.map((id: string) => [id, messages.get(id)] as [string, any])];
+        messages.clear(); for (const [id, m] of entries) messages.set(id, m);
+      }
+    } else if (typeof r.id === 'string') messages.set(r.id, r);
+    else if (r.$set && typeof r.$set === 'object') { setAll(r.$set.messages); meta = { ...meta, ...r.$set }; }
+    else if (typeof r.sessionId === 'string' && typeof r.projectHash === 'string') { meta = { ...meta, ...r }; setAll(r.messages); }
+  }
+  // Without its metadata Gemini CLI does not load the file either; a sub-agent's log is not the person's conversation.
+  if (typeof meta.sessionId !== 'string' || typeof meta.projectHash !== 'string' || meta.kind === 'subagent') return null;
+  return geminiChat({ ...meta, messages: [...messages.values()] });
+}
+/** Gemini CLI: one chat file, either form. */
+async function readGeminiChat(file: string, home?: string): Promise<GeminiChat | null> {
+  const text = await readText(file, home);
+  return file.endsWith('.jsonl') ? geminiChatLog(text) : geminiChat(JSON.parse(text));
+}
 /** Gemini CLI: the prompt log (logs.json: the person's messages only), one entry per session. */
 export function geminiLog(list: unknown): GeminiChat[] {
   if (!Array.isArray(list)) return [];
@@ -179,10 +225,11 @@ export function geminiLog(list: unknown): GeminiChat[] {
   }
   return [...by.values()];
 }
-async function readJson(file: string, home?: string): Promise<unknown> {
+async function readText(file: string, home?: string): Promise<string> {
   const { data } = await readRegularFile(file, MAX_SESSION_BYTES, { root: sourceRoot('gemini-cli', home) });
-  return JSON.parse(data.toString('utf8'));
+  return data.toString('utf8');
 }
+async function readJson(file: string, home?: string): Promise<unknown> { return JSON.parse(await readText(file, home)); }
 async function geminiProjectRoot(dir: string, home?: string): Promise<string | null> {
   const f = path.join(dir, '.project_root');
   if (!readable('gemini-cli', f, home)) return null;
@@ -212,11 +259,13 @@ async function enumerate(source: LocalSource, home?: string): Promise<Found[]> {
       const dir = path.join(sourceRoot(source, home), d.name);
       const seen = new Set<string>();
       let chats: Dirent[]; try { chats = await discoveryFs.readdir(path.join(dir, 'chats'), { withFileTypes: true }); } catch { chats = []; }
+      // Gemini CLI continues a resumed older chat x.json in x.jsonl and leaves x.json in place: only the log is read.
+      const logs = new Set(chats.filter(f => f.name.endsWith('.jsonl')).map(f => f.name.slice(0, -1)));
       for (const f of chats) {
         const file = path.join(dir, 'chats', f.name);
-        if (!f.isFile() || !readable(source, file, home)) continue;
+        if (!f.isFile() || logs.has(f.name) || !readable(source, file, home)) continue;
         const st = await statOf(file); if (!st) continue;
-        try { const c = geminiChat(await readJson(file, home)); if (c?.key) seen.add(c.key); } catch { /* skipped */ }
+        try { const c = await readGeminiChat(file, home); if (c?.key) seen.add(c.key); } catch { /* skipped */ }
         out.push({ source, file, ...st });
       }
       const log = path.join(dir, 'logs.json');
@@ -310,8 +359,7 @@ export async function readSession(ref: SessionRef, home?: string): Promise<Sessi
     return { turns: c.turns, cwd: c.cwd, startedAt: c.updatedAt, title: c.title };
   }
   if (source === 'gemini-cli') {
-    const data = await readJson(file, home);
-    const c = ref.key ? geminiLog(data).find(x => x.key === ref.key) : geminiChat(data);
+    const c = ref.key ? geminiLog(await readJson(file, home)).find(x => x.key === ref.key) : await readGeminiChat(file, home);
     if (!c) throw new Error('gone');
     return { turns: c.turns, cwd: await geminiProjectRoot(path.dirname(ref.key ? file : path.dirname(file)), home), startedAt: c.startedAt };
   }
