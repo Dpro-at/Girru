@@ -1,5 +1,5 @@
 /**
- * STORE-MAP-01 P9 (FAIL5): the dpro-memory server keeps a handoff it could
+ * STORE-MAP-01 P9 (FAIL5): the girru-memory server keeps a handoff it could
  * not deliver (GIRRU_STORE_P9 in that process's environment).
  *
  * When Girru cannot be reached, `handoff_write` (and the contract verb

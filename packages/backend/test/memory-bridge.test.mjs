@@ -89,7 +89,7 @@ const P6 = switchValueOn(process.env.GIRRU_STORE_P6 ?? '');
 const { launchCapability } = await import(pathToFileURL(join(backendDir, 'src/memory/bridge/capability.ts')).href);
 const capabilityFor = async (client, cwd) =>
   P6 && (cwd === folder || cwd.startsWith(folder + sep)) ? (await launchCapability(OWNER, project.id, client, true)).token : null;
-/** An MCP client connected to the dpro-memory server as `client`, running in `cwd`. */
+/** An MCP client connected to the girru-memory server as `client`, running in `cwd`. */
 async function mcp(client, cwd) {
   const capability = await capabilityFor(client, cwd);
   const server = createBridgeMcpServer(httpBackend({ client, cwd, backendUrl: 'http://127.0.0.1:41522', configDir: process.env.AGENT_PLAYER_CONFIG_DIR, fetchImpl: injectFetch, capability }));
@@ -300,9 +300,9 @@ test('registration: preview -> confirm -> undo restores each CLI config byte for
     assert.equal(ap.statusCode, 200, ap.body);
     const reg = ap.json().registration;
     const text = readFileSync(reg.configPath, 'utf8');
-    assert.match(text, /dpro-memory/);
-    if (client === 'codex') assert.match(text, /\[mcp_servers\.dpro-memory\]/);
-    else assert.ok(JSON.parse(text).mcpServers['dpro-memory'].command);
+    assert.match(text, /girru-memory/);
+    if (client === 'codex') assert.match(text, /\[mcp_servers\.girru-memory\]/);
+    else assert.ok(JSON.parse(text).mcpServers['girru-memory'].command);
     if (client === 'claude-code') assert.equal(JSON.parse(text).mcpServers.other.command, 'x', 'other servers kept');
     assert.ok(!/[0-9a-f]{64}/.test(text), 'no token in the config');
     assert.ok(!text.includes(process.env.ENCRYPTION_KEY) && !text.includes(process.env.JWT_SECRET));
@@ -331,7 +331,7 @@ test('undo after the CLI changed its config removes only Girru\'s entry', async 
   const u = (await call(OWNER, 'POST', `/api/memory-bridge/registrations/${reg.id}/undo`)).json();
   assert.equal(u.mode, 'entry-removed');
   const now = readFileSync(file, 'utf8');
-  assert.ok(!now.includes('dpro-memory'));
+  assert.ok(!now.includes('girru-memory'));
   assert.ok(now.startsWith(original.trimEnd()), 'original text kept');
   assert.match(now, /\[profiles\.fast\]/, 'the CLI\'s own change kept');
 });

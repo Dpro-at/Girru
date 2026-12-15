@@ -1,7 +1,7 @@
 import {assertNoDefaultMemoryAccess} from '../encryption/execution-context.js';
 /**
  * Memory bridge operations (MEM-BRIDGE-01), shared by the owner-only REST API,
- * the owner's agent tools and the dpro-memory MCP server:
+ * the owner's agent tools and the girru-memory MCP server:
  *
  *   owner        status, kill switch per CLI, managed files (preview -> confirm),
  *                registration (preview -> confirm -> undo), back-flow, sync
@@ -35,7 +35,7 @@ const STAYS_LOCAL_TEXT = 'This project\'s memory stays on this computer, so it i
 import { applyFiles, ManagedFileError, previewFiles, type FilesPreview, type SectionExtras } from './managed-files.js';
 import { createHash } from 'node:crypto';
 import { folderLinks, linkProjectFolders, undoFolderLink } from './folder-links.js';
-import { applyRegistration, previewRegistration, RegistrationError, staleEntry, undoAllRegistrations, undoRegistration } from './registration.js';
+import { applyRegistration, legacyEntry, previewRegistration, RegistrationError, staleEntry, undoAllRegistrations, undoRegistration } from './registration.js';
 import { storeP7Enabled } from '../../services/store-p7.js';
 import { runBackflow, type BackflowResult } from './backflow.js';
 import { ensureToken, revokeToken, tokenMatches, checkSessionProof } from './auth.js';
@@ -353,7 +353,7 @@ export async function syncProjectSection(ownerId: string, projectId: string): Pr
  * Once the owner allowed reading this computer (at least one folder allowed in
  * Settings › Memory › Folders and drives, DISCOVER-02), coding apps connect on
  * their own:
- *   - each coding app whose config is on this computer gets the dpro-memory
+ *   - each coding app whose config is on this computer gets the girru-memory
  *     server registered (the same preview + apply: the original config is
  *     backed up first; Undo restores it). An app the owner switched off, or
  *     whose registration the owner undid, is never registered again by itself.
@@ -372,10 +372,11 @@ export async function autoConnect(ownerId: string, allowed: boolean): Promise<{ 
     const regs = await listRegistrations(ownerId);
     const decided = new Map((await q.all<{ client: string; enabled: number }>('SELECT client, enabled FROM memory_bridge_clients WHERE owner_id = ?', ownerId)).map((r) => [r.client, Number(r.enabled) === 1]));
     for (const cl of bridgeClients()) {
-      // An entry whose server file is gone is written again for this install, even before the
+      // An entry whose server file is gone, or Girru's own entry under the old name (dpro-memory),
+      // is written again for this install, even before the
       // owner allowed reading this computer: the owner connected that app earlier. An app the
       // owner switched off stays off.
-      const stale = decided.get(cl) !== false && staleEntry(cl, w);
+      const stale = decided.get(cl) !== false && (staleEntry(cl, w) || legacyEntry(cl, w));
       if (!stale && (!allowed || decided.has(cl) || regs.some((r) => r.client === cl))) continue;
       await registerOnItsOwn(ownerId, cl, w, stale, out);
     }
@@ -697,7 +698,7 @@ export async function launchSession(folder: string, kind: string, agentId: strin
   return { env: { GIRRU_SESSION_CAPABILITY: token }, end: async () => { await revokeCapability(ownerId, capability.id).catch(() => false); } };
 }
 
-// --- STORE-MAP-01 P6: the one memory contract through dpro-memory (AG2, XP2, FAIL1-3) ---
+// --- STORE-MAP-01 P6: the one memory contract through girru-memory (AG2, XP2, FAIL1-3) ---
 
 const BUSY = /SQLITE_BUSY|database is locked|could not serialize|deadlock detected|lock timeout|canceling statement due to lock/i;
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));

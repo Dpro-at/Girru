@@ -33,7 +33,7 @@ export const CURSOR_RULE_TEXT = [
   '---', 'description: Girru project memory, rules and tasks', 'alwaysApply: true', '---',
   '<!-- Written by Girru. Turning Cursor off in Girru removes nothing else. -->',
   'Read the Girru section of AGENTS.md before you start: it holds the project brief, the owner\'s rules and where the task file is.',
-  'Use the dpro-memory tools to recall and save memory, and write a handoff when you stop.', '',
+  'Use the girru-memory tools to recall and save memory, and write a handoff when you stop.', '',
 ].join('\n');
 import { BridgeError } from './service.js';
 

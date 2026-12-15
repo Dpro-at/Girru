@@ -35,7 +35,7 @@ function backend({ stale = false } = {}) {
     if (path === '/api/memory-bridge') return out(status());
     if (path === '/api/memory-bridge/audit') return out({ entries: [{ id: 'a1', client: 'claude-code', projectId: 'proj-1', action: 'mcp-read', detail: 'project_brief', createdAt: '2026-10-21 12:00:00' }, { id: 'a2', client: 'claude-code', projectId: 'proj-1', action: 'mcp-propose', detail: 'proposal x', createdAt: '2026-10-21 11:50:00' }] });
     if (path === '/api/memory-bridge/clients/codex/registration') {
-      if (r.method === 'GET') return out({ preview: { client: 'codex', name: 'Codex', configPath: '/tmp/h/.codex/config.toml', action: 'create', diff: '  [mcp_servers.github]\n+ [mcp_servers.dpro-memory]\n+ command = "/usr/local/bin/node"', beforeSha256: null, afterSha256: H1, previewHash: hash, warnings: [] } });
+      if (r.method === 'GET') return out({ preview: { client: 'codex', name: 'Codex', configPath: '/tmp/h/.codex/config.toml', action: 'create', diff: '  [mcp_servers.github]\n+ [mcp_servers.girru-memory]\n+ command = "/usr/local/bin/node"', beforeSha256: null, afterSha256: H1, previewHash: hash, warnings: [] } });
       if (stale && r.body.previewHash === H1) { hash = H2; return out({ error: 'changed', code: 'preview_stale' }, 409); }
       assert.equal(r.body.previewHash, hash); codexReg = REG.replace('0123', '4567'); enabled.codex = true;
       return out({ registration: { id: codexReg, client: 'codex', configPath: '/tmp/h/.codex/config.toml', existed: true, status: 'applied', createdAt: '2026-10-21 12:00:00', undoneAt: null }, preview: { client: 'codex', name: 'Codex', configPath: '/tmp/h/.codex/config.toml', action: 'create', diff: '', beforeSha256: null, afterSha256: H1, previewHash: hash, warnings: [] } });
@@ -61,7 +61,7 @@ test('the page shows each app, its registration, last call and the folders as dr
   const html = renderToStaticMarkup(React.createElement(BridgeView, { c, onChangeFolder: () => {} }));
   for (const words of ['Coding apps share this memory', 'Claude Code', 'Registered · 18 Oct', 'Last call 4 min ago · memory_search', 'Codex', 'Not registered', 'No calls yet', 'Register…', 'Check registration', 'Undo registration',
     'Folders and projects', '/tmp/dpro', 'Hidden', 'Bring back app notes', 'Now', 'Preview &amp; turn on', 'Change', 'Your own text in those files is never changed.',
-    'Step 1 of 2 · Preview', 'Register Girru memory in Codex', '/tmp/h/.codex/config.toml · a backup is kept first', '[mcp_servers.dpro-memory]', 'No key, password or token goes into this file.',
+    'Step 1 of 2 · Preview', 'Register Girru memory in Codex', '/tmp/h/.codex/config.toml · a backup is kept first', '[mcp_servers.girru-memory]', 'No key, password or token goes into this file.',
     'Confirm and register', 'If the file changed after this preview, Girru stops and shows a new preview.', 'Recent bridge activity', 'Claude Code read the Girru brief', 'Claude Code proposed a fact for Girru → Review'])
     assert.ok(html.includes(words), words);
 });

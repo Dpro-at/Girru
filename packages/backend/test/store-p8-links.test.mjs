@@ -1,6 +1,6 @@
 // STORE-MAP-01 P8 (GIRRU_STORE_P8): task links, handoffs between agents and run notes.
 //  - switch off: the new routes do not exist; board cards, the handoff list, the switches, every tool
-//    schema (native, contract, dpro-memory) and the per-turn handoff block are exactly as before;
+//    schema (native, contract, girru-memory) and the per-turn handoff block are exactly as before;
 //  - LOCAL-ONLY-01: with the switch on a local model's tool list is the same as with it off;
 //  - handoff fields (blockers, files, task, chat, card) round trip through the native tool, the MCP
 //    handoff_write and the contract verb; latest_handoff / project_brief take a task number;
@@ -142,7 +142,7 @@ test('P8 off: the new routes do not exist; boards, handoffs and switches answer 
   assert.equal(db.prepare('SELECT card_id FROM agent_handoffs WHERE scope_id = ?').get(chatA.id).card_id, null);
 });
 
-test('P8 off: tool schemas, the contract, dpro-memory and the per-turn handoff block are unchanged', async () => {
+test('P8 off: tool schemas, the contract, girru-memory and the per-turn handoff block are unchanged', async () => {
   assert.deepEqual(Object.keys(handoffSaveTool.input_schema.properties), ['done', 'left', 'next', 'questions']);
   assert.deepEqual(Object.keys(teamDelegateTool.input_schema.properties), ['agent_id', 'request', 'reply_source']);
   assert.deepEqual(Object.keys(K.mcpContractTools().find((t) => t.name === 'memory_handoff').inputSchema.properties), ['done', 'left', 'next', 'questions', 'request_id']);
@@ -208,7 +208,7 @@ test('native handoff_save: blockers, files and the task, chat and card are store
   });
 });
 
-test('dpro-memory handoff_write and the contract verb take blockers, files and a task; latest_handoff and project_brief take a task', async () => {
+test('girru-memory handoff_write and the contract verb take blockers, files and a task; latest_handoff and project_brief take a task', async () => {
   await p8(async () => {
     const w = await mcpCall('claude-code', tok, folder, 'handoff_write', { done: ['Wrote the fix'], blockers: ['CI is red'], files: ['src/login.ts'], task: 'T-12' });
     const row = db.prepare('SELECT * FROM agent_handoffs WHERE id = ?').get(w.data.handoffId);

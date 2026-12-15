@@ -77,7 +77,7 @@ export const PUBLIC_ROUTES: ReadonlySet<string> = new Set([
   key('POST','/api/auth/google/start'),key('POST','/api/auth/google/status'),key('POST','/api/auth/google/finish'),key('POST','/api/auth/google/cancel'),
   // MCP-01b: HMAC proof of the install's identity for local clients (no data, no secret).
   key('GET', '/api/instance'),
-  // MEM-BRIDGE-01: the dpro-memory MCP server. Loopback only; the session needs the
+  // MEM-BRIDGE-01: the girru-memory MCP server. Loopback only; the session needs the
   // install proof (instance.json HMAC), a call needs the CLI's token from the
   // encrypted credential store. Both refuse while the CLI is switched off.
   key('POST', '/api/memory-bridge/mcp/session'),

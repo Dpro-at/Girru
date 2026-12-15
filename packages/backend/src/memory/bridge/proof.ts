@@ -1,4 +1,4 @@
-/** The dpro-memory session proof (MEM-BRIDGE-01); no imports beyond node, so the MCP server stays light. */
+/** The girru-memory session proof (MEM-BRIDGE-01); no imports beyond node, so the MCP server stays light. */
 import { createHmac } from 'node:crypto';
 
 const PROOF_CONTEXT = 'dpro-memory-bridge-v1';

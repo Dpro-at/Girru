@@ -27,9 +27,9 @@ const { generateToken } = await import('../src/auth/jwt.ts');
 const { default: Fastify } = await import('fastify');
 
 // Fixture configs: the same program in Claude and Codex (Codex writes env as an inline table),
-// one address in Gemini and Antigravity, Girru's own memory server, and a Store app.
+// one address in Gemini and Antigravity, Girru's own memory server (new name in Claude, the old dpro-memory in Codex), and a Store app.
 const fakeKey = 'fixture-not-a-secret-1357';
-await fs.writeFile(path.join(home, '.claude.json'), JSON.stringify({ mcpServers: { filesystem: { command: 'npx', args: ['-y', '@fixture/fs-server'] }, 'dpro-memory': { command: 'node', args: ['/fixture/mcp-stdio.js'] } } }));
+await fs.writeFile(path.join(home, '.claude.json'), JSON.stringify({ mcpServers: { filesystem: { command: 'npx', args: ['-y', '@fixture/fs-server'] }, 'girru-memory': { command: 'node', args: ['/fixture/mcp-stdio.js'] } } }));
 await fs.mkdir(path.join(home, '.codex'));
 await fs.writeFile(path.join(home, '.codex', 'config.toml'), `[mcp_servers.files]\ncommand = "npx"\nargs = ["-y", "@fixture/fs-server"]\nenv = { FIXTURE_KEY = "${fakeKey}" }\n\n[mcp_servers.dpro-memory]\ncommand = "node"\nargs = ["/fixture/mcp-stdio.js"]\n`);
 await fs.mkdir(path.join(home, '.gemini', 'config'), { recursive: true });
@@ -75,8 +75,8 @@ test('found list: one row per program or address, every source kept, Girru memor
   assert.ok(body.rows.some((x) => x.name === 'local' && x.sources[0].origin === 'Antigravity'));
   const weather = body.rows.find((x) => x.name === 'weather');
   assert.equal(weather.sources[0].origin, 'Store app'); assert.equal(weather.sources[0].appName, 'Fixture App');
-  assert.ok(!body.rows.some((x) => x.name === 'dpro-memory'));
-  assert.deepEqual(body.girru, [{ name: 'dpro-memory', title: 'Girru memory', apps: ['Claude', 'Codex'] }]);
+  assert.ok(!body.rows.some((x) => x.name === 'girru-memory' || x.name === 'dpro-memory'), 'both names are Girru\'s memory server');
+  assert.deepEqual(body.girru, [{ name: 'girru-memory', title: 'Girru memory', apps: ['Claude', 'Codex'] }]);
 });
 
 test('add keeps it off, links every source, and the row then says added', async () => {

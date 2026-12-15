@@ -141,7 +141,7 @@ try {
     const t = await tool(cl);
     open.push(t);
     const names = await t.list();
-    check(`${cl} connects to the dpro-memory server in its own process`, names.length > 0, `${names.length} tools`);
+    check(`${cl} connects to the girru-memory server in its own process`, names.length > 0, `${names.length} tools`);
   }
   const [claude, codex] = open;
   const tools = await claude.list();

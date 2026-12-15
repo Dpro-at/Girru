@@ -1,5 +1,5 @@
 /**
- * How the dpro-memory MCP server proves it may read the owner's memory
+ * How the girru-memory MCP server proves it may read the owner's memory
  * (MEM-BRIDGE-01).
  *
  *  - One random token per install and per CLI, kept ONLY in the encrypted
@@ -43,7 +43,7 @@ export async function ensureToken(ownerId: string, client: BridgeClient): Promis
   const cm = getCredentialManager();
   if (await cm.getByName(tokenName(client), ownerId)) return cm.getValueByName(tokenName(client), ownerId);
   const value = randomBytes(32).toString('hex');
-  await cm.create({ name: tokenName(client), type: CredentialType.API_KEY, value, userId: ownerId, description: `dpro-memory MCP access for ${client} (MEM-BRIDGE-01)` });
+  await cm.create({ name: tokenName(client), type: CredentialType.API_KEY, value, userId: ownerId, description: `girru-memory MCP access for ${client} (MEM-BRIDGE-01)` });
   return value;
 }
 

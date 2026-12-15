@@ -1,5 +1,5 @@
 /**
- * The dpro-memory MCP server (MEM-BRIDGE-01): what Claude Code, Codex,
+ * The girru-memory MCP server (MEM-BRIDGE-01): what Claude Code, Codex,
  * Gemini CLI and Antigravity see. It runs as the CLI's child process over
  * stdio, in the folder the CLI works in, and only talks to the local Girru
  * backend (127.0.0.1 / ::1 / localhost):
@@ -24,7 +24,7 @@ import { sessionProof } from './proof.js';
 import { mcpContractTools } from '../contract.js';
 import { storeP8Enabled } from '../../services/store-p8.js';
 
-export const MCP_SERVER_NAME = 'dpro-memory';
+export const MCP_SERVER_NAME = 'girru-memory';
 const VERSION = '0.1.0';
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 const INSTANCE_CONTEXT = 'agent-player-instance-v1';
@@ -51,7 +51,7 @@ export function checkLoopback(raw: string): string {
   let url: URL;
   try { url = new URL(raw); } catch { throw new BridgeClientError('The Girru backend URL is not valid.'); }
   if ((url.protocol !== 'http:' && url.protocol !== 'https:') || !LOOPBACK.has(url.hostname) || url.username || url.password) {
-    throw new BridgeClientError('dpro-memory only talks to a Girru backend on this computer (127.0.0.1, ::1 or localhost).');
+    throw new BridgeClientError('girru-memory only talks to a Girru backend on this computer (127.0.0.1, ::1 or localhost).');
   }
   return `${url.protocol}//${url.host}`;
 }
@@ -160,7 +160,7 @@ export function createBridgeMcpServer(backend: BridgeBackend, opts: { verbs?: bo
       const r = await backend.call(name, args);
       return { content: [{ type: 'text', text: r.text }] } as any;
     } catch (err) {
-      return { content: [{ type: 'text', text: err instanceof BridgeClientError ? err.message : 'dpro-memory failed.' }], isError: true } as any;
+      return { content: [{ type: 'text', text: err instanceof BridgeClientError ? err.message : 'girru-memory failed.' }], isError: true } as any;
     }
   });
   return server;

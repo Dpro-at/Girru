@@ -111,7 +111,7 @@ generated from that one definition, and the server checks every argument itself:
 | handoff | `memory_handoff` | Done / left / next / questions for the next agent |
 | propose | `memory_propose` | A fact, decision or correction the owner reviews first |
 
-- **Coding apps (MCP, `dpro-memory`):** the five verbs plus the read tools `project_brief`,
+- **Coding apps (MCP, `girru-memory`):** the five verbs plus the read tools `project_brief`,
   `pinned_facts`, `latest_handoff`, `memory_search`, `memory_where` and `project_design`, and the
   write tools `memory_propose` and `handoff_write`. See [`memory/bridge/mcp-server.ts`](../memory/bridge/mcp-server.ts).
   `memory_where` takes the id of a hidden `<!-- girru:m=<id> v=<n> -->` (memory) or

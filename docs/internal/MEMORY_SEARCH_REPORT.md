@@ -46,7 +46,7 @@ Gemini CLI, Antigravity, Cursor, GitHub Copilot CLI).
      `CLAUDE.local.md`, `.claude/CLAUDE.md`, `.claude/rules/*.md`, Claude's auto memory,
      `AGENTS.md`, `AGENTS.override.md`, `GEMINI.md`, `.agents/**`) and turns new chunks into
      review proposals;
-   - MCP server `dpro-memory`: `project_brief`, `pinned_facts`, `latest_handoff`,
+   - MCP server `girru-memory`: `project_brief`, `pinned_facts`, `latest_handoff`,
      `memory_search`, `project_design`; writes only as proposals (`memory_propose`, `handoff_write`).
 4. **Handoffs**: versioned "done / left / next" notes per agent and conversation or task; the
    newest one is in the brief and returned by `latest_handoff`.

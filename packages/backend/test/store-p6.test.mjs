@@ -1,5 +1,5 @@
 // STORE-MAP-01 P6 (GIRRU_STORE_P6): ids in files and proven sync.
-//  - session capability for every project (CX5, SEC2-1): with P6 on, no dpro-memory call opens a
+//  - session capability for every project (CX5, SEC2-1): with P6 on, no girru-memory call opens a
 //    project without a capability Girru issued (known folder or not); the trusted launcher issues
 //    one per coding-app run for the owner's project of that folder, never for another folder, and
 //    revokes it when the run ends; company facts reach a session only where the owner allowed them;

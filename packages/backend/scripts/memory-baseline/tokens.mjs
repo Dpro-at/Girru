@@ -8,7 +8,7 @@
 //   task run      task-run-executor.ts:369-400 rebuilt with its own functions
 //   coding app    chat.ts subscription branch: agent context + memory pack +
 //                 history + the Girru tool protocol (subscriptionToolLoop)
-//   MCP           dpro-memory tool list + instructions, project_brief and an
+//   MCP           girru-memory tool list + instructions, project_brief and an
 //                 8-result memory_search answer
 // Tokens: counted with the Qwen3 tokenizer of the local Ollama
 // (qwen3-embedding:0.6b, prompt_eval_count; no generation, no paid call).
@@ -254,7 +254,7 @@ report.entryPoints.codingApp = { tools: subRegistry.getAll().length,
   agentContext: subOd ? `${context}\n\n${subOd.index()}` : context, memoryPack: memoryPart, conversation: history, toolProtocol: firstPrompt.slice(subPrompt.length) })),
   note: 'the app itself only records estimateTokens(replyPrompt) and no CLI usage (SUB5)' };
 
-// 5. MCP (dpro-memory) for a coding tool working in the alpha folder.
+// 5. MCP (girru-memory) for a coding tool working in the alpha folder.
 const { BRIDGE_TOOL_DEFINITIONS } = await import(moduleUrl(backendDir, 'src/memory/bridge/mcp-server.ts'));
 const { projectBrief, briefMarkdown, clean } = await import(moduleUrl(backendDir, 'src/memory/bridge/brief.ts'));
 const { getMemoryStorage } = await import(moduleUrl(backendDir, 'src/memory/storage.ts'));

@@ -83,8 +83,8 @@ for (const [client, file, check] of [
       assert.equal(r.preview.action, 'update');
       const cfg = JSON.parse(readFileSync(path, 'utf8'));
       assert.deepEqual(cfg.mcpServers.mine, { command: 'my-server' });
-      check(cfg.mcpServers['dpro-memory']);
-      assert.doesNotMatch(JSON.stringify(cfg.mcpServers['dpro-memory'].env), SECRETS);
+      check(cfg.mcpServers['girru-memory']);
+      assert.doesNotMatch(JSON.stringify(cfg.mcpServers['girru-memory'].env), SECRETS);
       assert.equal((await svc.bridgeStatus(OWNER)).clients.find((c) => c.client === client).enabled, true);
       const u = await svc.registrationUndo(OWNER, r.registration.id);
       assert.equal(u.mode, 'restored');
@@ -109,7 +109,7 @@ test('OPS8: turning a tool off removes only Girru\'s entry; clean up does it for
     const clean = await svc.cleanUpTools(OWNER);
     assert.deepEqual(clean.undone.map((u) => u.client).sort(), ['copilot', 'cursor']);
     assert.equal(clean.failed.length, 0);
-    for (const f of ['.cursor/mcp.json', '.copilot/mcp-config.json']) assert.equal(JSON.parse(readFileSync(join(dir, f), 'utf8')).mcpServers['dpro-memory'], undefined);
+    for (const f of ['.cursor/mcp.json', '.copilot/mcp-config.json']) assert.equal(JSON.parse(readFileSync(join(dir, f), 'utf8')).mcpServers['girru-memory'], undefined);
   });
   await assert.rejects(svc.cleanUpTools(OWNER), (e) => e.code === 'p7_off');
 });

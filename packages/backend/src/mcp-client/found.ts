@@ -24,7 +24,7 @@ import { discoveryFs, isolatedReadRegularFile } from '../services/discovery-fs.j
 import { listProjects } from '../repositories/chat-conversations.js';
 import { q } from '../repositories/sql-steps.js';
 import { redactImportText } from '../memory/import/redact.js';
-import { SERVER_NAME as MEMORY_SERVER } from '../memory/bridge/clients.js';
+import { SERVER_NAME as MEMORY_SERVER, isMemoryServerName } from '../memory/bridge/clients.js';
 import { adaptPluginEntry, isPluginOrigin, pluginServers } from './plugins.js';
 import { keepIconFile, setServerIcon } from './icons.js';
 
@@ -147,7 +147,7 @@ export class McpFoundList {
     const groups = new Map<string, Entry[]>();
     const girru = new Map<string, Set<string>>();
     for (const e of entries) {
-      if (e.name === MEMORY_SERVER && e.origin !== STORE_ORIGIN) { const s = girru.get(MEMORY_SERVER) ?? new Set(); s.add(e.origin); girru.set(MEMORY_SERVER, s); continue; }
+      if (isMemoryServerName(e.name) && e.origin !== STORE_ORIGIN) { const s = girru.get(MEMORY_SERVER) ?? new Set(); s.add(e.origin); girru.set(MEMORY_SERVER, s); continue; }
       const key = e.input ? launchKey({ transport: e.input.transport as string, command: (e.input.command as string) ?? null, args: (e.input.args as string[]) ?? [], url: (e.input.url as string) ?? null }) : digest(['manual', e.file, e.project ?? '', e.key]);
       const list = groups.get(key) ?? [];
       list.push(e); groups.set(key, list);

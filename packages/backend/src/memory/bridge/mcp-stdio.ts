@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Entry of the dpro-memory MCP server (MEM-BRIDGE-01), started by a CLI:
+ * Entry of the girru-memory MCP server (MEM-BRIDGE-01), started by a CLI:
  *   node mcp-stdio.js --client claude-code|codex|gemini-cli|antigravity|cursor|copilot
  * Environment (set by Girru's registration: paths only, never a secret; plus, from Girru's launcher only):
  *   AGENT_PLAYER_CONFIG_DIR  folder of instance.json;  AGENT_PLAYER_URL  the local backend
@@ -33,6 +33,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((err) => {
-  process.stderr.write(`dpro-memory: failed to start: ${err instanceof Error ? err.message : 'unknown error'}\n`);
+  process.stderr.write(`girru-memory: failed to start: ${err instanceof Error ? err.message : 'unknown error'}\n`);
   process.exit(1);
 });

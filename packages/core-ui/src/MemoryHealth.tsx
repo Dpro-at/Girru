@@ -106,7 +106,7 @@ async function download(c: MemoryHealthController) {
   const out = await c.exportAll();
   if (!out || typeof document === 'undefined') return;
   const url = URL.createObjectURL(new Blob([out.text], { type: 'text/markdown' }));
-  const a = document.createElement('a'); a.href = url; a.download = `dpro-memory-${new Date().toISOString().slice(0, 10)}.md`; a.click();
+  const a = document.createElement('a'); a.href = url; a.download = `girru-memory-${new Date().toISOString().slice(0, 10)}.md`; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 

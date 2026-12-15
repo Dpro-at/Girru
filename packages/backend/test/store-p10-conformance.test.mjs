@@ -9,7 +9,7 @@
 //  2 the subscription JSON tool protocol (SUB4): Claude Code (-p --output-format json), Codex (exec --json
 //    events) and Antigravity (stream-json) replies are parsed by the real CLI output reader and drive
 //    subscriptionToolLoop over the same registry, as a chat reply does;
-//  3 MCP (dpro-memory): Claude Code, Codex, Gemini CLI, Antigravity and Cursor through the real MCP server
+//  3 MCP (girru-memory): Claude Code, Codex, Gemini CLI, Antigravity and Cursor through the real MCP server
 //    and HTTP door with a session capability; their writes become proposals the owner approves.
 // With P10_CONFORMANCE_OUT set, the per-door, per-provider results are written there as JSON (for the
 // P10 report). Live runs against the real providers are NOT made here; they wait for the owner's OK.
@@ -228,7 +228,7 @@ for (const [kind, label] of [['claude', 'Claude Code'], ['codex', 'Codex'], ['ge
   });
 }
 
-// --- 3 MCP (dpro-memory): Claude Code, Codex, Gemini CLI, Antigravity, Cursor ----------------------
+// --- 3 MCP (girru-memory): Claude Code, Codex, Gemini CLI, Antigravity, Cursor ----------------------
 
 const injectFetch = async (url, init = {}) => {
   const u = new URL(String(url));

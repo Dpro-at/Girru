@@ -31,7 +31,7 @@ import type {createEncryptedMemoryBridgeAdapter} from '../../memory/encryption/b
  *   GET   /api/memory/place-settings                            which Memory places stay on this computer
  *   PUT   /api/memory/place-settings/:place                     { staysLocal }
  *
- * The dpro-memory MCP server (public in the gate; loopback only, own proof):
+ * The girru-memory MCP server (public in the gate; loopback only, own proof):
  *   POST  /api/memory-bridge/mcp/session   { client, nonce, proof } -> { token }   (install proof, CLI switched on)
  *   POST  /api/memory-bridge/mcp/call      header x-dpro-bridge-token; { client, cwd, tool, args } -> { text, data }
  *
@@ -167,7 +167,7 @@ export async function memoryBridgeRoutes(fastify: FastifyInstance,options:{encry
     return { result: await runBriefProjection(projectScope(p), action === 'rebuild' ? { force: true } : { force: true, overwrite: true }) };
   }));
 
-  // --- the dpro-memory MCP server (no user token; its own proof, this machine only) ---
+  // --- the girru-memory MCP server (no user token; its own proof, this machine only) ---
   const local = (request: FastifyRequest, reply: FastifyReply): boolean => {
     if (LOOPBACK.has(request.socket?.remoteAddress ?? '')) return true;
     reply.code(403).send({ error: 'Only from this computer', code: 'forbidden' });

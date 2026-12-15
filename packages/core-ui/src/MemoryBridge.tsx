@@ -35,7 +35,7 @@ export function BridgeView({ c, onChangeFolder }: { c: MemoryBridgeController; o
       </div>
       {s.notice && <p className="card-notice" role="alert">{s.notice}</p>}
       {s.result && <p className="memory-status" role="status">{s.result}</p>}
-      {!st.serverReady && <p className="card-notice">{tr('memory.theDproMemoryServerCannot')}</p>}
+      {!st.serverReady && <p className="card-notice">{tr('memory.theGirruMemoryServerCannot')}</p>}
       <div className="mem-bridge-apps">{st.clients.map(a => {
         const x = appState(a);
         const selected = p?.kind === 'registration' && p.client === a.client;

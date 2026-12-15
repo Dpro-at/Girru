@@ -41,7 +41,7 @@
   "loadingCodingApps": "Loading coding apps…",
   "codingAppsShareThisMemory": "Coding apps share this memory",
   "eachAppReadsApprovedFacts": "Each app reads approved facts and the latest handoff for the folder it works in, and can only propose new facts. Nothing is written to an app's config before you see the change.",
-  "theDproMemoryServerCannot": "The dpro-memory server cannot start from this install yet; registering still shows the exact change.",
+  "theGirruMemoryServerCannot": "The girru-memory server cannot start from this install yet; registering still shows the exact change.",
   "on": "On",
   "mayUseGirruMemory": "{name} may use Girru memory",
   "checkRegistration": "Check registration",

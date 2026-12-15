@@ -422,7 +422,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
   await fastify.register(agentHandoffRoutes); // CORE-MEM-HANDOFF: the agents' handoff notes (owner only)
   await fastify.register(storeP8Routes); // STORE-MAP-01 P8: registers nothing while GIRRU_STORE_P8 is off
   if(options.encryptedMemoryRuntime||options.getEncryptedMemoryRuntime)await registerEncryptedMemoryRoutes(fastify,options.getEncryptedMemoryRuntime??options.encryptedMemoryRuntime!,{isEncryptedMemorySelected:options.isEncryptedMemorySelected});
-  await fastify.register(memoryBridgeRoutes,{encryptedMemoryBridge:options.encryptedMemoryBridge}); // MEM-BRIDGE-01: owner API + the dpro-memory MCP server's two loopback routes
+  await fastify.register(memoryBridgeRoutes,{encryptedMemoryBridge:options.encryptedMemoryBridge}); // MEM-BRIDGE-01: owner API + the girru-memory MCP server's two loopback routes
   await fastify.register(storeP9Routes); // STORE-MAP-01 P9: 404 while GIRRU_STORE_P9 is off
   await fastify.register(storeP9bRoutes,{getEncryptedMemoryRuntime:options.getEncryptedMemoryRuntime,isEncryptedMemorySelected:options.isEncryptedMemorySelected}); // STORE-MAP-01 P9b screens: 404 while GIRRU_STORE_P9B is off
   await fastify.register(projectTrustRoutes); // REPO-TRUST-01: 404 while GIRRU_REPO_TRUST is off

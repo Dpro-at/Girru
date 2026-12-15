@@ -76,7 +76,7 @@ export function contractToolDefs(): ToolDef[] {
   return contractDefinitions().map((d) => ({ name: `memory_${d.verb}`, description: d.description, input_schema: schemaOf(d) }));
 }
 
-/** XP1, door 1: the MCP tools (dpro-memory), named memory_<verb>. */
+/** XP1, door 1: the MCP tools (girru-memory), named memory_<verb>. */
 export function mcpContractTools(): Array<{ name: string; description: string; inputSchema: ReturnType<typeof schemaOf> }> {
   return contractToolDefs().map(asMcp);
 }

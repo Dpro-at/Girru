@@ -111,7 +111,7 @@ Agents cannot write their own notes; only the owner saves them.
 
 Errors are `{ error, code }` with `not_found`, `folder_not_found`, `bad_path`, `undo_expired`, `could_not_write` or `bad_place`. The task page (`GET /api/boards/:id/cards/:cardId/task`) also carries `task.number`.
 
-With the switch on, every dpro-memory call needs a session (`x-girru-capability`, set by Girru as `GIRRU_SESSION_CAPABILITY` when it starts a coding app). A session also lists `memory_recall`, `memory_save`, `memory_supersede`, `memory_handoff` and `memory_propose`; writes accept an optional `request_id` and answer `503 not_saved` when they could not be written.
+With the switch on, every girru-memory call needs a session (`x-girru-capability`, set by Girru as `GIRRU_SESSION_CAPABILITY` when it starts a coding app). A session also lists `memory_recall`, `memory_save`, `memory_supersede`, `memory_handoff` and `memory_propose`; writes accept an optional `request_id` and answer `503 not_saved` when they could not be written.
 
 ### Project folder layout (owner only, `GIRRU_STORE_P7`)
 | Route | Body / answer |
@@ -183,7 +183,7 @@ a rule.
 
 A handoff in these answers is `{ id, agentId, agentName, app, fromAgentId, fromAgentName, at, done, left, next, blockers, files, questions, cardId, taskNo, conversationId, conversationTitle }`; `fromAgentName` is the lead who handed the work over ("Sara handed this to Omar"). With the switch on, a board's cards carry `handoffCount` (only when > 0) and `blocked: true` (only when the newest handoff names a blocker), and `GET /api/handoffs` items carry `blockers`, `files`, `cardId`, `taskNo`, `conversationId`, `fromAgentId` and `boardId`. Errors are `{ error, code }` with `invalid_request` or `not_found`.
 
-The dpro-memory tools `project_brief` and `latest_handoff` take an optional `task` (`T-12`); `handoff_write` and `memory_handoff` take `blockers`, `files` and `task` (`404 unknown_task` for a number that is no task of the project). These arguments are listed only in a dpro-memory process started with the switch on. Agents on a model that is not on this computer (the Claude API, coding apps) also get `run_note`, `handoff_save` with `blockers` and `files`, and `team_delegate` with `task` and `handoff`; local models keep the tools they had.
+The girru-memory tools `project_brief` and `latest_handoff` take an optional `task` (`T-12`); `handoff_write` and `memory_handoff` take `blockers`, `files` and `task` (`404 unknown_task` for a number that is no task of the project). These arguments are listed only in a girru-memory process started with the switch on. Agents on a model that is not on this computer (the Claude API, coding apps) also get `run_note`, `handoff_save` with `blockers` and `files`, and `team_delegate` with `task` and `handoff`; local models keep the tools they had.
 
 ### One person's data and memory health (owner only, `GIRRU_STORE_P9`)
 Each answers `404 not_found` while the switch is off.
@@ -267,7 +267,7 @@ Store package paths must resolve consistently on Linux, macOS and Windows. Case-
 
 With the switch on, a waiting memory flagged as personal data or a sensitive topic (`GET /api/memory/proposals[/:id]`, reasons `personal-data` / `special-category`) also has `privacy: { personalData: (email|phone|bank-account|card|address|id-number)[], sensitive: (health|religion|politics|sexuality|origin|union|genetic)[] }` (kinds and topics, never the values), and `GET /api/store-switches` answers `p9: true`. Agents do the same through the tools `memory_person_export` and `memory_person_forget` (the person's place open for the run; every call needs the owner's approval), `memory_privacy_review` (read only) and `memory_privacy_decide` (keep or forget one, with its review hash; owner's approval).
 
-With the switch on, a memory retention run's answer also has `people: { forgotten, afterDays }` (replaced facts about people forgotten after 365 days). The dpro-memory `memory_search` and `memory_recall` answer "This project's memory stays on this computer…" for a project whose place stays on this computer.
+With the switch on, a memory retention run's answer also has `people: { forgotten, afterDays }` (replaced facts about people forgotten after 365 days). The girru-memory `memory_search` and `memory_recall` answer "This project's memory stays on this computer…" for a project whose place stays on this computer.
 
 ### Agent packages (owner only, `GIRRU_STORE_P5`)
 | Route | Body / answer |

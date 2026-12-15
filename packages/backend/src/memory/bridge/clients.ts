@@ -40,7 +40,11 @@ export function bridgeClients(): readonly BridgeClient[] {
   return storeP7Enabled() ? ALL_BRIDGE_CLIENTS : BRIDGE_CLIENTS;
 }
 /** The name the server gets in every CLI's MCP list. */
-export const SERVER_NAME = 'dpro-memory';
+export const SERVER_NAME = 'girru-memory';
+/** The name Girru used before 1.7 (the product was called Dpro); Girru's own entry under it is replaced on the next registration. */
+export const LEGACY_SERVER_NAME = 'dpro-memory';
+/** Girru's memory server under either name. */
+export const isMemoryServerName = (name: unknown): boolean => name === SERVER_NAME || name === LEGACY_SERVER_NAME;
 
 export function isBridgeClient(v: unknown): v is BridgeClient {
   return typeof v === 'string' && (bridgeClients() as readonly string[]).includes(v);
@@ -63,7 +67,7 @@ export function clientConfigFile(client: BridgeClient, where: BridgeEnv = {}): s
 export interface ServerLaunch { command: string; args: string[]; env: Record<string, string> }
 
 /**
- * How a CLI starts the dpro-memory server: this Node binary on the stdio
+ * How a CLI starts the girru-memory server: this Node binary on the stdio
  * entry next to this file (built .js, or the .ts source through tsx). The
  * environment names only where things are (CLI config folder, backend URL);
  * no token or secret is ever part of a CLI config.

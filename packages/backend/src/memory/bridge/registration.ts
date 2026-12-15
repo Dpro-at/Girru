@@ -1,5 +1,5 @@
 /**
- * Registering the dpro-memory MCP server in a CLI's own config file
+ * Registering the girru-memory MCP server in a CLI's own config file
  * (MEM-BRIDGE-01). Three steps, each one an owner action:
  *
  *   preview   the exact new file text (and a diff of the server entry); nothing written
@@ -24,7 +24,7 @@ import { readRegularFile } from './regular-file.js';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { dataPath } from '../../config/data-root.js';
-import { CLIENT_NAMES, clientConfigFile, launchReady, SERVER_NAME, serverLaunch, type BridgeClient, type BridgeEnv, type ServerLaunch } from './clients.js';
+import { CLIENT_NAMES, clientConfigFile, LEGACY_SERVER_NAME, launchReady, SERVER_NAME, serverLaunch, type BridgeClient, type BridgeEnv, type ServerLaunch } from './clients.js';
 import { addRegistration, getRegistration, listRegistrations, markUndone, type Registration } from './store.js';
 import { storeP7Enabled } from '../../services/store-p7.js';
 import { safeWriteAt } from '../../services/safe-file.js';
@@ -34,8 +34,11 @@ export class RegistrationError extends Error {
 }
 
 const MAX_CONFIG_BYTES = 8 * 1024 * 1024;
-const TOML_START = `# >>> ${SERVER_NAME} (managed by Dpro; Dpro's undo removes this block)`;
+const TOML_START = `# >>> ${SERVER_NAME} (managed by Girru; Girru's undo removes this block)`;
 const TOML_END = `# <<< ${SERVER_NAME}`;
+/** The block Girru wrote under the old name (before 1.7); only the start line's prefix is fixed. */
+const LEGACY_TOML_START = `# >>> ${LEGACY_SERVER_NAME} (`;
+const LEGACY_TOML_END = `# <<< ${LEGACY_SERVER_NAME}`;
 const sha = (b: Buffer | string) => createHash('sha256').update(b).digest('hex');
 
 export interface RegistrationPreview {
@@ -78,10 +81,19 @@ function jsonPlan(text: string | null, entry: Record<string, unknown>): { after:
   }
   const servers = obj.mcpServers;
   if (servers !== undefined && (!servers || typeof servers !== 'object' || Array.isArray(servers))) throw new RegistrationError('"mcpServers" in the config file is not an object', 409, 'config_unparsable');
-  const before = servers?.[SERVER_NAME];
-  const next = { ...obj, mcpServers: { ...(servers ?? {}), [SERVER_NAME]: entry } };
+  const before = servers?.[SERVER_NAME] ?? (ownLegacy(servers?.[LEGACY_SERVER_NAME]) ? servers[LEGACY_SERVER_NAME] : undefined);
+  const kept = { ...(servers ?? {}) };
+  // The entry Girru wrote under the old name goes, so the memory server is never listed twice.
+  if (ownLegacy(kept[LEGACY_SERVER_NAME])) delete kept[LEGACY_SERVER_NAME];
+  const next = { ...obj, mcpServers: { ...kept, [SERVER_NAME]: entry } };
   const after = JSON.stringify(next, null, text ? indentOf(text) : 2) + (text === null || text.endsWith('\n') ? '\n' : '');
   return { after, before };
+}
+
+/** True for an old-name entry that starts Girru's own stdio script; any other server with that name is the owner's. */
+function ownLegacy(v: unknown): boolean {
+  const args = (v as { args?: unknown } | null)?.args;
+  return Array.isArray(args) && scriptsIn(args).length > 0;
 }
 
 const tomlString = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\u0000-\u001f\u007f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)}"`;
@@ -91,23 +103,48 @@ export function tomlBlock(l: ServerLaunch): string {
     `[mcp_servers.${SERVER_NAME}.env]`, ...Object.entries(l.env).map(([k, v]) => `${k} = ${tomlString(v)}`), TOML_END].join('\n');
 }
 
-function tomlRange(text: string): { start: number; end: number } | null {
-  const s = text.indexOf(TOML_START), e = text.indexOf(TOML_END);
+function tomlRange(text: string, start = TOML_START, end = TOML_END, name = SERVER_NAME): { start: number; end: number } | null {
+  const s = text.indexOf(start), e = text.indexOf(end);
   if (s < 0 && e < 0) return null;
-  if (s < 0 || e < s || text.indexOf(TOML_START, s + 1) >= 0) throw new RegistrationError(`Girru's markers in the Codex config are broken; remove the ${SERVER_NAME} block by hand`, 409, 'markers_broken');
-  return { start: s, end: e + TOML_END.length };
+  if (s < 0 || e < s || text.indexOf(start, s + 1) >= 0) throw new RegistrationError(`Girru's markers in the Codex config are broken; remove the ${name} block by hand`, 409, 'markers_broken');
+  return { start: s, end: e + end.length };
+}
+const legacyTomlRange = (text: string) => tomlRange(text, LEGACY_TOML_START, LEGACY_TOML_END, LEGACY_SERVER_NAME);
+
+/**
+ * Girru's own old-name entry in a Codex config: its marked block, or its bare tables
+ * when Codex rewrote the file without comments (only when they start Girru's stdio script).
+ */
+function ownLegacyTomlRange(text: string): { start: number; end: number } | null {
+  const marked = legacyTomlRange(text);
+  if (marked) return marked;
+  const bare = bareTomlRange(text, LEGACY_SERVER_NAME);
+  return bare && tomlScripts(text.slice(bare.start, bare.end)).length > 0 ? bare : null;
+}
+/** The stdio script paths named in a piece of a Codex config. */
+const tomlScripts = (piece: string): string[] => [...piece.matchAll(/"((?:[^"\\]|\\.)*)"|'([^']*)'/g)].map((m) => m[2] ?? m[1].replace(/\\(.)/g, '$1')).filter((a) => /mcp-stdio\.(ts|js)$/.test(a));
+
+/** The text without Girru's old-name block (and the blank line before it). */
+function withoutLegacyToml(text: string): { text: string; removed: string | null } {
+  const r = ownLegacyTomlRange(text);
+  if (!r) return { text, removed: null };
+  let start = r.start, end = r.end;
+  if (text[end] === '\n') end++;
+  if (start >= 2 && text.slice(start - 2, start) === '\n\n') start--;
+  return { text: text.slice(0, start) + text.slice(end), removed: text.slice(r.start, r.end) };
 }
 
-const SERVER_TABLE = new RegExp(`^[ \\t]*\\[[ \\t]*mcp_servers[ \\t]*\\.[ \\t]*(?:"${SERVER_NAME}"|'${SERVER_NAME}'|${SERVER_NAME})[ \\t]*[\\].]`);
+const serverTable = (name: string) => new RegExp(`^[ \\t]*\\[[ \\t]*mcp_servers[ \\t]*\\.[ \\t]*(?:"${name}"|'${name}'|${name})[ \\t]*[\\].]`);
 const TABLE_HEADER = /^[ \t]*\[/;
 
 /**
- * The dpro-memory tables in a Codex config written without Girru's markers
+ * The memory server's tables in a Codex config written without Girru's markers
  * (Codex rewrites config.toml and drops comments): from the first
- * `[mcp_servers.dpro-memory…]` header to the next other table. Null when
+ * `[mcp_servers.girru-memory…]` header to the next other table. Null when
  * there is none, or when other tables sit between its parts.
  */
-function bareTomlRange(text: string): { start: number; end: number } | null {
+function bareTomlRange(text: string, name: string = SERVER_NAME): { start: number; end: number } | null {
+  const SERVER_TABLE = serverTable(name);
   const lines = text.split('\n');
   let offset = 0, start = -1, end = -1, closed = false;
   for (const line of lines) {
@@ -125,11 +162,11 @@ function bareTomlRange(text: string): { start: number; end: number } | null {
   return { start, end };
 }
 
-/** The arguments of a dpro-memory entry that name its stdio script. */
+/** The arguments of a memory server entry that name its stdio script. */
 const scriptsIn = (args: unknown[]): string[] => args.filter((a): a is string => typeof a === 'string' && /mcp-stdio\.(ts|js)$/.test(a));
 
 /**
- * True when the config has a dpro-memory entry whose stdio script is gone
+ * True when the config has a memory server entry whose stdio script is gone
  * (a removed copy of the app, or an old source folder): the coding app then
  * starts a server that no longer exists, so the entry may be written again.
  * An entry that starts something else, or a script that still exists, is not stale.
@@ -141,23 +178,47 @@ export function staleEntry(client: BridgeClient, where: BridgeEnv = {}): boolean
   let scripts: string[];
   if (client === 'codex') {
     let range: { start: number; end: number } | null;
-    try { range = tomlRange(text) ?? bareTomlRange(text); } catch { return false; }
+    try { range = tomlRange(text) ?? ownLegacyTomlRange(text) ?? bareTomlRange(text); } catch { return false; }
     if (!range) return false;
-    scripts = [...text.slice(range.start, range.end).matchAll(/"((?:[^"\\]|\\.)*)"|'([^']*)'/g)].map((m) => m[2] ?? m[1].replace(/\\(.)/g, '$1')).filter((a) => /mcp-stdio\.(ts|js)$/.test(a));
+    scripts = tomlScripts(text.slice(range.start, range.end));
   } else {
     let obj: any;
     try { obj = JSON.parse(text); } catch { return false; }
-    const args = obj?.mcpServers?.[SERVER_NAME]?.args;
+    const args = (obj?.mcpServers?.[SERVER_NAME] ?? obj?.mcpServers?.[LEGACY_SERVER_NAME])?.args;
     scripts = Array.isArray(args) ? scriptsIn(args) : [];
   }
   return scripts.length > 0 && scripts.every((f) => path.isAbsolute(f) && !fs.existsSync(f));
 }
 
+/**
+ * True when the config still has Girru's own entry under the old name (dpro-memory,
+ * before 1.7) and none under the new one: the next automatic connection writes the
+ * new name in its place. An owner's own server that happens to use the old name is not counted.
+ */
+export function legacyEntry(client: BridgeClient, where: BridgeEnv = {}): boolean {
+  const cur = readConfig(clientConfigFile(client, where));
+  if (cur.problem || !cur.bytes) return false;
+  const text = cur.bytes.toString('utf8');
+  if (client === 'codex') {
+    try { return !tomlRange(text) && !bareTomlRange(text) && ownLegacyTomlRange(text) !== null; } catch { return false; }
+  }
+  let obj: any;
+  try { obj = JSON.parse(text); } catch { return false; }
+  return obj?.mcpServers?.[SERVER_NAME] === undefined && ownLegacy(obj?.mcpServers?.[LEGACY_SERVER_NAME]);
+}
+
 function tomlPlan(text: string | null, l: ServerLaunch, replaceStale = false): { after: string; before: string | null } {
-  const cur = text ?? '';
+  const legacy = withoutLegacyToml(text ?? '');
+  const cur = legacy.text;
   const block = tomlBlock(l);
   const range = tomlRange(cur);
   if (range) return { after: cur.slice(0, range.start) + block + cur.slice(range.end), before: cur.slice(range.start, range.end) };
+  // Girru's old-name block is replaced by the new one at its place.
+  if (legacy.removed !== null) {
+    const at = (text ?? '').indexOf(legacy.removed);
+    const head = (text ?? '').slice(0, at), tail = (text ?? '').slice(at + legacy.removed.length);
+    return { after: head + block + tail, before: legacy.removed };
+  }
   // A stale entry Codex rewrote without the markers is replaced in place; any other own entry stays the owner's.
   const bare = replaceStale ? bareTomlRange(cur) : null;
   if (bare) return { after: cur.slice(0, bare.start) + block + cur.slice(bare.end), before: cur.slice(bare.start, bare.end) };
@@ -183,7 +244,7 @@ export function previewRegistration(client: BridgeClient, where: BridgeEnv = {},
 function planRegistration(client: BridgeClient, where: BridgeEnv = {}, launch: ServerLaunch = serverLaunch(client)): Plan {
   const configPath = clientConfigFile(client, where);
   const warnings: string[] = [];
-  if (!launchReady(launch)) warnings.push('The dpro-memory server entry file was not found in this install; build the backend first.');
+  if (!launchReady(launch)) warnings.push('The girru-memory server entry file was not found in this install; build the backend first.');
   const entry = client === 'codex' ? { command: launch.command, args: launch.args, env: launch.env, startup_timeout_sec: 20 } : jsonEntry(client, launch);
   const base = { client, name: CLIENT_NAMES[client], configPath, entry, warnings };
   const cur = readConfig(configPath);
@@ -245,6 +306,7 @@ export async function applyRegistration(ownerId: string, client: BridgeClient, i
 /** Only Girru's entry taken out of the current text (the CLI changed the file after Girru wrote it). */
 function withoutEntry(client: BridgeClient, text: string): string {
   if (client === 'codex') {
+    text = withoutLegacyToml(text).text;
     const r = tomlRange(text);
     if (!r) return text;
     let start = r.start, end = r.end;
@@ -253,9 +315,10 @@ function withoutEntry(client: BridgeClient, text: string): string {
     return text.slice(0, start) + text.slice(end);
   }
   let obj: any;
-  try { obj = JSON.parse(text); } catch { throw new RegistrationError('The config file is no longer plain JSON; remove the dpro-memory entry by hand', 409, 'config_unparsable'); }
-  if (!obj?.mcpServers || !(SERVER_NAME in obj.mcpServers)) return text;
+  try { obj = JSON.parse(text); } catch { throw new RegistrationError(`The config file is no longer plain JSON; remove the ${SERVER_NAME} entry by hand`, 409, 'config_unparsable'); }
+  if (!obj?.mcpServers || !(SERVER_NAME in obj.mcpServers || ownLegacy(obj.mcpServers[LEGACY_SERVER_NAME]))) return text;
   const { [SERVER_NAME]: _, ...rest } = obj.mcpServers;
+  if (ownLegacy(rest[LEGACY_SERVER_NAME])) delete rest[LEGACY_SERVER_NAME];
   const next = { ...obj, mcpServers: rest };
   if (!Object.keys(rest).length) delete next.mcpServers;
   return JSON.stringify(next, null, indentOf(text)) + (text.endsWith('\n') ? '\n' : '');

@@ -16,7 +16,7 @@ test('found routes: GET list, add with a key choice, hide; nothing else passes',
  }
 });
 test('found response keeps secret names only and drops anything unknown',()=>{
- const body={rows:[{key,name:'files',transport:'stdio',target:'npx files',secretNames:['TOKEN'],sources:[{origin:'Claude',file:'/Users/x/.claude.json',key:'files',env:{TOKEN:'sk-live-x'}}],state:'new',serverId:null,issue:null,env:{TOKEN:'sk-live-x'}}],girru:[{name:'dpro-memory',title:'Girru memory',apps:['Codex']}],skipped:0};
+ const body={rows:[{key,name:'files',transport:'stdio',target:'npx files',secretNames:['TOKEN'],sources:[{origin:'Claude',file:'/Users/x/.claude.json',key:'files',env:{TOKEN:'sk-live-x'}}],state:'new',serverId:null,issue:null,env:{TOKEN:'sk-live-x'}}],girru:[{name:'girru-memory',title:'Girru memory',apps:['Codex']}],skipped:0};
  const r=mcpImportResponse('/api/mcp-import/found',200,body);
  assert.doesNotMatch(JSON.stringify(r),/sk-live/);assert.equal(r.rows[0].sources[0].origin,'Claude');assert.deepEqual(r.girru[0].apps,['Codex']);
  assert.throws(()=>mcpImportResponse('/api/mcp-import/found',200,{rows:'x'}));
@@ -40,7 +40,7 @@ test('SSH keys: GET only, public line only, never a private key',()=>{
 });
 test('Found, not added and SSH keys render their quiet lists',()=>{
  const {McpFoundPlace}=require('../src/McpFound.tsx'),{SshKeysSettings}=require('../src/SshKeysSettings.tsx');
- const list={rows:[{key,name:'files',transport:'stdio',target:'npx files',secretNames:['TOKEN'],sources:[{origin:'Claude',file:'/Users/x/.claude.json',key:'files',project:null,appId:null,appName:null,issue:null},{origin:'Codex',file:'/Users/x/.codex/config.toml',key:'files',project:null,appId:null,appName:null,issue:null}],state:'new',serverId:null,issue:null}],girru:[{name:'dpro-memory',title:'Girru memory',apps:['Claude','Codex']}],skipped:0};
+ const list={rows:[{key,name:'files',transport:'stdio',target:'npx files',secretNames:['TOKEN'],sources:[{origin:'Claude',file:'/Users/x/.claude.json',key:'files',project:null,appId:null,appName:null,issue:null},{origin:'Codex',file:'/Users/x/.codex/config.toml',key:'files',project:null,appId:null,appName:null,issue:null}],state:'new',serverId:null,issue:null}],girru:[{name:'girru-memory',title:'Girru memory',apps:['Claude','Codex']}],skipped:0};
  const html=renderToStaticMarkup(React.createElement(McpFoundPlace,{client:{},found:{list,phase:'ready',reload:async()=>{},fresh:1},onAdded(){},onOpen(){},onAddByHand(){}}));
  for(const words of ['Found, not added','Girru memory','files','Claude','Codex','Not added'])assert.ok(html.includes(words),words);
  const ssh=renderToStaticMarkup(React.createElement(SshKeysSettings,{client:{request:async()=>({status:200,body:{keys:[]}})},active:false}));

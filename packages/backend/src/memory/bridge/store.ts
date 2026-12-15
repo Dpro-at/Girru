@@ -243,7 +243,7 @@ export async function audit(ownerId: string, action: string, detail: { client?: 
     randomUUID(), ownerId, detail.client ?? null, detail.projectId ?? null, action.slice(0, 64), detail.note ? detail.note.slice(0, 300) : null, now());
 }
 
-/** Each coding app's newest call through dpro-memory (board M11 "Last call"): tool name and time, or absent. */
+/** Each coding app's newest call through girru-memory (board M11 "Last call"): tool name and time, or absent. */
 export async function lastCalls(ownerId: string): Promise<Map<string, { at: string; tool: string }>> {
   const rows = await q.all<{ client: string; action: string; detail: string | null; created_at: string }>(
     `SELECT a.client, a.action, a.detail, a.created_at FROM memory_bridge_audit a WHERE a.owner_id = ? AND a.client IS NOT NULL

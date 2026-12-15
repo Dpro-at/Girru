@@ -90,16 +90,16 @@ test('coding apps and project folders connect on their own only after the owner 
   // Not allowed yet: nothing is touched.
   assert.deepEqual(await B.autoConnect(OWNER, false), { registered: [], folders: [], conflicts: 0 });
   await syncMemoryBridge();
-  assert.ok(!readFileSync(join(dir, '.claude.json'), 'utf8').includes('dpro-memory'));
+  assert.ok(!readFileSync(join(dir, '.claude.json'), 'utf8').includes('girru-memory'));
   assert.ok(!existsSync(join(folder, 'AGENTS.md')));
 
   // The owner allows a folder: the next round connects what is on this computer.
   await P.setPlaces(OWNER, { allow: [join(dir, 'work')] });
   await syncMemoryBridge();
   const claude = JSON.parse(readFileSync(join(dir, '.claude.json'), 'utf8'));
-  assert.ok(claude.mcpServers['dpro-memory'], 'Claude Code registered');
+  assert.ok(claude.mcpServers['girru-memory'], 'Claude Code registered');
   assert.equal(claude.theme, 'dark', 'the rest of the config is kept');
-  assert.match(readFileSync(join(dir, '.codex', 'config.toml'), 'utf8'), /dpro-memory/);
+  assert.match(readFileSync(join(dir, '.codex', 'config.toml'), 'utf8'), /girru-memory/);
   assert.ok(!existsSync(join(dir, '.gemini')), 'an app that is not on this computer is left alone');
   assert.ok(readFileSync(join(folder, 'AGENTS.md'), 'utf8').includes(SECTION_START), 'managed files written (default on)');
   const agents = readFileSync(join(folder, 'AGENTS.md'), 'utf8');
@@ -120,7 +120,7 @@ test('coding apps and project folders connect on their own only after the owner 
   assert.deepEqual(JSON.parse(readFileSync(join(dir, '.claude.json'), 'utf8')), { theme: 'dark' });
   const again = await B.autoConnect(OWNER, true);
   assert.deepEqual(again.registered, []);
-  assert.ok(!readFileSync(join(dir, '.claude.json'), 'utf8').includes('dpro-memory'));
+  assert.ok(!readFileSync(join(dir, '.claude.json'), 'utf8').includes('girru-memory'));
 
   // A folder the owner turned off stays off.
   await B.setFolder(OWNER, project.id, { filesEnabled: false });

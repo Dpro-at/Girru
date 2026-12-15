@@ -122,14 +122,16 @@ Creating a project today writes no files; they appear when the owner turns them 
 
 | Tool | Reads instructions from | Live memory | State |
 |---|---|---|---|
-| Claude Code | `CLAUDE.md` → `AGENTS.md` | `dpro-memory` MCP server | Today |
-| Codex | `AGENTS.md` | `dpro-memory` MCP server | Today |
-| Gemini CLI | `GEMINI.md` → `AGENTS.md` | `dpro-memory` MCP server | Today |
-| Antigravity | — | `dpro-memory` MCP server | Today (MCP only) |
-| Cursor | `.cursor/rules/girru.mdc` → `AGENTS.md` | `dpro-memory` MCP server (`~/.cursor/mcp.json`) | With `GIRRU_STORE_P7` |
-| GitHub Copilot CLI | `AGENTS.md` | `dpro-memory` MCP server (`~/.copilot/mcp-config.json`) | With `GIRRU_STORE_P7` |
+| Claude Code | `CLAUDE.md` → `AGENTS.md` | `girru-memory` MCP server | Today |
+| Codex | `AGENTS.md` | `girru-memory` MCP server | Today |
+| Gemini CLI | `GEMINI.md` → `AGENTS.md` | `girru-memory` MCP server | Today |
+| Antigravity | — | `girru-memory` MCP server | Today (MCP only) |
+| Cursor | `.cursor/rules/girru.mdc` → `AGENTS.md` | `girru-memory` MCP server (`~/.cursor/mcp.json`) | With `GIRRU_STORE_P7` |
+| GitHub Copilot CLI | `AGENTS.md` | `girru-memory` MCP server (`~/.copilot/mcp-config.json`) | With `GIRRU_STORE_P7` |
 
 The MCP server answers only for folders Girru knows as project folders, and only from that project's drawer. Coding tools never write memory directly: `memory_propose` creates a proposal the owner approves, and `handoff_write` leaves a handoff note. Girru changes only its own entry in each tool's settings file. With `GIRRU_STORE_P7`, turning a tool off in Girru takes that entry out again, and a clean-up before uninstalling takes it out of every tool, keeping whatever else the tool's file holds; the tools' own memory files are read for import only through review.
+
+Before Girru 1.7 the server was called `dpro-memory`. Girru renames its own old entry to `girru-memory` in each tool's settings file on its own (the original file is backed up first, and Undo restores it), so the server is never listed twice. A server of the owner's own that happens to use the old name is left alone.
 
 When Girru runs a coding app as a reply inside a chat, the app gets the agent's definition, a fixed memory pack and the conversation; it does not use the owner's own MCP settings.
 
@@ -220,7 +222,7 @@ A first version of the change log, the session capability and the shared agent c
 
 | Variable | Effect |
 |---|---|
-| `GIRRU_STORE_PILOT=<project id>` | The project's memory drawer keeps a change log (database triggers, same transaction as each write). A worker keeps `<project folder>/.girru/brief.md` in step and records its status (up to date, waiting, conflict, not reachable, failed). Coding tools must call the `dpro-memory` server with a session capability for this project. |
+| `GIRRU_STORE_PILOT=<project id>` | The project's memory drawer keeps a change log (database triggers, same transaction as each write). A worker keeps `<project folder>/.girru/brief.md` in step and records its status (up to date, waiting, conflict, not reachable, failed). Coding tools must call the `girru-memory` server with a session capability for this project. |
 | `GIRRU_STORE_PILOT_AGENT=<agent id>` | The agent's task runs use the shared agent context (owner rules, instructions, personality, team, knowledge), and its coding-app replies also get the project's pinned facts and newest handoff as data. |
 
 - **Session capability:** the owner issues one with `POST /api/memory-bridge/projects/:projectId/capabilities` (`scopes`: `brief:read`, `memory:read`, `memory:propose`, `handoff:write`; optional `client`, `ttlMs` up to 24 hours) and revokes it with `DELETE /api/memory-bridge/capabilities/:id`. Girru's launcher passes the token to the coding tool's process as `GIRRU_SESSION_CAPABILITY`; only its hash is stored. The project comes from the capability; a folder path in a call never grants access, and a folder of another project is refused.
@@ -330,7 +332,7 @@ With the same switch:
 - **Guides by name:** skills and specialties are listed by name and the first line of their description; the agent loads one guide's full text with the `guide_read` tool, and only its own.
 - **Save criteria and dates:** `memory_save` and the project brief say what is worth saving; memories recalled for a message show the date they were saved and their drawer.
 - **Coding-app memory budget:** the memory sent with a coding-app reply has a token budget instead of a character cap.
-- **One Girru section:** `AGENTS.md` gets one section between `<!-- girru:start … -->` and `<!-- girru:end -->` with the memory brief (where memory files are on), the owner's rules and the task-file pointer; `CLAUDE.md` and `GEMINI.md` only point to `AGENTS.md`. The two older sections (`dpro-memory`, `girru:rules`) are replaced in place. With the switch off again, the next write restores the earlier layout.
+- **One Girru section:** `AGENTS.md` gets one section between `<!-- girru:start … -->` and `<!-- girru:end -->` with the memory brief (where memory files are on), the owner's rules and the task-file pointer; `CLAUDE.md` and `GEMINI.md` only point to `AGENTS.md`. The two older sections (`girru-memory`, `girru:rules`) are replaced in place. With the switch off again, the next write restores the earlier layout.
 
 ### Local models only
 
@@ -451,7 +453,7 @@ Measured on 12 November 2026 on generated test data: one owner, an owner chat wi
 
 Recall on the test set is the same as before (top 5: 0.958 same language, 0.714 across languages; no leaks). The "Recall time" rows in the table above were measured earlier, with older code, on the development Mac. Every run, with the machine and the code version, is in `docs/internal/memory-search-results.json`; the full report is `docs/internal/MEMORY_SEARCH_REPORT.md`.
 
-Every installed provider passed the same memory scenario (save, recall, replace, handoff, propose, a refused wrong argument, and a last recall that returns the new fact) through each way it connects: subscriptions through their command-line tools, the `dpro-memory` MCP server, and a local model through Ollama. One small local model held to an 8k window is recorded as "memory limited": it missed one recall and invented nothing.
+Every installed provider passed the same memory scenario (save, recall, replace, handoff, propose, a refused wrong argument, and a last recall that returns the new fact) through each way it connects: subscriptions through their command-line tools, the `girru-memory` MCP server, and a local model through Ollama. One small local model held to an 8k window is recorded as "memory limited": it missed one recall and invented nothing.
 
 ## Privacy
 
@@ -464,7 +466,7 @@ Every installed provider passed the same memory scenario (save, recall, replace,
 | Embeddings | the [memory helper](#memory-helper) on this computer, or an offline hash | Never a remote address |
 | Channel messages (Telegram, Discord and others) | the channel's service, and the model provider | A channel sender gets no owner memory |
 | Facts about people | the local model only, unless the owner turns off "Stays on this computer" for People | With `GIRRU_STORE_P9`: enforced in chat, coding apps, task runs and the coding tools' memory |
-| Memory sent to a coding tool | the coding tool on this computer through the `dpro-memory` MCP server, and from there to that tool's own provider | Only the project's own memory, pinned facts and handoffs, for a project folder Girru knows. Owner, People and other projects' memory never go into project files or MCP answers |
+| Memory sent to a coding tool | the coding tool on this computer through the `girru-memory` MCP server, and from there to that tool's own provider | Only the project's own memory, pinned facts and handoffs, for a project folder Girru knows. Owner, People and other projects' memory never go into project files or MCP answers |
 | Nothing (local models only) | — | With only local models (Ollama, LM Studio or a generic server on this computer), a turn sends nothing to a provider |
 | Downloads Girru asks for | the memory helper's model from the local runtime's model library; Code and other Store apps from public GitHub releases; the Store index and updates from the public repository | Only the download request. No memory, chat or file content is sent |
 | A support file | nowhere by itself | `GET /api/memory/health/support` holds versions, counts, ids and timings, never memory text, names, keys or home-folder paths; the owner decides whether to share it |

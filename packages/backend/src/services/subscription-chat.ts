@@ -166,7 +166,7 @@ export async function runSubscription(model:string,folder:string,prompt:string,s
  if(input&&Buffer.byteLength(input,'utf8')>CLAUDE_IMAGE_STDIN_BYTES)throw Error('cli_input_invalid');
  const args=subscriptionArgs(kind,nativeId,subscriptionVariant(model),options.appToolsOnly,options.readOnly,options.editsOnly,(options.addDirs??[]).filter(dir=>!overlapsRunningApp(dir))/* never the running Girru program's own folder */,kind==='claude'?imageBlocks.map(b=>b.file):options.images,options.thinking);
  const env=minimalChildEnv({NO_COLOR:'1',TERM:'dumb',...untrustedMemoryEnv(kind)});env.PATH=[path.dirname(bin),env.PATH].filter(Boolean).join(path.delimiter);
- // STORE-MAP-01 P6: Girru is the trusted launcher; the coding app's dpro-memory gets this run's session capability (never a folder path).
+ // STORE-MAP-01 P6: Girru is the trusted launcher; the coding app's girru-memory gets this run's session capability (never a folder path).
  const session=storeP6Enabled()?await import('../memory/bridge/service.js').then(m=>m.launchSession(cwd,kind,options.agentId??null)).catch(()=>null):null;if(session)Object.assign(env,session.env);
  const geminiConfig=kind==='gemini'?await geminiReplyConfig():undefined;
  if(geminiConfig){env.AGY_CLI_DISABLE_AUTO_UPDATE='1';env.AGY_CLI_NONINTERACTIVE_HEADLESS='1';}

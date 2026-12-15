@@ -111,7 +111,7 @@ test('M11 bridge projections: no secret, last call, previews and the activity lo
   });
   assert.equal(s.clients[0].lastTool, 'memory_search');
   assert.ok(!JSON.stringify(s).includes('token') && !JSON.stringify(s).includes('backupPath'));
-  twice(memoryBridgeResponse, '/api/memory-bridge/clients/codex/registration', 200, { preview: { client: 'codex', name: 'Codex', configPath: '/tmp/h/.codex/config.toml', action: 'create', entry: { command: 'node' }, diff: '+ [mcp_servers.dpro-memory]', beforeSha256: null, afterSha256: H, previewHash: H, warnings: [] } });
+  twice(memoryBridgeResponse, '/api/memory-bridge/clients/codex/registration', 200, { preview: { client: 'codex', name: 'Codex', configPath: '/tmp/h/.codex/config.toml', action: 'create', entry: { command: 'node' }, diff: '+ [mcp_servers.girru-memory]', beforeSha256: null, afterSha256: H, previewHash: H, warnings: [] } });
   twice(memoryBridgeResponse, '/api/memory-bridge/projects/proj-1/files', 200, { preview: { projectId: 'proj-1', folder: '/tmp/dpro', files: [{ name: 'AGENTS.md', relative: 'AGENTS.md', action: 'create', diff: '+ x', beforeSha256: null, afterSha256: H }], previewHash: H, conflicts: 0, changes: 1 } });
   twice(memoryBridgeResponse, '/api/memory-bridge/audit', 200, { entries: [{ id: 'a1', client: 'claude-code', projectId: 'proj-1', action: 'mcp-read', detail: 'project_brief', createdAt: '2026-10-21 12:00:00' }] });
   twice(memoryBridgeResponse, '/api/memory-bridge/projects/proj-1', 200, { folder: { projectId: 'proj-1', filesEnabled: false, backflowEnabled: true, gitExclude: true, briefHash: H, confirmedAt: null, writtenAt: null } });

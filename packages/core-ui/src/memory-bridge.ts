@@ -1,6 +1,6 @@
 // MEM-FINISH-01 (board M11): Memory › Coding apps. Claude Code, Codex, Gemini
 // CLI and Antigravity read approved facts and the latest handoff of the folder
-// they work in through the dpro-memory server, and can only propose. Nothing
+// they work in through the girru-memory server, and can only propose. Nothing
 // is written to an app's config or a project's files before the owner sees
 // the preview and confirms it with the preview's hash.
 import { tr } from './i18n';

@@ -1,6 +1,6 @@
 // STORE-MAP-01 P10: the security acceptance tests (plan, "Security acceptance tests (added to P10)"),
 // end to end, with EVERY memory switch on together (PILOT, P2–P9, P9B). Each phase tested its own
-// part with only its own switch; this file checks the whole chain at the real doors (the dpro-memory
+// part with only its own switch; this file checks the whole chain at the real doors (the girru-memory
 // MCP server over the HTTP routes, the owner routes, git) once all switches are on:
 //  1 a folder Girru does not know gets nothing, and no Girru writer touches it;
 //  2 a session cannot switch projects (another project's folder, another app, a forged token);
@@ -98,7 +98,7 @@ const injectFetch = async (url, init = {}) => {
   const r = await app.inject({ method: init.method ?? 'GET', url: u.pathname + u.search, headers: init.headers, payload: init.body });
   return new Response(r.body, { status: r.statusCode, headers: { 'Content-Type': 'application/json' } });
 };
-/** The real dpro-memory MCP server as a coding app starts it: in `cwd`, with the session capability it was given (or none). */
+/** The real girru-memory MCP server as a coding app starts it: in `cwd`, with the session capability it was given (or none). */
 async function mcp(client, cwd, capability = null) {
   const server = createBridgeMcpServer(httpBackend({ client, cwd, backendUrl: 'http://127.0.0.1:41552', configDir: process.env.AGENT_PLAYER_CONFIG_DIR, fetchImpl: injectFetch, capability }), { verbs: !!capability });
   const [a, b] = InMemoryTransport.createLinkedPair();

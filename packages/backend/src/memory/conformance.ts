@@ -65,7 +65,7 @@ export const PROVIDER_FORMATS: readonly ProviderFormat[] = [
     decodeCall: (raw) => { const f = obj(obj(raw)?.functionCall); return f && typeof f.name === 'string' ? { name: f.name, args: f.args } : null; },
   },
   {
-    id: 'mcp', // coding apps over dpro-memory: tools/list { name, description, inputSchema }, tools/call { name, arguments }
+    id: 'mcp', // coding apps over girru-memory: tools/list { name, description, inputSchema }, tools/call { name, arguments }
     encodeTools: (defs) => defs.map((d) => ({ name: `memory_${d.verb}`, description: d.description, inputSchema: schemaOf(d) })),
     decodeCall: (raw) => { const r = obj(raw); return r && typeof r.name === 'string' ? { name: r.name, args: r.arguments } : null; },
   },

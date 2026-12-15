@@ -52,7 +52,7 @@ export const memoryBridgeTool: Tool = {
   description: `Girru's memory bridge to Claude Code, Codex, Gemini CLI and Antigravity (read only).
 action "status": which CLIs are on, registered, and which project folders have managed files.
 action "preview_files" (project_id): the AGENTS.md / CLAUDE.md / GEMINI.md change for a project folder, as a diff, with a previewHash.
-action "preview_registration" (client): the dpro-memory entry for that CLI's config file, with a previewHash.
+action "preview_registration" (client): the girru-memory entry for that CLI's config file, with a previewHash.
 action "activity" (optional client, project_id, limit): what the bridge did, newest first (sessions, tool calls, files written, registrations, settings).
 action "handoffs" (optional client, project_id, limit): the handoff notes coding apps left for each other (done / left / next), newest first.
 action "coding_apps": Settings › Memory › Sources › Coding apps — each app Girru writes every memory into (on/off, what it reads and writes, its folder, last write) and the apps found on this computer that can be added.
@@ -89,7 +89,7 @@ To apply a preview, call memory_bridge_apply with its previewHash (the owner app
         return ok(text, { entries });
       }
       if (params.action === 'handoffs') {
-        // MEM-GAPS-02 (board M12): read only; coding apps write them through the dpro-memory MCP server.
+        // MEM-GAPS-02 (board M12): read only; coding apps write them through the girru-memory MCP server.
         if (params.client !== undefined && !(BRIDGE_CLIENTS as readonly unknown[]).includes(params.client)) return fail(`client must be one of ${BRIDGE_CLIENTS.join(', ')}`);
         if (params.project_id !== undefined && (typeof params.project_id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(params.project_id))) return fail('invalid project_id');
         const limit = typeof params.limit === 'number' ? Math.max(1, Math.min(200, Math.floor(params.limit))) : 20;
@@ -118,7 +118,7 @@ export const memoryBridgeApplyTool: Tool = {
   description: `Change Girru's memory bridge after the owner approves this call.
 action "apply_files" (project_id, preview_hash): write the previewed managed section into the project's AGENTS.md / CLAUDE.md / GEMINI.md (only between Girru's markers) and keep it in sync.
 action "stop_files" (project_id): stop updating that folder's files (they stay as they are).
-action "register" (client, preview_hash): add the dpro-memory server to that CLI's config (the original is backed up first).
+action "register" (client, preview_hash): add the girru-memory server to that CLI's config (the original is backed up first).
 action "undo_registration" (registration_id): restore the CLI config.
 action "set_client" (client, enabled): kill switch for one CLI.
 action "set_backflow" (project_id, enabled): import that folder's CLI memory files as review proposals from now on.
@@ -151,7 +151,7 @@ action "set_git_exclude" (project_id, enabled): list the files Girru creates in 
       switch (params.action) {
         case 'apply_files': { const r = await filesApply(owner, params.project_id, { previewHash: params.preview_hash, confirm: true }, actor); return ok(`${r.changes} file(s) written in ${r.folder}.`, r); }
         case 'stop_files': { const r = await setFolder(owner, params.project_id, { filesEnabled: false }, actor); return ok('Managed files are no longer updated for this folder.', r); }
-        case 'register': { const r = await registrationApply(owner, params.client, { previewHash: params.preview_hash, confirm: true }, actor); return ok(`dpro-memory ${r.registration ? 'registered' : 'already registered'} in ${r.preview.configPath}.`, r); }
+        case 'register': { const r = await registrationApply(owner, params.client, { previewHash: params.preview_hash, confirm: true }, actor); return ok(`girru-memory ${r.registration ? 'registered' : 'already registered'} in ${r.preview.configPath}.`, r); }
         case 'undo_registration': { const r = await registrationUndo(owner, params.registration_id, actor); return ok(`Registration undone (${r.mode}).`, r); }
         case 'set_client': { const r = await setClient(owner, params.client, params.enabled, actor); return ok(`${r.client} is ${r.enabled ? 'on' : 'off'}.`, r); }
         case 'set_backflow': { const r = await setFolder(owner, params.project_id, { backflowEnabled: params.enabled }, actor); return ok(`Back-flow ${r.backflowEnabled ? 'on' : 'off'}.`, r); }

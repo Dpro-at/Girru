@@ -21,7 +21,7 @@ export const LAUNCH_SCOPES: readonly CapabilityScope[] = ['brief:read', 'memory:
 export const LAUNCH_TTL_MS = 4 * 60 * 60 * 1000;
 export type CapabilityScope = (typeof CAPABILITY_SCOPES)[number];
 
-/** The scope each dpro-memory tool needs. */
+/** The scope each girru-memory tool needs. */
 export const TOOL_SCOPE: Record<string, CapabilityScope> = {
   project_brief: 'brief:read',
   pinned_facts: 'brief:read',

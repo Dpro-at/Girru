@@ -222,7 +222,7 @@ Every agent, every model and every coding tool uses the same memory contract. Th
 | handoff | `handoff_save` | Leave done, left, next and questions for the next agent. |
 | propose | `memory_save` in a reviewed place | A fact the owner reviews before it counts. |
 
-Coding tools reach the same memory through the `dpro-memory` MCP server and can only propose memories and write handoffs; the owner approves proposals. See the [tools reference](../packages/backend/src/tools/README.md).
+Coding tools reach the same memory through the `girru-memory` MCP server and can only propose memories and write handoffs; the owner approves proposals. See the [tools reference](../packages/backend/src/tools/README.md).
 
 When memory cannot be read, the agent goes on without it and says memory was unavailable when that matters. It never invents memory. With `GIRRU_STORE_P9B` on, recall answers "no reliable memory" instead of guessing.
 
