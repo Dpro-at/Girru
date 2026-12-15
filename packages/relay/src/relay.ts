@@ -20,6 +20,7 @@ import {
   ID_PATTERN, PAIRING_PATTERN, RELAY_NAME_PATTERN, b64url, deviceIdOf, fromB64url, p256PublicKey, relayHelloBytes,
 } from './encoding.js';
 import { CLOSE, WsConnection, completeUpgrade, refuseUpgrade } from './websocket.js';
+import { APNS_TOKEN, FCM_TOKEN, MAX_NOTICE_BYTES, PUSH_VIAS, type PushSender, type PushVia } from './push.js';
 
 export interface RelayOptions {
   /** Interface to bind. Default 127.0.0.1; put a TLS proxy in front for any public use. */
@@ -61,6 +62,8 @@ export interface RelayOptions {
    * Sent in every challenge and signed by the device. Default: `ws://<host>:<port>/v1` after listen.
    */
   relayUrl?: string;
+  /** Pushes one connection may ask for per minute. Default 30. */
+  pushesPerMinute?: number;
 }
 
 export interface RelayStats {
@@ -89,6 +92,8 @@ interface Peer {
   byteTokens: number;
   refilledAt: number;
   helloTimer: NodeJS.Timeout | null;
+  pushTokens: number;
+  pushRefilledAt: number;
 }
 
 interface Pairing {
@@ -116,6 +121,7 @@ const DEFAULTS = {
   maxQueuedBytes: 4 * 1024 * 1024,
   controlFramesPerSecond: 100,
   relayUrl: '',
+  pushesPerMinute: 30,
 } satisfies Required<RelayOptions>;
 
 /** Room for the JSON around `env` in one frame. */
@@ -126,7 +132,7 @@ const REF_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 /** Extra plain HTTP handlers (e.g. GIF-01 search). Each returns true when it answered. */
 export type RelayHttpHandler = (req: IncomingMessage, res: ServerResponse) => boolean;
 
-export function createRelay(options: RelayOptions = {}, http: RelayHttpHandler[] = []): Relay {
+export function createRelay(options: RelayOptions = {}, http: RelayHttpHandler[] = [], push: PushSender | null = null): Relay {
   const cfg: Required<RelayOptions> = { ...DEFAULTS, ...stripUndefined(options) };
   if (cfg.relayUrl && !RELAY_NAME_PATTERN.test(cfg.relayUrl)) throw new Error('relayUrl must look like wss://host/v1');
   let relayName = cfg.relayUrl;
@@ -163,6 +169,8 @@ export function createRelay(options: RelayOptions = {}, http: RelayHttpHandler[]
       byteTokens: cfg.burstBytes,
       refilledAt: Date.now(),
       helloTimer: null,
+      pushTokens: cfg.pushesPerMinute,
+      pushRefilledAt: Date.now(),
     };
     peer.ws = new WsConnection(socket, {
       maxMessageBytes: cfg.maxEnvelopeBytes + FRAME_OVERHEAD,
@@ -233,6 +241,7 @@ export function createRelay(options: RelayOptions = {}, http: RelayHttpHandler[]
       case 'send': return onSend(peer, frame);
       case 'allow': return onAllow(peer, frame);
       case 'pairing': return onPairing(peer, frame);
+      case 'push': return onPush(peer, frame);
       default: return refuse(peer, 'bad_frame');
     }
   }
@@ -305,6 +314,29 @@ export function createRelay(options: RelayOptions = {}, http: RelayHttpHandler[]
     if (!target || !target.ws.isOpen) return drop(peer, 'offline', ref);
     if (target.ws.queuedBytes > cfg.maxQueuedBytes) return drop(peer, 'busy', ref);
     send(target, via ? { t: 'msg', from, via, env } : { t: 'msg', from, env });
+  }
+
+  /**
+   * `{t:"push", via, token, env, ref?}`: hand one sealed notice to Apple or Google for a phone that is
+   * away. The relay checks only the shape; it never opens `env` and keeps nothing (PROTOCOL.md "Notifications").
+   * Answer: `{t:"pushed", result: ok|gone|failed|off, ref?}`.
+   */
+  function onPush(peer: Peer, frame: Record<string, unknown>): void {
+    const ref = typeof frame.ref === 'string' && REF_PATTERN.test(frame.ref) ? frame.ref : undefined;
+    if (frame.ref !== undefined && !ref) return refuse(peer, 'bad_frame');
+    const { via, token, env } = frame;
+    if (typeof via !== 'string' || !PUSH_VIAS.includes(via as PushVia) || typeof token !== 'string' || typeof env !== 'string') return refuse(peer, 'bad_frame', ref);
+    if (!(via === 'fcm' ? FCM_TOKEN : APNS_TOKEN).test(token)) return refuse(peer, 'bad_frame', ref);
+    if (!env.startsWith('g1.ntf.') || !ENV_PATTERN.test(env)) return refuse(peer, 'bad_frame', ref);
+    if (env.length > MAX_NOTICE_BYTES) return refuse(peer, 'too_large', ref);
+    const answer = (result: string) => { if (peer.ws.isOpen) send(peer, ref ? { t: 'pushed', result, ref } : { t: 'pushed', result }); };
+    if (!push) return answer('off');
+    const now = Date.now();
+    peer.pushTokens = Math.min(cfg.pushesPerMinute, peer.pushTokens + ((now - peer.pushRefilledAt) / 60_000) * cfg.pushesPerMinute);
+    peer.pushRefilledAt = now;
+    if (peer.pushTokens < 1) return refuse(peer, 'rate_limited', ref);
+    peer.pushTokens -= 1;
+    push(via as PushVia, token, env).then(answer, () => answer('failed'));
   }
 
   function drop(peer: Peer, reason: DropReason, ref?: string): void {

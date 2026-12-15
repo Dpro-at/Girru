@@ -801,6 +801,7 @@ TLS (`wss://`). Every frame is one JSON text message.
 | relay → device | `{t:"drop", reason, ref?}` | The envelope was not delivered: `offline` (receiver not connected, unknown, or not allowing the sender: these look the same so nobody can probe who is online) or `busy` (receiver too slow). |
 | device → relay | `{t:"allow", allow}` → `{t:"allowed", count}` | Replace the allow list (for example after a revoke). |
 | device → relay | `{t:"pairing", open}` → `{t:"paired", open, refused?}` | Replace the open pairing ids. |
+| device → relay | `{t:"push", via, token, env, ref?}` → `{t:"pushed", result, ref?}` | Hand one sealed notice (`env` starts with `g1.ntf.`, at most 3500 bytes) to Apple or Google for a phone that is away. `via`: `apns` (App Store and TestFlight builds), `apns-dev` (Xcode builds) or `fcm`. `result`: `ok`, `gone` (the token is dead; the computer forgets it), `failed` or `off` (this relay has no push keys). 30 pushes per minute per connection. |
 | relay → device | `{t:"error", code, ref?}` | `rate_limited`, `too_large` or `bad_frame`. |
 
 Rules the relay enforces:
@@ -870,8 +871,15 @@ shows it.
   computer's identity key. The phone (iOS Notification Service Extension, or
   the Android app) checks the signature and decrypts before showing anything.
   A notification without a valid signature is never shown with its content.
-- Until push delivery exists, the computer sends a notice as an envelope to
-  each paired phone that is connected at that moment (`{t:"send", to, env}`).
+- The computer always sends a notice as an envelope to each paired phone
+  that is connected (`{t:"send", to, env}`). When a phone sent nothing for
+  45 seconds (app closed or phone locked) and may use the relay
+  ("anywhere"), the computer also asks the relay to push the same sealed
+  notice (`{t:"push", via, token, env}`, see "Relay wire protocol"). A
+  Wi-Fi-only phone gets no pushes: they would pass our servers.
+- The phone keeps its token current with the signed command
+  `{type:"push.set", via, token}` (`token: null` = notifications off),
+  after every launch; the token is sealed at rest on the computer.
 - Apple and Google see only that a notification was sent to a token, and an
   encrypted blob. The APNs key and the Firebase key live only on the relay
   server, never in the apps or in this repository.

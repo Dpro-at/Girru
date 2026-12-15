@@ -115,6 +115,24 @@ export async function notifyKeyOf(id: string): Promise<Buffer | null> {
   return fromB64url(await getEncryptionService().decrypt(r.notify_key_enc, r.notify_key_iv, r.notify_key_tag, rowPlace('phone_devices', 'notify_key', id)));
 }
 
+/** PUSH-01: where a push for this phone goes. A token from pairing has no route yet: the phone's model decides. */
+export type PushRoute = { via: 'apns' | 'apns-dev' | 'fcm'; token: string };
+export async function pushOf(id: string): Promise<PushRoute | null> {
+  const r = await q.one<{ push_enc: string | null; push_iv: string | null; push_tag: string | null; model: string | null }>(
+    'SELECT push_enc, push_iv, push_tag, model FROM phone_devices WHERE id = ? AND revoked_at IS NULL', id);
+  if (!r?.push_enc || !r.push_iv || !r.push_tag) return null;
+  const text = await getEncryptionService().decrypt(r.push_enc, r.push_iv, r.push_tag, rowPlace('phone_devices', 'push', id));
+  const m = /^(apns|apns-dev|fcm) (.+)$/.exec(text);
+  if (m) return { via: m[1] as PushRoute['via'], token: m[2]! };
+  return { via: r.model === 'android' ? 'fcm' : 'apns', token: text };
+}
+/** PUSH-01: the phone's newest push token (null = notifications off or the token is dead). */
+export async function setPush(id: string, route: PushRoute | null): Promise<boolean> {
+  const sealed = route ? await seal(`${route.via} ${route.token}`, rowPlace('phone_devices', 'push', id)) : [null, null, null];
+  const r = await q.run('UPDATE phone_devices SET push_enc = ?, push_iv = ?, push_tag = ? WHERE id = ? AND revoked_at IS NULL', sealed[0], sealed[1], sealed[2], id);
+  return r.changes > 0;
+}
+
 /** The next notice counter for a phone (stored before the notice is sent, so it never repeats). */
 export async function nextNotifyCounter(id: string): Promise<number> {
   await q.run('UPDATE phone_devices SET notify_counter = notify_counter + 1 WHERE id = ? AND revoked_at IS NULL', id);

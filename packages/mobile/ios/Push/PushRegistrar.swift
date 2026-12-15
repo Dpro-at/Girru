@@ -2,7 +2,8 @@ import UIKit
 import UserNotifications
 
 /// APNs registration. The token goes to the computer inside the encrypted
-/// pairing request; the relay only sees it when the computer asks it to send.
+/// pairing request and again with `push.set` after each launch (PUSH-01);
+/// the relay only sees it when the computer asks it to send.
 @MainActor
 final class PushRegistrar: ObservableObject {
     @Published private(set) var token: String?

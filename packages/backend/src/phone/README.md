@@ -90,5 +90,7 @@ drops peers that miss a ping.
 
 ## Not done yet
 
-Push notifications (APNs / FCM through the relay), the direct internet path,
-file chunks, the pairing screens, and the second-factor flow on the phone.
+The direct internet path, file chunks, the pairing screens, and the
+second-factor flow on the phone. Push notifications (APNs / FCM through the
+relay, `push.set` from the phone) are in code; they work once the relay has
+its Apple and Firebase keys (relay/deploy/DEPLOY.md).

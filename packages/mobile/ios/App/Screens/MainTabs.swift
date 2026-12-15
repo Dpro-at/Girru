@@ -9,6 +9,7 @@ struct MainTabs: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var bridge: WebBridge
     @EnvironmentObject private var lock: AppLock
+    @EnvironmentObject private var push: PushRegistrar
     @StateObject private var data: PhoneData
     @State private var place: Place = .chat
     @State private var settingsOpen = false
@@ -96,6 +97,10 @@ struct MainTabs: View {
         // Locking forgets every terminal: the next use asks for the check again.
         .onChange(of: lock.state) { _, state in if state != .unlocked { data.terminal.forget() } }
         // The badge stays current while the app is open; nothing is read while it is locked.
+        // PUSH-01: once paired, ask for notifications (the system shows its question only once)
+        // and give the computer the token, so requests reach the lock screen.
+        .task { await push.refresh(ask: true) }
+        .onChange(of: push.token, initial: true) { _, token in Task { await data.tellPush(token) } }
         .task {
             while !Task.isCancelled {
                 await data.loadApprovals()

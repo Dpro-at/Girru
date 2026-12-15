@@ -63,7 +63,10 @@ const { createRelay } = await import(pathToFileURL(join(relayDir, 'src/relay.ts'
 const E = await import(pathToFileURL(join(relayDir, 'src/e2e.ts')).href);
 const { connect } = await import(pathToFileURL(join(relayDir, 'test/helpers.mjs')).href);
 
-const relay = createRelay({ port: 0 });
+// PUSH-01: a fake push service records what the relay would hand to Apple or Google.
+const pushes = [];
+let pushAnswer = 'ok';
+const relay = createRelay({ port: 0 }, [], async (via, token, env) => { pushes.push({ via, token, env }); return pushAnswer; });
 const { port } = await relay.listen();
 const relayUrl = `ws://127.0.0.1:${port}/v1`;
 const app = await buildServer({ logger: false });
@@ -321,6 +324,40 @@ test('NOTICE-KINDS-01: a new request reaches the phone as a signed notice with i
   assert.equal(n.content.level, 'final');
   assert.match(n.content.title, /^Delete · /);
   assert.doesNotMatch(JSON.stringify(n.content), /secret\/place/, 'parameters never ride in a notice');
+});
+
+test('PUSH-01: a phone that is away gets the notice through Apple; a dead token is forgotten', async () => {
+  const S = await import(join(backendDir, 'src/phone/store.ts'));
+  const token = 'cd'.repeat(32);
+  first.command({ type: 'push.set', ref: 'ps0', via: 'apns', token: 'nothex' });
+  assert.equal((await first.reply('ps0')).error, 'bad_format');
+  first.command({ type: 'push.set', ref: 'ps1', via: 'apns-dev', token });
+  assert.equal((await first.reply('ps1')).ok, true);
+  assert.deepEqual(await S.pushOf(first.identity.id), { via: 'apns-dev', token });
+  // Live phone: no push.
+  const tool = { name: 'send_email', description: 'x', input_schema: { type: 'object', properties: {} }, execute: async () => ({ content: [] }) };
+  const ask = async () => (await approvals.requestApproval(tool, { to: 'a@b.c' }, { userId: 'pe-owner', agentId: 'pe-main', sessionId: 's1' }, 'message')).details.approvalId;
+  pushes.length = 0;
+  await ask();
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(pushes.length, 0, 'a phone that just spoke gets the notice on the link only');
+  // Away phone: the same sealed notice through the relay's push service.
+  phoneLink().heardAt.set(first.identity.id, 0);
+  const id = await ask();
+  await until(() => pushes.length === 1, 'push handed to the relay');
+  assert.equal(pushes[0].via, 'apns-dev');
+  assert.equal(pushes[0].token, token);
+  const n = P.openNotice(pushes[0].env, first.qr.computerKey, first.identity.id, Buffer.from(first.welcomed.notifyKey, 'base64url'));
+  assert.equal(n.content.approvalId, id);
+  assert.match(n.content.title, /^Send · /);
+  // Apple says the token is dead: the computer forgets it.
+  pushAnswer = 'gone';
+  phoneLink().heardAt.set(first.identity.id, 0);
+  await ask();
+  await until(async () => (await S.pushOf(first.identity.id)) === null, 'dead token forgotten');
+  pushAnswer = 'ok';
+  // Drain the link notices these requests also sent.
+  while (await first.next((f) => f.t === 'msg' && f.env.startsWith('g1.ntf.'), 300).catch(() => null)) { /* drained */ }
 });
 
 const second = new Phone('Tablet');

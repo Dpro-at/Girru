@@ -121,6 +121,7 @@ export async function runCommand(ctx: CommandContext, body: Body): Promise<unkno
     case 'tasks.list': return tasksList(ctx, body);
     case 'schedules.list': return schedulesList(ctx, body);
     case 'team.list': return teamList(ctx, body);
+    case 'push.set': return pushSet(ctx, body);
     case 'computer.pending': return computerPending(ctx, body);
     case 'computer.decide': return computerDecide(ctx, body);
     case 'settings.read': return (await import('./settings.js')).settingsRead(ctx, body);
@@ -298,6 +299,18 @@ async function schedulesList(ctx: CommandContext, body: Body) {
   only(body, []);
   const { listSchedules } = await import('../services/runs.js');
   return { schedules: await listSchedules(null, ctx.ownerId) };
+}
+
+/** PUSH-01: the phone tells its computer where pushes reach it (or that they are off). The token is sealed at rest. */
+async function pushSet(ctx: CommandContext, body: Body) {
+  only(body, ['via', 'token']);
+  const via = body.via, token = body.token;
+  if (token === null) { await (await import('./store.js')).setPush(ctx.deviceId, null); return { type: 'push.set', on: false }; }
+  if (via !== 'apns' && via !== 'apns-dev' && via !== 'fcm') throw new CommandError('bad_format');
+  const ok = typeof token === 'string' && (via === 'fcm' ? /^[A-Za-z0-9:_-]{20,4096}$/ : /^[0-9a-f]{64,200}$/).test(token);
+  if (!ok) throw new CommandError('bad_format');
+  await (await import('./store.js')).setPush(ctx.deviceId, { via, token: token as string });
+  return { type: 'push.set', on: true };
 }
 
 async function teamList(ctx: CommandContext, body: Body) {

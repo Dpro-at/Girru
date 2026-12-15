@@ -51,9 +51,23 @@ Settings (environment variables):
 | `GIRRU_GIPHY_KEY` | (none) | Turns on the GIF search below. Never printed |
 | `GIRRU_GIF_PER_HOUR` | `60` | GIF searches per client address per hour |
 | `GIRRU_GIF_TOTAL_PER_HOUR` | `3000` | GIF searches per hour for the whole relay (protects the shared key) |
+| `GIRRU_APNS_KEY_B64` | (none) | Turns on iPhone pushes: the Apple `.p8` key as base64 (the relay reads no files). Never printed |
+| `GIRRU_APNS_KEY_ID`, `GIRRU_APNS_TEAM_ID` | (none) | The 10-character key id and team id from Apple |
+| `GIRRU_APNS_TOPIC` | `dev.girru.app` | The app's bundle id |
+| `GIRRU_FCM_SERVICE_ACCOUNT_B64` | (none) | Turns on Android pushes: the Firebase service account JSON as base64. Never printed |
 | `GIRRU_RELAY_TRUST_PROXY` | (off) | `1` = take the client address from the last `X-Forwarded-For` entry, the one your proxy adds; set it only behind your own proxy |
 
 `GET /health` answers `ok`. Devices connect with WebSocket at `/v1`.
+
+### Push notifications
+
+With the Apple and/or Firebase settings above, a computer can ask the relay to
+wake a phone that is away (`{t:"push"}` in [PROTOCOL.md](PROTOCOL.md)). The
+relay passes the phone's token and the sealed notice to Apple or Google and
+forgets both; Apple and Google see only a neutral line and an encrypted blob.
+Without the settings the relay answers `off` and phones get notices only while
+Girru is open. Self-hosters need their own Apple and Firebase keys for their own
+app build.
 
 ### GIF search
 

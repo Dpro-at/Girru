@@ -38,7 +38,7 @@ class GirruMessagingService : FirebaseMessagingService() {
     }
 
     override fun onNewToken(token: String) {
-        // TODO(MOB-PUSH-01): send the new token to the computer inside the E2E session.
+        // PUSH-01: the Approvals/Team screens send it to the computer (push.set) on their next refresh.
         // It never goes to our server on its own; the computer hands it to the relay per push.
         (application as GirruApplication).store.edit { it[PushSetup.K_TOKEN] = token }
     }

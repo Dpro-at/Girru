@@ -838,6 +838,10 @@ func checkPhoneScreens() throws {
     check(NoticeLevel.final.titleWord(category: "delete") == "Delete" && NoticeLevel.careful.titleWord(category: "message") == "Send" && NoticeLevel.ask.titleWord(category: nil) == nil, "lock-screen title words")
     check(NoticeLevel.allCases.sorted { $0.order < $1.order } == [.final, .careful, .ask], "red first, grey last")
     check(NoticeLevel.from(nil) == .careful && NoticeLevel.from("ask") == .ask, "level from text")
+    if let body = try? CommandBody.pushSet(via: "apns-dev", token: String(repeating: "ab", count: 32)),
+       let obj = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any] {
+        check(obj["type"] as? String == "push.set" && obj["via"] as? String == "apns-dev" && (obj["token"] as? String)?.count == 64, "push.set body")
+    } else { check(false, "push.set body") }
     var verified = VerifiedApprovals()
     verified.record(NoticeContent(kind: .approval, level: .final, title: "Delete · Ash", body: "b", approvalId: "del-1"))
     verified.record(NoticeContent(kind: .approval, level: .careful, title: "Send · Ash", body: "b", approvalId: "send-1"))

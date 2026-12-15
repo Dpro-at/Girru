@@ -49,7 +49,12 @@ class PhoneTabs(
     private val openTerminal: () -> Unit,
     /** PHONE-JOIN-01: the fingerprint / screen-lock check right before Allow signs (D3). */
     private val confirm: (reason: String, done: (Boolean) -> Unit) -> Unit = { _, done -> done(false) },
+    /** PUSH-01: the phone's current Firebase token (null = notifications off or no Firebase in this build). */
+    private val pushToken: () -> String? = { null },
 ) : LinearLayout(context) {
+    /** PUSH-01: the token this screen already gave the computer. */
+    private var toldPush: String? = null
+
     enum class Place(val label: String, val icon: Int) {
         CHAT("Chat", R.drawable.ic_place_chat), TASKS("Tasks", R.drawable.ic_place_tasks),
         APPROVALS("Approvals", R.drawable.ic_place_approvals), TEAM("Team", R.drawable.ic_place_team),
@@ -131,6 +136,7 @@ class PhoneTabs(
     // ---------- data ----------
 
     private fun refresh() {
+        tellPush()
         // NOTICE-KINDS-01: red first, then amber, then grey (sortedBy keeps the computer's order inside a kind).
         load(PhoneCommands.approvalList(), ApprovalCard::list) { approvals = it.sortedBy { a -> a.level.order } }
         loadComputers()
@@ -151,6 +157,12 @@ class PhoneTabs(
             }
             Place.CHAT -> Unit
         }
+    }
+
+    private fun tellPush() {
+        val token = pushToken()?.takeIf { it != toldPush } ?: return
+        val body = try { PhoneCommands.pushSet(token) } catch (e: IllegalArgumentException) { return }
+        client.call(client.signer(body), { reply -> if (reply is CommandReply.Ok) main.post { toldPush = token } })
     }
 
     private fun <T> load(body: String, parse: (Any?) -> T, apply: (T) -> Unit) {

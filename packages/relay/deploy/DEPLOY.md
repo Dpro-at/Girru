@@ -81,6 +81,19 @@ curl http://127.0.0.1:41540/health  # ok
 The relay listens only on `127.0.0.1`. Nothing reaches it except through the
 proxy in the next step.
 
+**Push notifications (optional).** To wake phones that are away, add the keys
+to `/etc/girru-relay/relay.env` (the file stays `root`-only, mode 600) and
+restart. The relay reads no files, so the keys go in as base64:
+
+```bash
+echo "GIRRU_APNS_KEY_B64=$(base64 -w0 AuthKey_XXXXXXXXXX.p8)" >> /etc/girru-relay/relay.env
+# also set GIRRU_APNS_KEY_ID, GIRRU_APNS_TEAM_ID (and GIRRU_APNS_TOPIC for your own app id)
+echo "GIRRU_FCM_SERVICE_ACCOUNT_B64=$(base64 -w0 firebase-service-account.json)" >> /etc/girru-relay/relay.env
+chmod 600 /etc/girru-relay/relay.env
+systemctl restart girru-relay        # "listening on 127.0.0.1:41540 (push on)"
+shred -u AuthKey_XXXXXXXXXX.p8 firebase-service-account.json
+```
+
 ## 4. Put TLS in front (Caddy)
 
 Already running Apache (for example under a hosting panel)? Keep it and add

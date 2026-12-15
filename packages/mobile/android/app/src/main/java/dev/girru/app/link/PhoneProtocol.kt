@@ -80,6 +80,12 @@ object PhoneCommands {
 
     fun teamList(): String = body("team.list")
 
+    /** PUSH-01: where Google reaches this phone, so notices arrive while Girru is closed. */
+    fun pushSet(token: String): String {
+        require(Regex("^[A-Za-z0-9:_-]{20,4096}$").matches(token)) { "bad push token" }
+        return body("push.set", "token" to token, "via" to "fcm")
+    }
+
     /** One file of the computer's chat page (PROTOCOL.md "The computer's pages on the phone"). */
     fun uiGet(path: String, part: Int, ref: String): String =
         Json.compact(sortedMapOf<String, Any?>("type" to "ui.get", "path" to path, "ref" to ref).apply { if (part > 0) put("part", part.toLong()) })

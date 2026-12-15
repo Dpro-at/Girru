@@ -63,6 +63,11 @@ public enum CommandBody {
 
     public static func teamList(ref: String? = nil) throws -> String { try make("team.list", ref: ref) }
 
+    /// PUSH-01: where pushes reach this phone. `via`: "apns" (App Store / TestFlight), "apns-dev" (Xcode builds) or "fcm".
+    public static func pushSet(via: String, token: String, ref: String? = nil) throws -> String {
+        try make("push.set", ["via": via, "token": token], ref: ref)
+    }
+
     /// Phone Settings (boards P33–P39). Sections: general, account, replies, permissions,
     /// approval-rules, computers, phones.
     public static let settingsSections: Set<String> = ["general", "account", "replies", "permissions", "approval-rules", "computers", "phones"]

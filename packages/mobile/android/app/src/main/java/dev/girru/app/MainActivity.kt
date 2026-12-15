@@ -449,9 +449,9 @@ class MainActivity : AppCompatActivity(), NativeBridge.Handler {
         webView = view
         // The page's own terminal requests ask for the same check.
         app.terminalCheck = { reason, done -> ask(LockPolicy.Prompt.CONFIRM, getString(R.string.confirm_title), reason, done) }
-        tabs = PhoneTabs(this, view, app.session, ::decideFromList, ::openTerminal) { reason, done ->
+        tabs = PhoneTabs(this, view, app.session, ::decideFromList, ::openTerminal, { reason, done ->
             ask(LockPolicy.Prompt.CONFIRM, getString(R.string.confirm_title), reason, done)
-        }.also {
+        }, pushToken = { app.store.get(PushSetup.K_TOKEN) }).also {
             webContainer.addView(it, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
         webHost = WebHost(view, origin, app.content, ::openExternal, ::onRendererGone)

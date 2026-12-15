@@ -84,6 +84,12 @@ export class RelayConnector {
     return this.raw({ t: 'send', to, env });
   }
 
+  /** PUSH-01: asks the relay to hand one sealed notice to Apple or Google; the answer comes back as a `pushed` frame. */
+  push(via: string, token: string, env: string, ref: string): boolean {
+    if (!this.ready) return false;
+    return this.raw({ t: 'push', via, token, env, ref });
+  }
+
   /** A bounded existing pairing mailbox; never a durable task queue. */
   sendPairing(pairingId:string,env:string):boolean {if(!this.ready||!/^p_[A-Za-z0-9_-]{43}$/.test(pairingId)||env.length>64000)return false;return this.raw({t:'send',pairing:pairingId,env});}
 

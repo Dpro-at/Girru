@@ -125,6 +125,20 @@ final class PhoneData: ObservableObject {
         if let t = await load(try CommandBody.teamList(), TeamMember.list) { team = t; AgentFaces.shared.update(t) }
     }
 
+    /// PUSH-01: the token this launch already gave the computer (sent again after every launch, once).
+    private var toldPush: String?
+
+    /// PUSH-01: tells the computer where Apple reaches this phone, so notices arrive while Girru is closed.
+    func tellPush(_ token: String?) async {
+        guard let token, token != toldPush else { return }
+        #if DEBUG
+        let via = "apns-dev"
+        #else
+        let via = "apns"
+        #endif
+        if let r = try? await model.send(try CommandBody.pushSet(via: via, token: token)), r.ok { toldPush = token }
+    }
+
     func loadAll() async {
         await loadTeam()
         await loadApprovals()

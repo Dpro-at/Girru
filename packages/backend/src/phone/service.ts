@@ -105,6 +105,33 @@ export class PhoneLink {
     this.stopApprovalNotices = addApprovalCreatedListener(a => this.noticeApproval(a));
   }
   private stopApprovalNotices: (() => void) | null = null;
+  /** PUSH-01: when each phone last sent an envelope; pushes go only to phones that are away. */
+  private heardAt = new Map<string, number>();
+  /** PUSH-01: open push refs → the phone they were for (to forget a dead token). Bounded. */
+  private pushRefs = new Map<string, string>();
+
+  /**
+   * PUSH-01: the same sealed notice through Apple or Google when the phone is away. Only phones that may use
+   * the relay ('anywhere'); a Wi-Fi-only phone stays off our servers. The relay sees the token and the sealed text.
+   */
+  private async pushIfAway(d: { id: string; path: string }, env: string, now: number): Promise<void> {
+    if (d.path !== 'anywhere' || !this.relay || now - (this.heardAt.get(d.id) ?? 0) < AWAY_AFTER_MS) return;
+    const route = await S.pushOf(d.id).catch(() => null);
+    if (!route) return;
+    const ref = randomBytes(9).toString('base64url');
+    if (this.pushRefs.size >= 256) this.pushRefs.delete(this.pushRefs.keys().next().value as string);
+    this.pushRefs.set(ref, d.id);
+    if (!this.relay.push(route.via, route.token, env, ref)) this.pushRefs.delete(ref);
+  }
+
+  private onPushed(f: Record<string, unknown>): void {
+    const ref = typeof f.ref === 'string' ? f.ref : '';
+    const id = this.pushRefs.get(ref);
+    if (!id) return;
+    this.pushRefs.delete(ref);
+    // Apple or Google said the token is dead: forget it until the phone sends a new one.
+    if (f.result === 'gone') void S.setPush(id, null).catch(() => undefined);
+  }
 
   /** A signed approval notice: "Delete · Ash" / "Send · Ash", the plain request, its kind and id (no parameters). */
   async noticeApproval(a: { id: string; toolName: string; category: string | null; agentId: string | null; userId: string | null }, now = Date.now()): Promise<void> {
@@ -464,6 +491,7 @@ export class PhoneLink {
   // ---------- inbound ----------
 
   private onRelayFrame(f: Record<string, unknown>): void {
+    if (f.t === 'pushed') { this.onPushed(f); return; }
     if (f.t !== 'msg' || typeof f.from !== 'string' || typeof f.env !== 'string') return;
     // The relay is not trusted with sizes either: what no device may send is dropped unread.
     if (f.env.length > MAX_ENVELOPE || !ENV_RE.test(f.env)) return;
@@ -479,6 +507,7 @@ export class PhoneLink {
     if (transport === 'relay' && device.path !== 'anywhere') return;
     const now = Date.now();
     if (S.isExpired(device, now)) { this.dropDevice(from); return; }
+    this.heardAt.set(from, now);
     if (env.startsWith('g1.hs1.') || env.startsWith('g2.hs1.')) {
       // QSL-01 Q7: a phone that can do ML-KEM-768 (iOS 26+) opens g2; older phones stay on g1.
       const g2 = env.startsWith('g2.');
@@ -617,10 +646,14 @@ export class PhoneLink {
         const ctr = await S.nextNotifyCounter(d.id);
         const env = sealNotice(identity, d.id, key, ctr, content, now);
         if (!(this.lan?.isConnected(d.id) && this.deliver(d.id, env, 'lan'))) this.deliver(d.id, env, 'relay');
+        await this.pushIfAway(d, env, now);
       } catch { /* one phone failing never stops the others */ }
     }
   }
 }
+
+/** PUSH-01: a phone that sent nothing for this long is treated as away (app closed or phone locked). */
+export const AWAY_AFTER_MS = 45_000;
 
 /** NOTICE-KINDS-01: the first word of a notice title says what will happen (phone board P53). */
 export function noticeWord(level: 'ask' | 'careful' | 'final', category: string | null): string | null {
