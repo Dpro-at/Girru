@@ -10,7 +10,13 @@ Girru's current application is the Electron desktop shell in `packages/desktop`,
 2. **Choose the repository and folder** with the table below. Most new capabilities belong in Girru Store, not in the core.
 3. **Create a branch** named `<area>/<task>` in lowercase with hyphens, for example `memory/add-button`, `store/trading-icon`, or `docs/contributing-guide`. The area is the part of the product you change. Do not put tool, assistant, or personal names in branch names.
 4. **Make one focused change**, with its tests and documentation, and run the [checks](#validate-your-change) for the area you touched.
-5. **Open a pull request** against `main` that links the issue or board item. Let the required checks pass and answer review. A maintainer merges it.
+5. **Open a pull request** against `develop` that links the issue or board item. Let the required checks pass and answer review. A maintainer merges it.
+
+### Branches
+
+- **`develop`** is the default branch. It holds the newest work: maintainers push to it, and every pull request goes to it. Fork and branch from `develop` so you start from the current code.
+- **`main`** holds released code only. Once a week a maintainer merges `develop` into `main` and publishes a release. Pull requests against `main` are retargeted to `develop`.
+- Your own branches live in your fork; only maintainers can push to `develop` and `main`.
 
 Write commit messages as one short sentence in the imperative that says what changes, for example `Hide the Phone step in Set up Girru for now`. Commit messages, pull requests, code comments and committed documentation carry no tool or assistant attribution lines.
 
@@ -218,7 +224,7 @@ For documentation-only changes, check links, paths, command names, examples, and
 
 ## Pull requests
 
-1. Make one focused change on an `<area>/<task>` branch in the appropriate repository.
+1. Make one focused change on an `<area>/<task>` branch in the appropriate repository, based on `develop` in this repository (the Store repository uses `main`).
 2. Add relevant tests and update affected documentation in the same change.
 3. Use short imperative commit messages that describe the change (see [How we work](#how-we-work)).
 4. Link the issue or task board item. Explain the problem, resulting behaviour, how it was checked, and any remaining limitations. Link related issues and include screenshots for visible UI changes, using synthetic data.

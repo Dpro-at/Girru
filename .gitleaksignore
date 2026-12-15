@@ -146,3 +146,5 @@ a6cf95d18efc5d4949e08b5ea2149221e51a81d5:packages/backend/test/qsl-vault.test.mj
 a6cf95d18efc5d4949e08b5ea2149221e51a81d5:packages/backend/test/qsl-vault.test.mjs:generic-api-key:219
 # Phone link g2 reference vectors: a public P-256 key (SPKI) shared with the backend tests, not a secret.
 d778f01893b9630407ee66df1b7556d1e9b12390:packages/mobile/ios/Tests/CoreChecks/ReferenceVectorsG2.swift:generic-api-key:7
+# Translation key name "notYourGirruPassword" (a label, no secret value).
+0f13b65d570738e06f648d7df9bbb0720f937a59:locales/en/server-backups.json:generic-api-key:12

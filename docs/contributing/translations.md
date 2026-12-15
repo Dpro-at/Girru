@@ -42,7 +42,7 @@ Not translated: text written for the agents (prompts, MCP tool descriptions, ski
 2. Create `locales/<code>/` if it does not exist: copy `locales/en/meta.json` and set `name`, `nativeName`, `dir` and `"status": "draft"`. Codes look like `ar`, `de`, `pt-BR`, `zh-Hans`.
 3. Copy a file from `locales/en/` and translate the values only.
 4. Check it: `npm run i18n:check -- --lang <code> --file <file> --min 100`. It says ACCEPTED when the file is complete and correct, and otherwise lists the missing keys, broken placeholders and values left the same as English.
-5. Open one pull request per file (or a few small files).
+5. Open one pull request per file (or a few small files) against `develop`. Merged translations reach the app with the next weekly release.
 
 ### Translate with Girru's own agent team
 

@@ -621,7 +621,7 @@ Integrated electronics and general robotics support are roadmap work, not capabi
 
 ## 🚧 Project status
 
-Girru is actively developed. Source branches and local previews can contain capabilities not yet included in published installers.
+Girru is actively developed. The `develop` branch holds the newest work and can contain capabilities not yet included in published installers; `main` and [Releases](https://github.com/Dpro-at/Girru/releases) hold the released version, updated once a week.
 
 | Area | Current position |
 |---|---|

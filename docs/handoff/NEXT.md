@@ -6,7 +6,7 @@ P-256 (Secure Enclave / Android Keystore). Once a phone has had a g2 session,
 the computer refuses g1 from it. Phones without ML-KEM stay on g1.
 Read [packages/relay/PROTOCOL.md](../../packages/relay/PROTOCOL.md) › "Suite g2" first.
 
-- **Code:** branch `week/2026-12-12` at or after the commit that added this section.
+- **Code:** branch `develop` at or after the commit that added this section.
 - **Data:** throwaway profiles only, bound to `127.0.0.1`. No real phone pairing data.
 - **Do not** add any package or library (Android included), and do not push,
   merge, tag or release from this computer. Build, test, report.
