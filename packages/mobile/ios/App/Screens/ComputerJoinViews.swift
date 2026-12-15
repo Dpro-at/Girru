@@ -158,7 +158,7 @@ struct ComputerJoinSheet: View {
             switch r {
             case .allowed: return ("checkmark", Theme.done)
             case .removed, .numberWrong: return ("shield.lefthalf.filled", .red)
-            case .computerOff: return ("exclamationmark.triangle", Theme.waiting)
+            case .computerOff, .freshSignIn: return ("exclamationmark.triangle", Theme.waiting)
             default: return ("clock", Theme.secondaryText)
             }
         }()
@@ -170,7 +170,7 @@ struct ComputerJoinSheet: View {
             if case .removed = r, let url = URL(string: "https://myaccount.google.com/signinoptions/password") {
                 Link("Change Google password", destination: url).buttonStyle(PrimaryButtonStyle())
                 Button("Done", action: close).font(.system(size: 15)).foregroundStyle(Theme.accent)
-            } else if case .computerOff = r {
+            } else if r == .computerOff || r == .freshSignIn {
                 HStack(spacing: 10) {
                     Button("Later", action: close)
                         .font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text)

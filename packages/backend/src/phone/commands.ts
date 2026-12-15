@@ -315,7 +315,7 @@ const DEVICE_ID = /^[a-f0-9-]{36}$/;
 const joinKey = (id: string) => `join:${id}`;
 /** Account errors the phone understands; anything else is internal_error. */
 const JOIN_CODES: Record<string, string> = {
-  account_join_not_waiting: 'not_pending', account_key_comparison_changed: 'changed', account_sign_in_required: 'computer_signed_out',
+  account_join_not_waiting: 'not_pending', account_fresh_google_required: 'fresh_sign_in', account_key_comparison_changed: 'changed', account_sign_in_required: 'computer_signed_out',
   account_local_owner_required: 'not_owner', account_join_number_wrong: 'number_wrong', account_join_paused: 'paused', account_input_invalid: 'bad_format',
 };
 

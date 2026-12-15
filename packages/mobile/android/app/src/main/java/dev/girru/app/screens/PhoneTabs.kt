@@ -267,7 +267,7 @@ class PhoneTabs(
         val tint = when (result) {
             is ComputerJoinResult.Allowed -> p.done
             is ComputerJoinResult.Removed -> 0xFFD7263D.toInt()
-            ComputerJoinResult.ComputerOff -> p.waiting
+            ComputerJoinResult.ComputerOff, ComputerJoinResult.FreshSignIn -> p.waiting
             else -> p.secondary
         }
         val body = column(pad = 20, bg = p.background) {
@@ -278,7 +278,7 @@ class PhoneTabs(
                 is ComputerJoinResult.Removed -> addView(button("Change Google password", filled = true) {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://myaccount.google.com/signinoptions/password")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }, LayoutParams(MATCH_PARENT, dp(48)))
-                ComputerJoinResult.ComputerOff, ComputerJoinResult.Cancelled -> addView(button("Try again", filled = true) { showComputer(r) }, LayoutParams(MATCH_PARENT, dp(48)))
+                ComputerJoinResult.ComputerOff, ComputerJoinResult.FreshSignIn, ComputerJoinResult.Cancelled -> addView(button("Try again", filled = true) { showComputer(r) }, LayoutParams(MATCH_PARENT, dp(48)))
                 else -> Unit
             }
             addView(button("Done", filled = false) { sheet?.dismiss() }, LayoutParams(MATCH_PARENT, dp(48)).apply { topMargin = dp(8) })

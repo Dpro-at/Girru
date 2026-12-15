@@ -88,6 +88,7 @@ sealed class ComputerJoinResult(val headline: String, val detail: String) {
     class NumberWrong(label: String) : ComputerJoinResult("“$label” was stopped", "The number did not match, so it was removed and gets nothing. If it was you, start again on that computer.")
     object Paused : ComputerJoinResult("Allowing is paused", "Several computers were stopped just now, so allowing is paused for a while. If someone else has your Google sign-in, change your password.")
     object SecondCheck : ComputerJoinResult("Allow it on your computer", "Your account asks for a second check. Allow the new computer on one of your computers; Not me still works here.")
+    object FreshSignIn : ComputerJoinResult("Sign in again on your computer", "To remove a computer that is already in, your account asks for a new Google sign-in. Sign in with Google on your computer, then tap Not me again within 5 minutes.")
     object Cancelled : ComputerJoinResult("Not allowed", "The fingerprint check was cancelled, so nothing was sent.")
     class Failed(detail: String) : ComputerJoinResult("Could not send", detail)
 
@@ -102,6 +103,7 @@ sealed class ComputerJoinResult(val headline: String, val detail: String) {
                 "verification_required" -> SecondCheck
                 "number_wrong" -> NumberWrong(request.label)
                 "paused" -> Paused
+                "fresh_sign_in" -> FreshSignIn
                 else -> Failed("Something went wrong on your computer. Try again.")
             }
         }

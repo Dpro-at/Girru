@@ -136,6 +136,8 @@ public enum ComputerJoinResult: Equatable, Sendable {
     case paused
     /// The owner has a second sign-in check: allow it on one of the computers.
     case secondCheck
+    /// Removing a computer that already joined needs a Google sign-in from the last few minutes.
+    case freshSignIn
     /// Face ID was cancelled: nothing was sent.
     case cancelled
     case failed(String)
@@ -149,6 +151,7 @@ public enum ComputerJoinResult: Equatable, Sendable {
         case "verification_required": return .secondCheck
         case "paused": return .paused
         case "number_wrong": return .numberWrong(label: r.label)
+        case "fresh_sign_in": return .freshSignIn
         default: return .failed(CommandFailure.message(for: error ?? "internal_error"))
         }
     }
@@ -163,6 +166,7 @@ public enum ComputerJoinResult: Equatable, Sendable {
         case .secondCheck: return "Allow it on your computer"
         case .paused: return "Allowing is paused"
         case .numberWrong(let l): return "“\(l)” was stopped"
+        case .freshSignIn: return "Sign in again on your computer"
         case .cancelled: return "Not allowed"
         case .failed: return "Could not send"
         }
@@ -178,6 +182,7 @@ public enum ComputerJoinResult: Equatable, Sendable {
         case .numberWrong: return "The number did not match, so it was removed and gets nothing. If it was you, start again on that computer."
         case .paused: return "Several computers were stopped just now, so allowing is paused for a while. If someone else has your Google sign-in, change your password."
         case .secondCheck: return "Your account asks for a second check. Allow the new computer on one of your computers; Not me still works here."
+        case .freshSignIn: return "To remove a computer that is already in, your account asks for a new Google sign-in. Sign in with Google on your computer, then tap Not me again within 5 minutes."
         case .cancelled: return "Face ID was cancelled, so nothing was sent."
         case .failed(let m): return m
         }

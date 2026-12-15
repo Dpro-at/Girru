@@ -876,6 +876,7 @@ func checkComputerJoin() throws {
     check(try CommandBody.computerDecide(list[0], number: nil) == #"{"allow":false,"id":"3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b","publicKey":"key-1","type":"computer.decide"}"#, "Not me carries no number")
     fails(ProtocolError.badFormat, "only one of the three numbers") { _ = try CommandBody.computerDecide(list[0], number: 50) }
     check(ComputerJoinResult.from(ok: false, error: "number_wrong", request: list[0], allow: true) == .numberWrong(label: "MacBook Air"), "wrong number: stopped")
+    check(ComputerJoinResult.from(ok: false, error: "fresh_sign_in", request: list[0], allow: false) == .freshSignIn, "removing needs a new Google sign-in: say so, not a vague failure")
     check(ComputerJoinResult.from(ok: false, error: "paused", request: list[0], allow: true) == .paused, "paused after several stopped")
     check(ComputerJoinResult.from(ok: true, error: nil, request: list[0], allow: true) == .allowed(label: "MacBook Air"), "allowed")
     check(ComputerJoinResult.from(ok: true, error: nil, request: list[0], allow: false) == .removed(label: "MacBook Air"), "not me = removed")
