@@ -26,13 +26,13 @@
 
 Girru is an open-source workspace that brings your AI agents, projects, tools, and connected computers into one place. Organise your work, collaborate with others, and give your agents the context and responsibilities they need to help.
 
-**An open alternative to single AI assistants like Dot, Muse or Grok** — but Girru runs on the accounts you already have (Claude, ChatGPT, Grok, Gemini or local models), and you use them all from one place, as one team.
+**An open-source, local-first Agent Operating System** — Girru works with the AI you already use (Claude, ChatGPT, Gemini or local models), and your agents work together as one team.
 
 - **Not one assistant — a team.** Each agent has its own role, personality, voice and memory, like employees in a company.
 - **Uses the AI you already pay for.** Sign in with your existing subscription or run local models.
-- **A desktop app you own.** Your data, memory and backups stay on your computers; your linked computers work as one workspace.
+- **A desktop app you own.** Your data, memory and backups stay on your computers.
 - **Start with a [Setup](#-ready-to-install-ai-teams).** Install a team for a clinic, marketing agency or support desk, then adapt it to your business.
-- **Build your own apps — like having your own forward-deployed engineer.** Make a custom CRM, shop or invoicing system shaped around your business, run it locally, or share it in the Store.
+- **Build what each business needs.** Connect existing systems through MCP or build your own Store app, then reuse it for the next client.
 
 **🧩 [Girru Store](https://github.com/Dpro-at/girru-store)** — Discover and contribute Setups, apps, extensions, MCP servers, skills and specialties for your workspace. Build and share new Store items in the [Store repository](https://github.com/Dpro-at/girru-store).
 
@@ -109,6 +109,18 @@ A **Setup** gives you a team with assigned roles, skills, apps and recurring tas
 
 Change roles in **Agents** and schedules in **Board**. When you remove a Setup, Girru keeps agents and tasks you edited and apps another Setup still uses.
 
+<div align="center">
+
+### 💵 Girru became my cash machine
+
+I run all my clients and every project that comes into my company with Girru.<br>
+I also install it for companies that want to run their business with AI, tailored exactly to how they work.
+
+**It can be your cash machine too.** Pick a use case, install its Setup, tailor it to the company and start working.<br>
+No agents to design from scratch. No security, chat or phone system to build. Girru already has them. [See how →](#-build-a-business-with-girru)
+
+</div>
+
 ## 🎯 Real-World Use Cases
 
 A **use case** is the job you want done. A **Setup** is the team and tools you start with.
@@ -139,17 +151,15 @@ The expected answer is **09:30–10:00**. This example uses the times you provid
 **What the clinic controls.** The template asks Noor to leave reminders as drafts and directs medical questions to staff. Keep automatic replies off for human review. Check where each service sends data before connecting patient records.
 
 <details>
-<summary><strong>📞 Proposed workflow · Rescheduling by phone</strong></summary>
+<summary><strong>📞 On the roadmap · Rescheduling by phone</strong></summary>
 
-**This workflow is not available today.** It depends on Call Center (preview), CRM (in development) and a built-in integration that can change bookings (proposed).
+**We are building this workflow.** It is not available yet: it needs Call Center (preview), CRM (planned) and a booking integration (on the roadmap).
 
 A patient calls to move an appointment. Once staff verify the caller’s identity, the agent would check available times and suggest a new slot. Reception would approve the change before Agent Connect sends the confirmation.
 
 </details>
 
 ## 💵 Build a Business with Girru
-
-**We’ve already sold custom systems built with Girru.**
 
 Girru is open source. **Your expertise is what clients pay for.** You bring their agents, apps and day-to-day work together in one system.
 
@@ -183,7 +193,7 @@ Choose a model for each agent. You can combine supported connections in one work
 
 | Connection | How it works |
 |---|---|
-| 🔑 **Subscriptions** | Sign in through supported versions of Claude Code, Codex or Google Antigravity. Eligible plans work without a separate API key for that connection. |
+| 🔑 **Subscriptions** | Sign in through supported versions of Claude Code, Codex or Google Antigravity. Eligible plans work without a separate API key. Subscription replies currently work on macOS and Linux; Windows support is planned. |
 | 🏠 **Local models** | Use Ollama, LM Studio or a compatible local server on your hardware. Supported local workflows can run without a paid AI subscription. |
 | ☁️ **Provider APIs** | Add your own keys for direct model access or integrations that require them. Providers may bill separately for usage, speech or calls. |
 
@@ -205,7 +215,7 @@ Work privately, bring specialists into a shared conversation or connect another 
 |---|---|
 | 🪪 **Identity and access** | Each user has a unique ID. Choose what other people and agents can access through roles and permissions. |
 | 🤖 **Agents and departments** | Give each agent a role, personality, specialty, model and tools. Use Girru Bot to talk to one agent directly. |
-| 👥 **Groups and communities** | Organise projects in public or private groups. Keep agents private or make selected agents available to others where sharing is enabled. |
+| 👥 **Sharing and invitations** | Agent packages can be exported and imported. Team invitations and public chat rooms are planned. |
 | 💻 **Connected computers** | Pair your computers and access an existing Girru workspace from another machine. |
 | 📦 **Setups and skills** | Add a ready team and adjust each agent’s instructions and skills. |
 | 📋 **Board and schedules** | Assign work, schedule recurring tasks and inspect previous runs. |
@@ -222,42 +232,42 @@ Browse the [app gallery](https://girru.dev/apps/) or [build a Store contribution
 |---|---|---|
 | 💬 Communication | **Agent Connect** for messaging and replies. | Available |
 | 💻 Development | **Code**, **Terminal** and **Browser** for editing, running and testing projects. | Available |
-| 📣 Marketing | **Marketing** for SEO reports and social post drafts. | Available |
+| 📣 Marketing | **Marketing** for SEO reports and social post drafts. Publishing and scheduling are not built yet. | Available · partly built |
 | 🛡️ Operations | **Security** for monitoring servers and sites you own. | Available |
 | 📞 Communication | **Call Center** for calls through your provider. Currently unlisted. | Preview |
-| 🎮 🎬 Creative | **GenVR** for creating games and shooting films in 3D worlds. | In testing |
-| 🧾 Business | **Invoicing** for preparing invoices and tracking payments. | In development |
-| 👥 Business | **CRM** with custom fields and relationships for each business. | In development |
+| 🎮 🎬 Creative | **GenVR** for building 3D spaces and game levels with your agents. Filmmaking tools are planned. | In testing |
+| 🧾 Business | **Invoicing** for preparing invoices and tracking payments. | Planned |
+| 👥 Business | **CRM** with custom fields and relationships for each business. | Planned |
 | 🛒 Commerce | **E-Commerce** for running a storefront and managing orders. | Planned |
 | 🗓️ Scheduling | **Calendar** for connecting Google and iCal calendars. | Planned |
 
 <details>
 <summary><strong>📋 Explore eight more app ideas</strong></summary>
 
-The planned Calendar app would connect schedules. Booking and rescheduling are separate proposals.
+The planned Calendar app would connect schedules. Booking and rescheduling are next on the roadmap.
 
 | App | Intended use | Status |
 |---|---|---|
-| 📅 **Calendar & Booking** | Extend the planned calendar app with availability, booking and rescheduling. | Proposed |
-| 🏷️ **Products & Services** | Share a catalogue and pricing across apps. | Proposed |
-| 💳 **Payments** | Connect regional payment providers. | Proposed |
-| 📊 **Analytics** | Review bookings, sales and team performance. | Proposed |
-| 📄 **Documents** | Prepare quotes, contracts and reusable forms. | Proposed |
-| 📦 **Inventory** | Track stock, suppliers and replenishment. | Proposed |
-| 🧑‍💼 **HR** | Organise staff schedules and leave. | Proposed |
-| 🎫 **Helpdesk** | Assign support tickets and follow them through to resolution. | Proposed |
+| 📅 **Calendar & Booking** | Extend the planned calendar app with availability, booking and rescheduling. | On the roadmap |
+| 🏷️ **Products & Services** | Share a catalogue and pricing across apps. | On the roadmap |
+| 💳 **Payments** | Connect regional payment providers. | On the roadmap |
+| 📊 **Analytics** | Review bookings, sales and team performance. | On the roadmap |
+| 📄 **Documents** | Prepare quotes, contracts and reusable forms. | On the roadmap |
+| 📦 **Inventory** | Track stock, suppliers and replenishment. | On the roadmap |
+| 🧑‍💼 **HR** | Organise staff schedules and leave. | On the roadmap |
+| 🎫 **Helpdesk** | Assign support tickets and follow them through to resolution. | On the roadmap |
 
 </details>
 
 ## 📡 Messaging and Phone Calls
 
-[Agent Connect](https://github.com/Dpro-at/agent-connect) lists **33 messaging integrations**. Telegram and Discord have built-in transports. Other providers may need an additional local runtime, and live testing varies by channel.
+[Agent Connect](https://github.com/Dpro-at/agent-connect) bundles **33 messaging and webhook integrations**. Telegram and Discord have built-in transports; other providers need an optional local Python runtime. Most channels have not yet been tested with live accounts.
 
 - 💬 **Messaging.** Connect WhatsApp, Telegram, Discord, Slack, Microsoft Teams, email, SMS and other supported channels. Configure accounts and allowed senders separately.
 - 🎙️ **Voice notes.** Agent Connect supports spoken messages on Telegram and WhatsApp with compatible speech services.
 - 📞 **Phone calls.** The separate [Call Center app](https://github.com/Dpro-at/girru-store/tree/main/apps/call-center) supports inbound and outbound calling in preview. It is currently hidden from the public catalogue and requires your own provider account.
 
-A unified inbox is a proposed extension to Agent Connect. The current integration handles messages and replies per channel.
+A unified inbox for Agent Connect is on the roadmap. The current integration handles messages and replies per channel.
 
 ## 🔐 Security, Privacy and Vault
 
@@ -274,7 +284,7 @@ For sensitive work, review the deployment, provider agreements and applicable re
 **In testing.** [GenVR](https://girru.dev/apps/genvr/) brings game creation and filmmaking into the same 3D world. The following tools are being tested and may change before release.
 
 - 🕹️ **Games.** Design levels, set rules and test how characters respond to players.
-- 🎬 **Films.** Stage a scene, direct characters and shoot it from different camera angles.
+- 🎬 **Films (planned).** Stage a scene, direct characters and shoot it from different camera angles.
 - 🎭 **Avatars and voices.** Give agents distinct characters and select voices through supported speech engines.
 
 <p align="center">
@@ -288,10 +298,9 @@ For sensitive work, review the deployment, provider agreements and applicable re
 |---|---|
 | **Available** | Setups, project memory, Girru Bot and Vault. Store apps include Agent Connect, Browser, Code, Terminal, Marketing and Security. |
 | **Preview** | Call Center with a configured provider. |
-| **In testing** | Game creation and filmmaking in GenVR. |
-| **In development** | Customisable CRM and invoicing. |
-| **Planned** | E-commerce is next for business apps. Calendar support is planned for Google and iCal. |
-| **Proposed** | Booking workflows, a unified inbox and tools for managing multiple client installations. |
+| **In testing** | Game creation in GenVR. Filmmaking tools are planned. |
+| **Planned** | Customisable CRM and invoicing come first for business apps, then e-commerce. Calendar support is planned for Google and iCal. |
+| **On the roadmap** | Booking workflows, a unified inbox and tools for managing multiple client installations. |
 
 <details>
 <summary><strong>🔭 Longer-term work · Creative tools, robotics and electronics</strong></summary>
