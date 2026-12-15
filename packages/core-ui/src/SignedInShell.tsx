@@ -371,6 +371,17 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
     browser:{available:owner&&browser.available,current:page==='browser',run:go('browser'),parent:'store'},terminal:entry('terminal',owner,openTerminal,undefined,'store'),code:entry('code',owner&&(nativeEditor||codeMissing),nativeEditor?openCode:openCodeInStore,undefined,'store'),skills:entry('skills',owner,go('skills'),undefined,'library'),personalities:entry('personalities',owner,go('personalities'),undefined,'library'),specialties:entry('specialties',owner,go('specialties'),undefined,'library')};
 
   const sidebarShown = rail && (page === 'chat' || ownSidebar);
+  // CHAT-MODES-01 / phone board P52: the same switch on the computer and the phone; on the phone it also opens the chat list,
+  // and it repeats at the top of the chat list so it stays in reach while the list is open.
+  const modeSwitch = (className: string) => <div className={className} role="radiogroup" aria-label={tr('shell.chatMeetingOrCode')}>
+        {/* Mohamed 2026-12-13: Bot first, then Code, then Chat. */}
+        {/* BOT-CHAT-01: the owner's one to one chats, listed by agent (owner only, like Meetings). */}
+        {owner && <button type="button" role="radio" aria-checked={page === 'chat' && places.place === 'bots'} aria-label={tr('shell.bot')} title={tr('shell.botTalkWithOneAgent')} onClick={() => { chatPlace.set('bots'); setPage('chat'); if (phone) setRail(true); }}><UiIcon name="bot" size={14}/></button>}
+        {/* Code is the chats inside projects; the Code editor keeps its own place (footer, Open in Code). */}
+        <button type="button" role="radio" aria-checked={page === 'chat' && places.place === 'projects'} aria-label={tr('shell.code')} title={tr('shell.codeProjectsAndTheirChats')} onClick={() => { chatPlace.set('projects'); setPage('chat'); if (phone) setRail(true); }}><UiIcon name="code" size={14}/></button>
+        <button type="button" role="radio" aria-checked={page === 'chat' && (places.place === 'recents' || places.place === 'scheduled')} aria-label={tr('shell.chat')} title={tr('shell.chat')} onClick={() => { if (places.place === 'meetings' || places.place === 'projects' || places.place === 'bots') chatPlace.set('recents'); setPage('chat'); if (phone) setRail(true); }}><UiIcon name="message" size={14}/></button>
+        {/* Mohamed 2026-12-13: Meeting left this switch; the Meeting button (top right) and the Meetings section in the chat list open it. */}
+      </div>;
   // WIN-01: on Windows the menu row is gone; the ☰ button at the left of the bar opens the same menu.
   const appMenu = typeof document !== 'undefined' && document.documentElement.dataset.desktop === 'win' ? (window as unknown as { dproApp?: { openAppMenu?: (x: number, y: number) => Promise<unknown> } }).dproApp?.openAppMenu : undefined;
   return <LanguageScope><AgentFacesProvider client={owner?client:null} agents={chatState?.agents??NO_FACES}><ComputerDevicesProvider key={user.id} client={client} enabled={owner && mode==='live'}><div className="shell app-shell" data-theme={theme} data-rail={sidebarShown ? 'open' : 'closed'} data-section={page} data-browser-chat={page==='browser'&&browserChat||undefined} data-world-chat={sideWorld||undefined} data-phone={phone || undefined} lang={i18n.lang} dir={i18n.dir}>
@@ -382,15 +393,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
         {/* CHAT-MODES-01: Back and Forward through the opened chats are keyboard only (⌘[ and ⌘]). */}
       </div>
       {/* CHAT-MODES-01: one switch for the ways of working: Chat, Bot (owner) and Code. */}
-      {!phone && chat && <div className="titlebar-modes" role="radiogroup" aria-label={tr('shell.chatMeetingOrCode')}>
-        {/* Mohamed 2026-12-13: Bot first, then Code, then Chat. */}
-        {/* BOT-CHAT-01: the owner's one to one chats, listed by agent (owner only, like Meetings). */}
-        {owner && <button type="button" role="radio" aria-checked={page === 'chat' && places.place === 'bots'} aria-label={tr('shell.bot')} title={tr('shell.botTalkWithOneAgent')} onClick={() => { chatPlace.set('bots'); setPage('chat'); }}><UiIcon name="bot" size={14}/></button>}
-        {/* Code is the chats inside projects; the Code editor keeps its own place (footer, Open in Code). */}
-        <button type="button" role="radio" aria-checked={page === 'chat' && places.place === 'projects'} aria-label={tr('shell.code')} title={tr('shell.codeProjectsAndTheirChats')} onClick={() => { chatPlace.set('projects'); setPage('chat'); }}><UiIcon name="code" size={14}/></button>
-        <button type="button" role="radio" aria-checked={page === 'chat' && (places.place === 'recents' || places.place === 'scheduled')} aria-label={tr('shell.chat')} title={tr('shell.chat')} onClick={() => { if (places.place === 'meetings' || places.place === 'projects' || places.place === 'bots') chatPlace.set('recents'); setPage('chat'); }}><UiIcon name="message" size={14}/></button>
-        {/* Mohamed 2026-12-13: Meeting left this switch; the Meeting button (top right) and the Meetings section in the chat list open it. */}
-      </div>}
+      {chat && modeSwitch('titlebar-modes')}
       <p className="titlebar-title">{page === 'chat' && activeProject && <span className="titlebar-tile" aria-hidden="true"><UiIcon name="folder" size={12}/></span>}{page === 'chat' && active && chat ? (renamingTitle
         ? <input className="titlebar-rename" autoFocus aria-label={tr('shell.chatName')} defaultValue={active.title ?? ''} maxLength={120}
             onKeyDown={e => { if (e.key === 'Enter') { void chat.rename(active.id, e.currentTarget.value); setRenamingTitle(false); } else if (e.key === 'Escape') setRenamingTitle(false); }}
@@ -411,6 +414,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
       <ContextMenu menu={titleMenu.menu} onClose={titleMenu.close}/>
     </header>
     <aside className="sidebar">
+      {phone && chat && page === 'chat' && modeSwitch('titlebar-modes phone-drawer-modes')}
       {/* The open section owns the sidebar: the chat list only in Chat; other sections render their places into the slot. */}
       {/* A place inside a section (Skills in Library, MCP connections in Settings) shows the way back on top, like an open agent's "All staff" (board SH1). */}
       {placeParent[page]&&<button type="button" className="agent-return place-return" onClick={()=>setPage(placeParent[page]!)}><UiIcon name="arrow-left" size={13}/>{tr(PARENT_LABEL[placeParent[page]!])}</button>}

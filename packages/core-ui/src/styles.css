@@ -5052,3 +5052,9 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .team-read-only{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;margin:8px 16px 12px;border-radius:10px;background:var(--surface,#14171C);color:var(--muted,#8A95AA)}
 .team-joined{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
 .team-companies{margin-top:18px}
+/* Phone board P52: Bot · Code · Chat in the phone title bar (same place as the computer) and on top of the chat list. */
+.app-shell[data-phone] .titlebar-modes { flex:none; margin-inline:2px; border-radius:11px; }
+.app-shell[data-phone] .titlebar-modes button { inline-size:36px; block-size:32px; border-radius:9px; }
+.app-shell[data-phone] .titlebar-modes button svg { inline-size:17px; block-size:17px; }
+.app-shell[data-phone] .titlebar-modes button[aria-checked="true"] { color:var(--accent); }
+.app-shell[data-phone] .phone-drawer-modes { align-self:flex-start; margin:calc(env(safe-area-inset-top, 0px) + 10px) 12px 8px; }
