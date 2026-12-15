@@ -50,6 +50,9 @@ targets:
         INFOPLIST_FILE: App/Info.plist
         CODE_SIGN_ENTITLEMENTS: App/Girru.entitlements
         GENERATE_INFOPLIST_FILE: "NO"
+        # iPhone only: XcodeGen's target default is "1,2", which makes App Store
+        # Connect demand every iPad orientation.
+        TARGETED_DEVICE_FAMILY: "1"
     dependencies:
       - target: GirruNotificationService
         embed: true
@@ -74,6 +77,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: NotificationService/NotificationService.entitlements
         GENERATE_INFOPLIST_FILE: "NO"
         APPLICATION_EXTENSION_API_ONLY: "YES"
+        TARGETED_DEVICE_FAMILY: "1"
 
 schemes:
   Girru:
