@@ -1,6 +1,9 @@
 # Supported workflows
 
-The default branch is `main`. The supported application is the Electron shell in
+The default branch is `develop`: all work and pull requests go there. `main`
+holds released code; once a week `develop` is merged into `main` and released.
+Pushes to `develop` run Security Scanning only; the full Tests workflow runs on
+pull requests and on pushes to `main`. The supported application is the Electron shell in
 `packages/desktop`, with the shared `packages/core-ui` UI and `packages/backend`.
 The retired root Next.js interface and Tauri stub installer are no longer built.
 
