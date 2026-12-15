@@ -106,7 +106,7 @@ final class PhoneData: ObservableObject {
     }
 
     func loadTeam() async {
-        if let t = await load(try CommandBody.teamList(), TeamMember.list) { team = t }
+        if let t = await load(try CommandBody.teamList(), TeamMember.list) { team = t; AgentFaces.shared.update(t) }
     }
 
     func loadAll() async {

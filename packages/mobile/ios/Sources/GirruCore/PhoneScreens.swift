@@ -16,6 +16,8 @@ public struct TeamMember: Identifiable, Equatable, Sendable {
     public var role: String?
     public var department: String?
     public var description: String?
+    /// The agent's face version on the computer (opaque); nil without a face. A new value means a new face.
+    public var face: String?
     public var status: Status = .free
     /// What it does now (a running task's title), or nil.
     public var doing: String?
@@ -32,7 +34,7 @@ public struct TeamMember: Identifiable, Equatable, Sendable {
         return agents.compactMap { a in
             guard let id = a["id"] as? String, let name = a["name"] as? String else { return nil }
             return TeamMember(id: id, name: name, emoji: a["emoji"] as? String, primary: ComputerMessage.bool(a["primary"]) ?? false,
-                              role: a["role"] as? String, department: a["department"] as? String, description: a["description"] as? String)
+                              role: a["role"] as? String, department: a["department"] as? String, description: a["description"] as? String, face: a["face"] as? String)
         }
     }
 }

@@ -305,7 +305,10 @@ async function teamList(ctx: CommandContext, body: Body) {
   const { repositories } = await import('../repositories/index.js');
   const { userActor } = await import('../repositories/actor.js');
   const rows = await repositories.agents.listConfigs(userActor({ id: ctx.ownerId, role: 'owner' }));
-  return { agents: rows.map((a) => ({ id: a.id, name: a.name, emoji: a.emoji, description: a.description, model: a.model, primary: !!Number(a.is_primary), role: a.role ?? null, department: a.department ?? null })) };
+  // AV18 on the phone: the face's version (an opaque id), so the phone fetches a new face as soon as it changes.
+  const { avatarStatus } = await import('../services/agent-avatar.js');
+  const faces = await Promise.all(rows.map(a => avatarStatus(a.id).then(s => s.current?.id ?? null, () => null)));
+  return { agents: rows.map((a, i) => ({ face: faces[i], id: a.id, name: a.name, emoji: a.emoji, description: a.description, model: a.model, primary: !!Number(a.is_primary), role: a.role ?? null, department: a.department ?? null })) };
 }
 
 // ---------- PHONE-JOIN-01: allow a new computer from the phone ----------
