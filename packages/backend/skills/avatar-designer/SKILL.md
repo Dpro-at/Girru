@@ -159,7 +159,7 @@ Only after a clear yes: `workspace_avatar` `import_file` (the kit folder, `confi
 
 ## Afterwards
 
-`show_expression` lets the agent show a feeling while it works or speaks, and `show_gesture` shows a hand pose for a few seconds (when the kit has it); use both sparingly, to match what it says.
+`show_expression` lets the agent show a feeling while it works or speaks, and `show_gesture` shows a hand pose for a few seconds (when the kit has it); use both sparingly, to match what it says. An animated 2D avatar (Shapes, Stick Figures, Rin, Maple) also has `show_motion` for one move; it moves by itself from the agent's work and mood, so pick a move only when it fits the moment. ASCII Souls drawings have no mouth: they answer with voice only, and a mouth is never added to them.
 
 ## Lessons (always read; always add)
 
