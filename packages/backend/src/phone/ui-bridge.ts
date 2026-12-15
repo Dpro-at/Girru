@@ -129,6 +129,8 @@ export async function phoneMayCall(method: string, target: string): Promise<bool
   if (typeof target !== 'string' || !target.startsWith('/api/') || target.length > 2048) return false;
   if (method === 'GET' && (target === '/api/auth/me' || target === '/api/agents' || (AGENT.test(target) && !target.endsWith('/name-suggestion')))) return true;
   if (method === 'GET' && AGENT_FACE.test(target)) return true;
+  // The message box's model button lists the models this computer offers (names only; keys never leave the computer).
+  if (method === 'GET' && target === '/api/models') return true;
   if (method === 'POST' && STEER.test(target)) return true;
   // The page's approvals badge reads the pending count; deciding stays on the phone's own Approvals screen.
   if (method === 'GET' && APPROVALS_READ.test(target)) return true;

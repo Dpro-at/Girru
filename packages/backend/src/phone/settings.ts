@@ -57,6 +57,45 @@ function audit(ctx: CommandContext, action: string, success: boolean, sensitive:
 
 // ---------- read ----------
 
+/** The computer's Primary reply engine choices (primary-reply.ts): local models and the three coding apps. */
+function isReplyChoice(m: Record<string, unknown>): boolean {
+  return m.provider === 'local' || m.provider === 'ollama' || m.provider === 'lmstudio' || (m.provider === 'subscription' && typeof m.id === 'string' && /^subscription:(claude|codex|gemini)$/.test(m.id));
+}
+
+/** A model as the owner reads it, also when it is not one of the phone's choices (an API model, an app's variant). */
+export function replyModelLabel(id: string | null, models: Record<string, unknown>[]): string | null {
+  if (!id) return null;
+  const clean = (x: unknown) => (typeof x === 'string' ? x.replace(/^[^\p{L}\p{N}]+/u, '').trim().slice(0, 120) : '');
+  const [base, variant] = id.split('/');
+  const found = models.find(m => m.id === base);
+  const name = clean(found?.label) || clean(found?.name);
+  if (name) {
+    const v = variant ? (Array.isArray(found?.variants) ? found.variants.find((x: any) => x?.id === variant) : null) : null;
+    return variant ? `${name} · ${clean((v as any)?.label) || variant}` : name;
+  }
+  const family = /^claude-(opus|sonnet|haiku|fable)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/i.exec(id);
+  if (family) return `Claude ${family[1][0].toUpperCase()}${family[1].slice(1).toLowerCase()} ${family[2]}${family[3] ? '.' + family[3] : ''}`;
+  return id.replace(/-\d{8}$/, '').slice(0, 120);
+}
+
+/**
+ * Like the computer's own Computers list: forgotten computers never show, and the same computer signed in
+ * again shows once (the most recently seen); the older copies are only counted, to be forgotten on the computer.
+ */
+export function phoneComputerList(me: Record<string, unknown> | null, devices: Record<string, unknown>[]) {
+  const nameKey = (x: unknown) => String(str(x, 120) ?? '').trim().toLowerCase();
+  const seen = new Set<string>(me ? [nameKey(me.name)] : []);
+  const seenAt = (d: Record<string, unknown>) => (typeof d.lastSeenAt === 'number' ? d.lastSeenAt : 0);
+  const others = devices.filter(d => (!me || d.id !== me.id) && d.state !== 'revoked').sort((a, b) => seenAt(b) - seenAt(a));
+  const listed: Record<string, unknown>[] = []; let olderCopies = 0;
+  for (const d of others) { const key = nameKey(d.name); if (key && seen.has(key)) olderCopies++; else { seen.add(key); listed.push(d); } }
+  const computers = [
+    ...(me ? [{ id: str(me.id, 128), name: str(me.name, 120), thisPhonesComputer: true, lastSeenAt: null }] : []),
+    ...listed.slice(0, 50).map(d => ({ id: str(d.id, 128), name: str(d.name, 120), thisPhonesComputer: false, lastSeenAt: typeof d.lastSeenAt === 'number' ? d.lastSeenAt : null })),
+  ];
+  return { computers, olderCopies };
+}
+
 export async function settingsRead(ctx: CommandContext, body: Body) {
   only(body, ['section']);
   const s = section(body.section);
@@ -83,10 +122,13 @@ export async function settingsRead(ctx: CommandContext, body: Body) {
     const raw = await get(ctx, '/api/agents'); const agents = list(record(raw) ? raw.agents : []);
     const models = await ownerInject(ctx.ownerId, 'GET', '/api/models');
     const main = agents.find(a => a.primary === true || a.isPrimary === true || Number(a.is_primary) === 1) ?? agents[0];
+    const all = list(models.status === 200 && record(models.body) ? models.body.models : []);
+    const model = main ? str(main.modelSelection ?? main.model, 160) : null;
     return {
       section: s,
-      main: main ? { id: str(main.id, 128), name: str(main.name, 120), model: str(main.modelSelection ?? main.model, 160), version: typeof main.version === 'number' ? main.version : null } : null,
-      models: list(models.status === 200 && record(models.body) ? models.body.models : []).slice(0, 60).map(m => ({ id: str(m.id, 160), label: str(m.label ?? m.name ?? m.id, 120), local: m.local === true || m.provider === 'ollama' })),
+      main: main ? { id: str(main.id, 128), name: str(main.name, 120), model, modelLabel: replyModelLabel(model, all), version: typeof main.version === 'number' ? main.version : null } : null,
+      // The same choices as the computer's Primary reply engine: models on this computer and the signed-in coding apps.
+      models: all.filter(isReplyChoice).slice(0, 60).map(m => ({ id: str(m.id, 160), label: replyModelLabel(str(m.id, 160), all), local: m.provider !== 'subscription' })),
     };
   }
   if (s === 'permissions') {
@@ -113,9 +155,7 @@ export async function settingsRead(ctx: CommandContext, body: Body) {
     const devices = record(b) && Array.isArray(b.devices) ? b.devices : record(b) && record(b.configuration) && record(b.configuration.membership) ? b.configuration.membership.devices : [];
     // The computer this phone is paired with is `self` in the answer; it comes first, marked.
     const me = record(b) && record(b.self) ? b.self : null;
-    const others = list(devices).filter(d => !me || d.id !== me.id);
-    const rows = [...(me ? [{ id: str(me.id, 128), name: str(me.name, 120), thisPhonesComputer: true }] : []), ...others.slice(0, 50).map(d => ({ id: str(d.id, 128), name: str(d.name, 120), thisPhonesComputer: false }))];
-    return { section: s, computers: rows };
+    return { section: s, ...phoneComputerList(me, list(devices)) };
   }
   const b = await get(ctx, '/api/phone');
   return {

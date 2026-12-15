@@ -20,6 +20,7 @@ import { canRevealFolder, revealFolder } from './chat-actions';
 import { answersLabel } from './ChatComposerControls';
 import { ClaudeCodeIcon, CodexIcon, GeminiIcon } from './brand-icons';
 import { tr, trn } from './i18n';
+import { isPhoneShell } from './phone-terminal-keys';
 
 export type PanelPart = 'place' | 'team' | 'results' | 'memory' | 'mcp';
 export const PANEL_PARTS: readonly { id: PanelPart; name: string; icon: UiIconName }[] = [
@@ -224,7 +225,7 @@ export function ChatDetails({ controller, client, recall, memoryCard, face, plac
             end={owner ? <button type="button" className="link-button" title={tr('chat-details.removeThisAddedFolderThe')} onClick={remove}>{tr('chat-details.remove')}</button> : undefined}/>; })}
         {folderAsks.map(a => <Row key={a.id} icon="folder" name={a.path} ltr sub={`${a.who} asks to add it · waits for you`} onMenu={menu.at} items={[{ label: tr('chat-details.copyPath'), icon: 'copy', run: () => copy(a.path) }]}
           end={onReviewAsk ? <button type="button" className="link-button" onClick={() => onReviewAsk(a.id)}>{tr('chat-details.review')}</button> : undefined}/>)}
-        {owner && onContinue && s.activeId && s.turns.length > 0 && <button type="button" className="link-button panel-add" onClick={onContinue}><UiIcon name="folder" size={12}/>{tr('chat-details.continueInAnotherFolder')}</button>}
+        {/* Phone board P18: no folder picker on the phone. */}{owner && onContinue && s.activeId && s.turns.length > 0 && !isPhoneShell() && <button type="button" className="link-button panel-add" onClick={onContinue}><UiIcon name="folder" size={12}/>{tr('chat-details.continueInAnotherFolder')}</button>}
         {live.schedule ? <Row icon="clock" name={scheduleWords(live.schedule)} sub={live.schedule.paused ? tr('chat-details.schedulePaused') : tr('chat-details.scheduleNext', { when: new Date(live.schedule.nextRun).toLocaleString('en', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) })}
           onMenu={menu.at} items={owner ? [{ label: tr('chat-details.change'), icon: 'pencil', run: onSchedule }, { label: live.schedule.paused ? tr('chat-details.resume') : tr('chat-details.pause'), icon: live.schedule.paused ? 'play' : 'pause', run: () => void pause(!live.schedule!.paused) }] : undefined}
           end={owner ? <span className="panel-end"><button type="button" className="link-button" onClick={onSchedule}>{tr('chat-details.change2')}</button> <button type="button" className="link-button" onClick={() => void pause(!live.schedule!.paused)}>{live.schedule.paused ? tr('chat-details.resume') : tr('chat-details.pause')}</button></span> : undefined}/>

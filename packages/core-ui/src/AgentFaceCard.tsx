@@ -20,6 +20,7 @@ import type { MenuItem } from './desktop-ui';
 import { UiIcon } from './ui-icons';
 import { GenVRAvatar } from './GenVRAvatar';
 import { tr } from './i18n';
+import { isPhoneShell } from './phone-terminal-keys';
 
 export { LIVE_TALK_EVENT };
 
@@ -157,7 +158,7 @@ export function AgentFaceCard({ client, controller, onAvatarSettings }: { client
               ? <span className="panel-avatar-empty">
                   <span className="panel-avatar-letter" aria-hidden="true">{agent.name.trim().slice(0, 1).toUpperCase() || 'G'}</span>
                   <small>{tr('agent.noAvatarYet')}</small>
-                  <button type="button" className="link-button" onClick={e => { e.stopPropagation(); setGallery(true); }}>{tr('agent.chooseOne')}</button>
+                  {/* Phone board P18: no avatar picker on the phone; it stays on the computer. */}{!isPhoneShell() && <button type="button" className="link-button" onClick={e => { e.stopPropagation(); setGallery(true); }}>{tr('agent.chooseOne')}</button>}
                 </span>
               : info?.kind === 'model' ? (info.body
                 ? <GenVRAvatar body={info.body} name={agent.name} size={Math.max(120, width)} className="panel-avatar-face" />

@@ -101,7 +101,30 @@ test('approval rules without account verification say so instead of failing', as
 test('computers reads the top-level devices list', async () => {
   const view = await run({ type: 'settings.read', section: 'computers' }).catch((e) => ({ code: e.code }));
   if (view.code) assert.ok(['unavailable', 'not_found'].includes(view.code), view.code);
-  else for (const c of view.computers) assert.deepEqual(Object.keys(c).sort(), ['id', 'name', 'thisPhonesComputer']);
+  else for (const c of view.computers) assert.deepEqual(Object.keys(c).sort(), ['id', 'lastSeenAt', 'name', 'thisPhonesComputer']);
+});
+
+test('computers: the same computer signed in again shows once; forgotten ones never show', async () => {
+  const S = await import(join(backendDir, 'src/phone/settings.ts'));
+  const me = { id: 'm1', name: 'Mac Mini' };
+  const view = S.phoneComputerList(me, [
+    { id: 'm1', name: 'Mac Mini' }, { id: 'm2', name: 'mac mini ', lastSeenAt: 5 },
+    { id: 'b1', name: 'MacBook Pro', lastSeenAt: 10 }, { id: 'b2', name: 'MacBook Pro', lastSeenAt: 30 },
+    { id: 'b3', name: 'MacBook Pro', state: 'revoked', lastSeenAt: 99 }, { id: 'p1', name: 'PC', lastSeenAt: 1 },
+  ]);
+  assert.deepEqual(view.computers.map(c => c.id), ['m1', 'b2', 'p1']);
+  assert.equal(view.computers[0].thisPhonesComputer, true);
+  assert.equal(view.olderCopies, 2);
+});
+
+test('replies: the current model has a readable name even when it is not one of the phone choices', async () => {
+  const S = await import(join(backendDir, 'src/phone/settings.ts'));
+  const models = [{ id: 'subscription:claude', provider: 'subscription', label: 'Claude Code · existing account', variants: [{ id: 'opus', label: 'Opus' }] }];
+  assert.equal(S.replyModelLabel('claude-sonnet-4-5-20250929', models), 'Claude Sonnet 4.5');
+  assert.equal(S.replyModelLabel('subscription:claude', models), 'Claude Code · existing account');
+  assert.equal(S.replyModelLabel('subscription:claude/opus', models), 'Claude Code · existing account · Opus');
+  assert.equal(S.replyModelLabel('qwen3:8b', [{ id: 'qwen3:8b', name: '🦙 qwen3:8b' }]), 'qwen3:8b');
+  assert.equal(S.replyModelLabel(null, models), null);
 });
 
 test('account sessions without a device name are named after this computer when it has one', async () => {

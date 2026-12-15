@@ -32,6 +32,9 @@ export const COMPOSER_KEYS: readonly [string, string][] = [keyRow('chat-composer
 export const SLASH: readonly { c: string; d: string }[] = [{ c: '/board', get d() { return tr('chat-composer-controls.slashBoard'); } }, { c: '/remember', get d() { return tr('chat-composer-controls.slashRemember'); } }, { c: '/export', get d() { return tr('chat-composer-controls.slashExport'); } }, { c: '/note', get d() { return tr('chat-composer-controls.slashNote'); } }, { c: '/agent', get d() { return tr('chat-composer-controls.keyWhoAnswers'); } }, { c: '/model', get d() { return tr('chat-composer-controls.keyAnswersWith'); } }];
 const APPS = [{ id: 'subscription:claude', name: 'Claude Code', Icon: ClaudeCodeIcon }, { id: 'subscription:codex', name: 'Codex', Icon: CodexIcon }, { id: 'subscription:gemini', name: 'Antigravity', Icon: GeminiIcon }] as const;
 
+/** A phone or tablet: the main pointer is a finger. */
+export const touchScreen = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+
 /** A small menu above a composer button; Esc or a click outside closes it. Arrows move, Enter picks.
  * Drawn in the window shell (a portal), so the composer box never clips it; kept inside the window. */
 function Pop({ open, onClose, label, children, wide }: { open: boolean; onClose: () => void; label: string; children: ReactNode; wide?: boolean }) {
@@ -55,10 +58,12 @@ function Pop({ open, onClose, label, children, wide }: { open: boolean; onClose:
     if (!open) return;
     const close = (e: Event) => { if (!ref.current?.contains(e.target as Node) && !(e.target as HTMLElement).closest?.('[data-pop-anchor]')) onClose(); };
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); } };
-    window.addEventListener('mousedown', close, true); window.addEventListener('keydown', key, true);
-    return () => { window.removeEventListener('mousedown', close, true); window.removeEventListener('keydown', key, true); };
+    // pointerdown, not mousedown: a tap on a phone does not always send mousedown, so the menu stayed open.
+    window.addEventListener('pointerdown', close, true); window.addEventListener('keydown', key, true);
+    return () => { window.removeEventListener('pointerdown', close, true); window.removeEventListener('keydown', key, true); };
   }, [open, onClose]);
-  useEffect(() => { if (open && host) (ref.current?.querySelector<HTMLElement>('input') ?? ref.current?.querySelector<HTMLElement>('[aria-checked="true"], button'))?.focus(); }, [open, host]);
+  // On a touch screen focusing the search field would open the keyboard over the list; the finger picks instead.
+  useEffect(() => { if (open && host && !touchScreen()) (ref.current?.querySelector<HTMLElement>('input') ?? ref.current?.querySelector<HTMLElement>('[aria-checked="true"], button'))?.focus(); }, [open, host]);
   const move = (e: ReactKeyboardEvent) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     e.preventDefault();

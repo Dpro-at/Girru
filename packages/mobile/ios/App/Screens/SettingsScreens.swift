@@ -264,10 +264,30 @@ private struct ModelsScreen: View {
         let v = data.view("replies")
         let main = v["main"] as? [String: Any]
         let current = text(main?["model"])
+        let choices = rows(v["models"])
+        // A coding app chosen with one of its variants ("subscription:claude/opus") still marks the app.
+        let isCurrent = { (id: String?) -> Bool in guard let id, let current else { return false }; return current == id || current.hasPrefix(id + "/") }
+        let listed = choices.contains { isCurrent(text($0["id"])) }
         List {
+            if !data.busy, main != nil, current == nil || !listed {
+                // The computer may answer with a model the phone cannot choose (an API model): show it, so the owner knows.
+                Section {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(text(main?["modelLabel"]) ?? current ?? "Not chosen yet").foregroundStyle(Theme.text) // an older computer sends no modelLabel
+                            Text(current == nil ? "Choose one below." : "Set on your computer. Choose another below to change it.").font(.footnote).foregroundStyle(Theme.secondaryText)
+                        }
+                        Spacer()
+                        if current != nil { Image(systemName: "checkmark").foregroundStyle(Theme.accent) }
+                    }
+                } header: { Text("Now") }
+            }
             Section {
-                ForEach(rows(v["models"]).indices, id: \.self) { i in
-                    let m = rows(v["models"])[i]
+                if choices.isEmpty && !data.busy {
+                    Text("No model is ready on your computer. Sign in to a coding app or add a local model in Girru on your computer.").foregroundStyle(Theme.secondaryText)
+                }
+                ForEach(choices.indices, id: \.self) { i in
+                    let m = choices[i]
                     Button {
                         guard let id = text(main?["id"]), let model = text(m["id"]), let version = main?["version"] as? Int else { return }
                         Task { await data.change("replies", ["agentId": id, "model": model, "version": version]) }
@@ -278,12 +298,12 @@ private struct ModelsScreen: View {
                                 if m["local"] as? Bool == true { Text("On your computer · free").font(.footnote).foregroundStyle(Theme.secondaryText) }
                             }
                             Spacer()
-                            if text(m["id"]) == current { Image(systemName: "checkmark").foregroundStyle(Theme.accent) }
+                            if isCurrent(text(m["id"])) { Image(systemName: "checkmark").foregroundStyle(Theme.accent) }
                         }
                     }
                 }
             } header: { Text("\(text(main?["name"]) ?? "Main Agent") answers with") } footer: {
-                Text("A model for each agent is chosen in Team. Signing in to a new coding app happens on your computer.")
+                Text("A model for each agent is chosen in Team in Girru on your computer, and so is signing in to a new coding app.")
             }
             if let p = data.problem { Section { Text(p).foregroundStyle(Theme.waiting) } }
         }
@@ -339,22 +359,47 @@ private struct ReadOnlyScreen: View {
     let section: String, title: String, key: String
 
     var body: some View {
-        let items = rows(data.view(section)[key])
+        let all = rows(data.view(section)[key])
+        // An older computer sends every copy of a computer that signed in again: show each name once (this phone's computer first).
+        let items = section == "computers" ? onePerName(all) : all
+        let older = (data.view(section)["olderCopies"] as? Int) ?? (all.count - items.count)
         List {
             Section {
                 if data.view(section)["needsVerification"] as? Bool == true {
                     Text("Approval rules need two-step sign-in on your account. Turn it on in Girru on your computer.").foregroundStyle(Theme.secondaryText)
                 } else if items.isEmpty { Text("Nothing here yet").foregroundStyle(Theme.secondaryText) }
                 ForEach(items.indices, id: \.self) { i in
-                    LabeledContent(text(items[i]["name"]) ?? "—") {
-                        Text(items[i]["thisPhonesComputer"] as? Bool == true ? "This phone's computer" : (text(items[i]["state"]) ?? ""))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(text(items[i]["name"]) ?? "—")
+                        if items[i]["thisPhonesComputer"] as? Bool == true {
+                            Text("This phone's computer").font(.footnote).foregroundStyle(Theme.secondaryText)
+                        } else if let seen = items[i]["lastSeenAt"] as? Double, seen > 0 {
+                            Text("Last seen \(Date(timeIntervalSince1970: seen > 1e12 ? seen / 1000 : seen), style: .relative) ago").font(.footnote).foregroundStyle(Theme.secondaryText)
+                        } else if let state = text(items[i]["state"]) {
+                            Text(state).font(.footnote).foregroundStyle(Theme.secondaryText)
+                        }
                     }
                 }
-            } footer: { Text("Change these in Girru on your computer.") }
+            } footer: {
+                // The same computer signed in again shows once; its older copies are only counted (they are forgotten on the computer).
+                if older > 0 {
+                    Text(older == 1 ? "1 older copy of these computers is hidden. Forget it in Girru on your computer." : "\(older) older copies of these computers are hidden. Forget them in Girru on your computer.")
+                } else { Text("Change these in Girru on your computer.") }
+            }
             if let p = data.problem { Section { Text(p).foregroundStyle(Theme.waiting) } }
         }
         .navigationTitle(title)
         .task { await data.read(section) }
+    }
+}
+
+private func onePerName(_ list: [[String: Any]]) -> [[String: Any]] {
+    let ordered = list.filter { $0["thisPhonesComputer"] as? Bool == true } + list.filter { $0["thisPhonesComputer"] as? Bool != true }
+    var seen = Set<String>()
+    return ordered.filter { item in
+        if let state = item["state"] as? String, state == "revoked" { return false }
+        let name = (text(item["name"]) ?? "").trimmingCharacters(in: .whitespaces).lowercased()
+        return name.isEmpty || seen.insert(name).inserted
     }
 }
 
@@ -371,7 +416,7 @@ private struct PhonesScreen: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(text(p["name"]) ?? "Phone")
-                            Text(p["thisPhone"] as? Bool == true ? "This phone" : (text(p["status"]) ?? "")).font(.footnote).foregroundStyle(Theme.secondaryText)
+                            Text(p["thisPhone"] as? Bool == true ? "This phone" : phoneState(text(p["status"]))).font(.footnote).foregroundStyle(Theme.secondaryText)
                         }
                         Spacer()
                         if p["thisPhone"] as? Bool != true, let id = text(p["id"]) {
@@ -385,5 +430,15 @@ private struct PhonesScreen: View {
         }
         .navigationTitle("Phones")
         .task { await data.read("phones") }
+    }
+}
+
+/// A paired phone's state in plain words (the computer sends its internal word).
+private func phoneState(_ raw: String?) -> String {
+    switch raw {
+    case "active": return "Paired"
+    case "pending": return "Waiting for you on the computer"
+    case "revoked", "forgotten": return "Forgotten"
+    default: return raw ?? ""
     }
 }

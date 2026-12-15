@@ -70,8 +70,9 @@ export function Popover({ open, onClose, label, children, wide }: { open: boolea
     if (!open) return;
     const close = (e: Event) => { const t = e.target as HTMLElement; if (!ref.current?.contains(t) && !t.closest?.('[data-popover-anchor]')) onClose(); };
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); onClose(); } };
-    window.addEventListener('mousedown', close, true); window.addEventListener('keydown', key, true);
-    return () => { window.removeEventListener('mousedown', close, true); window.removeEventListener('keydown', key, true); };
+    // pointerdown, not mousedown: a tap on a phone does not always send mousedown.
+    window.addEventListener('pointerdown', close, true); window.addEventListener('keydown', key, true);
+    return () => { window.removeEventListener('pointerdown', close, true); window.removeEventListener('keydown', key, true); };
   }, [open, onClose]);
   if (!open) return null;
   return <div ref={ref} className="dk-popover" data-wide={wide || undefined} role="dialog" aria-label={label}>{children}</div>;

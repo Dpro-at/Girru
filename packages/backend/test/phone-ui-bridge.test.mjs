@@ -73,6 +73,8 @@ test('the phone list is exactly the chat page (pinned)', async () => {
     ['GET', `/api/chat/projects/${PID}/file?path=a.txt`], ['GET', `/api/chat/projects/${PID}/diff?path=a`], ['GET', `/api/chat/projects/${PID}/git`],
     // The owner's decision: the terminal too (the app asks for its biometric check first).
     ['GET', '/api/agents/main/avatar/face'],
+    // The message box's model button: the model list, read only.
+    ['GET', '/api/models'],
     ['GET', '/api/terminal'], ['GET', '/api/terminal/prefs'], ['PUT', '/api/terminal/prefs'], ['POST', '/api/terminal/sessions'],
     ['POST', `/api/terminal/sessions/${TID}/input`], ['POST', `/api/terminal/sessions/${TID}/resize`], ['DELETE', `/api/terminal/sessions/${TID}`],
   ];
@@ -86,7 +88,7 @@ test('the phone list is exactly the chat page (pinned)', async () => {
     ['POST', '/api/auth/login'], ['POST', '/api/auth/logout'], ['GET', '/api/users'], ['PUT', '/api/agents/main'], ['POST', '/api/agents/name-suggestion'], ['POST', '/api/agents/main/avatar'], ['GET', '/api/agents/main/avatar/model'], ['GET', '/api/agents/main/avatar/face/x'],
     ['GET', '/api/credentials'], ['GET', '/api/backups'], ['GET', '/api/audit'], ['GET', '/api/extensions'], ['POST', '/api/mcp/servers'],
     ['GET', '/api/meetings'], ['POST', '/api/meetings'], ['GET', '/api/meetings/departments'], ['GET', '/api/meetings?conversationId=abcdefgh1&x=1'],
-    ['POST', '/api/meetings/abcdefgh1/turns'], ['POST', '/api/meetings/abcdefgh1/state'], ['GET', '/api/specialty-templates'],
+    ['POST', '/api/meetings/abcdefgh1/turns'], ['POST', '/api/meetings/abcdefgh1/state'], ['GET', '/api/specialty-templates'], ['GET', '/api/models/providers'], ['POST', '/api/models'], ['GET', '/api/models?x=1'],
     ['POST', `/api/chat/projects/${PID}/tree`], ['DELETE', `/api/chat/projects/${PID}`], ['POST', '/api/memory/proposals/prop-1/edit'], ['POST', '/api/boards'],
     ['GET', '/api/runs'], ['GET', '/api/approvals'], ['POST', '/api/approvals/0b8a1c4e-0000-4000-8000-000000000001/approve'], ['GET', '/api/approvals?status=all&limit=100'], ['GET', '/api/health'], ['GET', '/api/memory/proposals'], ['GET', '/health'], ['GET', '/api/../api/phone/devices'],
   ];
