@@ -31,3 +31,4 @@
 .gm-moves button[aria-checked=true] { background: var(--row-active); }
 .avatar-stage-moves { max-block-size: 40vh; overflow: auto; }
 .avatar-stage-move { gap: 8px; min-block-size: 30px; }
+.avatar-face.gm-view-player { border-radius: 0; background: transparent; }

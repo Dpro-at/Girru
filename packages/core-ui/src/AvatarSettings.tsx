@@ -21,6 +21,7 @@ import {avatarPath,GENVR_BODIES,AVATAR_EXPRESSIONS,AVATAR_LAYERS,AVATAR_LAYER_BY
 import { tr, trn } from './i18n';
 import {MotionSetCard,MotionSetSheet,inCollection,motionCollections} from './avatar-motion/MotionSetSheet';
 import type {MotionSpec} from './avatar-motion/catalog';
+import {voiceOnly} from './avatar-motion/catalog';
 
 type Kind='picture'|'layers'|'model';
 export type AvatarInfo={source:string;name:string;type:string;gender:string;framing:string;style:string;expressions:{id:string;label:string;talk:boolean}[];views?:Partial<Record<'head'|'half'|'full',{x:number;y:number;w:number;h:number}>>;/** AVATAR-2D-MOTION-01 */motion?:MotionSpec;collection?:{id:string;name:string}};
@@ -72,7 +73,7 @@ export const FRAMING_WORDS:Record<string,string>={get 'full-body'(){return tr('a
 export const STYLE_WORDS:Record<string,string>={get 'painted-3d'(){return tr('avatar.stylePainted3d');},get 'anime'(){return tr('avatar.styleAnime');},get 'flat-2d'(){return tr('avatar.styleFlat2d');},get 'realistic'(){return tr('avatar.styleRealistic');},get 'pixel'(){return tr('avatar.stylePixel');}};
 const expressionCount=(n:number)=>tr('avatar.expressionCount',{count:n});
 /** "girl · half body · 6 expressions" */
-export function avatarLine(x:{gender:string;framing:string;expressions:unknown[]}){return [GENDER_WORDS[x.gender],FRAMING_WORDS[x.framing],expressionCount(x.expressions.length)].filter(Boolean).join(' · ');}
+export function avatarLine(x:{gender:string;framing:string;expressions:unknown[]}){return [GENDER_WORDS[x.gender],FRAMING_WORDS[x.framing],x.expressions.length?expressionCount(x.expressions.length):''].filter(Boolean).join(' · ');}
 
 /** Settings › Avatar (AV12). */
 export function AvatarPage({client,onOpenChat,onOpenGenvr}:{client:SessionClient;/** AV15: open a chat in Chat (Make your own…). */onOpenChat?:(conversationId:string)=>void;/** AV17: Edit in GenVR… opens GenVR. */onOpenGenvr?:()=>void}){
@@ -181,7 +182,7 @@ export function AvatarPage({client,onOpenChat,onOpenGenvr}:{client:SessionClient
     <div className="vs-insp-head"><span className="vs-who"><b dir="auto">{agent.name}</b></span><span className="vs-push"><IconButton icon="more" label={tr('avatar.more')} onClick={e=>menu.at(e,agentItems(agent))}/></span></div>
     <button type="button" className="av-big" aria-label={tr('avatar.sFaceAndExpressions', { name: String(agent.name) })} title={tr('avatar.clickToSeeItsFace')} onClick={()=>setStage(true)}>
      {cur?.kind==='model'&&cur.body?<GenVRAvatar body={cur.body} name={agent.name} size={240} className="av-big-face"/>:cur&&cur.kind!=='model'?<AvatarFace client={client} agentId={agent.id} name={agent.name} size={240} talking={trying?'preview':'quiet'} className="avatar-stage av-big-face"/>:<Face client={client} agent={agent} version={cur} size={120}/>}</button>
-    <span className="av-line">{cur?.kind==='model'?<>{trn('avatar.genvrDrawsIt', { model3dWords: model3dWords(cur), br: <br/> })}</>:cur?<>{cur.info?avatarLine(cur.info):sub(agent)}{cur.info&&<><br/>{STYLE_WORDS[cur.info.style]??''}{cur.kind==='layers'&&!talksFromTake(cur)?tr('avatar.blinksAndTalks'):''}</>}{talksFromTake(cur)&&<><br/>{tr('avatar.takeLine')}</>}</>:tr('avatar.noAvatarYetPick')}{cur&&pickedFrom[agent.id]&&<><br/>{tr('avatar.pickedFrom',{place:pickedFrom[agent.id]})}</>}</span>
+    <span className="av-line">{cur?.kind==='model'?<>{trn('avatar.genvrDrawsIt', { model3dWords: model3dWords(cur), br: <br/> })}</>:cur?<>{cur.info?avatarLine(cur.info):sub(agent)}{cur.info&&<><br/>{cur.info.motion?<>{tr('avatar.motionAnimates')}{voiceOnly(cur.info.motion)?` · ${tr('avatar.motionSetVoiceOnly')}`:''}</>:<>{STYLE_WORDS[cur.info.style]??''}{cur.kind==='layers'&&!talksFromTake(cur)?tr('avatar.blinksAndTalks'):''}</>}</>}{talksFromTake(cur)&&<><br/>{tr('avatar.takeLine')}</>}</>:tr('avatar.noAvatarYetPick')}{cur&&pickedFrom[agent.id]&&<><br/>{tr('avatar.pickedFrom',{place:pickedFrom[agent.id]})}</>}</span>
     {cur?.missing?.length?<p className="vs-warn"><UiIcon name="alert" size={15}/><span>{tr('avatar.itCanBlinkAndTalk')} {cur.missing.map(partWords).join(', ')}.</span></p>:null}
     <span className="av-actions"><button type="button" className="primary" disabled={!!busy} onClick={()=>setGallery(true)}>{busy||(cur?tr('avatar.change'):tr('avatar.choose'))}</button>
      {!cur&&<span className="av-split"><button type="button" title={tr('avatar.pickAtRandomTip')} disabled={!!busy} onClick={()=>randomPick(agent)}><UiIcon name="dice" size={14}/>{tr('avatar.pickAtRandom')}</button><button type="button" className="av-split-more" aria-label={tr('avatar.pickFromTip')} title={tr('avatar.pickFromTip')} aria-haspopup="dialog" aria-expanded={randomOpen} disabled={!!busy} onClick={()=>setRandomOpen(v=>!v)}><UiIcon name="chevron-down" size={13}/></button></span>}

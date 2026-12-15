@@ -81,3 +81,17 @@ test('the engine is app code: no network, no eval, no Store script; Store files 
   assert.match(store, /const AVATAR_FILE = \/\^\(\?:avatar\\\.json\|cover/);
   assert.doesNotMatch(store.match(/const AVATAR_FILE = [^\n]+/)[0], /\.(?:m?js|html|svg)\b/);
 });
+
+test('a painted rig reaches the face: its parts pass the wire contract and the picture route', () => {
+  const c = require('../src/agent-avatar-contract.js');
+  assert.deepEqual([...c.AVATAR_RIG_PARTS], cat.RIG_PARTS.map(p => `rig_${p}`));
+  for (const p of c.AVATAR_RIG_PARTS) assert.ok(c.AVATAR_PARTS.includes(p), p);
+  const back = fs.readFileSync(path.join(__dirname, '../../backend/src/services/agent-avatar.ts'), 'utf8');
+  assert.ok(back.includes("export const RIG_PARTS = ['face', 'coat', 'hand_peace', 'hand_open', 'arm_left', 'arm_right', 'leg_left', 'leg_right', 'eye_left', 'eye_right', 'laugh', 'speak',"), 'the backend keeps the same rig list');
+  const version = { id: '1797377273744-28ce5fbf', kind: 'layers', label: 'Rin', createdAt: '2026-12-15T23:27:53.963Z', parts: ['body', 'rig_face', 'rig_mouth_8', 'rig_nope'] };
+  const id = 'agent-1797376941821-74ff0f';
+  const shown = avatarResponse(`/api/agents/${id}/avatar`, 200, { current: version, versions: [version], forgotten: [] });
+  assert.deepEqual(shown.current.parts, ['body', 'rig_face', 'rig_mouth_8']);
+  assert.ok(allowedRequest('GET', `/api/agents/${id}/avatar/picture?version=${version.id}&part=rig_mouth_8`));
+  assert.ok(!allowedRequest('GET', `/api/agents/${id}/avatar/picture?version=${version.id}&part=rig_nope`));
+});
