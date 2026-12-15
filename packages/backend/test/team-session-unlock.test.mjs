@@ -1,5 +1,5 @@
 // TEAM-ACCESS-01, once per session (2026-12-15): the team key opened by the Girru password stays in memory for the
-// same owner and the same Girru account only, ends after 8 idle hours, and Lock ends it at once.
+// same owner and the same Girru account only, ends after 8 idle hours or 12 hours in all, and Lock ends it at once.
 // Throwaway data folder, no network. Run: node --import tsx --test test/team-session-unlock.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -29,8 +29,8 @@ test('nothing is kept before the password is typed', () => {
 
 test('the kept key serves the same owner and account, and each use keeps it alive', () => {
   R.keepForSession(owner, 'account-sample', key, t0);
-  assert.equal(R.sessionIdentity(owner, 'account-sample', t0 + 60_000), key);
-  assert.equal(R.sessionIdentity(owner, 'account-sample', t0 + R.SESSION_IDLE_MS), key, 'the use above moved the idle clock');
+  assert.equal(R.sessionIdentity(owner, 'account-sample', t0 + 60_000, true), key);
+  assert.equal(R.sessionIdentity(owner, 'account-sample', t0 + R.SESSION_IDLE_MS), key, 'the change above moved the idle clock');
 });
 
 test('another account, a signed-out computer or another user never get it, and it is then forgotten', () => {
@@ -41,6 +41,15 @@ test('another account, a signed-out computer or another user never get it, and i
   assert.equal(R.sessionIdentity(owner, null, t0), null);
   R.keepForSession(owner, 'account-sample', key, t0);
   assert.equal(R.sessionIdentity({ ...owner, userId: 'someone-else' }, 'account-sample', t0), null);
+});
+
+test('reading the state never keeps it alive, and use never passes 12 hours', () => {
+  R.keepForSession(owner, 'account-sample', key, t0);
+  for (let t = t0; t < t0 + R.SESSION_IDLE_MS; t += 15_000 * 240) assert.equal(R.sessionIdentity(owner, 'account-sample', t), key);
+  assert.equal(R.sessionIdentity(owner, 'account-sample', t0 + R.SESSION_IDLE_MS), null, 'page polling did not extend it');
+  R.keepForSession(owner, 'account-sample', key, t0);
+  for (let h = 1; h < 12; h++) assert.equal(R.sessionIdentity(owner, 'account-sample', t0 + h * 3_600_000, true), key);
+  assert.equal(R.sessionIdentity(owner, 'account-sample', t0 + R.SESSION_MAX_MS, true), null, 'hard limit');
 });
 
 test('it ends after 8 idle hours and on Lock', () => {

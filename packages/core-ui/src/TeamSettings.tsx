@@ -34,7 +34,7 @@ const sameAccess=(a:Access,b:Access)=>a.all===b.all&&JSON.stringify(Object.entri
  * One list (people waiting to be let in, then links sent, then the people in the team) and the selected
  * person's details on the right. A waiting person is let in from their own row. Invite… is the one main
  * action. The first team change asks for the Girru password; after that Girru keeps the team key for this session
- * (until Girru closes, sign-out, 8 hours idle or Lock), so changes apply at once with Undo.
+ * (until Girru closes, sign-out, 8 hours idle, 12 hours in all, or Lock), so changes apply at once with Undo.
  * Agents do the same through MCP with the same owner gates.
  */
 export function TeamSettings({client,onBackups}:{client:SessionClient;onBackups?:()=>void}){

@@ -42,20 +42,23 @@ const id = (v: unknown) => { if (typeof v !== 'string' || !/^[A-Za-z0-9_-]{8,80}
  * Once per session (Mohamed, 2026-12-15): the first team change the owner makes asks for the Girru password, which the
  * account service checks (and counts wrong tries). The opened team key then stays in this process's memory only, so the
  * next changes need no password. It ends when Girru closes, when the owner signs out or another account signs in, after
- * SESSION_IDLE_MS without a team change, or when the owner locks it (Settings › Team). It never goes to disk; the vault
+ * SESSION_IDLE_MS without a team change, SESSION_MAX_MS after the password at most, or when the owner locks it (Settings › Team). It never goes to disk; the vault
  * copy below is used only by the background rounds (teamRound).
  */
-export const SESSION_IDLE_MS = 8 * 3_600_000;
-let unlocked: { userId: string; accountId: string; identity: TeamIdentity; at: number } | null = null;
-/** The team key kept for this session, or null (asks for the password). */
-export function sessionIdentity(actor: Actor, accountId: string | null, now = Date.now()): TeamIdentity | null {
+export const SESSION_IDLE_MS = 8 * 3_600_000, SESSION_MAX_MS = 12 * 3_600_000;
+let unlocked: { userId: string; accountId: string; identity: TeamIdentity; at: number; since: number } | null = null;
+/**
+ * The team key kept for this session, or null (asks for the password). Only a real team change passes touch: reading
+ * the state (the Team page asks every few seconds) never keeps it alive. Use never extends it past SESSION_MAX_MS.
+ */
+export function sessionIdentity(actor: Actor, accountId: string | null, now = Date.now(), touch = false): TeamIdentity | null {
   const u = unlocked;
-  if (!u || u.userId !== actor?.userId || !accountId || u.accountId !== accountId || now - u.at >= SESSION_IDLE_MS) { unlocked = null; return null; }
-  u.at = now;
+  if (!u || u.userId !== actor?.userId || !accountId || u.accountId !== accountId || now - u.at >= SESSION_IDLE_MS || now - u.since >= SESSION_MAX_MS) { unlocked = null; return null; }
+  if (touch) u.at = now;
   return u.identity;
 }
 export function keepForSession(actor: Actor, accountId: string, identity: TeamIdentity, now = Date.now()): void {
-  unlocked = { userId: String(actor?.userId ?? ''), accountId, identity, at: now };
+  unlocked = { userId: String(actor?.userId ?? ''), accountId, identity, at: now, since: now };
 }
 export function lockTeam(): { locked: true } { unlocked = null; return { locked: true }; }
 /** Settings › Team › Lock: the next team change asks for the Girru password again. */
@@ -65,7 +68,7 @@ const isUnlocked = (actor: Actor) => !!sessionIdentity(actor, dproAccountRuntime
 /** The owner's team key for a change the owner makes (Let in, change access, remove). */
 async function identity(actor: Actor, password?: string): Promise<TeamIdentity> {
   if (!password) {
-    const kept = sessionIdentity(actor, dproAccountRuntime().currentAccountId());
+    const kept = sessionIdentity(actor, dproAccountRuntime().currentAccountId(), Date.now(), true);
     if (kept) return kept;
     throw Error('team_password_needed');
   }
