@@ -10,6 +10,7 @@ const fields = {
   '/let-in': ['inviteId', 'number', 'password'],
   '/access': ['fingerprint', 'access', 'password'],
   '/remove': ['fingerprint', 'password'],
+  '/lock': [],
   '/join/open': ['link', 'password'],
   '/join/state': ['inviteId', 'password'],
   '/join/seed': ['inviteId', 'password'],

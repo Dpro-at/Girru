@@ -77,6 +77,8 @@ const m=error instanceof Error?error.message:'';console.warn('account_flow_faile
   async teamRoot(actor:Actor,input:any):Promise<{root:Buffer;accountId:string}>{await this.owner(actor);exact(input,['password']);const {accountKey,view}=await this.openAccountKey(input.password);try{const root=teamRootFrom(accountKey,view.id);await this.client!.request('team.key',{publicKey:teamIdentityFromRoot(root,view.id).publicKey}).catch(()=>undefined);return {root,accountId:view.id};}finally{accountKey.fill(0);}}
   /** TEAM-ACCESS-01: only the owner, on this computer, uses Settings › Team. */
   async teamOwner(actor:Actor){await this.owner(actor);}
+  /** The Girru account this computer is signed in to now (null when signed out); a team key kept for the session belongs to it. */
+  currentAccountId():string|null{return this.client&&this.lastView?String(this.lastView.id):null;}
   /** TEAM-ACCESS-01: account-service team calls (invites, claims, members); the payload is checked there. */
   async team(operation:string,payload:unknown){if(!this.client)throw Error('account_sign_in_required');if(!/^team\.(invite|invites|cancel|claim|state|confirm|remove|memberships|leave)$/.test(operation))throw Error('account_input_invalid');await this.bound();return this.client.request(operation,payload);}
   /** Opens the account key with the Girru password (the service counts wrong tries). */

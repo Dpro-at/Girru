@@ -99,5 +99,7 @@
   "more": "More",
   "numberOnScreen": "The number on {name}'s screen:",
   "removeMenu": "Remove from team…",
-  "onlyThese": "Only these projects reach {name}'s computer."
+  "onlyThese": "Only these projects reach {name}'s computer.",
+  "lockTip": "Lock: ask for the Girru password again",
+  "locked": "Locked. The next team change asks for your Girru password."
 }

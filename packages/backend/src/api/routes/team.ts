@@ -29,6 +29,7 @@ export async function teamRoutes(app: FastifyInstance) {
   route('POST', '/let-in', ['inviteId', 'number', 'password'], (a, b) => T.teamLetIn(a, b));
   route('POST', '/access', ['fingerprint', 'access', 'password'], (a, b) => T.teamChange(a, b));
   route('POST', '/remove', ['fingerprint', 'password'], (a, b) => T.teamRemove(a, b));
+  route('POST', '/lock', [], a => T.teamLock(a));
   route('POST', '/join/open', ['link', 'password'], (a, b) => T.teamOpen(a, b));
   route('POST', '/join/state', ['inviteId', 'password'], (a, b) => T.teamJoinState(a, b));
   route('GET', '/memberships', [], a => T.teamMemberships(a));

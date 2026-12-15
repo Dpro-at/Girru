@@ -58,3 +58,11 @@ test('the number choice shows three two-digit numbers and keeps Let in off until
   assert.match(pick(42, 'fixture-only'), /<button type="submit" class="primary">Let in<\/button>/);
   assert.match(pick(42, 'fixture-only'), /aria-checked="true"[^>]*>42</);
 });
+
+test('unlocked for the session, Let in needs only the number', () => {
+  const html = renderToStaticMarkup(React.createElement(NumberPick, {
+    name: 'Waiting Person', numbers: [7, 42, 93], value: 42, onPick() {}, password: '', onPassword() {}, needPassword: false, busy: false, error: null, onLetIn() {},
+  }));
+  assert.doesNotMatch(html, /type="password"/);
+  assert.match(html, /<button type="submit" class="primary">Let in<\/button>/);
+});

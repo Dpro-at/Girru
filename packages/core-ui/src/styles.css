@@ -5006,6 +5006,7 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .team-settings { display:flex; flex-direction:column; min-block-size:0; block-size:100%; }
 .team-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 16px; border-block-end:1px solid var(--border); }
 .team-toolbar h2 { margin:0; font-size:15px; }
+.team-toolbar-end { display:flex; align-items:center; gap:8px; }
 .team-split { flex:1; min-block-size:320px; }
 .team-row { display:flex; align-items:center; gap:10px; inline-size:100%; padding:7px 16px; background:transparent; border:0; border-radius:0; text-align:start; color:var(--text); justify-content:flex-start; }
 .team-row:hover { background:var(--row-hover); }

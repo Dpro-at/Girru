@@ -39,19 +39,45 @@ const pw = (p: unknown) => (typeof p === 'string' && p.length > 0 && p.length <=
 const id = (v: unknown) => { if (typeof v !== 'string' || !/^[A-Za-z0-9_-]{8,80}$/.test(v)) throw Error('team_input_invalid'); return v; };
 
 /**
- * The owner's team key for a change the owner makes (Let in, change access, remove): always opened with the Girru
- * password, which the account service checks (and counts wrong tries). The copy kept in the vault is refreshed here and
- * is used only by the background rounds (teamRound), never to skip the password.
+ * Once per session (Mohamed, 2026-12-15): the first team change the owner makes asks for the Girru password, which the
+ * account service checks (and counts wrong tries). The opened team key then stays in this process's memory only, so the
+ * next changes need no password. It ends when Girru closes, when the owner signs out or another account signs in, after
+ * SESSION_IDLE_MS without a team change, or when the owner locks it (Settings › Team). It never goes to disk; the vault
+ * copy below is used only by the background rounds (teamRound).
  */
+export const SESSION_IDLE_MS = 8 * 3_600_000;
+let unlocked: { userId: string; accountId: string; identity: TeamIdentity; at: number } | null = null;
+/** The team key kept for this session, or null (asks for the password). */
+export function sessionIdentity(actor: Actor, accountId: string | null, now = Date.now()): TeamIdentity | null {
+  const u = unlocked;
+  if (!u || u.userId !== actor?.userId || !accountId || u.accountId !== accountId || now - u.at >= SESSION_IDLE_MS) { unlocked = null; return null; }
+  u.at = now;
+  return u.identity;
+}
+export function keepForSession(actor: Actor, accountId: string, identity: TeamIdentity, now = Date.now()): void {
+  unlocked = { userId: String(actor?.userId ?? ''), accountId, identity, at: now };
+}
+export function lockTeam(): { locked: true } { unlocked = null; return { locked: true }; }
+/** Settings › Team › Lock: the next team change asks for the Girru password again. */
+export async function teamLock(actor: Actor): Promise<{ locked: true }> { await dproAccountRuntime().teamOwner(actor); return lockTeam(); }
+const isUnlocked = (actor: Actor) => !!sessionIdentity(actor, dproAccountRuntime().currentAccountId());
+
+/** The owner's team key for a change the owner makes (Let in, change access, remove). */
 async function identity(actor: Actor, password?: string): Promise<TeamIdentity> {
-  if (!password) throw Error('team_password_needed');
+  if (!password) {
+    const kept = sessionIdentity(actor, dproAccountRuntime().currentAccountId());
+    if (kept) return kept;
+    throw Error('team_password_needed');
+  }
   const db = getDatabase().getDb();
   const { root, accountId } = await dproAccountRuntime().teamRoot(actor, { password });
   try {
     const old = setting(db, ROOT_SETTING);
     setSetting(db, ROOT_SETTING, await storeTeamSecret('team:root', { root: root.toString('base64url'), accountId }));
     if (old) await forgetTeamSecret(old).catch(() => undefined);
-    return teamIdentityFromRoot(root, accountId);
+    const me = teamIdentityFromRoot(root, accountId);
+    keepForSession(actor, accountId, me);
+    return me;
   } finally { root.fill(0); }
 }
 
@@ -99,7 +125,7 @@ async function accessList(p: OwnerParts): Promise<AccessList | null> {
 /* ---------- Settings › Team (owner) ---------- */
 
 export interface TeamView {
-  ready: { online: boolean; server: boolean; admin: boolean; keyKept: boolean };
+  ready: { online: boolean; server: boolean; admin: boolean; keyKept: boolean; unlocked: boolean };
   projects: { id: string; name: string }[];
   members: { fingerprint: string; name: string; all: Access['all']; projects: Access['projects']; since: number }[];
   invites: { inviteId: string; name: string; state: string; expiresAt: number; waiting: boolean }[];
@@ -110,7 +136,7 @@ export async function teamView(actor: Actor): Promise<TeamView> {
   const projects = (db.prepare('SELECT id, name FROM chat_projects ORDER BY name').all() as { id: string; name: string }[]).filter(r => validProject(r.id));
   const c = onlineWorkspace().config();
   const place = c ? await onlinePlace(c.placeId).catch(() => null) : null;
-  const ready = { online: !!c, server: place?.type === 'sftp', admin: place?.type === 'sftp' ? !!(await teamAdminPlace(place).catch(() => null)) : false, keyKept: !!setting(db, ROOT_SETTING) };
+  const ready = { online: !!c, server: place?.type === 'sftp', admin: place?.type === 'sftp' ? !!(await teamAdminPlace(place).catch(() => null)) : false, keyKept: !!setting(db, ROOT_SETTING), unlocked: isUnlocked(actor) };
   if (!ready.server) return { ready, projects, members: [], invites: [] };
   return owner(actor, undefined, async (p) => {
     const list = await accessList(p).catch(() => null);
