@@ -31,6 +31,17 @@ struct UnlockView: View {
                     if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
                 }
                 .buttonStyle(PrimaryButtonStyle())
+            } else if lock.state == .needsBiometry {
+                Text("Turn on \(lock.biometryName) for Girru in Settings. Girru opens only with it.")
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(Theme.secondaryText)
+                Spacer()
+                Button("Open Settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                Button("Try again") { Task { await lock.unlock() } }
+                    .foregroundStyle(Theme.accent)
             } else {
                 if let error = lock.lastError {
                     Text(error).font(.footnote).foregroundStyle(Theme.secondaryText)
@@ -38,11 +49,6 @@ struct UnlockView: View {
                 Spacer()
                 Button("Unlock with \(lock.biometryName)") { Task { await lock.unlock() } }
                     .buttonStyle(PrimaryButtonStyle())
-                    .disabled(lock.state == .unlocking)
-                // Same system check; iOS offers the passcode after a failed or
-                // cancelled Face ID, so this is the obvious way there.
-                Button("Use passcode") { Task { await lock.unlock() } }
-                    .foregroundStyle(Theme.accent)
                     .disabled(lock.state == .unlocking)
             }
         }

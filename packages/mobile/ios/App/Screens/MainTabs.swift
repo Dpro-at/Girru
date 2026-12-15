@@ -79,7 +79,7 @@ struct MainTabs: View {
 }
 
 extension MainTabs {
-    /// The terminal button: Face ID / Touch ID / passcode first, then the chat page opens its terminal full size.
+    /// The terminal button: Face ID / Touch ID first, then the chat page opens its terminal full size.
     func openTerminal() {
         Task { @MainActor in
             guard await model.lock.confirmSensitive(reason: "Open the terminal") != nil else { return }

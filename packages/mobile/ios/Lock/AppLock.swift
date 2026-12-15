@@ -11,6 +11,8 @@ final class AppLock: ObservableObject {
         case unlocked
         /// The phone has no passcode, so nothing can protect the keys.
         case needsPasscode
+        /// Face ID / Touch ID is off, not set up or not allowed for Girru.
+        case needsBiometry
     }
 
     @Published private(set) var state: State = .locked
@@ -44,7 +46,7 @@ final class AppLock: ObservableObject {
         case .faceID: return "Face ID"
         case .touchID: return "Touch ID"
         case .opticID: return "Optic ID"
-        default: return "passcode"
+        default: return "Face ID"
         }
     }
 
@@ -53,45 +55,55 @@ final class AppLock: ObservableObject {
         defaults.set(data, forKey: Self.policyKey)
     }
 
-    /// Face ID / Touch ID with the phone passcode as fallback.
+    /// Face ID / Touch ID only (owner's decision, 2026-12-15): no passcode
+    /// button and no passcode fallback. The one exception is iOS's own rule:
+    /// after too many failed tries Face ID is locked until the phone passcode
+    /// is entered once, so only then does the system ask for it.
     func unlock() async {
-        guard state == .locked || state == .needsPasscode else { return }
+        guard state == .locked || state == .needsPasscode || state == .needsBiometry else { return }
+        guard let c = await biometricCheck(reason: "Unlock Girru", fresh: false) else { return }
+        context = c
+        lastError = nil
+        state = .unlocked
+    }
+
+    /// One biometric check. Sets `state` to explain why it could not run.
+    private func biometricCheck(reason: String, fresh: Bool) async -> LAContext? {
         let c = LAContext()
-        c.localizedFallbackTitle = "Use passcode"
+        c.localizedFallbackTitle = ""
+        if fresh { c.touchIDAuthenticationAllowableReuseDuration = 0 }
         var error: NSError?
-        guard c.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
-            state = (error?.code == LAError.passcodeNotSet.rawValue) ? .needsPasscode : .locked
-            lastError = state == .needsPasscode ? nil : "This iPhone cannot check who you are right now."
-            return
-        }
-        state = .unlocking
-        do {
-            let ok = try await c.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Unlock Girru")
-            if ok {
-                context = c
-                lastError = nil
-                state = .unlocked
-            } else {
-                state = .locked
+        if !c.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) {
+            switch error.flatMap({ LAError.Code(rawValue: $0.code) }) {
+            case .passcodeNotSet:
+                if !fresh { state = .needsPasscode; lastError = nil }
+                return nil
+            case .biometryLockout:
+                // iOS only re-enables Face ID after the phone passcode.
+                if !fresh { state = .unlocking }
+                let ok = (try? await c.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) ?? false
+                if !fresh { state = ok ? .unlocking : .locked }
+                return ok ? c : nil
+            default:
+                if !fresh { state = .needsBiometry; lastError = nil }
+                return nil
             }
-        } catch {
-            // Cancel and failure both leave the app locked; the button stays.
-            state = .locked
         }
+        if !fresh { state = .unlocking }
+        do {
+            if try await c.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason) { return c }
+        } catch {}
+        // Cancel and failure both leave the app locked; the button stays.
+        if !fresh { state = .locked }
+        return nil
     }
 
     /// Asks again even while unlocked, for terminal and high-risk approvals.
     /// Returns a fresh context to sign with.
     func confirmSensitive(reason: String) async -> LAContext? {
         guard state == .unlocked else { return nil }
-        let c = LAContext()
         // No reuse of an earlier Face ID match: this must be a new check.
-        c.touchIDAuthenticationAllowableReuseDuration = 0
-        do {
-            return try await c.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) ? c : nil
-        } catch {
-            return nil
-        }
+        return await biometricCheck(reason: reason, fresh: true)
     }
 
     func lock() {

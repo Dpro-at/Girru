@@ -7,7 +7,7 @@ import Foundation
 struct SessionCoreUISource: CoreUISource {
     /// Signs one command body behind the app lock and sends it (AppModel.send).
     let send: @Sendable (_ body: String, _ stream: (@Sendable (StreamEvent) -> Void)?) async throws -> CommandReply
-    /// The terminal opens only after a fresh Face ID / Touch ID / passcode check (the owner's decision).
+    /// The terminal opens only after a fresh Face ID / Touch ID check (the owner's decision).
     let terminal: TerminalGate
     /// Asks for that check; true when it passed.
     let confirm: @Sendable (_ reason: String) async -> Bool
