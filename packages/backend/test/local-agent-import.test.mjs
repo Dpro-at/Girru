@@ -24,6 +24,8 @@ await loadFile(warmup);
 process.chdir(dir);
 process.env.HOME = dir;
 process.env.USERPROFILE = dir;
+// The import follows moved Codex and Claude Code folders: never the developer's own.
+delete process.env.CODEX_HOME; delete process.env.CLAUDE_CONFIG_DIR;
 process.env.DATABASE_PATH = join(dir, '.data', 'agent-player.db');
 process.env.JWT_SECRET = randomBytes(64).toString('hex');
 process.env.ENCRYPTION_KEY = randomBytes(32).toString('hex');

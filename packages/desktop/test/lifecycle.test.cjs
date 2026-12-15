@@ -49,12 +49,14 @@ test('launch token: 43 url-safe characters, new every time', () => {
 });
 
 test('backend env: loopback, random port, data dir, token; no unrelated variables', () => {
-  const env = backendEnv({ base: { PATH: '/bin', HOME: '/h', OPENAI_API_KEY: 'sk-x', DATABASE_PATH: '/real.db' }, dataDir: '/d', token: 't'.repeat(43), allowedOrigin: 'http://127.0.0.1:5' });
+  const env = backendEnv({ base: { PATH: '/bin', HOME: '/h', CODEX_HOME: '/c', CLAUDE_CONFIG_DIR: '/cc', OPENAI_API_KEY: 'sk-x', DATABASE_PATH: '/real.db' }, dataDir: '/d', token: 't'.repeat(43), allowedOrigin: 'http://127.0.0.1:5' });
   assert.equal(env.HOST, '127.0.0.1');
   assert.equal(env.PORT, '0');
   assert.equal(env.AGENT_PLAYER_DATA_DIR, '/d');
   assert.equal(env.ALLOWED_ORIGINS, 'http://127.0.0.1:5');
   assert.equal(env.PATH, '/bin');
+  assert.equal(env.CODEX_HOME, '/c', 'moved agent folders reach the conversation import');
+  assert.equal(env.CLAUDE_CONFIG_DIR, '/cc');
   assert.equal(env.OPENAI_API_KEY, undefined);
   assert.equal(env.DATABASE_PATH, undefined);
   assert.match(env.GIRRU_APP_VERSION, /^[A-Za-z0-9.+_-]{1,40}$/);
