@@ -19,6 +19,7 @@ import { dataPath } from '../config/data-root.js';
 import { readRegularFile } from './read-regular-file.js';
 import { MAX_TALK_BYTES } from './avatar-talk.js';
 import { randomBytes } from 'node:crypto';
+import { collectionOf, motionSpec, type MotionSpec } from './agent-avatar.js';
 import { AvatarError, AVATAR_VIEWS, EXPRESSIONS, MAX_LAYERS, MAX_LAYER_BYTES, MAX_LAYER_SET_BYTES, MAX_MODEL_BYTES, MAX_PICTURE_BYTES, addAvatar, avatarPicture, avatarStatus, expressionsOf, isBinaryGltf, layerPart, prepareAvatar, sniffAvatarImage, type AddInput, type AvatarInfo } from './agent-avatar.js';
 
 const ID = /^(?=[a-z0-9-]{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -64,6 +65,10 @@ export interface LibraryAvatar {
   from?: 'genvr';
   /** AVATAR-STORE-01: in the Girru Store, not on this computer yet; using it gets it first. */
   store?: boolean;
+  /** AVATAR-2D-MOTION-01: played by Girru's 2D motion engine (data only: an engine and a character it knows). */
+  motion?: MotionSpec;
+  /** AVATAR-2D-MOTION-01: one choice of a collection (Shapes, Stick Figures, ASCII Souls): the gallery shows one card for it. */
+  collection?: { id: string; name: string };
 }
 
 export const libraryRoot = () => dataPath('avatar-library', 'avatars');
@@ -133,6 +138,8 @@ export function parseAvatarManifest(raw: unknown, folderId: string, lang = 'en')
     ...(storeOwner(m.owner) ? { owner: storeOwner(m.owner)! } : {}),
     ...(type === '3d' && typeof m.moves === 'boolean' ? { moves: m.moves } : {}),
     ...(own && m.from === 'genvr' ? { from: 'genvr' as const } : {}),
+    ...(type === '2d-layers' && !own && motionSpec(m.motion) ? { motion: motionSpec(m.motion)! } : {}),
+    ...(type === '2d-layers' && !own && collectionOf(m.collection) ? { collection: collectionOf(m.collection)! } : {}),
   };
 }
 
@@ -150,7 +157,7 @@ export async function listLibrary(lang = 'en'): Promise<LibraryAvatar[]> {
   const root = libraryRoot();
   if (!await realDir(root)) return [];
   const out: LibraryAvatar[] = [];
-  for (const id of (await fs.readdir(root)).sort().slice(0, 500)) {
+  for (const id of (await fs.readdir(root)).sort().slice(0, 1000)) {
     if (!ID.test(id)) continue;
     const dir = path.join(root, id);
     if (!await realDir(dir)) continue;
@@ -248,7 +255,7 @@ export async function useLibraryAvatar(agentId: string, id: unknown, lang = 'en'
   }
   const { dir, avatar } = built ? { dir: '', avatar: built } : await entry(id, lang);
   if (!avatar.usable) throw new AvatarError(409, 'not_usable_yet', 'This avatar can’t be used yet.');
-  const info: AvatarInfo = { source: avatar.id, name: avatar.name, type: avatar.type, gender: avatar.gender, framing: avatar.framing, style: avatar.style, expressions: avatar.expressions, ...(avatar.views ? { views: avatar.views } : {}) };
+  const info: AvatarInfo = { source: avatar.id, name: avatar.name, type: avatar.type, gender: avatar.gender, framing: avatar.framing, style: avatar.style, expressions: avatar.expressions, ...(avatar.views ? { views: avatar.views } : {}), ...(avatar.motion ? { motion: avatar.motion } : {}), ...(avatar.collection ? { collection: avatar.collection } : {}) };
   if (built) return addAvatar(agentId, { label: avatar.name }, { info, body: built.body });
   if (avatar.type === '3d') {
     for (const name of ['model.glb', 'model.vrm']) {

@@ -1,0 +1,83 @@
+// AVATAR-2D-MOTION-01: the 2D motion catalogue, the wire contract, the gallery's collection cards and the engine's
+// rule that Store packages stay data (no script ever comes from an avatar).
+require('./load.cjs');
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const React = require('../node_modules/react');
+const { renderToStaticMarkup } = require('../node_modules/react-dom/server');
+const { allowedRequest } = require('../src/session.ts');
+const { avatarResponse } = require('../src/agent-avatar-contract.js');
+const cat = require('../src/avatar-motion/catalog.ts');
+
+test('the catalogue has every character and move of the approved inventory', () => {
+  assert.equal(cat.COLLECTIONS.shapes.options.length, 100);
+  assert.equal(cat.COLLECTIONS['stick-figures'].options.length, 100);
+  assert.equal(cat.COLLECTIONS['ascii-souls'].options.length, 100);
+  for (const c of Object.values(cat.COLLECTIONS)) assert.equal(new Set(c.options.map(o => o[0])).size, c.options.length);
+  assert.equal(cat.motionsOf({ engine: 'shapes', character: 'shape-circle' }).length, 100);
+  assert.equal(cat.motionsOf({ engine: 'stick-figures', character: 'stick-pip' }).length, 100);
+  assert.equal(cat.motionsOf({ engine: 'painted', character: 'rin' }).length, 20);
+  assert.equal(cat.motionsOf({ engine: 'painted', character: 'maple' })[2].id, 'wink');
+  assert.equal(cat.motionsOf({ engine: 'painted', character: 'rin' })[2].id, 'peace');
+  assert.deepEqual(cat.motionsOf({ engine: 'ascii-souls', character: 'ascii-atom' }), []);
+  assert.equal(cat.characterIndex({ engine: 'shapes', character: 'shape-circle' }), 0);
+  assert.equal(cat.characterIndex({ engine: 'shapes', character: 'shape-newer' }), -1);
+  assert.equal(cat.characterIndex({ engine: 'painted', character: 'maple' }), 1);
+  assert.equal(cat.RIG_PARTS.length, 24);
+});
+
+test('the move follows the agent: by hand, then talking, then the feeling, then work, else idle', () => {
+  const s = { engine: 'shapes', character: 'shape-circle' }, slot = id => cat.motionSlot(s, id);
+  assert.equal(cat.pickMotion(s, {}), 0);
+  assert.equal(cat.pickMotion(s, { working: true }), slot('thinking'));
+  assert.equal(cat.pickMotion(s, { mood: 'happy', working: true }), slot('happy'));
+  assert.equal(cat.pickMotion(s, { speaking: true, mood: 'sad' }), slot('talking'));
+  assert.equal(cat.pickMotion(s, { manual: 'rain-walk', speaking: true }), slot('rain-walk'));
+  assert.equal(cat.pickMotion(s, { manual: 'no-such-move' }), 0);
+  const rin = { engine: 'painted', character: 'rin' };
+  assert.equal(cat.pickMotion(rin, { speaking: true }), cat.motionSlot(rin, 'talk'));
+  assert.equal(cat.pickMotion(rin, { mood: 'thinking' }), cat.motionSlot(rin, 'think'));
+  assert.equal(cat.voiceOnly({ engine: 'ascii-souls', character: 'ascii-atom' }), true);
+  assert.equal(cat.voiceOnly(s), false);
+});
+
+test('contract: the motion action, and motion fields pass back only when they are valid', () => {
+  const p = '/api/agents/agent-1/avatar';
+  assert.equal(allowedRequest('POST', p, { action: 'motion', motion: 'rain-walk', seconds: 5 }), true);
+  assert.equal(allowedRequest('POST', p, { action: 'motion', motion: null }), true);
+  assert.equal(allowedRequest('POST', p, { action: 'motion', motion: 'Rain Walk' }), false);
+  assert.equal(allowedRequest('POST', p, { action: 'motion', motion: 'dance', extra: 1 }), false);
+  const e = avatarResponse('/api/agents/agent-1/avatar/expression', 200, { expression: null, until: null, gesture: null, gestureUntil: null, motion: 'dance', motionUntil: '2026-12-16T00:00:00.000Z' });
+  assert.equal(e.motion, 'dance');
+  const lib = avatarResponse('/api/avatar-library', 200, { avatars: [
+    { id: 'shape-circle', name: 'Circle', type: '2d-layers', usable: true, expressions: [], motion: { engine: 'shapes', character: 'shape-circle', speech: 'mouth' }, collection: { id: 'shapes', name: 'Shapes' } },
+    { id: 'odd', name: 'Odd', type: '2d-layers', usable: true, expressions: [], motion: { engine: 'script', character: 'x' }, collection: { id: 'Bad Id', name: 'x' } }] });
+  assert.deepEqual(lib.avatars[0].motion, { engine: 'shapes', character: 'shape-circle', speech: 'mouth' });
+  assert.deepEqual(lib.avatars[0].collection, { id: 'shapes', name: 'Shapes' });
+  assert.equal(lib.avatars[1].motion, undefined);
+  assert.equal(lib.avatars[1].collection, undefined);
+});
+
+test('the gallery shows one card per collection, its characters in the collection order', () => {
+  const { motionCollections, inCollection, MotionSetCard } = require('../src/avatar-motion/MotionSetSheet.tsx');
+  const item = (id, engine) => ({ id, name: id, usable: true, motion: { engine, character: id }, collection: { id: engine, name: engine === 'shapes' ? 'Shapes' : 'ASCII Souls' } });
+  const items = [item('shape-triangle', 'shapes'), item('shape-circle', 'shapes'), item('ascii-atom', 'ascii-souls'), { id: 'rin', name: 'Rin', usable: true, motion: { engine: 'painted', character: 'rin' } }, { id: 'mira', name: 'Mira', usable: true }];
+  const sets = motionCollections(items);
+  assert.deepEqual(sets.map(s => [s.id, s.items.map(x => x.id)]), [['shapes', ['shape-circle', 'shape-triangle']], ['ascii-souls', ['ascii-atom']]]);
+  assert.deepEqual(items.filter(x => !inCollection(x)).map(x => x.id), ['rin', 'mira']);
+  const html = renderToStaticMarkup(React.createElement(MotionSetCard, { set: sets[0], cover: x => React.createElement('i', null, x.id), onOpen() {} }));
+  assert.match(html, /Shapes/);
+  assert.match(html, /2 characters · 100 moves each/);
+});
+
+test('the engine is app code: no network, no eval, no Store script; Store files stay pictures', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../src/avatar-motion/engine.js'), 'utf8');
+  for (const bad of [/\bfetch\(/, /XMLHttpRequest/, /\beval\(/, /new Function\(/, /import\(/, /localStorage/, /document\.cookie/]) assert.doesNotMatch(src, bad);
+  assert.doesNotMatch(src, /data:audio\//, 'the demo voice sample is not shipped');
+  assert.doesNotMatch(src, /\.\.\/painted\//, 'the private painted sheets are never loaded');
+  const store = fs.readFileSync(path.join(__dirname, '../../backend/src/services/store-avatars.ts'), 'utf8');
+  assert.match(store, /const AVATAR_FILE = \/\^\(\?:avatar\\\.json\|cover/);
+  assert.doesNotMatch(store.match(/const AVATAR_FILE = [^\n]+/)[0], /\.(?:m?js|html|svg)\b/);
+});

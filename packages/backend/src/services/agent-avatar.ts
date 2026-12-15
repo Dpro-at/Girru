@@ -58,7 +58,32 @@ const GESTURE_FRAMES = GESTURES.flatMap(g => (['left', 'right'] as const).flatMa
  * the face picks cells with). The face then talks with frames of its own talking video.
  */
 export const TALK_PARTS = ['talk_rest', 'talk_mouths', 'talk_eyes', 'talk'] as const;
-export const EXTRA_PARTS = ['back_hair', 'legs', 'arm_left', 'arm_right', 'front_hair', 'brows', 'iris', 'mouth_round', 'mouth_wide', 'mouth_mbp', 'mouth_fv', 'mouth_l', 'glasses', ...EXPRESSIONS, ...EXPRESSIONS.map(e => `${e}_talk` as const), ...EXPRESSIONS.map(e => `${e}_mouth` as const), ...GESTURES.flatMap(g => [`${g}_arm_left`, `${g}_arm_right`] as const), ...GESTURE_FRAMES, ...GESTURES.map(g => `${g}_clip` as const), 'clip_rest', 'ready_arm_left', 'ready_arm_right', 'preview', ...TALK_PARTS] as const;
+/**
+ * A painted rig (AVATAR-2D-MOTION-01): the pieces Girru's 2D motion engine moves for a painted character (Rin, Maple):
+ * face, coat, hands, arms, legs, eye and laugh patches, eight mouth frames and four eyelid frames. Pictures only.
+ */
+export const RIG_PARTS = ['face', 'coat', 'hand_peace', 'hand_open', 'arm_left', 'arm_right', 'leg_left', 'leg_right', 'eye_left', 'eye_right', 'laugh', 'speak',
+  ...[1, 2, 3, 4, 5, 6, 7, 8].map(i => `mouth_${i}`), ...[1, 2, 3, 4].map(i => `lid_${i}`)].map(p => `rig_${p}`);
+/** The engines of Girru's 2D motion engine (trusted app code); a Store avatar only names one (manifest `motion`). */
+export const MOTION_ENGINES = ['shapes', 'stick-figures', 'ascii-souls', 'painted'] as const;
+export interface MotionSpec { engine: typeof MOTION_ENGINES[number]; character: string; speech: 'mouth' | 'voice-only' }
+const MOTION_ID = /^(?=[a-z0-9-]{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** A manifest's `motion` block, checked: { engine, character, speech? }; anything else gives null (the avatar then plays as a plain layer set). */
+export function motionSpec(v: unknown): MotionSpec | null {
+  const m = v as Record<string, unknown> | null;
+  if (!m || typeof m !== 'object' || Array.isArray(m) || !Object.keys(m).every(k => ['engine', 'character', 'speech'].includes(k))) return null;
+  if (typeof m.engine !== 'string' || !(MOTION_ENGINES as readonly string[]).includes(m.engine) || typeof m.character !== 'string' || !MOTION_ID.test(m.character)) return null;
+  if (m.speech !== undefined && m.speech !== 'mouth' && m.speech !== 'voice-only') return null;
+  return { engine: m.engine as MotionSpec['engine'], character: m.character, speech: m.speech === 'voice-only' || m.engine === 'ascii-souls' ? 'voice-only' : 'mouth' };
+}
+/** A manifest's `collection` block (one card for a whole set of choices): { id, name }. */
+export function collectionOf(v: unknown): { id: string; name: string } | null {
+  const c = v as Record<string, unknown> | null;
+  if (!c || typeof c !== 'object' || Array.isArray(c) || typeof c.id !== 'string' || !MOTION_ID.test(c.id) || typeof c.name !== 'string') return null;
+  const name = c.name.replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+  return name ? { id: c.id, name } : null;
+}
+export const EXTRA_PARTS = ['back_hair', 'legs', 'arm_left', 'arm_right', 'front_hair', 'brows', 'iris', 'mouth_round', 'mouth_wide', 'mouth_mbp', 'mouth_fv', 'mouth_l', 'glasses', ...EXPRESSIONS, ...EXPRESSIONS.map(e => `${e}_talk` as const), ...EXPRESSIONS.map(e => `${e}_mouth` as const), ...GESTURES.flatMap(g => [`${g}_arm_left`, `${g}_arm_right`] as const), ...GESTURE_FRAMES, ...GESTURES.map(g => `${g}_clip` as const), 'clip_rest', 'ready_arm_left', 'ready_arm_right', 'preview', ...TALK_PARTS, ...RIG_PARTS] as const;
 const PARTS = new Set<string>([...NEEDED_PARTS, ...EXTRA_PARTS]);
 const EXPRESSION_SET = new Set<string>(EXPRESSIONS);
 /** The expressions a layer set can show (its parts named like a standard expression). */
@@ -94,7 +119,7 @@ export interface AvatarVersion {
 }
 /** A crop of the kit canvas in fractions (0–1) of its width and height. */
 export interface ViewBox { x: number; y: number; w: number; h: number }
-export interface AvatarInfo { source: string; name: string; type: string; gender: string; framing: string; style: string; expressions: { id: string; label: string; talk: boolean }[]; views?: Partial<Record<'head' | 'half' | 'full', ViewBox>> }
+export interface AvatarInfo { source: string; name: string; type: string; gender: string; framing: string; style: string; expressions: { id: string; label: string; talk: boolean }[]; views?: Partial<Record<'head' | 'half' | 'full', ViewBox>>; /** AVATAR-2D-MOTION-01: played by Girru's 2D motion engine. */ motion?: MotionSpec; /** AVATAR-2D-MOTION-01: one choice of this collection. */ collection?: { id: string; name: string } }
 interface Forgotten { id: string; forgottenAt: number; version: AvatarVersion }
 /** How much of the avatar shows: the face, half the body, or the whole body (only when the avatar has a full-body view). */
 export const AVATAR_VIEWS = ['head', 'half', 'full'] as const;
@@ -328,6 +353,8 @@ export async function addAvatar(agentId: string, input: AddInput, extra: AddExtr
       await fs.rename(temp, within(f.versions, id));
     } catch (e) { await fs.rm(temp, { recursive: true, force: true }).catch(() => {}); throw e; }
     const full: AvatarVersion = { id, createdAt: new Date().toISOString(), ...version, ...(extra.info ? { info: extra.info } : {}) };
+    // A drawing with no speaking mouth answers with the voice only (owner decision 2026-12-15): no face part is missing.
+    if (extra.info?.motion?.speech === 'voice-only' && full.missing) full.missing = [];
     const previous = s.current;
     s.versions.push(full);
     s.current = id;
@@ -483,6 +510,27 @@ export function expressionNow(agentId: string): { expression: string | null; unt
   const x = showing.get(agentId);
   if (!x || x.until <= Date.now()) { showing.delete(agentId); return { expression: null, until: null }; }
   return { expression: x.expression, until: new Date(x.until).toISOString() };
+}
+
+// ---- The move an agent's 2D motion avatar plays now (AVATAR-2D-MOTION-01): set by the agent (MCP show_motion) or the owner. In memory only. ----
+const moving = new Map<string, { motion: string; until: number }>();
+/** Plays a move of the avatar's own list (its id, e.g. dance, rain-walk) for a few seconds (1–60), or back to automatic with null. */
+export function showMotion(agentId: string, motion: unknown, seconds: unknown = 8): { motion: string | null; motionUntil: string | null } {
+  agent(agentId);
+  if (motion === null || motion === 'auto') { moving.delete(agentId); return { motion: null, motionUntil: null }; }
+  if (typeof motion !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(motion) || motion.length > 40) throw new AvatarError(400, 'invalid_motion');
+  const s = seconds === undefined ? 8 : seconds;
+  if (typeof s !== 'number' || !Number.isFinite(s) || s < 1 || s > 60) throw new AvatarError(400, 'invalid_input');
+  const until = Date.now() + Math.round(s * 1000);
+  moving.set(agentId, { motion, until });
+  if (moving.size > 500) moving.delete(moving.keys().next().value as string);
+  return { motion, motionUntil: new Date(until).toISOString() };
+}
+export function motionNow(agentId: string): { motion: string | null; motionUntil: string | null } {
+  agent(agentId);
+  const x = moving.get(agentId);
+  if (!x || x.until <= Date.now()) { moving.delete(agentId); return { motion: null, motionUntil: null }; }
+  return { motion: x.motion, motionUntil: new Date(x.until).toISOString() };
 }
 
 // ---- The hand pose an agent shows now (AV13): set by the agent (MCP show_gesture) or the owner. In memory only. ----

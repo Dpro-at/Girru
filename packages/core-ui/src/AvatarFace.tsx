@@ -12,8 +12,10 @@ import type { Mouth, Wanted } from './lip-sync';
 import { cellOrigin, hasTalkTake, nextTalkBlink, nextTalkCell, planTalk, talkIndexOf, talkJumps } from './talk-take';
 import type { TalkIndex } from './talk-take';
 import { tr } from './i18n';
+import { MotionPlayer, MOTION_MIN_SIZE, canPlayMotion } from './avatar-motion/MotionPlayer';
+import type { MotionSpec } from './avatar-motion/catalog';
 
-type Version = { id: string; kind: 'picture' | 'layers' | 'model'; parts?: string[]; info?: { expressions?: { id: string; label: string; talk?: boolean }[]; views?: Partial<Record<AvatarView, Box>> } | null };
+type Version = { id: string; kind: 'picture' | 'layers' | 'model'; parts?: string[]; info?: { expressions?: { id: string; label: string; talk?: boolean }[]; views?: Partial<Record<AvatarView, Box>>; motion?: MotionSpec } | null };
 /** How much of the avatar shows (Settings › Avatar › Show, MCP set_view): the face, half the body or the whole body. */
 export type AvatarView = 'head' | 'half' | 'full';
 /** A box on the kit's canvas, in fractions of its width and height. */
@@ -52,7 +54,9 @@ export function loadAvatar(client: SessionClient, agentId: string, fresh = false
     const version = body?.current ?? null, view = body?.view ?? 'half';
     if (!version || version.kind === 'model') return { version, images: {}, view };
     if (version.kind === 'picture') return { version, images: { picture: await picture(client, agentId, version.id) }, view };
-    const parts = (version.parts ?? []).filter(p => p !== 'preview');
+    // AVATAR-2D-MOTION-01: the engine draws Shapes, Stick Figures and ASCII Souls itself; only the pictures a small still face uses are read.
+    const drawn = version.info?.motion && version.info.motion.engine !== 'painted';
+    const parts = (version.parts ?? []).filter(p => p !== 'preview' && (!drawn || STILL_PARTS.includes(p)));
     const images: Record<string, string> = {};
     await inBatches(parts, PICTURE_READS, async p => { const src = await picture(client, agentId, version.id, p).catch(() => ''); if (src) images[p] = src; });
     return { version, images, view };
@@ -127,6 +131,8 @@ export function viewPlacement(box: Box, aspect: number) {
   return { width: pct(aspect * k), height: pct(k), left: pct((1 - bw * k) / 2 - box.x * aspect * k), top: pct((1 - bh * k) / 2 - box.y * k) };
 }
 
+/** The pictures a still face of a 2D motion avatar needs (small faces; an app that cannot play the motion). */
+const STILL_PARTS = ['body', 'face', 'eyes_open', 'eyes_closed', 'mouth_closed', 'legs', 'arm_left', 'arm_right'];
 /** Layers drawn back to front; the eyes, mouth and expression pick one picture each. */
 const BACK = ['back_hair', 'legs', 'body', 'arm_left', 'arm_right', 'face'] as const;
 const FRONT = ['brows', 'front_hair'] as const;
@@ -137,11 +143,14 @@ const FRONT = ['brows', 'front_hair'] as const;
  * thinking, surprised, shy, sad …): its layer shows when the set has it, and its talking version
  * (`<id>_talk`) while the mouth moves (AV11).
  */
-export function AvatarFace({ client, agentId, name, size, talking = 'voice', mood, gesture, view, className }: { client: SessionClient | null; agentId: string; name: string; size: number; talking?: 'voice' | 'preview' | 'quiet'; mood?: string; gesture?: string; view?: AvatarView; className?: string }) {
+export function AvatarFace({ client, agentId, name, size, talking = 'voice', mood, gesture, view, motion, working, paused, className }: { client: SessionClient | null; agentId: string; name: string; size: number; talking?: 'voice' | 'preview' | 'quiet'; mood?: string; gesture?: string; view?: AvatarView;
+  /** AVATAR-2D-MOTION-01: a move picked by hand (its id) for a 2D motion avatar; the agent's work state; a still frame. */ motion?: string | null; working?: boolean; paused?: boolean; className?: string }) {
   const avatar = useAvatar(client, agentId);
   const v = avatar?.version;
   if (v?.kind === 'model') return <span className={`avatar-face avatar-face-3d ${className ?? ''}`} style={{ inlineSize: size, blockSize: size }} title={tr('avatar.n3dModel')}><UiIcon name="cube" size={Math.round(size * 0.45)} /></span>;
   if (v?.kind === 'picture' && avatar?.images.picture) return <span className={`avatar-face ${className ?? ''}`} style={{ inlineSize: size, blockSize: size }}><img className="avatar-face-breath" src={avatar.images.picture} alt="" draggable={false} /></span>;
+  const spec = v?.kind === 'layers' ? v.info?.motion : undefined;
+  if (spec && size >= MOTION_MIN_SIZE && canPlayMotion(spec, avatar?.images)) return <MotionPlayer spec={spec} images={avatar?.images} agentId={agentId} size={size} view={view ?? (size >= 120 ? avatar!.view ?? 'half' : 'head')} talking={talking} mood={mood} gesture={gesture} motion={motion} working={working} paused={paused} className={className} />;
   if (v?.kind === 'layers' && Object.keys(avatar?.images ?? {}).length) return <LayerPlayer images={avatar!.images} agentId={agentId} size={size} talking={talking} mood={mood} gesture={gesture} view={view ?? (size >= 120 ? avatar!.view ?? 'half' : 'small')} views={v.info?.views ?? undefined} className={className} />;
   return <Avatar name={name} agentId={agentId} size={size} />;
 }
@@ -599,17 +608,19 @@ function useTalkGestures(images: Record<string, string>, active: boolean): strin
  * The expression and hand pose an agent asked its face to show (MCP show_expression / show_gesture, AV11, AV13).
  * Read only while `active` (the agent is working or talking), every 1.5 s; null when there is none.
  */
-export function useShownLook(client: SessionClient | null, agentId: string, active: boolean): { expression: string | null; gesture: string | null } {
-  const [value, setValue] = useState<{ expression: string | null; gesture: string | null }>({ expression: null, gesture: null });
+export type ShownLook = { expression: string | null; gesture: string | null; /** AVATAR-2D-MOTION-01 (MCP show_motion). */ motion: string | null };
+const NO_LOOK: ShownLook = { expression: null, gesture: null, motion: null };
+export function useShownLook(client: SessionClient | null, agentId: string, active: boolean): ShownLook {
+  const [value, setValue] = useState<ShownLook>(NO_LOOK);
   useEffect(() => {
-    if (!client || !agentId || !active) { setValue({ expression: null, gesture: null }); return; }
+    if (!client || !agentId || !active) { setValue(NO_LOOK); return; }
     let alive = true, timer: ReturnType<typeof setTimeout>;
     const read = async () => {
       try {
         const r = await client.request({ method: 'GET', path: avatarPath(agentId, '/expression') } as never);
-        const b = r.body as { expression?: string | null; gesture?: string | null } | null;
-        const ok = r.status === 200;
-        if (alive) setValue(v => { const n = { expression: ok && typeof b?.expression === 'string' ? b.expression : null, gesture: ok && typeof b?.gesture === 'string' ? b.gesture : null }; return n.expression === v.expression && n.gesture === v.gesture ? v : n; });
+        const b = r.body as { expression?: string | null; gesture?: string | null; motion?: string | null } | null;
+        const ok = r.status === 200, str = (x: unknown) => ok && typeof x === 'string' ? x : null;
+        if (alive) setValue(v => { const n = { expression: str(b?.expression), gesture: str(b?.gesture), motion: str(b?.motion) }; return n.expression === v.expression && n.gesture === v.gesture && n.motion === v.motion ? v : n; });
       } catch { /* keep the last one */ }
       if (alive) timer = setTimeout(read, document.hidden ? 4000 : 1500);
     };

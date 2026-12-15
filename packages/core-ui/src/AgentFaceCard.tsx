@@ -163,7 +163,7 @@ export function AgentFaceCard({ client, controller, onAvatarSettings }: { client
               : info?.kind === 'model' ? (info.body
                 ? <GenVRAvatar body={info.body} name={agent.name} size={Math.max(120, width)} className="panel-avatar-face" />
                 : <span className="panel-avatar-empty"><UiIcon name="cube" size={34} /><small>{tr('agent.n3dModel')} {info.format || 'GLB'}</small><small>{tr('agent.genvrShowsYourOwn3d')}</small></span>)
-              : info ? <AvatarFace client={client} agentId={agent.id} name={agent.name} size={Math.max(120, width)} mood={mood} gesture={look.gesture ?? undefined} className="panel-avatar-face" /> : null}
+              : info ? <AvatarFace client={client} agentId={agent.id} name={agent.name} size={Math.max(120, width)} mood={mood} gesture={look.gesture ?? undefined} motion={look.motion} working={state === 'working'} className="panel-avatar-face" /> : null}
             {speaking && <span className="panel-avatar-chip" role="status"><span className="dot" aria-hidden="true" />{tr('agent.speaking')}</span>}
             {info && info.kind !== 'none' && <button type="button" className="panel-avatar-open" aria-label={tr('agent.openTheAvatarView')} title={tr('agent.openTheAvatarView')}
               onClick={e => { e.stopPropagation(); setStage(true); }} onKeyDown={e => { if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') menu.at(e, items); }}><UiIcon name="expand" size={13} /></button>}

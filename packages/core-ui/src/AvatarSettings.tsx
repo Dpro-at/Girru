@@ -19,11 +19,13 @@ import {GenVRAvatar} from './GenVRAvatar';
 import {AvatarSetCard,AvatarSetSheet,useAvatarSets} from './AvatarSetSheet';
 import {avatarPath,GENVR_BODIES,AVATAR_EXPRESSIONS,AVATAR_LAYERS,AVATAR_LAYER_BYTES,AVATAR_LAYER_SET_BYTES,AVATAR_MODEL_BYTES,AVATAR_PICTURE_BYTES} from './agent-avatar-contract.js';
 import { tr, trn } from './i18n';
+import {MotionSetCard,MotionSetSheet,inCollection,motionCollections} from './avatar-motion/MotionSetSheet';
+import type {MotionSpec} from './avatar-motion/catalog';
 
 type Kind='picture'|'layers'|'model';
-export type AvatarInfo={source:string;name:string;type:string;gender:string;framing:string;style:string;expressions:{id:string;label:string;talk:boolean}[];views?:Partial<Record<'head'|'half'|'full',{x:number;y:number;w:number;h:number}>>};
+export type AvatarInfo={source:string;name:string;type:string;gender:string;framing:string;style:string;expressions:{id:string;label:string;talk:boolean}[];views?:Partial<Record<'head'|'half'|'full',{x:number;y:number;w:number;h:number}>>;/** AVATAR-2D-MOTION-01 */motion?:MotionSpec;collection?:{id:string;name:string}};
 export type AvatarVersion={id:string;kind:Kind;label:string;createdAt:string|null;bytes:number;format:string;parts?:string[];missing?:string[];body?:string;info?:AvatarInfo};
-export type LibraryAvatar={id:string;name:string;summary:string;type:string;gender:string;framing:string;style:string;expressions:{id:string;label:string;talk:boolean}[];usable:boolean;store?:boolean;/** AV17: uploaded by the owner (Yours). */own?:boolean;/** AV17: a GenVR body GenVR draws. */body?:string;format?:string;/** AV19: a 3D model with a skeleton moves in worlds. */moves?:boolean;/** AV19: made in GenVR. */from?:'genvr';/** AVATAR-SETS-01: installed from this avatar set. */fromSet?:{id:string;name:string}};
+export type LibraryAvatar={id:string;name:string;summary:string;type:string;gender:string;framing:string;style:string;expressions:{id:string;label:string;talk:boolean}[];usable:boolean;store?:boolean;/** AV17: uploaded by the owner (Yours). */own?:boolean;/** AV17: a GenVR body GenVR draws. */body?:string;format?:string;/** AV19: a 3D model with a skeleton moves in worlds. */moves?:boolean;/** AV19: made in GenVR. */from?:'genvr';/** AVATAR-SETS-01: installed from this avatar set. */fromSet?:{id:string;name:string};/** AVATAR-2D-MOTION-01: played by the 2D motion engine; one choice of a collection card. */motion?:MotionSpec;collection?:{id:string;name:string}};
 /** A layer kit that talks with frames of its own talking video (AVATAR-TALK-RUNTIME-01). */
 export const talksFromTake=(v:{kind:string;parts?:string[]}|null|undefined)=>!!v&&v.kind==='layers'&&['talk_rest','talk_mouths','talk'].every(p=>v.parts?.includes(p));
 export const TAKE_LINE='Talks with frames from its video';
@@ -240,6 +242,8 @@ export function AvatarGallery({client,agentName,agentId,onSetDone,current,busy,i
  const [side,setSide]=useState<AvatarSide>(initialSide),[filter,setFilter]=useState<Filter>(NO_FILTER);
  const menu=useMenu();
  const [openSet,setOpenSet]=useState<string|null>(null),{sets}=useAvatarSets(client,!!agentId&&!!onSetDone);
+ // AVATAR-2D-MOTION-01: Shapes, Stick Figures and ASCII Souls are one card each (300 choices), opened in their own sheet.
+ const [openMotion,setOpenMotion]=useState<string|null>(null);
  const set=sets?.find(s=>s.id===openSet)??null;
  const [renaming,setRenaming]=useState(''),[reload,setReload]=useState(0);
  useEffect(()=>{let alive=true;void client.request({method:'GET',path:'/api/avatar-library'} as never).then(r=>{if(!alive)return;if(r.status!==200){setFailed(true);setItems([]);return;}setItems(((r.body as {avatars?:LibraryAvatar[]})?.avatars??[]));}).catch(()=>{if(alive){setFailed(true);setItems([]);}});return()=>{alive=false;};},[client,reload]);
@@ -251,9 +255,10 @@ export function AvatarGallery({client,agentName,agentId,onSetDone,current,busy,i
   ...(x.type==='3d'&&onEditInGenVR?[{label:tr('avatar.editInGenvr'),icon:'pencil' as const,run:()=>onEditInGenVR(x)}]:[]),
   ...(x.own?['sep' as const,{label:tr('avatar.rename'),icon:'pencil' as const,shortcut:'F2',run:()=>setRenaming(x.id)},{label:tr('avatar.forget'),icon:'trash' as const,danger:true,shortcut:'⌫',run:()=>forgetOwn(x)}]:[])];
  const cardKeys=(e:React.KeyboardEvent,x:LibraryAvatar)=>{if(!x.own)return;if(e.key==='F2'){e.preventDefault();setRenaming(x.id);}else if(e.key==='Backspace'||e.key==='Delete'){e.preventDefault();forgetOwn(x);}};
- useEffect(()=>{const esc=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!menu.menu&&!openSet){e.preventDefault();onClose();}};window.addEventListener('keydown',esc);return()=>window.removeEventListener('keydown',esc);},[onClose,menu.menu,openSet]);
+ useEffect(()=>{const esc=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!menu.menu&&!openSet&&!openMotion){e.preventDefault();onClose();}};window.addEventListener('keydown',esc);return()=>window.removeEventListener('keydown',esc);},[onClose,menu.menu,openSet,openMotion]);
  const q=search.trim().toLowerCase();
- const shown=(items??[]).filter(x=>avatarGroup(x).side===side&&(!filter.who||x.gender===filter.who)&&(!filter.style||x.style===filter.style)&&(!filter.body||x.framing===filter.body)&&(!q||x.name.toLowerCase().includes(q)));
+ const motionSets=side==='2d'?motionCollections(items??[]):[],motionSet=motionSets.find(m=>m.id===openMotion)??null;
+ const shown=(items??[]).filter(x=>!inCollection(x)&&avatarGroup(x).side===side&&(!filter.who||x.gender===filter.who)&&(!filter.style||x.style===filter.style)&&(!filter.body||x.framing===filter.body)&&(!q||x.name.toLowerCase().includes(q)));
  const pick=shown.find(x=>x.id===chosen)??null;
  const filtered=!!(filter.who||filter.style||filter.body);
  const opt=(key:keyof Filter,value:string,label:string):MenuItem=>({label,checked:filter[key]===value,run:()=>setFilter(f=>({...f,[key]:value}))});
@@ -285,6 +290,7 @@ export function AvatarGallery({client,agentName,agentId,onSetDone,current,busy,i
       :!items.some(x=>avatarGroup(x).side===side)?<div className="avg-empty"><UiIcon name="store" size={26}/><b>{failed?tr('avatar.theAvatarsCouldNotBe'):tr('avatar.noAvatarsHereYet')}</b><span>{tr('avatar.readyMadeComeFromTheStore')}</span><span className="avg-empty-actions"><button type="button" onClick={()=>{setFailed(false);setItems(null);setReload(n=>n+1);}}><UiIcon name="refresh" size={14}/>{tr('avatar.tryAgain')}</button><button type="button" onClick={onOwnFile}><UiIcon name="upload" size={14}/>{tr('avatar.upload')}</button></span></div>
       :<p className="vs-muted">{tr('avatar.noAvatarMatchesTheseFilters')}</p>)
      :groups.map(g=><section key={g.name} className="avg-group" aria-label={g.name}><h4 className="avg-group-title">{g.name}{g.note&&<small>{g.note}</small>}</h4><div className="avg-group-grid">{g.items.map(card)}</div></section>)}
+    {side==='2d'&&!q&&!filtered&&motionSets.length>0&&<section className="avg-group" aria-label={tr('avatar.motionSets')}><h4 className="avg-group-title">{tr('avatar.motionSets')}<small>{tr('avatar.fromTheStore')}</small></h4><div className="as-grid as-grid-small">{motionSets.map(m=><MotionSetCard key={m.id} set={m} cover={x=><Cover client={client} item={x as LibraryAvatar}/>} onOpen={()=>setOpenMotion(m.id)}/>)}</div></section>}
     {side==='3d'&&!q&&!filtered&&!!sets?.length&&<section className="avg-group" aria-label={tr('avatar-sets.sets')}><h4 className="avg-group-title">{tr('avatar-sets.sets')}<small>{tr('avatar.fromTheStore')}</small></h4><div className="as-grid as-grid-small">{sets.map(s=><AvatarSetCard key={s.id} client={client} set={s} onOpen={()=>setOpenSet(s.id)}/>)}</div></section>}
    </div>
    <footer className="avg-foot"><span className="vs-muted">{side==='3d'?tr('avatar.genvrDraws3dAvatarsPicked'):tr('avatar.pickedAvatarsAreUsedAt')}</span>
@@ -294,6 +300,7 @@ export function AvatarGallery({client,agentName,agentId,onSetDone,current,busy,i
     <button type="button" className="primary" disabled={!pick||!pick.usable||!!busy} onClick={()=>pick&&onPick(pick)}>{busy||tr('avatar.useThisAvatar')}</button></footer>
   </div>
   <ContextMenu menu={menu.menu} onClose={menu.close}/>
+  {motionSet&&<MotionSetSheet set={motionSet} agentName={agentName} inUse={current} busy={busy} cover={x=><Cover client={client} item={x}/>} onUse={x=>onPick(x)} onClose={()=>setOpenMotion(null)}/>}
   {set&&agentId&&onSetDone&&<AvatarSetSheet client={client} set={set} agent={{id:agentId,name:agentName}} inUse={current} onClose={()=>setOpenSet(null)} onDone={r=>{setOpenSet(null);onSetDone(r);}}/>}
  </div>;
 }
@@ -347,12 +354,14 @@ export function RandomPicker({client,choice,onPick,onUpload,onClose}:{client:Ses
  useEffect(()=>{let on=true;void client.request({method:'GET',path:'/api/avatar-library'} as never).then(r=>{if(on)setItems(r.status===200?((r.body as {avatars?:LibraryAvatar[]})?.avatars??[]):[]);}).catch(()=>{if(on)setItems([]);});return()=>{on=false;};},[client,reload]);
  useEffect(()=>{const out=(e:MouseEvent)=>{if(box.current&&!box.current.contains(e.target as Node)&&!(e.target as HTMLElement).closest?.('.av-split-more'))onClose();};const esc=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();onClose();}};
   document.addEventListener('mousedown',out);window.addEventListener('keydown',esc,true);box.current?.focus();return()=>{document.removeEventListener('mousedown',out);window.removeEventListener('keydown',esc,true);};},[onClose]);
- const usable=(items??[]).filter(x=>x.usable&&(side==='any'||(side==='3d')===(x.type==='3d')));
- const sets=side==='2d'?[]:[...new Map(usable.filter(x=>x.fromSet).map(x=>[x.fromSet!.id,x.fromSet!])).values()];
+ const sided=(items??[]).filter(x=>x.usable&&(side==='any'||(side==='3d')===(x.type==='3d')));
+ // AVATAR-2D-MOTION-01: a 2D motion collection is picked from only as its own set (as the backend does).
+ const usable=sided.filter(x=>!x.collection);
+ const sets=[...new Map([...(side==='2d'?[]:usable.filter(x=>x.fromSet).map(x=>[x.fromSet!.id,x.fromSet!] as const)),...sided.filter(x=>x.collection).map(x=>[x.collection!.id,x.collection!] as const)]).values()];
  const rows:{key:string;name:string;note:string;icon?:'layers';xs:LibraryAvatar[];choice:RandomChoice}[]=[
   {key:'all',name:tr('avatar.everythingIHave'),note:tr('avatar.everythingNote'),xs:usable,choice:{side}},
   ...SIDE_GROUPS[side].map(g=>({key:`g:${g}`,name:RANDOM_GROUP_NAMES[g],note:RANDOM_GROUP_NOTES[g](),xs:usable.filter(x=>randomGroupOf(x)===g),choice:{side,group:g}})),
-  ...sets.map(t=>({key:`s:${t.id}`,name:t.name,note:tr('avatar.setNote'),icon:'layers' as const,xs:usable.filter(x=>x.fromSet?.id===t.id),choice:{side,set:t.id,setName:t.name}}))];
+  ...sets.map(t=>({key:`s:${t.id}`,name:t.name,note:tr('avatar.setNote'),icon:'layers' as const,xs:sided.filter(x=>x.fromSet?.id===t.id||x.collection?.id===t.id),choice:{side,set:t.id,setName:t.name}}))];
  const now=rows.find(r=>r.key===sel&&r.xs.length)??rows[0];
  const pick=()=>{if(now.xs.length)onPick(now.choice);};
  const row=(r:typeof rows[number])=><button key={r.key} type="button" role="radio" aria-checked={now.key===r.key} className="av-rp-row" disabled={!r.xs.length} onClick={()=>setSel(r.key)} onDoubleClick={()=>r.xs.length&&onPick(r.choice)}>

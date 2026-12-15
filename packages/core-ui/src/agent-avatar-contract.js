@@ -28,6 +28,9 @@ export const AVATAR_VOICE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/;
 export const AVATAR_VIEWS = ['head', 'half', 'full'];
 /** Hand poses (rest is the kit's own arms). */
 export const AVATAR_GESTURES = ['think', 'point', 'wave', 'explain', 'clap', 'ok'];
+/** AVATAR-2D-MOTION-01: a move of a 2D motion avatar's own list (dance, rain-walk …). */
+export const AVATAR_MOTION_ID = /^(?=.{1,40}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const AVATAR_MOTION_ENGINES = ['shapes', 'stick-figures', 'ascii-souls', 'painted'];
 export const AVATAR_EXPRESSIONS = ['smile', 'happy', 'laugh', 'thinking', 'surprised', 'shy', 'sad', 'worried', 'angry', 'wink'];
 const GENDERS = ['girl', 'boy', 'none'], FRAMINGS = ['full-body', 'half-body', 'head'], STYLES = ['painted-3d', 'anime', 'flat-2d', 'realistic', 'pixel'], TYPES = ['2d-layers', '2d-picture', '3d'];
 /** GenVR's own bodies (AV17), drawn by GenVR. */
@@ -100,12 +103,13 @@ export function allowedAvatar(method, path, body) {
       && (body.seconds === undefined || (typeof body.seconds === 'number' && body.seconds >= 1 && body.seconds <= 60));
     case 'view': return only(body, ['action', 'view']) && AVATAR_VIEWS.includes(body.view);
     case 'voice': return only(body, ['action', 'voice']) && typeof body.voice === 'string' && (body.voice === '' || AVATAR_VOICE_ID.test(body.voice));
+    case 'motion': return only(body, ['action', 'motion', 'seconds']) && (body.motion === null || body.motion === 'auto' || AVATAR_MOTION_ID.test(body.motion)) && (body.seconds === undefined || (typeof body.seconds === 'number' && body.seconds >= 1 && body.seconds <= 60));
     case 'gesture': return only(body, ['action', 'gesture', 'seconds']) && (body.gesture === null || body.gesture === 'rest' || AVATAR_GESTURES.includes(body.gesture))
       && (body.seconds === undefined || (typeof body.seconds === 'number' && body.seconds >= 1 && body.seconds <= 60));
     default: return false;
   }
 }
-const CODES = ['invalid_agent', 'invalid_input', 'invalid_kind', 'invalid_data', 'too_large', 'too_many_layers', 'not_a_picture', 'not_a_model', 'no_layers', 'invalid_layer', 'duplicate_part', 'layer_not_transparent', 'no_known_layers', 'too_many_versions', 'invalid_version', 'no_version', 'invalid_part', 'no_avatar', 'no_picture', 'no_part', 'avatar_unavailable', 'invalid_avatar', 'invalid_expression', 'not_usable_yet', 'invalid_view', 'invalid_gesture', 'store_unavailable', 'invalid_talk', 'no_agent', 'skill_missing', 'no_model', 'invalid_body', 'too_many_avatars', 'invalid_voice', 'nothing_to_pick', 'invalid_side', 'invalid_group', 'invalid_set', 'group_or_set', 'invalid_exclude'];
+const CODES = ['invalid_agent', 'invalid_input', 'invalid_kind', 'invalid_data', 'too_large', 'too_many_layers', 'not_a_picture', 'not_a_model', 'no_layers', 'invalid_layer', 'duplicate_part', 'layer_not_transparent', 'no_known_layers', 'too_many_versions', 'invalid_version', 'no_version', 'invalid_part', 'no_avatar', 'no_picture', 'no_part', 'avatar_unavailable', 'invalid_avatar', 'invalid_expression', 'not_usable_yet', 'invalid_view', 'invalid_gesture', 'store_unavailable', 'invalid_talk', 'no_agent', 'skill_missing', 'no_model', 'invalid_body', 'too_many_avatars', 'invalid_voice', 'nothing_to_pick', 'invalid_side', 'invalid_group', 'invalid_set', 'group_or_set', 'invalid_exclude', 'invalid_motion'];
 const iso = x => text(x, 40) ? x : null;
 const word = (x, n) => text(x, n) ? x : '';
 const expressionList = list => Array.isArray(list) ? list.filter(e => record(e) && AVATAR_EXPRESSIONS.includes(e.id)).slice(0, 40).map(e => ({ id: e.id, label: word(e.label, 40) || e.id, talk: e.talk === true })) : [];
@@ -113,7 +117,15 @@ function info(x) {
   if (!record(x) || !libraryId(x.source)) return null;
   return { source: x.source, name: word(x.name, 80), type: TYPES.includes(x.type) ? x.type : '2d-layers', gender: GENDERS.includes(x.gender) ? x.gender : 'none',
     framing: FRAMINGS.includes(x.framing) ? x.framing : 'head', style: STYLES.includes(x.style) ? x.style : 'painted-3d', expressions: expressionList(x.expressions),
-    ...(views(x.views) ? { views: views(x.views) } : {}) };
+    ...(views(x.views) ? { views: views(x.views) } : {}), ...(motion(x.motion) ? { motion: motion(x.motion) } : {}), ...(collection(x.collection) ? { collection: collection(x.collection) } : {}) };
+}
+/** AVATAR-2D-MOTION-01: the engine and character Girru's 2D motion engine plays (data only). */
+function motion(m) {
+  if (!record(m) || !AVATAR_MOTION_ENGINES.includes(m.engine) || !libraryId(m.character)) return null;
+  return { engine: m.engine, character: m.character, speech: m.speech === 'voice-only' ? 'voice-only' : 'mouth' };
+}
+function collection(c) {
+  return record(c) && libraryId(c.id) && text(c.name, 80) && c.name ? { id: c.id, name: c.name } : null;
 }
 /** The kit's crop boxes (fractions of the canvas); anything else is dropped. */
 function views(v) {
@@ -136,6 +148,7 @@ function libraryAvatar(a) {
   return { id: a.id, name: a.name, summary: word(a.summary, 200), version: word(a.version, 40), updated: iso(a.updated), maker: word(a.maker, 80),
     type: TYPES.includes(a.type) ? a.type : '2d-layers', gender: GENDERS.includes(a.gender) ? a.gender : 'none', framing: FRAMINGS.includes(a.framing) ? a.framing : 'head',
     style: STYLES.includes(a.style) ? a.style : a.own === true ? '' : 'painted-3d', madeWithAI: a.madeWithAI === true, expressions: expressionList(a.expressions), usable: a.usable === true, ...(a.store === true ? { store: true } : {}),
+    ...(motion(a.motion) ? { motion: motion(a.motion) } : {}), ...(collection(a.collection) ? { collection: collection(a.collection) } : {}),
     ...(a.own === true ? { own: true } : {}), ...(GENVR_BODIES.includes(a.body) ? { body: a.body } : {}), ...(['GLB', 'VRM', 'GenVR'].includes(a.format) ? { format: a.format } : {}),
     // AVATAR-SETS-01: a choice installed from an avatar set says which set it came from.
     ...(record(a.fromSet) && /^[a-z0-9-]{1,64}$/.test(a.fromSet.id) && text(a.fromSet.name, 80) && a.fromSet.name ? { fromSet: { id: a.fromSet.id, name: a.fromSet.name } } : {}) };
@@ -156,7 +169,7 @@ export function avatarResponse(path, status_, body) {
   if (!record(body)) throw Error('protocol');
   if (p.part === 'library' && 'avatar' in body) { const a = libraryAvatar(body.avatar); if (!a) throw Error('protocol'); return { avatar: a }; }
   if (p.part === 'library') {
-    if (!Array.isArray(body.avatars) || body.avatars.length > 500) throw Error('protocol');
+    if (!Array.isArray(body.avatars) || body.avatars.length > 1000) throw Error('protocol');
     return { avatars: body.avatars.map(libraryAvatar).filter(Boolean) };
   }
   if (p.part === 'model') {
@@ -169,8 +182,10 @@ export function avatarResponse(path, status_, body) {
   }
   if (p.part === 'expression' || ('expression' in body && 'until' in body)) {
     return { expression: AVATAR_EXPRESSIONS.includes(body.expression) ? body.expression : null, until: iso(body.until),
-      ...('gesture' in body ? { gesture: AVATAR_GESTURES.includes(body.gesture) ? body.gesture : null, gestureUntil: iso(body.gestureUntil) } : {}) };
+      ...('gesture' in body ? { gesture: AVATAR_GESTURES.includes(body.gesture) ? body.gesture : null, gestureUntil: iso(body.gestureUntil) } : {}),
+      ...('motion' in body ? { motion: text(body.motion, 40) && AVATAR_MOTION_ID.test(body.motion) ? body.motion : null, motionUntil: iso(body.motionUntil) } : {}) };
   }
+  if ('motion' in body && 'motionUntil' in body) return { motion: text(body.motion, 40) && AVATAR_MOTION_ID.test(body.motion) ? body.motion : null, motionUntil: iso(body.motionUntil) };
   if ('gesture' in body && 'gestureUntil' in body) return { gesture: AVATAR_GESTURES.includes(body.gesture) ? body.gesture : null, gestureUntil: iso(body.gestureUntil) };
   if (p.part === 'face') {
     if (!versionId(body.version) || !['image/png', 'image/jpeg', 'image/webp'].includes(body.type) || !base64(body.data, b64len(AVATAR_PICTURE_BYTES)) || !['head', 'body'].includes(body.crop)) throw Error('protocol');

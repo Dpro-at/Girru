@@ -203,3 +203,15 @@ test('AV20 use_random_for_all gives only agents with no avatar, spreading picks'
  const p=calls.filter(c=>c.method==='POST').map(c=>c.body);
  assert.deepEqual(p,[{action:'use_random',side:'2d',exclude:[]},{action:'use_random',side:'2d',exclude:['a1']}]);
 });
+
+test('AVATAR-2D-MOTION-01: show_motion needs no confirmation, plain move ids only, auto goes back',async()=>{
+ const calls=[];const backend={request:async(method,path,body)=>{calls.push({method,path,body});
+  if(path==='/api/auth/me')return {user:{role:'owner',status:'active'}};
+  return {motion:body.motion,motionUntil:body.motion?'2026-12-16T20:00:00.000Z':null};}};
+ const r=await workspaceAvatarTool({operation:'show_motion',agentId:'mira',motion:'rain-walk',seconds:5},backend);
+ assert.equal(r.data.motion,'rain-walk');
+ const back=await workspaceAvatarTool({operation:'show_motion',agentId:'mira',motion:'auto'},backend);
+ assert.equal(back.data.motion,null);
+ await assert.rejects(()=>workspaceAvatarTool({operation:'show_motion',agentId:'mira',motion:'Rain Walk'},backend),/move/);
+ assert.deepEqual(calls.filter(c=>c.method==='POST').map(c=>c.body),[{action:'motion',motion:'rain-walk',seconds:5},{action:'motion',motion:null}]);
+});

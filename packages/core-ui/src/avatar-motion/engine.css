@@ -1,0 +1,33 @@
+/* Girru 2D motion engine (AVATAR-2D-MOTION-01): only the moving square of each player shows; the rest of its
+   markup (lists the engine keeps for itself) stays hidden. Transparent: the app's own surface shows through. */
+.gm-engine { position: absolute; inset: 0; pointer-events: none; }
+.gm-engine.gm-interactive { pointer-events: auto; }
+.gm-engine main, .gm-engine header, .gm-engine .top, .gm-engine .framebar, .gm-engine aside, .gm-engine #gallery,
+.gm-engine .stage .row, .gm-engine .ar, .gm-engine .blink { display: none !important; }
+.gm-engine .work, .gm-engine .stage { position: absolute; inset: 0; display: block; background: transparent; }
+.gm-engine #viewport { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); overflow: hidden; touch-action: pan-y; }
+.gm-engine #world { display: block; width: 100%; height: 100%; }
+.gm-engine svg#scene { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; }
+.gm-engine #scene #actor { transform-origin: 0 0; }
+.gm-engine #crewRig { display: none; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.gm-engine.anime #crewRig { display: block; }
+.gm-engine.anime #scene, .gm-engine.anime #world { display: none !important; }
+/* Stick Figures keep black lines with a light edge, so they read on a dark surface too. */
+.gm-engine.people #viewport #actor { filter: drop-shadow(0 0 1px #eff4ff) drop-shadow(0 0 1px #dce5ff); }
+.gm-engine.people .stage.dark #actor { filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 1px #fff); }
+
+/* The player's own box (a face, the stage, the sheet preview). */
+.avatar-motion { position: relative; display: inline-block; flex: none; overflow: hidden; }
+/* Collection cards and sheet (reuse the avatar set window: .as-*). */
+.gm-set-covers { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 75px 75px; background: var(--surface); }
+.gm-set-covers > span { display: grid; place-items: center; overflow: hidden; }
+.gm-set-covers .avg-cover, .gm-char-pic .avg-cover { inline-size: 100%; block-size: 100%; object-fit: contain; }
+.gm-char-pic { display: grid; place-items: center; overflow: hidden; }
+.gm-view { place-items: center; }
+.gm-view-show { position: absolute; inset-block-start: 8px; inset-inline-end: 8px; }
+.gm-moves-row { align-items: flex-start; }
+.gm-moves { display: flex; flex-wrap: wrap; gap: 4px; max-block-size: 92px; overflow: auto; flex: 1; min-inline-size: 0; }
+.gm-moves button { block-size: 24px; padding: 0 8px; border-radius: 6px; font-size: 12px; }
+.gm-moves button[aria-checked=true] { background: var(--row-active); }
+.avatar-stage-moves { max-block-size: 40vh; overflow: auto; }
+.avatar-stage-move { gap: 8px; min-block-size: 30px; }

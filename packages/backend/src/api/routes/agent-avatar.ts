@@ -27,7 +27,7 @@ import type { FastifyInstance } from 'fastify';
 import { actorOf } from '../../auth/auth-gate.js';
 import { actorOrReply, requireOwner } from '../../repositories/scope.js';
 import { validAgentFileId } from '../../services/agent-files.js';
-import { AvatarError, MAX_LAYER_SET_BYTES, MAX_MODEL_BYTES, addAvatar, avatarModel, avatarPicture, avatarStatus, bringBackAvatarVersion, expressionNow, forgetAvatarVersion, gestureNow, showGesture, removeAvatar, setAvatarView, setAvatarVoice, showExpression, useAvatarVersion } from '../../services/agent-avatar.js';
+import { AvatarError, MAX_LAYER_SET_BYTES, MAX_MODEL_BYTES, addAvatar, avatarModel, avatarPicture, avatarStatus, bringBackAvatarVersion, expressionNow, forgetAvatarVersion, gestureNow, motionNow, showGesture, showMotion, removeAvatar, setAvatarView, setAvatarVoice, showExpression, useAvatarVersion } from '../../services/agent-avatar.js';
 import { agentFace, forgetLibraryAvatar, genvrMovedNotice, giveRandomAvatar, importToLibrary, libraryCover, listGallery, renameLibraryAvatar, restoreLibraryAvatar, useLibraryAvatar } from '../../services/avatar-library.js';
 import { DesignError, startAvatarDesign } from '../../services/avatar-design.js';
 import { useRandomAvatar } from '../../services/avatar-random.js';
@@ -45,6 +45,7 @@ const KEYS: Record<string, string[]> = {
   view: ['action', 'view'],
   voice: ['action', 'voice'],
   gesture: ['action', 'gesture', 'seconds'],
+  motion: ['action', 'motion', 'seconds'],
   design: ['action'],
 };
 /** The largest upload (a 20 MB model or a 15 MB layer set) as base64 JSON, with room for the rest of the body. */
@@ -85,6 +86,7 @@ export async function agentAvatarRoutes(fastify: FastifyInstance) {
       if (action === 'view') return await setAvatarView(id, b.view);
       if (action === 'voice') return await setAvatarVoice(id, b.voice);
       if (action === 'gesture') return showGesture(id, b.gesture, b.seconds);
+      if (action === 'motion') return showMotion(id, b.motion, b.seconds);
       if (action === 'design') { const user = actorOf(request)?.userId; if (!user) return reply.code(403).send({ code: 'forbidden' }); return reply.code(201).send({ conversation: await startAvatarDesign(user, id) }); }
       return await bringBackAvatarVersion(id, b.version);
     } catch (error) { return fail(reply, error); }
@@ -104,7 +106,7 @@ export async function agentAvatarRoutes(fastify: FastifyInstance) {
 
   fastify.get<{ Params: { id: string } }>('/api/agents/:id/avatar/expression', owner, async (request, reply) => {
     if (!allowed(request, reply)) return reply;
-    try { return { ...expressionNow(request.params.id), ...gestureNow(request.params.id) }; } catch (error) { return fail(reply, error); }
+    try { return { ...expressionNow(request.params.id), ...gestureNow(request.params.id), ...motionNow(request.params.id) }; } catch (error) { return fail(reply, error); }
   });
 
   const ownerOnly = (request: any, reply: any) => { reply.header('Cache-Control', 'no-store'); return !!actorOrReply(reply, actorOf(request), requireOwner); };

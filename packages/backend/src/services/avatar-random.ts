@@ -46,12 +46,16 @@ export function randomWhere(c: RandomChoice): Where {
 /** The installed avatar set an own 3D avatar came from, when the library marks one. */
 const setOf = (a: LibraryAvatar): { id: string } | undefined => (a as LibraryAvatar & { fromSet?: { id: string } }).fromSet;
 
-/** The avatars a random pick may choose from (usable now, matching the choice). */
+/**
+ * The avatars a random pick may choose from (usable now, matching the choice). The choices of a 2D motion collection
+ * (Shapes, Stick Figures, ASCII Souls: 300 of them) are picked only when that collection is named as the set, so
+ * "everything" and the gallery groups keep picking from the avatars they always had (AVATAR-2D-MOTION-01).
+ */
 export function randomPool(all: LibraryAvatar[], w: Pick<Where, 'side' | 'group' | 'set'>): LibraryAvatar[] {
   return all.filter(a => a.usable &&
     (w.side === 'any' || (w.side === '3d') === (a.type === '3d')) &&
     (!w.group || randomGroupOf(a) === w.group) &&
-    (!w.set || setOf(a)?.id === w.set));
+    (w.set ? setOf(a)?.id === w.set || a.collection?.id === w.set : !a.collection));
 }
 
 /** One item from the pool, never one in `exclude` unless nothing else is left. */
@@ -84,7 +88,7 @@ export async function useRandomAvatar(agentId: string, choice: RandomChoice & { 
       const r = await useLibraryAvatar(agentId, pick.id);
       let status = r.status;
       if (replaced && replaced.id !== r.version.id) status = (await forgetAvatarVersion(agentId, replaced.id)).status;
-      return { avatar: { id: pick.id, name: pick.name, side: pick.type === '3d' ? '3d' as const : '2d' as const, group: randomGroupOf(pick), ...(setOf(pick) ? { set: setOf(pick)!.id } : {}) }, version: r.version, ...(replaced ? {} : { previous: r.previous }), status };
+      return { avatar: { id: pick.id, name: pick.name, side: pick.type === '3d' ? '3d' as const : '2d' as const, group: randomGroupOf(pick), ...(setOf(pick) ? { set: setOf(pick)!.id } : pick.collection ? { set: pick.collection.id } : {}) }, version: r.version, ...(replaced ? {} : { previous: r.previous }), status };
     } catch (error) {
       if (!(error instanceof AvatarError) || !pick.store) throw error;
       left = left.filter(a => a.id !== pick.id);

@@ -5,6 +5,7 @@
 @import './voice-settings.css';
 @import './avatar-settings.css';
 @import './avatar-sets.css';
+@import './avatar-motion/engine.css';
 @import './voice-chat.css';
 @import './meetings.css';
 @import './bot-list.css';
