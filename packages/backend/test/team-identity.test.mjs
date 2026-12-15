@@ -15,7 +15,9 @@ test('the link: the service gets a check only; the number changes with who claim
   assert.notEqual(T.claimCheck(s),T.claimProof(s));assert.throws(()=>T.parseInviteLink('https://girru.net/join#nope'),/team_link_invalid/);
   const n=T.inviteNumber(s,'a'.repeat(64));assert.ok(n>=0&&n<100);assert.equal(n,T.inviteNumber(s,'a'.repeat(64)));
   const others=new Set(Array.from({length:30},(_,i)=>T.inviteNumber(s,String(i).padStart(64,'0'))));assert.ok(others.size>5,'other accounts see other numbers');
-  const ch=T.numberChoices(n);assert.equal(ch.length,3);assert.ok(ch.includes(n));assert.equal(new Set(ch).size,3);});
+  const ch=T.numberChoices(n);assert.equal(ch.length,3);assert.ok(ch.includes(n));assert.equal(new Set(ch).size,3);
+  for(let i=0;i<300;i++){const c=T.numberChoices(i%100);assert.equal(c.length,3);assert.ok(c.includes(i%100));assert.equal(new Set(c).size,3);assert.ok(c.every(x=>Number.isInteger(x)&&x>=0&&x<100));}
+  const place=[0,0,0];for(let i=0;i<3000;i++)place[T.numberChoices(42).indexOf(42)]++;assert.ok(place.every(c=>c>800),`right number spread over all places: ${place}`);});
 test('a changed Girru password keeps the same team key (the account key does not change)',async()=>{const P=await import('../src/accounts/girru-password.ts');
   const v=await P.newPasswordVault('correct horse battery','acc9'),before=T.teamIdentity(v.accountKey,'acc9').publicKey;
   const c=await P.rewrapWithPassword(v.accountKey,'a brand new phrase','acc9'),k=await P.passwordKeys('a brand new phrase',c.salt,c.kdf);

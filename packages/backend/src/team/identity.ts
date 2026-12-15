@@ -9,7 +9,7 @@
  * both screens show comes from the secret and the claiming account's key fingerprint, so a forwarded link
  * opened by someone else shows a different number, and the service (which never has the secret) cannot make it.
  */
-import { createCipheriv, createDecipheriv, createHash, createHmac, createPrivateKey, createPublicKey, hkdfSync, randomBytes, type KeyObject } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, createPrivateKey, createPublicKey, hkdfSync, randomBytes, randomInt, type KeyObject } from 'node:crypto';
 import { hybridDecapsulate, hybridEncapsulate, hybridSizes, type HybridKemPrivateKey } from '../security/qsl/kem.js';
 import { signComposite, verifyComposite, type CompositePrivateKey, type CompositePublicKey } from '../security/qsl/signatures.js';
 import { ALG } from '../security/qsl/algorithms.js';
@@ -101,6 +101,9 @@ export function inviteNumber(secret: Buffer, memberFingerprint: string): number 
 }
 /** The right number and two others, in random order (board ST2t: the owner picks the one the person says). */
 export function numberChoices(right: number): number[] {
-  const set = new Set([right]); while (set.size < 3) set.add(randomBytes(1)[0] % 100);
-  return [...set].sort(() => randomBytes(1)[0] - 128);
+  const set = new Set([right]); while (set.size < 3) set.add(randomInt(100));
+  const out = [...set];
+  // Fisher-Yates with an unbiased index, so the right number is equally likely in each place.
+  for (let i = out.length - 1; i > 0; i--) { const j = randomInt(i + 1); [out[i], out[j]] = [out[j], out[i]]; }
+  return out;
 }
