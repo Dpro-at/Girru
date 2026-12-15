@@ -1,0 +1,21 @@
+{
+  "done": "Xong",
+  "searchPlugins": "Tìm plugin của {name}",
+  "searchPlugins2": "Tìm plugin",
+  "noPluginMatchesYourSearch": "Không có plugin nào khớp với tìm kiếm của bạn.",
+  "noPluginsFoundIn": "Không tìm thấy plugin nào trong {name}.",
+  "readOnlyTurnPluginsOn": "Chỉ đọc. Hãy bật hoặc tắt plugin ngay trong {name}; Girru không chạy plugin nào trong số này.",
+  "showInTheFooter": "Hiện ở thanh chân trang",
+  "appsPlaces": "Mục ứng dụng",
+  "searchApps": "Tìm ứng dụng",
+  "searchF": "Tìm  ⌘F",
+  "myApps": "Ứng dụng của tôi",
+  "apps": "Ứng dụng",
+  "findMoreInTheApp": "Tìm thêm trong Cửa hàng ứng dụng",
+  "lookAgain": "Kiểm tra lại",
+  "refreshApplications": "Làm mới danh sách ứng dụng",
+  "code": "Code",
+  "signInAgainToExport": "Hãy đăng nhập lại để xuất cuộc trò chuyện này.",
+  "previousSession": "{value} · phiên trước",
+  "namePlugins": "Plugin của {name}"
+}
