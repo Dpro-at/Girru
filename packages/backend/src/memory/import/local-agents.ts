@@ -1,13 +1,15 @@
 import { discoveryFs, isolatedReadRegularFile } from '../../services/discovery-fs.js';
 /**
  * Conversations other coding agents saved on this computer (MEM-IMPORT-01/02):
- *   claude-code   ~/.claude/projects/<project>/<session>.jsonl
- *   codex         ~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl and the
- *                 archived ones, ~/.codex/archived_sessions/rollout-*.jsonl(.zst)
+ *   claude-code   ~/.claude/projects/<project>/<session>.jsonl ($CLAUDE_CONFIG_DIR/projects when set)
+ *   codex         ~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl(.zst) (Codex compresses
+ *                 rollouts older than a week in place) and the archived ones,
+ *                 ~/.codex/archived_sessions/rollout-*.jsonl(.zst) ($CODEX_HOME when set)
  *   antigravity   ~/.gemini/antigravity/conversation_summaries.db (its search
  *                 index holds each conversation's plain user and agent text; the
  *                 per-conversation step stores are binary and are not read)
- *   gemini-cli    ~/.gemini/tmp/<project>/chats/*.json and …/logs.json
+ *   gemini-cli    ~/.gemini/tmp/<project>/chats/*.json (older), chats/session-*.jsonl
+ *                 (an event log that is replayed) and …/logs.json
  * Only these exact files are opened (READABLE): never the credential, account or
  * settings files that sit next to them. Read-only: nothing is changed, moved or
  * deleted (a SQLite store is opened from a private temporary copy). Only the human and agent text turns are
@@ -49,9 +51,20 @@ export const MAX_SESSION_BYTES = 60 * 1024 * 1024;
 const FULL_READ_BYTES = 1024 * 1024;
 const HEAD_CHARS = 512 * 1024;
 
-export function sourceRoot(source: LocalSource, home = os.homedir()): string {
-  if (source === 'claude-code') return path.join(home, '.claude', 'projects');
-  if (source === 'codex') return path.join(home, '.codex');
+/** A folder the owner set in an environment variable (absolute paths only). */
+const envFolder = (name: 'CODEX_HOME' | 'CLAUDE_CONFIG_DIR'): string | null => {
+  const v = process.env[name]?.trim();
+  return v && path.isAbsolute(v) ? path.resolve(v) : null;
+};
+/**
+ * Where a source keeps its conversations. With the default home, a moved Codex or
+ * Claude Code folder (CODEX_HOME, CLAUDE_CONFIG_DIR) is followed; an explicit
+ * `home` (tests, another profile) always uses the folders under it.
+ */
+export function sourceRoot(source: LocalSource, homeArg?: string): string {
+  const home = homeArg ?? os.homedir();
+  if (source === 'claude-code') { const d = homeArg === undefined ? envFolder('CLAUDE_CONFIG_DIR') : null; return d ? path.join(d, 'projects') : path.join(home, '.claude', 'projects'); }
+  if (source === 'codex') return (homeArg === undefined ? envFolder('CODEX_HOME') : null) ?? path.join(home, '.codex');
   if (source === 'antigravity') return path.join(home, '.gemini', 'antigravity');
   return path.join(home, '.gemini', 'tmp');
 }
@@ -71,9 +84,9 @@ export const legacySessionId = (source: LocalSource, file: string, key?: string)
  */
 const READABLE: Record<LocalSource, RegExp> = {
   'claude-code': /^[^/]+\/[^/]+\.jsonl$/,
-  codex: /^(?:sessions\/(?:[^/]+\/){0,3}[^/]+\.jsonl|archived_sessions\/[^/]+\.jsonl(?:\.zst)?)$/,
+  codex: /^(?:sessions\/(?:[^/]+\/){0,3}[^/]+\.jsonl(?:\.zst)?|archived_sessions\/[^/]+\.jsonl(?:\.zst)?)$/,
   antigravity: /^conversation_summaries\.db$/,
-  'gemini-cli': /^[^/]+\/(?:chats\/[^/]+\.json|logs\.json|\.project_root)$/,
+  'gemini-cli': /^[^/]+\/(?:chats\/[^/]+\.jsonl?|logs\.json|\.project_root)$/,
 };
 export function readable(source: LocalSource, file: string, home?: string): boolean {
   const rel = path.relative(sourceRoot(source, home), file);
@@ -179,9 +192,57 @@ export function geminiLog(list: unknown): GeminiChat[] {
   }
   return [...by.values()];
 }
-async function readJson(file: string, home?: string): Promise<unknown> {
+/**
+ * Gemini CLI: a session event log (chats/session-*.jsonl). The first line holds the
+ * session, then each line is a message (by `id`) or an edit: `$set` (session fields;
+ * an older `messages` list replaces the history), `$patch` (new content for messages
+ * by id, `removeIds`, `orderIds`) or `$rewindTo` (drops that message and every later
+ * one). Replayed in order; only the text of person and model messages is kept.
+ */
+export function geminiJsonl(text: string): GeminiChat | null {
+  const meta: { sessionId?: unknown; startTime?: unknown } = {};
+  const msgs = new Map<string, any>();
+  const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue;
+    let o: unknown; try { o = JSON.parse(line); } catch { continue; }
+    if (!isObj(o)) continue;
+    if (typeof o.$rewindTo === 'string') {
+      let drop = false;
+      for (const id of [...msgs.keys()]) { if (id === o.$rewindTo) drop = true; if (drop) msgs.delete(id); }
+      if (!drop) msgs.clear();
+    } else if (isObj(o.$patch)) {
+      const p = o.$patch;
+      for (const u of [...(typeof p.id === 'string' ? [p] : []), ...(Array.isArray(p.updates) ? p.updates : [])]) {
+        const m = isObj(u) && typeof u.id === 'string' ? msgs.get(u.id) : undefined;
+        if (m && 'content' in u) m.content = u.content;
+      }
+      if (Array.isArray(p.removeIds)) for (const id of p.removeIds) if (typeof id === 'string') msgs.delete(id);
+      if (Array.isArray(p.orderIds)) for (const id of p.orderIds) { const m = typeof id === 'string' ? msgs.get(id) : undefined; if (m) { msgs.delete(id); msgs.set(id, m); } }
+    } else if (typeof o.id === 'string') {
+      msgs.set(o.id, { ...o });
+    } else if (isObj(o.$set)) {
+      const set = o.$set;
+      if (Array.isArray(set.messages)) { msgs.clear(); for (const m of set.messages) if (isObj(m) && typeof m.id === 'string') msgs.set(m.id, { ...m }); }
+      if ('sessionId' in set) meta.sessionId = set.sessionId;
+      if ('startTime' in set) meta.startTime = set.startTime;
+    } else if (typeof o.sessionId === 'string' && typeof o.projectHash === 'string') {
+      meta.sessionId = o.sessionId; if ('startTime' in o) meta.startTime = o.startTime;
+    }
+  }
+  if (typeof meta.sessionId !== 'string') return null;
+  return geminiChat({ messages: [...msgs.values()], sessionId: meta.sessionId, startTime: meta.startTime });
+}
+async function readGeminiFile(file: string, home?: string): Promise<string> {
   const { data } = await readRegularFile(file, MAX_SESSION_BYTES, { root: sourceRoot('gemini-cli', home) });
-  return JSON.parse(data.toString('utf8'));
+  return data.toString('utf8');
+}
+async function readJson(file: string, home?: string): Promise<unknown> {
+  return JSON.parse(await readGeminiFile(file, home));
+}
+/** One recorded Gemini CLI chat: the older single JSON file or the newer event log. */
+async function readGeminiChat(file: string, home?: string): Promise<GeminiChat | null> {
+  return file.endsWith('.jsonl') ? geminiJsonl(await readGeminiFile(file, home)) : geminiChat(await readJson(file, home));
 }
 async function geminiProjectRoot(dir: string, home?: string): Promise<string | null> {
   const f = path.join(dir, '.project_root');
@@ -216,7 +277,7 @@ async function enumerate(source: LocalSource, home?: string): Promise<Found[]> {
         const file = path.join(dir, 'chats', f.name);
         if (!f.isFile() || !readable(source, file, home)) continue;
         const st = await statOf(file); if (!st) continue;
-        try { const c = geminiChat(await readJson(file, home)); if (c?.key) seen.add(c.key); } catch { /* skipped */ }
+        try { const c = await readGeminiChat(file, home); if (c?.key) seen.add(c.key); } catch { /* skipped */ }
         out.push({ source, file, ...st });
       }
       const log = path.join(dir, 'logs.json');
@@ -310,8 +371,7 @@ export async function readSession(ref: SessionRef, home?: string): Promise<Sessi
     return { turns: c.turns, cwd: c.cwd, startedAt: c.updatedAt, title: c.title };
   }
   if (source === 'gemini-cli') {
-    const data = await readJson(file, home);
-    const c = ref.key ? geminiLog(data).find(x => x.key === ref.key) : geminiChat(data);
+    const c = ref.key ? geminiLog(await readJson(file, home)).find(x => x.key === ref.key) : await readGeminiChat(file, home);
     if (!c) throw new Error('gone');
     return { turns: c.turns, cwd: await geminiProjectRoot(path.dirname(ref.key ? file : path.dirname(file)), home), startedAt: c.startedAt };
   }
