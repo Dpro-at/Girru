@@ -60,6 +60,8 @@ object Notifier {
             .setContentTitle(notice.title)
             .setContentText(notice.body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(notice.body))
+            // NOTICE-KINDS-01: Android tints the small icon and app name by kind (red, amber; a question stays neutral).
+            .apply { kindColor(notice.level)?.let { setColor(it) } }
             .setContentIntent(openApp(context, id, notice.computerId))
             // The lock screen shows only the neutral line when the owner hides private content there.
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -140,5 +142,12 @@ object Notifier {
         // Distinct request codes keep Approve and Deny from replacing each other.
         val requestCode = (notificationId shl 1) or (if (approve) 1 else 0)
         return PendingIntent.getActivity(context, requestCode, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
+
+    /** NOTICE-KINDS-01: the board P53 colours; null keeps the system's neutral tint for a question. */
+    private fun kindColor(level: NoticeLevel): Int? = when (level) {
+        NoticeLevel.FINAL -> 0xFFC62828.toInt()
+        NoticeLevel.CAREFUL -> 0xFFA15C00.toInt()
+        NoticeLevel.ASK -> null
     }
 }

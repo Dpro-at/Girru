@@ -227,7 +227,7 @@ async function approvalList(ctx: CommandContext, body: Body) {
   for (const a of pending) {
     const d = await getApprovalDetail(a.id);
     if (!d || d.status !== 'pending') continue;
-    out.push({ id: d.id, toolName: d.toolName, category: d.category, agentId: d.agentId, sessionId: d.sessionId, paramsPreview: d.paramsPreview, truncated: d.truncated, fullViewRequired: needsFullView(d), requestedAt: d.requestedAt, paramsHash: d.paramsHash });
+    out.push({ id: d.id, toolName: d.toolName, category: d.category, level: d.level, agentId: d.agentId, sessionId: d.sessionId, paramsPreview: d.paramsPreview, truncated: d.truncated, fullViewRequired: needsFullView(d), requestedAt: d.requestedAt, paramsHash: d.paramsHash });
   }
   await markShown(ctx.deviceId, out.map((a) => a.id), ctx.now());
   return { approvals: out };
@@ -242,7 +242,7 @@ async function approvalDetail(ctx: CommandContext, body: Body) {
   const d = await getApprovalDetail(body.id);
   if (!d || d.status !== 'pending') throw new CommandError('not_pending');
   if (d.params === null || !d.paramsHash) throw new CommandError('full_view_unavailable');
-  const out = { id: d.id, toolName: d.toolName, category: d.category, agentId: d.agentId, sessionId: d.sessionId, params: d.params, maskedFields: d.maskedFields, runScope: d.runScope, requestedAt: d.requestedAt, paramsHash: d.paramsHash };
+  const out = { id: d.id, toolName: d.toolName, category: d.category, level: d.level, agentId: d.agentId, sessionId: d.sessionId, params: d.params, maskedFields: d.maskedFields, runScope: d.runScope, requestedAt: d.requestedAt, paramsHash: d.paramsHash };
   if (Buffer.byteLength(JSON.stringify(out)) > DETAIL_MAX_BYTES) throw new CommandError('too_large');
   recordDetail(ctx.deviceId, d.id, d.paramsHash);
   audit(ctx, 'phone.approval.detail', true, { tool: d.toolName }, { type: 'tool_approval', id: d.id });

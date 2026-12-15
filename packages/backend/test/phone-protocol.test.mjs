@@ -158,3 +158,10 @@ test('notice: signed, sealed under the per-phone key, counter in the AAD, at mos
   assert.throws(() => P.openNotice(env, computer.publicKey, phone.id, nodeCrypto.randomBytes(32)), /bad_tag/);
   assert.throws(() => P.sealNotice(computer, phone.id, key, 4, { kind: 'summary', title: 'a\u0000b', body: '' }), /bad_format/);
 });
+
+test('notice kinds (NOTICE-KINDS-01): the level travels sealed; an unknown level is refused', () => {
+  const computer = ref.createIdentity(), phone = ref.createIdentity(), key = nodeCrypto.randomBytes(32);
+  const env = P.sealNotice(computer, phone.id, key, 1, { kind: 'approval', level: 'final', title: 'Delete · Ash', body: 'Wants to delete 40 files.' });
+  assert.deepEqual(P.openNotice(env, computer.publicKey, phone.id, key).content, { kind: 'approval', level: 'final', title: 'Delete · Ash', body: 'Wants to delete 40 files.' });
+  assert.throws(() => P.sealNotice(computer, phone.id, key, 2, { kind: 'approval', level: 'red', title: 't', body: 'b' }), /bad_format/);
+});

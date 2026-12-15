@@ -104,6 +104,8 @@ public struct ApprovalCard: Identifiable, Equatable, Sendable {
     public var summary: ApprovalSummary
     public var agentId: String?
     public var category: String?
+    /// NOTICE-KINDS-01: the computer's kind for this request.
+    public var level: NoticeLevel = .careful
     public var requestedAt: Date?
     /// The preview's fields as "name: value" lines (already masked and cut by the computer).
     public var lines: [(String, String)]
@@ -111,7 +113,7 @@ public struct ApprovalCard: Identifiable, Equatable, Sendable {
     public var id: String { summary.id }
 
     public static func == (a: ApprovalCard, b: ApprovalCard) -> Bool {
-        a.summary == b.summary && a.agentId == b.agentId && a.category == b.category && a.requestedAt == b.requestedAt
+        a.summary == b.summary && a.agentId == b.agentId && a.category == b.category && a.level == b.level && a.requestedAt == b.requestedAt
             && a.lines.map { $0.0 + "\u{0}" + $0.1 } == b.lines.map { $0.0 + "\u{0}" + $0.1 }
     }
 
@@ -124,7 +126,7 @@ public struct ApprovalCard: Identifiable, Equatable, Sendable {
         let summaries = try ApprovalSummary.list(from: data)
         let items = (data as? [String: Any])?["approvals"] as? [[String: Any]] ?? []
         return zip(summaries, items).map { s, j in
-            ApprovalCard(summary: s, agentId: j["agentId"] as? String, category: j["category"] as? String,
+            ApprovalCard(summary: s, agentId: j["agentId"] as? String, category: j["category"] as? String, level: NoticeLevel.from(j["level"] as? String),
                          requestedAt: PhoneText.date(j["requestedAt"]), lines: PhoneText.lines(j["paramsPreview"]))
         }
     }

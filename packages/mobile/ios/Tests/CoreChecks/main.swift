@@ -827,6 +827,17 @@ func checkPhoneScreens() throws {
     ]])
     check(approvals.first?.title(agentName: "Sara") == "Sara wants to send an email", "approval title in plain words")
     check(approvals.first?.lines.map(\.0) == ["Attachment", "Subject", "To"] && approvals.first?.lines.first?.1 == "…", "preview lines; nested values are not shown")
+    // NOTICE-KINDS-01 (board P53): the computer's kind; missing or unknown = careful.
+    check(approvals.first?.level == .careful, "an approval without a level is careful")
+    let kinds = try ApprovalCard.list(from: ["approvals": [
+        ["id": "k1", "toolName": "delete_files", "category": "delete", "level": "final"],
+        ["id": "k2", "toolName": "send_email", "category": "message", "level": "careful"],
+        ["id": "k3", "toolName": "x", "level": "purple"],
+    ]])
+    check(kinds.map(\.level) == [.final, .careful, .careful], "levels read; an unknown level is careful")
+    check(NoticeLevel.final.titleWord(category: "delete") == "Delete" && NoticeLevel.careful.titleWord(category: "message") == "Send" && NoticeLevel.ask.titleWord(category: nil) == nil, "lock-screen title words")
+    check(NoticeLevel.allCases.sorted { $0.order < $1.order } == [.final, .careful, .ask], "red first, grey last")
+    check(NoticeLevel.from(nil) == .careful && NoticeLevel.from("ask") == .ask, "level from text")
     let board = TeamBoard.members(team, running: running, approvals: approvals)
     check(board.map(\.id) == ["main", "sara", "karim", "lina"], "main first, then needs you, working, free")
     check(board[0].status == .working && board[0].subtitle == "Main agent · Clean the inbox", "main agent working")

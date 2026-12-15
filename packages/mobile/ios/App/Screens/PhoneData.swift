@@ -16,6 +16,10 @@ final class PhoneData: ObservableObject {
     @Published private(set) var computers: [ComputerJoinRequest] = []
     /// A computer that appeared while the app was open: shown once as a banner.
     @Published var freshComputer: ComputerJoinRequest?
+    /// NOTICE-KINDS-01: the newest request not shown yet, for the banner (board P53 · 2).
+    @Published var freshApproval: ApprovalCard?
+    /// The request the banner opens in Approvals.
+    @Published var openApproval: String?
     /// The computer whose sheet Approvals opens (from the banner or a notice).
     @Published var openComputer: String?
     /// Requests the banner already showed. Kept across launches (opaque ids only, nothing private),
@@ -24,6 +28,11 @@ final class PhoneData: ObservableObject {
         didSet { UserDefaults.standard.set(Array(seenComputers), forKey: PhoneData.seenComputersKey) }
     }
     private static let seenComputersKey = "girru.seenComputerRequests"
+    /// Approvals the banner already showed (opaque ids, kept across launches like the computers).
+    private var seenApprovals: Set<String>? = UserDefaults.standard.stringArray(forKey: PhoneData.seenApprovalsKey).map(Set.init) {
+        didSet { UserDefaults.standard.set(Array(seenApprovals ?? []), forKey: PhoneData.seenApprovalsKey) }
+    }
+    private static let seenApprovalsKey = "girru.seenApprovals"
     /// A plain sentence when the computer could not be reached; nil when fine.
     @Published private(set) var problem: String?
 
@@ -62,7 +71,14 @@ final class PhoneData: ObservableObject {
 
     func loadApprovals() async {
         let fresh = await load(try CommandBody.approvalList(), ApprovalCard.list)
-        if let a = fresh { approvals = a }
+        if let a = fresh {
+            // Red first, then amber, then grey; the computer's order inside each kind.
+            approvals = a.enumerated().sorted { ($0.element.level.order, $0.offset) < ($1.element.level.order, $1.offset) }.map(\.element)
+            // The first read after install only remembers what is there: old requests make no banner.
+            if let seen = seenApprovals, let new = approvals.first(where: { !seen.contains($0.id) }) { freshApproval = new }
+            seenApprovals = Set(a.map(\.id))
+            if let f = freshApproval, !a.contains(where: { $0.id == f.id }) { freshApproval = nil }
+        }
         await loadComputers()
         // Only tidy up after a good read: a failed read must not clear notices that are still open.
         if fresh != nil { await tidyNotices() }

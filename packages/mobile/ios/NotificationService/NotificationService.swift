@@ -76,6 +76,10 @@ final class NotificationService: UNNotificationServiceExtension {
         }
         if let id = notice.computerId { c.userInfo = [NoticeCategory.computerIdKey: id] }
         else if let id = notice.approvalId { c.userInfo = [NoticeCategory.approvalIdKey: id] }
+        // NOTICE-KINDS-01: the kind travels with the notice; the app colours what it opens by it.
+        c.userInfo["level"] = (notice.level ?? .careful).rawValue
+        // Cannot be undone breaks through Focus like a security notice.
+        if notice.level == .final { c.interruptionLevel = .timeSensitive }
         return c
     }
 }

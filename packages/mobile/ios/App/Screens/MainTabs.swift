@@ -70,6 +70,23 @@ struct MainTabs: View {
                     try? await Task.sleep(for: .seconds(6))
                     if data.freshComputer?.id == fresh.id { withAnimation { data.freshComputer = nil } }
                 }
+            } else if let fresh = data.freshApproval, place != .approvals {
+                // NOTICE-KINDS-01: the newest request in its kind colour; it leaves the same way.
+                Button {
+                    data.openApproval = fresh.id
+                    data.freshApproval = nil
+                    place = .approvals
+                } label: { ApprovalBanner(card: fresh, agentName: data.name(of: fresh.agentId)) }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 10)
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .gesture(DragGesture(minimumDistance: 12).onEnded { drag in
+                    if drag.translation.height < 0 { withAnimation { data.freshApproval = nil } }
+                })
+                .task(id: fresh.id) {
+                    try? await Task.sleep(for: .seconds(6))
+                    if data.freshApproval?.id == fresh.id { withAnimation { data.freshApproval = nil } }
+                }
             }
         }
         .sheet(isPresented: $settingsOpen) {

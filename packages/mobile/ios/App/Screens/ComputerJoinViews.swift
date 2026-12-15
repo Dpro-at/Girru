@@ -40,10 +40,11 @@ struct ComputerJoinRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("“\(request.label)” wants to open your work").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(2)
                 Group {
+                    // NOTICE-KINDS-01: a new computer is Careful.
                     if let at = request.at {
-                        Text("\(request.how) · ") + Text(at, style: .relative) + Text(" ago")
+                        Text("Careful").fontWeight(.semibold).foregroundColor(Theme.waiting) + Text(" · \(request.how) · ") + Text(at, style: .relative) + Text(" ago")
                     } else {
-                        Text(request.how)
+                        Text("Careful").fontWeight(.semibold).foregroundColor(Theme.waiting) + Text(" · \(request.how)")
                     }
                 }
                 .font(.system(size: 13)).foregroundStyle(Theme.secondaryText)

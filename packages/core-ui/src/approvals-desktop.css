@@ -82,3 +82,10 @@
 .reviewers-place .coverage-list button{align-items:center}
 /* Narrow window: the agent list takes the width and the inspector sits under it. */
 @media (max-width:1000px){.perm-panes{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}.perm-inspector{border-inline-start:0;border-block-start:1px solid var(--border);max-block-size:45vh}}
+
+/* NOTICE-KINDS-01 (phone board P53): colour only warns. The icon follows the kind, not the category: amber = careful, red = cannot be undone. */
+.approvals-desktop .approval-category[data-level],.approvals-desktop .approval-detail-icon[data-level]{color:var(--ap-warn);background:color-mix(in srgb,var(--ap-warn) 14%,transparent)}
+.approvals-desktop .approval-category[data-level=final],.approvals-desktop .approval-detail-icon[data-level=final]{color:var(--danger);background:color-mix(in srgb,var(--danger) 14%,transparent)}
+.approvals-desktop .approval-level{font-size:11px;font-weight:600;margin:0;color:var(--ap-warn)}
+.approvals-desktop .approval-level[data-level=final]{color:var(--danger)}
+.approvals-desktop .approval-main[data-level=final]:not(:disabled){background:var(--danger);border-color:var(--danger);color:var(--on-accent)}

@@ -145,5 +145,7 @@
   "actionChangeAnAgentsToolsOrPermissions": "Change an agent’s tools or permissions",
   "actionAddOrTurnOnAnMcpServer": "Add or turn on an MCP server",
   "actionChangeDepartmentsOrWhoReports": "Change departments or who reports to whom",
-  "actionDeleteAnAgentPermanently": "Delete an agent permanently"
+  "actionDeleteAnAgentPermanently": "Delete an agent permanently",
+  "levelCareful": "Careful",
+  "levelFinal": "Cannot be undone"
 }

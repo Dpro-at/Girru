@@ -580,7 +580,9 @@ export class PhoneLink {
   }
 
   /** A signed notice to every other paired phone that can be reached now (push comes later). */
-  private async noticeOthers(except: string, content: { kind: 'security' | 'computer.join'; title: string; body: string; approvalId?: string }, now: number): Promise<void> {
+  private async noticeOthers(except: string, given: { kind: 'security' | 'computer.join'; title: string; body: string; approvalId?: string }, now: number): Promise<void> {
+    // NOTICE-KINDS-01: device notices are Careful (a new phone or computer, who answered).
+    const content = { ...given, level: 'careful' as const };
     const identity = this.identity;
     if (!identity) return;
     for (const d of this.devices.values()) {

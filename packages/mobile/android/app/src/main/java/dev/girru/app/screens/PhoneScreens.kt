@@ -94,6 +94,8 @@ data class ApprovalCard(
     val agentId: String?,
     val needsFullView: Boolean,
     val lines: List<Pair<String, String>>,
+    /** NOTICE-KINDS-01: the computer's kind for this request. */
+    val level: dev.girru.app.push.NoticeLevel = dev.girru.app.push.NoticeLevel.CAREFUL,
 ) {
     fun title(agentName: String?) = "${agentName ?: "An agent"} wants to ${PhoneText.action(toolName)}"
 
@@ -104,7 +106,7 @@ data class ApprovalCard(
                 val m = a as? Map<*, *> ?: return@mapNotNull null
                 val id = (m["id"] as? String)?.takeIf { PhoneCommands.APPROVAL_ID.matches(it) } ?: return@mapNotNull null
                 val tool = m["toolName"] as? String ?: return@mapNotNull null
-                ApprovalCard(id, tool, m["agentId"] as? String, m["truncated"] == true || m["fullViewRequired"] == true, PhoneText.lines(m["paramsPreview"]))
+                ApprovalCard(id, tool, m["agentId"] as? String, m["truncated"] == true || m["fullViewRequired"] == true, PhoneText.lines(m["paramsPreview"]), dev.girru.app.push.NoticeLevel.from(m["level"]))
             }
         }
     }

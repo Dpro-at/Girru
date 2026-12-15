@@ -12,6 +12,8 @@ class PushNotice(
     val body: String,
     val approvalId: String?,
     val group: String?,
+    /** NOTICE-KINDS-01: careful when an older computer sends none. */
+    val level: NoticeLevel = NoticeLevel.CAREFUL,
 ) {
     /** The waiting computer's device id for a `computer.join` notice. */
     val computerId: String? get() = if (kind == Kind.COMPUTER_JOIN) approvalId else null
@@ -47,7 +49,7 @@ class PushNotice(
             if (kind == Kind.COMPUTER_JOIN && (approvalId !is String || !DEVICE_ID.matches(approvalId))) return null
             val group = fields["group"]
             if (group != null && (group !is String || !ID.matches(group))) return null
-            return PushNotice(kind, title, body, approvalId as String?, group as String?)
+            return PushNotice(kind, title, body, approvalId as String?, group as String?, NoticeLevel.from(fields["level"]))
         }
 
         // Line breaks are allowed; other control characters are not.

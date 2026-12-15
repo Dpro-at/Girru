@@ -62,7 +62,11 @@ struct ApprovalsScreen: View {
         }
         .onChange(of: data.openComputer) { _, _ in pickComputer() }
         .onChange(of: data.computers) { _, _ in pickComputer() }
-        .onAppear { pickComputer() }
+        .onAppear {
+            pickComputer()
+            if let id = data.openApproval { open = id; data.openApproval = nil }
+        }
+        .onChange(of: data.openApproval) { _, id in if let id { open = id; data.openApproval = nil } }
         .task {
             await data.loadTeam()
             while !Task.isCancelled {
@@ -82,9 +86,10 @@ struct ApprovalCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                AgentAvatar(id: card.agentId ?? "agent", size: 40)
+                AgentKindFace(agentId: card.agentId, level: card.level, size: 40)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(card.title(agentName: agentName)).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text)
+                    Text(card.level.word).font(.system(size: 13, weight: .semibold)).foregroundStyle(card.level.tint)
                     if let at = card.requestedAt {
                         Text(at, style: .relative).font(.system(size: 13)).foregroundStyle(Theme.secondaryText) + Text(" ago").font(.system(size: 13)).foregroundStyle(Theme.secondaryText)
                     }
@@ -107,21 +112,24 @@ struct ApprovalCardView: View {
             if card.summary.needsFullView {
                 Text("Approve opens the full request first.").font(.system(size: 13)).foregroundStyle(Theme.secondaryText)
             }
+            if card.level == .final {
+                Text("This has no way back. Look at it before you say yes.").font(.system(size: 13)).foregroundStyle(Theme.secondaryText)
+            }
             HStack(spacing: 10) {
                 Button("Deny") { decide(false) }
                     .font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text)
                     .frame(maxWidth: .infinity, minHeight: 48)
                     .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.border))
-                Button("Approve") { decide(true) }
-                    .buttonStyle(PrimaryButtonStyle())
+                Button(card.level == .final ? "Delete" : "Approve") { decide(true) }
+                    .buttonStyle(KindPrimaryButtonStyle(level: card.level))
             }
             .disabled(busy)
             .opacity(busy ? 0.6 : 1)
         }
         .padding(16)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.border))
+        .background(card.level.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(card.level.border))
     }
 }
 
@@ -131,17 +139,19 @@ struct ApprovalRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            AgentAvatar(id: card.agentId ?? "agent", size: 36)
+            AgentKindFace(agentId: card.agentId, level: card.level, size: 36)
             VStack(alignment: .leading, spacing: 2) {
                 Text(card.title(agentName: agentName)).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(1)
-                Text(card.summary.needsFullView ? "Open to read it all" : "Tap to read").font(.system(size: 13)).foregroundStyle(Theme.secondaryText)
+                (Text(card.level.word).fontWeight(.semibold).foregroundColor(card.level.tint)
+                 + Text(" · " + (card.summary.needsFullView ? "Open to read it all" : "Tap to read")).foregroundColor(Theme.secondaryText))
+                    .font(.system(size: 13)).lineLimit(1)
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").font(.footnote).foregroundStyle(Theme.secondaryText)
         }
         .padding(.vertical, 14).padding(.horizontal, 16)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.border))
+        .background(card.level.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(card.level.border))
         .contentShape(Rectangle())
     }
 }

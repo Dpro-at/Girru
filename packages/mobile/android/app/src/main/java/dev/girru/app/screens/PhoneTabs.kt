@@ -1,5 +1,6 @@
 package dev.girru.app.screens
 
+import dev.girru.app.push.NoticeLevel
 import android.content.Context
 import android.content.res.ColorStateList
 import android.content.res.Configuration
@@ -130,7 +131,8 @@ class PhoneTabs(
     // ---------- data ----------
 
     private fun refresh() {
-        load(PhoneCommands.approvalList(), ApprovalCard::list) { approvals = it }
+        // NOTICE-KINDS-01: red first, then amber, then grey (sortedBy keeps the computer's order inside a kind).
+        load(PhoneCommands.approvalList(), ApprovalCard::list) { approvals = it.sortedBy { a -> a.level.order } }
         loadComputers()
         when (place) {
             Place.TASKS -> when (show) {
@@ -330,7 +332,7 @@ class PhoneTabs(
         problemLine(this)
         computers.forEach { r ->
             addView(card(p.waitingCard, p.waitingBorder) {
-                addView(row(null, "“${r.label}” wants to open your work", r.how, chevron = true))
+                addView(row(null, "“${r.label}” wants to open your work", "Careful · ${r.how}", chevron = true))
                 setOnClickListener { showComputer(r) }
                 contentDescription = "${r.label} wants to open your work. Opens Allow or Not me."
             })
@@ -339,8 +341,10 @@ class PhoneTabs(
             addView(empty("Nothing is waiting for you", "When an agent needs your OK, it shows here and your phone tells you.", "See what the team is doing" to { select(Place.TEAM) }))
         }
         approvals.forEachIndexed { i, a ->
-            if (i == 0) addView(card(p.card, p.border) {
-                addView(row(a.agentId ?: "agent", a.title(name(a.agentId)), null))
+            val (bg, edge, tint) = kind(a.level)
+            if (i == 0) addView(card(bg, edge) {
+                addView(row(a.agentId ?: "agent", a.title(name(a.agentId)), a.level.word, status = null).also { r -> ((r.getChildAt(1) as LinearLayout).getChildAt(1) as TextView).apply { setTextColor(tint); setTypeface(null, Typeface.BOLD) } })
+                if (a.level == NoticeLevel.FINAL) addView(text("This has no way back. Look at it before you say yes.", 13f, p.secondary))
                 if (a.lines.isNotEmpty()) addView(column(pad = 12, bg = p.quote, radius = 12) {
                     a.lines.forEach { (k, v) -> addView(text(if (k.isEmpty()) v else "$k   $v", 14f, p.text)) }
                 }.also { (it.layoutParams as? ViewGroup.MarginLayoutParams)?.topMargin = dp(12) })
@@ -348,9 +352,11 @@ class PhoneTabs(
                 addView(LinearLayout(context).apply {
                     setPadding(0, dp(14), 0, 0)
                     addView(button("Deny", filled = false) { decide(a.id, false) }, LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(10) })
-                    addView(button("Approve", filled = true) { decide(a.id, true) }, LayoutParams(0, dp(48), 1f))
+                    addView(button(if (a.level == NoticeLevel.FINAL) "Delete" else "Approve", filled = true) { decide(a.id, true) }.apply {
+                        if (a.level == NoticeLevel.FINAL) background = rounded(p.noWayBack, 12, null)
+                    }, LayoutParams(0, dp(48), 1f))
                 })
-            }) else addView(card(p.card, p.border) { addView(row(a.agentId ?: "agent", a.title(name(a.agentId)), "Tap Approve or Deny after the first one", chevron = false)) })
+            }) else addView(card(bg, edge) { addView(row(a.agentId ?: "agent", a.title(name(a.agentId)), "${a.level.word} · Tap Approve or Deny after the first one", chevron = false)) })
         }
     }
 
@@ -548,6 +554,13 @@ class PhoneTabs(
         setOnClickListener { onClick() }
     }
 
+    /** NOTICE-KINDS-01: card, border and word colour per kind. */
+    private fun kind(level: NoticeLevel): Triple<Int, Int, Int> = when (level) {
+        NoticeLevel.FINAL -> Triple(p.noWayBackCard, p.noWayBackBorder, p.noWayBack)
+        NoticeLevel.CAREFUL -> Triple(p.waitingCard, p.waitingBorder, p.waiting)
+        NoticeLevel.ASK -> Triple(p.card, p.border, p.secondary)
+    }
+
     private fun problemLine(parent: LinearLayout) {
         problem?.let { parent.addView(text(it, 13f, p.secondary).apply { setPadding(dp(4), 0, 0, dp(8)) }) }
     }
@@ -583,6 +596,10 @@ class PhoneTabs(
         val waitingBorder = c(0xFFE8C9A0.toInt(), 0xFF5A4214.toInt())
         val done = c(0xFF0E7A43.toInt(), 0xFF4CC38A.toInt())
         val doneSoft = c(0xFFE7F0E9.toInt(), 0xFF12271B.toInt())
+        /** NOTICE-KINDS-01 (board P53): cannot be undone. */
+        val noWayBack = c(0xFFC62828.toInt(), 0xFFFF7A7A.toInt())
+        val noWayBackCard = c(0xFFFFF5F5.toInt(), 0xFF22110F.toInt())
+        val noWayBackBorder = c(0xFFF2C2C2.toInt(), 0xFF5C2326.toInt())
         private val avatars = intArrayOf(0xFF0053FD.toInt(), 0xFFC2410C.toInt(), 0xFF0D757F.toInt(), 0xFF7C3AED.toInt(), 0xFFB4235A.toInt(), 0xFF15803D.toInt())
         fun avatar(id: String) = avatars[(id.fold(7) { h, ch -> h * 31 + ch.code } and 0x7FFFFFFF) % avatars.size]
     }

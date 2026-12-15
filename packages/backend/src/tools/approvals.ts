@@ -42,6 +42,17 @@ async function notifyDecided(id: string): Promise<void> {
 }
 
 export type ApprovalCategory = 'message' | 'delete' | 'money' | 'install' | 'settings' | 'browser' | 'network' | 'other';
+/**
+ * NOTICE-KINDS-01 (phone board P53): what a request means for the owner, decided here on the computer from what the
+ * agent will do, never by the agent. 'ask' = a question, nothing risky; 'careful' = money, sending, settings, network…;
+ * 'final' = cannot be undone (delete). Unknown categories are 'careful'.
+ */
+export type NoticeLevel = 'ask' | 'careful' | 'final';
+export const NOTICE_LEVELS: readonly NoticeLevel[] = ['ask', 'careful', 'final'];
+export function approvalLevel(category: string | null | undefined): NoticeLevel {
+  return category === 'delete' ? 'final' : 'careful';
+}
+
 export type ApprovalStatus = 'pending' | 'approved' | 'denied' | 'executed' | 'failed' | 'expired';
 
 /** Built-in and known tools that always need approval. */
@@ -304,6 +315,8 @@ export interface ApprovalRecord {
   sessionId: string | null;
   toolName: string;
   category: string | null;
+  /** NOTICE-KINDS-01: careful or final (cannot be undone), from the category. */
+  level: NoticeLevel;
   paramsPreview: Record<string, unknown> | null;
   /** True when the preview is lossy: open the full view before approving. */
   truncated: boolean;
@@ -333,6 +346,7 @@ function toRecord(row: any): ApprovalRecord {
     sessionId: row.session_id,
     toolName: row.tool_name,
     category: row.category,
+    level: approvalLevel(row.category),
     paramsPreview: preview,
     truncated: row.preview_truncated === 1,
     channel,

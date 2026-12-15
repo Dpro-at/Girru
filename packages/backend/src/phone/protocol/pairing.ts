@@ -322,6 +322,8 @@ export function openWelcome(env: string, computerKey: KeyObject, pairingId: stri
 export type NoticeKind = 'approval' | 'approval.sensitive' | 'task.failed' | 'summary' | 'security' | 'computer.join';
 export interface NoticeContent {
   kind: NoticeKind;
+  /** NOTICE-KINDS-01: ask | careful | final; phones without it show careful. */
+  level?: 'ask' | 'careful' | 'final';
   title: string;
   body: string;
   approvalId?: string;
@@ -335,7 +337,8 @@ export function sealNotice(computer: Identity, phoneId: string, notifyKey: Uint8
   if (notifyKey.length !== 32 || !Number.isSafeInteger(ctr) || ctr < 1) throw new ProtocolError('bad_format');
   const title = content.title.slice(0, 120), body = content.body.slice(0, 600);
   if (!TEXT_RE.test(title) || !TEXT_RE.test(body)) throw new ProtocolError('bad_format');
-  const inner = JSON.stringify({ kind: content.kind, title, body, ...(content.approvalId ? { approvalId: content.approvalId } : {}), ...(content.group ? { group: content.group } : {}) });
+  if (content.level !== undefined && !['ask', 'careful', 'final'].includes(content.level)) throw new ProtocolError('bad_format');
+  const inner = JSON.stringify({ kind: content.kind, ...(content.level ? { level: content.level } : {}), title, body, ...(content.approvalId ? { approvalId: content.approvalId } : {}), ...(content.group ? { group: content.group } : {}) });
   const nonce = randomBytes(12);
   const aad = `girru/v1/ntf\n${computer.id}\n${phoneId}\n${ctr}`;
   const box = b64url(Buffer.concat([nonce, gcmSeal(Buffer.from(notifyKey), nonce, aad, Buffer.from(inner, 'utf8'))]));

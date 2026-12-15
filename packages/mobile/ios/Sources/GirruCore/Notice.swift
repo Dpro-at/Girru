@@ -11,6 +11,44 @@ import Foundation
 //
 // APNs carries it in the `g` key of the push payload with mutable-content set.
 
+/// NOTICE-KINDS-01 (phone board P53): how much care a request needs, decided on the computer.
+/// Grey for a question, amber for careful, red for what cannot be undone. Missing or unknown = careful.
+public enum NoticeLevel: String, Codable, Sendable, CaseIterable {
+    case ask, careful, final
+
+    public static func from(_ raw: String?) -> NoticeLevel { raw.flatMap(NoticeLevel.init(rawValue:)) ?? .careful }
+
+    /// The word shown with the colour, so the kind reads without colour too.
+    public var word: String {
+        switch self {
+        case .ask: return "Asks you"
+        case .careful: return "Careful"
+        case .final: return "Cannot be undone"
+        }
+    }
+
+    /// Lock-screen titles start with what will happen ("Delete · Ash"); a question needs no word.
+    public func titleWord(category: String?) -> String? {
+        switch self {
+        case .ask: return nil
+        case .final: return "Delete"
+        case .careful:
+            switch category {
+            case "message": return "Send"
+            case "money": return "Money"
+            case "install": return "Install"
+            case "settings": return "Settings"
+            case "browser": return "Browser"
+            case "network": return "Internet"
+            default: return "Careful"
+            }
+        }
+    }
+
+    /// Red first, then amber, then grey.
+    public var order: Int { self == .final ? 0 : self == .careful ? 1 : 2 }
+}
+
 /// What the phone shows after decrypting.
 public struct NoticeContent: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable {
@@ -25,6 +63,8 @@ public struct NoticeContent: Codable, Equatable, Sendable {
     }
 
     public var kind: Kind
+    /// NOTICE-KINDS-01: nil from older computers (shown as careful).
+    public var level: NoticeLevel?
     public var title: String
     public var body: String
     /// Set for approvals; sent back in the signed Approve / Deny command.
@@ -32,8 +72,9 @@ public struct NoticeContent: Codable, Equatable, Sendable {
     /// Same value = one grouped thread ("3 tasks finished").
     public var group: String?
 
-    public init(kind: Kind, title: String, body: String, approvalId: String? = nil, group: String? = nil) {
+    public init(kind: Kind, level: NoticeLevel? = nil, title: String, body: String, approvalId: String? = nil, group: String? = nil) {
         self.kind = kind
+        self.level = level
         self.title = title
         self.body = body
         self.approvalId = approvalId

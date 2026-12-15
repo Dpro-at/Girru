@@ -19,6 +19,13 @@ enum Theme {
     static let waiting = dynamic(light: 0xA15C00, dark: 0xE0A040)
     static let waitingCard = dynamic(light: 0xFFFAF3, dark: 0x1E1709)
     static let waitingBorder = dynamic(light: 0xE8C9A0, dark: 0x5A4214)
+    /// NOTICE-KINDS-01 (board P53): soft fill behind the careful icon.
+    static let waitingSoft = dynamic(light: 0xFCEBD3, dark: 0x3A2A0E)
+    /// Cannot be undone: red only here and on its main button.
+    static let final = dynamic(light: 0xC62828, dark: 0xFF7A7A)
+    static let finalSoft = dynamic(light: 0xFBDADA, dark: 0x3C1618)
+    static let finalCard = dynamic(light: 0xFFF5F5, dark: 0x22110F)
+    static let finalBorder = dynamic(light: 0xF2C2C2, dark: 0x5C2326)
     static let done = dynamic(light: 0x0E7A43, dark: 0x4CC38A)
     static let doneSoft = dynamic(light: 0xE7F0E9, dark: 0x12271B)
     /// Agent avatar colours, picked by the agent id so one agent keeps its colour.
