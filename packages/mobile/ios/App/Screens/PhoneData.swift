@@ -1,4 +1,5 @@
 import Foundation
+import UserNotifications
 
 /// What the app's own screens show, read from the computer with signed
 /// commands (tasks.list, schedules.list, approval.pending, team.list). Loaded
@@ -17,7 +18,12 @@ final class PhoneData: ObservableObject {
     @Published var freshComputer: ComputerJoinRequest?
     /// The computer whose sheet Approvals opens (from the banner or a notice).
     @Published var openComputer: String?
-    private var seenComputers: Set<String> = []
+    /// Requests the banner already showed. Kept across launches (opaque ids only, nothing private),
+    /// so an old request does not come back as a new banner every time the app opens.
+    private var seenComputers: Set<String> = Set(UserDefaults.standard.stringArray(forKey: PhoneData.seenComputersKey) ?? []) {
+        didSet { UserDefaults.standard.set(Array(seenComputers), forKey: PhoneData.seenComputersKey) }
+    }
+    private static let seenComputersKey = "girru.seenComputerRequests"
     /// A plain sentence when the computer could not be reached; nil when fine.
     @Published private(set) var problem: String?
 
@@ -49,8 +55,26 @@ final class PhoneData: ObservableObject {
     }
 
     func loadApprovals() async {
-        if let a = await load(try CommandBody.approvalList(), ApprovalCard.list) { approvals = a }
+        let fresh = await load(try CommandBody.approvalList(), ApprovalCard.list)
+        if let a = fresh { approvals = a }
         await loadComputers()
+        // Only tidy up after a good read: a failed read must not clear notices that are still open.
+        if fresh != nil { await tidyNotices() }
+    }
+
+    /// Notices answered here or on the computer leave Notification Center and the app icon badge,
+    /// so nothing stays behind after it is done.
+    private func tidyNotices() async {
+        let open = Set(approvals.map(\.id)).union(computers.map(\.id))
+        let center = UNUserNotificationCenter.current()
+        let delivered = await center.deliveredNotifications()
+        let done = delivered.filter { note in
+            let info = note.request.content.userInfo
+            guard let id = (info[NoticeCategory.approvalIdKey] ?? info[NoticeCategory.computerIdKey]) as? String else { return false }
+            return !open.contains(id)
+        }.map(\.request.identifier)
+        if !done.isEmpty { center.removeDeliveredNotifications(withIdentifiers: done) }
+        try? await center.setBadgeCount(open.count)
     }
 
     /// Quiet on purpose: a computer that does not know `computer.pending` yet
@@ -62,7 +86,8 @@ final class PhoneData: ObservableObject {
             return
         }
         if let new = list.first(where: { !seenComputers.contains($0.id) }) { freshComputer = new }
-        seenComputers.formUnion(list.map(\.id))
+        // Forget ids that are no longer pending, so the saved list never grows.
+        seenComputers = Set(list.map(\.id))
         if let f = freshComputer, !list.contains(where: { $0.id == f.id }) { freshComputer = nil }
         computers = list
     }

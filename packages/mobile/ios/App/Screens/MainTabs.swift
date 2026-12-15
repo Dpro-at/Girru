@@ -60,6 +60,16 @@ struct MainTabs: View {
                 .buttonStyle(.plain)
                 .padding(.horizontal, 10)
                 .transition(.move(edge: .top).combined(with: .opacity))
+                // Like an iOS banner: it leaves by itself after a few seconds or with a swipe up,
+                // so it never stays over the title bar or the terminal's back button.
+                // The request itself stays in Approvals until it is answered.
+                .gesture(DragGesture(minimumDistance: 12).onEnded { drag in
+                    if drag.translation.height < 0 { withAnimation { data.freshComputer = nil } }
+                })
+                .task(id: fresh.id) {
+                    try? await Task.sleep(for: .seconds(6))
+                    if data.freshComputer?.id == fresh.id { withAnimation { data.freshComputer = nil } }
+                }
             }
         }
         .sheet(isPresented: $settingsOpen) {
