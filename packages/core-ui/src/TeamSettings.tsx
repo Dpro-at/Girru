@@ -1,7 +1,9 @@
 import {useCallback,useEffect,useState} from 'react';
+import type {KeyboardEvent as ReactKeyboardEvent,MouseEvent as ReactMouseEvent,ReactNode} from 'react';
 import type {SessionClient} from './session';
 import {UiIcon} from './ui-icons';
-import {ContextMenu,IconButton,Notice,Sheet,useMenu} from './desktop-ui';
+import {Avatar,ContextMenu,IconButton,Notice,Sheet,Tile,useMenu} from './desktop-ui';
+import type {MenuItem} from './desktop-ui';
 import {CompanyTile,companyName} from './TeamCompany';
 import {tr} from './i18n';
 
@@ -17,7 +19,8 @@ type Access={all:Level|null;projects:Record<string,Level>};
 interface View{ready:{online:boolean;server:boolean;admin:boolean;keyKept:boolean};projects:{id:string;name:string}[];
  members:{fingerprint:string;name:string;all:Level|null;projects:Record<string,Level>;since:number}[];
  invites:{inviteId:string;name:string;state:string;expiresAt:number;waiting:boolean}[]}
-type Pick={kind:'member';id:string}|{kind:'invite';id:string}|null;
+type Member=View['members'][number];
+type Invite=View['invites'][number];
 type Toast={id:number;text:string;undo:boolean}|null;
 
 const ERRORS:Record<string,()=>string>={account_password_wrong:()=>tr('team-settings.errorAccountPasswordWrong'),team_password_needed:()=>tr('team-settings.errorTeamPasswordNeeded'),team_admin_place_missing:()=>tr('team-settings.errorTeamAdminPlaceMissing'),team_server_refused:()=>tr('team-settings.errorTeamServerRefused'),team_server_key_missing:()=>tr('team-settings.errorTeamServerKeyMissing'),team_online_needed:()=>tr('team-settings.errorTeamOnlineNeeded'),team_server_needed:()=>tr('team-settings.errorTeamServerNeeded'),team_invite_not_waiting:()=>tr('team-settings.errorTeamInviteNotWaiting'),team_invite_unknown:()=>tr('team-settings.errorTeamInviteUnknown'),team_invite_ended:()=>tr('team-settings.errorTeamInviteEnded'),team_invite_taken:()=>tr('team-settings.errorTeamInviteTaken'),team_own_invite:()=>tr('team-settings.errorTeamOwnInvite'),team_link_invalid:()=>tr('team-settings.errorTeamLinkInvalid'),team_member_unknown:()=>tr('team-settings.errorTeamMemberUnknown'),team_access_empty:()=>tr('team-settings.errorTeamAccessEmpty'),team_name_invalid:()=>tr('team-settings.errorTeamNameInvalid'),team_handover_not_from_owner:()=>tr('team-settings.errorTeamHandoverNotFromOwner'),team_unavailable:()=>tr('team-settings.errorTeamUnavailable')};
@@ -27,14 +30,16 @@ const sameAccess=(a:Access,b:Access)=>a.all===b.all&&JSON.stringify(Object.entri
 
 /**
  * Settings › Team (TEAM-ACCESS-01, board ST2t): people of the owner's company and what each may open.
- * One list (members, then links not used yet) and the selected one's details on the right. Invite… is the
- * one main action. Changes that touch the team ask for the Girru password each time.
+ * One list (people waiting to be let in, then links sent, then the people in the team) and the selected
+ * person's details on the right. A waiting person is let in from their own row. Invite… is the one main
+ * action. Changes that touch the team ask for the Girru password each time.
  * Agents do the same through MCP with the same owner gates.
  */
 export function TeamSettings({client,onBackups}:{client:SessionClient;onBackups?:()=>void}){
  const [view,setView]=useState<View|null>(null),[failed,setFailed]=useState<string|null>(null);
- const [pick,setPick]=useState<Pick>(null),[sheet,setSheet]=useState<null|'invite'|'join'|{letIn:string}|{remove:string}>(null);
+ const [pick,setPick]=useState<string|null>(null),[sheet,setSheet]=useState<null|'invite'|'join'|{remove:string}>(null);
  const [toast,setToast]=useState<Toast>(null);
+ const {menu,at,close}=useMenu();
  const say=(text:string)=>setToast({id:Date.now(),text,undo:false});
  const load=useCallback(async()=>{try{setView(await call(client,'/api/team'));setFailed(null);}catch(e){setFailed(said(e));}},[client]);
  useEffect(()=>{void load();const t=setInterval(()=>void load(),15000);return()=>clearInterval(t);},[load]);
@@ -47,46 +52,104 @@ export function TeamSettings({client,onBackups}:{client:SessionClient;onBackups?
   <button type="button" className="link-button" onClick={()=>setSheet('join')}>{tr('team-settings.haveALink')}</button>
   {sheet==='join'&&<JoinSheet client={client} onClose={()=>setSheet(null)}/>}<CompaniesIn client={client}/></div>;
 
- const member=pick?.kind==='member'?view.members.find(m=>m.fingerprint===pick.id):undefined;
- const invite=pick?.kind==='invite'?view.invites.find(i=>i.inviteId===pick.id):undefined;
+ const member=pick?view.members.find(m=>m.fingerprint===pick):undefined;
  const empty=!view.members.length&&!view.invites.length;
+ const copyLink=(inviteId:string)=>void call(client,'/api/team/link',{inviteId}).then(x=>navigator.clipboard?.writeText(x.link)).then(()=>say(tr('team-settings.copied'))).catch(e=>say(said(e)));
+ const cancelLink=(inviteId:string)=>void call(client,'/api/team/cancel',{inviteId}).then(()=>{say(tr('team-settings.linkCancelled'));void load();}).catch(e=>say(said(e)));
+ const memberItems=(m:Member):MenuItem[]=>[{label:tr('team-settings.removeMenu'),icon:'trash',danger:true,shortcut:'⌫',run:()=>setSheet({remove:m.fingerprint})}];
+ const inviteItems=(i:Invite):MenuItem[]=>[...(i.waiting?[]:[{label:tr('team-settings.copyLink'),icon:'copy' as const,run:()=>copyLink(i.inviteId)}]),
+  {label:tr('team-settings.cancelLink'),icon:'close',danger:true,run:()=>cancelLink(i.inviteId)}];
  return <div className="team-settings">
   <div className="team-toolbar"><h2>{tr('team-settings.title')}</h2>
    <button type="button" className="primary" onClick={()=>setSheet('invite')}><UiIcon name="user-plus" size={14}/> {tr('team-settings.invite')}</button></div>
   {empty?<div className="dk-empty team-empty"><UiIcon name="users" size={28}/><p>{tr('team-settings.emptyText')}</p>
     <button type="button" className="link-button" onClick={()=>setSheet('join')}>{tr('team-settings.haveALink')}</button></div>
   :<div className="dk-split team-split">
-   <div className="dk-list" role="listbox" aria-label={tr('team-settings.title')}>
-    {view.members.map(m=><button type="button" role="option" key={m.fingerprint} className="team-row" aria-selected={pick?.id===m.fingerprint}
-      onClick={()=>setPick({kind:'member',id:m.fingerprint})} onKeyDown={e=>{if(e.key==='Delete'||e.key==='Backspace')setSheet({remove:m.fingerprint});}}>
-     <UiIcon name="person" size={15}/><span className="team-row-name">{m.name}</span>
-     <span className="team-row-note">{m.all?tr('team-settings.allProjects'):tr('team-settings.projectsCount',{count:Object.keys(m.projects).length})}</span>
-     <UiIcon name={(m.all??(Object.values(m.projects).includes('write')?'write':'read'))==='write'?'pencil':'eye'} size={13}/></button>)}
-    {view.invites.length>0&&<p className="section-label dk-label">{tr('team-settings.links')}</p>}
-    {view.invites.map(i=><button type="button" role="option" key={i.inviteId} className="team-row" aria-selected={pick?.id===i.inviteId} onClick={()=>setPick({kind:'invite',id:i.inviteId})}>
-     <UiIcon name={i.waiting?'bell':'hourglass'} size={15}/><span className="team-row-name">{i.name||tr('team-settings.someone')}</span>
-     <span className="team-row-note">{i.waiting?tr('team-settings.waiting'):tr('team-settings.until',{date:day(i.expiresAt)})}</span>
-     {i.waiting&&<span className="dk-badge-pill" title={tr('team-settings.needsYou')}>1</span>}</button>)}
+   <div className="team-list">
+    <TeamRows view={view} pick={pick} onPick={setPick} onCopy={copyLink} onCancel={cancelLink} onRemove={fp=>setSheet({remove:fp})}
+     onMenu={at} memberItems={memberItems} inviteItems={inviteItems}
+     waiting={i=><WaitingConfirm client={client} invite={i} onDone={t=>{say(t);void load();}}/>}/>
     <button type="button" className="link-button team-join-link" onClick={()=>setSheet('join')}>{tr('team-settings.haveALink')}</button>
    </div>
    <aside className="dk-split-detail team-inspector">
-    {member&&<MemberDetails key={member.fingerprint} client={client} member={member} projects={view.projects}
-      onSaved={t=>{say(t);void load();}} onRemove={()=>setSheet({remove:member.fingerprint})}/>}
-    {invite&&<div className="team-details"><h3>{invite.name||tr('team-settings.someone')}</h3>
-     <p className="fine-print">{invite.waiting?tr('team-settings.waitingText',{name:invite.name||tr('team-settings.someone')}):tr('team-settings.linkText',{date:day(invite.expiresAt)})}</p>
-     {invite.waiting?<button type="button" className="primary" onClick={()=>setSheet({letIn:invite.inviteId})}><UiIcon name="check" size={14}/> {tr('team-settings.letIn')}</button>
-      :<button type="button" onClick={()=>void call(client,'/api/team/link',{inviteId:invite.inviteId}).then(x=>navigator.clipboard?.writeText(x.link)).then(()=>say(tr('team-settings.copied'))).catch(e=>say(said(e)))}><UiIcon name="copy" size={14}/> {tr('team-settings.copyLink')}</button>}
-     <div className="team-details-end"><IconButton icon="close" danger label={tr('team-settings.cancelLink')} onClick={()=>void call(client,'/api/team/cancel',{inviteId:invite.inviteId}).then(()=>{setPick(null);say(tr('team-settings.linkCancelled'));void load();}).catch(e=>say(said(e)))}/></div></div>}
-    {!member&&!invite&&<div className="dk-empty"><p className="fine-print">{tr('team-settings.selectOne')}</p></div>}
+    {member?<MemberDetails key={member.fingerprint} client={client} member={member} projects={view.projects}
+      onSaved={t=>{say(t);void load();}} onRemove={()=>setSheet({remove:member.fingerprint})} onMenu={e=>at(e,memberItems(member))}/>
+     :<div className="dk-empty"><p className="fine-print">{tr('team-settings.selectOne')}</p></div>}
    </aside>
   </div>}
   {sheet==='invite'&&<InviteSheet client={client} projects={view.projects} onClose={()=>{setSheet(null);void load();}}/>}
   {sheet==='join'&&<JoinSheet client={client} onClose={()=>setSheet(null)}/>}
-  {sheet&&typeof sheet==='object'&&'letIn' in sheet&&<LetInSheet client={client} inviteId={sheet.letIn} onClose={(t)=>{setSheet(null);if(t)say(t);setPick(null);void load();}}/>}
+  <ContextMenu menu={menu} onClose={close}/>
   {sheet&&typeof sheet==='object'&&'remove' in sheet&&<RemoveSheet client={client} member={view.members.find(m=>m.fingerprint===sheet.remove)} onClose={(t)=>{setSheet(null);if(t){say(t);setPick(null);}void load();}}/>}
   <CompaniesIn client={client}/>
   <Notice toast={toast} onUndo={()=>{}} onDone={id=>setToast(t=>t?.id===id?null:t)}/>
  </div>;
+}
+
+/** Days a link still works: at least 1 while it is open. */
+export const daysLeft=(expiresAt:number,now=Date.now())=>Math.max(1,Math.ceil((expiresAt-now)/86_400_000));
+const memberLine=(m:Member,projects:View['projects'])=>m.all?tr('team-settings.allProjects')
+ :Object.keys(m.projects).map(id=>projects.find(p=>p.id===id)?.name??id).join(', ');
+const menuKey=(e:ReactKeyboardEvent)=>(e.key==='F10'&&e.shiftKey)||e.key==='ContextMenu';
+
+/**
+ * Board ST2t list: people waiting to be let in first (confirmed in their row), then links sent (copy, cancel),
+ * then the people in the team (select for details; ⋯ and right-click give the same menu). States are icons with tooltips.
+ */
+export function TeamRows({view,pick,onPick,onCopy,onCancel,onRemove,onMenu,memberItems,inviteItems,waiting,now}:{view:View;pick:string|null;
+ onPick:(fingerprint:string)=>void;onCopy:(inviteId:string)=>void;onCancel:(inviteId:string)=>void;onRemove:(fingerprint:string)=>void;
+ onMenu:(e:ReactMouseEvent|ReactKeyboardEvent,items:MenuItem[])=>void;memberItems:(m:Member)=>MenuItem[];inviteItems:(i:Invite)=>MenuItem[];
+ waiting:(i:Invite)=>ReactNode;now?:number}){
+ const invites=[...view.invites.filter(i=>i.waiting),...view.invites.filter(i=>!i.waiting)];
+ return <>
+  {invites.length>0&&<div className="team-invites" role="list" aria-label={tr('team-settings.invitations')}>
+   {invites.map(i=>{
+    const name=i.name||tr('team-settings.someone'),menu=(e:ReactMouseEvent)=>onMenu(e,inviteItems(i));
+    if(i.waiting)return <div key={i.inviteId} role="listitem" className="team-waiting" onContextMenu={menu}>
+     <div className="team-row-head"><Avatar name={name} person size={24}/><span className="team-row-name">{name}</span>
+      <span className="team-state" title={tr('team-settings.waitingTip')} aria-label={tr('team-settings.waitingTip')}><UiIcon name="hourglass" size={14}/></span>
+      <IconButton icon="more" label={tr('team-settings.more')} onClick={menu}/></div>
+     {waiting(i)}</div>;
+    const left=tr('team-settings.daysLeft',{count:daysLeft(i.expiresAt,now)});
+    return <div key={i.inviteId} role="listitem" className="team-row" onContextMenu={menu}>
+     <Avatar name={name} person size={24}/><span className="team-row-name">{name}</span>
+     <span className="team-state" title={tr('team-settings.linkSentTip',{left})} aria-label={tr('team-settings.linkSentTip',{left})}><UiIcon name="link" size={14}/></span>
+     <span className="team-row-note">{left}</span>
+     <IconButton icon="copy" label={tr('team-settings.copyLink')} onClick={()=>onCopy(i.inviteId)}/>
+     <IconButton icon="close" label={tr('team-settings.cancelLink')} onClick={()=>onCancel(i.inviteId)}/></div>;})}
+  </div>}
+  {view.members.length>0&&<div className="dk-list" role="listbox" aria-label={tr('team-settings.title')}>
+   {view.members.map(m=><div role="option" tabIndex={0} key={m.fingerprint} className="team-row" aria-selected={pick===m.fingerprint}
+     onClick={()=>onPick(m.fingerprint)} onContextMenu={e=>{onPick(m.fingerprint);onMenu(e,memberItems(m));}}
+     onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onPick(m.fingerprint);}
+      else if(e.key==='Delete'||e.key==='Backspace')onRemove(m.fingerprint);else if(menuKey(e))onMenu(e,memberItems(m));}}>
+    <Avatar name={m.name} person size={24}/><span className="team-row-name">{m.name}<span className="team-row-note">{memberLine(m,view.projects)}</span></span>
+    <span className="team-state team-state-in" title={tr('team-settings.inTeamTip')} aria-label={tr('team-settings.inTeamTip')}><UiIcon name="check" size={14}/></span>
+    <IconButton icon="more" label={tr('team-settings.more')} onClick={e=>{onPick(m.fingerprint);onMenu(e,memberItems(m));}}/></div>)}
+  </div>}</>;
+}
+
+/** The number choice in a waiting row: the 3 numbers, the Girru password and Let in. A wrong pick closes the link for good. */
+export function NumberPick({name,numbers,value,onPick,password,onPassword,busy,error,onLetIn}:{name:string;numbers:number[]|null;value:number|null;
+ onPick:(n:number)=>void;password:string;onPassword:(p:string)=>void;busy:boolean;error:string|null;onLetIn:()=>void}){
+ return <form className="team-let-in" onSubmit={e=>{e.preventDefault();onLetIn();}}>
+  <span className="fine-print">{tr('team-settings.numberOnScreen',{name})}</span>
+  <div className="team-numbers" role="radiogroup" aria-label={tr('team-settings.numberOnScreen',{name})} title={tr('team-settings.numberRule')}>
+   {(numbers??[]).map(x=><button key={x} type="button" role="radio" aria-checked={value===x} onClick={()=>onPick(x)}>{String(x).padStart(2,'0')}</button>)}</div>
+  <div className="team-let-in-end">
+   <input type="password" autoComplete="current-password" aria-label={tr('team-settings.password')} placeholder={tr('team-settings.password')} value={password} onChange={e=>onPassword(e.target.value)}/>
+   <button type="submit" className="primary" disabled={value===null||!password||busy}>{tr('team-settings.letIn')}</button></div>
+  {error&&<p className="fine-print team-error" role="alert">{error}</p>}</form>;
+}
+
+function WaitingConfirm({client,invite,onDone}:{client:SessionClient;invite:Invite;onDone:(t:string)=>void}){
+ const name=invite.name||tr('team-settings.someone');
+ const [numbers,setNumbers]=useState<number[]|null>(null),[n,setN]=useState<number|null>(null),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null);
+ useEffect(()=>{void call(client,'/api/team/choices',{inviteId:invite.inviteId}).then(c=>setNumbers(c.numbers)).catch(e=>setError(said(e)));},[client,invite.inviteId]);
+ const go=async()=>{if(n===null||!password)return;setBusy(true);setError(null);
+  try{const r=await call(client,'/api/team/let-in',{inviteId:invite.inviteId,number:n,password});setPassword('');onDone(r.state==='joined'?tr('team-settings.joined',{name}):tr('team-settings.wrongNumber'));}
+  catch(e){setError(said(e));}finally{setBusy(false);}};
+ return <NumberPick name={name} numbers={numbers} value={n} onPick={setN} password={password} onPassword={setPassword} busy={busy} error={error} onLetIn={()=>void go()}/>;
 }
 
 /** All projects (Read or Read and write) or chosen ones, each with eye (Read) / pencil (Read and write); ✕ takes one away. */
@@ -102,27 +165,29 @@ function AccessEditor({value,onChange,projects}:{value:Access;onChange:(a:Access
    <button type="button" role="radio" aria-checked={!!value.all} onClick={()=>onChange({all:value.all??'read',projects:{}})}>{tr('team-settings.allProjects')}</button>
    <button type="button" role="radio" aria-checked={!value.all} onClick={()=>onChange({all:null,projects:value.all?{}:value.projects})}>{tr('team-settings.chosen')}</button></div>
   {value.all?<div className="team-access-row"><UiIcon name="folder" size={14}/><span>{tr('team-settings.everyProject')}</span>{levelButtons(value.all,l=>onChange({all:l,projects:{}}))}</div>
-  :<>{chosen.map(id=><div key={id} className="team-access-row"><UiIcon name="folder" size={14}/><span>{projects.find(p=>p.id===id)?.name??id}</span>
-     {levelButtons(value.projects[id],l=>set(id,l))}<IconButton icon="close" label={tr('team-settings.takeAway')} onClick={()=>set(id,null)}/></div>)}
+  :<>{chosen.map(id=>{const name=projects.find(p=>p.id===id)?.name??id;return <div key={id} className="team-access-row"><Tile name={name} size={18}/><span>{name}</span>
+     {levelButtons(value.projects[id],l=>set(id,l))}<IconButton icon="close" label={tr('team-settings.takeAway')} onClick={()=>set(id,null)}/></div>;})}
    {adding?<select autoFocus aria-label={tr('team-settings.addProject')} defaultValue="" onChange={e=>{if(e.target.value)set(e.target.value,'read');setAdding(false);}} onBlur={()=>setAdding(false)}>
      <option value="" disabled>{tr('team-settings.chooseProject')}</option>{others.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>
-   :others.length>0&&<button type="button" className="link-button" onClick={()=>setAdding(true)}><UiIcon name="plus" size={13}/> {tr('team-settings.addProject')}</button>}</>}
+   :others.length>0&&<span className="team-add"><IconButton icon="plus" label={tr('team-settings.addProject')} onClick={()=>setAdding(true)}/></span>}</>}
  </div>;
 }
 
-function MemberDetails({client,member,projects,onSaved,onRemove}:{client:SessionClient;member:View['members'][number];projects:View['projects'];onSaved:(t:string)=>void;onRemove:()=>void}){
+function MemberDetails({client,member,projects,onSaved,onRemove,onMenu}:{client:SessionClient;member:Member;projects:View['projects'];onSaved:(t:string)=>void;onRemove:()=>void;onMenu:(e:ReactMouseEvent)=>void}){
  const start:Access={all:member.all,projects:member.projects};
  const [access,setAccess]=useState<Access>(start),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null);
  const changed=!sameAccess(access,start);
  const save=async()=>{setBusy(true);setError(null);try{const r=await call(client,'/api/team/access',{fingerprint:member.fingerprint,access,password});setPassword('');onSaved(r?.newKeys?.length?tr('team-settings.savedNewKeys'):tr('team-settings.saved'));}catch(e){setError(said(e));}finally{setBusy(false);}};
- return <div className="team-details"><h3>{member.name}</h3><p className="fine-print">{tr('team-settings.since',{date:day(member.since)})}</p>
+ return <div className="team-details"><div className="team-details-head"><Avatar name={member.name} person size={36}/>
+   <span className="team-details-title"><h3>{member.name}</h3><span className="fine-print">{tr('team-settings.since',{date:day(member.since)})}</span></span>
+   <IconButton icon="trash" danger label={tr('team-settings.removeMenu')} shortcut="⌫" onClick={onRemove}/><IconButton icon="more" label={tr('team-settings.more')} onClick={onMenu}/></div>
   <AccessEditor value={access} onChange={setAccess} projects={projects}/>
   {changed&&<form className="team-save" onSubmit={e=>{e.preventDefault();void save();}}>
    <input type="password" autoComplete="current-password" aria-label={tr('team-settings.password')} placeholder={tr('team-settings.password')} value={password} onChange={e=>setPassword(e.target.value)}/>
    <div className="team-save-actions"><button type="button" onClick={()=>{setAccess(start);setPassword('');}}>{tr('team-settings.undoChanges')}</button>
     <button type="submit" className="primary" disabled={busy||!password}>{tr('team-settings.save')}</button></div>
    {error&&<p className="fine-print team-error" role="alert">{error}</p>}</form>}
-  <div className="team-details-end"><IconButton icon="trash" danger label={tr('team-settings.remove')} shortcut="⌫" onClick={onRemove}/></div>
+  <p className="fine-print">{tr('team-settings.onlyThese',{name:member.name})}</p>
  </div>;
 }
 
@@ -131,26 +196,13 @@ function InviteSheet({client,projects,onClose,start}:{client:SessionClient;proje
  const ok=name.trim()&&(access.all||Object.keys(access.projects).length);
  const make=async()=>{setBusy(true);setError(null);try{setLink((await call(client,'/api/team/invite',{name:name.trim(),access})).link);}catch(e){setError(said(e));}finally{setBusy(false);}};
  if(link)return <Sheet title={tr('team-settings.linkFor',{name:name.trim()})} onClose={onClose}
-  actions={<><button type="button" onClick={()=>void navigator.clipboard?.writeText(link)}><UiIcon name="copy" size={14}/> {tr('team-settings.copyLink')}</button><button type="button" className="primary" onClick={onClose}>{tr('team-settings.done')}</button></>}>
+  actions={<><button type="button" onClick={onClose}>{tr('team-settings.done')}</button><button type="button" className="primary" onClick={()=>void navigator.clipboard?.writeText(link)}><UiIcon name="copy" size={14}/> {tr('team-settings.copyLink')}</button></>}>
   <p>{tr('team-settings.linkMade')}</p><input readOnly className="team-link" value={link} onFocus={e=>e.target.select()} aria-label={tr('team-settings.link')}/>
   <p className="fine-print">{tr('team-settings.linkRules')}</p></Sheet>;
  return <Sheet title={tr('team-settings.inviteTitle')} onClose={onClose}
   actions={<><button type="button" onClick={onClose}>{tr('team-settings.cancel')}</button><button type="button" className="primary" disabled={!ok||busy} onClick={()=>void make()}><UiIcon name="link" size={14}/> {tr('team-settings.makeLink')}</button></>}>
   <label className="team-field"><span>{tr('team-settings.name')}</span><input autoFocus maxLength={60} value={name} onChange={e=>setName(e.target.value)}/></label>
   <AccessEditor value={access} onChange={setAccess} projects={projects}/>
-  {error&&<p className="fine-print team-error" role="alert">{error}</p>}</Sheet>;
-}
-
-function LetInSheet({client,inviteId,onClose}:{client:SessionClient;inviteId:string;onClose:(t?:string)=>void}){
- const [c,setC]=useState<{numbers:number[];name:string}|null>(null),[n,setN]=useState<number|null>(null),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null);
- useEffect(()=>{void call(client,'/api/team/choices',{inviteId}).then(setC).catch(e=>setError(said(e)));},[client,inviteId]);
- const go=async()=>{setBusy(true);setError(null);try{const r=await call(client,'/api/team/let-in',{inviteId,number:n,password});onClose(r.state==='joined'?tr('team-settings.joined',{name:c?.name??''}):tr('team-settings.wrongNumber'));}catch(e){setError(said(e));}finally{setBusy(false);}};
- return <Sheet title={tr('team-settings.letInTitle',{name:c?.name??''})} onClose={()=>onClose()}
-  actions={<><button type="button" onClick={()=>onClose()}>{tr('team-settings.cancel')}</button><button type="button" className="primary" disabled={n===null||!password||busy} onClick={()=>void go()}><UiIcon name="check" size={14}/> {tr('team-settings.letIn')}</button></>}>
-  <p>{tr('team-settings.askNumber',{name:c?.name??''})}</p>
-  <div className="team-numbers" role="radiogroup" aria-label={tr('team-settings.number')}>{(c?.numbers??[]).map(x=><button key={x} type="button" role="radio" aria-checked={n===x} onClick={()=>setN(x)}>{String(x).padStart(2,'0')}</button>)}</div>
-  <p className="fine-print">{tr('team-settings.numberRule')}</p>
-  <input type="password" autoComplete="current-password" aria-label={tr('team-settings.password')} placeholder={tr('team-settings.password')} value={password} onChange={e=>setPassword(e.target.value)}/>
   {error&&<p className="fine-print team-error" role="alert">{error}</p>}</Sheet>;
 }
 

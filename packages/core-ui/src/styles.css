@@ -5031,6 +5031,23 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .team-numbers button[aria-checked="true"] { background:var(--row-active); box-shadow:inset 0 0 0 1px var(--accent); }
 .team-big-number { font-size:40px; font-weight:600; text-align:center; margin:8px 0; font-variant-numeric:tabular-nums; letter-spacing:2px; }
 .team-empty { gap:10px; }
+.team-list { display:flex; flex-direction:column; min-block-size:0; overflow:auto; }
+.team-row { cursor:default; }
+.team-row .team-row-name { display:flex; flex-direction:column; gap:1px; }
+.team-row .team-row-name .team-row-note { overflow:hidden; text-overflow:ellipsis; }
+.team-state { display:inline-grid; place-items:center; flex:none; color:var(--text-2); }
+.team-state-in { color:var(--success, #3FB950); }
+.team-invites { display:flex; flex-direction:column; border-block-end:1px solid var(--border); }
+.team-waiting { display:flex; flex-direction:column; gap:8px; padding:10px 16px 12px; background:var(--row-hover); }
+.team-row-head { display:flex; align-items:center; gap:10px; }
+.team-let-in { display:flex; flex-direction:column; gap:8px; }
+.team-let-in .team-numbers { justify-content:flex-start; padding:0; gap:8px; }
+.team-let-in .team-numbers button { min-inline-size:52px; min-block-size:36px; font-size:17px; }
+.team-let-in-end { display:flex; gap:8px; }
+.team-let-in-end input { flex:1; min-inline-size:0; }
+.team-details-head { display:flex; align-items:center; gap:10px; }
+.team-details-title { flex:1; min-inline-size:0; display:flex; flex-direction:column; gap:2px; }
+.team-add { display:flex; }
 @media (max-width:900px) { .team-split { grid-template-columns:minmax(0,1fr); } .team-split .dk-split-detail { border-inline-start:0; border-block-start:1px solid var(--border); } }
 
 /* TEAM-ACCESS-01, board ST2u: the owner's company as its own workspace on a member's computer. */
