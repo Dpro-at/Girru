@@ -23,7 +23,8 @@ public struct VerifiedApprovals: Codable, Equatable, Sendable {
     public mutating func record(_ notice: NoticeContent, now: Date = Date()) {
         guard notice.isApproval, let id = notice.approvalId else { return }
         prune(now: now)
-        entries[id] = Entry(sensitive: notice.kind == .approvalSensitive, receivedAt: now)
+        // NOTICE-KINDS-01: what cannot be undone always asks for Face ID, like a sensitive approval.
+        entries[id] = Entry(sensitive: notice.kind == .approvalSensitive || notice.level == .final, receivedAt: now)
         while entries.count > Self.maxEntries, let oldest = entries.min(by: { $0.value.receivedAt < $1.value.receivedAt })?.key {
             entries.removeValue(forKey: oldest)
         }

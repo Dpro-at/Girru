@@ -35,6 +35,14 @@ import { onApprovalDecided } from '../services/task-runs.js';
 /** CHAT-BUILD-01: other parts (the chat) continue after the owner decides; a listener never blocks or fails the decision. */
 type DecidedListener = (approvalId: string) => Promise<void> | void;
 const decidedListeners = new Set<DecidedListener>();
+/** NOTICE-KINDS-01: told once a request is stored and waits for the owner (the phone link sends its notice). */
+export type CreatedApproval = { id: string; toolName: string; category: string | null; agentId: string | null; userId: string | null };
+type CreatedListener = (a: CreatedApproval) => void | Promise<void>;
+const createdListeners = new Set<CreatedListener>();
+export function addApprovalCreatedListener(fn: CreatedListener): () => void { createdListeners.add(fn); return () => { createdListeners.delete(fn); }; }
+function approvalCreated(a: CreatedApproval): void {
+  for (const fn of createdListeners) { void Promise.resolve().then(() => fn(a)).catch((err: any) => console.warn('[Approvals] created listener failed:', err?.name ?? 'Error')); }
+}
 export function addApprovalDecidedListener(fn: DecidedListener): () => void { decidedListeners.add(fn); return () => { decidedListeners.delete(fn); }; }
 async function notifyDecided(id: string): Promise<void> {
   await onApprovalDecided(id);
@@ -416,6 +424,7 @@ export async function requestApproval(
     runScope.runId ?? null, runScope.runStep ?? null,
   );if(onStored)yield* onStored(id);});
   console.log(`[Approvals] ⏸️  Pending approval ${id} for ${tool.name} (agent ${agentId ?? '(none)'})`);
+  approvalCreated({ id, toolName: tool.name, category: category ?? null, agentId: agentId ?? null, userId: context.userId ?? null });
 
   return {
     content: [{

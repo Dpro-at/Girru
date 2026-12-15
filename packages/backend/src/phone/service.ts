@@ -100,10 +100,34 @@ export class PhoneLink {
     this.identity = await S.loadIdentity(false).catch(() => null);
     await this.refresh();
     await this.startLan();
+    // NOTICE-KINDS-01: every new request waiting for the owner goes to the paired phones as a signed notice.
+    const { addApprovalCreatedListener } = await import('../tools/approvals.js');
+    this.stopApprovalNotices = addApprovalCreatedListener(a => this.noticeApproval(a));
+  }
+  private stopApprovalNotices: (() => void) | null = null;
+
+  /** A signed approval notice: "Delete · Ash" / "Send · Ash", the plain request, its kind and id (no parameters). */
+  async noticeApproval(a: { id: string; toolName: string; category: string | null; agentId: string | null; userId: string | null }, now = Date.now()): Promise<void> {
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(a.id)) return;
+    const [{ approvalLevel }, { approvalAsk }] = await Promise.all([import('../tools/approvals.js'), import('../tools/approval-ask.js')]);
+    let name: string | null = null;
+    if (a.agentId && a.userId) {
+      try {
+        const [{ repositories }, { userActor }] = await Promise.all([import('../repositories/index.js'), import('../repositories/actor.js')]);
+        name = (await repositories.agents.getConfig(userActor({ id: a.userId, role: 'owner' }), a.agentId))?.name ?? null;
+      } catch { name = null; }
+    }
+    const level = approvalLevel(a.category);
+    const who = cleanName(name ?? '', 'An agent');
+    const word = noticeWord(level, a.category);
+    const ask = approvalAsk(a.toolName, a.category, who);
+    await this.noticeOthers('', { kind: 'approval', level, title: word ? `${word} · ${who}` : `${who} asks`, body: ask.summary, approvalId: a.id }, now);
   }
 
   async stop(): Promise<void> {
     this.started = false;
+    this.stopApprovalNotices?.();
+    this.stopApprovalNotices = null;
     for (const p of this.pairings.values()) this.clearTimers(p);
     this.pairings.clear();
     this.relay?.stop();
@@ -580,9 +604,9 @@ export class PhoneLink {
   }
 
   /** A signed notice to every other paired phone that can be reached now (push comes later). */
-  private async noticeOthers(except: string, given: { kind: 'security' | 'computer.join'; title: string; body: string; approvalId?: string }, now: number): Promise<void> {
-    // NOTICE-KINDS-01: device notices are Careful (a new phone or computer, who answered).
-    const content = { ...given, level: 'careful' as const };
+  private async noticeOthers(except: string, given: { kind: 'security' | 'computer.join' | 'approval'; level?: 'ask' | 'careful' | 'final'; title: string; body: string; approvalId?: string }, now: number): Promise<void> {
+    // NOTICE-KINDS-01: device notices are Careful (a new phone or computer, who answered); approvals carry their own kind.
+    const content = { ...given, level: given.level ?? 'careful' as const };
     const identity = this.identity;
     if (!identity) return;
     for (const d of this.devices.values()) {
@@ -596,6 +620,13 @@ export class PhoneLink {
       } catch { /* one phone failing never stops the others */ }
     }
   }
+}
+
+/** NOTICE-KINDS-01: the first word of a notice title says what will happen (phone board P53). */
+export function noticeWord(level: 'ask' | 'careful' | 'final', category: string | null): string | null {
+  if (level === 'ask') return null;
+  if (level === 'final') return 'Delete';
+  return ({ message: 'Send', money: 'Money', install: 'Install', settings: 'Settings', browser: 'Browser', network: 'Internet' } as Record<string, string>)[category ?? ''] ?? 'Careful';
 }
 
 function computerName(): string {

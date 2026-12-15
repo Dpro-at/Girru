@@ -307,14 +307,34 @@ test('L2: a replayed hs1 is ignored and the live session keeps working', async (
   assert.equal((await first.reply('h1')).ok, true, 'the session was not swapped');
 });
 
+test('NOTICE-KINDS-01: a new request reaches the phone as a signed notice with its kind and no parameters', async () => {
+  const tool = { name: 'delete_files', description: 'x', input_schema: { type: 'object', properties: {} }, execute: async () => ({ content: [] }) };
+  const id = (await approvals.requestApproval(tool, { path: '/secret/place' }, { userId: 'pe-owner', agentId: 'pe-main', sessionId: 's1' }, 'delete')).details.approvalId;
+  const key = Buffer.from(first.welcomed.notifyKey, 'base64url');
+  let n;
+  for (let i = 0; i < 10 && n?.content.approvalId !== id; i++) {
+    const f = await first.next((f) => f.t === 'msg' && f.env.startsWith('g1.ntf.'));
+    n = P.openNotice(f.env, first.qr.computerKey, first.identity.id, key);
+  }
+  assert.equal(n.content.approvalId, id);
+  assert.equal(n.content.kind, 'approval');
+  assert.equal(n.content.level, 'final');
+  assert.match(n.content.title, /^Delete · /);
+  assert.doesNotMatch(JSON.stringify(n.content), /secret\/place/, 'parameters never ride in a notice');
+});
+
 const second = new Phone('Tablet');
 test('pairing a second phone notifies the first with a signed notice', async () => {
   await pair(second);
-  const f = await first.next((f) => f.t === 'msg' && f.env.startsWith('g1.ntf.'));
-  const n = P.openNotice(f.env, first.qr.computerKey, first.identity.id, Buffer.from(first.welcomed.notifyKey, 'base64url'));
+  // Approval notices from the tests above came first (NOTICE-KINDS-01); the counter keeps growing.
+  let n, last = 0;
+  for (let i = 0; i < 10 && n?.content.kind !== 'security'; i++) {
+    const f = await first.next((f) => f.t === 'msg' && f.env.startsWith('g1.ntf.'));
+    n = P.openNotice(f.env, first.qr.computerKey, first.identity.id, Buffer.from(first.welcomed.notifyKey, 'base64url'));
+    assert.ok(n.ctr > last, 'the notice counter only grows'); last = n.ctr;
+  }
   assert.equal(n.content.kind, 'security');
   assert.match(n.content.body, /Tablet was paired/);
-  assert.equal(n.ctr, 1);
 });
 
 test('a renewed QR code closes the old pairing id on the relay at once', async () => {
