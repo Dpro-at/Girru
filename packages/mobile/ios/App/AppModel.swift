@@ -75,7 +75,7 @@ final class AppModel: ObservableObject {
             defaults.set(true, forKey: Self.installedKey)
         }
         pairing = PairingState.evaluate(PairingStore().load())
-        if case .ended = pairing { PairingStore().clear() }
+        if case .ended = pairing { PairingStore().clear(); PageCache.shared.clear() }
     }
 
     var computer: PairedComputer? {
@@ -90,7 +90,7 @@ final class AppModel: ObservableObject {
     /// Re-checks the sliding expiry, e.g. when returning to the foreground.
     func refreshPairing() {
         let state = PairingState.evaluate(store.load())
-        if case .ended = state { store.clear() }
+        if case .ended = state { store.clear(); PageCache.shared.clear() }
         pairing = state
     }
 

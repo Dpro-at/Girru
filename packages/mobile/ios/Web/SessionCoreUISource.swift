@@ -13,6 +13,8 @@ struct SessionCoreUISource: CoreUISource {
     let confirm: @Sendable (_ reason: String) async -> Bool
     /// The page's own files kept on the phone; never chats or other data.
     var cache: PageCache = .shared
+    /// The paired computer: kept files belong to it and its build only.
+    var computerId: String = ""
 
     func fetch(method: String, path: String, headers: [String: String], body: Data?) async throws -> CoreUIResponse {
         switch PageBridge.classify(method: method, path: path) {
@@ -104,10 +106,11 @@ struct SessionCoreUISource: CoreUISource {
         } while parts.count < parts[0].parts
         let page = try PageBridge.assemble(parts)
         if let first = parts.first, first.status == 200 {
+            let key = PageCache.key(computer: computerId, build: first.build)
             if PageCache.keeps(path) {
-                cache.keep(path, build: first.build, type: first.type, body: page.body)
+                cache.keep(path, build: key, type: first.type, body: page.body)
             } else if first.type.hasPrefix("text/html") {
-                cache.current(build: first.build)
+                cache.current(build: key)
             }
         }
         return response(page)

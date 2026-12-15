@@ -22,6 +22,9 @@ public final class PageCache: @unchecked Sendable {
 
     public init(root: URL) { self.root = root }
 
+    /// The folder name for one computer's build, so two computers never share files.
+    public static func key(computer: String, build: String) -> String { "\(computer)~\(build)" }
+
     /// Whether this page file may be kept on the phone.
     public static func keeps(_ path: String) -> Bool {
         guard path.utf8.count <= 256, !path.contains(".."), !path.contains("?"), !path.contains("\\") else { return false }
@@ -34,9 +37,9 @@ public final class PageCache: @unchecked Sendable {
 
     /// A build id is used as a folder name: letters, digits, `.`, `-`, `_` only.
     public static func safeBuild(_ id: String) -> Bool {
-        guard (1...128).contains(id.utf8.count), id != ".", id != ".." else { return false }
+        guard (1...200).contains(id.utf8.count), id != ".", id != ".." else { return false }
         return id.unicodeScalars.allSatisfy { c in
-            c.isASCII && (CharacterSet.alphanumerics.contains(c) || "._-".unicodeScalars.contains(c))
+            c.isASCII && (CharacterSet.alphanumerics.contains(c) || "._-~".unicodeScalars.contains(c))
         }
     }
 

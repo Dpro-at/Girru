@@ -126,6 +126,8 @@ final class PairingFlow: ObservableObject {
                                               phoneId: progress.phoneId, notifyKey: notifyKey, pairedAt: Date(), lifetime: granted)
                 guard !Task.isCancelled else { return }
                 store.clear()
+                // A new pairing never opens files kept for another computer.
+                PageCache.shared.clear()
                 try store.save(computer)
                 self.progress = nil
                 self.step = .done

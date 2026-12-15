@@ -973,6 +973,7 @@ func checkPageCache() throws {
     check(!PageCache.keeps("/") && !PageCache.keeps("/chat") && !PageCache.keeps("/index.html"), "never the page itself")
     check(!PageCache.keeps("/api/chat/sessions") && !PageCache.keeps("/assets/x.js?y=1") && !PageCache.keeps("/assets/../x.js") && !PageCache.keeps("/assets/a/b.js"), "never data, queries or other folders")
     check(!PageCache.safeBuild("..") && !PageCache.safeBuild("a/b") && PageCache.safeBuild("2026.12.15-abc_1"), "build names are plain")
+    check(PageCache.key(computer: "c1", build: "b1") != PageCache.key(computer: "c2", build: "b1") && PageCache.safeBuild(PageCache.key(computer: id32(), build: "b1")), "kept files belong to one computer")
 
     cache.keep("/assets/a.js", build: "b1", type: js, body: Data("one".utf8))
     check(cache.file("/assets/a.js") == nil, "nothing kept before the computer names its build")

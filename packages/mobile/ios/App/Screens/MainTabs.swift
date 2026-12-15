@@ -26,7 +26,7 @@ struct MainTabs: View {
                 try await model.send(body, stream: stream)
             }, terminal: data.terminal, confirm: { [model] reason in
                 await model.lock.confirmSensitive(reason: reason) != nil
-            }), opening: opening)
+            }, computerId: computer.computerId), opening: opening)
             // E (board P54): the internet went while the page is open; what is on screen stays.
             .safeAreaInset(edge: .top, spacing: 0) {
                 if opening.phase == .ready && !opening.online {
