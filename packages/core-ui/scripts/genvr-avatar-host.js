@@ -7,7 +7,7 @@ const send=value=>parent.postMessage({type:'dpro-avatar',channel,...value},locat
 const token=document.querySelector('meta[name="genvr-studio-token"]')?.content;
 let live=null,speaking=Promise.resolve();
 // AV17: GenVR's own bodies the parent may ask for (never a file or a path).
-const BODIES=['robot','classic','simple','starter','human','anime-boy','warrior','rpm-male','rpm-female'];
+const BODIES=['robot','classic','simple','starter','human','anime-boy','warrior'];
 // The pinned SDK keeps its recipe parser in a shared chunk; a newer SDK may export it from studio.js.
 async function recipeFor(sdk,body){
  if(!BODIES.includes(body))return undefined;

@@ -31,7 +31,7 @@ export const AVATAR_GESTURES = ['think', 'point', 'wave', 'explain', 'clap', 'ok
 export const AVATAR_EXPRESSIONS = ['smile', 'happy', 'laugh', 'thinking', 'surprised', 'shy', 'sad', 'worried', 'angry', 'wink'];
 const GENDERS = ['girl', 'boy', 'none'], FRAMINGS = ['full-body', 'half-body', 'head'], STYLES = ['painted-3d', 'anime', 'flat-2d', 'realistic', 'pixel'], TYPES = ['2d-layers', '2d-picture', '3d'];
 /** GenVR's own bodies (AV17), drawn by GenVR. */
-export const GENVR_BODIES = ['robot', 'classic', 'simple', 'starter', 'human', 'anime-boy', 'warrior', 'rpm-male', 'rpm-female'];
+export const GENVR_BODIES = ['robot', 'classic', 'simple', 'starter', 'human', 'anime-boy', 'warrior'];
 /** A model answer (20 MB as base64 JSON). */
 export const AVATAR_MODEL_RESPONSE = Math.ceil(20 * 1024 * 1024 / 3) * 4 + 4096;
 const libraryId = x => typeof x === 'string' && /^(?=[a-z0-9-]{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/.test(x);

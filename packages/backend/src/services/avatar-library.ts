@@ -10,7 +10,7 @@
  * The gallery lists them; "use" copies one into an agent as a new avatar version (so Undo and
  * Versions work as for a file).
  * AV17 (AVATAR-ONE-01): one library for 2D and 3D. Files people upload land here too (folders own-<hex>, `own: true`),
- * a 3D item is a GLB/VRM model, and GenVR's own bodies (robot, classic, … rpm-male) are built-in 3D items GenVR draws.
+ * a 3D item is a GLB/VRM model, and GenVR's own bodies (robot, classic, … warrior) are built-in 3D items GenVR draws.
  * Nothing here reads a path given by a caller: ids are checked, links are never followed.
  */
 import fs from 'node:fs/promises';
@@ -33,7 +33,6 @@ const MAX_OWN = 300;
 export const GENVR_LIBRARY: LibraryAvatar[] = ([
   ['robot', 'Standard robot', 'pixel', 'none'], ['classic', 'Classic', 'pixel', 'none'], ['simple', 'Simple', 'pixel', 'none'], ['starter', 'Starter', 'pixel', 'none'],
   ['human', 'Human', 'anime', 'none'], ['anime-boy', 'Anime boy', 'anime', 'boy'], ['warrior', 'Warrior', 'anime', 'boy'],
-  ['rpm-male', 'Ready Player Me man', 'realistic', 'boy'], ['rpm-female', 'Ready Player Me woman', 'realistic', 'girl'],
 ] as const).map(([body, name, style, gender]) => ({
   id: `genvr-${body}`, name, summary: 'A GenVR body', version: '1.0.0', updated: null, maker: 'GenVR', type: '3d', gender, framing: 'full-body', style,
   madeWithAI: false, expressions: [], usable: true, body, format: 'GenVR',
