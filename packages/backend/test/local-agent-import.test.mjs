@@ -10,6 +10,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readdirSync, readFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
+import zlib from 'node:zlib';
 
 const backendDir = process.cwd();
 const originalHome = process.env.HOME, originalProfile = process.env.USERPROFILE;
@@ -87,6 +88,54 @@ test('the reader keeps only human and agent text; tool output, thinking, injecte
   assert.equal(cc.cwd, app); assert.equal(cc.turns, 2);
   assert.equal(cx.cwd, '/elsewhere'); assert.match(cx.title, /deploy on Fridays/);
   assert.ok(!JSON.stringify(s).includes(dir + '/.claude'), 'no file paths leave the reader');
+});
+
+const rollout = (when, text) => [
+  line({ type: 'session_meta', timestamp: when, payload: { cwd: '/elsewhere', id: 'z' } }),
+  line({ type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text }] } }),
+  line({ type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Noted.' }] } }),
+].join('\n');
+
+test('Codex: a rollout older than a week, compressed in place under sessions/, is listed and read', { skip: typeof zlib.zstdCompressSync !== 'function' && 'this Node has no zstd' }, async () => {
+  const { listLocalSessions: list, readable, findSession, readSession } = await loadFile(join(backendDir, 'src/memory/import/local-agents.ts'));
+  const home = mkdtempSync(join(tmpdir(), 'ap-codex-zst-'));
+  try {
+    const day = join(home, '.codex', 'sessions', '2026', '10', '01'); mkdirSync(day, { recursive: true });
+    const file = join(day, 'rollout-2026-10-01-z.jsonl.zst');
+    writeFileSync(file, zlib.zstdCompressSync(Buffer.from(rollout('2026-10-01T09:00:00Z', 'Old rule: squash before merging.'))));
+    assert.equal(readable('codex', file, home), true);
+    const s = await list(home);
+    assert.deepEqual(s.map((x) => x.source), ['codex']);
+    assert.match(s[0].title, /squash before merging/);
+    const text = await readSession(await findSession(s[0].id, home), home);
+    assert.deepEqual(text.turns.map((t) => t.role), ['user', 'assistant']);
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+test('CODEX_HOME and CLAUDE_CONFIG_DIR: conversations in a moved folder are listed and read; a given home keeps the default layout', async () => {
+  const { listLocalSessions: list, readable, findSession, readSession } = await loadFile(join(backendDir, 'src/memory/import/local-agents.ts'));
+  const moved = mkdtempSync(join(tmpdir(), 'ap-moved-agents-'));
+  const saved = { CODEX_HOME: process.env.CODEX_HOME, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR };
+  try {
+    const codexHome = join(moved, 'codex'); const claudeConfig = join(moved, 'claude');
+    const codexDay = join(codexHome, 'sessions', '2026', '10', '20'); mkdirSync(codexDay, { recursive: true });
+    const codexFile = join(codexDay, 'rollout-2026-10-20-m.jsonl');
+    writeFileSync(codexFile, rollout('2026-10-20T09:00:00Z', 'Moved rule: tag every release.'));
+    const claudeProject = join(claudeConfig, 'projects', '-work-app'); mkdirSync(claudeProject, { recursive: true });
+    const claudeFile = join(claudeProject, 'm1.jsonl');
+    writeFileSync(claudeFile, line({ type: 'user', cwd: app, timestamp: '2026-10-20T10:00:00Z', message: { role: 'user', content: 'Moved rule: keep the changelog short.' } }));
+    process.env.CODEX_HOME = codexHome; process.env.CLAUDE_CONFIG_DIR = claudeConfig;
+    assert.equal(readable('codex', codexFile), true); assert.equal(readable('claude-code', claudeFile), true);
+    assert.equal(readable('codex', join(dir, '.codex', 'sessions', '2026', '10', '16', 'rollout-2026-10-16-x.jsonl')), false, 'the default folder is not read while the variable points elsewhere');
+    const s = await list();
+    assert.deepEqual(s.map((x) => x.title).sort(), ['Moved rule: keep the changelog short.', 'Moved rule: tag every release.']);
+    for (const x of s) assert.ok((await readSession(await findSession(x.id))).turns.length > 0, x.source);
+    assert.deepEqual((await list(dir)).map((x) => x.source).sort(), ['claude-code', 'codex'], 'a given home is read as it is');
+    assert.ok(!(await list(dir)).some((x) => x.title.startsWith('Moved rule')));
+  } finally {
+    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    rmSync(moved, { recursive: true, force: true });
+  }
 });
 
 test('import: secrets removed before the archive and the model; archive is private; memories become pending proposals', async () => {
