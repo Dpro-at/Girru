@@ -157,7 +157,7 @@ Girru's memory is the centre of the system. You explain something once, and ever
 | **Chat and board** | Add a chat to a board, see the cards the agent suggests, and get board updates in the chat. | ✅ Built |
 | **Export** | Save a chat as Markdown, with secrets removed. | ✅ Built |
 | **Talking avatar beside the chat** | An agent face that shows when it is thinking or speaking. It needs the optional GenVR package. | 🟡 Partly built |
-| **Girru Bot: one-to-one chats** | Girru Bot, a mode in Chat, lists every agent with its face and department, the main agent and department heads marked. Pick one to talk with it alone; filter by department, pin or hide agents. Agents can open such a chat for you when you ask. | 🧭 Planned |
+| **Girru Bot: one-to-one chats** | Girru Bot, a mode in Chat, lists every agent with its face and department, the main agent and department heads marked. Pick one to talk with it alone; filter by department, pin or hide agents. Agents can open such a chat for you when you ask. | ✅ Built (since 1.6.0) |
 | **More chat tools** | Branch a reply to compare models, side chats, and sources under research answers. | 🧭 Planned |
 
 ## 🤝 Meetings
@@ -273,7 +273,7 @@ Girru's memory is the centre of the system. You explain something once, and ever
 | **Small local helper** | Your coding tools can hand light jobs to a small local model. | ✅ Built |
 | **Model per agent** | Choose the model each agent uses, including the main agent. | ✅ Built |
 | **Optional API keys** | Your own provider keys can be added as an extra choice. They are stored encrypted. | ✅ Built |
-| **Subscription replies on Windows** | Subscription sign-in replies on Windows as well as macOS. | 🧭 Planned |
+| **Subscription replies on Windows** | Subscription sign-in replies on Windows as well as macOS and Linux. | 🧭 Planned |
 | **Reach your agent from anywhere** | Connect to your own Girru from another device through a paired, encrypted relay, without opening router ports. | 🧭 Planned |
 
 ## 📡 Channels
@@ -291,6 +291,7 @@ Girru's memory is the centre of the system. You explain something once, and ever
 | Feature | What it does | Status |
 |---|---|---|
 | **Store** | One Store for apps, MCP servers, skills and specialties. Every installed file is checked first, and unreviewed apps show a warning. | ✅ Built |
+| **Setups** | Add a ready team from the Store with one approval: agents with their specialties and skills, missing apps, one company note and recurring tasks (paused if you choose). Remove takes away only what the Setup added and you did not change, after a backup. | ✅ Built (since 1.5.0) |
 | **My apps** | Installed apps as a launcher, with updates, removal (with a saved copy) and pinning to the bottom bar. | ✅ Built |
 | **Private apps** | Add your own app from a folder on your computer. | ✅ Built |
 | **MCP connections** | Add MCP servers, choose which agents can use them, and import the ones your coding tools already use. | ✅ Built |
@@ -312,17 +313,17 @@ Girru's memory is the centre of the system. You explain something once, and ever
 | **Risky tools gated** | Tools that run commands or control the computer are off unless you allow them, and ask for approval. | ✅ Built |
 | **Sandbox** | Commands can run inside a container. | ✅ Built |
 | **Security status** | Settings › Security › Status shows, in plain words, how each part of the owner's data is protected: saved keys and passwords, stored data, backups, links to their computers, the phone, Store and updates, the Vault and memory. Each row says Protected, Needs you, Off, Could be stronger, Not yet or Check failed, and opens the place that changes it. Check now runs a local self-check (nothing leaves the computer); the standards used are listed under Details for experts. A dot on Status and on Settings in the footer appears only when something needs the owner. Agents and coding apps can read it (`security_status`) but never change it. |
-| **Vault** | A locked place for passwords, AI keys, SSH keys, database logins, cards, notes and tokens, with its own section in the footer. It opens with a passphrase (Argon2id) or Touch ID on a Mac, locks itself after a few unused minutes and when the computer sleeps, and has a recovery code shown once. Each item is sealed with its own key (AES-256-GCM). Agents only use the items the owner gave them, without seeing them (Girru puts the key into the request to the item's own site, or runs one SSH command), and an item can ask the owner each time; showing a raw value to an agent needs the owner's Touch ID or passphrase every time. Cards are never used by agents. Items can be shared with the owner's other computers or other Girru users as sealed share files (ML-KEM-768 + X25519, signed with ML-DSA-65 + Ed25519). The API keys Girru already keeps can be brought in. Coding apps use it through MCP the same way. Windows and Linux open it with the passphrase only. Not released yet. | ✅ Built |
+| **Vault** | A locked place for passwords, AI keys, SSH keys, database logins, cards, notes and tokens, with its own section in the footer. It opens with a passphrase (Argon2id) or Touch ID on a Mac, locks itself after a few unused minutes and when the computer sleeps, and has a recovery code shown once. Each item is sealed with its own key (AES-256-GCM). Agents only use the items the owner gave them, without seeing them (Girru puts the key into the request to the item's own site, or runs one SSH command), and an item can ask the owner each time; showing a raw value to an agent needs the owner's Touch ID or passphrase every time. Cards are never used by agents. Items can be shared with the owner's other computers or other Girru users as sealed share files (ML-KEM-768 + X25519, signed with ML-DSA-65 + Ed25519). The API keys Girru already keeps can be brought in. Coding apps use it through MCP the same way. Windows and Linux open it with the passphrase only. | ✅ Built |
 | **Memory encryption** | Optionally encrypt all memory on disk and keep a log of every read. | 🧭 Planned |
-| **System keychain** | Girru's secrets stay locked in the operating system's keychain (macOS Keychain, Windows, Linux keyring), on for every profile; an existing secrets file is moved once. Not released yet. | ✅ Built |
-| **Post-quantum key agreement for computer links** | Links between your own computers add ML-KEM-768 (NIST FIPS 203) next to the classical key agreement (ECDH P-256), on for every profile; computers on an older Girru still connect with the classical one until they are updated. Phone links use it too on iPhones with iOS 26 or later; earlier iPhones and Android phones keep the classical one for now. The documents that hold a group of computers together are also signed with ML-DSA-65 (NIST FIPS 204) next to P-256, with the key pinned when the group is set up. Saved credentials and API keys are stored bound to their place and moved from the older format once. App updates are checked against the owner's signed release checksums (Ed25519 + ML-DSA-65) once the update key is pinned. Not released yet. | ✅ Built |
+| **System keychain** | Girru's secrets stay locked in the operating system's keychain (macOS Keychain, Windows, Linux keyring), on for every profile; an existing secrets file is moved once. | ✅ Built |
+| **Post-quantum key agreement for computer links** | Links between your own computers add ML-KEM-768 (NIST FIPS 203) next to the classical key agreement (ECDH P-256), on for every profile; computers on an older Girru still connect with the classical one until they are updated. Phone links use it too on iPhones with iOS 26 or later; earlier iPhones and Android phones keep the classical one for now. The documents that hold a group of computers together are also signed with ML-DSA-65 (NIST FIPS 204) next to P-256, with the key pinned when the group is set up. Saved credentials and API keys are stored bound to their place and moved from the older format once. App updates are checked against the owner's signed release checksums (Ed25519 + ML-DSA-65) once the update key is pinned. | ✅ Built |
 
 ## 💾 Backups, settings and updates
 
 | Feature | What it does | Status |
 |---|---|---|
 | **Daily backups** | A backup every night and before every update, with restore and a warning if one failed. | ✅ Built |
-| **Recovery code** | Backups are encrypted. A recovery code, shown once and never kept by Girru, opens them on a new computer: bring a copied backup from a folder and restore it with the code. Agents can only ask you to make one. Not released yet. | ✅ Built |
+| **Recovery code** | Backups are encrypted. A recovery code, shown once and never kept by Girru, opens them on a new computer: bring a copied backup from a folder and restore it with the code. Agents can only ask you to make one. | ✅ Built |
 | **Move your settings** | Export your settings to a file and import them on another computer. | ✅ Built |
 | **Searchable settings** | One Settings window for the app, security, connections and workspace, with search. | ✅ Built |
 | **Notifications** | In-app notices, and a desktop notice when long work ends while Girru is in the background. | ✅ Built |
