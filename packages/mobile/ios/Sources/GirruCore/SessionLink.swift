@@ -54,6 +54,7 @@ public actor SessionLink {
     /// When the computer last answered on this session; a request that times out
     /// with nothing heard since it left means the computer lost the session.
     private var lastHeard = Date.distantPast
+    private var opening: Task<Void, Error>?
 
     public init(computer: PairedComputer, urlSession: URLSession = .shared, crypto: PairingCrypto = CryptoKitPairingCrypto(), timeout: TimeInterval = 20) {
         computerId = computer.computerId
@@ -69,6 +70,18 @@ public actor SessionLink {
     /// Connects and runs the handshake when there is no live session. `signer`
     /// signs the relay hello and the hs1, so call it while the app is unlocked.
     public func connect(signer: IdentitySigner) async throws {
+        // The page asks for several files at once. Every call that arrives while a
+        // connection is being opened waits for that one: a second relay hello and hs1
+        // would replace the first session on the computer, and the answers sealed for
+        // it would be lost (a white page after pairing).
+        if let opening { return try await opening.value }
+        let task = Task { try await self.connectOnce(signer: signer) }
+        opening = task
+        defer { opening = nil }
+        try await task.value
+    }
+
+    private func connectOnce(signer: IdentitySigner) async throws {
         if session != nil, let client, await client.isOpen { return }
         await drop(RelayError.closed)
         guard let relay else { throw PairingLinkError.noRelay }

@@ -92,6 +92,8 @@ struct OpeningScreen: View {
         .accessibilityElement(children: .contain)
     }
 
+    @State private var confirmPairAgain = false
+
     private var notAnswering: Bool { opening.online && opening.phase == .notAnswering }
 
     private var mark: some View {
@@ -144,7 +146,17 @@ struct OpeningScreen: View {
                     .font(.subheadline)
                     .foregroundStyle(Theme.accent)
                     .frame(minHeight: 44)
+                    // A way back that needs no reinstall: scan the computer's code again.
+                    Button("Scan a new code") { confirmPairAgain = true }
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.accent)
+                        .frame(minHeight: 44)
                 }
+            }
+            .confirmationDialog("Pair this phone again?", isPresented: $confirmPairAgain, titleVisibility: .visible) {
+                Button("Scan a new code") { NotificationCenter.default.post(name: .girruPairAgain, object: nil) }
+            } message: {
+                Text("This phone forgets \(computerName ?? "this computer") and opens the camera. On the computer, open Settings › Phone › Connect a phone. Your chats stay on the computer.")
             }
         }
     }

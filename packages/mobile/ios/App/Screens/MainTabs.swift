@@ -53,6 +53,8 @@ struct MainTabs: View {
         .environmentObject(data)
         // Phone Settings (board P33): from the gear at the foot of the chat drawer.
         .onReceive(NotificationCenter.default.publisher(for: .girruOpenSettings)) { _ in settingsOpen = true }
+        // "Scan a new code" on the not-answering screen: the computer cannot be told, so only this phone forgets.
+        .onReceive(NotificationCenter.default.publisher(for: .girruPairAgain)) { _ in model.unpairThisPhone() }
         // PHONE-JOIN-01 (board PJ1 · 2): a notification for a new computer opens its sheet.
         .onReceive(NotificationCenter.default.publisher(for: .girruOpenComputerJoin)) { note in
             data.openComputer = note.object as? String
@@ -146,6 +148,8 @@ extension Notification.Name {
     static let girruOpenSettings = Notification.Name("dev.girru.app.openSettings")
     /// PHONE-JOIN-01: open this waiting computer's sheet.
     static let girruOpenComputerJoin = Notification.Name("dev.girru.app.openComputerJoin")
+    /// The not-answering screen's "Scan a new code": forget the pairing here and show the pairing screen.
+    static let girruPairAgain = Notification.Name("dev.girru.app.pairAgain")
 }
 
 /// An agent's round picture: its colour and the person mark from the boards.
