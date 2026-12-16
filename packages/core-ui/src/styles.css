@@ -5223,3 +5223,15 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
   .app-shell:not([data-phone]) .st-hero .st-cover { max-block-size:120px; overflow:hidden; }
   .app-shell:not([data-phone]) .st-hero .st-cover img { block-size:120px; object-fit:cover; }
 }
+/* Under 600px (desktop window): the Agents toolbar stays on one line (List/Chart as icons, title and Hire agent never wrap); Memory's source chips keep room from the edge. */
+@media (max-width: 600px) {
+  .app-shell:not([data-phone]) .ag-toolbar { gap:6px; flex-wrap:nowrap; }
+  .app-shell:not([data-phone]) .ag-toolbar > h2 { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-inline-size:0; flex:0 1 auto; }
+  .app-shell:not([data-phone]) .ag-toolbar .oc-switch > button { font-size:0; gap:0; padding-inline:8px; }
+  .app-shell:not([data-phone]) .ag-toolbar .ag-main-button { white-space:nowrap; flex:none; }
+  .app-shell:not([data-phone]) .dk-origin-tabs { padding-inline:12px; }
+}
+/* Under 600px (desktop window) Library tiles line their icon and words up on the left instead of centring each tile's own width. */
+@media (max-width: 600px) {
+  .app-shell:not([data-phone]) .library-tile { justify-content:stretch; grid-template-columns:minmax(0,1fr); padding:14px 16px; }
+}

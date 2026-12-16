@@ -3,6 +3,7 @@ import { AgentFace, faceSize } from './AgentFace';
 import {ComputerExecutionBadge} from './ComputerDevices';
 import {useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import type {ReactNode} from 'react';
+import {isNarrowWindow,useOnNarrowWindow} from './window-size';
 import {createPortal} from 'react-dom';
 import type {SessionClient} from './session';
 import {UiIcon} from './ui-icons';
@@ -65,11 +66,14 @@ export function RunsDestination({client,active,sidebarSlot,request,agents=[],pro
  const [runs,setRuns]=useState<RunItem[]|null>(null),[next,setNext]=useState<number|null>(null),[counts,setCounts]=useState({running:0,waiting:0});
  const [schedules,setSchedules]=useState<Schedule[]|null>(null),[showPaused,setShowPaused]=useState<'all'|'on'|'paused'>('all');
  const [selected,setSelected]=useState(''),[error,setError]=useState(''),[tick,setTick]=useState(0),[menu,setMenu]=useState<{x:number;y:number;id:string}|null>(null);
- const [inspector,setInspector]=useState(true),[newSchedule,setNewSchedule]=useState(false),[chatSheet,setChatSheet]=useState<string|null>(null),[notice,setNotice]=useState<{text:string;undo?:()=>void}|null>(null);
+ const [inspector,setInspector]=useState(()=>!isNarrowWindow()),[newSchedule,setNewSchedule]=useState(false),[chatSheet,setChatSheet]=useState<string|null>(null),[notice,setNotice]=useState<{text:string;undo?:()=>void}|null>(null);
  const [seen,setSeen]=useState<{agents:Map<string,string>;projects:Map<string,string>}>({agents:new Map(),projects:new Map()});
  const search=useRef<HTMLInputElement>(null),list=useRef<HTMLDivElement>(null);
  const [unfolded,setUnfolded]=useState<Set<string>>(new Set()),[folded,setFolded]=useState<Set<string>>(new Set());
  const refresh=useCallback(()=>setTick(n=>n+1),[]);
+ // In a narrow window the details are a layer: closed at the start and when the window shrinks, opened by choosing a row.
+ useOnNarrowWindow(useCallback(()=>setInspector(false),[]));
+ const choose=(id:string)=>{setSelected(id);if(isNarrowWindow())setInspector(true);};
  const scheduled=place==='scheduled';
 
  // The list of the place (live while something runs or waits).
@@ -153,7 +157,7 @@ export function RunsDestination({client,active,sidebarSlot,request,agents=[],pro
    {(place==='running'||place==='waiting')&&<ComputerRunsRows waiting={place==='waiting'} onOpen={()=>onOpenComputers?.()}/>}
    <div className="runs-list" ref={list} role="listbox" aria-label={placeLabel}>
     {scheduled?(schedules===null?(!error&&<p role="status" className="fine-print">{tr('runs.loadingSchedules')}</p>):!shownSchedules.length?<Empty place={place} searching={!!debounced||showPaused!=='all'} onClear={()=>{setQuery('');setShowPaused('all');}} onNew={owner?()=>setNewSchedule(true):undefined}/>:
-     shownSchedules.map(s=><button key={s.id} type="button" role="option" aria-selected={selected===s.id} aria-current={selected===s.id?'true':undefined} className="runs-row runs-row-two" onClick={()=>setSelected(s.id)}>
+     shownSchedules.map(s=><button key={s.id} type="button" role="option" aria-selected={selected===s.id} aria-current={selected===s.id?'true':undefined} className="runs-row runs-row-two" onClick={()=>choose(s.id)}>
       <span className="runs-kind" title={KIND[s.kind].label}><UiIcon name={KIND[s.kind].icon} size={15}/></span>
       <span className="runs-name"><span>{s.title}</span><small>{KIND[s.kind].label} · {s.when}</small></span>
       <Face id={s.agentId} name={s.agentName}/>
@@ -161,7 +165,7 @@ export function RunsDestination({client,active,sidebarSlot,request,agents=[],pro
       <span className="runs-when">{s.enabled&&s.nextRun?at(s.nextRun):'—'}</span>
      </button>)):
      runs===null?(!error&&<p role="status" className="fine-print">{tr('runs.loadingRuns')}</p>):!runs.length?<Empty place={place} searching={!!debounced||!!filter.agent||!!filter.project||!!filter.chat} onClear={()=>{setQuery('');setFilter({});}}/>:
-     <>{ordered.map(({r,depth,kids})=><button key={r.id} type="button" role="option" aria-selected={selected===r.id} aria-current={selected===r.id?'true':undefined} className="runs-row" data-depth={depth||undefined} onClick={()=>setSelected(r.id)} onDoubleClick={()=>open(r)} onContextMenu={e=>{e.preventDefault();setSelected(r.id);setMenu({x:e.clientX,y:e.clientY,id:r.id});}}>
+     <>{ordered.map(({r,depth,kids})=><button key={r.id} type="button" role="option" aria-selected={selected===r.id} aria-current={selected===r.id?'true':undefined} className="runs-row" data-depth={depth||undefined} onClick={()=>choose(r.id)} onDoubleClick={()=>open(r)} onContextMenu={e=>{e.preventDefault();setSelected(r.id);setMenu({x:e.clientX,y:e.clientY,id:r.id});}}>
       <span className="runs-kind" title={kids?tr('runs.subTask', { label: String(KIND[r.kind].label), kids: String(kids), value: String(kids===1?'':'s') }):KIND[r.kind].label}>{kids>0&&<span role="button" tabIndex={-1} className="runs-fold" aria-label={isOpen(r.id,kids)?tr('runs.foldTheSubTasks'):tr('runs.showTheSubTasks')} aria-expanded={isOpen(r.id,kids)} onClick={e=>{e.stopPropagation();toggle(r.id,kids);}}><UiIcon name="chevron" size={11}/></span>}<UiIcon name={KIND[r.kind].icon} size={15}/></span>
       <span className="runs-name"><span>{r.title}</span>{kids>0&&!isOpen(r.id,kids)&&<small>{kids} sub-tasks</small>}{depth===0&&r.parentId&&<small>{tr('runs.subTaskOfAnotherRun')}</small>}</span>
       <span className="runs-who">{r.needsYou&&<span className="dk-badge-pill" aria-label={tr('runs.needsYou')}>1</span>}<Face id={r.agentId} name={r.agentName}/></span>
