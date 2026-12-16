@@ -1,6 +1,7 @@
 import type { SessionClient } from './session';
 import { tr } from './i18n';
 import { MAX_AUDIO_CHARS, TRANSCRIBE_PATH } from './conversation-contract.js';
+import { chosenMicrophoneId } from './mic';
 
 /** Local energy-based turn detection; no audio is transmitted until a speech segment ends. */
 export class MeetingVoiceActivity {
@@ -21,12 +22,15 @@ export class MeetingVoiceActivity {
  }
 }
 export type MeetingVoiceDevice = { listen(enabled: boolean): void; close(): void };
-export type MeetingVoiceFactory = (clip: (audio: Blob) => void, failed: () => void) => Promise<MeetingVoiceDevice>;
+export type MeetingVoiceFactory = (clip: (audio: Blob) => void, failed: () => void, silent?: () => void) => Promise<MeetingVoiceDevice>;
+/** LIVE-MIC-01: a microphone that gives only exact silence this long is blocked or broken, not a quiet room. */
+export const SILENT_MIC_MS = 4000;
 
 /** One microphone stream per unmute, with bounded recordings and track gating while the agent speaks. */
-export const openMeetingMicrophone: MeetingVoiceFactory = async (clip, failed) => {
- const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }, video: false });
- let context: AudioContext | undefined, timer: ReturnType<typeof setInterval> | undefined, recorder: MediaRecorder | null = null, version = 0, closed = false, armed = false;
+export const openMeetingMicrophone: MeetingVoiceFactory = async (clip, failed, silent) => {
+ const chosen = chosenMicrophoneId();
+ const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, ...(chosen ? { deviceId: { ideal: chosen } } : {}) }, video: false });
+ let context: AudioContext | undefined, timer: ReturnType<typeof setInterval> | undefined, recorder: MediaRecorder | null = null, version = 0, closed = false, armed = false, heardSound = false, armedAt = 0;
  const stopRecorder = () => { version++; clearInterval(timer); timer = undefined; const r = recorder; recorder = null; if (r && r.state !== 'inactive') r.stop(); };
  const close = () => { if (closed) return; closed = true; armed = false; stopRecorder(); stream.getTracks().forEach(track => track.stop()); void context?.close().catch(() => {}); };
  try {
@@ -45,11 +49,14 @@ export const openMeetingMicrophone: MeetingVoiceFactory = async (clip, failed) =
    timer = setInterval(() => {
     if (closed || epoch !== version) return;
     analyser.getFloatTimeDomainData(samples); let sum = 0; for (const sample of samples) sum += sample * sample;
-    const result = activity.sample(Math.sqrt(sum / samples.length), performance.now());
+    const level = Math.sqrt(sum / samples.length), at = performance.now();
+    if (level > 1e-6) heardSound = true;
+    else if (!heardSound && silent && at - armedAt >= SILENT_MIC_MS) { close(); silent(); return; }
+    const result = activity.sample(level, at);
     if (result === 'end' || result === 'discard') { clearInterval(timer); timer = undefined; deliver = result === 'end'; if (r.state !== 'inactive') r.stop(); }
    }, 50);
   }
-  const device: MeetingVoiceDevice = { listen(enabled) { if (closed || armed === enabled) return; armed = enabled; stream.getAudioTracks().forEach(track => { track.enabled = enabled; }); if (enabled) { try { begin(); } catch { close(); failed(); } } else stopRecorder(); }, close };
+  const device: MeetingVoiceDevice = { listen(enabled) { if (closed || armed === enabled) return; armed = enabled; if (enabled) armedAt = performance.now(); stream.getAudioTracks().forEach(track => { track.enabled = enabled; }); if (enabled) { try { begin(); } catch { close(); failed(); } } else stopRecorder(); }, close };
   stream.getAudioTracks().forEach(track => { track.enabled = false; track.addEventListener('ended', () => { if (!closed) { close(); failed(); } }, { once: true }); });
   return device;
  } catch (error) { close(); throw error; }
@@ -78,7 +85,7 @@ export class MeetingVoice {
  async unmute() {
   if (this.disposed || !['muted'].includes(this.state.phase)) return;
   const epoch = ++this.epoch; this.publish({ phase: 'opening', enabled: true, error: undefined });
-  try { const device = await this.open(audio => { void this.transcribe(audio, epoch); }, () => { if (epoch === this.epoch) this.fail(tr('meeting-voice-text.micStopped')); }); if (this.disposed || epoch !== this.epoch) { device.close(); return; } this.device = device; this.sync(); }
+  try { const device = await this.open(audio => { void this.transcribe(audio, epoch); }, () => { if (epoch === this.epoch) this.fail(tr('meeting-voice-text.micStopped')); }, () => { if (epoch === this.epoch) this.fail(tr('meeting-voice-text.micSilent')); }); if (this.disposed || epoch !== this.epoch) { device.close(); return; } this.device = device; this.sync(); }
   catch (error) { if (epoch === this.epoch) this.fail(error instanceof Error && error.name === 'NotFoundError' ? tr('meeting-voice-text.noMic') : tr('meeting-voice-text.micDenied')); }
  }
  mute() { this.epoch++; this.processing = false; this.device?.close(); this.device = null; this.publish({ enabled: false, phase: this.state.phase === 'off' ? 'off' : 'muted' }); }

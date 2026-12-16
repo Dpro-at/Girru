@@ -81,7 +81,9 @@ function hardenSession() {
   // Media and clipboard writes only for this origin; screen capture also requires the trusted picker.
   session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {
     const origin = (() => { try { return new URL(details.requestingUrl || contents.getURL()).origin; } catch { return null; } })();
-    callback(origin !== null && origin === appOrigin && (permission === 'media' || permission === 'display-capture' || permission === 'clipboard-sanitized-write'));
+    const allowed = origin !== null && origin === appOrigin && (permission === 'media' || permission === 'display-capture' || permission === 'clipboard-sanitized-write');
+    if (!allowed || permission !== 'media') { callback(allowed); return; }
+    require('./permissions.cjs').allowMediaRequest(electron.systemPreferences, process.platform, details.mediaTypes).then(callback, () => callback(false));
   });
   session.defaultSession.setPermissionCheckHandler((_contents, permission, requestingOrigin) => requestingOrigin === appOrigin && (permission === 'media' || permission === 'display-capture' || permission === 'clipboard-sanitized-write'));
 }

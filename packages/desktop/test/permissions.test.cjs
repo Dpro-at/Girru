@@ -82,3 +82,17 @@ test('broader access request opens a fixed protected resource without reading da
   fs.promises.open = async () => { throw Object.assign(new Error('private'), { code: 'EPERM' }); };
   assert.deepEqual(await requestFullDiskRegistration({ fs, path, home: '/fictional', platform: 'darwin' }), { status: 'access-blocked' });
 });
+
+// LIVE-MIC-01: a page's microphone request first asks macOS; denied stays refused; other systems and video pass.
+test('a microphone request asks macOS first and is refused when macOS denies it', async () => {
+  const { allowMediaRequest } = require('../src/permissions.cjs');
+  const prefs = (status, answer) => { const asked = []; return { asked, getMediaAccessStatus: () => status, askForMediaAccess: async k => { asked.push(k); return answer; } }; };
+  let p = prefs('not-determined', true); assert.equal(await allowMediaRequest(p, 'darwin', ['audio']), true); assert.deepEqual(p.asked, ['microphone']);
+  p = prefs('not-determined', false); assert.equal(await allowMediaRequest(p, 'darwin', ['audio']), false);
+  p = prefs('denied', true); assert.equal(await allowMediaRequest(p, 'darwin', ['audio']), false); assert.deepEqual(p.asked, []);
+  assert.equal(await allowMediaRequest(prefs('granted'), 'darwin', ['audio']), true);
+  assert.equal(await allowMediaRequest(prefs('denied'), 'darwin', ['video']), true);
+  assert.equal(await allowMediaRequest(prefs('denied'), 'win32', ['audio']), true);
+  const main = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/main.cjs'), 'utf8');
+  assert.match(main, /allowMediaRequest\(electron\.systemPreferences, process\.platform, details\.mediaTypes\)\.then\(callback, \(\) => callback\(false\)\)/);
+});

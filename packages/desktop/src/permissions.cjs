@@ -14,7 +14,16 @@ async function requestMicrophone(systemPreferences, shell, platform) {
   else if (status === 'denied') await shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone');
   return permissionStatus(systemPreferences, platform);
 }
-module.exports = { permissionStatus, requestMicrophone };
+// LIVE-MIC-01 (Mohamed 2026-12-16): a page asking for the microphone first asks macOS, so a rebuilt or new app
+// gets the system prompt instead of a silent stream; a denied microphone is refused so the page can say so.
+async function allowMediaRequest(systemPreferences, platform, mediaTypes) {
+  if (platform !== 'darwin' || !Array.isArray(mediaTypes) || !mediaTypes.includes('audio')) return true;
+  const status = systemPreferences.getMediaAccessStatus('microphone');
+  if (status === 'granted') return true;
+  if (status === 'not-determined') return !!(await systemPreferences.askForMediaAccess('microphone'));
+  return false;
+}
+module.exports = { permissionStatus, requestMicrophone, allowMediaRequest };
 
 // Probe only fixed protected directories, only after the owner asks. No file contents are read.
 function createFilePermissions({ getPath, fs, platform }) {

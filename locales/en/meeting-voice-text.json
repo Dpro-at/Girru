@@ -5,5 +5,6 @@
   "tooLong": "The spoken turn was too long. Unmute and try a shorter turn.",
   "notTranscribed": "Speech could not be transcribed. Unmute to try again; no message was sent.",
   "noSpeech": "No speech was recognized. Try speaking again.",
-  "notSent": "The spoken turn could not be sent."
+  "notSent": "The spoken turn could not be sent.",
+  "micSilent": "No sound comes from the microphone. On a Mac, turn on Girru in System Settings › Privacy & Security › Microphone, then unmute to try again."
 }
