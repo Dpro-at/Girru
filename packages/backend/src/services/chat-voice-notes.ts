@@ -86,11 +86,17 @@ export async function playableChatVoice(conversationId: string, v: ChatVoiceNote
   if (v.from !== 'owner' || v.type === 'audio/wav') return v;
   const out = fileOf(conversationId, `${v.id}.play.m4a`);
   try { const kept = readFileSync(out); if (sniffVoice(kept) === 'audio/mp4') return { type: 'audio/mp4', bytes: kept }; } catch { /* not made yet */ }
-  const ffmpeg = sttSetup().ffmpeg;
-  if (!ffmpeg) return v;
-  const tmp = fileOf(conversationId, `${v.id}.play.tmp.m4a`);
+  const { ffmpeg, afconvert } = sttSetup();
+  if (!ffmpeg && !(afconvert && v.type === 'audio/mp4')) return v;
+  const tmp = fileOf(conversationId, `${v.id}.play.tmp.m4a`), src = fileOf(conversationId, `${v.id}.${EXT[v.type]}`);
   try {
-    await runTool(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-i', fileOf(conversationId, `${v.id}.${EXT[v.type]}`), '-vn', '-ac', '1', '-c:a', 'aac', '-b:a', '64k', '-movflags', '+faststart', '-f', 'mp4', tmp], 60_000);
+    let made = false;
+    if (ffmpeg) {
+      try { await runTool(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-i', src, '-vn', '-ac', '1', '-c:a', 'aac', '-b:a', '64k', '-movflags', '+faststart', '-f', 'mp4', tmp], 60_000); made = true; }
+      catch { /* a broken ffmpeg falls back to macOS's afconvert for the phone's MP4 */ }
+    }
+    // afconvert writes a plain (non-fragmented) M4A the iPhone's player plays.
+    if (!made && afconvert && v.type === 'audio/mp4') await runTool(afconvert, ['-f', 'm4af', '-d', 'aac', '-b', '64000', '-c', '1', src, tmp], 60_000);
     const bytes = readFileSync(tmp);
     if (sniffVoice(bytes) !== 'audio/mp4') throw new Error('not mp4');
     renameSync(tmp, out);

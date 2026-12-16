@@ -26,12 +26,18 @@ function find(envName: string, names: string[]): string | null {
   for (const dir of dirs) for (const n of names) { const p = path.join(dir, n); if (dir && existsSync(p)) return p; }
   return null;
 }
+/** macOS's own audio converter (always installed); reads MP4/M4A/AAC and WAV, not WebM or Ogg. */
+export const AFCONVERT = '/usr/bin/afconvert';
+/** The kinds afconvert can read. */
+export const AFCONVERT_KINDS = new Set(['mp4', 'wav']);
 export function sttSetup() {
   const model = process.env.DPRO_WHISPER_MODEL || path.join(os.homedir(), '.local/share/dpro/whisper/ggml-large-v3-turbo-q5_0.bin');
   const whisper = find('DPRO_WHISPER_CLI', ['whisper-cli', 'whisper-cpp']);
   const ffmpeg = find('DPRO_FFMPEG', ['ffmpeg']);
-  const missing = [!whisper && 'whisper-cli', !ffmpeg && 'ffmpeg', !existsSync(model) && 'the whisper model'].filter(Boolean) as string[];
-  return { whisper, ffmpeg, model, available: missing.length === 0, missing };
+  // A Mac converts the phone's recordings (MP4/AAC) and WAV with its own afconvert when ffmpeg is missing or broken.
+  const afconvert = process.platform === 'darwin' && existsSync(AFCONVERT) ? AFCONVERT : null;
+  const missing = [!whisper && 'whisper-cli', !ffmpeg && !afconvert && 'ffmpeg', !existsSync(model) && 'the whisper model'].filter(Boolean) as string[];
+  return { whisper, ffmpeg, afconvert, model, available: missing.length === 0, missing };
 }
 
 /** Runs a tool; `input` (the recording) goes to its stdin, so the upload itself is never written to disk. */
@@ -90,7 +96,18 @@ export async function transcribe(audio: Buffer, language: SttLanguage = 'auto'):
   try {
     const wav = path.join(dir, 'clip.wav'), out = path.join(dir, 'clip');
     // The checked recording streams into ffmpeg; only ffmpeg's own converted output lands in the private folder.
-    await run(setup.ffmpeg!, ['-hide_banner', '-loglevel', 'error', '-f', FFMPEG_FORMAT[kind], '-i', 'pipe:0', '-t', '300', '-ar', '16000', '-ac', '1', '-c:a', 'pcm_s16le', wav], 60_000, audio);
+    let converted = false;
+    if (setup.ffmpeg) {
+      try { await run(setup.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', FFMPEG_FORMAT[kind], '-i', 'pipe:0', '-t', '300', '-ar', '16000', '-ac', '1', '-c:a', 'pcm_s16le', wav], 60_000, audio); converted = true; }
+      catch { /* a broken ffmpeg (e.g. after a Homebrew update) falls back to afconvert below */ }
+    }
+    if (!converted) {
+      if (!setup.afconvert || !AFCONVERT_KINDS.has(kind)) throw new SttError('failed', 'The recording could not be converted');
+      // afconvert reads files only: the recording sits in this private folder until the finally below removes it.
+      const input = path.join(dir, kind === 'wav' ? 'in.wav' : 'in.m4a');
+      await fs.writeFile(input, audio, { mode: 0o600 });
+      await run(setup.afconvert, ['-f', 'WAVE', '-d', 'LEI16@16000', '-c', '1', input, wav], 60_000);
+    }
     const threads = String(Math.max(2, Math.min(8, os.cpus().length - 2)));
     await run(setup.whisper!, ['-m', setup.model, '-f', wav, '-l', language, '-t', threads, '-nt', '-np', '-otxt', '-of', out], 180_000);
     const text = (await fs.readFile(`${out}.txt`, 'utf8')).replace(/\s*\n\s*/g, ' ').replace(/\[(BLANK_AUDIO|Music|music|MUSIC)\]/g, '').trim();
