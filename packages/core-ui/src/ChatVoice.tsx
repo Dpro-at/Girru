@@ -9,10 +9,10 @@ import type { Turn } from './turns';
 import type { SessionClient } from './session';
 import type { ConversationsController } from './conversations';
 import { CHAT_VOICE_PATH, voiceTurnKey, takeVoiceReply } from './chat-voice-contract.js';
-import { MeetingVoice } from './meeting-voice';
+import { MeetingVoice, liveMicLevel } from './meeting-voice';
 import { speakable } from './ChatAvatar';
 import { speech } from './lip-sync';
-import { AvatarFace, AVATAR_CHANGED, loadAvatar, useShownLook } from './AvatarFace';
+import { AvatarFace, AVATAR_CHANGED, avatarChanged, loadAvatar, useShownLook } from './AvatarFace';
 import { LIVE_TALK_EVENT, liveTalkRequest, panelAgentId } from './AgentFaceCard';
 import { stageExpressions } from './AvatarStage';
 import { motionsOf } from './avatar-motion/catalog';
@@ -53,6 +53,9 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
  const defaultReadAloud=useRef(false);
  // CHAT-VOICE-01 (CV2): the live talk (headphones) — open, microphone off, made small, captions, look picker.
  const [liveOn,setLiveOn]=useState(false),[muted,setMuted]=useState(false),[small,setSmall]=useState(false),[captions,setCaptions]=useState(true),[picker,setPicker]=useState(false);
+ // LIVE-TALK-02: Mood and Moves open as submenus of the look menu; the body view is the agent's own (Settings › Avatar › Show).
+ const [sub,setSub]=useState<'mood'|'moves'|null>(null),[view,setView]=useState<'head'|'half'|'full'>('half'),[level,setLevel]=useState(0);
+ const startKeys=useRef(new Set<string>());
  const [heard,setHeard]=useState(''),[said,setSaid]=useState(''),[startedAt,setStartedAt]=useState(0),[now,setNow]=useState(0);
  const [menu,setMenu]=useState<{x:number;y:number}|null>(null);
  // AV7: live talk is with the agent of this chat (the one answering, else the chat's lead, else Main Agent),
@@ -67,7 +70,7 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
  const [faceKind,setFaceKind]=useState<'none'|'2d'|'3d'>('none'),[look,setLookState]=useState<'light'|'avatar'>('light');
  // AV7: Moves and Mood beside the avatar in the live talk (Auto: it moves by itself). A look, nothing saved.
  const [moods,setMoods]=useState<{id:string;label:string}[]>([]),[moves,setMoves]=useState<{id:string;label:string}[]>([]),[mood,setMood]=useState('auto'),[moveId,setMoveId]=useState('auto');
- useEffect(()=>{if(!primary){setFaceKind('none');return;}let alive=true;const read=(fresh:boolean)=>void loadAvatar(client,primary.id,fresh).then(a=>{if(!alive)return;const k=a.version?a.version.kind==='model'?'3d':'2d':'none';setFaceKind(k);const v=a.version as ({kind:string;parts?:string[];info?:{expressions?:{id:string;label:string}[];motion?:unknown}}|null);setMoods(v?.kind==='layers'?stageExpressions(v.parts,v.info).filter(x=>x.id!=='normal'):[]);setMoves(v?.kind==='layers'?motionsOf((v.info?.motion??null) as never).map(m=>({id:m.id,label:m.name})):[]);setMood('auto');setMoveId('auto');setLookState(k==='2d'?(looks.get(primary.id)??'avatar'):'light');}).catch(()=>{});read(false);
+ useEffect(()=>{if(!primary){setFaceKind('none');return;}let alive=true;const read=(fresh:boolean)=>void loadAvatar(client,primary.id,fresh).then(a=>{if(!alive)return;const k=a.version?a.version.kind==='model'?'3d':'2d':'none';setFaceKind(k);const v=a.version as ({kind:string;parts?:string[];info?:{expressions?:{id:string;label:string}[];motion?:unknown}}|null);setView(a.view??'half');setMoods(v?.kind==='layers'?stageExpressions(v.parts,v.info).filter(x=>x.id!=='normal'):[]);setMoves(v?.kind==='layers'?motionsOf((v.info?.motion??null) as never).map(m=>({id:m.id,label:m.name})):[]);setMood('auto');setMoveId('auto');setLookState(k==='2d'?(looks.get(primary.id)??'avatar'):'light');}).catch(()=>{});read(false);
   const changed=(e:Event)=>{if((e as CustomEvent).detail===primary.id)read(true);};window.addEventListener(AVATAR_CHANGED,changed);return()=>{alive=false;window.removeEventListener(AVATAR_CHANGED,changed);};},[client,primary?.id]);
  const setLook=(v:'light'|'avatar')=>{if(primary)looks.set(primary.id,v);setLookState(v);setPicker(false);};
  const showFace=look==='avatar'&&faceKind==='2d'&&!!primary;
@@ -172,8 +175,8 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
    const text=speakable(t.content);if(text)void speak(text,t.runId??undefined);
   }
  },[s.turns,enabled,active]);
- const end=()=>{setMood('auto');setMoveId('auto');setLiveOn(false);setMuted(false);setSmall(false);setPicker(false);setHeard('');setSaid('');setEnabled(defaultReadAloud.current);mic.mute();stop();};
- const toggle = async()=>{if(liveOn){end();return;}seen.current=new Set(s.turns.map(voiceTurnKey));liveReplies.current.clear();setLiveOn(true);setMuted(false);setSmall(false);setHeard('');setSaid('');setStartedAt(Date.now());setNow(Date.now());setEnabled(true);await mic.unmute();};
+ const end=()=>{setSub(null);setMood('auto');setMoveId('auto');setLiveOn(false);setMuted(false);setSmall(false);setPicker(false);setHeard('');setSaid('');setEnabled(defaultReadAloud.current);mic.mute();stop();};
+ const toggle = async()=>{if(liveOn){end();return;}seen.current=new Set(s.turns.map(voiceTurnKey));startKeys.current=new Set(s.turns.map(voiceTurnKey));liveReplies.current.clear();setLiveOn(true);setMuted(false);setSmall(false);setHeard('');setSaid('');setStartedAt(Date.now());setNow(Date.now());setEnabled(true);await mic.unmute();};
  const toggleMute=async()=>{if(muted){setMuted(false);await mic.unmute();}else{setMuted(true);mic.mute();}};
  useEffect(()=>{if(!liveOn)return;const t=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(t);},[liveOn]);
  // AVATAR-01 (AV6): "Talk live" from the face card at the top of the chat sidebar.
@@ -181,7 +184,9 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
  useEffect(()=>{if(liveOn)end();},[s.activeId]);
  // Talk over it: when you start speaking while it speaks, it stops and listens.
  useEffect(()=>{if(liveOn&&m.phase==='transcribing'&&phase)stop();},[m.phase]);
- useEffect(()=>{if(!liveOn)return;const onKey=(e:KeyboardEvent)=>{if(e.target instanceof HTMLTextAreaElement||e.target instanceof HTMLInputElement)return;const k=e.key.toLowerCase();if(e.key==='Escape'){e.preventDefault();if(picker)setPicker(false);else end();}else if(k==='m'&&!e.metaKey&&!e.ctrlKey){e.preventDefault();void toggleMute();}else if(k==='c'&&!e.metaKey&&!e.ctrlKey){e.preventDefault();setCaptions(v=>!v);}};window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey);},[liveOn,muted,picker]);
+ useEffect(()=>{if(!liveOn)return;const onKey=(e:KeyboardEvent)=>{if(e.target instanceof HTMLTextAreaElement||e.target instanceof HTMLInputElement)return;const k=e.key.toLowerCase();if(e.key==='Escape'){e.preventDefault();if(sub)setSub(null);else if(picker)setPicker(false);else end();}else if(k==='l'&&!e.metaKey&&!e.ctrlKey){e.preventDefault();setPicker(v=>!v);setSub(null);}else if(k==='m'&&!e.metaKey&&!e.ctrlKey){e.preventDefault();void toggleMute();}else if(k==='c'&&!e.metaKey&&!e.ctrlKey){e.preventDefault();setCaptions(v=>!v);}};window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey);},[liveOn,muted,picker,sub]);
+ // LIVE-TALK-02: the meter beside "Listening" follows the real microphone level.
+ useEffect(()=>{if(!liveOn||muted)return;const t=setInterval(()=>setLevel(Math.min(7,Math.round(liveMicLevel.value*140))),120);return()=>{clearInterval(t);setLevel(0);};},[liveOn,muted]);
  useEffect(()=>{if(!menu)return;const close=()=>setMenu(null);window.addEventListener('pointerdown',close);window.addEventListener('blur',close);return()=>{window.removeEventListener('pointerdown',close);window.removeEventListener('blur',close);};},[menu]);
  const setReadAloud=(on:boolean)=>{seen.current=new Set(s.turns.map(voiceTurnKey));liveReplies.current.clear();setEnabled(on);defaultReadAloud.current=on;if(!on)stop();void client.request({method:'POST',path:VOICE_LIBRARY_PATH,body:{action:'preferences',readAloud:on,language:speechLanguage}}).then(r=>{if(r.status!==200)setError(tr('chat.theSpeechPreferenceCouldNot'));}).catch(()=>setError(tr('chat.theSpeechPreferenceCouldNot')));};
  // CHAT-VOICE-01 (CV1, Mohamed 2026-12-05): microphone = voice message (VoiceNote), waveform = live talk.
@@ -198,6 +203,12 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
  const outLevel = () => orbState==='speaking' ? 0.45+0.3*Math.abs(Math.sin(Date.now()/180)) : 0;
  const inLevel = () => orbState==='listening' ? 0.25+0.15*Math.abs(Math.sin(Date.now()/260)) : 0;
  useEffect(()=>{if(!active)return;const onKey=(e:KeyboardEvent)=>{if(e.shiftKey&&(e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='v'){e.preventDefault();if(ready)void toggle();else onOpenVoiceSettings?.();}};window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey);},[active,ready,liveOn]);
+ // LIVE-TALK-02: the reply of this talk, shown word by word as it is written (before and while it is spoken).
+ const liveReply = liveOn ? [...s.turns].reverse().find(t=>t.role==='assistant'&&!startKeys.current.has(voiceTurnKey(t))) : undefined;
+ const replyText = liveReply ? speakable(liveReply.content) : '', writing = liveReply?.status==='running';
+ const shownReply = replyText.length>320 ? '…'+replyText.slice(-320) : replyText;
+ const setBody=(v:'half'|'full')=>{if(!primary||v===view)return;const before=view;setView(v);void client.request({method:'POST',path:avatarPath(primary.id),body:{action:'view',view:v}} as never).then(r=>{if(r.status===200||r.status===201)avatarChanged(primary.id);else setView(before);},()=>setView(before));};
+ const meter = <span className="live-talk-meter" aria-hidden="true">{[5,9,14,18,14,9,5].map((h,i)=><i key={i} style={{height:h}} data-on={i<level||undefined}/>)}</span>;
  const panel = liveOn && host ? createPortal(small
   ? <div className="live-talk-small" role="region" aria-label={tr('chat.liveTalkWithAgent',{name:primary?.name??''})}>
     <button type="button" className="live-talk-back" title={tr('chat.backToTheLiveTalk')} onClick={()=>setSmall(false)}>{showFace?<AvatarFace client={client} agentId={primary!.id} name={primary!.name} size={28}/>:<span className="live-talk-orb small"><Orb finish="vessel" palette="spectrum" field="dark" state={orbState} outputLevelRef={outLevel} inputLevelRef={inLevel} pointerReactive={false} style={{width:'100%',height:'100%'}}/></span>}<span><b>{primary?.name}</b> · {word.toLowerCase()}</span><small>{trn('chat.live', { clock: clock((now-startedAt)/1000) })}</small></button>
@@ -209,25 +220,29 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
     <div className="live-talk-body">
     <div className="live-talk-stage">
      {showFace?<span className="live-talk-avatar" aria-label={word}><AvatarFace client={client} agentId={primary!.id} name={primary!.name} size={260} className="avatar-stage" mood={mood!=='auto'?mood:shownLook.expression??(orbState==='thinking'?'thinking':undefined)} gesture={shownLook.gesture??undefined} motion={moveId!=='auto'?moveId:shownLook.motion} working={orbState==='thinking'}/></span>:<span className="live-talk-orb"><Orb finish="vessel" palette="spectrum" field="dark" state={orbState} outputLevelRef={outLevel} inputLevelRef={inLevel} pointerReactive={false} style={{width:'100%',height:'100%'}} label={word}/></span>}
-     <p className="live-talk-word" role="status">{problem || word}</p>
-     {captions && <div className="live-talk-captions" aria-live="polite">{heard && <p><b>{tr('chat.you2')}</b> {heard}</p>}{said && orbState==='speaking' && <p>{said}</p>}</div>}
+     <p className="live-talk-word" role="status">{orbState==='listening'&&!problem&&meter}{problem || word}</p>
+     {captions && <div className="live-talk-captions" aria-live="polite">{(heard||m.phase==='transcribing') && <p className="live-talk-you"><b>{tr('chat.you2')}</b> {m.phase==='transcribing'&&!heard?'…':heard}</p>}{(shownReply||said) && <p className="live-talk-reply" dir="auto"><b>{primary?.name}</b> {shownReply||said}{writing&&<i className="live-talk-caret"/>}</p>}</div>}
     </div>
-    {showFace&&(moves.length>0||moods.length>0)&&<aside className="live-talk-side" aria-label={tr('chat.liveMovesAndMood')}>
-     {moves.length>0&&<><span className="live-talk-side-label">{tr('chat.liveMoves')}</span><div role="radiogroup" aria-label={tr('chat.liveMoves')}>{[{id:'auto',label:tr('avatar.motionAuto')},...moves].map(m=><button key={m.id} type="button" role="radio" aria-checked={moveId===m.id} onClick={()=>setMoveId(m.id)}>{m.label}</button>)}</div></>}
-     {moods.length>0&&<><span className="live-talk-side-label">{tr('chat.liveMood')}</span><div className="live-talk-moods" role="radiogroup" aria-label={tr('chat.liveMood')}>{[{id:'auto',label:tr('avatar.motionAuto')},...moods].map(m=><button key={m.id} type="button" role="radio" aria-checked={mood===m.id} onClick={()=>setMood(m.id)}>{m.label}</button>)}</div></>}
-     <p className="live-talk-side-note">{tr('chat.liveAutoNote',{name:primary?.name??''})}</p>
-    </aside>}
     </div>
     <div className="live-talk-controls">
      <button type="button" className="live-talk-button" data-off={muted||undefined} aria-pressed={muted} aria-label={muted?tr('chat.turnTheMicrophoneOn'):tr('chat.turnTheMicrophoneOff')} title={muted?tr('chat.turnTheMicrophoneOnM'):tr('chat.turnTheMicrophoneOffM')} onClick={()=>void toggleMute()}><UiIcon name="mic" size={18}/></button>
      <button type="button" className="live-talk-button" aria-pressed={captions} aria-label={tr('chat.captions')} title={captions?tr('chat.captionsOnC'):tr('chat.captionsOffC')} onClick={()=>setCaptions(v=>!v)}><UiIcon name="type" size={18}/></button>
-     <button type="button" className="live-talk-button" aria-expanded={picker} aria-label={tr('chat.howAgentLooks',{name:primary?.name??''})} title={tr('chat.howAgentLooks',{name:primary?.name??''})} onClick={()=>setPicker(v=>!v)}><UiIcon name="sparkle" size={18}/></button>
+     <button type="button" className="live-talk-button" aria-expanded={picker} aria-label={tr('chat.howAgentLooks',{name:primary?.name??''})} title={tr('chat.howAgentLooksL',{name:primary?.name??''})} onClick={()=>{setPicker(v=>!v);setSub(null);}}><UiIcon name="sparkle" size={18}/></button>
      <button type="button" className="live-talk-end" title="End (Esc)" onClick={end}><UiIcon name="close" size={14}/>{tr('chat.end')}</button>
      {picker && <div className="live-talk-picker" role="menu" aria-label={tr('chat.howAgentLooks',{name:primary?.name??''})}>
       <p>{tr('chat.howAgentLooks',{name:primary?.name??''})}</p>
       <button type="button" role="menuitemradio" aria-checked={!showFace} onClick={()=>setLook('light')}><span className="live-talk-orb tiny"><Orb finish="vessel" palette="spectrum" field="dark" state="idle" pointerReactive={false} style={{width:'100%',height:'100%'}}/></span><span><b>{tr('chat.girruLight')}</b><small>{tr('chat.movesWithTheVoiceAs')}</small></span>{!showFace&&<UiIcon name="check" size={14}/>}</button>
       {faceKind==='2d'&&primary?<button type="button" role="menuitemradio" aria-checked={showFace} onClick={()=>setLook('avatar')}><AvatarFace client={client} agentId={primary.id} name={primary.name} size={22} talking="quiet"/><span><b>{tr('chat.itsAvatar')}</b><small>{tr('chat.itsMouthMovesWithThe')}</small></span>{showFace&&<UiIcon name="check" size={14}/>}</button>
       :<button type="button" role="menuitemradio" aria-checked="false" disabled><UiIcon name={faceKind==='3d'?'cube':'person'} size={16}/><span><b>{tr('chat.itsAvatar')}</b><small>{faceKind==='3d'?tr('chat.n3dModelsShowHereLater'):tr('chat.addOneInSettingsAvatar')}</small></span></button>}
+      {showFace&&<div className="live-talk-body-choice" role="radiogroup" aria-label={tr('chat.liveBody')}>{(['half','full'] as const).map(v=><button key={v} type="button" role="radio" aria-checked={view===v||(v==='half'&&view==='head')} onClick={()=>setBody(v)}>{v==='half'?tr('chat.liveHalfBody'):tr('chat.liveFullBody')}</button>)}</div>}
+      {showFace&&(moods.length>0||moves.length>0)&&<hr/>}
+      {showFace&&moods.length>0&&<button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={sub==='mood'} className="live-talk-sub-row" onClick={()=>setSub(v=>v==='mood'?null:'mood')}><UiIcon name="smile" size={15}/><span>{tr('chat.liveMood')}</span><small>{mood==='auto'?tr('avatar.motionAuto'):moods.find(x=>x.id===mood)?.label}</small><UiIcon name="chevron" size={13}/></button>}
+      {showFace&&moves.length>0&&<button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={sub==='moves'} className="live-talk-sub-row" onClick={()=>setSub(v=>v==='moves'?null:'moves')}><UiIcon name="person" size={15}/><span>{tr('chat.liveMoves')}</span><small>{moveId==='auto'?tr('avatar.motionAuto'):moves.find(x=>x.id===moveId)?.label}</small><UiIcon name="chevron" size={13}/></button>}
+      {showFace&&(moods.length>0||moves.length>0)&&<small className="live-talk-picker-note">{tr('chat.liveAutoNote',{name:primary?.name??''})}</small>}
+     </div>}
+     {picker && sub && <div className="live-talk-submenu" role="menu" aria-label={sub==='mood'?tr('chat.liveMood'):tr('chat.liveMoves')}>
+      {[{id:'auto',label:tr('avatar.motionAuto')},...(sub==='mood'?moods:moves)].map(x=>{const on=(sub==='mood'?mood:moveId)===x.id;return <button key={x.id} type="button" role="menuitemradio" aria-checked={on} onClick={()=>{if(sub==='mood')setMood(x.id);else setMoveId(x.id);}}>
+       {x.id==='auto'?<UiIcon name="sparkle" size={14}/>:sub==='mood'&&primary?<AvatarFace client={client} agentId={primary.id} name={primary.name} size={22} talking="quiet" view="head" mood={x.id}/>:<UiIcon name="play" size={13}/>}<span dir="auto">{x.label}</span>{on&&<UiIcon name="check" size={13}/>}</button>;})}
      </div>}
     </div>
    </div>, host) : null;

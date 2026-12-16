@@ -70,12 +70,28 @@
 /* AV7: the live talk's avatar with its Moves and Mood beside it (computer only; the phone keeps it simple). */
 .app-shell .live-talk-body { flex:1; min-block-size:0; display:flex; }
 .app-shell .live-talk-body > .live-talk-stage { flex:1; }
-.app-shell .live-talk-side { inline-size:210px; flex:none; display:flex; flex-direction:column; gap:6px; padding:14px 10px; border-inline-start:1px solid var(--border); overflow:auto; }
-.app-shell .live-talk-side-label { padding:6px 6px 0; font-size:11px; color:var(--muted); }
-.app-shell .live-talk-side [role=radiogroup] { display:flex; flex-direction:column; gap:2px; }
-.app-shell .live-talk-side [role=radio] { justify-content:flex-start; text-align:start; min-block-size:30px; padding:0 10px; border:0; border-radius:7px; background:transparent; box-shadow:none; color:var(--muted); font-size:12.5px; }
-.app-shell .live-talk-side [role=radio][aria-checked=true] { background:var(--secondary); color:var(--text); }
-.app-shell .live-talk-side .live-talk-moods { flex-direction:row; flex-wrap:wrap; gap:6px; padding:0 4px; }
-.app-shell .live-talk-side .live-talk-moods [role=radio] { min-block-size:26px; border-radius:13px; box-shadow:inset 0 0 0 1px var(--border); }
-.app-shell .live-talk-side-note { margin:10px 6px 0; font-size:11px; line-height:1.45; color:var(--muted); }
-.app-shell[data-phone] .live-talk-side { display:none; }
+
+/* LIVE-TALK-02: captions in a quiet box (your words grey, the reply white and written as it comes), a microphone meter,
+   and Body / Mood / Moves inside the look menu instead of a side panel. */
+.app-shell .live-talk-captions { inline-size:min(600px,92%); text-align:start; padding:10px 14px; border-radius:12px; background:color-mix(in srgb,var(--surface) 80%,transparent); box-shadow:inset 0 0 0 1px var(--border); }
+.app-shell .live-talk-captions:empty { visibility:hidden; }
+.app-shell .live-talk-you { color:var(--muted); }
+.app-shell .live-talk-reply { color:var(--text); font-size:14.5px; line-height:1.55; }
+.app-shell .live-talk-caret { display:inline-block; inline-size:2px; block-size:1em; margin-inline-start:2px; vertical-align:-2px; background:var(--accent); animation:live-caret 1s steps(2) infinite; }
+@keyframes live-caret { 50% { opacity:0; } }
+.app-shell .live-talk-word { display:flex; align-items:center; justify-content:center; gap:8px; }
+.app-shell .live-talk-meter { display:inline-flex; align-items:center; gap:2px; block-size:18px; }
+.app-shell .live-talk-meter i { display:block; inline-size:3px; border-radius:2px; background:var(--border); transition:background .1s; }
+.app-shell .live-talk-meter i[data-on] { background:#3FB950; }
+.app-shell .live-talk-picker hr { border:0; border-block-start:1px solid var(--border); margin:6px 0; }
+.app-shell .live-talk-body-choice { display:flex; gap:4px; margin:4px 6px; padding:3px; border-radius:8px; background:var(--secondary); }
+.app-shell .live-talk-body-choice button { flex:1; min-block-size:26px; border:0; border-radius:6px; background:transparent; box-shadow:none; color:var(--muted); font-size:12px; }
+.app-shell .live-talk-body-choice button[aria-checked=true] { background:var(--surface); color:var(--text); }
+.app-shell .live-talk-picker > .live-talk-sub-row > span { flex:1; font-size:12.5px; }
+.app-shell .live-talk-picker > .live-talk-sub-row[aria-expanded=true] { background:var(--secondary); }
+.app-shell .live-talk-picker-note { display:block; padding:4px 8px 2px; line-height:1.4; }
+.app-shell .live-talk-submenu { position:absolute; inset-block-end:calc(100% - 6px); inset-inline-start:calc(50% + 156px); inline-size:200px; max-block-size:340px; overflow:auto; padding:6px; border:1px solid var(--border); border-radius:10px; background:var(--surface); box-shadow:0 16px 40px rgba(0,0,0,.35); z-index:3; }
+.app-shell .live-talk-submenu button { display:flex; align-items:center; gap:9px; inline-size:100%; justify-content:flex-start; text-align:start; min-block-size:30px; padding:4px 8px; border:0; border-radius:7px; background:transparent; box-shadow:none; color:var(--text); font-size:12.5px; }
+.app-shell .live-talk-submenu button > span { flex:1; }
+.app-shell .live-talk-submenu button[aria-checked=true] { background:var(--secondary); }
+.app-shell[data-phone] .live-talk-submenu { inset-inline-start:auto; inset-inline-end:8px; inset-block-end:calc(100% + 240px); }

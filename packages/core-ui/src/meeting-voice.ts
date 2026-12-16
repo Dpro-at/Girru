@@ -50,6 +50,7 @@ export const openMeetingMicrophone: MeetingVoiceFactory = async (clip, failed, s
     if (closed || epoch !== version) return;
     analyser.getFloatTimeDomainData(samples); let sum = 0; for (const sample of samples) sum += sample * sample;
     const level = Math.sqrt(sum / samples.length), at = performance.now();
+    liveMicLevel.value = level;
     if (level > 1e-6) heardSound = true;
     else if (!heardSound && silent && at - armedAt >= SILENT_MIC_MS) { close(); silent(); return; }
     const result = activity.sample(level, at);
@@ -63,6 +64,8 @@ export const openMeetingMicrophone: MeetingVoiceFactory = async (clip, failed, s
 };
 
 type VoicePhase = 'unknown' | 'off' | 'muted' | 'opening' | 'listening' | 'transcribing' | 'waiting';
+/** LIVE-TALK-02: the microphone's latest loudness (RMS), read by the live talk meter. */
+export const liveMicLevel = { value: 0 };
 export type MeetingVoiceState = Readonly<{ phase: VoicePhase; enabled: boolean; error?: string }>;
 async function encode(blob: Blob) { const bytes = new Uint8Array(await blob.arrayBuffer()); let value = ''; for (let i = 0; i < bytes.length; i += 0x8000) value += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(value); }
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
