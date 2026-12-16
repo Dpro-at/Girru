@@ -11,6 +11,7 @@
  *                                { action:'use_random', side?, group?, set?, exclude?, replace? } → 201 { avatar, version, previous?, status }
  *                                                               (AV20 "Pick at random": from the gallery's usable avatars)
  *                                { action:'expression', expression|null, seconds? } → { expression, until } (AV11)
+ *                                { action:'voice', voice, language? } → { previousVoice, previousLanguage, status }  (AV17, AV7: '' clears)
  *                                { action:'design' }          → 201 { conversation }   (AV15 "Make your own…": a new normal chat for this
  *                                                               agent with the Avatar designer skill and Codex chosen)
  *   GET  /api/agents/:id/avatar/picture?version=&part=  → { version, type, data(base64) }
@@ -43,7 +44,7 @@ const KEYS: Record<string, string[]> = {
   use_random: ['action', 'side', 'group', 'set', 'exclude', 'replace'],
   expression: ['action', 'expression', 'seconds'],
   view: ['action', 'view'],
-  voice: ['action', 'voice'],
+  voice: ['action', 'voice', 'language'],
   gesture: ['action', 'gesture', 'seconds'],
   motion: ['action', 'motion', 'seconds'],
   design: ['action'],
@@ -84,7 +85,7 @@ export async function agentAvatarRoutes(fastify: FastifyInstance) {
       if (action === 'random') { const r = await giveRandomAvatar(id, b.gender); return { given: r.given, status: r.status }; }
       if (action === 'expression') return showExpression(id, b.expression, b.seconds);
       if (action === 'view') return await setAvatarView(id, b.view);
-      if (action === 'voice') return await setAvatarVoice(id, b.voice);
+      if (action === 'voice') return await setAvatarVoice(id, b.voice, b.language);
       if (action === 'gesture') return showGesture(id, b.gesture, b.seconds);
       if (action === 'motion') return showMotion(id, b.motion, b.seconds);
       if (action === 'design') { const user = actorOf(request)?.userId; if (!user) return reply.code(403).send({ code: 'forbidden' }); return reply.code(201).send({ conversation: await startAvatarDesign(user, id) }); }

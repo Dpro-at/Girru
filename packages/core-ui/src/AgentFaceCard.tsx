@@ -11,7 +11,7 @@ import type { SessionClient } from './session';
 import type { ConversationsController } from './conversations';
 import { AVATAR_CHANGED, AvatarFace, avatarChanged, loadAvatar, useShownLook } from './AvatarFace';
 import type { AvatarView } from './AvatarFace';
-import { AvatarStage, LIVE_TALK_EVENT } from './AvatarStage';
+import { AvatarStage, LIVE_TALK_EVENT, liveTalkRequest, requestLiveTalk } from './AvatarStage';
 import { AvatarGallery } from './AvatarSettings';
 import { avatarPath } from './agent-avatar-contract.js';
 import { speech } from './lip-sync';
@@ -22,7 +22,7 @@ import { GenVRAvatar } from './GenVRAvatar';
 import { tr } from './i18n';
 import { isPhoneShell } from './phone-terminal-keys';
 
-export { LIVE_TALK_EVENT };
+export { LIVE_TALK_EVENT, liveTalkRequest, requestLiveTalk };
 
 /** "Hide the avatar" is a view setting of this window (kept with its other view choices, not on the server). */
 export const AVATAR_HIDDEN_KEY = 'girru.chat.avatarHidden';

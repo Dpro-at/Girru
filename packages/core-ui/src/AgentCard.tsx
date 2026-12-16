@@ -12,6 +12,7 @@ import {Avatar,ContextMenu,IconButton,Notice,Sheet,useMenu} from './desktop-ui';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AgentCardController } from './agent-card';
 import type { CardTab, PartDone, ProfileDraft } from './agent-card';
+import { AgentVoicePart } from './AgentVoicePart';
 import type { AgentsController } from './agents';
 import type { PersonalityController } from './personality';
 import { drawerKinds } from './hire-contract.js';
@@ -29,7 +30,7 @@ import { forgetFacts } from './agent-facts';
 import { tr, trn } from './i18n';
 
 export const AGENT_SECTIONS: {key:CardTab;label:string;icon:UiIconName}[]=[
- {key:'profile',get label() { return tr('agent-card.general'); },icon:'info'},{key:'persona',get label() { return tr('agent-card.personality'); },icon:'smile'},
+ {key:'profile',get label() { return tr('agent-card.general'); },icon:'info'},{key:'persona',get label() { return tr('agent-card.personality'); },icon:'smile'},{key:'voice',get label() { return tr('agent-voice.voice'); },icon:'waveform'},
  {key:'skills',get label() { return tr('agent-card.specialtiesAndSkills'); },icon:'layers'},{key:'memory',get label() { return tr('agent-card.memory'); },icon:'database'},{key:'files',get label() { return tr('agent-card.files'); },icon:'file'},
  {key:'permissions',get label() { return tr('agent-card.permissions'); },icon:'lock'},{key:'activity',get label() { return tr('agent-card.activity'); },icon:'clock'},{key:'subs',get label() { return tr('agent-card.subAgents'); },icon:'sub-agent'}
 ];
@@ -42,17 +43,17 @@ export const CATEGORY: Record<string, string> = { get browser() { return tr('age
  */
 /** Links from the agent page to the Library places (Personalities, Specialties, Skills). */
 export type LibraryLinks={onPersonalities?:()=>void;onSpecialties?:()=>void;onSkills?:()=>void};
-export function AgentCard({ client, agentId, agents, personality, onBack, onOpenMemory, sidebarSlot, initialSection = 'profile', onChat, onGone, onOpenMcp, onOpenApprovals, library, onOpenAgent, onBrowserRules }: {
+export function AgentCard({ client, agentId, agents, personality, onBack, onOpenMemory, sidebarSlot, initialSection = 'profile', onChat, onGone, onOpenMcp, onOpenApprovals, library, onOpenAgent, onBrowserRules, onOpenVoiceSettings }: { onOpenVoiceSettings?: (newVoice: boolean) => void;
   client: ConstructorParameters<typeof AgentCardController>[0]; agentId: string; agents: AgentsController; personality: PersonalityController;
   initialSection?:CardTab; onBack: () => void; onOpenMemory?: (agentId?: string) => void; sidebarSlot?:HTMLElement|null; onChat?: (agentId: string) => void; onGone?: (notice: string) => void; onOpenMcp?: () => void; onOpenApprovals?: () => void; library?: LibraryLinks; onOpenAgent?: (agentId: string) => void; onBrowserRules?: (agentId: string) => void;
 }) {
   const [card, setCard] = useState<AgentCardController>();
   useEffect(() => { const c = new AgentCardController(client, agentId, initialSection); setCard(c); void c.load(); void agents.select(agentId); return () => c.dispose(); }, [client, agentId, agents]);
   if (!card) return null;
-  return <CardView card={card} agents={agents} personality={personality} onBack={onBack} onOpenMemory={onOpenMemory} sidebarSlot={sidebarSlot} onChat={onChat} onGone={onGone} onOpenMcp={onOpenMcp} onOpenApprovals={onOpenApprovals} library={library} onOpenAgent={onOpenAgent} onBrowserRules={onBrowserRules}/>;
+  return <CardView card={card} agents={agents} personality={personality} onBack={onBack} onOpenMemory={onOpenMemory} sidebarSlot={sidebarSlot} onChat={onChat} onGone={onGone} onOpenMcp={onOpenMcp} onOpenApprovals={onOpenApprovals} library={library} onOpenAgent={onOpenAgent} onBrowserRules={onBrowserRules} onOpenVoiceSettings={onOpenVoiceSettings}/>;
 }
 
-export function CardView({ card, agents, personality, onBack, onOpenMemory, sidebarSlot, onChat, onGone, onOpenMcp, onOpenApprovals, library, onOpenAgent, onBrowserRules }: { card: AgentCardController; onBrowserRules?: (agentId: string) => void; agents?: AgentsController; personality?: PersonalityController; onBack: () => void; onOpenMemory?: (agentId?: string) => void;sidebarSlot?:HTMLElement|null; onChat?: (agentId: string) => void; onGone?: (notice: string) => void; onOpenMcp?: () => void; onOpenApprovals?: () => void; library?: LibraryLinks; onOpenAgent?: (agentId: string) => void }) {
+export function CardView({ card, agents, personality, onBack, onOpenMemory, sidebarSlot, onChat, onGone, onOpenMcp, onOpenApprovals, library, onOpenAgent, onBrowserRules, onOpenVoiceSettings }: { card: AgentCardController; onBrowserRules?: (agentId: string) => void; onOpenVoiceSettings?: (newVoice: boolean) => void; agents?: AgentsController; personality?: PersonalityController; onBack: () => void; onOpenMemory?: (agentId?: string) => void;sidebarSlot?:HTMLElement|null; onChat?: (agentId: string) => void; onGone?: (notice: string) => void; onOpenMcp?: () => void; onOpenApprovals?: () => void; library?: LibraryLinks; onOpenAgent?: (agentId: string) => void }) {
   const s = useSyncExternalStore(card.subscribe, card.getSnapshot, card.getSnapshot);
   const n = useSyncExternalStore(agents ? agents.subscribe : noop, agents ? agents.getSnapshot : none, agents ? agents.getSnapshot : none);
   const p = useSyncExternalStore(personality ? personality.subscribe : noop, personality ? personality.getSnapshot : none, personality ? personality.getSnapshot : none);
@@ -72,6 +73,7 @@ export function CardView({ card, agents, personality, onBack, onOpenMemory, side
     {s.phase === 'error' ? <div className="ag-empty"><p role="alert">{s.notice ?? tr('agent-card.theAgentCouldNotBe')}</p><button type="button" onClick={() => void card.load()}>{tr('agent-card.tryAgain')}</button></div> : <>
       {tab === 'profile' && <GeneralPart card={card} agents={agents} onDone={onDone} onChat={onChat} onGone={onGone}/>}
       {tab === 'persona' && (s.persona ? <AgentPersonalityLibrary card={card} personality={personality} onDone={onDone}/> : <p className="ag-muted" role="status">{s.phase === 'loading' ? tr('agent-card.readingThePersonality') : tr('agent-card.thePersonalityCouldNotBe')}</p>)}
+      {tab === 'voice' && <AgentVoicePart key={s.agentId} client={card.client as never} agentId={s.agentId} name={name} onDone={onDone} onOpenVoiceSettings={onOpenVoiceSettings}/>}
       {tab === 'skills' && <AgentSpecialtiesSkills key={s.agentId} client={card.client} agentId={s.agentId} onDone={onDone}/>}
       {tab === 'permissions' && <AgentPermissions card={card} onDone={onDone} onOpenMcp={onOpenMcp} onOpenBrowser={onBrowserRules?()=>onBrowserRules(s.agentId):undefined}/>}
       {tab === 'activity' && <ActivityPart card={card} onOpenApprovals={onOpenApprovals}/>}

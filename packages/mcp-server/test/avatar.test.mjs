@@ -161,6 +161,11 @@ test('AV17: one library — gallery side and filters, add_to_library, use a 3D i
  const v=await workspaceAvatarTool({operation:'set_voice',agentId:'mira',voice:'v1',confirmed:true},backend);
  assert.equal(v.data.status.voice,'v1');assert.equal(v.data.previousVoice,null);
  assert.deepEqual(calls.filter(c=>c.method==='POST'&&c.path==='/api/agents/mira/avatar').map(c=>c.body),[{action:'use_library',avatar:'genvr-robot'},{action:'voice',voice:'v1'}]);
+ // AV7 (D1): the language it speaks in goes with the voice; empty = automatic; a bad tag is refused before any call.
+ await assert.rejects(()=>workspaceAvatarTool({operation:'set_voice',agentId:'mira',voice:'v1',language:'Arabic',confirmed:true},backend),/language/);
+ await workspaceAvatarTool({operation:'set_voice',agentId:'mira',voice:'v1',language:'ar',confirmed:true},backend);
+ await workspaceAvatarTool({operation:'set_voice',agentId:'mira',voice:'v1',language:'',confirmed:true},backend);
+ assert.deepEqual(calls.filter(c=>c.method==='POST'&&c.path==='/api/agents/mira/avatar').slice(-2).map(c=>c.body),[{action:'voice',voice:'v1',language:'ar'},{action:'voice',voice:'v1',language:''}]);
 });
 
 test('AV19: rename, forget and restore only your own library avatars, with confirmed',async()=>{

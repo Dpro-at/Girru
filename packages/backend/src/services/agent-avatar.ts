@@ -124,15 +124,19 @@ interface Forgotten { id: string; forgottenAt: number; version: AvatarVersion }
 /** How much of the avatar shows: the face, half the body, or the whole body (only when the avatar has a full-body view). */
 export const AVATAR_VIEWS = ['head', 'half', 'full'] as const;
 export type AvatarView = typeof AVATAR_VIEWS[number];
-interface State { current: string | null; versions: AvatarVersion[]; forgotten: Forgotten[]; view?: AvatarView; voice?: string }
+interface State { current: string | null; versions: AvatarVersion[]; forgotten: Forgotten[]; view?: AvatarView; voice?: string; voiceLanguage?: string }
 /** AV17 (D4): a saved voice id from the local voice service (never a file or a path). */
 export const VOICE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/;
+/** AV7 (D1): the language an agent speaks in (a BCP 47 tag such as ar or en-GB); none = automatic (follows the voice and the words). */
+export const VOICE_LANGUAGE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/;
 export interface AvatarStatus {
   current: AvatarVersion | null;
   /** The owner's choice for this agent; the player falls back to the nearest view the avatar has. Default half. */
   view: AvatarView;
   /** AV17 (D4): the voice this agent speaks with (an id from the local voice service), or null. */
   voice: string | null;
+  /** AV7 (D1): the language it speaks in, or null for automatic. */
+  voiceLanguage: string | null;
   versions: AvatarVersion[];
   forgotten: { id: string; label: string; kind: AvatarKind; forgottenAt: string }[];
 }
@@ -234,7 +238,8 @@ async function readState(root: string): Promise<State> {
     const current = typeof v.current === 'string' && versions.some((x: AvatarVersion) => x.id === v.current) ? v.current : null;
     const view = AVATAR_VIEWS.includes(v.view) ? v.view as AvatarView : undefined;
     const voice = typeof v.voice === 'string' && VOICE_ID.test(v.voice) ? v.voice : undefined;
-    return { current, versions, forgotten, ...(view ? { view } : {}), ...(voice ? { voice } : {}) };
+    const voiceLanguage = typeof v.voiceLanguage === 'string' && VOICE_LANGUAGE.test(v.voiceLanguage) ? v.voiceLanguage : undefined;
+    return { current, versions, forgotten, ...(view ? { view } : {}), ...(voice ? { voice } : {}), ...(voiceLanguage ? { voiceLanguage } : {}) };
   } catch { return { current: null, versions: [], forgotten: [] }; }
 }
 const writeState = (root: string, s: State) => writeAtomic(root, 'avatar.json', JSON.stringify(s));
@@ -260,6 +265,7 @@ const view = (s: State): AvatarStatus => ({
   current: s.versions.find(v => v.id === s.current) ?? null,
   view: s.view ?? 'half',
   voice: s.voice ?? null,
+  voiceLanguage: s.voiceLanguage ?? null,
   versions: [...s.versions].sort((a, b) => b.id.localeCompare(a.id)),
   forgotten: [...s.forgotten].sort((a, b) => b.forgottenAt - a.forgottenAt).map(x => ({ id: x.id, label: x.version.label, kind: x.version.kind, forgottenAt: new Date(x.forgottenAt).toISOString() })),
 });
@@ -390,16 +396,19 @@ export async function setAvatarView(agentId: string, value: unknown): Promise<{ 
   });
 }
 
-/** AV17 (D4): saves the voice this agent speaks with ('' clears it). Returns the previous one (for Undo). */
-export async function setAvatarVoice(agentId: string, value: unknown): Promise<{ previousVoice: string | null; status: AvatarStatus }> {
+/** AV17 (D4) + AV7: saves the voice this agent speaks with ('' clears it) and, when given, the language it
+ *  speaks in ('' = automatic). Returns the previous ones (for Undo). */
+export async function setAvatarVoice(agentId: string, value: unknown, language?: unknown): Promise<{ previousVoice: string | null; previousLanguage: string | null; status: AvatarStatus }> {
   if (typeof value !== 'string' || (value !== '' && !VOICE_ID.test(value))) throw new AvatarError(400, 'invalid_voice');
+  if (language !== undefined && (typeof language !== 'string' || (language !== '' && !VOICE_LANGUAGE.test(language)))) throw new AvatarError(400, 'invalid_language');
   return locked(agentId, async () => {
     const f = await folders(agentId);
     const s = await readState(f.root);
-    const previousVoice = s.voice ?? null;
+    const previousVoice = s.voice ?? null, previousLanguage = s.voiceLanguage ?? null;
     if (value) s.voice = value; else delete s.voice;
+    if (typeof language === 'string') { if (language) s.voiceLanguage = language; else delete s.voiceLanguage; }
     await writeState(f.root, s);
-    return { previousVoice, status: view(s) };
+    return { previousVoice, previousLanguage, status: view(s) };
   });
 }
 

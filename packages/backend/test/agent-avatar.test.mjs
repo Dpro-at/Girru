@@ -161,6 +161,19 @@ test('AV17 (D4): the voice is saved per agent, cleared with an empty id, with th
   for (const bad of ['../x', 'a b', 42, null, 'x'.repeat(81)]) await assert.rejects(() => av.setAvatarVoice('speaker', bad), e => e.code === 'invalid_voice');
 });
 
+test('AV7 (D1): the language it speaks in is saved with the voice, kept when not given, cleared with an empty one', async () => {
+  assert.equal((await av.avatarStatus('linguist')).voiceLanguage, null);
+  const r = await av.setAvatarVoice('linguist', 'voice-ar_1', 'ar');
+  assert.equal(r.previousLanguage, null);
+  assert.equal((await av.avatarStatus('linguist')).voiceLanguage, 'ar');
+  await av.setAvatarVoice('linguist', 'voice-en_2');
+  assert.deepEqual([(await av.avatarStatus('linguist')).voice, (await av.avatarStatus('linguist')).voiceLanguage], ['voice-en_2', 'ar']);
+  assert.equal((await av.setAvatarVoice('linguist', 'voice-en_2', 'en-GB')).previousLanguage, 'ar');
+  assert.equal((await av.setAvatarVoice('linguist', 'voice-en_2', '')).previousLanguage, 'en-GB');
+  assert.equal((await av.avatarStatus('linguist')).voiceLanguage, null);
+  for (const bad of ['Arabic', 'a', 'ar_EG', 42, null]) await assert.rejects(() => av.setAvatarVoice('linguist', 'voice-en_2', bad), e => e.code === 'invalid_language');
+});
+
 test('AV13: hand poses are kit parts; a pose shows for a while and goes back to rest', () => {
   assert.equal(av.layerPart('wave_arm_right.webp'), 'wave_arm_right');
   assert.equal(av.layerPart('legs.webp'), 'legs');

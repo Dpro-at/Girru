@@ -91,5 +91,7 @@
   "skillsFromSpecialtiesExtra": "{inherited} from its specialties · {extra} extra",
   "noSkillsYet": "No skills yet",
   "onThisComputer": "on this computer",
-  "theDefaultModel": "The default model"
+  "theDefaultModel": "The default model",
+  "agentSettings": "Open the settings of {name}",
+  "agentSettingsTip": "Settings (Enter or double-click opens them too)"
 }

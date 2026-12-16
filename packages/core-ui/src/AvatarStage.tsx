@@ -16,6 +16,13 @@ import type { Motion, MotionSpec } from './avatar-motion/catalog';
 
 /** Asks the live talk to start (ChatVoice listens; it starts only when a voice is set up). */
 export const LIVE_TALK_EVENT = 'girru-live-talk';
+/** AV7: the agent a "Talk live" asked for (from its page or its avatar), waiting until its chat is open. */
+export const liveTalkRequest: { agentId: string | null } = { agentId: null };
+/** AV7: asks for a live talk with this agent from any page; the shell opens Chat, the chat opens the agent's chat and starts. */
+export function requestLiveTalk(agentId: string | null) {
+  liveTalkRequest.agentId = agentId;
+  window.dispatchEvent(new CustomEvent(LIVE_TALK_EVENT, { detail: agentId }));
+}
 
 type Expression = { id: string; label: string };
 const title = (id: string) => id.charAt(0).toUpperCase() + id.slice(1).replace(/_/g, ' ');
@@ -116,7 +123,7 @@ export function AvatarStage({ client, agentId, name, onClose, onSettings }: { cl
         : <span className="avatar-stage-state">{[trying ? tr('avatar.speaking') : '', list.find(x => x.id === mood)?.label, hand !== 'rest' ? hands.find(x => x.id === hand)?.label : '', picked !== 'auto' ? moveList.find(x => x.id === picked)?.label : ''].filter(Boolean).join(' · ')}</span>}
       <span className="avatar-stage-actions">
         {talkable && <button type="button" className="primary" aria-pressed={trying} onClick={() => setTrying(v => !v)}><UiIcon name={trying ? 'stop' : 'play'} size={14} />{trying ? tr('avatar.stop') : tr('avatar.tryTalking')}</button>}
-        <button type="button" onClick={() => { window.dispatchEvent(new CustomEvent(LIVE_TALK_EVENT)); onClose(); }}><UiIcon name="waveform" size={14} />{tr('avatar.talkLive')}</button>
+        <button type="button" onClick={() => { requestLiveTalk(agentId); onClose(); }}><UiIcon name="waveform" size={14} />{tr('avatar.talkLive')}</button>
         {onSettings && <button type="button" className="avatar-stage-icon" aria-label={tr('avatar.avatarSettings')} title={tr('avatar.avatarSettings')} onClick={() => { onClose(); onSettings(); }}><UiIcon name="gear" size={15} /></button>}
       </span>
     </main>

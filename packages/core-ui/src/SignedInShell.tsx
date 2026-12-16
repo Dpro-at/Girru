@@ -36,6 +36,7 @@ import { FirstRunSetup, useFirstRun } from './FirstRunSetup';
 import type { ReactNode } from 'react';
 import type { SessionClient } from './session';
 import { AgentFacesProvider, type FaceAgent } from './AgentFace';
+import { LIVE_TALK_EVENT } from './AvatarStage';
 import { chatWorkers, reportWork } from './agent-work';
 const NO_FACES: FaceAgent[] = [];
 import { displayName } from './session';
@@ -143,6 +144,8 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   // The window says which workspace is open (board ST2u).
   useEffect(() => { if (company) document.title = companyName(company.ownerName); }, [company?.ownerName]);
   const [page, setPage] = useState<Page>('chat');
+  // AV7: "Talk live" on an agent's page or avatar opens Chat; the chat opens that agent's chat and starts the talk.
+  useEffect(() => { const on = () => setPage('chat'); window.addEventListener(LIVE_TALK_EVENT, on); return () => window.removeEventListener(LIVE_TALK_EVENT, on); }, []);
   // BR10: Girru's chat beside the Browser (like Code). The page goes with a message only when "This page" is on.
   const [browserOpen,setBrowserOpen]=useState<{url:string;n:number}|null>(null);
   const [browserRulesFor,setBrowserRulesFor]=useState<string|null>(null); // BR4: an agent page's Browser settings link
@@ -471,7 +474,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
           onOpenMemoryPage={() => setPage('memory')} onOpenMemory={(drawerId, memoryId) => { setMemoryFocus(f => ({ drawerId, memoryId, n: (f?.n ?? 0) + 1 })); setPage('memory'); }}/> : null}
       </section>
       {/* Phone phase 1: Approvals, Board and Agents are the desktop pages on the phone too; the phone's request list allows exactly what they ask. */}
-      {mounted('agents')&&<section className="page page-agents" hidden={page !== 'agents'}><AgentsDestination onBrowserRules={owner&&browser.available?id=>{setBrowserRulesFor(id);openSettings('browser');}:undefined} client={client} active={page === 'agents'} onPersonalities={()=>setPage('personalities')} onSpecialties={()=>setPage('specialties')} onSkills={()=>setPage('skills')} sidebarSlot={slot} onOpenMcp={()=>setPage('mcp')} onOpenApprovals={()=>setPage('approvals')} focusAgent={agentFocus} onChat={agentId => { if (chat) { chat.newChat(); chat.selectAgent(agentId); } setPage('chat'); }} onOpenMemory={agentId => { if (agentId) setMemoryFocus(f => ({ scope: `agent:${agentId}`, n: (f?.n ?? 0) + 1 })); setPage('memory'); }}/></section>}
+      {mounted('agents')&&<section className="page page-agents" hidden={page !== 'agents'}><AgentsDestination onOpenVoiceSettings={user.role==='owner'?fresh=>{if(fresh)requestNewVoice();openSettings('voice');}:undefined} onBrowserRules={owner&&browser.available?id=>{setBrowserRulesFor(id);openSettings('browser');}:undefined} client={client} active={page === 'agents'} onPersonalities={()=>setPage('personalities')} onSpecialties={()=>setPage('specialties')} onSkills={()=>setPage('skills')} sidebarSlot={slot} onOpenMcp={()=>setPage('mcp')} onOpenApprovals={()=>setPage('approvals')} focusAgent={agentFocus} onChat={agentId => { if (chat) { chat.newChat(); chat.selectAgent(agentId); } setPage('chat'); }} onOpenMemory={agentId => { if (agentId) setMemoryFocus(f => ({ scope: `agent:${agentId}`, n: (f?.n ?? 0) + 1 })); setPage('memory'); }}/></section>}
       {mounted('board')&&<section className="page page-board" hidden={page !== 'board'}>{board && <TaskBoard controller={board} sidebarSlot={slot} active={page === 'board'} onOpenChat={id => { void chat?.open(id); setPage('chat'); }} onOpenMemory={to => { setMemoryFocus(f => ('handoffs' in to ? { handoffs: true as const, n: (f?.n ?? 0) + 1 } : { scope: to.scope, n: (f?.n ?? 0) + 1 })); setPage('memory'); }}/>}</section>}
       {user.role!=='guest'&&mounted('approvals')&&<section className="page page-approvals" hidden={page!=='approvals'}><ApprovalsWorkspace client={client} active={page==='approvals'} placeRequest={approvalsPlace} slot={slot} onDecision={decided} onAccount={()=>openSettings('account')} pendingCount={pendingApprovals.count} memoryCount={memoryDecisions.count} onMemoryChanged={memoryDecisions.reload} onOpenChat={id=>{void chat?.open(id);setPage('chat');}} onAgent={id=>{setAgentFocus(f=>({id,n:(f?.n??0)+1}));setPage('agents');}}/></section>}
       {/* The other sections stay on the computer: they are never mounted on the phone, so they never ask it for anything. */}

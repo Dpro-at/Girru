@@ -1,4 +1,5 @@
 import type {CardTab} from './agent-card';
+import { useAgentVoiceLine } from './AgentVoicePart';
 import {modelDisplayName} from './model-names';
 import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import type {KeyboardEvent as ReactKeyboardEvent,MouseEvent as ReactMouseEvent} from 'react';
@@ -138,6 +139,7 @@ export function StaffDirectory({controller,department,query='',notice,hired,onOp
     <AgentFace agent={a} face={owner?faces[a.id]:undefined} profile={owner&&faces[a.id]?library?.find(e=>e.profile.name===faces[a.id])?.profile:undefined}/>
     <span className="ag-row-text"><span className="ag-row-name">{a.subAgentOf&&<UiIcon name="sub-agent" size={12}/>}<bdi>{a.name??tr('staff-directory.nameUnavailable')}</bdi>{a.isPrimary&&<span className="ag-tag">{tr('staff-directory.mainAgent')}</span>}</span><span className="ag-row-sub">{a.isPrimary?tr('staff-directory.talksToYouFirst'):a.subAgentOf?tr('staff-directory.subAgentOf', { value: String(s.agents.find(x=>x.id===a.subAgentOf)?.name??'its agent') }):roleWord(a.role)}</span></span>
     <span className="ag-row-dept">{a.department&&<><DepartmentTile department={a.department}/>{departmentName(a.department)}</>}</span>
+    {owner&&<span role="button" tabIndex={-1} className="ag-row-open" aria-label={tr('staff-directory.agentSettings',{name:a.name??''})} title={tr('staff-directory.agentSettingsTip')} onClick={e=>{e.stopPropagation();onOpen(a.id);}} onDoubleClick={e=>e.stopPropagation()}><UiIcon name="gear" size={15}/></span>}
    </button>)}
    {/* FR4d: only the Main agent so far: one sentence and one action. */}
    {s.phase==='ready'&&s.agents.length===1&&s.agents[0].isPrimary&&hire&&!q&&<div className="ag-empty ag-empty-alone"><UiIcon name="users" size={28}/><p><b>{s.agents[0].name??tr('staff-directory.yourMainAgent')} {tr('staff-directory.worksAloneSoFar')}</b><br/>{tr('staff-directory.hireAColleagueForOne')} {s.agents[0].name??tr('staff-directory.yourMainAgent')} {tr('staff-directory.handsThemTasks')}</p><button type="button" className="primary" onClick={onHire}>{tr('staff-directory.hireAgent')}</button></div>}
@@ -180,8 +182,10 @@ function Inspector({controller,agent,owner,canOpen=owner,onOpen,onChat,onMenu,on
  const facts=useAgentFacts(controller.client,agent.id,owner&&!!controller.client);
  const all=useSyncExternalStore(controller.subscribe,controller.getSnapshot,controller.getSnapshot).agents;
  const manager=all.find(a=>a.id===agent.manager),subs=all.filter(a=>a.subAgentOf===agent.id),movableHere=canOpen&&(owner&&(agent.placed==='set'||agent.placed==='auto'));
+ const voiceLine=useAgentVoiceLine(controller.client,agent.id,owner);
  const rows:{icon:UiIconName;title:string;text:string;section:CardTab}[]=facts?[
   {icon:'smile',title:tr('staff-directory.personality'),text:facts.personality?`${facts.personality.name} · ${facts.personality.linked?tr('staff-directory.followsLibraryChanges'):tr('staff-directory.itsOwnCopy')}`:tr('staff-directory.itsOwnSettings'),section:'persona'},
+  ...(voiceLine?[{icon:'waveform' as UiIconName,title:tr('agent-voice.voice'),text:voiceLine,section:'voice' as CardTab}]:[]),
   {icon:'layers',title:tr('staff-directory.specialties'),text:facts.specialties.map(x=>x.name).join(' · ')||tr('staff-directory.noSpecialtyYet'),section:'skills'},
   {icon:'star',title:tr('staff-directory.skills'),text:facts.inherited+facts.extra?tr('staff-directory.skillsFromSpecialtiesExtra',{inherited:facts.inherited,extra:facts.extra}):tr('staff-directory.noSkillsYet'),section:'skills'},
   {icon:'lock',title:tr('staff-directory.permissions'),text:permissionLine(facts.modes),section:'permissions'},

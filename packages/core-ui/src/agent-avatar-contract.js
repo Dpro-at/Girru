@@ -24,6 +24,8 @@ export const AVATAR_BODY_LIMIT = b64len(Math.max(AVATAR_MODEL_BYTES, AVATAR_LAYE
 /** Standard expression ids: the same feeling on every avatar (AV11). Each can have a talking version. */
 /** AV17 (D4): a saved voice id from the local voice service, kept per agent. */
 export const AVATAR_VOICE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/;
+/** AV7 (D1): the language an agent speaks in ('' or none = automatic). */
+export const AVATAR_VOICE_LANGUAGE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/;
 /** How much of the avatar shows; full only when the avatar has a full-body view. */
 export const AVATAR_VIEWS = ['head', 'half', 'full'];
 /** Hand poses (rest is the kit's own arms). */
@@ -105,7 +107,7 @@ export function allowedAvatar(method, path, body) {
     case 'expression': return only(body, ['action', 'expression', 'seconds']) && (body.expression === null || body.expression === 'normal' || AVATAR_EXPRESSIONS.includes(body.expression))
       && (body.seconds === undefined || (typeof body.seconds === 'number' && body.seconds >= 1 && body.seconds <= 60));
     case 'view': return only(body, ['action', 'view']) && AVATAR_VIEWS.includes(body.view);
-    case 'voice': return only(body, ['action', 'voice']) && typeof body.voice === 'string' && (body.voice === '' || AVATAR_VOICE_ID.test(body.voice));
+    case 'voice': return only(body, ['action', 'voice', 'language']) && typeof body.voice === 'string' && (body.voice === '' || AVATAR_VOICE_ID.test(body.voice)) && (body.language === undefined || (typeof body.language === 'string' && (body.language === '' || AVATAR_VOICE_LANGUAGE.test(body.language))));
     case 'motion': return only(body, ['action', 'motion', 'seconds']) && (body.motion === null || body.motion === 'auto' || AVATAR_MOTION_ID.test(body.motion)) && (body.seconds === undefined || (typeof body.seconds === 'number' && body.seconds >= 1 && body.seconds <= 60));
     case 'gesture': return only(body, ['action', 'gesture', 'seconds']) && (body.gesture === null || body.gesture === 'rest' || AVATAR_GESTURES.includes(body.gesture))
       && (body.seconds === undefined || (typeof body.seconds === 'number' && body.seconds >= 1 && body.seconds <= 60));
@@ -158,7 +160,7 @@ function libraryAvatar(a) {
 }
 function status(s) {
   if (!record(s) || !Array.isArray(s.versions) || s.versions.length > 250 || !Array.isArray(s.forgotten) || s.forgotten.length > 250) throw Error('protocol');
-  return { current: s.current === null ? null : version(s.current), view: AVATAR_VIEWS.includes(s.view) ? s.view : 'half', voice: typeof s.voice === 'string' && AVATAR_VOICE_ID.test(s.voice) ? s.voice : null, versions: s.versions.map(version).filter(Boolean),
+  return { current: s.current === null ? null : version(s.current), view: AVATAR_VIEWS.includes(s.view) ? s.view : 'half', voice: typeof s.voice === 'string' && AVATAR_VOICE_ID.test(s.voice) ? s.voice : null, voiceLanguage: typeof s.voiceLanguage === 'string' && AVATAR_VOICE_LANGUAGE.test(s.voiceLanguage) ? s.voiceLanguage : null, versions: s.versions.map(version).filter(Boolean),
     forgotten: s.forgotten.filter(f => record(f) && versionId(f.id) && KINDS.includes(f.kind)).map(f => ({ id: f.id, kind: f.kind, label: text(f.label, 120) ? f.label : '', forgottenAt: iso(f.forgottenAt) })) };
 }
 /** Only what the avatar screens show passes back to the page. */
@@ -207,5 +209,5 @@ export function avatarResponse(path, status_, body) {
     return { conversation: { id: c.id, title: word(c.title, 120) } };
   }
   if (!record(body.status)) throw Error('protocol');
-  return { status: status(body.status), ...(picked(body.avatar) ? { avatar: picked(body.avatar) } : {}), ...('given' in body ? { given: body.given === true } : {}), ...(body.version ? { version: version(body.version) } : {}), ...('previous' in body ? { previous: versionId(body.previous) ? body.previous : null } : {}), ...('wasInUse' in body ? { wasInUse: body.wasInUse === true } : {}), ...('previousView' in body ? { previousView: AVATAR_VIEWS.includes(body.previousView) ? body.previousView : 'half' } : {}), ...('previousVoice' in body ? { previousVoice: typeof body.previousVoice === 'string' && AVATAR_VOICE_ID.test(body.previousVoice) ? body.previousVoice : null } : {}) };
+  return { status: status(body.status), ...(picked(body.avatar) ? { avatar: picked(body.avatar) } : {}), ...('given' in body ? { given: body.given === true } : {}), ...(body.version ? { version: version(body.version) } : {}), ...('previous' in body ? { previous: versionId(body.previous) ? body.previous : null } : {}), ...('wasInUse' in body ? { wasInUse: body.wasInUse === true } : {}), ...('previousView' in body ? { previousView: AVATAR_VIEWS.includes(body.previousView) ? body.previousView : 'half' } : {}), ...('previousVoice' in body ? { previousVoice: typeof body.previousVoice === 'string' && AVATAR_VOICE_ID.test(body.previousVoice) ? body.previousVoice : null } : {}), ...('previousLanguage' in body ? { previousLanguage: typeof body.previousLanguage === 'string' && AVATAR_VOICE_LANGUAGE.test(body.previousLanguage) ? body.previousLanguage : null } : {}) };
 }

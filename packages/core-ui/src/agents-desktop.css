@@ -270,3 +270,33 @@
  .ag-inspector{display:none}
  .ag-staff:has(.ag-row[aria-selected="true"]) .ag-inspector{display:block;position:absolute;inset-block:0;inset-inline-end:0;inline-size:min(340px,100%);z-index:5;box-shadow:-12px 0 40px #0003}
 }
+/* AV7: the agent's own voice (agent page › Voice). Selection is the row background, never a side edge. */
+.ag-voice{max-inline-size:820px}
+.ag-voice .ag-head-row{display:flex;align-items:center;gap:10px}
+.ag-voice-grow{flex:1}
+.ag-voice .ag-head-row .primary,.ag-voice-empty .primary{display:inline-flex;align-items:center;gap:6px}
+.ag-voice-now{display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:12px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--border)}
+.ag-voice-now-text{display:flex;flex-direction:column;gap:2px;min-inline-size:0}
+.ag-voice-now-text b{font-size:15px}
+.ag-voice-now-text small,.ag-voice-lang small,.ag-voice-listhead{font-size:11.5px;color:var(--muted)}
+.ag-voice-lang{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.ag-voice-listhead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ag-voice-list{display:flex;flex-direction:column;gap:2px}
+.ag-voice-row{display:flex;align-items:center;gap:4px;padding-inline-end:6px;border-radius:9px}
+.ag-voice-row[data-on]{background:var(--secondary)}
+.ag-voice-row > [role=radio]{flex:1;display:flex;align-items:center;gap:12px;justify-content:flex-start;text-align:start;min-block-size:46px;padding:6px 10px;border:0;border-radius:9px;background:transparent;box-shadow:none;color:var(--text)}
+.ag-voice-row-text{display:flex;flex-direction:column;gap:2px;flex:1;min-inline-size:0}
+.ag-voice-row-text b{font-size:13px;font-weight:600}
+.ag-voice-row-text small{font-size:11.5px;color:var(--muted)}
+.ag-voice-radio{inline-size:16px;block-size:16px;flex:none;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--control)}
+[aria-checked=true] > .ag-voice-radio{box-shadow:inset 0 0 0 5px var(--accent)}
+.ag-voice-used{font-size:11px;color:var(--muted)}
+.ag-voice-note{font-size:12px}
+.ag-voice-failure{margin:0;color:var(--danger);font-size:12.5px}
+.ag-voice-empty{display:flex;flex-direction:column;align-items:center;gap:10px;padding:60px 20px;text-align:center;color:var(--muted);font-size:13px}
+.ag-voice-empty b{color:var(--text);font-size:15px}
+.ag-voice-empty-icon{inline-size:48px;block-size:48px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--secondary);color:var(--muted)}
+/* Each agent row: a settings button beside its department opens the agent page in one click. */
+.ag-row-open{inline-size:28px;block-size:28px;flex:none;display:grid;place-items:center;border-radius:7px;color:var(--muted);opacity:.55}
+.ag-row:hover .ag-row-open,.ag-row[aria-selected=true] .ag-row-open{opacity:1}
+.ag-row-open:hover{background:var(--secondary);color:var(--text)}
