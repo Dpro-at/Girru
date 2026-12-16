@@ -9,6 +9,7 @@ struct GirruApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .phoneAppearance()
                 .environmentObject(delegate.model)
                 .environmentObject(delegate.model.lock)
                 .environmentObject(delegate.model.pairingFlow)
@@ -66,3 +67,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         }
     }
 }
+
+/// P58: the phone's Appearance choice (System, Light, Dark) for every screen and the chat page.
+private struct PhoneAppearance: ViewModifier {
+    @AppStorage(PhoneLook.appearanceKey) private var appearance = "system"
+    func body(content: Content) -> some View {
+        content
+            .onAppear { PhoneLook.apply(appearance) }
+            .onChange(of: appearance) { _, value in PhoneLook.apply(value) }
+    }
+}
+extension View { func phoneAppearance() -> some View { modifier(PhoneAppearance()) } }

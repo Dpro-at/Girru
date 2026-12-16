@@ -4329,6 +4329,11 @@ html:has(.app-shell[data-phone]), body:has(.app-shell[data-phone]) { overflow:hi
 .app-shell[data-phone] .chat-composer-row { flex-wrap:nowrap; gap:2px; min-inline-size:0; }
 .app-shell[data-phone] .chat-composer-row .composer-pill > span:not(.composer-face), .app-shell[data-phone] .chat-composer-row .composer-pill .pill-chev { display:none; }
 .app-shell[data-phone] .chat-composer-row .composer-pill { min-inline-size:36px; block-size:36px; padding-inline:8px; justify-content:center; }
+/* P56: the model button shows its logo and a short name (at most 132 px, cut with "…"). */
+.composer-pill .pill-short { display:none; }
+.app-shell[data-phone] .chat-composer-row .composer-pill:has(.pill-short) { max-inline-size:132px; gap:6px; justify-content:flex-start; flex-shrink:1; min-inline-size:36px; }
+.app-shell[data-phone] .chat-composer-row .composer-pill > span.pill-short { display:inline; min-inline-size:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.app-shell[data-phone] .chat-composer-row .composer-pill:has(.pill-short) .pill-chev { display:inline-flex; flex:none; }
 .app-shell[data-phone] .chat-composer-row .composer-spacer { flex:1 1 auto; min-inline-size:0; }
 .app-shell[data-phone] .chat-composer-row .round-button { inline-size:36px; block-size:36px; flex:none; margin-inline-start:4px; }
 
@@ -5081,3 +5086,8 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .app-shell[data-phone] .titlebar-modes button svg { inline-size:17px; block-size:17px; }
 .app-shell[data-phone] .titlebar-modes button[aria-checked="true"] { color:var(--accent); }
 .app-shell[data-phone] .phone-drawer-modes { align-self:flex-start; margin:calc(env(safe-area-inset-top, 0px) + 10px) 12px 8px; }
+
+/* P56: on the phone the message box menus (model, who answers, …) open as a bottom sheet with big rows; a tap outside closes. */
+.app-shell[data-phone] > .composer-pop { position:fixed !important; inset-inline:0 !important; left:0 !important; top:auto !important; bottom:0 !important; inline-size:auto !important; max-inline-size:none !important; max-block-size:72vh !important; overflow-y:auto; border-radius:22px 22px 0 0; padding:10px 10px calc(env(safe-area-inset-bottom, 0px) + 16px); box-shadow:0 0 0 100vmax rgba(20,24,32,.38), 0 -8px 30px rgba(0,0,0,.18); z-index:90; }
+.app-shell[data-phone] > .composer-pop::before { content:""; display:block; inline-size:38px; block-size:5px; border-radius:3px; background:var(--border-strong, #C4C7CF); margin:0 auto 10px; }
+.app-shell[data-phone] > .composer-pop .pop-row { min-block-size:52px; font-size:16px; }

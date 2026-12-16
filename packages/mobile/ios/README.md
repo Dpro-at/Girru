@@ -217,8 +217,13 @@ fields are refused):
 | `{type: "qr.scan"}` | `{text}` or `{cancelled: true}` |
 | `{type: "push.permission", request?: true}` | `{status}`: `granted`, `denied` or `not-asked` |
 
-`window.girruShell = {platform: "ios", bridge: 1}` is set before the page
-loads, so core-ui can choose the phone layout.
+`window.girruShell = {platform: "ios", bridge: 1, language: "system"}` is set
+before the page loads, so core-ui can choose the phone layout. `language` is
+this phone's choice in Settings › Account and general › Language (`system` or a
+code from `locales/`); a change reloads the page. Appearance (System, Light,
+Dark) is set on the app's windows, and the page follows it through
+`prefers-color-scheme`; on the phone the page ignores the computer's own theme
+and language.
 
 ## Device test checklist
 

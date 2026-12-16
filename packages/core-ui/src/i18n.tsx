@@ -105,6 +105,9 @@ export type LanguagePreference = 'system' | string;
 const listeners = new Set<() => void>();
 export function readLanguagePreference(): LanguagePreference {
   let value: string | null = null;
+  // P58: inside the phone app the phone's own Language choice wins (window.girruShell.language).
+  const phone = typeof window === 'undefined' ? undefined : (window as { girruShell?: { language?: unknown } }).girruShell;
+  if (phone && typeof phone.language === 'string') return phone.language === 'system' || CODE.test(phone.language) ? phone.language : 'system';
   try { value = localStorage.getItem('girru.language'); } catch { /* optional preference store */ }
   return value && (value === 'system' || CODE.test(value)) ? value : 'system';
 }

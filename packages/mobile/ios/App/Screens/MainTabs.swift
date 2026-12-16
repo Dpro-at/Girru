@@ -14,6 +14,7 @@ struct MainTabs: View {
     @State private var place: Place = .chat
     @State private var settingsOpen = false
     @StateObject private var opening = PageOpening()
+    @AppStorage(PhoneLook.languageKey) private var language = "system"
 
     init(computer: PairedComputer, model: AppModel) {
         self.computer = computer
@@ -26,7 +27,7 @@ struct MainTabs: View {
                 try await model.send(body, stream: stream)
             }, terminal: data.terminal, confirm: { [model] reason in
                 await model.lock.confirmSensitive(reason: reason) != nil
-            }, computerId: computer.computerId), opening: opening)
+            }, computerId: computer.computerId), opening: opening, language: language)
             // E (board P54): the internet went while the page is open; what is on screen stays.
             .safeAreaInset(edge: .top, spacing: 0) {
                 if opening.phase == .ready && !opening.online {

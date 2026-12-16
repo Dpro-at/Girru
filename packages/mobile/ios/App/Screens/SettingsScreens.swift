@@ -315,6 +315,8 @@ private struct ModelsScreen: View {
 
 /// Board P38: account and general.
 private struct AccountScreen: View {
+    @AppStorage(PhoneLook.appearanceKey) private var appearance = "system"
+    @AppStorage(PhoneLook.languageKey) private var language = "system"
     @ObservedObject var data: SettingsData
 
     var body: some View {
@@ -342,10 +344,11 @@ private struct AccountScreen: View {
                     }
                 }
             } header: { Text("Signed in on") } footer: { Text("Signing out asks for Face ID. Two-step sign-in is set on your computer.") }
-            Section("General") {
-                LabeledContent("Appearance") { Text("Like the iPhone") }
-                LabeledContent("Language") { Text("English") }
-            }
+            // P58: two choices for this phone only; the computer keeps its own.
+            Section {
+                NavigationLink { AppearanceScreen() } label: { LabeledContent("Appearance") { Text(PhoneLook.appearanceName(appearance)) } }
+                NavigationLink { LanguageScreen() } label: { LabeledContent("Language") { Text(PhoneLook.languageName(language)) } }
+            } header: { Text("General") } footer: { Text("These two belong to this phone; the computer keeps its own.") }
             if let p = data.problem { Section { Text(p).foregroundStyle(Theme.waiting) } }
         }
         .navigationTitle("Account")
@@ -440,5 +443,86 @@ private func phoneState(_ raw: String?) -> String {
     case "pending": return "Waiting for you on the computer"
     case "revoked", "forgotten": return "Forgotten"
     default: return raw ?? ""
+    }
+}
+
+
+/// P58: what this phone looks like and which language it shows. Saved on the phone only;
+/// the chat page served by the computer is told the same choice when it loads.
+enum PhoneLook {
+    static let appearanceKey = "girru.phone.appearance"
+    static let languageKey = "girru.phone.language"
+    /// The languages Girru has (locales/<code>/meta.json): code, own name, English name.
+    /// `node scripts/i18n/phone.cjs --check` fails when this list and locales/ differ.
+    static let languages: [(code: String, own: String, english: String)] = [
+        ("en", "English", "English"),
+        ("ar", "العربية", "Arabic"),
+        ("fil", "Filipino", "Filipino"),
+        ("ko", "한국어", "Korean"),
+        ("vi", "Tiếng Việt", "Vietnamese"),
+        ("zh-Hant", "繁體中文", "Chinese (Traditional)"),
+    ]
+    static func appearanceName(_ value: String) -> String { value == "light" ? "Light" : value == "dark" ? "Dark" : "System" }
+    static func languageName(_ code: String) -> String { languages.first { $0.code == code }?.own ?? "System" }
+    /// What the page reads from window.girruShell: only a known language passes. The page's
+    /// light or dark follows the web view, which follows this phone's choice (see GirruApp).
+    static func shellScript(language lang: String) -> String {
+        let language = languages.contains { $0.code == lang } ? lang : "system"
+        return "window.girruShell = Object.freeze({ platform: 'ios', bridge: 1, language: '\(language)' });"
+    }
+    /// Light or dark for every window of the app (SwiftUI's preferredColorScheme does not go back to "system" reliably).
+    @MainActor static func apply(_ value: String) {
+        let style: UIUserInterfaceStyle = value == "light" ? .light : value == "dark" ? .dark : .unspecified
+        for scene in UIApplication.shared.connectedScenes { (scene as? UIWindowScene)?.windows.forEach { $0.overrideUserInterfaceStyle = style } }
+    }
+}
+
+private struct AppearanceScreen: View {
+    @AppStorage(PhoneLook.appearanceKey) private var appearance = "system"
+    var body: some View {
+        List {
+            Section {
+                ForEach([("system", "Follows the iPhone"), ("light", ""), ("dark", "")], id: \.0) { value, note in
+                    Button { appearance = value } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(PhoneLook.appearanceName(value)).foregroundStyle(Theme.text)
+                                if !note.isEmpty { Text(note).font(.footnote).foregroundStyle(Theme.secondaryText) }
+                            }
+                            Spacer()
+                            if appearance == value { Image(systemName: "checkmark").foregroundStyle(Theme.accent) }
+                        }
+                    }
+                    .accessibilityAddTraits(appearance == value ? .isSelected : [])
+                }
+            } footer: { Text("The chat page and every phone screen follow this choice. The computer keeps its own.") }
+        }
+        .navigationTitle("Appearance")
+    }
+}
+
+private struct LanguageScreen: View {
+    @AppStorage(PhoneLook.languageKey) private var language = "system"
+    var body: some View {
+        List {
+            Section {
+                row("system", "System", "Follows the iPhone")
+                ForEach(PhoneLook.languages, id: \.code) { l in row(l.code, l.own, l.own == l.english ? "" : l.english) }
+            } footer: { Text("Volunteers translate Girru. A screen not translated yet stays in English. The agents keep answering in the language you write in.") }
+        }
+        .navigationTitle("Language")
+    }
+    private func row(_ code: String, _ name: String, _ note: String) -> some View {
+        Button { language = code } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(name).foregroundStyle(Theme.text)
+                    if !note.isEmpty { Text(note).font(.footnote).foregroundStyle(Theme.secondaryText) }
+                }
+                Spacer()
+                if language == code { Image(systemName: "checkmark").foregroundStyle(Theme.accent) }
+            }
+        }
+        .accessibilityAddTraits(language == code ? .isSelected : [])
     }
 }

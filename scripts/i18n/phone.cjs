@@ -144,6 +144,16 @@ function exportLanguage(lang, en) {
   return { lang, android: android.length, ios: ios.length };
 }
 
+/** P58: the iPhone's Language list (PhoneLook.languages in SettingsScreens.swift) must name every language in locales/. */
+function languageListProblems() {
+  const swift = fs.readFileSync(path.join(IOS, 'App', 'Screens', 'SettingsScreens.swift'), 'utf8');
+  const start = swift.indexOf('= [', swift.indexOf('static let languages'));
+  const block = swift.slice(start, swift.indexOf('\n    ]', start));
+  const listed = [...block.matchAll(/\("([^"]+)",/g)].map(m => m[1]).sort();
+  const have = fs.readdirSync(LOCALES).filter(l => fs.existsSync(path.join(LOCALES, l, 'meta.json'))).sort();
+  return listed.join() === have.join() ? [] : [`iPhone Language list (${listed.join(', ')}) differs from locales/ (${have.join(', ')}): update PhoneLook.languages in packages/mobile/ios/App/Screens/SettingsScreens.swift`];
+}
+
 function main(argv) {
   const en = english();
   if (argv.includes('--extract')) {
@@ -154,6 +164,8 @@ function main(argv) {
   if (argv.includes('--check')) {
     const now = fs.existsSync(EN_FILE) ? fs.readFileSync(EN_FILE, 'utf8') : '';
     if (now !== json(en)) { console.error('locales/en/phone.json is out of date: run node scripts/i18n/phone.cjs --extract'); return 1; }
+    const lists = languageListProblems();
+    if (lists.length) { console.error(lists.join('\n')); return 1; }
     console.log('phone.json is up to date');
     return 0;
   }
@@ -172,4 +184,4 @@ function main(argv) {
 }
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
-module.exports = { androidTexts, iosTexts, readSwiftLiteral, androidFolder, english, main };
+module.exports = { languageListProblems, androidTexts, iosTexts, readSwiftLiteral, androidFolder, english, main };

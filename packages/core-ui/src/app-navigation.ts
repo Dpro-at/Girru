@@ -15,7 +15,10 @@ export function useAppInfo() {
 export type ThemePreference = 'system' | 'light' | 'dark';
 /** The theme; with `client` it is also saved in the program (CP13), so “Same as” brings it to a new computer. */
 export function useAppTheme(client?: SessionClient) {
-  const [preference, update] = useState<ThemePreference>(() => { try { const value = localStorage.getItem('dpro.theme'); if (value === 'light' || value === 'dark') return value; } catch { /* optional preference store */ } return 'system'; });
+  // P58: inside the phone app the page follows the web view, which follows the phone's own Appearance choice.
+  const phone = typeof window !== 'undefined' && !!(window as { girruShell?: unknown }).girruShell;
+  if (phone) client = undefined;
+  const [preference, update] = useState<ThemePreference>(() => { if (phone) return 'system'; try { const value = localStorage.getItem('dpro.theme'); if (value === 'light' || value === 'dark') return value; } catch { /* optional preference store */ } return 'system'; });
   const [systemDark, setSystemDark] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-color-scheme: dark)').matches);
   useEffect(() => { const media = window.matchMedia?.('(prefers-color-scheme: dark)'); const changed = () => setSystemDark(!!media?.matches); media?.addEventListener('change', changed); return () => media?.removeEventListener('change', changed); }, []);
   const keep = (value: ThemePreference) => { update(value); try { localStorage.setItem('dpro.theme', value); } catch { /* session-only if storage unavailable */ } };

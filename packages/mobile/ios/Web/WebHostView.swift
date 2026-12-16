@@ -13,6 +13,8 @@ struct WebHostView: UIViewRepresentable {
     var source: CoreUISource = UnavailableCoreUISource()
     /// PHONE-OPEN-01: told when the page has loaded; asks for a new load on Try again.
     var opening: PageOpening? = nil
+    /// P58: this phone's language; a change reloads the page with it.
+    var language: String = "system"
 
     static var fallbackPage: URL? { Bundle.main.url(forResource: "NotPaired", withExtension: "html") }
 
@@ -30,7 +32,8 @@ struct WebHostView: UIViewRepresentable {
         let content = WKUserContentController()
         content.addScriptMessageHandler(WeakReplyHandler(context.coordinator), contentWorld: .page, name: "girru")
         // Lets core-ui pick the phone layout and know the bridge exists.
-        content.addUserScript(WKUserScript(source: "window.girruShell = Object.freeze({ platform: 'ios', bridge: 1 });",
+        // P58: it also carries this phone's appearance and language.
+        content.addUserScript(WKUserScript(source: PhoneLook.shellScript(language: language),
                                            injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController = content
 
@@ -47,6 +50,7 @@ struct WebHostView: UIViewRepresentable {
         web.isInspectable = true
         #endif
         context.coordinator.reloads = opening?.reloads ?? 0
+        context.coordinator.language = language
         context.coordinator.load(in: web)
         context.coordinator.watchTerminal(web)
         return web
@@ -54,7 +58,14 @@ struct WebHostView: UIViewRepresentable {
 
     func updateUIView(_ web: WKWebView, context: Context) {
         let paired = computer != nil
-        if paired != context.coordinator.policy.paired {
+        if language != context.coordinator.language {
+            context.coordinator.language = language
+            let content = web.configuration.userContentController
+            content.removeAllUserScripts()
+            content.addUserScript(WKUserScript(source: PhoneLook.shellScript(language: language), injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            web.reload()
+        }
+                if paired != context.coordinator.policy.paired {
             context.coordinator.policy = NavigationPolicy(paired: paired, fallbackPage: Self.fallbackPage)
             context.coordinator.load(in: web)
         } else if let opening, opening.reloads != context.coordinator.reloads {
@@ -70,6 +81,8 @@ struct WebHostView: UIViewRepresentable {
         weak var opening: PageOpening?
         /// The last Try again this web view has answered.
         var reloads = 0
+        /// The language the page was loaded with.
+        var language = "system"
 
         init(policy: NavigationPolicy, bridge: WebBridge, opening: PageOpening?) {
             self.policy = policy

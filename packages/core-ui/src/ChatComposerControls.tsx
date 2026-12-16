@@ -147,6 +147,15 @@ export function answersLabel(model: string, models: readonly ModelOption[], thin
   return `${models.find(m => m.id === model)?.label ?? modelDisplayName(model)}${t}`;
 }
 
+/** The phone's model button is narrow: "Sonnet 4.5", "Opus" (a coding app's chosen variant), "Claude Code", "qwen3:8b". The full name stays in the menu. */
+export function shortAnswersLabel(model: string, models: readonly ModelOption[]): string {
+  if (model === 'auto' || !model) return answersLabel(model, models, 'normal');
+  const [base, variant = ''] = model.split('/');
+  const app = APPS.find(a => base === a.id || base.startsWith(`${a.id}:`));
+  if (app) return (variant ? models.find(m => m.id === app.id)?.variants?.find(x => x.id === variant)?.label ?? variant : '') || app.name;
+  return answersLabel(model, models, 'normal').replace(/^Claude\s+/, '');
+}
+
 /** Answers with (⇧⌘M): Auto, each agent's own, then each provider with its models; how deeply it thinks. */
 export function ModelButton({ controller, open, setOpen }: { controller: ConversationsController; open: boolean; setOpen: (v: boolean) => void }) {
   const s = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
@@ -161,7 +170,7 @@ export function ModelButton({ controller, open, setOpen }: { controller: Convers
   const app = APPS.find(a => s.model.startsWith(a.id));
   return <span className="composer-anchor" data-pop-anchor>
     <button type="button" className="composer-pill" aria-label={tr('chat-composer-controls.answersWith', { label: String(label) })} title={s.model.startsWith('subscription:') ? tr('chat-composer-controls.answersWithMUsesYour') : tr('chat-composer-controls.answersWithM')} aria-expanded={open} onClick={() => setOpen(!open)}>
-      {app ? <app.Icon size={14}/> : <UiIcon name={s.model === 'auto' ? 'sparkle' : 'cpu'} size={13}/>}<span>{base}</span>{think && <span className="pill-muted">{think}</span>}<span className="pill-chev" aria-hidden="true"><UiIcon name="chevron" size={11}/></span></button>
+      {app ? <app.Icon size={14}/> : <UiIcon name={s.model === 'auto' ? 'sparkle' : 'cpu'} size={13}/>}<span className="pill-long">{base}</span><span className="pill-short">{shortAnswersLabel(s.model, s.models)}</span>{think && <span className="pill-muted">{think}</span>}<span className="pill-chev" aria-hidden="true"><UiIcon name="chevron" size={11}/></span></button>
     <Pop open={open} onClose={() => setOpen(false)} label={tr('chat-composer-controls.answersWith2')} wide>
       <button type="button" role="radio" aria-checked={s.model === 'auto'} className="pop-row tall" onClick={() => pick('auto')}><UiIcon name="sparkle" size={15}/><span className="pop-text"><b>{tr('chat-composer-controls.auto')}</b><small>{tr('chat-composer-controls.theLeadAgentPicksThe')}</small></span></button>
       <button type="button" role="radio" aria-checked={!s.model} className="pop-row tall" onClick={() => pick('')}><UiIcon name="users" size={15}/><span className="pop-text"><b>{tr('chat-composer-controls.eachAgentSOwn')}</b><small>{tr('chat-composer-controls.whatIsSetOnEach')}</small></span></button>

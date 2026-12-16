@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const React = require('../node_modules/react');
 const { renderToStaticMarkup } = require('../node_modules/react-dom/server');
 const { allowedConversation: allow, conversationResponse: res } = require('../src/conversation-contract.js');
-const { answersLabel, ModeButton, MODES, slashMatches, COMPOSER_KEYS } = require('../src/ChatComposerControls.tsx');
+const { answersLabel, shortAnswersLabel, ModeButton, MODES, slashMatches, COMPOSER_KEYS } = require('../src/ChatComposerControls.tsx');
 const { ConversationsController } = require('../src/conversations.ts');
 const CID = '3f0c2b6e-1d2a-4f4e-9b1a-6c7d8e9f0a1b', PID = '9a8b7c6d-1d2a-4f4e-9b1a-6c7d8e9f0a1b';
 
@@ -158,4 +158,13 @@ test('queued admission waits for the backend canonical text instead of revaultin
   assert.equal(calls.length, 1);
   assert.equal(calls[0].body.message, canonical);
   assert.equal(calls[0].body.runId, 'queued-secret-fixture');
+});
+
+test('P56: the phone model button shows a short name; the menu keeps the full one', () => {
+  const models = [{ id: 'subscription:claude', label: 'Claude Code', provider: 'subscription', variants: [{ id: 'opus', label: 'Opus' }] }, { id: 'claude-sonnet-4-5', label: 'Claude Sonnet 4.5', provider: 'claude' }];
+  assert.equal(shortAnswersLabel('auto', models), 'Auto');
+  assert.equal(shortAnswersLabel('subscription:claude', models), 'Claude Code');
+  assert.equal(shortAnswersLabel('subscription:claude/opus', models), 'Opus');
+  assert.equal(shortAnswersLabel('claude-sonnet-4-5', models), 'Sonnet 4.5');
+  assert.equal(shortAnswersLabel('qwen3:8b', models), answersLabel('qwen3:8b', models, 'normal'));
 });

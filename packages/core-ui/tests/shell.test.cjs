@@ -163,6 +163,11 @@ test('source boundary: only injected session transport may network; no browser s
       assert.deepEqual(addresses, ['http://', 'https://', 'https://duckduckgo.com/?q=', 'https://search.brave.com/search?q=', 'https://www.bing.com/search?q=', 'https://www.google.com/search?q=']);
       source = source.replace(/https?:\/\/[^']*/g, '');
     }
+    if (name === path.join('avatar-motion', 'engine.js')) {
+      // AVATAR-MOTION-01: the SVG namespace is a name for createElementNS, never a network address.
+      source = source.split('http://www.w3.org/2000/svg').join('svg-namespace');
+      assert.doesNotMatch(source, /https?:\/\//, name);
+    }
     if (name === 'DproAccountPanel.tsx') {
       // This is a user-entered service URL placeholder; requests still use the injected session transport.
       assert.deepEqual(source.match(/https?:\/\/[^"]+/g), ['https://your-host/identity/v1']);
