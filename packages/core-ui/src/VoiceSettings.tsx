@@ -3,7 +3,8 @@
 import {Fragment,useEffect,useRef,useState} from 'react';
 import type {KeyboardEvent as ReactKeyboardEvent} from 'react';
 import type {SessionClient} from './session';
-import {VOICE_LIBRARY_PATH,VOICE_LANGUAGES} from './voice-library-contract.js';
+import {VOICE_LIBRARY_PATH,VOICE_LANGUAGES,DIALECT_SAMPLES} from './voice-library-contract.js';
+import {CHAT_VOICE_PATH} from './chat-voice-contract.js';
 import {TRANSCRIBE_PATH} from './conversation-contract.js';
 import {sampleSentence,speechParts} from './speech-language.js';
 import {UiIcon} from './ui-icons';
@@ -94,6 +95,12 @@ export function VoiceSettings({client}:{client:SessionClient}){
 
  // ---- voice actions (same verbs everywhere: Listen, Use for Main Agent, Rename, Save as file, Duplicate, Forget) ----
  const listen=(v:Voice,text?:string)=>void run(async()=>{stopAudio();setSaying({id:v.id,phase:'making'});const r=await request(text?{action:'speak',voiceId:v.id,language:v.language,text}:{action:'preview',voiceId:v.id});if(r.data){await play(r,v.id);return;}const clip=await wait(r);if(clip?.audioId)await play(await request({action:'audio',audioId:clip.audioId}),v.id);});
+ // VOICE-DIALECTS-01: the Main Agent's voice says the dialect's sentence (through the chat voice, which loads the dialect).
+ const listenDialect=(dialect:string)=>{const v=main;if(!v)return;void run(async()=>{stopAudio();const key='dialect:'+dialect;setSaying({id:key,phase:'making'});
+  const chat=async(body:unknown)=>{const r=await client.request({method:'POST',path:CHAT_VOICE_PATH,body});if(r.status!==200||!r.body||typeof r.body!=='object')throw Error(r.status===409?tr('voice.busyTryAgain'):tr('voice.voiceActionFailed'));return r.body as Record<string,unknown>;};
+  let b=await chat({action:'speak',voiceId:v.id,language:'ar',text:DIALECT_SAMPLES[dialect]??DIALECT_SAMPLES[''],dialect});const id=b.id;const start=Date.now();
+  while(b.status==='working'){if(!alive.current||Date.now()-start>180000)return;await new Promise(r=>setTimeout(r,700));b=await chat({action:'job',id});}
+  if(b.status!=='done'||typeof b.audio!=='string')throw Error(tr('voice.voiceActionFailed'));await play({data:b.audio},key);});};
  const useFor=(v:Voice)=>void run(async()=>{const before=data.selectedVoiceId;await request({action:'assign',voiceId:v.id});say(tr('voice.toastMainAgentSpeaksWith',{name:v.name}),before?()=>void run(async()=>{await request({action:'assign',voiceId:before});}):undefined);});
  const rename=(v:Voice,name:string)=>{const n=name.trim();setRenaming(false);if(!n||n===v.name)return;void run(async()=>{await request({action:'rename',voiceId:v.id,name:n.slice(0,80)});say(tr('voice.toastRenamedTo',{name:n}),()=>void run(async()=>{await request({action:'rename',voiceId:v.id,name:v.name});}));});};
  const forget=(v:Voice)=>{const next=visible[visible.indexOf(v)+1]??visible[visible.indexOf(v)-1];void run(async()=>{await request({action:'forget',voiceId:v.id});setSelected(next?.id??'');say(tr('voice.toastForgotten',{name:v.name}),()=>void run(async()=>{await request({action:'restore',voiceId:v.id});setSelected(v.id);}));});};
@@ -169,9 +176,15 @@ export function VoiceSettings({client}:{client:SessionClient}){
      <hr/>
      <div className="vs-card-row vs-small"><label className="vs-toggle"><input type="checkbox" role="switch" aria-label={tr('voice.readRepliesAloud')} checked={data.readAloud} disabled={busy} onChange={e=>{const on=e.target.checked;void run(async()=>{await request({action:'preferences',readAloud:on,language:data.language});});}}/>{tr('voice.readRepliesAloud')}</label>
       <span className="vs-inline">{tr('voice.language')} <LanguagePicker label={tr('voice.speechLanguage')} automatic value={data.language} top={data.yourLanguages} disabled={busy} onChange={l=>{setLang(l==='auto'?'all':baseLanguage(l));void run(async()=>{await request({action:'preferences',readAloud:data.readAloud,language:l});});}}/></span>
-      {/* VOICE-DIALECTS-01: Arabic shows its dialects underneath. */}
-      {(()=>{const spoken=data.language==='auto'?baseLanguage(main?.language??''):baseLanguage(data.language);const list=(data.dialects??[]).filter(d=>d.language===spoken);return list.length>0&&<span className="vs-inline">{tr('voice.dialect')} <select aria-label={tr('voice.dialect')} value={data.dialect??''} disabled={busy} onChange={e=>{const d=e.target.value;void run(async()=>{await request({action:'dialect',dialect:d});});}}><option value="">{tr('voice.dialectModel')}</option>{list.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></span>;})()}
       <span className="vs-push vs-muted vs-inline"><UiIcon name="cpu" size={13}/>{inUseEngine?engineName(inUseEngine.id):tr('voice.noEngineInUse')}<button type="button" className="link-button" onClick={()=>openEngines(data.engineId)}>{tr('voice.change')}</button></span></div>
+     {/* VOICE-DIALECTS-01: Arabic shows its dialects underneath; each says a sentence in it before you choose. */}
+     {(()=>{const spoken=data.language==='auto'?baseLanguage(main?.language??''):baseLanguage(data.language);const list=(data.dialects??[]).filter(d=>d.language===spoken);if(!main||list.length===0)return null;
+      const rows=[{id:'',name:tr('voice.dialectModel')},...list];
+      return <div className="vs-dialects" role="radiogroup" aria-label={tr('voice.dialect')}><small className="vs-muted">{tr('voice.dialectHint',{name:main.name})}</small>
+       {rows.map(d=>{const on=(data.dialect??'')===d.id,key='dialect:'+d.id,playing=saying?.id===key;return <div key={key} className="vs-dialect" data-on={on||undefined}>
+        <button type="button" role="radio" aria-checked={on} disabled={busy} className="vs-dialect-pick" onClick={()=>{if(!on)void run(async()=>{await request({action:'dialect',dialect:d.id});});}}>
+         <UiIcon name={on?'check':'globe'} size={14}/><b>{d.name}</b><span dir="rtl" className="vs-muted">{DIALECT_SAMPLES[d.id]??''}</span></button>
+        <IconButton icon={playing?'stop':'play'} label={playing?tr('voice.stop'):tr('voice.listen')} disabled={!usable(main)||busy&&!playing} onClick={()=>playing?stopAudio():listenDialect(d.id)}/></div>;})}</div>;})()}
      <hr/>
      <div className="vs-card-row vs-small"><b className="vs-inline"><UiIcon name="mic" size={14}/>{tr('voice.listening2')}</b>
       {mics.length>0&&<select aria-label={tr('voice.microphone2')} value={mic} onChange={e=>{const id=e.target.value;setMic(id);chooseMicrophone(id);void run(async()=>{await request({action:'microphone',deviceId:id});});}}><option value="">{tr('voice.systemMicrophone')}</option>{mics.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select>}

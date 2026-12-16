@@ -268,5 +268,7 @@
   "noneInTab": "Nothing here in {tab}.",
   "someInTab": "{count} in {tab} →",
   "dialect": "Dialect",
-  "dialectModel": "The engine's own"
+  "dialectModel": "The engine's own",
+  "dialectHint": "Listen to {name} in each dialect, then choose one.",
+  "busyTryAgain": "The voice is busy. Try again in a moment."
 }

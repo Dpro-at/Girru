@@ -4,3 +4,4 @@ export function allowedVoiceLibrary(method:string,path:string,body?:unknown):boo
 export function voiceLibraryResponse(status:number,body:unknown):unknown;
 
 export const VOICE_DIALECTS: readonly string[];
+export const DIALECT_SAMPLES: Readonly<Record<string,string>>;

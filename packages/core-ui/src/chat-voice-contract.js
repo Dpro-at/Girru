@@ -7,7 +7,8 @@ export function allowedChatVoice(method, path, body) {
  if (method === 'GET') return body === undefined;
  if (method !== 'POST' || !object(body)) return false;
  const keys = Object.keys(body).sort().join(',');
- if (body.action === 'speak') return keys === 'action,language,text,voiceId' && /^[a-z]{2}$/.test(body.language) && uuid(body.voiceId) && typeof body.text === 'string' && !!body.text.trim() && body.text.length <= 600;
+ // VOICE-DIALECTS-01: a sample may name the dialect to speak in ('' = the model's own).
+ if (body.action === 'speak') return (keys === 'action,language,text,voiceId' || keys === 'action,dialect,language,text,voiceId' && typeof body.dialect === 'string' && /^(|[a-z]{2}(-[a-z]{2})?)$/.test(body.dialect)) && /^[a-z]{2}$/.test(body.language) && uuid(body.voiceId) && typeof body.text === 'string' && !!body.text.trim() && body.text.length <= 600;
  if (body.action === 'encode') return keys === 'action,audio' && typeof body.audio === 'string' && body.audio.length > 0 && body.audio.length <= MAX_ENCODE_BASE64 && /^[A-Za-z0-9+/]*={0,2}$/.test(body.audio);
  return ['job','cancel'].includes(body.action) && keys === 'action,id' && jobId(body.id);
 }

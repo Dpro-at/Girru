@@ -47,5 +47,13 @@ test('the voice page and the agent card carry the dialect choice',()=>{
  assert.deepEqual({...turnVoiceSetup(parts)},{kind:'dialect',id:'ar-iq',change:'use'});
  assert.equal(turnVoiceSetup([{kind:'tools',calls:[{name:'voice_setup',output:'- [dialect:ar-iq] download'}]}]),null);
  const page=require('node:fs').readFileSync(path.join(__dirname,'../src/VoiceSettings.tsx'),'utf8');
- assert.match(page,/request\(\{action:'dialect',dialect:d\}\)/);
+ assert.match(page,/request\(\{action:'dialect',dialect:d\.id\}\)/);
+ assert.match(page,/action:'speak',voiceId:v\.id,language:'ar',text:DIALECT_SAMPLES\[dialect\]/);
+ const {allowedChatVoice,CHAT_VOICE_PATH}=require('../src/chat-voice-contract.js');
+ const vid='22222222-2222-4222-8222-222222222222',ok=b=>allowedChatVoice('POST',CHAT_VOICE_PATH,b);
+ assert.equal(ok({action:'speak',voiceId:vid,language:'ar',text:'هلو',dialect:'ar-iq'}),true);
+ assert.equal(ok({action:'speak',voiceId:vid,language:'ar',text:'هلو',dialect:''}),true);
+ assert.equal(ok({action:'speak',voiceId:vid,language:'ar',text:'هلو',dialect:'../x'}),false);
+ const {DIALECT_SAMPLES}=require('../src/voice-library-contract.js');
+ for(const d of dialects.DIALECTS)assert.ok(DIALECT_SAMPLES[d.id],'a sentence for '+d.id);
 });

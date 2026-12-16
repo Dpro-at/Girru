@@ -5259,3 +5259,12 @@ html[data-phone-keyboard] .app-shell[data-phone] > .phone-tabbar { display:none;
 /* Mohamed 2026-12-16: on the computer too, Mode, who answers and the model show only their icon (no name, no arrow) to save room; the name is in the tooltip and a click opens the same list. */
 .app-shell:not([data-phone]) .chat-composer-row .composer-pill > span:not(.composer-face), .app-shell:not([data-phone]) .chat-composer-row .composer-pill .pill-chev { display:none; }
 .app-shell:not([data-phone]) .chat-composer-row .composer-pill { min-inline-size:28px; padding-inline:6px; justify-content:center; }
+/* VOICE-DIALECTS-01: dialect list under the Main Agent's language, each with a sentence to hear. */
+.vs-dialects{display:flex;flex-direction:column;gap:2px;padding:6px 0}
+.vs-dialects>small{padding:0 4px 4px}
+.vs-dialect{display:flex;align-items:center;gap:6px;border-radius:8px}
+.vs-dialect[data-on]{background:var(--surface-selected,rgba(255,255,255,.06))}
+.vs-dialect-pick{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:7px 8px;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:default;border-radius:8px}
+.vs-dialect-pick:hover{background:var(--surface-hover,rgba(255,255,255,.04))}
+.vs-dialect-pick b{font-weight:500;min-width:120px}
+.vs-dialect-pick span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}

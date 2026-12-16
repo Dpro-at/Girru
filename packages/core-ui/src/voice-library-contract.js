@@ -6,6 +6,17 @@ const text=(v,max)=>typeof v==='string'&&!!v.trim()&&v.length<=max;
 const exact=(b,keys)=>Object.keys(b).sort().join(',')===keys.split(',').sort().join(',');
 // Whose voice a copied sample is: the owner's own, or someone who said yes (their name is kept with the voice).
 const speaker=v=>object(v)&&(exact(v,'kind')&&v.kind==='self'||exact(v,'kind,name')&&v.kind==='other'&&text(v.name,80));
+/** VOICE-DIALECTS-01: a short sentence in each dialect, so the owner hears the difference before choosing. */
+export const DIALECT_SAMPLES=Object.freeze({
+ '':'مرحباً، كيف حالك؟ ماذا تريد أن نعمل اليوم؟',
+ ar:'مرحباً، كيف حالك؟ ماذا تريد أن نعمل اليوم؟',
+ 'ar-iq':'هلو، شلونك؟ شنو تريد نسوي اليوم؟ اكو شغل هواية.',
+ 'ar-sa':'هلا والله، وش لونك؟ وش تبي نسوي اليوم؟',
+ 'ar-kw':'هلا، شلونك؟ شنو تبي نسوي اليوم؟ وايد شغل عندنا.',
+ 'ar-ae':'مرحبا، شحالك؟ شو تبا نسوي اليوم؟',
+ 'ar-qa':'هلا، شلونك؟ شنو تبي نسوي اليوم؟',
+ 'ar-om':'هلا، كيف حالك؟ ايش تبا نسوي اليوم؟',
+});
 /** VOICE-DIALECTS-01: the Arabic dialects a voice can speak (adapters trained in Voice Lab). */
 export const VOICE_DIALECTS=Object.freeze(['ar','ar-iq','ar-sa','ar-kw','ar-ae','ar-qa','ar-om']);
 export function allowedVoiceLibrary(method,path,b){
